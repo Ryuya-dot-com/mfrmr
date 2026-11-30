@@ -1,0 +1,290 @@
+# mfrmr roadmap
+
+The focus of 0.4.0 is interpreting scores, rater differences and
+intervals on a common scale. The first model extension after it will
+address marks that share a performance.
+
+## Development version 0.4.0
+
+**0.3.2 is the CRAN release. mfrmr 0.4.0 is under development and has
+not been released.** Work previously described as 0.3.3 is part of
+0.4.0. [CRAN package page](https://CRAN.R-project.org/package=mfrmr)
+
+Version 0.4.0 changes some default calibrations, so the same script can
+give different estimates, person scores and likelihoods:
+
+- With the usual centered facets and steps, RSM and PCM fits by MML
+  estimate the mean and SD of the person distribution. Pass
+  `population_sd = 1` and omit `population_formula` to reproduce the
+  0.3.2 population assumption.
+- An anchored element or group mean sets the origin of its facet.
+- In GMFRM, anchors, the person distribution or slope constraints
+  identify the scale. Linking carries the baseline slope and rubric
+  settings to the next wave. A convergence or readiness flag describes
+  the fitted solution. Different starting slopes can lead to distinct
+  local maxima on the same ratings.
+- Model comparisons check that likelihoods are comparable. For MML, BIC
+  counts independent people. Batch fits and reports trace the ratings
+  used back to input rows.
+
+The release notes explain which analyses to refit and how to recover the
+earlier population and centering assumptions. The six-slope-family MML
+example in the calibration help uses a linked design with two levels per
+facet and five categories. [Release
+notes](https://ryuya-dot-com.github.io/mfrmr/NEWS.md) · [Calibration
+help](https://ryuya-dot-com.github.io/mfrmr/man/fit_mfrm.Rd)
+
+**What still needs checking for 0.4.0?** When one rater scores several
+criteria on the same performance, even person-clustered intervals for
+rater differences can be too narrow or centered on an attenuated
+estimate. Short panels can inflate ordinary JML rater contrasts. The
+remaining work is to establish where these inferences are dependable,
+explain the trade-off between missed and false rater flags, document the
+source and scoring design of the field example, and verify the final
+package on Linux and Windows. The assessment guide explains how to
+interpret the current intervals and flags. [Assessment
+guide](https://ryuya-dot-com.github.io/mfrmr/vignettes/articles/mfrmr-assessment.Rmd)
+
+## After 0.4.0
+
+1.  **Start with a testlet RSM.** Several marks on one essay or
+    performance can move together. In a three-essay simulation,
+    modelling the shared effect improved prediction for a held-out essay
+    when dependence was appreciable. The gain was negligible at the
+    smaller variance, and ability point estimates showed no gain in
+    accuracy. Next check how often ability intervals cover the true
+    ability for newly scored people. [Essay
+    study](https://ryuya-dot-com.github.io/mfrmr/inst/validation/testlet-rsm/essay-study/README.md)
+2.  **Evaluate a testlet PCM when criteria use categories differently.**
+    It should recover the ordinary PCM at zero local variance and the
+    testlet RSM when the steps are shared. Assess the value of freeing
+    the steps on held-out performances.
+3.  **Consider GMFRM when a question requires rater discrimination.**
+    Determine whether slope estimates and local variance can be
+    distinguished under realistic rater assignments before offering
+    slope-based comparisons.
+
+**Paired speaking and interactional competence.** For the same number of
+ratings, which tells us more about a learner’s performance with a new
+partner: a second judge scoring the same conversation, or a second
+conversation with another partner? This question can be studied with
+unit slopes. If the intended score describes the pair, their jointly
+achieved performance matters in its own right. Modelling a session
+effect shared by both speakers requires linking their scores.
+
+Joint estimation of rubric domains is a separate question for 0.5.0 or
+later. Start with two prespecified domains and ask whether their scores
+add information beyond the total and whether they can be distinguished
+for a person rated by the same panel. [Haberman,
+2008](https://doi.org/10.3102/1076998607302636)
+
+Other planned work addresses model choice, panel design and field
+applications.
+
+- **Choosing a step and slope structure.** Decide when shared steps,
+  criterion-specific steps or discrimination on one facet improve
+  prediction or a cut-score decision, using held-out ratings, new
+  examinees, decision error and interval availability. A methods guide
+  is the intended result.
+- **Planning with known rater panels.** For the same ratings and
+  assignment, show observed-score D-Study coefficients beside
+  latent-scale information, the conditional SE near a cut score and the
+  expected score. Assignment search for ratings not yet collected
+  belongs to the separate `mfrmplanr` project.
+- **Field examples.** Apply the rater-feedback workflow to an assessment
+  with recoverable score records and assignments.
+
+Features available in 0.3.2
+
+## Public architecture in `mfrmr 0.3.2`
+
+`mfrmr 0.3.2` provides direct numerical functions and standard R S3
+generics ([`predict()`](https://rdrr.io/r/stats/predict.html),
+[`coef()`](https://rdrr.io/r/stats/coef.html),
+[`vcov()`](https://rdrr.io/r/stats/vcov.html),
+[`confint()`](https://rdrr.io/r/stats/confint.html),
+[`anova()`](https://rdrr.io/r/stats/anova.html),
+[`plot()`](https://rdrr.io/r/graphics/plot.default.html),
+[`fitted()`](https://rdrr.io/r/stats/fitted.values.html),
+[`residuals()`](https://rdrr.io/r/stats/residuals.html),
+[`logLik()`](https://rdrr.io/r/stats/logLik.html),
+[`AIC()`](https://rdrr.io/r/stats/AIC.html),
+[`BIC()`](https://rdrr.io/r/stats/AIC.html),
+[`nobs()`](https://rdrr.io/r/stats/nobs.html),
+[`summary()`](https://rdrr.io/r/base/summary.html), and
+[`print()`](https://rdrr.io/r/base/print.html)), backed by a unified C++
+engine (`cpp11`):
+
+- **Design & connectivity:**
+  [`describe_mfrm_data()`](https://ryuya-dot-com.github.io/mfrmr/reference/describe_mfrm_data.md),
+  [`check_mfrm_connectivity()`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.md),
+  [`load_mfrmr_data()`](https://ryuya-dot-com.github.io/mfrmr/reference/load_mfrmr_data.md)
+- **Measurement & longitudinal drift:**
+  [`fit_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md),
+  [`fit_mfrm_drift()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_drift.md),
+  [`mfrm_batch_fit()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_batch_fit.md),
+  [`compare_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/compare_mfrm.md),
+  [`compute_information()`](https://ryuya-dot-com.github.io/mfrmr/reference/compute_information.md),
+  [`apply_empirical_bayes_shrinkage()`](https://ryuya-dot-com.github.io/mfrmr/reference/apply_empirical_bayes_shrinkage.md)
+- **Diagnostics, Fair(M), bias, DFF, & classification:**
+  [`diagnose_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.md),
+  [`fair_average_table()`](https://ryuya-dot-com.github.io/mfrmr/reference/fair_average_table.md),
+  [`estimate_bias()`](https://ryuya-dot-com.github.io/mfrmr/reference/estimate_bias.md),
+  [`analyze_dff()`](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.md),
+  [`compute_person_fit_indices()`](https://ryuya-dot-com.github.io/mfrmr/reference/compute_person_fit_indices.md),
+  [`classification_table()`](https://ryuya-dot-com.github.io/mfrmr/reference/classification_table.md),
+  [`interrater_agreement()`](https://ryuya-dot-com.github.io/mfrmr/reference/interrater_agreement.md)
+- **Equating & scale linking:**
+  [`make_anchor_table()`](https://ryuya-dot-com.github.io/mfrmr/reference/make_anchor_table.md),
+  [`anchor_to_baseline()`](https://ryuya-dot-com.github.io/mfrmr/reference/anchor_to_baseline.md),
+  [`detect_anchor_drift()`](https://ryuya-dot-com.github.io/mfrmr/reference/detect_anchor_drift.md)
+- **Generalizability & Decision Studies:**
+  [`mfrm_g_study()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.md),
+  [`mfrm_d_study()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_d_study.md)
+
+The same package provides:
+
+- Single-call
+  ([`mfrm_analysis()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_analysis.md))
+  and pipeable
+  ([`mfrm_workflow()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_workflow.md)
+  \|\>
+  [`step_mfrm_measure()`](https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_measure.md)
+  \|\>
+  [`step_mfrm_gtheory()`](https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_gtheory.md)
+  \|\>
+  [`step_mfrm_diagnose()`](https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_diagnose.md))
+  orchestration across all three pillars,
+- [`tidy()`](https://ryuya-dot-com.github.io/mfrmr/reference/tidy.md),
+  [`glance()`](https://ryuya-dot-com.github.io/mfrmr/reference/glance.md),
+  and
+  [`augment()`](https://ryuya-dot-com.github.io/mfrmr/reference/augment.md)
+  tibble extractors, and
+- Reproducible APA-style Markdown, HTML, and optional `docx` /
+  `flextable` / `kableExtra` reports
+  ([`render_mfrm_report()`](https://ryuya-dot-com.github.io/mfrmr/reference/render_mfrm_report.md),
+  [`format_mfrm_table()`](https://ryuya-dot-com.github.io/mfrmr/reference/format_mfrm_table.md)).
+
+External-software wrapper functions (`TAM`, `ACER ConQuest`, and
+`FACETS` file importers/exporters) were removed in `0.3.2` to keep the
+core package lean, self-contained, and fast.
+
+## Supported measurement models and estimation paths (`0.3.2`)
+
+The **Generalized Many-Facet Rasch Model (GMFRM)** extends the ordinary
+many-facet Rasch model by estimating discrimination. Following Uto and
+Ueno (2020), `mfrmr` uses this name for the supported many-facet GPCM
+and its shared-step rating-scale form (many-facet RS-GPCM). Select
+`model = "GPCM"` and specify which facets carry discrimination and
+steps.
+
+| Response model | Supported estimators in [`fit_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md) | Scope and inferential notes |
+|----|----|----|
+| Rating Scale (`RSM`) & Partial Credit (`PCM`) | `"MML"` (fixed or estimated normal population, `population_formula` latent regression, `EAP` and Warm’s `WLE`), `"JML"`, `"JML_jeffreys"` (Jeffreys/Firth penalized JML with exact Block-Schur inverse-information `ModelSE` and `RealSE`), and `"CML"` (elementary symmetric polynomials with conditional covariance and `WLE`) | Supports fixed/group anchors (`anchors`, `group_anchors`), affine `step_constraints` (fixed values and shared thresholds with Wald, sandwich, and 1D profile `confint(..., se_type = "profile")` plus [`anova()`](https://rdrr.io/r/stats/anova.html) LRTs), declarative `category_support`, and linear explanatory `facet_formulas` + `facet_data`. |
+| GMFRM with discrimination by one facet | `"MML"` and `"JML"` (`EAP` and Warm GPCM `WLE`) | One `slope_facet` with geometric-mean-one identification (`sum(log(alpha)) = 0`), optional log-normal regularization (`control = list(slope_prior_sd = ...)`), `"full_predictor"` or `"ability_only"` slope placement, observed and person-clustered sandwich SEs, and nested LRTs against `PCM`/`RSM` via [`anova()`](https://rdrr.io/r/stats/anova.html). |
+| GMFRM with discrimination by two facets | `"MML"` (`EAP` and Warm GPCM `WLE`) | Two named `slope_facet` columns with `spec = list(slope_reference = ...)` naming the reference facet whose slopes have geometric mean one (`Uto & Ueno, 2020`). Verify local Hessian conditioning ([`vcov()`](https://rdrr.io/r/stats/vcov.html)) and category exposure before interpreting small-sample slope intervals. |
+| Dynamic Markov rater-severity drift | [`fit_mfrm_drift()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_drift.md) (`"PCM"` or `"RSM"`) | Non-Bayesian Laplace-marginalized Empirical Bayes (`Louis, 1982`; `Kass & Steffey, 1989`; adapted from `Uto, 2023`) across ordered rating occasions (`time`), propagating log-drift-SD uncertainty into `TotalSE` alongside `ConditionalSE`. |
+
+## Assessment planning (`G-Study` and `D-Study`)
+
+Keep latent-scale IRT/MFRM conditional precision and classical
+observed-score generalizability distinct:
+
+Henderson component covariance uses the actual assignment pattern and a
+Gaussian plug-in model; Satterthwaite and delta intervals are
+approximate, especially near variance boundaries. Unidentified component
+systems are rejected. Model inference readiness is reported separately
+from optimizer convergence, and weighted common reference-plan scores
+are conditional plug-in predictions. Use `fair_se = TRUE` for
+original-scale intervals conditional on the calibration and reference
+plan.
+
+| Planning question | Public route | What the comparison supports |
+|----|----|----|
+| Precision for **known calibrated** rater/task panels | [`compute_information()`](https://ryuya-dot-com.github.io/mfrmr/reference/compute_information.md) and `plot(..., type = "information")` | Conditional test information and `SEM(theta)` over the logit continuum under observed or planned calibrated exposures. Does not propagate calibration uncertainty or predict uncalibrated raters. |
+| Sample-size allocation for **raters/tasks sampled from a future population** | `mfrm_g_study(..., method = "urgenova")`, [`mfrm_d_study()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_d_study.md), [`confint()`](https://rdrr.io/r/stats/confint.html), and [`plot()`](https://rdrr.io/r/graphics/plot.default.html) | Crossed, nested (`nesting = c(Child = "Parent")`), and multivariate composite (`scores`, `weights`) Henderson Method 1 variance components, projected relative `G` and absolute `Phi`, and Satterthwaite / delta-method intervals (`Brennan, 2001`). |
+
+## Rater diagnostics, bias, DFF, and visualizations
+
+- **Rater fit and fair averages:**
+  [`diagnose_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.md)
+  and
+  [`fair_average_table()`](https://ryuya-dot-com.github.io/mfrmr/reference/fair_average_table.md)
+  report `Infit`/`Outfit` `MnSq` and Wilson-Hilferty `ZSTD`,
+  separation/reliability (using the Bayesian EAP variance decomposition
+  under `MML`), `ModelSE` vs misfit-inflated `RealSE`, and
+  reference-panel `FairM` alongside raw `ObsAvg`.
+- **Pairwise bias
+  ([`estimate_bias()`](https://ryuya-dot-com.github.io/mfrmr/reference/estimate_bias.md)):**
+  The default `df_method = "facets"` uses the von Davier correction and
+  truncates the result to an integer for the RajuSA-Welch test.
+  `df_method = "classical"` uses the untruncated Welch-Satterthwaite
+  approximation. FACETS introduced the correction in 4.3.3 and the Table
+  14 name in 4.5.2. [FACETS version
+  history](https://www.winsteps.com/facgood.htm) · [Degrees of
+  freedom](https://www.winsteps.com/facetman64/t-statistics.htm)
+- **Differential facet functioning
+  ([`analyze_dff()`](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.md)):**
+  Supports parallel warm-started C++ split-element `"mml_lrt"` (with
+  optional latent-regression group-impact adjustment and sandwich SEs),
+  `"cml_lrt"`, `"raju_welch"`, Mantel-Haenszel (`"mh"`), and ordinal
+  logistic (`"logistic"`) tests.
+- **Unified `ggplot2` graphics
+  ([`plot()`](https://rdrr.io/r/graphics/plot.default.html)):** All
+  [`plot()`](https://rdrr.io/r/graphics/plot.default.html) methods
+  return editable `ggplot` objects (omitting canvas titles/footnotes by
+  default and storing notes in `attr(p, "mfrm_notes")`) using
+  color-vision-safe `"okabe_ito"`, `"viridis"`, or strict `R == G == B`
+  `"monochrome"` palettes paired with distinct point shapes and line
+  types.
+
+## Bayesian estimation
+
+mfrmr does not import Bayesian posterior bundles or generate Stan or
+brms models. Bayesian estimation and its R interface are developed in
+the separate `BayesianMGMFRM.jl` project. A future `mfrmr` integration
+would read compatible results from that interface. Existing bundles
+should be read with the version of the software that created them.
+
+The planned interface will preserve posterior draws and enough model
+metadata to check that the parameterization matches the supported
+`mfrmr` scoring and reporting methods. Initial support will focus on
+explicitly matched unidimensional models. Prediction and diagnostics
+will be available only where the imported model and observed-rating data
+support their interpretation; multidimensional models will need
+dimension-aware summaries and plots.
+
+## Future research candidates
+
+New model families are introduced only after identification rules,
+independent numerical reference checks, and finite-sample inferential
+properties are established:
+
+- **Rating-process and scoring-time models:** Joint review of rating
+  outcomes and rater/examinee timing processes without duplicating
+  single-event durations across multiple analytic criteria.
+- **Graded response models:** Cumulative-link ordinal alternatives kept
+  distinct from adjacent-category `RSM`/`PCM`/`GPCM`.
+
+## References
+
+- Brennan, R. L. (2001). *Generalizability Theory*. Springer.
+  <https://doi.org/10.1007/978-1-4757-3456-0>
+- Eckes, T. (2015). *Introduction to Many-Facet Rasch Measurement* (2nd
+  ed.). Peter Lang. <https://doi.org/10.3726/978-3-653-04844-5>
+- Haberman, S. J. (2008). When can subscores have value? *Journal of
+  Educational and Behavioral Statistics*, 33(2), 204-229.
+  <https://doi.org/10.3102/1076998607302636>
+- Linacre, J. M. (1989). *Many-Facet Rasch Measurement*. MESA Press.
+- Raju, N. S. (1990). Determining the significance of estimated signed
+  and unsigned areas between two item response functions. *Applied
+  Psychological Measurement*, 14(2), 197-207.
+- Uto, M. (2023). A Bayesian many-facet Rasch model with Markov modeling
+  for rater severity drift. *Behavior Research Methods*, 55, 3910-3928.
+  <https://doi.org/10.3758/s13428-022-01997-z>
+- Uto, M., & Ueno, M. (2020). A generalized many-facet Rasch model and
+  its Bayesian estimation using Hamiltonian Monte Carlo.
+  *Behaviormetrika*, 47, 469-496.
+  <https://doi.org/10.1007/s41237-020-00115-7>
+- Warm, T. A. (1989). Weighted likelihood estimation of ability in item
+  response theory. *Psychometrika*, 54(3), 427-450.

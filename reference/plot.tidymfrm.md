@@ -1,0 +1,151 @@
+# Plot End-to-End Many-Facet Measurement, Generalizability, and Rater Diagnostics
+
+Produces clean, publication-ready, color-vision-safe `ggplot2` figures
+from a
+[`mfrm_analysis()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_analysis.md)
+workflow object. Every multi-group aesthetic pairs `colour`
+(`"okabe_ito"`, `"viridis"`, or `"monochrome"`) with distinct point
+`shape` and `linetype` encodings. By default, plot titles and footnotes
+are omitted from the canvas and stored in `attr(p, "mfrm_notes")`.
+
+## Usage
+
+``` r
+# S3 method for class 'tidymfrm'
+plot(
+  x,
+  type = c("wright", "raters", "steps", "category_curves", "dstudy", "persons",
+    "person_fit", "residual_qq", "slopes", "drift", "qc", "dashboard", "dstudy_frontier",
+    "gstudy", "pathway", "fit_sensitivity", "cut_sensitivity"),
+  palette = c("okabe_ito", "viridis", "monochrome"),
+  base_size = 11,
+  draw = TRUE,
+  ...,
+  newdata = NULL, interactive = FALSE
+)
+```
+
+## Arguments
+
+- x:
+
+  A `tidymfrm` object.
+
+- type:
+
+  Plot type:
+
+  - `"pathway"`: Facet measures against Infit or Outfit. Pass
+    `fit_statistic = "both"` for two panels, `fit_method = "both"` on
+    MML fits to connect plug-in and posterior (`TAM::msq.itemfit`) MnSq
+    per element, `reference_bands = list(c(0.50, 1.50))` for secondary
+    reference lines, and `facet = "Rater"` to select raters.
+
+  - `"wright"`: Leftward person histogram, density or frequency stars,
+    facet locations and steps. Pass
+    `person_display = "stars", persons_per_star = 3, yardstick = 2` for
+    two rows per logit. The right-hand Fair average ruler accepts a
+    `reference_plan`. See
+    [`plot.mfrm_fit`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.md)
+    for its reference conditions and bin boundaries.
+
+  - `"raters"`: Rater severity vs `Infit MnSq` diagnostic map with 95%
+    `Real SE` intervals.
+
+  - `"fit_sensitivity"`: Flagged-element counts across symmetric
+    `[1 - d, 1 + d]` `MnSq` bounds (comparing `MnSq + |ZSTD|` vs
+    `MnSq`-only rules, and posterior vs plug-in bases on MML fits).
+
+  - `"cut_sensitivity"`: Candidate pass rate (`Fair(M) >= Cut`) and 90%
+    borderline examinee counts (`ModelSE` vs `RealSE`) across candidate
+    `Fair(M)` cutoffs.
+
+  - `"steps"` / `"category_curves"`: Category characteristic curves
+    (CCCs) and Andrich step thresholds.
+
+  - `"dstudy"`: D-Study generalizability (\\G\\) and dependability
+    (\\\Phi\\) curves across sample sizes.
+
+  - `"dstudy_frontier"`: Best point projection achievable at or below
+    each evaluated rating count, with separate G and Phi targets.
+
+  - `"gstudy"`: Observed-plan coefficients by subscore and for the
+    weighted composite.
+
+  - `"persons"`: Person logit ability vs rubric-scale `Fair(M)` with 95%
+    `Real SE` intervals and cut-score lines.
+
+  - `"person_fit"`: Person `Infit MnSq` vs `Outfit MnSq` scatter with
+    `ZSTD` screening contours.
+
+  - `"residual_qq"`: Normal Q-Q plot of standardized Pearson observation
+    residuals.
+
+  - `"slopes"`: Forest plot of GPCM discrimination slopes
+    (`model = "GPCM"`).
+
+  - `"drift"`: Dynamic Markov rater severity trajectories across rating
+    waves (`occasion`).
+
+  - `"qc"`: Four-panel model quality-control summary.
+
+  - `"dashboard"`: Four-panel workflow overview combining `"wright"`,
+    `"raters"`, `"steps"`, and `"dstudy"` (or `"persons"`).
+
+- palette:
+
+  Color palette: `"okabe_ito"` (default), `"viridis"`, or `"monochrome"`
+  (strict `R == G == B` grayscale with distinct shapes and linetypes).
+
+- base_size:
+
+  Base font size in pts (default `11`).
+
+- draw:
+
+  Logical; if `TRUE` (default), renders on the active graphics device;
+  if `FALSE`, returns the `ggplot` (or dashboard) without drawing.
+
+- ...:
+
+  Additional arguments passed to underlying
+  [`graphics::plot()`](https://rdrr.io/r/graphics/plot.default.html)
+  methods.
+
+- interactive:
+
+  Return an optional Plotly widget for Wright maps, category curves,
+  raters, pathways and fit sensitivity.
+
+- newdata:
+
+  For Wright maps, one calibrated context for adjacent-category
+  crossings. For `type = "category_curves"` or `"steps"`, a data frame
+  with all model facet columns and one row per rating context. With
+  GPCM, the default is the first retained context. Predictions span
+  ability -4 to 4.
+
+## Value
+
+Interactive calls return a Plotly widget with plot notes. Static calls
+return a `ggplot` object (with `attr(, "mfrm_notes")`), or for
+`type = "dashboard"`, a `tidymfrm_dashboard` named list of four `ggplot`
+panels.
+
+## Examples
+
+``` r
+# Saved JML calibration of example_core; see fit_mfrm() for estimation.
+saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
+ratings <- load_mfrmr_data(saved$dataset)
+wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
+                    fit = saved$fit) |>
+  step_mfrm_diagnose()
+p_wright <- plot(wf, type = "wright", palette = "okabe_ito", draw = FALSE)
+p_vir <- plot(wf, type = "raters", palette = "viridis", draw = FALSE)
+p_mono <- plot(wf, type = "steps", palette = "monochrome", draw = FALSE)
+attr(p_wright, "mfrm_notes")
+#> [1] "Step offsets are adjacent-category parameters relative to the element location."                   
+#> [2] "Fair average is the expected rating at this person ability with facets at their calibration means."
+#> [3] "Distribution of finite JML person estimates (48 of 48)."                                           
+```
