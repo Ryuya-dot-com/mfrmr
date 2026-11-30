@@ -146,6 +146,13 @@ test_that("Excel tables keep the FACETS headings, cell tests and contrast direct
   expect_identical(export_facets_tables(fit, path, interaction_facets = facets), path)
   expect_identical(openxlsx::getSheetNames(path),
                    c("Table 7 - Measures", "Table 13 - Local bias", "Table 14 - Pairwise bias"))
+  parts <- utils::unzip(path, list = TRUE)$Name
+  for (sheet in 1:3) {
+    con <- unz(path, sprintf("xl/worksheets/_rels/sheet%d.xml.rels", sheet))
+    links <- tryCatch(readLines(con, warn = FALSE), finally = close(con))
+    targets <- unlist(regmatches(links, gregexpr('(?<=Target="\\.\\./)[^"]+', links, perl = TRUE)))
+    expect_true(all(file.path("xl", targets) %in% parts))
+  }
   read_sheet <- function(i) openxlsx::read.xlsx(path, sheet = i, startRow = 3,
                                                 check.names = FALSE, sep.names = " ", na.strings = character())
   e <- read_sheet(1)

@@ -92,6 +92,8 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
              "Same target across two contexts. Contrast = measure 1 minus measure 2, in logits.")
   wb <- openxlsx::createWorkbook()
   header <- openxlsx::createStyle(fgFill = "#254963", fontColour = "#FFFFFF", textDecoration = "bold")
+  measure_style <- openxlsx::createStyle(numFmt = "0.000")
+  probability_style <- openxlsx::createStyle(numFmt = "[<0.0001]0.00E+00;0.0000")
   for (i in seq_along(sheets)) {
     sheet <- names(sheets)[i]
     tab <- sheets[[i]]
@@ -103,8 +105,17 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
     numeric_columns <- which(vapply(tab, is.numeric, logical(1)))
     values <- tab
     for (j in numeric_columns) values[[j]][!is.finite(values[[j]])] <- NA_real_
+    if ("Reason" %in% names(values)) values$Reason[values$Reason %in% ""] <- NA_character_
     openxlsx::writeData(wb, sheet, values, startRow = 3, headerStyle = header,
                         keepNA = FALSE, withFilter = nrow(tab) > 0L)
+    if (nrow(tab)) {
+      rows <- seq_len(nrow(tab)) + 3L
+      prob <- which(names(tab) %in% c("Prob. (unadjusted)", paste0("pAdj (", p_adjust, ")")))
+      other <- which(names(tab) %in% c("Sign", "Rating count (weighted)", "Observd Count", "d.f."))
+      openxlsx::addStyle(wb, sheet, measure_style, rows, setdiff(numeric_columns, c(prob, other)),
+                         gridExpand = TRUE)
+      if (length(prob)) openxlsx::addStyle(wb, sheet, probability_style, rows, prob, gridExpand = TRUE)
+    }
     # Excel has no numeric infinity. Preserve its sign without converting finite cells to text.
     for (j in numeric_columns) {
       for (row in which(is.infinite(tab[[j]]))) {
@@ -115,6 +126,10 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
     openxlsx::setColWidths(wb, sheet, seq_len(ncol(tab)), "auto", ignoreMergedCells = TRUE)
     openxlsx::freezePane(wb, sheet, firstActiveRow = 4L, firstActiveCol = 3L)
   }
+  # openxlsx 4.2 registers drawing parts even for text-only sheets. Strict readers
+  # follow those links and reject the workbook when they find no drawing files.
+  wb$worksheets_rels <- lapply(wb$worksheets_rels, function(rels)
+    rels[!grepl('Target="../drawings/', rels, fixed = TRUE)])
   staged <- tempfile(tmpdir = dirname(file), fileext = ".xlsx")
   on.exit(unlink(staged), add = TRUE)
   if (!isTRUE(openxlsx::saveWorkbook(wb, staged, returnValue = TRUE)) || !file.rename(staged, file))
