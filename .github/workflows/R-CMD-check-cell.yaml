@@ -50,7 +50,9 @@ jobs:
 
       - name: Select the win-builder source archive for the release platforms
         id: candidate
-        if: inputs.cell-id == 'windows-release' || inputs.cell-id == 'ubuntu-release'
+        if: >-
+          inputs.cell-id == 'windows-release' || inputs.cell-id == 'ubuntu-release' ||
+          (inputs.cell-id == 'windows-cran-timing' && !inputs.manual-only)
         shell: bash
         run: |
           # A later package change must be built and checked from its own source.
@@ -97,8 +99,23 @@ jobs:
       - uses: r-lib/actions/setup-tinytex@v2
         if: inputs.cran-timing || steps.candidate.outputs.archive != ''
 
+        env:
+          # The full Windows bundle includes the PDF fonts and makeindex together.
+          TINYTEX_INSTALLER: ${{ runner.os == 'Windows' && 'TinyTeX' || 'TinyTeX-1' }}
+          TINYTEX_VERSION: ${{ runner.os == 'Windows' && '2026.11' || '' }}
+
+      - name: Verify bundled Windows manual tools and fonts
+        if: runner.os == 'Windows' && (inputs.cran-timing || steps.candidate.outputs.archive != '')
+        shell: Rscript {0}
+        run: |
+          tools <- Sys.which(c("pdflatex", "makeindex", "kpsewhich"))
+          stopifnot(all(nzchar(tools)))
+          styles <- paste0(c("inconsolata", "times", "helvet", "courier", "fancyvrb", "microtype"), ".sty")
+          files <- system2(tools[["kpsewhich"]], styles, stdout = TRUE)
+          stopifnot(length(files) == length(styles), all(file.exists(files)))
+
       - name: Prepare reference-manual LaTeX dependencies
-        if: inputs.cran-timing || steps.candidate.outputs.archive != ''
+        if: runner.os != 'Windows' && (inputs.cran-timing || steps.candidate.outputs.archive != '')
         run: |
           tlmgr update --self
           tlmgr install inconsolata times helvetic courier fancyvrb microtype makeindex
@@ -165,7 +182,7 @@ jobs:
           stopifnot(results$Status == 0, results$PDFExists, results$IndexExists)
 
       - name: International input and moved-folder replay
-        if: ${{ !inputs.cran-timing }}
+        if: ${{ !inputs.cran-timing || (steps.candidate.outputs.archive != '' && !inputs.manual-only) }}
         run: |
           Rscript --vanilla inst/validation/user-data-replay-0.3.2.R \
             validation-results/release-check/check/mfrmr.Rcheck \
