@@ -3476,6 +3476,11 @@ summary.mfrm_fit <- function(object, ...) {
                 names(object$person) && any(is.finite(object$person$PostOutfitMnSq))) mean(object$person$PostOutfitMnSq,
                 na.rm = TRUE) else NA_real_, ExtremeMin = sum(object$person$ExtremeFlag ==
                 -1L), ExtremeMax = sum(object$person$ExtremeFlag == 1L)))
+    if (!is.null(object[["formula"]])) {
+        out$formula <- object$formula
+        facets <- object$encoding$base_facets
+        out$zero_main_effects <- facets[object$encoding$facet_dummy[seq_along(facets)] == 1L]
+    }
     class(out) <- c("summary.mfrm_fit", "list")
     out
 }
@@ -3484,6 +3489,9 @@ summary.mfrm_fit <- function(object, ...) {
 print.summary.mfrm_fit <- function(x, ...) {
     o <- x$overview
     cat(sprintf("%s (%s) | %d persons, %d ratings\n", x$model_label, o$Method, o$Persons, o$N))
+    if (!is.null(x[["formula"]])) cat("Facet formula:", deparse1(x$formula), "\n")
+    if (length(x$zero_main_effects))
+        cat("Main effects fixed at zero:", paste(x$zero_main_effects, collapse = ", "), "\n")
     cat("Converged:", o$Converged, "| Inference:", x$readiness$status,
         paste(x$readiness$reason_codes, collapse = ", "), "\n")
     if (length(x$inference_scope)) cat(x$inference_scope, "\n")

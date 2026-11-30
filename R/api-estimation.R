@@ -101,13 +101,44 @@
     control
 }
 
+.mfrm_facet_formula <- function(formula) {
+    if (!inherits(formula, "formula") || length(formula) != 2L)
+        stop("Supply a one-sided facet formula, for example ~ Rater + Task + Rater:Group.", call. = FALSE)
+    # Read column names literally and preserve the left facet's interaction sign.
+    read_terms <- function(x) {
+        if (is.call(x) && identical(x[[1L]], as.name("(")) && length(x) == 2L)
+            return(read_terms(x[[2L]]))
+        if (is.call(x) && identical(x[[1L]], as.name("+")) && length(x) == 3L)
+            return(c(read_terms(x[[2L]]), read_terms(x[[3L]])))
+        pair <- is.call(x) && identical(x[[1L]], as.name(":")) && length(x) == 3L
+        columns <- if (pair) as.list(x)[-1L] else list(x)
+        if (!all(vapply(columns, is.symbol, logical(1))) || any(vapply(columns, identical, logical(1), as.name("."))))
+            stop("Use facet column names, '+' and two-way ':' terms in `formula`.", call. = FALSE)
+        list(unname(vapply(columns, as.character, character(1))))
+    }
+    terms <- read_terms(formula[[2L]])
+    main <- unique(unlist(terms[lengths(terms) == 1L], use.names = FALSE))
+    pairs <- terms[lengths(terms) == 2L]
+    facets <- unique(c(main, unlist(pairs, use.names = FALSE)))
+    if (any(vapply(pairs, function(p) p[1L] == p[2L], logical(1))))
+        stop("An interaction requires two distinct facets.", call. = FALSE)
+    if (anyDuplicated(lapply(pairs, function(p) sort(match(p, facets)))))
+        stop("The formula contains a duplicate interaction.", call. = FALSE)
+    pair_names <- vapply(pairs, paste, character(1), collapse = ":")
+    if (anyDuplicated(c(facets, pair_names)))
+        stop("An interaction name conflicts with a facet or another interaction.", call. = FALSE)
+    fixed <- setdiff(facets, main)
+    list(facets = facets, facet_interactions = if (length(pairs)) pairs,
+         dummy_facets = if (length(fixed)) fixed)
+}
+
 fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c("RSM", "PCM", "GPCM"), method = c("MML",
     "JML", "JMLE", "JML_jeffreys", "CML"), step_facet = NULL, slope_facet = NULL, rating_min = NULL, rating_max = NULL,
     weight = NULL, anchors = NULL, group_anchors = NULL, population_formula = NULL, person_data = NULL, facet_interactions = NULL,
     step_constraints = NULL, category_support = NULL, facet_formulas = NULL, facet_data = NULL, person_score = c("auto",
-        "EAP", "WLE"), warn_connectivity = TRUE, spec = NULL, control = list(), ...) {
+        "EAP", "WLE"), warn_connectivity = TRUE, spec = NULL, control = list(), ..., formula = NULL) {
     mc <- match.call(expand.dots = FALSE)
-    formal_supplied <- setdiff(names(as.list(mc)[-1L]), c("...", "spec", "control"))
+    formal_supplied <- setdiff(names(as.list(mc)[-1L]), c("...", "spec", "control", "formula"))
     spec_list <- .mfrm_validate_spec_list(spec, "fit_mfrm()")
     ctrl_list <- .mfrm_validate_control_list(control, "fit_mfrm()")
     core_formal_names <- c("data", "person", "facets", "score", "model", "method", "step_facet", "slope_facet",
@@ -160,7 +191,21 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
         !identical(resolved$method, "MML")) resolved$mml_integration <- "fixed"
     resolved$data <- data
     resolved$model <- .mfrm_model_code(resolved$model)
-    do.call(.mfrm_estimate, resolved)
+    if (!is.null(formula)) {
+        design <- .mfrm_facet_formula(formula)
+        conflicts <- names(Filter(Negate(is.null), resolved[names(design)]))
+        if (length(conflicts))
+            stop("Specify the facet design once. `formula` conflicts with: ",
+                 paste(conflicts, collapse = ", "), ".", call. = FALSE)
+        resolved[names(design)] <- design
+    }
+    fit <- do.call(.mfrm_estimate, resolved)
+    if (!is.null(formula)) {
+        if (length(fit$encoding$interaction_meta) != length(design$facet_interactions))
+            stop("Each formula interaction needs at least two retained levels in each facet.", call. = FALSE)
+        fit$formula <- stats::as.formula(call("~", formula[[2L]]), env = baseenv())
+    }
+    fit
 }
 
 .mfrm_recode_fit_input <- function(data, person, facets, score, missing_codes) {

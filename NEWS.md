@@ -31,6 +31,9 @@ Unreleased.
 
 ## Scores, comparisons and diagnostics
 
+- `fit_mfrm()` accepts a one-sided facet formula. For example,
+  `~ Rater + Task + Rater:Group` estimates rater-specific group differences
+  with the overall group effect fixed at zero.
 - Warm's weighted likelihood estimate (WLE) now works on the calibrated
   scale, including when anchors shift its origin. When a finite score cannot
   be found, the person table reports the reason in `WLEStatus`.

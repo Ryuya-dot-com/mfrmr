@@ -125,11 +125,17 @@ These common settings make their nested likelihood comparisons interpretable.
 `person_score = "WLE"` chooses Warm's score for reporting persons; it does not
 change the MML calibration likelihood.
 
+In `fit_mfrm()`, `formula = ~ Rater + Criterion` specifies the two facet main
+effects. With a group column, `~ Rater + Criterion + Rater:Group` asks whether
+individual raters are relatively more severe in one group than in another.
+The group main effect is fixed at zero. The summary shows this constraint.
+A rater who scored only one group provides no within-rater comparison of groups.
+
 ```{r}
 fit_rsm <- fit_mfrm(
   ratings,
   person = "Person",
-  facets = c("Rater", "Criterion"),
+  formula = ~ Rater + Criterion,
   score = "Score",
   model = "RSM",
   method = "MML",

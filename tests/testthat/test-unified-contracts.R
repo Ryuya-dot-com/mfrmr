@@ -135,3 +135,47 @@ test_that("retired screening controls cannot silently change a requested analysi
   expect_identical(cmp$comparison_basis$lrt_status, "ineligible")
   expect_null(cmp$lrt)
 })
+
+test_that("a facet formula reproduces the explicit calibration and predictions", {
+  d <- load_mfrmr_data("example_bias")
+  names(d)[names(d) == "Criterion"] <- "Task"
+  f <- fit_mfrm(d, person = "Person", score = "Score", formula = ~ Rater + Task + Rater:Group)
+  ref <- fit_mfrm(d, "Person", c("Rater", "Task", "Group"), "Score",
+                  facet_interactions = list(c("Rater", "Group")), dummy_facets = "Group")
+  expect_identical(f$encoding$base_facets, ref$encoding$base_facets)
+  expect_true(f$readiness$ready)
+  expect_identical(f$loglik, ref$loglik)
+  expect_identical(f$facets, ref$facets)
+  expect_identical(f$interactions, ref$interactions)
+  expect_identical(f$person, ref$person)
+  expect_identical(f$n_free_par, ref$n_free_par)
+  expect_identical(summary(f)$zero_main_effects, "Group")
+  expect_output(print(summary(f)), "Main effects fixed at zero: Group")
+  restored <- unserialize(serialize(f, NULL))
+  expect_identical(environment(stats::formula(restored)), baseenv())
+  wave <- d[d$Person == d$Person[1], ]
+  expect_identical(predict(restored, wave, type = "wle"), predict(ref, wave, type = "wle"))
+  expect_identical(predict(restored, transform(wave, theta = 0.3), type = "probs"),
+                   predict(ref, transform(wave, theta = 0.3), type = "probs"))
+})
+
+test_that("facet formulas keep column names literal and reject incompatible specifications", {
+  compile <- .mfrm_facet_formula
+  design <- compile(~ `Task name` + Rater + Rater:Group + Group)
+  expect_identical(design$facets, c("Task name", "Rater", "Group"))
+  expect_null(design$dummy_facets)
+  expect_identical(compile(~ Rater + Group:Rater)$facet_interactions, list(c("Group", "Rater")))
+  for (f in list(~ Rater * Group, ~ Rater:Task:Group, ~ 0 + Task, ~ log(Task), ~ .))
+    expect_error(compile(f), "two-way")
+  expect_error(compile(Score ~ Rater), "one-sided")
+  expect_error(compile(~ Rater:Group + Group:Rater), "duplicate")
+  expect_error(compile(~ Rater:Rater), "distinct")
+  d <- load_mfrmr_data("example_core")
+  for (spec in list(list(facets = "Rater"), list(facet_interactions = c("Rater", "Criterion")),
+                    list(dummy_facets = "Criterion"))) {
+    expect_error(fit_mfrm(d, person = "Person", score = "Score", spec = spec,
+                          formula = ~ Rater + Criterion), "conflicts")
+  }
+  expect_error(fit_mfrm(d, person = "Person", score = "Score", formula = ~ Rater + Typo),
+               "Missing column.*Typo")
+})

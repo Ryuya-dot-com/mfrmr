@@ -14,11 +14,24 @@ fit_mfrm(
   population_formula = NULL, person_data = NULL, facet_interactions = NULL,
   step_constraints = NULL, category_support = NULL, facet_formulas = NULL,
   facet_data = NULL, person_score = c("auto", "EAP", "WLE"),
-  warn_connectivity = TRUE, spec = NULL, control = list(), ...)
+  warn_connectivity = TRUE, spec = NULL, control = list(), ..., formula = NULL)
 }
 \arguments{
   \item{data}{A \code{data.frame} of observed ratings in long format (one row per observed rating; missing assignments are absent rows rather than zeros).}
   \item{person}{Character string naming the person (examinee/target) identifier column.}
+  \item{formula}{Optional named argument for a one-sided facet design. Use column
+    names as categorical facets, \code{+} for main effects and \code{:} for
+    two-way interactions. For example, \code{~ Rater + Task + Rater:Group}
+    estimates rater severity, task difficulty and rater-specific departures by
+    group. The interaction sums to zero over each margin; the Group main effect
+    is fixed at zero. Include \code{+ Group} for a group main effect in the
+    rating model. Use \code{population_formula} for group differences in the
+    ability mean under MML. Supply \code{person} and \code{score} separately.
+    The formula replaces \code{facets}, \code{facet_interactions} and
+    \code{dummy_facets}. Main-effect facets retain their listed order, followed
+    by interaction-only facets. Set \code{step_facet} in PCM and
+    \code{step_facet} and \code{slope_facet} in GMFRM to select their owners
+    explicitly. The formula adds no intercept.}
   \item{facets}{Character vector naming one or more non-person facet columns (e.g., \code{c("Rater", "Criterion")}). By default, non-person facets carry negative sign (\code{Sign = -1}) so larger logit estimates represent higher rater severity or higher task/criterion difficulty.}
   \item{score}{Character string naming the integer or numeric rubric score column.
     Convert factor labels to numeric rubric values before using the unified engine.}
@@ -216,7 +229,7 @@ ratings <- load_mfrmr_data("example_core")
 fit_rsm <- fit_mfrm(
   ratings,
   person = "Person",
-  facets = c("Rater", "Criterion"),
+  formula = ~ Rater + Criterion,
   score = "Score",
   model = "RSM",
   method = "MML",
