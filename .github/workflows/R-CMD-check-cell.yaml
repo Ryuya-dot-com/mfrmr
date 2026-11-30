@@ -48,6 +48,19 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Select the win-builder source archive for the release platforms
+        id: candidate
+        if: inputs.cell-id == 'windows-release' || inputs.cell-id == 'ubuntu-release'
+        shell: bash
+        run: |
+          # A later package change must be built and checked from its own source.
+          source_commit=c59d577961d4945cb9ad2760f398aef3e861169c
+          if git diff --quiet "$source_commit" HEAD -- . ':(exclude).github' ':(exclude).gitignore' ':(exclude)inst/validation'; then
+            archive=.github/check-archives/mfrmr_0.4.0.tar.gz
+            echo "f778cc62b44959d9023515264153a9b87e2494b71e1164c60a9530ca53950fde  $archive" | sha256sum -c -
+            echo "archive=$archive" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: r-lib/actions/setup-pandoc@v2
 
       - uses: r-lib/actions/setup-r@v2
@@ -76,16 +89,16 @@ jobs:
             any::digest
             any::pkgbuild
             any::rcmdcheck
-            ${{ inputs.cran-timing && 'any::V8' || '' }}
+            ${{ (inputs.cran-timing || (steps.candidate.outputs.archive != '' && runner.os == 'Windows')) && 'any::V8' || '' }}
             any::testthat
             ${{ runner.os == 'macOS' && 'flextable=?source, knitr=?source, xfun=?source' || '' }}
           needs: check
 
       - uses: r-lib/actions/setup-tinytex@v2
-        if: inputs.cran-timing
+        if: inputs.cran-timing || steps.candidate.outputs.archive != ''
 
       - name: Prepare reference-manual LaTeX dependencies
-        if: inputs.cran-timing
+        if: inputs.cran-timing || steps.candidate.outputs.archive != ''
         run: |
           tlmgr update --self
           tlmgr install inconsolata times helvetic courier fancyvrb microtype makeindex
@@ -95,7 +108,8 @@ jobs:
         if: ${{ !inputs.manual-only }}
         env:
           MFRMR_CHECK_ERROR_ON: warning
-          MFRMR_CHECK_PROFILE: ${{ inputs.cran-timing && 'cran-timing' || 'standard' }}
+          MFRMR_CHECK_ARCHIVE: ${{ steps.candidate.outputs.archive }}
+          MFRMR_CHECK_PROFILE: ${{ (inputs.cran-timing || (steps.candidate.outputs.archive != '' && runner.os == 'Windows')) && 'cran-timing' || 'standard' }}
         run: |
           Rscript --vanilla \
             inst/validation/release-check-runner-0.2.4.R \

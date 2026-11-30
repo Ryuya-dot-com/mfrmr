@@ -5,6 +5,7 @@
 Rplots.pdf
 *.Rcheck/
 *.tar.gz
+!/.github/check-archives/mfrmr_0.4.0.tar.gz
 build_run.log
 
 # Generated docs / metadata

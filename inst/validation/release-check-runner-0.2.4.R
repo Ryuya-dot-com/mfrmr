@@ -84,15 +84,23 @@ mfrmr_release_check_main <- function(package_root = ".",
   )
 
   build_started <- proc.time()
-  tarball <- pkgbuild::build(
-    path = package_root,
-    dest_path = output_directory,
-    binary = FALSE,
-    vignettes = TRUE,
-    manual = FALSE,
-    args = c("--no-manual", "--compact-vignettes=gs+qpdf"),
-    quiet = FALSE
-  )
+  input_archive <- Sys.getenv("MFRMR_CHECK_ARCHIVE")
+  if (nzchar(input_archive)) {
+    withr::local_envvar(c(`_R_CHECK_FORCE_SUGGESTS_` = "true"))
+    tarball <- file.path(output_directory, basename(input_archive))
+    mfrmr_release_check_assert(file.copy(file.path(package_root, input_archive), tarball),
+      "Could not copy the selected source archive into the check directory.")
+  } else {
+    tarball <- pkgbuild::build(
+      path = package_root,
+      dest_path = output_directory,
+      binary = FALSE,
+      vignettes = TRUE,
+      manual = FALSE,
+      args = c("--no-manual", "--compact-vignettes=gs+qpdf"),
+      quiet = FALSE
+    )
+  }
   build_time <- proc.time() - build_started
   tarball <- normalizePath(tarball, winslash = "/", mustWork = TRUE)
   required_tests <- file.path("mfrmr", "tests", "testthat",
@@ -108,7 +116,13 @@ mfrmr_release_check_main <- function(package_root = ".",
     error_on %in% c("never", "note", "warning", "error"),
     "MFRMR_CHECK_ERROR_ON has an unsupported value."
   )
-  check_args <- if (timed) c("--as-cran", "--timings") else "--no-manual"
+  check_args <- if (timed) {
+    c("--as-cran", "--timings")
+  } else if (nzchar(input_archive)) {
+    "--timings"
+  } else {
+    "--no-manual"
+  }
   check <- rcmdcheck::rcmdcheck(
     path = tarball,
     args = check_args,
