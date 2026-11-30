@@ -4,11 +4,11 @@
 # ==============================================================================
 
 # Extract C++ encoding + parameter state from the standardized calibration
-.mfrm_fit_state <- function(fit, data_override = NULL) {
+.mfrm_fit_state <- function(fit, data_override = NULL, group = NULL) {
     .mfrm_validate_fit(fit)
     enc <- fit$encoding
     if (!is.null(data_override))
-        enc$retained_data <- .mfrm_diagnostic_data(enc, data_override)
+        enc$retained_data <- .mfrm_diagnostic_data(enc, data_override, group)
     th <- fit$person$Estimate
     excl <- (fit$person$ObsCount <= 0) | (identical(fit$method, "JML") & fit$person$ExtremeFlag != 0L & !is.finite(th))
     beta_list <- lapply(seq_along(enc$facets), function(f) {
@@ -62,7 +62,7 @@
       stop("`method = 'joint'` requires a single 2-way facet pair.", call. = FALSE)
     }
     pair_nms <- enc$facets[c(pair_fa + 1L, pair_fb + 1L)]
-    if (!is.null(fit$facets$ShrunkEstimate))
+    if (!is.null(fit$facets$MLEEstimate))
       stop("Joint bias refits require the original, unshrunk calibration.", call. = FALSE)
     m_base <- fit
     enc_int <- .mfrm_add_interaction(enc, pair_nms)
@@ -134,6 +134,7 @@
         ObsExpAvg = (cl$obs_score - cl$exp_score) / pmax(1e-12, cl$obs_count),
         BaseMeasure = cl$base_measure,
         TargetMeasure = cl$target_measure,
+        CellStatus = ifelse(is.finite(cl$bias_est), "converged", "local_solver_unavailable"),
         BiasSize = cl$bias_est,
         BiasSE = cl$bias_se,
         t = cl$t_stat,
@@ -233,7 +234,7 @@
                                    threads = 1L) {
   method <- match.arg(method)
   df_method <- match.arg(df_method)
-  st <- .mfrm_fit_state(fit, data_override = data)
+  st <- .mfrm_fit_state(fit, data_override = data, group = group)
   enc0 <- st$enc
   orig_df <- enc0$retained_data
   if (!is.character(group) || length(group) != 1L || is.na(group) || !group %in% names(orig_df)) {
@@ -251,6 +252,7 @@
         c("SE", "SandwichSE", "WaldZ", "Statistic", "NonUniformStat", "NonUniformP", "pValue", "pAdj"))
     }
     result$table$Flagged <- ifelse(is.finite(result$table$pAdj), result$table$pAdj < 0.05, NA)
+    result$row_usage <- row_usage
     result$source_readiness <- source_readiness
     result
   }
@@ -259,7 +261,7 @@
         any(enc0$facet_dummy != 0L) || any(enc0$facet_noncenter != 0L) ||
         any(enc0$has_custom_facet_map != 0L) || isTRUE(enc0$has_custom_step_map) ||
         any(vapply(enc0$anchor_fixed, function(x) any(x != 0L), logical(1))) ||
-        !is.null(enc0$category_support) || !is.null(fit$facets$ShrunkEstimate) ||
+        !is.null(enc0$category_support) || !is.null(fit$facets$MLEEstimate) ||
         any(c(fit$control$facet_l2_pen, fit$control$slope_l2_pen) > 0)) {
       stop("Split DFF likelihood tests require an unpenalized unified RSM/PCM fit without anchors, custom facet/step constraints, interactions, or restricted category support. These settings cannot be dropped during refitting.", call. = FALSE)
     }
@@ -269,6 +271,7 @@
   }
 
   g_chr <- trimws(as.character(orig_df[[group]]))
+  group_labels <- g_chr
   keep <- !is.na(g_chr) & nzchar(g_chr) & is.finite(as.numeric(orig_df[[enc0$score_col]]))
   row_idx <- which(keep)
   d_work <- orig_df[keep, , drop = FALSE]
@@ -288,6 +291,11 @@
     d_work <- d_work[sub_2, , drop = FALSE]
     g_chr <- g_chr[sub_2]
   }
+  usage <- rep("other_group", length(keep))
+  usage[!keep] <- "missing_group"
+  usage[row_idx] <- ifelse(g_chr == ref_lvl, "reference", "focal")
+  row_usage <- data.frame(CalibrationRow = enc0$retained_rows %||% rep(NA_integer_, enc0$n_obs),
+                          Group = group_labels, Usage = usage)
   grp_fac <- factor(g_chr, levels = c(ref_lvl, foc_lvl))
 
   f_vals <- as.character(d_work[[facet]])
@@ -398,9 +406,10 @@
       score = enc0$score_col, model = enc0$model, step_facet = enc0$step_facet,
       method_in = est_method,
       rating_min = enc0$rating_min, rating_max = enc0$rating_max,
+      repeated_ratings = enc0$repeated_ratings %||% "review",
       weight = enc0$weight_col, positive_facets = enc0$base_facets[enc0$facet_signs > 0],
       population_formula = pop_fml, person_data = pdata_g, person_id = enc0$person_col,
-      population_sd = enc0$fixed_sigma %||% 1.0
+      population_sd = if (is.null(pop_fml) || isTRUE(enc0$fix_pop_sd)) enc0$fixed_sigma %||% 1.0
     )
     pop_design <- function(e) {
       if (!identical(est_method, "MML")) return(e)
@@ -490,9 +499,10 @@
         score = enc0$score_col, model = enc0$model, step_facet = enc0$step_facet,
         method_in = est_method,
         rating_min = enc0$rating_min, rating_max = enc0$rating_max,
+        repeated_ratings = enc0$repeated_ratings %||% "review",
         weight = enc0$weight_col, positive_facets = enc0$base_facets[enc0$facet_signs > 0],
         population_formula = pop_fml, person_data = pdata_g, person_id = enc0$person_col,
-        population_sd = enc0$fixed_sigma %||% 1.0,
+        population_sd = if (is.null(pop_fml) || isTRUE(enc0$fix_pop_sd)) enc0$fixed_sigma %||% 1.0,
         step_constraints = sc_decl
       )
       spec_list[[k]] <- pop_design(enc_sp)
@@ -800,8 +810,9 @@
       sl_B_blocks[[f]] <- matrix(0.0, Lf, 0L)
     }
   }
-  sig_d0 <- if (enc$pop_mode == 1L) 0.0 else log(enc$fixed_sigma)
-  sig_B <- if (enc$pop_mode == 1L) matrix(1.0, 1L, 1L) else matrix(0.0, 1L, 0L)
+  free_sigma <- enc$pop_mode == 1L && !isTRUE(enc$fix_pop_sd)
+  sig_d0 <- if (free_sigma) 0.0 else log(enc$fixed_sigma)
+  sig_B <- if (free_sigma) matrix(1.0, 1L, 1L) else matrix(0.0, 1L, 0L)
 
   # Combine block-diagonal basis
   all_blocks <- c(f_B_blocks, list(s_B), sl_B_blocks, list(sig_B))
@@ -856,14 +867,30 @@
     Converged = vapply(fits, `[[`, logical(1), "converged"),
     stringsAsFactors = FALSE
   )
+  tbl$BICUnit <- ifelse(tbl$Method == "MML", "persons", "ratings")
+  tbl$BIC_N <- vapply(fits, .mfrm_likelihood_n, integer(1))
   methods <- unique(tbl$Method)
   ns <- unique(tbl$N)
   same_lik <- length(methods) == 1L && methods %in% c("MML", "CML") && length(ns) == 1L &&
     all(vapply(fits[-1L], function(f) .mfrm_same_likelihood_basis(fits[[1L]], f), logical(1)))
   ready <- all(vapply(fits, function(f) .mfrm_readiness(f)$ready, logical(1)))
   penalized <- any(vapply(fits, function(f) any(c(f$control$facet_l2_pen, f$control$slope_l2_pen) > 0) ||
-                           !is.null(f$facets$ShrunkEstimate) || "MLEEstimate" %in% names(f$facets), logical(1)))
-  ic_comparable <- same_lik && ready && !penalized && all(is.finite(tbl$AIC)) && all(is.finite(tbl$BIC))
+                           "MLEEstimate" %in% names(f$facets), logical(1)))
+  ic_reason <- if (length(methods) != 1L) {
+    paste0("The estimators use different likelihoods (", paste(methods, collapse = ", "), ").")
+  } else if (!methods %in% c("MML", "CML")) {
+    "IC comparison requires an MML or CML likelihood."
+  } else if (!same_lik) {
+    "Retained observations, weights, rubric or integration settings differ."
+  } else if (penalized) {
+    "IC comparison requires unpenalized likelihood estimates."
+  } else if (!ready) {
+    reasons <- unique(unlist(lapply(fits, function(f) .mfrm_readiness(f)$reason_codes)))
+    paste("Calibration requires review:", paste(reasons, collapse = ", "))
+  } else if (any(!is.finite(c(tbl$AIC, tbl$BIC)))) {
+    "One or more information criteria are unavailable."
+  }
+  ic_comparable <- is.null(ic_reason)
   if (ic_comparable) {
     tbl$DeltaAIC <- tbl$AIC - min(tbl$AIC)
     tbl$DeltaBIC <- tbl$BIC - min(tbl$BIC)
@@ -901,17 +928,23 @@
       for (k in seq_len(length(ord) - 1L)) {
         s1 <- spaces[[k]]
         s2 <- spaces[[k + 1L]]
-        in_12 <- mfrm_affine_subspace_contained(s1, s2) && all(s1$interactions %in% s2$interactions)
-        in_21 <- mfrm_affine_subspace_contained(s2, s1) && all(s2$interactions %in% s1$interactions)
+        f1 <- fits[[ord[k]]]
+        f2 <- fits[[ord[k + 1L]]]
+        in_12 <- mfrm_affine_subspace_contained(s1, s2) && all(s1$interactions %in% s2$interactions) &&
+          .mfrm_mean_space_contained(f1, f2)
+        in_21 <- mfrm_affine_subspace_contained(s2, s1) && all(s2$interactions %in% s1$interactions) &&
+          .mfrm_mean_space_contained(f2, f1)
         df_diff <- fp_ord[k + 1L] - fp_ord[k]
         if (in_12 && in_21 && df_diff == 0L) {
           nesting_rel <- "equivalent"
+          lrt_status <- "ineligible"
           all_ok <- FALSE
           if (warn_constraints) warning("Models span equivalent parameter subspaces (0 restrictions).", call. = FALSE)
           break
         }
         if (!in_12 || df_diff < 1L) {
           nesting_rel <- "not_nested"
+          lrt_status <- "ineligible"
           all_ok <- FALSE
           if (warn_constraints) warning("Affine parameter subspaces of compared models are not nested.", call. = FALSE)
           break
@@ -919,6 +952,7 @@
         lr <- 2 * (ll_ord[k + 1L] - ll_ord[k])
         if (!is.finite(lr) || lr < -1e-7 * max(1, abs(ll_ord[k]))) {
           all_ok <- FALSE
+          lrt_status <- "ineligible"
           if (warn_constraints) warning("The larger model has a lower maximized likelihood; LRT unavailable. Review optimization and integration.", call. = FALSE)
           break
         }
@@ -941,7 +975,7 @@
       }
     }
   } else if (!ic_comparable && isTRUE(warn_constraints)) {
-    warning("Information-criterion differences (DeltaAIC/DeltaBIC) require the same unpenalized MML or CML likelihood, identical retained observations, weights, and integration settings, and numerically eligible converged fits; individual AIC/BIC values are retained while DeltaAIC/DeltaBIC are set to NA.", call. = FALSE)
+    warning("Information-criterion differences (DeltaAIC/DeltaBIC) unavailable. ", ic_reason, call. = FALSE)
   }
 
   structure(
@@ -950,6 +984,7 @@
       lrt = lrt_df,
       comparison_basis = list(
         ic_comparable = ic_comparable,
+        ic_reason = ic_reason,
         lrt_status = lrt_status,
         nesting_review = list(relation = nesting_rel, eligible = identical(lrt_status, "computed"))
       )

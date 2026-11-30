@@ -30,6 +30,29 @@ for (path in unique(c(public, research))) {
 if (length(violations)) stop("Private references in public documentation/code: ",
   paste(violations, collapse = ", "))
 
+# Public prose describes the software, not the maintainers' process: no review
+# records, archive checksums, check rehearsals, submission dates or priority
+# labels. Keep those in the ignored internal roadmap. Released NEWS sections
+# are frozen, so only the current section is read.
+prose <- tracked[grepl(paste0("^(README[.]md|NEWS[.]md|ROADMAP[.]md|CONTRIBUTING[.]md)$|",
+  "^vignettes/.*[.]Rmd$|^man/.*[.]Rd$|^inst/validation/.*[.](md|Rmd)$"), tracked)]
+prose <- prose[file.exists(prose)]
+process_terms <- paste(c("reviewer", "code review", "(first|second|third) review", "SHA-?256",
+  "rehearsal", "submission (date|timetable|target)", "target(ing)? (CRAN )?submission",
+  "release candidate", "candidate (freeze|archive)", "\\bP[0-3] \\x{00B7}"), collapse = "|")
+process_hits <- character()
+for (path in prose) {
+  lines <- readLines(path, warn = FALSE, encoding = "UTF-8")
+  if (identical(path, "NEWS.md")) {
+    heads <- grep("^# mfrmr ", lines)
+    if (length(heads) > 1L) lines <- lines[seq_len(heads[2L] - 1L)]
+  }
+  hit <- grep(process_terms, lines, ignore.case = TRUE, perl = TRUE)
+  if (length(hit)) process_hits <- c(process_hits, paste0(path, ":", hit))
+}
+if (length(process_hits)) stop("Maintainer process text in public prose; move it to the ",
+  "internal roadmap: ", paste(process_hits, collapse = ", "))
+
 # Citation version and release date must describe this source. Roadmap prose
 # and historical research approvals are not machine-readable release metadata.
 description <- read.dcf("DESCRIPTION")
@@ -46,8 +69,14 @@ cff_field <- function(name) {
 version <- field("Version")
 if (is.na(version) || !identical(version, cff_field("version")))
   stop("DESCRIPTION and CITATION.cff versions differ.")
-if (is.na(field("Date")) || !identical(field("Date"), cff_field("date-released")))
-  stop("DESCRIPTION and CITATION.cff dates differ.")
+# Leave publication dates unset while NEWS identifies this version as unreleased.
+news <- readLines("NEWS.md", n = 3L, warn = FALSE)
+if (!identical(news[1L], paste("# mfrmr", version)))
+  stop("The first NEWS.md heading must match DESCRIPTION.")
+unreleased <- identical(news[3L], "Unreleased.")
+if (!identical(field("Date"), cff_field("date-released")) ||
+    is.na(field("Date")) != unreleased)
+  stop("Release dates must be absent for an unreleased version and match for a release.")
 # The historical CRAN baseline is local evidence, not current release metadata.
 baseline <- read.csv("inst/validation/public-release-baseline-0.2.4.csv",
                      stringsAsFactors = FALSE)

@@ -24,7 +24,7 @@ format_mfrm_table(
 \code{"flextable"} (requires optional \code{flextable}).}
 
 \item{se_type}{Use model SE, fit-inflated real SE (facets/persons), or person-clustered sandwich SE (MML structural parameters).}
-\item{conf.level}{Interval level for fitted parameter tables.}
+\item{conf.level}{Interval level for fitted parameter tables and workflow components that provide intervals. Workflow parameter tables use the defaults of \code{tidy()} when the basis is omitted.}
 \item{nested}{Request a nested likelihood-ratio test in a comparison of multiple models.}
 \item{digits}{Number of decimal places for numeric columns (default \code{3L}).}
 }

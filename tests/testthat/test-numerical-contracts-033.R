@@ -214,7 +214,8 @@ test_that("integer bounds, anchors and retained row alignment agree across APIs"
   expect_error(mfrm_batch_fit(d, "Person", facets, "Score", score_matrix = cbind(d$Score),
                              rating_min = 0.5, rating_max = 4.5), "integer rubric score")
   anchors <- data.frame(Facet = "Rater", Level = c("R01", "Other panel"), Anchor = c(0.3, -0.1))
-  f <- run(d, anchors = anchors)
+  expect_error(run(d, anchors = anchors), "Unmatched anchor")
+  expect_warning(f <- run(d, anchors = anchors, on_unmatched_anchor = "warn"), "Unmatched anchor")
   expect_equal(summary(f)$anchor_application$individual$Status, c("applied", "not_observed"))
   expect_equal(unname(coef(f, "facets")["Rater:R01"]), 0.3)
   expect_error(run(d, anchors = transform(anchors, Facet = "Raters")), "model facet")
@@ -312,15 +313,14 @@ test_that("automatic batch refinement retains shrinkage and its error basis", {
   expect_equal(confint(batch, component = "free"), confint(fit_unshrunk, component = "free"), tolerance = 1e-8)
   expect_equal(confint(fit, component = "free", parm = 1:2, se_type = "profile"),
                confint(fit_unshrunk, component = "free", parm = 1:2, se_type = "profile"), tolerance = 1e-7)
-  expect_true(all(is.na(confint(batch, "facets"))))
-  expect_true(all(is.na(confint(fit, "facets", se_type = "profile"))))
-  expect_true(all(is.na(predict(batch, se.fit = TRUE)$se.fit)))
-  expect_true(all(is.na(batch$facets$SandwichSE)))
-  expect_true(all(is.finite(batch$facets$MLESandwichSE)))
-  expect_true(all(is.na(plot(batch, type = "raters")$data$Low)))
-  wf_eb <- step_mfrm_diagnose(mfrm_workflow(d, "Person", facets, "Score", fit = batch))
-  expect_true(all(is.na(plot(wf_eb, type = "raters", draw = FALSE)$data$RealLow)))
-  expect_true(all(is.na(detect_anchor_drift(list(A = batch, B = batch))$table$Flagged)))
+  expect_equal(confint(batch, "facets"), confint(fit_unshrunk, "facets"), tolerance = 1e-8)
+  expect_equal(confint(fit, "facets", se_type = "profile"), confint(fit_unshrunk, "facets", se_type = "profile"))
+  expect_equal(predict(batch, se.fit = TRUE)$se.fit, predict(fit_unshrunk, se.fit = TRUE)$se.fit, tolerance = 1e-8)
+  expect_equal(batch$facets$SandwichSE, fit_unshrunk$facets$SandwichSE, tolerance = 1e-8)
+  expect_equal(batch$facets$FairM, fit_unshrunk$facets$FairM, tolerance = 1e-8)
+  expect_equal(batch$facets$InfitMnSq, fit_unshrunk$facets$InfitMnSq, tolerance = 1e-8)
+  expect_equal(logLik(fit), logLik(fit_unshrunk))
+  expect_false(isTRUE(all.equal(batch$facets$ShrunkEstimate, batch$facets$Estimate)))
   adaptive <- mfrmr:::.mfrm_run_quad_sequence(fit, adaptive = TRUE, limit = 63, initial = 15)
   expect_equal(adaptive$quadrature_check$initial_order, 15)
   expect_lte(adaptive$quadrature_check$selected_order, 63)
@@ -1595,10 +1595,10 @@ test_that("Unobserved step-group categories block readiness and withhold unident
 test_that("fixed population and anchored items identify a finite RSM step with an empty endpoint", {
   d <- expand.grid(Person = seq_len(32), Item = c("A", "B"), stringsAsFactors = FALSE)
   d$Score <- c(rep(c(2, 2, 3, 3), 8), rep(c(2, 3, 2, 3), 8))
-  fit <- fit_mfrm(d, "Person", "Item", "Score", model = "RSM", method = "MML",
-                  rating_min = 1, rating_max = 3,
-                  anchors = data.frame(Facet = "Item", Level = c("A", "B"), Anchor = 0),
-                  control = list(quad_points = 61L, mml_integration = "fixed"))
+  expect_warning(fit <- fit_mfrm(d, "Person", "Item", "Score", model = "RSM", method = "MML",
+    rating_min = 1, rating_max = 3, population_sd = 1,
+    anchors = data.frame(Facet = "Item", Level = c("A", "B"), Anchor = 0),
+    control = list(quad_points = 61L, mml_integration = "fixed")), class = "mfrm_fixed_population_warning")
   # Each of the four ordered response pairs occurs eight times.
   loglik <- function(step) {
     p <- function(theta, category) {
@@ -1640,7 +1640,8 @@ test_that("fixed population and anchored items identify a finite RSM step with a
   # feasible even with all locations fixed.
   d$Score[d$Score == 2] <- 1
   boundary <- suppressWarnings(fit_mfrm(d, "Person", "Item", "Score", model = "RSM", method = "MML",
-      rating_min = 1, rating_max = 3, anchors = data.frame(Facet = "Item", Level = c("A", "B"), Anchor = 0)))
+      rating_min = 1, rating_max = 3, population_sd = 1,
+      anchors = data.frame(Facet = "Item", Level = c("A", "B"), Anchor = 0)))
   expect_false(summary(boundary)$readiness$ready)
   blank <- plot(boundary, type = "category_curves")
   expect_match(paste(attr(blank, "mfrm_notes"), collapse = " "), "Common")
@@ -1672,9 +1673,9 @@ test_that("ordinary JML step Wald intervals use the constrained covariance on ne
 
 test_that("Rater plot honors custom thresholds on diagnosed workflows and handles unavailable ZSTD consistently", {
   utils::data("mfrmr_example_core", package = "mfrmr")
-  wf <- mfrm_workflow(mfrmr_example_core, "Person", c("Rater", "Criterion"), "Score") |>
-    step_mfrm_measure(model = "RSM", method = "MML") |>
-    step_mfrm_diagnose()
+  expect_warning(wf <- mfrm_workflow(mfrmr_example_core, "Person", c("Rater", "Criterion"), "Score") |>
+    step_mfrm_measure(model = "RSM", method = "MML", population_sd = 1) |>
+    step_mfrm_diagnose(), class = "mfrm_fixed_population_warning")
 
   p_custom <- plot(wf, type = "raters", mnsq_range = c(0.95, 1.05), zstd_limit = 0, draw = FALSE)
   wf_custom <- step_mfrm_diagnose(wf, mnsq_range = c(0.95, 1.05), zstd_limit = 0)

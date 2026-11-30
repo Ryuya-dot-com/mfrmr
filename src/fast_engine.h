@@ -231,6 +231,32 @@ inline void gauss_hermite_normal(int Q, std::vector<double>& nodes,
   }
 }
 
+// A standard-normal rule depends only on its order, including when an
+// adaptive fit subsequently shifts and rescales its nodes for each person.
+inline void mml_normal_grid(int order, std::vector<double>& nodes,
+                            std::vector<double>& log_weights) {
+  struct Rule {
+    std::vector<double> nodes, log_weights;
+  };
+  // Keep the coarse and refined orders across fits on this thread. Larger
+  // user-specified rules still work without retaining their storage.
+  static thread_local Rule recent[2];
+  static thread_local int next = 0;
+  for (const auto& rule : recent) {
+    if (static_cast<int>(rule.nodes.size()) == order) {
+      nodes = rule.nodes;
+      log_weights = rule.log_weights;
+      return;
+    }
+  }
+  std::vector<double> weights;
+  gauss_hermite_normal(order, nodes, weights, log_weights);
+  if (order <= 511) {
+    recent[next] = {nodes, log_weights};
+    next = 1 - next;
+  }
+}
+
 // ============================================================================
 // 2. Category Probability & Moments Helper (Supports Per-Group Category Bounds)
 // ============================================================================
@@ -476,6 +502,8 @@ struct FastDesignSpec {
   std::vector<double> facet_signs; // -1 for severity/difficulty, +1 for positive
   std::vector<int> facet_dummy;    // 1 if dummy fixed at 0
   std::vector<int> facet_noncenter;// 1 if unconstrained
+  std::vector<int> facet_prior_centered; // 1: Laplace prior centred on the facet mean (anchored origin)
+  int center_jml_persons = -1;   // Missing in previously serialized designs
   int centering_scope = 0;         // 0 = remainder sum=0, 1 = facet total sum=0
   std::vector<std::vector<int>> anchor_fixed;   // [f][l] -> 0/1
   std::vector<std::vector<double>> anchor_val;  // [f][l]
@@ -521,7 +549,8 @@ struct FastDesignSpec {
   std::vector<int> p_obs_idx;  // [n_obs]
 
   // Latent regression design X_person [n_person * pop_dim] (row-major)
-  int pop_mode = 0; // 0 = fixed N(0, sigma_fixed^2), 1 = free (mu/beta, sigma)
+  int pop_mode = 0; // 0 = fixed N(0, sigma_fixed^2), 1 = population design
+  bool fix_pop_sd = false;
   int pop_dim = 0;
   double fixed_sigma = 1.0;
   std::vector<double> pop_X; // [n_person * pop_dim]
@@ -1305,9 +1334,18 @@ inline int obs_eta_xi_terms(int i, const FastDesignSpec& spec,
 // 5. Polytomous Warm (1989) WLE Scorer (Supports Per-Group Category Bounds)
 // ============================================================================
 
+// Status codes for each person's Warm score equation.
+enum WleStatus : int {
+  kWleConverged = 0,       // bracketed root with a small residual
+  kWleNoInformation = 1,   // no positive-weight ratings or a single possible score
+  kWleNoRoot = 2,          // no sign change found on the calibrated scale
+  kWleNotConverged = 3     // root search stopped with a large residual
+};
+
 struct WleResult {
   std::vector<double> theta;
   std::vector<double> se;
+  std::vector<int> status;
 };
 
 inline WleResult score_wle_persons(const FastDesignSpec& spec,
@@ -1324,6 +1362,7 @@ inline WleResult score_wle_persons(const FastDesignSpec& spec,
   WleResult res;
   res.theta.assign(static_cast<size_t>(P), kNaN);
   res.se.assign(static_cast<size_t>(P), kNaN);
+  res.status.assign(static_cast<size_t>(P), kWleNoInformation);
 
   std::vector<double> probs(static_cast<size_t>(C));
   for (int p = 0; p < P; ++p) {
@@ -1332,23 +1371,36 @@ inline WleResult score_wle_persons(const FastDesignSpec& spec,
     if (beg == end) continue;
 
     double raw = 0.0, min_raw = 0.0, max_raw = 0.0, mean_off = 0.0, w_tot = 0.0;
+    double w_alpha = 0.0, alpha_min = kInf;
     for (int idx = beg; idx < end; ++idx) {
       int i = spec.p_obs_idx[static_cast<size_t>(idx)];
       double w = spec.weight[static_cast<size_t>(i)];
       if (w <= 0.0) continue;
       int sg = spec.step_group[static_cast<size_t>(i)];
+      double al = (alpha_obs_ptr && i < static_cast<int>(alpha_obs_ptr->size()))
+                      ? (*alpha_obs_ptr)[static_cast<size_t>(i)]
+                      : 1.0;
       raw += w * spec.score[static_cast<size_t>(i)];
       min_raw += w * s_min[static_cast<size_t>(sg)];
       max_raw += w * s_max[static_cast<size_t>(sg)];
       mean_off += w * base_eta_obs[static_cast<size_t>(i)];
       w_tot += w;
+      w_alpha += w * std::abs(al);
+      alpha_min = std::min(alpha_min, std::abs(al));
     }
     if (w_tot <= 0.0 || max_raw <= min_raw) continue;
+    // Search on the calibrated scale: centre on the person's average location
+    // (not on zero) and widen the bracket in proportion to 1 / slope.
+    const double center = (sform == 1) ? -(mean_off / w_alpha) : -(mean_off / w_tot);
+    const double unit = 1.0 / std::max(alpha_min, 1e-8);
+    if (!std::isfinite(center) || !std::isfinite(unit) || !(w_alpha > 0.0)) {
+      res.status[static_cast<size_t>(p)] = kWleNoRoot;
+      continue;
+    }
     double prop = ((raw - min_raw) + 0.5) / ((max_raw - min_raw) + 1.0);
-    double th = std::log(prop / (1.0 - prop)) - (mean_off / w_tot);
-    th = std::max(-8.0, std::min(8.0, th));
+    double th = center + std::max(-8.0, std::min(8.0, std::log(prop / (1.0 - prop)))) * (w_tot / w_alpha);
 
-    double lo = -25.0, hi = 25.0;
+    double lo = center - 25.0 * unit, hi = center + 25.0 * unit;
     auto eval_wle_g = [&](double t, double& g_out, double& dg_out, double& I_out) {
       double S_diff = 0.0, I = 0.0, dI = 0.0, d2I = 0.0;
       for (int idx = beg; idx < end; ++idx) {
@@ -1371,36 +1423,69 @@ inline WleResult score_wle_persons(const FastDesignSpec& spec,
         d2I += w * al2 * al2 * (cm.m4 - 3.0 * cm.var * cm.var);
       }
       I_out = I;
-      if (I <= 1e-15) {
+      // The central moments come from normalized probabilities, so the Warm
+      // correction I'/(2I) stays well defined far into the tails. Writing the
+      // derivative with ratios avoids forming I^2.
+      if (!(I > 1e-300) || !std::isfinite(I)) {
         g_out = S_diff;
         dg_out = -1e-8;
         return;
       }
-      g_out = S_diff + dI / (2.0 * I);
-      dg_out = -I + (d2I * I - dI * dI) / (2.0 * I * I);
+      const double r1 = dI / I;
+      g_out = S_diff + 0.5 * r1;
+      dg_out = -I + 0.5 * (d2I / I) - 0.5 * r1 * r1;
     };
 
+    // The Warm score equation decreases from positive to negative values.
+    // Require a sign change before searching and widen the bracket if needed.
     double g_lo = 0.0, dg_lo = 0.0, I_lo = 0.0;
     double g_hi = 0.0, dg_hi = 0.0, I_hi = 0.0;
     eval_wle_g(lo, g_lo, dg_lo, I_lo);
     eval_wle_g(hi, g_hi, dg_hi, I_hi);
+    for (int widen = 0; widen < 8 && !(g_lo > 0.0 && g_hi < 0.0); ++widen) {
+      if (!(g_lo > 0.0)) {
+        lo = center - 2.0 * (center - lo);
+        eval_wle_g(lo, g_lo, dg_lo, I_lo);
+      }
+      if (!(g_hi < 0.0)) {
+        hi = center + 2.0 * (hi - center);
+        eval_wle_g(hi, g_hi, dg_hi, I_hi);
+      }
+    }
+    if (!(g_lo > 0.0 && g_hi < 0.0)) {
+      res.status[static_cast<size_t>(p)] = kWleNoRoot;
+      continue;
+    }
+    if (!(th > lo && th < hi)) th = 0.5 * (lo + hi);
 
-    for (int iter = 0; iter < 45; ++iter) {
+    const double max_step = 2.0 * unit;
+    for (int iter = 0; iter < 200; ++iter) {
       double g = 0.0, dg = 0.0, I = 0.0;
       eval_wle_g(th, g, dg, I);
+      if (!std::isfinite(g)) {
+        th = 0.5 * (lo + hi);
+        continue;
+      }
       if (g > 0.0) lo = std::max(lo, th);
       else if (g < 0.0) hi = std::min(hi, th);
-      if (std::abs(g) < 1e-11) break;
-      double step = (dg < -1e-12) ? (-g / dg) : (g > 0.0 ? 0.5 : -0.5);
-      double cand = th + std::max(-2.0, std::min(2.0, step));
+      if (std::abs(g) < 1e-11 * std::max(1.0, I)) break;
+      double step = (dg < -1e-12 && std::isfinite(dg)) ? (-g / dg) : (g > 0.0 ? 0.5 : -0.5) * unit;
+      double cand = th + std::max(-max_step, std::min(max_step, step));
       if (cand <= lo || cand >= hi) cand = 0.5 * (lo + hi);
-      if (std::abs(cand - th) < 1e-12) { th = cand; break; }
+      if (std::abs(cand - th) < 1e-12 * std::max(1.0, std::abs(th))) { th = cand; break; }
       th = cand;
     }
     double g_fin = 0.0, dg_fin = 0.0, I_fin = 0.0;
     eval_wle_g(th, g_fin, dg_fin, I_fin);
+    const bool small_residual = std::isfinite(g_fin) && std::abs(g_fin) <= 1e-8 * std::max(1.0, I_fin);
+    const bool narrow_bracket = (hi - lo) <= 1e-10 * std::max(1.0, std::abs(th));
+    if (!std::isfinite(th) || !(small_residual || narrow_bracket)) {
+      res.status[static_cast<size_t>(p)] = kWleNotConverged;
+      continue;
+    }
     res.theta[static_cast<size_t>(p)] = th;
     res.se[static_cast<size_t>(p)] = (I_fin > 1e-14) ? (1.0 / std::sqrt(I_fin)) : kNaN;
+    res.status[static_cast<size_t>(p)] = kWleConverged;
   }
   return res;
 }
@@ -1454,6 +1539,7 @@ struct FastFitOutput {
   std::vector<double> person_psd;
   std::vector<double> person_wle;
   std::vector<double> person_wle_se;
+  std::vector<int> person_wle_status;
   ElementDiagTable person_diag;
 
   std::vector<std::vector<double>> facet_est;
@@ -1842,6 +1928,7 @@ inline std::vector<FastFitOutput::LocalBiasCell> compute_local_bias_2way(
         target_sum = (obs_sum <= min_sum + 1e-12) ? (min_sum + 0.3) : (max_sum - 0.3);
       }
       double info_fin = 0.0;
+      bool converged = false;
       for (int iter = 0; iter < 40; ++iter) {
         double e_sum = 0.0, v_sum = 0.0, deriv_sum = 0.0;
         for (int i : rows) {
@@ -1879,10 +1966,17 @@ inline std::vector<FastFitOutput::LocalBiasCell> compute_local_bias_2way(
           }
           return acc;
         })());
-        if (std::abs(g) < 1e-8 || v_sum <= 1e-12) break;
+        if (!std::isfinite(g) || !std::isfinite(v_sum) || v_sum <= 1e-12) break;
+        if (std::abs(g) < 1e-8) {
+          converged = true;
+          break;
+        }
         double step = std::max(-1.5, std::min(1.5, g / v_sum));
         delta += step;
-        if (std::abs(step) < 1e-9) break;
+        if (std::abs(step) < 1e-9) {
+          converged = true;
+          break;
+        }
       }
       FastFitOutput::LocalBiasCell cell;
       cell.level_a = la;
@@ -1891,8 +1985,8 @@ inline std::vector<FastFitOutput::LocalBiasCell> compute_local_bias_2way(
       cell.obs_count = obs_cnt;
       cell.obs_score = obs_cnt * spec.rating_min + obs_sum;
       cell.exp_score = obs_cnt * spec.rating_min + exp0_sum;
-      cell.bias_est = delta;
-      cell.bias_se = (info_fin > 1e-12) ? (1.0 / std::sqrt(info_fin)) : kNaN;
+      cell.bias_est = converged ? delta : kNaN;
+      cell.bias_se = (converged && info_fin > 1e-12) ? (1.0 / std::sqrt(info_fin)) : kNaN;
       cell.df = (obs_cnt > 1.0) ? (obs_cnt - 1.0) : kNaN;
       cell.t_stat = std::isfinite(cell.bias_se) ? (cell.bias_est / cell.bias_se) : kNaN;
       out.push_back(cell);

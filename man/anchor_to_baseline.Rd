@@ -24,12 +24,22 @@ anchor_to_baseline(
   \item{method}{Optional estimation method override; defaults to \code{baseline_fit}'s method.}
   \item{anchor_policy}{Policy for anchors absent from \code{new_data} (\code{"warn"}, \code{"error"}, or \code{"silent"}).}
   \item{mml_integration}{Optional MML quadrature mode override.}
-  \item{centering_scope}{Optional centering scope (\code{"remainder"} or \code{"facet"}).}
+  \item{centering_scope}{Optional centering scope. The default \code{"auto"} uses applied anchors to set the origin on each anchored facet. See \code{\link{fit_mfrm}} for the explicit \code{"remainder"} and \code{"facet"} constraints.}
   \item{drift_reference}{Optional data frame of stable baseline anchor IDs with columns \code{Facet} and \code{Level}, for the unified engine. Reference elements set the origin for non-reference elements in the same facet.}
   \item{...}{Additional arguments forwarded to \code{\link{fit_mfrm}}.}
 }
 \value{
 An S3 object of class \code{"mfrm_anchored_fit"} containing \code{fit} (new cohort calibrated on the baseline scale), \code{diagnostics}, \code{baseline_anchors}, and \code{drift} (element-by-element change on the linked scale).
+For Rasch MML, the linked fit inherits a fixed baseline SD and its mean
+specification when neither population option is supplied. Supply person
+covariates for the new cohort when the inherited formula requires them.
+For a GMFRM baseline, slope placement, slope facets, and the reference facet
+are inherited independently. Repeating the same slope facets retains the
+baseline placement and reference. When changing the families, a baseline
+reference still present among multiple families remains the reference.
+For the same response model and step owner, common levels retain their
+baseline category bounds. New levels use the global bounds. Pass
+\code{category_support} to supply the replacement rubric for the new wave.
 For unified fits without an independent reference, \code{Drift} and \code{Flag}
 are unavailable. In supported additive RSM/PCM fits, the comparison is conditional
 on the supplied baseline reference and uses the new-fit standard error.

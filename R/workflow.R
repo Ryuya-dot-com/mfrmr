@@ -17,13 +17,33 @@
   obs[[.tidymfrm_obs_col_name(obs, key)]]
 }
 
+.tidymfrm_retained_ratings <- function(wf) {
+  sp <- wf$spec
+  input <- .mfrm_ingest_ratings(wf$data, sp$person, sp$facets, sp$score, wf$fit$encoding$weight_col)
+  input$data[input$keep, , drop = FALSE]
+}
+
+.tidymfrm_case_rows <- function(obs, fields, limit) {
+  row <- .tidymfrm_obs_col_name(obs, ".row_id")
+  cal <- .tidymfrm_obs_col_name(obs, ".calibration_row")
+  include_cal <- cal %in% names(obs) && any(obs[[row]] != obs[[cal]], na.rm = TRUE)
+  selected <- intersect(unique(c(row, fields, if (include_cal) cal)), names(obs))
+  out <- utils::head(obs[, selected, drop = FALSE], limit)
+  for (key in c(row, if (include_cal) cal)) {
+    label <- if (key == row) "InputRow" else "CalibrationRow"
+    names(out)[names(out) == key] <- tail(make.unique(c(setdiff(names(out), key), label)), 1L)
+  }
+  out
+}
+
 .tidymfrm_observation_residuals <- function(data, person, facets, score, fit) {
   weight <- fit$encoding$weight_col
   if (!is.null(weight) && !weight %in% names(data)) {
     stop("Supply all rating columns used for the fitted calibration.", call. = FALSE)
   }
-  keep <- .mfrm_rating_rows(data, person, facets, score, weight)
-  d <- data[keep, , drop = FALSE]
+  input <- .mfrm_ingest_ratings(data, person, facets, score, weight)
+  keep <- input$keep
+  d <- input$data[keep, , drop = FALSE]
 
   exp_y <- as.numeric(stats::fitted(fit, type = "response"))
   std_res <- as.numeric(stats::residuals(fit, type = "pearson"))
@@ -37,6 +57,7 @@
   out <- tibble::as_tibble(d[, unique(c(person, facets, score)), drop = FALSE])
   raw_metrics <- list(
     .row_id = which(keep),
+    .calibration_row = fit$encoding$retained_rows %||% rep(NA_integer_, nrow(d)),
     Observed = obs_orig,
     Expected = exp_y,
     Residual = resid,
@@ -116,7 +137,10 @@ mfrm_workflow <- function(data,
     columns <- c(person, facets, score, weight)
     if (length(setdiff(columns, names(data))))
       stop("Supply all rating columns used for the fitted calibration.", call. = FALSE)
-    complete <- .mfrm_rating_rows(data, person, facets, score, weight)
+    if (nrow(data) != enc$n_obs) data <- .mfrm_recode_fit_input(data, person, facets, score, enc$missing_codes)
+    input <- .mfrm_ingest_ratings(data, person, facets, score, weight)
+    data <- input$data
+    complete <- input$keep
     same <- vapply(columns, function(column) {
       if (column %in% c(score, weight)) {
         identical(as.double(data[[column]][complete]), as.double(enc$retained_data[[column]]))
@@ -141,7 +165,7 @@ mfrm_workflow <- function(data,
   }
   roster <- if (!is.null(expected_design)) {
     summary(describe_mfrm_data(data, person, facets, score,
-      rating_min = rating_min, rating_max = rating_max, include_agreement = FALSE,
+      rating_min = rating_min, rating_max = rating_max, weight = fit$encoding$weight_col, include_agreement = FALSE,
       expected_design = expected_design))$structural_missingness
   }
   structure(
@@ -198,7 +222,11 @@ mfrm_workflow <- function(data,
 #' @param person_score `"auto"`, `"EAP"`, or `"WLE"`.
 #' @param compare_methods Optional character vector of additional estimators
 #'   (e.g., `c("MML", "JML_jeffreys", "CML")`) to cross-validate sensitivity.
-#' @param population_formula Optional latent-regression formula for `MML`.
+#' @param population_formula Optional latent-regression formula for `MML`. In mixed-estimator comparisons
+#'   the formula, person covariates and population SD apply to the MML fit.
+#' @param population_sd Optional positive fixed population SD for RSM/PCM MML. With a formula,
+#'   its identifiable mean coefficients are estimated. Without a formula the mean
+#'   is zero. The default estimates the mean and SD with centered facets.
 #' @param person_data Optional person-level covariate table.
 #' @param step_constraints Optional step-constraint declarations (`data.frame`).
 #' @param category_support Optional per-level category support bounds (`data.frame`).
@@ -244,7 +272,8 @@ step_mfrm_measure <- function(wf,
                               warn_connectivity = TRUE,
                               bootstrap = 0L,
                               threads = 1L,
-                              gpcm_mml_identification = NULL) {
+                              gpcm_mml_identification = NULL,
+                              population_sd = NULL) {
   if (!inherits(wf, "tidymfrm")) stop("`wf` must be a `tidymfrm` object.", call. = FALSE)
   if (!is.numeric(bootstrap) || is.complex(bootstrap) || !is.null(dim(bootstrap)) ||
       length(bootstrap) != 1L || !is.finite(bootstrap) ||
@@ -262,6 +291,10 @@ step_mfrm_measure <- function(wf,
   sp <- wf$spec
   occ_col <- occasion %||% sp$occasion
 
+  if (!"MML" %in% c(method, compare_methods) &&
+      (!is.null(population_formula) || !is.null(person_data) || !is.null(population_sd)))
+    stop("Population settings require MML as the primary or a comparison estimator.", call. = FALSE)
+
   model_spec <- list(slope_reference = slope_reference, slope_type = slope_type)
   if (!is.null(gpcm_mml_identification)) model_spec$gpcm_mml_identification <- gpcm_mml_identification
   fit_with_method <- function(estimator, warn) fit_mfrm(
@@ -276,8 +309,9 @@ step_mfrm_measure <- function(wf,
     person_score = person_score,
     rating_min = sp$rating_min,
     rating_max = sp$rating_max,
-    population_formula = population_formula,
-    person_data = person_data,
+    population_formula = if (estimator == "MML") population_formula,
+    population_sd = if (estimator == "MML") population_sd,
+    person_data = if (estimator == "MML") person_data,
     step_constraints = step_constraints,
     category_support = category_support,
     facet_formulas = facet_formulas,
@@ -326,7 +360,7 @@ step_mfrm_measure <- function(wf,
       other_f <- setdiff(sp$facets, c(sp$rater_facet, occ_col))
       drift_model <- if (identical(enc_fit$model_code, 0L)) "RSM" else "PCM"
       wf[["drift"]] <- fit_mfrm_drift(
-        data = wf$data,
+        data = .mfrm_ingest_ratings(wf$data, sp$person, sp$facets, sp$score)$data,
         person = sp$person,
         rater = sp$rater_facet,
         time = occ_col,
@@ -405,8 +439,10 @@ step_mfrm_measure <- function(wf,
           score_matrix = smat, model = model, method = method, step_facet = step_facet,
           slope_facet = slope_facet, slope_reference = slope_reference, slope_type = slope_type,
           gpcm_mml_identification = fit$encoding$gpcm_mml_identification,
+          gpcm_scale_unit = fit$encoding$gpcm_scale_unit %||% "auto",
           rating_min = fit$rating_min, rating_max = fit$rating_max, person_score = person_score,
-          population_formula = population_formula, person_data = person_data,
+          population_formula = if (method == "MML") population_formula,
+          person_data = if (method == "MML") person_data, population_sd = if (method == "MML") population_sd,
           step_constraints = step_constraints, category_support = category_support,
           facet_formulas = facet_formulas, facet_data = facet_data, slope_prior_sd = slope_prior_sd,
           quad_points = quad_points, mml_integration = if (method == "MML") mml_integration else "fixed",
@@ -494,8 +530,9 @@ step_mfrm_gtheory <- function(wf,
   use_facets <- g_facets %||% sp$facets
   use_scores <- g_scores %||% sp$score
 
+  design_data <- g_data %||% .mfrm_ingest_ratings(wf$data, sp$person, sp$facets, sp$score)$data
   gt <- mfrm_g_study(
-    data = g_data %||% wf$data,
+    data = design_data,
     scores = use_scores,
     person = sp$person,
     facets = use_facets,
@@ -697,19 +734,13 @@ step_mfrm_diagnose <- function(wf,
     if (inherits(bias_attempt, "error")) bias_reason <- conditionMessage(bias_attempt) else bias_res <- bias_attempt
   }
 
-  dff_tbl <- NULL
+  dff_obj <- dff_tbl <- NULL
   if (!is.null(dff_group)) {
-    wf_keep <- .mfrm_rating_rows(wf$data, sp$person, sp$facets, sp$score, fit$encoding$weight_col)
-    dff_data <- if (sum(wf_keep) == fit$encoding$n_obs) {
-      wf$data[wf_keep, , drop = FALSE]
-    } else {
-      fit$encoding$retained_data
-    }
     dff_obj <- analyze_dff(
       fit = fit,
       facet = sp$rater_facet,
       group = dff_group,
-      data = dff_data,
+      data = .tidymfrm_retained_ratings(wf),
       method = dff_method,
       df_method = bias_df_method,
       min_obs = 2L,
@@ -730,6 +761,7 @@ step_mfrm_diagnose <- function(wf,
     bias = bias_res,
     bias_reason = bias_reason,
     dff = dff_tbl,
+    dff_row_usage = dff_obj$row_usage,
     split_dff_audited = !is.null(dff_tbl) && dff_method %in% c("mml_lrt", "cml_lrt"),
     decisions = decisions_tbl,
 
@@ -831,7 +863,8 @@ mfrm_analysis <- function(data,
                      g_facets = NULL,
                      expected_design = NULL,
                      rater_panels = NULL,
-                     g_data = NULL) {
+                     g_data = NULL,
+                     population_sd = NULL) {
   wf <- mfrm_workflow(
     data = data,
     person = person,
@@ -857,6 +890,7 @@ mfrm_analysis <- function(data,
     person_score = person_score,
     compare_methods = compare_methods,
     population_formula = population_formula,
+    population_sd = population_sd,
     person_data = person_data,
     step_constraints = step_constraints,
     category_support = category_support,

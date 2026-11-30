@@ -15,7 +15,7 @@ augment(x, ...)
 \item{...}{Additional arguments (unused).}
 }
 \value{
-A \code{\link[tibble:tibble]{tibble::tibble()}} of observation-level expectations and residuals.
+A \code{\link[tibble:tibble]{tibble::tibble()}} of observation-level expectations and residuals. \code{.row_id} indexes the supplied workflow table. \code{.calibration_row} indexes the table used to estimate the model and is \code{NA} when unavailable in a saved fit.
 }
 \description{
 Appends observation-level expected rubric scores, raw and standardized Pearson

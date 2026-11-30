@@ -70,7 +70,8 @@ RajuSA-Welch analysis holds the source calibration fixed, including GPCM
 slopes, and appends a zero-valued group context without recalibration. Other
 fixed-calibration screens also withhold inferential output if the source is
 not ready. Supplied \code{data} must contain exactly the retained calibration
-ratings and weights; reordered rows are aligned before adding group labels.
+ratings and weights after applying the calibration missing-code, ID and weight rules. Supply either the original table or the retained ratings. Reordered ratings are matched by calibration columns. For identical ratings with distinct group labels, supply the original order if the labels cannot be matched to saved groups.
+The \code{row_usage} table lists each retained calibration input row, its group label, and its selection as reference, focal, missing group or other group before element-specific eligibility checks. Original row numbers are \code{NA} for older fits that did not store them.
 }
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{estimate_bias}}, \code{\link{plot.mfrm_fit}}

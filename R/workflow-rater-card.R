@@ -140,7 +140,7 @@
       }))
     }
   }
-  notes <- c(notes,
+  notes <- c(notes, .mfrm_fixed_population(wf$fit)$note,
     "Residual versus expected-score correlations are descriptive within each criterion. Negative values may reflect score compression, model misfit or conditioning on estimated person scores; they do not establish central tendency.",
     "Criterion-pair residual correlations are descriptive. Their null baseline depends on the fitted model, person scoring and rating design and can be negative. Neither a zero cutoff nor -1/(K-1) is calibrated here. Halo claims require a design-matched reference and review of shared performance features and model misfit.",
     if (is.null(criterion_facet)) "No criterion facet was selected; the central-tendency table pools scores and may confound criterion difficulty with compression.",
@@ -149,12 +149,8 @@
   mc_cases <- attr(wf$diagnostics$observations, "metric_cols", exact = TRUE)
   cases <- cases[as.character(cases[[sp$rater_facet]]) == rater, , drop = FALSE]
   attr(cases, "metric_cols") <- mc_cases
-  row_col <- .tidymfrm_obs_col_name(cases, ".row_id")
   m_cols <- vapply(c("Observed", "Expected", "StdResidual"), function(k) .tidymfrm_obs_col_name(cases, k), character(1))
-  case_cols <- intersect(unique(c(row_col, possible, m_cols)), names(cases))
-  cases <- utils::head(cases[, case_cols, drop = FALSE], max_cases)
-  in_lbl <- tail(make.unique(c(setdiff(names(cases), row_col), "InputRow")), 1L)
-  names(cases)[names(cases) == row_col] <- in_lbl
+  cases <- .tidymfrm_case_rows(cases, c(possible, m_cols), max_cases)
 
   enc_fit <- wf$fit$encoding
   rmin_c <- wf$fit$rating_min
@@ -199,8 +195,9 @@
        "Criterion halo screen" = halo, "Largest unexpected ratings" = cases))
 }
 
-.mfrm_render_rater_card <- function(wf, rater, criterion_facet, max_cases, format, file, title, digits) {
+.mfrm_render_rater_card <- function(wf, rater, criterion_facet, max_cases, format, file, title, digits, intervals = list()) {
   card <- .mfrm_rater_card(wf, rater, criterion_facet, max_cases)
+  card$tables <- c(intervals, card$tables)
   if (identical(format, "docx")) {
     if (!requireNamespace("officer", quietly = TRUE)) stop("Install officer to export Word.", call. = FALSE)
     if (is.null(file) || !nzchar(file)) stop("Supply file for Word output.", call. = FALSE)

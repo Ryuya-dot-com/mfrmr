@@ -102,3 +102,103 @@ test_that("linked MML rejects separation with one or both directions of cross-ra
   expect_s3_class(fit(one_way, "PCM", three_home, three_people, formula = ~ Pool), "mfrm_fit")
   three_people$Pool <- factor(three_people$Pool)
 })
+
+test_that("Rasch MML estimates the common population on the centered facet scale", {
+  d <- load_mfrmr_data("example_core")
+  facets <- c("Rater", "Criterion")
+  for (model in c("RSM", "PCM")) {
+    fit <- function(...) fit_mfrm(d, "Person", facets, "Score", model = model, ...)
+    default <- fit()
+    explicit <- fit(population_formula = ~ 1)
+    expect_warning(fixed <- fit(spec = list(population_sd = 1)), "mean 0 and SD 1",
+                   class = "mfrm_fixed_population_warning")
+    expect_identical(default$population$table$Term, c("(Intercept)", "SD"))
+    expect_equal(default$population$table, explicit$population$table)
+    expect_equal(default$loglik, explicit$loglik)
+    expect_identical(fixed$population$mode, "fixed")
+    expect_equal(fixed$population$variance, 1)
+    expect_null(default$population$fixed_assumption)
+    expect_identical(fixed$population$fixed_assumption$reason_code, "population_variance_fixed")
+    ci <- confint(fixed, component = "population")
+    expect_identical(dim(ci), c(0L, 2L))
+    expect_identical(attr(ci, "reason_code"), "population_variance_fixed")
+    expect_true(all(is.finite(confint(fixed, component = "facets"))))
+    expect_true(all(is.finite(confint(fixed, component = "steps"))))
+    expect_null(attr(confint(default, component = "population"), "reason_code"))
+    expect_equal(default$summary$FreeParams - fixed$summary$FreeParams, 2L)
+    expect_gte(default$loglik + 1e-8, fixed$loglik)
+
+    # Moving the free origin into the criterion facet gives the same likelihood.
+    alternate <- fit(noncenter_facet = "Criterion")
+    expect_identical(alternate$population$table$Term, "SD")
+    expect_equal(alternate$loglik, default$loglik, tolerance = 1e-8)
+    expect_equal(alternate$population$sigma, default$population$sigma, tolerance = 1e-6)
+    expect_equal(fitted(alternate), fitted(default), tolerance = 1e-5)
+    expect_no_warning(zero_mean <- fit(population_formula = ~ 0))
+    expect_identical(zero_mean$population$table$Term, "SD")
+    expect_true(all(is.finite(confint(zero_mean, component = "population")["Pop:SD", ])))
+    anchored <- fit(noncenter_facet = "Criterion",
+      anchors = data.frame(Facet = "Criterion", Level = d$Criterion[1L], Anchor = 0))
+    expect_identical(anchored$population$table$Term, c("(Intercept)", "SD"))
+    expect_equal(anchored$loglik, default$loglik, tolerance = 1e-8)
+
+    batched <- mfrm_batch_fit(list(d), "Person", facets, "Score", model = model)[[1L]]
+    expect_equal(batched$population$table, default$population$table, tolerance = 1e-6)
+    shared <- mfrm_batch_fit(d, "Person", facets, "Score", score_matrix = cbind(d$Score), model = model)[[1L]]
+    expect_equal(shared$population$table, default$population$table, tolerance = 1e-6)
+  }
+  expect_warning(fixed <- fit_mfrm(d, "Person", facets, "Score", population_sd = 1.3),
+                 "mean 0 and SD 1.3", class = "mfrm_fixed_population_warning")
+  expect_equal(fixed$population$sigma, 1.3)
+  # Saved fits from before the reporting change retain their population specification.
+  fixed$population$fixed_assumption <- NULL
+  expect_identical(summary(fixed)$population$fixed_assumption$sd, 1.3)
+  expect_output(print(fixed), "conditional on these values")
+  expect_output(print(summary(fixed)), "mean 0 and SD 1.3")
+  expect_identical(attr(confint(fixed, "population"), "reason_code"), "population_variance_fixed")
+  workflow <- mfrm_workflow(d, "Person", facets, "Score", fit = fixed)
+  expect_match(render_mfrm_report(workflow), "mean 0 and SD 1.3")
+
+  # Multiple replicates share one warning in both batch interfaces.
+  expect_no_warning(expect_warning(
+    fits <- mfrm_batch_fit(list(d, d), "Person", facets, "Score", population_sd = 1.3),
+    class = "mfrm_fixed_population_warning"))
+  expect_equal(fits[[2L]]$population$fixed_assumption, summary(fixed)$population$fixed_assumption)
+  expect_no_warning(expect_warning(
+    compact <- mfrm_batch_fit(d, "Person", facets, "Score", score_matrix = cbind(d$Score, d$Score),
+                              population_sd = 1.3, return_fits = FALSE),
+    class = "mfrm_fixed_population_warning"))
+  expect_equal(attr(compact, "fixed_population"), fits[[1L]]$population$fixed_assumption)
+  expect_error(fit_mfrm(d, "Person", facets, "Score", population_sd = 0), "finite positive scalar")
+})
+
+test_that("RSM and PCM reproduce TAM on the same population scale", {
+  for (model in c("RSM", "PCM")) {
+    ref <- readRDS(test_path("fixtures", paste0("tam-population-", model, ".rds")))
+    for (setting in c("estimated", "fixed")) {
+      args <- list(data = ref$ratings, person = "Person", facets = c("Rater", "Criterion"),
+                   score = "Score", model = model, method = "MML", rating_min = 0, rating_max = 3)
+      if (setting == "fixed") args$population_sd <- 1
+      if (setting == "fixed") {
+        expect_warning(fit <- do.call(fit_mfrm, args), class = "mfrm_fixed_population_warning")
+      } else {
+        fit <- do.call(fit_mfrm, args)
+      }
+      expect_true(fit$summary$InferenceReady)
+      expect_identical(fit$population$mode, setting)
+      mu <- if (setting == "fixed") 0 else unname(fit$population$coefficients["(Intercept)"])
+      target <- ref$targets[[setting]]
+
+      # TAM fixes its person origin at zero. At that origin the negative
+      # adjacent log odds are the cell thresholds on TAM's scale.
+      prob <- predict(fit, newdata = transform(ref$cells, theta = mu), type = "probs")
+      threshold <- -log(prob[, -1L] / prob[, -ncol(prob)])
+      eap <- fit$person$EAP[match(ref$person, fit$person$Person)] - mu
+      expect_lt(abs(mu - target$mu), 1e-4)
+      expect_lt(abs(fit$population$variance - target$variance), 1e-4)
+      expect_lt(abs(fit$loglik - target$loglik), 1e-4)
+      expect_lt(max(abs(threshold - target$threshold)), 1e-4)
+      expect_lt(max(abs(eap - target$eap)), 1e-4)
+    }
+  }
+})

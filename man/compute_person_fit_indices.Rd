@@ -44,7 +44,7 @@ information. Their status remains explicit.
 
 The two-sided normal-reference cutoffs \eqn{1.96} and \eqn{2.58} are
 screening references, not calibrated individual or familywise error rates.
-Short, sparse or dependent rating patterns need design-specific validation.
+Under MML, plugging an EAP estimate into plain lz also changes its null distribution. Interpret the reported percentages as labels for normal-reference thresholds. Short, sparse or dependent rating patterns need design-specific validation.
 The plot uses the same reported index and flags; Outfit above 1.50 is
 shown separately. Neither flag alone establishes aberrant behavior.
 }

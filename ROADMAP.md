@@ -1,28 +1,40 @@
 # mfrmr roadmap
 
-`mfrmr` connects three tasks in rater-mediated performance assessment:
+The focus of 0.4.0 is interpreting scores, rater differences and intervals on a common scale. The first model extension after it will address marks that share a performance.
 
-1. **Measurement models:** estimate person ability while accounting for rater severity, task or criterion difficulty, category thresholds, and supported discrimination or dynamic rater-drift structures.
-2. **G-theory assessment planning:** separate observed-score variance components in a `G-Study` and project reliability, generalizability (`G`), dependability (`Phi`), and standard errors across candidate rating designs in a `D-Study`.
-3. **Rater feedback and decision support:** turn agreement, fit, residual, bias (`RajuSA-Welch`), differential facet functioning (`DFF`), and conditional classification analyses into structured, reviewable evidence without automating high-stakes rater exclusion or causal fairness claims.
+## Development version 0.4.0
 
-An assessment team should be able to explain whose scores are comparable under a stated reference panel, how much precision a different rating plan would buy, and which original ratings warrant review. Each workflow can be used independently; see [NEWS](NEWS.md) for the consolidated `0.3.2` interface.
+**0.3.2 is the CRAN release. mfrmr 0.4.0 is under development and has not been released.** Work previously described as 0.3.3 is part of 0.4.0. [CRAN package page](https://CRAN.R-project.org/package=mfrmr)
 
-## Release scope for 0.3.x
+Version 0.4.0 changes some default calibrations, so the same script can give different estimates, person scores and likelihoods:
 
-**0.3.2 is the CRAN release. 0.3.3 is the next release.** The three workflows below already share one package. The 0.3.x line builds on their existing result objects and unidimensional response models. [CRAN package page](https://CRAN.R-project.org/package=mfrmr)
+- With the usual centered facets and steps, RSM and PCM fits by MML estimate the mean and SD of the person distribution. Pass `population_sd = 1` and omit `population_formula` to reproduce the 0.3.2 population assumption.
+- An anchored element or group mean sets the origin of its facet.
+- In GMFRM, anchors, the person distribution or slope constraints identify the scale. Linking carries the baseline slope and rubric settings to the next wave. A convergence or readiness flag describes the fitted solution. Different starting slopes can lead to distinct local maxima on the same ratings.
+- Model comparisons check that likelihoods are comparable. For MML, BIC counts independent people. Batch fits and reports trace the ratings used back to input rows.
 
-| Stage | What a user can do | Status and limits |
-| --- | --- | --- |
-| **0.3.3 · measurement** | Fit RSM, PCM and GMFRM with improved MML quadrature checks and faster evaluation. Inspect identification of individual steps, constrained JML intervals and the reasons an estimate or interval is withheld. | Implemented in the release source. Sparse categories and weakly identified slopes can still limit inference. Refit original ratings to apply calibration corrections. |
-| **0.3.3 · feedback and reporting** | Compare posterior-integrated and plug-in fit, inspect sensitivity to fit thresholds and score cuts, and read expected ratings on the Wright map under a common reference plan. Produce single- and multiple-fit tables and interactive diagnostic plots. | Implemented. The interactive 3D GMFRM surface is a worked website example for a specified slope model. For this example the selected rater’s discrimination multiplies the full predictor. |
-| **0.3.3 · G-Study and D-Study** | Use the existing crossed, nested and multivariate planning routes with corrected handling of unbalanced replication and facet options. | Maintenance of existing designs. Planning assignments before ratings are collected has its own project, `mfrmplanr`. |
-| **After 0.3.3 · first research priority** | Decide when shared steps, criterion-specific steps or discrimination on one facet improve prediction or a cut-score decision. Compare calibration methods on the same ratings. | Evaluate held-out ratings and new examinees, decision error and interval availability. A methods guide describing the supported conditions is the intended deliverable. A subsequent patch is warranted if the comparison identifies a reproducible calculation or reporting problem. |
-| **Later 0.3.x · conditional work** | Apply the rater-feedback workflow to an oral assessment with recoverable score records and assignments. Reassess G/Phi design projections when the new design and estimable components are known. | Prioritize an example or correction when it changes a decision and can be checked against the original ratings or design. The scope and release numbers after 0.3.3 remain open. |
+The release notes explain which analyses to refit and how to recover the earlier population and centering assumptions. The six-slope-family MML example in the calibration help uses a linked design with two levels per facet and five categories. [Release notes](NEWS.md) · [Calibration help](man/fit_mfrm.Rd)
 
-Independent G-Study and D-Study analyses remain available throughout this series.
-The Bayesian handoff and new response-model families have separate milestones below.
-See [NEWS](NEWS.md) for individual changes in 0.3.3.
+**What still needs checking for 0.4.0?** When one rater scores several criteria on the same performance, even person-clustered intervals for rater differences can be too narrow or centered on an attenuated estimate. Short panels can inflate ordinary JML rater contrasts. The remaining work is to establish where these inferences are dependable, explain the trade-off between missed and false rater flags, document the source and scoring design of the field example, and verify the final package on Linux and Windows. The assessment guide explains how to interpret the current intervals and flags. [Assessment guide](vignettes/articles/mfrmr-assessment.Rmd)
+
+## After 0.4.0
+
+1. **Start with a testlet RSM.** Several marks on one essay or performance can move together. In a three-essay simulation, modelling the shared effect improved prediction for a held-out essay when dependence was appreciable. The gain was negligible at the smaller variance, and ability point estimates showed no gain in accuracy. Next check how often ability intervals cover the true ability for newly scored people. [Essay study](inst/validation/testlet-rsm/essay-study/README.md)
+2. **Evaluate a testlet PCM when criteria use categories differently.** It should recover the ordinary PCM at zero local variance and the testlet RSM when the steps are shared. Assess the value of freeing the steps on held-out performances.
+3. **Consider GMFRM when a question requires rater discrimination.** Determine whether slope estimates and local variance can be distinguished under realistic rater assignments before offering slope-based comparisons.
+
+**Paired speaking and interactional competence.** For the same number of ratings, which tells us more about a learner's performance with a new partner: a second judge scoring the same conversation, or a second conversation with another partner? This question can be studied with unit slopes. If the intended score describes the pair, their jointly achieved performance matters in its own right. Modelling a session effect shared by both speakers requires linking their scores.
+
+Joint estimation of rubric domains is a separate question for 0.5.0 or later. Start with two prespecified domains and ask whether their scores add information beyond the total and whether they can be distinguished for a person rated by the same panel. [Haberman, 2008](https://doi.org/10.3102/1076998607302636)
+
+Other planned work addresses model choice, panel design and field applications.
+
+- **Choosing a step and slope structure.** Decide when shared steps, criterion-specific steps or discrimination on one facet improve prediction or a cut-score decision, using held-out ratings, new examinees, decision error and interval availability. A methods guide is the intended result.
+- **Planning with known rater panels.** For the same ratings and assignment, show observed-score D-Study coefficients beside latent-scale information, the conditional SE near a cut score and the expected score. Assignment search for ratings not yet collected belongs to the separate `mfrmplanr` project.
+- **Field examples.** Apply the rater-feedback workflow to an assessment with recoverable score records and assignments.
+
+<details>
+<summary>Features available in 0.3.2</summary>
 
 ## Public architecture in `mfrmr 0.3.2`
 
@@ -77,14 +89,16 @@ and reference plan.
 ## Rater diagnostics, bias, DFF, and visualizations
 
 - **Rater fit and fair averages:** `diagnose_mfrm()` and `fair_average_table()` report `Infit`/`Outfit` `MnSq` and Wilson-Hilferty `ZSTD`, separation/reliability (using the Bayesian EAP variance decomposition under `MML`), `ModelSE` vs misfit-inflated `RealSE`, and reference-panel `FairM` alongside raw `ObsAvg`.
-- **Pairwise bias (`estimate_bias()`):** Defaults to the `FACETS` 4.5.2/4.5.3 `RajuSA-Welch` convention (`df_method = "facets"`, integer-truncated Welch-Satterthwaite `df` capped at `min(N_a, N_b) - 1`; `von Davier, 2025`; `Raju, 1990`), with `"classical"` Welch-Satterthwaite and joint C++ interaction refits (`method = "joint"`) also supported.
+- **Pairwise bias (`estimate_bias()`):** The default `df_method = "facets"` uses the von Davier correction and truncates the result to an integer for the RajuSA-Welch test. `df_method = "classical"` uses the untruncated Welch-Satterthwaite approximation. FACETS introduced the correction in 4.3.3 and the Table 14 name in 4.5.2. [FACETS version history](https://www.winsteps.com/facgood.htm) · [Degrees of freedom](https://www.winsteps.com/facetman64/t-statistics.htm)
 - **Differential facet functioning (`analyze_dff()`):** Supports parallel warm-started C++ split-element `"mml_lrt"` (with optional latent-regression group-impact adjustment and sandwich SEs), `"cml_lrt"`, `"raju_welch"`, Mantel-Haenszel (`"mh"`), and ordinal logistic (`"logistic"`) tests.
 - **Unified `ggplot2` graphics (`plot()`):** All `plot()` methods return editable `ggplot` objects (omitting canvas titles/footnotes by default and storing notes in `attr(p, "mfrm_notes")`) using color-vision-safe `"okabe_ito"`, `"viridis"`, or strict `R == G == B` `"monochrome"` palettes paired with distinct point shapes and line types.
 
-## Bayesian handoff targeted for evaluation in 0.4.0
+</details>
 
-Version 0.3.2 does not import Bayesian posterior bundles or generate Stan or
-brms models. Bayesian estimation and its R interface are developed in the separate
+## Bayesian estimation
+
+mfrmr does not import Bayesian posterior bundles or generate Stan or brms
+models. Bayesian estimation and its R interface are developed in the separate
 `BayesianMGMFRM.jl` project. A future `mfrmr` integration would read
 compatible results from that interface. Existing bundles should be
 read with the version of the software that created them.
@@ -96,13 +110,12 @@ unidimensional models. Prediction and diagnostics will be available only where
 the imported model and observed-rating data support their interpretation;
 multidimensional models will need dimension-aware summaries and plots.
 
-## Future 0.4.x research candidates
+## Future research candidates
 
 New model families are introduced only after identification rules, independent numerical reference checks, and finite-sample inferential properties are established:
 
-- **Multidimensional rubric profiles (`0.4.x`):** Prespecified between-item binary loading matrices $Q$ on rubric criteria, evaluated for subscore added value (`Haberman, 2008`) before recommending domain-level reporting.
-- **Rating-process and scoring-time models (`0.4.x+`):** Joint review of rating outcomes and rater/examinee timing processes without duplicating single-event durations across multiple analytic criteria.
-- **Graded response models (`0.4.x+`):** Cumulative-link ordinal alternatives kept distinct from adjacent-category `RSM`/`PCM`/`GPCM`.
+- **Rating-process and scoring-time models:** Joint review of rating outcomes and rater/examinee timing processes without duplicating single-event durations across multiple analytic criteria.
+- **Graded response models:** Cumulative-link ordinal alternatives kept distinct from adjacent-category `RSM`/`PCM`/`GPCM`.
 
 ## References
 

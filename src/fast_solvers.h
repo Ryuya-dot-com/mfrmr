@@ -229,7 +229,15 @@ struct FastControl {
   std::vector<double> warm_init;
 };
 
-// Optional L2 Gaussian prior penalty on facet locations and/or log-slopes
+// Optional L2 Gaussian prior penalty on facet locations and/or log-slopes.
+// Log-slopes are penalized around their family's mean, so the prior is
+// unchanged when the scale unit (and hence every slope in a family) is
+// rescaled; geometric-mean-one families have mean zero. Facets whose origin
+// is set by anchors are penalized around the mean of all their levels, so a
+// change of anchored origin leaves the prior unchanged. Other facets keep the
+// zero centre of their identification constraint. With the mean taken over
+// all levels, its own derivative cancels and each free level's gradient is
+// lambda * (value - mean).
 inline double add_structural_l2_penalties(
     const FastDesignSpec& spec,
     const StructuralMap& smap,
@@ -246,11 +254,19 @@ inline double add_structural_l2_penalties(
       int qf = smap.facet_xi_len[static_cast<size_t>(f)];
       int st = smap.facet_xi_start[static_cast<size_t>(f)];
       const auto& Bf = smap.facet_B[static_cast<size_t>(f)];
+      const bool centred = f < static_cast<int>(spec.facet_prior_centered.size()) &&
+                           spec.facet_prior_centered[static_cast<size_t>(f)] != 0 && Lf > 0;
+      double centre = 0.0;
+      if (centred) {
+        for (int l = 0; l < Lf; ++l) centre += beta[static_cast<size_t>(f)][static_cast<size_t>(l)];
+        centre /= static_cast<double>(Lf);
+      }
       for (int l = 0; l < Lf; ++l) {
-        if (smap.facet_fixed_mask[static_cast<size_t>(f)][static_cast<size_t>(l)]) continue;
-        double b = beta[static_cast<size_t>(f)][static_cast<size_t>(l)];
+        const bool fixed = smap.facet_fixed_mask[static_cast<size_t>(f)][static_cast<size_t>(l)];
+        if (fixed && !centred) continue;
+        double b = beta[static_cast<size_t>(f)][static_cast<size_t>(l)] - centre;
         pen += 0.5 * lam * b * b;
-        if (qf > 0 && !grad.empty()) {
+        if (!fixed && qf > 0 && !grad.empty()) {
           const double* row = Bf.data() + static_cast<size_t>(l) * qf;
           for (int c = 0; c < qf; ++c) {
             grad[static_cast<size_t>(st + c)] += lam * b * row[c];
@@ -267,11 +283,15 @@ inline double add_structural_l2_penalties(
       int qs = smap.slope_q[static_cast<size_t>(s)];
       int st = smap.slope_xi_offset[static_cast<size_t>(s)];
       const auto& Bs = smap.slope_B[static_cast<size_t>(s)];
+      if (Lf <= 0) continue;
+      double centre = 0.0;
+      for (int l = 0; l < Lf; ++l) centre += log_slope_est[static_cast<size_t>(s)][static_cast<size_t>(l)];
+      centre /= static_cast<double>(Lf);
       for (int l = 0; l < Lf; ++l) {
-        if (!smap.slope_fixed.empty() && smap.slope_fixed[static_cast<size_t>(s)][static_cast<size_t>(l)]) continue;
-        double g = log_slope_est[static_cast<size_t>(s)][static_cast<size_t>(l)];
+        const bool fixed = !smap.slope_fixed.empty() && smap.slope_fixed[static_cast<size_t>(s)][static_cast<size_t>(l)];
+        double g = log_slope_est[static_cast<size_t>(s)][static_cast<size_t>(l)] - centre;
         pen += 0.5 * lam_s * g * g;
-        if (qs > 0 && !grad.empty()) {
+        if (!fixed && qs > 0 && !grad.empty()) {
           const double* row = Bs.data() + static_cast<size_t>(l) * qs;
           for (int c = 0; c < qs; ++c) {
             grad[static_cast<size_t>(st + c)] += lam_s * g * row[c];
@@ -341,7 +361,6 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
   }
   const int Pa = static_cast<int>(act_to_p.size());
   const int dim = Pa + n_xi;
-  out.n_free_par = dim;
 
   std::vector<int> obs_f_ptr(static_cast<size_t>(spec.n_obs) + 1, 0);
   std::vector<int> obs_f_cols;
@@ -370,14 +389,20 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
     }
   }
 
-  // Center person ability when all base facets are centered
-  bool center_persons = true;
-  for (int f = 0; f < F; ++f) {
-    if (spec.facet_noncenter[static_cast<size_t>(f)]) { center_persons = false; break; }
-    for (int af : spec.anchor_fixed[static_cast<size_t>(f)]) {
-      if (af == 1) { center_persons = false; break; }
+  bool center_persons = spec.center_jml_persons == 1;
+  if (spec.center_jml_persons < 0) {
+    // Retain the fitted origin when profiling or resampling an older saved fit.
+    center_persons = true;
+    for (int f = 0; f < F; ++f) {
+      const auto& fixed = spec.anchor_fixed[static_cast<size_t>(f)];
+      if (spec.facet_noncenter[static_cast<size_t>(f)] ||
+          std::find(fixed.begin(), fixed.end(), 1) != fixed.end()) {
+        center_persons = false;
+        break;
+      }
     }
   }
+  out.n_free_par = dim - (center_persons && Pa > 0 ? 1 : 0);
 
   std::vector<double> x0(static_cast<size_t>(dim), 0.0);
   for (int ia = 0; ia < Pa; ++ia) {
@@ -451,7 +476,8 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
 
       g[static_cast<size_t>(ia)] += w * al * (cm.mean - y_eff);
       double eff_sc = (!has_slopes || sform == 1) ? 1.0 : al;
-      double g_eta = w * eff_sc * (cm.mean - y_eff);
+      // The extreme-score adjustment in nll depends on alpha * theta only.
+      double g_eta = w * eff_sc * (cm.mean - y);
       for (int ptr = obs_f_ptr[static_cast<size_t>(i)]; ptr < obs_f_ptr[static_cast<size_t>(i) + 1]; ++ptr) {
         g[static_cast<size_t>(Pa + obs_f_cols[static_cast<size_t>(ptr)])] += g_eta * obs_f_vals[static_cast<size_t>(ptr)];
       }
@@ -473,7 +499,7 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
           for (int k = ag; k <= bg; ++k) {
             if (probs[static_cast<size_t>(k)] > 0.0 && std::isfinite(sc[k])) e_sc += probs[static_cast<size_t>(k)] * sc[k];
           }
-          g_ls = w * al * ((cm.mean - y_eff) * (tp + be) + (sc[y] - e_sc));
+          g_ls = w * al * ((cm.mean - y) * (tp + be) + (sc[y] - e_sc) - (y_eff - y) * tp);
         }
         for (int ptr = obs_s_ptr[static_cast<size_t>(i)]; ptr < obs_s_ptr[static_cast<size_t>(i) + 1]; ++ptr) {
           g[static_cast<size_t>(Pa + obs_s_cols[static_cast<size_t>(ptr)])] += g_ls * obs_s_vals[static_cast<size_t>(ptr)];
@@ -556,17 +582,29 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
     D_theta[static_cast<size_t>(ia)] += w * al * al * cm.var;
   }
 
+  // Under sum(theta) = 0, the inverse person block is D^-1 - vv'/sum(v), v = D^-1 1.
+  double sum_inv_d = 0.0;
+  if (center_persons) {
+    for (double d : D_theta) {
+      if (d > 1e-12) sum_inv_d += 1.0 / d;
+    }
+  }
+
   std::vector<double> H_xx(static_cast<size_t>(n_xi) * n_xi, 0.0);
   std::vector<double> H_tx(static_cast<size_t>(Pa) * n_xi, 0.0);
   if (n_xi > 0) {
     const double eps = 1e-5;
+    const auto fitted_eta = base_eta_obs;
     std::vector<double> xp = x_hat, xm = x_hat, gp, gm;
     for (int j = 0; j < n_xi; ++j) {
       double h = eps * std::max(1.0, std::abs(x_hat[static_cast<size_t>(Pa + j)]));
       xp[static_cast<size_t>(Pa + j)] = x_hat[static_cast<size_t>(Pa + j)] + h;
       xm[static_cast<size_t>(Pa + j)] = x_hat[static_cast<size_t>(Pa + j)] - h;
-      eval_jml_fg(xp, gp);
-      eval_jml_fg(xm, gm);
+      if (!std::isfinite(eval_jml_fg(xp, gp)) || !std::isfinite(eval_jml_fg(xm, gm))) {
+        // A derivative outside the admissible domain cannot supply observed information.
+        H_xx[static_cast<size_t>(j) * n_xi + j] = kNaN;
+        break;
+      }
       for (int ia = 0; ia < Pa; ++ia) {
         H_tx[static_cast<size_t>(ia) * n_xi + j] = (gp[static_cast<size_t>(ia)] - gm[static_cast<size_t>(ia)]) / (2.0 * h);
       }
@@ -576,7 +614,9 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
       xp[static_cast<size_t>(Pa + j)] = x_hat[static_cast<size_t>(Pa + j)];
       xm[static_cast<size_t>(Pa + j)] = x_hat[static_cast<size_t>(Pa + j)];
     }
+    base_eta_obs = fitted_eta;
     std::vector<double> H_schur = H_xx;
+    std::vector<double> origin_cross(static_cast<size_t>(n_xi), 0.0);
     for (int ia = 0; ia < Pa; ++ia) {
       double d = D_theta[static_cast<size_t>(ia)];
       if (d <= 1e-12) continue;
@@ -586,7 +626,13 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
         for (int b = 0; b < n_xi; ++b) {
           H_schur[static_cast<size_t>(a) * n_xi + b] -= inv_d * row[a] * row[b];
         }
+        if (center_persons) origin_cross[a] += inv_d * row[a];
       }
+    }
+    if (sum_inv_d > 0.0) {
+      for (int a = 0; a < n_xi; ++a)
+        for (int b = 0; b < n_xi; ++b)
+          H_schur[static_cast<size_t>(a) * n_xi + b] += origin_cross[a] * origin_cross[b] / sum_inv_d;
     }
     std::vector<double> Vxi_joint, Vxi_marg;
     double ld1 = 0.0, ld2 = 0.0;
@@ -612,7 +658,11 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
   for (int ia = 0; ia < Pa; ++ia) {
     int p = act_to_p[static_cast<size_t>(ia)];
     out.person_est[static_cast<size_t>(p)] = x_hat[static_cast<size_t>(ia)];
-    double se_p = (D_theta[static_cast<size_t>(ia)] > 1e-12) ? (1.0 / std::sqrt(D_theta[static_cast<size_t>(ia)])) : kNaN;
+    double d = D_theta[static_cast<size_t>(ia)];
+    double variance = d > 1e-12 ? 1.0 / d : kNaN;
+    if (sum_inv_d > 0.0 && std::isfinite(variance))
+      variance *= std::max(0.0, 1.0 - variance / sum_inv_d);
+    double se_p = std::sqrt(variance);
     out.person_se[static_cast<size_t>(p)] = se_p;
     out.person_cond_se[static_cast<size_t>(p)] = se_p;
   }
@@ -621,6 +671,7 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
     WleResult wle = score_wle_persons(spec, base_eta_obs, out.step_cum, alpha_ptr);
     out.person_wle = std::move(wle.theta);
     out.person_wle_se = std::move(wle.se);
+    out.person_wle_status = std::move(wle.status);
   }
   std::vector<bool> diag_exclude(static_cast<size_t>(P), false);
   for (int p = 0; p < P; ++p) {
@@ -1422,14 +1473,14 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   const int qs = smap.step_xi_len;
   const int Q = std::max(5, ctrl.quad_points);
   const int dX = (spec.pop_mode == 1) ? spec.pop_dim : 0;
-  const int has_free_sigma = (spec.pop_mode == 1) ? 1 : 0;
+  const bool has_free_sigma = spec.pop_mode == 1 && !spec.fix_pop_sd;
   const int dim = n_xi + dX + has_free_sigma;
   const bool has_slopes = (smap.n_slope_facets > 0);
   const int sform = spec.slope_formula;
   out.n_free_par = dim;
 
-  std::vector<double> z_nodes, w_nodes, log_w_nodes;
-  gauss_hermite_normal(Q, z_nodes, w_nodes, log_w_nodes);
+  std::vector<double> z_nodes, log_w_nodes;
+  mml_normal_grid(Q, z_nodes, log_w_nodes);
   const auto lderivs = smap.build_level_derivs(spec);
   const auto sderivs = smap.build_slope_derivs(spec);
 
@@ -1592,9 +1643,11 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         }
         mu_p[static_cast<size_t>(p)] = m;
       }
-      double log_sig = phi[static_cast<size_t>(n_xi + dX)];
-      if (log_sig < -12.0 || log_sig > 6.0) sigma_out = kNaN;
-      else sigma_out = std::exp(log_sig);
+      sigma_out = spec.fixed_sigma;
+      if (has_free_sigma) {
+        double log_sig = phi[static_cast<size_t>(n_xi + dX)];
+        sigma_out = (log_sig < -12.0 || log_sig > 6.0) ? kNaN : std::exp(log_sig);
+      }
     }
   };
 
@@ -1925,7 +1978,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
             for (int c = 0; c < dX; ++c) {
               grad[static_cast<size_t>(n_xi + c)] += g_mu * spec.pop_X[static_cast<size_t>(p) * dX + c];
             }
-            grad[static_cast<size_t>(n_xi + dX)] += g_logsig;
+            if (has_free_sigma) grad[static_cast<size_t>(n_xi + dX)] += g_logsig;
           }
         } else {
           std::fill(p_grad_local.begin(), p_grad_local.end(), 0.0);
@@ -1993,7 +2046,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
             for (int c = 0; c < dX; ++c) {
               p_grad_local[static_cast<size_t>(n_xi + c)] = g_mu * spec.pop_X[static_cast<size_t>(p) * dX + c];
             }
-            p_grad_local[static_cast<size_t>(n_xi + dX)] = g_logsig;
+            if (has_free_sigma) p_grad_local[static_cast<size_t>(n_xi + dX)] = g_logsig;
           }
           for (int j = 0; j < dim; ++j) {
             grad[static_cast<size_t>(j)] += p_grad_local[static_cast<size_t>(j)];
@@ -2243,7 +2296,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
           for (int c = 0; c < dX; ++c) {
             p_grad_local[static_cast<size_t>(n_xi + c)] = g_mu * spec.pop_X[static_cast<size_t>(p) * dX + c];
           }
-          p_grad_local[static_cast<size_t>(n_xi + dX)] = g_logsig;
+          if (has_free_sigma) p_grad_local[static_cast<size_t>(n_xi + dX)] = g_logsig;
         } else {
           double e_diff = 0.0, e_diff2 = 0.0;
           for (int q = 0; q < Q; ++q) {
@@ -2256,7 +2309,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
           for (int c = 0; c < dX; ++c) {
             p_grad_local[static_cast<size_t>(n_xi + c)] = g_mu * spec.pop_X[static_cast<size_t>(p) * dX + c];
           }
-          p_grad_local[static_cast<size_t>(n_xi + dX)] = g_logsig;
+          if (has_free_sigma) p_grad_local[static_cast<size_t>(n_xi + dX)] = g_logsig;
         }
       }
 
@@ -2352,8 +2405,10 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
             for (int c = 0; c < dX; ++c) {
               dG_dphi[static_cast<size_t>(n_xi + c)] += inv_sig2 * spec.pop_X[static_cast<size_t>(p) * dX + c];
             }
-            dG_dphi[static_cast<size_t>(n_xi + dX)] += 2.0 * (mode_p - mp) * inv_sig2;
-            dh_dphi[static_cast<size_t>(n_xi + dX)] -= 2.0 * inv_sig2;
+            if (has_free_sigma) {
+              dG_dphi[static_cast<size_t>(n_xi + dX)] += 2.0 * (mode_p - mp) * inv_sig2;
+              dh_dphi[static_cast<size_t>(n_xi + dX)] -= 2.0 * inv_sig2;
+            }
           }
           const double inv_hp = 1.0 / hp;
           for (int j = 0; j < dim; ++j) {
@@ -2515,7 +2570,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   // Boundary guard: if free sigma collapses near 0, withhold Wald covariance
   std::vector<double> V_model, V_sw;
   double logdet_H = 0.0;
-  bool sigma_interior = (spec.pop_mode == 0) || (std::isfinite(sigma_hat) && sigma_hat > 1e-3);
+  bool sigma_interior = !has_free_sigma || (std::isfinite(sigma_hat) && sigma_hat > 1e-3);
   bool cov_ok = sigma_interior && (dim > 0) && chol_invert_and_logdet(H_full, dim, V_model, logdet_H);
   if (cov_ok) {
     std::vector<double> J_meat(static_cast<size_t>(dim) * dim, 0.0);
@@ -2591,6 +2646,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     WleResult wle = score_wle_persons(spec, base_eta_obs, out.step_cum, alpha_ptr);
     out.person_wle = std::move(wle.theta);
     out.person_wle_se = std::move(wle.se);
+    out.person_wle_status = std::move(wle.status);
   }
 
   {
@@ -3257,6 +3313,7 @@ inline void solve_cml(const FastDesignSpec& spec, const StructuralMap& smap,
   WleResult wle = score_wle_persons(spec, base_eta_obs, out.step_cum);
   out.person_wle = wle.theta;
   out.person_wle_se = wle.se;
+  out.person_wle_status = wle.status;
   out.person_est = wle.theta;
   out.person_se = wle.se;
   out.person_cond_se = wle.se;

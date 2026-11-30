@@ -8,7 +8,7 @@
   method_note <- switch(fit$method,
     JML = "Joint person and facet estimation can expand the measure scale with few ratings per person. Extreme-score handling affects person measures.",
     JML_jeffreys = "Jeffreys-penalized joint calibration reduces first-order bias under its model assumptions.",
-    MML = "Marginal likelihood integrates over the specified ability population. EAP scores shrink toward that fitted population, conditional on the calibration.",
+    MML = "Marginal likelihood integrates over the specified ability population. EAP scores shrink toward the population mean, conditional on the calibration.",
     CML = "Conditional likelihood conditions on person totals to remove ability from facet calibration.")
   fitting <- data.frame(
     Model = summary(fit)$model_label, Estimator = fit$method, PersonScoring = fit$score_method,
@@ -21,8 +21,8 @@
     AdaptiveQuadrature = if (fit$method == "MML") control$adaptive_quad %||% NA else NA,
     StepFacet = enc$step_facet %||% "Common",
     SlopePlacement = if (identical(fit$model, "GPCM")) enc$slope_type else NA_character_,
-    Centering = if (is.null(enc$centering_scope)) NA_character_ else
-      if (identical(enc$centering_scope, 1L)) "facet" else "remainder",
+    Centering = enc$centering_policy %||% (if (is.null(enc$centering_scope)) NA_character_ else
+      if (identical(enc$centering_scope, 1L)) "facet" else "remainder"),
     RatingRows = fit$n_obs, OmittedRatingRows = nrow(wf$data) - fit$n_obs,
     Converged = isTRUE(fit$converged), InferenceStatus = .mfrm_readiness(fit)$status
   )
@@ -36,7 +36,7 @@
   )
   list(calibration = fitting,
        notes = c(paste("Estimator:", fit$method, "| Person scoring:", fit$score_method, "|", bias),
-                 method_note,
+                 method_note, .mfrm_fixed_population(fit)$note,
                  "Optimizer convergence and inference readiness are reported separately. Person scoring and calibration bias correction refer to different parameters.",
                  extra_notes))
 }
@@ -110,27 +110,22 @@
     return(list(
       agreement = NULL,
       agreement_reason = "No calibration attached.",
-      agreement_basis = "equal_unit_gwet_workflow_retained_v2"
+      agreement_basis = "equal_unit_gwet_workflow_retained_v3"
     ))
   }
   sp <- wf$spec
   context <- unique(c(setdiff(sp$facets, sp$rater_facet), sp$occasion))
   fit_ag <- fit
-  if (is.data.frame(wf$data) && all(c(sp$person, sp$facets, sp$score, fit$encoding$weight_col) %in% names(wf$data))) {
-    wf_keep <- tryCatch(.mfrm_rating_rows(wf$data, sp$person, sp$facets, sp$score, fit$encoding$weight_col),
-                        error = function(e) NULL)
-    if (!is.null(wf_keep) && sum(wf_keep) == fit$encoding$n_obs) {
-      fit_ag$encoding$retained_data <- wf$data[wf_keep, , drop = FALSE]
-    }
-  }
-  agreement <- tryCatch(
-    interrater_agreement(fit_ag, rater = sp$rater_facet, context_facets = context, model_expected = TRUE),
+  agreement <- tryCatch({
+    fit_ag$encoding$retained_data <- .mfrm_diagnostic_data(fit$encoding, .tidymfrm_retained_ratings(wf))
+    interrater_agreement(fit_ag, rater = sp$rater_facet, context_facets = context, model_expected = TRUE)
+  },
     error = identity
   )
   list(
     agreement = if (!inherits(agreement, "error")) agreement,
     agreement_reason = if (inherits(agreement, "error")) conditionMessage(agreement),
-    agreement_basis = "equal_unit_gwet_workflow_retained_v2"
+    agreement_basis = "equal_unit_gwet_workflow_retained_v3"
   )
 }
 
@@ -194,7 +189,7 @@
   if (!is.null(dg)) {
     if (is.null(stat) || is.null(stat$reliability)) {
       stat <- .mfrm_diagnostic_report_statistics(wf)
-    } else if (!identical(stat$agreement_basis, "equal_unit_gwet_workflow_retained_v2")) {
+    } else if (!identical(stat$agreement_basis, "equal_unit_gwet_workflow_retained_v3")) {
       ag <- .mfrm_workflow_report_agreement(wf)
       stat["agreement"] <- list(ag$agreement)
       stat["agreement_reason"] <- list(ag$agreement_reason)

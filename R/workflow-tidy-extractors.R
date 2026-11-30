@@ -11,8 +11,13 @@
 #' @param component Component to extract: `"raters"`, `"facets"`, `"persons"`,
 #'   `"steps"`, `"slopes"`, `"g_study"`, `"d_study"`, `"dff"`, or `"drift"`.
 #' @param conf.level Confidence level for Wald intervals (default `0.95`).
-#' @param use_real_se Logical; if `TRUE` (default), constructs `conf.low` and
-#'   `conf.high` using `RealSE` (inflated for misfit) rather than `ModelSE`.
+#' @param use_real_se With the default TRUE, facet and person intervals use RealSE.
+#'   Steps and slopes default to ModelSE.
+#' @param se_type Optional explicit calibration interval basis: `"model"`,
+#'   `"real"` (facets and persons) or `"sandwich"` (MML structural parameters).
+#'   This takes precedence over `use_real_se`. With an explicit selector,
+#'   `std.error` reports the selected SE. Otherwise it retains the historical
+#'   ModelSE. `interval.se` and `interval_basis` always identify the interval.
 #' @details Intervals use the public `confint()` contract, including
 #'   exponentiated log-slope intervals for GPCM. When calibration is not ready,
 #'   interval endpoints are `NA`; `inference_status` and `inference_reason`
@@ -66,7 +71,7 @@ generics::glance
 #'
 #' @param x A `tidymfrm` object.
 #' @param ... Additional arguments (unused).
-#' @return A [tibble::tibble()] of observation-level expectations and residuals.
+#' @return A [tibble::tibble()] of observation-level expectations and residuals. `.row_id` indexes workflow input and `.calibration_row` indexes calibration input (NA if unavailable).
 #' @examples
 #' # Saved JML calibration of example_core; see fit_mfrm() for estimation.
 #' saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
@@ -86,15 +91,16 @@ tidy.tidymfrm <- function(x,
                                         "g_study", "d_study", "dff", "drift"),
                           conf.level = 0.95,
                           use_real_se = TRUE,
-                          ...) {
+                          ..., se_type = NULL) {
   component <- match.arg(component)
   x <- .tidymfrm_refresh(x)
 
   if (component == "raters") {
     if (is.null(x$diagnostics)) stop("No rater diagnostics found; run `step_mfrm_diagnose()`.", call. = FALSE)
     rt <- x$diagnostics$raters
-    ci <- .tidymfrm_intervals(x$fit, "facets", conf.level, use_real_se)
-    ci <- ci[match(paste(rt$Facet, rt$Level), paste(x$fit$facets$Facet, x$fit$facets$Level)), , drop = FALSE]
+    facets <- tidy.mfrm_fit(x$fit, "facets", conf.level, use_real_se, se_type = se_type)
+    facets <- facets[facets$facet == x$spec$rater_facet, ]
+    interval <- facets[match(rt$Level, facets$term), ]
     post_in_r <- if ("PostInfitMnSq" %in% names(rt)) rt$PostInfitMnSq else rep(NA_real_, nrow(rt))
     post_inz_r <- if ("PostInfitZSTD" %in% names(rt)) rt$PostInfitZSTD else rep(NA_real_, nrow(rt))
     post_out_r <- if ("PostOutfitMnSq" %in% names(rt)) rt$PostOutfitMnSq else rep(NA_real_, nrow(rt))
@@ -104,10 +110,11 @@ tidy.tidymfrm <- function(x,
       facet = rt$Facet,
       term = rt$Level,
       estimate = rt$Estimate,
-      std.error = rt$ModelSE,
+      std.error = interval$std.error,
       real.se = rt$RealSE,
-      conf.low = ci[, 1L], conf.high = ci[, 2L],
-      inference_status = rt$InferenceStatus, inference_reason = rt$InferenceReason,
+      sandwich.se = interval$sandwich.se, interval.se = interval$interval.se, interval_basis = interval$interval_basis,
+      conf.low = interval$conf.low, conf.high = interval$conf.high,
+      inference_status = interval$inference_status, inference_reason = interval$inference_reason,
       fair_m = rt$FairM,
       infit_mnsq = rt$InfitMnSq,
       infit_zstd = rt$InfitZSTD,
@@ -128,8 +135,9 @@ tidy.tidymfrm <- function(x,
     ))
   }
   if (component %in% c("facets", "persons", "steps", "slopes")) {
-    return(tidy.mfrm_fit(x$fit, component = component, conf.level = conf.level, use_real_se = use_real_se))
+    return(tidy.mfrm_fit(x$fit, component = component, conf.level = conf.level, use_real_se = use_real_se, se_type = se_type))
   }
+  if (!is.null(se_type)) stop("se_type selects calibration intervals for raters, facets, persons, steps or slopes.", call. = FALSE)
   if (component == "g_study") {
     return(if (is.null(x$gtheory)) tibble::tibble() else tidy(x$gtheory, conf.level = conf.level))
   }
@@ -150,21 +158,25 @@ tidy.tidymfrm <- function(x,
 #' @rdname tidy
 #' @export
 tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes"), conf.level = 0.95, use_real_se = TRUE,
-    ...) {
+    ..., se_type = NULL) {
     .mfrm_validate_fit(x)
     component <- match.arg(component)
-    ci <- .tidymfrm_intervals(x, if (component == "persons")
-        "person"
-    else component, conf.level, use_real_se)
-    readiness <- summary(x)$readiness
-    status <- readiness$status
-    reason <- paste(readiness$reason_codes, collapse = "; ")
+    explicit <- !is.null(se_type)
+    basis <- if (explicit) match.arg(se_type, c("model", "real", "sandwich")) else
+        if (use_real_se && component %in% c("facets", "persons")) "real" else "model"
+    interval <- .mfrm_parameter_table(x, component, basis, conf.level)
+    readiness <- .mfrm_readiness(x)
+    status <- rep(readiness$status, nrow(interval))
+    reason <- rep(paste(readiness$reason_codes, collapse = "; "), nrow(interval))
+    unavailable <- readiness$ready & interval$Status != "Estimated"
+    status[unavailable] <- "unavailable"
+    reason[unavailable] <- interval$Status[unavailable]
     if (component == "slopes") {
         sl <- x$slopes
         if (is.null(sl) || nrow(sl) == 0L)
             return(tibble::tibble())
         return(tibble::tibble(facet = sl$Facet, term = sl$Level, estimate = sl$Estimate, log.estimate = sl$LogEstimate,
-            std.error = sl$ModelSE, sandwich.se = sl$SandwichSE, conf.low = ci[, 1L], conf.high = ci[, 2L],
+            std.error = if (explicit) interval$SE else sl$ModelSE, sandwich.se = sl$SandwichSE, interval.se = interval$SE, interval_basis = basis, conf.low = interval$Lower, conf.high = interval$Upper,
             inference_status = status, inference_reason = reason, formula = sl$Formula))
     }
     if (component == "facets") {
@@ -173,8 +185,8 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
         p_iz <- if ("PostInfitZSTD" %in% names(fc)) fc$PostInfitZSTD else rep(NA_real_, nrow(fc))
         p_ou <- if ("PostOutfitMnSq" %in% names(fc)) fc$PostOutfitMnSq else rep(NA_real_, nrow(fc))
         p_oz <- if ("PostOutfitZSTD" %in% names(fc)) fc$PostOutfitZSTD else rep(NA_real_, nrow(fc))
-        return(tibble::tibble(facet = fc$Facet, term = fc$Level, estimate = fc$Estimate, std.error = fc$ModelSE,
-            real.se = fc$RealSE, sandwich.se = fc$SandwichSE, conf.low = ci[, 1L], conf.high = ci[, 2L], inference_status = status,
+        return(tibble::tibble(facet = fc$Facet, term = fc$Level, estimate = fc$Estimate, std.error = if (explicit) interval$SE else fc$ModelSE,
+            real.se = fc$RealSE, sandwich.se = fc$SandwichSE, interval.se = interval$SE, interval_basis = basis, conf.low = interval$Lower, conf.high = interval$Upper, inference_status = status,
             inference_reason = reason, fair_m = fc$FairM, infit_mnsq = fc$InfitMnSq, infit_zstd = fc$InfitZSTD,
             outfit_mnsq = fc$OutfitMnSq, outfit_zstd = fc$OutfitZSTD, post_infit_mnsq = p_in, post_infit_zstd = p_iz,
             post_outfit_mnsq = p_ou, post_outfit_zstd = p_oz))
@@ -185,15 +197,15 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
         p_iz <- if ("PostInfitZSTD" %in% names(pt)) pt$PostInfitZSTD else rep(NA_real_, nrow(pt))
         p_ou <- if ("PostOutfitMnSq" %in% names(pt)) pt$PostOutfitMnSq else rep(NA_real_, nrow(pt))
         p_oz <- if ("PostOutfitZSTD" %in% names(pt)) pt$PostOutfitZSTD else rep(NA_real_, nrow(pt))
-        return(tibble::tibble(term = pt$Person, estimate = pt$Estimate, std.error = pt$ModelSE, real.se = pt$RealSE,
-            wle = pt$WLE, wle.se = pt$WLE_SE, conf.low = ci[, 1L], conf.high = ci[, 2L], inference_status = status,
+        return(tibble::tibble(term = pt$Person, estimate = pt$Estimate, std.error = if (explicit) interval$SE else pt$ModelSE, real.se = pt$RealSE,
+            wle = pt$WLE, wle.se = pt$WLE_SE, interval.se = interval$SE, interval_basis = basis, conf.low = interval$Lower, conf.high = interval$Upper, inference_status = status,
             inference_reason = reason, fair_m = pt$FairM, infit_mnsq = pt$InfitMnSq, infit_zstd = pt$InfitZSTD,
             post_infit_mnsq = p_in, post_infit_zstd = p_iz, post_outfit_mnsq = p_ou, post_outfit_zstd = p_oz,
             extreme_flag = pt$ExtremeFlag))
     }
     st <- .mfrm_refresh_steps(x)$steps
-    tibble::tibble(scale = st$ScaleLevel, step = st$Step, estimate = st$Estimate, std.error = st$ModelSE,
-        conf.low = ci[, 1L], conf.high = ci[, 2L], inference_status = status, inference_reason = reason)
+    tibble::tibble(scale = st$ScaleLevel, step = st$Step, estimate = st$Estimate, std.error = if (explicit) interval$SE else st$ModelSE,
+        interval.se = interval$SE, interval_basis = basis, conf.low = interval$Lower, conf.high = interval$Upper, inference_status = status, inference_reason = reason)
 }
 
 #' @rdname tidy

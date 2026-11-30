@@ -9,6 +9,9 @@ figures:
 development:
   mode: unreleased
 
+news:
+  one_page: false
+
 home:
   sidebar: false
   description: >-
@@ -22,6 +25,7 @@ articles:
       - mfrmr-workflow
       - mfrmr-gtheory
       - articles/mfrmr-assessment
+      - articles/gmfrm-slope-boundaries
       - articles/probability-surfaces
       - articles/application-double-scoring
 
@@ -116,6 +120,7 @@ reference:
       - fit_mfrm_drift
       - mfrm_batch_fit
       - compare_mfrm
+      - convert_mfrm_metric
       - apply_empirical_bayes_shrinkage
       - mfrmr-s3-methods
 

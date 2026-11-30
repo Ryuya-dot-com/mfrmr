@@ -1,0 +1,14 @@
+Study date: 2026-11-30
+Platform: macOS arm64, Darwin 27.2.0
+R: 4.6.1 (2026-06-24), aarch64-apple-darwin23
+mfrmr: 0.4.0 development build, base 6ae810cda93c7b486c047629759c5e78b8d86d89 with local changes
+statmod: 1.5.2
+Training seeds: 6800001 to 6800100
+Prediction seeds: 6810001 to 6810100
+Workers: first replicate 3, then 8; diagnostic rechecks 4
+VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+SHA-256  source used by the calibration
+65044f22fe20a50faf581d9327c2ea87e8f61ae4c299bb970e87c333670633c1  src/mml_backend.cpp
+66123575ce65b899bc37e5f74e6bd3b353f8e1444f5af7c59203908311d5f126  src/fast_solvers.h
+b9276620bf500136b5a81bbe544ae9c1a6dff58830e8d406863eea0db80f7624  R/api-fit-engine.R
+df4a19b50f7096d674f07acb6f82af5095cca987506ef347878f4fc27c809422  inst/validation/testlet-rsm/fit.R

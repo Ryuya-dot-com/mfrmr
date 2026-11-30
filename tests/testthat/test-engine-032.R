@@ -19,12 +19,14 @@ test_that("check_mfrm_connectivity and pre-estimation fit_mfrm warning detect di
   expect_equal(conn2$n_subsets, 2L)
 
   expect_warning(
-    fit_mfrm(d_disc, "Person", c("Rater", "Criterion"), "Score"),
+    expect_warning(fit_mfrm(d_disc, "Person", c("Rater", "Criterion"), "Score", population_sd = 1),
+                   class = "mfrm_fixed_population_warning"),
     "Disconnected rating design"
   )
   expect_no_warning(
-    fit_mfrm(d_disc, "Person", c("Rater", "Criterion"), "Score", warn_connectivity = FALSE,
-      control = list(mml_integration = "fixed"))
+    expect_warning(fit_mfrm(d_disc, "Person", c("Rater", "Criterion"), "Score", population_sd = 1,
+                            warn_connectivity = FALSE, control = list(mml_integration = "fixed")),
+                   class = "mfrm_fixed_population_warning")
   )
 })
 
@@ -323,9 +325,11 @@ test_that("unified default fit_mfrm(), 1/2-family GPCM, nested/multivariate G-St
   expect_s3_class(summary(estimate_bias(f_ga)), "summary.mfrm_bias")
 
   # 1-family & 2-family GPCM MML + JML + S3 methods
-  f_rsm <- fit_mfrm(d0, "Person", c("Rater", "Criterion"), "Score", model = "RSM", quad_points = 21L)
-  f_pcm <- fit_mfrm(d0, "Person", c("Rater", "Criterion"), "Score",
-                    model = "PCM", step_facet = "Criterion", quad_points = 21L)
+  expect_warning(f_rsm <- fit_mfrm(d0, "Person", c("Rater", "Criterion"), "Score", model = "RSM",
+                                   population_sd = 1, quad_points = 21L), class = "mfrm_fixed_population_warning")
+  expect_warning(f_pcm <- fit_mfrm(d0, "Person", c("Rater", "Criterion"), "Score", model = "PCM",
+                                   step_facet = "Criterion", population_sd = 1, quad_points = 21L),
+                 class = "mfrm_fixed_population_warning")
   f_gpcm1 <- fit_mfrm(d0, "Person", c("Rater", "Criterion"), "Score",
                       model = "GPCM", step_facet = "Criterion", slope_facet = "Criterion",
                       quad_points = 31L)
@@ -429,8 +433,8 @@ test_that("shared-design batch fits retain each replication's ratings", {
   expect_error(mfrm_batch_fit(d, "Person", facets, "Score", score_matrix = malformed,
                               rating_min = 1L, rating_max = 4L), "rubric bounds")
   d$Person[1L] <- NA
-  expect_error(mfrm_batch_fit(d, "Person", facets, "Score", score_matrix = scores),
-               "complete Person and facet identifiers", fixed = TRUE)
+  expect_warning(filtered <- mfrm_batch_fit(d, "Person", facets, "Score", score_matrix = scores), "Omitted 1")
+  expect_identical(filtered[[2L]]$encoding$omitted_rows, 1L)
 })
 test_that("factor score labels cannot become internal codes in unified rating inputs", {
   ratings <- load_mfrmr_data("example_core")
@@ -450,7 +454,9 @@ test_that("free MML population means are checked jointly with constrained facet 
   r <- match(d$Rater, unique(d$Rater))
   d$Role <- ifelse(d$Rater == "R04", "Teacher", ifelse(p %% 3L + 1L == r, "Self", "Peer"))
   facets <- c("Rater", "Criterion", "Role")
-  fit <- fit_mfrm(d, "Person", facets, "Score", method = "MML")
+  expect_error(fit_mfrm(d, "Person", facets, "Score"), "location design is rank-deficient")
+  expect_warning(fit <- fit_mfrm(d, "Person", facets, "Score", method = "MML", population_sd = 1),
+                 class = "mfrm_fixed_population_warning")
   expect_true(summary(fit)$readiness$ready)
   for (model in c("RSM", "PCM")) {
     expect_error(fit_mfrm(d, "Person", facets, "Score", model = model, step_facet = "Criterion",

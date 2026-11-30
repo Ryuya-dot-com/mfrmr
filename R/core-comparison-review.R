@@ -75,7 +75,9 @@ mfrmr_comparison_rowspace <- function(design, targets) {
 }
 
 mfrmr_comparison_model <- function(prep, s) {
-    population <- prepare_mfrm_population_scaffold(prep$data, "Person", population_formula = s$population_formula,
+    formula <- s$population_formula
+    if (is.null(formula) && s$method == "MML") formula <- ~ 1
+    population <- prepare_mfrm_population_scaffold(prep$data, "Person", population_formula = formula,
         person_data = unique(prep$data[c("Person", s$group)]))
     interactions <- build_facet_interaction_specs(prep, paste(s$facet, s$group, sep = ":"), interaction_policy = "silent")
     build_estimation_config(prep, s$model, s$method, step_facet = s$step_facet, slope_facet = NULL, interaction_specs = interactions,

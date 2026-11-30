@@ -1,0 +1,2 @@
+"seed","blocks","nodes","check_nodes","elapsed","local_variance","person_variance","contrast_se","ll_gap","gradient_gap","moment_gap","projected_gradient","max_raw_eap_delta","max_raw_sd_delta"
+6910002,30,181,363,53.687,0.563078646952293,1.50482284686558,0.0985207668332243,1.54100234794896e-08,1.86556315869368e-07,1.10020403343292e-08,1.87890614676479e-07,0.0566003995703005,0.0639879282860187

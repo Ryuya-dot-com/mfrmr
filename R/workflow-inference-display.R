@@ -1,12 +1,3 @@
-.tidymfrm_intervals <- function(fit, component, level, real = TRUE) {
-  if (length(level) != 1L || !is.finite(level) || level <= 0 || level >= 1)
-    stop("`conf.level` must be between 0 and 1.", call. = FALSE)
-  n <- NROW(fit[[component]])
-  if (!summary(fit)$readiness$ready) return(matrix(NA_real_, n, 2L))
-  stats::confint(fit, component = component, level = level,
-                 se_type = if (real) "real" else "model")
-}
-
 .tidymfrm_cut_decisions <- function(fit, cuts, readiness = summary(fit)$readiness) {
   if (!is.numeric(cuts) || any(!is.finite(cuts)))
     stop("`cut_scores` must contain finite numeric scores.", call. = FALSE)
@@ -130,7 +121,24 @@
                        as.numeric(stats::residuals(fit, type = "pearson")),
                        tolerance = 1e-10))
   }
-  if (!matches) wf[c("diagnostics", "method_comparison")] <- list(NULL)
+  if (!matches) {
+    wf[c("diagnostics", "method_comparison")] <- list(NULL)
+  } else if (!is.null(diagnostics$observations) &&
+             !".calibration_row" %in% names(attr(diagnostics$observations, "metric_cols"))) {
+    obs <- diagnostics$observations
+    nm <- tail(make.unique(c(names(obs), ".calibration_row")), 1L)
+    obs[[nm]] <- fit$encoding$retained_rows %||% rep(NA_integer_, nrow(obs))
+    metrics <- c(attr(obs, "metric_cols"), .calibration_row = nm)
+    attr(obs, "metric_cols") <- metrics
+    wf$diagnostics$observations <- obs
+    cases <- diagnostics$unexpected
+    if (!is.null(cases)) {
+      pos <- match(.tidymfrm_obs_col(cases, ".row_id"), .tidymfrm_obs_col(obs, ".row_id"))
+      cases[[nm]] <- obs[[nm]][pos]
+      attr(cases, "metric_cols") <- metrics
+      wf$diagnostics$unexpected <- cases
+    }
+  }
   wf
 }
 
@@ -181,7 +189,7 @@
                             function(group) diff(group$Estimate)), use.names = FALSE)
   wf$diagnostics$step_disordered <- any(adjacent < 0)
   rs <- wf$diagnostics$report_statistics
-  if (!is.null(rs) && !identical(rs$agreement_basis, "equal_unit_gwet_workflow_retained_v2")) {
+  if (!is.null(rs) && !identical(rs$agreement_basis, "equal_unit_gwet_workflow_retained_v3")) {
     ag <- .mfrm_workflow_report_agreement(wf)
     rs["agreement"] <- list(ag$agreement)
     rs["agreement_reason"] <- list(ag$agreement_reason)

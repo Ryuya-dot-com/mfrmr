@@ -235,13 +235,12 @@ format_mfrm_table <- function(x,
   } else if (inherits(x, "mfrm_fit")) {
     caption <- sprintf("%s (%s), %d persons, %d ratings", x$model, x$method, x$n_person, x$n_obs)
     se_type <- match.arg(se_type)
-    df <- .mfrm_parameter_table(x, component, se_type, conf.level)
-    names(df)[6:8] <- c(.mfrm_se_label(x, component, se_type),
-      paste0(100 * conf.level, "% lower"), paste0(100 * conf.level, "% upper"))
+    df <- .mfrm_labeled_parameter_table(x, component, se_type, conf.level)
   } else {
-    if (!missing(se_type) || !missing(conf.level))
-      stop("Select an interval basis on a fitted model.", call. = FALSE)
-    df <- tidy(x, component = component)
+    if (!missing(conf.level) && !component %in% c("raters", "facets", "persons", "steps", "slopes", "g_study"))
+      stop("This workflow table does not provide confidence intervals.", call. = FALSE)
+    df <- tidy(x, component = component, conf.level = conf.level,
+               se_type = if (!missing(se_type)) match.arg(se_type))
   }
   df <- .tidymfrm_round_df(df, digits = digits)
   if (identical(engine, "markdown")) {
@@ -336,6 +335,11 @@ format_mfrm_table <- function(x,
 #'   fitted model, person scoring and rating design.
 #' @param reference_plan Optional common rating plan for original-scale person scores.
 #' @param fair_level Level of the conditional normal approximation for common-plan scores.
+#' @param se_type Optional calibration interval tables using model, real or sandwich SE.
+#'   Real SE covers facets. Model and MML sandwich SE also cover steps and slopes.
+#'   A focused report shows the requested rater's location interval.
+#' @param conf.level Confidence level for these parameter intervals. Supplying a
+#'   level alone selects model SE. Omit both arguments for the usual report.
 #' @return Character string containing the formatted Markdown/HTML report, or
 #'   the output `.docx` file path (invisibly when `file` is supplied).
 #' @examples
@@ -360,7 +364,8 @@ render_mfrm_report <- function(x,
                                rater = NULL,
                                criterion_facet = NULL,
                                reference_plan = NULL,
-                               fair_level = 0.95) {
+                               fair_level = 0.95,
+                               se_type = NULL, conf.level = 0.95) {
   if (!inherits(x, "tidymfrm")) {
     stop("`x` must be a `tidymfrm` object created by `mfrm_analysis()` or `mfrm_workflow()`.", call. = FALSE)
   }
@@ -370,12 +375,25 @@ render_mfrm_report <- function(x,
       max_unexpected < 0 || max_unexpected != floor(max_unexpected)) {
     stop("max_unexpected must be a nonnegative integer.", call. = FALSE)
   }
+  intervals <- list()
+  if (!is.null(se_type) || !missing(conf.level)) {
+    if (is.null(x$fit)) stop("A fitted calibration is required to report parameter intervals.", call. = FALSE)
+    basis <- match.arg(se_type %||% "model", c("model", "real", "sandwich"))
+    parts <- c("facets", if (is.null(rater) && basis != "real") c("steps", if (NROW(x$fit$slopes)) "slopes"))
+    for (part in parts) {
+      table <- .mfrm_labeled_parameter_table(x$fit, part, basis, conf.level)
+      if (!is.null(rater)) table <- table[table$Group == x$spec$rater_facet & table$Level == rater, , drop = FALSE]
+      heading <- paste(switch(part, facets = "Facet location", steps = "Step threshold", slopes = "Discrimination"),
+                       "intervals", paste0("(", .mfrm_se_label(x$fit, part, basis), ")"))
+      intervals[[heading]] <- table
+    }
+  }
   if (!is.null(rater)) {
     if (!is.null(reference_plan)) {
       stop("Supply reference_plan to the assessment report. Use the rater card for the fitted rater's Fair(M).", call. = FALSE)
     }
     if (missing(title)) title <- "Individual rater feedback"
-    return(.mfrm_render_rater_card(x, rater, criterion_facet, max_unexpected, format, file, title, digits))
+    return(.mfrm_render_rater_card(x, rater, criterion_facet, max_unexpected, format, file, title, digits, intervals))
   }
   conn <- x$connectivity
   sp <- x$spec
@@ -422,13 +440,9 @@ render_mfrm_report <- function(x,
     if (nrow(dg$unexpected) && max_unexpected > 0L) {
       mc_u <- attr(dg$observations, "metric_cols", exact = TRUE)
       attr(dg$unexpected, "metric_cols") <- mc_u
-      row_col <- .tidymfrm_obs_col_name(dg$unexpected, ".row_id")
       m_cols <- vapply(c("Observed", "Expected", "StdResidual", "ObsProb"),
                        function(k) .tidymfrm_obs_col_name(dg$unexpected, k), character(1))
-      fields <- intersect(unique(c(row_col, sp$person, sp$facets, m_cols)), names(dg$unexpected))
-      unexpected <- utils::head(dg$unexpected[fields], as.integer(max_unexpected))
-      in_lbl <- tail(make.unique(c(setdiff(names(unexpected), row_col), "InputRow")), 1L)
-      names(unexpected)[names(unexpected) == row_col] <- in_lbl
+      unexpected <- .tidymfrm_case_rows(dg$unexpected, c(sp$person, sp$facets, m_cols), as.integer(max_unexpected))
     }
   }
   design <- sprintf("%d complete ratings across %d persons. The rating graph has %d connected subset(s).",
@@ -462,8 +476,18 @@ render_mfrm_report <- function(x,
       "Effective weights use the observed harmonic facet counts. A non-positive or invalid target covariance has no reported weights.",
     if (NROW(report_tables[["Rating network robustness"]]))
       "Rating network statistics describe observed assignments with one edge per person-rater pair.")
-  details <- c(list("Calibration methods" = metadata$calibration), report_tables, list(
+  events <- x$fit$encoding$row_events
+  event_counts <- if (NROW(events)) {
+    column <- ifelse(is.na(events$Column), "(person-facet cell)", events$Column)
+    stats::aggregate(list(Rows = events$InputRow),
+      list(Column = column, Reason = events$Reason, Retained = events$Retained), length)
+  }
+  dff_counts <- if (NROW(dg$dff_row_usage))
+    as.data.frame(table(Usage = dg$dff_row_usage$Usage), responseName = "Ratings", stringsAsFactors = FALSE)
+  details <- c(list("Calibration methods" = metadata$calibration), intervals, report_tables, list(
     "GMFRM Discrimination Parameters" = x$fit$slopes[, slope_columns, drop = FALSE],
+    "Calibration input row events" = event_counts,
+    "DFF rating selection" = dff_counts,
     "Dynamic Markov Rater Drift Summary" = if (!is.null(x[["drift"]])) as.data.frame(x[["drift"]], component = "severity"),
     "Differential Facet Functioning (DFF) Group Screening" = dg$dff,
     "Observed Score Range and Endpoint Counts by Rater" = dg$raters[, score_columns, drop = FALSE],
@@ -474,7 +498,11 @@ render_mfrm_report <- function(x,
     sprintf("Planned roster: %d expected cells, %d not observed, %d observed outside the roster.",
             roster$ExpectedCells, roster$MissingExpectedCells, roster$UnexpectedObservedCells)
   }
-  start_here <- c(design, roster_note, .tidymfrm_linkage_notes(x), calibration, anchors, plan$notes, review, notes)
+  start_here <- c(design, calibration, fit_summary$population$fixed_assumption$note,
+                  fit_summary$inference_scope, review[1L])
+  interpretation <- unique(c(roster_note, .tidymfrm_linkage_notes(x), anchors, plan$notes,
+                             review[-1L], notes))
+  interpretation <- setdiff(interpretation, start_here)
 
   if (identical(format, "docx")) {
     if (!requireNamespace("officer", quietly = TRUE)) {
@@ -506,6 +534,10 @@ render_mfrm_report <- function(x,
     }
     for (heading in names(details)) doc <- add_table(doc, heading, details[[heading]])
     doc <- add_table(doc, "Unexpected ratings to review", unexpected)
+    if (length(interpretation)) {
+      doc <- officer::body_add_par(doc, "Interpretation notes", style = "heading 2")
+      for (note in interpretation) doc <- officer::body_add_par(doc, note, style = "Normal")
+    }
     print(doc, target = file)
     return(invisible(file))
   }
@@ -645,7 +677,7 @@ render_mfrm_report <- function(x,
         sprintf("### Top Pairwise Bias Contrasts (%s)", dg$bias$test_label),
         "Like FACETS Table 14, these contrasts compare an element across two contexts. `pAdj` adjusts for multiple comparisons.",
         "",
-        .tidymfrm_fmt_df_md(pw_top[, c("TargetFacet", "TargetLevel", "Context1", "Context2", "Contrast", "ContrastSE", "t", "df", "pAdj")], digits = digits),
+        .tidymfrm_fmt_df_md(pw_top[, c("TargetFacet", "TargetLevel", "Context1", "Context2", "Contrast", "ContrastSE", "t", "df", "pValue", "pAdj")], digits = digits),
         ""
       )
     }
@@ -721,6 +753,7 @@ render_mfrm_report <- function(x,
       if (NROW(table)) sec <- c(sec, paste0("### ", heading), "", .tidymfrm_fmt_df_md(table, digits = digits), "")
     }
   }
+  if (length(interpretation)) sec <- c(sec, "## Interpretation notes", "", paste0("- ", interpretation), "")
   md_out <- paste(sec, collapse = "\n")
   final_out <- if (format == "html") .tidymfrm_md_to_html(md_out, title = title) else
     .tidymfrm_escape_markdown_html(md_out)

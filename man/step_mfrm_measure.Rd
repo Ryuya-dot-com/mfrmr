@@ -28,7 +28,8 @@ step_mfrm_measure(
   warn_connectivity = TRUE,
   bootstrap = 0L,
   threads = 1L,
-  gpcm_mml_identification = NULL
+  gpcm_mml_identification = NULL,
+  population_sd = NULL
 )
 }
 \arguments{
@@ -56,7 +57,11 @@ For a GMFRM with common steps on a common rubric, use \code{"Common"}.}
 \item{compare_methods}{Optional character vector of additional estimators
 (e.g., \code{c("MML", "JML_jeffreys", "CML")}) to cross-validate sensitivity.}
 
-\item{population_formula}{Optional latent-regression formula for \code{MML}.}
+\item{population_formula}{Optional latent-regression formula for \code{MML}. In a mixed-estimator sensitivity check the formula, person covariates and population SD apply to the MML fit.}
+
+\item{population_sd}{Optional positive fixed population SD for RSM/PCM MML. With a formula,
+its identifiable mean coefficients are estimated. Without a formula the mean
+is zero. The default estimates the mean and SD with centered facets.}
 
 \item{person_data}{Optional person-level covariate table.}
 

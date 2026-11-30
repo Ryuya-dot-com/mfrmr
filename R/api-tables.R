@@ -149,7 +149,7 @@ collect_mfrm_caveats <- function(prep = NULL, score_distribution = NULL, include
             internal_text <- paste(as.character(internal), collapse = ", ")
             add_caveat(severity = "warning", condition = "zero_count_intermediate_score_category", categories = internal,
                 category_type = "internal", message = paste0("Unused intermediate score categories retained in the ",
-                  support_phrase, ": ", internal_text, ". Under the current sum-zero step parameterization, a zero-count internal category creates an unsupported adjacent-step recession direction in its fitted ladder. New fits stop before optimization; legacy or descriptive objects must not present the adjacent steps as finite identified estimates."),
+                  support_phrase, ": ", internal_text, ". Under the current sum-zero step parameterization, a zero-count internal category creates an unsupported adjacent-step recession direction in its fitted ladder. Review step support and inference status before interpreting adjacent thresholds."),
                 action = "Collect observations in the internal category, revise the score support or response model, or separate the affected ladder before fitting.")
         }
         if (length(boundary) > 0L) {

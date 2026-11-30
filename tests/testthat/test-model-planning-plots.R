@@ -1,15 +1,18 @@
 test_that("workflow comparison delegates nested likelihood checks", {
   d <- mfrmr::load_mfrmr_data("example_core")
   spec <- mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score")
-  rsm <- step_mfrm_measure(spec)
-  pcm <- step_mfrm_measure(spec, model = "PCM", step_facet = "Criterion")
+  expect_warning(rsm <- step_mfrm_measure(spec, population_sd = 1), class = "mfrm_fixed_population_warning")
+  expect_warning(pcm <- step_mfrm_measure(spec, model = "PCM", step_facet = "Criterion", population_sd = 1),
+                 class = "mfrm_fixed_population_warning")
   gpcm <- step_mfrm_measure(spec, model = "GPCM", step_facet = "Criterion", slope_facet = "Rater",
                            gpcm_mml_identification = "fixed_standard_normal")
   cmp <- anova(rsm, pcm, gpcm)
   expect_identical(cmp$table$Family, c("RSM", "PCM", "GPCM"))
   expect_equal(cmp$lrt$ChiSq, 2 * diff(cmp$table$LogLik), tolerance = 1e-12)
   expect_equal(cmp$lrt$df, diff(cmp$table$FreeParams))
-  unmatched <- step_mfrm_measure(spec, model = "PCM", step_facet = "Criterion", quad_points = 41L)
+  expect_warning(unmatched <- step_mfrm_measure(spec, model = "PCM", step_facet = "Criterion",
+                                                population_sd = 1, quad_points = 41L),
+                 class = "mfrm_fixed_population_warning")
   expect_warning(ineligible <- anova(rsm, unmatched), "Nested LRT requires")
   expect_null(ineligible$lrt)
 })

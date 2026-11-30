@@ -1,0 +1,77 @@
+---
+title: "RSM・PCM の MML における人物分布の既定値"
+subtitle: "mfrmr 0.3.3 改訂候補のシミュレーション検証"
+lang: ja
+output:
+  html_document:
+    theme: readable
+    mathjax: null
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+s <- read.csv("summary.csv")
+r <- read.csv("replications.csv")
+fixed <- subset(s, setting == "fixed")
+est <- subset(s, setting == "estimated")
+cmp <- merge(fixed, est, by = c("model","mu","variance"), suffixes = c("_old","_new"))
+cmp <- cmp[order(cmp$mu, cmp$variance, cmp$model, decreasing=FALSE), ]
+tbl <- function(x) knitr::kable(x, digits = 3, row.names = FALSE, format.args = list(big.mark = ","))
+```
+
+## 何を変更したか
+
+評価者と観点の効果をそれぞれ平均 0、ステップをラダー内で平均 0 とする通常の指定で、RSM・PCM の MML は人物分布を N(μ, σ²) と置き、μ と σ² を推定する。結果は `fit$population$coefficients` と `fit$population$variance` に入る。配布元 ZIP の既定は N(0, 1) 固定で、同じ ZIP でも `population_formula = ~ 1` を明示すれば改訂後の通常の既定と同じモデルを推定できる。改訂候補で旧結果を再現する指定は、母集団回帰式を省略して `population_sd = 1` とするもの。
+
+識別力 1 がロジットの単位を決める。隣接カテゴリの対数オッズは RSM で「人物能力 − 評価者の厳しさ − 観点の難しさ − ステップ」。人物母平均と後ろの3項の平均をそれぞれ動かしても、符号付きの合計が同じなら確率は同じになる。したがって、4つの平均から識別できる全体位置はその合計1つで、残り3方向を中心化で解消できる。4つとも 0 とすると、データから推定できる全体位置まで 0 に固定する。PCM は各観点の難しさとステップを分離するため、ステップを観点ごとに中心化する。母分散を 1 に固定することは、これとは別に、人物のばらつきに関する仮定を置くことになる。
+
+## 検証デザイン
+
+独立な正規能力を持つ240人全員を、2人の評価者が3つの観点で1回ずつ採点した。得点は0～3で、1データセットあたり1,440評定。評価者効果は (−0.4, 0.4)、観点効果は (−0.6, 0.05, 0.55) とした。RSM と PCM にそれぞれモデルに従うデータを生成した。2モデル × 表の5母集団条件 × 独立50反復で計500データセットである。各反復の同一データに新旧の指定と、それぞれ同じ制約を持つ TAM を当てた。使用した乱数シードは反復別 CSV に記録した。
+
+TAM の母平均 0 の原点に合わせて、mfrmr のセル別隣接閾値と人物 EAP から推定母平均を引いた。TAM の母平均に相当する量は、全セル・全ステップを等しく重み付けした閾値平均の符号を反転して求めた。旧指定の比較では、TAM 側でも母分散を 1、観点の位置和を 0 に固定した。両者の実装は、mfrmr が自動精緻化付き Gauss–Hermite 積分、TAM が −12～12 の0.2刻みの積分格子である。TAM のモデル式・制約・設計行列の仕様は公式マニュアルを参照。[TAM の MML と多相モデル](https://alexanderrobitzsch.r-universe.dev/TAM/doc/manual.html#tam.mml)
+
+## 同じモデルを推定したときのソフトウェア間差
+
+1データセットで、換算母平均、母分散、全18閾値の最大差、全240人の EAP 最大差、標本全体の周辺対数尤度の差がすべて絶対値 0.01 以下なら数値的一致とした。平均・閾値・EAP の単位はロジット、分散はロジット²、対数尤度は自然対数である。一致率の分子には mfrmr の推論可否判定と TAM の反復上限も適用した。分母には全反復を含めた。
+
+```{r agreement}
+ag <- do.call(rbind, lapply(split(r, r$setting), function(d) {
+  data.frame(設定 = if (d$setting[1] == "fixed") "旧・固定" else "改訂・推定",
+    データ数 = nrow(d), 一致数 = sum(d$agree), 推論可 = sum(d$ready),
+    TAM反復上限到達 = sum(d$tam_iter >= 1000),
+    母平均差 = max(d$mu_diff), 分散差 = max(d$var_diff),
+    閾値差 = max(d$threshold_diff), EAP差 = max(d$eap_diff), 対数尤度差 = max(d$ll_diff))
+}))
+for (j in 6:10) ag[[j]] <- formatC(ag[[j]], format="e", digits=2)
+tbl(ag)
+```
+
+表の差は全データセット中の最大値。TAM との一致は、指定した尤度と尺度の実装を検証する。既定値の選択には、データ生成時の真値をどの程度回復したかを用いた。
+
+## 真値回復
+
+閾値 RMSE は、原点を母平均 0 に合わせた各セルの隣接閾値について、18閾値と50反復の二乗誤差を平均し、平方根を取った値。人物 RMSE は、中心化したファセットの尺度上で、各人の EAP と生成時の真の能力を比較した値。母平均と母分散の推定値は50反復の平均である。
+
+```{r recovery}
+tbl(data.frame(モデル = cmp$model, 真の母平均 = cmp$mu, 真の母分散 = cmp$variance,
+  改訂母平均 = cmp$mean_hat_new, 改訂母分散 = cmp$variance_hat_new,
+  旧閾値RMSE = cmp$threshold_rmse_old, 改訂閾値RMSE = cmp$threshold_rmse_new,
+  旧人物RMSE = cmp$person_rmse_old, 改訂人物RMSE = cmp$person_rmse_new))
+```
+
+真の母平均が 0.7、母分散が 1 のとき、分散固定は生成条件に合っている。それでも母平均を自由にすると、閾値 RMSE は RSM で 0.720 から 0.137、PCM で 0.745 から 0.188 に低下した。母平均 0 で分散のみが異なる場合にも改善した。一方、N(0, 1) を生成に使った条件では、その値を既知として固定する方が閾値 RMSE は小さかった。
+
+母分散の推定誤差には標本変動がある。例えば真の母平均 0、母分散 2.25 の PCM では、推定分散の平均は 2.349、バイアスは +0.099、そのモンテカルロ標準誤差は 0.055 だった。条件別 CSV には全条件のバイアス、RMSE、モンテカルロ標準誤差を収録した。ここで検証したのは正規母集団の完全交差デザインでの点推定である。疎な割り付けや分布の誤指定、標準誤差・区間の被覆率は別の検証課題となる。
+
+## 再現
+
+リポジトリ直下から次のコマンドを実行する。第2引数はワーカー数で、1なら逐次実行になる。指定したパッケージを R のライブラリパスから読み込む。
+
+```sh
+# 改訂候補をインストールした環境
+Rscript inst/validation/mml-population/simulate.R 50 1 validation-results/mml-population patched
+
+# 元の 0.3.3 ZIP からインストールした環境（改訂モデルを式で明示）
+Rscript inst/validation/mml-population/simulate.R 50 1 validation-results/mml-population-archive archive
+```

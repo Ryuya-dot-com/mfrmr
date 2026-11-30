@@ -86,6 +86,9 @@ mfrm_fast::FastDesignSpec parse_design_spec_list(const list& ds) {
                              ? as_cpp<int>(ds["centering_scope"])
                              : 0;
 
+  if (list_has_nonnull(ds, "center_jml_persons"))
+    spec.center_jml_persons = as_cpp<bool>(ds["center_jml_persons"]);
+
   spec.facet_n_levels.resize(static_cast<size_t>(spec.n_facets));
   spec.facet_signs.resize(static_cast<size_t>(spec.n_facets));
   spec.facet_dummy.resize(static_cast<size_t>(spec.n_facets));
@@ -243,7 +246,17 @@ mfrm_fast::FastDesignSpec parse_design_spec_list(const list& ds) {
     }
   }
 
+  // Facets whose origin is set by anchors centre the Laplace prior on the
+  // facet mean; designs serialized before this field keep the zero centre.
+  spec.facet_prior_centered.assign(static_cast<size_t>(spec.n_facets), 0);
+  if (list_has_nonnull(ds, "facet_prior_centered")) {
+    integers centred(ds["facet_prior_centered"]);
+    for (int f = 0; f < spec.n_facets && f < centred.size(); ++f)
+      spec.facet_prior_centered[static_cast<size_t>(f)] = centred[f];
+  }
+
   spec.pop_mode = list_has_nonnull(ds, "pop_mode") ? as_cpp<int>(ds["pop_mode"]) : 0;
+  spec.fix_pop_sd = list_has_nonnull(ds, "fix_pop_sd") && as_cpp<bool>(ds["fix_pop_sd"]);
   spec.fixed_sigma = list_has_nonnull(ds, "fixed_sigma") ? as_cpp<double>(ds["fixed_sigma"]) : 1.0;
   spec.pop_dim = 0;
   if (spec.pop_mode == 1 && list_has_nonnull(ds, "pop_X_mat")) {
@@ -417,6 +430,7 @@ writable::list pack_fit_output(const mfrm_fast::FastDesignSpec& spec,
     "person_psd"_nm = vec_to_r(res.person_psd),
     "person_wle"_nm = vec_to_r(res.person_wle),
     "person_wle_se"_nm = vec_to_r(res.person_wle_se),
+    "person_wle_status"_nm = ivec_to_r(res.person_wle_status),
     "person_diag"_nm = p_diag_r,
     "facet_est"_nm = f_est,
     "facet_se"_nm = f_se,
@@ -525,7 +539,8 @@ writable::list mfrm_cpp_fast_wle(
   auto wle = mfrm_fast::score_wle_persons(spec, be, sc, alpha_ptr);
   return writable::list({
     "theta"_nm = vec_to_r(wle.theta),
-    "se"_nm = vec_to_r(wle.se)
+    "se"_nm = vec_to_r(wle.se),
+    "status"_nm = ivec_to_r(wle.status)
   });
 }
 

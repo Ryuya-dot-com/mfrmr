@@ -15,7 +15,8 @@ tidy(x, ...)
     "dff", "drift"),
   conf.level = 0.95,
   use_real_se = TRUE,
-  ...
+  ...,
+  se_type = NULL
 )
 
 \method{tidy}{mfrm_fit}(
@@ -23,7 +24,8 @@ tidy(x, ...)
   component = c("facets", "persons", "steps", "slopes"),
   conf.level = 0.95,
   use_real_se = TRUE,
-  ...
+  ...,
+  se_type = NULL
 )
 
 \method{tidy}{mfrm_gtheory}(x, component = c("g_study", "d_study"), conf.level = 0.95, ...)
@@ -38,8 +40,8 @@ tidy(x, ...)
 
 \item{conf.level}{Confidence level for Wald intervals (default \code{0.95}).}
 
-\item{use_real_se}{Logical; if \code{TRUE} (default), constructs \code{conf.low} and
-\code{conf.high} using \code{RealSE} (inflated for misfit) rather than \code{ModelSE}.}
+\item{use_real_se}{With the default TRUE, facet and person intervals use RealSE. Steps and slopes default to ModelSE.}
+\item{se_type}{Explicit calibration interval basis: \code{"model"}, \code{"real"} (facets and persons) or \code{"sandwich"} (MML structural parameters). This takes precedence over \code{use_real_se}. With an explicit selector, \code{std.error} reports the selected SE. Otherwise it retains the historical ModelSE. \code{interval.se} and \code{interval_basis} always identify the interval.}
 }
 \value{
 A \code{\link[tibble:tibble]{tibble::tibble()}}.

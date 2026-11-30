@@ -14,6 +14,7 @@ ordinary_fit_examples <- function() {
       facets = c("Rater", "Criterion"), score = "Score", method = method,
       model = "RSM")
     if (method == "JML") args$maxit <- 300
+    if (method == "MML") args$population_sd <- 1
     fit <- do.call(mfrmr::fit_mfrm, args)
     # Constant population formulas must not retain the generation session.
     for (field in c("formula", "terms")) {

@@ -44,7 +44,7 @@ validate_mfrm_single_person_support <- function(n_person, allow_single_person = 
 }
 
 prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_min = NULL, rating_max = NULL,
-    weight_col = NULL, keep_original = FALSE, missing_codes = NULL, repeated_ratings = c("review", "independent"),
+    weight_col = NULL, keep_original = TRUE, missing_codes = NULL, repeated_ratings = c("review", "independent"),
     allow_single_person = FALSE, allow_constant_scores = FALSE) {
     repeated_ratings <- match.arg(repeated_ratings)
     if (!is.data.frame(data))
@@ -77,6 +77,7 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
             ". ", "Check spelling of person/facets/score arguments or reshape the data to long format.",
             call. = FALSE)
     }
+    source <- data
     missing_audit <- NULL
     if (!is.null(missing_codes) && !isFALSE(missing_codes)) {
         default_missing_codes <- isTRUE(missing_codes) || (is.character(missing_codes) && length(missing_codes) ==
@@ -133,78 +134,17 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
     if (!is.null(weight_col)) {
         cols <- c(cols, weight_col)
     }
-    df <- dplyr::rename(dplyr::select(data, dplyr::all_of(cols)), Person = dplyr::all_of(person_col), Score = dplyr::all_of(score_col))
-    if (!is.null(weight_col)) {
-        df <- dplyr::rename(df, Weight = dplyr::all_of(weight_col))
-    }
-    raw_score <- as.character(df$Score)
-    raw_weight <- if ("Weight" %in% names(df))
-        as.character(df$Weight)
-    else NULL
+    input <- .mfrm_ingest_ratings(data, person_col, facet_cols, score_col, weight_col)
+    row_events <- .mfrm_row_events(source, data, input, c(person_col, facet_cols),
+        score_col, weight_col, repeated_ratings)
+    df <- dplyr::rename(dplyr::select(input$data, dplyr::all_of(cols)), Person = dplyr::all_of(person_col), Score = dplyr::all_of(score_col))
+    if (!is.null(weight_col)) df <- dplyr::rename(df, Weight = dplyr::all_of(weight_col))
+    raw_person_id <- as.character(data[[person_col]])
+    raw_facet_id <- lapply(data[facet_cols], as.character)
+    score_tol <- 1e-8
     input_rows <- nrow(df)
-    if (is.complex(df$Score) || !is.null(dim(df$Score))) {
-        stop("`Score` must be a vector of real ordered integer category codes.", call. = FALSE)
-    }
-    score_num <- if (is.numeric(df$Score))
-        as.numeric(df$Score)
-    else suppressWarnings(as.numeric(raw_score))
-    score_tol <- 1e-06
-    nonfinite_score <- is.nan(score_num) | (!is.na(score_num) & !is.finite(score_num))
-    bad_score <- is.na(score_num) & !is.nan(score_num) & !is.na(raw_score) & nzchar(trimws(raw_score))
-    non_empty <- !is.na(raw_score) & nzchar(trimws(raw_score))
-    n_non_empty <- sum(non_empty)
-    if (n_non_empty > 0L && sum(bad_score) == n_non_empty) {
-        examples <- utils::head(unique(raw_score[bad_score]), 5L)
-        stop("`Score` column appears to contain text labels (e.g. ", paste(shQuote(examples), collapse = ", "),
-            ") rather than ordered integer category codes. Recode to integers ", "(for example 0/1 or 1:5) before calling fit_mfrm().",
-            call. = FALSE)
-    }
-    if (any(nonfinite_score)) {
-        examples <- utils::head(unique(raw_score[nonfinite_score]), 5L)
-        stop("`Score` must contain finite ordered integer category codes. ", "Non-finite value(s) were found: ",
-            paste(examples, collapse = ", "), ". ", "Recode or remove these rows before fitting.", call. = FALSE)
-    }
-    if (any(bad_score)) {
-        bad_score_n <- sum(bad_score)
-        bad_score_msg <- paste0("`Score` contained ", bad_score_n, " non-numeric value(s); affected row(s) will be removed before estimation.")
-        add_preparation_note(stage = "score_coercion", condition = "non_numeric_score", severity = "warning",
-            count = bad_score_n, affected = score_col, message = bad_score_msg, action = "Recode score values to ordered integer categories before fitting.")
-        warning(bad_score_msg, call. = FALSE)
-    }
-    fractional_score <- is.finite(score_num) & (abs(score_num - round(score_num)) > score_tol)
-    if (any(fractional_score)) {
-        fractional_examples <- unique(raw_score[fractional_score])
-        fractional_examples <- utils::head(fractional_examples, n = 5L)
-        stop("`Score` must contain ordered integer category codes (for example 0/1, 1/2, or 1:5). ",
-            "Fractional value(s) were found: ", paste(fractional_examples, collapse = ", "), ". ", "Recode the score column explicitly before fitting.",
-            call. = FALSE)
-    }
-    if (any(is.finite(score_num) & abs(round(score_num)) > .Machine$integer.max)) {
-        stop("`Score` category codes exceed R's integer range. Recode categories explicitly before fitting.",
-            call. = FALSE)
-    }
-    raw_person_id <- as.character(df$Person)
-    raw_facet_id <- lapply(facet_cols, function(f) as.character(df[[f]]))
-    names(raw_facet_id) <- facet_cols
-    df <- dplyr::mutate(df, Person = enc2utf8(trimws(as.character(Person))), dplyr::across(dplyr::all_of(facet_cols), ~enc2utf8(trimws(as.character(.x)))),
-        Score = score_num)
-    blank_person <- !is.na(df$Person) & !nzchar(df$Person)
-    blank_facets <- vapply(facet_cols, function(facet) {
-        sum(!is.na(df[[facet]]) & !nzchar(df[[facet]]))
-    }, integer(1))
-    if (any(blank_person) || any(blank_facets > 0L)) {
-        blank_facet_names <- names(blank_facets)[blank_facets > 0L]
-        blank_facet_labels <- if (length(blank_facet_names) > 0L) {
-            paste0(blank_facet_names, " (", blank_facets[blank_facet_names], ")")
-        }
-        else {
-            character(0)
-        }
-        affected <- c(if (any(blank_person)) paste0(person_col, " (", sum(blank_person), ")"), blank_facet_labels)
-        stop("Blank person or facet identifier(s) were found after trimming whitespace: ", paste(affected,
-            collapse = ", "), ". ", "Fill, remove, or explicitly recode these identifiers before fitting; ",
-            "blank labels cannot define measurement levels.", call. = FALSE)
-    }
+    df$Score <- input$score
+    df$Weight <- input$weights
     trimmed_person_diff_n <- sum(raw_person_id != df$Person, na.rm = TRUE)
     if (trimmed_person_diff_n > 0L) {
         trim_msg <- paste0("Trimmed leading/trailing whitespace from `", person_col, "` ", "in ", trimmed_person_diff_n,
@@ -224,39 +164,10 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
                   facet, "` in ", trimmed_facet_diff_n, " row(s)."), action = "Pre-clean facet labels upstream if whitespace is meaningful.")
         }
     }
-    if (!"Weight" %in% names(df)) {
-        df <- dplyr::mutate(df, Weight = 1)
-    }
-    else {
-        if (is.complex(df$Weight) || !is.null(dim(df$Weight))) {
-            stop("`Weight` must be a vector of real numeric values.", call. = FALSE)
-        }
-        weight_num <- if (is.numeric(df$Weight))
-            as.numeric(df$Weight)
-        else suppressWarnings(as.numeric(raw_weight))
-        nonfinite_weight <- is.nan(weight_num) | (!is.na(weight_num) & !is.finite(weight_num))
-        if (any(nonfinite_weight)) {
-            examples <- utils::head(unique(raw_weight[nonfinite_weight]), 5L)
-            stop("`Weight` must contain finite numeric values. Non-finite value(s) ", "were found: ",
-                paste(examples, collapse = ", "), ". ", "Use finite weights or remove the weight column; non-positive finite ",
-                "weights are excluded during data preparation.", call. = FALSE)
-        }
-        bad_weight <- is.na(weight_num) & !is.nan(weight_num) & !is.na(raw_weight) & nzchar(trimws(raw_weight))
-        if (any(bad_weight)) {
-            bad_weight_n <- sum(bad_weight)
-            bad_weight_msg <- paste0("`Weight` contained ", bad_weight_n, " non-numeric value(s); affected row(s) will be removed before estimation.")
-            add_preparation_note(stage = "weight_coercion", condition = "non_numeric_weight", severity = "warning",
-                count = bad_weight_n, affected = weight_col, message = bad_weight_msg, action = "Recode weights to positive numeric values or remove the weight column.")
-            warning(bad_weight_msg, call. = FALSE)
-        }
-        df <- dplyr::mutate(df, Weight = weight_num)
-    }
-    rows_before_drop <- nrow(df)
-    omitted <- !stats::complete.cases(df) | (!is.na(df$Weight) & df$Weight <= 0)
-    omitted_data <- as.data.frame(df[omitted, , drop = FALSE])
-    omitted_input_rows <- which(omitted)
-    df <- dplyr::filter(tidyr::drop_na(df), Weight > 0)
-    rows_dropped <- rows_before_drop - nrow(df)
+    omitted_input_rows <- which(!input$keep)
+    omitted_data <- df[!input$keep, , drop = FALSE]
+    df <- df[input$keep, , drop = FALSE]
+    rows_dropped <- nrow(omitted_data)
     row_retention <- data.frame(Stage = c("input_selected_columns", "after_missing_and_weight_filter"),
         Rows = c(input_rows, nrow(df)), DroppedRows = c(0L, rows_dropped), DroppedReason = c("", "missing values or non-positive weights"),
         stringsAsFactors = FALSE)
@@ -386,6 +297,7 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
             collapse = ", "), ". Adjust `rating_min`/`rating_max` or recode the score column before fitting.",
             call. = FALSE)
     }
+    if (isTRUE(keep_original)) .mfrm_warn_score_gap(df$Score)
     preserve_score_support <- isTRUE(keep_original)
     if (!isTRUE(keep_original)) {
         score_vals <- sort(unique(df$Score))
@@ -486,7 +398,7 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
         }, score_map = score_map, unused_score_categories = unused_score_categories, facet_names = facet_names,
         levels = c(list(Person = levels(df$Person)), facet_levels), weight_col = if (!is.null(weight_col)) weight_col else NULL,
         keep_original = isTRUE(keep_original), row_retention = row_retention, omitted_data = omitted_data,
-        omitted_input_rows = omitted_input_rows, preparation_notes = preparation_notes, source_columns = list(person = person_col,
+        omitted_input_rows = omitted_input_rows, row_events = row_events, preparation_notes = preparation_notes, source_columns = list(person = person_col,
             facets = facet_cols, score = score_col, weight = if (!is.null(weight_col)) weight_col else NULL),
         missing_recoding = missing_audit)
 }

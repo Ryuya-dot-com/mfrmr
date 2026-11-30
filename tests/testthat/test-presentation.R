@@ -199,7 +199,7 @@ test_that("model tables align shared parameter meanings and delegate comparisons
   expect_error(format_mfrm_table(list(RSM=rsm, PCM=changed), "facets"), "matching observations")
   expect_match(format_mfrm_table(list(RSM=rsm, PCM=pcm), "slopes"), "No rows")
   gm <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "GPCM",
-    slope_facet = "Rater", step_facet = "Criterion", spec = list(gpcm_mml_identification = "fixed_standard_normal"))
+    slope_facet = "Rater", step_facet = "Criterion")
   sl <- .mfrm_models_table(list(RSM=rsm, PCM=pcm, GMFRM=gm), "slopes", "model", .95, 3, FALSE)
   expect_equal(sl$Level, gm$slopes$Level)
   expect_true(all(sl[[5]] == "Not in model" & sl[[6]] == "Not in model"))

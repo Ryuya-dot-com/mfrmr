@@ -1,3 +1,10 @@
+.mfrm_check_interval_basis <- function(fit, part, se_type) {
+  if (se_type == "real" && !part %in% c("facets", "person"))
+    stop("Real SE is available for facets and persons.", call. = FALSE)
+  if (se_type == "sandwich" && (fit$method != "MML" || part == "person"))
+    stop("Sandwich SE is available for structural parameters of an MML fit.", call. = FALSE)
+}
+
 # Publication tables use the same interval calculation as confint(fit).
 .mfrm_parameter_table <- function(fit, component, se_type, conf.level) {
   fit <- .mfrm_refresh_steps(fit)
@@ -5,10 +12,7 @@
   part <- switch(component, raters = "facets", persons = "person", component)
   if (!part %in% c("facets", "person", "steps", "slopes"))
     stop("Select facets, raters, persons, steps or slopes for a fitted model.", call. = FALSE)
-  if (se_type == "real" && !part %in% c("facets", "person"))
-    stop("Real SE is available for facets and persons.", call. = FALSE)
-  if (se_type == "sandwich" && (fit$method != "MML" || part == "person"))
-    stop("Sandwich SE is available for structural parameters of an MML fit.", call. = FALSE)
+  .mfrm_check_interval_basis(fit, part, se_type)
   .mfrm_validate_interval_level(conf.level)
   tb <- fit[[part]]
   n <- NROW(tb)
@@ -55,6 +59,8 @@
   se <- tb[[switch(se_type, model = "ModelSE", real = "RealSE", sandwich = "SandwichSE")]]
   status <- rep("Estimated", n)
   status[!is.finite(ci[, 1L]) | !is.finite(ci[, 2L])] <- "Interval unavailable"
+  if (part == "person")
+    status[.mfrm_extreme_person(fit)] <- "extreme_person_score"
   if (!ready$ready) status[] <- paste("Review:", paste(ready$reason_codes, collapse = ", "))
   if (part == "facets" && "MLEEstimate" %in% names(tb)) status[] <- "Shrunken estimate; interval unavailable"
   status[fixed] <- "Fixed by constraint"
@@ -78,6 +84,13 @@
   switch(se_type, model = "Model SE", real = "Real SE", sandwich = "Sandwich SE")
 }
 
+.mfrm_labeled_parameter_table <- function(fit, component, basis, level) {
+  df <- .mfrm_parameter_table(fit, component, basis, level)
+  names(df)[6:8] <- c(.mfrm_se_label(fit, component, basis),
+                      paste0(100 * level, "% lower"), paste0(100 * level, "% upper"))
+  df
+}
+
 .mfrm_models_table <- function(fits, component, se_type, conf.level, digits, nested) {
   labels <- names(fits)
   if (length(fits) < 2L || is.null(labels) || anyNA(labels) || any(!nzchar(trimws(labels))) ||
@@ -85,13 +98,13 @@
     stop("Supply a list of at least two fitted models with unique nonempty names.", call. = FALSE)
   if (component == "comparison") {
     cmp <- do.call(compare_mfrm, c(unname(fits), list(labels = labels, nested = nested, warn_constraints = FALSE)))
-    t <- cmp$table
+    t <- summary(cmp)$table
     t$Persons <- vapply(fits, function(f) as.integer(f$n_person), integer(1))
     t$Inference <- vapply(fits, function(f) {
       r <- .mfrm_readiness(f)
       paste(c(r$status, r$reason_codes), collapse = " ")
     }, character(1))
-    t$ICComparison <- if (cmp$comparison_basis$ic_comparable) "Comparable" else "Differences unavailable"
+    t$ICComparison <- if (cmp$comparison_basis$ic_comparable) "Comparable" else paste("Differences unavailable", cmp$comparison_basis$ic_reason)
     if (nested) {
       t$LRT <- cmp$comparison_basis$lrt_status
       if (NROW(cmp$lrt)) {
@@ -116,7 +129,7 @@
       "anchor_fixed", "anchor_val", "facet_noncenter", "centering_scope", "custom_facet_d0",
       "custom_facet_B", "pop_mode", "fixed_sigma", "pop_col_names")
     fields <- c(fields, "pop_X_mat", "has_custom_step_map", "custom_step_d0", "custom_step_B")
-    list(spec = e[fields], observations = .mfrm_observation_basis(e))
+    list(spec = e[fields], fixed_regression_sd = isTRUE(e$fix_pop_sd), observations = .mfrm_observation_basis(e))
   }
   ref <- scale_spec(fits[[1L]])
   if (!all(vapply(fits[-1L], function(f) identical(scale_spec(f), ref), logical(1))))

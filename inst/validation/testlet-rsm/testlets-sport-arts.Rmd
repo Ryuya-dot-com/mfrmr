@@ -1,0 +1,91 @@
+---
+title: "What counts as one performance? Testlets in sport and the arts"
+description: "Choose how to group judges' marks and how to check whether a score generalizes to another performance."
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{What counts as one performance? Testlets in sport and the arts}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+A pianist plays one piece and receives high marks for rhythm, tone and
+interpretation. Would you be as confident about the next piece as you would
+after hearing three different pieces? A *testlet* groups marks that share a
+performance, a work or a judging occasion. A testlet effect allows those
+marks to move together even after accounting for the performer's overall
+ability, criterion difficulty and judge severity. The examples below are
+study designs for the testlet model under development in mfrmr.
+
+## Figure skating and gymnastics
+
+**An early fall in a skating program.** Keep each judge's marks for composition,
+presentation and skating skills. Group them by **skater and program performance**
+to estimate how much judges' marks move together from one skate to the next
+for the same athlete. Record where the fall occurred and whether it interrupted the
+program. In singles and pairs, ISU guidance for 2026/27 requires serious errors
+to be reflected in each component. A genuine interruption can therefore affect
+several marks. Technical totals, component totals and deductions have different
+scoring rules. Use the individual component marks on their common scale for
+this comparison. [ISU Communication 2788, Program Components](https://isu-d8g8b4b7ece7aphs.a03.azurefd.net/isudamcontainer/CMS/Corporate-Site/Governance/Transparency/ISU-Communications/2788-SP-Levels-and-GOE-2026-April-23-FINAL-1777993961-0366.pdf)
+
+**One judge's impression.** To ask whether the same judge gives unusually high
+or low marks across all criteria, group by **judge and skater within that
+performance**. An awkward opening might colour one judge's marks even after
+the skater recovers. Have several judges score the same skate independently
+and link judges across skaters. Distinguishing a reputation effect from the quality
+of the skate takes further evidence. For example, randomly give different
+panels the same video with or without identifying information and record who
+recognized the athlete. A study under an earlier scoring system found that a
+skater's reputation influenced technical merit marks and rankings.
+[Findlay and Ste-Marie (2004)](https://doi.org/10.1123/jsep.26.1.154)
+
+**A gymnast who excels on pommel horse.** For an all-around score, group
+comparable judges' marks from one routine by **gymnast, apparatus and meet**.
+Suppose the gymnast also excels on pommel horse at the next three meets,
+while their rings and vault results vary. That repeatable strength matters
+for apparatus selection. To distinguish it from an unusually good routine,
+observe each gymnast on the same apparatus at several meets and on several
+apparatus. Retain the apparatus in the reported result when the decision is
+who should compete on pommel horse.
+
+## Music auditions and art portfolios
+
+**A required piece and a free-choice piece.** In a wind audition, a jury might
+score intonation, rhythm, tone and interpretation separately. A pianist might
+choose a Romantic piece that suits their strengths. Group marks by **musician,
+piece and performance occasion**. Record the repertoire, who chose it and the
+session. A common required piece helps compare candidates who made different
+choices. Several pieces per style and repeated performances across sessions
+help distinguish a lasting affinity for a style from a nervous opening or the
+acoustics of a hall. If a hall affects several musicians, retain its identity
+across candidates. ABRSM gives examples of how pitch, timing and tone enter
+the assessment of a piece. [ABRSM marking criteria](https://teacherhub.abrsm.org/mod/page/view.php?id=2019)
+
+**Several works in an art portfolio.** Suppose a school scores a drawing, a
+colour study and a sculpture for concept, technique, originality and finish.
+Group marks by **artist and individual work**. An idea that misses the brief
+may affect the execution itself. It may also colour one juror's view of an
+otherwise well-finished piece. Keep each juror's marks and the rubric wording.
+Independent ratings of the same work give a comparison for the second
+explanation. To study a theme that recurs across works, retain the theme and
+collect several works per theme. Some rubrics deliberately reward how ideas
+and execution work together, as in the AP Selected Works portfolio.
+[College Board Selected Works](https://apstudents.collegeboard.org/art-design-program/selected-works)
+
+## Compare what the score predicts
+
+Use the same rating rows, declared scale and fixed facets for an ordinary
+rating-scale model and a model with one specified grouping. Ask whether the
+estimated local variance changes uncertainty in the overall score. Then match
+the prediction to the decision. For **another judge on the same performance**,
+hold out that judge's entire score sheet. For **another performance or work**,
+hold out every judge and criterion for that performance or work. Use tasks
+with known difficulty if the decision concerns a new performance on a
+calibrated task. For example, if the model with a piece effect predicts the
+next piece better and gives a wider interval for the musician's ability,
+that is a reason to hear another piece before deciding a borderline audition.
+
+The current prototype fits one grouping per rating. Separating a shared
+performance effect from an additional judge-specific impression on that same
+performance requires a model with both effects and a panel design that can
+distinguish them.

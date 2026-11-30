@@ -64,6 +64,10 @@
 \alias{vcov.mfrm_drift}
 \alias{vcov.mfrm_fit}
 \alias{vcov.mfrm_gtheory}
+\alias{print.summary.mfrm_comparison}
+\alias{print.summary.mfrm_anchored_fit}
+\alias{print.summary.mfrm_anchor_drift}
+\alias{print.summary.mfrm_anchor_review}
 \title{Standard S3 Extractor, Prediction, Inference, and Comparison Methods for mfrmr Objects}
 \description{
 Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint}, \code{anova}, \code{fitted}, \code{residuals}, \code{logLik}, \code{AIC}, \code{BIC}, \code{nobs}, \code{summary}, \code{print}, and \code{as.data.frame}) for objects returned by \pkg{mfrmr}. In particular, \code{predict()} evaluates expected scores, category probability matrices, linear predictors, \code{Fair(M)}, or new-examinee \code{WLE} scores under arbitrary user-supplied \code{newdata} conditions.
@@ -101,6 +105,10 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
     person score tables. EAP scores are retrieved from the fit with
     \code{newdata = NULL}. New-data WLE requires a Person ID and a finite
     integer score within the fitted category support on each row.
+    WLE tables include \code{Status}: \code{"converged"} after a bracketed
+    root with a small Warm score-equation residual, otherwise
+    \code{"no_information"}, \code{"no_root"} or \code{"not_converged"}
+    with \code{NA} estimate and SE.
     For \code{coef()}, selects a parameter table; \code{"free"} returns
     the identified free coordinates.}
   \item{person_data,facet_data}{Optional covariate tables for unseen persons or
@@ -111,8 +119,8 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
     returns the full free-coordinate covariance, including estimated population
     coordinates. For G-Study intervals, \code{"coefficients"} selects G/Phi.}
   \item{se_type}{\code{"model"} uses inverse information; \code{"sandwich"}
-    uses person-clustered covariance for MML (model covariance otherwise).
-    \code{"real"} uses fit-inflated SEs where available.
+    uses person-clustered covariance for MML. Sandwich intervals require an MML structural or population parameter.
+    \code{"real"} intervals use fit-inflated SEs for facets and persons.
     \code{"profile"} profiles selected free structural coordinates.}
   \item{facet}{Optional facet name for covariance extraction.}
   \item{parm}{Optional parameter names or indices selecting interval rows.}
@@ -121,6 +129,22 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
 }
 \details{
 Printing a measurement summary reports the model, estimator, persons, ratings, convergence and inference status. The named tables, including \code{$steps} and \code{$facets}, remain accessible from the summary. Use \code{\link{format_mfrm_table}} for a publication table.
+
+For a fixed rater contrast, obtain the full rater covariance with
+\code{vcov(fit, facet = "Rater", se_type = "sandwich")} and use
+\eqn{\sqrt{c^T V c}} for contrast weights \eqn{c}. This covariance
+clusters ratings of each person. If several criteria share a person-by-rater
+impression, the additive fit can also shift the estimated contrast.
+Changing the SE retains that point estimate. Interpret interval coverage
+in light of the number of persons and the rating assignments.
+
+The likelihood observation count for MML is the number of persons. \code{nobs(fit)} gives the number of retained rating rows. \code{BIC(fit)} and \code{BIC(logLik(fit))} use the same likelihood count. Multi-fit \code{AIC()} and \code{BIC()} apply the IC eligibility rules of \code{compare_mfrm()}. Comparable fits produce one row per input. An ineligible comparison raises an error with the reason. Nonfinite ordinary JML person scores at a rubric endpoint have no interval and are identified by the row-specific reason \code{extreme_person_score}.
+
+For an inference-ready RSM or PCM MML fit with a fixed person distribution,
+\code{confint(fit, component = "population")} returns a zero-row interval
+matrix with \code{attr(result, "reason_code")} equal to
+\code{"population_variance_fixed"}. With an estimated mean and supplied SD, mean intervals are available and the \code{Pop:SD} row contains missing bounds with that named reason code. Specifying \code{population_formula = ~ 0}
+estimates the SD and allows its interval to be extracted.
 
 \strong{Prediction uncertainty.} Response/link SEs use the full covariance of
 free structural coordinates, including cross-facet covariances, estimated steps,

@@ -48,7 +48,7 @@ print.summary.mfrm_dff <- function(x, ...) {
 
 
 
-compute_information <- function(fit, theta_range = c(-6, 6), theta_points = 201L, rating_plan = NULL, exposure_basis = c("observed_total",
+compute_information <- function(fit, theta_range = c(-6, 6), theta_points = 201L, rating_plan = NULL, exposure_basis = c("unique_contexts", "observed_total",
     "per_person_average")) {
     .mfrm_validate_fit(fit)
     theta_points <- .mfrm_validate_count(theta_points, "theta_points", lower = 2L)
@@ -68,7 +68,8 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
         stop("Person-ability anchoring (`include_person = TRUE`) is not supported in `anchor_to_baseline()`; link calibrations through shared non-person `facets`.",
             call. = FALSE)
     anchor_policy <- match.arg(anchor_policy, c("warn", "error", "silent"))
-    model <- toupper(model %||% baseline_fit$model)
+    # Normalize aliases (for example "GMFRM") before inheriting the baseline specification.
+    model <- .mfrm_model_code(model %||% baseline_fit$model)
     method <- method %||% baseline_fit$method
     dots <- list(...)
     has_pos_dots <- "positive_facets" %in% names(dots)
@@ -91,36 +92,57 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
         stop("No anchors could be extracted from the baseline.", call. = FALSE)
     args <- c(list(data = new_data, person = person, facets = facets, score = score, weight = weight, model = model,
         method = method), dots)
+    if (method == "MML" && model %in% c("RSM", "PCM") && identical(baseline_fit$method, "MML") &&
+        (identical(base_enc$pop_mode, 0L) || isTRUE(base_enc$fix_pop_sd)) &&
+        is.null(args$population_formula) && is.null(args$spec$population_formula) &&
+        is.null(args$population_sd) && is.null(args$spec$population_sd)) {
+        args$spec$population_sd <- base_enc$fixed_sigma
+        if (isTRUE(base_enc$fix_pop_sd)) args$spec$population_formula <- base_enc$pop_formula
+    }
     if (!(has_pos_dots || has_pos_spec) && length(intersect(facets, base_pos)) > 0L) {
         args$spec$positive_facets <- intersect(facets, base_pos)
     }
-    if (is.null(args$step_facet) && identical(model, baseline_fit$model)) {
+    supplied <- c(names(dots), names(dots$spec))
+    if (!"step_facet" %in% supplied && identical(model, baseline_fit$model)) {
         args$step_facet <- if (identical(model, "GPCM"))
             baseline_fit$encoding$step_facet %||% "Common"
         else baseline_fit$encoding$step_facet
     }
-    if (is.null(args$slope_facet) && identical(model, "GPCM")) {
-        args$slope_facet <- baseline_fit$encoding$slope_facets
-        if (!"slope_reference" %in% names(dots))
-            args$spec$slope_reference <- args$spec$slope_reference %||% baseline_fit$encoding$slope_reference
-        if (!"slope_type" %in% names(dots))
-            args$spec$slope_type <- args$spec$slope_type %||% baseline_fit$encoding$slope_type
+    if (identical(model, "GPCM") && identical(baseline_fit$model, "GPCM")) {
+        if (!"slope_facet" %in% supplied) args$slope_facet <- base_enc$slope_facets
+        families <- args$slope_facet %||% args$spec$slope_facet
+        ref <- base_enc$slope_reference %||% base_enc$slope_facets[1L]
+        if (!"slope_reference" %in% supplied && length(families) > 1L && ref %in% families)
+            args$spec$slope_reference <- ref
+        if (!"slope_type" %in% supplied) args$spec$slope_type <- base_enc$slope_type
     }
-    args$rating_min <- args$rating_min %||% baseline_fit$rating_min
-    args$rating_max <- args$rating_max %||% baseline_fit$rating_max
+    if (!"rating_min" %in% supplied) args$rating_min <- baseline_fit$rating_min
+    if (!"rating_max" %in% supplied) args$rating_max <- baseline_fit$rating_max
     if (!is.null(centering_scope))
         args$spec$centering_scope <- centering_scope
-    if (!"centering_scope" %in% names(dots))
-        args$spec$centering_scope <- args$spec$centering_scope %||% "remainder"
     if (!is.null(mml_integration))
         args$control$mml_integration <- mml_integration
     cols <- c(person, facets, score, weight)
     if (any(!cols %in% names(new_data)))
         stop("Missing rating columns in new_data.", call. = FALSE)
-    keep <- .mfrm_rating_rows(new_data, person, facets, score, weight)
+    matching_data <- .mfrm_recode_fit_input(new_data, person, facets, score, dots$missing_codes %||% dots$spec$missing_codes)
+    input <- .mfrm_ingest_ratings(matching_data, person, facets, score, weight)
+    keep <- input$keep
+    owner <- args$step_facet %||% args$spec$step_facet
+    if (identical(model, baseline_fit$model) && !"category_support" %in% supplied &&
+        (identical(owner, base_enc$step_facet) ||
+         (is.null(base_enc$step_facet) && any(owner %in% c("Common", "RSM"))))) {
+        restricted <- base_enc$step_cat_min > 0L | base_enc$step_cat_max < base_enc$n_cat - 1L
+        if (!is.null(base_enc$step_facet))
+            restricted <- restricted & base_enc$step_owners %in% input$data[[owner]][keep]
+        if (any(restricted)) args$category_support <- data.frame(
+            Level = base_enc$step_owners[restricted],
+            Min = baseline_fit$rating_min + base_enc$step_cat_min[restricted],
+            Max = baseline_fit$rating_min + base_enc$step_cat_max[restricted])
+    }
     present <- vapply(seq_len(nrow(anchor_tbl)), function(i) {
         f <- anchor_tbl$Facet[i]
-        f %in% facets && anchor_tbl$Level[i] %in% as.character(new_data[[f]][keep])
+        f %in% facets && anchor_tbl$Level[i] %in% as.character(input$data[[f]][keep])
     }, logical(1))
     if (any(!present)) {
         msg <- paste("Baseline anchor elements absent or unsupported in the retained ratings:", paste(paste(anchor_tbl$Facet[!present],
@@ -148,7 +170,7 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
             stop("Drift reference elements require retained baseline anchors.", call. = FALSE)
         if (!identical(model, baseline_fit$model) || !identical(method, baseline_fit$method) || !model %in%
             c("RSM", "PCM") || length(baseline_fit$encoding$explanatory_meta) || length(baseline_fit$encoding$interaction_meta) ||
-            isTRUE(baseline_fit$encoding$pop_mode == 1L)) {
+            (identical(base_enc$pop_mode, 1L) && !identical(base_enc$pop_col_names, "(Intercept)"))) {
             stop("Drift comparisons with reference anchors require the same additive RSM/PCM estimator and step structure.",
                 call. = FALSE)
         }
@@ -207,8 +229,80 @@ summary.mfrm_anchored_fit <- function(object, ...) {
     out
 }
 
+.mfrm_aligned_drift <- function(raw, covariance, alignment) {
+    k <- length(raw)
+    offset <- switch(alignment, mean = mean(raw), median = stats::median(raw), none = 0)
+    drift <- raw - offset
+    out <- list(offset = -offset, drift = drift, se = rep(NA_real_, k), p = rep(NA_real_, k))
+    if (is.null(covariance)) return(out)
+    if (alignment != "none" && (any(!is.finite(covariance)) || any(!is.finite(raw)))) return(out)
+    if (alignment == "median") {
+        # Gaussian null for independent calibrations. Re-estimate the median on
+        # every draw, including ties and the non-smooth odd-K middle element.
+        eig <- eigen(covariance, symmetric = TRUE)
+        if (min(eig$values) < -1e-9 * max(1, eig$values)) return(out)
+        root <- sweep(eig$vectors, 2L, sqrt(pmax(0, eig$values)), "*")
+        draws <- with_preserved_rng_seed(104729L, root %*% matrix(stats::rnorm(k * 4096L), k))
+        draws <- sweep(draws, 2L, apply(draws, 2L, stats::median))
+        out$se <- apply(draws, 1L, stats::sd)
+        out$p <- (1 + rowSums(abs(draws) >= abs(drift))) / (1 + ncol(draws))
+    } else {
+        variances <- if (alignment == "none") covariance else diag(covariance)
+        if (alignment == "mean")
+            variances <- variances - 2 * rowMeans(covariance) + mean(covariance)
+        out$se <- sqrt(ifelse(variances >= -1e-12, pmax(0, variances), NA_real_))
+        out$p <- 2 * stats::pnorm(-abs(drift / out$se))
+    }
+    out
+}
+
+# One wave unit expressed in reference units. Only fixed contrasts can identify
+# this multiplier without fitting a scale transformation to the drift itself.
+.mfrm_drift_unit <- function(ref, wave, supplied = NULL, persons = FALSE) {
+    a <- ref$encoding
+    b <- wave$encoding
+    if (!identical(a$slope_type, b$slope_type))
+        stop("Drift screening requires the same GMFRM slope placement across waves.", call. = FALSE)
+    if (identical(a$slope_type, "ability_only") && !persons) return(1)
+    if (identical(a$slope_type, "full_predictor")) {
+        fixed <- function(enc, facet) {
+            f <- match(facet, enc$base_facets)
+            idx <- which(enc$anchor_fixed[[f]] == 1L)
+            stats::setNames(enc$facet_signs[f] * enc$anchor_val[[f]][idx], enc$facet_levels[[facet]][idx])
+        }
+        u <- v <- numeric()
+        for (facet in intersect(a$base_facets, b$base_facets)) {
+            x <- fixed(a, facet)
+            y <- fixed(b, facet)
+            common <- intersect(names(x), names(y))
+            if (length(common) < 2L) next
+            u <- c(u, x[common] - mean(x[common]))
+            v <- c(v, y[common] - mean(y[common]))
+        }
+        if (any(abs(c(u, v)) > 1e-8)) {
+            i <- which.max(abs(v))
+            factor <- supplied %||% unname(u[i] / v[i])
+            if (!is.finite(factor) || factor <= 0 ||
+                max(abs(u - factor * v)) > 1e-8 * max(1, abs(u)))
+                stop("Common fixed anchors have incompatible spacings across waves.", call. = FALSE)
+            return(factor)
+        }
+    }
+    if (!is.null(supplied)) return(supplied)
+    normalized <- function(enc) length(enc$slope_facets) > 0L && length(enc$slope_q) == length(enc$slope_facets) &&
+        all(enc$slope_q < enc$facet_n_levels[enc$slope_facets0 + 1L])
+    if (normalized(a) && normalized(b) && setequal(a$slope_facets, b$slope_facets) &&
+        all(vapply(a$slope_facets, function(f) setequal(a$facet_levels[[f]], b$facet_levels[[f]]), logical(1))))
+        return(1)
+    stop("GMFRM drift requires a common scale unit. Supply known unit_factors or link through common distinct fixed anchors.", call. = FALSE)
+}
+
 detect_anchor_drift <- function(fits, facets = NULL, drift_threshold = 0.5, flag_se_ratio = 2, reference = 1L,
-    include_person = FALSE) {
+    include_person = FALSE, alignment = c("mean", "median", "none"), independent_waves = NULL,
+    unit_factors = NULL) {
+    alignment <- match.arg(alignment)
+    if (!is.null(independent_waves) && (!is.logical(independent_waves) || length(independent_waves) != 1L || is.na(independent_waves)))
+        stop("independent_waves must be NULL, TRUE or FALSE.", call. = FALSE)
     if (!is.list(fits) || length(fits) < 2L)
         stop("Supply at least two current fit_mfrm() results.", call. = FALSE)
     invisible(lapply(fits, .mfrm_validate_fit))
@@ -228,6 +322,17 @@ detect_anchor_drift <- function(fits, facets = NULL, drift_threshold = 0.5, flag
     if (!is.numeric(ref_idx) || length(ref_idx) != 1L || !is.finite(ref_idx) ||
         ref_idx != as.integer(ref_idx) || ref_idx < 1L || ref_idx > length(fits))
         stop("reference must identify one supplied wave by name or integer index.", call. = FALSE)
+    if (!is.null(unit_factors)) {
+        if (!is.null(names(unit_factors))) {
+            if (anyDuplicated(names(unit_factors)) || !setequal(names(unit_factors), names(fits)))
+                stop("Named unit_factors must match the wave names.", call. = FALSE)
+            unit_factors <- unit_factors[names(fits)]
+        }
+        if (!is.numeric(unit_factors) || is.complex(unit_factors) || !is.null(dim(unit_factors)) ||
+            length(unit_factors) != length(fits) || any(!is.finite(unit_factors) | unit_factors <= 0) ||
+            unit_factors[ref_idx] != 1 || !all(vapply(fits, function(x) identical(x$model, "GPCM"), logical(1))))
+            stop("Supply one positive unit factor per GMFRM wave, with 1 for the reference.", call. = FALSE)
+    }
     element_table <- function(fit) {
         out <- fit$facets[, c("Facet", "Level", "Estimate", "ModelSE"), drop = FALSE]
         if (!is.null(fit$facets$MLEEstimate)) out$ModelSE[] <- NA_real_
@@ -248,24 +353,73 @@ detect_anchor_drift <- function(fits, facets = NULL, drift_threshold = 0.5, flag
         ok <- which(!is.na(m))
         if (length(ok) == 0L)
             next
-        d_val <- wf$Estimate[m[ok]] - ref_tbl$Estimate[ok]
-        se_d <- sqrt(ref_tbl$ModelSE[ok]^2 + wf$ModelSE[m[ok]]^2)
-        if (!.mfrm_readiness(ref_f)$ready || !.mfrm_readiness(fits[[w]])$ready)
-            se_d[] <- NA_real_
-        z_val <- ifelse(se_d > 0, d_val/se_d, NA_real_)
-        available <- is.finite(z_val)
-        rows[[length(rows) + 1L]] <- data.frame(Reference = names(fits)[ref_idx], Wave = names(fits)[w], Facet = ref_tbl$Facet[ok],
-            Level = ref_tbl$Level[ok], EstRef = ref_tbl$Estimate[ok], EstWave = wf$Estimate[m[ok]], Drift = d_val,
-            SE = se_d, z = z_val, pValue = 2 * stats::pnorm(-abs(z_val)),
-            Flagged = ifelse(available, abs(d_val) > drift_threshold | abs(z_val) > flag_se_ratio, NA),
-            Status = ifelse(available, "independent_waves_common_scale_assumed", "inference_unavailable"),
-            stringsAsFactors = FALSE)
+        current <- fits[[w]]
+        if (!identical(ref_f$model, current$model) || ref_f$rating_min != current$rating_min ||
+            ref_f$rating_max != current$rating_max)
+            stop("Drift screening requires comparable response models and score scales.", call. = FALSE)
+        independent <- independent_waves %||% !length(intersect(ref_f$person$Person, current$person$Person))
+        unit <- if (identical(current$model, "GPCM"))
+            .mfrm_drift_unit(ref_f, current, unit_factors[[w]], "Person" %in% ref_tbl$Facet[ok]) else 1
+        for (facet in unique(ref_tbl$Facet[ok])) {
+            idx <- ok[ref_tbl$Facet[ok] == facet]
+            levels <- ref_tbl$Level[idx]
+            multiplier <- if (facet != "Person" && identical(current$encoding$slope_type, "ability_only")) 1 else unit
+            raw <- multiplier * wf$Estimate[m[idx]] - ref_tbl$Estimate[idx]
+            k <- length(idx)
+            covariance <- NULL
+            status <- "inference_unavailable"
+            ready <- .mfrm_readiness(ref_f)$ready && .mfrm_readiness(current)$ready &&
+                is.null(ref_f$facets$MLEEstimate) && is.null(current$facets$MLEEstimate)
+            if (facet != "Person") {
+                f1 <- match(facet, ref_f$encoding$base_facets)
+                f2 <- match(facet, current$encoding$base_facets)
+                if (ref_f$encoding$facet_signs[f1] != current$encoding$facet_signs[f2])
+                    stop("Facet signs must agree across waves: ", facet, call. = FALSE)
+            }
+            if (alignment != "none" && !all(is.finite(raw))) {
+                status <- "nonfinite_common_estimates"
+            } else if (alignment != "none" && k < 2L) {
+                status <- "insufficient_common_elements"
+            } else if (alignment != "none" && facet == "Person") {
+                status <- "joint_person_covariance_unavailable"
+            } else if (ready && !independent) {
+                status <- "cross_wave_covariance_unavailable"
+            } else if (ready) {
+                if (alignment == "none") {
+                    covariance <- ref_tbl$ModelSE[idx]^2 + (multiplier * wf$ModelSE[m[idx]])^2
+                } else {
+                    common_v <- function(fit) {
+                        v <- fit$covariance_model[[facet]]
+                        if (!is.matrix(v)) return(NULL)
+                        ix <- match(levels, rownames(v) %||% fit$encoding$facet_levels[[facet]])
+                        jx <- match(levels, colnames(v) %||% fit$encoding$facet_levels[[facet]])
+                        if (anyNA(c(ix, jx)) || max(ix) > nrow(v) || max(jx) > ncol(v)) return(NULL)
+                        v[ix, jx, drop = FALSE]
+                    }
+                    first <- common_v(ref_f)
+                    second <- common_v(current)
+                    if (!is.null(first) && !is.null(second)) covariance <- first + multiplier^2 * second
+                }
+            }
+            aligned <- .mfrm_aligned_drift(raw, covariance, alignment)
+            if (status == "insufficient_common_elements") aligned$drift[] <- NA_real_
+            available <- is.finite(aligned$se) & aligned$se > 0 & is.finite(aligned$p)
+            z <- ifelse(available, aligned$drift / aligned$se, NA_real_)
+            # The median null has a point mass at zero. Use its simulated tails.
+            p <- ifelse(available, aligned$p, NA_real_)
+            flags <- abs(aligned$drift) > drift_threshold | p < 2 * stats::pnorm(-flag_se_ratio)
+            rows[[length(rows) + 1L]] <- data.frame(Reference = names(fits)[ref_idx], Wave = names(fits)[w],
+                Facet = facet, Level = levels, EstRef = ref_tbl$Estimate[idx], EstWave = wf$Estimate[m[idx]],
+                Alignment = alignment, CommonN = k, UnitFactor = multiplier, Offset = aligned$offset,
+                EstWaveAligned = multiplier * wf$Estimate[m[idx]] + aligned$offset,
+                Drift = aligned$drift, SE = ifelse(available, aligned$se, NA_real_), z = z, pValue = p,
+                Flagged = ifelse(available, flags, NA), Status = ifelse(available, paste0("independent_waves_", alignment), status))
+        }
     }
-    tbl <- if (length(rows) > 0L)
-        do.call(rbind, rows)
-    else data.frame(Reference = character(), Wave = character(), Facet = character(),
-        Level = character(), EstRef = numeric(), EstWave = numeric(), Drift = numeric(),
-        SE = numeric(), z = numeric(), pValue = numeric(), Flagged = logical(), Status = character())
+    tbl <- if (length(rows)) do.call(rbind, rows) else data.frame(Reference = character(), Wave = character(),
+        Facet = character(), Level = character(), EstRef = numeric(), EstWave = numeric(), Alignment = character(),
+        CommonN = integer(), UnitFactor = numeric(), Offset = numeric(), EstWaveAligned = numeric(), Drift = numeric(), SE = numeric(),
+        z = numeric(), pValue = numeric(), Flagged = logical(), Status = character())
     return(structure(list(table = tbl, reference = names(fits)[ref_idx]), class = c("mfrm_anchor_drift", "mfrm_comparison")))
 }
 

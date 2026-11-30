@@ -7,7 +7,7 @@ Audits raw rating tables prior to calibration: summarizes category frequencies, 
 \usage{
 describe_mfrm_data(
   data, person = NULL, facets = NULL, score = NULL, weight = NULL,
-  rating_min = NULL, rating_max = NULL, keep_original = FALSE,
+  rating_min = NULL, rating_max = NULL, keep_original = TRUE,
   missing_codes = NULL, include_person_facet = FALSE,
   include_agreement = TRUE, rater_facet = NULL, context_facets = NULL,
   agreement_top_n = NULL, expected_design = NULL, min_linking_persons = 2L,
@@ -22,7 +22,7 @@ describe_mfrm_data(
   \item{weight}{Optional character string naming an observation weight column.}
   \item{rating_min}{Optional integer minimum rubric score.}
   \item{rating_max}{Optional integer maximum rubric score.}
-  \item{keep_original}{Logical; whether to retain original uncleaned columns in internal audit tables.}
+  \item{keep_original}{Logical; preserve the original rubric codes (default). Explicitly choose FALSE or category_policy = "collapse" to close gaps.}
   \item{missing_codes}{Optional vector of values in \code{score} to recode as missing (\code{NA}) prior to summarizing.}
   \item{include_person_facet}{Logical; whether to include individual person exposure rows in element tables.}
   \item{include_agreement}{Logical; whether to compute pairwise rater overlap and exact agreement summaries (default \code{TRUE}).}
@@ -37,6 +37,8 @@ describe_mfrm_data(
   \item{spec}{Optional named specification list shared with \code{\link{fit_mfrm}}.}
 }
 \value{
+The \code{row_events} table records one-based input row, original column name, reason and retention flag for affected ratings. An additional repeated observation has a cell-level reason and an unspecified column.
+
 An S3 object of class \code{"mfrm_data_description"} supporting \code{print()} and \code{summary()}, containing design counts, category distributions, element exposure summaries, rater overlap tables, and structural missingness checks.
 }
 \seealso{

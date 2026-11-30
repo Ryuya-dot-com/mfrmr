@@ -173,7 +173,7 @@ test_that("render_mfrm_report() and format_mfrm_table() respect Suggests and tem
     data.frame(Person = paste0("B", 1:6), Rater = "R2", Task = "T2", Score = c(2, 3, 4, 1, 2, 3))
   )
   warnings <- character()
-  wf_disc <- withCallingHandlers(tidymfrm(disc, "Person", c("Rater", "Task"), "Score"),
+  wf_disc <- withCallingHandlers(tidymfrm(disc, "Person", c("Rater", "Task"), "Score", population_sd = 1),
     warning = function(w) {
       warnings <<- c(warnings, conditionMessage(w))
       invokeRestart("muffleWarning")

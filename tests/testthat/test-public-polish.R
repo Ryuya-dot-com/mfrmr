@@ -93,12 +93,13 @@ test_that("ordinary saved calibrations agree with their generation recipes", {
   recipes <- new.env(parent = baseenv())
   sys.source(system.file("examples", "ordinary-fits.R", package = "mfrmr",
     mustWork = TRUE), envir = recipes)
-  regenerated <- recipes$ordinary_fit_examples()
+  expect_warning(regenerated <- recipes$ordinary_fit_examples(), class = "mfrm_fixed_population_warning")
   for (name in names(regenerated)) {
     saved <- read_example_bundle(name)
     current <- regenerated[[name]]
     expect_identical(saved$dataset, current$dataset)
     expect_identical(saved$fit$schema_version, current$fit$schema_version)
+    expect_equal(summary(saved$fit)$population$fixed_assumption, current$fit$population$fixed_assumption)
     expect_equal(coef(saved$fit), coef(current$fit), tolerance = 1e-6)
     expect_equal(vcov(saved$fit), vcov(current$fit), tolerance = 1e-6)
     expect_equal(predict(saved$fit, type = "probs"),

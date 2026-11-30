@@ -15,7 +15,9 @@ render_mfrm_report(
   rater = NULL,
   criterion_facet = NULL,
   reference_plan = NULL,
-  fair_level = 0.95
+  fair_level = 0.95,
+  se_type = NULL,
+  conf.level = 0.95
 )
 }
 \arguments{
@@ -38,6 +40,8 @@ to list (default \code{10L}).}
 \item{rater}{Optional rater ID. Produce a focused feedback report for this rater.}
 \item{criterion_facet}{Optional non-rater facet identifying criteria for within-criterion residual/expected-score correlations and matched residual associations. These descriptive correlations do not by themselves diagnose central tendency or halo. The residual-correlation null baseline depends on the fitted model and rating design; neither zero nor a fixed negative correction is a calibrated cutoff.}
 \item{reference_plan}{Optional common rating plan for original-scale person Fair Average intervals in the assessment report. See \code{\link{fair_average_table}}.}
+\item{se_type}{Optional calibration interval tables using model, real or sandwich SE. Real SE covers facets. Model and MML sandwich SE also cover steps and slopes. A focused report shows the requested rater's location interval.}
+\item{conf.level}{Confidence level for these parameter intervals. Supplying a level alone selects model SE. Omit both arguments for the usual report.}
 \item{fair_level}{Level of the conditional normal approximation for common-plan scores.}
 
 \item{digits}{Rounding digits for formatted numeric tables (default \code{3L}).}

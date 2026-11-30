@@ -19,7 +19,13 @@ test_that("the public RSM route preserves shared polytomous thresholds", {
   d <- data.frame(Person = rep(seq_len(nrow(patterns)), each = 3),
     Item = rep(c("A", "B", "C"), nrow(patterns)), Score = as.vector(t(patterns)))
   for (method in c("MML", "JML")) {
-    fit <- fit_mfrm(d, "Person", "Item", "Score", method = method)
+    # The equally weighted full factorial has no between-person covariance.
+    if (method == "MML") {
+      expect_warning(fit <- fit_mfrm(d, "Person", "Item", "Score", method = method, population_sd = 1),
+                     class = "mfrm_fixed_population_warning")
+    } else {
+      fit <- fit_mfrm(d, "Person", "Item", "Score", method = method)
+    }
     expect_s3_class(fit, "mfrm_fit")
     # All-low/all-high patterns are excluded by JML calibration. Preserve
     # that source restriction while checking the conditional arithmetic.

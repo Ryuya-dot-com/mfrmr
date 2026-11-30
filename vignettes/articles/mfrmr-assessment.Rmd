@@ -376,15 +376,14 @@ association to halo.
 Suppose you want to test whether the rubric needs criterion-specific steps,
 then whether raters differ in discrimination. Fit the shared-step RSM,
 criterion-step PCM, and rater-slope GPCM with the same ratings, MML estimator,
-31-point integration, and fixed standard-normal ability population. Request
-that population explicitly for the GPCM because its one-family default can
-estimate population parameters. The slope comparison leaves criterion steps
+integration starting at 31 points, and a fixed standard-normal ability
+population. Request that population explicitly in all three models. The slope comparison leaves criterion steps
 free in both models.
 
 ```{r model-comparison}
 common <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score")
-rsm <- step_mfrm_measure(common)
-pcm <- step_mfrm_measure(common, model = "PCM", step_facet = "Criterion")
+rsm <- step_mfrm_measure(common, population_sd = 1)
+pcm <- step_mfrm_measure(common, model = "PCM", step_facet = "Criterion", population_sd = 1)
 gpcm <- step_mfrm_measure(common, model = "GPCM", step_facet = "Criterion",
                           slope_facet = "Rater", gpcm_mml_identification = "fixed_standard_normal")
 comparison <- anova(rsm, pcm, gpcm)
@@ -510,6 +509,10 @@ plotly::layout(surface, scene = list(xaxis = list(title = "Person ability (logit
 ```
 
 ## Read GMFRM discrimination and predicted responses
+
+If a slope is printed with a missing standard error, see
+[When can ratings identify a discrimination slope?](gmfrm-slope-boundaries.html)
+for three small examples and how to interpret each result.
 
 The **Generalized Many-Facet Rasch Model (GMFRM)** extends the
 constant-discrimination many-facet Rasch model by estimating slopes, following

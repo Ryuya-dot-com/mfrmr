@@ -1,0 +1,16 @@
+Run date: 2026-11-30
+Platform: macOS arm64, Darwin 27.2.0
+R: 4.6.1 (2026-06-24)
+statmod: 1.5.2
+mfrmr: 0.4.0, revision 6ae810c with local changes
+Seeds: 6910001 through 6910006, same cohort across record lengths and orders
+Concurrency: first two jobs in parallel, then up to four batch workers; diagnostic run separately
+VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+SHA-256:
+65044f22fe20a50faf581d9327c2ea87e8f61ae4c299bb970e87c333670633c1  src/mml_backend.cpp
+df4a19b50f7096d674f07acb6f82af5095cca987506ef347878f4fc27c809422  inst/validation/testlet-rsm/fit.R
+9c41a023fec17929960239affaf9b1c347cf02fac363ecc7d76a13fbb8b60613  installed libs/mfrmr.so
+
+Speed replay: same platform, library versions, installed binary and thread settings.
+Original R fitter: df4a19b50f7096d674f07acb6f82af5095cca987506ef347878f4fc27c809422
+Optimized R fitter: eea0c79b81dc596de8a598083b2b4cc37f855a6818c3050bcb16a0fe002c1aea

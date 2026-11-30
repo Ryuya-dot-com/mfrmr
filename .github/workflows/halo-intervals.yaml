@@ -1,0 +1,103 @@
+name: Rater interval coverage and interaction screening
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 4 * * 2'
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      OPENBLAS_NUM_THREADS: 1
+      OMP_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          dependencies: '"hard"'
+          extra-packages: local::.
+      - name: Compare model and person-clustered contrast intervals
+        run: Rscript inst/validation/halo-intervals/simulate.R 1000 validation-results/halo-intervals
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: halo-interval-results
+          path: validation-results/halo-intervals/
+      - name: Check interval availability and the independent-ratings control
+        shell: Rscript {0}
+        run: |
+          x <- read.csv("validation-results/halo-intervals/coverage.csv")
+          print(x, row.names = FALSE)
+          stopifnot(nrow(x) == 6L, all(x$Attempts == 1000L),
+                    all(x$Available >= 0.99 * x$Attempts))
+          control <- subset(x, HaloSD == 0)
+          stopifnot(nrow(control) == 2L, all(control$MCLower <= .97),
+                    all(control$MCUpper >= .93))
+
+  rater-inference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        study: [halo, bias]
+    env:
+      STUDY: ${{ matrix.study }}
+      RESULTS: validation-results/rater-inference
+      OPENBLAS_NUM_THREADS: 1
+      OMP_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          dependencies: '"hard"'
+          extra-packages: local::.
+      - name: Simulate 1,000 datasets per condition
+        run: Rscript --vanilla inst/validation/rater-inference/simulate.R "$STUDY" 1000 2 "$RESULTS"
+      - name: Check interval endpoints, Holm families and denominators
+        run: Rscript --vanilla inst/validation/rater-inference/summarize.R "$STUDY" 1000 "$RESULTS"
+      - name: Replay the stored first dataset in each condition
+        shell: Rscript {0}
+        run: |
+          study <- Sys.getenv("STUDY")
+          name <- paste0(study, "-runs.csv.gz")
+          first <- function(dir) subset(read.csv(file.path(dir, name)), replicate == 1L)
+          ref <- first("inst/validation/rater-inference")
+          got <- first(Sys.getenv("RESULTS"))
+          keys <- if (study == "halo") c("model", "panel", "halo_sd") else c("per_cell", "effect")
+          keys <- c(keys, "seed", "converged", "ready", "status")
+          stopifnot(identical(got[keys], ref[keys]))
+          fields <- if (study == "halo") c("estimate", "model_se", "sandwich_se") else
+            c("estimate", "bias_se", "target_raw", "target_holm")
+          stopifnot(all(abs(as.matrix(got[fields]) - as.matrix(ref[fields])) < 1e-4))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rater-inference-${{ matrix.study }}
+          path: validation-results/rater-inference/
+      - name: Check availability and independent-ratings controls
+        shell: Rscript {0}
+        run: |
+          out <- Sys.getenv("RESULTS")
+          if (Sys.getenv("STUDY") == "halo") {
+            x <- read.csv(file.path(out, "halo-coverage.csv"))
+            control <- subset(x, halo_sd == 0)
+            stopifnot(nrow(x) == 24L, nrow(control) == 8L,
+                      all(x$available >= .99 * x$attempts),
+                      all(control$mc_lower <= .97), all(control$mc_upper >= .93))
+          } else {
+            x <- read.csv(file.path(out, "bias-target.csv"))
+            stopifnot(nrow(x) == 6L, all(x$complete_families >= .99 * x$attempts))
+          }

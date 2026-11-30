@@ -7,7 +7,7 @@ Evaluates Fisher test information \eqn{I(\theta)}, conditional standard error \e
 \usage{
 compute_information(
   fit, theta_range = c(-6, 6), theta_points = 201L, rating_plan = NULL,
-  exposure_basis = c("observed_total", "per_person_average"))
+  exposure_basis = c("unique_contexts", "observed_total", "per_person_average"))
 }
 \arguments{
   \item{fit}{A fitted model object returned by \code{\link{fit_mfrm}}.}

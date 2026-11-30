@@ -1,9 +1,9 @@
 
 .mfrm_fit_spec_keys <- function() c(c("person", "facets", "score", "model", "method", "step_facet", "slope_facet",
-    "slope_reference", "slope_type", "gpcm_mml_identification", "rating_min", "rating_max", "weight", "anchors",
+    "slope_reference", "slope_type", "gpcm_mml_identification", "gpcm_scale_unit", "rating_min", "rating_max", "weight", "anchors",
     "group_anchors", "dummy_facets", "noncenter_facet", "positive_facets", "centering_scope", "population_formula",
     "person_data", "person_id", "population_sd", "step_constraints", "category_support", "facet_formulas",
-    "facet_data", "facet_interactions"), "missing_codes")
+    "facet_data", "facet_interactions", "on_unmatched_anchor", "repeated_ratings"), "missing_codes")
 
 .mfrm_fit_control_keys <- function() c("quad_points", "mml_integration", "maxit", "reltol", "facet_shrinkage",
 "facet_prior_sd", "slope_prior_sd", "jml_penalty", "person_score",
@@ -11,13 +11,13 @@
 
 .mfrm_fit_defaults <- function() list(data = NULL, person = NULL, facets = NULL, score = NULL, model = "RSM",
     method = "MML", step_facet = NULL, slope_facet = NULL, slope_reference = NULL, slope_type = "full_predictor",
-    gpcm_mml_identification = "free_population", person_score = "auto", rating_min = NULL, rating_max = NULL,
+    gpcm_mml_identification = "free_population", gpcm_scale_unit = "auto", person_score = "auto", rating_min = NULL, rating_max = NULL,
     weight = NULL, anchors = NULL, group_anchors = NULL, dummy_facets = NULL, noncenter_facet = "Person",
-    positive_facets = NULL, centering_scope = "remainder", population_formula = NULL, person_data = NULL, person_id = NULL,
-    population_sd = 1, step_constraints = NULL, category_support = NULL, facet_formulas = NULL, facet_data = NULL,
+    positive_facets = NULL, centering_scope = "auto", population_formula = NULL, person_data = NULL, person_id = NULL,
+    population_sd = NULL, step_constraints = NULL, category_support = NULL, facet_formulas = NULL, facet_data = NULL,
     facet_interactions = NULL, facet_shrinkage = "none", facet_prior_sd = NULL, slope_prior_sd = NULL, quad_points = 31L,
     mml_integration = "auto", xtreme = 0, jml_penalty = "none", whexact = FALSE, bias_facets = NULL, warn_connectivity = TRUE,
-    maxit = 400L, reltol = 1e-09, missing_codes = NULL)
+    maxit = 400L, reltol = 1e-09, missing_codes = NULL, on_unmatched_anchor = "error", repeated_ratings = "review")
 
 .mfrm_fit_names <- function() {
     names(.mfrm_fit_defaults())
@@ -160,17 +160,15 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
         !identical(resolved$method, "MML")) resolved$mml_integration <- "fixed"
     resolved$data <- data
     resolved$model <- .mfrm_model_code(resolved$model)
-    missing_codes <- resolved$missing_codes
-    if (!is.null(missing_codes) && !isFALSE(missing_codes)) {
-        defaults <- isTRUE(missing_codes) || identical(tolower(as.character(missing_codes)), "default")
-        resolved$data <- recode_missing_codes(data, columns = if (defaults)
-            resolved$score
-        else c(resolved$person, resolved$facets, resolved$score), codes = if (defaults)
-            c("99", "999", "-1", "N", "NA", "n/a", ".", "")
-        else missing_codes)
-    }
-    resolved$missing_codes <- NULL
     do.call(.mfrm_estimate, resolved)
+}
+
+.mfrm_recode_fit_input <- function(data, person, facets, score, missing_codes) {
+    if (is.null(missing_codes) || isFALSE(missing_codes)) return(data)
+    defaults <- isTRUE(missing_codes) || identical(tolower(as.character(missing_codes)), "default")
+    recode_missing_codes(data, columns = if (defaults) score else c(person, facets, score),
+        codes = if (defaults) c("99", "999", "-1", "N", "NA", "n/a", ".", "") else missing_codes,
+        verbose = FALSE)
 }
 
 prepare_mfrm_population_scaffold <- function(data, person, population_formula = NULL, person_data = NULL,
@@ -485,7 +483,7 @@ resolve_mfrm_category_policy <- function(keep_original, category_policy, keep_or
 }
 
 describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL, weight = NULL, rating_min = NULL,
-    rating_max = NULL, keep_original = FALSE, missing_codes = NULL, include_person_facet = FALSE, include_agreement = TRUE,
+    rating_max = NULL, keep_original = TRUE, missing_codes = NULL, include_person_facet = FALSE, include_agreement = TRUE,
     rater_facet = NULL, context_facets = NULL, agreement_top_n = NULL, expected_design = NULL, min_linking_persons = 2L,
     category_policy = NULL, repeated_ratings = c("review", "independent"), comparisons = NULL, spec = NULL) {
     mc <- match.call(expand.dots = FALSE)
@@ -646,7 +644,7 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
         weight_descriptives = weight_desc, score_distribution = score_distribution, facet_level_summary = facet_level_summary,
         facet_crosstabs = facet_crosstabs, linkage_summary = linkage_summary, structural_missingness = structural_missingness,
         design_connectivity = as.data.frame(connectivity$summary, stringsAsFactors = FALSE), design_components = as.data.frame(connectivity$components,
-            stringsAsFactors = FALSE), repeated_ratings = prep$repeated_ratings, duplicate_cell_summary = duplicate_cells$summary,
+            stringsAsFactors = FALSE), row_events = prep$row_events, repeated_ratings = prep$repeated_ratings, duplicate_cell_summary = duplicate_cells$summary,
         duplicate_cell_detail = duplicate_cells$detail, agreement = agreement_bundle, row_retention = as.data.frame(prep$row_retention %||%
             data.frame(), stringsAsFactors = FALSE), preparation_notes = as.data.frame(prep$preparation_notes %||%
             data.frame(), stringsAsFactors = FALSE), missing_recoding = if (is.data.frame(prep$missing_recoding)) {
@@ -873,7 +871,7 @@ summary.mfrm_data_description <- function(object, digits = 3, top_n = 10, ...) {
         score_distribution = score_dist, facet_overview = facet_overview, structural_missingness = structural_missingness,
         structural_level_coverage = structural_level_coverage, design_connectivity = design_connectivity,
         design_components = design_components, linkage_summary = linkage_summary, duplicate_cell_summary = duplicate_cell_summary,
-        agreement = agreement_tbl, agreement_settings = object$agreement$settings %||% list(), row_retention = row_retention,
+        agreement = agreement_tbl, agreement_settings = object$agreement$settings %||% list(), row_retention = row_retention, row_events = object$row_events,
         preparation_notes = preparation_notes, reporting_map = reporting_map, caveats = caveats, notes = notes,
         digits = digits)
     class(out) <- "summary.mfrm_data_description"
@@ -1121,6 +1119,11 @@ compare_mfrm <- function(..., labels = NULL, warn_constraints = TRUE, nested = F
 summary.mfrm_comparison <- function(object, ...) {
     out <- list(table = object$table, lrt = object$lrt, evidence_ratios = object$evidence_ratios, preferred = object$preferred,
         comparison_basis = object$comparison_basis)
+    if (identical(out$comparison_basis$ic_comparable, FALSE) || length(unique(out$table$Method)) > 1L) {
+        out$table[c("AIC", "BIC", "DeltaAIC", "DeltaBIC")] <- NULL
+        out$comparison_note <- paste(out$comparison_basis$ic_reason %||% "Information criteria are not comparable.",
+            "Individual AIC and BIC are available in the original fit and comparison objects.")
+    }
     class(out) <- "summary.mfrm_comparison"
     out
 }
@@ -1128,5 +1131,36 @@ summary.mfrm_comparison <- function(object, ...) {
 
 print.mfrm_comparison <- function(x, ...) {
     print(summary(x))
+    invisible(x)
+}
+
+print.summary.mfrm_comparison <- function(x, ...) {
+    cat("Model comparison\n")
+    print_bundle_section("Fits", x$table)
+    print_bundle_section("Likelihood-ratio tests", x$lrt)
+    if (length(x$comparison_note)) cat(x$comparison_note, "\n")
+    invisible(x)
+}
+
+print.summary.mfrm_anchored_fit <- function(x, ...) {
+    cat(sprintf("Anchored calibration: %d common elements, %d available drift checks (%s).\n",
+                x$n_common, x$n_available, x$convergence_status))
+    print_bundle_section("Drift by facet", x$drift_summary)
+    print_bundle_section("Flagged elements", x$flagged)
+    invisible(x)
+}
+
+print.summary.mfrm_anchor_drift <- function(x, ...) {
+    cat(sprintf("Anchor drift relative to %s: %d comparisons, %d flagged, %d unavailable.\n",
+                x$reference, x$n_comparisons, x$n_flagged_available, x$n_unavailable))
+    print_bundle_section("Flagged elements", x$flagged)
+    invisible(x)
+}
+
+print.summary.mfrm_anchor_review <- function(x, ...) {
+    cat("Anchor review\n", x$notes, "\n", sep = "")
+    print_bundle_section("Issues", x$issue_counts)
+    print_bundle_section("Facets", x$facet_summary)
+    if (length(x$recommendations)) cat(paste(x$recommendations, collapse = "\n"), "\n")
     invisible(x)
 }

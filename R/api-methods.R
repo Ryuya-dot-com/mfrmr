@@ -36,9 +36,9 @@ summary.mfrm_bias <- function(object, digits = 3, top_n = 10, p_cut = 0.05, ...)
         bt$BiasSize
     else bt$Estimate
     p_vals <- bt$pValue
-    p_adj <- if ("pAdj" %in% names(bt))
-        bt$pAdj
-    else stats::p.adjust(p_vals, method = "holm")
+    family <- bt$Pair %||% bt$Interaction %||% rep("all", nrow(bt))
+    p_adj <- stats::ave(p_vals, family, FUN = function(p) stats::p.adjust(p, "holm"))
+    p_bonf <- stats::ave(p_vals, family, FUN = function(p) stats::p.adjust(p, "bonferroni"))
     pair_lbl <- if ("Pair" %in% names(bt))
         paste(unique(bt$Pair), collapse = ", ")
     else paste(unique(bt$Interaction), collapse = ", ")
@@ -49,7 +49,7 @@ summary.mfrm_bias <- function(object, digits = 3, top_n = 10, p_cut = 0.05, ...)
             NA_integer_
         else sum(p_vals <= p_cut, na.rm = TRUE), ScreeningCut = p_cut, BonferroniScreenPositive = if (all(is.na(p_vals)))
             NA_integer_
-        else sum(stats::p.adjust(p_vals, method = "bonferroni") <= p_cut, na.rm = TRUE), HolmScreenPositive = if (all(is.na(p_adj)))
+        else sum(p_bonf <= p_cut, na.rm = TRUE), HolmScreenPositive = if (all(is.na(p_adj)))
             NA_integer_
         else sum(p_adj <= p_cut, na.rm = TRUE))
     ord_idx <- order(-abs(b_vals))
@@ -81,7 +81,7 @@ print.summary.mfrm_bias <- function(x, ...) {
                 ov$LRScreenPositive))
         }
         if (all(c("BonferroniScreenPositive", "HolmScreenPositive") %in% names(ov))) {
-            cat(sprintf("  Bonferroni screen-positive: %s | Holm screen-positive: %s (cut = %.3f, m = %s)\n",
+            cat(sprintf("  Bonferroni screen-positive: %s | Holm screen-positive: %s (within facet pair, cut = %.3f, total cells = %s)\n",
                 ov$BonferroniScreenPositive, ov$HolmScreenPositive, as.numeric(ov$ScreeningCut), ov$Cells))
         }
     }

@@ -10,6 +10,56 @@
   invisible(x)
 }
 
+.mfrm_calibration_scope <- function(fit) {
+  if (identical(fit$method, "JML")) {
+    n <- sum(!is.finite(fit$person$Estimate))
+    extreme <- sum(.mfrm_extreme_person(fit))
+    return(paste(c("Ordinary JML can inflate facet dispersion with few ratings per person.",
+                   sprintf("Finite person measures: %d of %d.", fit$n_person - n, fit$n_person),
+                   if (extreme) sprintf("Person intervals unavailable for %d extreme scores (extreme_person_score).", extreme)),
+                 collapse = " "))
+  }
+  if (identical(fit$method, "MML")) {
+    return(paste("Model SE assumes conditionally independent ratings.",
+                 "For dependence within persons, compare person-clustered sandwich SEs for calibration parameters."))
+  }
+  NULL
+}
+
+.mfrm_fixed_population <- function(fit) {
+  if (!identical(fit$method, "MML")) return(NULL)
+  anchor_note <- if (isTRUE(fit$encoding$partial_anchor_fixed_mean))
+    paste("Partial anchors set the facet origin and the population model restricts the cohort location.",
+          "Unanchored estimates are conditional on this restriction.",
+          "Use population_formula = ~ 1 to estimate a common cohort shift if intended.")
+  restricted_gpcm <- identical(fit$model, "GPCM") && identical(fit$population$mode, "fixed") &&
+    identical(fit$encoding$center_jml_persons, FALSE)
+  fixed_sd <- (fit$model %in% c("RSM", "PCM") || restricted_gpcm) &&
+    any(fit$population$mode %in% c("fixed", "fixed_sd"))
+  if (!fixed_sd) {
+    if (is.null(anchor_note)) return(NULL)
+    return(list(reason_code = "anchored_population_location_restricted", note = anchor_note))
+  }
+  sigma <- fit$population$sigma
+  mean_fixed <- identical(fit$population$mode, "fixed")
+  note <- if (mean_fixed) sprintf(paste("Person population fixed at mean 0 and SD %s.",
+      "Calibration intervals are conditional on these values.",
+      "A population variance interval is unavailable."), format(sigma, trim = TRUE)) else
+    sprintf("Population mean coefficients are estimated with SD fixed at %s. Their intervals condition on that SD.",
+            format(sigma, trim = TRUE))
+  list(mean = if (mean_fixed) 0, sd = sigma, reason_code = "population_variance_fixed",
+       note = paste(c(note, anchor_note, if (restricted_gpcm)
+         paste("The facet origins are also constrained. The fixed cohort mean restricts the calibration.",
+               "To allow an overall location shift under a fixed population, specify a free unanchored facet with noncenter_facet.")),
+         collapse = " "))
+}
+
+.mfrm_warn_fixed_population <- function(assumption) {
+  if (!is.null(assumption))
+    warning(warningCondition(assumption$note, class = "mfrm_fixed_population_warning",
+                             reason_code = assumption$reason_code, call = NULL))
+}
+
 .mfrm_validate_gstudy <- function(x) {
   if (!inherits(x, "mfrm_gtheory") || !identical(x$schema_version, 1L) ||
       !x$method_code %in% c("anova", "minque0", "urgenova") ||
@@ -269,11 +319,18 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   if (identical(integration, "auto")) fits <- lapply(fits, .mfrm_refine_quadrature)
   if (identical(facet_shrinkage, "empirical_bayes"))
     fits <- lapply(fits, .mfrm_activate_eb_facets, facet_prior_sd = facet_prior_sd)
+  # Different retained levels can make the same anchors partial in only some replicates.
+  assumptions <- lapply(fits, function(fit) fit$population$fixed_assumption)
+  distinct <- unique(assumptions)
+  for (assumption in distinct) .mfrm_warn_fixed_population(assumption)
   if (isTRUE(return_fits)) {
     attr(fits, "elapsed_sec") <- proc.time()[[3L]] - started
     return(fits)
   }
-  data.frame(Replicate = seq_along(fits),
+  out <- data.frame(Replicate = seq_along(fits),
+    RetainedRows = vapply(fits, function(x) x$encoding$n_obs, integer(1)),
+    OmittedRows = vapply(fits, function(x) length(x$encoding$omitted_rows), integer(1)),
+    RepeatedRows = vapply(fits, function(x) length(x$encoding$duplicate_rows), integer(1)),
     Converged = vapply(fits, function(x) isTRUE(x$converged), logical(1)),
     Iterations = vapply(fits, function(x) as.integer(x$iterations), integer(1)),
     LogLik = vapply(fits, function(x) as.numeric(x$loglik), numeric(1)),
@@ -281,4 +338,8 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
     InferenceReady = vapply(fits, function(x) isTRUE(x$readiness$ready), logical(1)),
     QuadratureStatus = vapply(fits, function(x) if (is.null(x$quadrature_check))
       "not_checked" else x$quadrature_check$status, character(1)))
+  attr(out, "row_events") <- lapply(fits, function(x) x$encoding$row_events)
+  if (length(distinct) == 1L) attr(out, "fixed_population") <- distinct[[1L]]
+  if (length(distinct) > 1L) attr(out, "population_assumptions_by_replicate") <- assumptions
+  out
 }

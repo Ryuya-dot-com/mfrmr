@@ -95,6 +95,13 @@ mfrmr_release_check_main <- function(package_root = ".",
   )
   build_time <- proc.time() - build_started
   tarball <- normalizePath(tarball, winslash = "/", mustWork = TRUE)
+  required_tests <- file.path("mfrmr", "tests", "testthat",
+    paste0("test-", c("calibration-release", "mml-population-boundary",
+                     "numerical-contracts-033", "gmfrm-mml-starts"), ".R"))
+  required_tests <- c(required_tests, "mfrmr/tests/testthat/fixtures/gmfrm-mml-starts.rds")
+  missing_tests <- setdiff(required_tests, utils::untar(tarball, list = TRUE))
+  mfrmr_release_check_assert(!length(missing_tests),
+    paste("Missing calibration regressions in the source archive:", paste(missing_tests, collapse = ", ")))
   check_directory <- file.path(output_directory, "check")
   error_on <- Sys.getenv("MFRMR_CHECK_ERROR_ON", unset = "warning")
   mfrmr_release_check_assert(

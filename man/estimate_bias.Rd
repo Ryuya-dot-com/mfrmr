@@ -2,7 +2,7 @@
 \alias{estimate_bias}
 \title{Estimate 2-Way and All-Pairs Facet Bias with FACETS 4.5.3 RajuSA-Welch Contrasts}
 \description{
-Computes fast C++ fixed-measure 2-way local bias tables (FACETS Table 13) and pairwise contrasts (Table 14) for one facet pair or \code{interaction_facets = "all"}, defaulting to the FACETS 4.5.2/4.5.3 \code{RajuSA-Welch} integer-truncated Welch-Satterthwaite degrees of freedom (von Davier, 2025; Raju, 1990), or fits a joint C++ interaction model with omnibus likelihood-ratio test when \code{method = "joint"}.
+Computes fast C++ fixed-measure 2-way local bias tables (FACETS Table 13) and pairwise contrasts (Table 14) for one facet pair or \code{interaction_facets = "all"}, defaulting to the FACETS 4.5.2/4.5.3 \code{RajuSA-Welch} test with integer-truncated von Davier degrees of freedom (von Davier, 2025; Raju, 1990), or fits a joint C++ interaction model with omnibus likelihood-ratio test when \code{method = "joint"}.
 }
 \usage{
 estimate_bias(
@@ -16,13 +16,22 @@ estimate_bias(
   \item{facet_b}{Optional character string naming the second interaction facet.}
   \item{interaction_facets}{Character vector of two facet names, or \code{"all"} to screen all 2-way non-person facet pairs.}
   \item{method}{\code{"local"} (fixed-calibration post-hoc bias and pairwise contrasts) or \code{"joint"} (simultaneous C++ main-effect + sum-to-zero interaction refit with omnibus LRT).}
-  \item{df_method}{Degrees-of-freedom convention for pairwise contrasts: \code{"facets"} (FACETS 4.5.3 \code{RajuSA-Welch} integer truncation with \code{df >= 1} floor) or \code{"classical"} (untruncated Welch-Satterthwaite).}
+  \item{df_method}{For pairwise contrasts, \code{"facets"} applies the von Davier correction and truncates the resulting degrees of freedom to an integer. A nonpositive result is unavailable. \code{"classical"} uses untruncated Welch-Satterthwaite degrees of freedom.}
   \item{p_adjust}{Multiple-testing adjustment method passed to \code{\link[stats]{p.adjust}} (default \code{"holm"}).}
 }
 \value{
 An S3 object of class \code{c("mfrm_bias", "mfrm_bundle")} containing \code{table} (cell-level bias estimates, \code{BiasSE}, \code{t}, \code{df}, \code{pValue}, \code{pAdj}), \code{pairwise} (pairwise context contrasts with \code{TestType}, \code{df}, \code{dfUnrounded}, \code{pAdj}), \code{summary}, and (when \code{method = "joint"}) \code{lrt} and \code{joint_fit}.
 }
 \details{
+For each facet pair, \code{table$pValue} tests one local cell and
+\code{table$pAdj} applies Holm across that pair's cells by default.
+The pairwise contrasts form a separate adjustment family. A cell flag
+depends on the number of tests and on how precisely the cell was rated.
+\code{BiasSize} is the extra local shift after fitting the additive
+calibration. A severity increase planted before calibration also changes
+the fitted main effects. Use the joint model for a zero-margin interaction
+and the omnibus test for evidence anywhere in the interaction.
+
 Local GPCM calculations retain the fitted observation discrimination products
 and the chosen full-predictor or ability-only formula. Their cell curvature SEs
 condition on the calibration and person estimates; pairwise SEs combine these

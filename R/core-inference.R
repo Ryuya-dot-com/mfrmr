@@ -137,26 +137,55 @@
   table
 }
 
-.mfrm_diagnostic_data <- function(enc, data) {
-  cols <- unique(c(enc$person_col, enc$base_facets, enc$score_col, enc$weight_col))
-  if (!is.data.frame(data) || !all(cols %in% names(data)) || nrow(data) != enc$n_obs)
-    stop("Diagnostic `data` must contain exactly the retained calibration ratings and weights.", call. = FALSE)
+.mfrm_diagnostic_data <- function(enc, data, group = NULL) {
+  ids <- c(enc$person_col, enc$base_facets)
+  cols <- c(ids, enc$score_col, enc$weight_col)
+  if (!is.data.frame(data) || !all(cols %in% names(data)))
+    stop("Diagnostic `data` must contain the calibration rating and weight columns.", call. = FALSE)
+  if (nrow(data) != enc$n_obs)
+    data <- .mfrm_recode_fit_input(data, enc$person_col, enc$base_facets, enc$score_col, enc$missing_codes)
+  input <- .mfrm_ingest_ratings(data, enc$person_col, enc$base_facets, enc$score_col, enc$weight_col)
+  data <- input$data[input$keep, , drop = FALSE]
+  mismatch <- "Diagnostic `data` must match the retained calibration ratings and weights."
+  if (nrow(data) != enc$n_obs) stop(mismatch, call. = FALSE)
   keys <- function(d) {
-    d <- as.data.frame(d[cols], stringsAsFactors = FALSE)
-    for (nm in c(enc$person_col, enc$base_facets)) d[[nm]] <- as.character(d[[nm]])
-    for (nm in c(enc$score_col, enc$weight_col)) d[[nm]] <- as.numeric(d[[nm]])
+    d <- as.data.frame(d[cols])
+    for (nm in ids) d[[nm]] <- as.character(d[[nm]])
+    for (nm in c(enc$score_col, enc$weight_col)) d[[nm]] <- as.double(d[[nm]])
     rownames(d) <- NULL
     d
   }
-  old <- keys(enc$retained_data); new <- keys(data)
-  oi <- do.call(order, unname(as.list(old))); ni <- do.call(order, unname(as.list(new)))
-  a <- as.data.frame(old[oi, , drop = FALSE], stringsAsFactors = FALSE)
-  b <- as.data.frame(new[ni, , drop = FALSE], stringsAsFactors = FALSE)
-  rownames(a) <- rownames(b) <- NULL
-  if (!identical(a, b)) stop("Diagnostic `data` must match the retained calibration ratings and weights.", call. = FALSE)
-  data <- data[ni[order(oi)], , drop = FALSE]
-  rownames(data) <- NULL
-  data
+  old <- keys(enc$retained_data)
+  new <- keys(data)
+  in_order <- identical(old, new)
+  sorted <- function(x) do.call(order, unname(as.list(x)))
+  pos <- seq_len(nrow(data))
+  if (!in_order) {
+    pos <- sorted(new)[order(sorted(old))]
+    if (!identical(old, keys(data[pos, , drop = FALSE]))) stop(mismatch, call. = FALSE)
+  }
+  twins <- duplicated(old) | duplicated(old, fromLast = TRUE)
+  if (any(twins) && length(group) == 1L && group %in% names(data)) {
+    # Only distinct labels on otherwise identical observations make the join ambiguous.
+    tied <- old[twins, , drop = FALSE]
+    labels <- trimws(as.character(data[[group]][pos[twins]]))
+    if (nrow(unique(cbind(tied, labels))) > nrow(unique(tied))) {
+      ambiguous <- "Reordered identical ratings have different group labels. Supply these ratings in their original order."
+      if (!group %in% names(enc$retained_data)) {
+        if (in_order) return(data)
+        stop(ambiguous, call. = FALSE)
+      }
+      original <- trimws(as.character(enc$retained_data[[group]][twins]))
+      a <- sorted(c(unname(as.list(tied)), list(original)))
+      b <- sorted(c(unname(as.list(tied)), list(labels)))
+      if (!identical(original[a], labels[b])) {
+        if (in_order) return(data)
+        stop(ambiguous, call. = FALSE)
+      }
+      pos[twins] <- pos[twins][b[order(a)]]
+    }
+  }
+  data[pos, , drop = FALSE]
 }
 
 .mfrm_add_interaction <- function(enc, pair) {
@@ -250,6 +279,10 @@
   reasons <- character()
   if (!is.null(fit$quadrature_check) && !isTRUE(fit$quadrature_check$stable))
     reasons <- c(reasons, "quadrature_sensitivity_not_stable")
+  if (length(fit$encoding$duplicate_rows) && identical(fit$encoding$repeated_ratings, "review"))
+    reasons <- c(reasons, "repeated_rating_cells_require_review")
+  if (any(vapply(fit$encoding$anchor_application, function(x) any(x$Status == "not_observed"), logical(1))))
+    reasons <- c(reasons, "unmatched_anchor")
   weights <- fit$encoding$weight
   if (any(!is.finite(weights) | weights != 1))
     reasons <- c(reasons, "nonunit_observation_weights_inference_unvalidated")
@@ -274,6 +307,14 @@
   if (length(V) && (any(!is.finite(V)) ||
       inherits(try(chol(V), silent = TRUE), "try-error"))) {
     reasons <- c(reasons, "structural_information_unavailable")
+  } else if (length(V) && identical(fit$model, "GPCM")) {
+    # The GMFRM unit trades slopes against the ability scale. A log-slope or
+    # log-SD standard error above 3 (a 95% interval spanning a factor of about
+    # 360) leaves that unit numerically unidentified even when the information
+    # matrix is still positive definite.
+    scale_par <- grepl("^LogSlope:|^Pop:log_sd$", rownames(V))
+    if (any(scale_par) && any(sqrt(pmax(diag(V)[scale_par], 0)) > 3))
+      reasons <- c(reasons, "scale_weakly_identified")
   }
   if (!is.finite(fit$loglik) || any(!is.finite(fit$xi))) reasons <- c(reasons, "nonfinite_calibration")
   boundary <- fit$boundary_audit
@@ -501,8 +542,17 @@
   ea <- a$encoding; eb <- b$encoding
   if (!identical(ea$base_facets, eb$base_facets) ||
       !identical(ea$rating_min, eb$rating_min) || !identical(ea$rating_max, eb$rating_max)) return(FALSE)
-  controls <- c("quad_points", "adaptive_quad", "xtreme")
-  identical(.mfrm_observation_basis(ea), .mfrm_observation_basis(eb)) && identical(a$control[controls], b$control[controls])
+  if (!identical(a$control$xtreme, b$control$xtreme) ||
+      !identical(.mfrm_observation_basis(ea), .mfrm_observation_basis(eb))) return(FALSE)
+  qa <- a$quadrature_check
+  qb <- b$quadrature_check
+  if (a$method == "MML" && isTRUE(qa$stable) && isTRUE(qb$stable) &&
+      !is.null(qa$initial_order) && !is.null(qb$initial_order)) {
+    # Automatic refinement can select different final orders on the same data.
+    return(identical(qa$initial_order, qb$initial_order))
+  }
+  controls <- c("quad_points", "adaptive_quad")
+  identical(a$control[controls], b$control[controls])
 }
 
 .mfrm_same_observations <- function(a, b) {
@@ -510,11 +560,24 @@
   ea <- a$encoding; eb <- b$encoding
   # Interactions may add a model column, but the observed facets must agree.
   if (!identical(ea$facet_signs[seq_along(ea$base_facets)], eb$facet_signs[seq_along(eb$base_facets)])) return(FALSE)
-  if (!identical(ea$pop_X_mat, eb$pop_X_mat) || !identical(ea$pop_col_names, eb$pop_col_names)) return(FALSE)
+  if (!all(c(a$model, b$model) %in% c("RSM", "PCM")) &&
+      (!identical(ea$pop_X_mat, eb$pop_X_mat) || !identical(ea$pop_col_names, eb$pop_col_names))) return(FALSE)
   if (ea$model_code == 1L && eb$model_code == 1L && !identical(ea$step_facet, eb$step_facet)) return(FALSE)
   if (a$method == "MML" && ea$pop_mode == 0L && eb$pop_mode == 0L && !identical(ea$fixed_sigma, eb$fixed_sigma)) return(FALSE)
   if (ea$n_slope_facets > 0L && eb$n_slope_facets > 0L && ea$slope_formula != eb$slope_formula) return(FALSE)
   TRUE
+}
+
+.mfrm_mean_space_contained <- function(sub, sup) {
+  if (sub$method != "MML") return(TRUE)
+  a <- sub$encoding
+  b <- sup$encoding
+  X <- a$pop_X_mat
+  if (!ncol(X)) return(TRUE)
+  if (!ncol(b$pop_X_mat)) return(FALSE)
+  Y <- b$pop_X_mat[match(a$person_levels, b$person_levels), , drop = FALSE]
+  if (anyNA(Y)) return(FALSE)
+  qr(cbind(Y, X))$rank == qr(Y)$rank
 }
 
 .mfrm_prediction_gradient <- function(fit, newdata, ev, theta, base_eta, sg0, alpha, type, facet_data, pop_X_new = NULL) {

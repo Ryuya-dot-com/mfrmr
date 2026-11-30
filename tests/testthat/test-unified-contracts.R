@@ -100,7 +100,7 @@ test_that("anchor displacement summaries follow the unified calibration contract
   d <- load_mfrmr_data("example_core")
   f <- read_example_bundle()$fit
   # Identical estimates isolate table matching and interval arithmetic, not wave independence.
-  x <- detect_anchor_drift(list(A = f, B = f), include_person = TRUE)
+  x <- detect_anchor_drift(list(A = f, B = f), include_person = TRUE, alignment = "none", independent_waves = TRUE)
   s <- summary(unserialize(serialize(x, NULL)))
   expect_equal(s$n_comparisons, nrow(f$facets) + nrow(f$person))
   expect_equal(s$table$Drift, rep(0, s$n_comparisons))

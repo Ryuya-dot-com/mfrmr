@@ -19,13 +19,23 @@ visualizations, generalizability analysis, and APA-style and rater-feedback
 reports. Start with `mfrm_analysis()` to run these analyses together, or use
 `mfrm_workflow()` and the `step_mfrm_*()` functions to review each stage.
 
-The **Generalized Many-Facet Rasch Model (GMFRM)** estimates discrimination
-for one or two facets. The name follows [Uto and Ueno (2020, Section 6)](https://doi.org/10.1007/s41237-020-00115-7),
+The **Generalized Many-Facet Rasch Model (GMFRM)** estimates how sharply
+ratings distinguish levels of ability. The name follows [Uto and Ueno (2020, Section 6)](https://doi.org/10.1007/s41237-020-00115-7),
 who generalized the many-facet Rasch model, which holds discrimination
 constant. In `mfrmr`, GMFRM covers an adjacent-category many-facet GPCM with
 facet-specific steps and a rating-scale form (many-facet RS-GPCM) with common
 steps. Use `model = "GPCM"` for either form, with `step_facet = "Common"` for
 shared steps on a common rubric. See `?fit_mfrm` for supported specifications.
+
+A study can adjust for rater, criterion, task, occasion, mode and form by
+listing all six in `facets`. The person ID is supplied separately. To allow
+discrimination to vary across raters and criteria, use
+`slope_facet = c("Rater", "Criterion")`. MML also accepts all six names.
+Then each rating's discrimination is a product of six level-specific factors.
+The assignments must allow their effects to be separated. For example, if
+one form is always used online and the other always on paper, their form and
+mode effects cannot be distinguished. Evidence on recovery for six slope
+families is limited.
 
 ## From ratings to a report
 
@@ -79,6 +89,32 @@ conn$connected
 conn$n_subsets
 ```
 
+### An unused score on a five-category rubric
+
+In this illustrative panel, R1 uses 1 through 4. Every rater gives a 4 for
+Organization across all five people. Cross-tabulations preserve the zero counts.
+
+```{r}
+panel <- expand.grid(Person = 1:5, Rater = c("R1", "R2"),
+                     Criterion = c("Content", "Organization"))
+panel$Score <- with(panel, ifelse(Criterion == "Organization", 4L,
+                         ifelse(Rater == "R1", pmin(Person, 4L), Person)))
+with(panel, table(Rater, factor(Score, levels = 1:5)))
+with(panel, table(Criterion, factor(Score, levels = 1:5)))
+```
+
+Keep `rating_min = 1, rating_max = 5` when 5 was available to all raters.
+A shared ladder (`step_facet = "Common"` in GMFRM) uses observations from
+the whole panel. With a separate unrestricted ladder for each rater, R1's
+unused endpoint can prevent finite threshold estimates. A separate ladder
+for Organization cannot be recovered from a single observed score either.
+Check the estimates in `fit$steps` and the reasons in `fit$readiness`.
+Even when a shared ladder can be estimated, the Organization ratings in this
+example contain no observed differences between people. Specify a narrower
+`category_support` only when the scoring rules assign that narrower range.
+
+### Comparing threshold and discrimination structures
+
 An assessment team may ask whether the same category steps work for every
 criterion, and whether allowing different discrimination changes the fit.
 The RSM shares steps across criteria; the PCM gives each criterion its own
@@ -97,6 +133,7 @@ fit_rsm <- fit_mfrm(
   score = "Score",
   model = "RSM",
   method = "MML",
+  population_sd = 1,
   person_score = "WLE"
 )
 print(fit_rsm)
@@ -109,7 +146,8 @@ fit_pcm <- fit_mfrm(
   score = "Score",
   model = "PCM",
   step_facet = "Criterion",
-  method = "MML"
+  method = "MML",
+  population_sd = 1
 )
 
 fit_gpcm <- fit_mfrm(
@@ -180,6 +218,33 @@ intervals describe calibration uncertainty. Predictions above condition on the
 specified ability and calibrated facet levels; they are not prediction
 intervals for a new person's observed score. See `?fit_mfrm` and `?confint.mfrm_fit`
 for identification, supported interval types and their limitations.
+
+### Estimating the cohort mean and spread
+
+How much do abilities vary in this cohort after accounting for rater severity
+and criterion difficulty? With centred facets, RSM and PCM fitted by MML
+estimate a normal population mean and SD by default. The preceding PCM fixed
+the mean at zero and SD at one. Refit the same ratings, first estimating just
+the mean, then estimating both the mean and SD.
+
+```{r population-comparison}
+cohort_pcm <- function(...) {
+  fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+           model = "PCM", step_facet = "Criterion", method = "MML", ...)
+}
+mean_only <- cohort_pcm(population_formula = ~1, population_sd = 1)
+free_cohort <- cohort_pcm()
+compare_mfrm(fit_pcm, mean_only, free_cohort, nested = TRUE)$lrt
+c(mean = unname(free_cohort$population$coefficients["(Intercept)"]),
+  SD = free_cohort$population$sigma, variance = free_cohort$population$variance)
+confint(free_cohort, component = "population")
+```
+
+The `Pop:SD` interval is in logits. The population variance is in squared
+logits. The spread describes variation among people around the fitted mean.
+With sparse categories or very little variation among people, the ratings
+can carry little information about that spread. Review the readiness reasons
+and interval width when interpreting a small estimated SD.
 
 ## 2. High-Speed Batch Replications
 
