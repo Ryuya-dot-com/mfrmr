@@ -18,6 +18,7 @@ cran_light_tests <- c(
   "mml-population-boundary",
   "cml-intervals",
   "calibration-release",
+  "calibration-bundle",
   "gmfrm-mml-starts",
   "step-constraints",
   "classification",

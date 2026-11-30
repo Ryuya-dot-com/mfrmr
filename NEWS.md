@@ -1,3 +1,11 @@
+# mfrmr 0.4.0.9000
+
+Unreleased.
+
+- Save a versioned calibration with `mfrm_calibration_bundle()` and score
+  a new cohort with `score_mfrm_bundle()`. The scoring report records which
+  calibration, ratings and settings produced each batch of WLE measures.
+
 # mfrmr 0.4.0
 
 Unreleased.

@@ -104,6 +104,7 @@ reference:
       - mfrm_analysis
       - mfrm_workflow
       - step_mfrm_measure
+      - mfrm_calibration_bundle
       - step_mfrm_gtheory
       - step_mfrm_diagnose
       - tidy

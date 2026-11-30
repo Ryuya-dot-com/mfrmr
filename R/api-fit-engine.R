@@ -2459,7 +2459,7 @@ mfrm_batch_fit <- function(data,
   out
 }
 
-.mfrm_wle_newdata <- function(newdata, enc, step_group0) {
+.mfrm_wle_newdata <- function(newdata, enc, step_group0, input_rows = seq_len(nrow(newdata))) {
   non_score_roles <- unique(c(enc$person_col, enc$base_facets, enc$weight_col))
   non_person_roles <- unique(c(enc$base_facets, enc$score_col, enc$weight_col))
   score_candidates <- unique(c(enc$score_col, setdiff(c("Score", "score"), non_score_roles)))
@@ -2498,7 +2498,7 @@ mfrm_batch_fit <- function(data,
   invalid <- which(active_w & (offset < enc$step_cat_min[group] | offset > enc$step_cat_max[group]))
   if (length(invalid)) {
     stop(sprintf("New-data WLE score at row %d falls outside the fitted rubric or category support.",
-                 invalid[1L]), call. = FALSE)
+                 input_rows[invalid[1L]]), call. = FALSE)
   }
   levels <- .mfrm_sort_levels(newdata[[person_col]])
   list(levels = levels, person0 = match(persons, levels) - 1L, score0 = as.integer(offset), weights = as.double(w_new))
@@ -2530,6 +2530,87 @@ mfrm_batch_fit <- function(data,
     mm <- mm[, em$colnames, drop = FALSE]
     if (em$centered) mm <- sweep(mm, 2L, em$col_means, "-")
     mm
+}
+
+.mfrm_newdata_parameters <- function(object, newdata, facet_data = NULL) {
+  enc <- object$encoding
+  N_new <- nrow(newdata)
+  base_eta <- numeric(N_new)
+  f_lidx_list <- vector("list", length(enc$base_facets))
+  for (f in seq_along(enc$base_facets)) {
+      fnm <- enc$base_facets[f]
+      vals_chr <- as.character(newdata[[fnm]])
+      f_sub <- object$facets[object$facets$Facet == fnm, ]
+      m_old <- match(vals_chr, f_sub$Level)
+      b_row <- f_sub$Estimate[m_old]
+      if (anyNA(m_old)) {
+          em <- enc$explanatory_meta[[fnm]]
+          if (!is.null(em) && !is.null(facet_data)) {
+            unseen <- which(is.na(m_old))
+            mm_new <- .mfrm_facet_predict_matrix(em, facet_data, fnm, vals_chr[unseen])
+            exp_sub <- object$explanatory[object$explanatory$Facet == fnm, ]
+            gam <- exp_sub$Estimate[match(colnames(mm_new), exp_sub$Term)]
+            b_row[unseen] <- as.numeric(mm_new %*% gam)
+          }
+          else {
+            stop("Unknown level(s) in `newdata[['", fnm, "']]`: ", paste(unique(vals_chr[is.na(m_old)]),
+              collapse = ", "), ".", call. = FALSE)
+          }
+      }
+      base_eta <- base_eta + enc$facet_signs[f] * b_row
+      f_lidx_list[[f]] <- m_old - 1L
+  }
+  if (length(enc$interaction_meta) > 0L) {
+      for (im in enc$interaction_meta) {
+          fa <- match(im$facet_a, enc$base_facets)
+          fb <- match(im$facet_b, enc$base_facets)
+          Lb <- enc$facet_n_levels[fb]
+          cidx <- f_lidx_list[[fa]] * Lb + f_lidx_list[[fb]] + 1L
+          i_sub <- object$interactions[object$interactions$Interaction == im$name, ]
+          base_eta <- base_eta + enc$facet_signs[im$facet_idx] * i_sub$Estimate[cidx]
+      }
+  }
+  sg0 <- if (enc$model_code == 1L) {
+      sf_chr <- as.character(newdata[[enc$step_facet]])
+      m_sg <- match(sf_chr, enc$step_owners)
+      if (anyNA(m_sg))
+          stop("Unknown step_facet level in `newdata`.", call. = FALSE)
+      as.integer(m_sg - 1L)
+  }
+  else {
+      integer(N_new)
+  }
+  alpha_new <- NULL
+  if (!is.null(object$slopes) && nrow(object$slopes) > 0L) {
+      alpha_new <- rep(1, N_new)
+      for (fnm_s in enc$slope_facets) {
+          sl_sub <- object$slopes[object$slopes$Facet == fnm_s, ]
+          m_sl <- match(as.character(newdata[[fnm_s]]), sl_sub$Level)
+          alpha_new <- alpha_new * ifelse(is.na(m_sl), 1, sl_sub$Estimate[m_sl])
+      }
+  }
+  list(offset = base_eta, group = sg0, alpha = alpha_new)
+}
+
+.mfrm_fixed_wle <- function(object, newdata, rows, input_rows = seq_len(nrow(newdata))) {
+  enc <- object$encoding
+  scoring <- .mfrm_wle_newdata(newdata, enc, rows$group, input_rows)
+  ans <- mfrm_cpp_fast_wle(
+      as.integer(length(scoring$levels)),
+      as.integer(enc$n_cat),
+      as.integer(scoring$person0),
+      scoring$score0,
+      scoring$weights,
+      as.double(rows$offset),
+      object$step_cumulative,
+      rows$group,
+      enc$step_cat_min,
+      enc$step_cat_max,
+      as.double(rows$alpha),
+      as.integer(enc$slope_formula %||% 0L)
+  )
+  return(data.frame(Person = scoring$levels, Estimate = ans$theta, SE = ans$se,
+      Status = .mfrm_wle_status_label(ans$status, length(scoring$levels)), stringsAsFactors = FALSE))
 }
 
 #' @export
@@ -2585,80 +2666,10 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
         if (!is.null(enc$trimmed_ids))
             newdata <- .mfrm_normalize_ids(newdata, intersect(c(enc$person_col, enc$base_facets), names(newdata)))$data
         N_new <- nrow(newdata)
-        base_eta <- numeric(N_new)
-        f_lidx_list <- vector("list", length(enc$base_facets))
-        for (f in seq_along(enc$base_facets)) {
-            fnm <- enc$base_facets[f]
-            vals_chr <- as.character(newdata[[fnm]])
-            f_sub <- object$facets[object$facets$Facet == fnm, ]
-            m_old <- match(vals_chr, f_sub$Level)
-            b_row <- f_sub$Estimate[m_old]
-            if (anyNA(m_old)) {
-                em <- enc$explanatory_meta[[fnm]]
-                if (!is.null(em) && !is.null(facet_data)) {
-                  unseen <- which(is.na(m_old))
-                  mm_new <- .mfrm_facet_predict_matrix(em, facet_data, fnm, vals_chr[unseen])
-                  exp_sub <- object$explanatory[object$explanatory$Facet == fnm, ]
-                  gam <- exp_sub$Estimate[match(colnames(mm_new), exp_sub$Term)]
-                  b_row[unseen] <- as.numeric(mm_new %*% gam)
-                }
-                else {
-                  stop("Unknown level(s) in `newdata[['", fnm, "']]`: ", paste(unique(vals_chr[is.na(m_old)]),
-                    collapse = ", "), ".", call. = FALSE)
-                }
-            }
-            base_eta <- base_eta + enc$facet_signs[f] * b_row
-            f_lidx_list[[f]] <- m_old - 1L
-        }
-        if (length(enc$interaction_meta) > 0L) {
-            for (im in enc$interaction_meta) {
-                fa <- match(im$facet_a, enc$base_facets)
-                fb <- match(im$facet_b, enc$base_facets)
-                Lb <- enc$facet_n_levels[fb]
-                cidx <- f_lidx_list[[fa]] * Lb + f_lidx_list[[fb]] + 1L
-                i_sub <- object$interactions[object$interactions$Interaction == im$name, ]
-                base_eta <- base_eta + enc$facet_signs[im$facet_idx] * i_sub$Estimate[cidx]
-            }
-        }
-        sg0 <- if (enc$model_code == 1L) {
-            sf_chr <- as.character(newdata[[enc$step_facet]])
-            m_sg <- match(sf_chr, enc$step_owners)
-            if (anyNA(m_sg))
-                stop("Unknown step_facet level in `newdata`.", call. = FALSE)
-            as.integer(m_sg - 1L)
-        }
-        else {
-            integer(N_new)
-        }
-        sform <- enc$slope_formula %||% 0L
-        alpha_new <- NULL
-        if (!is.null(object$slopes) && nrow(object$slopes) > 0L) {
-            alpha_new <- rep(1, N_new)
-            for (fnm_s in enc$slope_facets) {
-                sl_sub <- object$slopes[object$slopes$Facet == fnm_s, ]
-                m_sl <- match(as.character(newdata[[fnm_s]]), sl_sub$Level)
-                alpha_new <- alpha_new * ifelse(is.na(m_sl), 1, sl_sub$Estimate[m_sl])
-            }
-        }
-        if (identical(type, "wle")) {
-            scoring <- .mfrm_wle_newdata(newdata, enc, sg0)
-            ans <- mfrm_cpp_fast_wle(
-                as.integer(length(scoring$levels)),
-                as.integer(enc$n_cat),
-                as.integer(scoring$person0),
-                scoring$score0,
-                scoring$weights,
-                as.double(base_eta),
-                object$step_cumulative,
-                sg0,
-                enc$step_cat_min,
-                enc$step_cat_max,
-                as.double(if (is.null(alpha_new)) numeric(0) else alpha_new),
-                as.integer(sform)
-            )
-            return(data.frame(Person = scoring$levels, Estimate = ans$theta, SE = ans$se,
-                Status = .mfrm_wle_status_label(ans$status, length(scoring$levels)), stringsAsFactors = FALSE))
-        }
+        rows <- .mfrm_newdata_parameters(object, newdata, facet_data)
+        if (identical(type, "wle")) return(.mfrm_fixed_wle(object, newdata, rows))
+        base_eta <- rows$offset
+        sg0 <- rows$group
         pop_pred_X <- NULL
         model_cols <- unique(c(enc$person_col, enc$base_facets, enc$score_col, enc$weight_col))
         has_th_low <- "theta" %in% names(newdata) && !("theta" %in% model_cols)
@@ -2734,12 +2745,7 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
             alpha_row <- object$alpha_obs
         }
         else {
-            alpha_row <- rep(1, nrow(newdata))
-            for (fnm_s in enc$slope_facets) {
-                sl_sub <- object$slopes[object$slopes$Facet == fnm_s, ]
-                m_sl <- match(as.character(newdata[[fnm_s]]), sl_sub$Level)
-                alpha_row <- alpha_row * ifelse(is.na(m_sl), 1, sl_sub$Estimate[m_sl])
-            }
+            alpha_row <- rows$alpha
         }
     }
     ev <- .mfrm_eval_row_predictions(eta_vec = eta_vec, step_cum = object$step_cumulative, step_group0 = sg0,

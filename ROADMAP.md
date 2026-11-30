@@ -19,6 +19,8 @@ The release notes explain which analyses to refit and how to recover the earlier
 
 ## After 0.4.0
 
+**Scoring a new cohort.** The development branch supports a versioned calibration bundle and a report that identifies the rubric, calibration and incoming ratings. The worked example saves the calibration, reopens it and scores two held-out people. [Fixed-calibration scoring](man/mfrm_calibration_bundle.Rd)
+
 1. **Start with a testlet RSM.** Several marks on one essay or performance can move together. In a three-essay simulation, modelling the shared effect improved prediction for a held-out essay when dependence was appreciable. The gain was negligible at the smaller variance, and ability point estimates showed no gain in accuracy. Next check how often ability intervals cover the true ability for newly scored people. [Essay study](inst/validation/testlet-rsm/essay-study/README.md)
 2. **Evaluate a testlet PCM when criteria use categories differently.** It should recover the ordinary PCM at zero local variance and the testlet RSM when the steps are shared. Assess the value of freeing the steps on held-out performances.
 3. **Consider GMFRM when a question requires rater discrimination.** Determine whether slope estimates and local variance can be distinguished under realistic rater assignments before offering slope-based comparisons.

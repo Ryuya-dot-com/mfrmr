@@ -37,7 +37,8 @@ if (length(violations)) stop("Private references in public documentation/code: "
 prose <- tracked[grepl(paste0("^(README[.]md|NEWS[.]md|ROADMAP[.]md|CONTRIBUTING[.]md)$|",
   "^vignettes/.*[.]Rmd$|^man/.*[.]Rd$|^inst/validation/.*[.](md|Rmd)$"), tracked)]
 prose <- prose[file.exists(prose)]
-process_terms <- paste(c("reviewer", "code review", "(first|second|third) review", "SHA-?256",
+process_terms <- paste(c("reviewer", "code review", "(first|second|third) review",
+  "(archive|tarball).{0,30}SHA-?256|SHA-?256.{0,30}(archive|tarball)|\\b[[:xdigit:]]{64}\\b",
   "rehearsal", "submission (date|timetable|target)", "target(ing)? (CRAN )?submission",
   "release candidate", "candidate (freeze|archive)", "\\bP[0-3] \\x{00B7}"), collapse = "|")
 process_hits <- character()

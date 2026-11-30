@@ -4,6 +4,11 @@
   table <- .tidymfrm_round_df(table, digits)
   if (requireNamespace("flextable", quietly = TRUE)) {
     ft <- flextable::autofit(flextable::theme_booktabs(flextable::flextable(table)))
+    if (identical(heading, "Reproducibility manifest")) {
+      page <- officer::docx_dim(doc)
+      available <- unname(page$page["width"] - sum(page$margins[c("left", "right")]))
+      ft <- flextable::width(ft, width = available * c(1/3, 2/3))
+    }
     return(flextable::body_add_flextable(doc, ft))
   }
   officer::body_add_table(doc, value = table, style = NULL)
@@ -198,18 +203,22 @@
 .mfrm_render_rater_card <- function(wf, rater, criterion_facet, max_cases, format, file, title, digits, intervals = list()) {
   card <- .mfrm_rater_card(wf, rater, criterion_facet, max_cases)
   card$tables <- c(intervals, card$tables)
+  .mfrm_render_table_report(card$notes, card$tables, format, file, title, digits)
+}
+
+.mfrm_render_table_report <- function(notes, tables, format, file, title, digits) {
   if (identical(format, "docx")) {
     if (!requireNamespace("officer", quietly = TRUE)) stop("Install officer to export Word.", call. = FALSE)
     if (is.null(file) || !nzchar(file)) stop("Supply file for Word output.", call. = FALSE)
     doc <- officer::body_add_par(officer::read_docx(), title, style = "heading 1")
-    for (line in card$notes) doc <- officer::body_add_par(doc, line)
-    for (heading in names(card$tables)) doc <- .mfrm_docx_table(doc, heading, card$tables[[heading]], digits)
+    for (line in notes) doc <- officer::body_add_par(doc, line)
+    for (heading in names(tables)) doc <- .mfrm_docx_table(doc, heading, tables[[heading]], digits)
     print(doc, target = file)
     return(invisible(file))
   }
-  lines <- c(paste("#", title), "", paste0("- ", card$notes), "")
-  for (heading in names(card$tables)) {
-    table <- card$tables[[heading]]
+  lines <- c(paste("#", title), "", paste0("- ", notes), "")
+  for (heading in names(tables)) {
+    table <- tables[[heading]]
     if (NROW(table)) lines <- c(lines, paste("##", heading), "", .tidymfrm_fmt_df_md(table, digits), "")
   }
   report <- paste(lines, collapse = "\n")

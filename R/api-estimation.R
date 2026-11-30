@@ -160,7 +160,9 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
         !identical(resolved$method, "MML")) resolved$mml_integration <- "fixed"
     resolved$data <- data
     resolved$model <- .mfrm_model_code(resolved$model)
-    do.call(.mfrm_estimate, resolved)
+    fit <- do.call(.mfrm_estimate, resolved)
+    fit$provenance <- .mfrm_calibration_provenance(fit, resolved)
+    fit
 }
 
 .mfrm_recode_fit_input <- function(data, person, facets, score, missing_codes) {

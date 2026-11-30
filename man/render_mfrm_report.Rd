@@ -21,7 +21,7 @@ render_mfrm_report(
 )
 }
 \arguments{
-\item{x}{A \code{tidymfrm} workflow object from \code{\link[=tidymfrm]{mfrm_analysis()}} or \code{\link[=mfrm_workflow]{mfrm_workflow()}}.}
+\item{x}{A workflow from \code{\link{mfrm_analysis}} or \code{\link{mfrm_workflow}}, or a fixed-calibration scoring batch from \code{\link{score_mfrm_bundle}}.}
 
 \item{format}{Output format: \code{"markdown"} (default), \code{"html"}, or \code{"docx"}
 (requires optional \code{officer} package in \code{Suggests}).}
@@ -63,6 +63,8 @@ rating counts and the availability of rater screening. In the unexpected
 ratings table, \code{InputRow} is the one-based row of the supplied data frame.
 }
 \details{
+Scoring batches report per-person WLE, conditional SE, scoring status, row events and the reproducibility manifest. Workflow reports include the calibration manifest when the fit recorded one. Batch reports accept format, file, title and digits.
+
 The assessment report includes estimator and scoring settings, agreement and its
 conditional model expectation, reliability and homogeneity screens, anchor
 displacement, observed design connectivity and available multivariate G-Study

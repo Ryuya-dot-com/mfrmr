@@ -1,7 +1,7 @@
 Package: mfrmr
 Type: Package
 Title: Fast Estimation, Diagnostics, and Generalizability for Many-Facet Models
-Version: 0.4.0
+Version: 0.4.0.9000
 Authors@R:
     person(given = "Ryuya", family = "Komuro", role = c("aut", "cre", "cph"),
            email = "ryuya.komuro.c4@tohoku.ac.jp",
@@ -36,6 +36,7 @@ Roxygen: list(markdown = TRUE)
 Depends:
     R (>= 4.1)
 Imports:
+    digest,
     dplyr,
     generics,
     ggplot2 (>= 3.5.0),
