@@ -189,6 +189,14 @@ jobs:
             validation-results/release-check/portability
         shell: bash
 
+      - name: Replay the macOS fixed calibration on R-release
+        if: inputs.cell-id == 'windows-release' || inputs.cell-id == 'ubuntu-release'
+        shell: bash
+        run: |
+          Rscript --vanilla inst/validation/replay-fixed-calibration.R \
+            validation-results/release-check/check/mfrmr.Rcheck \
+            validation-results/release-check/portability/fixed-calibration
+
       - name: Upload check results
         if: always()
         uses: actions/upload-artifact@v4

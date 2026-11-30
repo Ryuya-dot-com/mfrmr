@@ -136,3 +136,58 @@ test_that("FACETS lookup terms lead to the current output and the documented con
   expect_equal(c(round(contrast$Contrast, 4), round(contrast$ContrastSE, 4),
                  contrast$df, round(contrast$pValue, 4)), c(1.1662, .4442, 45, .0118))
 })
+
+test_that("Excel tables keep the FACETS headings, cell tests and contrast direction", {
+  skip_if_not_installed("openxlsx")
+  fit <- read_example_bundle("bias-jml")$fit
+  path <- tempfile(fileext = ".xlsx")
+  on.exit(unlink(path), add = TRUE)
+  facets <- c("Rater", "Criterion")
+  expect_identical(export_facets_tables(fit, path, interaction_facets = facets), path)
+  expect_identical(openxlsx::getSheetNames(path),
+                   c("Table 7 - Measures", "Table 13 - Local bias", "Table 14 - Pairwise bias"))
+  read_sheet <- function(i) openxlsx::read.xlsx(path, sheet = i, startRow = 3,
+                                                check.names = FALSE, sep.names = " ", na.strings = character())
+  e <- read_sheet(1)
+  expect_equal(e$Measure, c(fit$person$Estimate, fit$facets$Estimate))
+  expect_identical(e$Element, c(fit$person$Person, fit$facets$Level))
+  b <- estimate_bias(fit, interaction_facets = facets)
+  cell <- read_sheet(2)
+  pair <- read_sheet(3)
+  expect_equal(cell[["Bias Size"]], b$table$BiasSize)
+  expect_equal(pair[["Target Contrast"]], b$pairwise$Measure1 - b$pairwise$Measure2)
+  expect_identical(pair[["Context 1"]], b$pairwise$Context1)
+  expect_identical(pair[["Context 2"]], b$pairwise$Context2)
+  for (i in 1:2) {
+    actual <- list(cell, pair)[[i]]
+    ref <- list(b$table, b$pairwise)[[i]]
+    expect_equal(actual[["Prob. (unadjusted)"]], ref$pValue)
+    expect_equal(actual[["pAdj (holm)"]], ref$pAdj)
+    expect_identical(actual[["Inference status"]], ref$InferenceStatus)
+  }
+  expect_error(export_facets_tables(fit, path, interaction_facets = c("Rater", "Rater")), "distinct")
+  expect_error(export_facets_tables(fit, path, format = "pdf"), "xlsx")
+  expect_equal(read_sheet(1), e)
+})
+
+test_that("a single-facet export preserves missing, zero, infinite and identifier cells", {
+  skip_if_not_installed("openxlsx")
+  d <- expand.grid(Student = sprintf("S%d", 1:6), Task = c("01", "=1+1", "NA"))
+  d$Score <- rep(c(0L, 1L, 2L, 1L, 2L, 0L), 3)
+  fit <- fit_mfrm(d, "Student", "Task", "Score", method = "JML")
+  fit$person$Estimate[1] <- -Inf
+  fit$facets$InfitZSTD[1:3] <- c(0, NA_real_, NaN)
+  path <- tempfile(fileext = ".xlsx")
+  on.exit(unlink(path), add = TRUE)
+  export_facets_tables(fit, path)
+  e <- openxlsx::read.xlsx(path, startRow = 3, check.names = FALSE, sep.names = " ", na.strings = character())
+  task <- e[e$Facet == "Task", ]
+  expect_identical(task$Element, fit$facets$Level)
+  expect_equal(task[["Infit Zstd"]], c(0, NA, NA))
+  expect_identical(as.character(e$Measure[1]), "-Inf")
+  for (i in 2:3) {
+    empty <- openxlsx::read.xlsx(path, sheet = i, startRow = 3, check.names = FALSE, sep.names = " ")
+    expect_equal(nrow(empty), 0L)
+    expect_true(all(c("Prob. (unadjusted)", "pAdj (holm)") %in% names(empty)))
+  }
+})

@@ -66,6 +66,7 @@ Suggests:
     minqa,
     nloptr,
     officer,
+    openxlsx,
     pkgload,
     plotly,
     rmarkdown,

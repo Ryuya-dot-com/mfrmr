@@ -50,7 +50,9 @@ For choices beyond the default, see [Choose a method for your decision](#choose-
 | Table 14, pairwise bias | In `bias$pairwise`, `Contrast` compares the same rater on two criteria. |
 
 Here `bias <- estimate_bias(wf$fit, interaction_facets = c("Rater", "Criterion"))`.
-Use `mfrmr_output_guide(13)` to look up individual headings in R, or open the glossary below.
+To share the three tables, use `export_facets_tables(wf$fit, "ratings.xlsx",
+interaction_facets = c("Rater", "Criterion"))`. Use `mfrmr_output_guide(13)` to
+look up individual headings in R, or open the glossary below.
 
 <details>
 <summary>Look up a heading in Tables 7, 13 or 14</summary>

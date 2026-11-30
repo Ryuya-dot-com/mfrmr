@@ -104,6 +104,7 @@ reference:
       - mfrm_analysis
       - mfrm_workflow
       - mfrmr_output_guide
+      - export_facets_tables
       - step_mfrm_measure
       - mfrm_calibration_bundle
       - step_mfrm_gtheory
