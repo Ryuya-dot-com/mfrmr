@@ -46,7 +46,29 @@ For choices beyond the default, see [Choose a method for your decision](#choose-
 | Table 7, measures and fit | `tidy(wf, "raters")` gives severity (`estimate`), `fair_m`, `std.error` (Model SE), `real.se` (Real SE), and Infit/Outfit. Use `tidy(wf, "persons")` for person measures. |
 | Wright or variable map | `plot(wf, type = "wright")` shows the measures on the logit scale. |
 | Table 4, unexpected responses | `augment(wf)` returns observed and expected scores, standardized residuals, and `.row_id` in the input. The report calls the row number `InputRow`. |
-| Table 14, pairwise bias | See **Top Pairwise Bias Contrasts** in the report for a screening comparison of a rater across criteria. |
+| Table 13, local bias | In `bias$table`, read `ObsExpAvg` in rubric points and `BiasSize` in logits for one rater on one criterion. |
+| Table 14, pairwise bias | In `bias$pairwise`, `Contrast` compares the same rater on two criteria. |
+
+Here `bias <- estimate_bias(wf$fit, interaction_facets = c("Rater", "Criterion"))`.
+Use `mfrmr_output_guide(13)` to look up individual headings in R, or open the glossary below.
+
+<details>
+<summary>Look up a heading in Tables 7, 13 or 14</summary>
+
+```{r facets-glossary, echo=FALSE, results='asis'}
+index <- mfrmr_output_guide()
+for (i in seq_len(nrow(index))) {
+  terms <- mfrmr_output_guide(index$Table[i])
+  field <- ifelse(is.na(terms$Column), "No direct equivalent",
+                  paste0("`", terms$Output, "$", terms$Column, "`"))
+  cat(sprintf("\n\n**Table %d**. %s [FACETS manual](%s)\n\n",
+              index$Table[i], index$Question[i], index$Manual[i]))
+  print(knitr::kable(data.frame(Term = terms$Term, Field = field, Reading = terms$Reading),
+                     format = "pipe", col.names = c("FACETS heading", "mfrmr field", "How to read it")))
+}
+```
+
+</details>
 
 To read frequencies in the style of FACETS Table 6, put two rows per logit
 on the ruler and count three people per star. Read `** +2` as eight people.
@@ -71,7 +93,8 @@ attr(p, "mfrm_fair_average")[c("Logit", "FairAverage")]
 ```
 
 The [Table 7 manual](https://www.winsteps.com/facetman64/table7.htm),
-[Table 4 manual](https://www.winsteps.com/facetman64/table4.htm), and
+[Table 4 manual](https://www.winsteps.com/facetman64/table4.htm),
+[Table 13 manual](https://www.winsteps.com/facetman64/table13.htm), and
 [Table 14 manual](https://www.winsteps.com/facetman64/table14.htm) describe the
 corresponding FACETS outputs. The table above maps reading tasks. For numerical
 comparisons, align the estimator, scale origin and direction, retained ratings,
@@ -207,7 +230,7 @@ raters each require different evidence.
 | --- | --- | --- |
 | How severe are the raters overall? | RSM with MML if a common set of category steps is plausible. Read severity estimates and intervals, then review Infit/Outfit and the original ratings. | Try PCM if criteria use category transitions differently after accounting for criterion difficulty. Compare on the same ratings. |
 | Do ratings from a rater or criterion distinguish performance more sharply along the ability scale? | Compare a fixed-slope model with a GPCM that frees slopes for the facet in question. Read slope intervals and predicted category curves in the relevant contexts. | Check whether the slopes are stable and change a substantive conclusion. Freeing a second slope family requires data that distinguish the two families and a reason to estimate both. |
-| Does a rater systematically score one criterion higher or lower than expected? | Screen with **Top Pairwise Bias Contrasts** and inspect the original ratings. | To quantify the average location difference, use `estimate_bias(wf$fit, interaction_facets = c("Rater", "Criterion"), method = "joint")`. |
+| Does a rater score one criterion higher or lower than expected? | Read the local cell in `bias$table` and inspect the original ratings. | To compare that rater across two criteria, read `Contrast` in `bias$pairwise`. |
 | Does a rater distinguish weaker and stronger performances within a particular domain? | Review the card's **Central tendency screen** and inspect residuals across expected score levels within that domain. | Check whether the pattern persists across performances and differs from that of other raters scoring the same performances. |
 | Do residuals on different criteria move together within a rater? | Review **Criterion halo screen** and its matched-person counts. | Compare residual associations across raters scoring the same performances before attributing the pattern to halo. |
 | Is a rubric subscore precise enough to report separately? | Start with domains defined by the rubric. Read [domain discrimination and dependability](#read-domain-discrimination-and-subscore-dependability) together. | Compare the precision of each subscore under the intended rating plan and examine how much the subscores vary together. |
@@ -326,9 +349,9 @@ Two earlier development studies address different choices:
 ## Tell apart location bias, compression, and halo
 
 - **Location bias** changes the average observed-minus-expected score on a
-  criterion after accounting for the calibration. Use **Top Pairwise Bias
-  Contrasts** to screen for this pattern and a joint location contrast to
-  estimate its size.
+  criterion after accounting for the calibration. Read the rater-criterion
+  cell in `bias$table` for this departure. Use `bias$pairwise` when the question
+  is how much the same rater differs across two criteria.
 - **Compression** narrows the range of scores across performances. In the
   rater card, a negative **Central tendency screen** correlation suggests low
   expected scores may be scored up and high expected scores down. The card

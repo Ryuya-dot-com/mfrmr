@@ -108,3 +108,31 @@ test_that("ordinary saved calibrations agree with their generation recipes", {
       tolerance = 1e-6)
   }
 })
+
+test_that("FACETS lookup terms lead to the current output and the documented contrasts", {
+  index <- mfrmr_output_guide()
+  expect_identical(index$Table, c(7L, 13L, 14L))
+  expect_identical(index$Manual, sprintf("https://www.winsteps.com/facetman64/table%d.htm", index$Table))
+  guide <- mfrmr_output_guide("all")
+  expect_identical(mfrmr_output_guide("Table 13"), mfrmr_output_guide(13))
+  expect_equal(sum(vapply(index$Table, function(i) nrow(mfrmr_output_guide(i)), integer(1))), nrow(guide))
+  expect_error(mfrmr_output_guide(12), "Choose FACETS table")
+  expect_error(mfrmr_output_guide(c(7, 13)), "Choose FACETS table")
+
+  fit <- read_example_bundle("bias-jml")$fit
+  bias <- estimate_bias(fit, interaction_facets = c("Rater", "Criterion"))
+  outputs <- list("fit$facets" = fit$facets, "bias$table" = bias$table, "bias$pairwise" = bias$pairwise)
+  mapped <- guide[!is.na(guide$Column), ]
+  expect_setequal(unique(mapped$Output), names(outputs))
+  for (key in names(outputs)) expect_true(all(mapped$Column[mapped$Output == key] %in% names(outputs[[key]])))
+  expect_identical(guide$Term[is.na(guide$Column)], "Estim. Discrm")
+
+  # Rounded FACETS 4.5.3 JML output for example_bias, with larger logits meaning greater severity.
+  expect_equal(round(subset(fit$facets, Facet == "Rater" & Level == "R04")$Estimate, 4), .6750)
+  cell <- subset(bias$table, LevelA == "R04" & LevelB == "Accuracy")
+  expect_equal(c(cell$ObsCount, cell$df, round(cell$ObsExpAvg, 2), round(cell$BiasSize, 4),
+                 round(cell$pValue, 4)), c(24, 23, -.47, 1.1021, .0031))
+  contrast <- subset(bias$pairwise, TargetLevel == "R04" & Context1 == "Accuracy" & Context2 == "Content")
+  expect_equal(c(round(contrast$Contrast, 4), round(contrast$ContrastSE, 4),
+                 contrast$df, round(contrast$pValue, 4)), c(1.1662, .4442, 45, .0118))
+})
