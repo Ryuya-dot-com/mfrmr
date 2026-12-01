@@ -37,7 +37,7 @@ gt <- mfrm_g_study(
   d_study_grid = expand.grid(Rater = c(1, 2, 3, 4), Criterion = c(2, 3, 4))
 )
 print(gt)
-#> Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 768 ratings, 48 persons | 1.3750 s]
+#> Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 768 ratings, 48 persons | 1.6760 s]
 #> 
 #> Variance Components:
 #>                 Component Estimate     SE RawEstimate PercentVariance
@@ -189,7 +189,7 @@ gt_nested <- mfrm_g_study(
   method = "urgenova"
 )
 print(gt_nested)
-#> Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 540 ratings, 30 persons | 0.2010 s]
+#> Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 540 ratings, 30 persons | 0.2600 s]
 #>   Nesting: Rater : Task 
 #>   Composite Scores: Content (w=0.60), Organization (w=0.40) 
 #> 

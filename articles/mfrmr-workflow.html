@@ -69,7 +69,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>Fast Many-Facet Measurement and Scoring with mfrmr</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/78654f162e6831caa773325cb5cb9c5fc2270fcf/vignettes/mfrmr-workflow.Rmd" class="external-link"><code>vignettes/mfrmr-workflow.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/b002309e81c189ab9007c0312d2c3c6a008a6049/vignettes/mfrmr-workflow.Rmd" class="external-link"><code>vignettes/mfrmr-workflow.Rmd</code></a></small>
       <div class="d-none name"><code>mfrmr-workflow.Rmd</code></div>
     </div>
 
@@ -226,9 +226,10 @@ raters are relatively more severe in one group than in another. The
 group main effect is fixed at zero. The summary shows this constraint. A
 rater who scored only one group provides no within-rater comparison of
 groups. Check <code>fit$interactions$ObsCount</code> for the number of
-ratings behind each cell. An empty cell can still have an estimate
-because the model constrains the interaction to sum to zero over each
-margin.</p>
+ratings behind each cell. In this design, an empty rater-by-group cell
+leaves the full interaction unidentified under CML. MML can estimate the
+contrast by assuming that the groups share an ability distribution.
+Allowing separate group means leaves the same contrast unidentified.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_rsm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span></span>
 <span>  <span class="va">ratings</span>,</span>
@@ -245,7 +246,7 @@ margin.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">fit_rsm</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Many-Facet Measurement Fit [MML / RSM | Score: WLE]</span></span>
 <span><span class="co">#&gt;   Ratings: 768 | Persons: 48 | Free par: 8 | Connected: YES (1 subset)</span></span>
-<span><span class="co">#&gt;   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0280 s) | LogLik = -900.0289 | AIC = 1816.06</span></span>
+<span><span class="co">#&gt;   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0360 s) | LogLik = -900.0289 | AIC = 1816.06</span></span>
 <span><span class="co">#&gt;   Inference: ready  </span></span>
 <span><span class="co">#&gt;   Model SE assumes conditionally independent ratings. For dependence within persons, compare person-clustered sandwich SEs for calibration parameters. </span></span>
 <span><span class="co">#&gt;   Population SD = 1.0000 | EAP Reliability = 0.8980</span></span>

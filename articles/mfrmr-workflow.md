@@ -164,9 +164,11 @@ individual raters are relatively more severe in one group than in
 another. The group main effect is fixed at zero. The summary shows this
 constraint. A rater who scored only one group provides no within-rater
 comparison of groups. Check `fit$interactions$ObsCount` for the number
-of ratings behind each cell. An empty cell can still have an estimate
-because the model constrains the interaction to sum to zero over each
-margin.
+of ratings behind each cell. In this design, an empty rater-by-group
+cell leaves the full interaction unidentified under CML. MML can
+estimate the contrast by assuming that the groups share an ability
+distribution. Allowing separate group means leaves the same contrast
+unidentified.
 
 ``` r
 
@@ -185,7 +187,7 @@ fit_rsm <- fit_mfrm(
 print(fit_rsm)
 #> Many-Facet Measurement Fit [MML / RSM | Score: WLE]
 #>   Ratings: 768 | Persons: 48 | Free par: 8 | Connected: YES (1 subset)
-#>   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0280 s) | LogLik = -900.0289 | AIC = 1816.06
+#>   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0360 s) | LogLik = -900.0289 | AIC = 1816.06
 #>   Inference: ready  
 #>   Model SE assumes conditionally independent ratings. For dependence within persons, compare person-clustered sandwich SEs for calibration parameters. 
 #>   Population SD = 1.0000 | EAP Reliability = 0.8980
