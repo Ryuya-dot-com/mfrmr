@@ -48,7 +48,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Select the win-builder source archive for the release platforms
+      - name: Select the verified source archive for the release platforms
         id: candidate
         if: >-
           inputs.cell-id == 'windows-release' || inputs.cell-id == 'ubuntu-release' ||
@@ -56,10 +56,10 @@ jobs:
         shell: bash
         run: |
           # A later package change must be built and checked from its own source.
-          source_commit=c59d577961d4945cb9ad2760f398aef3e861169c
+          source_commit=d48a3592c3112a5190cc41ff55c82350f956ca6b
           if git diff --quiet "$source_commit" HEAD -- . ':(exclude).github' ':(exclude).gitignore' ':(exclude)inst/validation'; then
             archive=.github/check-archives/mfrmr_0.4.0.tar.gz
-            echo "f778cc62b44959d9023515264153a9b87e2494b71e1164c60a9530ca53950fde  $archive" | sha256sum -c -
+            echo "128bb2592f6e8f36e43901a4f347a8cd139b95d2570939125d238b506434a233  $archive" | sha256sum -c -
             echo "archive=$archive" >> "$GITHUB_OUTPUT"
           fi
 
@@ -188,6 +188,14 @@ jobs:
             validation-results/release-check/check/mfrmr.Rcheck \
             validation-results/release-check/portability
         shell: bash
+
+      - name: Stress test the installed 0.4.0 facet formula
+        if: steps.candidate.outputs.archive != '' && (inputs.cell-id == 'windows-release' || inputs.cell-id == 'ubuntu-release')
+        shell: bash
+        run: |
+          Rscript --vanilla inst/validation/facet-formula-stress.R \
+            validation-results/release-check/check/mfrmr.Rcheck \
+            validation-results/release-check/portability/facet-formula
 
       - name: Upload check results
         if: always()
