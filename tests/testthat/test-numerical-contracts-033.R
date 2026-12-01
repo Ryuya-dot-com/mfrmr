@@ -536,6 +536,10 @@ test_that("interaction profile CIs, column-name isolation, fast CML audit, and s
   expect_equal(unname(ci_col), unname(ci_pln), tolerance = 1e-7)
   expect_error(confint(f_col, component = "interactions", parm = "Rater:Criterion:A:B:C", se_type = "profile"),
                "Ambiguous parameter name")
+  expect_error(confint(f_col, component = "interactions", parm = "Rater:Criterion:A:B:C"),
+               "Ambiguous parameter name")
+  expect_equal(unname(confint(f_col, component = "interactions", parm = idx_col)),
+               unname(confint(f_pln, component = "interactions", parm = idx_pln)), tolerance = 1e-7)
 
   # 9. Input column names Expected, .mfrm_dff_row, and theta do not collide with internal columns
   d_exp <- d

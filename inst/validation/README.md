@@ -175,6 +175,30 @@ counts are screened against binomial limits at nominal 95% coverage with a
 Bonferroni family-wise level of 1% across the 16 reported rates.
 [Simulation source](cml-intervals/simulate.R) · [Weekly workflow](../../.github/workflows/cml-intervals.yaml)
 
+## Facet formulas under sparse assignments
+
+The [stress script](facet-formula-stress.R) compares `fit_mfrm(formula = ...)`
+with the equivalent explicit facet design on the same retained ratings. On
+macOS R 4.6.1 the 0.4.0 candidate passed 92 attempts across 23 scenarios:
+84 returned intervals, three withheld inference and five stopped with the
+expected design error. In ready fits, category probabilities on the full
+facet grid agreed with an independent calculation from the labelled parameter
+tables within 3.4e-16. The checks include anchors, sign and interaction order,
+multiple interactions, missing levels, and 12 raters crossed with four groups.
+
+In the four-rater example, thinning only the R04/group B cell to 12, four or
+one of its 48 ratings increased its median interaction SE from 0.142 to
+0.188, 0.267 and 0.369 logits (24 matched seeds at each positive thinning
+level). With zero ratings in that cell the fixed margins still identified an
+estimate, with SE 0.450. In the design assigning each rater exclusively to
+one group, MML stopped for rank deficiency and PCM/CML withheld intervals.
+These are checks of computation and reported support on these assignments.
+The thinning results do not estimate coverage or a minimum required cell size.
+
+```sh
+Rscript inst/validation/facet-formula-stress.R /path/to/installed/R/library validation-results/facet-formula
+```
+
 ## Historical validation
 
 Other files record earlier development versions or research questions. Their

@@ -123,7 +123,9 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
     \code{"real"} intervals use fit-inflated SEs for facets and persons.
     \code{"profile"} profiles selected free structural coordinates.}
   \item{facet}{Optional facet name for covariance extraction.}
-  \item{parm}{Optional parameter names or indices selecting interval rows.}
+  \item{parm}{Optional parameter names or indices selecting interval rows.
+    Use row indices when a name matches multiple rows, as can happen when
+    facet levels contain colons.}
   \item{level}{A finite scalar confidence level strictly in \eqn{(0,1)}. Conflicting component selectors and unused interval arguments are rejected.}
   \item{...}{Additional fitted models for \code{anova()}; otherwise method-specific arguments.}
 }

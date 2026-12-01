@@ -3382,6 +3382,8 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
         out <- exp(out)
     dimnames(out) <- list(nms, pct_lbls)
     if (!is.null(parm)) {
+        if (is.character(parm) && any(parm %in% nms[duplicated(nms)]))
+            stop("Ambiguous parameter name(s) in `parm`; select rows by integer index when level labels contain ':'.", call. = FALSE)
         sel <- if (is.character(parm))
             match(parm, nms)
         else as.integer(parm)

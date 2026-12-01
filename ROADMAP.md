@@ -15,6 +15,8 @@ Version 0.4.0 changes some default calibrations, so the same script can give dif
 
 The release notes explain which analyses to refit and how to recover the earlier population and centering assumptions. The six-slope-family MML example in the calibration help uses a linked design with two levels per facet and five categories. [Release notes](NEWS.md) · [Calibration help](man/fit_mfrm.Rd)
 
+In 0.4.0, `fit_mfrm()` also accepts a named facet formula. For example, `~ Rater + Task + Rater:Group` estimates rater-specific group differences with the overall group effect fixed at zero. [Worked guide](vignettes/mfrmr-workflow.Rmd)
+
 **What still needs checking for 0.4.0?** When one rater scores several criteria on the same performance, even person-clustered intervals for rater differences can be too narrow or centered on an attenuated estimate. Short panels can inflate ordinary JML rater contrasts. The remaining work is to establish where these inferences are dependable, explain the trade-off between missed and false rater flags, document the source and scoring design of the field example, and verify the final package on Linux and Windows. The assessment guide explains how to interpret the current intervals and flags. [Assessment guide](vignettes/articles/mfrmr-assessment.Rmd)
 
 ## After 0.4.0
