@@ -254,24 +254,35 @@
 .mfrm_conditional_location_rank <- function(fit) {
   # Hold slopes and thresholds fixed. Project the exact facet-location design
   # off person contrasts, respecting anchors and custom facet constraints.
-  # Fix the common person origin: a population mean used only to choose an
-  # origin is not the same as linking distinct panels by distribution assumptions.
   enc <- fit$encoding
   alpha <- fit$alpha_obs
   design <- do.call(cbind, lapply(seq_along(enc$facets), function(f) {
     basis <- .mfrm_facet_basis(enc, f)
     enc$facet_signs[f] * basis[enc$facet_mat0[, f] + 1L, , drop = FALSE]
   }))
-  if (!ncol(design)) return(list(rank = 0L, columns = 0L))
+  conditioned <- identical(fit$method, "CML")
+  result <- list(rank = 0L, columns = ncol(design))
+  if (conditioned) result$conditioned_on_totals <- TRUE
+  if (!ncol(design)) return(result)
   if (!identical(enc$slope_formula, 1L)) design <- alpha * design
   person <- enc$person0 + 1L
+  if (conditioned) {
+    # Extreme totals have a single possible response pattern.
+    keep <- fit$person$ExtremeFlag[person] == 0L
+    if (!any(keep)) return(result)
+    person <- person[keep]
+    alpha <- alpha[keep]
+    design <- design[keep, , drop = FALSE]
+  }
   numerator <- rowsum(alpha * design, person, reorder = FALSE)
   denominator <- rowsum(alpha^2, person, reorder = FALSE)[, 1L]
   coefficients <- numerator / denominator
   projected <- design - alpha * coefficients[match(person, as.integer(rownames(coefficients))), , drop = FALSE]
-  projected <- rbind(projected, colMeans(coefficients) * sqrt(nrow(design)))
+  # Conditioning on each person's total removes the common origin as well.
+  if (!conditioned) projected <- rbind(projected, colMeans(coefficients) * sqrt(nrow(design)))
   singular <- svd(projected, nu = 0L, nv = 0L)$d
-  list(rank = sum(singular > 1e-10 * max(1, sqrt(sum(design^2)))), columns = ncol(design))
+  result$rank <- sum(singular > 1e-10 * max(1, sqrt(sum(design^2))))
+  result
 }
 
 .mfrm_readiness <- function(fit) {
@@ -286,7 +297,10 @@
   weights <- fit$encoding$weight
   if (any(!is.finite(weights) | weights != 1))
     reasons <- c(reasons, "nonunit_observation_weights_inference_unvalidated")
-  conditional_rank <- fit$conditional_location_rank %||% .mfrm_conditional_location_rank(fit)
+  conditional_rank <- fit$conditional_location_rank
+  if (is.null(conditional_rank) ||
+      (identical(fit$method, "CML") && !isTRUE(conditional_rank$conditioned_on_totals)))
+    conditional_rank <- .mfrm_conditional_location_rank(fit)
   if (conditional_rank$rank < conditional_rank$columns)
     reasons <- c(reasons, if (identical(fit$method, "MML")) "population_assumption_linked" else
       "conditional_location_rank_deficient")

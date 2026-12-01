@@ -1,0 +1,32 @@
+Original source archive SHA-256: 128bb2592f6e8f36e43901a4f347a8cd139b95d2570939125d238b506434a233
+Corrected source archive SHA-256: cf9981f70ca19472e8118b88f9a565b9135f4177e8b8b1fc1c2269b5a287782d
+
+Baseline MD5: running script, mfrmr.rdb, native binary
+[1] "62d3b90052692fd2e4474d02fa15299f" "2b27205af8984b3b24d771e7534af2cf"
+[3] "6a3e793dd553ef6e91a78593bc117cd0"
+CML replay MD5 and selected mode
+[1] "e413fae25091973bc53ea3b0a00679b9" "d0ea4fb21b166a488aab86ef00021c92"
+[3] "7069e35e49d4b4a75f9f2f6d6536d781" "CML"
+R version 4.6.1 (2026-06-24)
+Platform: aarch64-apple-darwin23
+Running under: macOS Golden Gate 27.2.1
+
+Matrix products: default
+BLAS:   /Library/Frameworks/R.framework/Versions/4.6/Resources/lib/libRblas.0.dylib
+LAPACK: /Library/Frameworks/R.framework/Versions/4.6/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1
+
+locale:
+[1] C.UTF-8/C.UTF-8/C.UTF-8/C/C.UTF-8/C.UTF-8
+
+time zone: Asia/Tokyo
+tzcode source: internal
+
+attached base packages:
+[1] stats     graphics  grDevices utils     datasets  methods   base
+
+other attached packages:
+[1] mfrmr_0.4.0
+
+loaded via a namespace (and not attached):
+[1] compiler_4.6.1 generics_0.1.4 cli_3.6.6      grid_4.6.1     rlang_1.3.0
+[1] "Mersenne-Twister" "Inversion"        "Rejection"

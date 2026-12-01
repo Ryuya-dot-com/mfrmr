@@ -199,6 +199,49 @@ The thinning results do not estimate coverage or a minimum required cell size.
 Rscript inst/validation/facet-formula-stress.R /path/to/installed/R/library validation-results/facet-formula
 ```
 
+### Do the rater-by-group contrasts in a facet formula reproduce across programs?
+
+In `~ Rater + Task + Rater:Group`, a rater's A-minus-B contrast is the
+difference in severity between the two groups, with the average difference
+across raters fixed at zero. The [replay](check-rater-group-formula.R) uses
+`example_bias` and its original 1–4 rubric. It fits an additive and an
+interaction RSM to the same ratings in each program. The external design
+encodes the constraints directly. Both group main effects are fixed at zero.
+Positive contrasts mean more severe scoring in group A.
+
+| Assignment | People / ratings | R01 scored in group B | CML contrast (SE) | MML contrast (SE) |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 48 / 384 | 12 people | −0.485 (0.300) | −0.590 (0.289) |
+| Reduced R01 overlap | 48 / 344 | 2 people | −0.811 (0.607) | −1.114 (0.496) |
+| Empty R01–B cell | 48 / 336 | 0 | Unidentified | −1.970 (0.965) |
+| Separate rater panels by group | 40 / 192 | 0 | Unidentified | Unidentified |
+
+On the original ratings, the three-degree-of-freedom test of the whole
+interaction gave a likelihood ratio of 4.526 (CML, p = .210) and 5.302
+(MML, p = .151). Across the two estimable CML comparisons with immer and
+three MML comparisons with TAM, all four rater contrasts agreed within
+0.000002 logits, their model SEs within 0.00000002 logits, and the likelihood
+ratios within 0.00000002. For CML the reference SE uses the full immer
+covariance. For MML the replay computes the joint observed-information matrix
+at TAM's optimum, including the population parameters, on its integration
+grid. [immer CML](https://search.r-project.org/CRAN/refmans/immer/html/immer_cml.html)
+· [TAM MML](https://search.r-project.org/CRAN/refmans/TAM/html/tam.mml.html)
+
+With the R01–B cell empty, the conditional likelihood identifies eight of the
+nine location parameters. MML can supply the missing contrast under a common
+normal ability distribution. Allowing separate group means makes the joint
+design rank deficient (10 of 11), and mfrmr rejects the fit. The assignment
+comparisons reuse the same observed scores. They illustrate sensitivity to
+missing links and population assumptions on this dataset. The
+[1,000-seed simulation](rater-inference/group-simulation.md#results) measures
+coverage, error rates and power on these assignments and documents the
+corrected CML rank check.
+
+Run `Rscript inst/validation/check-rater-group-formula.R` from the repository
+root with the formula-enabled mfrmr installed. The macOS arm64 replay used
+both 0.4.0 archives identified in the simulation, R 4.6.1, immer 1.5-13 and TAM
+4.3-25. The external fits run outside CRAN checks.
+
 ## Historical validation
 
 Other files record earlier development versions or research questions. Their

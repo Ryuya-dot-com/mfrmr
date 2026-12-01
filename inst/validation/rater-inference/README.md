@@ -1,5 +1,10 @@
 # Rater interval coverage and local cell screening
 
+For a named rater's group difference, the [unequal-panel study](group-simulation.md#results)
+reports interval coverage, false positives and power at 12, two and zero
+group-B examinees rated by R01. The studies below address person-by-rater
+local dependence and screening many cells.
+
 ## Design fixed before the production run
 
 Use the installed mfrmr 0.4.0 development version. The session records

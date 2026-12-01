@@ -24,3 +24,27 @@ test_that("faceted CML reproduces eRm conditional log likelihoods, contrasts and
     }
   }
 })
+
+test_that("CML rater-by-group inference needs informative within-person links", {
+  d <- load_mfrmr_data("example_bias")
+  target <- d$Rater == "R01" & d$Group == "B"
+  last <- sort(unique(d$Person[target]))[1L]
+  fit_panel <- function(dat) {
+    fit_mfrm(dat, "Person", c("Rater", "Criterion", "Group"), "Score", method = "CML",
+             dummy_facets = "Group", facet_interactions = list(c("Rater", "Group")),
+             rating_min = 1, rating_max = 4)
+  }
+  empty <- fit_panel(d[!target, ])
+  expect_equal(empty$conditional_location_rank$rank, 8L)
+  expect_equal(empty$conditional_location_rank$columns, 9L)
+  expect_error(confint(empty, component = "interactions"), "conditional_location_rank_deficient")
+
+  legacy <- empty
+  legacy$conditional_location_rank <- list(rank = 9L, columns = 9L)
+  expect_error(confint(legacy, component = "interactions"), "conditional_location_rank_deficient")
+
+  link <- d[!target | d$Person == last, ]
+  expect_equal(fit_panel(link)$conditional_location_rank$rank, 9L)
+  link$Score[link$Person == last] <- 1L
+  expect_equal(fit_panel(link)$conditional_location_rank$rank, 8L)
+})
