@@ -56,10 +56,10 @@ jobs:
         shell: bash
         run: |
           # A later package change must be built and checked from its own source.
-          source_commit=d48a3592c3112a5190cc41ff55c82350f956ca6b
+          source_commit=2b8b30e180ca01446ea2b7bdd201eaf608149462
           if git diff --quiet "$source_commit" HEAD -- . ':(exclude).github' ':(exclude).gitignore' ':(exclude)inst/validation'; then
             archive=.github/check-archives/mfrmr_0.4.0.tar.gz
-            echo "128bb2592f6e8f36e43901a4f347a8cd139b95d2570939125d238b506434a233  $archive" | sha256sum -c -
+            echo "cf9981f70ca19472e8118b88f9a565b9135f4177e8b8b1fc1c2269b5a287782d  $archive" | sha256sum -c -
             echo "archive=$archive" >> "$GITHUB_OUTPUT"
           fi
 
