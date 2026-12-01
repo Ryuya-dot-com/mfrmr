@@ -34,6 +34,13 @@ facet and five categories. [Release
 notes](https://ryuya-dot-com.github.io/mfrmr/NEWS.md) · [Calibration
 help](https://ryuya-dot-com.github.io/mfrmr/man/fit_mfrm.Rd)
 
+In 0.4.0,
+[`fit_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md)
+also accepts a named facet formula. For example,
+`~ Rater + Task + Rater:Group` estimates rater-specific group
+differences with the overall group effect fixed at zero. [Worked
+guide](https://ryuya-dot-com.github.io/mfrmr/vignettes/mfrmr-workflow.Rmd)
+
 **What still needs checking for 0.4.0?** When one rater scores several
 criteria on the same performance, even person-clustered intervals for
 rater differences can be too narrow or centered on an attenuated

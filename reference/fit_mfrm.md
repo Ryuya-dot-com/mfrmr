@@ -24,7 +24,7 @@ fit_mfrm(
   population_formula = NULL, person_data = NULL, facet_interactions = NULL,
   step_constraints = NULL, category_support = NULL, facet_formulas = NULL,
   facet_data = NULL, person_score = c("auto", "EAP", "WLE"),
-  warn_connectivity = TRUE, spec = NULL, control = list(), ...)
+  warn_connectivity = TRUE, spec = NULL, control = list(), ..., formula = NULL)
 ```
 
 ## Arguments
@@ -39,6 +39,22 @@ fit_mfrm(
 
   Character string naming the person (examinee/target) identifier
   column.
+
+- formula:
+
+  Optional named argument for a one-sided facet design. Use column names
+  as categorical facets, `+` for main effects and `:` for two-way
+  interactions. For example, `~ Rater + Task + Rater:Group` estimates
+  rater severity, task difficulty and rater-specific departures by
+  group. The interaction sums to zero over each margin; the Group main
+  effect is fixed at zero. Include `+ Group` for a group main effect in
+  the rating model. Use `population_formula` for group differences in
+  the ability mean under MML. Supply `person` and `score` separately.
+  The formula replaces `facets`, `facet_interactions` and
+  `dummy_facets`. Main-effect facets retain their listed order, followed
+  by interaction-only facets. Set `step_facet` in PCM and `step_facet`
+  and `slope_facet` in GMFRM to select their owners explicitly. The
+  formula adds no intercept.
 
 - facets:
 
@@ -466,7 +482,7 @@ ratings <- load_mfrmr_data("example_core")
 fit_rsm <- fit_mfrm(
   ratings,
   person = "Person",
-  facets = c("Rater", "Criterion"),
+  formula = ~ Rater + Criterion,
   score = "Score",
   model = "RSM",
   method = "MML",

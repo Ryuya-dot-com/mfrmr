@@ -58,7 +58,7 @@
 <span>  population_formula <span class="op">=</span> <span class="cn">NULL</span>, person_data <span class="op">=</span> <span class="cn">NULL</span>, facet_interactions <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  step_constraints <span class="op">=</span> <span class="cn">NULL</span>, category_support <span class="op">=</span> <span class="cn">NULL</span>, facet_formulas <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  facet_data <span class="op">=</span> <span class="cn">NULL</span>, person_score <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auto"</span>, <span class="st">"EAP"</span>, <span class="st">"WLE"</span><span class="op">)</span>,</span>
-<span>  warn_connectivity <span class="op">=</span> <span class="cn">TRUE</span>, spec <span class="op">=</span> <span class="cn">NULL</span>, control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
+<span>  warn_connectivity <span class="op">=</span> <span class="cn">TRUE</span>, spec <span class="op">=</span> <span class="cn">NULL</span>, control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>, <span class="va">...</span>, formula <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -69,6 +69,21 @@
 
   <dt id="arg-person">person<a class="anchor" aria-label="anchor" href="#arg-person"></a></dt>
 <dd><p>Character string naming the person (examinee/target) identifier column.</p></dd>
+
+  <dt id="arg-formula">formula<a class="anchor" aria-label="anchor" href="#arg-formula"></a></dt>
+<dd><p>Optional named argument for a one-sided facet design. Use column
+    names as categorical facets, <code>+</code> for main effects and <code>:</code> for
+    two-way interactions. For example, <code>~ Rater + Task + Rater:Group</code>
+    estimates rater severity, task difficulty and rater-specific departures by
+    group. The interaction sums to zero over each margin; the Group main effect
+    is fixed at zero. Include <code>+ Group</code> for a group main effect in the
+    rating model. Use <code>population_formula</code> for group differences in the
+    ability mean under MML. Supply <code>person</code> and <code>score</code> separately.
+    The formula replaces <code>facets</code>, <code>facet_interactions</code> and
+    <code>dummy_facets</code>. Main-effect facets retain their listed order, followed
+    by interaction-only facets. Set <code>step_facet</code> in PCM and
+    <code>step_facet</code> and <code>slope_facet</code> in GMFRM to select their owners
+    explicitly. The formula adds no intercept.</p></dd>
 
   <dt id="arg-facets">facets<a class="anchor" aria-label="anchor" href="#arg-facets"></a></dt>
 <dd><p>Character vector naming one or more non-person facet columns (e.g., <code>c("Rater", "Criterion")</code>). By default, non-person facets carry negative sign (<code>Sign = -1</code>) so larger logit estimates represent higher rater severity or higher task/criterion difficulty.</p></dd>
@@ -305,7 +320,7 @@ Bayesian estimation using Hamiltonian Monte Carlo. <em>Behaviormetrika, 47</em>,
 <span class="r-in"><span><span class="va">fit_rsm</span> <span class="op">&lt;-</span> <span class="fu">fit_mfrm</span><span class="op">(</span></span></span>
 <span class="r-in"><span>  <span class="va">ratings</span>,</span></span>
 <span class="r-in"><span>  person <span class="op">=</span> <span class="st">"Person"</span>,</span></span>
-<span class="r-in"><span>  facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  formula <span class="op">=</span> <span class="op">~</span> <span class="va">Rater</span> <span class="op">+</span> <span class="va">Criterion</span>,</span></span>
 <span class="r-in"><span>  score <span class="op">=</span> <span class="st">"Score"</span>,</span></span>
 <span class="r-in"><span>  model <span class="op">=</span> <span class="st">"RSM"</span>,</span></span>
 <span class="r-in"><span>  method <span class="op">=</span> <span class="st">"MML"</span>,</span></span>

@@ -39,7 +39,7 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="logo.png" class="logo" alt=""><h1>mfrmr roadmap</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/d930681740521a6c15ce02f7ce8d71b840675fd4/ROADMAP.md" class="external-link"><code>ROADMAP.md</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/78654f162e6831caa773325cb5cb9c5fc2270fcf/ROADMAP.md" class="external-link"><code>ROADMAP.md</code></a></small>
     </div>
 
 <div id="mfrmr-roadmap" class="section level1">
@@ -54,6 +54,7 @@
 <li>In GMFRM, anchors, the person distribution or slope constraints identify the scale. Linking carries the baseline slope and rubric settings to the next wave. A convergence or readiness flag describes the fitted solution. Different starting slopes can lead to distinct local maxima on the same ratings.</li>
 <li>Model comparisons check that likelihoods are comparable. For MML, BIC counts independent people. Batch fits and reports trace the ratings used back to input rows.</li>
 </ul><p>The release notes explain which analyses to refit and how to recover the earlier population and centering assumptions. The six-slope-family MML example in the calibration help uses a linked design with two levels per facet and five categories. <a href="NEWS.html">Release notes</a> · <a href="man/fit_mfrm.Rd">Calibration help</a></p>
+<p>In 0.4.0, <code><a href="reference/fit_mfrm.html">fit_mfrm()</a></code> also accepts a named facet formula. For example, <code>~ Rater + Task + Rater:Group</code> estimates rater-specific group differences with the overall group effect fixed at zero. <a href="vignettes/mfrmr-workflow.Rmd">Worked guide</a></p>
 <p><strong>What still needs checking for 0.4.0?</strong> When one rater scores several criteria on the same performance, even person-clustered intervals for rater differences can be too narrow or centered on an attenuated estimate. Short panels can inflate ordinary JML rater contrasts. The remaining work is to establish where these inferences are dependable, explain the trade-off between missed and false rater flags, document the source and scoring design of the field example, and verify the final package on Linux and Windows. The assessment guide explains how to interpret the current intervals and flags. <a href="vignettes/articles/mfrmr-assessment.Rmd">Assessment guide</a></p>
 </div>
 <div class="section level2">

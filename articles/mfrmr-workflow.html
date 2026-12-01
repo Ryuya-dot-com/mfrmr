@@ -69,7 +69,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>Fast Many-Facet Measurement and Scoring with mfrmr</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/d930681740521a6c15ce02f7ce8d71b840675fd4/vignettes/mfrmr-workflow.Rmd" class="external-link"><code>vignettes/mfrmr-workflow.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/78654f162e6831caa773325cb5cb9c5fc2270fcf/vignettes/mfrmr-workflow.Rmd" class="external-link"><code>vignettes/mfrmr-workflow.Rmd</code></a></small>
       <div class="d-none name"><code>mfrmr-workflow.Rmd</code></div>
     </div>
 
@@ -218,11 +218,22 @@ These common settings make their nested likelihood comparisons
 interpretable. <code>person_score = "WLE"</code> chooses Warm’s score
 for reporting persons; it does not change the MML calibration
 likelihood.</p>
+<p>In <code><a href="../reference/fit_mfrm.html">fit_mfrm()</a></code>,
+<code>formula = ~ Rater + Criterion</code> specifies the two facet main
+effects. With a group column,
+<code>~ Rater + Criterion + Rater:Group</code> asks whether individual
+raters are relatively more severe in one group than in another. The
+group main effect is fixed at zero. The summary shows this constraint. A
+rater who scored only one group provides no within-rater comparison of
+groups. Check <code>fit$interactions$ObsCount</code> for the number of
+ratings behind each cell. An empty cell can still have an estimate
+because the model constrains the interaction to sum to zero over each
+margin.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_rsm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span></span>
 <span>  <span class="va">ratings</span>,</span>
 <span>  person <span class="op">=</span> <span class="st">"Person"</span>,</span>
-<span>  facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>,</span>
+<span>  formula <span class="op">=</span> <span class="op">~</span> <span class="va">Rater</span> <span class="op">+</span> <span class="va">Criterion</span>,</span>
 <span>  score <span class="op">=</span> <span class="st">"Score"</span>,</span>
 <span>  model <span class="op">=</span> <span class="st">"RSM"</span>,</span>
 <span>  method <span class="op">=</span> <span class="st">"MML"</span>,</span>
@@ -234,7 +245,7 @@ likelihood.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">fit_rsm</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Many-Facet Measurement Fit [MML / RSM | Score: WLE]</span></span>
 <span><span class="co">#&gt;   Ratings: 768 | Persons: 48 | Free par: 8 | Connected: YES (1 subset)</span></span>
-<span><span class="co">#&gt;   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0450 s) | LogLik = -900.0289 | AIC = 1816.06</span></span>
+<span><span class="co">#&gt;   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0280 s) | LogLik = -900.0289 | AIC = 1816.06</span></span>
 <span><span class="co">#&gt;   Inference: ready  </span></span>
 <span><span class="co">#&gt;   Model SE assumes conditionally independent ratings. For dependence within persons, compare person-clustered sandwich SEs for calibration parameters. </span></span>
 <span><span class="co">#&gt;   Population SD = 1.0000 | EAP Reliability = 0.8980</span></span>

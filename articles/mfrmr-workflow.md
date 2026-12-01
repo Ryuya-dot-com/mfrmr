@@ -156,12 +156,24 @@ their nested likelihood comparisons interpretable.
 `person_score = "WLE"` chooses Warm’s score for reporting persons; it
 does not change the MML calibration likelihood.
 
+In
+[`fit_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md),
+`formula = ~ Rater + Criterion` specifies the two facet main effects.
+With a group column, `~ Rater + Criterion + Rater:Group` asks whether
+individual raters are relatively more severe in one group than in
+another. The group main effect is fixed at zero. The summary shows this
+constraint. A rater who scored only one group provides no within-rater
+comparison of groups. Check `fit$interactions$ObsCount` for the number
+of ratings behind each cell. An empty cell can still have an estimate
+because the model constrains the interaction to sum to zero over each
+margin.
+
 ``` r
 
 fit_rsm <- fit_mfrm(
   ratings,
   person = "Person",
-  facets = c("Rater", "Criterion"),
+  formula = ~ Rater + Criterion,
   score = "Score",
   model = "RSM",
   method = "MML",
@@ -173,7 +185,7 @@ fit_rsm <- fit_mfrm(
 print(fit_rsm)
 #> Many-Facet Measurement Fit [MML / RSM | Score: WLE]
 #>   Ratings: 768 | Persons: 48 | Free par: 8 | Connected: YES (1 subset)
-#>   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0450 s) | LogLik = -900.0289 | AIC = 1816.06
+#>   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0280 s) | LogLik = -900.0289 | AIC = 1816.06
 #>   Inference: ready  
 #>   Model SE assumes conditionally independent ratings. For dependence within persons, compare person-clustered sandwich SEs for calibration parameters. 
 #>   Population SD = 1.0000 | EAP Reliability = 0.8980

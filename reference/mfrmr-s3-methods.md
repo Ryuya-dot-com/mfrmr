@@ -99,7 +99,9 @@ confint(object, parm = NULL, level = 0.95, ...)
 
 - parm:
 
-  Optional parameter names or indices selecting interval rows.
+  Optional parameter names or indices selecting interval rows. Use row
+  indices when a name matches multiple rows, as can happen when facet
+  levels contain colons.
 
 - level:
 
