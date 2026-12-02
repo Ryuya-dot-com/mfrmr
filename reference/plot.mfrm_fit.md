@@ -14,22 +14,25 @@ footnotes are omitted by default and stored in `attr(p, "mfrm_notes")`.
 # S3 method for class 'mfrm_bias'
 plot(
   x, type = c("forest", "pairwise"), top_n = 20L,
-  palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...)
+  palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...,
+  show_notes = FALSE)
 
 # S3 method for class 'mfrm_diagnostics'
 plot(
   x, facet = NULL, palette = c("okabe_ito", "viridis", "monochrome"),
-  base_size = 11, ..., type = c("pathway", "residual_pca", "fit_sensitivity"))
+  base_size = 11, ..., type = c("pathway", "residual_pca", "fit_sensitivity"),
+  show_notes = FALSE)
 
 # S3 method for class 'mfrm_dff'
 plot(
   x, top_n = 25L, palette = c("okabe_ito", "viridis", "monochrome"),
-  base_size = 11, ...)
+  base_size = 11, ..., show_notes = FALSE)
 
 # S3 method for class 'mfrm_drift'
 plot(
   x, type = c("trajectory", "contrasts"),
-  palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...)
+  palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...,
+  show_notes = FALSE)
 
 # S3 method for class 'mfrm_fit'
 plot(
@@ -38,21 +41,25 @@ plot(
     "raters", "person_fit", "residual_qq", "slopes", "qc",
     "fit_sensitivity", "cut_sensitivity"),
   palette = c("okabe_ito", "viridis", "monochrome"), facet = NULL,
-  base_size = 11, ..., fit_statistic = c("infit", "outfit", "both"), interactive = FALSE)
+  base_size = 11, ..., fit_statistic = c("infit", "outfit", "both"),
+  interactive = FALSE, show_notes = FALSE)
 
 # S3 method for class 'mfrm_gtheory'
 plot(
   x, type = NULL,
-  palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...)
+  palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...,
+  show_notes = FALSE)
 
 # S3 method for class 'mfrm_information'
 plot(
   x, type = c("information", "ccc"),
-  palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...)
+  palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...,
+  show_notes = FALSE)
 
 # S3 method for class 'mfrm_multivariate_d_study'
 plot(
-  x, palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...)
+  x, palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...,
+  show_notes = FALSE)
 ```
 
 ## Arguments
@@ -62,6 +69,11 @@ plot(
   For fits, return a Plotly widget for Wright maps, category curves,
   raters, pathways or fit sensitivity. Requires the optional plotly
   package. The widget includes the plot notes.
+
+- show_notes :
+
+  Logical; if `TRUE`, renders the diagnostic and interpretation notes
+  stored in `attr(p, "mfrm_notes")` directly as a figure caption.
 
 - fit_statistic :
 

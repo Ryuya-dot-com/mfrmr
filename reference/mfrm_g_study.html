@@ -90,10 +90,10 @@
 <dd><p>Alias for <code>scores</code> in univariate designs.</p></dd>
 
   <dt id="arg-weights">weights<a class="anchor" aria-label="anchor" href="#arg-weights"></a></dt>
-<dd><p>Optional nonnegative composite weights matching <code>scores</code>. Weights are used as supplied: <code>c(1, 1)</code> forms a sum, while <code>c(.5, .5)</code> forms an average. Named weights are matched to score names; unnamed weights follow score order. The default is an equal-weight average. Requires explicit <code>method = "urgenova"</code>; weights never change the selected estimator. For ANOVA or MINQUE(0), supply composite weights to <code><a href="mfrm_d_study.html">mfrm_d_study()</a></code> after fitting the separate scores.</p></dd>
+<dd><p>Optional composite weights matching <code>scores</code> (accepted across <code>"anova"</code>, <code>"minque0"</code>, and <code>"urgenova"</code>, and never overriding the selected <code>method</code>). Weights are used as supplied: <code>c(1, 1)</code> forms a sum, while <code>c(.5, .5)</code> forms an average. For multi-score <code>"anova"</code> or <code>"minque0"</code>, name every score in the vector or matrix rows (e.g., <code>c(Content = 0.6, Organization = 0.4)</code>); for <code>"urgenova"</code>, weights must be nonnegative with positive sum. Composite weights can also be supplied or overridden in <code><a href="mfrm_d_study.html">mfrm_d_study</a></code>.</p></dd>
 
   <dt id="arg-d-study-grid">d_study_grid<a class="anchor" aria-label="anchor" href="#arg-d-study-grid"></a></dt>
-<dd><p>Optional candidate D-Study design grid <code>data.frame</code>, with one column per facet and positive integer counts only. Nested-facet counts are per parent level.</p></dd>
+<dd><p>Optional candidate D-Study design grid <code>data.frame</code> (or named list), accepting either singular facet names (<code>Rater</code>, <code>Criterion</code>), plural names (<code>Raters</code>, <code>Tasks</code>, <code>Criteria</code>), or <code>n_&lt;facet&gt;</code> with positive integer counts. Nested-facet counts are per parent level.</p></dd>
 
   <dt id="arg-truncate-negative">truncate_negative<a class="anchor" aria-label="anchor" href="#arg-truncate-negative"></a></dt>
 <dd><p>Logical; whether to clamp negative variance estimates at zero.</p></dd>

@@ -88,20 +88,27 @@ When `_R_CHECK_LIMIT_CORES_` requests a core limit, native worker counts
 are capped at two. The default remains one worker.
 
 Split-likelihood tests support unified, unpenalized RSM/PCM calibrations
-without anchors, custom facet/step constraints, interactions or
-restricted category support. Unsupported specifications are rejected
-rather than dropped. Facet signs and integration/optimizer controls are
-retained; observation weights are retained for `method = "mml_lrt"`,
-whereas `method = "cml_lrt"` requires unit observation weights on
-retained ratings. The selected test method determines the refitting
-estimator. With `method = "mml_lrt"`, both models are refitted by MML
-even if the supplied calibration was estimated by JML. MML refits retain
-source population covariates and add person-level group impact when
-linearly independent; a fixed-normal source is explicitly extended to an
-estimated population. Both the baseline and split models use this same
-population design. A group varying within person cannot be a
-person-level impact covariate. CML tests condition on person totals and
-do not use a population distribution.
+without anchors, custom facet/step constraints, non-Person
+`noncenter_facet`, interactions or restricted category support.
+Unsupported specifications are rejected rather than dropped; use
+`method = "raju_welch"` to test DFF on the fixed calibration (preserving
+`noncenter_facet`, anchors, or GMFRM scales), or `method = "mh"` /
+`"logistic"` for observed-score screening. Across all methods,
+`Contrast` is oriented as `Focal - Reference` on the target facet's
+measure scale (for default `Sign = -1`, positive `Contrast` indicates
+higher severity or difficulty against the focal group). Facet signs and
+integration/optimizer controls are retained; observation weights are
+retained for `method = "mml_lrt"`, whereas `method = "cml_lrt"` requires
+unit observation weights on retained ratings. The selected test method
+determines the refitting estimator. With `method = "mml_lrt"`, both
+models are refitted by MML even if the supplied calibration was
+estimated by JML. MML refits retain source population covariates and add
+person-level group impact when linearly independent; a fixed-normal
+source is explicitly extended to an estimated population. Both the
+baseline and split models use this same population design. A group
+varying within person cannot be a person-level impact covariate. CML
+tests condition on person totals and do not use a population
+distribution.
 
 The MML likelihood-ratio statistic is checked across two quadrature
 orders (the source calibration's validated order pair when automatic
@@ -156,6 +163,7 @@ dff <- analyze_dff(fit, facet = "Criterion", group = "Group", data = ratings,
 summary(dff)
 #> Differential Facet Functioning Summary [raju_welch | Facet: Criterion | Group: Group (A vs B)]
 #>   Elements tested: 4 | Unavailable: 0 | Flagged (pAdj < 0.05): 2 | Max |Contrast|: 0.9061
+#>   Sign convention: Contrast = Focal (B) - Reference (A) (positive = stricter/harder for Focal, i.e., lower expected scores). 
 #> 
 #>      Facet        Level ReferenceGroup FocalGroup ObsRef ObsFocal  EstRef
 #>  Criterion     Accuracy              A          B     48       48  0.1736

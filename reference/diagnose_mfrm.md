@@ -13,7 +13,7 @@ diagnose_mfrm(
   fit,
   residual_pca = c("none", "overall", "facet", "both"),
   pca_max_factors = 10L,
-  mnsq_range = c(0.5, 1.5),
+  mnsq_range = c(0.7, 1.3),
   fit_method = c("auto", "posterior", "plugin"))
 ```
 
@@ -37,14 +37,21 @@ diagnose_mfrm(
 - mnsq_range:
 
   Acceptable `MnSq` interval for `summary()$flagged_elements` (default
-  `c(0.50, 1.50)`).
+  `c(0.70, 1.30)`, matching
+  [`step_mfrm_diagnose`](https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_diagnose.md)
+  and
+  [`plot.mfrm_fit`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.md);
+  use `c(0.50, 1.50)` for wider general-purpose screening).
 
 - fit_method:
 
   Fit-statistic basis for element flagging: `"auto"`
-  (posterior-integrated `PostInfit`/`PostOutfit` for `MML`, plug-in
-  `Infit`/`Outfit` otherwise), `"posterior"`, or `"plugin"`. Both sets
-  of columns are retained in `measures`.
+  (posterior-integrated `PostInfitMnSq`/`PostOutfitMnSq` for `MML`,
+  plug-in `InfitMnSq`/`OutfitMnSq` otherwise), `"posterior"`, or
+  `"plugin"`. Both sets of columns are retained in `measures`. Under
+  `MML`, report `PostInfitMnSq` (matching `TAM::msq.itemfit`) to account
+  for ability uncertainty, or `InfitMnSq` when comparing directly
+  against point-estimate JML/FACETS conventions.
 
 ## Value
 
@@ -52,9 +59,9 @@ An S3 diagnostic bundle of class `"mfrm_diagnostics"` containing
 `reliability` (per-facet `ModelReliability`, `RealReliability`,
 `ModelSeparation`, `RealSeparation`, `Strata`, and `HomogeneityChiSq`),
 `measures` (element-level `Estimate`, `ModelSE`, `RealSE`, `FairM`,
-plug-in `Infit`/`InfitZSTD`/`Outfit`/`OutfitZSTD`, and MML
+plug-in `InfitMnSq`/`InfitZSTD`/`OutfitMnSq`/`OutfitZSTD`, and MML
 posterior-integrated
-`PostInfit`/`PostInfitZSTD`/`PostOutfit`/`PostOutfitZSTD`), and
+`PostInfitMnSq`/`PostInfitZSTD`/`PostOutfitMnSq`/`PostOutfitZSTD`), and
 `unexpected` (flagged rating rows sorted by `|StdResidual|`).
 
 ## See also
@@ -124,7 +131,7 @@ head(diag$unexpected, 5)
 summary(diag)
 #> Many-Facet Diagnostics Summary
 #>   Numerical inference: ready  
-#>   Connected: YES (1 subset) | Unexpected responses: 6 | Misfit-flagged elements (posterior [0.50, 1.50]): 0
+#>   Connected: YES (1 subset) | Unexpected responses: 6 | Misfit-flagged elements (posterior [0.70, 1.30]): 0
 #> 
 #>      Facet  N                     ReliabilityBasis ModelReliability
 #>     Person 48 EAP posterior variance decomposition            0.730

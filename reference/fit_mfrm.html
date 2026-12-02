@@ -55,9 +55,11 @@
 <span>  method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"MML"</span>, <span class="st">"JML"</span>, <span class="st">"JMLE"</span>, <span class="st">"JML_jeffreys"</span>, <span class="st">"CML"</span><span class="op">)</span>,</span>
 <span>  step_facet <span class="op">=</span> <span class="cn">NULL</span>, slope_facet <span class="op">=</span> <span class="cn">NULL</span>, rating_min <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  rating_max <span class="op">=</span> <span class="cn">NULL</span>, weight <span class="op">=</span> <span class="cn">NULL</span>, anchors <span class="op">=</span> <span class="cn">NULL</span>, group_anchors <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  population_formula <span class="op">=</span> <span class="cn">NULL</span>, person_data <span class="op">=</span> <span class="cn">NULL</span>, facet_interactions <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  step_constraints <span class="op">=</span> <span class="cn">NULL</span>, category_support <span class="op">=</span> <span class="cn">NULL</span>, facet_formulas <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  facet_data <span class="op">=</span> <span class="cn">NULL</span>, person_score <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auto"</span>, <span class="st">"EAP"</span>, <span class="st">"WLE"</span><span class="op">)</span>,</span>
+<span>  population_formula <span class="op">=</span> <span class="cn">NULL</span>, person_data <span class="op">=</span> <span class="cn">NULL</span>, population_sd <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  facet_interactions <span class="op">=</span> <span class="cn">NULL</span>, step_constraints <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  category_support <span class="op">=</span> <span class="cn">NULL</span>, category_policy <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  facet_formulas <span class="op">=</span> <span class="cn">NULL</span>, facet_data <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  person_score <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auto"</span>, <span class="st">"EAP"</span>, <span class="st">"WLE"</span><span class="op">)</span>,</span>
 <span>  warn_connectivity <span class="op">=</span> <span class="cn">TRUE</span>, spec <span class="op">=</span> <span class="cn">NULL</span>, control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>, <span class="va">...</span>, formula <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -123,7 +125,10 @@
 <dd><p>Optional one-sided latent-regression formula (e.g., <code>~ Group</code>) for person ability means under <code>method = "MML"</code>. With centered RSM/PCM facets the default estimates a common normal mean and variance, equivalent to <code>~ 1</code>. If a noncentered facet can absorb the common location, its location sets the mean to zero. Specify <code>~ 0</code> to estimate only the variance. With no formula, <code>spec = list(population_sd = 1)</code> reproduces the earlier fixed standard-normal fit. A positive <code>population_sd</code> without a formula fixes a zero-mean normal distribution. With a formula it holds the SD fixed while estimating the identifiable mean coefficients. For example, <code>population_formula = ~ 1, population_sd = 0.5</code> estimates a common mean at SD 0.5.</p></dd>
 
   <dt id="arg-person-data">person_data<a class="anchor" aria-label="anchor" href="#arg-person-data"></a></dt>
-<dd><p>Optional <code>data.frame</code> of person-level covariates with one row per person ID when <code>population_formula</code> is supplied.</p></dd>
+<dd><p>Optional <code>data.frame</code> of person-level covariates with one row per person ID when <code>population_formula</code> is supplied. Missing or non-finite values in referenced covariates are rejected before estimation with a list of affected person IDs.</p></dd>
+
+  <dt id="arg-population-sd">population_sd<a class="anchor" aria-label="anchor" href="#arg-population-sd"></a></dt>
+<dd><p>Optional positive scalar fixing the person ability standard deviation (in logits) under <code>method = "MML"</code>. With <code>population_formula = NULL</code>, <code>population_sd = 1</code> fixes a standard normal \(N(0, 1)\) distribution (matching <code>mfrmr</code> 0.3.2 and <code>TAM</code> defaults). With a <code>population_formula</code> (e.g., <code>population_formula = ~ 1, population_sd = 0.5</code>), the mean coefficients are estimated conditional on that SD.</p></dd>
 
   <dt id="arg-facet-interactions">facet_interactions<a class="anchor" aria-label="anchor" href="#arg-facet-interactions"></a></dt>
 <dd><p>Optional list of length-2 character vectors (e.g., <code>list(c("Rater", "Criterion"))</code>) estimating sum-to-zero 2-way interaction terms jointly with main effects.</p></dd>
@@ -133,6 +138,9 @@
 
   <dt id="arg-category-support">category_support<a class="anchor" aria-label="anchor" href="#arg-category-support"></a></dt>
 <dd><p>Optional <code>data.frame</code> with columns <code>Level</code>, <code>Min</code>, and <code>Max</code> declaring inclusive per-level category bounds on the original rubric scale for mixed binary/polytomous rubrics.</p></dd>
+
+  <dt id="arg-category-policy">category_policy<a class="anchor" aria-label="anchor" href="#arg-category-policy"></a></dt>
+<dd><p>Optional character string matching <code><a href="describe_mfrm_data.html">describe_mfrm_data</a></code>: <code>"preserve"</code> (default when <code>NULL</code>) retains integer rubric spacing across unobserved intermediate scores. <code>"collapse"</code> is rejected in <code>fit_mfrm()</code> so empty rubric categories are never merged silently.</p></dd>
 
   <dt id="arg-facet-formulas">facet_formulas<a class="anchor" aria-label="anchor" href="#arg-facet-formulas"></a></dt>
 <dd><p>Optional named list of one-sided covariate formulas (e.g., <code>list(Rater = ~ Experience)</code>) decomposing facet locations via explanatory linear predictors.</p></dd>
@@ -188,10 +196,26 @@ A fixed-population GMFRM MML fit reports when both the cohort mean and
 all facet origins are constrained. To allow an unanchored facet to carry
 a common location shift, specify it in <code>noncenter_facet</code>.
 Empirical Bayes postprocessing adds <code>ShrunkEstimate</code> and <code>ShrunkSE</code> (a plug-in posterior SD) alongside the likelihood calibration. Predictions, fair averages, diagnostics, likelihoods and intervals use that original calibration.</p>
-<p>Use the named main arguments for the data and model, <code>spec</code> for
-advanced model assumptions, and <code>control</code> for numerical settings.
-Additional named arguments in <code>...</code> are retained for compatibility;
-do not specify the same setting in both places.</p>
+<p>Use the named top-level arguments for common data and model choices (including
+<code>population_sd</code> and <code>formula</code>), <code>spec = list(...)</code> for advanced
+identification settings (such as <code>noncenter_facet</code>, <code>positive_facets</code>,
+or <code>gpcm_mml_identification</code>), and <code>control = list(...)</code> for numerical
+and optimizer settings (such as <code>quad_points</code>, <code>mml_integration</code>, or
+<code>maxit</code>). Passing a <code>spec</code> or <code>control</code> entry directly via
+<code>...</code> is accepted as an interactive shorthand; do not supply the same
+setting in two places.</p>
+<p>Standard-error columns serve distinct purposes: <code>ModelSE</code> is the
+model-based inverse-information SE under conditional independence (and for MML
+<code>EAP</code> person scores in <code>fit$person$ModelSE</code>, the posterior SD
+conditional on the calibration); <code>RealSE</code> multiplies <code>ModelSE</code> by
+\(\max(1, \sqrt{\mathrm{InfitMnSq}})\) as a descriptive misfit inflation;
+<code>SandwichSE</code> (MML structural tables) is a person-clustered Huber-White SE
+robust to within-person dependence; and <code>WLE_SE</code> is Warm's conditional
+ability SE at each person's <code>WLE</code>. Note: <code>as.data.frame(fit)</code> returns
+non-person facets by default; use <code>as.data.frame(fit, component = "person")</code>
+or <code>fit$person</code> for person estimates. When converting R help pages to plain
+text programmatically, set <code>tools::Rd2txt_options(underline_titles = FALSE)</code>
+so terminal title-underline escapes do not strip underscores from argument names.</p>
 <p>Non-unit observation weights leave point estimates available but withhold
 inferential reporting because the supported weight interpretation has not
 been validated. CML requires unit weights on retained ratings and rejects

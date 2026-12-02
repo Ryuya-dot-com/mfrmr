@@ -69,7 +69,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>From FACETS output to a first rating assessment in R</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/b002309e81c189ab9007c0312d2c3c6a008a6049/vignettes/articles/mfrmr-assessment.Rmd" class="external-link"><code>vignettes/articles/mfrmr-assessment.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/a0b10d2b4d836f382312bcc0ad9f5295d29f09a7/vignettes/articles/mfrmr-assessment.Rmd" class="external-link"><code>vignettes/articles/mfrmr-assessment.Rmd</code></a></small>
       <div class="d-none name"><code>mfrmr-assessment.Rmd</code></div>
     </div>
 
@@ -651,18 +651,20 @@ both models.</p>
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">common</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mfrm_workflow.html">mfrm_workflow</a></span><span class="op">(</span><span class="va">ratings</span>, <span class="st">"Person"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, <span class="st">"Score"</span><span class="op">)</span></span>
 <span><span class="va">rsm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/step_mfrm_measure.html">step_mfrm_measure</a></span><span class="op">(</span><span class="va">common</span>, population_sd <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Person population fixed at mean 0 and SD 1. Calibration intervals are</span></span>
-<span><span class="co">#&gt; conditional on these values. A population variance interval is unavailable.</span></span>
+<span><span class="co">#&gt; Warning: Specification note (not an error): Person population fixed at mean 0</span></span>
+<span><span class="co">#&gt; and SD 1. Calibration intervals are conditional on these values. A population</span></span>
+<span><span class="co">#&gt; variance interval is unavailable.</span></span>
 <span><span class="va">pcm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/step_mfrm_measure.html">step_mfrm_measure</a></span><span class="op">(</span><span class="va">common</span>, model <span class="op">=</span> <span class="st">"PCM"</span>, step_facet <span class="op">=</span> <span class="st">"Criterion"</span>, population_sd <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Person population fixed at mean 0 and SD 1. Calibration intervals are</span></span>
-<span><span class="co">#&gt; conditional on these values. A population variance interval is unavailable.</span></span>
+<span><span class="co">#&gt; Warning: Specification note (not an error): Person population fixed at mean 0</span></span>
+<span><span class="co">#&gt; and SD 1. Calibration intervals are conditional on these values. A population</span></span>
+<span><span class="co">#&gt; variance interval is unavailable.</span></span>
 <span><span class="va">gpcm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/step_mfrm_measure.html">step_mfrm_measure</a></span><span class="op">(</span><span class="va">common</span>, model <span class="op">=</span> <span class="st">"GPCM"</span>, step_facet <span class="op">=</span> <span class="st">"Criterion"</span>,</span>
 <span>                          slope_facet <span class="op">=</span> <span class="st">"Rater"</span>, gpcm_mml_identification <span class="op">=</span> <span class="st">"fixed_standard_normal"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Person population fixed at mean 0 and SD 1. Calibration intervals are</span></span>
-<span><span class="co">#&gt; conditional on these values. A population variance interval is unavailable. The</span></span>
-<span><span class="co">#&gt; facet origins are also constrained. The fixed cohort mean restricts the</span></span>
-<span><span class="co">#&gt; calibration. To allow an overall location shift under a fixed population,</span></span>
-<span><span class="co">#&gt; specify a free unanchored facet with noncenter_facet.</span></span>
+<span><span class="co">#&gt; Warning: Specification note (not an error): Person population fixed at mean 0</span></span>
+<span><span class="co">#&gt; and SD 1. Calibration intervals are conditional on these values. A population</span></span>
+<span><span class="co">#&gt; variance interval is unavailable. The facet origins are also constrained. The</span></span>
+<span><span class="co">#&gt; fixed cohort mean restricts the calibration. To allow an overall location shift</span></span>
+<span><span class="co">#&gt; under a fixed population, specify a free unanchored facet with noncenter_facet.</span></span>
 <span><span class="va">comparison</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova</a></span><span class="op">(</span><span class="va">rsm</span>, <span class="va">pcm</span>, <span class="va">gpcm</span><span class="op">)</span></span>
 <span><span class="va">comparison</span><span class="op">$</span><span class="va">table</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Model"</span>, <span class="st">"LogLik"</span>, <span class="st">"FreeParams"</span>, <span class="st">"AIC"</span>, <span class="st">"BIC"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;   Model    LogLik FreeParams      AIC      BIC</span></span>

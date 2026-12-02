@@ -60,10 +60,10 @@
 <dd><p>An estimated G-Study object returned by <code><a href="mfrm_g_study.html">mfrm_g_study</a></code> (or a fitted <code><a href="fit_mfrm.html">fit_mfrm</a></code> object).</p></dd>
 
   <dt id="arg-design-grid">design_grid<a class="anchor" aria-label="anchor" href="#arg-design-grid"></a></dt>
-<dd><p>Optional <code>data.frame</code> specifying positive integer sample sizes, with one column per facet (e.g., <code>expand.grid(Rater = 1:4, Criterion = 2:5)</code>). For nested facets, counts are per parent level. For Henderson, <code>NULL</code> returns the default grid around observed harmonic facet counts. For balanced complete ANOVA/MINQUE designs it projects the observed counts; incomplete or unequal designs require an explicit future grid.</p></dd>
+<dd><p>Optional <code>data.frame</code> (or named list) specifying positive integer sample sizes, with one column per facet. Both singular facet names (e.g., <code>expand.grid(Rater = 1:4, Criterion = 2:5)</code>), plural forms (<code>Raters</code>, <code>Tasks</code>, <code>Criteria</code>), and <code>n_&lt;facet&gt;</code> are accepted across all estimators. For nested facets, counts are per parent level. For Henderson, <code>NULL</code> returns the default grid around observed harmonic facet counts. For balanced complete ANOVA/MINQUE designs it projects the observed counts; incomplete or unequal designs require an explicit future grid.</p></dd>
 
   <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
-<dd><p>Additional arguments forwarded to methods (such as <code>weights</code> for <code>"anova"</code>/<code>"minque0"</code> multivariate G-Study objects).</p></dd>
+<dd><p>Additional arguments forwarded to methods, such as composite <code>weights</code> (supported for <code>"anova"</code>, <code>"minque0"</code>, and <code>"urgenova"</code> multivariate G-Study objects).</p></dd>
 
 </dl></div>
     <div class="section level2">

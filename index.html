@@ -76,7 +76,16 @@
 <p>Install the CRAN release in R.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"mfrmr"</span><span class="op">)</span></span></code></pre></div>
-<p>The example below uses simulated ratings on a four-point rubric. Each row records one person’s score from one rater on one criterion.</p>
+<p>Building <code>mfrmr</code> from source (for example, from GitHub or before binary packages are available for your R version) requires a C++ compiler: install <strong>Xcode Command Line Tools</strong> (<code>xcode-select --install</code> in Terminal) on macOS, <strong><a href="https://cran.r-project.org/bin/windows/Rtools/" class="external-link">Rtools</a></strong> on Windows, or <code>r-base-dev</code> on Debian/Ubuntu.</p>
+<p>The example below uses simulated ratings on a four-point rubric. Prepare input data in long format:</p>
+<ul>
+<li>
+<strong>One row per observed rating.</strong> Leave unrated combinations out of the table (or code missing scores as <code>NA</code>), rather than entering <code>0</code>.</li>
+<li>
+<strong>Identifiers as character (or factor) and scores as numeric integers.</strong> Factor score columns are rejected so category labels are never silently re-indexed.</li>
+<li>
+<strong>Explicit rubric endpoints when extremes are unused.</strong> Pass <code>rating_min</code> and <code>rating_max</code> if the lowest or highest rubric category never appeared in the sample.</li>
+</ul>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/Ryuya-dot-com/mfrmr" class="external-link">mfrmr</a></span><span class="op">)</span></span>
 <span><span class="va">ratings</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_core"</span><span class="op">)</span></span>
@@ -115,7 +124,15 @@
 </tr>
 </tbody>
 </table>
-<p><strong>Upgrading from 0.3.2?</strong> This source tree contains the unreleased 0.4.0. The default calibration now estimates the mean and spread of the examinee population for the usual rating scale and partial credit models fitted by marginal maximum likelihood. See the <a href="NEWS.html">release notes</a> before refitting an earlier analysis.</p>
+<p><strong>Upgrading from earlier versions?</strong> This source tree contains the unreleased 0.4.0:</p>
+<ul>
+<li>
+<strong>Population default:</strong> Ordinary RSM and PCM fits by MML now estimate the mean and SD of examinee ability. Pass <code>population_sd = 1</code> (without <code>population_formula</code>) to reproduce the fixed <code>N(0, 1)</code> calibration used in 0.3.2 and <code>TAM</code>.</li>
+<li>
+<strong>Extracting measures and tables:</strong> <code>as.data.frame(fit)</code> returns non-person facets by default; use <code>as.data.frame(fit, component = "person")</code>, <code>tidy(fit, "persons")</code>, or <code>fit$person</code> for examinees, and <code><a href="reference/format_mfrm_table.html">format_mfrm_table()</a></code> to format calibration, latent-regression, diagnostic, bias, DFF, or G/D-Study tables.</li>
+<li>
+<strong>Saved objects and older tutorials:</strong> Refit pre-0.4.0 saved <code>.rds</code> objects from the original rating data with <code><a href="reference/fit_mfrm.html">fit_mfrm()</a></code>. Replace retired tutorial helpers <code>as_ggplot(x)</code> with <code>plot(x)</code> and <code>mfrm_report(wf)</code> with <code>render_mfrm_report(wf)</code>. See the <a href="NEWS.html">release notes</a> for details.</li>
+</ul>
 <p>For a citation, run <code>citation("mfrmr")</code>. The package benefited from methodological input from Atsushi Mizumoto and Taichi Yamashita.</p>
 </div>
 </div>

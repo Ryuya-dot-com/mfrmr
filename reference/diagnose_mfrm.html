@@ -53,7 +53,7 @@
 <span>  <span class="va">fit</span>,</span>
 <span>  residual_pca <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"none"</span>, <span class="st">"overall"</span>, <span class="st">"facet"</span>, <span class="st">"both"</span><span class="op">)</span>,</span>
 <span>  pca_max_factors <span class="op">=</span> <span class="fl">10L</span>,</span>
-<span>  mnsq_range <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.5</span>, <span class="fl">1.5</span><span class="op">)</span>,</span>
+<span>  mnsq_range <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.7</span>, <span class="fl">1.3</span><span class="op">)</span>,</span>
 <span>  fit_method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auto"</span>, <span class="st">"posterior"</span>, <span class="st">"plugin"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -70,15 +70,15 @@
 <dd><p>Maximum number of residual PCA factors extracted when <code>residual_pca != "none"</code>.</p></dd>
 
   <dt id="arg-mnsq-range">mnsq_range<a class="anchor" aria-label="anchor" href="#arg-mnsq-range"></a></dt>
-<dd><p>Acceptable <code>MnSq</code> interval for <code>summary()$flagged_elements</code> (default <code>c(0.50, 1.50)</code>).</p></dd>
+<dd><p>Acceptable <code>MnSq</code> interval for <code>summary()$flagged_elements</code> (default <code>c(0.70, 1.30)</code>, matching <code><a href="step_mfrm_diagnose.html">step_mfrm_diagnose</a></code> and <code><a href="plot.mfrm_fit.html">plot.mfrm_fit</a></code>; use <code>c(0.50, 1.50)</code> for wider general-purpose screening).</p></dd>
 
   <dt id="arg-fit-method">fit_method<a class="anchor" aria-label="anchor" href="#arg-fit-method"></a></dt>
-<dd><p>Fit-statistic basis for element flagging: <code>"auto"</code> (posterior-integrated <code>PostInfit</code>/<code>PostOutfit</code> for <code>MML</code>, plug-in <code>Infit</code>/<code>Outfit</code> otherwise), <code>"posterior"</code>, or <code>"plugin"</code>. Both sets of columns are retained in <code>measures</code>.</p></dd>
+<dd><p>Fit-statistic basis for element flagging: <code>"auto"</code> (posterior-integrated <code>PostInfitMnSq</code>/<code>PostOutfitMnSq</code> for <code>MML</code>, plug-in <code>InfitMnSq</code>/<code>OutfitMnSq</code> otherwise), <code>"posterior"</code>, or <code>"plugin"</code>. Both sets of columns are retained in <code>measures</code>. Under <code>MML</code>, report <code>PostInfitMnSq</code> (matching <code>TAM::msq.itemfit</code>) to account for ability uncertainty, or <code>InfitMnSq</code> when comparing directly against point-estimate JML/FACETS conventions.</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>An S3 diagnostic bundle of class <code>"mfrm_diagnostics"</code> containing <code>reliability</code> (per-facet <code>ModelReliability</code>, <code>RealReliability</code>, <code>ModelSeparation</code>, <code>RealSeparation</code>, <code>Strata</code>, and <code>HomogeneityChiSq</code>), <code>measures</code> (element-level <code>Estimate</code>, <code>ModelSE</code>, <code>RealSE</code>, <code>FairM</code>, plug-in <code>Infit</code>/<code>InfitZSTD</code>/<code>Outfit</code>/<code>OutfitZSTD</code>, and MML posterior-integrated <code>PostInfit</code>/<code>PostInfitZSTD</code>/<code>PostOutfit</code>/<code>PostOutfitZSTD</code>), and <code>unexpected</code> (flagged rating rows sorted by <code>|StdResidual|</code>).</p>
+    <p>An S3 diagnostic bundle of class <code>"mfrm_diagnostics"</code> containing <code>reliability</code> (per-facet <code>ModelReliability</code>, <code>RealReliability</code>, <code>ModelSeparation</code>, <code>RealSeparation</code>, <code>Strata</code>, and <code>HomogeneityChiSq</code>), <code>measures</code> (element-level <code>Estimate</code>, <code>ModelSE</code>, <code>RealSE</code>, <code>FairM</code>, plug-in <code>InfitMnSq</code>/<code>InfitZSTD</code>/<code>OutfitMnSq</code>/<code>OutfitZSTD</code>, and MML posterior-integrated <code>PostInfitMnSq</code>/<code>PostInfitZSTD</code>/<code>PostOutfitMnSq</code>/<code>PostOutfitZSTD</code>), and <code>unexpected</code> (flagged rating rows sorted by <code>|StdResidual|</code>).</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -140,7 +140,7 @@ quantities remain <code>NA</code>.</p>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">diag</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Many-Facet Diagnostics Summary</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Numerical inference: ready  </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   Connected: YES (1 subset) | Unexpected responses: 6 | Misfit-flagged elements (posterior [0.50, 1.50]): 0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Connected: YES (1 subset) | Unexpected responses: 6 | Misfit-flagged elements (posterior [0.70, 1.30]): 0</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      Facet  N                     ReliabilityBasis ModelReliability</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     Person 48 EAP posterior variance decomposition            0.730</span>

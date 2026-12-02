@@ -60,20 +60,22 @@ mfrm_g_study(
 
 - weights:
 
-  Optional nonnegative composite weights matching `scores`. Weights are
-  used as supplied: `c(1, 1)` forms a sum, while `c(.5, .5)` forms an
-  average. Named weights are matched to score names; unnamed weights
-  follow score order. The default is an equal-weight average. Requires
-  explicit `method = "urgenova"`; weights never change the selected
-  estimator. For ANOVA or MINQUE(0), supply composite weights to
-  [`mfrm_d_study()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_d_study.md)
-  after fitting the separate scores.
+  Optional composite weights matching `scores` (accepted across
+  `"anova"`, `"minque0"`, and `"urgenova"`, and never overriding the
+  selected `method`). Weights are used as supplied: `c(1, 1)` forms a
+  sum, while `c(.5, .5)` forms an average. For multi-score `"anova"` or
+  `"minque0"`, name every score in the vector or matrix rows (e.g.,
+  `c(Content = 0.6, Organization = 0.4)`); for `"urgenova"`, weights
+  must be nonnegative with positive sum. Composite weights can also be
+  supplied or overridden in
+  [`mfrm_d_study`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_d_study.md).
 
 - d_study_grid:
 
-  Optional candidate D-Study design grid `data.frame`, with one column
-  per facet and positive integer counts only. Nested-facet counts are
-  per parent level.
+  Optional candidate D-Study design grid `data.frame` (or named list),
+  accepting either singular facet names (`Rater`, `Criterion`), plural
+  names (`Raters`, `Tasks`, `Criteria`), or `n_<facet>` with positive
+  integer counts. Nested-facet counts are per parent level.
 
 - truncate_negative:
 

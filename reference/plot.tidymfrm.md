@@ -21,7 +21,7 @@ plot(
   base_size = 11,
   draw = TRUE,
   ...,
-  newdata = NULL, interactive = FALSE
+  newdata = NULL, interactive = FALSE, show_notes = FALSE
 )
 ```
 
@@ -116,6 +116,11 @@ plot(
 
   Return an optional Plotly widget for Wright maps, category curves,
   raters, pathways and fit sensitivity.
+
+- show_notes:
+
+  Logical; if `TRUE`, renders `attr(p, "mfrm_notes")` directly as a
+  figure caption.
 
 - newdata:
 

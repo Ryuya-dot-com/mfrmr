@@ -13,8 +13,8 @@ check_mfrm_connectivity(
   data, person, facets, score, model = c("RSM", "PCM", "GPCM"),
   step_facet = NULL, rating_min = NULL, rating_max = NULL, anchors = NULL,
   group_anchors = NULL, dummy_facets = NULL, category_support = NULL,
-  facet_formulas = NULL, facet_data = NULL, rater_facet = NULL,
-  network = FALSE, rater_panels = NULL)
+  category_policy = NULL, facet_formulas = NULL, facet_data = NULL,
+  rater_facet = NULL, network = FALSE, rater_panels = NULL)
 ```
 
 ## Arguments
@@ -70,6 +70,13 @@ check_mfrm_connectivity(
 
   Optional `data.frame` with `Level`, `Min`, and `Max` declaring
   inclusive per-level bounds on the original rubric scale.
+
+- category_policy:
+
+  Optional character string (`"preserve"`, default when `NULL`) matching
+  [`fit_mfrm`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md)
+  and
+  [`describe_mfrm_data`](https://ryuya-dot-com.github.io/mfrmr/reference/describe_mfrm_data.md).
 
 - facet_formulas:
 

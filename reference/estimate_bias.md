@@ -69,11 +69,16 @@ For each facet pair, `table$pValue` tests one local cell and
 `table$pAdj` applies Holm across that pair's cells by default. The
 pairwise contrasts form a separate adjustment family. A cell flag
 depends on the number of tests and on how precisely the cell was rated.
-`BiasSize` is the extra local shift after fitting the additive
-calibration. A severity increase planted before calibration also changes
-the fitted main effects. Use the joint model for a zero-margin
-interaction and the omnibus test for evidence anywhere in the
-interaction.
+`BiasSize` is the extra local shift on the facet's logit scale after
+fitting the additive calibration: for negative-sign facets (`Sign = -1`,
+such as rater severity or task difficulty), a positive `BiasSize` means
+the cell is stricter or harder than baseline, which has the opposite
+sign of `ObsExpAvg = Observed - Expected` (where positive means higher
+observed scores than expected). Pairwise `Contrast` equals
+`Measure1 - Measure2` (`Context1` minus `Context2`) in logits. A
+severity increase planted before calibration also changes the fitted
+main effects. Use the joint model for a zero-margin interaction and the
+omnibus test for evidence anywhere in the interaction.
 
 Local GPCM calculations retain the fitted observation discrimination
 products and the chosen full-predictor or ability-only formula. Their

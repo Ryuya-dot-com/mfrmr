@@ -182,16 +182,19 @@ fit_rsm <- fit_mfrm(
   population_sd = 1,
   person_score = "WLE"
 )
-#> Warning: Person population fixed at mean 0 and SD 1. Calibration intervals are
-#> conditional on these values. A population variance interval is unavailable.
+#> Warning: Specification note (not an error): Person population fixed at mean 0
+#> and SD 1. Calibration intervals are conditional on these values. A population
+#> variance interval is unavailable.
 print(fit_rsm)
 #> Many-Facet Measurement Fit [MML / RSM | Score: WLE]
 #>   Ratings: 768 | Persons: 48 | Free par: 8 | Connected: YES (1 subset)
-#>   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0490 s) | LogLik = -900.0289 | AIC = 1816.06
+#>   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0450 s) | LogLik = -900.0289 | AIC = 1816.06
 #>   Inference: ready  
-#>   Model SE assumes conditionally independent ratings. For dependence within persons, compare person-clustered sandwich SEs for calibration parameters. 
 #>   Population SD = 1.0000 | EAP Reliability = 0.8980
-#>   Person population fixed at mean 0 and SD 1. Calibration intervals are conditional on these values. A population variance interval is unavailable.
+#>   Quadrature: 31 -> 127 nodes (auto stability check; use control = list(mml_integration = 'fixed') to hold 31) 
+#>   Notes:
+#>     - Person population fixed at mean 0 and SD 1. Calibration intervals are conditional on these values. A population variance interval is unavailable.
+#>     - Model SE assumes conditionally independent ratings. For dependence within persons, compare person-clustered sandwich SEs for calibration parameters.
 fit_rsm$facets[, c("Facet", "Level", "Estimate", "ModelSE", "RealSE", "FairM", "InfitMnSq")]
 #>       Facet        Level    Estimate    ModelSE     RealSE    FairM InfitMnSq
 #> 1     Rater          R01 -0.18401479 0.08213203 0.08213203 2.638105 0.9987105
@@ -213,8 +216,9 @@ fit_pcm <- fit_mfrm(
   method = "MML",
   population_sd = 1
 )
-#> Warning: Person population fixed at mean 0 and SD 1. Calibration intervals are
-#> conditional on these values. A population variance interval is unavailable.
+#> Warning: Specification note (not an error): Person population fixed at mean 0
+#> and SD 1. Calibration intervals are conditional on these values. A population
+#> variance interval is unavailable.
 
 fit_gpcm <- fit_mfrm(
   ratings,
@@ -227,11 +231,11 @@ fit_gpcm <- fit_mfrm(
   spec = list(gpcm_mml_identification = "fixed_standard_normal"),
   control = list(quad_points = 31L)
 )
-#> Warning: Person population fixed at mean 0 and SD 1. Calibration intervals are
-#> conditional on these values. A population variance interval is unavailable. The
-#> facet origins are also constrained. The fixed cohort mean restricts the
-#> calibration. To allow an overall location shift under a fixed population,
-#> specify a free unanchored facet with noncenter_facet.
+#> Warning: Specification note (not an error): Person population fixed at mean 0
+#> and SD 1. Calibration intervals are conditional on these values. A population
+#> variance interval is unavailable. The facet origins are also constrained. The
+#> fixed cohort mean restricts the calibration. To allow an overall location shift
+#> under a fixed population, specify a free unanchored facet with noncenter_facet.
 fit_gpcm$slopes[, c("Facet", "Level", "Estimate", "ModelSE")]
 #>       Facet        Level  Estimate   ModelSE
 #> 1 Criterion     Accuracy 0.9141945 0.1202276
@@ -338,8 +342,8 @@ cohort_pcm <- function(...) {
            model = "PCM", step_facet = "Criterion", method = "MML", ...)
 }
 mean_only <- cohort_pcm(population_formula = ~1, population_sd = 1)
-#> Warning: Population mean coefficients are estimated with SD fixed at 1. Their
-#> intervals condition on that SD.
+#> Warning: Specification note (not an error): Population mean coefficients are
+#> estimated with SD fixed at 1. Their intervals condition on that SD.
 free_cohort <- cohort_pcm()
 compare_mfrm(fit_pcm, mean_only, free_cohort, nested = TRUE)$lrt
 #>   Simpler Complex FreeParamsSimpler FreeParamsComplex df        ChiSq    pValue
@@ -399,3 +403,52 @@ batch_summary
 #> 4 -926.0465 3.320494e-10           TRUE      not_checked
 #> 5 -919.2218 7.477929e-10           TRUE      not_checked
 ```
+
+## 3. Quick Reference: Signs, Fit Indices, Standard Errors, and GMFRM
+
+- **Sign conventions:**
+  - *Severity / difficulty (`Estimate`)*: Non-person facets use
+    `Sign = -1` by default, so positive logit values indicate **more
+    severe raters** or **harder criteria/tasks** (lower expected
+    scores).
+  - *Local bias (`BiasSize` vs `ObsExpAvg`)*: `ObsExpAvg` is
+    `Observed - Expected` raw score points (positive = higher scores
+    than expected), whereas `BiasSize` is the local shift on the facet’s
+    logit scale (when `Sign = -1`, positive `BiasSize` = stricter than
+    baseline, opposite in sign to `ObsExpAvg`).
+  - *DFF (`Contrast`)*: Oriented as `Focal - Reference` on the facet
+    measure scale (positive = stricter/harder against the focal group).
+- **Which Infit to report (`PostInfitMnSq` vs `InfitMnSq`):**
+  - Under `MML`, `PostInfitMnSq` integrates residuals over each person’s
+    posterior ability distribution (matching `TAM::msq.itemfit`) and is
+    the default screening statistic. `InfitMnSq` plugs in point ability
+    estimates and matches `JML` / `FACETS` conventions. Both use the
+    `[0.70, 1.30]` default screening band across
+    [`diagnose_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.md),
+    [`step_mfrm_diagnose()`](https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_diagnose.md),
+    and [`plot()`](https://rdrr.io/r/graphics/plot.default.html).
+- **Choosing a standard error:**
+  - `ModelSE`: Inverse-information SE assuming conditionally independent
+    ratings (for `MML` `EAP` person scores in `fit$person$ModelSE`, this
+    is the posterior SD).
+  - `RealSE`: Descriptive misfit-inflated SE,
+    `ModelSE * max(1, sqrt(InfitMnSq))`.
+  - `SandwichSE`: Person-clustered Huber-White SE on `MML` structural
+    parameters when ratings within the same examinee may be locally
+    dependent.
+  - `WLE_SE`: Conditional ability SE at Warm’s `WLE` in `fit$person`.
+- **GMFRM identification in plain terms:**
+  - Select `model = "GPCM"` (displayed as `GMFRM`) and name the facet(s)
+    whose elements vary in discrimination via `slope_facet`. By default
+    under `MML` (`gpcm_mml_identification = "free_population"`), slopes
+    within a family are constrained to have **geometric mean 1** (their
+    log-slopes sum to 0) so the ability mean and SD can be estimated
+    freely on a well-defined logit unit.
+- **Formatting tables and showing plot notes:**
+  - Pass fitted models (`component = "facets"`, `"persons"`, `"steps"`,
+    `"population"`, `"fit"`), `diagnose_mfrm(fit)`,
+    `estimate_bias(fit)`, or `analyze_dff(...)` directly to
+    [`format_mfrm_table()`](https://ryuya-dot-com.github.io/mfrmr/reference/format_mfrm_table.md),
+    and pass `show_notes = TRUE` to
+    [`plot()`](https://rdrr.io/r/graphics/plot.default.html) to display
+    `attr(p, "mfrm_notes")` as a figure caption.

@@ -141,8 +141,14 @@
 </h2>
     <p>When <code class="env">_R_CHECK_LIMIT_CORES_</code> requests a core limit, native worker counts are capped at two. The default remains one worker.</p>
 <p>Split-likelihood tests support unified, unpenalized RSM/PCM calibrations without
-anchors, custom facet/step constraints, interactions or restricted category
-support. Unsupported specifications are rejected rather than dropped.
+anchors, custom facet/step constraints, non-Person <code>noncenter_facet</code>,
+interactions or restricted category support. Unsupported specifications are
+rejected rather than dropped; use <code>method = "raju_welch"</code> to test DFF on
+the fixed calibration (preserving <code>noncenter_facet</code>, anchors, or GMFRM
+scales), or <code>method = "mh"</code> / <code>"logistic"</code> for observed-score screening.
+Across all methods, <code>Contrast</code> is oriented as <code>Focal - Reference</code> on
+the target facet's measure scale (for default <code>Sign = -1</code>, positive
+<code>Contrast</code> indicates higher severity or difficulty against the focal group).
 Facet signs and integration/optimizer controls are retained; observation weights
 are retained for <code>method = "mml_lrt"</code>, whereas <code>method = "cml_lrt"</code>
 requires unit observation weights on retained ratings.
@@ -200,6 +206,7 @@ The <code>row_usage</code> table lists each retained calibration input row, its 
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">dff</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Differential Facet Functioning Summary [raju_welch | Facet: Criterion | Group: Group (A vs B)]</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Elements tested: 4 | Unavailable: 0 | Flagged (pAdj &lt; 0.05): 2 | Max |Contrast|: 0.9061</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Sign convention: Contrast = Focal (B) - Reference (A) (positive = stricter/harder for Focal, i.e., lower expected scores). </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      Facet        Level ReferenceGroup FocalGroup ObsRef ObsFocal  EstRef</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  Criterion     Accuracy              A          B     48       48  0.1736</span>

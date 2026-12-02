@@ -56,12 +56,19 @@ Unreleased.
   [`BIC()`](https://rdrr.io/r/stats/AIC.html) check whether the fitted
   likelihoods are comparable. MML BIC counts people, while
   [`nobs()`](https://rdrr.io/r/stats/nobs.html) counts retained ratings.
-- Rater fit screening uses posterior-integrated Infit and Outfit by
-  default under MML. Local bias cells and pairwise contrasts each report
-  raw and adjusted p-values, with separate adjustment families. When
-  ratings by the same rater on the same person are dependent, even
-  person-clustered intervals can cover less often than their nominal
-  level. See
+- Rater fit screening uses posterior-integrated Infit and Outfit
+  (`PostInfitMnSq` / `PostOutfitMnSq`) by default under MML, and
+  [`diagnose_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.md)
+  now uses the same default `[0.70, 1.30]` `MnSq` screening band and
+  `*MnSq` column names as `fit$facets`,
+  [`step_mfrm_diagnose()`](https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_diagnose.md)
+  and [`plot()`](https://rdrr.io/r/graphics/plot.default.html). Local
+  bias cells (`BiasSize`, positive = stricter/harder on negative-sign
+  facets, opposite in sign to `ObsExpAvg = Observed - Expected`),
+  pairwise contrasts, and DFF tables (`Contrast = Focal - Reference`)
+  state their sign convention explicitly. When ratings by the same rater
+  on the same person are dependent, even person-clustered intervals can
+  cover less often than their nominal level. See
   [`?estimate_bias`](https://ryuya-dot-com.github.io/mfrmr/reference/estimate_bias.md)
   and
   [`?fit_mfrm`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md)
@@ -74,11 +81,32 @@ Unreleased.
 ### Working with results
 
 - Batch fits, group comparisons and reports trace missing, excluded and
-  repeated ratings back to their input rows. Tables and reports also
-  identify the basis for the selected standard errors and intervals.
+  repeated ratings back to their input rows. `population_sd` and
+  `category_policy` are top-level arguments in
+  [`fit_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md),
+  missing covariates in `population_formula` are caught before
+  optimization with affected person IDs, and omitted-facet warnings name
+  candidate columns in `data`.
+- [`format_mfrm_table()`](https://ryuya-dot-com.github.io/mfrmr/reference/format_mfrm_table.md)
+  also formats latent-regression parameters
+  (`component = "population"`), element fit tables (`"fit"`),
+  [`diagnose_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.md),
+  [`estimate_bias()`](https://ryuya-dot-com.github.io/mfrmr/reference/estimate_bias.md)
+  and
+  [`analyze_dff()`](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.md)
+  objects. `plot(..., show_notes = TRUE)` renders
+  `attr(p, "mfrm_notes")` as a figure caption, and
+  [`render_mfrm_report()`](https://ryuya-dot-com.github.io/mfrmr/reference/render_mfrm_report.md)
+  returns invisibly whenever `file` is supplied.
 - Wright maps can show person counts and an expected rating on the
   original rubric. Fit and cut-score sensitivity plots show how
   decisions change as you move a threshold. See
   [`vignette("mfrmr-workflow", package = "mfrmr")`](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-workflow.md).
-- G-study and D-study calculations now account for unequal replication
-  in nested designs. Recheck projections from unbalanced rating plans.
+- G-study and D-study calculations account for unequal replication in
+  nested designs, accept both singular (`Rater`, `Criterion`) and plural
+  (`Raters`, `Tasks`) plan count names, and accept composite `weights`
+  in either
+  [`mfrm_g_study()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.md)
+  or
+  [`mfrm_d_study()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_d_study.md)
+  across all estimators.

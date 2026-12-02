@@ -454,18 +454,20 @@ both models.
 
 common <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score")
 rsm <- step_mfrm_measure(common, population_sd = 1)
-#> Warning: Person population fixed at mean 0 and SD 1. Calibration intervals are
-#> conditional on these values. A population variance interval is unavailable.
+#> Warning: Specification note (not an error): Person population fixed at mean 0
+#> and SD 1. Calibration intervals are conditional on these values. A population
+#> variance interval is unavailable.
 pcm <- step_mfrm_measure(common, model = "PCM", step_facet = "Criterion", population_sd = 1)
-#> Warning: Person population fixed at mean 0 and SD 1. Calibration intervals are
-#> conditional on these values. A population variance interval is unavailable.
+#> Warning: Specification note (not an error): Person population fixed at mean 0
+#> and SD 1. Calibration intervals are conditional on these values. A population
+#> variance interval is unavailable.
 gpcm <- step_mfrm_measure(common, model = "GPCM", step_facet = "Criterion",
                           slope_facet = "Rater", gpcm_mml_identification = "fixed_standard_normal")
-#> Warning: Person population fixed at mean 0 and SD 1. Calibration intervals are
-#> conditional on these values. A population variance interval is unavailable. The
-#> facet origins are also constrained. The fixed cohort mean restricts the
-#> calibration. To allow an overall location shift under a fixed population,
-#> specify a free unanchored facet with noncenter_facet.
+#> Warning: Specification note (not an error): Person population fixed at mean 0
+#> and SD 1. Calibration intervals are conditional on these values. A population
+#> variance interval is unavailable. The facet origins are also constrained. The
+#> fixed cohort mean restricts the calibration. To allow an overall location shift
+#> under a fixed population, specify a free unanchored facet with noncenter_facet.
 comparison <- anova(rsm, pcm, gpcm)
 comparison$table[c("Model", "LogLik", "FreeParams", "AIC", "BIC")]
 #>   Model    LogLik FreeParams      AIC      BIC

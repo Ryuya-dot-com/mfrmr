@@ -28,18 +28,21 @@ mfrm_d_study(
 
 - design_grid:
 
-  Optional `data.frame` specifying positive integer sample sizes, with
-  one column per facet (e.g.,
-  `expand.grid(Rater = 1:4, Criterion = 2:5)`). For nested facets,
-  counts are per parent level. For Henderson, `NULL` returns the default
-  grid around observed harmonic facet counts. For balanced complete
-  ANOVA/MINQUE designs it projects the observed counts; incomplete or
-  unequal designs require an explicit future grid.
+  Optional `data.frame` (or named list) specifying positive integer
+  sample sizes, with one column per facet. Both singular facet names
+  (e.g., `expand.grid(Rater = 1:4, Criterion = 2:5)`), plural forms
+  (`Raters`, `Tasks`, `Criteria`), and `n_<facet>` are accepted across
+  all estimators. For nested facets, counts are per parent level. For
+  Henderson, `NULL` returns the default grid around observed harmonic
+  facet counts. For balanced complete ANOVA/MINQUE designs it projects
+  the observed counts; incomplete or unequal designs require an explicit
+  future grid.
 
 - ...:
 
-  Additional arguments forwarded to methods (such as `weights` for
-  `"anova"`/`"minque0"` multivariate G-Study objects).
+  Additional arguments forwarded to methods, such as composite `weights`
+  (supported for `"anova"`, `"minque0"`, and `"urgenova"` multivariate
+  G-Study objects).
 
 ## Value
 

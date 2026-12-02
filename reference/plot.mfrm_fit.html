@@ -80,22 +80,25 @@
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="co"># S3 method for class 'mfrm_bias'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span></span>
 <span>  <span class="va">x</span>, type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"forest"</span>, <span class="st">"pairwise"</span><span class="op">)</span>, top_n <span class="op">=</span> <span class="fl">20L</span>,</span>
-<span>  palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>, base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span><span class="op">)</span></span>
+<span>  palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>, base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span>,</span>
+<span>  show_notes <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'mfrm_diagnostics'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span></span>
 <span>  <span class="va">x</span>, facet <span class="op">=</span> <span class="cn">NULL</span>, palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>,</span>
-<span>  base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span>, type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"pathway"</span>, <span class="st">"residual_pca"</span>, <span class="st">"fit_sensitivity"</span><span class="op">)</span><span class="op">)</span></span>
+<span>  base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span>, type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"pathway"</span>, <span class="st">"residual_pca"</span>, <span class="st">"fit_sensitivity"</span><span class="op">)</span>,</span>
+<span>  show_notes <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'mfrm_dff'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span></span>
 <span>  <span class="va">x</span>, top_n <span class="op">=</span> <span class="fl">25L</span>, palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>,</span>
-<span>  base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span><span class="op">)</span></span>
+<span>  base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span>, show_notes <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'mfrm_drift'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span></span>
 <span>  <span class="va">x</span>, type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"trajectory"</span>, <span class="st">"contrasts"</span><span class="op">)</span>,</span>
-<span>  palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>, base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span><span class="op">)</span></span>
+<span>  palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>, base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span>,</span>
+<span>  show_notes <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'mfrm_fit'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span></span>
@@ -104,21 +107,25 @@
 <span>    <span class="st">"raters"</span>, <span class="st">"person_fit"</span>, <span class="st">"residual_qq"</span>, <span class="st">"slopes"</span>, <span class="st">"qc"</span>,</span>
 <span>    <span class="st">"fit_sensitivity"</span>, <span class="st">"cut_sensitivity"</span><span class="op">)</span>,</span>
 <span>  palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>, facet <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span>, fit_statistic <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"infit"</span>, <span class="st">"outfit"</span>, <span class="st">"both"</span><span class="op">)</span>, interactive <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span>  base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span>, fit_statistic <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"infit"</span>, <span class="st">"outfit"</span>, <span class="st">"both"</span><span class="op">)</span>,</span>
+<span>  interactive <span class="op">=</span> <span class="cn">FALSE</span>, show_notes <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'mfrm_gtheory'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span></span>
 <span>  <span class="va">x</span>, type <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>, base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span><span class="op">)</span></span>
+<span>  palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>, base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span>,</span>
+<span>  show_notes <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'mfrm_information'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span></span>
 <span>  <span class="va">x</span>, type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"information"</span>, <span class="st">"ccc"</span><span class="op">)</span>,</span>
-<span>  palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>, base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span><span class="op">)</span></span>
+<span>  palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>, base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span>,</span>
+<span>  show_notes <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'mfrm_multivariate_d_study'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span></span>
-<span>  <span class="va">x</span>, palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>, base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
+<span>  <span class="va">x</span>, palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>, base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span>,</span>
+<span>  show_notes <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -129,6 +136,10 @@
 <dt id="arg-interactive">interactive<a class="anchor" aria-label="anchor" href="#arg-interactive"></a>
 </dt>
 <dd><p>For fits, return a Plotly widget for Wright maps, category curves, raters, pathways or fit sensitivity. Requires the optional plotly package. The widget includes the plot notes.</p></dd>
+
+  <dt id="arg-show-notes">show_notes<a class="anchor" aria-label="anchor" href="#arg-show-notes"></a>
+</dt>
+<dd><p>Logical; if <code>TRUE</code>, renders the diagnostic and interpretation notes stored in <code>attr(p, "mfrm_notes")</code> directly as a figure caption.</p></dd>
 
   <dt id="arg-fit-statistic">fit_statistic<a class="anchor" aria-label="anchor" href="#arg-fit-statistic"></a>
 </dt>

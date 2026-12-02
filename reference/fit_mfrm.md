@@ -21,9 +21,11 @@ fit_mfrm(
   method = c("MML", "JML", "JMLE", "JML_jeffreys", "CML"),
   step_facet = NULL, slope_facet = NULL, rating_min = NULL,
   rating_max = NULL, weight = NULL, anchors = NULL, group_anchors = NULL,
-  population_formula = NULL, person_data = NULL, facet_interactions = NULL,
-  step_constraints = NULL, category_support = NULL, facet_formulas = NULL,
-  facet_data = NULL, person_score = c("auto", "EAP", "WLE"),
+  population_formula = NULL, person_data = NULL, population_sd = NULL,
+  facet_interactions = NULL, step_constraints = NULL,
+  category_support = NULL, category_policy = NULL,
+  facet_formulas = NULL, facet_data = NULL,
+  person_score = c("auto", "EAP", "WLE"),
   warn_connectivity = TRUE, spec = NULL, control = list(), ..., formula = NULL)
 ```
 
@@ -143,7 +145,19 @@ fit_mfrm(
 - person_data:
 
   Optional `data.frame` of person-level covariates with one row per
-  person ID when `population_formula` is supplied.
+  person ID when `population_formula` is supplied. Missing or non-finite
+  values in referenced covariates are rejected before estimation with a
+  list of affected person IDs.
+
+- population_sd:
+
+  Optional positive scalar fixing the person ability standard deviation
+  (in logits) under `method = "MML"`. With `population_formula = NULL`,
+  `population_sd = 1` fixes a standard normal \\N(0, 1)\\ distribution
+  (matching `mfrmr` 0.3.2 and `TAM` defaults). With a
+  `population_formula` (e.g.,
+  `population_formula = ~ 1, population_sd = 0.5`), the mean
+  coefficients are estimated conditional on that SD.
 
 - facet_interactions:
 
@@ -162,6 +176,14 @@ fit_mfrm(
   Optional `data.frame` with columns `Level`, `Min`, and `Max` declaring
   inclusive per-level category bounds on the original rubric scale for
   mixed binary/polytomous rubrics.
+
+- category_policy:
+
+  Optional character string matching
+  [`describe_mfrm_data`](https://ryuya-dot-com.github.io/mfrmr/reference/describe_mfrm_data.md):
+  `"preserve"` (default when `NULL`) retains integer rubric spacing
+  across unobserved intermediate scores. `"collapse"` is rejected in
+  `fit_mfrm()` so empty rubric categories are never merged silently.
 
 - facet_formulas:
 
@@ -320,10 +342,28 @@ postprocessing adds `ShrunkEstimate` and `ShrunkSE` (a plug-in posterior
 SD) alongside the likelihood calibration. Predictions, fair averages,
 diagnostics, likelihoods and intervals use that original calibration.
 
-Use the named main arguments for the data and model, `spec` for advanced
-model assumptions, and `control` for numerical settings. Additional
-named arguments in `...` are retained for compatibility; do not specify
-the same setting in both places.
+Use the named top-level arguments for common data and model choices
+(including `population_sd` and `formula`), `spec = list(...)` for
+advanced identification settings (such as `noncenter_facet`,
+`positive_facets`, or `gpcm_mml_identification`), and
+`control = list(...)` for numerical and optimizer settings (such as
+`quad_points`, `mml_integration`, or `maxit`). Passing a `spec` or
+`control` entry directly via `...` is accepted as an interactive
+shorthand; do not supply the same setting in two places.
+
+Standard-error columns serve distinct purposes: `ModelSE` is the
+model-based inverse-information SE under conditional independence (and
+for MML `EAP` person scores in `fit$person$ModelSE`, the posterior SD
+conditional on the calibration); `RealSE` multiplies `ModelSE` by
+\\\max(1, \sqrt{\mathrm{InfitMnSq}})\\ as a descriptive misfit
+inflation; `SandwichSE` (MML structural tables) is a person-clustered
+Huber-White SE robust to within-person dependence; and `WLE_SE` is
+Warm's conditional ability SE at each person's `WLE`. Note:
+`as.data.frame(fit)` returns non-person facets by default; use
+`as.data.frame(fit, component = "person")` or `fit$person` for person
+estimates. When converting R help pages to plain text programmatically,
+set `tools::Rd2txt_options(underline_titles = FALSE)` so terminal
+title-underline escapes do not strip underscores from argument names.
 
 Non-unit observation weights leave point estimates available but
 withhold inferential reporting because the supported weight

@@ -69,7 +69,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>Fast Many-Facet Measurement and Scoring with mfrmr</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/b002309e81c189ab9007c0312d2c3c6a008a6049/vignettes/mfrmr-workflow.Rmd" class="external-link"><code>vignettes/mfrmr-workflow.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/a0b10d2b4d836f382312bcc0ad9f5295d29f09a7/vignettes/mfrmr-workflow.Rmd" class="external-link"><code>vignettes/mfrmr-workflow.Rmd</code></a></small>
       <div class="d-none name"><code>mfrmr-workflow.Rmd</code></div>
     </div>
 
@@ -241,16 +241,19 @@ Allowing separate group means leaves the same contrast unidentified.</p>
 <span>  population_sd <span class="op">=</span> <span class="fl">1</span>,</span>
 <span>  person_score <span class="op">=</span> <span class="st">"WLE"</span></span>
 <span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Person population fixed at mean 0 and SD 1. Calibration intervals are</span></span>
-<span><span class="co">#&gt; conditional on these values. A population variance interval is unavailable.</span></span>
+<span><span class="co">#&gt; Warning: Specification note (not an error): Person population fixed at mean 0</span></span>
+<span><span class="co">#&gt; and SD 1. Calibration intervals are conditional on these values. A population</span></span>
+<span><span class="co">#&gt; variance interval is unavailable.</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">fit_rsm</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Many-Facet Measurement Fit [MML / RSM | Score: WLE]</span></span>
 <span><span class="co">#&gt;   Ratings: 768 | Persons: 48 | Free par: 8 | Connected: YES (1 subset)</span></span>
-<span><span class="co">#&gt;   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0490 s) | LogLik = -900.0289 | AIC = 1816.06</span></span>
+<span><span class="co">#&gt;   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0450 s) | LogLik = -900.0289 | AIC = 1816.06</span></span>
 <span><span class="co">#&gt;   Inference: ready  </span></span>
-<span><span class="co">#&gt;   Model SE assumes conditionally independent ratings. For dependence within persons, compare person-clustered sandwich SEs for calibration parameters. </span></span>
 <span><span class="co">#&gt;   Population SD = 1.0000 | EAP Reliability = 0.8980</span></span>
-<span><span class="co">#&gt;   Person population fixed at mean 0 and SD 1. Calibration intervals are conditional on these values. A population variance interval is unavailable.</span></span>
+<span><span class="co">#&gt;   Quadrature: 31 -&gt; 127 nodes (auto stability check; use control = list(mml_integration = 'fixed') to hold 31) </span></span>
+<span><span class="co">#&gt;   Notes:</span></span>
+<span><span class="co">#&gt;     - Person population fixed at mean 0 and SD 1. Calibration intervals are conditional on these values. A population variance interval is unavailable.</span></span>
+<span><span class="co">#&gt;     - Model SE assumes conditionally independent ratings. For dependence within persons, compare person-clustered sandwich SEs for calibration parameters.</span></span>
 <span><span class="va">fit_rsm</span><span class="op">$</span><span class="va">facets</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Facet"</span>, <span class="st">"Level"</span>, <span class="st">"Estimate"</span>, <span class="st">"ModelSE"</span>, <span class="st">"RealSE"</span>, <span class="st">"FairM"</span>, <span class="st">"InfitMnSq"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;       Facet        Level    Estimate    ModelSE     RealSE    FairM InfitMnSq</span></span>
 <span><span class="co">#&gt; 1     Rater          R01 -0.18401479 0.08213203 0.08213203 2.638105 0.9987105</span></span>
@@ -272,8 +275,9 @@ Allowing separate group means leaves the same contrast unidentified.</p>
 <span>  method <span class="op">=</span> <span class="st">"MML"</span>,</span>
 <span>  population_sd <span class="op">=</span> <span class="fl">1</span></span>
 <span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Person population fixed at mean 0 and SD 1. Calibration intervals are</span></span>
-<span><span class="co">#&gt; conditional on these values. A population variance interval is unavailable.</span></span>
+<span><span class="co">#&gt; Warning: Specification note (not an error): Person population fixed at mean 0</span></span>
+<span><span class="co">#&gt; and SD 1. Calibration intervals are conditional on these values. A population</span></span>
+<span><span class="co">#&gt; variance interval is unavailable.</span></span>
 <span></span>
 <span><span class="va">fit_gpcm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span></span>
 <span>  <span class="va">ratings</span>,</span>
@@ -286,11 +290,11 @@ Allowing separate group means leaves the same contrast unidentified.</p>
 <span>  spec <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>gpcm_mml_identification <span class="op">=</span> <span class="st">"fixed_standard_normal"</span><span class="op">)</span>,</span>
 <span>  control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>quad_points <span class="op">=</span> <span class="fl">31L</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Person population fixed at mean 0 and SD 1. Calibration intervals are</span></span>
-<span><span class="co">#&gt; conditional on these values. A population variance interval is unavailable. The</span></span>
-<span><span class="co">#&gt; facet origins are also constrained. The fixed cohort mean restricts the</span></span>
-<span><span class="co">#&gt; calibration. To allow an overall location shift under a fixed population,</span></span>
-<span><span class="co">#&gt; specify a free unanchored facet with noncenter_facet.</span></span>
+<span><span class="co">#&gt; Warning: Specification note (not an error): Person population fixed at mean 0</span></span>
+<span><span class="co">#&gt; and SD 1. Calibration intervals are conditional on these values. A population</span></span>
+<span><span class="co">#&gt; variance interval is unavailable. The facet origins are also constrained. The</span></span>
+<span><span class="co">#&gt; fixed cohort mean restricts the calibration. To allow an overall location shift</span></span>
+<span><span class="co">#&gt; under a fixed population, specify a free unanchored facet with noncenter_facet.</span></span>
 <span><span class="va">fit_gpcm</span><span class="op">$</span><span class="va">slopes</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Facet"</span>, <span class="st">"Level"</span>, <span class="st">"Estimate"</span>, <span class="st">"ModelSE"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;       Facet        Level  Estimate   ModelSE</span></span>
 <span><span class="co">#&gt; 1 Criterion     Accuracy 0.9141945 0.1202276</span></span>
@@ -376,8 +380,8 @@ and SD.</p>
 <span>           model <span class="op">=</span> <span class="st">"PCM"</span>, step_facet <span class="op">=</span> <span class="st">"Criterion"</span>, method <span class="op">=</span> <span class="st">"MML"</span>, <span class="va">...</span><span class="op">)</span></span>
 <span><span class="op">}</span></span>
 <span><span class="va">mean_only</span> <span class="op">&lt;-</span> <span class="fu">cohort_pcm</span><span class="op">(</span>population_formula <span class="op">=</span> <span class="op">~</span><span class="fl">1</span>, population_sd <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Population mean coefficients are estimated with SD fixed at 1. Their</span></span>
-<span><span class="co">#&gt; intervals condition on that SD.</span></span>
+<span><span class="co">#&gt; Warning: Specification note (not an error): Population mean coefficients are</span></span>
+<span><span class="co">#&gt; estimated with SD fixed at 1. Their intervals condition on that SD.</span></span>
 <span><span class="va">free_cohort</span> <span class="op">&lt;-</span> <span class="fu">cohort_pcm</span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/compare_mfrm.html">compare_mfrm</a></span><span class="op">(</span><span class="va">fit_pcm</span>, <span class="va">mean_only</span>, <span class="va">free_cohort</span>, nested <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">$</span><span class="va">lrt</span></span>
 <span><span class="co">#&gt;   Simpler Complex FreeParamsSimpler FreeParamsComplex df        ChiSq    pValue</span></span>
@@ -434,6 +438,92 @@ overhead:</p>
 <span><span class="co">#&gt; 3 -924.4776 5.914098e-10           TRUE      not_checked</span></span>
 <span><span class="co">#&gt; 4 -926.0465 3.320494e-10           TRUE      not_checked</span></span>
 <span><span class="co">#&gt; 5 -919.2218 7.477929e-10           TRUE      not_checked</span></span></code></pre></div>
+</div>
+<div class="section level2">
+<h2 id="quick-reference-signs-fit-indices-standard-errors-and-gmfrm">3. Quick Reference: Signs, Fit Indices, Standard Errors, and
+GMFRM<a class="anchor" aria-label="anchor" href="#quick-reference-signs-fit-indices-standard-errors-and-gmfrm"></a>
+</h2>
+<ul>
+<li>
+<strong>Sign conventions:</strong>
+<ul>
+<li>
+<em>Severity / difficulty (<code>Estimate</code>)</em>: Non-person
+facets use <code>Sign = -1</code> by default, so positive logit values
+indicate <strong>more severe raters</strong> or <strong>harder
+criteria/tasks</strong> (lower expected scores).</li>
+<li>
+<em>Local bias (<code>BiasSize</code> vs
+<code>ObsExpAvg</code>)</em>: <code>ObsExpAvg</code> is
+<code>Observed - Expected</code> raw score points (positive = higher
+scores than expected), whereas <code>BiasSize</code> is the local shift
+on the facet’s logit scale (when <code>Sign = -1</code>, positive
+<code>BiasSize</code> = stricter than baseline, opposite in sign to
+<code>ObsExpAvg</code>).</li>
+<li>
+<em>DFF (<code>Contrast</code>)</em>: Oriented as
+<code>Focal - Reference</code> on the facet measure scale (positive =
+stricter/harder against the focal group).</li>
+</ul>
+</li>
+<li>
+<strong>Which Infit to report (<code>PostInfitMnSq</code> vs
+<code>InfitMnSq</code>):</strong>
+<ul>
+<li>Under <code>MML</code>, <code>PostInfitMnSq</code> integrates
+residuals over each person’s posterior ability distribution (matching
+<code>TAM::msq.itemfit</code>) and is the default screening statistic.
+<code>InfitMnSq</code> plugs in point ability estimates and matches
+<code>JML</code> / <code>FACETS</code> conventions. Both use the
+<code>[0.70, 1.30]</code> default screening band across
+<code><a href="../reference/diagnose_mfrm.html">diagnose_mfrm()</a></code>, <code><a href="../reference/step_mfrm_diagnose.html">step_mfrm_diagnose()</a></code>, and
+<code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code>.</li>
+</ul>
+</li>
+<li>
+<strong>Choosing a standard error:</strong>
+<ul>
+<li>
+<code>ModelSE</code>: Inverse-information SE assuming conditionally
+independent ratings (for <code>MML</code> <code>EAP</code> person scores
+in <code>fit$person$ModelSE</code>, this is the posterior SD).</li>
+<li>
+<code>RealSE</code>: Descriptive misfit-inflated SE,
+<code>ModelSE * max(1, sqrt(InfitMnSq))</code>.</li>
+<li>
+<code>SandwichSE</code>: Person-clustered Huber-White SE on
+<code>MML</code> structural parameters when ratings within the same
+examinee may be locally dependent.</li>
+<li>
+<code>WLE_SE</code>: Conditional ability SE at Warm’s
+<code>WLE</code> in <code>fit$person</code>.</li>
+</ul>
+</li>
+<li>
+<strong>GMFRM identification in plain terms:</strong>
+<ul>
+<li>Select <code>model = "GPCM"</code> (displayed as <code>GMFRM</code>)
+and name the facet(s) whose elements vary in discrimination via
+<code>slope_facet</code>. By default under <code>MML</code>
+(<code>gpcm_mml_identification = "free_population"</code>), slopes
+within a family are constrained to have <strong>geometric mean
+1</strong> (their log-slopes sum to 0) so the ability mean and SD can be
+estimated freely on a well-defined logit unit.</li>
+</ul>
+</li>
+<li>
+<strong>Formatting tables and showing plot notes:</strong>
+<ul>
+<li>Pass fitted models (<code>component = "facets"</code>,
+<code>"persons"</code>, <code>"steps"</code>, <code>"population"</code>,
+<code>"fit"</code>), <code>diagnose_mfrm(fit)</code>,
+<code>estimate_bias(fit)</code>, or <code>analyze_dff(...)</code>
+directly to <code><a href="../reference/format_mfrm_table.html">format_mfrm_table()</a></code>, and pass
+<code>show_notes = TRUE</code> to <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> to display
+<code>attr(p, "mfrm_notes")</code> as a figure caption.</li>
+</ul>
+</li>
+</ul>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

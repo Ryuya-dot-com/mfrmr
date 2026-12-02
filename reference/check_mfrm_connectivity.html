@@ -53,8 +53,8 @@
 <span>  <span class="va">data</span>, <span class="va">person</span>, <span class="va">facets</span>, <span class="va">score</span>, model <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"RSM"</span>, <span class="st">"PCM"</span>, <span class="st">"GPCM"</span><span class="op">)</span>,</span>
 <span>  step_facet <span class="op">=</span> <span class="cn">NULL</span>, rating_min <span class="op">=</span> <span class="cn">NULL</span>, rating_max <span class="op">=</span> <span class="cn">NULL</span>, anchors <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  group_anchors <span class="op">=</span> <span class="cn">NULL</span>, dummy_facets <span class="op">=</span> <span class="cn">NULL</span>, category_support <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  facet_formulas <span class="op">=</span> <span class="cn">NULL</span>, facet_data <span class="op">=</span> <span class="cn">NULL</span>, rater_facet <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  network <span class="op">=</span> <span class="cn">FALSE</span>, rater_panels <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
+<span>  category_policy <span class="op">=</span> <span class="cn">NULL</span>, facet_formulas <span class="op">=</span> <span class="cn">NULL</span>, facet_data <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  rater_facet <span class="op">=</span> <span class="cn">NULL</span>, network <span class="op">=</span> <span class="cn">FALSE</span>, rater_panels <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -95,6 +95,9 @@
 
   <dt id="arg-category-support">category_support<a class="anchor" aria-label="anchor" href="#arg-category-support"></a></dt>
 <dd><p>Optional <code>data.frame</code> with <code>Level</code>, <code>Min</code>, and <code>Max</code> declaring inclusive per-level bounds on the original rubric scale.</p></dd>
+
+  <dt id="arg-category-policy">category_policy<a class="anchor" aria-label="anchor" href="#arg-category-policy"></a></dt>
+<dd><p>Optional character string (<code>"preserve"</code>, default when <code>NULL</code>) matching <code><a href="fit_mfrm.html">fit_mfrm</a></code> and <code><a href="describe_mfrm_data.html">describe_mfrm_data</a></code>.</p></dd>
 
   <dt id="arg-facet-formulas">facet_formulas<a class="anchor" aria-label="anchor" href="#arg-facet-formulas"></a></dt>
 <dd><p>Optional named list of explanatory facet covariate formulas.</p></dd>

@@ -12,7 +12,8 @@ tidy(x, ...)
 # S3 method for class 'tidymfrm'
 tidy(
   x,
-  component = c("raters", "facets", "persons", "steps", "slopes", "g_study", "d_study",
+  component = c("raters", "facets", "persons", "steps", "slopes",
+    "population", "explanatory", "interactions", "g_study", "d_study",
     "dff", "drift"),
   conf.level = 0.95,
   use_real_se = TRUE,
@@ -23,7 +24,8 @@ tidy(
 # S3 method for class 'mfrm_fit'
 tidy(
   x,
-  component = c("facets", "persons", "steps", "slopes"),
+  component = c("facets", "persons", "steps", "slopes", "population",
+    "explanatory", "interactions"),
   conf.level = 0.95,
   use_real_se = TRUE,
   ...,
@@ -47,7 +49,8 @@ tidy(x, component = c("g_study", "d_study"), conf.level = 0.95, ...)
 - component:
 
   Component to extract: `"raters"`, `"facets"`, `"persons"`, `"steps"`,
-  `"slopes"`, `"g_study"`, `"d_study"`, `"dff"`, or `"drift"`.
+  `"slopes"`, `"population"`, `"explanatory"`, `"interactions"`,
+  `"g_study"`, `"d_study"`, `"dff"`, or `"drift"`.
 
 - conf.level:
 
