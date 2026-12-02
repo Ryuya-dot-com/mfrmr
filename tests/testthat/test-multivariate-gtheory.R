@@ -878,7 +878,9 @@ test_that("facet specifications refuse unsupported models and conflicting identi
   expect_error(mfrm_g_study(data, scores, facets = "Rater"), "Duplicate")
   g <- mfrm_g_study(data, scores, facets = c("Rater", "Task"))
   expect_identical(names(g$design$counts), c("Person", "Rater", "Task"))
-  expect_error(mfrm_d_study(g, data.frame(Raters = 2, Tasks = 3)), "missing count.*Rater, Task")
+  expect_equal(mfrm_d_study(g, data.frame(Raters = 2, Tasks = 3))$coefficients,
+               mfrm_d_study(g, data.frame(Rater = 2, Task = 3))$coefficients)
+  expect_error(mfrm_d_study(g, data.frame(Wrong = 2, Other = 3)), "missing count.*Rater, Task")
   g$design$count_columns[1] <- "Score"
   expect_error(mfrm_d_study(g), "count identities")
 })

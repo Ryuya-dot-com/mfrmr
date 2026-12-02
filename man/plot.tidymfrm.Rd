@@ -13,7 +13,7 @@
   base_size = 11,
   draw = TRUE,
   ...,
-  newdata = NULL, interactive = FALSE
+  newdata = NULL, interactive = FALSE, show_notes = FALSE
 )
 }
 \arguments{
@@ -54,6 +54,7 @@ if \code{FALSE}, returns the \code{ggplot} (or dashboard) without drawing.}
 \item{...}{Additional arguments passed to underlying \code{\link[graphics:plot]{graphics::plot()}} methods.}
 
 \item{interactive}{Return an optional Plotly widget for Wright maps, category curves, raters, pathways and fit sensitivity.}
+\item{show_notes}{Logical; if \code{TRUE}, renders \code{attr(p, "mfrm_notes")} directly as a figure caption.}
 \item{newdata}{For Wright maps, one calibrated context for adjacent-category crossings. For \code{type = "category_curves"} or \code{"steps"}, a data frame with
 all model facet columns and one row per rating context. With GPCM, the
 default is the first retained context. Predictions span ability -4 to 4.}

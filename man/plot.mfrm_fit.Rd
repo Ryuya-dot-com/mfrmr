@@ -14,19 +14,22 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
 \usage{
 \method{plot}{mfrm_bias}(
   x, type = c("forest", "pairwise"), top_n = 20L,
-  palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...)
+  palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...,
+  show_notes = FALSE)
 
 \method{plot}{mfrm_diagnostics}(
   x, facet = NULL, palette = c("okabe_ito", "viridis", "monochrome"),
-  base_size = 11, ..., type = c("pathway", "residual_pca", "fit_sensitivity"))
+  base_size = 11, ..., type = c("pathway", "residual_pca", "fit_sensitivity"),
+  show_notes = FALSE)
 
 \method{plot}{mfrm_dff}(
   x, top_n = 25L, palette = c("okabe_ito", "viridis", "monochrome"),
-  base_size = 11, ...)
+  base_size = 11, ..., show_notes = FALSE)
 
 \method{plot}{mfrm_drift}(
   x, type = c("trajectory", "contrasts"),
-  palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...)
+  palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...,
+  show_notes = FALSE)
 
 \method{plot}{mfrm_fit}(
   x,
@@ -34,24 +37,26 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
     "raters", "person_fit", "residual_qq", "slopes", "qc",
     "fit_sensitivity", "cut_sensitivity"),
   palette = c("okabe_ito", "viridis", "monochrome"), facet = NULL,
-  base_size = 11, ..., fit_statistic = c("infit", "outfit", "both"), interactive = FALSE)
+  base_size = 11, ..., fit_statistic = c("infit", "outfit", "both"),
+  interactive = FALSE, show_notes = FALSE)
 
 \method{plot}{mfrm_gtheory}(
   x, type = NULL,
-  palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...)
+  palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...,
+  show_notes = FALSE)
 
 \method{plot}{mfrm_information}(
   x, type = c("information", "ccc"),
-  palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...)
+  palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...,
+  show_notes = FALSE)
 
 \method{plot}{mfrm_multivariate_d_study}(
-  x, palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...)
-
-
-
+  x, palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...,
+  show_notes = FALSE)
 }
 \arguments{
   \item{interactive}{For fits, return a Plotly widget for Wright maps, category curves, raters, pathways or fit sensitivity. Requires the optional plotly package. The widget includes the plot notes.}
+  \item{show_notes}{Logical; if \code{TRUE}, renders the diagnostic and interpretation notes stored in \code{attr(p, "mfrm_notes")} directly as a figure caption.}
   \item{fit_statistic}{Horizontal mean-square statistic for a pathway plot. Use \code{"both"} for separate Infit and Outfit panels on the same scale.}
   \item{x}{An \pkg{mfrmr} model, diagnostic, bias, DFF, information, drift, G/D-Study object.}
   \item{type}{Character string selecting the visualization panel: for diagnostic objects, \code{"pathway"}, \code{"residual_pca"} (first residual contrast), or \code{"fit_sensitivity"}; for fitted models, \code{"wright"}, \code{"pathway"}, \code{"steps"}, \code{"category_curves"}, \code{"persons"}, \code{"raters"}, \code{"person_fit"}, \code{"residual_qq"}, \code{"slopes"} (GPCM), \code{"qc"}, \code{"fit_sensitivity"} (flagged counts across symmetric \code{[1 - d, 1 + d]} \code{MnSq} bounds), or \code{"cut_sensitivity"} (pass rate and 90\% borderline counts across candidate \code{Fair(M)} cutoffs); for G-Studies, \code{"dstudy"} or \code{"variance"} (\code{NULL} chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, \code{"forest"} or \code{"pairwise"}; for information, \code{"information"} or \code{"ccc"}; for drift, \code{"trajectory"} or \code{"contrasts"}.}

@@ -9,8 +9,8 @@ check_mfrm_connectivity(
   data, person, facets, score, model = c("RSM", "PCM", "GPCM"),
   step_facet = NULL, rating_min = NULL, rating_max = NULL, anchors = NULL,
   group_anchors = NULL, dummy_facets = NULL, category_support = NULL,
-  facet_formulas = NULL, facet_data = NULL, rater_facet = NULL,
-  network = FALSE, rater_panels = NULL)
+  category_policy = NULL, facet_formulas = NULL, facet_data = NULL,
+  rater_facet = NULL, network = FALSE, rater_panels = NULL)
 }
 \arguments{
   \item{data}{A \code{data.frame} of observed ratings (one row per rating).}
@@ -25,6 +25,7 @@ check_mfrm_connectivity(
   \item{group_anchors}{Optional group-mean anchor \code{data.frame} (\code{Facet}, \code{Level}, \code{Group}, \code{GroupValue}).}
   \item{dummy_facets}{Optional character vector of facets fixed at 0 logits.}
   \item{category_support}{Optional \code{data.frame} with \code{Level}, \code{Min}, and \code{Max} declaring inclusive per-level bounds on the original rubric scale.}
+  \item{category_policy}{Optional character string (\code{"preserve"}, default when \code{NULL}) matching \code{\link{fit_mfrm}} and \code{\link{describe_mfrm_data}}.}
   \item{facet_formulas}{Optional named list of explanatory facet covariate formulas.}
   \item{facet_data}{Optional named list of element covariate \code{data.frame}s.}
   \item{network}{Logical. Compute the Fiedler value of the unnormalized observed Person-by-rater Laplacian. Large graphs use the optional RSpectra package.}

@@ -37,16 +37,16 @@
     Persons = length(unique(obs[[sp$person]])),
     ObservedAverage = rx$ObsAvg,
     FairM = rx$FairM,
-    Infit = rx$InfitMnSq,
+    InfitMnSq = rx$InfitMnSq,
     InfitZSTD = rx$InfitZSTD,
-    Outfit = rx$OutfitMnSq,
+    OutfitMnSq = rx$OutfitMnSq,
     OutfitZSTD = rx$OutfitZSTD,
     stringsAsFactors = FALSE
   )
   if (has_post) {
-    audit$PostInfit <- rx$PostInfitMnSq
+    audit$PostInfitMnSq <- rx$PostInfitMnSq
     audit$PostInfitZSTD <- rx$PostInfitZSTD
-    audit$PostOutfit <- rx$PostOutfitMnSq
+    audit$PostOutfitMnSq <- rx$PostOutfitMnSq
     audit$PostOutfitZSTD <- rx$PostOutfitZSTD
   }
   orient_note <- if (pos_orient) {
@@ -215,6 +215,12 @@
   report <- paste(lines, collapse = "\n")
   report <- if (identical(format, "html")) .tidymfrm_md_to_html(report, title) else
     .tidymfrm_escape_markdown_html(report)
-  if (!is.null(file)) writeLines(report, file, useBytes = TRUE)
+  if (!is.null(file)) {
+    con <- file(file, open = "wb", encoding = "UTF-8")
+    on.exit(close(con), add = TRUE)
+    writeLines(enc2utf8(report), con = con, useBytes = TRUE)
+    attr(report, "file") <- file
+    return(invisible(report))
+  }
   report
 }

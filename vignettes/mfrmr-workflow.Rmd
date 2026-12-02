@@ -280,3 +280,46 @@ batch_summary <- mfrm_batch_fit(
 )
 batch_summary
 ```
+
+## 3. Quick Reference: Signs, Fit Indices, Standard Errors, and GMFRM
+
+- **Sign conventions:**
+  - *Severity / difficulty (`Estimate`)*: Non-person facets use `Sign = -1` by
+    default, so positive logit values indicate **more severe raters** or
+    **harder criteria/tasks** (lower expected scores).
+  - *Local bias (`BiasSize` vs `ObsExpAvg`)*: `ObsExpAvg` is
+    `Observed - Expected` raw score points (positive = higher scores than
+    expected), whereas `BiasSize` is the local shift on the facet's logit scale
+    (when `Sign = -1`, positive `BiasSize` = stricter than baseline, opposite in
+    sign to `ObsExpAvg`).
+  - *DFF (`Contrast`)*: Oriented as `Focal - Reference` on the facet measure
+    scale (positive = stricter/harder against the focal group).
+- **Which Infit to report (`PostInfitMnSq` vs `InfitMnSq`):**
+  - Under `MML`, `PostInfitMnSq` integrates residuals over each person's
+    posterior ability distribution (matching `TAM::msq.itemfit`) and is the
+    default screening statistic. `InfitMnSq` plugs in point ability estimates
+    and matches `JML` / `FACETS` conventions. Both use the `[0.70, 1.30]`
+    default screening band across `diagnose_mfrm()`, `step_mfrm_diagnose()`, and
+    `plot()`.
+- **Choosing a standard error:**
+  - `ModelSE`: Inverse-information SE assuming conditionally independent ratings
+    (for `MML` `EAP` person scores in `fit$person$ModelSE`, this is the
+    posterior SD).
+  - `RealSE`: Descriptive misfit-inflated SE,
+    `ModelSE * max(1, sqrt(InfitMnSq))`.
+  - `SandwichSE`: Person-clustered Huber-White SE on `MML` structural parameters
+    when ratings within the same examinee may be locally dependent.
+  - `WLE_SE`: Conditional ability SE at Warm's `WLE` in `fit$person`.
+- **GMFRM identification in plain terms:**
+  - Select `model = "GPCM"` (displayed as `GMFRM`) and name the facet(s) whose
+    elements vary in discrimination via `slope_facet`. By default under `MML`
+    (`gpcm_mml_identification = "free_population"`), slopes within a family are
+    constrained to have **geometric mean 1** (their log-slopes sum to 0) so the
+    ability mean and SD can be estimated freely on a well-defined logit unit.
+- **Formatting tables and showing plot notes:**
+  - Pass fitted models (`component = "facets"`, `"persons"`, `"steps"`,
+    `"population"`, `"fit"`), `diagnose_mfrm(fit)`, `estimate_bias(fit)`, or
+    `analyze_dff(...)` directly to `format_mfrm_table()`, and pass
+    `show_notes = TRUE` to `plot()` to display `attr(p, "mfrm_notes")` as a
+    figure caption.
+

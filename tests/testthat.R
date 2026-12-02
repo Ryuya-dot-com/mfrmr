@@ -24,7 +24,8 @@ cran_light_tests <- c(
   "markov-drift",
   "unified-contracts",
   "presentation",
-  "public-polish"
+  "public-polish",
+  "feedback-usability-040"
 )
 
 cran_light_filter <- paste0("(^|/)(test-)?(", paste(cran_light_tests, collapse = "|"), ")$")

@@ -319,6 +319,7 @@
 #'   if `FALSE`, returns the `ggplot` (or dashboard) without drawing.
 #' @param ... Additional arguments passed to underlying [graphics::plot()] methods.
 #' @param interactive Return an optional Plotly widget for Wright maps, category curves, rater/pathway and fit-sensitivity plots.
+#' @param show_notes Logical; if `TRUE`, renders `attr(p, "mfrm_notes")` directly as a figure caption.
 #' @param newdata For a Wright map supply one calibrated context for adjacent-category crossings. For `type = "category_curves"` or `"steps"`, a data frame with
 #'   all model facet columns and one row per rating context. With GPCM, the
 #'   default is the first retained context. Predictions span ability -4 to 4.
@@ -343,7 +344,7 @@ plot.tidymfrm <- function(x,
                           palette = c("okabe_ito", "viridis", "monochrome"),
                           base_size = 11,
                           draw = TRUE,
-                          ..., newdata = NULL, interactive = FALSE) {
+                          ..., newdata = NULL, interactive = FALSE, show_notes = FALSE) {
   x <- .tidymfrm_refresh(x)
   type <- match.arg(type)
   palette <- match.arg(palette)
@@ -480,6 +481,7 @@ plot.tidymfrm <- function(x,
     }
   )
   if (isTRUE(interactive)) return(.mfrm_plotly(p, type))
+  p <- .mfrm_apply_plot_notes(p, show_notes = show_notes)
   if (isTRUE(draw)) print(p)
   if (isTRUE(draw)) invisible(p) else p
 }

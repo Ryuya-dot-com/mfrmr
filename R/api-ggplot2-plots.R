@@ -1015,22 +1015,34 @@
 #'   The right-hand Fair average ruler uses the pooled step-group mix. Supply
 #'   `reference_plan` as in [fair_average_table()] for a specified common panel
 #'   or `fair_average = FALSE` to hide it. See `attr(p, "mfrm_fair_average")` for tick values.
+.mfrm_apply_plot_notes <- function(p, show_notes = FALSE) {
+  if (!isTRUE(show_notes) || !inherits(p, "ggplot")) return(p)
+  notes <- attr(p, "mfrm_notes", exact = TRUE)
+  notes <- unique(trimws(as.character(notes[!is.na(notes) & nzchar(trimws(notes))])))
+  if (!length(notes)) return(p)
+  cap <- paste(vapply(notes, function(s) paste(strwrap(s, width = 95L), collapse = "\n"), character(1)),
+               collapse = "\n")
+  p + ggplot2::labs(caption = cap) +
+    ggplot2::theme(plot.caption = ggplot2::element_text(hjust = 0, size = ggplot2::rel(0.82), colour = "#475569"))
+}
+
 #' @param interactive Return a Plotly widget for a Wright map, category curves, rater/pathway or fit-sensitivity plot.
 #' @param fit_statistic Mean-square statistic displayed on the pathway plot.
 #'   Use `"both"` to display Infit and Outfit in separate panels.
+#' @param show_notes Logical; if `TRUE`, renders `attr(p, "mfrm_notes")` directly as a figure caption.
 #' @return A ggplot or, with `interactive = TRUE`, a Plotly widget with interpretation notes in `attr(p, "mfrm_notes")`.
 #' @export
 plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_curves", "persons", "raters",
     "person_fit", "residual_qq", "slopes", "qc", "fit_sensitivity", "cut_sensitivity"),
     palette = c("okabe_ito", "viridis", "monochrome"), facet = NULL,
-    base_size = 11, ..., fit_statistic = c("infit", "outfit", "both"), interactive = FALSE) {
+    base_size = 11, ..., fit_statistic = c("infit", "outfit", "both"), interactive = FALSE, show_notes = FALSE) {
     .mfrm_validate_fit(x)
     type <- match.arg(type)
     palette <- match.arg(palette)
     if (isTRUE(interactive)) {
         if (!type %in% .mfrm_interactive_types)
             stop("Interactive plots support: ", paste(.mfrm_interactive_types, collapse = ", "), ".", call. = FALSE)
-        p <- plot.mfrm_fit(x, type, palette, facet, base_size, ..., fit_statistic = match.arg(fit_statistic))
+        p <- plot.mfrm_fit(x, type, palette, facet, base_size, ..., fit_statistic = match.arg(fit_statistic), show_notes = FALSE)
         return(.mfrm_plotly(p, type))
     }
     dots <- list(...)
@@ -1059,7 +1071,7 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
     }
     with_plot_notes <- function(p) {
         attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes"), plot_notes)
-        p
+        .mfrm_apply_plot_notes(p, show_notes = show_notes)
     }
     if (identical(type, "wright")) {
         return(with_plot_notes(.mfrm_gg_wright(x, palette, base_size,
@@ -1098,7 +1110,7 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         if (!is.null(facet))
             fc <- fc[fc$Facet %in% facet, , drop = FALSE]
         fs_arg <- if (missing(fit_statistic)) "infit" else match.arg(fit_statistic[1L], c("infit", "outfit"))
-        return(.mfrm_gg_fit_sensitivity(
+        return(with_plot_notes(.mfrm_gg_fit_sensitivity(
             fc,
             mnsq_range = dots$mnsq_range %||% c(0.70, 1.30),
             zstd_limit = dots$zstd_limit %||% 2.0,
@@ -1108,19 +1120,19 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
             palette = palette,
             base_size = base_size,
             method_label = x$method
-        ))
+        )))
     }
     if (identical(type, "cut_sensitivity")) {
-        return(.mfrm_gg_cut_sensitivity(
+        return(with_plot_notes(.mfrm_gg_cut_sensitivity(
             x,
             cut_scores = dots$cut_scores,
             cut_grid = dots$cut_grid,
             palette = palette,
             base_size = base_size
-        ))
+        )))
     }
     if (type %in% c("steps", "category_curves")) {
-        if (!is.null(dots$newdata)) return(.mfrm_plot_context_curves(x, dots$newdata, palette, base_size))
+        if (!is.null(dots$newdata)) return(with_plot_notes(.mfrm_plot_context_curves(x, dots$newdata, palette, base_size)))
         owners <- x$encoding$step_owners
         keep <- !owners %in% withheld_groups
         if (!any(keep)) return(with_plot_notes(ggplot2::ggplot() + ggplot2::theme_void()))
@@ -1132,10 +1144,10 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         return(with_plot_notes(p))
     }
     if (identical(type, "person_fit")) {
-        return(.mfrm_gg_person_fit(x, palette = palette, base_size = base_size))
+        return(with_plot_notes(.mfrm_gg_person_fit(x, palette = palette, base_size = base_size)))
     }
     if (identical(type, "residual_qq")) {
-        return(.mfrm_gg_residual_qq(x, palette = palette, base_size = base_size))
+        return(with_plot_notes(.mfrm_gg_residual_qq(x, palette = palette, base_size = base_size)))
     }
     if (identical(type, "slopes")) {
         ci <- if (interval_ready)
@@ -1178,7 +1190,7 @@ plot.mfrm_diagnostics <- function(x,
                                   facet = NULL,
                                   palette = c("okabe_ito", "viridis", "monochrome"),
                                   base_size = 11,
-                                  ..., type = c("pathway", "residual_pca", "fit_sensitivity")) {
+                                  ..., type = c("pathway", "residual_pca", "fit_sensitivity"), show_notes = FALSE) {
   palette <- match.arg(palette)
   type <- match.arg(type)
   dots <- list(...)
@@ -1202,7 +1214,7 @@ plot.mfrm_diagnostics <- function(x,
       "Exploratory PCA of averaged standardized residuals. Contrast signs are arbitrary.",
       result$warning
     )
-    return(p)
+    return(.mfrm_apply_plot_notes(p, show_notes = show_notes))
   }
   readiness <- .mfrm_readiness(x$fit)
   ms <- as.data.frame(x$measures)
@@ -1213,7 +1225,7 @@ plot.mfrm_diagnostics <- function(x,
   ms <- ms[ms$Facet != "Person", , drop = FALSE]
   if (!is.null(facet)) ms <- ms[ms$Facet %in% facet, , drop = FALSE]
   if (identical(type, "fit_sensitivity")) {
-    return(.mfrm_gg_fit_sensitivity(
+    return(.mfrm_apply_plot_notes(.mfrm_gg_fit_sensitivity(
       ms,
       mnsq_range = dots$mnsq_range %||% x$mnsq_range %||% c(0.70, 1.30),
       zstd_limit = dots$zstd_limit %||% 2.0,
@@ -1223,7 +1235,7 @@ plot.mfrm_diagnostics <- function(x,
       palette = palette,
       base_size = base_size,
       method_label = x$fit$method
-    ))
+    ), show_notes = show_notes))
   }
   eb_shrunk <- "MLEEstimate" %in% names(x$fit$facets)
   if (!readiness$ready || eb_shrunk) ms$ModelSE <- ms$RealSE <- NA_real_
@@ -1242,7 +1254,7 @@ plot.mfrm_diagnostics <- function(x,
     paste("Intervals unavailable:", paste(readiness$reason_codes, collapse = "; ")))
   else if (eb_shrunk) attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes"),
     "Intervals unavailable: empirical_bayes_facet_shrinkage.")
-  p
+  .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }
 
 #' @rdname plot.mfrm_fit
@@ -1323,7 +1335,7 @@ plot.mfrm_bias <- function(x,
                            top_n = 20L,
                            palette = c("okabe_ito", "viridis", "monochrome"),
                            base_size = 11,
-                           ...) {
+                           ..., show_notes = FALSE) {
   type <- match.arg(type)
   palette <- match.arg(palette)
   if (identical(type, "pairwise") && is.data.frame(x$pairwise) && nrow(x$pairwise) > 0L) {
@@ -1350,8 +1362,8 @@ plot.mfrm_bias <- function(x,
       ggplot2::scale_linetype_manual(values = c("solid", "dashed", "dotted"), drop = FALSE, name = "Pairwise Bias") +
       ggplot2::labs(x = "Pairwise Bias Contrast (Logits; 95% Welch CI)", y = NULL) +
       .mfrm_gg_theme(base_size = base_size)
-    attr(p, "mfrm_notes") <- c(sprintf("Degrees of freedom convention: %s.", x$test_label %||% x$df_method), unique(df$InferenceReason[nzchar(df$InferenceReason)]))
-    return(p)
+    attr(p, "mfrm_notes") <- c(sprintf("Degrees of freedom convention: %s.", x$test_label %||% x$df_method), x$sign_note, unique(df$InferenceReason[nzchar(df$InferenceReason)]))
+    return(.mfrm_apply_plot_notes(p, show_notes = show_notes))
   }
 
   tb <- as.data.frame(x$table)
@@ -1383,8 +1395,8 @@ plot.mfrm_bias <- function(x,
     ggplot2::scale_linetype_manual(values = c("solid", "dashed", "dotted"), drop = FALSE, name = "Interaction Cell") +
     ggplot2::labs(x = "Local Bias / Interaction Estimate (Logits; 95% CI)", y = NULL) +
     .mfrm_gg_theme(base_size = base_size)
-  attr(p, "mfrm_notes") <- c("Cells ordered by absolute standardized bias; colour, shape, and linetype encode screening status.", unique(tb$InferenceReason[nzchar(tb$InferenceReason)]))
-  p
+  attr(p, "mfrm_notes") <- c("Cells ordered by absolute standardized bias; colour, shape, and linetype encode screening status.", x$sign_note, unique(tb$InferenceReason[nzchar(tb$InferenceReason)]))
+  .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }
 
 #' @rdname plot.mfrm_fit
@@ -1393,7 +1405,7 @@ plot.mfrm_dff <- function(x,
                           top_n = 25L,
                           palette = c("okabe_ito", "viridis", "monochrome"),
                           base_size = 11,
-                          ...) {
+                          ..., show_notes = FALSE) {
   palette <- match.arg(palette)
   tb <- as.data.frame(x$table)
   c_col <- intersect(c("Contrast", "Delta", "Estimate"), names(tb))[1L]
@@ -1425,8 +1437,8 @@ plot.mfrm_dff <- function(x,
     ggplot2::labs(x = sprintf("DFF Contrast (%s - %s)", x$focal %||% "Focal", x$reference %||% "Reference"),
                   y = x$facet %||% "Element") +
     .mfrm_gg_theme(base_size = base_size)
-  attr(p, "mfrm_notes") <- c(sprintf("DFF method: %s.", x$method), unique(tb$InferenceReason[nzchar(tb$InferenceReason)]))
-  p
+  attr(p, "mfrm_notes") <- c(sprintf("DFF method: %s.", x$method), x$sign_note, unique(tb$InferenceReason[nzchar(tb$InferenceReason)]))
+  .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }
 
 #' @rdname plot.mfrm_fit
@@ -1435,7 +1447,7 @@ plot.mfrm_information <- function(x,
                                   type = c("information", "ccc"),
                                   palette = c("okabe_ito", "viridis", "monochrome"),
                                   base_size = 11,
-                                  ...) {
+                                  ..., show_notes = FALSE) {
   type <- match.arg(type)
   palette <- match.arg(palette)
   if (identical(type, "ccc") && !is.null(x$category_curves)) {
@@ -1456,7 +1468,7 @@ plot.mfrm_information <- function(x,
       ggplot2::labs(x = "Latent Ability Theta (Logits)", y = "Category Probability") +
       .mfrm_gg_theme(base_size = base_size)
     if (length(unique(cc$ScaleLevel)) > 1L) p <- p + ggplot2::facet_wrap(~ ScaleLevel)
-    return(p)
+    return(.mfrm_apply_plot_notes(p, show_notes = show_notes))
   }
 
   ti <- x$test_information %||% x$total
@@ -1484,7 +1496,7 @@ plot.mfrm_information <- function(x,
   attr(p, "mfrm_notes") <- c("Test information and conditional SE use separate vertical scales.",
                              if (!is.null(x$exposure_basis)) paste("Exposure basis:", x$exposure_basis),
                              x$notes)
-  p
+  .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }
 
 #' @rdname plot.mfrm_fit
@@ -1493,7 +1505,7 @@ plot.mfrm_drift <- function(x,
                             type = c("trajectory", "contrasts"),
                             palette = c("okabe_ito", "viridis", "monochrome"),
                             base_size = 11,
-                            ...) {
+                            ..., show_notes = FALSE) {
   type <- match.arg(type)
   palette <- match.arg(palette)
   x <- .drift_refresh_object(x)
@@ -1547,7 +1559,7 @@ plot.mfrm_drift <- function(x,
       },
       if (identical(x$settings$drift_mode, "static")) "Static drift mode constrains all wave contrasts to zero."
     )
-    return(p)
+    return(.mfrm_apply_plot_notes(p, show_notes = show_notes))
   }
 
   sev <- as.data.frame(x, component = "severity")
@@ -1583,7 +1595,7 @@ plot.mfrm_drift <- function(x,
     "Each rater trajectory is encoded simultaneously by colour, linetype, and marker shape.",
     if (!ready) "Numerical readiness check failed; inspect checks before interpreting trajectories."
   )
-  p
+  .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }
 
 #' @rdname plot.mfrm_fit
@@ -1626,7 +1638,7 @@ plot.mfrm_drift <- function(x,
 plot.mfrm_multivariate_d_study <- function(x,
                                            palette = c("okabe_ito", "viridis", "monochrome"),
                                            base_size = 11,
-                                           ...) {
+                                           ..., show_notes = FALSE) {
   palette <- match.arg(palette)
   cf <- x$coefficients
   cf <- cf[is.finite(cf$G) | is.finite(cf$Phi), , drop = FALSE]
@@ -1654,5 +1666,5 @@ plot.mfrm_multivariate_d_study <- function(x,
     ggplot2::labs(x = "D-Study Scenario", y = "Generalizability / Dependability") +
     .mfrm_gg_theme(base_size = base_size)
   attr(p, "mfrm_notes") <- "Projected G and Phi across candidate D-Study scenarios."
-  p
+  .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }

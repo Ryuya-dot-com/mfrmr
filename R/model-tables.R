@@ -10,12 +10,40 @@
   fit <- .mfrm_refresh_steps(fit)
   enc <- fit$encoding
   part <- switch(component, raters = "facets", persons = "person", component)
-  if (!part %in% c("facets", "person", "steps", "slopes"))
-    stop("Select facets, raters, persons, steps or slopes for a fitted model.", call. = FALSE)
+  if (!part %in% c("facets", "person", "steps", "slopes", "population", "explanatory", "interactions"))
+    stop("Select facets, raters, persons, steps, slopes, population, explanatory or interactions for a fitted model.", call. = FALSE)
+  if (part == "population" && !identical(fit$method, "MML"))
+    stop("Population parameters apply only to MML calibrations (`method = 'MML'`).", call. = FALSE)
   .mfrm_check_interval_basis(fit, part, se_type)
   .mfrm_validate_interval_level(conf.level)
-  tb <- fit[[part]]
+  if (part == "population") {
+    tb <- fit$population$table
+    if (is.null(tb)) {
+      fixed_reason <- .mfrm_fixed_population(fit)$reason_code %||% "population_variance_fixed"
+      st_lbl <- paste0("Fixed by constraint (", fixed_reason, ")")
+      return(data.frame(
+        Group = c("Population", "Population"),
+        Level = c("(Intercept)", "SD"),
+        Parameter = c("Latent mean", "Standard deviation"),
+        Scale = c("Ability mean (logits)", "Ability SD (logits)"),
+        Estimate = c(0, as.numeric(fit$population$sigma)),
+        SE = c(NA_real_, NA_real_),
+        Lower = c(NA_real_, NA_real_),
+        Upper = c(NA_real_, NA_real_),
+        Status = c(st_lbl, st_lbl),
+        row.names = NULL, check.names = FALSE
+      ))
+    }
+  } else {
+    tb <- fit[[part]]
+  }
   n <- NROW(tb)
+  if (n == 0L) {
+    return(data.frame(Group = character(0), Level = character(0), Parameter = character(0),
+                      Scale = character(0), Estimate = numeric(0), SE = numeric(0),
+                      Lower = numeric(0), Upper = numeric(0), Status = character(0),
+                      row.names = NULL, check.names = FALSE))
+  }
   fixed <- rep(FALSE, n)
   supported <- identified <- rep(TRUE, n)
   if (part == "steps") {
@@ -41,6 +69,22 @@
     level <- tb$Person
     term <- fit$score_method
     scale <- "Ability (logits)"
+  } else if (part == "population") {
+    group <- "Population"
+    level <- tb$Term
+    term <- ifelse(tb$Term == "SD", "Standard deviation", "Latent regression")
+    scale <- ifelse(tb$Term == "SD", "Ability SD (logits)", "Ability shift (logits)")
+    fixed <- (tb$Term == "SD") & isTRUE(enc$fix_pop_sd)
+  } else if (part == "explanatory") {
+    group <- tb$Facet
+    level <- tb$Term
+    term <- "Explanatory covariate"
+    scale <- "Logits"
+  } else if (part == "interactions") {
+    group <- tb$Interaction
+    level <- paste0(tb$LevelA, " x ", tb$LevelB)
+    term <- "Interaction"
+    scale <- "Logits"
   } else {
     group <- tb$Facet
     level <- tb$Level
@@ -63,7 +107,7 @@
     status[.mfrm_extreme_person(fit)] <- "extreme_person_score"
   if (!ready$ready) status[] <- paste("Review:", paste(ready$reason_codes, collapse = ", "))
   if (part == "facets" && "MLEEstimate" %in% names(tb)) status[] <- "Shrunken estimate; interval unavailable"
-  status[fixed] <- "Fixed by constraint"
+  status[fixed] <- if (part == "population") "Fixed by constraint (population_variance_fixed)" else "Fixed by constraint"
   status[!identified] <- "Unidentified"
   status[!supported] <- "Outside rubric support"
   se[status != "Estimated"] <- NA_real_
@@ -132,8 +176,33 @@
     list(spec = e[fields], fixed_regression_sd = isTRUE(e$fix_pop_sd), observations = .mfrm_observation_basis(e))
   }
   ref <- scale_spec(fits[[1L]])
-  if (!all(vapply(fits[-1L], function(f) identical(scale_spec(f), ref), logical(1))))
-    stop("Side-by-side parameters require matching observations, facet coding, rubric and identification. Use separate parameter tables or component = 'comparison'.", call. = FALSE)
+  if (!all(vapply(fits[-1L], function(f) identical(scale_spec(f), ref), logical(1)))) {
+    diffs <- character(0)
+    for (f in fits[-1L]) {
+      cur <- scale_spec(f)
+      if (!identical(cur$observations, ref$observations)) diffs <- c(diffs, "retained observations")
+      if (!identical(cur$spec[c("base_facets", "facets", "facet_levels")], ref$spec[c("base_facets", "facets", "facet_levels")]))
+        diffs <- c(diffs, "facets/levels")
+      if (!identical(cur$spec[c("rating_min", "rating_max")], ref$spec[c("rating_min", "rating_max")]))
+        diffs <- c(diffs, "rubric range")
+      if (!identical(cur$spec$facet_signs, ref$spec$facet_signs))
+        diffs <- c(diffs, "facet signs")
+      if (!identical(cur$spec[c("anchor_fixed", "anchor_val", "facet_noncenter", "centering_scope")],
+                     ref$spec[c("anchor_fixed", "anchor_val", "facet_noncenter", "centering_scope")]))
+        diffs <- c(diffs, "anchors/origin centering")
+      if (!identical(cur$spec[c("pop_mode", "fixed_sigma", "pop_col_names", "pop_X_mat")],
+                     ref$spec[c("pop_mode", "fixed_sigma", "pop_col_names", "pop_X_mat")]) ||
+          !identical(cur$fixed_regression_sd, ref$fixed_regression_sd))
+        diffs <- c(diffs, "population specification")
+      if (!identical(cur$spec[c("custom_facet_d0", "custom_facet_B", "has_custom_step_map", "custom_step_d0", "custom_step_B")],
+                     ref$spec[c("custom_facet_d0", "custom_facet_B", "has_custom_step_map", "custom_step_d0", "custom_step_B")]))
+        diffs <- c(diffs, "facet/step constraints")
+    }
+    diff_lbl <- if (length(diffs)) paste0(" (differing: ", paste(unique(diffs), collapse = ", "), ")") else ""
+    stop("Side-by-side parameters require matching observations, facet coding, rubric and identification", diff_lbl,
+         ". Use separate parameter tables or component = 'comparison' (or compare_mfrm() / anova() for model fit).",
+         call. = FALSE)
+  }
   generalized <- Filter(function(f) NROW(f$slopes) > 0L, fits)
   if (length(generalized) > 1L) {
     slope_spec <- function(f) f$encoding[c("slope_facets", "slope_formula", "slope_reference", "slope_d0", "slope_B")]

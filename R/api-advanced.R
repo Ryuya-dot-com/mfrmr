@@ -25,7 +25,8 @@ summary.mfrm_dff <- function(object, ...) {
         else nrow(flagged), MaxAbsContrast = if (nrow(tbl) > 0L && any(is.finite(tbl$Contrast)))
             max(abs(tbl$Contrast), na.rm = TRUE)
         else NA_real_, stringsAsFactors = FALSE)
-    return(structure(list(overview = ov, summary = ov, dif_table = tbl, table = tbl, flagged = flagged),
+    return(structure(list(overview = ov, summary = ov, dif_table = tbl, table = tbl, flagged = flagged,
+        sign_note = object$sign_note),
         class = "summary.mfrm_dff"))
 }
 
@@ -34,8 +35,12 @@ print.summary.mfrm_dff <- function(x, ...) {
     ov <- x$overview
     cat(sprintf("Differential Facet Functioning Summary [%s | Facet: %s | Group: %s (%s vs %s)]\n", ov$Method,
         ov$Facet, ov$Group, ov$Reference, ov$Focal))
-    cat(sprintf("  Elements tested: %d | Unavailable: %d | Flagged (pAdj < 0.05): %d | Max |Contrast|: %.4f\n\n",
+    cat(sprintf("  Elements tested: %d | Unavailable: %d | Flagged (pAdj < 0.05): %d | Max |Contrast|: %.4f\n",
         ov$ElementsTested, ov$ElementsUnavailable %||% 0L, ov$Flagged, ov$MaxAbsContrast))
+    if (!is.null(x$sign_note) && nzchar(x$sign_note)) {
+        cat("  Sign convention:", x$sign_note, "\n")
+    }
+    cat("\n")
     if (nrow(x$table) > 0L) {
         disp <- x$table
         nc <- vapply(disp, is.numeric, logical(1))

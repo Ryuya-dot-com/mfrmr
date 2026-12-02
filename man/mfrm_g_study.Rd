@@ -22,8 +22,8 @@ mfrm_g_study(
   \item{facets}{Character vector of non-person facet column names.}
   \item{nesting}{Optional named character vector \code{c(Child = "Parent")} declaring nested facets.}
   \item{score}{Alias for \code{scores} in univariate designs.}
-  \item{weights}{Optional nonnegative composite weights matching \code{scores}. Weights are used as supplied: \code{c(1, 1)} forms a sum, while \code{c(.5, .5)} forms an average. Named weights are matched to score names; unnamed weights follow score order. The default is an equal-weight average. Requires explicit \code{method = "urgenova"}; weights never change the selected estimator. For ANOVA or MINQUE(0), supply composite weights to \code{mfrm_d_study()} after fitting the separate scores.}
-  \item{d_study_grid}{Optional candidate D-Study design grid \code{data.frame}, with one column per facet and positive integer counts only. Nested-facet counts are per parent level.}
+  \item{weights}{Optional composite weights matching \code{scores} (accepted across \code{"anova"}, \code{"minque0"}, and \code{"urgenova"}, and never overriding the selected \code{method}). Weights are used as supplied: \code{c(1, 1)} forms a sum, while \code{c(.5, .5)} forms an average. For multi-score \code{"anova"} or \code{"minque0"}, name every score in the vector or matrix rows (e.g., \code{c(Content = 0.6, Organization = 0.4)}); for \code{"urgenova"}, weights must be nonnegative with positive sum. Composite weights can also be supplied or overridden in \code{\link{mfrm_d_study}}.}
+  \item{d_study_grid}{Optional candidate D-Study design grid \code{data.frame} (or named list), accepting either singular facet names (\code{Rater}, \code{Criterion}), plural names (\code{Raters}, \code{Tasks}, \code{Criteria}), or \code{n_<facet>} with positive integer counts. Nested-facet counts are per parent level.}
   \item{truncate_negative}{Logical; whether to clamp negative variance estimates at zero.}
 }
 \value{

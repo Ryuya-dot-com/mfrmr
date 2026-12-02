@@ -1,7 +1,8 @@
 .mfrm_design_grid <- function(grid, facets) {
-  if (!is.data.frame(grid) || !nrow(grid) || anyDuplicated(names(grid)) ||
-      !setequal(names(grid), facets) ||
-      any(!vapply(grid, function(x) is.numeric(x) && all(is.finite(x) & x > 0 & x == floor(x)), logical(1)))) {
+  grid <- mfrm_d_study_count_columns(grid, facets, facets)
+  if (!is.data.frame(grid) || !nrow(grid) ||
+      any(!vapply(grid, function(x) is.numeric(x) && !is.object(x) && is.null(dim(x)) &&
+                  !is.complex(x) && all(is.finite(x) & x > 0 & x == floor(x)), logical(1)))) {
     stop("The D-Study grid must contain one positive integer count per facet and at least one row.", call. = FALSE)
   }
   grid[facets]

@@ -44,9 +44,14 @@ Unreleased.
   orders. `anova()`, `compare_mfrm()`, `AIC()` and `BIC()` check whether
   the fitted likelihoods are comparable. MML BIC counts people, while
   `nobs()` counts retained ratings.
-- Rater fit screening uses posterior-integrated Infit and Outfit by default
-  under MML. Local bias cells and pairwise contrasts each report raw and
-  adjusted p-values, with separate adjustment families. When ratings by the
+- Rater fit screening uses posterior-integrated Infit and Outfit
+  (`PostInfitMnSq` / `PostOutfitMnSq`) by default under MML, and
+  `diagnose_mfrm()` now uses the same default `[0.70, 1.30]` `MnSq` screening
+  band and `*MnSq` column names as `fit$facets`, `step_mfrm_diagnose()` and
+  `plot()`. Local bias cells (`BiasSize`, positive = stricter/harder on
+  negative-sign facets, opposite in sign to `ObsExpAvg = Observed - Expected`),
+  pairwise contrasts, and DFF tables (`Contrast = Focal - Reference`) state
+  their sign convention explicitly. When ratings by the
   same rater on the same person are dependent, even person-clustered intervals
   can cover less often than their nominal level. See `?estimate_bias`
   and `?fit_mfrm` for interpretation.
@@ -57,13 +62,22 @@ Unreleased.
 ## Working with results
 
 - Batch fits, group comparisons and reports trace missing, excluded and
-  repeated ratings back to their input rows. Tables and reports also identify
-  the basis for the selected standard errors and intervals.
+  repeated ratings back to their input rows. `population_sd` and
+  `category_policy` are top-level arguments in `fit_mfrm()`, missing covariates
+  in `population_formula` are caught before optimization with affected person
+  IDs, and omitted-facet warnings name candidate columns in `data`.
+- `format_mfrm_table()` also formats latent-regression parameters
+  (`component = "population"`), element fit tables (`"fit"`), `diagnose_mfrm()`,
+  `estimate_bias()` and `analyze_dff()` objects. `plot(..., show_notes = TRUE)`
+  renders `attr(p, "mfrm_notes")` as a figure caption, and `render_mfrm_report()`
+  returns invisibly whenever `file` is supplied.
 - Wright maps can show person counts and an expected rating on the original
   rubric. Fit and cut-score sensitivity plots show how decisions change as
   you move a threshold. See `vignette("mfrmr-workflow", package = "mfrmr")`.
-- G-study and D-study calculations now account for unequal replication in
-  nested designs. Recheck projections from unbalanced rating plans.
+- G-study and D-study calculations account for unequal replication in nested
+  designs, accept both singular (`Rater`, `Criterion`) and plural (`Raters`,
+  `Tasks`) plan count names, and accept composite `weights` in either
+  `mfrm_g_study()` or `mfrm_d_study()` across all estimators.
 
 # mfrmr 0.3.2
 

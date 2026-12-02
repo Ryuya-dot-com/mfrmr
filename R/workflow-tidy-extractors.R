@@ -88,6 +88,7 @@ generics::augment
 #' @export
 tidy.tidymfrm <- function(x,
                           component = c("raters", "facets", "persons", "steps", "slopes",
+                                        "population", "explanatory", "interactions",
                                         "g_study", "d_study", "dff", "drift"),
                           conf.level = 0.95,
                           use_real_se = TRUE,
@@ -134,10 +135,10 @@ tidy.tidymfrm <- function(x,
       action = rt$RecommendedAction
     ))
   }
-  if (component %in% c("facets", "persons", "steps", "slopes")) {
+  if (component %in% c("facets", "persons", "steps", "slopes", "population", "explanatory", "interactions")) {
     return(tidy.mfrm_fit(x$fit, component = component, conf.level = conf.level, use_real_se = use_real_se, se_type = se_type))
   }
-  if (!is.null(se_type)) stop("se_type selects calibration intervals for raters, facets, persons, steps or slopes.", call. = FALSE)
+  if (!is.null(se_type)) stop("se_type selects calibration intervals for raters, facets, persons, steps, slopes, population, explanatory or interactions.", call. = FALSE)
   if (component == "g_study") {
     return(if (is.null(x$gtheory)) tibble::tibble() else tidy(x$gtheory, conf.level = conf.level))
   }
@@ -157,7 +158,8 @@ tidy.tidymfrm <- function(x,
 
 #' @rdname tidy
 #' @export
-tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes"), conf.level = 0.95, use_real_se = TRUE,
+tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes", "population", "explanatory", "interactions"),
+    conf.level = 0.95, use_real_se = TRUE,
     ..., se_type = NULL) {
     .mfrm_validate_fit(x)
     component <- match.arg(component)
@@ -171,6 +173,33 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
     unavailable <- readiness$ready & interval$Status != "Estimated"
     status[unavailable] <- "unavailable"
     reason[unavailable] <- interval$Status[unavailable]
+    if (component == "population") {
+        tb <- x$population$table
+        mod_se <- if (!is.null(tb)) tb$ModelSE else rep(NA_real_, nrow(interval))
+        sw_se <- if (!is.null(tb)) tb$SandwichSE else rep(NA_real_, nrow(interval))
+        return(tibble::tibble(term = interval$Level, parameter = interval$Parameter, scale = interval$Scale,
+            estimate = interval$Estimate, std.error = if (explicit) interval$SE else mod_se,
+            sandwich.se = sw_se, interval.se = interval$SE, interval_basis = basis,
+            conf.low = interval$Lower, conf.high = interval$Upper,
+            inference_status = status, inference_reason = reason))
+    }
+    if (component == "explanatory") {
+        ex <- x$explanatory
+        if (is.null(ex) || nrow(ex) == 0L) return(tibble::tibble())
+        return(tibble::tibble(facet = ex$Facet, term = ex$Term, estimate = ex$Estimate,
+            std.error = if (explicit) interval$SE else ex$ModelSE, sandwich.se = ex$SandwichSE,
+            interval.se = interval$SE, interval_basis = basis, conf.low = interval$Lower, conf.high = interval$Upper,
+            inference_status = status, inference_reason = reason))
+    }
+    if (component == "interactions") {
+        it <- x$interactions
+        if (is.null(it) || nrow(it) == 0L) return(tibble::tibble())
+        return(tibble::tibble(interaction = it$Interaction, level_a = it$LevelA, level_b = it$LevelB,
+            term = interval$Level, estimate = it$Estimate,
+            std.error = if (explicit) interval$SE else it$ModelSE, sandwich.se = it$SandwichSE,
+            interval.se = interval$SE, interval_basis = basis, conf.low = interval$Lower, conf.high = interval$Upper,
+            inference_status = status, inference_reason = reason))
+    }
     if (component == "slopes") {
         sl <- x$slopes
         if (is.null(sl) || nrow(sl) == 0L)

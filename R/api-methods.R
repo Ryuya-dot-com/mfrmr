@@ -56,7 +56,7 @@ summary.mfrm_bias <- function(object, digits = 3, top_n = 10, p_cut = 0.05, ...)
     top_rows <- tibble::as_tibble(bt[utils::head(ord_idx, top_n), , drop = FALSE])
     out <- list(overview = overview, summary = object$summary %||% tibble::tibble(), pairwise = utils::head(object$pairwise %||%
         data.frame(), top_n), lrt = object$lrt, chi_sq = tibble::tibble(), final_iteration = tibble::tibble(),
-        top_rows = top_rows, notes = c(if (!is.null(object$test_label)) paste("Pairwise contrast test:", object$test_label) else "Joint interaction parameterization.",
+        top_rows = top_rows, sign_note = object$sign_note, notes = c(if (!is.null(object$test_label)) paste("Pairwise contrast test:", object$test_label) else "Joint interaction parameterization.",
             if (!is.null(object$readiness)) paste("Numerical inference:", object$readiness$status, paste(object$readiness$reason_codes,
                 collapse = "; "))), digits = digits)
     class(out) <- "summary.mfrm_bias"
@@ -84,6 +84,9 @@ print.summary.mfrm_bias <- function(x, ...) {
             cat(sprintf("  Bonferroni screen-positive: %s | Holm screen-positive: %s (within facet pair, cut = %.3f, total cells = %s)\n",
                 ov$BonferroniScreenPositive, ov$HolmScreenPositive, as.numeric(ov$ScreeningCut), ov$Cells))
         }
+    }
+    if (!is.null(x$sign_note) && nzchar(x$sign_note)) {
+        cat("  Sign convention:", x$sign_note, "\n")
     }
     print_bundle_section("Largest cell effects", x$top_rows, digits)
     print_bundle_section("Pairwise contrasts", x$pairwise, digits)

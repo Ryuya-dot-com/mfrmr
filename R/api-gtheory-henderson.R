@@ -196,7 +196,10 @@
     req <- unique(c(person, facets, score_cols))
     miss <- setdiff(req, names(data))
     if (length(miss) > 0L) {
-        stop("Missing column(s) in `data`: ", paste(miss, collapse = ", "), ".", call. = FALSE)
+        stop("Missing column(s) in `data`: ", paste(miss, collapse = ", "),
+             " (available columns: ", paste(names(data), collapse = ", "),
+             "). Specify your column names via `person = ...`, `facets = c(...)`, and `score = ...`.",
+             call. = FALSE)
     }
     if (length(facets) > 4L) {
         stop(errorCondition("The G-Study supports up to four non-person facets. Supply a subset with `g_facets` in mfrm_analysis(), or with `facets` in mfrm_g_study().",

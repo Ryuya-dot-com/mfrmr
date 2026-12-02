@@ -183,13 +183,31 @@
   )
 }
 
-#' Format Measurement Model and Workflow Tables
+.mfrm_fit_statistics_table <- function(fit) {
+  fc <- fit$facets
+  cols <- c("Facet", "Level", "ObsCount", "ObsAvg", "FairM", "Estimate",
+            "InfitMnSq", "InfitZSTD", "OutfitMnSq", "OutfitZSTD")
+  if ("PostInfitMnSq" %in% names(fc) && any(is.finite(fc$PostInfitMnSq))) {
+    cols <- c(cols, "PostInfitMnSq", "PostInfitZSTD", "PostOutfitMnSq", "PostOutfitZSTD")
+  }
+  fc[, intersect(cols, names(fc)), drop = FALSE]
+}
+
+#' Format Measurement Model, Diagnostic, Planning, and Workflow Tables
 #'
-#' Format a fitted model, a named list of fitted models or a tidy workflow table.
-#' @param x A fitted model, named list of fitted models, or workflow.
-#' @param component For one fit, facets (default), raters, persons, steps or slopes.
-#'   For a named list, comparison (default) or a parameter component. Workflows also
-#'   support G-Study, D-Study, DFF and drift tables and default to raters.
+#' Format a fitted model, a named list of fitted models, diagnostics, bias/DFF
+#' screens, G/D-studies, a tidy workflow, or a result table.
+#' @param x A fitted `mfrm_fit`, named list of fitted models, `mfrm_diagnostics`,
+#'   `mfrm_bias`, `mfrm_dff`, `mfrm_gtheory`, `mfrm_drift`, `tidymfrm` workflow,
+#'   or `data.frame`.
+#' @param component For one fit, `facets` (default), `raters`, `persons`, `steps`,
+#'   `slopes`, `population` (latent regression coefficients and SD), `explanatory`,
+#'   `interactions`, `fit` (element Infit/Outfit statistics), `measures`,
+#'   `reliability` (diagnostic separation/homogeneity summary), `unexpected`, or
+#'   `glance`. For `mfrm_diagnostics`, defaults to `reliability` (also `measures` /
+#'   `fit`, `unexpected`, `steps`, `slopes`). For `mfrm_bias`, defaults to `bias`
+#'   (also `pairwise`, `glance`). For `mfrm_dff`, defaults to `dff`. For a named
+#'   list of fits, defaults to `comparison`. Workflows default to `raters`.
 #' @param engine Markdown, HTML via kableExtra, or Office via flextable.
 #' @param digits Number of decimal places.
 #' @param se_type Fitted parameter tables use model SE by default. Real SE applies
@@ -214,30 +232,132 @@
 #'   step_mfrm_diagnose()
 #' cat(format_mfrm_table(wf, component = "raters", engine = "markdown"))
 #' cat(format_mfrm_table(saved$fit, component = "steps"))
+#' cat(format_mfrm_table(diagnose_mfrm(saved$fit)))
 #' @export
 format_mfrm_table <- function(x,
                               component = c("raters", "facets", "persons", "steps", "slopes",
+                                            "population", "explanatory", "interactions",
+                                            "fit", "measures", "reliability", "unexpected", "glance",
+                                            "bias", "pairwise",
                                             "g_study", "d_study", "dff", "drift", "comparison"),
                               engine = c("markdown", "kableExtra", "flextable"),
                               digits = 3L, se_type = c("model", "real", "sandwich"), conf.level = 0.95, nested = FALSE) {
-  models <- is.list(x) && !inherits(x, c("mfrm_fit", "tidymfrm", "mfrm_gtheory", "data.frame"))
-  if (missing(component) && models) component <- "comparison"
-  if (missing(component) && inherits(x, "mfrm_fit")) component <- "facets"
-  component <- match.arg(component)
+  non_model_classes <- c("mfrm_fit", "tidymfrm", "mfrm_gtheory", "mfrm_diagnostics", "mfrm_bias",
+                         "mfrm_dff", "mfrm_fair_average", "mfrm_comparison", "mfrm_drift",
+                         "mfrm_multivariate_d_study", "mfrm_multivariate_d_comparison", "data.frame")
+  models <- is.list(x) && !inherits(x, non_model_classes)
+  comp_missing <- missing(component)
+  if (comp_missing) {
+    component <- if (models) "comparison" else
+      if (inherits(x, "mfrm_fit")) "facets" else
+      if (inherits(x, "mfrm_diagnostics")) "reliability" else
+      if (inherits(x, "mfrm_bias")) "bias" else
+      if (inherits(x, "mfrm_dff")) "dff" else
+      if (inherits(x, "mfrm_gtheory")) "g_study" else
+      if (inherits(x, "mfrm_drift")) "drift" else
+      if (inherits(x, "mfrm_comparison")) "comparison" else "raters"
+  } else {
+    component <- match.arg(component)
+  }
   engine <- match.arg(engine)
   if (!is.numeric(digits) || length(digits) != 1L || !is.finite(digits) || digits != floor(digits) || digits < 0 || digits > 15)
     stop("digits must be an integer from 0 to 15.", call. = FALSE)
   if (!is.logical(nested) || length(nested) != 1L || is.na(nested) || (nested && !models))
     stop("nested is a logical option for a list of fitted models.", call. = FALSE)
   caption <- NULL
+  par_components <- c("raters", "facets", "persons", "steps", "slopes", "population", "explanatory", "interactions")
   if (models) {
     df <- .mfrm_models_table(x, component, match.arg(se_type), conf.level, digits, nested)
   } else if (inherits(x, "mfrm_fit")) {
     caption <- sprintf("%s (%s), %d persons, %d ratings", x$model, x$method, x$n_person, x$n_obs)
-    se_type <- match.arg(se_type)
-    df <- .mfrm_labeled_parameter_table(x, component, se_type, conf.level)
+    if (component %in% par_components) {
+      se_type <- match.arg(se_type)
+      df <- .mfrm_labeled_parameter_table(x, component, se_type, conf.level)
+    } else if (component == "fit") {
+      fm <- .mfrm_resolve_fit_method(x$facets, x$method, "auto")
+      caption <- paste0(caption, sprintf(" | Fit statistics (default basis: %s)", fm))
+      df <- .mfrm_fit_statistics_table(x)
+    } else if (component %in% c("measures", "reliability", "unexpected")) {
+      dg <- diagnose_mfrm(x)
+      df <- dg[[component]]
+    } else if (component == "glance") {
+      df <- glance(x)
+    } else {
+      stop("Component '", component, "' is not available on an `mfrm_fit` object.", call. = FALSE)
+    }
+  } else if (inherits(x, "mfrm_diagnostics")) {
+    rng <- x$mnsq_range %||% c(0.70, 1.30)
+    caption <- sprintf("Diagnostics: %s (%s) | Active fit basis: %s [%.2f, %.2f] | Unexpected ratings: %d",
+                       x$fit$model, x$fit$method, x$fit_method %||% "plugin", rng[1L], rng[2L], nrow(x$unexpected))
+    df <- switch(component,
+      reliability = x$reliability,
+      fit = , measures = x$measures,
+      unexpected = x$unexpected,
+      steps = x$steps,
+      slopes = x$slopes,
+      stop("Select reliability, measures (or fit), unexpected, steps, or slopes for `mfrm_diagnostics`.", call. = FALSE)
+    )
+  } else if (inherits(x, "mfrm_bias")) {
+    caption <- paste(c(sprintf("Bias analysis (%s)", x$test_label %||% x$method), x$sign_note), collapse = " | ")
+    df <- switch(component,
+      bias = x$table,
+      pairwise = x$pairwise,
+      glance = , reliability = x$summary %||% summary(x)$overview,
+      stop("Select bias, pairwise, or glance for `mfrm_bias`.", call. = FALSE)
+    )
+  } else if (inherits(x, "mfrm_dff")) {
+    caption <- paste(c(sprintf("DFF screening (%s | %s: %s vs %s)", x$method, x$group, x$reference, x$focal),
+                       x$sign_note), collapse = " | ")
+    df <- switch(component,
+      dff = x$table,
+      glance = summary(x)$overview,
+      stop("Select dff or glance for `mfrm_dff`.", call. = FALSE)
+    )
+  } else if (inherits(x, "mfrm_fair_average")) {
+    caption <- "Fair Average scores"
+    df <- x$reference_scores %||% x$stacked
+  } else if (inherits(x, "mfrm_comparison")) {
+    s_cmp <- summary(x)
+    caption <- s_cmp$comparison_note
+    df <- if (component == "comparison") s_cmp$table else if (!is.null(s_cmp$lrt)) s_cmp$lrt else s_cmp$table
+  } else if (inherits(x, "mfrm_multivariate_d_study")) {
+    df <- x$coefficients
+  } else if (inherits(x, "mfrm_multivariate_d_comparison")) {
+    df <- x$comparisons
+  } else if (inherits(x, "mfrm_drift")) {
+    df <- as.data.frame(x, component = if (component == "glance") "summary" else "severity")
+  } else if (inherits(x, "tidymfrm")) {
+    x <- .tidymfrm_refresh(x)
+    if (!missing(conf.level) && !component %in% c(par_components, "g_study"))
+      stop("This workflow table does not provide confidence intervals.", call. = FALSE)
+    if (component == "glance") {
+      df <- glance(x)
+    } else if (component == "fit") {
+      if (is.null(x$fit)) stop("Run `step_mfrm_measure()` before formatting fit statistics.", call. = FALSE)
+      df <- .mfrm_fit_statistics_table(x$fit)
+    } else if (component == "measures") {
+      if (is.null(x$fit)) stop("Run `step_mfrm_measure()` before formatting measures.", call. = FALSE)
+      df <- diagnose_mfrm(x$fit)$measures
+    } else if (component == "reliability") {
+      if (is.null(x$fit)) stop("Run `step_mfrm_measure()` before formatting reliability.", call. = FALSE)
+      df <- diagnose_mfrm(x$fit)$reliability
+    } else if (component == "unexpected") {
+      df <- if (!is.null(x$diagnostics)) x$diagnostics$unexpected else diagnose_mfrm(x$fit)$unexpected
+    } else if (component %in% c("bias", "pairwise")) {
+      if (is.null(x$diagnostics$bias)) stop("No bias results attached; run `step_mfrm_diagnose()`.", call. = FALSE)
+      caption <- x$diagnostics$bias$sign_note
+      df <- if (component == "pairwise") x$diagnostics$bias$pairwise else x$diagnostics$bias$table
+    } else {
+      if (component == "dff" && !is.null(x$diagnostics$dff)) {
+        caption <- sprintf("DFF screening (%s)", x$spec$rater_facet)
+      }
+      df <- tidy(x, component = component, conf.level = conf.level,
+                 se_type = if (!missing(se_type)) match.arg(se_type))
+    }
+  } else if (is.data.frame(x)) {
+    df <- x
   } else {
-    if (!missing(conf.level) && !component %in% c("raters", "facets", "persons", "steps", "slopes", "g_study"))
+    if (!missing(conf.level) && !component %in% c(par_components, "g_study"))
       stop("This workflow table does not provide confidence intervals.", call. = FALSE)
     df <- tidy(x, component = component, conf.level = conf.level,
                se_type = if (!missing(se_type)) match.arg(se_type))

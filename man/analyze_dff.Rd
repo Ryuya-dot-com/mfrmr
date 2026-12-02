@@ -30,8 +30,14 @@ An S3 object of class \code{"mfrm_dff"} containing \code{table} (\code{Facet}, \
 When \env{_R_CHECK_LIMIT_CORES_} requests a core limit, native worker counts are capped at two. The default remains one worker.
 
 Split-likelihood tests support unified, unpenalized RSM/PCM calibrations without
-anchors, custom facet/step constraints, interactions or restricted category
-support. Unsupported specifications are rejected rather than dropped.
+anchors, custom facet/step constraints, non-Person \code{noncenter_facet},
+interactions or restricted category support. Unsupported specifications are
+rejected rather than dropped; use \code{method = "raju_welch"} to test DFF on
+the fixed calibration (preserving \code{noncenter_facet}, anchors, or GMFRM
+scales), or \code{method = "mh"} / \code{"logistic"} for observed-score screening.
+Across all methods, \code{Contrast} is oriented as \code{Focal - Reference} on
+the target facet's measure scale (for default \code{Sign = -1}, positive
+\code{Contrast} indicates higher severity or difficulty against the focal group).
 Facet signs and integration/optimizer controls are retained; observation weights
 are retained for \code{method = "mml_lrt"}, whereas \code{method = "cml_lrt"}
 requires unit observation weights on retained ratings.

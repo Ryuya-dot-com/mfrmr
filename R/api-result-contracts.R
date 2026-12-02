@@ -1,8 +1,52 @@
 # The public class denotes the statistical result, independently of its implementation.
+.mfrm_detect_legacy_fit_version <- function(x) {
+  if (!is.list(x)) return(NULL)
+  candidates <- list(
+    x[["package_version"]],
+    x[["version"]],
+    if (is.list(x[["config"]]) && is.list(x[["config"]][["replay_inputs"]])) x[["config"]][["replay_inputs"]][["package_version"]],
+    if (is.list(x[["config"]]) && is.list(x[["config"]][["optimizer_trace"]])) x[["config"]][["optimizer_trace"]][["package_version"]],
+    if (is.list(x[["meta"]])) x[["meta"]][["PackageVersion"]],
+    if (is.list(x[["provenance"]])) x[["provenance"]][["package_version"]],
+    attr(x, "package_version", exact = TRUE),
+    attr(x, "version", exact = TRUE)
+  )
+  for (v in candidates) {
+    if (!is.null(v) && length(v) == 1L && !is.na(v)) {
+      s <- trimws(as.character(v))
+      if (nzchar(s)) return(s)
+    }
+  }
+  if (is.list(x[["readiness"]])) {
+    cv <- as.character(x[["readiness"]][["contract_version"]] %||% x[["readiness"]][["ReadinessContractVersion"]] %||% "")
+    if (length(cv) == 1L && grepl("[0-9]+\\.[0-9]+\\.[0-9]+", cv)) {
+      m <- regmatches(cv, regexpr("[0-9]+\\.[0-9]+\\.[0-9]+", cv))
+      if (length(m) == 1L && nzchar(m)) return(m)
+    }
+  }
+  if (is.list(x[["facets"]]) && !is.data.frame(x[["facets"]]) &&
+      all(c("person", "others") %in% names(x[["facets"]]))) {
+    return("< 0.3.2")
+  }
+  if (inherits(x, c("mfrm_fit", "mfrm", "mfrm_bundle", "mfrm_jml", "mfrm_mml"))) {
+    return("< 0.4.0")
+  }
+  NULL
+}
+
 .mfrm_validate_fit <- function(x) {
   if (inherits(x, "mfrm_drift")) stop("Ordinary time-invariant diagnostics do not apply to dynamic `mfrm_drift` fits. Use summary(), confint(), and plot() on the drift result.", call. = FALSE)
   if (!inherits(x, "mfrm_fit") || !identical(x$schema_version, 1L) ||
       !is.data.frame(x$person) || !is.data.frame(x$facets) || !is.list(x$encoding)) {
+    ver <- .mfrm_detect_legacy_fit_version(x)
+    if (!is.null(ver)) {
+      cur_ver <- as.character(utils::packageVersion("mfrmr"))
+      ver_lbl <- if (startsWith(ver, "<")) paste0("an earlier mfrmr release (", ver, ")") else paste("mfrmr", ver)
+      stop("This operation requires a current fit_mfrm() calibration (mfrmr ", cur_ver,
+           "; received saved object from ", ver_lbl,
+           "). Refit older saved objects from their original rating data using fit_mfrm(); changing their class does not convert their contents.",
+           call. = FALSE)
+    }
     stop("This operation requires a current fit_mfrm() calibration. Refit older saved objects from their original data and model specification; changing their class does not convert their contents.", call. = FALSE)
   }
   .mfrm_validate_rating_bound(x$rating_min, "fit$rating_min")
@@ -56,7 +100,8 @@
 
 .mfrm_warn_fixed_population <- function(assumption) {
   if (!is.null(assumption))
-    warning(warningCondition(assumption$note, class = "mfrm_fixed_population_warning",
+    warning(warningCondition(paste("Specification note (not an error):", assumption$note),
+                             class = "mfrm_fixed_population_warning",
                              reason_code = assumption$reason_code, call = NULL))
 }
 
@@ -81,10 +126,15 @@
       nesting = x$nesting, method = x$method, rows = x$n_obs)
     x$data <- data
   } else {
+    req_grid <- x[["requested_d_study_grid"]]
+    x[["requested_d_study_grid"]] <- NULL
     x$person <- x$design$person
     x$facets <- unname(x$design$facets)
     x$scores <- x$score <- x$design$scores
-    x$weights <- stats::setNames(rep(1/length(x$scores), length(x$scores)), x$scores)
+    default_w <- stats::setNames(rep(1/length(x$scores), length(x$scores)), x$scores)
+    uw <- x[["user_weights"]]
+    w_summary <- if (is.null(uw)) default_w else if (is.matrix(uw)) uw[, 1L] else uw
+    x$weights <- w_summary
     x$nesting <- x$design$nesting
     x$n_obs <- x$design$rows
     x$n_person <- unname(x$design$counts[1L])
@@ -92,7 +142,7 @@
     x$method <- x$design$method
     x$truncate_negative <- FALSE
     x$vcov_components <- x$components
-    estimate <- vapply(x$components, function(v) as.numeric(crossprod(x$weights, v %*% x$weights)), 0)
+    estimate <- vapply(x$components, function(v) as.numeric(crossprod(w_summary, v %*% w_summary)), 0)
     x$variance_components <- data.frame(Component = names(estimate), RawEstimate = unname(estimate),
       Estimate = unname(estimate), SE = NA_real_, df = NA_real_,
       PercentVariance = if (sum(estimate) > 0) 100*estimate/sum(estimate) else NA_real_,
@@ -101,8 +151,8 @@
     x$d_study <- data.frame()
     x$univariate <- NULL
     x$g_study_summary <- .mfrm_gstudy_metrics(NA_real_, NA_real_, NA_real_)
-    if (isTRUE(x$design$balanced) && isTRUE(x$design$complete)) {
-      ds <- .mfrm_d_study_moments(x, weights = x$weights)
+    if (!is.null(req_grid) || (isTRUE(x$design$balanced) && isTRUE(x$design$complete))) {
+      ds <- .mfrm_d_study_moments(x, design_grid = req_grid, weights = uw %||% default_w)
       x$d_study <- ds$coefficients
       x$univariate <- ds$coefficients[ds$coefficients$Kind == "Score", , drop = FALSE]
       cc <- ds$coefficients[ds$coefficients$Kind == "Composite", , drop = FALSE]
@@ -150,14 +200,15 @@ summary.mfrm_gtheory <- function(object, ...) {
     component_diagnostics = object$component_diagnostics, univariate = object$univariate,
     g_study_summary = object$g_study_summary, d_study = object$d_study, method = object$method)
 }
-plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...) {
+plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ..., show_notes = FALSE) {
  .mfrm_validate_gstudy(x)
  palette <- match.arg(palette)
  if (is.null(type)) type <- if(x$method_code == "urgenova") "dstudy" else "variance"
  type <- match.arg(type, c("dstudy", "variance"))
- if (x$method_code == "urgenova") return(.mfrm_gstudy_plot_henderson(x, type=type, palette=palette, base_size=base_size, ...))
- if (type == "variance") return(.mfrm_gstudy_plot_moments(x, palette=palette, base_size=base_size, ...))
- plot(mfrm_d_study(x, ...), palette=palette, base_size=base_size)
+ p <- if (x$method_code == "urgenova") .mfrm_gstudy_plot_henderson(x, type=type, palette=palette, base_size=base_size, ...)
+      else if (type == "variance") .mfrm_gstudy_plot_moments(x, palette=palette, base_size=base_size, ...)
+      else plot(mfrm_d_study(x, ...), palette=palette, base_size=base_size)
+ .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }
 
 .mfrm_run_quad_sequence <- function(fit, adaptive, limit, initial = fit$control$quad_points) {

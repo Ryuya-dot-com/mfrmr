@@ -6,18 +6,19 @@
 \usage{
 format_mfrm_table(
   x,
-  component = c("raters", "facets", "persons", "steps", "slopes", "g_study", "d_study",
-    "dff", "drift", "comparison"),
+  component = c("raters", "facets", "persons", "steps", "slopes",
+    "population", "explanatory", "interactions", "fit", "measures",
+    "reliability", "unexpected", "glance", "bias", "pairwise",
+    "g_study", "d_study", "dff", "drift", "comparison"),
   engine = c("markdown", "kableExtra", "flextable"),
   digits = 3L, se_type = c("model", "real", "sandwich"), conf.level = 0.95,
   nested = FALSE
 )
 }
 \arguments{
-\item{x}{A fitted model, named list of fitted models, or workflow.}
+\item{x}{A fitted \code{mfrm_fit}, named list of fitted models, \code{mfrm_diagnostics}, \code{mfrm_bias}, \code{mfrm_dff}, \code{mfrm_gtheory}, \code{mfrm_drift}, \code{tidymfrm} workflow, or \code{data.frame}.}
 
-\item{component}{One fit defaults to facets, named fits to comparison, and workflows to raters. Other components include \code{"raters"}, \code{"facets"}, \code{"persons"},
-\code{"steps"}, \code{"slopes"}, \code{"g_study"}, \code{"d_study"}, \code{"dff"}, or \code{"drift"}.}
+\item{component}{One fit defaults to \code{"facets"} (and also supports \code{"raters"}, \code{"persons"}, \code{"steps"}, \code{"slopes"}, \code{"population"} for latent regression coefficients and SD, \code{"explanatory"}, \code{"interactions"}, \code{"fit"} for element Infit/Outfit statistics, \code{"measures"}, \code{"reliability"}, \code{"unexpected"}, and \code{"glance"}). \code{mfrm_diagnostics} defaults to \code{"reliability"} (also \code{"measures"} / \code{"fit"}, \code{"unexpected"}, \code{"steps"}, \code{"slopes"}); \code{mfrm_bias} defaults to \code{"bias"} (also \code{"pairwise"}, \code{"glance"}); \code{mfrm_dff} defaults to \code{"dff"}; named fit lists default to \code{"comparison"}; workflows default to \code{"raters"}.}
 
 \item{engine}{Table engine: \code{"markdown"} (zero extra dependencies),
 \code{"kableExtra"} (requires optional \code{knitr} and \code{kableExtra}), or

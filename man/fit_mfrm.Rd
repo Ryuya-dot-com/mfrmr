@@ -11,9 +11,11 @@ fit_mfrm(
   method = c("MML", "JML", "JMLE", "JML_jeffreys", "CML"),
   step_facet = NULL, slope_facet = NULL, rating_min = NULL,
   rating_max = NULL, weight = NULL, anchors = NULL, group_anchors = NULL,
-  population_formula = NULL, person_data = NULL, facet_interactions = NULL,
-  step_constraints = NULL, category_support = NULL, facet_formulas = NULL,
-  facet_data = NULL, person_score = c("auto", "EAP", "WLE"),
+  population_formula = NULL, person_data = NULL, population_sd = NULL,
+  facet_interactions = NULL, step_constraints = NULL,
+  category_support = NULL, category_policy = NULL,
+  facet_formulas = NULL, facet_data = NULL,
+  person_score = c("auto", "EAP", "WLE"),
   warn_connectivity = TRUE, spec = NULL, control = list(), ..., formula = NULL)
 }
 \arguments{
@@ -45,10 +47,12 @@ fit_mfrm(
   \item{anchors}{Optional \code{data.frame} with columns \code{Facet}, \code{Level}, and \code{Anchor} fixing individual facet elements to known logit values (see \code{\link{make_anchor_table}}).}
   \item{group_anchors}{Optional \code{data.frame} with columns \code{Facet}, \code{Level}, \code{Group}, and \code{GroupValue} constraining subset means of facet elements.}
   \item{population_formula}{Optional one-sided latent-regression formula (e.g., \code{~ Group}) for person ability means under \code{method = "MML"}. With centered RSM/PCM facets the default estimates a common normal mean and variance, equivalent to \code{~ 1}. If a noncentered facet can absorb the common location, its location sets the mean to zero. Specify \code{~ 0} to estimate only the variance. With no formula, \code{spec = list(population_sd = 1)} reproduces the earlier fixed standard-normal fit. A positive \code{population_sd} without a formula fixes a zero-mean normal distribution. With a formula it holds the SD fixed while estimating the identifiable mean coefficients. For example, \code{population_formula = ~ 1, population_sd = 0.5} estimates a common mean at SD 0.5.}
-  \item{person_data}{Optional \code{data.frame} of person-level covariates with one row per person ID when \code{population_formula} is supplied.}
+  \item{person_data}{Optional \code{data.frame} of person-level covariates with one row per person ID when \code{population_formula} is supplied. Missing or non-finite values in referenced covariates are rejected before estimation with a list of affected person IDs.}
+  \item{population_sd}{Optional positive scalar fixing the person ability standard deviation (in logits) under \code{method = "MML"}. With \code{population_formula = NULL}, \code{population_sd = 1} fixes a standard normal \eqn{N(0, 1)} distribution (matching \code{mfrmr} 0.3.2 and \code{TAM} defaults). With a \code{population_formula} (e.g., \code{population_formula = ~ 1, population_sd = 0.5}), the mean coefficients are estimated conditional on that SD.}
   \item{facet_interactions}{Optional list of length-2 character vectors (e.g., \code{list(c("Rater", "Criterion"))}) estimating sum-to-zero 2-way interaction terms jointly with main effects.}
   \item{step_constraints}{Optional \code{data.frame} with columns \code{Level}, \code{From}, \code{To}, and \code{Value} or \code{Group} fixing or tying step transitions across levels while preserving within-ladder sum-to-zero identification.}
   \item{category_support}{Optional \code{data.frame} with columns \code{Level}, \code{Min}, and \code{Max} declaring inclusive per-level category bounds on the original rubric scale for mixed binary/polytomous rubrics.}
+  \item{category_policy}{Optional character string matching \code{\link{describe_mfrm_data}}: \code{"preserve"} (default when \code{NULL}) retains integer rubric spacing across unobserved intermediate scores. \code{"collapse"} is rejected in \code{fit_mfrm()} so empty rubric categories are never merged silently.}
   \item{facet_formulas}{Optional named list of one-sided covariate formulas (e.g., \code{list(Rater = ~ Experience)}) decomposing facet locations via explanatory linear predictors.}
   \item{facet_data}{Optional named list of element-level covariate \code{data.frame}s corresponding to \code{facet_formulas}, with one row per element ID in each table.}
   \item{person_score}{Primary person ability estimator stored in \code{fit$person$Estimate}: \code{"auto"} (\code{"EAP"} for \code{MML}, \code{"WLE"} for \code{CML}, \code{"JML"} for \code{JML}), \code{"EAP"}, or \code{"WLE"} (Warm, 1989).}
@@ -92,10 +96,27 @@ all facet origins are constrained. To allow an unanchored facet to carry
 a common location shift, specify it in \code{noncenter_facet}.
 Empirical Bayes postprocessing adds \code{ShrunkEstimate} and \code{ShrunkSE} (a plug-in posterior SD) alongside the likelihood calibration. Predictions, fair averages, diagnostics, likelihoods and intervals use that original calibration.
 
-Use the named main arguments for the data and model, \code{spec} for
-advanced model assumptions, and \code{control} for numerical settings.
-Additional named arguments in \code{...} are retained for compatibility;
-do not specify the same setting in both places.
+Use the named top-level arguments for common data and model choices (including
+\code{population_sd} and \code{formula}), \code{spec = list(...)} for advanced
+identification settings (such as \code{noncenter_facet}, \code{positive_facets},
+or \code{gpcm_mml_identification}), and \code{control = list(...)} for numerical
+and optimizer settings (such as \code{quad_points}, \code{mml_integration}, or
+\code{maxit}). Passing a \code{spec} or \code{control} entry directly via
+\code{...} is accepted as an interactive shorthand; do not supply the same
+setting in two places.
+
+Standard-error columns serve distinct purposes: \code{ModelSE} is the
+model-based inverse-information SE under conditional independence (and for MML
+\code{EAP} person scores in \code{fit$person$ModelSE}, the posterior SD
+conditional on the calibration); \code{RealSE} multiplies \code{ModelSE} by
+\eqn{\max(1, \sqrt{\mathrm{InfitMnSq}})} as a descriptive misfit inflation;
+\code{SandwichSE} (MML structural tables) is a person-clustered Huber-White SE
+robust to within-person dependence; and \code{WLE_SE} is Warm's conditional
+ability SE at each person's \code{WLE}. Note: \code{as.data.frame(fit)} returns
+non-person facets by default; use \code{as.data.frame(fit, component = "person")}
+or \code{fit$person} for person estimates. When converting R help pages to plain
+text programmatically, set \code{tools::Rd2txt_options(underline_titles = FALSE)}
+so terminal title-underline escapes do not strip underscores from argument names.
 
 Non-unit observation weights leave point estimates available but withhold
 inferential reporting because the supported weight interpretation has not

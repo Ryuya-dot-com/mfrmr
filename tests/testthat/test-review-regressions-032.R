@@ -238,14 +238,13 @@ test_that("agreement rejects repeated ratings instead of taking the last row", {
 })
 
 
-test_that("G-Study weights never override the requested estimator", {
+test_that("G-Study weights never override the requested estimator and propagate to D-Study", {
   d <- load_mfrmr_data("example_core")
   for (method in c("anova", "minque0")) {
-    expect_error(mfrm_g_study(d, "Score", facets = c("Rater", "Criterion"),
-      method = method, weights = 1), "requires method = 'urgenova'", fixed = TRUE)
+    gw <- mfrm_g_study(d, "Score", facets = c("Rater", "Criterion"),
+      method = method, weights = 1)
+    expect_identical(gw$method_code, method)
   }
-  expect_error(mfrm_g_study(d, "Score", facets = c("Rater", "Criterion"), weights = 1),
-    "requires method = 'urgenova'", fixed = TRUE)
   a <- mfrm_g_study(d, "Score", facets = c("Rater", "Criterion"), method = "urgenova", weights = 1)
   b <- mfrm_g_study(d, "Score", facets = c("Rater", "Criterion"), method = "urgenova")
   expect_equal(a$variance_components, b$variance_components)

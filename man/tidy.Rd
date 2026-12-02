@@ -11,7 +11,8 @@ tidy(x, ...)
 
 \method{tidy}{tidymfrm}(
   x,
-  component = c("raters", "facets", "persons", "steps", "slopes", "g_study", "d_study",
+  component = c("raters", "facets", "persons", "steps", "slopes",
+    "population", "explanatory", "interactions", "g_study", "d_study",
     "dff", "drift"),
   conf.level = 0.95,
   use_real_se = TRUE,
@@ -21,7 +22,8 @@ tidy(x, ...)
 
 \method{tidy}{mfrm_fit}(
   x,
-  component = c("facets", "persons", "steps", "slopes"),
+  component = c("facets", "persons", "steps", "slopes", "population",
+    "explanatory", "interactions"),
   conf.level = 0.95,
   use_real_se = TRUE,
   ...,
@@ -36,7 +38,8 @@ tidy(x, ...)
 \item{...}{Additional arguments (unused).}
 
 \item{component}{Component to extract: \code{"raters"}, \code{"facets"}, \code{"persons"},
-\code{"steps"}, \code{"slopes"}, \code{"g_study"}, \code{"d_study"}, \code{"dff"}, or \code{"drift"}.}
+\code{"steps"}, \code{"slopes"}, \code{"population"}, \code{"explanatory"}, \code{"interactions"},
+\code{"g_study"}, \code{"d_study"}, \code{"dff"}, or \code{"drift"}.}
 
 \item{conf.level}{Confidence level for Wald intervals (default \code{0.95}).}
 

@@ -92,6 +92,7 @@
       list(
         method = "joint",
         df_method = "wald_normal",
+        sign_note = "Estimate is on the left facet's measure scale (when Sign = -1, positive = stricter/harder cell than additive baseline).",
         table = tb,
         pairwise = data.frame(),
         lrt = lrt_df,
@@ -212,6 +213,7 @@
       method = "local",
       df_method = if (use_facets_df) "facets" else "classical",
       test_label = if (use_facets_df) "RajuSA-Welch (FACETS 4.5.3 / von Davier 2025)" else "Classical Welch-Satterthwaite",
+      sign_note = "ObsExpAvg = Observed - Expected score (positive = higher score than expected); BiasSize = local measure shift in logits (when Sign = -1, positive = stricter/harder than baseline, opposite in sign to ObsExpAvg). Pairwise Contrast = Measure1 (Context1) - Measure2 (Context2).",
       table = cells_all,
       pairwise = pairs_all,
       summary = sum_df,
@@ -246,6 +248,7 @@
   }
 
   source_readiness <- .mfrm_readiness(fit)
+  f_sign <- enc0$facet_signs[match(facet, enc0$base_facets)]
   finish <- function(result) {
     if (!method %in% c("mml_lrt", "cml_lrt")) {
       result$table <- .mfrm_screen_table(result$table, source_readiness,
@@ -254,19 +257,35 @@
     result$table$Flagged <- ifelse(is.finite(result$table$pAdj), result$table$pAdj < 0.05, NA)
     result$row_usage <- row_usage
     result$source_readiness <- source_readiness
+    result$facet_sign <- f_sign
+    result$sign_note <- sprintf(
+      "Contrast = Focal (%s) - Reference (%s)%s.",
+      foc_lvl, ref_lvl,
+      if (!is.na(f_sign) && f_sign > 0) " (Sign = +1: positive = more lenient/easier for Focal)"
+      else " (positive = stricter/harder for Focal, i.e., lower expected scores)"
+    )
     result
   }
   if (method %in% c("mml_lrt", "cml_lrt")) {
-    if (!inherits(fit, "mfrm_fit") || !fit$model %in% c("RSM", "PCM") ||
-        any(enc0$facet_dummy != 0L) || any(enc0$facet_noncenter != 0L) ||
-        any(enc0$has_custom_facet_map != 0L) || isTRUE(enc0$has_custom_step_map) ||
-        any(vapply(enc0$anchor_fixed, function(x) any(x != 0L), logical(1))) ||
-        !is.null(enc0$category_support) || !is.null(fit$facets$MLEEstimate) ||
-        any(c(fit$control$facet_l2_pen, fit$control$slope_l2_pen) > 0)) {
-      stop("Split DFF likelihood tests require an unpenalized unified RSM/PCM fit without anchors, custom facet/step constraints, interactions, or restricted category support. These settings cannot be dropped during refitting.", call. = FALSE)
+    reasons <- c(
+      if (!inherits(fit, "mfrm_fit") || !fit$model %in% c("RSM", "PCM")) paste0("model = '", fit$model, "'"),
+      if (any(enc0$facet_noncenter != 0L)) paste0("noncenter_facet = '", paste(enc0$facets[enc0$facet_noncenter != 0L], collapse = ", "), "'"),
+      if (any(enc0$facet_dummy != 0L)) "dummy_facets / interaction-only facets",
+      if (any(vapply(enc0$anchor_fixed, function(x) any(x != 0L), logical(1))) || NROW(enc0$group_anchors)) "anchors / group_anchors",
+      if (length(enc0$interaction_meta) > 0L) "facet interactions",
+      if (any(enc0$has_custom_facet_map != 0L)) "explanatory facet_formulas",
+      if (isTRUE(enc0$has_custom_step_map)) "step_constraints",
+      if (!is.null(enc0$category_support)) "category_support",
+      if (!is.null(fit$facets$MLEEstimate) || any(c(fit$control$facet_l2_pen, fit$control$slope_l2_pen) > 0)) "shrinkage / penalties"
+    )
+    if (length(reasons) > 0L) {
+      stop("Split DFF likelihood tests (`method = '", method, "'`) require an unpenalized unified RSM/PCM fit without anchors, custom facet/step constraints, non-Person `noncenter_facet`, interactions, or restricted category support (active here: ",
+           paste(unique(reasons), collapse = ", "),
+           "). These settings cannot be dropped during refitting. Use `method = 'raju_welch'` to test DFF on the fixed calibration, or `method = 'mh'` / `method = 'logistic'` for observed-score screening.",
+           call. = FALSE)
     }
     if (identical(method, "cml_lrt") && any(!is.finite(enc0$weight) | enc0$weight != 1)) {
-      stop("CML requires unit observation weights for retained ratings.", call. = FALSE)
+      stop("CML requires unit observation weights for retained ratings. Use `method = 'raju_welch'` when non-unit weights are present.", call. = FALSE)
     }
   }
 
@@ -1389,7 +1408,7 @@ print.mfrm_agreement <- function(x, ...) {
 
 .mfrm_diagnose_fit <- function(fit, residual_threshold = 2.0,
                                    residual_pca = "none", pca_max_factors = 10L,
-                                   mnsq_range = c(0.50, 1.50),
+                                   mnsq_range = c(0.70, 1.30),
                                    fit_method = c("auto", "posterior", "plugin")) {
   fit_method <- match.arg(fit_method)
   mnsq_range <- .mfrm_validate_mnsq_range(mnsq_range)
@@ -1454,11 +1473,11 @@ print.mfrm_agreement <- function(x, ...) {
     Facet = "Person", Level = p_df$Person, Estimate = p_df$Estimate,
     ModelSE = p_df$ModelSE, RealSE = p_df$RealSE, FairM = p_df$FairM,
     ObsCount = p_df$ObsCount, ObsAvg = p_df$ObsAvg, ExpAvg = p_df$ExpAvg,
-    Infit = p_df$InfitMnSq, InfitZSTD = p_df$InfitZSTD,
-    Outfit = p_df$OutfitMnSq, OutfitZSTD = p_df$OutfitZSTD,
-    PostInfit = if ("PostInfitMnSq" %in% names(p_df)) p_df$PostInfitMnSq else rep(NA_real_, nrow(p_df)),
+    InfitMnSq = p_df$InfitMnSq, InfitZSTD = p_df$InfitZSTD,
+    OutfitMnSq = p_df$OutfitMnSq, OutfitZSTD = p_df$OutfitZSTD,
+    PostInfitMnSq = if ("PostInfitMnSq" %in% names(p_df)) p_df$PostInfitMnSq else rep(NA_real_, nrow(p_df)),
     PostInfitZSTD = if ("PostInfitZSTD" %in% names(p_df)) p_df$PostInfitZSTD else rep(NA_real_, nrow(p_df)),
-    PostOutfit = if ("PostOutfitMnSq" %in% names(p_df)) p_df$PostOutfitMnSq else rep(NA_real_, nrow(p_df)),
+    PostOutfitMnSq = if ("PostOutfitMnSq" %in% names(p_df)) p_df$PostOutfitMnSq else rep(NA_real_, nrow(p_df)),
     PostOutfitZSTD = if ("PostOutfitZSTD" %in% names(p_df)) p_df$PostOutfitZSTD else rep(NA_real_, nrow(p_df)),
     stringsAsFactors = FALSE
   )
@@ -1466,11 +1485,11 @@ print.mfrm_agreement <- function(x, ...) {
     Facet = f_df$Facet, Level = f_df$Level, Estimate = f_df$Estimate,
     ModelSE = f_df$ModelSE, RealSE = f_df$RealSE, FairM = f_df$FairM,
     ObsCount = f_df$ObsCount, ObsAvg = f_df$ObsAvg, ExpAvg = f_df$ExpAvg,
-    Infit = f_df$InfitMnSq, InfitZSTD = f_df$InfitZSTD,
-    Outfit = f_df$OutfitMnSq, OutfitZSTD = f_df$OutfitZSTD,
-    PostInfit = if ("PostInfitMnSq" %in% names(f_df)) f_df$PostInfitMnSq else rep(NA_real_, nrow(f_df)),
+    InfitMnSq = f_df$InfitMnSq, InfitZSTD = f_df$InfitZSTD,
+    OutfitMnSq = f_df$OutfitMnSq, OutfitZSTD = f_df$OutfitZSTD,
+    PostInfitMnSq = if ("PostInfitMnSq" %in% names(f_df)) f_df$PostInfitMnSq else rep(NA_real_, nrow(f_df)),
     PostInfitZSTD = if ("PostInfitZSTD" %in% names(f_df)) f_df$PostInfitZSTD else rep(NA_real_, nrow(f_df)),
-    PostOutfit = if ("PostOutfitMnSq" %in% names(f_df)) f_df$PostOutfitMnSq else rep(NA_real_, nrow(f_df)),
+    PostOutfitMnSq = if ("PostOutfitMnSq" %in% names(f_df)) f_df$PostOutfitMnSq else rep(NA_real_, nrow(f_df)),
     PostOutfitZSTD = if ("PostOutfitZSTD" %in% names(f_df)) f_df$PostOutfitZSTD else rep(NA_real_, nrow(f_df)),
     stringsAsFactors = FALSE
   )
@@ -1525,8 +1544,13 @@ print.mfrm_agreement <- function(x, ...) {
 print.mfrm_diagnostics <- function(x, ...) {
   x$readiness <- .mfrm_readiness(x$fit)
   x$reliability <- .mfrm_screen_table(x$reliability, x$readiness, c("HomogeneityChiSq", "pValue"))
+  rng <- x$mnsq_range %||% c(0.70, 1.30)
+  fm <- x$fit_method %||% "plugin"
   cat("Many-Facet Diagnostic Summary:\n")
   cat("  Numerical inference:", x$readiness$status, paste(x$readiness$reason_codes, collapse = "; "), "\n")
+  cat(sprintf("  Active fit basis: %s | MnSq screening range: [%.2f, %.2f]\n",
+              if (identical(fm, "posterior")) "posterior-integrated (PostInfitMnSq / PostOutfitMnSq; MML default)"
+              else "plug-in (InfitMnSq / OutfitMnSq)", rng[1L], rng[2L]))
   r_disp <- x$reliability
   num_c <- vapply(r_disp, is.numeric, logical(1))
   r_disp[num_c] <- lapply(r_disp[num_c], round, 4)
@@ -1546,14 +1570,22 @@ summary.mfrm_diagnostics <- function(object, digits = 3L, top_n = 10L, include_p
   } else {
     meas_sub <- meas
   }
-  rng <- if (!is.null(mnsq_range)) .mfrm_validate_mnsq_range(mnsq_range) else (object$mnsq_range %||% c(0.50, 1.50))
+  rng <- if (!is.null(mnsq_range)) .mfrm_validate_mnsq_range(mnsq_range) else (object$mnsq_range %||% c(0.70, 1.30))
   fm <- if (!is.null(fit_method)) {
     .mfrm_resolve_fit_method(meas_sub, object$fit$method, fit_method)
   } else {
     object$fit_method %||% .mfrm_resolve_fit_method(meas_sub, object$fit$method, "plugin")
   }
-  inf_col <- if (identical(fm, "posterior") && "PostInfit" %in% names(meas_sub)) meas_sub$PostInfit else meas_sub$Infit
-  out_col <- if (identical(fm, "posterior") && "PostOutfit" %in% names(meas_sub)) meas_sub$PostOutfit else meas_sub$Outfit
+  inf_col <- if (identical(fm, "posterior") && ("PostInfitMnSq" %in% names(meas_sub) || "PostInfit" %in% names(meas_sub))) {
+    meas_sub[["PostInfitMnSq"]] %||% meas_sub[["PostInfit"]]
+  } else {
+    meas_sub[["InfitMnSq"]] %||% meas_sub[["Infit"]]
+  }
+  out_col <- if (identical(fm, "posterior") && ("PostOutfitMnSq" %in% names(meas_sub) || "PostOutfit" %in% names(meas_sub))) {
+    meas_sub[["PostOutfitMnSq"]] %||% meas_sub[["PostOutfit"]]
+  } else {
+    meas_sub[["OutfitMnSq"]] %||% meas_sub[["Outfit"]]
+  }
   flagged_fit <- meas_sub[
     (!is.na(inf_col) & (inf_col < rng[1L] | inf_col > rng[2L])) |
     (!is.na(out_col) & (out_col < rng[1L] | out_col > rng[2L])),
@@ -1583,7 +1615,7 @@ summary.mfrm_diagnostics <- function(object, digits = 3L, top_n = 10L, include_p
 #' @export
 print.summary.mfrm_diagnostics <- function(x, ...) {
   d <- x$digits %||% 3L
-  rng <- x$mnsq_range %||% c(0.50, 1.50)
+  rng <- x$mnsq_range %||% c(0.70, 1.30)
   fm <- x$fit_method %||% "plugin"
   cat("Many-Facet Diagnostics Summary\n")
   cat("  Numerical inference:", x$readiness$status, paste(x$readiness$reason_codes, collapse = "; "), "\n")
@@ -1766,34 +1798,70 @@ print.summary.mfrm_diagnostics <- function(x, ...) {
 }
 
 #' @export
-.mfrm_d_study_henderson <- function(x, design_grid = NULL, ...) {
+.mfrm_d_study_henderson <- function(x, design_grid = NULL, weights = NULL, ...) {
+  rlang::check_dots_empty()
   if (is.null(design_grid)) design_grid <- x$d_study[x$facets]
   facets <- x$facets
   design_grid <- .mfrm_design_grid(design_grid, facets)
   vc <- x$variance_components
-  sigma2_p <- vc$Estimate[1L]
-  eval_row <- function(n_vec) {
-    s_rel <- 0.0
-    s_abs <- 0.0
-    for (j in seq_len(nrow(vc))[-1L]) {
-      den <- prod(n_vec[x$non_person_subsets[[j]]])
-      c_val <- vc$Estimate[j] / den
-      s_abs <- s_abs + c_val
-      if (isTRUE(vc$ContainsPerson[j])) s_rel <- s_rel + c_val
+  eval_for_vc <- function(vc_est) {
+    sigma2_p <- vc_est[1L]
+    eval_row <- function(n_vec) {
+      s_rel <- 0.0
+      s_abs <- 0.0
+      for (j in seq_along(vc_est)[-1L]) {
+        den <- prod(n_vec[x$non_person_subsets[[j]]])
+        c_val <- vc_est[j] / den
+        s_abs <- s_abs + c_val
+        if (isTRUE(vc$ContainsPerson[j])) s_rel <- s_rel + c_val
+      }
+      .mfrm_gstudy_metrics(sigma2_p, s_rel, s_abs)
     }
-    .mfrm_gstudy_metrics(sigma2_p, s_rel, s_abs)
+    mat <- do.call(rbind, lapply(seq_len(nrow(design_grid)), function(i)
+      eval_row(unlist(design_grid[i, facets, drop = FALSE], use.names = FALSE))))
+    out <- cbind(
+      design_grid[, facets, drop = FALSE],
+      TotalRatingsPerPerson = apply(as.matrix(design_grid[, facets, drop = FALSE]), 1L, prod),
+      as.data.frame(mat, stringsAsFactors = FALSE)
+    )
+    out$MeetsG80 <- out$G >= 0.80
+    out$MeetsPhi80 <- out$Phi >= 0.80
+    rownames(out) <- NULL
+    out
   }
-  mat <- do.call(rbind, lapply(seq_len(nrow(design_grid)), function(i)
-    eval_row(unlist(design_grid[i, facets, drop = FALSE], use.names = FALSE))))
-  out <- cbind(
-    design_grid[, facets, drop = FALSE],
-    TotalRatingsPerPerson = apply(as.matrix(design_grid[, facets, drop = FALSE]), 1L, prod),
-    as.data.frame(mat, stringsAsFactors = FALSE)
-  )
-  out$MeetsG80 <- out$G >= 0.80
-  out$MeetsPhi80 <- out$Phi >= 0.80
-  rownames(out) <- NULL
-  out
+  if (is.null(weights)) {
+    return(eval_for_vc(vc$Estimate))
+  }
+  scores <- x$scores
+  if (is.matrix(weights)) {
+    w_mat <- .mfrm_validate_moments_weights(weights, scores)
+    if (any(w_mat < 0)) {
+      stop("Henderson D-Study composite `weights` must be nonnegative with positive column sums.", call. = FALSE)
+    }
+    res <- lapply(seq_len(ncol(w_mat)), function(k) {
+      wk <- w_mat[, k]
+      raw_vc <- vapply(x$components, function(Sig) as.numeric(crossprod(wk, Sig %*% wk)), numeric(1))
+      est_vc <- if (isTRUE(x$truncate_negative)) pmax(0.0, raw_vc) else raw_vc
+      tb <- eval_for_vc(est_vc)
+      cbind(data.frame(Composite = colnames(w_mat)[k], stringsAsFactors = FALSE), tb)
+    })
+    out <- do.call(rbind, res)
+    rownames(out) <- NULL
+    return(out)
+  }
+  if (!is.null(names(weights))) {
+    if (anyNA(names(weights)) || anyDuplicated(names(weights)) || !setequal(names(weights), scores)) {
+      stop("Named `weights` must match `scores` (", paste(scores, collapse = ", "), ") exactly.", call. = FALSE)
+    }
+    weights <- weights[scores]
+  }
+  w_vec <- as.numeric(weights)
+  if (length(w_vec) != length(scores) || any(!is.finite(w_vec)) || any(w_vec < 0) || sum(w_vec) <= 0) {
+    stop("`weights` must be a nonnegative numeric vector matching `scores` with positive sum.", call. = FALSE)
+  }
+  raw_vc <- vapply(x$components, function(Sig) as.numeric(crossprod(w_vec, Sig %*% w_vec)), numeric(1))
+  est_vc <- if (isTRUE(x$truncate_negative)) pmax(0.0, raw_vc) else raw_vc
+  eval_for_vc(est_vc)
 }
 
 #' @export
@@ -1817,6 +1885,9 @@ print.mfrm_dff <- function(x, ...) {
     "Differential Facet Functioning [%s | Facet: %s | Group: %s (%s vs %s)]\n",
     x$method, x$facet %||% "", x$group %||% "", x$reference %||% "Ref", x$focal %||% "Focal"
   ))
+  if (!is.null(x$sign_note) && nzchar(x$sign_note)) {
+    cat("  Sign convention:", x$sign_note, "\n")
+  }
   if (is.data.frame(x$table) && nrow(x$table) > 0L) {
     disp <- x$table
     num_c <- vapply(disp, is.numeric, logical(1))

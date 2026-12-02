@@ -2,7 +2,7 @@
 .mfrm_fit_spec_keys <- function() c(c("person", "facets", "score", "model", "method", "step_facet", "slope_facet",
     "slope_reference", "slope_type", "gpcm_mml_identification", "gpcm_scale_unit", "rating_min", "rating_max", "weight", "anchors",
     "group_anchors", "dummy_facets", "noncenter_facet", "positive_facets", "centering_scope", "population_formula",
-    "person_data", "person_id", "population_sd", "step_constraints", "category_support", "facet_formulas",
+    "person_data", "person_id", "population_sd", "step_constraints", "category_support", "category_policy", "facet_formulas",
     "facet_data", "facet_interactions", "on_unmatched_anchor", "repeated_ratings"), "missing_codes")
 
 .mfrm_fit_control_keys <- function() c("quad_points", "mml_integration", "maxit", "reltol", "facet_shrinkage",
@@ -14,7 +14,7 @@
     gpcm_mml_identification = "free_population", gpcm_scale_unit = "auto", person_score = "auto", rating_min = NULL, rating_max = NULL,
     weight = NULL, anchors = NULL, group_anchors = NULL, dummy_facets = NULL, noncenter_facet = "Person",
     positive_facets = NULL, centering_scope = "auto", population_formula = NULL, person_data = NULL, person_id = NULL,
-    population_sd = NULL, step_constraints = NULL, category_support = NULL, facet_formulas = NULL, facet_data = NULL,
+    population_sd = NULL, step_constraints = NULL, category_support = NULL, category_policy = NULL, facet_formulas = NULL, facet_data = NULL,
     facet_interactions = NULL, facet_shrinkage = "none", facet_prior_sd = NULL, slope_prior_sd = NULL, quad_points = 31L,
     mml_integration = "auto", xtreme = 0, jml_penalty = "none", whexact = FALSE, bias_facets = NULL, warn_connectivity = TRUE,
     maxit = 400L, reltol = 1e-09, missing_codes = NULL, on_unmatched_anchor = "error", repeated_ratings = "review")
@@ -134,8 +134,9 @@
 
 fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c("RSM", "PCM", "GPCM"), method = c("MML",
     "JML", "JMLE", "JML_jeffreys", "CML"), step_facet = NULL, slope_facet = NULL, rating_min = NULL, rating_max = NULL,
-    weight = NULL, anchors = NULL, group_anchors = NULL, population_formula = NULL, person_data = NULL, facet_interactions = NULL,
-    step_constraints = NULL, category_support = NULL, facet_formulas = NULL, facet_data = NULL, person_score = c("auto",
+    weight = NULL, anchors = NULL, group_anchors = NULL, population_formula = NULL, person_data = NULL, population_sd = NULL,
+    facet_interactions = NULL, step_constraints = NULL, category_support = NULL, category_policy = NULL,
+    facet_formulas = NULL, facet_data = NULL, person_score = c("auto",
         "EAP", "WLE"), warn_connectivity = TRUE, spec = NULL, control = list(), ..., formula = NULL) {
     mc <- match.call(expand.dots = FALSE)
     formal_supplied <- setdiff(names(as.list(mc)[-1L]), c("...", "spec", "control", "formula"))
@@ -143,8 +144,8 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
     ctrl_list <- .mfrm_validate_control_list(control, "fit_mfrm()")
     core_formal_names <- c("data", "person", "facets", "score", "model", "method", "step_facet", "slope_facet",
         "rating_min", "rating_max", "weight", "anchors", "group_anchors", "population_formula", "person_data",
-        "facet_interactions", "step_constraints", "category_support", "facet_formulas", "facet_data", "person_score",
-        character(0), "warn_connectivity")
+        "population_sd", "facet_interactions", "step_constraints", "category_support", "category_policy",
+        "facet_formulas", "facet_data", "person_score", "warn_connectivity")
     advanced_names <- setdiff(.mfrm_fit_names(), core_formal_names)
     dot_len <- ...length()
     dots <- if (dot_len > 0L) {
@@ -1037,7 +1038,7 @@ make_anchor_table <- function(fit, facets = NULL, include_person = FALSE, digits
 }
 
 diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "both"),
-                          pca_max_factors = 10L, mnsq_range = c(0.50, 1.50),
+                          pca_max_factors = 10L, mnsq_range = c(0.70, 1.30),
                           fit_method = c("auto", "posterior", "plugin")) {
     .mfrm_validate_fit(fit)
     pca_max_factors <- .mfrm_validate_count(pca_max_factors, "pca_max_factors", lower = 1L)
@@ -1053,6 +1054,11 @@ compare_mfrm <- function(..., labels = NULL, warn_constraints = TRUE, nested = F
         stop("`nested` must be a single logical value (TRUE or FALSE).", call. = FALSE)
     }
     fits <- list(...)
+    if (length(fits) >= 1L && (inherits(fits[[1L]], "mfrm_gtheory") ||
+        (is.data.frame(fits[[1L]]) && all(c("G", "Phi") %in% names(fits[[1L]]))))) {
+        stop("Paired interval comparisons of D-Study plans via `compare_mfrm()` require a two-facet crossed ANOVA or MINQUE(0) D-Study object from `mfrm_d_study(mfrm_g_study(..., method = 'anova'))`. For Henderson (`method = 'urgenova'`), nested, or 1-/3+-facet designs, compare point projections directly with `mfrm_d_study(g, design_grid = ...)`.",
+            call. = FALSE)
+    }
     plan_input <- vapply(fits, inherits, logical(1), what = "mfrm_multivariate_d_study")
     if (any(plan_input)) {
         if (!plan_input[1L] || sum(plan_input) != 1L)
@@ -1080,7 +1086,7 @@ compare_mfrm <- function(..., labels = NULL, warn_constraints = TRUE, nested = F
         d <- mfrm_d_study(x$gstudy, x$design_grid, x$weights)
         g <- d$gstudy
         if (length(g$design$counts) != 3L || !is.null(g$design$nesting)) {
-            stop("This interval method currently supports two common crossed random facets; nested-design intervals are not available.",
+            stop("This interval method currently supports two common crossed random facets; nested-design intervals are not available. Compare point projections directly in `mfrm_d_study(g, design_grid = ...)`.",
                 call. = FALSE)
         }
         nplans <- nrow(d$design_grid)

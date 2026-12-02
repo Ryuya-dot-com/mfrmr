@@ -12,8 +12,23 @@ Install the CRAN release in R.
 install.packages("mfrmr")
 ```
 
-The example below uses simulated ratings on a four-point rubric. Each row
-records one person's score from one rater on one criterion.
+Building `mfrmr` from source (for example, from GitHub or before binary packages
+are available for your R version) requires a C++ compiler: install **Xcode
+Command Line Tools** (`xcode-select --install` in Terminal) on macOS,
+**[Rtools](https://cran.r-project.org/bin/windows/Rtools/)** on Windows, or
+`r-base-dev` on Debian/Ubuntu.
+
+The example below uses simulated ratings on a four-point rubric. Prepare input
+data in long format:
+
+- **One row per observed rating.** Leave unrated combinations out of the table
+  (or code missing scores as `NA`), rather than entering `0`.
+- **Identifiers as character (or factor) and scores as numeric integers.**
+  Factor score columns are rejected so category labels are never silently
+  re-indexed.
+- **Explicit rubric endpoints when extremes are unused.** Pass `rating_min` and
+  `rating_max` if the lowest or highest rubric category never appeared in the
+  sample.
 
 ```r
 library(mfrmr)
@@ -41,11 +56,21 @@ intervals.
 | Would more raters or more criteria improve reliability? | Run `vignette("mfrmr-gtheory", package = "mfrmr")` to compare rating plans. |
 | Which model fits my rubric? | Open `?fit_mfrm` for shared or criterion-specific category steps and for models where discrimination varies by facet. |
 
-**Upgrading from 0.3.2?** This source tree contains the unreleased 0.4.0.
-The default calibration now estimates the mean and spread of the examinee
-population for the usual rating scale and partial credit models fitted by
-marginal maximum likelihood. See the [release notes](NEWS.md) before refitting
-an earlier analysis.
+**Upgrading from earlier versions?** This source tree contains the unreleased 0.4.0:
+
+- **Population default:** Ordinary RSM and PCM fits by MML now estimate the mean
+  and SD of examinee ability. Pass `population_sd = 1` (without
+  `population_formula`) to reproduce the fixed `N(0, 1)` calibration used in
+  0.3.2 and `TAM`.
+- **Extracting measures and tables:** `as.data.frame(fit)` returns non-person
+  facets by default; use `as.data.frame(fit, component = "person")`,
+  `tidy(fit, "persons")`, or `fit$person` for examinees, and
+  `format_mfrm_table()` to format calibration, latent-regression, diagnostic,
+  bias, DFF, or G/D-Study tables.
+- **Saved objects and older tutorials:** Refit pre-0.4.0 saved `.rds` objects
+  from the original rating data with `fit_mfrm()`. Replace retired tutorial
+  helpers `as_ggplot(x)` with `plot(x)` and `mfrm_report(wf)` with
+  `render_mfrm_report(wf)`. See the [release notes](NEWS.md) for details.
 
 For a citation, run `citation("mfrmr")`. The package benefited from
 methodological input from Atsushi Mizumoto and Taichi Yamashita.

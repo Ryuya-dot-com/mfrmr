@@ -10,8 +10,8 @@ mfrm_d_study(
 }
 \arguments{
   \item{x}{An estimated G-Study object returned by \code{\link{mfrm_g_study}} (or a fitted \code{\link{fit_mfrm}} object).}
-  \item{design_grid}{Optional \code{data.frame} specifying positive integer sample sizes, with one column per facet (e.g., \code{expand.grid(Rater = 1:4, Criterion = 2:5)}). For nested facets, counts are per parent level. For Henderson, \code{NULL} returns the default grid around observed harmonic facet counts. For balanced complete ANOVA/MINQUE designs it projects the observed counts; incomplete or unequal designs require an explicit future grid.}
-  \item{...}{Additional arguments forwarded to methods (such as \code{weights} for \code{"anova"}/\code{"minque0"} multivariate G-Study objects).}
+  \item{design_grid}{Optional \code{data.frame} (or named list) specifying positive integer sample sizes, with one column per facet. Both singular facet names (e.g., \code{expand.grid(Rater = 1:4, Criterion = 2:5)}), plural forms (\code{Raters}, \code{Tasks}, \code{Criteria}), and \code{n_<facet>} are accepted across all estimators. For nested facets, counts are per parent level. For Henderson, \code{NULL} returns the default grid around observed harmonic facet counts. For balanced complete ANOVA/MINQUE designs it projects the observed counts; incomplete or unequal designs require an explicit future grid.}
+  \item{...}{Additional arguments forwarded to methods, such as composite \code{weights} (supported for \code{"anova"}, \code{"minque0"}, and \code{"urgenova"} multivariate G-Study objects).}
 }
 \value{
 A \code{data.frame} (for \code{method = "urgenova"} G-Studies) or \code{"mfrm_multivariate_d_study"} object reporting candidate facet counts, \code{TotalRatingsPerPerson}, \code{UniverseVar}, \code{RelErrorVar}, \code{AbsErrorVar}, \code{RelSEM}, \code{AbsSEM}, \code{G}, and \code{Phi}.

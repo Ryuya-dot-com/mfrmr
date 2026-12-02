@@ -27,8 +27,13 @@ For each facet pair, \code{table$pValue} tests one local cell and
 \code{table$pAdj} applies Holm across that pair's cells by default.
 The pairwise contrasts form a separate adjustment family. A cell flag
 depends on the number of tests and on how precisely the cell was rated.
-\code{BiasSize} is the extra local shift after fitting the additive
-calibration. A severity increase planted before calibration also changes
+\code{BiasSize} is the extra local shift on the facet's logit scale after
+fitting the additive calibration: for negative-sign facets (\code{Sign = -1},
+such as rater severity or task difficulty), a positive \code{BiasSize} means
+the cell is stricter or harder than baseline, which has the opposite sign of
+\code{ObsExpAvg = Observed - Expected} (where positive means higher observed
+scores than expected). Pairwise \code{Contrast} equals \code{Measure1 - Measure2}
+(\code{Context1} minus \code{Context2}) in logits. A severity increase planted before calibration also changes
 the fitted main effects. Use the joint model for a zero-margin interaction
 and the omnibus test for evidence anywhere in the interaction.
 

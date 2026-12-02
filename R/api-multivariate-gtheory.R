@@ -1,3 +1,30 @@
+.mfrm_validate_moments_weights <- function(weights, scores) {
+    if (is.null(weights)) return(NULL)
+    if (is.matrix(weights)) {
+        if (!is.numeric(weights) || is.object(weights) || is.complex(weights) || nrow(weights) !=
+            length(scores) || !ncol(weights) || is.null(rownames(weights)) || anyNA(rownames(weights)) ||
+            anyDuplicated(rownames(weights)) || !setequal(rownames(weights), scores) || is.null(colnames(weights)) ||
+            anyNA(colnames(weights)) || anyDuplicated(colnames(weights)) || any(!nzchar(trimws(colnames(weights)))) ||
+            any(!is.finite(weights)) || any(colSums(weights != 0) == 0)) {
+            stop("A `weights` matrix must name every score once in its rows and have unique, nonempty composite names in its columns, with finite values and at least one nonzero weight per column.",
+                 call. = FALSE)
+        }
+        return(weights[scores, , drop = FALSE])
+    }
+    if (length(scores) == 1L && is.numeric(weights) && !is.object(weights) && !is.complex(weights) &&
+        is.null(dim(weights)) && length(weights) == 1L && is.null(names(weights))) {
+        names(weights) <- scores
+    }
+    if (!is.numeric(weights) || is.object(weights) || is.complex(weights) || !is.null(dim(weights)) ||
+        length(weights) != length(scores) || is.null(names(weights)) || anyNA(names(weights)) ||
+        anyDuplicated(names(weights)) || !setequal(names(weights), scores) || any(!is.finite(weights)) ||
+        !any(weights != 0)) {
+        stop("`weights` must name every score once with finite values and at least one nonzero value.",
+             call. = FALSE)
+    }
+    weights[scores]
+}
+
 mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater", task = "Task", method = c("anova",
     "minque0", "urgenova"), missing = c("error", "omit"), facets = NULL, nesting = NULL, score = NULL, weights = NULL,
     d_study_grid = NULL, truncate_negative = TRUE) {
@@ -7,10 +34,6 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
         scores <- score
     method <- match.arg(method)
     missing <- match.arg(missing)
-    if (!is.null(weights) && !identical(method, "urgenova")) {
-        stop("`weights` in mfrm_g_study() requires method = 'urgenova'. For ANOVA or MINQUE(0), fit the separate scores first and supply composite weights to mfrm_d_study().",
-            call. = FALSE)
-    }
     if (identical(method, "urgenova")) {
         f_use <- if (!is.null(facets))
             unname(as.character(facets))
@@ -53,9 +76,17 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
     ids <- unlist(id_args, use.names = FALSE)
     if (!length(facet_args) || any(lengths(id_args) != 1L) || !all(vapply(id_args, is.character, logical(1))) ||
         !valid_names(ids) || !valid_names(scores) || any(scores %in% ids) || !all(c(ids, scores) %in% names(data))) {
+        req_chk <- c(if (all(vapply(id_args, is.character, logical(1)))) ids, if (is.character(scores)) scores)
+        miss_chk <- setdiff(req_chk[!is.na(req_chk) & nzchar(req_chk)], names(data))
+        miss_hint <- if (length(miss_chk)) {
+            paste0(" Missing from `data`: ", paste(miss_chk, collapse = ", "),
+                   " (available columns: ", paste(names(data), collapse = ", "),
+                   "). Specify your column names via `person = ...`, `facets = c(...)`, and `score = ...`.")
+        } else ""
         stop("Supply distinct person, facet, and score column names present in `data` (at least one facet).",
-            call. = FALSE)
+            miss_hint, call. = FALSE)
     }
+    user_weights <- .mfrm_validate_moments_weights(weights, scores)
     data <- as.data.frame(data[c(ids, scores)])
     groups <- lapply(data[ids], function(x) {
         if (!is.null(dim(x)) || !(is.factor(x) || (!is.object(x) && (is.character(x) || is.logical(x) || (is.numeric(x) &&
@@ -180,6 +211,7 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
     diagnostics <- .mfrm_mvgt_diagnostics(components, score_scale)
     .mfrm_new_gstudy(structure(list(components = components, mean_products = mean_products, degrees_of_freedom = degrees_of_freedom,
         estimation = estimation, data_usage = data_usage, component_diagnostics = diagnostics, score_scale = score_scale,
+        user_weights = user_weights, requested_d_study_grid = d_study_grid,
         design = list(person = person, rater = rater, task = task, scores = scores, facets = setNames(ids[-1L],
             facet_names), count_columns = count_columns, counts = counts, levels = lapply(groups, levels),
             rows = nrow(data), nesting = nesting, child_counts = child_counts, balanced = balanced, complete = complete,
@@ -335,7 +367,8 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
             future_counts[count_columns[[names(nesting)]]] <- child_counts[1L]
         design_grid <- as.data.frame(as.list(future_counts), check.names = FALSE)
     }
-    design_grid <- mfrm_d_study_count_columns(design_grid, facet_names, grid_names)
+    design_grid <- mfrm_d_study_count_columns(design_grid, facet_names, grid_names,
+        raw_facets = if (!is.null(x$design$facets)) unname(x$design$facets))
     if (!is.data.frame(design_grid) || !nrow(design_grid) || !setequal(names(design_grid), grid_names) ||
         ncol(design_grid) != length(grid_names) || !all(vapply(design_grid, function(n) is.numeric(n) &&
         !is.object(n) && is.null(dim(n)) && !is.complex(n) && all(is.finite(n)) && all(n >= 1 & n <=
@@ -348,29 +381,15 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
     vectors <- diag(length(scores))
     colnames(vectors) <- scores
     kind <- rep("Score", length(scores))
+    if (is.null(weights) && !is.null(x[["user_weights"]])) {
+        weights <- x[["user_weights"]]
+    }
     if (!is.null(weights)) {
+        weights <- .mfrm_validate_moments_weights(weights, scores)
         if (is.matrix(weights)) {
-            if (!is.numeric(weights) || is.object(weights) || is.complex(weights) || nrow(weights) !=
-                length(scores) || !ncol(weights) || is.null(rownames(weights)) || anyNA(rownames(weights)) ||
-                anyDuplicated(rownames(weights)) || !setequal(rownames(weights), scores) || is.null(colnames(weights)) ||
-                anyNA(colnames(weights)) || anyDuplicated(colnames(weights)) || any(!nzchar(trimws(colnames(weights)))) ||
-                any(!is.finite(weights)) || any(colSums(weights != 0) == 0)) {
-                stop("A `weights` matrix must name every score once in its rows and have unique, nonempty composite names in its columns, with finite values and at least one nonzero weight per column.",
-                  call. = FALSE)
-            }
-            weights <- weights[scores, , drop = FALSE]
             vectors <- cbind(vectors, weights)
             kind <- c(kind, rep("Composite", ncol(weights)))
-        }
-        else {
-            if (!is.numeric(weights) || is.object(weights) || is.complex(weights) || !is.null(dim(weights)) ||
-                length(weights) != length(scores) || is.null(names(weights)) || anyNA(names(weights)) ||
-                anyDuplicated(names(weights)) || !setequal(names(weights), scores) || any(!is.finite(weights)) ||
-                !any(weights != 0)) {
-                stop("`weights` must name every score once with finite values and at least one nonzero value.",
-                  call. = FALSE)
-            }
-            weights <- weights[scores]
+        } else {
             vectors <- cbind(vectors, Composite = weights)
             kind <- c(kind, "Composite")
         }
