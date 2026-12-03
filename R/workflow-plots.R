@@ -412,11 +412,12 @@ plot.tidymfrm <- function(x,
       if (!is.null(f_use)) fc_use <- fc_use[fc_use$Facet %in% f_use, , drop = FALSE]
       .mfrm_gg_fit_sensitivity(
         fc_use,
-        mnsq_range = dots$mnsq_range %||% x$diagnostics$mnsq_range %||% c(0.70, 1.30),
-        zstd_limit = dots$zstd_limit %||% x$diagnostics$zstd_limit %||% 2.0,
-        fit_statistic = dots$fit_statistic %||% "infit",
-        fit_method = dots$fit_method %||% "auto",
-        half_widths = dots$half_widths %||% seq(0.15, 0.55, by = 0.01),
+        mnsq_range = dots$mnsq_range %||% x$diagnostics$mnsq_range,
+        zstd_limit = dots$zstd_limit %||% (if (!is.null(dots$half_widths)) x$diagnostics$zstd_limit),
+        fit_statistic = dots$fit_statistic,
+        fit_method = dots$fit_method %||% x$diagnostics$fit_method %||% "auto",
+        half_widths = dots$half_widths, reference_bands = dots$reference_bands,
+        readiness = .mfrm_readiness(x$fit),
         palette = palette,
         base_size = base_size,
         method_label = x$fit$method

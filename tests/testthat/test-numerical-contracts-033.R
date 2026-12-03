@@ -1363,7 +1363,8 @@ test_that("dual MML posterior/plug-in fit indices, fit_method controls, rater ca
 
   # 4. Fit-threshold & cut-score sensitivity visualizations across palettes (including strict monochrome)
   for (pal in c("okabe_ito", "viridis", "monochrome")) {
-    p_fs <- plot(wf_mml, type = "fit_sensitivity", palette = pal, draw = FALSE)
+    p_fs <- plot(wf_mml, type = "fit_sensitivity", half_widths = c(.20, .30, .50),
+                 fit_method = "both", palette = pal, draw = FALSE)
     expect_s3_class(p_fs, "ggplot")
     st_tbl <- attr(p_fs, "sensitivity_table")
     expect_true(is.data.frame(st_tbl) && nrow(st_tbl) > 0L)
@@ -1746,7 +1747,7 @@ test_that("missing active Infit is unavailable in rater cards, plots and workflo
     w <- step_mfrm_diagnose(w, fit_method = basis)
     expect_true(is.na(glance(w)$flagged_raters))
     expect_equal(glance(w)$unavailable_raters, sum(r))
-    p <- plot(w, type = "fit_sensitivity", fit_method = basis, draw = FALSE)
+    p <- plot(w, type = "fit_sensitivity", fit_method = basis, fit_statistic = "infit", draw = FALSE)
     counts <- attr(p, "sensitivity_table")
     expect_true(all(is.na(counts$FlaggedCount) & counts$TotalElements == 0L &
                       counts$UnavailableMnSqCount == sum(r)))
@@ -1764,4 +1765,117 @@ test_that("missing active Infit is unavailable in rater cards, plots and workflo
   both <- plot(w, type = "raters", fit_method = "both", draw = FALSE)
   expect_equal(nrow(both$data), 0L)
   expect_silent(ggplot2::ggplotGrob(both))
+})
+
+test_that("diagnostic levels, sensitivity ranges and printed limits agree", {
+  ratings <- load_mfrmr_data("example_core")
+  fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score")
+  d <- diagnose_mfrm(fit, fit_method = "plugin", mnsq_range = c(.7, 1.3))
+  r <- d$measures$Facet == "Rater"
+  d$measures$InfitMnSq[r] <- c(.697736, .70, 1.3, NA_real_)
+  d$measures$OutfitMnSq[r] <- c(.865387, 1.3, 1.3 + .Machine$double.eps, 1)
+  s <- summary(d, digits = 2, rater_facet = "Rater", criterion_facet = "Criterion")
+  tab <- subset(s$fit_screen, Facet == "Rater")
+  expect_identical(tab$InfitStatus, c("below", "within", "within", "withheld"))
+  expect_identical(tab$OutfitStatus, c("within", "within", "above", "within"))
+  expect_identical(tab$Flagged, c(TRUE, FALSE, TRUE, NA))
+  expect_true(any(grepl("0.697736", capture.output(print(s)), fixed = TRUE)))
+  expect_equal(tab$RatingRows, as.integer(table(ratings$Rater)))
+  expect_equal(tab$Persons, as.integer(table(unique(ratings[c("Person", "Rater")])$Rater)))
+  expect_equal(sum(s$rating_patterns$categories$Ratings), nrow(ratings))
+  p <- plot(d, type = "fit_sensitivity", facet = "Rater", reference_bands = list(c(.69, 1.25)))
+  counts <- attr(p, "sensitivity_table")
+  primary <- subset(counts, Primary)
+  expect_identical(unique(primary$FitBasis), "plugin")
+  expect_equal(primary$FlaggedCount, c(1, 1))
+  expect_equal(primary$OutsideCount, rep(sum(tab$Flagged, na.rm = TRUE), 2))
+  expect_equal(primary$OutsideEvaluated, c(3, 3))
+  legacy <- d
+  legacy$fit_method <- NULL
+  names(legacy$measures) <- sub("MnSq$", "", names(legacy$measures))
+  legacy <- unserialize(serialize(legacy, NULL))
+  expect_identical(summary(legacy)$fit_screen, s$fit_screen)
+  legacy_counts <- attr(plot(legacy, type = "fit_sensitivity", facet = "Rater"), "sensitivity_table")
+  expect_identical(unique(legacy_counts$FitBasis), "plugin")
+  exported <- tab
+  fields <- c("Infit", "Outfit", "Lower", "Upper")
+  for (field in fields) exported[[paste0(field, "Exact")]] <- sprintf("%a", tab[[field]])
+  path <- tempfile(fileext = ".csv")
+  utils::write.csv(exported, path, row.names = FALSE)
+  recovered <- utils::read.csv(path, colClasses = "character")
+  for (field in fields) {
+    recovered[[field]] <- as.numeric(recovered[[paste0(field, "Exact")]])
+    expect_identical(recovered[[field]], tab[[field]])
+  }
+  expect_identical(recovered$Infit < recovered$Lower | recovered$Infit > recovered$Upper |
+                     recovered$Outfit < recovered$Lower | recovered$Outfit > recovered$Upper, tab$Flagged)
+  expect_null(p$labels$title)
+  expect_silent(ggplot2::ggplotGrob(p))
+  alt <- subset(counts, !Primary)
+  expect_equal(alt$FlaggedCount, c(0, 2))
+  d$measures$OutfitMnSq[which(r)[4]] <- 2
+  partial <- subset(attr(plot(d, type = "fit_sensitivity", facet = "Rater"), "sensitivity_table"), Primary)
+  expect_equal(partial$TotalElements, c(3, 4))
+  expect_equal(partial$OutsideEvaluated, c(4, 4))
+  expect_equal(partial$OutsideCount, c(3, 3))
+  expect_equal(partial$MissingStatisticCount, c(1, 1))
+  d$fit$converged <- FALSE
+  held <- summary(d)$fit_screen
+  expect_true(all(is.na(held$Flagged) & held$InfitStatus == "withheld"))
+  expect_true(all(grepl("optimizer_not_converged", held$Reason)))
+  expect_true(any(is.finite(held$Infit)))
+  withheld <- attr(plot(d, type = "fit_sensitivity", facet = "Rater"), "sensitivity_table")
+  expect_true(all(withheld$OutsideEvaluated == 0L))
+  expect_true(all(withheld$MissingStatisticCount == 1L))
+  outfit <- attr(plot(d, type = "fit_sensitivity", facet = "Rater",
+                      fit_statistic = "outfit"), "sensitivity_table")
+  expect_true(all(outfit$MissingStatisticCount == 0L & outfit$OutsideEvaluated == 0L))
+})
+
+test_that("score-pattern counts distinguish work, missing criteria and repeat ratings", {
+  data <- data.frame(p = c(1,1,1,1,2,3,3,3), t = c(1,1,2,2,1,1,1,1), r = "A",
+    c = c(1,2,1,2,1,1,1,2), y = c(2,2,1,3,1,2,2,1))
+  f <- list(encoding = list(retained_data = data, person_col = "p", base_facets = c("r","c"),
+    score_col = "y", rating_min = 1, score0 = as.integer(data$y - 1), weight = rep(1, nrow(data))))
+  inspect <- function() mfrmr:::.mfrm_rating_patterns(f, "r", "c", "t")
+  u <- inspect()$units
+  expect_equal(as.integer(u[1, -1]), c(4, 2, 1, 1))
+  expect_equal(inspect()$categories$Ratings, c(3, 4, 1))
+  f$encoding$weight[2] <- 0
+  expect_equal(as.integer(inspect()$units[1, -1]), c(4, 1, 0, 1))
+  expect_error(mfrmr:::.mfrm_rating_patterns(f, "r", "c", "unknown"), "retained identifiers")
+})
+
+test_that("rating patterns use the calibrated categories across input groupings", {
+  ratings <- load_mfrmr_data("example_bias")
+  same_work <- ratings$Person == ratings$Person[1] & ratings$Rater == ratings$Rater[1]
+  ratings$Score[same_work] <- 2
+  patterns <- function(data) {
+    fit <- fit_mfrm(data, "Person", c("Rater", "Criterion"), "Score", method = "JML")
+    summary(diagnose_mfrm(fit), rater_facet = "Rater", criterion_facet = "Criterion")$rating_patterns
+  }
+  reference <- patterns(ratings)
+  expect_identical(patterns(dplyr::group_by(ratings, Criterion)), reference)
+  ratings$Score[which(same_work)[1L]] <- 2 + 1e-9
+  expect_identical(patterns(ratings), reference)
+})
+
+test_that("fit-sensitivity plots inherit the primary range across entry points", {
+  ratings <- load_mfrmr_data("example_bias")
+  fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score")
+  wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score", fit = fit)
+  counts <- function(x, ...) {
+    p <- plot(x, type = "fit_sensitivity", facet = "Rater", fit_method = "plugin", draw = FALSE, ...)
+    subset(attr(p, "sensitivity_table"), Primary)
+  }
+  standard <- counts(fit)
+  expect_equal(unique(standard[c("LowerBound", "UpperBound")]), data.frame(LowerBound = .7, UpperBound = 1.3))
+  expect_identical(counts(wf), standard)
+  expect_identical(counts(diagnose_mfrm(fit)), standard)
+  wide <- c(.5, 1.5)
+  explicit <- counts(fit, mnsq_range = wide)
+  expect_lt(explicit$OutsideCount[1], standard$OutsideCount[1])
+  diagnosed <- step_mfrm_diagnose(wf, mnsq_range = wide)
+  expect_identical(counts(diagnosed), explicit)
+  expect_identical(counts(diagnosed, mnsq_range = c(.7, 1.3)), standard)
 })

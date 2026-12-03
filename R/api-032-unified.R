@@ -1542,26 +1542,14 @@ print.mfrm_agreement <- function(x, ...) {
 
 #' @export
 print.mfrm_diagnostics <- function(x, ...) {
-  x$readiness <- .mfrm_readiness(x$fit)
-  x$reliability <- .mfrm_screen_table(x$reliability, x$readiness, c("HomogeneityChiSq", "pValue"))
-  rng <- x$mnsq_range %||% c(0.70, 1.30)
-  fm <- x$fit_method %||% "plugin"
-  cat("Many-Facet Diagnostic Summary:\n")
-  cat("  Numerical inference:", x$readiness$status, paste(x$readiness$reason_codes, collapse = "; "), "\n")
-  cat(sprintf("  Active fit basis: %s | MnSq screening range: [%.2f, %.2f]\n",
-              if (identical(fm, "posterior")) "posterior-integrated (PostInfitMnSq / PostOutfitMnSq; MML default)"
-              else "plug-in (InfitMnSq / OutfitMnSq)", rng[1L], rng[2L]))
-  r_disp <- x$reliability
-  num_c <- vapply(r_disp, is.numeric, logical(1))
-  r_disp[num_c] <- lapply(r_disp[num_c], round, 4)
-  print(r_disp, row.names = FALSE)
-  cat(sprintf("\nFlagged Unexpected Responses (|z| >= 2): %d\n", nrow(x$unexpected)))
+  print(summary(x, ...))
   invisible(x)
 }
 
 #' @export
 summary.mfrm_diagnostics <- function(object, digits = 3L, top_n = 10L, include_person = FALSE,
-                                     mnsq_range = NULL, fit_method = NULL, ...) {
+                                     mnsq_range = NULL, fit_method = NULL, ...,
+                                     rater_facet = NULL, criterion_facet = NULL, unit = NULL) {
   readiness <- .mfrm_readiness(object$fit)
   object$reliability <- .mfrm_screen_table(object$reliability, readiness, c("HomogeneityChiSq", "pValue"))
   meas <- object$measures
@@ -1574,28 +1562,19 @@ summary.mfrm_diagnostics <- function(object, digits = 3L, top_n = 10L, include_p
   fm <- if (!is.null(fit_method)) {
     .mfrm_resolve_fit_method(meas_sub, object$fit$method, fit_method)
   } else {
-    object$fit_method %||% .mfrm_resolve_fit_method(meas_sub, object$fit$method, "plugin")
+    object$fit_method %||% "plugin"
   }
-  inf_col <- if (identical(fm, "posterior") && ("PostInfitMnSq" %in% names(meas_sub) || "PostInfit" %in% names(meas_sub))) {
-    meas_sub[["PostInfitMnSq"]] %||% meas_sub[["PostInfit"]]
-  } else {
-    meas_sub[["InfitMnSq"]] %||% meas_sub[["Infit"]]
-  }
-  out_col <- if (identical(fm, "posterior") && ("PostOutfitMnSq" %in% names(meas_sub) || "PostOutfit" %in% names(meas_sub))) {
-    meas_sub[["PostOutfitMnSq"]] %||% meas_sub[["PostOutfit"]]
-  } else {
-    meas_sub[["OutfitMnSq"]] %||% meas_sub[["Outfit"]]
-  }
-  flagged_fit <- meas_sub[
-    (!is.na(inf_col) & (inf_col < rng[1L] | inf_col > rng[2L])) |
-    (!is.na(out_col) & (out_col < rng[1L] | out_col > rng[2L])),
-    , drop = FALSE
-  ]
+  screen <- .mfrm_fit_screen(meas_sub, object$fit, fm, rng, readiness)
+  flagged_fit <- meas_sub[which(screen$Flagged), , drop = FALSE]
+  patterns <- if (!is.null(rater_facet) || !is.null(criterion_facet) || !is.null(unit))
+    .mfrm_rating_patterns(object$fit, rater_facet, criterion_facet, unit)
   top_unexp <- if (nrow(object$unexpected) > 0L) utils::head(object$unexpected, max(1L, as.integer(top_n))) else object$unexpected
   structure(
     list(
       readiness = readiness,
       reliability = object$reliability,
+      fit_screen = screen,
+      rating_patterns = patterns,
       flagged_elements = flagged_fit,
       unexpected = top_unexp,
       n_unexpected = nrow(object$unexpected),
@@ -1619,22 +1598,41 @@ print.summary.mfrm_diagnostics <- function(x, ...) {
   fm <- x$fit_method %||% "plugin"
   cat("Many-Facet Diagnostics Summary\n")
   cat("  Numerical inference:", x$readiness$status, paste(x$readiness$reason_codes, collapse = "; "), "\n")
-  cat(sprintf("  Connected: %s (%d subset%s) | Unexpected responses: %d | Misfit-flagged elements (%s [%.2f, %.2f]): %d\n\n",
+  cat(sprintf("  Connected: %s (%d subset%s) | Unexpected responses: %d | Screened elements outside limits (%s): %s\n\n",
               if (isTRUE(x$connectivity$connected)) "YES" else "NO",
               x$connectivity$n_subsets %||% 1L,
               if (identical(x$connectivity$n_subsets, 1L)) "" else "s",
-              x$n_unexpected, fm, rng[1L], rng[2L], nrow(x$flagged_elements)))
+              x$n_unexpected, fm, if (is.null(x$fit_screen)) nrow(x$flagged_elements) else
+                sprintf("%d/%d evaluable (%d withheld)", sum(x$fit_screen$Flagged, na.rm = TRUE),
+                        sum(!is.na(x$fit_screen$Flagged)), sum(is.na(x$fit_screen$Flagged)))))
   r_disp <- x$reliability
   num_c <- vapply(r_disp, is.numeric, logical(1))
   r_disp[num_c] <- lapply(r_disp[num_c], round, d)
   print(r_disp, row.names = FALSE)
-  if (nrow(x$flagged_elements) > 0L) {
-    cat(sprintf("\nFlagged Elements (%s MnSq outside [%.2f, %.2f]):\n",
-                if (identical(fm, "posterior")) "Posterior" else "Plug-in", rng[1L], rng[2L]))
-    fl <- x$flagged_elements
-    nc <- vapply(fl, is.numeric, logical(1))
-    fl[nc] <- lapply(fl[nc], round, d)
-    print(fl, row.names = FALSE)
+  if (!is.null(x$fit_screen)) {
+    fl <- x$fit_screen
+    cat(sprintf("\nIndividual-rating MnSq (%s; inclusive limits %s to %s)\n", fm,
+                format(rng[1L], digits = 16), format(rng[2L], digits = 16)))
+    # If ordinary presentation would conceal a boundary, print extra digits.
+    for (metric in c("Infit", "Outfit")) {
+      value <- fl[[metric]]
+      shown <- round(value, d)
+      boundary <- is.finite(value) & ((shown == round(rng[1L], d) & value != rng[1L]) |
+                                      (shown == round(rng[2L], d) & value != rng[2L]))
+      fl[[metric]] <- format(shown, trim = TRUE)
+      if (any(boundary)) {
+        near <- value[boundary]
+        label <- vapply(near, format, "", digits = 15L, trim = TRUE, decimal.mark = ".")
+        ambiguous <- as.numeric(label) %in% rng |
+          .mfrm_mnsq_status(as.numeric(label), rng, TRUE) != .mfrm_mnsq_status(near, rng, TRUE)
+        label[ambiguous] <- sprintf("%.17g", near[ambiguous])
+        fl[[metric]][boundary] <- label
+      }
+    }
+    print(fl[c("Facet", "Level", "Persons", "RatingRows", "Infit", "InfitStatus",
+               "Outfit", "OutfitStatus")], row.names = FALSE)
+  } else if (nrow(x$flagged_elements) > 0L) {
+    print(x$flagged_elements, row.names = FALSE)
   }
   invisible(x)
 }

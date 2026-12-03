@@ -25,7 +25,7 @@
       intersect(c("Panel", "Element", "Logit", "ScaleGroup", "RatingContext", "LinearMeasure", "theta",
         "Category", "Probability", "Facet", "Level", "Estimate", "FitBasis", "Statistic", "FitMnSq",
         "PlotInfit", "FitZSTD", "DiagnosticFlag", "FitBand", "HalfWidth", "RuleDirection", "FlaggedCount",
-        "TotalElements", "UnavailableMnSqCount", "UnresolvedZSTDCount"), names(d))
+        "Range", "TotalElements", "UnavailableMnSqCount", "UnresolvedZSTDCount"), names(d))
     }
     fields <- intersect(fields, names(d))
     if (!length(fields)) next
@@ -62,6 +62,7 @@
   }
   if (length(notes))
     w <- htmlwidgets::appendContent(w, htmltools::tags$ul(lapply(notes, htmltools::tags$li)))
+  if (type == "fit_sensitivity") attr(w, "sensitivity_table") <- attr(p, "sensitivity_table")
   attr(w, "mfrm_fair_average") <- attr(p, "mfrm_fair_average")
   attr(w, "mfrm_notes") <- notes
   w

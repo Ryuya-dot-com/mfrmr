@@ -59,7 +59,7 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
   \item{show_notes}{Logical; if \code{TRUE}, renders the diagnostic and interpretation notes stored in \code{attr(p, "mfrm_notes")} directly as a figure caption.}
   \item{fit_statistic}{Horizontal mean-square statistic for a pathway plot. Use \code{"both"} for separate Infit and Outfit panels on the same scale.}
   \item{x}{An \pkg{mfrmr} model, diagnostic, bias, DFF, information, drift, G/D-Study object.}
-  \item{type}{Character string selecting the visualization panel: for diagnostic objects, \code{"pathway"}, \code{"residual_pca"} (first residual contrast), or \code{"fit_sensitivity"}; for fitted models, \code{"wright"}, \code{"pathway"}, \code{"steps"}, \code{"category_curves"}, \code{"persons"}, \code{"raters"}, \code{"person_fit"}, \code{"residual_qq"}, \code{"slopes"} (GPCM), \code{"qc"}, \code{"fit_sensitivity"} (flagged counts across symmetric \code{[1 - d, 1 + d]} \code{MnSq} bounds), or \code{"cut_sensitivity"} (pass rate and 90\% borderline counts across candidate \code{Fair(M)} cutoffs); for G-Studies, \code{"dstudy"} or \code{"variance"} (\code{NULL} chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, \code{"forest"} or \code{"pairwise"}; for information, \code{"information"} or \code{"ccc"}; for drift, \code{"trajectory"} or \code{"contrasts"}.}
+  \item{type}{Character string selecting the visualization panel: for diagnostic objects, \code{"pathway"}, \code{"residual_pca"} (first residual contrast), or \code{"fit_sensitivity"}; for fitted models, \code{"wright"}, \code{"pathway"}, \code{"steps"}, \code{"category_curves"}, \code{"persons"}, \code{"raters"}, \code{"person_fit"}, \code{"residual_qq"}, \code{"slopes"} (GPCM), \code{"qc"}, \code{"fit_sensitivity"} (flagged counts across MnSq ranges), or \code{"cut_sensitivity"} (pass rate and 90\% borderline counts across candidate \code{Fair(M)} cutoffs); for G-Studies, \code{"dstudy"} or \code{"variance"} (\code{NULL} chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, \code{"forest"} or \code{"pairwise"}; for information, \code{"information"} or \code{"ccc"}; for drift, \code{"trajectory"} or \code{"contrasts"}.}
   \item{top_n}{Maximum number of ranked bias cells or DFF elements to display.}
   \item{palette}{Color-vision-safe palette: \code{"okabe_ito"} (default), \code{"viridis"}, or strict \code{"monochrome"} grayscale.}
   \item{base_size}{Base font size in points (default \code{11}).}
@@ -117,8 +117,21 @@ Wright maps and quality-control plots omit unidentified step estimates.
 The \code{"steps"} and \code{"category_curves"} panels omit any ladder with
 an unidentified supported transition. The names of affected ladders appear
 in \code{attr(p, "mfrm_notes")}, including for saved fits. In fit sensitivity
-tables, \code{TotalElements} counts finite MnSq values and \code{UnavailableMnSqCount}
-counts the omitted elements.
+plots the default compares the primary interval with 0.70 to 1.30 and 0.50
+to 1.50 on the selected basis. The primary interval is 0.70 to 1.30 until
+a diagnostic range is set. A plot's \code{mnsq_range} overrides the stored
+diagnostic range. Supply \code{reference_bands} for other
+intervals, including asymmetric limits. Either Infit or Outfit may establish
+a flag. Select \code{fit_statistic = "infit"} or \code{"outfit"} for one
+statistic. The table in \code{attr(p, "sensitivity_table")} gives direction
+counts and their evaluable denominators (\code{TotalElements}). An element can
+contribute to both directions. \code{OutsideCount} counts it once and
+\code{OutsideEvaluated} gives the denominator for that combined result.
+\code{MissingStatisticCount} counts elements with a nonfinite value for any
+selected statistic, even when the calibration withholds screening.
+Unready fits contribute no evaluable elements. To display the symmetric
+curve comparing one MnSq and the joint MnSq and ZSTD rule, supply
+\code{half_widths} or \code{zstd_limit}.
 
 The \code{"person_fit"} panel plots Outfit against the reported person-fit
 index from \code{compute_person_fit_indices()}: conditional \eqn{l_z^*}

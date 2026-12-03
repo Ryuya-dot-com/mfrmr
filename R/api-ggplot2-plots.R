@@ -558,15 +558,78 @@
   p
 }
 
-.mfrm_gg_fit_sensitivity <- function(facets_df, mnsq_range = c(0.70, 1.30), zstd_limit = 2.0,
-                                     fit_statistic = c("infit", "outfit"),
-                                     fit_method = c("auto", "posterior", "plugin", "both"),
-                                     half_widths = seq(0.15, 0.55, by = 0.01),
-                                     palette = "okabe_ito", base_size = 11,
-                                     method_label = NULL) {
-  fit_statistic <- match.arg(fit_statistic)
-  fit_method <- match.arg(fit_method)
-  mnsq_range <- .mfrm_validate_mnsq_range(mnsq_range)
+.mfrm_gg_screen_ranges <- function(df, primary, bands, basis, statistic, palette, base_size, readiness) {
+  bounds <- unique(rbind(primary, do.call(rbind, .mfrm_normalize_ref_bands(bands))))
+  rows <- list()
+  for (method in basis) {
+    prefix <- if (method == "posterior") "Post" else ""
+    metrics <- switch(statistic, infit = "Infit", outfit = "Outfit", either = c("Infit", "Outfit"))
+    values <- lapply(metrics, function(metric) df[[paste0(prefix, metric, "MnSq")]] %||% rep(NA_real_, nrow(df)))
+    all_finite <- Reduce(`&`, lapply(values, is.finite))
+    complete <- readiness$ready & all_finite
+    for (j in seq_len(nrow(bounds))) {
+      limits <- bounds[j, ]
+      statuses <- lapply(values, .mfrm_mnsq_status, bounds = limits, ready = readiness$ready)
+      either_is <- function(status) Reduce(`|`, lapply(statuses, `==`, status))
+      below <- either_is("below")
+      above <- either_is("above")
+      known <- below | above | complete
+      evaluated <- c(sum(below | complete), sum(above | complete))
+      rows[[length(rows) + 1L]] <- data.frame(LowerBound = limits[1L], UpperBound = limits[2L],
+        Primary = j == 1L, FitBasis = method, Statistic = statistic, Unit = "individual rating",
+        RuleDirection = c("Below", "Above"), FlaggedCount = ifelse(evaluated > 0L, c(sum(below), sum(above)), NA_integer_),
+        OutsideCount = if (any(known)) sum(below | above) else NA_integer_, OutsideEvaluated = sum(known),
+        TotalElements = evaluated, UnavailableMnSqCount = nrow(df) - evaluated, MissingStatisticCount = sum(!all_finite),
+        Reason = paste(readiness$reason_codes, collapse = " | "))
+    }
+  }
+  tab <- do.call(rbind, rows)
+  range_labels <- function(digits) {
+    paste(format(bounds[, 1L], digits = digits, trim = TRUE), "to",
+          format(bounds[, 2L], digits = digits, trim = TRUE))
+  }
+  labels <- range_labels(15L)
+  if (anyDuplicated(labels)) labels <- range_labels(17L)
+  labels[1L] <- paste(labels[1L], "(primary)")
+  tab$Range <- factor(rep(rep(labels, each = 2L), length(basis)), levels = labels)
+  p <- ggplot2::ggplot(tab, ggplot2::aes(.data$Range, .data$FlaggedCount,
+    colour = .data$RuleDirection, shape = .data$RuleDirection)) +
+    ggplot2::geom_point(position = ggplot2::position_dodge(width = .35), size = 2.5, na.rm = TRUE) +
+    ggplot2::scale_colour_manual(values = .mfrm_cvd_palette(2L, palette), name = NULL) +
+    ggplot2::scale_shape_manual(values = c(17L, 16L), name = NULL) +
+    ggplot2::scale_y_continuous(breaks = function(limits) {
+      ticks <- pretty(limits)
+      ticks[ticks >= 0 & ticks == floor(ticks)]
+    }) +
+    ggplot2::labs(x = "MnSq screening range", y = "Flagged elements") + ggplot2::theme_bw(base_size)
+  if (all(is.na(tab$FlaggedCount))) {
+    p <- p + ggplot2::annotate("text", x = 1, y = 0, label = "No evaluable MnSq", hjust = 0)
+  }
+  if (length(basis) > 1L) p <- p + ggplot2::facet_wrap(~ FitBasis)
+  attr(p, "sensitivity_table") <- tab
+  attr(p, "mfrm_notes") <- c(paste("Individual-rating MnSq:", statistic, paste(basis, collapse = ", ")),
+    "Limits are inclusive. OutsideCount counts each element once, including elements outside on both sides.",
+    readiness$reason_codes)
+  p
+}
+
+.mfrm_gg_fit_sensitivity <- function(facets_df, mnsq_range, zstd_limit = NULL,
+                                     fit_statistic = NULL, fit_method = "auto", half_widths = NULL,
+                                     palette = "okabe_ito", base_size = 11, method_label = NULL,
+                                     reference_bands = NULL, readiness) {
+  fit_method <- match.arg(fit_method, c("auto", "posterior", "plugin", "both"))
+  mnsq_range <- .mfrm_validate_mnsq_range(mnsq_range %||% c(0.70, 1.30))
+  if (!is.null(reference_bands) && (!is.null(half_widths) || !is.null(zstd_limit)))
+    stop("Choose reference_bands for MnSq counts or half_widths and zstd_limit for the joint-rule curve.", call. = FALSE)
+  if (is.null(half_widths) && is.null(zstd_limit)) {
+    basis <- if (fit_method == "both") c(.mfrm_resolve_fit_method(facets_df, method_label, "posterior"), "plugin") else
+      .mfrm_resolve_fit_method(facets_df, method_label, fit_method)
+    return(.mfrm_gg_screen_ranges(facets_df, mnsq_range, reference_bands %||% list(c(.7, 1.3), c(.5, 1.5)),
+      basis, match.arg(fit_statistic %||% "either", c("infit", "outfit", "either")), palette, base_size, readiness))
+  }
+  fit_statistic <- match.arg(fit_statistic %||% "infit", c("infit", "outfit"))
+  half_widths <- half_widths %||% seq(.15, .55, by = .01)
+  zstd_limit <- zstd_limit %||% 2
   if (!is.numeric(zstd_limit) || is.factor(zstd_limit) || length(zstd_limit) != 1L ||
       !is.finite(zstd_limit) || zstd_limit < 0) {
     stop("`zstd_limit` must be a single finite nonnegative number.", call. = FALSE)
@@ -598,7 +661,7 @@
     m_vec <- facets_df[[paste0(if (use_p) "Post" else "", stat_nm, "MnSq")]]
     z_col <- paste0(if (use_p) "Post" else "", stat_nm, "ZSTD")
     z_vec <- if (z_col %in% names(facets_df)) facets_df[[z_col]] else rep(NA_real_, length(m_vec))
-    ok <- is.finite(m_vec)
+    ok <- readiness$ready & is.finite(m_vec)
     m_v <- m_vec[ok]
     z_v <- z_vec[ok]
     z_cond <- ifelse(is.finite(z_v), abs(z_v) >= zstd_limit, NA)
@@ -607,6 +670,11 @@
     for (d in half_widths) {
       lo <- 1.0 - d
       hi <- 1.0 + d
+      # Use the supplied endpoints when the symmetric grid represents that band.
+      if (max(abs(c(lo, hi) - mnsq_range)) <= 2 * .Machine$double.eps) {
+        lo <- mnsq_range[1L]
+        hi <- mnsq_range[2L]
+      }
       n_hi_z <- sum((m_v > hi) & z_cond)
       n_lo_z <- sum((m_v < lo) & z_cond)
       n_any  <- sum(m_v < lo | m_v > hi)
@@ -1042,7 +1110,8 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
     if (isTRUE(interactive)) {
         if (!type %in% .mfrm_interactive_types)
             stop("Interactive plots support: ", paste(.mfrm_interactive_types, collapse = ", "), ".", call. = FALSE)
-        p <- plot.mfrm_fit(x, type, palette, facet, base_size, ..., fit_statistic = match.arg(fit_statistic), show_notes = FALSE)
+        p <- if (missing(fit_statistic)) plot.mfrm_fit(x, type, palette, facet, base_size, ...) else
+            plot.mfrm_fit(x, type, palette, facet, base_size, ..., fit_statistic = fit_statistic)
         return(.mfrm_plotly(p, type))
     }
     dots <- list(...)
@@ -1109,14 +1178,15 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         fc <- x$facets
         if (!is.null(facet))
             fc <- fc[fc$Facet %in% facet, , drop = FALSE]
-        fs_arg <- if (missing(fit_statistic)) "infit" else match.arg(fit_statistic[1L], c("infit", "outfit"))
+        fs_arg <- if (!missing(fit_statistic)) fit_statistic[1L]
         return(with_plot_notes(.mfrm_gg_fit_sensitivity(
             fc,
-            mnsq_range = dots$mnsq_range %||% c(0.70, 1.30),
-            zstd_limit = dots$zstd_limit %||% 2.0,
+            mnsq_range = dots$mnsq_range,
+            zstd_limit = dots$zstd_limit,
             fit_statistic = fs_arg,
             fit_method = dots$fit_method %||% "auto",
-            half_widths = dots$half_widths %||% seq(0.15, 0.55, by = 0.01),
+            half_widths = dots$half_widths, reference_bands = dots$reference_bands,
+            readiness = .mfrm_readiness(x),
             palette = palette,
             base_size = base_size,
             method_label = x$method
@@ -1227,11 +1297,12 @@ plot.mfrm_diagnostics <- function(x,
   if (identical(type, "fit_sensitivity")) {
     return(.mfrm_apply_plot_notes(.mfrm_gg_fit_sensitivity(
       ms,
-      mnsq_range = dots$mnsq_range %||% x$mnsq_range %||% c(0.70, 1.30),
-      zstd_limit = dots$zstd_limit %||% 2.0,
-      fit_statistic = dots$fit_statistic %||% "infit",
-      fit_method = dots$fit_method %||% x$fit_method %||% "auto",
-      half_widths = dots$half_widths %||% seq(0.15, 0.55, by = 0.01),
+      mnsq_range = dots$mnsq_range %||% x$mnsq_range,
+      zstd_limit = dots$zstd_limit,
+      fit_statistic = dots$fit_statistic,
+      fit_method = dots$fit_method %||% x$fit_method %||% "plugin",
+      half_widths = dots$half_widths, reference_bands = dots$reference_bands,
+      readiness = readiness,
       palette = palette,
       base_size = base_size,
       method_label = x$fit$method

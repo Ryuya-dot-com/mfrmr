@@ -28,7 +28,8 @@ Pass \code{person_display = "stars", persons_per_star = 3, yardstick = 2} for
 two rows per logit. The right-hand Fair average ruler accepts a \code{reference_plan}.
 See \code{\link{plot.mfrm_fit}} for its reference conditions and bin boundaries.
 \item \code{"raters"}: Rater severity vs \verb{Infit MnSq} diagnostic map with 95\% \verb{Real SE} intervals.
-\item \code{"fit_sensitivity"}: Flagged-element counts across symmetric \code{[1 - d, 1 + d]} \code{MnSq} bounds (comparing \code{MnSq + |ZSTD|} vs \code{MnSq}-only rules, and posterior vs plug-in bases on MML fits).
+\item \code{"fit_sensitivity"}: Flagged-element counts across the primary and comparison ranges.
+Set \code{reference_bands} for custom limits or \code{half_widths} for the symmetric MnSq and ZSTD curve. See \code{\link{plot.mfrm_fit}}.
 \item \code{"cut_sensitivity"}: Candidate pass rate (\code{Fair(M) >= Cut}) and 90\% borderline examinee counts (\code{ModelSE} vs \code{RealSE}) across candidate \code{Fair(M)} cutoffs.
 \item \code{"steps"} / \code{"category_curves"}: Category characteristic curves (CCCs) and Andrich step thresholds.
 \item \code{"dstudy"}: D-Study generalizability (\eqn{G}) and dependability (\eqn{\Phi}{Phi}) curves across sample sizes.

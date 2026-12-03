@@ -26,6 +26,53 @@ An S3 diagnostic bundle of class \code{"mfrm_diagnostics"} containing \code{reli
 \code{\link{fit_mfrm}}, \code{\link{compute_person_fit_indices}}, \code{\link{fair_average_table}}, \code{\link{plot.mfrm_fit}}
 }
 \details{
+Each rating contributes a squared residual to the rater's mean squares.
+Plug-in fit evaluates the expected score and response variance at the primary
+person estimate. For posterior Infit, the numerator sums posterior expected
+squared residuals and the denominator sums posterior expected response
+variances. Posterior Outfit averages the posterior expected squared
+standardized residual for each rating. These sums and averages use the rating
+weights. Each person's posterior uses all of their retained ratings.
+
+When comparing software, check whether residuals are formed for individual
+ratings or for a person's total across criteria scored by the same rater.
+Opposite residuals can cancel in the total. Use the unrounded mean squares
+when applying a screening interval. A flagged rater calls for inspection of
+the contributing ratings. A contrast for a particular rater and criterion
+can be examined with \code{\link{estimate_bias}}.
+
+Access \code{summary(diag)$fit_screen} for each facet level, or use
+\code{summary(diag, include_person = TRUE)} to include persons. \code{Persons}
+counts distinct persons and \code{RatingRows} counts retained rows with
+positive weight. \code{Infit} and \code{Outfit} are unrounded on the selected
+\code{Basis}. Strict comparisons with \code{Lower} and \code{Upper} give
+\code{below}, \code{within} (including equality), or \code{above}. A finite
+value outside either limit establishes \code{Flagged = TRUE}. If neither
+statistic establishes a flag and either is missing, the result is \code{NA}.
+An unready calibration withholds both classifications and records the reason.
+For older diagnostic objects without a recorded basis, the summary and range
+plot use plug-in values. Specify \code{fit_method} to override this choice.
+
+Supply \code{rater_facet} and \code{criterion_facet} by name to \code{summary()}
+for the observed score frequencies and equal-score counts in
+\code{$rating_patterns}. Both use the integer categories assigned during
+calibration. Frequencies are counted by rater and category across all retained
+positive-weight rows, regardless of input data grouping.
+By default a unit is one person's work for one rater.
+For multiple tasks or occasions per person, pass the corresponding retained
+identifier columns, e.g. \code{unit = c("Task", "Occasion")}.
+\code{AllEqualUnits} counts units with identical scores on at least two
+distinct observed criteria. Its denominator is \code{MultiCriterionUnits}.
+Units with repeated entries for one criterion are counted separately in
+\code{RepeatedCriterionUnits} and are excluded from this denominator. These
+counts describe the positive-weight rating rows even when fit is withheld.
+A shared score can also reflect genuinely similar performance across criteria.
+
+The CSV-ready table carries the actual classifications. Decimal CSV readers
+can round values next to an endpoint. For numerical reanalysis, save the
+object with \code{saveRDS()}, or add exact hexadecimal columns to the CSV
+as shown below. Keep the decimal columns for reading.
+
 Unified diagnostics include \code{readiness}, independently of optimizer
 convergence. When unready, homogeneity tests are withheld (\code{NA}) and plots
 omit interval bars; descriptive estimates and fit statistics remain available.
@@ -59,5 +106,15 @@ diag <- diagnose_mfrm(fit)
 # Inspect reliability/separation per facet and top unexpected rating rows
 diag$reliability
 head(diag$unexpected, 5)
-summary(diag)
+s <- summary(diag, rater_facet = "Rater", criterion_facet = "Criterion")
+subset(s$fit_screen, Facet == "Rater")
+s$rating_patterns$units
+# Preserve the stored double precision, including values next to an endpoint.
+tab <- s$fit_screen
+for (nm in c("Infit", "Outfit", "Lower", "Upper"))
+  tab[[paste0(nm, "Exact")]] <- sprintf("\%a", tab[[nm]])
+path <- tempfile(fileext = ".csv")
+utils::write.csv(tab, path, row.names = FALSE)
+restored <- utils::read.csv(path, colClasses = "character")
+identical(as.numeric(restored$InfitExact), tab$Infit)
 }
