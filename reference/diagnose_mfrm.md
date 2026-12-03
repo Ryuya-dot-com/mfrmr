@@ -73,6 +73,57 @@ posterior-integrated
 
 ## Details
 
+Each rating contributes a squared residual to the rater's mean squares.
+Plug-in fit evaluates the expected score and response variance at the
+primary person estimate. For posterior Infit, the numerator sums
+posterior expected squared residuals and the denominator sums posterior
+expected response variances. Posterior Outfit averages the posterior
+expected squared standardized residual for each rating. These sums and
+averages use the rating weights. Each person's posterior uses all of
+their retained ratings.
+
+When comparing software, check whether residuals are formed for
+individual ratings or for a person's total across criteria scored by the
+same rater. Opposite residuals can cancel in the total. Use the
+unrounded mean squares when applying a screening interval. A flagged
+rater calls for inspection of the contributing ratings. A contrast for a
+particular rater and criterion can be examined with
+[`estimate_bias`](https://ryuya-dot-com.github.io/mfrmr/reference/estimate_bias.md).
+
+Access `summary(diag)$fit_screen` for each facet level, or use
+`summary(diag, include_person = TRUE)` to include persons. `Persons`
+counts distinct persons and `RatingRows` counts retained rows with
+positive weight. `Infit` and `Outfit` are unrounded on the selected
+`Basis`. Strict comparisons with `Lower` and `Upper` give `below`,
+`within` (including equality), or `above`. A finite value outside either
+limit establishes `Flagged = TRUE`. If neither statistic establishes a
+flag and either is missing, the result is `NA`. An unready calibration
+withholds both classifications and records the reason. For older
+diagnostic objects without a recorded basis, the summary and range plot
+use plug-in values. Specify `fit_method` to override this choice.
+
+Supply `rater_facet` and `criterion_facet` by name to
+[`summary()`](https://rdrr.io/r/base/summary.html) for the observed
+score frequencies and equal-score counts in `$rating_patterns`. Both use
+the integer categories assigned during calibration. Frequencies are
+counted by rater and category across all retained positive-weight rows,
+regardless of input data grouping. By default a unit is one person's
+work for one rater. For multiple tasks or occasions per person, pass the
+corresponding retained identifier columns, e.g.
+`unit = c("Task", "Occasion")`. `AllEqualUnits` counts units with
+identical scores on at least two distinct observed criteria. Its
+denominator is `MultiCriterionUnits`. Units with repeated entries for
+one criterion are counted separately in `RepeatedCriterionUnits` and are
+excluded from this denominator. These counts describe the
+positive-weight rating rows even when fit is withheld. A shared score
+can also reflect genuinely similar performance across criteria.
+
+The CSV-ready table carries the actual classifications. Decimal CSV
+readers can round values next to an endpoint. For numerical reanalysis,
+save the object with [`saveRDS()`](https://rdrr.io/r/base/readRDS.html),
+or add exact hexadecimal columns to the CSV as shown below. Keep the
+decimal columns for reading.
+
 Unified diagnostics include `readiness`, independently of optimizer
 convergence. When unready, homogeneity tests are withheld (`NA`) and
 plots omit interval bars; descriptive estimates and fit statistics
@@ -128,21 +179,37 @@ head(diag$unexpected, 5)
 #> 282   P048   R06 Organization     4 2.074998    2.337698
 #> 121   P021   R04      Content     1 2.813615   -2.112261
 #> 145   P025   R04     Language     1 2.748569   -2.022906
-summary(diag)
-#> Many-Facet Diagnostics Summary
-#>   Numerical inference: ready  
-#>   Connected: YES (1 subset) | Unexpected responses: 6 | Misfit-flagged elements (posterior [0.70, 1.30]): 0
-#> 
-#>      Facet  N                     ReliabilityBasis ModelReliability
-#>     Person 48 EAP posterior variance decomposition            0.730
-#>      Rater  6     Error-corrected measure variance            0.700
-#>  Criterion  3     Error-corrected measure variance            0.859
-#>  RealReliability ModelSeparation RealSeparation Strata HomogeneityChiSq df
-#>            0.704           1.644          1.541  2.388          117.386 47
-#>            0.700           1.527          1.527  2.369           16.583  5
-#>            0.859           2.473          2.473  3.630           14.018  2
-#>  pValue InferenceStatus InferenceReason
-#>   0.000           ready                
-#>   0.005           ready                
-#>   0.001           ready                
+s <- summary(diag, rater_facet = "Rater", criterion_facet = "Criterion")
+subset(s$fit_screen, Facet == "Rater")
+#>    Facet Level Persons RatingRows     Infit    Outfit InfitStatus OutfitStatus
+#> 49 Rater   R01      16         47 0.9164849 0.9138059      within       within
+#> 50 Rater   R02      19         56 1.0889891 1.1716864      within       within
+#> 51 Rater   R03      17         50 1.1638217 1.1430048      within       within
+#> 52 Rater   R04      16         47 1.0498685 1.0451123      within       within
+#> 53 Rater   R05      15         44 0.7912581 0.7900855      within       within
+#> 54 Rater   R06      13         38 0.9472955 0.9464262      within       within
+#>    Flagged Lower Upper     Basis              Unit Reason
+#> 49   FALSE   0.7   1.3 posterior individual rating       
+#> 50   FALSE   0.7   1.3 posterior individual rating       
+#> 51   FALSE   0.7   1.3 posterior individual rating       
+#> 52   FALSE   0.7   1.3 posterior individual rating       
+#> 53   FALSE   0.7   1.3 posterior individual rating       
+#> 54   FALSE   0.7   1.3 posterior individual rating       
+s$rating_patterns$units
+#>   Level Units MultiCriterionUnits AllEqualUnits RepeatedCriterionUnits
+#> 1   R01    16                  16             1                      0
+#> 2   R02    19                  19             5                      0
+#> 3   R03    17                  17             3                      0
+#> 4   R04    16                  16             2                      0
+#> 5   R05    15                  15             2                      0
+#> 6   R06    13                  13             2                      0
+# Preserve the stored double precision, including values next to an endpoint.
+tab <- s$fit_screen
+for (nm in c("Infit", "Outfit", "Lower", "Upper"))
+  tab[[paste0(nm, "Exact")]] <- sprintf("%a", tab[[nm]])
+path <- tempfile(fileext = ".csv")
+utils::write.csv(tab, path, row.names = FALSE)
+restored <- utils::read.csv(path, colClasses = "character")
+identical(as.numeric(restored$InfitExact), tab$Infit)
+#> [1] TRUE
 ```

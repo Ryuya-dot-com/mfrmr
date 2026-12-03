@@ -116,6 +116,36 @@ companion planning example shows how to do this *before* collecting the
 next round of scores. [Plan a rater-by-criterion bias screen in
 mfrmplanr](https://ryuya-dot-com.github.io/mfrmplanr/#plan-a-rater-by-criterion-bias-screen)
 
+## Screen all raters on the same scale
+
+A rater’s Infit and Outfit summarize individual ratings across criteria.
+The default screening interval includes both 0.70 and 1.30. Either
+statistic outside these limits flags the rater for inspection. The count
+depends on the scoring assignment and on how person ability enters the
+calculation.
+
+``` r
+
+screen_data <- mfrmr::load_mfrmr_data("example_bias")
+screen_fit <- mfrmr::fit_mfrm(screen_data, "Person", c("Rater", "Criterion"), "Score",
+                              method = "MML")
+screen_diag <- mfrmr::diagnose_mfrm(screen_fit, fit_method = "plugin")
+screen <- summary(screen_diag)$fit_screen
+subset(screen, Facet == "Rater", c(Level, RatingRows, Infit, Outfit, Flagged))
+#>    Level RatingRows     Infit    Outfit Flagged
+#> 49   R01         96 0.9042873 0.8762687   FALSE
+#> 50   R02         96 1.0972248 1.0711055   FALSE
+#> 51   R03         96 0.6905973 0.6824206    TRUE
+#> 52   R04         96 0.7780246 0.7729135   FALSE
+```
+
+For these same four raters, the plug-in calculation flags one rater at
+0.70 to 1.30 and none at 0.50 to 1.50. MML diagnostics ordinarily use
+posterior-integrated mean squares. Specify the basis and the interval
+when comparing reports. A saved diagnostic retains the range used to
+create it. If the calibration withholds screening, the summary reports
+the reason.
+
 ## Load the ratings and check the calibration
 
 For the rest of the walkthrough, start a new analysis with

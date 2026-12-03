@@ -45,7 +45,8 @@
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.4.0" id="mfrmr-040">mfrmr 0.4.0<a class="anchor" aria-label="anchor" href="#mfrmr-040"></a></h2>
 <p>Unreleased.</p>
-<div class="section level3">
+<ul><li>Diagnostic summaries give each rater’s Infit and Outfit, flag direction, and evaluable rating counts. Fit-sensitivity plots use the same 0.70 to 1.30 limits by default and retain explicitly chosen ranges.</li>
+</ul><div class="section level3">
 <h3 id="before-refitting-an-earlier-analysis-0-4-0">Before refitting an earlier analysis<a class="anchor" aria-label="anchor" href="#before-refitting-an-earlier-analysis-0-4-0"></a></h3>
 <ul><li>
 <strong>RSM and PCM population estimates.</strong> With the usual centered facets and steps, marginal maximum likelihood (MML) now estimates both the mean and SD of the examinee population. Item and rater estimates, person scores and likelihoods can change. To reproduce the 0.3.2 population assumption, set <code>population_sd = 1</code> and omit <code>population_formula</code>. To estimate the mean while fixing the SD, use, for example, <code>population_formula = ~ 1, population_sd = 0.5</code>. The workflow vignette fits the same ratings under all three assumptions.</li>

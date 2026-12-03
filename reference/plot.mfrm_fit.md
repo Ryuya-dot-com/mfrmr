@@ -92,10 +92,10 @@ plot(
   `"fit_sensitivity"`; for fitted models, `"wright"`, `"pathway"`,
   `"steps"`, `"category_curves"`, `"persons"`, `"raters"`,
   `"person_fit"`, `"residual_qq"`, `"slopes"` (GPCM), `"qc"`,
-  `"fit_sensitivity"` (flagged counts across symmetric `[1 - d, 1 + d]`
-  `MnSq` bounds), or `"cut_sensitivity"` (pass rate and 90% borderline
-  counts across candidate `Fair(M)` cutoffs); for G-Studies, `"dstudy"`
-  or `"variance"` (`NULL` chooses D-Study for Henderson and component
+  `"fit_sensitivity"` (flagged counts across MnSq ranges), or
+  `"cut_sensitivity"` (pass rate and 90% borderline counts across
+  candidate `Fair(M)` cutoffs); for G-Studies, `"dstudy"` or
+  `"variance"` (`NULL` chooses D-Study for Henderson and component
   variance for ANOVA/MINQUE); for bias, `"forest"` or `"pairwise"`; for
   information, `"information"` or `"ccc"`; for drift, `"trajectory"` or
   `"contrasts"`.
@@ -183,8 +183,21 @@ Wright maps and quality-control plots omit unidentified step estimates.
 The `"steps"` and `"category_curves"` panels omit any ladder with an
 unidentified supported transition. The names of affected ladders appear
 in `attr(p, "mfrm_notes")`, including for saved fits. In fit sensitivity
-tables, `TotalElements` counts finite MnSq values and
-`UnavailableMnSqCount` counts the omitted elements.
+plots the default compares the primary interval with 0.70 to 1.30 and
+0.50 to 1.50 on the selected basis. The primary interval is 0.70 to 1.30
+until a diagnostic range is set. A plot's `mnsq_range` overrides the
+stored diagnostic range. Supply `reference_bands` for other intervals,
+including asymmetric limits. Either Infit or Outfit may establish a
+flag. Select `fit_statistic = "infit"` or `"outfit"` for one statistic.
+The table in `attr(p, "sensitivity_table")` gives direction counts and
+their evaluable denominators (`TotalElements`). An element can
+contribute to both directions. `OutsideCount` counts it once and
+`OutsideEvaluated` gives the denominator for that combined result.
+`MissingStatisticCount` counts elements with a nonfinite value for any
+selected statistic, even when the calibration withholds screening.
+Unready fits contribute no evaluable elements. To display the symmetric
+curve comparing one MnSq and the joint MnSq and ZSTD rule, supply
+`half_widths` or `zstd_limit`.
 
 The `"person_fit"` panel plots Outfit against the reported person-fit
 index from

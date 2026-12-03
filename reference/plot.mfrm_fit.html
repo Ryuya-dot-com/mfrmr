@@ -151,7 +151,7 @@
 
   <dt id="arg-type">type<a class="anchor" aria-label="anchor" href="#arg-type"></a>
 </dt>
-<dd><p>Character string selecting the visualization panel: for diagnostic objects, <code>"pathway"</code>, <code>"residual_pca"</code> (first residual contrast), or <code>"fit_sensitivity"</code>; for fitted models, <code>"wright"</code>, <code>"pathway"</code>, <code>"steps"</code>, <code>"category_curves"</code>, <code>"persons"</code>, <code>"raters"</code>, <code>"person_fit"</code>, <code>"residual_qq"</code>, <code>"slopes"</code> (GPCM), <code>"qc"</code>, <code>"fit_sensitivity"</code> (flagged counts across symmetric <code>[1 - d, 1 + d]</code> <code>MnSq</code> bounds), or <code>"cut_sensitivity"</code> (pass rate and 90% borderline counts across candidate <code>Fair(M)</code> cutoffs); for G-Studies, <code>"dstudy"</code> or <code>"variance"</code> (<code>NULL</code> chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, <code>"forest"</code> or <code>"pairwise"</code>; for information, <code>"information"</code> or <code>"ccc"</code>; for drift, <code>"trajectory"</code> or <code>"contrasts"</code>.</p></dd>
+<dd><p>Character string selecting the visualization panel: for diagnostic objects, <code>"pathway"</code>, <code>"residual_pca"</code> (first residual contrast), or <code>"fit_sensitivity"</code>; for fitted models, <code>"wright"</code>, <code>"pathway"</code>, <code>"steps"</code>, <code>"category_curves"</code>, <code>"persons"</code>, <code>"raters"</code>, <code>"person_fit"</code>, <code>"residual_qq"</code>, <code>"slopes"</code> (GPCM), <code>"qc"</code>, <code>"fit_sensitivity"</code> (flagged counts across MnSq ranges), or <code>"cut_sensitivity"</code> (pass rate and 90% borderline counts across candidate <code>Fair(M)</code> cutoffs); for G-Studies, <code>"dstudy"</code> or <code>"variance"</code> (<code>NULL</code> chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, <code>"forest"</code> or <code>"pairwise"</code>; for information, <code>"information"</code> or <code>"ccc"</code>; for drift, <code>"trajectory"</code> or <code>"contrasts"</code>.</p></dd>
 
   <dt id="arg-top-n">top_n<a class="anchor" aria-label="anchor" href="#arg-top-n"></a>
 </dt>
@@ -226,8 +226,21 @@ with the step weights or the normalized reference plan attached.</p>
 The <code>"steps"</code> and <code>"category_curves"</code> panels omit any ladder with
 an unidentified supported transition. The names of affected ladders appear
 in <code>attr(p, "mfrm_notes")</code>, including for saved fits. In fit sensitivity
-tables, <code>TotalElements</code> counts finite MnSq values and <code>UnavailableMnSqCount</code>
-counts the omitted elements.</p>
+plots the default compares the primary interval with 0.70 to 1.30 and 0.50
+to 1.50 on the selected basis. The primary interval is 0.70 to 1.30 until
+a diagnostic range is set. A plot's <code>mnsq_range</code> overrides the stored
+diagnostic range. Supply <code>reference_bands</code> for other
+intervals, including asymmetric limits. Either Infit or Outfit may establish
+a flag. Select <code>fit_statistic = "infit"</code> or <code>"outfit"</code> for one
+statistic. The table in <code>attr(p, "sensitivity_table")</code> gives direction
+counts and their evaluable denominators (<code>TotalElements</code>). An element can
+contribute to both directions. <code>OutsideCount</code> counts it once and
+<code>OutsideEvaluated</code> gives the denominator for that combined result.
+<code>MissingStatisticCount</code> counts elements with a nonfinite value for any
+selected statistic, even when the calibration withholds screening.
+Unready fits contribute no evaluable elements. To display the symmetric
+curve comparing one MnSq and the joint MnSq and ZSTD rule, supply
+<code>half_widths</code> or <code>zstd_limit</code>.</p>
 <p>The <code>"person_fit"</code> panel plots Outfit against the reported person-fit
 index from <code><a href="compute_person_fit_indices.html">compute_person_fit_indices()</a></code>: conditional \(l_z^*\)
 when available, otherwise \(l_z\). Its two-sided flags agree with

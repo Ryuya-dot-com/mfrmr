@@ -86,7 +86,49 @@
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>Unified diagnostics include <code>readiness</code>, independently of optimizer
+    <p>Each rating contributes a squared residual to the rater's mean squares.
+Plug-in fit evaluates the expected score and response variance at the primary
+person estimate. For posterior Infit, the numerator sums posterior expected
+squared residuals and the denominator sums posterior expected response
+variances. Posterior Outfit averages the posterior expected squared
+standardized residual for each rating. These sums and averages use the rating
+weights. Each person's posterior uses all of their retained ratings.</p>
+<p>When comparing software, check whether residuals are formed for individual
+ratings or for a person's total across criteria scored by the same rater.
+Opposite residuals can cancel in the total. Use the unrounded mean squares
+when applying a screening interval. A flagged rater calls for inspection of
+the contributing ratings. A contrast for a particular rater and criterion
+can be examined with <code><a href="estimate_bias.html">estimate_bias</a></code>.</p>
+<p>Access <code>summary(diag)$fit_screen</code> for each facet level, or use
+<code>summary(diag, include_person = TRUE)</code> to include persons. <code>Persons</code>
+counts distinct persons and <code>RatingRows</code> counts retained rows with
+positive weight. <code>Infit</code> and <code>Outfit</code> are unrounded on the selected
+<code>Basis</code>. Strict comparisons with <code>Lower</code> and <code>Upper</code> give
+<code>below</code>, <code>within</code> (including equality), or <code>above</code>. A finite
+value outside either limit establishes <code>Flagged = TRUE</code>. If neither
+statistic establishes a flag and either is missing, the result is <code>NA</code>.
+An unready calibration withholds both classifications and records the reason.
+For older diagnostic objects without a recorded basis, the summary and range
+plot use plug-in values. Specify <code>fit_method</code> to override this choice.</p>
+<p>Supply <code>rater_facet</code> and <code>criterion_facet</code> by name to <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>
+for the observed score frequencies and equal-score counts in
+<code>$rating_patterns</code>. Both use the integer categories assigned during
+calibration. Frequencies are counted by rater and category across all retained
+positive-weight rows, regardless of input data grouping.
+By default a unit is one person's work for one rater.
+For multiple tasks or occasions per person, pass the corresponding retained
+identifier columns, e.g. <code>unit = c("Task", "Occasion")</code>.
+<code>AllEqualUnits</code> counts units with identical scores on at least two
+distinct observed criteria. Its denominator is <code>MultiCriterionUnits</code>.
+Units with repeated entries for one criterion are counted separately in
+<code>RepeatedCriterionUnits</code> and are excluded from this denominator. These
+counts describe the positive-weight rating rows even when fit is withheld.
+A shared score can also reflect genuinely similar performance across criteria.</p>
+<p>The CSV-ready table carries the actual classifications. Decimal CSV readers
+can round values next to an endpoint. For numerical reanalysis, save the
+object with <code><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">saveRDS()</a></code>, or add exact hexadecimal columns to the CSV
+as shown below. Keep the decimal columns for reading.</p>
+<p>Unified diagnostics include <code>readiness</code>, independently of optimizer
 convergence. When unready, homogeneity tests are withheld (<code>NA</code>) and plots
 omit interval bars; descriptive estimates and fit statistics remain available.
 Summary/print output and plot notes retain the reasons, including after saving
@@ -137,23 +179,39 @@ quantities remain <code>NA</code>.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 282   P048   R06 Organization     4 2.074998    2.337698</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 121   P021   R04      Content     1 2.813615   -2.112261</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 145   P025   R04     Language     1 2.748569   -2.022906</span>
-<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">diag</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Many-Facet Diagnostics Summary</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   Numerical inference: ready  </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   Connected: YES (1 subset) | Unexpected responses: 6 | Misfit-flagged elements (posterior [0.70, 1.30]): 0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>      Facet  N                     ReliabilityBasis ModelReliability</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Person 48 EAP posterior variance decomposition            0.730</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>      Rater  6     Error-corrected measure variance            0.700</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  Criterion  3     Error-corrected measure variance            0.859</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  RealReliability ModelSeparation RealSeparation Strata HomogeneityChiSq df</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>            0.704           1.644          1.541  2.388          117.386 47</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>            0.700           1.527          1.527  2.369           16.583  5</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>            0.859           2.473          2.473  3.630           14.018  2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  pValue InferenceStatus InferenceReason</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   0.000           ready                </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   0.005           ready                </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   0.001           ready                </span>
+<span class="r-in"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">diag</span>, rater_facet <span class="op">=</span> <span class="st">"Rater"</span>, criterion_facet <span class="op">=</span> <span class="st">"Criterion"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">fit_screen</span>, <span class="va">Facet</span> <span class="op">==</span> <span class="st">"Rater"</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    Facet Level Persons RatingRows     Infit    Outfit InfitStatus OutfitStatus</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 49 Rater   R01      16         47 0.9164849 0.9138059      within       within</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 50 Rater   R02      19         56 1.0889891 1.1716864      within       within</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 51 Rater   R03      17         50 1.1638217 1.1430048      within       within</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 52 Rater   R04      16         47 1.0498685 1.0451123      within       within</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 53 Rater   R05      15         44 0.7912581 0.7900855      within       within</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 54 Rater   R06      13         38 0.9472955 0.9464262      within       within</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    Flagged Lower Upper     Basis              Unit Reason</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 49   FALSE   0.7   1.3 posterior individual rating       </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 50   FALSE   0.7   1.3 posterior individual rating       </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 51   FALSE   0.7   1.3 posterior individual rating       </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 52   FALSE   0.7   1.3 posterior individual rating       </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 53   FALSE   0.7   1.3 posterior individual rating       </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 54   FALSE   0.7   1.3 posterior individual rating       </span>
+<span class="r-in"><span><span class="va">s</span><span class="op">$</span><span class="va">rating_patterns</span><span class="op">$</span><span class="va">units</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Level Units MultiCriterionUnits AllEqualUnits RepeatedCriterionUnits</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   R01    16                  16             1                      0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2   R02    19                  19             5                      0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3   R03    17                  17             3                      0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4   R04    16                  16             2                      0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5   R05    15                  15             2                      0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6   R06    13                  13             2                      0</span>
+<span class="r-in"><span><span class="co"># Preserve the stored double precision, including values next to an endpoint.</span></span></span>
+<span class="r-in"><span><span class="va">tab</span> <span class="op">&lt;-</span> <span class="va">s</span><span class="op">$</span><span class="va">fit_screen</span></span></span>
+<span class="r-in"><span><span class="kw">for</span> <span class="op">(</span><span class="va">nm</span> <span class="kw">in</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Infit"</span>, <span class="st">"Outfit"</span>, <span class="st">"Lower"</span>, <span class="st">"Upper"</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="va">tab</span><span class="op">[[</span><span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="va">nm</span>, <span class="st">"Exact"</span><span class="op">)</span><span class="op">]</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/sprintf.html" class="external-link">sprintf</a></span><span class="op">(</span><span class="st">"%a"</span>, <span class="va">tab</span><span class="op">[[</span><span class="va">nm</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">path</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".csv"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu">utils</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">tab</span>, <span class="va">path</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">restored</span> <span class="op">&lt;-</span> <span class="fu">utils</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/utils/read.table.html" class="external-link">read.csv</a></span><span class="op">(</span><span class="va">path</span>, colClasses <span class="op">=</span> <span class="st">"character"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">as.numeric</a></span><span class="op">(</span><span class="va">restored</span><span class="op">$</span><span class="va">InfitExact</span><span class="op">)</span>, <span class="va">tab</span><span class="op">$</span><span class="va">Infit</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] TRUE</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

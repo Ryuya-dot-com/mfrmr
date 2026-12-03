@@ -4,6 +4,11 @@
 
 Unreleased.
 
+- Diagnostic summaries give each rater’s Infit and Outfit, flag
+  direction, and evaluable rating counts. Fit-sensitivity plots use the
+  same 0.70 to 1.30 limits by default and retain explicitly chosen
+  ranges.
+
 ### Before refitting an earlier analysis
 
 - **RSM and PCM population estimates.** With the usual centered facets

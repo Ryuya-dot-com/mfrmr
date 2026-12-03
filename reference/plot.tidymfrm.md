@@ -52,9 +52,10 @@ plot(
   - `"raters"`: Rater severity vs `Infit MnSq` diagnostic map with 95%
     `Real SE` intervals.
 
-  - `"fit_sensitivity"`: Flagged-element counts across symmetric
-    `[1 - d, 1 + d]` `MnSq` bounds (comparing `MnSq + |ZSTD|` vs
-    `MnSq`-only rules, and posterior vs plug-in bases on MML fits).
+  - `"fit_sensitivity"`: Flagged-element counts across the primary and
+    comparison ranges. Set `reference_bands` for custom limits or
+    `half_widths` for the symmetric MnSq and ZSTD curve. See
+    [`plot.mfrm_fit`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.md).
 
   - `"cut_sensitivity"`: Candidate pass rate (`Fair(M) >= Cut`) and 90%
     borderline examinee counts (`ModelSE` vs `RealSE`) across candidate
