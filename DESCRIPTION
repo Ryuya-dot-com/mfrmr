@@ -2,6 +2,7 @@ Package: mfrmr
 Type: Package
 Title: Fast Estimation, Diagnostics, and Generalizability for Many-Facet Models
 Version: 0.4.0
+Date: 2026-12-04
 Authors@R:
     person(given = "Ryuya", family = "Komuro", role = c("aut", "cre", "cph"),
            email = "ryuya.komuro.c4@tohoku.ac.jp",

@@ -7,7 +7,7 @@ figures:
   bg: "transparent"
 
 development:
-  mode: unreleased
+  mode: release
 
 news:
   one_page: false

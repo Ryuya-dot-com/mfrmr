@@ -2,9 +2,10 @@
 
 The focus of 0.4.0 is interpreting scores, rater differences and intervals on a common scale. The first model extension after it will address marks that share a performance.
 
-## Development version 0.4.0
+## Version 0.4.0
 
-**0.3.2 is the CRAN release. mfrmr 0.4.0 is under development and has not been released.** Work previously described as 0.3.3 is part of 0.4.0. [CRAN package page](https://CRAN.R-project.org/package=mfrmr)
+The 0.4.0 source package and installation instructions are available from
+[GitHub Releases](https://github.com/Ryuya-dot-com/mfrmr/releases).
 
 Version 0.4.0 changes some default calibrations, so the same script can give different estimates, person scores and likelihoods:
 
@@ -17,7 +18,11 @@ The release notes explain which analyses to refit and how to recover the earlier
 
 In 0.4.0, `fit_mfrm()` also accepts a named facet formula. For example, `~ Rater + Task + Rater:Group` estimates rater-specific group differences with the overall group effect fixed at zero. [Worked guide](vignettes/mfrmr-workflow.Rmd)
 
-**What still needs checking for 0.4.0?** When one rater scores several criteria on the same performance, even person-clustered intervals for rater differences can be too narrow or centered on an attenuated estimate. Short panels can inflate ordinary JML rater contrasts. The remaining work is to establish where these inferences are dependable, explain the trade-off between missed and false rater flags, document the source and scoring design of the field example, and verify the final package on Linux and Windows. The assessment guide explains how to interpret the current intervals and flags. [Assessment guide](vignettes/articles/mfrmr-assessment.Rmd)
+**Interpreting rater differences.** When one rater scores several criteria
+on the same performance, even person-clustered intervals can be too narrow.
+Short panels can inflate ordinary JML rater contrasts. Compare flagged
+elements with the original ratings and the scoring assignment.
+[Assessment guide](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html)
 
 ## After 0.4.0
 

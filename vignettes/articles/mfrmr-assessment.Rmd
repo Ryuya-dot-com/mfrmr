@@ -136,6 +136,21 @@ posterior-integrated mean squares. Specify the basis and the interval when
 comparing reports. A saved diagnostic retains the range used to create it.
 If the calibration withholds screening, the summary reports the reason.
 
+To check whether a rater assigned the same score across criteria, count the
+performances directly. In these data each person contributed one performance.
+
+```{r equal-scores-by-rater}
+patterns <- summary(screen_diag, rater_facet = "Rater", criterion_facet = "Criterion")
+patterns$rating_patterns$units[c("Level", "AllEqualUnits", "MultiCriterionUnits")]
+```
+
+The last column counts performances with at least two observed criteria and
+no duplicate criterion ratings. The middle column counts how many received
+identical scores on all those criteria. Read the two counts together.
+Genuinely similar performance across criteria can also produce equal scores.
+If a person contributed several tasks or occasions, identify them using
+the `unit` argument when requesting the summary.
+
 ## Load the ratings and check the calibration
 
 For the rest of the walkthrough, start a new analysis with `example_core`.
