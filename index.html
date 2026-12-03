@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="index.html">mfrmr</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.4.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -71,12 +71,20 @@
 </div>
 <p>Two examiners can give the same essay different scores. With <code>mfrmr</code>, you can estimate how strict each examiner was, compare students on a common scale, and explore how much precision another examiner or rubric criterion would add.</p>
 <div class="section level2">
+<h2 id="install-mfrmr-040">Install mfrmr 0.4.0<a class="anchor" aria-label="anchor" href="#install-mfrmr-040"></a>
+</h2>
+<p>Install the GitHub release and its R dependencies in a fresh R session.</p>
+<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"remotes"</span><span class="op">)</span>  <span class="co"># Run once</span></span>
+<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_url</span><span class="op">(</span></span>
+<span>  <span class="st">"https://github.com/Ryuya-dot-com/mfrmr/releases/download/v0.4.0/mfrmr_0.4.0.tar.gz"</span>,</span>
+<span>  upgrade <span class="op">=</span> <span class="st">"never"</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<p>The source package needs a C++ compiler. Use Xcode Command Line Tools on macOS, <a href="https://cran.r-project.org/bin/windows/Rtools/" class="external-link">Rtools</a> on Windows, or <code>r-base-dev</code> on Debian/Ubuntu. To install the version available on CRAN, run <code>install.packages("mfrmr")</code>. <a href="https://CRAN.R-project.org/package=mfrmr" class="external-link">CRAN package page</a></p>
+</div>
+<div class="section level2">
 <h2 id="try-it-on-a-scored-assessment">Try it on a scored assessment<a class="anchor" aria-label="anchor" href="#try-it-on-a-scored-assessment"></a>
 </h2>
-<p>Install the CRAN release in R.</p>
-<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"mfrmr"</span><span class="op">)</span></span></code></pre></div>
-<p>Building <code>mfrmr</code> from source (for example, from GitHub or before binary packages are available for your R version) requires a C++ compiler: install <strong>Xcode Command Line Tools</strong> (<code>xcode-select --install</code> in Terminal) on macOS, <strong><a href="https://cran.r-project.org/bin/windows/Rtools/" class="external-link">Rtools</a></strong> on Windows, or <code>r-base-dev</code> on Debian/Ubuntu.</p>
 <p>The example below uses simulated ratings on a four-point rubric. Prepare input data in long format:</p>
 <ul>
 <li>
@@ -124,15 +132,8 @@
 </tr>
 </tbody>
 </table>
-<p><strong>Upgrading from earlier versions?</strong> This source tree contains the unreleased 0.4.0:</p>
-<ul>
-<li>
-<strong>Population default:</strong> Ordinary RSM and PCM fits by MML now estimate the mean and SD of examinee ability. Pass <code>population_sd = 1</code> (without <code>population_formula</code>) to reproduce the fixed <code>N(0, 1)</code> calibration used in 0.3.2 and <code>TAM</code>.</li>
-<li>
-<strong>Extracting measures and tables:</strong> <code>as.data.frame(fit)</code> returns non-person facets by default; use <code>as.data.frame(fit, component = "person")</code>, <code>tidy(fit, "persons")</code>, or <code>fit$person</code> for examinees, and <code><a href="reference/format_mfrm_table.html">format_mfrm_table()</a></code> to format calibration, latent-regression, diagnostic, bias, DFF, or G/D-Study tables.</li>
-<li>
-<strong>Saved objects and older tutorials:</strong> Refit pre-0.4.0 saved <code>.rds</code> objects from the original rating data with <code><a href="reference/fit_mfrm.html">fit_mfrm()</a></code>. Replace retired tutorial helpers <code>as_ggplot(x)</code> with <code>plot(x)</code> and <code>mfrm_report(wf)</code> with <code>render_mfrm_report(wf)</code>. See the <a href="NEWS.html">release notes</a> for details.</li>
-</ul>
+<p>For an example of reviewing a rater’s scores alongside the original ratings, see the <a href="https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html">assessment guide</a>.</p>
+<p><strong>Upgrading from 0.3.2?</strong> RSM and PCM fits by marginal maximum likelihood now estimate the mean and SD of examinee ability. To reproduce the earlier population assumption, set <code>population_sd = 1</code> and omit <code>population_formula</code>. Refit saved analyses from the original ratings to use the new calibration. <a href="https://ryuya-dot-com.github.io/mfrmr/news/index.html">Migration notes</a></p>
 <p>For a citation, run <code>citation("mfrmr")</code>. The package benefited from methodological input from Atsushi Mizumoto and Taichi Yamashita.</p>
 </div>
 </div>

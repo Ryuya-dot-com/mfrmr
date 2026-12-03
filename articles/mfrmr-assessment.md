@@ -146,6 +146,28 @@ when comparing reports. A saved diagnostic retains the range used to
 create it. If the calibration withholds screening, the summary reports
 the reason.
 
+To check whether a rater assigned the same score across criteria, count
+the performances directly. In these data each person contributed one
+performance.
+
+``` r
+
+patterns <- summary(screen_diag, rater_facet = "Rater", criterion_facet = "Criterion")
+patterns$rating_patterns$units[c("Level", "AllEqualUnits", "MultiCriterionUnits")]
+#>   Level AllEqualUnits MultiCriterionUnits
+#> 1   R01             1                  24
+#> 2   R02             0                  24
+#> 3   R03             1                  24
+#> 4   R04             0                  24
+```
+
+The last column counts performances with at least two observed criteria
+and no duplicate criterion ratings. The middle column counts how many
+received identical scores on all those criteria. Read the two counts
+together. Genuinely similar performance across criteria can also produce
+equal scores. If a person contributed several tasks or occasions,
+identify them using the `unit` argument when requesting the summary.
+
 ## Load the ratings and check the calibration
 
 For the rest of the walkthrough, start a new analysis with

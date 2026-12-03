@@ -5,21 +5,26 @@ you can estimate how strict each examiner was, compare students on a
 common scale, and explore how much precision another examiner or rubric
 criterion would add.
 
-## Try it on a scored assessment
+## Install mfrmr 0.4.0
 
-Install the CRAN release in R.
+Install the GitHub release and its R dependencies in a fresh R session.
 
 ``` r
 
-install.packages("mfrmr")
+install.packages("remotes")  # Run once
+remotes::install_url(
+  "https://github.com/Ryuya-dot-com/mfrmr/releases/download/v0.4.0/mfrmr_0.4.0.tar.gz",
+  upgrade = "never"
+)
 ```
 
-Building `mfrmr` from source (for example, from GitHub or before binary
-packages are available for your R version) requires a C++ compiler:
-install **Xcode Command Line Tools** (`xcode-select --install` in
-Terminal) on macOS,
-**[Rtools](https://cran.r-project.org/bin/windows/Rtools/)** on Windows,
-or `r-base-dev` on Debian/Ubuntu.
+The source package needs a C++ compiler. Use Xcode Command Line Tools on
+macOS, [Rtools](https://cran.r-project.org/bin/windows/Rtools/) on
+Windows, or `r-base-dev` on Debian/Ubuntu. To install the version
+available on CRAN, run `install.packages("mfrmr")`. [CRAN package
+page](https://CRAN.R-project.org/package=mfrmr)
+
+## Try it on a scored assessment
 
 The example below uses simulated ratings on a four-point rubric. Prepare
 input data in long format:
@@ -60,26 +65,16 @@ interpreting intervals.
 | Would more raters or more criteria improve reliability? | Run [`vignette("mfrmr-gtheory", package = "mfrmr")`](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-gtheory.md) to compare rating plans. |
 | Which model fits my rubric? | Open [`?fit_mfrm`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md) for shared or criterion-specific category steps and for models where discrimination varies by facet. |
 
-**Upgrading from earlier versions?** This source tree contains the
-unreleased 0.4.0:
+For an example of reviewing a rater’s scores alongside the original
+ratings, see the [assessment
+guide](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html).
 
-- **Population default:** Ordinary RSM and PCM fits by MML now estimate
-  the mean and SD of examinee ability. Pass `population_sd = 1` (without
-  `population_formula`) to reproduce the fixed `N(0, 1)` calibration
-  used in 0.3.2 and `TAM`.
-- **Extracting measures and tables:** `as.data.frame(fit)` returns
-  non-person facets by default; use
-  `as.data.frame(fit, component = "person")`, `tidy(fit, "persons")`, or
-  `fit$person` for examinees, and
-  [`format_mfrm_table()`](https://ryuya-dot-com.github.io/mfrmr/reference/format_mfrm_table.md)
-  to format calibration, latent-regression, diagnostic, bias, DFF, or
-  G/D-Study tables.
-- **Saved objects and older tutorials:** Refit pre-0.4.0 saved `.rds`
-  objects from the original rating data with
-  [`fit_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md).
-  Replace retired tutorial helpers `as_ggplot(x)` with `plot(x)` and
-  `mfrm_report(wf)` with `render_mfrm_report(wf)`. See the [release
-  notes](https://ryuya-dot-com.github.io/mfrmr/NEWS.md) for details.
+**Upgrading from 0.3.2?** RSM and PCM fits by marginal maximum
+likelihood now estimate the mean and SD of examinee ability. To
+reproduce the earlier population assumption, set `population_sd = 1` and
+omit `population_formula`. Refit saved analyses from the original
+ratings to use the new calibration. [Migration
+notes](https://ryuya-dot-com.github.io/mfrmr/news/index.html)
 
 For a citation, run `citation("mfrmr")`. The package benefited from
 methodological input from Atsushi Mizumoto and Taichi Yamashita.
