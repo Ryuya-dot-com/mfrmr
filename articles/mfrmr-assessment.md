@@ -1,17 +1,127 @@
 # From FACETS output to a first rating assessment in R
 
-Suppose a team has scored performances on a four-point rubric. Before
-the next round, the team wants to interpret rater severity, compare two
-ways to spend the same number of ratings, and pick score records to
-discuss in training. `mfrmr` combines these answers in one report. This
-walkthrough assumes you can run R code and have read FACETS output
-before.
+## Did one rater score Accuracy unusually low?
+
+Imagine you are helping a speaking-test team review its scores. Each
+student gets four marks, including one for Accuracy, from each of two
+raters. One rater, R04, gave an average of **1.75 out of 4** for
+Accuracy. Perhaps R04 heard weaker performances. Perhaps R04 was strict
+on *every* criterion. Before the team discusses how R04 used the
+Accuracy rubric, it needs to know what average to expect **for those
+same students, with that rater’s usual strictness**.
+
+The package includes a synthetic example with this arrangement. There
+are 48 students and four raters. R04 scored 24 students on Accuracy,
+giving 42 points in total. A model fitted to all 384 marks accounts for
+the student, the rater and the criterion. Here are two ways to use the
+four-point rubric with those same marks.
+
+| Steps such as moving from 2 to 3 | Expected average | Given minus expected | Flag at 5%? |
+|----|---:|---:|----|
+| The criteria share the same step pattern (rating scale model, RSM) | 2.22 | −0.47 points | Yes |
+| Each criterion has its own step pattern (partial credit model, PCM) | 2.20 | −0.45 points | No |
+
+Both readings tell the team that R04 gave about **half a rubric point
+less per student** on Accuracy than expected. The team uses a review
+rule that accounts for checking all 16 rater–criterion combinations. The
+result is close to its cutoff, so the flag changes even though the
+estimated gap barely moves. A useful follow-up is to review some of
+those performances alongside the second rater’s scores and the rubric
+descriptions for 2 and 3. The flag supplies no reason to change every
+student’s score by half a point.
+
+Three headings in a FACETS report help keep the questions straight. In
+**Table 7**, severity tells you how strict a rater is overall. A
+student’s *Fair Average* translates their estimated performance back to
+the rubric under specified reference conditions. *Separation* compares
+the spread of measures in a facet with their measurement errors. *Infit*
+summarizes how closely scores follow the model, giving more weight to
+ratings that carry more information. A rater can be consistently strict
+and still have Infit near 1, the value expected under the model. In
+**Table 13**, the question narrows to one combination, such as R04
+scoring Accuracy. **Table 14** lets you ask whether two local measures
+differ, for example R04 on Accuracy versus R04 on Content.
+
+Reproduce the two fits and check the comparison with FACETS
+
+The following R code fits ordinary joint maximum likelihood (JML), the
+estimator used for this comparison with FACETS 4.5.3. The rubric is 1–4.
+The main calibration has additive effects, unit weights, centered rater
+and criterion locations, and no anchors. Each local test asks how far
+that cell’s severity departs from the value implied by the main
+calibration, conditional on the calibration. A positive `BiasSize` means
+harsher scoring in logits. A negative `ObsExpAvg` means fewer points
+awarded than expected on the rubric.
+
+``` r
+
+library(mfrmr)
+marks <- load_mfrmr_data("example_bias")
+accuracy <- lapply(c("RSM", "PCM"), function(model) {
+  fit <- fit_mfrm(marks, person = "Person", facets = c("Rater", "Criterion"),
+                  score = "Score", method = "JML", model = model,
+                  rating_min = 1L, rating_max = 4L,
+                  step_facet = if (model == "PCM") "Criterion")
+  cells <- estimate_bias(fit, facet_a = "Rater", facet_b = "Criterion",
+                         method = "local", p_adjust = "holm")$table
+  row <- subset(cells, LevelA == "R04" & LevelB == "Accuracy")
+  data.frame(Model = model, N = row$ObsCount, Given = row$ObsScore / row$ObsCount,
+             Expected = row$ExpScore / row$ObsCount, Gap = row$ObsExpAvg,
+             Logits = row$BiasSize, SE = row$BiasSE, df = row$df, Holm_p = row$pAdj)
+})
+knitr::kable(do.call(rbind, accuracy), digits = 4, row.names = FALSE)
+```
+
+| Model |   N | Given | Expected |     Gap | Logits |    SE |  df | Holm_p |
+|:------|----:|------:|---------:|--------:|-------:|------:|----:|-------:|
+| RSM   |  24 |  1.75 |   2.2189 | -0.4689 | 1.1021 | 0.333 |  23 | 0.0489 |
+| PCM   |  24 |  1.75 |   2.2029 | -0.4529 | 1.0337 | 0.327 |  23 | 0.0698 |
+
+Apply Holm’s correction to the two-sided tests for **all 16**
+rater–criterion cells before selecting R04 × Accuracy. The adjusted *p*
+is 0.0489 under RSM and 0.0698 under PCM. Both use 23 degrees of freedom
+for this cell. With the same rows, scale direction (`Bias = Difficulty`)
+and step constraints, FACETS reported local severity shifts of 1.1021
+and 1.0337 logits. Applying Holm to its displayed raw probabilities
+gives 0.0496 and 0.0704. The FACETS raw probabilities are rounded.
+Recomputing from its printed shifts, SEs and degrees of freedom gives
+the same two decisions. The 5% rule governs which cells are flagged. It
+gives no probability that R04 misused the rubric. [FACETS Table
+13](https://www.winsteps.com/facetman64/table13.htm)
+
+Fair Average was checked on a separate, fully crossed five-category
+example with 48 people, four raters and four criteria. In both models
+the two programs ranked all four raters in the same order. Each person’s
+Fair(M), evaluated at the other facets’ mean locations, agreed to within
+0.005 rubric points with the two-decimal FACETS output. Matching the
+reference conditions matters when comparing adjusted scores. For Table
+14, the SE of a local pairwise contrast conditions on the main
+calibration. An interval for a difference between two overall rater
+severities needs their joint covariance. [FACETS Table
+7](https://www.winsteps.com/facetman64/table7.htm) · [Table
+14](https://www.winsteps.com/facetman64/table14.htm)
+
+**How much reassurance does an empty list of flags give?** In a separate
+short-panel simulation, analysts deliberately made one rater 1 logit
+harsher on one criterion. Each cell had 24 marks. Across two assignments
+and two models, the screen found the specified cell in only 4.4–9.6% of
+all 500 trials per condition. A subset of simulated panels also went
+through FACETS. Of 512 paired runs, 503 completed under the original
+settings. Both programs agreed in all 503 on whether the target was
+flagged when a shift was present, or any cell was flagged when it was
+absent. The other nine had few students linking the rater groups.
+Agreement checks whether programs reach the same decision. Planting a
+known shift lets us count how often that decision misses something. The
+companion planning example shows how to do this *before* collecting the
+next round of scores. [Plan a rater-by-criterion bias screen in
+mfrmplanr](https://ryuya-dot-com.github.io/mfrmplanr/#plan-a-rater-by-criterion-bias-screen)
 
 ## Load the ratings and check the calibration
 
-The bundled synthetic data have one row per score for a `Person` from a
-`Rater` on a `Criterion`. A score of 4 indicates higher performance.
-Scores across criteria remain separate rows.
+For the rest of the walkthrough, start a new analysis with
+`example_core`. These bundled synthetic data have one row per score for
+a `Person` from a `Rater` on a `Criterion`. A score of 4 indicates
+higher performance. Scores across criteria remain separate rows.
 
 ``` r
 
