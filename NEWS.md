@@ -1,4 +1,6 @@
-# mfrmr (development version)
+# mfrmr 0.4.0.9000
+
+Unreleased.
 
 - Jeffreys-penalized JML now raises an R error when the joint information is
   numerically singular. Unlinked rater panels without sufficient anchors
