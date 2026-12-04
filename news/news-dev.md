@@ -12,3 +12,12 @@ the public R API or fitted-model contracts introduced in 0.2.3.
   `Rboolean` definition.
 - Removed expired FACETS/Winsteps hyperlinks while retaining the
   substantive model distinctions and bibliographic references.
+
+## mfrmr 0.4.0.9000
+
+Unreleased.
+
+- Jeffreys-penalized JML now raises an R error when the joint
+  information is numerically singular. Unlinked rater panels without
+  sufficient anchors could previously terminate the R session during
+  fitting.
