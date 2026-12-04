@@ -1181,8 +1181,12 @@ inline void solve_jeffreys(const FastDesignSpec& spec, const StructuralMap& smap
   std::vector<int> act_cols;
   act_cols.reserve(64);
   double last_nll = kNaN;
+  // Allow for roundoff accumulated in the observation sums and person-block subtraction.
+  const double information_tol = std::numeric_limits<double>::epsilon() *
+      (static_cast<double>(spec.n_obs) + Pa + n_xi);
 
-  auto eval_jeffreys_fg = [&](const std::vector<double>& x, std::vector<double>& grad) -> double {
+  auto eval_jeffreys_fg = [&](const std::vector<double>& x, std::vector<double>& grad,
+                              bool fitted_point = false) -> double {
     grad.assign(static_cast<size_t>(dim), 0.0);
     smap.expand(spec, x.data() + Pa, beta, tau_mat, step_cum_mat);
     std::fill(D_th.begin(), D_th.end(), 0.0);
@@ -1264,7 +1268,20 @@ inline void solve_jeffreys(const FastDesignSpec& spec, const StructuralMap& smap
     }
 
     double logdet_S = 0.0;
-    if (!chol_invert_and_logdet(S, n_xi, invS, logdet_S)) return kInf;
+    bool invertible = chol_invert_and_logdet(S, n_xi, invS, logdet_S);
+    for (int j = 0; invertible && j < n_xi; ++j) {
+      // A confounded direction can acquire a small positive pivot through cancellation.
+      // Compare its adjusted information to the original, before removing person effects.
+      const size_t jj = static_cast<size_t>(j) * n_xi + j;
+      const double inflation = C_mat[jj] * invS[jj];
+      invertible = std::isfinite(inflation) && inflation > 0.0 && 1.0 / inflation > information_tol;
+    }
+    if (!invertible) {
+      if (fitted_point) throw std::runtime_error(
+          "JML_jeffreys: joint information is numerically singular. "
+          "Check panel links and whether the anchors identify the free parameters.");
+      return kInf;
+    }
     double obj = nll - 0.5 * (logdet_D + logdet_S);
     last_nll = nll;
 
@@ -1331,6 +1348,7 @@ inline void solve_jeffreys(const FastDesignSpec& spec, const StructuralMap& smap
         }
       }
     }
+    for (double v : grad) if (!std::isfinite(v)) return kInf;
     return obj;
   };
 
@@ -1349,7 +1367,13 @@ inline void solve_jeffreys(const FastDesignSpec& spec, const StructuralMap& smap
   LbfgsResult opt = minimize_lbfgs(x0, eval_jeffreys_fg, std::max(ctrl.maxit, 250), 1e-7, 1e-13, 16);
 
   std::vector<double> g_cur;
-  double f_cur = eval_jeffreys_fg(opt.x, g_cur);
+  auto evaluate_fitted_point = [&]() {
+    double value = eval_jeffreys_fg(opt.x, g_cur, true);
+    if (!std::isfinite(value)) throw std::runtime_error(
+        "JML_jeffreys: cannot evaluate the penalized likelihood and joint information at the fitted point.");
+    return value;
+  };
+  double f_cur = evaluate_fitted_point();
   auto max_abs_v = [](const std::vector<double>& v) {
     double m = 0.0;
     for (double val : v) m = std::max(m, std::abs(val));
@@ -1396,9 +1420,9 @@ inline void solve_jeffreys(const FastDesignSpec& spec, const StructuralMap& smap
     if (!improved) break;
   }
 
-  f_cur = eval_jeffreys_fg(opt.x, g_cur);
+  f_cur = evaluate_fitted_point();
   double gmax = max_abs_v(g_cur);
-  out.converged = std::isfinite(f_cur) && (gmax <= 1e-4);
+  out.converged = gmax <= 1e-4;
   out.iterations = opt.iterations;
   out.objective = f_cur;
   out.loglik = -last_nll;

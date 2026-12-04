@@ -1,3 +1,9 @@
+# mfrmr (development version)
+
+- Jeffreys-penalized JML now raises an R error when the joint information is
+  numerically singular. Unlinked rater panels without sufficient anchors
+  could previously terminate the R session during fitting.
+
 # mfrmr 0.4.0
 
 Released December 4, 2026.

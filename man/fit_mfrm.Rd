@@ -137,6 +137,12 @@ rely on population assumptions when effective anchors do not resolve the
 deficit. This conditional location check is not a proof of global
 identifiability for all nonlinear slope or threshold structures.
 
+\code{method = "JML_jeffreys"} requires invertible joint information to
+compute the penalty and standard errors. If two rater panels share criteria
+but rate separate sets of persons, the panel severity difference requires a
+link such as a commonly rated person or sufficient external anchors. The
+fit raises an R error if the joint information is numerically singular.
+
 All estimators return the same \code{mfrm_fit} schema and work with
 \code{mfrm_workflow(fit = ...)}. The encoding retains the source row positions
 in \code{fit$encoding$retained_rows}. The implementation is selected internally.
