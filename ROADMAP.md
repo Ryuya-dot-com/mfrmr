@@ -1,6 +1,13 @@
 # mfrmr roadmap
 
-The focus of 0.4.0 is interpreting scores, rater differences and intervals on a common scale. The first model extension after it will address marks that share a performance.
+## Version 0.4.1
+
+For an ordinary JML rating scale or partial credit model, `mfrm_contrasts()`
+reports a specified difference between raters or panels, its standard error
+and the performances the raters scored in common. When the ratings leave
+the difference unidentified or allow it to grow indefinitely, the result
+includes the reason for withholding it. [Release notes](NEWS.md) ·
+[Facet contrasts](man/mfrm_contrasts.Rd)
 
 ## Version 0.4.0
 

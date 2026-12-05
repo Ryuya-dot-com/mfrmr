@@ -69,7 +69,15 @@ panels, supply a named rater-to-panel vector as `rater_panels`.
 Use `?mfrm_analysis` for input options and `?render_mfrm_report` for Markdown,
 HTML, and Word output. For a guide to the corresponding FACETS output and
 when to use each model, see the
-[assessment walkthrough](https://github.com/Ryuya-dot-com/mfrmr/blob/v0.3.2/vignettes/articles/mfrmr-assessment.Rmd).
+[assessment walkthrough](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html).
+
+For a specific panel difference in ordinary JML, `mfrm_contrasts()` reports
+the observed overlap and a covariance-based interval or a reason for
+withholding it. A finite interval can still have low coverage in a short
+assessment. In 2,000 simulated samples with 60 students, two panels of
+three raters, four five-category criteria and six shared essays, the nominal
+95% interval covered the true difference of 0.70 logits in 1,808 RSM samples
+and 1,819 samples with criterion-specific PCM steps.
 
 ## 1. Connectivity Audit and Fast C++ Estimation (RSM, PCM, and GMFRM)
 
