@@ -3006,6 +3006,12 @@ coef.mfrm_fit <- function(object, type = c("all", "facets", "locations", "steps"
 vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "slopes", "explanatory", "population"),
     se_type = c("model", "sandwich"), facet = NULL, ...) {
     .mfrm_validate_fit(object)
+    if (.mfrm_ordinary_jml(object)) {
+        audit <- .mfrm_current_boundary(object)
+        if (!identical(audit$status, "finite_identified"))
+            stop("Full JML covariance unavailable (", audit$status,
+                 "). Use mfrm_contrasts() to assess a specified facet contrast.", call. = FALSE)
+    }
     if (!is.null(facet) && missing(component))
         component <- "facets"
     component <- match.arg(component)
@@ -3575,9 +3581,11 @@ print.mfrm_fit <- function(x, ...) {
 }
 
 #' @export
-summary.mfrm_fit <- function(object, ...) {
+summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet = "Rater",
+                             response_id = NULL, conf.level = 0.95, se_type = "model") {
     .mfrm_validate_fit(object)
     object <- .mfrm_refresh_steps(object)
+    if (.mfrm_ordinary_jml(object)) object$boundary_audit <- .mfrm_current_boundary(object)
     readiness <- .mfrm_readiness(object)
     overview <- object$summary
     overview$BIC_N <- if (identical(object$method, "MML")) object$n_person else object$n_obs
@@ -3605,6 +3613,9 @@ summary.mfrm_fit <- function(object, ...) {
         facets <- object$encoding$base_facets
         out$zero_main_effects <- facets[object$encoding$facet_dummy[seq_along(facets)] == 1L]
     }
+    if (!is.null(facet_contrasts))
+        out$contrasts <- mfrm_contrasts(object, facet_contrasts, contrast_facet, level = conf.level,
+                                        se_type = se_type, response_id = response_id)
     class(out) <- c("summary.mfrm_fit", "list")
     out
 }
@@ -3621,6 +3632,7 @@ print.summary.mfrm_fit <- function(x, ...) {
     if (!is.null(x$quadrature)) cat("Quadrature:", x$quadrature, "\n")
     if (length(x$inference_scope)) cat("Note:", x$inference_scope, "\n")
     if (!is.null(x$population$fixed_assumption)) cat("Note:", x$population$fixed_assumption$note, "\n")
+    if (!is.null(x$contrasts)) print(x$contrasts$estimates, row.names = FALSE)
     print(x$person_summary[c("MeanAbility", "SDAbility", "ExtremeMin", "ExtremeMax")], row.names = FALSE)
     invisible(x)
 }

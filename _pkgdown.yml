@@ -119,6 +119,7 @@ reference:
       - fit_mfrm
       - fit_mfrm_drift
       - mfrm_batch_fit
+      - mfrm_contrasts
       - compare_mfrm
       - convert_mfrm_metric
       - apply_empirical_bayes_shrinkage

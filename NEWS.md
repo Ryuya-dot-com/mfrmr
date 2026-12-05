@@ -2,6 +2,20 @@
 
 Unreleased.
 
+- Ordinary JML now checks whether person, facet and step parameters can move
+  together indefinitely while improving the RSM or PCM likelihood. A single
+  shared essay can yield a wide, finite panel interval or no finite estimate,
+  depending on its ratings. Reopening an older fit rechecks the stored design
+  when using the inference methods.
+- `mfrm_contrasts()` reports signed facet comparisons, their covariance-based
+  intervals and the observed overlap. Specify `response_id` to count shared
+  performances within persons. On an unidentified panel scale, an estimable
+  within-panel comparison can still use information from all informative ratings.
+  For a likelihood boundary or unidentified scale, `vcov()` withholds the full
+  covariance matrix. The fitted coordinates remain available for diagnostics.
+  Use `facet_contrasts` in a calibration summary or assessment report to show
+  the same comparisons.
+
 - Jeffreys-penalized JML now raises an R error when the joint information is
   numerically singular. Unlinked rater panels without sufficient anchors
   could previously terminate the R session during fitting.

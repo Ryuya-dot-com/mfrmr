@@ -17,7 +17,10 @@ render_mfrm_report(
   reference_plan = NULL,
   fair_level = 0.95,
   se_type = NULL,
-  conf.level = 0.95
+  conf.level = 0.95,
+  facet_contrasts = NULL,
+  contrast_facet = NULL,
+  response_id = NULL
 )
 }
 \arguments{
@@ -38,6 +41,9 @@ actionable calibration feedback cards for each rater.}
 to list (default \code{10L}).}
 
 \item{rater}{Optional rater ID. Produce a focused feedback report for this rater.}
+\item{facet_contrasts}{Optional named list of signed contrasts for the assessment report.}
+\item{contrast_facet}{Facet for these contrasts. Defaults to the workflow rater facet.}
+\item{response_id}{Optional performance identifier for direct overlap in \code{\link{mfrm_contrasts}}.}
 \item{criterion_facet}{Optional non-rater facet identifying criteria for within-criterion residual/expected-score correlations and matched residual associations. These descriptive correlations do not by themselves diagnose central tendency or halo. The residual-correlation null baseline depends on the fitted model and rating design; neither zero nor a fixed negative correction is a calibrated cutoff.}
 \item{reference_plan}{Optional common rating plan for original-scale person Fair Average intervals in the assessment report. See \code{\link{fair_average_table}}.}
 \item{se_type}{Optional calibration interval tables using model, real or sandwich SE. Real SE covers facets. Model and MML sandwich SE also cover steps and slopes. A focused report shows the requested rater's location interval.}

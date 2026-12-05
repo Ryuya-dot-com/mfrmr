@@ -21,6 +21,11 @@ Standard S3 methods (\code{anova}, \code{predict}, \code{coef}, \code{vcov}, \co
   \item{...}{For \code{anova()}, additional calibrated \code{tidymfrm} workflows.}
 }
 \details{
+\code{summary(wf, facet_contrasts = w)} adds signed contrast estimates,
+covariance and observed overlap to \code{report_tables}. The default contrast facet is
+the workflow rater facet. Optional \code{contrast_facet}, \code{response_id},
+\code{conf.level} and \code{se_type} specify the comparison as in \code{\link{mfrm_contrasts}}.
+
 \code{anova()} compares separately fitted models using the underlying
 \code{mfrmr} likelihood and nesting checks. Compare fits with the same retained
 ratings, weights, likelihood method, population and integration settings.

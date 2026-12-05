@@ -1031,13 +1031,19 @@ print.tidymfrm <- function(x, ...) {
 }
 
 #' @export
-summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.95) {
+summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.95,
+                             facet_contrasts = NULL, contrast_facet = object$spec$rater_facet,
+                             response_id = NULL, conf.level = 0.95, se_type = "model") {
   object <- .tidymfrm_refresh(object)
-  fit_summary <- if (!is.null(object$fit)) summary(object$fit)
+  if (!is.null(facet_contrasts) && is.null(object$fit)) stop("Fit the measurement model before requesting contrasts.", call. = FALSE)
+  fit_summary <- if (!is.null(object$fit)) summary(object$fit, facet_contrasts = facet_contrasts,
+    contrast_facet = contrast_facet, response_id = response_id, conf.level = conf.level, se_type = se_type)
+  tables <- .mfrm_report_tables(object, reference_plan, fair_level)
+  if (!is.null(fit_summary$contrasts)) tables <- c(tables, .mfrm_contrast_tables(fit_summary$contrasts))
   list(
     readiness = fit_summary$readiness,
     metadata = .mfrm_report_metadata(object),
-    report_tables = .mfrm_report_tables(object, reference_plan, fair_level),
+    report_tables = tables,
     model_label = if (!is.null(fit_summary)) .tidymfrm_model_label(object$fit, fit_summary),
     connectivity = object$connectivity,
     planned_coverage = object$planned_coverage,

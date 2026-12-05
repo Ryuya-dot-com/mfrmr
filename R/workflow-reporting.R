@@ -449,6 +449,9 @@ format_mfrm_table <- function(x,
 #'   to list (default `10L`).
 #' @param digits Rounding digits for formatted numeric tables (default `3L`).
 #' @param rater Optional ID for a focused rater feedback report.
+#' @param facet_contrasts Optional named list of signed contrasts for the assessment report.
+#' @param contrast_facet Facet for these contrasts. Defaults to the workflow rater facet.
+#' @param response_id Optional performance identifier for direct overlap in [mfrm_contrasts()].
 #' @param criterion_facet Optional non-rater facet for within-criterion central
 #'   tendency correlations and matched residual associations. Neither is a
 #'   calibrated test for compression or halo; their reference depends on the
@@ -485,10 +488,13 @@ render_mfrm_report <- function(x,
                                criterion_facet = NULL,
                                reference_plan = NULL,
                                fair_level = 0.95,
-                               se_type = NULL, conf.level = 0.95) {
+                               se_type = NULL, conf.level = 0.95, facet_contrasts = NULL,
+                               contrast_facet = NULL, response_id = NULL) {
   if (!inherits(x, "tidymfrm")) {
     stop("`x` must be a `tidymfrm` object created by `mfrm_analysis()` or `mfrm_workflow()`.", call. = FALSE)
   }
+  if (!is.null(facet_contrasts) && !is.null(rater))
+    stop("Supply facet_contrasts to the assessment report.", call. = FALSE)
   x <- .tidymfrm_refresh(x)
   format <- match.arg(format)
   if (length(max_unexpected) != 1L || !is.numeric(max_unexpected) || !is.finite(max_unexpected) ||
@@ -519,7 +525,10 @@ render_mfrm_report <- function(x,
   sp <- x$spec
   rmin <- if (!is.null(x$fit)) x$fit$rating_min else sp$rating_min %||% min(as.numeric(x$data[[sp$score]]), na.rm = TRUE)
   rmax <- if (!is.null(x$fit)) x$fit$rating_max else sp$rating_max %||% max(as.numeric(x$data[[sp$score]]), na.rm = TRUE)
-  fit_summary <- if (!is.null(x$fit)) summary(x$fit)
+  if (!is.null(facet_contrasts) && is.null(x$fit)) stop("Fit the measurement model before requesting contrasts.", call. = FALSE)
+  fit_summary <- if (!is.null(x$fit)) summary(x$fit, facet_contrasts = facet_contrasts,
+    contrast_facet = contrast_facet %||% x$spec$rater_facet, response_id = response_id,
+    conf.level = conf.level, se_type = se_type %||% "model")
   readiness <- fit_summary$readiness
   model_label <- if (!is.null(fit_summary)) .tidymfrm_model_label(x$fit, fit_summary)
   calibration <- if (is.null(readiness)) {
@@ -581,6 +590,7 @@ render_mfrm_report <- function(x,
   slope_columns <- c("Facet", "Level", "Estimate", "ModelSE", "SandwichSE", "Formula")
   metadata <- .mfrm_report_metadata(x)
   report_tables <- .mfrm_report_tables(x, reference_plan, fair_level)
+  if (!is.null(fit_summary$contrasts)) report_tables <- c(report_tables, .mfrm_contrast_tables(fit_summary$contrasts))
   notes <- c(metadata$notes,
     if (NROW(report_tables[["Separation, strata, and fixed-effect homogeneity"]]))
       "Homogeneity uses diagonal ModelSE variances. Read its nominal p-value as a screen, particularly for EAP or constrained measures.",
