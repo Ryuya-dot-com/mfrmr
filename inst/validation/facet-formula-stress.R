@@ -5,7 +5,9 @@ args <- commandArgs(TRUE)
 stopifnot(length(args) == 2L)
 .libPaths(c(normalizePath(args[1L], mustWork = TRUE), .libPaths()))
 library(mfrmr)
-stopifnot(as.character(packageVersion("mfrmr")) == "0.4.0",
+script <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
+description <- file.path(dirname(normalizePath(script)), "..", "..", "DESCRIPTION")
+stopifnot(as.character(packageVersion("mfrmr")) == read.dcf(description)[1L, "Version"],
           identical(dirname(find.package("mfrmr")), .libPaths()[1L]))
 out <- args[2L]
 dir.create(out, recursive = TRUE, showWarnings = FALSE)

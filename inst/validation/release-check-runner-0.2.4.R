@@ -43,8 +43,8 @@ mfrmr_release_check_main <- function(package_root = ".",
     "The package root does not contain DESCRIPTION."
   )
   profile <- Sys.getenv("MFRMR_CHECK_PROFILE", "standard")
-  mfrmr_release_check_assert(profile %in% c("standard", "cran-timing"),
-    "MFRMR_CHECK_PROFILE must be standard or cran-timing.")
+  mfrmr_release_check_assert(profile %in% c("standard", "as-cran", "cran-timing"),
+    "MFRMR_CHECK_PROFILE must be standard, as-cran or cran-timing.")
   timed <- identical(profile, "cran-timing")
   if (timed) {
     withr::local_envvar(c(NOT_CRAN = "false", `_R_CHECK_TIMINGS_` = "0",
@@ -118,6 +118,8 @@ mfrmr_release_check_main <- function(package_root = ".",
   )
   check_args <- if (timed) {
     c("--as-cran", "--timings")
+  } else if (identical(profile, "as-cran")) {
+    "--as-cran"
   } else if (nzchar(input_archive)) {
     "--timings"
   } else {

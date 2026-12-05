@@ -51,15 +51,15 @@ jobs:
       - name: Select the verified source archive for the release platforms
         id: candidate
         if: >-
-          inputs.cell-id == 'windows-release' || inputs.cell-id == 'ubuntu-release' ||
+          inputs.cell-id == 'windows-release' || inputs.cell-id == 'ubuntu-release' || inputs.cell-id == 'ubuntu-devel' ||
           (inputs.cell-id == 'windows-cran-timing' && !inputs.manual-only)
         shell: bash
         run: |
           # A later package change must be built and checked from its own source.
-          source_commit=f1fc56d1934ed94b476bf06ac2aae0234ba39995
+          source_commit=c8471b3366733f000e6710288bef682f85f55580
           if git diff --quiet "$source_commit" HEAD -- . ':(exclude).github' ':(exclude).gitignore' ':(exclude)inst/validation'; then
-            archive=.github/check-archives/mfrmr_0.4.0.tar.gz
-            echo "7e2412e6825cd57eefb67952b4b7d537a813acc0ec1abc7653e74c7b98accffe  $archive" | sha256sum -c -
+            archive=.github/check-archives/mfrmr_0.4.1.tar.gz
+            echo "b7cb158b6d492e3e9f9d3e0ba6323e66b641749bee874f52e56e90544d5cd465  $archive" | sha256sum -c -
             echo "archive=$archive" >> "$GITHUB_OUTPUT"
           fi
 
@@ -91,7 +91,7 @@ jobs:
             any::digest
             any::pkgbuild
             any::rcmdcheck
-            ${{ (inputs.cran-timing || (steps.candidate.outputs.archive != '' && runner.os == 'Windows')) && 'any::V8' || '' }}
+            ${{ (inputs.cran-timing || (steps.candidate.outputs.archive != '' && (runner.os == 'Windows' || inputs.cell-id == 'ubuntu-devel'))) && 'any::V8' || '' }}
             any::testthat
             ${{ runner.os == 'macOS' && 'flextable=?source, knitr=?source, xfun=?source' || '' }}
           needs: check
@@ -126,7 +126,7 @@ jobs:
         env:
           MFRMR_CHECK_ERROR_ON: warning
           MFRMR_CHECK_ARCHIVE: ${{ steps.candidate.outputs.archive }}
-          MFRMR_CHECK_PROFILE: ${{ (inputs.cran-timing || (steps.candidate.outputs.archive != '' && runner.os == 'Windows')) && 'cran-timing' || 'standard' }}
+          MFRMR_CHECK_PROFILE: ${{ (inputs.cran-timing || (steps.candidate.outputs.archive != '' && runner.os == 'Windows')) && 'cran-timing' || (steps.candidate.outputs.archive != '' && inputs.cell-id == 'ubuntu-devel' && 'as-cran') || 'standard' }}
         run: |
           Rscript --vanilla \
             inst/validation/release-check-runner-0.2.4.R \
@@ -189,7 +189,7 @@ jobs:
             validation-results/release-check/portability
         shell: bash
 
-      - name: Stress test the installed 0.4.0 facet formula
+      - name: Stress test the installed facet formula
         if: steps.candidate.outputs.archive != '' && (inputs.cell-id == 'windows-release' || inputs.cell-id == 'ubuntu-release')
         shell: bash
         run: |
