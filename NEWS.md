@@ -16,6 +16,11 @@ Unreleased.
   Use `facet_contrasts` in a calibration summary or assessment report to show
   the same comparisons.
 
+- To reproduce the 0.3.2 default RSM/PCM MML calculation, use
+  `population_sd = 1` and `control = list(quad_points = 31L, mml_integration = "fixed")`.
+  Setting the SD alone restores the population assumption. The current automatic
+  integration may refine the grid and change the last digits.
+
 - Jeffreys-penalized JML now raises an R error when the joint information is
   numerically singular. Unlinked rater panels without sufficient anchors
   could previously terminate the R session during fitting.

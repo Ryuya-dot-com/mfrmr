@@ -16,6 +16,12 @@
   scale <- apply(abs(E), 1L, max)
   E <- E[scale > 0, , drop = FALSE] / scale[scale > 0]
   if (!nrow(E)) return(diag(q))
+  # A full-rank subset certifies the same null space on large crossed designs.
+  if (nrow(E) > 8L * q) {
+    sample <- round(seq(1, nrow(E), length.out = 4L * q))
+    if (qr(t(E[sample, , drop = FALSE]), tol = 1e-10)$rank == q)
+      return(matrix(0, q, 0L))
+  }
   decomp <- qr(t(E), tol = 1e-10)
   qr.Q(decomp, complete = TRUE)[, seq_len(q) > decomp$rank, drop = FALSE]
 }
@@ -78,20 +84,6 @@
   np <- max(person)
   K <- enc$n_cat - 1L
 
-  # For each alternative k, the observed category must remain at least as likely
-  # along the ray. Its ability direction is above (y>k) or below (y<k) the
-  # mean intervening step direction minus the signed facet-location direction.
-  comparisons <- lapply(0:K, function(k) {
-    i <- which(y != k & k >= enc$step_cat_min[group[cell]] & k <= enc$step_cat_max[group[cell]])
-    key <- cell[i] + as.double(ncell) * (pmin(y[i], k) + (K + 1) * pmax(y[i], k))
-    cbind(key = key, person = person[i], lower = y[i] > k)
-  })
-  edges <- unique(do.call(rbind, comparisons))
-  keys <- unique(edges[, "key"])
-  cidx <- as.integer((keys - 1) %% ncell + 1)
-  pair <- (keys - cidx) / ncell
-  lo <- as.integer(pair %% (K + 1))
-  hi <- as.integer(pair %/% (K + 1))
   steps <- .mfrm_step_basis(enc, lay)
   # A leading zero per ladder also handles restricted category ranges.
   cumulative <- do.call(rbind, lapply(seq_len(enc$n_step_groups), function(g) {
@@ -99,22 +91,49 @@
     if (ncol(a)) a <- matrix(apply(a, 2L, cumsum), K, ncol(a))
     rbind(numeric(ncol(a)), a)
   }))
-  base <- (group[cidx] - 1L) * (K + 1L) + 1L
-  bounds <- cbind(-location[cidx, , drop = FALSE],
-                  (cumulative[base + hi, , drop = FALSE] - cumulative[base + lo, , drop = FALSE]) / (hi - lo))
-  units <- apply(abs(bounds), 2L, max)
-  units[units == 0] <- 1
-  bounds <- sweep(bounds, 2L, units, "/")
-  node <- np + match(edges[, "key"], keys)
-  lower <- edges[, "lower"] == 1L
-  from <- ifelse(lower, node, edges[, "person"])
-  to <- ifelse(lower, edges[, "person"], node)
-  nodes <- seq_len(np + length(keys))
-  graph <- Matrix::sparseMatrix(i = c(nodes, from), j = c(nodes, to))
-  component <- .mfrm_bound_components(graph)
-  bc <- component[np + seq_along(keys)]
-  space <- .mfrm_equal_bound_space(bounds, bc)
-  if (!ncol(space)) return(result)
+  min_k <- enc$step_cat_min[group[cell]]
+  max_k <- enc$step_cat_max[group[cell]]
+  compare <- function(i, k) {
+    key <- cell[i] + as.double(ncell) * (pmin(y[i], k) + (K + 1) * pmax(y[i], k))
+    cbind(key = key, person = person[i], lower = y[i] > k)
+  }
+  # An observed-versus-alternative logit bounds the person's direction above
+  # or below the intervening mean step minus the signed facet location.
+  # Full rank even on adjacent comparisons proves that all structural directions
+  # vanish. Anything less requires all admissible categories.
+  passes <- if (K > 1L) c(TRUE, FALSE) else FALSE
+  for (adjacent in passes) {
+    if (adjacent) {
+      down <- which(y > min_k)
+      up <- which(y < max_k)
+      edges <- rbind(compare(down, y[down] - 1L), compare(up, y[up] + 1L))
+    } else {
+      edges <- do.call(rbind, lapply(0:K, function(k)
+        compare(which(y != k & k >= min_k & k <= max_k), k)))
+    }
+    edges <- unique(edges)
+    keys <- unique(edges[, "key"])
+    cidx <- as.integer((keys - 1) %% ncell + 1)
+    pair <- (keys - cidx) / ncell
+    lo <- as.integer(pair %% (K + 1))
+    hi <- as.integer(pair %/% (K + 1))
+    base <- (group[cidx] - 1L) * (K + 1L) + 1L
+    bounds <- cbind(-location[cidx, , drop = FALSE],
+                    (cumulative[base + hi, , drop = FALSE] - cumulative[base + lo, , drop = FALSE]) / (hi - lo))
+    units <- apply(abs(bounds), 2L, max)
+    units[units == 0] <- 1
+    bounds <- sweep(bounds, 2L, units, "/")
+    node <- np + match(edges[, "key"], keys)
+    lower <- edges[, "lower"] == 1L
+    from <- ifelse(lower, node, edges[, "person"])
+    to <- ifelse(lower, edges[, "person"], node)
+    nodes <- seq_len(np + length(keys))
+    graph <- Matrix::sparseMatrix(i = c(nodes, from), j = c(nodes, to))
+    component <- .mfrm_bound_components(graph)
+    bc <- component[np + seq_along(keys)]
+    space <- .mfrm_equal_bound_space(bounds, bc)
+    if (!ncol(space)) return(result)
+  }
 
   # On cycles every inequality is an equality. Keep one value per component.
   # A component containing only a person still needs one free ability direction.

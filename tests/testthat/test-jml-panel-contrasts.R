@@ -114,3 +114,19 @@ test_that("batch and workflow reports use each response vector and the performan
   expect_match(md, "Direct overlap")
   expect_match(md, "P30")
 })
+
+test_that("multiple separating rays and finite indirect links are distinguished", {
+  d <- data.frame(Person = rep(c("a1","a2","b1","b2"), each = 2),
+                  Rater = c("R1","R2","R1","R2","R1","R3","R1","R3"), Score = rep(c(1,0),4))
+  fit <- function(d) suppressWarnings(fit_mfrm(d, "Person", "Rater", "Score", method = "JML", model = "RSM"))
+  # Both R2 and R3 can move away from R1 independently.
+  z <- mfrm_contrasts(fit(d), list(diff = c(R2=1,R3=-1), reverse = c(R2=-1,R3=1)), "Rater")
+  expect_equal(z$estimates$Status, rep("no_finite_contrast_mle", 2))
+  d$Rater <- c("R1","R2","R1","R2","R2","R3","R2","R3")
+  d$Score <- c(1,0,0,1,1,0,0,1)
+  r <- mfrm_contrasts(fit(d), list(endpoints = c(R1=-1,R3=1)), "Rater")$estimates
+  expect_equal(r$Status, "provided")
+  expect_equal(r$SharedPersons, 0L)
+  expect_equal(r$LinkBasis, "indirect rating design")
+  expect_equal(r$SE, sqrt(8))
+})
