@@ -103,7 +103,9 @@ reference:
     contents:
       - mfrm_analysis
       - mfrm_workflow
+      - mfrmr_output_guide
       - step_mfrm_measure
+      - mfrm_calibration_bundle
       - step_mfrm_gtheory
       - step_mfrm_diagnose
       - tidy
@@ -111,6 +113,7 @@ reference:
       - augment
       - plot.tidymfrm
       - render_mfrm_report
+      - export_facets_tables
       - format_mfrm_table
       - tidymfrm-s3-methods
 
@@ -119,6 +122,7 @@ reference:
       - fit_mfrm
       - fit_mfrm_drift
       - mfrm_batch_fit
+      - simulate.mfrm_fit
       - mfrm_contrasts
       - compare_mfrm
       - convert_mfrm_metric
@@ -150,6 +154,7 @@ reference:
       - mfrm_g_study
       - mfrm_d_study
       - compute_information
+      - mfrm_plan_comparison
 
   - title: "Example data and package information"
     contents:

@@ -459,7 +459,8 @@ writable::list pack_fit_output(const mfrm_fast::FastDesignSpec& spec,
     "pop_se_sandwich"_nm = vec_to_r(res.pop_se_sandwich),
     "pop_sigma"_nm = to_r_double(res.pop_sigma),
     "person_rel_eap"_nm = to_r_double(res.person_rel_eap),
-    "local_bias"_nm = bias_r
+    "local_bias"_nm = bias_r,
+    "error"_nm = res.error.empty() ? R_NilValue : cpp11::as_sexp(cpp11::r_string(res.error))
   });
 }
 
@@ -555,6 +556,12 @@ writable::list mfrm_cpp_fast_batch_list(
   for (int r = 0; r < R; ++r) {
     specs.push_back(parse_design_spec_list(list(dataset_specs[r])));
   }
+  if (list_has_nonnull(ctrl_r, "pre_errors")) {
+    strings pe(ctrl_r["pre_errors"]);
+    for (int r = 0; r < R && r < pe.size(); ++r) {
+      if (pe[r] != NA_STRING) specs[static_cast<size_t>(r)].pre_error = std::string(pe[r]);
+    }
+  }
   auto ctrl = parse_control_list(ctrl_r);
   auto outs = mfrm_fast::run_fast_batch_parallel(specs, ctrl, n_threads);
   writable::list r_outs(R);
@@ -600,6 +607,12 @@ writable::list mfrm_cpp_fast_batch_shared_design(
   for (int r = 0; r < R; ++r) {
     for (int i = 0; i < N; ++i) {
       specs[static_cast<size_t>(r)].score[static_cast<size_t>(i)] = score_mat0(i, r);
+    }
+  }
+  if (list_has_nonnull(ctrl_r, "pre_errors")) {
+    strings pe(ctrl_r["pre_errors"]);
+    for (int r = 0; r < R && r < pe.size(); ++r) {
+      if (pe[r] != NA_STRING) specs[static_cast<size_t>(r)].pre_error = std::string(pe[r]);
     }
   }
   auto ctrl = parse_control_list(ctrl_r);

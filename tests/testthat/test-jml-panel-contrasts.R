@@ -130,3 +130,82 @@ test_that("multiple separating rays and finite indirect links are distinguished"
   expect_equal(r$LinkBasis, "indirect rating design")
   expect_equal(r$SE, sqrt(8))
 })
+
+test_that("residual PCA reports a structural boundary in the plot", {
+  fit <- panel_jml(essay_ratings("r106"))
+  diagnostic <- diagnose_mfrm(fit, residual_pca = "facet")
+  expect_false(diagnostic$readiness$ready)
+  expect_null(diagnostic$residual_pca_by_facet$Criterion$error)
+  p <- plot(diagnostic, type = "residual_pca", facet = "Criterion")
+  expect_match(p$labels$subtitle, "structural_likelihood_boundary", fixed = TRUE)
+})
+
+test_that("a facet level named Person retains its residual-matrix label", {
+  data <- essay_ratings()
+  data$Criterion <- as.character(data$Criterion)
+  level <- data$Criterion[1L]
+  original <- diagnose_mfrm(panel_jml(data), residual_pca = "facet")$residual_pca_by_facet$Criterion
+  data$Criterion[data$Criterion == level] <- "Person"
+  renamed <- diagnose_mfrm(panel_jml(data), residual_pca = "facet")$residual_pca_by_facet$Criterion
+  expect_null(original$error)
+  expect_null(renamed$error)
+  expect_true("Person" %in% rownames(renamed$pca$loadings))
+  expect_equal(renamed$pca$values, original$pca$values, tolerance = 1e-7)
+  # The same level label is a joint column in a single-facet fit.
+  input <- data.frame(Person = rep(letters[1:4], 2), Item = rep(c("Person", "B"), each = 4),
+                      StdResidual = c(-1, 0, 1, 2, 1, -1, 1, 0))
+  joint <- compute_pca_overall(input, "Item")
+  expect_null(joint$error)
+  expect_setequal(colnames(joint$cor_matrix), c("Person", "B"))
+})
+
+test_that("group-anchored contrasts, blank response IDs and Real-SE contrast reports behave consistently", {
+  d_core <- load_mfrmr_data("example_core")
+  ga <- data.frame(Facet = "Rater", Level = c("R01", "R02", "R03", "R04"),
+                   Group = c("G1", "G1", "G2", "G2"), GroupValue = c(-0.5, -0.5, 0.5, 0.5))
+  gw <- list(between = c(R01 = -0.5, R02 = -0.5, R03 = 0.5, R04 = 0.5),
+             within = c(R01 = 1, R02 = -1))
+  for (m in c("JML", "MML", "CML", "JML_jeffreys")) {
+    fm <- suppressWarnings(fit_mfrm(d_core, "Person", c("Rater", "Criterion"), "Score",
+      method = m, group_anchors = ga, control = list(mml_integration = "fixed")))
+    res <- mfrm_contrasts(fm, gw, "Rater")
+    expect_identical(res$estimates$Status, c("fixed_by_design", "provided"))
+    expect_equal(res$estimates$Estimate[1L], 1.0, tolerance = 1e-12)
+    expect_true(is.na(res$estimates$SE[1L]))
+    expect_equal(unname(res$covariance[1L, ]), c(0, 0))
+  }
+
+  # Blank and whitespace-only response IDs are treated as missing for both response and block counts.
+  d001 <- essay_ratings("r001")
+  for (blank_val in c("", "   ")) {
+    db <- d001
+    db$Essay <- ifelse(db$Person == "P30", blank_val, db$Person)
+    fb <- panel_jml(db)
+    cb <- mfrm_contrasts(fb, list(D = panel_w), "Rater", response_id = "Essay")
+    expect_identical(cb$estimates$SharedPersons, 1L)
+    expect_true(is.na(cb$estimates$SharedResponses))
+    expect_identical(cb$estimates$MatchedBlocks, 0L)
+    expect_equal(NROW(cb$overlap), 0L)
+  }
+
+  # Real SE for individual rater locations coexists with model-covariance panel contrasts in reports.
+  f001 <- panel_jml(d001)
+  wf001 <- step_mfrm_diagnose(mfrm_workflow(d001, "Person", c("Rater", "Criterion"), "Score", fit = f001))
+  md <- render_mfrm_report(wf001, se_type = "real", facet_contrasts = list(D = panel_w),
+                           response_id = "Person", include_rater_cards = FALSE)
+  expect_match(md, "Facet location intervals (Real SE)", fixed = TRUE)
+  expect_match(md, "Main facet contrasts (model covariance)", fixed = TRUE)
+  expect_match(md, "Individual parameter intervals use Real SE; signed facet contrasts use model covariance.", fixed = TRUE)
+
+  # Large zero-value combinations on fixed anchors do not mark free contrasts as fixed_by_design.
+  f_anc2 <- fit_mfrm(d_core, "Person", c("Rater", "Criterion"), "Score",
+    anchors = data.frame(Facet = "Rater", Level = c("R01", "R02"), Anchor = c(0, 0)),
+    control = list(mml_integration = "fixed"))
+  c_anc2 <- mfrm_contrasts(f_anc2, list(
+    plain = c(R03 = 1, R04 = -1),
+    padded = c(R01 = 1e13, R02 = -1e13, R03 = 1, R04 = -1)
+  ), "Rater")$estimates
+  expect_identical(c_anc2$Status, c("provided", "provided"))
+  expect_equal(c_anc2$Estimate[2L], c_anc2$Estimate[1L], tolerance = 1e-12)
+  expect_equal(c_anc2$SE[2L], c_anc2$SE[1L], tolerance = 1e-12)
+})

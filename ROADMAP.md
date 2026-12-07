@@ -9,6 +9,17 @@ the difference unidentified or allow it to grow indefinitely, the result
 includes the reason for withholding it. [Release notes](NEWS.md) ·
 [Facet contrasts](man/mfrm_contrasts.Rd)
 
+For planning with calibrated panels, `mfrm_plan_comparison()` places
+observed-score D-Study coefficients (`G`, `Phi`, and `SEM`) beside latent-scale
+test information, conditional standard error at a cut score, and expected
+rubric scores on the same named assignments, and `simulate()` generates
+model-based responses on supplied designs. For operational scoring across waves,
+`mfrm_calibration_bundle()` and `score_mfrm_bundle()` freeze a versioned
+calibration and record input and output fingerprints in reports.
+`mfrmr_output_guide()` and `export_facets_tables()` map and export FACETS
+Tables 7, 13, and 14. [Plan comparison](man/mfrm_plan_comparison.Rd) ·
+[Fixed-calibration scoring](man/mfrm_calibration_bundle.Rd)
+
 ## Version 0.4.0
 
 The 0.4.0 source package and installation instructions are available from
@@ -41,10 +52,10 @@ elements with the original ratings and the scoring assignment.
 
 Joint estimation of rubric domains is a separate question for 0.5.0 or later. Start with two prespecified domains and ask whether their scores add information beyond the total and whether they can be distinguished for a person rated by the same panel. [Haberman, 2008](https://doi.org/10.3102/1076998607302636)
 
-Other planned work addresses model choice, panel design and field applications.
+Other planned work addresses model choice, new-rater uncertainty and field applications.
 
 - **Choosing a step and slope structure.** Decide when shared steps, criterion-specific steps or discrimination on one facet improve prediction or a cut-score decision, using held-out ratings, new examinees, decision error and interval availability. A methods guide is the intended result.
-- **Planning with known rater panels.** For the same ratings and assignment, show observed-score D-Study coefficients beside latent-scale information, the conditional SE near a cut score and the expected score. Assignment search for ratings not yet collected belongs to the separate `mfrmplanr` project.
+- **Projecting uncalibrated new raters.** Extend known-panel planning with a first-order severity-variance projection for newly sampled uncalibrated raters before evaluating crossed random-effects predictions. Assignment search for ratings not yet collected belongs to the separate `mfrmplanr` project.
 - **Field examples.** Apply the rater-feedback workflow to an assessment with recoverable score records and assignments.
 
 <details>

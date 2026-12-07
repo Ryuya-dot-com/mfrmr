@@ -215,6 +215,57 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
  .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }
 
+.mfrm_quad_cached_audits <- function(fit) {
+  if (fit$model %in% c("RSM", "PCM")) {
+    out <- list(
+      boundary_audit = fit$boundary_audit,
+      conditional_location_rank = fit$conditional_location_rank
+    )
+    out["population_location_rank"] <- list(fit$population_location_rank)
+    out
+  } else NULL
+}
+
+.mfrm_eval_quad_step <- function(fit, fine, q, next_q, adaptive_flag) {
+  coarse_cov <- fit$xi_covariance_model
+  fine_cov <- fine$xi_covariance_model
+  covariance_delta <- standard_error_delta <- Inf
+  if (identical(dim(coarse_cov), dim(fine_cov)) && length(fine_cov) &&
+      all(is.finite(coarse_cov)) && all(is.finite(fine_cov)) &&
+      all(diag(coarse_cov) > 0) && all(diag(fine_cov) > 0)) {
+    coarse_se <- sqrt(diag(coarse_cov))
+    fine_se <- sqrt(diag(fine_cov))
+    standard_error_delta <- max(abs(coarse_se - fine_se) / fine_se)
+    covariance_delta <- max(abs(coarse_cov - fine_cov) / outer(fine_se, fine_se))
+  }
+  exp_fine <- fitted(fine)
+  exp_coarse <- fitted(fit)
+  metrics <- c(
+    standard_error = standard_error_delta,
+    covariance = covariance_delta,
+    parameter = if (all(is.finite(fine$xi)) && all(is.finite(fit$xi))) max(abs(fine$xi - fit$xi)/pmax(1, abs(fine$xi))) else Inf,
+    expected_score = if (all(is.finite(exp_fine)) && all(is.finite(exp_coarse))) max(abs(exp_fine - exp_coarse)) else Inf,
+    loglik_per_rating = if (is.finite(fine$loglik) && is.finite(fit$loglik)) abs(fine$loglik - fit$loglik)/fit$n_obs else Inf
+  )
+  tolerance <- c(standard_error = 1e-3, covariance = 1e-3, parameter = 1e-4, expected_score = 1e-4, loglik_per_rating = 1e-6)
+  within_tol <- all(is.finite(metrics)) && all(metrics <= tolerance)
+  stable <- isTRUE(fit$converged) && isTRUE(fine$converged) && within_tol
+  fine$quadrature_check <- list(
+    orders = c(as.integer(q), as.integer(next_q)),
+    selected_order = as.integer(next_q),
+    quadrature_mode = if (isTRUE(adaptive_flag)) "adaptive" else "fixed",
+    differences = metrics,
+    tolerance = tolerance,
+    within_tolerance = within_tol,
+    stable = stable,
+    status = if (stable) "stable_at_checked_orders" else "quadrature_review_required"
+  )
+  fine$readiness <- .mfrm_readiness(fine)
+  fine$summary$InferenceReady <- fine$readiness$ready
+  fine$summary$InferenceStatus <- fine$readiness$status
+  fine
+}
+
 .mfrm_run_quad_sequence <- function(fit, adaptive, limit, initial = fit$control$quad_points) {
   cur <- fit
   if (isTRUE(adaptive) && !isTRUE(cur$control$adaptive_quad)) {
@@ -225,7 +276,8 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
     t0 <- proc.time()[[3L]]
     raw0 <- mfrm_cpp_fast_fit_spec(cur$encoding, ctrl0)
     cur <- .mfrm_format_result(cur$encoding, raw0, cur$method, cur$score_method,
-      ctrl0$xtreme, ctrl0, cur$elapsed_sec + proc.time()[[3L]] - t0)
+      ctrl0$xtreme, ctrl0, cur$elapsed_sec + proc.time()[[3L]] - t0,
+      cached_audits = .mfrm_quad_cached_audits(cur))
   }
   if (!isTRUE(adaptive) && !isTRUE(cur$converged)) {
     cur$quadrature_check <- list(
@@ -309,44 +361,200 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   t0 <- proc.time()[[3L]]
   raw <- mfrm_cpp_fast_fit_spec(fit$encoding, control)
   fine <- .mfrm_format_result(fit$encoding, raw, fit$method, fit$score_method,
-    control$xtreme, control, fit$elapsed_sec + proc.time()[[3L]] - t0)
-  coarse_cov <- fit$xi_covariance_model
-  fine_cov <- fine$xi_covariance_model
-  covariance_delta <- standard_error_delta <- Inf
-  if (identical(dim(coarse_cov), dim(fine_cov)) && length(fine_cov) &&
-      all(is.finite(coarse_cov)) && all(is.finite(fine_cov)) &&
-      all(diag(coarse_cov) > 0) && all(diag(fine_cov) > 0)) {
-    coarse_se <- sqrt(diag(coarse_cov))
-    fine_se <- sqrt(diag(fine_cov))
-    standard_error_delta <- max(abs(coarse_se - fine_se) / fine_se)
-    covariance_delta <- max(abs(coarse_cov - fine_cov) / outer(fine_se, fine_se))
+    control$xtreme, control, fit$elapsed_sec + proc.time()[[3L]] - t0,
+    cached_audits = .mfrm_quad_cached_audits(fit))
+  .mfrm_eval_quad_step(fit, fine, q, control$quad_points, control$adaptive_quad)
+}
+
+.mfrm_run_quad_sequence_batch <- function(fits_sub, adaptive, limits, initials, threads = 1L) {
+  n <- length(fits_sub)
+  if (!n) return(fits_sub)
+  cur_list <- fits_sub
+
+  if (isTRUE(adaptive)) {
+    need0 <- which(!vapply(cur_list, function(x) isTRUE(x$control$adaptive_quad), logical(1)))
+    if (length(need0)) {
+      encs0 <- lapply(need0, function(i) cur_list[[i]]$encoding)
+      ctrls0 <- lapply(need0, function(i) {
+        f <- cur_list[[i]]
+        c0 <- f$control
+        c0$quad_points <- as.integer(initials[i])
+        c0$adaptive_quad <- TRUE
+        c0$warm_init <- if (isTRUE(f$converged) && all(is.finite(f$xi))) as.double(f$xi) else numeric(0)
+        c0
+      })
+      t0 <- proc.time()[[3L]]
+      raws0 <- mfrm_cpp_fast_batch_warm_list(encs0, ctrls0, threads)
+      dt0 <- (proc.time()[[3L]] - t0) / length(need0)
+      for (pos in seq_along(need0)) {
+        i <- need0[pos]
+        f <- cur_list[[i]]
+        cur_list[[i]] <- .mfrm_format_result(
+          f$encoding, raws0[[pos]], f$method, f$score_method,
+          ctrls0[[pos]]$xtreme, ctrls0[[pos]], f$elapsed_sec + dt0,
+          cached_audits = .mfrm_quad_cached_audits(f)
+        )
+      }
+    }
   }
-  exp_fine <- fitted(fine)
-  exp_coarse <- fitted(fit)
-  metrics <- c(
-    standard_error = standard_error_delta,
-    covariance = covariance_delta,
-    parameter = if (all(is.finite(fine$xi)) && all(is.finite(fit$xi))) max(abs(fine$xi - fit$xi)/pmax(1, abs(fine$xi))) else Inf,
-    expected_score = if (all(is.finite(exp_fine)) && all(is.finite(exp_coarse))) max(abs(exp_fine - exp_coarse)) else Inf,
-    loglik_per_rating = if (is.finite(fine$loglik) && is.finite(fit$loglik)) abs(fine$loglik - fit$loglik)/fit$n_obs else Inf
-  )
-  tolerance <- c(standard_error = 1e-3, covariance = 1e-3, parameter = 1e-4, expected_score = 1e-4, loglik_per_rating = 1e-6)
-  within_tol <- all(is.finite(metrics)) && all(metrics <= tolerance)
-  stable <- isTRUE(fit$converged) && isTRUE(fine$converged) && within_tol
-  fine$quadrature_check <- list(
-    orders = c(q, control$quad_points),
-    selected_order = control$quad_points,
-    quadrature_mode = if (isTRUE(control$adaptive_quad)) "adaptive" else "fixed",
-    differences = metrics,
-    tolerance = tolerance,
-    within_tolerance = within_tol,
-    stable = stable,
-    status = if (stable) "stable_at_checked_orders" else "quadrature_review_required"
-  )
-  fine$readiness <- .mfrm_readiness(fine)
-  fine$summary$InferenceReady <- fine$readiness$ready
-  fine$summary$InferenceStatus <- fine$readiness$status
-  fine
+
+  early_stop <- rep(FALSE, n)
+  if (!isTRUE(adaptive)) {
+    non_conv <- which(!vapply(cur_list, function(x) isTRUE(x$converged), logical(1)))
+    for (i in non_conv) {
+      cur <- cur_list[[i]]
+      cur$quadrature_check <- list(
+        orders = initials[i], selected_order = initials[i], quadrature_mode = "fixed",
+        stable = FALSE, status = "initial_fit_not_converged", history = list()
+      )
+      cur$readiness <- .mfrm_readiness(cur)
+      cur$summary$InferenceReady <- cur$readiness$ready
+      cur$summary$InferenceStatus <- cur$readiness$status
+      cur_list[[i]] <- cur
+      early_stop[i] <- TRUE
+    }
+  }
+
+  histories <- replicate(n, list(), simplify = FALSE)
+  reg_limits <- limits
+  eff_limits <- limits
+  active <- which(!early_stop)
+
+  step_batch <- function(idx_vec) {
+    qs <- vapply(idx_vec, function(i) cur_list[[i]]$control$quad_points, numeric(1))
+    if (any(!is.finite(qs) | qs < 5L | qs > (.Machine$integer.max - 1) / 2)) {
+      stop("Automatic quadrature requires a valid initial order of at least five.", call. = FALSE)
+    }
+    encs <- lapply(idx_vec, function(i) cur_list[[i]]$encoding)
+    ctrls <- lapply(seq_along(idx_vec), function(pos) {
+      f <- cur_list[[idx_vec[pos]]]
+      ctrl <- f$control
+      ctrl$quad_points <- as.integer(2 * qs[pos] + 1)
+      ctrl$warm_init <- if (isTRUE(f$converged) && all(is.finite(f$xi))) as.double(f$xi) else numeric(0)
+      ctrl
+    })
+    t0 <- proc.time()[[3L]]
+    raws <- mfrm_cpp_fast_batch_warm_list(encs, ctrls, threads)
+    dt <- (proc.time()[[3L]] - t0) / length(idx_vec)
+    for (pos in seq_along(idx_vec)) {
+      i <- idx_vec[pos]
+      f <- cur_list[[i]]
+      ctrl <- ctrls[[pos]]
+      fine <- .mfrm_format_result(
+        f$encoding, raws[[pos]], f$method, f$score_method,
+        ctrl$xtreme, ctrl, f$elapsed_sec + dt,
+        cached_audits = .mfrm_quad_cached_audits(f)
+      )
+      fine <- .mfrm_eval_quad_step(f, fine, qs[pos], ctrl$quad_points, ctrl$adaptive_quad)
+      histories[[i]][[length(histories[[i]]) + 1L]] <<- fine$quadrature_check
+      cur_list[[i]] <<- fine
+    }
+  }
+
+  while (length(active)) {
+    active <- active[vapply(active, function(i) {
+      2 * as.double(cur_list[[i]]$control$quad_points) + 1 <= eff_limits[i]
+    }, logical(1))]
+    if (!length(active)) break
+    step_batch(active)
+    active <- active[vapply(active, function(i) {
+      f <- cur_list[[i]]
+      !isTRUE(f$quadrature_check$stable) && (isTRUE(adaptive) || isTRUE(f$converged))
+    }, logical(1))]
+  }
+
+  if (isTRUE(adaptive)) {
+    ext <- which(!early_stop & vapply(seq_len(n), function(i) {
+      f <- cur_list[[i]]
+      next_o <- 2 * as.double(f$control$quad_points) + 1
+      !isTRUE(f$quadrature_check$stable) && isTRUE(f$converged) &&
+        length(f$quadrature_check$differences) > 0L &&
+        all(is.finite(f$quadrature_check$differences)) &&
+        next_o > eff_limits[i] && next_o <= .Machine$integer.max
+    }, logical(1)))
+    if (length(ext)) {
+      for (i in ext) eff_limits[i] <- 2 * as.double(cur_list[[i]]$control$quad_points) + 1
+      step_batch(ext)
+    }
+  }
+
+  for (i in which(!early_stop)) {
+    cur <- cur_list[[i]]
+    cur$quadrature_check$initial_order <- initials[i]
+    cur$quadrature_check$regular_maximum_order <- reg_limits[i]
+    cur$quadrature_check$maximum_order <- eff_limits[i]
+    cur$quadrature_check$quadrature_mode <- if (isTRUE(adaptive)) "adaptive" else "fixed"
+    cur$quadrature_check$history <- histories[[i]]
+    cur_list[[i]] <- cur
+  }
+  cur_list
+}
+
+.mfrm_refine_quadrature_batch <- function(fits, threads = 1L) {
+  if (length(fits) <= 1L) return(lapply(fits, .mfrm_refine_quadrature))
+  n <- length(fits)
+  out <- fits
+  initials <- vapply(fits, function(f) as.integer(f$control$quad_points), integer(1))
+  limits <- pmax(255, 2 * as.double(initials) + 1)
+  conv <- vapply(fits, function(f) isTRUE(f$converged), logical(1))
+  is_adap <- vapply(fits, function(f) isTRUE(f$control$adaptive_quad), logical(1))
+
+  for (i in which(!conv)) {
+    fit <- out[[i]]
+    fit$quadrature_check <- list(
+      orders = initials[i], selected_order = initials[i],
+      initial_order = initials[i], maximum_order = limits[i],
+      quadrature_mode = if (is_adap[i]) "adaptive" else "fixed",
+      stable = FALSE, status = "initial_fit_not_converged", history = list()
+    )
+    fit$readiness <- .mfrm_readiness(fit)
+    fit$summary$InferenceReady <- fit$readiness$ready
+    fit$summary$InferenceStatus <- fit$readiness$status
+    out[[i]] <- fit
+  }
+
+  idx_adap <- which(conv & is_adap)
+  if (length(idx_adap)) {
+    out[idx_adap] <- .mfrm_run_quad_sequence_batch(
+      out[idx_adap], adaptive = TRUE, limits = limits[idx_adap],
+      initials = initials[idx_adap], threads = threads
+    )
+  }
+
+  idx_fixed <- which(conv & !is_adap)
+  if (length(idx_fixed)) {
+    fixed_res <- .mfrm_run_quad_sequence_batch(
+      out[idx_fixed], adaptive = FALSE, limits = limits[idx_fixed],
+      initials = initials[idx_fixed], threads = threads
+    )
+    unstable_rel <- which(!vapply(fixed_res, function(f) isTRUE(f$quadrature_check$stable), logical(1)))
+    if (length(unstable_rel)) {
+      u_abs <- idx_fixed[unstable_rel]
+      warm_seeds <- lapply(unstable_rel, function(r_pos) {
+        fr <- fixed_res[[r_pos]]
+        if (isTRUE(fr$converged)) fr else fits[[idx_fixed[r_pos]]]
+      })
+      adap_res <- .mfrm_run_quad_sequence_batch(
+        warm_seeds, adaptive = TRUE, limits = limits[u_abs],
+        initials = initials[u_abs], threads = threads
+      )
+      for (pos in seq_along(unstable_rel)) {
+        r_pos <- unstable_rel[pos]
+        fr <- fixed_res[[r_pos]]
+        ar <- adap_res[[pos]]
+        ar$quadrature_check$fixed_history <- fr$quadrature_check$history
+        fixed_res[[r_pos]] <- if (isTRUE(ar$converged) || !isTRUE(fr$converged)) ar else fr
+      }
+    }
+    out[idx_fixed] <- fixed_res
+  }
+
+  for (i in which(conv)) {
+    if (!isTRUE(out[[i]]$quadrature_check$stable)) {
+      warning("MML estimates, predictions or covariance changed across quadrature orders; increase quad_points and review quadrature_check before inference.", call. = FALSE)
+    }
+  }
+  out
 }
 
 .mfrm_threads <- function(threads) {
@@ -370,16 +578,30 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
 }
 
 .mfrm_finish_batch <- function(fits, integration, return_fits, started,
-                               facet_shrinkage, facet_prior_sd) {
-  if (identical(integration, "auto")) fits <- lapply(fits, .mfrm_refine_quadrature)
+                               facet_shrinkage, facet_prior_sd, threads = 1L) {
+  if (identical(integration, "auto")) fits <- .mfrm_refine_quadrature_batch(fits, threads = threads)
   if (identical(facet_shrinkage, "empirical_bayes"))
     fits <- lapply(fits, .mfrm_activate_eb_facets, facet_prior_sd = facet_prior_sd)
   # Different retained levels can make the same anchors partial in only some replicates.
   assumptions <- lapply(fits, function(fit) fit$population$fixed_assumption)
   distinct <- unique(assumptions)
   for (assumption in distinct) .mfrm_warn_fixed_population(assumption)
+  err_idx <- which(vapply(fits, function(x) !is.null(x$error) && nzchar(x$error), logical(1)))
+  err_df <- if (length(err_idx)) {
+    data.frame(
+      Replicate = as.integer(err_idx),
+      Error = vapply(fits[err_idx], function(x) as.character(x$error), character(1)),
+      stringsAsFactors = FALSE
+    )
+  }
+  if (!is.null(err_df)) {
+    warning(sprintf("Batch estimation failed in %d of %d replicate(s) (replicate %s): %s",
+                    nrow(err_df), length(fits), paste(err_df$Replicate, collapse = ", "),
+                    err_df$Error[1L]), call. = FALSE)
+  }
   if (isTRUE(return_fits)) {
     attr(fits, "elapsed_sec") <- proc.time()[[3L]] - started
+    if (!is.null(err_df)) attr(fits, "errors") <- err_df
     return(fits)
   }
   out <- data.frame(Replicate = seq_along(fits),
@@ -392,8 +614,11 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
     MaxAbsGrad = vapply(fits, function(x) as.numeric(x$max_abs_grad), numeric(1)),
     InferenceReady = vapply(fits, function(x) isTRUE(x$readiness$ready), logical(1)),
     QuadratureStatus = vapply(fits, function(x) if (is.null(x$quadrature_check))
-      "not_checked" else x$quadrature_check$status, character(1)))
+      "not_checked" else x$quadrature_check$status, character(1)),
+    Error = vapply(fits, function(x) x$error %||% NA_character_, character(1)),
+    stringsAsFactors = FALSE)
   attr(out, "row_events") <- lapply(fits, function(x) x$encoding$row_events)
+  if (!is.null(err_df)) attr(out, "errors") <- err_df
   if (length(distinct) == 1L) attr(out, "fixed_population") <- distinct[[1L]]
   if (length(distinct) > 1L) attr(out, "population_assumptions_by_replicate") <- assumptions
   out

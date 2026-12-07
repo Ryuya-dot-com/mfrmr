@@ -98,14 +98,28 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   status <- rep(reason, length(labels))
   support <- lapply(seq_along(labels), function(i) ids[weights[i, ] != 0])
   free <- lapply(support, setdiff, fixed)
+  B_ids <- basis[ids, , drop = FALSE]
+  free_coef <- weights %*% B_ids
+  b_row <- rowSums(abs(B_ids))
+  contrib_scale <- apply(abs(weights), 1L, function(w) max(w * b_row, 0))
+  fixed_contrast <- if (ncol(free_coef))
+    apply(abs(free_coef), 1L, max) <= 100 * .Machine$double.eps * contrib_scale else rep(TRUE, nrow(weights))
   locations <- stats::setNames(tab$Estimate, ids)
-  estimates <- vapply(seq_along(labels), function(i)
-    sum(weights[i, support[[i]]] * locations[support[[i]]]), numeric(1))
+  estimates <- vapply(seq_along(labels), function(i) {
+    fx <- intersect(support[[i]], fixed)
+    fr <- free[[i]]
+    sum(weights[i, fx] * locations[fx]) + sum(weights[i, fr] * locations[fr])
+  }, numeric(1))
   for (i in seq_along(labels)) {
     s <- free[[i]]
+    if (!reason %in% c("legacy_postprocessed_estimates", "sandwich_requires_MML") &&
+        !"unmatched_anchor" %in% ready$reason_codes && fixed_contrast[i] && is.finite(estimates[i])) {
+      status[i] <- "fixed_by_design"
+      next
+    }
     if (exact) {
       target <- numeric(fit$xi_layout$n_xi)
-      target[cols] <- drop(weights[i, ] %*% basis[ids, , drop = FALSE])
+      target[cols] <- drop(free_coef[i, ])
       check <- .mfrm_jml_contrast_status(audit, target)
       if (nzchar(check)) status[i] <- check
       else if (isTRUE(audit$detected) && startsWith(status[i], "inference_not_ready"))
@@ -138,9 +152,17 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   se[ok] <- sqrt(variance[ok])
   margin <- stats::qnorm((1 + level)/2) * se
   d <- enc$retained_data
-  if (!is.null(response_id) && (length(response_id) != 1L || !response_id %in% names(d) ||
-                                response_id %in% c(facet, enc$score_col)))
-    stop("response_id must name a retained-data column.", call. = FALSE)
+  if (!is.null(response_id)) {
+    if (length(response_id) != 1L || !response_id %in% names(d) ||
+        response_id %in% c(facet, enc$score_col) || !is.atomic(d[[response_id]]) || !is.null(dim(d[[response_id]])))
+      stop("response_id must name a retained-data column.", call. = FALSE)
+    resp_val <- d[[response_id]]
+    blank_resp <- !is.na(resp_val) & !nzchar(trimws(as.character(resp_val)))
+    if (any(blank_resp)) {
+      d[[response_id]][blank_resp] <- NA
+      enc$retained_data <- d
+    }
+  }
   keys <- unique(c(enc$person_col, setdiff(enc$base_facets, facet), response_id))
   paired <- repeated <- rep(NA_integer_, length(labels))
   if (all(c(keys, facet) %in% names(d))) {

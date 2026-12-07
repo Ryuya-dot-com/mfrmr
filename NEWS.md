@@ -2,6 +2,33 @@
 
 Unreleased.
 
+- `mfrm_plan_comparison()` places conditional latent-scale test information,
+  standard error, and expected rubric scores with delta-method SEs at declared
+  ability cutoffs alongside observed-score Henderson D-Study (`G`, `Phi`, and
+  `SEM`) projections on the same named rating plans.
+
+- `simulate()` generates ordered responses from fitted `RSM` and `PCM`
+  calibrations conditional on supplied or fitted abilities or from `MML`
+  population distributions, preserving row identifiers, declared category
+  support, and missing assignments.
+
+- `mfrm_calibration_bundle()` freezes a versioned calibration for scoring a new
+  cohort with `score_mfrm_bundle()`. Both workflow and fixed-calibration
+  scoring reports record reproducibility manifests. `mfrmr_output_guide()` maps
+  FACETS Tables 7, 13, and 14 headings to `mfrmr` outputs, and
+  `export_facets_tables()` writes the corresponding Excel worksheets when
+  `openxlsx` is installed.
+
+- Residual PCA preserves facet level labels such as `Person` during reshaping
+  and constructs person-by-level residual matrices directly in base R. PCA plots
+  identify fits that require review and give the readiness reason.
+
+- `mfrm_batch_fit()` now refines automatic MML quadrature orders in warm-started
+  C++ batches across `threads`, reuses design-invariant location-rank and
+  quadrature-invariant structural-boundary audits, deduplicates structural
+  boundary contrast rows prior to linear programming, and vectorizes cached CML
+  person sufficient-statistic aggregation.
+
 - Ordinary JML now checks whether person, facet and step parameters can move
   together indefinitely while improving the RSM or PCM likelihood. A single
   shared essay can yield a wide, finite panel interval or no finite estimate,

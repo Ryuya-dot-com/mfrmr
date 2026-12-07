@@ -289,6 +289,8 @@
 .mfrm_readiness <- function(fit) {
   .mfrm_validate_fit(fit)
   reasons <- character()
+  if (!is.null(fit$error) && nzchar(fit$error))
+    reasons <- c(reasons, "solver_error")
   if (!is.null(fit$quadrature_check) && !isTRUE(fit$quadrature_check$stable))
     reasons <- c(reasons, "quadrature_sensitivity_not_stable")
   if (length(fit$encoding$duplicate_rows) && identical(fit$encoding$repeated_ratings, "review"))
@@ -686,14 +688,27 @@
     B[, f_cols + s_cols + seq_len(ncol(pop_mat))] <- pop_mat
   }
   SB <- .mfrm_step_basis(enc, lay)
+  w_pos <- which(enc$weight > 0)
+  if (!length(w_pos)) return(list(contrasts = matrix(0, 0L, q), step_cols = step_cols))
+  dedup_idx <- w_pos[!duplicated(cbind(B[w_pos, , drop = FALSE], enc$step_group0[w_pos], enc$score0[w_pos]))]
+  B_u <- B[dedup_idx, , drop = FALSE]
+  sg_u <- enc$step_group0[dedup_idx] + 1L
+  sc_u <- enc$score0[dedup_idx]
+  cmin_u <- enc$step_cat_min[sg_u]
+  cmax_u <- enc$step_cat_max[sg_u]
+  cum_list <- if (s_cols > 0L) {
+    lapply(seq_len(enc$n_step_groups), function(g) {
+      rbind(0, matrix(apply(SB[(g - 1L) * K + seq_len(K), , drop = FALSE], 2L, cumsum), K, s_cols))
+    })
+  } else NULL
   D <- lapply(0:K, function(k) {
-    ii <- which(enc$weight > 0 & k >= enc$step_cat_min[enc$step_group0 + 1L] & k <= enc$step_cat_max[enc$step_group0 + 1L] & k != enc$score0)
+    ii <- which(k >= cmin_u & k <= cmax_u & k != sc_u)
     if (!length(ii)) return(matrix(0.0, 0L, q))
-    z <- B[ii, , drop = FALSE] * (enc$score0[ii] - k)
-    if (s_cols > 0L) for (g in unique(enc$step_group0[ii] + 1L)) {
-      jj <- which(enc$step_group0[ii] + 1L == g)
-      cum <- rbind(0, matrix(apply(SB[(g - 1L) * K + seq_len(K), , drop = FALSE], 2L, cumsum), K, s_cols))
-      z[jj, f_cols + seq_len(s_cols)] <- sweep(-cum[enc$score0[ii[jj]] + 1L, , drop = FALSE], 2L, cum[k + 1L, ], "+")
+    z <- B_u[ii, , drop = FALSE] * (sc_u[ii] - k)
+    if (s_cols > 0L) for (g in unique(sg_u[ii])) {
+      jj <- which(sg_u[ii] == g)
+      cum <- cum_list[[g]]
+      z[jj, f_cols + seq_len(s_cols)] <- sweep(-cum[sc_u[ii[jj]] + 1L, , drop = FALSE], 2L, cum[k + 1L, ], "+")
     }
     z
   })
@@ -701,6 +716,8 @@
 }
 
 .mfrm_structural_boundary <- function(fit) {
+  if (!is.null(fit$error) && nzchar(fit$error))
+    return(list(detected = FALSE, status = "information_unavailable", audit_version = 3L))
   if (.mfrm_ordinary_jml(fit)) return(.mfrm_jml_boundary(fit))
   if (identical(fit$method, "CML")) return(.mfrm_cml_boundary(fit))
   result <- list(detected = FALSE, status = "not_applicable", audit_version = 2L)

@@ -11,6 +11,8 @@ is_cran_check <- local({
 cran_light_tests <- c(
   "engine-032",
   "jml-panel-contrasts",
+  "calibration-bundle",
+  "planning-and-simulate",
   "numerical-contracts-033",
   "rating-design-display",
   "rating-row-trace",

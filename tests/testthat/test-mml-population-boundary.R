@@ -202,3 +202,43 @@ test_that("RSM and PCM reproduce TAM on the same population scale", {
     }
   }
 })
+
+test_that("MML batch fits preserve valid replicates when one replicate hits a population boundary", {
+  d <- load_mfrmr_data("example_core")
+  persons <- sort(unique(as.character(d$Person)))
+  pd <- data.frame(Person = persons, Group = rep(c("A", "B"), each = length(persons) / 2L))
+  d_mid <- d
+  d_mid$Score[d_mid$Person %in% pd$Person[pd$Group == "A"]] <- 4L
+  ref <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "MML",
+                  population_formula = ~ Group, person_data = pd, mml_integration = "fixed")
+  smat <- cbind(d$Score, d_mid$Score, d$Score)
+
+  expect_warning(
+    bf_mat <- mfrm_batch_fit(d, "Person", c("Rater", "Criterion"), "Score",
+                             score_matrix = smat, method = "MML", population_formula = ~ Group,
+                             person_data = pd, mml_integration = "fixed"),
+    "replicate 2.*No finite maximum-likelihood"
+  )
+  expect_warning(
+    bf_lst <- mfrm_batch_fit(list(d, d_mid, d), "Person", c("Rater", "Criterion"), "Score",
+                             method = "MML", population_formula = ~ Group,
+                             person_data = pd, mml_integration = "fixed"),
+    "replicate 2.*No finite maximum-likelihood"
+  )
+  for (bf in list(bf_mat, bf_lst)) {
+    expect_identical(vapply(bf, function(z) z$converged, logical(1)), c(TRUE, FALSE, TRUE))
+    expect_equal(bf[[1L]]$xi, ref$xi, tolerance = 1e-10)
+    expect_equal(bf[[3L]]$xi, ref$xi, tolerance = 1e-10)
+    expect_identical(attr(bf, "errors")$Replicate, 2L)
+    expect_match(attr(bf, "errors")$Error, "No finite maximum-likelihood")
+  }
+  expect_warning(
+    bf_cmp <- mfrm_batch_fit(d, "Person", c("Rater", "Criterion"), "Score",
+                             score_matrix = smat, method = "MML", population_formula = ~ Group,
+                             person_data = pd, mml_integration = "fixed", return_fits = FALSE),
+    "replicate 2.*No finite maximum-likelihood"
+  )
+  expect_identical(nrow(bf_cmp), 3L)
+  expect_identical(bf_cmp$Converged, c(TRUE, FALSE, TRUE))
+  expect_match(bf_cmp$Error[2L], "No finite maximum-likelihood")
+})

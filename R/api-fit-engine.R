@@ -1489,7 +1489,7 @@
     c("converged", "no_information", "no_root", "not_converged")[as.integer(code) + 1L]
 }
 
-.mfrm_format_result <- function(enc, raw, method_label, person_score, xtreme, ctrl_list, elapsed_sec = NA_real_) {
+.mfrm_format_result <- function(enc, raw, method_label, person_score, xtreme, ctrl_list, elapsed_sec = NA_real_, cached_audits = NULL) {
     use_wle_primary <- (identical(method_label, "MML") && identical(toupper(person_score), "WLE"))
     p_est <- if (use_wle_primary)
         raw$person_wle
@@ -1719,16 +1719,31 @@
         covariance_sandwich = cov_sandwich, step_covariance_model = step_cov_mod, step_covariance_sandwich = step_cov_sw,
         slope_covariance_model = slope_cov_mod, slope_covariance_sandwich = slope_cov_sw, xi = xi_est, xi_covariance_model = xi_cov_mod,
         xi_covariance_sandwich = xi_cov_sw, xi_layout = layout, local_bias = bias_df, encoding = enc, control = ctrl_list,
+        error = if (!is.null(raw$error) && nzchar(raw$error)) as.character(raw$error) else NULL,
         elapsed_sec = elapsed_sec), class = "mfrm_fit")
     out$schema_version <- 1L
     out$package_version <- as.character(utils::packageVersion("mfrmr"))
     out$population$fixed_assumption <- .mfrm_fixed_population(out)
     out <- .mfrm_refresh_steps(out)
-    out$boundary_audit <- .mfrm_structural_boundary(out)
-    if (identical(method_label, "MML")) {
-        out["population_location_rank"] <- list(.mfrm_population_location_rank(enc))
+    out$boundary_audit <- if (!is.null(cached_audits) && !is.null(cached_audits$boundary_audit)) {
+        cached_audits$boundary_audit
+    } else {
+        .mfrm_structural_boundary(out)
     }
-    out$conditional_location_rank <- .mfrm_conditional_location_rank(out)
+    if (identical(method_label, "MML")) {
+        out["population_location_rank"] <- list(
+            if (!is.null(cached_audits) && "population_location_rank" %in% names(cached_audits)) {
+                cached_audits$population_location_rank
+            } else {
+                .mfrm_population_location_rank(enc)
+            }
+        )
+    }
+    out$conditional_location_rank <- if (!is.null(cached_audits) && !is.null(cached_audits$conditional_location_rank)) {
+        cached_audits$conditional_location_rank
+    } else {
+        .mfrm_conditional_location_rank(out)
+    }
     out$readiness <- .mfrm_readiness(out)
     out$summary$InferenceReady <- out$readiness$ready
     out$summary$InferenceStatus <- out$readiness$status
@@ -2253,6 +2268,7 @@ check_mfrm_connectivity <- function(data,
 }
 
 .mfrm_activate_eb_facets <- function(out, facet_prior_sd = NULL) {
+  if (!is.null(out$error) && nzchar(out$error)) return(out)
   out <- apply_empirical_bayes_shrinkage(out, facet_prior_sd = facet_prior_sd)
   out$shrinkage <- "empirical_bayes"
   out
@@ -2478,35 +2494,53 @@ mfrm_batch_fit <- function(data,
     }
     smat0 <- matrix(as.integer(score_offset), nrow = enc$n_obs, ncol = ncol(score_matrix))
     for (i in seq_len(ncol(smat0))[-1L]) .mfrm_warn_score_gap(eligible_scores[, i], enc$retained_rows)
+    pre_errors <- rep(NA_character_, ncol(smat0))
     if (method == "MML" && !is.null(population_formula)) {
       audit_enc <- enc
       for (i in seq_len(ncol(smat0))) {
         audit_enc$score0 <- smat0[, i]
-        .mfrm_check_mml_population_boundary(audit_enc)
+        chk <- tryCatch(.mfrm_check_mml_population_boundary(audit_enc), error = conditionMessage)
+        if (is.character(chk) && nzchar(chk)) pre_errors[i] <- chk
       }
     }
-    raw_list <- mfrm_cpp_fast_batch_shared_design(enc, smat0, ctrl_list, threads)
+    ctrl_run <- ctrl_list
+    if (any(!is.na(pre_errors))) ctrl_run$pre_errors <- pre_errors
+    raw_list <- mfrm_cpp_fast_batch_shared_design(enc, smat0, ctrl_run, threads)
     elapsed <- proc.time()[[3L]] - t0
     cml_cache <- if (identical(method, "CML"))
       .mfrm_cml_design_cache(enc, .mfrm_compute_xi_layout(enc))
     else NULL
+    shared_audits <- NULL
+    if (enc$model %in% c("RSM", "PCM")) {
+      shared_audits <- list()
+      if (identical(method, "MML")) {
+        shared_audits["population_location_rank"] <- list(.mfrm_population_location_rank(enc))
+      }
+      if (!identical(method, "CML")) {
+        shared_audits$conditional_location_rank <- .mfrm_conditional_location_rank(
+          list(encoding = enc, alpha_obs = rep(1, enc$n_obs), method = method)
+        )
+      }
+    }
     fits <- lapply(seq_along(raw_list), function(i) {
       replicate_enc <- enc
       replicate_enc$score0 <- smat0[, i]
       replicate_enc$retained_data[[score]] <- score_matrix[enc$retained_rows, i]
       if (!is.null(cml_cache)) replicate_enc$cml_cache <- cml_cache
       res_i <- .mfrm_format_result(replicate_enc, raw_list[[i]], method, person_score,
-                                   xtreme, ctrl_list, elapsed / length(raw_list))
+                                   xtreme, ctrl_list, elapsed / length(raw_list),
+                                   cached_audits = shared_audits)
       res_i$encoding$cml_cache <- NULL
       res_i
     })
-    return(.mfrm_finish_batch(fits, mml_integration, return_fits, t0, facet_shrinkage, facet_prior_sd))
+    return(.mfrm_finish_batch(fits, mml_integration, return_fits, t0, facet_shrinkage, facet_prior_sd, threads = threads))
   }
 
   if (!is.list(data) || is.data.frame(data)) {
     stop("`data` must be a list of data.frames (or a template data.frame with `score_matrix`).", call. = FALSE)
   }
 
+  pre_errors <- rep(NA_character_, length(data))
   enc_list <- lapply(seq_along(data), function(i) {
     pdata_i <- if (is.list(person_data) && !is.data.frame(person_data)) person_data[[i]] else person_data
     enc <- .mfrm_encode_dataset(
@@ -2526,19 +2560,30 @@ mfrm_batch_fit <- function(data,
       facet_formulas = facet_formulas, facet_data = facet_data,
       facet_interactions = facet_interactions
     )
-    if (method == "MML" && !is.null(population_formula))
-      .mfrm_check_mml_population_boundary(enc)
+    if (method == "MML" && !is.null(population_formula)) {
+      chk <- tryCatch(.mfrm_check_mml_population_boundary(enc), error = conditionMessage)
+      if (is.character(chk) && nzchar(chk)) attr(enc, "pre_error") <- chk
+    }
     enc
   })
+  for (i in seq_along(enc_list)) {
+    pe <- attr(enc_list[[i]], "pre_error", exact = TRUE)
+    if (!is.null(pe)) {
+      pre_errors[i] <- pe
+      attr(enc_list[[i]], "pre_error") <- NULL
+    }
+  }
+  ctrl_run <- ctrl_list
+  if (any(!is.na(pre_errors))) ctrl_run$pre_errors <- pre_errors
 
-  raw_list <- mfrm_cpp_fast_batch_list(enc_list, ctrl_list, threads)
+  raw_list <- mfrm_cpp_fast_batch_list(enc_list, ctrl_run, threads)
   elapsed <- proc.time()[[3L]] - t0
 
 
   fits <- lapply(seq_along(raw_list), function(i) {
     .mfrm_format_result(enc_list[[i]], raw_list[[i]], method, person_score, xtreme, ctrl_list, elapsed / length(raw_list))
   })
-  .mfrm_finish_batch(fits, mml_integration, return_fits, t0, facet_shrinkage, facet_prior_sd)
+  .mfrm_finish_batch(fits, mml_integration, return_fits, t0, facet_shrinkage, facet_prior_sd, threads = threads)
 }
 
 # ==============================================================================
@@ -2557,7 +2602,7 @@ mfrm_batch_fit <- function(data,
   out
 }
 
-.mfrm_wle_newdata <- function(newdata, enc, step_group0) {
+.mfrm_wle_newdata <- function(newdata, enc, step_group0, input_rows = seq_len(nrow(newdata))) {
   non_score_roles <- unique(c(enc$person_col, enc$base_facets, enc$weight_col))
   non_person_roles <- unique(c(enc$base_facets, enc$score_col, enc$weight_col))
   score_candidates <- unique(c(enc$score_col, setdiff(c("Score", "score"), non_score_roles)))
@@ -2596,7 +2641,7 @@ mfrm_batch_fit <- function(data,
   invalid <- which(active_w & (offset < enc$step_cat_min[group] | offset > enc$step_cat_max[group]))
   if (length(invalid)) {
     stop(sprintf("New-data WLE score at row %d falls outside the fitted rubric or category support.",
-                 invalid[1L]), call. = FALSE)
+                 input_rows[invalid[1L]]), call. = FALSE)
   }
   levels <- .mfrm_sort_levels(newdata[[person_col]])
   list(levels = levels, person0 = match(persons, levels) - 1L, score0 = as.integer(offset), weights = as.double(w_new))
@@ -2630,6 +2675,134 @@ mfrm_batch_fit <- function(data,
     mm
 }
 
+.mfrm_newdata_parameters <- function(object, newdata, facet_data = NULL) {
+  enc <- object$encoding
+  N_new <- nrow(newdata)
+  base_eta <- numeric(N_new)
+  f_lidx_list <- vector("list", length(enc$base_facets))
+  for (f in seq_along(enc$base_facets)) {
+      fnm <- enc$base_facets[f]
+      vals_chr <- as.character(newdata[[fnm]])
+      f_sub <- object$facets[object$facets$Facet == fnm, ]
+      m_old <- match(vals_chr, f_sub$Level)
+      b_row <- f_sub$Estimate[m_old]
+      if (anyNA(m_old)) {
+          em <- enc$explanatory_meta[[fnm]]
+          if (!is.null(em) && !is.null(facet_data)) {
+            unseen <- which(is.na(m_old))
+            mm_new <- .mfrm_facet_predict_matrix(em, facet_data, fnm, vals_chr[unseen])
+            exp_sub <- object$explanatory[object$explanatory$Facet == fnm, ]
+            gam <- exp_sub$Estimate[match(colnames(mm_new), exp_sub$Term)]
+            b_row[unseen] <- as.numeric(mm_new %*% gam)
+          }
+          else {
+            stop("Unknown level(s) in `newdata[['", fnm, "']]`: ", paste(unique(vals_chr[is.na(m_old)]),
+              collapse = ", "), ".", call. = FALSE)
+          }
+      }
+      base_eta <- base_eta + enc$facet_signs[f] * b_row
+      f_lidx_list[[f]] <- m_old - 1L
+  }
+  if (length(enc$interaction_meta) > 0L) {
+      for (im in enc$interaction_meta) {
+          fa <- match(im$facet_a, enc$base_facets)
+          fb <- match(im$facet_b, enc$base_facets)
+          unseen_int <- c(
+            if (anyNA(f_lidx_list[[fa]])) paste0(im$facet_a, ": ", paste(unique(as.character(newdata[[im$facet_a]])[is.na(f_lidx_list[[fa]])]), collapse = ", ")),
+            if (anyNA(f_lidx_list[[fb]])) paste0(im$facet_b, ": ", paste(unique(as.character(newdata[[im$facet_b]])[is.na(f_lidx_list[[fb]])]), collapse = ", "))
+          )
+          if (length(unseen_int)) {
+            stop("Unseen level(s) (", paste(unseen_int, collapse = "; "),
+                 ") have uncalibrated interaction parameters in '", im$name,
+                 "'; covariates only predict main effects.", call. = FALSE)
+          }
+          Lb <- enc$facet_n_levels[fb]
+          cidx <- f_lidx_list[[fa]] * Lb + f_lidx_list[[fb]] + 1L
+          i_sub <- object$interactions[object$interactions$Interaction == im$name, ]
+          base_eta <- base_eta + enc$facet_signs[im$facet_idx] * i_sub$Estimate[cidx]
+      }
+  }
+  sg0 <- if (enc$model_code == 1L) {
+      sf_chr <- as.character(newdata[[enc$step_facet]])
+      m_sg <- match(sf_chr, enc$step_owners)
+      if (anyNA(m_sg))
+          stop("Unseen level(s) (", enc$step_facet, ": ",
+               paste(unique(sf_chr[is.na(m_sg)]), collapse = ", "),
+               ") have uncalibrated step parameters in step_facet '",
+               enc$step_facet, "'; covariates only predict main effects.", call. = FALSE)
+      as.integer(m_sg - 1L)
+  }
+  else {
+      integer(N_new)
+  }
+  alpha_new <- NULL
+  if (!is.null(object$slopes) && nrow(object$slopes) > 0L) {
+      alpha_new <- rep(1, N_new)
+      for (fnm_s in enc$slope_facets) {
+          sl_sub <- object$slopes[object$slopes$Facet == fnm_s, ]
+          vals_s <- as.character(newdata[[fnm_s]])
+          m_sl <- match(vals_s, sl_sub$Level)
+          if (anyNA(m_sl)) {
+              stop("Unseen level(s) (", fnm_s, ": ",
+                   paste(unique(vals_s[is.na(m_sl)]), collapse = ", "),
+                   ") have uncalibrated discrimination parameters in slope facet '",
+                   fnm_s, "'; covariates only predict main effects.", call. = FALSE)
+          }
+          alpha_new <- alpha_new * sl_sub$Estimate[m_sl]
+      }
+  }
+  list(offset = base_eta, group = sg0, alpha = alpha_new)
+}
+
+.mfrm_apply_wle_scale_gate <- function(out, scale_status, data, enc, sg0, person0, weights, facet_data = NULL) {
+  if (is.null(data) || !all(enc$base_facets %in% names(data))) {
+    if (!is.null(scale_status) && !isTRUE(scale_status$ready)) {
+      reason <- paste(c("calibration_not_ready", scale_status$reason_codes), collapse = "/")
+      has_obs <- seq_len(nrow(out)) - 1L %in% person0[weights > 0]
+      out$Estimate[has_obs] <- NA_real_
+      out$SE[has_obs] <- NA_real_
+      out$Status[has_obs] <- reason
+    }
+    return(out)
+  }
+  row_reasons <- .mfrm_row_scale_reasons(scale_status, data, enc, sg0, facet_data)
+  if (any(nzchar(row_reasons))) {
+    for (p in seq_len(nrow(out))) {
+      p_rows <- which(person0 == (p - 1L) & weights > 0)
+      if (length(p_rows) && any(nzchar(row_reasons[p_rows]))) {
+        out$Estimate[p] <- NA_real_
+        out$SE[p] <- NA_real_
+        out$Status[p] <- paste(unique(row_reasons[p_rows][nzchar(row_reasons[p_rows])]), collapse = "; ")
+      }
+    }
+  }
+  out
+}
+
+.mfrm_fixed_wle <- function(object, newdata, rows, input_rows = seq_len(nrow(newdata)), facet_data = NULL) {
+  enc <- object$encoding
+  scoring <- .mfrm_wle_newdata(newdata, enc, rows$group, input_rows)
+  ans <- mfrm_cpp_fast_wle(
+      as.integer(length(scoring$levels)),
+      as.integer(enc$n_cat),
+      as.integer(scoring$person0),
+      scoring$score0,
+      scoring$weights,
+      as.double(rows$offset),
+      object$step_cumulative,
+      rows$group,
+      enc$step_cat_min,
+      enc$step_cat_max,
+      as.double(if (is.null(rows$alpha)) numeric(0) else rows$alpha),
+      as.integer(enc$slope_formula %||% 0L)
+  )
+  out <- data.frame(Person = scoring$levels, Estimate = ans$theta, SE = ans$se,
+      Status = .mfrm_wle_status_label(ans$status, length(scoring$levels)), stringsAsFactors = FALSE)
+  scale_status <- if ("scale_status" %in% names(object)) object$scale_status else
+      if (inherits(object, "mfrm_fit")) .mfrm_scoring_scale_status(object) else NULL
+  .mfrm_apply_wle_scale_gate(out, scale_status, newdata, enc, rows$group, scoring$person0, scoring$weights, facet_data)
+}
+
 #' @export
 predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs", "prob", "link", "fair",
     "wle", "eap"), person_data = NULL, facet_data = NULL, se.fit = FALSE, ...) {
@@ -2649,9 +2822,11 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
             stringsAsFactors = FALSE))
     }
     if (identical(type, "wle") && is.null(newdata)) {
-        return(data.frame(Person = object$person$Person, Estimate = object$person$WLE, SE = object$person$WLE_SE,
+        out <- data.frame(Person = object$person$Person, Estimate = object$person$WLE, SE = object$person$WLE_SE,
             Status = object$person$WLEStatus %||% rep(NA_character_, nrow(object$person)),
-            stringsAsFactors = FALSE))
+            stringsAsFactors = FALSE)
+        return(.mfrm_apply_wle_scale_gate(out, .mfrm_scoring_scale_status(object),
+            enc$retained_data, enc, enc$step_group0, enc$person0, enc$weight))
     }
     pop_pred_X <- NULL
     if (is.null(newdata)) {
@@ -2683,80 +2858,10 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
         if (!is.null(enc$trimmed_ids))
             newdata <- .mfrm_normalize_ids(newdata, intersect(c(enc$person_col, enc$base_facets), names(newdata)))$data
         N_new <- nrow(newdata)
-        base_eta <- numeric(N_new)
-        f_lidx_list <- vector("list", length(enc$base_facets))
-        for (f in seq_along(enc$base_facets)) {
-            fnm <- enc$base_facets[f]
-            vals_chr <- as.character(newdata[[fnm]])
-            f_sub <- object$facets[object$facets$Facet == fnm, ]
-            m_old <- match(vals_chr, f_sub$Level)
-            b_row <- f_sub$Estimate[m_old]
-            if (anyNA(m_old)) {
-                em <- enc$explanatory_meta[[fnm]]
-                if (!is.null(em) && !is.null(facet_data)) {
-                  unseen <- which(is.na(m_old))
-                  mm_new <- .mfrm_facet_predict_matrix(em, facet_data, fnm, vals_chr[unseen])
-                  exp_sub <- object$explanatory[object$explanatory$Facet == fnm, ]
-                  gam <- exp_sub$Estimate[match(colnames(mm_new), exp_sub$Term)]
-                  b_row[unseen] <- as.numeric(mm_new %*% gam)
-                }
-                else {
-                  stop("Unknown level(s) in `newdata[['", fnm, "']]`: ", paste(unique(vals_chr[is.na(m_old)]),
-                    collapse = ", "), ".", call. = FALSE)
-                }
-            }
-            base_eta <- base_eta + enc$facet_signs[f] * b_row
-            f_lidx_list[[f]] <- m_old - 1L
-        }
-        if (length(enc$interaction_meta) > 0L) {
-            for (im in enc$interaction_meta) {
-                fa <- match(im$facet_a, enc$base_facets)
-                fb <- match(im$facet_b, enc$base_facets)
-                Lb <- enc$facet_n_levels[fb]
-                cidx <- f_lidx_list[[fa]] * Lb + f_lidx_list[[fb]] + 1L
-                i_sub <- object$interactions[object$interactions$Interaction == im$name, ]
-                base_eta <- base_eta + enc$facet_signs[im$facet_idx] * i_sub$Estimate[cidx]
-            }
-        }
-        sg0 <- if (enc$model_code == 1L) {
-            sf_chr <- as.character(newdata[[enc$step_facet]])
-            m_sg <- match(sf_chr, enc$step_owners)
-            if (anyNA(m_sg))
-                stop("Unknown step_facet level in `newdata`.", call. = FALSE)
-            as.integer(m_sg - 1L)
-        }
-        else {
-            integer(N_new)
-        }
-        sform <- enc$slope_formula %||% 0L
-        alpha_new <- NULL
-        if (!is.null(object$slopes) && nrow(object$slopes) > 0L) {
-            alpha_new <- rep(1, N_new)
-            for (fnm_s in enc$slope_facets) {
-                sl_sub <- object$slopes[object$slopes$Facet == fnm_s, ]
-                m_sl <- match(as.character(newdata[[fnm_s]]), sl_sub$Level)
-                alpha_new <- alpha_new * ifelse(is.na(m_sl), 1, sl_sub$Estimate[m_sl])
-            }
-        }
-        if (identical(type, "wle")) {
-            scoring <- .mfrm_wle_newdata(newdata, enc, sg0)
-            ans <- mfrm_cpp_fast_wle(
-                as.integer(length(scoring$levels)),
-                as.integer(enc$n_cat),
-                as.integer(scoring$person0),
-                scoring$score0,
-                scoring$weights,
-                as.double(base_eta),
-                object$step_cumulative,
-                sg0,
-                enc$step_cat_min,
-                enc$step_cat_max,
-                as.double(if (is.null(alpha_new)) numeric(0) else alpha_new),
-                as.integer(sform)
-            )
-            return(data.frame(Person = scoring$levels, Estimate = ans$theta, SE = ans$se,
-                Status = .mfrm_wle_status_label(ans$status, length(scoring$levels)), stringsAsFactors = FALSE))
-        }
+        rows <- .mfrm_newdata_parameters(object, newdata, facet_data)
+        if (identical(type, "wle")) return(.mfrm_fixed_wle(object, newdata, rows, facet_data = facet_data))
+        base_eta <- rows$offset
+        sg0 <- rows$group
         pop_pred_X <- NULL
         model_cols <- unique(c(enc$person_col, enc$base_facets, enc$score_col, enc$weight_col))
         has_th_low <- "theta" %in% names(newdata) && !("theta" %in% model_cols)
@@ -2832,12 +2937,7 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
             alpha_row <- object$alpha_obs
         }
         else {
-            alpha_row <- rep(1, nrow(newdata))
-            for (fnm_s in enc$slope_facets) {
-                sl_sub <- object$slopes[object$slopes$Facet == fnm_s, ]
-                m_sl <- match(as.character(newdata[[fnm_s]]), sl_sub$Level)
-                alpha_row <- alpha_row * ifelse(is.na(m_sl), 1, sl_sub$Estimate[m_sl])
-            }
+            alpha_row <- rows$alpha
         }
     }
     ev <- .mfrm_eval_row_predictions(eta_vec = eta_vec, step_cum = object$step_cumulative, step_group0 = sg0,
@@ -3556,6 +3656,7 @@ print.mfrm_fit <- function(x, ...) {
     cat("  Inference:", readiness$status, if (length(readiness$reason_codes))
         paste0(" (", paste(readiness$reason_codes, collapse = ", "), ")")
     else "", "\n")
+    if (!is.null(x$error)) cat("  Error:", x$error, "\n")
     assumption <- NULL
     if (identical(x$method, "MML")) {
         cat(sprintf("  Population SD = %.4f | EAP Reliability = %.4f\n", x$population$sigma, x$population$eap_reliability))
@@ -3613,6 +3714,7 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
         facets <- object$encoding$base_facets
         out$zero_main_effects <- facets[object$encoding$facet_dummy[seq_along(facets)] == 1L]
     }
+    if (!is.null(object$error)) out$error <- object$error
     if (!is.null(facet_contrasts))
         out$contrasts <- mfrm_contrasts(object, facet_contrasts, contrast_facet, level = conf.level,
                                         se_type = se_type, response_id = response_id)
@@ -3629,6 +3731,7 @@ print.summary.mfrm_fit <- function(x, ...) {
         cat("Main effects fixed at zero:", paste(x$zero_main_effects, collapse = ", "), "\n")
     cat("Converged:", o$Converged, "| Inference:", x$readiness$status,
         paste(x$readiness$reason_codes, collapse = ", "), "\n")
+    if (!is.null(x$error)) cat("Error:", x$error, "\n")
     if (!is.null(x$quadrature)) cat("Quadrature:", x$quadrature, "\n")
     if (length(x$inference_scope)) cat("Note:", x$inference_scope, "\n")
     if (!is.null(x$population$fixed_assumption)) cat("Note:", x$population$fixed_assumption$note, "\n")

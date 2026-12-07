@@ -81,7 +81,7 @@ mfrm_batch_fit(
   \item{facet_prior_sd}{Optional prior SD for \code{facet_shrinkage}.}
 }
 \value{
-A list of \code{mfrm_fit} objects (when \code{return_fits = TRUE}) or a \code{data.frame} of replication convergence, iteration counts, and log-likelihoods (when \code{return_fits = FALSE}), with elapsed time on the full list. The compact frame includes \code{RetainedRows}, \code{OmittedRows}, \code{RepeatedRows} and an attribute \code{"row_events"} containing one field-level event table per replicate.
+A list of \code{mfrm_fit} objects (when \code{return_fits = TRUE}) or a \code{data.frame} of replication convergence, iteration counts, log-likelihoods, and any per-replicate \code{Error} messages (when \code{return_fits = FALSE}), with elapsed time on the full list. Replicate-level solver or likelihood-boundary failures do not abort successful replicates; their indices and messages are recorded in \code{attr(result, "errors")}. The compact frame includes \code{RetainedRows}, \code{OmittedRows}, \code{RepeatedRows} and an attribute \code{"row_events"} containing one field-level event table per replicate.
 }
 \details{
 The same rubric and anchor checks apply as in \code{\link{fit_mfrm}}.

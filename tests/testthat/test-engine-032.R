@@ -52,9 +52,28 @@ test_that("Jeffreys JML requires panel links or anchors that identify the joint 
       expect_true(all(is.finite(vcov(identified, component = "facets", facet = "Rater"))))
     }
   }
-  expect_error(mfrm_batch_fit(list(bridged, panels), "Person", facets, "Score",
-                              method = "JML_jeffreys", threads = 2L),
-               "joint information is numerically singular")
+  ref_bridged <- fit(bridged, "RSM")
+  for (th in 1:2) {
+    expect_warning(
+      bf_j <- mfrm_batch_fit(list(bridged, panels, bridged), "Person", facets, "Score",
+                             method = "JML_jeffreys", threads = th),
+      "replicate 2.*joint information is numerically singular"
+    )
+    expect_identical(vapply(bf_j, function(z) z$converged, logical(1)), c(TRUE, FALSE, TRUE))
+    expect_equal(bf_j[[1L]]$facets$Estimate, ref_bridged$facets$Estimate, tolerance = 1e-10)
+    expect_equal(bf_j[[3L]]$facets$Estimate, ref_bridged$facets$Estimate, tolerance = 1e-10)
+    expect_identical(attr(bf_j, "errors")$Replicate, 2L)
+    expect_match(attr(bf_j, "errors")$Error, "joint information is numerically singular")
+    expect_false(summary(bf_j[[2L]])$readiness$ready)
+  }
+  expect_warning(
+    bf_j_compact <- mfrm_batch_fit(list(bridged, panels, bridged), "Person", facets, "Score",
+                                   method = "JML_jeffreys", threads = 2L, return_fits = FALSE),
+    "replicate 2.*joint information is numerically singular"
+  )
+  expect_identical(bf_j_compact$Converged, c(TRUE, FALSE, TRUE))
+  expect_true(is.na(bf_j_compact$Error[1L]) && is.na(bf_j_compact$Error[3L]))
+  expect_match(bf_j_compact$Error[2L], "joint information is numerically singular")
 
   # A binary rubric with every facet fixed has a valid empty structural block.
   panels$Score <- (panels$Person + panels$Rater + panels$Criterion) %% 2L

@@ -167,7 +167,7 @@
     "h1{border-bottom:2px solid #cbd5e1;padding-bottom:0.4rem;}",
     "h2{border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem;}",
     "table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:0.92rem;}",
-    "th,td{border:1px solid #cbd5e1;padding:0.42rem 0.6rem;text-align:left;}",
+    "th,td{border:1px solid #cbd5e1;padding:0.42rem 0.6rem;text-align:left;overflow-wrap:anywhere;}",
     "th{background:#f8fafc;font-weight:600;}",
     "code{background:#f1f5f9;padding:0.1rem 0.3rem;border-radius:3px;font-size:0.88em;}",
     "blockquote{border-left:4px solid #0072B2;background:#f8fafc;margin:1rem 0;padding:0.6rem 1rem;color:#334155;}",
@@ -244,7 +244,8 @@ format_mfrm_table <- function(x,
                               digits = 3L, se_type = c("model", "real", "sandwich"), conf.level = 0.95, nested = FALSE) {
   non_model_classes <- c("mfrm_fit", "tidymfrm", "mfrm_gtheory", "mfrm_diagnostics", "mfrm_bias",
                          "mfrm_dff", "mfrm_fair_average", "mfrm_comparison", "mfrm_drift",
-                         "mfrm_multivariate_d_study", "mfrm_multivariate_d_comparison", "data.frame")
+                         "mfrm_multivariate_d_study", "mfrm_multivariate_d_comparison",
+                         "mfrm_plan_comparison", "data.frame")
   models <- is.list(x) && !inherits(x, non_model_classes)
   comp_missing <- missing(component)
   if (comp_missing) {
@@ -255,7 +256,7 @@ format_mfrm_table <- function(x,
       if (inherits(x, "mfrm_dff")) "dff" else
       if (inherits(x, "mfrm_gtheory")) "g_study" else
       if (inherits(x, "mfrm_drift")) "drift" else
-      if (inherits(x, "mfrm_comparison")) "comparison" else "raters"
+      if (inherits(x, c("mfrm_comparison", "mfrm_plan_comparison"))) "comparison" else "raters"
   } else {
     component <- match.arg(component)
   }
@@ -324,6 +325,9 @@ format_mfrm_table <- function(x,
     df <- x$coefficients
   } else if (inherits(x, "mfrm_multivariate_d_comparison")) {
     df <- x$comparisons
+  } else if (inherits(x, "mfrm_plan_comparison")) {
+    caption <- "Observed-score D-Study and latent-scale precision comparison"
+    df <- x$comparison
   } else if (inherits(x, "mfrm_drift")) {
     df <- as.data.frame(x, component = if (component == "glance") "summary" else "severity")
   } else if (inherits(x, "tidymfrm")) {
@@ -437,7 +441,12 @@ format_mfrm_table <- function(x,
 #' rating counts and the availability of rater screening. In the unexpected
 #' ratings table, `InputRow` is the one-based row of the supplied data frame.
 #'
-#' @param x A `tidymfrm` workflow object from [mfrm_analysis()] or [mfrm_workflow()].
+#' Scoring batches report WLE, conditional SE, status, rating row events and a
+#' reproducibility manifest. For these reports, supply format, file, title or digits.
+#' Workflow reports include the calibration manifest when the fit recorded one.
+#'
+#' @param x A workflow from [mfrm_analysis()] or [mfrm_workflow()], or a
+#'   fixed-calibration scoring batch from [score_mfrm_bundle()].
 #' @param format Output format: `"markdown"` (default), `"html"`, or `"docx"`
 #'   (requires optional `officer` package in `Suggests`).
 #' @param file Optional file path (use `tempfile(tmpdir = tempdir(), ...)` in
@@ -461,6 +470,9 @@ format_mfrm_table <- function(x,
 #' @param se_type Optional calibration interval tables using model, real or sandwich SE.
 #'   Real SE covers facets. Model and MML sandwich SE also cover steps and slopes.
 #'   A focused report shows the requested rater's location interval.
+#' @param contrast_se_type Optional covariance basis (`"model"` or `"sandwich"`) for
+#'   `facet_contrasts`. Defaults to `"sandwich"` when `se_type = "sandwich"`, and
+#'   `"model"` otherwise (including when `se_type = "real"` is selected for individual elements).
 #' @param conf.level Confidence level for these parameter intervals. Supplying a
 #'   level alone selects model SE. Omit both arguments for the usual report.
 #' @return Character string containing the formatted Markdown/HTML report, or
@@ -489,7 +501,29 @@ render_mfrm_report <- function(x,
                                reference_plan = NULL,
                                fair_level = 0.95,
                                se_type = NULL, conf.level = 0.95, facet_contrasts = NULL,
-                               contrast_facet = NULL, response_id = NULL) {
+                               contrast_facet = NULL, response_id = NULL, contrast_se_type = NULL) {
+  if (inherits(x, "mfrm_scoring_batch")) {
+    if (!missing(rater) || !missing(criterion_facet) || !missing(reference_plan) ||
+        !missing(fair_level) || !missing(se_type) || !missing(conf.level) ||
+        !missing(include_rater_cards) || !missing(max_unexpected) ||
+        !missing(facet_contrasts) || !missing(contrast_facet) || !missing(response_id) ||
+        !missing(contrast_se_type))
+      stop("Scoring batch reports accept format, file, title and digits.", call. = FALSE)
+    if (!identical(.mfrm_sha256(x$scores), x$manifest[["scores_sha256"]]))
+      stop("Scores differ from the recorded SHA-256.", call. = FALSE)
+    if (missing(title)) title <- "Fixed-calibration scoring report"
+    cal_note <- if (!identical(x$manifest[["calibration_readiness"]], "ready")) {
+      reasons <- x$manifest[["calibration_readiness_reasons"]]
+      sprintf(" Calibration readiness is `%s`%s.", x$manifest[["calibration_readiness"]],
+              if (!is.na(reasons) && nzchar(reasons)) paste0(" (", reasons, ")") else "")
+    } else ""
+    note <- sprintf("%s of %s incoming ratings contributed to WLE scoring. SEs condition on calibration %s.%s",
+                    x$manifest[["scoring_retained_rows"]], x$manifest[["scoring_input_rows"]],
+                    .tidymfrm_md_code(x$manifest[["bundle_version"]]), cal_note)
+    tables <- list("Person scores (logits)" = x$scores, "Rating row events" = x$row_events,
+                   "Reproducibility manifest" = .mfrm_manifest_table(x$manifest))
+    return(.mfrm_render_table_report(note, tables, match.arg(format), file, title, digits))
+  }
   if (!inherits(x, "tidymfrm")) {
     stop("`x` must be a `tidymfrm` object created by `mfrm_analysis()` or `mfrm_workflow()`.", call. = FALSE)
   }
@@ -501,10 +535,17 @@ render_mfrm_report <- function(x,
       max_unexpected < 0 || max_unexpected != floor(max_unexpected)) {
     stop("max_unexpected must be a nonnegative integer.", call. = FALSE)
   }
+  basis <- if (!is.null(se_type)) match.arg(se_type, c("model", "real", "sandwich")) else "model"
+  contrast_basis <- if (!is.null(contrast_se_type)) {
+    match.arg(contrast_se_type, c("model", "sandwich"))
+  } else if (identical(basis, "sandwich")) {
+    "sandwich"
+  } else {
+    "model"
+  }
   intervals <- list()
   if (!is.null(se_type) || !missing(conf.level)) {
     if (is.null(x$fit)) stop("A fitted calibration is required to report parameter intervals.", call. = FALSE)
-    basis <- match.arg(se_type %||% "model", c("model", "real", "sandwich"))
     parts <- c("facets", if (is.null(rater) && basis != "real") c("steps", if (NROW(x$fit$slopes)) "slopes"))
     for (part in parts) {
       table <- .mfrm_labeled_parameter_table(x$fit, part, basis, conf.level)
@@ -514,7 +555,9 @@ render_mfrm_report <- function(x,
       intervals[[heading]] <- table
     }
   }
+  manifest <- .mfrm_manifest_table(x$fit$provenance$manifest)
   if (!is.null(rater)) {
+    intervals[["Reproducibility manifest"]] <- manifest
     if (!is.null(reference_plan)) {
       stop("Supply reference_plan to the assessment report. Use the rater card for the fitted rater's Fair(M).", call. = FALSE)
     }
@@ -528,7 +571,7 @@ render_mfrm_report <- function(x,
   if (!is.null(facet_contrasts) && is.null(x$fit)) stop("Fit the measurement model before requesting contrasts.", call. = FALSE)
   fit_summary <- if (!is.null(x$fit)) summary(x$fit, facet_contrasts = facet_contrasts,
     contrast_facet = contrast_facet %||% x$spec$rater_facet, response_id = response_id,
-    conf.level = conf.level, se_type = se_type %||% "model")
+    conf.level = conf.level, se_type = contrast_basis)
   readiness <- fit_summary$readiness
   model_label <- if (!is.null(fit_summary)) .tidymfrm_model_label(x$fit, fit_summary)
   calibration <- if (is.null(readiness)) {
@@ -590,8 +633,19 @@ render_mfrm_report <- function(x,
   slope_columns <- c("Facet", "Level", "Estimate", "ModelSE", "SandwichSE", "Formula")
   metadata <- .mfrm_report_metadata(x)
   report_tables <- .mfrm_report_tables(x, reference_plan, fair_level)
-  if (!is.null(fit_summary$contrasts)) report_tables <- c(report_tables, .mfrm_contrast_tables(fit_summary$contrasts))
+  if (!is.null(fit_summary$contrasts)) {
+    ct_tables <- .mfrm_contrast_tables(fit_summary$contrasts)
+    ct_basis <- fit_summary$contrasts$design$CovarianceBasis[1L]
+    names(ct_tables)[names(ct_tables) == "Main facet contrasts"] <-
+      sprintf("Main facet contrasts (%s covariance)", ct_basis)
+    names(ct_tables)[names(ct_tables) == "Contrast covariance"] <-
+      sprintf("Contrast covariance (%s)", ct_basis)
+    report_tables <- c(report_tables, ct_tables)
+  }
   notes <- c(metadata$notes,
+    if (length(intervals) && !is.null(fit_summary$contrasts))
+      sprintf("Individual parameter intervals use %s; signed facet contrasts use %s covariance.",
+              .mfrm_se_label(x$fit, "facets", basis), fit_summary$contrasts$design$CovarianceBasis[1L]),
     if (NROW(report_tables[["Separation, strata, and fixed-effect homogeneity"]]))
       "Homogeneity uses diagonal ModelSE variances. Read its nominal p-value as a screen, particularly for EAP or constrained measures.",
     if (NROW(report_tables[["Expected agreement and model-based kappa"]]))
@@ -616,6 +670,7 @@ render_mfrm_report <- function(x,
     as.data.frame(table(Usage = dg$dff_row_usage$Usage), responseName = "Ratings", stringsAsFactors = FALSE)
   details <- c(list("Calibration methods" = metadata$calibration), intervals, report_tables, list(
     "GMFRM Discrimination Parameters" = x$fit$slopes[, slope_columns, drop = FALSE],
+    "Reproducibility manifest" = manifest,
     "Calibration input row events" = event_counts,
     "DFF rating selection" = dff_counts,
     "Dynamic Markov Rater Drift Summary" = if (!is.null(x[["drift"]])) as.data.frame(x[["drift"]], component = "severity"),

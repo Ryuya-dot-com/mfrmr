@@ -3443,10 +3443,97 @@ inline std::vector<FastFitOutput> run_fast_batch(int R, int n_threads, Fit fit) 
   return results;
 }
 
+inline void init_failed_diag(ElementDiagTable& d, size_t n, const std::vector<double>* obs_counts = nullptr) {
+  d.obs_n = obs_counts ? *obs_counts : std::vector<double>(n, kNaN);
+  d.obs_score.assign(n, kNaN);
+  d.exp_score.assign(n, kNaN);
+  d.cond_info.assign(n, kNaN);
+  d.infit_mnsq.assign(n, kNaN);
+  d.infit_zstd.assign(n, kNaN);
+  d.outfit_mnsq.assign(n, kNaN);
+  d.outfit_zstd.assign(n, kNaN);
+  d.post_infit_mnsq.assign(n, kNaN);
+  d.post_infit_zstd.assign(n, kNaN);
+  d.post_outfit_mnsq.assign(n, kNaN);
+  d.post_outfit_zstd.assign(n, kNaN);
+  d.fair_m.assign(n, kNaN);
+  d.fair_z.assign(n, kNaN);
+}
+
+inline FastFitOutput make_failed_fit_output(FastDesignSpec& spec, const std::string& err_msg) {
+  if (spec.p_row_ptr.empty()) spec.build_person_csr();
+  FastFitOutput out;
+  out.error = err_msg;
+  out.connectivity = check_connectivity(spec);
+  StructuralMap smap = StructuralMap::build(spec);
+  const size_t P = static_cast<size_t>(spec.n_person);
+  const size_t F = static_cast<size_t>(spec.n_facets);
+  const size_t G = static_cast<size_t>(spec.n_step_groups);
+  const size_t C = static_cast<size_t>(spec.n_cat);
+  const size_t K = C > 0 ? C - 1 : 0;
+  const size_t n_xi = static_cast<size_t>(smap.n_xi);
+  const size_t d_pop = spec.pop_mode == 1 ? static_cast<size_t>(spec.pop_dim) : 0;
+  const size_t n_xi_tot = n_xi + d_pop + (spec.pop_mode == 1 && !spec.fix_pop_sd ? 1 : 0);
+  out.n_free_par = static_cast<int>(n_xi_tot);
+  out.person_est.assign(P, kNaN);
+  out.person_se.assign(P, kNaN);
+  out.person_real_se.assign(P, kNaN);
+  out.person_cond_se.assign(P, kNaN);
+  out.person_wle.assign(P, kNaN);
+  out.person_wle_se.assign(P, kNaN);
+  out.person_wle_status.assign(P, 3);
+  init_failed_diag(out.person_diag, P, &out.connectivity.person_obs_count);
+  out.facet_est.resize(F);
+  out.facet_se.resize(F);
+  out.facet_real_se.resize(F);
+  out.facet_joint_se.resize(F);
+  out.facet_cov_model.resize(F);
+  out.facet_cov_sandwich.resize(F);
+  out.facet_diag.resize(F);
+  for (size_t f = 0; f < F; ++f) {
+    size_t Lf = static_cast<size_t>(spec.facet_n_levels[f]);
+    out.facet_est[f].assign(Lf, kNaN);
+    out.facet_se[f].assign(Lf, kNaN);
+    out.facet_real_se[f].assign(Lf, kNaN);
+    out.facet_joint_se[f].assign(Lf, kNaN);
+    out.facet_cov_model[f].assign(Lf * Lf, kNaN);
+    out.facet_cov_sandwich[f].assign(Lf * Lf, kNaN);
+    std::vector<double> f_cnt(Lf, 0.0);
+    for (int i = 0; i < spec.n_obs; ++i) {
+      double w = spec.weight[static_cast<size_t>(i)];
+      if (w > 0.0) f_cnt[static_cast<size_t>(spec.facet_flat[static_cast<size_t>(i) * F + f])] += w;
+    }
+    init_failed_diag(out.facet_diag[f], Lf, &f_cnt);
+  }
+  out.step_est.assign(G * K, kNaN);
+  out.step_se.assign(G * K, kNaN);
+  out.step_cov_model.assign((G * K) * (G * K), kNaN);
+  out.step_cov_sandwich.assign((G * K) * (G * K), kNaN);
+  out.step_cum.assign(G * C, kNaN);
+  out.xi_est.assign(n_xi_tot, kNaN);
+  out.xi_cov_model.assign(n_xi_tot * n_xi_tot, kNaN);
+  out.xi_cov_sandwich.assign(n_xi_tot * n_xi_tot, kNaN);
+  if (spec.pop_mode == 1) {
+    out.pop_beta.assign(d_pop, kNaN);
+    out.pop_se_model.assign(d_pop + 1, kNaN);
+    out.pop_se_sandwich.assign(d_pop + 1, kNaN);
+  }
+  out.pop_sigma = kNaN;
+  return out;
+}
+
 inline std::vector<FastFitOutput> run_fast_batch_parallel(
     std::vector<FastDesignSpec>& specs, const FastControl& ctrl, int n_threads = 1) {
   return run_fast_batch(static_cast<int>(specs.size()), n_threads, [&](int r) {
-    return run_fast_fit(specs[static_cast<size_t>(r)], ctrl);
+    auto& sp = specs[static_cast<size_t>(r)];
+    if (!sp.pre_error.empty()) return make_failed_fit_output(sp, sp.pre_error);
+    try {
+      return run_fast_fit(sp, ctrl);
+    } catch (const std::exception& e) {
+      return make_failed_fit_output(sp, e.what());
+    } catch (...) {
+      return make_failed_fit_output(sp, "Unknown C++ solver exception.");
+    }
   });
 }
 
