@@ -2,6 +2,8 @@
 
 Can a shared effect for one rater's scores on one person recover a severity difference that the ordinary rating-scale model attenuates? In this small paired pilot, the mean estimated difference moved closer to the generating value of 0.8 logit under strong local dependence. With few people linking the raters, the size of the local variance was much harder to recover.
 
+The [one- and two-stage RSM and PCM study](hierarchical/README.md) covers the package functions for scoring an independent cohort and predicting a held-out block. The pilot below documents the earlier one-stage prototype.
+
 ## Model and design
 
 The development function `fit_testlet_rsm()` fits one ability per person, one independent normal effect per person and block, additive fixed facets and common rating-scale steps. It freely estimates the two variances. In this pilot the block is the rater within the person. The fixed rater effect describes severity across people. For criteria sharing an essay across assessors, the block identifier would be the essay instead. The pilot uses observed ratings with consecutive categories and one block per rating.

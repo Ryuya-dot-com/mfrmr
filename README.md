@@ -59,6 +59,7 @@ intervals.
 | How do I score people and review unexpected ratings? | Run `vignette("mfrmr-workflow", package = "mfrmr")` for a worked analysis. |
 | Would more raters or more criteria improve reliability? | Run `vignette("mfrmr-gtheory", package = "mfrmr")` to compare rating plans. |
 | Which model fits my rubric? | Open `?fit_mfrm` for shared or criterion-specific category steps and for models where discrimination varies by facet. |
+| Several criterion scores come from the same performance. How should I score a new person? | Open `?fit_mfrm_testlet` for shared performance effects, conditional intervals and prediction of a held-out block of ratings. |
 
 For an example of reviewing a rater's scores alongside the original ratings,
 see the [assessment guide](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html).
@@ -68,6 +69,13 @@ estimate the mean and SD of examinee ability. To reproduce the earlier
 population assumption, set `population_sd = 1` and omit `population_formula`.
 Refit saved analyses from the original ratings to use the new calibration.
 [Migration notes](https://ryuya-dot-com.github.io/mfrmr/news/index.html)
+
+**Upgrading from 0.4.0?** For an ordinary JML fit, inspect the status of each
+requested rater or panel contrast. Some sparsely linked panels have no finite
+severity difference. `mfrm_contrasts()` reports the reason and the overlap for
+each comparison. To score a second cohort on an existing calibration, see
+`?mfrm_calibration_bundle`. To compare the precision and workload of two
+rating plans, see `?mfrm_plan_comparison`.
 
 For a citation, run `citation("mfrmr")`. The package benefited from
 methodological input from Atsushi Mizumoto and Taichi Yamashita.

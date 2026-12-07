@@ -1,6 +1,6 @@
 # mfrmr 0.4.1
 
-Unreleased.
+Released December 8, 2026.
 
 - `fit_mfrm_testlet()` and `mfrm_testlet_batch_fit()` estimate 1-stage
   (`Person -> Block`, such as within-performance rater halo or essay dependence)
