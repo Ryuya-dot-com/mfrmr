@@ -74,7 +74,7 @@ Released December 4, 2026.
 
 ## mfrmr 0.4.1
 
-Unreleased.
+Released December 8, 2026.
 
 - [`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
   and
@@ -88,7 +88,10 @@ Unreleased.
   [`mfrm_contrasts()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
   support, testlet-marginalized `FairM` intervals, and held-out block
   log-predictive scoring via
-  [`predict()`](https://rdrr.io/r/stats/predict.html).
+  [`predict()`](https://rdrr.io/r/stats/predict.html). Model comparisons
+  check the retained rating values, assignments, category bounds and
+  weights. The likelihood-ratio table gives the reason when a chi-square
+  p-value is unavailable.
 
 - [`mfrm_plan_comparison()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_plan_comparison.md)
   places conditional latent-scale test information, standard error, and

@@ -127,10 +127,15 @@
 <td>Which model fits my rubric?</td>
 <td>Open <code><a href="reference/fit_mfrm.html">?fit_mfrm</a></code> for shared or criterion-specific category steps and for models where discrimination varies by facet.</td>
 </tr>
+<tr>
+<td>Several criterion scores come from the same performance. How should I score a new person?</td>
+<td>Open <code><a href="reference/fit_mfrm_testlet.html">?fit_mfrm_testlet</a></code> for shared performance effects, conditional intervals and prediction of a held-out block of ratings.</td>
+</tr>
 </tbody>
 </table>
 <p>For an example of reviewing a rater’s scores alongside the original ratings, see the <a href="https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html">assessment guide</a>.</p>
 <p><strong>Upgrading from 0.3.2?</strong> RSM and PCM fits by marginal maximum likelihood now estimate the mean and SD of examinee ability. To reproduce the earlier population assumption, set <code>population_sd = 1</code> and omit <code>population_formula</code>. Refit saved analyses from the original ratings to use the new calibration. <a href="https://ryuya-dot-com.github.io/mfrmr/news/index.html">Migration notes</a></p>
+<p><strong>Upgrading from 0.4.0?</strong> For an ordinary JML fit, inspect the status of each requested rater or panel contrast. Some sparsely linked panels have no finite severity difference. <code><a href="reference/mfrm_contrasts.html">mfrm_contrasts()</a></code> reports the reason and the overlap for each comparison. To score a second cohort on an existing calibration, see <code><a href="reference/mfrm_calibration_bundle.html">?mfrm_calibration_bundle</a></code>. To compare the precision and workload of two rating plans, see <code><a href="reference/mfrm_plan_comparison.html">?mfrm_plan_comparison</a></code>.</p>
 <p>For a citation, run <code>citation("mfrmr")</code>. The package benefited from methodological input from Atsushi Mizumoto and Taichi Yamashita.</p>
 </div>
 </div>

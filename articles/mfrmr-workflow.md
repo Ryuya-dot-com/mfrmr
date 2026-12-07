@@ -198,7 +198,7 @@ fit_rsm <- fit_mfrm(
 print(fit_rsm)
 #> Many-Facet Measurement Fit [MML / RSM | Score: WLE]
 #>   Ratings: 768 | Persons: 48 | Free par: 8 | Connected: YES (1 subset)
-#>   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0400 s) | LogLik = -900.0289 | AIC = 1816.06
+#>   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0460 s) | LogLik = -900.0289 | AIC = 1816.06
 #>   Inference: ready  
 #>   Population SD = 1.0000 | EAP Reliability = 0.8980
 #>   Quadrature: 31 -> 127 nodes (auto stability check; use control = list(mml_integration = 'fixed') to hold 31) 
@@ -375,6 +375,69 @@ fitted mean. With sparse categories or very little variation among
 people, the ratings can carry little information about that spread.
 Review the readiness reasons and interval width when interpreting a
 small estimated SD.
+
+### Several criterion scores come from the same performance
+
+Suppose judges score each essay on four criteria. A fixed rater effect
+measures how severely a judge scores across essays. A shared impression
+of one essay can also move all four marks together. Counting four such
+marks as four independent observations can make a person’s interval too
+narrow.
+
+Use the ID that distinguishes the repeated performances in the data. If
+a judge scores one performance per person and assigns multiple criterion
+marks, a one-stage model can use `testlet = "Rater"`. If people complete
+multiple tasks and multiple judges score each task on several criteria,
+use `testlet = c("Task", "Rater")` to distinguish the shared task effect
+from a judge’s impression within that task. A single essay per examinee
+provides no replication for separating a person’s stable ability from an
+essay effect.
+
+``` r
+
+fit <- fit_mfrm_testlet(ratings, person = "Person", testlet = "Rater",
+                        facets = c("Rater", "Criterion"), score = "Score",
+                        model = "RSM")
+fit$variance_components
+fit$readiness
+# Example input for a new person assessed on two criteria by a known judge.
+new_ratings <- data.frame(Person = "new-01", Rater = "R01",
+                          Criterion = c("Content", "Organization"), Score = c(2, 1))
+predict(fit, newdata = new_ratings, type = "person")
+predict(fit, newdata = new_ratings, type = "fair_score")
+```
+
+The first prediction gives the person’s ability in logits. The second
+maps the person’s posterior uncertainty onto the rubric’s expected-score
+scale. It conditions on the calibration and averages over the random
+effect for a new block. Prediction of the marks a judge will actually
+assign is a different question. To evaluate that question for new
+people, reserve a whole judge or task. Use `type = "log_predictive"` on
+all their ratings and again on their observed ratings alone. Match
+people by ID and subtract the second log probability from the first to
+score the held-out block conditional on what was observed. Before
+reporting intervals, inspect `fit$readiness` and the status of each
+requested contrast or variance.
+
+For example, in 200 simulated four-judge RSM calibrations, the shared
+judge-within-person variance was 0.31 logit². Three judges scored each
+new person on four criteria. Both models returned an interval for all
+24,000 new people. The additive 95% interval covered the generating
+ability for 84.4% of them, with a mean width of 1.30 logits. The
+one-stage interval covered 94.3%, with a mean width of 1.74 logits.
+Ability point RMSE changed from 0.460 to 0.457 logit. In this design the
+main consequence for a score report was the uncertainty attached to the
+person’s score.
+
+In a second design with three tasks and two judges per task, both a task
+effect and a judge-within-task impression affected the criterion marks.
+Using two observed tasks to score new people, ability coverage across
+all 18,000 new people per rubric model was about 69% to 70% for additive
+MML, 90% to 91% with a task-only effect, and 94% to 95% with both
+effects. When both true local variances were zero, additive MML covered
+about 95%. Estimating extra effects sometimes withheld the whole new
+cohort’s scores. Count all planned people as well as those who received
+intervals when evaluating a scoring procedure.
 
 ## 2. High-Speed Batch Replications
 

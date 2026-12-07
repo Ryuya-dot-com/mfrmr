@@ -57,7 +57,9 @@
 <span>  fixed_testlet_variance <span class="op">=</span> <span class="cn">NULL</span>, quad_points <span class="op">=</span> <span class="fl">31L</span>,</span>
 <span>  inner_quad_points <span class="op">=</span> <span class="fl">15L</span>, leaf_quad_points <span class="op">=</span> <span class="va">inner_quad_points</span>,</span>
 <span>  verify_quadrature <span class="op">=</span> <span class="cn">TRUE</span>, maxit <span class="op">=</span> <span class="fl">300L</span>, reltol <span class="op">=</span> <span class="fl">1e-08</span>,</span>
-<span>  missing <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"omit"</span>, <span class="st">"fail"</span><span class="op">)</span><span class="op">)</span></span>
+<span>  missing <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"omit"</span>, <span class="st">"fail"</span><span class="op">)</span>,</span>
+<span>  on_unmatched_anchor <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"error"</span>, <span class="st">"warn"</span><span class="op">)</span>,</span>
+<span>  repeated_ratings <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"review"</span>, <span class="st">"independent"</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu">mfrm_testlet_batch_fit</span><span class="op">(</span></span>
 <span>  <span class="va">data</span>, <span class="va">score_matrix</span>, person <span class="op">=</span> <span class="st">"Person"</span>, testlet <span class="op">=</span> <span class="cn">NULL</span>,</span>
@@ -67,7 +69,12 @@
 <span>  fixed_person_variance <span class="op">=</span> <span class="cn">NULL</span>, fixed_testlet_variance <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  quad_points <span class="op">=</span> <span class="fl">21L</span>, inner_quad_points <span class="op">=</span> <span class="fl">15L</span>,</span>
 <span>  leaf_quad_points <span class="op">=</span> <span class="va">inner_quad_points</span>, verify_quadrature <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  maxit <span class="op">=</span> <span class="fl">250L</span>, reltol <span class="op">=</span> <span class="fl">1e-07</span><span class="op">)</span></span>
+<span>  maxit <span class="op">=</span> <span class="fl">250L</span>, reltol <span class="op">=</span> <span class="fl">1e-07</span>,</span>
+<span>  on_unmatched_anchor <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"error"</span>, <span class="st">"warn"</span><span class="op">)</span>,</span>
+<span>  repeated_ratings <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"review"</span>, <span class="st">"independent"</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># S3 method for class 'mfrm_testlet'</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova</a></span><span class="op">(</span><span class="va">object</span>, <span class="va">...</span>, nested <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'mfrm_testlet'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span></span>
@@ -160,6 +167,12 @@
   <dt id="arg-missing">missing<a class="anchor" aria-label="anchor" href="#arg-missing"></a></dt>
 <dd><p><code>"omit"</code> (default) drops incomplete rows; <code>"fail"</code> raises an error.</p></dd>
 
+  <dt id="arg-on-unmatched-anchor">on_unmatched_anchor<a class="anchor" aria-label="anchor" href="#arg-on-unmatched-anchor"></a></dt>
+<dd><p><code>"error"</code> (default) rejects anchor rows whose levels are absent from retained ratings; <code>"warn"</code> warns and withholds inference.</p></dd>
+
+  <dt id="arg-repeated-ratings">repeated_ratings<a class="anchor" aria-label="anchor" href="#arg-repeated-ratings"></a></dt>
+<dd><p><code>"review"</code> (default) flags duplicate rating cells across <code>(person, testlet, facets)</code> for review and withholds inference; <code>"independent"</code> declares them independent repeat occasions.</p></dd>
+
   <dt id="arg-object-x">object, x<a class="anchor" aria-label="anchor" href="#arg-object-x"></a></dt>
 <dd><p>A fitted <code>"mfrm_testlet"</code> object.</p></dd>
 
@@ -167,7 +180,7 @@
 <dd><p>Optional <code>data.frame</code> of new or held-out ratings scored against frozen fixed calibration parameters.</p></dd>
 
   <dt id="arg-type">type<a class="anchor" aria-label="anchor" href="#arg-type"></a></dt>
-<dd><p>For <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code>: <code>"fair_score"</code> returns testlet-marginalized expected rubric scores on a common reference plan, <code>"person"</code> returns examinee EAP scores and posterior standard deviations, and <code>"log_predictive"</code> evaluates held-out block log-predictive scores on <code>newdata</code>. For <code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef()</a></code>: selects <code>"all"</code>, <code>"facets"</code>, <code>"steps"</code>, <code>"variance"</code>, or <code>"person"</code>.</p></dd>
+<dd><p>For <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code>: <code>"fair_score"</code> returns testlet-marginalized expected rubric scores and conditional posterior intervals on a common reference plan (for fitted examinees or <code>newdata</code>), <code>"person"</code> returns examinee EAP scores and posterior standard deviations, and <code>"log_predictive"</code> evaluates exact conditional marginal log-predictive scores \(\log p(y_{\mathrm{new}} \mid y_{\mathrm{obs}}, \hat{\psi})\) on <code>newdata</code>. For <code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef()</a></code>: selects <code>"all"</code>, <code>"facets"</code>, <code>"steps"</code>, <code>"variance"</code>, or <code>"person"</code>.</p></dd>
 
   <dt id="arg-reference-plan">reference_plan<a class="anchor" aria-label="anchor" href="#arg-reference-plan"></a></dt>
 <dd><p>Optional <code>data.frame</code> specifying fixed-facet combinations (and optional <code>Weight</code>) for <code>type = "fair_score"</code>; <code>NULL</code> evaluates at the centered reference origin.</p></dd>
@@ -190,13 +203,16 @@
   <dt id="arg-component">component<a class="anchor" aria-label="anchor" href="#arg-component"></a></dt>
 <dd><p>Table extracted by <code><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame()</a></code>: <code>"facets"</code>, <code>"variance"</code>, <code>"person"</code>, or <code>"steps"</code>.</p></dd>
 
+  <dt id="arg-nested">nested<a class="anchor" aria-label="anchor" href="#arg-nested"></a></dt>
+<dd><p>Request a likelihood-ratio test when the nesting and regularity of the two fits can be established.</p></dd>
+
   <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
 <dd><p>Additional method arguments.</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p><code>fit_mfrm_testlet()</code> returns an S3 object of class <code>"mfrm_testlet"</code> containing calibrated <code>facets</code>, <code>steps</code>, <code>variance_components</code>, <code>person</code> EAP and testlet-marginalized <code>FairM</code> intervals, observed-information and person-clustered sandwich covariances, and numerical readiness checks (<code>readiness$ready</code>). <code><a href="mfrm_contrasts.html">mfrm_contrasts()</a></code> accepts <code>"mfrm_testlet"</code> objects directly for de-attenuated signed facet comparisons. <code>mfrm_testlet_batch_fit()</code> returns a list of <code>"mfrm_testlet"</code> objects.</p>
+    <p><code>fit_mfrm_testlet()</code> returns an S3 object of class <code>"mfrm_testlet"</code> containing calibrated <code>facets</code>, <code>steps</code>, <code>variance_components</code>, <code>person</code> EAP and testlet-marginalized <code>FairM</code> intervals, observed-information and person-clustered sandwich covariances, design connectivity and step-support audits, and numerical readiness checks (<code>readiness$ready</code>). <code><a href="mfrm_contrasts.html">mfrm_contrasts()</a></code> accepts <code>"mfrm_testlet"</code> objects directly for signed facet comparisons under the fitted testlet model. <code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> compares fits on the same retained persons, ratings, assignments, category ranges and weights. The comparison can include an additive <code>"MML"</code> fit. A chi-square \(p\)-value requires nested hierarchical fits with verified restrictions and interior free variances. Testing a variance fixed at zero places the null on the boundary (Self &amp; Liang, 1987). The <code>LRTBasis</code> column records the reason when a \(p\)-value is withheld. <code>mfrm_testlet_batch_fit()</code> returns a list of <code>"mfrm_testlet"</code> objects.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -237,12 +253,12 @@
 <span class="r-out co"><span class="r-pr">#&gt;</span>  Criterion     Language    0.093 0.082 -0.069  0.254            0.95  model</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  Criterion Organization    0.066 0.082 -0.095  0.227            0.95  model</span>
 <span class="r-in"><span><span class="fu"><a href="mfrm_contrasts.html">mfrm_contrasts</a></span><span class="op">(</span><span class="va">fit_t</span>, <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>r1_vs_r2 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>R01 <span class="op">=</span> <span class="fl">1</span>, R02 <span class="op">=</span> <span class="op">-</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span>, facet <span class="op">=</span> <span class="st">"Rater"</span><span class="op">)</span><span class="op">$</span><span class="va">estimates</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   Study Facet Contrast  Estimate        SE     Lower     Upper Level   Interval</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1  &lt;NA&gt; Rater r1_vs_r2 0.1272881 0.1409807 -0.149029 0.4036051  0.95 model Wald</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    Unit FacetSign     PositiveLocation   Status MatchedBlocks MatchedWithRepeat</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 logit        -1 harder / more severe provided           192                 0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   SharedPersons SharedResponses JMLInformativeSharedPersons</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1            48              NA                          NA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Study Facet Contrast  Estimate        SE      Lower     Upper Level</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1  &lt;NA&gt; Rater r1_vs_r2 0.1272881 0.1409806 -0.1490288 0.4036051  0.95</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Interval  Unit FacetSign     PositiveLocation   Status MatchedBlocks</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 model Wald logit        -1 harder / more severe provided           192</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   MatchedWithRepeat SharedPersons SharedResponses JMLInformativeSharedPersons</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                 0            48              NA                          NA</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                                             LinkBasis</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1 testlet population model and observed rating design</span>
 </code></pre></div>

@@ -32,6 +32,36 @@ comparison](https://ryuya-dot-com.github.io/mfrmr/man/mfrm_plan_comparison.Rd)
 · [Fixed-calibration
 scoring](https://ryuya-dot-com.github.io/mfrmr/man/mfrm_calibration_bundle.Rd)
 
+When several criterion marks share an essay, rating occasion, or nested
+performance hierarchy,
+[`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+and
+[`mfrm_testlet_batch_fit()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+estimate 1-stage (`Person -> Block`, such as within-performance rater
+halo or essay dependence) and 2-stage hierarchical
+(`Person -> Block1 -> Block2`, such as `Person -> Task -> Rater`)
+random-testlet `RSM` and `PCM` models by dimension-reduced marginal
+maximum likelihood. They report observed-information and
+person-clustered sandwich covariances, signed facet contrasts via
+[`mfrm_contrasts()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md),
+testlet-marginalized `FairM` intervals, examinee posterior intervals,
+and held-out block log-predictive scores via
+[`predict()`](https://rdrr.io/r/stats/predict.html).
+
+Separating examinee ability from block variation requires repeated
+blocks per person and repeated ratings within blocks. If each person
+provides only one essay, the data cannot separate stable ability from
+the effect of that essay. An additive model can still adjust scores for
+the observed fixed facets. The simulation compares both models on the
+same ratings for coverage of new examinees’ scores, estimation of rater
+severity and prediction of a further judge or task. [Hierarchical
+testlet
+calibration](https://ryuya-dot-com.github.io/mfrmr/man/fit_mfrm_testlet.Rd)
+· [Hierarchical RSM and PCM
+study](https://ryuya-dot-com.github.io/mfrmr/inst/validation/testlet-rsm/hierarchical/README.md)
+· [Essay prediction
+study](https://ryuya-dot-com.github.io/mfrmr/inst/validation/testlet-rsm/essay-study/README.md)
+
 ## Version 0.4.0
 
 The 0.4.0 source package and installation instructions are available
@@ -75,47 +105,37 @@ Compare flagged elements with the original ratings and the scoring
 assignment. [Assessment
 guide](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html)
 
-## After 0.4.0
+## After 0.4.1
 
-1.  **Start with a testlet RSM.** Several marks on one essay or
-    performance can move together. In a three-essay simulation,
-    modelling the shared effect improved prediction for a held-out essay
-    when dependence was appreciable. The gain was negligible at the
-    smaller variance, and ability point estimates showed no gain in
-    accuracy. Next check how often ability intervals cover the true
-    ability for newly scored people. [Essay
-    study](https://ryuya-dot-com.github.io/mfrmr/inst/validation/testlet-rsm/essay-study/README.md)
-2.  **Evaluate a testlet PCM when criteria use categories differently.**
-    It should recover the ordinary PCM at zero local variance and the
-    testlet RSM when the steps are shared. Assess the value of freeing
-    the steps on held-out performances.
-3.  **Consider GMFRM when a question requires rater discrimination.**
-    Determine whether slope estimates and local variance can be
-    distinguished under realistic rater assignments before offering
-    slope-based comparisons.
-
-**Paired speaking and interactional competence.** For the same number of
-ratings, which tells us more about a learner’s performance with a new
-partner: a second judge scoring the same conversation, or a second
-conversation with another partner? This question can be studied with
-unit slopes. If the intended score describes the pair, their jointly
-achieved performance matters in its own right. Modelling a session
-effect shared by both speakers requires linking their scores.
-
-Joint estimation of rubric domains is a separate question for 0.5.0 or
-later. Start with two prespecified domains and ask whether their scores
-add information beyond the total and whether they can be distinguished
-for a person rated by the same panel. [Haberman,
-2008](https://doi.org/10.3102/1076998607302636)
+1.  **Distinguish rater discrimination from local variance in GMFRM.**
+    Determine whether slope estimates and within-performance testlet
+    variance can be separated under realistic rater assignments before
+    offering slope-based comparisons under local dependence.
+2.  **Paired speaking and interactional competence.** For the same
+    number of ratings, which tells us more about a learner’s performance
+    with a new partner: a second judge scoring the same conversation, or
+    a second conversation with another partner? This question can be
+    studied with unit slopes. If the intended score describes the pair,
+    their jointly achieved performance matters in its own right. Unlike
+    [`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md),
+    which integrates blocks within each person independently, modelling
+    a session effect shared by both speakers requires linking different
+    examinees’ scores.
+3.  **Joint estimation of rubric domains (0.5.0 or later).** Start with
+    two prespecified domains and ask whether their scores add
+    information beyond the total and whether they can be distinguished
+    for a person rated by the same panel. [Haberman,
+    2008](https://doi.org/10.3102/1076998607302636)
 
 Other planned work addresses model choice, new-rater uncertainty and
 field applications.
 
-- **Choosing a step and slope structure.** Decide when shared steps,
-  criterion-specific steps or discrimination on one facet improve
-  prediction or a cut-score decision, using held-out ratings, new
-  examinees, decision error and interval availability. A methods guide
-  is the intended result.
+- **Choosing a step, testlet, and slope structure.** Decide when shared
+  steps, criterion-specific steps, nested testlet effects, or
+  discrimination on one facet improve prediction, interval coverage, or
+  a cut-score decision, using held-out ratings, new examinees, decision
+  error and interval availability. A methods guide is the intended
+  result.
 - **Projecting uncalibrated new raters.** Extend known-panel planning
   with a first-order severity-variance projection for newly sampled
   uncalibrated raters before evaluating crossed random-effects

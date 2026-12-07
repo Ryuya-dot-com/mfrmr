@@ -22,7 +22,9 @@ fit_mfrm_testlet(
   fixed_testlet_variance = NULL, quad_points = 31L,
   inner_quad_points = 15L, leaf_quad_points = inner_quad_points,
   verify_quadrature = TRUE, maxit = 300L, reltol = 1e-08,
-  missing = c("omit", "fail"))
+  missing = c("omit", "fail"),
+  on_unmatched_anchor = c("error", "warn"),
+  repeated_ratings = c("review", "independent"))
 
 mfrm_testlet_batch_fit(
   data, score_matrix, person = "Person", testlet = NULL,
@@ -32,7 +34,12 @@ mfrm_testlet_batch_fit(
   fixed_person_variance = NULL, fixed_testlet_variance = NULL,
   quad_points = 21L, inner_quad_points = 15L,
   leaf_quad_points = inner_quad_points, verify_quadrature = FALSE,
-  maxit = 250L, reltol = 1e-07)
+  maxit = 250L, reltol = 1e-07,
+  on_unmatched_anchor = c("error", "warn"),
+  repeated_ratings = c("review", "independent"))
+
+# S3 method for class 'mfrm_testlet'
+anova(object, ..., nested = TRUE)
 
 # S3 method for class 'mfrm_testlet'
 predict(
@@ -161,6 +168,17 @@ as.data.frame(
 
   `"omit"` (default) drops incomplete rows; `"fail"` raises an error.
 
+- on_unmatched_anchor:
+
+  `"error"` (default) rejects anchor rows whose levels are absent from
+  retained ratings; `"warn"` warns and withholds inference.
+
+- repeated_ratings:
+
+  `"review"` (default) flags duplicate rating cells across
+  `(person, testlet, facets)` for review and withholds inference;
+  `"independent"` declares them independent repeat occasions.
+
 - object, x:
 
   A fitted `"mfrm_testlet"` object.
@@ -173,10 +191,12 @@ as.data.frame(
 - type:
 
   For [`predict()`](https://rdrr.io/r/stats/predict.html):
-  `"fair_score"` returns testlet-marginalized expected rubric scores on
-  a common reference plan, `"person"` returns examinee EAP scores and
-  posterior standard deviations, and `"log_predictive"` evaluates
-  held-out block log-predictive scores on `newdata`. For
+  `"fair_score"` returns testlet-marginalized expected rubric scores and
+  conditional posterior intervals on a common reference plan (for fitted
+  examinees or `newdata`), `"person"` returns examinee EAP scores and
+  posterior standard deviations, and `"log_predictive"` evaluates exact
+  conditional marginal log-predictive scores \\\log p(y\_{\mathrm{new}}
+  \mid y\_{\mathrm{obs}}, \hat{\psi})\\ on `newdata`. For
   [`coef()`](https://rdrr.io/r/stats/coef.html): selects `"all"`,
   `"facets"`, `"steps"`, `"variance"`, or `"person"`.
 
@@ -219,6 +239,11 @@ as.data.frame(
   [`as.data.frame()`](https://rdrr.io/r/base/as.data.frame.html):
   `"facets"`, `"variance"`, `"person"`, or `"steps"`.
 
+- nested:
+
+  Request a likelihood-ratio test when the nesting and regularity of the
+  two fits can be established.
+
 - ...:
 
   Additional method arguments.
@@ -228,12 +253,19 @@ as.data.frame(
 `fit_mfrm_testlet()` returns an S3 object of class `"mfrm_testlet"`
 containing calibrated `facets`, `steps`, `variance_components`, `person`
 EAP and testlet-marginalized `FairM` intervals, observed-information and
-person-clustered sandwich covariances, and numerical readiness checks
-(`readiness$ready`).
+person-clustered sandwich covariances, design connectivity and
+step-support audits, and numerical readiness checks (`readiness$ready`).
 [`mfrm_contrasts()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
-accepts `"mfrm_testlet"` objects directly for de-attenuated signed facet
-comparisons. `mfrm_testlet_batch_fit()` returns a list of
-`"mfrm_testlet"` objects.
+accepts `"mfrm_testlet"` objects directly for signed facet comparisons
+under the fitted testlet model.
+[`anova()`](https://rdrr.io/r/stats/anova.html) compares fits on the
+same retained persons, ratings, assignments, category ranges and
+weights. The comparison can include an additive `"MML"` fit. A
+chi-square \\p\\-value requires nested hierarchical fits with verified
+restrictions and interior free variances. Testing a variance fixed at
+zero places the null on the boundary (Self & Liang, 1987). The
+`LRTBasis` column records the reason when a \\p\\-value is withheld.
+`mfrm_testlet_batch_fit()` returns a list of `"mfrm_testlet"` objects.
 
 ## See also
 
@@ -276,12 +308,12 @@ summary(fit_t)
 #>  Criterion     Language    0.093 0.082 -0.069  0.254            0.95  model
 #>  Criterion Organization    0.066 0.082 -0.095  0.227            0.95  model
 mfrm_contrasts(fit_t, list(r1_vs_r2 = c(R01 = 1, R02 = -1)), facet = "Rater")$estimates
-#>   Study Facet Contrast  Estimate        SE     Lower     Upper Level   Interval
-#> 1  <NA> Rater r1_vs_r2 0.1272881 0.1409807 -0.149029 0.4036051  0.95 model Wald
-#>    Unit FacetSign     PositiveLocation   Status MatchedBlocks MatchedWithRepeat
-#> 1 logit        -1 harder / more severe provided           192                 0
-#>   SharedPersons SharedResponses JMLInformativeSharedPersons
-#> 1            48              NA                          NA
+#>   Study Facet Contrast  Estimate        SE      Lower     Upper Level
+#> 1  <NA> Rater r1_vs_r2 0.1272881 0.1409806 -0.1490288 0.4036051  0.95
+#>     Interval  Unit FacetSign     PositiveLocation   Status MatchedBlocks
+#> 1 model Wald logit        -1 harder / more severe provided           192
+#>   MatchedWithRepeat SharedPersons SharedResponses JMLInformativeSharedPersons
+#> 1                 0            48              NA                          NA
 #>                                             LinkBasis
 #> 1 testlet population model and observed rating design
 ```

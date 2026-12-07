@@ -64,6 +64,7 @@ interpreting intervals.
 | How do I score people and review unexpected ratings? | Run [`vignette("mfrmr-workflow", package = "mfrmr")`](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-workflow.md) for a worked analysis. |
 | Would more raters or more criteria improve reliability? | Run [`vignette("mfrmr-gtheory", package = "mfrmr")`](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-gtheory.md) to compare rating plans. |
 | Which model fits my rubric? | Open [`?fit_mfrm`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md) for shared or criterion-specific category steps and for models where discrimination varies by facet. |
+| Several criterion scores come from the same performance. How should I score a new person? | Open [`?fit_mfrm_testlet`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md) for shared performance effects, conditional intervals and prediction of a held-out block of ratings. |
 
 For an example of reviewing a rater’s scores alongside the original
 ratings, see the [assessment
@@ -75,6 +76,16 @@ reproduce the earlier population assumption, set `population_sd = 1` and
 omit `population_formula`. Refit saved analyses from the original
 ratings to use the new calibration. [Migration
 notes](https://ryuya-dot-com.github.io/mfrmr/news/index.html)
+
+**Upgrading from 0.4.0?** For an ordinary JML fit, inspect the status of
+each requested rater or panel contrast. Some sparsely linked panels have
+no finite severity difference.
+[`mfrm_contrasts()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+reports the reason and the overlap for each comparison. To score a
+second cohort on an existing calibration, see
+[`?mfrm_calibration_bundle`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md).
+To compare the precision and workload of two rating plans, see
+[`?mfrm_plan_comparison`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_plan_comparison.md).
 
 For a citation, run `citation("mfrmr")`. The package benefited from
 methodological input from Atsushi Mizumoto and Taichi Yamashita.
@@ -131,6 +142,7 @@ methodological input from Atsushi Mizumoto and Taichi Yamashita.
   : Estimate Dynamic Multi-Wave and Markov Rater Severity Drift Models
 - [`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
   [`mfrm_testlet_batch_fit()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+  [`anova(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
   [`predict(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
   [`confint(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
   [`vcov(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
