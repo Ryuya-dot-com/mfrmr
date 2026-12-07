@@ -9,7 +9,9 @@ Unreleased.
   recursive dimension-reduced Gauss-Hermite quadrature in C++, with observed
   information and person-clustered sandwich covariances, `mfrm_contrasts()`
   support, testlet-marginalized `FairM` intervals, and held-out block
-  log-predictive scoring via `predict()`.
+  log-predictive scoring via `predict()`. Model comparisons check the retained
+  rating values, assignments, category bounds and weights. The likelihood-ratio
+  table gives the reason when a chi-square p-value is unavailable.
 
 - `mfrm_plan_comparison()` places conditional latent-scale test information,
   standard error, and expected rubric scores with delta-method SEs at declared

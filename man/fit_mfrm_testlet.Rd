@@ -43,7 +43,7 @@ mfrm_testlet_batch_fit(
   on_unmatched_anchor = c("error", "warn"),
   repeated_ratings = c("review", "independent"))
 
-\method{anova}{mfrm_testlet}(object, ...)
+\method{anova}{mfrm_testlet}(object, ..., nested = TRUE)
 
 \method{predict}{mfrm_testlet}(
   object, newdata = NULL,
@@ -98,10 +98,11 @@ mfrm_testlet_batch_fit(
   \item{facet}{Optional fixed-facet name for \code{vcov()}; \code{NULL} returns the covariance matrix of interior free coordinates.}
   \item{row.names, optional}{Passed to \code{as.data.frame()} conventions.}
   \item{component}{Table extracted by \code{as.data.frame()}: \code{"facets"}, \code{"variance"}, \code{"person"}, or \code{"steps"}.}
+  \item{nested}{Request a likelihood-ratio test when the nesting and regularity of the two fits can be established.}
   \item{...}{Additional method arguments.}
 }
 \value{
-\code{fit_mfrm_testlet()} returns an S3 object of class \code{"mfrm_testlet"} containing calibrated \code{facets}, \code{steps}, \code{variance_components}, \code{person} EAP and testlet-marginalized \code{FairM} intervals, observed-information and person-clustered sandwich covariances, design connectivity and step-support audits, and numerical readiness checks (\code{readiness$ready}). \code{mfrm_contrasts()} accepts \code{"mfrm_testlet"} objects directly for de-attenuated signed facet comparisons. \code{anova()} compares \code{"mfrm_testlet"} (and additive \code{"MML"} \code{"mfrm_fit"}) calibrations fitted to the same ratings; because testing a zero variance component (\eqn{\sigma^2 = 0}) lies on the parameter-space boundary (Self & Liang, 1987), standard chi-square \eqn{p}-values are withheld when models differ in the number of free testlet variance components. \code{mfrm_testlet_batch_fit()} returns a list of \code{"mfrm_testlet"} objects.
+\code{fit_mfrm_testlet()} returns an S3 object of class \code{"mfrm_testlet"} containing calibrated \code{facets}, \code{steps}, \code{variance_components}, \code{person} EAP and testlet-marginalized \code{FairM} intervals, observed-information and person-clustered sandwich covariances, design connectivity and step-support audits, and numerical readiness checks (\code{readiness$ready}). \code{mfrm_contrasts()} accepts \code{"mfrm_testlet"} objects directly for de-attenuated signed facet comparisons. \code{anova()} compares fits on the same retained persons, ratings, assignments, category ranges and weights. The comparison can include an additive \code{"MML"} fit. A chi-square \eqn{p}-value requires nested hierarchical fits with verified restrictions and interior free variances. Testing a variance fixed at zero places the null on the boundary (Self & Liang, 1987). The \code{LRTBasis} column records the reason when a \eqn{p}-value is withheld. \code{mfrm_testlet_batch_fit()} returns a list of \code{"mfrm_testlet"} objects.
 }
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{fit_mfrm_drift}}, \code{\link{mfrm_contrasts}}

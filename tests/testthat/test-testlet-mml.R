@@ -14,6 +14,8 @@ test_that("zero-variance testlet MML matches fit_mfrm MML for RSM, PCM, and anch
   expect_identical(nobs(t_rsm), nobs(f_rsm))
   expect_equal(as.numeric(logLik(t_rsm)), as.numeric(logLik(f_rsm)), tolerance = 1e-8)
   expect_equal(AIC(t_rsm), AIC(f_rsm), tolerance = 1e-7)
+  expect_equal(anova(f_rsm, t_rsm, nested = FALSE)$LRTBasis[2L], "not_requested")
+  expect_equal(anova(t_rsm, f_rsm, nested = FALSE)$LRTBasis[2L], "not_requested")
   expect_equal(BIC(t_rsm), BIC(f_rsm), tolerance = 1e-7)
   expect_equal(t_rsm$facets$Estimate, f_rsm$facets$Estimate, tolerance = 1e-6)
   expect_equal(t_rsm$steps$Estimate, f_rsm$steps$Estimate, tolerance = 1e-6)
@@ -462,6 +464,13 @@ test_that("Gate T1: anchors, duplicates, weights, response_id, connectivity, ste
     model = "PCM", step_facet = "Criterion",
     quad_points = 15L, inner_quad_points = 9L, verify_quadrature = FALSE
   )
+  expect_error(anova(fit_1_rsm, fit_gap), "same retained rating observations")
+  shuffled <- fit_1_pcm
+  i <- rev(seq_len(shuffled$n_obs))
+  shuffled$prep$retained_data <- shuffled$prep$retained_data[i, , drop = FALSE]
+  shuffled$prep$w_vec <- shuffled$prep$w_vec[i]
+  expect_equal(anova(fit_1_rsm, shuffled)$LRStat, anova(fit_1_rsm, fit_1_pcm)$LRStat)
+
   av <- anova(fit_0, fit_1_rsm, fit_1_pcm)
   expect_equal(nrow(av), 3L)
   expect_identical(av$LRTBasis[2L], "variance_boundary_self_liang_1987")

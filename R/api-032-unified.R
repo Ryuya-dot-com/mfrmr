@@ -1017,6 +1017,8 @@ anova.mfrm_fit <- function(object, ..., nested = TRUE) {
  .mfrm_validate_fit(object)
  fits <- c(list(object),list(...))
  expressions <- c(list(substitute(object)),as.list(substitute(list(...)))[-1L])
+ if (any(vapply(fits, inherits, logical(1), "mfrm_testlet")))
+   return(.testlet_compare_models(fits, vapply(expressions, deparse1, character(1)), nested))
  .mfrm_compare_fits(fits, labels=vapply(expressions,deparse1,character(1)),nested=nested)
 }
 

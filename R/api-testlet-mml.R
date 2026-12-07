@@ -1813,11 +1813,37 @@ as.data.frame.mfrm_testlet <- function(x, row.names = NULL, optional = FALSE,
   out
 }
 
+# Sort the retained records as a multiset, keeping repeated ratings and weights.
+.testlet_comparison_rows <- function(fit, ids) {
+  hierarchical <- inherits(fit, "mfrm_testlet")
+  enc <- if (hierarchical) fit$prep else fit$encoding
+  d <- enc$retained_data
+  if (!all(c(enc$person_col, enc$score_col, ids) %in% names(d)))
+    stop("Cannot verify the retained rating rows and block IDs for this comparison.", call. = FALSE)
+  w <- if (hierarchical) enc$w_vec else enc$weight
+  keep <- which(w > 0)
+  cols <- c(list(as.character(d[[enc$person_col]])), lapply(d[ids], as.character),
+            list(as.double(d[[enc$score_col]]), as.double(w)))
+  if (hierarchical) {
+    lower <- rep(fit$rating_min, nrow(d))
+    upper <- rep(fit$rating_max, nrow(d))
+  } else {
+    lower <- enc$rating_min + enc$step_cat_min[enc$step_group0 + 1L]
+    upper <- enc$rating_min + enc$step_cat_max[enc$step_group0 + 1L]
+  }
+  cols <- lapply(c(cols, list(as.double(lower), as.double(upper))), function(x) unname(x[keep]))
+  i <- do.call(order, unname(cols))
+  lapply(cols, `[`, i)
+}
+
 #' @export
-anova.mfrm_testlet <- function(object, ...) {
+anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
   fits <- c(list(object), list(...))
   exprs <- c(list(substitute(object)), as.list(substitute(list(...)))[-1L])
-  labels <- vapply(exprs, deparse1, character(1))
+  .testlet_compare_models(fits, vapply(exprs, deparse1, character(1)), nested)
+}
+
+.testlet_compare_models <- function(fits, labels, nested) {
   if (length(fits) < 2L) {
     stop("Supply at least two `mfrm_testlet` (or MML `mfrm_fit`) calibrations to `anova()`.", call. = FALSE)
   }
@@ -1828,23 +1854,13 @@ anova.mfrm_testlet <- function(object, ...) {
     stop("`anova.mfrm_testlet()` compares `mfrm_testlet` calibrations (and marginal `mfrm_fit` MML calibrations on the same ratings).",
          call. = FALSE)
   }
-  ref_obs <- stats::nobs(fits[[1L]])
-  ref_np  <- fits[[1L]]$n_person
-  ref_rng <- c(fits[[1L]]$rating_min, fits[[1L]]$rating_max)
-  for (k in seq_along(fits)[-1L]) {
-    if (!isTRUE(all.equal(as.numeric(stats::nobs(fits[[k]])), as.numeric(ref_obs), tolerance = 1e-12)) ||
-        !identical(as.integer(fits[[k]]$n_person), as.integer(ref_np)) ||
-        !identical(c(fits[[k]]$rating_min, fits[[k]]$rating_max), ref_rng)) {
-      stop("Models in `anova()` were not fitted to the same retained rating observations, persons, or rubric category range.",
+  ids <- unique(unlist(lapply(fits, function(f)
+    if (inherits(f, "mfrm_testlet")) c(f$prep$facets, f$testlet) else f$encoding$base_facets)))
+  ref <- .testlet_comparison_rows(fits[[1L]], ids)
+  for (f in fits[-1L]) {
+    if (!identical(.testlet_comparison_rows(f, ids), ref))
+      stop("Models in `anova()` were not fitted to the same retained rating observations, weights, IDs or category range.",
            call. = FALSE)
-    }
-  }
-  free_t_dims <- function(f) {
-    if (!inherits(f, "mfrm_testlet")) return(0L)
-    fs <- f$fixed_spec
-    if (is.null(fs)) return(sum(f$testlet_variance > 0))
-    as.integer(!isTRUE(fs$fixed_testlet1_variance)) +
-      as.integer(isTRUE(f$prep$has_t2) && !isTRUE(fs$fixed_testlet2_variance))
   }
   ll_v <- vapply(fits, function(f) as.double(stats::logLik(f)), numeric(1))
   df_v <- vapply(fits, function(f) as.integer(attr(stats::logLik(f), "df")), integer(1))
@@ -1853,7 +1869,6 @@ anova.mfrm_testlet <- function(object, ...) {
   rdy_v <- vapply(fits, function(f) {
     if (inherits(f, "mfrm_testlet")) isTRUE(f$readiness$ready) else isTRUE(.mfrm_readiness(f)$ready)
   }, logical(1))
-  td_v <- vapply(fits, free_t_dims, integer(1))
   desc_v <- vapply(fits, function(f) {
     if (inherits(f, "mfrm_testlet")) {
       paste0(f$model, " [Person -> ", paste(f$testlet, collapse = " -> "), "]")
@@ -1867,16 +1882,36 @@ anova.mfrm_testlet <- function(object, ...) {
   pv_v <- rep(NA_real_, length(fits))
   note_v <- rep("", length(fits))
   for (k in seq_along(fits)[-1L]) {
-    if (!rdy_v[k - 1L] || !rdy_v[k]) {
+    a <- fits[[k - 1L]]
+    b <- fits[[k]]
+    same_structure <- inherits(a, "mfrm_testlet") && inherits(b, "mfrm_testlet") &&
+      identical(a$testlet, b$testlet) && identical(a$prep$facets, b$prep$facets) &&
+      identical(a$prep$anchor_map, b$prep$anchor_map) &&
+      ((a$model == "RSM" && b$model == "PCM") ||
+       (identical(a$model, b$model) && identical(a$step_facet, b$step_facet)))
+    if (!isTRUE(nested)) {
+      note_v[k] <- "not_requested"
+    } else if (!rdy_v[k - 1L] || !rdy_v[k]) {
       note_v[k] <- "inference_not_ready"
-    } else if (td_v[k] != td_v[k - 1L]) {
-      # Testing sigma^2 = 0 lies on the boundary of the parameter space (Self & Liang, 1987)
-      note_v[k] <- "variance_boundary_self_liang_1987"
-    } else if (d_df[k] > 0L && is.finite(lr_v[k]) && lr_v[k] >= -1e-6) {
-      pv_v[k] <- stats::pchisq(max(0, lr_v[k]), df = d_df[k], lower.tail = FALSE)
-      note_v[k] <- "interior_chi_square"
+    } else if (!same_structure || is.null(a$fixed_spec) || is.null(b$fixed_spec)) {
+      note_v[k] <- "nesting_not_verified"
     } else {
-      note_v[k] <- "nonnested_or_nonincreasing_df"
+      va <- a$variance_components
+      vb <- b$variance_components
+      fixed_a <- unname(unlist(a$fixed_spec))[seq_len(nrow(va))]
+      fixed_b <- unname(unlist(b$fixed_spec))[seq_len(nrow(vb))]
+      if (any(fixed_b & !fixed_a) || !identical(va$Estimate[fixed_b], vb$Estimate[fixed_b])) {
+        note_v[k] <- "nonnested_constraints"
+      } else if (any(fixed_a & !fixed_b & va$Component != "PopulationMean" & va$Estimate == 0)) {
+        note_v[k] <- "variance_boundary_self_liang_1987"
+      } else if (any(va$AtBoundary & !fixed_a) || any(vb$AtBoundary & !fixed_b)) {
+        note_v[k] <- "estimated_variance_at_boundary"
+      } else if (d_df[k] > 0L && is.finite(lr_v[k]) && lr_v[k] >= -1e-6) {
+        pv_v[k] <- stats::pchisq(max(0, lr_v[k]), df = d_df[k], lower.tail = FALSE)
+        note_v[k] <- "interior_chi_square"
+      } else {
+        note_v[k] <- "nonnested_or_nonincreasing_df"
+      }
     }
   }
   data.frame(
