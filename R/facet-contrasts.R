@@ -1,6 +1,6 @@
 #' Signed contrasts of calibrated facet locations
 #'
-#' @param fit An mfrm_fit calibration.
+#' @param fit An mfrm_fit or mfrm_testlet calibration.
 #' @param contrasts A uniquely named list of finite numeric weights named by
 #'   levels of one facet. Each vector sums to zero.
 #' @param facet Name of the fitted facet.
@@ -47,6 +47,10 @@
 #' @export
 mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_character_,
                            level = 0.95, se_type = c("model", "sandwich"), response_id = NULL) {
+  if (inherits(fit, "mfrm_testlet")) {
+    return(.mfrm_testlet_contrasts(fit, contrasts = contrasts, facet = facet,
+      study_id = study_id, level = level, se_type = se_type, response_id = response_id))
+  }
   .mfrm_validate_fit(fit)
   .mfrm_validate_interval_level(level)
   se_type <- match.arg(se_type)

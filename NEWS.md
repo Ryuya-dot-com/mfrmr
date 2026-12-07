@@ -2,6 +2,15 @@
 
 Unreleased.
 
+- `fit_mfrm_testlet()` and `mfrm_testlet_batch_fit()` estimate 1-stage
+  (`Person -> Block`, such as within-performance rater halo or essay dependence)
+  and 2-stage hierarchical (`Person -> Block1 -> Block2`, such as
+  `Person -> Task -> Rater`) random-testlet `RSM` and `PCM` calibrations by
+  recursive dimension-reduced Gauss-Hermite quadrature in C++, with observed
+  information and person-clustered sandwich covariances, `mfrm_contrasts()`
+  support, testlet-marginalized `FairM` intervals, and held-out block
+  log-predictive scoring via `predict()`.
+
 - `mfrm_plan_comparison()` places conditional latent-scale test information,
   standard error, and expected rubric scores with delta-method SEs at declared
   ability cutoffs alongside observed-score Henderson D-Study (`G`, `Phi`, and

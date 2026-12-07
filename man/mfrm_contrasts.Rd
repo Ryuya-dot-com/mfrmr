@@ -15,7 +15,7 @@ mfrm_contrasts(
 )
 }
 \arguments{
-\item{fit}{An mfrm_fit calibration.}
+\item{fit}{An mfrm_fit or mfrm_testlet calibration.}
 
 \item{contrasts}{A uniquely named list of finite numeric weights named by
 levels of one facet. Each vector sums to zero.}

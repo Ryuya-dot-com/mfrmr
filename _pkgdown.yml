@@ -121,6 +121,7 @@ reference:
     contents:
       - fit_mfrm
       - fit_mfrm_drift
+      - fit_mfrm_testlet
       - mfrm_batch_fit
       - simulate.mfrm_fit
       - mfrm_contrasts

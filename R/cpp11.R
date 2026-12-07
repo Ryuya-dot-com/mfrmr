@@ -92,6 +92,10 @@ mfrm_cpp_drift_mml_eval <- function(tilde_psi, person_ptr, r_obs0, x_obs0, loc_i
   .Call(`_mfrmr_mfrm_cpp_drift_mml_eval`, tilde_psi, person_ptr, r_obs0, x_obs0, loc_idx0, n_loc_blocks, R, K, u_tilde_offset, step_rater, quad_nodes, quad_weights, D, need_hessian)
 }
 
+mfrm_cpp_hier_testlet_eval <- function(design_X, fixed_offset, design_step_group, step_mat, beta, pop_mean, var_theta, var_t1, var_t2, has_t2, q0_nodes, q0_weights, q1_nodes, q1_weights, q2_nodes, q2_weights, person_t1_ptr, t1_t2_ptr, t2_entry_ptr, entry_design, entry_cat, entry_weight, gradient) {
+  .Call(`_mfrmr_mfrm_cpp_hier_testlet_eval`, design_X, fixed_offset, design_step_group, step_mat, beta, pop_mean, var_theta, var_t1, var_t2, has_t2, q0_nodes, q0_weights, q1_nodes, q1_weights, q2_nodes, q2_weights, person_t1_ptr, t1_t2_ptr, t2_entry_ptr, entry_design, entry_cat, entry_weight, gradient)
+}
+
 mfrm_cpp_row_predictions <- function(eta, steps, group, lower, upper, rating_min, alpha, theta, offset, ability_only) {
   .Call(`_mfrmr_mfrm_cpp_row_predictions`, eta, steps, group, lower, upper, rating_min, alpha, theta, offset, ability_only)
 }
