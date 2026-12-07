@@ -36,6 +36,7 @@
 
 .mfrm_validate_fit <- function(x) {
   if (inherits(x, "mfrm_drift")) stop("Ordinary time-invariant diagnostics do not apply to dynamic `mfrm_drift` fits. Use summary(), confint(), and plot() on the drift result.", call. = FALSE)
+  if (inherits(x, "mfrm_testlet")) stop("This operation requires an additive `fit_mfrm()` calibration. For hierarchical `mfrm_testlet` fits, use summary(), coef(), vcov(), confint(), predict(), anova(), and mfrm_contrasts().", call. = FALSE)
   if (!inherits(x, "mfrm_fit") || !identical(x$schema_version, 1L) ||
       !is.data.frame(x$person) || !is.data.frame(x$facets) || !is.list(x$encoding)) {
     ver <- .mfrm_detect_legacy_fit_version(x)

@@ -2,6 +2,7 @@
 
 S3method(AIC,mfrm_fit)
 S3method(AIC,mfrm_testlet)
+S3method(anova,mfrm_testlet)
 S3method(anova,mfrm_fit)
 S3method(as.data.frame,mfrm_drift)
 S3method(as.data.frame,mfrm_fit)

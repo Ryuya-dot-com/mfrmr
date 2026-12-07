@@ -231,3 +231,241 @@ test_that("2-stage hierarchical testlet RSM/PCM and mfrm_testlet_batch_fit recov
   expect_equal(batch_fits[[1L]]$loglik, fit_2s_rsm$loglik, tolerance = 1e-6)
   expect_equal(batch_fits[[1L]]$facets$Estimate, fit_2s_rsm$facets$Estimate, tolerance = 1e-4)
 })
+
+test_that("Gate T1: predict() newdata fair_score and exact conditional log_predictive sum to 1", {
+  set.seed(2026043)
+  # 1-stage & 2-stage small rubric (categories 0..2, 2 criteria => 3^2 = 9 patterns per sub-block)
+  persons <- sprintf("P%02d", 1:24)
+  grid <- expand.grid(
+    Person = persons,
+    Task = c("T1", "T2"),
+    Rater = c("R1", "R2"),
+    Criterion = c("C1", "C2"),
+    KEEP.OUT.ATTRS = FALSE,
+    stringsAsFactors = FALSE
+  )
+  th <- stats::setNames(stats::rnorm(length(persons), 0, 0.8), persons)
+  u_pt <- stats::rnorm(length(persons) * 2L, 0, 0.5)
+  names(u_pt) <- as.vector(outer(persons, c("T1", "T2"), paste, sep = ":"))
+  u_ptr <- stats::rnorm(length(persons) * 4L, 0, 0.6)
+  names(u_ptr) <- as.vector(outer(names(u_pt), c("R1", "R2"), paste, sep = ":"))
+  b_t <- c(T1 = -0.2, T2 = 0.2)
+  b_r <- c(R1 = 0.3, R2 = -0.3)
+  b_c <- c(C1 = -0.25, C2 = 0.25)
+  cs <- c(0, -0.5, 0.0)
+  eta <- th[grid$Person] + u_pt[paste(grid$Person, grid$Task, sep = ":")] +
+    u_ptr[paste(grid$Person, grid$Task, grid$Rater, sep = ":")] -
+    b_t[grid$Task] - b_r[grid$Rater] - b_c[grid$Criterion]
+  lg <- outer(eta, 0:2) - matrix(cs, nrow(grid), 3L, byrow = TRUE)
+  pr <- exp(lg - apply(lg, 1L, max))
+  pr <- pr / rowSums(pr)
+  grid$Score <- rowSums(stats::runif(nrow(grid)) > t(apply(pr, 1L, cumsum))[, 1:2])
+
+  # Hold out P01's second rater (R2) on T2 to test 2-stage conditional prediction within an observed Task!
+  held_mask <- grid$Person == "P01" & grid$Task == "T2" & grid$Rater == "R2"
+  train <- grid[!held_mask, , drop = FALSE]
+
+  fit_2s <- fit_mfrm_testlet(
+    train, person = "Person", testlet = c("Task", "Rater"),
+    facets = c("Task", "Rater", "Criterion"), score = "Score", model = "RSM",
+    quad_points = 15L, inner_quad_points = 9L, leaf_quad_points = 9L,
+    verify_quadrature = TRUE
+  )
+  expect_true(fit_2s$readiness$ready)
+
+  # 1. newdata = train recovers fitted person EAP/SD and fair_score exactly
+  p_replay <- predict(fit_2s, newdata = train, type = "person")
+  p_replay <- p_replay[match(fit_2s$person$Person, p_replay$Person), ]
+  expect_equal(p_replay$Estimate, fit_2s$person$Estimate, tolerance = 1e-12)
+  expect_equal(p_replay$SD, fit_2s$person$SD, tolerance = 1e-12)
+
+  f_in <- predict(fit_2s, type = "fair_score")
+  f_replay <- predict(fit_2s, newdata = train, type = "fair_score")
+  f_replay <- f_replay[match(f_in$Person, f_replay$Person), ]
+  expect_equal(f_replay$Estimate, f_in$Estimate, tolerance = 1e-12)
+  expect_equal(f_replay$Lower, f_in$Lower, tolerance = 1e-12)
+  expect_equal(f_replay$Upper, f_in$Upper, tolerance = 1e-12)
+  expect_true("ObsCount" %in% names(f_replay))
+
+  plan_df <- data.frame(
+    Task = c("T1", "T2"),
+    Rater = c("R1", "R2"),
+    Criterion = c("C1", "C2"),
+    Weight = c(1, 3),
+    stringsAsFactors = FALSE
+  )
+  f_plan <- predict(fit_2s, newdata = grid[held_mask, ], type = "fair_score", reference_plan = plan_df)
+  expect_equal(nrow(f_plan), 1L)
+  expect_true(all(f_plan$Lower <= f_plan$Estimate & f_plan$Estimate <= f_plan$Upper))
+  expect_true(f_plan$Estimate >= 0 && f_plan$Estimate <= 2)
+
+  # 2. Enumerate all 3^2 = 9 score patterns for P01's held-out (T2, R2) sub-block
+  pats <- as.matrix(expand.grid(0:2, 0:2))
+  lp_known <- numeric(nrow(pats))
+  lp_unseen <- numeric(nrow(pats))
+  base_block <- grid[held_mask, , drop = FALSE]
+  base_block <- base_block[order(base_block$Criterion), , drop = FALSE]
+  for (i in seq_len(nrow(pats))) {
+    nd_k <- base_block
+    nd_k$Score <- as.integer(pats[i, ])
+    res_k <- predict(fit_2s, newdata = nd_k, type = "log_predictive")
+    expect_true(res_k$InCalibration)
+    lp_known[i] <- res_k$LogPredictive
+
+    nd_u <- nd_k
+    nd_u$Person <- "NEW_P99"
+    res_u <- predict(fit_2s, newdata = nd_u, type = "log_predictive")
+    expect_false(res_u$InCalibration)
+    lp_unseen[i] <- res_u$LogPredictive
+  }
+  expect_equal(sum(exp(lp_known)), 1.0, tolerance = 1e-12)
+  expect_equal(sum(exp(lp_unseen)), 1.0, tolerance = 1e-12)
+})
+
+test_that("Gate T1: anchors, duplicates, weights, response_id, connectivity, step bounds, and downstream guards", {
+  d <- load_mfrmr_data("example_core")
+
+  # 1. Unmatched anchors: error by default, withheld under warn
+  anc_bad_facet <- data.frame(Facet = "NoSuchFacet", Level = "X", Anchor = 0, stringsAsFactors = FALSE)
+  expect_error(
+    fit_mfrm_testlet(d, "Person", "Rater", c("Rater", "Criterion"), "Score", anchors = anc_bad_facet),
+    "not in `facets`"
+  )
+  anc_unobs <- data.frame(Facet = "Rater", Level = "R99", Anchor = 0.0, stringsAsFactors = FALSE)
+  expect_error(
+    fit_mfrm_testlet(d, "Person", "Rater", c("Rater", "Criterion"), "Score", anchors = anc_unobs),
+    "Unmatched anchor in retained ratings"
+  )
+  expect_warning(
+    fit_warn_anc <- fit_mfrm_testlet(
+      d, "Person", "Rater", c("Rater", "Criterion"), "Score",
+      anchors = anc_unobs, on_unmatched_anchor = "warn",
+      quad_points = 11L, inner_quad_points = 7L, verify_quadrature = FALSE
+    ),
+    "Unmatched anchor"
+  )
+  expect_false(fit_warn_anc$readiness$ready)
+  expect_true("unmatched_anchor" %in% fit_warn_anc$readiness$reason_codes)
+
+  # 2. Duplicate cells and nonunit weights
+  d_dup <- rbind(d, d[1:2, ])
+  expect_warning(
+    fit_dup_rev <- fit_mfrm_testlet(
+      d_dup, "Person", "Rater", c("Rater", "Criterion"), "Score",
+      quad_points = 15L, inner_quad_points = 9L, verify_quadrature = FALSE
+    ),
+    "Repeated rating cells"
+  )
+  expect_false(fit_dup_rev$readiness$ready)
+  expect_true("repeated_rating_cells_require_review" %in% fit_dup_rev$readiness$reason_codes)
+
+  fit_dup_ind <- fit_mfrm_testlet(
+    d_dup, "Person", "Rater", c("Rater", "Criterion"), "Score",
+    repeated_ratings = "independent",
+    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = FALSE
+  )
+  expect_true(fit_dup_ind$readiness$ready)
+
+  d_wt <- d
+  d_wt$W <- rep(1.0, nrow(d_wt))
+  d_wt$W[1:5] <- 1.5
+  fit_wt <- fit_mfrm_testlet(
+    d_wt, "Person", "Rater", c("Rater", "Criterion"), "Score", weight = "W",
+    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = FALSE
+  )
+  expect_false(fit_wt$readiness$ready)
+  expect_true("nonunit_observation_weights_inference_unvalidated" %in% fit_wt$readiness$reason_codes)
+  expect_true(all(is.na(fit_wt$facets$ModelSE)))
+  expect_error(vcov(fit_wt), "readiness")
+
+  # 3. Non-model response_id preserved in retained_data + blank response_id normalized to NA
+  d_resp <- d
+  d_resp$EssayID <- paste0("E_", d_resp$Person)
+  fit_resp <- fit_mfrm_testlet(
+    d_resp, "Person", "Rater", c("Rater", "Criterion"), "Score",
+    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = FALSE
+  )
+  r_lvs <- fit_resp$facets$Level[fit_resp$facets$Facet == "Rater"]
+  con_spec <- list(r12 = stats::setNames(c(1, -1), r_lvs[1:2]))
+  c_ok <- mfrm_contrasts(fit_resp, con_spec, facet = "Rater", response_id = "EssayID")$estimates
+  expect_equal(c_ok$SharedResponses, c_ok$SharedPersons)
+
+  d_resp_blank <- d_resp
+  d_resp_blank$EssayID[d_resp_blank$Rater == r_lvs[1L]][1L] <- "   "
+  fit_resp_blank <- fit_mfrm_testlet(
+    d_resp_blank, "Person", "Rater", c("Rater", "Criterion"), "Score",
+    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = FALSE
+  )
+  c_blank <- mfrm_contrasts(fit_resp_blank, con_spec, facet = "Rater", response_id = "EssayID")$estimates
+  expect_true(is.na(c_blank$SharedResponses))
+
+  # 4. Disconnected / population-linked design and PCM unobserved step category
+  set.seed(2026044)
+  d_disc <- rbind(
+    expand.grid(Person = paste0("A", 1:10), Rater = c("R1", "R2"), Occ = c("O1", "O2"), stringsAsFactors = FALSE),
+    expand.grid(Person = paste0("B", 1:10), Rater = c("R3", "R4"), Occ = c("O3", "O4"), stringsAsFactors = FALSE)
+  )
+  d_disc$Score <- sample(0:2, nrow(d_disc), replace = TRUE)
+  expect_warning(
+    fit_disc <- fit_mfrm_testlet(
+      d_disc, person = "Person", testlet = "Rater", facets = "Rater", score = "Score",
+      repeated_ratings = "independent",
+      quad_points = 11L, inner_quad_points = 7L, verify_quadrature = FALSE
+    ),
+    "Disconnected rating design"
+  )
+  expect_false(fit_disc$readiness$ready)
+  expect_true("disconnected_design" %in% fit_disc$readiness$reason_codes)
+  c_disc <- mfrm_contrasts(fit_disc, list(ab = c(R1 = 1, R3 = -1)), facet = "Rater")$estimates
+  expect_identical(c_disc$Status, "cross_subset_link_unverified")
+  expect_true(is.na(c_disc$Estimate) && is.na(c_disc$SE))
+
+  # PCM unobserved category in direct and batch fits
+  d_pcm_gap <- d
+  cr_first <- sort(unique(d$Criterion))[1L]
+  s_max <- max(d$Score)
+  s_min <- min(d$Score)
+  d_pcm_gap$Score[d_pcm_gap$Criterion == cr_first & d_pcm_gap$Score == s_max] <- s_min
+  fit_gap <- fit_mfrm_testlet(
+    d_pcm_gap, "Person", "Rater", c("Rater", "Criterion"), "Score",
+    model = "PCM", step_facet = "Criterion", rating_min = s_min, rating_max = s_max,
+    quad_points = 11L, inner_quad_points = 7L, verify_quadrature = FALSE
+  )
+  expect_false(fit_gap$readiness$ready)
+  expect_true("unobserved_step_category" %in% fit_gap$readiness$reason_codes)
+
+  smat_gap <- cbind(d$Score, d_pcm_gap$Score)
+  bf_gap <- mfrm_testlet_batch_fit(
+    d, score_matrix = smat_gap, person = "Person", testlet = "Rater",
+    facets = c("Rater", "Criterion"), score = "Score", model = "PCM", step_facet = "Criterion",
+    rating_min = s_min, rating_max = s_max, quad_points = 15L, inner_quad_points = 9L
+  )
+  expect_true(bf_gap[[1L]]$readiness$ready)
+  expect_false(bf_gap[[2L]]$readiness$ready)
+  expect_true("unobserved_step_category" %in% bf_gap[[2L]]$readiness$reason_codes)
+
+  # 5. Downstream class guards & anova() boundary awareness
+  expect_error(diagnose_mfrm(fit_resp), "mfrm_testlet")
+  expect_error(mfrm_calibration_bundle(fit_resp), "mfrm_testlet")
+
+  fit_0 <- fit_mfrm_testlet(
+    d, "Person", "Rater", c("Rater", "Criterion"), "Score",
+    model = "RSM", fixed_testlet_variance = 0,
+    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = FALSE
+  )
+  fit_1_rsm <- fit_mfrm_testlet(
+    d, "Person", "Rater", c("Rater", "Criterion"), "Score",
+    model = "RSM", quad_points = 15L, inner_quad_points = 9L, verify_quadrature = FALSE
+  )
+  fit_1_pcm <- fit_mfrm_testlet(
+    d, "Person", "Rater", c("Rater", "Criterion"), "Score",
+    model = "PCM", step_facet = "Criterion",
+    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = FALSE
+  )
+  av <- anova(fit_0, fit_1_rsm, fit_1_pcm)
+  expect_equal(nrow(av), 3L)
+  expect_identical(av$LRTBasis[2L], "variance_boundary_self_liang_1987")
+  expect_true(is.na(av$PValue[2L]))
+  expect_identical(av$LRTBasis[3L], "interior_chi_square")
+  expect_true(is.finite(av$PValue[3L]))
+})

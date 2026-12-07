@@ -34,9 +34,13 @@
                                   rating_max = NULL,
                                   anchors = NULL,
                                   weight = NULL,
-                                  missing = c("omit", "fail")) {
+                                  missing = c("omit", "fail"),
+                                  on_unmatched_anchor = c("error", "warn"),
+                                  repeated_ratings = c("review", "independent")) {
   model <- match.arg(model)
   missing <- match.arg(missing)
+  on_unmatched_anchor <- match.arg(on_unmatched_anchor)
+  repeated_ratings <- match.arg(repeated_ratings)
   if (!is.data.frame(data) || nrow(data) == 0L || anyDuplicated(names(data))) {
     stop("`data` must be a non-empty data.frame with unique column names.", call. = FALSE)
   }
@@ -70,13 +74,15 @@
   }
 
   id_cols <- unique(c(person, testlet, facets))
-  df <- as.data.frame(data[, req_cols, drop = FALSE], stringsAsFactors = FALSE)
+  full_df <- as.data.frame(data, stringsAsFactors = FALSE)
+  df <- full_df[, req_cols, drop = FALSE]
   bad_id <- rep(FALSE, nrow(df))
   for (ic in id_cols) {
     v <- trimws(as.character(df[[ic]]))
     v[is.na(df[[ic]])] <- NA_character_
     bad_id <- bad_id | is.na(v) | !nzchar(v)
     df[[ic]] <- v
+    full_df[[ic]] <- v
   }
   raw_y <- suppressWarnings(as.numeric(df[[score]]))
   if (is.factor(df[[score]]) || any(!is.na(df[[score]]) & is.na(raw_y))) {
@@ -95,16 +101,33 @@
     }
     keep <- !incomplete
     df <- df[keep, , drop = FALSE]
+    retained_full <- full_df[keep, , drop = FALSE]
     raw_y <- raw_y[keep]
     w_vec <- w_vec[keep]
   } else {
     keep <- rep(TRUE, nrow(df))
+    retained_full <- full_df
   }
   if (nrow(df) < 4L) stop("At least 4 complete rating rows are required.", call. = FALSE)
   if (any(abs(raw_y - round(raw_y)) > 1e-8)) {
     stop("`score` must contain integer-valued rubric scores.", call. = FALSE)
   }
   y_int <- as.integer(round(raw_y))
+  df[[score]] <- y_int
+  retained_full[[score]] <- y_int
+
+  kept_idx <- which(keep)
+  dup_mask <- duplicated(df[id_cols]) | duplicated(df[id_cols], fromLast = TRUE)
+  duplicate_rows <- kept_idx[dup_mask]
+  if (length(duplicate_rows) > 0L && repeated_ratings == "review") {
+    warning(
+      sprintf("Repeated rating cells detected in %d retained rows across (%s). ",
+              length(duplicate_rows), paste(id_cols, collapse = ", ")),
+      "Review repeat occasions before inference (or set `repeated_ratings = 'independent'` for independent repeat occasions).",
+      call. = FALSE
+    )
+  }
+  nonunit_weights <- !is.null(weight) && any(abs(w_vec - 1.0) > 1e-12)
 
   r_min <- if (is.null(rating_min)) min(y_int) else as.integer(.mfrm_validate_rating_bound(rating_min, "rating_min"))
   r_max <- if (is.null(rating_max)) max(y_int) else as.integer(.mfrm_validate_rating_bound(rating_max, "rating_max"))
@@ -138,25 +161,47 @@
   n_sg <- length(step_owners)
 
   # Fixed-facet bases & optional fixed anchors
+  facet_levels <- lapply(stats::setNames(facets, facets), function(f) sort(unique(df[[f]]), method = "radix"))
   anchor_map <- list()
+  has_unmatched_anchor <- FALSE
   if (!is.null(anchors)) {
     if (!is.data.frame(anchors) || !all(c("Facet", "Level", "Anchor") %in% names(anchors))) {
       stop("`anchors` must be a data.frame with columns 'Facet', 'Level', and 'Anchor'.", call. = FALSE)
     }
-    for (f in facets) {
-      sub_a <- anchors[as.character(anchors$Facet) == f, , drop = FALSE]
-      if (nrow(sub_a) > 0L) {
-        lv_a <- trimws(as.character(sub_a$Level))
-        vl_a <- as.double(sub_a$Anchor)
-        if (any(!is.finite(vl_a)) || anyDuplicated(lv_a)) {
-          stop("Anchor table for facet '", f, "' contains non-finite values or duplicate levels.", call. = FALSE)
+    if (nrow(anchors) > 0L) {
+      af_col <- trimws(as.character(anchors$Facet))
+      al_col <- trimws(as.character(anchors$Level))
+      av_col <- suppressWarnings(as.double(anchors$Anchor))
+      if (anyNA(af_col) || any(!nzchar(af_col)) || anyNA(al_col) || any(!nzchar(al_col)) || any(!is.finite(av_col))) {
+        stop("`anchors` must have non-empty 'Facet' and 'Level' strings and finite numeric 'Anchor' values.", call. = FALSE)
+      }
+      unknown_f <- setdiff(unique(af_col), facets)
+      if (length(unknown_f) > 0L) {
+        stop("Anchor table references facet(s) not in `facets`: ", paste(unknown_f, collapse = ", "), ".", call. = FALSE)
+      }
+      if (anyDuplicated(paste(af_col, al_col, sep = "\r")) > 0L) {
+        stop("Anchor table contains duplicate (Facet, Level) entries.", call. = FALSE)
+      }
+      unmatched_idx <- which(!mapply(function(f, lv) lv %in% facet_levels[[f]], af_col, al_col))
+      if (length(unmatched_idx) > 0L) {
+        details <- vapply(unmatched_idx, function(i) {
+          cands <- facet_levels[[af_col[i]]]
+          nearest <- utils::head(cands[order(as.numeric(utils::adist(al_col[i], cands)))], 3L)
+          paste0(af_col[i], "/", al_col[i], " (observed candidates: ", paste(nearest, collapse = ", "), ")")
+        }, character(1))
+        msg <- paste("Unmatched anchor in retained ratings:", paste(details, collapse = "; "))
+        if (on_unmatched_anchor == "error") stop(msg, call. = FALSE)
+        warning(msg, call. = FALSE)
+        has_unmatched_anchor <- TRUE
+      }
+      for (f in facets) {
+        keep_a <- which(af_col == f & (al_col %in% facet_levels[[f]]))
+        if (length(keep_a) > 0L) {
+          anchor_map[[f]] <- stats::setNames(av_col[keep_a], al_col[keep_a])
         }
-        anchor_map[[f]] <- stats::setNames(vl_a, lv_a)
       }
     }
   }
-
-  facet_levels <- lapply(stats::setNames(facets, facets), function(f) sort(unique(df[[f]]), method = "radix"))
   basis_list <- list()
   row_fixed_off <- numeric(nrow(df))
   X_blocks <- list()
@@ -310,9 +355,89 @@
     stats::setNames(out, lvs)
   })
 
+  # Design connectivity, within-person conditional location rank, and step category support
+  n_p_tot <- length(persons)
+  f_lens <- lengths(facet_levels)
+  f_offsets <- c(0L, cumsum(f_lens))
+  facet_subsets <- lapply(facet_levels, function(lvs) rep.int(1L, length(lvs)))
+  n_subsets <- 1L
+  if (length(facets) > 0L) {
+    n_nodes <- n_p_tot + sum(f_lens)
+    parent <- seq_len(n_nodes)
+    uf_find <- function(x) {
+      r <- x
+      while (parent[r] != r) r <- parent[r]
+      while (parent[x] != r) {
+        nxt <- parent[x]
+        parent[x] <<- r
+        x <- nxt
+      }
+      r
+    }
+    f_idx_list <- lapply(seq_along(facets), function(fi) {
+      n_p_tot + f_offsets[fi] + match(df[[facets[fi]]], facet_levels[[fi]])
+    })
+    for (ri in seq_len(nrow(df))) {
+      rp <- uf_find(p_idx[ri])
+      for (fi in seq_along(facets)) {
+        rf <- uf_find(f_idx_list[[fi]][ri])
+        if (rp != rf) parent[rf] <- rp
+      }
+    }
+    roots <- vapply(seq_len(n_nodes), uf_find, integer(1))
+    u_roots <- unique(roots)
+    n_subsets <- length(u_roots)
+    comp_id <- match(roots, u_roots)
+    for (fi in seq_along(facets)) {
+      nodes_f <- n_p_tot + f_offsets[fi] + seq_len(f_lens[fi])
+      facet_subsets[[fi]] <- comp_id[nodes_f]
+    }
+    if (n_subsets > 1L) {
+      warning(sprintf(
+        "Disconnected rating design detected (%d disjoint subsets across Person and active facets). Relative locations across subsets are not jointly identified without common links or anchors; inspect check_mfrm_connectivity().",
+        n_subsets
+      ), call. = FALSE)
+    }
+  }
+
+  population_linked <- FALSE
+  if (ncol(X_full) > 0L) {
+    num_p <- rowsum(w_vec * X_full, p_idx, reorder = FALSE)
+    den_p <- as.double(rowsum(w_vec, p_idx, reorder = FALSE))
+    coef_p <- num_p / den_p
+    proj_X <- rbind(
+      X_full - coef_p[match(p_idx, as.integer(rownames(coef_p))), , drop = FALSE],
+      colMeans(coef_p) * sqrt(nrow(X_full))
+    )
+    sv_d <- svd(proj_X, nu = 0L, nv = 0L)$d
+    cond_rank <- sum(sv_d > 1e-10 * max(1.0, sqrt(sum(X_full^2))))
+    population_linked <- cond_rank < ncol(X_full)
+  }
+
+  unobs_by_group <- lapply(seq_len(n_sg), function(g) {
+    obs_g <- unique(y0[row_sg0 == (g - 1L)])
+    setdiff(0:K, obs_g)
+  })
+  names(unobs_by_group) <- step_owners
+  unobserved_step_category <- any(lengths(unobs_by_group) > 0L)
+
   list(
-    retained_data = df,
-    kept_rows = which(keep),
+    input_rows = nrow(data),
+    retained_data = retained_full,
+    kept_rows = kept_idx,
+    duplicate_rows = duplicate_rows,
+    repeated_ratings = repeated_ratings,
+    nonunit_weights = nonunit_weights,
+    has_unmatched_anchor = has_unmatched_anchor,
+    connectivity = list(
+      connected = (n_subsets == 1L),
+      n_subsets = as.integer(n_subsets),
+      facet_subsets = facet_subsets
+    ),
+    population_linked = population_linked,
+    unobserved_step_category = unobserved_step_category,
+    unobserved_categories_by_group = unobs_by_group,
+    row_sg0 = row_sg0,
     person_col = person,
     testlet_cols = testlet,
     facets = facets,
@@ -594,36 +719,71 @@
 
   ev_low <- .testlet_eval_objective(prep, lay, par, rules, gradient = TRUE)
   if (isTRUE(verify_quadrature)) {
-    for (ref_step in 1:2) {
-      q0_hi <- min(243L, 2L * length(rules$q0$nodes) + 1L)
-      q1_hi <- min(243L, 2L * length(rules$q1$nodes) + 1L)
-      q2_hi <- if (prep$has_t2) min(243L, 2L * length(rules$q2$nodes) + 1L) else 3L
-      rules_hi <- list(
-        q0 = .testlet_gauss_hermite(q0_hi),
-        q1 = .testlet_gauss_hermite(q1_hi),
-        q2 = .testlet_gauss_hermite(q2_hi)
+    active_grad_idx <- function(p_vec) {
+      fx <- c(
+        if (!is.null(fix_mu)) lay$idx_mu,
+        if (!is.null(fix_v1) || p_vec[lay$idx_v1] == 0.0) lay$idx_v1,
+        if (prep$has_t2 && (!is.null(fix_v2) || p_vec[lay$idx_v2] == 0.0)) lay$idx_v2,
+        if (!is.null(fix_vp) || p_vec[lay$idx_vth] == 0.0) lay$idx_vth
       )
-      ev_use <- .testlet_eval_objective(prep, lay, par, rules_hi, gradient = TRUE)
-      ll_diff <- abs(ev_use$loglik - ev_low$loglik)
-      gr_diff <- max(abs(ev_use$gradient_free - ev_low$gradient_free))
-      mm_diff <- max(abs(ev_use$person_eap - ev_low$person_eap), abs(ev_use$person_psd - ev_low$person_psd))
-      if (ref_step == 1L && (!is.finite(ll_diff) || ll_diff >= 1e-5 || gr_diff >= 1e-4) &&
-          q0_hi > length(rules$q0$nodes)) {
-        rules <- rules_hi
-        pol_hi <- run_stage(par,
-                            f_v1 = if (!is.null(fix_v1)) fix_v1 else if (par[lay$idx_v1] == 0.0) 0.0 else NULL,
-                            f_v2 = if (prep$has_t2) (if (!is.null(fix_v2)) fix_v2 else if (par[lay$idx_v2] == 0.0) 0.0 else NULL) else NULL,
-                            f_vp = if (!is.null(fix_vp)) fix_vp else if (par[lay$idx_vth] == 0.0) 0.0 else NULL)
+      setdiff(seq_len(lay$n_par), fx)
+    }
+    for (ref_step in 1:4) {
+      n0 <- length(rules$q0$nodes)
+      n1 <- length(rules$q1$nodes)
+      n2 <- length(rules$q2$nodes)
+      q0_hi <- if (par[lay$idx_vth] > 0) min(243L, 2L * n0 + 1L) else n0
+      q1_hi <- if (par[lay$idx_v1] > 0)  min(243L, 2L * n1 + 1L) else n1
+      q2_hi <- if (prep$has_t2 && par[lay$idx_v2] > 0) min(243L, 2L * n2 + 1L) else n2
+
+      ag <- active_grad_idx(par)
+      check_axis <- function(r_test) {
+        ev_t <- .testlet_eval_objective(prep, lay, par, r_test, gradient = TRUE)
+        ld <- abs(ev_t$loglik - ev_low$loglik)
+        gd <- if (length(ag)) max(abs(ev_t$gradient_free[ag] - ev_low$gradient_free[ag])) else 0.0
+        md <- max(abs(ev_t$person_eap - ev_low$person_eap), abs(ev_t$person_psd - ev_low$person_psd))
+        list(ev = ev_t, ll_diff = ld, gr_diff = gd, mm_diff = md,
+             needs_refine = !is.finite(ld) || !is.finite(gd) || ld >= 1e-5 || gd >= 1e-4 || md >= 5e-4)
+      }
+
+      chk0 <- if (q0_hi > n0) check_axis(list(q0 = .testlet_gauss_hermite(q0_hi), q1 = rules$q1, q2 = rules$q2)) else NULL
+      chk1 <- if (q1_hi > n1) check_axis(list(q0 = rules$q0, q1 = .testlet_gauss_hermite(q1_hi), q2 = rules$q2)) else NULL
+      chk2 <- if (q2_hi > n2) check_axis(list(q0 = rules$q0, q1 = rules$q1, q2 = .testlet_gauss_hermite(q2_hi))) else NULL
+
+      ref0 <- !is.null(chk0) && chk0$needs_refine
+      ref1 <- !is.null(chk1) && chk1$needs_refine
+      ref2 <- !is.null(chk2) && chk2$needs_refine
+
+      if (ref_step < 4L && (ref0 || ref1 || ref2)) {
+        if (ref0) rules$q0 <- .testlet_gauss_hermite(q0_hi)
+        if (ref1) rules$q1 <- .testlet_gauss_hermite(q1_hi)
+        if (ref2) rules$q2 <- .testlet_gauss_hermite(q2_hi)
+        pol_hi <- run_stage(
+          par,
+          f_v1 = if (!is.null(fix_v1)) fix_v1 else if (par[lay$idx_v1] == 0.0) 0.0 else NULL,
+          f_v2 = if (prep$has_t2) (if (!is.null(fix_v2)) fix_v2 else if (par[lay$idx_v2] == 0.0) 0.0 else NULL) else NULL,
+          f_vp = if (!is.null(fix_vp)) fix_vp else if (par[lay$idx_vth] == 0.0) 0.0 else NULL
+        )
         best <- pol_hi
         par <- best$par
         ev_low <- .testlet_eval_objective(prep, lay, par, rules, gradient = TRUE)
       } else {
+        rules_hi <- list(
+          q0 = if (q0_hi > n0) .testlet_gauss_hermite(q0_hi) else rules$q0,
+          q1 = if (q1_hi > n1) .testlet_gauss_hermite(q1_hi) else rules$q1,
+          q2 = if (q2_hi > n2) .testlet_gauss_hermite(q2_hi) else rules$q2
+        )
+        chk_all <- check_axis(rules_hi)
+        ll_diff <- chk_all$ll_diff
+        gr_diff <- chk_all$gr_diff
+        mm_diff <- chk_all$mm_diff
         break
       }
     }
     quad_stable <- is.finite(ll_diff) && is.finite(gr_diff) && is.finite(mm_diff) &&
       ll_diff < 1e-4 && gr_diff < 1e-3 && mm_diff < 1e-3
-    eval_rules <- rules_hi
+    ev_use <- ev_low
+    eval_rules <- rules
   } else {
     ev_use <- ev_low
     ll_diff <- gr_diff <- mm_diff <- NA_real_
@@ -706,6 +866,10 @@
     vcov_model = vcov_mod,
     vcov_sandwich = vcov_sw,
     rules = rules,
+    fixed_population_mean = fix_mu,
+    fixed_person_variance = fix_vp,
+    fixed_testlet1_variance = fix_v1,
+    fixed_testlet2_variance = fix_v2,
     checks = list(
       NumericalReady = num_ready && info_pos && !vp_bound,
       ConvergenceCode = best$convergence,
@@ -723,6 +887,11 @@
       Testlet2VarianceBoundary = v2_bound,
       PersonVarianceBoundary = vp_bound
     ),
+    eval_quadrature = c(
+      ability = as.integer(length(eval_rules$q0$nodes)),
+      testlet1 = as.integer(length(eval_rules$q1$nodes)),
+      testlet2 = if (prep$has_t2) as.integer(length(eval_rules$q2$nodes)) else NA_integer_
+    ),
     quadrature = c(
       ability = as.integer(length(rules$q0$nodes)),
       testlet1 = as.integer(length(rules$q1$nodes)),
@@ -737,7 +906,25 @@
   ev <- sol$ev
   Vm <- sol$vcov_model
   Vs <- sol$vcov_sandwich
-  ready <- isTRUE(sol$checks$NumericalReady)
+
+  design_reasons <- c(
+    if (isTRUE(prep$has_unmatched_anchor)) "unmatched_anchor",
+    if (length(prep$duplicate_rows) > 0L && identical(prep$repeated_ratings, "review")) "repeated_rating_cells_require_review",
+    if (isTRUE(prep$nonunit_weights)) "nonunit_observation_weights_inference_unvalidated",
+    if (isTRUE(prep$population_linked)) "population_assumption_linked",
+    if (!isTRUE(prep$connectivity$connected)) "disconnected_design",
+    if (isTRUE(prep$unobserved_step_category)) "unobserved_step_category"
+  )
+  solver_reasons <- c(
+    if (!(sol$checks$ConvergenceCode == 0L || sol$checks$MaxProjectedGradient < 1e-4) ||
+        sol$checks$MaxProjectedGradient >= 5e-4) "optimizer_not_converged",
+    if (!sol$checks$QuadratureStable) "quadrature_sensitivity_not_stable",
+    if (!sol$checks$InformationPositive) "information_not_positive_definite",
+    if (sol$checks$PersonVarianceBoundary) "person_variance_at_boundary",
+    if (sol$checks$SearchBoundary) "parameter_at_search_box_bound"
+  )
+  reason_codes <- unique(c(design_reasons, solver_reasons))
+  ready <- isTRUE(sol$checks$NumericalReady) && length(reason_codes) == 0L
 
   # 1. Facets table and per-facet covariance matrices (ModelSE & SandwichSE)
   facet_rows <- list()
@@ -771,20 +958,22 @@
       mse[match(anc_in, lvs)] <- 0.0
       sse[match(anc_in, lvs)] <- 0.0
     }
+    sub_ids <- prep$connectivity$facet_subsets[[f]]
     facet_rows[[length(facet_rows) + 1L]] <- data.frame(
       Facet = f,
       Level = lvs,
+      Subset = as.integer(sub_ids),
       Sign = -1L,
       Anchored = lvs %in% anc_in,
       ObsCount = as.numeric(prep$facet_nobs[[f]][lvs]),
-      Estimate = as.double(est_f),
+      Estimate = if (ready || !isTRUE(prep$has_unmatched_anchor) && isTRUE(prep$connectivity$connected) && !isTRUE(prep$unobserved_step_category) && !sol$checks$SearchBoundary) as.double(est_f) else ifelse(lvs %in% anc_in & !isTRUE(prep$has_unmatched_anchor), as.double(est_f), NA_real_),
       ModelSE = if (ready) mse else rep(NA_real_, length(lvs)),
       SandwichSE = if (ready) sse else rep(NA_real_, length(lvs)),
       stringsAsFactors = FALSE
     )
   }
   facets_df <- if (length(facet_rows)) do.call(rbind, facet_rows) else data.frame(
-    Facet = character(), Level = character(), Sign = integer(), Anchored = logical(),
+    Facet = character(), Level = character(), Subset = integer(), Sign = integer(), Anchored = logical(),
     ObsCount = numeric(), Estimate = numeric(), ModelSE = numeric(), SandwichSE = numeric(),
     stringsAsFactors = FALSE
   )
@@ -906,20 +1095,25 @@
       layout = lay,
       checks = sol$checks,
       quadrature = sol$quadrature,
+      eval_quadrature = sol$eval_quadrature,
+      connectivity = prep$connectivity,
+      fixed_spec = list(
+        fixed_population_mean = !is.null(sol$fixed_population_mean),
+        fixed_person_variance = !is.null(sol$fixed_person_variance),
+        fixed_testlet1_variance = !is.null(sol$fixed_testlet1_variance),
+        fixed_testlet2_variance = if (prep$has_t2) !is.null(sol$fixed_testlet2_variance) else TRUE
+      ),
       readiness = list(
         ready = ready,
         status = if (ready) "ready" else "review_required",
-        reason_codes = c(
-          if (!sol$checks$QuadratureStable) "quadrature_sensitivity_not_stable",
-          if (!sol$checks$InformationPositive) "information_not_positive_definite",
-          if (sol$checks$PersonVarianceBoundary) "person_variance_at_boundary",
-          if (sol$checks$SearchBoundary) "parameter_at_search_box_bound"
-        )
+        reason_codes = reason_codes
       ),
-      prep = prep[c("retained_data", "person_col", "testlet_cols", "facets", "score_col",
+      prep = prep[c("input_rows", "retained_data", "kept_rows", "duplicate_rows", "repeated_ratings",
+                    "nonunit_weights", "has_unmatched_anchor", "w_vec",
+                    "person_col", "testlet_cols", "facets", "score_col", "weight_col",
                     "model", "step_facet", "step_owners", "score_levels", "rating_min",
                     "rating_max", "K", "step_basis", "persons", "facet_levels",
-                    "anchor_map", "basis", "has_t2")],
+                    "anchor_map", "basis", "has_t2", "unobserved_categories_by_group")],
       step_mat = ev$step_mat,
       elapsed_sec = elapsed_sec
     ),
@@ -940,20 +1134,32 @@
   out
 }
 
-.testlet_fair_scores <- function(object, reference_plan = NULL, ci_level = 0.95, gh_order = 21L) {
+.testlet_fair_scores_eval <- function(object,
+                                      persons,
+                                      th_eap,
+                                      th_psd,
+                                      obs_count = NULL,
+                                      reference_plan = NULL,
+                                      ci_level = 0.95,
+                                      gh_order = 21L) {
+  .mfrm_validate_interval_level(ci_level)
   pr <- object$prep
   if (!isTRUE(object$readiness$ready)) {
-    return(data.frame(
-      Person = pr$persons,
-      Estimate = rep(NA_real_, length(pr$persons)),
-      PlugIn = rep(NA_real_, length(pr$persons)),
-      Lower = rep(NA_real_, length(pr$persons)),
-      Upper = rep(NA_real_, length(pr$persons)),
+    out <- data.frame(
+      Person = persons,
+      Estimate = rep(NA_real_, length(persons)),
+      PlugIn = rep(NA_real_, length(persons)),
+      Lower = rep(NA_real_, length(persons)),
+      Upper = rep(NA_real_, length(persons)),
       stringsAsFactors = FALSE
-    ))
+    )
+    if (!is.null(obs_count)) {
+      out <- cbind(out["Person"], ObsCount = as.numeric(obs_count), out[setdiff(names(out), "Person")])
+    }
+    return(out)
   }
-  # Expected rubric score on an average reference context (mean facet effect = 0),
-  # marginalized over new testlet realization u + h ~ N(0, v1 + v2)!
+  # Expected rubric score on a common reference context,
+  # marginalized over new testlet realization u + h ~ N(0, v1 + v2)
   v_tot_testlet <- sum(pmax(0, object$testlet_variance))
   gh <- .testlet_gauss_hermite(gh_order)
   K <- pr$K
@@ -961,9 +1167,7 @@
   s_vals <- pr$rating_min + k_seq
   n_sg <- nrow(object$step_mat)
 
-  # Reference plan offsets and step groups
   if (is.null(reference_plan)) {
-    # Equal weight across step groups at zero facet origin (mean severity/difficulty)
     ref_shifts <- rep(0.0, n_sg)
     ref_sg <- seq_len(n_sg)
     ref_w <- rep(1 / n_sg, n_sg)
@@ -976,22 +1180,24 @@
       stop("`reference_plan` must contain columns: ", paste(req_f, collapse = ", "), ".", call. = FALSE)
     }
     w_in <- if ("Weight" %in% names(reference_plan)) as.double(reference_plan$Weight) else rep(1.0, nrow(reference_plan))
+    if (any(!is.finite(w_in) | w_in <= 0)) {
+      stop("`reference_plan$Weight` values must be finite and positive.", call. = FALSE)
+    }
     ref_w <- w_in / sum(w_in)
     ref_shifts <- numeric(nrow(reference_plan))
     for (f in req_f) {
       sub_f <- object$facets[object$facets$Facet == f, , drop = FALSE]
-      m_f <- match(as.character(reference_plan[[f]]), sub_f$Level)
+      m_f <- match(trimws(as.character(reference_plan[[f]])), sub_f$Level)
       if (anyNA(m_f)) stop("Unknown level in `reference_plan` for facet '", f, "'.", call. = FALSE)
       ref_shifts <- ref_shifts + sub_f$Estimate[m_f]
     }
     ref_sg <- if (pr$model == "PCM") {
-      match(as.character(reference_plan[[pr$step_facet]]), pr$step_owners)
+      match(trimws(as.character(reference_plan[[pr$step_facet]])), pr$step_owners)
     } else rep.int(1L, nrow(reference_plan))
   }
 
   cum_list <- lapply(seq_len(n_sg), function(g) c(0.0, cumsum(object$step_mat[g, ])))
 
-  # Evaluate testlet-marginalized expected rubric score g(theta) at arbitrary vector `theta_vec`
   eval_curve <- function(theta_vec) {
     n_t <- length(theta_vec)
     acc <- numeric(n_t)
@@ -1015,11 +1221,8 @@
     acc
   }
 
-  th_eap <- object$person$Estimate
-  th_psd <- object$person$SD
   z_lv <- stats::qnorm((1 + ci_level) / 2)
   plugin_f <- eval_curve(th_eap)
-  # Posterior-integrated FairM over theta_p ~ N(EAP_p, PSD_p^2) and monotone quantile bounds
   post_f <- numeric(length(th_eap))
   for (qi in seq_along(gh$nodes)) {
     post_f <- post_f + gh$weights[qi] * eval_curve(th_eap + th_psd * gh$nodes[qi])
@@ -1027,13 +1230,30 @@
   lo_f <- eval_curve(th_eap - z_lv * th_psd)
   hi_f <- eval_curve(th_eap + z_lv * th_psd)
 
-  data.frame(
-    Person = pr$persons,
+  out <- data.frame(
+    Person = persons,
     Estimate = post_f,
     PlugIn = plugin_f,
     Lower = pmin(lo_f, hi_f),
     Upper = pmax(lo_f, hi_f),
     stringsAsFactors = FALSE
+  )
+  if (!is.null(obs_count)) {
+    out <- cbind(out["Person"], ObsCount = as.numeric(obs_count), out[setdiff(names(out), "Person")])
+  }
+  out
+}
+
+.testlet_fair_scores <- function(object, reference_plan = NULL, ci_level = 0.95, gh_order = 21L) {
+  .testlet_fair_scores_eval(
+    object = object,
+    persons = object$prep$persons,
+    th_eap = object$person$Estimate,
+    th_psd = object$person$SD,
+    obs_count = NULL,
+    reference_plan = reference_plan,
+    ci_level = ci_level,
+    gh_order = gh_order
   )
 }
 
@@ -1073,6 +1293,11 @@
 #' @param maxit Maximum `L-BFGS-B` iterations per start (default `300L`).
 #' @param reltol Relative convergence tolerance (default `1e-8`).
 #' @param missing `"omit"` (default) drops incomplete rows; `"fail"` raises an error.
+#' @param on_unmatched_anchor `"error"` (default) rejects anchors for levels not
+#'   observed in retained ratings; `"warn"` emits a warning and withholds inference.
+#' @param repeated_ratings `"review"` (default) flags duplicate rating cells
+#'   across `(person, testlet, facets)` for review; `"independent"` declares them
+#'   independent repeat occasions.
 #' @return An S3 object of class `"mfrm_testlet"`.
 #' @export
 fit_mfrm_testlet <- function(data,
@@ -1095,8 +1320,12 @@ fit_mfrm_testlet <- function(data,
                              verify_quadrature = TRUE,
                              maxit = 300L,
                              reltol = 1e-8,
-                             missing = c("omit", "fail")) {
+                             missing = c("omit", "fail"),
+                             on_unmatched_anchor = c("error", "warn"),
+                             repeated_ratings = c("review", "independent")) {
   t0 <- proc.time()[[3L]]
+  on_unmatched_anchor <- match.arg(on_unmatched_anchor)
+  repeated_ratings <- match.arg(repeated_ratings)
   .mfrm_validate_numerics(quad_points, maxit, reltol)
   inner_quad_points <- .mfrm_validate_count(inner_quad_points, "inner_quad_points", lower = 3L)
   leaf_quad_points <- .mfrm_validate_count(leaf_quad_points, "leaf_quad_points", lower = 3L)
@@ -1114,7 +1343,9 @@ fit_mfrm_testlet <- function(data,
     data = data, person = person, testlet = testlet, facets = facets,
     score = score, model = model, step_facet = step_facet,
     rating_min = rating_min, rating_max = rating_max,
-    anchors = anchors, weight = weight, missing = missing
+    anchors = anchors, weight = weight, missing = missing,
+    on_unmatched_anchor = on_unmatched_anchor,
+    repeated_ratings = repeated_ratings
   )
   sol <- .testlet_solve(
     prep = prep,
@@ -1160,7 +1391,11 @@ mfrm_testlet_batch_fit <- function(data,
                                    leaf_quad_points = inner_quad_points,
                                    verify_quadrature = FALSE,
                                    maxit = 250L,
-                                   reltol = 1e-7) {
+                                   reltol = 1e-7,
+                                   on_unmatched_anchor = c("error", "warn"),
+                                   repeated_ratings = c("review", "independent")) {
+  on_unmatched_anchor <- match.arg(on_unmatched_anchor)
+  repeated_ratings <- match.arg(repeated_ratings)
   if (!is.matrix(score_matrix) || nrow(score_matrix) != nrow(data) || ncol(score_matrix) < 1L) {
     stop("`score_matrix` must be an integer/numeric matrix with `nrow(data)` rows and >= 1 column.",
          call. = FALSE)
@@ -1171,7 +1406,9 @@ mfrm_testlet_batch_fit <- function(data,
     data = d0, person = person, testlet = testlet, facets = facets,
     score = score, model = model, step_facet = step_facet,
     rating_min = rating_min, rating_max = rating_max,
-    anchors = anchors, missing = "fail"
+    anchors = anchors, missing = "fail",
+    on_unmatched_anchor = on_unmatched_anchor,
+    repeated_ratings = repeated_ratings
   )
 
   n_rep <- ncol(score_matrix)
@@ -1193,6 +1430,12 @@ mfrm_testlet_batch_fit <- function(data,
     prep_b$y0 <- yb - prep_base$rating_min
     prep_b$retained_data[[score]] <- yb
     prep_b$csr <- prep_base$pack_entries(prep_b$y0)
+    unobs_b <- lapply(seq_len(prep_base$n_step_groups), function(g) {
+      setdiff(0:prep_base$K, unique(prep_b$y0[prep_base$row_sg0 == (g - 1L)]))
+    })
+    names(unobs_b) <- prep_base$step_owners
+    prep_b$unobserved_categories_by_group <- unobs_b
+    prep_b$unobserved_step_category <- any(lengths(unobs_b) > 0L)
 
     sol_b <- tryCatch(
       .testlet_solve(
@@ -1266,9 +1509,29 @@ mfrm_testlet_batch_fit <- function(data,
     cov_c[, is_fixed] <- 0.0
   }
   var_c <- diag(cov_c)
-  status <- ifelse(is_fixed & is.finite(est), "fixed_by_design",
-            ifelse(ready & is.finite(var_c) & var_c > 0, "provided",
-            if (!isTRUE(fit$readiness$ready)) "inference_not_ready" else "nonpositive_or_unavailable_variance"))
+  unmatched_anc <- "unmatched_anchor" %in% fit$readiness$reason_codes
+  cross_sub <- if ("Subset" %in% names(tab)) {
+    vapply(seq_along(labels), function(i) {
+      length(free_sup[[i]]) > 0L && length(unique(tab$Subset[match(support[[i]], ids)])) > 1L
+    }, logical(1))
+  } else rep(FALSE, length(labels))
+  not_ready_code <- if (!isTRUE(fit$readiness$ready)) {
+    paste(c("inference_not_ready", fit$readiness$reason_codes), collapse = "/")
+  } else ""
+  status <- character(length(labels))
+  for (i in seq_along(labels)) {
+    if (!unmatched_anc && is_fixed[i] && is.finite(est[i])) {
+      status[i] <- "fixed_by_design"
+    } else if (cross_sub[i]) {
+      status[i] <- "cross_subset_link_unverified"
+    } else if (!isTRUE(fit$readiness$ready)) {
+      status[i] <- not_ready_code
+    } else if (ready && is.finite(var_c[i]) && var_c[i] > 0) {
+      status[i] <- "provided"
+    } else {
+      status[i] <- "nonpositive_or_unavailable_variance"
+    }
+  }
   est[!status %in% c("provided", "fixed_by_design")] <- NA_real_
   se <- ifelse(status == "provided", sqrt(var_c), NA_real_)
   z <- stats::qnorm((1 + level) / 2)
@@ -1276,31 +1539,46 @@ mfrm_testlet_batch_fit <- function(data,
   p_col <- fit$prep$person_col
   if (!is.null(response_id)) {
     if (length(response_id) != 1L || !response_id %in% names(d) ||
-        response_id %in% c(facet, fit$prep$score_col)) {
+        response_id %in% c(facet, fit$prep$score_col) || !is.atomic(d[[response_id]]) || !is.null(dim(d[[response_id]]))) {
       stop("response_id must name a retained-data column.", call. = FALSE)
     }
+    resp_val <- d[[response_id]]
+    blank_resp <- !is.na(resp_val) & !nzchar(trimws(as.character(resp_val)))
+    if (any(blank_resp)) d[[response_id]][blank_resp] <- NA
   }
   keys <- unique(c(p_col, setdiff(fit$prep$facets, facet), response_id))
   paired <- repeated <- rep(NA_integer_, length(labels))
   if (all(c(keys, facet) %in% names(d))) {
     cells <- d[stats::complete.cases(d[c(keys, facet)]), c(keys, facet), drop = FALSE]
-    groups <- do.call(paste, lapply(cells[keys], function(x) match(x, unique(x))))
-    used <- split(as.character(cells[[facet]]), groups)
-    paired <- vapply(support, function(s) sum(vapply(used, function(x) all(s %in% x), logical(1))), integer(1))
-    repeated <- vapply(support, function(s) sum(vapply(used, function(x)
-      all(s %in% x) && anyDuplicated(x[x %in% s]) > 0L, logical(1))), integer(1))
+    if (nrow(cells) > 0L) {
+      groups <- do.call(paste, lapply(cells[keys], function(x) match(x, unique(x))))
+      used <- split(as.character(cells[[facet]]), groups)
+      paired <- vapply(support, function(s) sum(vapply(used, function(x) all(s %in% x), logical(1))), integer(1))
+      repeated <- vapply(support, function(s) sum(vapply(used, function(x)
+        all(s %in% x) && anyDuplicated(x[x %in% s]) > 0L, logical(1))), integer(1))
+    } else {
+      paired <- repeated <- integer(length(labels))
+    }
   }
+  w_pos_rows <- if (!is.null(fit$prep$w_vec)) fit$prep$w_vec > 0 else rep(TRUE, nrow(d))
   shared_p <- vapply(seq_along(labels), function(i) {
     pos <- ids[W[i, ] > 0]; neg <- ids[W[i, ] < 0]
-    length(intersect(unique(d[[p_col]][d[[facet]] %in% pos]),
-                     unique(d[[p_col]][d[[facet]] %in% neg])))
+    length(intersect(unique(d[[p_col]][w_pos_rows & d[[facet]] %in% pos]),
+                     unique(d[[p_col]][w_pos_rows & d[[facet]] %in% neg])))
   }, integer(1))
   shared_r <- if (is.null(response_id)) rep(NA_integer_, length(labels)) else {
-    r_code <- paste(d[[p_col]], d[[response_id]], sep = "\r")
     vapply(seq_along(labels), function(i) {
-      pos <- ids[W[i, ] > 0]; neg <- ids[W[i, ] < 0]
-      length(intersect(unique(r_code[d[[facet]] %in% pos]),
-                       unique(r_code[d[[facet]] %in% neg])))
+      w_row <- W[i, as.character(d[[facet]])]
+      rows_i <- which(!is.na(w_row) & w_row != 0 & w_pos_rows)
+      if (!length(rows_i)) return(0L)
+      known_i <- rows_i[stats::complete.cases(d[rows_i, c(p_col, response_id), drop = FALSE])]
+      if (length(known_i) < length(rows_i)) return(NA_integer_)
+      r_code <- paste(match(d[[p_col]][known_i], unique(d[[p_col]][known_i])),
+                      match(trimws(as.character(d[[response_id]][known_i])),
+                            unique(trimws(as.character(d[[response_id]][known_i])))),
+                      sep = ":")
+      length(intersect(unique(r_code[w_row[known_i] > 0]),
+                       unique(r_code[w_row[known_i] < 0])))
     }, integer(1))
   }
 
@@ -1330,8 +1608,9 @@ mfrm_testlet_batch_fit <- function(data,
   )
   design_df <- data.frame(
     Study = study_id, Model = fit$model, Estimator = fit$method,
-    InputRows = NA_integer_, RetainedRows = fit$n_obs, Persons = fit$n_person,
-    Subsets = 1L, ScoreMin = fit$rating_min, ScoreMax = fit$rating_max,
+    InputRows = fit$prep$input_rows %||% NA_integer_, RetainedRows = fit$n_obs, Persons = fit$n_person,
+    Subsets = if (!is.null(fit$connectivity$n_subsets)) fit$connectivity$n_subsets else 1L,
+    ScoreMin = fit$rating_min, ScoreMax = fit$rating_max,
     StepFacet = fit$step_facet %||% "shared",
     CenteringScope = if (length(fixed)) "anchored" else "facet",
     FacetNoncentered = length(fixed) > 0L,
@@ -1535,6 +1814,176 @@ as.data.frame.mfrm_testlet <- function(x, row.names = NULL, optional = FALSE,
 }
 
 #' @export
+anova.mfrm_testlet <- function(object, ...) {
+  fits <- c(list(object), list(...))
+  exprs <- c(list(substitute(object)), as.list(substitute(list(...)))[-1L])
+  labels <- vapply(exprs, deparse1, character(1))
+  if (length(fits) < 2L) {
+    stop("Supply at least two `mfrm_testlet` (or MML `mfrm_fit`) calibrations to `anova()`.", call. = FALSE)
+  }
+  ok_cls <- vapply(fits, function(f) {
+    inherits(f, "mfrm_testlet") || (inherits(f, "mfrm_fit") && identical(f$method, "MML"))
+  }, logical(1))
+  if (!all(ok_cls)) {
+    stop("`anova.mfrm_testlet()` compares `mfrm_testlet` calibrations (and marginal `mfrm_fit` MML calibrations on the same ratings).",
+         call. = FALSE)
+  }
+  ref_obs <- stats::nobs(fits[[1L]])
+  ref_np  <- fits[[1L]]$n_person
+  ref_rng <- c(fits[[1L]]$rating_min, fits[[1L]]$rating_max)
+  for (k in seq_along(fits)[-1L]) {
+    if (!isTRUE(all.equal(as.numeric(stats::nobs(fits[[k]])), as.numeric(ref_obs), tolerance = 1e-12)) ||
+        !identical(as.integer(fits[[k]]$n_person), as.integer(ref_np)) ||
+        !identical(c(fits[[k]]$rating_min, fits[[k]]$rating_max), ref_rng)) {
+      stop("Models in `anova()` were not fitted to the same retained rating observations, persons, or rubric category range.",
+           call. = FALSE)
+    }
+  }
+  free_t_dims <- function(f) {
+    if (!inherits(f, "mfrm_testlet")) return(0L)
+    fs <- f$fixed_spec
+    if (is.null(fs)) return(sum(f$testlet_variance > 0))
+    as.integer(!isTRUE(fs$fixed_testlet1_variance)) +
+      as.integer(isTRUE(f$prep$has_t2) && !isTRUE(fs$fixed_testlet2_variance))
+  }
+  ll_v <- vapply(fits, function(f) as.double(stats::logLik(f)), numeric(1))
+  df_v <- vapply(fits, function(f) as.integer(attr(stats::logLik(f), "df")), integer(1))
+  aic_v <- vapply(fits, stats::AIC, numeric(1))
+  bic_v <- vapply(fits, stats::BIC, numeric(1))
+  rdy_v <- vapply(fits, function(f) {
+    if (inherits(f, "mfrm_testlet")) isTRUE(f$readiness$ready) else isTRUE(.mfrm_readiness(f)$ready)
+  }, logical(1))
+  td_v <- vapply(fits, free_t_dims, integer(1))
+  desc_v <- vapply(fits, function(f) {
+    if (inherits(f, "mfrm_testlet")) {
+      paste0(f$model, " [Person -> ", paste(f$testlet, collapse = " -> "), "]")
+    } else {
+      paste0(f$model, " [additive MML]")
+    }
+  }, character(1))
+
+  d_df <- c(NA_integer_, diff(df_v))
+  lr_v <- c(NA_real_, 2 * diff(ll_v))
+  pv_v <- rep(NA_real_, length(fits))
+  note_v <- rep("", length(fits))
+  for (k in seq_along(fits)[-1L]) {
+    if (!rdy_v[k - 1L] || !rdy_v[k]) {
+      note_v[k] <- "inference_not_ready"
+    } else if (td_v[k] != td_v[k - 1L]) {
+      # Testing sigma^2 = 0 lies on the boundary of the parameter space (Self & Liang, 1987)
+      note_v[k] <- "variance_boundary_self_liang_1987"
+    } else if (d_df[k] > 0L && is.finite(lr_v[k]) && lr_v[k] >= -1e-6) {
+      pv_v[k] <- stats::pchisq(max(0, lr_v[k]), df = d_df[k], lower.tail = FALSE)
+      note_v[k] <- "interior_chi_square"
+    } else {
+      note_v[k] <- "nonnested_or_nonincreasing_df"
+    }
+  }
+  data.frame(
+    Call = labels,
+    Specification = desc_v,
+    FreeParams = df_v,
+    LogLik = ll_v,
+    AIC = aic_v,
+    BIC = bic_v,
+    Df = d_df,
+    LRStat = lr_v,
+    PValue = pv_v,
+    LRTBasis = note_v,
+    stringsAsFactors = FALSE
+  )
+}
+
+.testlet_eval_frozen_df <- function(object, df_sub, w_sub = NULL, persons_order = NULL) {
+  pr <- object$prep
+  yv <- as.integer(round(as.numeric(df_sub[[pr$score_col]])))
+  if (anyNA(yv) || any(yv < pr$rating_min | yv > pr$rating_max)) {
+    stop("Scores fall outside the calibrated category bounds.", call. = FALSE)
+  }
+  if (is.null(w_sub)) {
+    w_sub <- if (!is.null(pr$weight_col) && pr$weight_col %in% names(df_sub)) {
+      as.double(df_sub[[pr$weight_col]])
+    } else {
+      rep(1.0, nrow(df_sub))
+    }
+  }
+  if (any(!is.finite(w_sub) | w_sub <= 0)) {
+    stop("Observation weights in prediction data must be finite and positive.", call. = FALSE)
+  }
+  row_off <- numeric(nrow(df_sub))
+  for (f in pr$facets) {
+    sub_f <- object$facets[object$facets$Facet == f, , drop = FALSE]
+    mf <- match(df_sub[[f]], sub_f$Level)
+    if (anyNA(mf)) stop("`newdata` contains uncalibrated level(s) in facet '", f, "'.", call. = FALSE)
+    row_off <- row_off + sub_f$Estimate[mf]
+  }
+  row_sg0 <- if (pr$model == "PCM") {
+    ms <- match(df_sub[[pr$step_facet]], pr$step_owners)
+    if (anyNA(ms)) stop("`newdata` contains unknown step_facet level(s).", call. = FALSE)
+    ms - 1L
+  } else rep.int(0L, nrow(df_sub))
+
+  u_p <- if (is.null(persons_order)) unique(df_sub[[pr$person_col]]) else persons_order
+  key_d <- paste(row_off, row_sg0, sep = ":")
+  u_d <- unique(key_d)
+  d0 <- match(key_d, u_d) - 1L
+  f_idx <- match(u_d, key_d)
+  X_zero <- matrix(0.0, nrow = length(u_d), ncol = 0L)
+  off_u <- row_off[f_idx]
+  sg_u <- as.integer(row_sg0[f_idx])
+
+  p_idx <- match(df_sub[[pr$person_col]], u_p)
+  by_p <- lapply(seq_along(u_p), function(pi) which(p_idx == pi))
+  p_t1_c <- integer(length(u_p))
+  t1_t2_c <- list()
+  sub_rows <- list()
+  for (pi in seq_along(u_p)) {
+    pr_i <- by_p[[pi]]
+    t1_v <- df_sub[[pr$testlet_cols[1L]]][pr_i]
+    ut1 <- unique(t1_v)
+    p_t1_c[pi] <- length(ut1)
+    for (tv1 in ut1) {
+      tr_i <- pr_i[t1_v == tv1]
+      if (pr$has_t2) {
+        t2_v <- df_sub[[pr$testlet_cols[2L]]][tr_i]
+        ut2 <- unique(t2_v)
+        t1_t2_c[[length(t1_t2_c) + 1L]] <- length(ut2)
+        for (tv2 in ut2) sub_rows[[length(sub_rows) + 1L]] <- tr_i[t2_v == tv2]
+      } else {
+        t1_t2_c[[length(t1_t2_c) + 1L]] <- 1L
+        sub_rows[[length(sub_rows) + 1L]] <- tr_i
+      }
+    }
+  }
+  ent_d <- unlist(lapply(sub_rows, function(r) d0[r]), use.names = FALSE)
+  ent_y <- unlist(lapply(sub_rows, function(r) yv[r] - pr$rating_min), use.names = FALSE)
+  ent_w <- unlist(lapply(sub_rows, function(r) w_sub[r]), use.names = FALSE)
+  t2_ptr <- c(0L, cumsum(lengths(sub_rows)))
+
+  eq <- if (!is.null(object$eval_quadrature)) object$eval_quadrature else object$quadrature
+  q0 <- .testlet_gauss_hermite(eq[["ability"]])
+  q1 <- .testlet_gauss_hermite(eq[["testlet1"]])
+  q2 <- .testlet_gauss_hermite(if (pr$has_t2) eq[["testlet2"]] else 3L)
+  v1 <- object$testlet_variance[[1L]]
+  v2 <- if (pr$has_t2) object$testlet_variance[[2L]] else 0.0
+
+  ev <- mfrm_cpp_hier_testlet_eval(
+    X_zero, off_u, sg_u, object$step_mat, numeric(0),
+    object$population_mean, object$person_variance, v1, v2, pr$has_t2,
+    q0$nodes, q0$weights, q1$nodes, q1$weights, q2$nodes, q2$weights,
+    c(0L, cumsum(p_t1_c)), c(0L, cumsum(unlist(t1_t2_c))), t2_ptr,
+    as.integer(ent_d), as.integer(ent_y), as.double(ent_w), FALSE
+  )
+  list(
+    persons = u_p,
+    obs_count = vapply(by_p, function(r) sum(w_sub[r]), numeric(1)),
+    person_eap = as.double(ev$person_eap),
+    person_psd = as.double(ev$person_psd),
+    person_loglik = as.double(ev$person_loglik)
+  )
+}
+
+#' @export
 predict.mfrm_testlet <- function(object,
                                  newdata = NULL,
                                  type = c("fair_score", "person", "log_predictive"),
@@ -1542,6 +1991,7 @@ predict.mfrm_testlet <- function(object,
                                  ci_level = 0.95,
                                  ...) {
   type <- match.arg(type)
+  .mfrm_validate_interval_level(ci_level)
   if (!isTRUE(object$readiness$ready)) {
     stop("Calibration did not pass readiness checks; predictions are withheld.", call. = FALSE)
   }
@@ -1559,124 +2009,109 @@ predict.mfrm_testlet <- function(object,
     stop("Supply `newdata` when `type = 'log_predictive'`.", call. = FALSE)
   }
 
-  # Score new / held-out observations against frozen fixed calibration parameters!
   pr <- object$prep
-  req_c <- c(pr$person_col, pr$testlet_cols, pr$facets, pr$score_col)
+  req_c <- unique(c(pr$person_col, pr$testlet_cols, pr$facets, pr$score_col))
   if (!is.data.frame(newdata) || !all(req_c %in% names(newdata))) {
     stop("`newdata` must contain columns: ", paste(req_c, collapse = ", "), ".", call. = FALSE)
   }
-  ndf <- newdata[stats::complete.cases(newdata[req_c]), req_c, drop = FALSE]
-  for (ic in c(pr$person_col, pr$testlet_cols, pr$facets)) {
-    ndf[[ic]] <- trimws(as.character(ndf[[ic]]))
+  keep_cols <- unique(c(req_c, if (!is.null(pr$weight_col) && pr$weight_col %in% names(newdata)) pr$weight_col))
+  ndf <- as.data.frame(newdata[, keep_cols, drop = FALSE], stringsAsFactors = FALSE)
+  id_c <- unique(c(pr$person_col, pr$testlet_cols, pr$facets))
+  ok_row <- rep(TRUE, nrow(ndf))
+  for (ic in id_c) {
+    v <- trimws(as.character(ndf[[ic]]))
+    v[is.na(ndf[[ic]])] <- NA_character_
+    ok_row <- ok_row & !is.na(v) & nzchar(v)
+    ndf[[ic]] <- v
   }
-  yv <- as.integer(round(as.numeric(ndf[[pr$score_col]])))
-  if (any(yv < pr$rating_min | yv > pr$rating_max)) {
-    stop("`newdata` scores fall outside the calibrated category bounds.", call. = FALSE)
+  raw_y <- suppressWarnings(as.numeric(ndf[[pr$score_col]]))
+  if (is.factor(newdata[[pr$score_col]]) || any(!is.na(ndf[[pr$score_col]]) & is.na(raw_y))) {
+    stop("`newdata` score column must contain numeric integer category values.", call. = FALSE)
   }
-  # Fixed row offsets from calibrated facet estimates
-  row_off <- numeric(nrow(ndf))
-  for (f in pr$facets) {
-    sub_f <- object$facets[object$facets$Facet == f, , drop = FALSE]
-    mf <- match(ndf[[f]], sub_f$Level)
-    if (anyNA(mf)) stop("`newdata` contains uncalibrated level(s) in facet '", f, "'.", call. = FALSE)
-    row_off <- row_off + sub_f$Estimate[mf]
-  }
-  row_sg0 <- if (pr$model == "PCM") {
-    ms <- match(ndf[[pr$step_facet]], pr$step_owners)
-    if (anyNA(ms)) stop("`newdata` contains unknown step_facet level(s).", call. = FALSE)
-    ms - 1L
-  } else rep.int(0L, nrow(ndf))
-
-  # Construct compact CSR for newdata against frozen parameters (design_X with 0 free cols!)
-  u_p <- unique(ndf[[pr$person_col]])
-  key_d <- paste(row_off, row_sg0, sep = ":")
-  u_d <- unique(key_d)
-  d0 <- match(key_d, u_d) - 1L
-  f_idx <- match(u_d, key_d)
-  X_zero <- matrix(0.0, nrow = length(u_d), ncol = 0L)
-  off_u <- row_off[f_idx]
-  sg_u <- as.integer(row_sg0[f_idx])
-
-  p_idx <- match(ndf[[pr$person_col]], u_p)
-  by_p <- split(seq_len(nrow(ndf)), p_idx)
-  p_t1_c <- integer(length(u_p))
-  t1_t2_c <- list()
-  sub_rows <- list()
-  for (pi in seq_along(u_p)) {
-    pr_i <- by_p[[pi]]
-    t1_v <- ndf[[pr$testlet_cols[1L]]][pr_i]
-    ut1 <- unique(t1_v)
-    p_t1_c[pi] <- length(ut1)
-    for (tv1 in ut1) {
-      tr_i <- pr_i[t1_v == tv1]
-      if (pr$has_t2) {
-        t2_v <- ndf[[pr$testlet_cols[2L]]][tr_i]
-        ut2 <- unique(t2_v)
-        t1_t2_c[[length(t1_t2_c) + 1L]] <- length(ut2)
-        for (tv2 in ut2) sub_rows[[length(sub_rows) + 1L]] <- tr_i[t2_v == tv2]
-      } else {
-        t1_t2_c[[length(t1_t2_c) + 1L]] <- 1L
-        sub_rows[[length(sub_rows) + 1L]] <- tr_i
-      }
+  ok_row <- ok_row & !is.na(raw_y)
+  if (!is.null(pr$weight_col) && pr$weight_col %in% names(ndf)) {
+    wv <- as.double(ndf[[pr$weight_col]])
+    if (any(!is.na(wv) & (!is.finite(wv) | wv < 0))) {
+      stop("`newdata` weight values must be finite and nonnegative.", call. = FALSE)
     }
+    ok_row <- ok_row & !is.na(wv) & (wv > 0)
+    ndf[[pr$weight_col]] <- wv
   }
-  ent_d <- unlist(lapply(sub_rows, function(r) d0[r]), use.names = FALSE)
-  ent_y <- unlist(lapply(sub_rows, function(r) yv[r] - pr$rating_min), use.names = FALSE)
-  ent_w <- rep(1.0, length(ent_d))
-  t2_ptr <- c(0L, cumsum(lengths(sub_rows)))
+  ndf <- ndf[ok_row, , drop = FALSE]
+  if (nrow(ndf) == 0L) {
+    stop("`newdata` contains no complete rating rows.", call. = FALSE)
+  }
+  raw_y_ok <- suppressWarnings(as.numeric(ndf[[pr$score_col]]))
+  if (any(abs(raw_y_ok - round(raw_y_ok)) > 1e-8)) {
+    stop("`newdata` scores must be integer-valued.", call. = FALSE)
+  }
+  ndf[[pr$score_col]] <- as.integer(round(raw_y_ok))
 
-  q0 <- .testlet_gauss_hermite(object$quadrature[["ability"]])
-  q1 <- .testlet_gauss_hermite(object$quadrature[["testlet1"]])
-  q2 <- .testlet_gauss_hermite(if (pr$has_t2) object$quadrature[["testlet2"]] else 3L)
-  v1 <- object$testlet_variance[[1L]]
-  v2 <- if (pr$has_t2) object$testlet_variance[[2L]] else 0.0
-
+  u_p <- unique(ndf[[pr$person_col]])
   if (type == "person") {
-    ev_new <- mfrm_cpp_hier_testlet_eval(
-      X_zero, off_u, sg_u, object$step_mat, numeric(0),
-      object$population_mean, object$person_variance, v1, v2, pr$has_t2,
-      q0$nodes, q0$weights, q1$nodes, q1$weights, q2$nodes, q2$weights,
-      c(0L, cumsum(p_t1_c)), c(0L, cumsum(unlist(t1_t2_c))), t2_ptr,
-      as.integer(ent_d), as.integer(ent_y), ent_w, FALSE
-    )
+    ev_new <- .testlet_eval_frozen_df(object, ndf, persons_order = u_p)
     z <- stats::qnorm((1 + ci_level) / 2)
     return(data.frame(
       Person = u_p,
-      ObsCount = as.numeric(lengths(by_p)),
-      Estimate = as.double(ev_new$person_eap),
-      SD = as.double(ev_new$person_psd),
-      Lower = as.double(ev_new$person_eap) - z * as.double(ev_new$person_psd),
-      Upper = as.double(ev_new$person_eap) + z * as.double(ev_new$person_psd),
-      LogLik = as.double(ev_new$person_loglik),
+      ObsCount = ev_new$obs_count,
+      Estimate = ev_new$person_eap,
+      SD = ev_new$person_psd,
+      Lower = ev_new$person_eap - z * ev_new$person_psd,
+      Upper = ev_new$person_eap + z * ev_new$person_psd,
+      LogLik = ev_new$person_loglik,
       stringsAsFactors = FALSE
     ))
   }
 
-  # type == "log_predictive": for known persons in calibration, integrate over
-  # N(EAP_p, PSD_p^2); for unseen persons, integrate over population N(mu, var_person)!
-  log_pred <- numeric(length(u_p))
-  m_cal <- match(u_p, object$person$Person)
-  for (pi in seq_along(u_p)) {
-    mu_p <- if (is.na(m_cal[pi])) object$population_mean else object$person$Estimate[m_cal[pi]]
-    vp_p <- if (is.na(m_cal[pi])) object$person_variance else object$person$SD[m_cal[pi]]^2
-    # Slice CSR for single person pi
-    b_t1_start <- if (pi == 1L) 0L else sum(p_t1_c[seq_len(pi - 1L)])
-    n_t1_p <- p_t1_c[pi]
-    t2_counts_p <- unlist(t1_t2_c)[b_t1_start + seq_len(n_t1_p)]
-    b_t2_start <- if (b_t1_start == 0L) 0L else sum(unlist(t1_t2_c)[seq_len(b_t1_start)])
-    n_t2_p <- sum(t2_counts_p)
-    sub_p <- sub_rows[b_t2_start + seq_len(n_t2_p)]
-    ed_p <- as.integer(unlist(lapply(sub_p, function(r) d0[r]), use.names = FALSE))
-    ey_p <- as.integer(unlist(lapply(sub_p, function(r) yv[r] - pr$rating_min), use.names = FALSE))
-    ew_p <- rep(1.0, length(ed_p))
-    ev_p <- mfrm_cpp_hier_testlet_eval(
-      X_zero, off_u, sg_u, object$step_mat, numeric(0),
-      mu_p, vp_p, v1, v2, pr$has_t2,
-      q0$nodes, q0$weights, q1$nodes, q1$weights, q2$nodes, q2$weights,
-      c(0L, n_t1_p), c(0L, cumsum(t2_counts_p)), c(0L, cumsum(lengths(sub_p))),
-      ed_p, ey_p, ew_p, FALSE
-    )
-    log_pred[pi] <- ev_p$loglik
+  if (type == "fair_score") {
+    ev_new <- .testlet_eval_frozen_df(object, ndf, persons_order = u_p)
+    return(.testlet_fair_scores_eval(
+      object = object,
+      persons = u_p,
+      th_eap = ev_new$person_eap,
+      th_psd = ev_new$person_psd,
+      obs_count = ev_new$obs_count,
+      reference_plan = reference_plan,
+      ci_level = ci_level
+    ))
   }
-  data.frame(Person = u_p, InCalibration = !is.na(m_cal), LogPredictive = log_pred, stringsAsFactors = FALSE)
+
+  # type == "log_predictive": exact conditional marginal log-likelihood
+  # log p(y_new | y_obs, psi_hat) = log p(y_obs, y_new | psi_hat) - log p(y_obs | psi_hat)
+  # for known calibration examinees, and marginal log p(y_new | psi_hat) for unseen examinees.
+  in_cal <- u_p %in% object$person$Person
+  log_pred <- numeric(length(u_p))
+  w_new_all <- if (!is.null(pr$weight_col) && pr$weight_col %in% names(ndf)) {
+    as.double(ndf[[pr$weight_col]])
+  } else {
+    rep(1.0, nrow(ndf))
+  }
+
+  if (any(!in_cal)) {
+    u_unseen <- u_p[!in_cal]
+    keep_u <- ndf[[pr$person_col]] %in% u_unseen
+    ev_u <- .testlet_eval_frozen_df(object, ndf[keep_u, req_c, drop = FALSE],
+                                    w_sub = w_new_all[keep_u], persons_order = u_unseen)
+    log_pred[!in_cal] <- ev_u$person_loglik
+  }
+
+  if (any(in_cal)) {
+    u_known <- u_p[in_cal]
+    cal_df <- pr$retained_data[, req_c, drop = FALSE]
+    cal_w <- if (!is.null(pr$w_vec)) as.double(pr$w_vec) else rep(1.0, nrow(cal_df))
+    keep_cal <- cal_df[[pr$person_col]] %in% u_known
+    cal_sub <- cal_df[keep_cal, , drop = FALSE]
+    w_cal_sub <- cal_w[keep_cal]
+
+    keep_k <- ndf[[pr$person_col]] %in% u_known
+    new_sub <- ndf[keep_k, req_c, drop = FALSE]
+    w_new_sub <- w_new_all[keep_k]
+
+    ev_past <- .testlet_eval_frozen_df(object, cal_sub, w_sub = w_cal_sub, persons_order = u_known)
+    ev_both <- .testlet_eval_frozen_df(object, rbind(cal_sub, new_sub),
+                                       w_sub = c(w_cal_sub, w_new_sub), persons_order = u_known)
+    log_pred[in_cal] <- ev_both$person_loglik - ev_past$person_loglik
+  }
+
+  data.frame(Person = u_p, InCalibration = in_cal, LogPredictive = log_pred, stringsAsFactors = FALSE)
 }

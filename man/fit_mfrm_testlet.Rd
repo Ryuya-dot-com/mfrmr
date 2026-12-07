@@ -9,6 +9,7 @@
 \alias{confint.mfrm_testlet}
 \alias{logLik.mfrm_testlet}
 \alias{AIC.mfrm_testlet}
+\alias{anova.mfrm_testlet}
 \alias{BIC.mfrm_testlet}
 \alias{nobs.mfrm_testlet}
 \alias{as.data.frame.mfrm_testlet}
@@ -26,7 +27,9 @@ fit_mfrm_testlet(
   fixed_testlet_variance = NULL, quad_points = 31L,
   inner_quad_points = 15L, leaf_quad_points = inner_quad_points,
   verify_quadrature = TRUE, maxit = 300L, reltol = 1e-08,
-  missing = c("omit", "fail"))
+  missing = c("omit", "fail"),
+  on_unmatched_anchor = c("error", "warn"),
+  repeated_ratings = c("review", "independent"))
 
 mfrm_testlet_batch_fit(
   data, score_matrix, person = "Person", testlet = NULL,
@@ -36,7 +39,11 @@ mfrm_testlet_batch_fit(
   fixed_person_variance = NULL, fixed_testlet_variance = NULL,
   quad_points = 21L, inner_quad_points = 15L,
   leaf_quad_points = inner_quad_points, verify_quadrature = FALSE,
-  maxit = 250L, reltol = 1e-07)
+  maxit = 250L, reltol = 1e-07,
+  on_unmatched_anchor = c("error", "warn"),
+  repeated_ratings = c("review", "independent"))
+
+\method{anova}{mfrm_testlet}(object, ...)
 
 \method{predict}{mfrm_testlet}(
   object, newdata = NULL,
@@ -79,9 +86,11 @@ mfrm_testlet_batch_fit(
   \item{maxit}{Maximum \code{L-BFGS-B} iterations per start.}
   \item{reltol}{Projected gradient convergence tolerance.}
   \item{missing}{\code{"omit"} (default) drops incomplete rows; \code{"fail"} raises an error.}
+  \item{on_unmatched_anchor}{\code{"error"} (default) rejects anchor rows whose levels are absent from retained ratings; \code{"warn"} warns and withholds inference.}
+  \item{repeated_ratings}{\code{"review"} (default) flags duplicate rating cells across \code{(person, testlet, facets)} for review and withholds inference; \code{"independent"} declares them independent repeat occasions.}
   \item{object, x}{A fitted \code{"mfrm_testlet"} object.}
   \item{newdata}{Optional \code{data.frame} of new or held-out ratings scored against frozen fixed calibration parameters.}
-  \item{type}{For \code{predict()}: \code{"fair_score"} returns testlet-marginalized expected rubric scores on a common reference plan, \code{"person"} returns examinee EAP scores and posterior standard deviations, and \code{"log_predictive"} evaluates held-out block log-predictive scores on \code{newdata}. For \code{coef()}: selects \code{"all"}, \code{"facets"}, \code{"steps"}, \code{"variance"}, or \code{"person"}.}
+  \item{type}{For \code{predict()}: \code{"fair_score"} returns testlet-marginalized expected rubric scores and conditional posterior intervals on a common reference plan (for fitted examinees or \code{newdata}), \code{"person"} returns examinee EAP scores and posterior standard deviations, and \code{"log_predictive"} evaluates exact conditional marginal log-predictive scores \eqn{\log p(y_{\mathrm{new}} \mid y_{\mathrm{obs}}, \hat{\psi})} on \code{newdata}. For \code{coef()}: selects \code{"all"}, \code{"facets"}, \code{"steps"}, \code{"variance"}, or \code{"person"}.}
   \item{reference_plan}{Optional \code{data.frame} specifying fixed-facet combinations (and optional \code{Weight}) for \code{type = "fair_score"}; \code{NULL} evaluates at the centered reference origin.}
   \item{ci_level, level}{Two-sided interval confidence level in \eqn{(0, 1)}.}
   \item{parm}{Parameter table for \code{confint()}: \code{"facets"}, \code{"variance"}, or \code{"steps"}.}
@@ -92,7 +101,7 @@ mfrm_testlet_batch_fit(
   \item{...}{Additional method arguments.}
 }
 \value{
-\code{fit_mfrm_testlet()} returns an S3 object of class \code{"mfrm_testlet"} containing calibrated \code{facets}, \code{steps}, \code{variance_components}, \code{person} EAP and testlet-marginalized \code{FairM} intervals, observed-information and person-clustered sandwich covariances, and numerical readiness checks (\code{readiness$ready}). \code{mfrm_contrasts()} accepts \code{"mfrm_testlet"} objects directly for de-attenuated signed facet comparisons. \code{mfrm_testlet_batch_fit()} returns a list of \code{"mfrm_testlet"} objects.
+\code{fit_mfrm_testlet()} returns an S3 object of class \code{"mfrm_testlet"} containing calibrated \code{facets}, \code{steps}, \code{variance_components}, \code{person} EAP and testlet-marginalized \code{FairM} intervals, observed-information and person-clustered sandwich covariances, design connectivity and step-support audits, and numerical readiness checks (\code{readiness$ready}). \code{mfrm_contrasts()} accepts \code{"mfrm_testlet"} objects directly for de-attenuated signed facet comparisons. \code{anova()} compares \code{"mfrm_testlet"} (and additive \code{"MML"} \code{"mfrm_fit"}) calibrations fitted to the same ratings; because testing a zero variance component (\eqn{\sigma^2 = 0}) lies on the parameter-space boundary (Self & Liang, 1987), standard chi-square \eqn{p}-values are withheld when models differ in the number of free testlet variance components. \code{mfrm_testlet_batch_fit()} returns a list of \code{"mfrm_testlet"} objects.
 }
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{fit_mfrm_drift}}, \code{\link{mfrm_contrasts}}
