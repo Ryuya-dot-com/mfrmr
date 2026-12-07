@@ -55,10 +55,11 @@
   summaries and plots retain their meanings. Collected-result reports
   continue to use `mfrm_report(res)`.
 
-- Make `mfrmr_output_guide()` show the five central analysis routes by
-  default. Use `scope = "all"` for the full specialist catalogue.
-  Explicit scopes, including the six-row `"public"` and `"beginner"`
-  routes, keep their meanings.
+- Make
+  [`mfrmr_output_guide()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr_output_guide.md)
+  show the five central analysis routes by default. Use `scope = "all"`
+  for the full specialist catalogue. Explicit scopes, including the
+  six-row `"public"` and `"beginner"` routes, keep their meanings.
 
 - Share standard summary-table assembly and printing while preserving
   table order, conversion rules, reporting roles, descriptions and
@@ -288,12 +289,13 @@ the former names before upgrading:
   supported `mirt`, `TAM`, and `eRm` fits; `import_mirt_fit()`,
   `import_tam_fit()`, and `import_erm_fit()` are no longer exported
   separately.
-- Use `mfrmr_output_guide()` with `scope = "intervals"`,
-  `"visual_templates"`, `"gpcm_capabilities"`, or
-  `"calibration_capabilities"` for the static route and capability
-  matrices formerly exported as `mfrmr_interval_guide()`,
-  `visual_reporting_template()`, `gpcm_capability_matrix()`, and
-  `mfrm_calibration_capabilities()`.
+- Use
+  [`mfrmr_output_guide()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr_output_guide.md)
+  with `scope = "intervals"`, `"visual_templates"`,
+  `"gpcm_capabilities"`, or `"calibration_capabilities"` for the static
+  route and capability matrices formerly exported as
+  `mfrmr_interval_guide()`, `visual_reporting_template()`,
+  `gpcm_capability_matrix()`, and `mfrm_calibration_capabilities()`.
 - Read `fit$config$anchor_review` (or call `review_mfrm_anchors()`) and
   `diagnostics$precision_review` (or call `precision_review_report()`)
   directly; the `anchor_review()` and `precision_review()` wrapper
@@ -620,7 +622,8 @@ underlying statistical targets or inference eligibility.
 
 - Compiled C++ (`cpp11`) evaluation kernels now accelerate fixed-grid
   and adaptive Gauss-Hermite MML estimation and information/covariance
-  routines, 2D Gauss-Hermite quadrature in `fit_mfrm_testlet()`,
+  routines, 2D Gauss-Hermite quadrature in
+  [`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md),
   conditional JML, CML elementary symmetric functions, and marginal fit
   expectations, while sparse co-rating aggregation removes $`O(R^2)`$
   table expansion in

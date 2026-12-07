@@ -12,6 +12,11 @@ plans at equal rating counts and the availability of rater screening. In
 the unexpected ratings table, `InputRow` is the one-based row of the
 supplied data frame.
 
+Scoring batches report WLE, conditional SE, status, rating row events
+and a reproducibility manifest. For these reports, supply format, file,
+title or digits. Workflow reports include the calibration manifest when
+the fit recorded one.
+
 ## Usage
 
 ``` r
@@ -28,7 +33,11 @@ render_mfrm_report(
   reference_plan = NULL,
   fair_level = 0.95,
   se_type = NULL,
-  conf.level = 0.95
+  conf.level = 0.95,
+  facet_contrasts = NULL,
+  contrast_facet = NULL,
+  response_id = NULL,
+  contrast_se_type = NULL
 )
 ```
 
@@ -36,10 +45,12 @@ render_mfrm_report(
 
 - x:
 
-  A `tidymfrm` workflow object from
+  A workflow from
   [`mfrm_analysis()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_analysis.md)
   or
-  [`mfrm_workflow()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_workflow.md).
+  [`mfrm_workflow()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_workflow.md),
+  or a fixed-calibration scoring batch from
+  [`score_mfrm_bundle()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md).
 
 - format:
 
@@ -69,6 +80,19 @@ render_mfrm_report(
 
   Optional rater ID. Produce a focused feedback report for this rater.
 
+- facet_contrasts:
+
+  Optional named list of signed contrasts for the assessment report.
+
+- contrast_facet:
+
+  Facet for these contrasts. Defaults to the workflow rater facet.
+
+- response_id:
+
+  Optional performance identifier for direct overlap in
+  [`mfrm_contrasts`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md).
+
 - criterion_facet:
 
   Optional non-rater facet identifying criteria for within-criterion
@@ -90,6 +114,13 @@ render_mfrm_report(
   Real SE covers facets. Model and MML sandwich SE also cover steps and
   slopes. A focused report shows the requested rater's location
   interval.
+
+- contrast_se_type:
+
+  Optional covariance basis (`"model"` or `"sandwich"`) for
+  `facet_contrasts`. Defaults to `"sandwich"` when
+  `se_type = "sandwich"`, and `"model"` otherwise (including when
+  `se_type = "real"` is selected for individual elements).
 
 - conf.level:
 

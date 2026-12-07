@@ -5,17 +5,17 @@ you can estimate how strict each examiner was, compare students on a
 common scale, and explore how much precision another examiner or rubric
 criterion would add.
 
-## Install mfrmr 0.4.0
+## Install mfrmr
 
-Install the GitHub release and its R dependencies in a fresh R session.
+Source archives are available on [GitHub
+Releases](https://github.com/Ryuya-dot-com/mfrmr/releases). With the
+source archive in your working directory, install it and its R
+dependencies in a fresh R session. For version 0.4.1, use
 
 ``` r
 
 install.packages("remotes")  # Run once
-remotes::install_url(
-  "https://github.com/Ryuya-dot-com/mfrmr/releases/download/v0.4.0/mfrmr_0.4.0.tar.gz",
-  upgrade = "never"
-)
+remotes::install_local("mfrmr_0.4.1.tar.gz", upgrade = "never")
 ```
 
 The source package needs a C++ compiler. Use Xcode Command Line Tools on

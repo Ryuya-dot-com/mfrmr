@@ -264,11 +264,14 @@ mfrm_batch_fit(
 ## Value
 
 A list of `mfrm_fit` objects (when `return_fits = TRUE`) or a
-`data.frame` of replication convergence, iteration counts, and
-log-likelihoods (when `return_fits = FALSE`), with elapsed time on the
-full list. The compact frame includes `RetainedRows`, `OmittedRows`,
-`RepeatedRows` and an attribute `"row_events"` containing one
-field-level event table per replicate.
+`data.frame` of replication convergence, iteration counts,
+log-likelihoods, and any per-replicate `Error` messages (when
+`return_fits = FALSE`), with elapsed time on the full list.
+Replicate-level solver or likelihood-boundary failures do not abort
+successful replicates; their indices and messages are recorded in
+`attr(result, "errors")`. The compact frame includes `RetainedRows`,
+`OmittedRows`, `RepeatedRows` and an attribute `"row_events"` containing
+one field-level event table per replicate.
 
 ## Details
 
@@ -315,9 +318,9 @@ mfrm_batch_fit(
 #> 2         2          768           0            0      TRUE          6
 #> 3         3          768           0            0      TRUE          6
 #> 4         4          768           0            0      TRUE          6
-#>      LogLik   MaxAbsGrad InferenceReady QuadratureStatus
-#> 1 -703.4531 3.044204e-12           TRUE      not_checked
-#> 2 -699.7191 1.486108e-10           TRUE      not_checked
-#> 3 -727.5640 1.455769e-11           TRUE      not_checked
-#> 4 -697.1468 2.736700e-12           TRUE      not_checked
+#>      LogLik   MaxAbsGrad InferenceReady QuadratureStatus Error
+#> 1 -703.4531 3.044204e-12           TRUE      not_checked  <NA>
+#> 2 -699.7191 1.486108e-10           TRUE      not_checked  <NA>
+#> 3 -727.5640 1.455769e-11           TRUE      not_checked  <NA>
+#> 4 -697.1468 2.736700e-12           TRUE      not_checked  <NA>
 ```

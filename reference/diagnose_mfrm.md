@@ -137,7 +137,8 @@ selected facet level or joint context. Results are exploratory. Missing
 or non-positive semidefinite pairwise correlations are reported as
 unavailable. For example, use
 `plot(diagnose_mfrm(fit, residual_pca = "facet"), facet = "Criterion", type = "residual_pca")`
-to see the first contrast.
+to see the first contrast. When fit readiness requires review the plot
+subtitle gives the reason.
 
 For primary EAP person scores, model reliability is \\v/(v+s)\\, where
 \\v\\ is the sample variance of finite EAP estimates (denominator

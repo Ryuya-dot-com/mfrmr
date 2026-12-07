@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -39,12 +39,16 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="logo.png" class="logo" alt=""><h1>mfrmr roadmap</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/9bf414b39918e6151c5e769c3d724103e61516da/ROADMAP.md" class="external-link"><code>ROADMAP.md</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/ffbdd20f10248e64d8bdef1a189e31f24f0b7cdf/ROADMAP.md" class="external-link"><code>ROADMAP.md</code></a></small>
     </div>
 
 <div id="mfrmr-roadmap" class="section level1">
 
-<p>The focus of 0.4.0 is interpreting scores, rater differences and intervals on a common scale. The first model extension after it will address marks that share a performance.</p>
+<div class="section level2">
+<h2 id="version-041">Version 0.4.1<a class="anchor" aria-label="anchor" href="#version-041"></a></h2>
+<p>For an ordinary JML rating scale or partial credit model, <code><a href="reference/mfrm_contrasts.html">mfrm_contrasts()</a></code> reports a specified difference between raters or panels, its standard error and the performances the raters scored in common. When the ratings leave the difference unidentified or allow it to grow indefinitely, the result includes the reason for withholding it. <a href="NEWS.html">Release notes</a> · <a href="man/mfrm_contrasts.Rd">Facet contrasts</a></p>
+<p>For planning with calibrated panels, <code><a href="reference/mfrm_plan_comparison.html">mfrm_plan_comparison()</a></code> places observed-score D-Study coefficients (<code>G</code>, <code>Phi</code>, and <code>SEM</code>) beside latent-scale test information, conditional standard error at a cut score, and expected rubric scores on the same named assignments, and <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> generates model-based responses on supplied designs. For operational scoring across waves, <code><a href="reference/mfrm_calibration_bundle.html">mfrm_calibration_bundle()</a></code> and <code><a href="reference/mfrm_calibration_bundle.html">score_mfrm_bundle()</a></code> freeze a versioned calibration and record input and output fingerprints in reports. <code><a href="reference/mfrmr_output_guide.html">mfrmr_output_guide()</a></code> and <code><a href="reference/export_facets_tables.html">export_facets_tables()</a></code> map and export FACETS Tables 7, 13, and 14. <a href="man/mfrm_plan_comparison.Rd">Plan comparison</a> · <a href="man/mfrm_calibration_bundle.Rd">Fixed-calibration scoring</a></p>
+</div>
 <div class="section level2">
 <h2 id="version-040">Version 0.4.0<a class="anchor" aria-label="anchor" href="#version-040"></a></h2>
 <p>The 0.4.0 source package and installation instructions are available from <a href="https://github.com/Ryuya-dot-com/mfrmr/releases" class="external-link">GitHub Releases</a>.</p>
@@ -68,11 +72,11 @@
 <strong>Consider GMFRM when a question requires rater discrimination.</strong> Determine whether slope estimates and local variance can be distinguished under realistic rater assignments before offering slope-based comparisons.</li>
 </ol><p><strong>Paired speaking and interactional competence.</strong> For the same number of ratings, which tells us more about a learner’s performance with a new partner: a second judge scoring the same conversation, or a second conversation with another partner? This question can be studied with unit slopes. If the intended score describes the pair, their jointly achieved performance matters in its own right. Modelling a session effect shared by both speakers requires linking their scores.</p>
 <p>Joint estimation of rubric domains is a separate question for 0.5.0 or later. Start with two prespecified domains and ask whether their scores add information beyond the total and whether they can be distinguished for a person rated by the same panel. <a href="https://doi.org/10.3102/1076998607302636" class="external-link">Haberman, 2008</a></p>
-<p>Other planned work addresses model choice, panel design and field applications.</p>
+<p>Other planned work addresses model choice, new-rater uncertainty and field applications.</p>
 <ul><li>
 <strong>Choosing a step and slope structure.</strong> Decide when shared steps, criterion-specific steps or discrimination on one facet improve prediction or a cut-score decision, using held-out ratings, new examinees, decision error and interval availability. A methods guide is the intended result.</li>
 <li>
-<strong>Planning with known rater panels.</strong> For the same ratings and assignment, show observed-score D-Study coefficients beside latent-scale information, the conditional SE near a cut score and the expected score. Assignment search for ratings not yet collected belongs to the separate <code>mfrmplanr</code> project.</li>
+<strong>Projecting uncalibrated new raters.</strong> Extend known-panel planning with a first-order severity-variance projection for newly sampled uncalibrated raters before evaluating crossed random-effects predictions. Assignment search for ratings not yet collected belongs to the separate <code>mfrmplanr</code> project.</li>
 <li>
 <strong>Field examples.</strong> Apply the rater-feedback workflow to an assessment with recoverable score records and assignments.</li>
 </ul><details><summary>

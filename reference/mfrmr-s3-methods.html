@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -141,7 +141,12 @@
 </dl></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>Printing a measurement summary reports the model, estimator, persons, ratings, convergence and inference status. The named tables, including <code>$steps</code> and <code>$facets</code>, remain accessible from the summary. Use <code><a href="format_mfrm_table.html">format_mfrm_table</a></code> for a publication table.</p>
+    <p>For ordinary RSM/PCM JML, <code>summary(fit, facet_contrasts = w, contrast_facet = "Rater")</code>
+includes <code><a href="mfrm_contrasts.html">mfrm_contrasts</a></code> output in <code>contrasts</code>. Pass <code>response_id</code>,
+<code>conf.level</code> or <code>se_type</code> to qualify the comparison.
+Full <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code> is unavailable when the JML calibration has unidentified parameters,
+a likelihood boundary, or an incomplete boundary audit. The raw fitted coordinates are numerical endpoints.</p>
+<p>Printing a measurement summary reports the model, estimator, persons, ratings, convergence and inference status. The named tables, including <code>$steps</code> and <code>$facets</code>, remain accessible from the summary. Use <code><a href="format_mfrm_table.html">format_mfrm_table</a></code> for a publication table.</p>
 <p>For a fixed rater contrast, obtain the full rater covariance with
 <code>vcov(fit, facet = "Rater", se_type = "sandwich")</code> and use
 \(\sqrt{c^T V c}\) for contrast weights \(c\). This covariance

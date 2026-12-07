@@ -8,9 +8,14 @@
   Audit
 - [`mfrm_workflow()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_workflow.md)
   : Initialize a Pipeable Many-Facet Assessment Workflow
+- [`mfrmr_output_guide()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr_output_guide.md)
+  : Look up FACETS report terms in mfrmr
 - [`step_mfrm_measure()`](https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_measure.md)
   : Step 1: Estimate Many-Facet Rasch or Generalized Partial Credit
   Model
+- [`mfrm_calibration_bundle()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md)
+  [`score_mfrm_bundle()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md)
+  : Freeze a calibration and score a new cohort
 - [`step_mfrm_gtheory()`](https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_gtheory.md)
   : Step 2: Run Generalizability (G-Study) and Decision (D-Study)
   Planning
@@ -29,6 +34,8 @@
   Diagnostics
 - [`render_mfrm_report()`](https://ryuya-dot-com.github.io/mfrmr/reference/render_mfrm_report.md)
   : Render Reproducible APA-Style & Individual Rater Feedback Reports
+- [`export_facets_tables()`](https://ryuya-dot-com.github.io/mfrmr/reference/export_facets_tables.md)
+  : Export FACETS-style element, local bias and pairwise tables
 - [`format_mfrm_table()`](https://ryuya-dot-com.github.io/mfrmr/reference/format_mfrm_table.md)
   : Format Measurement Model and Workflow Tables
 - [`anova(`*`<tidymfrm>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/tidymfrm-s3-methods.md)
@@ -41,9 +48,22 @@
   and GMFRM)
 - [`fit_mfrm_drift()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_drift.md)
   : Estimate Dynamic Multi-Wave and Markov Rater Severity Drift Models
+- [`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+  [`mfrm_testlet_batch_fit()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+  [`predict(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+  [`confint(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+  [`vcov(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+  [`coef(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+  [`as.data.frame(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+  : Estimate 1-Stage and 2-Stage Hierarchical Random-Testlet MFRM
+  Calibrations
 - [`mfrm_batch_fit()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_batch_fit.md)
   : Multi-Threaded C++ Batch MFRM Estimator for Monte Carlo and
   Bootstrap Studies
+- [`simulate(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/simulate.mfrm_fit.md)
+  : Simulate Ordered Ratings from a Fitted Many-Facet Rasch Calibration
+- [`mfrm_contrasts()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+  : Signed contrasts of calibrated facet locations
 - [`compare_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/compare_mfrm.md)
   : Compare Many-Facet Models via Information Criteria and
   Affine-Subspace LRT
@@ -121,6 +141,11 @@
   and SEM
 - [`compute_information()`](https://ryuya-dot-com.github.io/mfrmr/reference/compute_information.md)
   : Compute Category Probability and Fisher Test Information Curves
+- [`mfrm_plan_comparison()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_plan_comparison.md)
+  [`print(`*`<mfrm_plan_comparison>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_plan_comparison.md)
+  [`summary(`*`<mfrm_plan_comparison>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_plan_comparison.md)
+  : Compare Known-Panel Latent Precision and Observed-Score D-Study
+  Coefficients
 
 ## Example data and package information
 

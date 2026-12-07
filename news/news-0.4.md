@@ -71,3 +71,84 @@ Released December 4, 2026.
   to save a report.
 - G-study and D-study calculations handle unequal nested replication and
   accept composite weights and singular or plural plan counts.
+
+## mfrmr 0.4.1
+
+Unreleased.
+
+- [`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+  and
+  [`mfrm_testlet_batch_fit()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+  estimate 1-stage (`Person -> Block`, such as within-performance rater
+  halo or essay dependence) and 2-stage hierarchical
+  (`Person -> Block1 -> Block2`, such as `Person -> Task -> Rater`)
+  random-testlet `RSM` and `PCM` calibrations by recursive
+  dimension-reduced Gauss-Hermite quadrature in C++, with observed
+  information and person-clustered sandwich covariances,
+  [`mfrm_contrasts()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+  support, testlet-marginalized `FairM` intervals, and held-out block
+  log-predictive scoring via
+  [`predict()`](https://rdrr.io/r/stats/predict.html).
+
+- [`mfrm_plan_comparison()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_plan_comparison.md)
+  places conditional latent-scale test information, standard error, and
+  expected rubric scores with delta-method SEs at declared ability
+  cutoffs alongside observed-score Henderson D-Study (`G`, `Phi`, and
+  `SEM`) projections on the same named rating plans.
+
+- [`simulate()`](https://rdrr.io/r/stats/simulate.html) generates
+  ordered responses from fitted `RSM` and `PCM` calibrations conditional
+  on supplied or fitted abilities or from `MML` population
+  distributions, preserving row identifiers, declared category support,
+  and missing assignments.
+
+- [`mfrm_calibration_bundle()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md)
+  freezes a versioned calibration for scoring a new cohort with
+  [`score_mfrm_bundle()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md).
+  Both workflow and fixed-calibration scoring reports record
+  reproducibility manifests.
+  [`mfrmr_output_guide()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr_output_guide.md)
+  maps FACETS Tables 7, 13, and 14 headings to `mfrmr` outputs, and
+  [`export_facets_tables()`](https://ryuya-dot-com.github.io/mfrmr/reference/export_facets_tables.md)
+  writes the corresponding Excel worksheets when `openxlsx` is
+  installed.
+
+- Residual PCA preserves facet level labels such as `Person` during
+  reshaping and constructs person-by-level residual matrices directly in
+  base R. PCA plots identify fits that require review and give the
+  readiness reason.
+
+- [`mfrm_batch_fit()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_batch_fit.md)
+  now refines automatic MML quadrature orders in warm-started C++
+  batches across `threads`, reuses design-invariant location-rank and
+  quadrature-invariant structural-boundary audits, deduplicates
+  structural boundary contrast rows prior to linear programming, and
+  vectorizes cached CML person sufficient-statistic aggregation.
+
+- Ordinary JML now checks whether person, facet and step parameters can
+  move together indefinitely while improving the RSM or PCM likelihood.
+  A single shared essay can yield a wide, finite panel interval or no
+  finite estimate, depending on its ratings. Reopening an older fit
+  rechecks the stored design when using the inference methods.
+
+- [`mfrm_contrasts()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+  reports signed facet comparisons, their covariance-based intervals and
+  the observed overlap. Specify `response_id` to count shared
+  performances within persons. On an unidentified panel scale, an
+  estimable within-panel comparison can still use information from all
+  informative ratings. For a likelihood boundary or unidentified scale,
+  [`vcov()`](https://rdrr.io/r/stats/vcov.html) withholds the full
+  covariance matrix. The fitted coordinates remain available for
+  diagnostics. Use `facet_contrasts` in a calibration summary or
+  assessment report to show the same comparisons.
+
+- To reproduce the 0.3.2 default RSM/PCM MML calculation, use
+  `population_sd = 1` and
+  `control = list(quad_points = 31L, mml_integration = "fixed")`.
+  Setting the SD alone restores the population assumption. The current
+  automatic integration may refine the grid and change the last digits.
+
+- Jeffreys-penalized JML now raises an R error when the joint
+  information is numerically singular. Unlinked rater panels without
+  sufficient anchors could previously terminate the R session during
+  fitting.

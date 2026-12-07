@@ -1,8 +1,36 @@
 # mfrmr roadmap
 
-The focus of 0.4.0 is interpreting scores, rater differences and
-intervals on a common scale. The first model extension after it will
-address marks that share a performance.
+## Version 0.4.1
+
+For an ordinary JML rating scale or partial credit model,
+[`mfrm_contrasts()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+reports a specified difference between raters or panels, its standard
+error and the performances the raters scored in common. When the ratings
+leave the difference unidentified or allow it to grow indefinitely, the
+result includes the reason for withholding it. [Release
+notes](https://ryuya-dot-com.github.io/mfrmr/NEWS.md) · [Facet
+contrasts](https://ryuya-dot-com.github.io/mfrmr/man/mfrm_contrasts.Rd)
+
+For planning with calibrated panels,
+[`mfrm_plan_comparison()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_plan_comparison.md)
+places observed-score D-Study coefficients (`G`, `Phi`, and `SEM`)
+beside latent-scale test information, conditional standard error at a
+cut score, and expected rubric scores on the same named assignments, and
+[`simulate()`](https://rdrr.io/r/stats/simulate.html) generates
+model-based responses on supplied designs. For operational scoring
+across waves,
+[`mfrm_calibration_bundle()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md)
+and
+[`score_mfrm_bundle()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md)
+freeze a versioned calibration and record input and output fingerprints
+in reports.
+[`mfrmr_output_guide()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr_output_guide.md)
+and
+[`export_facets_tables()`](https://ryuya-dot-com.github.io/mfrmr/reference/export_facets_tables.md)
+map and export FACETS Tables 7, 13, and 14. [Plan
+comparison](https://ryuya-dot-com.github.io/mfrmr/man/mfrm_plan_comparison.Rd)
+· [Fixed-calibration
+scoring](https://ryuya-dot-com.github.io/mfrmr/man/mfrm_calibration_bundle.Rd)
 
 ## Version 0.4.0
 
@@ -80,19 +108,19 @@ add information beyond the total and whether they can be distinguished
 for a person rated by the same panel. [Haberman,
 2008](https://doi.org/10.3102/1076998607302636)
 
-Other planned work addresses model choice, panel design and field
-applications.
+Other planned work addresses model choice, new-rater uncertainty and
+field applications.
 
 - **Choosing a step and slope structure.** Decide when shared steps,
   criterion-specific steps or discrimination on one facet improve
   prediction or a cut-score decision, using held-out ratings, new
   examinees, decision error and interval availability. A methods guide
   is the intended result.
-- **Planning with known rater panels.** For the same ratings and
-  assignment, show observed-score D-Study coefficients beside
-  latent-scale information, the conditional SE near a cut score and the
-  expected score. Assignment search for ratings not yet collected
-  belongs to the separate `mfrmplanr` project.
+- **Projecting uncalibrated new raters.** Extend known-panel planning
+  with a first-order severity-variance projection for newly sampled
+  uncalibrated raters before evaluating crossed random-effects
+  predictions. Assignment search for ratings not yet collected belongs
+  to the separate `mfrmplanr` project.
 - **Field examples.** Apply the rater-feedback workflow to an assessment
   with recoverable score records and assignments.
 

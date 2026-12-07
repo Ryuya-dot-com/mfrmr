@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -69,7 +69,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>Fast Many-Facet Measurement and Scoring with mfrmr</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/9bf414b39918e6151c5e769c3d724103e61516da/vignettes/mfrmr-workflow.Rmd" class="external-link"><code>vignettes/mfrmr-workflow.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/ffbdd20f10248e64d8bdef1a189e31f24f0b7cdf/vignettes/mfrmr-workflow.Rmd" class="external-link"><code>vignettes/mfrmr-workflow.Rmd</code></a></small>
       <div class="d-none name"><code>mfrmr-workflow.Rmd</code></div>
     </div>
 
@@ -143,8 +143,16 @@ compare observed rater panels, supply a named rater-to-panel vector as
 <p>Use <code><a href="../reference/mfrm_analysis.html">?mfrm_analysis</a></code> for input options and
 <code><a href="../reference/render_mfrm_report.html">?render_mfrm_report</a></code> for Markdown, HTML, and Word output.
 For a guide to the corresponding FACETS output and when to use each
-model, see the <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/v0.3.2/vignettes/articles/mfrmr-assessment.Rmd" class="external-link">assessment
+model, see the <a href="https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html">assessment
 walkthrough</a>.</p>
+<p>For a specific panel difference in ordinary JML,
+<code><a href="../reference/mfrm_contrasts.html">mfrm_contrasts()</a></code> reports the observed overlap and a
+covariance-based interval or a reason for withholding it. A finite
+interval can still have low coverage in a short assessment. In 2,000
+simulated samples with 60 students, two panels of three raters, four
+five-category criteria and six shared essays, the nominal 95% interval
+covered the true difference of 0.70 logits in 1,808 RSM samples and
+1,819 samples with criterion-specific PCM steps.</p>
 </div>
 <div class="section level2">
 <h2 id="connectivity-audit-and-fast-c-estimation-rsm-pcm-and-gmfrm">1. Connectivity Audit and Fast C++ Estimation (RSM, PCM, and
@@ -247,7 +255,7 @@ Allowing separate group means leaves the same contrast unidentified.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">fit_rsm</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Many-Facet Measurement Fit [MML / RSM | Score: WLE]</span></span>
 <span><span class="co">#&gt;   Ratings: 768 | Persons: 48 | Free par: 8 | Connected: YES (1 subset)</span></span>
-<span><span class="co">#&gt;   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0470 s) | LogLik = -900.0289 | AIC = 1816.06</span></span>
+<span><span class="co">#&gt;   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0400 s) | LogLik = -900.0289 | AIC = 1816.06</span></span>
 <span><span class="co">#&gt;   Inference: ready  </span></span>
 <span><span class="co">#&gt;   Population SD = 1.0000 | EAP Reliability = 0.8980</span></span>
 <span><span class="co">#&gt;   Quadrature: 31 -&gt; 127 nodes (auto stability check; use control = list(mml_integration = 'fixed') to hold 31) </span></span>
@@ -432,12 +440,12 @@ overhead:</p>
 <span><span class="co">#&gt; 3         3          768           0            0      TRUE          4</span></span>
 <span><span class="co">#&gt; 4         4          768           0            0      TRUE          4</span></span>
 <span><span class="co">#&gt; 5         5          768           0            0      TRUE          4</span></span>
-<span><span class="co">#&gt;      LogLik   MaxAbsGrad InferenceReady QuadratureStatus</span></span>
-<span><span class="co">#&gt; 1 -923.7045 8.704149e-14           TRUE      not_checked</span></span>
-<span><span class="co">#&gt; 2 -926.1138 1.021018e-10           TRUE      not_checked</span></span>
-<span><span class="co">#&gt; 3 -924.4776 5.914098e-10           TRUE      not_checked</span></span>
-<span><span class="co">#&gt; 4 -926.0465 3.320494e-10           TRUE      not_checked</span></span>
-<span><span class="co">#&gt; 5 -919.2218 7.477929e-10           TRUE      not_checked</span></span></code></pre></div>
+<span><span class="co">#&gt;      LogLik   MaxAbsGrad InferenceReady QuadratureStatus Error</span></span>
+<span><span class="co">#&gt; 1 -923.7045 8.704149e-14           TRUE      not_checked  &lt;NA&gt;</span></span>
+<span><span class="co">#&gt; 2 -926.1138 1.021018e-10           TRUE      not_checked  &lt;NA&gt;</span></span>
+<span><span class="co">#&gt; 3 -924.4776 5.914098e-10           TRUE      not_checked  &lt;NA&gt;</span></span>
+<span><span class="co">#&gt; 4 -926.0465 3.320494e-10           TRUE      not_checked  &lt;NA&gt;</span></span>
+<span><span class="co">#&gt; 5 -919.2218 7.477929e-10           TRUE      not_checked  &lt;NA&gt;</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="quick-reference-signs-fit-indices-standard-errors-and-gmfrm">3. Quick Reference: Signs, Fit Indices, Standard Errors, and

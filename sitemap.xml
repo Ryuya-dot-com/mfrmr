@@ -34,9 +34,11 @@
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/ej2021_data.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/estimate_bias.html</loc></url>
+<url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/export_facets_tables.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/fair_average_table.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_drift.html</loc></url>
+<url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/format_mfrm_table.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/glance.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/index.html</loc></url>
@@ -45,8 +47,11 @@
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/make_anchor_table.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_analysis.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_batch_fit.html</loc></url>
+<url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.html</loc></url>
+<url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_d_study.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.html</loc></url>
+<url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_plan_comparison.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_workflow.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-package.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.html</loc></url>
@@ -54,9 +59,11 @@
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr_example_data.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr_example_operational_design.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr_gtheory_data.html</loc></url>
+<url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr_output_guide.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/plot.tidymfrm.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/render_mfrm_report.html</loc></url>
+<url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/simulate.mfrm_fit.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_diagnose.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_gtheory.html</loc></url>
 <url><loc>https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_measure.html</loc></url>

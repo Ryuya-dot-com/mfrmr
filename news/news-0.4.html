@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -71,6 +71,20 @@
 <li>G-study and D-study calculations handle unequal nested replication and accept composite weights and singular or plural plan counts.</li>
 </ul></div>
 </div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.4.1" id="mfrmr-041">mfrmr 0.4.1<a class="anchor" aria-label="anchor" href="#mfrmr-041"></a></h2>
+<p>Unreleased.</p>
+<ul><li><p><code><a href="../reference/fit_mfrm_testlet.html">fit_mfrm_testlet()</a></code> and <code><a href="../reference/fit_mfrm_testlet.html">mfrm_testlet_batch_fit()</a></code> estimate 1-stage (<code>Person -&gt; Block</code>, such as within-performance rater halo or essay dependence) and 2-stage hierarchical (<code>Person -&gt; Block1 -&gt; Block2</code>, such as <code>Person -&gt; Task -&gt; Rater</code>) random-testlet <code>RSM</code> and <code>PCM</code> calibrations by recursive dimension-reduced Gauss-Hermite quadrature in C++, with observed information and person-clustered sandwich covariances, <code><a href="../reference/mfrm_contrasts.html">mfrm_contrasts()</a></code> support, testlet-marginalized <code>FairM</code> intervals, and held-out block log-predictive scoring via <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code>.</p></li>
+<li><p><code><a href="../reference/mfrm_plan_comparison.html">mfrm_plan_comparison()</a></code> places conditional latent-scale test information, standard error, and expected rubric scores with delta-method SEs at declared ability cutoffs alongside observed-score Henderson D-Study (<code>G</code>, <code>Phi</code>, and <code>SEM</code>) projections on the same named rating plans.</p></li>
+<li><p><code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> generates ordered responses from fitted <code>RSM</code> and <code>PCM</code> calibrations conditional on supplied or fitted abilities or from <code>MML</code> population distributions, preserving row identifiers, declared category support, and missing assignments.</p></li>
+<li><p><code><a href="../reference/mfrm_calibration_bundle.html">mfrm_calibration_bundle()</a></code> freezes a versioned calibration for scoring a new cohort with <code><a href="../reference/mfrm_calibration_bundle.html">score_mfrm_bundle()</a></code>. Both workflow and fixed-calibration scoring reports record reproducibility manifests. <code><a href="../reference/mfrmr_output_guide.html">mfrmr_output_guide()</a></code> maps FACETS Tables 7, 13, and 14 headings to <code>mfrmr</code> outputs, and <code><a href="../reference/export_facets_tables.html">export_facets_tables()</a></code> writes the corresponding Excel worksheets when <code>openxlsx</code> is installed.</p></li>
+<li><p>Residual PCA preserves facet level labels such as <code>Person</code> during reshaping and constructs person-by-level residual matrices directly in base R. PCA plots identify fits that require review and give the readiness reason.</p></li>
+<li><p><code><a href="../reference/mfrm_batch_fit.html">mfrm_batch_fit()</a></code> now refines automatic MML quadrature orders in warm-started C++ batches across <code>threads</code>, reuses design-invariant location-rank and quadrature-invariant structural-boundary audits, deduplicates structural boundary contrast rows prior to linear programming, and vectorizes cached CML person sufficient-statistic aggregation.</p></li>
+<li><p>Ordinary JML now checks whether person, facet and step parameters can move together indefinitely while improving the RSM or PCM likelihood. A single shared essay can yield a wide, finite panel interval or no finite estimate, depending on its ratings. Reopening an older fit rechecks the stored design when using the inference methods.</p></li>
+<li><p><code><a href="../reference/mfrm_contrasts.html">mfrm_contrasts()</a></code> reports signed facet comparisons, their covariance-based intervals and the observed overlap. Specify <code>response_id</code> to count shared performances within persons. On an unidentified panel scale, an estimable within-panel comparison can still use information from all informative ratings. For a likelihood boundary or unidentified scale, <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code> withholds the full covariance matrix. The fitted coordinates remain available for diagnostics. Use <code>facet_contrasts</code> in a calibration summary or assessment report to show the same comparisons.</p></li>
+<li><p>To reproduce the 0.3.2 default RSM/PCM MML calculation, use <code>population_sd = 1</code> and <code>control = list(quad_points = 31L, mml_integration = "fixed")</code>. Setting the SD alone restores the population assumption. The current automatic integration may refine the grid and change the last digits.</p></li>
+<li><p>Jeffreys-penalized JML now raises an R error when the joint information is numerically singular. Unlinked rater panels without sufficient anchors could previously terminate the R session during fitting.</p></li>
+</ul></div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>
 

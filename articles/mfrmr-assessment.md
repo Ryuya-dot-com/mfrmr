@@ -116,6 +116,98 @@ companion planning example shows how to do this *before* collecting the
 next round of scores. [Plan a rater-by-criterion bias screen in
 mfrmplanr](https://ryuya-dot-com.github.io/mfrmplanr/#plan-a-rater-by-criterion-bias-screen)
 
+## Can two panels compare their overall severity?
+
+Consider one performance per student. Panel A usually scores one cohort,
+and panel B the other. Three students also receive scores from the other
+panel. This example selects that assignment from the bundled synthetic
+ratings. Positive values of B minus A mean that panel B is more severe.
+
+``` r
+
+panel_data <- mfrmr::load_mfrmr_data("example_core")
+panel_data <- subset(panel_data, Person %in% c("P012", "P024", "P036") |
+  (Group == "A") == (Rater %in% c("R01", "R02")))
+panels <- list(B_minus_A = c(R01 = -.5, R02 = -.5, R03 = .5, R04 = .5))
+panel_jml <- mfrmr::fit_mfrm(panel_data, "Person", c("Rater", "Criterion"), "Score", method = "JML")
+comparison <- mfrmr::mfrm_contrasts(panel_jml, panels, "Rater", response_id = "Person")
+comparison$estimates[c("Contrast", "Estimate", "SE", "Lower", "Upper", "SharedResponses", "Status")]
+#>    Contrast Estimate        SE     Lower    Upper SharedResponses   Status
+#> 1 B_minus_A 1.327247 0.4794712 0.3875008 2.266993               3 provided
+comparison$overlap[c("Person", "Side", "Ratings", "ScoreTotal", "MaximumTotal")]
+#>   Person     Side Ratings ScoreTotal MaximumTotal
+#> 1   P012 negative       8         24           32
+#> 2   P024 negative       8         30           32
+#> 3   P036 negative       8         30           32
+#> 4   P012 positive       8         17           32
+#> 5   P024 positive       8         28           32
+#> 6   P036 positive       8         26           32
+```
+
+The three shared performances support an estimated difference of 1.33
+logits (95% interval 0.39 to 2.27). The standard error includes
+covariance between the rater estimates. With a single shared
+performance, an entire panel giving it maximum scores can allow that
+panel’s severity and its exclusive students’ abilities to move together
+indefinitely. Read the fitted status for the specified weights. A finite
+but wide interval expresses uncertainty. A `no_finite_contrast_mle`
+status withholds both the point and interval. If students complete
+several tasks, pass the task or performance identifier in `response_id`
+so the overlap table distinguishes their performances.
+
+A finite interval can still have lower coverage than its nominal level.
+In 2,000 simulated samples of 60 students, two panels of three raters
+scored six shared performances on four five-category criteria. Two
+raters from the assigned panel scored each remaining performance. The
+estimated panel difference averaged about 0.10 logit above the true
+value of 0.70. The nominal 95% Wald interval covered 0.70 in 1,808
+samples (90.40%) with common RSM steps and in 1,819 (90.95%) with
+criterion-specific PCM steps.
+
+The same assignment also permits a sensitivity analysis for MML. Here
+`~ 1` estimates one cohort mean and `~ Group` permits different means.
+Both fits estimate a common within-cohort SD.
+
+``` r
+
+cohorts <- unique(panel_data[c("Person", "Group")])
+mml_comparison <- lapply(list(common = ~ 1, by_group = ~ Group), function(population) {
+  f <- mfrmr::fit_mfrm(panel_data, "Person", c("Rater", "Criterion"), "Score", method = "MML",
+    population_formula = population, person_data = cohorts, person_id = "Person")
+  list(panel = mfrmr::mfrm_contrasts(f, panels, "Rater", response_id = "Person")$estimates[
+    c("Estimate", "Lower", "Upper", "SharedResponses")], population = f$population$table)
+})
+mml_comparison
+#> $common
+#> $common$panel
+#>   Estimate     Lower    Upper SharedResponses
+#> 1 1.114878 0.5874915 1.642263               3
+#> 
+#> $common$population
+#>          Term   Estimate   ModelSE SandwichSE
+#> 1 (Intercept) -0.0520541 0.1579507  0.1569572
+#> 2          SD  0.9780798 0.1445754  0.1236536
+#> 
+#> 
+#> $by_group
+#> $by_group$panel
+#>   Estimate     Lower    Upper SharedResponses
+#> 1 1.077854 0.2740641 1.881644               3
+#> 
+#> $by_group$population
+#>          Term    Estimate   ModelSE SandwichSE
+#> 1 (Intercept) -0.02347267 0.2868526  0.2993394
+#> 2      GroupB -0.05842375 0.4895877  0.4826107
+#> 3          SD  0.97755261 0.1446047  0.1235562
+```
+
+The common-mean interval is 0.59 to 1.64 logits. With a cohort effect
+the interval is 0.27 to 1.88, and the estimated B-minus-A cohort ability
+difference is about −0.06 logits. The wider interval allows uncertainty
+about that difference. Recruitment and assignment determine which
+assumption the team can defend. Each interval conditions on its chosen
+population model.
+
 ## Screen all raters on the same scale
 
 A rater’s Infit and Outfit summarize individual ratings across criteria.
@@ -143,8 +235,15 @@ For these same four raters, the plug-in calculation flags one rater at
 0.70 to 1.30 and none at 0.50 to 1.50. MML diagnostics ordinarily use
 posterior-integrated mean squares. Specify the basis and the interval
 when comparing reports. A saved diagnostic retains the range used to
-create it. If the calibration withholds screening, the summary reports
-the reason.
+create it. The summary applies the limits to unrounded values. The
+individual feedback card also checks whether Infit falls outside the
+selected MnSq interval and whether the absolute Infit ZSTD reaches its
+threshold (default 2). These rules answer different screening questions.
+An overall Infit inside the interval can coexist with opposing
+departures on two criteria. For a local question, inspect observed and
+expected scores in that cell and state which family of tests received
+the multiplicity adjustment. If the calibration withholds screening, the
+summary reports the reason.
 
 To check whether a rater assigned the same score across criteria, count
 the performances directly. In these data each person contributed one

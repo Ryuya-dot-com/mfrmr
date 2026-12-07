@@ -80,7 +80,17 @@ for input options and
 [`?render_mfrm_report`](https://ryuya-dot-com.github.io/mfrmr/reference/render_mfrm_report.md)
 for Markdown, HTML, and Word output. For a guide to the corresponding
 FACETS output and when to use each model, see the [assessment
-walkthrough](https://github.com/Ryuya-dot-com/mfrmr/blob/v0.3.2/vignettes/articles/mfrmr-assessment.Rmd).
+walkthrough](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html).
+
+For a specific panel difference in ordinary JML,
+[`mfrm_contrasts()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+reports the observed overlap and a covariance-based interval or a reason
+for withholding it. A finite interval can still have low coverage in a
+short assessment. In 2,000 simulated samples with 60 students, two
+panels of three raters, four five-category criteria and six shared
+essays, the nominal 95% interval covered the true difference of 0.70
+logits in 1,808 RSM samples and 1,819 samples with criterion-specific
+PCM steps.
 
 ## 1. Connectivity Audit and Fast C++ Estimation (RSM, PCM, and GMFRM)
 
@@ -188,7 +198,7 @@ fit_rsm <- fit_mfrm(
 print(fit_rsm)
 #> Many-Facet Measurement Fit [MML / RSM | Score: WLE]
 #>   Ratings: 768 | Persons: 48 | Free par: 8 | Connected: YES (1 subset)
-#>   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0470 s) | LogLik = -900.0289 | AIC = 1816.06
+#>   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0400 s) | LogLik = -900.0289 | AIC = 1816.06
 #>   Inference: ready  
 #>   Population SD = 1.0000 | EAP Reliability = 0.8980
 #>   Quadrature: 31 -> 127 nodes (auto stability check; use control = list(mml_integration = 'fixed') to hold 31) 
@@ -396,12 +406,12 @@ batch_summary
 #> 3         3          768           0            0      TRUE          4
 #> 4         4          768           0            0      TRUE          4
 #> 5         5          768           0            0      TRUE          4
-#>      LogLik   MaxAbsGrad InferenceReady QuadratureStatus
-#> 1 -923.7045 8.704149e-14           TRUE      not_checked
-#> 2 -926.1138 1.021018e-10           TRUE      not_checked
-#> 3 -924.4776 5.914098e-10           TRUE      not_checked
-#> 4 -926.0465 3.320494e-10           TRUE      not_checked
-#> 5 -919.2218 7.477929e-10           TRUE      not_checked
+#>      LogLik   MaxAbsGrad InferenceReady QuadratureStatus Error
+#> 1 -923.7045 8.704149e-14           TRUE      not_checked  <NA>
+#> 2 -926.1138 1.021018e-10           TRUE      not_checked  <NA>
+#> 3 -924.4776 5.914098e-10           TRUE      not_checked  <NA>
+#> 4 -926.0465 3.320494e-10           TRUE      not_checked  <NA>
+#> 5 -919.2218 7.477929e-10           TRUE      not_checked  <NA>
 ```
 
 ## 3. Quick Reference: Signs, Fit Indices, Standard Errors, and GMFRM

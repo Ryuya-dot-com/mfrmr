@@ -116,6 +116,16 @@ confint(object, parm = NULL, level = 0.95, ...)
 
 ## Details
 
+For ordinary RSM/PCM JML,
+`summary(fit, facet_contrasts = w, contrast_facet = "Rater")` includes
+[`mfrm_contrasts`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+output in `contrasts`. Pass `response_id`, `conf.level` or `se_type` to
+qualify the comparison. Full
+[`vcov()`](https://rdrr.io/r/stats/vcov.html) is unavailable when the
+JML calibration has unidentified parameters, a likelihood boundary, or
+an incomplete boundary audit. The raw fitted coordinates are numerical
+endpoints.
+
 Printing a measurement summary reports the model, estimator, persons,
 ratings, convergence and inference status. The named tables, including
 `$steps` and `$facets`, remain accessible from the summary. Use

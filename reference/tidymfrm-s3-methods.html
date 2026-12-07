@@ -9,7 +9,7 @@ summary, and print) for tidymfrm workflow objects."><meta property="og:image" co
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -68,7 +68,11 @@ summary, and print) for tidymfrm workflow objects."><meta property="og:image" co
 </dl></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p><code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> compares separately fitted models using the underlying
+    <p><code>summary(wf, facet_contrasts = w)</code> adds signed contrast estimates,
+covariance and observed overlap to <code>report_tables</code>. The default contrast facet is
+the workflow rater facet. Optional <code>contrast_facet</code>, <code>response_id</code>,
+<code>conf.level</code> and <code>se_type</code> specify the comparison as in <code><a href="mfrm_contrasts.html">mfrm_contrasts</a></code>.</p>
+<p><code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> compares separately fitted models using the underlying
 <code>mfrmr</code> likelihood and nesting checks. Compare fits with the same retained
 ratings, weights, likelihood method, population and integration settings.
 Inspect <code>comparison_basis</code> when <code>lrt</code> is unavailable. Information

@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -71,15 +71,12 @@
 </div>
 <p>Two examiners can give the same essay different scores. With <code>mfrmr</code>, you can estimate how strict each examiner was, compare students on a common scale, and explore how much precision another examiner or rubric criterion would add.</p>
 <div class="section level2">
-<h2 id="install-mfrmr-040">Install mfrmr 0.4.0<a class="anchor" aria-label="anchor" href="#install-mfrmr-040"></a>
+<h2 id="install-mfrmr">Install mfrmr<a class="anchor" aria-label="anchor" href="#install-mfrmr"></a>
 </h2>
-<p>Install the GitHub release and its R dependencies in a fresh R session.</p>
+<p>Source archives are available on <a href="https://github.com/Ryuya-dot-com/mfrmr/releases" class="external-link">GitHub Releases</a>. With the source archive in your working directory, install it and its R dependencies in a fresh R session. For version 0.4.1, use</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"remotes"</span><span class="op">)</span>  <span class="co"># Run once</span></span>
-<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_url</span><span class="op">(</span></span>
-<span>  <span class="st">"https://github.com/Ryuya-dot-com/mfrmr/releases/download/v0.4.0/mfrmr_0.4.0.tar.gz"</span>,</span>
-<span>  upgrade <span class="op">=</span> <span class="st">"never"</span></span>
-<span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_local</span><span class="op">(</span><span class="st">"mfrmr_0.4.1.tar.gz"</span>, upgrade <span class="op">=</span> <span class="st">"never"</span><span class="op">)</span></span></code></pre></div>
 <p>The source package needs a C++ compiler. Use Xcode Command Line Tools on macOS, <a href="https://cran.r-project.org/bin/windows/Rtools/" class="external-link">Rtools</a> on Windows, or <code>r-base-dev</code> on Debian/Ubuntu. To install the version available on CRAN, run <code>install.packages("mfrmr")</code>. <a href="https://CRAN.R-project.org/package=mfrmr" class="external-link">CRAN package page</a></p>
 </div>
 <div class="section level2">

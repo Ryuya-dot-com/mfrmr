@@ -8,7 +8,10 @@ optional RajuSA-Welch pairwise bias, DFF, and cut-score sensitivity tables,
 and individual rater calibration feedback cards.
 The opening summary shows calibration readiness, D-Study plans at equal
 rating counts and the availability of rater screening. In the unexpected
-ratings table, InputRow is the one-based row of the supplied data frame."><meta property="og:description" content="Generates a structured Markdown, standalone HTML, or Word (docx) report
+ratings table, InputRow is the one-based row of the supplied data frame.
+Scoring batches report WLE, conditional SE, status, rating row events and a
+reproducibility manifest. For these reports, supply format, file, title or digits.
+Workflow reports include the calibration manifest when the fit recorded one."><meta property="og:description" content="Generates a structured Markdown, standalone HTML, or Word (docx) report
 synthesizing multi-facet connectivity, Many-Facet Rasch and Generalized Partial
 Credit Measurement (RSM/PCM/GPCM and optional Markov rater drift),
 observed-score Generalizability and Decision Studies (G-Study/D-Study),
@@ -17,7 +20,10 @@ optional RajuSA-Welch pairwise bias, DFF, and cut-score sensitivity tables,
 and individual rater calibration feedback cards.
 The opening summary shows calibration readiness, D-Study plans at equal
 rating counts and the availability of rater screening. In the unexpected
-ratings table, InputRow is the one-based row of the supplied data frame."><meta property="og:image" content="https://ryuya-dot-com.github.io/mfrmr/logo.png"></head><body>
+ratings table, InputRow is the one-based row of the supplied data frame.
+Scoring batches report WLE, conditional SE, status, rating row events and a
+reproducibility manifest. For these reports, supply format, file, title or digits.
+Workflow reports include the calibration manifest when the fit recorded one."><meta property="og:image" content="https://ryuya-dot-com.github.io/mfrmr/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -25,7 +31,7 @@ ratings table, InputRow is the one-based row of the supplied data frame."><meta 
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -57,7 +63,7 @@ ratings table, InputRow is the one-based row of the supplied data frame."><meta 
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Render Reproducible APA-Style &amp; Individual Rater Feedback Reports</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/9bf414b39918e6151c5e769c3d724103e61516da/R/workflow-reporting.R" class="external-link"><code>R/workflow-reporting.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/ffbdd20f10248e64d8bdef1a189e31f24f0b7cdf/R/workflow-reporting.R" class="external-link"><code>R/workflow-reporting.R</code></a></small>
       <div class="d-none name"><code>render_mfrm_report.Rd</code></div>
     </div>
 
@@ -72,6 +78,9 @@ and individual rater calibration feedback cards.
 The opening summary shows calibration readiness, D-Study plans at equal
 rating counts and the availability of rater screening. In the unexpected
 ratings table, <code>InputRow</code> is the one-based row of the supplied data frame.</p>
+<p>Scoring batches report WLE, conditional SE, status, rating row events and a
+reproducibility manifest. For these reports, supply format, file, title or digits.
+Workflow reports include the calibration manifest when the fit recorded one.</p>
     </div>
 
     <div class="section level2">
@@ -89,7 +98,11 @@ ratings table, <code>InputRow</code> is the one-based row of the supplied data f
 <span>  reference_plan <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  fair_level <span class="op">=</span> <span class="fl">0.95</span>,</span>
 <span>  se_type <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  conf.level <span class="op">=</span> <span class="fl">0.95</span></span>
+<span>  conf.level <span class="op">=</span> <span class="fl">0.95</span>,</span>
+<span>  facet_contrasts <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  contrast_facet <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  response_id <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  contrast_se_type <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -98,7 +111,7 @@ ratings table, <code>InputRow</code> is the one-based row of the supplied data f
 
 
 <dl><dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
-<dd><p>A <code>tidymfrm</code> workflow object from <code><a href="mfrm_analysis.html">mfrm_analysis()</a></code> or <code><a href="mfrm_workflow.html">mfrm_workflow()</a></code>.</p></dd>
+<dd><p>A workflow from <code><a href="mfrm_analysis.html">mfrm_analysis()</a></code> or <code><a href="mfrm_workflow.html">mfrm_workflow()</a></code>, or a fixed-calibration scoring batch from <code><a href="mfrm_calibration_bundle.html">score_mfrm_bundle()</a></code>.</p></dd>
 
 
 <dt id="arg-format">format<a class="anchor" aria-label="anchor" href="#arg-format"></a></dt>
@@ -128,6 +141,15 @@ to list (default <code>10L</code>).</p></dd>
 <dt id="arg-rater">rater<a class="anchor" aria-label="anchor" href="#arg-rater"></a></dt>
 <dd><p>Optional rater ID. Produce a focused feedback report for this rater.</p></dd>
 
+<dt id="arg-facet-contrasts">facet_contrasts<a class="anchor" aria-label="anchor" href="#arg-facet-contrasts"></a></dt>
+<dd><p>Optional named list of signed contrasts for the assessment report.</p></dd>
+
+<dt id="arg-contrast-facet">contrast_facet<a class="anchor" aria-label="anchor" href="#arg-contrast-facet"></a></dt>
+<dd><p>Facet for these contrasts. Defaults to the workflow rater facet.</p></dd>
+
+<dt id="arg-response-id">response_id<a class="anchor" aria-label="anchor" href="#arg-response-id"></a></dt>
+<dd><p>Optional performance identifier for direct overlap in <code><a href="mfrm_contrasts.html">mfrm_contrasts</a></code>.</p></dd>
+
 <dt id="arg-criterion-facet">criterion_facet<a class="anchor" aria-label="anchor" href="#arg-criterion-facet"></a></dt>
 <dd><p>Optional non-rater facet identifying criteria for within-criterion residual/expected-score correlations and matched residual associations. These descriptive correlations do not by themselves diagnose central tendency or halo. The residual-correlation null baseline depends on the fitted model and rating design; neither zero nor a fixed negative correction is a calibrated cutoff.</p></dd>
 
@@ -136,6 +158,9 @@ to list (default <code>10L</code>).</p></dd>
 
 <dt id="arg-se-type">se_type<a class="anchor" aria-label="anchor" href="#arg-se-type"></a></dt>
 <dd><p>Optional calibration interval tables using model, real or sandwich SE. Real SE covers facets. Model and MML sandwich SE also cover steps and slopes. A focused report shows the requested rater's location interval.</p></dd>
+
+<dt id="arg-contrast-se-type">contrast_se_type<a class="anchor" aria-label="anchor" href="#arg-contrast-se-type"></a></dt>
+<dd><p>Optional covariance basis (<code>"model"</code> or <code>"sandwich"</code>) for <code>facet_contrasts</code>. Defaults to <code>"sandwich"</code> when <code>se_type = "sandwich"</code>, and <code>"model"</code> otherwise (including when <code>se_type = "real"</code> is selected for individual elements).</p></dd>
 
 <dt id="arg-conf-level">conf.level<a class="anchor" aria-label="anchor" href="#arg-conf-level"></a></dt>
 <dd><p>Confidence level for these parameter intervals. Supplying a level alone selects model SE. Omit both arguments for the usual report.</p></dd>
