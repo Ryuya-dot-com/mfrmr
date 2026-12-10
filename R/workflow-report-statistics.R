@@ -69,6 +69,13 @@
       levels_by_row <- c(levels_by_row, list(present))
     }
   }
+  benchmarks <- which(is.finite(enc$person_anchor))
+  if (length(benchmarks)) {
+    ids <- enc$person_levels[benchmarks]
+    anchors <- rbind(anchors, data.frame(Facet = enc$person_col, Level = ids, Type = "Fixed ability",
+                                          Target = enc$person_anchor[benchmarks]))
+    levels_by_row <- c(levels_by_row, as.list(ids))
+  }
   if (!nrow(anchors)) return(NULL)
   ready <- .mfrm_readiness(fit)$ready
   p <- if (ready) predict(fit, type = "probs")
@@ -80,7 +87,9 @@
   anchors$Status <- if (ready) "no_usable_conditional_information" else "calibration_unavailable"
   for (row in seq_len(nrow(anchors))) {
     j <- match(anchors$Facet[row], enc$base_facets)
-    r <- which(enc$facet_levels[[j]][enc$facet_mat0[, j] + 1L] %in% levels_by_row[[row]])
+    labels <- if (anchors$Type[row] == "Fixed ability") enc$person_levels[enc$person0 + 1L] else
+      enc$facet_levels[[j]][enc$facet_mat0[, j] + 1L]
+    r <- which(labels %in% levels_by_row[[row]])
     anchors$Rows[row] <- length(r)
     # This is a local diagnostic direction with all other measures held fixed.
     if (!ready || !length(r)) next
@@ -93,7 +102,7 @@
       next
     }
     alpha <- if (identical(enc$slope_formula, 0L)) fit$alpha_obs[r] else rep(1, length(r))
-    covariate <- enc$facet_signs[j] * alpha
+    covariate <- if (anchors$Type[row] == "Fixed ability") alpha else enc$facet_signs[j] * alpha
     info <- sum(enc$weight[r] * covariate^2 * variance[r])
     if (!is.finite(info) || info <= 0) next
     anchors$Displacement[row] <- sum(enc$weight[r] * covariate *

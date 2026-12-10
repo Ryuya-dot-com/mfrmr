@@ -1022,15 +1022,16 @@ make_anchor_table <- function(fit, facets = NULL, include_person = FALSE, digits
     }
     out <- fit$facets[, c("Facet", "Level", "Estimate"), drop = FALSE]
     names(out)[3L] <- "Anchor"
+    if (!is.null(facets))
+        out <- out[out$Facet %in% as.character(facets), , drop = FALSE]
     if (isTRUE(include_person)) {
         p_ok <- is.finite(fit$person$Estimate)
-        p_anc <- data.frame(Facet = "Person", Level = fit$person$Person[p_ok], Anchor = fit$person$Estimate[p_ok],
-            stringsAsFactors = FALSE)
+        key <- if ("Person" %in% fit$encoding$base_facets) fit$encoding$person_col else "Person"
+        p_anc <- data.frame(Facet = rep(key, sum(p_ok)), Level = fit$person$Person[p_ok],
+            Anchor = fit$person$Estimate[p_ok], stringsAsFactors = FALSE)
         out <- rbind(p_anc, out)
     }
     out <- out[is.finite(out$Anchor), , drop = FALSE]
-    if (!is.null(facets))
-        out <- out[out$Facet %in% as.character(facets), , drop = FALSE]
     if (!is.null(digits))
         out$Anchor <- round(out$Anchor, digits = digits)
     rownames(out) <- NULL

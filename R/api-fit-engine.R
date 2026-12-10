@@ -375,7 +375,7 @@
   ids
 }
 
-.mfrm_anchor_input <- function(table, levels, dummy, groups = FALSE) {
+.mfrm_anchor_input <- function(table, levels, dummy, groups = FALSE, person = NULL, person_key = NULL) {
   arg <- if (groups) "group_anchors" else "anchors"
   if (is.null(table)) return(NULL)
   if (!is.data.frame(table) || anyDuplicated(names(table)))
@@ -387,6 +387,7 @@
     table[[id[1L]]]
   }
   facet <- as.character(column(c("Facet", "facet")))
+  if (!is.null(person)) facet[which(facet == person)] <- person_key
   level <- trimws(as.character(column(c("Level", "level", "Element", "element"))))
   raw_value <- if (groups) column(c("GroupValue", "Value", "Anchor", "value", "anchor")) else
     column(c("Anchor", "anchor", "Value", "value", "Estimate"))
@@ -637,7 +638,15 @@
     anchor_fixed[[f]] <- integer(facet_n_levels[f])
     anchor_val[[f]] <- numeric(facet_n_levels[f])
   }
-  anchor_input <- .mfrm_anchor_input(anchors, facet_levels, facet_dummy)
+  # "Person" is the export label unless it already names a non-person facet.
+  person_key <- if ("Person" %in% base_facets) person else "Person"
+  anchor_levels <- c(facet_levels, stats::setNames(list(p_levels), person_key))
+  anchor_input <- .mfrm_anchor_input(anchors, anchor_levels, c(facet_dummy, 0L),
+                                     person = person, person_key = person_key)
+  person_rows <- which(anchor_input$Facet == person_key)
+  if (length(person_rows) && caller != "check_mfrm_connectivity()" &&
+      (!identical(method_in, "JML") || !model %in% c("RSM", "PCM")))
+    stop("Individual ability anchors require ordinary RSM/PCM JML. MML integrates abilities and CML conditions on person totals.", call. = FALSE)
   group_input <- .mfrm_anchor_input(group_anchors, facet_levels, facet_dummy, groups = TRUE)
   on_unmatched_anchor <- match.arg(on_unmatched_anchor, c("error", "warn"))
   for (requested in list(anchor_input, group_input)) {
@@ -646,7 +655,7 @@
       details <- vapply(missing, function(i) {
         facet <- requested$Facet[i]
         level <- requested$Level[i]
-        candidates <- facet_levels[[facet]]
+        candidates <- anchor_levels[[facet]]
         nearest <- head(candidates[order(as.numeric(utils::adist(level, candidates)))], 3L)
         paste0(facet, "/", level, " (observed candidates: ", paste(nearest, collapse = ", "), ")")
       }, character(1))
@@ -655,7 +664,18 @@
       warning(msg, call. = FALSE)
     }
   }
-  for (r in which(anchor_input$Status == "applied")) {
+  applied <- which(anchor_input$Status == "applied")
+  fixed_persons <- intersect(applied, person_rows)
+  person_anchor <- NULL
+  if (length(fixed_persons)) {
+    person_anchor <- rep(NA_real_, n_person)
+    person_anchor[match(anchor_input$Level[fixed_persons], p_levels)] <- anchor_input$Anchor[fixed_persons]
+    # External abilities set the origin. Let the first active facet carry its
+    # absolute location unless the caller chose another identification.
+    if (centering_scope == "auto" && identical(noncenter_chr, "Person") && any(!facet_dummy))
+      facet_noncenter[which(!facet_dummy)[1L]] <- 1L
+  }
+  for (r in setdiff(applied, person_rows)) {
     fidx <- match(anchor_input$Facet[r], base_facets)
     lidx <- match(anchor_input$Level[r], facet_levels[[fidx]])
     anchor_fixed[[fidx]][lidx] <- 1L
@@ -1298,6 +1318,7 @@
     group_anchor_meta = group_anchor_meta,
     group_anchors = group_anchors,
     anchor_application = list(individual = anchor_input, group = group_input),
+    person_anchor = person_anchor,
     explanatory_meta = explanatory_meta,
     interaction_meta = interaction_meta,
     n_slope_facets = as.integer(n_slope_facets),
@@ -1528,6 +1549,7 @@
             rep(NA_real_, enc$n_person), PostOutfitZSTD = raw$person_diag$post_outfit_zstd %||%
             rep(NA_real_, enc$n_person), ExtremeFlag = raw$person_extreme_flag, Subset = raw$person_subset,
         ScoreMethod = score_lbl, stringsAsFactors = FALSE)
+    if (length(enc$person_anchor)) person_df$ScoreMethod[is.finite(enc$person_anchor)] <- "fixed_anchor"
     facet_rows <- vector("list", n_base)
     cov_model <- vector("list", length(enc$facets))
     cov_sandwich <- vector("list", length(enc$facets))
@@ -3006,6 +3028,12 @@ coef.mfrm_fit <- function(object, type = c("all", "facets", "locations", "steps"
 vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "slopes", "explanatory", "population"),
     se_type = c("model", "sandwich"), facet = NULL, ...) {
     .mfrm_validate_fit(object)
+    if (.mfrm_ordinary_jml(object)) {
+        audit <- .mfrm_current_boundary(object)
+        if (!identical(audit$status, "finite_identified"))
+            stop("Full JML covariance unavailable (", audit$status,
+                 "). Use mfrm_contrasts() to assess a specified facet contrast.", call. = FALSE)
+    }
     if (!is.null(facet) && missing(component))
         component <- "facets"
     component <- match.arg(component)
@@ -3492,7 +3520,10 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
     if (component == "person") {
         extreme <- nms[.mfrm_extreme_person(object)]
         withheld <- intersect(rownames(out), extreme)
-        if (length(withheld)) attr(out, "reason_code") <- stats::setNames(rep("extreme_person_score", length(withheld)), withheld)
+        fixed <- intersect(rownames(out), nms[which(is.finite(object$encoding$person_anchor))])
+        reasons <- c(stats::setNames(rep("extreme_person_score", length(withheld)), withheld),
+                     stats::setNames(rep("fixed_by_design", length(fixed)), fixed))
+        if (length(reasons)) attr(out, "reason_code") <- reasons
     }
     if (component == "population" && isTRUE(object$encoding$fix_pop_sd) && "Pop:SD" %in% rownames(out))
         attr(out, "reason_code") <- c("Pop:SD" = "population_variance_fixed")
@@ -3575,9 +3606,11 @@ print.mfrm_fit <- function(x, ...) {
 }
 
 #' @export
-summary.mfrm_fit <- function(object, ...) {
+summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet = "Rater",
+                             response_id = NULL, conf.level = 0.95, se_type = "model") {
     .mfrm_validate_fit(object)
     object <- .mfrm_refresh_steps(object)
+    if (.mfrm_ordinary_jml(object)) object$boundary_audit <- .mfrm_current_boundary(object)
     readiness <- .mfrm_readiness(object)
     overview <- object$summary
     overview$BIC_N <- if (identical(object$method, "MML")) object$n_person else object$n_obs
@@ -3605,6 +3638,9 @@ summary.mfrm_fit <- function(object, ...) {
         facets <- object$encoding$base_facets
         out$zero_main_effects <- facets[object$encoding$facet_dummy[seq_along(facets)] == 1L]
     }
+    if (!is.null(facet_contrasts))
+        out$contrasts <- mfrm_contrasts(object, facet_contrasts, contrast_facet, level = conf.level,
+                                        se_type = se_type, response_id = response_id)
     class(out) <- c("summary.mfrm_fit", "list")
     out
 }
@@ -3621,6 +3657,7 @@ print.summary.mfrm_fit <- function(x, ...) {
     if (!is.null(x$quadrature)) cat("Quadrature:", x$quadrature, "\n")
     if (length(x$inference_scope)) cat("Note:", x$inference_scope, "\n")
     if (!is.null(x$population$fixed_assumption)) cat("Note:", x$population$fixed_assumption$note, "\n")
+    if (!is.null(x$contrasts)) print(x$contrasts$estimates, row.names = FALSE)
     print(x$person_summary[c("MeanAbility", "SDAbility", "ExtremeMin", "ExtremeMax")], row.names = FALSE)
     invisible(x)
 }

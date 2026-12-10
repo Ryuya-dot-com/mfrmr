@@ -4,7 +4,21 @@ Two examiners can give the same essay different scores. With `mfrmr`, you can
 estimate how strict each examiner was, compare students on a common scale,
 and explore how much precision another examiner or rubric criterion would add.
 
-## Install mfrmr 0.4.0
+## Development branch for benchmark scripts
+
+This branch starts from the 0.4.0 release and retains its package version.
+It adds fixed person or script abilities for ordinary RSM and PCM JML,
+inference for specified facet contrasts, and leave-one-benchmark-out sensitivity.
+Install the branch to use these additions:
+
+```r
+remotes::install_github("Ryuya-dot-com/mfrmr@development/0.4.0-fixed-abilities",
+                        upgrade = "never")
+```
+
+See `?fit_mfrm`, `?mfrm_contrasts`, and `?mfrm_anchor_sensitivity`.
+
+## Install the tagged mfrmr 0.4.0 release
 
 Install the GitHub release and its R dependencies in a fresh R session.
 

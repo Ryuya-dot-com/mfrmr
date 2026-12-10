@@ -130,6 +130,12 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
   \item{...}{Additional fitted models for \code{anova()}; otherwise method-specific arguments.}
 }
 \details{
+For ordinary RSM/PCM JML, \code{summary(fit, facet_contrasts = w, contrast_facet = "Rater")}
+includes \code{\link{mfrm_contrasts}} output in \code{contrasts}. Pass \code{response_id},
+\code{conf.level} or \code{se_type} to qualify the comparison.
+Full \code{vcov()} is unavailable when the JML calibration has unidentified parameters,
+a likelihood boundary, or an incomplete boundary audit. The raw fitted coordinates are numerical endpoints.
+
 Printing a measurement summary reports the model, estimator, persons, ratings, convergence and inference status. The named tables, including \code{$steps} and \code{$facets}, remain accessible from the summary. Use \code{\link{format_mfrm_table}} for a publication table.
 
 For a fixed rater contrast, obtain the full rater covariance with

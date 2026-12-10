@@ -1,5 +1,21 @@
 # mfrmr 0.4.0
 
+Unreleased.
+
+Changes on the fixed-abilities branch since the December 4 release.
+
+- `mfrm_anchor_sensitivity()` shows how a rater or panel contrast changes
+  when each benchmark ability is freed in turn. The table retains every
+  contrast, with its conditional interval or the reason it was withheld.
+
+- Ordinary RSM and PCM JML can fix known person or script locations with
+  `anchors`. Benchmark ratings contribute to facet calibration, including
+  extreme scores. Person tables mark these values as `fixed_anchor`.
+  Panel contrasts and standard errors condition on the supplied benchmark
+  values. Batch fits and baseline linking support the same calibration.
+
+# mfrmr 0.4.0
+
 Released December 4, 2026.
 
 ## Before refitting a 0.3.2 analysis

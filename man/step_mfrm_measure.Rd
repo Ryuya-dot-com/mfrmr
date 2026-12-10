@@ -29,7 +29,8 @@ step_mfrm_measure(
   bootstrap = 0L,
   threads = 1L,
   gpcm_mml_identification = NULL,
-  population_sd = NULL
+  population_sd = NULL,
+  anchors = NULL
 )
 }
 \arguments{
@@ -64,6 +65,8 @@ its identifiable mean coefficients are estimated. Without a formula the mean
 is zero. The default estimates the mean and SD with centered facets.}
 
 \item{person_data}{Optional person-level covariate table.}
+
+\item{anchors}{Optional element anchor table for \code{\link{fit_mfrm}}. Individual ability anchors require ordinary RSM/PCM JML.}
 
 \item{step_constraints}{Optional step-constraint declarations (\code{data.frame}).}
 

@@ -433,15 +433,15 @@ test_that("factor weights, linked positive_facets, anchor readiness, and person-
   expect_error(anchor_to_baseline(d, base_pos, "Person", facets, "Score", positive_facets = "Criterion"),
                "conflicts with the facet orientation")
 
-  # 7. make_anchor_table checks readiness by default; anchor_to_baseline rejects include_person = TRUE
+  # 7. Export requires readiness; MML cannot consume person anchors.
   d_bnd <- data.frame(Person = rep(paste0("P", 1:8), 2L),
                       Rater = rep(c("R1", "R2"), each = 8L),
                       Score = rep(c(0L, 1L), each = 8L))
   f_bnd <- suppressWarnings(fit_mfrm(d_bnd, "Person", "Rater", "Score", method = "CML"))
   expect_error(make_anchor_table(f_bnd), "not inference-ready")
   expect_equal(nrow(make_anchor_table(f_bnd, readiness_policy = "review")), 2L)
-  expect_error(anchor_to_baseline(d, base_pos, "Person", facets, "Score", include_person = TRUE),
-               "include_person = TRUE")
+  expect_error(anchor_to_baseline(d, base_pos, "Person", facets, "Score", method = "MML", include_person = TRUE),
+               "ordinary RSM/PCM JML")
 })
 
 test_that("multi-level nested G-Study, Henderson input validation, agreement unit, and IC comparability hold", {

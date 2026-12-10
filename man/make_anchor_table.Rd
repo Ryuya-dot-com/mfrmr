@@ -2,7 +2,7 @@
 \alias{make_anchor_table}
 \title{Extract Direct Calibration Anchor Tables from a Fitted Model}
 \description{
-Extracts converged facet element location estimates (and optionally person estimates) from a baseline \code{\link{fit_mfrm}} object in the \code{data.frame(Facet, Level, Anchor)} format accepted by the \code{anchors} argument of subsequent \code{\link{fit_mfrm}} calibrations.
+Extracts converged facet element location estimates (and optionally person estimates) from a baseline \code{\link{fit_mfrm}} object in the \code{data.frame(Facet, Level, Anchor)} format used by \code{\link{fit_mfrm}}. Individual ability rows can be used in ordinary RSM/PCM JML calibrations.
 }
 \usage{
 make_anchor_table(
@@ -12,7 +12,7 @@ make_anchor_table(
 \arguments{
   \item{fit}{A fitted baseline model object returned by \code{\link{fit_mfrm}}.}
   \item{facets}{Optional character vector of non-person facet names to include; defaults to all non-person facets.}
-  \item{include_person}{Logical; if \code{TRUE}, also exports finite person ability estimates as \code{Facet = "Person"} rows.}
+  \item{include_person}{Logical; if \code{TRUE}, also exports finite person ability estimates in addition to the selected facets. Use \code{facets = character()} to export only abilities. The facet label is \code{"Person"}, or the measured ID column name if another facet already uses that label.}
   \item{digits}{Optional nonnegative integer rounding precision applied to \code{Anchor} values.}
   \item{readiness_policy}{\code{"error"} (default; rejects non-converged or non-inference-ready calibrations) or \code{"review"} (exports finite estimates for manual inspection).}
 }

@@ -449,6 +449,9 @@ format_mfrm_table <- function(x,
 #'   to list (default `10L`).
 #' @param digits Rounding digits for formatted numeric tables (default `3L`).
 #' @param rater Optional ID for a focused rater feedback report.
+#' @param facet_contrasts Optional named list of signed contrasts for the assessment report.
+#' @param contrast_facet Facet for these contrasts. Defaults to the workflow rater facet.
+#' @param response_id Optional performance identifier for direct overlap in [mfrm_contrasts()].
 #' @param criterion_facet Optional non-rater facet for within-criterion central
 #'   tendency correlations and matched residual associations. Neither is a
 #'   calibrated test for compression or halo; their reference depends on the
@@ -458,6 +461,9 @@ format_mfrm_table <- function(x,
 #' @param se_type Optional calibration interval tables using model, real or sandwich SE.
 #'   Real SE covers facets. Model and MML sandwich SE also cover steps and slopes.
 #'   A focused report shows the requested rater's location interval.
+#' @param contrast_se_type Optional covariance basis (`"model"` or `"sandwich"`) for
+#'   `facet_contrasts`. Defaults to `"sandwich"` when `se_type = "sandwich"`, and
+#'   `"model"` otherwise (including when `se_type = "real"` is selected for individual elements).
 #' @param conf.level Confidence level for these parameter intervals. Supplying a
 #'   level alone selects model SE. Omit both arguments for the usual report.
 #' @return Character string containing the formatted Markdown/HTML report, or
@@ -485,20 +491,30 @@ render_mfrm_report <- function(x,
                                criterion_facet = NULL,
                                reference_plan = NULL,
                                fair_level = 0.95,
-                               se_type = NULL, conf.level = 0.95) {
+                               se_type = NULL, conf.level = 0.95, facet_contrasts = NULL,
+                               contrast_facet = NULL, response_id = NULL, contrast_se_type = NULL) {
   if (!inherits(x, "tidymfrm")) {
     stop("`x` must be a `tidymfrm` object created by `mfrm_analysis()` or `mfrm_workflow()`.", call. = FALSE)
   }
+  if (!is.null(facet_contrasts) && !is.null(rater))
+    stop("Supply facet_contrasts to the assessment report.", call. = FALSE)
   x <- .tidymfrm_refresh(x)
   format <- match.arg(format)
   if (length(max_unexpected) != 1L || !is.numeric(max_unexpected) || !is.finite(max_unexpected) ||
       max_unexpected < 0 || max_unexpected != floor(max_unexpected)) {
     stop("max_unexpected must be a nonnegative integer.", call. = FALSE)
   }
+  basis <- if (!is.null(se_type)) match.arg(se_type, c("model", "real", "sandwich")) else "model"
+  contrast_basis <- if (!is.null(contrast_se_type)) {
+    match.arg(contrast_se_type, c("model", "sandwich"))
+  } else if (identical(basis, "sandwich")) {
+    "sandwich"
+  } else {
+    "model"
+  }
   intervals <- list()
   if (!is.null(se_type) || !missing(conf.level)) {
     if (is.null(x$fit)) stop("A fitted calibration is required to report parameter intervals.", call. = FALSE)
-    basis <- match.arg(se_type %||% "model", c("model", "real", "sandwich"))
     parts <- c("facets", if (is.null(rater) && basis != "real") c("steps", if (NROW(x$fit$slopes)) "slopes"))
     for (part in parts) {
       table <- .mfrm_labeled_parameter_table(x$fit, part, basis, conf.level)
@@ -519,7 +535,10 @@ render_mfrm_report <- function(x,
   sp <- x$spec
   rmin <- if (!is.null(x$fit)) x$fit$rating_min else sp$rating_min %||% min(as.numeric(x$data[[sp$score]]), na.rm = TRUE)
   rmax <- if (!is.null(x$fit)) x$fit$rating_max else sp$rating_max %||% max(as.numeric(x$data[[sp$score]]), na.rm = TRUE)
-  fit_summary <- if (!is.null(x$fit)) summary(x$fit)
+  if (!is.null(facet_contrasts) && is.null(x$fit)) stop("Fit the measurement model before requesting contrasts.", call. = FALSE)
+  fit_summary <- if (!is.null(x$fit)) summary(x$fit, facet_contrasts = facet_contrasts,
+    contrast_facet = contrast_facet %||% x$spec$rater_facet, response_id = response_id,
+    conf.level = conf.level, se_type = contrast_basis)
   readiness <- fit_summary$readiness
   model_label <- if (!is.null(fit_summary)) .tidymfrm_model_label(x$fit, fit_summary)
   calibration <- if (is.null(readiness)) {
@@ -572,6 +591,7 @@ render_mfrm_report <- function(x,
   anchors <- if (!is.null(x$fit)) {
     enc <- x$fit$encoding
     fixed <- sum(vapply(enc$anchor_fixed, function(a) sum(a == 1L), integer(1)))
+    fixed <- fixed + sum(is.finite(enc$person_anchor))
     if (fixed || NROW(enc$group_anchors)) {
       sprintf("Calibration includes %d fixed elements and %d group anchor row(s).",
               fixed, NROW(enc$group_anchors))
@@ -581,7 +601,19 @@ render_mfrm_report <- function(x,
   slope_columns <- c("Facet", "Level", "Estimate", "ModelSE", "SandwichSE", "Formula")
   metadata <- .mfrm_report_metadata(x)
   report_tables <- .mfrm_report_tables(x, reference_plan, fair_level)
+  if (!is.null(fit_summary$contrasts)) {
+    ct_tables <- .mfrm_contrast_tables(fit_summary$contrasts)
+    ct_basis <- fit_summary$contrasts$design$CovarianceBasis[1L]
+    names(ct_tables)[names(ct_tables) == "Main facet contrasts"] <-
+      sprintf("Main facet contrasts (%s covariance)", ct_basis)
+    names(ct_tables)[names(ct_tables) == "Contrast covariance"] <-
+      sprintf("Contrast covariance (%s)", ct_basis)
+    report_tables <- c(report_tables, ct_tables)
+  }
   notes <- c(metadata$notes,
+    if (length(intervals) && !is.null(fit_summary$contrasts))
+      sprintf("Individual parameter intervals use %s; signed facet contrasts use %s covariance.",
+              .mfrm_se_label(x$fit, "facets", basis), fit_summary$contrasts$design$CovarianceBasis[1L]),
     if (NROW(report_tables[["Separation, strata, and fixed-effect homogeneity"]]))
       "Homogeneity uses diagonal ModelSE variances. Read its nominal p-value as a screen, particularly for EAP or constrained measures.",
     if (NROW(report_tables[["Expected agreement and model-based kappa"]]))
@@ -699,7 +731,10 @@ render_mfrm_report <- function(x,
       "## 2. Many-Facet Measurement (Pillar 1)",
       sprintf("- **Model and Estimator**: `%s` estimated via `%s` (primary person measure: `%s`; converged = `%s` in %d iterations; `logLik = %.2f`).",
               model_label, f$method, f$score_method, f$converged, f$iterations, f$loglik),
-      if (any(f$facets$Sign > 0, na.rm = TRUE)) {
+      if (length(f$encoding$person_anchor)) {
+        sprintf("The calibration holds %d supplied ability values fixed. Rater contrasts and their intervals condition on those benchmarks. Uncentered facets: %s.",
+                sum(is.finite(f$encoding$person_anchor)), paste(f$encoding$facets[as.logical(f$encoding$facet_noncenter)], collapse = ", "))
+      } else if (any(f$facets$Sign > 0, na.rm = TRUE)) {
         sprintf("- **Scale identification**: Non-person facets sum-centered to 0.00 logits unless anchored; positively oriented facets (`Sign = +1`: %s) assign higher values to more lenient/easier elements, while remaining facets (`Sign = -1`) assign higher values to stricter/harder elements.",
                 paste(unique(f$facets$Facet[f$facets$Sign > 0]), collapse = ", "))
       } else {

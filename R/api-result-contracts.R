@@ -58,8 +58,14 @@
   if (identical(fit$method, "JML")) {
     n <- sum(!is.finite(fit$person$Estimate))
     extreme <- sum(.mfrm_extreme_person(fit))
-    return(paste(c("Ordinary JML can inflate facet dispersion with few ratings per person.",
+    fixed <- sum(is.finite(fit$encoding$person_anchor))
+    audited <- if (.mfrm_ordinary_jml(fit)) .mfrm_current_boundary(fit)$status
+    return(paste(c(if (length(audited) && audited != "finite_identified")
+                     paste("The stored calibration coordinates are optimizer endpoints.",
+                           "Use mfrm_contrasts() for the estimate and interval of an identified comparison."),
+                   "Ordinary JML can inflate facet dispersion with few ratings per person.",
                    sprintf("Finite person measures: %d of %d.", fit$n_person - n, fit$n_person),
+                   if (fixed) sprintf("The %d supplied abilities have no estimated SE or interval. Other intervals condition on their values.", fixed),
                    if (extreme) sprintf("Person intervals unavailable for %d extreme scores (extreme_person_score).", extreme)),
                  collapse = " "))
   }

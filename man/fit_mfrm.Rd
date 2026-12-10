@@ -44,7 +44,7 @@ fit_mfrm(
   \item{rating_min}{Optional integer lower bound of the rubric scale. Inferred from observed scores if \code{NULL}.}
   \item{rating_max}{Optional integer upper bound of the rubric scale. Inferred from observed scores if \code{NULL}.}
   \item{weight}{Optional character string naming a nonnegative observation case-weight column in \code{data}.}
-  \item{anchors}{Optional \code{data.frame} with columns \code{Facet}, \code{Level}, and \code{Anchor} fixing individual facet elements to known logit values (see \code{\link{make_anchor_table}}).}
+  \item{anchors}{Optional \code{data.frame} with columns \code{Facet}, \code{Level}, and \code{Anchor} fixing individual facet elements to known logit values. Ordinary RSM/PCM JML also accepts individual abilities. Use \code{Facet = "Person"} or the name of the \code{person} column, with its observed ID in \code{Level} (see \code{\link{make_anchor_table}}).}
   \item{group_anchors}{Optional \code{data.frame} with columns \code{Facet}, \code{Level}, \code{Group}, and \code{GroupValue} constraining subset means of facet elements.}
   \item{population_formula}{Optional one-sided latent-regression formula (e.g., \code{~ Group}) for person ability means under \code{method = "MML"}. With centered RSM/PCM facets the default estimates a common normal mean and variance, equivalent to \code{~ 1}. If a noncentered facet can absorb the common location, its location sets the mean to zero. Specify \code{~ 0} to estimate only the variance. With no formula, \code{spec = list(population_sd = 1)} reproduces the earlier fixed standard-normal fit. A positive \code{population_sd} without a formula fixes a zero-mean normal distribution. With a formula it holds the SD fixed while estimating the identifiable mean coefficients. For example, \code{population_formula = ~ 1, population_sd = 0.5} estimates a common mean at SD 0.5.}
   \item{person_data}{Optional \code{data.frame} of person-level covariates with one row per person ID when \code{population_formula} is supplied. Missing or non-finite values in referenced covariates are rejected before estimation with a list of affected person IDs.}
@@ -84,7 +84,21 @@ intervals from an inference-ready fit are conditional on these values. With a su
 }
 \details{
 Person and facet identifiers are trimmed before matching. Blank IDs, invalid score text and negative weights raise errors. Missing or zero-weight rows are counted and omitted. The encoding records their original row numbers. Its \code{row_events} table gives the one-based input row, column, reason and retention flag for each affected field or additional repeated observation. A row with multiple reasons can appear several times. Repeated person-facet cells retain all ratings and require inference review unless \code{repeated_ratings = "independent"} is specified. Gaps preserve the rubric. Unobserved anchor levels raise an error with candidate spellings. Use \code{on_unmatched_anchor = "warn"} (directly or in \code{spec}) to retain the fit for review. A partially observed group mean cannot be applied.
-For ordinary JML with \code{xtreme = 0}, extreme persons are excluded from calibration. Positive \code{xtreme} in unpenalized RSM/PCM adjusts their subsequent person scores. The GPCM and penalized JML solver includes adjusted extreme persons in joint calibration when \code{xtreme > 0}. Comparisons across these settings require a common extreme-score policy.
+For ordinary unpenalized RSM/PCM JML, benchmark ratings enter the joint
+likelihood at their supplied ability, including all-minimum and all-maximum
+totals. Other persons follow the usual JML extreme-score policy.
+For a calibrated script, set \code{person} to a unique script identifier.
+For a person's common ability, set it to the examinee identifier. A fixed
+person value applies to every retained rating with that ID.
+With \code{centering_scope = "auto"} and the default \code{noncenter_facet},
+the first active non-person facet is allowed a free origin. Put the rater
+facet first to estimate absolute severity on the benchmark scale, or name the
+intended facet in \code{noncenter_facet}. Explicit facet/step anchors and
+centering constraints still apply. Person group means are unsupported.
+Fixed persons have \code{ScoreMethod = "fixed_anchor"} and missing individual
+standard errors and interval limits. The remaining estimates and intervals
+condition on the supplied values. Prior calibration uncertainty is excluded.
+For ordinary JML with \code{xtreme = 0}, unanchored extreme persons are excluded from calibration. Positive \code{xtreme} in unpenalized RSM/PCM adjusts their subsequent person scores. The GPCM and penalized JML solver includes adjusted extreme persons in joint calibration when \code{xtreme > 0}. Comparisons across these settings require a common extreme-score policy.
 Under the default one-slope-family GMFRM MML identification, an anchored facet leaves the cohort mean estimable when all other facet origins are set. With full-predictor slopes, moving a severity origin and the cohort mean by the same amount preserves response probabilities. For ability-only slopes the ability coefficient depends on the rating context, so an additive shift in severity need not have that interpretation.
 With partial anchors and a population design that restricts the common mean, the fit reports that the remaining estimates condition on that restriction. An explicit zero cohort mean is a substantive assumption.
 In GMFRM and Laplace-penalized JML the mean of the active person estimates is free when the facet origins are set. Choosing a freely translatable noncentered facet instead sets the active person mean to zero. The parameter count and joint covariance use this constraint.
@@ -243,6 +257,15 @@ Bayesian estimation using Hamiltonian Monte Carlo. \emph{Behaviormetrika, 47},
 \code{\link{mfrm_analysis}}, \code{\link{check_mfrm_connectivity}}, \code{\link{diagnose_mfrm}}, \code{\link{estimate_bias}}, \code{\link{analyze_dff}}, \code{\link{plot.mfrm_fit}}, \code{\link{convert_mfrm_metric}}
 }
 \examples{
+# Two externally calibrated scripts (illustrative logit values)
+papers <- load_mfrmr_data("example_core")
+benchmarks <- data.frame(Facet = "Person", Level = c("P001", "P002"),
+                         Anchor = c(-1, 1))
+panel <- fit_mfrm(papers, "Person", c("Rater", "Criterion"), "Score",
+                  method = "JML", anchors = benchmarks)
+panel$person[panel$person$ScoreMethod == "fixed_anchor",
+             c("Person", "Estimate", "ModelSE")]
+
 # Load bundled 4-rater x 4-criterion analytic rubric ratings (1 row = 1 rating)
 ratings <- load_mfrmr_data("example_core")
 

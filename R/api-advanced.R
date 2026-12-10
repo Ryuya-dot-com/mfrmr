@@ -69,13 +69,12 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
     .mfrm_validate_fit(baseline_fit)
     if (!is.logical(include_person) || length(include_person) != 1L || is.na(include_person))
         stop("`include_person` must be TRUE or FALSE.", call. = FALSE)
-    if (isTRUE(include_person))
-        stop("Person-ability anchoring (`include_person = TRUE`) is not supported in `anchor_to_baseline()`; link calibrations through shared non-person `facets`.",
-            call. = FALSE)
     anchor_policy <- match.arg(anchor_policy, c("warn", "error", "silent"))
     # Normalize aliases (for example "GMFRM") before inheriting the baseline specification.
     model <- .mfrm_model_code(model %||% baseline_fit$model)
     method <- method %||% baseline_fit$method
+    if (include_person && (!method %in% c("JML", "JMLE") || !model %in% c("RSM", "PCM")))
+        stop("`include_person = TRUE` requires ordinary RSM/PCM JML.", call. = FALSE)
     dots <- list(...)
     has_pos_dots <- "positive_facets" %in% names(dots)
     has_pos_spec <- is.list(dots$spec) && "positive_facets" %in% names(dots$spec)
@@ -92,7 +91,7 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
         if (any((common_f %in% user_pos) != (common_f %in% base_pos)))
             stop("Explicit `positive_facets` conflicts with the facet orientation of `baseline_fit`.", call. = FALSE)
     }
-    anchor_tbl <- as.data.frame(make_anchor_table(baseline_fit, facets = anchor_facets, include_person = FALSE))
+    anchor_tbl <- as.data.frame(make_anchor_table(baseline_fit, facets = anchor_facets, include_person = include_person))
     if (!nrow(anchor_tbl))
         stop("No anchors could be extracted from the baseline.", call. = FALSE)
     args <- c(list(data = new_data, person = person, facets = facets, score = score, weight = weight, model = model,
@@ -145,8 +144,13 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
             Min = baseline_fit$rating_min + base_enc$step_cat_min[restricted],
             Max = baseline_fit$rating_min + base_enc$step_cat_max[restricted])
     }
+    person_key <- if ("Person" %in% base_enc$base_facets) base_enc$person_col else "Person"
+    target_key <- if ("Person" %in% facets) person else "Person"
+    person_rows <- include_person & anchor_tbl$Facet == person_key
+    anchor_tbl$Facet[person_rows] <- target_key
     present <- vapply(seq_len(nrow(anchor_tbl)), function(i) {
         f <- anchor_tbl$Facet[i]
+        if (person_rows[i]) return(anchor_tbl$Level[i] %in% as.character(input$data[[person]][keep]))
         f %in% facets && anchor_tbl$Level[i] %in% as.character(input$data[[f]][keep])
     }, logical(1))
     if (any(!present)) {
@@ -184,17 +188,20 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
         drift_df$Status[!is.na(candidates)] <- "reference_anchor"
         compare <- is.na(candidates) & drift_df$Facet %in% ref$Facet
         args$warn_connectivity <- FALSE
-        args$spec$noncenter_facet <- union(args$spec$noncenter_facet %||% "Person", ref$Facet)
+        args$spec$noncenter_facet <- union(args$spec$noncenter_facet %||% "Person", intersect(ref$Facet, facets))
         reference_fit <- do.call(fit_mfrm, c(args, list(anchors = ref)))
         if (any(compare) && is.null(reference_fit$facets$MLEEstimate) && is.null(baseline_fit$facets$MLEEstimate) &&
             .mfrm_readiness(reference_fit)$ready && .mfrm_readiness(baseline_fit)$ready &&
             identical(reference_fit$encoding$step_facet, baseline_fit$encoding$step_facet) && identical(reference_fit$encoding$facet_signs,
             baseline_fit$encoding$facet_signs) && all(c(reference_fit$connectivity$n_subsets, baseline_fit$connectivity$n_subsets) ==
             1L)) {
-            idx <- match(paste(drift_df$Facet, drift_df$Level, sep = "/"), paste(reference_fit$facets$Facet,
-                reference_fit$facets$Level, sep = "/"))
-            drift_df$NewFree[compare] <- reference_fit$facets$Estimate[idx[compare]]
-            drift_df$SE_New[compare] <- reference_fit$facets$ModelSE[idx[compare]]
+            measured <- reference_fit$facets[c("Facet", "Level", "Estimate", "ModelSE")]
+            if (include_person) measured <- rbind(measured, data.frame(Facet = target_key,
+                Level = reference_fit$person$Person, Estimate = reference_fit$person$Estimate,
+                ModelSE = reference_fit$person$ModelSE))
+            idx <- match(paste(drift_df$Facet, drift_df$Level, sep = "/"), paste(measured$Facet, measured$Level, sep = "/"))
+            drift_df$NewFree[compare] <- measured$Estimate[idx[compare]]
+            drift_df$SE_New[compare] <- measured$ModelSE[idx[compare]]
             drift_df$Drift[compare] <- drift_df$NewFree[compare] - drift_df$Baseline[compare]
             drift_df$SE_Diff[compare] <- drift_df$SE_New[compare]
             available <- compare & is.finite(drift_df$Drift) & is.finite(drift_df$SE_Diff) & drift_df$SE_Diff >

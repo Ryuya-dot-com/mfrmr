@@ -51,7 +51,7 @@ mfrm_batch_fit(
   \item{rating_max}{Maximum integer rubric score.}
   \item{on_unmatched_anchor}{An unobserved anchor level raises an error. Use \code{"warn"} to continue with an explicit warning and inference review.}
   \item{repeated_ratings}{Use \code{"review"} to flag repeated person-facet assignments or \code{"independent"} for known independent repeat occasions.}
-  \item{anchors}{Optional element anchor table.}
+  \item{anchors}{Ordinary RSM/PCM JML accepts person and script benchmarks as in \code{\link{fit_mfrm}}. Optional element anchor table.}
   \item{group_anchors}{Optional group-mean anchor table.}
   \item{dummy_facets}{Optional dummy facets fixed at 0.}
   \item{population_formula}{Optional latent-regression formula for \code{MML}.}
