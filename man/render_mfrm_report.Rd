@@ -25,7 +25,7 @@ render_mfrm_report(
 )
 }
 \arguments{
-\item{x}{A \code{tidymfrm} workflow object from \code{\link[=tidymfrm]{mfrm_analysis()}} or \code{\link[=mfrm_workflow]{mfrm_workflow()}}.}
+\item{x}{A workflow from \code{\link[=tidymfrm]{mfrm_analysis()}} or \code{\link[=mfrm_workflow]{mfrm_workflow()}}, or a fixed-calibration scoring batch from \code{\link[=score_mfrm_bundle]{score_mfrm_bundle()}}.}
 
 \item{format}{Output format: \code{"markdown"} (default), \code{"html"}, or \code{"docx"}
 (requires optional \code{officer} package in \code{Suggests}).}
@@ -48,7 +48,7 @@ to list (default \code{10L}).}
 \item{criterion_facet}{Optional non-rater facet identifying criteria for within-criterion residual/expected-score correlations and matched residual associations. These descriptive correlations do not by themselves diagnose central tendency or halo. The residual-correlation null baseline depends on the fitted model and rating design; neither zero nor a fixed negative correction is a calibrated cutoff.}
 \item{reference_plan}{Optional common rating plan for original-scale person Fair Average intervals in the assessment report. See \code{\link{fair_average_table}}.}
 \item{se_type}{Optional calibration interval tables using model, real or sandwich SE. Real SE covers facets. Model and MML sandwich SE also cover steps and slopes. A focused report shows the requested rater's location interval.}
-\item{contrast_se_type}{Optional covariance basis (\code{"model"} or \code{"sandwich"}) for signed facet contrasts. Defaults to sandwich covariance when \code{se_type = "sandwich"} and to model covariance otherwise.}
+\item{contrast_se_type}{Optional covariance basis (\code{"model"} or \code{"sandwich"}) for \code{facet_contrasts}. Defaults to \code{"sandwich"} when \code{se_type = "sandwich"}, and \code{"model"} otherwise (including when \code{se_type = "real"} is selected for individual elements).}
 \item{conf.level}{Confidence level for these parameter intervals. Supplying a level alone selects model SE. Omit both arguments for the usual report.}
 \item{fair_level}{Level of the conditional normal approximation for common-plan scores.}
 
@@ -69,6 +69,10 @@ and individual rater calibration feedback cards.
 The opening summary shows calibration readiness, D-Study plans at equal
 rating counts and the availability of rater screening. In the unexpected
 ratings table, \code{InputRow} is the one-based row of the supplied data frame.
+
+Scoring batches report WLE, conditional SE, status, rating row events and a
+reproducibility manifest. For these reports, supply format, file, title or digits.
+Workflow reports include the calibration manifest when the fit recorded one.
 }
 \details{
 The assessment report includes estimator and scoring settings, agreement and its

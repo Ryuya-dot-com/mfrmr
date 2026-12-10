@@ -15,6 +15,8 @@ Description: Estimates many-facet ordered-response measurement models (Rating
     Likelihood (with expected a posteriori scoring, Warm's weighted likelihood
     estimation, latent regression, and sandwich covariances), Conditional
     Maximum Likelihood, and Laplace empirical Bayes Markov rater drift models.
+    Fits one- and two-stage random testlet models for dependent ratings within
+    performances and predicts scores for new examinees under fixed calibration.
     Provides multi-threaded C++ batch estimation, connectivity audits prior to
     estimation, fit diagnostics, Fair(M), Real SE, 'RajuSA-Welch' pairwise bias
     and parallel split-element differential facet functioning,
@@ -36,6 +38,7 @@ Roxygen: list(markdown = TRUE)
 Depends:
     R (>= 4.1)
 Imports:
+    digest,
     dplyr,
     generics,
     ggplot2 (>= 3.5.0),
@@ -65,6 +68,7 @@ Suggests:
     minqa,
     nloptr,
     officer,
+    openxlsx,
     pkgload,
     plotly,
     rmarkdown,

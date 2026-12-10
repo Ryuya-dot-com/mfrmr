@@ -2,7 +2,18 @@
 
 Unreleased.
 
-Changes on the fixed-abilities branch since the December 4 release.
+Changes on the development branch since the December 4 release.
+
+- Signed facet contrasts now support `print()`, `summary()`, `coef()`,
+  `vcov()` and `confint()`. Specify a contrast once to extract its estimate,
+  covariance or Wald interval. Ordinary and hierarchical testlet fits accept
+  the same named contrast requests in `summary()`.
+- `tidy(fit, component = "persons")` labels known abilities as
+  `fixed_by_design`. `predict(bundle, newdata)` returns the score table for
+  a saved calibration, including its conditional standard errors and scoring status.
+- This branch also includes one- and two-stage testlet MML, fixed-calibration
+  scoring, plan comparison, fitted response simulation and FACETS workbook
+  export from the 0.4.1 series.
 
 - `mfrm_anchor_sensitivity()` shows how a rater or panel contrast changes
   when each benchmark ability is freed in turn. The table retains every

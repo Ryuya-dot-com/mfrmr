@@ -1039,6 +1039,7 @@ print.tidymfrm <- function(x, ...) {
 summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.95,
                              facet_contrasts = NULL, contrast_facet = object$spec$rater_facet,
                              response_id = NULL, conf.level = 0.95, se_type = "model") {
+  rlang::check_dots_empty()
   object <- .tidymfrm_refresh(object)
   if (!is.null(facet_contrasts) && is.null(object$fit)) stop("Fit the measurement model before requesting contrasts.", call. = FALSE)
   fit_summary <- if (!is.null(object$fit)) summary(object$fit, facet_contrasts = facet_contrasts,

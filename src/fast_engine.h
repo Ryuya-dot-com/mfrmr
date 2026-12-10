@@ -554,6 +554,7 @@ struct FastDesignSpec {
   bool fix_pop_sd = false;
   int pop_dim = 0;
   double fixed_sigma = 1.0;
+  std::string pre_error;
   std::vector<double> pop_X; // [n_person * pop_dim]
 
   void ensure_step_bounds() {
@@ -1529,6 +1530,7 @@ struct FastFitOutput {
   double objective = kNaN;
   double max_abs_grad = kNaN;
   int n_free_par = 0;
+  std::string error;
 
   ConnectivityResult connectivity;
 

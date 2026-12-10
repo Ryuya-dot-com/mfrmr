@@ -912,6 +912,56 @@ compute_principal_components <- function(cor_matrix, n_factors) {
     list(pca = result, warning = NULL)
 }
 
+.mfrm_residual_pca_matrix <- function(person_vec, level_vec, std_res) {
+    p_chr <- as.character(person_vec)
+    l_chr <- as.character(level_vec)
+    if (!length(p_chr)) return(data.frame())
+    u_p <- sort(unique(p_chr), method = "radix")
+    u_l_sorted <- sort(unique(l_chr), method = "radix")
+    np <- length(u_p)
+    nl <- length(u_l_sorted)
+    p_i <- match(p_chr, u_p)
+    l_i <- match(l_chr, u_l_sorted)
+    cell <- p_i + (l_i - 1L) * np
+    present <- tabulate(cell, np * nl) > 0L
+    pres_mat <- matrix(present, nrow = np, ncol = nl)
+    col_order <- integer(0)
+    seen <- rep.int(FALSE, nl)
+    for (r in seq_len(np)) {
+        new_cols <- which(pres_mat[r, ] & !seen)
+        if (length(new_cols)) {
+            col_order <- c(col_order, new_cols)
+            seen[new_cols] <- TRUE
+            if (length(col_order) == nl) break
+        }
+    }
+    ok <- !is.na(std_res)
+    sums <- numeric(np * nl)
+    cnts <- integer(np * nl)
+    if (any(ok)) {
+        c_ok <- cell[ok]
+        u_c <- unique(c_ok)
+        m_c <- match(c_ok, u_c)
+        sums[u_c] <- as.numeric(rowsum(std_res[ok], m_c, reorder = FALSE))
+        cnts[u_c] <- tabulate(m_c, length(u_c))
+    }
+    vals <- rep.int(NA_real_, np * nl)
+    vals[present] <- ifelse(cnts[present] > 0L, sums[present] / cnts[present], NaN)
+    mat <- matrix(vals, nrow = np, ncol = nl)[, col_order, drop = FALSE]
+    df <- as.data.frame(mat)
+    rownames(df) <- u_p
+    names(df) <- u_l_sorted[col_order]
+    df
+}
+
+residual_pca_wide <- function(prep) {
+    wide <- tidyr::pivot_wider(prep, id_cols = Person, names_from = .Level,
+        names_prefix = "pca_", values_from = std_residual, values_fill = list(std_residual = NA))
+    wide <- tibble::column_to_rownames(wide, "Person")
+    names(wide) <- substring(names(wide), 5L)
+    wide
+}
+
 compute_pca_overall <- function(obs_df, facet_names, max_factors = 10L) {
     pca_failure <- function(message, residual_matrix = NULL, cor_matrix = NULL, warning = NULL) {
         list(pca = NULL, residual_matrix = residual_matrix, cor_matrix = cor_matrix, error = message,
@@ -923,14 +973,11 @@ compute_pca_overall <- function(obs_df, facet_names, max_factors = 10L) {
     if (anyDuplicated(do.call(paste, c(combinations, sep = "_")))) {
         return(pca_failure("Combined-facet column labels are ambiguous. Relabel facet levels to distinguish the combinations."))
     }
-    df_aug <- dplyr::select(dplyr::mutate(obs_df, Person = as.character(Person), item_combination = paste(!!!rlang::syms(facet_names),
-        sep = "_")), Person, item_combination, StdResidual)
-    residual_matrix_prep <- dplyr::summarize(dplyr::group_by(df_aug, Person, item_combination), std_residual = mean(StdResidual,
-        na.rm = TRUE), .groups = "drop")
-    residual_matrix_wide <- tryCatch({
-        tibble::column_to_rownames(tidyr::pivot_wider(residual_matrix_prep, id_cols = Person, names_from = item_combination,
-            values_from = std_residual, values_fill = list(std_residual = NA)), "Person")
-    }, error = function(e) e)
+    combined_lvl <- do.call(paste, c(lapply(facet_names, function(f) as.character(obs_df[[f]])), list(sep = "_")))
+    residual_matrix_wide <- tryCatch(
+        .mfrm_residual_pca_matrix(obs_df$Person, combined_lvl, obs_df$StdResidual),
+        error = identity
+    )
     if (inherits(residual_matrix_wide, "error")) {
         return(pca_failure(paste0("Could not reshape the residual matrix: ", conditionMessage(residual_matrix_wide))))
     }
@@ -967,14 +1014,10 @@ compute_pca_by_facet <- function(obs_df, facet_names, max_factors = 10L) {
             list(pca = NULL, residual_matrix = residual_matrix, cor_matrix = cor_matrix, error = message,
                 warning = warning, calculation_version = 2L, max_factors = as.integer(max_factors))
         }
-        facet_sym <- rlang::sym(facet)
-        prep <- dplyr::summarize(dplyr::group_by(dplyr::select(dplyr::mutate(obs_df, Person = as.character(Person), .Level = as.character(!!facet_sym)),
-            Person, .Level, StdResidual), Person, .Level), std_residual = mean(StdResidual, na.rm = TRUE),
-            .groups = "drop")
-        wide <- tryCatch({
-            tibble::column_to_rownames(tidyr::pivot_wider(prep, id_cols = Person, names_from = .Level,
-                values_from = std_residual, values_fill = list(std_residual = NA)), "Person")
-        }, error = function(e) e)
+        wide <- tryCatch(
+            .mfrm_residual_pca_matrix(obs_df$Person, obs_df[[facet]], obs_df$StdResidual),
+            error = identity
+        )
         if (inherits(wide, "error")) {
             out[[facet]] <- pca_failure(paste0("Could not reshape the residual matrix: ", conditionMessage(wide)))
             next

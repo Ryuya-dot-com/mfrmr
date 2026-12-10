@@ -131,6 +131,34 @@ test_that("multiple separating rays and finite indirect links are distinguished"
   expect_equal(r$SE, sqrt(8))
 })
 
+test_that("residual PCA reports a structural boundary in the plot", {
+  fit <- panel_jml(essay_ratings("r106"))
+  diagnostic <- diagnose_mfrm(fit, residual_pca = "facet")
+  expect_false(diagnostic$readiness$ready)
+  expect_null(diagnostic$residual_pca_by_facet$Criterion$error)
+  p <- plot(diagnostic, type = "residual_pca", facet = "Criterion")
+  expect_match(p$labels$subtitle, "structural_likelihood_boundary", fixed = TRUE)
+})
+
+test_that("a facet level named Person retains its residual-matrix label", {
+  data <- essay_ratings()
+  data$Criterion <- as.character(data$Criterion)
+  level <- data$Criterion[1L]
+  original <- diagnose_mfrm(panel_jml(data), residual_pca = "facet")$residual_pca_by_facet$Criterion
+  data$Criterion[data$Criterion == level] <- "Person"
+  renamed <- diagnose_mfrm(panel_jml(data), residual_pca = "facet")$residual_pca_by_facet$Criterion
+  expect_null(original$error)
+  expect_null(renamed$error)
+  expect_true("Person" %in% rownames(renamed$pca$loadings))
+  expect_equal(renamed$pca$values, original$pca$values, tolerance = 1e-7)
+  # The same level label is a joint column in a single-facet fit.
+  input <- data.frame(Person = rep(letters[1:4], 2), Item = rep(c("Person", "B"), each = 4),
+                      StdResidual = c(-1, 0, 1, 2, 1, -1, 1, 0))
+  joint <- compute_pca_overall(input, "Item")
+  expect_null(joint$error)
+  expect_setequal(colnames(joint$cor_matrix), c("Person", "B"))
+})
+
 test_that("group-anchored contrasts, blank response IDs and Real-SE contrast reports behave consistently", {
   d_core <- load_mfrmr_data("example_core")
   ga <- data.frame(Facet = "Rater", Level = c("R01", "R02", "R03", "R04"),

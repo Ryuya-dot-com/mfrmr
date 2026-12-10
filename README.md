@@ -9,6 +9,13 @@ and explore how much precision another examiner or rubric criterion would add.
 This branch starts from the 0.4.0 release and retains its package version.
 It adds fixed person or script abilities for ordinary RSM and PCM JML,
 inference for specified facet contrasts, and leave-one-benchmark-out sensitivity.
+It also includes hierarchical testlet MML, fixed-calibration scoring,
+plan comparison, fitted response simulation and FACETS workbook export.
+Use `summary(fit, facet_contrasts = weights, contrast_facet = "Rater")` for
+ordinary or testlet fits. A result from `mfrm_contrasts()` supports `coef()`,
+`vcov()` and `confint()`. Use `predict(bundle, newdata)` to score new ratings
+with a saved calibration.
+
 Install the branch to use these additions:
 
 ```r

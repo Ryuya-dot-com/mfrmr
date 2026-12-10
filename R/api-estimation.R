@@ -206,6 +206,7 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
             stop("Each formula interaction needs at least two retained levels in each facet.", call. = FALSE)
         fit$formula <- stats::as.formula(call("~", formula[[2L]]), env = baseenv())
     }
+    fit$provenance <- .mfrm_calibration_provenance(fit, resolved)
     fit
 }
 

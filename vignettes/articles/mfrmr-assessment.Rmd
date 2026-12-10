@@ -142,6 +142,14 @@ specified weights. A finite but wide interval expresses uncertainty. A
 If students complete several tasks, pass the task or performance identifier
 in `response_id` so the overlap table distinguishes their performances.
 
+A finite interval can still have lower coverage than its nominal level.
+In 2,000 simulated samples of 60 students, two panels of three raters scored
+six shared performances on four five-category criteria. Two raters from the
+assigned panel scored each remaining performance. The estimated panel
+difference averaged about 0.10 logit above the true value of 0.70. The
+nominal 95% Wald interval covered 0.70 in 1,808 samples (90.40%) with
+common RSM steps and in 1,819 (90.95%) with criterion-specific PCM steps.
+
 The same assignment also permits a sensitivity analysis for MML. Here
 `~ 1` estimates one cohort mean and `~ Group` permits different means.
 Both fits estimate a common within-cohort SD.

@@ -1277,6 +1277,10 @@ plot.mfrm_diagnostics <- function(x,
       ggplot2::geom_point(shape = 16, color = .mfrm_cvd_palette(1L, palette), size = 2.8) +
       ggplot2::labs(x = "Loading on first residual contrast", y = facet) +
       .mfrm_gg_theme(base_size = base_size)
+    readiness <- .mfrm_readiness(x$fit)
+    if (!isTRUE(readiness$ready)) {
+      p <- p + ggplot2::labs(subtitle = paste("Fit requires review:", paste(readiness$reason_codes, collapse = ", ")))
+    }
     overlap <- crossprod(is.finite(as.matrix(result$residual_matrix)) * 1L)
     attr(p, "mfrm_notes") <- c(
       sprintf("First contrast eigenvalue: %.2f. Pairwise shared persons: %d\u2013%d.",

@@ -1,0 +1,121 @@
+\name{mfrm_plan_comparison}
+\alias{mfrm_plan_comparison}
+\alias{print.mfrm_plan_comparison}
+\alias{summary.mfrm_plan_comparison}
+\title{Compare Known-Panel Latent Precision and Observed-Score D-Study Coefficients}
+\usage{
+mfrm_plan_comparison(
+  fit,
+  plans = NULL,
+  cut = 0,
+  theta_range = c(-6, 6),
+  theta_points = 201L,
+  g_data = NULL,
+  nesting = NULL
+)
+
+\method{print}{mfrm_plan_comparison}(x, digits = 3L, ...)
+
+\method{summary}{mfrm_plan_comparison}(object, ...)
+}
+\arguments{
+\item{fit}{A fitted calibration from \code{\link{fit_mfrm}}. Must pass readiness checks.}
+
+\item{plans}{Optional single rating-plan \code{data.frame} or a uniquely named
+list of rating-plan \code{data.frame}s. Each plan names calibrated levels for
+every non-Person facet and an optional positive integer \code{Count} column
+(defaulting to \code{1L} per unique row). When \code{NULL}, uses each observed
+calibration context once (\code{"observed_unique"}).}
+
+\item{cut}{Finite numeric vector of distinct latent ability cutoffs in logits
+(default \code{0}).}
+
+\item{theta_range}{Numeric vector of length 2 giving the lower and upper
+logit bounds for plan information curves (default \code{c(-6, 6)}).}
+
+\item{theta_points}{Integer number of grid points along \code{theta_range}
+(default \code{201L}).}
+
+\item{g_data}{Optional long-format ratings \code{data.frame} used to estimate
+observed-score variance components via \code{\link{mfrm_g_study}}. Defaults to
+the retained calibration ratings in \code{fit}.}
+
+\item{nesting}{Optional named character vector declaring nested facets for
+the observed-score G/D-Study (e.g., \code{c(Rater = "Task")}), forwarded to
+\code{\link{mfrm_g_study}}.}
+
+\item{x, object}{An \code{"mfrm_plan_comparison"} object.}
+
+\item{digits}{Number of decimal places for printed numeric columns.}
+
+\item{...}{Further arguments passed to or from other methods.}
+}
+\value{
+An S3 object of class \code{"mfrm_plan_comparison"} containing:
+\itemize{
+  \item \code{comparison}: \code{data.frame} with one row per plan and \code{cut}
+    combining latent-scale precision (\code{Information}, \code{LatentSE}),
+    expected rubric scores and delta-method standard errors (\code{ExpectedSum},
+    \code{ExpectedSumSE}, \code{ExpectedAverage}, \code{ExpectedAverageSE}),
+    and observed-score D-Study projections (\code{UniverseVar},
+    \code{RelErrorVar}, \code{AbsErrorVar}, \code{RelSEM}, \code{AbsSEM},
+    \code{G}, \code{Phi}, \code{DStudyStatus}).
+  \item \code{curves}: \code{data.frame} of \code{Plan}, \code{Theta},
+    \code{Information}, \code{SE}, and \code{ExpectedScore} across
+    \code{theta_range}.
+  \item \code{exposures}: \code{data.frame} of planned contexts, \code{Count},
+    and \code{ObservedContext}.
+  \item \code{g_study}: fitted \code{"mfrm_gtheory"} object when evaluable, or
+    \code{NULL}.
+  \item \code{metadata}: list of scale units, row sources, and modeling
+    assumptions.
+  \item \code{notes}: character vector summarizing assumptions and warnings.
+}
+}
+\description{
+Evaluates one or more explicit rating plans on a fitted calibration, placing
+conditional latent-scale Fisher test information, standard error, and expected
+rubric score at declared ability cutoffs alongside classical observed-score
+Generalizability (\code{G}) and Dependability (\code{Phi}) projections from
+Henderson's Method 1 (\code{urGENOVA}).
+}
+\details{
+Latent-scale quantities (\code{Information}, \code{LatentSE}, \code{ExpectedSum},
+\code{ExpectedSumSE}, \code{ExpectedAverage}, \code{ExpectedAverageSE})
+condition on the fixed calibrated locations, steps, interactions, and any
+slopes of the specific facet levels named in each plan. \code{ExpectedSumSE}
+and \code{ExpectedAverageSE} propagate \code{LatentSE = 1 / sqrt(Information)}
+through the local derivative of the expected-score curve via the delta method;
+they describe uncertainty in the expected score at an unbiased ability
+estimate, not the dispersion of single future observed ratings, and exclude
+calibration uncertainty.
+
+Observed-score D-Study columns (\code{UniverseVar}, \code{RelErrorVar},
+\code{AbsErrorVar}, \code{RelSEM}, \code{AbsSEM}, \code{G}, \code{Phi})
+describe person mean observed scores on the original rubric scale when
+non-person facets are treated as random draws of the stated facet counts. They
+are populated only when a plan allocates a balanced crossed (or balanced
+nested) product of unit-count facet cells so that the D-Study sample sizes
+correspond to the exact rating count of the plan; incomplete or repeated-cell
+plans retain latent-scale precision and record why the D-Study projection is
+omitted in \code{DStudyStatus}. Prospective search over uncollected incomplete
+designs belongs to \pkg{mfrmplanr}.
+}
+\seealso{
+\code{\link{compute_information}}, \code{\link{mfrm_g_study}},
+\code{\link{mfrm_d_study}}, \code{\link{classification_table}}
+}
+\examples{
+ratings <- load_mfrmr_data("example_core")
+fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score")
+raters <- sort(unique(as.character(ratings$Rater)))
+criteria <- sort(unique(as.character(ratings$Criterion)))
+plans <- list(
+  two_raters = expand.grid(Rater = raters[1:2], Criterion = criteria,
+                           stringsAsFactors = FALSE),
+  four_raters = expand.grid(Rater = raters, Criterion = criteria,
+                            stringsAsFactors = FALSE)
+)
+cmp <- mfrm_plan_comparison(fit, plans = plans, cut = 0)
+cmp
+}

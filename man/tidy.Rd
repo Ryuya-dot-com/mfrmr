@@ -57,7 +57,9 @@ thresholds, GPCM discrimination slopes, dynamic rater drift, or generalizability
 Intervals use the public \code{mfrmr::confint()} contract, including
 exponentiated log-slope intervals for GPCM. When calibration is not ready,
 interval endpoints are \code{NA}; \code{inference_status} and \code{inference_reason}
-explain why. Point estimates and SE columns remain descriptive outputs.
+explain why. Fixed person abilities retain their known estimates, with
+\code{fixed_by_design} status and missing standard errors and interval limits.
+Point estimates and SE columns remain descriptive outputs.
 G-Study tables include \code{conf.low}, \code{conf.high}, and
 \code{interval_status}; see \code{\link{mfrm_g_study}} for the approximation
 and the reporting guard for degrees of freedom below one.

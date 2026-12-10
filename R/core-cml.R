@@ -98,7 +98,12 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
         }
         list(path = path, capacity = capacity, reachable = reachable, mean_feature = mean_feature)
     }), u_keys)
+    feat_lens <- vapply(features, nrow, integer(1))
+    feature_offset <- c(0L, cumsum(feat_lens)[-length(feat_lens)])
     list(cell = cell, min_score = min_score, features = features,
+         feature_mat = do.call(rbind, features),
+         feature_offset = feature_offset,
+         person_idx1 = enc$person0 + 1L,
          people_all = people_all, roster_keys = r_keys, templates = roster_templates)
 }
 
@@ -192,6 +197,19 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
         if (!length(keep_p)) return(list(detected = FALSE, status = "information_unavailable"))
         people <- cache$people_all[keep_p]
         r_keys_sub <- cache$roster_keys[keep_p]
+        n_people <- length(keep_p)
+        p_map <- integer(enc$n_person)
+        p_map[keep_p] <- seq_len(n_people)
+        p_grp <- p_map[cache$person_idx1]
+        obs_keep <- which(p_grp > 0L)
+        p_grp_sub <- p_grp[obs_keep]
+        k_sub <- enc$score0[obs_keep] - min_score[cell[obs_keep]]
+        feat_rows <- cache$feature_offset[cell[obs_keep]] + k_sub + 1L
+        obs_person <- rowsum(cache$feature_mat[feat_rows, , drop = FALSE], p_grp_sub, reorder = TRUE)
+        if (q == 1L) obs_person <- matrix(obs_person, ncol = 1L)
+        observed <- colSums(obs_person)
+        by_roster <- split(seq_len(n_people), r_keys_sub)
+        totals <- as.integer(rowsum(k_sub, p_grp_sub, reorder = TRUE))
     } else {
         keys <- do.call(paste, c(as.list(as.data.frame(enc$facet_mat0)), list(enc$step_group0)))
         cell <- match(keys, unique(keys))
@@ -219,21 +237,20 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
         if (!length(people)) return(list(detected = FALSE, status = "information_unavailable"))
         rosters <- lapply(people, function(i) sort(cell[i]))
         r_keys_sub <- vapply(rosters, paste, "", collapse = ",")
+        n_people <- length(people)
+        obs_person <- t(vapply(people, function(rows) {
+            s <- numeric(q)
+            for (i in rows) {
+                k <- enc$score0[i] - min_score[cell[i]]
+                s <- s + features[[cell[i]]][k + 1L, ]
+            }
+            s
+        }, numeric(q)))
+        if (q == 1L) obs_person <- matrix(obs_person, ncol = 1L)
+        observed <- colSums(obs_person)
+        by_roster <- split(seq_len(n_people), r_keys_sub)
+        totals <- vapply(people, function(i) sum(enc$score0[i] - min_score[cell[i]]), integer(1))
     }
-
-    n_people <- length(people)
-    obs_person <- t(vapply(people, function(rows) {
-        s <- numeric(q)
-        for (i in rows) {
-            k <- enc$score0[i] - min_score[cell[i]]
-            s <- s + features[[cell[i]]][k + 1L, ]
-        }
-        s
-    }, numeric(q)))
-    if (q == 1L) obs_person <- matrix(obs_person, ncol = 1L)
-    observed <- colSums(obs_person)
-    by_roster <- split(seq_len(n_people), r_keys_sub)
-    totals <- vapply(people, function(i) sum(enc$score0[i] - min_score[cell[i]]), integer(1))
 
     groups <- vector("list", length(by_roster))
     direction_gain <- observed

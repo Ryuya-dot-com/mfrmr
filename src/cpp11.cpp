@@ -166,6 +166,13 @@ extern "C" SEXP _mfrmr_mfrm_cpp_drift_mml_eval(SEXP tilde_psi, SEXP person_ptr, 
     return cpp11::as_sexp(mfrm_cpp_drift_mml_eval(cpp11::as_cpp<cpp11::decay_t<doubles>>(tilde_psi), cpp11::as_cpp<cpp11::decay_t<integers>>(person_ptr), cpp11::as_cpp<cpp11::decay_t<integers>>(r_obs0), cpp11::as_cpp<cpp11::decay_t<integers>>(x_obs0), cpp11::as_cpp<cpp11::decay_t<integers>>(loc_idx0), cpp11::as_cpp<cpp11::decay_t<int>>(n_loc_blocks), cpp11::as_cpp<cpp11::decay_t<int>>(R), cpp11::as_cpp<cpp11::decay_t<int>>(K), cpp11::as_cpp<cpp11::decay_t<int>>(u_tilde_offset), cpp11::as_cpp<cpp11::decay_t<bool>>(step_rater), cpp11::as_cpp<cpp11::decay_t<doubles>>(quad_nodes), cpp11::as_cpp<cpp11::decay_t<doubles>>(quad_weights), cpp11::as_cpp<cpp11::decay_t<double>>(D), cpp11::as_cpp<cpp11::decay_t<bool>>(need_hessian)));
   END_CPP11
 }
+// mml_backend.cpp
+writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X, doubles fixed_offset, integers design_step_group, doubles_matrix<> step_mat, doubles beta, double pop_mean, double var_theta, double var_t1, double var_t2, bool has_t2, doubles q0_nodes, doubles q0_weights, doubles q1_nodes, doubles q1_weights, doubles q2_nodes, doubles q2_weights, integers person_t1_ptr, integers t1_t2_ptr, integers t2_entry_ptr, integers entry_design, integers entry_cat, doubles entry_weight, bool gradient);
+extern "C" SEXP _mfrmr_mfrm_cpp_hier_testlet_eval(SEXP design_X, SEXP fixed_offset, SEXP design_step_group, SEXP step_mat, SEXP beta, SEXP pop_mean, SEXP var_theta, SEXP var_t1, SEXP var_t2, SEXP has_t2, SEXP q0_nodes, SEXP q0_weights, SEXP q1_nodes, SEXP q1_weights, SEXP q2_nodes, SEXP q2_weights, SEXP person_t1_ptr, SEXP t1_t2_ptr, SEXP t2_entry_ptr, SEXP entry_design, SEXP entry_cat, SEXP entry_weight, SEXP gradient) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(mfrm_cpp_hier_testlet_eval(cpp11::as_cpp<cpp11::decay_t<doubles_matrix<>>>(design_X), cpp11::as_cpp<cpp11::decay_t<doubles>>(fixed_offset), cpp11::as_cpp<cpp11::decay_t<integers>>(design_step_group), cpp11::as_cpp<cpp11::decay_t<doubles_matrix<>>>(step_mat), cpp11::as_cpp<cpp11::decay_t<doubles>>(beta), cpp11::as_cpp<cpp11::decay_t<double>>(pop_mean), cpp11::as_cpp<cpp11::decay_t<double>>(var_theta), cpp11::as_cpp<cpp11::decay_t<double>>(var_t1), cpp11::as_cpp<cpp11::decay_t<double>>(var_t2), cpp11::as_cpp<cpp11::decay_t<bool>>(has_t2), cpp11::as_cpp<cpp11::decay_t<doubles>>(q0_nodes), cpp11::as_cpp<cpp11::decay_t<doubles>>(q0_weights), cpp11::as_cpp<cpp11::decay_t<doubles>>(q1_nodes), cpp11::as_cpp<cpp11::decay_t<doubles>>(q1_weights), cpp11::as_cpp<cpp11::decay_t<doubles>>(q2_nodes), cpp11::as_cpp<cpp11::decay_t<doubles>>(q2_weights), cpp11::as_cpp<cpp11::decay_t<integers>>(person_t1_ptr), cpp11::as_cpp<cpp11::decay_t<integers>>(t1_t2_ptr), cpp11::as_cpp<cpp11::decay_t<integers>>(t2_entry_ptr), cpp11::as_cpp<cpp11::decay_t<integers>>(entry_design), cpp11::as_cpp<cpp11::decay_t<integers>>(entry_cat), cpp11::as_cpp<cpp11::decay_t<doubles>>(entry_weight), cpp11::as_cpp<cpp11::decay_t<bool>>(gradient)));
+  END_CPP11
+}
 // reporting.cpp
 writable::list mfrm_cpp_row_predictions(doubles eta, doubles_matrix<> steps, integers group, integers lower, integers upper, double rating_min, doubles alpha, doubles theta, doubles offset, bool ability_only);
 extern "C" SEXP _mfrmr_mfrm_cpp_row_predictions(SEXP eta, SEXP steps, SEXP group, SEXP lower, SEXP upper, SEXP rating_min, SEXP alpha, SEXP theta, SEXP offset, SEXP ability_only) {
@@ -198,6 +205,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_mfrmr_mfrm_cpp_fast_fit_spec",                  (DL_FUNC) &_mfrmr_mfrm_cpp_fast_fit_spec,                   2},
     {"_mfrmr_mfrm_cpp_fast_wle",                       (DL_FUNC) &_mfrmr_mfrm_cpp_fast_wle,                       12},
     {"_mfrmr_mfrm_cpp_gpcm_logprob_bundle",            (DL_FUNC) &_mfrmr_mfrm_cpp_gpcm_logprob_bundle,             9},
+    {"_mfrmr_mfrm_cpp_hier_testlet_eval",              (DL_FUNC) &_mfrmr_mfrm_cpp_hier_testlet_eval,              23},
     {"_mfrmr_mfrm_cpp_indexed_sum",                    (DL_FUNC) &_mfrmr_mfrm_cpp_indexed_sum,                     4},
     {"_mfrmr_mfrm_cpp_jml_eval_bundle",                (DL_FUNC) &_mfrmr_mfrm_cpp_jml_eval_bundle,                12},
     {"_mfrmr_mfrm_cpp_marginal_pairwise_expectations", (DL_FUNC) &_mfrmr_mfrm_cpp_marginal_pairwise_expectations,  6},

@@ -1,6 +1,6 @@
 #' Signed contrasts of calibrated facet locations
 #'
-#' @param fit An mfrm_fit calibration.
+#' @param fit An mfrm_fit or mfrm_testlet calibration.
 #' @param contrasts A uniquely named list of finite numeric weights named by
 #'   levels of one facet. Each vector sums to zero.
 #' @param facet Name of the fitted facet.
@@ -11,7 +11,11 @@
 #'   within person. Set this to the person column if one person supplies exactly
 #'   one performance. Without it, shared persons are counted and shared
 #'   performances are unspecified.
-#' @return A list containing estimates, the full weight and contrast covariance
+#' @param row.names Whether to print table row names.
+#' @param object,x A result from `mfrm_contrasts()`.
+#' @param parm Optional contrast names or positive integer positions.
+#' @param ... Formatting arguments for the printed table. Other methods accept no additional arguments.
+#' @return An `mfrm_contrasts` list containing estimates, the full weight and contrast covariance
 #'   matrices, design and scale metadata, calibration steps and constraints.
 #'   Unavailable intervals have missing limits and an explicit status. Counts
 #'   describe retained rows. A paired block contains all nonzero-weight levels
@@ -21,6 +25,11 @@
 #'   several responses share the same fitted identifiers. Intervals are
 #'   marginal and condition on fixed anchor and step values.
 #' @details
+#' Use `summary()` for the complete contrast table, `coef()` for named estimates
+#' and `vcov()` for their joint covariance. `confint()` returns two-sided Wald
+#' limits at the stored confidence level or a supplied level. Withheld intervals
+#' carry named `reason_code` values. No method refits the model.
+#'
 #' For ordinary unpenalized RSM/PCM JML the audit uses the fitted category
 #' ranges, free facet and step directions, and one free intercept per
 #' unanchored non-extreme person. A fixed ability has zero displacement,
@@ -49,6 +58,10 @@
 #' @export
 mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_character_,
                            level = 0.95, se_type = c("model", "sandwich"), response_id = NULL) {
+  if (inherits(fit, "mfrm_testlet")) {
+    return(.mfrm_testlet_contrasts(fit, contrasts = contrasts, facet = facet,
+      study_id = study_id, level = level, se_type = se_type, response_id = response_id))
+  }
   .mfrm_validate_fit(fit)
   .mfrm_validate_interval_level(level)
   se_type <- match.arg(se_type)
@@ -209,9 +222,62 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   exposure <- as.data.frame(table(factor(d[[facet]], levels = ids)), stringsAsFactors = FALSE)
   names(exposure) <- c("Level", "RetainedRows")
   if (!facet %in% names(d)) exposure$RetainedRows[] <- NA_integer_
-  list(estimates = report, weights = weights, covariance = covariance, design = design,
+  structure(list(estimates = report, weights = weights, covariance = covariance, design = design,
        facet_counts = vapply(enc$facet_levels[enc$base_facets], length, integer(1)),
-       exposure = exposure, overlap = overlap$table, steps = fit$steps, anchors = enc$anchor_application)
+       exposure = exposure, overlap = overlap$table, steps = fit$steps, anchors = enc$anchor_application),
+       class = c("mfrm_contrasts", "list"))
+}
+
+
+#' @rdname mfrm_contrasts
+#' @export
+summary.mfrm_contrasts <- function(object, ...) {
+  rlang::check_dots_empty()
+  object$estimates
+}
+
+#' @rdname mfrm_contrasts
+#' @export
+print.mfrm_contrasts <- function(x, ..., row.names = FALSE) {
+  cols <- c("Facet", "Contrast", "Estimate", "SE", "Lower", "Upper", "Level", "Status")
+  print(x$estimates[cols], row.names = row.names, ...)
+  invisible(x)
+}
+
+#' @rdname mfrm_contrasts
+#' @export
+coef.mfrm_contrasts <- function(object, ...) {
+  rlang::check_dots_empty()
+  stats::setNames(object$estimates$Estimate, object$estimates$Contrast)
+}
+
+#' @rdname mfrm_contrasts
+#' @export
+vcov.mfrm_contrasts <- function(object, ...) {
+  rlang::check_dots_empty()
+  object$covariance
+}
+
+#' @rdname mfrm_contrasts
+#' @export
+confint.mfrm_contrasts <- function(object, parm = NULL, level = object$estimates$Level[1L], ...) {
+  rlang::check_dots_empty()
+  .mfrm_validate_interval_level(level)
+  tab <- object$estimates
+  if (!is.null(parm)) {
+    if (is.character(parm)) parm <- match(parm, tab$Contrast)
+    if (!is.numeric(parm) || !is.null(dim(parm)) || anyNA(parm) ||
+        any(parm < 1 | parm > nrow(tab) | parm != trunc(parm)))
+      stop("Select contrasts by name or positive integer position.", call. = FALSE)
+    tab <- tab[parm, , drop = FALSE]
+  }
+  margin <- stats::qnorm((1 + level) / 2) * tab$SE
+  bounds <- cbind(tab$Estimate - margin, tab$Estimate + margin)
+  dimnames(bounds) <- list(tab$Contrast, paste0(format(100 * c((1 - level) / 2, (1 + level) / 2), trim = TRUE), "%"))
+  withheld <- tab$Status != "provided"
+  if (any(withheld))
+    attr(bounds, "reason_code") <- stats::setNames(tab$Status[withheld], tab$Contrast[withheld])
+  bounds
 }
 
 .mfrm_contrast_tables <- function(result) {
