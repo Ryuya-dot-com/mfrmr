@@ -278,9 +278,11 @@
   numerator <- rowsum(alpha * design, person, reorder = FALSE)
   denominator <- rowsum(alpha^2, person, reorder = FALSE)[, 1L]
   coefficients <- numerator / denominator
+  if (length(enc$person_anchor))
+    coefficients[is.finite(enc$person_anchor[as.integer(rownames(coefficients))]), ] <- 0
   projected <- design - alpha * coefficients[match(person, as.integer(rownames(coefficients))), , drop = FALSE]
   # Conditioning on each person's total removes the common origin as well.
-  if (!conditioned) projected <- rbind(projected, colMeans(coefficients) * sqrt(nrow(design)))
+  if (!conditioned && !length(enc$person_anchor)) projected <- rbind(projected, colMeans(coefficients) * sqrt(nrow(design)))
   singular <- svd(projected, nu = 0L, nv = 0L)$d
   result$rank <- sum(singular > 1e-10 * max(1, sqrt(sum(design^2))))
   result
@@ -308,7 +310,9 @@
     reasons <- c(reasons, if (identical(fit$method, "MML")) "population_assumption_linked" else
       "conditional_location_rank_deficient")
   if (!isTRUE(fit$converged)) reasons <- c(reasons, "optimizer_not_converged")
-  if (!isTRUE(fit$connectivity$connected)) reasons <- c(reasons, "disconnected_design")
+  boundary <- .mfrm_current_boundary(fit)
+  benchmark_link <- length(fit$encoding$person_anchor) && identical(boundary$status, "finite_identified")
+  if (!isTRUE(fit$connectivity$connected) && !benchmark_link) reasons <- c(reasons, "disconnected_design")
   score_col <- fit$encoding$score_col
   if (!is.null(score_col) && is.factor(fit$encoding$retained_data[[score_col]])) {
     reasons <- c(reasons, "factor_score_input")
@@ -334,7 +338,6 @@
       reasons <- c(reasons, "scale_weakly_identified")
   }
   if (!is.finite(fit$loglik) || any(!is.finite(fit$xi))) reasons <- c(reasons, "nonfinite_calibration")
-  boundary <- .mfrm_current_boundary(fit)
   if (isTRUE(boundary$detected)) reasons <- c(reasons, "structural_likelihood_boundary")
   if (length(boundary$flat)) reasons <- c(reasons, "structural_nonidentification")
   if (boundary$status %in% c("not_checked_lpSolve_unavailable", "solver_unavailable", "information_unavailable"))

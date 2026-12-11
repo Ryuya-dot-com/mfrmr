@@ -67,6 +67,7 @@
   } else if (part == "person") {
     group <- "Person"
     level <- tb$Person
+    fixed <- is.finite(enc$person_anchor[match(level, enc$person_levels)])
     term <- fit$score_method
     scale <- "Ability (logits)"
   } else if (part == "population") {
@@ -107,7 +108,8 @@
     status[.mfrm_extreme_person(fit)] <- "extreme_person_score"
   if (!ready$ready) status[] <- paste("Review:", paste(ready$reason_codes, collapse = ", "))
   if (part == "facets" && "MLEEstimate" %in% names(tb)) status[] <- "Shrunken estimate; interval unavailable"
-  status[fixed] <- if (part == "population") "Fixed by constraint (population_variance_fixed)" else "Fixed by constraint"
+  status[fixed] <- switch(part, person = "fixed_by_design",
+                          population = "Fixed by constraint (population_variance_fixed)", "Fixed by constraint")
   status[!identified] <- "Unidentified"
   status[!supported] <- "Outside rubric support"
   se[status != "Estimated"] <- NA_real_

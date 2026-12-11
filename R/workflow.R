@@ -228,6 +228,7 @@ mfrm_workflow <- function(data,
 #'   its identifiable mean coefficients are estimated. Without a formula the mean
 #'   is zero. The default estimates the mean and SD with centered facets.
 #' @param person_data Optional person-level covariate table.
+#' @param anchors Optional element anchor table for [fit_mfrm()]. Individual ability anchors require ordinary RSM/PCM JML.
 #' @param step_constraints Optional step-constraint declarations (`data.frame`).
 #' @param category_support Optional per-level category support bounds (`data.frame`).
 #' @param facet_formulas,facet_data Optional explanatory facet covariate formulas and data.
@@ -273,7 +274,8 @@ step_mfrm_measure <- function(wf,
                               bootstrap = 0L,
                               threads = 1L,
                               gpcm_mml_identification = NULL,
-                              population_sd = NULL) {
+                              population_sd = NULL,
+                              anchors = NULL) {
   if (!inherits(wf, "tidymfrm")) stop("`wf` must be a `tidymfrm` object.", call. = FALSE)
   if (!is.numeric(bootstrap) || is.complex(bootstrap) || !is.null(dim(bootstrap)) ||
       length(bootstrap) != 1L || !is.finite(bootstrap) ||
@@ -309,6 +311,7 @@ step_mfrm_measure <- function(wf,
     person_score = person_score,
     rating_min = sp$rating_min,
     rating_max = sp$rating_max,
+    anchors = anchors,
     population_formula = if (estimator == "MML") population_formula,
     population_sd = if (estimator == "MML") population_sd,
     person_data = if (estimator == "MML") person_data,
@@ -345,7 +348,9 @@ step_mfrm_measure <- function(wf,
     has_restricted_support <- any(enc_fit$step_cat_min > 0L) ||
       any(enc_fit$step_cat_max < enc_fit$n_cat - 1L)
     non_rater_steps <- identical(enc_fit$model_code, 1L) && !identical(enc_fit$step_facet, sp$rater_facet)
-    if (!is.null(step_constraints) || has_restricted_support) {
+    if (NROW(anchors)) {
+      wf["drift_reason"] <- list("The dynamic drift estimator cannot apply the measurement calibration's fixed anchors.")
+    } else if (!is.null(step_constraints) || has_restricted_support) {
       wf["drift"] <- list(NULL)
       wf["drift_reason"] <- list(
         "Dynamic drift modeling is withheld when custom `step_constraints` or restricted `category_support` bounds are active."
@@ -436,7 +441,7 @@ step_mfrm_measure <- function(wf,
         }, integer(B)))
         bfits <- mfrm_batch_fit(
           fit$encoding$retained_data, person = sp$person, facets = sp$facets, score = sp$score,
-          score_matrix = smat, model = model, method = method, step_facet = step_facet,
+          score_matrix = smat, model = model, method = method, step_facet = step_facet, anchors = anchors,
           slope_facet = slope_facet, slope_reference = slope_reference, slope_type = slope_type,
           gpcm_mml_identification = fit$encoding$gpcm_mml_identification,
           gpcm_scale_unit = fit$encoding$gpcm_scale_unit %||% "auto",
@@ -1034,6 +1039,7 @@ print.tidymfrm <- function(x, ...) {
 summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.95,
                              facet_contrasts = NULL, contrast_facet = object$spec$rater_facet,
                              response_id = NULL, conf.level = 0.95, se_type = "model") {
+  rlang::check_dots_empty()
   object <- .tidymfrm_refresh(object)
   if (!is.null(facet_contrasts) && is.null(object$fit)) stop("Fit the measurement model before requesting contrasts.", call. = FALSE)
   fit_summary <- if (!is.null(object$fit)) summary(object$fit, facet_contrasts = facet_contrasts,

@@ -6,12 +6,24 @@ and explore how much precision another examiner or rubric criterion would add.
 
 ## Install mfrmr
 
-Source archives are available on [GitHub Releases](https://github.com/Ryuya-dot-com/mfrmr/releases).
-With the source archive in your working directory, install it and its R
-dependencies in a fresh R session. For version 0.4.1, use
+The 0.4.1 build on the author's R-universe tracks `main`. Use this build for
+known person or script abilities under ordinary RSM or PCM JML. Install it in
+a fresh R session and check that the benchmark sensitivity function is available.
 
 ```r
 install.packages("remotes")  # Run once
+remotes::install_url(
+  "https://ryuya-dot-com.r-universe.dev/src/contrib/mfrmr_0.4.1.tar.gz",
+  upgrade = "never"
+)
+stopifnot("mfrm_anchor_sensitivity" %in% getNamespaceExports("mfrmr"))
+```
+
+To reproduce the December 8 tagged release, download its source archive from
+[GitHub Releases](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.1).
+With that archive in the working directory, run the following in a fresh R session.
+
+```r
 remotes::install_local("mfrmr_0.4.1.tar.gz", upgrade = "never")
 ```
 

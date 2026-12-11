@@ -729,7 +729,8 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
   std::vector<int> p_to_act(static_cast<size_t>(P), -1);
   std::vector<int> act_to_p;
   for (int p = 0; p < P; ++p) {
-    if (out.connectivity.person_obs_count[static_cast<size_t>(p)] > 0.0 &&
+    if ((spec.person_anchor.empty() || !std::isfinite(spec.person_anchor[p])) &&
+        out.connectivity.person_obs_count[static_cast<size_t>(p)] > 0.0 &&
         out.connectivity.person_extreme_flag[static_cast<size_t>(p)] == 0) {
       p_to_act[static_cast<size_t>(p)] = static_cast<int>(act_to_p.size());
       act_to_p.push_back(p);
@@ -781,9 +782,10 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
     for (int i = 0; i < spec.n_obs; ++i) {
       double w = spec.weight[static_cast<size_t>(i)];
       if (w <= 0.0) continue;
-      int pa = p_to_act[static_cast<size_t>(spec.person[static_cast<size_t>(i)])];
-      if (pa < 0) continue;
-      double eta = th_a[static_cast<size_t>(pa)];
+      int p = spec.person[i];
+      int pa = p_to_act[p];
+      if (pa < 0 && (spec.person_anchor.empty() || !std::isfinite(spec.person_anchor[p]))) continue;
+      double eta = pa < 0 ? spec.person_anchor[p] : th_a[pa];
       for (int f = 0; f < F; ++f) {
         int l = spec.facet_flat[static_cast<size_t>(i) * F + f];
         eta += spec.facet_signs[static_cast<size_t>(f)] * beta[static_cast<size_t>(f)][static_cast<size_t>(l)];
@@ -824,9 +826,10 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
     for (int i = 0; i < spec.n_obs; ++i) {
       double w = spec.weight[static_cast<size_t>(i)];
       if (w <= 0.0) continue;
-      int pa = p_to_act[static_cast<size_t>(spec.person[static_cast<size_t>(i)])];
-      if (pa < 0) continue;
-      double eta = theta_act[static_cast<size_t>(pa)];
+      int p = spec.person[i];
+      int pa = p_to_act[p];
+      if (pa < 0 && (spec.person_anchor.empty() || !std::isfinite(spec.person_anchor[p]))) continue;
+      double eta = pa < 0 ? spec.person_anchor[p] : theta_act[pa];
       for (int f = 0; f < F; ++f) {
         int l = spec.facet_flat[static_cast<size_t>(i) * F + f];
         eta += spec.facet_signs[static_cast<size_t>(f)] * beta[static_cast<size_t>(f)][static_cast<size_t>(l)];
@@ -838,8 +841,10 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
           eta, step_cum_mat.data() + static_cast<size_t>(sg) * C, C, y, probs.data(), ag, bg);
       cur_nll -= w * cm.log_py;
 
-      g_th[static_cast<size_t>(pa)] += w * (cm.mean - static_cast<double>(y));
-      D_th[static_cast<size_t>(pa)] += w * cm.var;
+      if (pa >= 0) {
+        g_th[pa] += w * (cm.mean - static_cast<double>(y));
+        D_th[pa] += w * cm.var;
+      }
 
       if (n_xi == 0) continue;
       act_xi_cols.clear();
@@ -860,7 +865,7 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
           b_val += probs[static_cast<size_t>(k)] * (static_cast<double>(k) - cm.mean) *
                    z_xi[static_cast<size_t>(k) * n_xi + c1];
         }
-        B_mat[static_cast<size_t>(pa) * n_xi + c1] += w * b_val;
+        if (pa >= 0) B_mat[static_cast<size_t>(pa) * n_xi + c1] += w * b_val;
         for (int c2 : act_xi_cols) {
           if (c2 > c1) continue;
           double c_val = 0.0;
@@ -973,6 +978,10 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
       diag_exclude[static_cast<size_t>(p)] = true;
       continue;
     }
+    if (!spec.person_anchor.empty() && std::isfinite(spec.person_anchor[p])) {
+      out.person_est[p] = spec.person_anchor[p];
+      continue;
+    }
     int ext = out.connectivity.person_extreme_flag[static_cast<size_t>(p)];
     if (ext == 0) continue;
     diag_exclude[static_cast<size_t>(p)] = true;
@@ -1046,6 +1055,7 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
 
   out.person_real_se.assign(static_cast<size_t>(P), kNaN);
   for (int p = 0; p < P; ++p) {
+    if (!spec.person_anchor.empty() && std::isfinite(spec.person_anchor[p])) continue;
     double ci = out.person_diag.cond_info[static_cast<size_t>(p)];
     if (!diag_exclude[static_cast<size_t>(p)] && ci > 1e-12) {
       double se = 1.0 / std::sqrt(ci);
@@ -3388,6 +3398,9 @@ inline FastFitOutput run_fast_fit(FastDesignSpec& spec, const FastControl& ctrl)
   out.connectivity = check_connectivity(spec);
   StructuralMap smap = StructuralMap::build(spec);
 
+  if (!spec.person_anchor.empty() && (ctrl.method_code != 0 || smap.n_slope_facets ||
+      ctrl.facet_l2_pen > 0 || ctrl.slope_l2_pen > 0))
+    throw std::invalid_argument("Individual ability anchors require ordinary RSM/PCM JML.");
   if (ctrl.method_code == 0) {
     solve_jml(spec, smap, ctrl, out);
   } else if (ctrl.method_code == 1) {

@@ -624,6 +624,7 @@ render_mfrm_report <- function(x,
   anchors <- if (!is.null(x$fit)) {
     enc <- x$fit$encoding
     fixed <- sum(vapply(enc$anchor_fixed, function(a) sum(a == 1L), integer(1)))
+    fixed <- fixed + sum(is.finite(enc$person_anchor))
     if (fixed || NROW(enc$group_anchors)) {
       sprintf("Calibration includes %d fixed elements and %d group anchor row(s).",
               fixed, NROW(enc$group_anchors))
@@ -764,7 +765,10 @@ render_mfrm_report <- function(x,
       "## 2. Many-Facet Measurement (Pillar 1)",
       sprintf("- **Model and Estimator**: `%s` estimated via `%s` (primary person measure: `%s`; converged = `%s` in %d iterations; `logLik = %.2f`).",
               model_label, f$method, f$score_method, f$converged, f$iterations, f$loglik),
-      if (any(f$facets$Sign > 0, na.rm = TRUE)) {
+      if (length(f$encoding$person_anchor)) {
+        sprintf("The calibration holds %d supplied ability values fixed. Rater contrasts and their intervals condition on those benchmarks. Uncentered facets: %s.",
+                sum(is.finite(f$encoding$person_anchor)), paste(f$encoding$facets[as.logical(f$encoding$facet_noncenter)], collapse = ", "))
+      } else if (any(f$facets$Sign > 0, na.rm = TRUE)) {
         sprintf("- **Scale identification**: Non-person facets sum-centered to 0.00 logits unless anchored; positively oriented facets (`Sign = +1`: %s) assign higher values to more lenient/easier elements, while remaining facets (`Sign = -1`) assign higher values to stricter/harder elements.",
                 paste(unique(f$facets$Facet[f$facets$Sign > 0]), collapse = ", "))
       } else {

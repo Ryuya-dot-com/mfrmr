@@ -15,6 +15,17 @@
   f$InferenceStatus <- rep(ready$status, nrow(f))
   f$InferenceReason <- rep(paste(ready$reason_codes, collapse = "; "), nrow(f))
 
+  # Preserve supplied locations even when structural estimates are withheld.
+  elements <- function(p, f) {
+    fixed <- which(is.finite(enc$person_anchor))
+    if (length(fixed)) {
+      p$Estimate[fixed] <- enc$person_anchor[fixed]
+      p$ModelSE[fixed] <- p$RealSE[fixed] <- NA_real_
+      p$InferenceReason[fixed] <- paste(c("fixed_by_design", ready$reason_codes), collapse = "; ")
+    }
+    rbind(p, f)
+  }
+
   fixed_f <- rep(FALSE, nrow(f))
   for (i in seq_along(enc$base_facets)) {
     rows <- which(f$Facet == enc$base_facets[i])
@@ -40,7 +51,7 @@
       p$InferenceStatus[other_nf] <- "review_required"
       p$InferenceReason[other_nf] <- "nonfinite_person_measure"
     }
-    return(rbind(p, f))
+    return(elements(p, f))
   }
 
   if (isTRUE(scale$local)) {
@@ -120,7 +131,7 @@
         }
       }
     }
-    return(rbind(p, f))
+    return(elements(p, f))
   }
 
   p$ModelSE <- p$RealSE <- f$ModelSE <- f$RealSE <- NA_real_
@@ -149,7 +160,7 @@
         f$InferenceReason[hit_unid] <- paste(c("unidentified_location", ready$reason_codes), collapse = "; ")
     }
   }
-  rbind(p, f)
+  elements(p, f)
 }
 
 #' Export FACETS-style element, local bias and pairwise tables

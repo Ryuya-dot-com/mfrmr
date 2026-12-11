@@ -3,13 +3,18 @@
 \name{mfrm_calibration_bundle}
 \alias{mfrm_calibration_bundle}
 \alias{score_mfrm_bundle}
+\alias{predict.mfrm_calibration_bundle}
 \title{Freeze a calibration and score a new cohort}
 \usage{
 mfrm_calibration_bundle(fit, version)
 
 score_mfrm_bundle(bundle, newdata)
+\method{predict}{mfrm_calibration_bundle}(object, newdata, type = "wle", ...)
 }
 \arguments{
+\item{object}{A calibration bundle.}
+\item{type}{Scoring method. The bundle supports \code{"wle"}.}
+\item{...}{Additional arguments are rejected.}
 \item{fit}{A single calibration from \code{\link[=fit_mfrm]{fit_mfrm()}} with fit-time provenance.}
 
 \item{version}{A nonempty character label identifying this calibration,
@@ -21,6 +26,7 @@ for example \code{"writing-2026-v1"}. Use a new label when recalibrating.}
 facet, score and any designated weight column.}
 }
 \value{
+\code{predict(bundle, newdata)} returns the score table from \code{score_mfrm_bundle()}.
 \code{mfrm_calibration_bundle()} returns a list with a format version,
 calibration label, SHA-256, specification, actual solver controls, manifest and scoring
 parameters. \code{score_mfrm_bundle()} checks bundle integrity and returns

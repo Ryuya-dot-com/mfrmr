@@ -2,6 +2,11 @@
 % Please edit documentation in R/facet-contrasts.R
 \name{mfrm_contrasts}
 \alias{mfrm_contrasts}
+\alias{summary.mfrm_contrasts}
+\alias{print.mfrm_contrasts}
+\alias{coef.mfrm_contrasts}
+\alias{vcov.mfrm_contrasts}
+\alias{confint.mfrm_contrasts}
 \title{Signed contrasts of calibrated facet locations}
 \usage{
 mfrm_contrasts(
@@ -13,8 +18,18 @@ mfrm_contrasts(
   se_type = c("model", "sandwich"),
   response_id = NULL
 )
+
+\method{summary}{mfrm_contrasts}(object, ...)
+\method{print}{mfrm_contrasts}(x, ..., row.names = FALSE)
+\method{coef}{mfrm_contrasts}(object, ...)
+\method{vcov}{mfrm_contrasts}(object, ...)
+\method{confint}{mfrm_contrasts}(object, parm = NULL, level = object$estimates$Level[1L], ...)
 }
 \arguments{
+\item{row.names}{Whether to print table row names.}
+\item{object, x}{A result from \code{mfrm_contrasts()}.}
+\item{parm}{Optional contrast names or positive integer positions.}
+\item{...}{Formatting arguments for the printed table. Other methods accept no additional arguments.}
 \item{fit}{An mfrm_fit or mfrm_testlet calibration.}
 
 \item{contrasts}{A uniquely named list of finite numeric weights named by
@@ -32,7 +47,7 @@ levels of one facet. Each vector sums to zero.}
 within person. Use the person column when each person supplies exactly one performance. An omitted identifier leaves the number of shared performances unspecified.}
 }
 \value{
-A list containing estimates, the full weight and contrast covariance
+An \code{mfrm_contrasts} list containing estimates, the full weight and contrast covariance
 matrices, design and scale metadata, calibration steps and constraints.
 Unavailable intervals have missing limits and an explicit status. Counts
 describe retained rows. A paired block contains all nonzero-weight levels
@@ -43,9 +58,15 @@ MatchedWithRepeat counts matched blocks with repeat observations of a contributi
 Signed contrasts of calibrated facet locations
 }
 \details{
+Use \code{summary()} for the complete contrast table, \code{coef()} for named
+estimates and \code{vcov()} for their joint covariance. \code{confint()} returns
+two-sided Wald limits at the stored confidence level or a supplied level.
+Withheld intervals carry named \code{reason_code} values. No method refits the model.
+
 For ordinary unpenalized RSM/PCM JML the audit uses the fitted category
 ranges, free facet and step directions, and one free intercept per
-non-extreme person. A flat likelihood direction that changes the target
+unanchored non-extreme person. A fixed ability has zero displacement,
+and its ratings contribute at any observed total. A flat likelihood direction that changes the target
 gives \code{unidentified_contrast}. An increasing direction that changes an
 identified target gives \code{no_finite_contrast_mle}. Both withhold the estimate
 and interval. With only a flat alias, an invariant contrast can use all
@@ -63,6 +84,9 @@ with a supplied complete identifier. The overlap table gives each side's
 retained scores and possible totals. An indirect link may support a contrast
 with zero directly shared performances. An anchor-supported comparison
 conditions on the stated anchor values.
+}
+\seealso{
+\code{\link{mfrm_anchor_sensitivity}} for contrasts after releasing each ability benchmark.
 }
 \examples{
 fit <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit

@@ -21,7 +21,9 @@
 #' @details Intervals use the public `confint()` contract, including
 #'   exponentiated log-slope intervals for GPCM. When calibration is not ready,
 #'   interval endpoints are `NA`; `inference_status` and `inference_reason`
-#'   explain why. Point estimates and SE columns remain descriptive outputs.
+#'   explain why. Fixed person abilities retain their known estimates, with
+#'   `fixed_by_design` status and missing standard errors and interval limits.
+#'   Point estimates and SE columns remain descriptive outputs.
 #'   G-Study tables include `conf.low`, `conf.high`, and `interval_status`;
 #'   see [mfrm_g_study()] for the approximation and reporting guard.
 #' @param ... Additional arguments (unused).
@@ -173,6 +175,9 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
     unavailable <- readiness$ready & interval$Status != "Estimated"
     status[unavailable] <- "unavailable"
     reason[unavailable] <- interval$Status[unavailable]
+    fixed <- interval$Status == "fixed_by_design"
+    status[fixed] <- "fixed_by_design"
+    reason[fixed] <- paste(c("fixed_by_design", readiness$reason_codes), collapse = "; ")
     if (component == "population") {
         tb <- x$population$table
         mod_se <- if (!is.null(tb)) tb$ModelSE else rep(NA_real_, nrow(interval))

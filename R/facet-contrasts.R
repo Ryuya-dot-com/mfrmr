@@ -11,7 +11,11 @@
 #'   within person. Set this to the person column if one person supplies exactly
 #'   one performance. Without it, shared persons are counted and shared
 #'   performances are unspecified.
-#' @return A list containing estimates, the full weight and contrast covariance
+#' @param row.names Whether to print table row names.
+#' @param object,x A result from `mfrm_contrasts()`.
+#' @param parm Optional contrast names or positive integer positions.
+#' @param ... Formatting arguments for the printed table. Other methods accept no additional arguments.
+#' @return An `mfrm_contrasts` list containing estimates, the full weight and contrast covariance
 #'   matrices, design and scale metadata, calibration steps and constraints.
 #'   Unavailable intervals have missing limits and an explicit status. Counts
 #'   describe retained rows. A paired block contains all nonzero-weight levels
@@ -21,9 +25,15 @@
 #'   several responses share the same fitted identifiers. Intervals are
 #'   marginal and condition on fixed anchor and step values.
 #' @details
+#' Use `summary()` for the complete contrast table, `coef()` for named estimates
+#' and `vcov()` for their joint covariance. `confint()` returns two-sided Wald
+#' limits at the stored confidence level or a supplied level. Withheld intervals
+#' carry named `reason_code` values. No method refits the model.
+#'
 #' For ordinary unpenalized RSM/PCM JML the audit uses the fitted category
 #' ranges, free facet and step directions, and one free intercept per
-#' non-extreme person. A flat likelihood direction that changes the target
+#' unanchored non-extreme person. A fixed ability has zero displacement,
+#' and its ratings contribute at any observed total. A flat likelihood direction that changes the target
 #' gives `unidentified_contrast`. An increasing direction that changes an
 #' identified target gives `no_finite_contrast_mle`. Both withhold the estimate
 #' and interval. With only a flat alias, an invariant contrast can use all
@@ -41,6 +51,7 @@
 #' retained scores and possible totals. An indirect link may support a contrast
 #' with zero directly shared performances. An anchor-supported comparison
 #' conditions on the stated anchor values.
+#' @seealso [mfrm_anchor_sensitivity()] for contrasts after releasing each ability benchmark.
 #' @examples
 #' fit <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
 #' mfrm_contrasts(fit, list(accuracy_content = c(Accuracy = 1, Content = -1)))$estimates
@@ -183,12 +194,13 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
     PositiveLocation = if (tab$Sign[1L] < 0) "harder / more severe" else "easier / more lenient",
     Status = status, MatchedBlocks = paired, MatchedWithRepeat = repeated, row.names = NULL)
   active <- if (exact && length(fit$person$ExtremeFlag) == enc$n_person)
-    fit$person$ExtremeFlag[enc$person0 + 1L] == 0L
+    .mfrm_jml_informative_persons(fit)[enc$person0 + 1L]
   overlap <- .mfrm_contrast_overlap(enc, facet, weights, response_id, active)
   report$SharedPersons <- overlap$persons
   report$SharedResponses <- overlap$responses
   report$JMLInformativeSharedPersons <- overlap$informative
   report$LinkBasis <- ifelse(report$Status == "fixed_by_design", "fixed constraints",
+    if (length(enc$person_anchor)) "conditional on fixed abilities" else
     if (length(fixed) || NROW(enc$group_anchors)) "conditional on calibration anchors" else
     if (fit$method == "MML") "population model and observed rating design" else
     ifelse((if (exact) overlap$informative else report$SharedPersons) > 0, "shared persons", ifelse(report$Status == "provided",
@@ -210,9 +222,62 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   exposure <- as.data.frame(table(factor(d[[facet]], levels = ids)), stringsAsFactors = FALSE)
   names(exposure) <- c("Level", "RetainedRows")
   if (!facet %in% names(d)) exposure$RetainedRows[] <- NA_integer_
-  list(estimates = report, weights = weights, covariance = covariance, design = design,
+  structure(list(estimates = report, weights = weights, covariance = covariance, design = design,
        facet_counts = vapply(enc$facet_levels[enc$base_facets], length, integer(1)),
-       exposure = exposure, overlap = overlap$table, steps = fit$steps, anchors = enc$anchor_application)
+       exposure = exposure, overlap = overlap$table, steps = fit$steps, anchors = enc$anchor_application),
+       class = c("mfrm_contrasts", "list"))
+}
+
+
+#' @rdname mfrm_contrasts
+#' @export
+summary.mfrm_contrasts <- function(object, ...) {
+  rlang::check_dots_empty()
+  object$estimates
+}
+
+#' @rdname mfrm_contrasts
+#' @export
+print.mfrm_contrasts <- function(x, ..., row.names = FALSE) {
+  cols <- c("Facet", "Contrast", "Estimate", "SE", "Lower", "Upper", "Level", "Status")
+  print(x$estimates[cols], row.names = row.names, ...)
+  invisible(x)
+}
+
+#' @rdname mfrm_contrasts
+#' @export
+coef.mfrm_contrasts <- function(object, ...) {
+  rlang::check_dots_empty()
+  stats::setNames(object$estimates$Estimate, object$estimates$Contrast)
+}
+
+#' @rdname mfrm_contrasts
+#' @export
+vcov.mfrm_contrasts <- function(object, ...) {
+  rlang::check_dots_empty()
+  object$covariance
+}
+
+#' @rdname mfrm_contrasts
+#' @export
+confint.mfrm_contrasts <- function(object, parm = NULL, level = object$estimates$Level[1L], ...) {
+  rlang::check_dots_empty()
+  .mfrm_validate_interval_level(level)
+  tab <- object$estimates
+  if (!is.null(parm)) {
+    if (is.character(parm)) parm <- match(parm, tab$Contrast)
+    if (!is.numeric(parm) || !is.null(dim(parm)) || anyNA(parm) ||
+        any(parm < 1 | parm > nrow(tab) | parm != trunc(parm)))
+      stop("Select contrasts by name or positive integer position.", call. = FALSE)
+    tab <- tab[parm, , drop = FALSE]
+  }
+  margin <- stats::qnorm((1 + level) / 2) * tab$SE
+  bounds <- cbind(tab$Estimate - margin, tab$Estimate + margin)
+  dimnames(bounds) <- list(tab$Contrast, paste0(format(100 * c((1 - level) / 2, (1 + level) / 2), trim = TRUE), "%"))
+  withheld <- tab$Status != "provided"
+  if (any(withheld))
+    attr(bounds, "reason_code") <- stats::setNames(tab$Status[withheld], tab$Contrast[withheld])
+  bounds
 }
 
 .mfrm_contrast_tables <- function(result) {

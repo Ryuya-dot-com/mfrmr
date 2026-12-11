@@ -136,6 +136,7 @@ reference:
       - describe_mfrm_data
       - check_mfrm_connectivity
       - make_anchor_table
+      - mfrm_anchor_sensitivity
       - anchor_to_baseline
       - detect_anchor_drift
 

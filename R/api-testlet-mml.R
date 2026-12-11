@@ -1625,7 +1625,7 @@ mfrm_testlet_batch_fit <- function(data,
   )
   exposure <- as.data.frame(table(factor(d[[facet]], levels = ids)), stringsAsFactors = FALSE)
   names(exposure) <- c("Level", "RetainedRows")
-  list(
+  structure(list(
     estimates = est_df,
     weights = W,
     covariance = cov_c,
@@ -1635,7 +1635,7 @@ mfrm_testlet_batch_fit <- function(data,
     overlap = NULL,
     steps = fit$steps,
     anchors = NULL
-  )
+  ), class = c("mfrm_contrasts", "list"))
 }
 
 .testlet_round_df <- function(df, digits = 3L) {
@@ -1666,9 +1666,15 @@ print.mfrm_testlet <- function(x, digits = 3L, ...) {
 }
 
 #' @export
-summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "sandwich"), ...) {
+summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "sandwich"), ...,
+                                 facet_contrasts = NULL, contrast_facet = "Rater",
+                                 response_id = NULL, conf.level = level) {
+  rlang::check_dots_empty()
+  .mfrm_validate_interval_level(conf.level)
+  if (!missing(level) && !missing(conf.level) && !isTRUE(level == conf.level))
+    stop("Choose the same value for level and conf.level.", call. = FALSE)
   se_type <- match.arg(se_type)
-  structure(
+  out <- structure(
     list(
       overview = data.frame(
         Model = object$model,
@@ -1684,12 +1690,16 @@ summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "san
         stringsAsFactors = FALSE
       ),
       variance_components = object$variance_components,
-      facets = confint.mfrm_testlet(object, parm = "facets", level = level, se_type = se_type),
+      facets = confint.mfrm_testlet(object, parm = "facets", level = conf.level, se_type = se_type),
       steps = object$steps,
       checks = object$checks
     ),
     class = "summary.mfrm_testlet"
   )
+  if (!is.null(facet_contrasts))
+    out$contrasts <- mfrm_contrasts(object, facet_contrasts, contrast_facet, level = conf.level,
+                                    se_type = se_type, response_id = response_id)
+  out
 }
 
 #' @export
@@ -1701,11 +1711,13 @@ print.summary.mfrm_testlet <- function(x, digits = 3L, ...) {
     cat("\nFixed facets:\n")
     print(.testlet_round_df(x$facets, digits = digits), row.names = FALSE)
   }
+  if (!is.null(x$contrasts)) print(x$contrasts, digits = digits)
   invisible(x)
 }
 
 #' @export
 coef.mfrm_testlet <- function(object, type = c("all", "facets", "steps", "variance", "person"), ...) {
+  rlang::check_dots_empty()
   type <- match.arg(type)
   f_vec <- if (nrow(object$facets)) {
     stats::setNames(object$facets$Estimate, paste0(object$facets$Facet, ":", object$facets$Level))
@@ -1725,6 +1737,7 @@ coef.mfrm_testlet <- function(object, type = c("all", "facets", "steps", "varian
 
 #' @export
 vcov.mfrm_testlet <- function(object, facet = NULL, se_type = c("model", "sandwich"), ...) {
+  rlang::check_dots_empty()
   se_type <- match.arg(se_type)
   if (!isTRUE(object$readiness$ready)) {
     stop("Covariance matrix is unavailable because numerical readiness checks did not pass.", call. = FALSE)
@@ -1741,6 +1754,7 @@ vcov.mfrm_testlet <- function(object, facet = NULL, se_type = c("model", "sandwi
 #' @export
 confint.mfrm_testlet <- function(object, parm = c("facets", "variance", "steps"),
                                  level = 0.95, se_type = c("model", "sandwich"), ...) {
+  rlang::check_dots_empty()
   parm <- match.arg(parm)
   .mfrm_validate_interval_level(level)
   se_type <- match.arg(se_type)

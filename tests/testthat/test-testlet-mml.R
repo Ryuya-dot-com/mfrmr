@@ -9,6 +9,18 @@ test_that("zero-variance testlet MML matches fit_mfrm MML for RSM, PCM, and anch
     score = "Score", model = "RSM", fixed_testlet_variance = 0,
     quad_points = q_rsm, verify_quadrature = FALSE
   )
+  w <- list(r1_minus_r2 = c(R01 = 1, R02 = -1))
+  sm <- summary(t_rsm, facet_contrasts = w, contrast_facet = "Rater",
+                conf.level = .90, se_type = "sandwich", response_id = "Person")
+  direct <- mfrm_contrasts(t_rsm, w, "Rater", level = .90, se_type = "sandwich", response_id = "Person")
+  expect_identical(sm$contrasts, direct)
+  expect_identical(vcov(sm$contrasts), direct$covariance)
+  expect_output(print(sm), "r1_minus_r2")
+  expect_equal(sm$facets$ConfidenceLevel, rep(.9, nrow(sm$facets)))
+  expect_identical(summary(t_rsm, level = .90), summary(t_rsm, conf.level = .90))
+  expect_error(summary(t_rsm, level = .80, conf.level = .90), "same value")
+  expect_error(summary(t_rsm, facet_contrats_typo = w), "empty")
+  expect_error(vcov(t_rsm, facet_contrasts = w), "empty")
   expect_true(t_rsm$readiness$ready)
   expect_identical(t_rsm$n_free_par, f_rsm$n_free_par)
   expect_identical(nobs(t_rsm), nobs(f_rsm))

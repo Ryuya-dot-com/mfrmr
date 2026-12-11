@@ -92,7 +92,7 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
             call. = FALSE)
     }
     source <- .mfrm_readiness(fit)
-    if (identical(fit$method, "JML") && any(fit$person$ExtremeFlag != 0L)) {
+    if (identical(fit$method, "JML") && any(!.mfrm_jml_informative_persons(fit))) {
         source$reason_codes <- c(source$reason_codes, "boundary_not_scoring_ready:has_exclusions")
         source$ready <- FALSE
         source$status <- "review_required"

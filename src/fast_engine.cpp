@@ -86,6 +86,11 @@ mfrm_fast::FastDesignSpec parse_design_spec_list(const list& ds) {
                              ? as_cpp<int>(ds["centering_scope"])
                              : 0;
 
+  if (list_has_nonnull(ds, "person_anchor")) {
+    doubles fixed(ds["person_anchor"]);
+    if (fixed.size() != spec.n_person) cpp11::stop("Invalid person anchor vector length.");
+    spec.person_anchor.assign(fixed.begin(), fixed.end());
+  }
   if (list_has_nonnull(ds, "center_jml_persons"))
     spec.center_jml_persons = as_cpp<bool>(ds["center_jml_persons"]);
 

@@ -9,6 +9,10 @@ test_that("a saved calibration replays fixed scores and identifies both waves", 
   on.exit(unlink(path), add = TRUE)
   saveRDS(b, path)
   batch <- score_mfrm_bundle(readRDS(path), wave)
+  expect_identical(predict(readRDS(path), wave), batch$scores)
+  expect_identical(predict(b, wave, type = "wle"), batch$scores)
+  expect_error(predict(b, wave, type = "eap"), "wle")
+  expect_error(predict(b, wave, unexpected = TRUE), "empty")
   expect_identical(batch$scores, predict(fit, wave, type = "wle"))
   expect_equal(batch$scores$Estimate, c(.6424503, 1.5619559), tolerance = 1e-6)
   expect_equal(batch$scores$SE, c(.3167672, .3797722), tolerance = 1e-6)
@@ -42,6 +46,7 @@ test_that("a saved calibration replays fixed scores and identifies both waves", 
   expect_match(render_mfrm_report(wf), fit$provenance$manifest[["calibration_input_sha256"]], fixed = TRUE)
   edited <- b
   edited$parameters$facets$Estimate[1L] <- 100
+  expect_error(predict(edited, wave), "SHA-256 mismatch")
   expect_error(score_mfrm_bundle(edited, wave), "SHA-256 mismatch")
   edited <- fit
   edited$facets$Estimate[1L] <- 100

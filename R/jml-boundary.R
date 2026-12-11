@@ -1,5 +1,11 @@
-# In the ordinary block-Schur JML fit, extreme persons contribute no structural
-# likelihood. Other persons each have a free intercept, including with anchors.
+# An extreme total removes a free person intercept from ordinary calibration.
+# A benchmark has no free intercept, so even an extreme rating is informative.
+.mfrm_jml_informative_persons <- function(fit) {
+  active <- fit$person$ExtremeFlag == 0L
+  active[which(is.finite(fit$encoding$person_anchor))] <- TRUE
+  active
+}
+
 .mfrm_ordinary_jml <- function(fit) {
   identical(fit$method, "JML") && fit$model %in% c("RSM", "PCM") &&
     !any(c(fit$control$facet_l2_pen, fit$control$slope_l2_pen) > 0)
@@ -64,7 +70,7 @@
     return(result)
   }
   if (!lay$n_xi) return(result)
-  rows <- which(enc$weight > 0 & fit$person$ExtremeFlag[enc$person0 + 1L] == 0L)
+  rows <- which(enc$weight > 0 & .mfrm_jml_informative_persons(fit)[enc$person0 + 1L])
   if (!length(rows)) {
     result$status <- "no_identifying_ratings"
     result$flat <- diag(lay$n_xi)
@@ -80,7 +86,9 @@
   location <- do.call(cbind, lapply(seq_along(enc$facets), function(f)
     enc$facet_signs[f] * .mfrm_facet_basis(enc, f)[enc$facet_mat0[first, f] + 1L, , drop = FALSE]))
   y <- enc$score0[rows]
-  person <- match(enc$person0[rows], unique(enc$person0[rows]))
+  retained <- unique(enc$person0[rows])
+  person <- match(enc$person0[rows], retained)
+  fixed <- which(is.finite(enc$person_anchor[retained + 1L]))
   np <- max(person)
   K <- enc$n_cat - 1L
 
@@ -127,10 +135,18 @@
     lower <- edges[, "lower"] == 1L
     from <- ifelse(lower, node, edges[, "person"])
     to <- ifelse(lower, edges[, "person"], node)
-    nodes <- seq_len(np + length(keys))
+    # A fixed ability has zero displacement in every recession direction.
+    # A zero-valued bound linked both ways pins each benchmark node to zero.
+    if (length(fixed)) {
+      bounds <- rbind(bounds, rep(0, ncol(bounds)))
+      zero <- np + nrow(bounds)
+      from <- c(from, fixed, rep(zero, length(fixed)))
+      to <- c(to, rep(zero, length(fixed)), fixed)
+    }
+    nodes <- seq_len(np + nrow(bounds))
     graph <- Matrix::sparseMatrix(i = c(nodes, from), j = c(nodes, to))
     component <- .mfrm_bound_components(graph)
-    bc <- component[np + seq_along(keys)]
+    bc <- component[np + seq_len(nrow(bounds))]
     space <- .mfrm_equal_bound_space(bounds, bc)
     if (!ncol(space)) return(result)
   }
@@ -151,7 +167,7 @@
   D <- D[Matrix::rowSums(abs(D)) > 0, , drop = FALSE]
   # Equality on every edge gives precisely the directions of constant likelihood.
   weak <- .mfrm_bound_components(graph | Matrix::t(graph))
-  flat <- .mfrm_equal_bound_space(bounds, weak[np + seq_along(keys)])
+  flat <- .mfrm_equal_bound_space(bounds, weak[np + seq_len(nrow(bounds))])
   gain <- .mfrm_cone_max(D, Matrix::colSums(D))
   if (!gain$ok) {
     result$status <- "solver_unavailable"
@@ -189,8 +205,8 @@
   ""
 }
 
-# All retained non-extreme ratings contribute to the same shared or PCM steps.
-# For a pure location alias, profile out person intercepts and invert information
+# Benchmark ratings and non-extreme free persons contribute to the same steps.
+# For a pure location alias, profile out free person intercepts and invert information
 # only on the identified space. Verify the score there before using the endpoint.
 .mfrm_jml_identified_vcov <- function(fit, audit) {
   enc <- fit$encoding
@@ -199,7 +215,7 @@
   if (length(audit$units)) flat <- flat / audit$units
   Z <- qr.Q(qr(flat), complete = TRUE)[, seq_len(lay$n_xi) > ncol(flat), drop = FALSE]
   if (!ncol(Z)) return(NULL)
-  rows <- which(enc$weight > 0 & fit$person$ExtremeFlag[enc$person0 + 1L] == 0L)
+  rows <- which(enc$weight > 0 & .mfrm_jml_informative_persons(fit)[enc$person0 + 1L])
   p <- stats::predict(fit, type = "probs")[rows, , drop = FALSE]
   if (any(!is.finite(p)) || any(abs(rowSums(p) - 1) > 1e-8)) return(NULL)
   person <- enc$person0[rows]
@@ -221,16 +237,24 @@
     cross <- cross + (p[, k + 1L] * (k - mean_y)) * delta
     observed[y == k, ] <- delta[y == k, , drop = FALSE]
   }
-  U <- rowsum(cross, person)
-  Ipp <- rowsum(drop(p %*% (0:K)^2) - mean_y^2, person)[, 1L]
-  if (any(!is.finite(Ipp) | Ipp <= 0)) return(NULL)
-  H <- second - crossprod(mean_x) - crossprod(U, U / Ipp)
+  H <- second - crossprod(mean_x)
+  gx <- colSums(observed - mean_x)
+  person_decrement <- 0
+  free <- !person %in% (which(is.finite(enc$person_anchor)) - 1L)
+  if (any(free)) {
+    U <- rowsum(cross[free, , drop = FALSE], person[free])
+    variance <- drop(p %*% (0:K)^2) - mean_y^2
+    Ipp <- rowsum(variance[free], person[free])[, 1L]
+    if (any(!is.finite(Ipp) | Ipp <= 0)) return(NULL)
+    gp <- rowsum((y - mean_y)[free], person[free])[, 1L]
+    H <- H - crossprod(U, U / Ipp)
+    gx <- gx - drop(crossprod(U, gp / Ipp))
+    person_decrement <- sum(gp^2 / Ipp)
+  }
   R <- tryCatch(chol((H + t(H)) / 2), error = function(e) NULL)
   if (is.null(R)) return(NULL)
-  gp <- rowsum(y - mean_y, person)[, 1L]
-  gx <- colSums(observed - mean_x) - drop(crossprod(U, gp / Ipp))
   V <- chol2inv(R)
-  decrement <- sum(gp^2 / Ipp) + drop(crossprod(gx, V %*% gx))
+  decrement <- person_decrement + drop(crossprod(gx, V %*% gx))
   if (!is.finite(decrement) || decrement > 1e-6) return(NULL)
   Z %*% V %*% t(Z)
 }

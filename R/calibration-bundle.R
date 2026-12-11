@@ -300,6 +300,18 @@ mfrm_calibration_bundle <- function(fit, version) {
 }
 
 #' @rdname mfrm_calibration_bundle
+#' @param object A calibration bundle.
+#' @param type Scoring method. The bundle supports `"wle"`.
+#' @param ... Additional arguments are rejected.
+#' @return `predict(bundle, newdata)` returns the score table from `score_mfrm_bundle()`.
+#' @export
+predict.mfrm_calibration_bundle <- function(object, newdata, type = "wle", ...) {
+  rlang::check_dots_empty()
+  if (!identical(type, "wle")) stop("Choose type = 'wle' for fixed-calibration scoring.", call. = FALSE)
+  score_mfrm_bundle(object, newdata)$scores
+}
+
+#' @rdname mfrm_calibration_bundle
 #' @export
 score_mfrm_bundle <- function(bundle, newdata) {
   if (!inherits(bundle, "mfrm_calibration_bundle"))

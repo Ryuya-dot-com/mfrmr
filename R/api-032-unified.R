@@ -271,7 +271,7 @@
       if (!inherits(fit, "mfrm_fit") || !fit$model %in% c("RSM", "PCM")) paste0("model = '", fit$model, "'"),
       if (any(enc0$facet_noncenter != 0L)) paste0("noncenter_facet = '", paste(enc0$facets[enc0$facet_noncenter != 0L], collapse = ", "), "'"),
       if (any(enc0$facet_dummy != 0L)) "dummy_facets / interaction-only facets",
-      if (any(vapply(enc0$anchor_fixed, function(x) any(x != 0L), logical(1))) || NROW(enc0$group_anchors)) "anchors / group_anchors",
+      if (length(enc0$person_anchor) || any(vapply(enc0$anchor_fixed, function(x) any(x != 0L), logical(1))) || NROW(enc0$group_anchors)) "anchors / group_anchors",
       if (length(enc0$interaction_meta) > 0L) "facet interactions",
       if (any(enc0$has_custom_facet_map != 0L)) "explanatory facet_formulas",
       if (isTRUE(enc0$has_custom_step_map)) "step_constraints",

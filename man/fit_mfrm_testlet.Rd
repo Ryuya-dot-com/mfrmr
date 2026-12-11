@@ -43,6 +43,9 @@ mfrm_testlet_batch_fit(
   on_unmatched_anchor = c("error", "warn"),
   repeated_ratings = c("review", "independent"))
 
+\method{summary}{mfrm_testlet}(object, level = 0.95, se_type = c("model", "sandwich"), ...,
+  facet_contrasts = NULL, contrast_facet = "Rater", response_id = NULL, conf.level = level)
+
 \method{anova}{mfrm_testlet}(object, ..., nested = TRUE)
 
 \method{predict}{mfrm_testlet}(
@@ -65,6 +68,10 @@ mfrm_testlet_batch_fit(
   component = c("facets", "variance", "person", "steps"), ...)
 }
 \arguments{
+  \item{facet_contrasts}{Named signed comparisons to include in the summary and its printed output.}
+  \item{contrast_facet}{Fixed facet to compare.}
+  \item{response_id}{Optional retained performance identifier for shared-response counts.}
+  \item{conf.level}{Confidence level for the summary intervals, including contrasts. Defaults to \code{level}.}
   \item{data}{A \code{data.frame} of ordinal ratings.}
   \item{score_matrix}{Integer or numeric matrix with \code{nrow(data)} rows and one column per replicate dataset for \code{mfrm_testlet_batch_fit()}.}
   \item{person}{Character string naming the examinee identifier column (default \code{"Person"}).}
