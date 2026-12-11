@@ -2,14 +2,14 @@
 
 Unreleased.
 
-- Define changes in rater severity between two occasions with
-  `mfrm_change_design()` and estimate them with `mfrm_change_estimates()`.
-  The result retains planned comparisons and explains when a missing rater
-  or an unidentified difference prevents inference.
-- Facet contrast tables now explain withheld intervals and identify pointwise
-  intervals. Supply `tolerance` in logits to flag intervals inside, above,
-  below or overlapping the chosen band. The same interpretation is available
-  in summaries of saved contrasts, assessment reports and Excel workbooks.
+- **Changes in rater severity.** Use `mfrm_change_design()` to define a
+  before–after comparison and `mfrm_change_estimates()` to estimate it.
+  Planned comparisons stay in the table even when a rater misses a session.
+- **Interpreting contrast intervals.** Tables explain why an interval is
+  unavailable. Set `tolerance` in logits to flag practical equivalence,
+  a change beyond either limit, or an inconclusive result. These decisions
+  use individual, unadjusted intervals in saved contrast summaries,
+  assessment reports and Excel workbooks.
 
 # mfrmr 0.4.1
 
