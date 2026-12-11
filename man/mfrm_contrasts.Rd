@@ -16,10 +16,11 @@ mfrm_contrasts(
   study_id = NA_character_,
   level = 0.95,
   se_type = c("model", "sandwich"),
-  response_id = NULL
+  response_id = NULL,
+  tolerance = NULL
 )
 
-\method{summary}{mfrm_contrasts}(object, ...)
+\method{summary}{mfrm_contrasts}(object, ..., tolerance = NULL)
 \method{print}{mfrm_contrasts}(x, ..., row.names = FALSE)
 \method{coef}{mfrm_contrasts}(object, ...)
 \method{vcov}{mfrm_contrasts}(object, ...)
@@ -37,6 +38,7 @@ levels of one facet. Each vector sums to zero.}
 
 \item{facet}{Name of the fitted facet.}
 
+\item{tolerance}{Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.}
 \item{study_id}{Optional study identifier, repeated in the estimates table.}
 
 \item{level}{Confidence level for two-sided normal Wald intervals.}
@@ -58,6 +60,8 @@ MatchedWithRepeat counts matched blocks with repeat observations of a contributi
 Signed contrasts of calibrated facet locations
 }
 \details{
+The Note column explains withheld intervals. With a tolerance, an interval wholly inside the closed band supports equivalence, an interval strictly above or below prompts directional review, and all other rows remain on hold. Intervals are pointwise; selecting among several contrasts requires accounting for multiple comparisons. Call \code{summary(result, tolerance = ...)} to apply a different band to the stored limits.
+
 Use \code{summary()} for the complete contrast table, \code{coef()} for named
 estimates and \code{vcov()} for their joint covariance. \code{confint()} returns
 two-sided Wald limits at the stored confidence level or a supplied level.
@@ -90,5 +94,5 @@ conditions on the stated anchor values.
 }
 \examples{
 fit <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
-mfrm_contrasts(fit, list(accuracy_content = c(Accuracy = 1, Content = -1)))$estimates
+mfrm_contrasts(fit, list(accuracy_content = c(Accuracy = 1, Content = -1)), tolerance = .30)$estimates
 }

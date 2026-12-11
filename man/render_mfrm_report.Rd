@@ -21,7 +21,8 @@ render_mfrm_report(
   facet_contrasts = NULL,
   contrast_facet = NULL,
   response_id = NULL,
-  contrast_se_type = NULL
+  contrast_se_type = NULL,
+  tolerance = NULL
 )
 }
 \arguments{
@@ -42,6 +43,7 @@ actionable calibration feedback cards for each rater.}
 to list (default \code{10L}).}
 
 \item{rater}{Optional rater ID. Produce a focused feedback report for this rater.}
+\item{tolerance}{Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.}
 \item{facet_contrasts}{Optional named list of signed contrasts for the assessment report.}
 \item{contrast_facet}{Facet for these contrasts. Defaults to the workflow rater facet.}
 \item{response_id}{Optional performance identifier for direct overlap in \code{\link{mfrm_contrasts}}.}

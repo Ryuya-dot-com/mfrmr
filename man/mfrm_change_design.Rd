@@ -1,0 +1,36 @@
+\name{mfrm_change_design}
+\alias{mfrm_change_design}
+\alias{mfrm_change_estimates}
+\title{Define and estimate changes between two occasions}
+\description{Prepare named contrasts on a common scale. Use the same definition for planning and analysis, including when a planned target is absent.}
+\usage{
+mfrm_change_design(data, target, reference, occasion, occasions,
+                   group = NULL, difference = NULL, reference_by_occasion = FALSE)
+mfrm_change_estimates(fit, design, level = 0.95, tolerance = NULL)
+}
+\arguments{
+\item{data}{Roster or rating data frame. Use one criterion at a time when criteria are calibrated separately.}
+\item{target, reference, occasion}{Names of the target identifier, linking identifier and occasion columns. For rater change use rater, recording and period. For recording change use recording, rater and period.}
+\item{occasions}{Two ordered labels, baseline then follow-up. The data must be restricted to these occasions.}
+\item{group}{Optional column assigning each target to one stable group.}
+\item{difference}{Optional pair of group labels. The contrast is the change in the first group minus the change in the second.}
+\item{reference_by_occasion}{If true, give each reference a separate location per occasion. Otherwise a reference retains its location at both occasions.}
+\item{fit}{A fitted \code{fit_mfrm} calibration using the prepared columns.}
+\item{design}{The planned definition from \code{mfrm_change_design}.}
+\item{tolerance}{Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.}
+\item{level}{Marginal Wald interval confidence level.}
+}
+\value{The design contains the original data with \code{ChangeReference} and \code{ChangeTarget} columns, a target/occasion/level key, the named contrast weight vectors, and the column and direction settings. The estimates table gives the contrast, estimate, SE, limits, confidence level and status. It retains a row with \code{unobserved_contrast_level} for any comparison missing a required fitted level.}
+\details{The Note column explains withheld intervals. With a tolerance, an interval wholly inside the closed band supports equivalence, an interval strictly above or below prompts directional review, and all other rows remain on hold. Intervals are pointwise; selecting among several contrasts requires accounting for multiple comparisons.
+All changes are follow-up minus baseline on the fitted facet scale. With the usual negative facet sign, positive rater change means more severe. Without groups the targets are each individual's change and their equally weighted mean. With groups the targets are each group mean, their equally weighted mean (even for groups of different sizes), and the optional difference. Each target ID receives equal weight within its group regardless of rating counts. The numerical labels use escaped IDs so that punctuation cannot merge distinct target-occasion combinations.
+The helper delegates uncertainty and finite-solution checks to \code{\link{mfrm_contrasts}}; the two occasions are estimated jointly. The linking assumption, score support, and interval coverage each require separate consideration. For the full covariance of available contrasts pass their named weights to \code{mfrm_contrasts}.}
+\examples{
+d <- expand.grid(tape = letters[1:4], teacher = c("J1", "J2"),
+                 visit = c("before", "after"))
+plan <- mfrm_change_design(d, "teacher", "tape", "visit", c("before", "after"))
+plan$contrasts
+plan$data$rating <- rep(c(0, 1, 2, 1, 2, 0, 1, 1), 2)
+fit <- fit_mfrm(plan$data, "ChangeReference", "ChangeTarget", "rating",
+                method = "JML", model = "RSM", rating_min = 0, rating_max = 2)
+mfrm_change_estimates(fit, plan, tolerance = .30)
+}

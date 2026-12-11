@@ -4,7 +4,7 @@
 \alias{mfrm_anchor_sensitivity}
 \title{Sensitivity of facet contrasts to individual ability benchmarks}
 \usage{
-mfrm_anchor_sensitivity(fit, contrasts, facet = "Rater", level = 0.95)
+mfrm_anchor_sensitivity(fit, contrasts, facet = "Rater", level = 0.95, tolerance = NULL)
 }
 \arguments{
 \item{fit}{An ordinary unpenalized RSM or PCM JML calibration with fixed
@@ -15,6 +15,7 @@ as in \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}.}
 
 \item{facet}{Name of the facet whose locations are compared.}
 
+\item{tolerance}{Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.}
 \item{level}{Confidence level for two-sided model-based Wald intervals.}
 }
 \value{
@@ -31,6 +32,7 @@ treatment of free persons with extreme totals.
 Sensitivity of facet contrasts to individual ability benchmarks
 }
 \details{
+The tolerance applies to the signed facet contrast under each calibration. The Change column is the shift from the baseline contrast.
 Each refit uses the same ratings, weights, threshold structure,
 facet constraints and estimation controls. Only one ability is freed at a
 time. All free parameters, including free thresholds, are re-estimated.

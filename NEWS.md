@@ -1,3 +1,16 @@
+# mfrmr 0.4.2
+
+Unreleased.
+
+- Define changes in rater severity between two occasions with
+  `mfrm_change_design()` and estimate them with `mfrm_change_estimates()`.
+  The result retains planned comparisons and explains when a missing rater
+  or an unidentified difference prevents inference.
+- Facet contrast tables now explain withheld intervals and identify pointwise
+  intervals. Supply `tolerance` in logits to flag intervals inside, above,
+  below or overlapping the chosen band. The same interpretation is available
+  in summaries of saved contrasts, assessment reports and Excel workbooks.
+
 # mfrmr 0.4.1
 
 ## December 11 update on main and R-universe

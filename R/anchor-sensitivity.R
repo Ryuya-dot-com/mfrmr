@@ -5,6 +5,7 @@
 #' @param contrasts A named list of zero-sum contrast weights for one facet,
 #'   as in [mfrm_contrasts()].
 #' @param facet Name of the facet whose locations are compared.
+#' @param tolerance Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.
 #' @param level Confidence level for two-sided model-based Wald intervals.
 #' @return A data frame with one row per contrast in the original calibration
 #'   (`ReleasedID = NA`), followed by one per contrast after each individual
@@ -14,7 +15,8 @@
 #'   gives the contrast-specific inference decision, and `Detail` records
 #'   refit warnings or errors. `RetainedRows` counts ratings before any JML
 #'   treatment of free persons with extreme totals.
-#' @details Each refit uses the same ratings, weights, threshold structure,
+#' @details The tolerance applies to the signed facet contrast under each calibration.
+#' The Change column is the shift from the baseline contrast. Each refit uses the same ratings, weights, threshold structure,
 #'   facet constraints and estimation controls. Only one ability is freed at a
 #'   time. All free parameters, including free thresholds, are re-estimated.
 #'   Releasing the last benchmark may leave absolute locations unidentified
@@ -30,7 +32,7 @@
 #' @seealso [fit_mfrm()], [mfrm_contrasts()], [anchor_to_baseline()]
 #' @md
 #' @export
-mfrm_anchor_sensitivity <- function(fit, contrasts, facet = "Rater", level = 0.95) {
+mfrm_anchor_sensitivity <- function(fit, contrasts, facet = "Rater", level = 0.95, tolerance = NULL) {
   .mfrm_validate_fit(fit)
   if (!.mfrm_ordinary_jml(fit) || !is.null(fit$facets$MLEEstimate))
     stop("Supply an ordinary unpenalized RSM/PCM JML fit with unshrunk facet estimates.", call. = FALSE)
@@ -78,5 +80,5 @@ mfrm_anchor_sensitivity <- function(fit, contrasts, facet = "Rater", level = 0.9
     rows[[length(rows) + 1L]] <- make_rows(tab, id, enc$person_anchor[p], length(fixed) - 1L,
       if (length(messages)) paste(unique(messages), collapse = "\n") else NA_character_)
   }
-  do.call(rbind, rows)
+  .mfrm_contrast_output(do.call(rbind, rows), tolerance)
 }

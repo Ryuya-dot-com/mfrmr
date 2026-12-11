@@ -1038,12 +1038,13 @@ print.tidymfrm <- function(x, ...) {
 #' @export
 summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.95,
                              facet_contrasts = NULL, contrast_facet = object$spec$rater_facet,
-                             response_id = NULL, conf.level = 0.95, se_type = "model") {
+                             response_id = NULL, conf.level = 0.95, se_type = "model", tolerance = NULL) {
   rlang::check_dots_empty()
   object <- .tidymfrm_refresh(object)
+  if (!is.null(tolerance) && is.null(facet_contrasts)) stop("Supply facet_contrasts with tolerance.", call. = FALSE)
   if (!is.null(facet_contrasts) && is.null(object$fit)) stop("Fit the measurement model before requesting contrasts.", call. = FALSE)
   fit_summary <- if (!is.null(object$fit)) summary(object$fit, facet_contrasts = facet_contrasts,
-    contrast_facet = contrast_facet, response_id = response_id, conf.level = conf.level, se_type = se_type)
+    contrast_facet = contrast_facet, response_id = response_id, conf.level = conf.level, se_type = se_type, tolerance = tolerance)
   tables <- .mfrm_report_tables(object, reference_plan, fair_level)
   if (!is.null(fit_summary$contrasts)) tables <- c(tables, .mfrm_contrast_tables(fit_summary$contrasts))
   list(

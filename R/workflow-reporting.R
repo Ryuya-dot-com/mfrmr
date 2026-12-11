@@ -458,6 +458,7 @@ format_mfrm_table <- function(x,
 #'   to list (default `10L`).
 #' @param digits Rounding digits for formatted numeric tables (default `3L`).
 #' @param rater Optional ID for a focused rater feedback report.
+#' @param tolerance Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.
 #' @param facet_contrasts Optional named list of signed contrasts for the assessment report.
 #' @param contrast_facet Facet for these contrasts. Defaults to the workflow rater facet.
 #' @param response_id Optional performance identifier for direct overlap in [mfrm_contrasts()].
@@ -501,13 +502,13 @@ render_mfrm_report <- function(x,
                                reference_plan = NULL,
                                fair_level = 0.95,
                                se_type = NULL, conf.level = 0.95, facet_contrasts = NULL,
-                               contrast_facet = NULL, response_id = NULL, contrast_se_type = NULL) {
+                               contrast_facet = NULL, response_id = NULL, contrast_se_type = NULL, tolerance = NULL) {
   if (inherits(x, "mfrm_scoring_batch")) {
     if (!missing(rater) || !missing(criterion_facet) || !missing(reference_plan) ||
         !missing(fair_level) || !missing(se_type) || !missing(conf.level) ||
         !missing(include_rater_cards) || !missing(max_unexpected) ||
         !missing(facet_contrasts) || !missing(contrast_facet) || !missing(response_id) ||
-        !missing(contrast_se_type))
+        !missing(contrast_se_type) || !missing(tolerance))
       stop("Scoring batch reports accept format, file, title and digits.", call. = FALSE)
     if (!identical(.mfrm_sha256(x$scores), x$manifest[["scores_sha256"]]))
       stop("Scores differ from the recorded SHA-256.", call. = FALSE)
@@ -527,6 +528,7 @@ render_mfrm_report <- function(x,
   if (!inherits(x, "tidymfrm")) {
     stop("`x` must be a `tidymfrm` object created by `mfrm_analysis()` or `mfrm_workflow()`.", call. = FALSE)
   }
+  if (!is.null(tolerance) && is.null(facet_contrasts)) stop("Supply facet_contrasts with tolerance.", call. = FALSE)
   if (!is.null(facet_contrasts) && !is.null(rater))
     stop("Supply facet_contrasts to the assessment report.", call. = FALSE)
   x <- .tidymfrm_refresh(x)
@@ -571,7 +573,7 @@ render_mfrm_report <- function(x,
   if (!is.null(facet_contrasts) && is.null(x$fit)) stop("Fit the measurement model before requesting contrasts.", call. = FALSE)
   fit_summary <- if (!is.null(x$fit)) summary(x$fit, facet_contrasts = facet_contrasts,
     contrast_facet = contrast_facet %||% x$spec$rater_facet, response_id = response_id,
-    conf.level = conf.level, se_type = contrast_basis)
+    conf.level = conf.level, se_type = contrast_basis, tolerance = tolerance)
   readiness <- fit_summary$readiness
   model_label <- if (!is.null(fit_summary)) .tidymfrm_model_label(x$fit, fit_summary)
   calibration <- if (is.null(readiness)) {

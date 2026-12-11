@@ -6,17 +6,16 @@ and explore how much precision another examiner or rubric criterion would add.
 
 ## Install mfrmr
 
-The 0.4.1 build on the author's R-universe tracks `main`. Use this build for
-known person or script abilities under ordinary RSM or PCM JML. Install it in
-a fresh R session and check that the benchmark sensitivity function is available.
+The author's R-universe builds mfrmr from the GitHub main branch. To install
+that build and its dependencies in a fresh R session, use the source URL
+for the version currently listed there.
 
 ```r
 install.packages("remotes")  # Run once
-remotes::install_url(
-  "https://ryuya-dot-com.r-universe.dev/src/contrib/mfrmr_0.4.1.tar.gz",
-  upgrade = "never"
-)
-stopifnot("mfrm_anchor_sensitivity" %in% getNamespaceExports("mfrmr"))
+repo <- "https://ryuya-dot-com.r-universe.dev"
+version <- available.packages(contriburl = contrib.url(repo, type = "source"))["mfrmr", "Version"]
+remotes::install_url(sprintf("%s/src/contrib/mfrmr_%s.tar.gz", repo, version),
+                     upgrade = "never")
 ```
 
 To reproduce the December 8 tagged release, download its source archive from
@@ -29,8 +28,7 @@ remotes::install_local("mfrmr_0.4.1.tar.gz", upgrade = "never")
 
 The source package needs a C++ compiler. Use Xcode Command Line Tools on
 macOS, [Rtools](https://cran.r-project.org/bin/windows/Rtools/) on Windows,
-or `r-base-dev` on Debian/Ubuntu. To install the version available on CRAN,
-run `install.packages("mfrmr")`. [CRAN package page](https://CRAN.R-project.org/package=mfrmr)
+or `r-base-dev` on Debian/Ubuntu.
 
 ## Try it on a scored assessment
 
@@ -63,6 +61,28 @@ which criterion. Infit describes how closely each rater's scores
 follow the model's expectations. If the inference status
 is `review_required`, read `summary(assessment)$readiness` before interpreting
 intervals.
+
+## Did a rater become stricter between occasions?
+
+Use one row per planned rating for a single criterion. Keep the original roster
+when a rater misses a session. An unavailable grade can be recorded as `NA`.
+In mfrmr 0.4.2, column names and the order of the two occasions are explicit.
+
+```r
+design <- mfrm_change_design(ratings, target = "TeacherID", reference = "RecordingID",
+                             occasion = "Visit", occasions = c("Before", "After"))
+fit <- fit_mfrm(design$data, "ChangeReference", "ChangeTarget", "Score",
+                method = "JML", model = "RSM", rating_min = 0, rating_max = 2,
+                control = list(jml_penalty = "none", xtreme = 0))
+mfrm_change_estimates(fit, design, level = .95, tolerance = .30)
+```
+
+With the default facet direction, a positive change means stricter ratings at
+follow-up. Choose the tolerance before inspecting the results. The example
+uses ±0.30 logit. A 95% interval wholly inside that band supports practical
+equivalence. An interval wholly above or below it prompts review in that
+direction. The table explains which comparisons remain undecided. These
+intervals apply to individual comparisons and are unadjusted for multiplicity.
 
 ## Explore your own assessment
 

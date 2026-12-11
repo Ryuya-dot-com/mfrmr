@@ -1468,7 +1468,7 @@ mfrm_testlet_batch_fit <- function(data,
 }
 
 .mfrm_testlet_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_character_,
-                                    level = 0.95, se_type = c("model", "sandwich"), response_id = NULL) {
+                                    level = 0.95, se_type = c("model", "sandwich"), response_id = NULL, tolerance = NULL) {
   .mfrm_validate_interval_level(level)
   se_type <- match.arg(se_type)
   if (!is.character(study_id) || length(study_id) != 1L) {
@@ -1626,7 +1626,7 @@ mfrm_testlet_batch_fit <- function(data,
   exposure <- as.data.frame(table(factor(d[[facet]], levels = ids)), stringsAsFactors = FALSE)
   names(exposure) <- c("Level", "RetainedRows")
   structure(list(
-    estimates = est_df,
+    estimates = .mfrm_contrast_output(est_df, tolerance),
     weights = W,
     covariance = cov_c,
     design = design_df,
@@ -1668,7 +1668,7 @@ print.mfrm_testlet <- function(x, digits = 3L, ...) {
 #' @export
 summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "sandwich"), ...,
                                  facet_contrasts = NULL, contrast_facet = "Rater",
-                                 response_id = NULL, conf.level = level) {
+                                 response_id = NULL, conf.level = level, tolerance = NULL) {
   rlang::check_dots_empty()
   .mfrm_validate_interval_level(conf.level)
   if (!missing(level) && !missing(conf.level) && !isTRUE(level == conf.level))
@@ -1696,9 +1696,10 @@ summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "san
     ),
     class = "summary.mfrm_testlet"
   )
+  if (!is.null(tolerance) && is.null(facet_contrasts)) stop("Supply facet_contrasts with tolerance.", call. = FALSE)
   if (!is.null(facet_contrasts))
     out$contrasts <- mfrm_contrasts(object, facet_contrasts, contrast_facet, level = conf.level,
-                                    se_type = se_type, response_id = response_id)
+                                    se_type = se_type, response_id = response_id, tolerance = tolerance)
   out
 }
 

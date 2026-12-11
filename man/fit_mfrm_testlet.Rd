@@ -44,7 +44,7 @@ mfrm_testlet_batch_fit(
   repeated_ratings = c("review", "independent"))
 
 \method{summary}{mfrm_testlet}(object, level = 0.95, se_type = c("model", "sandwich"), ...,
-  facet_contrasts = NULL, contrast_facet = "Rater", response_id = NULL, conf.level = level)
+  facet_contrasts = NULL, contrast_facet = "Rater", response_id = NULL, conf.level = level, tolerance = NULL)
 
 \method{anova}{mfrm_testlet}(object, ..., nested = TRUE)
 
@@ -68,7 +68,8 @@ mfrm_testlet_batch_fit(
   component = c("facets", "variance", "person", "steps"), ...)
 }
 \arguments{
-  \item{facet_contrasts}{Named signed comparisons to include in the summary and its printed output.}
+  \item{tolerance}{Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.}
+\item{facet_contrasts}{Named signed comparisons to include in the summary and its printed output.}
   \item{contrast_facet}{Fixed facet to compare.}
   \item{response_id}{Optional retained performance identifier for shared-response counts.}
   \item{conf.level}{Confidence level for the summary intervals, including contrasts. Defaults to \code{level}.}

@@ -125,6 +125,7 @@ reference:
       - mfrm_batch_fit
       - simulate.mfrm_fit
       - mfrm_contrasts
+      - mfrm_change_design
       - compare_mfrm
       - convert_mfrm_metric
       - apply_empirical_bayes_shrinkage

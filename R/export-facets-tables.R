@@ -179,6 +179,7 @@
 #' @param p_adjust Multiplicity adjustment from [stats::p.adjust()]. The
 #'   default is Holm, applied separately to cells and to pairwise contrasts
 #'   within each facet pair.
+#' @param tolerance Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.
 #' @param criterion_contrasts Optional signed main-effect contrasts as in [mfrm_contrasts()].
 #' @param criterion_facet Facet supplying the main-effect contrasts.
 #' @param study_id Optional study identifier.
@@ -206,8 +207,9 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
                                  interaction_facets = NULL, p_adjust = "holm",
                                  criterion_contrasts = NULL, criterion_facet = "Criterion",
                                  study_id = NA_character_, level = 0.95, se_type = "model",
-                                 response_id = NULL) {
+                                 response_id = NULL, tolerance = NULL) {
   .mfrm_validate_fit(fit)
+  if (!is.null(tolerance) && is.null(criterion_contrasts)) stop("Supply criterion_contrasts with tolerance.", call. = FALSE)
   if (!identical(format, "xlsx")) stop("Choose format = 'xlsx'.", call. = FALSE)
   if (!requireNamespace("openxlsx", quietly = TRUE))
     stop("Install openxlsx to write Excel workbooks.", call. = FALSE)
@@ -270,7 +272,7 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
              "One target in one context. Bias size is a logit shift. Obs-Exp Average is in rubric points.",
              "Same target across two contexts. Contrast = measure 1 minus measure 2, in logits.")
   if (!is.null(criterion_contrasts)) {
-    main <- mfrm_contrasts(fit, criterion_contrasts, criterion_facet, study_id, level, se_type, response_id = response_id)
+    main <- mfrm_contrasts(fit, criterion_contrasts, criterion_facet, study_id, level, se_type, response_id = response_id, tolerance = tolerance)
     sheets <- c(sheets, .mfrm_contrast_tables(main))
     notes <- c(notes, "Signed contrasts of calibrated main-effect locations (logits).",
                "Signed weight for each contrast and calibrated facet level.",

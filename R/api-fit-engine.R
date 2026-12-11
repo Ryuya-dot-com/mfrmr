@@ -3710,7 +3710,7 @@ print.mfrm_fit <- function(x, ...) {
 
 #' @export
 summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet = "Rater",
-                             response_id = NULL, conf.level = 0.95, se_type = "model") {
+                             response_id = NULL, conf.level = 0.95, se_type = "model", tolerance = NULL) {
     rlang::check_dots_empty()
     .mfrm_validate_fit(object)
     object <- .mfrm_refresh_steps(object)
@@ -3743,9 +3743,10 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
         out$zero_main_effects <- facets[object$encoding$facet_dummy[seq_along(facets)] == 1L]
     }
     if (!is.null(object$error)) out$error <- object$error
+    if (!is.null(tolerance) && is.null(facet_contrasts)) stop("Supply facet_contrasts with tolerance.", call. = FALSE)
     if (!is.null(facet_contrasts))
         out$contrasts <- mfrm_contrasts(object, facet_contrasts, contrast_facet, level = conf.level,
-                                        se_type = se_type, response_id = response_id)
+                                        se_type = se_type, response_id = response_id, tolerance = tolerance)
     class(out) <- c("summary.mfrm_fit", "list")
     out
 }
@@ -3763,7 +3764,7 @@ print.summary.mfrm_fit <- function(x, ...) {
     if (!is.null(x$quadrature)) cat("Quadrature:", x$quadrature, "\n")
     if (length(x$inference_scope)) cat("Note:", x$inference_scope, "\n")
     if (!is.null(x$population$fixed_assumption)) cat("Note:", x$population$fixed_assumption$note, "\n")
-    if (!is.null(x$contrasts)) print(x$contrasts$estimates, row.names = FALSE)
+    if (!is.null(x$contrasts)) print(summary(x$contrasts), row.names = FALSE)
     print(x$person_summary[c("MeanAbility", "SDAbility", "ExtremeMin", "ExtremeMax")], row.names = FALSE)
     invisible(x)
 }

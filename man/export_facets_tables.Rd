@@ -15,7 +15,8 @@ export_facets_tables(
   study_id = NA_character_,
   level = 0.95,
   se_type = "model",
-  response_id = NULL
+  response_id = NULL,
+  tolerance = NULL
 )
 }
 \arguments{
@@ -34,6 +35,7 @@ is screened with the earlier facet in the fitted order as target.}
 default is Holm, applied separately to cells and to pairwise contrasts
 within each facet pair.}
 
+\item{tolerance}{Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.}
 \item{criterion_contrasts}{Optional signed main-effect contrasts as in \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}.}
 
 \item{criterion_facet}{Facet supplying the main-effect contrasts.}

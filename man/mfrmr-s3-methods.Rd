@@ -133,6 +133,7 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
 For ordinary RSM/PCM JML, \code{summary(fit, facet_contrasts = w, contrast_facet = "Rater")}
 includes \code{\link{mfrm_contrasts}} output in \code{contrasts}. Pass \code{response_id},
 \code{conf.level} or \code{se_type} to qualify the comparison.
+With \code{tolerance}, the contrast table also gives the three-zone decision and its explanation.
 Full \code{vcov()} is unavailable when the JML calibration has unidentified parameters,
 a likelihood boundary, or an incomplete boundary audit. The raw fitted coordinates are numerical endpoints.
 

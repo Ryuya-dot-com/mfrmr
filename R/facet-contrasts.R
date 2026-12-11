@@ -4,6 +4,7 @@
 #' @param contrasts A uniquely named list of finite numeric weights named by
 #'   levels of one facet. Each vector sums to zero.
 #' @param facet Name of the fitted facet.
+#' @param tolerance Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.
 #' @param study_id Optional study identifier, repeated in the estimates table.
 #' @param level Confidence level for two-sided normal Wald intervals.
 #' @param se_type Model-based covariance or, for MML, sandwich covariance.
@@ -25,6 +26,8 @@
 #'   several responses share the same fitted identifiers. Intervals are
 #'   marginal and condition on fixed anchor and step values.
 #' @details
+#' The Note column explains withheld intervals. With a tolerance, an interval wholly inside the closed band supports equivalence, an interval strictly above or below prompts directional review, and all other rows remain on hold. Intervals are pointwise; selecting among several contrasts requires accounting for multiple comparisons.
+#'
 #' Use `summary()` for the complete contrast table, `coef()` for named estimates
 #' and `vcov()` for their joint covariance. `confint()` returns two-sided Wald
 #' limits at the stored confidence level or a supplied level. Withheld intervals
@@ -57,10 +60,10 @@
 #' mfrm_contrasts(fit, list(accuracy_content = c(Accuracy = 1, Content = -1)))$estimates
 #' @export
 mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_character_,
-                           level = 0.95, se_type = c("model", "sandwich"), response_id = NULL) {
+                           level = 0.95, se_type = c("model", "sandwich"), response_id = NULL, tolerance = NULL) {
   if (inherits(fit, "mfrm_testlet")) {
     return(.mfrm_testlet_contrasts(fit, contrasts = contrasts, facet = facet,
-      study_id = study_id, level = level, se_type = se_type, response_id = response_id))
+      study_id = study_id, level = level, se_type = se_type, response_id = response_id, tolerance = tolerance))
   }
   .mfrm_validate_fit(fit)
   .mfrm_validate_interval_level(level)
@@ -222,7 +225,7 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   exposure <- as.data.frame(table(factor(d[[facet]], levels = ids)), stringsAsFactors = FALSE)
   names(exposure) <- c("Level", "RetainedRows")
   if (!facet %in% names(d)) exposure$RetainedRows[] <- NA_integer_
-  structure(list(estimates = report, weights = weights, covariance = covariance, design = design,
+  structure(list(estimates = .mfrm_contrast_output(report, tolerance), weights = weights, covariance = covariance, design = design,
        facet_counts = vapply(enc$facet_levels[enc$base_facets], length, integer(1)),
        exposure = exposure, overlap = overlap$table, steps = fit$steps, anchors = enc$anchor_application),
        class = c("mfrm_contrasts", "list"))
@@ -231,16 +234,21 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
 
 #' @rdname mfrm_contrasts
 #' @export
-summary.mfrm_contrasts <- function(object, ...) {
+summary.mfrm_contrasts <- function(object, ..., tolerance = NULL) {
   rlang::check_dots_empty()
-  object$estimates
+  tab <- object$estimates
+  if (is.null(tolerance) && "Note" %in% names(tab)) return(tab)
+  .mfrm_contrast_output(tab, tolerance)
 }
 
 #' @rdname mfrm_contrasts
 #' @export
 print.mfrm_contrasts <- function(x, ..., row.names = FALSE) {
   cols <- c("Facet", "Contrast", "Estimate", "SE", "Lower", "Upper", "Level", "Status")
-  print(x$estimates[cols], row.names = row.names, ...)
+  tab <- summary(x)
+  cols <- c(cols, "IntervalScope", intersect(c("ToleranceLower", "ToleranceUpper", "Decision"), names(tab)))
+  if (any(nzchar(tab$Note))) cols <- c(cols, "Note")
+  print(tab[cols], row.names = row.names, ...)
   invisible(x)
 }
 
