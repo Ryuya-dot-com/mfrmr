@@ -2,79 +2,39 @@
 
 ## December 11 update on main and R-universe
 
-- Ordinary RSM and PCM JML accept known person or script abilities in `anchors`.
-  Their ratings contribute to calibration even at extreme scores. Person tables
-  identify fixed abilities, and panel contrasts condition on the supplied values.
-  `mfrm_anchor_sensitivity()` releases each benchmark in turn and reports the
-  resulting contrast, interval or reason for withholding it.
-- Use `coef()`, `vcov()` and `confint()` on signed facet contrasts. Ordinary
-  and hierarchical testlet fits accept named contrasts in `summary()`.
-  `predict()` on a saved calibration bundle returns the score table.
+- **Known abilities.** Ordinary RSM and PCM JML can fix person or script
+  abilities with `anchors`. Even extreme scores from those scripts contribute
+  to calibration. Panel intervals condition on the supplied values. Use
+  `mfrm_anchor_sensitivity()` to see what changes when each benchmark is freed.
+- **Extracting results.** Use `coef()`, `vcov()` and `confint()` on facet
+  contrasts, or request contrasts in `summary()` for ordinary and testlet
+  fits. Use `predict()` on a saved calibration bundle to score a new cohort.
 
 ## Tagged release
 
 Released December 8, 2026.
 
-- `fit_mfrm_testlet()` and `mfrm_testlet_batch_fit()` estimate 1-stage
-  (`Person -> Block`, such as within-performance rater halo or essay dependence)
-  and 2-stage hierarchical (`Person -> Block1 -> Block2`, such as
-  `Person -> Task -> Rater`) random-testlet `RSM` and `PCM` calibrations by
-  recursive dimension-reduced Gauss-Hermite quadrature in C++, with observed
-  information and person-clustered sandwich covariances, `mfrm_contrasts()`
-  support, testlet-marginalized `FairM` intervals, and held-out block
-  log-predictive scoring via `predict()`. Model comparisons check the retained
-  rating values, assignments, category bounds and weights. The likelihood-ratio
-  table gives the reason when a chi-square p-value is unavailable.
+- **Comparing raters or panels.** `mfrm_contrasts()` reports the signed
+  difference, interval and overlap. In ordinary JML, sharing an essay can
+  still leave a panel difference without a finite estimate. Check the status
+  for each comparison, including when reopening an older fit.
+- **Ratings from the same performance.** `fit_mfrm_testlet()` fits one or
+  two levels of dependence for RSM and PCM. Use `predict()` with
+  `type = "log_predictive"` to evaluate predictions for held-out ratings.
+- **Planning and scoring.** Compare precision and expected rubric scores
+  across plans with `mfrm_plan_comparison()`. Use `simulate()` to generate ratings
+  or `mfrm_calibration_bundle()` with `score_mfrm_bundle()` to apply an
+  existing calibration to a new cohort.
+- **FACETS tables.** `mfrmr_output_guide()` explains Tables 7, 13 and 14.
+  `export_facets_tables()` writes the corresponding Excel worksheets.
+- **Diagnostics and fitting.** Residual PCA keeps facet labels and explains
+  when results need review. Batch fits reuse calculations. Jeffreys-penalized
+  JML reports an R error if the joint information matrix is numerically singular.
+- **Reproducing 0.3.2.** For the former RSM/PCM MML defaults, omit
+  `population_formula` and set `population_sd = 1` and
+  `control = list(quad_points = 31L, mml_integration = "fixed")`.
 
-- `mfrm_plan_comparison()` places conditional latent-scale test information,
-  standard error, and expected rubric scores with delta-method SEs at declared
-  ability cutoffs alongside observed-score Henderson D-Study (`G`, `Phi`, and
-  `SEM`) projections on the same named rating plans.
-
-- `simulate()` generates ordered responses from fitted `RSM` and `PCM`
-  calibrations conditional on supplied or fitted abilities or from `MML`
-  population distributions, preserving row identifiers, declared category
-  support, and missing assignments.
-
-- `mfrm_calibration_bundle()` freezes a versioned calibration for scoring a new
-  cohort with `score_mfrm_bundle()`. Both workflow and fixed-calibration
-  scoring reports record reproducibility manifests. `mfrmr_output_guide()` maps
-  FACETS Tables 7, 13, and 14 headings to `mfrmr` outputs, and
-  `export_facets_tables()` writes the corresponding Excel worksheets when
-  `openxlsx` is installed.
-
-- Residual PCA preserves facet level labels such as `Person` during reshaping
-  and constructs person-by-level residual matrices directly in base R. PCA plots
-  identify fits that require review and give the readiness reason.
-
-- `mfrm_batch_fit()` now refines automatic MML quadrature orders in warm-started
-  C++ batches across `threads`, reuses design-invariant location-rank and
-  quadrature-invariant structural-boundary audits, deduplicates structural
-  boundary contrast rows prior to linear programming, and vectorizes cached CML
-  person sufficient-statistic aggregation.
-
-- Ordinary JML now checks whether person, facet and step parameters can move
-  together indefinitely while improving the RSM or PCM likelihood. A single
-  shared essay can yield a wide, finite panel interval or no finite estimate,
-  depending on its ratings. Reopening an older fit rechecks the stored design
-  when using the inference methods.
-- `mfrm_contrasts()` reports signed facet comparisons, their covariance-based
-  intervals and the observed overlap. Specify `response_id` to count shared
-  performances within persons. On an unidentified panel scale, an estimable
-  within-panel comparison can still use information from all informative ratings.
-  For a likelihood boundary or unidentified scale, `vcov()` withholds the full
-  covariance matrix. The fitted coordinates remain available for diagnostics.
-  Use `facet_contrasts` in a calibration summary or assessment report to show
-  the same comparisons.
-
-- To reproduce the 0.3.2 default RSM/PCM MML calculation, use
-  `population_sd = 1` and `control = list(quad_points = 31L, mml_integration = "fixed")`.
-  Setting the SD alone restores the population assumption. The current automatic
-  integration may refine the grid and change the last digits.
-
-- Jeffreys-penalized JML now raises an R error when the joint information is
-  numerically singular. Unlinked rater panels without sufficient anchors
-  could previously terminate the R session during fitting.
+[Full December 8 release notes](https://github.com/Ryuya-dot-com/mfrmr/blob/v0.4.1/NEWS.md#mfrmr-041)
 
 # mfrmr 0.4.0
 
