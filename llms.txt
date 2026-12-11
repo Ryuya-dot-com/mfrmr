@@ -7,14 +7,29 @@ criterion would add.
 
 ## Install mfrmr
 
-Source archives are available on [GitHub
-Releases](https://github.com/Ryuya-dot-com/mfrmr/releases). With the
-source archive in your working directory, install it and its R
-dependencies in a fresh R session. For version 0.4.1, use
+The 0.4.1 build on the author’s R-universe tracks `main`. Use this build
+for known person or script abilities under ordinary RSM or PCM JML.
+Install it in a fresh R session and check that the benchmark sensitivity
+function is available.
 
 ``` r
 
 install.packages("remotes")  # Run once
+remotes::install_url(
+  "https://ryuya-dot-com.r-universe.dev/src/contrib/mfrmr_0.4.1.tar.gz",
+  upgrade = "never"
+)
+stopifnot("mfrm_anchor_sensitivity" %in% getNamespaceExports("mfrmr"))
+```
+
+To reproduce the December 8 tagged release, download its source archive
+from [GitHub
+Releases](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.1).
+With that archive in the working directory, run the following in a fresh
+R session.
+
+``` r
+
 remotes::install_local("mfrmr_0.4.1.tar.gz", upgrade = "never")
 ```
 
@@ -107,6 +122,7 @@ methodological input from Atsushi Mizumoto and Taichi Yamashita.
   Model
 - [`mfrm_calibration_bundle()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md)
   [`score_mfrm_bundle()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md)
+  [`predict(`*`<mfrm_calibration_bundle>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md)
   : Freeze a calibration and score a new cohort
 - [`step_mfrm_gtheory()`](https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_gtheory.md)
   : Step 2: Run Generalizability (G-Study) and Decision (D-Study)
@@ -142,6 +158,7 @@ methodological input from Atsushi Mizumoto and Taichi Yamashita.
   : Estimate Dynamic Multi-Wave and Markov Rater Severity Drift Models
 - [`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
   [`mfrm_testlet_batch_fit()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+  [`summary(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
   [`anova(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
   [`predict(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
   [`confint(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
@@ -156,6 +173,11 @@ methodological input from Atsushi Mizumoto and Taichi Yamashita.
 - [`simulate(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/simulate.mfrm_fit.md)
   : Simulate Ordered Ratings from a Fitted Many-Facet Rasch Calibration
 - [`mfrm_contrasts()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+  [`summary(`*`<mfrm_contrasts>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+  [`print(`*`<mfrm_contrasts>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+  [`coef(`*`<mfrm_contrasts>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+  [`vcov(`*`<mfrm_contrasts>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+  [`confint(`*`<mfrm_contrasts>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
   : Signed contrasts of calibrated facet locations
 - [`compare_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/compare_mfrm.md)
   : Compare Many-Facet Models via Information Criteria and
@@ -186,6 +208,8 @@ methodological input from Atsushi Mizumoto and Taichi Yamashita.
   C++
 - [`make_anchor_table()`](https://ryuya-dot-com.github.io/mfrmr/reference/make_anchor_table.md)
   : Extract Direct Calibration Anchor Tables from a Fitted Model
+- [`mfrm_anchor_sensitivity()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_anchor_sensitivity.md)
+  : Sensitivity of facet contrasts to individual ability benchmarks
 - [`anchor_to_baseline()`](https://ryuya-dot-com.github.io/mfrmr/reference/anchor_to_baseline.md)
   : Link and Calibrate New Ratings Against Baseline Facet Anchors
 - [`detect_anchor_drift()`](https://ryuya-dot-com.github.io/mfrmr/reference/detect_anchor_drift.md)

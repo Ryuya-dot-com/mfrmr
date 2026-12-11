@@ -119,7 +119,10 @@ fit_mfrm(
 - anchors:
 
   Optional `data.frame` with columns `Facet`, `Level`, and `Anchor`
-  fixing individual facet elements to known logit values (see
+  fixing individual facet elements to known logit values. Ordinary
+  RSM/PCM JML also accepts individual abilities. Use `Facet = "Person"`
+  or the name of the `person` column, with its observed ID in `Level`
+  (see
   [`make_anchor_table`](https://ryuya-dot-com.github.io/mfrmr/reference/make_anchor_table.md)).
 
 - group_anchors:
@@ -313,28 +316,42 @@ require inference review unless `repeated_ratings = "independent"` is
 specified. Gaps preserve the rubric. Unobserved anchor levels raise an
 error with candidate spellings. Use `on_unmatched_anchor = "warn"`
 (directly or in `spec`) to retain the fit for review. A partially
-observed group mean cannot be applied. For ordinary JML with
-`xtreme = 0`, extreme persons are excluded from calibration. Positive
-`xtreme` in unpenalized RSM/PCM adjusts their subsequent person scores.
-The GPCM and penalized JML solver includes adjusted extreme persons in
-joint calibration when `xtreme > 0`. Comparisons across these settings
-require a common extreme-score policy. Under the default
-one-slope-family GMFRM MML identification, an anchored facet leaves the
-cohort mean estimable when all other facet origins are set. With
-full-predictor slopes, moving a severity origin and the cohort mean by
-the same amount preserves response probabilities. For ability-only
-slopes the ability coefficient depends on the rating context, so an
-additive shift in severity need not have that interpretation. With
-partial anchors and a population design that restricts the common mean,
-the fit reports that the remaining estimates condition on that
-restriction. An explicit zero cohort mean is a substantive assumption.
-In GMFRM and Laplace-penalized JML the mean of the active person
-estimates is free when the facet origins are set. Choosing a freely
-translatable noncentered facet instead sets the active person mean to
-zero. The parameter count and joint covariance use this constraint. For
-full-predictor GMFRM JML, anchors defining the unit release the
-geometric-mean constraint on one slope family by default. Use
-`spec = list(gpcm_scale_unit = "constraints")` to retain it. A
+observed group mean cannot be applied. For ordinary unpenalized RSM/PCM
+JML, benchmark ratings enter the joint likelihood at their supplied
+ability, including all-minimum and all-maximum totals. Other persons
+follow the usual JML extreme-score policy. For a calibrated script, set
+`person` to a unique script identifier. For a person's common ability,
+set it to the examinee identifier. A fixed person value applies to every
+retained rating with that ID. With `centering_scope = "auto"` and the
+default `noncenter_facet`, the first active non-person facet is allowed
+a free origin. Put the rater facet first to estimate absolute severity
+on the benchmark scale, or name the intended facet in `noncenter_facet`.
+Explicit facet/step anchors and centering constraints still apply.
+Person group means are unsupported. Fixed persons have
+`ScoreMethod = "fixed_anchor"` and missing individual standard errors
+and interval limits. The remaining estimates and intervals condition on
+the supplied values. Prior calibration uncertainty is excluded. For
+ordinary JML with `xtreme = 0`, unanchored extreme persons are excluded
+from calibration. Positive `xtreme` in unpenalized RSM/PCM adjusts their
+subsequent person scores. The GPCM and penalized JML solver includes
+adjusted extreme persons in joint calibration when `xtreme > 0`.
+Comparisons across these settings require a common extreme-score policy.
+Under the default one-slope-family GMFRM MML identification, an anchored
+facet leaves the cohort mean estimable when all other facet origins are
+set. With full-predictor slopes, moving a severity origin and the cohort
+mean by the same amount preserves response probabilities. For
+ability-only slopes the ability coefficient depends on the rating
+context, so an additive shift in severity need not have that
+interpretation. With partial anchors and a population design that
+restricts the common mean, the fit reports that the remaining estimates
+condition on that restriction. An explicit zero cohort mean is a
+substantive assumption. In GMFRM and Laplace-penalized JML the mean of
+the active person estimates is free when the facet origins are set.
+Choosing a freely translatable noncentered facet instead sets the active
+person mean to zero. The parameter count and joint covariance use this
+constraint. For full-predictor GMFRM JML, anchors defining the unit
+release the geometric-mean constraint on one slope family by default.
+Use `spec = list(gpcm_scale_unit = "constraints")` to retain it. A
 fixed-population GMFRM MML fit reports when both the cohort mean and all
 facet origins are constrained. To allow an unanchored facet to carry a
 common location shift, specify it in `noncenter_facet`. Empirical Bayes
@@ -522,6 +539,18 @@ its Bayesian estimation using Hamiltonian Monte Carlo. *Behaviormetrika,
 ## Examples
 
 ``` r
+# Two externally calibrated scripts (illustrative logit values)
+papers <- load_mfrmr_data("example_core")
+benchmarks <- data.frame(Facet = "Person", Level = c("P001", "P002"),
+                         Anchor = c(-1, 1))
+panel <- fit_mfrm(papers, "Person", c("Rater", "Criterion"), "Score",
+                  method = "JML", anchors = benchmarks)
+panel$person[panel$person$ScoreMethod == "fixed_anchor",
+             c("Person", "Estimate", "ModelSE")]
+#>   Person Estimate ModelSE
+#> 1   P001       -1      NA
+#> 2   P002        1      NA
+
 # Load bundled 4-rater x 4-criterion analytic rubric ratings (1 row = 1 rating)
 ratings <- load_mfrmr_data("example_core")
 

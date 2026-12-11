@@ -116,7 +116,7 @@
 <dd><p>Optional character string naming a nonnegative observation case-weight column in <code>data</code>.</p></dd>
 
   <dt id="arg-anchors">anchors<a class="anchor" aria-label="anchor" href="#arg-anchors"></a></dt>
-<dd><p>Optional <code>data.frame</code> with columns <code>Facet</code>, <code>Level</code>, and <code>Anchor</code> fixing individual facet elements to known logit values (see <code><a href="make_anchor_table.html">make_anchor_table</a></code>).</p></dd>
+<dd><p>Optional <code>data.frame</code> with columns <code>Facet</code>, <code>Level</code>, and <code>Anchor</code> fixing individual facet elements to known logit values. Ordinary RSM/PCM JML also accepts individual abilities. Use <code>Facet = "Person"</code> or the name of the <code>person</code> column, with its observed ID in <code>Level</code> (see <code><a href="make_anchor_table.html">make_anchor_table</a></code>).</p></dd>
 
   <dt id="arg-group-anchors">group_anchors<a class="anchor" aria-label="anchor" href="#arg-group-anchors"></a></dt>
 <dd><p>Optional <code>data.frame</code> with columns <code>Facet</code>, <code>Level</code>, <code>Group</code>, and <code>GroupValue</code> constraining subset means of facet elements.</p></dd>
@@ -185,7 +185,21 @@ intervals from an inference-ready fit are conditional on these values. With a su
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Person and facet identifiers are trimmed before matching. Blank IDs, invalid score text and negative weights raise errors. Missing or zero-weight rows are counted and omitted. The encoding records their original row numbers. Its <code>row_events</code> table gives the one-based input row, column, reason and retention flag for each affected field or additional repeated observation. A row with multiple reasons can appear several times. Repeated person-facet cells retain all ratings and require inference review unless <code>repeated_ratings = "independent"</code> is specified. Gaps preserve the rubric. Unobserved anchor levels raise an error with candidate spellings. Use <code>on_unmatched_anchor = "warn"</code> (directly or in <code>spec</code>) to retain the fit for review. A partially observed group mean cannot be applied.
-For ordinary JML with <code>xtreme = 0</code>, extreme persons are excluded from calibration. Positive <code>xtreme</code> in unpenalized RSM/PCM adjusts their subsequent person scores. The GPCM and penalized JML solver includes adjusted extreme persons in joint calibration when <code>xtreme &gt; 0</code>. Comparisons across these settings require a common extreme-score policy.
+For ordinary unpenalized RSM/PCM JML, benchmark ratings enter the joint
+likelihood at their supplied ability, including all-minimum and all-maximum
+totals. Other persons follow the usual JML extreme-score policy.
+For a calibrated script, set <code>person</code> to a unique script identifier.
+For a person's common ability, set it to the examinee identifier. A fixed
+person value applies to every retained rating with that ID.
+With <code>centering_scope = "auto"</code> and the default <code>noncenter_facet</code>,
+the first active non-person facet is allowed a free origin. Put the rater
+facet first to estimate absolute severity on the benchmark scale, or name the
+intended facet in <code>noncenter_facet</code>. Explicit facet/step anchors and
+centering constraints still apply. Person group means are unsupported.
+Fixed persons have <code>ScoreMethod = "fixed_anchor"</code> and missing individual
+standard errors and interval limits. The remaining estimates and intervals
+condition on the supplied values. Prior calibration uncertainty is excluded.
+For ordinary JML with <code>xtreme = 0</code>, unanchored extreme persons are excluded from calibration. Positive <code>xtreme</code> in unpenalized RSM/PCM adjusts their subsequent person scores. The GPCM and penalized JML solver includes adjusted extreme persons in joint calibration when <code>xtreme &gt; 0</code>. Comparisons across these settings require a common extreme-score policy.
 Under the default one-slope-family GMFRM MML identification, an anchored facet leaves the cohort mean estimable when all other facet origins are set. With full-predictor slopes, moving a severity origin and the cohort mean by the same amount preserves response probabilities. For ability-only slopes the ability coefficient depends on the rating context, so an additive shift in severity need not have that interpretation.
 With partial anchors and a population design that restricts the common mean, the fit reports that the remaining estimates condition on that restriction. An explicit zero cohort mean is a substantive assumption.
 In GMFRM and Laplace-penalized JML the mean of the active person estimates is free when the facet origins are set. Choosing a freely translatable noncentered facet instead sets the active person mean to zero. The parameter count and joint covariance use this constraint.
@@ -342,7 +356,19 @@ Bayesian estimation using Hamiltonian Monte Carlo. <em>Behaviormetrika, 47</em>,
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># Load bundled 4-rater x 4-criterion analytic rubric ratings (1 row = 1 rating)</span></span></span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># Two externally calibrated scripts (illustrative logit values)</span></span></span>
+<span class="r-in"><span><span class="va">papers</span> <span class="op">&lt;-</span> <span class="fu"><a href="load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_core"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">benchmarks</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>Facet <span class="op">=</span> <span class="st">"Person"</span>, Level <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"P001"</span>, <span class="st">"P002"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                         Anchor <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">1</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">panel</span> <span class="op">&lt;-</span> <span class="fu">fit_mfrm</span><span class="op">(</span><span class="va">papers</span>, <span class="st">"Person"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, <span class="st">"Score"</span>,</span></span>
+<span class="r-in"><span>                  method <span class="op">=</span> <span class="st">"JML"</span>, anchors <span class="op">=</span> <span class="va">benchmarks</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">panel</span><span class="op">$</span><span class="va">person</span><span class="op">[</span><span class="va">panel</span><span class="op">$</span><span class="va">person</span><span class="op">$</span><span class="va">ScoreMethod</span> <span class="op">==</span> <span class="st">"fixed_anchor"</span>,</span></span>
+<span class="r-in"><span>             <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Person"</span>, <span class="st">"Estimate"</span>, <span class="st">"ModelSE"</span><span class="op">)</span><span class="op">]</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Person Estimate ModelSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   P001       -1      NA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2   P002        1      NA</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Load bundled 4-rater x 4-criterion analytic rubric ratings (1 row = 1 rating)</span></span></span>
 <span class="r-in"><span><span class="va">ratings</span> <span class="op">&lt;-</span> <span class="fu"><a href="load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_core"</span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># 1. Rating Scale Model (RSM) via MML with Warm's WLE person scoring</span></span></span>

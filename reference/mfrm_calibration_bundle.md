@@ -11,9 +11,23 @@ score report identifies its calibration and incoming ratings by SHA-256.
 mfrm_calibration_bundle(fit, version)
 
 score_mfrm_bundle(bundle, newdata)
+# S3 method for class 'mfrm_calibration_bundle'
+predict(object, newdata, type = "wle", ...)
 ```
 
 ## Arguments
+
+- object:
+
+  A calibration bundle.
+
+- type:
+
+  Scoring method. The bundle supports `"wle"`.
+
+- ...:
+
+  Additional arguments are rejected.
 
 - fit:
 
@@ -37,10 +51,11 @@ score_mfrm_bundle(bundle, newdata)
 
 ## Value
 
-`mfrm_calibration_bundle()` returns a list with a format version,
-calibration label, SHA-256, specification, actual solver controls,
-manifest and scoring parameters. `score_mfrm_bundle()` checks bundle
-integrity and returns `scores` (Person, Estimate, SE and Status),
+`predict(bundle, newdata)` returns the score table from
+`score_mfrm_bundle()`. `mfrm_calibration_bundle()` returns a list with a
+format version, calibration label, SHA-256, specification, actual solver
+controls, manifest and scoring parameters. `score_mfrm_bundle()` checks
+bundle integrity and returns `scores` (Person, Estimate, SE and Status),
 `manifest` (a named character vector) and `row_events` keyed to
 one-based incoming row numbers. Pass this result to
 [`render_mfrm_report()`](https://ryuya-dot-com.github.io/mfrmr/reference/render_mfrm_report.md)

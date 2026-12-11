@@ -39,7 +39,7 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Signed contrasts of calibrated facet locations</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/05596cd20a3c11001a348351a1f5373d4f6e9044/R/facet-contrasts.R" class="external-link"><code>R/facet-contrasts.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/3114169ad79fe53b7e41081a97bfaacb00b80550/R/facet-contrasts.R" class="external-link"><code>R/facet-contrasts.R</code></a></small>
       <div class="d-none name"><code>mfrm_contrasts.Rd</code></div>
     </div>
 
@@ -57,14 +57,37 @@
 <span>  level <span class="op">=</span> <span class="fl">0.95</span>,</span>
 <span>  se_type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"model"</span>, <span class="st">"sandwich"</span><span class="op">)</span>,</span>
 <span>  response_id <span class="op">=</span> <span class="cn">NULL</span></span>
-<span><span class="op">)</span></span></code></pre></div>
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># S3 method for class 'mfrm_contrasts'</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">object</span>, <span class="va">...</span><span class="op">)</span></span>
+<span><span class="co"># S3 method for class 'mfrm_contrasts'</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">...</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="co"># S3 method for class 'mfrm_contrasts'</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">object</span>, <span class="va">...</span><span class="op">)</span></span>
+<span><span class="co"># S3 method for class 'mfrm_contrasts'</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov</a></span><span class="op">(</span><span class="va">object</span>, <span class="va">...</span><span class="op">)</span></span>
+<span><span class="co"># S3 method for class 'mfrm_contrasts'</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">object</span>, parm <span class="op">=</span> <span class="cn">NULL</span>, level <span class="op">=</span> <span class="va">object</span><span class="op">$</span><span class="va">estimates</span><span class="op">$</span><span class="va">Level</span><span class="op">[</span><span class="fl">1L</span><span class="op">]</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
     <h2 id="arguments">Arguments<a class="anchor" aria-label="anchor" href="#arguments"></a></h2>
 
 
-<dl><dt id="arg-fit">fit<a class="anchor" aria-label="anchor" href="#arg-fit"></a></dt>
+<dl><dt id="arg-row-names">row.names<a class="anchor" aria-label="anchor" href="#arg-row-names"></a></dt>
+<dd><p>Whether to print table row names.</p></dd>
+
+<dt id="arg-object-x">object, x<a class="anchor" aria-label="anchor" href="#arg-object-x"></a></dt>
+<dd><p>A result from <code>mfrm_contrasts()</code>.</p></dd>
+
+<dt id="arg-parm">parm<a class="anchor" aria-label="anchor" href="#arg-parm"></a></dt>
+<dd><p>Optional contrast names or positive integer positions.</p></dd>
+
+<dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
+<dd><p>Formatting arguments for the printed table. Other methods accept no additional arguments.</p></dd>
+
+<dt id="arg-fit">fit<a class="anchor" aria-label="anchor" href="#arg-fit"></a></dt>
 <dd><p>An mfrm_fit or mfrm_testlet calibration.</p></dd>
 
 
@@ -96,7 +119,7 @@ within person. Use the person column when each person supplies exactly one perfo
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A list containing estimates, the full weight and contrast covariance
+    <p>An <code>mfrm_contrasts</code> list containing estimates, the full weight and contrast covariance
 matrices, design and scale metadata, calibration steps and constraints.
 Unavailable intervals have missing limits and an explicit status. Counts
 describe retained rows. A paired block contains all nonzero-weight levels
@@ -105,9 +128,14 @@ MatchedWithRepeat counts matched blocks with repeat observations of a contributi
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>For ordinary unpenalized RSM/PCM JML the audit uses the fitted category
+    <p>Use <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> for the complete contrast table, <code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef()</a></code> for named
+estimates and <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code> for their joint covariance. <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> returns
+two-sided Wald limits at the stored confidence level or a supplied level.
+Withheld intervals carry named <code>reason_code</code> values. No method refits the model.</p>
+<p>For ordinary unpenalized RSM/PCM JML the audit uses the fitted category
 ranges, free facet and step directions, and one free intercept per
-non-extreme person. A flat likelihood direction that changes the target
+unanchored non-extreme person. A fixed ability has zero displacement,
+and its ratings contribute at any observed total. A flat likelihood direction that changes the target
 gives <code>unidentified_contrast</code>. An increasing direction that changes an
 identified target gives <code>no_finite_contrast_mle</code>. Both withhold the estimate
 and interval. With only a flat alias, an invariant contrast can use all
@@ -124,6 +152,10 @@ with a supplied complete identifier. The overlap table gives each side's
 retained scores and possible totals. An indirect link may support a contrast
 with zero directly shared performances. An anchor-supported comparison
 conditions on the stated anchor values.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
+    <div class="dont-index"><p><code><a href="mfrm_anchor_sensitivity.html">mfrm_anchor_sensitivity</a></code> for contrasts after releasing each ability benchmark.</p></div>
     </div>
 
     <div class="section level2">

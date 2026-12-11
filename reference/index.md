@@ -15,6 +15,7 @@
   Model
 - [`mfrm_calibration_bundle()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md)
   [`score_mfrm_bundle()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md)
+  [`predict(`*`<mfrm_calibration_bundle>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md)
   : Freeze a calibration and score a new cohort
 - [`step_mfrm_gtheory()`](https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_gtheory.md)
   : Step 2: Run Generalizability (G-Study) and Decision (D-Study)
@@ -50,6 +51,7 @@
   : Estimate Dynamic Multi-Wave and Markov Rater Severity Drift Models
 - [`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
   [`mfrm_testlet_batch_fit()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+  [`summary(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
   [`anova(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
   [`predict(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
   [`confint(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
@@ -64,6 +66,11 @@
 - [`simulate(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/simulate.mfrm_fit.md)
   : Simulate Ordered Ratings from a Fitted Many-Facet Rasch Calibration
 - [`mfrm_contrasts()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+  [`summary(`*`<mfrm_contrasts>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+  [`print(`*`<mfrm_contrasts>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+  [`coef(`*`<mfrm_contrasts>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+  [`vcov(`*`<mfrm_contrasts>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+  [`confint(`*`<mfrm_contrasts>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
   : Signed contrasts of calibrated facet locations
 - [`compare_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/compare_mfrm.md)
   : Compare Many-Facet Models via Information Criteria and
@@ -94,6 +101,8 @@
   C++
 - [`make_anchor_table()`](https://ryuya-dot-com.github.io/mfrmr/reference/make_anchor_table.md)
   : Extract Direct Calibration Anchor Tables from a Fitted Model
+- [`mfrm_anchor_sensitivity()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_anchor_sensitivity.md)
+  : Sensitivity of facet contrasts to individual ability benchmarks
 - [`anchor_to_baseline()`](https://ryuya-dot-com.github.io/mfrmr/reference/anchor_to_baseline.md)
   : Link and Calibrate New Ratings Against Baseline Facet Anchors
 - [`detect_anchor_drift()`](https://ryuya-dot-com.github.io/mfrmr/reference/detect_anchor_drift.md)

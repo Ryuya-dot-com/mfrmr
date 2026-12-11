@@ -115,7 +115,12 @@ facets. Each observed Person-by-rater pair contributes one edge
 regardless of the number of criteria or repeated scores. The Fiedler
 value is zero for a disconnected graph. A panel contrast that requires
 current to cross disconnected components has infinite effective
-resistance. These statistics describe assignment structure.
+resistance. These statistics describe assignment structure. Supplying
+known person or script abilities preserves the observed subset and
+overlap counts. Use
+[`mfrm_contrasts`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+after ordinary RSM/PCM JML to assess whether the benchmarks identify a
+particular between-panel contrast.
 
 ## See also
 

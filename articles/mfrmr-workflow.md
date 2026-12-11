@@ -198,7 +198,7 @@ fit_rsm <- fit_mfrm(
 print(fit_rsm)
 #> Many-Facet Measurement Fit [MML / RSM | Score: WLE]
 #>   Ratings: 768 | Persons: 48 | Free par: 8 | Connected: YES (1 subset)
-#>   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0460 s) | LogLik = -900.0289 | AIC = 1816.06
+#>   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0360 s) | LogLik = -900.0289 | AIC = 1816.06
 #>   Inference: ready  
 #>   Population SD = 1.0000 | EAP Reliability = 0.8980
 #>   Quadrature: 31 -> 127 nodes (auto stability check; use control = list(mml_integration = 'fixed') to hold 31) 

@@ -78,7 +78,7 @@
 <dd><p>Optional subset of <code>facets</code> to anchor to <code>baseline_fit</code> (defaults to all common non-person facets). Facet sign orientation (<code>positive_facets</code>) is inherited automatically from <code>baseline_fit</code> for common facets; conflicting explicit sign overrides are rejected.</p></dd>
 
   <dt id="arg-include-person">include_person<a class="anchor" aria-label="anchor" href="#arg-include-person"></a></dt>
-<dd><p>Logical; retained for signature compatibility and must be <code>FALSE</code>. Person-ability anchoring is not supported in <code>anchor_to_baseline()</code>; link calibrations through shared non-person <code>facets</code>.</p></dd>
+<dd><p>If <code>TRUE</code>, also fix matching person or script abilities to their finite baseline estimates using ordinary RSM/PCM JML. Use <code>anchor_facets = character()</code> to use ability benchmarks alone. Intervals condition on the supplied baseline values.</p></dd>
 
   <dt id="arg-weight">weight<a class="anchor" aria-label="anchor" href="#arg-weight"></a></dt>
 <dd><p>Optional observation weight column name in <code>new_data</code>.</p></dd>

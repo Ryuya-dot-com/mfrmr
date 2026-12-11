@@ -49,7 +49,7 @@ Run step_mfrm_diagnose() again to attach diagnostics for the new calibration."><
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Step 1: Estimate Many-Facet Rasch or Generalized Partial Credit Model</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/05596cd20a3c11001a348351a1f5373d4f6e9044/R/workflow.R" class="external-link"><code>R/workflow.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/3114169ad79fe53b7e41081a97bfaacb00b80550/R/workflow.R" class="external-link"><code>R/workflow.R</code></a></small>
       <div class="d-none name"><code>step_mfrm_measure.Rd</code></div>
     </div>
 
@@ -89,7 +89,8 @@ Run <code><a href="step_mfrm_diagnose.html">step_mfrm_diagnose()</a></code> agai
 <span>  bootstrap <span class="op">=</span> <span class="fl">0L</span>,</span>
 <span>  threads <span class="op">=</span> <span class="fl">1L</span>,</span>
 <span>  gpcm_mml_identification <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  population_sd <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  population_sd <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  anchors <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -155,6 +156,10 @@ is zero. The default estimates the mean and SD with centered facets.</p></dd>
 
 <dt id="arg-person-data">person_data<a class="anchor" aria-label="anchor" href="#arg-person-data"></a></dt>
 <dd><p>Optional person-level covariate table.</p></dd>
+
+
+<dt id="arg-anchors">anchors<a class="anchor" aria-label="anchor" href="#arg-anchors"></a></dt>
+<dd><p>Optional element anchor table for <code><a href="fit_mfrm.html">fit_mfrm</a></code>. Individual ability anchors require ordinary RSM/PCM JML.</p></dd>
 
 
 <dt id="arg-step-constraints">step_constraints<a class="anchor" aria-label="anchor" href="#arg-step-constraints"></a></dt>

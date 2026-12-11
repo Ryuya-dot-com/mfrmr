@@ -73,6 +73,13 @@
 </div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.4.1" id="mfrmr-041">mfrmr 0.4.1<a class="anchor" aria-label="anchor" href="#mfrmr-041"></a></h2>
+<div class="section level3">
+<h3 id="december-update-on-main-and-r-universe-0-4-1">December 11 update on main and R-universe<a class="anchor" aria-label="anchor" href="#december-update-on-main-and-r-universe-0-4-1"></a></h3>
+<ul><li>Ordinary RSM and PCM JML accept known person or script abilities in <code>anchors</code>. Their ratings contribute to calibration even at extreme scores. Person tables identify fixed abilities, and panel contrasts condition on the supplied values. <code><a href="../reference/mfrm_anchor_sensitivity.html">mfrm_anchor_sensitivity()</a></code> releases each benchmark in turn and reports the resulting contrast, interval or reason for withholding it.</li>
+<li>Use <code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef()</a></code>, <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code> and <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> on signed facet contrasts. Ordinary and hierarchical testlet fits accept named contrasts in <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>. <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> on a saved calibration bundle returns the score table.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="tagged-release-0-4-1">Tagged release<a class="anchor" aria-label="anchor" href="#tagged-release-0-4-1"></a></h3>
 <p>Released December 8, 2026.</p>
 <ul><li><p><code><a href="../reference/fit_mfrm_testlet.html">fit_mfrm_testlet()</a></code> and <code><a href="../reference/fit_mfrm_testlet.html">mfrm_testlet_batch_fit()</a></code> estimate 1-stage (<code>Person -&gt; Block</code>, such as within-performance rater halo or essay dependence) and 2-stage hierarchical (<code>Person -&gt; Block1 -&gt; Block2</code>, such as <code>Person -&gt; Task -&gt; Rater</code>) random-testlet <code>RSM</code> and <code>PCM</code> calibrations by recursive dimension-reduced Gauss-Hermite quadrature in C++, with observed information and person-clustered sandwich covariances, <code><a href="../reference/mfrm_contrasts.html">mfrm_contrasts()</a></code> support, testlet-marginalized <code>FairM</code> intervals, and held-out block log-predictive scoring via <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code>. Model comparisons check the retained rating values, assignments, category bounds and weights. The likelihood-ratio table gives the reason when a chi-square p-value is unavailable.</p></li>
 <li><p><code><a href="../reference/mfrm_plan_comparison.html">mfrm_plan_comparison()</a></code> places conditional latent-scale test information, standard error, and expected rubric scores with delta-method SEs at declared ability cutoffs alongside observed-score Henderson D-Study (<code>G</code>, <code>Phi</code>, and <code>SEM</code>) projections on the same named rating plans.</p></li>
@@ -85,6 +92,7 @@
 <li><p>To reproduce the 0.3.2 default RSM/PCM MML calculation, use <code>population_sd = 1</code> and <code>control = list(quad_points = 31L, mml_integration = "fixed")</code>. Setting the SD alone restores the population assumption. The current automatic integration may refine the grid and change the last digits.</p></li>
 <li><p>Jeffreys-penalized JML now raises an R error when the joint information is numerically singular. Unlinked rater panels without sufficient anchors could previously terminate the R session during fitting.</p></li>
 </ul></div>
+</div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>
 

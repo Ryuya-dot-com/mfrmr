@@ -3,9 +3,9 @@
 Extracts converged facet element location estimates (and optionally
 person estimates) from a baseline
 [`fit_mfrm`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md)
-object in the `data.frame(Facet, Level, Anchor)` format accepted by the
-`anchors` argument of subsequent
-[`fit_mfrm`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md)
+object in the `data.frame(Facet, Level, Anchor)` format used by
+[`fit_mfrm`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md).
+Individual ability rows can be used in ordinary RSM/PCM JML
 calibrations.
 
 ## Usage
@@ -30,8 +30,10 @@ make_anchor_table(
 
 - include_person:
 
-  Logical; if `TRUE`, also exports finite person ability estimates as
-  `Facet = "Person"` rows.
+  Logical; if `TRUE`, also exports finite person ability estimates in
+  addition to the selected facets. Use `facets = character()` to export
+  only abilities. The facet label is `"Person"`, or the measured ID
+  column name if another facet already uses that label.
 
 - digits:
 

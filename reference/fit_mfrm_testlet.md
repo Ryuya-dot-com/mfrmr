@@ -39,6 +39,10 @@ mfrm_testlet_batch_fit(
   repeated_ratings = c("review", "independent"))
 
 # S3 method for class 'mfrm_testlet'
+summary(object, level = 0.95, se_type = c("model", "sandwich"), ...,
+  facet_contrasts = NULL, contrast_facet = "Rater", response_id = NULL, conf.level = level)
+
+# S3 method for class 'mfrm_testlet'
 anova(object, ..., nested = TRUE)
 
 # S3 method for class 'mfrm_testlet'
@@ -67,6 +71,24 @@ as.data.frame(
 ```
 
 ## Arguments
+
+- facet_contrasts:
+
+  Named signed comparisons to include in the summary and its printed
+  output.
+
+- contrast_facet:
+
+  Fixed facet to compare.
+
+- response_id:
+
+  Optional retained performance identifier for shared-response counts.
+
+- conf.level:
+
+  Confidence level for the summary intervals, including contrasts.
+  Defaults to `level`.
 
 - data:
 

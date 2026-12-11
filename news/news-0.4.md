@@ -74,6 +74,25 @@ Released December 4, 2026.
 
 ## mfrmr 0.4.1
 
+### December 11 update on main and R-universe
+
+- Ordinary RSM and PCM JML accept known person or script abilities in
+  `anchors`. Their ratings contribute to calibration even at extreme
+  scores. Person tables identify fixed abilities, and panel contrasts
+  condition on the supplied values.
+  [`mfrm_anchor_sensitivity()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_anchor_sensitivity.md)
+  releases each benchmark in turn and reports the resulting contrast,
+  interval or reason for withholding it.
+- Use [`coef()`](https://rdrr.io/r/stats/coef.html),
+  [`vcov()`](https://rdrr.io/r/stats/vcov.html) and
+  [`confint()`](https://rdrr.io/r/stats/confint.html) on signed facet
+  contrasts. Ordinary and hierarchical testlet fits accept named
+  contrasts in [`summary()`](https://rdrr.io/r/base/summary.html).
+  [`predict()`](https://rdrr.io/r/stats/predict.html) on a saved
+  calibration bundle returns the score table.
+
+### Tagged release
+
 Released December 8, 2026.
 
 - [`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)

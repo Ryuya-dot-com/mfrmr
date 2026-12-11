@@ -80,7 +80,9 @@ Intervals use the public
 [`mfrmr::confint()`](https://rdrr.io/r/stats/confint.html) contract,
 including exponentiated log-slope intervals for GPCM. When calibration
 is not ready, interval endpoints are `NA`; `inference_status` and
-`inference_reason` explain why. Point estimates and SE columns remain
+`inference_reason` explain why. Fixed person abilities retain their
+known estimates, with `fixed_by_design` status and missing standard
+errors and interval limits. Point estimates and SE columns remain
 descriptive outputs. G-Study tables include `conf.low`, `conf.high`, and
 `interval_status`; see
 [`mfrm_g_study`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.md)

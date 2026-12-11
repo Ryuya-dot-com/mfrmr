@@ -38,7 +38,8 @@ step_mfrm_measure(
   bootstrap = 0L,
   threads = 1L,
   gpcm_mml_identification = NULL,
-  population_sd = NULL
+  population_sd = NULL,
+  anchors = NULL
 )
 ```
 
@@ -111,6 +112,12 @@ step_mfrm_measure(
 - person_data:
 
   Optional person-level covariate table.
+
+- anchors:
+
+  Optional element anchor table for
+  [`fit_mfrm`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md).
+  Individual ability anchors require ordinary RSM/PCM JML.
 
 - step_constraints:
 

@@ -41,7 +41,7 @@ thresholds, GPCM discrimination slopes, dynamic rater drift, or generalizability
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Tidy a Many-Facet Model or Workflow Object</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/05596cd20a3c11001a348351a1f5373d4f6e9044/R/workflow-tidy-extractors.R" class="external-link"><code>R/workflow-tidy-extractors.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/3114169ad79fe53b7e41081a97bfaacb00b80550/R/workflow-tidy-extractors.R" class="external-link"><code>R/workflow-tidy-extractors.R</code></a></small>
       <div class="d-none name"><code>tidy.Rd</code></div>
     </div>
 
@@ -119,7 +119,9 @@ thresholds, GPCM discrimination slopes, dynamic rater drift, or generalizability
     <p>Intervals use the public <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">mfrmr::confint()</a></code> contract, including
 exponentiated log-slope intervals for GPCM. When calibration is not ready,
 interval endpoints are <code>NA</code>; <code>inference_status</code> and <code>inference_reason</code>
-explain why. Point estimates and SE columns remain descriptive outputs.
+explain why. Fixed person abilities retain their known estimates, with
+<code>fixed_by_design</code> status and missing standard errors and interval limits.
+Point estimates and SE columns remain descriptive outputs.
 G-Study tables include <code>conf.low</code>, <code>conf.high</code>, and
 <code>interval_status</code>; see <code><a href="mfrm_g_study.html">mfrm_g_study</a></code> for the approximation
 and the reporting guard for degrees of freedom below one.</p>

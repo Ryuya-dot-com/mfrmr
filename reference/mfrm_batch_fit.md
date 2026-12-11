@@ -129,6 +129,8 @@ mfrm_batch_fit(
 
 - anchors:
 
+  Ordinary RSM/PCM JML accepts person and script benchmarks as in
+  [`fit_mfrm`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md).
   Optional element anchor table.
 
 - group_anchors:

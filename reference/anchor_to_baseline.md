@@ -48,9 +48,10 @@ anchor_to_baseline(
 
 - include_person:
 
-  Logical; retained for signature compatibility and must be `FALSE`.
-  Person-ability anchoring is not supported in `anchor_to_baseline()`;
-  link calibrations through shared non-person `facets`.
+  If `TRUE`, also fix matching person or script abilities to their
+  finite baseline estimates using ordinary RSM/PCM JML. Use
+  `anchor_facets = character()` to use ability benchmarks alone.
+  Intervals condition on the supplied baseline values.
 
 - weight:
 

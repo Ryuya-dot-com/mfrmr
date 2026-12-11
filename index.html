@@ -73,10 +73,17 @@
 <div class="section level2">
 <h2 id="install-mfrmr">Install mfrmr<a class="anchor" aria-label="anchor" href="#install-mfrmr"></a>
 </h2>
-<p>Source archives are available on <a href="https://github.com/Ryuya-dot-com/mfrmr/releases" class="external-link">GitHub Releases</a>. With the source archive in your working directory, install it and its R dependencies in a fresh R session. For version 0.4.1, use</p>
+<p>The 0.4.1 build on the author’s R-universe tracks <code>main</code>. Use this build for known person or script abilities under ordinary RSM or PCM JML. Install it in a fresh R session and check that the benchmark sensitivity function is available.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"remotes"</span><span class="op">)</span>  <span class="co"># Run once</span></span>
-<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_local</span><span class="op">(</span><span class="st">"mfrmr_0.4.1.tar.gz"</span>, upgrade <span class="op">=</span> <span class="st">"never"</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_url</span><span class="op">(</span></span>
+<span>  <span class="st">"https://ryuya-dot-com.r-universe.dev/src/contrib/mfrmr_0.4.1.tar.gz"</span>,</span>
+<span>  upgrade <span class="op">=</span> <span class="st">"never"</span></span>
+<span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot</a></span><span class="op">(</span><span class="st">"mfrm_anchor_sensitivity"</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/ns-reflect.html" class="external-link">getNamespaceExports</a></span><span class="op">(</span><span class="st">"mfrmr"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<p>To reproduce the December 8 tagged release, download its source archive from <a href="https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.1" class="external-link">GitHub Releases</a>. With that archive in the working directory, run the following in a fresh R session.</p>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_local</span><span class="op">(</span><span class="st">"mfrmr_0.4.1.tar.gz"</span>, upgrade <span class="op">=</span> <span class="st">"never"</span><span class="op">)</span></span></code></pre></div>
 <p>The source package needs a C++ compiler. Use Xcode Command Line Tools on macOS, <a href="https://cran.r-project.org/bin/windows/Rtools/" class="external-link">Rtools</a> on Windows, or <code>r-base-dev</code> on Debian/Ubuntu. To install the version available on CRAN, run <code>install.packages("mfrmr")</code>. <a href="https://CRAN.R-project.org/package=mfrmr" class="external-link">CRAN package page</a></p>
 </div>
 <div class="section level2">
@@ -91,7 +98,7 @@
 <li>
 <strong>Explicit rubric endpoints when extremes are unused.</strong> Pass <code>rating_min</code> and <code>rating_max</code> if the lowest or highest rubric category never appeared in the sample.</li>
 </ul>
-<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/Ryuya-dot-com/mfrmr" class="external-link">mfrmr</a></span><span class="op">)</span></span>
 <span><span class="va">ratings</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_core"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">ratings</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Person"</span>, <span class="st">"Rater"</span>, <span class="st">"Criterion"</span>, <span class="st">"Score"</span><span class="op">)</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span></span>
