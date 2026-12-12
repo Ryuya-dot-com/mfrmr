@@ -93,6 +93,8 @@
 #'   [anchor_to_baseline()]. Supply the same rating columns and retained rows.
 #' @param rater_panels Optional named character vector assigning rater IDs to panels.
 #' @param expected_design Optional score-free roster of planned rating cells.
+#'   With a roster, `summary(wf)$missing_by_level` gives the full breakdown
+#'   from [describe_mfrm_data()]. The report lists levels with assignment gaps.
 #' @return A `tidymfrm` workflow object.
 #' @examples
 #' utils::data("mfrmr_example_core", package = "mfrmr")
@@ -164,9 +166,9 @@ mfrm_workflow <- function(data,
     ))
   }
   roster <- if (!is.null(expected_design)) {
-    summary(describe_mfrm_data(data, person, facets, score,
+    describe_mfrm_data(data, person, facets, score,
       rating_min = rating_min, rating_max = rating_max, weight = fit$encoding$weight_col, include_agreement = FALSE,
-      expected_design = expected_design))$structural_missingness
+      expected_design = expected_design)
   }
   structure(
     list(
@@ -182,7 +184,8 @@ mfrm_workflow <- function(data,
       ),
       connectivity = conn,
       connectivity_calibrated = !is.null(fit),
-      planned_coverage = roster,
+      planned_coverage = roster$structural_missingness$summary,
+      missing_by_level = roster$missing_by_level,
       fit = fit,
       anchor_drift = anchor_drift,
       drift = NULL,
@@ -591,7 +594,8 @@ step_mfrm_gtheory <- function(wf,
     rf$RecommendedAction <- rep(paste("Review calibration:", inference_reason), n)
     return(rf)
   }
-  sev_sd <- if (n >= 2L) stats::sd(rf$Estimate, na.rm = TRUE) else 0.0
+  locations <- rf$Estimate[is.finite(rf$Estimate)]
+  sev_sd <- if (length(locations) >= 2L) stats::sd(locations) else 0.0
   flag <- rep("Acceptable", n)
   action <- rep("Maintain current rubric calibration.", n)
   prefix <- if (use_post) "Post" else ""
@@ -662,6 +666,8 @@ step_mfrm_gtheory <- function(wf,
 #'   numerically ready; `Review required` is distinct from `Acceptable`.
 #'   A missing Infit MnSq on the selected basis gives `Infit MnSq unavailable`
 #'   and excludes that rater from the evaluated and flagged counts.
+#'   Rater SDs use the unweighted retained scores. Endpoint counts use the
+#'   allowed minimum and maximum for each rating's step group.
 #'   Lower-tail flags (`Below Lower Fit Bound`) prompt inspecting category-usage
 #'   frequencies and paired-criterion residuals rather than asserting central tendency.
 #'   Cutoff sensitivity uses a normal approximation conditional on the fitted
@@ -695,11 +701,7 @@ step_mfrm_diagnose <- function(wf,
   }
   t0 <- proc.time()[[3L]]
   mnsq_range <- .mfrm_validate_mnsq_range(mnsq_range)
-  if (!is.numeric(zstd_limit) || is.factor(zstd_limit) || length(zstd_limit) != 1L ||
-      !is.finite(zstd_limit) || zstd_limit < 0) {
-    stop("`zstd_limit` must be a single finite nonnegative number.", call. = FALSE)
-  }
-  zstd_limit <- as.double(zstd_limit)
+  zstd_limit <- .mfrm_validate_zstd_limit(zstd_limit, joint = TRUE)
   bias_df_method <- match.arg(bias_df_method)
   dff_method <- match.arg(dff_method)
   fit_method <- match.arg(fit_method)
@@ -709,6 +711,7 @@ step_mfrm_diagnose <- function(wf,
 
   rf <- fit$facets[fit$facets$Facet == sp$rater_facet, , drop = FALSE]
   resolved_fit_method <- .mfrm_resolve_fit_method(rf, fit$method, fit_method)
+  rf <- .mfrm_report_facet_locations(rf, .mfrm_fixed_facet_rows(fit$encoding, rf))
   r_chk <- summary(fit)$readiness
   rf <- .mfrm_classify_raters(
     rf,
@@ -792,7 +795,7 @@ step_mfrm_diagnose <- function(wf,
 #'     (`urGENOVA` Henderson Method 1 across crossed, nested, and multivariate
 #'     composite designs) and identifies minimal designs meeting target \eqn{G} and \eqn{\Phi}{Phi}.
 #'   \item \strong{Rater Diagnostics, Fair(M), Real SE, Bias, & DFF Screening}:
-#'     Flags noisy/central/severe raters, computes `RajuSA-Welch` pairwise bias,
+#'     Screens rater fit and severity, computes `RajuSA-Welch` pairwise bias,
 #'     extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.
 #' }
 #'
@@ -1054,6 +1057,7 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
     model_label = if (!is.null(fit_summary)) .tidymfrm_model_label(object$fit, fit_summary),
     connectivity = object$connectivity,
     planned_coverage = object$planned_coverage,
+    missing_by_level = object$missing_by_level,
     measurement_facets = if (!is.null(object$fit)) tibble::as_tibble(object$fit$facets) else NULL,
     measurement_steps = if (!is.null(object$fit)) tibble::as_tibble(object$fit$steps) else NULL,
     measurement_slopes = if (!is.null(object$fit) && !is.null(object$fit$slopes)) tibble::as_tibble(object$fit$slopes) else NULL,

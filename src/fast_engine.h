@@ -1526,6 +1526,7 @@ struct ElementDiagTable {
 struct FastFitOutput {
   bool converged = false;
   int iterations = 0;
+  int fit_diagnostic_rows = -1;
   double loglik = kNaN;
   double objective = kNaN;
   double max_abs_grad = kNaN;
@@ -1586,7 +1587,11 @@ struct FastFitOutput {
     double obs_count = 0.0;
     double obs_score = 0.0;
     double exp_score = 0.0;
-    double bias_est = 0.0;
+    double min_score = 0.0, max_score = 0.0, adjustment = 0.0, adjusted_score = 0.0;
+    const char* endpoint = "none";
+    const char* status = "local_solver_unavailable";
+    std::vector<int> unused_categories, step_groups;
+    double bias_est = kNaN;
     double bias_se = kNaN;
     double t_stat = kNaN;
     double df = 0.0;
@@ -1594,7 +1599,7 @@ struct FastFitOutput {
   std::vector<LocalBiasCell> local_bias_cells;
 };
 
-inline void compute_fast_diagnostics_and_fair(
+inline int compute_fast_diagnostics_and_fair(
     const FastDesignSpec& spec,
     const std::vector<double>& theta,
     const std::vector<bool>& theta_exclude_from_diag,
@@ -1628,6 +1633,7 @@ inline void compute_fast_diagnostics_and_fair(
     t.fair_m.assign(static_cast<size_t>(len), kNaN);
     t.fair_z.assign(static_cast<size_t>(len), kNaN);
   };
+  int diagnostic_rows = 0;
   init_tbl(p_diag, P);
   f_diag.resize(static_cast<size_t>(F));
   for (int f = 0; f < F; ++f) init_tbl(f_diag[static_cast<size_t>(f)], spec.facet_n_levels[static_cast<size_t>(f)]);
@@ -1671,6 +1677,7 @@ inline void compute_fast_diagnostics_and_fair(
         s_min[static_cast<size_t>(sg)], s_max[static_cast<size_t>(sg)]);
     if (cm.var <= 1e-12 || !std::isfinite(cm.var)) continue;
 
+    ++diagnostic_rows;
     double res = static_cast<double>(y) - cm.mean;
     double res2 = res * res;
     double std2 = res2 / cm.var;
@@ -1856,11 +1863,24 @@ inline void compute_fast_diagnostics_and_fair(
       }
     }
   }
+  return diagnostic_rows;
 }
 
 // ============================================================================
 // 7. Two-Way Fixed-Measure Local Bias & Pairwise RajuSA-Welch (FACETS 4.5.3)
 // ============================================================================
+
+// A fixed score correction can equal the sum of many small fractional weights.
+struct CompensatedScoreSum {
+  double value = 0.0;
+  double correction = 0.0;
+  void add(double x) {
+    double increment = x - correction;
+    double next = value + increment;
+    correction = (next - value) - increment;
+    value = next;
+  }
+};
 
 inline std::vector<FastFitOutput::LocalBiasCell> compute_local_bias_2way(
     const FastDesignSpec& spec,
@@ -1906,92 +1926,102 @@ inline std::vector<FastFitOutput::LocalBiasCell> compute_local_bias_2way(
     for (int lb = 0; lb < Lb; ++lb) {
       const auto& rows = cell_rows[static_cast<size_t>(la) * Lb + lb];
       if (rows.empty()) continue;
-      double obs_cnt = 0.0, obs_sum = 0.0, exp0_sum = 0.0, min_sum = 0.0, max_sum = 0.0;
-      for (int i : rows) {
-        double w = spec.weight[static_cast<size_t>(i)];
-        int p = spec.person[static_cast<size_t>(i)];
-        int sg = spec.step_group[static_cast<size_t>(i)];
-        int ag = s_min[static_cast<size_t>(sg)], bg = s_max[static_cast<size_t>(sg)];
-        double al = (alpha_obs_ptr && i < static_cast<int>(alpha_obs_ptr->size()))
-                        ? (*alpha_obs_ptr)[static_cast<size_t>(i)] : 1.0;
-        CatMoments cm = eval_gpcm_probs_and_moments(
-            theta[static_cast<size_t>(p)], base_off_i[static_cast<size_t>(i)], al, sform,
-            step_cum_mat.data() + static_cast<size_t>(sg) * C, C,
-            spec.score[static_cast<size_t>(i)], probs.data(), ag, bg);
-        obs_cnt += w;
-        obs_sum += w * spec.score[static_cast<size_t>(i)];
-        exp0_sum += w * cm.mean;
-        min_sum += w * ag;
-        max_sum += w * bg;
-      }
-      double delta = 0.0;
-      bool cell_extreme = (obs_sum <= min_sum + 1e-12 || obs_sum >= max_sum - 1e-12);
-      double target_sum = obs_sum;
-      if (cell_extreme) {
-        target_sum = (obs_sum <= min_sum + 1e-12) ? (min_sum + 0.3) : (max_sum - 0.3);
-      }
-      double info_fin = 0.0;
-      bool converged = false;
-      for (int iter = 0; iter < 40; ++iter) {
-        double e_sum = 0.0, v_sum = 0.0, deriv_sum = 0.0;
-        for (int i : rows) {
-          double w = spec.weight[static_cast<size_t>(i)];
-          int p = spec.person[static_cast<size_t>(i)];
-          int sg = spec.step_group[static_cast<size_t>(i)];
-          int ag = s_min[static_cast<size_t>(sg)], bg = s_max[static_cast<size_t>(sg)];
-          double al = (alpha_obs_ptr && i < static_cast<int>(alpha_obs_ptr->size()))
-                          ? (*alpha_obs_ptr)[static_cast<size_t>(i)] : 1.0;
-          CatMoments cm = eval_gpcm_probs_and_moments(
-              theta[static_cast<size_t>(p)], base_off_i[static_cast<size_t>(i)] + sign_ab * delta, al, sform,
-              step_cum_mat.data() + static_cast<size_t>(sg) * C, C,
-              spec.score[static_cast<size_t>(i)], probs.data(), ag, bg);
-          double eff_sc = (sform == 1) ? 1.0 : al;
-          e_sum += w * cm.mean;
-          v_sum += w * eff_sc * eff_sc * cm.var;
-          deriv_sum += w * eff_sc * (target_sum / obs_cnt - cm.mean);
-        }
-        (void)deriv_sum;
-        info_fin = v_sum;
-        double g = sign_ab * ((sform == 1 || !alpha_obs_ptr) ? (target_sum - e_sum) : ([&]() {
-          double acc = 0.0;
-          for (int i : rows) {
-            double w = spec.weight[static_cast<size_t>(i)];
-            int p = spec.person[static_cast<size_t>(i)];
-            int sg = spec.step_group[static_cast<size_t>(i)];
-            int ag = s_min[static_cast<size_t>(sg)], bg = s_max[static_cast<size_t>(sg)];
-            double al = (*alpha_obs_ptr)[static_cast<size_t>(i)];
-            CatMoments cm = eval_gpcm_probs_and_moments(
-                theta[static_cast<size_t>(p)], base_off_i[static_cast<size_t>(i)] + sign_ab * delta, al, sform,
-                step_cum_mat.data() + static_cast<size_t>(sg) * C, C,
-                spec.score[static_cast<size_t>(i)], probs.data(), ag, bg);
-            double yi_adj = cell_extreme ? (target_sum / obs_cnt) : static_cast<double>(spec.score[static_cast<size_t>(i)]);
-            acc += w * al * (yi_adj - cm.mean);
-          }
-          return acc;
-        })());
-        if (!std::isfinite(g) || !std::isfinite(v_sum) || v_sum <= 1e-12) break;
-        if (std::abs(g) < 1e-8) {
-          converged = true;
-          break;
-        }
-        double step = std::max(-1.5, std::min(1.5, g / v_sum));
-        delta += step;
-        if (std::abs(step) < 1e-9) {
-          converged = true;
-          break;
-        }
-      }
       FastFitOutput::LocalBiasCell cell;
       cell.level_a = la;
       cell.level_b = lb;
       cell.raw_obs_n = static_cast<int>(rows.size());
+      bool at_min = true, at_max = true;
+      CompensatedScoreSum count, observed, minimum, width, slope_sum, slope_min, slope_span;
+      double exp0_sum = 0.0;
+      std::vector<bool> allowed(C, false), seen(C, false), groups(spec.n_step_groups, false);
+      for (int i : rows) {
+        const double w = spec.weight[i];
+        const int sg = spec.step_group[i], ag = s_min[sg], bg = s_max[sg], y = spec.score[i];
+        const double al = alpha_obs_ptr ? (*alpha_obs_ptr)[i] : 1.0;
+        const double slope = (sform == 1) ? 1.0 : al;
+        CatMoments cm = eval_gpcm_probs_and_moments(
+            theta[spec.person[i]], base_off_i[i], al, sform, step_cum_mat.data() + static_cast<size_t>(sg) * C,
+            C, y, probs.data(), ag, bg);
+        count.add(w);
+        observed.add(w * y);
+        exp0_sum += w * cm.mean;
+        minimum.add(w * ag);
+        width.add(w * (bg - ag));
+        slope_sum.add(w * slope);
+        slope_min.add(w * slope * ag);
+        slope_span.add(w * slope * (bg - ag));
+        at_min = at_min && y == ag;
+        at_max = at_max && y == bg;
+        groups[sg] = true;
+        seen[y] = true;
+        for (int k = ag; k <= bg; ++k) allowed[k] = true;
+      }
+      for (int k = 0; k < C; ++k) if (allowed[k] && !seen[k]) cell.unused_categories.push_back(k);
+      for (int sg = 0; sg < spec.n_step_groups; ++sg) if (groups[sg]) cell.step_groups.push_back(sg);
+      const double obs_cnt = count.value, obs_sum = observed.value, span = width.value;
+      const bool extreme = at_min || at_max;
+      cell.endpoint = at_min && at_max ? "constant" : at_min ? "minimum" : at_max ? "maximum" : "none";
+      cell.adjustment = at_min && at_max ? 0.0 : at_min ? 0.3 : at_max ? -0.3 : 0.0;
+      const double target_sum = obs_sum + cell.adjustment;
+      const double origin = obs_cnt * spec.rating_min;
       cell.obs_count = obs_cnt;
-      cell.obs_score = obs_cnt * spec.rating_min + obs_sum;
-      cell.exp_score = obs_cnt * spec.rating_min + exp0_sum;
-      cell.bias_est = converged ? delta : kNaN;
-      cell.bias_se = (converged && info_fin > 1e-12) ? (1.0 / std::sqrt(info_fin)) : kNaN;
+      cell.obs_score = origin + obs_sum;
+      cell.exp_score = origin + exp0_sum;
+      cell.min_score = origin + minimum.value;
+      cell.max_score = origin + minimum.value + span;
+      cell.adjusted_score = origin + target_sum;
       cell.df = (obs_cnt > 1.0) ? (obs_cnt - 1.0) : kNaN;
-      cell.t_stat = std::isfinite(cell.bias_se) ? (cell.bias_est / cell.bias_se) : kNaN;
+
+      // Equality can round to either side (e.g. four weights of .025 on a 0..3 scale).
+      const double tol = 8.0 * std::numeric_limits<double>::epsilon();
+      bool attainable = !(at_min && at_max);
+      if (!attainable) {
+        cell.status = "constant_score_support";
+      } else if (extreme) {
+        const double adj = std::abs(cell.adjustment);
+        const double slope_target = slope_sum.value * (target_sum / obs_cnt);
+        const double slope_gap = slope_target - slope_min.value;
+        const double slope_tol = tol * std::max({std::abs(slope_min.value), std::abs(slope_target), slope_span.value});
+        if (span - adj <= tol * std::max(span, adj)) {
+          attainable = false;
+          cell.status = "adjusted_score_not_interior";
+        } else if (slope_gap <= slope_tol || slope_span.value - slope_gap <= slope_tol) {
+          attainable = false;
+          cell.status = "adjusted_slope_score_not_interior";
+        }
+      }
+      if (!attainable) {
+        out.push_back(cell);
+        continue;
+      }
+
+      double delta = 0.0;
+      for (int iter = 0; iter < 40; ++iter) {
+        double score = 0.0, info = 0.0;
+        for (int i : rows) {
+          const double w = spec.weight[i];
+          const int sg = spec.step_group[i];
+          const double al = alpha_obs_ptr ? (*alpha_obs_ptr)[i] : 1.0;
+          const double slope = (sform == 1) ? 1.0 : al;
+          CatMoments cm = eval_gpcm_probs_and_moments(
+              theta[spec.person[i]], base_off_i[i] + sign_ab * delta, al, sform,
+              step_cum_mat.data() + static_cast<size_t>(sg) * C, C,
+              spec.score[i], probs.data(), s_min[sg], s_max[sg]);
+          const double y = extreme ? target_sum / obs_cnt : spec.score[i];
+          score += w * slope * (y - cm.mean);
+          info += w * slope * slope * cm.var;
+        }
+        if (!std::isfinite(score) || !std::isfinite(info) || info <= 0.0) break;
+        const double step = sign_ab * score / info;
+        if (std::abs(step) < 1e-8) {
+          cell.status = "converged";
+          cell.bias_est = delta;
+          cell.bias_se = 1.0 / std::sqrt(info);
+          cell.t_stat = delta / cell.bias_se;
+          break;
+        }
+        delta += std::max(-1.5, std::min(1.5, step));
+      }
       out.push_back(cell);
     }
   }

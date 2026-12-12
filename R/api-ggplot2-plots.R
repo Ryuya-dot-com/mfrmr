@@ -330,8 +330,10 @@
 
 .mfrm_empty_mnsq_plot <- function(data, levels, statistics) {
   p <- ggplot2::ggplot(data) + ggplot2::theme_void()
-  attr(p, "mfrm_notes") <- paste("No elements have both a finite measure and a finite",
-    paste(statistics, collapse = " or "), "MnSq on the selected basis. Elements:", paste(unique(levels), collapse = ", "))
+  note <- paste("No elements have both a finite measure and a finite",
+                paste(statistics, collapse = " or "), "MnSq on the selected basis.")
+  message(note)
+  attr(p, "mfrm_notes") <- paste(note, "Elements:", paste(unique(levels), collapse = ", "))
   p
 }
 
@@ -340,47 +342,53 @@
                              fit_method = c("auto", "posterior", "plugin", "both"),
                              zstd_limit = NULL,
                              reference_bands = NULL,
-                             method_label = NULL) {
+                             method_label = NULL, ready = TRUE) {
   fit_statistic <- match.arg(fit_statistic)
   fit_method <- match.arg(fit_method)
   mnsq_range <- .mfrm_validate_mnsq_range(mnsq_range)
   ref_list <- .mfrm_normalize_ref_bands(reference_bands)
   if (!is.null(zstd_limit)) {
-    if (!is.numeric(zstd_limit) || is.factor(zstd_limit) || length(zstd_limit) != 1L ||
-        !is.finite(zstd_limit) || zstd_limit < 0) {
-      stop("`zstd_limit` must be a single finite nonnegative number.", call. = FALSE)
-    }
-    zstd_limit <- as.double(zstd_limit)
+    zstd_limit <- .mfrm_validate_zstd_limit(zstd_limit, joint = TRUE)
   }
   statistics <- if (fit_statistic == "both") c("Infit", "Outfit") else tools::toTitleCase(fit_statistic)
-
-  if (identical(fit_method, "both")) {
+  compare <- identical(fit_method, "both")
+  if (compare) {
     has_post <- "PostInfitMnSq" %in% names(facets_df) &&
       (identical(method_label, "MML") || any(is.finite(facets_df$PostInfitMnSq)))
     if (!has_post) {
       stop("`fit_method = 'both'` requires an MML calibration with posterior-integrated fit indices.", call. = FALSE)
     }
-    df_list <- lapply(statistics, function(statistic) {
-      v_plug <- facets_df[[paste0(statistic, "MnSq")]]
-      v_post <- facets_df[[paste0("Post", statistic, "MnSq")]]
-      keep <- is.finite(facets_df$Estimate) & (is.finite(v_plug) | is.finite(v_post))
-      sub_f <- facets_df[keep, , drop = FALSE]
-      sub_f$FitBasis <- NULL
-      rbind(
-        data.frame(sub_f, FitMnSq = v_post[keep], Statistic = rep(statistic, sum(keep)),
-                   FitBasis = rep("Posterior (TAM)", sum(keep)), stringsAsFactors = FALSE),
-        data.frame(sub_f, FitMnSq = v_plug[keep], Statistic = rep(statistic, sum(keep)),
-                   FitBasis = rep("Plug-in", sum(keep)), stringsAsFactors = FALSE)
-      )
-    })
-    df <- do.call(rbind, df_list)
-    df <- df[is.finite(df$FitMnSq), , drop = FALSE]
-    if (!nrow(df)) return(.mfrm_empty_mnsq_plot(df, facets_df$Level, statistics))
-    se_use <- if ("RealSE" %in% names(df)) df$RealSE else df$ModelSE
-    df$Low <- df$Estimate - 1.96 * se_use
-    df$High <- df$Estimate + 1.96 * se_use
+  }
+  methods <- if (compare) c("posterior", "plugin") else .mfrm_resolve_fit_method(facets_df, method_label, fit_method)
+  parts <- list()
+  omitted <- character()
+  for (statistic in statistics) for (basis in methods) {
+    prefix <- if (basis == "posterior") "Post" else ""
+    measure <- paste0(prefix, statistic)
+    values <- facets_df[[paste0(measure, "MnSq")]] %||% rep(NA_real_, nrow(facets_df))
+    z <- facets_df[[paste0(measure, "ZSTD")]] %||% rep(NA_real_, nrow(facets_df))
+    keep <- is.finite(facets_df$Estimate) & is.finite(values)
+    part <- as.data.frame(facets_df[keep, , drop = FALSE])
+    part$FitMnSq <- values[keep]
+    part$FitZSTD <- z[keep]
+    part$Statistic <- rep(statistic, sum(keep))
+    part$FitBasis <- rep(basis, sum(keep))
+    parts[[length(parts) + 1L]] <- part
+    if (!all(keep)) omitted <- c(omitted, sprintf(
+      "%s (%s): %d of %d elements have a finite measure and MnSq.",
+      statistic, basis, sum(keep), length(keep)))
+  }
+  df <- do.call(rbind, parts)
+  if (!nrow(df)) return(.mfrm_empty_mnsq_plot(df, facets_df$Level, statistics))
+  if (fit_statistic == "both") df$Statistic <- factor(df$Statistic, levels = statistics)
+  se_use <- df$RealSE %||% df$ModelSE
+  se_use[!ready | !is.finite(se_use) | se_use < 0] <- NA_real_
+  df$Low <- df$Estimate - 1.96 * se_use
+  df$High <- df$Estimate + 1.96 * se_use
+
+  if (compare) {
     basis_lvls <- c("Posterior (TAM)", "Plug-in")
-    df$FitBasis <- factor(df$FitBasis, levels = basis_lvls)
+    df$FitBasis <- factor(df$FitBasis, levels = methods, labels = basis_lvls)
     cols <- stats::setNames(.mfrm_cvd_palette(2L, palette), basis_lvls)
     shapes <- stats::setNames(c(16L, 17L), basis_lvls)
     ltypes <- stats::setNames(c("solid", "dashed"), basis_lvls)
@@ -404,6 +412,7 @@
       p <- p + ggplot2::geom_vline(xintercept = rb, linetype = "dotdash", colour = "#888888", linewidth = 0.35)
     }
     if (!is.null(seg_df) && nrow(seg_df) > 0L) {
+      if (fit_statistic == "both") seg_df$Statistic <- factor(seg_df$Statistic, levels = statistics)
       p <- p + ggplot2::geom_segment(
         data = seg_df,
         ggplot2::aes(x = .data$X0, xend = .data$X1, y = .data$Estimate, yend = .data$Estimate),
@@ -424,14 +433,15 @@
         nudge_y = 0.04 * if (nrow(df)) max(diff(range(df$Estimate)), 0.5) else 0.5,
         size = 2.9, colour = "#222222", check_overlap = TRUE
       ) +
-      ggplot2::scale_colour_manual(values = cols, drop = FALSE, name = "Fit Basis") +
-      ggplot2::scale_shape_manual(values = shapes, drop = FALSE, name = "Fit Basis") +
-      ggplot2::scale_linetype_manual(values = ltypes, drop = FALSE, name = "Fit Basis") +
-      ggplot2::labs(x = if (length(statistics) == 1L) paste(statistics, "Mean-Square (MnSq)") else "Mean-Square (MnSq)",
+      ggplot2::scale_colour_manual(values = cols, drop = FALSE) +
+      ggplot2::scale_shape_manual(values = shapes, drop = FALSE) +
+      ggplot2::scale_linetype_manual(values = ltypes, drop = FALSE) +
+      ggplot2::labs(colour = "Fit Basis", shape = "Fit Basis", linetype = "Fit Basis",
+                    x = if (length(statistics) == 1L) paste(statistics, "Mean-Square (MnSq)") else "Mean-Square (MnSq)",
                     y = "Measure (Logits)") +
       .mfrm_gg_theme(base_size = base_size)
     if (fit_statistic == "both" && nrow(df)) {
-      p <- p + ggplot2::facet_grid(Facet ~ Statistic)
+      p <- p + ggplot2::facet_grid(Facet ~ Statistic, drop = FALSE)
     } else if (length(unique(df$Facet)) > 1L) {
       p <- p + ggplot2::facet_wrap(~ Facet)
     }
@@ -442,29 +452,20 @@
     attr(p, "mfrm_notes") <- c(
       sprintf("Dashed vertical lines mark primary MnSq bounds [%.2f, %.2f].", mnsq_range[1L], mnsq_range[2L]),
       ref_note,
-      "Horizontal segments connect each element's point-estimate plug-in MnSq and MML posterior-integrated (TAM) MnSq."
+      omitted,
+      "Segments connect plug-in and posterior MnSq only where both are available. Symbols identify the calculation method."
     )
     return(p)
   }
 
-  fm <- .mfrm_resolve_fit_method(facets_df, method_label, fit_method)
-  use_post <- identical(fm, "posterior")
-  df <- do.call(rbind, lapply(statistics, function(statistic) {
-    m_col <- paste0(if (use_post) "Post" else "", statistic, "MnSq")
-    z_col <- paste0(if (use_post) "Post" else "", statistic, "ZSTD")
-    vals <- facets_df[[m_col]]
-    zvals <- if (z_col %in% names(facets_df)) facets_df[[z_col]] else rep(NA_real_, nrow(facets_df))
-    keep <- is.finite(facets_df$Estimate) & is.finite(vals)
-    data.frame(facets_df[keep, , drop = FALSE],
-               FitMnSq = vals[keep], FitZSTD = zvals[keep], Statistic = rep(statistic, sum(keep)))
-  }))
-  if (!nrow(df)) return(.mfrm_empty_mnsq_plot(df, facets_df$Level, statistics))
-  df$FitBasis <- fm
-  se_use <- if ("RealSE" %in% names(df)) df$RealSE else df$ModelSE
-  df$Low <- df$Estimate - 1.96 * se_use
-  df$High <- df$Estimate + 1.96 * se_use
-
-  if (is.null(zstd_limit)) {
+  use_post <- identical(methods, "posterior")
+  if (!ready) {
+    bands <- "Review required"
+    df$FitBand <- bands
+    shapes <- 4L
+    ltypes <- "solid"
+    leg_title <- "Calibration"
+  } else if (is.null(zstd_limit)) {
     df$FitBand <- ifelse(
       df$FitMnSq > mnsq_range[2L], "Above Upper Bound (MnSq > Upper)",
       ifelse(df$FitMnSq < mnsq_range[1L], "Below Lower Bound (MnSq < Lower)", "Within Bounds")
@@ -526,13 +527,14 @@
       nudge_y = 0.04 * if (nrow(df)) max(diff(range(df$Estimate)), 0.5) else 0.5,
       size = 2.9, colour = "#222222", check_overlap = TRUE
     ) +
-    ggplot2::scale_colour_manual(values = cols, drop = FALSE, name = leg_title) +
-    ggplot2::scale_shape_manual(values = shapes, drop = FALSE, name = leg_title) +
-    ggplot2::scale_linetype_manual(values = ltypes, drop = FALSE, name = leg_title) +
-    ggplot2::labs(x = x_lbl, y = "Measure (Logits)") +
+    ggplot2::scale_colour_manual(values = cols, drop = FALSE) +
+    ggplot2::scale_shape_manual(values = shapes, drop = FALSE) +
+    ggplot2::scale_linetype_manual(values = ltypes, drop = FALSE) +
+    ggplot2::labs(colour = leg_title, shape = leg_title, linetype = leg_title,
+                  x = x_lbl, y = "Measure (Logits)") +
     .mfrm_gg_theme(base_size = base_size)
   if (fit_statistic == "both" && nrow(df)) {
-    p <- p + ggplot2::facet_grid(Facet ~ Statistic)
+    p <- p + ggplot2::facet_grid(Facet ~ Statistic, drop = FALSE)
   } else if (length(unique(df$Facet)) > 1L) {
     p <- p + ggplot2::facet_wrap(~ Facet)
   }
@@ -540,12 +542,14 @@
     paste("Dot-dash lines mark secondary reference bounds:",
           paste(vapply(ref_list, function(r) sprintf("[%.2f, %.2f]", r[1L], r[2L]), character(1)), collapse = ", "))
   }
-  z_note <- if (is.null(zstd_limit)) {
+  z_note <- if (!ready) {
+    "Point estimates are descriptive. Review calibration before screening."
+  } else if (is.null(zstd_limit)) {
     "Pathway bands classify by MnSq bounds alone; pass `zstd_limit = 2.0` (or use `plot(wf, type = 'raters')`) to apply the joint MnSq + ZSTD workflow rule."
   } else {
     sprintf("Joint screening rule requires MnSq outside [%.2f, %.2f] and |ZSTD| >= %.1f.", mnsq_range[1L], mnsq_range[2L], zstd_limit)
   }
-  z_na_note <- if (!is.null(zstd_limit) && any(!is.finite(df$FitZSTD))) {
+  z_na_note <- if (ready && !is.null(zstd_limit) && any(!is.finite(df$FitZSTD))) {
     "Elements with unavailable ZSTD (NA) outside MnSq bounds are marked 'Outside MnSq (ZSTD Unavailable)' rather than satisfying the joint MnSq + ZSTD rule."
   }
   attr(p, "mfrm_notes") <- c(
@@ -553,6 +557,7 @@
     ref_note,
     z_note,
     z_na_note,
+    omitted,
     "Error bars show normal 95% Real-SE intervals (plug-in Infit basis) when available."
   )
   p
@@ -569,7 +574,7 @@
     complete <- readiness$ready & all_finite
     for (j in seq_len(nrow(bounds))) {
       limits <- bounds[j, ]
-      statuses <- lapply(values, .mfrm_mnsq_status, bounds = limits, ready = readiness$ready)
+      statuses <- lapply(values, .mfrm_fit_status, bounds = limits, ready = readiness$ready)
       either_is <- function(status) Reduce(`|`, lapply(statuses, `==`, status))
       below <- either_is("below")
       above <- either_is("above")
@@ -595,13 +600,14 @@
   p <- ggplot2::ggplot(tab, ggplot2::aes(.data$Range, .data$FlaggedCount,
     colour = .data$RuleDirection, shape = .data$RuleDirection)) +
     ggplot2::geom_point(position = ggplot2::position_dodge(width = .35), size = 2.5, na.rm = TRUE) +
-    ggplot2::scale_colour_manual(values = .mfrm_cvd_palette(2L, palette), name = NULL) +
-    ggplot2::scale_shape_manual(values = c(17L, 16L), name = NULL) +
+    ggplot2::scale_colour_manual(values = .mfrm_cvd_palette(2L, palette)) +
+    ggplot2::scale_shape_manual(values = c(17L, 16L)) +
     ggplot2::scale_y_continuous(breaks = function(limits) {
       ticks <- pretty(limits)
       ticks[ticks >= 0 & ticks == floor(ticks)]
     }) +
-    ggplot2::labs(x = "MnSq screening range", y = "Flagged elements") + ggplot2::theme_bw(base_size)
+    ggplot2::labs(colour = NULL, shape = NULL,
+                  x = "MnSq screening range", y = "Flagged elements") + ggplot2::theme_bw(base_size)
   if (all(is.na(tab$FlaggedCount))) {
     p <- p + ggplot2::annotate("text", x = 1, y = 0, label = "No evaluable MnSq", hjust = 0)
   }
@@ -629,11 +635,7 @@
   }
   fit_statistic <- match.arg(fit_statistic %||% "infit", c("infit", "outfit"))
   half_widths <- half_widths %||% seq(.15, .55, by = .01)
-  zstd_limit <- zstd_limit %||% 2
-  if (!is.numeric(zstd_limit) || is.factor(zstd_limit) || length(zstd_limit) != 1L ||
-      !is.finite(zstd_limit) || zstd_limit < 0) {
-    stop("`zstd_limit` must be a single finite nonnegative number.", call. = FALSE)
-  }
+  zstd_limit <- .mfrm_validate_zstd_limit(zstd_limit %||% 2, joint = TRUE)
   if (!is.numeric(half_widths) || is.factor(half_widths) || length(half_widths) < 2L ||
       any(!is.finite(half_widths)) || any(half_widths <= 0 | half_widths >= 1)) {
     stop("`half_widths` must be finite numbers strictly between 0 and 1 (for symmetric bounds `[1 - d, 1 + d]`).",
@@ -723,14 +725,15 @@
     )
   }
   p <- p +
-    ggplot2::scale_colour_manual(values = cols, drop = FALSE, name = "Screening Rule") +
-    ggplot2::scale_linetype_manual(values = ltypes, drop = FALSE, name = "Screening Rule") +
-    ggplot2::scale_shape_manual(values = shapes, drop = FALSE, name = "Screening Rule") +
+    ggplot2::scale_colour_manual(values = cols, drop = FALSE) +
+    ggplot2::scale_linetype_manual(values = ltypes, drop = FALSE) +
+    ggplot2::scale_shape_manual(values = shapes, drop = FALSE) +
     ggplot2::scale_y_continuous(
       limits = if (!has_counts) c(0, 1),
       breaks = if (has_counts) function(lim) unique(floor(pretty(c(0, max(1, lim[2L])))))
     ) +
     ggplot2::labs(
+      colour = "Screening Rule", shape = "Screening Rule", linetype = "Screening Rule",
       x = sprintf("Symmetric %s MnSq Half-Width d around 1.00 (Bounds [1 - d, 1 + d])", stat_nm),
       y = "Flagged Element Count"
     ) +
@@ -815,10 +818,11 @@
   }
   p <- p +
     ggplot2::facet_wrap(~ Panel, ncol = 1L, scales = "free_y") +
-    ggplot2::scale_colour_manual(values = cols, drop = FALSE, name = "Decision Metric") +
-    ggplot2::scale_linetype_manual(values = ltypes, drop = FALSE, name = "Decision Metric") +
-    ggplot2::scale_shape_manual(values = shapes, drop = FALSE, name = "Decision Metric") +
-    ggplot2::labs(x = "Candidate Fair(M) Cutoff (Rubric Scale)", y = "Percentage / Examinee Count") +
+    ggplot2::scale_colour_manual(values = cols, drop = FALSE) +
+    ggplot2::scale_linetype_manual(values = ltypes, drop = FALSE) +
+    ggplot2::scale_shape_manual(values = shapes, drop = FALSE) +
+    ggplot2::labs(colour = "Decision Metric", shape = "Decision Metric", linetype = "Decision Metric",
+                  x = "Candidate Fair(M) Cutoff (Rubric Scale)", y = "Percentage / Examinee Count") +
     .mfrm_gg_theme(base_size = base_size)
 
   attr(p, "cut_table") <- dec
@@ -896,11 +900,12 @@
       ggplot2::aes(xintercept = .data$Estimate),
       linetype = "dotted", colour = "#666666", linewidth = 0.4
     ) +
-    ggplot2::scale_colour_manual(values = cols, name = "Category") +
-    ggplot2::scale_linetype_manual(values = ltypes, name = "Category") +
-    ggplot2::scale_shape_manual(values = shapes, name = "Category") +
+    ggplot2::scale_colour_manual(values = cols) +
+    ggplot2::scale_linetype_manual(values = ltypes) +
+    ggplot2::scale_shape_manual(values = shapes) +
     ggplot2::scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, by = 0.25)) +
-    ggplot2::labs(x = "Latent Measure Relative to Element Location (Logits)",
+    ggplot2::labs(colour = "Category", shape = "Category", linetype = "Category",
+                  x = "Latent Measure Relative to Element Location (Logits)",
                   y = "Category Response Probability") +
     .mfrm_gg_theme(base_size = base_size)
   if (n_sg > 1L) p <- p + ggplot2::facet_wrap(~ ScaleGroup)
@@ -922,9 +927,10 @@
     ggplot2::geom_vline(xintercept = 1.50, linetype = "dashed", colour = "#666666", linewidth = 0.45) +
     ggplot2::geom_hline(yintercept = c(-1, 1) * stats::qnorm(.975), linetype = "dotdash", colour = "#666666", linewidth = 0.45) +
     ggplot2::geom_point(ggplot2::aes(colour = .data$Status, shape = .data$Status), size = 2.6, alpha = 0.9) +
-    ggplot2::scale_colour_manual(values = cols, drop = FALSE, name = "Person Fit") +
-    ggplot2::scale_shape_manual(values = shapes, drop = FALSE, name = "Person Fit") +
-    ggplot2::labs(x = "Person Outfit Mean-Square (MnSq)", y = "Reported person-fit index (lz* or lz)") +
+    ggplot2::scale_colour_manual(values = cols, drop = FALSE) +
+    ggplot2::scale_shape_manual(values = shapes, drop = FALSE) +
+    ggplot2::labs(colour = "Person Fit", shape = "Person Fit",
+                  x = "Person Outfit Mean-Square (MnSq)", y = "Reported person-fit index (lz* or lz)") +
     .mfrm_gg_theme(base_size = base_size)
   attr(p, "mfrm_notes") <- c(
     "Uses the same ReportIndex, ReportValue and two-sided normal-reference flags as summary(compute_person_fit_indices(fit)).",
@@ -959,9 +965,10 @@
     ) +
     ggplot2::geom_abline(intercept = 0.0, slope = 1.0, linetype = "dashed", colour = "#555555", linewidth = 0.45) +
     ggplot2::geom_point(ggplot2::aes(colour = .data$Band, shape = .data$Band), size = 1.9, alpha = 0.85) +
-    ggplot2::scale_colour_manual(values = cols, drop = FALSE, name = "Residual Tail") +
-    ggplot2::scale_shape_manual(values = shapes, drop = FALSE, name = "Residual Tail") +
-    ggplot2::labs(x = "Theoretical Standard Normal Quantiles", y = "Standardized Response Residuals (z)") +
+    ggplot2::scale_colour_manual(values = cols, drop = FALSE) +
+    ggplot2::scale_shape_manual(values = shapes, drop = FALSE) +
+    ggplot2::labs(colour = "Residual Tail", shape = "Residual Tail",
+                  x = "Theoretical Standard Normal Quantiles", y = "Standardized Response Residuals (z)") +
     .mfrm_gg_theme(base_size = base_size)
   attr(p, "mfrm_notes") <- "Dotted band shows pointwise 95% normal order-statistic reference envelope; colour and shape distinguish |z| >= 2.0."
   p
@@ -992,10 +999,11 @@
       orientation = "y", width = 0.0, linewidth = 0.6
     ) +
     ggplot2::geom_point(ggplot2::aes(colour = .data$Band, shape = .data$Band), size = 2.8) +
-    ggplot2::scale_colour_manual(values = cols, drop = FALSE, name = "Discrimination") +
-    ggplot2::scale_shape_manual(values = shapes, drop = FALSE, name = "Discrimination") +
-    ggplot2::scale_linetype_manual(values = ltypes, drop = FALSE, name = "Discrimination") +
-    ggplot2::labs(x = "Discrimination Parameter Alpha (95% Model-SE CI)", y = NULL) +
+    ggplot2::scale_colour_manual(values = cols, drop = FALSE) +
+    ggplot2::scale_shape_manual(values = shapes, drop = FALSE) +
+    ggplot2::scale_linetype_manual(values = ltypes, drop = FALSE) +
+    ggplot2::labs(colour = "Discrimination", shape = "Discrimination", linetype = "Discrimination",
+                  x = "Discrimination Parameter Alpha (95% Model-SE CI)", y = NULL) +
     .mfrm_gg_theme(base_size = base_size)
   if (length(unique(df$Facet)) > 1L) p <- p + ggplot2::facet_wrap(~ Facet, scales = "free_y")
   attr(p, "mfrm_notes") <- "Reference line at alpha = 1.0 denotes equal-slope Rasch discrimination; colour, shape, and linetype encode discrimination band."
@@ -1004,21 +1012,24 @@
 
 .mfrm_gg_qc <- function(fit_obj, palette = "okabe_ito", base_size = 11) {
   fc <- fit_obj$facets[is.finite(fit_obj$facets$InfitMnSq), , drop = FALSE]
-  pt <- fit_obj$person[is.finite(fit_obj$person$InfitMnSq), , drop = FALSE]
+  pt <- fit_obj$person
+  pt <- pt[is.finite(pt$Estimate) & is.finite(pt$OutfitMnSq), , drop = FALSE]
   st <- fit_obj$steps[is.finite(fit_obj$steps$Estimate), , drop = FALSE]
   zr <- stats::residuals(fit_obj, type = "pearson")
   zr <- zr[is.finite(zr)]
 
+  panels <- c("1. Facet Infit MnSq", "2. Person Outfit MnSq",
+              "3. Step Thresholds (Logits)", "4. Residual Q-Q")
   lvls <- c("Within Reference", "Flagged")
   d1 <- data.frame(
-    Panel = "1. Facet Infit MnSq",
+    Panel = rep(panels[1L], nrow(fc)),
     X = seq_len(nrow(fc)),
     Y = fc$InfitMnSq,
     Status = ifelse(fc$InfitMnSq < 0.70 | fc$InfitMnSq > 1.30, "Flagged", "Within Reference"),
     stringsAsFactors = FALSE
   )
   d2 <- data.frame(
-    Panel = "2. Person Outfit MnSq",
+    Panel = rep(panels[2L], nrow(pt)),
     X = pt$Estimate,
     Y = pt$OutfitMnSq,
     Status = ifelse(pt$OutfitMnSq > 1.50, "Flagged", "Within Reference"),
@@ -1029,7 +1040,7 @@
       if (length(v) < 2L) FALSE else c(FALSE, diff(v) < 0)
     })
     data.frame(
-      Panel = "3. Step Thresholds (Logits)",
+      Panel = panels[3L],
       X = seq_len(nrow(st)),
       Y = st$Estimate,
       Status = ifelse(dis_vec > 0, "Flagged", "Within Reference"),
@@ -1040,7 +1051,7 @@
   }
   pp <- (seq_along(zr) - 0.5) / max(1L, length(zr))
   d4 <- data.frame(
-    Panel = "4. Residual Q-Q",
+    Panel = rep(panels[4L], length(zr)),
     X = stats::qnorm(pp),
     Y = sort(zr),
     Status = ifelse(abs(sort(zr)) >= 2.0, "Flagged", "Within Reference"),
@@ -1048,18 +1059,23 @@
   )
   all_qc <- rbind(d1, d2, d3, d4)
   all_qc$Status <- factor(all_qc$Status, levels = lvls)
-  all_qc$Panel <- factor(all_qc$Panel, levels = unique(all_qc$Panel))
+  all_qc$Panel <- factor(all_qc$Panel, levels = panels)
   cols <- stats::setNames(.mfrm_cvd_palette(2L, palette), lvls)
   shapes <- stats::setNames(c(16L, 17L), lvls)
 
   p <- ggplot2::ggplot(all_qc, ggplot2::aes(x = .data$X, y = .data$Y)) +
     ggplot2::geom_point(ggplot2::aes(colour = .data$Status, shape = .data$Status), size = 2.0, alpha = 0.85) +
-    ggplot2::facet_wrap(~ Panel, scales = "free") +
-    ggplot2::scale_colour_manual(values = cols, drop = FALSE, name = "QC Screening") +
-    ggplot2::scale_shape_manual(values = shapes, drop = FALSE, name = "QC Screening") +
-    ggplot2::labs(x = "Index / Latent Scale / Quantile", y = "Diagnostic Statistic") +
+    ggplot2::facet_wrap(~ Panel, scales = "free", drop = FALSE) +
+    ggplot2::scale_colour_manual(values = cols, drop = FALSE) +
+    ggplot2::scale_shape_manual(values = shapes, drop = FALSE) +
+    ggplot2::labs(colour = "QC Screening", shape = "QC Screening",
+                  x = "Index / Latent Scale / Quantile", y = "Diagnostic Statistic") +
     .mfrm_gg_theme(base_size = base_size)
-  attr(p, "mfrm_notes") <- "Four-panel quality-control summary; screening status is encoded by colour and point shape."
+  attr(p, "mfrm_notes") <- c(
+    "Four-panel quality-control summary; screening status is encoded by colour and point shape.",
+    sprintf("Finite Infit: %d of %d facet levels. Finite ability and Outfit: %d of %d persons.",
+            nrow(fc), nrow(fit_obj$facets), nrow(pt), nrow(fit_obj$person))
+  )
   p
 }
 
@@ -1095,9 +1111,9 @@
 }
 
 #' @param interactive Return a Plotly widget for a Wright map, category curves, rater/pathway or fit-sensitivity plot.
-#' @param fit_statistic Mean-square statistic displayed on the pathway plot.
+#' @param fit_statistic Mean-square statistic displayed on pathway and rater plots.
 #'   Use `"both"` to display Infit and Outfit in separate panels.
-#' @param show_notes Logical; if `TRUE`, renders `attr(p, "mfrm_notes")` directly as a figure caption.
+#' @param show_notes Logical; if `TRUE`, displays `attr(p, "mfrm_notes")` as a caption or below a Plotly widget.
 #' @return A ggplot or, with `interactive = TRUE`, a Plotly widget with interpretation notes in `attr(p, "mfrm_notes")`.
 #' @export
 plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_curves", "persons", "raters",
@@ -1112,7 +1128,7 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
             stop("Interactive plots support: ", paste(.mfrm_interactive_types, collapse = ", "), ".", call. = FALSE)
         p <- if (missing(fit_statistic)) plot.mfrm_fit(x, type, palette, facet, base_size, ...) else
             plot.mfrm_fit(x, type, palette, facet, base_size, ..., fit_statistic = fit_statistic)
-        return(.mfrm_plotly(p, type))
+        return(.mfrm_plotly(p, type, show_notes = show_notes))
     }
     dots <- list(...)
     interval_ready <- TRUE
@@ -1148,7 +1164,7 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
             dots$fair_average %||% TRUE, dots$reference_plan)))
     }
     if (type %in% c("pathway", "raters")) {
-        fc <- x$facets
+        fc <- .mfrm_report_facet_locations(x$facets, .mfrm_fixed_facet_rows(x$encoding, x$facets))
         if ("MLEEstimate" %in% names(fc)) {
             fc$ModelSE <- fc$RealSE <- NA_real_
             if (interval_ready)
@@ -1171,7 +1187,7 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
             fit_method = dots$fit_method %||% "auto",
             zstd_limit = dots$zstd_limit,
             reference_bands = dots$reference_bands,
-            method_label = x$method
+            method_label = x$method, ready = interval_ready
         )))
     }
     if (identical(type, "fit_sensitivity")) {
@@ -1229,25 +1245,38 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         return(with_plot_notes(.mfrm_gg_qc(x, palette = palette, base_size = base_size)))
     }
     pt <- x$person[is.finite(x$person$Estimate) & is.finite(x$person$FairM), , drop = FALSE]
-    pt$Low <- pt$Estimate - 1.96 * pt$RealSE
-    pt$High <- pt$Estimate + 1.96 * pt$RealSE
-    pt$Band <- factor(ifelse(is.finite(pt$InfitMnSq) & pt$InfitMnSq > 1.3, "Infit MnSq > 1.30", "Infit MnSq <= 1.30"),
-        levels = c("Infit MnSq <= 1.30", "Infit MnSq > 1.30"))
-    cols <- stats::setNames(.mfrm_cvd_palette(2L, palette), levels(pt$Band))
-    p <- ggplot2::ggplot(pt, ggplot2::aes(x = .data$Estimate, y = .data$FairM)) + ggplot2::geom_errorbar(ggplot2::aes(xmin = .data$Low,
-        xmax = .data$High, colour = .data$Band, linetype = .data$Band), orientation = "y", width = 0, alpha = 0.65,
-        linewidth = 0.45) + ggplot2::geom_point(ggplot2::aes(colour = .data$Band, shape = .data$Band), size = 2.3) +
-        ggplot2::scale_colour_manual(values = cols, drop = FALSE, name = "Person Fit") + ggplot2::scale_shape_manual(values = c(`Infit MnSq <= 1.30` = 16L,
-        `Infit MnSq > 1.30` = 17L), drop = FALSE, name = "Person Fit") + ggplot2::scale_linetype_manual(values = c(`Infit MnSq <= 1.30` = "solid",
-        `Infit MnSq > 1.30` = "dashed"), drop = FALSE, name = "Person Fit") + ggplot2::labs(x = "Person Ability (Logits; 95% Real-SE CI)",
-        y = "Fair Average Score Fair(M)") + .mfrm_gg_theme(base_size = base_size)
+    missing_se <- !is.finite(pt$RealSE) | pt$RealSE < 0
+    margin <- ifelse(missing_se, NA_real_, 1.96 * pt$RealSE)
+    pt$Low <- pt$Estimate - margin
+    pt$High <- pt$Estimate + margin
+    bands <- c("Infit MnSq <= 1.30", "Infit MnSq > 1.30")
+    missing_infit <- !is.finite(pt$InfitMnSq)
+    if (any(missing_infit)) bands <- c(bands, "Infit unavailable")
+    pt$Band <- factor(ifelse(missing_infit, "Infit unavailable",
+                             ifelse(pt$InfitMnSq > 1.30, bands[2L], bands[1L])), levels = bands)
+    cols <- stats::setNames(.mfrm_cvd_palette(length(bands), palette), bands)
+    p <- ggplot2::ggplot(pt, ggplot2::aes(x = .data$Estimate, y = .data$FairM, colour = .data$Band)) +
+        ggplot2::geom_errorbar(ggplot2::aes(xmin = .data$Low, xmax = .data$High, linetype = .data$Band),
+                               orientation = "y", width = 0, alpha = 0.65, linewidth = 0.45, na.rm = TRUE) +
+        ggplot2::geom_point(ggplot2::aes(shape = .data$Band), size = 2.3) +
+        ggplot2::scale_colour_manual(values = cols, drop = FALSE) +
+        ggplot2::scale_shape_manual(values = c(16L, 17L, 4L), drop = FALSE) +
+        ggplot2::scale_linetype_manual(values = c("solid", "dashed", "dotted"), drop = FALSE) +
+        ggplot2::labs(colour = "Person Fit", shape = "Person Fit", linetype = "Person Fit",
+                      x = if (all(missing_se)) "Person Ability (Logits)" else "Person Ability (Logits; 95% Real-SE CI)",
+                      y = "Fair Average Score Fair(M)") +
+        .mfrm_gg_theme(base_size = base_size)
     if (!is.null(dots$cut_scores) && any(is.finite(dots$cut_scores))) {
         p <- p + ggplot2::geom_hline(
             yintercept = as.double(dots$cut_scores[is.finite(dots$cut_scores)]),
             linetype = "dashed", colour = "#555555", linewidth = 0.45
         )
     }
-    attr(p, "mfrm_notes") <- "Person fit status is encoded via colour, point shape, and interval linetype."
+    attr(p, "mfrm_notes") <- c(
+        "Person fit status is encoded via colour, point shape, and interval linetype.",
+        if (any(missing_infit)) sprintf("Infit unavailable for %d of %d plotted persons.", sum(missing_infit), nrow(pt)),
+        if (any(missing_se)) sprintf("Real-SE intervals unavailable for %d of %d plotted persons.", sum(missing_se), nrow(pt))
+    )
     with_plot_notes(p)
 }
 
@@ -1271,6 +1300,7 @@ plot.mfrm_diagnostics <- function(x,
     if (!is.null(result$error)) stop(result$error, call. = FALSE)
     loadings <- as.matrix(result$pca$loadings)
     d <- data.frame(Level = rownames(loadings), Loading = loadings[, 1L])
+    if (!is.null(result$pca$contribution)) d$Contribution <- result$pca$contribution[, 1L]
     d$Level <- stats::reorder(d$Level, d$Loading)
     p <- ggplot2::ggplot(d, ggplot2::aes(x = .data$Loading, y = .data$Level)) +
       ggplot2::geom_vline(xintercept = 0, color = "grey65") +
@@ -1278,13 +1308,26 @@ plot.mfrm_diagnostics <- function(x,
       ggplot2::labs(x = "Loading on first residual contrast", y = facet) +
       .mfrm_gg_theme(base_size = base_size)
     readiness <- .mfrm_readiness(x$fit)
+    review <- NULL
     if (!isTRUE(readiness$ready)) {
-      p <- p + ggplot2::labs(subtitle = paste("Fit requires review:", paste(readiness$reason_codes, collapse = ", ")))
+      review <- paste("Fit requires review:", paste(readiness$reason_codes, collapse = ", "))
+      message(review)
+    }
+    eigenvalue <- sprintf("First contrast eigenvalue: %.3f.", result$pca$values[1L])
+    ref <- x$pca_reference$summary
+    if (NROW(ref)) {
+      row <- ref[ref$Facet == (facet %||% ""), , drop = FALSE]
+      if (nrow(row) == 1L && is.finite(row$Upper95)) {
+        eigenvalue <- sprintf(
+          "First contrast eigenvalue: %.3f. 95%% reference limit: %.3f (%d/%d usable refits).",
+          row$Eigenvalue, row$Upper95, row$Usable, row$Attempted)
+      }
     }
     overlap <- crossprod(is.finite(as.matrix(result$residual_matrix)) * 1L)
     attr(p, "mfrm_notes") <- c(
-      sprintf("First contrast eigenvalue: %.2f. Pairwise shared persons: %d\u2013%d.",
-              result$pca$values[1L], min(overlap[upper.tri(overlap)]), max(overlap[upper.tri(overlap)])),
+      review, eigenvalue,
+      sprintf("Pairwise shared persons: %d\u2013%d.",
+              min(overlap[upper.tri(overlap)]), max(overlap[upper.tri(overlap)])),
       "Exploratory PCA of averaged standardized residuals. Contrast signs are arbitrary.",
       result$warning
     )
@@ -1323,7 +1366,7 @@ plot.mfrm_diagnostics <- function(x,
     fit_method = dots$fit_method %||% x$fit_method %||% "auto",
     zstd_limit = dots$zstd_limit,
     reference_bands = dots$reference_bands,
-    method_label = x$fit$method
+    method_label = x$fit$method, ready = readiness$ready
   )
   if (!readiness$ready) attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes"),
     paste("Intervals unavailable:", paste(readiness$reason_codes, collapse = "; ")))
@@ -1355,10 +1398,11 @@ plot.mfrm_diagnostics <- function(x,
         linewidth = 0.8
       ) +
       ggplot2::geom_point(ggplot2::aes(colour = .data$Role, shape = .data$Role), size = 3.0) +
-      ggplot2::scale_colour_manual(values = cols, drop = FALSE, name = "Variance Role") +
-      ggplot2::scale_shape_manual(values = c(16L, 17L), drop = FALSE, name = "Variance Role") +
-      ggplot2::scale_linetype_manual(values = c("solid", "dashed"), drop = FALSE, name = "Variance Role") +
-      ggplot2::labs(x = "Percentage of Total Variance (%)", y = NULL) +
+      ggplot2::scale_colour_manual(values = cols, drop = FALSE) +
+      ggplot2::scale_shape_manual(values = c(16L, 17L), drop = FALSE) +
+      ggplot2::scale_linetype_manual(values = c("solid", "dashed"), drop = FALSE) +
+      ggplot2::labs(colour = "Variance Role", shape = "Variance Role", linetype = "Variance Role",
+                    x = "Percentage of Total Variance (%)", y = NULL) +
       .mfrm_gg_theme(base_size = base_size)
     attr(p, "mfrm_notes") <- "G-Study variance components estimated via Henderson Method 1 (urGENOVA)."
     return(p)
@@ -1392,11 +1436,12 @@ plot.mfrm_diagnostics <- function(x,
     ggplot2::geom_hline(yintercept = 0.80, linetype = "dotted", colour = "#666666", linewidth = 0.45) +
     ggplot2::geom_line(linewidth = 0.8) +
     ggplot2::geom_point(size = 2.5) +
-    ggplot2::scale_colour_manual(values = cols, name = if (!is.null(s_f)) s_f else "Design") +
-    ggplot2::scale_shape_manual(values = shapes, name = if (!is.null(s_f)) s_f else "Design") +
-    ggplot2::scale_linetype_manual(values = c("G (Relative)" = "solid", "Phi (Absolute)" = "dashed"), name = "Index") +
+    ggplot2::scale_colour_manual(values = cols) +
+    ggplot2::scale_shape_manual(values = shapes) +
+    ggplot2::scale_linetype_manual(values = c("G (Relative)" = "solid", "Phi (Absolute)" = "dashed")) +
     ggplot2::scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, by = 0.2)) +
-    ggplot2::labs(x = sprintf("Planned Sample Size (%s)", p_f), y = "Generalizability / Dependability") +
+    ggplot2::labs(colour = s_f %||% "Design", shape = s_f %||% "Design", linetype = "Index",
+                  x = sprintf("Planned Sample Size (%s)", p_f), y = "Generalizability / Dependability") +
     .mfrm_gg_theme(base_size = base_size)
   attr(p, "mfrm_notes") <- c("Secondary facet count is encoded by colour + point shape; G vs Phi by linetype.",
     unique(c(ds$GStatus[is.na(ds$G)], ds$PhiStatus[is.na(ds$Phi)])))
@@ -1413,64 +1458,75 @@ plot.mfrm_bias <- function(x,
                            ..., show_notes = FALSE) {
   type <- match.arg(type)
   palette <- match.arg(palette)
-  if (identical(type, "pairwise") && is.data.frame(x$pairwise) && nrow(x$pairwise) > 0L) {
-    df <- x$pairwise
-    df <- df[order(-abs(df$t)), , drop = FALSE]
-    df <- utils::head(df, as.integer(top_n))
-    df$Label <- paste0(df$TargetLevel, ": ", df$Context1, " - ", df$Context2)
-    df$Label <- factor(df$Label, levels = rev(unique(df$Label)))
-    crit <- stats::qt(0.975, df = pmax(1, df$df))
-    df$Low <- df$Contrast - crit * df$ContrastSE
-    df$High <- df$Contrast + crit * df$ContrastSE
-    df$Status <- factor(ifelse(is.na(df$pAdj), "Unavailable", ifelse(df$pAdj < 0.05, "Adjusted p < .05", "Not Flagged")),
-                        levels = c("Not Flagged", "Adjusted p < .05", "Unavailable"))
-    cols <- stats::setNames(.mfrm_cvd_palette(3L, palette), levels(df$Status))
-    p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$Contrast, y = .data$Label)) +
-      ggplot2::geom_vline(xintercept = 0, linetype = "dotted", colour = "#666666") +
-      ggplot2::geom_errorbar(
-        ggplot2::aes(xmin = .data$Low, xmax = .data$High, colour = .data$Status, linetype = .data$Status),
-        orientation = "y", width = 0.0, linewidth = 0.6, na.rm = TRUE
-      ) +
-      ggplot2::geom_point(ggplot2::aes(colour = .data$Status, shape = .data$Status), size = 2.8) +
-      ggplot2::scale_colour_manual(values = cols, drop = FALSE, name = "Pairwise Bias") +
-      ggplot2::scale_shape_manual(values = c(16L, 17L, 4L), drop = FALSE, name = "Pairwise Bias") +
-      ggplot2::scale_linetype_manual(values = c("solid", "dashed", "dotted"), drop = FALSE, name = "Pairwise Bias") +
-      ggplot2::labs(x = "Pairwise Bias Contrast (Logits; 95% Welch CI)", y = NULL) +
-      .mfrm_gg_theme(base_size = base_size)
-    attr(p, "mfrm_notes") <- c(sprintf("Degrees of freedom convention: %s.", x$test_label %||% x$df_method), x$sign_note, unique(df$InferenceReason[nzchar(df$InferenceReason)]))
+  pairwise <- identical(type, "pairwise")
+  tb <- if (pairwise) x$pairwise else x$table
+  estimates <- if (pairwise) tb$Contrast else tb$BiasSize %||% tb$Estimate %||% tb$Bias
+  omitted <- !is.finite(estimates)
+  omitted_note <- if (any(omitted)) {
+    reason <- unique(tb$InferenceReason[omitted])
+    paste0("Rows without a finite estimate: ", sum(omitted),
+           if (length(reason)) paste0(" (", paste(reason, collapse = "; "), ")"), ".")
+  }
+  if (!NROW(tb) || all(omitted)) {
+    what <- if (pairwise) "pairwise contrasts" else "bias cells"
+    label <- if (NROW(tb)) paste("No estimable", what) else paste("No", what, "available")
+    message(paste(c(label, omitted_note), collapse = ". "))
+    p <- ggplot2::ggplot() + ggplot2::theme_void()
+    attr(p, "mfrm_notes") <- c(label, omitted_note, x$sign_note)
     return(.mfrm_apply_plot_notes(p, show_notes = show_notes))
   }
-
-  tb <- as.data.frame(x$table)
-  est_col <- intersect(c("BiasSize", "Estimate", "Bias"), names(tb))[1L]
-  se_col <- intersect(c("BiasSE", "ModelSE", "SE"), names(tb))[1L]
-  tb$Est <- tb[[est_col]]
-  tb$SE <- tb[[se_col]]
-  tb <- tb[is.finite(tb$Est), , drop = FALSE]
-  tb <- tb[order(-abs(tb$Est / pmax(1e-8, tb$SE))), , drop = FALSE]
-  tb <- utils::head(tb, as.integer(top_n))
-  tb$Cell <- paste0(tb$LevelA, " x ", tb$LevelB)
-  tb$Cell <- factor(tb$Cell, levels = rev(unique(tb$Cell)))
-  tb$Low <- tb$Est - 1.96 * tb$SE
-  tb$High <- tb$Est + 1.96 * tb$SE
-  p_col <- intersect(c("pAdj", "pValue"), names(tb))[1L]
-  tb$Status <- factor(ifelse(is.na(tb[[p_col]]), "Unavailable", ifelse(tb[[p_col]] < 0.05, "Flagged (p < .05)", "Not Flagged")),
-                      levels = c("Not Flagged", "Flagged (p < .05)", "Unavailable"))
+  joint <- identical(x$method, "joint")
+  tb$Est <- estimates
+  if (pairwise) {
+    tb$SE <- tb$ContrastSE
+    target <- tb$TargetFacet
+    tb$Label <- paste0(target, " ", tb$TargetLevel, " (", tb$ContextFacet, " ", tb$Context1, " - ", tb$Context2, ")")
+    axis <- "Context 1 minus context 2 (logits), unadjusted 95% Welch t interval"
+  } else {
+    tb$SE <- tb$BiasSE %||% tb$ModelSE %||% tb$SE
+    target <- tb$FacetA
+    tb$Label <- paste0(target, " ", tb$LevelA, " x ", tb$FacetB, " ", tb$LevelB)
+    axis <- if (joint) "Interaction (logits), unadjusted 95% Wald interval" else
+      "Local bias (logits), unadjusted 95% cell t interval"
+  }
+  if (!is.null(tb$PositiveDirection)) {
+    tb$Direction <- paste0(target, ": positive = ", tolower(tb$PositiveDirection))
+  }
+  tb <- tb[!omitted, , drop = FALSE]
+  tb <- utils::head(tb[order(-abs(tb$Est / tb$SE)), , drop = FALSE], as.integer(top_n))
+  tb$Label <- factor(tb$Label, levels = rev(unique(tb$Label)))
+  if (!pairwise) tb$Cell <- tb$Label
+  margin <- if (joint) stats::qnorm(0.975) * tb$SE else .mfrm_local_margin95(tb$SE, tb$df)
+  tb$Low <- tb$Est - margin
+  tb$High <- tb$Est + margin
+  pv <- tb$pAdj %||% tb$pValue
+  adjustment <- if (is.null(tb$pAdj) || identical(x$p_adjust, "none")) "Unadjusted p" else
+    if (is.null(x$p_adjust)) "Reported pAdj" else paste(switch(x$p_adjust, holm = "Holm",
+      bonferroni = "Bonferroni", x$p_adjust), "adjusted p")
+  flagged <- paste(adjustment, "< .05")
+  tb$Status <- factor(ifelse(is.na(pv), "Unavailable", ifelse(pv < 0.05, flagged, "Not Flagged")),
+                      levels = c("Not Flagged", flagged, "Unavailable"))
   cols <- stats::setNames(.mfrm_cvd_palette(3L, palette), levels(tb$Status))
-
-  p <- ggplot2::ggplot(tb, ggplot2::aes(x = .data$Est, y = .data$Cell)) +
+  reasons <- unique(tb$InferenceReason[!is.na(tb$InferenceReason) & nzchar(tb$InferenceReason)])
+  if (!joint && any(!is.finite(tb$df) | tb$df <= 0))
+    reasons <- c(reasons, "A t interval requires positive degrees of freedom.")
+  reasons <- c(omitted_note, reasons)
+  if (length(reasons)) message(paste(reasons, collapse = "\n"))
+  p <- ggplot2::ggplot(tb, ggplot2::aes(x = .data$Est, y = .data$Label)) +
     ggplot2::geom_vline(xintercept = 0, linetype = "dotted", colour = "#666666") +
     ggplot2::geom_errorbar(
       ggplot2::aes(xmin = .data$Low, xmax = .data$High, colour = .data$Status, linetype = .data$Status),
       orientation = "y", width = 0.0, linewidth = 0.6, na.rm = TRUE
     ) +
     ggplot2::geom_point(ggplot2::aes(colour = .data$Status, shape = .data$Status), size = 2.8) +
-    ggplot2::scale_colour_manual(values = cols, drop = FALSE, name = "Interaction Cell") +
-    ggplot2::scale_shape_manual(values = c(16L, 17L, 4L), drop = FALSE, name = "Interaction Cell") +
-    ggplot2::scale_linetype_manual(values = c("solid", "dashed", "dotted"), drop = FALSE, name = "Interaction Cell") +
-    ggplot2::labs(x = "Local Bias / Interaction Estimate (Logits; 95% CI)", y = NULL) +
+    ggplot2::scale_colour_manual(values = cols, drop = FALSE) +
+    ggplot2::scale_shape_manual(values = c(16L, 17L, 4L), drop = FALSE) +
+    ggplot2::scale_linetype_manual(values = c("solid", "dashed", "dotted"), drop = FALSE) +
+    ggplot2::labs(colour = "Screening", shape = "Screening", linetype = "Screening",
+                  x = axis, y = NULL) +
     .mfrm_gg_theme(base_size = base_size)
-  attr(p, "mfrm_notes") <- c("Cells ordered by absolute standardized bias; colour, shape, and linetype encode screening status.", x$sign_note, unique(tb$InferenceReason[nzchar(tb$InferenceReason)]))
+  attr(p, "mfrm_notes") <- unique(c(tb$Direction, if (pairwise) x$test_label %||% x$df_method,
+                                     x$sign_note, reasons))
   .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }
 
@@ -1506,10 +1562,11 @@ plot.mfrm_dff <- function(x,
       orientation = "y", width = 0.0, linewidth = 0.6
     ) +
     ggplot2::geom_point(ggplot2::aes(colour = .data$Status, shape = .data$Status), size = 2.8) +
-    ggplot2::scale_colour_manual(values = cols, drop = FALSE, name = "DFF Status") +
-    ggplot2::scale_shape_manual(values = c(16L, 17L, 4L), drop = FALSE, name = "DFF Status") +
-    ggplot2::scale_linetype_manual(values = c("solid", "dashed", "dotted"), drop = FALSE, name = "DFF Status") +
-    ggplot2::labs(x = sprintf("DFF Contrast (%s - %s)", x$focal %||% "Focal", x$reference %||% "Reference"),
+    ggplot2::scale_colour_manual(values = cols, drop = FALSE) +
+    ggplot2::scale_shape_manual(values = c(16L, 17L, 4L), drop = FALSE) +
+    ggplot2::scale_linetype_manual(values = c("solid", "dashed", "dotted"), drop = FALSE) +
+    ggplot2::labs(colour = "DFF Status", shape = "DFF Status", linetype = "DFF Status",
+                  x = sprintf("DFF Contrast (%s - %s)", x$focal %||% "Focal", x$reference %||% "Reference"),
                   y = x$facet %||% "Element") +
     .mfrm_gg_theme(base_size = base_size)
   attr(p, "mfrm_notes") <- c(sprintf("DFF method: %s.", x$method), x$sign_note, unique(tb$InferenceReason[nzchar(tb$InferenceReason)]))
@@ -1519,30 +1576,50 @@ plot.mfrm_dff <- function(x,
 #' @rdname plot.mfrm_fit
 #' @export
 plot.mfrm_information <- function(x,
-                                  type = c("information", "ccc"),
+                                  type = c("information", "ccc", "level_information"),
                                   palette = c("okabe_ito", "viridis", "monochrome"),
                                   base_size = 11,
                                   ..., show_notes = FALSE) {
   type <- match.arg(type)
   palette <- match.arg(palette)
+  if (type == "level_information") {
+    df <- x$level_information
+    if (is.null(df)) stop("Supply by in compute_information() for level information.", call. = FALSE)
+    p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$Theta, y = .data$Information)) +
+      ggplot2::geom_line(colour = .mfrm_cvd_palette(1L, palette)[1L], linewidth = 0.85) +
+      ggplot2::facet_wrap(~ Level) +
+      ggplot2::expand_limits(y = 0) +
+      ggplot2::labs(x = "Person ability (logits)", y = "Information contribution") +
+      .mfrm_gg_theme(base_size = base_size)
+    attr(p, "mfrm_notes") <- c(paste("Information by", df$Facet[1L]),
+                               paste("Exposure basis:", x$exposure_basis), x$notes)
+    return(.mfrm_apply_plot_notes(p, show_notes = show_notes))
+  }
   if (identical(type, "ccc") && !is.null(x$category_curves)) {
-    cc <- x$category_curves
+    cc <- x$level_curves %||% x$category_curves
+    if (!is.null(x$level_curves)) cc$ScaleLevel <- cc$Level
     cats <- unique(cc$Category)
     cc$Category <- factor(cc$Category, levels = cats)
     cols <- stats::setNames(.mfrm_cvd_palette(length(cats), palette), cats)
     ltypes <- stats::setNames(.mfrm_cvd_linetypes(length(cats)), cats)
     shapes <- stats::setNames(.mfrm_cvd_shapes(length(cats)), cats)
-    pts <- cc[seq(1L, nrow(cc), by = 15L), , drop = FALSE]
+    grid <- unique(cc$Theta)
+    pts <- cc[cc$Theta %in% grid[seq(1L, length(grid), by = 15L)], , drop = FALSE]
     p <- ggplot2::ggplot(cc, ggplot2::aes(x = .data$Theta, y = .data$Probability,
                                           colour = .data$Category, linetype = .data$Category)) +
       ggplot2::geom_line(linewidth = 0.8) +
       ggplot2::geom_point(data = pts, ggplot2::aes(shape = .data$Category), size = 2.0) +
-      ggplot2::scale_colour_manual(values = cols, name = "Category") +
-      ggplot2::scale_linetype_manual(values = ltypes, name = "Category") +
-      ggplot2::scale_shape_manual(values = shapes, name = "Category") +
-      ggplot2::labs(x = "Latent Ability Theta (Logits)", y = "Category Probability") +
+      ggplot2::scale_colour_manual(values = cols) +
+      ggplot2::scale_linetype_manual(values = ltypes) +
+      ggplot2::scale_shape_manual(values = shapes) +
+      ggplot2::labs(colour = "Category", shape = "Category", linetype = "Category",
+                    x = "Latent Ability Theta (Logits)", y = "Category Probability") +
       .mfrm_gg_theme(base_size = base_size)
-    if (length(unique(cc$ScaleLevel)) > 1L) p <- p + ggplot2::facet_wrap(~ ScaleLevel)
+    if (!is.null(x$level_curves) || length(unique(cc$ScaleLevel)) > 1L)
+      p <- p + ggplot2::facet_wrap(~ ScaleLevel)
+    attr(p, "mfrm_notes") <- if (!is.null(x$level_curves))
+      c(paste("Exposure-weighted category probabilities by", cc$Facet[1L]), x$notes) else
+      "Reference curves set facet locations to zero."
     return(.mfrm_apply_plot_notes(p, show_notes = show_notes))
   }
 
@@ -1562,11 +1639,12 @@ plot.mfrm_information <- function(x,
                                           colour = .data$Curve, linetype = .data$Curve)) +
     ggplot2::geom_line(linewidth = 0.85) +
     ggplot2::geom_point(data = pts, ggplot2::aes(shape = .data$Curve), size = 2.2) +
-    ggplot2::scale_colour_manual(values = cols, name = NULL) +
-    ggplot2::scale_linetype_manual(values = c("solid", "dashed"), name = NULL) +
-    ggplot2::scale_shape_manual(values = c(16L, 17L), name = NULL) +
+    ggplot2::scale_colour_manual(values = cols) +
+    ggplot2::scale_linetype_manual(values = c("solid", "dashed")) +
+    ggplot2::scale_shape_manual(values = c(16L, 17L)) +
     ggplot2::facet_wrap(~ Curve, ncol = 1, scales = "free_y") +
-    ggplot2::labs(x = "Person ability (logits)", y = NULL) +
+    ggplot2::labs(colour = NULL, shape = NULL, linetype = NULL,
+                  x = "Person ability (logits)", y = NULL) +
     .mfrm_gg_theme(base_size = base_size)
   attr(p, "mfrm_notes") <- c("Test information and conditional SE use separate vertical scales.",
                              if (!is.null(x$exposure_basis)) paste("Exposure basis:", x$exposure_basis),
@@ -1616,10 +1694,11 @@ plot.mfrm_drift <- function(x,
     }
     p <- p +
       ggplot2::geom_point(size = 2.6, position = dodge) +
-      ggplot2::scale_colour_manual(values = cols, name = "Rater") +
-      ggplot2::scale_linetype_manual(values = ltypes, name = "Rater") +
-      ggplot2::scale_shape_manual(values = shapes, name = "Rater") +
-      ggplot2::labs(x = sprintf("Occasion / Wave (vs. %s)", base_lbl),
+      ggplot2::scale_colour_manual(values = cols) +
+      ggplot2::scale_linetype_manual(values = ltypes) +
+      ggplot2::scale_shape_manual(values = shapes) +
+      ggplot2::labs(colour = "Rater", shape = "Rater", linetype = "Rater",
+                    x = sprintf("Occasion / Wave (vs. %s)", base_lbl),
                     y = sprintf("Severity Change from %s (Logits)", base_lbl)) +
       .mfrm_gg_theme(base_size = base_size)
     has_bars <- any(is.finite(ci$Lower) & is.finite(ci$Upper))
@@ -1661,10 +1740,11 @@ plot.mfrm_drift <- function(x,
     ggplot2::geom_hline(yintercept = 0, linetype = "dotted", colour = "#888888") +
     ggplot2::geom_line(linewidth = 0.8) +
     ggplot2::geom_point(size = 2.6) +
-    ggplot2::scale_colour_manual(values = cols, name = "Rater") +
-    ggplot2::scale_linetype_manual(values = ltypes, name = "Rater") +
-    ggplot2::scale_shape_manual(values = shapes, name = "Rater") +
-    ggplot2::labs(x = "Occasion / Wave", y = "Dynamic Rater Severity (Logits)") +
+    ggplot2::scale_colour_manual(values = cols) +
+    ggplot2::scale_linetype_manual(values = ltypes) +
+    ggplot2::scale_shape_manual(values = shapes) +
+    ggplot2::labs(colour = "Rater", shape = "Rater", linetype = "Rater",
+                  x = "Occasion / Wave", y = "Dynamic Rater Severity (Logits)") +
     .mfrm_gg_theme(base_size = base_size)
   attr(p, "mfrm_notes") <- c(
     "Each rater trajectory is encoded simultaneously by colour, linetype, and marker shape.",
@@ -1700,9 +1780,10 @@ plot.mfrm_drift <- function(x,
                                         colour = .data$Score, shape = .data$Score)) +
     ggplot2::geom_vline(xintercept = 0, linetype = "dotted", colour = "#888888") +
     ggplot2::geom_point(size = 3.0, position = ggplot2::position_dodge(width = 0.45)) +
-    ggplot2::scale_colour_manual(values = cols, name = "Score") +
-    ggplot2::scale_shape_manual(values = shapes, name = "Score") +
-    ggplot2::labs(x = "Estimated Variance Component (Nonnegative-Clipped)", y = "Source of Variation") +
+    ggplot2::scale_colour_manual(values = cols) +
+    ggplot2::scale_shape_manual(values = shapes) +
+    ggplot2::labs(colour = "Score", shape = "Score",
+                  x = "Estimated Variance Component (Nonnegative-Clipped)", y = "Source of Variation") +
     .mfrm_gg_theme(base_size = base_size)
   attr(p, "mfrm_notes") <- "Diagonal variance components from multivariate G-Study."
   p
@@ -1733,12 +1814,13 @@ plot.mfrm_multivariate_d_study <- function(x,
     ggplot2::geom_hline(yintercept = 0.80, linetype = "dotted", colour = "#666666") +
     ggplot2::geom_line(linewidth = 0.8) +
     ggplot2::geom_point(size = 2.7) +
-    ggplot2::scale_colour_manual(values = cols, name = "Coefficient") +
-    ggplot2::scale_linetype_manual(values = c("solid", "dashed"), name = "Coefficient") +
-    ggplot2::scale_shape_manual(values = c(16L, 17L), name = "Coefficient") +
+    ggplot2::scale_colour_manual(values = cols) +
+    ggplot2::scale_linetype_manual(values = c("solid", "dashed")) +
+    ggplot2::scale_shape_manual(values = c(16L, 17L)) +
     ggplot2::facet_wrap(~ Score) +
     ggplot2::coord_cartesian(ylim = c(0, 1)) +
-    ggplot2::labs(x = "D-Study Scenario", y = "Generalizability / Dependability") +
+    ggplot2::labs(colour = "Coefficient", shape = "Coefficient", linetype = "Coefficient",
+                  x = "D-Study Scenario", y = "Generalizability / Dependability") +
     .mfrm_gg_theme(base_size = base_size)
   attr(p, "mfrm_notes") <- "Projected G and Phi across candidate D-Study scenarios."
   .mfrm_apply_plot_notes(p, show_notes = show_notes)

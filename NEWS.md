@@ -2,6 +2,155 @@
 
 Unreleased.
 
+- **Operational severity.** `classification_table()` accepts
+  `severity_shift` for the initial and additional ratings together or
+  separately. Paired forecasts keep pilot scoring rules fixed and report
+  overclassification and underclassification before and after extra ratings.
+- **Missing ratings and peer assignments.** `describe_mfrm_data()`
+  reports unavailable cells by other raters' scores on the same work.
+  `check_mfrm_connectivity()` adds per-person peer counts, including
+  reciprocal partners and cross-group assignments.
+- **Score concentration.** `describe_mfrm_data()` reports raw and weighted
+  percentages at the scale endpoints and in the top and bottom two
+  categories. `diagnose_mfrm()` breaks down counts by rater and criterion
+  using each rating's allowed range.
+- **Peer assessment.** `check_mfrm_connectivity()` accepts `peer_ids` and
+  optional `peer_groups` to count self-ratings, reciprocal pairs and
+  assignments within and across groups. The graph is unchanged.
+- **Additional ratings.** `classification_table()` accepts
+  `theta_weights = "fitted"` for a pilot MML population. Use
+  `shared_fraction` to assess how dependence between the two totals
+  changes the predicted reduction in classification errors. The default
+  retains conditional independence.
+- **Sparse rating categories.** When a single rating borders a gap in
+  the observed scale, `describe_mfrm_data()` now identifies its original
+  input row in the warning and returns the score distribution. This also
+  works after missing or zero-weight rows have been removed.
+
+- **Uncertainty in additional ratings.** Use `calibration_reps` in
+  `classification_table()` with an MML pilot and population weights to
+  resample the pilot and refit all calibration parameters jointly. The
+  initial and combined scoring rules stay fixed. The optional output
+  includes a bootstrap SE, exploratory percentile limits and paired draws
+  by initial total. A warning flags possible undercoverage. The default
+  point forecasts are unchanged.
+
+- **Rater fit plots.** Diagnosed workflows now respect
+  `fit_statistic = "outfit"` and `"both"` in rater plots and dashboards.
+  Each panel uses its own available mean squares and corresponding ZSTD.
+  The workflow table retains its Infit-based diagnostic flags. Comparing
+  plug-in and posterior methods no longer carries those flags onto
+  other statistics. Fixed locations and unavailable standard errors have
+  no interval bars. A nonfinite rater location no longer prevents
+  screening other raters.
+
+- **Plot labels.** Residual PCA, bias plots and interactive plots now
+  omit automatic titles, subtitles and captions by default. Use
+  `p + ggplot2::labs(title = "Study 1", caption = "First session")` for
+  your own text. Read `attr(p, "mfrm_notes")` or set `show_notes = TRUE`
+  to display the notes, including on dashboard panels and below widgets.
+  Messages flag fits needing review in residual PCA and unavailable
+  estimates in bias plots. Legend titles can now be renamed with
+  `ggplot2::labs()`. Give all aesthetics for the same variable the
+  same title to keep one legend.
+
+- **Missing person diagnostics.** Person plots mark unavailable Infit
+  separately and retain points without a usable Real SE. The quality
+  control plot uses finite ability and Outfit for the person panel,
+  shows the available panels even if all Infit values are missing, and
+  records the numbers contributing to each fit statistic in its notes.
+
+- **Additional ratings.** Supply `additional_plan` to `classification_table()`
+  to forecast how often retaining the initial ratings and adding more
+  would correct a decision or introduce an error. Population weights
+  also give forecasts conditional on each initial total. Paired
+  decisions use WLE or two explicit sets of summed-score thresholds.
+
+- **Sensitivity to shared rating effects.** Use `compare_mfrm()` with
+  an additive and a testlet MML fit to match person EAPs, posterior SDs
+  and facet estimates. Supply `cut_scores` to count crossings in each
+  direction and `facet_contrasts` to compare intervals and optional
+  tolerance decisions. Unavailable comparisons are counted separately.
+- Testlet contrasts now match the covariance matrix by level name when
+  the facet table has been reordered. Quadrature refinement can reopen
+  an estimated variance at zero when the refined likelihood increases
+  into the interior. Fixed variance constraints are preserved.
+
+- **Paired residuals.** Supply `rater_facet` and `criterion_facet` to
+  `diagnose_mfrm()` to compare correlations for the same and different
+  raters on the same performances. The mean difference shares the
+  simulated refits requested with `pca_reps`. The diagnostic summary
+  also supports a descriptive comparison without simulation.
+
+- **Residual contrasts.** In `diagnose_mfrm()`, set `pca_reps` and
+  optionally `pca_seed` to compare the first residual eigenvalue with
+  simulated MML RSM or PCM refits on the same assignments. The summary
+  and plot report usable refits. Component contributions are available
+  alongside the loadings, including without simulation.
+
+- **Missing ratings.** The summary of `describe_mfrm_data()` now counts
+  original NAs and declared missing codes separately and together. It could
+  previously report no missing values when all omissions used codes.
+  Use `missing_by_level` to compare missing score rates. With an assignment
+  roster, distinguish absent rows from cells with no usable ratings.
+  Workflow reports also show assignment gaps by level.
+- **Score spread.** Supply the rater and criterion facets to the summary
+  of `diagnose_mfrm()` for SDs, endpoint counts and residual versus
+  expected-score correlations in `rating_patterns$by_criterion`. Workflow
+  endpoint counts now respect each rating's category bounds when criteria
+  use different scales. `tidy(wf, "raters")` includes `observed_sd`.
+- **Tests without raters.** The workflow guide and `fit_mfrm()` help now
+  show how to fit Rasch, RSM, PCM, 2PL and GPCM models with an item facet.
+- **Precision by item or rater.** Use `compute_information(by = "Item")`
+  or another facet to see category probabilities, each level's contribution
+  to information and the conditional SE after removing it.
+- **Sensitivity of individual scores.** With `leave_one_out = "Rater"` or
+  another facet, `score_mfrm_bundle()` shows how each deletion changes WLE
+  scores on the same scale. Supply `cut_scores` to flag category changes.
+  `render_mfrm_report()` summarizes these checks by omitted level.
+- **Profile likelihood intervals.** A failed MML evaluation during a wide
+  profile search could terminate R. A failed endpoint now leaves the
+  other limit available with a warning. Profile calculations also support
+  fits using WLE person scores.
+
+- **Influence on a contrast.** Use `leave_one_out` in `mfrm_contrasts()`
+  or `export_facets_tables()` to inspect changes after omitting a shared
+  person, any person or one performance. The influence table separates
+  changed decisions, loss of direct overlap and unavailable comparisons.
+  The default does no extra fitting.
+
+- **GMFRM joint estimation.** Unpenalized JML now includes estimated
+  abilities in structural model SEs. Refit older calibrations to use the
+  new covariance. Weak identification alone retains structural Wald limits
+  with a warning and a review flag. Singular joint information gives missing
+  limits and a reason. Short panels can still yield below-nominal coverage.
+- **Independent reference grades.** Pass `reference` to
+  `interrater_agreement()` to compare ordered grades with a benchmark.
+  Use `by` to report counts, exact and adjacent agreement, absolute error
+  and signed differences by examiner, criterion or occasion.
+- **Screening changes.** Set `p_adjust = "holm"` in `mfrm_change_estimates()`
+  to adjust two-sided tests of zero change over all planned individuals
+  or groups. Pointwise intervals and tolerance decisions stay unchanged.
+- **Comparing FACETS reports.** Ordinary RSM and PCM JML now distinguish
+  retained, calibration and fit diagnostic rating counts. Table 7 marks fixed
+  locations and leaves their estimated standard errors blank. Reliability
+  tables give the number of elements used with each error estimate.
+- **Fit decisions at the reporting limit.** `diagnose_mfrm()` accepts
+  `zstd_limit`. Its summary shows separate ZSTD checks alongside the existing
+  mean-square screen. Supply `reference` and `digits` to `summary()` to compare
+  reported decisions before and after rounding. Pass the diagnostic object
+  to `export_facets_tables()` to include these checks in Excel.
+- **Shared persons in CML.** `mfrm_contrasts()` now counts shared persons
+  whose totals lie strictly between their attainable limits. A minimum or
+  maximum total contributes no information to the conditional likelihood.
+- **Reading local bias.** Tables 13 and 14 in R and Excel show the target
+  direction, individual 95% t intervals and the number of tests per facet
+  pair. Forest plots use the same degrees of freedom as the unadjusted tests.
+  The joint interaction model retains its Wald intervals.
+- **Extreme cells.** A correction that reaches or crosses the other end of
+  the attainable range could produce a spurious finite shift. The affected
+  cell and its dependent contrasts now carry a reason for withholding the
+  estimate. The local correction remains 0.3 weighted score points.
 - **Changes in rater severity.** Use `mfrm_change_design()` to define a
   before–after comparison and `mfrm_change_estimates()` to estimate it.
   Planned comparisons stay in the table even when a rater misses a session.

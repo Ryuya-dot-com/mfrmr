@@ -7,6 +7,70 @@ presentation_layer <- function(p, geom) {
   Filter(function(layer) inherits(layer$geom, geom), p$layers)[[1L]]$data
 }
 
+test_that("legend titles can be edited without replacing the scales", {
+  f <- presentation_fit("core-jml.rds")
+  p <- plot(f, "category_curves")
+  edited <- p + ggplot2::labs(colour = "Score", shape = "Score", linetype = "Score")
+  for (key in c("colour", "shape", "linetype")) {
+    expect_identical(p$labels[[key]], "Category")
+    expect_identical(edited$labels[[key]], "Score")
+    expect_true(inherits(edited$scales$get_scales(key)$name, "waiver"))
+  }
+  expect_identical(attr(edited, "mfrm_notes"), attr(p, "mfrm_notes"))
+  expect_equal(ggplot2::ggplot_build(edited)$data, ggplot2::ggplot_build(p)$data)
+  ranges <- plot(f, "fit_sensitivity")
+  expect_null(ranges$labels$colour)
+  renamed <- ranges + ggplot2::labs(colour = "Direction", shape = "Direction")
+  expect_identical(attr(renamed, "sensitivity_table"), attr(ranges, "sensitivity_table"))
+  expect_true(inherits(renamed$scales$get_scales("colour")$name, "waiver"))
+})
+
+test_that("person estimates stay visible when Infit or interval estimates are unavailable", {
+  f <- presentation_fit("core-jml.rds")
+  expect_equal(nlevels(plot(f, "persons")$data$Band), 2L)
+  f$person$InfitMnSq[1:4] <- c(NA, Inf, 1.30, 1.31)
+  f$person$RealSE[1:2] <- c(Inf, NA)
+  p <- plot(f, "persons", palette = "monochrome")
+  expect_equal(as.character(p$data$Band[1:4]),
+               c("Infit unavailable", "Infit unavailable", "Infit MnSq <= 1.30", "Infit MnSq > 1.30"))
+  expect_true(all(is.na(p$data$Low[1:2]) & is.na(p$data$High[1:2])))
+  expect_equal(p$data$High[3], f$person$Estimate[3] + 1.96 * f$person$RealSE[3])
+  expect_true(any(grepl("Infit unavailable for 2 of 48", attr(p, "mfrm_notes"))))
+  expect_true(any(grepl("intervals unavailable for 2 of 48", attr(p, "mfrm_notes"))))
+  expect_null(p$labels$caption)
+  points <- ggplot2::ggplot_build(p)$data[[2L]]
+  expect_equal(nrow(points), 48L)
+  expect_equal(length(unique(points$shape[1:4])), 3L)
+  f$person$RealSE[] <- NA_real_
+  q <- plot(f, "persons", show_notes = TRUE)
+  expect_false(grepl("CI", q$labels$x))
+  expect_match(q$labels$caption, "intervals unavailable for 48 of 48")
+  expect_no_warning(ggplot2::ggplotGrob(q))
+})
+
+test_that("QC uses the plotted statistic and retains panels with no usable rows", {
+  f <- presentation_fit("core-jml.rds")
+  f$person$InfitMnSq[1:2] <- c(NA, Inf)
+  f$person$OutfitMnSq[1:3] <- c(1.50, 1.51, NA)
+  p <- plot(f, "qc")
+  rows <- subset(p$data, Panel == "2. Person Outfit MnSq")
+  expect_equal(rows$X, f$person$Estimate[-3L])
+  expect_equal(rows$Y, f$person$OutfitMnSq[-3L])
+  expect_equal(as.character(rows$Status[1:2]), c("Within Reference", "Flagged"))
+  f$person$InfitMnSq[] <- NA_real_
+  f$person$Estimate[4] <- NA_real_
+  f$facets$InfitMnSq[] <- NA_real_
+  q <- plot(f, "qc")
+  expect_equal(sum(q$data$Panel == "2. Person Outfit MnSq"), 46L)
+  expect_true(any(grepl("46 of 48 persons", attr(q, "mfrm_notes"))))
+  f$person$OutfitMnSq[] <- NA_real_
+  empty <- plot(f, "qc")
+  expect_equal(nrow(ggplot2::ggplot_build(empty)$layout$layout), 4L)
+  expect_true(all(is.finite(empty$data$Y)))
+  expect_true(any(grepl("0 of 48 persons", attr(empty, "mfrm_notes"))))
+  expect_no_warning(ggplot2::ggplotGrob(empty))
+})
+
 test_that("Wright histograms count finite scores and densities use a separate scale", {
   f <- presentation_fit("core-jml.rds")
   f$person$Estimate <- rep(NA_real_, nrow(f$person))
@@ -215,6 +279,15 @@ test_that("optional widgets retain counts, diagnostic notes, and conditional cur
   text <- function(w) unlist(lapply(plotly::plotly_build(w)$x$data, "[[", "text"), use.names = FALSE)
   expect_s3_class(w, "plotly")
   expect_equal(attr(w, "mfrm_notes"), attr(plot(f, "wright"), "mfrm_notes"))
+  for (obj in list(f, wf)) {
+    plain <- if (inherits(obj, "mfrm_fit")) w else plot(obj, "wright", interactive = TRUE)
+    expect_null(plain$append)
+    expect_null(plain$x$layout$title)
+    noted <- plot(obj, "wright", interactive = TRUE, show_notes = TRUE)
+    expect_length(noted$append, 1L)
+    expect_identical(attr(noted, "mfrm_notes"), attr(plain, "mfrm_notes"))
+    expect_match(as.character(noted$append[[1L]]), "<li>", fixed = TRUE)
+  }
   expect_true(any(grepl("Count: [0-9]", text(w))))
   stars <- plot(wf, "wright", person_display = "stars", persons_per_star = 3,
                 yardstick = list(lines = 2, range = c(-2,2)), interactive = TRUE)

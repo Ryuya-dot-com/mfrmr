@@ -95,6 +95,10 @@ test_that("raw and retained hashes follow calibrated input and exclusion rules",
   expect_true(all(is.na(score_mfrm_bundle(b, wave[2:3, ])$scores$SE)))
   expect_identical(nrow(score_mfrm_bundle(b, transform(wave, Person = NA_character_))$scores), 0L)
   expect_identical(out, score_mfrm_bundle(b, wave))
+  check <- score_mfrm_bundle(b, wave, "Rater", 0)
+  expect_identical(check$influence$Person, out$scores$Person[c(1, 4)])
+  expect_equal(check$influence_summary$Unavailable, 2)
+  expect_true(all(is.na(check$influence$DecisionChanged)))
 })
 
 test_that("frozen scoring preserves criterion rubrics, discrimination, interactions and formula fits", {
@@ -112,6 +116,10 @@ test_that("frozen scoring preserves criterion rubrics, discrimination, interacti
     wave <- d[d$Person %in% c("P001", "P002"), ]
     wave$Person <- paste0("new-", wave$Person)
     expect_identical(score_mfrm_bundle(b, wave)$scores, predict(f, wave, type = "wle"))
+    check <- score_mfrm_bundle(b, wave, "Criterion", c(-.5, .5))$influence
+    direct <- predict(b, wave[wave$Criterion != criteria[1], ])
+    expect_equal(check$Estimate[check$Level == criteria[1]], direct$Estimate)
+    expect_equal(check$SE[check$Level == criteria[1]], direct$SE)
     bad <- wave[rep(which(wave$Criterion == criteria[1])[1L], 2L), ]
     bad$Score <- c(NA, 3)
     expect_error(score_mfrm_bundle(b, bad), "row 2 falls outside")
@@ -144,6 +152,10 @@ test_that("bundle scoring withholds scores when calibration has structural separ
   expect_identical(scored$scores$Status, rep("no_finite_calibration_mle", 2L))
   expect_identical(scored$scores, predict(f106, incoming, type = "wle"))
   expect_match(render_mfrm_report(scored), "structural_likelihood_boundary", fixed = TRUE)
+  blocked <- score_mfrm_bundle(b106, incoming, "Criterion", cut_scores = 0)
+  expect_false(any(blocked$influence$Comparable))
+  expect_true(all(is.na(blocked$influence$DecisionChanged)))
+  expect_true(all(is.na(blocked$scores$Category)))
 
   # Pure flat non-identification: anchoring R1 identifies Panel A while withholding disconnected Panel B.
   d001 <- data.frame(x[1:3], Score = x$r001)
@@ -184,4 +196,52 @@ test_that("bundle scoring withholds scores when calibration has structural separ
   expect_identical(w_omit, w_ret)
   expect_true(all(is.na(w_omit$Estimate)) && all(is.na(w_omit$SE)))
   expect_match(w_omit$Status[1L], "structural_likelihood_boundary")
+})
+
+test_that("deleting a rater changes only exposed scores on the same frozen scale", {
+  d <- load_mfrmr_data("example_core")
+  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
+  b <- mfrm_calibration_bundle(f, "sensitivity")
+  wave <- subset(d, Person != "P001" | Rater == "R04")
+  wave$Person <- factor(wave$Person, levels = rev(unique(wave$Person)))
+  wave$Score[wave$Person == "P002"] <- NA
+  plain <- score_mfrm_bundle(b, wave)
+  expect_identical(names(plain), c("scores", "manifest", "row_events"))
+  expect_identical(score_mfrm_bundle(b, wave, "Rater")$scores, plain$scores)
+  expect_error(score_mfrm_bundle(b, wave, "Unknown"), "calibrated facet")
+  expect_error(score_mfrm_bundle(b, wave, c("Rater", "Criterion")), "calibrated facet")
+  expect_error(score_mfrm_bundle(b, wave, cut_scores = c(1, 0)), "strictly increasing")
+  cut <- plain$scores$Estimate[1]
+  expect_identical(score_mfrm_bundle(b, wave, cut_scores = cut)$scores$Category[1], 2L)
+  checks <- score_mfrm_bundle(b, wave, leave_one_out = "Rater", cut_scores = c(-.4, 0, .4))
+  x <- checks$influence
+  expect_false("P002" %in% x$Person)
+  expect_identical(x$Status[x$Person == "P001"], "no_usable_ratings")
+  expect_true(is.na(x$DecisionChanged[x$Person == "P001"]))
+  expect_true(is.na(x$Change[x$Person == "P001"]))
+  expect_true(all(x$RemovedRows == 4L))
+  for (r in unique(x$Level)) {
+    direct <- predict(b, wave[wave$Rater != r, ])
+    sub <- x[x$Level == r & x$Comparable, ]
+    i <- match(sub$Person, direct$Person)
+    expect_identical(sub$Estimate, direct$Estimate[i])
+    expect_identical(sub$SE, direct$SE[i])
+    expect_equal(sub$Change, direct$Estimate[i] - plain$scores$Estimate[match(sub$Person, plain$scores$Person)])
+    expect_equal(sub$Category, 1L + rowSums(outer(sub$Estimate, c(-.4, 0, .4), ">=")))
+    s <- subset(checks$influence_summary, Level == r)
+    expect_equal(s$Affected, sum(x$Level == r))
+    expect_equal(s$Unavailable, as.integer(r == "R04"))
+    expect_equal(s$Changed, sum(sub$DecisionChanged))
+    expect_equal(s$Changed, s$Higher + s$Lower)
+  }
+  temp <- tempfile(fileext = ".rds")
+  on.exit(unlink(temp), add = TRUE)
+  saveRDS(checks, temp)
+  expect_match(render_mfrm_report(readRDS(temp)), "Score sensitivity by omitted level")
+  checks$influence$Estimate[1] <- 100
+  expect_error(render_mfrm_report(checks), "Decision results differ")
+  empty <- score_mfrm_bundle(b, transform(wave, Score = NA_integer_), "Rater", 0)
+  expect_equal(nrow(empty$influence), 0)
+  expect_equal(nrow(empty$influence_summary), 0)
+  expect_true(all(is.na(empty$scores$Category)))
 })

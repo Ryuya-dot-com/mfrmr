@@ -65,7 +65,7 @@ mfrm_batch_fit(
   \item{mml_integration}{Integration mode: \code{"auto"} (MML default), \code{"fixed"}, or \code{"adaptive"}. See \code{\link{fit_mfrm}} for the automatic refinement limits and tolerances.}
   \item{xtreme}{Extreme-score adjustment for \code{JML} (default \code{0}).}
   \item{whexact}{Logical flag for exact Wilson-Hilferty \code{ZSTD} (default \code{FALSE}).}
-  \item{bias_facets}{Optional length-2 character vector for 2-way local bias.}
+  \item{bias_facets}{Optional target and context facet names for local bias. Each returned fit identifies both elements, the target direction and the individual t interval.}
   \item{maxit}{Maximum optimization iterations (default \code{400L}).}
   \item{reltol}{Relative convergence tolerance (default \code{1e-9}).}
   \item{threads}{Number of C++ worker threads (default \code{1L}). When the CRAN check environment variable \code{_R_CHECK_LIMIT_CORES_} is enabled, requests are capped at two workers.}
@@ -88,6 +88,9 @@ The same rubric and anchor checks apply as in \code{\link{fit_mfrm}}.
 CML requires unit observation weights on retained ratings and rejects Laplace
 facet regularization. Nonfinite conditional likelihood solutions are marked
 unavailable for inference. The compact output retains the readiness status.
+For unpenalized GMFRM JML, the batch warns once for each distinct joint
+information or convergence issue. Set \code{return_fits = TRUE} to inspect
+each replicate with \code{summary()} and \code{tidy()}.
 Empirical Bayes shrinkage uses the final calibration after quadrature refinement.
 }
 \seealso{

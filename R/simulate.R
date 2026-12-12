@@ -355,3 +355,24 @@ simulate.mfrm_fit <- function(object,
   )
   val
 }
+
+# Keep the pilot assignment, constraints and population model on every refit.
+.mfrm_refit_scores <- function(fit, scores) {
+  e <- fit$encoding
+  e$score0 <- as.integer(scores - e$rating_min)
+  e$retained_data[[e$score_col]] <- scores
+  .mfrm_check_mml_population_boundary(e)
+  .mfrm_refit_encoded(fit, e)
+}
+
+.mfrm_population_draws <- function(fit, reps, seed, one) {
+  # Bound score storage without restarting the random stream between batches.
+  with_preserved_rng_seed(seed, {
+    batch <- min(32L, ceiling(1e6 / fit$encoding$n_obs))
+    blocks <- lapply(seq.int(1L, reps, by = batch), function(first) {
+      y <- stats::simulate(fit, nsim = min(batch, reps - first + 1L), ability = "population")
+      do.call(rbind, lapply(seq_along(y), function(j) one(y[[j]], first + j - 1L)))
+    })
+    do.call(rbind, blocks)
+  })
+}

@@ -77,12 +77,6 @@
              z_unavail_note,
              orient_note)
 
-  correlation <- function(a, b, persons) {
-    ok <- is.finite(a) & is.finite(b)
-    if (ready && length(unique(persons[ok])) >= 3L &&
-        length(unique(a[ok])) > 1L && length(unique(b[ok])) > 1L)
-      stats::cor(a[ok], b[ok]) else NA_real_
-  }
   possible <- setdiff(sp$facets, sp$rater_facet)
   if (!is.null(criterion_facet) && (length(criterion_facet) != 1L || !criterion_facet %in% possible))
     stop("criterion_facet must select a non-rater facet.", call. = FALSE)
@@ -93,16 +87,11 @@
   center <- do.call(rbind, lapply(names(center_rows), function(level) {
     z <- obs[center_rows[[level]], , drop = FALSE]
     attr(z, "metric_cols") <- attr(obs, "metric_cols", exact = TRUE)
-    z_res <- .tidymfrm_obs_col(z, "Residual")
-    z_exp <- .tidymfrm_obs_col(z, "Expected")
-    z_obs <- .tidymfrm_obs_col(z, "Observed")
-    usable <- is.finite(z_res) & is.finite(z_exp)
-    constant <- length(unique(z_obs[usable])) < 2L
-    value <- if (constant) NA_real_ else correlation(z_res, z_exp, z[[sp$person]])
-    data.frame(Criterion = level, ResidualExpectedCorrelation = value,
-      Persons = length(unique(z[[sp$person]][usable])), RatingRows = sum(usable),
-      Status = if (constant) "no_observed_score_variation" else
-        if (is.finite(value)) "descriptive" else "unavailable")
+    spread <- .mfrm_score_spread(round(.tidymfrm_obs_col(z, "Observed")),
+                                 .tidymfrm_obs_col(z, "Expected"), z[[sp$person]], ready)
+    data.frame(Criterion = level, ResidualExpectedCorrelation = spread$ResidualExpectedCorrelation,
+      Persons = spread$CorrelationPersons, RatingRows = spread$CorrelationRows,
+      Status = spread$Status, SDScore = spread$SDScore)
   }))
   rownames(center) <- NULL
   halo <- NULL
@@ -134,7 +123,7 @@
         paired_constant <- length(unique(obs_val[a][ok])) < 2L ||
           length(unique(obs_val[b][ok])) < 2L
         value <- if (!ambiguous && !paired_constant)
-          correlation(obs_std[a], obs_std[b], obs[[sp$person]][a]) else NA_real_
+          .mfrm_screen_correlation(obs_std[a], obs_std[b], obs[[sp$person]][a], ready) else NA_real_
         data.frame(CriterionA = pairs[1L, i], CriterionB = pairs[2L, i],
                    MatchedPersons = length(unique(obs[[sp$person]][a][ok])),
                    ResidualCorrelation = value,
@@ -162,7 +151,7 @@
   rmax_c <- wf$fit$rating_max
   obs_orig <- rating_rows[as.character(rating_rows[[sp$rater_facet]]) == rater, , drop = FALSE]
   attr(obs_orig, "metric_cols") <- attr(rating_rows, "metric_cols", exact = TRUE)
-  obs_scores <- .tidymfrm_obs_col(obs_orig, "Observed")
+  obs_scores <- round(.tidymfrm_obs_col(obs_orig, "Observed"))
   cat_levels <- seq.int(rmin_c, rmax_c)
   usage_groups <- if (is.null(criterion_facet)) list(All = seq_len(nrow(obs_orig))) else
     split(seq_len(nrow(obs_orig)), as.character(obs_orig[[criterion_facet]]))

@@ -19,9 +19,10 @@
 #'   `std.error` reports the selected SE. Otherwise it retains the historical
 #'   ModelSE. `interval.se` and `interval_basis` always identify the interval.
 #' @details Intervals use the public `confint()` contract, including
-#'   exponentiated log-slope intervals for GPCM. When calibration is not ready,
-#'   interval endpoints are `NA`; `inference_status` and `inference_reason`
-#'   explain why. Fixed person abilities retain their known estimates, with
+#'   exponentiated log-slope intervals for GPCM. Check inference status and reason.
+#'   A review normally gives missing limits. When weak scale identification is
+#'   the only issue in unpenalized GMFRM JML with joint information, structural
+#'   Wald intervals are shown with a warning for review. Fixed person abilities and fixed facet locations retain their specified values, with
 #'   `fixed_by_design` status and missing standard errors and interval limits.
 #'   Point estimates and SE columns remain descriptive outputs.
 #'   G-Study tables include `conf.low`, `conf.high`, and `interval_status`;
@@ -114,7 +115,7 @@ tidy.tidymfrm <- function(x,
       term = rt$Level,
       estimate = rt$Estimate,
       std.error = interval$std.error,
-      real.se = rt$RealSE,
+      real.se = interval$real.se,
       sandwich.se = interval$sandwich.se, interval.se = interval$interval.se, interval_basis = interval$interval_basis,
       conf.low = interval$conf.low, conf.high = interval$conf.high,
       inference_status = interval$inference_status, inference_reason = interval$inference_reason,
@@ -128,6 +129,7 @@ tidy.tidymfrm <- function(x,
       post_outfit_mnsq = post_out_r,
       post_outfit_zstd = post_outz_r,
       fit_basis = fbasis_r,
+      observed_sd = rt$SDScore,
       observed_min = rt$ObservedMin,
       observed_max = rt$ObservedMax,
       at_minimum = rt$AtMinimum,
@@ -175,7 +177,8 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
     unavailable <- readiness$ready & interval$Status != "Estimated"
     status[unavailable] <- "unavailable"
     reason[unavailable] <- interval$Status[unavailable]
-    fixed <- interval$Status == "fixed_by_design"
+    fixed <- interval$Status == "fixed_by_design" |
+        (component == "facets" & interval$Status == "Fixed by constraint")
     status[fixed] <- "fixed_by_design"
     reason[fixed] <- paste(c("fixed_by_design", readiness$reason_codes), collapse = "; ")
     if (component == "population") {
@@ -214,7 +217,7 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
             inference_status = status, inference_reason = reason, formula = sl$Formula))
     }
     if (component == "facets") {
-        fc <- x$facets
+        fc <- .mfrm_report_facet_locations(x$facets, fixed)
         p_in <- if ("PostInfitMnSq" %in% names(fc)) fc$PostInfitMnSq else rep(NA_real_, nrow(fc))
         p_iz <- if ("PostInfitZSTD" %in% names(fc)) fc$PostInfitZSTD else rep(NA_real_, nrow(fc))
         p_ou <- if ("PostOutfitMnSq" %in% names(fc)) fc$PostOutfitMnSq else rep(NA_real_, nrow(fc))

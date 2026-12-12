@@ -49,6 +49,8 @@ test_that("the frontier uses the eligible grid and the two targets separately", 
     step_mfrm_gtheory(d_study_grid = expand.grid(Rater = 1:5, Criterion = 1:5), target_g = .80, target_phi = .85)
   p <- plot(wf, "dstudy_frontier", draw = FALSE)
   expect_equal(nrow(p$data), 2L * nrow(wf$gtheory$d_study))
+  expect_true(inherits(p$scales$get_scales("shape")$name, "waiver"))
+  expect_null(p$labels$shape)
   step <- p$layers[[which(vapply(p$layers, function(x) inherits(x$geom, "GeomStep"), logical(1)))]]$data
   for (metric in unique(step$Metric)) {
     draws <- p$data[p$data$Metric == metric, ]

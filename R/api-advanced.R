@@ -54,13 +54,13 @@ print.summary.mfrm_dff <- function(x, ...) {
 
 
 compute_information <- function(fit, theta_range = c(-6, 6), theta_points = 201L, rating_plan = NULL, exposure_basis = c("unique_contexts", "observed_total",
-    "per_person_average")) {
+    "per_person_average"), by = NULL) {
     .mfrm_validate_fit(fit)
     theta_points <- .mfrm_validate_count(theta_points, "theta_points", lower = 2L)
     basis <- if (missing(exposure_basis))
         "unique_contexts"
     else match.arg(exposure_basis)
-    return(.mfrm_information_fit(fit, theta_range, theta_points, rating_plan, basis))
+    return(.mfrm_information_fit(fit, theta_range, theta_points, rating_plan, basis, by))
 }
 
 anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, anchor_facets = NULL, include_person = FALSE,

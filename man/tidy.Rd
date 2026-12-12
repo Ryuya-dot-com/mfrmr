@@ -54,10 +54,11 @@ Extracts tidy \code{tibble} summaries of parameters, rater diagnostics, persons,
 thresholds, GPCM discrimination slopes, dynamic rater drift, or generalizability studies.
 }
 \details{
-Intervals use the public \code{mfrmr::confint()} contract, including
-exponentiated log-slope intervals for GPCM. When calibration is not ready,
-interval endpoints are \code{NA}; \code{inference_status} and \code{inference_reason}
-explain why. Fixed person abilities retain their known estimates, with
+Intervals follow \code{confint()}, including exponentiated log-slope intervals
+for GPCM. Check \code{inference_status} and \code{inference_reason} alongside
+the limits. A review normally gives missing limits. When weak identification
+of the scale is the only issue in an unpenalized GMFRM JML fit with joint
+information, structural Wald intervals are shown with a warning for review. Fixed person abilities and fixed facet locations retain their specified values, with
 \code{fixed_by_design} status and missing standard errors and interval limits.
 Point estimates and SE columns remain descriptive outputs.
 G-Study tables include \code{conf.low}, \code{conf.high}, and

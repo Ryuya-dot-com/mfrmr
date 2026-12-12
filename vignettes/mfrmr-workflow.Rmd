@@ -79,6 +79,310 @@ three raters, four five-category criteria and six shared essays, the nominal
 95% interval covered the true difference of 0.70 logits in 1,808 RSM samples
 and 1,819 samples with criterion-specific PCM steps.
 
+## Check missing ratings and score spread
+
+The operational example has 282 scores and no missing score fields.
+The assignment roster identifies six more ratings that were due.
+Use the actual roster for incomplete designs. A rater who was never
+assigned a performance contributes no missing cell for that performance.
+
+```{r}
+field <- load_mfrmr_data("example_operational")
+roster <- load_mfrmr_data("example_operational_design")
+review <- describe_mfrm_data(field, "Person", c("Rater", "Criterion"), "Score",
+                             expected_design = roster)
+subset(review$missing_by_level, Facet == "Rater",
+       select = c(Level, InputRows, MissingScores, ExpectedCells, AbsentCells,
+                  ExcludedCells, MissingExpectedRate))
+```
+
+Each rater is short one rating. This represents a larger fraction of
+the workload for a rater assigned 39 ratings than for one assigned 57.
+`AbsentCells` counts planned cells without matching rows. `ExcludedCells`
+counts planned cells with entries but no usable rating. A repeat can supply
+the score for a cell even if one entry is missing. The criterion breakdown
+counts the same assignments, so do not add its totals to the rater totals.
+
+Inspect score spread within a criterion so that differences across criteria
+are easier to spot. Here we use the saved calibration of these same ratings.
+
+```{r}
+field_fit <- readRDS(system.file("examples", "operational-mml.rds",
+                                 package = "mfrmr"))$fit
+patterns <- summary(diagnose_mfrm(field_fit), rater_facet = "Rater",
+                    criterion_facet = "Criterion")$rating_patterns
+subset(patterns$by_criterion, Criterion == "Content")
+```
+
+Compare the SD and endpoint counts with the number of people rated.
+A negative correlation between residuals and fitted scores can occur
+when a rater compresses the scale. The distribution of performances,
+estimation of person scores and model fit can also affect this correlation.
+Review shared performances and the rubric before drawing conclusions.
+
+## Compare residual patterns under the observed assignment
+
+Could the fitted single-ability model produce a contrast this large with
+the same people assigned to the same raters? Keep the observed rating
+rows, draw new abilities and scores from the fitted model, then refit
+before computing the first residual eigenvalue. This is available for
+additive MML rating scale and partial credit models. The default runs
+no simulations.
+
+```{r}
+pc <- diagnose_mfrm(field_fit, pca_reps = 99L, pca_seed = 11L,
+                    rater_facet = "Rater", criterion_facet = "Criterion")
+ref <- summary(pc)$pca_reference
+ref[, c("Facet", "Eigenvalue", "Attempted", "Ready", "Usable",
+        "Median", "Upper95", "UpperTail")]
+ref$Reason[ref$Facet == "Rater"]
+criteria <- pc$residual_pca_by_facet$Criterion
+criteria$pca$contribution[, 1]
+plot(pc, type = "residual_pca", facet = "Criterion")
+```
+
+The warning here concerns rater pairs with insufficient shared information.
+The criterion contrast is still available. Its loadings show which
+criteria move together. The percentages show how much each criterion
+contributes to that contrast. Inspect actual ratings and the rubric
+before proposing a separate ability.
+
+Use more draws for a precise comparison. With 999 usable draws a tail
+frequency near 5% has a Monte Carlo standard error of about 0.7 percentage
+points. Compare `Usable` with `Attempted` for each grouping. A low success
+rate can distort the reference distribution. The simulations condition
+on the retained rows and cannot determine why scores are missing.
+
+For an external PCA check, use `criteria$residual_matrix` with unit-scaled
+variables when every cell is finite and each column varies. Automatic
+column-mean imputation can turn unassigned rater cells into artificial
+observations and change the comparison.
+
+## Compare ratings on the same performance
+
+A rater's impression of one essay can carry over from one criterion
+to another. Averaging over raters can hide this pattern. For two criteria,
+compare the residuals from the same rater with residuals from different
+raters on the very same essays. Each eligible essay has equal weight,
+even when some have more raters. For repeated essays, include the essay
+identifier in `unit`. Matching already uses any other base facets.
+
+```{r}
+paired <- summary(pc)$rating_patterns
+paired$residual_pairs[, c("CriterionA", "CriterionB", "MatchedPersons",
+                         "SameRater", "OtherRater", "Gap")]
+paired$residual_gap
+```
+
+Check both the individual pairs and their mean. Here the content and
+language pair has a positive gap, while the language and organization
+pair has a negative gap. Their contributions partly cancel.
+The mean comparison uses the same simulated refits as the PCA.
+A gap near zero cannot rule out local dependence. A large positive gap
+calls for review of the shared performances and scoring process.
+It cannot establish the cause or identify an individual rater.
+
+If only one rater scores each essay, there is no matched comparison.
+The table retains the counts and explains unavailable values.
+When the panel has few double ratings, a small number of essays can
+dominate the result. Check which essays received a second rating
+before generalizing to the full cohort.
+
+## Fit IRT models without raters
+
+For a vocabulary test with one response per person and item, supply
+`facets = "Item"`. The person column is separate. A rater column is
+unnecessary. If several raters scored the same response, keep their
+identifiers when modeling those ratings. Removing the column would leave
+repeated observations of the same person and item.
+
+### Binary items
+
+Here 400 people answer eight questions. An omitted response would be
+missing, whereas zero means an incorrect answer. With two categories the
+single centered step is zero, so `"RSM"` gives a Rasch model.
+
+```{r item-only-binary}
+set.seed(42)
+items <- paste0("I", 1:8)
+responses <- expand.grid(Person = 1:400, Item = items, stringsAsFactors = FALSE)
+theta <- rnorm(400)
+difficulty <- seq(-1.4, 1.4, length.out = 8)
+eta <- theta[responses$Person] - difficulty[match(responses$Item, items)]
+responses$Score <- rbinom(nrow(responses), 1, plogis(eta))
+rasch <- fit_mfrm(responses, "Person", "Item", "Score",
+                  model = "RSM", method = "CML", rating_min = 0, rating_max = 1)
+rasch$facets[, c("Level", "Estimate", "ModelSE")]
+```
+
+The estimates are item difficulties in logits. A larger difficulty means
+a lower probability of success at a given ability. With the default origin,
+the eight item locations average zero. Conditional maximum likelihood (CML)
+conditions on the person's total score. Use marginal maximum likelihood
+(MML) if the question concerns the normal ability distribution.
+
+### Ordered scores
+
+Suppose each item instead awards one point per correct part out of three.
+The simulated parts share a success probability within each person and
+item. Compare a shared set of steps (RSM) with steps estimated separately
+for each item (PCM).
+
+```{r item-only-ordered}
+points <- responses
+points$Score <- rbinom(nrow(points), 3, plogis(eta))
+rsm <- fit_mfrm(points, "Person", "Item", "Score", model = "RSM",
+                method = "MML", rating_min = 0, rating_max = 3)
+pcm <- fit_mfrm(points, "Person", "Item", "Score", model = "PCM",
+                step_facet = "Item", method = "MML", rating_min = 0, rating_max = 3)
+rsm$steps[, c("Step", "Estimate")]
+subset(pcm$steps, ScaleLevel == "I1", select = c(Step, Estimate))
+```
+
+The PCM step estimates are centered within each item. Add the item's
+location to each of its steps to obtain the ability at which two adjacent
+categories are equally likely. The RSM uses the same centered steps for
+every item. Specify the intended category limits even if an endpoint is
+absent from a sample.
+
+### Estimating item discrimination
+
+To fit a two-parameter logistic model (2PL) or a generalized partial
+credit model (GPCM) on a standard normal ability scale, fix the mean and
+SD and allow all item difficulties and slopes to vary. In this example
+the generating slopes equal one. Sampling variation makes the estimated
+slopes differ even when the generating slopes are equal.
+
+```{r item-only-free-slopes}
+scale_spec <- list(noncenter_facet = "Item",
+                   gpcm_mml_identification = "unconstrained_slopes")
+two_pl <- fit_mfrm(responses, "Person", "Item", "Score", model = "GPCM",
+                   method = "MML", step_facet = "Item", slope_facet = "Item",
+                   population_sd = 1, spec = scale_spec, rating_min = 0, rating_max = 1)
+gpcm <- fit_mfrm(points, "Person", "Item", "Score", model = "GPCM",
+                 method = "MML", step_facet = "Item", slope_facet = "Item",
+                 population_sd = 1, spec = scale_spec, rating_min = 0, rating_max = 3)
+two_pl$slopes[, c("Level", "Estimate", "ModelSE")]
+predict(gpcm, data.frame(theta = 0, Item = "I1"), type = "probs")
+```
+
+The final row gives the probability of each score from 0 to 3 at ability
+zero. For a binary item with discrimination `a` and difficulty `b`,
+the success probability is `plogis(a * (theta - b))`. The polytomous
+version uses adjacent-category logits. It does not fit the cumulative
+graded response model.
+
+When checking another calibration, match item order, category limits,
+the estimation method, the origin and unit of the ability scale, and the
+scoring rule. For instance, if the other software sets the ability mean
+to zero, subtract the estimated population mean from both item locations
+and EAP scores of a centered Rasch MML fit. Compare easiness parameters
+after reversing their signs. CML and MML can differ on the same sample.
+
+With few responses and low discrimination, item difficulty can be poorly
+determined. Check `summary(two_pl)$readiness` and the slope uncertainty
+before using an item difficulty interval. A finite Wald interval can miss
+the intended coverage. For a selected difficulty, compare
+`confint(two_pl, parm = "Item:I1", se_type = "profile")`. A missing limit
+means that the fit did not establish that endpoint. Keep the original
+estimate and inspect the response counts and the other limit.
+
+## Which items contribute information at the cut?
+
+Suppose a program uses a cut of zero logits. A test can be precise near
+that cut yet less precise for stronger or weaker candidates. Inspect each
+item at the same ability, including the SE for the remaining seven items.
+
+```{r item-precision, fig.height=4.8}
+precision <- compute_information(two_pl, c(-3, 3), 61L, by = "Item")
+subset(precision$test_information, Theta == 0)
+subset(precision$level_information, Theta == 0,
+       select = c(Level, Information, InformationShare, SEWithout))
+plot(precision, type = "level_information")
+```
+
+The contributions sum to the test information at each ability. For one
+binary response, the contribution is the squared discrimination times
+the variance of the response. Conditional SE is the reciprocal square
+root of the remaining information and assumes fixed item parameters and
+independent responses given ability. It can be large where little
+information remains. Removing the final item leaves SE undefined.
+
+```{r item-probabilities, fig.height=4.8}
+plot(precision, type = "ccc")
+```
+
+The higher category gives the probability of a correct answer. With
+`by = "Item"` the curves use calibrated item difficulties. Without
+`by`, the category plot shows reference curves at zero facet locations.
+With `by = "Rater"`, each curve averages the probabilities over the
+rater's assigned contexts, weighted by their counts. Use `rating_plan`
+to evaluate one examinee's assignment when plans differ.
+
+## Would removing one rater change the decision?
+
+The previous curves describe a plan before observing responses. To check
+actual decisions, freeze a calibration and omit all ratings by each
+examiner in turn. Here we reuse the example ratings to illustrate a
+sensitivity check. The same function accepts a new cohort.
+
+```{r fixed-score-influence}
+pilot <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score", method = "MML")
+bundle <- mfrm_calibration_bundle(pilot, "pilot-v1")
+check <- score_mfrm_bundle(bundle, ratings, leave_one_out = "Rater", cut_scores = 0)
+check$influence_summary
+subset(check$influence, !Comparable | DecisionChanged,
+       select = c(Level, Person, BaselineEstimate, Estimate, Change, Status))
+```
+
+The comparison uses weighted likelihood estimates (WLE) on both sides,
+even if the pilot reported posterior means. A positive change means
+that the estimate increased after deletion. For P035, omitting R04
+places the estimate just below zero. The unrounded value governs classification.
+Equality goes into the higher category. With several ordered cut points,
+`Higher` and `Lower` count people, including each person only once per
+omission even if they crossed multiple cuts.
+
+Only people scored by the omitted examiner enter that row's counts.
+If a person loses every rating, `Status` is `"no_usable_ratings"` and
+the comparison is unavailable. Inspect both the remaining evidence and
+the scoring record before taking action. A change can arise from ordinary
+response variation. This check keeps all calibrated parameters fixed.
+For the effect of a shared person's ratings on an estimated rater contrast,
+use `mfrm_contrasts(..., leave_one_out = "shared")` instead.
+
+## Which scores could benefit from an additional rating?
+
+Suppose a second judge can read only some of the essays. Keep the first
+judge's marks and predict the effect of four more marks on the same essay.
+Use a fixed calibration and a population distribution appropriate to the
+people being scored. Here the ability grid approximates a standard normal
+population and zero logits is an illustrative cut.
+
+```{r additional-ratings}
+first <- unique(ratings[ratings$Rater == "R01", c("Rater", "Criterion")])
+second <- transform(first, Rater = "R04")
+grid <- seq(-5.475, 5.475, by = 0.05)
+paired <- classification_table(pilot, first, additional_plan = second,
+    cut_scores = 0, theta = grid, theta_weights = dnorm(grid))$additional
+paired$marginal
+paired$by_score[, c("RawSum", "WLE", "Changed", "Corrected", "Worsened",
+                    "ErrorReduction")]
+```
+
+Find the first judge's raw total in the table. The paired calculation
+uses WLE decisions at each possible total. A second rating can correct a
+mistake or introduce one. Subtracting the second probability from the
+first gives the expected reduction in error for that score. A change of
+category alone does not establish an improvement. A negative value
+indicates an expected increase in errors under the stated rule.
+
+For a different assignment or a missing mark, specify the cells actually
+observed as the first plan. These forecasts assume that ratings are
+independent conditional on ability. A shared impression across criteria
+or a tendency to omit low scores can invalidate the prediction. Check
+the rubric and actual assignment before using it to allocate reviews.
+
 ## 1. Connectivity Audit and Fast C++ Estimation (RSM, PCM, and GMFRM)
 
 Each row of `example_core` represents one person's rating by a rater on an
@@ -280,7 +584,7 @@ and multiple judges score each task on several criteria, use
 judge's impression within that task. A single essay per examinee provides no
 replication for separating a person's stable ability from an essay effect.
 
-```{r testlet-example, eval=FALSE}
+```{r testlet-example}
 fit <- fit_mfrm_testlet(ratings, person = "Person", testlet = "Rater",
                         facets = c("Rater", "Criterion"), score = "Score",
                         model = "RSM")
@@ -303,6 +607,31 @@ observed ratings alone. Match people by ID and subtract the second log
 probability from the first to score the held-out block conditional on what
 was observed. Before reporting intervals, inspect
 `fit$readiness` and the status of each requested contrast or variance.
+
+### Would the same people cross a cut?
+
+After examining residuals, compare the two calibrations on the same
+ratings. Here `pilot` is the additive MML calibration above. We illustrate
+a cut of zero logits and a tolerance of 0.30 logits for the rater contrast.
+Use the assessment's own thresholds for operational decisions.
+
+```{r testlet-comparison}
+sensitivity <- compare_mfrm(pilot, fit, cut_scores = c(pass = 0),
+    facet_contrasts = list(pair = c(R01 = 1, R02 = -1)), tolerance = .30)
+sensitivity$score_summary
+sensitivity$classification
+subset(sensitivity$persons, !Comparable | DecisionChanged)
+sensitivity$contrasts[, c("Contrast", "FirstLower", "FirstUpper",
+                          "SecondLower", "SecondUpper", "DecisionChanged")]
+```
+
+A positive change means the second model gives a higher estimate.
+Inspect both posterior SDs even if few people change categories.
+Equality at a cut counts in the higher category. The counts describe
+how the model affects the decision. The ratings alone cannot tell us
+whether a changed decision is more accurate. Check both contrast statuses
+before interpreting a change in the interval decision. A missing flag
+means that comparison was unavailable.
 
 For example, in 200 simulated four-judge RSM calibrations, the shared
 judge-within-person variance was 0.31 logit². Three judges scored each new
@@ -384,7 +713,28 @@ batch_summary
 - **Formatting tables and showing plot notes:**
   - Pass fitted models (`component = "facets"`, `"persons"`, `"steps"`,
     `"population"`, `"fit"`), `diagnose_mfrm(fit)`, `estimate_bias(fit)`, or
-    `analyze_dff(...)` directly to `format_mfrm_table()`, and pass
-    `show_notes = TRUE` to `plot()` to display `attr(p, "mfrm_notes")` as a
-    figure caption.
+    `analyze_dff(...)` directly to `format_mfrm_table()`.
+  - Figures omit titles, subtitles and captions by default. With
+    `p <- plot(fit, type = "wright")`, use
+    `p + ggplot2::labs(title = "Writing assessment", caption = "First session")`
+    to add your own text. For a workflow, set `draw = FALSE` before editing.
+  - In `plot(fit, type = "category_curves")`, colour, shape and line
+    type identify the same category. Add
+    `ggplot2::labs(colour = "Score", shape = "Score", linetype = "Score")`
+    to rename the shared legend without changing the plotted values.
+    Use `NULL` for all three titles to keep the keys alone.
+  - A person with a finite ability and Fair(M) can have unavailable
+    Infit. The `"persons"` plot marks this separately. The `"qc"` person
+    panel uses ability and Outfit, so it can still display that person.
+  - In a diagnosed workflow, `plot(wf, type = "raters")` shows Infit
+    and the workflow's diagnostic flags. With
+    `plot(wf, type = "raters", fit_statistic = "both", draw = FALSE)`,
+    inspect Infit and Outfit separately. If a rater has Outfit but
+    no Infit, that rater can still appear in the Outfit panel. The
+    rater table keeps its original Infit-based assessment. Use
+    `fit_method = "both"` on MML fits to compare methods instead of
+    displaying screening bands.
+  - Read the diagnostic notes with `attr(p, "mfrm_notes")`. To include them
+    in the figure, use `show_notes = TRUE` in `plot()`. They appear as a
+    caption on a static plot or below an interactive widget.
 

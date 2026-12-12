@@ -42,7 +42,9 @@ Continue with \code{\link[=step_mfrm_gtheory]{step_mfrm_gtheory()}} or
 \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}} directly.}
 
 \item{rater_panels}{Optional named character vector assigning rater IDs to panels for effective resistance.}
-\item{expected_design}{Optional score-free roster of planned rating cells.}
+\item{expected_design}{Optional score-free roster of planned rating cells.
+With a roster, \code{summary(wf)$missing_by_level} gives the full breakdown
+from \code{\link{describe_mfrm_data}}. The report lists levels with assignment gaps.}
 }
 \value{
 A \code{tidymfrm} workflow object.

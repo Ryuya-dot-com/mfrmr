@@ -1,6 +1,6 @@
 \name{interrater_agreement}
 \alias{interrater_agreement}
-\title{Compute Exact, Weighted Kappa, Gwet AC2, Krippendorff Alpha, and ICC Agreement}
+\title{Measure Agreement Between Raters or with Independent Reference Grades}
 \description{
 Consolidates exact and adjacent agreement, pairwise weighted kappa, Gwet's ordinal \eqn{AC_2}, Krippendorff's \eqn{\alpha}, and two-way random intraclass correlation (\code{ICC(2,1)} and \code{ICC(2,k)}) from raw rating tables or fitted \code{mfrm_fit} objects.
 }
@@ -9,30 +9,57 @@ interrater_agreement(
   data, person = "Person", rater = "Rater", score = "Score",
   context_facets = NULL, unit = NULL, categories = NULL,
   metric = c("all", "exact", "kappa", "gwet_ac2", "krippendorff_alpha", "icc"),
-  weights = c("quadratic", "linear", "unweighted"), model_expected = FALSE
+  weights = c("quadratic", "linear", "unweighted"), model_expected = FALSE,
+  reference = NULL, reference_score = score, by = NULL
 )
 }
 \arguments{
   \item{data}{A \code{data.frame} or fitted \code{mfrm_fit} object of observed ratings.}
   \item{person}{Character string naming the person identifier column.}
-  \item{rater}{Character string naming the rater identifier column.}
-  \item{score}{Character string naming the plain numeric rating column (factors or character labels are not coerced).}
+  \item{rater}{Rater identifier column. When comparing with a reference,
+    explicitly supplying this argument groups results by rater.}
+  \item{score}{Name of the rating column. Peer agreement requires plain numeric scores.
+    Reference comparisons also accept ordered grade labels declared in \code{categories}.}
   \item{context_facets}{Optional character vector of additional facets identifying rating units.}
   \item{unit}{Optional character vector specifying the full unit identifier columns (e.g., \code{c("Person", "Task")}), overriding \code{person} and \code{context_facets}.}
   \item{categories}{Optional plain numeric vector of declared rubric score categories
     (e.g., \code{0:3}). For a fitted calibration the default is its full declared
     rubric, including unobserved categories. Observed scores outside declared
     \code{categories} raise an error, and \code{model_expected = TRUE} requires
-    \code{categories} to match the fitted integer rubric.}
+    \code{categories} to match the fitted integer rubric. For reference comparisons on raw data,
+    give all grade labels or values from low to high, including unused categories.}
+  \item{reference}{Optional data frame with one independent grade per unit.
+    Specify matching keys via \code{unit} or \code{person} and \code{context_facets}.}
+  \item{reference_score}{Name of the grade column in \code{reference}. Defaults to \code{score}.}
+  \item{by}{Optional grouping column names in the rating table when a reference is supplied.
+    Omit both \code{rater} and \code{by} for a pooled comparison.}
   \item{metric}{Agreement family: \code{"all"}, \code{"exact"}, \code{"kappa"}, \code{"gwet_ac2"}, \code{"krippendorff_alpha"}, or \code{"icc"}.}
   \item{model_expected}{Logical. For a unified-engine fit, also compute observed and expected rates and model-based exact kappa on the same usable pairs.}
   \item{weights}{Weighting scheme: \code{"quadratic"}, \code{"linear"}, or \code{"unweighted"}.}
 }
 \value{
-A structured \pkg{mfrmr} S3 object or \code{data.frame} containing parameter estimates, standard errors, and diagnostic summaries.
+An \code{mfrm_agreement} object with \code{summary}, \code{settings},
+\code{pairwise}, \code{table} and \code{model_expected}. For external comparisons,
+\code{summary} and \code{table} hold one row per group. Pairwise and model-based
+results are \code{NULL}.
 }
 \details{
-Model expectation is the product of the two fitted category probability vectors,
+\strong{Independent reference grades.} Supply \code{reference} and leave the
+peer-specific metric, weighting and model expectation arguments at their defaults.
+Each supplied row counts once. Include planned rows with missing grades to count
+absences. A fitted object includes only the retained rows. \code{Planned},
+\code{Scored}, \code{Referenced} and \code{Compared} count rows, observed grades,
+available reference grades and complete comparisons respectively.
+\code{Matches}, \code{Harsher} and \code{MoreLenient} count equal, lower and higher
+ratings relative to the external grade. \code{Exact} and \code{WithinOne} give
+the proportions equal and at most one step apart among complete comparisons.
+\code{MeanAbsoluteError} averages absolute distances in category steps.
+\code{MeanHarshness} averages reference minus observed rank, so positive values
+indicate stricter ratings. With no comparisons the rates and means are missing.
+These are descriptive grade differences. A change in the mix of performances
+can change the results even with stable rater severity.
+
+\strong{Peer agreement.} Model expectation is the product of the two fitted category probability vectors,
 conditional on each fitted person's primary score and independent ratings.
 Complete unit-rater pairs with valid probabilities contribute equally. The model
 table records pair counts and availability. The ordinary weighted kappa uses
@@ -56,4 +83,11 @@ so that the comparison refers to the intended rating occasion.
 ratings <- load_mfrmr_data("example_core")
 interrater_agreement(ratings, person = "Person", rater = "Rater",
                      score = "Score", context_facets = "Criterion")
+
+grades <- data.frame(tape = 1:4, judge = c("x","x","y","y"),
+                     grade = c("B","C","A",NA))
+key <- data.frame(tape = 1:4, expert = c("B","A","B","C"))
+interrater_agreement(grades, unit = "tape", score = "grade", by = "judge",
+                     categories = c("C","B","A"), reference = key,
+                     reference_score = "expert")
 }

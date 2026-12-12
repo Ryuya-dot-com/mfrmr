@@ -59,6 +59,7 @@
 .mfrm_contrast_note <- function(reason) {
   labels <- c(
     provided = "",
+    scale_weakly_identified = "The GMFRM scale is weakly identified. The interval is for review only. Tolerance decisions remain on hold.",
     unobserved_contrast_level = "A level required for this comparison has no retained ratings.",
     unidentified_contrast = "The rating design does not identify this contrast.",
     cross_subset_link_unverified = "A common scale for the compared subsets could not be verified.",
@@ -70,7 +71,8 @@
     boundary_check_unavailable = "The finite-solution check could not be completed.",
     sandwich_requires_MML = "This calibration supports model-based covariance for contrasts. Sandwich covariance requires MML.",
     legacy_postprocessed_estimates = "Refit the original ratings to obtain intervals for these postprocessed estimates.",
-    refit_error = "The calibration failed after releasing this anchor. See Detail.",
+    refit_error = "The calibration could not be refitted. See Detail.",
+    lost_facet_level = "A facet level has no retained ratings. The original calibration design cannot be preserved.",
     invalid_interval = "The interval limits are missing, nonfinite or out of order.",
     missing_status = "The availability of this interval was not recorded.",
     interval_unavailable = "This interval was marked unavailable.",

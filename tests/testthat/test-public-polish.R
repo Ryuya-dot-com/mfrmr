@@ -106,6 +106,8 @@ test_that("ordinary saved calibrations agree with their generation recipes", {
       predict(current$fit, type = "probs"), tolerance = 1e-6)
     expect_equal(saved$diagnostics$measures, current$diagnostics$measures,
       tolerance = 1e-6)
+    expect_equal(saved$diagnostics$reliability, current$diagnostics$reliability,
+      tolerance = 1e-6)
   }
 })
 

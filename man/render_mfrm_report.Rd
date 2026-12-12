@@ -73,7 +73,8 @@ rating counts and the availability of rater screening. In the unexpected
 ratings table, \code{InputRow} is the one-based row of the supplied data frame.
 
 Scoring batches report WLE, conditional SE, status, rating row events and a
-reproducibility manifest. For these reports, supply format, file, title or digits.
+reproducibility manifest. Requested cut points and score sensitivity by omitted level are included.
+For these reports, supply format, file, title or digits.
 Workflow reports include the calibration manifest when the fit recorded one.
 }
 \details{
@@ -85,6 +86,12 @@ Group displacement is a conditional one-step common location shift with other
 measures fixed. The method notes describe the assumptions for each result.
 \code{summary(wf, reference_plan = ..., fair_level = ...)} exposes the metadata
 and these tables for programmatic use.
+
+With a planned roster, the assignment gap table separates cells without
+matching input rows from those with only unusable ratings. The denominator
+is the number of planned cells for that level. Each facet summarizes the
+same assignments. The rater table uses unweighted score SDs and counts
+endpoints against the applicable rubric limits for each rating.
 
 A focused rater report describes severity rank in a connected panel, rubric
 scores, fit, compression of scores toward the middle, matched criterion residual

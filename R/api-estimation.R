@@ -427,6 +427,71 @@ audit_mfrm_expected_design <- function(df, expected_design, facets) {
             stringsAsFactors = FALSE), settings = list(declared = TRUE, key = key_cols, note = "Observed unique cells were compared with the explicitly declared assignment roster."))
 }
 
+# Align one cell per rater with the other raters of exactly the same work.
+# Unobserved assignments are identifiable only with a supplied roster.
+.mfrm_missing_by_other_score <- function(df, omitted, facets, rater, plan) {
+    if (!length(rater) || !rater[1L] %in% facets) return(NULL)
+    rater <- as.character(rater[1L])
+    keys <- c("Person", setdiff(facets, rater), rater)
+    given <- rbind(df[keys], omitted[keys])
+    cells <- if (is.null(plan)) unique(given[stats::complete.cases(given), , drop = FALSE]) else plan[keys]
+    group_id <- function(data) dplyr::group_indices(dplyr::group_by(data, dplyr::across(dplyr::everything())))
+    n <- nrow(cells)
+    ids <- group_id(rbind(cells, given))
+    index <- match(ids[-seq_len(n)], ids[seq_len(n)])
+    retained <- index[seq_len(nrow(df))]
+    count <- tabulate(retained, nbins = n)
+    present <- count > 0L
+    absent <- tabulate(index, nbins = n) == 0L
+    missing <- !present & tabulate(index[-seq_len(nrow(df))][is.na(omitted$Score)], nbins = n) > 0L
+    # Repeats contribute their mean once per rater. Exclude off-roster cells.
+    value <- numeric(n)
+    keep <- !is.na(retained)
+    if (any(keep))
+        value[present] <- as.numeric(rowsum(df$Score[keep], retained[keep])) / count[present]
+    unit <- group_id(cells[setdiff(keys, rater)])
+    total <- rowsum(cbind(value, as.integer(present)), unit)[unit, , drop = FALSE]
+    others <- total[, 2] - present
+    avg <- ifelse(others > 0, (total[, 1] - value) / others, NA_real_)
+    d <- data.frame(OtherRaters = others, OtherMean = avg, used = present,
+                    missing = missing, absent = absent)
+    out <- dplyr::summarise(dplyr::group_by(d, .data$OtherRaters, .data$OtherMean),
+        Cells = dplyr::n(), ObservedCells = sum(.data$used), MissingScoreCells = sum(.data$missing),
+        OtherExcludedCells = sum(!.data$used & !.data$missing & !.data$absent),
+        AbsentCells = sum(.data$absent), UnavailableRate = mean(!.data$used), .groups = "drop")
+    as.data.frame(out)
+}
+
+# Input rows can repeat a cell. Planned cells count once, even with several unusable rows.
+.mfrm_missing_by_level <- function(df, omitted, facets, plan, audit) {
+    missing <- audit$missing_expected_cells
+    excluded <- missing[0, , drop = FALSE]
+    if (nrow(missing) && nrow(omitted)) {
+        ids <- audit$settings$key
+        omitted[ids] <- lapply(omitted[ids], as.character)
+        excluded <- dplyr::semi_join(missing, omitted, by = ids)
+    }
+    do.call(rbind, lapply(facets, function(facet) {
+        dropped <- as.character(omitted[[facet]])
+        supplied <- c(df[[facet]], dropped)
+        levels <- unique(c(supplied, plan[[facet]]))
+        count <- function(x) tabulate(match(x, levels), nbins = length(levels))
+        rows <- count(supplied)
+        scores <- count(dropped[is.na(omitted$Score)])
+        out <- data.frame(Facet = facet, Level = levels, InputRows = rows, MissingScores = scores,
+            MissingScoreRate = ifelse(rows > 0, scores / rows, NA_real_))
+        if (!is.null(plan)) {
+            out$ExpectedCells <- count(plan[[facet]])
+            out$MissingExpectedCells <- count(missing[[facet]])
+            out$ExcludedCells <- count(excluded[[facet]])
+            out$AbsentCells <- out$MissingExpectedCells - out$ExcludedCells
+            out$MissingExpectedRate <- ifelse(out$ExpectedCells > 0, out$MissingExpectedCells / out$ExpectedCells, NA_real_)
+            out$UnexpectedObservedCells <- count(audit$unexpected_observed_cells[[facet]])
+        }
+        out
+    }))
+}
+
 summarize_duplicate_mfrm_cells <- function(df, facets) {
     key_cols <- c("Person", facets)
     detail <- as.data.frame(dplyr::arrange(dplyr::filter(dplyr::summarise(dplyr::group_by(df, dplyr::across(dplyr::all_of(key_cols))),
@@ -585,6 +650,19 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
         observed_score_distribution, by = "Score"), RawN = tidyr::replace_na(.data$RawN, 0L), WeightedN = tidyr::replace_na(.data$WeightedN,
         0), Percent = tidyr::replace_na(.data$Percent, 0))
     score_distribution <- mfrm_original_score_labels(score_distribution, prep$score_map)
+    # Use the full rubric, including unobserved levels, before summary truncation.
+    k <- nrow(score_distribution)
+    bands <- list(Minimum = 1L, Maximum = k)
+    if (k >= 3L) bands <- c(bands, list(BottomTwo = 1:2, TopTwo = (k - 1L):k))
+    concentration <- do.call(rbind, lapply(names(bands), function(band) {
+        rows <- bands[[band]]
+        n <- sum(score_distribution$RawN[rows])
+        w <- sum(score_distribution$WeightedN[rows])
+        data.frame(Band = band, From = min(score_distribution$Score[rows]),
+                   To = max(score_distribution$Score[rows]), RawN = n,
+                   RawPercent = 100 * (n / nrow(df)), WeightedN = w,
+                   Percent = 100 * (w / total_weight))
+    }))
     report_facets <- prep$facet_names
     if (isTRUE(include_person_facet)) {
         report_facets <- c("Person", report_facets)
@@ -686,9 +764,17 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
     missing_rate_summary <- data.frame(Column = missing_by_column$Column, Missing = as.integer(missing_by_column$Missing),
         NonMissing = n_total - as.integer(missing_by_column$Missing), MissingRate = ifelse(rep(n_total > 0,
             nrow(missing_by_column)), missing_by_column$Missing/n_total, NA_real_), stringsAsFactors = FALSE)
+    missing_rate_summary <- .mfrm_missing_totals(missing_rate_summary, prep$row_events)
+    missing_by_level <- .mfrm_missing_by_level(df, prep$omitted_data, report_facets,
+        expected_design_normalized, structural_missingness)
+    missing_by_other_score <- .mfrm_missing_by_other_score(df, prep$omitted_data, prep$facet_names,
+        rater_facet %||% infer_default_rater_facet(prep$facet_names, fallback_first = FALSE),
+        expected_design_normalized)
     out <- list(overview = overview, comparison_review = mfrmr_build_comparison_review(prep, comparisons),
+        missing_by_level = missing_by_level, missing_by_other_score = missing_by_other_score,
         missing_by_column = missing_by_column, missing_rate_summary = missing_rate_summary, score_descriptives = score_desc,
-        weight_descriptives = weight_desc, score_distribution = score_distribution, facet_level_summary = facet_level_summary,
+        weight_descriptives = weight_desc, score_distribution = score_distribution,
+        score_concentration = concentration, facet_level_summary = facet_level_summary,
         facet_crosstabs = facet_crosstabs, linkage_summary = linkage_summary, structural_missingness = structural_missingness,
         design_connectivity = as.data.frame(connectivity$summary, stringsAsFactors = FALSE), design_components = as.data.frame(connectivity$components,
             stringsAsFactors = FALSE), row_events = prep$row_events, repeated_ratings = prep$repeated_ratings, duplicate_cell_summary = duplicate_cells$summary,
@@ -835,6 +921,15 @@ collect_mfrm_design_caveats <- function(object) {
     out
 }
 
+# Count recoded fields separately from input NAs and whole rows omitted from estimation.
+.mfrm_missing_totals <- function(tbl, events) {
+    codes <- events$Column[events$Reason == "missing_code"]
+    tbl$CodedMissing <- tabulate(match(codes, tbl$Column), nbins = nrow(tbl))
+    tbl$TotalMissing <- tbl$Missing + tbl$CodedMissing
+    tbl$TotalMissingRate <- tbl$TotalMissing / (tbl$Missing + tbl$NonMissing)
+    tbl
+}
+
 summary.mfrm_data_description <- function(object, digits = 3, top_n = 10, ...) {
     digits <- max(0L, as.integer(digits))
     top_n <- max(1L, as.integer(top_n))
@@ -845,10 +940,30 @@ summary.mfrm_data_description <- function(object, digits = 3, top_n = 10, ...) {
             overview[[field]] <- category_settings[[field]]
         }
     }
-    missing_tbl <- as.data.frame(object$missing_by_column %||% data.frame(), stringsAsFactors = FALSE)
-    if (nrow(missing_tbl) > 0 && all(c("Column", "Missing") %in% names(missing_tbl))) {
-        missing_tbl <- dplyr::slice_head(dplyr::arrange(missing_tbl, dplyr::desc(.data$Missing), .data$Column),
-            n = top_n)
+    missing_tbl <- as.data.frame(object$missing_rate_summary %||% object$missing_by_column %||% data.frame())
+    if (nrow(missing_tbl) && !"TotalMissing" %in% names(missing_tbl) &&
+        "NonMissing" %in% names(missing_tbl) && !is.null(object$row_events)) {
+        missing_tbl <- .mfrm_missing_totals(missing_tbl, object$row_events)
+    }
+    if (nrow(missing_tbl)) {
+        if ("TotalMissing" %in% names(missing_tbl))
+            missing_tbl <- missing_tbl[c("Column", "Missing", "CodedMissing", "TotalMissing", "TotalMissingRate")]
+        totals <- missing_tbl$TotalMissing %||% missing_tbl$Missing
+        missing_tbl <- utils::head(missing_tbl[order(-totals, missing_tbl$Column), , drop = FALSE], top_n)
+        rownames(missing_tbl) <- NULL
+    }
+    by_level <- object$missing_by_level
+    if (NROW(by_level)) {
+        by_level <- dplyr::bind_rows(lapply(split(by_level, by_level$Facet), function(x) {
+            rate <- x$MissingExpectedRate %||% x$MissingScoreRate
+            affected <- x$MissingScores > 0L
+            if ("ExpectedCells" %in% names(x))
+                affected <- affected | x$MissingExpectedCells > 0L | x$UnexpectedObservedCells > 0L
+            x <- x[affected, , drop = FALSE]
+            idx <- order(-rate[affected], -x$MissingScoreRate, -x$InputRows, x$Level)
+            utils::head(x[idx, , drop = FALSE], top_n)
+        }))
+        rownames(by_level) <- NULL
     }
     score_dist_full <- as.data.frame(object$score_distribution %||% data.frame(), stringsAsFactors = FALSE)
     score_dist_full <- mfrm_original_score_labels(score_dist_full, object$score_support$score_map)
@@ -886,11 +1001,15 @@ summary.mfrm_data_description <- function(object, digits = 3, top_n = 10, ...) {
         "summary(describe_mfrm_data(...)) / plot(x, type = \"agreement\")", "summary(diagnose_mfrm(fit))"),
         stringsAsFactors = FALSE)
     notes <- character(0)
-    if (nrow(missing_tbl) > 0 && any(suppressWarnings(as.numeric(missing_tbl$Missing)) > 0, na.rm = TRUE)) {
-        notes <- c(notes, "Missing values were detected in one or more input columns.")
+    if ("TotalMissing" %in% names(missing_tbl)) {
+        notes <- c(notes, "The Missing column counts original NAs. TotalMissing includes declared missing codes. Column rates use all input rows.")
+    } else {
+        notes <- c(notes, "The Missing column counts original NAs. Check declared missing codes separately.")
     }
-    else {
-        notes <- c(notes, "No missing values were detected in selected input columns.")
+    if (NROW(by_level)) {
+        notes <- c(notes, paste0("Showing up to ", top_n, " affected levels per facet. MissingScoreRate uses input rows.",
+            if ("ExpectedCells" %in% names(by_level))
+                " MissingExpectedRate uses planned cells. AbsentCells have no matching row and ExcludedCells have no usable row." else ""))
     }
     caveat_prep <- object$score_support %||% object$prep %||% NULL
     caveats <- collect_mfrm_caveats(prep = caveat_prep, score_distribution = score_dist_full, include_recode = TRUE,
@@ -915,7 +1034,9 @@ summary.mfrm_data_description <- function(object, digits = 3, top_n = 10, ...) {
     }
     notes <- c(notes, prep_review_messages)
     out <- list(overview = overview, comparison_review = object$comparison_review, missing = missing_tbl,
-        score_distribution = score_dist, facet_overview = facet_overview, structural_missingness = structural_missingness,
+        missing_by_level = by_level, missing_by_other_score = object$missing_by_other_score,
+        score_distribution = score_dist, score_concentration = object$score_concentration,
+        facet_overview = facet_overview, structural_missingness = structural_missingness,
         structural_level_coverage = structural_level_coverage, design_connectivity = design_connectivity,
         design_components = design_components, linkage_summary = linkage_summary, duplicate_cell_summary = duplicate_cell_summary,
         agreement = agreement_tbl, agreement_settings = object$agreement$settings %||% list(), row_retention = row_retention, row_events = object$row_events,
@@ -1039,23 +1160,23 @@ make_anchor_table <- function(fit, facets = NULL, include_person = FALSE, digits
     return(tibble::as_tibble(out))
 }
 
-diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "both"),
-                          pca_max_factors = 10L, mnsq_range = c(0.70, 1.30),
-                          fit_method = c("auto", "posterior", "plugin")) {
-    .mfrm_validate_fit(fit)
-    pca_max_factors <- .mfrm_validate_count(pca_max_factors, "pca_max_factors", lower = 1L)
-    mnsq_range <- .mfrm_validate_mnsq_range(mnsq_range)
-    fit_method <- match.arg(fit_method)
-    return(.mfrm_diagnose_fit(fit, residual_pca = match.arg(residual_pca),
-                              pca_max_factors = pca_max_factors,
-                              mnsq_range = mnsq_range, fit_method = fit_method))
-}
-
-compare_mfrm <- function(..., labels = NULL, warn_constraints = TRUE, nested = FALSE) {
+compare_mfrm <- function(..., labels = NULL, warn_constraints = TRUE, nested = FALSE,
+                         cut_scores = NULL, facet_contrasts = NULL, contrast_facet = "Rater",
+                         tolerance = NULL, se_type = c("model", "sandwich"), conf.level = 0.95) {
     if (!is.logical(nested) || length(nested) != 1L || is.na(nested)) {
         stop("`nested` must be a single logical value (TRUE or FALSE).", call. = FALSE)
     }
     fits <- list(...)
+    contrast_options <- !missing(contrast_facet) || !missing(tolerance) || !missing(se_type) || !missing(conf.level)
+    if (any(vapply(fits, inherits, logical(1), what = "mfrm_testlet"))) {
+        if (is.null(facet_contrasts) && contrast_options)
+            stop("Supply `facet_contrasts` when setting contrast options.", call. = FALSE)
+        return(.mfrm_compare_testlet_pair(unname(fits), labels, warn_constraints, nested,
+            mfrm_validate_cut_scores(cut_scores), facet_contrasts, contrast_facet,
+            tolerance, match.arg(se_type), conf.level))
+    }
+    if (!missing(cut_scores) || !missing(facet_contrasts) || contrast_options)
+        stop("Score and facet sensitivity options require an additive and a testlet MML fit.", call. = FALSE)
     if (length(fits) >= 1L && (inherits(fits[[1L]], "mfrm_gtheory") ||
         (is.data.frame(fits[[1L]]) && all(c("G", "Phi") %in% names(fits[[1L]]))))) {
         stop("Paired interval comparisons of D-Study plans via `compare_mfrm()` require a two-facet crossed ANOVA or MINQUE(0) D-Study object from `mfrm_d_study(mfrm_g_study(..., method = 'anova'))`. For Henderson (`method = 'urgenova'`), nested, or 1-/3+-facet designs, compare point projections directly with `mfrm_d_study(g, design_grid = ...)`.",
@@ -1177,6 +1298,11 @@ summary.mfrm_comparison <- function(object, ...) {
         out$comparison_note <- paste(out$comparison_basis$ic_reason %||% "Information criteria are not comparable.",
             "Individual AIC and BIC are available in the original fit and comparison objects.")
     }
+    if (!is.null(object$score_summary)) {
+        out$score_summary <- object$score_summary
+        out$classification <- object$classification
+        out$contrasts <- object$contrasts
+    }
     class(out) <- "summary.mfrm_comparison"
     out
 }
@@ -1191,6 +1317,16 @@ print.summary.mfrm_comparison <- function(x, ...) {
     cat("Model comparison\n")
     print_bundle_section("Fits", x$table)
     print_bundle_section("Likelihood-ratio tests", x$lrt)
+    if (!is.null(x$score_summary)) {
+        cat("Changes:", x$comparison_basis$direction, "\n")
+        print_bundle_section("Person EAP changes (logits)", x$score_summary)
+        print_bundle_section("People crossing each cut (equality counts as above)", x$classification)
+        if (!is.null(x$contrasts)) {
+            cols <- c("Facet", "Contrast", "FirstEstimate", "SecondEstimate", "Change",
+                      "FirstStatus", "SecondStatus", "FirstDecision", "SecondDecision")
+            print_bundle_section("Facet contrasts", x$contrasts[intersect(cols, names(x$contrasts))])
+        }
+    }
     if (length(x$comparison_note)) cat(x$comparison_note, "\n")
     invisible(x)
 }

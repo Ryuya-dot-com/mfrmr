@@ -27,8 +27,25 @@ test_that("planned but absent levels do not withhold other fitted contrasts", {
   expect_identical(assessed$Decision[3:4], c("hold", "hold"))
   expect_identical(assessed$Note[3:4], out$Note[3:4])
   expect_identical(assessed$SE, out$SE)
+  tests <- mfrm_change_estimates(fit, s, tolerance = .3, p_adjust = "holm")
+  expect_identical(tests[names(assessed)], assessed)
+  expect_identical(tests$FamilySize, c(3L, 3L, 3L, NA_integer_))
+  expect_true(all(is.na(tests$pAdj[3:4])))
+  expect_error(mfrm_change_estimates(fit, s, p_adjust = "invalid"), "should be one")
   manual <- mfrm_contrasts(fit,list(a=c("a@pre"=-1,"a@post"=1)),facet="ChangeTarget")$estimates
   expect_equal(out$SE[1],manual$SE[1])
   changed <- mfrm_change_design(d,"id","ref","visit",c("pre","post"), reference_by_occasion=TRUE)
   expect_error(mfrm_change_estimates(fit,changed),"links")
+})
+
+test_that("change tests retain missing members and exclude summary contrasts", {
+  x <- data.frame(Contrast=c("group:A","group:B","group:C","mean","difference"),
+                  Status=c("provided","absent","provided","provided","provided"),
+                  Estimate=c(3,NA,-2,1,5), SE=1)
+  tab <- mfrmr:::.mfrm_change_tests(x, "holm")
+  p <- 2 * pnorm(-c(3,2))
+  expect_equal(tab$pValue, c(p[1],NA,p[2],NA,NA))
+  expect_equal(tab$pAdj, c(3*p[1],NA,2*p[2],NA,NA))
+  x$SE <- 0
+  expect_true(all(is.na(mfrmr:::.mfrm_change_tests(x, "holm")$pAdj)))
 })

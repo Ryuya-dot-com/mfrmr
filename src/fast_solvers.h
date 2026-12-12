@@ -634,17 +634,26 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
         for (int b = 0; b < n_xi; ++b)
           H_schur[static_cast<size_t>(a) * n_xi + b] += origin_cross[a] * origin_cross[b] / sum_inv_d;
     }
-    std::vector<double> Vxi_joint, Vxi_marg;
-    double ld1 = 0.0, ld2 = 0.0;
-    chol_invert_and_logdet(H_xx, n_xi, Vxi_marg, ld1);
-    if (!chol_invert_and_logdet(H_schur, n_xi, Vxi_joint, ld2)) Vxi_joint = Vxi_marg;
-    out.xi_cov_model = Vxi_marg;
+    std::vector<double> Vxi_joint;
+    double logdet = 0.0;
+    const bool ordinary_gmfrm = has_slopes && ctrl.facet_l2_pen == 0.0 && ctrl.slope_l2_pen == 0.0;
+    const bool usable_person_block = std::all_of(D_theta.begin(), D_theta.end(),
+        [](double d) { return std::isfinite(d) && d > 1e-12; });
+    if (!ordinary_gmfrm || usable_person_block)
+      chol_invert_and_logdet(H_schur, n_xi, Vxi_joint, logdet);
+    if (ordinary_gmfrm) {
+      // A conditional inverse cannot replace missing information about estimated abilities.
+      out.xi_cov_model = Vxi_joint;
+    } else {
+      chol_invert_and_logdet(H_xx, n_xi, out.xi_cov_model, logdet);
+      if (Vxi_joint.empty()) Vxi_joint = out.xi_cov_model;
+    }
     out.xi_cov_sandwich = Vxi_joint;
     std::vector<double> dummy_step_se;
-    smap.propagate_covariance(spec, Vxi_marg, out.facet_se, out.facet_cov_model, out.step_se, &out.step_cov_model);
+    smap.propagate_covariance(spec, out.xi_cov_model, out.facet_se, out.facet_cov_model, out.step_se, &out.step_cov_model);
     smap.propagate_covariance(spec, Vxi_joint, out.facet_joint_se, out.facet_cov_sandwich, dummy_step_se, &out.step_cov_sandwich);
     if (has_slopes) {
-      smap.propagate_slope_covariance(spec, Vxi_marg, out.slope_est, out.slope_se, out.slope_cov_model);
+      smap.propagate_slope_covariance(spec, out.xi_cov_model, out.slope_est, out.slope_se, out.slope_cov_model);
       smap.propagate_slope_covariance(spec, Vxi_joint, out.slope_est, out.slope_joint_se, out.slope_cov_sandwich);
     }
   } else {
@@ -1049,7 +1058,7 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
   std::vector<double> step_joint_se;
   smap.propagate_covariance(spec, out.xi_cov_model, out.facet_joint_se, out.facet_cov_model, step_joint_se, &out.step_cov_model);
 
-  compute_fast_diagnostics_and_fair(
+  out.fit_diagnostic_rows = compute_fast_diagnostics_and_fair(
       spec, out.person_est, diag_exclude, out.facet_est, out.step_cum,
       ctrl.whexact, out.person_diag, out.facet_diag);
 
@@ -2580,10 +2589,14 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     compute_hessian_and_scores(phi, g_fin, H_full, S_person, nll_fin);
   }
 
+  // A rejected location or slope can leave the posterior arrays uninitialized.
+  // Never use an incomplete evaluation for covariance or person diagnostics.
+  if (!std::isfinite(nll_fin))
+    throw std::runtime_error("MML final log likelihood is not finite.");
   out.iterations = total_iters;
   out.objective = nll_fin;
   out.max_abs_grad = max_abs_v(g_fin);
-  out.converged = std::isfinite(nll_fin) && adaptive_basis_valid && (out.max_abs_grad <= 1e-4);
+  out.converged = adaptive_basis_valid && (out.max_abs_grad <= 1e-4);
   out.xi_est = phi; // Full parameter vector [n_xi + dX + has_free_sigma] for warm starts & vcov!
 
   double sigma_hat = 1.0;
@@ -2595,11 +2608,11 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   smap.expand_slopes(spec, phi.data(), out.log_slope_est, out.slope_est, out.alpha_obs);
 
   double pen_fin = 0.0;
-  if (std::isfinite(nll_fin) && (ctrl.facet_l2_pen > 0.0 || ctrl.slope_l2_pen > 0.0)) {
+  if (ctrl.facet_l2_pen > 0.0 || ctrl.slope_l2_pen > 0.0) {
     std::vector<double> dummy_pen_g(static_cast<size_t>(dim), 0.0);
     pen_fin = add_structural_l2_penalties(spec, smap, ctrl, out.facet_est, out.log_slope_est, dummy_pen_g);
   }
-  out.loglik = std::isfinite(nll_fin) ? -(nll_fin - pen_fin) : kNaN;
+  out.loglik = -(nll_fin - pen_fin);
 
   // Boundary guard: if free sigma collapses near 0, withhold Wald covariance
   std::vector<double> V_model, V_sw;
@@ -2703,8 +2716,9 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     }
   }
 
-  out.person_est = ctrl.wle_primary ? out.person_wle : out.person_eap;
-  out.person_se = ctrl.wle_primary ? out.person_wle_se : out.person_psd;
+  const bool use_wle = ctrl.compute_wle && ctrl.wle_primary;
+  out.person_est = use_wle ? out.person_wle : out.person_eap;
+  out.person_se = use_wle ? out.person_wle_se : out.person_psd;
   std::vector<bool> diag_exclude(static_cast<size_t>(P), false);
   for (int p = 0; p < P; ++p) {
     if (out.connectivity.person_obs_count[static_cast<size_t>(p)] <= 0.0) diag_exclude[static_cast<size_t>(p)] = true;

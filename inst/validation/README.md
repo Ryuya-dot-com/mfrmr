@@ -9,6 +9,13 @@ be read, analyzed, and carried through a moved-folder workflow using an
 installed package. It checks data and result reproducibility; it is not a
 sampling study of parameter recovery, interval coverage, or model performance.
 
+## Item response models without raters
+
+The [item-only comparison](item-only/README.md) compares five models
+with eRm, TAM or mirt under common scale conventions. It also reports
+how often difficulty, slope and step intervals are available and cover
+their targets, including a follow-up on profile limits for a 2PL item.
+
 ## GMFRM likelihoods from independent starts
 
 The [offline regression](../../tests/testthat/test-gmfrm-mml-starts.R) asks whether

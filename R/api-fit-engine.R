@@ -1691,9 +1691,8 @@
     if (length(raw$local_bias$level_a) > 0L) {
         bias_df <- data.frame(LevelA_Index = raw$local_bias$level_a + 1L, LevelB_Index = raw$local_bias$level_b +
             1L, ObsCount = raw$local_bias$obs_count, ObsScore = raw$local_bias$obs_score, ExpScore = raw$local_bias$exp_score,
-            CellStatus = ifelse(is.finite(raw$local_bias$bias_est), "converged", "local_solver_unavailable"),
             BiasEstimate = raw$local_bias$bias_est, BiasSE = raw$local_bias$bias_se, tStat = raw$local_bias$t_stat,
-            df = raw$local_bias$df, pValue = 2 * stats::pt(-abs(raw$local_bias$t_stat), df = pmax(1, raw$local_bias$df)),
+            df = raw$local_bias$df, pValue = 2 * stats::pt(-abs(raw$local_bias$t_stat), df = raw$local_bias$df),
             stringsAsFactors = FALSE)
     }
     pop_se_mod <- as.numeric(raw$pop_se_model)
@@ -1744,6 +1743,14 @@
         error = if (!is.null(raw$error) && nzchar(raw$error)) as.character(raw$error) else NULL,
         elapsed_sec = elapsed_sec), class = "mfrm_fit")
     out$schema_version <- 1L
+    if (identical(method_label, "JML") && identical(enc$model, "GPCM")) {
+        out$summary$StructuralCovariance <- if (ctrl_list$facet_l2_pen == 0 && ctrl_list$slope_l2_pen == 0)
+            "joint_observed" else "conditional_on_abilities"
+    }
+    if (.mfrm_ordinary_jml(out)) {
+        out$summary$CalibrationRows <- if (is.null(out$error)) sum(.mfrm_jml_calibration_rows(out)) else NA_integer_
+        out$summary$FitDiagnosticRows <- raw$fit_diagnostic_rows
+    }
     out$package_version <- as.character(utils::packageVersion("mfrmr"))
     out$population$fixed_assumption <- .mfrm_fixed_population(out)
     out <- .mfrm_refresh_steps(out)
@@ -1767,6 +1774,19 @@
         .mfrm_conditional_location_rank(out)
     }
     out$readiness <- .mfrm_readiness(out)
+    if (!is.null(bias_df)) {
+        a <- ctrl_list$bias_facet_a + 1L
+        b <- ctrl_list$bias_facet_b + 1L
+        bias_df$FacetA <- enc$facets[a]
+        bias_df$LevelA <- enc$facet_levels[[a]][bias_df$LevelA_Index]
+        bias_df$FacetB <- enc$facets[b]
+        bias_df$LevelB <- enc$facet_levels[[b]][bias_df$LevelB_Index]
+        bias_df$TargetSign <- enc$facet_signs[a]
+        bias_df$PositiveDirection <- .mfrm_bias_direction(bias_df$TargetSign)
+        bias_df$ObsExpAvg <- (bias_df$ObsScore - bias_df$ExpScore) / bias_df$ObsCount
+        out$local_bias <- .mfrm_local_results(cbind(bias_df, .mfrm_local_cell_details(raw$local_bias, out)),
+            out$readiness, "BiasEstimate", "BiasSE", c("BiasSE", "tStat", "pValue"))
+    }
     out$summary$InferenceReady <- out$readiness$ready
     out$summary$InferenceStatus <- out$readiness$status
     if (isTRUE(out$boundary_audit$detected))
@@ -1800,7 +1820,8 @@
 #' @return A list summarizing connectivity (`connected`, `n_subsets`,
 #'   `interior_categories_supported`, `person_summary`, `facet_subsets`).
 #' @export
-.mfrm_rater_linkage <- function(enc, facet, network = FALSE, rater_panels = NULL) {
+.mfrm_rater_linkage <- function(enc, facet, network = FALSE, rater_panels = NULL,
+                                peer_ids = NULL, peer_groups = NULL) {
   j <- match(facet, enc$base_facets)
   if (!length(j) || is.na(j)) return(NULL)
   edges <- unique(data.frame(Person = enc$person_levels[enc$person0 + 1L],
@@ -1829,8 +1850,10 @@
   audit$components$Facet <- facet
   robustness <- if (isTRUE(network) || !is.null(rater_panels))
     .mfrm_network_robustness(edges, audit, rater_panels)
-  list(facet = facet, n_components = n_components, components = audit$components,
-       bridge_persons = bridge_persons, robustness = robustness)
+  out <- list(facet = facet, n_components = n_components, components = audit$components,
+              bridge_persons = bridge_persons, robustness = robustness)
+  if (!is.null(peer_ids)) out$peers <- .mfrm_peer_assignments(edges, peer_ids, peer_groups)
+  out
 }
 
 check_mfrm_connectivity <- function(data,
@@ -1848,7 +1871,8 @@ check_mfrm_connectivity <- function(data,
                                     category_policy = NULL,
                                     facet_formulas = NULL,
                                     facet_data = NULL,
-                                    rater_facet = NULL, network = FALSE, rater_panels = NULL) {
+                                    rater_facet = NULL, network = FALSE, rater_panels = NULL,
+                                    peer_ids = NULL, peer_groups = NULL) {
   model <- .mfrm_model_code(model)
   # The connectivity graph depends on rating assignments alone.
   enc <- .mfrm_encode_dataset(
@@ -1867,8 +1891,12 @@ check_mfrm_connectivity <- function(data,
   rater_facet <- rater_facet %||% infer_default_rater_facet(enc$base_facets, fallback_first = FALSE)
   if (is.null(rater_facet) && !is.null(rater_panels))
     stop("Specify rater_facet when supplying rater_panels.", call. = FALSE)
+  if (is.null(peer_ids) && !is.null(peer_groups))
+    stop("Supply peer_ids = TRUE or an ID mapping with peer_groups.", call. = FALSE)
+  if (is.null(rater_facet) && !is.null(peer_ids))
+    stop("Specify rater_facet when supplying peer_ids.", call. = FALSE)
   c(.mfrm_connectivity_summary(enc), list(
-    rater_linkage = .mfrm_rater_linkage(enc, rater_facet, network, rater_panels)
+    rater_linkage = .mfrm_rater_linkage(enc, rater_facet, network, rater_panels, peer_ids, peer_groups)
   ))
 }
 
@@ -1959,6 +1987,22 @@ check_mfrm_connectivity <- function(data,
     B[unanc[length(unanc)], ] <- -1.0
   }
   B
+}
+
+.mfrm_fixed_facet_rows <- function(enc, tb) {
+  fixed <- rep(FALSE, nrow(tb))
+  for (i in seq_along(enc$base_facets)) {
+    rows <- which(tb$Facet == enc$base_facets[i])
+    ix <- match(tb$Level[rows], enc$facet_levels[[i]])
+    if (enc$facet_dummy[i] == 1L || enc$has_custom_facet_map[i] == 1L) {
+      fixed[rows] <- rowSums(abs(.mfrm_facet_basis(enc, i)))[ix] == 0
+    } else {
+      anchored <- enc$anchor_fixed[[i]] == 1L
+      # A centered facet with one remaining level fixes that level as well.
+      fixed[rows] <- anchored[ix] | (enc$facet_noncenter[i] == 0L && sum(!anchored) <= 1L)
+    }
+  }
+  fixed
 }
 
 .mfrm_population_location_rank <- function(enc) {
@@ -2276,17 +2320,29 @@ check_mfrm_connectivity <- function(data,
   raw <- mfrm_cpp_fast_fit_spec(enc, ctrl_list)
   out <- .mfrm_format_result(enc, raw, method_in, person_score, xtreme, ctrl_list, proc.time()[[3L]] - t0)
   if (identical(mml_integration, "auto")) out <- .mfrm_refine_quadrature(out)
-  if (!is.null(bias_facets) && !is.null(out$local_bias) && nrow(out$local_bias) > 0L) {
-    out$local_bias$FacetA <- bias_facets[1L]
-    out$local_bias$LevelA <- enc$facet_levels[[bf_a + 1L]][out$local_bias$LevelA_Index]
-    out$local_bias$FacetB <- bias_facets[2L]
-    out$local_bias$LevelB <- enc$facet_levels[[bf_b + 1L]][out$local_bias$LevelB_Index]
-  }
   if (identical(facet_shrinkage, "empirical_bayes")) {
     out <- .mfrm_activate_eb_facets(out, facet_prior_sd = facet_prior_sd)
   }
   .mfrm_warn_fixed_population(out$population$fixed_assumption)
+  state <- .mfrm_joint_wald(out, out$readiness)
+  if (!is.null(state) && state != "regular") .mfrm_warn_joint(state)
   out
+}
+
+# Reuse the original constraints and restart automatic integration at its original order.
+.mfrm_refit_encoded <- function(fit, e) {
+  ctrl <- fit$control
+  ctrl$warm_init <- NULL
+  auto <- !is.null(fit$quadrature_check$initial_order)
+  if (auto) {
+    ctrl$quad_points <- fit$quadrature_check$initial_order
+    ctrl$adaptive_quad <- FALSE
+  }
+  raw <- mfrm_cpp_fast_fit_spec(e, ctrl)
+  if (length(raw$error) && nzchar(raw$error)) stop(raw$error, call. = FALSE)
+  reduced <- .mfrm_format_result(e, raw, fit$method, fit$score_method, ctrl$xtreme, ctrl)
+  if (auto) reduced <- .mfrm_refine_quadrature(reduced)
+  reduced
 }
 
 .mfrm_activate_eb_facets <- function(out, facet_prior_sd = NULL) {
@@ -2330,7 +2386,7 @@ check_mfrm_connectivity <- function(data,
 #' @param mml_integration `"auto"` (MML default), `"fixed"`, or `"adaptive"`. Automatic refinement compares structural estimates, predictions, SEs and covariance; see [fit_mfrm()].
 #' @param xtreme Extreme-score adjustment for `JML` (default `0.0`).
 #' @param whexact Wilson-Hilferty ZSTD flag (default `FALSE`).
-#' @param bias_facets Optional length-2 character vector for 2-way local bias.
+#' @param bias_facets Optional target and context facet names for local bias. Each returned fit identifies both elements, the target direction and the individual t interval.
 #' @param maxit Maximum iterations (default `400L`).
 #' @param reltol Convergence tolerance (default `1e-9`).
 #' @param threads Integer number of C++ worker threads (default `1L` for CRAN
@@ -3373,7 +3429,10 @@ vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "sl
     ctrl_p$bias_facet_a <- -1L
     ctrl_p$bias_facet_b <- -1L
     ctrl_p$warm_init <- if (!is.na(j_drop) && length(xi_hat) >= j_drop) as.double(xi_hat[-j_drop]) else numeric(0)
-    rw <- mfrm_cpp_fast_fit_spec(ds_p, ctrl_p)
+    rw <- tryCatch(mfrm_cpp_fast_fit_spec(ds_p, ctrl_p), error = function(e) {
+      if (identical(conditionMessage(e), "MML final log likelihood is not finite.")) return(NULL)
+      stop(e)
+    })
     if (!isTRUE(rw$converged)) return(NA_real_)
     as.numeric(rw$loglik)
   }
@@ -3397,10 +3456,27 @@ vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "sl
         x_hi <- est + step
         f_hi <- eval_target_ll(tg, x_hi) - target_ll
       }
+      # A large Wald step can skip over a finite root into an invalid
+      # part of the likelihood. Only bracket with successful refits.
+      if (!is.finite(f_hi) && identical(object$method, "MML")) {
+        invalid <- x_hi
+        while (abs(invalid - x_lo) > 1e-4) {
+          x_hi <- x_lo + (invalid - x_lo) / 2
+          if (x_hi == invalid || x_hi == x_lo) break
+          f_hi <- eval_target_ll(tg, x_hi) - target_ll
+          if (!is.finite(f_hi)) invalid <- x_hi
+          else if (f_hi > 0) x_lo <- x_hi
+          else break
+        }
+      }
       if (is.finite(f_hi) && f_hi <= 0.0) {
         iv <- sort(c(x_lo, x_hi))
         rt <- tryCatch(
-          stats::uniroot(function(v) eval_target_ll(tg, v) - target_ll, interval = iv, tol = 1e-4)$root,
+          stats::uniroot(function(v) {
+            value <- eval_target_ll(tg, v) - target_ll
+            if (!is.finite(value)) stop("Profile likelihood unavailable.")
+            value
+          }, interval = iv, tol = 1e-4, check.conv = TRUE)$root,
           error = function(e) NA_real_
         )
         out_ci[ii, if (dir < 0) 1L else 2L] <- rt
@@ -3422,9 +3498,6 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
     if (...length()) stop("Unused arguments in confint.mfrm_fit().", call. = FALSE)
     .mfrm_validate_fit(object)
     readiness <- .mfrm_readiness(object)
-    if (!readiness$ready)
-        stop("Calibration is not ready for intervals: ", paste(readiness$reason_codes, collapse = ", "), ".",
-            call. = FALSE)
     if (!is.null(parm) && is.character(parm) && length(parm) == 1L && parm %in% c("facets", "locations", "steps",
         "slopes", "person", "persons", "explanatory", "interactions", "population", "free")) {
         selected <- switch(parm, locations = "facets", persons = "person", parm)
@@ -3435,6 +3508,11 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
     }
     component <- match.arg(component)
     se_type <- match.arg(se_type)
+    state <- if (se_type != "profile" && !component %in% c("person", "population"))
+        .mfrm_joint_wald(object, readiness)
+    if (!readiness$ready && is.null(state))
+        stop("Calibration is not ready for intervals: ", paste(readiness$reason_codes, collapse = ", "), ".",
+            call. = FALSE)
     z <- stats::qnorm(0.5 + 0.5 * level)
     pct_lbls <- paste0(format(100 * c((1 - level)/2, (1 + level)/2), trim = TRUE), "%")
     if (identical(se_type, "profile")) {
@@ -3530,6 +3608,13 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
         }
         ci_mat <- .mfrm_profile_targets_ci(object, targets, level = level)
         if (exp_transform) ci_mat <- exp(ci_mat)
+        attempted <- vapply(targets, function(tg) is.finite(tg$se) && tg$se > 0, logical(1))
+        incomplete <- attempted & rowSums(is.finite(ci_mat)) < 2L
+        if (any(incomplete))
+            warning("Could not establish both profile limits for ",
+                    paste(nms[incomplete], collapse = ", "),
+                    ". Inspect the fitted estimates and uncertainty before interpreting the available limits.",
+                    call. = FALSE)
         dimnames(ci_mat) <- list(nms, pct_lbls)
         return(ci_mat)
     }
@@ -3619,6 +3704,11 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
             stop("Unknown parameter(s) in `parm`.", call. = FALSE)
         out <- out[sel, , drop = FALSE]
     }
+    if (!is.null(state) && (state != "regular" || component == "slopes")) {
+        if (state %in% c("no_information", "nonconverged")) out[] <- NA_real_
+        if (state != "regular") attr(out, "reason_code") <- readiness$reason_codes
+        .mfrm_warn_joint(state)
+    }
     if (component == "person") {
         extreme <- nms[.mfrm_extreme_person(object)]
         withheld <- intersect(rownames(out), extreme)
@@ -3699,13 +3789,29 @@ print.mfrm_fit <- function(x, ...) {
     if (!is.null(x$explanatory)) {
         cat("  Explanatory Covariate Terms:", nrow(x$explanatory), "\n")
     }
-    scope <- .mfrm_calibration_scope(x)
+    scope <- .mfrm_calibration_scope(x, readiness)
     notes <- c(if (!is.null(assumption)) assumption$note, scope)
     if (length(notes)) {
         cat("  Notes:\n")
         for (nt in notes) cat("    - ", nt, "\n", sep = "")
     }
     invisible(x)
+}
+
+.mfrm_fit_overview <- function(object) {
+    overview <- object$summary
+    if (.mfrm_ordinary_jml(object) && is.null(overview$CalibrationRows)) {
+        # Older fits stored diagnostic weight totals rather than row counts.
+        enc <- object$encoding
+        overview$CalibrationRows <- overview$FitDiagnosticRows <- NA_integer_
+        if (is.null(object$error) && length(enc$weight) == object$n_obs &&
+            length(enc$person0) == object$n_obs && length(object$person$ExtremeFlag) == enc$n_person) {
+            overview$CalibrationRows <- sum(.mfrm_jml_calibration_rows(object))
+            if (all(enc$weight == 1) && length(object$person$ObsCount) == enc$n_person)
+                overview$FitDiagnosticRows <- as.integer(sum(object$person$ObsCount))
+        }
+    }
+    overview
 }
 
 #' @export
@@ -3716,14 +3822,14 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     object <- .mfrm_refresh_steps(object)
     if (.mfrm_ordinary_jml(object)) object$boundary_audit <- .mfrm_current_boundary(object)
     readiness <- .mfrm_readiness(object)
-    overview <- object$summary
+    overview <- .mfrm_fit_overview(object)
     overview$BIC_N <- if (identical(object$method, "MML")) object$n_person else object$n_obs
     overview$BICUnit <- if (identical(object$method, "MML")) "persons" else "ratings"
     overview$InferenceReady <- readiness$ready
     overview$InferenceStatus <- readiness$status
     object$population$fixed_assumption <- .mfrm_fixed_population(object)
     out <- list(overview = overview, model_label = .mfrm_model_label(object$model, unique(object$slopes$Facet)),
-        readiness = readiness, inference_scope = .mfrm_calibration_scope(object), quadrature = .mfrm_quadrature_label(object),
+        readiness = readiness, inference_scope = .mfrm_calibration_scope(object, readiness), quadrature = .mfrm_quadrature_label(object),
         connectivity = object$connectivity, population = object$population, facets = object$facets,
         anchor_application = object$encoding$anchor_application,
         steps = object$steps,
@@ -3755,6 +3861,9 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
 print.summary.mfrm_fit <- function(x, ...) {
     o <- x$overview
     cat(sprintf("%s (%s) | %d persons, %d ratings\n", x$model_label, o$Method, o$Persons, o$N))
+    if (!is.null(o$CalibrationRows))
+        cat(sprintf("Rating rows: %d retained, %d in calibration, %d in fit diagnostics\n",
+                    o$N, o$CalibrationRows, o$FitDiagnosticRows))
     if (!is.null(x[["formula"]])) cat("Facet formula:", deparse1(x$formula), "\n")
     if (length(x$zero_main_effects))
         cat("Main effects fixed at zero:", paste(x$zero_main_effects, collapse = ", "), "\n")

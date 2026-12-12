@@ -59,3 +59,58 @@
   }
   list(overview = overview, panel_resistance = resistance)
 }
+
+# Each edge is one observed assignment across the supplied rows, regardless of
+# the number of criteria. Never infer shared identities from similar labels.
+.mfrm_peer_assignments <- function(edges, peer_ids, peer_groups) {
+  mapping <- function(x, needed, arg) {
+    if (is.null(names(x)) || !is.null(dim(x)) ||
+        !(is.character(x) || is.factor(x) || is.numeric(x)) || anyNA(x) ||
+        (is.numeric(x) && any(!is.finite(x))))
+      stop(arg, " must be a named vector of identifiers.", call. = FALSE)
+    keys <- trimws(names(x))
+    values <- trimws(as.character(x))
+    if (anyNA(keys) || anyDuplicated(keys) || any(!nzchar(keys)) || any(!nzchar(values)))
+      stop(arg, " needs unique names and nonblank IDs.", call. = FALSE)
+    missing <- setdiff(needed, keys)
+    if (length(missing))
+      stop(arg, " has no entry for: ", paste(utils::head(missing, 5L), collapse = ", "), call. = FALSE)
+    stats::setNames(values, keys)
+  }
+  if (isTRUE(peer_ids)) {
+    who <- edges$Rater
+  } else {
+    ids <- mapping(peer_ids, edges$Rater, "peer_ids")
+    if (anyDuplicated(unname(ids)))
+      stop("peer_ids must map raters to distinct person IDs.", call. = FALSE)
+    who <- unname(ids[edges$Rater])
+  }
+  edges$RaterPerson <- who
+  edges$Self <- who == edges$Person
+  # Integer indices avoid collisions when the original labels contain separators.
+  people <- union(who, edges$Person)
+  i <- match(who, people)
+  j <- match(edges$Person, people)
+  edges$Reciprocal <- !edges$Self & paste(j, i) %in% paste(i, j)
+  tab <- data.frame(Assignments = nrow(edges), Self = sum(edges$Self),
+                    PeerAssignments = sum(!edges$Self),
+                    MutualPairs = sum(edges$Reciprocal) %/% 2L,
+                    OneWay = sum(!edges$Self & !edges$Reciprocal))
+  count <- function(index, select) tabulate(index[select], nbins = length(people))
+  persons <- data.frame(Person = people, Self = count(i, edges$Self),
+                        Given = count(i, !edges$Self), Received = count(j, !edges$Self),
+                        MutualPartners = count(i, edges$Reciprocal))
+  if (!is.null(peer_groups)) {
+    groups <- mapping(peer_groups, people, "peer_groups")
+    edges$PersonGroup <- unname(groups[edges$Person])
+    edges$RaterGroup <- unname(groups[who])
+    edges$CrossGroup <- edges$PersonGroup != edges$RaterGroup
+    tab$WithinGroup <- sum(!edges$Self & !edges$CrossGroup)
+    tab$AcrossGroups <- sum(edges$CrossGroup)
+    persons$Group <- unname(groups[people])
+    persons$GivenAcrossGroups <- count(i, edges$CrossGroup)
+    persons$ReceivedAcrossGroups <- count(j, edges$CrossGroup)
+  }
+  rownames(edges) <- NULL
+  list(summary = tab, assignments = edges, by_person = persons)
+}

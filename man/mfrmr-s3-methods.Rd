@@ -54,7 +54,6 @@
 \alias{summary.mfrm_comparison}
 \alias{summary.mfrm_data_description}
 \alias{summary.mfrm_dff}
-\alias{summary.mfrm_diagnostics}
 \alias{summary.mfrm_drift}
 \alias{summary.mfrm_fit}
 \alias{summary.mfrm_gtheory}
@@ -154,6 +153,26 @@ For an inference-ready RSM or PCM MML fit with a fixed person distribution,
 matrix with \code{attr(result, "reason_code")} equal to
 \code{"population_variance_fixed"}. With an estimated mean and supplied SD, mean intervals are available and the \code{Pop:SD} row contains missing bounds with that named reason code. Specifying \code{population_formula = ~ 0}
 estimates the SD and allows its interval to be extracted.
+
+\strong{GMFRM joint maximum likelihood.}
+For unpenalized GMFRM JML fits using joint observed information,
+\code{confint(fit, component = "slopes")} warns that short panels can yield
+below-nominal Wald coverage. The nominal level does not estimate coverage
+for this particular fit. If weak scale identification is the only issue,
+structural Wald intervals remain available for review with a warning and
+\code{attr(result, "reason_code")}. With failed convergence or unusable
+joint information, the corresponding Wald matrix retains parameter names
+and missing limits. Other readiness checks still apply. For example,
+a profile request still needs a fit that passes every readiness check.
+Use \code{tidy(fit, "slopes")} for values, limits and status in one table.
+Check \code{summary(fit)} before interpreting a flagged estimate.
+
+\strong{Profile limits.} For a selected item difficulty, for example
+\code{confint(fit, parm = "Item:I1", se_type = "profile")}, each endpoint
+requires a successful constrained likelihood search. If a limit cannot
+be established the method warns and retains any available endpoint.
+An unavailable limit is recorded as \code{NA}. It is not evidence that
+the confidence set extends to infinity.
 
 \strong{Prediction uncertainty.} Response/link SEs use the full covariance of
 free structural coordinates, including cross-facet covariances, estimated steps,

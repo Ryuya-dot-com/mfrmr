@@ -297,7 +297,7 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
             collapse = ", "), ". Adjust `rating_min`/`rating_max` or recode the score column before fitting.",
             call. = FALSE)
     }
-    if (isTRUE(keep_original)) .mfrm_warn_score_gap(df$Score)
+    if (isTRUE(keep_original)) .mfrm_warn_score_gap(df$Score, which(input$keep))
     preserve_score_support <- isTRUE(keep_original)
     if (!isTRUE(keep_original)) {
         score_vals <- sort(unique(df$Score))

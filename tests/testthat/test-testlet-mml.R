@@ -47,6 +47,8 @@ test_that("zero-variance testlet MML matches fit_mfrm MML for RSM, PCM, and anch
     fixed_testlet_variance = 0, quad_points = q_pcm, verify_quadrature = FALSE
   )
   expect_true(t_pcm$readiness$ready)
+  expect_lt(compare_mfrm(f_pcm, t_pcm)$score_summary$MaxAbsChange, 1e-5)
+  expect_error(compare_mfrm(f_rsm, t_pcm), "same unpenalized")
   expect_identical(t_pcm$n_free_par, f_pcm$n_free_par)
   expect_equal(as.numeric(logLik(t_pcm)), as.numeric(logLik(f_pcm)), tolerance = 1e-8)
   expect_equal(t_pcm$facets$Estimate, f_pcm$facets$Estimate, tolerance = 1e-6)
@@ -67,6 +69,11 @@ test_that("zero-variance testlet MML matches fit_mfrm MML for RSM, PCM, and anch
                                       free_pair = c(R03 = 1, R01 = -1)), facet = "Rater")
   expect_identical(c_fix$estimates$Status, c("fixed_by_design", "provided"))
   expect_true(is.na(c_fix$estimates$SE[1L]) && is.finite(c_fix$estimates$SE[2L]))
+  f_anc <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "MML", anchors = anc)
+  anchored <- compare_mfrm(f_anc, t_anc, facet_contrasts = w, tolerance = .3)
+  expect_identical(anchored$contrasts$SecondStatus, "fixed_by_design")
+  expect_true(is.na(anchored$contrasts$DecisionChanged))
+  expect_error(compare_mfrm(f_anc, t_rsm), "identical anchors")
 
   d_na <- d
   d_na$Score[1L] <- NA
@@ -492,4 +499,34 @@ test_that("Gate T1: anchors, duplicates, weights, response_id, connectivity, ste
   expect_true(is.na(av$PValue[2L]))
   expect_identical(av$LRTBasis[3L], "interior_chi_square")
   expect_true(is.finite(av$PValue[3L]))
+})
+
+test_that("refined quadrature can reopen an estimated zero variance but respects a fixed zero", {
+    # Small positive optimum missed when a boundary from the initial grid is held fixed.
+    set.seed(910646, kind = "Mersenne-Twister", normal.kind = "Inversion")
+    i <- rep(1:60, each = 16)
+    j <- rep(rep(1:4, each = 4), 60)
+    k <- rep(1:4, 240)
+    eta <- rnorm(60)[i] + .35 * rnorm(240)[(i - 1) * 4 + j] -
+        c(-.6, -.2, .2, .6)[j] - c(-.3, -.1, .1, .3)[k]
+    invisible(rnorm(60)) # Preserve the second-skill draws from the simulation.
+    weights <- cbind(1, exp(eta + 1), exp(2 * eta + 1), exp(3 * eta))
+    u <- runif(length(i)) * rowSums(weights)
+    score <- (u >= 1) + (u >= 1 + weights[, 2]) + (u >= rowSums(weights[, 1:3]))
+    pairs <- combn(1:4, 2)[, rep(1:6, 10)]
+    d <- data.frame(Person = paste0("p", i), Rater = paste0("r", j),
+                    Criterion = LETTERS[k], Score = score)[j == pairs[1, i] | j == pairs[2, i], ]
+    refit <- function(q, fixed = NULL)
+        fit_mfrm_testlet(d, "Person", "Rater", c("Rater", "Criterion"), "Score",
+                         rating_min = 0, rating_max = 3, quad_points = q, inner_quad_points = 15L,
+                         fixed_testlet_variance = fixed, verify_quadrature = TRUE)
+    coarse <- refit(31L)
+    fine <- refit(63L)
+    constrained <- refit(31L, 0)
+    expect_true(coarse$readiness$ready && fine$readiness$ready)
+    expect_gt(coarse$testlet_variance[1], .001)
+    expect_lt(abs(coarse$testlet_variance[1] - fine$testlet_variance[1]), 1e-6)
+    expect_equal(coarse$person$Estimate, fine$person$Estimate, tolerance = 1e-5)
+    expect_equal(unname(constrained$testlet_variance), 0)
+    expect_gt(coarse$loglik, constrained$loglik)
 })

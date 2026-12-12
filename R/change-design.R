@@ -69,7 +69,8 @@ mfrm_change_design <- function(data, target, reference, occasion, occasions,
                  difference = difference), class = "mfrm_change_design")
 }
 
-mfrm_change_estimates <- function(fit, design, level = 0.95, tolerance = NULL) {
+mfrm_change_estimates <- function(fit, design, level = 0.95, tolerance = NULL,
+                                  p_adjust = NULL) {
   .mfrm_validate_fit(fit)
   .mfrm_validate_interval_level(level)
   if (!inherits(design, "mfrm_change_design") ||
@@ -90,5 +91,20 @@ mfrm_change_estimates <- function(fit, design, level = 0.95, tolerance = NULL) {
     measured <- mfrm_contrasts(fit, w[available], facet = "ChangeTarget", level = level)$estimates
     result[match(measured$Contrast, result$Contrast), ] <- measured[names(result)]
   }
-  .mfrm_contrast_output(result, tolerance)
+  result <- .mfrm_contrast_output(result, tolerance)
+  if (is.null(p_adjust)) return(result)
+  .mfrm_change_tests(result, match.arg(p_adjust, stats::p.adjust.methods))
+}
+
+.mfrm_change_tests <- function(result, method) {
+  # Only the prespecified individual (or group) changes form the test family.
+  family <- startsWith(result$Contrast, "individual:") | startsWith(result$Contrast, "group:")
+  test <- family & result$Status %in% "provided" & is.finite(result$Estimate) &
+    is.finite(result$SE) & result$SE > 0
+  result$pValue <- result$pAdj <- NA_real_
+  result$pValue[test] <- 2 * stats::pnorm(-abs(result$Estimate[test] / result$SE[test]))
+  result$pAdj[test] <- stats::p.adjust(result$pValue[test], method = method, n = sum(family))
+  result$Adjustment <- ifelse(family, method, NA_character_)
+  result$FamilySize <- ifelse(family, sum(family), NA_integer_)
+  result
 }

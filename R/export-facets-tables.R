@@ -6,7 +6,7 @@
   audit <- if (exact) .mfrm_current_boundary(fit) else fit$boundary_audit
   ready <- .mfrm_readiness(fit)
   scale <- .mfrm_scoring_scale_status(fit)
-  p <- data.frame(Facet = enc$person_col, Level = fit$person$Person,
+  p <- data.frame(Facet = fit$encoding$person_col, Level = fit$person$Person,
                   Sign = 1, fit$person[cols], check.names = FALSE)
   f <- data.frame(Facet = fit$facets$Facet, Level = fit$facets$Level,
                   Sign = fit$facets$Sign, fit$facets[cols], check.names = FALSE)
@@ -14,6 +14,7 @@
   p$InferenceReason <- rep(paste(ready$reason_codes, collapse = "; "), nrow(p))
   f$InferenceStatus <- rep(ready$status, nrow(f))
   f$InferenceReason <- rep(paste(ready$reason_codes, collapse = "; "), nrow(f))
+  fixed_f <- .mfrm_fixed_facet_rows(enc, f)
 
   # Preserve supplied locations even when structural estimates are withheld.
   elements <- function(p, f) {
@@ -23,14 +24,15 @@
       p$ModelSE[fixed] <- p$RealSE[fixed] <- NA_real_
       p$InferenceReason[fixed] <- paste(c("fixed_by_design", ready$reason_codes), collapse = "; ")
     }
+    p$Fixed <- seq_len(nrow(p)) %in% fixed
+    f$Fixed <- fixed_f
+    p$InferenceStatus[p$Fixed & p$InferenceStatus == "ready"] <- "fixed_by_design"
+    f$InferenceStatus[f$Fixed & f$InferenceStatus == "ready"] <- "fixed_by_design"
+    f$ModelSE[fixed_f] <- f$RealSE[fixed_f] <- NA_real_
+    mark <- fixed_f & is.finite(f$Estimate) & !grepl("fixed_by_design", f$InferenceReason, fixed = TRUE)
+    f$InferenceReason[mark] <- ifelse(nzchar(f$InferenceReason[mark]),
+      paste("fixed_by_design", f$InferenceReason[mark], sep = "; "), "fixed_by_design")
     rbind(p, f)
-  }
-
-  fixed_f <- rep(FALSE, nrow(f))
-  for (i in seq_along(enc$base_facets)) {
-    rows <- which(f$Facet == enc$base_facets[i])
-    ix <- match(f$Level[rows], enc$facet_levels[[i]])
-    fixed_f[rows] <- rowSums(abs(.mfrm_facet_basis(enc, i)))[ix] == 0
   }
 
   if (ready$ready) {
@@ -62,6 +64,10 @@
       extra_reasons <- c("legacy_postprocessed_estimates", extra_reasons)
     se_ok <- !length(extra_reasons)
     local_vcov <- if (se_ok) .mfrm_jml_identified_vcov(fit, audit)
+    if (se_ok && is.null(local_vcov)) {
+      se_ok <- FALSE
+      extra_reasons <- "covariance_unavailable"
+    }
     all_facets_id <- all(vapply(scale$flat_facets, function(m) all(abs(m) <= 1e-8), logical(1)))
     for (i in seq_along(enc$base_facets)) {
       fnm <- enc$base_facets[i]
@@ -169,7 +175,9 @@
 #' mfrmr calibration. [mfrmr_output_guide()] explains the headings and links
 #' to the FACETS manual.
 #'
-#' @param fit A calibration from [fit_mfrm()].
+#' @param fit A calibration from [fit_mfrm()] or the result of [diagnose_mfrm()].
+#'   Pass diagnostics to include Fit settings, Fit summary and Fit checks
+#'   for all persons and facet levels using the selected limits and basis.
 #' @param file Output workbook path. The default creates a temporary file.
 #'   An existing file at the chosen path is replaced on successful export.
 #' @param format Workbook format, currently `"xlsx"` (requires **openxlsx**).
@@ -186,20 +194,41 @@
 #' @param level Confidence level for main-effect intervals.
 #' @param se_type Covariance basis for main effects.
 #' @param response_id Optional performance identifier forwarded to [mfrm_contrasts()].
+#' @param reference Optional data frame of reported statistics as in
+#'   `summary()` for [diagnose_mfrm()].
+#' @param leave_one_out Optional deletion unit as in mfrm_contrasts(). Requires
+#' criterion_contrasts. The Contrast influence sheet contains one row per
+#' contrast and eligible omission when such rows exist.
+#' @param digits Decimal places for the rounding comparison only.
+#'   Supplying a reference or specifying digits with a calibration also
+#'   requests the diagnostic sheets, using the default diagnostic settings.
 #' @return The workbook path, invisibly.
 #' @details Table 7 includes persons and non-person facet elements in logits,
 #'   Fair averages on the rubric scale, and element inference status and reasons;
 #'   non-identified or separated measures and SEs are withheld as blank cells.
-#'   The sheet records the estimator and person scoring method. Tables 13 and 14 use the local fixed-calibration
+#'   Fixed persons and facet levels are marked. Their supplied or constrained locations
+#'   have blank SEs. The sheet records the estimator and person scoring method.
+#'   Ordinary RSM and PCM JML also show retained, calibration and fit diagnostic row counts.
+#'   Tables 13 and 14 identify the target sign and the effect of a positive shift on expected ratings.
+#'   Table 13 includes active row counts, weighted score bounds and totals,
+#'   the signed correction, and unused categories in the cell and applicable calibration ladders.
+#'   Table 14 lists each source cell status, row count and weight sum, and the
+#'   degrees of freedom before truncation. An unavailable local measure
+#'   leaves the dependent contrast blank and the row gives the reason.
+#'   Both use the local fixed-calibration
 #'   screen and the FACETS RajuSA-Welch df convention for pairwise contrasts.
 #'   The contrast uses the first context minus the second. Unadjusted and
-#'   adjusted probabilities have separate headings. A single non-person
+#'   adjusted probabilities have separate headings. Each table counts available
+#'   tests separately for each facet pair. Individual, unadjusted 95% t intervals
+#'   use the displayed test degrees of freedom regardless of the confidence level
+#'   selected for main effects. A single non-person
 #'   facet produces empty bias sheets with headers. A blank numeric cell
 #'   means unavailable. Infinite estimates appear as signed text.
 #' @examples
 #' if (requireNamespace("openxlsx", quietly = TRUE)) {
 #'   fit <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
-#'   path <- export_facets_tables(fit, interaction_facets = c("Rater", "Criterion"))
+#'   diag <- diagnose_mfrm(fit, mnsq_range = c(0.50, 1.50))
+#'   path <- export_facets_tables(diag, digits = 2)
 #'   openxlsx::getSheetNames(path)
 #' }
 #' @export
@@ -207,8 +236,16 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
                                  interaction_facets = NULL, p_adjust = "holm",
                                  criterion_contrasts = NULL, criterion_facet = "Criterion",
                                  study_id = NA_character_, level = 0.95, se_type = "model",
-                                 response_id = NULL, tolerance = NULL) {
+                                 response_id = NULL, tolerance = NULL, reference = NULL, digits = 3L,
+                                 leave_one_out = "none") {
+  diagnostics <- NULL
+  if (inherits(fit, "mfrm_diagnostics")) {
+    diagnostics <- fit
+    fit <- diagnostics$fit
+  }
   .mfrm_validate_fit(fit)
+  if (!identical(leave_one_out, "none") && is.null(criterion_contrasts))
+    stop("Supply criterion_contrasts with leave_one_out.", call. = FALSE)
   if (!is.null(tolerance) && is.null(criterion_contrasts)) stop("Supply criterion_contrasts with tolerance.", call. = FALSE)
   if (!identical(format, "xlsx")) stop("Choose format = 'xlsx'.", call. = FALSE)
   if (!requireNamespace("openxlsx", quietly = TRUE))
@@ -217,6 +254,8 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
       !dir.exists(dirname(file)) || dir.exists(file))
     stop("Supply a workbook file path in an existing directory.", call. = FALSE)
   p_adjust <- match.arg(p_adjust, stats::p.adjust.methods)
+  if (is.null(diagnostics) && (!is.null(reference) || !missing(digits)))
+    diagnostics <- diagnose_mfrm(fit)
   facets <- fit$encoding$base_facets
   if (!is.null(interaction_facets) && !identical(interaction_facets, "all") &&
       (length(interaction_facets) != 2L || anyDuplicated(interaction_facets) ||
@@ -241,14 +280,26 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
                   df_method = "facets", p_adjust = p_adjust)
 
   status <- c(InferenceStatus = "Inference status", InferenceReason = "Reason")
+  direction <- c(TargetSign = "Target sign", PositiveDirection = "Positive direction")
+  inference <- c(Lower95 = "Lower 95% (unadjusted)", Upper95 = "Upper 95% (unadjusted)",
+                 NTested = "Tests in facet pair")
   cell <- c(FacetA = "Target facet", LevelA = "Target element", FacetB = "Context facet",
-            LevelB = "Context", labels(13), CellStatus = "Cell status", status)
+            LevelB = "Context", direction, labels(13), inference, ActiveRows = "Active rating rows",
+            ObsScore = "Observed weighted score", ExpScore = "Expected weighted score",
+            Endpoint = "Observed endpoint", MinPossibleScore = "Minimum possible weighted score",
+            MaxPossibleScore = "Maximum possible weighted score", ScoreAdjustment = "Signed adjustment",
+            AdjustedScore = "Adjusted weighted score", AdjustmentRule = "Adjustment rule",
+            UnusedCellCategories = "Unused categories in cell", UnusedLadderCategories = "Unused categories in calibration ladders",
+            BaseMeasure = "Base measure", TargetMeasure = "Local target measure", CellStatus = "Cell status", status)
   pair_terms <- labels(14)
   pair_terms <- pair_terms[names(pair_terms) != "Measure1"]
   pair <- c(TargetFacet = "Target facet", TargetLevel = "Target element", ContextFacet = "Context facet",
-            Context1 = "Context 1", Context2 = "Context 2", Measure1 = "Target measure 1",
+            Context1 = "Context 1", Context2 = "Context 2", direction, Measure1 = "Target measure 1",
             Measure2 = "Target measure 2", SE1 = "Target SE 1", SE2 = "Target SE 2",
-            pair_terms, TestType = "Test", status)
+            pair_terms, inference, TestType = "Test", dfUnrounded = "Unrounded d.f.",
+            ActiveRows1 = "Active rating rows 1", Obs1 = "Weight sum 1",
+            ActiveRows2 = "Active rating rows 2", Obs2 = "Weight sum 2",
+            CellStatus1 = "Cell status 1", CellStatus2 = "Cell status 2", status)
 
   select <- function(x, headings) {
     if (!NROW(x)) {
@@ -259,20 +310,28 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
     stats::setNames(x, unname(headings))
   }
   sheets <- list(
-    "Table 7 - Measures" = select(elements, c(Facet = "Facet", Level = "Element", Sign = "Sign", element, status)),
+    "Table 7 - Measures" = select(elements, c(Facet = "Facet", Level = "Element", Sign = "Sign", Fixed = "Fixed by design", element, status)),
     "Table 13 - Local bias" = select(bias$table, cell),
     "Table 14 - Pairwise bias" = select(bias$pairwise, pair))
-  t7_note <- sprintf("%s / %s calibration. Person scoring: %s. Measures and SEs in logits.",
+  t7_note <- sprintf("%s / %s calibration. Person scoring: %s. Fixed locations have no estimated SE. Measures and SEs in logits.",
                      fit$model, fit$method, fit$score_method)
   if (!isTRUE(readiness$ready)) {
     t7_note <- paste(t7_note, sprintf("Inference readiness: %s (%s).",
       readiness$status, paste(readiness$reason_codes, collapse = ", ")))
   }
   notes <- c(t7_note,
-             "One target in one context. Bias size is a logit shift. Obs-Exp Average is in rubric points.",
-             "Same target across two contexts. Contrast = measure 1 minus measure 2, in logits.")
+             "Bias size is a logit shift. Target sign -1 corresponds to FACETS Bias=Difficulty, +1 to Bias=Ability. Obs-Exp Average is in rubric points.",
+             "Contrast = target measure in context 1 minus context 2 (logits). Match the target facet direction in FACETS Positive=.")
+  counts <- .mfrm_fit_overview(fit)
+  count_note <- if (!is.null(counts$CalibrationRows))
+    sprintf("Rating rows retained %d, calibration %d, fit diagnostics %d. Weighted counts sum diagnostic weights.",
+            counts$N, counts$CalibrationRows, counts$FitDiagnosticRows) else
+    "Weighted counts sum diagnostic weights."
+  details <- c(count_note,
+    "Individual 95% t intervals. Tests count available cells per facet pair. Endpoint correction is 0.3 weighted points toward the interior.",
+    "Individual 95% Welch t intervals. Tests count available contrasts per facet pair, separately from the cell tests.")
   if (!is.null(criterion_contrasts)) {
-    main <- mfrm_contrasts(fit, criterion_contrasts, criterion_facet, study_id, level, se_type, response_id = response_id, tolerance = tolerance)
+    main <- mfrm_contrasts(fit, criterion_contrasts, criterion_facet, study_id, level, se_type, response_id = response_id, tolerance = tolerance, leave_one_out = leave_one_out)
     sheets <- c(sheets, .mfrm_contrast_tables(main))
     notes <- c(notes, "Signed contrasts of calibrated main-effect locations (logits).",
                "Signed weight for each contrast and calibrated facet level.",
@@ -281,8 +340,17 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
                "Retained rating rows per level of the contrasted facet.",
                "Fitted category thresholds on each ladder.",
                if (NROW(main$overlap)) "Retained ratings by person and contrast side on shared performances.",
+               if (NROW(main$influence)) "One omission per refit. Change is refit minus baseline in logits. Inspect status before comparing decisions.",
                if (NROW(main$anchors$individual)) "Element anchor values and application status.",
                if (NROW(main$anchors$group)) "Group anchor values and application status.")
+  }
+  if (!is.null(diagnostics)) {
+    report <- summary(diagnostics, include_person = TRUE, reference = reference, digits = digits)
+    sheets <- c(sheets, list("Fit settings" = report$fit_settings, "Fit summary" = report$fit_summary,
+                             "Fit checks" = report$fit_checks))
+    notes <- c(notes, "Table 7 uses plug-in fit. The diagnostic sheets use the basis below. Exact limits are inside.",
+      "Flags count available statistics only. Disagreements count compared rows only.",
+      "Flagged uses the original value. RoundedFlagged uses the displayed precision specified in Fit settings.")
   }
   wb <- openxlsx::createWorkbook()
   header <- openxlsx::createStyle(fgFill = "#254963", fontColour = "#FFFFFF", textDecoration = "bold")
@@ -296,16 +364,23 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
     note <- if (nrow(tab)) notes[i] else paste(notes[i], "No eligible comparisons.")
     openxlsx::writeData(wb, sheet, note)
     openxlsx::mergeCells(wb, sheet, cols = seq_len(ncol(tab)), rows = 1)
+    if (i <= length(details)) {
+      openxlsx::writeData(wb, sheet, details[i], startRow = 2)
+      openxlsx::mergeCells(wb, sheet, cols = seq_len(ncol(tab)), rows = 2)
+    }
     numeric_columns <- which(vapply(tab, is.numeric, logical(1)))
     values <- tab
     for (j in numeric_columns) values[[j]][!is.finite(values[[j]])] <- NA_real_
-    if ("Reason" %in% names(values)) values$Reason[values$Reason %in% ""] <- NA_character_
+    for (nm in intersect(c("Reason", "ComparisonReason"), names(values)))
+      values[[nm]][values[[nm]] %in% ""] <- NA_character_
     openxlsx::writeData(wb, sheet, values, startRow = 3, headerStyle = header,
                         keepNA = FALSE, withFilter = nrow(tab) > 0L)
-    if (nrow(tab)) {
+    if (nrow(tab) && !startsWith(sheet, "Fit ")) {
       rows <- seq_len(nrow(tab)) + 3L
       prob <- which(names(tab) %in% c("Prob. (unadjusted)", paste0("pAdj (", p_adjust, ")")))
-      other <- which(names(tab) %in% c("Sign", "Rating count (weighted)", "Observd Count", "d.f."))
+      other <- which(names(tab) %in% c("Sign", "Target sign", "Rating count (weighted)", "Observd Count", "d.f.",
+        "Tests in facet pair", "Active rating rows", "Active rating rows 1", "Active rating rows 2",
+        "Weight sum 1", "Weight sum 2"))
       openxlsx::addStyle(wb, sheet, measure_style, rows, setdiff(numeric_columns, c(prob, other)),
                          gridExpand = TRUE)
       if (length(prob)) openxlsx::addStyle(wb, sheet, probability_style, rows, prob, gridExpand = TRUE)

@@ -12,6 +12,11 @@
 #'   within person. Set this to the person column if one person supplies exactly
 #'   one performance. Without it, shared persons are counted and shared
 #'   performances are unspecified.
+#' @param leave_one_out Choose "none" (default), "shared" for persons observed on both
+#' sides of each contrast, "person" for all retained persons, or "response"
+#' for each person and response_id combination. All ratings of the selected
+#' unit are removed together, including ratings by other raters.
+#' @param type Return baseline estimates or the stored influence table.
 #' @param row.names Whether to print table row names.
 #' @param object,x A result from `mfrm_contrasts()`.
 #' @param parm Optional contrast names or positive integer positions.
@@ -26,12 +31,36 @@
 #'   several responses share the same fitted identifiers. Intervals are
 #'   marginal and condition on fixed anchor and step values.
 #' @details
-#' The Note column explains withheld intervals. With a tolerance, an interval wholly inside the closed band supports equivalence, an interval strictly above or below prompts directional review, and all other rows remain on hold. Intervals are pointwise; selecting among several contrasts requires accounting for multiple comparisons.
+#' The Note column explains withheld or flagged intervals. A weak GMFRM scale
+#' alone leaves the structural Wald interval visible for review in unpenalized
+#' JML. Only intervals with provided status can support tolerance decisions.
+#' An interval wholly inside the closed band supports equivalence, an interval
+#' strictly above or below prompts directional review, and other rows stay on hold.
+#' Intervals are pointwise. Account for multiplicity when selecting contrasts.
 #'
 #' Use `summary()` for the complete contrast table, `coef()` for named estimates
 #' and `vcov()` for their joint covariance. `confint()` returns two-sided Wald
-#' limits at the stored confidence level or a supplied level. Withheld intervals
-#' carry named `reason_code` values. No method refits the model.
+#' limits at the stored confidence level or a supplied level. Withheld and flagged intervals
+#' carry named `reason_code` values.
+#'
+#' Deletion checks refit additive RSM or PCM calibrations with ordinary
+#' JML, CML or MML. The original category limits, level definitions and
+#' constraints for remaining elements are retained. A shared person can
+#' have different performances on the two sides. Use response_id and
+#' "response" to examine individual performances. Refitting can be costly.
+#' Summary methods use stored results, including when changing the tolerance.
+#'
+#' The optional influence table gives original and refitted intervals.
+#' Change and SEChange subtract the original value from the refitted value.
+#' SEChange describes how precision changes. It is not an SE for Change.
+#' SharedPersons counts remaining direct links. LostDirectOverlap can be
+#' true even when an indirect link, anchors or a population model still
+#' support an interval. MissingStepCategories counts unobserved categories
+#' within the declared step groups. Inspect Status and Detail for failures,
+#' warnings and lost levels. With tolerance, DecisionChanged includes changes
+#' of direction and is missing unless both intervals are usable. An empty
+#' table means no eligible unit. A changed decision warrants inspection of
+#' the ratings and design. It does not justify automatic deletion.
 #'
 #' For ordinary unpenalized RSM/PCM JML the audit uses the fitted category
 #' ranges, free facet and step directions, and one free intercept per
@@ -50,7 +79,12 @@
 #'
 #' `SharedPersons` counts persons scored by at least one level on each side
 #' of the contrast. `SharedResponses` counts such person-performance pairs
-#' with a supplied complete identifier. The overlap table gives each side's
+#' with a supplied complete identifier. For CML, `CMLNonExtremeSharedPersons`
+#' counts shared persons whose full retained total is strictly between its
+#' attainable limits. The overlap table marks these persons with `CMLNonExtreme`.
+#' The conditioning unit is the person, even with multiple performances.
+#' The count alone cannot establish identification or interval precision.
+#' The overlap table gives each side's
 #' retained scores and possible totals. An indirect link may support a contrast
 #' with zero directly shared performances. An anchor-supported comparison
 #' conditions on the stated anchor values.
@@ -58,14 +92,28 @@
 #' @examples
 #' fit <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
 #' mfrm_contrasts(fit, list(accuracy_content = c(Accuracy = 1, Content = -1)))$estimates
+#' d <- expand.grid(Person = 1:8, Rater = c("A", "B"), Criterion = c("x", "y"))
+#' d$Score <- with(d, (Person + as.integer(Rater) + as.integer(Criterion)) %% 3)
+#' f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "CML")
+#' w <- list(B_minus_A = c(A = -1, B = 1))
+#' z <- mfrm_contrasts(f, w, "Rater", leave_one_out = "shared")
+#' summary(z, type = "influence", tolerance = .85)[
+#'   c("OmittedPerson", "Change", "Status", "DecisionChanged")]
 #' @export
 mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_character_,
-                           level = 0.95, se_type = c("model", "sandwich"), response_id = NULL, tolerance = NULL) {
+                           level = 0.95, se_type = c("model", "sandwich"), response_id = NULL, tolerance = NULL,
+                           leave_one_out = c("none", "shared", "person", "response")) {
+  leave_one_out <- match.arg(leave_one_out)
+  if (!inherits(fit, "mfrm_testlet")) .mfrm_validate_fit(fit)
+  if (leave_one_out != "none" && (inherits(fit, "mfrm_testlet") ||
+      !isTRUE(fit$model %in% c("RSM", "PCM")) ||
+      !(fit$method %in% c("CML","MML") || .mfrm_ordinary_jml(fit)) ||
+      !is.null(fit$facets$MLEEstimate) || length(fit$encoding$interaction_meta)))
+    stop("Deletion refits require an additive RSM or PCM with ordinary JML, CML or MML.", call. = FALSE)
   if (inherits(fit, "mfrm_testlet")) {
     return(.mfrm_testlet_contrasts(fit, contrasts = contrasts, facet = facet,
       study_id = study_id, level = level, se_type = se_type, response_id = response_id, tolerance = tolerance))
   }
-  .mfrm_validate_fit(fit)
   .mfrm_validate_interval_level(level)
   se_type <- match.arg(se_type)
   enc <- fit$encoding
@@ -94,12 +142,13 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   if (exact) fit$boundary_audit <- .mfrm_current_boundary(fit)
   audit <- fit$boundary_audit
   ready <- .mfrm_readiness(fit)
+  review <- identical(.mfrm_joint_wald(fit, ready), "review")
   local <- exact && length(audit$flat) > 0L && !isTRUE(audit$detected) &&
     !length(setdiff(ready$reason_codes, c("structural_nonidentification",
       "conditional_location_rank_deficient", "disconnected_design", "structural_information_unavailable")))
   reason <- if (!is.null(tab$MLEEstimate)) "legacy_postprocessed_estimates" else
     if (se_type == "sandwich" && fit$method != "MML") "sandwich_requires_MML" else
-    if (!ready$ready && !local) paste(c("inference_not_ready", ready$reason_codes), collapse = "/") else ""
+    if (!ready$ready && !local && !review) paste(c("inference_not_ready", ready$reason_codes), collapse = "/") else ""
   basis <- .mfrm_facet_basis(enc, index)
   dimnames(basis) <- list(enc$facet_levels[[index]], NULL)
   cols <- fit$xi_layout$facet_start[index] + seq_len(ncol(basis))
@@ -196,18 +245,34 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
     Interval = paste(se_type, "Wald"), Unit = "logit", FacetSign = tab$Sign[1L],
     PositiveLocation = if (tab$Sign[1L] < 0) "harder / more severe" else "easier / more lenient",
     Status = status, MatchedBlocks = paired, MatchedWithRepeat = repeated, row.names = NULL)
-  active <- if (exact && length(fit$person$ExtremeFlag) == enc$n_person)
-    .mfrm_jml_informative_persons(fit)[enc$person0 + 1L]
+  cml <- identical(fit$method, "CML")
+  active <- NULL
+  if (length(fit$person$ExtremeFlag) == enc$n_person) {
+    if (exact) active <- .mfrm_jml_informative_persons(fit)[enc$person0 + 1L]
+    if (cml && !anyNA(fit$person$ExtremeFlag)) active <- fit$person$ExtremeFlag[enc$person0 + 1L] == 0L
+  }
   overlap <- .mfrm_contrast_overlap(enc, facet, weights, response_id, active)
   report$SharedPersons <- overlap$persons
   report$SharedResponses <- overlap$responses
-  report$JMLInformativeSharedPersons <- overlap$informative
+  report$JMLInformativeSharedPersons <- if (exact) overlap$informative else NA_integer_
+  if (cml) {
+    report$CMLNonExtremeSharedPersons <- overlap$informative
+    if (NROW(overlap$table)) {
+      person <- match(overlap$table$Person, fit$person$Person)
+      overlap$table$CMLNonExtreme <- if (is.null(active)) NA else fit$person$ExtremeFlag[person] == 0L
+    }
+  }
+  direct <- if (exact || cml) overlap$informative else report$SharedPersons
   report$LinkBasis <- ifelse(report$Status == "fixed_by_design", "fixed constraints",
     if (length(enc$person_anchor)) "conditional on fixed abilities" else
     if (length(fixed) || NROW(enc$group_anchors)) "conditional on calibration anchors" else
     if (fit$method == "MML") "population model and observed rating design" else
-    ifelse((if (exact) overlap$informative else report$SharedPersons) > 0, "shared persons", ifelse(report$Status == "provided",
+    ifelse(direct > 0, "shared persons", ifelse(report$Status == "provided",
       "indirect rating design", "no direct overlap")))
+  if (review && any(ok)) {
+    report$Status[ok] <- "scale_weakly_identified"
+    .mfrm_warn_joint("review")
+  }
   design <- data.frame(Study = study_id, Model = fit$model, Estimator = fit$method,
     InputRows = if (!is.null(enc$retained_rows) && !is.null(enc$omitted_rows))
       length(enc$retained_rows) + length(enc$omitted_rows) else NA_integer_,
@@ -225,17 +290,37 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   exposure <- as.data.frame(table(factor(d[[facet]], levels = ids)), stringsAsFactors = FALSE)
   names(exposure) <- c("Level", "RetainedRows")
   if (!facet %in% names(d)) exposure$RetainedRows[] <- NA_integer_
-  structure(list(estimates = .mfrm_contrast_output(report, tolerance), weights = weights, covariance = covariance, design = design,
+  result <- structure(list(estimates = .mfrm_contrast_output(report, tolerance), weights = weights, covariance = covariance, design = design,
        facet_counts = vapply(enc$facet_levels[enc$base_facets], length, integer(1)),
        exposure = exposure, overlap = overlap$table, steps = fit$steps, anchors = enc$anchor_application),
        class = c("mfrm_contrasts", "list"))
+  if (leave_one_out != "none") {
+    result$leave_one_out <- leave_one_out
+    result$influence <- .mfrm_contrast_deletions(fit, result, facet, response_id, se_type, level)
+    result$influence <- summary(result, type = "influence", tolerance = tolerance)
+  }
+  result
 }
 
 
 #' @rdname mfrm_contrasts
 #' @export
-summary.mfrm_contrasts <- function(object, ..., tolerance = NULL) {
+summary.mfrm_contrasts <- function(object, ..., tolerance = NULL, type = c("estimates", "influence")) {
   rlang::check_dots_empty()
+  if (match.arg(type) == "influence") {
+    tab <- object$influence
+    if (is.null(tab)) stop("Request leave_one_out in mfrm_contrasts() first.", call. = FALSE)
+    if (is.null(tolerance) && "Note" %in% names(tab)) return(tab)
+    tab <- .mfrm_contrast_output(tab, tolerance)
+    if (!is.null(tolerance)) {
+      base <- .mfrm_contrast_output(object$estimates, tolerance)
+      idx <- match(tab$Contrast, base$Contrast)
+      tab$BaselineDecision <- base$Decision[idx]
+      tab$BaselineDecisionReason <- base$DecisionReason[idx]
+      tab$DecisionChanged <- ifelse(tab$Comparable, tab$DecisionReason != tab$BaselineDecisionReason, NA)
+    }
+    return(tab)
+  }
   tab <- object$estimates
   if (is.null(tolerance) && "Note" %in% names(tab)) return(tab)
   .mfrm_contrast_output(tab, tolerance)
@@ -249,6 +334,15 @@ print.mfrm_contrasts <- function(x, ..., row.names = FALSE) {
   cols <- c(cols, "IntervalScope", intersect(c("ToleranceLower", "ToleranceUpper", "Decision"), names(tab)))
   if (any(nzchar(tab$Note))) cols <- c(cols, "Note")
   print(tab[cols], row.names = row.names, ...)
+  if (!is.null(x$influence)) {
+    d <- x$influence
+    cat(sprintf("Deletion checks (%s)  %d comparable of %d", x$leave_one_out, sum(d$Comparable), nrow(d)))
+    if (any(d$Comparable) && "DecisionChanged" %in% names(d)) cat(sprintf(", %d changed decisions", sum(d$DecisionChanged, na.rm = TRUE)))
+    if (!nrow(d)) cat(", no eligible units")
+    if (any(d$LostDirectOverlap, na.rm = TRUE))
+      cat(sprintf(", %d lost direct overlap", sum(d$LostDirectOverlap, na.rm = TRUE)))
+    cat("\n")
+  }
   invisible(x)
 }
 
@@ -282,9 +376,10 @@ confint.mfrm_contrasts <- function(object, parm = NULL, level = object$estimates
   margin <- stats::qnorm((1 + level) / 2) * tab$SE
   bounds <- cbind(tab$Estimate - margin, tab$Estimate + margin)
   dimnames(bounds) <- list(tab$Contrast, paste0(format(100 * c((1 - level) / 2, (1 + level) / 2), trim = TRUE), "%"))
-  withheld <- tab$Status != "provided"
-  if (any(withheld))
-    attr(bounds, "reason_code") <- stats::setNames(tab$Status[withheld], tab$Contrast[withheld])
+  flagged <- tab$Status != "provided"
+  if (any(flagged))
+    attr(bounds, "reason_code") <- stats::setNames(tab$Status[flagged], tab$Contrast[flagged])
+  if (any(tab$Status == "scale_weakly_identified")) .mfrm_warn_joint("review")
   bounds
 }
 
@@ -300,6 +395,7 @@ confint.mfrm_contrasts <- function(object, parm = NULL, level = object$estimates
        "Contrast design" = result$design, "Facet exposure" = result$exposure,
        "Calibration steps" = result$steps)
   if (NROW(result$overlap)) tables[["Direct overlap"]] <- result$overlap
+  if (NROW(result$influence)) tables[["Contrast influence"]] <- result$influence
   if (NROW(result$anchors$individual)) tables[["Element anchors"]] <- result$anchors$individual
   if (NROW(result$anchors$group)) tables[["Group anchors"]] <- result$anchors$group
   tables
@@ -342,4 +438,123 @@ confint.mfrm_contrasts <- function(object, parm = NULL, level = object$estimates
     }
   }
   list(persons = persons, responses = responses, informative = informative, table = do.call(rbind, details))
+}
+
+# Keep the original facet maps and rubric. Refit once per omitted unit,
+# even when more than one comparison uses that unit.
+.mfrm_contrast_deletions <- function(fit, result, facet, response_id, se_type, level) {
+  enc <- fit$encoding
+  if (se_type == "sandwich" && fit$method != "MML")
+    stop("Sandwich deletion intervals require MML.", call. = FALSE)
+  if (!is.data.frame(enc$retained_data) || nrow(enc$retained_data) != enc$n_obs ||
+      !all(c(enc$person_col, enc$base_facets) %in% names(enc$retained_data)))
+    stop("Refit with retained ratings to check influence.", call. = FALSE)
+  person <- enc$person_levels[enc$person0 + 1L]
+  response <- rep(NA_character_, length(person))
+  unit <- enc$person0 + 1L
+  if (result$leave_one_out == "response") {
+    if (is.null(response_id)) stop("Supply response_id for response deletions.", call. = FALSE)
+    response <- .mfrm_change_column(enc$retained_data, response_id)
+    key <- paste(unit, match(response, unique(response)))
+    unit <- match(key, unique(key))
+  }
+  first <- match(seq_len(max(unit)), unit)
+  base <- result$estimates
+  w <- result$weights
+  shared <- lapply(seq_len(nrow(w)), function(i) {
+    side <- w[i, as.character(enc$retained_data[[facet]])]
+    intersect(person[side > 0 & enc$weight > 0], person[side < 0 & enc$weight > 0])
+  })
+  targets <- if (result$leave_one_out == "shared") {
+    lapply(shared, match, table = enc$person_levels)
+  } else rep(list(seq_along(first)), nrow(w))
+  omit <- unlist(targets, use.names = FALSE)
+  idx <- rep(seq_len(nrow(w)), lengths(targets))
+  out <- data.frame(Contrast = base$Contrast[idx], Facet = base$Facet[idx],
+                    OmittedPerson = person[first[omit]], OmittedResponse = response[first[omit]],
+                    RemovedRows = tabulate(unit)[omit], Level = base$Level[idx],
+                    BaselineEstimate = base$Estimate[idx], BaselineSE = base$SE[idx],
+                    BaselineLower = base$Lower[idx], BaselineUpper = base$Upper[idx],
+                    BaselineStatus = base$Status[idx], BaselineSharedPersons = base$SharedPersons[idx],
+                    stringsAsFactors = FALSE)
+  out$RetainedRows <- enc$n_obs - out$RemovedRows
+  out$Status <- out$Detail <- out$LinkBasis <- rep(NA_character_, length(idx))
+  out$MissingStepCategories <- rep(NA_integer_, length(idx))
+  out$SharedPersons <- out$BaselineSharedPersons
+  for (i in seq_along(targets)) {
+    rows <- which(idx == i & out$OmittedPerson %in% shared[[i]])
+    # Deleting one response can leave a second performance on both sides.
+    if (result$leave_one_out == "response" && length(rows)) {
+      side <- w[i, as.character(enc$retained_data[[facet]])]
+      pos <- unique(unit[side > 0 & enc$weight > 0])
+      neg <- unique(unit[side < 0 & enc$weight > 0])
+      sole <- function(u) u[!duplicated(person[first[u]]) & !duplicated(person[first[u]], fromLast = TRUE)]
+      rows <- rows[omit[rows] %in% c(sole(pos), sole(neg))]
+    }
+    out$SharedPersons[rows] <- out$SharedPersons[rows] - 1L
+  }
+  values <- c("Estimate","SE","Lower","Upper")
+  for (nm in values) out[[nm]] <- rep(NA_real_, length(idx))
+  for (j in unique(omit)) {
+    rows <- which(omit == j)
+    keep <- unit != j
+    e <- enc
+    observed <- enc$step_group0[keep] * as.double(enc$n_cat) + enc$score0[keep]
+    out$MissingStepCategories[rows] <- sum(enc$step_cat_max - enc$step_cat_min + 1L) - length(unique(observed))
+    e$facet_mat0 <- enc$facet_mat0[keep, , drop = FALSE]
+    lost <- vapply(seq_along(enc$base_facets), function(k)
+      length(unique(e$facet_mat0[, k])) != enc$facet_n_levels[k], logical(1))
+    if (any(lost)) {
+      out$Status[rows] <- "lost_facet_level"
+      out$Detail[rows] <- paste(enc$base_facets[lost], collapse = ", ")
+      next
+    }
+    ids <- sort(unique(enc$person0[keep] + 1L))
+    e$person0 <- match(enc$person0[keep] + 1L, ids) - 1L
+    e$person_levels <- enc$person_levels[ids]
+    e$n_person <- length(ids)
+    if (nrow(enc$pop_X_mat)) e$pop_X_mat <- enc$pop_X_mat[ids, , drop = FALSE]
+    if (length(enc$person_anchor)) {
+      e$person_anchor <- enc$person_anchor[ids]
+      if (!any(is.finite(e$person_anchor))) e$person_anchor <- NULL
+      a <- enc$anchor_application$individual
+      key <- if ("Person" %in% enc$base_facets) enc$person_col else "Person"
+      e$anchor_application$individual <- a[a$Facet != key | a$Level %in% e$person_levels, , drop = FALSE]
+    }
+    e$n_obs <- sum(keep)
+    e$retained_data <- enc$retained_data[keep, , drop = FALSE]
+    for (nm in c("score0","weight","step_group0","retained_rows")) e[[nm]] <- enc[[nm]][keep]
+    e$duplicate_rows <- intersect(enc$duplicate_rows, e$retained_rows)
+    e$cml_cache <- NULL
+    messages <- character()
+    ref <- tryCatch(withCallingHandlers({
+      if (fit$method == "MML") {
+        rank <- .mfrm_population_location_rank(e)
+        if (!is.null(rank) && rank$rank < rank$columns)
+          stop("Population and facet locations are aliased after omission.", call. = FALSE)
+        .mfrm_check_mml_population_boundary(e)
+      }
+      reduced <- .mfrm_refit_encoded(fit, e)
+      selected <- lapply(idx[rows], function(i) w[i, ])
+      names(selected) <- out$Contrast[rows]
+      mfrm_contrasts(reduced, selected, facet, level = level, se_type = se_type)$estimates
+    }, warning = function(w) {
+      messages <<- c(messages, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }), error = identity)
+    if (inherits(ref, "error")) {
+      out$Status[rows] <- "refit_error"
+      messages <- c(messages, conditionMessage(ref))
+    } else {
+      fields <- c(values, "Status", "LinkBasis")
+      out[rows, fields] <- ref[fields]
+    }
+    if (length(messages)) out$Detail[rows] <- paste(unique(messages), collapse = " / ")
+  }
+  out$LostDirectOverlap <- out$BaselineSharedPersons > 0 & out$SharedPersons == 0
+  out$Change <- out$Estimate - out$BaselineEstimate
+  out$SEChange <- out$SE - out$BaselineSE
+  out$Comparable <- out$BaselineStatus == "provided" & out$Status == "provided" &
+    is.finite(base$Lower[idx]) & is.finite(base$Upper[idx]) & is.finite(out$Lower) & is.finite(out$Upper)
+  out
 }

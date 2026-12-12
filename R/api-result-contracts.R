@@ -55,7 +55,37 @@
   invisible(x)
 }
 
-.mfrm_calibration_scope <- function(fit) {
+# A finite but weakly identified scale permits descriptive Wald limits only.
+.mfrm_joint_wald <- function(fit, readiness) {
+  if (!identical(fit$summary$StructuralCovariance, "joint_observed")) return(NULL)
+  if (readiness$ready) return("regular")
+  reasons <- readiness$reason_codes
+  if (identical(reasons, "scale_weakly_identified")) return("review")
+  if (all(reasons %in% c("optimizer_not_converged", "structural_information_unavailable",
+                         "scale_weakly_identified")))
+    return(if ("optimizer_not_converged" %in% reasons) "nonconverged" else "no_information")
+  NULL
+}
+
+.mfrm_joint_note <- function(state) {
+  if (is.null(state)) return(NULL)
+  switch(state,
+    regular = "GMFRM JML Wald intervals can have below-nominal coverage with few ratings per person.",
+    review = paste("The GMFRM scale is weakly identified. Wald limits are shown for review only.",
+                   "Check the spread of performances and the shared ratings before drawing conclusions."),
+    nonconverged = paste("GMFRM optimization did not converge. The reported values are optimizer endpoints.",
+                         "Check the gradient and model specification before using estimates. Wald limits are unavailable."),
+    no_information = paste("The joint GMFRM information matrix could not be inverted reliably.",
+                           "The optimizer values may not be unique. Structural SEs and Wald limits are unavailable.",
+                           "Check the spread of performances, rating overlap and category use."))
+}
+
+.mfrm_warn_joint <- function(state) {
+  warning(warningCondition(.mfrm_joint_note(state), class = "mfrm_interval_warning",
+                           interval_status = state, call = NULL))
+}
+
+.mfrm_calibration_scope <- function(fit, readiness = fit$readiness) {
   if (identical(fit$method, "JML")) {
     n <- sum(!is.finite(fit$person$Estimate))
     extreme <- sum(.mfrm_extreme_person(fit))
@@ -65,6 +95,13 @@
                      paste("The stored calibration coordinates are optimizer endpoints.",
                            "Use mfrm_contrasts() for the estimate and interval of an identified comparison."),
                    "Ordinary JML can inflate facet dispersion with few ratings per person.",
+                   if (identical(fit$model, "GPCM")) {
+                     switch(fit$summary$StructuralCovariance %||% "legacy",
+                       joint_observed = "Facet, step and discrimination model SEs use joint information for the structural parameters and jointly estimated abilities.",
+                       conditional_on_abilities = "Facet, step and discrimination model SEs condition on fitted abilities.",
+                       "This saved fit predates the covariance label. Earlier GMFRM JML model SEs conditioned on fitted abilities. Refit for joint observed-information SEs with unpenalized JML.")
+                   },
+                   .mfrm_joint_note(.mfrm_joint_wald(fit, readiness)),
                    sprintf("Finite person measures: %d of %d.", fit$n_person - n, fit$n_person),
                    if (fixed) sprintf("The %d supplied abilities have no estimated SE or interval. Other intervals condition on their values.", fixed),
                    if (extreme) sprintf("Person intervals unavailable for %d extreme scores (extreme_person_score).", extreme)),
@@ -589,6 +626,8 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   assumptions <- lapply(fits, function(fit) fit$population$fixed_assumption)
   distinct <- unique(assumptions)
   for (assumption in distinct) .mfrm_warn_fixed_population(assumption)
+  states <- unique(unlist(lapply(fits, function(f) .mfrm_joint_wald(f, f$readiness))))
+  for (state in setdiff(states, "regular")) .mfrm_warn_joint(state)
   err_idx <- which(vapply(fits, function(x) !is.null(x$error) && nzchar(x$error), logical(1)))
   err_df <- if (length(err_idx)) {
     data.frame(

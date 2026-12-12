@@ -768,6 +768,22 @@
         par <- best$par
         ev_low <- .testlet_eval_objective(prep, lay, par, rules, gradient = TRUE)
       } else {
+        # Refinement holds zero variances at the boundary. Reopen a free
+        # component if its score on the refined grid fails the same
+        # projected-gradient check as the final fit. Recheck all axes.
+        boundary <- c(
+          if (is.null(fix_v1) && par[lay$idx_v1] == 0) lay$idx_v1,
+          if (prep$has_t2 && is.null(fix_v2) && par[lay$idx_v2] == 0) lay$idx_v2
+        )
+        if (ref_step < 4L && any(ev_low$gradient_free[boundary] >= 5e-4)) {
+          reopened <- run_stage(par)
+          if (is.finite(reopened$value) && reopened$value < -ev_low$loglik) {
+            best <- reopened
+            par <- best$par
+            ev_low <- .testlet_eval_objective(prep, lay, par, rules, gradient = TRUE)
+            next
+          }
+        }
         rules_hi <- list(
           q0 = if (q0_hi > n0) .testlet_gauss_hermite(q0_hi) else rules$q0,
           q1 = if (q1_hi > n1) .testlet_gauss_hermite(q1_hi) else rules$q1,
@@ -919,7 +935,8 @@
     if (!(sol$checks$ConvergenceCode == 0L || sol$checks$MaxProjectedGradient < 1e-4) ||
         sol$checks$MaxProjectedGradient >= 5e-4) "optimizer_not_converged",
     if (!sol$checks$QuadratureStable) "quadrature_sensitivity_not_stable",
-    if (!sol$checks$InformationPositive) "information_not_positive_definite",
+    if (!sol$checks$InformationPositive)
+      if (is.finite(sol$checks$MinInformationEigenvalue)) "information_not_positive_definite" else "information_unavailable",
     if (sol$checks$PersonVarianceBoundary) "person_variance_at_boundary",
     if (sol$checks$SearchBoundary) "parameter_at_search_box_bound"
   )
@@ -1495,7 +1512,9 @@ mfrm_testlet_batch_fit <- function(data,
     W[i, names(w)] <- w
   }
   V <- if (se_type == "sandwich") fit$covariance_sandwich[[facet]] else fit$covariance_model[[facet]]
-  ready <- isTRUE(fit$readiness$ready) && is.matrix(V) && all(is.finite(V))
+  ready <- isTRUE(fit$readiness$ready) && is.matrix(V) && all(is.finite(V)) &&
+    !anyDuplicated(ids) && !anyDuplicated(rownames(V)) && !anyDuplicated(colnames(V)) &&
+    setequal(ids, rownames(V)) && setequal(ids, colnames(V))
   fixed <- ids[tab$Anchored]
   support <- lapply(seq_along(labels), function(i) ids[W[i, ] != 0])
   free_sup <- lapply(support, setdiff, fixed)
@@ -1504,7 +1523,7 @@ mfrm_testlet_batch_fit <- function(data,
   est <- as.double(W %*% locs)
   cov_c <- matrix(NA_real_, length(labels), length(labels), dimnames = list(labels, labels))
   if (ready) {
-    cov_c <- W %*% V %*% t(W)
+    cov_c <- W %*% V[ids, ids, drop = FALSE] %*% t(W)
     cov_c[is_fixed, ] <- 0.0
     cov_c[, is_fixed] <- 0.0
   }

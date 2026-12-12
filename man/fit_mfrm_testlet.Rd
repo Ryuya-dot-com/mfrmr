@@ -90,7 +90,10 @@ mfrm_testlet_batch_fit(
   \item{quad_points}{Integer Gauss-Hermite quadrature order for examinee ability integration.}
   \item{inner_quad_points}{Integer Gauss-Hermite quadrature order for Level-1 testlet integration (default \code{15L}).}
   \item{leaf_quad_points}{Integer Gauss-Hermite quadrature order for Level-2 nested sub-testlet integration when \code{length(testlet) == 2L}.}
-  \item{verify_quadrature}{Logical; when \code{TRUE}, re-evaluates the converged fit at \code{2 * order + 1} on every integration axis to verify log-likelihood, score, and posterior moment stability.}
+  \item{verify_quadrature}{Logical; when \code{TRUE}, re-evaluates the converged fit at \code{2 * order + 1} on every integration axis to verify log-likelihood, score, and posterior moment stability.
+  When refinement leaves an estimated testlet variance at zero with a
+  positive likelihood gradient outside the convergence tolerance, the solver
+  can reopen it and check the updated fit. Specified fixed values are retained.}
   \item{maxit}{Maximum \code{L-BFGS-B} iterations per start.}
   \item{reltol}{Projected gradient convergence tolerance.}
   \item{missing}{\code{"omit"} (default) drops incomplete rows; \code{"fail"} raises an error.}
@@ -110,7 +113,7 @@ mfrm_testlet_batch_fit(
   \item{...}{Additional method arguments.}
 }
 \value{
-\code{fit_mfrm_testlet()} returns an S3 object of class \code{"mfrm_testlet"} containing calibrated \code{facets}, \code{steps}, \code{variance_components}, \code{person} EAP and testlet-marginalized \code{FairM} intervals, observed-information and person-clustered sandwich covariances, design connectivity and step-support audits, and numerical readiness checks (\code{readiness$ready}). \code{mfrm_contrasts()} accepts \code{"mfrm_testlet"} objects directly for signed facet comparisons under the fitted testlet model. \code{anova()} compares fits on the same retained persons, ratings, assignments, category ranges and weights. The comparison can include an additive \code{"MML"} fit. A chi-square \eqn{p}-value requires nested hierarchical fits with verified restrictions and interior free variances. Testing a variance fixed at zero places the null on the boundary (Self & Liang, 1987). The \code{LRTBasis} column records the reason when a \eqn{p}-value is withheld. \code{mfrm_testlet_batch_fit()} returns a list of \code{"mfrm_testlet"} objects.
+\code{fit_mfrm_testlet()} returns an S3 object of class \code{"mfrm_testlet"} containing calibrated \code{facets}, \code{steps}, \code{variance_components}, \code{person} EAP and testlet-marginalized \code{FairM} intervals, observed-information and person-clustered sandwich covariances, design connectivity and step-support audits, and numerical readiness checks (\code{readiness$ready}). \code{mfrm_contrasts()} accepts \code{"mfrm_testlet"} objects directly for signed facet comparisons under the fitted testlet model. \code{\link{compare_mfrm}} pairs an additive fit and a testlet fit to examine changes in EAP scores, classifications and facet contrasts. \code{anova()} compares fits on the same retained persons, ratings, assignments, category ranges and weights. The comparison can include an additive \code{"MML"} fit. A chi-square \eqn{p}-value requires nested hierarchical fits with verified restrictions and interior free variances. Testing a variance fixed at zero places the null on the boundary (Self & Liang, 1987). The \code{LRTBasis} column records the reason when a \eqn{p}-value is withheld. \code{mfrm_testlet_batch_fit()} returns a list of \code{"mfrm_testlet"} objects.
 }
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{fit_mfrm_drift}}, \code{\link{mfrm_contrasts}}

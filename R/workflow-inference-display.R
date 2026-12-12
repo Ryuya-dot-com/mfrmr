@@ -84,8 +84,11 @@
   rater <- enc$retained_data[[wf$spec$rater_facet]]
   counts <- table(factor(rater, levels = raters$Level), factor(score, levels = categories))
   totals <- rowSums(counts)
-  raters$AtMinimum <- as.integer(counts[, 1L])
-  raters$AtMaximum <- as.integer(counts[, ncol(counts)])
+  endpoints <- .mfrm_score_endpoints(enc)
+  index <- match(as.character(rater), raters$Level)
+  raters$AtMinimum <- tabulate(index[endpoints$low], nbins = nrow(raters))
+  raters$AtMaximum <- tabulate(index[endpoints$high], nbins = nrow(raters))
+  raters$SDScore <- vapply(split(score, factor(rater, levels = raters$Level)), stats::sd, numeric(1), USE.NAMES = FALSE)
   range_end <- function(i, end) {
     used <- categories[counts[i, ] > 0]
     if (length(used)) end(used) else NA_real_
@@ -209,7 +212,7 @@
     rt$RecommendedAction[legacy_muted & old_act] <-
       "Inspect category-usage frequencies and paired-criterion residuals; low Infit does not by itself establish central tendency or halo."
   }
-  if (is.null(wf$diagnostics$category_counts)) {
+  if (is.null(wf$diagnostics$category_counts) || !"SDScore" %in% names(rt)) {
     scores <- .tidymfrm_observed_scores(wf, rt)
     rt <- scores$raters
     wf$diagnostics$category_counts <- scores$counts

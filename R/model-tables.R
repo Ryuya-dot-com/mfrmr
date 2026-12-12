@@ -1,3 +1,10 @@
+.mfrm_report_facet_locations <- function(tb, fixed) {
+  tb$Fixed <- fixed
+  for (nm in intersect(c("ModelSE", "RealSE", "SandwichSE"), names(tb)))
+    tb[[nm]][fixed] <- NA_real_
+  tb
+}
+
 .mfrm_check_interval_basis <- function(fit, part, se_type) {
   if (se_type == "real" && !part %in% c("facets", "person"))
     stop("Real SE is available for facets and persons.", call. = FALSE)
@@ -92,21 +99,18 @@
     term <- "Location"
     scale <- ifelse(tb$Sign < 0, "Logits (subtracted)", "Logits (added)")
     if (isTRUE(enc$slope_formula == 1L)) scale <- sub("Logits", "Response logits", scale, fixed = TRUE)
-    for (i in seq_along(enc$base_facets)) {
-      rows <- which(group == enc$base_facets[i])
-      ix <- match(level[rows], enc$facet_levels[[i]])
-      fixed[rows] <- rowSums(abs(.mfrm_facet_basis(enc, i)))[ix] == 0
-    }
+    fixed <- .mfrm_fixed_facet_rows(enc, tb)
   }
   ready <- .mfrm_readiness(fit)
-  ci <- if (ready$ready) stats::confint(fit, component = part, level = conf.level, se_type = se_type) else
+  review <- part != "person" && identical(.mfrm_joint_wald(fit, ready), "review")
+  ci <- if (ready$ready || review) stats::confint(fit, component = part, level = conf.level, se_type = se_type) else
     matrix(NA_real_, n, 2L)
   se <- tb[[switch(se_type, model = "ModelSE", real = "RealSE", sandwich = "SandwichSE")]]
   status <- rep("Estimated", n)
   status[!is.finite(ci[, 1L]) | !is.finite(ci[, 2L])] <- "Interval unavailable"
   if (part == "person")
     status[.mfrm_extreme_person(fit)] <- "extreme_person_score"
-  if (!ready$ready) status[] <- paste("Review:", paste(ready$reason_codes, collapse = ", "))
+  if (!ready$ready && !review) status[] <- paste("Review:", paste(ready$reason_codes, collapse = ", "))
   if (part == "facets" && "MLEEstimate" %in% names(tb)) status[] <- "Shrunken estimate; interval unavailable"
   status[fixed] <- switch(part, person = "fixed_by_design",
                           population = "Fixed by constraint (population_variance_fixed)", "Fixed by constraint")
@@ -114,6 +118,7 @@
   status[!supported] <- "Outside rubric support"
   se[status != "Estimated"] <- NA_real_
   ci[status != "Estimated", ] <- NA_real_
+  if (review) status[status == "Estimated"] <- "Review: scale_weakly_identified"
   df <- data.frame(Group = as.character(rep_len(group, n)), Level = as.character(level), Parameter = rep_len(term, n),
     Scale = rep_len(scale, n), Estimate = as.numeric(tb$Estimate), SE = as.numeric(se),
     Lower = ci[, 1L], Upper = ci[, 2L], Status = status, row.names = NULL, check.names = FALSE)

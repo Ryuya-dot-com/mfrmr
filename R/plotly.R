@@ -1,6 +1,6 @@
 .mfrm_interactive_types <- c("wright", "category_curves", "steps", "raters", "pathway", "fit_sensitivity")
 
-.mfrm_plotly <- function(p, type) {
+.mfrm_plotly <- function(p, type, show_notes = FALSE) {
   if (!type %in% .mfrm_interactive_types)
     stop("Interactive plots support: ", paste(.mfrm_interactive_types, collapse = ", "), ".", call. = FALSE)
   if (!requireNamespace("plotly", quietly = TRUE))
@@ -60,7 +60,7 @@
         w$x$data[[i]]$textposition <- "middle right"
     }
   }
-  if (length(notes))
+  if (isTRUE(show_notes) && length(notes))
     w <- htmlwidgets::appendContent(w, htmltools::tags$ul(lapply(notes, htmltools::tags$li)))
   if (type == "fit_sensitivity") attr(w, "sensitivity_table") <- attr(p, "sensitivity_table")
   attr(w, "mfrm_fair_average") <- attr(p, "mfrm_fair_average")

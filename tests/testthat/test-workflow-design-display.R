@@ -17,16 +17,94 @@ test_that("anchored calibrations pass through a workflow with their retained row
   display_plug <- plot(wf_plug, type = "pathway", facet = "Rater", fit_statistic = "both", draw = FALSE)
   expect_equal(display_plug$data$FitMnSq[display_plug$data$Statistic == "Outfit"],
                tidy(wf_plug, "raters")$outfit_mnsq)
+  for (x in list(wf, wf_plug)) {
+    p <- plot(x, "raters", fit_statistic = "outfit", draw = FALSE)
+    prefix <- if (x$diagnostics$fit_method == "posterior") "post_" else ""
+    expect_equal(p$data$FitMnSq, tidy(x, "raters")[[paste0(prefix, "outfit_mnsq")]])
+    expect_equal(p$data$FitZSTD, tidy(x, "raters")[[paste0(prefix, "outfit_zstd")]])
+    expect_true(is.na(p$data$Low[p$data$Level == level]))
+    expect_false("DiagnosticFlag" %in% names(p$data))
+  }
+  fit$facets$InfitMnSq[fit$facets$Facet == "Rater"] <- NA_real_
+  fit$facets$PostInfitMnSq[fit$facets$Facet == "Rater"] <- NA_real_
+  both <- plot(step_mfrm_diagnose(work(d)), "raters", fit_statistic = "both",
+               fit_method = "both", draw = FALSE)
+  expect_equal(as.character(ggplot2::ggplot_build(both)$layout$layout$Statistic), c("Infit", "Outfit"))
+  expect_true(all(both$data$Statistic == "Outfit"))
+  post <- both$data$FitBasis == "Posterior (TAM)"
+  expect_equal(both$data$FitZSTD[post], tidy(wf, "raters")$post_outfit_zstd)
+  expect_equal(both$data$FitZSTD[!post], tidy(wf, "raters")$outfit_zstd)
+  expect_true(any(grepl("Infit .*0 of 4", attr(both, "mfrm_notes"))))
+})
+
+test_that("rater plots respect the requested statistic, recorded limits and missing values", {
+  f <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))$fit
+  r <- f$facets$Facet == "Rater"
+  f$facets$InfitMnSq[r] <- c(NA, 1, 1, 1)
+  f$facets$OutfitMnSq[r] <- c(.79, 1.20, 1.21, NA)
+  f$facets$OutfitZSTD[r] <- c(-1.5, 3, NA, 0)
+  f$facets$RealSE[which(r)[1]] <- Inf
+  base <- mfrm_workflow(load_mfrmr_data("example_core"), "Person", c("Rater","Criterion"), "Score", fit = f)
+  wf <- step_mfrm_diagnose(base, mnsq_range = c(.80, 1.20), zstd_limit = 1.5)
+  original <- tidy(wf, "raters")
+  expect_identical(original$flag[1], "Infit MnSq unavailable")
+  p <- plot(wf, "raters", fit_statistic = "outfit", draw = FALSE)
+  expect_equal(p$data$FitMnSq, original$outfit_mnsq[1:3])
+  expect_equal(p$data$FitZSTD, original$outfit_zstd[1:3])
+  expect_identical(as.character(p$data$FitBand),
+                   c("Below Lower Fit Bound", "Acceptable", "Outside MnSq (ZSTD Unavailable)"))
+  expect_true(is.na(p$data$Low[1]) && is.na(p$data$High[1]))
+  expect_null(p$labels$caption)
+  expect_error(plot(wf, "raters", fit_statistic = "other", draw = FALSE), "arg")
+  both <- plot(wf, "raters", fit_statistic = "both", draw = FALSE)
+  expect_equal(nrow(both$data), 6L)
+  expect_identical(both$data$FitMnSq, plot(base, "raters", fit_statistic = "both", draw = FALSE)$data$FitMnSq)
+  dash <- plot(wf, "dashboard", fit_statistic = "both", draw = FALSE)
+  expect_identical(dash$raters$data, both$data)
+  expect_identical(tidy(wf, "raters"), original)
+  if (requireNamespace("plotly", quietly = TRUE)) {
+    w <- plot(wf, "raters", fit_statistic = "outfit", interactive = TRUE)
+    tips <- unlist(lapply(w$x$data, "[[", "text"), use.names = FALSE)
+    expect_true(any(grepl("Statistic: Outfit", tips, fixed = TRUE)))
+    expect_true(any(grepl("ZSTD: -1.5", tips, fixed = TRUE)))
+    expect_false(any(grepl("Diagnostic Flag: Infit", tips, fixed = TRUE)))
+    expect_null(w$append)
+  }
+})
+
+test_that("nonfinite locations and unready calibration do not generate spurious fit bands", {
+  f <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))$fit
+  r <- which(f$facets$Facet == "Rater")
+  f$facets$Estimate[r[1:3]] <- c(Inf, NA, NA)
+  work <- function() mfrm_workflow(load_mfrmr_data("example_core"), "Person", c("Rater","Criterion"),
+                                   "Score", fit = f) |> step_mfrm_diagnose()
+  p <- plot(work(), "raters", draw = FALSE)
+  expect_equal(nrow(p$data), 1L)
+  expect_true(any(grepl("measure is unavailable", attr(p, "mfrm_notes"))))
+  f$converged <- FALSE
+  q <- plot(work(), "raters", fit_statistic = "both", draw = FALSE)
+  expect_equal(nrow(q$data), 2L)
+  expect_true(all(q$data$FitBand == "Review required"))
+  expect_true(all(is.na(q$data$Low) & is.na(q$data$High)))
+  expect_no_warning(ggplot2::ggplotGrob(q))
 })
 
 test_that("reports count absent and missing ratings against the planned roster", {
   ratings <- mfrmr::load_mfrmr_data("example_core")
   roster <- ratings[c("Person", "Rater", "Criterion")]
   ratings$Score[2L] <- NA
-  wf <- mfrm_workflow(ratings[-1L, ], "Person", c("Rater", "Criterion"), "Score",
-                      expected_design = roster)
+  expect_warning(wf <- mfrm_workflow(ratings[-1L, ], "Person", c("Rater", "Criterion"), "Score",
+                      expected_design = roster), "Omitted 1 rating row")
   expect_equal(summary(wf)$planned_coverage$MissingExpectedCells, 2L)
   expect_match(render_mfrm_report(wf), "2 not observed", fixed = TRUE)
+  expect_match(render_mfrm_report(wf, "html"), "Assignment gaps by facet level", fixed = TRUE)
+  s <- summary(wf)
+  gaps <- s$report_tables[["Assignment gaps by facet level"]]
+  expect_equal(sum(gaps$AbsentCells[gaps$Facet == "Rater"]), 1L)
+  expect_equal(sum(gaps$ExcludedCells[gaps$Facet == "Criterion"]), 1L)
+  expect_equal(nrow(s$missing_by_level), 8L)
+  wf$missing_by_level <- NULL
+  expect_null(summary(wf)$report_tables[["Assignment gaps by facet level"]])
 })
 
 test_that("workflow connectivity uses the fitted category support", {
@@ -53,6 +131,26 @@ test_that("workflow connectivity uses the fitted category support", {
   expect_identical(wf$connectivity$rater_linkage, original$connectivity$rater_linkage)
   attached <- mfrm_workflow(d, "Person", facets, "Score", fit = wf$fit)
   expect_equal(extreme(attached), extreme(wf))
+  diagnosed <- step_mfrm_diagnose(wf)
+  r <- tidy(diagnosed, "raters")
+  low <- d$Score == support$Min[owner]
+  high <- d$Score == support$Max[owner]
+  count <- function(mask) tabulate(match(d$Rater[mask], r$term), nbins = nrow(r))
+  expect_equal(r$at_minimum, count(low))
+  expect_equal(r$at_maximum, count(high))
+  expect_equal(r$observed_sd, as.numeric(tapply(d$Score, d$Rater, sd)[r$term]))
+  diagnosed$diagnostics$raters$SDScore <- NULL
+  diagnosed$diagnostics$raters$AtMaximum <- 0L
+  expect_equal(tidy(diagnosed, "raters")$at_maximum, count(high))
+  patterns <- summary(diagnose_mfrm(wf$fit), rater_facet = "Rater",
+    criterion_facet = "Criterion")$rating_patterns$by_criterion
+  expect_equal(sum(patterns$AtMinimum), sum(low))
+  expect_equal(sum(patterns$AtMaximum), sum(high))
+  expect_equal(sum(patterns$RatingRows), nrow(d))
+  expect_equal(sum(patterns$RowsWith3Plus), nrow(d))
+  expect_equal(sum(patterns$TopTwo), sum(d$Score >= support$Max[owner] - 1))
+  expect_equal(sum(patterns$BottomTwo), sum(d$Score <= support$Min[owner] + 1))
+  expect_equal(patterns$TopTwoPercent, 100 * patterns$TopTwo / patterns$RatingRows)
   legacy <- wf
   legacy$connectivity <- original$connectivity
   legacy$connectivity_calibrated <- NULL

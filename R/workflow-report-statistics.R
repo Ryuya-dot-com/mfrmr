@@ -217,7 +217,14 @@
     if (is.null(fit)) stop("Attach a calibration before supplying reference_plan.", call. = FALSE)
     fair_average_table(fit, reference_plan = reference_plan, fair_se = TRUE, ci_level = fair_level)
   }
-  c(list("Separation, strata, and fixed-effect homogeneity" = stat$reliability,
+  gaps <- wf$missing_by_level
+  if (NROW(gaps)) {
+    gaps <- gaps[gaps$MissingExpectedCells > 0 | gaps$UnexpectedObservedCells > 0,
+                 c("Facet", "Level", "ExpectedCells", "AbsentCells", "ExcludedCells",
+                   "MissingExpectedRate", "UnexpectedObservedCells"), drop = FALSE]
+  }
+  c(if (NROW(gaps)) list("Assignment gaps by facet level" = gaps),
+    list("Separation, strata, and fixed-effect homogeneity" = stat$reliability,
          "Fixed anchor application" = fit$encoding$anchor_application$individual,
          "Group anchor application" = fit$encoding$anchor_application$group,
          "Observed inter-rater agreement" = stat$agreement$summary,

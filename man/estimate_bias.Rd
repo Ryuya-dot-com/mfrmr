@@ -25,17 +25,68 @@ An S3 object of class \code{c("mfrm_bias", "mfrm_bundle")} containing \code{tabl
 \details{
 For each facet pair, \code{table$pValue} tests one local cell and
 \code{table$pAdj} applies Holm across that pair's cells by default.
-The pairwise contrasts form a separate adjustment family. A cell flag
+The pairwise contrasts form a separate adjustment family.
+In the local tables, \code{NTested} counts the available unadjusted p-values
+within that table and facet pair. It is zero when all tests are withheld.
+\code{Lower95} and \code{Upper95} give individual, unadjusted 95\% t intervals
+for \code{BiasSize} or \code{Contrast} using the reported \code{df}.
+They condition on the calibration and person estimates. They can exclude
+zero even when the adjusted p-value exceeds 0.05. With insufficient degrees
+of freedom the point can remain available without an interval or test.
+The returned
+\code{p_adjust} records the selected method. FACETS \code{Prob.} corresponds
+to the two-sided, unadjusted \code{pValue}. A cell flag
 depends on the number of tests and on how precisely the cell was rated.
 \code{BiasSize} is the extra local shift on the facet's logit scale after
-fitting the additive calibration: for negative-sign facets (\code{Sign = -1},
+fitting the additive calibration. For negative-sign facets (\code{Sign = -1},
 such as rater severity or task difficulty), a positive \code{BiasSize} means
-the cell is stricter or harder than baseline, which has the opposite sign of
-\code{ObsExpAvg = Observed - Expected} (where positive means higher observed
-scores than expected). Pairwise \code{Contrast} equals \code{Measure1 - Measure2}
+the cell is stricter or harder than baseline. Positive \code{ObsExpAvg} means
+that observed ratings exceeded expected ratings on the original rubric.
+An endpoint correction can move the fitted target past the expected score.
+Read the shift direction directly from the fitted shift and target sign.
+The \code{TargetSign} and \code{PositiveDirection}
+columns describe the target in each row. With \code{TargetSign = +1}, a positive
+cell shift raises expected ratings. For FACETS Table 13, compare a negative-sign
+target with \code{Bias=Difficulty} and a positive-sign target with
+\code{Bias=Ability}. For Table 14, match the target facet direction reported
+under \code{Positive=}. Pairwise \code{Contrast} equals \code{Measure1 - Measure2}
 (\code{Context1} minus \code{Context2}) in logits. A severity increase planted before calibration also changes
 the fitted main effects. Use the joint model for a zero-margin interaction
 and the omnibus test for evidence anywhere in the interaction.
+
+For local cells, \code{ActiveRows} counts the included ratings with positive weights
+and usable person measures. \code{ObsCount} sums their weights.
+\code{Endpoint} is \code{minimum} or \code{maximum} when every rating is at
+its own allowed endpoint. \code{none} means neither endpoint and \code{constant}
+means every active row has a single possible category. \code{MinPossibleScore},
+\code{ObsScore}, \code{MaxPossibleScore} and \code{AdjustedScore} are weighted
+totals on the original rubric. \code{ScoreAdjustment} is +0.3 at the minimum,
+-0.3 at the maximum, and zero otherwise. \code{AdjustmentRule} records this
+fixed weighted-score correction. Rescaling weights changes its relative size.
+The \href{https://www.winsteps.com/facetman64/xtremescore.htm}{FACETS manual}
+gives a default bias correction of 0.5 points scaled by the minimum observation
+weight. Check the settings and the actual adjusted score before comparing
+endpoint cells across programs.
+
+A finite local shift requires the corrected score to fall strictly inside
+the attainable range, allowing for floating-point rounding at its endpoints.
+\code{CellStatus} gives \code{adjusted_score_not_interior} if this check
+fails, \code{constant_score_support} for a fixed category, and
+\code{local_solver_unavailable} if the numerical solve fails.
+Full-predictor GPCM also checks the slope-weighted score equation and can
+report \code{adjusted_slope_score_not_interior}. In these cases the row retains
+its counts and correction, with missing local measure, shift, SE and tests.
+For the two contexts in a contrast, \code{ActiveRows1} and \code{ActiveRows2}
+give row counts and \code{Obs1} and \code{Obs2} give weight sums.
+Contrasts retain both source cell statuses and withhold the difference if
+either local measure is unavailable. Non-unit weights can yield a descriptive
+point estimate while inferential results are withheld.
+
+\code{UnusedCellCategories} lists allowed rubric categories absent among the
+active rows of the cell. \code{UnusedLadderCategories} lists categories absent
+among all positive-weight calibration ratings for each applicable threshold
+ladder. An empty string means all its allowed categories were used. Inspect
+these columns with \code{InferenceReason}, \code{pValue} and \code{pAdj}.
 
 Local GPCM calculations retain the fitted observation discrimination products
 and the chosen full-predictor or ability-only formula. Their cell curvature SEs
@@ -54,9 +105,9 @@ are satisfied; otherwise \code{lrt} is \code{NULL} and
 
 \code{InferenceStatus} and \code{InferenceReason} accompany the screening rows.
 Unready calibrations retain descriptive estimates but return \code{NA} for
-interval SEs and p-values. All-unavailable screen counts are \code{NA}, not zero.
+interval SEs and p-values. The number flagged is \code{NA} when no test is available.
 Numerical readiness is not a guarantee of coverage or diagnostic accuracy.
-Older saved calibrations require refitting with the current fit_mfrm().
+Recompute local tables from a compatible saved fit to obtain the new columns.
 }
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{analyze_dff}}, \code{\link{plot.mfrm_fit}}
@@ -64,10 +115,11 @@ Older saved calibrations require refitting with the current fit_mfrm().
 \examples{
 # Screen planted Rater x Criterion interaction (R04 x Accuracy) in example_bias
 ratings <- load_mfrmr_data("example_bias")
-fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score")
+fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score",
+                 method = "JML")
 
 bias <- estimate_bias(fit, interaction_facets = c("Rater", "Criterion"), df_method = "facets")
-head(bias$table[order(-abs(bias$table$t)),
-                c("LevelA", "LevelB", "ObsExpAvg", "BiasSize", "BiasSE", "t", "pAdj")], 5)
+subset(bias$table, LevelA == "R04" & LevelB == "Accuracy",
+       select = c(ObsExpAvg, BiasSize, PositiveDirection, Lower95, Upper95, df, pValue, NTested, pAdj))
 plot(bias, type = "forest")
 }

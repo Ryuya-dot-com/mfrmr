@@ -1,20 +1,33 @@
-# One CSV-ready row per element. Apply exact, inclusive limits to stored values.
-.mfrm_mnsq_status <- function(x, bounds, ready) {
+.mfrm_validate_zstd_limit <- function(zstd_limit, joint = FALSE) {
+  if (!is.numeric(zstd_limit) || is.object(zstd_limit) || !is.null(dim(zstd_limit)) ||
+      length(zstd_limit) != 1L || !is.finite(zstd_limit) || zstd_limit < 0 || (!joint && zstd_limit == 0)) {
+    stop("`zstd_limit` must be a single finite ", if (joint) "nonnegative" else "positive",
+         " number.", call. = FALSE)
+  }
+  as.double(zstd_limit)
+}
+
+.mfrm_fit_status <- function(x, bounds, ready) {
   ifelse(!ready | !is.finite(x), "withheld",
          ifelse(x < bounds[1L], "below", ifelse(x > bounds[2L], "above", "within")))
 }
 
-.mfrm_fit_screen <- function(measures, fit, basis, bounds, readiness) {
+# One calculation supplies the element screen, per-statistic checks and Excel.
+.mfrm_fit_screen <- function(measures, fit, basis, bounds, zstd_limit, readiness, digits, reference) {
   prefix <- if (basis == "posterior") "Post" else ""
   n <- nrow(measures)
-  get_metric <- function(name) {
-    x <- measures[[paste0(prefix, name, "MnSq")]] %||% measures[[paste0(prefix, name)]]
-    if (is.null(x)) rep(NA_real_, n) else x
-  }
-  infit <- get_metric("Infit")
-  outfit <- get_metric("Outfit")
-  i <- .mfrm_mnsq_status(infit, bounds, readiness$ready)
-  o <- .mfrm_mnsq_status(outfit, bounds, readiness$ready)
+  metrics <- c("InfitMnSq", "OutfitMnSq", "InfitZSTD", "OutfitZSTD")
+  z_bounds <- c(-zstd_limit, zstd_limit)
+  values <- lapply(metrics, function(metric) {
+    x <- measures[[paste0(prefix, metric)]]
+    if (is.null(x) && endsWith(metric, "MnSq"))
+      x <- measures[[paste0(prefix, sub("MnSq$", "", metric))]]
+    x %||% rep(NA_real_, n)
+  })
+  limits <- list(bounds, bounds, z_bounds, z_bounds)
+  status <- Map(.mfrm_fit_status, values, limits, readiness$ready)
+  i <- status[[1L]]
+  o <- status[[2L]]
   flagged <- i %in% c("below", "above") | o %in% c("below", "above")
   flagged[!flagged & (i == "withheld" | o == "withheld")] <- NA
   reason <- if (!readiness$ready) paste(readiness$reason_codes, collapse = " | ") else
@@ -38,14 +51,141 @@
       persons[idx] <- tabulate(j[distinct], length(idx))
     }
   }
-  data.frame(measures[c("Facet", "Level")], Persons = persons, RatingRows = ratings,
-             Infit = infit, Outfit = outfit, InfitStatus = i, OutfitStatus = o, Flagged = flagged,
-             Lower = rep(bounds[1L], n), Upper = rep(bounds[2L], n), Basis = rep(basis, n),
-             Unit = rep("individual rating", n), Reason = rep_len(reason, n))
+  screen <- data.frame(measures[c("Facet", "Level")], Persons = persons, RatingRows = ratings,
+    Infit = values[[1L]], Outfit = values[[2L]], InfitStatus = i, OutfitStatus = o, Flagged = flagged,
+    Lower = rep(bounds[1L], n), Upper = rep(bounds[2L], n), Basis = rep(basis, n),
+    Unit = rep("individual rating", n), Reason = rep_len(reason, n),
+    InfitZSTD = values[[3L]], OutfitZSTD = values[[4L]],
+    InfitZSTDStatus = status[[3L]], OutfitZSTDStatus = status[[4L]], ZSTDLimit = rep(zstd_limit, n))
+
+  # The diagnostic table uses Person. Table 7 uses the fitted column name.
+  elements <- measures[c("Facet", "Level")]
+  elements$ObsCount <- measures$ObsCount %||% rep(NA_real_, n)
+  elements$Facet[elements$Facet == "Person"] <- enc$person_col %||% "Person"
+  if (!is.null(reference))
+    ref <- .mfrm_fit_reference(elements, reference, metrics, enc$person_col %||% "Person")
+  checks <- do.call(rbind, lapply(seq_along(metrics), function(j) {
+    metric <- metrics[j]
+    bounds_j <- limits[[j]]
+    flag <- function(x) ifelse(is.finite(x), x < bounds_j[1] | x > bounds_j[2], NA)
+    value <- values[[j]]
+    rounded <- round(value, digits)
+    reason <- if (readiness$ready) ifelse(is.finite(value), "", "statistic_unavailable") else
+      paste(readiness$reason_codes, collapse = "; ")
+    raw_flag <- ifelse(status[[j]] == "withheld", NA, status[[j]] != "within")
+    tab <- data.frame(elements, Statistic = rep(metric, n), Lower = rep(bounds_j[1], n),
+      Upper = rep(bounds_j[2], n), Value = value, Rounded = rounded, Flagged = raw_flag,
+      RoundedFlagged = ifelse(is.na(raw_flag), NA, flag(rounded)), Reason = rep_len(reason, n))
+    tab$RoundingChanged <- tab$Flagged != tab$RoundedFlagged
+    if (!is.null(reference)) {
+      if ("ObsCount" %in% names(ref)) tab$ReferenceCount <- ref$ObsCount
+      tab$Reference <- ref[[metric]]
+      tab$ReferenceAtLimit <- ifelse(is.finite(tab$Reference), tab$Reference %in% bounds_j, NA)
+      tab$ReferenceFlagged <- flag(tab$Reference)
+      tab$ComparisonReason <- ref$reason
+      unavailable <- !nzchar(ref$reason) & !is.finite(tab$Reference)
+      tab$ComparisonReason[unavailable] <- "reference_statistic_unavailable"
+      tab$Agree <- tab$Flagged == tab$ReferenceFlagged
+      tab$AgreeRounded <- tab$RoundedFlagged == tab$ReferenceFlagged
+      skip <- nzchar(tab$ComparisonReason)
+      tab$Agree[skip] <- tab$AgreeRounded[skip] <- NA
+    }
+    tab
+  }))
+  count <- function(x) if (all(is.na(x))) NA_integer_ else sum(x, na.rm = TRUE)
+  groups <- dplyr::group_by(checks, .data$Facet, .data$Statistic)
+  totals <- dplyr::summarise(groups, Total = dplyr::n(),
+    Available = sum(!is.na(.data$Flagged)), Withheld = sum(is.na(.data$Flagged)),
+    Flags = count(.data$Flagged), RoundedFlags = count(.data$RoundedFlagged),
+    ChangedByRounding = count(.data$RoundingChanged), .groups = "drop")
+  if (!is.null(reference)) {
+    matches <- dplyr::summarise(groups, Compared = sum(!is.na(.data$Agree)),
+      Disagreements = count(!.data$Agree),
+      RoundedDisagreements = count(!.data$AgreeRounded), .groups = "drop")
+    totals <- dplyr::left_join(totals, matches, by = c("Facet", "Statistic"))
+  }
+  settings <- data.frame(Model = fit$model, Method = fit$method, Basis = basis,
+    RatingMin = fit$rating_min %||% NA_real_, RatingMax = fit$rating_max %||% NA_real_,
+    StepFacet = fit$step_facet %||% "shared",
+    PersonScoring = fit$score_method %||% NA_character_, Whexact = fit$control$whexact %||% NA,
+    MaxIterations = fit$control$maxit %||% NA_integer_,
+    RelativeTolerance = fit$control$reltol %||% NA_real_, Iterations = fit$iterations %||% NA_integer_,
+    Converged = fit$converged, MnSqLower = bounds[1], MnSqUpper = bounds[2],
+    ZSTDLimit = zstd_limit, Digits = digits)
+  list(screen = screen, summary = as.data.frame(totals), checks = checks, settings = settings)
+}
+
+.mfrm_fit_reference <- function(elements, reference, metrics, person_col) {
+  ids <- c("Facet", "Level")
+  if (!is.data.frame(reference) || anyDuplicated(names(reference)) ||
+      !all(c(ids, metrics) %in% names(reference)))
+    stop("Supply reference columns Facet, Level, InfitMnSq, OutfitMnSq, InfitZSTD and OutfitZSTD.", call. = FALSE)
+  ref <- as.data.frame(reference)
+  for (id in ids) {
+    if (!is.atomic(ref[[id]]) || !is.null(dim(ref[[id]])) || anyNA(ref[[id]]) ||
+        any(!nzchar(trimws(as.character(ref[[id]])))))
+      stop("Supply complete reference identifiers.", call. = FALSE)
+    ref[[id]] <- as.character(ref[[id]])
+  }
+  for (nm in intersect(c("ObsCount", metrics), names(ref))) {
+    x <- ref[[nm]]
+    if (is.logical(x) && all(is.na(x))) ref[[nm]] <- x <- as.numeric(x)
+    if (!is.numeric(x) || !is.null(dim(x)) || any(is.infinite(x)))
+      stop("Supply numeric reference values or NA in ", nm, ".", call. = FALSE)
+    if (!endsWith(nm, "ZSTD") && any(x < 0, na.rm = TRUE))
+      stop("Supply nonnegative reference values or NA in ", nm, ".", call. = FALSE)
+  }
+  ref$Facet[ref$Facet == "Person"] <- person_col
+  # Encoding the facet before combining keys keeps separators in IDs literal.
+  facets <- unique(elements$Facet)
+  key <- function(d) paste(match(d$Facet, facets), d$Level)
+  input <- key(ref)
+  target <- key(elements)
+  if (anyDuplicated(input) || anyDuplicated(target))
+    stop("Each facet and level must be unique in the fit and reference.", call. = FALSE)
+  if (any(!input %in% target))
+    stop("Unknown facet or level in reference. Match the fitted identifiers.", call. = FALSE)
+  idx <- match(target, input)
+  ref <- ref[idx, , drop = FALSE]
+  ref$reason <- ifelse(is.na(idx), "reference_element_missing", "")
+  if ("ObsCount" %in% names(ref)) {
+    known <- is.finite(ref$ObsCount) & is.finite(elements$ObsCount)
+    ref$reason[!is.na(idx) & !known] <- "count_unavailable"
+    ref$reason[known & ref$ObsCount != elements$ObsCount] <- "count_mismatch"
+  }
+  ref
+}
+
+.mfrm_score_endpoints <- function(enc) {
+  group <- enc$step_group0 + 1L
+  low <- enc$step_cat_min[group]
+  high <- enc$step_cat_max[group]
+  eligible <- high - low >= 2L
+  list(low = enc$score0 == low, high = enc$score0 == high,
+       bottom = ifelse(eligible, enc$score0 <= low + 1L, NA),
+       top = ifelse(eligible, enc$score0 >= high - 1L, NA))
+}
+
+.mfrm_screen_correlation <- function(a, b, persons, ready) {
+  ok <- is.finite(a) & is.finite(b)
+  if (ready && length(unique(persons[ok])) >= 3L &&
+      length(unique(a[ok])) > 1L && length(unique(b[ok])) > 1L)
+    stats::cor(a[ok], b[ok]) else NA_real_
+}
+
+.mfrm_score_spread <- function(score, expected, person, ready) {
+  residual <- score - expected
+  usable <- is.finite(residual) & is.finite(expected)
+  constant <- any(usable) && length(unique(score[usable])) < 2L
+  value <- if (constant) NA_real_ else .mfrm_screen_correlation(residual, expected, person, ready)
+  data.frame(SDScore = stats::sd(score), ResidualExpectedCorrelation = value,
+    CorrelationPersons = length(unique(person[usable])), CorrelationRows = sum(usable),
+    Status = if (!ready) "review_required" else if (constant) "no_observed_score_variation" else
+      if (is.finite(value)) "descriptive" else "unavailable")
 }
 
 # Explicit IDs distinguish an essay or occasion from the person who produced it.
-.mfrm_rating_patterns <- function(fit, rater, criterion, unit) {
+.mfrm_rating_patterns <- function(fit, rater, criterion, unit, ready = FALSE, keep_plan = FALSE) {
   enc <- fit$encoding
   if (!is.character(rater) || length(rater) != 1L || !is.character(criterion) ||
       length(criterion) != 1L || !all(c(rater, criterion) %in% enc$base_facets) ||
@@ -56,7 +196,8 @@
     stop("Unit columns must be distinct retained identifiers in addition to the person.", call. = FALSE)
   use <- enc$weight > 0
   dat <- as.data.frame(enc$retained_data)[use, keys, drop = FALSE]
-  if (anyNA(dat)) stop("A retained rating has a missing unit identifier.", call. = FALSE)
+  if (anyNA(dat) || any(vapply(dat[unit], function(x) any(!nzchar(trimws(as.character(x)))), logical(1))))
+    stop("A retained rating has a missing unit identifier.", call. = FALSE)
   names(dat) <- c("person", if (length(unit)) paste0("unit", seq_along(unit)), "Level", "criterion")
   dat$Score <- enc$rating_min + enc$score0[use]
   groups <- setdiff(names(dat), c("criterion", "Score"))
@@ -68,6 +209,36 @@
     Units = dplyr::n(), MultiCriterionUnits = sum(.data$Criteria >= 2L & !.data$Repeated),
     AllEqualUnits = sum(.data$Criteria >= 2L & !.data$Repeated & .data$Same),
     RepeatedCriterionUnits = sum(.data$Repeated), .groups = "drop")
-  list(categories = as.data.frame(categories), units = as.data.frame(units),
-       unit_columns = c(enc$person_col, unit))
+  endpoints <- .mfrm_score_endpoints(enc)
+  dat$low <- endpoints$low[use]
+  dat$high <- endpoints$high[use]
+  dat$bottom <- endpoints$bottom[use]
+  dat$top <- endpoints$top[use]
+  concentration <- function(low, high, bottom, top) {
+    n <- sum(!is.na(top))
+    lower <- sum(bottom, na.rm = TRUE)
+    upper <- sum(top, na.rm = TRUE)
+    data.frame(AtMinimum = sum(low), AtMaximum = sum(high), RowsWith3Plus = n,
+               BottomTwo = lower, TopTwo = upper,
+               BottomTwoPercent = if (n) 100 * (lower / n) else NA_real_,
+               TopTwoPercent = if (n) 100 * (upper / n) else NA_real_)
+  }
+  by_rater <- dplyr::summarise(dplyr::group_by(dat, .data$Level),
+    Persons = dplyr::n_distinct(.data$person), RatingRows = dplyr::n(),
+    concentration(.data$low, .data$high, .data$bottom, .data$top), .groups = "drop")
+  dat$expected <- if (ready) as.numeric(stats::fitted(fit, type = "response"))[use] else NA_real_
+  patterns <- dplyr::summarise(dplyr::group_by(dat, .data$Level, Criterion = .data$criterion),
+    Persons = dplyr::n_distinct(.data$person), RatingRows = dplyr::n(),
+    concentration(.data$low, .data$high, .data$bottom, .data$top),
+    .mfrm_score_spread(.data$Score, .data$expected, .data$person, ready), .groups = "drop")
+  plan <- .mfrm_pair_design(enc, rater, criterion, unit)
+  z <- if (ready) stats::residuals(fit, type = "pearson") else rep(NA_real_, length(enc$score0))
+  paired <- .mfrm_paired_residuals(plan, z, enc$score0, ready)
+  if (keep_plan) paired$plan <- plan
+  c(list(categories = as.data.frame(categories), units = as.data.frame(units),
+         unit_columns = c(enc$person_col, unit), by_rater = as.data.frame(by_rater),
+         by_criterion = as.data.frame(patterns),
+         rater_facet = rater, criterion_facet = criterion,
+         matching_columns = unique(c(enc$person_col, unit, setdiff(enc$base_facets, c(rater, criterion))))),
+    paired)
 }

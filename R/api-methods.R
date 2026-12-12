@@ -42,10 +42,11 @@ summary.mfrm_bias <- function(object, digits = 3, top_n = 10, p_cut = 0.05, ...)
     pair_lbl <- if ("Pair" %in% names(bt))
         paste(unique(bt$Pair), collapse = ", ")
     else paste(unique(bt$Interaction), collapse = ", ")
+    finite <- abs(b_vals[is.finite(b_vals)])
     overview <- tibble::tibble(FacetPair = pair_lbl, InteractionOrder = 2L, InteractionMode = object$method %||%
         "local", Cells = nrow(bt), Points = sum(is.finite(b_vals)), ScreenAvailable = sum(is.finite(p_vals)),
-        ScreenUnavailable = sum(!is.finite(p_vals)), MeanAbsBias = mean(abs(b_vals), na.rm = TRUE), MaxAbsBias = max(abs(b_vals),
-            na.rm = TRUE), ScreenPositive = if (all(is.na(p_vals)))
+        ScreenUnavailable = sum(!is.finite(p_vals)), MeanAbsBias = if (length(finite)) mean(finite) else NA_real_,
+        MaxAbsBias = if (length(finite)) max(finite) else NA_real_, ScreenPositive = if (all(is.na(p_vals)))
             NA_integer_
         else sum(p_vals <= p_cut, na.rm = TRUE), ScreeningCut = p_cut, BonferroniScreenPositive = if (all(is.na(p_vals)))
             NA_integer_
@@ -56,7 +57,8 @@ summary.mfrm_bias <- function(object, digits = 3, top_n = 10, p_cut = 0.05, ...)
     top_rows <- tibble::as_tibble(bt[utils::head(ord_idx, top_n), , drop = FALSE])
     out <- list(overview = overview, summary = object$summary %||% tibble::tibble(), pairwise = utils::head(object$pairwise %||%
         data.frame(), top_n), lrt = object$lrt, chi_sq = tibble::tibble(), final_iteration = tibble::tibble(),
-        top_rows = top_rows, sign_note = object$sign_note, notes = c(if (!is.null(object$test_label)) paste("Pairwise contrast test:", object$test_label) else "Joint interaction parameterization.",
+        top_rows = top_rows, sign_note = object$sign_note, p_adjust = object$p_adjust,
+        notes = c(if (!is.null(object$test_label)) paste("Pairwise contrast test:", object$test_label) else "Joint interaction parameterization.",
             if (!is.null(object$readiness)) paste("Numerical inference:", object$readiness$status, paste(object$readiness$reason_codes,
                 collapse = "; "))), digits = digits)
     class(out) <- "summary.mfrm_bias"
@@ -88,8 +90,23 @@ print.summary.mfrm_bias <- function(x, ...) {
     if (!is.null(x$sign_note) && nzchar(x$sign_note)) {
         cat("  Sign convention:", x$sign_note, "\n")
     }
-    print_bundle_section("Largest cell effects", x$top_rows, digits)
-    print_bundle_section("Pairwise contrasts", x$pairwise, digits)
+    cells <- x$top_rows
+    pairs <- x$pairwise
+    if ("NTested" %in% names(cells)) {
+        cat(sprintf("  %s of %s cells tested. pAdj uses %s within each facet pair, separately for cells and contrasts.\n",
+                    ov$ScreenAvailable, ov$Cells, x$p_adjust %||% "the selected method"))
+        cat("  Lower95 and Upper95 give individual unadjusted t intervals.\n")
+        compact <- function(tab, fields) {
+            if (!NROW(tab)) return(tab)
+            if (any(nzchar(tab$InferenceReason))) fields <- c(fields, "InferenceReason")
+            tab[fields]
+        }
+        tail_fields <- c("Lower95", "Upper95", "df", "pValue", "pAdj", "NTested")
+        cells <- compact(cells, c("Pair", "LevelA", "LevelB", "TargetSign", "ObsExpAvg", "BiasSize", "BiasSE", tail_fields))
+        pairs <- compact(pairs, c("Pair", "TargetLevel", "Context1", "Context2", "Contrast", "ContrastSE", tail_fields))
+    }
+    print_bundle_section("Largest cell effects", cells, digits)
+    print_bundle_section("Pairwise contrasts", pairs, digits)
     print_bundle_section("Joint interaction likelihood-ratio test", x$lrt, digits)
     if (length(x$notes) > 0) {
         cat("\nNotes\n")

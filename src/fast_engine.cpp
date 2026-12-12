@@ -43,6 +43,48 @@ writable::integers ivec_to_r(const std::vector<int>& v) {
   return out;
 }
 
+writable::list bias_cells_to_r(const std::vector<mfrm_fast::FastFitOutput::LocalBiasCell>& cells,
+                               const std::vector<double>* base = nullptr) {
+  using namespace cpp11::literals;
+  const size_t n = cells.size();
+  writable::integers level_a(n), level_b(n), raw_n(n);
+  writable::doubles count(n), obs(n), exp(n), minimum(n), maximum(n), adjustment(n), adjusted(n);
+  writable::doubles est(n), se(n), t(n), df(n), base_measure(n), target_measure(n);
+  writable::strings endpoint(n), status(n);
+  writable::list unused(n), groups(n);
+  for (size_t i = 0; i < n; ++i) {
+    const auto& c = cells[i];
+    level_a[i] = c.level_a;
+    level_b[i] = c.level_b;
+    raw_n[i] = c.raw_obs_n;
+    count[i] = c.obs_count;
+    obs[i] = c.obs_score;
+    exp[i] = to_r_double(c.exp_score);
+    minimum[i] = c.min_score;
+    maximum[i] = c.max_score;
+    adjustment[i] = c.adjustment;
+    adjusted[i] = c.adjusted_score;
+    endpoint[i] = c.endpoint;
+    status[i] = c.status;
+    unused[i] = ivec_to_r(c.unused_categories);
+    groups[i] = ivec_to_r(c.step_groups);
+    est[i] = to_r_double(c.bias_est);
+    se[i] = to_r_double(c.bias_se);
+    t[i] = to_r_double(c.t_stat);
+    df[i] = to_r_double(c.df);
+    base_measure[i] = base ? to_r_double((*base)[c.level_a]) : NA_REAL;
+    target_measure[i] = base ? to_r_double((*base)[c.level_a] + c.bias_est) : NA_REAL;
+  }
+  return writable::list({
+    "level_a"_nm = level_a, "level_b"_nm = level_b, "raw_obs_n"_nm = raw_n,
+    "obs_count"_nm = count, "obs_score"_nm = obs, "exp_score"_nm = exp,
+    "min_score"_nm = minimum, "max_score"_nm = maximum, "adjustment"_nm = adjustment,
+    "adjusted_score"_nm = adjusted, "endpoint"_nm = endpoint, "status"_nm = status,
+    "unused"_nm = unused, "groups"_nm = groups, "base_measure"_nm = base_measure,
+    "target_measure"_nm = target_measure, "bias_est"_nm = est, "bias_se"_nm = se, "t_stat"_nm = t, "df"_nm = df
+  });
+}
+
 writable::doubles_matrix<> rowmajor_to_rmat(const std::vector<double>& v, int nr, int nc) {
   if (nr <= 0 || nc <= 0) {
     return writable::doubles_matrix<>(0, 0);
@@ -367,27 +409,7 @@ writable::list pack_fit_output(const mfrm_fast::FastDesignSpec& spec,
     "fair_z"_nm = vec_to_r(res.person_diag.fair_z)
   });
 
-  int nb = static_cast<int>(res.local_bias_cells.size());
-  writable::integers b_la(nb), b_lb(nb), b_raw_n(nb);
-  writable::doubles b_cnt(nb), b_obs(nb), b_exp(nb), b_est(nb), b_se(nb), b_t(nb), b_df(nb);
-  for (int i = 0; i < nb; ++i) {
-    const auto& c = res.local_bias_cells[static_cast<size_t>(i)];
-    b_la[i] = c.level_a;
-    b_lb[i] = c.level_b;
-    b_raw_n[i] = c.raw_obs_n;
-    b_cnt[i] = to_r_double(c.obs_count);
-    b_obs[i] = to_r_double(c.obs_score);
-    b_exp[i] = to_r_double(c.exp_score);
-    b_est[i] = to_r_double(c.bias_est);
-    b_se[i] = to_r_double(c.bias_se);
-    b_t[i] = to_r_double(c.t_stat);
-    b_df[i] = to_r_double(c.df);
-  }
-  writable::list bias_r({
-    "level_a"_nm = b_la, "level_b"_nm = b_lb, "raw_obs_n"_nm = b_raw_n,
-    "obs_count"_nm = b_cnt, "obs_score"_nm = b_obs, "exp_score"_nm = b_exp,
-    "bias_est"_nm = b_est, "bias_se"_nm = b_se, "t_stat"_nm = b_t, "df"_nm = b_df
-  });
+  writable::list bias_r = bias_cells_to_r(res.local_bias_cells);
 
   const int S_sl = spec.n_slope_facets;
   writable::list sl_log(S_sl), sl_est(S_sl), sl_se(S_sl), sl_jse(S_sl), sl_cov_mod(S_sl), sl_cov_sw(S_sl);
@@ -421,6 +443,7 @@ writable::list pack_fit_output(const mfrm_fast::FastDesignSpec& spec,
     "objective"_nm = to_r_double(res.objective),
     "max_abs_grad"_nm = to_r_double(res.max_abs_grad),
     "n_free_par"_nm = res.n_free_par,
+    "fit_diagnostic_rows"_nm = res.fit_diagnostic_rows < 0 ? NA_INTEGER : res.fit_diagnostic_rows,
     "connected"_nm = res.connectivity.connected,
     "n_subsets"_nm = res.connectivity.n_subsets,
     "interior_categories_supported"_nm = res.connectivity.interior_categories_supported,
@@ -683,35 +706,10 @@ writable::list mfrm_cpp_fast_bias_pairwise(
         spec, th_v, ex_v, beta_v, sc_v, fa, fb, &alpha_v);
 
     int nc = static_cast<int>(cells.size());
-    writable::integers c_la(nc), c_lb(nc), c_rn(nc);
-    writable::doubles c_cnt(nc), c_obs(nc), c_exp(nc), c_base(nc), c_targ(nc);
-    writable::doubles c_est(nc), c_se(nc), c_t(nc), c_df(nc);
-
-    for (int i = 0; i < nc; ++i) {
-      const auto& c = cells[static_cast<size_t>(i)];
-      double b0 = beta_v[static_cast<size_t>(fa)][static_cast<size_t>(c.level_a)];
-      c_la[i] = c.level_a;
-      c_lb[i] = c.level_b;
-      c_rn[i] = c.raw_obs_n;
-      c_cnt[i] = to_r_double(c.obs_count);
-      c_obs[i] = to_r_double(c.obs_score);
-      c_exp[i] = to_r_double(c.exp_score);
-      c_base[i] = to_r_double(b0);
-      c_targ[i] = to_r_double(b0 + c.bias_est);
-      c_est[i] = to_r_double(c.bias_est);
-      c_se[i] = to_r_double(c.bias_se);
-      c_t[i] = to_r_double(c.t_stat);
-      c_df[i] = to_r_double(c.df);
-    }
-    cell_tables[pr] = writable::list({
-      "level_a"_nm = c_la, "level_b"_nm = c_lb, "raw_obs_n"_nm = c_rn,
-      "obs_count"_nm = c_cnt, "obs_score"_nm = c_obs, "exp_score"_nm = c_exp,
-      "base_measure"_nm = c_base, "target_measure"_nm = c_targ,
-      "bias_est"_nm = c_est, "bias_se"_nm = c_se, "t_stat"_nm = c_t, "df"_nm = c_df
-    });
+    cell_tables[pr] = bias_cells_to_r(cells, &beta_v[fa]);
 
     // Pairwise contrasts within each level of FacetA across contexts of FacetB (Table 14)
-    std::vector<int> p_la, p_lb1, p_lb2;
+    std::vector<int> p_la, p_lb1, p_lb2, cell1, cell2;
     std::vector<double> p_m1, p_se1, p_n1, p_m2, p_se2, p_n2;
     std::vector<double> p_diff, p_sed, p_t, p_df, p_df_raw;
 
@@ -732,6 +730,8 @@ writable::list mfrm_cpp_fast_bias_pairwise(
         double df_val = mfrm_fast::compute_raju_welch_df(
             c1.bias_se, c1.obs_count, c2.bias_se, c2.obs_count, facets_von_davier, df_unr);
 
+        cell1.push_back(i);
+        cell2.push_back(j);
         p_la.push_back(c1.level_a);
         p_lb1.push_back(c1.level_b);
         p_lb2.push_back(c2.level_b);
@@ -750,6 +750,7 @@ writable::list mfrm_cpp_fast_bias_pairwise(
     }
     contrast_tables[pr] = writable::list({
       "level_a"_nm = ivec_to_r(p_la),
+      "cell1"_nm = ivec_to_r(cell1), "cell2"_nm = ivec_to_r(cell2),
       "level_b1"_nm = ivec_to_r(p_lb1),
       "level_b2"_nm = ivec_to_r(p_lb2),
       "target_1"_nm = vec_to_r(p_m1),

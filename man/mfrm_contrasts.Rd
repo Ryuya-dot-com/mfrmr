@@ -17,16 +17,23 @@ mfrm_contrasts(
   level = 0.95,
   se_type = c("model", "sandwich"),
   response_id = NULL,
-  tolerance = NULL
+  tolerance = NULL,
+  leave_one_out = c("none", "shared", "person", "response")
 )
 
-\method{summary}{mfrm_contrasts}(object, ..., tolerance = NULL)
+\method{summary}{mfrm_contrasts}(object, ..., tolerance = NULL,
+  type = c("estimates", "influence"))
 \method{print}{mfrm_contrasts}(x, ..., row.names = FALSE)
 \method{coef}{mfrm_contrasts}(object, ...)
 \method{vcov}{mfrm_contrasts}(object, ...)
 \method{confint}{mfrm_contrasts}(object, parm = NULL, level = object$estimates$Level[1L], ...)
 }
 \arguments{
+\item{leave_one_out}{Choose "none" (default), "shared" for persons observed on both
+sides of each contrast, "person" for all retained persons, or "response"
+for each person and response_id combination. All ratings of the selected
+unit are removed together, including ratings by other raters.}
+\item{type}{Return baseline estimates or the stored influence table.}
 \item{row.names}{Whether to print table row names.}
 \item{object, x}{A result from \code{mfrm_contrasts()}.}
 \item{parm}{Optional contrast names or positive integer positions.}
@@ -60,12 +67,38 @@ MatchedWithRepeat counts matched blocks with repeat observations of a contributi
 Signed contrasts of calibrated facet locations
 }
 \details{
-The Note column explains withheld intervals. With a tolerance, an interval wholly inside the closed band supports equivalence, an interval strictly above or below prompts directional review, and all other rows remain on hold. Intervals are pointwise; selecting among several contrasts requires accounting for multiple comparisons. Call \code{summary(result, tolerance = ...)} to apply a different band to the stored limits.
+The Note column explains withheld or flagged intervals. When weak scale
+identification is the only issue in an unpenalized GMFRM JML fit with joint
+information, available Wald limits carry a warning and the status
+\code{scale_weakly_identified}. These limits are for review only.
+Only intervals with \code{provided} status can support tolerance decisions.
+An interval wholly inside the closed band supports equivalence, an interval
+strictly above or below prompts directional review, and other rows stay on hold.
+Intervals are pointwise. Account for multiplicity when selecting contrasts. Call \code{summary(result, tolerance = ...)} to apply a different band to the stored limits.
 
 Use \code{summary()} for the complete contrast table, \code{coef()} for named
 estimates and \code{vcov()} for their joint covariance. \code{confint()} returns
 two-sided Wald limits at the stored confidence level or a supplied level.
-Withheld intervals carry named \code{reason_code} values. No method refits the model.
+Withheld and flagged intervals carry named \code{reason_code} values.
+
+Deletion checks refit additive RSM or PCM calibrations with ordinary
+JML, CML or MML. The original category limits, level definitions and
+constraints for remaining elements are retained. A shared person can
+have different performances on the two sides. Use response_id and
+"response" to examine individual performances. Refitting can be costly.
+Summary methods use stored results, including when changing the tolerance.
+
+The optional influence table gives original and refitted intervals.
+Change and SEChange subtract the original value from the refitted value.
+SEChange describes how precision changes. It is not an SE for Change.
+SharedPersons counts remaining direct links. LostDirectOverlap can be
+true even when an indirect link, anchors or a population model still
+support an interval. MissingStepCategories counts unobserved categories
+within the declared step groups. Inspect Status and Detail for failures,
+warnings and lost levels. With tolerance, DecisionChanged includes changes
+of direction and is missing unless both intervals are usable. An empty
+table means no eligible unit. A changed decision warrants inspection of
+the ratings and design. It does not justify automatic deletion.
 
 For ordinary unpenalized RSM/PCM JML the audit uses the fitted category
 ranges, free facet and step directions, and one free intercept per
@@ -84,7 +117,12 @@ and no sampling interval.
 
 \code{SharedPersons} counts persons scored by at least one level on each side
 of the contrast. \code{SharedResponses} counts such person-performance pairs
-with a supplied complete identifier. The overlap table gives each side's
+with a supplied complete identifier. For CML, \code{CMLNonExtremeSharedPersons}
+counts shared persons whose full retained total is strictly between its
+attainable limits. The overlap table marks these persons with \code{CMLNonExtreme}.
+The conditioning unit is the person, even with multiple performances.
+The count alone cannot establish identification or interval precision.
+The overlap table gives each side's
 retained scores and possible totals. An indirect link may support a contrast
 with zero directly shared performances. An anchor-supported comparison
 conditions on the stated anchor values.
@@ -95,4 +133,11 @@ conditions on the stated anchor values.
 \examples{
 fit <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
 mfrm_contrasts(fit, list(accuracy_content = c(Accuracy = 1, Content = -1)), tolerance = .30)$estimates
+d <- expand.grid(Person = 1:8, Rater = c("A", "B"), Criterion = c("x", "y"))
+d$Score <- with(d, (Person + as.integer(Rater) + as.integer(Criterion)) \%\% 3)
+f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "CML")
+w <- list(B_minus_A = c(A = -1, B = 1))
+z <- mfrm_contrasts(f, w, "Rater", leave_one_out = "shared")
+summary(z, type = "influence", tolerance = .85)[
+  c("OmittedPerson", "Change", "Status", "DecisionChanged")]
 }

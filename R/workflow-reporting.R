@@ -442,7 +442,8 @@ format_mfrm_table <- function(x,
 #' ratings table, `InputRow` is the one-based row of the supplied data frame.
 #'
 #' Scoring batches report WLE, conditional SE, status, rating row events and a
-#' reproducibility manifest. For these reports, supply format, file, title or digits.
+#' reproducibility manifest. Requested cut points and score sensitivity by omitted level are included.
+#' For these reports, supply format, file, title or digits.
 #' Workflow reports include the calibration manifest when the fit recorded one.
 #'
 #' @param x A workflow from [mfrm_analysis()] or [mfrm_workflow()], or a
@@ -462,10 +463,9 @@ format_mfrm_table <- function(x,
 #' @param facet_contrasts Optional named list of signed contrasts for the assessment report.
 #' @param contrast_facet Facet for these contrasts. Defaults to the workflow rater facet.
 #' @param response_id Optional performance identifier for direct overlap in [mfrm_contrasts()].
-#' @param criterion_facet Optional non-rater facet for within-criterion central
-#'   tendency correlations and matched residual associations. Neither is a
-#'   calibrated test for compression or halo; their reference depends on the
-#'   fitted model, person scoring and rating design.
+#' @param criterion_facet Optional non-rater facet for within-criterion score
+#'   SDs, residual versus expected-score correlations and matched residual
+#'   associations. Interpretation depends on the fitted model and assignment.
 #' @param reference_plan Optional common rating plan for original-scale person scores.
 #' @param fair_level Level of the conditional normal approximation for common-plan scores.
 #' @param se_type Optional calibration interval tables using model, real or sandwich SE.
@@ -521,8 +521,22 @@ render_mfrm_report <- function(x,
     note <- sprintf("%s of %s incoming ratings contributed to WLE scoring. SEs condition on calibration %s.%s",
                     x$manifest[["scoring_retained_rows"]], x$manifest[["scoring_input_rows"]],
                     .tidymfrm_md_code(x$manifest[["bundle_version"]]), cal_note)
-    tables <- list("Person scores (logits)" = x$scores, "Rating row events" = x$row_events,
-                   "Reproducibility manifest" = .mfrm_manifest_table(x$manifest))
+    tables <- list("Person scores (logits)" = x$scores)
+    checks <- x[intersect(c("cut_scores", "leave_one_out", "influence", "influence_summary"), names(x))]
+    if (length(checks) || "decision_sha256" %in% names(x$manifest)) {
+      if (!identical(.mfrm_sha256(checks), unname(x$manifest["decision_sha256"])))
+        stop("Decision results differ from the recorded SHA-256.", call. = FALSE)
+      if (!is.null(x$cut_scores))
+        note <- c(note, paste0("WLE cuts in logits (use unrounded scores, equality enters the higher category): ",
+                              paste(format(x$cut_scores, digits = 15, trim = TRUE), collapse = ", "), "."))
+      if (!is.null(x$leave_one_out)) {
+        note <- c(note, paste("Omit each level of", .tidymfrm_md_code(x$leave_one_out),
+          "in turn, holding calibration fixed. Counts include only affected people. Review changes and unavailable comparisons before acting."))
+        tables[["Score sensitivity by omitted level"]] <- x$influence_summary
+      }
+    }
+    tables[["Rating row events"]] <- x$row_events
+    tables[["Reproducibility manifest"]] <- .mfrm_manifest_table(x$manifest)
     return(.mfrm_render_table_report(note, tables, match.arg(format), file, title, digits))
   }
   if (!inherits(x, "tidymfrm")) {
@@ -632,7 +646,7 @@ render_mfrm_report <- function(x,
               fixed, NROW(enc$group_anchors))
     }
   }
-  score_columns <- c("Level", "ObservedMin", "ObservedMax", "AtMinimum", "AtMaximum", "ScorePattern")
+  score_columns <- c("Level", "SDScore", "ObservedMin", "ObservedMax", "AtMinimum", "AtMaximum", "ScorePattern")
   slope_columns <- c("Facet", "Level", "Estimate", "ModelSE", "SandwichSE", "Formula")
   metadata <- .mfrm_report_metadata(x)
   report_tables <- .mfrm_report_tables(x, reference_plan, fair_level)
@@ -661,6 +675,9 @@ render_mfrm_report <- function(x,
       "Common-plan intervals transform normal ability bounds with calibration and ratings plan held fixed. EAP uses a conditional normal posterior approximation.",
     if (NROW(report_tables[["Effective weights at observed rating counts"]]))
       "Effective weights use the observed harmonic facet counts. A non-positive or invalid target covariance has no reported weights.",
+    if (NROW(report_tables[["Assignment gaps by facet level"]]))
+      paste("AbsentCells have no matching input row. ExcludedCells have matching rows but none usable.",
+            "MissingExpectedRate divides their sum by ExpectedCells. Each facet describes the same assignments."),
     if (NROW(report_tables[["Rating network robustness"]]))
       "Rating network statistics describe observed assignments with one edge per person-rater pair.")
   events <- x$fit$encoding$row_events

@@ -907,7 +907,11 @@ compute_principal_components <- function(cor_matrix, n_factors) {
         orientation <- ifelse(colSums(loadings) < 0, -1, 1)
         loadings <- sweep(loadings, 2L, orientation, "*")
         dimnames(loadings) <- list(colnames(cor_matrix), paste0("PC", seq_len(n_factors)))
-        list(values = decomposition$values, loadings = structure(loadings, class = "loadings"))
+        contribution <- 100 * decomposition$vectors[, seq_len(n_factors), drop = FALSE]^2
+        contribution[, decomposition$values[seq_len(n_factors)] <= .Machine$double.eps * decomposition$values[1L]] <- NA_real_
+        dimnames(contribution) <- dimnames(loadings)
+        list(values = decomposition$values, loadings = structure(loadings, class = "loadings"),
+             contribution = contribution)
     }, error = identity)
     list(pca = result, warning = NULL)
 }

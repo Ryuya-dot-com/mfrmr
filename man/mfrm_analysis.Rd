@@ -141,7 +141,9 @@ For a GMFRM with common steps on a common rubric, use \code{"Common"}.}
 
 \item{rater_panels}{Optional named character vector assigning rater IDs to panels for effective resistance.}
 \item{g_data}{Optional separate rating table for the G-Study, such as one row per person and rater with scores in multiple columns. The measurement fit uses \code{data}.}
-\item{expected_design}{Optional score-free roster of planned rating cells. The workflow reports planned cells without observed scores and observed cells outside the roster.}
+\item{expected_design}{Optional score-free roster of planned rating cells.
+With a roster, \code{summary(wf)$missing_by_level} gives the full breakdown
+from \code{\link{describe_mfrm_data}}. The report lists levels with assignment gaps.}
 
 \item{compare_methods}{Optional character vector of additional estimators
 (e.g., \code{c("MML", "JML_jeffreys", "CML")}) to cross-validate sensitivity.}
@@ -239,7 +241,7 @@ dynamic Markov rater drift via \code{occasion}, \code{step_constraints},
 (\code{urGENOVA} Henderson Method 1 across crossed, nested, and multivariate
 composite designs) and identifies minimal designs meeting target \eqn{G} and \eqn{\Phi}{Phi}.
 \item \strong{Rater Diagnostics, Fair(M), Real SE, Bias, & DFF Screening}:
-Flags noisy/central/severe raters, computes \code{RajuSA-Welch} pairwise bias,
+Screens rater fit and severity, computes \code{RajuSA-Welch} pairwise bias,
 extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.
 }
 }

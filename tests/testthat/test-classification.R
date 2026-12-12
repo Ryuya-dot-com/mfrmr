@@ -315,3 +315,255 @@ test_that("public inputs and source eligibility fail explicitly", {
   expect_true(length(x$source$reason_codes) > 0)
   expect_equal(x$settings$readiness_policy, "review")
 })
+
+test_that("retaining the first ratings matches exhaustive paired classification", {
+  f <- classification_fixture()[["PCM-MML-fixed"]]
+  a <- data.frame(Rater = c("1", "2"), Criterion = c("3", "1"))
+  b <- data.frame(Rater = "3", Criterion = "2")
+  th <- c(-1, 0, 1)
+  w <- c(2, 5, 3)
+  z <- classification_table(f, a, c(0, 1), c(2, 4), th, w,
+    additional_plan = b, combined_score_cuts = c(4, 7), readiness_policy = "review")$additional
+  ref <- classification_table(f, rbind(a, b), theta = th, readiness_policy = "review")$calibration
+  all <- do.call(rbind, lapply(1:3, function(i) {
+    pat <- classification_patterns(th[i], ref$offsets, ref$cumulative_steps)
+    first <- rowSums(pat$patterns[, 1:2])
+    pre <- 1 + (first >= 2) + (first >= 4)
+    post <- 1 + (pat$sum >= 4) + (pat$sum >= 7)
+    data.frame(first = first, pre = pre, post = post, truth = i, p = pat$probability * w[i]/sum(w))
+  }))
+  expect_equal(z$marginal$Changed, sum(with(all, p[pre != post])), tolerance = 1e-12)
+  expect_equal(z$marginal$Corrected, sum(with(all, p[pre != truth & post == truth])), tolerance = 1e-12)
+  expect_equal(z$marginal$Worsened, sum(with(all, p[pre == truth & post != truth])), tolerance = 1e-12)
+  expect_equal(z$marginal$ErrorBefore - z$marginal$ErrorAfter, z$marginal$ErrorReduction)
+  expect_equal(z$by_theta$TrueCategory, 1:3)
+  expect_equal(z$by_score$Probability, as.numeric(tapply(all$p, all$first, sum)))
+  expect_equal(z$by_score$ErrorAfter, as.numeric(tapply(all$p * (all$post != all$truth), all$first, sum)) /
+      z$by_score$Probability, tolerance = 1e-12)
+  expect_equal(z$by_score$Up + z$by_score$Down, z$by_score$Changed)
+  expect_equal(sum(z$by_score$Probability * z$by_score$ErrorReduction), z$marginal$ErrorReduction)
+})
+
+test_that("additional WLE classifications preserve raw origins and actual score changes", {
+  d <- load_mfrmr_data("example_core")
+  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "MML")
+  a <- unique(d[d$Rater == "R01", c("Rater", "Criterion")])
+  b <- transform(a, Rater = "R04")
+  g <- c(-1, -.25, 0, .25, 1)
+  z <- classification_table(f, a, theta = g, additional_plan = b)$additional
+  expect_equal(z$by_theta$Changed, c(.04590, .21973, .24248, .21422, .04452), tolerance = 1e-4)
+  expect_null(z$by_score)
+  expect_null(z$marginal)
+  expect_equal(z$initial_decisions$RawSum, 4:16)
+  expect_equal(z$combined_decisions$RawSum, 8:32)
+  for (r in list("R01", c("R01", "R04"))) {
+    rows <- d[d$Rater %in% r, ]
+    scores <- predict(f, newdata = rows, type = "wle")
+    map <- if (length(r) == 1L) z$initial_decisions else z$combined_decisions
+    totals <- tapply(rows$Score, rows$Person, sum)[as.character(scores$Person)]
+    expect_equal(map$WLE[match(totals, map$RawSum)], scores$Estimate, tolerance = 1e-8)
+  }
+  names(a) <- names(b) <- c("Judge", "Task")
+  run <- function(extra, ...) classification_table(f, a, facets = c(Rater = "Judge", Criterion = "Task"),
+      additional_plan = extra, ...)
+  x <- run(b, theta = c(-1000, 1000), theta_weights = c(0, 1))$additional
+  expect_equal(sum(x$by_score$Probability), 1)
+  expect_true(all(is.na(x$by_score$ErrorBefore[x$by_score$Probability == 0])))
+  expect_true(all(x$by_score$Status[x$by_score$Probability == 0] == "zero_probability"))
+  expect_error(run(a), "repeat")
+  expect_error(run(transform(b, Judge = "new")), "Unknown")
+  expect_error(run(b, score_cuts = 2), "both")
+  expect_error(run(NULL, combined_score_cuts = 2), "additional_plan")
+  expect_error(run(b, score_cuts = 2, combined_score_cuts = 26), "combined_score_cuts")
+  expect_error(run(b, score_cuts = 2, combined_score_cuts = NA_real_), "combined_score_cuts")
+  expect_null(run(NULL)$additional)
+  # Moving the threshold so everyone passes can make a correct lower decision wrong.
+  harm <- run(b, theta = -1, theta_weights = 1, score_cuts = 13, combined_score_cuts = 0)$additional
+  expect_equal(harm$marginal$ErrorReduction, -1)
+  expect_equal(harm$marginal$Worsened, 1)
+  tie <- run(b, theta = 0, theta_weights = 1, operational_cuts = z$initial_decisions$WLE[6])$additional
+  expect_equal(tie$by_score$WLE, tie$initial_decisions$WLE)
+  expect_equal(tie$by_score$Category[6], 2L)
+})
+
+test_that("additional calibration uncertainty holds both original scoring rules fixed", {
+  d <- load_mfrmr_data("example_core")
+  fit <- fit_mfrm(d, "Person", c("Rater","Criterion"), "Score", method = "MML")
+  a <- unique(d[d$Rater == "R01", c("Rater", "Criterion")])
+  b <- transform(a, Rater = "R04")
+  g <- c(-1, -.25, .25, 1)
+  run <- function(f, ...) classification_table(f, a, additional_plan = b,
+      theta = g, theta_weights = dnorm(g), ...)$additional
+  base <- run(fit)
+  expect_null(base$calibration)
+  set.seed(91)
+  state <- .Random.seed
+  expect_warning(z <- run(fit, calibration_reps = 4, calibration_seed = 2), "less than 95%")
+  expect_identical(.Random.seed, state)
+  u <- z$calibration
+  z$calibration <- NULL
+  expect_identical(z, base)
+  expect_equal(u$summary$Usable, 4)
+  expect_true(is.na(u$summary$Lower95))
+  expect_equal(u$summary$BootstrapSE, sd(u$replicates$ErrorReduction))
+  expect_identical(colnames(u$by_score), as.character(base$by_score$RawSum))
+  expect_identical(unserialize(serialize(u, NULL)), u)
+
+  # Reproduce a draw via the public fitter and the original WLE-implied sum cuts.
+  d$Score <- simulate(fit, nsim = 1, ability = "population", seed = 2)[[1]]
+  refit <- fit_mfrm(d, "Person", c("Rater","Criterion"), "Score", method = "MML",
+                    rating_min = 1, rating_max = 4)
+  cut <- function(x) min(x$SumScore[x$Category == 2])
+  expected <- run(refit, score_cuts = cut(base$initial_decisions),
+                  combined_score_cuts = cut(base$combined_decisions))
+  expect_equal(u$replicates$ErrorReduction[1], expected$marginal$ErrorReduction)
+  expect_equal(unname(u$by_score[1, ]), expected$by_score$ErrorReduction)
+  # The fitted pilot weights and the assumed dependence stay fixed in refits.
+  expect_warning(s <- classification_table(fit, a, additional_plan = b, theta = g,
+      theta_weights = "fitted", shared_fraction = .6, severity_shift = c(initial = -.6, additional = .2),
+      calibration_reps = 2, calibration_seed = 2),
+      "less than 95%")
+  paired <- classification_table(refit, a, additional_plan = b, theta = g,
+      theta_weights = s$population$Weight, shared_fraction = .6, severity_shift = c(initial = -.6, additional = .2),
+      score_cuts = cut(base$initial_decisions), combined_score_cuts = cut(base$combined_decisions))
+  expect_equal(s$additional$calibration$replicates$ErrorReduction[1],
+               paired$additional$marginal$ErrorReduction)
+  expect_error(run(fit, calibration_reps = -1), "calibration_reps")
+  expect_error(run(fit, calibration_seed = 0.5), "calibration_seed")
+  expect_error(classification_table(fit, a, additional_plan = b, calibration_reps = 5),
+               "theta_weights")
+  expect_error(classification_table(fit, a, calibration_reps = 5), "additional_plan")
+})
+
+test_that("unsupported bootstrap pilots retain the ordinary forecast", {
+  d <- load_mfrmr_data("example_core")
+  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "JML")
+  a <- unique(d[d$Rater == "R01", c("Rater", "Criterion")])
+  expect_warning(z <- classification_table(f, a, additional_plan = transform(a, Rater = "R04"),
+      theta = c(-1, 1), theta_weights = c(1, 1), score_cuts = 6, combined_score_cuts = 12,
+      calibration_reps = 40, readiness_policy = "review")$additional, "ready MML")
+  expect_true(is.finite(z$marginal$ErrorReduction))
+  expect_equal(z$calibration$summary$Attempted, 0L)
+  expect_true(is.na(z$calibration$summary$Lower95))
+})
+
+test_that("fitted weights integrate the pilot covariate distribution at true cuts", {
+  d <- load_mfrmr_data("example_core")
+  people <- data.frame(Person = unique(d$Person),
+      Group = rep(c("A","B","B"), length.out = length(unique(d$Person))))
+  f <- fit_mfrm(d, "Person", c("Rater","Criterion"), "Score", method = "MML",
+                population_formula = ~ Group, person_data = people,
+                control = list(mml_integration = "fixed"))
+  a <- unique(d[d$Rater == "R01", c("Rater", "Criterion")])
+  cuts <- c(-.4, .65)
+  run <- function(...) classification_table(f, a, cut_scores = cuts,
+                                             theta_weights = "fitted", ...)
+  means <- drop(model.matrix(~ Group, people) %*% f$population$coefficients)
+  cdf <- function(t) mean(pnorm(t, means, f$population$sigma))
+  target <- diff(c(0, cdf(cuts[1]), cdf(cuts[2]), 1))
+  z <- run()
+  p <- z$population
+  expect_equal(z$settings$theta_weights, "fitted")
+  expect_equal(as.numeric(rowsum(p$NormalizedWeight, findInterval(p$Theta, cuts))), target)
+  x <- run(theta = c(-.5, -.4, .4, 1))
+  expect_equal(x$population$Weight, diff(c(0, cdf(-.4), cdf(0), cdf(.65), 1)))
+  expect_equal(x$marginal, classification_table(f, a, cut_scores = cuts,
+      theta = x$population$Theta, theta_weights = x$population$Weight)$marginal)
+  far <- max(means) + 9 * f$population$sigma
+  pop <- classification_table(f, a, cut_scores = far, theta_weights = "fitted")$population
+  rare <- mean(pnorm(far, means, f$population$sigma, lower.tail = FALSE))
+  expect_equal(sum(pop$NormalizedWeight[pop$Theta >= far]) / rare, 1)
+  expect_error(run(theta = c(-1, 1)), "each true category")
+  expect_error(run(theta = c(-1, 0, 0, 1)), "strictly increasing")
+  f$population$sigma <- 0
+  expect_error(run(), "positive SD")
+  f <- fit_mfrm(d, "Person", c("Rater","Criterion"), "Score", method = "JML")
+  expect_error(run(), "MML")
+})
+
+test_that("shared quantiles preserve each block and correctly mix paired decisions", {
+  d <- load_mfrmr_data("example_core")
+  f <- fit_mfrm(d, "Person", c("Rater","Criterion"), "Score", method = "MML")
+  a <- unique(d[d$Rater == "R01", c("Rater", "Criterion")])
+  b <- transform(a[1:2, ], Rater = "R04")
+  g <- c(-.5, .25)
+  run <- function(...) classification_table(f, a, additional_plan = b, theta = g,
+                                              theta_weights = c(1, 2), ...)
+  independent <- run()
+  expect_identical(run(shared_fraction = 0), independent)
+  same <- run(shared_fraction = 1)
+  part <- run(shared_fraction = .3)
+  expect_identical(same$population, independent$population)
+  expect_identical(same$scores, independent$scores)
+  expect_identical(same$additional$by_score$Probability, independent$additional$by_score$Probability)
+  extra <- classification_table(f, b, theta = g)$scores
+  z <- same$additional
+  for (i in seq_along(g)) {
+    p <- same$scores$Probability[same$scores$Point == i]
+    q <- extra$Probability[extra$Point == i]
+    # Partition a uniform variable at every jump of either quantile function.
+    ends <- sort(unique(c(0, 1, cumsum(p)[-length(p)], cumsum(q)[-length(q)])))
+    u <- head(ends, -1) + diff(ends) / 2
+    old <- findInterval(u, cumsum(p))
+    added <- findInterval(u, cumsum(q))
+    truth <- 1L + (g[i] >= 0)
+    before <- z$initial_decisions$Category[old + 1] != truth
+    after <- z$combined_decisions$Category[old + added + 1] != truth
+    expect_equal(z$by_theta$ErrorReduction[i], sum(diff(ends) * (before - after)), tolerance = 1e-12)
+    joint <- .mfrm_shared_totals(p, q)
+    expect_equal(rowSums(joint), p, tolerance = 1e-12)
+    expect_equal(colSums(joint), q, tolerance = 1e-12)
+  }
+  expect_equal(.mfrm_shared_totals(c(1, 1e-40), c(.5, .5))[2, 2] / 1e-40, 1)
+  for (name in c("by_theta", "by_score", "marginal")) {
+    expect_equal(part$additional[[name]]$ErrorReduction,
+      .7 * independent$additional[[name]]$ErrorReduction + .3 * z[[name]]$ErrorReduction)
+    expect_equal(z[[name]]$ErrorBefore, independent$additional[[name]]$ErrorBefore)
+  }
+  expect_equal(sum(z$by_score$Probability * z$by_score$ErrorReduction), z$marginal$ErrorReduction)
+  for (value in list(-.1, 1.1, NA, c(0, 1), "0.5"))
+    expect_error(run(shared_fraction = value), "shared_fraction")
+  expect_error(classification_table(f, a, shared_fraction = 1), "additional_plan")
+})
+
+test_that("operational severity changes the paired probabilities but keeps scoring rules fixed", {
+  f <- classification_fixture()[["PCM-MML-fixed"]]
+  a <- data.frame(Rater = c("1","2"), Criterion = c("3","1"))
+  b <- data.frame(Rater = "3", Criterion = "2")
+  g <- c(-1, 0, 1)
+  w <- c(2, 5, 3)
+  run <- function(...) classification_table(f, a, c(0, 1), c(2, 4), g, w, additional_plan = b,
+      combined_score_cuts = c(4, 7), readiness_policy = "review", ...)
+  original <- run()
+  expect_identical(run(severity_shift = 0), original)
+  expect_identical(run(severity_shift = -.8), run(severity_shift = c(initial = -.8, additional = -.8)))
+  z <- run(severity_shift = c(additional = .3, initial = -.8))
+  expect_equal(z$additional$severity_shift, c(initial = -.8, additional = .3))
+  expect_identical(z$scores, original$scores)
+  expect_identical(z$additional$initial_decisions, original$additional$initial_decisions)
+  expect_identical(z$additional$combined_decisions, original$additional$combined_decisions)
+  ref <- classification_table(f, rbind(a, b), theta = g, readiness_policy = "review")$calibration
+  for (i in seq_along(g)) {
+    pat <- classification_patterns(g[i], ref$offsets + c(.8,.8,-.3), ref$cumulative_steps)
+    raw <- rowSums(pat$patterns[, 1:2])
+    old <- findInterval(raw, c(2,4)) + 1L
+    new <- findInterval(pat$sum, c(4,7)) + 1L
+    expected <- c(OverBefore = sum(pat$probability[old > i]),
+                  UnderBefore = sum(pat$probability[old < i]),
+                  OverAfter = sum(pat$probability[new > i]),
+                  UnderAfter = sum(pat$probability[new < i]))
+    expect_equal(unlist(z$additional$by_theta[i,names(expected)]), expected, tolerance = 1e-12)
+  }
+  extra <- run(severity_shift = c(additional = .8), shared_fraction = .5)$additional
+  expect_equal(extra$by_score$Probability, original$additional$by_score$Probability)
+  expect_equal(extra$marginal$ErrorBefore, original$additional$marginal$ErrorBefore)
+  for (x in extra[c("by_score","by_theta","marginal")]) {
+    expect_equal(x$OverBefore + x$UnderBefore, x$ErrorBefore)
+    expect_equal(x$OverAfter + x$UnderAfter, x$ErrorAfter)
+  }
+  expect_equal(sum(extra$by_score$Probability * extra$by_score$OverAfter), extra$marginal$OverAfter)
+  for (bad in list(c(1, 2), c(initial=1, initial=2), c(initial=0, extra=1),
+                   c(other=.3), Inf, NA, TRUE, matrix(1), NULL))
+    expect_error(run(severity_shift = bad), "severity_shift")
+  expect_error(classification_table(f, a, severity_shift = .1), "additional_plan")
+})

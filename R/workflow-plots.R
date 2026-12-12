@@ -74,20 +74,27 @@
 
 .tidymfrm_plot_raters <- function(raters_df, mnsq_range = c(0.70, 1.30), zstd_limit = 2.0,
                                   fit_method = NULL, reference_bands = NULL,
-                                  palette = "okabe_ito", base_size = 11, method_label = NULL) {
+                                  palette = "okabe_ito", base_size = 11, method_label = NULL,
+                                  fit_statistic = c("infit", "outfit", "both")) {
+  fit_statistic <- match.arg(fit_statistic)
   mnsq_range <- .mfrm_validate_mnsq_range(mnsq_range)
-  if (!is.numeric(zstd_limit) || is.factor(zstd_limit) || length(zstd_limit) != 1L ||
-      !is.finite(zstd_limit) || zstd_limit < 0) {
-    stop("`zstd_limit` must be a single finite nonnegative number.", call. = FALSE)
+  zstd_limit <- .mfrm_validate_zstd_limit(zstd_limit, joint = TRUE)
+  was_review <- raters_df$DiagnosticFlag %in% "Review required"
+  eb_shrunk <- "MLEEstimate" %in% names(raters_df)
+  if (fit_statistic != "infit" || identical(fit_method, "both")) {
+    # Workflow actions describe Infit on the diagnosed basis only.
+    raters_df$DiagnosticFlag <- raters_df$RecommendedAction <- NULL
+    if (eb_shrunk) raters_df$RealSE <- NA_real_
+    p <- .mfrm_gg_pathway(raters_df, mnsq_range = mnsq_range, palette = palette,
+                          base_size = base_size, fit_statistic = fit_statistic,
+                          fit_method = fit_method %||% "plugin", reference_bands = reference_bands,
+                          zstd_limit = zstd_limit, method_label = method_label, ready = !any(was_review))
+    attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes"),
+      if (eb_shrunk) "Intervals unavailable: empirical_bayes_facet_shrinkage.",
+      unique(raters_df$InferenceReason[nzchar(raters_df$InferenceReason)]))
+    return(p)
   }
-  zstd_limit <- as.double(zstd_limit)
   ref_list <- .mfrm_normalize_ref_bands(reference_bands)
-  if (identical(fit_method, "both")) {
-    return(.mfrm_gg_pathway(raters_df, mnsq_range = mnsq_range, palette = palette,
-                            base_size = base_size, fit_statistic = "infit",
-                            fit_method = "both", reference_bands = reference_bands,
-                            method_label = method_label))
-  }
   fm <- if (!is.null(fit_method)) {
     .mfrm_resolve_fit_method(raters_df, method_label, fit_method)
   } else if ("FitBasis" %in% names(raters_df) && length(raters_df$FitBasis) > 0L && !is.na(raters_df$FitBasis[1L])) {
@@ -98,8 +105,6 @@
   use_post <- identical(fm, "posterior")
   x_col <- if (use_post) "PostInfitMnSq" else "InfitMnSq"
   z_col <- if (use_post) "PostInfitZSTD" else "InfitZSTD"
-  was_review <- ("DiagnosticFlag" %in% names(raters_df)) & !is.na(raters_df$DiagnosticFlag) &
-    (raters_df$DiagnosticFlag == "Review required")
   raters_cls <- .mfrm_classify_raters(
     raters_df,
     fit_method_resolved = fm,
@@ -111,12 +116,11 @@
   df <- raters_cls[is.finite(raters_cls$Estimate) & is.finite(raters_cls[[x_col]]), , drop = FALSE]
   if (!nrow(df)) return(.mfrm_empty_mnsq_plot(df, raters_cls$Level, "Infit"))
   df$PlotInfit <- df[[x_col]]
-  zv_plot <- if (z_col %in% names(df)) df[[z_col]] else rep(NA_real_, nrow(df))
+  df$FitZSTD <- df[[z_col]] %||% rep(NA_real_, nrow(df))
   df$RealLow <- df$Estimate - 1.96 * df$RealSE
   df$RealHigh <- df$Estimate + 1.96 * df$RealSE
 
-  eb_shrunk <- "MLEEstimate" %in% names(df)
-  unavailable <- df$DiagnosticFlag == "Review required" | eb_shrunk
+  unavailable <- df$DiagnosticFlag == "Review required" | eb_shrunk | !is.finite(df$RealSE) | df$RealSE < 0
   df$RealLow[unavailable] <- df$RealHigh[unavailable] <- NA_real_
 
   st <- .tidymfrm_flag_styles(palette = palette)
@@ -143,12 +147,13 @@
       nudge_y = 0.04 * (if (nrow(df)) max(diff(range(df$Estimate)), 0.5) else 0.5),
       size = 3.0, colour = "#222222", check_overlap = TRUE
     ) +
-    ggplot2::scale_colour_manual(values = st$colours, name = "Diagnostic Status") +
-    ggplot2::scale_shape_manual(values = st$shapes, name = "Diagnostic Status") +
-    ggplot2::scale_linetype_manual(values = st$linetypes, name = "Diagnostic Status") +
+    ggplot2::scale_colour_manual(values = st$colours) +
+    ggplot2::scale_shape_manual(values = st$shapes) +
+    ggplot2::scale_linetype_manual(values = st$linetypes) +
     ggplot2::labs(
+      colour = "Diagnostic Status", shape = "Diagnostic Status", linetype = "Diagnostic Status",
       x = if (use_post) "Posterior Infit Mean-Square (MnSq; TAM Basis)" else "Plug-in Infit Mean-Square (MnSq)",
-      y = "Rater Severity (Logits; 95% Real-SE CI)"
+      y = if (all(unavailable)) "Rater Severity (Logits)" else "Rater Severity (Logits; 95% Real-SE CI)"
     ) +
     .tidymfrm_theme(base_size = base_size)
 
@@ -161,9 +166,11 @@
             if (use_post) "Posterior-integrated (TAM::msq.itemfit)" else "Plug-in", mnsq_range[1L], mnsq_range[2L], zstd_limit),
     ref_note,
     "Status is redundantly encoded via colour, point shape, and error-bar linetype. RealSE intervals use plug-in Infit MnSq.",
+    if (any(!is.finite(raters_cls$Estimate)))
+      paste("Raters omitted because the measure is unavailable:", paste(raters_cls$Level[!is.finite(raters_cls$Estimate)], collapse = ", ")),
     if (any(!is.finite(raters_cls[[x_col]])))
       paste("Raters omitted because Infit MnSq is unavailable:", paste(raters_cls$Level[!is.finite(raters_cls[[x_col]])], collapse = ", ")),
-    if (any(!is.finite(zv_plot))) "Raters with unavailable ZSTD (NA) outside MnSq bounds are marked 'Outside MnSq (ZSTD Unavailable)' rather than satisfying joint MnSq + ZSTD screening.",
+    if (any(!is.finite(df$FitZSTD))) "Raters with unavailable ZSTD (NA) outside MnSq bounds are marked 'Outside MnSq (ZSTD Unavailable)' rather than satisfying joint MnSq + ZSTD screening.",
     if (eb_shrunk) "Intervals unavailable: empirical_bayes_facet_shrinkage.",
     unique(df$InferenceReason[nzchar(df$InferenceReason)])
   )
@@ -211,11 +218,12 @@
     ggplot2::geom_hline(yintercept = targets[1L], linetype = "dotted", colour = "#666666", linewidth = 0.45) +
     ggplot2::geom_line(linewidth = 0.8, na.rm = TRUE) +
     ggplot2::geom_point(size = 2.4, na.rm = TRUE) +
-    ggplot2::scale_colour_manual(values = cols, name = if (!is.null(secondary_f)) secondary_f else "Design") +
-    ggplot2::scale_shape_manual(values = shapes, name = if (!is.null(secondary_f)) secondary_f else "Design") +
-    ggplot2::scale_linetype_manual(values = c("G (Relative)" = "solid", "Phi (Absolute)" = "dashed"), name = "Coefficient") +
+    ggplot2::scale_colour_manual(values = cols) +
+    ggplot2::scale_shape_manual(values = shapes) +
+    ggplot2::scale_linetype_manual(values = c("G (Relative)" = "solid", "Phi (Absolute)" = "dashed")) +
     ggplot2::scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, by = 0.2)) +
     ggplot2::labs(
+      colour = secondary_f %||% "Design", shape = secondary_f %||% "Design", linetype = "Coefficient",
       x = sprintf("Sample Size for %s", primary_f),
       y = "Generalizability / Dependability"
     ) +
@@ -289,8 +297,9 @@
 #' Produces clean, publication-ready, color-vision-safe `ggplot2` figures from a
 #' [mfrm_analysis()] workflow object. Every multi-group aesthetic pairs `colour`
 #' (`"okabe_ito"`, `"viridis"`, or `"monochrome"`) with distinct point `shape`
-#' and `linetype` encodings. By default, plot titles and footnotes are omitted
-#' from the canvas and stored in `attr(p, "mfrm_notes")`.
+#' and `linetype` encodings. Plots omit titles, subtitles and captions by default.
+#' Use `draw = FALSE` to edit a static plot before printing it.
+#' Interpretation notes remain available in `attr(p, "mfrm_notes")`.
 #'
 #' @param x A `tidymfrm` object.
 #' @param type Plot type:
@@ -300,13 +309,16 @@
 #'     and steps. Pass `person_display = "stars", persons_per_star = 3, yardstick = 2`
 #'     for two rows per logit. The right-hand Fair average ruler accepts a `reference_plan`.
 #'     See [plot.mfrm_fit()] for its reference conditions and bin boundaries.
-#'   - `"raters"`: Rater severity vs `Infit MnSq` diagnostic map with 95% `Real SE` intervals.
+#'   - `"raters"`: Rater measures against Infit (default), Outfit or both.
+#'     After diagnosis the default shows the workflow flags. Use `fit_statistic = "outfit"`
+#'     or `"both"` for statistic-specific screens. The same selection applies to the dashboard.
+#'     With `fit_method = "both"` on MML fits the symbols distinguish methods.
 #'   - `"steps"` / `"category_curves"`: Category characteristic curves (CCCs) and Andrich step thresholds.
 #'   - `"dstudy"`: D-Study generalizability (\eqn{G}) and dependability (\eqn{\Phi}{Phi}) curves across sample sizes.
 #'   - `"dstudy_frontier"`: Best point projection achievable at or below each evaluated rating count, with separate G and Phi targets.
 #'   - `"gstudy"`: Observed-plan coefficients by subscore and for the weighted composite.
 #'   - `"persons"`: Person logit ability vs rubric-scale `Fair(M)` with 95% `Real SE` intervals and cut-score lines.
-#'   - `"person_fit"`: Person `Infit MnSq` vs `Outfit MnSq` scatter with `ZSTD` screening contours.
+#'   - `"person_fit"`: Person Outfit against the reported person-fit index (lz* or lz).
 #'   - `"residual_qq"`: Normal Q-Q plot of standardized Pearson observation residuals.
 #'   - `"slopes"`: Forest plot of GPCM discrimination slopes (`model = "GPCM"`).
 #'   - `"drift"`: Dynamic Markov rater severity trajectories across rating waves (`occasion`).
@@ -319,7 +331,7 @@
 #'   if `FALSE`, returns the `ggplot` (or dashboard) without drawing.
 #' @param ... Additional arguments passed to underlying [graphics::plot()] methods.
 #' @param interactive Return an optional Plotly widget for Wright maps, category curves, rater/pathway and fit-sensitivity plots.
-#' @param show_notes Logical; if `TRUE`, renders `attr(p, "mfrm_notes")` directly as a figure caption.
+#' @param show_notes Logical; if `TRUE`, displays `attr(p, "mfrm_notes")` as a caption or below a Plotly widget.
 #' @param newdata For a Wright map supply one calibrated context for adjacent-category crossings. For `type = "category_curves"` or `"steps"`, a data frame with
 #'   all model facet columns and one row per rating context. With GPCM, the
 #'   default is the first retained context. Predictions span ability -4 to 4.
@@ -334,8 +346,10 @@
 #'   step_mfrm_diagnose()
 #' p_wright <- plot(wf, type = "wright", palette = "okabe_ito", draw = FALSE)
 #' p_vir <- plot(wf, type = "raters", palette = "viridis", draw = FALSE)
+#' p_both <- plot(wf, type = "raters", fit_statistic = "both", draw = FALSE)
 #' p_mono <- plot(wf, type = "steps", palette = "monochrome", draw = FALSE)
 #' attr(p_wright, "mfrm_notes")
+#' p_wright + ggplot2::labs(title = "Writing assessment", caption = "First session")
 #' @export
 plot.tidymfrm <- function(x,
                           type = c("wright", "raters", "steps", "category_curves", "dstudy", "persons",
@@ -354,16 +368,17 @@ plot.tidymfrm <- function(x,
 
   if (type == "dashboard") {
     if (is.null(x$fit)) stop("Run `step_mfrm_measure()` before plotting a dashboard.", call. = FALSE)
-    p1 <- plot.tidymfrm(x, type = "wright", palette = palette, base_size = base_size * 0.9, draw = FALSE)
-    p2 <- plot.tidymfrm(x, type = "raters", palette = palette, base_size = base_size * 0.9, draw = FALSE)
-    p3 <- plot.tidymfrm(x, type = "steps", palette = palette, base_size = base_size * 0.9, draw = FALSE)
-    p4 <- if (!is.null(x$gtheory)) {
-      plot.tidymfrm(x, type = "dstudy", palette = palette, base_size = base_size * 0.9, draw = FALSE)
-    } else {
-      plot.tidymfrm(x, type = "persons", palette = palette, base_size = base_size * 0.9, draw = FALSE)
-    }
+    types <- c(wright = "wright", raters = "raters", steps = "steps",
+               fourth = if (!is.null(x$gtheory)) "dstudy" else "persons")
+    rater_args <- dots[intersect(names(dots), c("fit_statistic", "fit_method", "mnsq_range",
+                                               "zstd_limit", "reference_bands"))]
     dash <- structure(
-      list(wright = p1, raters = p2, steps = p3, fourth = p4),
+      lapply(types, function(panel) {
+        args <- list(x = x, type = panel, palette = palette, base_size = base_size * 0.9,
+                     draw = FALSE, show_notes = show_notes)
+        if (panel == "raters") args <- c(args, rater_args)
+        do.call(plot.tidymfrm, args)
+      }),
       class = "tidymfrm_dashboard"
     )
     if (isTRUE(draw)) print(dash)
@@ -393,7 +408,8 @@ plot.tidymfrm <- function(x,
           x$diagnostics$raters,
           mnsq_range = dots$mnsq_range %||% x$diagnostics$mnsq_range,
           zstd_limit = dots$zstd_limit %||% x$diagnostics$zstd_limit %||% 2.0,
-          fit_method = dots$fit_method, method_label = x$fit$method,
+          fit_method = dots$fit_method %||% x$diagnostics$fit_method,
+          fit_statistic = dots$fit_statistic %||% "infit", method_label = x$fit$method,
           reference_bands = dots$reference_bands,
           palette = palette,
           base_size = base_size
@@ -481,7 +497,7 @@ plot.tidymfrm <- function(x,
       p_per
     }
   )
-  if (isTRUE(interactive)) return(.mfrm_plotly(p, type))
+  if (isTRUE(interactive)) return(.mfrm_plotly(p, type, show_notes = show_notes))
   p <- .mfrm_apply_plot_notes(p, show_notes = show_notes)
   if (isTRUE(draw)) print(p)
   if (isTRUE(draw)) invisible(p) else p

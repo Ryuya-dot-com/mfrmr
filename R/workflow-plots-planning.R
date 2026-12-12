@@ -37,7 +37,8 @@
   if (nrow(available)) {
     p <- p + ggplot2::geom_point(data = available, ggplot2::aes(shape = .data$Attainment),
                                 colour = "#666666", size = 2.2) +
-      ggplot2::scale_shape_manual(values = c("Below target" = 1, "Target met" = 16), name = NULL)
+      ggplot2::scale_shape_manual(values = c("Below target" = 1, "Target met" = 16)) +
+      ggplot2::labs(shape = NULL)
   }
   empty_panels <- setdiff(df$Metric, available$Metric)
   if (length(empty_panels)) {
@@ -82,10 +83,10 @@
   p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$Coefficient, y = .data$Score,
                                        colour = .data$Metric, shape = .data$Metric)) +
     ggplot2::geom_point(position = ggplot2::position_dodge(width = .45), size = 3, na.rm = TRUE) +
-    ggplot2::scale_colour_manual(values = .tidymfrm_palette(2L, palette), name = NULL) +
-    ggplot2::scale_shape_manual(values = c(16, 17), name = NULL) +
+    ggplot2::scale_colour_manual(values = .tidymfrm_palette(2L, palette)) +
+    ggplot2::scale_shape_manual(values = c(16, 17)) +
     ggplot2::scale_x_continuous(limits = c(0, 1), breaks = seq(0, 1, .2)) +
-    ggplot2::labs(x = "Coefficient at observed assignment counts", y = NULL) +
+    ggplot2::labs(x = "Coefficient at observed assignment counts", y = NULL, colour = NULL, shape = NULL) +
     .tidymfrm_theme(base_size)
   unavailable <- df[!is.finite(df$Coefficient), , drop = FALSE]
   attr(p, "mfrm_notes") <- c(

@@ -1,0 +1,144 @@
+# Score differences require a common origin and orientation in addition to
+# the identical retained rows checked by .testlet_compare_models().
+.mfrm_testlet_common_scale <- function(a, b) {
+    e <- a$encoding
+    if (!a$model %in% c("RSM", "PCM") || !identical(a$model, b$model) ||
+        (a$model == "PCM" && !identical(e$step_facet, b$step_facet)) ||
+        !setequal(e$base_facets, b$prep$facets) || length(e$interaction_meta) ||
+        any(e$facet_dummy != 0 | e$facet_signs != -1 | e$has_custom_facet_map != 0) ||
+        isTRUE(e$has_custom_step_map) || !is.null(a$facets$MLEEstimate) ||
+        any(c(a$control$facet_l2_pen, a$control$slope_l2_pen) > 0))
+        stop("Use the same unpenalized RSM or PCM, base facets, directions and step structure. Use anova() for fit comparisons alone.",
+             call. = FALSE)
+    for (i in seq_along(e$base_facets)) {
+        facet <- e$base_facets[i]
+        fixed <- which(e$anchor_fixed[[i]] == 1)
+        levels <- e$facet_levels[[facet]][fixed]
+        anchor <- b$prep$anchor_map[[facet]]
+        if (e$facet_noncenter[i] != as.integer(length(fixed) > 0L) ||
+            !setequal(levels, names(anchor)) ||
+            (length(fixed) && any(e$anchor_val[[i]][fixed] != anchor[levels])))
+            stop("Score comparisons require identical anchors and centering for ", facet, ".", call. = FALSE)
+    }
+    fixed_mean <- e$pop_mode == 0L
+    fixed_sd <- fixed_mean || isTRUE(e$fix_pop_sd)
+    if ((!fixed_mean && (!identical(e$pop_col_names, "(Intercept)") || any(e$pop_X_mat != 1))) ||
+        !identical(fixed_mean, b$fixed_spec$fixed_population_mean) ||
+        !identical(fixed_sd, b$fixed_spec$fixed_person_variance) ||
+        (fixed_mean && b$population_mean != 0) ||
+        (fixed_sd && !isTRUE(all.equal(e$fixed_sigma^2, unname(b$person_variance), tolerance = 1e-12))))
+        stop("Use matching population mean and variance constraints without covariates.", call. = FALSE)
+}
+
+.mfrm_compare_testlet_pair <- function(fits, labels, warn_constraints, nested, cuts,
+                                       contrasts, facet, tolerance, se_type, level) {
+    local <- vapply(fits, inherits, logical(1), what = "mfrm_testlet")
+    if (length(fits) != 2L || sum(local) != 1L ||
+        !inherits(fits[[which(!local)]], "mfrm_fit") || !identical(fits[[which(!local)]]$method, "MML"))
+        stop("Supply one additive MML fit and one testlet fit. Use anova() for other testlet comparisons.", call. = FALSE)
+    if (!is.logical(warn_constraints) || length(warn_constraints) != 1L || is.na(warn_constraints))
+        stop("warn_constraints must be TRUE or FALSE.", call. = FALSE)
+    if (is.null(labels)) labels <- ifelse(local, "Testlet", "Additive")
+    if (!is.character(labels) || !is.null(dim(labels)) || length(labels) != 2L ||
+        anyNA(labels) || any(!nzchar(trimws(labels))) || anyDuplicated(labels))
+        stop("Supply two distinct nonempty model labels.", call. = FALSE)
+
+    a <- fits[[which(!local)]]
+    b <- fits[[which(local)]]
+    .mfrm_testlet_common_scale(a, b)
+    ic <- .testlet_compare_models(fits, labels, nested)
+    status <- lapply(fits, function(f)
+        if (inherits(f, "mfrm_testlet")) f$readiness else .mfrm_readiness(f))
+    ready <- vapply(status, function(s) isTRUE(s$ready), logical(1))
+    tab <- data.frame(Model = labels, Family = a$model, Method = "MML",
+                      Specification = ic$Specification, N = vapply(fits, stats::nobs, numeric(1)),
+                      ic[c("FreeParams", "LogLik", "AIC", "BIC")],
+                      Converged = vapply(fits, function(f) isTRUE(f$converged), logical(1)),
+                      Ready = ready, BICUnit = "persons", BIC_N = a$n_person)
+    ok <- all(ready & tab$Converged)
+    reason <- NULL
+    if (!ok) {
+        codes <- unique(unlist(lapply(status, `[[`, "reason_codes")))
+        reason <- paste(c("Calibration requires review", codes), collapse = " / ")
+    } else if (any(!is.finite(c(tab$AIC, tab$BIC)))) {
+        reason <- "One or more information criteria are unavailable."
+    }
+    if (!is.null(reason) && warn_constraints) warning(reason, call. = FALSE)
+    if (nested && warn_constraints)
+        warning("No ordinary chi-square test for adding a variance component at the zero boundary.", call. = FALSE)
+    tab$DeltaAIC <- if (is.null(reason)) tab$AIC - min(tab$AIC) else NA_real_
+    tab$DeltaBIC <- if (is.null(reason)) tab$BIC - min(tab$BIC) else NA_real_
+
+    scores <- lapply(fits, function(f) {
+        p <- f$person
+        if (inherits(f, "mfrm_testlet"))
+            data.frame(Person = as.character(p$Person), ObsCount = p$ObsCount, EAP = p$Estimate, SD = p$SD)
+        else
+            data.frame(Person = as.character(p$Person), ObsCount = p$ObsCount, EAP = p$EAP, SD = p$PosteriorSD)
+    })
+    x <- scores[[1L]]
+    y <- scores[[2L]]
+    if (anyNA(x$Person) || anyDuplicated(x$Person) || anyDuplicated(y$Person) ||
+        !setequal(x$Person, y$Person) || nrow(x) != a$n_person)
+        stop("Cannot match person scores uniquely by ID.", call. = FALSE)
+    y <- y[match(x$Person, y$Person), ]
+    use <- ok & is.finite(x$EAP) & is.finite(y$EAP)
+    persons <- data.frame(Person = x$Person, ObsCount = x$ObsCount, FirstEAP = x$EAP, SecondEAP = y$EAP,
+                          Change = ifelse(use, y$EAP - x$EAP, NA_real_),
+                          FirstSD = x$SD, SecondSD = y$SD, Comparable = use)
+    delta <- abs(persons$Change[use])
+    totals <- data.frame(Total = nrow(x), Comparable = sum(use), Unavailable = sum(!use))
+    overall <- data.frame(totals, MeanAbsChange = if (any(use)) mean(delta) else NA_real_,
+                          MaxAbsChange = if (any(use)) max(delta) else NA_real_,
+                          FirstMeanSD = if (any(use)) mean(x$SD[use]) else NA_real_,
+                          SecondMeanSD = if (any(use)) mean(y$SD[use]) else NA_real_)
+    classification <- NULL
+    if (!is.null(cuts)) {
+        persons$FirstCategory <- persons$SecondCategory <- NA_integer_
+        persons$FirstCategory[use] <- 1L + findInterval(x$EAP[use], cuts)
+        persons$SecondCategory[use] <- 1L + findInterval(y$EAP[use], cuts)
+        persons$DecisionChanged <- persons$FirstCategory != persons$SecondCategory
+        overall$Changed <- sum(persons$DecisionChanged[use])
+        classification <- do.call(rbind, lapply(seq_along(cuts), function(i) {
+            before <- persons$FirstCategory[use] > i
+            after <- persons$SecondCategory[use] > i
+            data.frame(Label = names(cuts)[i] %||% as.character(cuts[i]), CutScore = unname(cuts[i]),
+                       totals, Up = sum(!before & after), Down = sum(before & !after),
+                       Changed = sum(before != after), StableBelow = sum(!before & !after),
+                       StableAbove = sum(before & after))
+        }))
+    }
+
+    facets <- merge(fits[[1L]]$facets[c("Facet", "Level", "Estimate")],
+                    fits[[2L]]$facets[c("Facet", "Level", "Estimate")],
+                    by = c("Facet", "Level"), all = TRUE, sort = FALSE, suffixes = c("First", "Second"))
+    if (anyDuplicated(facets[c("Facet", "Level")]) ||
+        any(vapply(fits, function(f) nrow(f$facets) != nrow(facets), logical(1))))
+        stop("Cannot match levels uniquely within each facet.", call. = FALSE)
+    names(facets)[3:4] <- c("FirstEstimate", "SecondEstimate")
+    facets$Change <- if (ok) facets$SecondEstimate - facets$FirstEstimate else NA_real_
+
+    paired <- NULL
+    if (!is.null(contrasts)) {
+        estimates <- lapply(fits, function(f)
+            mfrm_contrasts(f, contrasts, facet, level = level, se_type = se_type,
+                           tolerance = tolerance)$estimates)
+        common <- c("Facet", "Contrast", "Level", "Interval", "Unit", "IntervalScope",
+                    if (!is.null(tolerance)) c("ToleranceLower", "ToleranceUpper"))
+        fields <- c("Estimate", "SE", "Lower", "Upper", "Status",
+                    if (!is.null(tolerance)) c("Decision", "DecisionReason"))
+        paired <- data.frame(estimates[[1L]][common],
+            stats::setNames(estimates[[1L]][fields], paste0("First", fields)),
+            stats::setNames(estimates[[2L]][fields], paste0("Second", fields)))
+        paired$Change <- if (ok) paired$SecondEstimate - paired$FirstEstimate else NA_real_
+        if (!is.null(tolerance)) {
+            available <- ok & paired$FirstStatus == "provided" & paired$SecondStatus == "provided"
+            paired$DecisionChanged <- ifelse(available, paired$FirstDecision != paired$SecondDecision, NA)
+        }
+    }
+    basis <- list(ic_comparable = is.null(reason), ic_reason = reason,
+                  lrt_status = ic$LRTBasis[2L], direction = paste(labels[2L], "minus", labels[1L]))
+    structure(list(table = tab, lrt = NULL, comparison_basis = basis, persons = persons,
+                   score_summary = overall, classification = classification,
+                   facets = facets, contrasts = paired), class = "mfrm_comparison")
+}

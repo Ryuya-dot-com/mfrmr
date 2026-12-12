@@ -136,8 +136,11 @@ test_that("residual PCA reports a structural boundary in the plot", {
   diagnostic <- diagnose_mfrm(fit, residual_pca = "facet")
   expect_false(diagnostic$readiness$ready)
   expect_null(diagnostic$residual_pca_by_facet$Criterion$error)
-  p <- plot(diagnostic, type = "residual_pca", facet = "Criterion")
-  expect_match(p$labels$subtitle, "structural_likelihood_boundary", fixed = TRUE)
+  expect_message(p <- plot(diagnostic, type = "residual_pca", facet = "Criterion"),
+                 "structural_likelihood_boundary")
+  expect_null(p$labels$subtitle)
+  expect_null(p$labels$caption)
+  expect_true(any(grepl("structural_likelihood_boundary", attr(p, "mfrm_notes"))))
 })
 
 test_that("a facet level named Person retains its residual-matrix label", {

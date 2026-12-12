@@ -1,5 +1,28 @@
 # mfrmr roadmap
 
+## Version 0.4.2 in development
+
+Review missing scores and unfilled assignments by facet level with
+[the data summary](man/describe_mfrm_data.Rd). Inspect score spread and
+residual patterns within each rater and criterion in
+[the diagnostic summary](man/diagnose_mfrm.Rd). These checks describe the
+available data. They cannot identify why ratings are missing or how many
+distinct abilities the rubric measures.
+
+For additive MML RSM and PCM fits, compare the first residual eigenvalue
+with simulated refits on the retained rows using `diagnose_mfrm()`.
+Compare same-rater and different-rater residual correlations on the same
+performances with the same refits. Review the contributions and shared ratings before interpreting
+a contrast. For a shared impression across criteria, use
+[the model comparison](man/compare_mfrm.Rd) to examine how accounting
+for this dependence changes person scores and rater contrasts on the
+same performances. Use [paired classification probabilities](man/classification_table.Rd)
+to estimate the benefits and risks of assigning an additional judge
+at a given initial score under conditional independence.
+
+Multidimensional GMFRM and joint response and missingness
+models for nonignorable missing data are planned for research from 0.5.0 onward.
+
 ## Version 0.4.1
 
 For an ordinary JML rating scale or partial credit model, `mfrm_contrasts()`
@@ -66,9 +89,13 @@ elements with the original ratings and the scoring assignment.
 
 1. **Distinguish rater discrimination from local variance in GMFRM.** Determine whether slope estimates and within-performance testlet variance can be separated under realistic rater assignments before offering slope-based comparisons under local dependence.
 2. **Paired speaking and interactional competence.** For the same number of ratings, which tells us more about a learner's performance with a new partner: a second judge scoring the same conversation, or a second conversation with another partner? This question can be studied with unit slopes. If the intended score describes the pair, their jointly achieved performance matters in its own right. Unlike `fit_mfrm_testlet()`, which integrates blocks within each person independently, modelling a session effect shared by both speakers requires linking different examinees' scores.
-3. **Joint estimation of rubric domains (0.5.0 or later).** Start with two prespecified domains and ask whether their scores add information beyond the total and whether they can be distinguished for a person rated by the same panel. [Haberman, 2008](https://doi.org/10.3102/1076998607302636)
 
-Other planned work addresses model choice, new-rater uncertainty and field applications.
+### Research planned for 0.5.0 or later
+
+- **Multidimensional GMFRM.** Start with two prespecified domains and ask whether their scores add information beyond the total and whether they can be distinguished for a person rated by the same panel. [Haberman, 2008](https://doi.org/10.3102/1076998607302636)
+- **Joint modeling of responses and nonignorable missingness (MNAR).** Separate unassigned cells from planned ratings that are missing. Evaluate which assumptions identify the response and missingness processes and how sensitive estimates and intervals are to those assumptions.
+
+### Other planned work on model choice, new-rater uncertainty and field applications
 
 - **Choosing a step, testlet, and slope structure.** Decide when shared steps, criterion-specific steps, nested testlet effects, or discrimination on one facet improve prediction, interval coverage, or a cut-score decision, using held-out ratings, new examinees, decision error and interval availability. A methods guide is the intended result.
 - **Projecting uncalibrated new raters.** Extend known-panel planning with a first-order severity-variance projection for newly sampled uncalibrated raters before evaluating crossed random-effects predictions. Assignment search for ratings not yet collected belongs to the separate `mfrmplanr` project.

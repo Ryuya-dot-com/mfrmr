@@ -65,7 +65,7 @@ fit_mfrm(
 An object of class \code{"mfrm_fit"} containing:
 \itemize{
   \item \code{person}: \code{data.frame} of person ability estimates (\code{Estimate}, \code{ModelSE}, \code{RealSE}, \code{WLE}, \code{WLE_SE}, \code{WLEStatus}, \code{FairM}, \code{FairZ}, \code{InfitMnSq}, \code{OutfitMnSq}, \code{ExtremeFlag}).
-  \item \code{facets}: \code{data.frame} of non-person facet location estimates, \code{ModelSE}, \code{RealSE}, \code{SandwichSE}, \code{FairM}, and fit statistics.
+  \item \code{facets}: \code{data.frame} of non-person facet location estimates, \code{ModelSE}, \code{RealSE}, \code{SandwichSE}, \code{FairM}, and fit statistics. A fixed location can have zero model SE in this calibration table because it has no free parameter. To report estimated uncertainty, use \code{\link{tidy}} or \code{\link{diagnose_mfrm}}. Both mark fixed locations and return missing estimated SEs. Uncertainty in an externally supplied anchor is outside this conditional calibration.
   \item \code{steps}: Andrich step estimates and model-based standard errors.
 For ordinary JML, a free step's \code{ModelSE} is the square root of the
 corresponding diagonal of \code{vcov(fit, component = "steps")}. The default
@@ -73,8 +73,22 @@ Wald interval uses this SE and respects the within-ladder constraints.
 Without a custom step map, \code{TransitionSE} retains the single-transition
 information approximation previously reported as \code{ModelSE}.
   \item \code{slopes}: \code{data.frame} of GPCM discrimination estimates (\code{Estimate}, \code{LogEstimate}, \code{ModelSE}, \code{SandwichSE}) when \code{model = "GPCM"}.
+  \item \code{local_bias}: when \code{bias_facets} is specified, cell shifts with facet and element labels, target direction, individual unadjusted 95\% t intervals, active row counts, weighted score bounds, signed endpoint corrections, category use and inference reasons. See \code{\link{estimate_bias}} for the finite-solution and weight rules.
   \item \code{population}, \code{connectivity}, \code{summary}: latent distribution summary, connectivity audit, and model fit indices (\code{loglik}, \code{aic}, \code{bic}).
 }
+For ordinary unpenalized RSM and PCM JML, \code{fit$summary} and
+\code{summary(fit)$overview} report three counts of rating rows:
+\code{N} after input filtering, \code{CalibrationRows} in the joint
+likelihood, and \code{FitDiagnosticRows} in the plug-in Infit/Outfit
+calculations. Each positive-weight row counts once. A free person with
+an extreme total contributes no calibration rows, even when a finite
+extreme score is reported. A person at a supplied fixed ability contributes
+their ratings. A row can enter calibration and have too little predicted
+score variance for fit diagnostics. The element tables' \code{ObsCount}
+is a diagnostic weight total.
+For older compatible fits, \code{summary(fit)} reconstructs the counts
+where possible. The diagnostic row count is unavailable for older fits
+with non-unit weights.
 Supports \code{summary()}, \code{plot()}, \code{predict()}, \code{coef()}, \code{vcov()}, \code{confint()}, \code{anova()}, \code{logLik()}, \code{AIC()}, \code{BIC()}, \code{fitted()}, and \code{residuals()}.
 
 For RSM or PCM MML with a fixed person distribution, calibration emits a
@@ -118,6 +132,21 @@ and optimizer settings (such as \code{quad_points}, \code{mml_integration}, or
 \code{maxit}). Passing a \code{spec} or \code{control} entry directly via
 \code{...} is accepted as an interactive shorthand; do not supply the same
 setting in two places.
+
+For unpenalized GMFRM JML, model SEs for structural parameters (facet
+locations, steps and discrimination) include uncertainty from the fitted
+abilities. A singular joint information matrix withholds this covariance.
+Person scoring SEs condition on the fitted calibration. Earlier saved
+GMFRM JML fits retain their original SEs. Refit the ratings for joint SEs.
+The fit summary labels the structural covariance used by new GMFRM JML fits.
+Short panels can still give Wald intervals with below-nominal coverage.
+When a log-discrimination SE exceeds 3 and all other checks pass,
+\code{confint()} and \code{tidy()} show structural Wald limits for review.
+The fit retains \code{review_required} status. If the solver fails to
+converge or the joint information is singular, treat the numerical
+coordinates as optimizer endpoints. The warning class is
+\code{mfrm_interval_warning}. Inspect \code{summary(fit)$readiness}
+and the overlap of the rating assignments.
 
 Standard-error columns serve distinct purposes: \code{ModelSE} is the
 model-based inverse-information SE under conditional independence (and for MML
@@ -259,10 +288,48 @@ Uto, M., and Ueno, M. (2020). A generalized many-facet Rasch model and its
 Bayesian estimation using Hamiltonian Monte Carlo. \emph{Behaviormetrika, 47},
 469--496. \doi{10.1007/s41237-020-00115-7}.
 }
+\section{Item response models without raters}{
+For one independent response per person and item, set \code{facets = "Item"}
+with the actual item column name. Keep the person identifier separate.
+Several ratings of one response require a design accounting for the raters.
+\itemize{
+  \item Use \code{model = "RSM"} for the binary Rasch model or for a
+  shared rating scale with more categories.
+  \item For a partial credit model use \code{model = "PCM"} and
+  \code{step_facet = "Item"}. Add the item location to a centered step
+  to obtain the adjacent-category threshold.
+  \item For item-specific discrimination, use \code{model = "GPCM"},
+  \code{method = "MML"}, and set both \code{slope_facet} and
+  \code{step_facet} to \code{"Item"}. With binary scores this gives a
+  two-parameter logistic model (2PL). For a standard normal ability
+  distribution with free item locations and slopes, also specify
+  \code{population_sd = 1} and
+  \code{spec = list(noncenter_facet = "Item",
+  gpcm_mml_identification = "unconstrained_slopes")}.
+}
+An item location is a difficulty by default. Match the estimation method,
+origin, unit and person scoring rule before comparing calibrations.
+Low discrimination can make item difficulty intervals unreliable in small
+samples. Examine the fitted slopes, uncertainty and readiness. See the
+item-only examples in \code{vignette("mfrmr-workflow", package = "mfrmr")}.
+}
+
 \seealso{
 \code{\link{mfrm_analysis}}, \code{\link{check_mfrm_connectivity}}, \code{\link{diagnose_mfrm}}, \code{\link{estimate_bias}}, \code{\link{analyze_dff}}, \code{\link{plot.mfrm_fit}}, \code{\link{convert_mfrm_metric}}
 }
 \examples{
+# Binary Rasch calibration from one response per person and item
+set.seed(42)
+items <- paste0("I", 1:8)
+responses <- expand.grid(Person = 1:400, Item = items, stringsAsFactors = FALSE)
+theta <- rnorm(400)
+difficulty <- seq(-1.4, 1.4, length.out = 8)
+eta <- theta[responses$Person] - difficulty[match(responses$Item, items)]
+responses$Score <- rbinom(nrow(responses), 1, plogis(eta))
+rasch <- fit_mfrm(responses, "Person", "Item", "Score",
+                  model = "RSM", method = "CML", rating_min = 0, rating_max = 1)
+rasch$facets[, c("Level", "Estimate", "ModelSE")]
+
 # Two externally calibrated scripts (illustrative logit values)
 papers <- load_mfrmr_data("example_core")
 benchmarks <- data.frame(Facet = "Person", Level = c("P001", "P002"),

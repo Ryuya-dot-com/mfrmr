@@ -27,7 +27,15 @@
 Pass \code{person_display = "stars", persons_per_star = 3, yardstick = 2} for
 two rows per logit. The right-hand Fair average ruler accepts a \code{reference_plan}.
 See \code{\link{plot.mfrm_fit}} for its reference conditions and bin boundaries.
-\item \code{"raters"}: Rater severity vs \verb{Infit MnSq} diagnostic map with 95\% \verb{Real SE} intervals.
+\item \code{"raters"}: Rater measures against Infit (default), Outfit or both.
+After diagnosis the default shows the workflow's Infit and severity flags.
+Choose \code{fit_statistic = "outfit"} or \code{"both"} for statistic-specific
+screens using the stored calculation method, MnSq bounds and ZSTD limit,
+unless overridden. A joint flag requires MnSq outside the bounds and
+absolute ZSTD at least as large as the limit. This selection does not
+change the workflow's rater table. With \code{fit_method = "both"} on MML
+fits the symbols distinguish the two calculation methods. See
+\code{\link{plot.mfrm_fit}} for missing values and interval bars.
 \item \code{"fit_sensitivity"}: Flagged-element counts across the primary and comparison ranges.
 Set \code{reference_bands} for custom limits or \code{half_widths} for the symmetric MnSq and ZSTD curve. See \code{\link{plot.mfrm_fit}}.
 \item \code{"cut_sensitivity"}: Candidate pass rate (\code{Fair(M) >= Cut}) and 90\% borderline examinee counts (\code{ModelSE} vs \code{RealSE}) across candidate \code{Fair(M)} cutoffs.
@@ -36,12 +44,15 @@ Set \code{reference_bands} for custom limits or \code{half_widths} for the symme
 \item \code{"dstudy_frontier"}: Best point projection achievable at or below each evaluated rating count, with separate G and Phi targets.
 \item \code{"gstudy"}: Observed-plan coefficients by subscore and for the weighted composite.
 \item \code{"persons"}: Person logit ability vs rubric-scale \code{Fair(M)} with 95\% \verb{Real SE} intervals and cut-score lines.
-\item \code{"person_fit"}: Person \verb{Infit MnSq} vs \verb{Outfit MnSq} scatter with \code{ZSTD} screening contours.
+\item \code{"person_fit"}: Person Outfit against the reported person-fit index
+(\eqn{l_z^*} or \eqn{l_z}).
 \item \code{"residual_qq"}: Normal Q-Q plot of standardized Pearson observation residuals.
 \item \code{"slopes"}: Forest plot of GPCM discrimination slopes (\code{model = "GPCM"}).
 \item \code{"drift"}: Dynamic Markov rater severity trajectories across rating waves (\code{occasion}).
 \item \code{"qc"}: Four-panel model quality-control summary.
 \item \code{"dashboard"}: Four-panel workflow overview combining \code{"wright"}, \code{"raters"}, \code{"steps"}, and \code{"dstudy"} (or \code{"persons"}).
+The rater panel accepts the same \code{fit_statistic}, \code{fit_method},
+\code{mnsq_range}, \code{zstd_limit} and \code{reference_bands} options.
 }}
 
 \item{palette}{Color palette: \code{"okabe_ito"} (default), \code{"viridis"}, or \code{"monochrome"}
@@ -55,7 +66,7 @@ if \code{FALSE}, returns the \code{ggplot} (or dashboard) without drawing.}
 \item{...}{Additional arguments passed to underlying \code{\link[graphics:plot]{graphics::plot()}} methods.}
 
 \item{interactive}{Return an optional Plotly widget for Wright maps, category curves, raters, pathways and fit sensitivity.}
-\item{show_notes}{Logical; if \code{TRUE}, renders \code{attr(p, "mfrm_notes")} directly as a figure caption.}
+\item{show_notes}{Logical; if \code{TRUE}, displays \code{attr(p, "mfrm_notes")} as a caption on each plot or below a Plotly widget.}
 \item{newdata}{For Wright maps, one calibrated context for adjacent-category crossings. For \code{type = "category_curves"} or \code{"steps"}, a data frame with
 all model facet columns and one row per rating context. With GPCM, the
 default is the first retained context. Predictions span ability -4 to 4.}
@@ -69,8 +80,9 @@ a \code{tidymfrm_dashboard} named list of four \code{ggplot} panels.
 Produces clean, publication-ready, color-vision-safe \code{ggplot2} figures from a
 \code{\link[=tidymfrm]{mfrm_analysis()}} workflow object. Every multi-group aesthetic pairs \code{colour}
 (\code{"okabe_ito"}, \code{"viridis"}, or \code{"monochrome"}) with distinct point \code{shape}
-and \code{linetype} encodings. By default, plot titles and footnotes are omitted
-from the canvas and stored in \code{attr(p, "mfrm_notes")}.
+and \code{linetype} encodings. Plots omit titles, subtitles and captions by default.
+Use \code{draw = FALSE} to edit a static plot before printing it.
+Interpretation notes remain available in \code{attr(p, "mfrm_notes")}.
 }
 \examples{
 # Saved JML calibration of example_core; see fit_mfrm() for estimation.
@@ -81,6 +93,8 @@ wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
   step_mfrm_diagnose()
 p_wright <- plot(wf, type = "wright", palette = "okabe_ito", draw = FALSE)
 p_vir <- plot(wf, type = "raters", palette = "viridis", draw = FALSE)
+p_both <- plot(wf, type = "raters", fit_statistic = "both", draw = FALSE)
 p_mono <- plot(wf, type = "steps", palette = "monochrome", draw = FALSE)
 attr(p_wright, "mfrm_notes")
+p_wright + ggplot2::labs(title = "Writing assessment", caption = "First session")
 }

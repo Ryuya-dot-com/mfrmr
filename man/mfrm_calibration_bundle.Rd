@@ -8,7 +8,7 @@
 \usage{
 mfrm_calibration_bundle(fit, version)
 
-score_mfrm_bundle(bundle, newdata)
+score_mfrm_bundle(bundle, newdata, leave_one_out = NULL, cut_scores = NULL)
 \method{predict}{mfrm_calibration_bundle}(object, newdata, type = "wle", ...)
 }
 \arguments{
@@ -24,6 +24,10 @@ for example \code{"writing-2026-v1"}. Use a new label when recalibrating.}
 
 \item{newdata}{Nonempty long-format data frame with the original person,
 facet, score and any designated weight column.}
+\item{leave_one_out}{Optional name of a calibrated facet, such as \code{"Item"}
+or \code{"Rater"}. Omit each observed level in turn and rescore affected people.}
+\item{cut_scores}{Optional strictly increasing finite WLE cut points in logits.
+Category 1 is below the first cut. Equality enters the higher category.}
 }
 \value{
 \code{predict(bundle, newdata)} returns the score table from \code{score_mfrm_bundle()}.
@@ -32,6 +36,16 @@ calibration label, SHA-256, specification, actual solver controls, manifest and 
 parameters. \code{score_mfrm_bundle()} checks bundle integrity and returns
 \code{scores} (Person, Estimate, SE and Status), \code{manifest} (a named character
 vector) and \code{row_events} keyed to one-based incoming row numbers.
+With \code{cut_scores}, \code{scores$Category} uses unrounded converged estimates.
+With \code{leave_one_out}, \code{influence} compares each exposed person's WLE
+and conditional SE before and after removing all retained rows for a level.
+\code{Change} is the reduced estimate minus the original. When cuts are supplied,
+\code{DecisionChanged} compares ordered categories. If either score is unavailable
+the comparison is missing. \code{influence_summary} counts affected, comparable
+and unavailable people by omitted level. Absolute changes and movement
+counts use comparable pairs. A person can contribute to multiple levels.
+These are sensitivity checks with the original calibration held fixed.
+A change alone does not establish a scoring error or justify exclusion.
 Pass this result to \code{\link[=render_mfrm_report]{render_mfrm_report()}} for Markdown, HTML or Word.
 }
 \description{
@@ -77,6 +91,8 @@ path <- tempfile(fileext = ".rds")
 saveRDS(bundle, path)
 batch <- score_mfrm_bundle(readRDS(path), ratings[incoming, ])
 batch$scores
-render_mfrm_report(batch)
+review <- score_mfrm_bundle(bundle, ratings[incoming, ], leave_one_out = "Rater", cut_scores = 0)
+review$influence_summary
+render_mfrm_report(review)
 unlink(path)
 }

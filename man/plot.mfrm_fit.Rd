@@ -9,7 +9,7 @@
 \alias{plot.mfrm_multivariate_d_study}
 \title{Color-Vision-Safe ggplot2 Visualizations for Many-Facet Models and Diagnostics}
 \description{
-Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise \code{RajuSA-Welch} bias tables, DFF screens, test information curves, and rater drift trajectories. Every multi-group aesthetic pairs color (\code{"okabe_ito"}, \code{"viridis"}, or strict \code{R == G == B} \code{"monochrome"}) with distinct point \code{shape} and \code{linetype} encodings. Canvas titles and footnotes are omitted by default and stored in \code{attr(p, "mfrm_notes")}.
+Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise \code{RajuSA-Welch} bias tables, DFF screens, test information curves, and rater drift trajectories. Every multi-group aesthetic pairs color (\code{"okabe_ito"}, \code{"viridis"}, or strict \code{R == G == B} \code{"monochrome"}) with distinct point \code{shape} and \code{linetype} encodings. Plots omit titles, subtitles and captions by default. Interpretation notes remain available in \code{attr(p, "mfrm_notes")}.
 }
 \usage{
 \method{plot}{mfrm_bias}(
@@ -46,7 +46,7 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
   show_notes = FALSE)
 
 \method{plot}{mfrm_information}(
-  x, type = c("information", "ccc"),
+  x, type = c("information", "ccc", "level_information"),
   palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...,
   show_notes = FALSE)
 
@@ -56,10 +56,10 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
 }
 \arguments{
   \item{interactive}{For fits, return a Plotly widget for Wright maps, category curves, raters, pathways or fit sensitivity. Requires the optional plotly package. The widget includes the plot notes.}
-  \item{show_notes}{Logical; if \code{TRUE}, renders the diagnostic and interpretation notes stored in \code{attr(p, "mfrm_notes")} directly as a figure caption.}
-  \item{fit_statistic}{Horizontal mean-square statistic for a pathway plot. Use \code{"both"} for separate Infit and Outfit panels on the same scale.}
+  \item{show_notes}{Logical; if \code{TRUE}, displays \code{attr(p, "mfrm_notes")} as a caption or below a Plotly widget.}
+  \item{fit_statistic}{Horizontal mean-square statistic for pathway and rater plots. Use \code{"both"} for separate Infit and Outfit panels on the same scale.}
   \item{x}{An \pkg{mfrmr} model, diagnostic, bias, DFF, information, drift, G/D-Study object.}
-  \item{type}{Character string selecting the visualization panel: for diagnostic objects, \code{"pathway"}, \code{"residual_pca"} (first residual contrast), or \code{"fit_sensitivity"}; for fitted models, \code{"wright"}, \code{"pathway"}, \code{"steps"}, \code{"category_curves"}, \code{"persons"}, \code{"raters"}, \code{"person_fit"}, \code{"residual_qq"}, \code{"slopes"} (GPCM), \code{"qc"}, \code{"fit_sensitivity"} (flagged counts across MnSq ranges), or \code{"cut_sensitivity"} (pass rate and 90\% borderline counts across candidate \code{Fair(M)} cutoffs); for G-Studies, \code{"dstudy"} or \code{"variance"} (\code{NULL} chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, \code{"forest"} or \code{"pairwise"}; for information, \code{"information"} or \code{"ccc"}; for drift, \code{"trajectory"} or \code{"contrasts"}.}
+  \item{type}{Character string selecting the visualization panel: for diagnostic objects, \code{"pathway"}, \code{"residual_pca"} (first residual contrast), or \code{"fit_sensitivity"}; for fitted models, \code{"wright"}, \code{"pathway"}, \code{"steps"}, \code{"category_curves"}, \code{"persons"}, \code{"raters"}, \code{"person_fit"}, \code{"residual_qq"}, \code{"slopes"} (GPCM), \code{"qc"}, \code{"fit_sensitivity"} (flagged counts across MnSq ranges), or \code{"cut_sensitivity"} (pass rate and 90\% borderline counts across candidate \code{Fair(M)} cutoffs); for G-Studies, \code{"dstudy"} or \code{"variance"} (\code{NULL} chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, \code{"forest"} or \code{"pairwise"}; for information, \code{"information"}, \code{"level_information"} or \code{"ccc"}; for drift, \code{"trajectory"} or \code{"contrasts"}.}
   \item{top_n}{Maximum number of ranked bias cells or DFF elements to display.}
   \item{palette}{Color-vision-safe palette: \code{"okabe_ito"} (default), \code{"viridis"}, or strict \code{"monochrome"} grayscale.}
   \item{base_size}{Base font size in points (default \code{11}).}
@@ -70,6 +70,47 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
 A \code{ggplot} object or, for fits with \code{interactive = TRUE}, a Plotly widget with diagnostic and scale notes attached in \code{attr(p, "mfrm_notes")}.
 }
 \details{
+To customize a static plot, add \code{ggplot2::labs()} and
+\code{ggplot2::theme()} to the returned object. If colour, shape and
+linetype encode the same variable, give them the same title in
+\code{labs()} to keep a single legend. Use \code{NULL} for each mapped
+title to keep the keys without a heading. For an interactive figure,
+convert the edited plot with \code{plotly::ggplotly()} or modify the
+widget returned by \code{interactive = TRUE} with \code{plotly::layout()}.
+The axis labels, keys and data labels are independent of \code{show_notes}.
+
+For \code{"raters"} and \code{"pathway"}, a point requires a finite
+measure and the selected mean square. With \code{fit_statistic = "both"},
+each statistic uses its own available rows. If only one has data, the
+other panel remains empty. The plotted rows in \code{p$data} carry the
+matching \code{FitMnSq} and \code{FitZSTD}. Missing ZSTD does not remove
+a finite point. If an explicit joint screen is requested, an outside
+MnSq with unavailable ZSTD has a separate status. With
+\code{fit_method = "both"} on an MML fit, the symbols identify the
+methods and a segment connects each available pair. Error bars use
+the plug-in Real SE when available, including on posterior plots.
+Fixed measures have no estimated interval. Review the notes when the
+fit is not ready for screening.
+
+For diagnostic objects, \code{type = "residual_pca"} displays first-component
+loadings. With a usable simulation reference from \code{\link{diagnose_mfrm}},
+the notes give the observed eigenvalue, the upper 95\% reference limit,
+and the number of usable refits out of all attempts.
+
+Pass \code{by} to \code{\link{compute_information}} for a
+\code{"level_information"} panel per item, rater or other facet level.
+With \code{by}, \code{"ccc"} plots the corresponding category probabilities
+at calibrated locations. Without it, \code{"ccc"} plots reference curves
+for each set of steps at zero facet locations.
+
+Bias forests show individual, unadjusted 95\% intervals. Local cells use their
+reported t degrees of freedom, pairwise contrasts use the selected Welch df,
+and joint interactions use a normal Wald interval. The screening legend uses
+the selected p-value adjustment. A finite point can have an unavailable
+interval. The notes give the direction of a positive target measure.
+A message reports omitted estimates or unavailable inference. If there
+are no points to draw, the plot is empty and the notes explain why.
+
 The Wright map shows finite person ability estimates, including shrinkage when
 EAP scoring is used. The histogram and optional \code{person_display = "density"}
 extend left from zero. In \code{person_display = "stars"}, each asterisk represents
@@ -133,6 +174,14 @@ Unready fits contribute no evaluable elements. To display the symmetric
 curve comparing one MnSq and the joint MnSq and ZSTD rule, supply
 \code{half_widths} or \code{zstd_limit}.
 
+The \code{"persons"} plot retains finite ability and Fair(M) pairs.
+A missing or nonfinite Infit is labelled as unavailable, separately from
+the bands at or below and above 1.30. A point without a usable Real SE
+has no interval bar. In \code{"qc"}, facet Infit and person Outfit use
+separate sets of finite values. The person panel requires finite ability
+and Outfit, regardless of Infit. Empty panels retain their positions.
+Check \code{attr(p, "mfrm_notes")} for the numbers plotted.
+
 The \code{"person_fit"} panel plots Outfit against the reported person-fit
 index from \code{compute_person_fit_indices()}: conditional \eqn{l_z^*}
 when available, otherwise \eqn{l_z}. Its two-sided flags agree with
@@ -155,8 +204,12 @@ saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
 fit <- saved$fit
 p1 <- plot(fit, type = "wright", palette = "okabe_ito")
 p2 <- plot(fit, type = "category_curves", palette = "viridis")
+p2 + ggplot2::labs(colour = "Score", shape = "Score", linetype = "Score")
 p3 <- plot(fit, type = "residual_qq", palette = "monochrome")
 attr(p1, "mfrm_notes")
+p1 + ggplot2::labs(title = "Writing assessment", subtitle = "First session",
+                   caption = "All raters") + ggplot2::theme(legend.position = "bottom")
+plot(fit, type = "wright", show_notes = TRUE)
 ruler <- plot(fit, type = "wright", person_display = "stars", yardstick = 2)
 attr(ruler, "mfrm_fair_average")
 plot(fit, type = "wright", newdata = data.frame(Rater = "R04", Criterion = "Content"))

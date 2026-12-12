@@ -6,7 +6,8 @@
 \usage{
 mfrm_change_design(data, target, reference, occasion, occasions,
                    group = NULL, difference = NULL, reference_by_occasion = FALSE)
-mfrm_change_estimates(fit, design, level = 0.95, tolerance = NULL)
+mfrm_change_estimates(fit, design, level = 0.95, tolerance = NULL,
+                      p_adjust = NULL)
 }
 \arguments{
 \item{data}{Roster or rating data frame. Use one criterion at a time when criteria are calibrated separately.}
@@ -19,9 +20,19 @@ mfrm_change_estimates(fit, design, level = 0.95, tolerance = NULL)
 \item{design}{The planned definition from \code{mfrm_change_design}.}
 \item{tolerance}{Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.}
 \item{level}{Marginal Wald interval confidence level.}
+\item{p_adjust}{Optional method from \code{\link[stats]{p.adjust}}, for example
+\code{"holm"}, for two-sided Wald tests of zero change. The default omits tests.}
 }
 \value{The design contains the original data with \code{ChangeReference} and \code{ChangeTarget} columns, a target/occasion/level key, the named contrast weight vectors, and the column and direction settings. The estimates table gives the contrast, estimate, SE, limits, confidence level and status. It retains a row with \code{unobserved_contrast_level} for any comparison missing a required fitted level.}
-\details{The Note column explains withheld intervals. With a tolerance, an interval wholly inside the closed band supports equivalence, an interval strictly above or below prompts directional review, and all other rows remain on hold. Intervals are pointwise; selecting among several contrasts requires accounting for multiple comparisons.
+\details{The Note column explains withheld intervals. Only comparisons marked \code{provided} support tolerance decisions or tests of zero change. With a tolerance, an eligible interval wholly inside the closed band supports equivalence, an interval strictly above or below prompts directional review, and all other rows remain on hold. Intervals are pointwise; selecting among several contrasts requires accounting for multiple comparisons.
+With \code{p_adjust}, the table adds \code{pValue}, \code{pAdj},
+\code{Adjustment} and \code{FamilySize}. The family includes every planned
+individual change or, for a grouped design, every planned group change.
+Missing comparisons count toward family size and have missing p-values.
+The overall mean and the between-group difference are outside this family.
+The adjustment leaves pointwise intervals and tolerance decisions unchanged.
+A large adjusted p-value alone does not establish equivalence.
+
 All changes are follow-up minus baseline on the fitted facet scale. With the usual negative facet sign, positive rater change means more severe. Without groups the targets are each individual's change and their equally weighted mean. With groups the targets are each group mean, their equally weighted mean (even for groups of different sizes), and the optional difference. Each target ID receives equal weight within its group regardless of rating counts. The numerical labels use escaped IDs so that punctuation cannot merge distinct target-occasion combinations.
 The helper delegates uncertainty and finite-solution checks to \code{\link{mfrm_contrasts}}; the two occasions are estimated jointly. The linking assumption, score support, and interval coverage each require separate consideration. For the full covariance of available contrasts pass their named weights to \code{mfrm_contrasts}.}
 \examples{
@@ -32,5 +43,5 @@ plan$contrasts
 plan$data$rating <- rep(c(0, 1, 2, 1, 2, 0, 1, 1), 2)
 fit <- fit_mfrm(plan$data, "ChangeReference", "ChangeTarget", "rating",
                 method = "JML", model = "RSM", rating_min = 0, rating_max = 2)
-mfrm_change_estimates(fit, plan, tolerance = .30)
+mfrm_change_estimates(fit, plan, tolerance = .30, p_adjust = "holm")
 }

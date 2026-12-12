@@ -6,6 +6,11 @@
   active
 }
 
+.mfrm_jml_calibration_rows <- function(fit) {
+  enc <- fit$encoding
+  enc$weight > 0 & .mfrm_jml_informative_persons(fit)[enc$person0 + 1L]
+}
+
 .mfrm_ordinary_jml <- function(fit) {
   identical(fit$method, "JML") && fit$model %in% c("RSM", "PCM") &&
     !any(c(fit$control$facet_l2_pen, fit$control$slope_l2_pen) > 0)
@@ -70,7 +75,7 @@
     return(result)
   }
   if (!lay$n_xi) return(result)
-  rows <- which(enc$weight > 0 & .mfrm_jml_informative_persons(fit)[enc$person0 + 1L])
+  rows <- which(.mfrm_jml_calibration_rows(fit))
   if (!length(rows)) {
     result$status <- "no_identifying_ratings"
     result$flat <- diag(lay$n_xi)
@@ -215,7 +220,7 @@
   if (length(audit$units)) flat <- flat / audit$units
   Z <- qr.Q(qr(flat), complete = TRUE)[, seq_len(lay$n_xi) > ncol(flat), drop = FALSE]
   if (!ncol(Z)) return(NULL)
-  rows <- which(enc$weight > 0 & .mfrm_jml_informative_persons(fit)[enc$person0 + 1L])
+  rows <- which(.mfrm_jml_calibration_rows(fit))
   p <- stats::predict(fit, type = "probs")[rows, , drop = FALSE]
   if (any(!is.finite(p)) || any(abs(rowSums(p) - 1) > 1e-8)) return(NULL)
   person <- enc$person0[rows]

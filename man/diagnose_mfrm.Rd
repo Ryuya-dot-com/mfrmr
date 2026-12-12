@@ -1,5 +1,6 @@
 \name{diagnose_mfrm}
 \alias{diagnose_mfrm}
+\alias{summary.mfrm_diagnostics}
 \title{Compute Element Fit Diagnostics, Reliability, Separation, and Unexpected Cells}
 \description{
 Summarizes facet- and person-level measurement quality from a fitted Many-Facet model, including \code{Infit} and \code{Outfit} mean-square (\code{MnSq}) and standardized (\code{ZSTD}) fit statistics, \code{ModelSE}- vs \code{RealSE}-based separation, reliability, Strata, homogeneity chi-square tests, and standardized unexpected response cells (\code{|StdResidual| >= 2}).
@@ -10,12 +11,47 @@ diagnose_mfrm(
   residual_pca = c("none", "overall", "facet", "both"),
   pca_max_factors = 10L,
   mnsq_range = c(0.7, 1.3),
-  fit_method = c("auto", "posterior", "plugin"))
+  fit_method = c("auto", "posterior", "plugin"),
+  zstd_limit = 2, pca_reps = 0L, pca_seed = NULL,
+  rater_facet = NULL, criterion_facet = NULL, unit = NULL)
+
+\method{summary}{mfrm_diagnostics}(
+  object, digits = 3L, top_n = 10L, include_person = !is.null(reference),
+  mnsq_range = NULL, fit_method = NULL, ...,
+  rater_facet = NULL, criterion_facet = NULL, unit = NULL,
+  zstd_limit = NULL, reference = NULL)
 }
 \arguments{
   \item{fit}{A fitted model object returned by \code{\link{fit_mfrm}}.}
+  \item{object}{A result of \code{diagnose_mfrm()}.}
+  \item{digits}{Decimal places for the rounding comparison and ordinary
+  printed values. The screen always uses full precision.}
+  \item{top_n}{Maximum number of unexpected rating rows to show.}
+  \item{include_person}{Include person rows in the screen and counts.
+  Defaults to true when comparing a reference and false otherwise.}
+  \item{zstd_limit}{Positive absolute limit for each standardized fit statistic.
+  The default is 2. In \code{summary()}, a null limit, mean-square range
+  or fit method uses the setting stored in the diagnostic object.}
+  \item{reference}{Optional data frame of reported statistics. See Details
+  for the required columns.}
+  \item{rater_facet, criterion_facet}{Supply both facet names to include
+  rating patterns by rater and criterion. Specify these in
+  \code{diagnose_mfrm()} to include the paired residual gap in any
+  requested PCA simulations. Specifying them only in \code{summary()}
+  computes descriptive patterns without running simulations.}
+  \item{unit}{Optional retained column names that distinguish performances
+  within a person. For paired residuals, matching also uses all remaining
+  base facets. Supply the same performance identifiers for both raters.}
+  \item{...}{Reserved for additional summary arguments.}
   \item{residual_pca}{Optional residual principal-components mode (\code{"none"}, \code{"overall"}, \code{"facet"}, or \code{"both"}).}
   \item{pca_max_factors}{Maximum number of residual PCA factors extracted when \code{residual_pca != "none"}.}
+  \item{pca_reps}{Number of population simulations and refits for the first
+  residual eigenvalue. The default of zero skips the simulation. Positive
+  values select \code{residual_pca = "facet"} if the mode is omitted.
+  An explicit \code{"none"} is incompatible with positive values.}
+  \item{pca_seed}{Optional nonnegative integer seed for the simulations.
+  A supplied seed preserves the caller's random-number state. With
+  \code{NULL}, simulations advance the current random-number stream.}
   \item{mnsq_range}{Acceptable \code{MnSq} interval for \code{summary()$flagged_elements} (default \code{c(0.70, 1.30)}, matching \code{\link{step_mfrm_diagnose}} and \code{\link{plot.mfrm_fit}}; use \code{c(0.50, 1.50)} for wider general-purpose screening).}
   \item{fit_method}{Fit-statistic basis for element flagging: \code{"auto"} (posterior-integrated \code{PostInfitMnSq}/\code{PostOutfitMnSq} for \code{MML}, plug-in \code{InfitMnSq}/\code{OutfitMnSq} otherwise), \code{"posterior"}, or \code{"plugin"}. Both sets of columns are retained in \code{measures}. Under \code{MML}, report \code{PostInfitMnSq} (matching \code{TAM::msq.itemfit}) to account for ability uncertainty, or \code{InfitMnSq} when comparing directly against point-estimate JML/FACETS conventions.}
 }
@@ -23,7 +59,7 @@ diagnose_mfrm(
 An S3 diagnostic bundle of class \code{"mfrm_diagnostics"} containing \code{reliability} (per-facet \code{ModelReliability}, \code{RealReliability}, \code{ModelSeparation}, \code{RealSeparation}, \code{Strata}, and \code{HomogeneityChiSq}), \code{measures} (element-level \code{Estimate}, \code{ModelSE}, \code{RealSE}, \code{FairM}, plug-in \code{InfitMnSq}/\code{InfitZSTD}/\code{OutfitMnSq}/\code{OutfitZSTD}, and MML posterior-integrated \code{PostInfitMnSq}/\code{PostInfitZSTD}/\code{PostOutfitMnSq}/\code{PostOutfitZSTD}), and \code{unexpected} (flagged rating rows sorted by \code{|StdResidual|}).
 }
 \seealso{
-\code{\link{fit_mfrm}}, \code{\link{compute_person_fit_indices}}, \code{\link{fair_average_table}}, \code{\link{plot.mfrm_fit}}
+\code{\link{fit_mfrm}}, \code{\link{compute_person_fit_indices}}, \code{\link{fair_average_table}}, \code{\link{plot.mfrm_fit}}, \code{\link{export_facets_tables}}
 }
 \details{
 Each rating contributes a squared residual to the rater's mean squares.
@@ -53,6 +89,46 @@ An unready calibration withholds both classifications and records the reason.
 For older diagnostic objects without a recorded basis, the summary and range
 plot use plug-in values. Specify \code{fit_method} to override this choice.
 
+\strong{Separate fit decisions.} In the same row, \code{InfitZSTDStatus}
+and \code{OutfitZSTDStatus} compare each ZSTD with the negative and positive
+limits. Exact endpoints are within range. These checks leave \code{Flagged}
+and \code{flagged_elements} based on the two mean squares alone.
+The joint rater rule in \code{\link{step_mfrm_diagnose}} uses an
+out-of-range Infit mean square and an absolute Infit ZSTD at least as large
+as its threshold. The unexpected-rating threshold applies to individual
+residuals and remains fixed at 2.
+
+\code{summary()} also returns \code{fit_settings} with the basis, limits,
+rounding and calibration settings, \code{fit_summary} with counts by facet
+and statistic, and \code{fit_checks} with one row per element and statistic.
+In the latter table, \code{Flagged} refers only to that statistic.
+\code{RoundedFlagged} applies the same limits after \code{round()}.
+\code{RoundingChanged} compares the two decisions.
+The printed screen marks values outside the limits with an asterisk and
+withheld decisions with a question mark. It shows extra digits near a
+limit to make the original decision visible.
+
+\strong{Comparing a report.} Supply unique \code{Facet} and \code{Level}
+pairs and numeric \code{InfitMnSq}, \code{OutfitMnSq}, \code{InfitZSTD}
+and \code{OutfitZSTD} columns. For FACETS score files these correspond to
+InfitMS, OutfitMS, InfitZ and OutfitZ. Keep leading zeros in IDs.
+For persons, use the fitted person column name or \code{"Person"}.
+The checks and counts use the fitted column name. A subset is allowed.
+Use \code{NA} for missing statistics. If supplied, \code{ObsCount} must
+match the diagnostic weight total. Inspect \code{ReferenceCount},
+\code{Reason} and \code{ComparisonReason} for unavailable comparisons.
+
+\code{Agree} and \code{AgreeRounded} compare the full and rounded
+decisions with the same reference decision at its supplied precision.
+\code{ReferenceAtLimit} marks exact endpoints. \code{Available} counts
+evaluable statistics and \code{Compared} counts matched decisions.
+A zero denominator gives a missing count of flags or disagreements.
+For a FACETS comparison, check rating rows, aggregation, category support,
+estimation, person scoring, stopping rules and the Wilson-Hilferty correction
+(\code{whexact}). Select \code{fit_method = "plugin"} for point-based
+comparisons. Agreement after rounding cannot establish the cause of a
+discrepancy.
+
 Supply \code{rater_facet} and \code{criterion_facet} by name to \code{summary()}
 for the observed score frequencies and equal-score counts in
 \code{$rating_patterns}. Both use the integer categories assigned during
@@ -67,6 +143,65 @@ Units with repeated entries for one criterion are counted separately in
 \code{RepeatedCriterionUnits} and are excluded from this denominator. These
 counts describe the positive-weight rating rows even when fit is withheld.
 A shared score can also reflect genuinely similar performance across criteria.
+
+\code{rating_patterns$by_rater} and \code{rating_patterns$by_criterion}
+report counts at the endpoints and in the two lowest and highest
+categories using each rating's allowed range. Only rows with at least
+three allowed categories contribute to \code{BottomTwo} and \code{TopTwo}.
+Their percentages use \code{RowsWith3Plus} as the denominator and are
+missing if it is zero. A middle score on a three-category scale counts in
+both bands. Each retained positive-weight row counts once. Different
+assignments and performance levels can affect these descriptive shares.
+
+\code{rating_patterns$by_criterion} gives the unweighted sample score SD,
+counts at each rating's allowed minimum and maximum, and numbers of persons
+and positive-weight rating rows for each observed rater and criterion.
+\code{ResidualExpectedCorrelation} correlates observed minus expected scores
+with expected scores at the fitted person estimates, even when the MnSq
+screen uses posterior integration. \code{CorrelationRows} and
+\code{CorrelationPersons} count finite pairs and distinct persons in them.
+The correlation requires a ready fit, at least three persons with usable
+pairs and variation in observed scores, residuals and expectations.
+Otherwise it is \code{NA} with a status. Raw counts and SD remain available
+where defined. Negative correlations can suggest compression and positive
+correlations can suggest more spread, but estimated abilities, assignment,
+rubric limits and model fit also affect them. There is no automatic cutoff.
+
+\strong{Paired residual correlations.} For each pair of criteria,
+\code{rating_patterns$residual_pairs} compares Pearson residuals at the
+primary person estimates. Within a performance, keep only raters who
+scored both criteria. At least two such raters are needed. An extra
+rating from a rater on either criterion excludes that performance for
+the pair. \code{RepeatedUnits} counts these exclusions.
+\code{matching_columns} lists the performance identifiers. Match on a
+person, any supplied \code{unit} columns and all remaining base facets.
+For a given pair, \code{MatchedPersons} counts distinct persons and
+\code{MatchedUnits} counts eligible performances.
+
+With \eqn{m} qualifying raters on a performance, \code{SameRater} is the
+weighted correlation across performances using the \eqn{m} within-rater
+pairs, each with weight \eqn{1/m}. \code{OtherRater} crosses raters,
+using all \eqn{m(m-1)} ordered pairs with weights \eqn{1/(m(m-1))}.
+Thus each performance has total weight one in each correlation.
+\code{SamePairs} and \code{OtherPairs} count the pairs before weighting.
+These comparisons require a ready fit, at least three matched persons,
+finite residuals and variation in both scores and both sets of residuals.
+
+\code{Gap} subtracts the different-rater correlation from the same-rater
+correlation. \code{rating_patterns$residual_gap} reports the unweighted
+mean over criterion pairs when all are usable. Review \code{UsablePairs}
+and each pair's status when the mean is unavailable. A positive gap may
+reflect a shared impression, differences in rubric use or other model
+misfit. The statistic describes the panel. It cannot identify a particular
+rater or establish a halo effect. No fixed cutoff applies.
+
+With both facet names and positive \code{pca_reps} in \code{diagnose_mfrm()},
+the same refits used for PCA provide a separate reference for the mean
+gap, using the same counting and upper-tail rules described below.
+\code{rating_patterns$gap_replicates} preserves the individual gaps.
+The gap can be available even if the rater PCA fails. The summary
+reuses saved results for the original grouping. Changing the grouping
+in the summary returns descriptive results for the new grouping.
 
 The CSV-ready table carries the actual classifications. Decimal CSV readers
 can round values next to an endpoint. For numerical reanalysis, save the
@@ -84,7 +219,56 @@ Residual PCA averages standardized residuals for each Person and selected facet
 level or joint context. Results are exploratory. Missing or non-positive
 semidefinite pairwise correlations are reported as unavailable. For example,
 use \code{plot(diagnose_mfrm(fit, residual_pca = "facet"), facet = "Criterion",
-type = "residual_pca")} to see the first contrast. When fit readiness requires review the plot subtitle gives the reason.
+type = "residual_pca")} to see the first contrast. When a fit needs review,
+a message gives the reason. The reason is also stored in
+\code{attr(p, "mfrm_notes")} on the returned plot \code{p}.
+
+The selected entries in \code{residual_pca_by_facet} and
+\code{residual_pca_overall} contain the person-by-level
+\code{residual_matrix}, the pairwise \code{cor_matrix}, and \code{pca}
+or a reason in \code{error}. Empty cells stay missing.
+For each retained component with a positive, numerically resolved eigenvalue,
+\code{pca$contribution} gives 100 times the squared unit eigenvector entries.
+Each column sums to 100. Inspect \code{pca$loadings} for direction.
+The sign of a component is arbitrary.
+
+\strong{Reference for the first residual eigenvalue.}
+For a ready additive MML RSM or PCM without empirical Bayes adjustment,
+each replication draws new person abilities from the fitted population,
+simulates ratings on the retained rows with \code{\link[stats]{simulate}},
+refits the model with the same rubric and scoring method, and repeats the
+residual PCA. The observed assignment and omissions stay fixed. Ability-based
+assignment, the missingness mechanism and alternative latent structures are
+not simulated. Even when the fit screen uses posterior integration, the
+PCA uses Pearson residuals at the primary person estimates.
+
+With positive \code{pca_reps}, \code{summary(diag)$pca_reference}
+reports the observed \code{Eigenvalue}, counts \code{Requested},
+\code{Attempted}, \code{Converged}, \code{Ready} and \code{Usable},
+and the median and upper reference limit among usable refits. Usable
+requires readiness and a finite eigenvalue for that particular grouping.
+With \eqn{n} usable values, \code{Upper95} is the ordered value at
+\eqn{\lceil 0.95(n+1) \rceil}. It is unavailable with fewer than 19.
+\code{AtLeastObserved} counts values at least as large as the observed one.
+\code{UpperTail} adds one to both that count and its denominator.
+Both comparisons require a finite observed value and a usable refit.
+With 999 usable draws the Monte Carlo standard error for a tail frequency
+near 0.05 is about 0.007. Few usable draws give coarse comparisons.
+Check \code{diag$pca_reference$replicates} for individual results, warnings
+and reasons. Unavailable comparisons generate a warning and leave the other
+diagnostics available. Unsupported models have zero attempts.
+These exploratory comparisons are conditional on successful refits and
+have no multiplicity adjustment. A large value can reflect local dependence,
+rubric differences or other model misfit. It cannot establish dimensionality.
+
+In the reliability table, \code{NTotal} counts all levels, including fixed levels
+and persons with infinite estimates. \code{NModel} and \code{NReal} count
+free levels with a finite estimate and a finite positive model or real SE,
+respectively. A separation or reliability estimate requires at least two
+eligible levels. The model-based homogeneity test uses \code{NModel - 1}
+degrees of freedom when available. The historical \code{N} counts finite
+estimates for persons and all levels for other facets. The measures table
+identifies fixed locations in \code{Fixed} and leaves their estimated SEs blank.
 
 For primary EAP person scores, model reliability is
 \eqn{v/(v+s)}, where \eqn{v} is the sample variance of finite EAP estimates
@@ -109,6 +293,20 @@ head(diag$unexpected, 5)
 s <- summary(diag, rater_facet = "Rater", criterion_facet = "Criterion")
 subset(s$fit_screen, Facet == "Rater")
 s$rating_patterns$units
+s$rating_patterns$by_rater
+head(s$rating_patterns$by_criterion)
+s$rating_patterns$residual_pairs
+s$rating_patterns$residual_gap
+pc <- diagnose_mfrm(fit, residual_pca = "facet")
+pc$residual_pca_by_facet$Criterion$pca$contribution
+\dontrun{
+# Refitting a model for every draw can take time.
+pc <- diagnose_mfrm(fit, pca_reps = 999L, pca_seed = 123L,
+                    rater_facet = "Rater", criterion_facet = "Criterion")
+summary(pc)$pca_reference
+summary(pc)$rating_patterns$residual_gap
+plot(pc, facet = "Criterion", type = "residual_pca")
+}
 # Preserve the stored double precision, including values next to an endpoint.
 tab <- s$fit_screen
 for (nm in c("Infit", "Outfit", "Lower", "Upper"))
@@ -117,4 +315,13 @@ path <- tempfile(fileext = ".csv")
 utils::write.csv(tab, path, row.names = FALSE)
 restored <- utils::read.csv(path, colClasses = "character")
 identical(as.numeric(restored$InfitExact), tab$Infit)
+
+# Compare one illustrative report row at two decimal places.
+fit <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
+diag <- diagnose_mfrm(fit, mnsq_range = c(0.50, 1.50), zstd_limit = 2)
+ref <- data.frame(Facet = "Person", Level = "P048", ObsCount = 8,
+                  InfitMnSq = 0.50, OutfitMnSq = NA, InfitZSTD = NA, OutfitZSTD = NA)
+s <- summary(diag, reference = ref, digits = 2)
+subset(s$fit_summary, Compared > 0)
+subset(s$fit_checks, !is.na(Agree))
 }

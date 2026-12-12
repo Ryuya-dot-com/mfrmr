@@ -9,21 +9,157 @@ classification_table(
   fit, rating_plan = NULL, cut_scores = 0, score_cuts = NULL,
   theta = seq(-3, 3, by = 0.5), theta_weights = NULL,
   operational_cuts = cut_scores, facets = NULL,
-  readiness_policy = c("error", "review"))
+  readiness_policy = c("error", "review"),
+  additional_plan = NULL, combined_score_cuts = NULL,
+  calibration_reps = 0L, calibration_seed = NULL, shared_fraction = 0,
+  severity_shift = 0)
 }
 \arguments{
   \item{fit}{A converged \code{"RSM"} or \code{"PCM"} calibration returned by \code{\link{fit_mfrm}}.}
   \item{rating_plan}{A \code{data.frame} listing the planned facet cells (one row per rating in one examinee's assessment plan). Defaults to the unique observed facet combinations on C++ fits.}
   \item{cut_scores}{Sorted numeric vector of true latent ability cutoffs in logits.}
-  \item{score_cuts}{Nondecreasing integer vector of summed-score cutoffs (on \code{0..max_sum}), one per \code{cut_scores} entry, for Lee's summed-score rule. Computed proportionally if \code{NULL} on C++ fits.}
+  \item{score_cuts}{Nondecreasing integer vector of summed-score cutoffs (on \code{0..(max_sum + 1)}), one per \code{cut_scores} entry, for Lee's summed-score rule. Computed proportionally if \code{NULL} on C++ fits.}
   \item{theta}{Numeric vector of latent ability evaluation points.}
-  \item{theta_weights}{Optional nonnegative numeric weights matching \code{theta} to compute marginal population accuracy/consistency and the joint classification matrix.}
+  \item{theta_weights}{Optional nonnegative weights matching \code{theta}
+  for population indices and the joint classification matrix. Use
+  \code{"fitted"} for the MML pilot population with positive SD. Omit
+  \code{theta} for an automatic grid, or supply strictly increasing
+  points with at least one per true category.}
   \item{operational_cuts}{Sorted numeric vector of operational logit ability cutoffs used by Rudner's decision rule (defaults to \code{cut_scores}).}
   \item{facets}{Optional character vector mapping \code{rating_plan} column names to model facets.}
+  \item{additional_plan}{Optional data frame in the same format as
+  \code{rating_plan}, containing only the new rating cells. The original
+  ratings are retained. Supply an explicit initial plan when reserving
+  some fitted cells for later use.}
+  \item{combined_score_cuts}{Optional summed-score thresholds for the full
+  plan after additional ratings. For a paired sum comparison, give both
+  \code{score_cuts} and \code{combined_score_cuts}. For paired weighted
+  likelihood (WLE) decisions omit both.}
+  \item{calibration_reps}{Number of parametric bootstrap refits for
+  \code{additional_plan}. Zero (the default) skips resampling. Positive
+  values require \code{theta_weights}. Use a ready additive MML pilot
+  without empirical Bayes adjustment.}
+  \item{calibration_seed}{Optional nonnegative integer seed for the
+  calibration bootstrap. Using a seed restores the caller's RNG state.}
+  \item{shared_fraction}{Assumed fraction between 0 and 1 sharing the
+  same conditional quantile for the initial and additional totals.
+  Positive values require \code{additional_plan}. The default is zero.}
+  \item{severity_shift}{Assumed change in severity from the pilot in
+  logits. A positive value represents stricter ratings. Supply one
+  unnamed number for both blocks or a vector named \code{initial} and/or
+  \code{additional}. Omitted blocks use zero. A nonzero value requires
+  \code{additional_plan}.}
   \item{readiness_policy}{\code{"error"} (rejects calibrations with boundary exclusions or non-convergence) or \code{"review"} (retains conditional indices tagged \code{SourceStatus = "review_required"}).}
+}
+\details{
+With \code{theta_weights = "fitted"}, each retained person contributes
+equally to the mixture of normal population distributions conditional on
+the pilot covariates. Without covariates this is one normal distribution.
+Use this option when the pilot represents the intended population.
+For a different population, supply numeric weights. Raw rating frequencies
+are not ability weights.
+
+The automatic grid divides the range from seven SDs below the smallest
+mean to seven SDs above the largest into about 280 cells, with boundaries
+at true cuts and extra cells for more distant cuts. It evaluates the
+midpoints and assigns tail mass to the outermost cells. On a supplied
+grid, cell boundaries are halfway between adjacent points except at
+true category changes, where the cut is the boundary. A point on a cut
+belongs to the higher category. Inspect \code{population} and check
+sensitivity to grid resolution, especially with widely separated means.
+
+With \code{additional_plan}, the original ratings are retained.
+By default the two totals are independent given ability. For the
+\code{shared_fraction} of cases, a single uniform draw selects a quantile
+of both conditional total distributions. This sensitivity analysis
+preserves both marginal distributions. The fraction is an assumption,
+not an estimated correlation or a proportion of reciprocal assignments.
+It affects only the paired predictions. Each block still assumes
+independent ratings given ability, unit weights and the stated assignment.
+Dependence within a block and informative missingness can affect the forecast.
+
+The paired forecast subtracts each block's \code{severity_shift} from
+the response logit of every rating in that block. For example,
+\code{severity_shift = -0.8} models a common change to more lenient
+ratings, while \code{c(additional = 0.4)} makes only the new ratings
+stricter. The pilot parameters, scoring rules, true categories and
+population weights remain fixed. The shift is a sensitivity assumption.
+The function does not estimate drift or infer it from assignment patterns.
+The scenario affects only \code{additional}. In particular,
+\code{additional$by_score$Probability} uses the shifted initial distribution
+while the top-level \code{scores} retains the pilot distribution.
+
+For the paired calculation alone, omitting both sum thresholds uses the
+WLE at each attainable total and the unrounded \code{operational_cuts}.
+Equality enters the higher category. The ordinary Lee and Rudner outputs
+are unchanged. In the summed-score option, subtract the common rating
+minimum from each mark before summing. Valid thresholds run from 0
+through the plan's maximum category sum plus one.
+
+With \code{calibration_reps > 0}, each replicate simulates a new pilot
+from the fitted population model on the retained rating assignment and
+refits that model. The refit supplies probabilities for both rating
+blocks. The original decision at every initial and combined total, the
+operational population grid, its weights, \code{shared_fraction} and
+\code{severity_shift} stay fixed. Pilot simulation assumes conditional
+independence and no operational shift. This assesses
+uncertainty in the expected change in the error rate for the rules in
+use. It excludes sampling variation in a future cohort and uncertainty
+in the target population weights.
+
+The exploratory percentile limits can have less than nominal coverage,
+particularly with small pilots. A warning accompanies the results.
+Do not interpret the fraction of negative draws as a posterior
+probability of harm. Inspect refit failures and the assignment of the
+raters and criteria in the pilot before using the forecast.
 }
 \value{
 A list containing \code{table} (conditional accuracy, consistency, over/underclassification, expected sum, information, and SEM at each \code{theta}), \code{marginal} (population-weighted summary when \code{theta_weights} is supplied), \code{classification_matrix} (joint true-by-observed category probabilities), \code{cuts}, \code{probabilities}, \code{scores}, and \code{notes}.
+
+When requested, \code{additional} contains the scoring \code{method},
+new \code{rating_plan}, \code{initial_decisions}, \code{combined_decisions}
+and paired probabilities \code{by_theta}. With \code{theta_weights},
+\code{marginal} averages over the specified population and \code{by_score}
+conditions on each initial total. \code{RawSum} uses the original rating
+scale and \code{SumScore} the zero-based categories. \code{Probability}
+is the population probability of that initial total. A zero-mass total
+has unavailable conditional probabilities. Use a fine grid and check
+sensitivity near cuts for a continuous population.
+
+\code{additional$severity_shift} records both shifts. The paired tables
+report overclassification (\code{OverBefore}, \code{OverAfter}) and
+underclassification (\code{UnderBefore}, \code{UnderAfter}) relative to
+the true category. With one cut these are the probabilities of a false
+pass and a false fail in the population or stratum being reported. Each
+pair sums to its total error probability. These events are distinct from
+moving up or down relative to the first decision.
+
+\code{ErrorBefore} and \code{ErrorAfter} are probabilities of a category
+different from the true one. \code{Corrected} and \code{Worsened} are
+joint probabilities of moving from wrong to correct and vice versa.
+\code{ErrorReduction} is their difference and can be negative.
+\code{Changed} counts every move, including between two incorrect
+categories. \code{Up} and \code{Down} give the direction.
+\code{Status} concerns numerical availability, and \code{SourceStatus}
+applies the calibration review status.
+
+When resampling is requested, \code{additional$calibration$summary}
+reports the original \code{ErrorReduction}, requested, attempted,
+converged, ready and usable counts, \code{BootstrapSE}, \code{Lower95},
+\code{Upper95}, \code{FractionWorse} (the fraction of usable draws
+below zero) and \code{Reason}. The SE needs two usable draws. The
+central percentile limits use \code{quantile(type = 6)} and require
+at least 39 usable draws. Tail estimates from few draws are coarse.
+For unsupported pilots the point forecast is retained with a warning
+and unavailable bootstrap statistics.
+
+\code{additional$calibration$replicates} gives one row per pilot refit,
+including warnings and reasons. In \code{additional$calibration$by_score}
+rows are the same replicates and columns are initial raw totals.
+For a fixed selected group, weight the appropriate columns by its
+observed score frequencies within each replicate before taking quantiles.
+These conditional draws need not have the same mean as the marginal
+draw, which uses the refitted distribution of initial scores.
 }
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{compute_information}}
@@ -48,4 +184,36 @@ cls <- classification_table(
   theta_weights = stats::dnorm(th_grid)
 )
 cls$marginal
+
+# Add the second judge while retaining the first judge's four ratings.
+th <- seq(-4.975, 4.975, by = 0.05)
+extra <- classification_table(fit, plan[plan$Rater == "R01", ],
+    additional_plan = plan[plan$Rater == "R02", ], theta = th,
+    theta_weights = stats::dnorm(th), cut_scores = 0)$additional
+extra$marginal
+extra$by_score[, c("RawSum", "Changed", "ErrorReduction")]
+
+# Assume the pilot represents the population. Vary dependence between totals.
+sensitive <- classification_table(fit, plan[plan$Rater == "R01", ],
+    additional_plan = plan[plan$Rater == "R02", ],
+    theta_weights = "fitted", shared_fraction = 0.5)
+sensitive$additional$marginal
+
+# Only the added judge becomes more lenient. Keep the pilot scoring rule.
+drift <- classification_table(fit, plan[plan$Rater == "R01", ],
+    additional_plan = plan[plan$Rater == "R02", ],
+    theta_weights = "fitted", severity_shift = c(additional = -0.4))
+drift$additional$marginal[, c("OverBefore", "OverAfter", "ErrorReduction")]
+
+\dontrun{
+# Inspect pilot uncertainty for the same two judges.
+boot <- classification_table(fit, plan[plan$Rater == "R01", ],
+    additional_plan = plan[plan$Rater == "R02", ], theta = th,
+    theta_weights = stats::dnorm(th), calibration_reps = 999L,
+    calibration_seed = 41L)$additional$calibration
+boot$summary
+# Four scripts at 10 and six at 11, all selected for another rating.
+gain <- boot$by_score[, c("10", "11")] \%*\% c(.4, .6)
+stats::quantile(gain, c(.025, .975), type = 6, na.rm = TRUE)
+}
 }

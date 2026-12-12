@@ -73,7 +73,10 @@ Otherwise \code{SE}, \code{Statistic}, \code{pValue}, \code{pAdj} and
 test size or power.
 
 RajuSA-Welch analysis holds the source calibration fixed, including GPCM
-slopes, and appends a zero-valued group context without recalibration. Other
+slopes, and appends a zero-valued group context without recalibration.
+\code{ReferenceCellStatus} and \code{FocalCellStatus} identify each local
+solution. If either is unavailable its reason accompanies the missing contrast.
+Other
 fixed-calibration screens also withhold inferential output if the source is
 not ready. Supplied \code{data} must contain exactly the retained calibration
 ratings and weights after applying the calibration missing-code, ID and weight rules. Supply either the original table or the retained ratings. Reordered ratings are matched by calibration columns. For identical ratings with distinct group labels, supply the original order if the labels cannot be matched to saved groups.

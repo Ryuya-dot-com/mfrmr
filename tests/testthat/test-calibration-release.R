@@ -994,7 +994,9 @@ test_that("three- and five-category joint slopes distinguish a finite fit from t
       expect_false(fit$readiness$ready)
       expect_true("structural_information_unavailable" %in% fit$readiness$reason_codes)
       expect_true(is.na(fit$slopes$ModelSE))
-      expect_error(confint(fit, component = "slopes"), "not ready for intervals")
+      expect_warning(ci <- confint(fit, component = "slopes"), class = "mfrm_interval_warning")
+      expect_true(all(is.na(ci)))
+      expect_true("structural_information_unavailable" %in% attr(ci, "reason_code"))
     }
   }
 })

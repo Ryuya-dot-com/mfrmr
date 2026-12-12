@@ -23,10 +23,12 @@ describe_mfrm_data(
   \item{rating_min}{Optional integer minimum rubric score.}
   \item{rating_max}{Optional integer maximum rubric score.}
   \item{keep_original}{Logical; preserve the original rubric codes (default). Explicitly choose FALSE or category_policy = "collapse" to close gaps.}
-  \item{missing_codes}{Optional vector of values in \code{score} to recode as missing (\code{NA}) prior to summarizing.}
+  \item{missing_codes}{As in \code{\link{fit_mfrm}}, \code{TRUE} applies the default codes to scores only.
+An explicit vector applies to scores and identifiers. If a code is also a valid
+identifier, replace it with \code{NA} in the score column only before analysis.}
   \item{include_person_facet}{Logical; whether to include individual person exposure rows in element tables.}
   \item{include_agreement}{Logical; whether to compute pairwise rater overlap and exact agreement summaries (default \code{TRUE}).}
-  \item{rater_facet}{Optional character string identifying the rater facet for overlap summaries.}
+  \item{rater_facet}{Optional character string identifying the rater facet for overlap and missingness summaries.}
   \item{context_facets}{Optional character vector of non-rater context facets defining rating units.}
   \item{agreement_top_n}{Optional integer limiting displayed pairwise overlap rows.}
   \item{expected_design}{Optional score-free roster \code{data.frame} of planned facet cells used to distinguish planned omissions from unassigned cells.}
@@ -37,6 +39,67 @@ describe_mfrm_data(
   \item{spec}{Optional named specification list shared with \code{\link{fit_mfrm}}.}
 }
 \value{
+In \code{missing_rate_summary}, \code{Missing}, \code{NonMissing} and
+\code{MissingRate} describe the original input, before recoding.
+\code{CodedMissing} counts additional fields recoded as missing.
+\code{TotalMissing} and \code{TotalMissingRate} include both sources per
+column, with all supplied rows in the denominator. The \code{missing} table
+from \code{summary()} ranks columns by total missing count. A row with
+several missing fields contributes once per affected column. To assess
+planned ratings absent from the input, supply \code{expected_design} and
+inspect \code{structural_missingness}. Counts cannot identify why a rating
+is missing.
+
+The full \code{missing_by_level} table counts \code{MissingScores} among
+\code{InputRows} for each facet level, including repeated rows and missing
+score codes. A missing level ID forms an \code{NA} group. The optional person
+breakdown uses the label \code{Person}. With \code{expected_design},
+\code{MissingExpectedCells} counts distinct planned cells with no usable
+rating. \code{AbsentCells} have no matching row. \code{ExcludedCells} have
+matching rows but none retained, for example because of missing scores or
+zero weights. Their sum divided by \code{ExpectedCells} gives
+\code{MissingExpectedRate}. Observed cells outside the roster are counted
+separately. Rates with a zero denominator are \code{NA}. Each facet counts
+the same design, so sum levels within a single facet only.
+
+\code{summary()} shows up to \code{top_n} affected levels per facet, ordered by
+decreasing planned gap rate when a roster is supplied and otherwise by
+missing score rate. The ranking is descriptive. Check the denominators and
+rating records before interpreting a difference.
+
+With a supplied or recognized rater facet, \code{missing_by_other_score}
+groups cells by the number of other raters with scores (\code{OtherRaters})
+and their mean (\code{OtherMean}). Matches require the same person and
+all remaining facets. The focal rater is excluded from the mean. Include
+task and occasion among the facets if needed to distinguish work samples.
+Each other rater contributes one mean of their retained scores, ignoring
+the magnitude of positive weights. With no other scores the mean is missing.
+
+The denominator \code{Cells} counts distinct roster cells if
+\code{expected_design} is given, excluding off-roster cells from the
+comparison. Otherwise it counts distinct supplied cells with complete IDs.
+A retained score takes precedence over an unusable repeat. Among cells
+without a retained score, \code{MissingScoreCells} have at least one
+missing score, \code{OtherExcludedCells} have other exclusions such as
+zero weights, and \code{AbsentCells} have no row. Their total divided by
+\code{Cells} is \code{UnavailableRate}. Differences by other raters'
+scores do not identify the missing scores or the missingness mechanism.
+
+Supply the full rubric limits when an endpoint might be unused. For
+example, use \code{rating_min = 1, rating_max = 5} on a five-point
+rubric even when most scores are 4 or 5. With the default preservation
+policy, \code{score_distribution} includes zero counts. A warning for
+a single rating next to an internal gap identifies its original input
+row, including when earlier rows were excluded.
+
+The \code{score_concentration} table reports the minimum and maximum
+and, for at least three categories, the bottom and top two categories.
+\code{From} and \code{To} are inclusive scores on the common scale after
+any recoding. The two bands overlap on a three-category scale.
+\code{RawN} and \code{RawPercent} use retained rows, while \code{WeightedN}
+and \code{Percent} use the sum of their weights. For rating-specific
+limits after calibration, see \code{\link{diagnose_mfrm}}.
+
 The \code{row_events} table records one-based input row, original column name, reason and retention flag for affected ratings. An additional repeated observation has a cell-level reason and an unspecified column.
 
 An S3 object of class \code{"mfrm_data_description"} supporting \code{print()} and \code{summary()}, containing design counts, category distributions, element exposure summaries, rater overlap tables, and structural missingness checks.
@@ -50,7 +113,12 @@ desc <- describe_mfrm_data(
   ratings,
   person = "Person",
   facets = c("Rater", "Criterion"),
-  score = "Score"
+  score = "Score",
+  expected_design = load_mfrmr_data("example_operational_design")
 )
 summary(desc)$overview
+summary(desc)$missing
+desc$score_concentration
+head(desc$missing_by_other_score)
+subset(desc$missing_by_level, Facet == "Rater")
 }
