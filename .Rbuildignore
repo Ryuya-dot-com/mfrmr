@@ -4,6 +4,7 @@
 ^\.check-
 ^\.r-library$
 ^\.gitattributes$
+^\.mailmap$
 ^\.{2}Rcheck$
 ^mfrmr\.Rcheck$
 ^mfrmr_[0-9.]+\.tar\.gz$
