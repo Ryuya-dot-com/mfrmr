@@ -187,6 +187,9 @@
 #' @param p_adjust Multiplicity adjustment from [stats::p.adjust()]. The
 #'   default is Holm, applied separately to cells and to pairwise contrasts
 #'   within each facet pair.
+#' @param endpoint_adjustment Local endpoint correction for Tables 13 and 14.
+#'   See [estimate_bias()]. The default keeps 0.3 weighted points. Use
+#'   `"facets"` for half the smallest active weight in each cell.
 #' @param tolerance Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.
 #' @param criterion_contrasts Optional signed main-effect contrasts as in [mfrm_contrasts()].
 #' @param criterion_facet Facet supplying the main-effect contrasts.
@@ -237,7 +240,8 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
                                  criterion_contrasts = NULL, criterion_facet = "Criterion",
                                  study_id = NA_character_, level = 0.95, se_type = "model",
                                  response_id = NULL, tolerance = NULL, reference = NULL, digits = 3L,
-                                 leave_one_out = "none") {
+                                 leave_one_out = "none", endpoint_adjustment = c("fixed", "facets")) {
+  endpoint_adjustment <- match.arg(endpoint_adjustment)
   diagnostics <- NULL
   if (inherits(fit, "mfrm_diagnostics")) {
     diagnostics <- fit
@@ -277,7 +281,7 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
   elements <- .mfrm_table7_elements(fit, names(element))
   bias <- if (length(facets) >= 2L)
     estimate_bias(fit, interaction_facets = interaction_facets, method = "local",
-                  df_method = "facets", p_adjust = p_adjust)
+                  df_method = "facets", p_adjust = p_adjust, endpoint_adjustment = endpoint_adjustment)
 
   status <- c(InferenceStatus = "Inference status", InferenceReason = "Reason")
   direction <- c(TargetSign = "Target sign", PositiveDirection = "Positive direction")
@@ -290,7 +294,8 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
             MaxPossibleScore = "Maximum possible weighted score", ScoreAdjustment = "Signed adjustment",
             AdjustedScore = "Adjusted weighted score", AdjustmentRule = "Adjustment rule",
             UnusedCellCategories = "Unused categories in cell", UnusedLadderCategories = "Unused categories in calibration ladders",
-            BaseMeasure = "Base measure", TargetMeasure = "Local target measure", CellStatus = "Cell status", status)
+            BaseMeasure = "Base measure", TargetMeasure = "Local target measure", CellStatus = "Cell status", status,
+            MinActiveWeight = "Minimum active weight", CrossedExpected = "Correction crossed expected score")
   pair_terms <- labels(14)
   pair_terms <- pair_terms[names(pair_terms) != "Measure1"]
   pair <- c(TargetFacet = "Target facet", TargetLevel = "Target element", ContextFacet = "Context facet",
@@ -299,7 +304,10 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
             pair_terms, inference, TestType = "Test", dfUnrounded = "Unrounded d.f.",
             ActiveRows1 = "Active rating rows 1", Obs1 = "Weight sum 1",
             ActiveRows2 = "Active rating rows 2", Obs2 = "Weight sum 2",
-            CellStatus1 = "Cell status 1", CellStatus2 = "Cell status 2", status)
+            CellStatus1 = "Cell status 1", CellStatus2 = "Cell status 2", status,
+            ScoreAdjustment1 = "Signed adjustment 1", ScoreAdjustment2 = "Signed adjustment 2",
+            CrossedExpected1 = "Correction crossed expected score 1",
+            CrossedExpected2 = "Correction crossed expected score 2")
 
   select <- function(x, headings) {
     if (!NROW(x)) {
@@ -327,9 +335,14 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
     sprintf("Rating rows retained %d, calibration %d, fit diagnostics %d. Weighted counts sum diagnostic weights.",
             counts$N, counts$CalibrationRows, counts$FitDiagnosticRows) else
     "Weighted counts sum diagnostic weights."
+  correction <- if (endpoint_adjustment == "facets")
+    "Endpoint correction is half the minimum active weight in each cell." else
+    "Endpoint correction is 0.3 weighted points toward the interior."
   details <- c(count_note,
-    "Individual 95% t intervals. Tests count available cells per facet pair. Endpoint correction is 0.3 weighted points toward the interior.",
+    paste("Individual 95% t intervals. Tests count available cells per facet pair.", correction),
     "Individual 95% Welch t intervals. Tests count available contrasts per facet pair, separately from the cell tests.")
+  if (any(bias$table$CrossedExpected %in% TRUE))
+    notes[2:3] <- paste(notes[2:3], .mfrm_adjustment_note(bias$table))
   if (!is.null(criterion_contrasts)) {
     main <- mfrm_contrasts(fit, criterion_contrasts, criterion_facet, study_id, level, se_type, response_id = response_id, tolerance = tolerance, leave_one_out = leave_one_out)
     sheets <- c(sheets, .mfrm_contrast_tables(main))

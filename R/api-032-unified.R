@@ -33,7 +33,12 @@
   ifelse(sign < 0, "Lower expected ratings", "Higher expected ratings")
 }
 
-.mfrm_local_cell_details <- function(cl, fit) {
+.mfrm_adjustment_note <- function(table) {
+  if (any(table$CrossedExpected %in% TRUE))
+    "Endpoint correction crossed the expected score. Check observed and adjusted totals before interpreting the shift or related contrasts."
+}
+
+.mfrm_local_cell_details <- function(cl, fit, endpoint_adjustment = "fixed") {
   enc <- fit$encoding
   unused <- .mfrm_step_support_audit(fit)$unobserved_by_group
   cats <- function(x) paste(enc$rating_min + x, collapse = ", ")
@@ -41,11 +46,21 @@
     if (!length(unused[[g]])) return("")
     paste0(enc$step_owners[g], " [", cats(unused[[g]]), "]")
   }, character(1))
+  # Compare rubric totals directly, independent of the facet's sign. Keep
+  # numerical availability separate from this interpretation check.
+  gap <- cl$obs_score - cl$exp_score
+  corrected <- cl$adjusted_score - cl$exp_score
+  tol <- 8 * .Machine$double.eps * pmax(abs(cl$obs_score), abs(cl$exp_score),
+    abs(cl$adjusted_score), cl$max_score - cl$min_score)
+  crossed <- cl$adjustment != 0 & abs(gap) > tol & abs(corrected) > tol & sign(gap) != sign(corrected)
+  crossed[!is.finite(cl$bias_est)] <- NA
   data.frame(
     ActiveRows = cl$raw_obs_n, Endpoint = cl$endpoint,
+    MinActiveWeight = cl$min_weight,
     MinPossibleScore = cl$min_score, MaxPossibleScore = cl$max_score,
     ScoreAdjustment = cl$adjustment, AdjustedScore = cl$adjusted_score,
-    AdjustmentRule = "fixed_weighted_score_points",
+    AdjustmentRule = if (endpoint_adjustment == "facets") "half_minimum_cell_weight" else "fixed_weighted_score_points",
+    CrossedExpected = crossed,
     UnusedCellCategories = vapply(cl$unused, cats, character(1)),
     UnusedLadderCategories = vapply(cl$groups, function(g) {
       labels <- ladders[g + 1L]
@@ -100,8 +115,12 @@
                                     interaction_facets = NULL,
                                     method = c("local", "joint"),
                                     df_method = c("facets", "classical"),
-                                    p_adjust = "holm") {
+                                    p_adjust = "holm",
+                                    endpoint_adjustment = c("fixed", "facets")) {
   method <- match.arg(method)
+  endpoint_adjustment <- match.arg(endpoint_adjustment)
+  if (method == "joint" && endpoint_adjustment != "fixed")
+    stop("endpoint_adjustment applies only to local bias estimates.", call. = FALSE)
   df_method <- match.arg(df_method)
   p_adjust <- match.arg(p_adjust, stats::p.adjust.methods)
   st <- .mfrm_fit_state(fit)
@@ -176,6 +195,8 @@
   }
 
   use_facets_df <- identical(df_method, "facets")
+  # This is a local copy. Do not change the saved calibration or its inline table.
+  enc$facets_endpoint <- endpoint_adjustment == "facets"
   cpp_out <- mfrm_cpp_fast_bias_pairwise(
     enc, st$theta, st$theta_exclude, st$beta_list, st$step_cum,
     pair_fa, pair_fb, use_facets_df, st$alpha
@@ -209,7 +230,7 @@
         ObsExpAvg = (cl$obs_score - cl$exp_score) / cl$obs_count,
         BaseMeasure = cl$base_measure,
         TargetMeasure = cl$target_measure,
-        .mfrm_local_cell_details(cl, fit),
+        .mfrm_local_cell_details(cl, fit, endpoint_adjustment),
         BiasSize = cl$bias_est,
         BiasSE = cl$bias_se,
         t = cl$t_stat,
@@ -239,6 +260,11 @@
         Context2 = lvs_b[ct$level_b2 + 1L],
         CellStatus1 = cl$status[ct$cell1 + 1L],
         CellStatus2 = cl$status[ct$cell2 + 1L],
+        CrossedExpected1 = cells$CrossedExpected[ct$cell1 + 1L],
+        CrossedExpected2 = cells$CrossedExpected[ct$cell2 + 1L],
+        CrossedExpected = (cells$CrossedExpected[ct$cell1 + 1L] | cells$CrossedExpected[ct$cell2 + 1L]),
+        ScoreAdjustment1 = cl$adjustment[ct$cell1 + 1L],
+        ScoreAdjustment2 = cl$adjustment[ct$cell2 + 1L],
         ActiveRows1 = cl$raw_obs_n[ct$cell1 + 1L],
         ActiveRows2 = cl$raw_obs_n[ct$cell2 + 1L],
         Measure1 = ct$target_1,
@@ -291,6 +317,7 @@
   structure(
     list(
       method = "local",
+      endpoint_adjustment = endpoint_adjustment,
       p_adjust = p_adjust,
       df_method = if (use_facets_df) "facets" else "classical",
       test_label = if (use_facets_df) "RajuSA-Welch (FACETS 4.5.3 / von Davier 2025)" else "Classical Welch-Satterthwaite",
@@ -467,6 +494,9 @@
       ObsFocal = n_foc,
       ReferenceCellStatus = ifelse(flip, pw$CellStatus1, pw$CellStatus2),
       FocalCellStatus = ifelse(flip, pw$CellStatus2, pw$CellStatus1),
+      ReferenceCrossedExpected = ifelse(flip, pw$CrossedExpected1, pw$CrossedExpected2),
+      FocalCrossedExpected = ifelse(flip, pw$CrossedExpected2, pw$CrossedExpected1),
+      CrossedExpected = pw$CrossedExpected,
       EstRef = est_ref,
       EstFocal = est_foc,
       Contrast = delta,

@@ -1494,6 +1494,10 @@ plot.mfrm_bias <- function(x,
   }
   tb <- tb[!omitted, , drop = FALSE]
   tb <- utils::head(tb[order(-abs(tb$Est / tb$SE)), , drop = FALSE], as.integer(top_n))
+  if (any(tb$CrossedExpected %in% TRUE)) {
+    mark <- tb$CrossedExpected %in% TRUE
+    tb$Label[mark] <- paste0(tb$Label[mark], " [check correction]")
+  }
   tb$Label <- factor(tb$Label, levels = rev(unique(tb$Label)))
   if (!pairwise) tb$Cell <- tb$Label
   margin <- if (joint) stats::qnorm(0.975) * tb$SE else .mfrm_local_margin95(tb$SE, tb$df)
@@ -1510,7 +1514,7 @@ plot.mfrm_bias <- function(x,
   reasons <- unique(tb$InferenceReason[!is.na(tb$InferenceReason) & nzchar(tb$InferenceReason)])
   if (!joint && any(!is.finite(tb$df) | tb$df <= 0))
     reasons <- c(reasons, "A t interval requires positive degrees of freedom.")
-  reasons <- c(omitted_note, reasons)
+  reasons <- c(omitted_note, .mfrm_adjustment_note(tb), reasons)
   if (length(reasons)) message(paste(reasons, collapse = "\n"))
   p <- ggplot2::ggplot(tb, ggplot2::aes(x = .data$Est, y = .data$Label)) +
     ggplot2::geom_vline(xintercept = 0, linetype = "dotted", colour = "#666666") +
@@ -1547,7 +1551,13 @@ plot.mfrm_dff <- function(x,
   tb$SE_use <- se_vec
   tb <- utils::head(tb[order(-abs(tb$Est)), , drop = FALSE], as.integer(top_n))
   lv_col <- intersect(c("Level", "Element"), names(tb))[1L]
-  tb$Elem <- factor(tb[[lv_col]], levels = rev(unique(tb[[lv_col]])))
+  labels <- as.character(tb[[lv_col]])
+  if (any(tb$CrossedExpected %in% TRUE)) {
+    mark <- tb$CrossedExpected %in% TRUE
+    labels[mark] <- paste0(labels[mark], " [check correction]")
+    message(.mfrm_adjustment_note(tb))
+  }
+  tb$Elem <- factor(labels, levels = rev(unique(labels)))
   tb$Low <- tb$Est - 1.96 * tb$SE_use
   tb$High <- tb$Est + 1.96 * tb$SE_use
   flag_v <- if ("Flagged" %in% names(tb)) tb$Flagged else ifelse(is.na(tb$pAdj), NA, tb$pAdj < 0.05)
@@ -1569,7 +1579,8 @@ plot.mfrm_dff <- function(x,
                   x = sprintf("DFF Contrast (%s - %s)", x$focal %||% "Focal", x$reference %||% "Reference"),
                   y = x$facet %||% "Element") +
     .mfrm_gg_theme(base_size = base_size)
-  attr(p, "mfrm_notes") <- c(sprintf("DFF method: %s.", x$method), x$sign_note, unique(tb$InferenceReason[nzchar(tb$InferenceReason)]))
+  attr(p, "mfrm_notes") <- c(sprintf("DFF method: %s.", x$method), x$sign_note, .mfrm_adjustment_note(tb),
+                              unique(tb$InferenceReason[nzchar(tb$InferenceReason)]))
   .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }
 

@@ -2,6 +2,12 @@
 
 Unreleased.
 
+- **Local endpoint corrections.** `estimate_bias()` and
+  `export_facets_tables()` accept `endpoint_adjustment = "facets"` to use
+  half the smallest active weight in each cell. The default remains 0.3
+  weighted points. `CrossedExpected` flags corrections that move the total
+  past its expectation. Inspect the marked cells and related contrasts
+  before interpreting their direction. Non-unit weights still withhold tests.
 - **External reference scripts.** `check_mfrm_connectivity()` accepts
   `peer_benchmarks` to separate fixed reference work from peer assignments.
   The peer audit counts reference scripts by judge and reports how many

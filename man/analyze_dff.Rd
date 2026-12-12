@@ -76,6 +76,9 @@ RajuSA-Welch analysis holds the source calibration fixed, including GPCM
 slopes, and appends a zero-valued group context without recalibration.
 \code{ReferenceCellStatus} and \code{FocalCellStatus} identify each local
 solution. If either is unavailable its reason accompanies the missing contrast.
+\code{ReferenceCrossedExpected} and \code{FocalCrossedExpected} mark
+source cells whose fixed endpoint correction crossed the expected total.
+Check those cells before interpreting a group contrast.
 Other
 fixed-calibration screens also withhold inferential output if the source is
 not ready. Supplied \code{data} must contain exactly the retained calibration

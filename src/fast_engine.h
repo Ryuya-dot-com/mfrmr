@@ -1584,6 +1584,7 @@ struct FastFitOutput {
     int level_a = 0;
     int level_b = 0;
     int raw_obs_n = 0;
+    double min_weight = kInf;
     double obs_count = 0.0;
     double obs_score = 0.0;
     double exp_score = 0.0;
@@ -1889,7 +1890,8 @@ inline std::vector<FastFitOutput::LocalBiasCell> compute_local_bias_2way(
     const std::vector<std::vector<double>>& beta,
     const std::vector<double>& step_cum_mat,
     int facet_a, int facet_b,
-    const std::vector<double>* alpha_obs_ptr = nullptr) {
+    const std::vector<double>* alpha_obs_ptr = nullptr,
+    bool facets_endpoint = false) {
   std::vector<FastFitOutput::LocalBiasCell> out;
   const int F = spec.n_facets;
   if (facet_a < 0 || facet_a >= F || facet_b < 0 || facet_b >= F || facet_a == facet_b) return out;
@@ -1936,6 +1938,7 @@ inline std::vector<FastFitOutput::LocalBiasCell> compute_local_bias_2way(
       std::vector<bool> allowed(C, false), seen(C, false), groups(spec.n_step_groups, false);
       for (int i : rows) {
         const double w = spec.weight[i];
+        cell.min_weight = std::min(cell.min_weight, w);
         const int sg = spec.step_group[i], ag = s_min[sg], bg = s_max[sg], y = spec.score[i];
         const double al = alpha_obs_ptr ? (*alpha_obs_ptr)[i] : 1.0;
         const double slope = (sform == 1) ? 1.0 : al;
@@ -1961,7 +1964,9 @@ inline std::vector<FastFitOutput::LocalBiasCell> compute_local_bias_2way(
       const double obs_cnt = count.value, obs_sum = observed.value, span = width.value;
       const bool extreme = at_min || at_max;
       cell.endpoint = at_min && at_max ? "constant" : at_min ? "minimum" : at_max ? "maximum" : "none";
-      cell.adjustment = at_min && at_max ? 0.0 : at_min ? 0.3 : at_max ? -0.3 : 0.0;
+      // FACETS 4.5.4 scales the local correction within this active cell.
+      const double correction = facets_endpoint ? 0.5 * cell.min_weight : 0.3;
+      cell.adjustment = at_min == at_max ? 0.0 : at_min ? correction : -correction;
       const double target_sum = obs_sum + cell.adjustment;
       const double origin = obs_cnt * spec.rating_min;
       cell.obs_count = obs_cnt;

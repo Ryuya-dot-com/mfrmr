@@ -48,7 +48,7 @@ writable::list bias_cells_to_r(const std::vector<mfrm_fast::FastFitOutput::Local
   using namespace cpp11::literals;
   const size_t n = cells.size();
   writable::integers level_a(n), level_b(n), raw_n(n);
-  writable::doubles count(n), obs(n), exp(n), minimum(n), maximum(n), adjustment(n), adjusted(n);
+  writable::doubles count(n), obs(n), exp(n), minimum(n), maximum(n), adjustment(n), adjusted(n), min_weight(n);
   writable::doubles est(n), se(n), t(n), df(n), base_measure(n), target_measure(n);
   writable::strings endpoint(n), status(n);
   writable::list unused(n), groups(n);
@@ -57,6 +57,7 @@ writable::list bias_cells_to_r(const std::vector<mfrm_fast::FastFitOutput::Local
     level_a[i] = c.level_a;
     level_b[i] = c.level_b;
     raw_n[i] = c.raw_obs_n;
+    min_weight[i] = c.min_weight;
     count[i] = c.obs_count;
     obs[i] = c.obs_score;
     exp[i] = to_r_double(c.exp_score);
@@ -77,6 +78,7 @@ writable::list bias_cells_to_r(const std::vector<mfrm_fast::FastFitOutput::Local
   }
   return writable::list({
     "level_a"_nm = level_a, "level_b"_nm = level_b, "raw_obs_n"_nm = raw_n,
+    "min_weight"_nm = min_weight,
     "obs_count"_nm = count, "obs_score"_nm = obs, "exp_score"_nm = exp,
     "min_score"_nm = minimum, "max_score"_nm = maximum, "adjustment"_nm = adjustment,
     "adjusted_score"_nm = adjusted, "endpoint"_nm = endpoint, "status"_nm = status,
@@ -695,6 +697,8 @@ writable::list mfrm_cpp_fast_bias_pairwise(
 
   std::vector<double> alpha_v(alpha_obs.begin(), alpha_obs.end());
   if (alpha_v.size() != static_cast<size_t>(spec.n_obs)) cpp11::stop("Expected one slope per retained rating.");
+  const bool facets_endpoint = list_has_nonnull(ds, "facets_endpoint") &&
+      as_cpp<bool>(ds["facets_endpoint"]);
   const int n_pairs = pair_fa.size();
   writable::list cell_tables(n_pairs);
   writable::list contrast_tables(n_pairs);
@@ -703,7 +707,7 @@ writable::list mfrm_cpp_fast_bias_pairwise(
     int fa = pair_fa[pr];
     int fb = pair_fb[pr];
     auto cells = mfrm_fast::compute_local_bias_2way(
-        spec, th_v, ex_v, beta_v, sc_v, fa, fb, &alpha_v);
+        spec, th_v, ex_v, beta_v, sc_v, fa, fb, &alpha_v, facets_endpoint);
 
     int nc = static_cast<int>(cells.size());
     cell_tables[pr] = bias_cells_to_r(cells, &beta_v[fa]);

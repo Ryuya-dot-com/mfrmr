@@ -58,7 +58,8 @@ summary.mfrm_bias <- function(object, digits = 3, top_n = 10, p_cut = 0.05, ...)
     out <- list(overview = overview, summary = object$summary %||% tibble::tibble(), pairwise = utils::head(object$pairwise %||%
         data.frame(), top_n), lrt = object$lrt, chi_sq = tibble::tibble(), final_iteration = tibble::tibble(),
         top_rows = top_rows, sign_note = object$sign_note, p_adjust = object$p_adjust,
-        notes = c(if (!is.null(object$test_label)) paste("Pairwise contrast test:", object$test_label) else "Joint interaction parameterization.",
+        notes = c(.mfrm_adjustment_note(bt),
+            if (!is.null(object$test_label)) paste("Pairwise contrast test:", object$test_label) else "Joint interaction parameterization.",
             if (!is.null(object$readiness)) paste("Numerical inference:", object$readiness$status, paste(object$readiness$reason_codes,
                 collapse = "; "))), digits = digits)
     class(out) <- "summary.mfrm_bias"
@@ -98,6 +99,11 @@ print.summary.mfrm_bias <- function(x, ...) {
         cat("  Lower95 and Upper95 give individual unadjusted t intervals.\n")
         compact <- function(tab, fields) {
             if (!NROW(tab)) return(tab)
+            if (any(tab$CrossedExpected %in% TRUE)) {
+                check <- c("ObsScore", "ExpScore", "AdjustedScore", "CrossedExpected",
+                           "CrossedExpected1", "CrossedExpected2")
+                fields <- c(fields, intersect(check, names(tab)))
+            }
             if (any(nzchar(tab$InferenceReason))) fields <- c(fields, "InferenceReason")
             tab[fields]
         }

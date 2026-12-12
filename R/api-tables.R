@@ -193,9 +193,11 @@ collect_mfrm_caveats <- function(prep = NULL, score_distribution = NULL, include
 }
 
 estimate_bias <- function(fit, facet_a = NULL, facet_b = NULL, interaction_facets = NULL,
-    method = c("local", "joint"), df_method = c("facets", "classical"), p_adjust = "holm") {
+    method = c("local", "joint"), df_method = c("facets", "classical"), p_adjust = "holm",
+    endpoint_adjustment = c("fixed", "facets")) {
     .mfrm_validate_fit(fit)
     .mfrm_estimate_bias_cpp(fit = fit, facet_a = facet_a, facet_b = facet_b,
         interaction_facets = interaction_facets, method = match.arg(method),
-        df_method = match.arg(df_method), p_adjust = p_adjust)
+        df_method = match.arg(df_method), p_adjust = p_adjust,
+        endpoint_adjustment = match.arg(endpoint_adjustment))
 }

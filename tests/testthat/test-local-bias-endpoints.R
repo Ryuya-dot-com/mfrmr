@@ -61,6 +61,83 @@ test_that("local endpoints require a finite root on the original weighted rubric
   }
 })
 
+test_that("finite corrections crossing expectation are flagged without changing estimates", {
+  for (end in c(2L, 5L)) {
+    f <- endpoint_fit(endpoint_ratings(end, .03))
+    b <- estimate_bias(f, "Rater", "Criterion")
+    x <- subset(b$table, LevelA == "1" & LevelB == "2")
+    expect_true(x$CrossedExpected)
+    expect_equal(x$CellStatus, "converged")
+    expect_true((x$ObsScore-x$ExpScore)*(x$AdjustedScore-x$ExpScore) < 0)
+    expect_equal(x$BiasSize, subset(f$local_bias, CrossedExpected)$BiasEstimate)
+    expect_identical(b$table, estimate_bias(f, "Rater", "Criterion", endpoint_adjustment = "fixed")$table)
+    expect_equal(sum(b$pairwise$CrossedExpected), 2L)
+    expect_equal(sum(b$pairwise$CrossedExpected1), 1L)
+    expect_equal(sum(b$pairwise$CrossedExpected2), 1L)
+    expect_true(all(is.na(b$pairwise$pAdj)))
+    expect_match(paste(capture.output(print(b)), collapse = " "), "crossed the expected score")
+    for (type in c("forest", "pairwise")) {
+      expect_message(p <- plot(b, type = type), "crossed the expected score")
+      expect_true(any(grepl("check correction", p$data$Label, fixed = TRUE)))
+      expect_null(p$labels$caption)
+      expect_true(any(grepl("crossed the expected score", attr(p, "mfrm_notes"))))
+    }
+    dff <- analyze_dff(f, facet = "Rater", group = "Criterion", method = "raju_welch", focal = "2", min_obs = 1L)
+    expect_true(subset(dff$table, Level == "1")$FocalCrossedExpected)
+    alt <- estimate_bias(f, "Rater", "Criterion", endpoint_adjustment = "facets")
+    y <- subset(alt$table, LevelA == "1" & LevelB == "2")
+    expect_equal(abs(y$ScoreAdjustment), .015)
+    expect_false(y$CrossedExpected)
+    expect_equal(sign(y$BiasSize), -sign(x$BiasSize))
+    expect_true(all(is.na(alt$table$pValue)))
+    expect_true(is.null(f$encoding$facets_endpoint))
+  }
+})
+
+test_that("FACETS adjustment uses the minimum of active weights within each cell", {
+  d <- endpoint_ratings(2, 1)
+  ix <- d$Rater == 1 & d$Criterion == 2
+  d$Weight[ix] <- c(0, .25, .5, 2)
+  d$Weight[which(!ix)[1]] <- .01
+  expect_warning(f <- endpoint_fit(d), "zero weights: 1")
+  a <- estimate_bias(f, "Rater", "Criterion", endpoint_adjustment = "facets")
+  x <- subset(a$table, LevelA == "1" & LevelB == "2")
+  expect_equal(x$MinActiveWeight, .25)
+  expect_equal(x$ActiveRows, 3)
+  expect_equal(x$ScoreAdjustment, .125)
+  expect_equal(x$AdjustmentRule, "half_minimum_cell_weight")
+  expect_equal(a$endpoint_adjustment, "facets")
+  expect_true(all(a$table$ScoreAdjustment[a$table$Endpoint == "none"] == 0))
+  expect_error(estimate_bias(f, method = "joint", endpoint_adjustment = "facets"), "only to local")
+  expect_error(estimate_bias(f, endpoint_adjustment = "other"), "arg")
+  f <- endpoint_fit(endpoint_ratings(5, 2))
+  b <- estimate_bias(f, endpoint_adjustment = "facets")
+  expect_equal(subset(b$table, LevelA == "1" & LevelB == "2")$ScoreAdjustment, -1)
+  old <- estimate_bias(f)
+  old$table$CrossedExpected <- NULL
+  old$pairwise$CrossedExpected <- old$pairwise$CrossedExpected1 <- old$pairwise$CrossedExpected2 <- NULL
+  expect_s3_class(summary(old), "summary.mfrm_bias")
+  expect_s3_class(suppressMessages(plot(old)), "ggplot")
+})
+
+test_that("Excel reports the selected adjustment and marks affected contexts", {
+  skip_if_not_installed("openxlsx")
+  f <- endpoint_fit(endpoint_ratings(2, .03))
+  for (rule in c("fixed", "facets")) {
+    path <- export_facets_tables(f, endpoint_adjustment = rule)
+    on.exit(unlink(path), add = TRUE)
+    read <- function(n) openxlsx::read.xlsx(path, n, startRow = 3L, check.names = FALSE, sep.names = " ")
+    cells <- read(2L)
+    x <- cells[cells[["Target element"]] == "1" & cells[["Context"]] == "2", ]
+    expect_equal(x[["Minimum active weight"]], .03)
+    expect_equal(x[["Signed adjustment"]], if (rule == "fixed") .3 else .015)
+    expect_identical(x[["Correction crossed expected score"]], rule == "fixed")
+    pairs <- read(3L)
+    expect_equal(sum(pairs[["Correction crossed expected score 1"]]), as.integer(rule == "fixed"))
+    expect_equal(sum(pairs[["Correction crossed expected score 2"]]), as.integer(rule == "fixed"))
+  }
+})
+
 test_that("missing local measures propagate to Excel, plots and group contrasts", {
   f <- endpoint_fit(endpoint_ratings())
   b <- estimate_bias(f, "Rater", "Criterion")

@@ -19,7 +19,8 @@ export_facets_tables(
   tolerance = NULL,
   reference = NULL,
   digits = 3L,
-  leave_one_out = "none"
+  leave_one_out = "none",
+  endpoint_adjustment = c("fixed", "facets")
 )
 }
 \arguments{
@@ -39,6 +40,10 @@ is screened with the earlier facet in the fitted order as target.}
 \item{p_adjust}{Multiplicity adjustment from \code{\link[stats:p.adjust]{stats::p.adjust()}}. The
 default is Holm, applied separately to cells and to pairwise contrasts
 within each facet pair.}
+
+\item{endpoint_adjustment}{Local endpoint correction for Tables 13 and 14.
+See \code{\link[=estimate_bias]{estimate_bias()}}. The default keeps 0.3 weighted points. Use
+\code{"facets"} for half the smallest active weight in each cell.}
 
 \item{criterion_contrasts}{Optional signed main-effect contrasts as in \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}.}
 

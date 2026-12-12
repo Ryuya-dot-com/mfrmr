@@ -8,7 +8,8 @@ Computes fast C++ fixed-measure 2-way local bias tables (FACETS Table 13) and pa
 estimate_bias(
   fit, facet_a = NULL, facet_b = NULL,
   interaction_facets = NULL, method = c("local", "joint"),
-  df_method = c("facets", "classical"), p_adjust = "holm")
+  df_method = c("facets", "classical"), p_adjust = "holm",
+  endpoint_adjustment = c("fixed", "facets"))
 }
 \arguments{
   \item{fit}{A fitted model object returned by \code{\link{fit_mfrm}}.}
@@ -18,6 +19,10 @@ estimate_bias(
   \item{method}{\code{"local"} (fixed-calibration post-hoc bias and pairwise contrasts) or \code{"joint"} (simultaneous C++ main-effect + sum-to-zero interaction refit with omnibus LRT).}
   \item{df_method}{For pairwise contrasts, \code{"facets"} applies the von Davier correction and truncates the resulting degrees of freedom to an integer. A nonpositive result is unavailable. \code{"classical"} uses untruncated Welch-Satterthwaite degrees of freedom.}
   \item{p_adjust}{Multiple-testing adjustment method passed to \code{\link[stats]{p.adjust}} (default \code{"holm"}).}
+  \item{endpoint_adjustment}{Local bias only. \code{"fixed"} moves the weighted
+  total 0.3 points toward the interior. \code{"facets"} uses 0.5 times the
+  smallest active weight in that cell. This choice is independent of
+  \code{df_method} and does not change the main calibration.}
 }
 \value{
 An S3 object of class \code{c("mfrm_bias", "mfrm_bundle")} containing \code{table} (cell-level bias estimates, \code{BiasSE}, \code{t}, \code{df}, \code{pValue}, \code{pAdj}), \code{pairwise} (pairwise context contrasts with \code{TestType}, \code{df}, \code{dfUnrounded}, \code{pAdj}), \code{summary}, and (when \code{method = "joint"}) \code{lrt} and \code{joint_fit}.
@@ -60,13 +65,27 @@ and usable person measures. \code{ObsCount} sums their weights.
 its own allowed endpoint. \code{none} means neither endpoint and \code{constant}
 means every active row has a single possible category. \code{MinPossibleScore},
 \code{ObsScore}, \code{MaxPossibleScore} and \code{AdjustedScore} are weighted
-totals on the original rubric. \code{ScoreAdjustment} is +0.3 at the minimum,
--0.3 at the maximum, and zero otherwise. \code{AdjustmentRule} records this
-fixed weighted-score correction. Rescaling weights changes its relative size.
-The \href{https://www.winsteps.com/facetman64/xtremescore.htm}{FACETS manual}
-gives a default bias correction of 0.5 points scaled by the minimum observation
-weight. Check the settings and the actual adjusted score before comparing
-endpoint cells across programs.
+totals on the original rubric. \code{ScoreAdjustment} is positive at the
+minimum, negative at the maximum, and zero for other or constant cells.
+\code{AdjustmentRule} identifies the rule. The default fixed 0.3 points
+preserves previous estimates, including \code{fit_mfrm()}'s inline
+\code{local_bias} table. Rescaling weights changes its relative size.
+For \code{endpoint_adjustment = "facets"}, the correction is half
+\code{MinActiveWeight}, the smallest positive weight among the rows used
+in this cell. This reproduces the
+\href{https://www.winsteps.com/facetman64/xtremescore.htm}{FACETS bias correction}
+in the PCM examples checked with version 4.5.4. It does not enable tests
+for non-unit weights. Set the same option in \code{\link{export_facets_tables}}.
+
+\code{CrossedExpected} marks a finite estimate when the observed and
+adjusted totals lie on opposite sides of \code{ExpScore}. The corrected
+shift can then point against the original rating difference. Inspect the
+three totals before interpreting the shift. An unavailable cell has
+\code{NA} in this column. In a pair, \code{CrossedExpected1} and
+\code{CrossedExpected2} and the corresponding \code{ScoreAdjustment1}
+and \code{ScoreAdjustment2} identify the contributing contexts.
+The combined flag indicates an affected input, not necessarily a reversal
+of the contrast. The diagnostic does not change the solver status or p-values.
 
 A finite local shift requires the corrected score to fall strictly inside
 the attainable range, allowing for floating-point rounding at its endpoints.
@@ -122,4 +141,9 @@ bias <- estimate_bias(fit, interaction_facets = c("Rater", "Criterion"), df_meth
 subset(bias$table, LevelA == "R04" & LevelB == "Accuracy",
        select = c(ObsExpAvg, BiasSize, PositiveDirection, Lower95, Upper95, df, pValue, NTested, pAdj))
 plot(bias, type = "forest")
+
+# Compare local endpoint rules without changing the calibration.
+alt <- estimate_bias(fit, "Rater", "Criterion", endpoint_adjustment = "facets")
+head(alt$table[c("Endpoint", "MinActiveWeight", "ScoreAdjustment",
+                 "ObsScore", "ExpScore", "AdjustedScore", "CrossedExpected")])
 }
