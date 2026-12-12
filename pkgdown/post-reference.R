@@ -4,9 +4,9 @@
 # Keep descriptions in example order and review them when examples change.
 local({
   wright <- paste(
-    "Wright map with a Person histogram beside rater and criterion locations",
-    "and shared category steps on the logit scale. Facet whiskers show",
-    "approximate normal intervals; higher facet locations mean more severe scoring or greater difficulty.")
+    "Wright map with a person histogram beside rater and criterion locations",
+    "and shared category steps on the logit scale. Higher locations indicate",
+    "stricter raters or more difficult criteria.")
   curves <- paste(
     "Four category-probability curves across the ability scale, distinguished",
     "by color and line pattern. Low categories dominate at lower abilities",
@@ -67,17 +67,20 @@ local({
       "Group B minus Group A contrasts and intervals for four criteria.",
       "Accuracy has a positive flagged contrast and Language a negative",
       "flagged contrast. Content and Organization are unflagged."),
-    compute_information = paste(
-      "Test information peaks near zero ability. Conditional standard error",
-      "is smallest there and increases toward either end of the ability scale."),
+    compute_information = c(
+      paste("Test information peaks near zero ability. Conditional standard error",
+        "is smallest there and increases toward either end of the ability scale."),
+      paste("All four raters contribute about one quarter of the information at zero ability.",
+        "Their curves peak at similar heights, from minus 0.4 logits for R02",
+        "to plus 0.3 logits for R04.")),
     compute_person_fit_indices = paste(
       "Person Outfit mean square against the standardized log-likelihood",
       "index. One point exceeds the Outfit cutoff of 1.50 and none falls",
       "below the log-likelihood cutoff of minus two."),
     estimate_bias = paste(
       "Local rater-by-criterion interaction estimates with 95 percent intervals.",
-      "R04 on Accuracy is the most positive estimate. No cell is flagged in",
-      "this example."),
+      "R04 on Accuracy has the largest positive estimate, 1.10 logits,",
+      "and is the only cell with a Holm-adjusted p-value below 0.05."),
     fit_mfrm_drift = paste(
       "Severity estimates for four raters across two rating occasions.",
       "R03 and R04 increase from Day 1 to Day 2, R01 is nearly unchanged,",
@@ -139,10 +142,15 @@ local({
       paste("Specialty proportions within two groups of three raters:",
         "group 1 is entirely Language and group 2 entirely Science.",
         "These are descriptive feature groups, not quality classifications.")),
-    plot.mfrm_fit = paste(
-      "Wright map with a leftward histogram of 48 person abilities alongside rater and criterion locations.",
-      "Category crossings mark equal probabilities for adjacent ratings by R04 on Content.",
-      "The Fair average scale on the right shows expected ratings with facets at their calibration means."),
+    plot.mfrm_fit = c(
+      curves,
+      paste("First writing assessment session, all raters.", wright),
+      paste(wright, "The notes explain the step offsets and Fair average",
+        "and identify all 48 finite person estimates."),
+      paste("Wright map with a leftward histogram of 48 person abilities alongside rater and criterion locations.",
+        "Category crossings mark equal probabilities for adjacent ratings by R04 on Content.",
+        "The Fair average scale on the right shows expected ratings with facets at their calibration means.")),
+    plot.tidymfrm = paste("First writing assessment session.", wright),
     score_mfrm_random_rater = paste(
       "Conditional EAP estimates and equal-tail intervals for Persons P001",
       "and P002 under the shared-rater model. The full source roster informs",
