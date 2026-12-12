@@ -1,6 +1,11 @@
 # mfrmr 0.4.2
 
-Unreleased.
+Released December 12, 2026.
+
+- **Upgrading from the 0.4.1 tag.** This release includes the December 11
+  update for known person abilities and facet contrasts. Supply benchmark
+  abilities through `anchors` in ordinary RSM or PCM JML. Use
+  `mfrm_anchor_sensitivity()` to check how each benchmark affects a contrast.
 
 - **Local endpoint corrections.** `estimate_bias()` and
   `export_facets_tables()` accept `endpoint_adjustment = "facets"` to use
@@ -160,7 +165,7 @@ Unreleased.
 - **Extreme cells.** A correction that reaches or crosses the other end of
   the attainable range could produce a spurious finite shift. The affected
   cell and its dependent contrasts now carry a reason for withholding the
-  estimate. The local correction remains 0.3 weighted score points.
+  estimate. The default correction remains 0.3 weighted score points.
 - **Changes in rater severity.** Use `mfrm_change_design()` to define a
   before–after comparison and `mfrm_change_estimates()` to estimate it.
   Planned comparisons stay in the table even when a rater misses a session.

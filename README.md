@@ -6,7 +6,16 @@ and explore how much precision another examiner or rubric criterion would add.
 
 ## Install mfrmr
 
-In a fresh R session, install the published build from the author's R-universe.
+For the [0.4.2 release](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.2),
+download `mfrmr_0.4.2.tar.gz` and `SHA256SUMS`. In the download directory,
+start a fresh R session and run
+
+```r
+install.packages("remotes")  # Run once
+remotes::install_local("mfrmr_0.4.2.tar.gz", upgrade = "never")
+```
+
+To follow the latest build from the author's R-universe, use the commands below.
 Building from source requires Xcode Command Line Tools on macOS,
 [Rtools](https://cran.r-project.org/bin/windows/Rtools/) on Windows, or
 `r-base-dev` on Debian/Ubuntu.
@@ -69,7 +78,7 @@ score a response, keep the examiner IDs when analyzing their ratings.
 
 ## Was a rater stricter on one criterion? (0.4.2)
 
-Use ordinary JML to compare the development build with a FACETS report.
+Use ordinary JML to compare local bias estimates with a FACETS report.
 Here the target is the rater and each criterion is a context.
 
 ```r
@@ -94,8 +103,11 @@ tests separately.
 
 Match the target direction, anchors and category rules before comparing
 reports. For an all-minimum or all-maximum cell, inspect the signed adjustment
-and the attainable score range. The fixed 0.3 weighted-point correction
-in mfrmr can differ from the [FACETS bias correction](https://www.winsteps.com/facetman64/xtremescore.htm).
+and the attainable score range. The default correction is 0.3 weighted
+points. For the [FACETS correction](https://www.winsteps.com/facetman64/xtremescore.htm),
+set `endpoint_adjustment = "facets"` in `estimate_bias()` or
+`export_facets_tables()`. This uses half the smallest active weight in
+each cell. Check `CrossedExpected` before interpreting the direction.
 Use `mfrmr_output_guide(13)` for the column names and units.
 
 ## Can rounding change a Table 7 fit decision? (0.4.2)
@@ -163,7 +175,7 @@ interpreting borderline decisions. With a test of individual items, use
 
 ## Did a rater become stricter? (0.4.2)
 
-In the 0.4.2 development build, run `example(mfrm_change_design)` to compare
+Run `example(mfrm_change_design)` to compare
 two teachers who each scored four recordings before and after. A positive
 change means stricter ratings at follow-up under the default facet direction.
 

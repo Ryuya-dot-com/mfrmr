@@ -1,6 +1,6 @@
 # mfrmr roadmap
 
-## Version 0.4.2 in development
+## Version 0.4.2
 
 Review missing scores and unfilled assignments by facet level with
 [the data summary](man/describe_mfrm_data.Rd). Inspect score spread and
