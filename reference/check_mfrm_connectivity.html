@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -54,7 +54,8 @@
 <span>  step_facet <span class="op">=</span> <span class="cn">NULL</span>, rating_min <span class="op">=</span> <span class="cn">NULL</span>, rating_max <span class="op">=</span> <span class="cn">NULL</span>, anchors <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  group_anchors <span class="op">=</span> <span class="cn">NULL</span>, dummy_facets <span class="op">=</span> <span class="cn">NULL</span>, category_support <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  category_policy <span class="op">=</span> <span class="cn">NULL</span>, facet_formulas <span class="op">=</span> <span class="cn">NULL</span>, facet_data <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  rater_facet <span class="op">=</span> <span class="cn">NULL</span>, network <span class="op">=</span> <span class="cn">FALSE</span>, rater_panels <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
+<span>  rater_facet <span class="op">=</span> <span class="cn">NULL</span>, network <span class="op">=</span> <span class="cn">FALSE</span>, rater_panels <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  peer_ids <span class="op">=</span> <span class="cn">NULL</span>, peer_groups <span class="op">=</span> <span class="cn">NULL</span>, peer_benchmarks <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -111,6 +112,23 @@
   <dt id="arg-rater-panels">rater_panels<a class="anchor" aria-label="anchor" href="#arg-rater-panels"></a></dt>
 <dd><p>Optional named character vector assigning observed rater IDs to two or more panels. Compute resistance between equal-weight panel mean contrasts.</p></dd>
 
+  <dt id="arg-peer-ids">peer_ids<a class="anchor" aria-label="anchor" href="#arg-peer-ids"></a></dt>
+<dd><p>Optional. Use <code>TRUE</code> only when rater and person
+  labels refer to the same identifiers. Otherwise supply a one-to-one
+  vector of person IDs named by rater ID, covering all observed raters.
+  The default skips the peer audit.</p></dd>
+
+  <dt id="arg-peer-groups">peer_groups<a class="anchor" aria-label="anchor" href="#arg-peer-groups"></a></dt>
+<dd><p>Optional vector of group labels named by person
+  ID. Requires <code>peer_ids</code> and a group for every participant in
+  either role. External scripts in <code>peer_benchmarks</code> require no group.</p></dd>
+
+  <dt id="arg-peer-benchmarks">peer_benchmarks<a class="anchor" aria-label="anchor" href="#arg-peer-benchmarks"></a></dt>
+<dd><p>Optional vector of external script IDs with
+  fixed person abilities in <code>anchors</code>. Requires <code>peer_ids</code>.
+  An external script cannot also identify a judge. Leave a student with a
+  known ability out of this vector to retain their peer assignments.</p></dd>
+
   <dt id="arg-rater-facet">rater_facet<a class="anchor" aria-label="anchor" href="#arg-rater-facet"></a></dt>
 <dd><p>Facet for the observed Person-by-rater comparison graph. If <code>NULL</code>, infer a rater-like name when possible.</p></dd>
 
@@ -126,10 +144,34 @@ independently of anchors and shared levels of other facets. Each observed
 Person-by-rater pair contributes one edge regardless of the number of criteria
 or repeated scores. The Fiedler value is zero for a disconnected graph.
 A panel contrast that requires current to cross disconnected components has
-infinite effective resistance. These statistics describe assignment structure.
-Supplying known person or script abilities preserves the observed subset and
+infinite effective resistance. These statistics describe assignment structure.</p>
+<p>With <code>peer_ids</code>, <code>rater_linkage$peers$assignments</code> identifies
+self-ratings and reciprocal directions on the retained rows. Its companion
+<code>summary</code> counts distinct directed assignments. Excluding self-ratings,
+each <code>MutualPairs</code> pair contributes two directions and each
+<code>OneWay</code> assignment contributes one. With group labels, the
+<code>WithinGroup</code> and <code>AcrossGroups</code> counts also exclude self-ratings.
+The <code>by_person</code> table includes participants observed in either role.
+<code>Given</code> and <code>Received</code> count distinct other people, with
+<code>Self</code> recorded separately. <code>MutualPartners</code> counts reciprocal
+partners. With group labels, <code>GivenAcrossGroups</code> and
+<code>ReceivedAcrossGroups</code> count cross-group assignments in each direction.
+Subset the data first for task- or occasion-specific reciprocity.
+The audit preserves the graph and scores. A reciprocal assignment alone
+cannot establish dependence or leniency.</p>
+<p>When <code>peer_benchmarks</code> is supplied, the peer counts exclude the
+declared external scripts. The <code>benchmarks</code> table gives their distinct
+script–judge assignments and fixed logit values. <code>BenchmarkScripts</code>
+and <code>BenchmarkAssignments</code> count scripts and assignments respectively.
+<code>BenchmarksGiven</code> counts each participant's distinct external scripts.
+With group labels, <code>BenchmarksAcrossGroups</code> counts scripts judged by
+members of at least two groups. All observed ratings remain in the
+connectivity checks. Group labels describe membership only.
+<code>group_anchors</code> constrain facet means independently of this audit.</p>
+<p>Supplying known person or script abilities preserves the observed subset and
 overlap counts. Use <code><a href="mfrm_contrasts.html">mfrm_contrasts</a></code> after ordinary RSM/PCM JML
-to assess whether the benchmarks identify a particular between-panel contrast.</p>
+to assess whether the benchmarks identify a particular between-panel contrast.
+Use <code><a href="mfrm_anchor_sensitivity.html">mfrm_anchor_sensitivity</a></code> to release each fixed ability in turn.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -169,6 +211,40 @@ to assess whether the benchmarks identify a particular between-panel contrast.</
 <span class="r-out co"><span class="r-pr">#&gt;</span> $robustness</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="va">peer</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>Student <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"A"</span>, <span class="st">"B"</span>, <span class="st">"C"</span>, <span class="st">"A"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                   Judge <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"j2"</span>, <span class="st">"j1"</span>, <span class="st">"j2"</span>, <span class="st">"j1"</span><span class="op">)</span>, Score <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">3</span>, <span class="fl">1</span>, <span class="fl">2</span>, <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">audit</span> <span class="op">&lt;-</span> <span class="fu">check_mfrm_connectivity</span><span class="op">(</span><span class="va">peer</span>, <span class="st">"Student"</span>, <span class="st">"Judge"</span>, <span class="st">"Score"</span>,</span></span>
+<span class="r-in"><span>  rater_facet <span class="op">=</span> <span class="st">"Judge"</span>, peer_ids <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>j1 <span class="op">=</span> <span class="st">"A"</span>, j2 <span class="op">=</span> <span class="st">"B"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  peer_groups <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>A <span class="op">=</span> <span class="fl">1</span>, B <span class="op">=</span> <span class="fl">1</span>, C <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">audit</span><span class="op">$</span><span class="va">rater_linkage</span><span class="op">$</span><span class="va">peers</span><span class="op">$</span><span class="va">summary</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Assignments Self PeerAssignments MutualPairs OneWay WithinGroup AcrossGroups</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           4    1               3           1      1           2            1</span>
+<span class="r-in"><span><span class="va">audit</span><span class="op">$</span><span class="va">rater_linkage</span><span class="op">$</span><span class="va">peers</span><span class="op">$</span><span class="va">by_person</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Person Self Given Received MutualPartners Group GivenAcrossGroups</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1      B    0     2        1              1     1                 1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2      A    1     1        1              1     1                 0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3      C    0     0        1              0     2                 0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ReceivedAcrossGroups</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                    0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2                    0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3                    1</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="va">with_reference</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="va">peer</span>, <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>Student <span class="op">=</span> <span class="st">"Ref"</span>, Judge <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"j1"</span>, <span class="st">"j2"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                                         Score <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">2</span>, <span class="fl">3</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">fixed</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>Facet <span class="op">=</span> <span class="st">"Person"</span>, Level <span class="op">=</span> <span class="st">"Ref"</span>, Anchor <span class="op">=</span> <span class="fl">0</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">checked</span> <span class="op">&lt;-</span> <span class="fu">check_mfrm_connectivity</span><span class="op">(</span><span class="va">with_reference</span>, <span class="st">"Student"</span>, <span class="st">"Judge"</span>, <span class="st">"Score"</span>,</span></span>
+<span class="r-in"><span>  rater_facet <span class="op">=</span> <span class="st">"Judge"</span>, peer_ids <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>j1 <span class="op">=</span> <span class="st">"A"</span>, j2 <span class="op">=</span> <span class="st">"B"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  peer_groups <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>A <span class="op">=</span> <span class="fl">1</span>, B <span class="op">=</span> <span class="fl">2</span>, C <span class="op">=</span> <span class="fl">2</span><span class="op">)</span>, anchors <span class="op">=</span> <span class="va">fixed</span>, peer_benchmarks <span class="op">=</span> <span class="st">"Ref"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">checked</span><span class="op">$</span><span class="va">rater_linkage</span><span class="op">$</span><span class="va">peers</span><span class="op">$</span><span class="va">summary</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Assignments Self PeerAssignments MutualPairs OneWay WithinGroup AcrossGroups</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           4    1               3           1      1           1            2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   BenchmarkScripts BenchmarkAssignments BenchmarksAcrossGroups</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                1                    2                      1</span>
+<span class="r-in"><span><span class="va">checked</span><span class="op">$</span><span class="va">rater_linkage</span><span class="op">$</span><span class="va">peers</span><span class="op">$</span><span class="va">benchmarks</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Person Rater RaterPerson Anchor RaterGroup</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1    Ref    j1           A      0          1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2    Ref    j2           B      0          2</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

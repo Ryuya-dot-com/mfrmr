@@ -132,8 +132,13 @@ checks do not establish finite-sample test size or power.
 
 RajuSA-Welch analysis holds the source calibration fixed, including GPCM
 slopes, and appends a zero-valued group context without recalibration.
-Other fixed-calibration screens also withhold inferential output if the
-source is not ready. Supplied `data` must contain exactly the retained
+`ReferenceCellStatus` and `FocalCellStatus` identify each local
+solution. If either is unavailable its reason accompanies the missing
+contrast. `ReferenceCrossedExpected` and `FocalCrossedExpected` mark
+source cells whose fixed endpoint correction crossed the expected total.
+Check those cells before interpreting a group contrast. Other
+fixed-calibration screens also withhold inferential output if the source
+is not ready. Supplied `data` must contain exactly the retained
 calibration ratings and weights after applying the calibration
 missing-code, ID and weight rules. Supply either the original table or
 the retained ratings. Reordered ratings are matched by calibration
@@ -165,16 +170,26 @@ summary(dff)
 #>   Elements tested: 4 | Unavailable: 0 | Flagged (pAdj < 0.05): 2 | Max |Contrast|: 0.9061
 #>   Sign convention: Contrast = Focal (B) - Reference (A) (positive = stricter/harder for Focal, i.e., lower expected scores). 
 #> 
-#>      Facet        Level ReferenceGroup FocalGroup ObsRef ObsFocal  EstRef
-#>  Criterion     Accuracy              A          B     48       48  0.1736
-#>  Criterion      Content              A          B     48       48 -0.2125
-#>  Criterion     Language              A          B     48       48  0.0460
-#>  Criterion Organization              A          B     48       48  0.0032
-#>  EstFocal Contrast     SE Statistic df dfUnrounded pValue   pAdj Flagged
-#>    1.0796   0.9061 0.2899    3.1252 93     93.9919 0.0024 0.0095    TRUE
-#>   -0.2685  -0.0560 0.3026   -0.1852 93     93.7815 0.8535 1.0000   FALSE
-#>   -0.7798  -0.8257 0.3124   -2.6428 92     92.5355 0.0097 0.0290    TRUE
-#>   -0.1267  -0.1300 0.2989   -0.4348 93     93.8310 0.6647 1.0000   FALSE
+#>      Facet        Level ReferenceGroup FocalGroup ObsRef ObsFocal
+#>  Criterion     Accuracy              A          B     48       48
+#>  Criterion      Content              A          B     48       48
+#>  Criterion     Language              A          B     48       48
+#>  Criterion Organization              A          B     48       48
+#>  ReferenceCellStatus FocalCellStatus ReferenceCrossedExpected
+#>            converged       converged                    FALSE
+#>            converged       converged                    FALSE
+#>            converged       converged                    FALSE
+#>            converged       converged                    FALSE
+#>  FocalCrossedExpected CrossedExpected  EstRef EstFocal Contrast     SE
+#>                 FALSE           FALSE  0.1736   1.0796   0.9061 0.2899
+#>                 FALSE           FALSE -0.2125  -0.2685  -0.0560 0.3026
+#>                 FALSE           FALSE  0.0460  -0.7798  -0.8257 0.3124
+#>                 FALSE           FALSE  0.0032  -0.1267  -0.1300 0.2989
+#>  Statistic df dfUnrounded pValue   pAdj Flagged
+#>     3.1252 93     93.9919 0.0024 0.0095    TRUE
+#>    -0.1852 93     93.7815 0.8535 1.0000   FALSE
+#>    -2.6428 92     92.5355 0.0097 0.0290    TRUE
+#>    -0.4348 93     93.8310 0.6647 1.0000   FALSE
 #>                                         Method InferenceStatus InferenceReason
 #>  RajuSA-Welch (FACETS 4.5.3 / von Davier 2025)           ready                
 #>  RajuSA-Welch (FACETS 4.5.3 / von Davier 2025)           ready                

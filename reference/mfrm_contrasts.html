@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -39,7 +39,7 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Signed contrasts of calibrated facet locations</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/3114169ad79fe53b7e41081a97bfaacb00b80550/R/facet-contrasts.R" class="external-link"><code>R/facet-contrasts.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/f1e88e36854fecd896a23da79bac914640ea81f4/R/facet-contrasts.R" class="external-link"><code>R/facet-contrasts.R</code></a></small>
       <div class="d-none name"><code>mfrm_contrasts.Rd</code></div>
     </div>
 
@@ -56,11 +56,14 @@
 <span>  study_id <span class="op">=</span> <span class="cn">NA_character_</span>,</span>
 <span>  level <span class="op">=</span> <span class="fl">0.95</span>,</span>
 <span>  se_type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"model"</span>, <span class="st">"sandwich"</span><span class="op">)</span>,</span>
-<span>  response_id <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  response_id <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  tolerance <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  leave_one_out <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"none"</span>, <span class="st">"shared"</span>, <span class="st">"person"</span>, <span class="st">"response"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'mfrm_contrasts'</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">object</span>, <span class="va">...</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">object</span>, <span class="va">...</span>, tolerance <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"estimates"</span>, <span class="st">"influence"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co"># S3 method for class 'mfrm_contrasts'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">...</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="co"># S3 method for class 'mfrm_contrasts'</span></span>
@@ -75,7 +78,16 @@
     <h2 id="arguments">Arguments<a class="anchor" aria-label="anchor" href="#arguments"></a></h2>
 
 
-<dl><dt id="arg-row-names">row.names<a class="anchor" aria-label="anchor" href="#arg-row-names"></a></dt>
+<dl><dt id="arg-leave-one-out">leave_one_out<a class="anchor" aria-label="anchor" href="#arg-leave-one-out"></a></dt>
+<dd><p>Choose "none" (default), "shared" for persons observed on both
+sides of each contrast, "person" for all retained persons, or "response"
+for each person and response_id combination. All ratings of the selected
+unit are removed together, including ratings by other raters.</p></dd>
+
+<dt id="arg-type">type<a class="anchor" aria-label="anchor" href="#arg-type"></a></dt>
+<dd><p>Return baseline estimates or the stored influence table.</p></dd>
+
+<dt id="arg-row-names">row.names<a class="anchor" aria-label="anchor" href="#arg-row-names"></a></dt>
 <dd><p>Whether to print table row names.</p></dd>
 
 <dt id="arg-object-x">object, x<a class="anchor" aria-label="anchor" href="#arg-object-x"></a></dt>
@@ -99,6 +111,9 @@ levels of one facet. Each vector sums to zero.</p></dd>
 <dt id="arg-facet">facet<a class="anchor" aria-label="anchor" href="#arg-facet"></a></dt>
 <dd><p>Name of the fitted facet.</p></dd>
 
+
+<dt id="arg-tolerance">tolerance<a class="anchor" aria-label="anchor" href="#arg-tolerance"></a></dt>
+<dd><p>Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.</p></dd>
 
 <dt id="arg-study-id">study_id<a class="anchor" aria-label="anchor" href="#arg-study-id"></a></dt>
 <dd><p>Optional study identifier, repeated in the estimates table.</p></dd>
@@ -128,10 +143,35 @@ MatchedWithRepeat counts matched blocks with repeat observations of a contributi
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>Use <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> for the complete contrast table, <code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef()</a></code> for named
+    <p>The Note column explains withheld or flagged intervals. When weak scale
+identification is the only issue in an unpenalized GMFRM JML fit with joint
+information, available Wald limits carry a warning and the status
+<code>scale_weakly_identified</code>. These limits are for review only.
+Only intervals with <code>provided</code> status can support tolerance decisions.
+An interval wholly inside the closed band supports equivalence, an interval
+strictly above or below prompts directional review, and other rows stay on hold.
+Intervals are pointwise. Account for multiplicity when selecting contrasts. Call <code>summary(result, tolerance = ...)</code> to apply a different band to the stored limits.</p>
+<p>Use <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> for the complete contrast table, <code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef()</a></code> for named
 estimates and <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code> for their joint covariance. <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> returns
 two-sided Wald limits at the stored confidence level or a supplied level.
-Withheld intervals carry named <code>reason_code</code> values. No method refits the model.</p>
+Withheld and flagged intervals carry named <code>reason_code</code> values.</p>
+<p>Deletion checks refit additive RSM or PCM calibrations with ordinary
+JML, CML or MML. The original category limits, level definitions and
+constraints for remaining elements are retained. A shared person can
+have different performances on the two sides. Use response_id and
+"response" to examine individual performances. Refitting can be costly.
+Summary methods use stored results, including when changing the tolerance.</p>
+<p>The optional influence table gives original and refitted intervals.
+Change and SEChange subtract the original value from the refitted value.
+SEChange describes how precision changes. It is not an SE for Change.
+SharedPersons counts remaining direct links. LostDirectOverlap can be
+true even when an indirect link, anchors or a population model still
+support an interval. MissingStepCategories counts unobserved categories
+within the declared step groups. Inspect Status and Detail for failures,
+warnings and lost levels. With tolerance, DecisionChanged includes changes
+of direction and is missing unless both intervals are usable. An empty
+table means no eligible unit. A changed decision warrants inspection of
+the ratings and design. It does not justify automatic deletion.</p>
 <p>For ordinary unpenalized RSM/PCM JML the audit uses the fitted category
 ranges, free facet and step directions, and one free intercept per
 unanchored non-extreme person. A fixed ability has zero displacement,
@@ -146,9 +186,19 @@ Old fits are reassessed from their encoding. A missing audit input calls for
 refitting the original ratings. Penalized estimators and MML use their own
 readiness checks. A contrast of fixed locations has zero sampling variance
 and no sampling interval.</p>
+<p>When each free person has few ratings, ordinary JML can exaggerate
+between-panel differences and model-based Wald intervals can undercover
+even with exact benchmarks. Check coverage for the intended assignment
+and number of ratings per person. If benchmark values were estimated,
+these intervals also omit uncertainty from the external calibration.</p>
 <p><code>SharedPersons</code> counts persons scored by at least one level on each side
 of the contrast. <code>SharedResponses</code> counts such person-performance pairs
-with a supplied complete identifier. The overlap table gives each side's
+with a supplied complete identifier. For CML, <code>CMLNonExtremeSharedPersons</code>
+counts shared persons whose full retained total is strictly between its
+attainable limits. The overlap table marks these persons with <code>CMLNonExtreme</code>.
+The conditioning unit is the person, even with multiple performances.
+The count alone cannot establish identification or interval precision.
+The overlap table gives each side's
 retained scores and possible totals. An indirect link may support a contrast
 with zero directly shared performances. An anchor-supported comparison
 conditions on the stated anchor values.</p>
@@ -161,15 +211,33 @@ conditions on the stated anchor values.</p>
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"examples"</span>, <span class="st">"bias-jml.rds"</span>, package <span class="op">=</span> <span class="st">"mfrmr"</span><span class="op">)</span><span class="op">)</span><span class="op">$</span><span class="va">fit</span></span></span>
-<span class="r-in"><span><span class="fu">mfrm_contrasts</span><span class="op">(</span><span class="va">fit</span>, <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>accuracy_content <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>Accuracy <span class="op">=</span> <span class="fl">1</span>, Content <span class="op">=</span> <span class="op">-</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span><span class="op">)</span><span class="op">$</span><span class="va">estimates</span></span></span>
+<span class="r-in"><span><span class="fu">mfrm_contrasts</span><span class="op">(</span><span class="va">fit</span>, <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>accuracy_content <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>Accuracy <span class="op">=</span> <span class="fl">1</span>, Content <span class="op">=</span> <span class="op">-</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span>, tolerance <span class="op">=</span> <span class="fl">.30</span><span class="op">)</span><span class="op">$</span><span class="va">estimates</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Study     Facet         Contrast  Estimate        SE     Lower    Upper Level</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1  &lt;NA&gt; Criterion accuracy_content 0.8688326 0.2177159 0.4421173 1.295548  0.95</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     Interval  Unit FacetSign     PositiveLocation   Status MatchedBlocks</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1 model Wald logit        -1 harder / more severe provided            96</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   MatchedWithRepeat SharedPersons SharedResponses JMLInformativeSharedPersons</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1                 0            48              NA                          48</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>        LinkBasis</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 shared persons</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>        LinkBasis          IntervalScope ToleranceLower ToleranceUpper Decision</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 shared persons Pointwise (unadjusted)           -0.3            0.3   review</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    DecisionReason                                                    Note</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 above_tolerance The entire interval is above the upper tolerance limit.</span>
+<span class="r-in"><span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/expand.grid.html" class="external-link">expand.grid</a></span><span class="op">(</span>Person <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">8</span>, Rater <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"A"</span>, <span class="st">"B"</span><span class="op">)</span>, Criterion <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"x"</span>, <span class="st">"y"</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">d</span><span class="op">$</span><span class="va">Score</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/with.html" class="external-link">with</a></span><span class="op">(</span><span class="va">d</span>, <span class="op">(</span><span class="va">Person</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/integer.html" class="external-link">as.integer</a></span><span class="op">(</span><span class="va">Rater</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/integer.html" class="external-link">as.integer</a></span><span class="op">(</span><span class="va">Criterion</span><span class="op">)</span><span class="op">)</span> <span class="op"><a href="https://rdrr.io/r/base/Arithmetic.html" class="external-link">%%</a></span> <span class="fl">3</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">f</span> <span class="op">&lt;-</span> <span class="fu"><a href="fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">d</span>, <span class="st">"Person"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, <span class="st">"Score"</span>, method <span class="op">=</span> <span class="st">"CML"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">w</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>B_minus_A <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>A <span class="op">=</span> <span class="op">-</span><span class="fl">1</span>, B <span class="op">=</span> <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">z</span> <span class="op">&lt;-</span> <span class="fu">mfrm_contrasts</span><span class="op">(</span><span class="va">f</span>, <span class="va">w</span>, <span class="st">"Rater"</span>, leave_one_out <span class="op">=</span> <span class="st">"shared"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">z</span>, type <span class="op">=</span> <span class="st">"influence"</span>, tolerance <span class="op">=</span> <span class="fl">.85</span><span class="op">)</span><span class="op">[</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"OmittedPerson"</span>, <span class="st">"Change"</span>, <span class="st">"Status"</span>, <span class="st">"DecisionChanged"</span><span class="op">)</span><span class="op">]</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   OmittedPerson     Change   Status DecisionChanged</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1             1  0.1608905 provided            TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2             2 -0.1026541 provided            TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3             3 -0.1026541 provided            TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4             4  0.1608905 provided            TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5             5 -0.1026541 provided            TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6             6 -0.1026541 provided            TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7             7  0.1608905 provided            TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8             8 -0.1026541 provided            TRUE</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

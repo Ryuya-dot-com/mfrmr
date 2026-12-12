@@ -191,7 +191,9 @@ mfrm_batch_fit(
 
 - bias_facets:
 
-  Optional length-2 character vector for 2-way local bias.
+  Optional target and context facet names for local bias. Each returned
+  fit identifies both elements, the target direction and the individual
+  t interval.
 
 - maxit:
 
@@ -282,8 +284,13 @@ The same rubric and anchor checks apply as in
 CML requires unit observation weights on retained ratings and rejects
 Laplace facet regularization. Nonfinite conditional likelihood solutions
 are marked unavailable for inference. The compact output retains the
-readiness status. Empirical Bayes shrinkage uses the final calibration
-after quadrature refinement.
+readiness status. For unpenalized GMFRM JML, the batch warns once for
+each distinct joint information or convergence issue. Set
+`return_fits = TRUE` to inspect each replicate with
+[`summary()`](https://rdrr.io/r/base/summary.html) and
+[`tidy()`](https://ryuya-dot-com.github.io/mfrmr/reference/tidy.md).
+Empirical Bayes shrinkage uses the final calibration after quadrature
+refinement.
 
 ## See also
 

@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -79,7 +79,8 @@
 </h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">compute_information</span><span class="op">(</span></span>
 <span>  <span class="va">fit</span>, theta_range <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">6</span>, <span class="fl">6</span><span class="op">)</span>, theta_points <span class="op">=</span> <span class="fl">201L</span>, rating_plan <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  exposure_basis <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"unique_contexts"</span>, <span class="st">"observed_total"</span>, <span class="st">"per_person_average"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<span>  exposure_basis <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"unique_contexts"</span>, <span class="st">"observed_total"</span>, <span class="st">"per_person_average"</span><span class="op">)</span>,</span>
+<span>  by <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -103,6 +104,11 @@
 </dt>
 <dd><p>Optional <code>data.frame</code> with every non-Person facet and positive integer <code>Count</code> for one person's planned ratings. Supply calibrated levels only and combine repeated combinations in <code>Count</code>.</p></dd>
 
+  <dt id="arg-by">by<a class="anchor" aria-label="anchor" href="#arg-by"></a>
+</dt>
+<dd><p>Optional name of one calibrated facet, for example <code>"Item"</code>
+  or <code>"Rater"</code>. Return curves for each level represented in the plan.</p></dd>
+
   <dt id="arg-exposure-basis">exposure_basis<a class="anchor" aria-label="anchor" href="#arg-exposure-basis"></a>
 </dt>
 <dd><p>With observed ratings, use <code>"observed_total"</code> for all retained exposure or <code>"per_person_average"</code> to divide by the number of retained persons. With the argument omitted, the reference curve counts each observed context once.</p></dd>
@@ -113,12 +119,30 @@
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a>
 </h2>
     <p>An S3 object of class <code>"mfrm_information"</code> containing <code>test_information</code> (<code>Theta</code>, <code>Information</code>, <code>SE</code>, <code>ExpectedScore</code>) and <code>category_curves</code> (<code>ScaleLevel</code>, <code>Theta</code>, <code>Category</code>, <code>Probability</code>). Supports <code><a href="plot.mfrm_fit.html">plot.mfrm_fit</a></code>.</p>
+<p>With <code>by</code>, <code>level_information</code> gives each level's exposure
+(<code>Count</code>), additive <code>Information</code>, share of total information
+(<code>InformationShare</code>), mean <code>ExpectedRating</code> per rating, and
+conditional SE of the remaining plan (<code>SEWithout</code>). A share is missing
+when total information is zero. The remaining SE is missing when no
+information remains. <code>level_curves</code> gives category probabilities
+averaged over the level's contexts in proportion to their counts.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a>
 </h2>
-    <p>Information is additive for conditionally independent ratings with fixed
-calibration. Conditional SE does not propagate calibration uncertainty.
+    <p>Reference <code>category_curves</code> set facet locations to zero. For item
+response probabilities at the calibrated difficulties use
+<code>by = "Item"</code> and inspect <code>level_curves</code>. For a binary item,
+the probability of the higher score gives the item response curve.
+<code>plot(x, type = "ccc")</code> uses the level curves when supplied and
+the reference curves otherwise. Use <code>type = "level_information"</code>
+to compare contributions on a shared scale.</p>
+<p>Information is additive for conditionally independent ratings with fixed
+calibration. Contributions depend on both exposure and precision per
+rating. Removing a level drops all its counts without reallocating them.
+Conditional SE does not propagate calibration uncertainty. For average
+exposure, SE is based on mean information across people, which can differ
+from the mean of their individual SEs.
 Fitted calibrations report the exposure basis and counts and flag new
 combinations of calibrated levels in
 <code>exposures$ObservedContext</code>. An unsupported or numerically unready
@@ -127,7 +151,7 @@ calibration cannot be used for a precision curve.</p>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a>
 </h2>
-    <div class="dont-index"><p><code><a href="fit_mfrm.html">fit_mfrm</a></code>, <code><a href="classification_table.html">classification_table</a></code>, <code><a href="plot.mfrm_fit.html">plot.mfrm_fit</a></code></p></div>
+    <div class="dont-index"><p><code><a href="fit_mfrm.html">fit_mfrm</a></code>, <code><a href="classification_table.html">classification_table</a></code>, <code><a href="mfrm_calibration_bundle.html">score_mfrm_bundle</a></code>, <code><a href="plot.mfrm_fit.html">plot.mfrm_fit</a></code></p></div>
     </div>
 
     <div class="section level2">
@@ -148,6 +172,21 @@ calibration cannot be used for a precision curve.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 6  -3.5    1.734795 0.7592346      17.83761</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">info</span>, type <span class="op">=</span> <span class="st">"information"</span><span class="op">)</span></span></span>
 <span class="r-plt img"><img src="compute_information-1.png" alt="Test information peaks near zero ability. Conditional standard error is smallest there and increases toward either end of the ability scale." width="700" height="433"></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="va">raters</span> <span class="op">&lt;-</span> <span class="fu">compute_information</span><span class="op">(</span><span class="va">fit</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">3</span>, <span class="fl">3</span><span class="op">)</span>, <span class="fl">61L</span>, by <span class="op">=</span> <span class="st">"Rater"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">raters</span><span class="op">$</span><span class="va">level_information</span>, <span class="va">Theta</span> <span class="op">==</span> <span class="fl">0</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Facet Level Theta Count Information InformationShare SEWithout</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 121 Rater   R01     0     4    2.583609        0.2501079 0.3592948</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 122 Rater   R02     0     4    2.545746        0.2464425 0.3584199</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 123 Rater   R03     0     4    2.611524        0.2528103 0.3599439</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 124 Rater   R04     0     4    2.589098        0.2506393 0.3594222</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     ExpectedRating</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 121       2.638011</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 122       2.723346</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 123       2.385779</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 124       2.293188</span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">raters</span>, type <span class="op">=</span> <span class="st">"level_information"</span><span class="op">)</span></span></span>
+<span class="r-plt img"><img src="compute_information-2.png" alt="All four raters contribute about one quarter of the information at zero ability. Their curves peak at similar heights, from minus 0.4 logits for R02 to plus 0.3 logits for R04." width="700" height="433"></span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

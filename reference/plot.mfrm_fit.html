@@ -15,8 +15,8 @@
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Color-Vision-Safe ggplot2 Visualizations for Many-Facet Models and Diagnostics — plot.mfrm_fit">
-<meta name="description" content="Default ggplot2 plot() methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise RajuSA-Welch bias tables, DFF screens, test information curves, and rater drift trajectories. Every multi-group aesthetic pairs color (&quot;okabe_ito&quot;, &quot;viridis&quot;, or strict R == G == B &quot;monochrome&quot;) with distinct point shape and linetype encodings. Canvas titles and footnotes are omitted by default and stored in attr(p, &quot;mfrm_notes&quot;).">
-<meta property="og:description" content="Default ggplot2 plot() methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise RajuSA-Welch bias tables, DFF screens, test information curves, and rater drift trajectories. Every multi-group aesthetic pairs color (&quot;okabe_ito&quot;, &quot;viridis&quot;, or strict R == G == B &quot;monochrome&quot;) with distinct point shape and linetype encodings. Canvas titles and footnotes are omitted by default and stored in attr(p, &quot;mfrm_notes&quot;).">
+<meta name="description" content="Default ggplot2 plot() methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise RajuSA-Welch bias tables, DFF screens, test information curves, and rater drift trajectories. Every multi-group aesthetic pairs color (&quot;okabe_ito&quot;, &quot;viridis&quot;, or strict R == G == B &quot;monochrome&quot;) with distinct point shape and linetype encodings. Plots omit titles, subtitles and captions by default. Interpretation notes remain available in attr(p, &quot;mfrm_notes&quot;).">
+<meta property="og:description" content="Default ggplot2 plot() methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise RajuSA-Welch bias tables, DFF screens, test information curves, and rater drift trajectories. Every multi-group aesthetic pairs color (&quot;okabe_ito&quot;, &quot;viridis&quot;, or strict R == G == B &quot;monochrome&quot;) with distinct point shape and linetype encodings. Plots omit titles, subtitles and captions by default. Interpretation notes remain available in attr(p, &quot;mfrm_notes&quot;).">
 <meta property="og:image" content="https://ryuya-dot-com.github.io/mfrmr/logo.png">
 </head>
 <body>
@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -71,7 +71,7 @@
     </div>
 
     <div class="ref-description section level2">
-    <p>Default <span class="pkg">ggplot2</span> <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise <code>RajuSA-Welch</code> bias tables, DFF screens, test information curves, and rater drift trajectories. Every multi-group aesthetic pairs color (<code>"okabe_ito"</code>, <code>"viridis"</code>, or strict <code>R == G == B</code> <code>"monochrome"</code>) with distinct point <code>shape</code> and <code>linetype</code> encodings. Canvas titles and footnotes are omitted by default and stored in <code>attr(p, "mfrm_notes")</code>.</p>
+    <p>Default <span class="pkg">ggplot2</span> <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise <code>RajuSA-Welch</code> bias tables, DFF screens, test information curves, and rater drift trajectories. Every multi-group aesthetic pairs color (<code>"okabe_ito"</code>, <code>"viridis"</code>, or strict <code>R == G == B</code> <code>"monochrome"</code>) with distinct point <code>shape</code> and <code>linetype</code> encodings. Plots omit titles, subtitles and captions by default. Interpretation notes remain available in <code>attr(p, "mfrm_notes")</code>.</p>
     </div>
 
     <div class="section level2">
@@ -118,7 +118,7 @@
 <span></span>
 <span><span class="co"># S3 method for class 'mfrm_information'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span></span>
-<span>  <span class="va">x</span>, type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"information"</span>, <span class="st">"ccc"</span><span class="op">)</span>,</span>
+<span>  <span class="va">x</span>, type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"information"</span>, <span class="st">"ccc"</span>, <span class="st">"level_information"</span><span class="op">)</span>,</span>
 <span>  palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>, base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span>,</span>
 <span>  show_notes <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span></span>
@@ -139,11 +139,11 @@
 
   <dt id="arg-show-notes">show_notes<a class="anchor" aria-label="anchor" href="#arg-show-notes"></a>
 </dt>
-<dd><p>Logical; if <code>TRUE</code>, renders the diagnostic and interpretation notes stored in <code>attr(p, "mfrm_notes")</code> directly as a figure caption.</p></dd>
+<dd><p>Logical; if <code>TRUE</code>, displays <code>attr(p, "mfrm_notes")</code> as a caption or below a Plotly widget.</p></dd>
 
   <dt id="arg-fit-statistic">fit_statistic<a class="anchor" aria-label="anchor" href="#arg-fit-statistic"></a>
 </dt>
-<dd><p>Horizontal mean-square statistic for a pathway plot. Use <code>"both"</code> for separate Infit and Outfit panels on the same scale.</p></dd>
+<dd><p>Horizontal mean-square statistic for pathway and rater plots. Use <code>"both"</code> for separate Infit and Outfit panels on the same scale.</p></dd>
 
   <dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a>
 </dt>
@@ -151,7 +151,7 @@
 
   <dt id="arg-type">type<a class="anchor" aria-label="anchor" href="#arg-type"></a>
 </dt>
-<dd><p>Character string selecting the visualization panel: for diagnostic objects, <code>"pathway"</code>, <code>"residual_pca"</code> (first residual contrast), or <code>"fit_sensitivity"</code>; for fitted models, <code>"wright"</code>, <code>"pathway"</code>, <code>"steps"</code>, <code>"category_curves"</code>, <code>"persons"</code>, <code>"raters"</code>, <code>"person_fit"</code>, <code>"residual_qq"</code>, <code>"slopes"</code> (GPCM), <code>"qc"</code>, <code>"fit_sensitivity"</code> (flagged counts across MnSq ranges), or <code>"cut_sensitivity"</code> (pass rate and 90% borderline counts across candidate <code>Fair(M)</code> cutoffs); for G-Studies, <code>"dstudy"</code> or <code>"variance"</code> (<code>NULL</code> chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, <code>"forest"</code> or <code>"pairwise"</code>; for information, <code>"information"</code> or <code>"ccc"</code>; for drift, <code>"trajectory"</code> or <code>"contrasts"</code>.</p></dd>
+<dd><p>Character string selecting the visualization panel: for diagnostic objects, <code>"pathway"</code>, <code>"residual_pca"</code> (first residual contrast), or <code>"fit_sensitivity"</code>; for fitted models, <code>"wright"</code>, <code>"pathway"</code>, <code>"steps"</code>, <code>"category_curves"</code>, <code>"persons"</code>, <code>"raters"</code>, <code>"person_fit"</code>, <code>"residual_qq"</code>, <code>"slopes"</code> (GPCM), <code>"qc"</code>, <code>"fit_sensitivity"</code> (flagged counts across MnSq ranges), or <code>"cut_sensitivity"</code> (pass rate and 90% borderline counts across candidate <code>Fair(M)</code> cutoffs); for G-Studies, <code>"dstudy"</code> or <code>"variance"</code> (<code>NULL</code> chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, <code>"forest"</code> or <code>"pairwise"</code>; for information, <code>"information"</code>, <code>"level_information"</code> or <code>"ccc"</code>; for drift, <code>"trajectory"</code> or <code>"contrasts"</code>.</p></dd>
 
   <dt id="arg-top-n">top_n<a class="anchor" aria-label="anchor" href="#arg-top-n"></a>
 </dt>
@@ -183,7 +183,43 @@
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a>
 </h2>
-    <p>The Wright map shows finite person ability estimates, including shrinkage when
+    <p>To customize a static plot, add <code><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">ggplot2::labs()</a></code> and
+<code><a href="https://ggplot2.tidyverse.org/reference/theme.html" class="external-link">ggplot2::theme()</a></code> to the returned object. If colour, shape and
+linetype encode the same variable, give them the same title in
+<code>labs()</code> to keep a single legend. Use <code>NULL</code> for each mapped
+title to keep the keys without a heading. For an interactive figure,
+convert the edited plot with <code><a href="https://rdrr.io/pkg/plotly/man/ggplotly.html" class="external-link">plotly::ggplotly()</a></code> or modify the
+widget returned by <code>interactive = TRUE</code> with <code>plotly::layout()</code>.
+The axis labels, keys and data labels are independent of <code>show_notes</code>.</p>
+<p>For <code>"raters"</code> and <code>"pathway"</code>, a point requires a finite
+measure and the selected mean square. With <code>fit_statistic = "both"</code>,
+each statistic uses its own available rows. If only one has data, the
+other panel remains empty. The plotted rows in <code>p$data</code> carry the
+matching <code>FitMnSq</code> and <code>FitZSTD</code>. Missing ZSTD does not remove
+a finite point. If an explicit joint screen is requested, an outside
+MnSq with unavailable ZSTD has a separate status. With
+<code>fit_method = "both"</code> on an MML fit, the symbols identify the
+methods and a segment connects each available pair. Error bars use
+the plug-in Real SE when available, including on posterior plots.
+Fixed measures have no estimated interval. Review the notes when the
+fit is not ready for screening.</p>
+<p>For diagnostic objects, <code>type = "residual_pca"</code> displays first-component
+loadings. With a usable simulation reference from <code><a href="diagnose_mfrm.html">diagnose_mfrm</a></code>,
+the notes give the observed eigenvalue, the upper 95% reference limit,
+and the number of usable refits out of all attempts.</p>
+<p>Pass <code>by</code> to <code><a href="compute_information.html">compute_information</a></code> for a
+<code>"level_information"</code> panel per item, rater or other facet level.
+With <code>by</code>, <code>"ccc"</code> plots the corresponding category probabilities
+at calibrated locations. Without it, <code>"ccc"</code> plots reference curves
+for each set of steps at zero facet locations.</p>
+<p>Bias forests show individual, unadjusted 95% intervals. Local cells use their
+reported t degrees of freedom, pairwise contrasts use the selected Welch df,
+and joint interactions use a normal Wald interval. The screening legend uses
+the selected p-value adjustment. A finite point can have an unavailable
+interval. The notes give the direction of a positive target measure.
+A message reports omitted estimates or unavailable inference. If there
+are no points to draw, the plot is empty and the notes explain why.</p>
+<p>The Wright map shows finite person ability estimates, including shrinkage when
 EAP scoring is used. The histogram and optional <code>person_display = "density"</code>
 extend left from zero. In <code>person_display = "stars"</code>, each asterisk represents
 <code>persons_per_star</code> people (default 3). For example, <code>** +2</code> represents
@@ -241,6 +277,13 @@ selected statistic, even when the calibration withholds screening.
 Unready fits contribute no evaluable elements. To display the symmetric
 curve comparing one MnSq and the joint MnSq and ZSTD rule, supply
 <code>half_widths</code> or <code>zstd_limit</code>.</p>
+<p>The <code>"persons"</code> plot retains finite ability and Fair(M) pairs.
+A missing or nonfinite Infit is labelled as unavailable, separately from
+the bands at or below and above 1.30. A point without a usable Real SE
+has no interval bar. In <code>"qc"</code>, facet Infit and person Outfit use
+separate sets of finite values. The person panel requires finite ability
+and Outfit, regardless of Infit. Empty panels retain their positions.
+Check <code>attr(p, "mfrm_notes")</code> for the numbers plotted.</p>
 <p>The <code>"person_fit"</code> panel plots Outfit against the reported person-fit
 index from <code><a href="compute_person_fit_indices.html">compute_person_fit_indices()</a></code>: conditional \(l_z^*\)
 when available, otherwise \(l_z\). Its two-sided flags agree with
@@ -265,11 +308,18 @@ finite-sample coverage.</p>
 <span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="va">saved</span><span class="op">$</span><span class="va">fit</span></span></span>
 <span class="r-in"><span><span class="va">p1</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">fit</span>, type <span class="op">=</span> <span class="st">"wright"</span>, palette <span class="op">=</span> <span class="st">"okabe_ito"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">p2</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">fit</span>, type <span class="op">=</span> <span class="st">"category_curves"</span>, palette <span class="op">=</span> <span class="st">"viridis"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">p2</span> <span class="op">+</span> <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>colour <span class="op">=</span> <span class="st">"Score"</span>, shape <span class="op">=</span> <span class="st">"Score"</span>, linetype <span class="op">=</span> <span class="st">"Score"</span><span class="op">)</span></span></span>
+<span class="r-plt img"><img src="plot.mfrm_fit-1.png" alt="Four category-probability curves across the ability scale, distinguished by color and line pattern. Low categories dominate at lower abilities and high categories at higher abilities for the reference facet profile." width="700" height="433"></span>
 <span class="r-in"><span><span class="va">p3</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">fit</span>, type <span class="op">=</span> <span class="st">"residual_qq"</span>, palette <span class="op">=</span> <span class="st">"monochrome"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">p1</span>, <span class="st">"mfrm_notes"</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "Step offsets are adjacent-category parameters relative to the element location."                   </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [2] "Fair average is the expected rating at this person ability with facets at their calibration means."</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [3] "Distribution of finite JML person estimates (48 of 48)."                                           </span>
+<span class="r-in"><span><span class="va">p1</span> <span class="op">+</span> <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>title <span class="op">=</span> <span class="st">"Writing assessment"</span>, subtitle <span class="op">=</span> <span class="st">"First session"</span>,</span></span>
+<span class="r-in"><span>                   caption <span class="op">=</span> <span class="st">"All raters"</span><span class="op">)</span> <span class="op">+</span> <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/theme.html" class="external-link">theme</a></span><span class="op">(</span>legend.position <span class="op">=</span> <span class="st">"bottom"</span><span class="op">)</span></span></span>
+<span class="r-plt img"><img src="plot.mfrm_fit-2.png" alt="First writing assessment session, all raters. Wright map with a person histogram beside rater and criterion locations and shared category steps on the logit scale. Higher locations indicate stricter raters or more difficult criteria." width="700" height="433"></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">fit</span>, type <span class="op">=</span> <span class="st">"wright"</span>, show_notes <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
+<span class="r-plt img"><img src="plot.mfrm_fit-3.png" alt="Wright map with a person histogram beside rater and criterion locations and shared category steps on the logit scale. Higher locations indicate stricter raters or more difficult criteria. The notes explain the step offsets and Fair average and identify all 48 finite person estimates." width="700" height="433"></span>
 <span class="r-in"><span><span class="va">ruler</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">fit</span>, type <span class="op">=</span> <span class="st">"wright"</span>, person_display <span class="op">=</span> <span class="st">"stars"</span>, yardstick <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">ruler</span>, <span class="st">"mfrm_fair_average"</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   FairAverage       Logit      Reference</span>
@@ -279,7 +329,7 @@ finite-sample coverage.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 4         3.0  0.77223084 Person Fair(M)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 5         3.5  1.79319149 Person Fair(M)</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">fit</span>, type <span class="op">=</span> <span class="st">"wright"</span>, newdata <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>Rater <span class="op">=</span> <span class="st">"R04"</span>, Criterion <span class="op">=</span> <span class="st">"Content"</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-plt img"><img src="plot.mfrm_fit-1.png" alt="Wright map with a leftward histogram of 48 person abilities alongside rater and criterion locations. Category crossings mark equal probabilities for adjacent ratings by R04 on Content. The Fair average scale on the right shows expected ratings with facets at their calibration means." width="700" height="433"></span>
+<span class="r-plt img"><img src="plot.mfrm_fit-4.png" alt="Wright map with a leftward histogram of 48 person abilities alongside rater and criterion locations. Category crossings mark equal probabilities for adjacent ratings by R04 on Content. The Fair average scale on the right shows expected ratings with facets at their calibration means." width="700" height="433"></span>
 <span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/interactive.html" class="external-link">interactive</a></span><span class="op">(</span><span class="op">)</span> <span class="op">&amp;&amp;</span> <span class="fu"><a href="https://rdrr.io/r/base/ns-load.html" class="external-link">requireNamespace</a></span><span class="op">(</span><span class="st">"plotly"</span>, quietly <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">fit</span>, type <span class="op">=</span> <span class="st">"category_curves"</span>, interactive <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 </code></pre></div>

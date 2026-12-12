@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -167,7 +167,7 @@
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>An object of class <code>"mfrm_fit"</code> containing:</p><ul><li><p><code>person</code>: <code>data.frame</code> of person ability estimates (<code>Estimate</code>, <code>ModelSE</code>, <code>RealSE</code>, <code>WLE</code>, <code>WLE_SE</code>, <code>WLEStatus</code>, <code>FairM</code>, <code>FairZ</code>, <code>InfitMnSq</code>, <code>OutfitMnSq</code>, <code>ExtremeFlag</code>).</p></li>
-<li><p><code>facets</code>: <code>data.frame</code> of non-person facet location estimates, <code>ModelSE</code>, <code>RealSE</code>, <code>SandwichSE</code>, <code>FairM</code>, and fit statistics.</p></li>
+<li><p><code>facets</code>: <code>data.frame</code> of non-person facet location estimates, <code>ModelSE</code>, <code>RealSE</code>, <code>SandwichSE</code>, <code>FairM</code>, and fit statistics. A fixed location can have zero model SE in this calibration table because it has no free parameter. To report estimated uncertainty, use <code><a href="tidy.html">tidy</a></code> or <code><a href="diagnose_mfrm.html">diagnose_mfrm</a></code>. Both mark fixed locations and return missing estimated SEs. Uncertainty in an externally supplied anchor is outside this conditional calibration.</p></li>
 <li><p><code>steps</code>: Andrich step estimates and model-based standard errors.
 For ordinary JML, a free step's <code>ModelSE</code> is the square root of the
 corresponding diagonal of <code>vcov(fit, component = "steps")</code>. The default
@@ -175,8 +175,22 @@ Wald interval uses this SE and respects the within-ladder constraints.
 Without a custom step map, <code>TransitionSE</code> retains the single-transition
 information approximation previously reported as <code>ModelSE</code>.</p></li>
 <li><p><code>slopes</code>: <code>data.frame</code> of GPCM discrimination estimates (<code>Estimate</code>, <code>LogEstimate</code>, <code>ModelSE</code>, <code>SandwichSE</code>) when <code>model = "GPCM"</code>.</p></li>
+<li><p><code>local_bias</code>: when <code>bias_facets</code> is specified, cell shifts with facet and element labels, target direction, individual unadjusted 95% t intervals, active row counts, weighted score bounds, signed endpoint corrections, category use and inference reasons. See <code><a href="estimate_bias.html">estimate_bias</a></code> for the finite-solution and weight rules.</p></li>
 <li><p><code>population</code>, <code>connectivity</code>, <code>summary</code>: latent distribution summary, connectivity audit, and model fit indices (<code>loglik</code>, <code>aic</code>, <code>bic</code>).</p></li>
-</ul><p>Supports <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>, <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code>, <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code>, <code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef()</a></code>, <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code>, <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>, <code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code>, <code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik()</a></code>, <code><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC()</a></code>, <code><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">BIC()</a></code>, <code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code>, and <code><a href="https://rdrr.io/r/stats/residuals.html" class="external-link">residuals()</a></code>.</p>
+</ul><p>For ordinary unpenalized RSM and PCM JML, <code>fit$summary</code> and
+<code>summary(fit)$overview</code> report three counts of rating rows:
+<code>N</code> after input filtering, <code>CalibrationRows</code> in the joint
+likelihood, and <code>FitDiagnosticRows</code> in the plug-in Infit/Outfit
+calculations. Each positive-weight row counts once. A free person with
+an extreme total contributes no calibration rows, even when a finite
+extreme score is reported. A person at a supplied fixed ability contributes
+their ratings. A row can enter calibration and have too little predicted
+score variance for fit diagnostics. The element tables' <code>ObsCount</code>
+is a diagnostic weight total.
+For older compatible fits, <code>summary(fit)</code> reconstructs the counts
+where possible. The diagnostic row count is unavailable for older fits
+with non-unit weights.
+Supports <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>, <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code>, <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code>, <code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef()</a></code>, <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code>, <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>, <code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code>, <code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik()</a></code>, <code><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC()</a></code>, <code><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">BIC()</a></code>, <code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code>, and <code><a href="https://rdrr.io/r/stats/residuals.html" class="external-link">residuals()</a></code>.</p>
 <p>For RSM or PCM MML with a fixed person distribution, calibration emits a
 <code>mfrm_fixed_population_warning</code>. The fixed mean, SD and reason code
 are recorded in <code>fit$population$fixed_assumption</code>. Facet and step
@@ -218,6 +232,20 @@ and optimizer settings (such as <code>quad_points</code>, <code>mml_integration<
 <code>maxit</code>). Passing a <code>spec</code> or <code>control</code> entry directly via
 <code>...</code> is accepted as an interactive shorthand; do not supply the same
 setting in two places.</p>
+<p>For unpenalized GMFRM JML, model SEs for structural parameters (facet
+locations, steps and discrimination) include uncertainty from the fitted
+abilities. A singular joint information matrix withholds this covariance.
+Person scoring SEs condition on the fitted calibration. Earlier saved
+GMFRM JML fits retain their original SEs. Refit the ratings for joint SEs.
+The fit summary labels the structural covariance used by new GMFRM JML fits.
+Short panels can still give Wald intervals with below-nominal coverage.
+When a log-discrimination SE exceeds 3 and all other checks pass,
+<code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> and <code><a href="tidy.html">tidy()</a></code> show structural Wald limits for review.
+The fit retains <code>review_required</code> status. If the solver fails to
+converge or the joint information is singular, treat the numerical
+coordinates as optimizer endpoints. The warning class is
+<code>mfrm_interval_warning</code>. Inspect <code>summary(fit)$readiness</code>
+and the overlap of the rating assignments.</p>
 <p>Standard-error columns serve distinct purposes: <code>ModelSE</code> is the
 model-based inverse-information SE under conditional independence (and for MML
 <code>EAP</code> person scores in <code>fit$person$ModelSE</code>, the posterior SD
@@ -350,13 +378,57 @@ Bayesian estimation using Hamiltonian Monte Carlo. <em>Behaviormetrika, 47</em>,
 .</p>
     </div>
     <div class="section level2">
+    <h2 id="item-response-models-without-raters">Item response models without raters<a class="anchor" aria-label="anchor" href="#item-response-models-without-raters"></a></h2>
+    <p>For one independent response per person and item, set <code>facets = "Item"</code>
+with the actual item column name. Keep the person identifier separate.
+Several ratings of one response require a design accounting for the raters.</p><ul><li><p>Use <code>model = "RSM"</code> for the binary Rasch model or for a
+  shared rating scale with more categories.</p></li>
+<li><p>For a partial credit model use <code>model = "PCM"</code> and
+  <code>step_facet = "Item"</code>. Add the item location to a centered step
+  to obtain the adjacent-category threshold.</p></li>
+<li><p>For item-specific discrimination, use <code>model = "GPCM"</code>,
+  <code>method = "MML"</code>, and set both <code>slope_facet</code> and
+  <code>step_facet</code> to <code>"Item"</code>. With binary scores this gives a
+  two-parameter logistic model (2PL). For a standard normal ability
+  distribution with free item locations and slopes, also specify
+  <code>population_sd = 1</code> and
+  <code>spec = list(noncenter_facet = "Item",
+  gpcm_mml_identification = "unconstrained_slopes")</code>.</p></li>
+</ul><p>An item location is a difficulty by default. Match the estimation method,
+origin, unit and person scoring rule before comparing calibrations.
+Low discrimination can make item difficulty intervals unreliable in small
+samples. Examine the fitted slopes, uncertainty and readiness. See the
+item-only examples in <code><a href="../articles/mfrmr-workflow.html">vignette("mfrmr-workflow", package = "mfrmr")</a></code>.</p>
+    </div>
+    <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p><code><a href="mfrm_analysis.html">mfrm_analysis</a></code>, <code><a href="check_mfrm_connectivity.html">check_mfrm_connectivity</a></code>, <code><a href="diagnose_mfrm.html">diagnose_mfrm</a></code>, <code><a href="estimate_bias.html">estimate_bias</a></code>, <code><a href="analyze_dff.html">analyze_dff</a></code>, <code><a href="plot.mfrm_fit.html">plot.mfrm_fit</a></code>, <code><a href="convert_mfrm_metric.html">convert_mfrm_metric</a></code></p></div>
     </div>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># Two externally calibrated scripts (illustrative logit values)</span></span></span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># Binary Rasch calibration from one response per person and item</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">items</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"I"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">8</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">responses</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/expand.grid.html" class="external-link">expand.grid</a></span><span class="op">(</span>Person <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">400</span>, Item <span class="op">=</span> <span class="va">items</span>, stringsAsFactors <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">theta</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">400</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">difficulty</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="op">-</span><span class="fl">1.4</span>, <span class="fl">1.4</span>, length.out <span class="op">=</span> <span class="fl">8</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">eta</span> <span class="op">&lt;-</span> <span class="va">theta</span><span class="op">[</span><span class="va">responses</span><span class="op">$</span><span class="va">Person</span><span class="op">]</span> <span class="op">-</span> <span class="va">difficulty</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">responses</span><span class="op">$</span><span class="va">Item</span>, <span class="va">items</span><span class="op">)</span><span class="op">]</span></span></span>
+<span class="r-in"><span><span class="va">responses</span><span class="op">$</span><span class="va">Score</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">responses</span><span class="op">)</span>, <span class="fl">1</span>, <span class="fu"><a href="https://rdrr.io/r/stats/Logistic.html" class="external-link">plogis</a></span><span class="op">(</span><span class="va">eta</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">rasch</span> <span class="op">&lt;-</span> <span class="fu">fit_mfrm</span><span class="op">(</span><span class="va">responses</span>, <span class="st">"Person"</span>, <span class="st">"Item"</span>, <span class="st">"Score"</span>,</span></span>
+<span class="r-in"><span>                  model <span class="op">=</span> <span class="st">"RSM"</span>, method <span class="op">=</span> <span class="st">"CML"</span>, rating_min <span class="op">=</span> <span class="fl">0</span>, rating_max <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">rasch</span><span class="op">$</span><span class="va">facets</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Level"</span>, <span class="st">"Estimate"</span>, <span class="st">"ModelSE"</span><span class="op">)</span><span class="op">]</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Level     Estimate   ModelSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1    I1 -1.504868166 0.1211615</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2    I2 -0.908276532 0.1083694</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3    I3 -0.365557145 0.1028928</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4    I4 -0.084839656 0.1021239</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5    I5  0.008355469 0.1021647</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6    I6  0.645964467 0.1063636</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7    I7  0.827896709 0.1088404</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8    I8  1.381324854 0.1201001</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Two externally calibrated scripts (illustrative logit values)</span></span></span>
 <span class="r-in"><span><span class="va">papers</span> <span class="op">&lt;-</span> <span class="fu"><a href="load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_core"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">benchmarks</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>Facet <span class="op">=</span> <span class="st">"Person"</span>, Level <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"P001"</span>, <span class="st">"P002"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>                         Anchor <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">1</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span></span>

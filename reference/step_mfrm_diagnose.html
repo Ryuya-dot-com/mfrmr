@@ -13,7 +13,7 @@ and cut-score classification sensitivity."><meta property="og:image" content="ht
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -45,7 +45,7 @@ and cut-score classification sensitivity."><meta property="og:image" content="ht
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Step 3: Diagnose Raters, Fair(M), Real SE, Bias (RajuSA-Welch), and DFF</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/3114169ad79fe53b7e41081a97bfaacb00b80550/R/workflow.R" class="external-link"><code>R/workflow.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/f1e88e36854fecd896a23da79bac914640ea81f4/R/workflow.R" class="external-link"><code>R/workflow.R</code></a></small>
       <div class="d-none name"><code>step_mfrm_diagnose.Rd</code></div>
     </div>
 
@@ -131,6 +131,8 @@ for <code>MML</code>, and point-estimate plug-in <code>InfitMnSq</code>/<code>In
 numerically ready; <code>Review required</code> is distinct from <code>Acceptable</code>.
 A missing Infit MnSq on the selected basis gives <code>Infit MnSq unavailable</code>
 and excludes that rater from the evaluated and flagged counts.
+Rater SDs use the unweighted retained scores. Endpoint counts use the
+allowed minimum and maximum for each rating's step group.
 Cutoff sensitivity uses a normal approximation conditional on the fitted
 calibration, not a confidence statement about true pass status. It does not
 include calibration uncertainty or guarantee coverage under misspecification.
@@ -148,19 +150,20 @@ inverse. <code>PassCount</code> and <code>PassRatePct</code> remain descriptive,
 <span class="r-in"><span>  <span class="fu"><a href="step_mfrm_measure.html">step_mfrm_measure</a></span><span class="op">(</span>model <span class="op">=</span> <span class="st">"RSM"</span>, method <span class="op">=</span> <span class="st">"MML"</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
 <span class="r-in"><span>  <span class="fu">step_mfrm_diagnose</span><span class="op">(</span>cut_scores <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">2.5</span>, <span class="fl">3.0</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="tidy.html">tidy</a></span><span class="op">(</span><span class="va">wf</span>, component <span class="op">=</span> <span class="st">"raters"</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 4 × 29</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 4 × 30</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   facet term  estimate std.error real.se sandwich.se interval.se interval_basis</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>         </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">1</span> Rater R01     -<span style="color: #BB0000;">0.183</span>    0.082<span style="text-decoration: underline;">0</span>  0.082<span style="text-decoration: underline;">0</span>      0.083<span style="text-decoration: underline;">0</span>      0.082<span style="text-decoration: underline;">0</span> real          </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">2</span> Rater R02     -<span style="color: #BB0000;">0.307</span>    0.083<span style="text-decoration: underline;">1</span>  0.083<span style="text-decoration: underline;">1</span>      0.074<span style="text-decoration: underline;">7</span>      0.083<span style="text-decoration: underline;">1</span> real          </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">3</span> Rater R03      0.179    0.081<span style="text-decoration: underline;">9</span>  0.081<span style="text-decoration: underline;">9</span>      0.084<span style="text-decoration: underline;">2</span>      0.081<span style="text-decoration: underline;">9</span> real          </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">4</span> Rater R04      0.312    0.083<span style="text-decoration: underline;">1</span>  0.083<span style="text-decoration: underline;">1</span>      0.093<span style="text-decoration: underline;">0</span>      0.083<span style="text-decoration: underline;">1</span> real          </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># ℹ 21 more variables: conf.low &lt;dbl&gt;, conf.high &lt;dbl&gt;, inference_status &lt;chr&gt;,</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># ℹ 22 more variables: conf.low &lt;dbl&gt;, conf.high &lt;dbl&gt;, inference_status &lt;chr&gt;,</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   inference_reason &lt;chr&gt;, fair_m &lt;dbl&gt;, infit_mnsq &lt;dbl&gt;, infit_zstd &lt;dbl&gt;,</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   outfit_mnsq &lt;dbl&gt;, outfit_zstd &lt;dbl&gt;, post_infit_mnsq &lt;dbl&gt;,</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   post_infit_zstd &lt;dbl&gt;, post_outfit_mnsq &lt;dbl&gt;, post_outfit_zstd &lt;dbl&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   fit_basis &lt;chr&gt;, observed_min &lt;dbl&gt;, observed_max &lt;dbl&gt;, at_minimum &lt;int&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   at_maximum &lt;int&gt;, score_pattern &lt;chr&gt;, flag &lt;chr&gt;, action &lt;chr&gt;</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   fit_basis &lt;chr&gt;, observed_sd &lt;dbl&gt;, observed_min &lt;dbl&gt;, observed_max &lt;dbl&gt;,</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   at_minimum &lt;int&gt;, at_maximum &lt;int&gt;, score_pattern &lt;chr&gt;, flag &lt;chr&gt;,</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   action &lt;chr&gt;</span></span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

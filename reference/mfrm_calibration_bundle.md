@@ -10,7 +10,7 @@ score report identifies its calibration and incoming ratings by SHA-256.
 ``` r
 mfrm_calibration_bundle(fit, version)
 
-score_mfrm_bundle(bundle, newdata)
+score_mfrm_bundle(bundle, newdata, leave_one_out = NULL, cut_scores = NULL)
 # S3 method for class 'mfrm_calibration_bundle'
 predict(object, newdata, type = "wle", ...)
 ```
@@ -49,6 +49,16 @@ predict(object, newdata, type = "wle", ...)
   Nonempty long-format data frame with the original person, facet, score
   and any designated weight column.
 
+- leave_one_out:
+
+  Optional name of a calibrated facet, such as `"Item"` or `"Rater"`.
+  Omit each observed level in turn and rescore affected people.
+
+- cut_scores:
+
+  Optional strictly increasing finite WLE cut points in logits. Category
+  1 is below the first cut. Equality enters the higher category.
+
 ## Value
 
 `predict(bundle, newdata)` returns the score table from
@@ -57,7 +67,18 @@ format version, calibration label, SHA-256, specification, actual solver
 controls, manifest and scoring parameters. `score_mfrm_bundle()` checks
 bundle integrity and returns `scores` (Person, Estimate, SE and Status),
 `manifest` (a named character vector) and `row_events` keyed to
-one-based incoming row numbers. Pass this result to
+one-based incoming row numbers. With `cut_scores`, `scores$Category`
+uses unrounded converged estimates. With `leave_one_out`, `influence`
+compares each exposed person's WLE and conditional SE before and after
+removing all retained rows for a level. `Change` is the reduced estimate
+minus the original. When cuts are supplied, `DecisionChanged` compares
+ordered categories. If either score is unavailable the comparison is
+missing. `influence_summary` counts affected, comparable and unavailable
+people by omitted level. Absolute changes and movement counts use
+comparable pairs. A person can contribute to multiple levels. These are
+sensitivity checks with the original calibration held fixed. A change
+alone does not establish a scoring error or justify exclusion. Pass this
+result to
 [`render_mfrm_report()`](https://ryuya-dot-com.github.io/mfrmr/reference/render_mfrm_report.md)
 for Markdown, HTML or Word.
 
@@ -109,7 +130,19 @@ batch$scores
 #>   Person  Estimate        SE    Status
 #> 1   P001 0.6424503 0.3167672 converged
 #> 2   P002 1.5619559 0.3797722 converged
-render_mfrm_report(batch)
-#> [1] "# Fixed-calibration scoring report\n\n- 32 of 32 incoming ratings contributed to WLE scoring. SEs condition on calibration `writing-v1`.\n\n## Person scores (logits)\n\n| Person | Estimate | SE | Status |\n| --- | --- | --- | --- |\n| P001 | 0.642 | 0.317 | converged |\n| P002 | 1.562 | 0.380 | converged |\n\n## Reproducibility manifest\n\n| Field | Value |\n| --- | --- |\n| bundle_version | writing-v1 |\n| bundle_sha256 | 9e8564c01f89ee1961be2bac5ffa3e9ceac85c0110fb4f148e62ca9a9a31e847 |\n| calibration_mfrmr | 0.4.1 |\n| calibration_R | 4.6.2 |\n| model | RSM |\n| estimator | MML |\n| calibration_person_score | EAP |\n| calibration_readiness | ready |\n| optimizer_maxit | 400 |\n| optimizer_reltol | 1e-09 |\n| integration | auto |\n| final_quad_points | 127 |\n| population | estimated |\n| calibration_input_rows | 736 |\n| calibration_retained_rows | 736 |\n| specification_sha256 | ab6eae8e6dbdae917bd1c2e2f17431307c3e49518af4d69bfa3687030dcc1bb4 |\n| actual_control_sha256 | 8e3460dfb17a5e841fd287c2cbaaf5e42a8911a1183c897a9bbfebb0c810dc41 |\n| calibration_input_sha256 | a0475229fa6ee73f0b80c2e015cd530be4190c2f4c89def6dbb622771f407ae4 |\n| calibration_retained_sha256 | 8ec3930843da5922cbd1c62cdb5a665dfd51ba3fc6189c8f20a435aefda19e01 |\n| parameters_sha256 | e6a605e38bf9b5cfda4727c02bf644d683db1b441e5bdb53098c0d283bf15fa5 |\n| scoring_mfrmr | 0.4.1 |\n| scoring_R | 4.6.2 |\n| scoring_method | WLE |\n| scoring_SE | Conditional on fixed calibration |\n| scoring_input_rows | 32 |\n| scoring_retained_rows | 32 |\n| scoring_input_sha256 | d266ed212765a072c54cb3c185e12b9d29417b2e58ad20dd4035549e4d259788 |\n| scoring_retained_sha256 | d37e0c83b85abf4e8da5cece1be38261a268b064fe6e1ea43c424f579715dfce |\n| scores_sha256 | 74cbc96d9260f34127007e952cbc37405cae3b865314be9e2b4eaa9372e2a652 |"
+review <- score_mfrm_bundle(bundle, ratings[incoming, ], leave_one_out = "Rater", cut_scores = 0)
+review$influence_summary
+#>   Facet Level Affected Comparable Unavailable MeanAbsChange MaxAbsChange Higher
+#> 1 Rater   R01        2          2           0     0.3184492    0.4112700      0
+#> 2 Rater   R02        2          2           0     0.1926981    0.3392994      0
+#> 3 Rater   R03        2          2           0     0.2432890    0.3595499      0
+#> 4 Rater   R04        2          2           0     0.3041512    0.3411630      0
+#>   Lower Changed
+#> 1     0       0
+#> 2     0       0
+#> 3     0       0
+#> 4     0       0
+render_mfrm_report(review)
+#> [1] "# Fixed-calibration scoring report\n\n- 32 of 32 incoming ratings contributed to WLE scoring. SEs condition on calibration `writing-v1`.\n- WLE cuts in logits (use unrounded scores, equality enters the higher category): 0.\n- Omit each level of `Rater` in turn, holding calibration fixed. Counts include only affected people. Review changes and unavailable comparisons before acting.\n\n## Person scores (logits)\n\n| Person | Estimate | SE | Status | Category |\n| --- | --- | --- | --- | --- |\n| P001 | 0.642 | 0.317 | converged | 2 |\n| P002 | 1.562 | 0.380 | converged | 2 |\n\n## Score sensitivity by omitted level\n\n| Facet | Level | Affected | Comparable | Unavailable | MeanAbsChange | MaxAbsChange | Higher | Lower | Changed |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| Rater | R01 | 2 | 2 | 0 | 0.318 | 0.411 | 0 | 0 | 0 |\n| Rater | R02 | 2 | 2 | 0 | 0.193 | 0.339 | 0 | 0 | 0 |\n| Rater | R03 | 2 | 2 | 0 | 0.243 | 0.360 | 0 | 0 | 0 |\n| Rater | R04 | 2 | 2 | 0 | 0.304 | 0.341 | 0 | 0 | 0 |\n\n## Reproducibility manifest\n\n| Field | Value |\n| --- | --- |\n| bundle_version | writing-v1 |\n| bundle_sha256 | 309d11a5006249cfe0ca600d2a889d8436e0c43ea90f17bfbb459b2c1e571601 |\n| calibration_mfrmr | 0.4.2 |\n| calibration_R | 4.6.2 |\n| model | RSM |\n| estimator | MML |\n| calibration_person_score | EAP |\n| calibration_readiness | ready |\n| optimizer_maxit | 400 |\n| optimizer_reltol | 1e-09 |\n| integration | auto |\n| final_quad_points | 127 |\n| population | estimated |\n| calibration_input_rows | 736 |\n| calibration_retained_rows | 736 |\n| specification_sha256 | ab6eae8e6dbdae917bd1c2e2f17431307c3e49518af4d69bfa3687030dcc1bb4 |\n| actual_control_sha256 | 8e3460dfb17a5e841fd287c2cbaaf5e42a8911a1183c897a9bbfebb0c810dc41 |\n| calibration_input_sha256 | a0475229fa6ee73f0b80c2e015cd530be4190c2f4c89def6dbb622771f407ae4 |\n| calibration_retained_sha256 | 8ec3930843da5922cbd1c62cdb5a665dfd51ba3fc6189c8f20a435aefda19e01 |\n| parameters_sha256 | e6a605e38bf9b5cfda4727c02bf644d683db1b441e5bdb53098c0d283bf15fa5 |\n| scoring_mfrmr | 0.4.2 |\n| scoring_R | 4.6.2 |\n| scoring_method | WLE |\n| scoring_SE | Conditional on fixed calibration |\n| scoring_input_rows | 32 |\n| scoring_retained_rows | 32 |\n| scoring_input_sha256 | d266ed212765a072c54cb3c185e12b9d29417b2e58ad20dd4035549e4d259788 |\n| scoring_retained_sha256 | d37e0c83b85abf4e8da5cece1be38261a268b064fe6e1ea43c424f579715dfce |\n| scores_sha256 | d85db9ba5f473e64a2ac4277e160279fe2415ff60f80c5efd8e172dfc66738dc |\n| decision_sha256 | 23efbeaa5a5ae5ef8fec2ad6d9ab1fc29eaaf8a61c8ef3a5c173fd5d3dad94b3 |"
 unlink(path)
 ```

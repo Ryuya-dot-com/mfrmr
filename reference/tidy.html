@@ -9,7 +9,7 @@ thresholds, GPCM discrimination slopes, dynamic rater drift, or generalizability
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -41,7 +41,7 @@ thresholds, GPCM discrimination slopes, dynamic rater drift, or generalizability
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Tidy a Many-Facet Model or Workflow Object</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/3114169ad79fe53b7e41081a97bfaacb00b80550/R/workflow-tidy-extractors.R" class="external-link"><code>R/workflow-tidy-extractors.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/f1e88e36854fecd896a23da79bac914640ea81f4/R/workflow-tidy-extractors.R" class="external-link"><code>R/workflow-tidy-extractors.R</code></a></small>
       <div class="d-none name"><code>tidy.Rd</code></div>
     </div>
 
@@ -116,10 +116,11 @@ thresholds, GPCM discrimination slopes, dynamic rater drift, or generalizability
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>Intervals use the public <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">mfrmr::confint()</a></code> contract, including
-exponentiated log-slope intervals for GPCM. When calibration is not ready,
-interval endpoints are <code>NA</code>; <code>inference_status</code> and <code>inference_reason</code>
-explain why. Fixed person abilities retain their known estimates, with
+    <p>Intervals follow <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>, including exponentiated log-slope intervals
+for GPCM. Check <code>inference_status</code> and <code>inference_reason</code> alongside
+the limits. A review normally gives missing limits. When weak identification
+of the scale is the only issue in an unpenalized GMFRM JML fit with joint
+information, structural Wald intervals are shown with a warning for review. Fixed person abilities and fixed facet locations retain their specified values, with
 <code>fixed_by_design</code> status and missing standard errors and interval limits.
 Point estimates and SE columns remain descriptive outputs.
 G-Study tables include <code>conf.low</code>, <code>conf.high</code>, and
@@ -136,19 +137,20 @@ and the reporting guard for degrees of freedom below one.</p>
 <span class="r-in"><span>                    fit <span class="op">=</span> <span class="va">saved</span><span class="op">$</span><span class="va">fit</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
 <span class="r-in"><span>  <span class="fu"><a href="step_mfrm_diagnose.html">step_mfrm_diagnose</a></span><span class="op">(</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu">tidy</span><span class="op">(</span><span class="va">wf</span>, component <span class="op">=</span> <span class="st">"raters"</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 4 × 29</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 4 × 30</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   facet term  estimate std.error real.se sandwich.se interval.se interval_basis</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>         </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">1</span> Rater R01     -<span style="color: #BB0000;">0.196</span>    0.097<span style="text-decoration: underline;">3</span>  0.099<span style="text-decoration: underline;">7</span>      0.084<span style="text-decoration: underline;">8</span>      0.099<span style="text-decoration: underline;">7</span> real          </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">2</span> Rater R02     -<span style="color: #BB0000;">0.329</span>    0.097<span style="text-decoration: underline;">7</span>  0.097<span style="text-decoration: underline;">7</span>      0.085<span style="text-decoration: underline;">9</span>      0.097<span style="text-decoration: underline;">7</span> real          </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">3</span> Rater R03      0.191    0.097<span style="text-decoration: underline;">2</span>  0.097<span style="text-decoration: underline;">2</span>      0.084<span style="text-decoration: underline;">8</span>      0.097<span style="text-decoration: underline;">2</span> real          </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">4</span> Rater R04      0.333    0.097<span style="text-decoration: underline;">6</span>  0.099<span style="text-decoration: underline;">4</span>      0.085<span style="text-decoration: underline;">9</span>      0.099<span style="text-decoration: underline;">4</span> real          </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># ℹ 21 more variables: conf.low &lt;dbl&gt;, conf.high &lt;dbl&gt;, inference_status &lt;chr&gt;,</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># ℹ 22 more variables: conf.low &lt;dbl&gt;, conf.high &lt;dbl&gt;, inference_status &lt;chr&gt;,</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   inference_reason &lt;chr&gt;, fair_m &lt;dbl&gt;, infit_mnsq &lt;dbl&gt;, infit_zstd &lt;dbl&gt;,</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   outfit_mnsq &lt;dbl&gt;, outfit_zstd &lt;dbl&gt;, post_infit_mnsq &lt;dbl&gt;,</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   post_infit_zstd &lt;dbl&gt;, post_outfit_mnsq &lt;dbl&gt;, post_outfit_zstd &lt;dbl&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   fit_basis &lt;chr&gt;, observed_min &lt;dbl&gt;, observed_max &lt;dbl&gt;, at_minimum &lt;int&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   at_maximum &lt;int&gt;, score_pattern &lt;chr&gt;, flag &lt;chr&gt;, action &lt;chr&gt;</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   fit_basis &lt;chr&gt;, observed_sd &lt;dbl&gt;, observed_min &lt;dbl&gt;, observed_max &lt;dbl&gt;,</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   at_minimum &lt;int&gt;, at_maximum &lt;int&gt;, score_pattern &lt;chr&gt;, flag &lt;chr&gt;,</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   action &lt;chr&gt;</span></span>
 <span class="r-in"><span><span class="fu"><a href="glance.html">glance</a></span><span class="op">(</span><span class="va">wf</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 1 × 19</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   model method score_method n_obs n_person connected n_subsets converged</span>

@@ -7,100 +7,241 @@ criterion would add.
 
 ## Install mfrmr
 
-The 0.4.1 build on the author’s R-universe tracks `main`. Use this build
-for known person or script abilities under ordinary RSM or PCM JML.
-Install it in a fresh R session and check that the benchmark sensitivity
-function is available.
+In a fresh R session, install the published build from the author’s
+R-universe. Building from source requires Xcode Command Line Tools on
+macOS, [Rtools](https://cran.r-project.org/bin/windows/Rtools/) on
+Windows, or `r-base-dev` on Debian/Ubuntu.
 
 ``` r
 
 install.packages("remotes")  # Run once
-remotes::install_url(
-  "https://ryuya-dot-com.r-universe.dev/src/contrib/mfrmr_0.4.1.tar.gz",
-  upgrade = "never"
-)
-stopifnot("mfrm_anchor_sensitivity" %in% getNamespaceExports("mfrmr"))
+source_pkg <- download.packages("mfrmr", destdir = tempdir(), type = "source",
+                                repos = "https://ryuya-dot-com.r-universe.dev")
+remotes::install_local(source_pkg[1, 2], upgrade = "never")
 ```
 
-To reproduce the December 8 tagged release, download its source archive
-from [GitHub
-Releases](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.1).
-With that archive in the working directory, run the following in a fresh
-R session.
-
-``` r
-
-remotes::install_local("mfrmr_0.4.1.tar.gz", upgrade = "never")
-```
-
-The source package needs a C++ compiler. Use Xcode Command Line Tools on
-macOS, [Rtools](https://cran.r-project.org/bin/windows/Rtools/) on
-Windows, or `r-base-dev` on Debian/Ubuntu. To install the version
-available on CRAN, run `install.packages("mfrmr")`. [CRAN package
-page](https://CRAN.R-project.org/package=mfrmr)
-
-## Try it on a scored assessment
-
-The example below uses simulated ratings on a four-point rubric. Prepare
-input data in long format:
-
-- **One row per observed rating.** Leave unrated combinations out of the
-  table (or code missing scores as `NA`), rather than entering `0`.
-- **Identifiers as character (or factor) and scores as numeric
-  integers.** Factor score columns are rejected so category labels are
-  never silently re-indexed.
-- **Explicit rubric endpoints when extremes are unused.** Pass
-  `rating_min` and `rating_max` if the lowest or highest rubric category
-  never appeared in the sample.
+## Compare raters on a four-point rubric
 
 ``` r
 
 library(mfrmr)
 ratings <- load_mfrmr_data("example_core")
-head(ratings[c("Person", "Rater", "Criterion", "Score")], 3)
-
 assessment <- mfrm_analysis(ratings, person = "Person",
                             facets = c("Rater", "Criterion"), score = "Score")
-glance(assessment)[c("n_obs", "connected", "inference_status")]
-tidy(assessment, "raters")[c("term", "estimate", "infit_mnsq")]
+glance(assessment)[c("connected", "inference_status")]
+tidy(assessment, "raters")[c("term", "estimate")]
 ```
 
-In this example, R04 has a higher severity estimate than R02. That means
-R04 tended to give lower scores after accounting for who was scored and
-on which criterion. Infit describes how closely each rater’s scores
-follow the model’s expectations. If the inference status is
+R04 (+0.31 logits) was stricter than R02 (−0.31) after accounting for
+the students and criteria each rater scored. If the status is
 `review_required`, read `summary(assessment)$readiness` before
 interpreting intervals.
 
-## Explore your own assessment
+For your own data, use one row per rating, character or factor IDs, and
+numeric whole-number scores. Omit missing ratings or enter `NA`. If an
+endpoint of the rubric was never used, supply `rating_min` and
+`rating_max`.
 
-| What do you want to learn? | Where to start |
+## Analyze a test with no raters
+
+For one response per person and item, use the item column as the only
+facet. For example, fit a binary Rasch model by conditional maximum
+likelihood.
+
+``` r
+
+library(mfrmr)
+set.seed(42)
+items <- paste0("I", 1:8)
+responses <- expand.grid(Person = 1:400, Item = items, stringsAsFactors = FALSE)
+theta <- rnorm(400)
+difficulty <- seq(-1.4, 1.4, length.out = 8)
+eta <- theta[responses$Person] - difficulty[match(responses$Item, items)]
+responses$Score <- rbinom(nrow(responses), 1, plogis(eta))
+rasch <- fit_mfrm(responses, "Person", "Item", "Score",
+                  model = "RSM", method = "CML", rating_min = 0, rating_max = 1)
+rasch$facets[, c("Level", "Estimate", "ModelSE")]
+info <- compute_information(rasch, c(-3, 3), 61, by = "Item")
+subset(info$level_information, Theta == 0)
+plot(info, type = "level_information")
+plot(info, type = "ccc")
+```
+
+For ordered scores, use `model = "RSM"` for common steps or
+`model = "PCM", step_facet = "Item"` for item-specific steps. See
+[`vignette("mfrmr-workflow", package = "mfrmr")`](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-workflow.md)
+for working examples of the two-parameter logistic model (2PL) and
+generalized partial credit model (GPCM) on a standard normal ability
+scale. If multiple examiners score a response, keep the examiner IDs
+when analyzing their ratings.
+
+## Was a rater stricter on one criterion? (0.4.2)
+
+Use ordinary JML to compare the development build with a FACETS report.
+Here the target is the rater and each criterion is a context.
+
+``` r
+
+library(mfrmr)
+ratings <- load_mfrmr_data("example_bias")
+fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score", method = "JML")
+bias <- estimate_bias(fit, "Rater", "Criterion")
+subset(bias$table, LevelA == "R04" & LevelB == "Accuracy",
+       select = c(ActiveRows, ObsExpAvg, BiasSize, Lower95, Upper95, df, pValue, NTested, pAdj))
+if (requireNamespace("openxlsx", quietly = TRUE)) {
+  workbook <- export_facets_tables(fit, interaction_facets = c("Rater", "Criterion"))
+  print(workbook)
+}
+```
+
+R04 scored Accuracy 0.47 rubric points below expectation. With positive
+values indicating greater severity, the local shift was +1.10 logits
+(individual 95% t interval 0.41 to 1.79). Compare FACETS Table 13 Prob.
+with the unadjusted p-value of 0.0031. Holm adjustment over 16 cells
+gives 0.0489. Table 14 compares two criteria for the same rater and
+adjusts those tests separately.
+
+Match the target direction, anchors and category rules before comparing
+reports. For an all-minimum or all-maximum cell, inspect the signed
+adjustment and the attainable score range. The fixed 0.3 weighted-point
+correction in mfrmr can differ from the [FACETS bias
+correction](https://www.winsteps.com/facetman64/xtremescore.htm). Use
+`mfrmr_output_guide(13)` for the column names and units.
+
+## Can rounding change a Table 7 fit decision? (0.4.2)
+
+With the same fit, inspect each Infit and Outfit mean square and ZSTD
+separately. These example limits include their endpoints.
+
+``` r
+
+diag <- diagnose_mfrm(fit, mnsq_range = c(0.50, 1.50), zstd_limit = 2)
+s <- summary(diag, include_person = TRUE, digits = 2)
+subset(s$fit_screen, Facet == "Rater")
+subset(s$fit_checks, RoundingChanged,
+       select = c(Facet, Level, Statistic, Value, Rounded, Flagged, RoundedFlagged))
+```
+
+P048 has an Infit mean square of 0.4982. It falls below 0.50 but
+displays as 0.50. Use the original value for screening. To compare a
+printed report, match the rating rows, scoring and stopping rules first.
+Supply its values to `summary(diag, reference = ref, digits = 2)` as
+shown in `example(diagnose_mfrm)`. See `fit_summary` for counts by facet
+and statistic. To save the comparison, use
+`export_facets_tables(diag, reference = ref, digits = 2)`. Agreement
+after rounding alone cannot explain why two calibrations differ.
+
+## Does a decision depend on one shared script? (0.4.2)
+
+Using the fit above, compare the severity of two raters. Choose the
+tolerance in advance. The band here is illustrative.
+
+``` r
+
+w <- list(R04_minus_R02 = c(R04 = 1, R02 = -1))
+x <- mfrm_contrasts(fit, w, "Rater", tolerance = .30, leave_one_out = "shared")
+print(x)
+checks <- summary(x, type = "influence")
+subset(checks, !Comparable | DecisionChanged | LostDirectOverlap,
+       select = c(OmittedPerson, Change, BaselineDecision, Decision, Status, LinkBasis))
+```
+
+Each refit removes **all ratings of one shared person**. For multiple
+performances per person, use `leave_one_out = "response"` and supply
+`response_id` to remove one performance at a time. A changed decision
+identifies ratings to inspect. If a comparison fails, check whether the
+remaining raters are linked before interpreting the change. Keep the
+original analysis and document any follow-up.
+
+## Would a person’s classification change without one rater? (0.4.2)
+
+Freeze the calibration so both estimates use the same scale. Here the
+example data serve as both pilot and scoring data. To score future
+responses, pass a new cohort to
+[`score_mfrm_bundle()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md).
+
+``` r
+
+ratings <- load_mfrmr_data("example_core")
+pilot <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score", method = "MML")
+bundle <- mfrm_calibration_bundle(pilot, "pilot-v1")
+batch <- score_mfrm_bundle(bundle, ratings, leave_one_out = "Rater", cut_scores = 0)
+batch$influence_summary
+subset(batch$influence, !Comparable | DecisionChanged,
+       select = c(Level, Person, BaselineEstimate, Estimate, Change, Status))
+```
+
+The illustrative pass point is zero logits. Both scores are WLEs. A
+score at the cut enters the higher category. Check the unrounded values
+before interpreting borderline decisions. With a test of individual
+items, use `leave_one_out = "Item"`. A change identifies responses to
+review.
+
+## Did a rater become stricter? (0.4.2)
+
+In the 0.4.2 development build, run `example(mfrm_change_design)` to
+compare two teachers who each scored four recordings before and after. A
+positive change means stricter ratings at follow-up under the default
+facet direction.
+
+Choose the tolerance before examining the results. The example uses
+±0.30 logit. A 95% interval entirely within the band supports practical
+equivalence. An interval entirely above or below prompts review in that
+direction. Other cases stay on hold, with the reason shown. Each
+interval covers one comparison without adjustment for multiple
+comparisons. With your own data, keep absent raters on the planned
+roster and supply your rater, recording and occasion column names.
+
+To screen the planned list of individual changes, set
+`p_adjust = "holm"` in
+[`mfrm_change_estimates()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_change_design.md).
+The adjusted p-values test zero change. The tolerance decision still
+uses each pointwise interval.
+
+## Did the grades agree with an independent reference? (0.4.2)
+
+``` r
+
+grades <- data.frame(tape = 1:4, judge = c("x","x","y","y"),
+                     grade = c("B","C","A",NA))
+key <- data.frame(tape = 1:4, expert = c("B","A","B","C"))
+interrater_agreement(grades, unit = "tape", score = "grade", by = "judge",
+                     categories = c("C","B","A"), reference = key,
+                     reference_score = "expert")
+```
+
+Judge x matched once in two comparisons and scored the other performance
+two steps below the reference. Judge y completed one of two planned
+ratings. Check `Compared` before comparing rates. Positive
+`MeanHarshness` means the ratings averaged lower than the reference, in
+rubric steps.
+
+## How precise are the discrimination estimates? (0.4.2)
+
+For an unpenalized GMFRM JML fit, inspect `summary(fit)` and
+`tidy(fit, "slopes")`. Model SEs now include uncertainty from estimating
+abilities. Short panels can still yield intervals that miss the true
+value more often than the nominal level suggests. Weak scale
+identification alone leaves the limits visible with a warning. When
+joint information is singular or the optimizer fails to converge, the
+numerical values remain available for diagnosis and the table explains
+why interval limits are missing.
+
+## Guides
+
+| Question | Guide |
 |----|----|
-| How do I score people and review unexpected ratings? | Run [`vignette("mfrmr-workflow", package = "mfrmr")`](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-workflow.md) for a worked analysis. |
-| Would more raters or more criteria improve reliability? | Run [`vignette("mfrmr-gtheory", package = "mfrmr")`](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-gtheory.md) to compare rating plans. |
-| Which model fits my rubric? | Open [`?fit_mfrm`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md) for shared or criterion-specific category steps and for models where discrimination varies by facet. |
-| Several criterion scores come from the same performance. How should I score a new person? | Open [`?fit_mfrm_testlet`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md) for shared performance effects, conditional intervals and prediction of a held-out block of ratings. |
+| How do I score students or investigate an unexpected rating? | [Assessment walkthrough](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html) or [`vignette("mfrmr-workflow")`](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-workflow.md) |
+| Would adding raters or criteria improve reliability? | [`vignette("mfrmr-gtheory")`](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-gtheory.md) |
+| Which model fits my rubric? | [`?fit_mfrm`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md) |
+| How do I score new students when several ratings share a performance? | [`?fit_mfrm_testlet`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md) |
 
-For an example of reviewing a rater’s scores alongside the original
-ratings, see the [assessment
-guide](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html).
-
-**Upgrading from 0.3.2?** RSM and PCM fits by marginal maximum
-likelihood now estimate the mean and SD of examinee ability. To
-reproduce the earlier population assumption, set `population_sd = 1` and
-omit `population_formula`. Refit saved analyses from the original
-ratings to use the new calibration. [Migration
-notes](https://ryuya-dot-com.github.io/mfrmr/news/index.html)
-
-**Upgrading from 0.4.0?** For an ordinary JML fit, inspect the status of
-each requested rater or panel contrast. Some sparsely linked panels have
-no finite severity difference.
-[`mfrm_contrasts()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
-reports the reason and the overlap for each comparison. To score a
-second cohort on an existing calibration, see
-[`?mfrm_calibration_bundle`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md).
-To compare the precision and workload of two rating plans, see
-[`?mfrm_plan_comparison`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_plan_comparison.md).
+**Reproducing an older analysis?** Check the [migration
+notes](https://ryuya-dot-com.github.io/mfrmr/news/index.html) for
+changes to population assumptions and panel comparisons. For the tagged
+0.4.1 build, download the [December 8 source
+archive](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.1) and
+run `remotes::install_local("mfrmr_0.4.1.tar.gz", upgrade = "never")`.
 
 For a citation, run `citation("mfrmr")`. The package benefited from
 methodological input from Atsushi Mizumoto and Taichi Yamashita.
@@ -179,9 +320,11 @@ methodological input from Atsushi Mizumoto and Taichi Yamashita.
   [`vcov(`*`<mfrm_contrasts>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
   [`confint(`*`<mfrm_contrasts>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
   : Signed contrasts of calibrated facet locations
+- [`mfrm_change_design()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_change_design.md)
+  [`mfrm_change_estimates()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_change_design.md)
+  : Define and estimate changes between two occasions
 - [`compare_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/compare_mfrm.md)
-  : Compare Many-Facet Models via Information Criteria and
-  Affine-Subspace LRT
+  : Compare Many-Facet Models, Person Scores and Facet Contrasts
 - [`convert_mfrm_metric()`](https://ryuya-dot-com.github.io/mfrmr/reference/convert_mfrm_metric.md)
   [`print(`*`<mfrm_metric_conversion>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/convert_mfrm_metric.md)
   : Report a Calibration on the Normal (Scaled-Logistic) Metric
@@ -218,6 +361,7 @@ methodological input from Atsushi Mizumoto and Taichi Yamashita.
 ## Diagnostics, scores, and decisions
 
 - [`diagnose_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.md)
+  [`summary(`*`<mfrm_diagnostics>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.md)
   : Compute Element Fit Diagnostics, Reliability, Separation, and
   Unexpected Cells
 - [`compute_person_fit_indices()`](https://ryuya-dot-com.github.io/mfrmr/reference/compute_person_fit_indices.md)
@@ -245,8 +389,8 @@ methodological input from Atsushi Mizumoto and Taichi Yamashita.
   : Differential Facet Functioning (Parallel Split-Element LRT,
   RajuSA-Welch, MH, and Logistic)
 - [`interrater_agreement()`](https://ryuya-dot-com.github.io/mfrmr/reference/interrater_agreement.md)
-  : Compute Exact, Weighted Kappa, Gwet AC2, Krippendorff Alpha, and ICC
-  Agreement
+  : Measure Agreement Between Raters or with Independent Reference
+  Grades
 
 ## Generalizability, dependability, and information
 

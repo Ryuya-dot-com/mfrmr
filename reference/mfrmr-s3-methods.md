@@ -120,7 +120,8 @@ For ordinary RSM/PCM JML,
 `summary(fit, facet_contrasts = w, contrast_facet = "Rater")` includes
 [`mfrm_contrasts`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
 output in `contrasts`. Pass `response_id`, `conf.level` or `se_type` to
-qualify the comparison. Full
+qualify the comparison. With `tolerance`, the contrast table also gives
+the three-zone decision and its explanation. Full
 [`vcov()`](https://rdrr.io/r/stats/vcov.html) is unavailable when the
 JML calibration has unidentified parameters, a likelihood boundary, or
 an incomplete boundary audit. The raw fitted coordinates are numerical
@@ -160,6 +161,26 @@ mean intervals are available and the `Pop:SD` row contains missing
 bounds with that named reason code. Specifying
 `population_formula = ~ 0` estimates the SD and allows its interval to
 be extracted.
+
+**GMFRM joint maximum likelihood.** For unpenalized GMFRM JML fits using
+joint observed information, `confint(fit, component = "slopes")` warns
+that short panels can yield below-nominal Wald coverage. The nominal
+level does not estimate coverage for this particular fit. If weak scale
+identification is the only issue, structural Wald intervals remain
+available for review with a warning and `attr(result, "reason_code")`.
+With failed convergence or unusable joint information, the corresponding
+Wald matrix retains parameter names and missing limits. Other readiness
+checks still apply. For example, a profile request still needs a fit
+that passes every readiness check. Use `tidy(fit, "slopes")` for values,
+limits and status in one table. Check `summary(fit)` before interpreting
+a flagged estimate.
+
+**Profile limits.** For a selected item difficulty, for example
+`confint(fit, parm = "Item:I1", se_type = "profile")`, each endpoint
+requires a successful constrained likelihood search. If a limit cannot
+be established the method warns and retains any available endpoint. An
+unavailable limit is recorded as `NA`. It is not evidence that the
+confidence set extends to infinity.
 
 **Prediction uncertainty.** Response/link SEs use the full covariance of
 free structural coordinates, including cross-facet covariances,

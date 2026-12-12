@@ -267,7 +267,14 @@ An object of class `"mfrm_fit"` containing:
   `InfitMnSq`, `OutfitMnSq`, `ExtremeFlag`).
 
 - `facets`: `data.frame` of non-person facet location estimates,
-  `ModelSE`, `RealSE`, `SandwichSE`, `FairM`, and fit statistics.
+  `ModelSE`, `RealSE`, `SandwichSE`, `FairM`, and fit statistics. A
+  fixed location can have zero model SE in this calibration table
+  because it has no free parameter. To report estimated uncertainty, use
+  [`tidy`](https://ryuya-dot-com.github.io/mfrmr/reference/tidy.md) or
+  [`diagnose_mfrm`](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.md).
+  Both mark fixed locations and return missing estimated SEs.
+  Uncertainty in an externally supplied anchor is outside this
+  conditional calibration.
 
 - `steps`: Andrich step estimates and model-based standard errors. For
   ordinary JML, a free step's `ModelSE` is the square root of the
@@ -280,10 +287,29 @@ An object of class `"mfrm_fit"` containing:
 - `slopes`: `data.frame` of GPCM discrimination estimates (`Estimate`,
   `LogEstimate`, `ModelSE`, `SandwichSE`) when `model = "GPCM"`.
 
+- `local_bias`: when `bias_facets` is specified, cell shifts with facet
+  and element labels, target direction, individual unadjusted 95% t
+  intervals, active row counts, weighted score bounds, signed endpoint
+  corrections, category use and inference reasons. See
+  [`estimate_bias`](https://ryuya-dot-com.github.io/mfrmr/reference/estimate_bias.md)
+  for the finite-solution and weight rules.
+
 - `population`, `connectivity`, `summary`: latent distribution summary,
   connectivity audit, and model fit indices (`loglik`, `aic`, `bic`).
 
-Supports [`summary()`](https://rdrr.io/r/base/summary.html),
+For ordinary unpenalized RSM and PCM JML, `fit$summary` and
+`summary(fit)$overview` report three counts of rating rows: `N` after
+input filtering, `CalibrationRows` in the joint likelihood, and
+`FitDiagnosticRows` in the plug-in Infit/Outfit calculations. Each
+positive-weight row counts once. A free person with an extreme total
+contributes no calibration rows, even when a finite extreme score is
+reported. A person at a supplied fixed ability contributes their
+ratings. A row can enter calibration and have too little predicted score
+variance for fit diagnostics. The element tables' `ObsCount` is a
+diagnostic weight total. For older compatible fits, `summary(fit)`
+reconstructs the counts where possible. The diagnostic row count is
+unavailable for older fits with non-unit weights. Supports
+[`summary()`](https://rdrr.io/r/base/summary.html),
 [`plot()`](https://rdrr.io/r/graphics/plot.default.html),
 [`predict()`](https://rdrr.io/r/stats/predict.html),
 [`coef()`](https://rdrr.io/r/stats/coef.html),
@@ -367,6 +393,23 @@ advanced identification settings (such as `noncenter_facet`,
 `quad_points`, `mml_integration`, or `maxit`). Passing a `spec` or
 `control` entry directly via `...` is accepted as an interactive
 shorthand; do not supply the same setting in two places.
+
+For unpenalized GMFRM JML, model SEs for structural parameters (facet
+locations, steps and discrimination) include uncertainty from the fitted
+abilities. A singular joint information matrix withholds this
+covariance. Person scoring SEs condition on the fitted calibration.
+Earlier saved GMFRM JML fits retain their original SEs. Refit the
+ratings for joint SEs. The fit summary labels the structural covariance
+used by new GMFRM JML fits. Short panels can still give Wald intervals
+with below-nominal coverage. When a log-discrimination SE exceeds 3 and
+all other checks pass,
+[`confint()`](https://rdrr.io/r/stats/confint.html) and
+[`tidy()`](https://ryuya-dot-com.github.io/mfrmr/reference/tidy.md) show
+structural Wald limits for review. The fit retains `review_required`
+status. If the solver fails to converge or the joint information is
+singular, treat the numerical coordinates as optimizer endpoints. The
+warning class is `mfrm_interval_warning`. Inspect
+`summary(fit)$readiness` and the overlap of the rating assignments.
 
 Standard-error columns serve distinct purposes: `ModelSE` is the
 model-based inverse-information SE under conditional independence (and
@@ -526,6 +569,34 @@ its Bayesian estimation using Hamiltonian Monte Carlo. *Behaviormetrika,
 [doi:10.1007/s41237-020-00115-7](https://doi.org/10.1007/s41237-020-00115-7)
 .
 
+## Item response models without raters
+
+For one independent response per person and item, set `facets = "Item"`
+with the actual item column name. Keep the person identifier separate.
+Several ratings of one response require a design accounting for the
+raters.
+
+- Use `model = "RSM"` for the binary Rasch model or for a shared rating
+  scale with more categories.
+
+- For a partial credit model use `model = "PCM"` and
+  `step_facet = "Item"`. Add the item location to a centered step to
+  obtain the adjacent-category threshold.
+
+- For item-specific discrimination, use `model = "GPCM"`,
+  `method = "MML"`, and set both `slope_facet` and `step_facet` to
+  `"Item"`. With binary scores this gives a two-parameter logistic model
+  (2PL). For a standard normal ability distribution with free item
+  locations and slopes, also specify `population_sd = 1` and
+  `spec = list(noncenter_facet = "Item", gpcm_mml_identification = "unconstrained_slopes")`.
+
+An item location is a difficulty by default. Match the estimation
+method, origin, unit and person scoring rule before comparing
+calibrations. Low discrimination can make item difficulty intervals
+unreliable in small samples. Examine the fitted slopes, uncertainty and
+readiness. See the item-only examples in
+[`vignette("mfrmr-workflow", package = "mfrmr")`](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-workflow.md).
+
 ## See also
 
 [`mfrm_analysis`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_analysis.md),
@@ -539,6 +610,27 @@ its Bayesian estimation using Hamiltonian Monte Carlo. *Behaviormetrika,
 ## Examples
 
 ``` r
+# Binary Rasch calibration from one response per person and item
+set.seed(42)
+items <- paste0("I", 1:8)
+responses <- expand.grid(Person = 1:400, Item = items, stringsAsFactors = FALSE)
+theta <- rnorm(400)
+difficulty <- seq(-1.4, 1.4, length.out = 8)
+eta <- theta[responses$Person] - difficulty[match(responses$Item, items)]
+responses$Score <- rbinom(nrow(responses), 1, plogis(eta))
+rasch <- fit_mfrm(responses, "Person", "Item", "Score",
+                  model = "RSM", method = "CML", rating_min = 0, rating_max = 1)
+rasch$facets[, c("Level", "Estimate", "ModelSE")]
+#>   Level     Estimate   ModelSE
+#> 1    I1 -1.504868166 0.1211615
+#> 2    I2 -0.908276532 0.1083694
+#> 3    I3 -0.365557145 0.1028928
+#> 4    I4 -0.084839656 0.1021239
+#> 5    I5  0.008355469 0.1021647
+#> 6    I6  0.645964467 0.1063636
+#> 7    I7  0.827896709 0.1088404
+#> 8    I8  1.381324854 0.1201001
+
 # Two externally calibrated scripts (illustrative logit values)
 papers <- load_mfrmr_data("example_core")
 benchmarks <- data.frame(Facet = "Person", Level = c("P001", "P002"),

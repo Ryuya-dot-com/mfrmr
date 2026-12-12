@@ -40,7 +40,7 @@ mfrm_testlet_batch_fit(
 
 # S3 method for class 'mfrm_testlet'
 summary(object, level = 0.95, se_type = c("model", "sandwich"), ...,
-  facet_contrasts = NULL, contrast_facet = "Rater", response_id = NULL, conf.level = level)
+  facet_contrasts = NULL, contrast_facet = "Rater", response_id = NULL, conf.level = level, tolerance = NULL)
 
 # S3 method for class 'mfrm_testlet'
 anova(object, ..., nested = TRUE)
@@ -71,6 +71,11 @@ as.data.frame(
 ```
 
 ## Arguments
+
+- tolerance:
+
+  Optional practical tolerance in logits. Supply a nonnegative
+  half-width or a lower and upper limit containing zero.
 
 - facet_contrasts:
 
@@ -176,7 +181,10 @@ as.data.frame(
 
   Logical; when `TRUE`, re-evaluates the converged fit at
   `2 * order + 1` on every integration axis to verify log-likelihood,
-  score, and posterior moment stability.
+  score, and posterior moment stability. When refinement leaves an
+  estimated testlet variance at zero with a positive likelihood gradient
+  outside the convergence tolerance, the solver can reopen it and check
+  the updated fit. Specified fixed values are retained.
 
 - maxit:
 
@@ -280,6 +288,9 @@ step-support audits, and numerical readiness checks (`readiness$ready`).
 [`mfrm_contrasts()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
 accepts `"mfrm_testlet"` objects directly for signed facet comparisons
 under the fitted testlet model.
+[`compare_mfrm`](https://ryuya-dot-com.github.io/mfrmr/reference/compare_mfrm.md)
+pairs an additive fit and a testlet fit to examine changes in EAP
+scores, classifications and facet contrasts.
 [`anova()`](https://rdrr.io/r/stats/anova.html) compares fits on the
 same retained persons, ratings, assignments, category ranges and
 weights. The comparison can include an additive `"MML"` fit. A
@@ -336,6 +347,8 @@ mfrm_contrasts(fit_t, list(r1_vs_r2 = c(R01 = 1, R02 = -1)), facet = "Rater")$es
 #> 1 model Wald logit        -1 harder / more severe provided           192
 #>   MatchedWithRepeat SharedPersons SharedResponses JMLInformativeSharedPersons
 #> 1                 0            48              NA                          NA
-#>                                             LinkBasis
-#> 1 testlet population model and observed rating design
+#>                                             LinkBasis          IntervalScope
+#> 1 testlet population model and observed rating design Pointwise (unadjusted)
+#>   Note
+#> 1     
 ```

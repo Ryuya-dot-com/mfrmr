@@ -72,9 +72,11 @@
   [`vcov(`*`<mfrm_contrasts>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
   [`confint(`*`<mfrm_contrasts>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
   : Signed contrasts of calibrated facet locations
+- [`mfrm_change_design()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_change_design.md)
+  [`mfrm_change_estimates()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_change_design.md)
+  : Define and estimate changes between two occasions
 - [`compare_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/compare_mfrm.md)
-  : Compare Many-Facet Models via Information Criteria and
-  Affine-Subspace LRT
+  : Compare Many-Facet Models, Person Scores and Facet Contrasts
 - [`convert_mfrm_metric()`](https://ryuya-dot-com.github.io/mfrmr/reference/convert_mfrm_metric.md)
   [`print(`*`<mfrm_metric_conversion>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/convert_mfrm_metric.md)
   : Report a Calibration on the Normal (Scaled-Logistic) Metric
@@ -111,6 +113,7 @@
 ## Diagnostics, scores, and decisions
 
 - [`diagnose_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.md)
+  [`summary(`*`<mfrm_diagnostics>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.md)
   : Compute Element Fit Diagnostics, Reliability, Separation, and
   Unexpected Cells
 - [`compute_person_fit_indices()`](https://ryuya-dot-com.github.io/mfrmr/reference/compute_person_fit_indices.md)
@@ -138,8 +141,8 @@
   : Differential Facet Functioning (Parallel Split-Element LRT,
   RajuSA-Welch, MH, and Logistic)
 - [`interrater_agreement()`](https://ryuya-dot-com.github.io/mfrmr/reference/interrater_agreement.md)
-  : Compute Exact, Weighted Kappa, Gwet AC2, Krippendorff Alpha, and ICC
-  Agreement
+  : Measure Agreement Between Raters or with Independent Reference
+  Grades
 
 ## Generalizability, dependability, and information
 

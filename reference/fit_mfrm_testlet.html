@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -75,7 +75,7 @@
 <span></span>
 <span><span class="co"># S3 method for class 'mfrm_testlet'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">object</span>, level <span class="op">=</span> <span class="fl">0.95</span>, se_type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"model"</span>, <span class="st">"sandwich"</span><span class="op">)</span>, <span class="va">...</span>,</span>
-<span>  facet_contrasts <span class="op">=</span> <span class="cn">NULL</span>, contrast_facet <span class="op">=</span> <span class="st">"Rater"</span>, response_id <span class="op">=</span> <span class="cn">NULL</span>, conf.level <span class="op">=</span> <span class="va">level</span><span class="op">)</span></span>
+<span>  facet_contrasts <span class="op">=</span> <span class="cn">NULL</span>, contrast_facet <span class="op">=</span> <span class="st">"Rater"</span>, response_id <span class="op">=</span> <span class="cn">NULL</span>, conf.level <span class="op">=</span> <span class="va">level</span>, tolerance <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'mfrm_testlet'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova</a></span><span class="op">(</span><span class="va">object</span>, <span class="va">...</span>, nested <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
@@ -108,7 +108,10 @@
     <div class="section level2">
     <h2 id="arguments">Arguments<a class="anchor" aria-label="anchor" href="#arguments"></a></h2>
     <p></p>
-<dl><dt id="arg-facet-contrasts">facet_contrasts<a class="anchor" aria-label="anchor" href="#arg-facet-contrasts"></a></dt>
+<dl><dt id="arg-tolerance">tolerance<a class="anchor" aria-label="anchor" href="#arg-tolerance"></a></dt>
+<dd><p>Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.</p></dd>
+
+<dt id="arg-facet-contrasts">facet_contrasts<a class="anchor" aria-label="anchor" href="#arg-facet-contrasts"></a></dt>
 <dd><p>Named signed comparisons to include in the summary and its printed output.</p></dd>
 
   <dt id="arg-contrast-facet">contrast_facet<a class="anchor" aria-label="anchor" href="#arg-contrast-facet"></a></dt>
@@ -172,7 +175,10 @@
 <dd><p>Integer Gauss-Hermite quadrature order for Level-2 nested sub-testlet integration when <code>length(testlet) == 2L</code>.</p></dd>
 
   <dt id="arg-verify-quadrature">verify_quadrature<a class="anchor" aria-label="anchor" href="#arg-verify-quadrature"></a></dt>
-<dd><p>Logical; when <code>TRUE</code>, re-evaluates the converged fit at <code>2 * order + 1</code> on every integration axis to verify log-likelihood, score, and posterior moment stability.</p></dd>
+<dd><p>Logical; when <code>TRUE</code>, re-evaluates the converged fit at <code>2 * order + 1</code> on every integration axis to verify log-likelihood, score, and posterior moment stability.
+  When refinement leaves an estimated testlet variance at zero with a
+  positive likelihood gradient outside the convergence tolerance, the solver
+  can reopen it and check the updated fit. Specified fixed values are retained.</p></dd>
 
   <dt id="arg-maxit">maxit<a class="anchor" aria-label="anchor" href="#arg-maxit"></a></dt>
 <dd><p>Maximum <code>L-BFGS-B</code> iterations per start.</p></dd>
@@ -228,7 +234,7 @@
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p><code>fit_mfrm_testlet()</code> returns an S3 object of class <code>"mfrm_testlet"</code> containing calibrated <code>facets</code>, <code>steps</code>, <code>variance_components</code>, <code>person</code> EAP and testlet-marginalized <code>FairM</code> intervals, observed-information and person-clustered sandwich covariances, design connectivity and step-support audits, and numerical readiness checks (<code>readiness$ready</code>). <code><a href="mfrm_contrasts.html">mfrm_contrasts()</a></code> accepts <code>"mfrm_testlet"</code> objects directly for signed facet comparisons under the fitted testlet model. <code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> compares fits on the same retained persons, ratings, assignments, category ranges and weights. The comparison can include an additive <code>"MML"</code> fit. A chi-square \(p\)-value requires nested hierarchical fits with verified restrictions and interior free variances. Testing a variance fixed at zero places the null on the boundary (Self &amp; Liang, 1987). The <code>LRTBasis</code> column records the reason when a \(p\)-value is withheld. <code>mfrm_testlet_batch_fit()</code> returns a list of <code>"mfrm_testlet"</code> objects.</p>
+    <p><code>fit_mfrm_testlet()</code> returns an S3 object of class <code>"mfrm_testlet"</code> containing calibrated <code>facets</code>, <code>steps</code>, <code>variance_components</code>, <code>person</code> EAP and testlet-marginalized <code>FairM</code> intervals, observed-information and person-clustered sandwich covariances, design connectivity and step-support audits, and numerical readiness checks (<code>readiness$ready</code>). <code><a href="mfrm_contrasts.html">mfrm_contrasts()</a></code> accepts <code>"mfrm_testlet"</code> objects directly for signed facet comparisons under the fitted testlet model. <code><a href="compare_mfrm.html">compare_mfrm</a></code> pairs an additive fit and a testlet fit to examine changes in EAP scores, classifications and facet contrasts. <code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> compares fits on the same retained persons, ratings, assignments, category ranges and weights. The comparison can include an additive <code>"MML"</code> fit. A chi-square \(p\)-value requires nested hierarchical fits with verified restrictions and interior free variances. Testing a variance fixed at zero places the null on the boundary (Self &amp; Liang, 1987). The <code>LRTBasis</code> column records the reason when a \(p\)-value is withheld. <code>mfrm_testlet_batch_fit()</code> returns a list of <code>"mfrm_testlet"</code> objects.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -275,8 +281,10 @@
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1 model Wald logit        -1 harder / more severe provided           192</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   MatchedWithRepeat SharedPersons SharedResponses JMLInformativeSharedPersons</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1                 0            48              NA                          NA</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                                             LinkBasis</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 testlet population model and observed rating design</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                                             LinkBasis          IntervalScope</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 testlet population model and observed rating design Pointwise (unadjusted)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Note</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1     </span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

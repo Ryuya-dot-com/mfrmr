@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -39,7 +39,7 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Format Measurement Model and Workflow Tables</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/3114169ad79fe53b7e41081a97bfaacb00b80550/R/workflow-reporting.R" class="external-link"><code>R/workflow-reporting.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/f1e88e36854fecd896a23da79bac914640ea81f4/R/workflow-reporting.R" class="external-link"><code>R/workflow-reporting.R</code></a></small>
       <div class="d-none name"><code>format_mfrm_table.Rd</code></div>
     </div>
 
@@ -116,12 +116,12 @@ Comparison statistics and test eligibility follow <code><a href="compare_mfrm.ht
 <span class="r-in"><span>                    fit <span class="op">=</span> <span class="va">saved</span><span class="op">$</span><span class="va">fit</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
 <span class="r-in"><span>  <span class="fu"><a href="step_mfrm_diagnose.html">step_mfrm_diagnose</a></span><span class="op">(</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="fu">format_mfrm_table</span><span class="op">(</span><span class="va">wf</span>, component <span class="op">=</span> <span class="st">"raters"</span>, engine <span class="op">=</span> <span class="st">"markdown"</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> | facet | term | estimate | std.error | real.se | sandwich.se | interval.se | interval_basis | conf.low | conf.high | inference_status | inference_reason | fair_m | infit_mnsq | infit_zstd | outfit_mnsq | outfit_zstd | post_infit_mnsq | post_infit_zstd | post_outfit_mnsq | post_outfit_zstd | fit_basis | observed_min | observed_max | at_minimum | at_maximum | score_pattern | flag | action |</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> | Rater | R01 | -0.196 | 0.097 | 0.100 | 0.085 | 0.100 | real | -0.391 | -0.000 | ready |  | 2.641 | 1.051 | 0.531 | 1.045 | 0.457 | NA | NA | NA | NA | plugin | 1.000 | 4.000 | 31 | 39 |  | Acceptable | Maintain current rubric calibration. |</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> | Rater | R02 | -0.329 | 0.098 | 0.098 | 0.086 | 0.098 | real | -0.520 | -0.137 | ready |  | 2.727 | 0.923 | -0.846 | 1.042 | 0.430 | NA | NA | NA | NA | plugin | 1.000 | 4.000 | 21 | 38 |  | Acceptable | Maintain current rubric calibration. |</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> | Rater | R03 | 0.191 | 0.097 | 0.097 | 0.085 | 0.097 | real | 0.001 | 0.382 | ready |  | 2.386 | 0.964 | -0.386 | 0.970 | -0.318 | NA | NA | NA | NA | plugin | 1.000 | 4.000 | 40 | 30 |  | Acceptable | Maintain current rubric calibration. |</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> | Rater | R04 | 0.333 | 0.098 | 0.099 | 0.086 | 0.099 | real | 0.139 | 0.528 | ready |  | 2.292 | 1.037 | 0.384 | 1.018 | 0.186 | NA | NA | NA | NA | plugin | 1.000 | 4.000 | 47 | 29 |  | Acceptable | Maintain current rubric calibration. |</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> | facet | term | estimate | std.error | real.se | sandwich.se | interval.se | interval_basis | conf.low | conf.high | inference_status | inference_reason | fair_m | infit_mnsq | infit_zstd | outfit_mnsq | outfit_zstd | post_infit_mnsq | post_infit_zstd | post_outfit_mnsq | post_outfit_zstd | fit_basis | observed_sd | observed_min | observed_max | at_minimum | at_maximum | score_pattern | flag | action |</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> | Rater | R01 | -0.196 | 0.097 | 0.100 | 0.085 | 0.100 | real | -0.391 | -0.000 | ready |  | 2.641 | 1.051 | 0.531 | 1.045 | 0.457 | NA | NA | NA | NA | plugin | 0.986 | 1.000 | 4.000 | 31 | 39 |  | Acceptable | Maintain current rubric calibration. |</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> | Rater | R02 | -0.329 | 0.098 | 0.098 | 0.086 | 0.098 | real | -0.520 | -0.137 | ready |  | 2.727 | 0.923 | -0.846 | 1.042 | 0.430 | NA | NA | NA | NA | plugin | 0.914 | 1.000 | 4.000 | 21 | 38 |  | Acceptable | Maintain current rubric calibration. |</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> | Rater | R03 | 0.191 | 0.097 | 0.097 | 0.085 | 0.097 | real | 0.001 | 0.382 | ready |  | 2.386 | 0.964 | -0.386 | 0.970 | -0.318 | NA | NA | NA | NA | plugin | 0.987 | 1.000 | 4.000 | 40 | 30 |  | Acceptable | Maintain current rubric calibration. |</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> | Rater | R04 | 0.333 | 0.098 | 0.099 | 0.086 | 0.099 | real | 0.139 | 0.528 | ready |  | 2.292 | 1.037 | 0.384 | 1.018 | 0.186 | NA | NA | NA | NA | plugin | 1.007 | 1.000 | 4.000 | 47 | 29 |  | Acceptable | Maintain current rubric calibration. |</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="fu">format_mfrm_table</span><span class="op">(</span><span class="va">saved</span><span class="op">$</span><span class="va">fit</span>, component <span class="op">=</span> <span class="st">"steps"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> RSM (JML), 48 persons, 768 ratings</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>

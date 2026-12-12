@@ -11,7 +11,7 @@ G-Study &amp;amp; D-Study Planning: Decomposes observed rating variance
 (urGENOVA Henderson Method 1 across crossed, nested, and multivariate
 composite designs) and identifies minimal designs meeting target \(G\) and \(\Phi\).
 Rater Diagnostics, Fair(M), Real SE, Bias, &amp;amp; DFF Screening:
-Flags noisy/central/severe raters, computes RajuSA-Welch pairwise bias,
+Screens rater fit and severity, computes RajuSA-Welch pairwise bias,
 extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.
 
 "><meta property="og:description" content="Executes the complete three-pillar performance-assessment workflow in a
@@ -26,7 +26,7 @@ G-Study &amp;amp; D-Study Planning: Decomposes observed rating variance
 (urGENOVA Henderson Method 1 across crossed, nested, and multivariate
 composite designs) and identifies minimal designs meeting target \(G\) and \(\Phi\).
 Rater Diagnostics, Fair(M), Real SE, Bias, &amp;amp; DFF Screening:
-Flags noisy/central/severe raters, computes RajuSA-Welch pairwise bias,
+Screens rater fit and severity, computes RajuSA-Welch pairwise bias,
 extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.
 
 "><meta property="og:image" content="https://ryuya-dot-com.github.io/mfrmr/logo.png"></head><body>
@@ -37,7 +37,7 @@ extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -69,7 +69,7 @@ extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>One-Stop End-to-End Many-Facet Measurement, Generalizability, and Audit</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/3114169ad79fe53b7e41081a97bfaacb00b80550/R/workflow.R" class="external-link"><code>R/workflow.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/f1e88e36854fecd896a23da79bac914640ea81f4/R/workflow.R" class="external-link"><code>R/workflow.R</code></a></small>
       <div class="d-none name"><code>mfrm_analysis.Rd</code></div>
     </div>
 
@@ -85,7 +85,7 @@ dynamic Markov rater drift via <code>occasion</code>, <code>step_constraints</co
 (<code>urGENOVA</code> Henderson Method 1 across crossed, nested, and multivariate
 composite designs) and identifies minimal designs meeting target \(G\) and \(\Phi\).</p></li>
 <li><p><strong>Rater Diagnostics, Fair(M), Real SE, Bias, &amp; DFF Screening</strong>:
-Flags noisy/central/severe raters, computes <code>RajuSA-Welch</code> pairwise bias,
+Screens rater fit and severity, computes <code>RajuSA-Welch</code> pairwise bias,
 extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.</p></li>
 </ol></div>
 
@@ -266,7 +266,9 @@ For a GMFRM with common steps on a common rubric, use <code>"Common"</code>.</p>
 <dd><p>Optional separate rating table for the G-Study, such as one row per person and rater with scores in multiple columns. The measurement fit uses <code>data</code>.</p></dd>
 
 <dt id="arg-expected-design">expected_design<a class="anchor" aria-label="anchor" href="#arg-expected-design"></a></dt>
-<dd><p>Optional score-free roster of planned rating cells. The workflow reports planned cells without observed scores and observed cells outside the roster.</p></dd>
+<dd><p>Optional score-free roster of planned rating cells.
+With a roster, <code>summary(wf)$missing_by_level</code> gives the full breakdown
+from <code><a href="describe_mfrm_data.html">describe_mfrm_data</a></code>. The report lists levels with assignment gaps.</p></dd>
 
 
 <dt id="arg-compare-methods">compare_methods<a class="anchor" aria-label="anchor" href="#arg-compare-methods"></a></dt>
@@ -431,18 +433,18 @@ The connectivity summary uses the category support of the fitted calibration.</p
 <span class="r-in"><span>  cut_scores <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">2.5</span>, <span class="fl">3.0</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">wf</span><span class="op">)</span><span class="op">$</span><span class="va">rater_diagnostics</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 4 × 31</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 4 × 33</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Facet Level  Sign Estimate ModelSE RealSE SandwichSE FairM FairZ ObsCount</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">1</span> Rater R01      -<span style="color: #BB0000;">1</span>   -<span style="color: #BB0000;">0.183</span>  0.082<span style="text-decoration: underline;">0</span> 0.082<span style="text-decoration: underline;">0</span>     0.083<span style="text-decoration: underline;">0</span>  2.64  2.64      192</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">2</span> Rater R02      -<span style="color: #BB0000;">1</span>   -<span style="color: #BB0000;">0.307</span>  0.083<span style="text-decoration: underline;">1</span> 0.083<span style="text-decoration: underline;">1</span>     0.074<span style="text-decoration: underline;">7</span>  2.72  2.72      192</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">3</span> Rater R03      -<span style="color: #BB0000;">1</span>    0.179  0.081<span style="text-decoration: underline;">9</span> 0.081<span style="text-decoration: underline;">9</span>     0.084<span style="text-decoration: underline;">2</span>  2.38  2.39      192</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">4</span> Rater R04      -<span style="color: #BB0000;">1</span>    0.312  0.083<span style="text-decoration: underline;">1</span> 0.083<span style="text-decoration: underline;">1</span>     0.093<span style="text-decoration: underline;">0</span>  2.29  2.29      192</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># ℹ 21 more variables: ObsAvg &lt;dbl&gt;, ExpAvg &lt;dbl&gt;, InfitMnSq &lt;dbl&gt;,</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># ℹ 23 more variables: ObsAvg &lt;dbl&gt;, ExpAvg &lt;dbl&gt;, InfitMnSq &lt;dbl&gt;,</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   InfitZSTD &lt;dbl&gt;, OutfitMnSq &lt;dbl&gt;, OutfitZSTD &lt;dbl&gt;, PostInfitMnSq &lt;dbl&gt;,</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   PostInfitZSTD &lt;dbl&gt;, PostOutfitMnSq &lt;dbl&gt;, PostOutfitZSTD &lt;dbl&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   Subset &lt;int&gt;, FitBasis &lt;chr&gt;, DiagnosticFlag &lt;chr&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   RecommendedAction &lt;chr&gt;, AtMinimum &lt;int&gt;, AtMaximum &lt;int&gt;,</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   Subset &lt;int&gt;, Fixed &lt;lgl&gt;, FitBasis &lt;chr&gt;, DiagnosticFlag &lt;chr&gt;,</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   RecommendedAction &lt;chr&gt;, AtMinimum &lt;int&gt;, AtMaximum &lt;int&gt;, SDScore &lt;dbl&gt;,</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   ObservedMin &lt;dbl&gt;, ObservedMax &lt;dbl&gt;, ScorePattern &lt;chr&gt;,</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   InferenceStatus &lt;chr&gt;, InferenceReason &lt;chr&gt;</span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">wf</span>, newdata <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>theta <span class="op">=</span> <span class="fl">0</span>, Rater <span class="op">=</span> <span class="st">"R01"</span>, Criterion <span class="op">=</span> <span class="st">"Content"</span><span class="op">)</span><span class="op">)</span></span></span>

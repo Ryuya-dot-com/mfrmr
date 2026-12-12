@@ -13,9 +13,10 @@ the unexpected ratings table, `InputRow` is the one-based row of the
 supplied data frame.
 
 Scoring batches report WLE, conditional SE, status, rating row events
-and a reproducibility manifest. For these reports, supply format, file,
-title or digits. Workflow reports include the calibration manifest when
-the fit recorded one.
+and a reproducibility manifest. Requested cut points and score
+sensitivity by omitted level are included. For these reports, supply
+format, file, title or digits. Workflow reports include the calibration
+manifest when the fit recorded one.
 
 ## Usage
 
@@ -37,7 +38,8 @@ render_mfrm_report(
   facet_contrasts = NULL,
   contrast_facet = NULL,
   response_id = NULL,
-  contrast_se_type = NULL
+  contrast_se_type = NULL,
+  tolerance = NULL
 )
 ```
 
@@ -79,6 +81,11 @@ render_mfrm_report(
 - rater:
 
   Optional rater ID. Produce a focused feedback report for this rater.
+
+- tolerance:
+
+  Optional practical tolerance in logits. Supply a nonnegative
+  half-width or a lower and upper limit containing zero.
 
 - facet_contrasts:
 
@@ -151,6 +158,13 @@ common location shift with other measures fixed. The method notes
 describe the assumptions for each result.
 `summary(wf, reference_plan = ..., fair_level = ...)` exposes the
 metadata and these tables for programmatic use.
+
+With a planned roster, the assignment gap table separates cells without
+matching input rows from those with only unusable ratings. The
+denominator is the number of planned cells for that level. Each facet
+summarizes the same assignments. The rater table uses unweighted score
+SDs and counts endpoints against the applicable rubric limits for each
+rating.
 
 A focused rater report describes severity rank in a connected panel,
 rubric scores, fit, compression of scores toward the middle, matched

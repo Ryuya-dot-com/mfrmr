@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -53,7 +53,10 @@
 <span>  <span class="va">fit</span>, rating_plan <span class="op">=</span> <span class="cn">NULL</span>, cut_scores <span class="op">=</span> <span class="fl">0</span>, score_cuts <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  theta <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="op">-</span><span class="fl">3</span>, <span class="fl">3</span>, by <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span>, theta_weights <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  operational_cuts <span class="op">=</span> <span class="va">cut_scores</span>, facets <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  readiness_policy <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"error"</span>, <span class="st">"review"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<span>  readiness_policy <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"error"</span>, <span class="st">"review"</span><span class="op">)</span>,</span>
+<span>  additional_plan <span class="op">=</span> <span class="cn">NULL</span>, combined_score_cuts <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  calibration_reps <span class="op">=</span> <span class="fl">0L</span>, calibration_seed <span class="op">=</span> <span class="cn">NULL</span>, shared_fraction <span class="op">=</span> <span class="fl">0</span>,</span>
+<span>  severity_shift <span class="op">=</span> <span class="fl">0</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -69,13 +72,17 @@
 <dd><p>Sorted numeric vector of true latent ability cutoffs in logits.</p></dd>
 
   <dt id="arg-score-cuts">score_cuts<a class="anchor" aria-label="anchor" href="#arg-score-cuts"></a></dt>
-<dd><p>Nondecreasing integer vector of summed-score cutoffs (on <code>0..max_sum</code>), one per <code>cut_scores</code> entry, for Lee's summed-score rule. Computed proportionally if <code>NULL</code> on C++ fits.</p></dd>
+<dd><p>Nondecreasing integer vector of summed-score cutoffs (on <code>0..(max_sum + 1)</code>), one per <code>cut_scores</code> entry, for Lee's summed-score rule. Computed proportionally if <code>NULL</code> on C++ fits.</p></dd>
 
   <dt id="arg-theta">theta<a class="anchor" aria-label="anchor" href="#arg-theta"></a></dt>
 <dd><p>Numeric vector of latent ability evaluation points.</p></dd>
 
   <dt id="arg-theta-weights">theta_weights<a class="anchor" aria-label="anchor" href="#arg-theta-weights"></a></dt>
-<dd><p>Optional nonnegative numeric weights matching <code>theta</code> to compute marginal population accuracy/consistency and the joint classification matrix.</p></dd>
+<dd><p>Optional nonnegative weights matching <code>theta</code>
+  for population indices and the joint classification matrix. Use
+  <code>"fitted"</code> for the MML pilot population with positive SD. Omit
+  <code>theta</code> for an automatic grid, or supply strictly increasing
+  points with at least one per true category.</p></dd>
 
   <dt id="arg-operational-cuts">operational_cuts<a class="anchor" aria-label="anchor" href="#arg-operational-cuts"></a></dt>
 <dd><p>Sorted numeric vector of operational logit ability cutoffs used by Rudner's decision rule (defaults to <code>cut_scores</code>).</p></dd>
@@ -83,13 +90,144 @@
   <dt id="arg-facets">facets<a class="anchor" aria-label="anchor" href="#arg-facets"></a></dt>
 <dd><p>Optional character vector mapping <code>rating_plan</code> column names to model facets.</p></dd>
 
+  <dt id="arg-additional-plan">additional_plan<a class="anchor" aria-label="anchor" href="#arg-additional-plan"></a></dt>
+<dd><p>Optional data frame in the same format as
+  <code>rating_plan</code>, containing only the new rating cells. The original
+  ratings are retained. Supply an explicit initial plan when reserving
+  some fitted cells for later use.</p></dd>
+
+  <dt id="arg-combined-score-cuts">combined_score_cuts<a class="anchor" aria-label="anchor" href="#arg-combined-score-cuts"></a></dt>
+<dd><p>Optional summed-score thresholds for the full
+  plan after additional ratings. For a paired sum comparison, give both
+  <code>score_cuts</code> and <code>combined_score_cuts</code>. For paired weighted
+  likelihood (WLE) decisions omit both.</p></dd>
+
+  <dt id="arg-calibration-reps">calibration_reps<a class="anchor" aria-label="anchor" href="#arg-calibration-reps"></a></dt>
+<dd><p>Number of parametric bootstrap refits for
+  <code>additional_plan</code>. Zero (the default) skips resampling. Positive
+  values require <code>theta_weights</code>. Use a ready additive MML pilot
+  without empirical Bayes adjustment.</p></dd>
+
+  <dt id="arg-calibration-seed">calibration_seed<a class="anchor" aria-label="anchor" href="#arg-calibration-seed"></a></dt>
+<dd><p>Optional nonnegative integer seed for the
+  calibration bootstrap. Using a seed restores the caller's RNG state.</p></dd>
+
+  <dt id="arg-shared-fraction">shared_fraction<a class="anchor" aria-label="anchor" href="#arg-shared-fraction"></a></dt>
+<dd><p>Assumed fraction between 0 and 1 sharing the
+  same conditional quantile for the initial and additional totals.
+  Positive values require <code>additional_plan</code>. The default is zero.</p></dd>
+
+  <dt id="arg-severity-shift">severity_shift<a class="anchor" aria-label="anchor" href="#arg-severity-shift"></a></dt>
+<dd><p>Assumed change in severity from the pilot in
+  logits. A positive value represents stricter ratings. Supply one
+  unnamed number for both blocks or a vector named <code>initial</code> and/or
+  <code>additional</code>. Omitted blocks use zero. A nonzero value requires
+  <code>additional_plan</code>.</p></dd>
+
   <dt id="arg-readiness-policy">readiness_policy<a class="anchor" aria-label="anchor" href="#arg-readiness-policy"></a></dt>
 <dd><p><code>"error"</code> (rejects calibrations with boundary exclusions or non-convergence) or <code>"review"</code> (retains conditional indices tagged <code>SourceStatus = "review_required"</code>).</p></dd>
 
 </dl></div>
     <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>With <code>theta_weights = "fitted"</code>, each retained person contributes
+equally to the mixture of normal population distributions conditional on
+the pilot covariates. Without covariates this is one normal distribution.
+Use this option when the pilot represents the intended population.
+For a different population, supply numeric weights. Raw rating frequencies
+are not ability weights.</p>
+<p>The automatic grid divides the range from seven SDs below the smallest
+mean to seven SDs above the largest into about 280 cells, with boundaries
+at true cuts and extra cells for more distant cuts. It evaluates the
+midpoints and assigns tail mass to the outermost cells. On a supplied
+grid, cell boundaries are halfway between adjacent points except at
+true category changes, where the cut is the boundary. A point on a cut
+belongs to the higher category. Inspect <code>population</code> and check
+sensitivity to grid resolution, especially with widely separated means.</p>
+<p>With <code>additional_plan</code>, the original ratings are retained.
+By default the two totals are independent given ability. For the
+<code>shared_fraction</code> of cases, a single uniform draw selects a quantile
+of both conditional total distributions. This sensitivity analysis
+preserves both marginal distributions. The fraction is an assumption,
+not an estimated correlation or a proportion of reciprocal assignments.
+It affects only the paired predictions. Each block still assumes
+independent ratings given ability, unit weights and the stated assignment.
+Dependence within a block and informative missingness can affect the forecast.</p>
+<p>The paired forecast subtracts each block's <code>severity_shift</code> from
+the response logit of every rating in that block. For example,
+<code>severity_shift = -0.8</code> models a common change to more lenient
+ratings, while <code>c(additional = 0.4)</code> makes only the new ratings
+stricter. The pilot parameters, scoring rules, true categories and
+population weights remain fixed. The shift is a sensitivity assumption.
+The function does not estimate drift or infer it from assignment patterns.
+The scenario affects only <code>additional</code>. In particular,
+<code>additional$by_score$Probability</code> uses the shifted initial distribution
+while the top-level <code>scores</code> retains the pilot distribution.</p>
+<p>For the paired calculation alone, omitting both sum thresholds uses the
+WLE at each attainable total and the unrounded <code>operational_cuts</code>.
+Equality enters the higher category. The ordinary Lee and Rudner outputs
+are unchanged. In the summed-score option, subtract the common rating
+minimum from each mark before summing. Valid thresholds run from 0
+through the plan's maximum category sum plus one.</p>
+<p>With <code>calibration_reps &gt; 0</code>, each replicate simulates a new pilot
+from the fitted population model on the retained rating assignment and
+refits that model. The refit supplies probabilities for both rating
+blocks. The original decision at every initial and combined total, the
+operational population grid, its weights, <code>shared_fraction</code> and
+<code>severity_shift</code> stay fixed. Pilot simulation assumes conditional
+independence and no operational shift. This assesses
+uncertainty in the expected change in the error rate for the rules in
+use. It excludes sampling variation in a future cohort and uncertainty
+in the target population weights.</p>
+<p>The exploratory percentile limits can have less than nominal coverage,
+particularly with small pilots. A warning accompanies the results.
+Do not interpret the fraction of negative draws as a posterior
+probability of harm. Inspect refit failures and the assignment of the
+raters and criteria in the pilot before using the forecast.</p>
+    </div>
+    <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A list containing <code>table</code> (conditional accuracy, consistency, over/underclassification, expected sum, information, and SEM at each <code>theta</code>), <code>marginal</code> (population-weighted summary when <code>theta_weights</code> is supplied), <code>classification_matrix</code> (joint true-by-observed category probabilities), <code>cuts</code>, <code>probabilities</code>, <code>scores</code>, and <code>notes</code>.</p>
+<p>When requested, <code>additional</code> contains the scoring <code>method</code>,
+new <code>rating_plan</code>, <code>initial_decisions</code>, <code>combined_decisions</code>
+and paired probabilities <code>by_theta</code>. With <code>theta_weights</code>,
+<code>marginal</code> averages over the specified population and <code>by_score</code>
+conditions on each initial total. <code>RawSum</code> uses the original rating
+scale and <code>SumScore</code> the zero-based categories. <code>Probability</code>
+is the population probability of that initial total. A zero-mass total
+has unavailable conditional probabilities. Use a fine grid and check
+sensitivity near cuts for a continuous population.</p>
+<p><code>additional$severity_shift</code> records both shifts. The paired tables
+report overclassification (<code>OverBefore</code>, <code>OverAfter</code>) and
+underclassification (<code>UnderBefore</code>, <code>UnderAfter</code>) relative to
+the true category. With one cut these are the probabilities of a false
+pass and a false fail in the population or stratum being reported. Each
+pair sums to its total error probability. These events are distinct from
+moving up or down relative to the first decision.</p>
+<p><code>ErrorBefore</code> and <code>ErrorAfter</code> are probabilities of a category
+different from the true one. <code>Corrected</code> and <code>Worsened</code> are
+joint probabilities of moving from wrong to correct and vice versa.
+<code>ErrorReduction</code> is their difference and can be negative.
+<code>Changed</code> counts every move, including between two incorrect
+categories. <code>Up</code> and <code>Down</code> give the direction.
+<code>Status</code> concerns numerical availability, and <code>SourceStatus</code>
+applies the calibration review status.</p>
+<p>When resampling is requested, <code>additional$calibration$summary</code>
+reports the original <code>ErrorReduction</code>, requested, attempted,
+converged, ready and usable counts, <code>BootstrapSE</code>, <code>Lower95</code>,
+<code>Upper95</code>, <code>FractionWorse</code> (the fraction of usable draws
+below zero) and <code>Reason</code>. The SE needs two usable draws. The
+central percentile limits use <code>quantile(type = 6)</code> and require
+at least 39 usable draws. Tail estimates from few draws are coarse.
+For unsupported pilots the point forecast is retained with a warning
+and unavailable bootstrap statistics.</p>
+<p><code>additional$calibration$replicates</code> gives one row per pilot refit,
+including warnings and reasons. In <code>additional$calibration$by_score</code>
+rows are the same replicates and columns are initial raw totals.
+For a fixed selected group, weight the appropriate columns by its
+observed score frequencies within each replicate before taking quantiles.
+These conditional draws need not have the same mean as the marginal
+draw, which uses the refitted distribution of initial scores.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -123,6 +261,66 @@
 <span class="r-out co"><span class="r-pr">#&gt;</span>      Status SourceStatus</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1 available        ready</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2 available        ready</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Add the second judge while retaining the first judge's four ratings.</span></span></span>
+<span class="r-in"><span><span class="va">th</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="op">-</span><span class="fl">4.975</span>, <span class="fl">4.975</span>, by <span class="op">=</span> <span class="fl">0.05</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">extra</span> <span class="op">&lt;-</span> <span class="fu">classification_table</span><span class="op">(</span><span class="va">fit</span>, <span class="va">plan</span><span class="op">[</span><span class="va">plan</span><span class="op">$</span><span class="va">Rater</span> <span class="op">==</span> <span class="st">"R01"</span>, <span class="op">]</span>,</span></span>
+<span class="r-in"><span>    additional_plan <span class="op">=</span> <span class="va">plan</span><span class="op">[</span><span class="va">plan</span><span class="op">$</span><span class="va">Rater</span> <span class="op">==</span> <span class="st">"R02"</span>, <span class="op">]</span>, theta <span class="op">=</span> <span class="va">th</span>,</span></span>
+<span class="r-in"><span>    theta_weights <span class="op">=</span> <span class="fu">stats</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">dnorm</a></span><span class="op">(</span><span class="va">th</span><span class="op">)</span>, cut_scores <span class="op">=</span> <span class="fl">0</span><span class="op">)</span><span class="op">$</span><span class="va">additional</span></span></span>
+<span class="r-in"><span><span class="va">extra</span><span class="op">$</span><span class="va">marginal</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ErrorBefore ErrorAfter  Corrected   Worsened         Up       Down   Changed</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   0.1712525  0.1284229 0.07895053 0.03612099 0.05206163 0.06300989 0.1150715</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ErrorReduction    Status SourceStatus OverBefore UnderBefore  OverAfter</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1     0.04282953 available        ready 0.08866632  0.08258616 0.06177742</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   UnderAfter</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.06664552</span>
+<span class="r-in"><span><span class="va">extra</span><span class="op">$</span><span class="va">by_score</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"RawSum"</span>, <span class="st">"Changed"</span>, <span class="st">"ErrorReduction"</span><span class="op">)</span><span class="op">]</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    RawSum      Changed ErrorReduction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1       4 0.000000e+00   0.000000e+00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2       5 0.000000e+00   0.000000e+00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3       6 3.632689e-05   6.982342e-06</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4       7 1.355579e-03   2.999052e-04</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5       8 1.715869e-02   4.507396e-03</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6       9 1.011116e-01   3.265552e-02</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7      10 3.238474e-01   1.330561e-01</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8      11 3.633043e-01   1.410465e-01</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9      12 1.244359e-01   3.713250e-02</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 10     13 2.492469e-02   5.900624e-03</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 11     14 2.695465e-03   5.226037e-04</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12     15 1.425508e-04   2.327786e-05</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 13     16 3.149868e-06   4.435131e-07</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Assume the pilot represents the population. Vary dependence between totals.</span></span></span>
+<span class="r-in"><span><span class="va">sensitive</span> <span class="op">&lt;-</span> <span class="fu">classification_table</span><span class="op">(</span><span class="va">fit</span>, <span class="va">plan</span><span class="op">[</span><span class="va">plan</span><span class="op">$</span><span class="va">Rater</span> <span class="op">==</span> <span class="st">"R01"</span>, <span class="op">]</span>,</span></span>
+<span class="r-in"><span>    additional_plan <span class="op">=</span> <span class="va">plan</span><span class="op">[</span><span class="va">plan</span><span class="op">$</span><span class="va">Rater</span> <span class="op">==</span> <span class="st">"R02"</span>, <span class="op">]</span>,</span></span>
+<span class="r-in"><span>    theta_weights <span class="op">=</span> <span class="st">"fitted"</span>, shared_fraction <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">sensitive</span><span class="op">$</span><span class="va">additional</span><span class="op">$</span><span class="va">marginal</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ErrorBefore ErrorAfter Corrected   Worsened        Up       Down    Changed</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   0.1757617  0.1539487 0.0403847 0.01857171 0.0266487 0.03230772 0.05895642</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ErrorReduction    Status SourceStatus OverBefore UnderBefore  OverAfter</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1     0.02181299 available        ready 0.09110076  0.08466097 0.07736475</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   UnderAfter</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.07658399</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Only the added judge becomes more lenient. Keep the pilot scoring rule.</span></span></span>
+<span class="r-in"><span><span class="va">drift</span> <span class="op">&lt;-</span> <span class="fu">classification_table</span><span class="op">(</span><span class="va">fit</span>, <span class="va">plan</span><span class="op">[</span><span class="va">plan</span><span class="op">$</span><span class="va">Rater</span> <span class="op">==</span> <span class="st">"R01"</span>, <span class="op">]</span>,</span></span>
+<span class="r-in"><span>    additional_plan <span class="op">=</span> <span class="va">plan</span><span class="op">[</span><span class="va">plan</span><span class="op">$</span><span class="va">Rater</span> <span class="op">==</span> <span class="st">"R02"</span>, <span class="op">]</span>,</span></span>
+<span class="r-in"><span>    theta_weights <span class="op">=</span> <span class="st">"fitted"</span>, severity_shift <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>additional <span class="op">=</span> <span class="op">-</span><span class="fl">0.4</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">drift</span><span class="op">$</span><span class="va">additional</span><span class="op">$</span><span class="va">marginal</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"OverBefore"</span>, <span class="st">"OverAfter"</span>, <span class="st">"ErrorReduction"</span><span class="op">)</span><span class="op">]</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   OverBefore OverAfter ErrorReduction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.09110076 0.1062029     0.03190367</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="cn">FALSE</span><span class="op">)</span> <span class="op">{</span> <span class="co"># \dontrun{</span></span></span>
+<span class="r-in"><span><span class="co"># Inspect pilot uncertainty for the same two judges.</span></span></span>
+<span class="r-in"><span><span class="va">boot</span> <span class="op">&lt;-</span> <span class="fu">classification_table</span><span class="op">(</span><span class="va">fit</span>, <span class="va">plan</span><span class="op">[</span><span class="va">plan</span><span class="op">$</span><span class="va">Rater</span> <span class="op">==</span> <span class="st">"R01"</span>, <span class="op">]</span>,</span></span>
+<span class="r-in"><span>    additional_plan <span class="op">=</span> <span class="va">plan</span><span class="op">[</span><span class="va">plan</span><span class="op">$</span><span class="va">Rater</span> <span class="op">==</span> <span class="st">"R02"</span>, <span class="op">]</span>, theta <span class="op">=</span> <span class="va">th</span>,</span></span>
+<span class="r-in"><span>    theta_weights <span class="op">=</span> <span class="fu">stats</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">dnorm</a></span><span class="op">(</span><span class="va">th</span><span class="op">)</span>, calibration_reps <span class="op">=</span> <span class="fl">999L</span>,</span></span>
+<span class="r-in"><span>    calibration_seed <span class="op">=</span> <span class="fl">41L</span><span class="op">)</span><span class="op">$</span><span class="va">additional</span><span class="op">$</span><span class="va">calibration</span></span></span>
+<span class="r-in"><span><span class="va">boot</span><span class="op">$</span><span class="va">summary</span></span></span>
+<span class="r-in"><span><span class="co"># Four scripts at 10 and six at 11, all selected for another rating.</span></span></span>
+<span class="r-in"><span><span class="va">gain</span> <span class="op">&lt;-</span> <span class="va">boot</span><span class="op">$</span><span class="va">by_score</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"10"</span>, <span class="st">"11"</span><span class="op">)</span><span class="op">]</span> <span class="op"><a href="https://rdrr.io/r/base/matmult.html" class="external-link">%*%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">.4</span>, <span class="fl">.6</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu">stats</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/stats/quantile.html" class="external-link">quantile</a></span><span class="op">(</span><span class="va">gain</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">.025</span>, <span class="fl">.975</span><span class="op">)</span>, type <span class="op">=</span> <span class="fl">6</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -181,7 +181,13 @@ Otherwise <code>SE</code>, <code>Statistic</code>, <code>pValue</code>, <code>pA
 <code>Flagged</code> count is <code>NA</code>. These checks do not establish finite-sample
 test size or power.</p>
 <p>RajuSA-Welch analysis holds the source calibration fixed, including GPCM
-slopes, and appends a zero-valued group context without recalibration. Other
+slopes, and appends a zero-valued group context without recalibration.
+<code>ReferenceCellStatus</code> and <code>FocalCellStatus</code> identify each local
+solution. If either is unavailable its reason accompanies the missing contrast.
+<code>ReferenceCrossedExpected</code> and <code>FocalCrossedExpected</code> mark
+source cells whose fixed endpoint correction crossed the expected total.
+Check those cells before interpreting a group contrast.
+Other
 fixed-calibration screens also withhold inferential output if the source is
 not ready. Supplied <code>data</code> must contain exactly the retained calibration
 ratings and weights after applying the calibration missing-code, ID and weight rules. Supply either the original table or the retained ratings. Reordered ratings are matched by calibration columns. For identical ratings with distinct group labels, supply the original order if the labels cannot be matched to saved groups.
@@ -208,16 +214,26 @@ The <code>row_usage</code> table lists each retained calibration input row, its 
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Elements tested: 4 | Unavailable: 0 | Flagged (pAdj &lt; 0.05): 2 | Max |Contrast|: 0.9061</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Sign convention: Contrast = Focal (B) - Reference (A) (positive = stricter/harder for Focal, i.e., lower expected scores). </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>      Facet        Level ReferenceGroup FocalGroup ObsRef ObsFocal  EstRef</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  Criterion     Accuracy              A          B     48       48  0.1736</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  Criterion      Content              A          B     48       48 -0.2125</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  Criterion     Language              A          B     48       48  0.0460</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  Criterion Organization              A          B     48       48  0.0032</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  EstFocal Contrast     SE Statistic df dfUnrounded pValue   pAdj Flagged</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1.0796   0.9061 0.2899    3.1252 93     93.9919 0.0024 0.0095    TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   -0.2685  -0.0560 0.3026   -0.1852 93     93.7815 0.8535 1.0000   FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   -0.7798  -0.8257 0.3124   -2.6428 92     92.5355 0.0097 0.0290    TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   -0.1267  -0.1300 0.2989   -0.4348 93     93.8310 0.6647 1.0000   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      Facet        Level ReferenceGroup FocalGroup ObsRef ObsFocal</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  Criterion     Accuracy              A          B     48       48</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  Criterion      Content              A          B     48       48</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  Criterion     Language              A          B     48       48</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  Criterion Organization              A          B     48       48</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  ReferenceCellStatus FocalCellStatus ReferenceCrossedExpected</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>            converged       converged                    FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>            converged       converged                    FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>            converged       converged                    FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>            converged       converged                    FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  FocalCrossedExpected CrossedExpected  EstRef EstFocal Contrast     SE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                 FALSE           FALSE  0.1736   1.0796   0.9061 0.2899</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                 FALSE           FALSE -0.2125  -0.2685  -0.0560 0.3026</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                 FALSE           FALSE  0.0460  -0.7798  -0.8257 0.3124</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                 FALSE           FALSE  0.0032  -0.1267  -0.1300 0.2989</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  Statistic df dfUnrounded pValue   pAdj Flagged</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     3.1252 93     93.9919 0.0024 0.0095    TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    -0.1852 93     93.7815 0.8535 1.0000   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    -2.6428 92     92.5355 0.0097 0.0290    TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    -0.4348 93     93.8310 0.6647 1.0000   FALSE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                                         Method InferenceStatus InferenceReason</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  RajuSA-Welch (FACETS 4.5.3 / von Davier 2025)           ready                </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  RajuSA-Welch (FACETS 4.5.3 / von Davier 2025)           ready                </span>

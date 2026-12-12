@@ -11,7 +11,7 @@ to the FACETS manual."><meta property="og:image" content="https://ryuya-dot-com.
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -43,7 +43,7 @@ to the FACETS manual."><meta property="og:image" content="https://ryuya-dot-com.
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Export FACETS-style element, local bias and pairwise tables</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/3114169ad79fe53b7e41081a97bfaacb00b80550/R/export-facets-tables.R" class="external-link"><code>R/export-facets-tables.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/f1e88e36854fecd896a23da79bac914640ea81f4/R/export-facets-tables.R" class="external-link"><code>R/export-facets-tables.R</code></a></small>
       <div class="d-none name"><code>export_facets_tables.Rd</code></div>
     </div>
 
@@ -66,7 +66,12 @@ to the FACETS manual.</p>
 <span>  study_id <span class="op">=</span> <span class="cn">NA_character_</span>,</span>
 <span>  level <span class="op">=</span> <span class="fl">0.95</span>,</span>
 <span>  se_type <span class="op">=</span> <span class="st">"model"</span>,</span>
-<span>  response_id <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  response_id <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  tolerance <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  reference <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  digits <span class="op">=</span> <span class="fl">3L</span>,</span>
+<span>  leave_one_out <span class="op">=</span> <span class="st">"none"</span>,</span>
+<span>  endpoint_adjustment <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fixed"</span>, <span class="st">"facets"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -75,7 +80,9 @@ to the FACETS manual.</p>
 
 
 <dl><dt id="arg-fit">fit<a class="anchor" aria-label="anchor" href="#arg-fit"></a></dt>
-<dd><p>A calibration from <code><a href="fit_mfrm.html">fit_mfrm()</a></code>.</p></dd>
+<dd><p>A calibration from <code><a href="fit_mfrm.html">fit_mfrm()</a></code> or the result of <code><a href="diagnose_mfrm.html">diagnose_mfrm()</a></code>.
+Pass diagnostics to include Fit settings, Fit summary and Fit checks
+for all persons and facet levels using the selected limits and basis.</p></dd>
 
 
 <dt id="arg-file">file<a class="anchor" aria-label="anchor" href="#arg-file"></a></dt>
@@ -97,6 +104,12 @@ is screened with the earlier facet in the fitted order as target.</p></dd>
 <dd><p>Multiplicity adjustment from <code><a href="https://rdrr.io/r/stats/p.adjust.html" class="external-link">stats::p.adjust()</a></code>. The
 default is Holm, applied separately to cells and to pairwise contrasts
 within each facet pair.</p></dd>
+
+
+<dt id="arg-endpoint-adjustment">endpoint_adjustment<a class="anchor" aria-label="anchor" href="#arg-endpoint-adjustment"></a></dt>
+<dd><p>Local endpoint correction for Tables 13 and 14.
+See <code><a href="estimate_bias.html">estimate_bias()</a></code>. The default keeps 0.3 weighted points. Use
+<code>"facets"</code> for half the smallest active weight in each cell.</p></dd>
 
 
 <dt id="arg-criterion-contrasts">criterion_contrasts<a class="anchor" aria-label="anchor" href="#arg-criterion-contrasts"></a></dt>
@@ -122,6 +135,27 @@ within each facet pair.</p></dd>
 <dt id="arg-response-id">response_id<a class="anchor" aria-label="anchor" href="#arg-response-id"></a></dt>
 <dd><p>Optional performance identifier forwarded to <code><a href="mfrm_contrasts.html">mfrm_contrasts()</a></code>.</p></dd>
 
+
+<dt id="arg-tolerance">tolerance<a class="anchor" aria-label="anchor" href="#arg-tolerance"></a></dt>
+<dd><p>Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.</p></dd>
+
+
+<dt id="arg-reference">reference<a class="anchor" aria-label="anchor" href="#arg-reference"></a></dt>
+<dd><p>Optional data frame of reported statistics as in
+<code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> for <code><a href="diagnose_mfrm.html">diagnose_mfrm()</a></code>.</p></dd>
+
+
+<dt id="arg-leave-one-out">leave_one_out<a class="anchor" aria-label="anchor" href="#arg-leave-one-out"></a></dt>
+<dd><p>Optional deletion unit as in mfrm_contrasts(). Requires
+criterion_contrasts. The Contrast influence sheet contains one row per
+contrast and eligible omission when such rows exist.</p></dd>
+
+
+<dt id="arg-digits">digits<a class="anchor" aria-label="anchor" href="#arg-digits"></a></dt>
+<dd><p>Decimal places for the rounding comparison only.
+Supplying a reference or specifying digits with a calibration also
+requests the diagnostic sheets, using the default diagnostic settings.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -132,10 +166,22 @@ within each facet pair.</p></dd>
     <p>Table 7 includes persons and non-person facet elements in logits,
 Fair averages on the rubric scale, and element inference status and reasons;
 non-identified or separated measures and SEs are withheld as blank cells.
-The sheet records the estimator and person scoring method. Tables 13 and 14 use the local fixed-calibration
+Fixed persons and facet levels are marked. Their supplied or constrained locations
+have blank SEs. The sheet records the estimator and person scoring method.
+Ordinary RSM and PCM JML also show retained, calibration and fit diagnostic row counts.
+Tables 13 and 14 identify the target sign and the effect of a positive shift on expected ratings.
+Table 13 includes active row counts, weighted score bounds and totals,
+the signed correction, and unused categories in the cell and applicable calibration ladders.
+Table 14 lists each source cell status, row count and weight sum, and the
+degrees of freedom before truncation. An unavailable local measure
+leaves the dependent contrast blank and the row gives the reason.
+Both use the local fixed-calibration
 screen and the FACETS RajuSA-Welch df convention for pairwise contrasts.
 The contrast uses the first context minus the second. Unadjusted and
-adjusted probabilities have separate headings. A single non-person
+adjusted probabilities have separate headings. Each table counts available
+tests separately for each facet pair. Individual, unadjusted 95% t intervals
+use the displayed test degrees of freedom regardless of the confidence level
+selected for main effects. A single non-person
 facet produces empty bias sheets with headers. A blank numeric cell
 means unavailable. Infinite estimates appear as signed text.</p>
     </div>
@@ -144,11 +190,13 @@ means unavailable. Infinite estimates appear as signed text.</p>
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/ns-load.html" class="external-link">requireNamespace</a></span><span class="op">(</span><span class="st">"openxlsx"</span>, quietly <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span></span>
 <span class="r-in"><span>  <span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"examples"</span>, <span class="st">"bias-jml.rds"</span>, package <span class="op">=</span> <span class="st">"mfrmr"</span><span class="op">)</span><span class="op">)</span><span class="op">$</span><span class="va">fit</span></span></span>
-<span class="r-in"><span>  <span class="va">path</span> <span class="op">&lt;-</span> <span class="fu">export_facets_tables</span><span class="op">(</span><span class="va">fit</span>, interaction_facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="va">diag</span> <span class="op">&lt;-</span> <span class="fu"><a href="diagnose_mfrm.html">diagnose_mfrm</a></span><span class="op">(</span><span class="va">fit</span>, mnsq_range <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.50</span>, <span class="fl">1.50</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="va">path</span> <span class="op">&lt;-</span> <span class="fu">export_facets_tables</span><span class="op">(</span><span class="va">diag</span>, digits <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></span>
 <span class="r-in"><span>  <span class="fu">openxlsx</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/openxlsx/man/getSheetNames.html" class="external-link">getSheetNames</a></span><span class="op">(</span><span class="va">path</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "Table 7 - Measures"       "Table 13 - Local bias"   </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [3] "Table 14 - Pairwise bias"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [3] "Table 14 - Pairwise bias" "Fit settings"            </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [5] "Fit summary"              "Fit checks"              </span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

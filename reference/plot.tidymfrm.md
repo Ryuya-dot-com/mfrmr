@@ -5,8 +5,10 @@ from a
 [`mfrm_analysis()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_analysis.md)
 workflow object. Every multi-group aesthetic pairs `colour`
 (`"okabe_ito"`, `"viridis"`, or `"monochrome"`) with distinct point
-`shape` and `linetype` encodings. By default, plot titles and footnotes
-are omitted from the canvas and stored in `attr(p, "mfrm_notes")`.
+`shape` and `linetype` encodings. Plots omit titles, subtitles and
+captions by default. Use `draw = FALSE` to edit a static plot before
+printing it. Interpretation notes remain available in
+`attr(p, "mfrm_notes")`.
 
 ## Usage
 
@@ -27,11 +29,11 @@ plot(
 
 ## Arguments
 
-- x:
+- x :
 
   A `tidymfrm` object.
 
-- type:
+- type :
 
   Plot type:
 
@@ -49,8 +51,17 @@ plot(
     [`plot.mfrm_fit`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.md)
     for its reference conditions and bin boundaries.
 
-  - `"raters"`: Rater severity vs `Infit MnSq` diagnostic map with 95%
-    `Real SE` intervals.
+  - `"raters"`: Rater measures against Infit (default), Outfit or both.
+    After diagnosis the default shows the workflow's Infit and severity
+    flags. Choose `fit_statistic = "outfit"` or `"both"` for
+    statistic-specific screens using the stored calculation method, MnSq
+    bounds and ZSTD limit, unless overridden. A joint flag requires MnSq
+    outside the bounds and absolute ZSTD at least as large as the limit.
+    This selection does not change the workflow's rater table. With
+    `fit_method = "both"` on MML fits the symbols distinguish the two
+    calculation methods. See
+    [`plot.mfrm_fit`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.md)
+    for missing values and interval bars.
 
   - `"fit_sensitivity"`: Flagged-element counts across the primary and
     comparison ranges. Set `reference_bands` for custom limits or
@@ -76,8 +87,8 @@ plot(
   - `"persons"`: Person logit ability vs rubric-scale `Fair(M)` with 95%
     `Real SE` intervals and cut-score lines.
 
-  - `"person_fit"`: Person `Infit MnSq` vs `Outfit MnSq` scatter with
-    `ZSTD` screening contours.
+  - `"person_fit"`: Person Outfit against the reported person-fit index
+    (\\l_z^\*\\ or \\l_z\\).
 
   - `"residual_qq"`: Normal Q-Q plot of standardized Pearson observation
     residuals.
@@ -91,39 +102,41 @@ plot(
   - `"qc"`: Four-panel model quality-control summary.
 
   - `"dashboard"`: Four-panel workflow overview combining `"wright"`,
-    `"raters"`, `"steps"`, and `"dstudy"` (or `"persons"`).
+    `"raters"`, `"steps"`, and `"dstudy"` (or `"persons"`). The rater
+    panel accepts the same `fit_statistic`, `fit_method`, `mnsq_range`,
+    `zstd_limit` and `reference_bands` options.
 
-- palette:
+- palette :
 
   Color palette: `"okabe_ito"` (default), `"viridis"`, or `"monochrome"`
   (strict `R == G == B` grayscale with distinct shapes and linetypes).
 
-- base_size:
+- base_size :
 
   Base font size in pts (default `11`).
 
-- draw:
+- draw :
 
   Logical; if `TRUE` (default), renders on the active graphics device;
   if `FALSE`, returns the `ggplot` (or dashboard) without drawing.
 
-- ...:
+- ... :
 
   Additional arguments passed to underlying
   [`graphics::plot()`](https://rdrr.io/r/graphics/plot.default.html)
   methods.
 
-- interactive:
+- interactive :
 
   Return an optional Plotly widget for Wright maps, category curves,
   raters, pathways and fit sensitivity.
 
-- show_notes:
+- show_notes :
 
-  Logical; if `TRUE`, renders `attr(p, "mfrm_notes")` directly as a
-  figure caption.
+  Logical; if `TRUE`, displays `attr(p, "mfrm_notes")` as a caption on
+  each plot or below a Plotly widget.
 
-- newdata:
+- newdata :
 
   For Wright maps, one calibrated context for adjacent-category
   crossings. For `type = "category_curves"` or `"steps"`, a data frame
@@ -149,9 +162,11 @@ wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
   step_mfrm_diagnose()
 p_wright <- plot(wf, type = "wright", palette = "okabe_ito", draw = FALSE)
 p_vir <- plot(wf, type = "raters", palette = "viridis", draw = FALSE)
+p_both <- plot(wf, type = "raters", fit_statistic = "both", draw = FALSE)
 p_mono <- plot(wf, type = "steps", palette = "monochrome", draw = FALSE)
 attr(p_wright, "mfrm_notes")
 #> [1] "Step offsets are adjacent-category parameters relative to the element location."                   
 #> [2] "Fair average is the expected rating at this person ability with facets at their calibration means."
 #> [3] "Distribution of finite JML person estimates (48 of 48)."                                           
+p_wright + ggplot2::labs(title = "Writing assessment", caption = "First session")
 ```

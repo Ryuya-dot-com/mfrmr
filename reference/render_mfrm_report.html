@@ -10,7 +10,8 @@ The opening summary shows calibration readiness, D-Study plans at equal
 rating counts and the availability of rater screening. In the unexpected
 ratings table, InputRow is the one-based row of the supplied data frame.
 Scoring batches report WLE, conditional SE, status, rating row events and a
-reproducibility manifest. For these reports, supply format, file, title or digits.
+reproducibility manifest. Requested cut points and score sensitivity by omitted level are included.
+For these reports, supply format, file, title or digits.
 Workflow reports include the calibration manifest when the fit recorded one."><meta property="og:description" content="Generates a structured Markdown, standalone HTML, or Word (docx) report
 synthesizing multi-facet connectivity, Many-Facet Rasch and Generalized Partial
 Credit Measurement (RSM/PCM/GPCM and optional Markov rater drift),
@@ -22,7 +23,8 @@ The opening summary shows calibration readiness, D-Study plans at equal
 rating counts and the availability of rater screening. In the unexpected
 ratings table, InputRow is the one-based row of the supplied data frame.
 Scoring batches report WLE, conditional SE, status, rating row events and a
-reproducibility manifest. For these reports, supply format, file, title or digits.
+reproducibility manifest. Requested cut points and score sensitivity by omitted level are included.
+For these reports, supply format, file, title or digits.
 Workflow reports include the calibration manifest when the fit recorded one."><meta property="og:image" content="https://ryuya-dot-com.github.io/mfrmr/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
@@ -31,7 +33,7 @@ Workflow reports include the calibration manifest when the fit recorded one."><m
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -63,7 +65,7 @@ Workflow reports include the calibration manifest when the fit recorded one."><m
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Render Reproducible APA-Style &amp; Individual Rater Feedback Reports</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/3114169ad79fe53b7e41081a97bfaacb00b80550/R/workflow-reporting.R" class="external-link"><code>R/workflow-reporting.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/f1e88e36854fecd896a23da79bac914640ea81f4/R/workflow-reporting.R" class="external-link"><code>R/workflow-reporting.R</code></a></small>
       <div class="d-none name"><code>render_mfrm_report.Rd</code></div>
     </div>
 
@@ -79,7 +81,8 @@ The opening summary shows calibration readiness, D-Study plans at equal
 rating counts and the availability of rater screening. In the unexpected
 ratings table, <code>InputRow</code> is the one-based row of the supplied data frame.</p>
 <p>Scoring batches report WLE, conditional SE, status, rating row events and a
-reproducibility manifest. For these reports, supply format, file, title or digits.
+reproducibility manifest. Requested cut points and score sensitivity by omitted level are included.
+For these reports, supply format, file, title or digits.
 Workflow reports include the calibration manifest when the fit recorded one.</p>
     </div>
 
@@ -102,7 +105,8 @@ Workflow reports include the calibration manifest when the fit recorded one.</p>
 <span>  facet_contrasts <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  contrast_facet <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  response_id <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  contrast_se_type <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  contrast_se_type <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  tolerance <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -140,6 +144,9 @@ to list (default <code>10L</code>).</p></dd>
 
 <dt id="arg-rater">rater<a class="anchor" aria-label="anchor" href="#arg-rater"></a></dt>
 <dd><p>Optional rater ID. Produce a focused feedback report for this rater.</p></dd>
+
+<dt id="arg-tolerance">tolerance<a class="anchor" aria-label="anchor" href="#arg-tolerance"></a></dt>
+<dd><p>Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.</p></dd>
 
 <dt id="arg-facet-contrasts">facet_contrasts<a class="anchor" aria-label="anchor" href="#arg-facet-contrasts"></a></dt>
 <dd><p>Optional named list of signed contrasts for the assessment report.</p></dd>
@@ -188,6 +195,11 @@ Group displacement is a conditional one-step common location shift with other
 measures fixed. The method notes describe the assumptions for each result.
 <code>summary(wf, reference_plan = ..., fair_level = ...)</code> exposes the metadata
 and these tables for programmatic use.</p>
+<p>With a planned roster, the assignment gap table separates cells without
+matching input rows from those with only unusable ratings. The denominator
+is the number of planned cells for that level. Each facet summarizes the
+same assignments. The rater table uses unweighted score SDs and counts
+endpoints against the applicable rubric limits for each rating.</p>
 <p>A focused rater report describes severity rank in a connected panel, rubric
 scores, fit, compression of scores toward the middle, matched criterion residual
 correlations and the largest unexpected ratings. The last two statistics use

@@ -26,7 +26,8 @@ anova(object, ...)
 `summary(wf, facet_contrasts = w)` adds signed contrast estimates,
 covariance and observed overlap to `report_tables`. The default contrast
 facet is the workflow rater facet. Optional `contrast_facet`,
-`response_id`, `conf.level` and `se_type` specify the comparison as in
+`response_id`, `tolerance`, `conf.level` and `se_type` specify the
+comparison as in
 [`mfrm_contrasts`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md).
 
 [`anova()`](https://rdrr.io/r/stats/anova.html) compares separately

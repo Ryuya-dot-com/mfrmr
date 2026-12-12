@@ -17,7 +17,7 @@ single call:
     meeting target \\G\\ and \\\Phi\\.
 
 3.  **Rater Diagnostics, Fair(M), Real SE, Bias, & DFF Screening**:
-    Flags noisy/central/severe raters, computes `RajuSA-Welch` pairwise
+    Screens rater fit and severity, computes `RajuSA-Welch` pairwise
     bias, extracts unexpected ratings, and optionally screens
     group-level DFF and cutoffs.
 
@@ -208,9 +208,10 @@ tidymfrm(
 
 - expected_design:
 
-  Optional score-free roster of planned rating cells. The workflow
-  reports planned cells without observed scores and observed cells
-  outside the roster.
+  Optional score-free roster of planned rating cells. With a roster,
+  `summary(wf)$missing_by_level` gives the full breakdown from
+  [`describe_mfrm_data`](https://ryuya-dot-com.github.io/mfrmr/reference/describe_mfrm_data.md).
+  The report lists levels with assignment gaps.
 
 - compare_methods:
 
@@ -400,18 +401,18 @@ wf <- mfrm_analysis(
   cut_scores = c(2.5, 3.0)
 )
 summary(wf)$rater_diagnostics
-#> # A tibble: 4 × 31
+#> # A tibble: 4 × 33
 #>   Facet Level  Sign Estimate ModelSE RealSE SandwichSE FairM FairZ ObsCount
 #>   <chr> <chr> <dbl>    <dbl>   <dbl>  <dbl>      <dbl> <dbl> <dbl>    <dbl>
 #> 1 Rater R01      -1   -0.183  0.0820 0.0820     0.0830  2.64  2.64      192
 #> 2 Rater R02      -1   -0.307  0.0831 0.0831     0.0747  2.72  2.72      192
 #> 3 Rater R03      -1    0.179  0.0819 0.0819     0.0842  2.38  2.39      192
 #> 4 Rater R04      -1    0.312  0.0831 0.0831     0.0930  2.29  2.29      192
-#> # ℹ 21 more variables: ObsAvg <dbl>, ExpAvg <dbl>, InfitMnSq <dbl>,
+#> # ℹ 23 more variables: ObsAvg <dbl>, ExpAvg <dbl>, InfitMnSq <dbl>,
 #> #   InfitZSTD <dbl>, OutfitMnSq <dbl>, OutfitZSTD <dbl>, PostInfitMnSq <dbl>,
 #> #   PostInfitZSTD <dbl>, PostOutfitMnSq <dbl>, PostOutfitZSTD <dbl>,
-#> #   Subset <int>, FitBasis <chr>, DiagnosticFlag <chr>,
-#> #   RecommendedAction <chr>, AtMinimum <int>, AtMaximum <int>,
+#> #   Subset <int>, Fixed <lgl>, FitBasis <chr>, DiagnosticFlag <chr>,
+#> #   RecommendedAction <chr>, AtMinimum <int>, AtMaximum <int>, SDScore <dbl>,
 #> #   ObservedMin <dbl>, ObservedMax <dbl>, ScorePattern <chr>,
 #> #   InferenceStatus <chr>, InferenceReason <chr>
 predict(wf, newdata = data.frame(theta = 0, Rater = "R01", Criterion = "Content"))

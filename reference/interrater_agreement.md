@@ -1,4 +1,4 @@
-# Compute Exact, Weighted Kappa, Gwet AC2, Krippendorff Alpha, and ICC Agreement
+# Measure Agreement Between Raters or with Independent Reference Grades
 
 Consolidates exact and adjacent agreement, pairwise weighted kappa,
 Gwet's ordinal \\AC_2\\, Krippendorff's \\\alpha\\, and two-way random
@@ -12,7 +12,8 @@ interrater_agreement(
   data, person = "Person", rater = "Rater", score = "Score",
   context_facets = NULL, unit = NULL, categories = NULL,
   metric = c("all", "exact", "kappa", "gwet_ac2", "krippendorff_alpha", "icc"),
-  weights = c("quadratic", "linear", "unweighted"), model_expected = FALSE
+  weights = c("quadratic", "linear", "unweighted"), model_expected = FALSE,
+  reference = NULL, reference_score = score, by = NULL
 )
 ```
 
@@ -28,12 +29,14 @@ interrater_agreement(
 
 - rater:
 
-  Character string naming the rater identifier column.
+  Rater identifier column. When comparing with a reference, explicitly
+  supplying this argument groups results by rater.
 
 - score:
 
-  Character string naming the plain numeric rating column (factors or
-  character labels are not coerced).
+  Name of the rating column. Peer agreement requires plain numeric
+  scores. Reference comparisons also accept ordered grade labels
+  declared in `categories`.
 
 - context_facets:
 
@@ -53,7 +56,22 @@ interrater_agreement(
   declared rubric, including unobserved categories. Observed scores
   outside declared `categories` raise an error, and
   `model_expected = TRUE` requires `categories` to match the fitted
-  integer rubric.
+  integer rubric. For reference comparisons on raw data, give all grade
+  labels or values from low to high, including unused categories.
+
+- reference:
+
+  Optional data frame with one independent grade per unit. Specify
+  matching keys via `unit` or `person` and `context_facets`.
+
+- reference_score:
+
+  Name of the grade column in `reference`. Defaults to `score`.
+
+- by:
+
+  Optional grouping column names in the rating table when a reference is
+  supplied. Omit both `rater` and `by` for a pooled comparison.
 
 - metric:
 
@@ -71,17 +89,35 @@ interrater_agreement(
 
 ## Value
 
-A structured mfrmr S3 object or `data.frame` containing parameter
-estimates, standard errors, and diagnostic summaries.
+An `mfrm_agreement` object with `summary`, `settings`, `pairwise`,
+`table` and `model_expected`. For external comparisons, `summary` and
+`table` hold one row per group. Pairwise and model-based results are
+`NULL`.
 
 ## Details
 
-Model expectation is the product of the two fitted category probability
-vectors, conditional on each fitted person's primary score and
-independent ratings. Complete unit-rater pairs with valid probabilities
-contribute equally. The model table records pair counts and
-availability. The ordinary weighted kappa uses marginal category
-frequencies.
+**Independent reference grades.** Supply `reference` and leave the
+peer-specific metric, weighting and model expectation arguments at their
+defaults. Each supplied row counts once. Include planned rows with
+missing grades to count absences. A fitted object includes only the
+retained rows. `Planned`, `Scored`, `Referenced` and `Compared` count
+rows, observed grades, available reference grades and complete
+comparisons respectively. `Matches`, `Harsher` and `MoreLenient` count
+equal, lower and higher ratings relative to the external grade. `Exact`
+and `WithinOne` give the proportions equal and at most one step apart
+among complete comparisons. `MeanAbsoluteError` averages absolute
+distances in category steps. `MeanHarshness` averages reference minus
+observed rank, so positive values indicate stricter ratings. With no
+comparisons the rates and means are missing. These are descriptive grade
+differences. A change in the mix of performances can change the results
+even with stable rater severity.
+
+**Peer agreement.** Model expectation is the product of the two fitted
+category probability vectors, conditional on each fitted person's
+primary score and independent ratings. Complete unit-rater pairs with
+valid probabilities contribute equally. The model table records pair
+counts and availability. The ordinary weighted kappa uses marginal
+category frequencies.
 
 Gwet's observed agreement averages within-unit agreement over units with
 two or more ratings. Expected agreement averages the category
@@ -114,4 +150,18 @@ interrater_agreement(ratings, person = "Person", rater = "Rater",
 #>  KrippendorffAlpha   0.3616     quadratic   192      4
 #>            ICC_2_1   0.3668      variance   192      4
 #>            ICC_2_k   0.6986      variance   192      4
+
+grades <- data.frame(tape = 1:4, judge = c("x","x","y","y"),
+                     grade = c("B","C","A",NA))
+key <- data.frame(tape = 1:4, expert = c("B","A","B","C"))
+interrater_agreement(grades, unit = "tape", score = "grade", by = "judge",
+                     categories = c("C","B","A"), reference = key,
+                     reference_score = "expert")
+#> Agreement with reference grades (positive MeanHarshness means stricter ratings)
+#>  judge Planned Scored Referenced Compared Matches Exact WithinOne Harsher
+#>      x       2      2          2        2       1   0.5       0.5       1
+#>      y       2      1          2        1       0   0.0       1.0       0
+#>  MoreLenient MeanAbsoluteError MeanHarshness
+#>            0                 1             1
+#>            1                 1            -1
 ```

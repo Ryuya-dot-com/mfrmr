@@ -76,14 +76,16 @@ A
 
 ## Details
 
-Intervals use the public
-[`mfrmr::confint()`](https://rdrr.io/r/stats/confint.html) contract,
-including exponentiated log-slope intervals for GPCM. When calibration
-is not ready, interval endpoints are `NA`; `inference_status` and
-`inference_reason` explain why. Fixed person abilities retain their
-known estimates, with `fixed_by_design` status and missing standard
-errors and interval limits. Point estimates and SE columns remain
-descriptive outputs. G-Study tables include `conf.low`, `conf.high`, and
+Intervals follow [`confint()`](https://rdrr.io/r/stats/confint.html),
+including exponentiated log-slope intervals for GPCM. Check
+`inference_status` and `inference_reason` alongside the limits. A review
+normally gives missing limits. When weak identification of the scale is
+the only issue in an unpenalized GMFRM JML fit with joint information,
+structural Wald intervals are shown with a warning for review. Fixed
+person abilities and fixed facet locations retain their specified
+values, with `fixed_by_design` status and missing standard errors and
+interval limits. Point estimates and SE columns remain descriptive
+outputs. G-Study tables include `conf.low`, `conf.high`, and
 `interval_status`; see
 [`mfrm_g_study`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.md)
 for the approximation and the reporting guard for degrees of freedom
@@ -99,19 +101,20 @@ wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
                     fit = saved$fit) |>
   step_mfrm_diagnose()
 tidy(wf, component = "raters")
-#> # A tibble: 4 × 29
+#> # A tibble: 4 × 30
 #>   facet term  estimate std.error real.se sandwich.se interval.se interval_basis
 #>   <chr> <chr>    <dbl>     <dbl>   <dbl>       <dbl>       <dbl> <chr>         
 #> 1 Rater R01     -0.196    0.0973  0.0997      0.0848      0.0997 real          
 #> 2 Rater R02     -0.329    0.0977  0.0977      0.0859      0.0977 real          
 #> 3 Rater R03      0.191    0.0972  0.0972      0.0848      0.0972 real          
 #> 4 Rater R04      0.333    0.0976  0.0994      0.0859      0.0994 real          
-#> # ℹ 21 more variables: conf.low <dbl>, conf.high <dbl>, inference_status <chr>,
+#> # ℹ 22 more variables: conf.low <dbl>, conf.high <dbl>, inference_status <chr>,
 #> #   inference_reason <chr>, fair_m <dbl>, infit_mnsq <dbl>, infit_zstd <dbl>,
 #> #   outfit_mnsq <dbl>, outfit_zstd <dbl>, post_infit_mnsq <dbl>,
 #> #   post_infit_zstd <dbl>, post_outfit_mnsq <dbl>, post_outfit_zstd <dbl>,
-#> #   fit_basis <chr>, observed_min <dbl>, observed_max <dbl>, at_minimum <int>,
-#> #   at_maximum <int>, score_pattern <chr>, flag <chr>, action <chr>
+#> #   fit_basis <chr>, observed_sd <dbl>, observed_min <dbl>, observed_max <dbl>,
+#> #   at_minimum <int>, at_maximum <int>, score_pattern <chr>, flag <chr>,
+#> #   action <chr>
 glance(wf)
 #> # A tibble: 1 × 19
 #>   model method score_method n_obs n_person connected n_subsets converged

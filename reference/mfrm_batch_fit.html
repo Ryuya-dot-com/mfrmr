@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -179,7 +179,7 @@
 <dd><p>Logical flag for exact Wilson-Hilferty <code>ZSTD</code> (default <code>FALSE</code>).</p></dd>
 
   <dt id="arg-bias-facets">bias_facets<a class="anchor" aria-label="anchor" href="#arg-bias-facets"></a></dt>
-<dd><p>Optional length-2 character vector for 2-way local bias.</p></dd>
+<dd><p>Optional target and context facet names for local bias. Each returned fit identifies both elements, the target direction and the individual t interval.</p></dd>
 
   <dt id="arg-maxit">maxit<a class="anchor" aria-label="anchor" href="#arg-maxit"></a></dt>
 <dd><p>Maximum optimization iterations (default <code>400L</code>).</p></dd>
@@ -231,6 +231,9 @@
 CML requires unit observation weights on retained ratings and rejects Laplace
 facet regularization. Nonfinite conditional likelihood solutions are marked
 unavailable for inference. The compact output retains the readiness status.
+For unpenalized GMFRM JML, the batch warns once for each distinct joint
+information or convergence issue. Set <code>return_fits = TRUE</code> to inspect
+each replicate with <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> and <code><a href="tidy.html">tidy()</a></code>.
 Empirical Bayes shrinkage uses the final calibration after quadrature refinement.</p>
     </div>
     <div class="section level2">

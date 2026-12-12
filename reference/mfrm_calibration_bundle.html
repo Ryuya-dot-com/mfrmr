@@ -11,7 +11,7 @@ identifies its calibration and incoming ratings by SHA-256."><meta property="og:
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -43,7 +43,7 @@ identifies its calibration and incoming ratings by SHA-256."><meta property="og:
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Freeze a calibration and score a new cohort</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/3114169ad79fe53b7e41081a97bfaacb00b80550/R/calibration-bundle.R" class="external-link"><code>R/calibration-bundle.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/f1e88e36854fecd896a23da79bac914640ea81f4/R/calibration-bundle.R" class="external-link"><code>R/calibration-bundle.R</code></a></small>
       <div class="d-none name"><code>mfrm_calibration_bundle.Rd</code></div>
     </div>
 
@@ -57,7 +57,7 @@ identifies its calibration and incoming ratings by SHA-256.</p>
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">mfrm_calibration_bundle</span><span class="op">(</span><span class="va">fit</span>, <span class="va">version</span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu">score_mfrm_bundle</span><span class="op">(</span><span class="va">bundle</span>, <span class="va">newdata</span><span class="op">)</span></span>
+<span><span class="fu">score_mfrm_bundle</span><span class="op">(</span><span class="va">bundle</span>, <span class="va">newdata</span>, leave_one_out <span class="op">=</span> <span class="cn">NULL</span>, cut_scores <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span>
 <span><span class="co"># S3 method for class 'mfrm_calibration_bundle'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">object</span>, <span class="va">newdata</span>, type <span class="op">=</span> <span class="st">"wle"</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -92,6 +92,14 @@ for example <code>"writing-2026-v1"</code>. Use a new label when recalibrating.<
 <dd><p>Nonempty long-format data frame with the original person,
 facet, score and any designated weight column.</p></dd>
 
+<dt id="arg-leave-one-out">leave_one_out<a class="anchor" aria-label="anchor" href="#arg-leave-one-out"></a></dt>
+<dd><p>Optional name of a calibrated facet, such as <code>"Item"</code>
+or <code>"Rater"</code>. Omit each observed level in turn and rescore affected people.</p></dd>
+
+<dt id="arg-cut-scores">cut_scores<a class="anchor" aria-label="anchor" href="#arg-cut-scores"></a></dt>
+<dd><p>Optional strictly increasing finite WLE cut points in logits.
+Category 1 is below the first cut. Equality enters the higher category.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -101,6 +109,16 @@ calibration label, SHA-256, specification, actual solver controls, manifest and 
 parameters. <code>score_mfrm_bundle()</code> checks bundle integrity and returns
 <code>scores</code> (Person, Estimate, SE and Status), <code>manifest</code> (a named character
 vector) and <code>row_events</code> keyed to one-based incoming row numbers.
+With <code>cut_scores</code>, <code>scores$Category</code> uses unrounded converged estimates.
+With <code>leave_one_out</code>, <code>influence</code> compares each exposed person's WLE
+and conditional SE before and after removing all retained rows for a level.
+<code>Change</code> is the reduced estimate minus the original. When cuts are supplied,
+<code>DecisionChanged</code> compares ordered categories. If either score is unavailable
+the comparison is missing. <code>influence_summary</code> counts affected, comparable
+and unavailable people by omitted level. Absolute changes and movement
+counts use comparable pairs. A person can contribute to multiple levels.
+These are sensitivity checks with the original calibration held fixed.
+A change alone does not establish a scoring error or justify exclusion.
 Pass this result to <code><a href="render_mfrm_report.html">render_mfrm_report()</a></code> for Markdown, HTML or Word.</p>
     </div>
     <div class="section level2">
@@ -145,8 +163,20 @@ or platform differences can change floating-point results slightly.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Person  Estimate        SE    Status</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1   P001 0.6424503 0.3167672 converged</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2   P002 1.5619559 0.3797722 converged</span>
-<span class="r-in"><span><span class="fu"><a href="render_mfrm_report.html">render_mfrm_report</a></span><span class="op">(</span><span class="va">batch</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "# Fixed-calibration scoring report\n\n- 32 of 32 incoming ratings contributed to WLE scoring. SEs condition on calibration `writing-v1`.\n\n## Person scores (logits)\n\n| Person | Estimate | SE | Status |\n| --- | --- | --- | --- |\n| P001 | 0.642 | 0.317 | converged |\n| P002 | 1.562 | 0.380 | converged |\n\n## Reproducibility manifest\n\n| Field | Value |\n| --- | --- |\n| bundle_version | writing-v1 |\n| bundle_sha256 | 9e8564c01f89ee1961be2bac5ffa3e9ceac85c0110fb4f148e62ca9a9a31e847 |\n| calibration_mfrmr | 0.4.1 |\n| calibration_R | 4.6.2 |\n| model | RSM |\n| estimator | MML |\n| calibration_person_score | EAP |\n| calibration_readiness | ready |\n| optimizer_maxit | 400 |\n| optimizer_reltol | 1e-09 |\n| integration | auto |\n| final_quad_points | 127 |\n| population | estimated |\n| calibration_input_rows | 736 |\n| calibration_retained_rows | 736 |\n| specification_sha256 | ab6eae8e6dbdae917bd1c2e2f17431307c3e49518af4d69bfa3687030dcc1bb4 |\n| actual_control_sha256 | 8e3460dfb17a5e841fd287c2cbaaf5e42a8911a1183c897a9bbfebb0c810dc41 |\n| calibration_input_sha256 | a0475229fa6ee73f0b80c2e015cd530be4190c2f4c89def6dbb622771f407ae4 |\n| calibration_retained_sha256 | 8ec3930843da5922cbd1c62cdb5a665dfd51ba3fc6189c8f20a435aefda19e01 |\n| parameters_sha256 | e6a605e38bf9b5cfda4727c02bf644d683db1b441e5bdb53098c0d283bf15fa5 |\n| scoring_mfrmr | 0.4.1 |\n| scoring_R | 4.6.2 |\n| scoring_method | WLE |\n| scoring_SE | Conditional on fixed calibration |\n| scoring_input_rows | 32 |\n| scoring_retained_rows | 32 |\n| scoring_input_sha256 | d266ed212765a072c54cb3c185e12b9d29417b2e58ad20dd4035549e4d259788 |\n| scoring_retained_sha256 | d37e0c83b85abf4e8da5cece1be38261a268b064fe6e1ea43c424f579715dfce |\n| scores_sha256 | 74cbc96d9260f34127007e952cbc37405cae3b865314be9e2b4eaa9372e2a652 |"</span>
+<span class="r-in"><span><span class="va">review</span> <span class="op">&lt;-</span> <span class="fu">score_mfrm_bundle</span><span class="op">(</span><span class="va">bundle</span>, <span class="va">ratings</span><span class="op">[</span><span class="va">incoming</span>, <span class="op">]</span>, leave_one_out <span class="op">=</span> <span class="st">"Rater"</span>, cut_scores <span class="op">=</span> <span class="fl">0</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">review</span><span class="op">$</span><span class="va">influence_summary</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Facet Level Affected Comparable Unavailable MeanAbsChange MaxAbsChange Higher</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 Rater   R01        2          2           0     0.3184492    0.4112700      0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 Rater   R02        2          2           0     0.1926981    0.3392994      0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 Rater   R03        2          2           0     0.2432890    0.3595499      0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4 Rater   R04        2          2           0     0.3041512    0.3411630      0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Lower Changed</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1     0       0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2     0       0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3     0       0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4     0       0</span>
+<span class="r-in"><span><span class="fu"><a href="render_mfrm_report.html">render_mfrm_report</a></span><span class="op">(</span><span class="va">review</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "# Fixed-calibration scoring report\n\n- 32 of 32 incoming ratings contributed to WLE scoring. SEs condition on calibration `writing-v1`.\n- WLE cuts in logits (use unrounded scores, equality enters the higher category): 0.\n- Omit each level of `Rater` in turn, holding calibration fixed. Counts include only affected people. Review changes and unavailable comparisons before acting.\n\n## Person scores (logits)\n\n| Person | Estimate | SE | Status | Category |\n| --- | --- | --- | --- | --- |\n| P001 | 0.642 | 0.317 | converged | 2 |\n| P002 | 1.562 | 0.380 | converged | 2 |\n\n## Score sensitivity by omitted level\n\n| Facet | Level | Affected | Comparable | Unavailable | MeanAbsChange | MaxAbsChange | Higher | Lower | Changed |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| Rater | R01 | 2 | 2 | 0 | 0.318 | 0.411 | 0 | 0 | 0 |\n| Rater | R02 | 2 | 2 | 0 | 0.193 | 0.339 | 0 | 0 | 0 |\n| Rater | R03 | 2 | 2 | 0 | 0.243 | 0.360 | 0 | 0 | 0 |\n| Rater | R04 | 2 | 2 | 0 | 0.304 | 0.341 | 0 | 0 | 0 |\n\n## Reproducibility manifest\n\n| Field | Value |\n| --- | --- |\n| bundle_version | writing-v1 |\n| bundle_sha256 | 309d11a5006249cfe0ca600d2a889d8436e0c43ea90f17bfbb459b2c1e571601 |\n| calibration_mfrmr | 0.4.2 |\n| calibration_R | 4.6.2 |\n| model | RSM |\n| estimator | MML |\n| calibration_person_score | EAP |\n| calibration_readiness | ready |\n| optimizer_maxit | 400 |\n| optimizer_reltol | 1e-09 |\n| integration | auto |\n| final_quad_points | 127 |\n| population | estimated |\n| calibration_input_rows | 736 |\n| calibration_retained_rows | 736 |\n| specification_sha256 | ab6eae8e6dbdae917bd1c2e2f17431307c3e49518af4d69bfa3687030dcc1bb4 |\n| actual_control_sha256 | 8e3460dfb17a5e841fd287c2cbaaf5e42a8911a1183c897a9bbfebb0c810dc41 |\n| calibration_input_sha256 | a0475229fa6ee73f0b80c2e015cd530be4190c2f4c89def6dbb622771f407ae4 |\n| calibration_retained_sha256 | 8ec3930843da5922cbd1c62cdb5a665dfd51ba3fc6189c8f20a435aefda19e01 |\n| parameters_sha256 | e6a605e38bf9b5cfda4727c02bf644d683db1b441e5bdb53098c0d283bf15fa5 |\n| scoring_mfrmr | 0.4.2 |\n| scoring_R | 4.6.2 |\n| scoring_method | WLE |\n| scoring_SE | Conditional on fixed calibration |\n| scoring_input_rows | 32 |\n| scoring_retained_rows | 32 |\n| scoring_input_sha256 | d266ed212765a072c54cb3c185e12b9d29417b2e58ad20dd4035549e4d259788 |\n| scoring_retained_sha256 | d37e0c83b85abf4e8da5cece1be38261a268b064fe6e1ea43c424f579715dfce |\n| scores_sha256 | d85db9ba5f473e64a2ac4277e160279fe2415ff60f80c5efd8e172dfc66738dc |\n| decision_sha256 | 23efbeaa5a5ae5ef8fec2ad6d9ab1fc29eaaf8a61c8ef3a5c173fd5d3dad94b3 |"</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/unlink.html" class="external-link">unlink</a></span><span class="op">(</span><span class="va">path</span><span class="op">)</span></span></span>
 </code></pre></div>
     </div>

@@ -85,7 +85,10 @@ mfrm_workflow(
 
 - expected_design:
 
-  Optional score-free roster of planned rating cells.
+  Optional score-free roster of planned rating cells. With a roster,
+  `summary(wf)$missing_by_level` gives the full breakdown from
+  [`describe_mfrm_data`](https://ryuya-dot-com.github.io/mfrmr/reference/describe_mfrm_data.md).
+  The report lists levels with assignment gaps.
 
 ## Value
 

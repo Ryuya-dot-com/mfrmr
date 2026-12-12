@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -39,11 +39,17 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="logo.png" class="logo" alt=""><h1>mfrmr roadmap</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/3114169ad79fe53b7e41081a97bfaacb00b80550/ROADMAP.md" class="external-link"><code>ROADMAP.md</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/f1e88e36854fecd896a23da79bac914640ea81f4/ROADMAP.md" class="external-link"><code>ROADMAP.md</code></a></small>
     </div>
 
 <div id="mfrmr-roadmap" class="section level1">
 
+<div class="section level2">
+<h2 id="version-042-in-development">Version 0.4.2 in development<a class="anchor" aria-label="anchor" href="#version-042-in-development"></a></h2>
+<p>Review missing scores and unfilled assignments by facet level with <a href="man/describe_mfrm_data.Rd">the data summary</a>. Inspect score spread and residual patterns within each rater and criterion in <a href="man/diagnose_mfrm.Rd">the diagnostic summary</a>. These checks describe the available data. They cannot identify why ratings are missing or how many distinct abilities the rubric measures.</p>
+<p>For additive MML RSM and PCM fits, compare the first residual eigenvalue with simulated refits on the retained rows using <code><a href="reference/diagnose_mfrm.html">diagnose_mfrm()</a></code>. Compare same-rater and different-rater residual correlations on the same performances with the same refits. Review the contributions and shared ratings before interpreting a contrast. For a shared impression across criteria, use <a href="man/compare_mfrm.Rd">the model comparison</a> to examine how accounting for this dependence changes person scores and rater contrasts on the same performances. Use <a href="man/classification_table.Rd">paired classification probabilities</a> to estimate the benefits and risks of assigning an additional judge at a given initial score under conditional independence.</p>
+<p>Multidimensional GMFRM and joint response and missingness models for nonignorable missing data are planned for research from 0.5.0 onward.</p>
+</div>
 <div class="section level2">
 <h2 id="version-041">Version 0.4.1<a class="anchor" aria-label="anchor" href="#version-041"></a></h2>
 <p>For an ordinary JML rating scale or partial credit model, <code><a href="reference/mfrm_contrasts.html">mfrm_contrasts()</a></code> reports a specified difference between raters or panels, its standard error and the performances the raters scored in common. When the ratings leave the difference unidentified or allow it to grow indefinitely, the result includes the reason for withholding it. <a href="NEWS.html">Release notes</a> · <a href="man/mfrm_contrasts.Rd">Facet contrasts</a></p>
@@ -69,10 +75,16 @@
 <strong>Distinguish rater discrimination from local variance in GMFRM.</strong> Determine whether slope estimates and within-performance testlet variance can be separated under realistic rater assignments before offering slope-based comparisons under local dependence.</li>
 <li>
 <strong>Paired speaking and interactional competence.</strong> For the same number of ratings, which tells us more about a learner’s performance with a new partner: a second judge scoring the same conversation, or a second conversation with another partner? This question can be studied with unit slopes. If the intended score describes the pair, their jointly achieved performance matters in its own right. Unlike <code><a href="reference/fit_mfrm_testlet.html">fit_mfrm_testlet()</a></code>, which integrates blocks within each person independently, modelling a session effect shared by both speakers requires linking different examinees’ scores.</li>
-<li>
-<strong>Joint estimation of rubric domains (0.5.0 or later).</strong> Start with two prespecified domains and ask whether their scores add information beyond the total and whether they can be distinguished for a person rated by the same panel. <a href="https://doi.org/10.3102/1076998607302636" class="external-link">Haberman, 2008</a>
+</ol><div class="section level3">
+<h3 id="research-planned-for-050-or-later">Research planned for 0.5.0 or later<a class="anchor" aria-label="anchor" href="#research-planned-for-050-or-later"></a></h3>
+<ul><li>
+<strong>Multidimensional GMFRM.</strong> Start with two prespecified domains and ask whether their scores add information beyond the total and whether they can be distinguished for a person rated by the same panel. <a href="https://doi.org/10.3102/1076998607302636" class="external-link">Haberman, 2008</a>
 </li>
-</ol><p>Other planned work addresses model choice, new-rater uncertainty and field applications.</p>
+<li>
+<strong>Joint modeling of responses and nonignorable missingness (MNAR).</strong> Separate unassigned cells from planned ratings that are missing. Evaluate which assumptions identify the response and missingness processes and how sensitive estimates and intervals are to those assumptions.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="other-planned-work-on-model-choice-new-rater-uncertainty-and-field-applications">Other planned work on model choice, new-rater uncertainty and field applications<a class="anchor" aria-label="anchor" href="#other-planned-work-on-model-choice-new-rater-uncertainty-and-field-applications"></a></h3>
 <ul><li>
 <strong>Choosing a step, testlet, and slope structure.</strong> Decide when shared steps, criterion-specific steps, nested testlet effects, or discrimination on one facet improve prediction, interval coverage, or a cut-score decision, using held-out ratings, new examinees, decision error and interval availability. A methods guide is the intended result.</li>
 <li>
@@ -82,6 +94,7 @@
 </ul><details><summary>
 Features available in 0.3.2
 </summary></details></div>
+</div>
 <div class="section level2">
 <h2 id="public-architecture-in-mfrmr-032">Public architecture in <code>mfrmr 0.3.2</code>
 <a class="anchor" aria-label="anchor" href="#public-architecture-in-mfrmr-032"></a></h2>

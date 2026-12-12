@@ -5,7 +5,7 @@ Sensitivity of facet contrasts to individual ability benchmarks
 ## Usage
 
 ``` r
-mfrm_anchor_sensitivity(fit, contrasts, facet = "Rater", level = 0.95)
+mfrm_anchor_sensitivity(fit, contrasts, facet = "Rater", level = 0.95, tolerance = NULL)
 ```
 
 ## Arguments
@@ -24,6 +24,11 @@ mfrm_anchor_sensitivity(fit, contrasts, facet = "Rater", level = 0.95)
 
   Name of the facet whose locations are compared.
 
+- tolerance:
+
+  Optional practical tolerance in logits. Supply a nonnegative
+  half-width or a lower and upper limit containing zero.
+
 - level:
 
   Confidence level for two-sided model-based Wald intervals.
@@ -41,6 +46,8 @@ treatment of free persons with extreme totals.
 
 ## Details
 
+The tolerance applies to the signed facet contrast under each
+calibration. The Change column is the shift from the baseline contrast.
 Each refit uses the same ratings, weights, threshold structure, facet
 constraints and estimation controls. Only one ability is freed at a
 time. All free parameters, including free thresholds, are re-estimated.
@@ -71,8 +78,8 @@ mfrm_anchor_sensitivity(f, w, facet = "Criterion")
 #> 1 accuracy_content 0.6718659 0.1425505 0.3924720 0.9512597  0.95 provided
 #> 2 accuracy_content 0.6637709 0.1417190 0.3860067 0.9415350  0.95 provided
 #> 3 accuracy_content 0.6637709 0.1417190 0.3860067 0.9415350  0.95 provided
-#>         Change Detail
-#> 1  0.000000000   <NA>
-#> 2 -0.008094968   <NA>
-#> 3 -0.008094968   <NA>
+#>         Change Detail          IntervalScope Note
+#> 1  0.000000000   <NA> Pointwise (unadjusted)     
+#> 2 -0.008094968   <NA> Pointwise (unadjusted)     
+#> 3 -0.008094968   <NA> Pointwise (unadjusted)     
 ```

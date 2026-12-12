@@ -1,5 +1,33 @@
 # mfrmr roadmap
 
+## Version 0.4.2 in development
+
+Review missing scores and unfilled assignments by facet level with [the
+data
+summary](https://ryuya-dot-com.github.io/mfrmr/man/describe_mfrm_data.Rd).
+Inspect score spread and residual patterns within each rater and
+criterion in [the diagnostic
+summary](https://ryuya-dot-com.github.io/mfrmr/man/diagnose_mfrm.Rd).
+These checks describe the available data. They cannot identify why
+ratings are missing or how many distinct abilities the rubric measures.
+
+For additive MML RSM and PCM fits, compare the first residual eigenvalue
+with simulated refits on the retained rows using
+[`diagnose_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.md).
+Compare same-rater and different-rater residual correlations on the same
+performances with the same refits. Review the contributions and shared
+ratings before interpreting a contrast. For a shared impression across
+criteria, use [the model
+comparison](https://ryuya-dot-com.github.io/mfrmr/man/compare_mfrm.Rd)
+to examine how accounting for this dependence changes person scores and
+rater contrasts on the same performances. Use [paired classification
+probabilities](https://ryuya-dot-com.github.io/mfrmr/man/classification_table.Rd)
+to estimate the benefits and risks of assigning an additional judge at a
+given initial score under conditional independence.
+
+Multidimensional GMFRM and joint response and missingness models for
+nonignorable missing data are planned for research from 0.5.0 onward.
+
 ## Version 0.4.1
 
 For an ordinary JML rating scale or partial credit model,
@@ -121,14 +149,20 @@ guide](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html)
     which integrates blocks within each person independently, modelling
     a session effect shared by both speakers requires linking different
     examinees’ scores.
-3.  **Joint estimation of rubric domains (0.5.0 or later).** Start with
-    two prespecified domains and ask whether their scores add
-    information beyond the total and whether they can be distinguished
-    for a person rated by the same panel. [Haberman,
-    2008](https://doi.org/10.3102/1076998607302636)
 
-Other planned work addresses model choice, new-rater uncertainty and
-field applications.
+### Research planned for 0.5.0 or later
+
+- **Multidimensional GMFRM.** Start with two prespecified domains and
+  ask whether their scores add information beyond the total and whether
+  they can be distinguished for a person rated by the same panel.
+  [Haberman, 2008](https://doi.org/10.3102/1076998607302636)
+- **Joint modeling of responses and nonignorable missingness (MNAR).**
+  Separate unassigned cells from planned ratings that are missing.
+  Evaluate which assumptions identify the response and missingness
+  processes and how sensitive estimates and intervals are to those
+  assumptions.
+
+### Other planned work on model choice, new-rater uncertainty and field applications
 
 - **Choosing a step, testlet, and slope structure.** Decide when shared
   steps, criterion-specific steps, nested testlet effects, or

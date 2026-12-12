@@ -84,15 +84,17 @@ Updated `tidymfrm` workflow object with `$diagnostics`.
 Rater screens and intervals are withheld when calibration is not
 numerically ready; `Review required` is distinct from `Acceptable`. A
 missing Infit MnSq on the selected basis gives `Infit MnSq unavailable`
-and excludes that rater from the evaluated and flagged counts. Cutoff
-sensitivity uses a normal approximation conditional on the fitted
-calibration, not a confidence statement about true pass status. It does
-not include calibration uncertainty or guarantee coverage under
-misspecification. `Available_ModelSE`/`Available_RealSE` count persons
-contributing to each borderline count. A wholly unavailable count is
-`NA`, not zero. Cutoffs at or outside a person's attainable open Fair(M)
-range have no finite logit inverse. `PassCount` and `PassRatePct` remain
-descriptive, with denominator `PassAvailable`. See
+and excludes that rater from the evaluated and flagged counts. Rater SDs
+use the unweighted retained scores. Endpoint counts use the allowed
+minimum and maximum for each rating's step group. Cutoff sensitivity
+uses a normal approximation conditional on the fitted calibration, not a
+confidence statement about true pass status. It does not include
+calibration uncertainty or guarantee coverage under misspecification.
+`Available_ModelSE`/`Available_RealSE` count persons contributing to
+each borderline count. A wholly unavailable count is `NA`, not zero.
+Cutoffs at or outside a person's attainable open Fair(M) range have no
+finite logit inverse. `PassCount` and `PassRatePct` remain descriptive,
+with denominator `PassAvailable`. See
 [`mfrmr::analyze_dff()`](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.md)
 for refit restrictions.
 
@@ -104,17 +106,18 @@ wf <- mfrm_workflow(mfrmr_example_core, "Person", c("Rater", "Criterion"), "Scor
   step_mfrm_measure(model = "RSM", method = "MML") |>
   step_mfrm_diagnose(cut_scores = c(2.5, 3.0))
 tidy(wf, component = "raters")
-#> # A tibble: 4 × 29
+#> # A tibble: 4 × 30
 #>   facet term  estimate std.error real.se sandwich.se interval.se interval_basis
 #>   <chr> <chr>    <dbl>     <dbl>   <dbl>       <dbl>       <dbl> <chr>         
 #> 1 Rater R01     -0.183    0.0820  0.0820      0.0830      0.0820 real          
 #> 2 Rater R02     -0.307    0.0831  0.0831      0.0747      0.0831 real          
 #> 3 Rater R03      0.179    0.0819  0.0819      0.0842      0.0819 real          
 #> 4 Rater R04      0.312    0.0831  0.0831      0.0930      0.0831 real          
-#> # ℹ 21 more variables: conf.low <dbl>, conf.high <dbl>, inference_status <chr>,
+#> # ℹ 22 more variables: conf.low <dbl>, conf.high <dbl>, inference_status <chr>,
 #> #   inference_reason <chr>, fair_m <dbl>, infit_mnsq <dbl>, infit_zstd <dbl>,
 #> #   outfit_mnsq <dbl>, outfit_zstd <dbl>, post_infit_mnsq <dbl>,
 #> #   post_infit_zstd <dbl>, post_outfit_mnsq <dbl>, post_outfit_zstd <dbl>,
-#> #   fit_basis <chr>, observed_min <dbl>, observed_max <dbl>, at_minimum <int>,
-#> #   at_maximum <int>, score_pattern <chr>, flag <chr>, action <chr>
+#> #   fit_basis <chr>, observed_sd <dbl>, observed_min <dbl>, observed_max <dbl>,
+#> #   at_minimum <int>, at_maximum <int>, score_pattern <chr>, flag <chr>,
+#> #   action <chr>
 ```

@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -80,7 +80,8 @@
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">estimate_bias</span><span class="op">(</span></span>
 <span>  <span class="va">fit</span>, facet_a <span class="op">=</span> <span class="cn">NULL</span>, facet_b <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  interaction_facets <span class="op">=</span> <span class="cn">NULL</span>, method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"local"</span>, <span class="st">"joint"</span><span class="op">)</span>,</span>
-<span>  df_method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"facets"</span>, <span class="st">"classical"</span><span class="op">)</span>, p_adjust <span class="op">=</span> <span class="st">"holm"</span><span class="op">)</span></span></code></pre></div>
+<span>  df_method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"facets"</span>, <span class="st">"classical"</span><span class="op">)</span>, p_adjust <span class="op">=</span> <span class="st">"holm"</span>,</span>
+<span>  endpoint_adjustment <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fixed"</span>, <span class="st">"facets"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -116,6 +117,13 @@
 </dt>
 <dd><p>Multiple-testing adjustment method passed to <code><a href="https://rdrr.io/r/stats/p.adjust.html" class="external-link">p.adjust</a></code> (default <code>"holm"</code>).</p></dd>
 
+  <dt id="arg-endpoint-adjustment">endpoint_adjustment<a class="anchor" aria-label="anchor" href="#arg-endpoint-adjustment"></a>
+</dt>
+<dd><p>Local bias only. <code>"fixed"</code> moves the weighted
+  total 0.3 points toward the interior. <code>"facets"</code> uses 0.5 times the
+  smallest active weight in that cell. This choice is independent of
+  <code>df_method</code> and does not change the main calibration.</p></dd>
+
 </dl>
 </div>
     <div class="section level2">
@@ -128,17 +136,78 @@
 </h2>
     <p>For each facet pair, <code>table$pValue</code> tests one local cell and
 <code>table$pAdj</code> applies Holm across that pair's cells by default.
-The pairwise contrasts form a separate adjustment family. A cell flag
+The pairwise contrasts form a separate adjustment family.
+In the local tables, <code>NTested</code> counts the available unadjusted p-values
+within that table and facet pair. It is zero when all tests are withheld.
+<code>Lower95</code> and <code>Upper95</code> give individual, unadjusted 95% t intervals
+for <code>BiasSize</code> or <code>Contrast</code> using the reported <code>df</code>.
+They condition on the calibration and person estimates. They can exclude
+zero even when the adjusted p-value exceeds 0.05. With insufficient degrees
+of freedom the point can remain available without an interval or test.
+The returned
+<code>p_adjust</code> records the selected method. FACETS <code>Prob.</code> corresponds
+to the two-sided, unadjusted <code>pValue</code>. A cell flag
 depends on the number of tests and on how precisely the cell was rated.
 <code>BiasSize</code> is the extra local shift on the facet's logit scale after
-fitting the additive calibration: for negative-sign facets (<code>Sign = -1</code>,
+fitting the additive calibration. For negative-sign facets (<code>Sign = -1</code>,
 such as rater severity or task difficulty), a positive <code>BiasSize</code> means
-the cell is stricter or harder than baseline, which has the opposite sign of
-<code>ObsExpAvg = Observed - Expected</code> (where positive means higher observed
-scores than expected). Pairwise <code>Contrast</code> equals <code>Measure1 - Measure2</code>
+the cell is stricter or harder than baseline. Positive <code>ObsExpAvg</code> means
+that observed ratings exceeded expected ratings on the original rubric.
+An endpoint correction can move the fitted target past the expected score.
+Read the shift direction directly from the fitted shift and target sign.
+The <code>TargetSign</code> and <code>PositiveDirection</code>
+columns describe the target in each row. With <code>TargetSign = +1</code>, a positive
+cell shift raises expected ratings. For FACETS Table 13, compare a negative-sign
+target with <code>Bias=Difficulty</code> and a positive-sign target with
+<code>Bias=Ability</code>. For Table 14, match the target facet direction reported
+under <code>Positive=</code>. Pairwise <code>Contrast</code> equals <code>Measure1 - Measure2</code>
 (<code>Context1</code> minus <code>Context2</code>) in logits. A severity increase planted before calibration also changes
 the fitted main effects. Use the joint model for a zero-margin interaction
 and the omnibus test for evidence anywhere in the interaction.</p>
+<p>For local cells, <code>ActiveRows</code> counts the included ratings with positive weights
+and usable person measures. <code>ObsCount</code> sums their weights.
+<code>Endpoint</code> is <code>minimum</code> or <code>maximum</code> when every rating is at
+its own allowed endpoint. <code>none</code> means neither endpoint and <code>constant</code>
+means every active row has a single possible category. <code>MinPossibleScore</code>,
+<code>ObsScore</code>, <code>MaxPossibleScore</code> and <code>AdjustedScore</code> are weighted
+totals on the original rubric. <code>ScoreAdjustment</code> is positive at the
+minimum, negative at the maximum, and zero for other or constant cells.
+<code>AdjustmentRule</code> identifies the rule. The default fixed 0.3 points
+preserves previous estimates, including <code><a href="fit_mfrm.html">fit_mfrm()</a></code>'s inline
+<code>local_bias</code> table. Rescaling weights changes its relative size.
+For <code>endpoint_adjustment = "facets"</code>, the correction is half
+<code>MinActiveWeight</code>, the smallest positive weight among the rows used
+in this cell. This reproduces the
+<a href="https://www.winsteps.com/facetman64/xtremescore.htm" class="external-link">FACETS bias correction</a>
+in the PCM examples checked with version 4.5.4. It does not enable tests
+for non-unit weights. Set the same option in <code><a href="export_facets_tables.html">export_facets_tables</a></code>.</p>
+<p><code>CrossedExpected</code> marks a finite estimate when the observed and
+adjusted totals lie on opposite sides of <code>ExpScore</code>. The corrected
+shift can then point against the original rating difference. Inspect the
+three totals before interpreting the shift. An unavailable cell has
+<code>NA</code> in this column. In a pair, <code>CrossedExpected1</code> and
+<code>CrossedExpected2</code> and the corresponding <code>ScoreAdjustment1</code>
+and <code>ScoreAdjustment2</code> identify the contributing contexts.
+The combined flag indicates an affected input, not necessarily a reversal
+of the contrast. The diagnostic does not change the solver status or p-values.</p>
+<p>A finite local shift requires the corrected score to fall strictly inside
+the attainable range, allowing for floating-point rounding at its endpoints.
+<code>CellStatus</code> gives <code>adjusted_score_not_interior</code> if this check
+fails, <code>constant_score_support</code> for a fixed category, and
+<code>local_solver_unavailable</code> if the numerical solve fails.
+Full-predictor GPCM also checks the slope-weighted score equation and can
+report <code>adjusted_slope_score_not_interior</code>. In these cases the row retains
+its counts and correction, with missing local measure, shift, SE and tests.
+For the two contexts in a contrast, <code>ActiveRows1</code> and <code>ActiveRows2</code>
+give row counts and <code>Obs1</code> and <code>Obs2</code> give weight sums.
+Contrasts retain both source cell statuses and withhold the difference if
+either local measure is unavailable. Non-unit weights can yield a descriptive
+point estimate while inferential results are withheld.</p>
+<p><code>UnusedCellCategories</code> lists allowed rubric categories absent among the
+active rows of the cell. <code>UnusedLadderCategories</code> lists categories absent
+among all positive-weight calibration ratings for each applicable threshold
+ladder. An empty string means all its allowed categories were used. Inspect
+these columns with <code>InferenceReason</code>, <code>pValue</code> and <code>pAdj</code>.</p>
 <p>Local GPCM calculations retain the fitted observation discrimination products
 and the chosen full-predictor or ability-only formula. Their cell curvature SEs
 condition on the calibration and person estimates; pairwise SEs combine these
@@ -154,9 +223,9 @@ are satisfied; otherwise <code>lrt</code> is <code>NULL</code> and
 <code>comparison_basis</code> explains the restriction.</p>
 <p><code>InferenceStatus</code> and <code>InferenceReason</code> accompany the screening rows.
 Unready calibrations retain descriptive estimates but return <code>NA</code> for
-interval SEs and p-values. All-unavailable screen counts are <code>NA</code>, not zero.
+interval SEs and p-values. The number flagged is <code>NA</code> when no test is available.
 Numerical readiness is not a guarantee of coverage or diagnostic accuracy.
-Older saved calibrations require refitting with the current fit_mfrm().</p>
+Recompute local tables from a compatible saved fit to obtain the new columns.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a>
@@ -169,19 +238,37 @@ Older saved calibrations require refitting with the current fit_mfrm().</p>
 </h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># Screen planted Rater x Criterion interaction (R04 x Accuracy) in example_bias</span></span></span>
 <span class="r-in"><span><span class="va">ratings</span> <span class="op">&lt;-</span> <span class="fu"><a href="load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_bias"</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">ratings</span>, person <span class="op">=</span> <span class="st">"Person"</span>, facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, score <span class="op">=</span> <span class="st">"Score"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">ratings</span>, person <span class="op">=</span> <span class="st">"Person"</span>, facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, score <span class="op">=</span> <span class="st">"Score"</span>,</span></span>
+<span class="r-in"><span>                 method <span class="op">=</span> <span class="st">"JML"</span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">bias</span> <span class="op">&lt;-</span> <span class="fu">estimate_bias</span><span class="op">(</span><span class="va">fit</span>, interaction_facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, df_method <span class="op">=</span> <span class="st">"facets"</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">bias</span><span class="op">$</span><span class="va">table</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="op">-</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">bias</span><span class="op">$</span><span class="va">table</span><span class="op">$</span><span class="va">t</span><span class="op">)</span><span class="op">)</span>,</span></span>
-<span class="r-in"><span>                <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"LevelA"</span>, <span class="st">"LevelB"</span>, <span class="st">"ObsExpAvg"</span>, <span class="st">"BiasSize"</span>, <span class="st">"BiasSE"</span>, <span class="st">"t"</span>, <span class="st">"pAdj"</span><span class="op">)</span><span class="op">]</span>, <span class="fl">5</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    LevelA       LevelB  ObsExpAvg   BiasSize    BiasSE         t      pAdj</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 13    R04     Accuracy -0.4594156  0.8964253 0.3033700  2.954891 0.1136402</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1     R01     Accuracy  0.3560359 -0.6425320 0.2864714 -2.242919 0.5224927</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 16    R04 Organization  0.3235532 -0.5658816 0.2740822 -2.064642 0.7057470</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4     R01 Organization -0.1839576  0.3398842 0.2716155  1.251343 1.0000000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12    R03 Organization -0.1585235  0.2859851 0.2710086  1.055262 1.0000000</span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">bias</span><span class="op">$</span><span class="va">table</span>, <span class="va">LevelA</span> <span class="op">==</span> <span class="st">"R04"</span> <span class="op">&amp;</span> <span class="va">LevelB</span> <span class="op">==</span> <span class="st">"Accuracy"</span>,</span></span>
+<span class="r-in"><span>       select <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">ObsExpAvg</span>, <span class="va">BiasSize</span>, <span class="va">PositiveDirection</span>, <span class="va">Lower95</span>, <span class="va">Upper95</span>, <span class="va">df</span>, <span class="va">pValue</span>, <span class="va">NTested</span>, <span class="va">pAdj</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     ObsExpAvg BiasSize      PositiveDirection   Lower95  Upper95 df      pValue</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 13 -0.4689232 1.102137 Lower expected ratings 0.4133376 1.790936 23 0.003055538</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    NTested       pAdj</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 13      16 0.04888861</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">bias</span>, type <span class="op">=</span> <span class="st">"forest"</span><span class="op">)</span></span></span>
-<span class="r-plt img"><img src="estimate_bias-1.png" alt="Local rater-by-criterion interaction estimates with 95 percent intervals. R04 on Accuracy is the most positive estimate. No cell is flagged in this example." width="700" height="433"></span>
+<span class="r-plt img"><img src="estimate_bias-1.png" alt="Local rater-by-criterion interaction estimates with 95 percent intervals. R04 on Accuracy has the largest positive estimate, 1.10 logits, and is the only cell with a Holm-adjusted p-value below 0.05." width="700" height="433"></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Compare local endpoint rules without changing the calibration.</span></span></span>
+<span class="r-in"><span><span class="va">alt</span> <span class="op">&lt;-</span> <span class="fu">estimate_bias</span><span class="op">(</span><span class="va">fit</span>, <span class="st">"Rater"</span>, <span class="st">"Criterion"</span>, endpoint_adjustment <span class="op">=</span> <span class="st">"facets"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">alt</span><span class="op">$</span><span class="va">table</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Endpoint"</span>, <span class="st">"MinActiveWeight"</span>, <span class="st">"ScoreAdjustment"</span>,</span></span>
+<span class="r-in"><span>                 <span class="st">"ObsScore"</span>, <span class="st">"ExpScore"</span>, <span class="st">"AdjustedScore"</span>, <span class="st">"CrossedExpected"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Endpoint MinActiveWeight ScoreAdjustment ObsScore ExpScore AdjustedScore</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1     none               1               0       76 67.09836            76</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2     none               1               0       74 76.95450            74</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3     none               1               0       76 77.88560            76</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4     none               1               0       71 75.06154            71</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5     none               1               0       62 59.01868            62</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6     none               1               0       69 69.33923            69</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   CrossedExpected</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6           FALSE</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
