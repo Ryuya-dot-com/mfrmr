@@ -8,7 +8,7 @@
 ## Citation
 
 Source:
-[`inst/CITATION`](https://github.com/Ryuya-dot-com/mfrmr/blob/f1e88e36854fecd896a23da79bac914640ea81f4/inst/CITATION)
+[`inst/CITATION`](https://github.com/Ryuya-dot-com/mfrmr/blob/826a40ec25e6133333863fe3fda19e8a477c3333/inst/CITATION)
 
 Komuro R (2026). *mfrmr: Fast Estimation, Diagnostics, and
 Generalizability for Many-Facet Models*.

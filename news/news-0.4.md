@@ -134,7 +134,13 @@ notes](https://github.com/Ryuya-dot-com/mfrmr/blob/v0.4.1/NEWS.md#mfrmr-041)
 
 ## mfrmr 0.4.2
 
-Unreleased.
+Released December 12, 2026.
+
+- **Upgrading from the 0.4.1 tag.** This release includes the December
+  11 update for known person abilities and facet contrasts. Supply
+  benchmark abilities through `anchors` in ordinary RSM or PCM JML. Use
+  [`mfrm_anchor_sensitivity()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_anchor_sensitivity.md)
+  to check how each benchmark affects a contrast.
 
 - **Local endpoint corrections.**
   [`estimate_bias()`](https://ryuya-dot-com.github.io/mfrmr/reference/estimate_bias.md)
@@ -360,7 +366,7 @@ Unreleased.
 - **Extreme cells.** A correction that reaches or crosses the other end
   of the attainable range could produce a spurious finite shift. The
   affected cell and its dependent contrasts now carry a reason for
-  withholding the estimate. The local correction remains 0.3 weighted
+  withholding the estimate. The default correction remains 0.3 weighted
   score points.
 
 - **Changes in rater severity.** Use

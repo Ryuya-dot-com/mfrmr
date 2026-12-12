@@ -73,8 +73,12 @@
 <div class="section level2">
 <h2 id="install-mfrmr">Install mfrmr<a class="anchor" aria-label="anchor" href="#install-mfrmr"></a>
 </h2>
-<p>In a fresh R session, install the published build from the author’s R-universe. Building from source requires Xcode Command Line Tools on macOS, <a href="https://cran.r-project.org/bin/windows/Rtools/" class="external-link">Rtools</a> on Windows, or <code>r-base-dev</code> on Debian/Ubuntu.</p>
+<p>For the <a href="https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.2" class="external-link">0.4.2 release</a>, download <code>mfrmr_0.4.2.tar.gz</code> and <code>SHA256SUMS</code>. In the download directory, start a fresh R session and run</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"remotes"</span><span class="op">)</span>  <span class="co"># Run once</span></span>
+<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_local</span><span class="op">(</span><span class="st">"mfrmr_0.4.2.tar.gz"</span>, upgrade <span class="op">=</span> <span class="st">"never"</span><span class="op">)</span></span></code></pre></div>
+<p>To follow the latest build from the author’s R-universe, use the commands below. Building from source requires Xcode Command Line Tools on macOS, <a href="https://cran.r-project.org/bin/windows/Rtools/" class="external-link">Rtools</a> on Windows, or <code>r-base-dev</code> on Debian/Ubuntu.</p>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"remotes"</span><span class="op">)</span>  <span class="co"># Run once</span></span>
 <span><span class="va">source_pkg</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/utils/download.packages.html" class="external-link">download.packages</a></span><span class="op">(</span><span class="st">"mfrmr"</span>, destdir <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, type <span class="op">=</span> <span class="st">"source"</span>,</span>
 <span>                                repos <span class="op">=</span> <span class="st">"https://ryuya-dot-com.r-universe.dev"</span><span class="op">)</span></span>
@@ -83,7 +87,7 @@
 <div class="section level2">
 <h2 id="compare-raters-on-a-four-point-rubric">Compare raters on a four-point rubric<a class="anchor" aria-label="anchor" href="#compare-raters-on-a-four-point-rubric"></a>
 </h2>
-<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/Ryuya-dot-com/mfrmr" class="external-link">mfrmr</a></span><span class="op">)</span></span>
 <span><span class="va">ratings</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_core"</span><span class="op">)</span></span>
 <span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/mfrm_analysis.html">mfrm_analysis</a></span><span class="op">(</span><span class="va">ratings</span>, person <span class="op">=</span> <span class="st">"Person"</span>,</span>
@@ -97,7 +101,7 @@
 <h2 id="analyze-a-test-with-no-raters">Analyze a test with no raters<a class="anchor" aria-label="anchor" href="#analyze-a-test-with-no-raters"></a>
 </h2>
 <p>For one response per person and item, use the item column as the only facet. For example, fit a binary Rasch model by conditional maximum likelihood.</p>
-<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/Ryuya-dot-com/mfrmr" class="external-link">mfrmr</a></span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
 <span><span class="va">items</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"I"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">8</span><span class="op">)</span></span>
@@ -118,8 +122,8 @@
 <div class="section level2">
 <h2 id="was-a-rater-stricter-on-one-criterion-042">Was a rater stricter on one criterion? (0.4.2)<a class="anchor" aria-label="anchor" href="#was-a-rater-stricter-on-one-criterion-042"></a>
 </h2>
-<p>Use ordinary JML to compare the development build with a FACETS report. Here the target is the rater and each criterion is a context.</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<p>Use ordinary JML to compare local bias estimates with a FACETS report. Here the target is the rater and each criterion is a context.</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/Ryuya-dot-com/mfrmr" class="external-link">mfrmr</a></span><span class="op">)</span></span>
 <span><span class="va">ratings</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_bias"</span><span class="op">)</span></span>
 <span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">ratings</span>, <span class="st">"Person"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, <span class="st">"Score"</span>, method <span class="op">=</span> <span class="st">"JML"</span><span class="op">)</span></span>
@@ -131,13 +135,13 @@
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">workbook</span><span class="op">)</span></span>
 <span><span class="op">}</span></span></code></pre></div>
 <p>R04 scored Accuracy 0.47 rubric points below expectation. With positive values indicating greater severity, the local shift was +1.10 logits (individual 95% t interval 0.41 to 1.79). Compare FACETS Table 13 Prob. with the unadjusted p-value of 0.0031. Holm adjustment over 16 cells gives 0.0489. Table 14 compares two criteria for the same rater and adjusts those tests separately.</p>
-<p>Match the target direction, anchors and category rules before comparing reports. For an all-minimum or all-maximum cell, inspect the signed adjustment and the attainable score range. The fixed 0.3 weighted-point correction in mfrmr can differ from the <a href="https://www.winsteps.com/facetman64/xtremescore.htm" class="external-link">FACETS bias correction</a>. Use <code>mfrmr_output_guide(13)</code> for the column names and units.</p>
+<p>Match the target direction, anchors and category rules before comparing reports. For an all-minimum or all-maximum cell, inspect the signed adjustment and the attainable score range. The default correction is 0.3 weighted points. For the <a href="https://www.winsteps.com/facetman64/xtremescore.htm" class="external-link">FACETS correction</a>, set <code>endpoint_adjustment = "facets"</code> in <code><a href="reference/estimate_bias.html">estimate_bias()</a></code> or <code><a href="reference/export_facets_tables.html">export_facets_tables()</a></code>. This uses half the smallest active weight in each cell. Check <code>CrossedExpected</code> before interpreting the direction. Use <code>mfrmr_output_guide(13)</code> for the column names and units.</p>
 </div>
 <div class="section level2">
 <h2 id="can-rounding-change-a-table-7-fit-decision-042">Can rounding change a Table 7 fit decision? (0.4.2)<a class="anchor" aria-label="anchor" href="#can-rounding-change-a-table-7-fit-decision-042"></a>
 </h2>
 <p>With the same fit, inspect each Infit and Outfit mean square and ZSTD separately. These example limits include their endpoints.</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">diag</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/diagnose_mfrm.html">diagnose_mfrm</a></span><span class="op">(</span><span class="va">fit</span>, mnsq_range <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.50</span>, <span class="fl">1.50</span><span class="op">)</span>, zstd_limit <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">diag</span>, include_person <span class="op">=</span> <span class="cn">TRUE</span>, digits <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">fit_screen</span>, <span class="va">Facet</span> <span class="op">==</span> <span class="st">"Rater"</span><span class="op">)</span></span>
@@ -149,7 +153,7 @@
 <h2 id="does-a-decision-depend-on-one-shared-script-042">Does a decision depend on one shared script? (0.4.2)<a class="anchor" aria-label="anchor" href="#does-a-decision-depend-on-one-shared-script-042"></a>
 </h2>
 <p>Using the fit above, compare the severity of two raters. Choose the tolerance in advance. The band here is illustrative.</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">w</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>R04_minus_R02 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>R04 <span class="op">=</span> <span class="fl">1</span>, R02 <span class="op">=</span> <span class="op">-</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">x</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/mfrm_contrasts.html">mfrm_contrasts</a></span><span class="op">(</span><span class="va">fit</span>, <span class="va">w</span>, <span class="st">"Rater"</span>, tolerance <span class="op">=</span> <span class="fl">.30</span>, leave_one_out <span class="op">=</span> <span class="st">"shared"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span>
@@ -162,7 +166,7 @@
 <h2 id="would-a-persons-classification-change-without-one-rater-042">Would a person’s classification change without one rater? (0.4.2)<a class="anchor" aria-label="anchor" href="#would-a-persons-classification-change-without-one-rater-042"></a>
 </h2>
 <p>Freeze the calibration so both estimates use the same scale. Here the example data serve as both pilot and scoring data. To score future responses, pass a new cohort to <code><a href="reference/mfrm_calibration_bundle.html">score_mfrm_bundle()</a></code>.</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ratings</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_core"</span><span class="op">)</span></span>
 <span><span class="va">pilot</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">ratings</span>, <span class="st">"Person"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, <span class="st">"Score"</span>, method <span class="op">=</span> <span class="st">"MML"</span><span class="op">)</span></span>
 <span><span class="va">bundle</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/mfrm_calibration_bundle.html">mfrm_calibration_bundle</a></span><span class="op">(</span><span class="va">pilot</span>, <span class="st">"pilot-v1"</span><span class="op">)</span></span>
@@ -175,14 +179,14 @@
 <div class="section level2">
 <h2 id="did-a-rater-become-stricter-042">Did a rater become stricter? (0.4.2)<a class="anchor" aria-label="anchor" href="#did-a-rater-become-stricter-042"></a>
 </h2>
-<p>In the 0.4.2 development build, run <code>example(mfrm_change_design)</code> to compare two teachers who each scored four recordings before and after. A positive change means stricter ratings at follow-up under the default facet direction.</p>
+<p>Run <code>example(mfrm_change_design)</code> to compare two teachers who each scored four recordings before and after. A positive change means stricter ratings at follow-up under the default facet direction.</p>
 <p>Choose the tolerance before examining the results. The example uses ±0.30 logit. A 95% interval entirely within the band supports practical equivalence. An interval entirely above or below prompts review in that direction. Other cases stay on hold, with the reason shown. Each interval covers one comparison without adjustment for multiple comparisons. With your own data, keep absent raters on the planned roster and supply your rater, recording and occasion column names.</p>
 <p>To screen the planned list of individual changes, set <code>p_adjust = "holm"</code> in <code><a href="reference/mfrm_change_design.html">mfrm_change_estimates()</a></code>. The adjusted p-values test zero change. The tolerance decision still uses each pointwise interval.</p>
 </div>
 <div class="section level2">
 <h2 id="did-the-grades-agree-with-an-independent-reference-042">Did the grades agree with an independent reference? (0.4.2)<a class="anchor" aria-label="anchor" href="#did-the-grades-agree-with-an-independent-reference-042"></a>
 </h2>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">grades</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>tape <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">4</span>, judge <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"x"</span>,<span class="st">"x"</span>,<span class="st">"y"</span>,<span class="st">"y"</span><span class="op">)</span>,</span>
 <span>                     grade <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"B"</span>,<span class="st">"C"</span>,<span class="st">"A"</span>,<span class="cn">NA</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">key</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>tape <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">4</span>, expert <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"B"</span>,<span class="st">"A"</span>,<span class="st">"B"</span>,<span class="st">"C"</span><span class="op">)</span><span class="op">)</span></span>
