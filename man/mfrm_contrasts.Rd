@@ -115,6 +115,12 @@ refitting the original ratings. Penalized estimators and MML use their own
 readiness checks. A contrast of fixed locations has zero sampling variance
 and no sampling interval.
 
+When each free person has few ratings, ordinary JML can exaggerate
+between-panel differences and model-based Wald intervals can undercover
+even with exact benchmarks. Check coverage for the intended assignment
+and number of ratings per person. If benchmark values were estimated,
+these intervals also omit uncertainty from the external calibration.
+
 \code{SharedPersons} counts persons scored by at least one level on each side
 of the contrast. \code{SharedResponses} counts such person-performance pairs
 with a supplied complete identifier. For CML, \code{CMLNonExtremeSharedPersons}

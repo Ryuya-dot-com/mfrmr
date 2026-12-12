@@ -62,7 +62,7 @@
 
 # Each edge is one observed assignment across the supplied rows, regardless of
 # the number of criteria. Never infer shared identities from similar labels.
-.mfrm_peer_assignments <- function(edges, peer_ids, peer_groups) {
+.mfrm_peer_assignments <- function(edges, peer_ids, peer_groups, external = NULL) {
   mapping <- function(x, needed, arg) {
     if (is.null(names(x)) || !is.null(dim(x)) ||
         !(is.character(x) || is.factor(x) || is.numeric(x)) || anyNA(x) ||
@@ -86,9 +86,20 @@
     who <- unname(ids[edges$Rater])
   }
   edges$RaterPerson <- who
+  # Keep judges who only assessed reference work in the participant roster.
+  judges <- unique(who)
+  if (length(external)) {
+    if (any(judges %in% names(external)))
+      stop("An external script in peer_benchmarks cannot also be a participant who rates.", call. = FALSE)
+    selected <- edges$Person %in% names(external)
+    benchmarks <- edges[selected, , drop = FALSE]
+    benchmarks$Anchor <- unname(external[benchmarks$Person])
+    edges <- edges[!selected, , drop = FALSE]
+    who <- edges$RaterPerson
+  }
   edges$Self <- who == edges$Person
   # Integer indices avoid collisions when the original labels contain separators.
-  people <- union(who, edges$Person)
+  people <- union(judges, edges$Person)
   i <- match(who, people)
   j <- match(edges$Person, people)
   edges$Reciprocal <- !edges$Self & paste(j, i) %in% paste(i, j)
@@ -112,5 +123,18 @@
     persons$ReceivedAcrossGroups <- count(j, edges$CrossGroup)
   }
   rownames(edges) <- NULL
-  list(summary = tab, assignments = edges, by_person = persons)
+  out <- list(summary = tab, assignments = edges, by_person = persons)
+  if (length(external)) {
+    out$summary$BenchmarkScripts <- length(external)
+    out$summary$BenchmarkAssignments <- nrow(benchmarks)
+    out$by_person$BenchmarksGiven <- tabulate(match(benchmarks$RaterPerson, people), length(people))
+    if (!is.null(peer_groups)) {
+      benchmarks$RaterGroup <- unname(groups[benchmarks$RaterPerson])
+      by_script <- split(benchmarks$RaterGroup, benchmarks$Person)
+      out$summary$BenchmarksAcrossGroups <- sum(vapply(by_script, function(g) length(unique(g)) > 1L, logical(1)))
+    }
+    rownames(benchmarks) <- NULL
+    out$benchmarks <- benchmarks
+  }
+  out
 }

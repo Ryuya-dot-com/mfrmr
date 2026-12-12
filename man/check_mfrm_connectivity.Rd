@@ -11,7 +11,7 @@ check_mfrm_connectivity(
   group_anchors = NULL, dummy_facets = NULL, category_support = NULL,
   category_policy = NULL, facet_formulas = NULL, facet_data = NULL,
   rater_facet = NULL, network = FALSE, rater_panels = NULL,
-  peer_ids = NULL, peer_groups = NULL)
+  peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL)
 }
 \arguments{
   \item{data}{A \code{data.frame} of observed ratings (one row per rating).}
@@ -37,7 +37,11 @@ check_mfrm_connectivity(
   The default skips the peer audit.}
   \item{peer_groups}{Optional vector of group labels named by person
   ID. Requires \code{peer_ids} and a group for every participant in
-  either role.}
+  either role. External scripts in \code{peer_benchmarks} require no group.}
+  \item{peer_benchmarks}{Optional vector of external script IDs with
+  fixed person abilities in \code{anchors}. Requires \code{peer_ids}.
+  An external script cannot also identify a judge. Leave a student with a
+  known ability out of this vector to retain their peer assignments.}
   \item{rater_facet}{Facet for the observed Person-by-rater comparison graph. If \code{NULL}, infer a rater-like name when possible.}
 }
 \value{
@@ -67,9 +71,20 @@ Subset the data first for task- or occasion-specific reciprocity.
 The audit preserves the graph and scores. A reciprocal assignment alone
 cannot establish dependence or leniency.
 
+When \code{peer_benchmarks} is supplied, the peer counts exclude the
+declared external scripts. The \code{benchmarks} table gives their distinct
+script--judge assignments and fixed logit values. \code{BenchmarkScripts}
+and \code{BenchmarkAssignments} count scripts and assignments respectively.
+\code{BenchmarksGiven} counts each participant's distinct external scripts.
+With group labels, \code{BenchmarksAcrossGroups} counts scripts judged by
+members of at least two groups. All observed ratings remain in the
+connectivity checks. Group labels describe membership only.
+\code{group_anchors} constrain facet means independently of this audit.
+
 Supplying known person or script abilities preserves the observed subset and
 overlap counts. Use \code{\link{mfrm_contrasts}} after ordinary RSM/PCM JML
 to assess whether the benchmarks identify a particular between-panel contrast.
+Use \code{\link{mfrm_anchor_sensitivity}} to release each fixed ability in turn.
 }
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{describe_mfrm_data}}
@@ -94,4 +109,13 @@ audit <- check_mfrm_connectivity(peer, "Student", "Judge", "Score",
   peer_groups = c(A = 1, B = 1, C = 2))
 audit$rater_linkage$peers$summary
 audit$rater_linkage$peers$by_person
+
+with_reference <- rbind(peer, data.frame(Student = "Ref", Judge = c("j1", "j2"),
+                                         Score = c(2, 3)))
+fixed <- data.frame(Facet = "Person", Level = "Ref", Anchor = 0)
+checked <- check_mfrm_connectivity(with_reference, "Student", "Judge", "Score",
+  rater_facet = "Judge", peer_ids = c(j1 = "A", j2 = "B"),
+  peer_groups = c(A = 1, B = 2, C = 2), anchors = fixed, peer_benchmarks = "Ref")
+checked$rater_linkage$peers$summary
+checked$rater_linkage$peers$benchmarks
 }

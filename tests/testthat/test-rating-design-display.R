@@ -109,3 +109,42 @@ test_that("peer identities are explicit and reciprocal assignments count once pe
   expect_identical(audit(peer_ids = TRUE, peer_groups = c("1"=1,"2"=1,"3"=2))$peers$summary,
                    x$peers$summary)
 })
+
+test_that("external scripts stay in linkage but outside the student peer network", {
+  d <- data.frame(Student = c("A", "B", "X", "X", "Y", "X"),
+                  Judge = c("b", "a", "a", "b", "c", "a"),
+                  Criterion = c(1,1,1,1,1,2), Score = c(2,1,2,3,1,1))
+  fixed <- data.frame(Facet = "Person", Level = c("A", "X", "Y"), Anchor = c(.4, 0, -.5))
+  ids <- c(a = "A", b = "B", c = "C")
+  groups <- c(A = 1, B = 2, C = 2)
+  audit <- function(x = d, ext = c("Y", "X"), who = ids, teams = groups, a = fixed)
+    check_mfrm_connectivity(x, "Student", c("Judge", "Criterion"), "Score",
+      rating_min = 1, rating_max = 3, rater_facet = "Judge", anchors = a,
+      peer_ids = who, peer_groups = teams, peer_benchmarks = ext, network = TRUE)$rater_linkage
+  raw <- audit(ext = NULL, teams = NULL)
+  x <- audit()
+  expect_identical(x[names(x) != "peers"], raw[names(raw) != "peers"])
+  expect_equal(raw$peers$summary$Assignments, 5)
+  p <- x$peers
+  expect_equal(p$summary, data.frame(Assignments = 2, Self = 0, PeerAssignments = 2,
+    MutualPairs = 1, OneWay = 0, WithinGroup = 0, AcrossGroups = 2,
+    BenchmarkScripts = 2, BenchmarkAssignments = 3, BenchmarksAcrossGroups = 1))
+  expect_setequal(p$by_person$Person, names(groups))
+  expect_equal(p$by_person$BenchmarksGiven, rep(1, 3))
+  expect_equal(p$by_person$Given[p$by_person$Person == "C"], 0)
+  expect_equal(p$benchmarks$Anchor, c(0, 0, -.5))
+  expect_equal(p$benchmarks$RaterGroup, c("1", "2", "2"))
+  expect_true(all(p$assignments$Reciprocal))
+  expect_null(audit(teams = NULL)$peers$benchmarks$RaterGroup)
+  only <- audit(d[3:6, ], a = fixed[-1, ])$peers
+  expect_equal(nrow(only$assignments), 0)
+  expect_equal(only$summary$BenchmarkAssignments, 3)
+  expect_equal(sum(only$by_person$Given), 0)
+  expect_error(audit(who = NULL, teams = NULL), "peer_ids")
+  expect_error(audit(ext = "A"), "participant")
+  expect_error(audit(ext = c("X","X")), "distinct")
+  expect_error(audit(ext = "B"), "fixed person")
+  expect_error(audit(ext = "unknown"), "observed scripts")
+  expect_error(audit(a = NULL), "fixed person")
+  expect_error(audit(teams = groups[-3]), "no entry")
+})

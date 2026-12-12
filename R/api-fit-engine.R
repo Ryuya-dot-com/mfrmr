@@ -1821,7 +1821,7 @@
 #'   `interior_categories_supported`, `person_summary`, `facet_subsets`).
 #' @export
 .mfrm_rater_linkage <- function(enc, facet, network = FALSE, rater_panels = NULL,
-                                peer_ids = NULL, peer_groups = NULL) {
+                                peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL) {
   j <- match(facet, enc$base_facets)
   if (!length(j) || is.na(j)) return(NULL)
   edges <- unique(data.frame(Person = enc$person_levels[enc$person0 + 1L],
@@ -1852,7 +1852,19 @@
     .mfrm_network_robustness(edges, audit, rater_panels)
   out <- list(facet = facet, n_components = n_components, components = audit$components,
               bridge_persons = bridge_persons, robustness = robustness)
-  if (!is.null(peer_ids)) out$peers <- .mfrm_peer_assignments(edges, peer_ids, peer_groups)
+  if (!is.null(peer_ids)) {
+    external <- NULL
+    if (!is.null(peer_benchmarks)) {
+      ids <- trimws(as.character(peer_benchmarks))
+      idx <- match(ids, enc$person_levels)
+      if (!is.atomic(peer_benchmarks) || !is.null(dim(peer_benchmarks)) ||
+          !length(ids) || anyNA(idx) || anyDuplicated(ids) ||
+          !length(enc$person_anchor) || any(!is.finite(enc$person_anchor[idx])))
+        stop("peer_benchmarks must identify distinct observed scripts with fixed person abilities.", call. = FALSE)
+      external <- stats::setNames(enc$person_anchor[idx], ids)
+    }
+    out$peers <- .mfrm_peer_assignments(edges, peer_ids, peer_groups, external)
+  }
   out
 }
 
@@ -1872,7 +1884,7 @@ check_mfrm_connectivity <- function(data,
                                     facet_formulas = NULL,
                                     facet_data = NULL,
                                     rater_facet = NULL, network = FALSE, rater_panels = NULL,
-                                    peer_ids = NULL, peer_groups = NULL) {
+                                    peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL) {
   model <- .mfrm_model_code(model)
   # The connectivity graph depends on rating assignments alone.
   enc <- .mfrm_encode_dataset(
@@ -1891,12 +1903,12 @@ check_mfrm_connectivity <- function(data,
   rater_facet <- rater_facet %||% infer_default_rater_facet(enc$base_facets, fallback_first = FALSE)
   if (is.null(rater_facet) && !is.null(rater_panels))
     stop("Specify rater_facet when supplying rater_panels.", call. = FALSE)
-  if (is.null(peer_ids) && !is.null(peer_groups))
-    stop("Supply peer_ids = TRUE or an ID mapping with peer_groups.", call. = FALSE)
+  if (is.null(peer_ids) && (!is.null(peer_groups) || !is.null(peer_benchmarks)))
+    stop("Supply peer_ids = TRUE or an ID mapping with peer_groups or peer_benchmarks.", call. = FALSE)
   if (is.null(rater_facet) && !is.null(peer_ids))
     stop("Specify rater_facet when supplying peer_ids.", call. = FALSE)
   c(.mfrm_connectivity_summary(enc), list(
-    rater_linkage = .mfrm_rater_linkage(enc, rater_facet, network, rater_panels, peer_ids, peer_groups)
+    rater_linkage = .mfrm_rater_linkage(enc, rater_facet, network, rater_panels, peer_ids, peer_groups, peer_benchmarks)
   ))
 }
 

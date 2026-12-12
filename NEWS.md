@@ -2,6 +2,10 @@
 
 Unreleased.
 
+- **External reference scripts.** `check_mfrm_connectivity()` accepts
+  `peer_benchmarks` to separate fixed reference work from peer assignments.
+  The peer audit counts reference scripts by judge and reports how many
+  span groups. The observed linkage graph keeps all assignments.
 - **Operational severity.** `classification_table()` accepts
   `severity_shift` for the initial and additional ratings together or
   separately. Paired forecasts keep pilot scoring rules fixed and report
