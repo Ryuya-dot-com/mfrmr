@@ -1,42 +1,58 @@
-# Compare GMFRM probability surfaces
+# Category Probability Surfaces Across Ability and Rater Severity
 
-How likely is a particular score if the same performance is rated by
-someone else or on a different criterion? Select a rater, a criterion
-and a score event in each panel. Compare the dark lines for the **fitted
-raters**. The surface shows what the model predicts if that rater’s
-severity changes by up to one logit, holding discrimination, criterion
-difficulty and steps fixed. Both horizontal axes are in logits. A
-positive change represents a more severe rater.
+Conditional category-probability surfaces evaluate how expected rubric
+score probabilities vary jointly across examinee ability ($`\theta`$)
+and counterfactual shifts in rater severity ($`\Delta\beta`$), holding
+discrimination slopes, criterion difficulties, and category thresholds
+at their calibrated values. Both horizontal axes are expressed in
+logits; positive severity shifts correspond to stricter scoring.
+
+## Interactive GMFRM surfaces by rater, criterion, and score threshold
+
+Select a calibrated rater, rubric criterion, and exact (`Score = k`) or
+cumulative (`Score >= k`) event in each view below. The dark trajectory
+along `Severity change = 0` traces the fitted rater’s conditional
+response curve across `-3` to `+3` logits of examinee ability; rotating
+either surface synchronizes both camera angles for direct vertical
+comparison.
+
+Reference surface (default: R01 on Content)
 
 Rater R01 R02 R03 R04 Criterion Accuracy Content Language Organization
 Score event Score = 1 Score = 2 Score = 3 Score = 4 Score ≥ 2 Score ≥ 3
 Score ≥ 4
 
+Comparison surface (default: R03 on Content)
+
 Rater R01 R02 R03 R04 Criterion Accuracy Content Language Organization
 Score event Score = 1 Score = 2 Score = 3 Score = 4 Score ≥ 2 Score ≥ 3
 Score ≥ 4
 
-Both panels use the same ability, severity-change and probability
-scales. Hover to read the probability at a point. Rotate either panel to
-change both viewing angles. To compare categories, set the same rater
-and criterion on both sides and select different score events. For this
-four-point rubric, “Score ≥ 3” adds the probabilities of scores 3 and 4.
+For the four-category rubric (`1–4`), `Score ≥ 3` sums the predicted
+probabilities of categories `3` and `4`. To compare adjacent category
+probabilities within one rater–criterion cell, set identical `Rater` and
+`Criterion` selections in both views and choose different `Score event`
+options.
 
-### What the calculation holds fixed
+## Predictor invariance and point predictions at ability zero
 
-The bundled synthetic GMFRM has rater-specific discrimination and
-criterion-specific steps. On the dark line the severity change is zero,
-so the probabilities come directly from the calibrated rater–criterion
-combination. For this model, discrimination multiplies the full
-predictor. Increasing rater severity by `d` logits therefore gives the
-same category probabilities as predicting at `theta - d` in the original
-context. A GMFRM that applies discrimination only to ability requires a
-different adjustment.
+The bundled `GMFRM` fit (`measurement-fits.rds`) estimates
+rater-specific discrimination slopes and criterion-specific step
+thresholds under the full-predictor parameterization
+(`Formula = "full_predictor"`), where discrimination multiplies
+$`(\theta_n - \beta_i - \delta_j - \tau_{jk})`$. Increasing rater
+severity by $`\Delta\beta`$ logits therefore produces the exact same
+category probability vector as evaluating the original rater at ability
+$`\theta_n - \Delta\beta`$. Models parameterized with
+`slope_type = "ability_only"` scale $`\theta_n`$ alone and do not share
+this shift invariance.
 
-Differences between calibrated raters can reflect both severity and
-discrimination. Differences between criteria can reflect difficulty and
-step locations. The surfaces show conditional point predictions. To
-reproduce the two default readouts at ability zero:
+Differences between two calibrated raters on the dark
+`Severity change = 0` trajectories reflect both their location estimates
+($`\beta_i`$) and their discrimination slopes ($`a_i`$), whereas
+differences across criteria reflect criterion locations ($`\delta_j`$)
+and criterion-specific thresholds ($`\tau_{jk}`$). All plotted values
+are conditional point predictions holding calibrated parameters fixed:
 
 ``` r
 

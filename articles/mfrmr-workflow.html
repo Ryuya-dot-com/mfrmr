@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>Fast Many-Facet Measurement and Scoring with mfrmr • mfrmr</title>
+<title>Applied Workflows: Contrasts, Testlets, Fixed Bundles, and Item Calibration • mfrmr</title>
 <!-- favicons --><link rel="icon" type="image/png" sizes="96x96" href="../favicon-96x96.png">
 <link rel="icon" type="”image/svg+xml”" href="../favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
@@ -14,17 +14,21 @@
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Fast Many-Facet Measurement and Scoring with mfrmr">
+<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><link href="../extra.css" rel="stylesheet">
+<meta property="og:title" content="Applied Workflows: Contrasts, Testlets, Fixed Bundles, and Item Calibration">
+<meta name="description" content="Operational missing-roster audits, confounded panel contrasts, fixed-calibration scoring bundles, hierarchical random-testlet fits, item-only IRT, and C++ batch estimation.">
+<meta property="og:description" content="Operational missing-roster audits, confounded panel contrasts, fixed-calibration scoring bundles, hierarchical random-testlet fits, item-only IRT, and C++ batch estimation.">
+<meta property="og:image" content="https://ryuya-dot-com.github.io/mfrmr/logo.png">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top bg-dark" data-bs-theme="dark" aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -33,20 +37,24 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
-<li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
+<li class="nav-item"><a class="nav-link" href="../articles/get-started.html">Get Started</a></li>
 <li class="active nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Analysis guides</h6></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Fast Many-Facet Measurement and Scoring with mfrmr</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability (G-Study) and Decision (D-Study) Planning</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">From FACETS output to a first rating assessment in R</a></li>
-    <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">When can ratings identify a discrimination slope?</a></li>
-    <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Compare GMFRM probability surfaces</a></li>
-    <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Double scoring: agreement before rater inference</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-guides">
+<li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
+    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
+    <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Category Probability Surfaces</a></li>
+    <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
   </ul>
 </li>
+<li class="nav-item"><a class="nav-link" href="../articles/visual-gallery.html">Gallery</a></li>
+<li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul>
 <ul class="navbar-nav">
@@ -66,57 +74,38 @@
 
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
-      <img src="../logo.png" class="logo" alt=""><h1>Fast Many-Facet Measurement and Scoring with mfrmr</h1>
+      <img src="../logo.png" class="logo" alt=""><h1>Applied Workflows: Contrasts, Testlets, Fixed Bundles, and Item Calibration</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/826a40ec25e6133333863fe3fda19e8a477c3333/vignettes/mfrmr-workflow.Rmd" class="external-link"><code>vignettes/mfrmr-workflow.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/7104f719592d115bc33f86a2175515802ad75ee1/vignettes/mfrmr-workflow.Rmd" class="external-link"><code>vignettes/mfrmr-workflow.Rmd</code></a></small>
       <div class="d-none name"><code>mfrmr-workflow.Rmd</code></div>
     </div>
 
     
     
 <div class="section level2">
-<h2 id="overview">Overview<a class="anchor" aria-label="anchor" href="#overview"></a>
+<h2 id="end-to-end-workflow-and-reference-plan-reporting">End-to-end workflow and reference-plan reporting<a class="anchor" aria-label="anchor" href="#end-to-end-workflow-and-reference-plan-reporting"></a>
 </h2>
-<p><code>mfrmr</code> provides high-speed C++ estimation, person
-scoring, diagnostics, <code>RajuSA-Welch</code> pairwise bias / DFF
-screening, color-vision-safe <code>ggplot2</code> visualizations,
-generalizability analysis, and APA-style and rater-feedback reports.
-Start with <code><a href="../reference/mfrm_analysis.html">mfrm_analysis()</a></code> to run these analyses together,
-or use <code><a href="../reference/mfrm_workflow.html">mfrm_workflow()</a></code> and the <code>step_mfrm_*()</code>
-functions to review each stage.</p>
-<p>The <strong>Generalized Many-Facet Rasch Model (GMFRM)</strong>
-estimates how sharply ratings distinguish levels of ability. The name
-follows <a href="https://doi.org/10.1007/s41237-020-00115-7" class="external-link">Uto and
-Ueno (2020, Section 6)</a>, who generalized the many-facet Rasch model,
-which holds discrimination constant. In <code>mfrmr</code>, GMFRM covers
-an adjacent-category many-facet GPCM with facet-specific steps and a
-rating-scale form (many-facet RS-GPCM) with common steps. Use
-<code>model = "GPCM"</code> for either form, with
-<code>step_facet = "Common"</code> for shared steps on a common rubric.
-See <code><a href="../reference/fit_mfrm.html">?fit_mfrm</a></code> for supported specifications.</p>
-<p>A study can adjust for rater, criterion, task, occasion, mode and
-form by listing all six in <code>facets</code>. The person ID is
-supplied separately. To allow discrimination to vary across raters and
-criteria, use <code>slope_facet = c("Rater", "Criterion")</code>. MML
-also accepts all six names. Then each rating’s discrimination is a
-product of six level-specific factors. The assignments must allow their
-effects to be separated. For example, if one form is always used online
-and the other always on paper, their form and mode effects cannot be
-distinguished. Evidence on recovery for six slope families is
-limited.</p>
-</div>
-<div class="section level2">
-<h2 id="from-ratings-to-a-report">From ratings to a report<a class="anchor" aria-label="anchor" href="#from-ratings-to-a-report"></a>
-</h2>
-<p>Each row of the bundled data is one rater’s score for one person on
-one rubric criterion. Check <code><a href="../reference/glance.html">glance()</a></code> for linkage and
-inference status before interpreting estimates. The Wright map places
-examinee ability, rater severity, and criterion difficulty on a common
-logit scale. The report also documents rater fit, observed and expected
-agreement, separation, observed-score G-Study and D-Study, and
-estimation notes. The report identifies results that cannot be
-interpreted with the fitted model or design.</p>
+<p><code>mfrmr</code> provides C++ likelihood estimation
+(<code>MML</code>, <code>CML</code>, <code>JML</code>, and
+<code>JML_jeffreys</code>), examinee scoring (<code>EAP</code> and
+Warm’s <code>WLE</code>), element fit diagnostics,
+<code>RajuSA-Welch</code> local and pairwise bias / differential facet
+functioning (<code>DFF</code>), color-vision-safe <code>ggplot2</code>
+visualizations, observed-score generalizability analysis, and
+reproducible Markdown, HTML, Word, and Excel reports. Run
+<code><a href="../reference/mfrm_analysis.html">mfrm_analysis()</a></code> for a complete pipeline or chain
+<code><a href="../reference/mfrm_workflow.html">mfrm_workflow()</a></code> with <code>step_mfrm_*()</code> to inspect
+each stage separately.</p>
+<p>Each row of the bundled <code>example_core</code> dataset records one
+rater’s score for one examinee on one analytic criterion
+(<code>1–4</code>). Inspect <code><a href="../reference/glance.html">glance()</a></code> for connectivity and
+inference readiness before interpreting intervals. The Wright map places
+examinee ability, rater severity, and criterion difficulty on one logit
+scale, and <code><a href="../reference/render_mfrm_report.html">render_mfrm_report()</a></code> compiles model fit,
+agreement, separation, <code>G-Study</code> / <code>D-Study</code>
+projections, and readiness warnings—explicitly withholding quantities
+that the fitted model or rating design cannot identify.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/Ryuya-dot-com/mfrmr" class="external-link">mfrmr</a></span><span class="op">)</span></span>
 <span><span class="va">ratings</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_core"</span><span class="op">)</span></span>
@@ -135,33 +124,48 @@ interpreted with the fitted model or design.</p>
 <span>  <span class="va">wf</span>, file <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".html"</span><span class="op">)</span>, format <span class="op">=</span> <span class="st">"html"</span>, reference_plan <span class="op">=</span> <span class="va">plan</span></span>
 <span><span class="op">)</span></span>
 <span><span class="va">feedback</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/render_mfrm_report.html">render_mfrm_report</a></span><span class="op">(</span><span class="va">wf</span>, rater <span class="op">=</span> <span class="st">"R01"</span><span class="op">)</span></span></code></pre></div>
-<p>The Fair Average intervals above hold calibration and the common plan
-fixed. To reuse the tables without formatting them, use
-<code>summary(wf, reference_plan = plan)$report_tables</code>. To
-compare observed rater panels, supply a named rater-to-panel vector as
-<code>rater_panels</code>.</p>
-<p>Use <code><a href="../reference/mfrm_analysis.html">?mfrm_analysis</a></code> for input options and
-<code><a href="../reference/render_mfrm_report.html">?render_mfrm_report</a></code> for Markdown, HTML, and Word output.
-For a guide to the corresponding FACETS output and when to use each
-model, see the <a href="https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html">assessment
-walkthrough</a>.</p>
-<p>For a specific panel difference in ordinary JML,
-<code><a href="../reference/mfrm_contrasts.html">mfrm_contrasts()</a></code> reports the observed overlap and a
-covariance-based interval or a reason for withholding it. A finite
-interval can still have low coverage in a short assessment. In 2,000
-simulated samples with 60 students, two panels of three raters, four
-five-category criteria and six shared essays, the nominal 95% interval
-covered the true difference of 0.70 logits in 1,808 RSM samples and
-1,819 samples with criterion-specific PCM steps.</p>
+<p>Reference-plan <code>FairM</code> intervals hold calibration and the
+specified common plan fixed. Access unformatted tables directly via
+<code>summary(wf, reference_plan = plan)$report_tables</code>, or supply
+a named rater-to-panel vector to <code>rater_panels</code> to compare
+observed rater groups. See <code><a href="../reference/mfrm_analysis.html">?mfrm_analysis</a></code> and
+<code><a href="../reference/render_mfrm_report.html">?render_mfrm_report</a></code> for output options, and the <a href="https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html">FACETS
+alignment guide</a> for table-by-table correspondence.</p>
 </div>
 <div class="section level2">
-<h2 id="check-missing-ratings-and-score-spread">Check missing ratings and score spread<a class="anchor" aria-label="anchor" href="#check-missing-ratings-and-score-spread"></a>
+<h2 id="pre-estimation-connectivity-missing-assignments-and-category-bounds">Pre-estimation connectivity, missing assignments, and category
+bounds<a class="anchor" aria-label="anchor" href="#pre-estimation-connectivity-missing-assignments-and-category-bounds"></a>
 </h2>
-<p>The operational example has 282 scores and no missing score fields.
-The assignment roster identifies six more ratings that were due. Use the
-actual roster for incomplete designs. A rater who was never assigned a
-performance contributes no missing cell for that performance.</p>
+<p>Verify assignment connectivity before fitting a measurement
+model:</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">ratings</span>, <span class="fl">4</span><span class="op">)</span></span>
+<span><span class="co">#&gt;         Study Person Rater Criterion Score Group</span></span>
+<span><span class="co">#&gt; 1 ExampleCore   P001   R01   Content     3     A</span></span>
+<span><span class="co">#&gt; 2 ExampleCore   P002   R01   Content     3     A</span></span>
+<span><span class="co">#&gt; 3 ExampleCore   P003   R01   Content     4     A</span></span>
+<span><span class="co">#&gt; 4 ExampleCore   P004   R01   Content     3     A</span></span>
+<span></span>
+<span><span class="va">conn</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/check_mfrm_connectivity.html">check_mfrm_connectivity</a></span><span class="op">(</span></span>
+<span>  <span class="va">ratings</span>,</span>
+<span>  person <span class="op">=</span> <span class="st">"Person"</span>,</span>
+<span>  facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>,</span>
+<span>  score <span class="op">=</span> <span class="st">"Score"</span></span>
+<span><span class="op">)</span></span>
+<span><span class="va">conn</span><span class="op">$</span><span class="va">connected</span></span>
+<span><span class="co">#&gt; [1] TRUE</span></span>
+<span><span class="va">conn</span><span class="op">$</span><span class="va">n_subsets</span></span>
+<span><span class="co">#&gt; [1] 1</span></span></code></pre></div>
+<div class="section level3">
+<h3 id="auditing-missing-ratings-against-an-assignment-roster">Auditing missing ratings against an assignment roster<a class="anchor" aria-label="anchor" href="#auditing-missing-ratings-against-an-assignment-roster"></a>
+</h3>
+<p>In incomplete operational designs, distinguish cells that were never
+assigned from planned ratings that are missing. The bundled
+<code>example_operational</code> dataset contains <code>282</code>
+observed scores with no <code>NA</code> entries, while its companion
+schedule <code>example_operational_design</code> identifies six
+additional ratings that were assigned but not returned:</p>
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">field</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_operational"</span><span class="op">)</span></span>
 <span><span class="va">roster</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_operational_design"</span><span class="op">)</span></span>
 <span><span class="va">review</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/describe_mfrm_data.html">describe_mfrm_data</a></span><span class="op">(</span><span class="va">field</span>, <span class="st">"Person"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, <span class="st">"Score"</span>,</span>
@@ -183,307 +187,217 @@ performance contributes no missing cell for that performance.</p>
 <span><span class="co">#&gt; 4          0.02083333</span></span>
 <span><span class="co">#&gt; 5          0.02222222</span></span>
 <span><span class="co">#&gt; 6          0.02564103</span></span></code></pre></div>
-<p>Each rater is short one rating. This represents a larger fraction of
-the workload for a rater assigned 39 ratings than for one assigned 57.
-<code>AbsentCells</code> counts planned cells without matching rows.
-<code>ExcludedCells</code> counts planned cells with entries but no
-usable rating. A repeat can supply the score for a cell even if one
-entry is missing. The criterion breakdown counts the same assignments,
-so do not add its totals to the rater totals.</p>
-<p>Inspect score spread within a criterion so that differences across
-criteria are easier to spot. Here we use the saved calibration of these
-same ratings.</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">field_fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"examples"</span>, <span class="st">"operational-mml.rds"</span>,</span>
-<span>                                 package <span class="op">=</span> <span class="st">"mfrmr"</span><span class="op">)</span><span class="op">)</span><span class="op">$</span><span class="va">fit</span></span>
-<span><span class="va">patterns</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="fu"><a href="../reference/diagnose_mfrm.html">diagnose_mfrm</a></span><span class="op">(</span><span class="va">field_fit</span><span class="op">)</span>, rater_facet <span class="op">=</span> <span class="st">"Rater"</span>,</span>
-<span>                    criterion_facet <span class="op">=</span> <span class="st">"Criterion"</span><span class="op">)</span><span class="op">$</span><span class="va">rating_patterns</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">patterns</span><span class="op">$</span><span class="va">by_criterion</span>, <span class="va">Criterion</span> <span class="op">==</span> <span class="st">"Content"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;    Level Criterion Persons RatingRows AtMinimum AtMaximum RowsWith3Plus</span></span>
-<span><span class="co">#&gt; 1    R01   Content      15         15         0         5            15</span></span>
-<span><span class="co">#&gt; 4    R02   Content      19         19         1         5            19</span></span>
-<span><span class="co">#&gt; 7    R03   Content      17         17         4         1            17</span></span>
-<span><span class="co">#&gt; 10   R04   Content      15         15         3         1            15</span></span>
-<span><span class="co">#&gt; 13   R05   Content      15         15         1         3            15</span></span>
-<span><span class="co">#&gt; 16   R06   Content      13         13         2         1            13</span></span>
-<span><span class="co">#&gt;    BottomTwo TopTwo BottomTwoPercent TopTwoPercent   SDScore</span></span>
-<span><span class="co">#&gt; 1          4     11         26.66667      73.33333 0.7988086</span></span>
-<span><span class="co">#&gt; 4          8     11         42.10526      57.89474 0.9176629</span></span>
-<span><span class="co">#&gt; 7          9      8         52.94118      47.05882 0.9195587</span></span>
-<span><span class="co">#&gt; 10         8      7         53.33333      46.66667 0.8997354</span></span>
-<span><span class="co">#&gt; 13         7      8         46.66667      53.33333 0.8997354</span></span>
-<span><span class="co">#&gt; 16         8      5         61.53846      38.46154 0.8548504</span></span>
-<span><span class="co">#&gt;    ResidualExpectedCorrelation CorrelationPersons CorrelationRows      Status</span></span>
-<span><span class="co">#&gt; 1                   0.10981647                 15              15 descriptive</span></span>
-<span><span class="co">#&gt; 4                  -0.03259852                 19              19 descriptive</span></span>
-<span><span class="co">#&gt; 7                   0.23976542                 17              17 descriptive</span></span>
-<span><span class="co">#&gt; 10                 -0.14130563                 15              15 descriptive</span></span>
-<span><span class="co">#&gt; 13                  0.34928536                 15              15 descriptive</span></span>
-<span><span class="co">#&gt; 16                 -0.03196859                 13              13 descriptive</span></span></code></pre></div>
-<p>Compare the SD and endpoint counts with the number of people rated. A
-negative correlation between residuals and fitted scores can occur when
-a rater compresses the scale. The distribution of performances,
-estimation of person scores and model fit can also affect this
-correlation. Review shared performances and the rubric before drawing
-conclusions.</p>
+<p>Each rater is short one planned rating—a larger share of workload for
+a rater assigned <code>39</code> cells than for one assigned
+<code>57</code>. <code>AbsentCells</code> counts planned cells with no
+matching input row; <code>ExcludedCells</code> counts planned cells with
+input rows but no usable score. Because the criterion breakdown
+partitions the same scheduled cells, do not sum rater and criterion
+totals together.</p>
 </div>
-<div class="section level2">
-<h2 id="compare-residual-patterns-under-the-observed-assignment">Compare residual patterns under the observed assignment<a class="anchor" aria-label="anchor" href="#compare-residual-patterns-under-the-observed-assignment"></a>
-</h2>
-<p>Could the fitted single-ability model produce a contrast this large
-with the same people assigned to the same raters? Keep the observed
-rating rows, draw new abilities and scores from the fitted model, then
-refit before computing the first residual eigenvalue. This is available
-for additive MML rating scale and partial credit models. The default
-runs no simulations.</p>
+<div class="section level3">
+<h3 id="preserving-declared-rubric-bounds-with-unobserved-categories">Preserving declared rubric bounds with unobserved categories<a class="anchor" aria-label="anchor" href="#preserving-declared-rubric-bounds-with-unobserved-categories"></a>
+</h3>
+<p>In small or lenient panels, an endpoint category of the rubric may go
+unused by one rater or criterion. Below, <code>R1</code> uses only
+<code>1–4</code> on a <code>1–5</code> rubric, and every rater assigns
+<code>4</code> on <code>Organization</code>:</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">pc</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/diagnose_mfrm.html">diagnose_mfrm</a></span><span class="op">(</span><span class="va">field_fit</span>, pca_reps <span class="op">=</span> <span class="fl">99L</span>, pca_seed <span class="op">=</span> <span class="fl">11L</span>,</span>
-<span>                    rater_facet <span class="op">=</span> <span class="st">"Rater"</span>, criterion_facet <span class="op">=</span> <span class="st">"Criterion"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Some residual PCAs were unavailable. See pca_reference for usable</span></span>
-<span><span class="co">#&gt; counts and reasons.</span></span>
-<span><span class="va">ref</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">pc</span><span class="op">)</span><span class="op">$</span><span class="va">pca_reference</span></span>
-<span><span class="va">ref</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Facet"</span>, <span class="st">"Eigenvalue"</span>, <span class="st">"Attempted"</span>, <span class="st">"Ready"</span>, <span class="st">"Usable"</span>,</span>
-<span>        <span class="st">"Median"</span>, <span class="st">"Upper95"</span>, <span class="st">"UpperTail"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt;       Facet Eigenvalue Attempted Ready Usable   Median  Upper95 UpperTail</span></span>
-<span><span class="co">#&gt; 1     Rater         NA        99    99      0       NA       NA        NA</span></span>
-<span><span class="co">#&gt; 2 Criterion   1.517579        99    99     99 1.487022 1.696032      0.36</span></span>
-<span><span class="va">ref</span><span class="op">$</span><span class="va">Reason</span><span class="op">[</span><span class="va">ref</span><span class="op">$</span><span class="va">Facet</span> <span class="op">==</span> <span class="st">"Rater"</span><span class="op">]</span></span>
-<span><span class="co">#&gt; [1] "Residual correlations are unavailable for one or more columns or pairs. Check shared-person counts and residual variation; missing correlations are not replaced with zero."</span></span>
-<span><span class="va">criteria</span> <span class="op">&lt;-</span> <span class="va">pc</span><span class="op">$</span><span class="va">residual_pca_by_facet</span><span class="op">$</span><span class="va">Criterion</span></span>
-<span><span class="va">criteria</span><span class="op">$</span><span class="va">pca</span><span class="op">$</span><span class="va">contribution</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span></span>
-<span><span class="co">#&gt;      Content     Language Organization </span></span>
-<span><span class="co">#&gt;    37.914671     5.142542    56.942787</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">pc</span>, type <span class="op">=</span> <span class="st">"residual_pca"</span>, facet <span class="op">=</span> <span class="st">"Criterion"</span><span class="op">)</span></span></code></pre></div>
-<p><img src="mfrmr-workflow_files/figure-html/unnamed-chunk-5-1.png" class="r-plt" alt="" width="624"></p>
-<p>The warning here concerns rater pairs with insufficient shared
-information. The criterion contrast is still available. Its loadings
-show which criteria move together. The percentages show how much each
-criterion contributes to that contrast. Inspect actual ratings and the
-rubric before proposing a separate ability.</p>
-<p>Use more draws for a precise comparison. With 999 usable draws a tail
-frequency near 5% has a Monte Carlo standard error of about 0.7
-percentage points. Compare <code>Usable</code> with
-<code>Attempted</code> for each grouping. A low success rate can distort
-the reference distribution. The simulations condition on the retained
-rows and cannot determine why scores are missing.</p>
-<p>For an external PCA check, use <code>criteria$residual_matrix</code>
-with unit-scaled variables when every cell is finite and each column
-varies. Automatic column-mean imputation can turn unassigned rater cells
-into artificial observations and change the comparison.</p>
+<code class="sourceCode R"><span><span class="va">panel</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/expand.grid.html" class="external-link">expand.grid</a></span><span class="op">(</span>Person <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">5</span>, Rater <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"R1"</span>, <span class="st">"R2"</span><span class="op">)</span>,</span>
+<span>                     Criterion <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Content"</span>, <span class="st">"Organization"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">panel</span><span class="op">$</span><span class="va">Score</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/with.html" class="external-link">with</a></span><span class="op">(</span><span class="va">panel</span>, <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">Criterion</span> <span class="op">==</span> <span class="st">"Organization"</span>, <span class="fl">4L</span>,</span>
+<span>                         <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">Rater</span> <span class="op">==</span> <span class="st">"R1"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">pmin</a></span><span class="op">(</span><span class="va">Person</span>, <span class="fl">4L</span><span class="op">)</span>, <span class="va">Person</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/with.html" class="external-link">with</a></span><span class="op">(</span><span class="va">panel</span>, <span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">Rater</span>, <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">Score</span>, levels <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">5</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt;      </span></span>
+<span><span class="co">#&gt; Rater 1 2 3 4 5</span></span>
+<span><span class="co">#&gt;    R1 1 1 1 7 0</span></span>
+<span><span class="co">#&gt;    R2 1 1 1 6 1</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/with.html" class="external-link">with</a></span><span class="op">(</span><span class="va">panel</span>, <span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">Criterion</span>, <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">Score</span>, levels <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">5</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt;               </span></span>
+<span><span class="co">#&gt; Criterion       1  2  3  4  5</span></span>
+<span><span class="co">#&gt;   Content       2  2  2  3  1</span></span>
+<span><span class="co">#&gt;   Organization  0  0  0 10  0</span></span></code></pre></div>
+<p>Retain <code>rating_min = 1, rating_max = 5</code> whenever category
+<code>5</code> was permitted by the rubric. A shared threshold ladder
+(<code>model = "RSM"</code> or <code>step_facet = "Common"</code> in
+<code>GPCM</code>) pools transitions across the panel, whereas an
+unrestricted rater-specific or criterion-specific ladder cannot estimate
+finite steps for an unobserved endpoint or constant criterion. Inspect
+<code>fit$steps</code> and <code>fit$readiness</code>, and supply a
+narrower <code>category_support</code> table only when the scoring rules
+genuinely restrict allowed categories for specific elements.</p>
+</div>
 </div>
 <div class="section level2">
-<h2 id="compare-ratings-on-the-same-performance">Compare ratings on the same performance<a class="anchor" aria-label="anchor" href="#compare-ratings-on-the-same-performance"></a>
+<h2 id="cohort-ability-distributions-formula-interactions-and-reporting-tables">Cohort ability distributions, formula interactions, and reporting
+tables<a class="anchor" aria-label="anchor" href="#cohort-ability-distributions-formula-interactions-and-reporting-tables"></a>
 </h2>
-<p>A rater’s impression of one essay can carry over from one criterion
-to another. Averaging over raters can hide this pattern. For two
-criteria, compare the residuals from the same rater with residuals from
-different raters on the very same essays. Each eligible essay has equal
-weight, even when some have more raters. For repeated essays, include
-the essay identifier in <code>unit</code>. Matching already uses any
-other base facets.</p>
+<p>Mathematical definitions for <code>RSM</code>, <code>PCM</code>, and
+<code>GMFRM</code>, nested <code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> likelihood-ratio
+comparisons, and estimator objective functions are presented in <a href="https://ryuya-dot-com.github.io/mfrmr/articles/models-and-estimators.html">Measurement
+Models, Likelihood Estimators, and Standard Errors</a>. Up to six
+non-person facets (such as rater, criterion, task, occasion, mode, and
+form) can enter <code>facets</code> and <code>slope_facet</code> when
+the rating design separates their effects; if one form is administered
+exclusively online and another exclusively on paper, form and mode
+effects are collinear.</p>
+<p>In <code><a href="../reference/fit_mfrm.html">fit_mfrm()</a></code>,
+<code>formula = ~ Rater + Criterion</code> declares additive main
+effects. Adding a two-way term such as
+<code>~ Rater + Criterion + Rater:Group</code> estimates zero-margin
+rater severity shifts across groups without adding a group main effect.
+Always inspect <code>fit$interactions$ObsCount</code> for cell support:
+an empty rater-by-group cell leaves the full interaction unidentified
+under <code>CML</code>, whereas <code>MML</code> links separated groups
+only through a shared population assumption.</p>
+<div class="section level3">
+<h3 id="estimating-cohort-ability-mean-and-dispersion">Estimating cohort ability mean and dispersion<a class="anchor" aria-label="anchor" href="#estimating-cohort-ability-mean-and-dispersion"></a>
+</h3>
+<p>With centered facets and thresholds, additive <code>RSM</code> and
+<code>PCM</code> fits under <code>MML</code> estimate the normal
+population mean and <code>SD</code> by default. Compare a fixed
+<code>N(0, 1)</code> <code>PCM</code> calibration against models freeing
+the mean alone and freeing both mean and <code>SD</code>:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">paired</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">pc</span><span class="op">)</span><span class="op">$</span><span class="va">rating_patterns</span></span>
-<span><span class="va">paired</span><span class="op">$</span><span class="va">residual_pairs</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"CriterionA"</span>, <span class="st">"CriterionB"</span>, <span class="st">"MatchedPersons"</span>,</span>
-<span>                         <span class="st">"SameRater"</span>, <span class="st">"OtherRater"</span>, <span class="st">"Gap"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt;   CriterionA   CriterionB MatchedPersons    SameRater  OtherRater         Gap</span></span>
-<span><span class="co">#&gt; 1    Content     Language             44  0.004812176 -0.25089969  0.25571186</span></span>
-<span><span class="co">#&gt; 2    Content Organization             44 -0.233142400 -0.27412771  0.04098531</span></span>
-<span><span class="co">#&gt; 3   Language Organization             44 -0.231407067 -0.02868821 -0.20271886</span></span>
-<span><span class="va">paired</span><span class="op">$</span><span class="va">residual_gap</span></span>
-<span><span class="co">#&gt;   Pairs UsablePairs        Gap Requested Attempted Converged Ready Usable</span></span>
-<span><span class="co">#&gt; 1     3           3 0.03132611        99        99        99    99     99</span></span>
-<span><span class="co">#&gt;        Median   Upper95 AtLeastObserved UpperTail Reason</span></span>
-<span><span class="co">#&gt; 1 -0.03178115 0.1475243              28      0.29</span></span></code></pre></div>
-<p>Check both the individual pairs and their mean. Here the content and
-language pair has a positive gap, while the language and organization
-pair has a negative gap. Their contributions partly cancel. The mean
-comparison uses the same simulated refits as the PCA. A gap near zero
-cannot rule out local dependence. A large positive gap calls for review
-of the shared performances and scoring process. It cannot establish the
-cause or identify an individual rater.</p>
-<p>If only one rater scores each essay, there is no matched comparison.
-The table retains the counts and explains unavailable values. When the
-panel has few double ratings, a small number of essays can dominate the
-result. Check which essays received a second rating before generalizing
-to the full cohort.</p>
-</div>
-<div class="section level2">
-<h2 id="fit-irt-models-without-raters">Fit IRT models without raters<a class="anchor" aria-label="anchor" href="#fit-irt-models-without-raters"></a>
-</h2>
-<p>For a vocabulary test with one response per person and item, supply
-<code>facets = "Item"</code>. The person column is separate. A rater
-column is unnecessary. If several raters scored the same response, keep
-their identifiers when modeling those ratings. Removing the column would
-leave repeated observations of the same person and item.</p>
-<div class="section level3">
-<h3 id="binary-items">Binary items<a class="anchor" aria-label="anchor" href="#binary-items"></a>
-</h3>
-<p>Here 400 people answer eight questions. An omitted response would be
-missing, whereas zero means an incorrect answer. With two categories the
-single centered step is zero, so <code>"RSM"</code> gives a Rasch
-model.</p>
+<code class="sourceCode R"><span><span class="va">cohort_pcm</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">...</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">ratings</span>, <span class="st">"Person"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, <span class="st">"Score"</span>,</span>
+<span>           model <span class="op">=</span> <span class="st">"PCM"</span>, step_facet <span class="op">=</span> <span class="st">"Criterion"</span>, method <span class="op">=</span> <span class="st">"MML"</span>, <span class="va">...</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span><span class="va">fixed_n01</span>   <span class="op">&lt;-</span> <span class="fu">cohort_pcm</span><span class="op">(</span>population_sd <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Warning: Specification note (not an error): Person population fixed at mean 0</span></span>
+<span><span class="co">#&gt; and SD 1. Calibration intervals are conditional on these values. A population</span></span>
+<span><span class="co">#&gt; variance interval is unavailable.</span></span>
+<span><span class="va">mean_only</span>   <span class="op">&lt;-</span> <span class="fu">cohort_pcm</span><span class="op">(</span>population_formula <span class="op">=</span> <span class="op">~</span><span class="fl">1</span>, population_sd <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Warning: Specification note (not an error): Population mean coefficients are</span></span>
+<span><span class="co">#&gt; estimated with SD fixed at 1. Their intervals condition on that SD.</span></span>
+<span><span class="va">free_cohort</span> <span class="op">&lt;-</span> <span class="fu">cohort_pcm</span><span class="op">(</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/compare_mfrm.html">compare_mfrm</a></span><span class="op">(</span><span class="va">fixed_n01</span>, <span class="va">mean_only</span>, <span class="va">free_cohort</span>, nested <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">$</span><span class="va">lrt</span></span>
+<span><span class="co">#&gt;   Simpler Complex FreeParamsSimpler FreeParamsComplex df        ChiSq    pValue</span></span>
+<span><span class="co">#&gt; 1 Model_1 Model_2                14                15  1 2.427715e-06 0.9987568</span></span>
+<span><span class="co">#&gt; 2 Model_2 Model_3                15                16  1 4.412349e-02 0.8336240</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>mean <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unname.html" class="external-link">unname</a></span><span class="op">(</span><span class="va">free_cohort</span><span class="op">$</span><span class="va">population</span><span class="op">$</span><span class="va">coefficients</span><span class="op">[</span><span class="st">"(Intercept)"</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>  SD <span class="op">=</span> <span class="va">free_cohort</span><span class="op">$</span><span class="va">population</span><span class="op">$</span><span class="va">sigma</span>, variance <span class="op">=</span> <span class="va">free_cohort</span><span class="op">$</span><span class="va">population</span><span class="op">$</span><span class="va">variance</span><span class="op">)</span></span>
+<span><span class="co">#&gt;         mean           SD     variance </span></span>
+<span><span class="co">#&gt; 0.0001228726 0.9735993494 0.9478956932</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">free_cohort</span>, component <span class="op">=</span> <span class="st">"population"</span><span class="op">)</span></span>
+<span><span class="co">#&gt;                       2.5%     97.5%</span></span>
+<span><span class="co">#&gt; Pop:(Intercept) -0.2929403 0.2931861</span></span>
+<span><span class="co">#&gt; Pop:SD           0.7312384 1.2159603</span></span></code></pre></div>
+<p><code>Pop:SD</code> is reported in logits and population variance in
+squared logits. When category counts are sparse or true ability spread
+is near zero, inspect <code>summary(free_cohort)$readiness</code>
+alongside optimizer convergence before reporting intervals. Format
+multi-model calibration tables with <code><a href="../reference/format_mfrm_table.html">format_mfrm_table()</a></code>,
+and extract conditional expected scores or parameter intervals with
+standard <code>S3</code> generics:</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
-<span><span class="va">items</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"I"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">8</span><span class="op">)</span></span>
-<span><span class="va">responses</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/expand.grid.html" class="external-link">expand.grid</a></span><span class="op">(</span>Person <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">400</span>, Item <span class="op">=</span> <span class="va">items</span>, stringsAsFactors <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
-<span><span class="va">theta</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">400</span><span class="op">)</span></span>
-<span><span class="va">difficulty</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="op">-</span><span class="fl">1.4</span>, <span class="fl">1.4</span>, length.out <span class="op">=</span> <span class="fl">8</span><span class="op">)</span></span>
-<span><span class="va">eta</span> <span class="op">&lt;-</span> <span class="va">theta</span><span class="op">[</span><span class="va">responses</span><span class="op">$</span><span class="va">Person</span><span class="op">]</span> <span class="op">-</span> <span class="va">difficulty</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">responses</span><span class="op">$</span><span class="va">Item</span>, <span class="va">items</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="va">responses</span><span class="op">$</span><span class="va">Score</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">responses</span><span class="op">)</span>, <span class="fl">1</span>, <span class="fu"><a href="https://rdrr.io/r/stats/Logistic.html" class="external-link">plogis</a></span><span class="op">(</span><span class="va">eta</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">rasch</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">responses</span>, <span class="st">"Person"</span>, <span class="st">"Item"</span>, <span class="st">"Score"</span>,</span>
-<span>                  model <span class="op">=</span> <span class="st">"RSM"</span>, method <span class="op">=</span> <span class="st">"CML"</span>, rating_min <span class="op">=</span> <span class="fl">0</span>, rating_max <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
-<span><span class="va">rasch</span><span class="op">$</span><span class="va">facets</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Level"</span>, <span class="st">"Estimate"</span>, <span class="st">"ModelSE"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt;   Level     Estimate   ModelSE</span></span>
-<span><span class="co">#&gt; 1    I1 -1.504868166 0.1211615</span></span>
-<span><span class="co">#&gt; 2    I2 -0.908276532 0.1083694</span></span>
-<span><span class="co">#&gt; 3    I3 -0.365557145 0.1028928</span></span>
-<span><span class="co">#&gt; 4    I4 -0.084839656 0.1021239</span></span>
-<span><span class="co">#&gt; 5    I5  0.008355469 0.1021647</span></span>
-<span><span class="co">#&gt; 6    I6  0.645964467 0.1063636</span></span>
-<span><span class="co">#&gt; 7    I7  0.827896709 0.1088404</span></span>
-<span><span class="co">#&gt; 8    I8  1.381324854 0.1201001</span></span></code></pre></div>
-<p>The estimates are item difficulties in logits. A larger difficulty
-means a lower probability of success at a given ability. With the
-default origin, the eight item locations average zero. Conditional
-maximum likelihood (CML) conditions on the person’s total score. Use
-marginal maximum likelihood (MML) if the question concerns the normal
-ability distribution.</p>
-</div>
-<div class="section level3">
-<h3 id="ordered-scores">Ordered scores<a class="anchor" aria-label="anchor" href="#ordered-scores"></a>
-</h3>
-<p>Suppose each item instead awards one point per correct part out of
-three. The simulated parts share a success probability within each
-person and item. Compare a shared set of steps (RSM) with steps
-estimated separately for each item (PCM).</p>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span></span>
+<span>  <span class="va">free_cohort</span>,</span>
+<span>  newdata <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>theta <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">1</span>, <span class="fl">0</span>, <span class="fl">1</span><span class="op">)</span>, Rater <span class="op">=</span> <span class="st">"R01"</span>, Criterion <span class="op">=</span> <span class="st">"Content"</span><span class="op">)</span>,</span>
+<span>  type <span class="op">=</span> <span class="st">"response"</span></span>
+<span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] 2.216332 2.889307 3.439168</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">free_cohort</span>, component <span class="op">=</span> <span class="st">"facets"</span><span class="op">)</span>, <span class="fl">4</span><span class="op">)</span></span>
+<span><span class="co">#&gt;                  2.5%       97.5%</span></span>
+<span><span class="co">#&gt; Rater:R01 -0.34505971 -0.02275367</span></span>
+<span><span class="co">#&gt; Rater:R02 -0.47229041 -0.14568270</span></span>
+<span><span class="co">#&gt; Rater:R03  0.01855573  0.34059119</span></span>
+<span><span class="co">#&gt; Rater:R04  0.15005573  0.47658384</span></span></code></pre></div>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">points</span> <span class="op">&lt;-</span> <span class="va">responses</span></span>
-<span><span class="va">points</span><span class="op">$</span><span class="va">Score</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">points</span><span class="op">)</span>, <span class="fl">3</span>, <span class="fu"><a href="https://rdrr.io/r/stats/Logistic.html" class="external-link">plogis</a></span><span class="op">(</span><span class="va">eta</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">rsm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">points</span>, <span class="st">"Person"</span>, <span class="st">"Item"</span>, <span class="st">"Score"</span>, model <span class="op">=</span> <span class="st">"RSM"</span>,</span>
-<span>                method <span class="op">=</span> <span class="st">"MML"</span>, rating_min <span class="op">=</span> <span class="fl">0</span>, rating_max <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span>
-<span><span class="va">pcm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">points</span>, <span class="st">"Person"</span>, <span class="st">"Item"</span>, <span class="st">"Score"</span>, model <span class="op">=</span> <span class="st">"PCM"</span>,</span>
-<span>                step_facet <span class="op">=</span> <span class="st">"Item"</span>, method <span class="op">=</span> <span class="st">"MML"</span>, rating_min <span class="op">=</span> <span class="fl">0</span>, rating_max <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span>
-<span><span class="va">rsm</span><span class="op">$</span><span class="va">steps</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Step"</span>, <span class="st">"Estimate"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt;     Step   Estimate</span></span>
-<span><span class="co">#&gt; 1 Step_1 -1.1110219</span></span>
-<span><span class="co">#&gt; 2 Step_2  0.0293147</span></span>
-<span><span class="co">#&gt; 3 Step_3  1.0817072</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">pcm</span><span class="op">$</span><span class="va">steps</span>, <span class="va">ScaleLevel</span> <span class="op">==</span> <span class="st">"I1"</span>, select <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">Step</span>, <span class="va">Estimate</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt;     Step   Estimate</span></span>
-<span><span class="co">#&gt; 1 Step_1 -1.5121075</span></span>
-<span><span class="co">#&gt; 2 Step_2  0.3246792</span></span>
-<span><span class="co">#&gt; 3 Step_3  1.1874283</span></span></code></pre></div>
-<p>The PCM step estimates are centered within each item. Add the item’s
-location to each of its steps to obtain the ability at which two
-adjacent categories are equally likely. The RSM uses the same centered
-steps for every item. Specify the intended category limits even if an
-endpoint is absent from a sample.</p>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="fu"><a href="../reference/format_mfrm_table.html">format_mfrm_table</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>Fixed_N01 <span class="op">=</span> <span class="va">fixed_n01</span>, Free_Cohort <span class="op">=</span> <span class="va">free_cohort</span><span class="op">)</span>, nested <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+</div>
+</div>
+<div class="section level2">
+<h2 id="signed-rater-contrasts-confounded-panels-and-short-assessment-intervals">Signed rater contrasts, confounded panels, and short-assessment
+intervals<a class="anchor" aria-label="anchor" href="#signed-rater-contrasts-confounded-panels-and-short-assessment-intervals"></a>
+</h2>
+<div class="section level3">
+<h3 id="separating-within-panel-contrasts-from-confounded-panel-gaps">Separating within-panel contrasts from confounded panel gaps<a class="anchor" aria-label="anchor" href="#separating-within-panel-contrasts-from-confounded-panel-gaps"></a>
+</h3>
+<p>In <code>split-panels.rds</code>, two three-rater panels score the
+exact same 60 essays (one essay per examinee), but Panel A scores
+criteria <code>C1, C2</code> while Panel B scores <code>C3, C4</code>.
+Rater-panel severity cannot be separated from criterion difficulty, so a
+rank-deficiency warning is expected. Evaluate the between-panel contrast
+(<code>PanelGap</code>) and two within-panel contrasts
+(<code>A21</code>, <code>B21</code>) against a prespecified
+<code>±0.30</code> logit tolerance:</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"examples"</span>, <span class="st">"split-panels.rds"</span>, package <span class="op">=</span> <span class="st">"mfrmr"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">f</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">d</span>, <span class="st">"Person"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, <span class="st">"Score"</span>,</span>
+<span>              method <span class="op">=</span> <span class="st">"CML"</span>, rating_min <span class="op">=</span> <span class="fl">1</span>, rating_max <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Warning: Additive facet design matrix is rank-deficient across (Rater,</span></span>
+<span><span class="co">#&gt; Criterion): rank 7 &lt; 8 free facet parameters (nullity = 1). Check for</span></span>
+<span><span class="co">#&gt; confounded facets (e.g., nested/panel-mode-cohort collinearity) or supply</span></span>
+<span><span class="co">#&gt; identifying anchors.</span></span>
+<span><span class="va">w</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>PanelGap <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>A1 <span class="op">=</span> <span class="op">-</span><span class="fl">1</span>, A2 <span class="op">=</span> <span class="op">-</span><span class="fl">1</span>, A3 <span class="op">=</span> <span class="op">-</span><span class="fl">1</span>, B1 <span class="op">=</span> <span class="fl">1</span>, B2 <span class="op">=</span> <span class="fl">1</span>, B3 <span class="op">=</span> <span class="fl">1</span><span class="op">)</span> <span class="op">/</span> <span class="fl">3</span>,</span>
+<span>          A21 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>A2 <span class="op">=</span> <span class="fl">1</span>, A1 <span class="op">=</span> <span class="op">-</span><span class="fl">1</span><span class="op">)</span>, B21 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>B2 <span class="op">=</span> <span class="fl">1</span>, B1 <span class="op">=</span> <span class="op">-</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">x</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mfrm_contrasts.html">mfrm_contrasts</a></span><span class="op">(</span><span class="va">f</span>, <span class="va">w</span>, <span class="st">"Rater"</span>, response_id <span class="op">=</span> <span class="st">"Person"</span>, tolerance <span class="op">=</span> <span class="fl">.30</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span>
+<span><span class="co">#&gt; PanelGap is not identified. A21 and B21 are inconclusive at this tolerance.</span></span>
+<span><span class="co">#&gt; CML | Rater | logits | 95% | model Wald | Pointwise (unadjusted)</span></span>
+<span><span class="co">#&gt; Tolerance [-0.3, 0.3] logits. Decisions use unrounded limits.</span></span>
+<span><span class="co">#&gt;  Contrast Decision       Interpretation Estimate     SE   Lower Upper</span></span>
+<span><span class="co">#&gt;  PanelGap     hold       Not identified       NA     NA      NA    NA</span></span>
+<span><span class="co">#&gt;       A21     hold    Spans both limits   0.2101 0.4459 -0.6639 1.084</span></span>
+<span><span class="co">#&gt;       B21     hold Includes upper limit   1.1803 0.4591  0.2806 2.080</span></span>
+<span><span class="co">#&gt; PanelGap - Review assignments and shared criteria. Do not infer equality.</span></span>
+<span><span class="co">#&gt; A21 - Check interval width and the cost of additional ratings.</span></span>
+<span><span class="co">#&gt; B21 - Compare both endpoints with the upper tolerance limit.</span></span></code></pre></div>
+<ul>
+<li>
+<strong><code>PanelGap</code></strong>
+(<code>Not identified</code>): Has no unique estimate under disjoint
+criteria. Crossing at least one common criterion across panels is
+required; adding more essays under the same split leaves the rank
+deficit unchanged.</li>
+<li>
+<strong><code>A21</code></strong> (<code>Spans both limits</code>):
+Identified within Panel A, with a 95% interval
+<code>[-0.6639, 1.0840]</code> extending past both <code>-0.30</code>
+and <code>+0.30</code>; evaluate whether additional ratings per rater
+would yield sufficient precision.</li>
+<li>
+<strong><code>B21</code></strong>
+(<code>Includes upper limit</code>): Entirely positive
+(<code>[0.2806, 2.0801]</code>), but its unrounded lower bound
+(<code>0.28055</code>) remains below <code>+0.30</code>, so practical
+excess above the tolerance band is not yet established.</li>
+</ul>
+<p>Intervals are pointwise (unadjusted for multiplicity). Full
+<code>CML</code> extraction under confounded locations applies to
+connected additive <code>RSM</code> fits with unit weights, free common
+thresholds, and verified interior conditional information; likelihood
+boundaries still withhold intervals
+(<code>summary(x)[c("Contrast", "Status", "NextCheck")]</code>).</p>
 </div>
 <div class="section level3">
-<h3 id="estimating-item-discrimination">Estimating item discrimination<a class="anchor" aria-label="anchor" href="#estimating-item-discrimination"></a>
+<h3 id="finite-sample-coverage-in-short-ordinary-jml-panels">Finite-sample coverage in short ordinary-JML panels<a class="anchor" aria-label="anchor" href="#finite-sample-coverage-in-short-ordinary-jml-panels"></a>
 </h3>
-<p>To fit a two-parameter logistic model (2PL) or a generalized partial
-credit model (GPCM) on a standard normal ability scale, fix the mean and
-SD and allow all item difficulties and slopes to vary. In this example
-the generating slopes equal one. Sampling variation makes the estimated
-slopes differ even when the generating slopes are equal.</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">scale_spec</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>noncenter_facet <span class="op">=</span> <span class="st">"Item"</span>,</span>
-<span>                   gpcm_mml_identification <span class="op">=</span> <span class="st">"unconstrained_slopes"</span><span class="op">)</span></span>
-<span><span class="va">two_pl</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">responses</span>, <span class="st">"Person"</span>, <span class="st">"Item"</span>, <span class="st">"Score"</span>, model <span class="op">=</span> <span class="st">"GPCM"</span>,</span>
-<span>                   method <span class="op">=</span> <span class="st">"MML"</span>, step_facet <span class="op">=</span> <span class="st">"Item"</span>, slope_facet <span class="op">=</span> <span class="st">"Item"</span>,</span>
-<span>                   population_sd <span class="op">=</span> <span class="fl">1</span>, spec <span class="op">=</span> <span class="va">scale_spec</span>, rating_min <span class="op">=</span> <span class="fl">0</span>, rating_max <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
-<span><span class="va">gpcm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">points</span>, <span class="st">"Person"</span>, <span class="st">"Item"</span>, <span class="st">"Score"</span>, model <span class="op">=</span> <span class="st">"GPCM"</span>,</span>
-<span>                 method <span class="op">=</span> <span class="st">"MML"</span>, step_facet <span class="op">=</span> <span class="st">"Item"</span>, slope_facet <span class="op">=</span> <span class="st">"Item"</span>,</span>
-<span>                 population_sd <span class="op">=</span> <span class="fl">1</span>, spec <span class="op">=</span> <span class="va">scale_spec</span>, rating_min <span class="op">=</span> <span class="fl">0</span>, rating_max <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span>
-<span><span class="va">two_pl</span><span class="op">$</span><span class="va">slopes</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Level"</span>, <span class="st">"Estimate"</span>, <span class="st">"ModelSE"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt;   Level  Estimate   ModelSE</span></span>
-<span><span class="co">#&gt; 1    I1 0.9974912 0.2435031</span></span>
-<span><span class="co">#&gt; 2    I2 0.6905228 0.1847641</span></span>
-<span><span class="co">#&gt; 3    I3 0.6934955 0.1755316</span></span>
-<span><span class="co">#&gt; 4    I4 0.7739881 0.1862126</span></span>
-<span><span class="co">#&gt; 5    I5 1.0679580 0.2316363</span></span>
-<span><span class="co">#&gt; 6    I6 0.9106547 0.2090032</span></span>
-<span><span class="co">#&gt; 7    I7 0.9277064 0.2119767</span></span>
-<span><span class="co">#&gt; 8    I8 1.0923522 0.2546684</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">gpcm</span>, <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>theta <span class="op">=</span> <span class="fl">0</span>, Item <span class="op">=</span> <span class="st">"I1"</span><span class="op">)</span>, type <span class="op">=</span> <span class="st">"probs"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;                0         1         2         3</span></span>
-<span><span class="co">#&gt; [1,] 0.006982057 0.1183699 0.3578828 0.5167652</span></span></code></pre></div>
-<p>The final row gives the probability of each score from 0 to 3 at
-ability zero. For a binary item with discrimination <code>a</code> and
-difficulty <code>b</code>, the success probability is
-<code>plogis(a * (theta - b))</code>. The polytomous version uses
-adjacent-category logits. It does not fit the cumulative graded response
-model.</p>
-<p>When checking another calibration, match item order, category limits,
-the estimation method, the origin and unit of the ability scale, and the
-scoring rule. For instance, if the other software sets the ability mean
-to zero, subtract the estimated population mean from both item locations
-and EAP scores of a centered Rasch MML fit. Compare easiness parameters
-after reversing their signs. CML and MML can differ on the same
-sample.</p>
-<p>With few responses and low discrimination, item difficulty can be
-poorly determined. Check <code>summary(two_pl)$readiness</code> and the
-slope uncertainty before using an item difficulty interval. A finite
-Wald interval can miss the intended coverage. For a selected difficulty,
-compare
-<code>confint(two_pl, parm = "Item:I1", se_type = "profile")</code>. A
-missing limit means that the fit did not establish that endpoint. Keep
-the original estimate and inspect the response counts and the other
-limit.</p>
+<p>In ordinary <code>JML</code>, <code><a href="../reference/mfrm_contrasts.html">mfrm_contrasts()</a></code> reports
+observed overlap and a joint-covariance Wald interval (or an explicit
+withholding status). Even when identified, short panels can exhibit
+undercoverage due to <code>JML</code> dispersion inflation: across
+<code>2,000</code> simulated samples of <code>60</code> examinees scored
+by two three-rater panels using all four five-category criteria with six
+shared essays, nominal 95% <code>JML</code> intervals covered the true
+<code>+0.70</code> logit panel gap in <code>1,808</code>
+<code>RSM</code> samples (<code>90.4%</code>) and <code>1,819</code>
+criterion-step <code>PCM</code> samples (<code>91.0%</code>).</p>
 </div>
 </div>
 <div class="section level2">
-<h2 id="which-items-contribute-information-at-the-cut">Which items contribute information at the cut?<a class="anchor" aria-label="anchor" href="#which-items-contribute-information-at-the-cut"></a>
+<h2 id="fixed-calibration-scoring-rater-omission-and-additional-ratings">Fixed-calibration scoring, rater omission, and additional
+ratings<a class="anchor" aria-label="anchor" href="#fixed-calibration-scoring-rater-omission-and-additional-ratings"></a>
 </h2>
-<p>Suppose a program uses a cut of zero logits. A test can be precise
-near that cut yet less precise for stronger or weaker candidates.
-Inspect each item at the same ability, including the SE for the
-remaining seven items.</p>
+<div class="section level3">
+<h3 id="sensitivity-of-examinee-classifications-to-omitting-one-rater">Sensitivity of examinee classifications to omitting one rater<a class="anchor" aria-label="anchor" href="#sensitivity-of-examinee-classifications-to-omitting-one-rater"></a>
+</h3>
+<p>To audit whether individual pass/fail classifications depend on a
+single examiner, freeze a pilot <code>MML</code> calibration with
+<code><a href="../reference/mfrm_calibration_bundle.html">mfrm_calibration_bundle()</a></code> and re-score examinees omitting
+one rater at a time:</p>
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">precision</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/compute_information.html">compute_information</a></span><span class="op">(</span><span class="va">two_pl</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">3</span>, <span class="fl">3</span><span class="op">)</span>, <span class="fl">61L</span>, by <span class="op">=</span> <span class="st">"Item"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">precision</span><span class="op">$</span><span class="va">test_information</span>, <span class="va">Theta</span> <span class="op">==</span> <span class="fl">0</span><span class="op">)</span></span>
-<span><span class="co">#&gt;    Theta Information        SE ExpectedScore</span></span>
-<span><span class="co">#&gt; 31     0    1.339984 0.8638736      3.905823</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">precision</span><span class="op">$</span><span class="va">level_information</span>, <span class="va">Theta</span> <span class="op">==</span> <span class="fl">0</span>,</span>
-<span>       select <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">Level</span>, <span class="va">Information</span>, <span class="va">InformationShare</span>, <span class="va">SEWithout</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt;     Level Information InformationShare SEWithout</span></span>
-<span><span class="co">#&gt; 241    I1   0.1459697       0.10893393 0.9151562</span></span>
-<span><span class="co">#&gt; 242    I2   0.1007256       0.07516928 0.8982952</span></span>
-<span><span class="co">#&gt; 243    I3   0.1173469       0.08757335 0.9043806</span></span>
-<span><span class="co">#&gt; 244    I4   0.1496874       0.11170834 0.9165843</span></span>
-<span><span class="co">#&gt; 245    I5   0.2849601       0.21265937 0.9735738</span></span>
-<span><span class="co">#&gt; 246    I6   0.1845653       0.13773696 0.9303156</span></span>
-<span><span class="co">#&gt; 247    I7   0.1787320       0.13338367 0.9279761</span></span>
-<span><span class="co">#&gt; 248    I8   0.1779969       0.13283510 0.9276825</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">precision</span>, type <span class="op">=</span> <span class="st">"level_information"</span><span class="op">)</span></span></code></pre></div>
-<p><img src="mfrmr-workflow_files/figure-html/item-precision-1.png" class="r-plt" alt="" width="624"></p>
-<p>The contributions sum to the test information at each ability. For
-one binary response, the contribution is the squared discrimination
-times the variance of the response. Conditional SE is the reciprocal
-square root of the remaining information and assumes fixed item
-parameters and independent responses given ability. It can be large
-where little information remains. Removing the final item leaves SE
-undefined.</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">precision</span>, type <span class="op">=</span> <span class="st">"ccc"</span><span class="op">)</span></span></code></pre></div>
-<p><img src="mfrmr-workflow_files/figure-html/item-probabilities-1.png" class="r-plt" alt="" width="624"></p>
-<p>The higher category gives the probability of a correct answer. With
-<code>by = "Item"</code> the curves use calibrated item difficulties.
-Without <code>by</code>, the category plot shows reference curves at
-zero facet locations. With <code>by = "Rater"</code>, each curve
-averages the probabilities over the rater’s assigned contexts, weighted
-by their counts. Use <code>rating_plan</code> to evaluate one examinee’s
-assignment when plans differ.</p>
-</div>
-<div class="section level2">
-<h2 id="would-removing-one-rater-change-the-decision">Would removing one rater change the decision?<a class="anchor" aria-label="anchor" href="#would-removing-one-rater-change-the-decision"></a>
-</h2>
-<p>The previous curves describe a plan before observing responses. To
-check actual decisions, freeze a calibration and omit all ratings by
-each examiner in turn. Here we reuse the example ratings to illustrate a
-sensitivity check. The same function accepts a new cohort.</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">pilot</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">ratings</span>, <span class="st">"Person"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, <span class="st">"Score"</span>, method <span class="op">=</span> <span class="st">"MML"</span><span class="op">)</span></span>
 <span><span class="va">bundle</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mfrm_calibration_bundle.html">mfrm_calibration_bundle</a></span><span class="op">(</span><span class="va">pilot</span>, <span class="st">"pilot-v1"</span><span class="op">)</span></span>
 <span><span class="va">check</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mfrm_calibration_bundle.html">score_mfrm_bundle</a></span><span class="op">(</span><span class="va">bundle</span>, <span class="va">ratings</span>, leave_one_out <span class="op">=</span> <span class="st">"Rater"</span>, cut_scores <span class="op">=</span> <span class="fl">0</span><span class="op">)</span></span>
@@ -511,33 +425,24 @@ sensitivity check. The same function accepts a new cohort.</p>
 <span><span class="co">#&gt; 179   R04   P035       0.07561912 -0.0001383195 -0.07575744 converged</span></span>
 <span><span class="co">#&gt; 181   R04   P037       0.07561912 -0.1191798645 -0.19479899 converged</span></span>
 <span><span class="co">#&gt; 183   R04   P039      -0.01449231  0.1198413653  0.13433368 converged</span></span></code></pre></div>
-<p>The comparison uses weighted likelihood estimates (WLE) on both
-sides, even if the pilot reported posterior means. A positive change
-means that the estimate increased after deletion. For P035, omitting R04
-places the estimate just below zero. The unrounded value governs
-classification. Equality goes into the higher category. With several
-ordered cut points, <code>Higher</code> and <code>Lower</code> count
-people, including each person only once per omission even if they
-crossed multiple cuts.</p>
-<p>Only people scored by the omitted examiner enter that row’s counts.
-If a person loses every rating, <code>Status</code> is
-<code>"no_usable_ratings"</code> and the comparison is unavailable.
-Inspect both the remaining evidence and the scoring record before taking
-action. A change can arise from ordinary response variation. This check
-keeps all calibrated parameters fixed. For the effect of a shared
-person’s ratings on an estimated rater contrast, use
-<code>mfrm_contrasts(..., leave_one_out = "shared")</code> instead.</p>
+<p>Both baseline and leave-one-out scores use <code>WLE</code> on the
+frozen scale, with unrounded values governing classification (equality
+enters the higher category). If an examinee loses all ratings upon
+omission, <code>Status</code> is <code>"no_usable_ratings"</code>. To
+test the influence of shared examinees on a calibrated rater contrast
+instead, pass <code>leave_one_out = "shared"</code> to
+<code><a href="../reference/mfrm_contrasts.html">mfrm_contrasts()</a></code>.</p>
 </div>
-<div class="section level2">
-<h2 id="which-scores-could-benefit-from-an-additional-rating">Which scores could benefit from an additional rating?<a class="anchor" aria-label="anchor" href="#which-scores-could-benefit-from-an-additional-rating"></a>
-</h2>
-<p>Suppose a second judge can read only some of the essays. Keep the
-first judge’s marks and predict the effect of four more marks on the
-same essay. Use a fixed calibration and a population distribution
-appropriate to the people being scored. Here the ability grid
-approximates a standard normal population and zero logits is an
-illustrative cut.</p>
-<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<div class="section level3">
+<h3 id="forecasting-classification-error-reduction-from-an-additional-rating">Forecasting classification error reduction from an additional
+rating<a class="anchor" aria-label="anchor" href="#forecasting-classification-error-reduction-from-an-additional-rating"></a>
+</h3>
+<p>When second-scoring capacity is limited,
+<code><a href="../reference/classification_table.html">classification_table()</a></code> forecasts conditional classification
+changes from adding a specified second rater (<code>R04</code>) to an
+initial rater’s four criterion scores (<code>R01</code>) under a fixed
+calibration and ability distribution:</p>
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">first</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/unique.html" class="external-link">unique</a></span><span class="op">(</span><span class="va">ratings</span><span class="op">[</span><span class="va">ratings</span><span class="op">$</span><span class="va">Rater</span> <span class="op">==</span> <span class="st">"R01"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span></span>
 <span><span class="va">second</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/transform.html" class="external-link">transform</a></span><span class="op">(</span><span class="va">first</span>, Rater <span class="op">=</span> <span class="st">"R04"</span><span class="op">)</span></span>
 <span><span class="va">grid</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="op">-</span><span class="fl">5.475</span>, <span class="fl">5.475</span>, by <span class="op">=</span> <span class="fl">0.05</span><span class="op">)</span></span>
@@ -566,302 +471,115 @@ illustrative cut.</p>
 <span><span class="co">#&gt; 11     14  1.3784421 1.290706e-03 8.110002e-04 4.797054e-04   3.312947e-04</span></span>
 <span><span class="co">#&gt; 12     15  2.0217609 3.355220e-05 2.057773e-05 1.297446e-05   7.603268e-06</span></span>
 <span><span class="co">#&gt; 13     16  3.2457506 0.000000e+00 0.000000e+00 0.000000e+00   0.000000e+00</span></span></code></pre></div>
-<p>Find the first judge’s raw total in the table. The paired calculation
-uses WLE decisions at each possible total. A second rating can correct a
-mistake or introduce one. Subtracting the second probability from the
-first gives the expected reduction in error for that score. A change of
-category alone does not establish an improvement. A negative value
-indicates an expected increase in errors under the stated rule.</p>
-<p>For a different assignment or a missing mark, specify the cells
-actually observed as the first plan. These forecasts assume that ratings
-are independent conditional on ability. A shared impression across
-criteria or a tendency to omit low scores can invalidate the prediction.
-Check the rubric and actual assignment before using it to allocate
-reviews.</p>
+<p><code>ErrorReduction</code> subtracts the combined-plan
+classification error probability from the initial-plan error probability
+at each initial raw sum (<code>RawSum</code>); negative values indicate
+initial totals where adding the specified rater increases expected
+errors under conditional independence.</p>
+</div>
 </div>
 <div class="section level2">
-<h2 id="connectivity-audit-and-fast-c-estimation-rsm-pcm-and-gmfrm">1. Connectivity Audit and Fast C++ Estimation (RSM, PCM, and
-GMFRM)<a class="anchor" aria-label="anchor" href="#connectivity-audit-and-fast-c-estimation-rsm-pcm-and-gmfrm"></a>
+<h2 id="residual-patterns-local-dependence-and-random-testlet-models">Residual patterns, local dependence, and random-testlet models<a class="anchor" aria-label="anchor" href="#residual-patterns-local-dependence-and-random-testlet-models"></a>
 </h2>
-<p>Each row of <code>example_core</code> represents one person’s rating
-by a rater on an analytic rubric criterion (<code>Score</code> 1 to
-4):</p>
+<div class="section level3">
+<h3 id="within-criterion-score-spread-and-simulated-residual-pca">Within-criterion score spread and simulated residual PCA<a class="anchor" aria-label="anchor" href="#within-criterion-score-spread-and-simulated-residual-pca"></a>
+</h3>
+<p>Inspect category spread and residual–expected correlations by rater
+and criterion on the saved operational <code>MML</code> calibration:</p>
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">field_fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"examples"</span>, <span class="st">"operational-mml.rds"</span>,</span>
+<span>                                 package <span class="op">=</span> <span class="st">"mfrmr"</span><span class="op">)</span><span class="op">)</span><span class="op">$</span><span class="va">fit</span></span>
+<span><span class="va">patterns</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="fu"><a href="../reference/diagnose_mfrm.html">diagnose_mfrm</a></span><span class="op">(</span><span class="va">field_fit</span><span class="op">)</span>, rater_facet <span class="op">=</span> <span class="st">"Rater"</span>,</span>
+<span>                    criterion_facet <span class="op">=</span> <span class="st">"Criterion"</span><span class="op">)</span><span class="op">$</span><span class="va">rating_patterns</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">patterns</span><span class="op">$</span><span class="va">by_criterion</span>, <span class="va">Criterion</span> <span class="op">==</span> <span class="st">"Content"</span><span class="op">)</span></span>
+<span><span class="co">#&gt;    Level Criterion Persons RatingRows AtMinimum AtMaximum RowsWith3Plus</span></span>
+<span><span class="co">#&gt; 1    R01   Content      15         15         0         5            15</span></span>
+<span><span class="co">#&gt; 4    R02   Content      19         19         1         5            19</span></span>
+<span><span class="co">#&gt; 7    R03   Content      17         17         4         1            17</span></span>
+<span><span class="co">#&gt; 10   R04   Content      15         15         3         1            15</span></span>
+<span><span class="co">#&gt; 13   R05   Content      15         15         1         3            15</span></span>
+<span><span class="co">#&gt; 16   R06   Content      13         13         2         1            13</span></span>
+<span><span class="co">#&gt;    BottomTwo TopTwo BottomTwoPercent TopTwoPercent   SDScore</span></span>
+<span><span class="co">#&gt; 1          4     11         26.66667      73.33333 0.7988086</span></span>
+<span><span class="co">#&gt; 4          8     11         42.10526      57.89474 0.9176629</span></span>
+<span><span class="co">#&gt; 7          9      8         52.94118      47.05882 0.9195587</span></span>
+<span><span class="co">#&gt; 10         8      7         53.33333      46.66667 0.8997354</span></span>
+<span><span class="co">#&gt; 13         7      8         46.66667      53.33333 0.8997354</span></span>
+<span><span class="co">#&gt; 16         8      5         61.53846      38.46154 0.8548504</span></span>
+<span><span class="co">#&gt;    ResidualExpectedCorrelation CorrelationPersons CorrelationRows      Status</span></span>
+<span><span class="co">#&gt; 1                   0.10981647                 15              15 descriptive</span></span>
+<span><span class="co">#&gt; 4                  -0.03259852                 19              19 descriptive</span></span>
+<span><span class="co">#&gt; 7                   0.23976542                 17              17 descriptive</span></span>
+<span><span class="co">#&gt; 10                 -0.14130563                 15              15 descriptive</span></span>
+<span><span class="co">#&gt; 13                  0.34928536                 15              15 descriptive</span></span>
+<span><span class="co">#&gt; 16                 -0.03196859                 13              13 descriptive</span></span></code></pre></div>
+<p>To evaluate whether the first residual eigenvalue exceeds what a
+single-ability additive model generates under the exact same incomplete
+assignment, supply <code>pca_reps</code> to <code><a href="../reference/diagnose_mfrm.html">diagnose_mfrm()</a></code>
+(available for additive <code>MML</code> <code>RSM</code> and
+<code>PCM</code>):</p>
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">pc</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/diagnose_mfrm.html">diagnose_mfrm</a></span><span class="op">(</span><span class="va">field_fit</span>, pca_reps <span class="op">=</span> <span class="fl">99L</span>, pca_seed <span class="op">=</span> <span class="fl">11L</span>,</span>
+<span>                    rater_facet <span class="op">=</span> <span class="st">"Rater"</span>, criterion_facet <span class="op">=</span> <span class="st">"Criterion"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Warning: Some residual PCAs were unavailable. See pca_reference for usable</span></span>
+<span><span class="co">#&gt; counts and reasons.</span></span>
+<span><span class="va">ref</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">pc</span><span class="op">)</span><span class="op">$</span><span class="va">pca_reference</span></span>
+<span><span class="va">ref</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Facet"</span>, <span class="st">"Eigenvalue"</span>, <span class="st">"Attempted"</span>, <span class="st">"Ready"</span>, <span class="st">"Usable"</span>,</span>
+<span>        <span class="st">"Median"</span>, <span class="st">"Upper95"</span>, <span class="st">"UpperTail"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;       Facet Eigenvalue Attempted Ready Usable   Median  Upper95 UpperTail</span></span>
+<span><span class="co">#&gt; 1     Rater         NA        99    99      0       NA       NA        NA</span></span>
+<span><span class="co">#&gt; 2 Criterion   1.517579        99    99     99 1.487022 1.696032      0.36</span></span>
+<span><span class="va">ref</span><span class="op">$</span><span class="va">Reason</span><span class="op">[</span><span class="va">ref</span><span class="op">$</span><span class="va">Facet</span> <span class="op">==</span> <span class="st">"Rater"</span><span class="op">]</span></span>
+<span><span class="co">#&gt; [1] "Residual correlations are unavailable for one or more columns or pairs. Check shared-person counts and residual variation; missing correlations are not replaced with zero."</span></span>
+<span><span class="va">criteria</span> <span class="op">&lt;-</span> <span class="va">pc</span><span class="op">$</span><span class="va">residual_pca_by_facet</span><span class="op">$</span><span class="va">Criterion</span></span>
+<span><span class="va">criteria</span><span class="op">$</span><span class="va">pca</span><span class="op">$</span><span class="va">contribution</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span></span>
+<span><span class="co">#&gt;      Content     Language Organization </span></span>
+<span><span class="co">#&gt;    37.914671     5.142542    56.942787</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">pc</span>, type <span class="op">=</span> <span class="st">"residual_pca"</span>, facet <span class="op">=</span> <span class="st">"Criterion"</span><span class="op">)</span></span></code></pre></div>
+<p><img src="mfrmr-workflow_files/figure-html/unnamed-chunk-7-1.png" class="r-plt" alt="" width="624"></p>
+<p>Compare <code>Usable</code> against <code>Attempted</code> replicates
+(use <code>999</code> draws when a ~<code>0.7</code> percentage-point
+Monte Carlo SE near the 5% tail is required), and avoid column-mean
+imputation on unassigned cells in external PCA checks.</p>
+</div>
+<div class="section level3">
+<h3 id="within-performance-residual-pairs-and-hierarchical-random-testlet-fits">Within-performance residual pairs and hierarchical random-testlet
+fits<a class="anchor" aria-label="anchor" href="#within-performance-residual-pairs-and-hierarchical-random-testlet-fits"></a>
+</h3>
+<p>When a judge assigns multiple analytic criterion marks to the same
+essay, a shared essay-level impression (halo) can induce positive
+within-rater residual correlation relative to different raters scoring
+the same essay:</p>
 <div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">ratings</span>, <span class="fl">4</span><span class="op">)</span></span>
-<span><span class="co">#&gt;         Study Person Rater Criterion Score Group</span></span>
-<span><span class="co">#&gt; 1 ExampleCore   P001   R01   Content     3     A</span></span>
-<span><span class="co">#&gt; 2 ExampleCore   P002   R01   Content     3     A</span></span>
-<span><span class="co">#&gt; 3 ExampleCore   P003   R01   Content     4     A</span></span>
-<span><span class="co">#&gt; 4 ExampleCore   P004   R01   Content     3     A</span></span>
-<span></span>
-<span><span class="va">conn</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/check_mfrm_connectivity.html">check_mfrm_connectivity</a></span><span class="op">(</span></span>
-<span>  <span class="va">ratings</span>,</span>
-<span>  person <span class="op">=</span> <span class="st">"Person"</span>,</span>
-<span>  facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>,</span>
-<span>  score <span class="op">=</span> <span class="st">"Score"</span></span>
-<span><span class="op">)</span></span>
-<span><span class="va">conn</span><span class="op">$</span><span class="va">connected</span></span>
-<span><span class="co">#&gt; [1] TRUE</span></span>
-<span><span class="va">conn</span><span class="op">$</span><span class="va">n_subsets</span></span>
-<span><span class="co">#&gt; [1] 1</span></span></code></pre></div>
-<div class="section level3">
-<h3 id="an-unused-score-on-a-five-category-rubric">An unused score on a five-category rubric<a class="anchor" aria-label="anchor" href="#an-unused-score-on-a-five-category-rubric"></a>
-</h3>
-<p>In this illustrative panel, R1 uses 1 through 4. Every rater gives a
-4 for Organization across all five people. Cross-tabulations preserve
-the zero counts.</p>
+<code class="sourceCode R"><span><span class="va">paired_res</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">pc</span><span class="op">)</span><span class="op">$</span><span class="va">rating_patterns</span></span>
+<span><span class="va">paired_res</span><span class="op">$</span><span class="va">residual_pairs</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"CriterionA"</span>, <span class="st">"CriterionB"</span>, <span class="st">"MatchedPersons"</span>,</span>
+<span>                              <span class="st">"SameRater"</span>, <span class="st">"OtherRater"</span>, <span class="st">"Gap"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;   CriterionA   CriterionB MatchedPersons    SameRater  OtherRater         Gap</span></span>
+<span><span class="co">#&gt; 1    Content     Language             44  0.004812176 -0.25089969  0.25571186</span></span>
+<span><span class="co">#&gt; 2    Content Organization             44 -0.233142400 -0.27412771  0.04098531</span></span>
+<span><span class="co">#&gt; 3   Language Organization             44 -0.231407067 -0.02868821 -0.20271886</span></span>
+<span><span class="va">paired_res</span><span class="op">$</span><span class="va">residual_gap</span></span>
+<span><span class="co">#&gt;   Pairs UsablePairs        Gap Requested Attempted Converged Ready Usable</span></span>
+<span><span class="co">#&gt; 1     3           3 0.03132611        99        99        99    99     99</span></span>
+<span><span class="co">#&gt;        Median   Upper95 AtLeastObserved UpperTail Reason</span></span>
+<span><span class="co">#&gt; 1 -0.03178115 0.1475243              28      0.29</span></span></code></pre></div>
+<p>Treating locally dependent criterion marks as conditionally
+independent narrows examinee uncertainty intervals.
+<code><a href="../reference/fit_mfrm_testlet.html">fit_mfrm_testlet()</a></code> estimates one-stage
+(<code>testlet = "Rater"</code> when each rater scores one essay per
+examinee) or two-stage (<code>testlet = c("Task", "Rater")</code> across
+repeated tasks) random-testlet <code>RSM</code> and <code>PCM</code>
+models by dimension-reduced <code>MML</code>:</p>
 <div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">panel</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/expand.grid.html" class="external-link">expand.grid</a></span><span class="op">(</span>Person <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">5</span>, Rater <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"R1"</span>, <span class="st">"R2"</span><span class="op">)</span>,</span>
-<span>                     Criterion <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Content"</span>, <span class="st">"Organization"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">panel</span><span class="op">$</span><span class="va">Score</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/with.html" class="external-link">with</a></span><span class="op">(</span><span class="va">panel</span>, <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">Criterion</span> <span class="op">==</span> <span class="st">"Organization"</span>, <span class="fl">4L</span>,</span>
-<span>                         <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">Rater</span> <span class="op">==</span> <span class="st">"R1"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">pmin</a></span><span class="op">(</span><span class="va">Person</span>, <span class="fl">4L</span><span class="op">)</span>, <span class="va">Person</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/with.html" class="external-link">with</a></span><span class="op">(</span><span class="va">panel</span>, <span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">Rater</span>, <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">Score</span>, levels <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">5</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt;      </span></span>
-<span><span class="co">#&gt; Rater 1 2 3 4 5</span></span>
-<span><span class="co">#&gt;    R1 1 1 1 7 0</span></span>
-<span><span class="co">#&gt;    R2 1 1 1 6 1</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/with.html" class="external-link">with</a></span><span class="op">(</span><span class="va">panel</span>, <span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">Criterion</span>, <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">Score</span>, levels <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">5</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt;               </span></span>
-<span><span class="co">#&gt; Criterion       1  2  3  4  5</span></span>
-<span><span class="co">#&gt;   Content       2  2  2  3  1</span></span>
-<span><span class="co">#&gt;   Organization  0  0  0 10  0</span></span></code></pre></div>
-<p>Keep <code>rating_min = 1, rating_max = 5</code> when 5 was available
-to all raters. A shared ladder (<code>step_facet = "Common"</code> in
-GMFRM) uses observations from the whole panel. With a separate
-unrestricted ladder for each rater, R1’s unused endpoint can prevent
-finite threshold estimates. A separate ladder for Organization cannot be
-recovered from a single observed score either. Check the estimates in
-<code>fit$steps</code> and the reasons in <code>fit$readiness</code>.
-Even when a shared ladder can be estimated, the Organization ratings in
-this example contain no observed differences between people. Specify a
-narrower <code>category_support</code> only when the scoring rules
-assign that narrower range.</p>
-</div>
-<div class="section level3">
-<h3 id="comparing-threshold-and-discrimination-structures">Comparing threshold and discrimination structures<a class="anchor" aria-label="anchor" href="#comparing-threshold-and-discrimination-structures"></a>
-</h3>
-<p>An assessment team may ask whether the same category steps work for
-every criterion, and whether allowing different discrimination changes
-the fit. The RSM shares steps across criteria; the PCM gives each
-criterion its own steps; the GMFRM additionally estimates criterion
-discrimination. Fit all three by marginal maximum likelihood
-(<code>MML</code>) to the same ratings, with the same fixed
-standard-normal ability distribution and 31-point integration rule.
-These common settings make their nested likelihood comparisons
-interpretable. <code>person_score = "WLE"</code> chooses Warm’s score
-for reporting persons; it does not change the MML calibration
-likelihood.</p>
-<p>In <code><a href="../reference/fit_mfrm.html">fit_mfrm()</a></code>,
-<code>formula = ~ Rater + Criterion</code> specifies the two facet main
-effects. With a group column,
-<code>~ Rater + Criterion + Rater:Group</code> asks whether individual
-raters are relatively more severe in one group than in another. The
-group main effect is fixed at zero. The summary shows this constraint. A
-rater who scored only one group provides no within-rater comparison of
-groups. Check <code>fit$interactions$ObsCount</code> for the number of
-ratings behind each cell. In this design, an empty rater-by-group cell
-leaves the full interaction unidentified under CML. MML can estimate the
-contrast by assuming that the groups share an ability distribution.
-Allowing separate group means leaves the same contrast unidentified.</p>
-<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">fit_rsm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span></span>
-<span>  <span class="va">ratings</span>,</span>
-<span>  person <span class="op">=</span> <span class="st">"Person"</span>,</span>
-<span>  formula <span class="op">=</span> <span class="op">~</span> <span class="va">Rater</span> <span class="op">+</span> <span class="va">Criterion</span>,</span>
-<span>  score <span class="op">=</span> <span class="st">"Score"</span>,</span>
-<span>  model <span class="op">=</span> <span class="st">"RSM"</span>,</span>
-<span>  method <span class="op">=</span> <span class="st">"MML"</span>,</span>
-<span>  population_sd <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>  person_score <span class="op">=</span> <span class="st">"WLE"</span></span>
-<span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Specification note (not an error): Person population fixed at mean 0</span></span>
-<span><span class="co">#&gt; and SD 1. Calibration intervals are conditional on these values. A population</span></span>
-<span><span class="co">#&gt; variance interval is unavailable.</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">fit_rsm</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Many-Facet Measurement Fit [MML / RSM | Score: WLE]</span></span>
-<span><span class="co">#&gt;   Ratings: 768 | Persons: 48 | Free par: 8 | Connected: YES (1 subset)</span></span>
-<span><span class="co">#&gt;   Converged: TRUE (12 iter, max|grad| = 2.58e-14, 0.0460 s) | LogLik = -900.0289 | AIC = 1816.06</span></span>
-<span><span class="co">#&gt;   Inference: ready  </span></span>
-<span><span class="co">#&gt;   Population SD = 1.0000 | EAP Reliability = 0.8980</span></span>
-<span><span class="co">#&gt;   Quadrature: 31 -&gt; 127 nodes (auto stability check; use control = list(mml_integration = 'fixed') to hold 31) </span></span>
-<span><span class="co">#&gt;   Notes:</span></span>
-<span><span class="co">#&gt;     - Person population fixed at mean 0 and SD 1. Calibration intervals are conditional on these values. A population variance interval is unavailable.</span></span>
-<span><span class="co">#&gt;     - Model SE assumes conditionally independent ratings. For dependence within persons, compare person-clustered sandwich SEs for calibration parameters.</span></span>
-<span><span class="va">fit_rsm</span><span class="op">$</span><span class="va">facets</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Facet"</span>, <span class="st">"Level"</span>, <span class="st">"Estimate"</span>, <span class="st">"ModelSE"</span>, <span class="st">"RealSE"</span>, <span class="st">"FairM"</span>, <span class="st">"InfitMnSq"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt;       Facet        Level    Estimate    ModelSE     RealSE    FairM InfitMnSq</span></span>
-<span><span class="co">#&gt; 1     Rater          R01 -0.18401479 0.08213203 0.08213203 2.638105 0.9987105</span></span>
-<span><span class="co">#&gt; 2     Rater          R02 -0.30919030 0.08301939 0.08301939 2.723456 0.8752640</span></span>
-<span><span class="co">#&gt; 3     Rater          R03  0.17970395 0.08206148 0.08206148 2.385873 0.9178650</span></span>
-<span><span class="co">#&gt; 4     Rater          R04  0.31350114 0.08297529 0.08297529 2.293378 0.9865397</span></span>
-<span><span class="co">#&gt; 5 Criterion     Accuracy  0.23389512 0.08240546 0.08240546 2.348308 0.9679490</span></span>
-<span><span class="co">#&gt; 6 Criterion      Content -0.39041020 0.08386496 0.08386496 2.778033 0.9577465</span></span>
-<span><span class="co">#&gt; 7 Criterion     Language  0.09156853 0.08176948 0.08303121 2.447137 1.0310988</span></span>
-<span><span class="co">#&gt; 8 Criterion Organization  0.06494655 0.08171408 0.08171408 2.465660 0.8222691</span></span>
-<span></span>
-<span><span class="va">fit_pcm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span></span>
-<span>  <span class="va">ratings</span>,</span>
-<span>  person <span class="op">=</span> <span class="st">"Person"</span>,</span>
-<span>  facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>,</span>
-<span>  score <span class="op">=</span> <span class="st">"Score"</span>,</span>
-<span>  model <span class="op">=</span> <span class="st">"PCM"</span>,</span>
-<span>  step_facet <span class="op">=</span> <span class="st">"Criterion"</span>,</span>
-<span>  method <span class="op">=</span> <span class="st">"MML"</span>,</span>
-<span>  population_sd <span class="op">=</span> <span class="fl">1</span></span>
-<span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Specification note (not an error): Person population fixed at mean 0</span></span>
-<span><span class="co">#&gt; and SD 1. Calibration intervals are conditional on these values. A population</span></span>
-<span><span class="co">#&gt; variance interval is unavailable.</span></span>
-<span></span>
-<span><span class="va">fit_gpcm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span></span>
-<span>  <span class="va">ratings</span>,</span>
-<span>  person <span class="op">=</span> <span class="st">"Person"</span>,</span>
-<span>  facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>,</span>
-<span>  score <span class="op">=</span> <span class="st">"Score"</span>,</span>
-<span>  model <span class="op">=</span> <span class="st">"GPCM"</span>,</span>
-<span>  step_facet <span class="op">=</span> <span class="st">"Criterion"</span>,</span>
-<span>  slope_facet <span class="op">=</span> <span class="st">"Criterion"</span>,</span>
-<span>  spec <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>gpcm_mml_identification <span class="op">=</span> <span class="st">"fixed_standard_normal"</span><span class="op">)</span>,</span>
-<span>  control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>quad_points <span class="op">=</span> <span class="fl">31L</span><span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Specification note (not an error): Person population fixed at mean 0</span></span>
-<span><span class="co">#&gt; and SD 1. Calibration intervals are conditional on these values. A population</span></span>
-<span><span class="co">#&gt; variance interval is unavailable. The facet origins are also constrained. The</span></span>
-<span><span class="co">#&gt; fixed cohort mean restricts the calibration. To allow an overall location shift</span></span>
-<span><span class="co">#&gt; under a fixed population, specify a free unanchored facet with noncenter_facet.</span></span>
-<span><span class="va">fit_gpcm</span><span class="op">$</span><span class="va">slopes</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Facet"</span>, <span class="st">"Level"</span>, <span class="st">"Estimate"</span>, <span class="st">"ModelSE"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt;       Facet        Level  Estimate   ModelSE</span></span>
-<span><span class="co">#&gt; 1 Criterion     Accuracy 0.9141945 0.1202276</span></span>
-<span><span class="co">#&gt; 2 Criterion      Content 0.9231401 0.1275331</span></span>
-<span><span class="co">#&gt; 3 Criterion     Language 1.0671846 0.1461953</span></span>
-<span><span class="co">#&gt; 4 Criterion Organization 1.1103355 0.1446897</span></span>
-<span><span class="va">comparison</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova</a></span><span class="op">(</span><span class="va">fit_rsm</span>, <span class="va">fit_pcm</span>, <span class="va">fit_gpcm</span><span class="op">)</span></span>
-<span><span class="va">comparison</span><span class="op">$</span><span class="va">lrt</span></span>
-<span><span class="co">#&gt;   Simpler  Complex FreeParamsSimpler FreeParamsComplex df     ChiSq    pValue</span></span>
-<span><span class="co">#&gt; 1 fit_rsm  fit_pcm                 8                14  6 13.525844 0.0354053</span></span>
-<span><span class="co">#&gt; 2 fit_pcm fit_gpcm                14                17  3  1.251868 0.7405929</span></span></code></pre></div>
-<p>Read each likelihood-ratio test as evidence about the restrictions
-removed between two models. A small p-value supports relaxing those
-restrictions under the likelihood assumptions; it does not establish
-practical importance or validate the more complex model. Inspect
-parameter estimates, uncertainty and residual diagnostics before
-choosing a model. Ineligible comparisons return no LRT table and explain
-the reason in <code>comparison$comparison_basis</code>.</p>
-<p>In this example, the RSM-to-PCM p-value is 0.0354, whereas the
-PCM-to-GMFRM p-value is 0.741. At an illustrative 5% threshold, the data
-support criterion-specific steps, with little evidence here for the
-additional discrimination parameters. This is a model-comparison result
-for these ratings, not a recommendation to use PCM for every rubric.</p>
-<p>To report the results side by side, give the fitted models names. The
-comparison table gives fit statistics and the eligibility of the
-comparison. The step table puts shared and criterion-specific
-transitions on separate rows.</p>
-<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">models</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>RSM <span class="op">=</span> <span class="va">fit_rsm</span>, PCM <span class="op">=</span> <span class="va">fit_pcm</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="fu"><a href="../reference/format_mfrm_table.html">format_mfrm_table</a></span><span class="op">(</span><span class="va">models</span>, nested <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="fu"><a href="../reference/format_mfrm_table.html">format_mfrm_table</a></span><span class="op">(</span><span class="va">models</span>, component <span class="op">=</span> <span class="st">"steps"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<p>Check <code>summary(fit_rsm)$readiness</code> before interpreting
-intervals. Optimizer convergence means that its stopping rule was met.
-Readiness additionally checks the implemented connectivity,
-information-matrix and boundary conditions; it does not establish model
-fit or nominal finite-sample coverage. Sparse ratings, rare categories
-and dependence among ratings can still affect uncertainty.</p>
-<p>Use standard S3 methods for a supported prediction scenario and
-calibration intervals:</p>
-<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span></span>
-<span>  <span class="va">fit_rsm</span>,</span>
-<span>  newdata <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>theta <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">1</span>, <span class="fl">0</span>, <span class="fl">1</span><span class="op">)</span>, Rater <span class="op">=</span> <span class="st">"R01"</span>, Criterion <span class="op">=</span> <span class="st">"Content"</span><span class="op">)</span>,</span>
-<span>  type <span class="op">=</span> <span class="st">"response"</span></span>
-<span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 2.216913 2.898739 3.440691</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">fit_rsm</span>, component <span class="op">=</span> <span class="st">"facets"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;                               2.5%       97.5%</span></span>
-<span><span class="co">#&gt; Rater:R01              -0.34499062 -0.02303896</span></span>
-<span><span class="co">#&gt; Rater:R02              -0.47190531 -0.14647530</span></span>
-<span><span class="co">#&gt; Rater:R03               0.01886641  0.34054149</span></span>
-<span><span class="co">#&gt; Rater:R04               0.15087257  0.47612971</span></span>
-<span><span class="co">#&gt; Criterion:Accuracy      0.07238338  0.39540686</span></span>
-<span><span class="co">#&gt; Criterion:Content      -0.55478250 -0.22603789</span></span>
-<span><span class="co">#&gt; Criterion:Language     -0.06869671  0.25183376</span></span>
-<span><span class="co">#&gt; Criterion:Organization -0.09521010  0.22510321</span></span>
-<span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">fit_rsm</span>, type <span class="op">=</span> <span class="st">"wright"</span>, palette <span class="op">=</span> <span class="st">"okabe_ito"</span><span class="op">)</span></span></code></pre></div>
-<p><img src="mfrmr-workflow_files/figure-html/unnamed-chunk-11-1.png" class="r-plt" alt="" width="624"></p>
-<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">fit_gpcm</span>, type <span class="op">=</span> <span class="st">"slopes"</span>, palette <span class="op">=</span> <span class="st">"monochrome"</span><span class="op">)</span></span></code></pre></div>
-<p><img src="mfrmr-workflow_files/figure-html/unnamed-chunk-11-2.png" class="r-plt" alt="" width="624"></p>
-<p>Positive rater estimates indicate greater severity, and positive
-criterion estimates indicate greater difficulty on the model’s logit
-scale. The facet intervals describe calibration uncertainty. Predictions
-above condition on the specified ability and calibrated facet levels;
-they are not prediction intervals for a new person’s observed score. See
-<code><a href="../reference/fit_mfrm.html">?fit_mfrm</a></code> and <code><a href="../reference/mfrmr-s3-methods.html">?confint.mfrm_fit</a></code> for
-identification, supported interval types and their limitations.</p>
-</div>
-<div class="section level3">
-<h3 id="estimating-the-cohort-mean-and-spread">Estimating the cohort mean and spread<a class="anchor" aria-label="anchor" href="#estimating-the-cohort-mean-and-spread"></a>
-</h3>
-<p>How much do abilities vary in this cohort after accounting for rater
-severity and criterion difficulty? With centred facets, RSM and PCM
-fitted by MML estimate a normal population mean and SD by default. The
-preceding PCM fixed the mean at zero and SD at one. Refit the same
-ratings, first estimating just the mean, then estimating both the mean
-and SD.</p>
-<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">cohort_pcm</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">...</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">ratings</span>, <span class="st">"Person"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, <span class="st">"Score"</span>,</span>
-<span>           model <span class="op">=</span> <span class="st">"PCM"</span>, step_facet <span class="op">=</span> <span class="st">"Criterion"</span>, method <span class="op">=</span> <span class="st">"MML"</span>, <span class="va">...</span><span class="op">)</span></span>
-<span><span class="op">}</span></span>
-<span><span class="va">mean_only</span> <span class="op">&lt;-</span> <span class="fu">cohort_pcm</span><span class="op">(</span>population_formula <span class="op">=</span> <span class="op">~</span><span class="fl">1</span>, population_sd <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Specification note (not an error): Population mean coefficients are</span></span>
-<span><span class="co">#&gt; estimated with SD fixed at 1. Their intervals condition on that SD.</span></span>
-<span><span class="va">free_cohort</span> <span class="op">&lt;-</span> <span class="fu">cohort_pcm</span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/compare_mfrm.html">compare_mfrm</a></span><span class="op">(</span><span class="va">fit_pcm</span>, <span class="va">mean_only</span>, <span class="va">free_cohort</span>, nested <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">$</span><span class="va">lrt</span></span>
-<span><span class="co">#&gt;   Simpler Complex FreeParamsSimpler FreeParamsComplex df        ChiSq    pValue</span></span>
-<span><span class="co">#&gt; 1 Model_1 Model_2                14                15  1 2.427715e-06 0.9987568</span></span>
-<span><span class="co">#&gt; 2 Model_2 Model_3                15                16  1 4.412349e-02 0.8336240</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>mean <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unname.html" class="external-link">unname</a></span><span class="op">(</span><span class="va">free_cohort</span><span class="op">$</span><span class="va">population</span><span class="op">$</span><span class="va">coefficients</span><span class="op">[</span><span class="st">"(Intercept)"</span><span class="op">]</span><span class="op">)</span>,</span>
-<span>  SD <span class="op">=</span> <span class="va">free_cohort</span><span class="op">$</span><span class="va">population</span><span class="op">$</span><span class="va">sigma</span>, variance <span class="op">=</span> <span class="va">free_cohort</span><span class="op">$</span><span class="va">population</span><span class="op">$</span><span class="va">variance</span><span class="op">)</span></span>
-<span><span class="co">#&gt;         mean           SD     variance </span></span>
-<span><span class="co">#&gt; 0.0001228726 0.9735993494 0.9478956932</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">free_cohort</span>, component <span class="op">=</span> <span class="st">"population"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;                       2.5%     97.5%</span></span>
-<span><span class="co">#&gt; Pop:(Intercept) -0.2929403 0.2931861</span></span>
-<span><span class="co">#&gt; Pop:SD           0.7312384 1.2159603</span></span></code></pre></div>
-<p>The <code>Pop:SD</code> interval is in logits. The population
-variance is in squared logits. The spread describes variation among
-people around the fitted mean. With sparse categories or very little
-variation among people, the ratings can carry little information about
-that spread. Review the readiness reasons and interval width when
-interpreting a small estimated SD.</p>
-</div>
-<div class="section level3">
-<h3 id="several-criterion-scores-come-from-the-same-performance">Several criterion scores come from the same performance<a class="anchor" aria-label="anchor" href="#several-criterion-scores-come-from-the-same-performance"></a>
-</h3>
-<p>Suppose judges score each essay on four criteria. A fixed rater
-effect measures how severely a judge scores across essays. A shared
-impression of one essay can also move all four marks together. Counting
-four such marks as four independent observations can make a person’s
-interval too narrow.</p>
-<p>Use the ID that distinguishes the repeated performances in the data.
-If a judge scores one performance per person and assigns multiple
-criterion marks, a one-stage model can use
-<code>testlet = "Rater"</code>. If people complete multiple tasks and
-multiple judges score each task on several criteria, use
-<code>testlet = c("Task", "Rater")</code> to distinguish the shared task
-effect from a judge’s impression within that task. A single essay per
-examinee provides no replication for separating a person’s stable
-ability from an essay effect.</p>
-<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm_testlet.html">fit_mfrm_testlet</a></span><span class="op">(</span><span class="va">ratings</span>, person <span class="op">=</span> <span class="st">"Person"</span>, testlet <span class="op">=</span> <span class="st">"Rater"</span>,</span>
-<span>                        facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, score <span class="op">=</span> <span class="st">"Score"</span>,</span>
-<span>                        model <span class="op">=</span> <span class="st">"RSM"</span><span class="op">)</span></span>
-<span><span class="va">fit</span><span class="op">$</span><span class="va">variance_components</span></span>
+<code class="sourceCode R"><span><span class="va">fit_testlet</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm_testlet.html">fit_mfrm_testlet</a></span><span class="op">(</span><span class="va">ratings</span>, person <span class="op">=</span> <span class="st">"Person"</span>, testlet <span class="op">=</span> <span class="st">"Rater"</span>,</span>
+<span>                                facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, score <span class="op">=</span> <span class="st">"Score"</span>,</span>
+<span>                                model <span class="op">=</span> <span class="st">"RSM"</span><span class="op">)</span></span>
+<span><span class="va">fit_testlet</span><span class="op">$</span><span class="va">variance_components</span></span>
 <span><span class="co">#&gt;               Component     Estimate        SD    ModelSE SandwichSE AtBoundary</span></span>
 <span><span class="co">#&gt; 1        PopulationMean -0.003198402        NA 0.15119014 0.15081979      FALSE</span></span>
 <span><span class="co">#&gt; 2        PersonVariance  0.964916127 0.9823014 0.24971225 0.19583152      FALSE</span></span>
 <span><span class="co">#&gt; 3 TestletVariance:Rater  0.040015447 0.2000386 0.06227811 0.05707378      FALSE</span></span>
-<span><span class="va">fit</span><span class="op">$</span><span class="va">readiness</span></span>
+<span><span class="va">fit_testlet</span><span class="op">$</span><span class="va">readiness</span></span>
 <span><span class="co">#&gt; $ready</span></span>
 <span><span class="co">#&gt; [1] TRUE</span></span>
 <span><span class="co">#&gt; </span></span>
@@ -870,38 +588,21 @@ ability from an essay effect.</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $reason_codes</span></span>
 <span><span class="co">#&gt; NULL</span></span>
-<span><span class="co"># Example input for a new person assessed on two criteria by a known judge.</span></span>
+<span></span>
 <span><span class="va">new_ratings</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>Person <span class="op">=</span> <span class="st">"new-01"</span>, Rater <span class="op">=</span> <span class="st">"R01"</span>,</span>
 <span>                          Criterion <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Content"</span>, <span class="st">"Organization"</span><span class="op">)</span>, Score <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">2</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit</span>, newdata <span class="op">=</span> <span class="va">new_ratings</span>, type <span class="op">=</span> <span class="st">"person"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_testlet</span>, newdata <span class="op">=</span> <span class="va">new_ratings</span>, type <span class="op">=</span> <span class="st">"person"</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   Person ObsCount  Estimate        SD     Lower     Upper    LogLik</span></span>
 <span><span class="co">#&gt; 1 new-01        2 -1.057762 0.6833567 -2.397116 0.2815928 -2.844653</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit</span>, newdata <span class="op">=</span> <span class="va">new_ratings</span>, type <span class="op">=</span> <span class="st">"fair_score"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_testlet</span>, newdata <span class="op">=</span> <span class="va">new_ratings</span>, type <span class="op">=</span> <span class="st">"fair_score"</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   Person ObsCount Estimate   PlugIn    Lower    Upper</span></span>
 <span><span class="co">#&gt; 1 new-01        2 1.872965 1.828151 1.285125 2.700944</span></span></code></pre></div>
-<p>The first prediction gives the person’s ability in logits. The second
-maps the person’s posterior uncertainty onto the rubric’s expected-score
-scale. It conditions on the calibration and averages over the random
-effect for a new block. Prediction of the marks a judge will actually
-assign is a different question. To evaluate that question for new
-people, reserve a whole judge or task. Use
-<code>type = "log_predictive"</code> on all their ratings and again on
-their observed ratings alone. Match people by ID and subtract the second
-log probability from the first to score the held-out block conditional
-on what was observed. Before reporting intervals, inspect
-<code>fit$readiness</code> and the status of each requested contrast or
-variance.</p>
-</div>
-<div class="section level3">
-<h3 id="would-the-same-people-cross-a-cut">Would the same people cross a cut?<a class="anchor" aria-label="anchor" href="#would-the-same-people-cross-a-cut"></a>
-</h3>
-<p>After examining residuals, compare the two calibrations on the same
-ratings. Here <code>pilot</code> is the additive MML calibration above.
-We illustrate a cut of zero logits and a tolerance of 0.30 logits for
-the rater contrast. Use the assessment’s own thresholds for operational
-decisions.</p>
-<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">sensitivity</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/compare_mfrm.html">compare_mfrm</a></span><span class="op">(</span><span class="va">pilot</span>, <span class="va">fit</span>, cut_scores <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>pass <span class="op">=</span> <span class="fl">0</span><span class="op">)</span>,</span>
+<p>Compare examinee cut-score decisions and rater contrasts between the
+additive <code>MML</code> calibration (<code>pilot</code>) and the
+random-testlet calibration (<code>fit_testlet</code>) on the same
+data:</p>
+<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">sensitivity</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/compare_mfrm.html">compare_mfrm</a></span><span class="op">(</span><span class="va">pilot</span>, <span class="va">fit_testlet</span>, cut_scores <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>pass <span class="op">=</span> <span class="fl">0</span><span class="op">)</span>,</span>
 <span>    facet_contrasts <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>pair <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>R01 <span class="op">=</span> <span class="fl">1</span>, R02 <span class="op">=</span> <span class="op">-</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span>, tolerance <span class="op">=</span> <span class="fl">.30</span><span class="op">)</span></span>
 <span><span class="va">sensitivity</span><span class="op">$</span><span class="va">score_summary</span></span>
 <span><span class="co">#&gt;   Total Comparable Unavailable MeanAbsChange MaxAbsChange FirstMeanSD</span></span>
@@ -922,40 +623,135 @@ decisions.</p>
 <span>                          <span class="st">"SecondLower"</span>, <span class="st">"SecondUpper"</span>, <span class="st">"DecisionChanged"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;   Contrast FirstLower FirstUpper SecondLower SecondUpper DecisionChanged</span></span>
 <span><span class="co">#&gt; 1     pair -0.1371917   0.386061  -0.1490288   0.4036051           FALSE</span></span></code></pre></div>
-<p>A positive change means the second model gives a higher estimate.
-Inspect both posterior SDs even if few people change categories.
-Equality at a cut counts in the higher category. The counts describe how
-the model affects the decision. The ratings alone cannot tell us whether
-a changed decision is more accurate. Check both contrast statuses before
-interpreting a change in the interval decision. A missing flag means
-that comparison was unavailable.</p>
-<p>For example, in 200 simulated four-judge RSM calibrations, the shared
-judge-within-person variance was 0.31 logit². Three judges scored each
-new person on four criteria. Both models returned an interval for all
-24,000 new people. The additive 95% interval covered the generating
-ability for 84.4% of them, with a mean width of 1.30 logits. The
-one-stage interval covered 94.3%, with a mean width of 1.74 logits.
-Ability point RMSE changed from 0.460 to 0.457 logit. In this design the
-main consequence for a score report was the uncertainty attached to the
-person’s score.</p>
-<p>In a second design with three tasks and two judges per task, both a
-task effect and a judge-within-task impression affected the criterion
-marks. Using two observed tasks to score new people, ability coverage
-across all 18,000 new people per rubric model was about 69% to 70% for
-additive MML, 90% to 91% with a task-only effect, and 94% to 95% with
-both effects. When both true local variances were zero, additive MML
-covered about 95%. Estimating extra effects sometimes withheld the whole
-new cohort’s scores. Count all planned people as well as those who
-received intervals when evaluating a scoring procedure.</p>
+<p>In <code>200</code> simulated four-judge <code>RSM</code>
+calibrations with true judge-within-person variance <code>0.31</code>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mtext mathvariant="normal">logit</mtext><mn>2</mn></msup><annotation encoding="application/x-tex">\text{logit}^2</annotation></semantics></math>
+(<code>24,000</code> new examinees scored by three judges on four
+criteria), additive <code>MML</code> 95% intervals covered true ability
+for <code>84.4%</code> of examinees (mean width <code>1.30</code>
+logits) versus <code>94.3%</code> under the one-stage testlet model
+(mean width <code>1.74</code> logits), while point RMSE stayed nearly
+identical (<code>0.460</code> vs <code>0.457</code>). Across
+<code>18,000</code> new examinees in a three-task, two-judge-per-task
+design with both task and judge-within-task variance, ability coverage
+rose from <code>69–70%</code> (additive <code>MML</code>) to
+<code>90–91%</code> (task-only testlet) and <code>94–95%</code>
+(two-stage testlet). Always track both total planned examinees and
+intervals returned when evaluating scoring models.</p>
 </div>
 </div>
 <div class="section level2">
-<h2 id="high-speed-batch-replications">2. High-Speed Batch Replications<a class="anchor" aria-label="anchor" href="#high-speed-batch-replications"></a>
+<h2 id="item-response-calibration-without-raters">Item response calibration without raters<a class="anchor" aria-label="anchor" href="#item-response-calibration-without-raters"></a>
+</h2>
+<p>When each examinee responds once to each test item with no human
+rater facet, pass <code>facets = "Item"</code>.</p>
+<div class="section level3">
+<h3 id="binary-rasch-polytomous-rsmpcm-and-2plgpcm-specifications">Binary Rasch, polytomous RSM/PCM, and 2PL/GPCM specifications<a class="anchor" aria-label="anchor" href="#binary-rasch-polytomous-rsmpcm-and-2plgpcm-specifications"></a>
+</h3>
+<p>With binary scores (<code>0/1</code>), <code>model = "RSM"</code>
+with <code>method = "CML"</code> estimates item difficulties conditional
+on examinee total scores:</p>
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
+<span><span class="va">items</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"I"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">8</span><span class="op">)</span></span>
+<span><span class="va">responses</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/expand.grid.html" class="external-link">expand.grid</a></span><span class="op">(</span>Person <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">400</span>, Item <span class="op">=</span> <span class="va">items</span>, stringsAsFactors <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="va">theta</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">400</span><span class="op">)</span></span>
+<span><span class="va">difficulty</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="op">-</span><span class="fl">1.4</span>, <span class="fl">1.4</span>, length.out <span class="op">=</span> <span class="fl">8</span><span class="op">)</span></span>
+<span><span class="va">eta</span> <span class="op">&lt;-</span> <span class="va">theta</span><span class="op">[</span><span class="va">responses</span><span class="op">$</span><span class="va">Person</span><span class="op">]</span> <span class="op">-</span> <span class="va">difficulty</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">responses</span><span class="op">$</span><span class="va">Item</span>, <span class="va">items</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="va">responses</span><span class="op">$</span><span class="va">Score</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">responses</span><span class="op">)</span>, <span class="fl">1</span>, <span class="fu"><a href="https://rdrr.io/r/stats/Logistic.html" class="external-link">plogis</a></span><span class="op">(</span><span class="va">eta</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">rasch</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">responses</span>, <span class="st">"Person"</span>, <span class="st">"Item"</span>, <span class="st">"Score"</span>,</span>
+<span>                  model <span class="op">=</span> <span class="st">"RSM"</span>, method <span class="op">=</span> <span class="st">"CML"</span>, rating_min <span class="op">=</span> <span class="fl">0</span>, rating_max <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
+<span><span class="va">rasch</span><span class="op">$</span><span class="va">facets</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Level"</span>, <span class="st">"Estimate"</span>, <span class="st">"ModelSE"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;   Level     Estimate   ModelSE</span></span>
+<span><span class="co">#&gt; 1    I1 -1.504868166 0.1211615</span></span>
+<span><span class="co">#&gt; 2    I2 -0.908276532 0.1083694</span></span>
+<span><span class="co">#&gt; 3    I3 -0.365557145 0.1028928</span></span>
+<span><span class="co">#&gt; 4    I4 -0.084839656 0.1021239</span></span>
+<span><span class="co">#&gt; 5    I5  0.008355469 0.1021647</span></span>
+<span><span class="co">#&gt; 6    I6  0.645964467 0.1063636</span></span>
+<span><span class="co">#&gt; 7    I7  0.827896709 0.1088404</span></span>
+<span><span class="co">#&gt; 8    I8  1.381324854 0.1201001</span></span></code></pre></div>
+<p>For multi-point items (<code>0–3</code>), compare shared thresholds
+(<code>RSM</code>) against item-specific thresholds (<code>PCM</code>),
+or free item discriminations on a fixed <code>N(0, 1)</code> ability
+scale to fit <code>2PL</code> and <code>GPCM</code> models:</p>
+<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">points</span> <span class="op">&lt;-</span> <span class="va">responses</span></span>
+<span><span class="va">points</span><span class="op">$</span><span class="va">Score</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">points</span><span class="op">)</span>, <span class="fl">3</span>, <span class="fu"><a href="https://rdrr.io/r/stats/Logistic.html" class="external-link">plogis</a></span><span class="op">(</span><span class="va">eta</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">rsm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">points</span>, <span class="st">"Person"</span>, <span class="st">"Item"</span>, <span class="st">"Score"</span>, model <span class="op">=</span> <span class="st">"RSM"</span>,</span>
+<span>                method <span class="op">=</span> <span class="st">"MML"</span>, rating_min <span class="op">=</span> <span class="fl">0</span>, rating_max <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="va">pcm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">points</span>, <span class="st">"Person"</span>, <span class="st">"Item"</span>, <span class="st">"Score"</span>, model <span class="op">=</span> <span class="st">"PCM"</span>,</span>
+<span>                step_facet <span class="op">=</span> <span class="st">"Item"</span>, method <span class="op">=</span> <span class="st">"MML"</span>, rating_min <span class="op">=</span> <span class="fl">0</span>, rating_max <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="va">rsm</span><span class="op">$</span><span class="va">steps</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Step"</span>, <span class="st">"Estimate"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;     Step   Estimate</span></span>
+<span><span class="co">#&gt; 1 Step_1 -1.1110219</span></span>
+<span><span class="co">#&gt; 2 Step_2  0.0293147</span></span>
+<span><span class="co">#&gt; 3 Step_3  1.0817072</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">pcm</span><span class="op">$</span><span class="va">steps</span>, <span class="va">ScaleLevel</span> <span class="op">==</span> <span class="st">"I1"</span>, select <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">Step</span>, <span class="va">Estimate</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt;     Step   Estimate</span></span>
+<span><span class="co">#&gt; 1 Step_1 -1.5121075</span></span>
+<span><span class="co">#&gt; 2 Step_2  0.3246792</span></span>
+<span><span class="co">#&gt; 3 Step_3  1.1874283</span></span></code></pre></div>
+<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">scale_spec</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>noncenter_facet <span class="op">=</span> <span class="st">"Item"</span>,</span>
+<span>                   gpcm_mml_identification <span class="op">=</span> <span class="st">"unconstrained_slopes"</span><span class="op">)</span></span>
+<span><span class="va">two_pl</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">responses</span>, <span class="st">"Person"</span>, <span class="st">"Item"</span>, <span class="st">"Score"</span>, model <span class="op">=</span> <span class="st">"GPCM"</span>,</span>
+<span>                   method <span class="op">=</span> <span class="st">"MML"</span>, step_facet <span class="op">=</span> <span class="st">"Item"</span>, slope_facet <span class="op">=</span> <span class="st">"Item"</span>,</span>
+<span>                   population_sd <span class="op">=</span> <span class="fl">1</span>, spec <span class="op">=</span> <span class="va">scale_spec</span>, rating_min <span class="op">=</span> <span class="fl">0</span>, rating_max <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
+<span><span class="va">gpcm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span><span class="va">points</span>, <span class="st">"Person"</span>, <span class="st">"Item"</span>, <span class="st">"Score"</span>, model <span class="op">=</span> <span class="st">"GPCM"</span>,</span>
+<span>                 method <span class="op">=</span> <span class="st">"MML"</span>, step_facet <span class="op">=</span> <span class="st">"Item"</span>, slope_facet <span class="op">=</span> <span class="st">"Item"</span>,</span>
+<span>                 population_sd <span class="op">=</span> <span class="fl">1</span>, spec <span class="op">=</span> <span class="va">scale_spec</span>, rating_min <span class="op">=</span> <span class="fl">0</span>, rating_max <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="va">two_pl</span><span class="op">$</span><span class="va">slopes</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Level"</span>, <span class="st">"Estimate"</span>, <span class="st">"ModelSE"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;   Level  Estimate   ModelSE</span></span>
+<span><span class="co">#&gt; 1    I1 0.9974912 0.2435031</span></span>
+<span><span class="co">#&gt; 2    I2 0.6905228 0.1847641</span></span>
+<span><span class="co">#&gt; 3    I3 0.6934955 0.1755316</span></span>
+<span><span class="co">#&gt; 4    I4 0.7739881 0.1862126</span></span>
+<span><span class="co">#&gt; 5    I5 1.0679580 0.2316363</span></span>
+<span><span class="co">#&gt; 6    I6 0.9106547 0.2090032</span></span>
+<span><span class="co">#&gt; 7    I7 0.9277064 0.2119767</span></span>
+<span><span class="co">#&gt; 8    I8 1.0923522 0.2546684</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">gpcm</span>, <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>theta <span class="op">=</span> <span class="fl">0</span>, Item <span class="op">=</span> <span class="st">"I1"</span><span class="op">)</span>, type <span class="op">=</span> <span class="st">"probs"</span><span class="op">)</span></span>
+<span><span class="co">#&gt;                0         1         2         3</span></span>
+<span><span class="co">#&gt; [1,] 0.006982057 0.1183699 0.3578828 0.5167652</span></span></code></pre></div>
+</div>
+<div class="section level3">
+<h3 id="item-level-fisher-information-at-a-cut-score">Item-level Fisher information at a cut score<a class="anchor" aria-label="anchor" href="#item-level-fisher-information-at-a-cut-score"></a>
+</h3>
+<p><code><a href="../reference/compute_information.html">compute_information()</a></code> evaluates total test information,
+per-item information share, and conditional <code>SE</code> when
+omitting each item (<code>SEWithout</code>) across
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>θ</mi><annotation encoding="application/x-tex">\theta</annotation></semantics></math>:</p>
+<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">precision</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/compute_information.html">compute_information</a></span><span class="op">(</span><span class="va">two_pl</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">3</span>, <span class="fl">3</span><span class="op">)</span>, <span class="fl">61L</span>, by <span class="op">=</span> <span class="st">"Item"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">precision</span><span class="op">$</span><span class="va">test_information</span>, <span class="va">Theta</span> <span class="op">==</span> <span class="fl">0</span><span class="op">)</span></span>
+<span><span class="co">#&gt;    Theta Information        SE ExpectedScore</span></span>
+<span><span class="co">#&gt; 31     0    1.339984 0.8638736      3.905823</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">precision</span><span class="op">$</span><span class="va">level_information</span>, <span class="va">Theta</span> <span class="op">==</span> <span class="fl">0</span>,</span>
+<span>       select <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">Level</span>, <span class="va">Information</span>, <span class="va">InformationShare</span>, <span class="va">SEWithout</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt;     Level Information InformationShare SEWithout</span></span>
+<span><span class="co">#&gt; 241    I1   0.1459697       0.10893393 0.9151562</span></span>
+<span><span class="co">#&gt; 242    I2   0.1007256       0.07516928 0.8982952</span></span>
+<span><span class="co">#&gt; 243    I3   0.1173469       0.08757335 0.9043806</span></span>
+<span><span class="co">#&gt; 244    I4   0.1496874       0.11170834 0.9165843</span></span>
+<span><span class="co">#&gt; 245    I5   0.2849601       0.21265937 0.9735738</span></span>
+<span><span class="co">#&gt; 246    I6   0.1845653       0.13773696 0.9303156</span></span>
+<span><span class="co">#&gt; 247    I7   0.1787320       0.13338367 0.9279761</span></span>
+<span><span class="co">#&gt; 248    I8   0.1779969       0.13283510 0.9276825</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">precision</span>, type <span class="op">=</span> <span class="st">"level_information"</span><span class="op">)</span></span></code></pre></div>
+<p><img src="mfrmr-workflow_files/figure-html/item-precision-1.png" class="r-plt" alt="" width="624"></p>
+<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">precision</span>, type <span class="op">=</span> <span class="st">"ccc"</span><span class="op">)</span></span></code></pre></div>
+<p><img src="mfrmr-workflow_files/figure-html/item-precision-2.png" class="r-plt" alt="" width="624"></p>
+</div>
+</div>
+<div class="section level2">
+<h2 id="multi-threaded-batch-estimation-and-parameter-conventions">Multi-threaded batch estimation and parameter conventions<a class="anchor" aria-label="anchor" href="#multi-threaded-batch-estimation-and-parameter-conventions"></a>
 </h2>
 <p><code><a href="../reference/mfrm_batch_fit.html">mfrm_batch_fit()</a></code> executes Monte Carlo or bootstrap
-replications inside C++ worker threads without R interpreter
+replications across C++ worker threads without R-level loop
 overhead:</p>
-<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
 <span><span class="va">rep_scores</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">replicate</a></span><span class="op">(</span><span class="fl">5L</span>, <span class="fu"><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample</a></span><span class="op">(</span><span class="fl">1</span><span class="op">:</span><span class="fl">4</span>, <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">ratings</span><span class="op">)</span>, replace <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">batch_summary</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mfrm_batch_fit.html">mfrm_batch_fit</a></span><span class="op">(</span></span>
@@ -984,116 +780,23 @@ overhead:</p>
 <span><span class="co">#&gt; 3 -924.4776 5.914098e-10           TRUE      not_checked  &lt;NA&gt;</span></span>
 <span><span class="co">#&gt; 4 -926.0465 3.320494e-10           TRUE      not_checked  &lt;NA&gt;</span></span>
 <span><span class="co">#&gt; 5 -919.2218 7.477929e-10           TRUE      not_checked  &lt;NA&gt;</span></span></code></pre></div>
+<div class="section level3">
+<h3 id="publication-tables-and-ggplot2-figure-notes">Publication tables and ggplot2 figure notes<a class="anchor" aria-label="anchor" href="#publication-tables-and-ggplot2-figure-notes"></a>
+</h3>
+<p>Format single or multi-model outputs for manuscripts with
+<code><a href="../reference/format_mfrm_table.html">format_mfrm_table()</a></code>. Diagnostic figures returned by
+<code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> omit titles and captions by default so manuscript
+captions can carry study context; customize labels via
+<code><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">ggplot2::labs()</a></code> (rename <code>colour</code>,
+<code>shape</code>, and <code>linetype</code> together on
+<code>category_curves</code>), inspect
+<code>attr(p, "mfrm_notes")</code>, or pass
+<code>show_notes = TRUE</code> to render diagnostic footnotes on the
+figure canvas. See <a href="https://ryuya-dot-com.github.io/mfrmr/articles/models-and-estimators.html">Measurement
+Models, Likelihood Estimators, and Standard Errors</a> for facet sign
+conventions (<code>Sign = -1</code>), posterior vs plug-in fit mean
+squares, and standard error definitions.</p>
 </div>
-<div class="section level2">
-<h2 id="quick-reference-signs-fit-indices-standard-errors-and-gmfrm">3. Quick Reference: Signs, Fit Indices, Standard Errors, and
-GMFRM<a class="anchor" aria-label="anchor" href="#quick-reference-signs-fit-indices-standard-errors-and-gmfrm"></a>
-</h2>
-<ul>
-<li>
-<strong>Sign conventions:</strong>
-<ul>
-<li>
-<em>Severity / difficulty (<code>Estimate</code>)</em>: Non-person
-facets use <code>Sign = -1</code> by default, so positive logit values
-indicate <strong>more severe raters</strong> or <strong>harder
-criteria/tasks</strong> (lower expected scores).</li>
-<li>
-<em>Local bias (<code>BiasSize</code> vs
-<code>ObsExpAvg</code>)</em>: <code>ObsExpAvg</code> is
-<code>Observed - Expected</code> raw score points (positive = higher
-scores than expected), whereas <code>BiasSize</code> is the local shift
-on the facet’s logit scale (when <code>Sign = -1</code>, positive
-<code>BiasSize</code> = stricter than baseline, opposite in sign to
-<code>ObsExpAvg</code>).</li>
-<li>
-<em>DFF (<code>Contrast</code>)</em>: Oriented as
-<code>Focal - Reference</code> on the facet measure scale (positive =
-stricter/harder against the focal group).</li>
-</ul>
-</li>
-<li>
-<strong>Which Infit to report (<code>PostInfitMnSq</code> vs
-<code>InfitMnSq</code>):</strong>
-<ul>
-<li>Under <code>MML</code>, <code>PostInfitMnSq</code> integrates
-residuals over each person’s posterior ability distribution (matching
-<code>TAM::msq.itemfit</code>) and is the default screening statistic.
-<code>InfitMnSq</code> plugs in point ability estimates and matches
-<code>JML</code> / <code>FACETS</code> conventions. Both use the
-<code>[0.70, 1.30]</code> default screening band across
-<code><a href="../reference/diagnose_mfrm.html">diagnose_mfrm()</a></code>, <code><a href="../reference/step_mfrm_diagnose.html">step_mfrm_diagnose()</a></code>, and
-<code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code>.</li>
-</ul>
-</li>
-<li>
-<strong>Choosing a standard error:</strong>
-<ul>
-<li>
-<code>ModelSE</code>: Inverse-information SE assuming conditionally
-independent ratings (for <code>MML</code> <code>EAP</code> person scores
-in <code>fit$person$ModelSE</code>, this is the posterior SD).</li>
-<li>
-<code>RealSE</code>: Descriptive misfit-inflated SE,
-<code>ModelSE * max(1, sqrt(InfitMnSq))</code>.</li>
-<li>
-<code>SandwichSE</code>: Person-clustered Huber-White SE on
-<code>MML</code> structural parameters when ratings within the same
-examinee may be locally dependent.</li>
-<li>
-<code>WLE_SE</code>: Conditional ability SE at Warm’s
-<code>WLE</code> in <code>fit$person</code>.</li>
-</ul>
-</li>
-<li>
-<strong>GMFRM identification in plain terms:</strong>
-<ul>
-<li>Select <code>model = "GPCM"</code> (displayed as <code>GMFRM</code>)
-and name the facet(s) whose elements vary in discrimination via
-<code>slope_facet</code>. By default under <code>MML</code>
-(<code>gpcm_mml_identification = "free_population"</code>), slopes
-within a family are constrained to have <strong>geometric mean
-1</strong> (their log-slopes sum to 0) so the ability mean and SD can be
-estimated freely on a well-defined logit unit.</li>
-</ul>
-</li>
-<li>
-<strong>Formatting tables and showing plot notes:</strong>
-<ul>
-<li>Pass fitted models (<code>component = "facets"</code>,
-<code>"persons"</code>, <code>"steps"</code>, <code>"population"</code>,
-<code>"fit"</code>), <code>diagnose_mfrm(fit)</code>,
-<code>estimate_bias(fit)</code>, or <code>analyze_dff(...)</code>
-directly to <code><a href="../reference/format_mfrm_table.html">format_mfrm_table()</a></code>.</li>
-<li>Figures omit titles, subtitles and captions by default. With
-<code>p &lt;- plot(fit, type = "wright")</code>, use
-<code>p + ggplot2::labs(title = "Writing assessment", caption = "First session")</code>
-to add your own text. For a workflow, set <code>draw = FALSE</code>
-before editing.</li>
-<li>In <code>plot(fit, type = "category_curves")</code>, colour, shape
-and line type identify the same category. Add
-<code>ggplot2::labs(colour = "Score", shape = "Score", linetype = "Score")</code>
-to rename the shared legend without changing the plotted values. Use
-<code>NULL</code> for all three titles to keep the keys alone.</li>
-<li>A person with a finite ability and Fair(M) can have unavailable
-Infit. The <code>"persons"</code> plot marks this separately. The
-<code>"qc"</code> person panel uses ability and Outfit, so it can still
-display that person.</li>
-<li>In a diagnosed workflow, <code>plot(wf, type = "raters")</code>
-shows Infit and the workflow’s diagnostic flags. With
-<code>plot(wf, type = "raters", fit_statistic = "both", draw = FALSE)</code>,
-inspect Infit and Outfit separately. If a rater has Outfit but no Infit,
-that rater can still appear in the Outfit panel. The rater table keeps
-its original Infit-based assessment. Use
-<code>fit_method = "both"</code> on MML fits to compare methods instead
-of displaying screening bands.</li>
-<li>Read the diagnostic notes with <code>attr(p, "mfrm_notes")</code>.
-To include them in the figure, use <code>show_notes = TRUE</code> in
-<code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code>. They appear as a caption on a static plot or below
-an interactive widget.</li>
-</ul>
-</li>
-</ul>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

@@ -14,7 +14,8 @@
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Plot End-to-End Many-Facet Measurement, Generalizability, and Rater Diagnostics — plot.tidymfrm">
+<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><link href="../extra.css" rel="stylesheet">
+<meta property="og:title" content="Plot End-to-End Many-Facet Measurement, Generalizability, and Rater Diagnostics — plot.tidymfrm">
 <meta name="description" content="Produces clean, publication-ready, color-vision-safe ggplot2 figures from a
 mfrm_analysis() workflow object. Every multi-group aesthetic pairs colour
 (&quot;okabe_ito&quot;, &quot;viridis&quot;, or &quot;monochrome&quot;) with distinct point shape
@@ -33,11 +34,11 @@ Interpretation notes remain available in attr(p, &quot;mfrm_notes&quot;).">
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top bg-dark" data-bs-theme="dark" aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -46,20 +47,24 @@ Interpretation notes remain available in attr(p, &quot;mfrm_notes&quot;).">
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
-<li class="active nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
+<li class="nav-item"><a class="nav-link" href="../articles/get-started.html">Get Started</a></li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Analysis guides</h6></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Fast Many-Facet Measurement and Scoring with mfrmr</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability (G-Study) and Decision (D-Study) Planning</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">From FACETS output to a first rating assessment in R</a></li>
-    <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">When can ratings identify a discrimination slope?</a></li>
-    <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Compare GMFRM probability surfaces</a></li>
-    <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Double scoring: agreement before rater inference</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-guides">
+<li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
+    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
+    <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Category Probability Surfaces</a></li>
+    <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
   </ul>
 </li>
+<li class="nav-item"><a class="nav-link" href="../articles/visual-gallery.html">Gallery</a></li>
+<li class="active nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul>
 <ul class="navbar-nav">
@@ -76,7 +81,7 @@ Interpretation notes remain available in attr(p, &quot;mfrm_notes&quot;).">
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Plot End-to-End Many-Facet Measurement, Generalizability, and Rater Diagnostics</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/826a40ec25e6133333863fe3fda19e8a477c3333/R/workflow-plots.R" class="external-link"><code>R/workflow-plots.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/7104f719592d115bc33f86a2175515802ad75ee1/R/workflow-plots.R" class="external-link"><code>R/workflow-plots.R</code></a></small>
       <div class="d-none name"><code>plot.tidymfrm.Rd</code></div>
     </div>
 

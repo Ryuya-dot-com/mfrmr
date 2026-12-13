@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>Generalizability (G-Study) and Decision (D-Study) Planning • mfrmr</title>
+<title>Generalizability and Decision Studies for Rating Designs • mfrmr</title>
 <!-- favicons --><link rel="icon" type="image/png" sizes="96x96" href="../favicon-96x96.png">
 <link rel="icon" type="”image/svg+xml”" href="../favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
@@ -14,17 +14,21 @@
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Generalizability (G-Study) and Decision (D-Study) Planning">
+<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><link href="../extra.css" rel="stylesheet">
+<meta property="og:title" content="Generalizability and Decision Studies for Rating Designs">
+<meta name="description" content="Crossed, nested, and multivariate composite variance components (urGENOVA Henderson Method 1) and D-study G and Phi dependability projections.">
+<meta property="og:description" content="Crossed, nested, and multivariate composite variance components (urGENOVA Henderson Method 1) and D-study G and Phi dependability projections.">
+<meta property="og:image" content="https://ryuya-dot-com.github.io/mfrmr/logo.png">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top bg-dark" data-bs-theme="dark" aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -33,20 +37,24 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
-<li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
+<li class="nav-item"><a class="nav-link" href="../articles/get-started.html">Get Started</a></li>
 <li class="active nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Analysis guides</h6></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Fast Many-Facet Measurement and Scoring with mfrmr</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability (G-Study) and Decision (D-Study) Planning</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">From FACETS output to a first rating assessment in R</a></li>
-    <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">When can ratings identify a discrimination slope?</a></li>
-    <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Compare GMFRM probability surfaces</a></li>
-    <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Double scoring: agreement before rater inference</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-guides">
+<li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
+    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
+    <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Category Probability Surfaces</a></li>
+    <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
   </ul>
 </li>
+<li class="nav-item"><a class="nav-link" href="../articles/visual-gallery.html">Gallery</a></li>
+<li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul>
 <ul class="navbar-nav">
@@ -66,37 +74,38 @@
 
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
-      <img src="../logo.png" class="logo" alt=""><h1>Generalizability (G-Study) and Decision (D-Study) Planning</h1>
+      <img src="../logo.png" class="logo" alt=""><h1>Generalizability and Decision Studies for Rating Designs</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/826a40ec25e6133333863fe3fda19e8a477c3333/vignettes/mfrmr-gtheory.Rmd" class="external-link"><code>vignettes/mfrmr-gtheory.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/7104f719592d115bc33f86a2175515802ad75ee1/vignettes/mfrmr-gtheory.Rmd" class="external-link"><code>vignettes/mfrmr-gtheory.Rmd</code></a></small>
       <div class="d-none name"><code>mfrmr-gtheory.Rmd</code></div>
     </div>
 
     
     
 <div class="section level2">
-<h2 id="crossed-observed-score-generalizability-and-decision-studies">1. Crossed Observed-Score Generalizability and Decision Studies<a class="anchor" aria-label="anchor" href="#crossed-observed-score-generalizability-and-decision-studies"></a>
+<h2 id="crossed-g-study-variance-components-and-d-study-allocations">Crossed G-study variance components and D-study allocations<a class="anchor" aria-label="anchor" href="#crossed-g-study-variance-components-and-d-study-allocations"></a>
 </h2>
-<p>Suppose an assessment team can afford eight ratings per person. Would
-two raters using four criteria or four raters using two criteria give
-more precise scores? A G-Study estimates how observed-score variation is
-distributed across persons, raters, criteria and their interactions. A
-D-Study uses those estimated components to project precision under
-candidate rating plans; no latent-trait MFRM fit is required.</p>
-<p>First decide what the score is for. Use
+<p>Suppose an assessment program budgets eight ratings per examinee and
+wants to compare two raters scoring four rubric criteria against four
+raters scoring two criteria. An observed-score G-Study decomposes raw
+score variation across persons, raters, criteria, and their
+interactions; a D-Study uses those estimated variance components to
+project measurement precision across candidate allocations without
+fitting a latent-trait Rasch model.</p>
+<p>Match the coefficient to the intended score use:
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>G</mi><annotation encoding="application/x-tex">G</annotation></semantics></math>
-for relative decisions, such as ranking persons, and
+evaluates relative ordering among examinees, whereas
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Φ</mi><annotation encoding="application/x-tex">\Phi</annotation></semantics></math>
-for absolute decisions against a fixed standard. Systematic rater or
-criterion differences enter absolute error even when they do not change
-relative ordering. Neither coefficient is a probability that an
-individual pass/fail decision is correct.</p>
-<p>The bundled <code>example_core</code> contains 1-to-4 ratings. For
-this illustration we treat both raters and criteria as random samples
-from the intended assessment universe. This assumption matters: deleting
-fixed, substantively required rubric criteria changes what is assessed
-and is not justified by this D-Study.</p>
+evaluates absolute decisions against a fixed standard on the score
+scale. Systematic rater or criterion shifts enter absolute error even
+when they preserve rank order. Neither coefficient gives the probability
+that an individual pass/fail classification is accurate.</p>
+<p>The bundled <code>example_core</code> dataset contains 1–4 analytic
+ratings. Below, both raters and criteria are treated as random draws
+from an exchangeable assessment universe. Deleting substantively
+required rubric dimensions changes the measured construct and is not
+justified by a D-Study projection alone.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/Ryuya-dot-com/mfrmr" class="external-link">mfrmr</a></span><span class="op">)</span></span>
 <span></span>
@@ -111,7 +120,7 @@ and is not justified by this D-Study.</p>
 <span>  d_study_grid <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/expand.grid.html" class="external-link">expand.grid</a></span><span class="op">(</span>Rater <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">2</span>, <span class="fl">3</span>, <span class="fl">4</span><span class="op">)</span>, Criterion <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">2</span>, <span class="fl">3</span>, <span class="fl">4</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">gt</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 768 ratings, 48 persons | 1.8500 s]</span></span>
+<span><span class="co">#&gt; Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 768 ratings, 48 persons | 1.7530 s]</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Variance Components:</span></span>
 <span><span class="co">#&gt;                 Component Estimate     SE RawEstimate PercentVariance</span></span>
@@ -195,52 +204,54 @@ and is not justified by this D-Study.</p>
 <span><span class="co">#&gt; 10     2         4                     8 0.8042792 0.7684059 0.3206669</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">gt</span>, type <span class="op">=</span> <span class="st">"dstudy"</span>, palette <span class="op">=</span> <span class="st">"okabe_ito"</span><span class="op">)</span></span></code></pre></div>
 <p><img src="mfrmr-gtheory_files/figure-html/unnamed-chunk-2-1.png" class="r-plt" alt="" width="624"></p>
-<p>Read the equal-budget rows together: the larger relevant coefficient
-and the smaller corresponding SEM indicate greater projected precision.
-<code>AbsSEM</code> is on the original score scale, whereas
+</div>
+<div class="section level2">
+<h2 id="equal-workload-comparisons-and-satterthwaite-interval-guards">Equal-workload comparisons and Satterthwaite interval guards<a class="anchor" aria-label="anchor" href="#equal-workload-comparisons-and-satterthwaite-interval-guards"></a>
+</h2>
+<p>Compare equal-budget rows by reading the relevant dependability
+coefficient alongside its standard error of measurement
+(<code>AbsSEM</code>, reported in original rubric units, whereas
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>G</mi><annotation encoding="application/x-tex">G</annotation></semantics></math>
 and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Φ</mi><annotation encoding="application/x-tex">\Phi</annotation></semantics></math>
-are variance ratios. These rows answer the allocation question only
-under the same universe and scoring conditions as the G-Study. Costs,
-content coverage and feasible assignments can still rule out the
-statistically more precise plan.</p>
-<p>For these data, four raters with two criteria give
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Φ</mi><mo>=</mo><mn>0.777</mn></mrow><annotation encoding="application/x-tex">\Phi =
-0.777</annotation></semantics></math>, compared with 0.768 for two
-raters with four criteria. Thus the former has a slightly higher point
-projection for absolute decisions. Both are below 0.80, an illustrative
-planning target rather than a universal acceptability threshold. The
-difference is too small to establish a preferred design from these point
-estimates alone.</p>
+are dimensionless variance ratios). Projections assume the same universe
+and scoring conditions as the source G-Study; staffing constraints,
+rubric coverage, and operational feasibility remain separate
+requirements.</p>
+<p>On <code>example_core</code>, four raters with two criteria yield
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Φ</mi><mo>=</mo><mn>0.777</mn></mrow><annotation encoding="application/x-tex">\Phi = 0.777</annotation></semantics></math>,
+compared with 0.768 for two raters with four criteria. Both point
+projections lie below <code>0.80</code> (an illustrative planning
+benchmark rather than a universal cutoff), and the gap between them is
+too small to establish superiority from point estimates alone.</p>
 <p>Inspect <code>gt$variance_components</code> and
-<code>confint(gt)</code> before relying on small differences. Negative
-raw component estimates remain visible in <code>RawEstimate</code> and
-are truncated to zero in the default projections. The reported intervals
-use a Gaussian plug-in covariance and Satterthwaite or delta
-approximations; they do not provide exact small-sample coverage. In this
-example, <code>Person:Criterion</code> has an estimate much smaller than
-its SE. Its Satterthwaite degrees of freedom are below 1, so the
-approximate interval is withheld with status
-<code>unstable_satterthwaite_df</code>. This reporting guard avoids
-presenting an extremely large, unstable upper bound as informative
-uncertainty. It does not establish coverage for the remaining
-components. An unavailable interval is <code>NA</code>, not zero
-uncertainty. <code><a href="../reference/mfrm_d_study.html">mfrm_d_study()</a></code> reports point projections, so
-this table alone does not establish that one plan is reliably superior.
-See <code><a href="../reference/mfrm_g_study.html">?mfrm_g_study</a></code> for assumptions and
-<code><a href="../reference/mfrm_d_study.html">?mfrm_d_study</a></code> for the output definitions.</p>
+<code>confint(gt)</code> before acting on small projected differences.
+Negative raw Henderson estimates remain visible in
+<code>RawEstimate</code> and are truncated to zero in default
+projections. Component intervals use a Gaussian plug-in covariance with
+Satterthwaite or delta approximations and do not guarantee exact
+finite-sample coverage. Here <code>Person:Criterion</code> is much
+smaller than its standard error, yielding Satterthwaite degrees of
+freedom below <code>1</code>; <code>confint(gt)</code> withholds the
+interval with status <code>unstable_satterthwaite_df</code> rather than
+printing an unstable upper bound. An <code>NA</code> endpoint marks an
+unavailable interval, not zero uncertainty. See
+<code><a href="../reference/mfrm_g_study.html">?mfrm_g_study</a></code> and <code><a href="../reference/mfrm_d_study.html">?mfrm_d_study</a></code> for full
+estimator and output definitions.</p>
 </div>
 <div class="section level2">
-<h2 id="nested-designs-and-multivariate-composite-weights">2. Nested Designs and Multivariate Composite Weights<a class="anchor" aria-label="anchor" href="#nested-designs-and-multivariate-composite-weights"></a>
+<h2 id="nested-rater-panels-and-weighted-multivariate-composites">Nested rater panels and weighted multivariate composites<a class="anchor" aria-label="anchor" href="#nested-rater-panels-and-weighted-multivariate-composites"></a>
 </h2>
-<p>The next example answers a different question: how dependable is a
-prespecified 60% Content / 40% Organization composite when each task has
-its own rater panel? Declaring <code>Rater</code> nested within
-<code>Task</code> represents that assignment; treating the panels as
-crossed would describe a different design. The component covariances
-matter because the two subscores come from the same ratings. Specify the
-weights from the assessment purpose before inspecting reliability:</p>
+<p>When each task is scored by its own dedicated rater pool,
+<code>Rater</code> is nested within <code>Task</code>
+(<code>nesting = c(Rater = "Task")</code>). Treating nested panels as
+crossed misstates the error structure. When an assessment reports a
+weighted composite across multiple analytic dimensions—such as
+<code>60% Content</code> and
+<code>40% Organization</code>—cross-dimension covariances within each
+variance component enter the composite error because both subscores come
+from the same rating event. Declare the composite weights from the
+scoring specification before examining reliability:</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">nested_ratings</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_gtheory_nested"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">nested_ratings</span>, <span class="fl">4</span><span class="op">)</span></span>
@@ -260,7 +271,7 @@ weights from the assessment purpose before inspecting reliability:</p>
 <span>  method <span class="op">=</span> <span class="st">"urgenova"</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">gt_nested</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 540 ratings, 30 persons | 0.2760 s]</span></span>
+<span><span class="co">#&gt; Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 540 ratings, 30 persons | 0.2830 s]</span></span>
 <span><span class="co">#&gt;   Nesting: Rater : Task </span></span>
 <span><span class="co">#&gt;   Composite Scores: Content (w=0.60), Organization (w=0.40) </span></span>
 <span><span class="co">#&gt; </span></span>
@@ -288,18 +299,19 @@ weights from the assessment purpose before inspecting reliability:</p>
 <span><span class="co">#&gt; attr(,"status")</span></span>
 <span><span class="co">#&gt;                         G                       Phi </span></span>
 <span><span class="co">#&gt; "approximate_logit_delta" "approximate_logit_delta"</span></span></code></pre></div>
-<p>Explicit composite weights retain their scale: <code>c(1, 1)</code>
-defines a sum and <code>c(.5, .5)</code> an average. Multiplying all
-weights by two doubles SEM and quadruples variance components without
-changing G or Phi. Omitted weights define an equal-weight average.</p>
-<p>The composite summary answers the question for the stated weights,
-while <code>gt_nested$univariate</code> describes the separate
-subscores. A dependable composite does not establish that either
-subscore supports individual reporting. When planning further ratings
-with <code>mfrm_d_study(gt_nested, design_grid = ...)</code>, a
-<code>Rater</code> count is per task, not the total number across tasks.
-The nested design, score definitions and intended populations must
-remain appropriate for the proposed assessment.</p>
+<p>Explicit composite weights preserve their scale: <code>c(1, 1)</code>
+defines a sum, whereas <code>c(0.5, 0.5)</code> defines an average.
+Multiplying all weights by <code>2</code> doubles <code>SEM</code> and
+quadruples variance components while leaving <code>G</code> and
+<code>Phi</code> invariant. Omitting <code>weights</code> defaults to an
+equal-weight mean.</p>
+<p>The composite table evaluates precision for the weighted total,
+whereas <code>gt_nested$univariate</code> evaluates each subscore
+separately. High composite dependability does not imply that individual
+subscores are precise enough for standalone reporting. When sampling
+covariance matrices are singular or non-positive-definite,
+<code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> records the reason in its status column and
+withholds affected limits.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

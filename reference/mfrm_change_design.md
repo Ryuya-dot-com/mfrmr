@@ -140,10 +140,14 @@ mfrm_change_estimates(fit, plan, tolerance = .30, p_adjust = "holm")
 #> 1 Pointwise (unadjusted)           -0.3            0.3     hold
 #> 2 Pointwise (unadjusted)           -0.3            0.3     hold
 #> 3 Pointwise (unadjusted)           -0.3            0.3     hold
-#>                DecisionReason
-#> 1 overlaps_tolerance_boundary
-#> 2 overlaps_tolerance_boundary
-#> 3 overlaps_tolerance_boundary
+#>                DecisionReason    Interpretation
+#> 1 overlaps_tolerance_boundary Spans both limits
+#> 2 overlaps_tolerance_boundary Spans both limits
+#> 3 overlaps_tolerance_boundary Spans both limits
+#>                                                  NextCheck
+#> 1 Check interval width and the cost of additional ratings.
+#> 2 Check interval width and the cost of additional ratings.
+#> 3 Check interval width and the cost of additional ratings.
 #>                                                                       Note pAdj
 #> 1 The interval includes values both inside and outside the tolerance band.    1
 #> 2 The interval includes values both inside and outside the tolerance band.    1

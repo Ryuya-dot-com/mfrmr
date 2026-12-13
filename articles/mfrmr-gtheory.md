@@ -1,26 +1,27 @@
-# Generalizability (G-Study) and Decision (D-Study) Planning
+# Generalizability and Decision Studies for Rating Designs
 
-## 1. Crossed Observed-Score Generalizability and Decision Studies
+## Crossed G-study variance components and D-study allocations
 
-Suppose an assessment team can afford eight ratings per person. Would
-two raters using four criteria or four raters using two criteria give
-more precise scores? A G-Study estimates how observed-score variation is
-distributed across persons, raters, criteria and their interactions. A
-D-Study uses those estimated components to project precision under
-candidate rating plans; no latent-trait MFRM fit is required.
+Suppose an assessment program budgets eight ratings per examinee and
+wants to compare two raters scoring four rubric criteria against four
+raters scoring two criteria. An observed-score G-Study decomposes raw
+score variation across persons, raters, criteria, and their
+interactions; a D-Study uses those estimated variance components to
+project measurement precision across candidate allocations without
+fitting a latent-trait Rasch model.
 
-First decide what the score is for. Use $`G`$ for relative decisions,
-such as ranking persons, and $`\Phi`$ for absolute decisions against a
-fixed standard. Systematic rater or criterion differences enter absolute
-error even when they do not change relative ordering. Neither
-coefficient is a probability that an individual pass/fail decision is
-correct.
+Match the coefficient to the intended score use: $`G`$ evaluates
+relative ordering among examinees, whereas $`\Phi`$ evaluates absolute
+decisions against a fixed standard on the score scale. Systematic rater
+or criterion shifts enter absolute error even when they preserve rank
+order. Neither coefficient gives the probability that an individual
+pass/fail classification is accurate.
 
-The bundled `example_core` contains 1-to-4 ratings. For this
-illustration we treat both raters and criteria as random samples from
-the intended assessment universe. This assumption matters: deleting
-fixed, substantively required rubric criteria changes what is assessed
-and is not justified by this D-Study.
+The bundled `example_core` dataset contains 1–4 analytic ratings. Below,
+both raters and criteria are treated as random draws from an
+exchangeable assessment universe. Deleting substantively required rubric
+dimensions changes the measured construct and is not justified by a
+D-Study projection alone.
 
 ``` r
 
@@ -37,7 +38,7 @@ gt <- mfrm_g_study(
   d_study_grid = expand.grid(Rater = c(1, 2, 3, 4), Criterion = c(2, 3, 4))
 )
 print(gt)
-#> Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 768 ratings, 48 persons | 1.8500 s]
+#> Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 768 ratings, 48 persons | 1.7530 s]
 #> 
 #> Variance Components:
 #>                 Component Estimate     SE RawEstimate PercentVariance
@@ -124,50 +125,47 @@ plot(gt, type = "dstudy", palette = "okabe_ito")
 
 ![](mfrmr-gtheory_files/figure-html/unnamed-chunk-2-1.png)
 
-Read the equal-budget rows together: the larger relevant coefficient and
-the smaller corresponding SEM indicate greater projected precision.
-`AbsSEM` is on the original score scale, whereas $`G`$ and $`\Phi`$ are
-variance ratios. These rows answer the allocation question only under
-the same universe and scoring conditions as the G-Study. Costs, content
-coverage and feasible assignments can still rule out the statistically
-more precise plan.
+## Equal-workload comparisons and Satterthwaite interval guards
 
-For these data, four raters with two criteria give $`\Phi =
-0.777`$, compared with 0.768 for two raters with four criteria. Thus the
-former has a slightly higher point projection for absolute decisions.
-Both are below 0.80, an illustrative planning target rather than a
-universal acceptability threshold. The difference is too small to
-establish a preferred design from these point estimates alone.
+Compare equal-budget rows by reading the relevant dependability
+coefficient alongside its standard error of measurement (`AbsSEM`,
+reported in original rubric units, whereas $`G`$ and $`\Phi`$ are
+dimensionless variance ratios). Projections assume the same universe and
+scoring conditions as the source G-Study; staffing constraints, rubric
+coverage, and operational feasibility remain separate requirements.
 
-Inspect `gt$variance_components` and `confint(gt)` before relying on
-small differences. Negative raw component estimates remain visible in
-`RawEstimate` and are truncated to zero in the default projections. The
-reported intervals use a Gaussian plug-in covariance and Satterthwaite
-or delta approximations; they do not provide exact small-sample
-coverage. In this example, `Person:Criterion` has an estimate much
-smaller than its SE. Its Satterthwaite degrees of freedom are below 1,
-so the approximate interval is withheld with status
-`unstable_satterthwaite_df`. This reporting guard avoids presenting an
-extremely large, unstable upper bound as informative uncertainty. It
-does not establish coverage for the remaining components. An unavailable
-interval is `NA`, not zero uncertainty.
-[`mfrm_d_study()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_d_study.md)
-reports point projections, so this table alone does not establish that
-one plan is reliably superior. See
+On `example_core`, four raters with two criteria yield $`\Phi = 0.777`$,
+compared with 0.768 for two raters with four criteria. Both point
+projections lie below `0.80` (an illustrative planning benchmark rather
+than a universal cutoff), and the gap between them is too small to
+establish superiority from point estimates alone.
+
+Inspect `gt$variance_components` and `confint(gt)` before acting on
+small projected differences. Negative raw Henderson estimates remain
+visible in `RawEstimate` and are truncated to zero in default
+projections. Component intervals use a Gaussian plug-in covariance with
+Satterthwaite or delta approximations and do not guarantee exact
+finite-sample coverage. Here `Person:Criterion` is much smaller than its
+standard error, yielding Satterthwaite degrees of freedom below `1`;
+`confint(gt)` withholds the interval with status
+`unstable_satterthwaite_df` rather than printing an unstable upper
+bound. An `NA` endpoint marks an unavailable interval, not zero
+uncertainty. See
 [`?mfrm_g_study`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.md)
-for assumptions and
+and
 [`?mfrm_d_study`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_d_study.md)
-for the output definitions.
+for full estimator and output definitions.
 
-## 2. Nested Designs and Multivariate Composite Weights
+## Nested rater panels and weighted multivariate composites
 
-The next example answers a different question: how dependable is a
-prespecified 60% Content / 40% Organization composite when each task has
-its own rater panel? Declaring `Rater` nested within `Task` represents
-that assignment; treating the panels as crossed would describe a
-different design. The component covariances matter because the two
-subscores come from the same ratings. Specify the weights from the
-assessment purpose before inspecting reliability:
+When each task is scored by its own dedicated rater pool, `Rater` is
+nested within `Task` (`nesting = c(Rater = "Task")`). Treating nested
+panels as crossed misstates the error structure. When an assessment
+reports a weighted composite across multiple analytic dimensions—such as
+`60% Content` and `40% Organization`—cross-dimension covariances within
+each variance component enter the composite error because both subscores
+come from the same rating event. Declare the composite weights from the
+scoring specification before examining reliability:
 
 ``` r
 
@@ -189,7 +187,7 @@ gt_nested <- mfrm_g_study(
   method = "urgenova"
 )
 print(gt_nested)
-#> Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 540 ratings, 30 persons | 0.2760 s]
+#> Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 540 ratings, 30 persons | 0.2830 s]
 #>   Nesting: Rater : Task 
 #>   Composite Scores: Content (w=0.60), Organization (w=0.40) 
 #> 
@@ -219,16 +217,16 @@ confint(gt_nested, component = "coefficients")
 #> "approximate_logit_delta" "approximate_logit_delta"
 ```
 
-Explicit composite weights retain their scale: `c(1, 1)` defines a sum
-and `c(.5, .5)` an average. Multiplying all weights by two doubles SEM
-and quadruples variance components without changing G or Phi. Omitted
-weights define an equal-weight average.
+Explicit composite weights preserve their scale: `c(1, 1)` defines a
+sum, whereas `c(0.5, 0.5)` defines an average. Multiplying all weights
+by `2` doubles `SEM` and quadruples variance components while leaving
+`G` and `Phi` invariant. Omitting `weights` defaults to an equal-weight
+mean.
 
-The composite summary answers the question for the stated weights, while
-`gt_nested$univariate` describes the separate subscores. A dependable
-composite does not establish that either subscore supports individual
-reporting. When planning further ratings with
-`mfrm_d_study(gt_nested, design_grid = ...)`, a `Rater` count is per
-task, not the total number across tasks. The nested design, score
-definitions and intended populations must remain appropriate for the
-proposed assessment.
+The composite table evaluates precision for the weighted total, whereas
+`gt_nested$univariate` evaluates each subscore separately. High
+composite dependability does not imply that individual subscores are
+precise enough for standalone reporting. When sampling covariance
+matrices are singular or non-positive-definite,
+[`confint()`](https://rdrr.io/r/stats/confint.html) records the reason
+in its status column and withholds affected limits.

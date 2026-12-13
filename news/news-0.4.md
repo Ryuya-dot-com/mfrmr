@@ -381,3 +381,32 @@ Released December 12, 2026.
   a change beyond either limit, or an inconclusive result. These
   decisions use individual, unadjusted intervals in saved contrast
   summaries, assessment reports and Excel workbooks.
+
+## mfrmr 0.4.3
+
+Released December 13, 2026.
+
+- A shared essay alone cannot establish a panel difference. Use
+  [`check_mfrm_connectivity()`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.md)
+  with `keep_graph = TRUE` to inspect rater groups through persons and
+  each active facet. Supply `response_id` for performance-level views.
+  The optional RSM and PCM design rank check accounts for fixed
+  abilities, facet levels and group means. Anchors leave observed links
+  unchanged.
+
+- Full CML can now return intervals for identified contrasts in a
+  connected additive rating scale model with confounded locations. This
+  requires a finite conditional solution and verified information
+  including the free common steps. Likelihood boundaries still preclude
+  these intervals. The extension does not cover PCM or interactions.
+
+- [`mfrm_contrasts()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
+  and reports lead with the result for each comparison or counts for
+  larger sets. Read `Interpretation` and `NextCheck` to distinguish an
+  unidentified contrast from a usable interval crossing one or both
+  tolerance limits. Run `example(mfrm_contrasts)` to see both.
+
+- For an unidentified contrast in a converged ordinary JML fit with a
+  flat likelihood and no boundary issue, `print(x, details = TRUE)`
+  shows one arbitrary `NonuniqueValue` with a warning. This value cannot
+  support an estimate, interval or tolerance decision.

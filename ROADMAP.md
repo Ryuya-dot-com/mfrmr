@@ -1,5 +1,53 @@
 # mfrmr roadmap
 
+## Version 0.4.3
+
+### What can the assignment tell us?
+
+**Check each contrast separately.** Two panels can share every essay and
+still have no identifiable difference. The same data can support
+comparisons within each panel. Run `example(mfrm_contrasts)` for a
+worked example.
+
+Inspect [observed
+assignments](https://ryuya-dot-com.github.io/mfrmr/man/check_mfrm_connectivity.Rd)
+before fitting a model. Compare shared persons with shared scripts or
+recordings. Check which criteria the raters share.
+
+Use `design_rank = TRUE` to check the additive RSM or PCM location
+design without retaining a graph. The check accounts for known person
+abilities, fixed facet levels and group means. Fixing one criterion per
+panel can resolve a rank deficit that remains when both fixed criteria
+belong to the same panel. The observed assignments stay the same.
+
+After fitting, inspect [signed
+contrasts](https://ryuya-dot-com.github.io/mfrmr/man/mfrm_contrasts.Rd).
+In eligible ordinary JML fits, `NonuniqueValue` shows one solution when
+different values give the same predictions. The printed warning explains
+why its sign and size cannot be interpreted. Only
+`print(x, details = TRUE)` prints this value in the console summary. The
+estimate, interval and tolerance decision remain withheld for that
+contrast.
+
+For a connected additive rating scale model, full CML can now report
+within-panel contrasts when the panel difference remains unidentified.
+This requires a finite conditional solution and verified covariance
+including the common step parameters. Check each row’s status before
+using an interval. A wide interval can still leave the decision on hold.
+
+Read `Decision` alongside `Interpretation` and `NextCheck`. For a hold,
+the display distinguishes a missing estimate from a usable interval that
+includes a tolerance limit. A fixed difference is labelled separately.
+
+### Next checks
+
+1.  Evaluate interval performance across assignments. Keep conditional
+    likelihood boundaries separate from cases with an unidentified
+    origin.
+2.  Verify the release archive, examples and downstream workflows. Check
+    that they preserve the distinction between an unavailable interval
+    and an inconclusive comparison.
+
 ## Version 0.4.2
 
 Review missing scores and unfilled assignments by facet level with [the

@@ -78,8 +78,8 @@ mfrm_anchor_sensitivity(f, w, facet = "Criterion")
 #> 1 accuracy_content 0.6718659 0.1425505 0.3924720 0.9512597  0.95 provided
 #> 2 accuracy_content 0.6637709 0.1417190 0.3860067 0.9415350  0.95 provided
 #> 3 accuracy_content 0.6637709 0.1417190 0.3860067 0.9415350  0.95 provided
-#>         Change Detail          IntervalScope Note
-#> 1  0.000000000   <NA> Pointwise (unadjusted)     
-#> 2 -0.008094968   <NA> Pointwise (unadjusted)     
-#> 3 -0.008094968   <NA> Pointwise (unadjusted)     
+#>         Change Detail          IntervalScope     Interpretation NextCheck Note
+#> 1  0.000000000   <NA> Pointwise (unadjusted) Interval available               
+#> 2 -0.008094968   <NA> Pointwise (unadjusted) Interval available               
+#> 3 -0.008094968   <NA> Pointwise (unadjusted) Interval available               
 ```

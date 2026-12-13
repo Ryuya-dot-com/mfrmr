@@ -1,0 +1,219 @@
+/* Quarto / marginaleffects.com inspired technical documentation styling for pkgdown
+   Clean single-column reading measure, crisp academic tables, light code blocks, and no decorative vertical bars. */
+
+:root {
+  --mfrm-ink: #1f2937;
+  --mfrm-ink-strong: #0f172a;
+  --mfrm-ink-muted: #475569;
+  --mfrm-border: #e2e8f0;
+  --mfrm-border-strong: #cbd5e1;
+  --mfrm-subtle: #f8fafc;
+  --mfrm-nav: #1e293b;
+  --mfrm-link: #1d4ed8;
+  --mfrm-link-soft: #eff6ff;
+}
+
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--mfrm-ink);
+  background-color: #ffffff;
+  line-height: 1.72;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+code, pre, kbd, samp {
+  font-family: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Navbar */
+.navbar.bg-dark,
+.navbar[data-bs-theme="dark"] {
+  background-color: var(--mfrm-nav) !important;
+  border-bottom: 1px solid #0f172a;
+}
+
+.navbar-brand {
+  font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.navbar .nav-link {
+  font-size: 0.93rem;
+  font-weight: 500;
+  border-radius: 5px;
+  padding: 0.38rem 0.7rem !important;
+}
+
+.navbar .nav-item.active > .nav-link,
+.navbar .nav-link.active {
+  background-color: rgba(255, 255, 255, 0.15);
+  color: #ffffff !important;
+  font-weight: 600;
+}
+
+.dropdown-menu {
+  border: 1px solid var(--mfrm-border);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  font-size: 0.9rem;
+}
+
+.dropdown-header {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--mfrm-ink-muted);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* Single-column reading measure */
+main#main {
+  max-width: 800px;
+}
+
+.page-header {
+  border-bottom: 1px solid var(--mfrm-border);
+  padding-bottom: 0.9rem;
+  margin-bottom: 1.65rem;
+}
+
+h1, .h1 {
+  color: var(--mfrm-ink-strong);
+  font-weight: 700;
+  font-size: 1.9rem;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+main h2, .contents h2 {
+  color: var(--mfrm-ink-strong);
+  font-weight: 700;
+  font-size: 1.38rem;
+  line-height: 1.38;
+  margin-top: 2.5rem;
+  margin-bottom: 0.85rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--mfrm-border);
+}
+
+main h3, .contents h3 {
+  color: var(--mfrm-ink-strong);
+  font-weight: 600;
+  font-size: 1.12rem;
+  line-height: 1.42;
+  margin-top: 1.8rem;
+  margin-bottom: 0.55rem;
+}
+
+/* Inline & block code (Quarto light style) */
+p code, li code, td code, th code {
+  background-color: var(--mfrm-subtle);
+  color: var(--mfrm-ink-strong);
+  border: 1px solid var(--mfrm-border);
+  border-radius: 4px;
+  padding: 0.12em 0.36em;
+  font-size: 0.86em;
+  overflow-wrap: anywhere;
+}
+
+div.sourceCode,
+pre.sourceCode,
+main pre {
+  background-color: var(--mfrm-subtle);
+  border: 1px solid var(--mfrm-border);
+  border-radius: 6px;
+}
+
+div.sourceCode pre {
+  border: 0;
+  margin-bottom: 0;
+}
+
+main pre {
+  padding: 0.85rem 1rem;
+  font-size: 0.84rem;
+  line-height: 1.56;
+}
+
+/* Tables (clean academic / tinytable / Quarto rules) */
+main table,
+.table {
+  width: 100%;
+  margin: 1.2rem 0 1.55rem;
+  border-collapse: collapse;
+  border-top: 1.5px solid var(--mfrm-border-strong);
+  border-bottom: 1.5px solid var(--mfrm-border-strong);
+  font-size: 0.9rem;
+}
+
+main table thead th,
+.table thead th {
+  background-color: var(--mfrm-subtle);
+  color: var(--mfrm-ink-strong);
+  font-weight: 600;
+  border-bottom: 1px solid var(--mfrm-border-strong);
+  padding: 0.55rem 0.75rem;
+}
+
+main table tbody td,
+.table tbody td {
+  padding: 0.52rem 0.75rem;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: top;
+}
+
+main table tbody tr:last-child td,
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Figures & MathML */
+main img,
+.figure img,
+.r-plt img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+math[display="block"] {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 0.35rem 0;
+}
+
+/* Right-hand TOC and blockquotes without vertical left-border stripes */
+#toc .nav-link {
+  border: 0 !important;
+  border-radius: 4px;
+  padding: 0.28rem 0.55rem;
+  font-size: 0.84rem;
+  color: var(--mfrm-ink-muted);
+}
+
+#toc .nav-link.active,
+#toc .nav-link:hover {
+  background-color: var(--mfrm-link-soft);
+  color: var(--mfrm-link);
+  font-weight: 600;
+}
+
+blockquote {
+  border: 1px solid var(--mfrm-border) !important;
+  background-color: var(--mfrm-subtle);
+  border-radius: 6px;
+  padding: 0.85rem 1.05rem;
+  color: var(--mfrm-ink);
+}
+
+@media (max-width: 767.98px) {
+  main table,
+  .contents table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}

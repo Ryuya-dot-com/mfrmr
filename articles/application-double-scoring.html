@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>Double scoring: agreement before rater inference • mfrmr</title>
+<title>Paired-Score Agreement, Response Codes, and Rater Model Requirements • mfrmr</title>
 <!-- favicons --><link rel="icon" type="image/png" sizes="96x96" href="../favicon-96x96.png">
 <link rel="icon" type="”image/svg+xml”" href="../favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
@@ -14,20 +14,21 @@
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Double scoring: agreement before rater inference">
-<meta name="description" content="Use paired scores to find disagreements, then decide whether the available design supports a rater model.">
-<meta property="og:description" content="Use paired scores to find disagreements, then decide whether the available design supports a rater model.">
+<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><link href="../extra.css" rel="stylesheet">
+<meta property="og:title" content="Paired-Score Agreement, Response Codes, and Rater Model Requirements">
+<meta name="description" content="Separate raw response-code agreement from point-score agreement with explicit valid-pair denominators, then verify whether the data identify individual rater severity.">
+<meta property="og:description" content="Separate raw response-code agreement from point-score agreement with explicit valid-pair denominators, then verify whether the data identify individual rater severity.">
 <meta property="og:image" content="https://ryuya-dot-com.github.io/mfrmr/logo.png">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top bg-dark" data-bs-theme="dark" aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,20 +37,24 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
-<li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
+<li class="nav-item"><a class="nav-link" href="../articles/get-started.html">Get Started</a></li>
 <li class="active nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Analysis guides</h6></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Fast Many-Facet Measurement and Scoring with mfrmr</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability (G-Study) and Decision (D-Study) Planning</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">From FACETS output to a first rating assessment in R</a></li>
-    <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">When can ratings identify a discrimination slope?</a></li>
-    <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Compare GMFRM probability surfaces</a></li>
-    <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Double scoring: agreement before rater inference</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-guides">
+<li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
+    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
+    <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Category Probability Surfaces</a></li>
+    <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
   </ul>
 </li>
+<li class="nav-item"><a class="nav-link" href="../articles/visual-gallery.html">Gallery</a></li>
+<li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul>
 <ul class="navbar-nav">
@@ -69,61 +74,63 @@
 
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
-      <img src="../logo.png" class="logo" alt=""><h1>Double scoring: agreement before rater inference</h1>
+      <img src="../logo.png" class="logo" alt=""><h1>Paired-Score Agreement, Response Codes, and Rater Model Requirements</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/826a40ec25e6133333863fe3fda19e8a477c3333/vignettes/articles/application-double-scoring.Rmd" class="external-link"><code>vignettes/articles/application-double-scoring.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/7104f719592d115bc33f86a2175515802ad75ee1/vignettes/articles/application-double-scoring.Rmd" class="external-link"><code>vignettes/articles/application-double-scoring.Rmd</code></a></small>
       <div class="d-none name"><code>application-double-scoring.Rmd</code></div>
     </div>
 
     
     
-<p>A team has an original score and a second score for each selected
-answer. Its first question is <strong>where the two scores
-disagree</strong>. That question can be answered before fitting a
-measurement model. Estimating which individual rater is more severe
-needs additional information about who scored each answer.</p>
-<p>IEA scoring-reliability files are one possible application. The <a href="https://timss2019.org/international-database/downloads/TIMSS-2019-User-Guide-for-the-International-Database-2nd-Ed.pdf" class="external-link">TIMSS
-2019 international database guide, Chapter 2</a> describes original
-scores, second scores and agreement codes. This example uses
-<strong>invented observations only</strong>, with score-code families
-described in that guide. It contains no IEA records, released items or
-copied result tables. It uses base R; mfrmr is useful later if the study
-question and rating design support a model.</p>
+<p>When double-scored responses contain an original score and a second
+score on a subset of scripts, descriptive agreement tables locate
+discrepancies directly without fitting a latent-trait model. Calibrating
+individual rater severities requires additional structural
+identifiers—specifically, unique rater IDs and connected
+cross-assignments across examinees.</p>
+<p>Large-scale international assessment reliability files illustrate
+this distinction. Chapter 2 of the <a href="https://timss2019.org/international-database/downloads/TIMSS-2019-User-Guide-for-the-International-Database-2nd-Ed.pdf" class="external-link">TIMSS
+2019 International Database User Guide</a> documents two-digit
+diagnostic response codes paired with awarded point values. The example
+below uses <strong>synthetic observations only</strong> that follow that
+coding structure; it contains no IEA student records, items, or official
+summary reproductions.</p>
 <div class="section level2">
-<h2 id="keep-score-agreement-and-code-agreement-distinct">Keep score agreement and code agreement distinct<a class="anchor" aria-label="anchor" href="#keep-score-agreement-and-code-agreement-distinct"></a>
+<h2 id="separating-point-agreement-from-diagnostic-response-code-agreement">Separating point agreement from diagnostic response-code
+agreement<a class="anchor" aria-label="anchor" href="#separating-point-agreement-from-diagnostic-response-code-agreement"></a>
 </h2>
-<p>In this coding scheme, <code>10</code> and <code>11</code> both award
-one point but describe different response codes. Codes in
-<code>70:79</code> award zero points. An omitted answer
-(<code>99</code>), an answer not reached (<code>96</code>) and a
-structurally absent observation (<code>NA</code>) remain distinct in the
-input. For <strong>this descriptive comparison</strong>, a pair enters
-the denominator only when both observations map to valid scores. This is
-not an achievement-scoring rule or a reproduction of an official IEA
-summary.</p>
-<details><summary>
-Show R code: make the small example and map scores
-</summary><div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
+<p>In two-digit diagnostic schemes, distinct codes can award the same
+number of points: here codes <code>10</code> and <code>11</code> both
+award <code>1</code> point (representing different correct strategies),
+codes <code>20:29</code> award <code>2</code> points, and codes
+<code>70:79</code> award <code>0</code> points. Omitted responses
+(<code>99</code>), not-reached items (<code>96</code>), and structurally
+unassigned records (<code>NA</code>) remain distinct from zero-point
+responses and are excluded from the valid-pair agreement denominator in
+this descriptive audit:</p>
+<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">paired</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  Answer <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"answer"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">12</span><span class="op">)</span>,</span>
-<span>  Item <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"item_a"</span>, <span class="st">"item_b"</span><span class="op">)</span>, each <span class="op">=</span> <span class="fl">6</span><span class="op">)</span>,</span>
+<span>  Answer       <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"answer"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">12</span><span class="op">)</span>,</span>
+<span>  Item         <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"item_a"</span>, <span class="st">"item_b"</span><span class="op">)</span>, each <span class="op">=</span> <span class="fl">6</span><span class="op">)</span>,</span>
 <span>  OriginalCode <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">10</span>, <span class="fl">10</span>, <span class="fl">70</span>, <span class="fl">20</span>, <span class="fl">99</span>, <span class="cn">NA</span>, <span class="fl">70</span>, <span class="fl">10</span>, <span class="fl">20</span>, <span class="fl">96</span>, <span class="fl">10</span>, <span class="fl">70</span><span class="op">)</span>,</span>
 <span>  SecondCode   <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">10</span>, <span class="fl">11</span>, <span class="fl">10</span>, <span class="fl">20</span>, <span class="fl">10</span>, <span class="fl">70</span>, <span class="fl">79</span>, <span class="fl">70</span>, <span class="fl">20</span>, <span class="fl">10</span>, <span class="fl">99</span>, <span class="fl">70</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot</a></span><span class="op">(</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/duplicated.html" class="external-link">anyDuplicated</a></span><span class="op">(</span><span class="va">paired</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Answer"</span>, <span class="st">"Item"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
-<span><span class="co"># This mapping is for the stated coding scheme, not every IEA study/cycle.</span></span>
 <span><span class="va">score_codes</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">70</span><span class="op">:</span><span class="fl">79</span>, <span class="fl">10</span><span class="op">:</span><span class="fl">19</span>, <span class="fl">20</span><span class="op">:</span><span class="fl">29</span><span class="op">)</span></span>
 <span><span class="va">score_points</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fl">0</span><span class="op">:</span><span class="fl">2</span>, each <span class="op">=</span> <span class="fl">10</span><span class="op">)</span></span>
 <span><span class="va">observed_codes</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">paired</span><span class="op">$</span><span class="va">OriginalCode</span>, <span class="va">paired</span><span class="op">$</span><span class="va">SecondCode</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/all.html" class="external-link">all</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">observed_codes</span><span class="op">)</span> <span class="op">|</span></span>
-<span>              <span class="va">observed_codes</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">score_codes</span>, <span class="fl">96</span>, <span class="fl">99</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/all.html" class="external-link">all</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">observed_codes</span><span class="op">)</span> <span class="op">|</span> <span class="va">observed_codes</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">score_codes</span>, <span class="fl">96</span>, <span class="fl">99</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
 <span><span class="va">paired</span><span class="op">$</span><span class="va">OriginalScore</span> <span class="op">&lt;-</span> <span class="va">score_points</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">paired</span><span class="op">$</span><span class="va">OriginalCode</span>, <span class="va">score_codes</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="va">paired</span><span class="op">$</span><span class="va">SecondScore</span> <span class="op">&lt;-</span> <span class="va">score_points</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">paired</span><span class="op">$</span><span class="va">SecondCode</span>, <span class="va">score_codes</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="va">paired</span><span class="op">$</span><span class="va">ValidPair</span> <span class="op">&lt;-</span> <span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">paired</span><span class="op">$</span><span class="va">OriginalScore</span><span class="op">)</span> <span class="op">&amp;</span> <span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">paired</span><span class="op">$</span><span class="va">SecondScore</span><span class="op">)</span></span></code></pre></div>
-</details><table class="table">
-<caption>Invented paired observations; raw codes are retained.</caption>
+<span><span class="va">paired</span><span class="op">$</span><span class="va">SecondScore</span>   <span class="op">&lt;-</span> <span class="va">score_points</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">paired</span><span class="op">$</span><span class="va">SecondCode</span>, <span class="va">score_codes</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="va">paired</span><span class="op">$</span><span class="va">ValidPair</span>     <span class="op">&lt;-</span> <span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">paired</span><span class="op">$</span><span class="va">OriginalScore</span><span class="op">)</span> <span class="op">&amp;</span> <span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">paired</span><span class="op">$</span><span class="va">SecondScore</span><span class="op">)</span></span>
+<span></span>
+<span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">paired</span>, caption <span class="op">=</span> <span class="st">"Synthetic paired observations retaining diagnostic codes alongside mapped point scores."</span><span class="op">)</span></span></code></pre></div>
+<table class="table">
+<caption>Synthetic paired observations retaining diagnostic codes
+alongside mapped point scores.</caption>
 <colgroup>
 <col width="11%">
 <col width="9%">
@@ -255,27 +262,30 @@ Show R code: make the small example and map scores
 </table>
 </div>
 <div class="section level2">
-<h2 id="report-the-denominator-alongside-agreement">Report the denominator alongside agreement<a class="anchor" aria-label="anchor" href="#report-the-denominator-alongside-agreement"></a>
+<h2 id="explicit-valid-pair-denominators-by-item">Explicit valid-pair denominators by item<a class="anchor" aria-label="anchor" href="#explicit-valid-pair-denominators-by-item"></a>
 </h2>
-<details><summary>
-Show R code: summarize each item
-</summary><div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<p>Always report total pairs, valid scored pairs, and excluded
+missing/off-scale pairs alongside agreement proportions so rates are not
+distorted by hidden denominator changes:</p>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">agreement</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/split.html" class="external-link">split</a></span><span class="op">(</span><span class="va">paired</span>, <span class="va">paired</span><span class="op">$</span><span class="va">Item</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">valid</span> <span class="op">&lt;-</span> <span class="va">x</span><span class="op">[</span><span class="va">x</span><span class="op">$</span><span class="va">ValidPair</span>, , drop <span class="op">=</span> <span class="cn">FALSE</span><span class="op">]</span></span>
 <span>  <span class="va">n</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">valid</span><span class="op">)</span></span>
-<span>  <span class="va">code_equal</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">valid</span><span class="op">$</span><span class="va">OriginalCode</span> <span class="op">==</span> <span class="va">valid</span><span class="op">$</span><span class="va">SecondCode</span><span class="op">)</span></span>
-<span>  <span class="va">score_equal</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">valid</span><span class="op">$</span><span class="va">OriginalScore</span> <span class="op">==</span> <span class="va">valid</span><span class="op">$</span><span class="va">SecondScore</span><span class="op">)</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>    Item <span class="op">=</span> <span class="va">x</span><span class="op">$</span><span class="va">Item</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>, Pairs <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span>, ValidPairs <span class="op">=</span> <span class="va">n</span>,</span>
-<span>    ExcludedPairs <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op">-</span> <span class="va">n</span>,</span>
-<span>    CodeAgreement <span class="op">=</span> <span class="kw">if</span> <span class="op">(</span><span class="va">n</span> <span class="op">&gt;</span> <span class="fl">0</span><span class="op">)</span> <span class="va">code_equal</span> <span class="op">/</span> <span class="va">n</span> <span class="kw">else</span> <span class="cn">NA_real_</span>,</span>
-<span>    ScoreAgreement <span class="op">=</span> <span class="kw">if</span> <span class="op">(</span><span class="va">n</span> <span class="op">&gt;</span> <span class="fl">0</span><span class="op">)</span> <span class="va">score_equal</span> <span class="op">/</span> <span class="va">n</span> <span class="kw">else</span> <span class="cn">NA_real_</span>,</span>
-<span>    SecondHigher <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">valid</span><span class="op">$</span><span class="va">SecondScore</span> <span class="op">&gt;</span> <span class="va">valid</span><span class="op">$</span><span class="va">OriginalScore</span><span class="op">)</span>,</span>
-<span>    SecondLower <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">valid</span><span class="op">$</span><span class="va">SecondScore</span> <span class="op">&lt;</span> <span class="va">valid</span><span class="op">$</span><span class="va">OriginalScore</span><span class="op">)</span></span>
+<span>    Item           <span class="op">=</span> <span class="va">x</span><span class="op">$</span><span class="va">Item</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>,</span>
+<span>    Pairs          <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span>,</span>
+<span>    ValidPairs     <span class="op">=</span> <span class="va">n</span>,</span>
+<span>    ExcludedPairs  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op">-</span> <span class="va">n</span>,</span>
+<span>    CodeAgreement  <span class="op">=</span> <span class="kw">if</span> <span class="op">(</span><span class="va">n</span> <span class="op">&gt;</span> <span class="fl">0</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">valid</span><span class="op">$</span><span class="va">OriginalCode</span> <span class="op">==</span> <span class="va">valid</span><span class="op">$</span><span class="va">SecondCode</span><span class="op">)</span> <span class="op">/</span> <span class="va">n</span> <span class="kw">else</span> <span class="cn">NA_real_</span>,</span>
+<span>    ScoreAgreement <span class="op">=</span> <span class="kw">if</span> <span class="op">(</span><span class="va">n</span> <span class="op">&gt;</span> <span class="fl">0</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">valid</span><span class="op">$</span><span class="va">OriginalScore</span> <span class="op">==</span> <span class="va">valid</span><span class="op">$</span><span class="va">SecondScore</span><span class="op">)</span> <span class="op">/</span> <span class="va">n</span> <span class="kw">else</span> <span class="cn">NA_real_</span>,</span>
+<span>    SecondHigher   <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">valid</span><span class="op">$</span><span class="va">SecondScore</span> <span class="op">&gt;</span> <span class="va">valid</span><span class="op">$</span><span class="va">OriginalScore</span><span class="op">)</span>,</span>
+<span>    SecondLower    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">valid</span><span class="op">$</span><span class="va">SecondScore</span> <span class="op">&lt;</span> <span class="va">valid</span><span class="op">$</span><span class="va">OriginalScore</span><span class="op">)</span></span>
 <span>  <span class="op">)</span></span>
 <span><span class="op">}</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">agreement</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="cn">NULL</span></span></code></pre></div>
-</details><table class="table">
+<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">agreement</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="cn">NULL</span></span>
+<span></span>
+<span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">agreement</span>, digits <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></code></pre></div>
+<table class="table">
 <colgroup>
 <col width="7%">
 <col width="6%">
@@ -319,83 +329,76 @@ Show R code: summarize each item
 </tr>
 </tbody>
 </table>
-<p>Both items have four valid pairs out of six. Three of the four pairs
-agree in points, while two agree in the full response code. One
-disagreement increases the second score in item A; one decreases it in
-item B. Inspect those answers and the scoring instructions before
-attributing the differences to a rater.</p>
-<p>The original score is a comparison, not an independently established
-correct answer. High agreement can coexist with shared scoring errors.
-When combining items, an unweighted mean of item agreement and agreement
-pooled over all pairs answer different questions if the denominators
-differ.</p>
+<p>Each item retains <code>4</code> valid pairs out of <code>6</code>
+records. Point-level agreement is <code>0.75</code> (<code>3/4</code>)
+on both items, whereas exact diagnostic-code agreement is
+<code>0.50</code> (<code>2/4</code>) because <code>10</code> vs
+<code>11</code> on <code>item_a</code> and <code>70</code> vs
+<code>79</code> on <code>item_b</code> award identical points under
+different diagnostic codes. Inspect discrepant scripts and rubric rules
+directly before attributing disagreements to individual raters; note
+also that the original score is a baseline operational rating rather
+than an external gold standard
+(<code>interrater_agreement(..., reference = ...)</code> addresses
+comparisons against an independent expert key).</p>
 </div>
 <div class="section level2">
-<h2 id="decide-whether-a-rater-model-answers-the-next-question">Decide whether a rater model answers the next question<a class="anchor" aria-label="anchor" href="#decide-whether-a-rater-model-answers-the-next-question"></a>
+<h2 id="design-requirements-for-rater-severity-and-generalizability-models">Design requirements for rater severity and generalizability
+models<a class="anchor" aria-label="anchor" href="#design-requirements-for-rater-severity-and-generalizability-models"></a>
 </h2>
+<p>Before moving from descriptive agreement to a measurement or
+variance-component model in <code>mfrmr</code>, verify that the dataset
+contains the identifiers required by the target estimand:</p>
 <table class="table">
 <colgroup>
 <col width="50%">
 <col width="50%">
 </colgroup>
 <thead><tr class="header">
-<th>Question</th>
-<th>Information needed</th>
+<th>Target question</th>
+<th>Minimum design and identifier requirements</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
-<td>Which answers or score categories need review?</td>
-<td>Paired scores, their raw codes and explicit
-missingness/denominators. The table above is sufficient for a
-descriptive starting point.</td>
+<td>Which items or diagnostic categories show frequent scoring
+discrepancies?</td>
+<td>Paired scores, raw diagnostic codes, and explicit missing-data
+denominators (<code><a href="../reference/interrater_agreement.html">interrater_agreement()</a></code> or the item table
+above).</td>
 </tr>
 <tr class="even">
-<td>Is original scoring systematically different from second
-scoring?</td>
-<td>A defined scoring-role contrast, assignment information and
-treatment of the shared answer being scored twice. Roles are not
-individual identities.</td>
+<td>Does second scoring differ systematically from original scoring as
+an operational role?</td>
+<td>Role indicators (<code>Original</code> vs <code>Second</code>),
+assignment records, and dependence handling for two ratings of the same
+script. Role contrasts do not identify individual judges.</td>
 </tr>
 <tr class="odd">
-<td>Which individual rater has higher severity?</td>
-<td>Actual rater IDs, enough linked assignments, supported categories
-and an identifiable measurement specification.</td>
+<td>Which individual raters are stricter or exhibit local criterion
+bias?</td>
+<td>Persistent individual rater IDs, connected overlap across examinees
+and criteria (<code><a href="../reference/check_mfrm_connectivity.html">check_mfrm_connectivity()</a></code>), supported score
+categories, and an identifiable <code><a href="../reference/fit_mfrm.html">fit_mfrm()</a></code>
+specification.</td>
 </tr>
 <tr class="even">
-<td>What would happen with a different number of raters?</td>
-<td>A justified generalization universe and an appropriate G-Study
-design; paired agreement alone does not identify that projection.</td>
+<td>How many raters or tasks are needed to reach a target dependability
+(<code>G</code> or <code>Phi</code>)?</td>
+<td>Individual rater/task identifiers and an assignment structure that
+identifies variance components under the intended generalization
+universe (<code><a href="../reference/mfrm_g_study.html">mfrm_g_study()</a></code>).</td>
 </tr>
 </tbody>
 </table>
-<p>The inspected TIMSS 2019 Grade 4 public schema and Japanese ASR file
-do not contain individual scorer IDs. <code>IDGRADER</code> identifies
-the grade, not the grader. Labelling every original score as one person
-and every second score as another would therefore change the meaning of
-the data. The files may still inform agreement analysis and realistic
-exposure patterns.</p>
-<p>For a design with actual rater identities, continue with the <a href="mfrmr-assessment.html">assessment guide</a>. Different maximum
-item scores and dependence between repeated scores require their own
-model decisions. No model fit or rater-severity result is claimed for
-the invented table above.</p>
-</div>
-<div class="section level2">
-<h2 id="apply-the-idea-to-an-external-file">Apply the idea to an external file<a class="anchor" aria-label="anchor" href="#apply-the-idea-to-an-external-file"></a>
-</h2>
-<p>Obtain data and the matching codebook from the <a href="https://timss2019.org/international-database/" class="external-link">official TIMSS 2019
-database</a>. Check the <a href="https://timssandpirls.bc.edu/Copyright/index.html" class="external-link">IEA usage
-terms</a> before use or sharing. Keep downloaded data outside a
-published repository. Prepare the same paired-score columns locally,
-retaining the original codes, item-specific score ranges, IDs and
-reasons for exclusion. Confirm the coding scheme for that study and
-cycle before adapting the mapping above.</p>
-<p>To reproduce an official statistic, also match its item selection,
-handling of omissions, weighting and aggregation. The <a href="https://timssandpirls.bc.edu/timss2019/methods/pdf/T19_MP_Ch10-AppA-within-country-scoring-reliability.pdf" class="external-link">TIMSS
-2019 within-country reliability appendix</a> is a reference for the
-reporting definition. Survey inference from a double-scored subset
-additionally needs its sampling/selection justification. An analysis of
-official plausible values is a separate task; it need not be added to
-this agreement workflow.</p>
+<p>In public TIMSS 2019 Grade 4 reliability schemas (including the
+Japanese <code>ASR</code> file), individual scorer IDs are not
+released—the variable <code>IDGRADER</code> records the student’s
+<em>grade level</em>, not the human grader. Treating the
+<code>Original</code> and <code>Second</code> columns as two single
+pseudo-raters across an entire national sample would misrepresent scores
+produced by many rotating examiners. When true individual rater IDs and
+linked assignments are available, proceed to <a href="get-started.html">Get Started</a> and <a href="mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and
+Model Selection</a>.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

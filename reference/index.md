@@ -99,8 +99,11 @@
   : Summarize Rating Design Structure, Sparsity, Overlap, and Missing
   Codes
 - [`check_mfrm_connectivity()`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.md)
-  : Audit Multi-Facet Rating Graph Connectivity and Category Support in
-  C++
+  [`print(`*`<mfrm_connectivity>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.md)
+  [`summary(`*`<mfrm_connectivity>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.md)
+  [`print(`*`<summary.mfrm_connectivity>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.md)
+  [`plot(`*`<mfrm_connectivity>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.md)
+  : Check Rating Assignments, Design Rank and Category Support
 - [`make_anchor_table()`](https://ryuya-dot-com.github.io/mfrmr/reference/make_anchor_table.md)
   : Extract Direct Calibration Anchor Tables from a Fitted Model
 - [`mfrm_anchor_sensitivity()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_anchor_sensitivity.md)

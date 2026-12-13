@@ -510,15 +510,24 @@ the model code is `"GPCM"`.
 `Converged` reports the optimizer stopping condition. Separately,
 `summary$InferenceReady` and `readiness$reason_codes` report failed
 connectivity, convergence, finite-parameter, or positive-definite
-information checks. On a five-category rubric, specify
-`rating_min = 1, rating_max = 5` even if a rater never uses 5. Common
-thresholds draw on all raters. With free rater-specific thresholds, the
-missing endpoint can put the fit on a likelihood boundary. Likewise, if
-every score on one criterion is 4, the data cannot calibrate its own
-unrestricted threshold ladder. Inspect `fit$steps` and
-`fit$readiness$reason_codes`. Use `category_support` for limits imposed
-by the rubric. To inspect observed ranges and within-level variation,
-see
+information checks. If the graph is connected but the fitted location
+check finds a rank deficit, the printed result explains the affected
+comparisons. For MML, some comparisons depend on population assumptions.
+For JML and CML, some effects cannot be separated under the fitted
+model. This check uses the fitted model's constraints and can differ
+from the pre-fit assignment check in
+[`check_mfrm_connectivity`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.md).
+For a connected graph with such a finding and a recognized active rater
+facet, `summary(fit)$rater_links` describes groups of raters linked by
+persons or by each other active facet separately. On a five-category
+rubric, specify `rating_min = 1, rating_max = 5` even if a rater never
+uses 5. Common thresholds draw on all raters. With free rater-specific
+thresholds, the missing endpoint can put the fit on a likelihood
+boundary. Likewise, if every score on one criterion is 4, the data
+cannot calibrate its own unrestricted threshold ladder. Inspect
+`fit$steps` and `fit$readiness$reason_codes`. Use `category_support` for
+limits imposed by the rubric. To inspect observed ranges and
+within-level variation, see
 [`describe_mfrm_data`](https://ryuya-dot-com.github.io/mfrmr/reference/describe_mfrm_data.md).
 For unified RSM and PCM MML, the population location terms must be
 identifiable together with the constrained facet effects. A

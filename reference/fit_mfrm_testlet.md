@@ -349,6 +349,10 @@ mfrm_contrasts(fit_t, list(r1_vs_r2 = c(R01 = 1, R02 = -1)), facet = "Rater")$es
 #> 1                 0            48              NA                          NA
 #>                                             LinkBasis          IntervalScope
 #> 1 testlet population model and observed rating design Pointwise (unadjusted)
+#>       Interpretation
+#> 1 Interval available
+#>                                                                                                       NextCheck
+#> 1 Check sensitivity to the population assumptions. Shared performances unverified. Check task and response IDs.
 #>   Note
 #> 1     
 ```
