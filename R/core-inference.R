@@ -252,7 +252,7 @@
   (out + t(out)) / 2
 }
 
-.mfrm_conditional_location_rank <- function(fit) {
+.mfrm_conditional_location_rank <- function(fit, return_basis = FALSE) {
   # Hold slopes and thresholds fixed. Project the exact facet-location design
   # off person contrasts, respecting anchors and custom facet constraints.
   enc <- fit$encoding
@@ -283,8 +283,9 @@
   projected <- design - alpha * coefficients[match(person, as.integer(rownames(coefficients))), , drop = FALSE]
   # Conditioning on each person's total removes the common origin as well.
   if (!conditioned && !length(enc$person_anchor)) projected <- rbind(projected, colMeans(coefficients) * sqrt(nrow(design)))
-  singular <- svd(projected, nu = 0L, nv = 0L)$d
-  result$rank <- sum(singular > 1e-10 * max(1, sqrt(sum(design^2))))
+  singular <- svd(projected, nu = 0L, nv = if (return_basis) min(dim(projected)) else 0L)
+  result$rank <- sum(singular$d > 1e-10 * max(1, sqrt(sum(design^2))))
+  if (return_basis) result$basis <- singular$v[, seq_len(result$rank), drop = FALSE]
   result
 }
 

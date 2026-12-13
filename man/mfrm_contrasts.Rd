@@ -23,7 +23,7 @@ mfrm_contrasts(
 
 \method{summary}{mfrm_contrasts}(object, ..., tolerance = NULL,
   type = c("estimates", "influence"))
-\method{print}{mfrm_contrasts}(x, ..., row.names = FALSE)
+\method{print}{mfrm_contrasts}(x, ..., row.names = FALSE, details = FALSE)
 \method{coef}{mfrm_contrasts}(object, ...)
 \method{vcov}{mfrm_contrasts}(object, ...)
 \method{confint}{mfrm_contrasts}(object, parm = NULL, level = object$estimates$Level[1L], ...)
@@ -35,6 +35,9 @@ for each person and response_id combination. All ratings of the selected
 unit are removed together, including ratings by other raters.}
 \item{type}{Return baseline estimates or the stored influence table.}
 \item{row.names}{Whether to print table row names.}
+
+\item{details}{Print the direction, status codes for flagged rows and
+any arbitrary JML coordinates in a separate diagnostic table.}
 \item{object, x}{A result from \code{mfrm_contrasts()}.}
 \item{parm}{Optional contrast names or positive integer positions.}
 \item{...}{Formatting arguments for the printed table. Other methods accept no additional arguments.}
@@ -76,6 +79,19 @@ An interval wholly inside the closed band supports equivalence, an interval
 strictly above or below prompts directional review, and other rows stay on hold.
 Intervals are pointwise. Account for multiplicity when selecting contrasts. Call \code{summary(result, tolerance = ...)} to apply a different band to the stored limits.
 
+Read \code{Decision} beside \code{Interpretation}. A hold marked "Not identified"
+has no unique estimate. Check the assignment and common criteria.
+"Spans both limits" means an available interval extends beyond both
+tolerance limits. "Includes lower limit" and "Includes upper limit"
+identify the single limit preventing a decision, including contact from
+outside the band. A narrow interval can also include a limit. These
+labels use the unrounded endpoints. \code{NextCheck} gives follow-up checks,
+including shared performances, calibration anchors on any facet and
+population assumptions. Their presence in the fit does not establish
+that a particular contrast requires those assumptions. Use \code{Status} and
+\code{DecisionReason} for programmatic comparisons. Without a tolerance the
+table describes interval availability and omits a practical decision.
+
 Use \code{summary()} for the complete contrast table, \code{coef()} for named
 estimates and \code{vcov()} for their joint covariance. \code{confint()} returns
 two-sided Wald limits at the stored confidence level or a supplied level.
@@ -106,7 +122,13 @@ unanchored non-extreme person. A fixed ability has zero displacement,
 and its ratings contribute at any observed total. A flat likelihood direction that changes the target
 gives \code{unidentified_contrast}. An increasing direction that changes an
 identified target gives \code{no_finite_contrast_mle}. Both withhold the estimate
-and interval. With only a flat alias, an invariant contrast can use all
+and interval. For a converged ordinary JML fit with only a flat alias,
+\code{NonuniqueValue} shows the contrast computed from one set of fitted
+coordinates. Other values give the same predictions. Printing the result
+warns against interpreting its sign or size. This diagnostic is excluded
+from \code{Estimate}, \code{coef()}, intervals and tolerance decisions. It is missing
+for identified contrasts and when the audit detects a likelihood boundary.
+With only a flat alias, an invariant contrast can use all
 informative ratings and the inverse information on the identified subspace
 after profiling persons and checking the likelihood score. If other
 parameters diverge, a contrast with unverified covariance is withheld.
@@ -114,6 +136,22 @@ Old fits are reassessed from their encoding. A missing audit input calls for
 refitting the original ratings. Penalized estimators and MML use their own
 readiness checks. A contrast of fixed locations has zero sampling variance
 and no sampling interval.
+
+In a connected additive RSM with a common unrestricted step scale,
+full CML can identify some contrasts even when location parameters
+are confounded. Extreme person totals contribute no information.
+The audit removes within-person constant directions and verifies
+a finite conditional maximum, the score and joint information
+including free steps. Only contrasts invariant to all removed
+directions can receive model-based intervals. The full fit can
+still require review. No extra anchors are imposed. A contrast
+that varies along a flat direction has status \code{unidentified_contrast}
+and no diagnostic value. Likelihood boundaries, other readiness
+failures and unverified covariances still preclude these intervals.
+This additional check for confounded locations requires unit weights.
+It does not extend to PCM or interactions. Use \code{\link[=check_mfrm_connectivity]{check_mfrm_connectivity()}}
+with \code{design_rank = TRUE} before fitting to inspect the assignment
+and constraints. The rank alone cannot establish a finite solution.
 
 When each free person has few ratings, ordinary JML can exaggerate
 between-panel differences and model-based Wald intervals can undercover
@@ -138,7 +176,9 @@ conditions on the stated anchor values.
 }
 \examples{
 fit <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
-mfrm_contrasts(fit, list(accuracy_content = c(Accuracy = 1, Content = -1)), tolerance = .30)$estimates
+cmp <- mfrm_contrasts(fit, list(accuracy_content = c(Accuracy = 1, Content = -1)), tolerance = .30)
+print(cmp)
+summary(cmp)[c("Contrast", "Decision", "Interpretation", "NextCheck")]
 d <- expand.grid(Person = 1:8, Rater = c("A", "B"), Criterion = c("x", "y"))
 d$Score <- with(d, (Person + as.integer(Rater) + as.integer(Criterion)) \%\% 3)
 f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "CML")
@@ -146,4 +186,14 @@ w <- list(B_minus_A = c(A = -1, B = 1))
 z <- mfrm_contrasts(f, w, "Rater", leave_one_out = "shared")
 summary(z, type = "influence", tolerance = .85)[
   c("OmittedPerson", "Change", "Status", "DecisionChanged")]
+
+# Both panels score the same essays on disjoint criteria.
+# Expect a rank warning. Panel B minus panel A is unidentified.
+d <- readRDS(system.file("examples", "split-panels.rds", package = "mfrmr"))
+f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+              method = "CML", rating_min = 1, rating_max = 5)
+w <- list(PanelGap = c(A1 = -1, A2 = -1, A3 = -1, B1 = 1, B2 = 1, B3 = 1) / 3,
+          A21 = c(A2 = 1, A1 = -1), B21 = c(B2 = 1, B1 = -1))
+x <- mfrm_contrasts(f, w, "Rater", response_id = "Person", tolerance = .30)
+print(x)
 }

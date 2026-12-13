@@ -1621,7 +1621,7 @@ mfrm_testlet_batch_fit <- function(data,
     SharedResponses = shared_r,
     JMLInformativeSharedPersons = rep(NA_integer_, length(labels)),
     LinkBasis = ifelse(status == "fixed_by_design", "fixed constraints",
-      if (length(fixed)) "conditional on calibration anchors" else
+      if (any(fit$facets$Anchored %in% TRUE)) "testlet population model conditional on calibration anchors" else
       "testlet population model and observed rating design"),
     stringsAsFactors = FALSE
   )

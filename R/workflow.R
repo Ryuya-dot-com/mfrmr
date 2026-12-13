@@ -1008,6 +1008,7 @@ print.tidymfrm <- function(x, ...) {
       .tidymfrm_model_label(x$fit, fit_summary), x$fit$method, x$fit$score_method, x$fit$converged, x$fit$loglik
     ))
     readiness <- fit_summary$readiness
+    .mfrm_print_fit_linkage(x$fit$connectivity, readiness, fit_summary$rater_links)
     cat("  Inference:", readiness$status, paste(readiness$reason_codes, collapse = ", "), "\n")
     if (is.finite(x$fit$population$eap_reliability)) {
       cat(sprintf("  Latent EAP Reliability = %.4f (Pop SD = %.3f logits)\n",

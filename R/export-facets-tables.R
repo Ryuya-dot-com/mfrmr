@@ -346,7 +346,14 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
   if (!is.null(criterion_contrasts)) {
     main <- mfrm_contrasts(fit, criterion_contrasts, criterion_facet, study_id, level, se_type, response_id = response_id, tolerance = tolerance, leave_one_out = leave_one_out)
     sheets <- c(sheets, .mfrm_contrast_tables(main))
-    notes <- c(notes, "Signed contrasts of calibrated main-effect locations (logits).",
+    tab <- sheets[["Main facet contrasts"]]
+    first <- intersect(c("Facet", "Contrast", "Decision", "Interpretation", "Estimate", "SE",
+                         "Lower", "Upper", "ToleranceLower", "ToleranceUpper", "Status", "NextCheck"), names(tab))
+    sheets[["Main facet contrasts"]] <- tab[c(first, setdiff(names(tab), first))]
+    contrast_note <- "Signed contrasts in logits. Read Interpretation and NextCheck before acting."
+    if (any(is.finite(tab[["NonuniqueValue"]])))
+      contrast_note <- paste(contrast_note, "NonuniqueValue is arbitrary. Do not interpret its sign or size.")
+    notes <- c(notes, contrast_note,
                "Signed weight for each contrast and calibrated facet level.",
                "Joint sampling covariance of main-effect contrasts (squared logits).",
                "Counts and scale specification for the retained calibration.",
@@ -406,6 +413,12 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
       }
     }
     openxlsx::setColWidths(wb, sheet, seq_len(ncol(tab)), "auto", ignoreMergedCells = TRUE)
+    if (sheet == "Main facet contrasts" && nrow(tab)) {
+      text_cols <- which(names(tab) %in% c("NextCheck", "Note"))
+      openxlsx::setColWidths(wb, sheet, text_cols, widths = 56)
+      openxlsx::addStyle(wb, sheet, openxlsx::createStyle(wrapText = TRUE), rows,
+                         text_cols, gridExpand = TRUE, stack = TRUE)
+    }
     openxlsx::freezePane(wb, sheet, firstActiveRow = 4L, firstActiveCol = 3L)
   }
   # openxlsx 4.2 registers drawing parts even for text-only sheets. Strict readers

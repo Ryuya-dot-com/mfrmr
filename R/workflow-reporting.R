@@ -652,6 +652,16 @@ render_mfrm_report <- function(x,
   report_tables <- .mfrm_report_tables(x, reference_plan, fair_level)
   if (!is.null(fit_summary$contrasts)) {
     ct_tables <- .mfrm_contrast_tables(fit_summary$contrasts)
+    # Keep the decision beside the reason in rendered reports. The full
+    # table remains available in summary(workflow) and spreadsheet exports.
+    ct <- ct_tables[["Main facet contrasts"]]
+    display <- intersect(c("Facet", "Contrast", "Decision", "Interpretation", "Estimate", "SE",
+                           "Lower", "Upper", "ToleranceLower", "ToleranceUpper"), names(ct))
+    ct_tables[["Main facet contrasts"]] <- ct[display]
+    context <- c("Contrast", "Status", "LinkBasis", "NextCheck")
+    extra <- setdiff(names(ct), c(display, context, "NonuniqueValue"))
+    ct_tables <- c(ct_tables[1L], list("Contrast checks" = ct[context],
+                   "Contrast details" = ct[c("Contrast", extra)]), ct_tables[-1L])
     ct_basis <- fit_summary$contrasts$design$CovarianceBasis[1L]
     names(ct_tables)[names(ct_tables) == "Main facet contrasts"] <-
       sprintf("Main facet contrasts (%s covariance)", ct_basis)
@@ -703,7 +713,13 @@ render_mfrm_report <- function(x,
     sprintf("Planned roster: %d expected cells, %d not observed, %d observed outside the roster.",
             roster$ExpectedCells, roster$MissingExpectedCells, roster$UnexpectedObservedCells)
   }
-  start_here <- c(design, calibration, fit_summary$population$fixed_assumption$note,
+  lead <- if (!is.null(fit_summary$contrasts)) {
+    msg <- .mfrm_contrast_message(ct)
+    if ("Decision" %in% names(ct))
+      msg <- sprintf("%s (tolerance [%s, %s] logits)", msg, ct$ToleranceLower[1L], ct$ToleranceUpper[1L])
+    msg
+  }
+  start_here <- c(lead, design, calibration, fit_summary$population$fixed_assumption$note,
                   fit_summary$inference_scope, review[1L])
   interpretation <- unique(c(roster_note, .tidymfrm_linkage_notes(x), anchors, plan$notes,
                              review[-1L], notes))

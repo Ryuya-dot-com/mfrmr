@@ -19,6 +19,7 @@ test_that("the same one-essay assignment supports a finite interval or a separat
     f <- panel_jml(essay_ratings(rep))
     out <- panel_result(f, list(D = panel_w, reversed = -panel_w))
     z <- out$estimates
+    expect_true(all(is.na(z$NonuniqueValue)))
     expect_equal(z$SharedResponses, c(1L, 1L))
     shared <- subset(out$overlap, Contrast == "D")
     expect_equal(shared$Person, rep("P30", 2))
@@ -80,6 +81,21 @@ test_that("a flat component origin permits identified contrasts with all-data pr
     f <- panel_jml(d, model)
     r <- panel_result(f, list(within = within, between = panel_w))
     expect_equal(r$estimates$Status, c("provided", "unidentified_contrast"))
+    s <- subset(f$facets, Facet == "Rater")
+    value <- sum(panel_w[s$Level] * s$Estimate)
+    expect_equal(r$estimates$NonuniqueValue, c(NA_real_, value))
+    tab <- summary(r, tolerance = .30)
+    expect_equal(tab$NonuniqueValue, r$estimates$NonuniqueValue)
+    expect_identical(tab$Decision[2], "hold")
+    expect_match(tab$Note[2], "Do not interpret")
+    expect_true(is.na(coef(r)[2]) && all(is.na(confint(r)[2, ])))
+    expect_true(all(is.na(tab[2, c("Estimate", "SE", "Lower", "Upper")])))
+    old <- r
+    old$estimates$NonuniqueValue <- NULL
+    expect_false(any(grepl("NonuniqueValue", capture.output(print(old)))))
+    f_unfinished <- f
+    f_unfinished$converged <- FALSE
+    expect_true(is.na(panel_result(f_unfinished)$estimates$NonuniqueValue))
     expect_true(is.na(r$covariance[1,2]))
     expect_equal(r$estimates$SharedPersons[2], 0)
     expect_match(r$design$CovarianceBasis, "identified subspace")

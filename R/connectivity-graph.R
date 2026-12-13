@@ -1,0 +1,147 @@
+# Retain only the columns needed to project observed assignments. The score
+# and other columns of the source table are never part of graph$data.
+.mfrm_assignment_graph <- function(enc, rater, response_id) {
+  d <- enc$retained_data
+  if (!is.null(response_id)) {
+    if (!is.character(response_id) || length(response_id) != 1L || is.na(response_id) ||
+        !nzchar(response_id) || !response_id %in% names(d) ||
+        response_id %in% c(rater, enc$score_col) ||
+        !is.atomic(d[[response_id]]) || !is.null(dim(d[[response_id]])))
+      stop("response_id must name one ID column distinct from the rater and score.", call. = FALSE)
+  }
+  cols <- unique(c(enc$person_col, enc$base_facets, response_id))
+  ids <- as.data.frame(d[cols], stringsAsFactors = FALSE, optional = TRUE)
+  ids[] <- lapply(ids, function(x) {
+    value <- trimws(as.character(x))
+    value[is.na(x) | !nzchar(value)] <- NA_character_
+    value
+  })
+  ids <- unique(ids)
+  rownames(ids) <- NULL
+  list(person = enc$person_col, facets = enc$base_facets, rater = rater,
+       response_id = response_id, data = ids)
+}
+
+.mfrm_response_labels <- function(g) {
+  if (is.null(g$response_id))
+    stop("Supply response_id to check_mfrm_connectivity() for response-level results.", call. = FALSE)
+  person <- g$data[[g$person]]
+  response <- g$data[[g$response_id]]
+  if (g$person == g$response_id) return(person)
+  if (anyNA(response))
+    stop("A retained rating has a missing response ID. Complete the IDs or use unit = 'person'.",
+         call. = FALSE)
+  # Label unique tuples once. A separator inside an ID must never merge nodes.
+  key <- paste(match(person, unique(person)), match(response, unique(response)))
+  first <- !duplicated(key)
+  labels <- paste(person[first], response[first], sep = " / ")
+  if (anyDuplicated(labels))
+    labels <- paste(encodeString(person[first], quote = '"'), encodeString(response[first], quote = '"'), sep = " / ")
+  labels[match(key, key[first])]
+}
+
+# Component membership belongs to the selected two sets of nodes, independent
+# of the model's all-facet subsets and of the person-based spectral diagnostics.
+.mfrm_graph_view <- function(x, unit, facets = NULL) {
+  g <- x$graph
+  if (is.null(g))
+    stop("Use keep_graph = TRUE in check_mfrm_connectivity() to retain assignments.", call. = FALSE)
+  by_rater <- is.null(facets)
+  if (by_rater) {
+    if (is.null(g$rater))
+      stop("Specify rater_facet in check_mfrm_connectivity() or use type = 'facets'.", call. = FALSE)
+    facets <- c(g$person, g$rater)
+  } else if (!is.character(facets) || length(facets) != 2L || anyDuplicated(facets) ||
+             !all(facets %in% c(g$person, g$facets))) {
+    stop("facets must name two distinct person or model facet columns.", call. = FALSE)
+  }
+  d <- g$data
+  sides <- facets
+  if (unit == "response") {
+    if (!g$person %in% facets)
+      stop("A response view must include the person column.", call. = FALSE)
+    d[[g$person]] <- .mfrm_response_labels(g)
+    sides[facets == g$person] <- paste(unique(c(g$person, g$response_id)), collapse = " / ")
+  }
+  edges <- unique(data.frame(Person = d[[facets[1L]]], Rater = d[[facets[2L]]]))
+  audit <- mfrm_bipartite_components(edges, "Rater", "observed", include_membership = TRUE)
+  bridges <- character()
+  if (by_rater) {
+    bridges <- if (unit == "person") x$rater_linkage$bridge_persons else
+      .mfrm_linkage_bridges(edges, audit$summary$Components, unique(edges$Rater))
+  }
+  edges$Component <- unname(audit$membership[edges$Rater])
+  list(edges = edges, sides = sides, components = audit$components, bridges = bridges)
+}
+
+# Return only positive overlaps. Isolated raters are kept in the node table.
+.mfrm_graph_pairs <- function(edges) {
+  raters <- sort(unique(edges$Rater))
+  incidence <- Matrix::sparseMatrix(i = match(edges$Person, unique(edges$Person)),
+                                    j = match(edges$Rater, raters), x = 1)
+  pairs <- Matrix::summary(Matrix::triu(Matrix::crossprod(incidence), k = 1L))
+  data.frame(RaterA = raters[pairs$i], RaterB = raters[pairs$j], Shared = as.integer(pairs$x))
+}
+
+print.mfrm_connectivity <- function(x, ...) {
+  cat(sprintf("Ratings: %d | Persons: %d | All-facet subsets: %d\n", x$n_obs, x$n_person, x$n_subsets))
+  .mfrm_print_design(x)
+  if (!is.null(x$rater_linkage))
+    cat(sprintf("Person-rater components: %d\n", x$rater_linkage$n_components))
+  if (!is.null(x$graph$response_id))
+    cat("Response ID within person:", x$graph$response_id, "\n")
+  invisible(x)
+}
+
+.mfrm_print_design <- function(x) {
+  d <- x$design_rank
+  if (is.null(d)) return(invisible(NULL))
+  if (!is.na(d$full_rank))
+    cat(sprintf("Person and facet design rank: %d of %d (deficit %d)\n",
+                d$rank, d$columns, d$deficit))
+  message <- x$diagnosis %||% .mfrm_design_diagnosis(x)
+  cat(strwrap(message, width = getOption("width")), sep = "\n")
+  invisible(NULL)
+}
+
+summary.mfrm_connectivity <- function(object, unit = c("person", "response"), ...) {
+  unit <- match.arg(unit)
+  out <- list(model = data.frame(Ratings = object$n_obs, Persons = object$n_person,
+                                 AllFacetSubsets = object$n_subsets))
+  if (!is.null(object$design_rank)) {
+    out$design_rank <- object$design_rank
+    out$diagnosis <- object$diagnosis %||% .mfrm_design_diagnosis(object)
+    out$rater_links <- object$rater_links
+    out$rater_groups <- object$rater_groups
+    class(out) <- c("summary.mfrm_connectivity", "list")
+  }
+  if (is.null(object$graph$rater) && unit == "person") return(out)
+  view <- .mfrm_graph_view(object, unit)
+  comp <- view$components
+  out$components <- data.frame(Unit = unit, Component = comp$Component, Units = comp$Persons,
+                               Raters = comp$FacetLevels, Assignments = comp$Edges,
+                               RaterIDs = comp$LevelLabels)
+  out$bridges <- if (nrow(comp) == 1L) view$bridges else NA_character_
+  out$shared <- .mfrm_graph_pairs(view$edges)
+  out
+}
+
+print.summary.mfrm_connectivity <- function(x, ...) {
+  print(x$model, row.names = FALSE)
+  .mfrm_print_design(x)
+  if (!is.null(x$rater_links) && nrow(x$rater_links) > 1L) {
+    cat("\nObserved rater groups by shared levels\n")
+    print(x$rater_links, row.names = FALSE)
+  }
+  if (!is.null(x$components)) {
+    cat("\nRater groups in this view\n")
+    print(x$components, row.names = FALSE)
+    if (length(x$bridges) && !anyNA(x$bridges))
+      cat("Bridge IDs:", paste(x$bridges, collapse = ", "), "\n")
+    if (nrow(x$shared)) {
+      cat("\nRater pairs with shared units\n")
+      print(x$shared, row.names = FALSE)
+    } else cat("No rater pair shares a unit.\n")
+  }
+  invisible(x)
+}

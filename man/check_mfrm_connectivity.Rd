@@ -1,8 +1,15 @@
 \name{check_mfrm_connectivity}
 \alias{check_mfrm_connectivity}
-\title{Audit Multi-Facet Rating Graph Connectivity and Category Support in C++}
+\alias{plot.mfrm_connectivity}
+\alias{print.mfrm_connectivity}
+\alias{summary.mfrm_connectivity}
+\alias{print.summary.mfrm_connectivity}
+\title{Check Rating Assignments, Design Rank and Category Support}
 \description{
-Performs a fast pre-estimation C++ union-find connectivity and category-support audit on a rating table before fitting a Many-Facet Rasch model. Identifies disconnected rating subsets (islands lacking shared persons, raters, tasks, anchors, or explanatory covariates) and checks whether interior rubric categories are observed.
+Checks observed connections and interior category support before fitting a model.
+Keep the assignment graph to display who scored which persons or responses.
+Optionally check whether person and facet effects can be separated in
+an additive design with known abilities, fixed facet levels or group means.
 }
 \usage{
 check_mfrm_connectivity(
@@ -11,12 +18,28 @@ check_mfrm_connectivity(
   group_anchors = NULL, dummy_facets = NULL, category_support = NULL,
   category_policy = NULL, facet_formulas = NULL, facet_data = NULL,
   rater_facet = NULL, network = FALSE, rater_panels = NULL,
-  peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL)
+  peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL,
+  response_id = NULL, keep_graph = !is.null(response_id),
+  design_rank = keep_graph)
+
+\method{print}{mfrm_connectivity}(x, ...)
+
+\method{summary}{mfrm_connectivity}(object, unit = c("person", "response"), ...)
+
+\method{print}{summary.mfrm_connectivity}(x, ...)
+
+\method{plot}{mfrm_connectivity}(x,
+  type = c("assignment", "raters", "components", "facets"),
+  unit = c("person", "response"), facets = NULL,
+  palette = c("viridis", "okabe_ito", "monochrome"),
+  labels = NULL, base_size = 11, ..., interactive = FALSE)
 }
 \arguments{
   \item{data}{A \code{data.frame} of observed ratings (one row per rating).}
   \item{person}{Character string naming the person identifier column.}
-  \item{facets}{Character vector naming non-person facet columns (e.g., \code{c("Rater", "Criterion")}).}
+  \item{facets}{In the check, names of non-person facet columns.
+  For \code{plot(type = "facets")}, two distinct columns from the person
+  and model facet columns, in left-to-right order.}
   \item{score}{Character string naming the numeric rubric score column.}
   \item{model}{Measurement model family (\code{"RSM"}, \code{"PCM"}, or \code{"GPCM"}).}
   \item{step_facet}{Facet owning category thresholds when \code{model} is \code{"PCM"} or \code{"GPCM"}.}
@@ -43,6 +66,90 @@ check_mfrm_connectivity(
   An external script cannot also identify a judge. Leave a student with a
   known ability out of this vector to retain their peer assignments.}
   \item{rater_facet}{Facet for the observed Person-by-rater comparison graph. If \code{NULL}, infer a rater-like name when possible.}
+  \item{response_id}{Optional column identifying a script, recording or
+  other response within a person. A response ID can recur across persons.
+  Supply the person column itself when each person ID identifies one script.}
+  \item{keep_graph}{Retain the distinct assignment IDs for plotting.
+  Defaults to false unless \code{response_id} is supplied. Independent of
+  \code{network}, which controls the spectral calculation.}
+  \item{design_rank}{Logical. Check the additive design with a separate
+  effect for each free person and the free facet locations after centering
+  and applying individual and group anchors. Defaults to
+  \code{keep_graph}. Set \code{FALSE} to skip it when plotting, or
+  \code{TRUE} to request it without keeping the graph.}
+  \item{x, object}{An audit with a retained graph or a rank check,
+  or its summary for the corresponding print method. Plotting requires
+  a retained graph.}
+  \item{unit}{Count each person once per rater (default) or each distinct
+  person and response ID combination once per rater.}
+  \item{type}{Show observed assignments, pairs of raters linked by common
+  units, connected groups of raters, or connections between two columns.}
+  \item{palette}{Colour palette for nodes.}
+  \item{labels}{Show all node IDs (\code{TRUE}) or hide them (\code{FALSE}).
+  By default show IDs on sides with up to 24 nodes and label bridges.}
+  \item{base_size}{Positive base font size in points.}
+  \item{interactive}{Return a plotly widget with hover details. Requires
+  the optional \pkg{plotly} package.}
+  \item{...}{Reserved for S3 methods. The plot method rejects unused arguments.}
+}
+\details{
+Only retained ratings contribute links. Multiple criteria and repeated
+ratings contribute one link per distinct pair of nodes. For example, two
+raters who score different essays by the same writer share a person and
+may share no responses. If a retained rating has a missing or blank response
+ID, response views require completing the IDs. Person views remain available.
+
+The assignment and component plots place units on the left and raters on
+the right. A diamond identifies a unit whose removal would split the
+remaining observed raters in a connected graph. In the rater plot, line
+width represents the number of shared units. Isolated raters remain
+visible. Two raters without a direct link may be connected through others.
+The facet plot uses the observed pairs of the selected columns. For
+\code{unit = "response"} one of these must be the person column.
+
+Groups in these plots describe the displayed assignments. A task shared by
+all raters can connect the full model while the person-rater graph has
+separate groups. Changing the displayed unit leaves the model audit,
+person-based linkage, panel resistance and Fiedler value unchanged.
+The plots alone cannot establish estimability of a particular contrast.
+
+\strong{Can the effects be separated?} A connected graph can still have
+a rank deficit. For example, if each essay belongs to a single writer,
+free effects for both writers and essays can be confounded. Use
+\code{response_id} alone to distinguish essays within each writer. A column
+contributes facet effects only if it is also included in \code{facets}
+and is not fixed by \code{dummy_facets}.
+
+The optional rank check uses the retained rows, including extreme scores.
+With no anchors the columns comprise an intercept and all but one level
+of the person column and each active facet. With fixed person abilities
+the known values are offsets. Each free person has a column and the
+first active facet can carry the common origin. If there are no active
+facets, only free person effects remain. A repeated assignment adds no
+rank. Switching the display unit leaves the design unchanged.
+
+With individual facet anchors or group means the check uses the same
+location constraints as ordinary JML with automatic centering. Fixing
+a mean constrains one linear combination. Members of the group can still
+differ. The check absorbs one column per free person by differencing
+their ratings against their first row, then adds those columns back to
+the reported rank and column count. Rows for fixed persons retain their
+facet effects. Changing an anchor value without changing the constraints
+can change estimates while leaving the rank unchanged.
+
+Without facet anchors, the check treats fixed persons as a common reference
+for the rank calculation only. With one active facet each extra component
+then costs one rank. With several facets it absorbs the largest block of
+indicators. Both reductions use QR decomposition on distinct remaining
+rows (tolerance \code{1e-10}). If the reduced matrix
+would exceed eight million entries the check reports an unavailable rank
+before allocating that dense matrix.
+
+The calculation covers RSM and PCM locations. It holds thresholds
+fixed and does not evaluate score separation, finite estimates, individual
+contrasts or identification through population assumptions. Full column
+rank alone cannot guarantee valid inference. The deficit counts dependent
+columns and has no general interpretation as a count of disconnected groups.
 }
 \value{
 A list containing the multi-facet graph status and counts, per-person score
@@ -79,12 +186,66 @@ and \code{BenchmarkAssignments} count scripts and assignments respectively.
 With group labels, \code{BenchmarksAcrossGroups} counts scripts judged by
 members of at least two groups. All observed ratings remain in the
 connectivity checks. Group labels describe membership only.
-\code{group_anchors} constrain facet means independently of this audit.
+\code{group_anchors} constrain facet means independently of peer counts.
+
+The model fields \code{connected} and \code{n_subsets} can reflect links
+through individual facet anchors or group means. For example, two raters
+with no shared persons may be in one model subset when their mean is fixed.
+Their difference can remain unidentified. The retained graph, rater links
+and shared counts use observed assignments only.
 
 Supplying known person or script abilities preserves the observed subset and
 overlap counts. Use \code{\link{mfrm_contrasts}} after ordinary RSM/PCM JML
 to assess whether the benchmarks identify a particular between-panel contrast.
 Use \code{\link{mfrm_anchor_sensitivity}} to release each fixed ability in turn.
+
+With \code{design_rank = TRUE}, \code{design_rank} contains \code{rank},
+\code{columns}, \code{deficit} (columns minus rank), \code{full_rank},
+\code{reason}, \code{person} and the active \code{facets}. A positive
+deficit means some effects cannot be separated. \code{fixed_persons}
+counts observed persons with fixed abilities. When the check uses fixed
+facet levels or group means, \code{anchored_facets} names those facets.
+For explanatory facet formulas, GPCM or an oversized reduced matrix, the rank,
+deficit and full-rank flag are \code{NA} and \code{reason} explains why.
+The number of columns is reported only for supported designs.
+The \code{diagnosis} field explains the result. When a response identifier
+is also an active facet and each ID belongs to a single person, a rank
+deficit prompts a reminder to check how that column is used.
+
+When a rank check is requested and the rater facet is active,
+\code{rater_links} describes the observed links through the person column
+and each other active facet separately. \code{Through} names the column,
+\code{Levels} counts its observed levels, \code{SharedLevels} counts levels
+used by at least two raters and \code{CommonToAll} counts levels used by
+every rater. \code{Groups} counts rater components through that column,
+including indirect paths. With graph retention, \code{rater_groups} gives
+each rater's group within each column. Compare group numbers only within
+the same column. The tables use the original assignments even when
+abilities are fixed or the displayed unit is a response.
+
+Shared criteria can link raters who score separate sets of persons.
+Conversely, even if two raters score the same persons with known abilities,
+their severities can be confounded with the difficulties of the criteria
+when each rater scores a different set. Check the intended comparison
+with \code{\link{mfrm_contrasts}} after fitting.
+
+Requesting a rank check or retaining the graph gives the list class
+\code{mfrm_connectivity}. Otherwise the original plain list is returned.
+With graph retention \code{graph$data} contains distinct ID combinations.
+The graph omits scores and unrelated columns.
+
+\code{print()} displays key counts and returns the object invisibly.
+\code{summary()} gives the model counts, the requested design rank and,
+for a retained graph with a rater facet, the
+component table, bridge IDs and a \code{shared} table of rater pairs with
+positive overlap. Absent pairs of observed raters share zero units.
+Bridge IDs are \code{NA} when the graph is already disconnected.
+With a rank check the summary has class \code{summary.mfrm_connectivity}.
+\code{plot()} returns a ggplot or an interactive plotly widget.
+The first line below the title counts groups in the displayed graph.
+With a rank check the next lines describe the full design, including any
+facets absent from the displayed graph. A response view can therefore
+show two groups even when the full design has one.
 }
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{describe_mfrm_data}}
@@ -101,6 +262,50 @@ conn <- check_mfrm_connectivity(
 conn$connected
 conn$n_subsets
 conn$rater_linkage
+
+# Both raters score every person, each on a separate pair of criteria.
+z <- expand.grid(Person = 1:8, Criterion = 1:4)
+z$Rater <- ifelse(z$Criterion <= 2, "A", "B")
+z$Score <- (z$Person + z$Criterion) %% 3
+known <- data.frame(Facet = "Person", Level = as.character(1:8),
+                    Anchor = seq(-0.7, 0.7, length.out = 8))
+check <- check_mfrm_connectivity(z, "Person", c("Rater", "Criterion"),
+                                 "Score", anchors = known, keep_graph = TRUE)
+check$rater_links
+check$design_rank$deficit # 1
+plot(check, "facets", facets = c("Criterion", "Rater"))
+
+# Compare fixing two criteria scored by A with fixing one per rater.
+criterion_rank <- function(ids) {
+  a <- data.frame(Facet = "Criterion", Level = as.character(ids), Anchor = 0)
+  check_mfrm_connectivity(z, "Person", c("Rater", "Criterion"), "Score",
+                          anchors = a, design_rank = TRUE)$design_rank
+}
+criterion_rank(c(1, 2))$deficit # 1
+criterion_rank(c(1, 3))$deficit # 0, conditional on the external values
+
+# B and C scored the same writer but different scripts.
+d <- data.frame(Writer = c("p1", "p1", "p2", "p2", "p3"),
+                Rater = c("A", "B", "B", "C", "C"),
+                Essay = c("1", "1", "1", "2", "1"), Score = c(0, 1, 2, 1, 0))
+g <- check_mfrm_connectivity(d, "Writer", "Rater", "Score", response_id = "Essay")
+summary(g)$shared
+summary(g, unit = "response")$shared
+plot(g)
+plot(g, type = "raters", unit = "response")
+plot(g, type = "components", unit = "response")
+plot(g, type = "facets", facets = c("Rater", "Writer"))
+
+# The assignment graph can be connected while effects are confounded.
+id <- check_mfrm_connectivity(d, "Writer", "Rater", "Score",
+  response_id = "Essay", design_rank = TRUE)
+extra <- check_mfrm_connectivity(d, "Writer", c("Rater", "Essay"), "Score",
+  response_id = "Essay")
+summary(extra)
+plot(extra, unit = "response")
+id$design_rank$deficit    # 0
+extra$connected           # TRUE
+extra$design_rank$deficit # 1
 
 peer <- data.frame(Student = c("A", "B", "C", "A"),
                    Judge = c("j2", "j1", "j2", "j1"), Score = c(3, 1, 2, 2))

@@ -239,6 +239,15 @@ display label for a fitted model; the model code is \code{"GPCM"}.
 \code{Converged} reports the optimizer stopping condition. Separately,
 \code{summary$InferenceReady} and \code{readiness$reason_codes} report failed
 connectivity, convergence, finite-parameter, or positive-definite information checks.
+If the graph is connected but the fitted location check finds a rank
+deficit, the printed result explains the affected comparisons. For MML,
+some comparisons depend on population assumptions. For JML and CML,
+some effects cannot be separated under the fitted model. This check
+uses the fitted model's constraints and can differ from the pre-fit
+assignment check in \code{\link{check_mfrm_connectivity}}.
+For a connected graph with such a finding and a recognized active rater
+facet, \code{summary(fit)$rater_links} describes groups of raters linked
+by persons or by each other active facet separately.
 On a five-category rubric, specify \code{rating_min = 1, rating_max = 5}
 even if a rater never uses 5. Common thresholds draw on all raters. With
 free rater-specific thresholds, the missing endpoint can put the fit on a

@@ -11,6 +11,8 @@ is_cran_check <- local({
 cran_light_tests <- c(
   "engine-032",
   "jml-panel-contrasts",
+  "cml-panel-contrasts",
+  "contrast-display",
   "change-design",
   "reference-agreement",
   "interval-decisions",
@@ -27,6 +29,9 @@ cran_light_tests <- c(
   "planning-and-simulate",
   "numerical-contracts-033",
   "rating-design-display",
+  "connectivity-graph",
+  "connectivity-rank",
+  "connectivity-links",
   "rating-row-trace",
   "tidymfrm",
   "report-statistics",

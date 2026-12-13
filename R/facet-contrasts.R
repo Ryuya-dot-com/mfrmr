@@ -18,6 +18,8 @@
 #' unit are removed together, including ratings by other raters.
 #' @param type Return baseline estimates or the stored influence table.
 #' @param row.names Whether to print table row names.
+#' @param details Print the direction, status codes for flagged rows and
+#'   any arbitrary JML coordinates in a separate diagnostic table.
 #' @param object,x A result from `mfrm_contrasts()`.
 #' @param parm Optional contrast names or positive integer positions.
 #' @param ... Formatting arguments for the printed table. Other methods accept no additional arguments.
@@ -37,6 +39,19 @@
 #' An interval wholly inside the closed band supports equivalence, an interval
 #' strictly above or below prompts directional review, and other rows stay on hold.
 #' Intervals are pointwise. Account for multiplicity when selecting contrasts.
+#'
+#' Read `Decision` beside `Interpretation`. A hold marked "Not identified"
+#' has no unique estimate. Check the assignment and common criteria.
+#' "Spans both limits" means an available interval extends beyond both
+#' tolerance limits. "Includes lower limit" and "Includes upper limit"
+#' identify the single limit preventing a decision, including contact from
+#' outside the band. A narrow interval can also include a limit. These
+#' labels use the unrounded endpoints. `NextCheck` gives follow-up checks,
+#' including shared performances, calibration anchors on any facet and
+#' population assumptions. Their presence in the fit does not establish
+#' that a particular contrast requires those assumptions. Use `Status` and
+#' `DecisionReason` for programmatic comparisons. Without a tolerance the
+#' table describes interval availability and omits a practical decision.
 #'
 #' Use `summary()` for the complete contrast table, `coef()` for named estimates
 #' and `vcov()` for their joint covariance. `confint()` returns two-sided Wald
@@ -68,7 +83,13 @@
 #' and its ratings contribute at any observed total. A flat likelihood direction that changes the target
 #' gives `unidentified_contrast`. An increasing direction that changes an
 #' identified target gives `no_finite_contrast_mle`. Both withhold the estimate
-#' and interval. With only a flat alias, an invariant contrast can use all
+#' and interval. For a converged ordinary JML fit with only a flat alias,
+#' `NonuniqueValue` shows the contrast computed from one set of fitted
+#' coordinates. Other values give the same predictions. Printing the result
+#' warns against interpreting its sign or size. This diagnostic is excluded
+#' from `Estimate`, `coef()`, intervals and tolerance decisions. It is missing
+#' for identified contrasts and when the audit detects a likelihood boundary.
+#' With only a flat alias, an invariant contrast can use all
 #' informative ratings and the inverse information on the identified subspace
 #' after profiling persons and checking the likelihood score. If other
 #' parameters diverge, a contrast with unverified covariance is withheld.
@@ -76,6 +97,22 @@
 #' refitting the original ratings. Penalized estimators and MML use their own
 #' readiness checks. A contrast of fixed locations has zero sampling variance
 #' and no sampling interval.
+#'
+#' In a connected additive RSM with a common unrestricted step scale,
+#' full CML can identify some contrasts even when location parameters
+#' are confounded. Extreme person totals contribute no information.
+#' The audit removes within-person constant directions and verifies
+#' a finite conditional maximum, the score and joint information
+#' including free steps. Only contrasts invariant to all removed
+#' directions can receive model-based intervals. The full fit can
+#' still require review. No extra anchors are imposed. A contrast
+#' that varies along a flat direction has status `unidentified_contrast`
+#' and no diagnostic value. Likelihood boundaries, other readiness
+#' failures and unverified covariances still preclude these intervals.
+#' This additional check for confounded locations requires unit weights.
+#' It does not extend to PCM or interactions. Use [check_mfrm_connectivity()]
+#' with `design_rank = TRUE` before fitting to inspect the assignment
+#' and constraints. The rank alone cannot establish a finite solution.
 #'
 #' When each free person has few ratings, ordinary JML can exaggerate
 #' between-panel differences and model-based Wald intervals can undercover
@@ -97,7 +134,9 @@
 #' @seealso [mfrm_anchor_sensitivity()] for contrasts after releasing each ability benchmark.
 #' @examples
 #' fit <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
-#' mfrm_contrasts(fit, list(accuracy_content = c(Accuracy = 1, Content = -1)))$estimates
+#' cmp <- mfrm_contrasts(fit, list(accuracy_content = c(Accuracy = 1, Content = -1)), tolerance = .30)
+#' print(cmp)
+#' summary(cmp)[c("Contrast", "Decision", "Interpretation", "NextCheck")]
 #' d <- expand.grid(Person = 1:8, Rater = c("A", "B"), Criterion = c("x", "y"))
 #' d$Score <- with(d, (Person + as.integer(Rater) + as.integer(Criterion)) %% 3)
 #' f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "CML")
@@ -105,6 +144,16 @@
 #' z <- mfrm_contrasts(f, w, "Rater", leave_one_out = "shared")
 #' summary(z, type = "influence", tolerance = .85)[
 #'   c("OmittedPerson", "Change", "Status", "DecisionChanged")]
+#'
+#' # Both panels score the same essays on disjoint criteria.
+#' # Expect a rank warning. Panel B minus panel A is unidentified.
+#' d <- readRDS(system.file("examples", "split-panels.rds", package = "mfrmr"))
+#' f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+#'               method = "CML", rating_min = 1, rating_max = 5)
+#' w <- list(PanelGap = c(A1 = -1, A2 = -1, A3 = -1, B1 = 1, B2 = 1, B3 = 1) / 3,
+#'           A21 = c(A2 = 1, A1 = -1), B21 = c(B2 = 1, B1 = -1))
+#' x <- mfrm_contrasts(f, w, "Rater", response_id = "Person", tolerance = .30)
+#' print(x)
 #' @export
 mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_character_,
                            level = 0.95, se_type = c("model", "sandwich"), response_id = NULL, tolerance = NULL,
@@ -173,6 +222,17 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   free <- lapply(support, setdiff, fixed)
   B_ids <- basis[ids, , drop = FALSE]
   free_coef <- weights %*% B_ids
+  cml_audit <- NULL
+  if (identical(fit$method, "CML") && startsWith(reason, "inference_not_ready")) {
+    targets <- matrix(0, nrow(weights), fit$xi_layout$n_xi)
+    targets[, cols] <- free_coef
+    cml_audit <- .mfrm_cml_contrast_audit(fit, ready, targets)
+    if (!is.null(cml_audit)) status[] <- cml_audit$status
+    if (is.matrix(cml_audit$covariance)) {
+      V <- basis %*% cml_audit$covariance[cols, cols, drop = FALSE] %*% t(basis)
+      covariance_basis <- "model, identified conditional subspace; non-extreme person totals"
+    }
+  }
   b_row <- rowSums(abs(B_ids))
   contrib_scale <- apply(abs(weights), 1L, function(w) max(w * b_row, 0))
   fixed_contrast <- if (ncol(free_coef))
@@ -197,7 +257,9 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
       if (nzchar(check)) status[i] <- check
       else if (isTRUE(audit$detected) && startsWith(status[i], "inference_not_ready"))
         status[i] <- "contrast_invariant_covariance_unverified"
-    } else if (length(s) && length(unique(tab$Subset[match(support[[i]], ids)])) > 1L)
+    } else if (!is.null(cml_audit) && !cml_audit$invariant[i])
+      status[i] <- "unidentified_contrast"
+    else if (length(s) && length(unique(tab$Subset[match(support[[i]], ids)])) > 1L)
       status[i] <- "cross_subset_link_unverified"
     if (nzchar(status[i])) next
     if (!length(s)) status[i] <- "fixed_by_design"
@@ -219,6 +281,13 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   variance <- diag(covariance)
   status[eligible] <- ifelse(is.finite(variance[eligible]) & variance[eligible] > 0,
                              "provided", "nonpositive_or_unavailable_variance")
+  # Keep a coordinate for inspection only when the fit has a flat direction
+  # and no other readiness or boundary issue. Never use it for inference.
+  nonunique <- rep(NA_real_, length(labels))
+  if (local && !nzchar(reason) && isTRUE(fit$converged)) {
+    show <- status == "unidentified_contrast" & is.finite(estimates)
+    nonunique[show] <- estimates[show]
+  }
   estimates[!status %in% c("provided", "fixed_by_design")] <- NA_real_
   se <- rep(NA_real_, length(labels))
   ok <- status == "provided"
@@ -269,9 +338,12 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
     }
   }
   direct <- if (exact || cml) overlap$informative else report$SharedPersons
+  # A different facet (e.g. a criterion) can anchor the rater comparison.
+  anchored <- any(unlist(enc$anchor_fixed, use.names = FALSE) == 1L) || NROW(enc$group_anchors) > 0L
   report$LinkBasis <- ifelse(report$Status == "fixed_by_design", "fixed constraints",
     if (length(enc$person_anchor)) "conditional on fixed abilities" else
-    if (length(fixed) || NROW(enc$group_anchors)) "conditional on calibration anchors" else
+    if (anchored && fit$method == "MML") "population model conditional on calibration anchors" else
+    if (anchored) "conditional on calibration anchors" else
     if (fit$method == "MML") "population model and observed rating design" else
     ifelse(direct > 0, "shared persons", ifelse(report$Status == "provided",
       "indirect rating design", "no direct overlap")))
@@ -279,6 +351,7 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
     report$Status[ok] <- "scale_weakly_identified"
     .mfrm_warn_joint("review")
   }
+  report$NonuniqueValue <- nonunique
   design <- data.frame(Study = study_id, Model = fit$model, Estimator = fit$method,
     InputRows = if (!is.null(enc$retained_rows) && !is.null(enc$omitted_rows))
       length(enc$retained_rows) + length(enc$omitted_rows) else NA_integer_,
@@ -316,7 +389,7 @@ summary.mfrm_contrasts <- function(object, ..., tolerance = NULL, type = c("esti
   if (match.arg(type) == "influence") {
     tab <- object$influence
     if (is.null(tab)) stop("Request leave_one_out in mfrm_contrasts() first.", call. = FALSE)
-    if (is.null(tolerance) && "Note" %in% names(tab)) return(tab)
+    if (is.null(tolerance) && "NextCheck" %in% names(tab)) return(tab)
     tab <- .mfrm_contrast_output(tab, tolerance)
     if (!is.null(tolerance)) {
       base <- .mfrm_contrast_output(object$estimates, tolerance)
@@ -328,18 +401,89 @@ summary.mfrm_contrasts <- function(object, ..., tolerance = NULL, type = c("esti
     return(tab)
   }
   tab <- object$estimates
-  if (is.null(tolerance) && "Note" %in% names(tab)) return(tab)
+  if (is.null(tolerance) && all(c("Note", "IntervalScope", "Interpretation", "NextCheck") %in% names(tab)))
+    return(tab)
+  # Older objects counted individual anchors on the compared facet only.
+  if (!"NextCheck" %in% names(tab) && "LinkBasis" %in% names(tab) &&
+      any(object$anchors$individual$Status == "applied")) {
+    update <- !tab$LinkBasis %in% c("fixed constraints", "conditional on fixed abilities")
+    tab$LinkBasis[update] <- if (identical(object$design$Estimator, "MML"))
+      "population model conditional on calibration anchors" else "conditional on calibration anchors"
+  }
   .mfrm_contrast_output(tab, tolerance)
+}
+
+# Use the stored decision even when printed endpoints round to a limit.
+# Keep long lists and markup out of the headline in all report formats.
+.mfrm_contrast_message <- function(tab) {
+  key <- if ("DecisionReason" %in% names(tab)) tab$DecisionReason else
+    ifelse(tab$Interpretation == "Interval available", "provided", as.character(tab$Status))
+  groups <- list(
+    "not identified" = key %in% "unidentified_contrast",
+    "fixed by design" = key %in% "fixed_by_design",
+    "due for review" = key %in% c("above_tolerance", "below_tolerance"),
+    "inconclusive at this tolerance" = key %in% "overlaps_tolerance_boundary",
+    "within tolerance" = key %in% "inside_tolerance",
+    "available with an interval" = key %in% "provided" & tab$Interpretation == "Interval available"
+  )
+  groups[["pending other checks"]] <- !Reduce(`|`, groups)
+  groups <- Filter(any, groups)
+  named <- nrow(tab) <= 3L && all(grepl("^[[:alpha:]][[:alnum:] ._-]{0,15}$", tab$Contrast))
+  sentences <- vapply(names(groups), function(label) {
+    rows <- groups[[label]]
+    n <- sum(rows)
+    who <- if (named) {
+      ids <- as.character(tab$Contrast[rows])
+      if (n == 1L) ids else paste(paste(ids[-n], collapse = ", "), "and", ids[n])
+    } else paste(n, if (n == 1L) "contrast" else "contrasts")
+    paste0(who, if (n == 1L) " is " else " are ", label, ".")
+  }, "")
+  paste(sentences, collapse = " ")
 }
 
 #' @rdname mfrm_contrasts
 #' @export
-print.mfrm_contrasts <- function(x, ..., row.names = FALSE) {
-  cols <- c("Facet", "Contrast", "Estimate", "SE", "Lower", "Upper", "Level", "Status")
+print.mfrm_contrasts <- function(x, ..., row.names = FALSE, details = FALSE) {
   tab <- summary(x)
-  cols <- c(cols, "IntervalScope", intersect(c("ToleranceLower", "ToleranceUpper", "Decision"), names(tab)))
-  if (any(nzchar(tab$Note))) cols <- c(cols, "Note")
-  print(tab[cols], row.names = row.names, ...)
+  cat(strwrap(.mfrm_contrast_message(tab), width = getOption("width")), sep = "\n")
+  cat(paste(c(x$design$Estimator, tab$Facet[1L], "logits", paste0(100 * tab$Level[1L], "%"),
+              tab$Interval[1L], tab$IntervalScope[1L]), collapse = " | "), "\n", sep = "")
+  if (details && length(tab$PositiveLocation))
+    cat("For a positive estimate the positive-weight side is ", tab$PositiveLocation[1L], ".\n", sep = "")
+  if ("Decision" %in% names(tab))
+    cat(sprintf("Tolerance [%s, %s] logits. Decisions use unrounded limits.\n",
+                tab$ToleranceLower[1L], tab$ToleranceUpper[1L]))
+  cols <- c("Contrast", intersect("Decision", names(tab)), "Interpretation", "Estimate", "SE", "Lower", "Upper")
+  dots <- list(...)
+  if (is.null(dots$digits)) dots$digits <- 4L
+  do.call(print, c(list(x = tab[cols], row.names = row.names), dots))
+  # Keep each check tied to its contrast even in narrow consoles.
+  context <- .mfrm_contrast_context(tab)
+  checks <- tab$NextCheck
+  if (!details && length(unique(context)) == 1L && nzchar(context[1L]) &&
+      all(endsWith(checks, context))) {
+    checks <- trimws(substr(checks, 1L, nchar(checks) - nchar(context)))
+    cat(strwrap(context[1L], width = getOption("width")), sep = "\n")
+  }
+  flagged <- which(tab$Status != "provided")
+  if (details) checks[flagged] <- paste0("[", tab$Status[flagged], "] ", checks[flagged])
+  for (check in unique(checks[nzchar(checks)])) {
+    label <- paste(tab$Contrast[checks == check], collapse = ", ")
+    cat(strwrap(paste(label, "-", check), width = getOption("width"), exdent = 2L), sep = "\n")
+  }
+  show <- is.finite(tab[["NonuniqueValue"]])
+  if (any(show)) {
+    cat("Diagnostic only (unidentified_contrast).\n")
+    if (details) {
+      cat("These values are arbitrary. Do not interpret their sign or size.\n")
+      do.call(print, c(list(x = tab[show, c("Contrast", "NonuniqueValue"), drop = FALSE],
+                            row.names = row.names), dots))
+    } else cat("NonuniqueValue is hidden. Use print(x, details = TRUE) on the contrast object.\n")
+    warning(warningCondition(
+      paste("NonuniqueValue shows one possible solution. Other values give the same predictions.",
+            "Do not interpret its sign or size."),
+      class = "mfrm_nonunique_contrast_warning", contrasts = tab$Contrast[show], call = NULL))
+  }
   if (!is.null(x$influence)) {
     d <- x$influence
     cat(sprintf("Deletion checks (%s)  %d comparable of %d", x$leave_one_out, sum(d$Comparable), nrow(d)))
@@ -396,7 +540,7 @@ confint.mfrm_contrasts <- function(object, parm = NULL, level = object$estimates
     tab[[value]] <- as.vector(m)
     tab
   }
-  tables <- list("Main facet contrasts" = result$estimates, "Contrast weights" = long(result$weights, "Level", "Weight"),
+  tables <- list("Main facet contrasts" = summary(result), "Contrast weights" = long(result$weights, "Level", "Weight"),
        "Contrast covariance" = long(result$covariance, "OtherContrast", "Covariance"),
        "Contrast design" = result$design, "Facet exposure" = result$exposure,
        "Calibration steps" = result$steps)

@@ -694,7 +694,9 @@
   explanatory_meta <- list()
 
   model_up <- toupper(model[1L])
-  anchored_facets <- unique(c(anchor_input$Facet[anchor_input$Status == "applied"], group_anchors$Facet))
+  # Known abilities are handled separately and have no facet matrix column.
+  anchored_facets <- intersect(c(anchor_input$Facet[anchor_input$Status == "applied"],
+                                group_anchors$Facet), base_facets)
   if (identical(centering_scope, "auto")) {
     # An applied element or group mean fixes this facet's location.
     facet_noncenter[base_facets %in% anchored_facets] <- 1L
@@ -1820,18 +1822,10 @@
 #' @return A list summarizing connectivity (`connected`, `n_subsets`,
 #'   `interior_categories_supported`, `person_summary`, `facet_subsets`).
 #' @export
-.mfrm_rater_linkage <- function(enc, facet, network = FALSE, rater_panels = NULL,
-                                peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL) {
-  j <- match(facet, enc$base_facets)
-  if (!length(j) || is.na(j)) return(NULL)
-  edges <- unique(data.frame(Person = enc$person_levels[enc$person0 + 1L],
-                             Rater = enc$facet_levels[[j]][enc$facet_mat0[, j] + 1L]))
-  audit <- mfrm_bipartite_components(edges, "Rater", "observed",
-                                     include_membership = !is.null(rater_panels))
-  n_components <- audit$summary$Components
+.mfrm_linkage_bridges <- function(edges, n_components, rater_levels) {
   bridge_persons <- character()
   if (n_components == 1L) {
-    assigned <- split(match(edges$Rater, enc$facet_levels[[j]]), edges$Person)
+    assigned <- split(match(edges$Rater, rater_levels), edges$Person)
     key <- vapply(assigned, function(x) paste(sort(x), collapse = ","), character(1))
     # Another person with the same assignment supplies every link in that assignment.
     candidates <- names(assigned)[lengths(assigned) > 1L & !duplicated(key) & !duplicated(key, fromLast = TRUE)]
@@ -1847,6 +1841,19 @@
       }
     }
   }
+  bridge_persons
+}
+
+.mfrm_rater_linkage <- function(enc, facet, network = FALSE, rater_panels = NULL,
+                                peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL) {
+  j <- match(facet, enc$base_facets)
+  if (!length(j) || is.na(j)) return(NULL)
+  edges <- unique(data.frame(Person = enc$person_levels[enc$person0 + 1L],
+                             Rater = enc$facet_levels[[j]][enc$facet_mat0[, j] + 1L]))
+  audit <- mfrm_bipartite_components(edges, "Rater", "observed",
+                                     include_membership = !is.null(rater_panels))
+  n_components <- audit$summary$Components
+  bridge_persons <- .mfrm_linkage_bridges(edges, n_components, enc$facet_levels[[j]])
   audit$components$Facet <- facet
   robustness <- if (isTRUE(network) || !is.null(rater_panels))
     .mfrm_network_robustness(edges, audit, rater_panels)
@@ -1884,9 +1891,18 @@ check_mfrm_connectivity <- function(data,
                                     facet_formulas = NULL,
                                     facet_data = NULL,
                                     rater_facet = NULL, network = FALSE, rater_panels = NULL,
-                                    peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL) {
+                                    peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL,
+                                    response_id = NULL, keep_graph = !is.null(response_id),
+                                    design_rank = keep_graph) {
+  if (!is.logical(keep_graph) || length(keep_graph) != 1L || is.na(keep_graph))
+    stop("keep_graph must be TRUE or FALSE.", call. = FALSE)
+  if (!is.logical(design_rank) || length(design_rank) != 1L || is.na(design_rank) || !is.null(dim(design_rank)))
+    stop("design_rank must be TRUE or FALSE.", call. = FALSE)
+  if (!keep_graph && !is.null(response_id))
+    stop("Use keep_graph = TRUE with response_id.", call. = FALSE)
   model <- .mfrm_model_code(model)
-  # The connectivity graph depends on rating assignments alone.
+  # Model subsets may use facet anchors. The retained graph and rater
+  # paths below use observed assignments alone.
   enc <- .mfrm_encode_dataset(
     population_sd = if (model %in% c("RSM", "PCM")) 1,
     data = data, person = person, facets = facets, score = score,
@@ -1907,9 +1923,19 @@ check_mfrm_connectivity <- function(data,
     stop("Supply peer_ids = TRUE or an ID mapping with peer_groups or peer_benchmarks.", call. = FALSE)
   if (is.null(rater_facet) && !is.null(peer_ids))
     stop("Specify rater_facet when supplying peer_ids.", call. = FALSE)
-  c(.mfrm_connectivity_summary(enc), list(
+  out <- c(.mfrm_connectivity_summary(enc), list(
     rater_linkage = .mfrm_rater_linkage(enc, rater_facet, network, rater_panels, peer_ids, peer_groups, peer_benchmarks)
   ))
+  if (!keep_graph && !design_rank) return(out)
+  if (keep_graph) out$graph <- .mfrm_assignment_graph(enc, rater_facet, response_id)
+  if (design_rank) {
+    out$design_rank <- .mfrm_assignment_rank(enc, out$n_subsets, out$person_summary$Subset)
+    links <- .mfrm_rater_paths(enc, rater_facet, keep_graph)
+    out$rater_links <- links$overview
+    out$rater_groups <- links$membership
+    out$diagnosis <- .mfrm_design_diagnosis(out)
+  }
+  structure(out, class = "mfrm_connectivity")
 }
 
 .mfrm_connectivity_summary <- function(enc) {
@@ -1981,22 +2007,25 @@ check_mfrm_connectivity <- function(data,
   !reaches_all(edges$from, edges$to) || !reaches_all(edges$to, edges$from)
 }
 
-.mfrm_facet_basis <- function(enc, f) {
+.mfrm_facet_basis <- function(enc, f, rows = NULL) {
   Lf <- enc$facet_n_levels[f]
-  if (enc$facet_dummy[f] == 1L) return(matrix(0.0, Lf, 0L))
-  if (enc$has_custom_facet_map[f] == 1L) return(enc$custom_facet_B[[f]])
-  unanc <- which(enc$anchor_fixed[[f]] == 0L)
-  if (length(unanc) == 0L) return(matrix(0.0, Lf, 0L))
-  if (enc$facet_noncenter[f] == 1L) {
-    B <- matrix(0.0, Lf, length(unanc))
-    B[cbind(unanc, seq_along(unanc))] <- 1.0
-    return(B)
+  if (enc$has_custom_facet_map[f] == 1L && !enc$facet_dummy[f]) {
+    B <- enc$custom_facet_B[[f]]
+    return(if (is.null(rows)) B else B[rows, , drop = FALSE])
   }
-  qf <- length(unanc) - 1L
-  B <- matrix(0.0, Lf, qf)
+  # A reduced assignment design may use very few levels of a large facet.
+  # Construct only the requested rows instead of a square indicator matrix.
+  if (is.null(rows)) rows <- seq_len(Lf)
+  if (enc$facet_dummy[f] == 1L) return(matrix(0.0, length(rows), 0L))
+  unanc <- which(enc$anchor_fixed[[f]] == 0L)
+  centered <- enc$facet_noncenter[f] == 0L
+  qf <- max(0L, length(unanc) - as.integer(centered))
+  B <- matrix(0.0, length(rows), qf)
   if (qf > 0L) {
-    B[cbind(unanc[seq_len(qf)], seq_len(qf))] <- 1.0
-    B[unanc[length(unanc)], ] <- -1.0
+    index <- match(rows, unanc, nomatch = 0L)
+    free <- which(index > 0L & index <= qf)
+    B[cbind(free, index[free])] <- 1.0
+    if (centered) B[index > qf, ] <- -1.0
   }
   B
 }
@@ -3782,6 +3811,7 @@ print.mfrm_fit <- function(x, ...) {
         "TRUE"
     else "FALSE", x$iterations, x$max_abs_grad, x$elapsed_sec, x$loglik, x$aic))
     readiness <- .mfrm_readiness(x)
+    .mfrm_print_fit_linkage(x$connectivity, readiness, .mfrm_fit_links(x, readiness))
     cat("  Inference:", readiness$status, if (length(readiness$reason_codes))
         paste0(" (", paste(readiness$reason_codes, collapse = ", "), ")")
     else "", "\n")
@@ -3855,6 +3885,7 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
                 names(object$person) && any(is.finite(object$person$PostOutfitMnSq))) mean(object$person$PostOutfitMnSq,
                 na.rm = TRUE) else NA_real_, ExtremeMin = sum(object$person$ExtremeFlag ==
                 -1L), ExtremeMax = sum(object$person$ExtremeFlag == 1L)))
+    out$rater_links <- .mfrm_fit_links(object, readiness)
     if (!is.null(object[["formula"]])) {
         out$formula <- object$formula
         facets <- object$encoding$base_facets
@@ -3873,6 +3904,10 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
 print.summary.mfrm_fit <- function(x, ...) {
     o <- x$overview
     cat(sprintf("%s (%s) | %d persons, %d ratings\n", x$model_label, o$Method, o$Persons, o$N))
+    if (!is.null(x$contrasts)) {
+        print(x$contrasts)
+        cat("\nModel diagnostics\n")
+    }
     if (!is.null(o$CalibrationRows))
         cat(sprintf("Rating rows: %d retained, %d in calibration, %d in fit diagnostics\n",
                     o$N, o$CalibrationRows, o$FitDiagnosticRows))
@@ -3881,11 +3916,11 @@ print.summary.mfrm_fit <- function(x, ...) {
         cat("Main effects fixed at zero:", paste(x$zero_main_effects, collapse = ", "), "\n")
     cat("Converged:", o$Converged, "| Inference:", x$readiness$status,
         paste(x$readiness$reason_codes, collapse = ", "), "\n")
+    .mfrm_print_fit_linkage(x$connectivity, x$readiness, x$rater_links)
     if (!is.null(x$error)) cat("Error:", x$error, "\n")
     if (!is.null(x$quadrature)) cat("Quadrature:", x$quadrature, "\n")
     if (length(x$inference_scope)) cat("Note:", x$inference_scope, "\n")
     if (!is.null(x$population$fixed_assumption)) cat("Note:", x$population$fixed_assumption$note, "\n")
-    if (!is.null(x$contrasts)) print(summary(x$contrasts), row.names = FALSE)
     print(x$person_summary[c("MeanAbility", "SDAbility", "ExtremeMin", "ExtremeMax")], row.names = FALSE)
     invisible(x)
 }

@@ -178,14 +178,14 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
 # A conditional sufficient statistic lies on a likelihood boundary if a
 # direction maximizes the observed statistic with a strict gain over some
 # other rating pattern having the same person total.
-.mfrm_cml_boundary <- function(fit) {
+.mfrm_cml_boundary <- function(fit, require_covariance = TRUE) {
     enc <- fit$encoding
     lay <- fit$xi_layout
     q <- lay$n_xi
     if (!q) return(list(detected = FALSE, status = "no_free_structural_parameters"))
     if (!isTRUE(fit$converged)) return(list(detected = FALSE, status = "not_converged"))
     V <- fit$xi_covariance_model
-    if (nrow(V) != q || any(!is.finite(V)))
+    if (require_covariance && (nrow(V) != q || any(!is.finite(V))))
         return(list(detected = FALSE, status = "information_unavailable"))
 
     cache <- enc$cml_cache
@@ -426,4 +426,91 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
         if (nrow(C_mat) == prev_n) break
     }
     .mfrm_cml_boundary_network_lp(q, n_people, observed, direction_gain, groups, verify_gap)
+}
+
+# Conditional moments at the fitted RSM predictors. The last column carries
+# the complete log weight, including affine anchor offsets. Differentiate
+# only the first q columns (free locations and all free steps).
+.mfrm_cml_contrast_moments <- function(fit, cache) {
+    enc <- fit$encoding
+    q <- fit$xi_layout$n_xi
+    first <- match(seq_along(cache$features), cache$cell)
+    eta <- numeric(length(first))
+    for (f in seq_along(enc$facets)) {
+        tab <- fit$facets[fit$facets$Facet == enc$facets[f], ]
+        levels <- enc$facet_levels[[f]][enc$facet_mat0[first, f] + 1L]
+        eta <- eta + enc$facet_signs[f] * tab$Estimate[match(levels, tab$Level)]
+    }
+    k <- seq_len(enc$n_cat) - 1L
+    log_weight <- outer(k, eta) - as.numeric(fit$step_cumulative)
+    keep <- which(fit$person$ObsCount > 0 & fit$person$ExtremeFlag == 0L)
+    rows <- unlist(cache$people_all[keep], use.names = FALSE)
+    cell <- cache$cell[rows]
+    y <- enc$score0[rows]
+    observed <- colSums(cache$feature_mat[cache$feature_offset[cell] + y + 1L, , drop = FALSE])
+    ll <- sum(log_weight[cbind(y + 1L, cell)])
+    totals <- as.integer(rowsum(y, cache$person_idx1[rows], reorder = TRUE))
+    information <- matrix(0, q, q)
+    score <- observed
+    for (members in split(seq_along(keep), cache$roster_keys[keep])) {
+        roster <- cache$cell[cache$people_all[[keep[members[1L]]]]]
+        path <- lapply(roster, function(i) cbind(cache$features[[i]], log_weight[, i]))
+        z <- mfrm_cpp_cml_esf(path, c(numeric(q), 1), TRUE)
+        count <- tabulate(totals[members] + 1L, length(z$logz))
+        ll <- ll - sum(count * z$logz)
+        score <- score - drop(crossprod(count, z$means[, seq_len(q), drop = FALSE]))
+        for (s in which(count > 0L))
+            information <- information + count[s] * z$covariance[seq_len(q), seq_len(q), s]
+    }
+    list(loglik = ll, score = score, information = information)
+}
+
+# A location direction constant within each person cancels exactly at
+# fixed total. Keep every step in the reduced problem. Any further alias
+# (including a location/step trade) must fail the joint information check.
+.mfrm_cml_contrast_audit <- function(fit, ready, targets) {
+    enc <- fit$encoding
+    lay <- fit$xi_layout
+    allowed <- c("conditional_location_rank_deficient", "structural_information_unavailable",
+                 "structural_boundary_not_checked")
+    if (!identical(fit$model, "RSM") || length(enc$interaction_meta) ||
+        length(enc$explanatory_meta) || enc$n_step_groups != 1L || enc$has_custom_step_map ||
+        enc$step_cat_min != 0L || enc$step_cat_max != enc$n_cat - 1L ||
+        !"conditional_location_rank_deficient" %in% ready$reason_codes ||
+        length(setdiff(ready$reason_codes, allowed))) return(NULL)
+    loc <- .mfrm_conditional_location_rank(fit, return_basis = TRUE)
+    if (!loc$rank || loc$rank >= loc$columns || loc$columns != lay$step_start) return(NULL)
+    U <- matrix(0, lay$n_xi, loc$rank + lay$step_len)
+    U[seq_len(loc$columns), seq_len(loc$rank)] <- loc$basis
+    if (lay$step_len) U[cbind(lay$step_start + seq_len(lay$step_len),
+                              loc$rank + seq_len(lay$step_len))] <- 1
+    residual <- targets - tcrossprod(targets %*% U, U)
+    invariant <- apply(abs(residual), 1L, max) <= 1e-10 * apply(abs(targets), 1L, max)
+    result <- list(invariant = invariant, covariance = NULL, status = "boundary_check_unavailable")
+    if (!any(invariant)) return(result)
+
+    cache <- enc$cml_cache %||% .mfrm_cml_design_cache(enc, lay)
+    boundary <- .mfrm_current_boundary(fit)
+    if (identical(boundary$status, "information_unavailable")) {
+        # The full inverse may not exist. The conditional LP needs only
+        # sufficient statistics, and a flat direction has zero gain.
+        fit$encoding$cml_cache <- cache
+        boundary <- .mfrm_cml_boundary(fit, require_covariance = FALSE)
+    }
+    if (isTRUE(boundary$detected)) {
+        result$status <- "inference_not_ready/structural_likelihood_boundary"
+        return(result)
+    }
+    if (!identical(boundary$status, "no_conditional_recession_detected")) return(result)
+    result$status <- "covariance_unavailable"
+    moments <- .mfrm_cml_contrast_moments(fit, cache)
+    if (!all(is.finite(c(moments$loglik, moments$score, moments$information))) ||
+        abs(moments$loglik - fit$loglik) > 1e-8 * (1 + abs(fit$loglik)) ||
+        max(abs(moments$score)) > 1e-6) return(result)
+    H <- crossprod(U, moments$information %*% U)
+    R <- tryCatch(chol(H), error = function(e) NULL)
+    if (is.null(R) || !isTRUE(rcond(H) > 1e-10)) return(result)
+    result$covariance <- tcrossprod(U %*% chol2inv(R), U)
+    result$status <- ""
+    result
 }

@@ -26,8 +26,10 @@
   reason[provided & !valid] <- "invalid_interval"
   intervals$IntervalScope <- rep("Pointwise (unadjusted)", nrow(intervals))
   if (is.null(tolerance)) {
-    intervals$Note <- .mfrm_contrast_note(reason)
-    return(intervals)
+    # A saved decision already has its original limits and reason.
+    if ("DecisionReason" %in% names(intervals))
+      reason[valid] <- as.character(intervals$DecisionReason[valid])
+    return(.mfrm_contrast_explain(intervals, reason))
   }
   if (!is.numeric(tolerance) || !is.null(dim(tolerance)) ||
       !length(tolerance) %in% 1:2 || any(!is.finite(tolerance)))
@@ -46,14 +48,79 @@
   reason[inside] <- "inside_tolerance"
   reason[above] <- "above_tolerance"
   reason[below] <- "below_tolerance"
-  # Keep the explanation last for both newly fitted and saved contrasts.
-  intervals$Note <- NULL
   intervals$ToleranceLower <- rep(unname(tolerance[1L]), nrow(intervals))
   intervals$ToleranceUpper <- rep(unname(tolerance[2L]), nrow(intervals))
   intervals$Decision <- decision
   intervals$DecisionReason <- reason
+  .mfrm_contrast_explain(intervals, reason)
+}
+
+# Describe the existing decision. Only an eligible interval can overlap a
+# tolerance limit. A narrow interval can straddle a single limit, too.
+.mfrm_contrast_explain <- function(intervals, reason) {
+  reason[is.na(reason) | !nzchar(reason)] <- "missing_status"
+  key <- reason
+  i <- which(reason == "overlaps_tolerance_boundary")
+  if (length(i) && all(c("ToleranceLower", "ToleranceUpper") %in% names(intervals))) {
+    left <- intervals$Lower[i] < intervals$ToleranceLower[i]
+    right <- intervals$Upper[i] > intervals$ToleranceUpper[i]
+    key[i] <- ifelse(left & right, "both_limits", ifelse(left, "lower_limit", "upper_limit"))
+  }
+  key[grepl("(^|/)structural_likelihood_boundary(/|$)", reason)] <- "fit_boundary"
+  key[key %in% c("contrast_invariant_covariance_unverified", "nonpositive_or_unavailable_variance")] <-
+    "covariance_unavailable"
+  descriptions <- list(
+    provided = c("Interval available", ""),
+    inside_tolerance = c("Within tolerance", ""),
+    above_tolerance = c("Above tolerance", "Review the positive direction of the contrast."),
+    below_tolerance = c("Below tolerance", "Review the negative direction of the contrast."),
+    both_limits = c("Spans both limits", "Check interval width and the cost of additional ratings."),
+    lower_limit = c("Includes lower limit", "Compare both endpoints with the lower tolerance limit."),
+    upper_limit = c("Includes upper limit", "Compare both endpoints with the upper tolerance limit."),
+    unidentified_contrast = c("Not identified", "Review assignments and shared criteria. Do not infer equality."),
+    fixed_by_design = c("Fixed by design", "Check the imposed values. No sampling interval applies."),
+    no_finite_contrast_mle = c("No finite estimate", "Inspect extreme scores and the direction of separation."),
+    fit_boundary = c("Fit at boundary", "Check which contrasts change along the boundary direction."),
+    boundary_check_unavailable = c("Boundary unchecked", "Refit the original ratings and verify the finite solution."),
+    covariance_unavailable = c("Covariance unverified", "Check the information matrix for this contrast."),
+    cross_subset_link_unverified = c("Link unverified", "Check the common scale across subsets."),
+    scale_weakly_identified = c("Weak scale", "Review the scale before using these limits."),
+    invalid_interval = c("Invalid interval", "Check for missing, infinite or reversed limits."),
+    unobserved_contrast_level = c("Level unobserved", "Check which ratings were retained."),
+    other = c("Interval unavailable", "Check the recorded status and calibration diagnostics.")
+  )
+  key[!key %in% names(descriptions)] <- "other"
+  # Regenerate these columns together when the tolerance changes or an
+  # earlier result with only Note is read back.
+  intervals[c("Interpretation", "NextCheck", "Note")] <- NULL
+  intervals$Interpretation <- unname(vapply(descriptions, `[[`, "", 1L)[key])
+  check <- unname(vapply(descriptions, `[[`, "", 2L)[key])
+  context <- .mfrm_contrast_context(intervals)
+  intervals$NextCheck <- trimws(paste(check, context))
   intervals$Note <- .mfrm_contrast_note(reason)
   intervals
+}
+
+.mfrm_contrast_context <- function(intervals) {
+  check <- rep("", nrow(intervals))
+  add <- function(where, text) {
+    i <- which(where)
+    if (length(i)) check[i] <<- trimws(paste(check[i], text))
+  }
+  basis <- intervals[["LinkBasis"]]
+  if (!is.null(basis)) {
+    add(grepl("fixed abilities|calibration anchors", basis),
+        "Verify anchor sources and sensitivity. Intervals omit anchor uncertainty.")
+    add(grepl("population model", basis),
+        "Check sensitivity to the population assumptions.")
+  }
+  if (all(c("SharedPersons", "SharedResponses") %in% names(intervals))) {
+    add(intervals$SharedPersons > 0 & is.na(intervals$SharedResponses),
+        "Shared performances unverified. Check task and response IDs.")
+    add(intervals$SharedPersons > 0 & intervals$SharedResponses == 0,
+        "The shared persons have no shared performances. Check the task assignments.")
+  }
+  check
 }
 
 .mfrm_contrast_note <- function(reason) {
@@ -61,7 +128,7 @@
     provided = "",
     scale_weakly_identified = "The GMFRM scale is weakly identified. The interval is for review only. Tolerance decisions remain on hold.",
     unobserved_contrast_level = "A level required for this comparison has no retained ratings.",
-    unidentified_contrast = "The rating design does not identify this contrast.",
+    unidentified_contrast = "The rating design does not identify this contrast. Different values fit equally well. Do not interpret the sign or size.",
     cross_subset_link_unverified = "A common scale for the compared subsets could not be verified.",
     no_finite_contrast_mle = "The observed scores do not give a finite maximum-likelihood estimate for this contrast.",
     fixed_by_design = "This difference is fixed by the model constraints and has no sampling interval.",
