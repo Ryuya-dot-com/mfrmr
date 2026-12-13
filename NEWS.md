@@ -1,6 +1,6 @@
 # mfrmr 0.4.3
 
-Unreleased.
+Released December 13, 2026.
 
 - A shared essay alone cannot establish a panel difference. Use
   `check_mfrm_connectivity()` with `keep_graph = TRUE` to inspect rater

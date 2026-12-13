@@ -1,6 +1,6 @@
 # mfrmr roadmap
 
-## 0.4.3 (unreleased)
+## Version 0.4.3
 
 ### What can the assignment tell us?
 

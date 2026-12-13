@@ -21,7 +21,7 @@ src <- download.packages("mfrmr", destdir = tempdir(), type = "source",
 remotes::install_local(src[1, 2], upgrade = "never")
 ```
 
-To install a specific tagged release ([v0.4.2](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.2) or [v0.4.1](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.1)), download the release archive and run `remotes::install_local("mfrmr_0.4.2.tar.gz", upgrade = "never")`.
+To install a specific tagged release ([v0.4.3](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.3), [v0.4.2](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.2), or [v0.4.1](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.1)), download the release archive and run `remotes::install_local("mfrmr_0.4.3.tar.gz", upgrade = "never")`.
 
 ## Example
 
