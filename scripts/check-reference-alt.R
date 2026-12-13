@@ -23,11 +23,20 @@ local({
     xml2::xml_attr(images, "alt") <- ""
     as.character(html)
   }
-  file <- page("plot.mfrm_fit", 1L)
+  file <- page("plot.mfrm_fit", 4L)
   run_hook()
   alt <- get_alt(file)
-  stopifnot(grepl("R04 on Content", alt), grepl("Fair average", alt),
-    grepl("calibration means", alt))
+  stopifnot(length(alt) == 4L, all(nzchar(alt)),
+    grepl("R04 on Content", alt[4]), grepl("Fair average", alt[4]),
+    grepl("calibration means", alt[4]))
+  unlink(file)
+
+  file <- page("check_mfrm_connectivity", 6L)
+  run_hook()
+  alt <- get_alt(file)
+  stopifnot(length(alt) == 6L, all(nzchar(alt)),
+    grepl("disjoint criterion pairs", alt[1]),
+    grepl("rank deficit one", alt[6]))
   unlink(file)
 
   file <- page("as_ggplot", 3L, c("Authored description", "", ""))

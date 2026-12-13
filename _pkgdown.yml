@@ -2,9 +2,15 @@ url: https://ryuya-dot-com.github.io/mfrmr/
 
 template:
   bootstrap: 5
+  bslib:
+    bg: "#ffffff"
+    fg: "#1f2937"
+    primary: "#1d4ed8"
+    code-bg: "#f8fafc"
+    border-color: "#e2e8f0"
 
 figures:
-  bg: "transparent"
+  bg: "white"
 
 development:
   mode: release
@@ -15,16 +21,58 @@ news:
 home:
   sidebar: false
   description: >-
-    Estimate many-facet measurement models, diagnose ratings, plan G-Studies
-    and D-Studies, and report results with mfrmr.
+    Estimate many-facet Rasch, partial credit, generalized many-facet Rasch,
+    and random-testlet models, audit assignment rank and rater contrasts,
+    and plan G-studies and D-studies in R.
+
+navbar:
+  bg: dark
+  structure:
+    left: [get-started, guides, gallery, reference, news]
+    right: [search, github]
+  components:
+    get-started:
+      text: "Get Started"
+      href: articles/get-started.html
+    guides:
+      text: "Guides"
+      menu:
+        - text: "Foundations and core workflows"
+        - text: "Models, Estimators, and Standard Errors"
+          href: articles/models-and-estimators.html
+        - text: "Applied Workflows: Contrasts, Testlets, and Bundles"
+          href: articles/mfrmr-workflow.html
+        - text: "Rater Diagnostics, FACETS Alignment, and Subscores"
+          href: articles/mfrmr-assessment.html
+        - text: "Generalizability and Decision Studies"
+          href: articles/mfrmr-gtheory.html
+        - text: "-------"
+        - text: "Model properties and applications"
+        - text: "GMFRM Slope Identification and Boundaries"
+          href: articles/gmfrm-slope-boundaries.html
+        - text: "Category Probability Surfaces"
+          href: articles/probability-surfaces.html
+        - text: "Paired-Score Agreement Before Rater Modeling"
+          href: articles/application-double-scoring.html
+    gallery:
+      text: "Gallery"
+      href: articles/visual-gallery.html
 
 articles:
-  - title: "Analysis guides"
-    navbar: "Analysis guides"
+  - title: "Introduction and foundations"
+    contents:
+      - articles/get-started
+      - articles/models-and-estimators
+  - title: "Applied workflows and planning"
     contents:
       - mfrmr-workflow
-      - mfrmr-gtheory
       - articles/mfrmr-assessment
+      - mfrmr-gtheory
+  - title: "Visualization gallery"
+    contents:
+      - articles/visual-gallery
+  - title: "Model properties and applications"
+    contents:
       - articles/gmfrm-slope-boundaries
       - articles/probability-surfaces
       - articles/application-double-scoring
@@ -32,9 +80,8 @@ articles:
 redirects:
   - [reference/mfrm_report.html, reference/render_mfrm_report.html]
   - [reference/mfrm_results.html, reference/mfrm_analysis.html]
-  - [articles/mfrmr.html, articles/mfrmr-assessment.html]
-  - [articles/visual-gallery.html, articles/mfrmr-assessment.html]
-  - [articles/mfrmr-model-choice.html, articles/mfrmr-assessment.html]
+  - [articles/mfrmr.html, articles/get-started.html]
+  - [articles/mfrmr-model-choice.html, articles/models-and-estimators.html]
   - [reference/plot_anchor_drift.html, reference/detect_anchor_drift.html]
   - [reference/plot_apa_figure_one.html, reference/plot.mfrm_fit.html]
   - [reference/plot_bias_interaction.html, reference/estimate_bias.html]

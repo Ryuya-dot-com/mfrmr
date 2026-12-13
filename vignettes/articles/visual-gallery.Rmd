@@ -1,0 +1,191 @@
+---
+title: "Visualization and Diagnostic Gallery"
+description: "Reproducible ggplot2 diagnostics for rating connectivity, Wright maps, rater fit screening, category probabilities, conditional information, local bias, and D-study frontiers."
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Visualization and Diagnostic Gallery}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  message = FALSE,
+  fig.width = 7.2,
+  fig.height = 4.6,
+  dev.args = list(bg = "white")
+)
+```
+
+Every `plot()` method in `mfrmr` returns an editable `ggplot2` object (or an interactive `plotly` widget when `interactive = TRUE` is requested on supported views) using color-vision-safe palettes (`"okabe_ito"`, `"viridis"`, or strict grayscale `"monochrome"`) paired with redundant point shapes and line types. Figures omit automatic canvas titles and captions by default so they drop cleanly into manuscripts, storing methodological notes in `attr(p, "mfrm_notes")`.
+
+## Assignment connectivity by person and by response
+
+Before fitting a measurement model, inspect how raters connect through shared examinees (`unit = "person"`) and through identical scripts or recordings (`unit = "response"`). Diamond nodes identify single bridge units (`$bridges`) whose removal would split a connected rater component.
+
+```{r connectivity-plots, fig.height = 3.9, fig.alt = "Two bipartite assignment graphs for five ratings. Under person-level grouping all three raters form one component bridged by diamond node p2; under response-level grouping rater C separates into a second component."}
+library(mfrmr)
+
+assignments <- data.frame(
+  Writer = c("p1", "p1", "p2", "p2", "p3"),
+  Rater  = c("A",  "B",  "B",  "C",  "C"),
+  Essay  = c("1",  "1",  "1",  "2",  "1"),
+  Score  = c(0,    1,    2,    1,    0)
+)
+links <- check_mfrm_connectivity(
+  assignments, "Writer", "Rater", "Score", response_id = "Essay"
+)
+
+plot(links, unit = "person")
+plot(links, unit = "response")
+```
+
+## Wright map and FACETS-style star ruler
+
+On a calibrated `mfrm_fit` or `tidymfrm` workflow object, `plot(..., type = "wright")` places examinee abilities (`+Person`), rater severities (`-Rater`), criterion difficulties (`-Criterion`), category threshold offsets, and the `Fair average` expected rubric score on one vertical logit axis.
+
+```{r wright-histogram, fig.height = 4.8, fig.alt = "Wright map for example_operational with a leftward histogram of 48 person abilities alongside six raters, three rubric criteria, shared step offsets, and the Fair Average expected score ruler."}
+op <- load_mfrmr_data("example_operational")
+wf_op <- mfrm_analysis(op, person = "Person", facets = c("Rater", "Criterion"), score = "Score")
+
+wright_gg <- plot(wf_op$fit, type = "wright", palette = "okabe_ito")
+wright_gg
+```
+
+To match `FACETS` Table 6 frequency rulers across sessions, request `person_display = "stars"` with an explicit `yardstick` (lines per logit and fixed range):
+
+```{r wright-stars, fig.height = 4.8, fig.alt = "Wright map using FACETS-style star tallies on a fixed minus 2.5 to plus 2.5 logit ruler with two rows per logit and three examinees per star."}
+plot(
+  wf_op$fit,
+  type = "wright",
+  person_display = "stars",
+  persons_per_star = 3,
+  yardstick = list(lines = 2, range = c(-2.5, 2.5))
+)
+```
+
+## Rater severity, fit screening, and quality-control panels
+
+In a diagnosed workflow, `plot(wf, type = "raters")` displays calibrated rater locations with 95% intervals alongside `Infit` mean-square screening status (`[0.70, 1.30]` default band). Pass `type = "qc"` on a fitted model for a four-panel overview of rater fit, person `Outfit`, category usage, and standardized residuals.
+
+```{r rater-and-qc, fig.height = 4.6, fig.alt = "Rater diagnostic plot and four-panel quality-control summary for example_operational showing rater severities from R01 to R06 and unflagged Infit and Outfit mean squares."}
+rater_gg <- plot(wf_op, type = "raters", palette = "okabe_ito")
+rater_gg
+
+plot(wf_op$fit, type = "qc", palette = "okabe_ito")
+```
+
+## Interactive RSM, PCM, and GPCM category probability explorer
+
+Use the interactive explorer below to compare how criterion difficulty ($\delta$), step spacing, and relative discrimination slope ($a$) alter adjacent-category probabilities on a shared `-4` to `+4` logit person-ability axis. Under `RSM`, Criterion B inherits Criterion A's step spacing with unit slopes; under `PCM`, each criterion uses its own spacing; under `GPCM`, slopes vary with geometric mean fixed at `1.0` ($a_B = 1 / a_A$).
+
+```{r interactive-explorer, echo = FALSE}
+explorer_path <- if (file.exists("curve-explorer.html")) {
+  "curve-explorer.html"
+} else {
+  file.path("vignettes", "articles", "curve-explorer.html")
+}
+if (isTRUE(getOption("knitr.in.progress")) && file.exists(explorer_path)) {
+  htmltools::includeHTML(explorer_path)
+}
+```
+
+## Fitted category curves, discrimination slopes, and conditional information
+
+For an estimated `GPCM` (`GMFRM`), `type = "slopes"` plots facet discrimination estimates relative to `1.0`, and `type = "category_curves"` evaluates conditional score probabilities across $\theta$ for specified `newdata` contexts:
+
+```{r gpcm-slopes-curves, fig.height = 4.3, fig.alt = "Estimated discrimination slopes and conditional four-category probability curves for R01 and R04 on Content under a fitted GMFRM."}
+gpcm <- readRDS(system.file("examples", "measurement-fits.rds", package = "mfrmr"))$gpcm
+
+plot(gpcm, type = "slopes", palette = "okabe_ito")
+
+curve_gg <- plot(
+  gpcm,
+  type = "category_curves",
+  newdata = data.frame(Rater = c("R01", "R04"), Criterion = "Content"),
+  palette = "okabe_ito"
+)
+curve_gg
+```
+
+`compute_information()` decomposes latent-scale Fisher test information across levels of a chosen facet, showing where along the ability continuum each rater or item concentrates precision:
+
+```{r rater-information, fig.height = 4.3, fig.alt = "Rater-specific conditional Fisher information curves across minus 3 to plus 3 logits for the six operational raters."}
+info <- compute_information(wf_op$fit, theta_range = c(-3, 3), theta_points = 61L, by = "Rater")
+plot(info, type = "level_information", palette = "okabe_ito")
+```
+
+## Local rater-by-criterion bias and residual PCA
+
+`estimate_bias()` tests each rater-by-criterion cell for localized severity shifts given the main calibration (`FACETS` Table 13). `plot(bias, type = "forest")` displays signed `BiasSize` estimates and 95% *t* intervals ordered by magnitude:
+
+```{r bias-forest, fig.height = 4.8, fig.alt = "Forest plot of 16 rater-by-criterion local bias estimates in logits with 95 percent intervals, highlighting R04 on Accuracy at plus 1.10 logits."}
+fit_bias <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
+bias <- estimate_bias(fit_bias, interaction_facets = c("Rater", "Criterion"))
+plot(bias, type = "forest", palette = "okabe_ito")
+```
+
+To compare observed residual structure against parametric draws under the same incomplete assignment, supply `pca_reps` to `diagnose_mfrm()` on an additive `MML` calibration:
+
+```{r residual-pca, fig.height = 4.2, fig.alt = "Criterion residual principal-component loadings and simulated reference eigenvalue comparison under the observed operational assignment."}
+pc <- diagnose_mfrm(
+  wf_op$fit,
+  pca_reps = 99L,
+  pca_seed = 11L,
+  rater_facet = "Rater",
+  criterion_facet = "Criterion"
+)
+plot(pc, type = "residual_pca", facet = "Criterion", palette = "okabe_ito")
+```
+
+## D-study dependability projections and equal-workload frontier
+
+Observed-score `G-Study` and `D-Study` graphics project generalizability (`G`) and absolute dependability (`Phi`) across candidate numbers of raters and rubric criteria without requiring a latent-trait fit. `type = "dstudy_frontier"` plots candidate allocations against total ratings per examinee so equal-workload plans can be compared directly:
+
+```{r dstudy-plots, fig.height = 4.4, fig.alt = "D-study projection curves and equal-workload dependability frontier across 1 to 5 raters and 2 to 4 criteria on example_core."}
+core <- load_mfrmr_data("example_core")
+grid_plans <- expand.grid(Rater = 1:5, Criterion = 2:4)
+
+gt <- mfrm_g_study(
+  core,
+  scores = "Score",
+  person = "Person",
+  facets = c("Rater", "Criterion"),
+  method = "urgenova",
+  d_study_grid = grid_plans
+)
+plan_gg <- plot(gt, type = "dstudy", palette = "okabe_ito")
+plan_gg
+
+planning <- step_mfrm_gtheory(
+  mfrm_workflow(core, "Person", c("Rater", "Criterion"), "Score"),
+  target_g = 0.80,
+  target_phi = 0.85,
+  d_study_grid = grid_plans
+)
+plot(planning, type = "dstudy_frontier", palette = "okabe_ito")
+```
+
+## Customizing ggplot2 layers, monochrome output, and methodological notes
+
+Because `plot()` returns a standard `ggplot` object, titles, axis labels, themes, and grayscale export for print journals work directly with `ggplot2` functions. Inspect `attr(p, "mfrm_notes")` (or set `show_notes = TRUE`) to retain scale definitions, sample denominators, and omitted-interval reasons alongside saved figures:
+
+```{r customize-ggplot, fig.height = 4.2, fig.alt = "Grayscale monochrome category probability curves with customized legend title and embedded methodological caption."}
+mono_curves <- plot(
+  wf_op$fit,
+  type = "category_curves",
+  palette = "monochrome",
+  show_notes = TRUE
+) +
+  ggplot2::labs(
+    title = "Reference category probabilities (additive RSM)",
+    colour = "Rubric score",
+    shape = "Rubric score",
+    linetype = "Rubric score"
+  )
+
+mono_curves
+attr(wright_gg, "mfrm_notes")
+```
