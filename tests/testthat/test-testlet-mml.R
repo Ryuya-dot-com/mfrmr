@@ -543,6 +543,44 @@ test_that("refined quadrature can reopen an estimated zero variance but respects
     expect_gt(coarse$loglik, constrained$loglik)
 })
 
+test_that("a free rater variance can leave zero on the last quadrature refinement", {
+  # Simulated panel. At 243 ability nodes the right derivative at zero is +5.40.
+  scores <- c("21111211", "32322231", "33333333", "10200000", "30103123", "32203103",
+              "32333122", "33333232", "10101021", "32113230", "32223233", "10001000",
+              "32333333", "20112100", "32212221", "21222022", "22122131", "10100000",
+              "33213221", "11000000", "33333122", "33333333", "00201000", "33233221",
+              "33333332", "01212000", "22202111", "32322231", "22112032", "31111212",
+              "31222132", "00000000", "20212110", "21222121", "21101100", "32222000")
+  pairs <- combn(4, 2)[, rep(1:6, each = 3, times = 2)]
+  d <- data.frame(Person = rep(sprintf("P%02d", 1:36), each = 8),
+                  Rater = paste0("R", rep(as.vector(pairs), each = 4)),
+                  Criterion = rep(LETTERS[1:4], 72), Group = rep(c("A", "B"), each = 144),
+                  Score = as.integer(unlist(strsplit(scores, ""))))
+  linked <- fit_mfrm_testlet(d, testlet = "Rater", facets = c("Rater", "Criterion", "Group"),
+                             rating_min = 0, rating_max = 3, quad_points = 31L, inner_quad_points = 15L)
+  expect_true(linked$checks$NumericalReady)
+  expect_identical(linked$readiness$reason_codes, "population_assumption_linked")
+  expect_true(all(is.na(linked$person$Estimate)))
+
+  # Separate fixture with one score changed and no between-person facet.
+  d$Score[1] <- 3L
+  fit <- function(q, fixed = NULL)
+    fit_mfrm_testlet(d, testlet = "Rater", facets = c("Rater", "Criterion"),
+                     rating_min = 0, rating_max = 3, quad_points = q, inner_quad_points = 15L,
+                     fixed_testlet_variance = fixed)
+  coarse <- fit(31L)
+  fine <- fit(63L)
+  fixed <- fit(31L, 0)
+  expect_true(coarse$readiness$ready && fine$readiness$ready)
+  expect_lt(coarse$checks$MaxProjectedGradient, 5e-4)
+  expect_gt(coarse$testlet_variance[1], .13)
+  expect_lt(abs(coarse$testlet_variance[1] - fine$testlet_variance[1]), 1e-4)
+  expect_lt(abs(coarse$loglik - fine$loglik), 1e-5)
+  expect_equal(coarse$person$Estimate, fine$person$Estimate, tolerance = 1e-4)
+  expect_equal(unname(fixed$testlet_variance), 0)
+  expect_gt(coarse$loglik, fixed$loglik + .25)
+})
+
 test_that("person variance can leave zero on the last quadrature refinement", {
   set.seed(32, kind = "Mersenne-Twister", normal.kind = "Inversion")
   d <- expand.grid(Criterion = LETTERS[1:3], Rater = c("A", "B"), Person = 1:16)

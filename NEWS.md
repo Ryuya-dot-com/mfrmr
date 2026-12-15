@@ -2,6 +2,10 @@
 
 Unreleased.
 
+- Verified testlet fits retry a free testlet variance if the likelihood
+  increases away from zero on the last quadrature refinement. This can
+  recover a fit previously flagged for a large projected gradient.
+  User-specified zero variances remain fixed.
 - New testlet panels are checked separately for numerical integration
   accuracy, including both terms for conditional log prediction. Fitted
   person tables respect the requested interval level for fair scores.

@@ -765,9 +765,9 @@
         )
         setdiff(seq_len(lay$n_par), fx)
       }
-      # Releasing the person variance can activate another integration axis.
-      # Allow one restart, with the original refinement budget on each pass.
-      retried_person <- FALSE
+      # Releasing a zero variance can activate a new integration axis.
+      # Allow at most one fresh refinement budget per free component.
+      restarted <- integer()
       ref_step <- 0L
       repeat {
         ref_step <- ref_step + 1L
@@ -785,8 +785,8 @@
         q2_hi <- check_order(n2, prep$has_t2 && par[lay$idx_v2] > 0)
         at_limit <- q0_hi < n0 || q1_hi < n1 || q2_hi < n2
 
-        # Near a reopened person boundary, curvature and SEs need a finer grid.
-        grad_tol <- if (retried_person) 1e-6 else 1e-4
+        # After a restart, curvature and SEs need a finer grid.
+        grad_tol <- if (length(restarted)) 1e-6 else 1e-4
         ag <- active_grad_idx(par)
         check_axis <- function(r_test) {
           ev_t <- .testlet_eval_objective(prep, lay, par, r_test, scores = FALSE)
@@ -832,13 +832,19 @@
             if (is.null(fix_v1) && par[lay$idx_v1] == 0) lay$idx_v1,
             if (prep$has_t2 && is.null(fix_v2) && par[lay$idx_v2] == 0) lay$idx_v2
           )
-          retry_person <- !retried_person && is.null(fix_vp) &&
-            par[lay$idx_vth] == 0 && ev_low$gradient_free[lay$idx_vth] >= 5e-4
-          if (retry_person || (ref_step < 4L && any(ev_low$gradient_free[boundary] >= 5e-4))) {
+          release <- boundary[ev_low$gradient_free[boundary] >= 5e-4]
+          # A testlet can use the remaining steps on this pass. On the last
+          # step it needs a new pass, even if the ability grid is at its cap.
+          restart <- setdiff(c(
+            if (is.null(fix_vp) && par[lay$idx_vth] == 0 &&
+                ev_low$gradient_free[lay$idx_vth] >= 5e-4) lay$idx_vth,
+            if (ref_step == 4L) release
+          ), restarted)
+          if (length(restart) || (ref_step < 4L && length(release))) {
             reopened <- run_stage(par, grid = rules)
             if (is.finite(reopened$value) && reopened$value < -ev_low$loglik) {
-              if (retry_person) {
-                retried_person <- TRUE
+              if (length(restart)) {
+                restarted <- c(restarted, restart)
                 ref_step <- 0L
               }
               best <- reopened
