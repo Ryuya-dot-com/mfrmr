@@ -59,7 +59,8 @@ mfrm_analysis(
   dff_min_obs = 2L,
   dff_focal = NULL,
   dff_p_adjust = "holm",
-  dff_repeated = c("screen", "withhold")
+  dff_repeated = c("screen", "withhold"),
+  dff_reference = NULL
 )
 
 tidymfrm(
@@ -116,7 +117,8 @@ tidymfrm(
   dff_min_obs = 2L,
   dff_focal = NULL,
   dff_p_adjust = "holm",
-  dff_repeated = c("screen", "withhold")
+  dff_repeated = c("screen", "withhold"),
+  dff_reference = NULL
 )
 }
 \arguments{
@@ -226,6 +228,9 @@ and retains the exclusions without a test table.}
 defaults to two. Use ten to match the default of \code{\link[=analyze_dff]{analyze_dff()}}.}
 
 \item{dff_focal}{Optional focal group label passed to \code{\link[=analyze_dff]{analyze_dff()}}.}
+
+\item{dff_reference}{Optional reference group label. Specify both labels
+when more than two groups are present.}
 
 \item{dff_repeated}{Use \code{"screen"} to report the usual results or
 \code{"withhold"} to suppress inference for the comparison if any person

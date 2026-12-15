@@ -380,7 +380,7 @@
                                    df_method = c("facets", "classical"),
                                    min_obs = 5L,
                                    p_adjust = "holm",
-                                   threads = 1L, repeated = "screen") {
+                                   threads = 1L, repeated = "screen", reference = NULL) {
   method <- match.arg(method)
   df_method <- match.arg(df_method)
   p_adjust <- match.arg(p_adjust, stats::p.adjust.methods)
@@ -482,13 +482,32 @@
   if (length(g_lvls) < 2L) {
     stop("Grouping column '", group, "' must have at least 2 distinct levels.", call. = FALSE)
   }
-  foc_lvl <- if (is.null(focal)) g_lvls[2L] else as.character(focal)[1L]
-  if (!foc_lvl %in% g_lvls) stop("`focal` ('", foc_lvl, "') not found in `group`.", call. = FALSE)
-  ref_lvl <- setdiff(g_lvls, foc_lvl)[1L]
+  group_label <- function(value, name) {
+    if (is.null(value)) return(NULL)
+    if (!is.atomic(value) || !is.null(dim(value)) || length(value) != 1L || is.na(value))
+      stop("`", name, "` must be one group label.", call. = FALSE)
+    value <- trimws(as.character(value))
+    if (!value %in% g_lvls)
+      stop("`", name, "` ('", value, "') not found in `group`.", call. = FALSE)
+    value
+  }
+  focal <- group_label(focal, "focal")
+  reference <- group_label(reference, "reference")
+  ref_lvl <- reference %||% setdiff(g_lvls, focal)[1L]
+  foc_lvl <- focal %||% setdiff(g_lvls, ref_lvl)[1L]
+  if (ref_lvl == foc_lvl) stop("Choose different reference and focal groups.", call. = FALSE)
 
   # Filter to Reference vs Focal comparison if >2 groups
   if (length(g_lvls) > 2L) {
     sub_2 <- g_chr %in% c(ref_lvl, foc_lvl)
+    if (is.null(reference) || is.null(focal)) {
+      omitted <- paste(setdiff(g_lvls, c(ref_lvl, foc_lvl)), collapse = ", ")
+      warning(sprintf(paste0("DFF compares %s (reference) with %s (focal). ",
+        "Excluded %d ratings from %d persons in other groups (%s). ",
+        "Specify both reference and focal labels to select a pair."),
+        ref_lvl, foc_lvl, sum(!sub_2), length(unique(d_work[[enc0$person_col]][!sub_2])), omitted),
+        call. = FALSE)
+    }
     row_idx <- row_idx[sub_2]
     d_work <- d_work[sub_2, , drop = FALSE]
     g_chr <- g_chr[sub_2]
@@ -2269,12 +2288,20 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
   "Repeated ratings within person and level. Check local dependence (e.g. halo) before interpreting p-values."
 }
 
+.mfrm_dff_flag_label <- function(adjustment) {
+  if (is.null(adjustment) || is.na(adjustment)) return("Flagged DFF")
+  if (adjustment == "none") return("Flagged DFF (p < .05)")
+  sprintf("Flagged DFF (%s p < .05)", if (adjustment == "holm") "Holm" else adjustment)
+}
+
 .mfrm_dff_counts <- function(ov) {
   counts <- sprintf("Excluded: %d | Tested: %d | Unavailable: %d | Adjustment: %s (n = %d)",
           ov$ElementsExcluded %||% NA_integer_, ov$ElementsTested,
           ov$ElementsUnavailable %||% NA_integer_, ov$Adjustment %||% NA_character_,
           ov$AdjustmentN %||% NA_integer_)
-  paste(c(counts, .mfrm_dff_dependence_note(ov)), collapse = " | ")
+  minimum <- if (is.finite(ov$MinObs %||% NA_real_))
+    sprintf("Minimum %d ratings per group", ov$MinObs)
+  paste(c(minimum, counts, .mfrm_dff_dependence_note(ov)), collapse = " | ")
 }
 
 .mfrm_print_dff_screen <- function(x) {

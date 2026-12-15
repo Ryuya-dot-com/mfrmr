@@ -9,7 +9,7 @@ analyze_dff(
   fit, facet, group, data = NULL, focal = NULL,
   method = c("mml_lrt", "cml_lrt", "raju_welch", "mh", "logistic"),
   df_method = c("facets", "classical"), min_obs = 10, p_adjust = "holm",
-  threads = 1L, repeated = c("screen", "withhold"))
+  threads = 1L, repeated = c("screen", "withhold"), reference = NULL)
 }
 \arguments{
   \item{fit}{A fitted model object returned by \code{\link{fit_mfrm}}.}
@@ -17,6 +17,11 @@ analyze_dff(
   \item{group}{Character string naming the grouping variable in \code{data} (e.g., examinee cohort or demographic group).}
   \item{data}{Optional \code{data.frame} containing \code{group} alongside the rating columns; defaults to the retained calibration data.}
   \item{focal}{Optional character string specifying the focal group level in \code{group}. With default facet orientation, positive \code{Contrast} indicates higher severity/difficulty against the focal group.}
+  \item{reference}{Optional reference label. Use one label per argument.
+  If omitted, the first sorted group other than the focal group is used.
+  The default focal label is the first remaining group. With more than
+  two groups, omitting either label warns about the ratings excluded.
+  Adjustment covers this pair only.}
   \item{method}{DFF test family: \code{"mml_lrt"} (default C++ split-element MML likelihood-ratio test), \code{"cml_lrt"} (C++ split-element CML LRT), \code{"raju_welch"} (fixed-calibration pairwise contrast), \code{"mh"} (stratified mean-score Mantel-Haenszel), \code{"logistic"} (cumulative-logit uniform/non-uniform LRT).}
   \item{df_method}{Degrees-of-freedom convention when \code{method = "raju_welch"} (\code{"facets"} or \code{"classical"}).}
   \item{repeated}{\code{"screen"} retains the screening statistics.

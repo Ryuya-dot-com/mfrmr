@@ -4,12 +4,12 @@
 analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
     method = c("mml_lrt", "cml_lrt", "raju_welch", "mh", "logistic"),
     df_method = c("facets", "classical"), min_obs = 10, p_adjust = "holm", threads = 1L,
-    repeated = c("screen", "withhold")) {
+    repeated = c("screen", "withhold"), reference = NULL) {
     .mfrm_validate_fit(fit)
     min_obs <- .mfrm_validate_count(min_obs, "min_obs", lower = 1L)
     .mfrm_analyze_dff(fit = fit, facet = facet, group = group, data = data, focal = focal,
         method = match.arg(method), df_method = match.arg(df_method), min_obs = min_obs,
-        p_adjust = p_adjust, threads = threads, repeated = match.arg(repeated))
+        p_adjust = p_adjust, threads = threads, repeated = match.arg(repeated), reference = reference)
 }
 
 
@@ -134,7 +134,8 @@ print.summary.mfrm_dff <- function(x, ..., type = c("contrast", "support")) {
     }
     cat(sprintf("Differential Facet Functioning Summary [%s | Facet: %s | Group: %s (%s vs %s)]\n", ov$Method,
         ov$Facet, ov$Group, ov$Reference, ov$Focal))
-    cat(sprintf("  Flagged (pAdj < 0.05): %d | Max |Contrast|: %.4f\n", ov$Flagged, ov$MaxAbsContrast))
+    cat(sprintf("  %s: %d | Max |Contrast|: %.4f\n",
+                .mfrm_dff_flag_label(ov$Adjustment), ov$Flagged, ov$MaxAbsContrast))
     if (!is.null(x$sign_note) && nzchar(x$sign_note)) {
         cat("  Sign convention:", x$sign_note, "\n")
     }

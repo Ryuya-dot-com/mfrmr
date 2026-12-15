@@ -669,6 +669,8 @@ step_mfrm_gtheory <- function(wf,
 #' @param dff_min_obs Minimum ratings per group for each rater. The workflow
 #'   defaults to two. Use ten to match the default of [analyze_dff()].
 #' @param dff_focal Optional focal group label passed to [analyze_dff()].
+#' @param dff_reference Optional reference group label. Specify both labels
+#'   when more than two groups are present.
 #' @param dff_repeated Use `"screen"` for the usual screening results or
 #'   `"withhold"` to suppress inference for the whole comparison if any
 #'   person has multiple ratings at a level in the selected groups.
@@ -717,7 +719,8 @@ step_mfrm_diagnose <- function(wf,
                                dff_min_obs = 2L,
                                dff_focal = NULL,
                                dff_p_adjust = "holm",
-                               dff_repeated = c("screen", "withhold")) {
+                               dff_repeated = c("screen", "withhold"),
+                               dff_reference = NULL) {
   if (!inherits(wf, "tidymfrm") || is.null(wf$fit)) {
     stop("Run `step_mfrm_measure()` before `step_mfrm_diagnose()`.", call. = FALSE)
   }
@@ -776,6 +779,7 @@ step_mfrm_diagnose <- function(wf,
       df_method = bias_df_method,
       min_obs = dff_min_obs,
       focal = dff_focal,
+      reference = dff_reference,
       p_adjust = dff_p_adjust,
       repeated = dff_repeated,
       threads = threads
@@ -912,7 +916,8 @@ mfrm_analysis <- function(data,
                      dff_min_obs = 2L,
                      dff_focal = NULL,
                      dff_p_adjust = "holm",
-                     dff_repeated = c("screen", "withhold")) {
+                     dff_repeated = c("screen", "withhold"),
+                     dff_reference = NULL) {
   wf <- mfrm_workflow(
     data = data,
     person = person,
@@ -981,6 +986,7 @@ mfrm_analysis <- function(data,
     dff_method = dff_method,
     dff_min_obs = dff_min_obs,
     dff_focal = dff_focal,
+    dff_reference = dff_reference,
     dff_p_adjust = dff_p_adjust,
     dff_repeated = match.arg(dff_repeated),
     cut_scores = cut_scores,
@@ -1076,6 +1082,11 @@ print.tidymfrm <- function(x, ...) {
     n_flg <- .tidymfrm_flag_count(rt)
     unavailable <- sum(.tidymfrm_screen_unavailable(rt))
     cat("  Rater screens unavailable:", unavailable, "\n")
+    dg <- x$diagnostics
+    if (!is.null(dg$dff) || !is.null(dg$dff_eligibility)) {
+      ov <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)$overview
+      cat(sprintf("  DFF (%s vs %s) | %s\n", ov$Reference, ov$Focal, .mfrm_dff_counts(ov)))
+    }
     cat(sprintf(
       "* Pillar 3 [Rater Audit]: %d/%d raters flagged | %d unexpected ratings (|z| >= 2) | Steps %s\n",
       n_flg, nrow(rt) - unavailable, nrow(x$diagnostics$unexpected),

@@ -76,7 +76,7 @@ test_that("group screening, augmentation and reports trace both input tables", {
   fit <- suppressWarnings(fit_mfrm(d, "Person", f, "Score", missing_codes = TRUE, weight = "Weight",
                                    repeated_ratings = "independent"))
   run <- function(x, method = "raju_welch") analyze_dff(fit, "Rater", "Group", data = x,
-    method = method, min_obs = 2L)
+    method = method, min_obs = 2L, reference = "A", focal = "B")
   kept <- setdiff(seq_len(nrow(d)), c(2L, 5L))
   filtered <- d[kept, ]
   implicit <- run(NULL)
@@ -112,7 +112,8 @@ test_that("group screening, augmentation and reports trace both input tables", {
   expect_identical(a$.row_id, seq_len(nrow(filtered)))
   expect_identical(a$.calibration_row, kept)
   expect_equal(a$Observed, d$Score[a$.calibration_row])
-  wf <- step_mfrm_diagnose(wf, dff_group = "Group", dff_method = "raju_welch")
+  wf <- step_mfrm_diagnose(wf, dff_group = "Group", dff_method = "raju_welch",
+                           dff_reference = "A", dff_focal = "B")
   expect_equal(augment(wf), a)
   expect_equal(as.data.frame(wf$diagnostics$dff), as.data.frame(implicit$table))
   expect_identical(wf$diagnostics$dff_row_usage, implicit$row_usage)
@@ -350,7 +351,8 @@ test_that("DFF accounts for absent groups and levels outside the selected pair",
   d$Group <- c(R01 = "A", R02 = "B", R03 = "C", R04 = NA_character_)[as.character(d$Rater)]
   d$Group[d$Rater == "R04"] <- rep(c("A", "B"), length.out = sum(d$Rater == "R04"))
   f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
-  z <- analyze_dff(f, "Rater", "Group", data = d, focal = "B", method = "mh")
+  expect_warning(z <- analyze_dff(f, "Rater", "Group", data = d, focal = "B", method = "mh"),
+                 "other groups \\(C\\)")
   expect_identical(z$eligibility$Reason,
                    c("no_focal_ratings", "no_reference_ratings", "no_selected_ratings", ""))
   expect_equal(z$eligibility$PersonsFocal[1:3], c(0, 24, 0))
@@ -362,6 +364,45 @@ test_that("DFF accounts for absent groups and levels outside the selected pair",
   blank <- plot(z, type = "support", level = "R03")
   expect_true(all(blank$data$Count[!is.na(blank$data$Frequency)] == 0))
   expect_silent(invisible(ggplot2::ggplot_build(blank)))
+})
+
+test_that("DFF names the chosen pair and makes implicit exclusions visible", {
+  d <- load_mfrmr_data("example_operational")
+  d$Cohort <- factor(rep(c("C", "B", "A"), 16)[as.integer(factor(d$Person))],
+                     levels = c("C", "B", "A"))
+  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
+  run <- function(...) analyze_dff(f, "Rater", "Cohort", method = "raju_welch", ...)
+  expect_warning(automatic <- run(), "Excluded 94 ratings from 16 persons")
+  expect_equal(c(automatic$reference, automatic$focal), c("A", "B"))
+  expect_error(run(focal = c("B", "C")), "one group label")
+  expect_error(run(reference = NA), "one group label")
+  expect_error(run(reference = "B", focal = "B"), "different")
+  expect_error(run(reference = "D"), "not found")
+  expect_no_warning(pair <- run(reference = "B", focal = "C"))
+  expect_identical(unique(pair$row_usage$Group[pair$row_usage$Usage == "other_group"]), "A")
+  w <- mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score", dff_group = "Cohort",
+                     dff_method = "raju_welch", dff_reference = "B", dff_focal = "C")
+  expect_output(print(w), "B vs C.*Minimum 2 ratings per group")
+  expect_output(print(pair), "Minimum 10 ratings per group")
+  expect_equal(as.data.frame(summary(w)$dff), pair$table)
+})
+
+test_that("DFF plots and summaries identify the actual adjustment", {
+  saved <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))
+  run <- function(adj) analyze_dff(saved$fit, "Criterion", "Group", load_mfrmr_data(saved$dataset),
+                                   method = "raju_welch", p_adjust = adj)
+  raw <- run("none")
+  p <- plot(raw)
+  expect_equal(sum(p$data$Status == "Flagged DFF (p < .05)"), 2L)
+  for (a in c("colour", "shape", "linetype"))
+    expect_identical(p$scales$get_scales(a)$breaks, levels(p$data$Status)[1:2])
+  expect_output(print(summary(raw)), "Flagged DFF (p < .05)", fixed = TRUE)
+  expect_null(p$labels$title)
+  expect_null(p$labels$subtitle)
+  expect_identical(ggplot2::ggplot_build(p)$data[[3]]$colour,
+                   ggplot2::ggplot_build(plot(raw, palette = "viridis"))$data[[3]]$colour)
+  expect_match(levels(plot(run("holm"))$data$Status)[2], "Holm p")
+  expect_match(levels(plot(run("BH"))$data$Status)[2], "BH p")
 })
 
 test_that("support counts persons once within group and preserves the fitted score scale", {
@@ -590,7 +631,8 @@ test_that("support pages preserve two-group rows and the full colour scale", {
   z$support <- do.call(rbind, lapply(seq_along(ids), function(i)
     transform(pair, Level = ids[i], Score_1 = i, Ratings = Ratings - Score_1 + i)))
   view <- function(...) plot(z, type = "support", ...)
-  expect_match(view()$labels$subtitle, "25 of 60")
+  expect_null(view()$labels$subtitle)
+  expect_match(view()$labels$caption, "25 of 60")
   for (n in c(1, 10, 11, 25, 26, 60)) {
     out <- view(level = ids[seq_len(n)], per_page = 10L)
     if (n <= 10L) {
@@ -603,7 +645,8 @@ test_that("support pages preserve two-group rows and the full colour scale", {
   }
   cut <- view(top_n = 25, per_page = 10)
   expect_length(cut, 3)
-  expect_match(cut[[3]]$labels$subtitle, "21-25 of 25 selected \\(60 total")
+  expect_match(cut[[3]]$labels$caption, "21-25 of 25 selected \\(60 total")
+  expect_match(view(per_page = 10, page = 2, show_notes = TRUE)$labels$caption, "Page 2 of 6")
   target <- view(level = rev(ids), per_page = 10, page = 6)
   expect_identical(unique(target$data$Level), rev(ids[1:10]))
   pages <- view(per_page = 10, ask = FALSE)
@@ -625,6 +668,9 @@ test_that("paging preserves ranked contrasts, unavailable rows and the device se
   z$table$Contrast <- c(-1, 1, NA, 2)
   z$table$Flagged[3] <- NA
   z$table$InferenceReason <- c("", "", "held", "")
+  single <- plot(z)
+  expect_true(any(grepl("[no estimate]", single$data$Elem, fixed = TRUE)))
+  expect_true("Unavailable" %in% single$scales$get_scales("colour")$breaks)
   a <- plot(z, per_page = 2, ask = FALSE)
   expect_equal(a[[1]]$data$Level, z$table$Level[c(4, 1)])
   expect_equal(a[[2]]$data$Level, z$table$Level[c(2, 3)])

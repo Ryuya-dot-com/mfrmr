@@ -84,7 +84,7 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
     With \code{per_page}, the default cap of 25 is lifted. An explicit
     \code{top_n} limits the whole selection before splitting it into pages.
     DFF support shows the first elements in the selected or saved order, including exclusions.}
-  \item{palette}{DFF support and paged plots default to \code{"viridis"}. Available palettes are \code{"okabe_ito"} (default for other plots), \code{"viridis"}, or strict \code{"monochrome"} grayscale.}
+  \item{palette}{DFF and paged plots default to \code{"viridis"}. Available palettes are \code{"okabe_ito"} (default for other plots), \code{"viridis"}, or strict \code{"monochrome"} grayscale.}
   \item{base_size}{Base font size in points (default \code{11}).}
   \item{...}{Additional plotting options.}
   \item{facet}{Optional facet name filter for pathway plots, rater diagnostics and testlet locations.}
@@ -100,7 +100,7 @@ both groups together and uses the same score-count colours across pages.
 Contrast plots rank eligible elements by absolute contrast and share one
 horizontal scale. Paging does not refit models or change multiplicity
 adjustments. Precision plots repeat all variance components while paging
-the selected locations. Paged plots default to viridis. Page subtitles
+the selected locations. Paged plots default to viridis. Page captions
 show the displayed range. A single DFF plot also reports a reduced selection.
 
 Assign the result to inspect or save individual plots. Print it to

@@ -5,6 +5,11 @@ Unreleased.
 - `classification_table()` identifies the planned and observed number of
   ratings and the source of the summed-score cutoffs. The default cutoffs
   retain their previous values when only the logit boundaries change.
+- Select a DFF pair with `reference` and `focal` or the workflow's
+  `dff_reference` and `dff_focal`. Implicit selection among more than
+  two groups warns about omitted ratings. Printed output names the
+  minimum ratings per group. DFF plots use viridis by default and label
+  the actual adjustment. Page counts appear in captions.
 - MH screening now matches the selected ratings by exact total and rating
   plan, including repeated facet combinations. The former switch to ability
   quintiles above 25 totals is removed. Sparse designs can yield fewer

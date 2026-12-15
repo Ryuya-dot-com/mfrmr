@@ -1094,7 +1094,7 @@
 #' @param ask Prompt between pages on interactive devices when printing.
 #' @param level Optional element labels for DFF support, in display order.
 #' @param type For DFF, choose `"contrast"` or `"support"`. Other plot types include (`"wright"`, `"pathway"`, `"steps"`, `"persons"`, `"raters"`, etc.).
-#' @param palette DFF support and paged plots default to viridis. Other plots use `"okabe_ito"` (default), `"viridis"`, or `"monochrome"`.
+#' @param palette DFF and paged plots default to viridis. Other plots use `"okabe_ito"` (default), `"viridis"`, or `"monochrome"`.
 #' @param facet Optional facet name to filter `"pathway"` or `"raters"`.
 #' @param base_size Base font size in pts (default `11`).
 #' @param ... For Wright maps choose `person_display` ("histogram", "density", or "stars"),
@@ -1115,7 +1115,7 @@
   if (!length(notes)) return(p)
   cap <- paste(vapply(notes, function(s) paste(strwrap(s, width = 95L), collapse = "\n"), character(1)),
                collapse = "\n")
-  p + ggplot2::labs(caption = cap) +
+  p + ggplot2::labs(caption = paste(c(p$labels$caption, cap), collapse = "\n")) +
     ggplot2::theme(plot.caption = ggplot2::element_text(hjust = 0, size = ggplot2::rel(0.82), colour = "#475569"))
 }
 
@@ -1552,7 +1552,7 @@ plot.mfrm_bias <- function(x,
   n <- max(index)
   if (is.null(per_page)) {
     if (!is.null(page)) stop("Specify per_page when selecting a page.", call. = FALSE)
-    if (n < total) p <- p + ggplot2::labs(subtitle = sprintf("Showing %d of %d levels", n, total))
+    if (n < total) p <- p + ggplot2::labs(caption = sprintf("Showing %d of %d levels", n, total))
     return(p)
   }
   size <- .mfrm_validate_count(per_page, "per_page")
@@ -1568,7 +1568,7 @@ plot.mfrm_bias <- function(x,
     label <- sprintf("Page %d of %d    |    Levels %d-%d of %d", i, count,
                      1 + (i - 1) * size, min(n, i * size), n)
     if (n < total) label <- sprintf("%s selected (%d total)", label, total)
-    out <- p + ggplot2::labs(subtitle = label)
+    out <- p + ggplot2::labs(caption = label)
     out$data <- p$data[c(shared, blocks[[i]]), , drop = FALSE]
     out
   })
@@ -1665,7 +1665,7 @@ plot.mfrm_dff <- function(x,
                           ..., type = c("contrast", "support"), level = NULL, show_notes = FALSE,
                           per_page = NULL, page = NULL, ask = TRUE) {
   type <- match.arg(type)
-  if ((type == "support" || !is.null(per_page)) && missing(palette)) palette <- "viridis"
+  if (missing(palette)) palette <- "viridis"
   if (!is.null(per_page) && missing(top_n)) top_n <- .Machine$integer.max
   palette <- match.arg(palette)
   if (type == "support") {
@@ -1681,8 +1681,9 @@ plot.mfrm_dff <- function(x,
     stop("Rerun analyze_dff() to match rating plans before plotting MH contrasts.", call. = FALSE)
   c_col <- intersect(c("Contrast", "Delta", "Estimate"), names(tb))[1L]
   s_col <- intersect(c("SandwichSE", "SE", "ModelSE"), names(tb))
-  se_vec <- tb[[s_col[1L]]]
-  if (all(is.na(se_vec)) && length(s_col) >= 2L) se_vec <- tb[[s_col[2L]]]
+  se_name <- s_col[1L]
+  if (all(is.na(tb[[se_name]])) && length(s_col) >= 2L) se_name <- s_col[2L]
+  se_vec <- tb[[se_name]]
   tb$Est <- tb[[c_col]]
   tb$SE_use <- se_vec
   total <- nrow(tb)
@@ -1695,34 +1696,37 @@ plot.mfrm_dff <- function(x,
     labels[mark] <- paste0(labels[mark], " [check correction]")
     message(.mfrm_adjustment_note(tb))
   }
-  if (!is.null(per_page)) {
-    no_est <- !is.finite(tb$Est)
-    no_ci <- !no_est & !is.finite(tb$SE_use)
-    labels[no_est] <- paste0(labels[no_est], " [no estimate]")
-    labels[no_ci] <- paste0(labels[no_ci], " [no interval]")
-  }
+  no_est <- !is.finite(tb$Est)
+  no_ci <- !no_est & !is.finite(tb$SE_use)
+  labels[no_est] <- paste0(labels[no_est], " [no estimate]")
+  labels[no_ci] <- paste0(labels[no_ci], " [no interval]")
   tb$Elem <- factor(labels, levels = rev(unique(labels)))
   tb$Low <- tb$Est - 1.96 * tb$SE_use
   tb$High <- tb$Est + 1.96 * tb$SE_use
   flag_v <- if ("Flagged" %in% names(tb)) tb$Flagged else ifelse(is.na(tb$pAdj), NA, tb$pAdj < 0.05)
-  tb$Status <- factor(ifelse(is.na(flag_v), "Unavailable", ifelse(flag_v, "Flagged DFF (p_adj < .05)", "No Flag")),
-                      levels = c("No Flag", "Flagged DFF (p_adj < .05)", "Unavailable"))
-  colours <- if (!is.null(per_page) && palette == "viridis")
-    .mfrm_cvd_palette(5L, palette)[1:3] else .mfrm_cvd_palette(3L, palette)
-  cols <- stats::setNames(colours, levels(tb$Status))
-  show_key <- if (is.null(per_page)) NA else TRUE
+  flag_label <- .mfrm_dff_flag_label(screened$overview$Adjustment)
+  tb$Status <- factor(ifelse(is.na(flag_v), "Unavailable", ifelse(flag_v, flag_label, "No Flag")),
+                      levels = c("No Flag", flag_label, "Unavailable"))
+  # Keep the decision rule visible even if no level is flagged.
+  keys <- levels(tb$Status)
+  if (!anyNA(flag_v)) keys <- keys[1:2]
+  if (all(is.na(flag_v))) keys <- "Unavailable"
+  by_status <- function(x) stats::setNames(x, levels(tb$Status))
+  colour_scale <- if (palette == "viridis")
+    ggplot2::scale_colour_viridis_d(end = 0.75, breaks = keys, drop = FALSE) else
+    ggplot2::scale_colour_manual(values = by_status(.mfrm_cvd_palette(3L, palette)), breaks = keys, drop = FALSE)
 
   p <- ggplot2::ggplot(tb, ggplot2::aes(x = .data$Est, y = .data$Elem)) +
     ggplot2::geom_vline(xintercept = 0, linetype = "dotted", colour = "#666666") +
     ggplot2::geom_errorbar(
       ggplot2::aes(xmin = .data$Low, xmax = .data$High, colour = .data$Status, linetype = .data$Status),
-      orientation = "y", width = 0.0, linewidth = 0.6, na.rm = !is.null(per_page), show.legend = show_key
+      orientation = "y", width = 0.0, linewidth = 0.6, na.rm = TRUE, show.legend = TRUE
     ) +
     ggplot2::geom_point(ggplot2::aes(colour = .data$Status, shape = .data$Status),
-                        size = 2.8, na.rm = !is.null(per_page), show.legend = show_key) +
-    ggplot2::scale_colour_manual(values = cols, drop = FALSE) +
-    ggplot2::scale_shape_manual(values = c(16L, 17L, 4L), drop = FALSE) +
-    ggplot2::scale_linetype_manual(values = c("solid", "dashed", "dotted"), drop = FALSE) +
+                        size = 2.8, na.rm = TRUE, show.legend = TRUE) +
+    colour_scale +
+    ggplot2::scale_shape_manual(values = by_status(c(16L, 17L, 4L)), breaks = keys, drop = FALSE) +
+    ggplot2::scale_linetype_manual(values = by_status(c("solid", "dashed", "dotted")), breaks = keys, drop = FALSE) +
     ggplot2::labs(colour = "DFF Status", shape = "DFF Status", linetype = "DFF Status",
                   x = if (identical(x$method, "mh")) {
                     groups <- c(x$reference, x$focal)
@@ -1730,14 +1734,17 @@ plot.mfrm_dff <- function(x,
                     sprintf("Stratified score difference (%s), points", paste(groups, collapse = " - "))
                   } else sprintf("DFF Contrast (%s - %s), logits", x$focal %||% "Focal", x$reference %||% "Reference"),
                   y = x$facet %||% "Element") +
-    .mfrm_gg_theme(base_size = base_size)
+    ggplot2::theme_classic(base_size = base_size) +
+    ggplot2::theme(legend.position = "bottom", legend.title = ggplot2::element_blank())
   if (!is.null(per_page)) {
     bounds <- range(c(0, tb$Est, tb$Low, tb$High), finite = TRUE)
     p <- p + ggplot2::scale_x_continuous(limits = bounds) +
       ggplot2::geom_blank(ggplot2::aes(x = 0))
   }
   attr(p, "mfrm_notes") <- c(sprintf("DFF method: %s.", x$method), x$sign_note,
-                              "Bars show unadjusted 95% Wald intervals.",
+                              sprintf("Bars show unadjusted 95%% Wald intervals using %s.", se_name),
+                              if (x$method %in% c("mml_lrt", "cml_lrt"))
+                                "Flags use likelihood-ratio tests. The bars do not determine the flags.",
                               .mfrm_dff_counts(screened$overview), .mfrm_adjustment_note(tb),
                               unique(tb$InferenceReason[nzchar(tb$InferenceReason)]))
   p <- .mfrm_plot_pages(p, seq_len(nrow(tb)), per_page, page, ask, total)

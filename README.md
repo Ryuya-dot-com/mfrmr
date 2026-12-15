@@ -41,6 +41,9 @@ plot(wf, type = "wright")
 
 ## In development for 0.4.4
 
+When there are more than two groups, choose one pair with `reference`
+and `focal` in `analyze_dff()`, or `dff_reference` and `dff_focal` in
+the workflow. Adjustment covers that pair only.
 For a group comparison, set `dff_min_obs = 10L` in the workflow to match
 the per-group rating threshold of `analyze_dff()`. The workflow default
 remains two. Inspect `summary(wf)$dff_screening` for each rater's status
