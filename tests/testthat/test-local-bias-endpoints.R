@@ -82,7 +82,11 @@ test_that("finite corrections crossing expectation are flagged without changing 
       expect_null(p$labels$caption)
       expect_true(any(grepl("crossed the expected score", attr(p, "mfrm_notes"))))
     }
-    dff <- analyze_dff(f, facet = "Rater", group = "Criterion", method = "raju_welch", focal = "2", min_obs = 1L)
+    expect_warning(
+      dff <- analyze_dff(f, facet = "Rater", group = "Criterion", method = "raju_welch",
+                         focal = "2", min_obs = 1L),
+      "Excluded 32 ratings from 16 persons"
+    )
     expect_true(subset(dff$table, Level == "1")$FocalCrossedExpected)
     alt <- estimate_bias(f, "Rater", "Criterion", endpoint_adjustment = "facets")
     y <- subset(alt$table, LevelA == "1" & LevelB == "2")
@@ -145,7 +149,10 @@ test_that("missing local measures propagate to Excel, plots and group contrasts"
   expect_null(p$labels$caption)
   expect_message(noted <- plot(b, show_notes = TRUE), "adjusted_score_not_interior")
   expect_match(noted$labels$caption, "adjusted_score_not_interior")
-  dff <- analyze_dff(f, facet = "Rater", group = "Criterion", method = "raju_welch", focal = "2", min_obs = 1L)
+  expect_no_warning(
+    dff <- analyze_dff(f, facet = "Rater", group = "Criterion", method = "raju_welch",
+                       reference = "1", focal = "2", min_obs = 1L)
+  )
   r <- subset(dff$table, Level == "1")
   expect_equal(r$FocalCellStatus, "adjusted_score_not_interior")
   expect_equal(r$ReferenceCellStatus, "converged")
