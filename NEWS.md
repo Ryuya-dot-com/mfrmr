@@ -2,6 +2,15 @@
 
 Unreleased.
 
+- Testlet fits now compute fair scores on request. Use
+  `predict(fit, type = "fair_score")` or set `include_fair = TRUE` to
+  keep the earlier FairM, FairLower and FairUpper columns in `fit$person`.
+  Batch fits accept `FUN` to retain just the result of a function applied
+  to each fit, including failed replicates.
+- Testlet searches reuse quadrature rules, skip exact zero weights and
+  avoid projecting individual scores at intermediate optimization steps.
+  Verification still compares zero and broad starts on a common grid.
+
 - Verified testlet fits now compare additional zero-variance and broad
   starts on a common quadrature grid. This can reveal a better solution
   at a boundary and withhold previously reported inference. Verified batch

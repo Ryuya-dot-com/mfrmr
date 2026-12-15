@@ -18,6 +18,24 @@
   list(nodes = as.double(eg$values[ord]), weights = as.double(w / sum(w)))
 }
 
+# Share rules within a fit or batch, never data or parameter evaluations.
+# The order controls refinement even when eigen() yields exact zero weights.
+.testlet_rules <- function() {
+  cache <- new.env(parent = emptyenv())
+  function(n) {
+    if (length(n) != 1L || is.na(n)) return(.testlet_gauss_hermite(n))
+    key <- as.character(as.integer(n))
+    q <- cache[[key]]
+    if (is.null(q)) {
+      q <- .testlet_gauss_hermite(n)
+      keep <- q$weights > 0
+      if (!all(keep)) q$support <- list(nodes = q$nodes[keep], weights = q$weights[keep])
+      cache[[key]] <- q
+    }
+    q
+  }
+}
+
 .testlet_step_basis <- function(K) {
   if (K <= 1L) return(matrix(0, nrow = max(1L, K), ncol = 0L))
   qr.Q(qr(stats::contr.sum(K)))
@@ -469,7 +487,7 @@
   )
 }
 
-.testlet_eval_objective <- function(prep, lay, par, rules, gradient = TRUE) {
+.testlet_eval_objective <- function(prep, lay, par, rules, gradient = TRUE, scores = TRUE) {
   beta <- if (lay$nb > 0L) par[lay$idx_beta] else numeric(0)
   if (lay$ns_free_per_g > 0L) {
     psi_mat <- matrix(par[lay$idx_psi], nrow = lay$ns_free_per_g, ncol = prep$n_step_groups)
@@ -482,12 +500,15 @@
   v2 <- if (prep$has_t2) max(0.0, par[lay$idx_v2]) else 0.0
   vth <- max(0.0, par[lay$idx_vth])
 
+  q0 <- rules$q0$support %||% rules$q0
+  q1 <- rules$q1$support %||% rules$q1
+  q2 <- rules$q2$support %||% rules$q2
   raw <- mfrm_cpp_hier_testlet_eval(
     prep$design_X, prep$design_offset, prep$design_step_group, step_mat,
     beta, mu, vth, v1, v2, prep$has_t2,
-    rules$q0$nodes, rules$q0$weights,
-    rules$q1$nodes, rules$q1$weights,
-    rules$q2$nodes, rules$q2$weights,
+    q0$nodes, q0$weights,
+    q1$nodes, q1$weights,
+    q2$nodes, q2$weights,
     prep$person_t1_ptr, prep$t1_t2_ptr, prep$csr$t2_entry_ptr,
     prep$csr$entry_design, prep$csr$entry_cat, prep$csr$entry_weight,
     gradient
@@ -498,11 +519,11 @@
   P <- length(prep$persons)
   ps_raw <- raw$person_scores
   g_raw <- raw$gradient
-  ps_free <- matrix(0.0, nrow = P, ncol = lay$n_par)
+  if (scores) ps_free <- matrix(0.0, nrow = P, ncol = lay$n_par)
   g_free <- numeric(lay$n_par)
 
   if (lay$nb > 0L) {
-    ps_free[, lay$idx_beta] <- ps_raw[, seq_len(lay$nb), drop = FALSE]
+    if (scores) ps_free[, lay$idx_beta] <- ps_raw[, seq_len(lay$nb), drop = FALSE]
     g_free[lay$idx_beta] <- g_raw[seq_len(lay$nb)]
   }
   if (lay$ns_free_per_g > 0L) {
@@ -510,7 +531,7 @@
     for (g in seq_len(prep$n_step_groups)) {
       raw_cols <- lay$nb + (g - 1L) * prep$K + seq_len(prep$K)
       free_cols <- lay$nb + (g - 1L) * lay$ns_free_per_g + seq_len(lay$ns_free_per_g)
-      ps_free[, free_cols] <- ps_raw[, raw_cols, drop = FALSE] %*% SB
+      if (scores) ps_free[, free_cols] <- ps_raw[, raw_cols, drop = FALSE] %*% SB
       g_free[free_cols] <- as.double(crossprod(SB, g_raw[raw_cols]))
     }
   }
@@ -518,10 +539,11 @@
   tail_len <- if (prep$has_t2) 4L else 3L
   tail_raw_cols <- seq.int(tail_raw_start, length.out = tail_len)
   tail_free_cols <- c(lay$idx_mu, lay$idx_v1, lay$idx_v2, lay$idx_vth)
-  ps_free[, tail_free_cols] <- ps_raw[, tail_raw_cols, drop = FALSE]
+  if (scores) ps_free[, tail_free_cols] <- ps_raw[, tail_raw_cols, drop = FALSE]
   g_free[tail_free_cols] <- g_raw[tail_raw_cols]
 
   raw$gradient_free <- g_free
+  if (!scores) return(raw[c("loglik", "gradient_free", "person_eap", "person_psd")])
   raw$person_scores_free <- ps_free
   raw$step_mat <- step_mat
   raw
@@ -537,12 +559,13 @@
                            verify_quadrature = TRUE,
                            maxit = 300L,
                            reltol = 1e-8,
-                           warm_start = NULL) {
+                           warm_start = NULL,
+                           rule = .testlet_rules()) {
   lay <- .testlet_param_layout(prep)
   rules <- list(
-    q0 = .testlet_gauss_hermite(quad_points),
-    q1 = .testlet_gauss_hermite(inner_quad_points),
-    q2 = .testlet_gauss_hermite(if (prep$has_t2) leaf_quad_points else 3L)
+    q0 = rule(quad_points),
+    q1 = rule(inner_quad_points),
+    q2 = rule(if (prep$has_t2) leaf_quad_points else 3L)
   )
 
   # Resolve optional fixed variance / mean specifications
@@ -601,7 +624,7 @@
     last_ev <- NULL
     eval_cached <- function(x) {
       if (!identical(last_x, x)) {
-        last_ev <<- .testlet_eval_objective(prep, lay, expand_p(x), grid, gradient = TRUE)
+        last_ev <<- .testlet_eval_objective(prep, lay, expand_p(x), grid, scores = FALSE)
         last_x <<- x + 0.0
       }
       last_ev
@@ -733,26 +756,26 @@
         grad_tol <- if (retried_person) 1e-6 else 1e-4
         ag <- active_grad_idx(par)
         check_axis <- function(r_test) {
-          ev_t <- .testlet_eval_objective(prep, lay, par, r_test, gradient = TRUE)
+          ev_t <- .testlet_eval_objective(prep, lay, par, r_test, scores = FALSE)
           ld <- abs(ev_t$loglik - ev_low$loglik)
           gd <- if (length(ag)) max(abs(ev_t$gradient_free[ag] - ev_low$gradient_free[ag])) else 0.0
           md <- max(abs(ev_t$person_eap - ev_low$person_eap), abs(ev_t$person_psd - ev_low$person_psd))
-          list(ev = ev_t, ll_diff = ld, gr_diff = gd, mm_diff = md,
+          list(ll_diff = ld, gr_diff = gd, mm_diff = md,
                needs_refine = !is.finite(ld) || !is.finite(gd) || ld >= 1e-5 || gd >= grad_tol || md >= 5e-4)
         }
 
-        chk0 <- if (q0_hi > n0) check_axis(list(q0 = .testlet_gauss_hermite(q0_hi), q1 = rules$q1, q2 = rules$q2)) else NULL
-        chk1 <- if (q1_hi > n1) check_axis(list(q0 = rules$q0, q1 = .testlet_gauss_hermite(q1_hi), q2 = rules$q2)) else NULL
-        chk2 <- if (q2_hi > n2) check_axis(list(q0 = rules$q0, q1 = rules$q1, q2 = .testlet_gauss_hermite(q2_hi))) else NULL
+        chk0 <- if (q0_hi > n0) check_axis(list(q0 = rule(q0_hi), q1 = rules$q1, q2 = rules$q2)) else NULL
+        chk1 <- if (q1_hi > n1) check_axis(list(q0 = rules$q0, q1 = rule(q1_hi), q2 = rules$q2)) else NULL
+        chk2 <- if (q2_hi > n2) check_axis(list(q0 = rules$q0, q1 = rules$q1, q2 = rule(q2_hi))) else NULL
 
         ref0 <- !is.null(chk0) && chk0$needs_refine
         ref1 <- !is.null(chk1) && chk1$needs_refine
         ref2 <- !is.null(chk2) && chk2$needs_refine
 
         if (ref_step < 4L && (ref0 || ref1 || ref2)) {
-          if (ref0) rules$q0 <- .testlet_gauss_hermite(q0_hi)
-          if (ref1) rules$q1 <- .testlet_gauss_hermite(q1_hi)
-          if (ref2) rules$q2 <- .testlet_gauss_hermite(q2_hi)
+          if (ref0) rules$q0 <- rule(q0_hi)
+          if (ref1) rules$q1 <- rule(q1_hi)
+          if (ref2) rules$q2 <- rule(q2_hi)
           # Trim remote nodes only during optimization of an extra start.
           # Recheck the solution, score and moments with all nodes.
           polish <- if (extra) lapply(rules, function(q) {
@@ -792,11 +815,13 @@
             }
           }
           rules_hi <- list(
-            q0 = if (q0_hi > n0) .testlet_gauss_hermite(q0_hi) else rules$q0,
-            q1 = if (q1_hi > n1) .testlet_gauss_hermite(q1_hi) else rules$q1,
-            q2 = if (q2_hi > n2) .testlet_gauss_hermite(q2_hi) else rules$q2
+            q0 = if (q0_hi > n0) rule(q0_hi) else rules$q0,
+            q1 = if (q1_hi > n1) rule(q1_hi) else rules$q1,
+            q2 = if (q2_hi > n2) rule(q2_hi) else rules$q2
           )
-          chk_all <- check_axis(rules_hi)
+          # Reuse the one-axis check if it already tested the joint grid.
+          axes <- Filter(Negate(is.null), list(chk0, chk1, chk2))
+          chk_all <- if (length(axes) == 1L) axes[[1L]] else check_axis(rules_hi)
           ll_diff <- chk_all$ll_diff
           gr_diff <- chk_all$gr_diff
           mm_diff <- chk_all$mm_diff
@@ -835,7 +860,7 @@
     starts$wide <- run_stage(wide, log_variance = TRUE)
 
     screen <- lapply(rules, function(q)
-      .testlet_gauss_hermite(min(243L, 2L * length(q$nodes) + 1L)))
+      rule(min(243L, 2L * length(q$nodes) + 1L)))
     for (trial in starts) {
       if (!is.finite(trial$value)) next
       # Skip duplicate starts and clear losses only after a second integration.
@@ -847,7 +872,7 @@
       if (!is.finite(candidate$ev$loglik) || candidate$ev$loglik <= chosen$ev$loglik) next
       # Compare on a shared, higher order grid. Keep the original fit for
       # differences within the quadrature tolerance, including numerical ties.
-      common <- Map(function(a, b) .testlet_gauss_hermite(
+      common <- Map(function(a, b) rule(
         min(243L, 2L * max(length(a$nodes), length(b$nodes)) + 1L)),
         chosen$rules, candidate$rules)
       score <- function(x) .testlet_eval_objective(prep, lay, x$best$par, common, FALSE)$loglik
@@ -907,8 +932,8 @@
       if (idx_j %in% var_indices) hj <- min(hj, 0.25 * par[idx_j])
       step_v <- numeric(lay$n_par)
       step_v[idx_j] <- hj
-      gp <- .testlet_eval_objective(prep, lay, par + step_v, eval_rules, gradient = TRUE)$gradient_free[free_int]
-      gm <- .testlet_eval_objective(prep, lay, par - step_v, eval_rules, gradient = TRUE)$gradient_free[free_int]
+      gp <- .testlet_eval_objective(prep, lay, par + step_v, eval_rules, scores = FALSE)$gradient_free[free_int]
+      gm <- .testlet_eval_objective(prep, lay, par - step_v, eval_rules, scores = FALSE)$gradient_free[free_int]
       H[, j] <- -(gp - gm) / (2 * hj)
     }
     H <- 0.5 * (H + t(H))
@@ -973,7 +998,7 @@
   )
 }
 
-.testlet_format_output <- function(prep, sol, elapsed_sec = NA_real_) {
+.testlet_format_output <- function(prep, sol, elapsed_sec = NA_real_, include_fair = FALSE) {
   par <- sol$par
   lay <- sol$lay
   ev <- sol$ev
@@ -1109,7 +1134,7 @@
   variance_df$ModelSE[variance_df$AtBoundary] <- NA_real_
   variance_df$SandwichSE[variance_df$AtBoundary] <- NA_real_
 
-  # 4. Person EAP, posterior SD, and testlet-marginalized common-reference FairM
+  # 4. Person EAP and posterior SD
   eap_v <- if (ready) as.double(ev$person_eap) else rep(NA_real_, length(prep$persons))
   psd_v <- if (ready) as.double(ev$person_psd) else rep(NA_real_, length(prep$persons))
   eap_rel <- if (ready && length(eap_v) > 1L && all(is.finite(eap_v))) {
@@ -1195,15 +1220,13 @@
     class = "mfrm_testlet"
   )
 
-  # Populate common-reference FairM on out$person when ready
-  if (ready) {
-    fm <- tryCatch(.testlet_fair_scores(out, reference_plan = NULL, ci_level = 0.95), error = function(e) NULL)
-    if (is.data.frame(fm)) {
-      out$person$FairM <- fm$Estimate
-      out$person$FairLower <- fm$Lower
-      out$person$FairUpper <- fm$Upper
-    }
-  } else {
+  # Fair scores are predictions. Only populate the legacy columns on request.
+  if (include_fair && ready) {
+    fm <- .testlet_fair_scores(out)
+    out$person$FairM <- fm$Estimate
+    out$person$FairLower <- fm$Lower
+    out$person$FairUpper <- fm$Upper
+  } else if (include_fair) {
     out$person$FairM <- out$person$FairLower <- out$person$FairUpper <- NA_real_
   }
   out
@@ -1379,6 +1402,8 @@
 #' @param repeated_ratings `"review"` (default) flags duplicate rating cells
 #'   across `(person, testlet, facets)` for review; `"independent"` declares them
 #'   independent repeat occasions.
+#' @param include_fair Set to `TRUE` to include the earlier FairM columns in
+#'   the person table. By default use `predict(fit, type = "fair_score")` on demand.
 #' @return An S3 object of class `"mfrm_testlet"`. The summary distinguishes
 #'   `Converged` from `InferenceReady` and reports `variance_intervals` for
 #'   the requested confidence level and standard errors. See `readiness` for
@@ -1406,7 +1431,11 @@ fit_mfrm_testlet <- function(data,
                              reltol = 1e-8,
                              missing = c("omit", "fail"),
                              on_unmatched_anchor = c("error", "warn"),
-                             repeated_ratings = c("review", "independent")) {
+                             repeated_ratings = c("review", "independent"),
+                             include_fair = FALSE) {
+  if (!is.logical(include_fair) || length(include_fair) != 1L || is.na(include_fair)) {
+    stop("`include_fair` must be TRUE or FALSE.", call. = FALSE)
+  }
   t0 <- proc.time()[[3L]]
   on_unmatched_anchor <- match.arg(on_unmatched_anchor)
   repeated_ratings <- match.arg(repeated_ratings)
@@ -1443,7 +1472,7 @@ fit_mfrm_testlet <- function(data,
     maxit = maxit,
     reltol = reltol
   )
-  .testlet_format_output(prep, sol, elapsed_sec = proc.time()[[3L]] - t0)
+  .testlet_format_output(prep, sol, elapsed_sec = proc.time()[[3L]] - t0, include_fair = include_fair)
 }
 
 #' Batch Testlet MML Calibration Across Replicate Score Matrices
@@ -1454,7 +1483,9 @@ fit_mfrm_testlet <- function(data,
 #' @inheritParams fit_mfrm_testlet
 #' @param score_matrix Integer matrix with `nrow(data)` rows and one column per
 #'   replicate dataset.
-#' @return A list of `"mfrm_testlet"` objects (one per column of `score_matrix`).
+#' @param FUN Optional function applied to each fit, including failures. Only
+#'   its return value is retained. Errors in the function stop the batch.
+#' @return A list of fits or function results, one per column of `score_matrix`.
 #' @export
 mfrm_testlet_batch_fit <- function(data,
                                    score_matrix,
@@ -1477,7 +1508,13 @@ mfrm_testlet_batch_fit <- function(data,
                                    maxit = 250L,
                                    reltol = 1e-7,
                                    on_unmatched_anchor = c("error", "warn"),
-                                   repeated_ratings = c("review", "independent")) {
+                                   repeated_ratings = c("review", "independent"),
+                                   include_fair = FALSE,
+                                   FUN = NULL) {
+  if (!is.logical(include_fair) || length(include_fair) != 1L || is.na(include_fair)) {
+    stop("`include_fair` must be TRUE or FALSE.", call. = FALSE)
+  }
+  if (!is.null(FUN) && !is.function(FUN)) stop("`FUN` must be a function or NULL.", call. = FALSE)
   on_unmatched_anchor <- match.arg(on_unmatched_anchor)
   repeated_ratings <- match.arg(repeated_ratings)
   if (!is.matrix(score_matrix) || !is.numeric(score_matrix) ||
@@ -1499,17 +1536,20 @@ mfrm_testlet_batch_fit <- function(data,
   n_rep <- ncol(score_matrix)
   fits <- vector("list", n_rep)
   warm_par <- NULL
+  rule <- .testlet_rules()
+  if (is.null(FUN)) FUN <- identity
 
   for (b in seq_len(n_rep)) {
     t0 <- proc.time()[[3L]]
     yb <- score_matrix[prep_base$kept_rows, b]
     if (!.testlet_valid_scores(yb) ||
         any(round(yb) < prep_base$rating_min | round(yb) > prep_base$rating_max)) {
-      fits[[b]] <- structure(
+      fit <- structure(
         list(converged = FALSE, error = "Invalid or out-of-range replicate score.",
              readiness = list(ready = FALSE, status = "review_required", reason_codes = "invalid_replicate_score")),
         class = "mfrm_testlet"
       )
+      fits[b] <- list(FUN(fit))
       next
     }
     yb <- as.integer(round(yb))
@@ -1536,20 +1576,22 @@ mfrm_testlet_batch_fit <- function(data,
         verify_quadrature = verify_quadrature,
         maxit = maxit,
         reltol = reltol,
-        warm_start = warm_par
+        warm_start = warm_par, rule = rule
       ),
       error = identity
     )
     if (inherits(sol_b, "error")) {
-      fits[[b]] <- structure(
+      fit <- structure(
         list(converged = FALSE, error = conditionMessage(sol_b),
              readiness = list(ready = FALSE, status = "review_required", reason_codes = "solver_error")),
         class = "mfrm_testlet"
       )
     } else {
       if (isTRUE(sol_b$checks$NumericalReady)) warm_par <- sol_b$par
-      fits[[b]] <- .testlet_format_output(prep_b, sol_b, elapsed_sec = proc.time()[[3L]] - t0)
+      fit <- .testlet_format_output(prep_b, sol_b, elapsed_sec = proc.time()[[3L]] - t0,
+                                    include_fair = include_fair)
     }
+    fits[b] <- list(FUN(fit))
   }
   fits
 }

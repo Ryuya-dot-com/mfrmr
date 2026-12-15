@@ -650,11 +650,61 @@ test_that("a better nested solution at the search limit withholds inference", {
                    "101110333003101113100213321102300323221301131102")
   d$Score <- as.integer(strsplit(scores, "")[[1]])
   fit <- fit_mfrm_testlet(d, testlet = c("Task", "Rater"),
-                          facets = c("Task", "Rater", "Criterion"))
+                          facets = c("Task", "Rater", "Criterion"), include_fair = TRUE)
+  expect_identical(tail(names(fit$person), 3L), c("FairUpper", "FairLower", "FairM"))
+  expect_true(all(is.na(fit$person$FairM)))
   expect_gt(fit$loglik, -121.99)
   expect_true(fit$checks$SearchBoundary)
   expect_false(fit$readiness$ready)
   expect_true(all(is.na(fit$person$Estimate)))
   expect_false(any(confint(fit, "variance")$Interval))
   expect_error(vcov(fit), "unavailable")
+})
+
+test_that("testlet fair scores are deferred and batch reducers keep column positions", {
+  d <- load_mfrmr_data("example_core")
+  args <- list(data = d, testlet = "Rater", facets = c("Rater", "Criterion"),
+               fixed_testlet_variance = 0, verify_quadrature = FALSE)
+  fit <- do.call(fit_mfrm_testlet, args)
+  expect_true(fit$readiness$ready)
+  expect_false(any(c("FairM", "FairLower", "FairUpper") %in% names(fit$person)))
+  fair <- predict(fit, type = "fair_score")
+  legacy <- do.call(fit_mfrm_testlet, c(args, list(include_fair = TRUE)))
+  expect_identical(legacy$person$FairM, fair$Estimate)
+  expect_identical(legacy$person$FairLower, fair$Lower)
+  expect_identical(legacy$person$FairUpper, fair$Upper)
+  expect_error(do.call(fit_mfrm_testlet, c(args, list(include_fair = NA))), "include_fair")
+
+  args$score_matrix <- cbind(d$Score, NA_real_, d$Score)
+  keep <- function(f) if (is.null(f$error)) f$parameters_free else NULL
+  full <- do.call(mfrm_testlet_batch_fit, args)
+  small <- do.call(mfrm_testlet_batch_fit, c(args, list(FUN = keep)))
+  expect_identical(small, lapply(full, keep))
+  expect_length(small, 3L)
+  expect_null(small[[2]])
+  expect_error(do.call(mfrm_testlet_batch_fit, c(args, list(FUN = TRUE))), "FUN")
+  expect_error(do.call(mfrm_testlet_batch_fit, c(args, list(FUN = function(f) stop("callback")))),
+               "callback")
+})
+
+test_that("high quadrature orders retain all positive weights and the same derivatives", {
+  d <- expand.grid(Person = 1:6, Task = 1:2, Rater = 1:2, Criterion = 1:2)
+  d$Score <- (d$Person + d$Task + d$Rater + d$Criterion) %% 4L
+  a <- .testlet_prepare_data(d, testlet = c("Task", "Rater"),
+                             facets = c("Task", "Rater", "Criterion"))
+  lay <- .testlet_param_layout(a)
+  x <- numeric(lay$n_par)
+  x[c(lay$idx_vth, lay$idx_v1, lay$idx_v2)] <- c(1.66, 12.83, 16)
+  orders <- list(q0 = 7L, q1 = 9L, q2 = 127L)
+  raw <- lapply(orders, .testlet_gauss_hermite)
+  cached <- lapply(orders, .testlet_rules())
+  expect_length(cached$q2$nodes, 127L)
+  if (!is.null(cached$q2$support)) {
+    expect_identical(cached$q2$support$weights, raw$q2$weights[raw$q2$weights > 0])
+  }
+  ref <- .testlet_eval_objective(a, lay, x, raw)
+  expect_equal(.testlet_eval_objective(a, lay, x, cached), ref, tolerance = 1e-10)
+  opt <- .testlet_eval_objective(a, lay, x, cached, scores = FALSE)
+  expect_null(opt$person_scores_free)
+  expect_equal(opt, ref[names(opt)], tolerance = 1e-10)
 })

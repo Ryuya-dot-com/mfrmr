@@ -29,7 +29,7 @@ fit_mfrm_testlet(
   verify_quadrature = TRUE, maxit = 300L, reltol = 1e-08,
   missing = c("omit", "fail"),
   on_unmatched_anchor = c("error", "warn"),
-  repeated_ratings = c("review", "independent"))
+  repeated_ratings = c("review", "independent"), include_fair = FALSE)
 
 mfrm_testlet_batch_fit(
   data, score_matrix, person = "Person", testlet = NULL,
@@ -41,7 +41,8 @@ mfrm_testlet_batch_fit(
   leaf_quad_points = inner_quad_points, verify_quadrature = FALSE,
   maxit = 250L, reltol = 1e-07,
   on_unmatched_anchor = c("error", "warn"),
-  repeated_ratings = c("review", "independent"))
+  repeated_ratings = c("review", "independent"), include_fair = FALSE,
+  FUN = NULL)
 
 \method{summary}{mfrm_testlet}(object, level = 0.95, se_type = c("model", "sandwich"), ...,
   facet_contrasts = NULL, contrast_facet = "Rater", response_id = NULL,
@@ -109,6 +110,12 @@ mfrm_testlet_batch_fit(
   \item{missing}{\code{"omit"} (default) drops incomplete rows; \code{"fail"} raises an error.}
   \item{on_unmatched_anchor}{\code{"error"} (default) rejects anchor rows whose levels are absent from retained ratings; \code{"warn"} warns and withholds inference.}
   \item{repeated_ratings}{\code{"review"} (default) flags duplicate rating cells across \code{(person, testlet, facets)} for review and withholds inference; \code{"independent"} declares them independent repeat occasions.}
+  \item{include_fair}{Set to \code{TRUE} to include \code{FairM},
+  \code{FairLower} and \code{FairUpper} in the person table as in earlier
+  fits. The default defers this calculation to \code{predict()}.}
+  \item{FUN}{Optional function of a single fit, called in column order even
+  for failed replicates. Only its result is stored. A function error stops
+  the batch. Use \code{NULL} to keep all fits.}
   \item{object, x}{A fitted \code{"mfrm_testlet"} object.}
   \item{newdata}{Optional \code{data.frame} of new or held-out ratings scored against frozen fixed calibration parameters.}
   \item{type}{For \code{predict()}: \code{"fair_score"} returns testlet-marginalized expected rubric scores and conditional posterior intervals on a common reference plan (for fitted examinees or \code{newdata}), \code{"person"} returns examinee EAP scores and posterior standard deviations, and \code{"log_predictive"} evaluates exact conditional marginal log-predictive scores \eqn{\log p(y_{\mathrm{new}} \mid y_{\mathrm{obs}}, \hat{\psi})} on \code{newdata}. For \code{coef()}: selects \code{"all"}, \code{"facets"}, \code{"steps"}, \code{"variance"}, or \code{"person"}.}
@@ -123,7 +130,7 @@ mfrm_testlet_batch_fit(
   \item{...}{Additional method arguments.}
 }
 \value{
-\code{fit_mfrm_testlet()} returns an S3 object of class \code{"mfrm_testlet"} containing calibrated \code{facets}, \code{steps}, \code{variance_components}, \code{person} EAP and testlet-marginalized \code{FairM} intervals, observed-information and person-clustered sandwich covariances, design connectivity and step-support audits, and numerical readiness checks (\code{readiness$ready}). \code{mfrm_contrasts()} accepts \code{"mfrm_testlet"} objects directly for signed facet comparisons under the fitted testlet model. \code{\link{compare_mfrm}} pairs an additive fit and a testlet fit to examine changes in EAP scores, classifications and facet contrasts. \code{anova()} compares fits on the same retained persons, ratings, assignments, category ranges and weights. The comparison can include an additive \code{"MML"} fit. A chi-square \eqn{p}-value requires nested hierarchical fits with verified restrictions and interior free variances. Testing a variance fixed at zero places the null on the boundary (Self & Liang, 1987). The \code{LRTBasis} column records the reason when a \eqn{p}-value is withheld. \code{mfrm_testlet_batch_fit()} returns a list of \code{"mfrm_testlet"} objects.
+\code{fit_mfrm_testlet()} returns an S3 object of class \code{"mfrm_testlet"} containing calibrated \code{facets}, \code{steps}, \code{variance_components}, \code{person} EAP scores and posterior standard deviations, observed-information and person-clustered sandwich covariances, design connectivity and step-support audits, and numerical readiness checks (\code{readiness$ready}). \code{mfrm_contrasts()} accepts \code{"mfrm_testlet"} objects directly for signed facet comparisons under the fitted testlet model. \code{\link{compare_mfrm}} pairs an additive fit and a testlet fit to examine changes in EAP scores, classifications and facet contrasts. \code{anova()} compares fits on the same retained persons, ratings, assignments, category ranges and weights. The comparison can include an additive \code{"MML"} fit. A chi-square \eqn{p}-value requires nested hierarchical fits with verified restrictions and interior free variances. Testing a variance fixed at zero places the null on the boundary (Self & Liang, 1987). The \code{LRTBasis} column records the reason when a \eqn{p}-value is withheld. \code{mfrm_testlet_batch_fit()} returns a list of \code{"mfrm_testlet"} objects or, if \code{FUN} is supplied, one function result per column, including any \code{NULL} results.
 }
 \details{
 Use \code{\link{check_mfrm_testlet_design}} before calibration to inspect
@@ -146,6 +153,11 @@ variance at the numerical upper limit (16, within \eqn{10^{-5}}).
 unavailable limits. A positive estimate with a Wald lower limit truncated
 to zero can still have an interval. Use the full table or summary to check
 whether other components remain available.
+
+Use \code{predict(fit, type = "fair_score")} for testlet-marginalized
+scores and intervals. Its \code{Estimate}, \code{Lower} and \code{Upper}
+correspond to the optional person table columns at the default reference
+and confidence level. Predictions are withheld when inference is unavailable.
 
 For batch estimation the first column must be valid to establish the
 shared design and rating range. A later column containing a missing,
@@ -172,6 +184,15 @@ fit_t <- fit_mfrm_testlet(
   model = "RSM"
 )
 summary(fit_t)
+if (fit_t$readiness$ready) head(predict(fit_t, type = "fair_score"))
+sim <- mfrm_testlet_batch_fit(
+  ratings, cbind(ratings$Score, ratings$Score), testlet = "Rater",
+  facets = c("Rater", "Criterion"), verify_quadrature = TRUE,
+  FUN = function(f) list(ready = f$readiness$ready,
+                         reasons = f$readiness$reason_codes,
+                         variance = f$testlet_variance)
+)
+sim[[1]]
 summary(fit_t, level = 0.90, se_type = "sandwich")$variance_intervals
 mfrm_contrasts(fit_t, list(r1_vs_r2 = c(R01 = 1, R02 = -1)), facet = "Rater")$estimates
 }
