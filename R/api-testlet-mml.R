@@ -699,7 +699,12 @@
       )
       setdiff(seq_len(lay$n_par), fx)
     }
-    for (ref_step in 1:4) {
+    # Releasing the person variance can activate another integration axis.
+    # Allow one restart, with the original refinement budget on each pass.
+    retried_person <- FALSE
+    ref_step <- 0L
+    repeat {
+      ref_step <- ref_step + 1L
       n0 <- length(rules$q0$nodes)
       n1 <- length(rules$q1$nodes)
       n2 <- length(rules$q2$nodes)
@@ -707,6 +712,8 @@
       q1_hi <- if (par[lay$idx_v1] > 0)  min(243L, 2L * n1 + 1L) else n1
       q2_hi <- if (prep$has_t2 && par[lay$idx_v2] > 0) min(243L, 2L * n2 + 1L) else n2
 
+      # Near a reopened person boundary, curvature and SEs need a finer grid.
+      grad_tol <- if (retried_person) 1e-6 else 1e-4
       ag <- active_grad_idx(par)
       check_axis <- function(r_test) {
         ev_t <- .testlet_eval_objective(prep, lay, par, r_test, gradient = TRUE)
@@ -714,7 +721,7 @@
         gd <- if (length(ag)) max(abs(ev_t$gradient_free[ag] - ev_low$gradient_free[ag])) else 0.0
         md <- max(abs(ev_t$person_eap - ev_low$person_eap), abs(ev_t$person_psd - ev_low$person_psd))
         list(ev = ev_t, ll_diff = ld, gr_diff = gd, mm_diff = md,
-             needs_refine = !is.finite(ld) || !is.finite(gd) || ld >= 1e-5 || gd >= 1e-4 || md >= 5e-4)
+             needs_refine = !is.finite(ld) || !is.finite(gd) || ld >= 1e-5 || gd >= grad_tol || md >= 5e-4)
       }
 
       chk0 <- if (q0_hi > n0) check_axis(list(q0 = .testlet_gauss_hermite(q0_hi), q1 = rules$q1, q2 = rules$q2)) else NULL
@@ -746,9 +753,15 @@
           if (is.null(fix_v1) && par[lay$idx_v1] == 0) lay$idx_v1,
           if (prep$has_t2 && is.null(fix_v2) && par[lay$idx_v2] == 0) lay$idx_v2
         )
-        if (ref_step < 4L && any(ev_low$gradient_free[boundary] >= 5e-4)) {
+        retry_person <- !retried_person && is.null(fix_vp) &&
+          par[lay$idx_vth] == 0 && ev_low$gradient_free[lay$idx_vth] >= 5e-4
+        if (retry_person || (ref_step < 4L && any(ev_low$gradient_free[boundary] >= 5e-4))) {
           reopened <- run_stage(par)
           if (is.finite(reopened$value) && reopened$value < -ev_low$loglik) {
+            if (retry_person) {
+              retried_person <- TRUE
+              ref_step <- 0L
+            }
             best <- reopened
             par <- best$par
             ev_low <- .testlet_eval_objective(prep, lay, par, rules, gradient = TRUE)
@@ -1279,7 +1292,10 @@
 #' @param leaf_quad_points Integer Gauss-Hermite order for Level-2 nested
 #'   sub-testlet integration when `length(testlet) == 2L` (default `inner_quad_points`).
 #' @param verify_quadrature Logical; when `TRUE` (default), re-evaluates the
-#'   solution at `2 * order + 1` on every axis to certify quadrature stability.
+#'   solution at higher orders on active axes to check quadrature stability.
+#'   A positive likelihood gradient outside tolerance at zero can trigger
+#'   re-estimation of a free person or testlet variance. Fixed values are retained.
+#'   Verification is off by default in [mfrm_testlet_batch_fit()].
 #' @param maxit Maximum `L-BFGS-B` iterations per start (default `300L`).
 #' @param reltol Relative convergence tolerance (default `1e-8`).
 #' @param missing `"omit"` (default) drops incomplete rows; `"fail"` raises an error.

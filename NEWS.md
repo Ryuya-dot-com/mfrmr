@@ -2,6 +2,11 @@
 
 Unreleased.
 
+- Testlet MML now re-estimates a free person variance when it reaches
+  zero and the refined likelihood increases away from zero. This can
+  restore inference after a coarse quadrature fit. Fixed variances and
+  fits with `verify_quadrature = FALSE` are unchanged.
+
 - Page through DFF support, contrasts and facet precision plots with
   `per_page`. Print the result to advance with Return on an interactive
   graphics device, set `ask = FALSE` for continuous output, or request a

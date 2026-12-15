@@ -91,10 +91,13 @@ mfrm_testlet_batch_fit(
   \item{quad_points}{Integer Gauss-Hermite quadrature order for examinee ability integration.}
   \item{inner_quad_points}{Integer Gauss-Hermite quadrature order for Level-1 testlet integration (default \code{15L}).}
   \item{leaf_quad_points}{Integer Gauss-Hermite quadrature order for Level-2 nested sub-testlet integration when \code{length(testlet) == 2L}.}
-  \item{verify_quadrature}{Logical; when \code{TRUE}, re-evaluates the converged fit at \code{2 * order + 1} on every integration axis to verify log-likelihood, score, and posterior moment stability.
-  When refinement leaves an estimated testlet variance at zero with a
-  positive likelihood gradient outside the convergence tolerance, the solver
-  can reopen it and check the updated fit. Specified fixed values are retained.}
+  \item{verify_quadrature}{When \code{TRUE}, checks log-likelihood, score and posterior
+  moment stability at higher quadrature orders on active axes. If a free
+  person or testlet variance is zero and the likelihood gradient there is
+  positive beyond the convergence tolerance, the solver can re-estimate it
+  and check the updated fit. Specified fixed values are retained.
+  Verification defaults to \code{TRUE} for \code{fit_mfrm_testlet()} and
+  \code{FALSE} for \code{mfrm_testlet_batch_fit()}.}
   \item{maxit}{Maximum \code{L-BFGS-B} iterations per start.}
   \item{reltol}{Projected gradient convergence tolerance.}
   \item{missing}{\code{"omit"} (default) drops incomplete rows; \code{"fail"} raises an error.}

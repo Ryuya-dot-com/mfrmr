@@ -542,3 +542,45 @@ test_that("refined quadrature can reopen an estimated zero variance but respects
     expect_equal(unname(constrained$testlet_variance), 0)
     expect_gt(coarse$loglik, constrained$loglik)
 })
+
+test_that("person variance can leave zero on the last quadrature refinement", {
+  set.seed(32, kind = "Mersenne-Twister", normal.kind = "Inversion")
+  d <- expand.grid(Criterion = LETTERS[1:3], Rater = c("A", "B"), Person = 1:16)
+  p <- plogis(rep(rnorm(32, 0, 1.65), each = 3) + c(-.5, 0, .5))
+  d$Score <- rbinom(nrow(d), 2, p)
+  fit <- function(q, fixed = NULL)
+    fit_mfrm_testlet(d, testlet = "Rater", facets = c("Rater", "Criterion"),
+                     inner_quad_points = q, fixed_person_variance = fixed)
+  coarse <- fit(7L)
+  fine <- fit(127L)
+  fixed <- fit(7L, 0)
+  expect_true(coarse$readiness$ready && fine$readiness$ready)
+  expect_lt(coarse$checks$MaxProjectedGradient, 5e-4)
+  expect_gt(coarse$person_variance, .3)
+  expect_lt(abs(coarse$person_variance - fine$person_variance), 1e-4)
+  expect_equal(coarse$person$Estimate, fine$person$Estimate, tolerance = 1e-4)
+  expect_equal(coarse$vcov_free_model, fine$vcov_free_model, tolerance = 1e-4)
+  expect_equal(fixed$person_variance, 0)
+  expect_gt(coarse$loglik, fixed$loglik)
+})
+
+test_that("a reopened small person variance has stable variance component SEs", {
+  # Three scores per rater, two raters per person, from a simulated 12-person panel.
+  scores <- c("312322", "121000", "010211", "201221", "110233", "221222",
+              "110310", "212333", "111220", "101222", "200123", "100333")
+  d <- expand.grid(Criterion = 1:3, Rater = 1:2, Person = 1:12)
+  d$Score <- as.integer(unlist(strsplit(scores, "")))
+  fit <- function(q)
+    fit_mfrm_testlet(d, testlet = "Rater", facets = c("Rater", "Criterion"),
+                     inner_quad_points = q)
+  a <- fit(15L)
+  b <- fit(127L)
+  expect_true(a$readiness$ready && b$readiness$ready)
+  expect_gt(a$person_variance, 0)
+  for (se in c("model", "sandwich")) {
+    x <- confint(a, "variance", se_type = se)
+    y <- confint(b, "variance", se_type = se)
+    expect_lt(max(abs(x$SE - y$SE)), 1e-4)
+    expect_lt(max(abs(x$Upper - y$Upper)), 1e-3)
+  }
+})
