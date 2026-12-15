@@ -4389,6 +4389,31 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
     }
   }
 
+  // Cache repeated single-rating leaves by design and score. Their log
+  // probability slice can hold the inner posterior weights only if no
+  // multi-rating or non-unit-weight leaf needs the original probabilities.
+  const int n_leaf = ng2 > 1 ? t1_t2[p_t1[np]] : 0;
+  std::vector<int> leaf_slot(n_leaf, -1);
+  int n_slots = 0;
+  if (n_leaf > 0) {
+    std::vector<int> counts(static_cast<size_t>(nd) * k_cat, 0);
+    for (int b = 0; b < n_leaf; ++b) {
+      for (int e = t2_ent[b]; e < t2_ent[b + 1]; ++e) {
+        int& n = counts[static_cast<size_t>(ent_d[e]) * k_cat + ent_y[e]];
+        if (t2_ent[b + 1] - t2_ent[b] != 1 || ent_w[e] != 1.0) n = -1;
+        else if (n >= 0) ++n;
+      }
+    }
+    for (int& n : counts) n = n > 1 ? n_slots++ : -1;
+    for (int b = 0; b < n_leaf; ++b) {
+      const int e = t2_ent[b];
+      if (e < t2_ent[b + 1]) leaf_slot[b] = counts[static_cast<size_t>(ent_d[e]) * k_cat + ent_y[e]];
+    }
+  }
+  const size_t stride = gradient ? 4 : 1;
+  std::vector<double> leaf_cache(static_cast<size_t>(n_slots) * ng1 * stride);
+  std::vector<int> cached_q(n_slots, -1);
+
   // Per-q slice buffers (L2-cache friendly regardless of outer nq0)
   std::vector<double> cell_logp(static_cast<size_t>(nd) * k_cat * n_mr, 0.0);
   std::vector<double> cell_mean(gradient ? static_cast<size_t>(nd) * n_mr : 0, 0.0);
@@ -4409,6 +4434,13 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
   std::vector<double> V2_b(gradient ? n_mr : 0);
   std::vector<double> pi2_all(gradient ? static_cast<size_t>(max_sub_per_t1) * n_mr : 0);
   std::vector<double> lw2_tmp(static_cast<size_t>(ng2));
+  auto inner_weights = [&](int b, int local) {
+    if (ng2 > 1 && leaf_slot[b] >= 0) {
+      const int e = t2_ent[b];
+      return cell_logp.data() + (static_cast<size_t>(ent_d[e]) * k_cat + ent_y[e]) * n_mr;
+    }
+    return pi2_all.data() + static_cast<size_t>(local) * n_mr;
+  };
 
   std::vector<double> lt_m(static_cast<size_t>(ng1));
   std::vector<double> lw1_tmp(static_cast<size_t>(ng1));
@@ -4503,6 +4535,23 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
         const int b_end = t1_t2[t + 1];
         for (int b = b_start; b < b_end; ++b) {
           const int b_loc = b - b_start;
+          const int slot = ng2 > 1 ? leaf_slot[b] : -1;
+          double* cache = slot < 0 ? nullptr :
+            leaf_cache.data() + static_cast<size_t>(slot) * ng1 * stride;
+          if (cache && cached_q[slot] == q) {
+            for (int m = 0; m < ng1; ++m) {
+              const double* row = cache + m * stride;
+              lt_m[m] += row[0];
+              if (gradient) {
+                Stot_m[m] += row[1];
+                Ctot_m[m] += row[2];
+                gv2_tot_m[m] += row[3];
+              }
+            }
+            continue;
+          }
+          if (cache) cached_q[slot] = q;
+          double* weights = gradient ? inner_weights(b, b_loc) : nullptr;
           std::fill(lc_b.begin(), lc_b.end(), 0.0);
           if (gradient) {
             std::fill(S2_b.begin(), S2_b.end(), 0.0);
@@ -4534,7 +4583,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
             if (ng2 == 1) {
               lt_m[static_cast<size_t>(m)] += lc_b[base_mr];
               if (gradient) {
-                pi2_all[static_cast<size_t>(b_loc) * n_mr + base_mr] = 1.0;
+                weights[base_mr] = 1.0;
                 const double s_val = S2_b[base_mr];
                 const double v_val = V2_b[base_mr];
                 const double sv_val = s_val * s_val - v_val;
@@ -4563,6 +4612,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
               }
               const double marg2 = mx2 + std::log(sum2);
               lt_m[static_cast<size_t>(m)] += off2 + marg2;
+              if (cache) cache[m * stride] = off2 + marg2;
 
               if (gradient) {
                 double s1 = 0.0;
@@ -4571,7 +4621,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
                 const double inv_2sv2 = 1.0 / (2.0 * sqrt_v2);
                 for (int r = 0; r < ng2; ++r) {
                   const double w2 = std::exp(lw2_tmp[static_cast<size_t>(r)] - marg2);
-                  pi2_all[static_cast<size_t>(b_loc) * n_mr + base_mr + r] = w2;
+                  weights[base_mr + r] = w2;
                   const double sr = S2_b[base_mr + r];
                   const double vr = V2_b[base_mr + r];
                   s1 += w2 * sr;
@@ -4583,6 +4633,12 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
                 Stot_m[static_cast<size_t>(m)] += s1;
                 Ctot_m[static_cast<size_t>(m)] += sv1 - s1 * s1;
                 if (has_t2) gv2_tot_m[static_cast<size_t>(m)] += g2;
+                if (cache) {
+                  double* row = cache + m * stride;
+                  row[1] = s1;
+                  row[2] = sv1 - s1 * s1;
+                  row[3] = g2;
+                }
               }
             }
           }
@@ -4648,7 +4704,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
           // Propagate joint conditional weights w_mr = pi1[m] * pi2[b_loc, m, r] to cell/step scores
           for (int b = b_start; b < b_end; ++b) {
             const int b_loc = b - b_start;
-            const double* pi2_b = pi2_all.data() + static_cast<size_t>(b_loc) * n_mr;
+            const double* pi2_b = inner_weights(b, b_loc);
             for (int m = 0; m < ng1; ++m) {
               const double w1 = pi1_m[static_cast<size_t>(m)];
               const size_t base_mr = static_cast<size_t>(m) * ng2;

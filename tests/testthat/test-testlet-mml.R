@@ -584,3 +584,36 @@ test_that("a reopened small person variance has stable variance component SEs", 
     expect_lt(max(abs(x$Upper - y$Upper)), 1e-3)
   }
 })
+
+test_that("repeated single-rating leaves use each parent's own conditional weights", {
+  d <- expand.grid(Task = 1:2, Rater = 1:2, Person = 1:8)
+  d$Criterion <- 1L + (d$Person + d$Task + d$Rater) %% 2L
+  d$Score <- (d$Person + d$Rater) %% 4L
+  # Include two leaves with two observations, and a non-unit singleton.
+  extra <- d[c(1, 6), ]
+  extra$Criterion <- 3L - extra$Criterion
+  d <- rbind(d, extra)
+  d$Weight <- 1
+  d$Weight[9] <- 1.5
+  a <- .testlet_prepare_data(d, testlet = c("Task", "Rater"),
+    facets = c("Task", "Rater", "Criterion"), model = "PCM",
+    step_facet = "Criterion", weight = "Weight")
+  # Distinct design indices force the unshared calculation on the same rows.
+  b <- a
+  ix <- a$csr$entry_design + 1L
+  b$design_X <- a$design_X[ix, , drop = FALSE]
+  b$design_offset <- a$design_offset[ix]
+  b$design_step_group <- a$design_step_group[ix]
+  b$csr$entry_design <- seq_along(ix) - 1L
+  lay <- .testlet_param_layout(a)
+  x <- seq(-.4, .6, length.out = lay$n_par)
+  rules <- lapply(list(q0 = 9L, q1 = 7L, q2 = 11L), .testlet_gauss_hermite)
+  for (v in list(c(.6, 1.2, .4), c(0, .5, 0), c(.8, 0, .4))) {
+    x[c(lay$idx_vth, lay$idx_v1, lay$idx_v2)] <- v
+    for (grad in c(TRUE, FALSE)) {
+      y <- .testlet_eval_objective(a, lay, x, rules, grad)
+      z <- .testlet_eval_objective(b, lay, x, rules, grad)
+      expect_equal(y, z, tolerance = 1e-10)
+    }
+  }
+})

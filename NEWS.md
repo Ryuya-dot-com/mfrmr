@@ -2,6 +2,10 @@
 
 Unreleased.
 
+- Two-stage testlet fits reuse conditional integrals for repeated single
+  ratings with the same design and score. Each parent block keeps its
+  own weights, including when re-estimating a variance initially at zero.
+
 - Testlet MML now re-estimates a free person variance when it reaches
   zero and the refined likelihood increases away from zero. This can
   restore inference after a coarse quadrature fit. Fixed variances and
