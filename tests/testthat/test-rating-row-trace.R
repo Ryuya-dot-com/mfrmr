@@ -582,6 +582,53 @@ test_that("MH matches the full rating plan and is invariant to score origin", {
   expect_output(print(saved), "saved_mh_needs_refit")
 })
 
+test_that("MH identifies two views of the same comparison from the shared plan", {
+  # All four raters see 48 persons in each group. Only 13 and 24 are
+  # assigned in both groups, so a fixed sum determines the other rating.
+  pair <- rep(c("12", "34", "13", "24", "13", "24", "14", "23"),
+              c(36, 36, 12, 12, 12, 12, 36, 36))
+  id <- rep(seq_along(pair), each = 2)
+  r <- as.integer(unlist(strsplit(pair, "")))
+  set.seed(447200049, "Mersenne-Twister", "Inversion", "Rejection")
+  theta <- rnorm(384)
+  i <- id + 96L * (id > 96L)
+  eta <- theta[i] - c(-.45, -.15, .15, .45)[r] - (id > 96L & r == 1L)
+  u <- matrix(runif(384 * 4), ncol = 4L)[cbind(i, r)] *
+    (1 + exp(eta + 1) + exp(2 * eta + 1) + exp(3 * eta))
+  d <- data.frame(Person = id, Rater = paste0("R", r), Group = ifelse(id > 96L, "B", "A"),
+                  Score = (u > 1) + (u > 1 + exp(eta + 1)) + (u > 1 + exp(eta + 1) + exp(2 * eta + 1)))
+  f <- fit_mfrm(d, "Person", "Rater", "Score", rating_min = 0, rating_max = 3)
+  a <- analyze_dff(f, "Rater", "Group", method = "mh")
+  s <- summary(a)
+  expect_identical(s$screening$MirrorLevel, c("R3", "R4", "R1", "R2"))
+  expect_equal(s$overview$MirrorPairs, 2L)
+  expect_equal(s$overview$AdjustmentN, 4L)
+  expect_equal(a$table$Contrast[1:2], -a$table$Contrast[3:4])
+  expect_equal(a$table$pAdj[c(1, 3)], rep(.04224927, 2), tolerance = 1e-6)
+  expect_identical(a$table$Flagged, c(TRUE, FALSE, TRUE, FALSE))
+  expect_output(print(a), "pair alone cannot identify")
+  expect_match(format_mfrm_table(a), "pair alone cannot identify")
+  w <- step_mfrm_diagnose(mfrm_workflow(d, "Person", "Rater", "Score", fit = f),
+                           dff_group = "Group", dff_method = "mh", dff_min_obs = 10)
+  expect_identical(summary(w)$dff_screening, s$screening)
+  expect_match(render_mfrm_report(w, "markdown", include_rater_cards = FALSE),
+               "pair alone cannot identify")
+  a$strata_counts$MirrorLevel <- NULL
+  expect_null(summary(a)$overview$MirrorPairs)
+  expect_identical(summary(a)$table, s$table)
+  expect_output(print(a), "including the target")
+})
+
+test_that("MH does not infer a mirror from numeric coincidences or mixed memberships", {
+  tb <- data.frame(Level = c("A", "B", "C", "D"), OnlyPlan = c(1L, 1L, 2L, NA_integer_))
+  identify <- function(person, group) mfrmr:::.mfrm_mh_mirrors(
+    tb, c(rep(1L, length(person)-2L), 2L, 2L), person, group)
+  expect_true(all(is.na(identify(c(1,1,2,2,3,3), c("A","B","B","B","A","A")))))
+  expect_true(all(is.na(identify(c(rep(1:2, each = 3L), 3, 3), rep("A", 8L)))))
+  expect_identical(identify(c(1,2,2,1,3,3), c("A","B","B","A","A","A")),
+                   c("B","A", NA_character_, NA_character_))
+})
+
 test_that("MH matches exact totals at and above 25 distinct scores", {
   for (n in 25:26) {
     id <- rep(seq_len(n), each = 10)

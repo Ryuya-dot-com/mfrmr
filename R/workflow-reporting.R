@@ -716,6 +716,8 @@ render_mfrm_report <- function(x,
       data.frame(RepeatedLevels = ov$RepeatedLevels, Policy = ov$RepeatedPolicy,
                  Review = .mfrm_dff_dependence_note(ov)),
     "DFF direction" = if (length(dg$dff_settings$sign_note)) data.frame(Contrast = dg$dff_settings$sign_note),
+    "DFF matching" = if (length(.mfrm_dff_matching_note(ov)))
+      data.frame(Review = .mfrm_dff_matching_note(ov)),
     "DFF eligibility by rater" = dg$dff_eligibility,
     "DFF primary tests" = if (NROW(ov)) ov[c("ElementsTotal", "ElementsExcluded", "ElementsUnavailable",
         "ElementsTested", "Flagged", "Adjustment", "AdjustmentN")],

@@ -67,6 +67,21 @@ above \code{1e-12}. \code{UsableRef} and \code{UsableFocal} count ratings
 in those usable strata. An MH result saved before plan matching cannot
 establish that its groups were comparable. Rerun it on the original
 ratings to replace \code{saved_mh_needs_refit}.
+
+The matching total includes the level being tested. A change at one level
+can produce flags at other levels whose scoring has stayed the same.
+For example, if two raters supply scores summing to 5, a score of 2 from
+one implies a score of 3 from the other. At that fixed total, the two
+group differences have opposite signs and the same test statistic.
+\code{MirrorLevel} in the screening table identifies the other level
+when both have exactly one shared plan, it is the same plan, each person
+on it has one rating at each level in a single group, and both have
+usable strata. \code{MirrorPairs} counts these pairs. A missing label
+does not establish independence. Older results may lack these fields.
+The pair alone cannot identify which level changed. Keep both levels in
+the specified adjustment family. Use other evidence to assess the source
+of a difference.
+
 Facet signs and integration/optimizer controls are retained; observation weights
 are retained for \code{method = "mml_lrt"}, whereas \code{method = "cml_lrt"}
 requires unit observation weights on retained ratings.

@@ -370,6 +370,23 @@
   list(plan = plan[person], stratum = paste(plan, total)[person])
 }
 
+# A fixed total T makes the second rating T - Y. Only identify a pair
+# when both levels rely on that same and only shared two-rating plan.
+.mfrm_mh_mirrors <- function(tbl, plan, person, group) {
+  out <- rep(NA_character_, nrow(tbl))
+  pairs <- split(seq_len(nrow(tbl)), tbl$OnlyPlan)
+  pairs <- pairs[lengths(pairs) == 2L]
+  if (!length(pairs)) return(out)
+  first <- !duplicated(person)
+  two <- tabulate(plan) == 2L * tabulate(plan[first], nbins = max(plan))
+  mixed <- unique(plan[group != group[match(person, person)]])
+  for (ij in pairs) {
+    id <- tbl$OnlyPlan[ij[1L]]
+    if (two[id] && !id %in% mixed) out[ij] <- tbl$Level[rev(ij)]
+  }
+  out
+}
+
 # Fast C++ DFF analyzer: parallel warm-started MML-LRT, CML-LRT, RajuSA-Welch, MH, & Logistic
 .mfrm_analyze_dff <- function(fit,
                                    facet,
@@ -853,7 +870,7 @@
       y_e <- y_obs[idx_e]
       g_e <- as.integer(grp_fac[idx_e] == foc_lvl)
       plan <- strata$plan[idx_e]
-      common <- length(intersect(plan[g_e == 0L], plan[g_e == 1L]))
+      common <- intersect(plan[g_e == 0L], plan[g_e == 1L])
       num <- 0.0
       den <- 0.0
       w_diff <- 0.0
@@ -887,7 +904,8 @@
         Facet = facet, Level = el, ReferenceGroup = ref_lvl, FocalGroup = foc_lvl,
         ObsRef = as.numeric(tab_eg[el, ref_lvl]), ObsFocal = as.numeric(tab_eg[el, foc_lvl]),
         Contrast = smd, SE = if (den > 1e-12 && w_sum > 0) sqrt(den) / w_sum else NA_real_,
-        Statistic = stat, df = 1, pValue = pval, SharedPlans = common,
+        Statistic = stat, df = 1, pValue = pval, SharedPlans = length(common),
+        OnlyPlan = if (length(common) == 1L && usable > 0L) common[1L] else NA_integer_,
         SharedStrata = shared, UsableStrata = usable, UsableRef = used_ref, UsableFocal = used_foc,
         stringsAsFactors = FALSE
       )
@@ -895,7 +913,8 @@
     tbl <- do.call(rbind, rows_mh)
     counts <- c("SharedPlans", "SharedStrata", "UsableStrata", "UsableRef", "UsableFocal")
     strata_counts <- tbl[c("Level", counts)]
-    tbl[counts] <- NULL
+    strata_counts$MirrorLevel <- .mfrm_mh_mirrors(tbl, strata$plan, enc0$person0[row_idx], grp_fac)
+    tbl[c(counts, "OnlyPlan")] <- NULL
     tbl$pAdj <- stats::p.adjust(tbl$pValue, method = p_adjust)
     tbl$Flagged <- !is.na(tbl$pAdj) & (tbl$pAdj < 0.05)
     tbl$Method <- "Mantel-Haenszel (Mean-Score)"
@@ -2288,6 +2307,14 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
   "Repeated ratings within person and level. Check local dependence (e.g. halo) before interpreting p-values."
 }
 
+.mfrm_dff_matching_note <- function(ov) {
+  if (!identical(ov$Method, "mh") || !isTRUE(ov$ElementsTested > 0L)) return(NULL)
+  note <- "MH matches on the total including the target. A difference at one level can also flag other levels."
+  if (isTRUE(ov$MirrorPairs > 0L))
+    note <- paste(note, "Levels paired in MirrorLevel give opposite contrasts and the same test statistic. The pair alone cannot identify which level changed.")
+  note
+}
+
 .mfrm_dff_flag_label <- function(adjustment) {
   if (is.null(adjustment) || is.na(adjustment)) return("Flagged DFF")
   if (adjustment == "none") return("Flagged DFF (p < .05)")
@@ -2301,7 +2328,7 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
           ov$AdjustmentN %||% NA_integer_)
   minimum <- if (is.finite(ov$MinObs %||% NA_real_))
     sprintf("Minimum %d ratings per group", ov$MinObs)
-  paste(c(minimum, counts, .mfrm_dff_dependence_note(ov)), collapse = " | ")
+  paste(c(minimum, counts, .mfrm_dff_dependence_note(ov), .mfrm_dff_matching_note(ov)), collapse = " | ")
 }
 
 .mfrm_print_dff_screen <- function(x) {

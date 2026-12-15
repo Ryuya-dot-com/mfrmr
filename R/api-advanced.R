@@ -96,6 +96,8 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
             if (method == "mh") "score points" else "logits", stringsAsFactors = FALSE)
     ov$RepeatedLevels <- sum(screen$RepeatedWithinPerson)
     ov$RepeatedPolicy <- settings[["repeated"]] %||% NA_character_
+    if ("MirrorLevel" %in% names(screen))
+        ov$MirrorPairs <- sum(!is.na(screen$MirrorLevel)) %/% 2L
     list(overview = ov, screening = screen)
 }
 

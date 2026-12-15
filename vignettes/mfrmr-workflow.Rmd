@@ -269,6 +269,15 @@ criterion combinations, including repetitions. Check `UsableRef` and
 `UsableFocal` for the ratings that contribute after matching. Repeated
 ratings from the same rater on one essay may still be dependent.
 
+The matching total includes the rater being tested. If one rater scores
+group B more strictly, matching on this total can also flag raters who
+have kept their scoring unchanged. Check `MirrorLevel` in the screening
+table. When the only shared plan for two raters is their own pair, with
+one score each, a fixed total makes their contrasts equal and opposite.
+Both flags then describe the same comparison. To assess which rater
+changed, review common scripts scored by additional raters or use an
+independent reference.
+
 For the default severity direction, the MH contrast is a weighted mean
 of group A scores minus group B scores within usable strata, in **score
 points**. Positive values again indicate lower scores for group B. The

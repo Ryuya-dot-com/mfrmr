@@ -2,6 +2,10 @@
 
 Unreleased.
 
+- MH screening shows `MirrorLevel` when a pair of levels relies on the
+  same two ratings per person and the same single shared plan. The
+  opposite contrasts describe one comparison. Test values and adjustment
+  families are unchanged.
 - `classification_table()` identifies the planned and observed number of
   ratings and the source of the summed-score cutoffs. The default cutoffs
   retain their previous values when only the logit boundaries change.
