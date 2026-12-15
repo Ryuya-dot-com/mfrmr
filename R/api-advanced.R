@@ -13,6 +13,24 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
 }
 
 
+# Older screens lack the design and matching scores needed to establish
+# finite logistic estimates from their stored group counts alone.
+.mfrm_review_logistic <- function(tbl, settings) {
+    if (!NROW(tbl) || identical(settings[["logistic_audit"]], 1L)) return(tbl)
+    if (!identical(settings[["method"]], "logistic") &&
+        !any(tbl[["Method"]] %in% "Cumulative Logit LRT")) return(tbl)
+    for (nm in intersect(c("Contrast", .mfrm_dff_inference_fields), names(tbl)))
+        tbl[[nm]][] <- NA
+    tbl$InferenceStatus <- "review_required"
+    prior <- tbl[["InferenceReason"]] %||% rep("", nrow(tbl))
+    reason <- "saved_logistic_needs_refit"
+    prior[is.na(prior) | !nzchar(prior)] <- reason
+    add <- !grepl(reason, prior, fixed = TRUE)
+    prior[add] <- paste(prior[add], reason, sep = "; ")
+    tbl$InferenceReason <- prior
+    tbl
+}
+
 # Use the currently displayed table so a refreshed saved workflow cannot
 # report a withheld test as part of the multiplicity adjustment.
 .mfrm_dff_summary <- function(tbl, eligibility, settings) {
@@ -65,22 +83,33 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
 }
 
 summary.mfrm_dff <- function(object, ...) {
-    tbl <- object$table
+    tbl <- .mfrm_review_logistic(object$table, object)
     flagged <- if ("Flagged" %in% names(tbl))
         tbl[!is.na(tbl$Flagged) & tbl$Flagged, , drop = FALSE]
     else tbl[FALSE, , drop = FALSE]
     dff <- .mfrm_dff_summary(tbl, object$eligibility, object)
     ov <- dff$overview
-    return(structure(list(overview = ov, summary = ov, dif_table = tbl, table = tbl, flagged = flagged,
+    out <- list(overview = ov, summary = ov, dif_table = tbl, table = tbl, flagged = flagged,
         eligibility = object$eligibility, screening = dff$screening, support = object[["support"]],
-        sign_note = object$sign_note),
-        class = "summary.mfrm_dff"))
+        sign_note = object$sign_note)
+    out$logistic_audit <- object[["logistic_audit"]]
+    structure(out, class = "summary.mfrm_dff")
 }
 
 
 print.summary.mfrm_dff <- function(x, ..., type = c("contrast", "support")) {
     if (match.arg(type) == "support") return(.mfrm_print_dff_support(x))
     ov <- x$overview
+    if (!identical(x[["logistic_audit"]], 1L) &&
+        (identical(ov$Method, "logistic") || any(x$table[["Method"]] %in% "Cumulative Logit LRT"))) {
+        settings <- list(method = "logistic", facet = ov$Facet, group = ov$Group,
+                         reference = ov$Reference, focal = ov$Focal, p_adjust = ov$Adjustment,
+                         repeated = ov$RepeatedPolicy)
+        x$table <- .mfrm_review_logistic(x$table, settings)
+        current <- .mfrm_dff_summary(x$table, x$eligibility, settings)
+        ov <- x$overview <- current$overview
+        x$screening <- current$screening
+    }
     cat(sprintf("Differential Facet Functioning Summary [%s | Facet: %s | Group: %s (%s vs %s)]\n", ov$Method,
         ov$Facet, ov$Group, ov$Reference, ov$Focal))
     cat(sprintf("  Flagged (pAdj < 0.05): %d | Max |Contrast|: %.4f\n", ov$Flagged, ov$MaxAbsContrast))

@@ -1673,7 +1673,10 @@ plot.mfrm_dff <- function(x,
     return(.mfrm_apply_plot_notes(p, show_notes))
   }
   if (!is.null(level)) stop("Use level with type = 'support'.", call. = FALSE)
-  tb <- as.data.frame(x$table)
+  screened <- summary(x)
+  tb <- as.data.frame(screened$table)
+  if (any(grepl("saved_logistic_needs_refit", tb$InferenceReason, fixed = TRUE)))
+    stop("Rerun analyze_dff() to check logistic separation before plotting contrasts.", call. = FALSE)
   c_col <- intersect(c("Contrast", "Delta", "Estimate"), names(tb))[1L]
   s_col <- intersect(c("SandwichSE", "SE", "ModelSE"), names(tb))
   se_vec <- tb[[s_col[1L]]]
@@ -1733,7 +1736,7 @@ plot.mfrm_dff <- function(x,
   }
   attr(p, "mfrm_notes") <- c(sprintf("DFF method: %s.", x$method), x$sign_note,
                               "Bars show unadjusted 95% Wald intervals.",
-                              .mfrm_dff_counts(summary(x)$overview), .mfrm_adjustment_note(tb),
+                              .mfrm_dff_counts(screened$overview), .mfrm_adjustment_note(tb),
                               unique(tb$InferenceReason[nzchar(tb$InferenceReason)]))
   p <- .mfrm_plot_pages(p, seq_len(nrow(tb)), per_page, page, ask, total)
   .mfrm_apply_plot_notes(p, show_notes = show_notes)

@@ -138,7 +138,13 @@ separation (\code{logistic_separation}), rank deficiency, an inconclusive
 boundary check or an unstable fit withholds the primary contrast and test.
 If only the interaction model fails, the uniform test remains available
 and \code{NonUniformReason} records the reason for the missing interaction
-test. Re-run logistic screens saved before these checks were introduced.
+test. Logistic screens and workflows now record the version of the
+separation check. Without that record, methods withhold saved contrasts
+and inference (\code{saved_logistic_needs_refit}). Counts remain available.
+This includes earlier builds with the same package version. Rerun
+\code{analyze_dff()} or \code{step_mfrm_diagnose()} on the original
+calibration. Direct access to the fields of an old object still shows
+the original values.
 For workflows see \code{summary(wf)$dff_overview} and
 \code{summary(wf)$dff_screening}.
 

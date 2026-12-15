@@ -386,6 +386,7 @@
     if (!method %in% c("mml_lrt", "cml_lrt"))
       result$table <- .mfrm_screen_bias(result$table, source_readiness, .mfrm_dff_inference_fields)
     if (method == "logistic") {
+      result$logistic_audit <- 1L
       failed <- nzchar(result$table$LogitReason)
       reason <- result$table$LogitReason[failed]
       if (!isTRUE(source_readiness$ready) && any(failed))
@@ -2262,6 +2263,7 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
 #' @export
 print.mfrm_dff <- function(x, ..., type = c("contrast", "support")) {
   if (match.arg(type) == "support") return(.mfrm_print_dff_support(x))
+  s <- summary(x)
   cat(sprintf(
     "Differential Facet Functioning [%s | Facet: %s | Group: %s (%s vs %s)]\n",
     x$method, x$facet %||% "", x$group %||% "", x$reference %||% "Ref", x$focal %||% "Focal"
@@ -2269,12 +2271,12 @@ print.mfrm_dff <- function(x, ..., type = c("contrast", "support")) {
   if (!is.null(x$sign_note) && nzchar(x$sign_note)) {
     cat("  Sign convention:", x$sign_note, "\n")
   }
-  if (is.data.frame(x$table) && nrow(x$table) > 0L) {
-    disp <- x$table
+  if (is.data.frame(s$table) && nrow(s$table) > 0L) {
+    disp <- s$table
     num_c <- vapply(disp, is.numeric, logical(1))
     disp[num_c] <- lapply(disp[num_c], round, 4)
     print(disp, row.names = FALSE)
   }
-  .mfrm_print_dff_screen(summary(x))
+  .mfrm_print_dff_screen(s)
   invisible(x)
 }

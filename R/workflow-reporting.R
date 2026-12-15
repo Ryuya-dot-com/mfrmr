@@ -307,11 +307,12 @@ format_mfrm_table <- function(x,
       stop("Select bias, pairwise, or glance for `mfrm_bias`.", call. = FALSE)
     )
   } else if (inherits(x, "mfrm_dff")) {
+    screened <- summary(x)
     caption <- paste(c(sprintf("DFF screening (%s | %s: %s vs %s)", x$method, x$group, x$reference, x$focal),
-                       x$sign_note, .mfrm_dff_counts(summary(x)$overview)), collapse = " | ")
+                       x$sign_note, .mfrm_dff_counts(screened$overview)), collapse = " | ")
     df <- switch(component,
-      dff = x$table,
-      glance = summary(x)$overview,
+      dff = screened$table,
+      glance = screened$overview,
       stop("Select dff or glance for `mfrm_dff`.", call. = FALSE)
     )
   } else if (inherits(x, "mfrm_fair_average")) {

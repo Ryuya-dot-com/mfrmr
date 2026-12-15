@@ -252,6 +252,8 @@
     rt$RecommendedAction[endpoint] <- "Check the raw score records and rubric use for the observed endpoint concentration."
   }
   wf$diagnostics$raters <- rt
+  if (!is.null(wf$diagnostics$dff))
+    wf$diagnostics$dff <- .mfrm_review_logistic(wf$diagnostics$dff, wf$diagnostics$dff_settings)
   if (!is.null(wf$diagnostics$decisions)) wf$diagnostics$decisions <-
     .tidymfrm_cut_decisions(wf$fit, wf$diagnostics$decisions$CutFairM, r)
   wf

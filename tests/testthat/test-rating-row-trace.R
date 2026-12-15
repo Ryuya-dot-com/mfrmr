@@ -631,3 +631,35 @@ test_that("cumulative logit checks distinguish separation, aliasing and overlap"
   expect_identical(check(cbind(x,g), y, 1L), "")
   expect_identical(check(cbind(x,g,x*g), y, 1L), "logistic_separation")
 })
+
+test_that("old logistic screens cannot revive unchecked estimates in reports", {
+  d <- subset(load_mfrmr_data("example_core"), Criterion == "Content")
+  f <- fit_mfrm(d, "Person", "Rater", "Score", method = "MML")
+  x <- analyze_dff(f, "Rater", "Group", data = d, method = "logistic")
+  w <- step_mfrm_diagnose(mfrm_workflow(d, "Person", "Rater", "Score", fit = f),
+                          dff_group = "Group", dff_method = "logistic")
+  expect_true(all(is.finite(summary(w)$dff$pValue)))
+  expect_identical(summary(x)$table, x$table)
+  old_summary <- summary(x)
+  old_summary$logistic_audit <- x$logistic_audit <- NULL
+  w$diagnostics$dff_settings$logistic_audit <- NULL
+  reason <- "saved_logistic_needs_refit"
+  s <- summary(x)
+  expect_identical(s$support, x$support)
+  expect_true(all(is.na(s$table$Contrast) & is.na(s$table$pAdj) & is.na(s$table$Flagged)))
+  expect_equal(s$overview$AdjustmentN, 0)
+  expect_equal(s$overview$ElementsTested, 0)
+  expect_equal(nrow(s$flagged), 0)
+  expect_true(all(s$screening$Reason == reason))
+  expect_output(print(x), reason)
+  expect_output(print(old_summary), reason)
+  expect_match(format_mfrm_table(x), reason)
+  expect_error(plot(x), "Rerun analyze_dff")
+  expect_s3_class(plot(x, type = "support"), "ggplot")
+  expect_true(all(is.na(summary(w)$dff$Contrast)))
+  expect_true(all(is.na(generics::tidy(w, component = "dff")$pValue)))
+  expect_match(render_mfrm_report(w, "markdown", include_rater_cards = FALSE), reason)
+  w$diagnostics$dff_settings <- NULL
+  expect_true(all(summary(w)$dff_screening$Reason == reason))
+  expect_true(all(is.finite(x$table$Contrast)))
+})
