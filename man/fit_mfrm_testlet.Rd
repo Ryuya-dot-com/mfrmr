@@ -125,7 +125,7 @@ mfrm_testlet_batch_fit(
   \item{object, x}{A fitted \code{"mfrm_testlet"} object.}
   \item{newdata}{Optional \code{data.frame} of new or held-out ratings scored against frozen fixed calibration parameters.}
   \item{type}{For \code{predict()}: \code{"fair_score"} returns testlet-marginalized expected rubric scores and conditional posterior intervals on a common reference plan (for fitted examinees or \code{newdata}), \code{"person"} returns examinee EAP scores and posterior standard deviations, and \code{"log_predictive"} evaluates exact conditional marginal log-predictive scores \eqn{\log p(y_{\mathrm{new}} \mid y_{\mathrm{obs}}, \hat{\psi})} on \code{newdata}. For \code{coef()}: selects \code{"all"}, \code{"facets"}, \code{"steps"}, \code{"variance"}, or \code{"person"}.}
-  \item{reference_plan}{Optional \code{data.frame} specifying fixed-facet combinations (and optional finite positive numeric \code{Weight}) for \code{type = "fair_score"}; \code{NULL} evaluates at the centered reference origin.}
+  \item{reference_plan}{Optional \code{data.frame} specifying fixed-facet combinations (and optional finite positive numeric \code{Weight}) for \code{type = "fair_score"} and the optional fair-score columns of the fitted person table. \code{NULL} evaluates at the centered reference origin.}
   \item{ci_level, level}{Two-sided interval confidence level in \eqn{(0, 1)}.}
   \item{parm}{Parameter table for \code{confint()}: \code{"facets"}, \code{"variance"}, or \code{"steps"}.}
   \item{se_type}{\code{"model"} uses observed information; \code{"sandwich"} uses person-clustered Huber-White covariance.}
@@ -179,6 +179,24 @@ and confidence level. The calculation approximates the conditional
 ability distribution by a normal distribution with the posterior mean
 and SD. It integrates over new normal block effects and transforms
 normal limits on ability. Calibration uncertainty is excluded. Predictions are withheld when inference is unavailable.
+For fitted examinees, \code{predict(fit, type = "person", ci_level = .8)}
+uses 80\% limits for both ability and any retained fair scores. The saved
+person table retains its original default limits.
+
+With \code{newdata}, predictions check the marginal log likelihood, EAP and
+posterior SD for each examinee across integration rules. The ability check
+uses a standard normal midpoint grid with successively finer spacing and
+wider tails. Active block rules use higher Hermite orders, or 242 at the
+243-node limit. Checks vary each active axis separately and then jointly.
+For known examinees both marginal likelihoods in the log predictive ratio
+are checked. If any absolute change remains at least \eqn{10^{-6}} at the
+refinement limit, prediction stops. This tolerance is a numerical diagnostic.
+
+For saved fits, check \code{summary(fit)$readiness} before extracting
+results. Refit objects with missing or skipped verification and older
+objects that could compare a capped rule with itself. Current methods
+withhold their inference and predictions. Reading the raw fields of a
+serialized object bypasses these checks.
 
 For batch estimation the first column must be valid to establish the
 shared design and rating range. Set \code{rating_min} and

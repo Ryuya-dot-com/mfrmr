@@ -131,6 +131,14 @@ method and \code{AdjustmentN}, the number of finite primary p-values
 included in the adjustment (zero for \code{"none"}). Logistic
 \code{NonUniformP} is separate. Earlier objects may lack eligibility
 and adjustment metadata, in which case unknown counts are \code{NA}.
+For cumulative logit screening, a linear program checks whether a
+direction can widen any observed category interval on the latent scale
+without narrowing any other observed interval. Complete or quasi-complete
+separation (\code{logistic_separation}), rank deficiency, an inconclusive
+boundary check or an unstable fit withholds the primary contrast and test.
+If only the interaction model fails, the uniform test remains available
+and \code{NonUniformReason} records the reason for the missing interaction
+test. Re-run logistic screens saved before these checks were introduced.
 For workflows see \code{summary(wf)$dff_overview} and
 \code{summary(wf)$dff_screening}.
 

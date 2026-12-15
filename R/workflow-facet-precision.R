@@ -41,6 +41,7 @@ plot.mfrm_testlet <- function(x, type = "facet_precision", facet = NULL,
                               per_page = NULL, page = NULL, ask = TRUE) {
   rlang::check_dots_empty()
   match.arg(type, "facet_precision")
+  x <- .testlet_review_saved(x)
   if (missing(palette) && !is.null(per_page)) palette <- "viridis"
   palette <- match.arg(palette)
   se_type <- match.arg(se_type)

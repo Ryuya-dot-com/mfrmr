@@ -1010,6 +1010,7 @@
       NumericalReady = num_ready && info_pos && !vp_bound,
       ConvergenceCode = best$convergence,
       Iterations = best$iterations,
+      QuadratureAuditVersion = 1L,
       QuadratureVerified = isTRUE(verify_quadrature),
       QuadratureStable = quad_stable,
       QuadratureAtLimit = chosen$at_limit,
@@ -1632,6 +1633,7 @@ mfrm_testlet_batch_fit <- function(data,
 
 .mfrm_testlet_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_character_,
                                     level = 0.95, se_type = c("model", "sandwich"), response_id = NULL, tolerance = NULL) {
+  fit <- .testlet_review_saved(fit)
   .mfrm_validate_interval_level(level)
   se_type <- match.arg(se_type)
   if (!is.character(study_id) || length(study_id) != 1L) {
@@ -1807,6 +1809,38 @@ mfrm_testlet_batch_fit <- function(data,
 .testlet_variance_cap <- 16
 .testlet_at_cap <- function(x) x >= .testlet_variance_cap - 1e-5
 
+# Earlier objects could report ready without verification or after comparing
+# a capped rule to itself. Work on a copy, leaving the saved fit untouched.
+.testlet_review_saved <- function(x) {
+  if (!isTRUE(x$readiness$ready)) return(x)
+  check <- x$checks
+  verified <- isTRUE(check$QuadratureVerified) && isTRUE(check$QuadratureStable)
+  # The first audited 0.4.4 build recorded the distinct at-limit check
+  # before it had a version field. Older verified interior rules are usable.
+  audited <- identical(check$QuadratureAuditVersion, 1L) ||
+    (is.null(check$QuadratureAuditVersion) && !is.null(check$QuadratureAtLimit))
+  if (verified && audited) return(x)
+  orders <- x$eval_quadrature %||% x$quadrature
+  active <- c(x$person_variance, x$testlet_variance) > 0
+  if (verified && is.null(check$QuadratureAuditVersion) && length(active) &&
+      length(orders) >= length(active) && isTRUE(all(orders[seq_along(active)][active] < 243)))
+    return(x)
+  x$readiness <- list(ready = FALSE, status = "review_required",
+                      reason_codes = "saved_quadrature_requires_refit")
+  x$checks$NumericalReady <- FALSE
+  x$checks$QuadratureStable <- NA
+  x$checks$QuadratureVerified <- isTRUE(check$QuadratureVerified)
+  x$eap_reliability <- NA_real_
+  for (key in c("facets", "steps", "variance_components")) {
+    for (nm in intersect(names(x[[key]]), c("ModelSE", "SandwichSE")))
+      x[[key]][[nm]][] <- NA_real_
+  }
+  for (nm in intersect(names(x$person), c("Estimate", "SD", "Lower", "Upper",
+                                         "FairM", "FairLower", "FairUpper")))
+    x$person[[nm]][] <- NA_real_
+  x
+}
+
 .testlet_variance_intervals <- function(fit, level, se_type) {
   ci <- confint.mfrm_testlet(fit, "variance", level = level, se_type = se_type)
   ci[ci$Component != "PopulationMean", , drop = FALSE]
@@ -1833,6 +1867,7 @@ mfrm_testlet_batch_fit <- function(data,
 
 #' @export
 print.mfrm_testlet <- function(x, digits = 3L, ...) {
+  x <- .testlet_review_saved(x)
   if (!is.null(x$error)) {
     cat(sprintf("Random-Testlet MFRM (`mfrm_testlet`) [failed: %s]\n", x$error))
     return(invisible(x))
@@ -1859,6 +1894,7 @@ print.mfrm_testlet <- function(x, digits = 3L, ...) {
 summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "sandwich"), ...,
                                  facet_contrasts = NULL, contrast_facet = "Rater",
                                  response_id = NULL, conf.level = level, tolerance = NULL) {
+  object <- .testlet_review_saved(object)
   rlang::check_dots_empty()
   .mfrm_validate_interval_level(conf.level)
   if (!missing(level) && !missing(conf.level) && !isTRUE(level == conf.level))
@@ -1934,6 +1970,7 @@ print.summary.mfrm_testlet <- function(x, digits = 3L, ...) {
 
 #' @export
 coef.mfrm_testlet <- function(object, type = c("all", "facets", "steps", "variance", "person"), ...) {
+  object <- .testlet_review_saved(object)
   rlang::check_dots_empty()
   type <- match.arg(type)
   f_vec <- if (nrow(object$facets)) {
@@ -1954,6 +1991,7 @@ coef.mfrm_testlet <- function(object, type = c("all", "facets", "steps", "varian
 
 #' @export
 vcov.mfrm_testlet <- function(object, facet = NULL, se_type = c("model", "sandwich"), ...) {
+  object <- .testlet_review_saved(object)
   rlang::check_dots_empty()
   se_type <- match.arg(se_type)
   if (!isTRUE(object$readiness$ready)) {
@@ -1971,6 +2009,7 @@ vcov.mfrm_testlet <- function(object, facet = NULL, se_type = c("model", "sandwi
 #' @export
 confint.mfrm_testlet <- function(object, parm = c("facets", "variance", "steps"),
                                  level = 0.95, se_type = c("model", "sandwich"), ...) {
+  object <- .testlet_review_saved(object)
   rlang::check_dots_empty()
   if (!is.null(object$error)) stop(object$error, call. = FALSE)
   parm <- match.arg(parm)
@@ -2049,6 +2088,7 @@ nobs.mfrm_testlet <- function(object, ...) {
 #' @export
 as.data.frame.mfrm_testlet <- function(x, row.names = NULL, optional = FALSE,
                                        component = c("facets", "variance", "person", "steps"), ...) {
+  x <- .testlet_review_saved(x)
   component <- match.arg(component)
   out <- switch(
     component,
@@ -2115,7 +2155,7 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
   aic_v <- vapply(fits, stats::AIC, numeric(1))
   bic_v <- vapply(fits, stats::BIC, numeric(1))
   rdy_v <- vapply(fits, function(f) {
-    if (inherits(f, "mfrm_testlet")) isTRUE(f$readiness$ready) else isTRUE(.mfrm_readiness(f)$ready)
+    if (inherits(f, "mfrm_testlet")) isTRUE(.testlet_review_saved(f)$readiness$ready) else isTRUE(.mfrm_readiness(f)$ready)
   }, logical(1))
   desc_v <- vapply(fits, function(f) {
     if (inherits(f, "mfrm_testlet")) {
@@ -2175,6 +2215,66 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
     LRTBasis = note_v,
     stringsAsFactors = FALSE
   )
+}
+
+# Calibration verifies only the observed panels. A new, longer panel can
+# concentrate an examinee's posterior between the frozen Hermite nodes.
+.testlet_prediction_integral <- function(evaluate, orders, active) {
+  gh <- .testlet_rules()
+  rule <- function(n) {
+    if (n == 0L) return(list(nodes = 0, weights = 1))
+    q <- gh(n)
+    q$support %||% q
+  }
+  # Independently check the outer rule by midpoint integration in standard
+  # normal coordinates. Halve spacing and expand both tails on refinement.
+  ability_rule <- function(stage) {
+    h <- 2^(-3L - stage)
+    limit <- 12 + 2 * stage
+    z <- seq(-limit + h/2, limit - h/2, by = h)
+    list(nodes = z, weights = h * stats::dnorm(z))
+  }
+  orders[!active] <- 0L
+  grid <- lapply(orders, rule)
+  base <- evaluate(grid)
+  axes <- which(active)
+  stage <- 0L
+  agrees <- function(x, y) {
+    delta <- c(abs(x$person_loglik - y$person_loglik),
+               abs(x$person_eap - y$person_eap), abs(x$person_psd - y$person_psd))
+    all(is.finite(delta) & delta < 1e-6)
+  }
+  repeat {
+    # Increase only axes with evidence of error. Also check them jointly
+    # to detect interactions, without relying on cancellation across axes.
+    finer <- orders
+    candidate <- grid
+    if (active[1L]) candidate[[1L]] <- ability_rule(stage)
+    for (i in setdiff(axes, 1L)) {
+      n <- orders[i]
+      finer[i] <- if (n == 243L) 242L else min(243L, 2L * n + 1L)
+      candidate[[i]] <- rule(finer[i])
+    }
+    refine <- rep(FALSE, length(grid))
+    for (i in axes) {
+      probe <- grid
+      probe[[i]] <- candidate[[i]]
+      refine[i] <- !agrees(base, evaluate(probe))
+    }
+    if (!any(refine)) {
+      if (length(axes) <= 1L || agrees(base, evaluate(candidate))) return(base)
+      refine[axes] <- TRUE
+    }
+    # At the block cap 242 is only a cross-check. Never step backwards.
+    refine[-1L] <- refine[-1L] & orders[-1L] != 243L
+    if (!any(refine) || (refine[1L] && stage == 4L))
+      stop("Prediction quadrature did not stabilize for these ratings; predictions are withheld.",
+           call. = FALSE)
+    if (refine[1L]) stage <- stage + 1L
+    grid[refine] <- candidate[refine]
+    orders[refine] <- finer[refine]
+    base <- evaluate(grid)
+  }
 }
 
 .testlet_eval_frozen_df <- function(object, df_sub, w_sub = NULL, persons_order = NULL) {
@@ -2244,19 +2344,18 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
   t2_ptr <- c(0L, cumsum(lengths(sub_rows)))
 
   eq <- if (!is.null(object$eval_quadrature)) object$eval_quadrature else object$quadrature
-  q0 <- .testlet_gauss_hermite(eq[["ability"]])
-  q1 <- .testlet_gauss_hermite(eq[["testlet1"]])
-  q2 <- .testlet_gauss_hermite(if (pr$has_t2) eq[["testlet2"]] else 3L)
   v1 <- object$testlet_variance[[1L]]
   v2 <- if (pr$has_t2) object$testlet_variance[[2L]] else 0.0
-
-  ev <- mfrm_cpp_hier_testlet_eval(
+  evaluate <- function(q) mfrm_cpp_hier_testlet_eval(
     X_zero, off_u, sg_u, object$step_mat, numeric(0),
     object$population_mean, object$person_variance, v1, v2, pr$has_t2,
-    q0$nodes, q0$weights, q1$nodes, q1$weights, q2$nodes, q2$weights,
+    q[[1L]]$nodes, q[[1L]]$weights, q[[2L]]$nodes, q[[2L]]$weights,
+    q[[3L]]$nodes, q[[3L]]$weights,
     c(0L, cumsum(p_t1_c)), c(0L, cumsum(unlist(t1_t2_c))), t2_ptr,
     as.integer(ent_d), as.integer(ent_y), as.double(ent_w), FALSE
   )
+  ev <- .testlet_prediction_integral(evaluate, unname(eq[c("ability", "testlet1", "testlet2")]),
+                                     c(object$person_variance, v1, v2) > 0)
   list(
     persons = u_p,
     obs_count = vapply(by_p, function(r) sum(w_sub[r]), numeric(1)),
@@ -2275,7 +2374,10 @@ predict.mfrm_testlet <- function(object,
                                  ...) {
   type <- match.arg(type)
   .mfrm_validate_interval_level(ci_level)
+  object <- .testlet_review_saved(object)
   if (!isTRUE(object$readiness$ready)) {
+    if ("saved_quadrature_requires_refit" %in% object$readiness$reason_codes)
+      stop("Saved quadrature checks are insufficient; refit before prediction.", call. = FALSE)
     stop("Calibration did not pass readiness checks; predictions are withheld.", call. = FALSE)
   }
   if (is.null(newdata)) {
@@ -2287,6 +2389,12 @@ predict.mfrm_testlet <- function(object,
       p <- object$person
       p$Lower <- p$Estimate - z * p$SD
       p$Upper <- p$Estimate + z * p$SD
+      if ("FairM" %in% names(p) && (ci_level != .95 || !is.null(reference_plan))) {
+        fair <- .testlet_fair_scores(object, reference_plan = reference_plan, ci_level = ci_level)
+        p$FairM <- fair$Estimate
+        p$FairLower <- fair$Lower
+        p$FairUpper <- fair$Upper
+      }
       return(p)
     }
     stop("Supply `newdata` when `type = 'log_predictive'`.", call. = FALSE)

@@ -593,3 +593,41 @@ test_that("DFF distinguishes repeated ratings, guarded results and single observ
   expect_false(any(summary(single)$screening$RepeatedWithinPerson))
   expect_equal(single$table, analyze_dff(f, "Rater", "Group", data = once)$table)
 })
+
+test_that("separated logistic DFF is withheld even without repeated ratings", {
+  d <- subset(load_mfrmr_data("example_core"), Criterion == "Content")
+  hit <- d$Rater == "R01"
+  for (focal in c("A", "B")) {
+    d$Score[hit] <- ifelse(d$Group[hit] == "A", 1, 4)
+    f <- fit_mfrm(d, "Person", "Rater", "Score", method = "MML")
+    x <- analyze_dff(f, "Rater", "Group", data = d, method = "logistic",
+                     focal = focal, repeated = "withhold")
+    z <- x$table[x$table$Level == "R01", ]
+    expect_false(any(x$eligibility$RepeatedWithinPerson))
+    expect_identical(z$InferenceStatus, "review_required")
+    expect_match(z$InferenceReason, "logistic_separation")
+    expect_true(all(is.na(z[c("Contrast","SE","Statistic","pValue","pAdj","Flagged","NonUniformP")])))
+    expect_identical(summary(x)$screening$Status[1], "unavailable")
+    expect_false(summary(x)$screening$InAdjustment[1])
+    expect_match(plot(x, show_notes = TRUE)$labels$caption, "logistic_separation")
+    expect_true(any(is.finite(x$table$pValue)))
+    expect_equal(x$table$pAdj, p.adjust(x$table$pValue, "holm"))
+  }
+})
+
+test_that("cumulative logit checks distinguish separation, aliasing and overlap", {
+  check <- mfrmr:::.mfrm_logit_boundary
+  g <- rep(0:1, each = 6)
+  x <- rep(c(-1, 0, 1), 4)
+  X <- cbind(x, g)
+  expect_identical(check(X, rep(1:3, each = 4), 2L), "logistic_separation")
+  expect_identical(check(X, rep(1:2, each = 6), 1L), "logistic_separation")
+  expect_identical(check(X, rep(1:2, 6), 1L), "")
+  expect_identical(check(cbind(g, g), rep(1:2, 6), 1L), "logistic_rank_deficient")
+  # Only the interaction model separates. The primary LRT remains defined.
+  x <- rep(c(-2,-1,1,2), 2)
+  g <- rep(0:1, each = 4)
+  y <- 1L + as.integer((x > 0) != (g == 1))
+  expect_identical(check(cbind(x,g), y, 1L), "")
+  expect_identical(check(cbind(x,g,x*g), y, 1L), "logistic_separation")
+})

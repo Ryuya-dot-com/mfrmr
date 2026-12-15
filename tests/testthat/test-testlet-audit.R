@@ -103,3 +103,113 @@ test_that("prediction validates weights without interpreting factor codes or ove
     expect_error(predict(f, newdata = transform(unseen, W = 2), type = "log_predictive"),
                  "unit weights")
 })
+
+test_that("new long panels agree with an independent posterior and predictive integral", {
+    d <- load_mfrmr_data("example_core")
+    d$Task <- d$Rater
+    f <- fit_mfrm_testlet(d, testlet = "Task", facets = c("Rater", "Criterion"),
+                          fixed_person_variance = 1, fixed_testlet_variance = 0)
+    a <- d[d$Person == "P001", ]
+    a$Score <- rep(2:3, 8)
+    b <- a[rep(1:16, 10), ]
+    b$Person <- "new"
+    b$Task <- rep(1:10, each = 16)
+    # Zero block variance leaves a one-dimensional integral. Compute the
+    # 16 rating probabilities once per ability and take the tenth power.
+    z <- seq(-10, 10, by = .01)
+    eta <- z + f$population_mean
+    beta <- setNames(f$facets$Estimate, f$facets$Level)
+    cuts <- c(0, cumsum(f$step_mat[1, ]))
+    lp <- stats::dnorm(z, log = TRUE)
+    for (i in seq_len(nrow(a))) {
+        x <- eta - beta[a$Rater[i]] - beta[a$Criterion[i]]
+        mass <- exp(sweep(outer(x, 0:3), 2, cuts))
+        lp <- lp + 10 * log(mass[, a$Score[i]] / rowSums(mass))
+    }
+    w <- exp(lp) / sum(exp(lp))
+    mu <- sum(eta * w)
+    sd <- sqrt(sum((eta - mu)^2 * w))
+    ll <- log(sum(exp(lp)) * .01)
+    p <- predict(f, b, type = "person")
+    expect_equal(p$Estimate, mu, tolerance = 1e-6)
+    expect_equal(p$SD, sd, tolerance = 1e-6)
+    expect_lt(abs(p$LogLik - ll), 1e-6)
+    expect_lt(abs(predict(f, b, type = "log_predictive")$LogPredictive - ll), 1e-6)
+    expect_equal(predict(f, b, type = "fair_score")$Estimate,
+                 mfrmr:::.testlet_fair_scores_eval(f, "new", mu, sd)$Estimate, tolerance = 1e-6)
+    # For known persons, both terms must use verified integrals.
+    past <- d[d$Person == "P001", ]
+    b$Person <- "P001"
+    joint <- predict(f, rbind(past, b), type = "person")
+    first <- predict(f, past, type = "person")
+    expect_equal(predict(f, b, type = "log_predictive")$LogPredictive,
+                 joint$LogLik - first$LogLik, tolerance = 1e-9)
+})
+
+test_that("person and fair score intervals use the requested level together", {
+    d <- load_mfrmr_data("example_core")
+    for (include in c(TRUE, FALSE)) {
+        f <- fit_mfrm_testlet(d, testlet = "Rater", facets = c("Rater", "Criterion"),
+                              fixed_testlet_variance = 0, include_fair = include)
+        for (level in c(.8, .95)) {
+            p <- predict(f, type = "person", ci_level = level)
+            expect_equal(p$Lower, p$Estimate - stats::qnorm((1 + level)/2) * p$SD)
+            expect_identical("FairLower" %in% names(p), include)
+            if (include) {
+                fair <- predict(f, type = "fair_score", ci_level = level)
+                expect_equal(p$FairLower, fair$Lower)
+                expect_equal(p$FairUpper, fair$Upper)
+            }
+        }
+        if (include) {
+            plan <- data.frame(Rater = "R01", Criterion = "Content")
+            scores <- predict(f, type = "person", reference_plan = plan, ci_level = .8)
+            fair <- predict(f, type = "fair_score", reference_plan = plan, ci_level = .8)
+            expect_equal(scores$FairM, fair$Estimate)
+            expect_equal(scores$FairLower, fair$Lower)
+            expect_equal(scores$FairUpper, fair$Upper)
+        }
+    }
+})
+
+test_that("legacy unchecked and self-checked fits cannot supply inference", {
+    d <- load_mfrmr_data("example_core")
+    args <- c("Rater", "Criterion")
+    f <- fit_mfrm_testlet(d, testlet = "Rater", facets = args, fixed_testlet_variance = 0)
+    model <- fit_mfrm(d, "Person", args, "Score", method = "MML")
+    w <- list(pair = c(R01 = 1, R02 = -1))
+    for (cap in c(FALSE, TRUE)) {
+        old <- f
+        old$checks$QuadratureAuditVersion <- old$checks$QuadratureAtLimit <- NULL
+        old$checks$QuadratureVerified <- cap
+        if (cap) old$eval_quadrature["ability"] <- old$quadrature["ability"] <- 243L
+        s <- summary(old)
+        expect_false(s$overview$InferenceReady)
+        expect_true(all(is.na(s$steps$ModelSE)))
+        expect_true(all(is.na(s$variance_components$ModelSE)))
+        expect_true(all(is.na(confint(old, "facets")$SE)))
+        expect_true(all(is.na(confint(old, "steps")$SE)))
+        expect_false(any(confint(old, "variance")$Interval))
+        expect_error(predict(old), "refit")
+        expect_error(vcov(old), "unavailable")
+        expect_true(all(is.na(coef(old, type = "person"))))
+        expect_true(all(is.na(as.data.frame(old, component = "person")$SD)))
+        expect_true(is.na(mfrm_contrasts(old, w, "Rater")$estimates$SE))
+        expect_identical(anova(old, f)$LRTBasis[2], "inference_not_ready")
+        expect_warning(cmp <- compare_mfrm(model, old), "refit")
+        expect_true(all(is.na(cmp$persons$SecondEAP)))
+    }
+    expect_true(summary(f)$overview$InferenceReady)
+})
+
+test_that("unresolved prediction axes cannot pass by cancellation or a self-check", {
+    run <- mfrmr:::.testlet_prediction_integral
+    probe <- function(q) {
+        n <- lengths(lapply(q, function(x) x$nodes))
+        list(person_eap = n[2] - n[3], person_psd = 1, person_loglik = 0)
+    }
+    expect_error(run(probe, c(3L, 243L, 243L), c(FALSE, TRUE, TRUE)), "withheld")
+    unstable <- function(q) list(person_eap = 0, person_psd = 1, person_loglik = length(q[[1]]$nodes))
+    expect_error(run(unstable, c(31L, 3L, 3L), c(TRUE, FALSE, FALSE)), "withheld")
+    expect_equal(run(probe, c(3L,3L,3L), rep(FALSE,3))$person_eap, 0)
+})

@@ -2,6 +2,13 @@
 
 Unreleased.
 
+- New testlet panels are checked separately for numerical integration
+  accuracy, including both terms for conditional log prediction. Fitted
+  person tables respect the requested interval level for fair scores.
+  Methods withhold inference from older unchecked or self-checked fits.
+- Cumulative logit DFF checks rank and separation before estimation.
+  A failed interaction screen alone does not suppress the uniform test.
+  Re-run earlier logistic screens to apply these checks.
 - Single and batch testlet fits retain FairM, FairLower and FairUpper in
   `fit$person`. Set `include_fair = FALSE` to defer scoring to `predict()`.
   Both paths now verify quadrature by default with the same starting orders

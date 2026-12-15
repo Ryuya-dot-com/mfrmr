@@ -43,6 +43,7 @@
         anyNA(labels) || any(!nzchar(trimws(labels))) || anyDuplicated(labels))
         stop("Supply two distinct nonempty model labels.", call. = FALSE)
 
+    fits[[which(local)]] <- .testlet_review_saved(fits[[which(local)]])
     a <- fits[[which(!local)]]
     b <- fits[[which(local)]]
     .mfrm_testlet_common_scale(a, b)

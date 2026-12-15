@@ -331,6 +331,30 @@
   )
 }
 
+# In the cumulative logit, each observed category is an interval between
+# two cuts. A recession direction can only move the lower cut down and
+# the upper cut up relative to X beta. A strict improvement in even one
+# finite endpoint rules out a finite MLE (including quasi-separation).
+.mfrm_logit_boundary <- function(X, y, cuts) {
+  if (qr(cbind(1, X))$rank < ncol(X) + 1L) return("logistic_rank_deficient")
+  basis <- diag(cuts)
+  hi <- y <= cuts
+  lo <- y > 1L
+  D <- unique(rbind(cbind(basis[y[hi], , drop = FALSE], -X[hi, , drop = FALSE]),
+                    cbind(-basis[y[lo] - 1L, , drop = FALSE], X[lo, , drop = FALSE])))
+  # Each intermediate category occurs, so its two inequalities also
+  # enforce the ordering of adjacent cuts along the direction.
+  D <- sweep(D, 2L, apply(abs(D), 2L, max), "/")
+  q <- ncol(D)
+  gain <- colSums(D)
+  lp <- lpSolve::lp("max", c(gain, -gain), rbind(cbind(D, -D), 1),
+                    c(rep(">=", nrow(D)), "<="), c(rep(0, nrow(D)), 1))
+  if (lp$status != 0L) return("logistic_boundary_unresolved")
+  margin <- drop(D %*% (lp$solution[seq_len(q)] - lp$solution[q + seq_len(q)]))
+  if (any(!is.finite(margin)) || min(margin) < -1e-7) return("logistic_boundary_unresolved")
+  if (max(margin) > 1e-7) "logistic_separation" else ""
+}
+
 # Fast C++ DFF analyzer: parallel warm-started MML-LRT, CML-LRT, RajuSA-Welch, MH, & Logistic
 .mfrm_analyze_dff <- function(fit,
                                    facet,
@@ -361,6 +385,15 @@
   finish <- function(result) {
     if (!method %in% c("mml_lrt", "cml_lrt"))
       result$table <- .mfrm_screen_bias(result$table, source_readiness, .mfrm_dff_inference_fields)
+    if (method == "logistic") {
+      failed <- nzchar(result$table$LogitReason)
+      reason <- result$table$LogitReason[failed]
+      if (!isTRUE(source_readiness$ready) && any(failed))
+        reason <- paste(result$table$InferenceReason[failed], reason, sep = "; ")
+      result$table$InferenceReason[failed] <- reason
+      result$table$LogitReason <- NULL
+      if (!any(nzchar(result$table$NonUniformReason))) result$table$NonUniformReason <- NULL
+    }
     result$repeated <- repeated
     # The levels share a calibration. Do not selectively remove p-values
     # from an already adjusted family based on the observed results.
@@ -840,17 +873,30 @@
     te <- th_obs[idx_e]
     # Fit cumulative logit via IRLS / optim on ordered thresholds
     u_cats <- sort(unique(ye))
-    if (length(u_cats) < 2L) {
-      return(data.frame(
+    unavailable <- function(reason) {
+      data.frame(
         Facet = facet, Level = el, ReferenceGroup = ref_lvl, FocalGroup = foc_lvl,
         ObsRef = as.numeric(tab_eg[el, ref_lvl]), ObsFocal = as.numeric(tab_eg[el, foc_lvl]),
         Contrast = NA_real_, SE = NA_real_, Statistic = NA_real_, df = 1,
         NonUniformStat = NA_real_, NonUniformP = NA_real_, pValue = NA_real_,
+        LogitReason = reason, NonUniformReason = reason,
         stringsAsFactors = FALSE
-      ))
+      )
     }
+    if (length(u_cats) < 2L) return(unavailable("logistic_no_score_variation"))
     y_int <- match(ye, u_cats)
     Kc <- length(u_cats) - 1L
+    # A nearly flat matching variable can exhaust BFGS iterations. This
+    # change of coordinates preserves the uniform group coefficient and
+    # both nested model spaces. Leave ordinary scales unchanged.
+    spread <- stats::sd(te)
+    if (!is.finite(spread) || spread == 0) return(unavailable("logistic_rank_deficient"))
+    if (spread < 0.1 * max(1, abs(mean(te)))) te <- (te - mean(te)) / spread
+    uniform <- cbind(te, ge)
+    interaction <- cbind(te, ge, te * ge)
+    # The smaller model's directions are contained in the larger one.
+    reason <- .mfrm_logit_boundary(uniform, y_int, Kc)
+    if (nzchar(reason)) return(unavailable(reason))
     fit_clm <- function(X_mat) {
       q <- ncol(X_mat)
       p0 <- c(seq(-1, 1, length.out = Kc), rep(0, q))
@@ -866,17 +912,31 @@
       }
       stats::optim(p0, nll, method = "BFGS", hessian = TRUE, control = list(maxit = 300L))
     }
-    m0 <- fit_clm(cbind(te))
-    m1 <- fit_clm(cbind(te, ge))
-    m2 <- fit_clm(cbind(te, ge, te * ge))
-    conv_u <- (m0$convergence == 0L) && (m1$convergence == 0L) && is.finite(m0$value) && is.finite(m1$value) && (m1$value < 1e9)
-    conv_nu <- conv_u && (m2$convergence == 0L) && is.finite(m2$value) && (m2$value < 1e9)
-    lr_u <- if (conv_u) max(0.0, 2.0 * (m0$value - m1$value)) else NA_real_
-    lr_nu <- if (conv_nu) max(0.0, 2.0 * (m1$value - m2$value)) else NA_real_
-    beta_g <- if (conv_u) m1$par[Kc + 2L] else NA_real_
-    H_inv <- if (conv_u) tryCatch(solve(m1$hessian), error = function(e) matrix(NA_real_, nrow(m1$hessian), ncol(m1$hessian))) else
-      matrix(NA_real_, Kc + 2L, Kc + 2L)
-    se_g <- if (conv_u && is.finite(H_inv[Kc + 2L, Kc + 2L]) && H_inv[Kc + 2L, Kc + 2L] > 0) sqrt(H_inv[Kc + 2L, Kc + 2L]) else NA_real_
+    checked <- function(X) {
+      m <- tryCatch(fit_clm(X), error = function(e) NULL)
+      if (is.null(m) || m$convergence != 0L || !is.finite(m$value) || m$value >= 1e9 ||
+          any(!is.finite(m$par)) || any(!is.finite(m$hessian))) return(NULL)
+      m$cov <- tryCatch({
+        chol(m$hessian) # Check positive definiteness before using the established SE calculation.
+        solve(m$hessian)
+      }, error = function(e) NULL)
+      if (is.null(m$cov) || any(!is.finite(m$cov)) || any(diag(m$cov) <= 0)) return(NULL)
+      m
+    }
+    m0 <- checked(cbind(te))
+    m1 <- checked(uniform)
+    if (is.null(m0) || is.null(m1) || m1$value > m0$value + 1e-6)
+      return(unavailable("logistic_fit_unstable"))
+    lr_u <- max(0.0, 2.0 * (m0$value - m1$value))
+    beta_g <- m1$par[Kc + 2L]
+    se_g <- sqrt(m1$cov[Kc + 2L, Kc + 2L])
+    reason <- .mfrm_logit_boundary(interaction, y_int, Kc)
+    lr_nu <- NA_real_
+    if (!nzchar(reason)) {
+      m2 <- checked(interaction)
+      if (is.null(m2) || m2$value > m1$value + 1e-6) reason <- "logistic_fit_unstable"
+      else lr_nu <- max(0.0, 2.0 * (m1$value - m2$value))
+    }
     data.frame(
       Facet = facet, Level = el, ReferenceGroup = ref_lvl, FocalGroup = foc_lvl,
       ObsRef = as.numeric(tab_eg[el, ref_lvl]), ObsFocal = as.numeric(tab_eg[el, foc_lvl]),
@@ -885,6 +945,7 @@
       NonUniformStat = lr_nu,
       NonUniformP = if (is.finite(lr_nu)) stats::pchisq(lr_nu, df = 1L, lower.tail = FALSE) else NA_real_,
       pValue = if (is.finite(lr_u)) stats::pchisq(lr_u, df = 1L, lower.tail = FALSE) else NA_real_,
+      LogitReason = "", NonUniformReason = reason,
       stringsAsFactors = FALSE
     )
   })
