@@ -1677,6 +1677,8 @@ plot.mfrm_dff <- function(x,
   tb <- as.data.frame(screened$table)
   if (any(grepl("saved_logistic_needs_refit", tb$InferenceReason, fixed = TRUE)))
     stop("Rerun analyze_dff() to check logistic separation before plotting contrasts.", call. = FALSE)
+  if (any(grepl("saved_mh_needs_refit", tb$InferenceReason, fixed = TRUE)))
+    stop("Rerun analyze_dff() to match rating plans before plotting MH contrasts.", call. = FALSE)
   c_col <- intersect(c("Contrast", "Delta", "Estimate"), names(tb))[1L]
   s_col <- intersect(c("SandwichSE", "SE", "ModelSE"), names(tb))
   se_vec <- tb[[s_col[1L]]]

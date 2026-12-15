@@ -254,7 +254,7 @@ for group B. The uncertainty precludes a conclusion of equal treatment.
 
 For a separate illustration, keep the two-rating workflow threshold and
 use the stratified Mantel-Haenszel (MH) mean-score test. Here R01 meets the
-threshold, but no score stratum contains both groups for R01. That test
+threshold, but no stratum for R01 contains both groups. That test
 is unavailable and contributes no p-value to the adjustment. A tested
 rater with no flag has a different status.
 
@@ -263,6 +263,11 @@ mh <- step_mfrm_diagnose(start, dff_group = "Group", dff_method = "mh")
 summary(mh)$dff_screening
 mh$diagnostics$dff[c("Level", "Contrast", "SE", "pValue", "pAdj")]
 ```
+
+Each stratum matches the exact total and the full set of rater and
+criterion combinations, including repetitions. Check `UsableRef` and
+`UsableFocal` for the ratings that contribute after matching. Repeated
+ratings from the same rater on one essay may still be dependent.
 
 For the default severity direction, the MH contrast is a weighted mean
 of group A scores minus group B scores within usable strata, in **score

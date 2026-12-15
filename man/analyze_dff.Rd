@@ -44,10 +44,24 @@ severity or difficulty for the focal group. Model contrasts are oriented as
 focal minus reference in logits. MH reports a weighted within-stratum
 difference in score points (reference minus focal for this sign).
 With positive orientation the direction of the score difference reverses.
-MH uses person totals for up to 25 distinct totals and empirical ability
-quintiles otherwise. \code{SharedStrata} counts strata containing both
-groups for the element. \code{UsableStrata} also requires within-stratum
-score variance above \code{1e-12}.
+MH matches persons on the exact unweighted total of selected ratings
+(including the target) and the same rating plan. A plan records every
+combination of fitted facet levels and how often it occurs, regardless
+of row order. Each score is measured from the declared scale minimum.
+Matching uses the same rule at all numbers of distinct totals. This
+replaces pooled totals and the switch to ability quintiles above 25 totals.
+The test pools contributions only from shared strata with variation.
+Check the overlap before interpreting the comparison. Exact matching
+can leave few ratings even when the initial group counts are large.
+Matching does not correct dependence between repeated ratings.
+
+In \code{summary(x)$screening}, \code{SharedPlans} counts plans represented
+in both groups at a level. \code{SharedStrata} also requires a common
+total, and \code{UsableStrata} requires within-stratum score variance
+above \code{1e-12}. \code{UsableRef} and \code{UsableFocal} count ratings
+in those usable strata. An MH result saved before plan matching cannot
+establish that its groups were comparable. Rerun it on the original
+ratings to replace \code{saved_mh_needs_refit}.
 Facet signs and integration/optimizer controls are retained; observation weights
 are retained for \code{method = "mml_lrt"}, whereas \code{method = "cml_lrt"}
 requires unit observation weights on retained ratings.
@@ -128,7 +142,8 @@ calibration is shared. It supplies no corrected test. An excluded level
 can trigger this check if it occurs in the selected ratings.
 
 Inspect \code{summary(x)$screening} for each level's status, reason and
-\code{InAdjustment}. MH distinguishes \code{no_common_strata} from
+\code{InAdjustment}. MH distinguishes \code{no_common_rating_plan},
+\code{no_common_strata} and
 \code{no_within_stratum_variation}. The overview records the adjustment
 method and \code{AdjustmentN}, the number of finite primary p-values
 included in the adjustment (zero for \code{"none"}). Logistic
@@ -181,6 +196,8 @@ summary(dff)
 plot(dff)
 print(dff, type = "support")
 plot(dff, type = "support", palette = "viridis")
+mh <- analyze_dff(fit, "Rater", "Group", ratings, method = "mh")
+summary(mh)$screening
 # Keep both groups together and retrieve one page without a prompt.
 plot(dff, type = "support", per_page = 2, page = 1)
 }

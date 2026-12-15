@@ -487,6 +487,78 @@ test_that("DFF workflows expose the same primary tests as a matched direct analy
                "saved_split_refits_need_review", fixed = TRUE)
 })
 
+test_that("MH matches the full rating plan and is invariant to score origin", {
+  set.seed(44601L, "Mersenne-Twister", "Inversion", "Rejection")
+  id <- rep(1:192, each = 4)
+  r <- rep(1:4, 192)
+  eta <- rnorm(192)[id] - c(-.45, -.15, .15, .45)[r]
+  p <- cbind(1, exp(eta + 1), exp(2 * eta + 1), exp(3 * eta))
+  u <- runif(length(id)) * rowSums(p)
+  d <- data.frame(Person = id, Rater = paste0("R", r), Group = ifelse(id > 96, "B", "A"),
+                  Score = (u > 1) + (u > 1 + p[, 2]) + (u > 1 + p[, 2] + p[, 3]))
+  run <- function(data, shift = 0L) {
+    data$Score <- data$Score + shift
+    f <- fit_mfrm(data, "Person", "Rater", "Score", rating_min = shift, rating_max = 3 + shift)
+    analyze_dff(f, "Rater", "Group", method = "mh")
+  }
+  full <- run(d)
+  expect_lt(abs(full$table$pAdj[1] - .17128), 1e-5)
+  expect_identical(full$table, run(d, 1L)$table)
+  for (keep in list(id > 96 | r != 1L + (id - 1L) %% 4L,
+                    ifelse(id > 96, r != 3L, r != 4L))) {
+    x <- run(d[keep, ])
+    expect_identical(x$table, run(d[keep, ], 1L)$table)
+    expect_true(all(is.na(x$table$pValue) & is.na(x$table$Contrast)))
+    expect_true(all(x$table$InferenceReason == "no_common_rating_plan"))
+    expect_equal(summary(x)$overview$AdjustmentN, 0)
+  }
+  # Each design occurs in both groups. Remove a different rating for
+  # even and odd IDs and keep some complete panels as a third design.
+  mixed <- d[r != 3L + id %% 2L | id %% 3L == 0L, ]
+  z <- run(mixed)
+  expect_identical(z$table, run(mixed, 1L)$table)
+  expect_equal(z$table$Statistic, run(mixed[rev(seq_len(nrow(mixed))), ])$table$Statistic)
+  sc <- summary(z)$screening
+  expect_equal(sc$SharedPlans, c(3, 3, 2, 2))
+  expect_true(all(sc$UsableRef + sc$UsableFocal <= z$table$ObsRef + z$table$ObsFocal))
+  # Independent conditional expectation and variance for R1.
+  target <- subset(mixed, Rater == "R1")
+  key <- paste(ifelse(target$Person %% 3L == 0, "full", target$Person %% 2L),
+               rowsum(mixed$Score, mixed$Person)[as.character(target$Person), 1])
+  terms <- vapply(split(target, key), function(a) {
+    n <- nrow(a)
+    b <- a$Group == "B"
+    if (!any(b) || all(b)) return(c(0, 0))
+    c(sum(a$Score[b]) - sum(b) * mean(a$Score), sum(b) * sum(!b) * var(a$Score) / n)
+  }, numeric(2))
+  expect_equal(z$table$Statistic[1], sum(terms[1, ])^2 / sum(terms[2, ]))
+  old <- z
+  old$mh_matching <- NULL
+  expect_true(all(is.na(summary(old)$table$pValue)))
+  expect_error(plot(old), "Rerun analyze_dff")
+  saved <- summary(z)
+  saved$mh_matching <- NULL
+  expect_output(print(saved), "saved_mh_needs_refit")
+})
+
+test_that("MH matches exact totals at and above 25 distinct scores", {
+  for (n in 25:26) {
+    id <- rep(seq_len(n), each = 10)
+    fixture <- list(person0 = id - 1L, facet_mat0 = matrix(rep(0:9, n), ncol = 1L),
+                    score0 = (id - 1L) %/% 10L + (rep(0:9, n) < (id - 1L) %% 10L))
+    s <- mfrmr:::.mfrm_mh_strata(fixture, seq_along(id))
+    expect_equal(length(unique(s$plan)), 1L)
+    expect_equal(length(unique(s$stratum)), n)
+    # Repeated contexts are counted and a swap of criterion by rater
+    # changes the assignment even with identical marginal counts.
+    fixture$facet_mat0 <- cbind(rep(rep(0:1, each = 5), n), rep(0:4, 2 * n))
+    fixture$facet_mat0[c(6, 7), 2] <- c(0, 0)
+    fixture$facet_mat0[c(11, 17), 2] <- c(1, 0)
+    s <- mfrmr:::.mfrm_mh_strata(fixture, seq_along(id))
+    expect_equal(length(unique(s$plan)), 3L)
+  }
+})
+
 test_that("MH distinguishes common strata with constant ratings from absent strata", {
   d <- load_mfrmr_data("example_bias")
   d$Score[d$Rater == "R01"] <- 2
@@ -500,6 +572,13 @@ test_that("MH distinguishes common strata with constant ratings from absent stra
   expect_false(s$InAdjustment[1L])
   expect_match(plot(z)$labels$x, "A - B", fixed = TRUE)
   expect_match(format_mfrm_table(z), "holm (n = 3)", fixed = TRUE)
+  w <- step_mfrm_diagnose(mfrm_workflow(d, "Person", c("Rater", "Criterion"),
+                                        "Score", fit = f),
+                          dff_group = "Group", dff_method = "mh")
+  w$diagnostics$dff_settings$mh_matching <- NULL
+  expect_true(all(is.na(summary(w)$dff$Contrast)))
+  expect_true(all(grepl("saved_mh_needs_refit", summary(w)$dff_screening$Reason)))
+  expect_equal(summary(w)$dff_overview$AdjustmentN, 0)
 })
 
 test_that("support pages preserve two-group rows and the full colour scale", {

@@ -803,7 +803,7 @@ step_mfrm_diagnose <- function(wf,
     dff_support = dff_obj[["support"]],
     dff_settings = dff_obj[intersect(names(dff_obj),
       c("method", "facet", "group", "reference", "focal", "p_adjust", "strata_counts", "sign_note", "repeated",
-        "logistic_audit"))],
+        "logistic_audit", "mh_matching"))],
     split_dff_audited = .mfrm_split_audited(dff_obj),
     decisions = decisions_tbl,
 

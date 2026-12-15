@@ -47,6 +47,11 @@ remains two. Inspect `summary(wf)$dff_screening` for each rater's status
 and membership in the multiplicity adjustment. See the
 [worked comparison](vignettes/mfrmr-workflow.Rmd#which-raters-entered-the-group-comparison).
 
+For MH screening, compare the ratings in `UsableRef` and `UsableFocal`
+with the initial group counts. Only people with the same combination
+of rating assignments and the same total score can contribute to a
+shared stratum. Rerun earlier MH screens with the original ratings.
+
 For a complete crossed G-study, use
 `facet_roles = c(Rater = "random", Criterion = "fixed")` to generalize
 over raters while retaining the same rubric. The

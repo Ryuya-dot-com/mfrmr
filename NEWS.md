@@ -2,6 +2,11 @@
 
 Unreleased.
 
+- MH screening now matches the selected ratings by exact total and rating
+  plan, including repeated facet combinations. The former switch to ability
+  quintiles above 25 totals is removed. Sparse designs can yield fewer
+  comparisons. Check `summary(x)$screening` for contributing counts and
+  rerun older MH results on the original calibration.
 - Standalone DFF results, printed summaries and workflows now withhold
   split-model tests when saved refit checks cannot be verified. Descriptive
   contrasts remain available. Recreate old summaries from checked results

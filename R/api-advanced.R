@@ -33,6 +33,10 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
         if (identical(settings[["logistic_audit"]], 1L)) return(tbl)
         reason <- "saved_logistic_needs_refit"
         tbl$Contrast[] <- NA
+    } else if (identical(method, "mh") || any(label %in% "Mantel-Haenszel (Mean-Score)")) {
+        if (identical(settings[["mh_matching"]], "plan_total")) return(tbl)
+        reason <- "saved_mh_needs_refit"
+        tbl$Contrast[] <- NA
     } else if (any(method %in% c("mml_lrt", "cml_lrt")) ||
                any(label %in% c("MML_LRT", "CML_LRT"))) {
         if (isTRUE(split_audited)) return(tbl)
@@ -72,14 +76,9 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
     # Older objects do not record repeats across group labels.
     screen$RepeatedWithinPerson <- eligibility[["RepeatedWithinPerson"]] %||% rep(NA, length(levels))
     strata <- settings$strata_counts
-    if (!is.null(strata)) {
+    if (!is.null(strata) && identical(settings[["mh_matching"]], "plan_total")) {
         k <- match(levels, strata$Level)
-        screen$SharedStrata <- strata$SharedStrata[k]
-        screen$UsableStrata <- strata$UsableStrata[k]
-        missing_test <- withheld & reason %in% "test_statistic_unavailable"
-        screen$Reason[missing_test & screen$SharedStrata == 0L] <- "no_common_strata"
-        screen$Reason[missing_test & screen$SharedStrata > 0L & screen$UsableStrata == 0L] <-
-            "no_within_stratum_variation"
+        for (field in setdiff(names(strata), "Level")) screen[[field]] <- strata[[field]][k]
     }
     method <- settings$method %||% NA_character_
     ov <- data.frame(Method = method, Facet = settings$facet %||% tbl$Facet[1L] %||% NA_character_,
@@ -112,6 +111,7 @@ summary.mfrm_dff <- function(object, ...) {
         eligibility = object$eligibility, screening = dff$screening, support = object[["support"]],
         sign_note = object$sign_note)
     out$logistic_audit <- object[["logistic_audit"]]
+    out$mh_matching <- object[["mh_matching"]]
     if (object$method %in% c("mml_lrt", "cml_lrt")) out$split_dff_audited <- audited
     structure(out, class = "summary.mfrm_dff")
 }
@@ -122,7 +122,8 @@ print.summary.mfrm_dff <- function(x, ..., type = c("contrast", "support")) {
     ov <- x$overview
     settings <- list(method = ov$Method, facet = ov$Facet, group = ov$Group,
                      reference = ov$Reference, focal = ov$Focal, p_adjust = ov$Adjustment,
-                     repeated = ov$RepeatedPolicy, logistic_audit = x[["logistic_audit"]])
+                     repeated = ov$RepeatedPolicy, logistic_audit = x[["logistic_audit"]],
+                     mh_matching = x[["mh_matching"]])
     checked <- .mfrm_review_saved_dff(x$table, settings, x[["split_dff_audited"]])
     if (!identical(checked, x$table)) {
         x$table <- x$dif_table <- checked

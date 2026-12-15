@@ -355,6 +355,21 @@
   if (max(margin) > 1e-7) "logistic_separation" else ""
 }
 
+# Match each person's selected rows by the multiset of fitted facet
+# combinations. Encode the cells before sorting so that labels, repeated
+# cells and permutations of rows cannot create spurious matches.
+.mfrm_mh_strata <- function(enc, rows) {
+  person <- enc$person0[rows]
+  person <- match(person, unique(person))
+  cells <- enc$facet_mat0[rows, , drop = FALSE]
+  key <- do.call(paste, unname(as.list(as.data.frame(cells))))
+  cell <- match(key, unique(key))
+  plans <- vapply(split(cell, person), function(x) paste(sort.int(x), collapse = ","), "")
+  plan <- match(plans, unique(plans))
+  total <- rowsum(as.double(enc$score0[rows]), person, reorder = FALSE)[, 1L]
+  list(plan = plan[person], stratum = paste(plan, total)[person])
+}
+
 # Fast C++ DFF analyzer: parallel warm-started MML-LRT, CML-LRT, RajuSA-Welch, MH, & Logistic
 .mfrm_analyze_dff <- function(fit,
                                    facet,
@@ -385,6 +400,14 @@
   finish <- function(result) {
     if (!method %in% c("mml_lrt", "cml_lrt"))
       result$table <- .mfrm_screen_bias(result$table, source_readiness, .mfrm_dff_inference_fields)
+    if (method == "mh" && isTRUE(source_readiness$ready)) {
+      sc <- result$strata_counts
+      reason <- result$table$InferenceReason
+      reason[sc$UsableStrata == 0L] <- "no_within_stratum_variation"
+      reason[sc$SharedStrata == 0L] <- "no_common_strata"
+      reason[sc$SharedPlans == 0L] <- "no_common_rating_plan"
+      result$table$InferenceReason <- reason
+    }
     if (method == "logistic") {
       result$logistic_audit <- 1L
       failed <- nzchar(result$table$LogitReason)
@@ -802,27 +825,22 @@
   # 3. Stratified Generalized Mantel-Haenszel (MH / Liu-Agresti mean-score statistic)
   f_sign <- enc0$facet_signs[match(facet, enc0$base_facets)]
   orient_sign <- if (is.finite(f_sign) && f_sign > 0) 1.0 else -1.0
-  p_map <- stats::setNames(st$theta, enc0$person_levels)
-  th_obs <- p_map[as.character(d_work[[enc0$person_col]])]
-  y_obs <- as.numeric(d_work[[enc0$score_col]])
-
   if (identical(method, "mh")) {
-    # Use person totals up to 25 distinct totals, then empirical theta quintiles.
-    p_tot <- stats::ave(y_obs, d_work[[enc0$person_col]], FUN = sum)
-    strata <- if (length(unique(p_tot)) <= 25L) as.factor(p_tot) else cut(th_obs, breaks = unique(stats::quantile(th_obs, probs = seq(0, 1, 0.2), na.rm = TRUE)), include.lowest = TRUE)
+    strata <- .mfrm_mh_strata(enc0, row_idx)
+    y_obs <- as.double(enc0$score0[row_idx])
 
     rows_mh <- lapply(cand_elems, function(el) {
-      idx_e <- which(as.character(d_work[[facet]]) == el)
+      idx_e <- which(f_vals == el)
       y_e <- y_obs[idx_e]
       g_e <- as.integer(grp_fac[idx_e] == foc_lvl)
-      s_e <- droplevels(as.factor(strata[idx_e]))
+      plan <- strata$plan[idx_e]
+      common <- length(intersect(plan[g_e == 0L], plan[g_e == 1L]))
       num <- 0.0
       den <- 0.0
       w_diff <- 0.0
       w_sum <- 0.0
-      shared <- usable <- 0L
-      for (st_lv in levels(s_e)) {
-        ii <- which(s_e == st_lv)
+      shared <- usable <- used_ref <- used_foc <- 0L
+      for (ii in split(seq_along(idx_e), strata$stratum[idx_e])) {
         n_k <- length(ii)
         n1 <- sum(g_e[ii] == 1L)
         n0 <- n_k - n1
@@ -833,6 +851,8 @@
         v_k <- sum((yk - mu_k)^2) / (n_k - 1.0)
         if (v_k <= 1e-12) next
         usable <- usable + 1L
+        used_ref <- used_ref + n0
+        used_foc <- used_foc + n1
         s_foc <- sum(yk[g_e[ii] == 1L])
         num <- num + (s_foc - n1 * mu_k)
         den <- den + (as.double(n1) * as.double(n0) / n_k) * v_k
@@ -848,25 +868,31 @@
         Facet = facet, Level = el, ReferenceGroup = ref_lvl, FocalGroup = foc_lvl,
         ObsRef = as.numeric(tab_eg[el, ref_lvl]), ObsFocal = as.numeric(tab_eg[el, foc_lvl]),
         Contrast = smd, SE = if (den > 1e-12 && w_sum > 0) sqrt(den) / w_sum else NA_real_,
-        Statistic = stat, df = 1, pValue = pval, SharedStrata = shared, UsableStrata = usable,
+        Statistic = stat, df = 1, pValue = pval, SharedPlans = common,
+        SharedStrata = shared, UsableStrata = usable, UsableRef = used_ref, UsableFocal = used_foc,
         stringsAsFactors = FALSE
       )
     })
     tbl <- do.call(rbind, rows_mh)
-    strata_counts <- tbl[c("Level", "SharedStrata", "UsableStrata")]
-    tbl[c("SharedStrata", "UsableStrata")] <- NULL
+    counts <- c("SharedPlans", "SharedStrata", "UsableStrata", "UsableRef", "UsableFocal")
+    strata_counts <- tbl[c("Level", counts)]
+    tbl[counts] <- NULL
     tbl$pAdj <- stats::p.adjust(tbl$pValue, method = p_adjust)
     tbl$Flagged <- !is.na(tbl$pAdj) & (tbl$pAdj < 0.05)
     tbl$Method <- "Mantel-Haenszel (Mean-Score)"
     rownames(tbl) <- NULL
     return(finish(structure(
       list(method = "mh", facet = facet, group = group, strata_counts = strata_counts,
+           mh_matching = "plan_total",
            reference = ref_lvl, focal = foc_lvl, table = tbl),
       class = "mfrm_dff"
     )))
   }
 
   # 4. Logistic / Cumulative-Logit Uniform & Non-Uniform DFF
+  p_map <- stats::setNames(st$theta, enc0$person_levels)
+  th_obs <- p_map[as.character(d_work[[enc0$person_col]])]
+  y_obs <- as.numeric(d_work[[enc0$score_col]])
   rows_log <- lapply(cand_elems, function(el) {
     idx_e <- which(as.character(d_work[[facet]]) == el & is.finite(th_obs))
     ye <- y_obs[idx_e]
