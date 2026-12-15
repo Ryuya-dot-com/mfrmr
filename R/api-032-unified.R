@@ -344,6 +344,7 @@
                                    threads = 1L) {
   method <- match.arg(method)
   df_method <- match.arg(df_method)
+  p_adjust <- match.arg(p_adjust, stats::p.adjust.methods)
   st <- .mfrm_fit_state(fit, data_override = data, group = group)
   enc0 <- st$enc
   orig_df <- enc0$retained_data
@@ -363,11 +364,18 @@
         c("SE", "SandwichSE", "WaldZ", "Statistic", "NonUniformStat", "NonUniformP", "pValue", "pAdj"))
     }
     result$table$Flagged <- ifelse(is.finite(result$table$pAdj), result$table$pAdj < 0.05, NA)
+    result$p_adjust <- p_adjust
     result$row_usage <- row_usage
+    result$eligibility <- eligibility
+    result$support <- support
     result$source_readiness <- source_readiness
     result$facet_sign <- f_sign
-    result$sign_note <- sprintf(
-      "Contrast = Focal (%s) - Reference (%s)%s.",
+    result$sign_note <- if (method == "mh") sprintf(
+      "Stratified score difference in points (%s minus %s). Positive means higher scores for %s.",
+      if (f_sign > 0) foc_lvl else ref_lvl, if (f_sign > 0) ref_lvl else foc_lvl,
+      if (f_sign > 0) foc_lvl else ref_lvl
+    ) else sprintf(
+      "Contrast = Focal (%s) - Reference (%s) in logits%s.",
       foc_lvl, ref_lvl,
       if (!is.na(f_sign) && f_sign > 0) " (Sign = +1: positive = more lenient/easier for Focal)"
       else " (positive = stricter/harder for Focal, i.e., lower expected scores)"
@@ -426,12 +434,34 @@
   grp_fac <- factor(g_chr, levels = c(ref_lvl, foc_lvl))
 
   f_vals <- as.character(d_work[[facet]])
-  all_elems <- .mfrm_sort_levels(f_vals)
-  tab_eg <- table(factor(f_vals, levels = all_elems), grp_fac)
-  cand_elems <- all_elems[tab_eg[, ref_lvl] >= min_obs & tab_eg[, foc_lvl] >= min_obs]
-  if (length(cand_elems) == 0L) {
-    stop("No elements of facet '", facet, "' have at least `min_obs` = ", min_obs,
-         " ratings in both reference ('", ref_lvl, "') and focal ('", foc_lvl, "') groups.", call. = FALSE)
+  all_elems <- .mfrm_sort_levels(as.character(orig_df[[facet]]))
+  elem <- factor(f_vals, levels = all_elems)
+  tab_eg <- table(elem, grp_fac)
+  first <- !duplicated(data.frame(elem, grp_fac, person = d_work[[enc0$person_col]]))
+  people <- table(elem[first], grp_fac[first])
+  eligibility <- data.frame(
+    Level = all_elems, ReferenceGroup = ref_lvl, FocalGroup = foc_lvl,
+    ObsRef = as.integer(tab_eg[, 1L]), ObsFocal = as.integer(tab_eg[, 2L]),
+    PersonsRef = as.integer(people[, 1L]), PersonsFocal = as.integer(people[, 2L]),
+    MinObs = min_obs, stringsAsFactors = FALSE
+  )
+  eligibility$Eligible <- eligibility$ObsRef >= min_obs & eligibility$ObsFocal >= min_obs
+  missing_ref <- eligibility$ObsRef == 0L
+  missing_focal <- eligibility$ObsFocal == 0L
+  eligibility$Reason <- ifelse(eligibility$Eligible, "", "below_min_obs")
+  eligibility$Reason[missing_ref] <- "no_reference_ratings"
+  eligibility$Reason[missing_focal] <- "no_focal_ratings"
+  eligibility$Reason[missing_ref & missing_focal] <- "no_selected_ratings"
+  support <- .mfrm_dff_support(elem, grp_fac, d_work[[enc0$person_col]], first,
+    enc0$score0[row_idx], enc0$rating_min, enc0$n_cat, people, tab_eg, min_obs)
+  cand_elems <- all_elems[eligibility$Eligible]
+  if (!length(cand_elems)) {
+    msg <- sprintf("No elements of facet '%s' have at least `min_obs` = %d ratings in both reference ('%s') and focal ('%s') groups.",
+                   facet, min_obs, ref_lvl, foc_lvl)
+    stop(errorCondition(msg, class = "mfrm_dff_no_eligible", eligibility = eligibility,
+                        support = support,
+                        row_usage = row_usage, method = method, p_adjust = p_adjust,
+                        facet = facet, group = group, reference = ref_lvl, focal = foc_lvl))
   }
 
   # 1. RajuSA-Welch (FACETS 4.5.3 pairwise fixed-calibration DFF)
@@ -731,7 +761,7 @@
   y_obs <- as.numeric(d_work[[enc0$score_col]])
 
   if (identical(method, "mh")) {
-    # Stratify on person total raw score (or deciles of theta if unbalanced)
+    # Use person totals up to 25 distinct totals, then empirical theta quintiles.
     p_tot <- stats::ave(y_obs, d_work[[enc0$person_col]], FUN = sum)
     strata <- if (length(unique(p_tot)) <= 25L) as.factor(p_tot) else cut(th_obs, breaks = unique(stats::quantile(th_obs, probs = seq(0, 1, 0.2), na.rm = TRUE)), include.lowest = TRUE)
 
@@ -744,16 +774,19 @@
       den <- 0.0
       w_diff <- 0.0
       w_sum <- 0.0
+      shared <- usable <- 0L
       for (st_lv in levels(s_e)) {
         ii <- which(s_e == st_lv)
         n_k <- length(ii)
         n1 <- sum(g_e[ii] == 1L)
         n0 <- n_k - n1
         if (n1 == 0L || n0 == 0L || n_k < 2L) next
+        shared <- shared + 1L
         yk <- y_e[ii]
         mu_k <- mean(yk)
         v_k <- sum((yk - mu_k)^2) / (n_k - 1.0)
         if (v_k <= 1e-12) next
+        usable <- usable + 1L
         s_foc <- sum(yk[g_e[ii] == 1L])
         num <- num + (s_foc - n1 * mu_k)
         den <- den + (as.double(n1) * as.double(n0) / n_k) * v_k
@@ -769,16 +802,19 @@
         Facet = facet, Level = el, ReferenceGroup = ref_lvl, FocalGroup = foc_lvl,
         ObsRef = as.numeric(tab_eg[el, ref_lvl]), ObsFocal = as.numeric(tab_eg[el, foc_lvl]),
         Contrast = smd, SE = if (den > 1e-12 && w_sum > 0) sqrt(den) / w_sum else NA_real_,
-        Statistic = stat, df = 1, pValue = pval, stringsAsFactors = FALSE
+        Statistic = stat, df = 1, pValue = pval, SharedStrata = shared, UsableStrata = usable,
+        stringsAsFactors = FALSE
       )
     })
     tbl <- do.call(rbind, rows_mh)
+    strata_counts <- tbl[c("Level", "SharedStrata", "UsableStrata")]
+    tbl[c("SharedStrata", "UsableStrata")] <- NULL
     tbl$pAdj <- stats::p.adjust(tbl$pValue, method = p_adjust)
     tbl$Flagged <- !is.na(tbl$pAdj) & (tbl$pAdj < 0.05)
     tbl$Method <- "Mantel-Haenszel (Mean-Score)"
     rownames(tbl) <- NULL
     return(finish(structure(
-      list(method = "mh", facet = facet, group = group,
+      list(method = "mh", facet = facet, group = group, strata_counts = strata_counts,
            reference = ref_lvl, focal = foc_lvl, table = tbl),
       class = "mfrm_dff"
     )))
@@ -2086,8 +2122,62 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
     gt$d_study
 }
 
+# The first row for each (element, group, person) is the unit of overlap.
+# Count people shared with any other level once, even with several criteria.
+.mfrm_dff_support <- function(elem, group, person, first, score0, minimum, n_cat,
+                              people, ratings, min_obs) {
+  keys <- data.frame(group = group[first], person = person[first])
+  shared <- duplicated(keys) | duplicated(keys, fromLast = TRUE)
+  shared_n <- table(elem[first][shared], group[first][shared])
+  subjects <- table(keys$group[!duplicated(keys)])
+  counts <- table(elem, group, factor(score0, levels = seq_len(n_cat) - 1L))
+  dim(counts) <- c(length(ratings), n_cat)
+  out <- data.frame(Level = rep(levels(elem), times = 2L),
+                    Group = rep(levels(group), each = nlevels(elem)),
+                    GroupPersons = rep(as.integer(subjects), each = nlevels(elem)),
+                    Persons = as.integer(people), SharedPersons = as.integer(shared_n),
+                    Ratings = as.integer(ratings), MinObs = min_obs)
+  out$CountStatus <- ifelse(out$Ratings == 0L, "no_ratings",
+    ifelse(out$Ratings < min_obs, "below_min_obs", "met"))
+  out[paste0("Score_", minimum + seq_len(n_cat) - 1L)] <- as.data.frame.matrix(counts)
+  out <- out[order(match(out$Level, levels(elem))), , drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
+
+.mfrm_require_dff_support <- function(support) {
+  if (is.null(support))
+    stop("No DFF support counts were saved. Rerun analyze_dff() or step_mfrm_diagnose() with dff_group.",
+         call. = FALSE)
+  support
+}
+
+.mfrm_print_dff_support <- function(x) {
+  support <- .mfrm_require_dff_support(x[["support"]])
+  cat("DFF support (SharedPersons also appear at another level within this group)\n")
+  print(support, row.names = FALSE)
+  invisible(x)
+}
+
+.mfrm_dff_counts <- function(ov) {
+  sprintf("Excluded: %d | Tested: %d | Unavailable: %d | Adjustment: %s (n = %d)",
+          ov$ElementsExcluded %||% NA_integer_, ov$ElementsTested,
+          ov$ElementsUnavailable %||% NA_integer_, ov$Adjustment %||% NA_character_,
+          ov$AdjustmentN %||% NA_integer_)
+}
+
+.mfrm_print_dff_screen <- function(x) {
+  cat(" ", .mfrm_dff_counts(x$overview), "\n")
+  if (NROW(x$eligibility)) {
+    cat("Eligibility (MinObs counts ratings per group, Persons counts distinct IDs)\n")
+    print(x$eligibility, row.names = FALSE)
+  }
+  if (NROW(x$screening)) print(x$screening, row.names = FALSE)
+}
+
 #' @export
-print.mfrm_dff <- function(x, ...) {
+print.mfrm_dff <- function(x, ..., type = c("contrast", "support")) {
+  if (match.arg(type) == "support") return(.mfrm_print_dff_support(x))
   cat(sprintf(
     "Differential Facet Functioning [%s | Facet: %s | Group: %s (%s vs %s)]\n",
     x$method, x$facet %||% "", x$group %||% "", x$reference %||% "Ref", x$focal %||% "Focal"
@@ -2101,5 +2191,6 @@ print.mfrm_dff <- function(x, ...) {
     disp[num_c] <- lapply(disp[num_c], round, 4)
     print(disp, row.names = FALSE)
   }
+  .mfrm_print_dff_screen(summary(x))
   invisible(x)
 }

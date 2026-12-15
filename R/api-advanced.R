@@ -12,31 +12,73 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
 }
 
 
+# Use the currently displayed table so a refreshed saved workflow cannot
+# report a withheld test as part of the multiplicity adjustment.
+.mfrm_dff_summary <- function(tbl, eligibility, settings) {
+    if (is.null(tbl) && is.null(eligibility)) return(NULL)
+    known <- !is.null(eligibility)
+    levels <- if (known) eligibility$Level else as.character(tbl$Level)
+    index <- match(levels, tbl$Level)
+    eligible <- if (known) eligibility$Eligible else rep(TRUE, length(levels))
+    tested <- is.finite(tbl$pValue)[index] & !is.na(index)
+    flagged <- (tbl[["Flagged"]] %||% rep(NA, NROW(tbl)))[index]
+    reason <- if (known) eligibility$Reason else rep("", length(levels))
+    withheld <- eligible & !tested
+    inference <- tbl[["InferenceReason"]][index]
+    reason[withheld] <- if (length(inference)) inference[withheld] else NA_character_
+    status <- ifelse(!eligible, "excluded", ifelse(!tested, "unavailable",
+        ifelse(is.na(flagged), "tested", ifelse(flagged, "flagged", "not_flagged"))))
+    adj <- settings$p_adjust %||% NA_character_
+    in_adj <- if (is.na(adj)) rep(NA, length(levels)) else tested & adj != "none"
+    screen <- data.frame(Level = levels, Status = status, Reason = reason, InAdjustment = in_adj,
+                         stringsAsFactors = FALSE)
+    strata <- settings$strata_counts
+    if (!is.null(strata)) {
+        k <- match(levels, strata$Level)
+        screen$SharedStrata <- strata$SharedStrata[k]
+        screen$UsableStrata <- strata$UsableStrata[k]
+        missing_test <- withheld & reason %in% "test_statistic_unavailable"
+        screen$Reason[missing_test & screen$SharedStrata == 0L] <- "no_common_strata"
+        screen$Reason[missing_test & screen$SharedStrata > 0L & screen$UsableStrata == 0L] <-
+            "no_within_stratum_variation"
+    }
+    method <- settings$method %||% NA_character_
+    ov <- data.frame(Method = method, Facet = settings$facet %||% tbl$Facet[1L] %||% NA_character_,
+        Group = settings$group %||% NA_character_,
+        Reference = settings$reference %||% tbl$ReferenceGroup[1L] %||% NA_character_,
+        Focal = settings$focal %||% tbl$FocalGroup[1L] %||% NA_character_,
+        ElementsTested = sum(tested), ElementsUnavailable = sum(withheld),
+        Flagged = if (all(is.na(flagged))) NA_integer_ else sum(tested & flagged, na.rm = TRUE),
+        MaxAbsContrast = if (any(is.finite(tbl$Contrast))) max(abs(tbl$Contrast), na.rm = TRUE) else NA_real_,
+        ElementsExcluded = if (known) sum(!eligible) else NA_integer_,
+        ElementsTotal = if (known) length(levels) else NA_integer_,
+        ElementsEligible = if (known) sum(eligible) else NA_integer_,
+        MinObs = eligibility$MinObs[1L] %||% NA_integer_, Adjustment = adj,
+        AdjustmentN = sum(in_adj), ContrastUnit = if (is.na(method)) NA_character_ else
+            if (method == "mh") "score points" else "logits", stringsAsFactors = FALSE)
+    list(overview = ov, screening = screen)
+}
+
 summary.mfrm_dff <- function(object, ...) {
     tbl <- object$table
     flagged <- if ("Flagged" %in% names(tbl))
         tbl[!is.na(tbl$Flagged) & tbl$Flagged, , drop = FALSE]
     else tbl[FALSE, , drop = FALSE]
-    ov <- data.frame(Method = as.character(object$method %||% "mml_lrt"), Facet = as.character(object$facet %||%
-        ""), Group = as.character(object$group %||% ""), Reference = as.character(object$reference %||% ""),
-        Focal = as.character(object$focal %||% ""), ElementsTested = sum(is.finite(tbl$pValue)), ElementsUnavailable = sum(!is.finite(tbl$pValue)),
-        Flagged = if (all(is.na(tbl$Flagged)))
-            NA_integer_
-        else nrow(flagged), MaxAbsContrast = if (nrow(tbl) > 0L && any(is.finite(tbl$Contrast)))
-            max(abs(tbl$Contrast), na.rm = TRUE)
-        else NA_real_, stringsAsFactors = FALSE)
+    dff <- .mfrm_dff_summary(tbl, object$eligibility, object)
+    ov <- dff$overview
     return(structure(list(overview = ov, summary = ov, dif_table = tbl, table = tbl, flagged = flagged,
+        eligibility = object$eligibility, screening = dff$screening, support = object[["support"]],
         sign_note = object$sign_note),
         class = "summary.mfrm_dff"))
 }
 
 
-print.summary.mfrm_dff <- function(x, ...) {
+print.summary.mfrm_dff <- function(x, ..., type = c("contrast", "support")) {
+    if (match.arg(type) == "support") return(.mfrm_print_dff_support(x))
     ov <- x$overview
     cat(sprintf("Differential Facet Functioning Summary [%s | Facet: %s | Group: %s (%s vs %s)]\n", ov$Method,
         ov$Facet, ov$Group, ov$Reference, ov$Focal))
-    cat(sprintf("  Elements tested: %d | Unavailable: %d | Flagged (pAdj < 0.05): %d | Max |Contrast|: %.4f\n",
-        ov$ElementsTested, ov$ElementsUnavailable %||% 0L, ov$Flagged, ov$MaxAbsContrast))
+    cat(sprintf("  Flagged (pAdj < 0.05): %d | Max |Contrast|: %.4f\n", ov$Flagged, ov$MaxAbsContrast))
     if (!is.null(x$sign_note) && nzchar(x$sign_note)) {
         cat("  Sign convention:", x$sign_note, "\n")
     }
@@ -47,6 +89,7 @@ print.summary.mfrm_dff <- function(x, ...) {
         disp[nc] <- lapply(disp[nc], round, 4)
         print(disp, row.names = FALSE)
     }
+    .mfrm_print_dff_screen(x)
     return(invisible(x))
 }
 

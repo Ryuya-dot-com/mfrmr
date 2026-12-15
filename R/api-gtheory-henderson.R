@@ -640,7 +640,7 @@
   x <- .mfrm_refresh_gstudy(x)
   cat(sprintf(
     "Generalizability (G-Study) / Decision (D-Study) [%s | N = %d ratings, %d persons | %.4f s]\n",
-    x$method, x$n_obs, x$n_person, x$elapsed_sec
+    x$method, x$design$source_rows %||% x$n_obs, x$n_person, x$elapsed_sec
   ))
   if (!is.null(x$nesting) && length(x$nesting) > 0L) {
     cat("  Nesting:", paste(paste0(names(x$nesting), " : ", unname(x$nesting)), collapse = ", "), "\n")

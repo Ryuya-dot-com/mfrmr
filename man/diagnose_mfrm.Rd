@@ -235,7 +235,7 @@ The sign of a component is arbitrary.
 \strong{Reference for the first residual eigenvalue.}
 For a ready additive MML RSM or PCM without empirical Bayes adjustment,
 each replication draws new person abilities from the fitted population,
-simulates ratings on the retained rows with \code{\link[stats]{simulate}},
+simulates ratings on the retained rows with \ifelse{latex}{\code{stats::simulate}}{\code{\link[stats]{simulate}}},
 refits the model with the same rubric and scoring method, and repeats the
 residual PCA. The observed assignment and omissions stay fixed. Ability-based
 assignment, the missingness mechanism and alternative latent structures are

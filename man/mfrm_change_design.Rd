@@ -20,7 +20,7 @@ mfrm_change_estimates(fit, design, level = 0.95, tolerance = NULL,
 \item{design}{The planned definition from \code{mfrm_change_design}.}
 \item{tolerance}{Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.}
 \item{level}{Marginal Wald interval confidence level.}
-\item{p_adjust}{Optional method from \code{\link[stats]{p.adjust}}, for example
+\item{p_adjust}{Optional method from \ifelse{latex}{\code{stats::p.adjust}}{\code{\link[stats]{p.adjust}}}, for example
 \code{"holm"}, for two-sided Wald tests of zero change. The default omits tests.}
 }
 \value{The design contains the original data with \code{ChangeReference} and \code{ChangeTarget} columns, a target/occasion/level key, the named contrast weight vectors, and the column and direction settings. The estimates table gives the contrast, estimate, SE, limits, confidence level and status. It retains a row with \code{unobserved_contrast_level} for any comparison missing a required fitted level.}

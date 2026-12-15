@@ -2,14 +2,16 @@
 \alias{plot.mfrm_bias}
 \alias{plot.mfrm_diagnostics}
 \alias{plot.mfrm_dff}
+\alias{print.mfrm_plot_pages}
 \alias{plot.mfrm_drift}
 \alias{plot.mfrm_fit}
 \alias{plot.mfrm_gtheory}
 \alias{plot.mfrm_information}
+\alias{plot.mfrm_testlet}
 \alias{plot.mfrm_multivariate_d_study}
 \title{Color-Vision-Safe ggplot2 Visualizations for Many-Facet Models and Diagnostics}
 \description{
-Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise \code{RajuSA-Welch} bias tables, DFF screens, test information curves, and rater drift trajectories. Every multi-group aesthetic pairs color (\code{"okabe_ito"}, \code{"viridis"}, or strict \code{R == G == B} \code{"monochrome"}) with distinct point \code{shape} and \code{linetype} encodings. Plots omit titles, subtitles and captions by default. Interpretation notes remain available in \code{attr(p, "mfrm_notes")}.
+Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise \code{RajuSA-Welch} bias tables, DFF screens, test information curves, and rater drift trajectories. Every multi-group aesthetic pairs color (\code{"okabe_ito"}, \code{"viridis"}, or strict \code{R == G == B} \code{"monochrome"}) with distinct point \code{shape} and \code{linetype} encodings. Page and selection counts can appear even when notes are hidden. Interpretation notes remain available in \code{attr(p, "mfrm_notes")}.
 }
 \usage{
 \method{plot}{mfrm_bias}(
@@ -24,7 +26,8 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
 
 \method{plot}{mfrm_dff}(
   x, top_n = 25L, palette = c("okabe_ito", "viridis", "monochrome"),
-  base_size = 11, ..., show_notes = FALSE)
+  base_size = 11, ..., type = c("contrast", "support"), level = NULL,
+  show_notes = FALSE, per_page = NULL, page = NULL, ask = TRUE)
 
 \method{plot}{mfrm_drift}(
   x, type = c("trajectory", "contrasts"),
@@ -50,26 +53,75 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
   palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...,
   show_notes = FALSE)
 
+\method{plot}{mfrm_testlet}(
+  x, type = "facet_precision", facet = NULL,
+  palette = c("okabe_ito", "viridis", "monochrome"),
+  base_size = 11, ..., level = 0.95,
+  se_type = c("model", "sandwich"), show_notes = FALSE,
+  per_page = NULL, page = NULL, ask = TRUE)
+
 \method{plot}{mfrm_multivariate_d_study}(
   x, palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...,
   show_notes = FALSE)
 }
 \arguments{
+  \item{per_page}{Positive integer number of DFF levels or facet locations
+    per page. The default \code{NULL} returns a single plot.}
+  \item{page}{Optional one-based page number. Requires \code{per_page}.
+    A single page keeps the scales of the complete selection.}
+  \item{ask}{Logical. When printing multiple pages, prompt between pages
+    on an interactive graphics device. Set \code{FALSE} for continuous output.
+    There is no prompt for file devices, noninteractive sessions or knitr.}
+  \item{level}{For DFF support, optional element labels in display order.
+    For testlet variance and location intervals, the confidence level.}
+  \item{se_type}{Model or person-clustered sandwich standard errors for testlet plots.}
   \item{interactive}{For fits, return a Plotly widget for Wright maps, category curves, raters, pathways or fit sensitivity. Requires the optional plotly package. The widget includes the plot notes.}
   \item{show_notes}{Logical; if \code{TRUE}, displays \code{attr(p, "mfrm_notes")} as a caption or below a Plotly widget.}
   \item{fit_statistic}{Horizontal mean-square statistic for pathway and rater plots. Use \code{"both"} for separate Infit and Outfit panels on the same scale.}
   \item{x}{An \pkg{mfrmr} model, diagnostic, bias, DFF, information, drift, G/D-Study object.}
-  \item{type}{Character string selecting the visualization panel: for diagnostic objects, \code{"pathway"}, \code{"residual_pca"} (first residual contrast), or \code{"fit_sensitivity"}; for fitted models, \code{"wright"}, \code{"pathway"}, \code{"steps"}, \code{"category_curves"}, \code{"persons"}, \code{"raters"}, \code{"person_fit"}, \code{"residual_qq"}, \code{"slopes"} (GPCM), \code{"qc"}, \code{"fit_sensitivity"} (flagged counts across MnSq ranges), or \code{"cut_sensitivity"} (pass rate and 90\% borderline counts across candidate \code{Fair(M)} cutoffs); for G-Studies, \code{"dstudy"} or \code{"variance"} (\code{NULL} chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, \code{"forest"} or \code{"pairwise"}; for information, \code{"information"}, \code{"level_information"} or \code{"ccc"}; for drift, \code{"trajectory"} or \code{"contrasts"}.}
-  \item{top_n}{Maximum number of ranked bias cells or DFF elements to display.}
-  \item{palette}{Color-vision-safe palette: \code{"okabe_ito"} (default), \code{"viridis"}, or strict \code{"monochrome"} grayscale.}
+  \item{type}{Character string selecting the visualization panel: for DFF, \code{"contrast"} (default) or \code{"support"}, as described in \code{\link{analyze_dff}}; for diagnostic objects, \code{"pathway"}, \code{"residual_pca"} (first residual contrast), or \code{"fit_sensitivity"}; for fitted models, \code{"wright"}, \code{"pathway"}, \code{"steps"}, \code{"category_curves"}, \code{"persons"}, \code{"raters"}, \code{"person_fit"}, \code{"residual_qq"}, \code{"slopes"} (GPCM), \code{"qc"}, \code{"fit_sensitivity"} (flagged counts across MnSq ranges), or \code{"cut_sensitivity"} (pass rate and 90\% borderline counts across candidate \code{Fair(M)} cutoffs); for G-Studies, \code{"dstudy"} or \code{"variance"} (\code{NULL} chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, \code{"forest"} or \code{"pairwise"}; for information, \code{"information"}, \code{"level_information"} or \code{"ccc"}; for drift, \code{"trajectory"} or \code{"contrasts"}.}
+  \item{top_n}{Maximum number of ranked bias cells or DFF elements to display.
+    With \code{per_page}, the default cap of 25 is lifted. An explicit
+    \code{top_n} limits the whole selection before splitting it into pages.
+    DFF support shows the first elements in the selected or saved order, including exclusions.}
+  \item{palette}{DFF support and paged plots default to \code{"viridis"}. Available palettes are \code{"okabe_ito"} (default for other plots), \code{"viridis"}, or strict \code{"monochrome"} grayscale.}
   \item{base_size}{Base font size in points (default \code{11}).}
   \item{...}{Additional plotting options.}
-  \item{facet}{Optional facet name filter for element pathway and rater diagnostic plots.}
+  \item{facet}{Optional facet name filter for pathway plots, rater diagnostics and testlet locations.}
 }
 \value{
-A \code{ggplot} object or, for fits with \code{interactive = TRUE}, a Plotly widget with diagnostic and scale notes attached in \code{attr(p, "mfrm_notes")}.
+Multiple pages return a printable \code{mfrm_plot_pages} list of editable
+plots. Use \code{plots[[2]]} to access the second. A single page returns
+a \code{ggplot} object. Other plots return a \code{ggplot} object or, for fits with \code{interactive = TRUE}, a Plotly widget with diagnostic and scale notes attached in \code{attr(p, "mfrm_notes")}.
 }
 \details{
+\strong{Large panels.} With \code{per_page}, the DFF support plot keeps
+both groups together and uses the same score-count colours across pages.
+Contrast plots rank eligible elements by absolute contrast and share one
+horizontal scale. Paging does not refit models or change multiplicity
+adjustments. Precision plots repeat all variance components while paging
+the selected locations. Paged plots default to viridis. Page subtitles
+show the displayed range. A single DFF plot also reports a reduced selection.
+
+Assign the result to inspect or save individual plots. Print it to
+display all pages. In an interactive session press Return to advance.
+For a multipage PDF, open a PDF device, print the result and close the device.
+
+For a \code{\link{fit_mfrm_testlet}} result, \code{type = "facet_precision"}
+shows between-person and nested block variances (squared logits) alongside
+calibrated facet locations (logits). \code{facet} filters only the locations.
+The Wald lower bound for a variance is clamped at zero. Open points have no
+interval. The status distinguishes constraints, zero variances, upper
+search limits and withheld inference. For each testlet stage,
+\code{p$data} reports \code{Blocks}, \code{RepeatedBlocks} and
+\code{AtMinimum}. When some blocks contain a single rating, the label
+reports the number with multiple ratings out of the total.
+The displayed counts refer to persons and within-person blocks. A block
+defined by
+rater within person captures shared local shifts. A crossed random rater
+effect would instead be shared across persons. For observed-score variance
+components, see \code{\link{plot.tidymfrm}}.
+
 To customize a static plot, add \code{ggplot2::labs()} and
 \code{ggplot2::theme()} to the returned object. If colour, shape and
 linetype encode the same variable, give them the same title in

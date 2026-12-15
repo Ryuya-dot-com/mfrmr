@@ -37,7 +37,7 @@ An existing file at the chosen path is replaced on successful export.}
 as in \code{\link[=estimate_bias]{estimate_bias()}}. By default each distinct non-person facet pair
 is screened with the earlier facet in the fitted order as target.}
 
-\item{p_adjust}{Multiplicity adjustment from \code{\link[stats:p.adjust]{stats::p.adjust()}}. The
+\item{p_adjust}{Multiplicity adjustment from \ifelse{latex}{\code{stats::p.adjust()}}{\code{\link[stats:p.adjust]{stats::p.adjust()}}}. The
 default is Holm, applied separately to cells and to pairwise contrasts
 within each facet pair.}
 

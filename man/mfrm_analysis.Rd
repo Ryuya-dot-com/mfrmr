@@ -53,7 +53,12 @@ mfrm_analysis(
   expected_design = NULL,
   rater_panels = NULL,
   g_data = NULL,
-  population_sd = NULL
+  population_sd = NULL,
+  g_facet_roles = NULL,
+  g_fixed_weights = NULL,
+  dff_min_obs = 2L,
+  dff_focal = NULL,
+  dff_p_adjust = "holm"
 )
 
 tidymfrm(
@@ -104,7 +109,12 @@ tidymfrm(
   expected_design = NULL,
   rater_panels = NULL,
   g_data = NULL,
-  population_sd = NULL
+  population_sd = NULL,
+  g_facet_roles = NULL,
+  g_fixed_weights = NULL,
+  dff_min_obs = 2L,
+  dff_focal = NULL,
+  dff_p_adjust = "holm"
 )
 }
 \arguments{
@@ -178,6 +188,12 @@ Supply a subset explicitly if the workflow has more than four facets.}
 
 \item{g_scores}{Optional character vector of score columns for multivariate G-Study.}
 
+\item{g_facet_roles}{Named fixed and random roles for the observed-score
+G-study only. See \code{\link{mfrm_g_study}}. Fixed levels require complete crossing.}
+
+\item{g_fixed_weights}{Optional named list of level weights for fixed G-study
+facets. Each vector must name all its levels and sum to one.}
+
 \item{g_weights}{Optional nonnegative composite weights matching \code{g_scores}.}
 
 \item{d_study_grid}{Optional candidate design grid \code{data.frame}.}
@@ -198,8 +214,18 @@ for \code{MML}, and point-estimate plug-in \code{InfitMnSq}/\code{InfitZSTD} for
 \item{bias_df_method}{Degrees-of-freedom convention for 2-way pairwise bias
 screening: \code{"facets"} (FACETS 4.5.3 \code{RajuSA-Welch} / von Davier 2025) or \code{"classical"}.}
 
-\item{dff_group}{Optional person-group column name in \code{data} for parallel C++
-split-rater DFF screening (\code{"mml_lrt"}).}
+\item{dff_group}{Optional person-group column name in \code{data} for DFF screening.
+Inspect person overlap and score frequencies in \verb{summary(wf)$dff_support},
+group counts in \verb{diagnostics$dff_eligibility} and decisions in
+\verb{summary(wf)$dff_screening}. If no rater qualifies, the workflow warns
+and retains the exclusions without a test table.}
+
+\item{dff_min_obs}{Minimum ratings per group for each rater. The workflow
+defaults to two. Use ten to match the default of \code{\link[=analyze_dff]{analyze_dff()}}.}
+
+\item{dff_focal}{Optional focal group label passed to \code{\link[=analyze_dff]{analyze_dff()}}.}
+
+\item{dff_p_adjust}{Adjustment for primary DFF tests, passed to \ifelse{latex}{\code{stats::p.adjust()}}{\code{\link[stats:p.adjust]{stats::p.adjust()}}}.}
 
 \item{dff_method}{DFF estimator when \code{dff_group} is supplied (\code{"mml_lrt"},
 \code{"cml_lrt"}, \code{"raju_welch"}, \code{"mh"}, or \code{"logistic"}).}

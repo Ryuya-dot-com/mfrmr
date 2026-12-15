@@ -27,13 +27,32 @@
 
 mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater", task = "Task", method = c("anova",
     "minque0", "urgenova"), missing = c("error", "omit"), facets = NULL, nesting = NULL, score = NULL, weights = NULL,
-    d_study_grid = NULL, truncate_negative = TRUE) {
+    d_study_grid = NULL, truncate_negative = TRUE, facet_roles = NULL, fixed_weights = NULL) {
     if (!is.null(scores) && !is.null(score) && !identical(scores, score))
         stop("`scores` and `score` must agree when both are supplied.", call. = FALSE)
     if (is.null(scores) && !is.null(score))
         scores <- score
     method <- match.arg(method)
     missing <- match.arg(missing)
+    if (!is.null(facet_roles) || !is.null(fixed_weights)) {
+        if (!is.null(facets) && (!missing(rater) || !missing(task)))
+            stop("Use either `facets` or `rater`/`task`, not both.", call. = FALSE)
+        f <- facets %||% c(rater, task)
+        if (!is.character(f) || !is.null(dim(f)) || !length(f) || anyNA(f) ||
+            any(!nzchar(trimws(f))) || anyDuplicated(f) || !is.character(facet_roles) ||
+            !is.null(dim(facet_roles)) || anyDuplicated(names(facet_roles)) ||
+            !setequal(names(facet_roles), unname(f)) || !all(facet_roles %in% c("random", "fixed")))
+            stop("Name every non-person facet column once in `facet_roles`, using 'random' or 'fixed'.",
+                 call. = FALSE)
+        if (any(facet_roles == "fixed")) {
+            if (length(nesting))
+                stop("Fixed facets currently require a complete crossed design without nesting.", call. = FALSE)
+            return(.mfrm_fixed_gstudy(data, person, f, scores, facet_roles, fixed_weights,
+                                       method, weights, d_study_grid, truncate_negative))
+        }
+        if (!is.null(fixed_weights))
+            stop("`fixed_weights` requires a fixed facet.", call. = FALSE)
+    }
     if (identical(method, "urgenova")) {
         f_use <- if (!is.null(facets))
             unname(as.character(facets))
@@ -478,7 +497,7 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
     }
     cat(x$design$method, "; highest-order interaction and residual are combined.\n", sep = "")
     if (!is.null(x$data_usage)) {
-        cat("Rows:", x$data_usage$counts[["UsedRows"]], "used of", x$data_usage$counts[["InputRows"]],
+        cat(if (is.null(x$design$facet_roles)) "Rows:" else "Weighted cells:", x$data_usage$counts[["UsedRows"]], "used of", x$data_usage$counts[["InputRows"]],
             ";", x$data_usage$counts[["ExcludedRows"]], "explicitly omitted.\n")
     }
     if (!is.null(x$estimation)) {
@@ -504,7 +523,8 @@ print.mfrm_multivariate_d_study <- function(x, digits = NULL, row.names = FALSE,
     convention <- x$gstudy$design$score_convention
     if (is.null(convention))
         convention <- paste("Means over common random", paste(tolower(names(x$design_grid)), collapse = " and "))
-    cat(paste0(convention, "; weights are used as supplied.\n"))
+    if (!is.null(x$gstudy$design$facet_roles)) cat(convention, "\n")
+    else cat(paste0(convention, "; weights are used as supplied.\n"))
     cat(.mfrm_mvds_component_note(x), "\n")
     if (!is.null(x$weights)) {
         cat("Composite weights (not normalized):\n")
@@ -531,7 +551,7 @@ print.mfrm_multivariate_d_study <- function(x, digits = NULL, row.names = FALSE,
     if (!is.null(design$nesting))
         cat("The observed child count is the total across parents.\n")
     if (!is.null(rows)) {
-        cat("Source rows:", rows[["UsedRows"]], "used of", rows[["InputRows"]], ";", rows[["ExcludedRows"]],
+        cat(if (is.null(design$facet_roles)) "Source rows:" else "Weighted cells:", rows[["UsedRows"]], "used of", rows[["InputRows"]], ";", rows[["ExcludedRows"]],
             "explicitly omitted.\n")
     }
     else if (!is.null(design$rows))

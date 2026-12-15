@@ -50,6 +50,202 @@ On `example_core`, four raters with two criteria yield $\Phi = `r round(equal_bu
 
 Inspect `gt$variance_components` and `confint(gt)` before acting on small projected differences. Negative raw Henderson estimates remain visible in `RawEstimate` and are truncated to zero in default projections. Component intervals use a Gaussian plug-in covariance with Satterthwaite or delta approximations and do not guarantee exact finite-sample coverage. Here `Person:Criterion` is much smaller than its standard error, yielding Satterthwaite degrees of freedom below `1`; `confint(gt)` withholds the interval with status `unstable_satterthwaite_df` rather than printing an unstable upper bound. An `NA` endpoint marks an unavailable interval, not zero uncertainty. See `?mfrm_g_study` and `?mfrm_d_study` for full estimator and output definitions.
 
+## Which parts of the assessment will change?
+
+Suppose the rubric always requires the same four criteria. Each new
+rater scores all four. Specify the weights before comparing plans.
+The following illustration gives more weight to content than to accuracy.
+
+```{r fixed-rubric}
+rubric <- mfrm_g_study(
+  ratings, score = "Score", facets = c("Rater", "Criterion"),
+  facet_roles = c(Rater = "random", Criterion = "fixed"),
+  fixed_weights = list(Criterion = c(Content = .4, Organization = .3,
+                                     Language = .2, Accuracy = .1))
+)
+rubric$design$fixed_weights
+future <- summary(mfrm_d_study(rubric, data.frame(Rater = 1:4)))
+future[, c("Rater", "TotalRatingsPerPerson", "G", "Phi", "AbsoluteSEM")]
+```
+
+With two raters the plan needs eight marks per person. One possible report is
+“We used all four rubric criteria with fixed weights of 40% for content,
+30% for organization, 20% for language and 10% for accuracy. For two
+raters drawn from the same pool, the projected relative coefficient
+was `r round(future$G[2], 3)` and absolute dependability was
+`r round(future$Phi[2], 3)`.” The score in each person-by-rater cell
+is the weighted average of four marks. This retains the contribution of
+covariances between marks. Use separate score columns to inspect those
+covariances directly.
+
+### Same ratings, different generalizations
+
+In this synthetic example 40 people completed six tasks and all eight
+raters scored every performance. We average two subscores equally.
+For each comparison we keep the number of rating rows at 48 per person.
+
+```{r fixed-task-or-rater}
+crossed <- load_mfrmr_data("example_gtheory_crossed")
+crossed$Score <- (crossed$Content + crossed$Organization) / 2
+project <- function(rater, task) {
+  g <- mfrm_g_study(crossed, score = "Score", facets = c("Rater", "Task"),
+                    facet_roles = c(Rater = rater, Task = task))
+  d <- summary(mfrm_d_study(g))
+  data.frame(Rater = rater, Task = task, G = d$G, Phi = d$Phi)
+}
+universes <- rbind(project("random", "random"), project("random", "fixed"),
+                          project("fixed", "random"))
+knitr::kable(universes, digits = 3)
+```
+
+Keeping the six tasks fixes the task mix. A person's consistent performance
+on that mix can contribute to universe score variance. Keeping the eight
+raters instead conditions the results on that panel. Choose the row that
+matches future use. Choosing the largest coefficient after seeing the
+results would change the question.
+
+Mixed roles require one complete row for every combination. Gaps,
+duplicate cells and nesting need a different analysis. With all facets
+fixed and no repeat ratings, this design cannot separate repeat error
+from the person differences of interest. The role settings apply only
+to the observed-score study. A workflow accepts them as `g_facet_roles`
+and `g_fixed_weights` and leaves the measurement fit unchanged.
+
+## Which variation is shared?
+
+A Wright map locates people and facets. To see how precisely the locations
+are estimated alongside variation in scores, start with the same 768 ratings.
+Here all four criteria have equal weight. Each person and rater combination
+contributes one mean to the G-study. The response model uses all four ratings.
+
+```{r facet-precision, fig.width=8.5, fig.height=4.3, fig.alt="Observed score variance components and four rater severity estimates with separate uncertainty intervals."}
+facets <- c("Rater", "Criterion")
+wf <- mfrm_workflow(ratings, "Person", facets, "Score") |>
+  step_mfrm_measure(method = "MML") |>
+  step_mfrm_gtheory(g_facet_roles = c(Rater = "random", Criterion = "fixed"))
+p <- plot(wf, type = "facet_precision", facet = "Rater", draw = FALSE)
+p
+p$data[c("Term", "Estimate", "SE", "Lower", "Upper", "Status")]
+```
+
+The four rater locations each draw on 192 ratings. The rater variance
+describes a population of raters sampled here through only four members.
+Its uncertainty can be large even when individual locations have small SEs.
+The workflow uses Henderson Method 1 and the approximate intervals from
+`confint(wf$gtheory)`. The observed-score components are in squared score
+units. Fixing the rubric defines a composite, leaving the location estimates
+free. Omit `facet` to inspect the criteria as well.
+
+Now suppose one impression of an essay shifts the scores on all four
+criteria assigned by a particular rater. Fit a random effect for each
+person-by-rater block. Each person has four such blocks. Rater severity
+is still estimated as a common location across persons.
+
+```{r block-precision, fig.width=8.5, fig.height=4.3, fig.alt="Between-person variance and within-person rater block variance in squared logits alongside the four rater locations."}
+blocks <- fit_mfrm_testlet(ratings, "Person", "Rater", facets, "Score")
+plot(blocks, type = "facet_precision", facet = "Rater")
+confint(blocks, "variance")[, c("Component", "Estimate", "Lower", "Upper")]
+```
+
+The block variance is `r sprintf("%.3f", blocks$testlet_variance[1])`
+squared logits. Its approximate interval reaches zero. A crossed random
+rater effect would link the same rater's ratings of different people.
+Here a new block begins for each person. Even the G-study person-by-rater
+component includes other residual variation. The components have different
+units and cannot be substituted for one another or added together.
+
+For several essays per person, `testlet = c("Task", "Rater")` represents
+a shared shift within a person's task and a second shift for each rater
+within that task. Check the actual replication and block structure first.
+See `vignette("mfrmr-rating-dependence")` for a comparison of contrasts
+and individual decisions under partial double scoring.
+
+## Which ratings share a testlet?
+
+On the agreement example, six people each respond to two tasks.
+Three raters are available. One of the 36 possible cells has no row and one stored
+row has a missing score. Keep the same facets in all three checks.
+
+```{r testlet-design}
+agreement <- load_mfrmr_data("example_agreement")
+check_blocks <- function(stages) {
+  check_mfrm_testlet_design(agreement, testlet = stages,
+                            facets = c("Task", "Rater"))
+}
+by_task <- check_blocks("Task")
+by_rater <- check_blocks("Rater")
+nested <- check_blocks(c("Task", "Rater"))
+rbind(by_task$stages, by_rater$stages)
+nested$stages
+nested$problems
+head(cbind(nested$rows, agreement[nested$rows$InputRow, c("Task", "Rater")]))
+```
+
+The 34 retained ratings produce **32 pairs** sharing the same person's task
+across raters. Grouping by rater instead gives **16 pairs** sharing a
+person and rater across tasks. For example, R1 scores both tasks for P01.
+Those two ratings share a random shift under `"Rater"` and separate shifts
+under `"Task"`. Neither grouping links R1's shifts across people.
+
+The nested design has 12 outer blocks and 34 inner blocks. Every inner
+block contains just one rating. Its replication check fails even though
+the two single-stage designs both pass. A rubric with multiple criteria
+per person, task and rater could provide the missing within-block repeats.
+Splitting or copying a score would not create new information.
+
+`WithinPairs` counts pairs in each block, so nested pairs enter both
+levels. Use `DeepestPairs` when counting each pair just once. Pairs can
+share ratings and are not independent observations. Passing the check
+does not demonstrate that a variance is estimable. Examine the assignment,
+category support, model fit and uncertainty before interpreting a component.
+
+For the four-criterion model above, the stored grouping is available
+without refitting. The 192 person-by-rater blocks each contain six pairs.
+
+```{r testlet-verified}
+summary(blocks)$block_design
+stopifnot(identical(by_task$rows$InputRow, by_rater$rows$InputRow),
+          identical(by_task$rows$InputRow, nested$rows$InputRow),
+          nrow(nested$rows) == 34L, by_task$replication_ok, by_rater$replication_ok,
+          by_task$stages$WithinPairs == 32, by_rater$stages$WithinPairs == 16,
+          !nested$replication_ok, nested$stages$RepeatedBlocks[2] == 0,
+          blocks$block_design$WithinPairs == 1152)
+```
+
+## When is a variance interval available?
+
+For illustration, keep only the first criterion from each of the 192
+blocks and restore a second criterion in two blocks. The grouping still
+passes the replication check. Only those two blocks contribute a pair.
+
+```{r testlet-minimum}
+key <- interaction(ratings$Person, ratings$Rater, drop = TRUE)
+first <- !duplicated(key)
+others <- which(!first)
+second <- others[!duplicated(key[others])][1:2]
+sparse <- ratings[sort(c(which(first), second)), ]
+check <- check_mfrm_testlet_design(sparse, testlet = "Rater", facets = facets)
+print(check)
+stopifnot(check$replication_ok, check$stages$AtMinimum,
+          check$stages$WithinPairs == 2)
+```
+
+`AtMinimum` flags an observed count at the current minimum. It does not
+set a new threshold for estimation. On the original complete data, inspect
+the fit and component separately.
+
+```{r testlet-intervals}
+result <- summary(blocks)
+result$overview[c("Converged", "InferenceReady")]
+result$readiness$reason_codes
+result$variance_intervals[c("Component", "Estimate", "Lower", "Upper", "Status")]
+```
+
+The block estimate is positive even though its interval includes zero.
+An estimated variance exactly at zero has no Wald interval. A variance
+set by design and a variance at the optimizer's upper limit each have
+their own status.
+
 ## Nested rater panels and weighted multivariate composites
 
 When each task is scored by its own dedicated rater pool, `Rater` is nested within `Task` (`nesting = c(Rater = "Task")`). Treating nested panels as crossed misstates the error structure. When an assessment reports a weighted composite across multiple analytic dimensions—such as `60% Content` and `40% Organization`—cross-dimension covariances within each variance component enter the composite error because both subscores come from the same rating event. Declare the composite weights from the scoring specification before examining reliability:

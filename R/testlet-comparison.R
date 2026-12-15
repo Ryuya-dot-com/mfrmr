@@ -140,5 +140,8 @@
                   lrt_status = ic$LRTBasis[2L], direction = paste(labels[2L], "minus", labels[1L]))
     structure(list(table = tab, lrt = NULL, comparison_basis = basis, persons = persons,
                    score_summary = overall, classification = classification,
-                   facets = facets, contrasts = paired), class = "mfrm_comparison")
+                   facets = facets, contrasts = paired,
+                   block_design = .testlet_stages(b),
+                   variance_intervals = .testlet_variance_intervals(b, level, se_type)),
+              class = "mfrm_comparison")
 }

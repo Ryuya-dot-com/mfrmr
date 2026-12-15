@@ -47,7 +47,7 @@ tidy(x, ...)
 \item{se_type}{Explicit calibration interval basis: \code{"model"}, \code{"real"} (facets and persons) or \code{"sandwich"} (MML structural parameters). This takes precedence over \code{use_real_se}. With an explicit selector, \code{std.error} reports the selected SE. Otherwise it retains the historical ModelSE. \code{interval.se} and \code{interval_basis} always identify the interval.}
 }
 \value{
-A \code{\link[tibble:tibble]{tibble::tibble()}}.
+A \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}}.
 }
 \description{
 Extracts tidy \code{tibble} summaries of parameters, rater diagnostics, persons,

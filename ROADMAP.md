@@ -1,5 +1,82 @@
 # mfrmr roadmap
 
+## 0.4.4 in development
+
+### Which raters entered the group comparison?
+
+Differential facet functioning (DFF) asks whether the same rater scores one group more
+strictly than another. A contrast between two raters answers a different
+question.
+
+In 0.4.3, [direct screening](man/analyze_dff.Rd) requires ten ratings
+per group by default. The [workflow](man/step_mfrm_diagnose.Rd) uses two.
+Two people scored on four criteria contribute eight ratings. That rater
+can therefore enter one analysis and be excluded from the other. Changing
+the set of tests can change the Holm-adjusted p-values for other raters.
+
+The [worked example](vignettes/mfrmr-workflow.Rmd#which-raters-entered-the-group-comparison)
+uses `dff_min_obs` to match the thresholds. It shows which raters enter
+the adjustment, how to report the contrast and its uncertainty, and why
+a test can be unavailable even after both groups meet the threshold.
+
+### How can I check every rater in a large panel?
+
+**Available in the development build.** For a two-group [DFF analysis](man/analyze_dff.Rd),
+use `summary(dff)$support` to review all raters, including those who did
+not meet the rating minimum. The [support plot](man/plot.mfrm_fit.Rd)
+shows the first 25 levels in saved order by default. The contrast plot
+ranks up to 25 eligible levels by absolute contrast. These views can show
+different raters. To inspect a subset, pass rater labels to `level`.
+
+```r
+raters <- unique(summary(dff)$support$Level)
+plot(dff, type = "support", top_n = length(raters))
+```
+
+**Large panels.** Use `plot(dff, type = "support", per_page = 10)` to keep
+both groups together for every rater. Return advances to the next page
+on an interactive graphics device. Scripts and PDF devices run without
+prompts. Set `page = 2` to retrieve the second page on its own.
+The [workflow](man/plot.tidymfrm.Rd) supports the same options.
+Pages share a viridis scale for counts. Contrast plots preserve the
+original adjustment family, and precision plots repeat variance
+components alongside successive sets of locations.
+
+### Which parts of the assessment will change?
+
+The development version of [G-study planning](man/mfrm_g_study.Rd)
+allows a fixed rubric or a common set of tasks while sampling new
+raters. It requires complete crossed data and at least one random facet.
+The [D-study](man/mfrm_d_study.Rd) retains fixed levels and counts
+their contribution to workload. This choice concerns observed scores.
+Estimating crossed random rater effects in the response model requires
+separate validation, including predictions for raters held out of calibration.
+
+[Facet precision plots](man/plot.tidymfrm.Rd) show the G-study components
+alongside individual facet locations. The corresponding
+[testlet plot](man/plot.mfrm_fit.Rd) distinguishes nested block variance
+from between-person variance on the latent scale.
+[Check replication](man/check_mfrm_testlet_design.Rd) before interpreting
+the hierarchy. A rater block can span several tasks within a person.
+Nesting the rater under the task changes which ratings share an effect.
+
+### How sensitive are the conclusions to shared impressions?
+
+A worked example pairs [residual diagnostics](man/diagnose_mfrm.Rd)
+on multiply scored performances with a [comparison of ordinary and
+testlet models](man/compare_mfrm.Rd). It shows changes in rater
+contrasts and individual decisions separately. Correlated residuals
+alone cannot identify the psychological cause.
+
+**Research in progress.** We are investigating DFF tests that account
+for dependence among scores given by the same rater on one performance.
+The current DFF interface compares two groups. Testlet-adjusted tests
+and joint tests for three or more groups remain experimental. We plan to
+check parameter recovery, false positives, power and interval coverage
+under different assignments before recommending a method. Comparisons
+with TAM, immer, eRm and ACER ConQuest are part of validation. Users can
+run the package without installing those programs.
+
 ## Version 0.4.3
 
 ### What can the assignment tell us?
@@ -36,13 +113,13 @@ Read `Decision` alongside `Interpretation` and `NextCheck`. For a hold,
 the display distinguishes a missing estimate from a usable interval that
 includes a tolerance limit. A fixed difference is labelled separately.
 
-### Next checks
+### Follow-up on panel contrasts
 
 1. Evaluate interval performance across assignments. Keep conditional
    likelihood boundaries separate from cases with an unidentified origin.
-2. Verify the release archive, examples and downstream workflows. Check
-   that they preserve the distinction between an unavailable interval and
-   an inconclusive comparison.
+2. Check whether readers can explain why a panel difference is
+   unidentified and why a within-panel interval can still leave a
+   decision open. Use their answers to refine examples and reports.
 
 ## Version 0.4.2
 
@@ -129,7 +206,7 @@ Short panels can inflate ordinary JML rater contrasts. Compare flagged
 elements with the original ratings and the scoring assignment.
 [Assessment guide](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html)
 
-## After 0.4.1
+## Longer-term research on ratings and speaking tasks
 
 1. **Distinguish rater discrimination from local variance in GMFRM.** Determine whether slope estimates and within-performance testlet variance can be separated under realistic rater assignments before offering slope-based comparisons under local dependence.
 2. **Paired speaking and interactional competence.** For the same number of ratings, which tells us more about a learner's performance with a new partner: a second judge scoring the same conversation, or a second conversation with another partner? This question can be studied with unit slopes. If the intended score describes the pair, their jointly achieved performance matters in its own right. Unlike `fit_mfrm_testlet()`, which integrates blocks within each person independently, modelling a session effect shared by both speakers requires linking different examinees' scores.
@@ -138,6 +215,14 @@ elements with the original ratings and the scoring assignment.
 
 - **Multidimensional GMFRM.** Start with two prespecified domains and ask whether their scores add information beyond the total and whether they can be distinguished for a person rated by the same panel. [Haberman, 2008](https://doi.org/10.3102/1076998607302636)
 - **Joint modeling of responses and nonignorable missingness (MNAR).** Separate unassigned cells from planned ratings that are missing. Evaluate which assumptions identify the response and missingness processes and how sensitive estimates and intervals are to those assumptions.
+- **Ordered rating scales.** We will investigate cumulative and sequential
+  logits as alternatives to adjacent-category models. Does the rubric ask
+  whether a performance reaches a given score, or whether it passes the
+  next stage after reaching the previous one? For each candidate we will
+  check category probabilities, agreement in the binary case, recovery of
+  known parameters and interval coverage when upper scores are rare.
+  These are research questions for measurement models. The existing
+  logistic DFF screen compares groups on a fitted assessment.
 
 ### Other planned work on model choice, new-rater uncertainty and field applications
 

@@ -42,6 +42,8 @@ navbar:
           href: articles/models-and-estimators.html
         - text: "Applied Workflows: Contrasts, Testlets, and Bundles"
           href: articles/mfrmr-workflow.html
+        - text: "When Ratings on the Same Essay Move Together"
+          href: articles/mfrmr-rating-dependence.html
         - text: "Rater Diagnostics, FACETS Alignment, and Subscores"
           href: articles/mfrmr-assessment.html
         - text: "Generalizability and Decision Studies"
@@ -66,6 +68,7 @@ articles:
   - title: "Applied workflows and planning"
     contents:
       - mfrmr-workflow
+      - mfrmr-rating-dependence
       - articles/mfrmr-assessment
       - mfrmr-gtheory
   - title: "Visualization gallery"
@@ -183,6 +186,7 @@ reference:
       - load_mfrmr_data
       - describe_mfrm_data
       - check_mfrm_connectivity
+      - check_mfrm_testlet_design
       - make_anchor_table
       - mfrm_anchor_sensitivity
       - anchor_to_baseline

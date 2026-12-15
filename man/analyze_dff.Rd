@@ -16,11 +16,11 @@ analyze_dff(
   \item{facet}{Character string naming the model facet to screen for differential functioning (e.g., \code{"Rater"} or \code{"Criterion"}).}
   \item{group}{Character string naming the grouping variable in \code{data} (e.g., examinee cohort or demographic group).}
   \item{data}{Optional \code{data.frame} containing \code{group} alongside the rating columns; defaults to the retained calibration data.}
-  \item{focal}{Optional character string specifying the focal group level in \code{group}. Positive \code{Contrast} indicates higher severity/difficulty against the focal group.}
+  \item{focal}{Optional character string specifying the focal group level in \code{group}. With default facet orientation, positive \code{Contrast} indicates higher severity/difficulty against the focal group.}
   \item{method}{DFF test family: \code{"mml_lrt"} (default C++ split-element MML likelihood-ratio test), \code{"cml_lrt"} (C++ split-element CML LRT), \code{"raju_welch"} (fixed-calibration pairwise contrast), \code{"mh"} (stratified mean-score Mantel-Haenszel), \code{"logistic"} (cumulative-logit uniform/non-uniform LRT).}
   \item{df_method}{Degrees-of-freedom convention when \code{method = "raju_welch"} (\code{"facets"} or \code{"classical"}).}
-  \item{min_obs}{Minimum required ratings per group for an element to be tested (default \code{10}).}
-  \item{p_adjust}{Multiple-testing adjustment method passed to \code{\link[stats]{p.adjust}} (default \code{"holm"}).}
+  \item{min_obs}{Minimum required ratings per group for an element to be tested (default \code{10}). The workflow defaults to two. Set \code{dff_min_obs = 10L} there to match this default.}
+  \item{p_adjust}{Multiple-testing adjustment method passed to \ifelse{latex}{\code{stats::p.adjust}}{\code{\link[stats]{p.adjust}}} (default \code{"holm"}).}
   \item{threads}{Integer number of C++ worker threads for parallel split-element refits (default \code{1L}).}
 }
 \value{
@@ -35,9 +35,15 @@ interactions or restricted category support. Unsupported specifications are
 rejected rather than dropped; use \code{method = "raju_welch"} to test DFF on
 the fixed calibration (preserving \code{noncenter_facet}, anchors, or GMFRM
 scales), or \code{method = "mh"} / \code{"logistic"} for observed-score screening.
-Across all methods, \code{Contrast} is oriented as \code{Focal - Reference} on
-the target facet's measure scale (for default \code{Sign = -1}, positive
-\code{Contrast} indicates higher severity or difficulty against the focal group).
+For the default \code{Sign = -1}, a positive contrast indicates greater
+severity or difficulty for the focal group. Model contrasts are oriented as
+focal minus reference in logits. MH reports a weighted within-stratum
+difference in score points (reference minus focal for this sign).
+With positive orientation the direction of the score difference reverses.
+MH uses person totals for up to 25 distinct totals and empirical ability
+quintiles otherwise. \code{SharedStrata} counts strata containing both
+groups for the element. \code{UsableStrata} also requires within-stratum
+score variance above \code{1e-12}.
 Facet signs and integration/optimizer controls are retained; observation weights
 are retained for \code{method = "mml_lrt"}, whereas \code{method = "cml_lrt"}
 requires unit observation weights on retained ratings.
@@ -68,9 +74,49 @@ Both likelihood refits must pass numerical readiness and likelihood checks.
 Otherwise \code{SE}, \code{Statistic}, \code{pValue}, \code{pAdj} and
 \code{Flagged} are \code{NA}, with \code{InferenceStatus}/\code{InferenceReason}.
 \code{ElementsTested} in summaries counts available tests;
-\code{ElementsUnavailable} counts unavailable rows. An all-unavailable
+\code{ElementsUnavailable} counts unavailable rows. The separate
+\code{eligibility} table covers all elements in the retained calibration data.
+It shows rating counts (\code{ObsRef}, \code{ObsFocal}), distinct person
+counts (\code{PersonsRef}, \code{PersonsFocal}), \code{MinObs},
+\code{Eligible} and \code{Reason}. Several criteria on one person's
+performance can satisfy the rating threshold. Check person counts too.
+A level absent from both selected groups has reason \code{no_selected_ratings}.
+Zero ratings in one group give \code{no_reference_ratings} or
+\code{no_focal_ratings}. Other shortfalls give \code{below_min_obs}.
+These levels count toward \code{ElementsExcluded} in the summary and stay
+outside the test table and multiplicity adjustment. Earlier results lack
+this information. If no level qualifies, the \code{mfrm_dff_no_eligible}
+error condition carries the same \code{eligibility} table. An all-unavailable
 \code{Flagged} count is \code{NA}. These checks do not establish finite-sample
 test size or power.
+
+Use \code{print(x, type = "support")} or \code{plot(x, type = "support")}
+to inspect the counts behind a two-group comparison. The table
+\code{summary(x)$support} includes excluded elements. For each group,
+\code{GroupPersons} counts distinct persons across all elements.
+\code{Persons} counts those observed at this element and \code{SharedPersons}
+counts how many of them also appear at another element of the same facet
+within this group. Each person contributes at most once per element and group.
+\code{Ratings} and the \code{Score_} columns count unweighted retained
+ratings, including repeated ratings of the same person. A zero frequency
+records an unobserved score on the fitted scale. \code{CountStatus} records
+only whether the group has no ratings, falls below \code{min_obs} or meets it.
+Use \code{eligibility} and \code{screening} for the actual test decisions.
+
+For workflows, use \code{summary(wf)$dff_support} or
+\code{plot(wf, type = "dff_support")}. Even when all elements are excluded,
+the workflow and the \code{mfrm_dff_no_eligible} condition retain the counts.
+For older results that lack counts, rerun the DFF analysis to use this display.
+
+Inspect \code{summary(x)$screening} for each level's status, reason and
+\code{InAdjustment}. MH distinguishes \code{no_common_strata} from
+\code{no_within_stratum_variation}. The overview records the adjustment
+method and \code{AdjustmentN}, the number of finite primary p-values
+included in the adjustment (zero for \code{"none"}). Logistic
+\code{NonUniformP} is separate. Earlier objects may lack eligibility
+and adjustment metadata, in which case unknown counts are \code{NA}.
+For workflows see \code{summary(wf)$dff_overview} and
+\code{summary(wf)$dff_screening}.
 
 RajuSA-Welch analysis holds the source calibration fixed, including GPCM
 slopes, and appends a zero-valued group context without recalibration.
@@ -96,6 +142,12 @@ fit <- saved$fit
 # Fixed-calibration screen: no split-model refitting.
 dff <- analyze_dff(fit, facet = "Criterion", group = "Group", data = ratings,
                    method = "raju_welch")
+dff$eligibility
+summary(dff)$screening
 summary(dff)
 plot(dff)
+print(dff, type = "support")
+plot(dff, type = "support", palette = "viridis")
+# Keep both groups together and retrieve one page without a prompt.
+plot(dff, type = "support", per_page = 2, page = 1)
 }

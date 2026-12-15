@@ -72,6 +72,12 @@ person ID, \code{facets} matches estimates by facet and level, and
 \code{contrasts} pairs the point estimates, SEs, intervals, and statuses.
 With a tolerance, \code{DecisionChanged} is missing unless both intervals
 were provided. The printed summary omits individual records.
+
+\code{block_design} and \code{variance_intervals} describe the testlet
+fit in either argument order. These are the same tables as in its summary.
+When contrasts are requested, \code{se_type} and \code{conf.level} also
+apply to these variance intervals. A missing block variance interval
+does not by itself rule out a facet contrast. Check each status.
 }
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{mfrmr-s3-methods}}
@@ -92,5 +98,6 @@ block <- fit_mfrm_testlet(ratings, "Person", "Rater",
 sensitivity <- compare_mfrm(fit_rsm, block, cut_scores = c(pass = 0),
     facet_contrasts = list(pair = c(R01 = 1, R02 = -1)), tolerance = .30)
 sensitivity$classification
+sensitivity$variance_intervals
 sensitivity$contrasts
 }

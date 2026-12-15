@@ -314,6 +314,14 @@
 #'     or `"both"` for statistic-specific screens. The same selection applies to the dashboard.
 #'     With `fit_method = "both"` on MML fits the symbols distinguish methods.
 #'   - `"steps"` / `"category_curves"`: Category characteristic curves (CCCs) and Andrich step thresholds.
+#'   - `"dff_support"`: Person and score counts by rater and group after DFF
+#'     diagnosis. Pass `level` to select raters. For this and `"facet_precision"`,
+#'     use `per_page` to paginate, `page` to select one page, and `ask = FALSE`
+#'     to print continuously.
+#'   - `"facet_precision"`: G-study variance components (squared score units) and fitted
+#'     facet locations (logits) on separate axes. Use `facet` to filter locations,
+#'     `level` for both intervals and `se_type` for location SEs. A fixed G-study
+#'     facet may still have freely estimated locations. Open points lack intervals.
 #'   - `"dstudy"`: D-Study generalizability (\eqn{G}) and dependability (\eqn{\Phi}{Phi}) curves across sample sizes.
 #'   - `"dstudy_frontier"`: Best point projection achievable at or below each evaluated rating count, with separate G and Phi targets.
 #'   - `"gstudy"`: Observed-plan coefficients by subscore and for the weighted composite.
@@ -324,12 +332,12 @@
 #'   - `"drift"`: Dynamic Markov rater severity trajectories across rating waves (`occasion`).
 #'   - `"qc"`: Four-panel model quality-control summary.
 #'   - `"dashboard"`: Four-panel workflow overview combining `"wright"`, `"raters"`, `"steps"`, and `"dstudy"` (or `"persons"`).
-#' @param palette Color palette: `"okabe_ito"` (default), `"viridis"`, or `"monochrome"`
+#' @param palette DFF support and paged plots default to viridis. Other plots use `"okabe_ito"` (default), `"viridis"`, or `"monochrome"`
 #'   (strict `R == G == B` grayscale with distinct shapes and linetypes).
 #' @param base_size Base font size in pts (default `11`).
 #' @param draw Logical; if `TRUE` (default), renders on the active graphics device;
 #'   if `FALSE`, returns the `ggplot` (or dashboard) without drawing.
-#' @param ... Additional arguments passed to underlying [graphics::plot()] methods.
+#' @param ... Additional arguments passed to underlying \ifelse{latex}{\code{graphics::plot()}}{\code{\link[graphics:plot]{graphics::plot()}}} methods.
 #' @param interactive Return an optional Plotly widget for Wright maps, category curves, rater/pathway and fit-sensitivity plots.
 #' @param show_notes Logical; if `TRUE`, displays `attr(p, "mfrm_notes")` as a caption or below a Plotly widget.
 #' @param newdata For a Wright map supply one calibrated context for adjacent-category crossings. For `type = "category_curves"` or `"steps"`, a data frame with
@@ -348,21 +356,26 @@
 #' p_vir <- plot(wf, type = "raters", palette = "viridis", draw = FALSE)
 #' p_both <- plot(wf, type = "raters", fit_statistic = "both", draw = FALSE)
 #' p_mono <- plot(wf, type = "steps", palette = "monochrome", draw = FALSE)
+#' planned <- step_mfrm_gtheory(wf, g_facet_roles = c(Rater = "random", Criterion = "fixed"))
+#' plot(planned, type = "facet_precision", facet = "Rater", draw = FALSE)
 #' attr(p_wright, "mfrm_notes")
 #' p_wright + ggplot2::labs(title = "Writing assessment", caption = "First session")
 #' @export
 plot.tidymfrm <- function(x,
                           type = c("wright", "raters", "steps", "category_curves", "dstudy", "persons",
                                    "person_fit", "residual_qq", "slopes", "drift", "qc", "dashboard",
-                                   "dstudy_frontier", "gstudy", "pathway", "fit_sensitivity", "cut_sensitivity"),
+                                   "dstudy_frontier", "gstudy", "pathway", "fit_sensitivity", "cut_sensitivity",
+                                   "facet_precision", "dff_support"),
                           palette = c("okabe_ito", "viridis", "monochrome"),
                           base_size = 11,
                           draw = TRUE,
                           ..., newdata = NULL, interactive = FALSE, show_notes = FALSE) {
   x <- .tidymfrm_refresh(x)
   type <- match.arg(type)
-  palette <- match.arg(palette)
   dots <- list(...)
+  if (missing(palette) && (type == "dff_support" ||
+      (type == "facet_precision" && !is.null(dots$per_page)))) palette <- "viridis"
+  palette <- match.arg(palette)
   if (isTRUE(interactive) && !type %in% .mfrm_interactive_types)
     stop("Interactive plots support: ", paste(.mfrm_interactive_types, collapse = ", "), ".", call. = FALSE)
 
@@ -480,6 +493,8 @@ plot.tidymfrm <- function(x,
       if (is.null(x$gtheory)) stop("Run step_mfrm_gtheory() before plotting D-Study plans.", call. = FALSE)
       .tidymfrm_plot_frontier(x$gtheory, palette, base_size)
     },
+    facet_precision = .tidymfrm_plot_facet_precision(x, palette, base_size, ...),
+    dff_support = .mfrm_plot_dff_support(x$diagnostics[["dff_support"]], palette, base_size, ...),
     gstudy = {
       if (is.null(x$gtheory)) stop("Run step_mfrm_gtheory() before plotting G-Study coefficients.", call. = FALSE)
       .tidymfrm_plot_gstudy(x$gtheory, palette, base_size)
@@ -500,7 +515,8 @@ plot.tidymfrm <- function(x,
   if (isTRUE(interactive)) return(.mfrm_plotly(p, type, show_notes = show_notes))
   p <- .mfrm_apply_plot_notes(p, show_notes = show_notes)
   if (isTRUE(draw)) print(p)
-  if (isTRUE(draw)) invisible(p) else p
+  if (isTRUE(draw) || (type %in% c("dff_support", "facet_precision") && !is.null(dots$per_page)))
+    invisible(p) else p
 }
 
 #' @export

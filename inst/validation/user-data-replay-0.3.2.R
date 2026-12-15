@@ -21,11 +21,30 @@ inspect_analysis <- function(wf, ratings, keys, score, expected_reasons = charac
   stopifnot(glance(wf)$n_obs == length(retained), identical(obs$.row_id, retained),
             identical(obs$Observed, ratings[[score]][retained]),
             isTRUE(all.equal(obs$Expected, as.numeric(expected), tolerance = 1e-12)))
-  readiness <- summary(wf)$readiness
+  summary_wf <- summary(wf)
+  readiness <- summary_wf$readiness
   stopifnot(identical(readiness$ready, !length(expected_reasons)),
             setequal(readiness$reason_codes, expected_reasons))
   for (key in keys) stopifnot(identical(obs[[key]], ratings[[key]][retained]))
-  list(observations = obs, raters = tidy(wf, "raters"), coefficients = coef(wf))
+  result <- list(observations = obs, raters = tidy(wf, "raters"), coefficients = coef(wf))
+  if (!is.null(wf$gtheory)) {
+    g <- wf$gtheory
+    weights <- g$design$fixed_weights[[keys[3L]]]
+    composite <- aggregate(list(value = ratings[[score]] * weights[ratings[[keys[3L]]]]),
+                           ratings[keys[1:2]], sum)
+    joined <- merge(composite, g$data, by = keys[1:2])
+    stopifnot(nrow(joined) == 192L, g$design$source_rows == 768L,
+              isTRUE(all.equal(joined$value, joined[[score]], tolerance = 1e-12)),
+              all(g$d_study$TotalRatingsPerPerson == c(4, 8, 12)),
+              summary_wf$dff_overview$MinObs == 10L,
+              summary_wf$dff_overview$AdjustmentN == 3L,
+              sum(is.na(ratings$Group)) == 96L,
+              sum(summary_wf$dff_screening$Reason == "no_focal_ratings") == 1L)
+    result$design <- g$design
+    result$plans <- g$d_study
+    result$screen <- summary_wf[c("dff_overview", "dff_eligibility", "dff_screening", "dff")]
+  }
+  result
 }
 
 output <- args[[2L]]
@@ -38,6 +57,10 @@ if (length(args) == 3L) {
                              baseline$expected_reasons)
   stopifnot(identical(actual, baseline$result))
   html <- render_mfrm_report(wf, format = "html")
+  if (!is.null(actual$screen)) {
+    stopifnot(grepl("no_focal_ratings", html, fixed = TRUE),
+              grepl("Content=0.4", html, fixed = TRUE))
+  }
   if (baseline$check_escaping) {
     stopifnot(grepl("&lt;R01&gt; &amp;", html, fixed = TRUE),
               !grepl("<R01> &", html, fixed = TRUE))
@@ -73,7 +96,7 @@ contrasts(people[["Group code"]]) <- contr.sum(2)
 
 run_case <- function(name, data, fields = columns, fit_args = list(),
                      diagnostic_args = list(), check_escaping = FALSE,
-                     expected_reasons = character()) {
+                     expected_reasons = character(), g_args = NULL) {
   names(data)[match(columns, names(data))] <- fields
   keys <- fields[1:3]
   score <- fields[[4L]]
@@ -93,8 +116,9 @@ run_case <- function(name, data, fields = columns, fit_args = list(),
                                 facets = keys[2:3], score = score), fit_args))
   # Attach a calibration to the same retained rating rows and order it used.
   input <- input[retained, , drop = FALSE]
-  write.csv(input, path, row.names = FALSE, fileEncoding = "UTF-8")
+  write.csv(input, path, row.names = FALSE, na = "", fileEncoding = "UTF-8")
   wf <- mfrm_workflow(input, keys[[1L]], keys[2:3], score, fit = fit)
+  if (!is.null(g_args)) wf <- do.call(step_mfrm_gtheory, c(list(wf), g_args))
   wf <- do.call(step_mfrm_diagnose, c(list(wf), diagnostic_args))
   result <- inspect_analysis(wf, input, keys, score, expected_reasons)
   saveRDS(wf, file.path(folder, "analysis.rds"))
@@ -127,3 +151,18 @@ run_case("latent_factor", literal, fit_args = list(population_formula = ~ `Group
 run_case("diagnostic_options", ratings, diagnostic_args = list(cut_scores = 2.5))
 run_case("fixed_anchor", ratings, fit_args = list(
   anchors = data.frame(Facet = "Rater", Level = "R01", Anchor = 0)))
+
+# Missing group labels affect the DFF screen alone. All four rubric scores
+# remain available to form each weighted person-by-rater composite.
+rubric <- unicode
+rubric$Group[ratings$Rater == "R01" & ratings$Group == "B"] <- NA_character_
+rubric$Group <- ifelse(is.na(rubric$Group), NA_character_, paste0(rubric$Group, "\u7fa4"))
+rubric$Criterion <- paste(translated[3L], ratings$Criterion)
+w <- c(Content = .4, Organization = .3, Language = .2, Accuracy = .1)
+names(w) <- paste(translated[3L], names(w))
+run_case("fixed_rubric_dff", rubric, translated, check_escaping = TRUE,
+  g_args = list(g_facet_roles = setNames(c("random", "fixed"), translated[2:3]),
+                g_fixed_weights = setNames(list(w), translated[3L]),
+                d_study_grid = setNames(data.frame(n = 1:3), translated[2L])),
+  diagnostic_args = list(dff_group = "Group", dff_focal = "B\u7fa4",
+                         dff_min_obs = 10L, dff_method = "raju_welch"))

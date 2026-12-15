@@ -1300,6 +1300,8 @@ summary.mfrm_comparison <- function(object, ...) {
     }
     if (!is.null(object$score_summary)) {
         out$score_summary <- object$score_summary
+        out$block_design <- object$block_design
+        out$variance_intervals <- object$variance_intervals
         out$classification <- object$classification
         out$contrasts <- object$contrasts
     }
@@ -1318,6 +1320,11 @@ print.summary.mfrm_comparison <- function(x, ...) {
     print_bundle_section("Fits", x$table)
     print_bundle_section("Likelihood-ratio tests", x$lrt)
     if (!is.null(x$score_summary)) {
+        if (!is.null(x$variance_intervals)) {
+            cat("Testlet model\n")
+            .testlet_print_minimum(x$block_design)
+            .testlet_print_intervals(x$variance_intervals)
+        }
         cat("Changes:", x$comparison_basis$direction, "\n")
         print_bundle_section("Person EAP changes (logits)", x$score_summary)
         print_bundle_section("People crossing each cut (equality counts as above)", x$classification)

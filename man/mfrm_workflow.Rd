@@ -52,7 +52,7 @@ A \code{tidymfrm} workflow object.
 \description{
 Creates a \code{tidymfrm} workflow specification and immediately executes a fast
 C++ graph connectivity and category-support audit via
-\code{\link[mfrmr:check_mfrm_connectivity]{mfrmr::check_mfrm_connectivity()}}. Pipe into \code{\link[=step_mfrm_measure]{step_mfrm_measure()}},
+\code{\link[=check_mfrm_connectivity]{check_mfrm_connectivity()}}. Pipe into \code{\link[=step_mfrm_measure]{step_mfrm_measure()}},
 \code{\link[=step_mfrm_gtheory]{step_mfrm_gtheory()}}, \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}}, and \code{\link[=render_mfrm_report]{render_mfrm_report()}},
 or run everything in one call with \code{\link[=tidymfrm]{mfrm_analysis()}}.
 }

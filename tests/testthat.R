@@ -10,6 +10,8 @@ is_cran_check <- local({
 # Broader regressions remain in this directory and run with NOT_CRAN=true.
 cran_light_tests <- c(
   "engine-032",
+  "gstudy-facet-roles",
+  "facet-precision",
   "jml-panel-contrasts",
   "cml-panel-contrasts",
   "contrast-display",
@@ -20,6 +22,7 @@ cran_light_tests <- c(
   "item-only",
   "residual-pca-reference",
   "testlet-comparison",
+  "testlet-design",
   "facets-reporting",
   "fit-flags",
   "jml-rating-counts",

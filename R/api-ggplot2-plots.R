@@ -1089,8 +1089,12 @@
 #'
 #' @param x A fitted `mfrm_fit`, `mfrm_gtheory`, `mfrm_bias`, `mfrm_dff`,
 #'   `mfrm_information`, or `mfrm_drift` object.
-#' @param type Plot type (`"wright"`, `"pathway"`, `"steps"`, `"persons"`, `"raters"`, etc.).
-#' @param palette Color palette: `"okabe_ito"` (default), `"viridis"`, or `"monochrome"`.
+#' @param per_page Optional number of DFF elements or facet locations per page.
+#' @param page Optional page number, starting at one. Requires `per_page`.
+#' @param ask Prompt between pages on interactive devices when printing.
+#' @param level Optional element labels for DFF support, in display order.
+#' @param type For DFF, choose `"contrast"` or `"support"`. Other plot types include (`"wright"`, `"pathway"`, `"steps"`, `"persons"`, `"raters"`, etc.).
+#' @param palette DFF support and paged plots default to viridis. Other plots use `"okabe_ito"` (default), `"viridis"`, or `"monochrome"`.
 #' @param facet Optional facet name to filter `"pathway"` or `"raters"`.
 #' @param base_size Base font size in pts (default `11`).
 #' @param ... For Wright maps choose `person_display` ("histogram", "density", or "stars"),
@@ -1100,7 +1104,12 @@
 #'   `reference_plan` as in [fair_average_table()] for a specified common panel
 #'   or `fair_average = FALSE` to hide it. See `attr(p, "mfrm_fair_average")` for tick values.
 .mfrm_apply_plot_notes <- function(p, show_notes = FALSE) {
-  if (!isTRUE(show_notes) || !inherits(p, "ggplot")) return(p)
+  if (!isTRUE(show_notes)) return(p)
+  if (inherits(p, "mfrm_plot_pages")) {
+    for (i in seq_along(p)) p[[i]] <- .mfrm_apply_plot_notes(p[[i]], TRUE)
+    return(p)
+  }
+  if (!inherits(p, "ggplot")) return(p)
   notes <- attr(p, "mfrm_notes", exact = TRUE)
   notes <- unique(trimws(as.character(notes[!is.na(notes) & nzchar(trimws(notes))])))
   if (!length(notes)) return(p)
@@ -1534,14 +1543,136 @@ plot.mfrm_bias <- function(x,
   .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }
 
+# Split the plotted rows after ordering and scale selection. Index zero
+# denotes context (variance components) repeated on every page.
+.mfrm_plot_pages <- function(p, index, per_page, page, ask, total = max(index)) {
+  if (!isTRUE(ask) && !isFALSE(ask))
+    stop("Use TRUE or FALSE for ask.", call. = FALSE)
+  if (!length(index)) stop("No levels available to plot.", call. = FALSE)
+  n <- max(index)
+  if (is.null(per_page)) {
+    if (!is.null(page)) stop("Specify per_page when selecting a page.", call. = FALSE)
+    if (n < total) p <- p + ggplot2::labs(subtitle = sprintf("Showing %d of %d levels", n, total))
+    return(p)
+  }
+  size <- .mfrm_validate_count(per_page, "per_page")
+  count <- ceiling(n / size)
+  if (!is.null(page)) {
+    page <- .mfrm_validate_count(page, "page")
+    if (page > count) stop("Choose a page between 1 and ", count, ".", call. = FALSE)
+  }
+  shared <- which(index == 0L)
+  rows <- which(index > 0L)
+  blocks <- split(rows, ceiling(index[rows] / size))
+  plots <- lapply(page %||% seq_len(count), function(i) {
+    label <- sprintf("Page %d of %d    |    Levels %d-%d of %d", i, count,
+                     1 + (i - 1) * size, min(n, i * size), n)
+    if (n < total) label <- sprintf("%s selected (%d total)", label, total)
+    out <- p + ggplot2::labs(subtitle = label)
+    out$data <- p$data[c(shared, blocks[[i]]), , drop = FALSE]
+    out
+  })
+  if (length(plots) == 1L) return(plots[[1L]])
+  structure(plots, class = "mfrm_plot_pages", ask = ask)
+}
+
+#' @export
+print.mfrm_plot_pages <- function(x, ...) {
+  # Ask only between pages, using the device active at print time.
+  previous <- grDevices::devAskNewPage(FALSE)
+  device <- grDevices::dev.cur()
+  on.exit({
+    active <- grDevices::dev.cur()
+    devices <- grDevices::dev.list()
+    if (identical(devices[match(device, devices)], device)) {
+      if (!identical(active, device)) grDevices::dev.set(device)
+      grDevices::devAskNewPage(previous)
+      if (!identical(active, device)) grDevices::dev.set(active)
+    }
+  })
+  wait <- isTRUE(attr(x, "ask")) && grDevices::dev.interactive() &&
+    !isTRUE(getOption("knitr.in.progress"))
+  for (i in seq_along(x)) {
+    if (!identical(grDevices::dev.cur(), device)) break
+    if (i == 2L && wait) grDevices::devAskNewPage(TRUE)
+    print(x[[i]], ...)
+  }
+  invisible(x)
+}
+
+
+# All elements, including exclusions, are available without retaining the input rows.
+.mfrm_plot_dff_support <- function(support, palette, base_size, top_n = 25L, level = NULL,
+                                   per_page = NULL, page = NULL, ask = TRUE) {
+  s <- .mfrm_require_dff_support(support)
+  elements <- unique(s$Level)
+  total <- length(elements)
+  if (!is.null(level)) {
+    if (!length(level) || !all(level %in% elements))
+      stop("Choose level from the saved DFF elements.", call. = FALSE)
+    elements <- unique(as.character(level))
+  }
+  n <- if (!is.null(per_page) && missing(top_n)) total else .mfrm_validate_count(top_n, "top_n")
+  s <- s[order(match(s$Level, elements), na.last = NA), , drop = FALSE]
+  s <- s[s$Level %in% utils::head(elements, n), , drop = FALSE]
+  labels <- paste(s$Level, s$Group, sep = " / ")
+  labels[s$CountStatus == "below_min_obs"] <- paste0(labels[s$CountStatus == "below_min_obs"], " [below min]")
+  labels[s$CountStatus == "no_ratings"] <- paste0(labels[s$CountStatus == "no_ratings"], " [no ratings]")
+  scores <- grep("^Score_", names(s), value = TRUE)
+  fields <- c("GroupPersons", "Persons", "SharedPersons", "Ratings", scores)
+  axis <- c("Group N", "Persons", "Shared", "Ratings", sub("_", " ", scores))
+  # Use numeric row positions so slashes or duplicated display labels cannot merge rows.
+  cells <- s[rep(seq_len(nrow(s)), times = length(fields)), setdiff(names(s), scores), drop = FALSE]
+  cells$Row <- rep(rev(seq_len(nrow(s))), times = length(fields))
+  cells$Metric <- factor(rep(axis, each = nrow(s)), levels = axis)
+  cells$Count <- as.vector(as.matrix(s[fields]))
+  cells$Frequency <- ifelse(cells$Metric %in% axis[1:4], NA_integer_, cells$Count)
+  upper <- max(1L, cells$Frequency, na.rm = TRUE)
+  cells$Ink <- ifelse(!is.na(cells$Frequency) & cells$Frequency < 0.46 * upper, "white", "#111111")
+  fill <- if (palette == "viridis") {
+    ggplot2::scale_fill_viridis_c(limits = c(0, upper), na.value = "#F2F2F2", guide = "none")
+  } else {
+    low <- if (palette == "monochrome") "#222222" else "#004879"
+    ggplot2::scale_fill_gradient(low = low, high = "#F5F5F5", limits = c(0, upper),
+                                 na.value = "#F2F2F2", guide = "none")
+  }
+  p <- ggplot2::ggplot(cells, ggplot2::aes(x = .data$Metric, y = .data$Row)) +
+    ggplot2::geom_tile(ggplot2::aes(fill = .data$Frequency), colour = "white", linewidth = 0.8) +
+    ggplot2::geom_text(ggplot2::aes(label = .data$Count, colour = .data$Ink),
+                       size = base_size, size.unit = "pt") +
+    fill + ggplot2::scale_colour_identity() +
+    ggplot2::scale_x_discrete(position = "top", expand = c(0, 0)) +
+    ggplot2::scale_y_continuous(breaks = seq_len(nrow(s)), labels = rev(labels), expand = c(0, 0)) +
+    ggplot2::labs(x = NULL, y = "Element / group") +
+    .mfrm_gg_theme(base_size) +
+    ggplot2::theme(panel.grid = ggplot2::element_blank(), panel.border = ggplot2::element_blank(),
+                   axis.ticks = ggplot2::element_blank())
+  if (!is.null(per_page) && length(scores) > 6L)
+    p <- p + ggplot2::theme(axis.text.x.top = ggplot2::element_text(angle = 45, hjust = 0))
+  attr(p, "mfrm_notes") <- c(
+    "Group N counts retained persons. Shared counts those also at another level in this group.",
+    sprintf("Minimum of %d ratings per group. Score cells count ratings, not persons.", s$MinObs[1L]),
+    if (length(elements) > n) sprintf("Showing the first %d of %d elements.", n, length(elements)))
+  .mfrm_plot_pages(p, match(cells$Level, elements), per_page, page, ask, total)
+}
+
 #' @rdname plot.mfrm_fit
 #' @export
 plot.mfrm_dff <- function(x,
                           top_n = 25L,
                           palette = c("okabe_ito", "viridis", "monochrome"),
                           base_size = 11,
-                          ..., show_notes = FALSE) {
+                          ..., type = c("contrast", "support"), level = NULL, show_notes = FALSE,
+                          per_page = NULL, page = NULL, ask = TRUE) {
+  type <- match.arg(type)
+  if ((type == "support" || !is.null(per_page)) && missing(palette)) palette <- "viridis"
+  if (!is.null(per_page) && missing(top_n)) top_n <- .Machine$integer.max
   palette <- match.arg(palette)
+  if (type == "support") {
+    p <- .mfrm_plot_dff_support(x[["support"]], palette, base_size, top_n, level, per_page, page, ask)
+    return(.mfrm_apply_plot_notes(p, show_notes))
+  }
+  if (!is.null(level)) stop("Use level with type = 'support'.", call. = FALSE)
   tb <- as.data.frame(x$table)
   c_col <- intersect(c("Contrast", "Delta", "Estimate"), names(tb))[1L]
   s_col <- intersect(c("SandwichSE", "SE", "ModelSE"), names(tb))
@@ -1549,7 +1680,9 @@ plot.mfrm_dff <- function(x,
   if (all(is.na(se_vec)) && length(s_col) >= 2L) se_vec <- tb[[s_col[2L]]]
   tb$Est <- tb[[c_col]]
   tb$SE_use <- se_vec
-  tb <- utils::head(tb[order(-abs(tb$Est)), , drop = FALSE], as.integer(top_n))
+  total <- nrow(tb)
+  n <- .mfrm_validate_count(top_n, "top_n")
+  tb <- utils::head(tb[order(-abs(tb$Est)), , drop = FALSE], n)
   lv_col <- intersect(c("Level", "Element"), names(tb))[1L]
   labels <- as.character(tb[[lv_col]])
   if (any(tb$CrossedExpected %in% TRUE)) {
@@ -1557,30 +1690,52 @@ plot.mfrm_dff <- function(x,
     labels[mark] <- paste0(labels[mark], " [check correction]")
     message(.mfrm_adjustment_note(tb))
   }
+  if (!is.null(per_page)) {
+    no_est <- !is.finite(tb$Est)
+    no_ci <- !no_est & !is.finite(tb$SE_use)
+    labels[no_est] <- paste0(labels[no_est], " [no estimate]")
+    labels[no_ci] <- paste0(labels[no_ci], " [no interval]")
+  }
   tb$Elem <- factor(labels, levels = rev(unique(labels)))
   tb$Low <- tb$Est - 1.96 * tb$SE_use
   tb$High <- tb$Est + 1.96 * tb$SE_use
   flag_v <- if ("Flagged" %in% names(tb)) tb$Flagged else ifelse(is.na(tb$pAdj), NA, tb$pAdj < 0.05)
   tb$Status <- factor(ifelse(is.na(flag_v), "Unavailable", ifelse(flag_v, "Flagged DFF (p_adj < .05)", "No Flag")),
                       levels = c("No Flag", "Flagged DFF (p_adj < .05)", "Unavailable"))
-  cols <- stats::setNames(.mfrm_cvd_palette(3L, palette), levels(tb$Status))
+  colours <- if (!is.null(per_page) && palette == "viridis")
+    .mfrm_cvd_palette(5L, palette)[1:3] else .mfrm_cvd_palette(3L, palette)
+  cols <- stats::setNames(colours, levels(tb$Status))
+  show_key <- if (is.null(per_page)) NA else TRUE
 
   p <- ggplot2::ggplot(tb, ggplot2::aes(x = .data$Est, y = .data$Elem)) +
     ggplot2::geom_vline(xintercept = 0, linetype = "dotted", colour = "#666666") +
     ggplot2::geom_errorbar(
       ggplot2::aes(xmin = .data$Low, xmax = .data$High, colour = .data$Status, linetype = .data$Status),
-      orientation = "y", width = 0.0, linewidth = 0.6
+      orientation = "y", width = 0.0, linewidth = 0.6, na.rm = !is.null(per_page), show.legend = show_key
     ) +
-    ggplot2::geom_point(ggplot2::aes(colour = .data$Status, shape = .data$Status), size = 2.8) +
+    ggplot2::geom_point(ggplot2::aes(colour = .data$Status, shape = .data$Status),
+                        size = 2.8, na.rm = !is.null(per_page), show.legend = show_key) +
     ggplot2::scale_colour_manual(values = cols, drop = FALSE) +
     ggplot2::scale_shape_manual(values = c(16L, 17L, 4L), drop = FALSE) +
     ggplot2::scale_linetype_manual(values = c("solid", "dashed", "dotted"), drop = FALSE) +
     ggplot2::labs(colour = "DFF Status", shape = "DFF Status", linetype = "DFF Status",
-                  x = sprintf("DFF Contrast (%s - %s)", x$focal %||% "Focal", x$reference %||% "Reference"),
+                  x = if (identical(x$method, "mh")) {
+                    groups <- c(x$reference, x$focal)
+                    if (isTRUE(x$facet_sign > 0)) groups <- rev(groups)
+                    sprintf("Stratified score difference (%s), points", paste(groups, collapse = " - "))
+                  } else sprintf("DFF Contrast (%s - %s), logits", x$focal %||% "Focal", x$reference %||% "Reference"),
                   y = x$facet %||% "Element") +
     .mfrm_gg_theme(base_size = base_size)
-  attr(p, "mfrm_notes") <- c(sprintf("DFF method: %s.", x$method), x$sign_note, .mfrm_adjustment_note(tb),
+  if (!is.null(per_page)) {
+    bounds <- range(c(0, tb$Est, tb$Low, tb$High), finite = TRUE)
+    p <- p + ggplot2::scale_x_continuous(limits = bounds) +
+      ggplot2::geom_blank(ggplot2::aes(x = 0))
+  }
+  attr(p, "mfrm_notes") <- c(sprintf("DFF method: %s.", x$method), x$sign_note,
+                              "Bars show unadjusted 95% Wald intervals.",
+                              .mfrm_dff_counts(summary(x)$overview), .mfrm_adjustment_note(tb),
                               unique(tb$InferenceReason[nzchar(tb$InferenceReason)]))
+  p <- .mfrm_plot_pages(p, seq_len(nrow(tb)), per_page, page, ask, total)
   .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }
 

@@ -8,7 +8,8 @@
   x,
   type = c("wright", "raters", "steps", "category_curves", "dstudy", "persons",
     "person_fit", "residual_qq", "slopes", "drift", "qc", "dashboard", "dstudy_frontier",
-    "gstudy", "pathway", "fit_sensitivity", "cut_sensitivity"),
+    "gstudy", "pathway", "fit_sensitivity", "cut_sensitivity", "facet_precision",
+    "dff_support"),
   palette = c("okabe_ito", "viridis", "monochrome"),
   base_size = 11,
   draw = TRUE,
@@ -40,6 +41,19 @@ fits the symbols distinguish the two calculation methods. See
 Set \code{reference_bands} for custom limits or \code{half_widths} for the symmetric MnSq and ZSTD curve. See \code{\link{plot.mfrm_fit}}.
 \item \code{"cut_sensitivity"}: Candidate pass rate (\code{Fair(M) >= Cut}) and 90\% borderline examinee counts (\code{ModelSE} vs \code{RealSE}) across candidate \code{Fair(M)} cutoffs.
 \item \code{"steps"} / \code{"category_curves"}: Category characteristic curves (CCCs) and Andrich step thresholds.
+\item \code{"dff_support"} displays person counts and score frequencies by
+rater and group after DFF diagnosis. Pass \code{level} to select raters and
+\code{top_n} to limit the number of raters (default 25 without paging).
+See \code{\link{analyze_dff}} for definitions.
+\item \code{"facet_precision"}: After measurement and G-study steps, show
+Henderson variance components (squared score units) and facet locations
+(logits) on independent axes. Supply \code{facet} to filter locations,
+\code{level} for both intervals (default 0.95) and \code{se_type} for
+locations (\code{"model"}, \code{"real"} or MML \code{"sandwich"}).
+Open points have no interval. Inspect \code{p$data} for status, raw
+estimates and G-study roles. A fixed rubric may have freely estimated
+locations. The two analyses can use different data or weights.
+For within-person random blocks see \code{\link{plot.mfrm_testlet}}.
 \item \code{"dstudy"}: D-Study generalizability (\eqn{G}) and dependability (\eqn{\Phi}{Phi}) curves across sample sizes.
 \item \code{"dstudy_frontier"}: Best point projection achievable at or below each evaluated rating count, with separate G and Phi targets.
 \item \code{"gstudy"}: Observed-plan coefficients by subscore and for the weighted composite.
@@ -55,7 +69,7 @@ The rater panel accepts the same \code{fit_statistic}, \code{fit_method},
 \code{mnsq_range}, \code{zstd_limit} and \code{reference_bands} options.
 }}
 
-\item{palette}{Color palette: \code{"okabe_ito"} (default), \code{"viridis"}, or \code{"monochrome"}
+\item{palette}{DFF support and paged plots default to \code{"viridis"}. Other plots use \code{"okabe_ito"} (default), \code{"viridis"}, or \code{"monochrome"}
 (strict \verb{R == G == B} grayscale with distinct shapes and linetypes).}
 
 \item{base_size}{Base font size in pts (default \code{11}).}
@@ -63,7 +77,10 @@ The rater panel accepts the same \code{fit_statistic}, \code{fit_method},
 \item{draw}{Logical; if \code{TRUE} (default), renders on the active graphics device;
 if \code{FALSE}, returns the \code{ggplot} (or dashboard) without drawing.}
 
-\item{...}{Additional arguments passed to underlying \code{\link[graphics:plot]{graphics::plot()}} methods.}
+\item{...}{For \code{"dff_support"} and \code{"facet_precision"}, use
+\code{per_page} for the number of levels per page, \code{page} to select
+a single page and \code{ask = FALSE} to print without pausing. See
+\code{\link{plot.mfrm_fit}} for selection and scale rules. Additional arguments passed to underlying \ifelse{latex}{\code{graphics::plot()}}{\code{\link[graphics:plot]{graphics::plot()}}} methods.}
 
 \item{interactive}{Return an optional Plotly widget for Wright maps, category curves, raters, pathways and fit sensitivity.}
 \item{show_notes}{Logical; if \code{TRUE}, displays \code{attr(p, "mfrm_notes")} as a caption on each plot or below a Plotly widget.}
@@ -72,6 +89,8 @@ all model facet columns and one row per rating context. With GPCM, the
 default is the first retained context. Predictions span ability -4 to 4.}
 }
 \value{
+Multiple pages return a printable list of plots. Use \code{draw = FALSE}
+to obtain that list invisibly without opening a device.
 Interactive calls return a Plotly widget with plot notes. Static calls return
 a \code{ggplot} object (with \code{attr(, "mfrm_notes")}), or for \code{type = "dashboard"},
 a \code{tidymfrm_dashboard} named list of four \code{ggplot} panels.
@@ -80,7 +99,7 @@ a \code{tidymfrm_dashboard} named list of four \code{ggplot} panels.
 Produces clean, publication-ready, color-vision-safe \code{ggplot2} figures from a
 \code{\link[=tidymfrm]{mfrm_analysis()}} workflow object. Every multi-group aesthetic pairs \code{colour}
 (\code{"okabe_ito"}, \code{"viridis"}, or \code{"monochrome"}) with distinct point \code{shape}
-and \code{linetype} encodings. Plots omit titles, subtitles and captions by default.
+and \code{linetype} encodings. Page and selection counts can appear even when notes are hidden.
 Use \code{draw = FALSE} to edit a static plot before printing it.
 Interpretation notes remain available in \code{attr(p, "mfrm_notes")}.
 }
@@ -95,6 +114,8 @@ p_wright <- plot(wf, type = "wright", palette = "okabe_ito", draw = FALSE)
 p_vir <- plot(wf, type = "raters", palette = "viridis", draw = FALSE)
 p_both <- plot(wf, type = "raters", fit_statistic = "both", draw = FALSE)
 p_mono <- plot(wf, type = "steps", palette = "monochrome", draw = FALSE)
+planned <- step_mfrm_gtheory(wf, g_facet_roles = c(Rater = "random", Criterion = "fixed"))
+plot(planned, type = "facet_precision", facet = "Rater", draw = FALSE)
 attr(p_wright, "mfrm_notes")
 p_wright + ggplot2::labs(title = "Writing assessment", caption = "First session")
 }

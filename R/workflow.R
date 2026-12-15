@@ -500,6 +500,10 @@ step_mfrm_measure <- function(wf,
 #' @param nesting Optional named character vector `c(Child = "Parent")` declaring nested facets.
 #' @param g_scores Optional character vector of score columns for multivariate G-Study.
 #' @param g_weights Optional nonnegative composite weights matching `g_scores`.
+#' @param g_facet_roles Named fixed and random roles for the observed-score
+#'   G-study only. See [mfrm_g_study()]. Fixed levels require complete crossing.
+#' @param g_fixed_weights Optional named list of level weights for fixed G-study
+#'   facets. Each vector must name all its levels and sum to one.
 #' @param d_study_grid Optional candidate design grid `data.frame`.
 #' @param target_g Target generalizability coefficient \eqn{G} (default `0.80`).
 #' @param g_data Optional separate table for G-Study scores and facets.
@@ -526,7 +530,9 @@ step_mfrm_gtheory <- function(wf,
                               d_study_grid = NULL,
                               target_g = 0.80,
                               target_phi = 0.80,
-                              g_data = NULL) {
+                              g_data = NULL,
+                              g_facet_roles = NULL,
+                              g_fixed_weights = NULL) {
   if (!inherits(wf, "tidymfrm")) stop("`wf` must be a `tidymfrm` object.", call. = FALSE)
   for (target in list(target_g, target_phi)) {
     if (!is.numeric(target) || length(target) != 1L || !is.finite(target) || target < 0 || target > 1) {
@@ -546,6 +552,8 @@ step_mfrm_gtheory <- function(wf,
     facets = use_facets,
     nesting = nesting,
     weights = g_weights,
+    facet_roles = g_facet_roles,
+    fixed_weights = g_fixed_weights,
     method = "urgenova",
     missing = "omit",
     d_study_grid = d_study_grid
@@ -653,8 +661,15 @@ step_mfrm_gtheory <- function(wf,
 #'   `"posterior"`, or `"plugin"`. `RealSE` always uses plug-in `InfitMnSq`.
 #' @param bias_df_method Degrees-of-freedom convention for 2-way pairwise bias
 #'   screening: `"facets"` (FACETS 4.5.3 `RajuSA-Welch` / von Davier 2025) or `"classical"`.
-#' @param dff_group Optional person-group column name in `data` for parallel C++
-#'   split-rater DFF screening (`"mml_lrt"`).
+#' @param dff_group Optional person-group column name in `data` for DFF screening.
+#'   Inspect person overlap and score frequencies in `summary(wf)$dff_support`,
+#'   group counts in `diagnostics$dff_eligibility` and decisions in
+#'   `summary(wf)$dff_screening`. If no rater qualifies, the workflow warns
+#'   and retains the exclusions without a test table.
+#' @param dff_min_obs Minimum ratings per group for each rater. The workflow
+#'   defaults to two. Use ten to match the default of [analyze_dff()].
+#' @param dff_focal Optional focal group label passed to [analyze_dff()].
+#' @param dff_p_adjust Adjustment for primary DFF tests, passed to \ifelse{latex}{\code{stats::p.adjust()}}{\code{\link[stats:p.adjust]{stats::p.adjust()}}}.
 #' @param dff_method DFF estimator when `dff_group` is supplied (`"mml_lrt"`,
 #'   `"cml_lrt"`, `"raju_welch"`, `"mh"`, or `"logistic"`).
 #' @param cut_scores Optional finite numeric `Fair(M)` cutoffs on the rubric scale.
@@ -695,7 +710,10 @@ step_mfrm_diagnose <- function(wf,
                                dff_method = c("mml_lrt", "cml_lrt", "raju_welch", "mh", "logistic"),
                                cut_scores = NULL,
                                threads = 1L,
-                               fit_method = c("auto", "posterior", "plugin")) {
+                               fit_method = c("auto", "posterior", "plugin"),
+                               dff_min_obs = 2L,
+                               dff_focal = NULL,
+                               dff_p_adjust = "holm") {
   if (!inherits(wf, "tidymfrm") || is.null(wf$fit)) {
     stop("Run `step_mfrm_measure()` before `step_mfrm_diagnose()`.", call. = FALSE)
   }
@@ -744,17 +762,22 @@ step_mfrm_diagnose <- function(wf,
 
   dff_obj <- dff_tbl <- NULL
   if (!is.null(dff_group)) {
-    dff_obj <- analyze_dff(
+    dff_obj <- tryCatch(analyze_dff(
       fit = fit,
       facet = sp$rater_facet,
       group = dff_group,
       data = .tidymfrm_retained_ratings(wf),
       method = dff_method,
       df_method = bias_df_method,
-      min_obs = 2L,
+      min_obs = dff_min_obs,
+      focal = dff_focal,
+      p_adjust = dff_p_adjust,
       threads = threads
-    )
-    dff_tbl <- tibble::as_tibble(dff_obj$table)
+    ), mfrm_dff_no_eligible = function(e) {
+      warning(conditionMessage(e), call. = FALSE)
+      e
+    })
+    if (!is.null(dff_obj$table)) dff_tbl <- tibble::as_tibble(dff_obj$table)
   }
 
   decisions_tbl <- if (length(cut_scores)) .tidymfrm_cut_decisions(fit, cut_scores) else NULL
@@ -770,6 +793,10 @@ step_mfrm_diagnose <- function(wf,
     bias_reason = bias_reason,
     dff = dff_tbl,
     dff_row_usage = dff_obj$row_usage,
+    dff_eligibility = dff_obj$eligibility,
+    dff_support = dff_obj[["support"]],
+    dff_settings = dff_obj[intersect(names(dff_obj),
+      c("method", "facet", "group", "reference", "focal", "p_adjust", "strata_counts", "sign_note"))],
     split_dff_audited = !is.null(dff_tbl) && dff_method %in% c("mml_lrt", "cml_lrt"),
     decisions = decisions_tbl,
 
@@ -872,7 +899,12 @@ mfrm_analysis <- function(data,
                      expected_design = NULL,
                      rater_panels = NULL,
                      g_data = NULL,
-                     population_sd = NULL) {
+                     population_sd = NULL,
+                     g_facet_roles = NULL,
+                     g_fixed_weights = NULL,
+                     dff_min_obs = 2L,
+                     dff_focal = NULL,
+                     dff_p_adjust = "holm") {
   wf <- mfrm_workflow(
     data = data,
     person = person,
@@ -919,6 +951,8 @@ mfrm_analysis <- function(data,
       nesting = nesting,
       g_scores = g_scores,
       g_weights = g_weights,
+      g_facet_roles = g_facet_roles,
+      g_fixed_weights = g_fixed_weights,
       d_study_grid = d_study_grid,
       target_g = target_g,
       target_phi = target_phi,
@@ -937,6 +971,9 @@ mfrm_analysis <- function(data,
     bias_df_method = bias_df_method,
     dff_group = dff_group,
     dff_method = dff_method,
+    dff_min_obs = dff_min_obs,
+    dff_focal = dff_focal,
+    dff_p_adjust = dff_p_adjust,
     cut_scores = cut_scores,
     threads = threads,
     fit_method = fit_method
@@ -1017,6 +1054,7 @@ print.tidymfrm <- function(x, ...) {
   }
   if (!is.null(x$gtheory)) {
     gs <- x$gtheory$g_study_summary
+    if (!is.null(x$gtheory$design$facet_roles)) cat(x$gtheory$design$score_convention, "\n")
     cat(sprintf(
       "* Pillar 2 [G / D-Study]: Observed G = %.4f (RelSEM = %.3f) | Phi = %.4f (AbsSEM = %.3f)\n",
       gs$G, gs$RelSEM, gs$Phi, gs$AbsSEM
@@ -1049,6 +1087,8 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
   if (!is.null(facet_contrasts) && is.null(object$fit)) stop("Fit the measurement model before requesting contrasts.", call. = FALSE)
   fit_summary <- if (!is.null(object$fit)) summary(object$fit, facet_contrasts = facet_contrasts,
     contrast_facet = contrast_facet, response_id = response_id, conf.level = conf.level, se_type = se_type, tolerance = tolerance)
+  dg <- object$diagnostics
+  dff <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)
   tables <- .mfrm_report_tables(object, reference_plan, fair_level)
   if (!is.null(fit_summary$contrasts)) tables <- c(tables, .mfrm_contrast_tables(fit_summary$contrasts))
   list(
@@ -1075,7 +1115,11 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
     rater_category_counts = object$diagnostics$category_counts,
     pairwise_bias = if (!is.null(object$diagnostics$bias)) tibble::as_tibble(object$diagnostics$bias$pairwise) else NULL,
     unexpected_top10 = if (!is.null(object$diagnostics)) utils::head(object$diagnostics$unexpected, 10L) else NULL,
-    dff = if (!is.null(object$diagnostics)) object$diagnostics$dff else NULL,
+    dff = dg$dff,
+    dff_overview = dff$overview,
+    dff_eligibility = dg$dff_eligibility,
+    dff_support = dg[["dff_support"]],
+    dff_screening = dff$screening,
     decisions = if (!is.null(object$diagnostics)) object$diagnostics$decisions else NULL
   )
 }

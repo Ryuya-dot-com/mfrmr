@@ -13,7 +13,10 @@ step_mfrm_diagnose(
   dff_method = c("mml_lrt", "cml_lrt", "raju_welch", "mh", "logistic"),
   cut_scores = NULL,
   threads = 1L,
-  fit_method = c("auto", "posterior", "plugin")
+  fit_method = c("auto", "posterior", "plugin"),
+  dff_min_obs = 2L,
+  dff_focal = NULL,
+  dff_p_adjust = "holm"
 )
 }
 \arguments{
@@ -26,8 +29,18 @@ step_mfrm_diagnose(
 \item{bias_df_method}{Degrees-of-freedom convention for 2-way pairwise bias
 screening: \code{"facets"} (FACETS 4.5.3 \code{RajuSA-Welch} / von Davier 2025) or \code{"classical"}.}
 
-\item{dff_group}{Optional person-group column name in \code{data} for parallel C++
-split-rater DFF screening (\code{"mml_lrt"}).}
+\item{dff_group}{Optional person-group column name in \code{data} for DFF screening.
+Inspect person overlap and score frequencies in \verb{summary(wf)$dff_support},
+group counts in \verb{diagnostics$dff_eligibility} and decisions in
+\verb{summary(wf)$dff_screening}. If no rater qualifies, the workflow warns
+and retains the exclusions without a test table.}
+
+\item{dff_min_obs}{Minimum ratings per group for each rater. The workflow
+defaults to two. Use ten to match the default of \code{\link[=analyze_dff]{analyze_dff()}}.}
+
+\item{dff_focal}{Optional focal group label passed to \code{\link[=analyze_dff]{analyze_dff()}}.}
+
+\item{dff_p_adjust}{Adjustment for primary DFF tests, passed to \ifelse{latex}{\code{stats::p.adjust()}}{\code{\link[stats:p.adjust]{stats::p.adjust()}}}.}
 
 \item{dff_method}{DFF estimator when \code{dff_group} is supplied (\code{"mml_lrt"},
 \code{"cml_lrt"}, \code{"raju_welch"}, \code{"mh"}, or \code{"logistic"}).}
@@ -68,7 +81,7 @@ include calibration uncertainty or guarantee coverage under misspecification.
 borderline count. A wholly unavailable count is \code{NA}, not zero. Cutoffs at
 or outside a person's attainable open Fair(M) range have no finite logit
 inverse. \code{PassCount} and \code{PassRatePct} remain descriptive, with denominator
-\code{PassAvailable}. See \code{\link[mfrmr:analyze_dff]{mfrmr::analyze_dff()}} for refit restrictions.
+\code{PassAvailable}. See \code{\link[=analyze_dff]{analyze_dff()}} for refit restrictions.
 }
 \examples{
 utils::data("mfrmr_example_core", package = "mfrmr")

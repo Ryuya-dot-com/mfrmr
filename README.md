@@ -39,6 +39,36 @@ plot(wf, type = "wright")
 
 <img src="man/figures/readme-wright.png" alt="Wright map placing 48 examinees, six raters, three rubric criteria, shared step offsets, and the Fair Average expected score scale on a common logit axis." width="100%" />
 
+## In development for 0.4.4
+
+For a group comparison, set `dff_min_obs = 10L` in the workflow to match
+the per-group rating threshold of `analyze_dff()`. The workflow default
+remains two. Inspect `summary(wf)$dff_screening` for each rater's status
+and membership in the multiplicity adjustment. See the
+[worked comparison](vignettes/mfrmr-workflow.Rmd#which-raters-entered-the-group-comparison).
+
+For a complete crossed G-study, use
+`facet_roles = c(Rater = "random", Criterion = "fixed")` to generalize
+over raters while retaining the same rubric. The
+[planning guide](vignettes/mfrmr-gtheory.Rmd#which-parts-of-the-assessment-will-change)
+shows how to specify weights and compare designs.
+
+Use `plot(wf, type = "facet_precision")` after measurement and G-study
+steps to view score variances alongside individual facet locations and
+their intervals. [Compare the same ratings under a testlet model](vignettes/mfrmr-gtheory.Rmd#which-variation-is-shared).
+Its within-person block variance describes dependence among ratings.
+
+Before fitting a testlet model, use `check_mfrm_testlet_design()` to see
+which ratings share a random effect within each person. The
+[task and rater example](vignettes/mfrmr-gtheory.Rmd#which-ratings-share-a-testlet)
+shows how the two single-stage groupings can pass the replication check
+while their two-stage hierarchy fails.
+
+The [essay scoring example](vignettes/mfrmr-rating-dependence.Rmd)
+shows how a shared rater impression can affect a panel comparison and
+individual cut-score decisions differently. After installation, run
+`vignette("mfrmr-rating-dependence", package = "mfrmr")` for the worked analysis.
+
 ## Documentation and citation
 
 - **[Get Started](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.html)** and **[Models, Estimators, and Standard Errors](https://ryuya-dot-com.github.io/mfrmr/articles/models-and-estimators.html)**: Data layout, `RSM` / `PCM` / `GMFRM` equations, `MML` / `CML` / `JML` / `JML_jeffreys` likelihoods, `FairM`, and standard error formulas.

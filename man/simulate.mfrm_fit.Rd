@@ -20,7 +20,7 @@
 \item{nsim}{Positive integer number of simulated datasets (default \code{1L}).}
 
 \item{seed}{Optional single integer random seed. When supplied,
-\code{.Random.seed} is restored on exit, matching \code{\link[stats]{simulate}}.}
+\code{.Random.seed} is restored on exit, matching \ifelse{latex}{\code{stats::simulate}}{\code{\link[stats]{simulate}}}.}
 
 \item{newdata}{Optional assignment \code{data.frame} containing the fitted
 person and base-facet columns (and optional weight column). Defaults to the

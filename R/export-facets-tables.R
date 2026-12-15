@@ -184,7 +184,7 @@
 #' @param interaction_facets Target and context for the local bias analysis,
 #'   as in [estimate_bias()]. By default each distinct non-person facet pair
 #'   is screened with the earlier facet in the fitted order as target.
-#' @param p_adjust Multiplicity adjustment from [stats::p.adjust()]. The
+#' @param p_adjust Multiplicity adjustment from \ifelse{latex}{\code{stats::p.adjust()}}{\code{\link[stats:p.adjust]{stats::p.adjust()}}}. The
 #'   default is Holm, applied separately to cells and to pairwise contrasts
 #'   within each facet pair.
 #' @param endpoint_adjustment Local endpoint correction for Tables 13 and 14.

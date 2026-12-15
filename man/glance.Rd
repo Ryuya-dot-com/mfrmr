@@ -18,7 +18,7 @@ glance(x, ...)
 \item{...}{Additional arguments (unused).}
 }
 \value{
-A single-row \code{\link[tibble:tibble]{tibble::tibble()}}. \code{model}
+A single-row \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}}. \code{model}
 is the API code and \code{model_label} gives the display name, including
 the facets carrying discrimination for a GMFRM.
 }

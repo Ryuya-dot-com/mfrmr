@@ -6,8 +6,11 @@ package use, see the [README](../../README.md), reference help, and vignettes.
 
 `user-data-replay-0.3.2.R` checks that representative synthetic rating data can
 be read, analyzed, and carried through a moved-folder workflow using an
-installed package. It checks data and result reproducibility; it is not a
-sampling study of parameter recovery, interval coverage, or model performance.
+installed package. The fixed-rubric example checks weighted composites,
+D-study workloads and DFF eligibility after moving and reopening a workflow
+with Japanese labels. Missing group labels leave the rubric scores intact.
+These checks address reproducibility. Sampling studies of recovery and
+coverage are described separately below.
 
 ## Item response models without raters
 

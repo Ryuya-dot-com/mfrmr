@@ -229,20 +229,28 @@ confint.mfrm_gtheory <- function(object, parm = NULL, level = 0.95, ...) {
 }
 mfrm_d_study.mfrm_gtheory <- function(x, design_grid = NULL, ...) {
   .mfrm_validate_gstudy(x)
-  if (x$method_code == "urgenova") .mfrm_d_study_henderson(x, design_grid, ...)
-  else .mfrm_d_study_moments(x, design_grid, ...)
+  if (x$method_code == "urgenova") {
+    d <- .mfrm_d_study_henderson(x, design_grid, ...)
+    return(.mfrm_fixed_counts(d, x))
+  }
+  d <- .mfrm_d_study_moments(x, design_grid, ...)
+  d$coefficients <- .mfrm_fixed_counts(d$coefficients, x)
+  d
 }
 print.mfrm_gtheory <- function(x, ...) {
   .mfrm_validate_gstudy(x)
+  if (!is.null(x$design$facet_roles)) cat(x$design$score_convention, "\n")
   if (x$method_code == "urgenova") .mfrm_gstudy_print_henderson(x, ...)
   else .mfrm_gstudy_print_moments(x, ...)
 }
 summary.mfrm_gtheory <- function(object, ...) {
   .mfrm_validate_gstudy(object)
   if (object$method_code == "urgenova") object <- .mfrm_refresh_gstudy(object)
-  list(variance_components = object$variance_components, components = object$components,
+  out <- list(variance_components = object$variance_components, components = object$components,
     component_diagnostics = object$component_diagnostics, univariate = object$univariate,
     g_study_summary = object$g_study_summary, d_study = object$d_study, method = object$method)
+  if (!is.null(object$design$facet_roles)) out$design <- object$design
+  out
 }
 plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ..., show_notes = FALSE) {
  .mfrm_validate_gstudy(x)

@@ -147,6 +147,116 @@ Intervals are pointwise (unadjusted for multiplicity). Full `CML` extraction und
 
 In ordinary `JML`, `mfrm_contrasts()` reports observed overlap and a joint-covariance Wald interval (or an explicit withholding status). Even when identified, short panels can exhibit undercoverage due to `JML` dispersion inflation: across `2,000` simulated samples of `60` examinees scored by two three-rater panels using all four five-category criteria with six shared essays, nominal 95% `JML` intervals covered the true `+0.70` logit panel gap in `1,808` `RSM` samples (`90.4%`) and `1,819` criterion-step `PCM` samples (`91.0%`).
 
+## Which raters entered the group comparison?
+
+Differential facet functioning (DFF) asks whether a particular rater scores
+one group more strictly than another. Decide the group comparison and the
+minimum exposure before looking at the tests. Here we keep just two of
+R01's group B examinees to illustrate the two software defaults. Neither
+default guarantees adequate precision.
+
+```{r}
+sheet <- load_mfrmr_data("example_bias")
+selected <- sheet$Rater == "R01" & sheet$Group == "B"
+keep_id <- unique(sheet$Person[selected])[1:2]
+sheet <- sheet[!selected | sheet$Person %in% keep_id, ]
+facets <- c("Rater", "Criterion")
+cal <- fit_mfrm(sheet, "Person", facets, "Score", method = "MML",
+                rating_min = 1, rating_max = 4)
+start <- mfrm_workflow(sheet, "Person", facets, "Score", fit = cal)
+direct <- analyze_dff(cal, "Rater", "Group", sheet, focal = "B")
+workflow <- step_mfrm_diagnose(start, dff_group = "Group", dff_focal = "B")
+direct$eligibility
+counts <- c("MinObs", "ElementsExcluded", "ElementsUnavailable",
+            "ElementsTested", "AdjustmentN")
+rbind(direct = summary(direct)$overview[counts],
+      workflow = summary(workflow)$dff_overview[counts])
+```
+
+R01 contributed eight group B ratings across four criteria. The workflow
+requires two ratings per group, so it tests R01. The direct call requires
+ten and excludes R01. The person counts use distinct IDs within each
+rater and group. Counting separate performances would require a performance ID.
+
+The support view keeps R01 visible. Group N counts distinct examinees in
+the group. Shared counts those scored by this rater and at least one other
+rater in the same group. The shaded columns count ratings at each score.
+Use `print(direct, type = "support")` for the full table.
+
+```{r dff-support, fig.width=8, fig.height=3.6, fig.alt="R01 has two group B examinees and eight ratings, below the minimum of ten."}
+subset(summary(direct)$support, Level == "R01")
+plot(direct, type = "support", palette = "viridis", base_size = 9)
+```
+
+For a large panel, set `per_page` to keep both groups for each rater
+together. Without paging the default plot displays at most 25 raters.
+Paging includes all levels unless you set `top_n`, which applies once
+before splitting. Select a page directly or save the result for editing.
+The numbers and colour scale on a page stay the same either way.
+
+```{r dff-pages}
+pages <- plot(direct, type = "support", per_page = 2)
+stopifnot(length(pages) == 2L,
+          identical(pages[[2]]$data,
+                    plot(direct, type = "support", per_page = 2, page = 2)$data))
+```
+
+Run `print(pages)` to view the first page and press Return to advance
+in an interactive R session. Use `ask = FALSE` in the plot call for
+continuous output. A PDF device receives all pages without prompting.
+For a workflow, `plot(workflow, type = "dff_support", per_page = 2,
+draw = FALSE)` returns the plots without drawing them. The contrast plot
+ranks eligible raters by absolute contrast. The adjustment still covers
+the original family of tests across all pages.
+
+To reproduce the direct call, keep the split-element MML likelihood-ratio
+test and Holm adjustment and set the workflow threshold to ten. The code
+below checks the entire test table, including standard errors and p-values.
+
+```{r}
+matched <- step_mfrm_diagnose(start, dff_group = "Group", dff_focal = "B",
+                              dff_min_obs = 10L)
+stopifnot(isTRUE(all.equal(as.data.frame(matched$diagnostics$dff),
+                           direct$table)))
+stopifnot(identical(summary(matched)$dff_support, summary(direct)$support))
+summary(matched)$dff_screening
+direct$table[c("Level", "Contrast", "SE", "pValue", "pAdj")]
+r3 <- subset(direct$table, Level == "R03")
+```
+
+**Example report.** We compared rater severity for group B relative to
+group A. Positive contrasts indicate greater severity for B. We required
+at least ten ratings per group, excluding R01 (two group B examinees,
+eight ratings). We tested the remaining `r summary(direct)$overview$ElementsTested`
+raters using split-element MML likelihood-ratio tests and applied Holm
+adjustment across the `r summary(direct)$overview$AdjustmentN` available tests.
+For R03 the estimated severity difference was `r sprintf("%.3f", r3$Contrast)`
+logits (model-based SE `r sprintf("%.3f", r3$SE)`, unadjusted
+*p* = `r sprintf("%.3f", r3$pValue)`, adjusted
+*p* = `r sprintf("%.3f", r3$pAdj)`). The estimate suggests less severity
+for group B. The uncertainty precludes a conclusion of equal treatment.
+
+### Eligibility and unavailable tests
+
+For a separate illustration, keep the two-rating workflow threshold and
+use the stratified Mantel-Haenszel (MH) mean-score test. Here R01 meets the
+threshold, but no score stratum contains both groups for R01. That test
+is unavailable and contributes no p-value to the adjustment. A tested
+rater with no flag has a different status.
+
+```{r}
+mh <- step_mfrm_diagnose(start, dff_group = "Group", dff_method = "mh")
+summary(mh)$dff_screening
+mh$diagnostics$dff[c("Level", "Contrast", "SE", "pValue", "pAdj")]
+```
+
+For the default severity direction, the MH contrast is a weighted mean
+of group A scores minus group B scores within usable strata, in **score
+points**. Positive values again indicate lower scores for group B. The
+MML severity difference above is measured in **logits**. The two magnitudes
+are on different scales. A nonsignificant test alone establishes neither
+equivalence nor fairness.
+
 ## Fixed-calibration scoring, rater omission, and additional ratings
 
 ### Sensitivity of examinee classifications to omitting one rater
@@ -182,6 +292,10 @@ paired$by_score[, c("RawSum", "WLE", "Changed", "Corrected", "Worsened",
 `ErrorReduction` subtracts the combined-plan classification error probability from the initial-plan error probability at each initial raw sum (`RawSum`); negative values indicate initial totals where adding the specified rater increases expected errors under conditional independence.
 
 ## Residual patterns, local dependence, and random-testlet models
+
+For a single rating sheet that connects these diagnostics to decisions,
+see `vignette("mfrmr-rating-dependence", package = "mfrmr")`. It follows
+30 double-scored and 30 singly scored essays through both models.
 
 ### Within-criterion score spread and simulated residual PCA
 

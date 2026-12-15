@@ -1,3 +1,65 @@
+# mfrmr 0.4.4
+
+Unreleased.
+
+- Page through DFF support, contrasts and facet precision plots with
+  `per_page`. Print the result to advance with Return on an interactive
+  graphics device, set `ask = FALSE` for continuous output, or request a
+  single `page`. Scales are shared across pages. A limited DFF plot
+  now shows how many levels are displayed.
+
+- Use `print(dff, type = "support")`, `summary(dff)$support` or
+  `plot(dff, type = "support")` to inspect distinct persons, overlap and
+  score frequencies in both groups, including excluded elements. The same
+  counts appear in `summary(wf)$dff_support` and `plot(wf, type = "dff_support")`.
+  These plots default to viridis. DFF tests are unchanged.
+
+- Testlet summaries now separate optimizer convergence, readiness for
+  inference and the availability of each variance interval. Use
+  `summary(fit)$variance_intervals` or `confint(fit, "variance")` to
+  distinguish fixed values, zero estimates and upper search limits.
+  Comparisons with additive MML include the testlet intervals and design.
+  `AtMinimum` flags stages that just meet a replication requirement.
+  These diagnostics leave the estimation and replication rules unchanged.
+
+- `mfrm_testlet_batch_fit()` validates integer scores before conversion.
+  A fractional score can no longer be silently truncated. Invalid later
+  columns retain their position and report `invalid_replicate_score`.
+  The first column still needs to be valid to set up the shared design.
+
+- `check_mfrm_testlet_design()` maps retained rows to within-person blocks
+  and counts pairs sharing each stage before estimation. Testlet summaries
+  and precision plots now report the observed group sizes. The replication
+  rules are unchanged. Failures give the observed counts for each stage.
+  Testlet weights must be numeric. Factor codes can no longer be
+  mistaken for observation weights.
+
+- `plot(wf, type = "facet_precision")` pairs observed-score G-study variances
+  with calibrated facet locations and their uncertainty. `plot()` on a
+  testlet fit pairs latent person and block variances with facet locations.
+  Both plots distinguish unavailable intervals and fixed parameters.
+
+- For complete crossed ratings, `mfrm_g_study()` accepts named
+  `facet_roles` and optional `fixed_weights`. D-study plans retain every
+  fixed level, vary only random facets and count the original rating rows.
+  Use `g_facet_roles` and `g_fixed_weights` in the workflow. Omitting the
+  new arguments preserves existing analyses.
+
+- `analyze_dff()` now records the number of ratings and distinct persons
+  by group for every calibrated level. Check `$eligibility` for exclusions
+  before testing and `InferenceReason` for unavailable tests. Workflow
+  reports include the same counts. `summary()` identifies the tests in
+  the adjustment and distinguishes missing shared strata from constant
+  scores in a Mantel-Haenszel screen. Set `dff_min_obs`, `dff_focal` and
+  `dff_p_adjust` to match a direct analysis. The defaults remain two
+  ratings per group in workflows and ten in direct analyses. When no
+  rater qualifies, workflows warn and retain the exclusions.
+
+- A new guide, `vignette("mfrmr-rating-dependence")`, follows 60 essays
+  through residual diagnostics, rater contrasts and individual decisions.
+  The reference manual now keeps long calls within the printed examples
+  and directs readers to help pages in the current package.
+
 # mfrmr 0.4.3
 
 Released December 13, 2026.

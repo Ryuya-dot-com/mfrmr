@@ -9,7 +9,8 @@ mfrm_g_study(
   data, scores = NULL, person = "Person", rater = "Rater", task = "Task",
   method = c("anova", "minque0", "urgenova"), missing = c("error", "omit"),
   facets = NULL, nesting = NULL, score = NULL, weights = NULL,
-  d_study_grid = NULL, truncate_negative = TRUE)
+  d_study_grid = NULL, truncate_negative = TRUE,
+  facet_roles = NULL, fixed_weights = NULL)
 }
 \arguments{
   \item{data}{A \code{data.frame} of observed ratings.}
@@ -20,10 +21,19 @@ mfrm_g_study(
   \item{method}{Variance-component estimator (\code{"anova"}, \code{"minque0"}, or \code{"urgenova"}).}
   \item{missing}{Missing-value policy (\code{"error"} or \code{"omit"}).}
   \item{facets}{Character vector of non-person facet column names.}
+  \item{facet_roles}{Optional character vector naming each non-person facet
+  column exactly once with \code{"random"} or \code{"fixed"}. Use the column
+  names in the data, including when \code{facets} has display labels.
+  By default all declared facets are random. The person is the object of
+  measurement. A fixed facet retains the observed levels in every plan.}
+  \item{fixed_weights}{Optional list named by fixed facet column. Each entry
+  is a nonnegative numeric vector summing to one, named by all observed
+  levels. Omitted facets receive equal weights. Weights multiply across
+  fixed facets. Use \code{weights} separately for score columns.}
   \item{nesting}{Optional named character vector \code{c(Child = "Parent")} declaring nested facets.}
   \item{score}{Alias for \code{scores} in univariate designs.}
   \item{weights}{Optional composite weights matching \code{scores} (accepted across \code{"anova"}, \code{"minque0"}, and \code{"urgenova"}, and never overriding the selected \code{method}). Weights are used as supplied: \code{c(1, 1)} forms a sum, while \code{c(.5, .5)} forms an average. For multi-score \code{"anova"} or \code{"minque0"}, name every score in the vector or matrix rows (e.g., \code{c(Content = 0.6, Organization = 0.4)}); for \code{"urgenova"}, weights must be nonnegative with positive sum. Composite weights can also be supplied or overridden in \code{\link{mfrm_d_study}}.}
-  \item{d_study_grid}{Optional candidate D-Study design grid \code{data.frame} (or named list), accepting either singular facet names (\code{Rater}, \code{Criterion}), plural names (\code{Raters}, \code{Tasks}, \code{Criteria}), or \code{n_<facet>} with positive integer counts. Nested-facet counts are per parent level.}
+  \item{d_study_grid}{Optional candidate D-Study design grid \code{data.frame} (or named list), accepting either singular facet names (\code{Rater}, \code{Criterion}), plural names (\code{Raters}, \code{Tasks}, \code{Criteria}), or \code{n_<facet>} with positive integer counts. Supply counts for random facets only. Nested-facet counts are per parent level.}
   \item{truncate_negative}{Logical; whether to clamp negative variance estimates at zero.}
 }
 \value{
@@ -43,6 +53,33 @@ Henderson's composite table additionally includes interval status.
 
 }
 \details{
+\strong{Fixed facets.} Supply a complete crossed table with one row per
+person and combination of all observed facet levels. Missing identifiers,
+missing scores, repeated cells and nesting are unsupported with fixed
+facets, even with \code{missing = "omit"}. At least one random facet must
+remain. With all facets fixed and no replicate observations, independent
+repeat error cannot be identified by this procedure.
+
+Each score is averaged over the specified fixed levels within each
+person-by-random-facet cell before fitting the selected estimator.
+This preserves covariance contributions to the weighted score. For
+example, with common fixed tasks, a person's stable pattern across those
+tasks contributes to universe score variance. Rater-by-task variation
+still contributes to error when drawing new raters. The analysis does
+not estimate separate fixed-level effects or their covariance matrices.
+For separate covariance matrices, supply the levels as score columns
+and use \code{weights}. ANOVA and MINQUE(0) allow one or two remaining
+random facets. Henderson allows up to four.
+
+For mixed roles, \code{design$facet_roles}, \code{design$fixed_weights}
+and \code{design$source_rows} retain the specification and original row
+count. \code{data} and \code{n_obs} refer to weighted cells. The D-study
+varies only the random counts and reports the number of original rows
+per person, including all fixed levels. Refit from the original rows to
+change the roles or level weights. These choices concern observed scores
+and do not change the Rasch calibration or set anchors.
+
+
 Henderson Method 1 solves the expected mean-product equations for the declared
 crossed or nested random-effects design. A rank-deficient coefficient matrix is
 rejected: the data cannot distinguish the requested variance components.
@@ -92,4 +129,11 @@ ratings <- load_mfrmr_data("example_core")
 gt <- mfrm_g_study(ratings, scores = "Score", person = "Person",
                    facets = c("Rater", "Criterion"), method = "urgenova")
 mfrm_d_study(gt)
+
+# Keep these four criteria in every assessment and sample new raters.
+rubric <- mfrm_g_study(ratings, score = "Score", facets = c("Rater", "Criterion"),
+  facet_roles = c(Rater = "random", Criterion = "fixed"),
+  fixed_weights = list(Criterion = c(Content = .4, Organization = .3,
+                                    Language = .2, Accuracy = .1)))
+summary(mfrm_d_study(rubric, data.frame(Rater = 1:3)))
 }

@@ -230,6 +230,18 @@ test_that("2-stage hierarchical testlet RSM/PCM and mfrm_testlet_batch_fit recov
     verify_quadrature = FALSE
   )
   expect_true(fit_2s_rsm$readiness$ready)
+  observed <- check_mfrm_testlet_design(grid, testlet = c("Task", "Rater"),
+    facets = c("Task", "Rater", "Criterion"))
+  expect_identical(observed$stages, summary(fit_2s_rsm)$block_design)
+  expect_true(all(observed$stages$DeepestPairs > 0))
+  two <- plot(fit_2s_rsm, facet = "Rater")$data
+  expect_equal(two$Blocks[2:3], observed$stages$Blocks)
+  expect_equal(two$RepeatedBlocks[2:3], observed$stages$RepeatedBlocks)
+  expect_identical(two$Status[1:3], summary(fit_2s_rsm)$variance_intervals$Status)
+  expect_identical(summary(fit_1s_rsm)$variance_intervals$Fixed, c(FALSE, FALSE, TRUE))
+  expect_equal(two$Term[2:3], c("Within person / Task", "Within person / Task:Rater"))
+  expect_equal(two$Estimate[2:3], unname(fit_2s_rsm$testlet_variance))
+  expect_equal(plot(fit_1s_rsm)$data$Status[3], "Fixed by constraint")
   expect_gt(fit_2s_rsm$testlet_variance[["Task"]], 0.20)
   expect_gt(fit_2s_rsm$testlet_variance[["Task:Rater"]], 0.30)
   expect_gt(as.numeric(logLik(fit_2s_rsm)) - as.numeric(logLik(fit_1s_rsm)), 15)

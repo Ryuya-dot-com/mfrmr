@@ -28,7 +28,7 @@
 #'   G-Study tables include `conf.low`, `conf.high`, and `interval_status`;
 #'   see [mfrm_g_study()] for the approximation and reporting guard.
 #' @param ... Additional arguments (unused).
-#' @return A [tibble::tibble()].
+#' @return A \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}}.
 #' @examples
 #' # Saved JML calibration of example_core; see fit_mfrm() for estimation.
 #' saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
@@ -52,7 +52,7 @@ generics::tidy
 #'
 #' @param x A `tidymfrm` or `mfrm_fit` object.
 #' @param ... Additional arguments (unused).
-#' @return A single-row [tibble::tibble()]. `model` is the API code and
+#' @return A single-row \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}}. `model` is the API code and
 #'   `model_label` is the display name, including GMFRM discrimination facets.
 #' @examples
 #' # Saved JML calibration of example_core; see fit_mfrm() for estimation.
@@ -74,7 +74,7 @@ generics::glance
 #'
 #' @param x A `tidymfrm` object.
 #' @param ... Additional arguments (unused).
-#' @return A [tibble::tibble()] of observation-level expectations and residuals. `.row_id` indexes workflow input and `.calibration_row` indexes calibration input (NA if unavailable).
+#' @return A \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}} of observation-level expectations and residuals. `.row_id` indexes workflow input and `.calibration_row` indexes calibration input (NA if unavailable).
 #' @examples
 #' # Saved JML calibration of example_core; see fit_mfrm() for estimation.
 #' saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))

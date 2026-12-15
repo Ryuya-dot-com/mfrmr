@@ -23,6 +23,11 @@
   qr.Q(qr(stats::contr.sum(K)))
 }
 
+# Validate before integer conversion, including in each batch column.
+.testlet_valid_scores <- function(y) {
+  all(is.finite(y) & abs(y) <= .Machine$integer.max & abs(y - round(y)) <= 1e-8)
+}
+
 .testlet_prepare_data <- function(data,
                                   person = "Person",
                                   testlet = NULL,
@@ -36,7 +41,8 @@
                                   weight = NULL,
                                   missing = c("omit", "fail"),
                                   on_unmatched_anchor = c("error", "warn"),
-                                  repeated_ratings = c("review", "independent")) {
+                                  repeated_ratings = c("review", "independent"),
+                                  design_only = FALSE) {
   model <- match.arg(model)
   missing <- match.arg(missing)
   on_unmatched_anchor <- match.arg(on_unmatched_anchor)
@@ -88,6 +94,8 @@
   if (is.factor(df[[score]]) || any(!is.na(df[[score]]) & is.na(raw_y))) {
     stop("`score` must contain numeric integer category values.", call. = FALSE)
   }
+  if (!is.null(weight) && (!is.numeric(df[[weight]]) || !is.null(dim(df[[weight]]))))
+    stop("`weight` must name a numeric vector.", call. = FALSE)
   w_vec <- if (is.null(weight)) rep(1.0, nrow(df)) else as.double(df[[weight]])
   if (any(!is.na(w_vec) & (!is.finite(w_vec) | w_vec < 0))) {
     stop("`weight` values must be finite and nonnegative.", call. = FALSE)
@@ -108,8 +116,9 @@
     keep <- rep(TRUE, nrow(df))
     retained_full <- full_df
   }
-  if (nrow(df) < 4L) stop("At least 4 complete rating rows are required.", call. = FALSE)
-  if (any(abs(raw_y - round(raw_y)) > 1e-8)) {
+  if (design_only && !nrow(df)) stop("No complete rating rows with positive weight.", call. = FALSE)
+  if (!design_only && nrow(df) < 4L) stop("At least 4 complete rating rows are required.", call. = FALSE)
+  if (!.testlet_valid_scores(raw_y)) {
     stop("`score` must contain integer-valued rubric scores.", call. = FALSE)
   }
   y_int <- as.integer(round(raw_y))
@@ -128,6 +137,13 @@
     )
   }
   nonunit_weights <- !is.null(weight) && any(abs(w_vec - 1.0) > 1e-12)
+
+  if (design_only) {
+    persons <- sort(unique(df[[person]]), method = "radix")
+    blocks <- .testlet_blocks(df, testlet, match(df[[person]], persons))
+    return(.testlet_design_result(blocks, kept_idx, which(!keep), df[[person]],
+                                  duplicate_rows, nonunit_weights))
+  }
 
   r_min <- if (is.null(rating_min)) min(y_int) else as.integer(.mfrm_validate_rating_bound(rating_min, "rating_min"))
   r_max <- if (is.null(rating_max)) max(y_int) else as.integer(.mfrm_validate_rating_bound(rating_max, "rating_max"))
@@ -249,59 +265,14 @@
   design_off <- as.double(row_fixed_off[first_rows])
   design_sg0 <- as.integer(row_sg0[first_rows])
 
-  # Build hierarchical CSR pointers: Person -> Level-1 Testlet -> Level-2 Sub-Testlet -> Entries
+  # Share the exact block membership, including row order, with the design check.
   has_t2 <- length(testlet) == 2L
   p_idx <- match(df[[person]], persons)
-  rows_by_p <- split(seq_len(nrow(df)), p_idx)
-
-  p_t1_counts <- integer(length(persons))
-  t1_t2_counts <- list()
-  sub_blocks <- list()
-  sub_row_indices <- list()
-
-  n_multi_t1_persons <- 0L
-  n_rep_t1 <- 0L
-  n_multi_t2_blocks <- 0L
-  n_rep_t2 <- 0L
-
-  for (pi in seq_along(persons)) {
-    pr <- rows_by_p[[pi]]
-    t1_vals <- df[[testlet[1L]]][pr]
-    u_t1 <- unique(t1_vals)
-    p_t1_counts[pi] <- length(u_t1)
-    if (length(u_t1) >= 2L) n_multi_t1_persons <- n_multi_t1_persons + 1L
-
-    for (t1_v in u_t1) {
-      tr <- pr[t1_vals == t1_v]
-      if (length(tr) >= 2L) n_rep_t1 <- n_rep_t1 + 1L
-      if (has_t2) {
-        t2_vals <- df[[testlet[2L]]][tr]
-        u_t2 <- unique(t2_vals)
-        t1_t2_counts[[length(t1_t2_counts) + 1L]] <- length(u_t2)
-        if (length(u_t2) >= 2L) n_multi_t2_blocks <- n_multi_t2_blocks + 1L
-        for (t2_v in u_t2) {
-          br <- tr[t2_vals == t2_v]
-          if (length(br) >= 2L) n_rep_t2 <- n_rep_t2 + 1L
-          sub_row_indices[[length(sub_row_indices) + 1L]] <- br
-        }
-      } else {
-        t1_t2_counts[[length(t1_t2_counts) + 1L]] <- 1L
-        sub_row_indices[[length(sub_row_indices) + 1L]] <- tr
-      }
-    }
-  }
-
-  if (n_multi_t1_persons < 2L || n_rep_t1 < 2L) {
-    stop("Testlet estimation requires multiple '", testlet[1L],
-         "' blocks per person and repeated within-block ratings in at least 2 persons.", call. = FALSE)
-  }
-  if (has_t2 && (n_multi_t2_blocks < 2L || n_rep_t2 < 2L)) {
-    stop("2-stage testlet estimation requires multiple '", testlet[2L],
-         "' sub-blocks within '", testlet[1L], "' and repeated ratings within sub-blocks.", call. = FALSE)
-  }
-
-  person_t1_ptr <- c(0L, cumsum(as.integer(p_t1_counts)))
-  t1_t2_ptr <- c(0L, cumsum(unlist(t1_t2_counts, use.names = FALSE)))
+  blocks <- .testlet_blocks(df, testlet, p_idx)
+  if (length(blocks$problems)) stop(paste(blocks$problems, collapse = " "), call. = FALSE)
+  sub_row_indices <- blocks$entries
+  person_t1_ptr <- blocks$person_ptr
+  t1_t2_ptr <- blocks$block_ptr
 
   # Pack entries for a vector y0_vec (extracted into helper so batch fits can swap y0 in O(N)!)
   pack_entries <- function(y0_vec) {
@@ -465,6 +436,7 @@
     w_vec = w_vec,
     y0 = y0,
     has_t2 = has_t2,
+    block_design = blocks$stages,
     person_t1_ptr = person_t1_ptr,
     t1_t2_ptr = t1_t2_ptr,
     sub_row_indices = sub_row_indices,
@@ -596,13 +568,12 @@
     }
   }
 
-  var_max <- 16.0
   loc_max <- 20.0
   lower_all <- rep(-loc_max, lay$n_par)
   upper_all <- rep( loc_max, lay$n_par)
   var_indices <- c(lay$idx_v1, lay$idx_v2, lay$idx_vth)
   lower_all[var_indices] <- 0.0
-  upper_all[var_indices] <- var_max
+  upper_all[var_indices] <- .testlet_variance_cap
 
   run_stage <- function(start_par, f_mu = fix_mu, f_v1 = fix_v1, f_v2 = fix_v2, f_vp = fix_vp) {
     fixed_idx <- integer(0)
@@ -828,9 +799,9 @@
     if (vp_bound) max(0.0, ev_use$gradient_free[lay$idx_vth]) else 0.0
   )
   hit_upper <- any(abs(par[c(lay$idx_beta, lay$idx_psi, lay$idx_mu)]) >= loc_max - 1e-5) ||
-    (is.null(fix_v1) && par[lay$idx_v1] >= var_max - 1e-5) ||
-    (prep$has_t2 && is.null(fix_v2) && par[lay$idx_v2] >= var_max - 1e-5) ||
-    (is.null(fix_vp) && par[lay$idx_vth] >= var_max - 1e-5)
+    (is.null(fix_v1) && .testlet_at_cap(par[lay$idx_v1])) ||
+    (prep$has_t2 && is.null(fix_v2) && .testlet_at_cap(par[lay$idx_v2])) ||
+    (is.null(fix_vp) && .testlet_at_cap(par[lay$idx_vth]))
 
   # Accept tiny L-BFGS-B line-search status codes (e.g. 51/52) when projected gradient is strictly small
   conv_ok <- (best$convergence == 0L || proj_grad < 1e-4) && !hit_upper && proj_grad < 5e-4
@@ -1083,6 +1054,7 @@
       method = "MML_testlet",
       step_facet = prep$step_facet,
       testlet = prep$testlet_cols,
+      block_design = prep$block_design,
       converged = sol$checks$ConvergenceCode == 0L || sol$checks$MaxProjectedGradient < 1e-4,
       iterations = sol$checks$Iterations,
       loglik = ll_val,
@@ -1284,6 +1256,7 @@
 #'
 #' @param data Data frame of ordinal ratings.
 #' @param person Column name of examinee identifiers (default `"Person"`).
+#' @seealso [check_mfrm_testlet_design()] for the observed replication at each stage.
 #' @param testlet Character vector of length 1 (single block within person, e.g.
 #'   `"Rater"` for within-performance halo or `"Task"` for essay dependence) or
 #'   length 2 (nested two-stage hierarchy within person, e.g. `c("Task", "Rater")`).
@@ -1315,7 +1288,10 @@
 #' @param repeated_ratings `"review"` (default) flags duplicate rating cells
 #'   across `(person, testlet, facets)` for review; `"independent"` declares them
 #'   independent repeat occasions.
-#' @return An S3 object of class `"mfrm_testlet"`.
+#' @return An S3 object of class `"mfrm_testlet"`. The summary distinguishes
+#'   `Converged` from `InferenceReady` and reports `variance_intervals` for
+#'   the requested confidence level and standard errors. See `readiness` for
+#'   fit-level review reasons and `block_design` for observed replication.
 #' @export
 fit_mfrm_testlet <- function(data,
                              person = "Person",
@@ -1413,12 +1389,13 @@ mfrm_testlet_batch_fit <- function(data,
                                    repeated_ratings = c("review", "independent")) {
   on_unmatched_anchor <- match.arg(on_unmatched_anchor)
   repeated_ratings <- match.arg(repeated_ratings)
-  if (!is.matrix(score_matrix) || nrow(score_matrix) != nrow(data) || ncol(score_matrix) < 1L) {
+  if (!is.matrix(score_matrix) || !is.numeric(score_matrix) ||
+      nrow(score_matrix) != nrow(data) || ncol(score_matrix) < 1L) {
     stop("`score_matrix` must be an integer/numeric matrix with `nrow(data)` rows and >= 1 column.",
          call. = FALSE)
   }
   d0 <- as.data.frame(data, stringsAsFactors = FALSE)
-  d0[[score]] <- as.integer(score_matrix[, 1L])
+  d0[[score]] <- score_matrix[, 1L]
   prep_base <- .testlet_prepare_data(
     data = d0, person = person, testlet = testlet, facets = facets,
     score = score, model = model, step_facet = step_facet,
@@ -1434,15 +1411,17 @@ mfrm_testlet_batch_fit <- function(data,
 
   for (b in seq_len(n_rep)) {
     t0 <- proc.time()[[3L]]
-    yb <- as.integer(score_matrix[prep_base$kept_rows, b])
-    if (anyNA(yb) || any(yb < prep_base$rating_min | yb > prep_base$rating_max)) {
+    yb <- score_matrix[prep_base$kept_rows, b]
+    if (!.testlet_valid_scores(yb) ||
+        any(round(yb) < prep_base$rating_min | round(yb) > prep_base$rating_max)) {
       fits[[b]] <- structure(
         list(converged = FALSE, error = "Invalid or out-of-range replicate score.",
-             readiness = list(ready = FALSE, status = "review_required", reason_codes = "solver_error")),
+             readiness = list(ready = FALSE, status = "review_required", reason_codes = "invalid_replicate_score")),
         class = "mfrm_testlet"
       )
       next
     }
+    yb <- as.integer(round(yb))
     prep_b <- prep_base
     prep_b$y0 <- yb - prep_base$rating_min
     prep_b$retained_data[[score]] <- yb
@@ -1657,6 +1636,27 @@ mfrm_testlet_batch_fit <- function(data,
   ), class = c("mfrm_contrasts", "list"))
 }
 
+# Match the optimizer's search limit, including when displaying a saved fit.
+.testlet_variance_cap <- 16
+.testlet_at_cap <- function(x) x >= .testlet_variance_cap - 1e-5
+
+.testlet_variance_intervals <- function(fit, level, se_type) {
+  ci <- confint.mfrm_testlet(fit, "variance", level = level, se_type = se_type)
+  ci[ci$Component != "PopulationMean", , drop = FALSE]
+}
+
+.testlet_print_intervals <- function(ci, digits = 3L) {
+  cat(sprintf("%g%% %s intervals for variances (logits^2)\n",
+              100 * ci$ConfidenceLevel[1L], ci$SEType[1L]))
+  cols <- c("Component", "Estimate", "SE", "Lower", "Upper", "Status")
+  print(.testlet_round_df(ci[cols], digits), row.names = FALSE)
+}
+
+.testlet_print_review <- function(readiness) {
+  if (length(readiness$reason_codes))
+    cat("Review:", paste(readiness$reason_codes, collapse = ", "), "\n")
+}
+
 .testlet_round_df <- function(df, digits = 3L) {
   if (!is.data.frame(df) || !nrow(df)) return(df)
   num_c <- vapply(df, is.numeric, logical(1))
@@ -1677,10 +1677,14 @@ print.mfrm_testlet <- function(x, digits = 3L, ...) {
               x$n_obs, x$n_person, x$rating_max - x$rating_min + 1L,
               x$rating_min, x$rating_max,
               paste(stats::na.omit(x$quadrature), collapse = ", ")))
-  cat(sprintf("  Fit : MML logLik = %.*f | AIC = %.*f | BIC = %.*f | EAP rel = %.*f | Ready = %s\n",
+  cat(sprintf("  Fit : MML logLik = %.*f | AIC = %.*f | BIC = %.*f | EAP rel = %.*f | Converged = %s | Ready = %s\n",
               digits, x$loglik, digits, x$aic, digits, x$bic,
-              digits, x$eap_reliability %||% NA_real_, x$readiness$ready))
-  print(.testlet_round_df(x$variance_components, digits = digits), row.names = FALSE)
+              digits, x$eap_reliability %||% NA_real_, x$converged, x$readiness$ready))
+  .testlet_print_review(x$readiness)
+  .testlet_print_minimum(.testlet_stages(x))
+  tab <- x$variance_components
+  tab$Status <- confint.mfrm_testlet(x, "variance")$Status
+  print(.testlet_round_df(tab, digits = digits), row.names = FALSE)
   invisible(x)
 }
 
@@ -1693,6 +1697,11 @@ summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "san
   if (!missing(level) && !missing(conf.level) && !isTRUE(level == conf.level))
     stop("Choose the same value for level and conf.level.", call. = FALSE)
   se_type <- match.arg(se_type)
+  if (!is.null(object$error)) {
+    return(structure(list(overview = data.frame(Converged = FALSE, InferenceReady = FALSE),
+                          error = object$error, readiness = object$readiness),
+                     class = "summary.mfrm_testlet"))
+  }
   out <- structure(
     list(
       overview = data.frame(
@@ -1705,13 +1714,17 @@ summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "san
         AIC = object$aic,
         BIC = object$bic,
         EAPReliability = object$eap_reliability,
+        Converged = object$converged,
         InferenceReady = object$readiness$ready,
         stringsAsFactors = FALSE
       ),
+      block_design = .testlet_stages(object),
       variance_components = object$variance_components,
       facets = confint.mfrm_testlet(object, parm = "facets", level = conf.level, se_type = se_type),
       steps = object$steps,
-      checks = object$checks
+      checks = object$checks,
+      readiness = object$readiness,
+      variance_intervals = .testlet_variance_intervals(object, conf.level, se_type)
     ),
     class = "summary.mfrm_testlet"
   )
@@ -1725,8 +1738,23 @@ summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "san
 #' @export
 print.summary.mfrm_testlet <- function(x, digits = 3L, ...) {
   print(.testlet_round_df(x$overview, digits = digits), row.names = FALSE)
+  .testlet_print_review(x$readiness)
+  if (!is.null(x$error)) {
+    cat(x$error, "\n")
+    return(invisible(x))
+  }
+  if (!is.null(x$block_design)) {
+    cat("\nWithin-person blocks by stage:\n")
+    print(x$block_design, row.names = FALSE)
+    .testlet_print_minimum(x$block_design)
+  }
   cat("\nVariance components:\n")
-  print(.testlet_round_df(x$variance_components, digits = digits), row.names = FALSE)
+  if (is.null(x$variance_intervals)) {
+    print(.testlet_round_df(x$variance_components, digits = digits), row.names = FALSE)
+  } else {
+    cat(sprintf("Population mean: %.*f logits\n", digits, x$variance_components$Estimate[1L]))
+    .testlet_print_intervals(x$variance_intervals, digits)
+  }
   if (nrow(x$facets) > 0L) {
     cat("\nFixed facets:\n")
     print(.testlet_round_df(x$facets, digits = digits), row.names = FALSE)
@@ -1775,6 +1803,7 @@ vcov.mfrm_testlet <- function(object, facet = NULL, se_type = c("model", "sandwi
 confint.mfrm_testlet <- function(object, parm = c("facets", "variance", "steps"),
                                  level = 0.95, se_type = c("model", "sandwich"), ...) {
   rlang::check_dots_empty()
+  if (!is.null(object$error)) stop(object$error, call. = FALSE)
   parm <- match.arg(parm)
   .mfrm_validate_interval_level(level)
   se_type <- match.arg(se_type)
@@ -1791,11 +1820,27 @@ confint.mfrm_testlet <- function(object, parm = c("facets", "variance", "steps")
   if (parm == "variance") {
     tb <- object$variance_components
     se <- if (se_type == "sandwich") tb$SandwichSE else tb$ModelSE
-    lo <- ifelse(tb$Component == "PopulationMean", tb$Estimate - z * se, pmax(0, tb$Estimate - z * se))
+    fields <- c("fixed_population_mean", "fixed_person_variance",
+                "fixed_testlet1_variance", "fixed_testlet2_variance")
+    fixed <- vapply(fields[seq_len(nrow(tb))], function(k) isTRUE(object$fixed_spec[[k]]),
+                    logical(1), USE.NAMES = FALSE)
+    variance <- tb$Component != "PopulationMean"
+    upper <- variance & !fixed & is.finite(tb$Estimate) & .testlet_at_cap(tb$Estimate)
+    lo <- tb$Estimate - z * se
+    lo[variance] <- pmax(0, lo[variance])
+    hi <- tb$Estimate + z * se
+    status <- ifelse(is.finite(lo) & is.finite(hi), "Estimated", "Interval unavailable")
+    if (!isTRUE(object$readiness$ready)) status[] <- "Inference withheld"
+    status[tb$AtBoundary] <- "Variance boundary"
+    status[upper] <- "Search upper bound"
+    status[fixed] <- "Fixed by constraint"
+    available <- status == "Estimated"
+    se[!available] <- lo[!available] <- hi[!available] <- NA_real_
     return(data.frame(
       Component = tb$Component, Estimate = tb$Estimate, SE = se,
-      Lower = lo, Upper = tb$Estimate + z * se,
+      Lower = lo, Upper = hi,
       AtBoundary = tb$AtBoundary, ConfidenceLevel = level, SEType = se_type,
+      Fixed = fixed, AtUpperBound = upper, Interval = available, Status = status,
       stringsAsFactors = FALSE
     ))
   }

@@ -1,0 +1,272 @@
+---
+title: "When Ratings on the Same Essay Move Together"
+description: "Compare residual patterns, rater severity intervals and individual decisions on one partially double-scored set of essays."
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{When Ratings on the Same Essay Move Together}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6.7, fig.height = 3.3)
+library(mfrmr)
+```
+
+Suppose a judge's impression of an essay affects all four criterion scores.
+Would allowing for that shared impression change the estimated difference
+between two rater panels? Would it change which writers reach a cut score?
+In this example the panel decision stays the same and five writers cross
+the cut. We can trace both outcomes to the same 360 ratings.
+
+## A partially double-scored assessment
+
+Each of 60 writers submitted one essay on the same prompt. Four raters
+used criteria A to D, each scored from 0 to 3. Thirty essays received two
+ratings per criterion and thirty received one. The data are synthetic.
+For each writer and rater combination we added a shared normal effect
+with SD 0.65 logit to a rating scale model with step parameters −1, 0 and 1.
+That effect is known here only because we generated the data.
+
+<details>
+<summary>Generate the rating sheet in R</summary>
+
+```{r sheet}
+library(mfrmr)
+set.seed(910001, kind = "Mersenne-Twister", normal.kind = "Inversion")
+theta <- rnorm(60)
+block <- matrix(rnorm(60 * 4), nrow = 60, byrow = TRUE)
+# Reserve the draws for a second ability in the original paired simulation.
+invisible(rnorm(60))
+grid <- expand.grid(k = 1:4, j = 1:4, i = 1:60)
+u <- runif(nrow(grid))
+pair <- combn(4, 2)[, rep(1:6, 10)]
+slot <- rep(1:2, each = 6, length.out = 30)
+solo <- pair[cbind(c(rep(1L, 30), slot), 1:60)]
+keep <- with(grid, ifelse(i <= 30, j == pair[1, i] | j == pair[2, i], j == solo[i]))
+eta <- with(grid, theta[i] - c(-.6, -.2, .2, .6)[j] - c(-.3, -.1, .1, .3)[k] +
+            .65 * block[cbind(i, j)])
+w <- exp(outer(eta, 0:3) + matrix(c(0, 1, 1, 0), nrow(grid), 4, byrow = TRUE))
+cum <- t(apply(w / rowSums(w), 1, cumsum))
+sheet <- with(grid, data.frame(Person = paste0("p", i), Essay = paste0("E", i),
+                              Rater = paste0("r", j), Criterion = LETTERS[k],
+                              Score = rowSums(u >= cum[, 1:3])))
+sheet <- sheet[keep, ]
+```
+
+</details>
+
+Before fitting either model, we choose the mean severity of raters 3 and 4
+minus the mean of raters 1 and 2. A positive value indicates stricter
+scoring by the second pair. We use an illustrative tolerance of ±0.30 logit
+for that contrast and a separate cut of 0 logits for a writer's ability.
+A score at the cut enters the upper category. In an operational study,
+justify both choices from the intended decisions.
+
+```{r design}
+contrast <- list(panel = c(r1 = -.5, r2 = -.5, r3 = .5, r4 = .5))
+tolerance <- .30
+cut <- c(pass = 0)
+work <- unique(sheet[c("Person", "Essay", "Rater")])
+judges <- rowSums(table(work$Essay, work$Rater) > 0)
+table(judges)
+stopifnot(nrow(sheet) == 360, sum(judges == 2) == 30, sum(judges == 1) == 30,
+          !anyDuplicated(sheet[c("Person", "Essay", "Rater", "Criterion")]))
+```
+
+## Which ratings can be paired?
+
+Fit the additive model once. For each pair of criteria, compare Pearson
+residuals for the same rater with residuals for different raters on the
+same essay. Both raters must have scored both criteria. Specify the
+performance ID with `unit` when a person submits more than one response.
+Other basic facets, such as a task included in the model, also enter the
+matching keys.
+
+```{r residuals}
+facets <- c("Rater", "Criterion")
+base <- fit_mfrm(sheet, "Person", facets, "Score", method = "MML",
+                 rating_min = 0, rating_max = 3)
+diag_fit <- diagnose_mfrm(base, rater_facet = "Rater",
+                          criterion_facet = "Criterion", unit = "Essay",
+                          residual_pca = "facet")
+patterns <- summary(diag_fit)$rating_patterns
+pairs <- patterns$residual_pairs
+knitr::kable(pairs[c("CriterionA", "CriterionB", "MatchedUnits", "SameRater",
+                     "OtherRater", "Gap")], digits = 3)
+patterns$residual_gap
+```
+
+All six criterion pairs are usable. Each draws on the same 30 essays.
+For each pair, those essays contribute 60 same-rater combinations and
+60 ordered cross-rater combinations. The mean gap is
+`r sprintf("%.3f", patterns$residual_gap$Gap)`. The largest gap, for B and C,
+is driven in part by a negative cross-rater correlation. A and C even
+have a negative gap. Inspect the two component correlations before
+interpreting the average.
+
+```{r single}
+single <- sheet[sheet$Essay %in% names(judges)[judges == 1], ]
+single_panel <- table(single$Essay, single$Rater)
+sum(rowSums(single_panel > 0) >= 2)
+```
+
+The 30 singly scored essays provide no cross-rater pairs. Their gap is
+undefined. They still inform the calibration and the comparison of
+individual scores below.
+
+### What does residual PCA add?
+
+```{r pca}
+pc <- diag_fit$residual_pca_by_facet$Criterion$pca
+pc$values[1]
+round(pc$contribution[, 1], 1)
+```
+
+The first eigenvalue is `r sprintf("%.3f", pc$values[1])`. Criterion PCA
+summarizes associations after aggregating residuals by person and criterion.
+It uses the singly scored essays too. It does not retain the within-essay
+distinction between same and different raters. Neither diagnostic identifies
+a cause. Review the task, scoring records and rubric before attributing
+a pattern to halo, score copying or another ability. To obtain a reference
+distribution, request `pca_reps` and `pca_seed` in the same diagnostic call
+and inspect the attempted, ready and usable counts.
+
+## How much does the rater contrast change?
+
+A testlet here is the set of four scores assigned by one rater to one
+writer's essay. The second model adds a random effect within each writer
+for that set. Rater severity remains a common parameter across writers.
+This is separate from choosing random facets for an observed-score G-study.
+With several essays per writer, define the blocks from the actual
+assignment. Matching by essay for the residual check does not set the
+testlet structure.
+
+```{r compare}
+block_fit <- fit_mfrm_testlet(sheet, "Person", "Rater", facets, "Score",
+                              rating_min = 0, rating_max = 3)
+comparison <- compare_mfrm(base, block_fit, cut_scores = cut,
+                           facet_contrasts = contrast, tolerance = tolerance,
+                           se_type = "model", conf.level = .95)
+comparison$table[c("Model", "N", "Converged", "Ready")]
+comparison$block_design
+comparison$variance_intervals[c("Component", "Estimate", "Lower", "Upper", "Status")]
+ct <- comparison$contrasts
+panel <- data.frame(
+  Model = c("Additive", "Testlet"),
+  Estimate = c(ct$FirstEstimate, ct$SecondEstimate),
+  SE = c(ct$FirstSE, ct$SecondSE),
+  Lower = c(ct$FirstLower, ct$SecondLower),
+  Upper = c(ct$FirstUpper, ct$SecondUpper),
+  Decision = c(ct$FirstDecision, ct$SecondDecision)
+)
+knitr::kable(panel, digits = 3)
+```
+
+Both models use the same rows, unit weights, categories, step structure,
+facet directions and centering, with a common specification for the
+population mean and variance. The estimated block variance is
+`r sprintf("%.3f", unname(block_fit$testlet_variance[1]))` logit².
+The panel difference shifts by only `r sprintf("%.3f", ct$Change)` logit.
+Its pointwise, unadjusted 95% Wald interval widens. Both lower limits
+exceed +0.30, so both analyses call for review under the illustrative rule.
+Each SE includes the covariances among rater estimates. The two fits use
+the same ratings, so an independent-samples SE for their difference
+would be inappropriate. This comparison concerns two panels of raters.
+It does not test whether a given rater treats two groups of writers differently.
+
+## Which writers cross the cut?
+
+```{r decisions}
+comparison$classification
+comparison$score_summary
+people <- comparison$persons
+moved <- subset(people, Comparable & DecisionChanged)
+knitr::kable(moved[c("Person", "ObsCount", "FirstEAP", "SecondEAP",
+                     "FirstSD", "SecondSD")], digits = 3)
+```
+
+All 60 writers have comparable posterior mean scores (EAPs). Five move
+from at or above zero to below zero. None move up. Three of the five had
+two raters and two had one. The mean posterior SD increases from
+`r sprintf("%.3f", comparison$score_summary$FirstMeanSD)` to
+`r sprintf("%.3f", comparison$score_summary$SecondMeanSD)` logit. The SDs
+describe uncertainty about each writer's ability. They serve a different
+purpose from the SE of the panel contrast.
+
+```{r crossings, echo=FALSE, fig.alt="All five changed decisions move from a nonnegative additive score to a negative testlet score. The cut is zero."}
+y <- rev(seq_len(nrow(moved)))
+par(mar = c(4, 4.2, 2.7, 0.8), las = 1, family = "sans",
+    col.axis = "#314458", col.lab = "#314458")
+plot(NA, xlim = c(-.12, .12), ylim = c(.4, length(y) + .6), axes = FALSE,
+     xlab = "Posterior mean ability (logits)", ylab = "")
+abline(v = c(-.10, -.05, .05, .10), col = "#e4eaf0")
+abline(v = 0, lty = 2, col = "#415367")
+axis(1, at = seq(-.10, .10, .05), col = NA, col.ticks = NA)
+axis(2, at = y, labels = moved$Person, tick = FALSE)
+segments(moved$FirstEAP, y, moved$SecondEAP, y, lwd = 2, col = "#9aaeba")
+points(moved$FirstEAP, y, pch = 16, col = "#135a91", cex = 1.4)
+points(moved$SecondEAP, y, pch = 17, col = "#a5431b", cex = 1.4)
+legend("top", inset = c(0, -.23), horiz = TRUE, bty = "n", xpd = NA,
+       legend = c("Additive", "Testlet", "Cut score"), pch = c(16, 17, NA),
+       lty = c(NA, NA, 2), col = c("#135a91", "#a5431b", "#415367"))
+```
+
+Only this simulation supplies the true abilities. We can check the five
+changes against them.
+
+```{r truth}
+truth <- setNames(theta, paste0("p", seq_along(theta)))
+above <- truth[moved$Person] >= cut
+c(Corrected = sum((moved$SecondEAP >= cut) == above),
+  Worsened = sum((moved$FirstEAP >= cut) == above))
+```
+
+One change corrects a classification and four introduce errors. A single
+draw cannot estimate either method's error rate. For real essays with
+unknown abilities, report the directions of change, the denominator and
+any unavailable comparisons. Review the affected scripts before acting.
+
+Use `plot(block_fit, type = "facet_precision", facet = "Rater")` to
+inspect both latent variances and the rater locations. The G-study guide
+shows both displays on the same fully crossed ratings. Here the mixed
+assignment lacks complete crossing, so it cannot support the fixed-rubric
+G-study calculation used there.
+
+## What if the extra variance is zero?
+
+```{r boundary}
+other <- load_mfrmr_data("example_operational")
+boundary <- fit_mfrm_testlet(other, "Person", "Rater", facets, "Score",
+                            rating_min = 1, rating_max = 4)
+review <- summary(boundary)
+review$overview[c("Converged", "InferenceReady")]
+review$readiness$reason_codes
+review$variance_intervals[c("Component", "Estimate", "Interval", "Status")]
+```
+
+The optimizer can converge even if a parameter reaches its numerical
+search limit. Check fit-level readiness first, then inspect each interval.
+On this second sheet the estimated block variance is zero, so the package
+withholds its Wald interval. Other components can retain their intervals.
+A variance fixed at zero by design has a separate status. A standard likelihood-ratio test with a regular chi-square reference is
+inappropriate at that boundary. A design in which every writer has only
+one rater presents another problem. With one essay per writer, it cannot
+separate the writer variance from this block variance. Report the limitation
+and retain unavailable comparisons in the denominator.
+
+```{r checks, include=FALSE}
+stopifnot(all(comparison$table$Ready), all(comparison$table$N == nrow(sheet)),
+          identical(comparison$variance_intervals, summary(block_fit)$variance_intervals),
+          review$variance_intervals$AtBoundary[2], !review$variance_intervals$Interval[2],
+          all(pairs$MatchedUnits == 30), all(pairs$SamePairs == 60),
+          all(pairs$OtherPairs == 60), patterns$residual_gap$UsablePairs == 6,
+          comparison$classification$Comparable == 60,
+          comparison$classification$Down == 5, comparison$classification$Up == 0,
+          sum(moved$ObsCount == 8) == 3, sum(!above) == 1,
+          all(panel$Lower > tolerance), diff(panel$SE) > 0,
+          round(patterns$residual_gap$Gap, 3) == .175,
+          all(round(panel$Estimate, 3) == c(.934, .923)),
+          any(boundary$variance_components$AtBoundary[
+              boundary$variance_components$Component == "TestletVariance:Rater"]))
+```

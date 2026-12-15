@@ -11,6 +11,12 @@ test_that("paired MML comparisons align EAP and contrasts by ID on a common scal
     cmp <- compare_mfrm(f, t, labels = c("Ordinary", "Block"), facet_contrasts = w,
                         se_type = "sandwich", conf.level = .9, tolerance = .3)
     expect_s3_class(cmp, "mfrm_comparison")
+    expect_identical(cmp$block_design, summary(t)$block_design)
+    expect_identical(cmp$variance_intervals,
+                     summary(t, se_type = "sandwich", level = .9)$variance_intervals)
+    expect_identical(summary(cmp)$variance_intervals, cmp$variance_intervals)
+    expect_output(print(cmp), "90% sandwich intervals")
+    expect_identical(compare_mfrm(t, f)$variance_intervals, summary(t)$variance_intervals)
     expect_equal(cmp$table$AIC, anova(f, t)$AIC)
     expect_equal(cmp$table$BIC_N, rep(nrow(f$person), 2))
     expect_equal(cmp$persons$FirstEAP, f$person$EAP)
@@ -54,6 +60,8 @@ test_that("paired MML comparisons align EAP and contrasts by ID on a common scal
     expect_true(all(is.na(no$persons$DecisionChanged)))
     expect_true(is.na(no$contrasts$DecisionChanged))
     expect_true(all(is.na(no$table$DeltaAIC)))
+    expect_false(any(no$variance_intervals$Interval))
+    expect_identical(no$variance_intervals$Status, c("Inference withheld", "Fixed by constraint"))
     expect_null(summary(no)$table$AIC)
 
     # Crafted scores for ties, one missing value and two cuts crossed by one person.

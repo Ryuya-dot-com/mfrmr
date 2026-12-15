@@ -18,7 +18,7 @@ estimate_bias(
   \item{interaction_facets}{Character vector of two facet names, or \code{"all"} to screen all 2-way non-person facet pairs.}
   \item{method}{\code{"local"} (fixed-calibration post-hoc bias and pairwise contrasts) or \code{"joint"} (simultaneous C++ main-effect + sum-to-zero interaction refit with omnibus LRT).}
   \item{df_method}{For pairwise contrasts, \code{"facets"} applies the von Davier correction and truncates the resulting degrees of freedom to an integer. A nonpositive result is unavailable. \code{"classical"} uses untruncated Welch-Satterthwaite degrees of freedom.}
-  \item{p_adjust}{Multiple-testing adjustment method passed to \code{\link[stats]{p.adjust}} (default \code{"holm"}).}
+  \item{p_adjust}{Multiple-testing adjustment method passed to \ifelse{latex}{\code{stats::p.adjust}}{\code{\link[stats]{p.adjust}}} (default \code{"holm"}).}
   \item{endpoint_adjustment}{Local bias only. \code{"fixed"} moves the weighted
   total 0.3 points toward the interior. \code{"facets"} uses 0.5 times the
   smallest active weight in that cell. This choice is independent of
@@ -139,7 +139,8 @@ fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"), sc
 
 bias <- estimate_bias(fit, interaction_facets = c("Rater", "Criterion"), df_method = "facets")
 subset(bias$table, LevelA == "R04" & LevelB == "Accuracy",
-       select = c(ObsExpAvg, BiasSize, PositiveDirection, Lower95, Upper95, df, pValue, NTested, pAdj))
+       select = c(ObsExpAvg, BiasSize, PositiveDirection, Lower95, Upper95,
+                  df, pValue, NTested, pAdj))
 plot(bias, type = "forest")
 
 # Compare local endpoint rules without changing the calibration.

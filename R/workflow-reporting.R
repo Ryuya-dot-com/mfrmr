@@ -308,7 +308,7 @@ format_mfrm_table <- function(x,
     )
   } else if (inherits(x, "mfrm_dff")) {
     caption <- paste(c(sprintf("DFF screening (%s | %s: %s vs %s)", x$method, x$group, x$reference, x$focal),
-                       x$sign_note), collapse = " | ")
+                       x$sign_note, .mfrm_dff_counts(summary(x)$overview)), collapse = " | ")
     df <- switch(component,
       dff = x$table,
       glance = summary(x)$overview,
@@ -353,7 +353,10 @@ format_mfrm_table <- function(x,
       df <- if (component == "pairwise") x$diagnostics$bias$pairwise else x$diagnostics$bias$table
     } else {
       if (component == "dff" && !is.null(x$diagnostics$dff)) {
-        caption <- sprintf("DFF screening (%s)", x$spec$rater_facet)
+        dg <- x$diagnostics
+        screen <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)
+        caption <- paste(c(sprintf("DFF screening (%s)", x$spec$rater_facet), dg$dff_settings$sign_note,
+                           .mfrm_dff_counts(screen$overview)), collapse = " | ")
       }
       df <- tidy(x, component = component, conf.level = conf.level,
                  se_type = if (!missing(se_type)) match.arg(se_type))
@@ -600,7 +603,9 @@ render_mfrm_report <- function(x,
   }
   plan <- .tidymfrm_plan_overview(x$gtheory, digits)
   if (!is.null(x$gtheory)) {
-    n_used <- x$gtheory$n_obs
+    n_used <- x$gtheory$design$source_rows %||% x$gtheory$n_obs
+    if (!is.null(x$gtheory$design$facet_roles))
+      plan$notes <- c(x$gtheory$design$score_convention, plan$notes)
     n_input <- x$gtheory$input_rows %||% nrow(x$data)
     plan$notes <- c(sprintf("The G-Study used %d of %d input rows. It omitted %d rows incomplete for its selected identifiers or scores. Source: %s.",
                             n_used, n_input, n_input - n_used, x$gtheory$input_source %||% "ratings"), plan$notes)
@@ -696,6 +701,8 @@ render_mfrm_report <- function(x,
     stats::aggregate(list(Rows = events$InputRow),
       list(Column = column, Reason = events$Reason, Retained = events$Retained), length)
   }
+  dff <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)
+  ov <- dff$overview
   dff_counts <- if (NROW(dg$dff_row_usage))
     as.data.frame(table(Usage = dg$dff_row_usage$Usage), responseName = "Ratings", stringsAsFactors = FALSE)
   details <- c(list("Calibration methods" = metadata$calibration), intervals, report_tables, list(
@@ -703,6 +710,12 @@ render_mfrm_report <- function(x,
     "Reproducibility manifest" = manifest,
     "Calibration input row events" = event_counts,
     "DFF rating selection" = dff_counts,
+    "DFF comparison" = if (NROW(ov)) ov[c("Method", "Facet", "Group", "Reference", "Focal", "ContrastUnit", "MinObs")],
+    "DFF direction" = if (length(dg$dff_settings$sign_note)) data.frame(Contrast = dg$dff_settings$sign_note),
+    "DFF eligibility by rater" = dg$dff_eligibility,
+    "DFF primary tests" = if (NROW(ov)) ov[c("ElementsTotal", "ElementsExcluded", "ElementsUnavailable",
+        "ElementsTested", "Flagged", "Adjustment", "AdjustmentN")],
+    "DFF decisions by rater" = dff$screening,
     "Dynamic Markov Rater Drift Summary" = if (!is.null(x[["drift"]])) as.data.frame(x[["drift"]], component = "severity"),
     "Differential Facet Functioning (DFF) Group Screening" = dg$dff,
     "Observed Score Range and Endpoint Counts by Rater" = dg$raters[, score_columns, drop = FALSE],
@@ -851,7 +864,11 @@ render_mfrm_report <- function(x,
       "## 3. Generalizability (G-Study) and Decision (D-Study) Planning (Pillar 2)",
       sprintf("- **Observed-score generalizability**: Relative `G = %.4f` (`RelSEM = %.3f` rubric points); Absolute dependability `Phi = %.4f` (`AbsSEM = %.3f` rubric points).",
               gs$G, gs$RelSEM, gs$Phi, gs$AbsSEM),
-      "> Methodological note: Observed-score `G` and `Phi` decompose raw rating variance via Henderson Method 1 (`urGENOVA`; Brennan, 2001) and include additive rater/task main-effect variance in `Phi`. They answer assessment-design allocation questions and are distinct from model-adjusted latent logit reliability (`EAP` reliability).",
+      if (!is.null(gt$design$facet_roles))
+        paste("> The G-study uses the weighted score over the specified fixed levels.",
+              "Only random facets vary across plans. Absolute error also includes their main effects.",
+              "These choices do not change the measurement model.")
+      else "> Methodological note: Observed-score `G` and `Phi` decompose raw rating variance via Henderson Method 1 (`urGENOVA`; Brennan, 2001) and include additive rater/task main-effect variance in `Phi`. They answer assessment-design allocation questions and are distinct from model-adjusted latent logit reliability (`EAP` reliability).",
       "",
       "### Variance Components",
       "",

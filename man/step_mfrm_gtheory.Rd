@@ -13,7 +13,9 @@ step_mfrm_gtheory(
   d_study_grid = NULL,
   target_g = 0.8,
   target_phi = 0.8,
-  g_data = NULL
+  g_data = NULL,
+  g_facet_roles = NULL,
+  g_fixed_weights = NULL
 )
 }
 \arguments{
@@ -25,6 +27,12 @@ Supply a subset explicitly if the workflow has more than four facets.}
 \item{nesting}{Optional named character vector \code{c(Child = "Parent")} declaring nested facets.}
 
 \item{g_scores}{Optional character vector of score columns for multivariate G-Study.}
+
+\item{g_facet_roles}{Named fixed and random roles for the observed-score
+G-study only. See \code{\link{mfrm_g_study}}. Fixed levels require complete crossing.}
+
+\item{g_fixed_weights}{Optional named list of level weights for fixed G-study
+facets. Each vector must name all its levels and sum to one.}
 
 \item{g_weights}{Optional nonnegative composite weights matching \code{g_scores}.}
 

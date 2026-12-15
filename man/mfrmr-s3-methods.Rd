@@ -72,6 +72,8 @@
 Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint}, \code{anova}, \code{fitted}, \code{residuals}, \code{logLik}, \code{AIC}, \code{BIC}, \code{nobs}, \code{summary}, \code{print}, and \code{as.data.frame}) for objects returned by \pkg{mfrmr}. In particular, \code{predict()} evaluates expected scores, category probability matrices, linear predictors, \code{Fair(M)}, or new-examinee \code{WLE} scores under arbitrary user-supplied \code{newdata} conditions.
 }
 \usage{
+\method{print}{mfrm_dff}(x, ..., type = c("contrast", "support"))
+\method{print}{summary.mfrm_dff}(x, ..., type = c("contrast", "support"))
 \method{predict}{mfrm_fit}(object, newdata = NULL,
   type = c("response", "probs", "prob", "link", "fair", "wle", "eap"),
   person_data = NULL, facet_data = NULL, se.fit = FALSE, ...)
@@ -90,6 +92,7 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
 }
 \arguments{
 \item{nested}{Logical; request nested-model likelihood-ratio inference after eligibility checks.}
+  \item{x}{A DFF result or its summary.}
   \item{object}{A fitted measurement model or G-Study object.}
   \item{newdata}{Rating conditions containing the fitted base facet columns.
     An explicit numeric \code{theta} column sets ability (\code{Theta} is an alias when it is not a model facet; conflicting columns are rejected); otherwise known person
@@ -97,7 +100,9 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
     mean if available, or zero. If a covariate table is supplied with some new
     IDs absent, predictions for those IDs are \code{NA}. \code{NULL} uses
     retained rating rows.}
-  \item{type}{For prediction: \code{"response"} returns expected rubric scores,
+  \item{type}{For DFF printing, \code{"contrast"} shows the usual test results.
+    Use \code{"support"} for group counts and score frequencies
+    (see \code{\link{analyze_dff}}). For prediction: \code{"response"} returns expected rubric scores,
     \code{"probs"} (alias \code{"prob"}) category probabilities,
     \code{"link"} the unscaled ability-plus-facet predictor,
     \code{"fair"} stored person FairM, and \code{"eap"}/\code{"wle"}

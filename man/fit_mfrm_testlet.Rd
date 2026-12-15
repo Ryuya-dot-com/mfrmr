@@ -44,7 +44,8 @@ mfrm_testlet_batch_fit(
   repeated_ratings = c("review", "independent"))
 
 \method{summary}{mfrm_testlet}(object, level = 0.95, se_type = c("model", "sandwich"), ...,
-  facet_contrasts = NULL, contrast_facet = "Rater", response_id = NULL, conf.level = level, tolerance = NULL)
+  facet_contrasts = NULL, contrast_facet = "Rater", response_id = NULL,
+  conf.level = level, tolerance = NULL)
 
 \method{anova}{mfrm_testlet}(object, ..., nested = TRUE)
 
@@ -115,6 +116,39 @@ mfrm_testlet_batch_fit(
 \value{
 \code{fit_mfrm_testlet()} returns an S3 object of class \code{"mfrm_testlet"} containing calibrated \code{facets}, \code{steps}, \code{variance_components}, \code{person} EAP and testlet-marginalized \code{FairM} intervals, observed-information and person-clustered sandwich covariances, design connectivity and step-support audits, and numerical readiness checks (\code{readiness$ready}). \code{mfrm_contrasts()} accepts \code{"mfrm_testlet"} objects directly for signed facet comparisons under the fitted testlet model. \code{\link{compare_mfrm}} pairs an additive fit and a testlet fit to examine changes in EAP scores, classifications and facet contrasts. \code{anova()} compares fits on the same retained persons, ratings, assignments, category ranges and weights. The comparison can include an additive \code{"MML"} fit. A chi-square \eqn{p}-value requires nested hierarchical fits with verified restrictions and interior free variances. Testing a variance fixed at zero places the null on the boundary (Self & Liang, 1987). The \code{LRTBasis} column records the reason when a \eqn{p}-value is withheld. \code{mfrm_testlet_batch_fit()} returns a list of \code{"mfrm_testlet"} objects.
 }
+\details{
+Use \code{\link{check_mfrm_testlet_design}} before calibration to inspect
+the retained groups. Both the fit and its summary provide \code{block_design}
+with counts of blocks, replicated blocks and pairs of ratings at each stage.
+
+The summary reports the optimizer flag \code{Converged} separately from
+\code{InferenceReady}. For example, the optimizer can stop successfully at
+a search limit. See \code{readiness$reason_codes} for fit-level reasons.
+A stage with \code{AtMinimum} passes both replication checks with at least
+one count exactly two. This flag alone never withholds inference.
+
+\code{summary(fit)$variance_intervals} reports the variance rows from
+\code{confint(fit, "variance")} at the requested level and SE type.
+The latter table also includes the population mean in logits. Variances
+are in squared logits. \code{Fixed} marks a constraint, \code{AtBoundary}
+an estimated variance of zero, and \code{AtUpperBound} an estimated
+variance at the numerical upper limit (16, within \eqn{10^{-5}}).
+\code{Interval} indicates a finite interval. \code{Status} explains
+unavailable limits. A positive estimate with a Wald lower limit truncated
+to zero can still have an interval. Use the full table or summary to check
+whether other components remain available.
+
+For batch estimation the first column must be valid to establish the
+shared design and rating range. A later column containing a missing,
+nonfinite, noninteger or out-of-range score returns a failed replicate
+with reason \code{invalid_replicate_score}. Integer scores allow a
+rounding tolerance of \eqn{10^{-8}}. A failed replicate's summary retains
+its error and readiness without reporting estimates.
+
+For multiple tasks, \code{testlet = "Rater"} groups across tasks within
+each person. Use \code{c("Task", "Rater")} when a rater's block is
+specific to one person's task and the task also has a shared effect.
+}
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{fit_mfrm_drift}}, \code{\link{mfrm_contrasts}}
 }
@@ -129,5 +163,6 @@ fit_t <- fit_mfrm_testlet(
   model = "RSM"
 )
 summary(fit_t)
+summary(fit_t, level = 0.90, se_type = "sandwich")$variance_intervals
 mfrm_contrasts(fit_t, list(r1_vs_r2 = c(R01 = 1, R02 = -1)), facet = "Rater")$estimates
 }

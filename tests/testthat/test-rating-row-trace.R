@@ -116,10 +116,11 @@ test_that("group screening, augmentation and reports trace both input tables", {
   expect_equal(augment(wf), a)
   expect_equal(as.data.frame(wf$diagnostics$dff), as.data.frame(implicit$table))
   expect_identical(wf$diagnostics$dff_row_usage, implicit$row_usage)
+  expect_identical(wf$diagnostics$dff_eligibility, implicit$eligibility)
   for (fmt in c("markdown", "html")) {
     out <- render_mfrm_report(wf, fmt, include_rater_cards = FALSE)
     for (label in c("Calibration input row events", "zero_weight", "independent_repeat",
-                    "DFF rating selection", "missing_group", "CalibrationRow"))
+                    "DFF rating selection", "DFF eligibility by rater", "missing_group", "CalibrationRow"))
       expect_match(out, label, fixed = TRUE)
   }
   if (requireNamespace("officer", quietly = TRUE)) {
@@ -300,4 +301,265 @@ test_that("missing scores are compared to other raters of the same work only", {
   absent <- run(d, transform(plan, Student = Student + 50))$missing_by_other_score
   expect_equal(absent$AbsentCells, 12)
   expect_true(is.na(absent$OtherMean))
+})
+
+test_that("DFF separates insufficient overlap from withheld tests across methods", {
+  d <- load_mfrmr_data("example_bias")
+  hit <- d$Rater == "R01" & d$Group == "B"
+  ids <- unique(d$Person[hit])
+  d <- d[!hit | d$Person %in% ids[1:2], ]
+  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "MML",
+                rating_min = 1, rating_max = 4)
+  for (method in c("mml_lrt", "cml_lrt", "raju_welch", "mh", "logistic")) {
+    z <- analyze_dff(f, "Rater", "Group", data = d, focal = "B", method = method)
+    e <- z$eligibility
+    expect_identical(e$Level[e$Eligible], as.character(z$table$Level))
+    expect_equal(e$ObsFocal[!e$Eligible], 8)
+    expect_equal(e$PersonsFocal[!e$Eligible], 2)
+    counts <- summary(z)$support
+    expect_identical(counts, z$support)
+    r1 <- counts[counts$Level == "R01" & counts$Group == "B", ]
+    expect_equal(c(r1$Persons, r1$SharedPersons, r1$Ratings), c(2, 2, 8))
+    expect_identical(r1$CountStatus, "below_min_obs")
+    expect_equal(rowSums(counts[paste0("Score_", 1:4)]), counts$Ratings)
+    expect_equal(e$Reason[!e$Eligible], "below_min_obs")
+    expect_equal(summary(z)$overview$ElementsExcluded, 1)
+    expect_equal(z$table$pAdj, p.adjust(z$table$pValue, "holm"))
+  }
+  expect_output(print(z), "below_min_obs")
+  expect_output(print(summary(z)), "below_min_obs")
+  expect_output(print(z, type = "support"), "SharedPersons")
+  expect_output(print(summary(z), type = "support"), "Score_4")
+  z$support <- NULL
+  expect_null(summary(z)$support)
+  expect_error(plot(z, type = "support"), "No DFF support")
+  expect_error(print(z, type = "support"), "No DFF support")
+  z$eligibility <- NULL
+  expect_true(is.na(summary(z)$overview$ElementsExcluded))
+  expect_silent(invisible(capture.output(print(summary(z)))))
+  z <- analyze_dff(f, "Rater", "Group", data = d, method = "mh", min_obs = 8L)
+  expect_true(all(z$eligibility$Eligible))
+  err <- tryCatch(analyze_dff(f, "Rater", "Group", data = d, min_obs = 10000),
+                  mfrm_dff_no_eligible = identity)
+  expect_false(any(err$eligibility$Eligible))
+  expect_true(all(err$support$CountStatus == "below_min_obs"))
+})
+
+test_that("DFF accounts for absent groups and levels outside the selected pair", {
+  d <- load_mfrmr_data("example_bias")
+  d$Group <- c(R01 = "A", R02 = "B", R03 = "C", R04 = NA_character_)[as.character(d$Rater)]
+  d$Group[d$Rater == "R04"] <- rep(c("A", "B"), length.out = sum(d$Rater == "R04"))
+  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
+  z <- analyze_dff(f, "Rater", "Group", data = d, focal = "B", method = "mh")
+  expect_identical(z$eligibility$Reason,
+                   c("no_focal_ratings", "no_reference_ratings", "no_selected_ratings", ""))
+  expect_equal(z$eligibility$PersonsFocal[1:3], c(0, 24, 0))
+  expect_equal(z$eligibility$PersonsRef[4], z$eligibility$PersonsFocal[4])
+  counts <- z$support
+  expect_identical(counts$Group, rep(c("A", "B"), 4L))
+  expect_equal(sum(counts$Ratings), sum(d$Group %in% c("A", "B")))
+  expect_true(all(counts$CountStatus[counts$Level == "R03"] == "no_ratings"))
+  blank <- plot(z, type = "support", level = "R03")
+  expect_true(all(blank$data$Count[!is.na(blank$data$Frequency)] == 0))
+  expect_silent(invisible(ggplot2::ggplot_build(blank)))
+})
+
+test_that("support counts persons once within group and preserves the fitted score scale", {
+  d <- load_mfrmr_data("example_bias")
+  d$Score <- d$Score - 1L
+  # Keep one person at only one rater, and retain a declared empty score cell.
+  id <- d$Person[1L]
+  d <- d[d$Person != id | d$Rater == "R01", ]
+  d$Score[d$Rater == "R02" & d$Score == 3L] <- 2L
+  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", rating_min = 0, rating_max = 3)
+  z <- analyze_dff(f, "Rater", "Group", d, method = "raju_welch", focal = "A")
+  s <- summary(z)$support
+  expect_identical(s$Group, rep(c("B", "A"), 4L))
+  for (i in seq_len(nrow(s))) {
+    g <- d[d$Group == s$Group[i], ]
+    here <- g$Rater == s$Level[i]
+    ids <- unique(g$Person[here])
+    expect_equal(s$GroupPersons[i], length(unique(g$Person)))
+    expect_equal(s$Persons[i], length(ids))
+    expect_equal(s$SharedPersons[i], sum(ids %in% g$Person[!here]))
+    expect_equal(as.integer(s[i, paste0("Score_", 0:3)]),
+                 tabulate(g$Score[here] + 1L, nbins = 4L))
+  }
+  expect_equal(sum(s$Persons - s$SharedPersons), 1)
+  expect_equal(s$Score_3[s$Level == "R02"], c(0, 0))
+  expect_equal(plot(z, 2L, "viridis", 10)$data,
+               plot(z, type = "contrast", top_n = 2L, palette = "viridis", base_size = 10)$data)
+  p <- plot(z, type = "support", level = c("R02", "R01"), top_n = 1L)
+  expect_identical(unique(p$data$Level), "R02")
+  expect_match(paste(attr(p, "mfrm_notes"), collapse = " "), "first 1 of 2")
+  expect_equal(ggplot2::ggplot_build(p)$data[[1]]$fill,
+               ggplot2::ggplot_build(plot(z, type = "support", level = "R02",
+                                           palette = "viridis"))$data[[1]]$fill)
+  expect_error(plot(z, type = "support", level = "absent"), "level")
+  expect_error(plot(z, type = "support", top_n = 0), "top_n")
+  expect_error(plot(z, level = "R01"), "support")
+})
+
+test_that("DFF workflows expose the same primary tests as a matched direct analysis", {
+  d <- load_mfrmr_data("example_bias")
+  select <- d$Rater == "R01" & d$Group == "B"
+  d <- d[!select | d$Person %in% unique(d$Person[select])[1:2], ]
+  facets <- c("Rater", "Criterion")
+  fit <- fit_mfrm(d, "Person", facets, "Score", method = "MML", rating_min = 1, rating_max = 4)
+  wf <- mfrm_workflow(d, "Person", facets, "Score", fit = fit)
+  run <- function(...) step_mfrm_diagnose(wf, dff_group = "Group", ...)
+  for (m in c("mml_lrt", "cml_lrt", "raju_welch", "mh", "logistic")) {
+    direct <- analyze_dff(fit, "Rater", "Group", d[rev(seq_len(nrow(d))), ], method = m)
+    via <- summary(run(dff_method = m, dff_min_obs = 10L))
+    expect_equal(as.data.frame(via$dff), direct$table)
+    expect_identical(via$dff_eligibility, direct$eligibility)
+    expect_identical(via$dff_support, summary(direct)$support)
+    expect_identical(via$dff_overview, summary(direct)$overview)
+    expect_identical(via$dff_screening, summary(direct)$screening)
+    expect_equal(via$dff_screening$Status[1L], "excluded")
+    expect_equal(via$dff_overview$AdjustmentN, sum(is.finite(direct$table$pValue)))
+    expect_identical(via$dff_screening$InAdjustment, c(FALSE, is.finite(direct$table$pValue)))
+  }
+  normal <- run()
+  expect_equal(summary(normal)$dff_overview$MinObs, 2)
+  expect_equal(summary(normal)$dff_overview$ElementsTested, 4)
+  mh <- run(dff_method = "mh")
+  file <- tempfile(fileext = ".rds")
+  on.exit(unlink(file), add = TRUE)
+  saveRDS(mh, file)
+  mh <- readRDS(file)
+  s <- summary(mh)
+  off <- withVisible(plot(mh, type = "dff_support", per_page = 3, draw = FALSE))
+  expect_false(off$visible)
+  expect_s3_class(off$value, "mfrm_plot_pages")
+  expect_length(off$value, 2L)
+  expect_equal(unique(off$value[[2]]$data$Level), "R04")
+  expect_identical(off$value[[2]]$data, plot(mh, type = "dff_support", draw = FALSE,
+                                            per_page = 3, page = 2)$data)
+  p <- plot(mh, type = "dff_support", draw = FALSE, level = "R01")
+  expect_equal(p$data$Count[p$data$Metric == "Ratings"], c(48, 8))
+  expect_equal(s$dff_overview$ContrastUnit, "score points")
+  expect_equal(s$dff_overview$ElementsUnavailable, 1)
+  expect_equal(s$dff_overview$AdjustmentN, 3)
+  expect_equal(s$dff_screening$SharedStrata[1L], 0)
+  expect_equal(s$dff_screening$Reason[1L], "no_common_strata")
+  expect_equal(s$dff_screening$Status, c("unavailable", rep("not_flagged", 3)))
+  expect_equal(s$dff$pAdj[-1L], p.adjust(s$dff$pValue[-1L], "holm"))
+  for (fmt in c("markdown", "html")) {
+    report <- render_mfrm_report(mh, fmt, include_rater_cards = FALSE)
+    for (label in c("DFF primary tests", "AdjustmentN", "PersonsFocal", "score points",
+                    "InAdjustment", "no_common_strata"))
+      expect_match(report, label, fixed = TRUE)
+  }
+
+  alt <- summary(run(dff_method = "mh", dff_focal = "A", dff_p_adjust = "none"))
+  expect_equal(alt$dff_overview$Focal, "A")
+  expect_equal(alt$dff_overview$AdjustmentN, 0)
+  expect_false(any(alt$dff_screening$InAdjustment))
+  expect_equal(alt$dff$pAdj, alt$dff$pValue)
+  expect_equal(alt$dff$Contrast, -s$dff$Contrast)
+  expect_error(run(dff_min_obs = 0), "min_obs")
+  expect_error(run(dff_p_adjust = "invalid"), "arg")
+  expect_warning(empty <- run(dff_min_obs = 10000), "No elements")
+  es <- summary(empty)
+  expect_null(es$dff)
+  expect_true(all(es$dff_support$CountStatus == "below_min_obs"))
+  expect_s3_class(plot(empty, type = "dff_support", draw = FALSE), "ggplot")
+  expect_length(plot(empty, type = "dff_support", per_page = 2, draw = FALSE), 2L)
+  normal$diagnostics$dff_support <- NULL
+  expect_error(plot(normal, type = "dff_support", draw = FALSE), "No DFF support")
+  expect_equal(es$dff_overview$ElementsExcluded, 4)
+  expect_equal(es$dff_overview$ElementsTested, 0)
+  expect_true(is.na(es$dff_overview$Flagged))
+  expect_true(all(es$dff_screening$Status == "excluded"))
+  expect_match(render_mfrm_report(empty, "markdown", include_rater_cards = FALSE), "below_min_obs")
+
+  normal$diagnostics[c("dff_settings", "dff_eligibility", "split_dff_audited")] <- NULL
+  old <- summary(normal)
+  expect_true(is.na(old$dff_overview$ElementsExcluded))
+  expect_true(is.na(old$dff_overview$MinObs))
+  expect_true(is.na(old$dff_overview$AdjustmentN))
+  expect_equal(old$dff_overview$ElementsTested, 0)
+  expect_true(all(old$dff_screening$Status == "unavailable"))
+  expect_true(all(old$dff_screening$Reason == "saved_split_refits_need_review"))
+  expect_true(all(is.na(old$dff_screening$InAdjustment)))
+  expect_match(render_mfrm_report(normal, "markdown", include_rater_cards = FALSE),
+               "saved_split_refits_need_review", fixed = TRUE)
+})
+
+test_that("MH distinguishes common strata with constant ratings from absent strata", {
+  d <- load_mfrmr_data("example_bias")
+  d$Score[d$Rater == "R01"] <- 2
+  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "MML",
+                rating_min = 1, rating_max = 4)
+  z <- analyze_dff(f, "Rater", "Group", d, method = "mh")
+  s <- summary(z)$screening
+  expect_gt(s$SharedStrata[1L], 0L)
+  expect_equal(s$UsableStrata[1L], 0L)
+  expect_equal(s$Reason[1L], "no_within_stratum_variation")
+  expect_false(s$InAdjustment[1L])
+  expect_match(plot(z)$labels$x, "A - B", fixed = TRUE)
+  expect_match(format_mfrm_table(z), "holm (n = 3)", fixed = TRUE)
+})
+
+test_that("support pages preserve two-group rows and the full colour scale", {
+  saved <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))
+  z <- analyze_dff(saved$fit, "Rater", "Group", load_mfrmr_data(saved$dataset), method = "raju_welch")
+  # Expand just the display fixture, keeping a different count range on each page.
+  pair <- z$support[1:2, ]
+  ids <- sprintf("L%02d", 1:60)
+  z$support <- do.call(rbind, lapply(seq_along(ids), function(i)
+    transform(pair, Level = ids[i], Score_1 = i, Ratings = Ratings - Score_1 + i)))
+  view <- function(...) plot(z, type = "support", ...)
+  expect_match(view()$labels$subtitle, "25 of 60")
+  for (n in c(1, 10, 11, 25, 26, 60)) {
+    out <- view(level = ids[seq_len(n)], per_page = 10L)
+    if (n <= 10L) {
+      expect_s3_class(out, "ggplot")
+      out <- list(out)
+    }
+    expect_length(out, ceiling(n / 10))
+    first <- lapply(out, function(p) p$data$Level[p$data$Metric == "Ratings"])
+    expect_identical(unlist(first), rep(ids[seq_len(n)], each = 2L))
+  }
+  cut <- view(top_n = 25, per_page = 10)
+  expect_length(cut, 3)
+  expect_match(cut[[3]]$labels$subtitle, "21-25 of 25 selected \\(60 total")
+  target <- view(level = rev(ids), per_page = 10, page = 6)
+  expect_identical(unique(target$data$Level), rev(ids[1:10]))
+  pages <- view(per_page = 10, ask = FALSE)
+  expect_identical(sort(target$data$Ink), sort(pages[[1]]$data$Ink))
+  fill <- function(p) ggplot2::ggplot_build(p)$data[[1L]]$fill
+  expect_identical(fill(pages[[6]]), fill(view(per_page = 10, page = 6)))
+  expect_identical(fill(pages[[1]]), fill(view(top_n = 60))[view(top_n = 60)$data$Level %in% ids[1:10]])
+  expect_error(view(page = 1), "per_page")
+  expect_error(view(per_page = 0), "per_page")
+  expect_error(view(per_page = 2.5), "per_page")
+  expect_error(view(per_page = 10, page = 7), "page")
+  expect_error(view(per_page = 10, page = 0), "page")
+  expect_error(view(per_page = 10, ask = NA), "ask")
+})
+
+test_that("paging preserves ranked contrasts, unavailable rows and the device setting", {
+  saved <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))
+  z <- analyze_dff(saved$fit, "Rater", "Group", load_mfrmr_data(saved$dataset), method = "raju_welch")
+  z$table$Contrast <- c(-1, 1, NA, 2)
+  z$table$Flagged[3] <- NA
+  z$table$InferenceReason <- c("", "", "held", "")
+  a <- plot(z, per_page = 2, ask = FALSE)
+  expect_equal(a[[1]]$data$Level, z$table$Level[c(4, 1)])
+  expect_equal(a[[2]]$data$Level, z$table$Level[c(2, 3)])
+  expect_equal(a[[2]]$data$pAdj, z$table$pAdj[c(2, 3)])
+  expect_true("held" %in% attr(a[[2]], "mfrm_notes"))
+  axis <- function(p) ggplot2::ggplot_build(p)$layout$panel_params[[1L]]$x.range
+  expect_equal(axis(a[[1]]), axis(a[[2]]))
+  expect_equal(a[[2]]$data, plot(z, per_page = 2, page = 2)$data)
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  grDevices::devAskNewPage(TRUE)
+  expect_silent(invisible(print(a)))
+  expect_true(grDevices::devAskNewPage())
+  a[[2]] <- a[[1]] + ggplot2::geom_point(ggplot2::aes(x = .data$absent))
+  expect_error(print(a))
+  expect_true(grDevices::devAskNewPage())
 })
