@@ -2,6 +2,9 @@
 
 Unreleased.
 
+- `classification_table()` identifies the planned and observed number of
+  ratings and the source of the summed-score cutoffs. The default cutoffs
+  retain their previous values when only the logit boundaries change.
 - MH screening now matches the selected ratings by exact total and rating
   plan, including repeated facet combinations. The former switch to ability
   quintiles above 25 totals is removed. Sparse designs can yield fewer

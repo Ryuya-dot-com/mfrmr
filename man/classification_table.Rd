@@ -17,8 +17,14 @@ classification_table(
 \arguments{
   \item{fit}{A converged \code{"RSM"} or \code{"PCM"} calibration returned by \code{\link{fit_mfrm}}.}
   \item{rating_plan}{A \code{data.frame} listing the planned facet cells (one row per rating in one examinee's assessment plan). Defaults to the unique observed facet combinations on C++ fits.}
-  \item{cut_scores}{Sorted numeric vector of true latent ability cutoffs in logits.}
-  \item{score_cuts}{Nondecreasing integer vector of summed-score cutoffs (on \code{0..(max_sum + 1)}), one per \code{cut_scores} entry, for Lee's summed-score rule. Computed proportionally if \code{NULL} on C++ fits.}
+  \item{cut_scores}{Sorted numeric vector of true ability cutoffs in logits.
+  The argument with the same name in \code{\link{mfrm_analysis}} uses
+  Fair(M) on the rubric scale.}
+  \item{score_cuts}{Nondecreasing integer cutoffs for Lee's decision,
+  one per true cut, from 0 through the maximum category sum plus one.
+  Subtract the rating minimum from each score before summing. The default
+  divides the attainable span evenly, then rounds to integer cutoffs.
+  Changing the logit values alone leaves these cutoffs unchanged.}
   \item{theta}{Numeric vector of latent ability evaluation points.}
   \item{theta_weights}{Optional nonnegative weights matching \code{theta}
   for population indices and the joint classification matrix. Use
@@ -52,6 +58,14 @@ classification_table(
   \item{readiness_policy}{\code{"error"} (rejects calibrations with boundary exclusions or non-convergence) or \code{"review"} (retains conditional indices tagged \code{SourceStatus = "review_required"}).}
 }
 \details{
+Check \code{settings} for the number of planned ratings per person,
+the observed range, \code{plan_source} and \code{score_cut_source}.
+The default plan includes every observed combination once. Supply an
+explicit plan when people receive only a subset. Compare the actual
+\code{ScoreCut} with \code{ExpectedSumAtTrueCut} in \code{cuts}.
+The latter is a model expectation and may be fractional. Set the integer
+boundary from the scoring policy before comparing decisions.
+
 With \code{theta_weights = "fitted"}, each retained person contributes
 equally to the mixture of normal population distributions conditional on
 the pilot covariates. Without covariates this is one normal distribution.
@@ -183,6 +197,8 @@ cls <- classification_table(
   theta = th_grid,
   theta_weights = stats::dnorm(th_grid)
 )
+cls$settings[c("ratings_per_person", "plan_source", "score_cut_source")]
+cls$cuts[c("TrueCut", "OperationalAbilityCut", "ScoreCut", "ExpectedSumAtTrueCut")]
 cls$marginal
 
 # Add the second judge while retaining the first judge's four ratings.

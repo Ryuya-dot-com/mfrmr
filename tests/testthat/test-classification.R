@@ -14,6 +14,26 @@ classification_fixture <- function() {
   readRDS(test_path("fixtures", "ordinary-score-integration.rds"))$fits
 }
 
+test_that("classification identifies default assignments and distinct decision scales", {
+  d <- load_mfrmr_data("example_operational")
+  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
+  expect_message(a <- classification_table(f, cut_scores = 0, theta = .5),
+                 "18 distinct rating cells per person.*5 to 6.*sum cuts.*27")
+  expect_message(b <- classification_table(f, cut_scores = 1, theta = .5), "logit")
+  expect_identical(a$settings$plan_source, "unique_observed_cells")
+  expect_identical(a$settings$score_cut_source, "equal_spacing")
+  expect_equal(a$cuts$ScoreCut, b$cuts$ScoreCut)
+  expect_equal(b$cuts$OperationalAbilityCut, 1)
+  expect_gt(b$cuts$ExpectedSumAtTrueCut, a$cuts$ExpectedSumAtTrueCut)
+  expect_no_message(explicit <- classification_table(f, a$rating_plan, 0, 27, theta = .5))
+  expect_equal(a$probabilities, explicit$probabilities)
+  expect_identical(explicit$settings$score_cut_source, "supplied")
+  plan <- d[d$Person == "P002", c("Rater", "Criterion")]
+  expect_no_message(six <- classification_table(f, plan, 1, 9, theta = .5))
+  expect_equal(six$settings$ratings_per_person, 6)
+  expect_identical(six$settings$plan_source, "supplied")
+})
+
 test_that("the public RSM route preserves shared polytomous thresholds", {
   patterns <- expand.grid(A = 0:2, B = 0:2, C = 0:2)
   d <- data.frame(Person = rep(seq_len(nrow(patterns)), each = 3),

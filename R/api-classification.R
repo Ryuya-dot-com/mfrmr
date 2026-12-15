@@ -65,7 +65,8 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
             names(mapping) <- base_f
         }
     }
-    if (is.null(rating_plan)) {
+    default_plan <- is.null(rating_plan)
+    if (default_plan) {
         rating_plan <- unique(enc$retained_data[, base_f, drop = FALSE])
         rownames(rating_plan) <- NULL
         names(rating_plan) <- unname(mapping)
@@ -78,12 +79,12 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
         calibration_seed <- .mfrm_validate_count(calibration_seed, "calibration_seed", lower = 0L)
     if (calibration_reps && (is.null(additional_plan) || is.null(theta_weights)))
         stop("Supply both `additional_plan` and `theta_weights` for calibration resampling.", call. = FALSE)
-    use_wle <- is.null(score_cuts)
+    default_sum <- is.null(score_cuts)
     if (!is.null(additional_plan)) {
         additional_plan <- .mfrm_classification_plan(additional_plan, mapping, enc)
         if (anyDuplicated(rbind(plan, additional_plan)))
             stop("The additional plan must not repeat any initial rating cells.", call. = FALSE)
-        if (use_wle != is.null(combined_score_cuts))
+        if (default_sum != is.null(combined_score_cuts))
             stop("Supply both `score_cuts` and `combined_score_cuts`, or omit both for WLE.", call. = FALSE)
     }
     sg_idx <- if (identical(enc$model_code, 1L)) {
@@ -99,7 +100,7 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     min_sum <- sum(enc$step_cat_min[sg_idx])
     att_max_sum <- sum(enc$step_cat_max[sg_idx])
     max_sum <- nrow(plan) * (enc$n_cat - 1L)
-    if (is.null(score_cuts)) {
+    if (default_sum) {
         span_sum <- max(0L, att_max_sum - min_sum)
         score_cuts <- pmin(att_max_sum, pmax(min(att_max_sum, min_sum + 1L),
             min_sum + round(seq(1, length(cut_scores))/(length(cut_scores) + 1) * span_sum)))
@@ -217,7 +218,14 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
             method = cfg_method, offsets = offsets, cumulative_steps = cumulative, score_map = score_map),
         source = source, settings = list(facets = mapping, readiness_policy = readiness_policy, category_rule = "lower_inclusive_upper_exclusive",
             calibration = "fixed_point_estimates", repetition = "conditionally_independent_identical_plan",
-            maximum_sum = max_sum), notes = c("Lee uses declared category-sum cuts; Rudner approximates ML ability decisions using declared ability cuts.",
+            maximum_sum = max_sum,
+            plan_source = if (default_plan) "unique_observed_cells" else "supplied",
+            ratings_per_person = nrow(plan),
+            observed_rating_range = range(tabulate(enc$person0 + 1L, nbins = enc$n_person)),
+            score_cut_source = if (default_sum) "equal_spacing" else "supplied",
+            rating_min = enc$rating_min), notes = c(
+            "Lee uses the sum after subtracting the rating minimum from each score. Rudner uses operational ability cuts in logits.",
+            if (default_sum) "The number of cuts determines their spacing on the sum scale. Changing the logit values alone leaves these sum cuts unchanged.",
             "SEM is inverse-information precision on the ability scale, conditional on fixed calibration and local independence.",
             "Source review status applies to all rows; numerical availability does not establish source or approximation adequacy.",
             "The classification matrix contains joint population probabilities; its true-category row sums are the population proportions, not necessarily one.",
@@ -237,14 +245,23 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
         out$notes <- c(out$notes, "Severity shifts affect only the paired forecast in additional. Scoring rules and the main classification tables use the original calibration.")
     }
     if (!is.null(additional_plan)) {
-        if (!use_wle && (!finite_vector(combined_score_cuts) || length(combined_score_cuts) != length(cut_scores) ||
+        if (!default_sum && (!finite_vector(combined_score_cuts) || length(combined_score_cuts) != length(cut_scores) ||
             any(combined_score_cuts != floor(combined_score_cuts)) || any(diff(combined_score_cuts) < 0) ||
             any(combined_score_cuts < 0 | combined_score_cuts > max_sum + nrow(additional_plan) * (enc$n_cat - 1L) + 1)))
             stop("Supply one valid nondecreasing integer `combined_score_cuts` value per cut.", call. = FALSE)
         out$additional <- .mfrm_additional_ratings(fit, out, additional_plan, true, operational_cuts,
-            if (!use_wle) score_cuts, combined_score_cuts, !is.null(theta_weights))
+            if (!default_sum) score_cuts, combined_score_cuts, !is.null(theta_weights))
         if (calibration_reps)
             out$additional$calibration <- .mfrm_additional_bootstrap(fit, out, true, calibration_reps, calibration_seed)
+    }
+    if (default_plan || (default_sum && is.null(additional_plan))) {
+        plan_note <- if (default_plan) sprintf(
+            "Default plan uses all %d distinct rating cells per person (observed range %d to %d).",
+            nrow(plan), out$settings$observed_rating_range[1], out$settings$observed_rating_range[2])
+        cut_note <- if (default_sum) sprintf(
+            "Lee uses equally spaced sum cuts (%s) independent of the logit values. Supply score_cuts to set the decision rule.",
+            paste(score_cuts, collapse = ", "))
+        message(paste(c(plan_note, cut_note), collapse = " "))
     }
     out
 }
