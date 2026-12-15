@@ -2253,6 +2253,8 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
 
 .mfrm_print_dff_screen <- function(x) {
   cat(" ", .mfrm_dff_counts(x$overview), "\n")
+  if (any(grepl("saved_split_refits_need_review", x$table[["InferenceReason"]], fixed = TRUE)))
+    cat("  Rerun analyze_dff() or step_mfrm_diagnose() to check the split refits.\n")
   if (NROW(x$eligibility)) {
     cat("Eligibility (MinObs counts ratings per group, Persons counts distinct IDs)\n")
     print(x$eligibility, row.names = FALSE)

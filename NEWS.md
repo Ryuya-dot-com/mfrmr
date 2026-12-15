@@ -2,6 +2,10 @@
 
 Unreleased.
 
+- Standalone DFF results, printed summaries and workflows now withhold
+  split-model tests when saved refit checks cannot be verified. Descriptive
+  contrasts remain available. Recreate old summaries from checked results
+  or rerun the analysis on the original ratings.
 - Verified testlet fits retry a free testlet variance if the likelihood
   increases away from zero on the last quadrature refinement. This can
   recover a fit previously flagged for a large projected gradient.

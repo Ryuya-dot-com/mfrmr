@@ -632,6 +632,49 @@ test_that("cumulative logit checks distinguish separation, aliasing and overlap"
   expect_identical(check(cbind(x,g,x*g), y, 1L), "logistic_separation")
 })
 
+test_that("split refit checks survive reuse of results, summaries and workflows", {
+  d <- load_mfrmr_data("example_operational")
+  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
+  for (method in c("mml_lrt", "cml_lrt")) {
+    x <- analyze_dff(f, "Rater", "Group", method = method)
+    w <- step_mfrm_diagnose(mfrm_workflow(d, "Person", c("Rater", "Criterion"),
+                                          "Score", fit = f),
+                            dff_group = "Group", dff_method = method, dff_min_obs = 10L)
+    expect_true(any(is.finite(x$table$pValue)))
+    expect_identical(summary(x)$table, x$table)
+    expect_equal(as.data.frame(summary(w)$dff), x$table)
+    s <- summary(x)
+    invisible(capture.output(printed <- print(s)))
+    expect_identical(printed$table, x$table)
+    # Older standalone results had base_readiness but no refit order field.
+    x$quadrature_orders <- NULL
+    s$split_dff_audited <- w$diagnostics$split_dff_audited <- NULL
+    reason <- "saved_split_refits_need_review"
+    expect_output(print(x), reason)
+    expect_output(printed <- print(s), reason)
+    expect_identical(printed$summary, printed$overview)
+    expect_identical(printed$dif_table, printed$table)
+    expect_equal(nrow(printed$flagged), 0L)
+    for (z in list(printed, summary(x))) {
+      expect_identical(z$table$Contrast, x$table$Contrast)
+      expect_true(all(is.na(z$table[c("pValue", "pAdj", "Flagged", "SE", "SandwichSE",
+                                       "WaldZ", "Statistic")])))
+      expect_equal(z$overview$ElementsTested, 0L)
+      expect_equal(z$overview$AdjustmentN, 0L)
+      expect_identical(z$screening, summary(w)$dff_screening)
+      expect_identical(z$support, x$support)
+    }
+    expect_match(format_mfrm_table(x), reason)
+    expect_true(all(as.character(plot(x)$data$Status) == "Unavailable"))
+    expect_true(all(is.na(generics::tidy(w, component = "dff")$pValue)))
+    expect_match(render_mfrm_report(w, "markdown", include_rater_cards = FALSE), reason)
+    if (method == "mml_lrt") {
+      x$quadrature_orders <- c(31L, 31L)
+      expect_equal(summary(x)$overview$ElementsTested, 0L)
+    }
+  }
+})
+
 test_that("old logistic screens cannot revive unchecked estimates in reports", {
   d <- subset(load_mfrmr_data("example_core"), Criterion == "Content")
   f <- fit_mfrm(d, "Person", "Rater", "Score", method = "MML")

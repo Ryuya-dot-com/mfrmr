@@ -13,17 +13,35 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
 }
 
 
-# Older screens lack the design and matching scores needed to establish
-# finite logistic estimates from their stored group counts alone.
-.mfrm_review_logistic <- function(tbl, settings) {
-    if (!NROW(tbl) || identical(settings[["logistic_audit"]], 1L)) return(tbl)
-    if (!identical(settings[["method"]], "logistic") &&
-        !any(tbl[["Method"]] %in% "Cumulative Logit LRT")) return(tbl)
-    for (nm in intersect(c("Contrast", .mfrm_dff_inference_fields), names(tbl)))
+# The order field was introduced with the split-refit checks. CML records
+# a named NULL because its likelihood does not use quadrature. Earlier
+# fits also had base_readiness, so that field alone is insufficient.
+.mfrm_split_audited <- function(x) {
+    if (!"quadrature_orders" %in% names(x) || is.null(x[["base_readiness"]]) ||
+        !all(c("InferenceStatus", "InferenceReason") %in% names(x$table))) return(FALSE)
+    q <- x[["quadrature_orders"]]
+    if (identical(x$method, "cml_lrt")) return(is.null(q))
+    identical(x$method, "mml_lrt") && is.numeric(q) && length(q) == 2L &&
+        all(is.finite(q)) && all(q > 0 & q == floor(q)) && q[2L] > q[1L]
+}
+
+.mfrm_review_saved_dff <- function(tbl, settings, split_audited) {
+    if (!NROW(tbl)) return(tbl)
+    method <- settings[["method"]]
+    label <- tbl[["Method"]]
+    if (identical(method, "logistic") || any(label %in% "Cumulative Logit LRT")) {
+        if (identical(settings[["logistic_audit"]], 1L)) return(tbl)
+        reason <- "saved_logistic_needs_refit"
+        tbl$Contrast[] <- NA
+    } else if (any(method %in% c("mml_lrt", "cml_lrt")) ||
+               any(label %in% c("MML_LRT", "CML_LRT"))) {
+        if (isTRUE(split_audited)) return(tbl)
+        reason <- "saved_split_refits_need_review"
+    } else return(tbl)
+    for (nm in intersect(.mfrm_dff_inference_fields, names(tbl)))
         tbl[[nm]][] <- NA
     tbl$InferenceStatus <- "review_required"
     prior <- tbl[["InferenceReason"]] %||% rep("", nrow(tbl))
-    reason <- "saved_logistic_needs_refit"
     prior[is.na(prior) | !nzchar(prior)] <- reason
     add <- !grepl(reason, prior, fixed = TRUE)
     prior[add] <- paste(prior[add], reason, sep = "; ")
@@ -83,7 +101,8 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
 }
 
 summary.mfrm_dff <- function(object, ...) {
-    tbl <- .mfrm_review_logistic(object$table, object)
+    audited <- .mfrm_split_audited(object)
+    tbl <- .mfrm_review_saved_dff(object$table, object, audited)
     flagged <- if ("Flagged" %in% names(tbl))
         tbl[!is.na(tbl$Flagged) & tbl$Flagged, , drop = FALSE]
     else tbl[FALSE, , drop = FALSE]
@@ -93,6 +112,7 @@ summary.mfrm_dff <- function(object, ...) {
         eligibility = object$eligibility, screening = dff$screening, support = object[["support"]],
         sign_note = object$sign_note)
     out$logistic_audit <- object[["logistic_audit"]]
+    if (object$method %in% c("mml_lrt", "cml_lrt")) out$split_dff_audited <- audited
     structure(out, class = "summary.mfrm_dff")
 }
 
@@ -100,14 +120,15 @@ summary.mfrm_dff <- function(object, ...) {
 print.summary.mfrm_dff <- function(x, ..., type = c("contrast", "support")) {
     if (match.arg(type) == "support") return(.mfrm_print_dff_support(x))
     ov <- x$overview
-    if (!identical(x[["logistic_audit"]], 1L) &&
-        (identical(ov$Method, "logistic") || any(x$table[["Method"]] %in% "Cumulative Logit LRT"))) {
-        settings <- list(method = "logistic", facet = ov$Facet, group = ov$Group,
-                         reference = ov$Reference, focal = ov$Focal, p_adjust = ov$Adjustment,
-                         repeated = ov$RepeatedPolicy)
-        x$table <- .mfrm_review_logistic(x$table, settings)
-        current <- .mfrm_dff_summary(x$table, x$eligibility, settings)
-        ov <- x$overview <- current$overview
+    settings <- list(method = ov$Method, facet = ov$Facet, group = ov$Group,
+                     reference = ov$Reference, focal = ov$Focal, p_adjust = ov$Adjustment,
+                     repeated = ov$RepeatedPolicy, logistic_audit = x[["logistic_audit"]])
+    checked <- .mfrm_review_saved_dff(x$table, settings, x[["split_dff_audited"]])
+    if (!identical(checked, x$table)) {
+        x$table <- x$dif_table <- checked
+        x$flagged <- checked[FALSE, , drop = FALSE]
+        current <- .mfrm_dff_summary(checked, x$eligibility, settings)
+        ov <- x$overview <- x$summary <- current$overview
         x$screening <- current$screening
     }
     cat(sprintf("Differential Facet Functioning Summary [%s | Facet: %s | Group: %s (%s vs %s)]\n", ov$Method,

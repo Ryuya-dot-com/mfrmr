@@ -219,17 +219,6 @@
   }
   rt$InferenceStatus <- r$status
   rt$InferenceReason <- paste(r$reason_codes, collapse = "; ")
-  tb <- wf$diagnostics$dff
-  if (!isTRUE(wf$diagnostics$split_dff_audited) && !is.null(tb)) {
-    audit <- tb$Method %in% c("MML_LRT", "CML_LRT")
-    if (any(audit)) {
-      for (nm in intersect(.mfrm_dff_inference_fields, names(tb)))
-        tb[[nm]][audit] <- NA
-      tb$InferenceStatus[audit] <- "review_required"
-      tb$InferenceReason[audit] <- "saved_split_refits_need_review"
-      wf$diagnostics$dff <- tb
-    }
-  }
   if (!r$ready) {
     rt$DiagnosticFlag <- "Review required"
     rt$RecommendedAction <- paste("Review calibration:", rt$InferenceReason)
@@ -253,7 +242,8 @@
   }
   wf$diagnostics$raters <- rt
   if (!is.null(wf$diagnostics$dff))
-    wf$diagnostics$dff <- .mfrm_review_logistic(wf$diagnostics$dff, wf$diagnostics$dff_settings)
+    wf$diagnostics$dff <- .mfrm_review_saved_dff(wf$diagnostics$dff,
+      wf$diagnostics$dff_settings, wf$diagnostics[["split_dff_audited"]])
   if (!is.null(wf$diagnostics$decisions)) wf$diagnostics$decisions <-
     .tidymfrm_cut_decisions(wf$fit, wf$diagnostics$decisions$CutFairM, r)
   wf

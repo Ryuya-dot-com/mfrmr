@@ -69,8 +69,11 @@ The two statistics must be finite and agree within 0.001 times the greater of
 one and the absolute refined statistic, with both models converged at both
 orders. Inspect \code{quadrature_orders} and \code{InferenceReason} if a test
 is withheld.
-Saved workflow likelihood-ratio tables created before these refit checks
-retain descriptive contrasts and withhold inferential columns. Run
+Saved split-model results, summaries and workflows without evidence of
+these checks retain descriptive contrasts and withhold inference
+(\code{saved_split_refits_need_review}). Older standalone summaries may
+lack this evidence even when the original result has it. Recreate the
+summary from the result if available. Otherwise run \code{analyze_dff()} or
 \code{\link{step_mfrm_diagnose}} with the original group and method to obtain
 current tests.
 

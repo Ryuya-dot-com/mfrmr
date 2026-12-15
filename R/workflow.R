@@ -804,7 +804,7 @@ step_mfrm_diagnose <- function(wf,
     dff_settings = dff_obj[intersect(names(dff_obj),
       c("method", "facet", "group", "reference", "focal", "p_adjust", "strata_counts", "sign_note", "repeated",
         "logistic_audit"))],
-    split_dff_audited = !is.null(dff_tbl) && dff_method %in% c("mml_lrt", "cml_lrt"),
+    split_dff_audited = .mfrm_split_audited(dff_obj),
     decisions = decisions_tbl,
 
     mnsq_range = mnsq_range,
