@@ -2,10 +2,22 @@
 
 Unreleased.
 
-- Testlet fits now compute fair scores on request. Use
-  `predict(fit, type = "fair_score")` or set `include_fair = TRUE` to
-  keep the earlier FairM, FairLower and FairUpper columns in `fit$person`.
-  Batch fits accept `FUN` to retain just the result of a function applied
+- Single and batch testlet fits retain FairM, FairLower and FairUpper in
+  `fit$person`. Set `include_fair = FALSE` to defer scoring to `predict()`.
+  Both paths now verify quadrature by default with the same starting orders
+  and optimizer controls. This may increase batch run time. Skipping verification
+  withholds inference, person scores and predictions. Refit previously saved
+  unverified fits and fits at the quadrature limit before using their intervals.
+- A testlet axis at 243 nodes is checked against 242 nodes. The largest
+  discrepancy across single-axis and joint checks determines stability.
+  AIC and BIC count free variances estimated at zero. Negative constraints,
+  invalid batch controls and factor-coded prediction weights are rejected.
+  Retained prediction rows require unit observation weights.
+- DFF summaries identify repeated ratings for the same person and level.
+  `analyze_dff(repeated = "withhold")` or `dff_repeated = "withhold"` in
+  workflows keeps descriptive contrasts and withholds tests when this occurs.
+  The default remains a screen sensitive to unmodelled local dependence.
+- Batch fits accept `FUN` to retain just the result of a function applied
   to each fit, including failed replicates.
 - Testlet searches reuse quadrature rules, skip exact zero weights and
   avoid projecting individual scores at intermediate optimization steps.
@@ -14,8 +26,7 @@ Unreleased.
 - Verified testlet fits now compare additional zero-variance and broad
   starts on a common quadrature grid. This can reveal a better solution
   at a boundary and withhold previously reported inference. Verified batch
-  fits use independent starts across columns. The default fast batch path
-  is unchanged.
+  fits use independent starts across columns.
 
 - Two-stage testlet fits reuse conditional integrals for repeated single
   ratings with the same design and score. Each parent block keeps its
@@ -23,8 +34,7 @@ Unreleased.
 
 - Testlet MML now re-estimates a free person variance when it reaches
   zero and the refined likelihood increases away from zero. This can
-  restore inference after a coarse quadrature fit. Fixed variances and
-  fits with `verify_quadrature = FALSE` are unchanged.
+  restore inference after a coarse quadrature fit. Fixed variances are retained.
 
 - Page through DFF support, contrasts and facet precision plots with
   `per_page`. Print the result to advance with Return on an interactive

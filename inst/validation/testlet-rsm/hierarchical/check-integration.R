@@ -269,18 +269,18 @@ d_deg$TaskRater <- paste(d_deg$Task, d_deg$Rater, sep = "_")
 degen_rows <- list()
 for (mod in c("RSM", "PCM")) {
   sf <- if (mod == "PCM") "Criterion" else NULL
-  # 1. 2-stage (0, 0) vs fit_mfrm(..., method = "MML") at fixed 31 nodes
+  # 1. 2-stage (0, 0) vs fit_mfrm(..., method = "MML") on the verified additive grid
   f_add <- fit_mfrm(
     d_deg, person = "Person", facets = c("Task", "Rater", "Criterion"),
     score = "Score", model = mod, step_facet = sf, method = "MML",
-    control = list(quad_points = 31L, mml_integration = "fixed")
+    control = list(quad_points = 31L, mml_integration = "auto")
   )
   f_2s_00 <- fit_mfrm_testlet(
     d_deg, person = "Person", testlet = c("Task", "Rater"),
     facets = c("Task", "Rater", "Criterion"), score = "Score",
     model = mod, step_facet = sf, fixed_testlet_variance = c(0, 0),
-    quad_points = 31L, inner_quad_points = 11L, leaf_quad_points = 11L,
-    verify_quadrature = FALSE
+    quad_points = tail(f_add$quadrature_check$orders, 1L), inner_quad_points = 11L, leaf_quad_points = 11L,
+    verify_quadrature = TRUE
   )
   m_fac <- match(paste(f_2s_00$facets$Facet, f_2s_00$facets$Level),
                  paste(f_add$facets$Facet, f_add$facets$Level))
@@ -303,13 +303,13 @@ for (mod in c("RSM", "PCM")) {
     facets = c("Task", "Rater", "Criterion"), score = "Score",
     model = mod, step_facet = sf, fixed_testlet_variance = c(NA, 0),
     quad_points = 25L, inner_quad_points = 15L, leaf_quad_points = 11L,
-    verify_quadrature = FALSE
+    verify_quadrature = TRUE
   )
   f_1s_t <- fit_mfrm_testlet(
     d_deg, person = "Person", testlet = "Task",
     facets = c("Task", "Rater", "Criterion"), score = "Score",
     model = mod, step_facet = sf,
-    quad_points = 25L, inner_quad_points = 15L, verify_quadrature = FALSE
+    quad_points = 25L, inner_quad_points = 15L, verify_quadrature = TRUE
   )
   degen_rows[[length(degen_rows) + 1L]] <- data.frame(
     Comparison = paste0("2stage_(free,0)_vs_1stage_Task_", mod),
@@ -329,13 +329,13 @@ for (mod in c("RSM", "PCM")) {
     facets = c("Task", "Rater", "Criterion"), score = "Score",
     model = mod, step_facet = sf, fixed_testlet_variance = c(0, NA),
     quad_points = 25L, inner_quad_points = 11L, leaf_quad_points = 15L,
-    verify_quadrature = FALSE
+    verify_quadrature = TRUE
   )
   f_1s_tr <- fit_mfrm_testlet(
     d_deg, person = "Person", testlet = "TaskRater",
     facets = c("Task", "Rater", "Criterion"), score = "Score",
     model = mod, step_facet = sf,
-    quad_points = 25L, inner_quad_points = 15L, verify_quadrature = FALSE
+    quad_points = 25L, inner_quad_points = 15L, verify_quadrature = TRUE
   )
   degen_rows[[length(degen_rows) + 1L]] <- data.frame(
     Comparison = paste0("2stage_(0,free)_vs_1stage_TaskRater_", mod),

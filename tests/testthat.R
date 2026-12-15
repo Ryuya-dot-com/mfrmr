@@ -21,6 +21,7 @@ cran_light_tests <- c(
   "influence",
   "item-only",
   "residual-pca-reference",
+  "testlet-audit",
   "testlet-comparison",
   "testlet-design",
   "facets-reporting",

@@ -16,7 +16,7 @@
 \alias{predict.mfrm_testlet}
 \title{Estimate 1-Stage and 2-Stage Hierarchical Random-Testlet MFRM Calibrations}
 \description{
-Estimates many-facet Rating Scale (\code{"RSM"}) and Partial Credit (\code{"PCM"}) models by marginal maximum likelihood with one nested person-block random effect (for example \code{testlet = "Rater"} for within-performance rater halo or \code{testlet = "Task"} for prompt/essay dependence) or a two-stage hierarchical tree of nested random effects (for example \code{testlet = c("Task", "Rater")}), using recursive Cai-Yang-du Toit (2011) dimension-reduced Gauss-Hermite quadrature in C++. \code{mfrm_testlet_batch_fit()} reuses pre-encoded hierarchical assignment structures and, when verification is off, warm-starts across columns of \code{score_matrix} for simulation studies.
+Estimates many-facet Rating Scale (\code{"RSM"}) and Partial Credit (\code{"PCM"}) models by marginal maximum likelihood with one nested person-block random effect (for example \code{testlet = "Rater"} for within-performance rater halo or \code{testlet = "Task"} for prompt/essay dependence) or a two-stage hierarchical tree of nested random effects (for example \code{testlet = c("Task", "Rater")}), using recursive Gauss-Hermite quadrature in C++. For related dimension reduction methods see Cai (2010) and Cai, Yang and Hansen (2011). \code{mfrm_testlet_batch_fit()} reuses pre-encoded hierarchical assignment structures and, when verification is off, warm-starts across columns of \code{score_matrix} for simulation studies.
 }
 \usage{
 fit_mfrm_testlet(
@@ -29,7 +29,7 @@ fit_mfrm_testlet(
   verify_quadrature = TRUE, maxit = 300L, reltol = 1e-08,
   missing = c("omit", "fail"),
   on_unmatched_anchor = c("error", "warn"),
-  repeated_ratings = c("review", "independent"), include_fair = FALSE)
+  repeated_ratings = c("review", "independent"), include_fair = TRUE)
 
 mfrm_testlet_batch_fit(
   data, score_matrix, person = "Person", testlet = NULL,
@@ -37,11 +37,11 @@ mfrm_testlet_batch_fit(
   step_facet = NULL, rating_min = NULL, rating_max = NULL,
   anchors = NULL, fixed_population_mean = NULL,
   fixed_person_variance = NULL, fixed_testlet_variance = NULL,
-  quad_points = 21L, inner_quad_points = 15L,
-  leaf_quad_points = inner_quad_points, verify_quadrature = FALSE,
-  maxit = 250L, reltol = 1e-07,
+  quad_points = 31L, inner_quad_points = 15L,
+  leaf_quad_points = inner_quad_points, verify_quadrature = TRUE,
+  maxit = 300L, reltol = 1e-08,
   on_unmatched_anchor = c("error", "warn"),
-  repeated_ratings = c("review", "independent"), include_fair = FALSE,
+  repeated_ratings = c("review", "independent"), include_fair = TRUE,
   FUN = NULL)
 
 \method{summary}{mfrm_testlet}(object, level = 0.95, se_type = c("model", "sandwich"), ...,
@@ -85,7 +85,10 @@ mfrm_testlet_batch_fit(
   \item{step_facet}{Facet column owning step thresholds when \code{model = "PCM"}.}
   \item{rating_min, rating_max}{Optional integer lower and upper rubric bounds.}
   \item{anchors}{Optional \code{data.frame} with columns \code{Facet}, \code{Level}, and \code{Anchor} fixing selected facet locations.}
-  \item{weight}{Optional column name of nonnegative observation weights.}
+  \item{weight}{Optional column name of nonnegative observation weights.
+  Zero weights exclude a row. Inference and prediction require unit weights
+  on retained rows. Raising a category probability to an observation weight
+  generally changes the sum across possible scores.}
   \item{fixed_population_mean}{Optional fixed examinee ability mean.}
   \item{fixed_person_variance}{Optional fixed examinee ability variance (\code{>= 0}).}
   \item{fixed_testlet_variance}{Optional fixed testlet variance (nonnegative scalar, or length-2 vector for two-stage models where \code{NA} leaves one stage free; \code{0} recovers ordinary additive MML).}
@@ -93,7 +96,9 @@ mfrm_testlet_batch_fit(
   \item{inner_quad_points}{Integer Gauss-Hermite quadrature order for Level-1 testlet integration (default \code{15L}).}
   \item{leaf_quad_points}{Integer Gauss-Hermite quadrature order for Level-2 nested sub-testlet integration when \code{length(testlet) == 2L}.}
   \item{verify_quadrature}{When \code{TRUE}, checks log-likelihood, score and posterior
-  moment stability at higher quadrature orders on active axes. If a free
+  moment stability by varying active axes separately and together.
+  At the maximum of 243 nodes the check uses the interlaced 242-node
+  rule. Other active axes use higher orders. If a free
   person or testlet variance is zero and the likelihood gradient there is
   positive beyond the convergence tolerance, the solver can re-estimate it
   and check the updated fit. Specified fixed values are retained.
@@ -103,23 +108,24 @@ mfrm_testlet_batch_fit(
   longer and does not guarantee a global maximum. Verified batch fits use
   independent starts across columns. A free person variance at zero or a
   parameter at its search limit can cause inference to be withheld.
-  Verification defaults to \code{TRUE} for \code{fit_mfrm_testlet()} and
-  \code{FALSE} for \code{mfrm_testlet_batch_fit()}.}
+  Both entry points default to \code{TRUE}. With \code{FALSE}, estimates
+  and log likelihood are diagnostic only. Stability is unknown, inference
+  and person scores are withheld and column order may affect batch estimates.}
   \item{maxit}{Maximum \code{L-BFGS-B} iterations per start.}
   \item{reltol}{Projected gradient convergence tolerance.}
   \item{missing}{\code{"omit"} (default) drops incomplete rows; \code{"fail"} raises an error.}
   \item{on_unmatched_anchor}{\code{"error"} (default) rejects anchor rows whose levels are absent from retained ratings; \code{"warn"} warns and withholds inference.}
   \item{repeated_ratings}{\code{"review"} (default) flags duplicate rating cells across \code{(person, testlet, facets)} for review and withholds inference; \code{"independent"} declares them independent repeat occasions.}
-  \item{include_fair}{Set to \code{TRUE} to include \code{FairM},
-  \code{FairLower} and \code{FairUpper} in the person table as in earlier
-  fits. The default defers this calculation to \code{predict()}.}
+  \item{include_fair}{Keep \code{FairM}, \code{FairLower} and \code{FairUpper}
+  in the person table by default. Set to \code{FALSE} to defer this calculation
+  to \code{predict()}.}
   \item{FUN}{Optional function of a single fit, called in column order even
   for failed replicates. Only its result is stored. A function error stops
   the batch. Use \code{NULL} to keep all fits.}
   \item{object, x}{A fitted \code{"mfrm_testlet"} object.}
   \item{newdata}{Optional \code{data.frame} of new or held-out ratings scored against frozen fixed calibration parameters.}
   \item{type}{For \code{predict()}: \code{"fair_score"} returns testlet-marginalized expected rubric scores and conditional posterior intervals on a common reference plan (for fitted examinees or \code{newdata}), \code{"person"} returns examinee EAP scores and posterior standard deviations, and \code{"log_predictive"} evaluates exact conditional marginal log-predictive scores \eqn{\log p(y_{\mathrm{new}} \mid y_{\mathrm{obs}}, \hat{\psi})} on \code{newdata}. For \code{coef()}: selects \code{"all"}, \code{"facets"}, \code{"steps"}, \code{"variance"}, or \code{"person"}.}
-  \item{reference_plan}{Optional \code{data.frame} specifying fixed-facet combinations (and optional \code{Weight}) for \code{type = "fair_score"}; \code{NULL} evaluates at the centered reference origin.}
+  \item{reference_plan}{Optional \code{data.frame} specifying fixed-facet combinations (and optional finite positive numeric \code{Weight}) for \code{type = "fair_score"}; \code{NULL} evaluates at the centered reference origin.}
   \item{ci_level, level}{Two-sided interval confidence level in \eqn{(0, 1)}.}
   \item{parm}{Parameter table for \code{confint()}: \code{"facets"}, \code{"variance"}, or \code{"steps"}.}
   \item{se_type}{\code{"model"} uses observed information; \code{"sandwich"} uses person-clustered Huber-White covariance.}
@@ -139,7 +145,13 @@ with counts of blocks, replicated blocks and pairs of ratings at each stage.
 
 The summary reports the optimizer flag \code{Converged} separately from
 \code{InferenceReady}. For example, the optimizer can stop successfully at
-a search limit. See \code{readiness$reason_codes} for fit-level reasons.
+a search limit. \code{quadrature_not_verified} means the check was
+skipped. \code{quadrature_limit_unresolved} means the final check
+failed with an active axis at the order limit. Verification compares the
+maximum absolute differences across the checks to numerical tolerances
+of \eqn{10^{-4}} for log likelihood and \eqn{10^{-3}} for free scores and
+posterior moments. These are implementation choices. A passed check
+does not establish finite-sample coverage or global optimality. See \code{readiness$reason_codes} for fit-level reasons.
 A stage with \code{AtMinimum} passes both replication checks with at least
 one count exactly two. This flag alone never withholds inference.
 
@@ -152,15 +164,26 @@ variance at the numerical upper limit (16, within \eqn{10^{-5}}).
 \code{Interval} indicates a finite interval. \code{Status} explains
 unavailable limits. A positive estimate with a Wald lower limit truncated
 to zero can still have an interval. Use the full table or summary to check
-whether other components remain available.
+whether other components remain available. Wald limits use a local
+normal approximation. Near zero, truncation does not restore nominal
+coverage. The nominal parameter count in \code{logLik}, AIC and BIC
+includes a freely estimated variance even when its estimate is zero.
+A variance fixed by design contributes no parameter. The covariance
+matrix uses interior coordinates only. Interpret information criteria
+cautiously at nonregular boundaries.
 
 Use \code{predict(fit, type = "fair_score")} for testlet-marginalized
 scores and intervals. Its \code{Estimate}, \code{Lower} and \code{Upper}
 correspond to the optional person table columns at the default reference
-and confidence level. Predictions are withheld when inference is unavailable.
+and confidence level. The calculation approximates the conditional
+ability distribution by a normal distribution with the posterior mean
+and SD. It integrates over new normal block effects and transforms
+normal limits on ability. Calibration uncertainty is excluded. Predictions are withheld when inference is unavailable.
 
 For batch estimation the first column must be valid to establish the
-shared design and rating range. A later column containing a missing,
+shared design and rating range. Set \code{rating_min} and
+\code{rating_max} to the declared rubric bounds whenever the first column
+might omit an endpoint. A later column containing a missing,
 nonfinite, noninteger or out-of-range score returns a failed replicate
 with reason \code{invalid_replicate_score}. Integer scores allow a
 rounding tolerance of \eqn{10^{-8}}. A failed replicate's summary retains
@@ -169,6 +192,19 @@ its error and readiness without reporting estimates.
 For multiple tasks, \code{testlet = "Rater"} groups across tasks within
 each person. Use \code{c("Task", "Rater")} when a rater's block is
 specific to one person's task and the task also has a shared effect.
+}
+\references{
+Wang, W.-C. and Wilson, M. (2005). The Rasch testlet model.
+\doi{10.1177/0146621604271053}
+
+Cai, L. (2010). A two-tier full-information item factor analysis model with applications.
+\doi{10.1007/s11336-010-9178-0}
+
+Cai, L., Yang, J. S. and Hansen, M. (2011). Generalized full-information item bifactor analysis.
+\doi{10.1037/a0023350}
+
+Self, S. G. and Liang, K.-Y. (1987). Asymptotic properties of maximum likelihood estimators
+and likelihood ratio tests under nonstandard conditions. \doi{10.1080/01621459.1987.10478472}
 }
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{fit_mfrm_drift}}, \code{\link{mfrm_contrasts}}

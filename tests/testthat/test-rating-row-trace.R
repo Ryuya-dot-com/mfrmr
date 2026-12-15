@@ -563,3 +563,33 @@ test_that("paging preserves ranked contrasts, unavailable rows and the device se
   expect_error(print(a))
   expect_true(grDevices::devAskNewPage())
 })
+
+test_that("DFF distinguishes repeated ratings, guarded results and single observations", {
+  d <- load_mfrmr_data("example_bias")
+  facets <- c("Rater", "Criterion")
+  fit <- fit_mfrm(d, "Person", facets, "Score", method = "MML")
+  raw <- analyze_dff(fit, "Rater", "Group", data = d)
+  expect_true(all(summary(raw)$screening$RepeatedWithinPerson))
+  expect_output(print(raw), "local dependence")
+  expect_true(any(is.finite(raw$table$pValue)))
+  for (m in c("mml_lrt", "cml_lrt", "raju_welch", "mh", "logistic")) {
+    guarded <- analyze_dff(fit, "Rater", "Group", data = d, method = m, repeated = "withhold")
+    tab <- guarded$table
+    expect_true(all(is.na(tab$pValue) & is.na(tab$pAdj) & is.na(tab$Flagged)))
+    expect_true(all(is.na(tab$SE)) && all(is.na(tab$NonUniformP)))
+    expect_true(all(grepl("repeated_person_level", tab$InferenceReason)))
+    expect_equal(summary(guarded)$overview$AdjustmentN, 0)
+    expect_true(all(summary(guarded)$screening$Status == "unavailable"))
+    if (m == "mml_lrt") expect_equal(tab$Contrast, raw$table$Contrast)
+  }
+  wf <- mfrm_workflow(d, "Person", facets, "Score", fit = fit)
+  wf <- step_mfrm_diagnose(wf, dff_group = "Group", dff_repeated = "withhold")
+  expect_true(all(is.na(summary(wf)$dff$pAdj)))
+  expect_equal(summary(wf)$dff_overview$RepeatedLevels, 4L)
+  expect_match(render_mfrm_report(wf, format = "html"), "local dependence")
+  once <- d[d$Criterion == d$Criterion[1], ]
+  f <- fit_mfrm(once, "Person", "Rater", "Score", method = "MML")
+  single <- analyze_dff(f, "Rater", "Group", data = once, repeated = "withhold")
+  expect_false(any(summary(single)$screening$RepeatedWithinPerson))
+  expect_equal(single$table, analyze_dff(f, "Rater", "Group", data = once)$table)
+})

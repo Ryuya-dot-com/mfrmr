@@ -3,7 +3,7 @@ test_that("paired MML comparisons align EAP and contrasts by ID on a common scal
     fac <- c("Rater", "Criterion")
     f <- fit_mfrm(d, "Person", fac, "Score", method = "MML", person_score = "WLE")
     t <- fit_mfrm_testlet(d[nrow(d):1, ], "Person", "Rater", fac, "Score",
-                          fixed_testlet_variance = 0, verify_quadrature = FALSE,
+                          fixed_testlet_variance = 0, verify_quadrature = TRUE,
                           quad_points = tail(f$quadrature_check$orders, 1L))
     t$person <- t$person[rev(seq_len(nrow(t$person))), ]
     t$facets <- t$facets[rev(seq_len(nrow(t$facets))), ]

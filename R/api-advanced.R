@@ -3,12 +3,13 @@
 
 analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
     method = c("mml_lrt", "cml_lrt", "raju_welch", "mh", "logistic"),
-    df_method = c("facets", "classical"), min_obs = 10, p_adjust = "holm", threads = 1L) {
+    df_method = c("facets", "classical"), min_obs = 10, p_adjust = "holm", threads = 1L,
+    repeated = c("screen", "withhold")) {
     .mfrm_validate_fit(fit)
     min_obs <- .mfrm_validate_count(min_obs, "min_obs", lower = 1L)
     .mfrm_analyze_dff(fit = fit, facet = facet, group = group, data = data, focal = focal,
         method = match.arg(method), df_method = match.arg(df_method), min_obs = min_obs,
-        p_adjust = p_adjust, threads = threads)
+        p_adjust = p_adjust, threads = threads, repeated = match.arg(repeated))
 }
 
 
@@ -32,6 +33,8 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
     in_adj <- if (is.na(adj)) rep(NA, length(levels)) else tested & adj != "none"
     screen <- data.frame(Level = levels, Status = status, Reason = reason, InAdjustment = in_adj,
                          stringsAsFactors = FALSE)
+    # Older objects do not record repeats across group labels.
+    screen$RepeatedWithinPerson <- eligibility[["RepeatedWithinPerson"]] %||% rep(NA, length(levels))
     strata <- settings$strata_counts
     if (!is.null(strata)) {
         k <- match(levels, strata$Level)
@@ -56,6 +59,8 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
         MinObs = eligibility$MinObs[1L] %||% NA_integer_, Adjustment = adj,
         AdjustmentN = sum(in_adj), ContrastUnit = if (is.na(method)) NA_character_ else
             if (method == "mh") "score points" else "logits", stringsAsFactors = FALSE)
+    ov$RepeatedLevels <- sum(screen$RepeatedWithinPerson)
+    ov$RepeatedPolicy <- settings[["repeated"]] %||% NA_character_
     list(overview = ov, screening = screen)
 }
 

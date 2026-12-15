@@ -341,7 +341,7 @@
                                    df_method = c("facets", "classical"),
                                    min_obs = 5L,
                                    p_adjust = "holm",
-                                   threads = 1L) {
+                                   threads = 1L, repeated = "screen") {
   method <- match.arg(method)
   df_method <- match.arg(df_method)
   p_adjust <- match.arg(p_adjust, stats::p.adjust.methods)
@@ -359,9 +359,19 @@
   source_readiness <- .mfrm_readiness(fit)
   f_sign <- enc0$facet_signs[match(facet, enc0$base_facets)]
   finish <- function(result) {
-    if (!method %in% c("mml_lrt", "cml_lrt")) {
-      result$table <- .mfrm_screen_bias(result$table, source_readiness,
-        c("SE", "SandwichSE", "WaldZ", "Statistic", "NonUniformStat", "NonUniformP", "pValue", "pAdj"))
+    if (!method %in% c("mml_lrt", "cml_lrt"))
+      result$table <- .mfrm_screen_bias(result$table, source_readiness, .mfrm_dff_inference_fields)
+    result$repeated <- repeated
+    # The levels share a calibration. Do not selectively remove p-values
+    # from an already adjusted family based on the observed results.
+    if (repeated == "withhold" && any(eligibility$RepeatedWithinPerson)) {
+      tb <- result$table
+      for (nm in intersect(.mfrm_dff_inference_fields, names(tb))) tb[[nm]][] <- NA
+      tb$InferenceStatus <- "review_required"
+      prior <- tb$InferenceReason
+      tb$InferenceReason <- ifelse(!is.na(prior) & nzchar(prior),
+        paste(prior, "repeated_person_level", sep = "; "), "repeated_person_level")
+      result$table <- tb
     }
     result$table$Flagged <- ifelse(is.finite(result$table$pAdj), result$table$pAdj < 0.05, NA)
     result$p_adjust <- p_adjust
@@ -445,6 +455,8 @@
     PersonsRef = as.integer(people[, 1L]), PersonsFocal = as.integer(people[, 2L]),
     MinObs = min_obs, stringsAsFactors = FALSE
   )
+  again <- duplicated(data.frame(elem, person = d_work[[enc0$person_col]]))
+  eligibility$RepeatedWithinPerson <- tabulate(as.integer(elem[again]), nbins = length(all_elems)) > 0L
   eligibility$Eligible <- eligibility$ObsRef >= min_obs & eligibility$ObsFocal >= min_obs
   missing_ref <- eligibility$ObsRef == 0L
   missing_focal <- eligibility$ObsFocal == 0L
@@ -459,7 +471,7 @@
     msg <- sprintf("No elements of facet '%s' have at least `min_obs` = %d ratings in both reference ('%s') and focal ('%s') groups.",
                    facet, min_obs, ref_lvl, foc_lvl)
     stop(errorCondition(msg, class = "mfrm_dff_no_eligible", eligibility = eligibility,
-                        support = support,
+                        support = support, repeated = repeated,
                         row_usage = row_usage, method = method, p_adjust = p_adjust,
                         facet = facet, group = group, reference = ref_lvl, focal = foc_lvl))
   }
@@ -2159,11 +2171,22 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
   invisible(x)
 }
 
+.mfrm_dff_inference_fields <- c("SE", "SandwichSE", "WaldZ", "Statistic", "NonUniformStat",
+                                "NonUniformP", "pValue", "pAdj", "Flagged")
+
+.mfrm_dff_dependence_note <- function(ov) {
+  if (!isTRUE(ov$RepeatedLevels > 0L)) return(NULL)
+  if (identical(ov$RepeatedPolicy, "withhold"))
+    return("Repeated ratings within person and level. Inference withheld for possible local dependence.")
+  "Repeated ratings within person and level. Check local dependence (e.g. halo) before interpreting p-values."
+}
+
 .mfrm_dff_counts <- function(ov) {
-  sprintf("Excluded: %d | Tested: %d | Unavailable: %d | Adjustment: %s (n = %d)",
+  counts <- sprintf("Excluded: %d | Tested: %d | Unavailable: %d | Adjustment: %s (n = %d)",
           ov$ElementsExcluded %||% NA_integer_, ov$ElementsTested,
           ov$ElementsUnavailable %||% NA_integer_, ov$Adjustment %||% NA_character_,
           ov$AdjustmentN %||% NA_integer_)
+  paste(c(counts, .mfrm_dff_dependence_note(ov)), collapse = " | ")
 }
 
 .mfrm_print_dff_screen <- function(x) {

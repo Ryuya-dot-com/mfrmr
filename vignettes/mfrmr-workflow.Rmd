@@ -178,6 +178,20 @@ requires two ratings per group, so it tests R01. The direct call requires
 ten and excludes R01. The person counts use distinct IDs within each
 rater and group. Counting separate performances would require a performance ID.
 
+The four marks on an essay can share a judge's impression. The default
+tests do not model this halo effect. Multiplicity adjustment cannot
+compensate for invalid individual p-values. `RepeatedWithinPerson` marks
+opportunities for dependence, including ratings from different tasks.
+Where this dependence is unresolved, retain the contrasts and withhold
+tests for the whole comparison. For the workflow use `dff_repeated = "withhold"`.
+
+```{r}
+guarded <- analyze_dff(cal, "Rater", "Group", sheet, focal = "B",
+                       repeated = "withhold")
+summary(guarded)$screening
+stopifnot(all(is.na(guarded$table$pAdj)))
+```
+
 The support view keeps R01 visible. Group N counts distinct examinees in
 the group. Shared counts those scored by this rater and at least one other
 rater in the same group. The shaded columns count ratings at each score.

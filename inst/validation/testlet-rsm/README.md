@@ -29,7 +29,7 @@ The [three-essay study](essay-study/README.md) tests whether ratings on two essa
 
 ### What changes with more testlets?
 
-At each ability node, the kernel integrates each independent block effect separately, multiplies the block likelihoods and then integrates over ability. With `B` blocks per person and fixed block size, one likelihood evaluation uses `B × q_ability × q_block` block-node evaluations. A full Cartesian grid would have `q_ability × q_block^B` joint nodes. The reduction relies on one block per rating and independent block effects conditional on ability. [Cai, Yang and du Toit (2011)](https://pmc.ncbi.nlm.nih.gov/articles/PMC3150629/)
+At each ability node, the kernel integrates each independent block effect separately, multiplies the block likelihoods and then integrates over ability. With `B` blocks per person and fixed block size, one likelihood evaluation uses `B × q_ability × q_block` block-node evaluations. A full Cartesian grid would have `q_ability × q_block^B` joint nodes. The reduction relies on one block per rating and independent block effects conditional on ability. [Cai, Yang and Hansen (2011)](https://pmc.ncbi.nlm.nih.gov/articles/PMC3150629/)
 
 We checked whether the **number of nodes** still matters as a person's record grows. Two fixed binary response patterns repeat either a pair of high marks or one high and one low mark in each block. The threshold is zero, ability variance is 1 and block variance is 0.64. Independent adaptive integration of both one-dimensional integrals supplied the reference. The table gives the larger absolute error in the per-person log likelihood across the two patterns, with the same quadrature order on both axes.
 

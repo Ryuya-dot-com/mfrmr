@@ -463,7 +463,7 @@ run_chunk_reps <- function(cond_row, rep_vec) {
       model = cond_row$model, step_facet = sf,
       rating_min = 0L, rating_max = 3L,
       quad_points = 25L, inner_quad_points = 13L, leaf_quad_points = 11L,
-      verify_quadrature = (cond_row$true_v1 == 0 || cond_row$true_v2 == 0)
+      verify_quadrature = TRUE
     )
     for (k in seq_len(n_chunk)) {
       r_id <- rep_vec[k]

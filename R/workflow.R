@@ -669,6 +669,9 @@ step_mfrm_gtheory <- function(wf,
 #' @param dff_min_obs Minimum ratings per group for each rater. The workflow
 #'   defaults to two. Use ten to match the default of [analyze_dff()].
 #' @param dff_focal Optional focal group label passed to [analyze_dff()].
+#' @param dff_repeated Use `"screen"` for the usual screening results or
+#'   `"withhold"` to suppress inference for the whole comparison if any
+#'   person has multiple ratings at a level in the selected groups.
 #' @param dff_p_adjust Adjustment for primary DFF tests, passed to \ifelse{latex}{\code{stats::p.adjust()}}{\code{\link[stats:p.adjust]{stats::p.adjust()}}}.
 #' @param dff_method DFF estimator when `dff_group` is supplied (`"mml_lrt"`,
 #'   `"cml_lrt"`, `"raju_welch"`, `"mh"`, or `"logistic"`).
@@ -713,7 +716,8 @@ step_mfrm_diagnose <- function(wf,
                                fit_method = c("auto", "posterior", "plugin"),
                                dff_min_obs = 2L,
                                dff_focal = NULL,
-                               dff_p_adjust = "holm") {
+                               dff_p_adjust = "holm",
+                               dff_repeated = c("screen", "withhold")) {
   if (!inherits(wf, "tidymfrm") || is.null(wf$fit)) {
     stop("Run `step_mfrm_measure()` before `step_mfrm_diagnose()`.", call. = FALSE)
   }
@@ -722,6 +726,7 @@ step_mfrm_diagnose <- function(wf,
   zstd_limit <- .mfrm_validate_zstd_limit(zstd_limit, joint = TRUE)
   bias_df_method <- match.arg(bias_df_method)
   dff_method <- match.arg(dff_method)
+  dff_repeated <- match.arg(dff_repeated)
   fit_method <- match.arg(fit_method)
   sp <- wf$spec
   fit <- .mfrm_refresh_steps(wf$fit)
@@ -772,6 +777,7 @@ step_mfrm_diagnose <- function(wf,
       min_obs = dff_min_obs,
       focal = dff_focal,
       p_adjust = dff_p_adjust,
+      repeated = dff_repeated,
       threads = threads
     ), mfrm_dff_no_eligible = function(e) {
       warning(conditionMessage(e), call. = FALSE)
@@ -796,7 +802,7 @@ step_mfrm_diagnose <- function(wf,
     dff_eligibility = dff_obj$eligibility,
     dff_support = dff_obj[["support"]],
     dff_settings = dff_obj[intersect(names(dff_obj),
-      c("method", "facet", "group", "reference", "focal", "p_adjust", "strata_counts", "sign_note"))],
+      c("method", "facet", "group", "reference", "focal", "p_adjust", "strata_counts", "sign_note", "repeated"))],
     split_dff_audited = !is.null(dff_tbl) && dff_method %in% c("mml_lrt", "cml_lrt"),
     decisions = decisions_tbl,
 
@@ -904,7 +910,8 @@ mfrm_analysis <- function(data,
                      g_fixed_weights = NULL,
                      dff_min_obs = 2L,
                      dff_focal = NULL,
-                     dff_p_adjust = "holm") {
+                     dff_p_adjust = "holm",
+                     dff_repeated = c("screen", "withhold")) {
   wf <- mfrm_workflow(
     data = data,
     person = person,
@@ -974,6 +981,7 @@ mfrm_analysis <- function(data,
     dff_min_obs = dff_min_obs,
     dff_focal = dff_focal,
     dff_p_adjust = dff_p_adjust,
+    dff_repeated = match.arg(dff_repeated),
     cut_scores = cut_scores,
     threads = threads,
     fit_method = fit_method

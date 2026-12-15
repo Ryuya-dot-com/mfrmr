@@ -16,7 +16,8 @@ step_mfrm_diagnose(
   fit_method = c("auto", "posterior", "plugin"),
   dff_min_obs = 2L,
   dff_focal = NULL,
-  dff_p_adjust = "holm"
+  dff_p_adjust = "holm",
+  dff_repeated = c("screen", "withhold")
 )
 }
 \arguments{
@@ -40,6 +41,10 @@ defaults to two. Use ten to match the default of \code{\link[=analyze_dff]{analy
 
 \item{dff_focal}{Optional focal group label passed to \code{\link[=analyze_dff]{analyze_dff()}}.}
 
+\item{dff_repeated}{Use \code{"screen"} to report the usual results or
+\code{"withhold"} to suppress inference for the comparison if any person
+has multiple ratings at a rater level in the selected groups. See
+\code{\link{analyze_dff}} for limitations.}
 \item{dff_p_adjust}{Adjustment for primary DFF tests, passed to \ifelse{latex}{\code{stats::p.adjust()}}{\code{\link[stats:p.adjust]{stats::p.adjust()}}}.}
 
 \item{dff_method}{DFF estimator when \code{dff_group} is supplied (\code{"mml_lrt"},

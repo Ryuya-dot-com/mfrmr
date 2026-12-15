@@ -9,7 +9,7 @@ analyze_dff(
   fit, facet, group, data = NULL, focal = NULL,
   method = c("mml_lrt", "cml_lrt", "raju_welch", "mh", "logistic"),
   df_method = c("facets", "classical"), min_obs = 10, p_adjust = "holm",
-  threads = 1L)
+  threads = 1L, repeated = c("screen", "withhold"))
 }
 \arguments{
   \item{fit}{A fitted model object returned by \code{\link{fit_mfrm}}.}
@@ -19,6 +19,10 @@ analyze_dff(
   \item{focal}{Optional character string specifying the focal group level in \code{group}. With default facet orientation, positive \code{Contrast} indicates higher severity/difficulty against the focal group.}
   \item{method}{DFF test family: \code{"mml_lrt"} (default C++ split-element MML likelihood-ratio test), \code{"cml_lrt"} (C++ split-element CML LRT), \code{"raju_welch"} (fixed-calibration pairwise contrast), \code{"mh"} (stratified mean-score Mantel-Haenszel), \code{"logistic"} (cumulative-logit uniform/non-uniform LRT).}
   \item{df_method}{Degrees-of-freedom convention when \code{method = "raju_welch"} (\code{"facets"} or \code{"classical"}).}
+  \item{repeated}{\code{"screen"} retains the screening statistics.
+  With \code{"withhold"}, if a person has multiple ratings at any one level
+  of the target facet across the two selected groups, all inferential results
+  for that comparison are withheld. Descriptive contrasts are retained.}
   \item{min_obs}{Minimum required ratings per group for an element to be tested (default \code{10}). The workflow defaults to two. Set \code{dff_min_obs = 10L} there to match this default.}
   \item{p_adjust}{Multiple-testing adjustment method passed to \ifelse{latex}{\code{stats::p.adjust}}{\code{\link[stats]{p.adjust}}} (default \code{"holm"}).}
   \item{threads}{Integer number of C++ worker threads for parallel split-element refits (default \code{1L}).}
@@ -107,6 +111,18 @@ For workflows, use \code{summary(wf)$dff_support} or
 \code{plot(wf, type = "dff_support")}. Even when all elements are excluded,
 the workflow and the \code{mfrm_dff_no_eligible} condition retain the counts.
 For older results that lack counts, rerun the DFF analysis to use this display.
+
+The screening column \code{RepeatedWithinPerson} and the overview count
+\code{RepeatedLevels} identify opportunities for local dependence. Several
+criterion ratings by one judge on one essay may share an impression (halo).
+Repeated observations alone cannot establish halo. Conversely, absence of
+a repeated pair cannot rule out other dependence. The default tests do not
+estimate a person-by-rater halo term. Multiple-testing adjustment cannot
+repair misspecified individual tests. For related joint modelling see
+Farida et al. (2026), \doi{10.1177/01466216261516341}. The conservative
+\code{repeated = "withhold"} option suppresses the entire family because
+calibration is shared. It supplies no corrected test. An excluded level
+can trigger this check if it occurs in the selected ratings.
 
 Inspect \code{summary(x)$screening} for each level's status, reason and
 \code{InAdjustment}. MH distinguishes \code{no_common_strata} from

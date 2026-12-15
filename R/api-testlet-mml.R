@@ -1,6 +1,6 @@
 # ==============================================================================
 # Hierarchical 1-Stage and 2-Stage Random-Testlet MML Calibration (RSM & PCM)
-# Recursive Cai-Yang-du Toit (2011) dimension-reduced Gauss-Hermite integration
+# Recursive Gauss-Hermite integration. Related dimension reduction: Cai, Yang & Hansen (2011).
 # ==============================================================================
 
 .testlet_gauss_hermite <- function(n = 31L) {
@@ -91,6 +91,10 @@
     stop("`weight` must be NULL or a single numeric column name.", call. = FALSE)
   }
 
+  if (identical(person, score))
+    stop("`person` and `score` must name distinct columns.", call. = FALSE)
+  if (!is.null(weight) && weight %in% c(person, testlet, facets, score))
+    stop("`weight` must be distinct from identifiers and score.", call. = FALSE)
   req_cols <- unique(c(person, testlet, facets, score, weight))
   miss_cols <- setdiff(req_cols, names(data))
   if (length(miss_cols) > 0L) {
@@ -108,6 +112,7 @@
     df[[ic]] <- v
     full_df[[ic]] <- v
   }
+  if (!is.null(dim(df[[score]]))) stop("`score` must be a vector.", call. = FALSE)
   raw_y <- suppressWarnings(as.numeric(df[[score]]))
   if (is.factor(df[[score]]) || any(!is.na(df[[score]]) & is.na(raw_y))) {
     stop("`score` must contain numeric integer category values.", call. = FALSE)
@@ -154,7 +159,7 @@
       call. = FALSE
     )
   }
-  nonunit_weights <- !is.null(weight) && any(abs(w_vec - 1.0) > 1e-12)
+  nonunit_weights <- !is.null(weight) && any(w_vec != 1)
 
   if (design_only) {
     persons <- sort(unique(df[[person]]), method = "radix")
@@ -549,6 +554,43 @@
   raw
 }
 
+# Validate shared controls outside the batch error handler. A bad constraint
+# is an error in the entire design, not an unsuccessful replicate.
+.testlet_validate_controls <- function(testlet, fixed_population_mean, fixed_person_variance,
+                                       fixed_testlet_variance, quad_points, inner_quad_points,
+                                       leaf_quad_points, verify_quadrature, maxit, reltol, include_fair) {
+  .mfrm_validate_numerics(quad_points, maxit, reltol)
+  inner_quad_points <- .mfrm_validate_count(inner_quad_points, "inner_quad_points", lower = 3L)
+  leaf_quad_points <- .mfrm_validate_count(leaf_quad_points, "leaf_quad_points", lower = 3L)
+  if (!is.null(fixed_population_mean) &&
+      (!is.numeric(fixed_population_mean) || !is.null(dim(fixed_population_mean)) || length(fixed_population_mean) != 1L || !is.finite(fixed_population_mean))) {
+    stop("`fixed_population_mean` must be NULL or a finite scalar.", call. = FALSE)
+  }
+  if (!is.null(fixed_person_variance) &&
+      (!is.numeric(fixed_person_variance) || !is.null(dim(fixed_person_variance)) || length(fixed_person_variance) != 1L ||
+       !is.finite(fixed_person_variance) || fixed_person_variance < 0)) {
+    stop("`fixed_person_variance` must be NULL or a nonnegative finite scalar.", call. = FALSE)
+  }
+
+  if (max(quad_points, inner_quad_points, leaf_quad_points) > 243L)
+    stop("Quadrature orders cannot exceed 243.", call. = FALSE)
+  if (!is.logical(verify_quadrature) || length(verify_quadrature) != 1L ||
+      !is.null(dim(verify_quadrature)) || is.na(verify_quadrature))
+    stop("`verify_quadrature` must be TRUE or FALSE.", call. = FALSE)
+  if (!is.logical(include_fair) || length(include_fair) != 1L ||
+      !is.null(dim(include_fair)) || is.na(include_fair))
+    stop("`include_fair` must be TRUE or FALSE.", call. = FALSE)
+  v <- fixed_testlet_variance
+  if (!is.null(v)) {
+    pair <- length(testlet) == 2L && length(v) == 2L
+    if (!(is.numeric(v) || (pair && is.logical(v) && all(is.na(v)))) ||
+        !is.null(dim(v)) || (!pair && length(v) != 1L) ||
+        any(is.nan(v)) || any(!is.finite(v) & !(pair & is.na(v))) || any(v < 0, na.rm = TRUE))
+      stop("`fixed_testlet_variance` must be a nonnegative finite scalar or, for two stages, ",
+           "a pair of nonnegative finite values with NA for a free stage.", call. = FALSE)
+  }
+}
+
 .testlet_solve <- function(prep,
                            quad_points = 31L,
                            inner_quad_points = 15L,
@@ -571,25 +613,9 @@
   # Resolve optional fixed variance / mean specifications
   fix_mu <- fixed_population_mean
   fix_vp <- fixed_person_variance
-  fix_v1 <- NULL
-  fix_v2 <- NULL
-  if (!is.null(fixed_testlet_variance)) {
-    if (prep$has_t2) {
-      if (length(fixed_testlet_variance) == 1L) {
-        fix_v1 <- fix_v2 <- as.double(fixed_testlet_variance)
-      } else if (length(fixed_testlet_variance) == 2L) {
-        fix_v1 <- if (is.na(fixed_testlet_variance[1L])) NULL else as.double(fixed_testlet_variance[1L])
-        fix_v2 <- if (is.na(fixed_testlet_variance[2L])) NULL else as.double(fixed_testlet_variance[2L])
-      } else {
-        stop("For 2-stage testlets, `fixed_testlet_variance` must have length 1 or 2.", call. = FALSE)
-      }
-    } else {
-      if (length(fixed_testlet_variance) != 1L || !is.finite(fixed_testlet_variance) || fixed_testlet_variance < 0) {
-        stop("`fixed_testlet_variance` must be a nonnegative finite scalar.", call. = FALSE)
-      }
-      fix_v1 <- as.double(fixed_testlet_variance)
-    }
-  }
+  fixed <- if (is.null(fixed_testlet_variance)) rep(NA_real_, 2L) else rep_len(as.double(fixed_testlet_variance), 2L)
+  fix_v1 <- if (!is.na(fixed[1L])) fixed[1L]
+  fix_v2 <- if (prep$has_t2 && !is.na(fixed[2L])) fixed[2L]
 
   loc_max <- 20.0
   lower_all <- rep(-loc_max, lay$n_par)
@@ -748,9 +774,16 @@
         n0 <- length(rules$q0$nodes)
         n1 <- length(rules$q1$nodes)
         n2 <- length(rules$q2$nodes)
-        q0_hi <- if (par[lay$idx_vth] > 0) min(243L, 2L * n0 + 1L) else n0
-        q1_hi <- if (par[lay$idx_v1] > 0)  min(243L, 2L * n1 + 1L) else n1
-        q2_hi <- if (prep$has_t2 && par[lay$idx_v2] > 0) min(243L, 2L * n2 + 1L) else n2
+        # At the cap use the interlaced nodes of the neighbouring even
+        # rule for validation only. Never refine backwards or compare an
+        # active axis with the same rule.
+        check_order <- function(n, active) {
+          if (!active) n else if (n == 243L) 242L else min(243L, 2L * n + 1L)
+        }
+        q0_hi <- check_order(n0, par[lay$idx_vth] > 0)
+        q1_hi <- check_order(n1, par[lay$idx_v1] > 0)
+        q2_hi <- check_order(n2, prep$has_t2 && par[lay$idx_v2] > 0)
+        at_limit <- q0_hi < n0 || q1_hi < n1 || q2_hi < n2
 
         # Near a reopened person boundary, curvature and SEs need a finer grid.
         grad_tol <- if (retried_person) 1e-6 else 1e-4
@@ -761,16 +794,16 @@
           gd <- if (length(ag)) max(abs(ev_t$gradient_free[ag] - ev_low$gradient_free[ag])) else 0.0
           md <- max(abs(ev_t$person_eap - ev_low$person_eap), abs(ev_t$person_psd - ev_low$person_psd))
           list(ll_diff = ld, gr_diff = gd, mm_diff = md,
-               needs_refine = !is.finite(ld) || !is.finite(gd) || ld >= 1e-5 || gd >= grad_tol || md >= 5e-4)
+               needs_refine = !is.finite(ld) || !is.finite(gd) || !is.finite(md) || ld >= 1e-5 || gd >= grad_tol || md >= 5e-4)
         }
 
-        chk0 <- if (q0_hi > n0) check_axis(list(q0 = rule(q0_hi), q1 = rules$q1, q2 = rules$q2)) else NULL
-        chk1 <- if (q1_hi > n1) check_axis(list(q0 = rules$q0, q1 = rule(q1_hi), q2 = rules$q2)) else NULL
-        chk2 <- if (q2_hi > n2) check_axis(list(q0 = rules$q0, q1 = rules$q1, q2 = rule(q2_hi))) else NULL
+        chk0 <- if (q0_hi != n0) check_axis(list(q0 = rule(q0_hi), q1 = rules$q1, q2 = rules$q2)) else NULL
+        chk1 <- if (q1_hi != n1) check_axis(list(q0 = rules$q0, q1 = rule(q1_hi), q2 = rules$q2)) else NULL
+        chk2 <- if (q2_hi != n2) check_axis(list(q0 = rules$q0, q1 = rules$q1, q2 = rule(q2_hi))) else NULL
 
-        ref0 <- !is.null(chk0) && chk0$needs_refine
-        ref1 <- !is.null(chk1) && chk1$needs_refine
-        ref2 <- !is.null(chk2) && chk2$needs_refine
+        ref0 <- q0_hi > n0 && !is.null(chk0) && chk0$needs_refine
+        ref1 <- q1_hi > n1 && !is.null(chk1) && chk1$needs_refine
+        ref2 <- q2_hi > n2 && !is.null(chk2) && chk2$needs_refine
 
         if (ref_step < 4L && (ref0 || ref1 || ref2)) {
           if (ref0) rules$q0 <- rule(q0_hi)
@@ -815,16 +848,18 @@
             }
           }
           rules_hi <- list(
-            q0 = if (q0_hi > n0) rule(q0_hi) else rules$q0,
-            q1 = if (q1_hi > n1) rule(q1_hi) else rules$q1,
-            q2 = if (q2_hi > n2) rule(q2_hi) else rules$q2
+            q0 = if (q0_hi != n0) rule(q0_hi) else rules$q0,
+            q1 = if (q1_hi != n1) rule(q1_hi) else rules$q1,
+            q2 = if (q2_hi != n2) rule(q2_hi) else rules$q2
           )
-          # Reuse the one-axis check if it already tested the joint grid.
+          # Axis errors can cancel on the joint grid. Keep the largest
+          # discrepancy. With all variances zero there is no integral.
           axes <- Filter(Negate(is.null), list(chk0, chk1, chk2))
-          chk_all <- if (length(axes) == 1L) axes[[1L]] else check_axis(rules_hi)
-          ll_diff <- chk_all$ll_diff
-          gr_diff <- chk_all$gr_diff
-          mm_diff <- chk_all$mm_diff
+          if (length(axes) > 1L) axes$joint <- check_axis(rules_hi)
+          worst <- function(field) max(0, vapply(axes, `[[`, numeric(1), field))
+          ll_diff <- worst("ll_diff")
+          gr_diff <- worst("gr_diff")
+          mm_diff <- worst("mm_diff")
           break
         }
       }
@@ -832,10 +867,11 @@
         ll_diff < 1e-4 && gr_diff < 1e-3 && mm_diff < 1e-3
     } else {
       ll_diff <- gr_diff <- mm_diff <- NA_real_
-      quad_stable <- TRUE
+      quad_stable <- NA
+      at_limit <- FALSE
     }
 
-    list(best = best, rules = rules, ev = ev_low, stable = quad_stable,
+    list(best = best, rules = rules, ev = ev_low, stable = quad_stable, at_limit = at_limit,
          ll = ll_diff, gr = gr_diff, mm = mm_diff)
   }
 
@@ -909,14 +945,14 @@
     if (v2_bound) max(0.0, ev_use$gradient_free[lay$idx_v2]) else 0.0,
     if (vp_bound) max(0.0, ev_use$gradient_free[lay$idx_vth]) else 0.0
   )
-  hit_upper <- any(abs(par[c(lay$idx_beta, lay$idx_psi, lay$idx_mu)]) >= loc_max - 1e-5) ||
+  hit_upper <- any(abs(par[c(lay$idx_beta, lay$idx_psi, if (is.null(fix_mu)) lay$idx_mu)]) >= loc_max - 1e-5) ||
     (is.null(fix_v1) && .testlet_at_cap(par[lay$idx_v1])) ||
     (prep$has_t2 && is.null(fix_v2) && .testlet_at_cap(par[lay$idx_v2])) ||
     (is.null(fix_vp) && .testlet_at_cap(par[lay$idx_vth]))
 
   # Accept tiny L-BFGS-B line-search status codes (e.g. 51/52) when projected gradient is strictly small
   conv_ok <- (best$convergence == 0L || proj_grad < 1e-4) && !hit_upper && proj_grad < 5e-4
-  num_ready <- conv_ok && quad_stable
+  num_ready <- conv_ok && isTRUE(quad_stable)
 
   vcov_mod <- matrix(NA_real_, lay$n_par, lay$n_par)
   vcov_sw  <- matrix(NA_real_, lay$n_par, lay$n_par)
@@ -960,7 +996,9 @@
     par = par,
     lay = lay,
     ev = ev_use,
-    n_free_par = length(free_int),
+    # Count estimated parameters for nominal model dimension, including
+    # free variances estimated at zero. Only interior parameters enter H.
+    n_free_par = as.integer(length(free_int) + sum(v1_bound, v2_bound, vp_bound)),
     vcov_model = vcov_mod,
     vcov_sandwich = vcov_sw,
     rules = rules,
@@ -974,6 +1012,8 @@
       Iterations = best$iterations,
       QuadratureVerified = isTRUE(verify_quadrature),
       QuadratureStable = quad_stable,
+      QuadratureAtLimit = chosen$at_limit,
+      OptimizerReady = conv_ok,
       LogLikDifference = ll_diff,
       GradientDifference = gr_diff,
       MomentDifference = mm_diff,
@@ -1016,8 +1056,12 @@
   solver_reasons <- c(
     if (!(sol$checks$ConvergenceCode == 0L || sol$checks$MaxProjectedGradient < 1e-4) ||
         sol$checks$MaxProjectedGradient >= 5e-4) "optimizer_not_converged",
-    if (!sol$checks$QuadratureStable) "quadrature_sensitivity_not_stable",
-    if (!sol$checks$InformationPositive)
+    if (!sol$checks$QuadratureVerified) "quadrature_not_verified"
+    else if (!isTRUE(sol$checks$QuadratureStable)) {
+      if (isTRUE(sol$checks$QuadratureAtLimit)) "quadrature_limit_unresolved"
+      else "quadrature_sensitivity_not_stable"
+    },
+    if (sol$checks$QuadratureVerified && !sol$checks$InformationPositive)
       if (is.finite(sol$checks$MinInformationEigenvalue)) "information_not_positive_definite" else "information_unavailable",
     if (sol$checks$PersonVarianceBoundary) "person_variance_at_boundary",
     if (sol$checks$SearchBoundary) "parameter_at_search_box_bound"
@@ -1220,7 +1264,7 @@
     class = "mfrm_testlet"
   )
 
-  # Fair scores are predictions. Only populate the legacy columns on request.
+  # Preserve the 0.4.3 person table unless the caller opts out.
   if (include_fair && ready) {
     fm <- .testlet_fair_scores(out)
     out$person$FairM <- fm$Estimate
@@ -1270,18 +1314,20 @@
     ref_sg <- seq_len(n_sg)
     ref_w <- rep(1 / n_sg, n_sg)
   } else {
-    if (!is.data.frame(reference_plan) || !nrow(reference_plan)) {
+    if (!is.data.frame(reference_plan) || !nrow(reference_plan) || anyDuplicated(names(reference_plan))) {
       stop("`reference_plan` must be NULL or a non-empty data.frame.", call. = FALSE)
     }
     req_f <- pr$facets
+    if ("Weight" %in% req_f)
+      stop("The reference plan reserves the column name 'Weight'.", call. = FALSE)
     if (!all(req_f %in% names(reference_plan))) {
       stop("`reference_plan` must contain columns: ", paste(req_f, collapse = ", "), ".", call. = FALSE)
     }
-    w_in <- if ("Weight" %in% names(reference_plan)) as.double(reference_plan$Weight) else rep(1.0, nrow(reference_plan))
-    if (any(!is.finite(w_in) | w_in <= 0)) {
-      stop("`reference_plan$Weight` values must be finite and positive.", call. = FALSE)
-    }
-    ref_w <- w_in / sum(w_in)
+    w_in <- reference_plan[["Weight"]] %||% rep(1, nrow(reference_plan))
+    if (!is.numeric(w_in) || !is.null(dim(w_in)) || any(!is.finite(w_in) | w_in <= 0))
+      stop("`reference_plan$Weight` must be a finite positive numeric vector.", call. = FALSE)
+    scaled <- w_in / max(w_in)
+    ref_w <- scaled / sum(scaled)
     ref_shifts <- numeric(nrow(reference_plan))
     for (f in req_f) {
       sub_f <- object$facets[object$facets$Facet == f, , drop = FALSE]
@@ -1361,7 +1407,7 @@
 #' model by marginal maximum likelihood with one nested person-block random
 #' effect (`testlet = "Rater"` or `"Task"`) or a two-stage hierarchical tree
 #' of random effects (`testlet = c("Task", "Rater")`), using recursive
-#' Cai-Yang-du Toit (2011) dimension-reduced Gauss-Hermite quadrature in C++.
+#' Gauss-Hermite quadrature in C++. See Cai, Yang and Hansen (2011) for related dimension reduction.
 #'
 #' @param data Data frame of ordinal ratings.
 #' @param person Column name of examinee identifiers (default `"Person"`).
@@ -1388,12 +1434,12 @@
 #' @param leaf_quad_points Integer Gauss-Hermite order for Level-2 nested
 #'   sub-testlet integration when `length(testlet) == 2L` (default `inner_quad_points`).
 #' @param verify_quadrature Logical; when `TRUE` (default), re-evaluates the
-#'   solution at higher orders on active axes to check quadrature stability.
+#'   solution at different orders on active axes (242 at the 243-node limit).
 #'   A positive likelihood gradient outside tolerance at zero can trigger
 #'   re-estimation of a free person or testlet variance. Fixed values are retained.
 #'   Also compares starts at zero and at larger variances on a common
 #'   higher-order grid. This does not guarantee a global maximum.
-#'   Verification is off by default in [mfrm_testlet_batch_fit()].
+#'   Both fit functions withhold inference and predictions if verification is off.
 #' @param maxit Maximum `L-BFGS-B` iterations per start (default `300L`).
 #' @param reltol Relative convergence tolerance (default `1e-8`).
 #' @param missing `"omit"` (default) drops incomplete rows; `"fail"` raises an error.
@@ -1402,8 +1448,8 @@
 #' @param repeated_ratings `"review"` (default) flags duplicate rating cells
 #'   across `(person, testlet, facets)` for review; `"independent"` declares them
 #'   independent repeat occasions.
-#' @param include_fair Set to `TRUE` to include the earlier FairM columns in
-#'   the person table. By default use `predict(fit, type = "fair_score")` on demand.
+#' @param include_fair The default keeps the FairM columns in
+#'   the person table. Set to `FALSE` to defer scoring to `predict()`.
 #' @return An S3 object of class `"mfrm_testlet"`. The summary distinguishes
 #'   `Converged` from `InferenceReady` and reports `variance_intervals` for
 #'   the requested confidence level and standard errors. See `readiness` for
@@ -1432,26 +1478,13 @@ fit_mfrm_testlet <- function(data,
                              missing = c("omit", "fail"),
                              on_unmatched_anchor = c("error", "warn"),
                              repeated_ratings = c("review", "independent"),
-                             include_fair = FALSE) {
-  if (!is.logical(include_fair) || length(include_fair) != 1L || is.na(include_fair)) {
-    stop("`include_fair` must be TRUE or FALSE.", call. = FALSE)
-  }
+                             include_fair = TRUE) {
+  .testlet_validate_controls(testlet, fixed_population_mean, fixed_person_variance,
+                             fixed_testlet_variance, quad_points, inner_quad_points,
+                             leaf_quad_points, verify_quadrature, maxit, reltol, include_fair)
   t0 <- proc.time()[[3L]]
   on_unmatched_anchor <- match.arg(on_unmatched_anchor)
   repeated_ratings <- match.arg(repeated_ratings)
-  .mfrm_validate_numerics(quad_points, maxit, reltol)
-  inner_quad_points <- .mfrm_validate_count(inner_quad_points, "inner_quad_points", lower = 3L)
-  leaf_quad_points <- .mfrm_validate_count(leaf_quad_points, "leaf_quad_points", lower = 3L)
-  if (!is.null(fixed_population_mean) &&
-      (!is.numeric(fixed_population_mean) || length(fixed_population_mean) != 1L || !is.finite(fixed_population_mean))) {
-    stop("`fixed_population_mean` must be NULL or a finite scalar.", call. = FALSE)
-  }
-  if (!is.null(fixed_person_variance) &&
-      (!is.numeric(fixed_person_variance) || length(fixed_person_variance) != 1L ||
-       !is.finite(fixed_person_variance) || fixed_person_variance < 0)) {
-    stop("`fixed_person_variance` must be NULL or a nonnegative finite scalar.", call. = FALSE)
-  }
-
   prep <- .testlet_prepare_data(
     data = data, person = person, testlet = testlet, facets = facets,
     score = score, model = model, step_facet = step_facet,
@@ -1501,19 +1534,19 @@ mfrm_testlet_batch_fit <- function(data,
                                    fixed_population_mean = NULL,
                                    fixed_person_variance = NULL,
                                    fixed_testlet_variance = NULL,
-                                   quad_points = 21L,
+                                   quad_points = 31L,
                                    inner_quad_points = 15L,
                                    leaf_quad_points = inner_quad_points,
-                                   verify_quadrature = FALSE,
-                                   maxit = 250L,
-                                   reltol = 1e-7,
+                                   verify_quadrature = TRUE,
+                                   maxit = 300L,
+                                   reltol = 1e-8,
                                    on_unmatched_anchor = c("error", "warn"),
                                    repeated_ratings = c("review", "independent"),
-                                   include_fair = FALSE,
+                                   include_fair = TRUE,
                                    FUN = NULL) {
-  if (!is.logical(include_fair) || length(include_fair) != 1L || is.na(include_fair)) {
-    stop("`include_fair` must be TRUE or FALSE.", call. = FALSE)
-  }
+  .testlet_validate_controls(testlet, fixed_population_mean, fixed_person_variance,
+                             fixed_testlet_variance, quad_points, inner_quad_points,
+                             leaf_quad_points, verify_quadrature, maxit, reltol, include_fair)
   if (!is.null(FUN) && !is.function(FUN)) stop("`FUN` must be a function or NULL.", call. = FALSE)
   on_unmatched_anchor <- match.arg(on_unmatched_anchor)
   repeated_ratings <- match.arg(repeated_ratings)
@@ -1587,7 +1620,8 @@ mfrm_testlet_batch_fit <- function(data,
         class = "mfrm_testlet"
       )
     } else {
-      if (isTRUE(sol_b$checks$NumericalReady)) warm_par <- sol_b$par
+      if (!verify_quadrature && isTRUE(sol_b$checks$OptimizerReady) &&
+          !sol_b$checks$PersonVarianceBoundary) warm_par <- sol_b$par
       fit <- .testlet_format_output(prep_b, sol_b, elapsed_sec = proc.time()[[3L]] - t0,
                                     include_fair = include_fair)
     }
@@ -1849,6 +1883,8 @@ summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "san
         EAPReliability = object$eap_reliability,
         Converged = object$converged,
         InferenceReady = object$readiness$ready,
+        QuadratureVerified = object$checks$QuadratureVerified,
+        QuadratureStable = if (isTRUE(object$checks$QuadratureVerified)) object$checks$QuadratureStable else NA,
         stringsAsFactors = FALSE
       ),
       block_design = .testlet_stages(object),
@@ -2258,7 +2294,7 @@ predict.mfrm_testlet <- function(object,
 
   pr <- object$prep
   req_c <- unique(c(pr$person_col, pr$testlet_cols, pr$facets, pr$score_col))
-  if (!is.data.frame(newdata) || !all(req_c %in% names(newdata))) {
+  if (!is.data.frame(newdata) || anyDuplicated(names(newdata)) || !all(req_c %in% names(newdata))) {
     stop("`newdata` must contain columns: ", paste(req_c, collapse = ", "), ".", call. = FALSE)
   }
   keep_cols <- unique(c(req_c, if (!is.null(pr$weight_col) && pr$weight_col %in% names(newdata)) pr$weight_col))
@@ -2272,15 +2308,22 @@ predict.mfrm_testlet <- function(object,
     ndf[[ic]] <- v
   }
   raw_y <- suppressWarnings(as.numeric(ndf[[pr$score_col]]))
-  if (is.factor(newdata[[pr$score_col]]) || any(!is.na(ndf[[pr$score_col]]) & is.na(raw_y))) {
+  if (is.factor(newdata[[pr$score_col]]) || !is.null(dim(ndf[[pr$score_col]])) ||
+      any(!is.na(ndf[[pr$score_col]]) & is.na(raw_y))) {
     stop("`newdata` score column must contain numeric integer category values.", call. = FALSE)
   }
   ok_row <- ok_row & !is.na(raw_y)
   if (!is.null(pr$weight_col) && pr$weight_col %in% names(ndf)) {
+    if (!is.numeric(ndf[[pr$weight_col]]) || !is.null(dim(ndf[[pr$weight_col]])))
+      stop("`newdata` weight must be a numeric vector.", call. = FALSE)
     wv <- as.double(ndf[[pr$weight_col]])
     if (any(!is.na(wv) & (!is.finite(wv) | wv < 0))) {
       stop("`newdata` weight values must be finite and nonnegative.", call. = FALSE)
     }
+    # A weighted likelihood contribution p(y)^w does not define a
+    # normalized predictive distribution over possible rubric scores.
+    if (any(ok_row & !is.na(wv) & wv > 0 & wv != 1))
+      stop("Testlet predictions require unit weights on retained ratings.", call. = FALSE)
     ok_row <- ok_row & !is.na(wv) & (wv > 0)
     ndf[[pr$weight_col]] <- wv
   }
@@ -2289,7 +2332,7 @@ predict.mfrm_testlet <- function(object,
     stop("`newdata` contains no complete rating rows.", call. = FALSE)
   }
   raw_y_ok <- suppressWarnings(as.numeric(ndf[[pr$score_col]]))
-  if (any(abs(raw_y_ok - round(raw_y_ok)) > 1e-8)) {
+  if (!.testlet_valid_scores(raw_y_ok)) {
     stop("`newdata` scores must be integer-valued.", call. = FALSE)
   }
   ndf[[pr$score_col]] <- as.integer(round(raw_y_ok))

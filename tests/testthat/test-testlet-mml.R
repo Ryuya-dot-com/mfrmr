@@ -7,7 +7,7 @@ test_that("zero-variance testlet MML matches fit_mfrm MML for RSM, PCM, and anch
   t_rsm <- fit_mfrm_testlet(
     d, person = "Person", testlet = "Rater", facets = c("Rater", "Criterion"),
     score = "Score", model = "RSM", fixed_testlet_variance = 0,
-    quad_points = q_rsm, verify_quadrature = FALSE
+    quad_points = q_rsm, verify_quadrature = TRUE
   )
   w <- list(r1_minus_r2 = c(R01 = 1, R02 = -1))
   sm <- summary(t_rsm, facet_contrasts = w, contrast_facet = "Rater",
@@ -44,7 +44,7 @@ test_that("zero-variance testlet MML matches fit_mfrm MML for RSM, PCM, and anch
   t_pcm <- fit_mfrm_testlet(
     d, person = "Person", testlet = "Rater", facets = c("Rater", "Criterion"),
     score = "Score", model = "PCM", step_facet = "Criterion",
-    fixed_testlet_variance = 0, quad_points = q_pcm, verify_quadrature = FALSE
+    fixed_testlet_variance = 0, quad_points = q_pcm, verify_quadrature = TRUE
   )
   expect_true(t_pcm$readiness$ready)
   expect_lt(compare_mfrm(f_pcm, t_pcm)$score_summary$MaxAbsChange, 1e-5)
@@ -61,7 +61,7 @@ test_that("zero-variance testlet MML matches fit_mfrm MML for RSM, PCM, and anch
   t_anc <- fit_mfrm_testlet(
     d, person = "Person", testlet = "Rater", facets = c("Rater", "Criterion"),
     score = "Score", model = "RSM", anchors = anc,
-    quad_points = 21L, inner_quad_points = 11L, verify_quadrature = FALSE
+    quad_points = 21L, inner_quad_points = 11L, verify_quadrature = TRUE
   )
   expect_equal(subset(t_anc$facets, Facet == "Rater" & Level %in% c("R01", "R02"))$Estimate,
                c(-0.2, 0.2), tolerance = 1e-12)
@@ -121,7 +121,7 @@ test_that("1-stage testlet RSM de-attenuates rater contrasts, restores person in
   fit_ord <- fit_mfrm_testlet(
     train, person = "Person", testlet = "Rater", facets = c("Rater", "Criterion"),
     score = "Score", model = "RSM", fixed_testlet_variance = 0,
-    quad_points = 31L, inner_quad_points = 15L, verify_quadrature = FALSE
+    quad_points = 31L, inner_quad_points = 15L, verify_quadrature = TRUE
   )
   fit_tst <- fit_mfrm_testlet(
     train, person = "Person", testlet = "Rater", facets = c("Rater", "Criterion"),
@@ -220,14 +220,14 @@ test_that("2-stage hierarchical testlet RSM/PCM and mfrm_testlet_batch_fit recov
     grid, person = "Person", testlet = c("Task", "Rater"),
     facets = c("Task", "Rater", "Criterion"), score = "Score", model = "RSM",
     quad_points = 21L, inner_quad_points = 11L, leaf_quad_points = 11L,
-    verify_quadrature = FALSE
+    verify_quadrature = TRUE
   )
   fit_1s_rsm <- fit_mfrm_testlet(
     grid, person = "Person", testlet = c("Task", "Rater"),
     facets = c("Task", "Rater", "Criterion"), score = "Score", model = "RSM",
     fixed_testlet_variance = c(NA_real_, 0),
     quad_points = 21L, inner_quad_points = 11L, leaf_quad_points = 11L,
-    verify_quadrature = FALSE
+    verify_quadrature = TRUE
   )
   expect_true(fit_2s_rsm$readiness$ready)
   observed <- check_mfrm_testlet_design(grid, testlet = c("Task", "Rater"),
@@ -251,7 +251,7 @@ test_that("2-stage hierarchical testlet RSM/PCM and mfrm_testlet_batch_fit recov
     facets = c("Task", "Rater", "Criterion"), score = "Score",
     model = "PCM", step_facet = "Criterion",
     quad_points = 21L, inner_quad_points = 11L, leaf_quad_points = 11L,
-    verify_quadrature = FALSE
+    verify_quadrature = TRUE
   )
   expect_true(fit_2s_pcm$readiness$ready)
   expect_equal(nrow(fit_2s_pcm$steps), 12L)
@@ -260,7 +260,7 @@ test_that("2-stage hierarchical testlet RSM/PCM and mfrm_testlet_batch_fit recov
     grid, score_matrix = smat, person = "Person", testlet = c("Task", "Rater"),
     facets = c("Task", "Rater", "Criterion"), score = "Score", model = "RSM",
     quad_points = 21L, inner_quad_points = 11L, leaf_quad_points = 11L,
-    verify_quadrature = FALSE
+    verify_quadrature = TRUE
   )
   expect_length(batch_fits, 2L)
   expect_true(all(vapply(batch_fits, function(f) isTRUE(f$readiness$ready), logical(1))))
@@ -398,7 +398,7 @@ test_that("Gate T1: anchors, duplicates, weights, response_id, connectivity, ste
   fit_dup_ind <- fit_mfrm_testlet(
     d_dup, "Person", "Rater", c("Rater", "Criterion"), "Score",
     repeated_ratings = "independent",
-    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = FALSE
+    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = TRUE
   )
   expect_true(fit_dup_ind$readiness$ready)
 
@@ -487,16 +487,16 @@ test_that("Gate T1: anchors, duplicates, weights, response_id, connectivity, ste
   fit_0 <- fit_mfrm_testlet(
     d, "Person", "Rater", c("Rater", "Criterion"), "Score",
     model = "RSM", fixed_testlet_variance = 0,
-    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = FALSE
+    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = TRUE
   )
   fit_1_rsm <- fit_mfrm_testlet(
     d, "Person", "Rater", c("Rater", "Criterion"), "Score",
-    model = "RSM", quad_points = 15L, inner_quad_points = 9L, verify_quadrature = FALSE
+    model = "RSM", quad_points = 15L, inner_quad_points = 9L, verify_quadrature = TRUE
   )
   fit_1_pcm <- fit_mfrm_testlet(
     d, "Person", "Rater", c("Rater", "Criterion"), "Score",
     model = "PCM", step_facet = "Criterion",
-    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = FALSE
+    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = TRUE
   )
   expect_error(anova(fit_1_rsm, fit_gap), "same retained rating observations")
   shuffled <- fit_1_pcm
@@ -630,6 +630,9 @@ test_that("a zero person variance can beat an interior optimum in a sparse panel
                             fixed_person_variance = 0)
   expect_equal(fit$person_variance, 0)
   expect_false(fit$fixed_spec$fixed_person_variance)
+  expect_equal(attr(logLik(fit), "df"), attr(logLik(fixed), "df") + 1L)
+  expect_lt(abs(AIC(fit) - AIC(fixed) - 2), 2e-4)
+  expect_lt(abs(BIC(fit) - BIC(fixed) - log(fit$n_person)), 2e-4)
   expect_lt(abs(fit$loglik - fixed$loglik), 1e-4)
   expect_lt(abs(fit$loglik + 144.2563), 1e-4)
   expect_true("person_variance_at_boundary" %in% fit$readiness$reason_codes)
@@ -661,11 +664,11 @@ test_that("a better nested solution at the search limit withholds inference", {
   expect_error(vcov(fit), "unavailable")
 })
 
-test_that("testlet fair scores are deferred and batch reducers keep column positions", {
+test_that("testlet fair scores can be deferred and batch reducers keep column positions", {
   d <- load_mfrmr_data("example_core")
   args <- list(data = d, testlet = "Rater", facets = c("Rater", "Criterion"),
-               fixed_testlet_variance = 0, verify_quadrature = FALSE)
-  fit <- do.call(fit_mfrm_testlet, args)
+               fixed_testlet_variance = 0, verify_quadrature = TRUE)
+  fit <- do.call(fit_mfrm_testlet, c(args, list(include_fair = FALSE)))
   expect_true(fit$readiness$ready)
   expect_false(any(c("FairM", "FairLower", "FairUpper") %in% names(fit$person)))
   fair <- predict(fit, type = "fair_score")

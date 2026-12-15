@@ -223,7 +223,7 @@
   if (!isTRUE(wf$diagnostics$split_dff_audited) && !is.null(tb)) {
     audit <- tb$Method %in% c("MML_LRT", "CML_LRT")
     if (any(audit)) {
-      for (nm in intersect(c("SE", "SandwichSE", "WaldZ", "Statistic", "pValue", "pAdj", "Flagged"), names(tb)))
+      for (nm in intersect(.mfrm_dff_inference_fields, names(tb)))
         tb[[nm]][audit] <- NA
       tb$InferenceStatus[audit] <- "review_required"
       tb$InferenceReason[audit] <- "saved_split_refits_need_review"
@@ -235,7 +235,7 @@
     rt$RecommendedAction <- paste("Review calibration:", rt$InferenceReason)
     if (!is.null(wf$diagnostics$dff)) {
       tb <- wf$diagnostics$dff
-      for (nm in intersect(c("pValue", "pAdj", "Flagged"), names(tb))) tb[[nm]] <- NA
+      for (nm in intersect(.mfrm_dff_inference_fields, names(tb))) tb[[nm]][] <- NA
       tb$InferenceStatus <- r$status; tb$InferenceReason <- rt$InferenceReason[1L]
       wf$diagnostics$dff <- tb
     }
