@@ -16,7 +16,7 @@
 \alias{predict.mfrm_testlet}
 \title{Estimate 1-Stage and 2-Stage Hierarchical Random-Testlet MFRM Calibrations}
 \description{
-Estimates many-facet Rating Scale (\code{"RSM"}) and Partial Credit (\code{"PCM"}) models by marginal maximum likelihood with one nested person-block random effect (for example \code{testlet = "Rater"} for within-performance rater halo or \code{testlet = "Task"} for prompt/essay dependence) or a two-stage hierarchical tree of nested random effects (for example \code{testlet = c("Task", "Rater")}), using recursive Cai-Yang-du Toit (2011) dimension-reduced Gauss-Hermite quadrature in C++. \code{mfrm_testlet_batch_fit()} reuses pre-encoded hierarchical assignment structures and warm-starts across columns of \code{score_matrix} for simulation studies.
+Estimates many-facet Rating Scale (\code{"RSM"}) and Partial Credit (\code{"PCM"}) models by marginal maximum likelihood with one nested person-block random effect (for example \code{testlet = "Rater"} for within-performance rater halo or \code{testlet = "Task"} for prompt/essay dependence) or a two-stage hierarchical tree of nested random effects (for example \code{testlet = c("Task", "Rater")}), using recursive Cai-Yang-du Toit (2011) dimension-reduced Gauss-Hermite quadrature in C++. \code{mfrm_testlet_batch_fit()} reuses pre-encoded hierarchical assignment structures and, when verification is off, warm-starts across columns of \code{score_matrix} for simulation studies.
 }
 \usage{
 fit_mfrm_testlet(
@@ -96,6 +96,12 @@ mfrm_testlet_batch_fit(
   person or testlet variance is zero and the likelihood gradient there is
   positive beyond the convergence tolerance, the solver can re-estimate it
   and check the updated fit. Specified fixed values are retained.
+  The solver also tries free variances at zero and a start with larger
+  variances. A competing solution must improve the log likelihood by more
+  than \eqn{10^{-4}} on a common higher-order grid. This search can take
+  longer and does not guarantee a global maximum. Verified batch fits use
+  independent starts across columns. A free person variance at zero or a
+  parameter at its search limit can cause inference to be withheld.
   Verification defaults to \code{TRUE} for \code{fit_mfrm_testlet()} and
   \code{FALSE} for \code{mfrm_testlet_batch_fit()}.}
   \item{maxit}{Maximum \code{L-BFGS-B} iterations per start.}

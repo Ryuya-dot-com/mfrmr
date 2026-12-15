@@ -575,7 +575,8 @@
   lower_all[var_indices] <- 0.0
   upper_all[var_indices] <- .testlet_variance_cap
 
-  run_stage <- function(start_par, f_mu = fix_mu, f_v1 = fix_v1, f_v2 = fix_v2, f_vp = fix_vp) {
+  run_stage <- function(start_par, f_mu = fix_mu, f_v1 = fix_v1, f_v2 = fix_v2, f_vp = fix_vp,
+                        grid = rules, log_variance = FALSE) {
     fixed_idx <- integer(0)
     p0 <- start_par
     if (!is.null(f_mu)) { p0[lay$idx_mu] <- f_mu; fixed_idx <- c(fixed_idx, lay$idx_mu) }
@@ -584,10 +585,13 @@
     if (!is.null(f_vp)) { p0[lay$idx_vth] <- f_vp; fixed_idx <- c(fixed_idx, lay$idx_vth) }
     free <- setdiff(seq_len(lay$n_par), fixed_idx)
     if (!length(free)) {
-      ev <- .testlet_eval_objective(prep, lay, p0, rules, gradient = TRUE)
+      ev <- .testlet_eval_objective(prep, lay, p0, grid, gradient = TRUE)
       return(list(par = p0, value = -ev$loglik, convergence = 0L, iterations = 0L))
     }
+    # Scale broad starts so that large variances can move with the locations.
+    scaled <- if (log_variance) which(free %in% var_indices) else integer()
     expand_p <- function(x) {
+      if (length(scaled)) x[scaled] <- pmin(.testlet_variance_cap, expm1(x[scaled]))
       z <- p0
       z[free] <- x
       z[var_indices] <- pmax(0.0, z[var_indices])
@@ -597,18 +601,28 @@
     last_ev <- NULL
     eval_cached <- function(x) {
       if (!identical(last_x, x)) {
-        last_ev <<- .testlet_eval_objective(prep, lay, expand_p(x), rules, gradient = TRUE)
+        last_ev <<- .testlet_eval_objective(prep, lay, expand_p(x), grid, gradient = TRUE)
         last_x <<- x + 0.0
       }
       last_ev
     }
+    initial <- p0[free]
+    upper <- upper_all[free]
+    if (length(scaled)) {
+      initial[scaled] <- log1p(initial[scaled])
+      upper[scaled] <- log1p(upper[scaled])
+    }
     opt <- stats::optim(
-      p0[free],
+      initial,
       fn = function(x) -eval_cached(x)$loglik,
-      gr = function(x) -eval_cached(x)$gradient_free[free],
+      gr = function(x) {
+        g <- -eval_cached(x)$gradient_free[free]
+        if (length(scaled)) g[scaled] <- g[scaled] * exp(x[scaled])
+        g
+      },
       method = "L-BFGS-B",
       lower = lower_all[free],
-      upper = upper_all[free],
+      upper = upper,
       control = list(maxit = as.integer(maxit), factr = 10, pgtol = min(1e-7, as.double(reltol)))
     )
     list(
@@ -633,6 +647,8 @@
   if (prep$has_t2) base_start[lay$idx_v2] <- if (!is.null(fix_v2)) fix_v2 else 0.0
   base_start[lay$idx_vth] <- if (!is.null(fix_vp)) fix_vp else 1.0
 
+  # Verified batches use the same starts regardless of replicate order.
+  if (isTRUE(verify_quadrature)) warm_start <- NULL
   all_tv_fixed <- !is.null(fix_v1) && (!prep$has_t2 || !is.null(fix_v2))
   if (all_tv_fixed) {
     start_use <- if (!is.null(warm_start) && length(warm_start) == lay$n_par && all(is.finite(warm_start))) warm_start else base_start
@@ -666,130 +682,187 @@
   vals <- vapply(cand_runs, `[[`, numeric(1), "value")
   best_idx <- which.min(vals)
   best <- cand_runs[[best_idx]]
-  par <- best$par
+  refine <- function(best, rules, extra = FALSE) {
+    par <- best$par
 
-  # Clean near-zero variance boundary snapping (avoids 1e-9 finite-difference cancellation!)
-  if (is.null(fix_v1) && par[lay$idx_v1] > 0 && par[lay$idx_v1] < 1e-5) {
-    pol <- run_stage(par, f_v1 = 0.0)
-    if (pol$value <= best$value + 1e-6) {
-      best <- pol; par <- best$par
-    }
-  }
-  if (prep$has_t2 && is.null(fix_v2) && par[lay$idx_v2] > 0 && par[lay$idx_v2] < 1e-5) {
-    pol2 <- run_stage(par, f_v2 = 0.0)
-    if (pol2$value <= best$value + 1e-6) {
-      best <- pol2; par <- best$par
-    }
-  }
-  if (is.null(fix_vp) && par[lay$idx_vth] > 0 && par[lay$idx_vth] < 1e-5) {
-    polp <- run_stage(par, f_vp = 0.0)
-    if (polp$value <= best$value + 1e-6) {
-      best <- polp; par <- best$par
-    }
-  }
-
-  ev_low <- .testlet_eval_objective(prep, lay, par, rules, gradient = TRUE)
-  if (isTRUE(verify_quadrature)) {
-    active_grad_idx <- function(p_vec) {
-      fx <- c(
-        if (!is.null(fix_mu)) lay$idx_mu,
-        if (!is.null(fix_v1) || p_vec[lay$idx_v1] == 0.0) lay$idx_v1,
-        if (prep$has_t2 && (!is.null(fix_v2) || p_vec[lay$idx_v2] == 0.0)) lay$idx_v2,
-        if (!is.null(fix_vp) || p_vec[lay$idx_vth] == 0.0) lay$idx_vth
-      )
-      setdiff(seq_len(lay$n_par), fx)
-    }
-    # Releasing the person variance can activate another integration axis.
-    # Allow one restart, with the original refinement budget on each pass.
-    retried_person <- FALSE
-    ref_step <- 0L
-    repeat {
-      ref_step <- ref_step + 1L
-      n0 <- length(rules$q0$nodes)
-      n1 <- length(rules$q1$nodes)
-      n2 <- length(rules$q2$nodes)
-      q0_hi <- if (par[lay$idx_vth] > 0) min(243L, 2L * n0 + 1L) else n0
-      q1_hi <- if (par[lay$idx_v1] > 0)  min(243L, 2L * n1 + 1L) else n1
-      q2_hi <- if (prep$has_t2 && par[lay$idx_v2] > 0) min(243L, 2L * n2 + 1L) else n2
-
-      # Near a reopened person boundary, curvature and SEs need a finer grid.
-      grad_tol <- if (retried_person) 1e-6 else 1e-4
-      ag <- active_grad_idx(par)
-      check_axis <- function(r_test) {
-        ev_t <- .testlet_eval_objective(prep, lay, par, r_test, gradient = TRUE)
-        ld <- abs(ev_t$loglik - ev_low$loglik)
-        gd <- if (length(ag)) max(abs(ev_t$gradient_free[ag] - ev_low$gradient_free[ag])) else 0.0
-        md <- max(abs(ev_t$person_eap - ev_low$person_eap), abs(ev_t$person_psd - ev_low$person_psd))
-        list(ev = ev_t, ll_diff = ld, gr_diff = gd, mm_diff = md,
-             needs_refine = !is.finite(ld) || !is.finite(gd) || ld >= 1e-5 || gd >= grad_tol || md >= 5e-4)
+    # Clean near-zero variance boundary snapping (avoids 1e-9 finite-difference cancellation!)
+    if (is.null(fix_v1) && par[lay$idx_v1] > 0 && par[lay$idx_v1] < 1e-5) {
+      pol <- run_stage(par, grid = rules, f_v1 = 0.0)
+      if (pol$value <= best$value + 1e-6) {
+        best <- pol; par <- best$par
       }
+    }
+    if (prep$has_t2 && is.null(fix_v2) && par[lay$idx_v2] > 0 && par[lay$idx_v2] < 1e-5) {
+      pol2 <- run_stage(par, grid = rules, f_v2 = 0.0)
+      if (pol2$value <= best$value + 1e-6) {
+        best <- pol2; par <- best$par
+      }
+    }
+    if (is.null(fix_vp) && par[lay$idx_vth] > 0 && par[lay$idx_vth] < 1e-5) {
+      polp <- run_stage(par, grid = rules, f_vp = 0.0)
+      if (polp$value <= best$value + 1e-6) {
+        best <- polp; par <- best$par
+      }
+    }
 
-      chk0 <- if (q0_hi > n0) check_axis(list(q0 = .testlet_gauss_hermite(q0_hi), q1 = rules$q1, q2 = rules$q2)) else NULL
-      chk1 <- if (q1_hi > n1) check_axis(list(q0 = rules$q0, q1 = .testlet_gauss_hermite(q1_hi), q2 = rules$q2)) else NULL
-      chk2 <- if (q2_hi > n2) check_axis(list(q0 = rules$q0, q1 = rules$q1, q2 = .testlet_gauss_hermite(q2_hi))) else NULL
-
-      ref0 <- !is.null(chk0) && chk0$needs_refine
-      ref1 <- !is.null(chk1) && chk1$needs_refine
-      ref2 <- !is.null(chk2) && chk2$needs_refine
-
-      if (ref_step < 4L && (ref0 || ref1 || ref2)) {
-        if (ref0) rules$q0 <- .testlet_gauss_hermite(q0_hi)
-        if (ref1) rules$q1 <- .testlet_gauss_hermite(q1_hi)
-        if (ref2) rules$q2 <- .testlet_gauss_hermite(q2_hi)
-        pol_hi <- run_stage(
-          par,
-          f_v1 = if (!is.null(fix_v1)) fix_v1 else if (par[lay$idx_v1] == 0.0) 0.0 else NULL,
-          f_v2 = if (prep$has_t2) (if (!is.null(fix_v2)) fix_v2 else if (par[lay$idx_v2] == 0.0) 0.0 else NULL) else NULL,
-          f_vp = if (!is.null(fix_vp)) fix_vp else if (par[lay$idx_vth] == 0.0) 0.0 else NULL
+    ev_low <- .testlet_eval_objective(prep, lay, par, rules, gradient = TRUE)
+    if (isTRUE(verify_quadrature)) {
+      active_grad_idx <- function(p_vec) {
+        fx <- c(
+          if (!is.null(fix_mu)) lay$idx_mu,
+          if (!is.null(fix_v1) || p_vec[lay$idx_v1] == 0.0) lay$idx_v1,
+          if (prep$has_t2 && (!is.null(fix_v2) || p_vec[lay$idx_v2] == 0.0)) lay$idx_v2,
+          if (!is.null(fix_vp) || p_vec[lay$idx_vth] == 0.0) lay$idx_vth
         )
-        best <- pol_hi
-        par <- best$par
-        ev_low <- .testlet_eval_objective(prep, lay, par, rules, gradient = TRUE)
-      } else {
-        # Refinement holds zero variances at the boundary. Reopen a free
-        # component if its score on the refined grid fails the same
-        # projected-gradient check as the final fit. Recheck all axes.
-        boundary <- c(
-          if (is.null(fix_v1) && par[lay$idx_v1] == 0) lay$idx_v1,
-          if (prep$has_t2 && is.null(fix_v2) && par[lay$idx_v2] == 0) lay$idx_v2
-        )
-        retry_person <- !retried_person && is.null(fix_vp) &&
-          par[lay$idx_vth] == 0 && ev_low$gradient_free[lay$idx_vth] >= 5e-4
-        if (retry_person || (ref_step < 4L && any(ev_low$gradient_free[boundary] >= 5e-4))) {
-          reopened <- run_stage(par)
-          if (is.finite(reopened$value) && reopened$value < -ev_low$loglik) {
-            if (retry_person) {
-              retried_person <- TRUE
-              ref_step <- 0L
-            }
-            best <- reopened
-            par <- best$par
-            ev_low <- .testlet_eval_objective(prep, lay, par, rules, gradient = TRUE)
-            next
-          }
+        setdiff(seq_len(lay$n_par), fx)
+      }
+      # Releasing the person variance can activate another integration axis.
+      # Allow one restart, with the original refinement budget on each pass.
+      retried_person <- FALSE
+      ref_step <- 0L
+      repeat {
+        ref_step <- ref_step + 1L
+        n0 <- length(rules$q0$nodes)
+        n1 <- length(rules$q1$nodes)
+        n2 <- length(rules$q2$nodes)
+        q0_hi <- if (par[lay$idx_vth] > 0) min(243L, 2L * n0 + 1L) else n0
+        q1_hi <- if (par[lay$idx_v1] > 0)  min(243L, 2L * n1 + 1L) else n1
+        q2_hi <- if (prep$has_t2 && par[lay$idx_v2] > 0) min(243L, 2L * n2 + 1L) else n2
+
+        # Near a reopened person boundary, curvature and SEs need a finer grid.
+        grad_tol <- if (retried_person) 1e-6 else 1e-4
+        ag <- active_grad_idx(par)
+        check_axis <- function(r_test) {
+          ev_t <- .testlet_eval_objective(prep, lay, par, r_test, gradient = TRUE)
+          ld <- abs(ev_t$loglik - ev_low$loglik)
+          gd <- if (length(ag)) max(abs(ev_t$gradient_free[ag] - ev_low$gradient_free[ag])) else 0.0
+          md <- max(abs(ev_t$person_eap - ev_low$person_eap), abs(ev_t$person_psd - ev_low$person_psd))
+          list(ev = ev_t, ll_diff = ld, gr_diff = gd, mm_diff = md,
+               needs_refine = !is.finite(ld) || !is.finite(gd) || ld >= 1e-5 || gd >= grad_tol || md >= 5e-4)
         }
-        rules_hi <- list(
-          q0 = if (q0_hi > n0) .testlet_gauss_hermite(q0_hi) else rules$q0,
-          q1 = if (q1_hi > n1) .testlet_gauss_hermite(q1_hi) else rules$q1,
-          q2 = if (q2_hi > n2) .testlet_gauss_hermite(q2_hi) else rules$q2
-        )
-        chk_all <- check_axis(rules_hi)
-        ll_diff <- chk_all$ll_diff
-        gr_diff <- chk_all$gr_diff
-        mm_diff <- chk_all$mm_diff
-        break
+
+        chk0 <- if (q0_hi > n0) check_axis(list(q0 = .testlet_gauss_hermite(q0_hi), q1 = rules$q1, q2 = rules$q2)) else NULL
+        chk1 <- if (q1_hi > n1) check_axis(list(q0 = rules$q0, q1 = .testlet_gauss_hermite(q1_hi), q2 = rules$q2)) else NULL
+        chk2 <- if (q2_hi > n2) check_axis(list(q0 = rules$q0, q1 = rules$q1, q2 = .testlet_gauss_hermite(q2_hi))) else NULL
+
+        ref0 <- !is.null(chk0) && chk0$needs_refine
+        ref1 <- !is.null(chk1) && chk1$needs_refine
+        ref2 <- !is.null(chk2) && chk2$needs_refine
+
+        if (ref_step < 4L && (ref0 || ref1 || ref2)) {
+          if (ref0) rules$q0 <- .testlet_gauss_hermite(q0_hi)
+          if (ref1) rules$q1 <- .testlet_gauss_hermite(q1_hi)
+          if (ref2) rules$q2 <- .testlet_gauss_hermite(q2_hi)
+          # Trim remote nodes only during optimization of an extra start.
+          # Recheck the solution, score and moments with all nodes.
+          polish <- if (extra) lapply(rules, function(q) {
+            keep <- abs(q$nodes) <= 9
+            list(nodes = q$nodes[keep], weights = q$weights[keep])
+          }) else rules
+          pol_hi <- run_stage(
+            par, grid = polish, log_variance = extra,
+            f_v1 = if (!is.null(fix_v1)) fix_v1 else if (par[lay$idx_v1] == 0.0) 0.0 else NULL,
+            f_v2 = if (prep$has_t2) (if (!is.null(fix_v2)) fix_v2 else if (par[lay$idx_v2] == 0.0) 0.0 else NULL) else NULL,
+            f_vp = if (!is.null(fix_vp)) fix_vp else if (par[lay$idx_vth] == 0.0) 0.0 else NULL
+          )
+          best <- pol_hi
+          par <- best$par
+          ev_low <- .testlet_eval_objective(prep, lay, par, rules, gradient = TRUE)
+        } else {
+          # Refinement holds zero variances at the boundary. Reopen a free
+          # component if its score on the refined grid fails the same
+          # projected-gradient check as the final fit. Recheck all axes.
+          boundary <- c(
+            if (is.null(fix_v1) && par[lay$idx_v1] == 0) lay$idx_v1,
+            if (prep$has_t2 && is.null(fix_v2) && par[lay$idx_v2] == 0) lay$idx_v2
+          )
+          retry_person <- !retried_person && is.null(fix_vp) &&
+            par[lay$idx_vth] == 0 && ev_low$gradient_free[lay$idx_vth] >= 5e-4
+          if (retry_person || (ref_step < 4L && any(ev_low$gradient_free[boundary] >= 5e-4))) {
+            reopened <- run_stage(par, grid = rules)
+            if (is.finite(reopened$value) && reopened$value < -ev_low$loglik) {
+              if (retry_person) {
+                retried_person <- TRUE
+                ref_step <- 0L
+              }
+              best <- reopened
+              par <- best$par
+              ev_low <- .testlet_eval_objective(prep, lay, par, rules, gradient = TRUE)
+              next
+            }
+          }
+          rules_hi <- list(
+            q0 = if (q0_hi > n0) .testlet_gauss_hermite(q0_hi) else rules$q0,
+            q1 = if (q1_hi > n1) .testlet_gauss_hermite(q1_hi) else rules$q1,
+            q2 = if (q2_hi > n2) .testlet_gauss_hermite(q2_hi) else rules$q2
+          )
+          chk_all <- check_axis(rules_hi)
+          ll_diff <- chk_all$ll_diff
+          gr_diff <- chk_all$gr_diff
+          mm_diff <- chk_all$mm_diff
+          break
+        }
       }
+      quad_stable <- is.finite(ll_diff) && is.finite(gr_diff) && is.finite(mm_diff) &&
+        ll_diff < 1e-4 && gr_diff < 1e-3 && mm_diff < 1e-3
+    } else {
+      ll_diff <- gr_diff <- mm_diff <- NA_real_
+      quad_stable <- TRUE
     }
-    quad_stable <- is.finite(ll_diff) && is.finite(gr_diff) && is.finite(mm_diff) &&
-      ll_diff < 1e-4 && gr_diff < 1e-3 && mm_diff < 1e-3
-    ev_use <- ev_low
-    eval_rules <- rules
-  } else {
-    ev_use <- ev_low
-    ll_diff <- gr_diff <- mm_diff <- NA_real_
-    quad_stable <- TRUE
-    eval_rules <- rules
+
+    list(best = best, rules = rules, ev = ev_low, stable = quad_stable,
+         ll = ll_diff, gr = gr_diff, mm = mm_diff)
   }
+
+  chosen <- refine(best, rules)
+  if (isTRUE(verify_quadrature) && (!all_tv_fixed || is.null(fix_vp))) {
+    centre <- chosen$best$par
+    # A zero-person solution can win even when the interior score vanishes.
+    # Test the separate nested faces as well as the joint zero-testlet start.
+    starts <- list()
+    if (is.null(fix_vp) && centre[lay$idx_vth] > 0)
+      starts$person <- run_stage(centre, f_vp = 0)
+    if (prep$has_t2) {
+      if (is.null(fix_v1) && centre[lay$idx_v1] > 0)
+        starts$outer <- run_stage(centre, f_v1 = 0)
+      if (is.null(fix_v2) && centre[lay$idx_v2] > 0)
+        starts$inner <- run_stage(centre, f_v2 = 0)
+    }
+    wide <- pmin(loc_max, pmax(-loc_max, 2 * centre))
+    broad <- 0.75 * .testlet_variance_cap
+    wide[var_indices] <- pmin(broad, 4 * centre[var_indices])
+    wide[if (prep$has_t2) lay$idx_v2 else lay$idx_v1] <- broad
+    starts$wide <- run_stage(wide, log_variance = TRUE)
+
+    screen <- lapply(rules, function(q)
+      .testlet_gauss_hermite(min(243L, 2L * length(q$nodes) + 1L)))
+    for (trial in starts) {
+      if (!is.finite(trial$value)) next
+      # Skip duplicate starts and clear losses only after a second integration.
+      ll <- .testlet_eval_objective(prep, lay, trial$par, screen, FALSE)$loglik
+      if (is.finite(ll) && ll <= chosen$ev$loglik + 1e-5 &&
+          (max(abs(trial$par - chosen$best$par)) < 1e-5 ||
+           ll + abs(ll + trial$value) < chosen$ev$loglik - 1e-4)) next
+      candidate <- refine(trial, rules, extra = TRUE)
+      if (!is.finite(candidate$ev$loglik) || candidate$ev$loglik <= chosen$ev$loglik) next
+      # Compare on a shared, higher order grid. Keep the original fit for
+      # differences within the quadrature tolerance, including numerical ties.
+      common <- Map(function(a, b) .testlet_gauss_hermite(
+        min(243L, 2L * max(length(a$nodes), length(b$nodes)) + 1L)),
+        chosen$rules, candidate$rules)
+      score <- function(x) .testlet_eval_objective(prep, lay, x$best$par, common, FALSE)$loglik
+      gain <- score(candidate) - score(chosen)
+      if (is.finite(gain) && gain > 1e-4) chosen <- candidate
+    }
+  }
+  best <- chosen$best
+  par <- best$par
+  ev_use <- chosen$ev
+  rules <- eval_rules <- chosen$rules
+  quad_stable <- chosen$stable
+  ll_diff <- chosen$ll
+  gr_diff <- chosen$gr
+  mm_diff <- chosen$mm
 
   v1_bound <- is.null(fix_v1) && par[lay$idx_v1] == 0.0
   v2_bound <- prep$has_t2 && is.null(fix_v2) && par[lay$idx_v2] == 0.0
@@ -1295,6 +1368,8 @@
 #'   solution at higher orders on active axes to check quadrature stability.
 #'   A positive likelihood gradient outside tolerance at zero can trigger
 #'   re-estimation of a free person or testlet variance. Fixed values are retained.
+#'   Also compares starts at zero and at larger variances on a common
+#'   higher-order grid. This does not guarantee a global maximum.
 #'   Verification is off by default in [mfrm_testlet_batch_fit()].
 #' @param maxit Maximum `L-BFGS-B` iterations per start (default `300L`).
 #' @param reltol Relative convergence tolerance (default `1e-8`).
@@ -1373,8 +1448,8 @@ fit_mfrm_testlet <- function(data,
 
 #' Batch Testlet MML Calibration Across Replicate Score Matrices
 #'
-#' Reuses pre-encoded hierarchical CSR assignment structures and warm-starts
-#' across columns of `score_matrix` for fast Monte Carlo simulation.
+#' Reuses the encoded assignment across columns. With verification off, the
+#' previous fit can supply starting values. Verified fits start independently.
 #'
 #' @inheritParams fit_mfrm_testlet
 #' @param score_matrix Integer matrix with `nrow(data)` rows and one column per

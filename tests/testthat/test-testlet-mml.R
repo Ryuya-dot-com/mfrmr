@@ -617,3 +617,44 @@ test_that("repeated single-rating leaves use each parent's own conditional weigh
     }
   }
 })
+
+test_that("a zero person variance can beat an interior optimum in a sparse panel", {
+  d <- expand.grid(Person = 1:36, Rater = 1:2, Criterion = 1:3)
+  d <- subset(d, Person <= 2 | Rater == 1 + (Person - 1) %% 2)
+  scores <- paste0("312233313012001003112332312332330123111111130100012100121",
+                   "203311132032220231311033110120200100012221231321223110203")
+  d$Score <- as.integer(strsplit(scores, "")[[1]])
+  facets <- c("Rater", "Criterion")
+  fit <- fit_mfrm_testlet(d, testlet = "Rater", facets = facets)
+  fixed <- fit_mfrm_testlet(d, testlet = "Rater", facets = facets,
+                            fixed_person_variance = 0)
+  expect_equal(fit$person_variance, 0)
+  expect_false(fit$fixed_spec$fixed_person_variance)
+  expect_lt(abs(fit$loglik - fixed$loglik), 1e-4)
+  expect_lt(abs(fit$loglik + 144.2563), 1e-4)
+  expect_true("person_variance_at_boundary" %in% fit$readiness$reason_codes)
+  expect_true(all(is.na(fit$person$Estimate)))
+  expect_false(any(confint(fit, "variance")$Interval))
+  expect_error(predict(fit), "withheld")
+  b <- mfrm_testlet_batch_fit(d, cbind(3 - d$Score, d$Score), testlet = "Rater",
+                             facets = facets, quad_points = 31L, verify_quadrature = TRUE)
+  expect_equal(b[[2]]$parameters_free, fit$parameters_free, tolerance = 1e-5)
+  expect_identical(b[[2]]$readiness, fit$readiness)
+})
+
+test_that("a better nested solution at the search limit withholds inference", {
+  d <- expand.grid(Person = 1:24, Task = 1:2, Rater = 1:2, Criterion = 1:2)
+  d <- subset(d, Criterion == 1 + (Person + Task + Rater) %% 2 |
+                (Person == Task & Task == Rater))
+  scores <- paste0("33301013201222023103121013033203332202322013211203",
+                   "101110333003101113100213321102300323221301131102")
+  d$Score <- as.integer(strsplit(scores, "")[[1]])
+  fit <- fit_mfrm_testlet(d, testlet = c("Task", "Rater"),
+                          facets = c("Task", "Rater", "Criterion"))
+  expect_gt(fit$loglik, -121.99)
+  expect_true(fit$checks$SearchBoundary)
+  expect_false(fit$readiness$ready)
+  expect_true(all(is.na(fit$person$Estimate)))
+  expect_false(any(confint(fit, "variance")$Interval))
+  expect_error(vcov(fit), "unavailable")
+})

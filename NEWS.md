@@ -2,6 +2,12 @@
 
 Unreleased.
 
+- Verified testlet fits now compare additional zero-variance and broad
+  starts on a common quadrature grid. This can reveal a better solution
+  at a boundary and withhold previously reported inference. Verified batch
+  fits use independent starts across columns. The default fast batch path
+  is unchanged.
+
 - Two-stage testlet fits reuse conditional integrals for repeated single
   ratings with the same design and score. Each parent block keeps its
   own weights, including when re-estimating a variance initially at zero.
