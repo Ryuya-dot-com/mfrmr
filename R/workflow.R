@@ -807,7 +807,7 @@ step_mfrm_diagnose <- function(wf,
     dff_support = dff_obj[["support"]],
     dff_settings = dff_obj[intersect(names(dff_obj),
       c("method", "facet", "group", "reference", "focal", "p_adjust", "strata_counts", "sign_note", "repeated",
-        "logistic_audit", "mh_matching"))],
+        "logistic_audit", "mh_matching", "mh_persons"))],
     split_dff_audited = .mfrm_split_audited(dff_obj),
     decisions = decisions_tbl,
 
@@ -1140,6 +1140,7 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
     dff_eligibility = dg$dff_eligibility,
     dff_support = dg[["dff_support"]],
     dff_screening = dff$screening,
+    dff_mh_persons = dff$mh_persons,
     decisions = if (!is.null(object$diagnostics)) object$diagnostics$decisions else NULL
   )
 }

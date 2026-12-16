@@ -2,6 +2,9 @@
 
 Unreleased.
 
+- MH summaries and workflow reports count distinct people at each level
+  and group before matching, in shared strata and in strata with score
+  variation. See `summary(x)$mh_persons` or `summary(wf)$dff_mh_persons`.
 - MH screening shows `MirrorLevel` when a pair of levels relies on the
   same two ratings per person and the same single shared plan. The
   opposite contrasts describe one comparison. Test values and adjustment

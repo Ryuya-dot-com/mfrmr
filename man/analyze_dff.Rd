@@ -68,6 +68,18 @@ in those usable strata. An MH result saved before plan matching cannot
 establish that its groups were comparable. Rerun it on the original
 ratings to replace \code{saved_mh_needs_refit}.
 
+For distinct person counts, read \code{summary(x)$mh_persons} or
+\code{summary(wf)$dff_mh_persons} by level and group. \code{Persons}
+counts IDs with selected ratings, \code{MatchedPersons} counts IDs in
+shared strata, and \code{UsablePersons} counts IDs in strata with
+within-stratum score variation at this level. Each ID counts once per
+level and group even if the number of ratings varies. An ID recorded in
+both groups can count in both. The last two counts are zero when no
+strata qualify and \code{NA} for levels excluded before matching.
+These counts describe the observed scores even when inference is
+withheld. Check \code{screening} for test availability. Earlier objects
+may lack this table. Rerun the analysis to obtain it.
+
 The matching total includes the level being tested. A change at one level
 can produce flags at other levels whose scoring has stayed the same.
 For example, if two raters supply scores summing to 5, a score of 2 from
@@ -218,6 +230,7 @@ print(dff, type = "support")
 plot(dff, type = "support", palette = "viridis")
 mh <- analyze_dff(fit, "Rater", "Group", ratings, method = "mh")
 summary(mh)$screening
+summary(mh)$mh_persons
 # Keep both groups together and retrieve one page without a prompt.
 plot(dff, type = "support", per_page = 2, page = 1)
 }

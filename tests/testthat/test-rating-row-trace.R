@@ -457,6 +457,12 @@ test_that("DFF workflows expose the same primary tests as a matched direct analy
     expect_identical(via$dff_support, summary(direct)$support)
     expect_identical(via$dff_overview, summary(direct)$overview)
     expect_identical(via$dff_screening, summary(direct)$screening)
+    expect_identical(via$dff_mh_persons, summary(direct)$mh_persons)
+    if (m == "mh") {
+      expect_equal(via$dff_mh_persons$Persons[1:2], c(12, 2))
+      expect_true(all(is.na(via$dff_mh_persons$MatchedPersons[1:2])))
+      expect_true(all(is.na(via$dff_mh_persons$UsablePersons[1:2])))
+    } else expect_null(via$dff_mh_persons)
     expect_equal(via$dff_screening$Status[1L], "excluded")
     expect_equal(via$dff_overview$AdjustmentN, sum(is.finite(direct$table$pValue)))
     expect_identical(via$dff_screening$InAdjustment, c(FALSE, is.finite(direct$table$pValue)))
@@ -483,12 +489,15 @@ test_that("DFF workflows expose the same primary tests as a matched direct analy
   expect_equal(s$dff_overview$ElementsUnavailable, 1)
   expect_equal(s$dff_overview$AdjustmentN, 3)
   expect_equal(s$dff_screening$SharedStrata[1L], 0)
+  expect_equal(s$dff_mh_persons$MatchedPersons[1:2], c(0, 0))
+  expect_equal(s$dff_mh_persons$UsablePersons[1:2], c(0, 0))
   expect_equal(s$dff_screening$Reason[1L], "no_common_strata")
   expect_equal(s$dff_screening$Status, c("unavailable", rep("not_flagged", 3)))
   expect_equal(s$dff$pAdj[-1L], p.adjust(s$dff$pValue[-1L], "holm"))
   for (fmt in c("markdown", "html")) {
     report <- render_mfrm_report(mh, fmt, include_rater_cards = FALSE)
     for (label in c("DFF primary tests", "AdjustmentN", "PersonsFocal", "score points",
+                    "MH persons by group", "MatchedPersons", "UsablePersons",
                     "InAdjustment", "no_common_strata"))
       expect_match(report, label, fixed = TRUE)
   }
@@ -501,6 +510,10 @@ test_that("DFF workflows expose the same primary tests as a matched direct analy
   expect_equal(alt$dff$Contrast, -s$dff$Contrast)
   expect_error(run(dff_min_obs = 0), "min_obs")
   expect_error(run(dff_p_adjust = "invalid"), "arg")
+  expect_warning(none <- run(dff_method = "mh", dff_min_obs = 10000), "No elements")
+  p <- summary(none)$dff_mh_persons
+  expect_equal(p$Persons, s$dff_support$Persons)
+  expect_true(all(is.na(p$MatchedPersons) & is.na(p$UsablePersons)))
   expect_warning(empty <- run(dff_min_obs = 10000), "No elements")
   es <- summary(empty)
   expect_null(es$dff)
@@ -551,6 +564,8 @@ test_that("MH matches the full rating plan and is invariant to score origin", {
     expect_identical(x$table, run(d[keep, ], 1L)$table)
     expect_true(all(is.na(x$table$pValue) & is.na(x$table$Contrast)))
     expect_true(all(x$table$InferenceReason == "no_common_rating_plan"))
+    expect_equal(summary(x)$mh_persons$MatchedPersons,
+                 ifelse(rep(x$eligibility$Eligible, each = 2L), 0L, NA_integer_))
     expect_equal(summary(x)$overview$AdjustmentN, 0)
   }
   # Each design occurs in both groups. Remove a different rating for
@@ -655,6 +670,8 @@ test_that("MH distinguishes common strata with constant ratings from absent stra
   z <- analyze_dff(f, "Rater", "Group", d, method = "mh")
   s <- summary(z)$screening
   expect_gt(s$SharedStrata[1L], 0L)
+  expect_true(all(summary(z)$mh_persons$MatchedPersons[1:2] > 0))
+  expect_equal(summary(z)$mh_persons$UsablePersons[1:2], c(0, 0))
   expect_equal(s$UsableStrata[1L], 0L)
   expect_equal(s$Reason[1L], "no_within_stratum_variation")
   expect_false(s$InAdjustment[1L])
@@ -667,6 +684,47 @@ test_that("MH distinguishes common strata with constant ratings from absent stra
   expect_true(all(is.na(summary(w)$dff$Contrast)))
   expect_true(all(grepl("saved_mh_needs_refit", summary(w)$dff_screening$Reason)))
   expect_equal(summary(w)$dff_overview$AdjustmentN, 0)
+})
+
+test_that("MH counts distinct persons with unequal criterion counts and missing cells", {
+  set.seed(450161)
+  a <- expand.grid(Criterion = paste0("C", 1:4), Rater = paste0("R", 1:3),
+                   Person = 1:48, stringsAsFactors = FALSE)
+  a <- a[a$Person > 24 | a$Criterion %in% c("C1", "C2"), ]
+  a$Score <- rbinom(nrow(a), 3, plogis(rnorm(48)[a$Person]))
+  a$Score[a$Rater == "R1" & a$Criterion == "C1"] <- 1L
+  a$Score[a$Rater == "R1" & a$Criterion == "C2"] <- 2L
+  b <- transform(a, Person = Person + 48L, Group = "B")
+  # Every full plan and score total is paired across groups except ID 49.
+  b$Score[1] <- NA_integer_
+  d <- rbind(transform(a, Group = "A"), b)
+  d$Mixed <- ifelse(d$Rater == "R1" & d$Criterion == "C1", "B", d$Group)
+  run <- function(d, group = "Group", repeated = "screen") {
+    expect_warning(fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+                                   method = "MML", rating_min = 0, rating_max = 3),
+                   "Omitted 1 rating row")
+    expect_true(fit$readiness$ready)
+    analyze_dff(fit, "Rater", group, method = "mh", reference = "A", focal = "B",
+                repeated = repeated)
+  }
+  x <- run(d)
+  s <- summary(x)
+  p <- s$mh_persons
+  expect_identical(p$Level, s$support$Level)
+  expect_identical(p$Group, s$support$Group)
+  expect_equal(p$Persons, rep(48, 6))
+  expect_equal(p$MatchedPersons[2], 47)
+  expect_equal(p$UsablePersons[1:2], p$MatchedPersons[1:2])
+  expect_equal(s$screening$UsableFocal[1], 142)
+  expect_identical(summary(run(d[rev(seq_len(nrow(d))), ]))$mh_persons, p)
+  mixed <- summary(run(d, "Mixed", "withhold"))
+  expect_equal(mixed$mh_persons$Persons[1:2], c(48, 96))
+  expect_equal(mixed$mh_persons$UsablePersons[1:2], c(48, 95))
+  expect_true(all(is.na(mixed$table$pValue)))
+  expect_output(print(s), "MH persons by group")
+  x$mh_persons <- NULL
+  expect_null(summary(x)$mh_persons)
+  expect_identical(summary(x)$table, s$table)
 })
 
 test_that("support pages preserve two-group rows and the full colour scale", {

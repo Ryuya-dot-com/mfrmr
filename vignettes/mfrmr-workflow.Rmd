@@ -261,12 +261,17 @@ rater with no flag has a different status.
 ```{r}
 mh <- step_mfrm_diagnose(start, dff_group = "Group", dff_method = "mh")
 summary(mh)$dff_screening
+summary(mh)$dff_mh_persons
 mh$diagnostics$dff[c("Level", "Contrast", "SE", "pValue", "pAdj")]
 ```
 
 Each stratum matches the exact total and the full set of rater and
-criterion combinations, including repetitions. Check `UsableRef` and
-`UsableFocal` for the ratings that contribute after matching. Repeated
+criterion combinations, including repetitions. In `dff_mh_persons`,
+compare `Persons` with `MatchedPersons` for each group. The latter counts
+people in strata shared by both groups. `UsablePersons` further requires
+variation in the rater's scores in the stratum. For R01 both groups
+have zero matched persons. The screening columns `UsableRef` and
+`UsableFocal` count ratings that contribute after matching. Repeated
 ratings from the same rater on one essay may still be dependent.
 
 The matching total includes the rater being tested. If one rater scores

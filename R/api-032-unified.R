@@ -370,6 +370,21 @@
   list(plan = plan[person], stratum = paste(plan, total)[person])
 }
 
+# Each person has one plan and one total across the selected groups.
+# Count the first row for each level, group and ID, even in mixed memberships.
+.mfrm_mh_persons <- function(eligibility, tbl = NULL) {
+  both <- function(ref, focal) c(rbind(ref, focal))
+  at <- match(eligibility$Level, tbl$Level)
+  data.frame(Level = rep(eligibility$Level, each = 2L),
+             Group = both(eligibility$ReferenceGroup, eligibility$FocalGroup),
+             Persons = both(eligibility$PersonsRef, eligibility$PersonsFocal),
+             MatchedPersons = if (is.null(tbl)) NA_integer_ else
+               both(tbl$MatchedPersonsRef[at], tbl$MatchedPersonsFocal[at]),
+             UsablePersons = if (is.null(tbl)) NA_integer_ else
+               both(tbl$UsablePersonsRef[at], tbl$UsablePersonsFocal[at]),
+             stringsAsFactors = FALSE)
+}
+
 # A fixed total T makes the second rating T - Y. Only identify a pair
 # when both levels rely on that same and only shared two-rating plan.
 .mfrm_mh_mirrors <- function(tbl, plan, person, group) {
@@ -564,6 +579,7 @@
     msg <- sprintf("No elements of facet '%s' have at least `min_obs` = %d ratings in both reference ('%s') and focal ('%s') groups.",
                    facet, min_obs, ref_lvl, foc_lvl)
     stop(errorCondition(msg, class = "mfrm_dff_no_eligible", eligibility = eligibility,
+                        mh_persons = if (method == "mh") .mfrm_mh_persons(eligibility),
                         support = support, repeated = repeated,
                         row_usage = row_usage, method = method, p_adjust = p_adjust,
                         facet = facet, group = group, reference = ref_lvl, focal = foc_lvl))
@@ -876,12 +892,19 @@
       w_diff <- 0.0
       w_sum <- 0.0
       shared <- usable <- used_ref <- used_foc <- 0L
+      first_e <- first[idx_e]
+      matched0 <- matched1 <- usable0 <- usable1 <- 0L
       for (ii in split(seq_along(idx_e), strata$stratum[idx_e])) {
         n_k <- length(ii)
         n1 <- sum(g_e[ii] == 1L)
         n0 <- n_k - n1
         if (n1 == 0L || n0 == 0L || n_k < 2L) next
         shared <- shared + 1L
+        persons <- g_e[ii[first_e[ii]]]
+        p1 <- sum(persons)
+        p0 <- length(persons) - p1
+        matched0 <- matched0 + p0
+        matched1 <- matched1 + p1
         yk <- y_e[ii]
         mu_k <- mean(yk)
         v_k <- sum((yk - mu_k)^2) / (n_k - 1.0)
@@ -889,6 +912,8 @@
         usable <- usable + 1L
         used_ref <- used_ref + n0
         used_foc <- used_foc + n1
+        usable0 <- usable0 + p0
+        usable1 <- usable1 + p1
         s_foc <- sum(yk[g_e[ii] == 1L])
         num <- num + (s_foc - n1 * mu_k)
         den <- den + (as.double(n1) * as.double(n0) / n_k) * v_k
@@ -907,6 +932,8 @@
         Statistic = stat, df = 1, pValue = pval, SharedPlans = length(common),
         OnlyPlan = if (length(common) == 1L && usable > 0L) common[1L] else NA_integer_,
         SharedStrata = shared, UsableStrata = usable, UsableRef = used_ref, UsableFocal = used_foc,
+        MatchedPersonsRef = matched0, MatchedPersonsFocal = matched1,
+        UsablePersonsRef = usable0, UsablePersonsFocal = usable1,
         stringsAsFactors = FALSE
       )
     })
@@ -914,14 +941,16 @@
     counts <- c("SharedPlans", "SharedStrata", "UsableStrata", "UsableRef", "UsableFocal")
     strata_counts <- tbl[c("Level", counts)]
     strata_counts$MirrorLevel <- .mfrm_mh_mirrors(tbl, strata$plan, enc0$person0[row_idx], grp_fac)
-    tbl[c(counts, "OnlyPlan")] <- NULL
+    mh_persons <- .mfrm_mh_persons(eligibility, tbl)
+    tbl[c(counts, "OnlyPlan", "MatchedPersonsRef", "MatchedPersonsFocal",
+          "UsablePersonsRef", "UsablePersonsFocal")] <- NULL
     tbl$pAdj <- stats::p.adjust(tbl$pValue, method = p_adjust)
     tbl$Flagged <- !is.na(tbl$pAdj) & (tbl$pAdj < 0.05)
     tbl$Method <- "Mantel-Haenszel (Mean-Score)"
     rownames(tbl) <- NULL
     return(finish(structure(
       list(method = "mh", facet = facet, group = group, strata_counts = strata_counts,
-           mh_matching = "plan_total",
+           mh_matching = "plan_total", mh_persons = mh_persons,
            reference = ref_lvl, focal = foc_lvl, table = tbl),
       class = "mfrm_dff"
     )))
@@ -2340,6 +2369,10 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
     print(x$eligibility, row.names = FALSE)
   }
   if (NROW(x$screening)) print(x$screening, row.names = FALSE)
+  if (NROW(x[["mh_persons"]])) {
+    cat("MH persons by group (distinct IDs before matching, in shared strata and in usable strata)\n")
+    print(x$mh_persons, row.names = FALSE)
+  }
 }
 
 #' @export

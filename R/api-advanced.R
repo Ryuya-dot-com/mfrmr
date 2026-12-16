@@ -98,7 +98,10 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
     ov$RepeatedPolicy <- settings[["repeated"]] %||% NA_character_
     if ("MirrorLevel" %in% names(screen))
         ov$MirrorPairs <- sum(!is.na(screen$MirrorLevel)) %/% 2L
-    list(overview = ov, screening = screen)
+    persons <- if (identical(method, "mh") &&
+                   (identical(settings[["mh_matching"]], "plan_total") || !any(eligible)))
+        settings[["mh_persons"]]
+    list(overview = ov, screening = screen, mh_persons = persons)
 }
 
 summary.mfrm_dff <- function(object, ...) {
@@ -114,6 +117,7 @@ summary.mfrm_dff <- function(object, ...) {
         sign_note = object$sign_note)
     out$logistic_audit <- object[["logistic_audit"]]
     out$mh_matching <- object[["mh_matching"]]
+    out$mh_persons <- dff$mh_persons
     if (object$method %in% c("mml_lrt", "cml_lrt")) out$split_dff_audited <- audited
     structure(out, class = "summary.mfrm_dff")
 }
@@ -133,6 +137,7 @@ print.summary.mfrm_dff <- function(x, ..., type = c("contrast", "support")) {
         current <- .mfrm_dff_summary(checked, x$eligibility, settings)
         ov <- x$overview <- x$summary <- current$overview
         x$screening <- current$screening
+        x$mh_persons <- current$mh_persons
     }
     cat(sprintf("Differential Facet Functioning Summary [%s | Facet: %s | Group: %s (%s vs %s)]\n", ov$Method,
         ov$Facet, ov$Group, ov$Reference, ov$Focal))
