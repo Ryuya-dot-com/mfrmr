@@ -726,7 +726,7 @@ test_that("classification_table, WLE weights, predict ability checks, and facet/
                "bias_facets")
 })
 
-test_that("blocked Henderson covariance matches dense quadratic forms on an uneven panel", {
+test_that("both Henderson covariance paths match quadratic forms on an uneven panel", {
   groups <- list(c(2L, 1L, 3L, 1L, 2L, 3L, 1L), c(2L, 1L, 1L, 2L, 2L, 2L, 1L), 1:7)
   variance <- c(0.7, 0, 0.2)
   inverse <- matrix(c(1, 0, 0, -1, 1, 0, 0, -1, 1), 3L)
@@ -735,10 +735,28 @@ test_that("blocked Henderson covariance matches dense quadratic forms on an unev
   AV <- lapply(kernels, function(K) (K / rowSums(K) - 1 / nrow(K)) %*% V)
   cov_q <- vapply(AV, function(x) vapply(AV, function(y) 2 * sum(x * t(y)), 0), numeric(3L))
   expected <- inverse %*% cov_q %*% t(inverse)
+  expect_equal(mfrmr:::.mfrm_gstudy_covariance(groups, variance, inverse),
+               expected, tolerance = 1e-12)
   # Exercise sparse tables, cached terms, and a final block of one row.
   for (block in c(1L, 3L, 7L)) {
     actual <- mfrmr:::.mfrm_gstudy_covariance(groups, variance, inverse, block)
     expect_equal(actual, expected, tolerance = 1e-12)
+  }
+})
+
+test_that("Henderson covariance preserves zero components and the block fallback", {
+  cov_fun <- mfrmr:::.mfrm_gstudy_covariance
+  groups <- list(c(2L, 2L, 1L, 1L, 2L, 1L), c(1L, 1L, 2L, 3L, 4L, 2L), 1:6)
+  expect_identical(cov_fun(groups, numeric(3), diag(3)), matrix(0, 3, 3))
+  near <- c(1e-11, 0.4, 1e-12)
+  expect_equal(cov_fun(groups, near, diag(3)),
+               cov_fun(groups, near, diag(3), block = 2L), tolerance = 1e-12)
+  many <- lapply(1:11, function(i) (0:23 %% i) + 1L)
+  large <- list(rep_len(1:9, 801L), 1:801)
+  for (ids in list(many, large)) {
+    k <- length(ids)
+    v <- seq_len(k) / k
+    expect_identical(cov_fun(ids, v, diag(k)), cov_fun(ids, v, diag(k), block = 64L))
   }
 })
 

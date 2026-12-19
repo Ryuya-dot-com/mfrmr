@@ -6,8 +6,9 @@ Unreleased.
   using the first. The GMFRM example pairs rater-specific steps with task
   and rater slopes and explains the two metrics in Uto and Ueno (2020).
 
-- Henderson G-studies reuse small cross-tabulations when computing
-  the covariance of variance components. Large tables stay sparse.
+- Henderson G-studies with at most 800 ratings and 10 variance components
+  reuse a centered covariance matrix to compute component standard errors.
+  Larger studies use sparse cross-tabulations and process ratings in blocks.
 - MH summaries and workflow reports count distinct people at each level
   and group before matching, in shared strata and in strata with score
   variation. See `summary(x)$mh_persons` or `summary(wf)$dff_mh_persons`.

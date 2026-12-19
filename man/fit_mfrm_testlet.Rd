@@ -262,18 +262,20 @@ summary(fit_t, level = 0.90, se_type = "sandwich")$variance_intervals
 if (fit_t$readiness$ready) head(predict(fit_t, type = "fair_score"))
 mfrm_contrasts(fit_t, list(R04_vs_R02 = c(R04 = 1, R02 = -1)), facet = "Rater")$estimates
 
-# 3. Batch estimation across simulated score columns with a summary extractor
-sim <- mfrm_testlet_batch_fit(
-  ratings,
-  score_matrix = cbind(ratings$Score, ratings$Score),
-  testlet = "Rater",
-  facets = c("Rater", "Criterion"),
-  verify_quadrature = TRUE,
+# 3. Compare two scoring scenarios on the same 12 people.
+# In the second column, raise R04's ratings by one point up to the rubric limit.
+pilot <- ratings[ratings$Person \%in\% head(unique(ratings$Person), 12L), ]
+rescored <- with(pilot, pmin(4L, Score + (Rater == "R04")))
+scenarios <- mfrm_testlet_batch_fit(
+  pilot, score_matrix = cbind(pilot$Score, rescored),
+  testlet = "Rater", facets = c("Rater", "Criterion"),
+  rating_min = 1, rating_max = 4, include_fair = FALSE,
   FUN = function(f) list(
     ready = f$readiness$ready,
     reasons = f$readiness$reason_codes,
+    R04 = with(f$facets, Estimate[Facet == "Rater" & Level == "R04"]),
     variance = f$testlet_variance
   )
 )
-sim[[1]]
+scenarios
 }

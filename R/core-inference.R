@@ -220,10 +220,49 @@
 
 .mfrm_gstudy_covariance <- function(groups, variance, inverse, block = 64L) {
   # A_s = Z_s diag(1/n_s) Z_s' - 11'/N; Cov(q_s,q_t) = 2 tr(A_s V A_t V).
+  N <- length(groups[[1L]])
+  sizes <- lapply(groups, tabulate)
+  # At 800 ratings each dense double matrix uses at most 5.12 MB.
+  # An explicit block size always requests the bounded-memory calculation.
+  covariance <- if (missing(block) && N <= 800L && length(groups) <= 10L &&
+                    all(unlist(sizes, use.names = FALSE) > 0L)) {
+    .mfrm_gstudy_centered(groups, variance, sizes)
+  } else {
+    .mfrm_gstudy_blocked(groups, variance, sizes, block)
+  }
+  out <- inverse %*% covariance %*% t(inverse)
+  (out + t(out)) / 2
+}
+
+.mfrm_gstudy_centered <- function(groups, variance, sizes) {
+  # H centers the ratings. With C = H V H, half the trace covariance
+  # is the sum of squared entries of Z_s' C Z_t divided by group sizes.
+  N <- length(groups[[1L]])
+  k <- length(groups)
+  V <- matrix(0, N, N)
+  for (u in which(variance > 0)) {
+    g <- groups[[u]]
+    V <- V + variance[u] * outer(g, g, "==")
+  }
+  means <- rowMeans(V)
+  V <- sweep(V - means, 2L, means, "-") + mean(means)
+  covariance <- matrix(0, k, k)
+  for (s in seq_len(k)) {
+    # rowsum orders the rows by group ID, matching tabulate().
+    first <- t(rowsum(V, groups[[s]], reorder = TRUE))
+    for (j in seq_len(s)) {
+      cells <- rowsum(first, groups[[j]], reorder = TRUE)
+      covariance[s, j] <- covariance[j, s] <-
+        2 * sum(cells^2 / outer(sizes[[j]], sizes[[s]]))
+    }
+  }
+  covariance
+}
+
+.mfrm_gstudy_blocked <- function(groups, variance, sizes, block) {
   # Sparse cross-tabulations and blocks avoid retaining an N by N dense matrix.
   N <- length(groups[[1L]])
   k <- length(groups)
-  sizes <- lapply(groups, tabulate)
   Z <- lapply(groups, function(g) Matrix::sparseMatrix(i = seq_len(N), j = g, x = 1))
   active <- which(variance > 0)
   # For each s, cache at most one block of centered group means in total.
@@ -262,8 +301,7 @@
     }
     covariance <- covariance + 2 * crossprod(do.call(cbind, left), do.call(cbind, right))
   }
-  out <- inverse %*% covariance %*% t(inverse)
-  (out + t(out)) / 2
+  covariance
 }
 
 .mfrm_conditional_location_rank <- function(fit, return_basis = FALSE) {
