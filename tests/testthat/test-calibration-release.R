@@ -200,6 +200,8 @@ test_that("common-rater alignment removes origin shifts and propagates covarianc
 
 test_that("input integrity and EB calibration propagate to public results", {
   d <- release_panel()
+  # Keep every rater, criterion and assignment pattern for the parsing checks.
+  if (!mfrmr_full_regression()) d <- d[d$Person <= 24L, ]
   facets <- c("Rater", "Criterion")
   fit <- function(x, ...) fit_mfrm(x, "Person", facets, "Score", ...)
   altered <- d

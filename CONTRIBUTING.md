@@ -65,6 +65,11 @@ calibrations in `inst/examples/`. They test the current extraction/calculation
 code and the saved-object contract, not the optimizer. Live estimator and
 boundary tests remain separate. The full suite regenerates the ordinary
 examples and compares their coefficients and predictions with the saved files.
+The input-integrity case uses the first 24 people in the routine suite.
+They cover all three assignment patterns and all 18 rater-by-criterion cells.
+Full runs use the original 96 people. The other calibration tests keep their
+original data in both suites.
+
 Both suites check DFF eligibility and repeated-rating safeguards for all five
 methods. Routine checks compare the workflow with direct MML likelihood-ratio
 and Mantel-Haenszel analyses. They also profile one rater and one criterion
