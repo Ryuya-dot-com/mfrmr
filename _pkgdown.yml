@@ -199,6 +199,7 @@ reference:
       - mfrmr_output_guide
       - step_mfrm_measure
       - mfrm_calibration_bundle
+      - mfrm_step_thresholds
       - step_mfrm_gtheory
       - step_mfrm_diagnose
       - tidy

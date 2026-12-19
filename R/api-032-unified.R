@@ -482,6 +482,8 @@
     result
   }
   if (method %in% c("mml_lrt", "cml_lrt")) {
+    if (!is.null(enc0$step_design))
+      stop("Split-element likelihood tests cannot preserve two-facet steps.", call. = FALSE)
     reasons <- c(
       if (!inherits(fit, "mfrm_fit") || !fit$model %in% c("RSM", "PCM")) paste0("model = '", fit$model, "'"),
       if (any(enc0$facet_noncenter != 0L)) paste0("noncenter_facet = '", paste(enc0$facets[enc0$facet_noncenter != 0L], collapse = ", "), "'"),
@@ -2130,18 +2132,24 @@ print.summary.mfrm_diagnostics <- function(x, ...) {
     stop("The combined rating exposures exceed the numerical range for information.", call. = FALSE)
   }
 
-  # Reference category probability curve at base_eta = 0 for each step owner
+  # Two-facet steps have a complete observed context. Include both locations
+  # and the full product of slopes in the category curves for these pairs.
+  pair_rows <- if (!is.null(enc$step_design)) .mfrm_newdata_parameters(fit, enc$step_design$cells)
   cpc_rows <- list()
   for (g in seq_len(enc$n_step_groups)) {
     owner_nm <- enc$step_owners[g]
     a_g <- 1.0
-    if (!is.null(fit$slopes) && nrow(fit$slopes) > 0L && !is.null(enc$step_facet) &&
+    offset <- 0
+    if (!is.null(pair_rows)) {
+      offset <- pair_rows$offset[g]
+      if (!is.null(pair_rows$alpha)) a_g <- pair_rows$alpha[g]
+    } else if (!is.null(fit$slopes) && nrow(fit$slopes) > 0L && !is.null(enc$step_facet) &&
         enc$step_facet %in% enc$slope_facets) {
       sl_g <- fit$slopes[fit$slopes$Facet == enc$step_facet & fit$slopes$Level == owner_nm, ]
       if (nrow(sl_g) == 1L) a_g <- sl_g$Estimate[1L]
     }
     ev_g <- .mfrm_eval_row_predictions(
-      eta_vec = th_grid,
+      eta_vec = th_grid + offset,
       step_cum = fit$step_cumulative,
       step_group0 = rep(g - 1L, length(th_grid)),
       step_cat_min = enc$step_cat_min,
@@ -2149,17 +2157,25 @@ print.summary.mfrm_diagnostics <- function(x, ...) {
       rating_min = enc$rating_min,
       alpha_vec = if (!is.null(fit$slopes)) rep(a_g, length(th_grid)) else NULL,
       theta_vec = th_grid,
-      base_eta_vec = numeric(length(th_grid)),
+      base_eta_vec = rep(offset, length(th_grid)),
       slope_formula = sform
     )
     for (k in seq_len(C)) {
-      cpc_rows[[length(cpc_rows) + 1L]] <- data.frame(
+      curve <- data.frame(
         ScaleLevel = owner_nm,
         Theta = th_grid,
         Category = colnames(ev_g$probs)[k],
         Probability = ev_g$probs[, k],
         stringsAsFactors = FALSE
       )
+      if (!is.null(pair_rows)) {
+        cells <- enc$step_design$cells
+        curve$FacetA <- names(cells)[1L]
+        curve$LevelA <- cells[[1L]][g]
+        curve$FacetB <- names(cells)[2L]
+        curve$LevelB <- cells[[2L]][g]
+      }
+      cpc_rows[[length(cpc_rows) + 1L]] <- curve
     }
   }
 

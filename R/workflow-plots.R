@@ -253,7 +253,9 @@
   omitted <- unique(fit$steps$ScaleLevel[held])
   note <- if (length(omitted)) paste("Unidentified step thresholds withheld for", paste(omitted, collapse = ", "))
   if (length(omitted)) {
-    owner <- if (fit$encoding$model_code == 1L) contexts[[fit$step_facet]] else rep("Common", nrow(contexts))
+    owner <- if (!is.null(fit$encoding$step_design))
+      fit$encoding$step_owners[.mfrm_step_pairs(fit$encoding, contexts)$group] else
+      if (fit$encoding$model_code == 1L) contexts[[fit$step_facet]] else rep("Common", nrow(contexts))
     contexts <- contexts[!owner %in% omitted, , drop = FALSE]
     if (!nrow(contexts)) {
       p <- ggplot2::ggplot() + ggplot2::theme_void()

@@ -31,7 +31,11 @@ information remains. \code{level_curves} gives category probabilities
 averaged over the level's contexts in proportion to their counts.
 }
 \details{
-Reference \code{category_curves} set facet locations to zero. For item
+For a fit using \code{step_formula}, \code{category_curves} give the
+probabilities for each observed pair at its calibrated location and
+discrimination. The two facet names and levels identify each pair.
+A rating plan for these fits must use observed pairs.
+Other reference \code{category_curves} set facet locations to zero. For item
 response probabilities at the calibrated difficulties use
 \code{by = "Item"} and inspect \code{level_curves}. For a binary item,
 the probability of the higher score gives the item response curve.

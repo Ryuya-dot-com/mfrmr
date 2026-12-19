@@ -19,6 +19,32 @@
        facets = facets[facets %in% terms])
 }
 
+.mfrm_check_step_spec <- function(x) {
+  .mfrm_step_terms(x$step_formula, x$facets, x$step_facet)
+  if (!identical(x$method, "MML") || !x$model %in% c("PCM", "GPCM") ||
+      length(x$facets) != 2L || anyDuplicated(x$facets) || any(x$person %in% x$facets)) {
+    stop("Use 'step_formula' with MML, PCM or GMFRM and two distinct non-person facets.", call. = FALSE)
+  }
+  incompatible <- c("step_constraints", "category_support", "group_anchors", "dummy_facets",
+                    "facet_formulas", "population_formula", "slope_prior_sd", "facet_prior_sd")
+  bad <- incompatible[!vapply(x[incompatible], is.null, logical(1))]
+  if (!identical(x$facet_shrinkage, "none")) bad <- c(bad, "facet_shrinkage")
+  if (!identical(x$noncenter_facet, "Person")) bad <- c(bad, "noncenter_facet")
+  if (length(bad))
+    stop("Unsupported with 'step_formula': ", paste(bad, collapse = ", "), ".", call. = FALSE)
+  if (x$model == "GPCM" &&
+      (!identical(x$slope_type, "full_predictor") || length(x$slope_facet) != 2L ||
+       !setequal(x$facets, x$slope_facet) || identical(x$gpcm_mml_identification, "unconstrained_slopes"))) {
+    stop("GMFRM 'step_formula' requires both facets in 'slope_facet' and full-predictor slopes.",
+         call. = FALSE)
+  }
+}
+
+.mfrm_step_label <- function(enc) {
+  if (!is.null(enc$step_design)) return(deparse1(enc$step_formula[[2L]], backtick = TRUE))
+  enc$step_facet %||% "Common"
+}
+
 .mfrm_step_design <- function(enc, step_formula, step_facet = NULL) {
   terms <- .mfrm_step_terms(step_formula, enc$base_facets, step_facet)
   idx <- match(terms$facets, enc$facets)
@@ -74,15 +100,7 @@
     slope_reference = slope_reference, slope_type = "full_predictor",
     gpcm_mml_identification = "fixed_standard_normal",
     facet_interactions = if (location_interaction) list(facets))
-  enc <- .mfrm_apply_step_design(enc, step_formula, step_facet)
-  sizes <- enc$step_design$sizes
-  if (any(sizes < 2L)) {
-    stop("Each slope facet needs at least two levels.", call. = FALSE)
-  }
-  if (location_interaction && nrow(enc$step_design$cells) != prod(sizes)) {
-    stop("A free location interaction requires all facet pairs to be observed.", call. = FALSE)
-  }
-  enc
+  .mfrm_apply_step_design(enc, step_formula, step_facet)
 }
 
 .mfrm_additive_cells <- function(i, j, sizes) {
@@ -102,6 +120,11 @@
     stop("The facet location design is rank-deficient. Connect the two facets through observed pairs.",
          call. = FALSE)
   }
+  if (enc$model == "GPCM" && any(design$sizes < 2L))
+    stop("Each slope facet needs at least two levels.", call. = FALSE)
+  if (length(enc$interaction_meta) && nrow(design$cells) != prod(design$sizes))
+    stop("A free location interaction requires all facet pairs to be observed.", call. = FALSE)
+  enc$step_formula <- stats::as.formula(call("~", step_formula[[2L]]), env = baseenv())
   enc$step_design <- design
   enc["step_facet"] <- list(NULL)
   enc$step_facet_idx <- -1L
@@ -144,7 +167,7 @@
        counts = counts(g, enc$step_owners), by_facet = marginal)
 }
 
-.mfrm_step_audit <- function(enc, raw, lay) {
+.mfrm_step_audit <- function(enc, raw, lay, fit = NULL) {
   result <- function(status, reason, unidentified = NULL) {
     list(status = status, reason = reason, unidentified = unidentified)
   }
@@ -154,9 +177,9 @@
       length(raw$facet_est) != length(enc$facets) || length(raw$slope_est) != enc$n_slope_facets) {
     stop("The calibration dimensions do not match the step design.", call. = FALSE)
   }
-  fit <- list(encoding = enc, method = "MML", model = enc$model, xi_layout = lay)
+  if (is.null(fit)) fit <- list(encoding = enc, method = "MML", model = enc$model, xi_layout = lay)
   support <- .mfrm_step_support_audit(fit)
-  if (support$all_categories_observed) {
+  if (support$all_categories_observed && !isTRUE(fit$boundary_audit$detected)) {
     return(result("ready", "all_categories_observed", support$unidentified_step))
   }
   # A likelihood-increasing direction can involve both locations and steps.
@@ -164,7 +187,7 @@
   if (support$step_rank_deficient) {
     return(result("calibration_not_identified", "unidentified_steps", support$unidentified_step))
   }
-  boundary <- .mfrm_structural_boundary(fit)
+  boundary <- fit$boundary_audit %||% .mfrm_structural_boundary(fit)
   status <- if (isTRUE(boundary$detected)) "calibration_not_identified" else
     if (identical(boundary$status, "solver_unavailable")) "audit_unavailable" else "ready"
   result(status, boundary$status, support$unidentified_step)
@@ -172,12 +195,12 @@
 
 # Store the fitted scale, excluding the training observations and person scores.
 # Audit support once, while the original observations are still available.
-.mfrm_step_calibration <- function(enc, raw, keep_covariance = TRUE) {
+.mfrm_step_calibration <- function(enc, raw, keep_covariance = TRUE, fit = NULL) {
   if (is.null(enc$step_design) || enc$slope_formula != 0L) {
     stop("Supply a two-facet step design with full-predictor slopes.", call. = FALSE)
   }
-  lay <- .mfrm_compute_xi_layout(enc)
-  audit <- .mfrm_step_audit(enc, raw, lay)
+  lay <- fit$xi_layout %||% .mfrm_compute_xi_layout(enc)
+  audit <- .mfrm_step_audit(enc, raw, lay, fit)
   spec <- enc[c("model", "base_facets", "facets", "facet_levels", "facet_signs",
                 "facet_n_levels", "facet_dummy", "facet_noncenter", "anchor_fixed",
                 "has_custom_facet_map", "custom_facet_B", "interaction_meta",
@@ -201,6 +224,53 @@
   cal
 }
 
+.mfrm_step_pairs <- function(enc, newdata) {
+  d <- enc$step_design
+  vars <- names(d$cells)
+  idx <- lapply(vars, function(f) match(as.character(newdata[[f]]), enc$facet_levels[[f]]))
+  names(idx) <- vars
+  key <- function(a, b) (a - 1) * d$sizes[2L] + b
+  id <- key(idx[[1L]], idx[[2L]])
+  list(idx = idx, id = id, group = match(id, key(d$i, d$j)))
+}
+
+# Fixed scoring and rating plans use observed pairs only.
+.mfrm_observed_step_group <- function(enc, newdata) {
+  g <- .mfrm_step_pairs(enc, newdata)$group
+  if (anyNA(g))
+    stop("Uncalibrated facet pair. Supply observed pairs for fixed scoring and rating plans.", call. = FALSE)
+  g
+}
+
+# Append only requested projections to a local copy. The fitted groups and
+# the covariance coordinates of the additive model stay unchanged.
+.mfrm_project_steps <- function(object, newdata, se.fit) {
+  enc <- object$encoding
+  d <- enc$step_design
+  pair <- .mfrm_step_pairs(enc, newdata)
+  if (!anyNA(pair$group)) return(object)
+  if (anyNA(pair$id)) stop("Unknown or missing facet level in 'newdata'.", call. = FALSE)
+  if (d$type != "additive")
+    stop("Uncalibrated facet pair. Pair-specific steps require an observed pair.", call. = FALSE)
+  ids <- which(is.na(pair$group) & !duplicated(pair$id))
+  rows <- .mfrm_step_rows(object$step_calibration, newdata[ids, , drop = FALSE])
+  if (!all(rows$status == "additive_projection")) stop("Step projection unavailable.", call. = FALSE)
+  K <- enc$n_cat - 1L
+  if (isTRUE(se.fit) && K > 1L) {
+    X <- .mfrm_additive_cells(rows$i, rows$j, d$sizes)
+    enc$custom_step_B <- rbind(enc$custom_step_B, kronecker(X, stats::contr.sum(K)))
+  }
+  enc$step_design$i <- c(d$i, rows$i)
+  enc$step_design$j <- c(d$j, rows$j)
+  enc$step_cat_min <- c(enc$step_cat_min, integer(length(ids)))
+  enc$step_cat_max <- c(enc$step_cat_max, rep.int(K, length(ids)))
+  object$encoding <- enc
+  object$step_cumulative <- rows$cumulative
+  warning("Using additive step projections for ", length(ids),
+          " unobserved facet pair(s). Check mfrm_step_thresholds() for row status.", call. = FALSE)
+  object
+}
+
 # Resolve the same cell, location, discrimination and cumulative steps for
 # predictions and threshold inference. Projections do not acquire a group ID.
 .mfrm_step_rows <- function(cal, newdata) {
@@ -211,16 +281,12 @@
     stop("Supply a current step calibration and a data frame with all base facets.", call. = FALSE)
   }
   n <- nrow(newdata)
-  idx <- lapply(enc$base_facets, function(f) {
-    match(as.character(newdata[[f]]), enc$facet_levels[[f]])
-  })
-  names(idx) <- enc$base_facets
+  pairs <- .mfrm_step_pairs(enc, newdata)
+  idx <- pairs$idx
   i <- idx[[names(d$cells)[1L]]]
   j <- idx[[names(d$cells)[2L]]]
-  # Numeric indices avoid collisions such as ("A:B", "C") and ("A", "B:C").
-  key <- function(a, b) (a - 1) * d$sizes[2L] + b
-  id <- key(i, j)
-  group <- match(id, key(d$i, d$j))
+  id <- pairs$id
+  group <- pairs$group
   status <- rep("observed", n)
   status[is.na(group)] <- if (d$type == "pair") "uncalibrated_pair" else "additive_projection"
   status[Reduce(`|`, lapply(idx, is.na))] <- "unknown_level"

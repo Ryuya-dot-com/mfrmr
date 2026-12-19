@@ -52,6 +52,30 @@
   list(additive = d$additive_df, pair = d$pair_df, difference = df, status = status)
 }
 
+#' @export
+mfrm_step_thresholds <- function(fit, newdata = NULL, level = 0.95,
+                                 se_type = c("model", "sandwich"), covariance = FALSE) {
+  .mfrm_validate_fit(fit)
+  cal <- fit$step_calibration
+  if (is.null(cal)) stop("Supply a fit made with 'step_formula'.", call. = FALSE)
+  se_type <- match.arg(se_type)
+  if (is.null(newdata)) newdata <- cal$encoding$step_design$cells
+  if (is.data.frame(newdata) && !is.null(fit$encoding$trimmed_ids))
+    newdata <- .mfrm_normalize_ids(newdata, intersect(fit$encoding$base_facets, names(newdata)))$data
+  V <- fit[[paste0("xi_covariance_", se_type)]]
+  cols <- seq_len(cal$layout$step_start + cal$layout$step_len)
+  ready <- .mfrm_readiness(fit)
+  if (ready$ready && is.matrix(V) && all(dim(V) >= length(cols)))
+    cal$covariance[[se_type]] <- V[cols, cols, drop = FALSE]
+  result <- .mfrm_step_thresholds(cal, newdata, level, se_type, covariance)
+  if (!ready$ready) {
+    missing <- result$table$IntervalStatus == "covariance_unavailable"
+    result$table$IntervalStatus[missing] <- "review_required"
+  }
+  result$readiness <- ready
+  result
+}
+
 # Internal pointwise Wald intervals. The optional covariance follows the table
 # row order, including repeated targets. Withheld rows remain missing.
 .mfrm_step_thresholds <- function(cal, newdata = cal$encoding$step_design$cells,

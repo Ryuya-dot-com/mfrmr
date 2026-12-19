@@ -54,7 +54,7 @@
   fixed <- rep(FALSE, n)
   supported <- identified <- rep(TRUE, n)
   if (part == "steps") {
-    group <- if (enc$model_code == 1L) paste("Steps within", enc$step_facet) else "Shared steps"
+    group <- if (enc$model_code == 1L) paste("Steps within", .mfrm_step_label(enc)) else "Shared steps"
     level <- tb$ScaleLevel
     term <- paste(tb$FromCategory, "to", tb$ToCategory)
     scale <- if (isTRUE(enc$slope_formula == 1L)) "Step offset (response logits)" else "Step offset (logits)"

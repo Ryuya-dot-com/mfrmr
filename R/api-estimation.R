@@ -3,14 +3,14 @@
     "slope_reference", "slope_type", "gpcm_mml_identification", "gpcm_scale_unit", "rating_min", "rating_max", "weight", "anchors",
     "group_anchors", "dummy_facets", "noncenter_facet", "positive_facets", "centering_scope", "population_formula",
     "person_data", "person_id", "population_sd", "step_constraints", "category_support", "category_policy", "facet_formulas",
-    "facet_data", "facet_interactions", "on_unmatched_anchor", "repeated_ratings"), "missing_codes")
+    "facet_data", "facet_interactions", "on_unmatched_anchor", "repeated_ratings"), "missing_codes", "step_formula")
 
 .mfrm_fit_control_keys <- function() c("quad_points", "mml_integration", "maxit", "reltol", "facet_shrinkage",
 "facet_prior_sd", "slope_prior_sd", "jml_penalty", "person_score",
 "xtreme", "whexact", "bias_facets", "warn_connectivity")
 
 .mfrm_fit_defaults <- function() list(data = NULL, person = NULL, facets = NULL, score = NULL, model = "RSM",
-    method = "MML", step_facet = NULL, slope_facet = NULL, slope_reference = NULL, slope_type = "full_predictor",
+    method = "MML", step_facet = NULL, step_formula = NULL, slope_facet = NULL, slope_reference = NULL, slope_type = "full_predictor",
     gpcm_mml_identification = "free_population", gpcm_scale_unit = "auto", person_score = "auto", rating_min = NULL, rating_max = NULL,
     weight = NULL, anchors = NULL, group_anchors = NULL, dummy_facets = NULL, noncenter_facet = "Person",
     positive_facets = NULL, centering_scope = "auto", population_formula = NULL, person_data = NULL, person_id = NULL,
@@ -71,6 +71,8 @@
     if (!identical(caller, "fit_mfrm()") && !is.null(spec$step_constraints)) {
         stop(caller, " does not support `step_constraints`. Use fit_mfrm().", call. = FALSE)
     }
+    if (!identical(caller, "fit_mfrm()") && !is.null(spec$step_formula))
+        stop(caller, " does not support `step_formula`. Use fit_mfrm().", call. = FALSE)
     spec
 }
 
@@ -137,12 +139,15 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
     weight = NULL, anchors = NULL, group_anchors = NULL, population_formula = NULL, person_data = NULL, population_sd = NULL,
     facet_interactions = NULL, step_constraints = NULL, category_support = NULL, category_policy = NULL,
     facet_formulas = NULL, facet_data = NULL, person_score = c("auto",
-        "EAP", "WLE"), warn_connectivity = TRUE, spec = NULL, control = list(), ..., formula = NULL) {
+        "EAP", "WLE"), warn_connectivity = TRUE, spec = NULL, control = list(), ..., formula = NULL,
+    step_formula = NULL) {
     mc <- match.call(expand.dots = FALSE)
     formal_supplied <- setdiff(names(as.list(mc)[-1L]), c("...", "spec", "control", "formula"))
     spec_list <- .mfrm_validate_spec_list(spec, "fit_mfrm()")
+    if ("step_formula" %in% formal_supplied && "step_formula" %in% names(spec_list))
+        stop("Specify 'step_formula' once, directly or in 'spec'.", call. = FALSE)
     ctrl_list <- .mfrm_validate_control_list(control, "fit_mfrm()")
-    core_formal_names <- c("data", "person", "facets", "score", "model", "method", "step_facet", "slope_facet",
+    core_formal_names <- c("data", "person", "facets", "score", "model", "method", "step_facet", "step_formula", "slope_facet",
         "rating_min", "rating_max", "weight", "anchors", "group_anchors", "population_formula", "person_data",
         "population_sd", "facet_interactions", "step_constraints", "category_support", "category_policy",
         "facet_formulas", "facet_data", "person_score", "warn_connectivity")
@@ -199,6 +204,13 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
             stop("Specify the facet design once. `formula` conflicts with: ",
                  paste(conflicts, collapse = ", "), ".", call. = FALSE)
         resolved[names(design)] <- design
+    }
+    if (is.null(resolved$step_formula)) {
+        # Preserve the specification hashes of single-facet fits.
+        resolved$step_formula <- NULL
+    } else {
+        .mfrm_check_step_spec(resolved)
+        resolved$step_formula <- stats::as.formula(call("~", resolved$step_formula[[2L]]), env = baseenv())
     }
     fit <- do.call(.mfrm_estimate, resolved)
     if (!is.null(formula)) {

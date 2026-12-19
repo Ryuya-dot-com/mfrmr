@@ -1657,15 +1657,21 @@
         matrix(NA_real_, nrow = n_sg, ncol = K)
     }
     step_list <- vector("list", n_sg)
+    step_label <- .mfrm_step_label(enc)
     for (g in seq_len(n_sg)) {
-        step_list[[g]] <- data.frame(StepFacet = if (enc$model_code == 1L)
-            enc$step_facet
-        else "Common", ScaleLevel = sg_labels[g], Step = paste0("Step_", seq_len(K)), StepIndex = seq_len(K),
+        step_list[[g]] <- data.frame(StepFacet = step_label, ScaleLevel = sg_labels[g], Step = paste0("Step_", seq_len(K)), StepIndex = seq_len(K),
             FromCategory = enc$rating_min + seq(0L, K - 1L), ToCategory = enc$rating_min + seq_len(K), Estimate = as.numeric(raw$step_est[g,
                 ]), ModelSE = as.numeric(raw$step_se[g, ]), SandwichSE = as.numeric(step_sw_se[g, ]), Supported = (seq(0L,
                 K - 1L) >= enc$step_cat_min[g]) & (seq(0L, K - 1L) < enc$step_cat_max[g]), stringsAsFactors = FALSE)
     }
     steps_df <- do.call(rbind, step_list)
+    if (!is.null(enc$step_design)) {
+        cells <- enc$step_design$cells
+        steps_df$FacetA <- names(cells)[1L]
+        steps_df$LevelA <- rep(cells[[1L]], each = K)
+        steps_df$FacetB <- names(cells)[2L]
+        steps_df$LevelB <- rep(cells[[2L]], each = K)
+    }
     rownames(steps_df) <- NULL
     step_row_nms <- paste0(steps_df$ScaleLevel, ":", steps_df$Step)
     step_cov_mod <- raw$step_cov_model
@@ -1786,6 +1792,10 @@
         .mfrm_conditional_location_rank(out)
     }
     out$readiness <- .mfrm_readiness(out)
+    if (!is.null(enc$step_design)) {
+        out$step_formula <- enc$step_formula
+        out$step_calibration <- .mfrm_step_calibration(enc, raw, keep_covariance = FALSE, fit = out)
+    }
     if (!is.null(bias_df)) {
         a <- ctrl_list$bias_facet_a + 1L
         b <- ctrl_list$bias_facet_b + 1L
@@ -2256,7 +2266,8 @@ check_mfrm_connectivity <- function(data,
                           bias_facets = NULL,
                           warn_connectivity = TRUE,
                           maxit = 400L,
-                          reltol = 1e-9, on_unmatched_anchor = "error", repeated_ratings = "review", missing_codes = NULL) {
+                          reltol = 1e-9, on_unmatched_anchor = "error", repeated_ratings = "review", missing_codes = NULL,
+                          step_formula = NULL) {
   t0 <- proc.time()[[3L]]
   model <- .mfrm_model_code(model)
   .mfrm_validate_numerics(quad_points, maxit, reltol, slope_prior_sd, facet_prior_sd)
@@ -2303,6 +2314,10 @@ check_mfrm_connectivity <- function(data,
     facet_data = facet_data,
     facet_interactions = facet_interactions
   )
+
+  if (!is.null(step_formula)) {
+    enc <- .mfrm_apply_step_design(enc, step_formula, step_facet)
+  }
 
   # L3 Safety Gate 1: MML population + facet separation non-existence audit
   if (identical(method_in, "MML") && !is.null(population_formula)) {
@@ -2851,7 +2866,9 @@ mfrm_batch_fit <- function(data,
           base_eta <- base_eta + enc$facet_signs[im$facet_idx] * i_sub$Estimate[cidx]
       }
   }
-  sg0 <- if (enc$model_code == 1L) {
+  sg0 <- if (!is.null(enc$step_design)) {
+      .mfrm_observed_step_group(enc, newdata) - 1L
+  } else if (enc$model_code == 1L) {
       sf_chr <- as.character(newdata[[enc$step_facet]])
       m_sg <- match(sf_chr, enc$step_owners)
       if (anyNA(m_sg))
@@ -2940,6 +2957,9 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
     if (identical(type, "prob"))
         type <- "probs"
     enc <- object$encoding
+    if (!is.null(enc$step_design) && object$step_calibration$status != "ready" && type != "wle")
+        stop("Step calibration unavailable: ", object$step_calibration$status,
+             ". Inspect mfrm_step_thresholds().", call. = FALSE)
     if (identical(type, "fair")) {
         if (!is.null(newdata)) stop("Fair scores are available for fitted persons only. Omit `newdata`.", call. = FALSE)
         return(stats::setNames(object$person$FairM, object$person$Person))
@@ -2987,6 +3007,10 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
         if (!is.null(enc$trimmed_ids))
             newdata <- .mfrm_normalize_ids(newdata, intersect(c(enc$person_col, enc$base_facets), names(newdata)))$data
         N_new <- nrow(newdata)
+        if (!is.null(enc$step_design) && type != "wle") {
+            object <- .mfrm_project_steps(object, newdata, se.fit)
+            enc <- object$encoding
+        }
         rows <- .mfrm_newdata_parameters(object, newdata, facet_data)
         if (identical(type, "wle")) return(.mfrm_fixed_wle(object, newdata, rows, facet_data = facet_data))
         base_eta <- rows$offset

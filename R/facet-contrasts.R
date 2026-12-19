@@ -402,7 +402,8 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
     InputRows = if (!is.null(enc$retained_rows) && !is.null(enc$omitted_rows))
       length(enc$retained_rows) + length(enc$omitted_rows) else NA_integer_,
     RetainedRows = fit$n_obs, Persons = fit$n_person, Subsets = fit$connectivity$n_subsets,
-    ScoreMin = fit$rating_min, ScoreMax = fit$rating_max, StepFacet = fit$step_facet %||% "shared",
+    ScoreMin = fit$rating_min, ScoreMax = fit$rating_max,
+    StepFacet = if (!is.null(fit$step_formula)) .mfrm_step_label(fit$encoding) else fit$step_facet %||% "shared",
     CenteringScope = enc$centering_policy %||% c("remainder or auto", "facet")[1L + (enc$centering_scope %||% 0L)],
     FacetNoncentered = as.logical(enc$facet_noncenter[index]),
     FixedLevels = length(fixed), GroupAnchorRows = if (NROW(enc$group_anchors)) sum(enc$group_anchors$Facet == facet) else 0L,

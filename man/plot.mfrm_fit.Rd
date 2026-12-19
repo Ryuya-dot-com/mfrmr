@@ -153,7 +153,11 @@ Pass \code{by} to \code{\link{compute_information}} for a
 \code{"level_information"} panel per item, rater or other facet level.
 With \code{by}, \code{"ccc"} plots the corresponding category probabilities
 at calibrated locations. Without it, \code{"ccc"} plots reference curves
-for each set of steps at zero facet locations.
+for each set of steps at zero facet locations, except that two-facet
+step models use each observed pair's fitted location and discrimination.
+For these fits \code{plot(fit, type = "category_curves")} uses the
+observed pairs by default. Supply both facet columns in \code{newdata}
+to select specific pairs.
 
 Bias forests show individual, unadjusted 95\% intervals. Local cells use their
 reported t degrees of freedom, pairwise contrasts use the selected Welch df,

@@ -389,3 +389,92 @@ test_that("both step covariance matrices transform the full free covariance", {
     expect_error(.mfrm_step_thresholds(cal, se_type = "real"), "arg")
   }
 })
+
+test_that("fit_mfrm keeps step and location formulas distinct", {
+  d <- load_mfrmr_data("example_operational")
+  facets <- c("Rater", "Criterion")
+  fit <- function(...) fit_mfrm(d, "Person", facets, "Score", "PCM",
+                                rating_min = 1, rating_max = 4, ...)
+  f <- ~ Rater + Criterion
+  expect_error(fit(step_formula = f, step_facet = "Rater"), "only one")
+  expect_error(fit(step_formula = f, spec = list(step_formula = f)), "once")
+  expect_error(fit(step_formula = f, method = "CML"), "MML")
+  expect_error(fit(step_formula = f, step_constraints = data.frame()), "step_constraints")
+  expect_error(fit(step_formula = f, category_support = data.frame()), "category_support")
+  expect_error(fit(step_formula = ~ Person + Criterion), "step_formula")
+  expect_error(fit(step_formula = ~ Rater * Criterion), "step_formula")
+  expect_error(fit_mfrm(d, "Person", facets, "Score", "GMFRM", slope_facet = "Rater",
+                        step_formula = f), "both facets")
+  expect_error(fit_mfrm(d, "Person", facets, "Score", step_formula = f), "PCM or GMFRM")
+  held <- suppressWarnings(fit(spec = list(step_formula = ~ Rater:Criterion),
+                               control = list(mml_integration = "fixed")))
+  tab <- mfrm_step_thresholds(held, data.frame(Rater = "R06", Criterion = "Language"))$table
+  expect_identical(tab$StepUnidentified, c(FALSE, TRUE, TRUE))
+  expect_true(all(is.na(tab$Estimate) & tab$Status == "calibration_not_identified"))
+  expect_error(predict(held), "calibration_not_identified")
+  expect_error(predict(held, d), "calibration_not_identified")
+})
+
+test_that("the public step fits replay predictions, crossings and frozen scoring", {
+  set.seed(4519103)
+  d <- expand.grid(Person = 1:150, Criterion = c("A:B", "B", "C"), Rater = c("A", "A:B", "R"),
+                   stringsAsFactors = FALSE)
+  x <- rnorm(150)[d$Person] - c(-.4, .1, .3)[match(d$Rater, c("A", "A:B", "R"))]
+  p <- cbind(1, exp(x + .8), exp(2 * x))
+  u <- runif(nrow(d)) * rowSums(p)
+  d$Score <- 1L + (u > 1) + (u > 1 + p[, 2L])
+  d <- subset(d, Rater != "R" | Criterion != "C")
+  fac <- c("Rater", "Criterion")
+  keys <- data.frame(Rater = c("R", "A", "R", "unknown"), Criterion = c("C", "B", "C", "C"))
+  for (gm in c(FALSE, TRUE)) for (pair in c(FALSE, TRUE)) {
+    f <- if (pair) ~ Criterion:Rater else ~ Criterion + Rater
+    a <- fit_mfrm(d, person = "Person", score = "Score", formula = ~ Rater + Criterion,
+                  model = if (gm) "GMFRM" else "PCM", rating_min = 1L, rating_max = 3L,
+                  slope_facet = if (gm) fac, spec = list(step_formula = f),
+                  control = list(mml_integration = "fixed"))
+    expect_true(a$readiness$ready)
+    expect_identical(environment(a$step_formula), baseenv())
+    expect_null(a$step_facet)
+    expect_equal(nrow(a$steps), 16L)
+    expect_equal(predict(a, type = "probs"), predict(a, d, type = "probs"), tolerance = 1e-10)
+    expect_equal(unname(predict(a, type = "fair")), a$person$FairM)
+    b <- unserialize(serialize(mfrm_calibration_bundle(a, "test"), NULL))
+    expect_null(b$parameters$encoding$step_design$group0)
+    expect_identical(predict(b, d), predict(a, d, type = "wle"))
+    expect_error(predict(a, transform(keys[1, ], Person = "X", Score = 1L), type = "wle"),
+                 "Uncalibrated facet pair")
+    info <- compute_information(a, theta_points = 3L)
+    cr <- info$category_curves
+    got <- cr[cr$Category == "2" & cr$Theta == 0, ]
+    actual <- predict(a, data.frame(Rater = got$LevelA, Criterion = got$LevelB), type = "probs")
+    expect_equal(got$Probability, unname(actual[, "2"]), tolerance = 1e-10)
+    out <- mfrm_step_thresholds(a, keys, se_type = "sandwich", covariance = TRUE)
+    expect_equal(out$restrictions$difference, 3L)
+    t <- out$table
+    expect_equal(t$Persons[c(1, 3, 5, 7)], c(0L, 150L, 0L, NA_integer_))
+    expect_equal(t$SE^2, diag(out$covariance), tolerance = 1e-10)
+    expect_identical(t$Status[7L], "unknown_level")
+    if (pair) {
+      expect_identical(t$Status[1L], "uncalibrated_pair")
+      expect_true(is.na(t$Estimate[1L]))
+      expect_error(predict(a, keys[1:2, ]), "Uncalibrated facet pair")
+    } else {
+      expect_identical(t$Status[1L], "additive_projection")
+      expect_equal(t$Estimate[1L], t$Estimate[5L])
+      expect_equal(t$Estimate[1L], t$Location[1L] + t$Common[1L] + t$DeviationA[1L] + t$DeviationB[1L])
+      nd <- keys[1:3, ]
+      expect_warning(pr <- predict(a, nd, theta = t$Estimate[c(1, 3, 5)], type = "probs"), "projections")
+      expect_equal(pr[, 1L], pr[, 2L], tolerance = 1e-10)
+      expect_warning(pred <- predict(a, nd, se.fit = TRUE), "projections")
+      expect_true(all(is.finite(pred$se.fit) & pred$se.fit > 0))
+      expect_equal(pred$se.fit[1L], pred$se.fit[3L])
+      expect_identical(nrow(a$step_cumulative), 8L)
+    }
+    if (gm) {
+      linked <- anchor_to_baseline(d, a, "Person", fac, "Score", anchor_facets = "Rater",
+                                   mml_integration = "fixed")$fit
+      expect_identical(linked$step_formula, a$step_formula)
+      expect_identical(linked$encoding$step_design$type, a$encoding$step_design$type)
+    }
+  }
+})

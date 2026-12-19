@@ -214,7 +214,16 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
         args$spec$positive_facets <- intersect(facets, base_pos)
     }
     supplied <- c(names(dots), names(dots$spec))
-    if (!"step_facet" %in% supplied && identical(model, baseline_fit$model)) {
+    if (!is.null(base_enc$step_design) && identical(model, baseline_fit$model)) {
+        if (!setequal(facets, base_enc$base_facets))
+            stop("The baseline step formula requires the same two facets.", call. = FALSE)
+        if (!any(c("step_formula", "step_facet") %in% supplied))
+            args$spec$step_formula <- base_enc$step_formula
+        if (length(base_enc$interaction_meta) && !"facet_interactions" %in% supplied)
+            args$facet_interactions <- lapply(base_enc$interaction_meta, function(im) c(im$facet_a, im$facet_b))
+        if (!is.null(drift_reference))
+            stop("Drift reference comparisons are unavailable for two-facet steps.", call. = FALSE)
+    } else if (!any(c("step_facet", "step_formula") %in% supplied) && identical(model, baseline_fit$model)) {
         args$step_facet <- if (identical(model, "GPCM"))
             baseline_fit$encoding$step_facet %||% "Common"
         else baseline_fit$encoding$step_facet

@@ -173,6 +173,11 @@
             "step_facet", "step_owners", "step_cat_min", "step_cat_max",
             "slope_formula", "slope_facets", "missing_codes", "repeated_ratings")
   encoding <- enc[keys]
+  if (!is.null(enc$step_design)) {
+    encoding$step_design <- enc$step_design
+    encoding$step_design$group0 <- NULL
+    encoding$facet_levels <- enc$facet_levels[enc$base_facets]
+  }
   encoding$interaction_meta <- lapply(enc$interaction_meta, function(im) {
     im[c("name", "facet_a", "facet_b", "facet_idx")]
   })
@@ -236,6 +241,9 @@
 #' @param cut_scores Optional strictly increasing finite WLE cut points in logits.
 #'   Category 1 is below the first cut. Equality enters the higher category.
 #' @details
+#' For two-facet steps, the bundle stores the mapping of observed pairs.
+#' Fixed scoring requires an observed pair on every retained row.
+#'
 #' The bundle contains the specification, frozen facet and interaction locations,
 #'   slopes, cumulative steps and category bounds. Original calibration ratings
 #'   and fitted person scores are omitted. Use the captured readiness status

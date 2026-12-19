@@ -160,7 +160,12 @@
       stop("Supply one row with all fitted facets for Wright map crossings.", call. = FALSE)
     context <- newdata[enc$base_facets]
     offset <- stats::predict(fit, newdata = context, type = "link", theta = 0)
-    if (enc$model_code == 1L)
+    if (!is.null(enc$step_design)) {
+      cross <- mfrm_step_thresholds(fit, context)$table
+      st <- st[seq_len(nrow(cross)), , drop = FALSE]
+      st$ScaleLevel <- if (is.na(cross$Group[1L])) "Projected" else enc$step_owners[cross$Group[1L]]
+      st$Estimate <- cross$Step
+    } else if (enc$model_code == 1L)
       st <- st[st$ScaleLevel == as.character(context[[enc$step_facet]]), , drop = FALSE]
     divisor <- 1
     if (isTRUE(enc$slope_formula == 1L)) {
@@ -1227,6 +1232,8 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         )))
     }
     if (type %in% c("steps", "category_curves")) {
+        if (!is.null(x$encoding$step_design) && is.null(dots$newdata))
+            dots$newdata <- x$encoding$step_design$cells
         if (!is.null(dots$newdata)) return(with_plot_notes(.mfrm_plot_context_curves(x, dots$newdata, palette, base_size)))
         owners <- x$encoding$step_owners
         keep <- !owners %in% withheld_groups

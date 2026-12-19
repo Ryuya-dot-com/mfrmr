@@ -4,17 +4,17 @@
 
 We plan to distribute the remaining 0.4.x releases through GitHub and
 R-universe. Version 0.5.0 is the next planned stable release on CRAN.
-The features below are development plans. The examples for 0.4.4 use
-the current interface.
+The 0.4.5 interface is available in the development tree. The examples
+for 0.4.4 use the released interface.
 
 ### 0.4.5 · How do raters use the categories for different criteria?
 
 In 0.4.4, `step_facet` selects shared steps or one facet, such as
-`"Rater"` or `"Criterion"`. We plan to keep that interface and add
-two ways to describe category transitions. The proposed formulas go
-in `spec$step_formula`.
+`"Rater"` or `"Criterion"`. The 0.4.5 development version also accepts
+`step_formula` in `fit_mfrm()`, directly or in `spec`. Use MML, two facets,
+and a common category range. GMFRM uses both facets for discrimination.
 
-| Proposed formula | What the model can represent |
+| Step formula | What the model can represent |
 |---|---|
 | `~ Rater + Criterion` | A rater's tendency to use middle categories carries across criteria. Each criterion also has its own step pattern. |
 | `~ Rater:Criterion` | Each observed rater–criterion pair has its own step pattern. A rater may avoid middle categories for content alone. |
@@ -24,6 +24,10 @@ assignment, it may predict steps for a pair that has never been observed.
 The pair-specific model cannot estimate that pair's steps from other
 pairs. Both formulas describe steps. Rater severity, criterion difficulty,
 and discrimination retain their own specifications.
+
+`mfrm_step_thresholds()` reports the crossing of each pair of adjacent
+categories and its pointwise interval. Check the status of projected
+crossings. Fixed scoring requires an observed rater and criterion pair.
 
 ### Later 0.4.x releases · From individual ratings to shared assessments
 

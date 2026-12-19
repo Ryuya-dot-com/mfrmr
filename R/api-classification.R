@@ -87,7 +87,9 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
         if (default_sum != is.null(combined_score_cuts))
             stop("Supply both `score_cuts` and `combined_score_cuts`, or omit both for WLE.", call. = FALSE)
     }
-    sg_idx <- if (identical(enc$model_code, 1L)) {
+    sg_idx <- if (!is.null(enc$step_design)) {
+        .mfrm_observed_step_group(enc, plan)
+    } else if (identical(enc$model_code, 1L)) {
         m_sg <- match(plan[[enc$step_facet]], enc$step_owners)
         if (anyNA(m_sg))
             stop("Unknown step_facet level in `rating_plan`.", call. = FALSE)

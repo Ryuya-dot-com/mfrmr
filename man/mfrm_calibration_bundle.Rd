@@ -54,6 +54,9 @@ assessed on the same rubric by calibrated facet levels. Each score report
 identifies its calibration and incoming ratings by SHA-256.
 }
 \details{
+For two-facet steps, the bundle stores the mapping of observed pairs.
+Fixed scoring requires an observed pair on every retained row.
+
 The bundle contains the specification, frozen facet and interaction locations,
 slopes, cumulative steps and category bounds. Original calibration ratings
 and fitted person scores are omitted. Use the captured readiness status

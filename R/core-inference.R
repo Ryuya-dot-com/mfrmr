@@ -651,6 +651,8 @@
   if (!all(c(a$model, b$model) %in% c("RSM", "PCM")) &&
       (!identical(ea$pop_X_mat, eb$pop_X_mat) || !identical(ea$pop_col_names, eb$pop_col_names))) return(FALSE)
   if (ea$model_code == 1L && eb$model_code == 1L && !identical(ea$step_facet, eb$step_facet)) return(FALSE)
+  if (ea$model_code == 1L && eb$model_code == 1L &&
+      !identical(ea$step_design$cells, eb$step_design$cells)) return(FALSE)
   if (a$method == "MML" && ea$pop_mode == 0L && eb$pop_mode == 0L && !identical(ea$fixed_sigma, eb$fixed_sigma)) return(FALSE)
   if (ea$n_slope_facets > 0L && eb$n_slope_facets > 0L && ea$slope_formula != eb$slope_formula) return(FALSE)
   TRUE

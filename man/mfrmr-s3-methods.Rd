@@ -134,6 +134,13 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
   \item{...}{Additional fitted models for \code{anova()}; otherwise method-specific arguments.}
 }
 \details{
+For two-facet steps, supply both facet columns in \code{newdata}.
+For an unobserved pair of known levels, additive response, probability
+and link predictions give a warning. Pair-specific predictions and
+fixed WLE scoring require observed pairs. Use
+\code{\link{mfrm_step_thresholds}} to identify projections, unknown
+levels and uncalibrated pairs row by row.
+
 For ordinary RSM/PCM JML, \code{summary(fit, facet_contrasts = w, contrast_facet = "Rater")}
 includes \code{\link{mfrm_contrasts}} output in \code{contrasts}. Pass \code{response_id},
 \code{conf.level} or \code{se_type} to qualify the comparison.

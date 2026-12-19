@@ -16,7 +16,8 @@ fit_mfrm(
   category_support = NULL, category_policy = NULL,
   facet_formulas = NULL, facet_data = NULL,
   person_score = c("auto", "EAP", "WLE"),
-  warn_connectivity = TRUE, spec = NULL, control = list(), ..., formula = NULL)
+  warn_connectivity = TRUE, spec = NULL, control = list(), ..., formula = NULL,
+  step_formula = NULL)
 }
 \arguments{
   \item{data}{A \code{data.frame} of observed ratings in long format (one row per observed rating; missing assignments are absent rows rather than zeros).}
@@ -31,9 +32,13 @@ fit_mfrm(
     ability mean under MML. Supply \code{person} and \code{score} separately.
     The formula replaces \code{facets}, \code{facet_interactions} and
     \code{dummy_facets}. Main-effect facets retain their listed order, followed
-    by interaction-only facets. Set \code{step_facet} in PCM and
-    \code{step_facet} and \code{slope_facet} in GMFRM to select their owners
-    explicitly. The formula adds no intercept.}
+    by interaction-only facets. Select steps separately with \code{step_facet}
+    or \code{step_formula}. The location formula adds no intercept.}
+  \item{step_formula}{Optional named one-sided formula for two-facet MML.
+    Use \code{~ Rater + Criterion} for additive steps or
+    \code{~ Rater:Criterion} for distinct steps in each observed pair.
+    Supply it once, directly or in \code{spec}, and omit \code{step_facet}.
+    See \code{\link{mfrm_step_thresholds}} for the resulting crossings.}
   \item{facets}{Character vector naming one or more non-person facet columns (e.g., \code{c("Rater", "Criterion")}). By default, non-person facets carry negative sign (\code{Sign = -1}) so larger logit estimates represent higher rater severity or higher task/criterion difficulty.}
   \item{score}{Character string naming the integer or numeric rubric score column.
     Convert factor labels to numeric rubric values before using the unified engine.}
@@ -97,6 +102,25 @@ are recorded in \code{fit$population$fixed_assumption}. Facet and step
 intervals from an inference-ready fit are conditional on these values. With a supplied SD and fitted mean, the fixed assumption names the SD and intervals remain available for identifiable mean coefficients.
 }
 \details{
+\strong{Two-facet steps.} Use two distinct facet columns in PCM or GMFRM
+with MML and a single category range. Specify \code{rating_min} and
+\code{rating_max} to retain rubric endpoints even when unused. GMFRM
+requires both columns in \code{slope_facet} and full-predictor slopes.
+The two facets must be connected through observed pairs. A location
+interaction requires every pair to be observed and must be requested
+separately. For example, \code{formula = ~ Rater + Criterion + Rater:Criterion}
+can be combined with \code{step_formula = ~ Rater + Criterion}.
+Only a single plus sign or colon joining two names is accepted in
+\code{step_formula}. Mixed category bounds, custom step constraints,
+dummy facets, group anchors, facet regression, latent regression, and
+shrinkage are unavailable with this option.
+
+The \code{steps} table contains centered offsets. For the ability at
+which adjacent categories have equal probability use
+\code{\link{mfrm_step_thresholds}}. An unobserved pair of known levels
+can be projected under additivity. Fixed-calibration scoring requires
+observed pairs in both models.
+
 \subsection{Starting point and argument layout}{
 Specify \code{model = "RSM", method = "JML"} for a standard \code{FACETS}-aligned
 baseline, or omit \code{method} to use the package default \code{"MML"} (which

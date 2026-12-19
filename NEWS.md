@@ -2,16 +2,14 @@
 
 Unreleased.
 
-- Internal PCM and GMFRM tests cover additive and pair-specific category
-  steps for two facets. GMFRM checks also separate the location interaction
-  from the step structure. Internal predictions label projections for
-  unobserved pairs under additive steps and withhold predictions for
-  uncalibrated pair-specific steps or unknown levels. An internal calibration
-  now supports both prediction and adjacent-category crossings, including
-  pointwise intervals using the joint location and step covariance.
-  Diagnostics report category counts by pair and by facet level, reasons
-  for withholding estimates, and whether the observed pairs distinguish
-  the two step designs. The public interface still accepts a single step facet.
+- `fit_mfrm()` accepts `step_formula = ~ Rater + Criterion` and
+  `step_formula = ~ Rater:Criterion` for two-facet PCM and GMFRM with MML.
+  The location formula remains separate. Additive predictions warn when
+  projecting to an unobserved pair. Frozen WLE scoring requires observed pairs.
+- `mfrm_step_thresholds()` reports adjacent-category crossings, pointwise
+  intervals, optional joint covariance, category counts, and reasons for
+  withholding estimates. The design ranks show whether the observed pairs
+  can distinguish the two step structures.
 
 # mfrmr 0.4.4
 

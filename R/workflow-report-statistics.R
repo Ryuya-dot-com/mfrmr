@@ -19,7 +19,7 @@
     PopulationSD = if (fit$method == "MML") fit$population$sigma %||% NA_real_ else NA_real_,
     QuadraturePoints = if (fit$method == "MML") control$quad_points %||% NA_integer_ else NA_integer_,
     AdaptiveQuadrature = if (fit$method == "MML") control$adaptive_quad %||% NA else NA,
-    StepFacet = enc$step_facet %||% "Common",
+    StepFacet = .mfrm_step_label(enc),
     SlopePlacement = if (identical(fit$model, "GPCM")) enc$slope_type else NA_character_,
     Centering = enc$centering_policy %||% (if (is.null(enc$centering_scope)) NA_character_ else
       if (identical(enc$centering_scope, 1L)) "facet" else "remainder"),

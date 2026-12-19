@@ -106,7 +106,7 @@
   }
   settings <- data.frame(Model = fit$model, Method = fit$method, Basis = basis,
     RatingMin = fit$rating_min %||% NA_real_, RatingMax = fit$rating_max %||% NA_real_,
-    StepFacet = fit$step_facet %||% "shared",
+    StepFacet = if (!is.null(enc$step_design)) .mfrm_step_label(enc) else fit$step_facet %||% "shared",
     PersonScoring = fit$score_method %||% NA_character_, Whexact = fit$control$whexact %||% NA,
     MaxIterations = fit$control$maxit %||% NA_integer_,
     RelativeTolerance = fit$control$reltol %||% NA_real_, Iterations = fit$iterations %||% NA_integer_,
