@@ -760,6 +760,25 @@ test_that("Henderson covariance preserves zero components and the block fallback
   }
 })
 
+test_that("two-rater intervals retain the original decision at one degree of freedom", {
+  d <- expand.grid(Person = 1:10, Rater = 1:2)
+  ids <- list(d$Person, d$Rater, seq_len(nrow(d)))
+  # Balanced 10 x 2 Henderson system for persons, raters and the residual.
+  inverse <- solve(rbind(c(18, 0, 9), c(0, 10, 1), c(18, 10, 19)))
+  for (eps in c(0, 1e-7)) {
+    d$Score <- with(d, Person + Rater + eps * sin(Person * Rater))
+    fit <- mfrm_g_study(d, "Score", facets = "Rater", method = "urgenova")
+    vc <- fit$variance_components
+    reference <- mfrmr:::.mfrm_gstudy_covariance(ids, pmax(0, vc$RawEstimate),
+                                                 inverse, block = 64L)
+    expect_identical(unname(fit$vc_vcov), reference)
+    df <- 2 * vc$Estimate[2L]^2 / reference[2L, 2L]
+    expect_equal(df, 1, tolerance = 1e-10)
+    status <- if (df < 1) "unstable_satterthwaite_df" else "approximate_satterthwaite"
+    expect_identical(attr(confint(fit), "status")[["Rater"]], status)
+  }
+})
+
 test_that("Henderson G-Study handles replicates, saved reload refresh, and untruncated delta CIs", {
   # B2: Balanced 12 persons x 3 raters x 4 replicates/cell -> observed divides Residual by 12, D-Study by 3
   set.seed(20261127)

@@ -224,12 +224,20 @@
   sizes <- lapply(groups, tabulate)
   # At 800 ratings each dense double matrix uses at most 5.12 MB.
   # An explicit block size always requests the bounded-memory calculation.
-  covariance <- if (missing(block) && N <= 800L && length(groups) <= 10L &&
-                    all(unlist(sizes, use.names = FALSE) > 0L)) {
-    .mfrm_gstudy_centered(groups, variance, sizes)
-  } else {
-    .mfrm_gstudy_blocked(groups, variance, sizes, block)
+  if (missing(block) && N <= 800L && length(groups) <= 10L &&
+      all(unlist(sizes, use.names = FALSE) > 0L)) {
+    covariance <- .mfrm_gstudy_centered(groups, variance, sizes)
+    out <- inverse %*% covariance %*% t(inverse)
+    # Recompute in the original order near cancellation, the variance floor,
+    # or df = 1. Roundoff there can change which intervals are reported.
+    d <- diag(out)
+    tol <- sqrt(.Machine$double.eps) * max(abs(d))
+    if (all(is.finite(d)) && all(d > tol) && all(abs(d - 1e-20) > tol) &&
+        all(abs(d - 2 * variance^2) > tol)) {
+      return((out + t(out)) / 2)
+    }
   }
+  covariance <- .mfrm_gstudy_blocked(groups, variance, sizes, block)
   out <- inverse %*% covariance %*% t(inverse)
   (out + t(out)) / 2
 }

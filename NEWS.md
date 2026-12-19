@@ -7,8 +7,9 @@ Unreleased.
   and rater slopes and explains the two metrics in Uto and Ueno (2020).
 
 - Henderson G-studies with at most 800 ratings and 10 variance components
-  reuse a centered covariance matrix to compute component standard errors.
-  Larger studies use sparse cross-tabulations and process ratings in blocks.
+  can reuse a centered covariance matrix to compute component standard errors.
+  Larger studies and cases near interval decision thresholds use the original
+  block calculation.
 - MH summaries and workflow reports count distinct people at each level
   and group before matching, in shared strata and in strata with score
   variation. See `summary(x)$mh_persons` or `summary(wf)$dff_mh_persons`.
