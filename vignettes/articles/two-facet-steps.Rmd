@@ -37,7 +37,8 @@ pair and changes the hypothesis if used in just one of the fits.
 The [sirt data manual](https://alexanderrobitzsch.r-universe.dev/sirt/sirt.pdf#page=74)
 describes `data.ratings1`, a set of German writing assessments collected
 in Austria in 2009. Install `sirt` separately to run the example.
-The table contains one row per student and rater, with five scores in
+The example uses sirt 4.2.133 and ggplot2 4.0.3. The table contains
+one row per student and rater, with five scores in
 columns `k1` through `k5`. The analysis uses all rows. Converting the
 rater factor to character drops unused labels.
 
@@ -106,6 +107,11 @@ counting the common pattern once. The pair model uses 35. That gives
 `restrictions$difference` from the actual fit. Binary scores or a
 connected assignment without cycles give a difference of zero. There
 is then no extra step contrast to test.
+
+For the likelihood-ratio test, fit both models to the same students,
+scores, assignments and weights. Keep the location terms, slope terms,
+population scale and integration settings the same. Check that the
+models are nested and both calibrations support inference.
 
 ```{r compare-steps}
 stopifnot(ranks$difference > 0)
@@ -286,3 +292,17 @@ could not be scored.
   omits any pair-specific departure. The pair model returns
   `uncalibrated_pair`. Fixed WLE scoring from a saved bundle requires
   observed pairs under both models.
+
+### Check incoming labels before scoring
+
+A new rater has no estimated location or step pattern. The additive
+model cannot project to that rater. Use the row numbers below to
+distinguish an unfamiliar label (`unknown_level`) from a blank field
+stored as `NA` (`missing_level`). Correct coding errors in the input.
+A genuinely new rater needs calibration on linked performances.
+
+```{r check-labels}
+plan <- data.frame(Rater = c("db01", "new", NA), Criterion = "k1")
+status <- mfrm_step_thresholds(add, plan)$table
+unique(status[c("Row", "Status", "IntervalStatus")])
+```
