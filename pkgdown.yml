@@ -2,16 +2,26 @@ pandoc: 3.8.3
 pkgdown: 2.2.1
 pkgdown_sha: ~
 articles:
+  articles/anchoring-and-drift: anchoring-and-drift.html
   articles/application-double-scoring: application-double-scoring.html
+  articles/choosing-an-estimator: choosing-an-estimator.html
+  articles/cut-scores-and-rescoring: cut-scores-and-rescoring.html
+  articles/fair-average-guide: fair-average-guide.html
   articles/get-started: get-started.html
+  articles/gmfrm-practice: gmfrm-practice.html
   articles/gmfrm-slope-boundaries: gmfrm-slope-boundaries.html
   articles/mfrmr-assessment: mfrmr-assessment.html
   mfrmr-gtheory: mfrmr-gtheory.html
+  mfrmr-rating-dependence: mfrmr-rating-dependence.html
   mfrmr-workflow: mfrmr-workflow.html
   articles/models-and-estimators: models-and-estimators.html
   articles/probability-surfaces: probability-surfaces.html
+  articles/r-companion: r-companion.html
+  articles/simulation-and-batch: simulation-and-batch.html
+  articles/troubleshooting-readiness: troubleshooting-readiness.html
+  articles/two-occasion-change: two-occasion-change.html
   articles/visual-gallery: visual-gallery.html
-last_built: 2026-12-13T09:37Z
+last_built: 2026-12-19T11:33Z
 urls:
   reference: https://ryuya-dot-com.github.io/mfrmr/reference
   article: https://ryuya-dot-com.github.io/mfrmr/articles

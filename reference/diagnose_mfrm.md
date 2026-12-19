@@ -144,6 +144,8 @@ posterior-integrated
 
 ## Details
 
+### Plug-in vs posterior fit statistics and screening
+
 Each rating contributes a squared residual to the rater's mean squares.
 Plug-in fit evaluates the expected score and response variance at the
 primary person estimate. For posterior Infit, the numerator sums
@@ -173,11 +175,10 @@ withholds both classifications and records the reason. For older
 diagnostic objects without a recorded basis, the summary and range plot
 use plug-in values. Specify `fit_method` to override this choice.
 
-**Separate fit decisions.** In the same row, `InfitZSTDStatus` and
-`OutfitZSTDStatus` compare each ZSTD with the negative and positive
-limits. Exact endpoints are within range. These checks leave `Flagged`
-and `flagged_elements` based on the two mean squares alone. The joint
-rater rule in
+In the same row, `InfitZSTDStatus` and `OutfitZSTDStatus` compare each
+ZSTD with the negative and positive limits. Exact endpoints are within
+range. These checks leave `Flagged` and `flagged_elements` based on the
+two mean squares alone. The joint rater rule in
 [`step_mfrm_diagnose`](https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_diagnose.md)
 uses an out-of-range Infit mean square and an absolute Infit ZSTD at
 least as large as its threshold. The unexpected-rating threshold applies
@@ -194,15 +195,16 @@ values outside the limits with an asterisk and withheld decisions with a
 question mark. It shows extra digits near a limit to make the original
 decision visible.
 
-**Comparing a report.** Supply unique `Facet` and `Level` pairs and
-numeric `InfitMnSq`, `OutfitMnSq`, `InfitZSTD` and `OutfitZSTD` columns.
-For FACETS score files these correspond to InfitMS, OutfitMS, InfitZ and
-OutfitZ. Keep leading zeros in IDs. For persons, use the fitted person
-column name or `"Person"`. The checks and counts use the fitted column
-name. A subset is allowed. Use `NA` for missing statistics. If supplied,
-`ObsCount` must match the diagnostic weight total. Inspect
-`ReferenceCount`, `Reason` and `ComparisonReason` for unavailable
-comparisons.
+### Comparing against external FACETS reports
+
+Supply unique `Facet` and `Level` pairs and numeric `InfitMnSq`,
+`OutfitMnSq`, `InfitZSTD` and `OutfitZSTD` columns. For FACETS score
+files these correspond to InfitMS, OutfitMS, InfitZ and OutfitZ. Keep
+leading zeros in IDs. For persons, use the fitted person column name or
+`"Person"`. The checks and counts use the fitted column name. A subset
+is allowed. Use `NA` for missing statistics. If supplied, `ObsCount`
+must match the diagnostic weight total. Inspect `ReferenceCount`,
+`Reason` and `ComparisonReason` for unavailable comparisons.
 
 `Agree` and `AgreeRounded` compare the full and rounded decisions with
 the same reference decision at its supplied precision.
@@ -214,6 +216,8 @@ estimation, person scoring, stopping rules and the Wilson-Hilferty
 correction (`whexact`). Select `fit_method = "plugin"` for point-based
 comparisons. Agreement after rounding cannot establish the cause of a
 discrepancy.
+
+### Rating patterns, compression, and paired residual correlations
 
 Supply `rater_facet` and `criterion_facet` by name to
 [`summary()`](https://rdrr.io/r/base/summary.html) for the observed
@@ -255,15 +259,14 @@ compression and positive correlations can suggest more spread, but
 estimated abilities, assignment, rubric limits and model fit also affect
 them. There is no automatic cutoff.
 
-**Paired residual correlations.** For each pair of criteria,
-`rating_patterns$residual_pairs` compares Pearson residuals at the
-primary person estimates. Within a performance, keep only raters who
-scored both criteria. At least two such raters are needed. An extra
-rating from a rater on either criterion excludes that performance for
-the pair. `RepeatedUnits` counts these exclusions. `matching_columns`
-lists the performance identifiers. Match on a person, any supplied
-`unit` columns and all remaining base facets. For a given pair,
-`MatchedPersons` counts distinct persons and `MatchedUnits` counts
+For each pair of criteria, `rating_patterns$residual_pairs` compares
+Pearson residuals at the primary person estimates. Within a performance,
+keep only raters who scored both criteria. At least two such raters are
+needed. An extra rating from a rater on either criterion excludes that
+performance for the pair. `RepeatedUnits` counts these exclusions.
+`matching_columns` lists the performance identifiers. Match on a person,
+any supplied `unit` columns and all remaining base facets. For a given
+pair, `MatchedPersons` counts distinct persons and `MatchedUnits` counts
 eligible performances.
 
 With \\m\\ qualifying raters on a performance, `SameRater` is the
@@ -290,6 +293,8 @@ using the same counting and upper-tail rules described below.
 can be available even if the rater PCA fails. The summary reuses saved
 results for the original grouping. Changing the grouping in the summary
 returns descriptive results for the new grouping.
+
+### Residual PCA and simulated reference eigenvalues
 
 The CSV-ready table carries the actual classifications. Decimal CSV
 readers can round values next to an endpoint. For numerical reanalysis,
@@ -322,10 +327,9 @@ resolved eigenvalue, `pca$contribution` gives 100 times the squared unit
 eigenvector entries. Each column sums to 100. Inspect `pca$loadings` for
 direction. The sign of a component is arbitrary.
 
-**Reference for the first residual eigenvalue.** For a ready additive
-MML RSM or PCM without empirical Bayes adjustment, each replication
-draws new person abilities from the fitted population, simulates ratings
-on the retained rows with
+For a ready additive MML RSM or PCM without empirical Bayes adjustment,
+each replication draws new person abilities from the fitted population,
+simulates ratings on the retained rows with
 [`simulate`](https://rdrr.io/r/stats/simulate.html), refits the model
 with the same rubric and scoring method, and repeats the residual PCA.
 The observed assignment and omissions stay fixed. Ability-based
@@ -351,6 +355,8 @@ have zero attempts. These exploratory comparisons are conditional on
 successful refits and have no multiplicity adjustment. A large value can
 reflect local dependence, rubric differences or other model misfit. It
 cannot establish dimensionality.
+
+### Separation and reliability definitions
 
 In the reliability table, `NTotal` counts all levels, including fixed
 levels and persons with infinite estimates. `NModel` and `NReal` count

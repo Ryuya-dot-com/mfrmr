@@ -17,7 +17,9 @@ step_mfrm_gtheory(
   d_study_grid = NULL,
   target_g = 0.8,
   target_phi = 0.8,
-  g_data = NULL
+  g_data = NULL,
+  g_facet_roles = NULL,
+  g_fixed_weights = NULL
 )
 ```
 
@@ -40,6 +42,17 @@ step_mfrm_gtheory(
 - g_scores:
 
   Optional character vector of score columns for multivariate G-Study.
+
+- g_facet_roles:
+
+  Named fixed and random roles for the observed-score G-study only. See
+  [`mfrm_g_study`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.md).
+  Fixed levels require complete crossing.
+
+- g_fixed_weights:
+
+  Optional named list of level weights for fixed G-study facets. Each
+  vector must name all its levels and sum to one.
 
 - g_weights:
 

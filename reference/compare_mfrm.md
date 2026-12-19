@@ -133,6 +133,12 @@ person ID, `facets` matches estimates by facet and level, and
 With a tolerance, `DecisionChanged` is missing unless both intervals
 were provided. The printed summary omits individual records.
 
+`block_design` and `variance_intervals` describe the testlet fit in
+either argument order. These are the same tables as in its summary. When
+contrasts are requested, `se_type` and `conf.level` also apply to these
+variance intervals. A missing block variance interval does not by itself
+rule out a facet contrast. Check each status.
+
 ## See also
 
 [`fit_mfrm`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md),
@@ -168,6 +174,13 @@ sensitivity$classification
 #> 1  pass        0    48         48           0  0    0       0          23
 #>   StableAbove
 #> 1          25
+sensitivity$variance_intervals
+#>               Component   Estimate         SE     Lower     Upper AtBoundary
+#> 2        PersonVariance 0.96491613 0.24971225 0.4754891 1.4543432      FALSE
+#> 3 TestletVariance:Rater 0.04001545 0.06227811 0.0000000 0.1620783      FALSE
+#>   ConfidenceLevel SEType Fixed AtUpperBound Interval    Status
+#> 2            0.95  model FALSE        FALSE     TRUE Estimated
+#> 3            0.95  model FALSE        FALSE     TRUE Estimated
 sensitivity$contrasts
 #>   Facet Contrast Level   Interval  Unit          IntervalScope ToleranceLower
 #> 1 Rater     pair  0.95 model Wald logit Pointwise (unadjusted)           -0.3

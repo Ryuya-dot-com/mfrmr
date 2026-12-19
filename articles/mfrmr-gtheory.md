@@ -1,5 +1,37 @@
 # Generalizability and Decision Studies for Rating Designs
 
+## How G-theory complements MFRM
+
+Many-facet Rasch measurement
+([`fit_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md))
+and generalizability theory
+([`mfrm_g_study()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.md),
+[`mfrm_d_study()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_d_study.md))
+answer complementary questions on the same rating sheet:
+
+| Perspective | What it estimates | Primary operational use |
+|----|----|----|
+| **MFRM ([`fit_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md))** | Latent logit locations for **specific** examinees, raters, and criteria, plus `FairM`, `Infit`/`Outfit`, and local bias | Score individual examinees fairly under incomplete panels, audit specific raters, and link sessions |
+| **G-Study ([`mfrm_g_study()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.md))** | Observed-score **variance components** attributed to persons, raters, criteria, tasks, and their interactions | Diagnose which sources of error dominate raw scores across an exchangeable universe |
+| **D-Study ([`mfrm_d_study()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_d_study.md))** | Projected relative ($`G`$) and absolute ($`\Phi`$) reliability and `SEM` across candidate numbers of raters, criteria, or tasks | Decide how to allocate a fixed scoring budget before operational administration |
+
+Notice that MFRM separation reliability summarizes how well a
+**specific** calibrated panel distinguishes levels on the latent logit
+scale, whereas $`G`$ and $`\Phi`$ quantify observed-score
+generalizability over **random** facets drawn from a universe. The first
+half of this guide covers G/D-study variance decomposition, error
+budgets, fixed vs. random facets, and nested multivariate designs; the
+second half pairs G-study variances with calibrated MFRM precision and
+random-testlet block checks.
+
+### Choosing a variance-component estimator (`method`)
+
+| `method` | Supported designs | When to use |
+|----|----|----|
+| `"urgenova"` *(Henderson Method 1)* | Balanced or unbalanced crossed and nested designs (up to 4 random facets) and weighted composites | **Default for operational rating data**, incomplete assignments, and [`mfrm_analysis()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_analysis.md) workflows |
+| `"anova"` | Balanced complete crossed/nested designs (up to 2 random facets) and full score covariance matrices | Inspecting exact multivariate variance-covariance matrices and balanced normal-model `MLS` intervals |
+| `"minque0"` | Complete or unbalanced designs (up to 2 random facets) with multivariate covariance output | Sensitivity checks against ANOVA/Henderson when comparing score covariance components |
+
 ## Crossed G-study variance components and D-study allocations
 
 Suppose an assessment program budgets eight ratings per examinee and
@@ -38,7 +70,7 @@ gt <- mfrm_g_study(
   d_study_grid = expand.grid(Rater = c(1, 2, 3, 4), Criterion = c(2, 3, 4))
 )
 print(gt)
-#> Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 768 ratings, 48 persons | 1.7530 s]
+#> Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 768 ratings, 48 persons | 0.1020 s]
 #> 
 #> Variance Components:
 #>                 Component Estimate     SE RawEstimate PercentVariance
@@ -120,10 +152,79 @@ equal_budget[, c("Rater", "Criterion", "TotalRatingsPerPerson", "G", "Phi", "Abs
 #>    Rater Criterion TotalRatingsPerPerson         G       Phi    AbsSEM
 #> 4      4         2                     8 0.8116920 0.7771423 0.3127874
 #> 10     2         4                     8 0.8042792 0.7684059 0.3206669
-plot(gt, type = "dstudy", palette = "okabe_ito")
+plot(gt, type = "dstudy", palette = "viridis") +
+  ggplot2::theme_classic(base_size = 10) +
+  ggplot2::theme(legend.position = "bottom", legend.box = "vertical")
 ```
 
-![](mfrmr-gtheory_files/figure-html/unnamed-chunk-2-1.png)
+![Projected G and Phi increase from one to four raters. For a given
+number of raters, both coefficients are higher with four criteria than
+with two.](mfrmr-gtheory_files/figure-html/crossed-plans-1.png)
+
+### Reading the variance components: Relative error ($`G`$) vs. absolute error ($`\Phi`$)
+
+Each estimated variance component plays a specific role in the D-study
+denominator:
+
+- **Universe score (`Person`)**: True examinee differences we want to
+  measure (appears in the numerator of both $`G`$ and $`\Phi`$).
+- **Relative and absolute error (`ContainsPerson = TRUE`, excluding
+  `Person`)**: Interactions involving persons (`Person:Rater`,
+  `Person:Criterion`, and the residual `Person:Rater:Criterion,e`)
+  change the rank ordering of examinees and enter **both** $`G`$ and
+  $`\Phi`$.
+- **Absolute error only (`ContainsPerson = FALSE`)**: Facet main effects
+  and facet-by-facet interactions (`Rater`, `Criterion`,
+  `Rater:Criterion`) shift everyone’s score level without changing rank
+  order under crossed designs; they enter **$`\Phi`$ only**.
+
+Plotting `gt$variance_components$PercentVariance` by error role shows
+immediately where measurement error originates—and whether adding raters
+or adding criteria gives larger gains:
+
+``` r
+
+vc <- gt$variance_components
+vc$Role <- ifelse(
+  vc$Component == "Person", "Universe score (Person)",
+  ifelse(vc$ContainsPerson, "Relative & absolute (G, Phi)", "Absolute only (Phi)")
+)
+vc$Role <- factor(
+  vc$Role,
+  levels = c(
+    "Universe score (Person)",
+    "Relative & absolute (G, Phi)",
+    "Absolute only (Phi)"
+  )
+)
+vc$Component <- factor(vc$Component, levels = rev(vc$Component))
+
+ggplot2::ggplot(vc, ggplot2::aes(x = PercentVariance, y = Component, fill = Role)) +
+  ggplot2::geom_col(width = 0.65) +
+  ggplot2::scale_fill_viridis_d(option = "D", end = 0.80) +
+  ggplot2::guides(fill = ggplot2::guide_legend(nrow = 2, byrow = TRUE)) +
+  ggplot2::labs(
+    x = "Share of observed score variance (%)",
+    y = "Variance component",
+    fill = NULL
+  ) +
+  ggplot2::theme_classic(base_size = 11) +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+![Horizontal bar chart of percent observed score variance for
+example_core grouped into universe score (Person), relative and absolute
+error (Person interactions and residual), and absolute-only error (Rater
+and Criterion main effects). Residual and Person dominate, followed by
+Rater, Criterion, and
+Person-by-Rater.](mfrmr-gtheory_files/figure-html/gstudy-variance-breakdown-1.png)
+
+Because `Rater` (2.8%) and `Person:Rater` (2.0%) are larger than
+`Criterion` (2.4%) and `Person:Criterion` (0.4%), reallocating a fixed
+8-rating budget toward more raters reduces rater-linked error
+faster—though the largest single source remains the three-way residual
+(58.0%), which shrinks with total ratings per examinee regardless of
+split.
 
 ## Equal-workload comparisons and Satterthwaite interval guards
 
@@ -156,6 +257,293 @@ and
 [`?mfrm_d_study`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_d_study.md)
 for full estimator and output definitions.
 
+## Which parts of the assessment will change?
+
+Suppose the rubric always requires the same four criteria. Each new
+rater scores all four. Specify the weights before comparing plans. The
+following illustration gives more weight to content than to accuracy.
+
+``` r
+
+rubric <- mfrm_g_study(
+  ratings, score = "Score", facets = c("Rater", "Criterion"),
+  facet_roles = c(Rater = "random", Criterion = "fixed"),
+  fixed_weights = list(Criterion = c(Content = .4, Organization = .3,
+                                     Language = .2, Accuracy = .1))
+)
+rubric$design$fixed_weights
+#> $Criterion
+#>     Accuracy      Content     Language Organization 
+#>          0.1          0.4          0.2          0.3
+future <- summary(mfrm_d_study(rubric, data.frame(Rater = 1:4)))
+future[, c("Rater", "TotalRatingsPerPerson", "G", "Phi", "AbsoluteSEM")]
+#>   Rater TotalRatingsPerPerson         G       Phi AbsoluteSEM
+#> 1     1                     4 0.6440175 0.6145071   0.4600536
+#> 2     2                     8 0.7834679 0.7612318   0.3253070
+#> 3     3                    12 0.8444156 0.8270568   0.2656121
+#> 4     4                    16 0.8785893 0.8644311   0.2300268
+```
+
+With two raters the plan needs eight marks per person. One possible
+report is “We used all four rubric criteria with fixed weights of 40%
+for content, 30% for organization, 20% for language and 10% for
+accuracy. For two raters drawn from the same pool, the projected
+relative coefficient was 0.783 and absolute dependability was 0.761.”
+The score in each person-by-rater cell is the weighted average of four
+marks. This retains the contribution of covariances between marks. Use
+separate score columns to inspect those covariances directly.
+
+### Same ratings, different generalizations
+
+In this synthetic example 40 people completed six tasks and all eight
+raters scored every performance. We average two subscores equally. For
+each comparison we keep the number of rating rows at 48 per person.
+
+``` r
+
+crossed <- load_mfrmr_data("example_gtheory_crossed")
+crossed$Score <- (crossed$Content + crossed$Organization) / 2
+project <- function(rater, task) {
+  g <- mfrm_g_study(crossed, score = "Score", facets = c("Rater", "Task"),
+                    facet_roles = c(Rater = rater, Task = task))
+  d <- summary(mfrm_d_study(g))
+  data.frame(Rater = rater, Task = task, G = d$G, Phi = d$Phi)
+}
+universes <- rbind(project("random", "random"), project("random", "fixed"),
+                          project("fixed", "random"))
+knitr::kable(universes, digits = 3)
+```
+
+| Rater  | Task   |     G |   Phi |
+|:-------|:-------|------:|------:|
+| random | random | 0.763 | 0.578 |
+| random | fixed  | 0.880 | 0.773 |
+| fixed  | random | 0.865 | 0.720 |
+
+Keeping the six tasks fixes the task mix. A person’s consistent
+performance on that mix can contribute to universe score variance.
+Keeping the eight raters instead conditions the results on that panel.
+Choose the row that matches future use. Choosing the largest coefficient
+after seeing the results would change the question.
+
+Mixed roles require one complete row for every combination. Gaps,
+duplicate cells and nesting need a different analysis. With all facets
+fixed and no repeat ratings, this design cannot separate repeat error
+from the person differences of interest. The role settings apply only to
+the observed-score study. A workflow accepts them as `g_facet_roles` and
+`g_fixed_weights` and leaves the measurement fit unchanged.
+
+## Which variation is shared?
+
+A Wright map locates people and facets. To see how precisely the
+locations are estimated alongside variation in scores, start with the
+same 768 ratings. Here all four criteria have equal weight. Each person
+and rater combination contributes one mean to the G-study. The response
+model uses all four ratings.
+
+``` r
+
+facets <- c("Rater", "Criterion")
+wf <- mfrm_workflow(ratings, "Person", facets, "Score") |>
+  step_mfrm_measure(method = "MML") |>
+  step_mfrm_gtheory(g_facet_roles = c(Rater = "random", Criterion = "fixed"))
+p <- plot(wf, type = "facet_precision", facet = "Rater", draw = FALSE)
+p
+```
+
+![Observed score variance components and four rater severity estimates
+with separate uncertainty
+intervals.](mfrmr-gtheory_files/figure-html/facet-precision-1.png)
+
+``` r
+
+p$data[c("Term", "Estimate", "SE", "Lower", "Upper", "Status")]
+#>                          Term    Estimate         SE        Lower       Upper
+#> Person                 Person  0.34225861 0.07920398  0.227871236  0.57132088
+#> Rater                   Rater  0.02634179 0.02429889  0.007647643  0.65102739
+#> Person:Rater,e Person:Rater,e  0.16387088 0.01951674  0.131458514  0.21001484
+#> 1                 Rater / R01 -0.18292095 0.08200060 -0.343639176 -0.02220272
+#> 2                 Rater / R02 -0.30735561 0.08308526 -0.470199732 -0.14451149
+#> 3                 Rater / R03  0.17863661 0.08192437  0.018067798  0.33920542
+#> 4                 Rater / R04  0.31163995 0.08305055  0.148863864  0.47441603
+#>                                   Status
+#> Person         approximate_satterthwaite
+#> Rater          approximate_satterthwaite
+#> Person:Rater,e approximate_satterthwaite
+#> 1                              Estimated
+#> 2                              Estimated
+#> 3                              Estimated
+#> 4                              Estimated
+```
+
+The four rater locations each draw on 192 ratings. The rater variance
+describes a population of raters sampled here through only four members.
+Its uncertainty can be large even when individual locations have small
+SEs. The workflow uses Henderson Method 1 and the approximate intervals
+from `confint(wf$gtheory)`. The observed-score components are in squared
+score units. Fixing the rubric defines a composite, leaving the location
+estimates free. Omit `facet` to inspect the criteria as well.
+
+Now suppose one impression of an essay shifts the scores on all four
+criteria assigned by a particular rater. Fit a random effect for each
+person-by-rater block. Each person has four such blocks. Rater severity
+is still estimated as a common location across persons.
+
+``` r
+
+blocks <- fit_mfrm_testlet(ratings, "Person", "Rater", facets, "Score")
+plot(blocks, type = "facet_precision", facet = "Rater")
+```
+
+![Between-person variance and within-person rater block variance in
+squared logits alongside the four rater
+locations.](mfrmr-gtheory_files/figure-html/block-precision-1.png)
+
+``` r
+
+confint(blocks, "variance")[, c("Component", "Estimate", "Lower", "Upper")]
+#>               Component     Estimate      Lower     Upper
+#> 1        PopulationMean -0.003198402 -0.2995256 0.2931288
+#> 2        PersonVariance  0.964916127  0.4754891 1.4543432
+#> 3 TestletVariance:Rater  0.040015447  0.0000000 0.1620783
+```
+
+The block variance is 0.040 squared logits. Its approximate interval
+reaches zero. A crossed random rater effect would link the same rater’s
+ratings of different people. Here a new block begins for each person.
+Even the G-study person-by-rater component includes other residual
+variation. The components have different units and cannot be substituted
+for one another or added together.
+
+For several essays per person, `testlet = c("Task", "Rater")` represents
+a shared shift within a person’s task and a second shift for each rater
+within that task. Check the actual replication and block structure
+first. See
+[`vignette("mfrmr-rating-dependence")`](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-rating-dependence.md)
+for a comparison of contrasts and individual decisions under partial
+double scoring.
+
+## Which ratings share a testlet?
+
+On the agreement example, six people each respond to two tasks. Three
+raters are available. One of the 36 possible cells has no row and one
+stored row has a missing score. Keep the same facets in all three
+checks.
+
+``` r
+
+agreement <- load_mfrmr_data("example_agreement")
+check_blocks <- function(stages) {
+  check_mfrm_testlet_design(agreement, testlet = stages,
+                            facets = c("Task", "Rater"))
+}
+by_task <- check_blocks("Task")
+by_rater <- check_blocks("Rater")
+nested <- check_blocks(c("Task", "Rater"))
+rbind(by_task$stages, by_rater$stages)
+#>   Stage Block Parents SplitParents Blocks RepeatedBlocks WithinPairs
+#> 1     1  Task       6            6     12             12          32
+#> 2     1 Rater       6            6     18             16          16
+#>   DeepestPairs Replicated AtMinimum
+#> 1           32       TRUE     FALSE
+#> 2           16       TRUE     FALSE
+nested$stages
+#>   Stage Block Parents SplitParents Blocks RepeatedBlocks WithinPairs
+#> 1     1  Task       6            6     12             12          32
+#> 2     2 Rater      12           12     34              0           0
+#>   DeepestPairs Replicated AtMinimum
+#> 1           32       TRUE     FALSE
+#> 2            0      FALSE     FALSE
+nested$problems
+#> [1] "2-stage testlet estimation requires multiple 'Rater' sub-blocks within at least 2 'Task' blocks and at least 2 sub-blocks with repeated ratings (observed 12 split blocks and 0 repeated sub-blocks)."
+head(cbind(nested$rows, agreement[nested$rows$InputRow, c("Task", "Rater")]))
+#>   InputRow Person Block SubBlock Task Rater
+#> 1        1    P01     1        1   T1    R1
+#> 2        2    P01     2        4   T2    R1
+#> 3        3    P02     3        7   T1    R1
+#> 4        4    P02     4       10   T2    R1
+#> 5        5    P03     5       12   T1    R1
+#> 6        6    P03     6       15   T2    R1
+```
+
+The 34 retained ratings produce **32 pairs** sharing the same person’s
+task across raters. Grouping by rater instead gives **16 pairs** sharing
+a person and rater across tasks. For example, R1 scores both tasks for
+P01. Those two ratings share a random shift under `"Rater"` and separate
+shifts under `"Task"`. Neither grouping links R1’s shifts across people.
+
+The nested design has 12 outer blocks and 34 inner blocks. Every inner
+block contains just one rating. Its replication check fails even though
+the two single-stage designs both pass. A rubric with multiple criteria
+per person, task and rater could provide the missing within-block
+repeats. Splitting or copying a score would not create new information.
+
+`WithinPairs` counts pairs in each block, so nested pairs enter both
+levels. Use `DeepestPairs` when counting each pair just once. Pairs can
+share ratings and are not independent observations. Passing the check
+does not demonstrate that a variance is estimable. Examine the
+assignment, category support, model fit and uncertainty before
+interpreting a component.
+
+For the four-criterion model above, the stored grouping is available
+without refitting. The 192 person-by-rater blocks each contain six
+pairs.
+
+``` r
+
+summary(blocks)$block_design
+#>   Stage Block Parents SplitParents Blocks RepeatedBlocks WithinPairs
+#> 1     1 Rater      48           48    192            192        1152
+#>   DeepestPairs Replicated AtMinimum
+#> 1         1152       TRUE     FALSE
+```
+
+## When is a variance interval available?
+
+For illustration, keep only the first criterion from each of the 192
+blocks and restore a second criterion in two blocks. The grouping still
+passes the replication check. Only those two blocks contribute a pair.
+
+``` r
+
+key <- interaction(ratings$Person, ratings$Rater, drop = TRUE)
+first <- !duplicated(key)
+others <- which(!first)
+second <- others[!duplicated(key[others])][1:2]
+sparse <- ratings[sort(c(which(first), second)), ]
+check <- check_mfrm_testlet_design(sparse, testlet = "Rater", facets = facets)
+print(check)
+#> Within-person design: 194 ratings, 48 persons, 0 rows omitted.
+#>  Stage Block Parents SplitParents Blocks RepeatedBlocks WithinPairs
+#>      1 Rater      48           48    192              2           2
+#>  DeepestPairs Replicated AtMinimum
+#>             2       TRUE      TRUE
+#> Stage 1 (Rater) meets the minimum with two blocks with multiple ratings. Check variance precision.
+```
+
+`AtMinimum` flags an observed count at the current minimum. It does not
+set a new threshold for estimation. On the original complete data,
+inspect the fit and component separately.
+
+``` r
+
+result <- summary(blocks)
+result$overview[c("Converged", "InferenceReady")]
+#>   Converged InferenceReady
+#> 1      TRUE           TRUE
+result$readiness$reason_codes
+#> NULL
+result$variance_intervals[c("Component", "Estimate", "Lower", "Upper", "Status")]
+#>               Component   Estimate     Lower     Upper    Status
+#> 2        PersonVariance 0.96491613 0.4754891 1.4543432 Estimated
+#> 3 TestletVariance:Rater 0.04001545 0.0000000 0.1620783 Estimated
+```
+
+The block estimate is positive even though its interval includes zero.
+An estimated variance exactly at zero has no Wald interval. A variance
+set by design and a variance at the optimizer’s upper limit each have
+their own status.
+
 ## Nested rater panels and weighted multivariate composites
 
 When each task is scored by its own dedicated rater pool, `Rater` is
@@ -187,7 +575,7 @@ gt_nested <- mfrm_g_study(
   method = "urgenova"
 )
 print(gt_nested)
-#> Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 540 ratings, 30 persons | 0.2830 s]
+#> Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 540 ratings, 30 persons | 0.0570 s]
 #>   Nesting: Rater : Task 
 #>   Composite Scores: Content (w=0.60), Organization (w=0.40) 
 #> 

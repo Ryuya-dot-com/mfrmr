@@ -2,7 +2,7 @@
 
 Creates a `tidymfrm` workflow specification and immediately executes a
 fast C++ graph connectivity and category-support audit via
-[`mfrmr::check_mfrm_connectivity()`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.md).
+[`check_mfrm_connectivity()`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.md).
 Pipe into
 [`step_mfrm_measure()`](https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_measure.md),
 [`step_mfrm_gtheory()`](https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_gtheory.md),
@@ -97,8 +97,8 @@ A `tidymfrm` workflow object.
 ## Examples
 
 ``` r
-utils::data("mfrmr_example_core", package = "mfrmr")
-wf0 <- mfrm_workflow(mfrmr_example_core, "Person", c("Rater", "Criterion"), "Score")
+ratings <- load_mfrmr_data("example_core")
+wf0 <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score")
 wf0$connectivity$connected
 #> [1] TRUE
 ```

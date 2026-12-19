@@ -2,6 +2,9 @@
 
 ## Start an assessment and report results
 
+Begin here for one-stop calibration, FACETS term lookup, tidy
+extractors, plots, and publication reports.
+
 - [`mfrm_analysis()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_analysis.md)
   [`tidymfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_analysis.md)
   : One-Stop End-to-End Many-Facet Measurement, Generalizability, and
@@ -44,6 +47,9 @@
 
 ## Calibration and model comparison
 
+Direct model fitting for RSM, PCM, GMFRM, Markov drift, and hierarchical
+random testlets, plus signed contrasts and model comparisons.
+
 - [`fit_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md)
   : Estimate Many-Facet Ordered-Response Measurement Models (RSM, PCM,
   and GMFRM)
@@ -82,7 +88,9 @@
   : Report a Calibration on the Normal (Scaled-Logistic) Metric
 - [`apply_empirical_bayes_shrinkage()`](https://ryuya-dot-com.github.io/mfrmr/reference/apply_empirical_bayes_shrinkage.md)
   : Apply Empirical Bayes Shrinkage to Facet and Person Estimates
-- [`predict(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
+- [`print(`*`<mfrm_dff>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
+  [`print(`*`<summary.mfrm_dff>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
+  [`predict(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
   [`coef(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
   [`vcov(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
   [`confint(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
@@ -92,6 +100,9 @@
   for mfrmr Objects
 
 ## Rating design and linking
+
+Load bundled datasets, audit missing rosters, verify connectivity and
+testlet replication, and link sessions with anchors.
 
 - [`load_mfrmr_data()`](https://ryuya-dot-com.github.io/mfrmr/reference/load_mfrmr_data.md)
   : Load Bundled Synthetic Many-Facet Example Datasets
@@ -104,6 +115,9 @@
   [`print(`*`<summary.mfrm_connectivity>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.md)
   [`plot(`*`<mfrm_connectivity>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.md)
   : Check Rating Assignments, Design Rank and Category Support
+- [`check_mfrm_testlet_design()`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_testlet_design.md)
+  [`print(`*`<mfrm_testlet_design>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_testlet_design.md)
+  : Check Within-Person Replication Before Testlet Calibration
 - [`make_anchor_table()`](https://ryuya-dot-com.github.io/mfrmr/reference/make_anchor_table.md)
   : Extract Direct Calibration Anchor Tables from a Fitted Model
 - [`mfrm_anchor_sensitivity()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_anchor_sensitivity.md)
@@ -114,6 +128,9 @@
   : Screen Element Parameter Displacement and Anchor Drift Across Waves
 
 ## Diagnostics, scores, and decisions
+
+Inspect element and person fit, Fair Average scores, cut-score accuracy,
+FACETS local/pairwise bias, and group DFF.
 
 - [`diagnose_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.md)
   [`summary(`*`<mfrm_diagnostics>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.md)
@@ -129,6 +146,7 @@
   [`plot(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.md)
   [`plot(`*`<mfrm_gtheory>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.md)
   [`plot(`*`<mfrm_information>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.md)
+  [`plot(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.md)
   [`plot(`*`<mfrm_multivariate_d_study>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.md)
   : Color-Vision-Safe ggplot2 Visualizations for Many-Facet Models and
   Diagnostics
@@ -149,6 +167,9 @@
 
 ## Generalizability, dependability, and information
 
+Decompose observed score variance (G-study), project G and Phi across
+rating plans (D-study), and evaluate conditional Fisher information.
+
 - [`mfrm_g_study()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.md)
   : Estimate Univariate and Multivariate Generalizability Study Variance
   Components
@@ -164,6 +185,9 @@
   Coefficients
 
 ## Example data and package information
+
+Bundled operational, bias, agreement, and generalizability rating
+datasets.
 
 - [`ej2021_data`](https://ryuya-dot-com.github.io/mfrmr/reference/ej2021_data.md)
   [`ej2021_study1`](https://ryuya-dot-com.github.io/mfrmr/reference/ej2021_data.md)

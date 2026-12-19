@@ -89,9 +89,10 @@ fit_mfrm(
 
 - step_facet:
 
-  Character string naming the facet in `facets` that owns category step
-  thresholds when `model` is `"PCM"` or `"GPCM"`. For a GMFRM with
-  common category steps on a common rubric, use `step_facet = "Common"`.
+  One facet name from `facets` for PCM or GMFRM. Each level of this
+  facet has its own centered step thresholds. Multiple names are an
+  error. In GMFRM, `NULL` selects the last slope family and `"Common"`
+  shares steps across all ratings.
 
 - slope_facet:
 
@@ -331,6 +332,22 @@ intervals remain available for identifiable mean coefficients.
 
 ## Details
 
+### Starting point and argument layout
+
+Specify `model = "RSM", method = "JML"` for a standard `FACETS`-aligned
+baseline, or omit `method` to use the package default `"MML"` (which
+estimates cohort ability mean and SD and supports `GMFRM`). Use the
+named top-level arguments for common data and model choices (including
+`population_sd` and `formula`), `spec = list(...)` for advanced
+identification settings (such as `noncenter_facet`, `positive_facets`,
+or `gpcm_mml_identification`), and `control = list(...)` for numerical
+and optimizer settings (such as `quad_points`, `mml_integration`, or
+`maxit`). Passing a `spec` or `control` entry directly via `...` is
+accepted as an interactive shorthand; do not supply the same setting in
+two places.
+
+### Input filtering, repeated ratings, and rubric bounds
+
 Person and facet identifiers are trimmed before matching. Blank IDs,
 invalid score text and negative weights raise errors. Missing or
 zero-weight rows are counted and omitted. The encoding records their
@@ -342,36 +359,51 @@ require inference review unless `repeated_ratings = "independent"` is
 specified. Gaps preserve the rubric. Unobserved anchor levels raise an
 error with candidate spellings. Use `on_unmatched_anchor = "warn"`
 (directly or in `spec`) to retain the fit for review. A partially
-observed group mean cannot be applied. For ordinary unpenalized RSM/PCM
-JML, benchmark ratings enter the joint likelihood at their supplied
-ability, including all-minimum and all-maximum totals. Other persons
-follow the usual JML extreme-score policy. For a calibrated script, set
-`person` to a unique script identifier. For a person's common ability,
-set it to the examinee identifier. A fixed person value applies to every
-retained rating with that ID. With `centering_scope = "auto"` and the
-default `noncenter_facet`, the first active non-person facet is allowed
-a free origin. Put the rater facet first to estimate absolute severity
-on the benchmark scale, or name the intended facet in `noncenter_facet`.
+observed group mean cannot be applied.
+
+On a five-category rubric, specify `rating_min = 1, rating_max = 5` even
+if a rater never uses 5. Common thresholds draw on all raters. With free
+rater-specific thresholds, the missing endpoint can put the fit on a
+likelihood boundary. Likewise, if every score on one criterion is 4, the
+data cannot calibrate its own unrestricted threshold ladder. Inspect
+`fit$steps` and `fit$readiness$reason_codes`. Use `category_support` for
+limits imposed by the rubric. To inspect observed ranges and
+within-level variation, see
+[`describe_mfrm_data`](https://ryuya-dot-com.github.io/mfrmr/reference/describe_mfrm_data.md).
+
+### Anchors, centering, and scale identification
+
+For ordinary unpenalized RSM/PCM JML, benchmark ratings enter the joint
+likelihood at their supplied ability, including all-minimum and
+all-maximum totals. Other persons follow the usual JML extreme-score
+policy. For a calibrated script, set `person` to a unique script
+identifier. For a person's common ability, set it to the examinee
+identifier. A fixed person value applies to every retained rating with
+that ID. With `centering_scope = "auto"` and the default
+`noncenter_facet`, the first active non-person facet is allowed a free
+origin. Put the rater facet first to estimate absolute severity on the
+benchmark scale, or name the intended facet in `noncenter_facet`.
 Explicit facet/step anchors and centering constraints still apply.
 Person group means are unsupported. Fixed persons have
 `ScoreMethod = "fixed_anchor"` and missing individual standard errors
 and interval limits. The remaining estimates and intervals condition on
-the supplied values. Prior calibration uncertainty is excluded. For
-ordinary JML with `xtreme = 0`, unanchored extreme persons are excluded
-from calibration. Positive `xtreme` in unpenalized RSM/PCM adjusts their
-subsequent person scores. The GPCM and penalized JML solver includes
-adjusted extreme persons in joint calibration when `xtreme > 0`.
-Comparisons across these settings require a common extreme-score policy.
-Under the default one-slope-family GMFRM MML identification, an anchored
-facet leaves the cohort mean estimable when all other facet origins are
-set. With full-predictor slopes, moving a severity origin and the cohort
-mean by the same amount preserves response probabilities. For
-ability-only slopes the ability coefficient depends on the rating
-context, so an additive shift in severity need not have that
-interpretation. With partial anchors and a population design that
-restricts the common mean, the fit reports that the remaining estimates
-condition on that restriction. An explicit zero cohort mean is a
-substantive assumption. In GMFRM and Laplace-penalized JML the mean of
+the supplied values. Prior calibration uncertainty is excluded.
+
+For ordinary JML with `xtreme = 0`, unanchored extreme persons are
+excluded from calibration. Positive `xtreme` in unpenalized RSM/PCM
+adjusts their subsequent person scores. The GPCM and penalized JML
+solver includes adjusted extreme persons in joint calibration when
+`xtreme > 0`. Comparisons across these settings require a common
+extreme-score policy. Under the default one-slope-family GMFRM MML
+identification, an anchored facet leaves the cohort mean estimable when
+all other facet origins are set. With full-predictor slopes, moving a
+severity origin and the cohort mean by the same amount preserves
+response probabilities. For ability-only slopes the ability coefficient
+depends on the rating context, so an additive shift in severity need not
+have that interpretation. With partial anchors and a population design
+that restricts the common mean, the fit reports that the remaining
+estimates condition on that restriction. An explicit zero cohort mean is
+a substantive assumption. In GMFRM and Laplace-penalized JML the mean of
 the active person estimates is free when the facet origins are set.
 Choosing a freely translatable noncentered facet instead sets the active
 person mean to zero. The parameter count and joint covariance use this
@@ -385,14 +417,131 @@ postprocessing adds `ShrunkEstimate` and `ShrunkSE` (a plug-in posterior
 SD) alongside the likelihood calibration. Predictions, fair averages,
 diagnostics, likelihoods and intervals use that original calibration.
 
-Use the named top-level arguments for common data and model choices
-(including `population_sd` and `formula`), `spec = list(...)` for
-advanced identification settings (such as `noncenter_facet`,
-`positive_facets`, or `gpcm_mml_identification`), and
-`control = list(...)` for numerical and optimizer settings (such as
-`quad_points`, `mml_integration`, or `maxit`). Passing a `spec` or
-`control` entry directly via `...` is accepted as an interactive
-shorthand; do not supply the same setting in two places.
+Fixed anchors for levels absent from the retained ratings are recorded
+with `Status = "not_observed"` in `summary(fit)$anchor_application`.
+Unknown facets, nonfinite values, and conflicting duplicates are errors.
+A wholly absent anchor group is recorded. Partially observed anchor
+groups are rejected because the declared mean applies to the full member
+set.
+
+A deficit in the constrained facet-location design after projecting out
+centered person-location contrasts is also flagged: MML comparisons then
+rely on population assumptions when effective anchors do not resolve the
+deficit. This conditional location check is not a proof of global
+identifiability for all nonlinear slope or threshold structures.
+
+The Generalized Many-Facet Rasch Model (GMFRM) is a unidimensional
+adjacent-category model that estimates discrimination. The name follows
+Uto and Ueno (2020), who use GMFRM for an extension of the many-facet
+Rasch model. In the ordinary many-facet Rasch model, discrimination is
+held constant. In this package, GMFRM covers a many-facet generalized
+partial credit model (GPCM; Muraki, 1992) with facet-specific category
+steps and a rating-scale form (many-facet RS-GPCM) with common category
+steps. These descriptions refer to the fitted step structure. The
+response equation depends on the step ownership and slope placement
+selected for the analysis.
+
+For the response model in Uto and Ueno (2020, equation 9), set
+`step_facet = "Rater"`, `slope_facet = c("Task", "Rater")` and
+`spec = list(slope_reference = "Task", slope_type = "full_predictor")`.
+In unanchored MML with a standard normal population, task locations sum
+to zero and task slopes multiply to one. Each rater has a severity, a
+slope and a set of steps that sum to zero across transitions. MML
+integrates over ability. The paper uses Bayesian estimation with
+Hamiltonian Monte Carlo. The printed equation uses a unit multiplier. To
+compare slopes with the Appendix Stan code, use
+[`convert_mfrm_metric`](https://ryuya-dot-com.github.io/mfrmr/reference/convert_mfrm_metric.md)
+with `constant = 1.7` and `preserve = "ability"`.
+
+For example, a design may have six non-person facets and estimate
+separate slopes only for raters and criteria. With unanchored MML, a
+fixed standard normal population and multiple slope families, the first
+family in `slope_facet` other than `slope_reference` carries the overall
+discrimination. Each remaining family has geometric mean one. Comparing
+slopes across levels within a family avoids attributing the common
+multiplier to a particular facet. Confounded assignments can still
+prevent estimation of separate effects. Report the step facet, slope
+placement, scale identification, and estimation method when describing
+the fitted model. Estimates use the logistic metric (scaling constant
+\\D = 1\\);
+[`convert_mfrm_metric`](https://ryuya-dot-com.github.io/mfrmr/reference/convert_mfrm_metric.md)
+reports the same calibration on the normal metric (for example \\D =
+1.7\\) for comparison with normal-metric GMFRM or IRT results.
+`summary(fit)$model_label` gives the display label for a fitted model;
+the model code is `"GPCM"`.
+
+### Estimators, quadrature checks, and boundary audits
+
+Non-unit observation weights leave point estimates available but
+withhold inferential reporting because the supported weight
+interpretation has not been validated. CML requires unit weights on
+retained ratings and rejects Laplace facet regularization. Its
+finite-MLE check uses score patterns at the observed person totals. A
+detected likelihood boundary withholds inferential results. The fitted
+optimizer values remain available for review.
+
+`method = "JML_jeffreys"` requires invertible joint information to
+compute the penalty and standard errors. If two rater panels share
+criteria but rate separate sets of persons, the panel severity
+difference requires a link such as a commonly rated person or sufficient
+external anchors. The fit raises an R error if the joint information is
+numerically singular.
+
+With `mml_integration = "auto"` (the MML default), fixed quadrature fits
+at \\q\\ and \\2q+1\\ points are compared. Refinement continues until
+stable, nonconverged, or the next order exceeds `max(255, 2*q+1)` for
+the initial q. If the fixed sequence is unstable, the adaptive sequence
+restarts at the initial q using the best available starting estimates
+and the same regular order limit. If the last adaptive fit converges and
+all sensitivity measures are finite but the check remains unstable, one
+additional order is allowed. The result records both the regular and
+effective order limits with the comparison history. Relative
+free-parameter changes, absolute expected-score changes, and
+log-likelihood changes per rating are checked against `1e-4`, `1e-4`,
+and `1e-6`, respectively. Relative structural SE changes and covariance
+changes scaled by the outer product of refined SEs must each be at most
+`1e-3`. The results and selected order are retained in
+`quadrature_check`. A failed check withholds inferential reporting;
+increase `quad_points` and inspect stability. Agreement at these two
+orders is a sensitivity check, not a bound on integration error,
+global-optimum guarantee, or coverage validation.
+
+`Converged` reports the optimizer stopping condition. Separately,
+`summary$InferenceReady` and `readiness$reason_codes` report failed
+connectivity, convergence, finite-parameter, or positive-definite
+information checks. If the graph is connected but the fitted location
+check finds a rank deficit, the printed result explains the affected
+comparisons. For MML, some comparisons depend on population assumptions.
+For JML and CML, some effects cannot be separated under the fitted
+model. This check uses the fitted model's constraints and can differ
+from the pre-fit assignment check in
+[`check_mfrm_connectivity`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.md).
+For a connected graph with such a finding and a recognized active rater
+facet, `summary(fit)$rater_links` describes groups of raters linked by
+persons or by each other active facet separately.
+
+For unified RSM and PCM MML, the population location terms must be
+identifiable together with the constrained facet effects. A
+rank-deficient joint design cannot identify these effects separately.
+Recheck the rating assignments, fixed reference values and population
+formula. For unpenalized RSM/PCM MML, `boundary_audit` uses the required
+dependency lpSolve to seek a structural direction that improves every
+observed category probability without changing person ability. A
+certified direction implies no finite structural MLE and makes inference
+unavailable. Failure to find this sufficient condition is not a general
+proof of existence; GPCM boundaries and all population-boundary
+directions are not covered by this particular test. An unsuccessful
+numerical boundary check keeps inference unavailable.
+
+When a declared category has no observations, the MML step check uses
+the actual facet constraints and free population location terms, holding
+slopes and population scale fixed. A supported step that can vary along
+a direction preserving or increasing all observed category probabilities
+is withheld. A fixed location or fixed population can anchor a finite
+step even when an endpoint category has no observations. These checks do
+not establish finite-sample coverage.
+
+### Standard errors, fit statistics, and saved objects
 
 For unpenalized GMFRM JML, model SEs for structural parameters (facet
 locations, steps and discrimination) include uncertainty from the fitted
@@ -425,131 +574,6 @@ estimates. When converting R help pages to plain text programmatically,
 set `tools::Rd2txt_options(underline_titles = FALSE)` so terminal
 title-underline escapes do not strip underscores from argument names.
 
-Non-unit observation weights leave point estimates available but
-withhold inferential reporting because the supported weight
-interpretation has not been validated. CML requires unit weights on
-retained ratings and rejects Laplace facet regularization. Its
-finite-MLE check uses score patterns at the observed person totals. A
-detected likelihood boundary withholds inferential results. The fitted
-optimizer values remain available for review.
-
-Fixed anchors for levels absent from the retained ratings are recorded
-with `Status = "not_observed"` in `summary(fit)$anchor_application`.
-Unknown facets, nonfinite values, and conflicting duplicates are errors.
-A wholly absent anchor group is recorded. Partially observed anchor
-groups are rejected because the declared mean applies to the full member
-set.
-
-A deficit in the constrained facet-location design after projecting out
-centered person-location contrasts is also flagged: MML comparisons then
-rely on population assumptions when effective anchors do not resolve the
-deficit. This conditional location check is not a proof of global
-identifiability for all nonlinear slope or threshold structures.
-
-`method = "JML_jeffreys"` requires invertible joint information to
-compute the penalty and standard errors. If two rater panels share
-criteria but rate separate sets of persons, the panel severity
-difference requires a link such as a commonly rated person or sufficient
-external anchors. The fit raises an R error if the joint information is
-numerically singular.
-
-All estimators return the same `mfrm_fit` schema and work with
-`mfrm_workflow(fit = ...)`. The encoding retains the source row
-positions in `fit$encoding$retained_rows`. The implementation is
-selected internally. Refit saved objects from older versions using their
-original data and model specification. Relabelling their class does not
-convert the underlying parameter and covariance layout.
-
-With `mml_integration = "auto"` (the MML default), fixed quadrature fits
-at \\q\\ and \\2q+1\\ points are compared. Refinement continues until
-stable, nonconverged, or the next order exceeds `max(255, 2*q+1)` for
-the initial q. If the fixed sequence is unstable, the adaptive sequence
-restarts at the initial q using the best available starting estimates
-and the same regular order limit. If the last adaptive fit converges and
-all sensitivity measures are finite but the check remains unstable, one
-additional order is allowed. The result records both the regular and
-effective order limits with the comparison history. Relative
-free-parameter changes, absolute expected-score changes, and
-log-likelihood changes per rating are checked against `1e-4`, `1e-4`,
-and `1e-6`, respectively. Relative structural SE changes and covariance
-changes scaled by the outer product of refined SEs must each be at most
-`1e-3`. The results and selected order are retained in
-`quadrature_check`. A failed check withholds inferential reporting;
-increase `quad_points` and inspect stability. Agreement at these two
-orders is a sensitivity check, not a bound on integration error,
-global-optimum guarantee, or coverage validation.
-
-The Generalized Many-Facet Rasch Model (GMFRM) is a unidimensional
-adjacent-category model that estimates discrimination. The name follows
-Uto and Ueno (2020), who use GMFRM for an extension of the many-facet
-Rasch model. In the ordinary many-facet Rasch model, discrimination is
-held constant. In this package, GMFRM covers a many-facet generalized
-partial credit model (GPCM; Muraki, 1992) with facet-specific category
-steps and a rating-scale form (many-facet RS-GPCM) with common category
-steps. These descriptions refer to the fitted step structure. The
-response equation depends on the step ownership and slope placement
-selected for the analysis.
-
-For example, a design may have six non-person facets and estimate
-separate slopes only for raters and criteria. With unanchored MML, a
-fixed standard normal population and multiple slope families, the first
-family in `slope_facet` other than `slope_reference` carries the overall
-discrimination. Each remaining family has geometric mean one. Comparing
-slopes across levels within a family avoids attributing the common
-multiplier to a particular facet. Confounded assignments can still
-prevent estimation of separate effects. Report the step facet, slope
-placement, scale identification, and estimation method when describing
-the fitted model. Estimates use the logistic metric (scaling constant
-\\D = 1\\);
-[`convert_mfrm_metric`](https://ryuya-dot-com.github.io/mfrmr/reference/convert_mfrm_metric.md)
-reports the same calibration on the normal metric (for example \\D =
-1.7\\) for comparison with normal-metric GMFRM or IRT results.
-`summary(fit)$model_label` gives the display label for a fitted model;
-the model code is `"GPCM"`.
-
-`Converged` reports the optimizer stopping condition. Separately,
-`summary$InferenceReady` and `readiness$reason_codes` report failed
-connectivity, convergence, finite-parameter, or positive-definite
-information checks. If the graph is connected but the fitted location
-check finds a rank deficit, the printed result explains the affected
-comparisons. For MML, some comparisons depend on population assumptions.
-For JML and CML, some effects cannot be separated under the fitted
-model. This check uses the fitted model's constraints and can differ
-from the pre-fit assignment check in
-[`check_mfrm_connectivity`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.md).
-For a connected graph with such a finding and a recognized active rater
-facet, `summary(fit)$rater_links` describes groups of raters linked by
-persons or by each other active facet separately. On a five-category
-rubric, specify `rating_min = 1, rating_max = 5` even if a rater never
-uses 5. Common thresholds draw on all raters. With free rater-specific
-thresholds, the missing endpoint can put the fit on a likelihood
-boundary. Likewise, if every score on one criterion is 4, the data
-cannot calibrate its own unrestricted threshold ladder. Inspect
-`fit$steps` and `fit$readiness$reason_codes`. Use `category_support` for
-limits imposed by the rubric. To inspect observed ranges and
-within-level variation, see
-[`describe_mfrm_data`](https://ryuya-dot-com.github.io/mfrmr/reference/describe_mfrm_data.md).
-For unified RSM and PCM MML, the population location terms must be
-identifiable together with the constrained facet effects. A
-rank-deficient joint design cannot identify these effects separately.
-Recheck the rating assignments, fixed reference values and population
-formula. For unpenalized RSM/PCM MML, `boundary_audit` uses the required
-dependency lpSolve to seek a structural direction that improves every
-observed category probability without changing person ability. A
-certified direction implies no finite structural MLE and makes inference
-unavailable. Failure to find this sufficient condition is not a general
-proof of existence; GPCM boundaries and all population-boundary
-directions are not covered by this particular test. An unsuccessful
-numerical boundary check keeps inference unavailable.
-
-When a declared category has no observations, the MML step check uses
-the actual facet constraints and free population location terms, holding
-slopes and population scale fixed. A supported step that can vary along
-a direction preserving or increasing all observed category probabilities
-is withheld. A fixed location or fixed population can anchor a finite
-step even when an endpoint category has no observations. These checks do
-not establish finite-sample coverage.
-
 Person and facet point-estimate fit statistics (`InfitMnSq`,
 `InfitZSTD`, `OutfitMnSq`, `OutfitZSTD`), expected averages,
 `FairM`/`FairZ`, `RealSE` (`ModelSE * sqrt(max(1, InfitMnSq))`), and
@@ -564,6 +588,13 @@ without sparse point-substitution downward shift (for non-MML estimators
 these four columns are `NA`). Selecting MML `person_score = "WLE"`
 changes plug-in quantities as well as `person$Estimate`; the EAP and
 posterior SD remain available in separate columns.
+
+All estimators return the same `mfrm_fit` schema and work with
+`mfrm_workflow(fit = ...)`. The encoding retains the source row
+positions in `fit$encoding$retained_rows`. The implementation is
+selected internally. Refit saved objects from older versions using their
+original data and model specification. Relabelling their class does not
+convert the underlying parameter and covariance layout.
 
 ## References
 
@@ -619,7 +650,117 @@ readiness. See the item-only examples in
 ## Examples
 
 ``` r
-# Binary Rasch calibration from one response per person and item
+# Load bundled 4-rater x 4-criterion analytic rubric ratings (1 row = 1 rating)
+ratings <- load_mfrmr_data("example_core")
+
+# 1. Standard FACETS-aligned baseline: RSM via JML
+fit_jml <- fit_mfrm(
+  ratings,
+  person = "Person",
+  facets = c("Rater", "Criterion"),
+  score = "Score",
+  model = "RSM",
+  method = "JML"
+)
+fit_jml$facets[, c("Facet", "Level", "Estimate", "RealSE", "FairM", "InfitMnSq")]
+#>       Facet        Level    Estimate     RealSE    FairM InfitMnSq
+#> 1     Rater          R01 -0.19574635 0.09972770 2.640718 1.0505515
+#> 2     Rater          R02 -0.32878127 0.09769556 2.726812 0.9226018
+#> 3     Rater          R03  0.19108968 0.09724039 2.385967 0.9642965
+#> 4     Rater          R04  0.33343794 0.09939661 2.292377 1.0365355
+#> 5 Criterion     Accuracy  0.24872653 0.09839346 2.347981 1.0198669
+#> 6 Criterion      Content -0.41504436 0.09851041 2.781838 1.0078349
+#> 7 Criterion     Language  0.09731791 0.10100407 2.447907 1.0805232
+#> 8 Criterion Organization  0.06899992 0.09714619 2.466622 0.8664858
+
+# 2. MML calibration with formula interface and Warm's WLE person scoring
+fit_mml <- fit_mfrm(
+  ratings,
+  person = "Person",
+  formula = ~ Rater + Criterion,
+  score = "Score",
+  model = "RSM",
+  method = "MML",
+  person_score = "WLE"
+)
+fit_mml$facets[, c("Facet", "Level", "Estimate", "RealSE", "FairM", "InfitMnSq")]
+#>       Facet        Level    Estimate     RealSE    FairM InfitMnSq
+#> 1     Rater          R01 -0.18292095 0.08200060 2.637956 0.9944853
+#> 2     Rater          R02 -0.30735561 0.08308526 2.723215 0.8716036
+#> 3     Rater          R03  0.17863661 0.08192437 2.386005 0.9139543
+#> 4     Rater          R04  0.31163995 0.08305055 2.293618 0.9824158
+#> 5 Criterion     Accuracy  0.23250790 0.08234058 2.348482 0.9638320
+#> 6 Criterion      Content -0.38809704 0.08410675 2.777733 0.9536911
+#> 7 Criterion     Language  0.09102646 0.08264095 2.447198 1.0268331
+#> 8 Criterion Organization  0.06456268 0.08148501 2.465699 0.8187822
+
+# 3. GMFRM with criterion-specific discrimination and predicted scores
+fit_gpcm <- fit_mfrm(
+  ratings,
+  person = "Person",
+  facets = c("Rater", "Criterion"),
+  score = "Score",
+  model = "GPCM",
+  step_facet = "Criterion",
+  slope_facet = "Criterion",
+  control = list(quad_points = 21L)
+)
+fit_gpcm$slopes[, c("Facet", "Level", "Estimate", "ModelSE")]
+#>       Facet        Level  Estimate   ModelSE
+#> 1 Criterion     Accuracy 0.9137136 0.1211395
+#> 2 Criterion      Content 0.9226405 0.1286745
+#> 3 Criterion     Language 1.0682775 0.1473626
+#> 4 Criterion Organization 1.1103843 0.1456419
+predict(fit_gpcm, newdata = data.frame(theta = 0, Rater = "R01", Criterion = "Content"))
+#> [1] 2.879796
+
+# Rater steps with two slope families (the criteria play the task role).
+by_rater <- fit_mfrm(
+  ratings, "Person", c("Criterion", "Rater"), "Score",
+  model = "GMFRM", method = "MML",
+  step_facet = "Rater", slope_facet = c("Criterion", "Rater"),
+  spec = list(slope_reference = "Criterion", slope_type = "full_predictor")
+)
+by_rater$steps[, c("ScaleLevel", "FromCategory", "ToCategory", "Estimate")]
+#>    ScaleLevel FromCategory ToCategory    Estimate
+#> 1         R01            1          2 -1.12222071
+#> 2         R01            2          3 -0.27748553
+#> 3         R01            3          4  1.39970624
+#> 4         R02            1          2 -1.50219527
+#> 5         R02            2          3 -0.08247292
+#> 6         R02            3          4  1.58466819
+#> 7         R03            1          2 -1.26527729
+#> 8         R03            2          3  0.10109088
+#> 9         R03            3          4  1.16418641
+#> 10        R04            1          2 -1.19155321
+#> 11        R04            2          3  0.12978019
+#> 12        R04            3          4  1.06177303
+convert_mfrm_metric(by_rater, 1.7, preserve = "ability")$slopes
+#> # A tibble: 8 × 9
+#>   Facet     SlopeFacet   Level  LogEstimate Estimate ModelSE SandwichSE ObsCount
+#>   <chr>     <chr>        <chr>        <dbl>    <dbl>   <dbl>      <dbl>    <dbl>
+#> 1 Criterion Accuracy     Accur…     -0.0739    0.929  0.121      0.144       192
+#> 2 Criterion Content      Conte…     -0.0440    0.957  0.127      0.120       192
+#> 3 Criterion Language     Langu…     -0.0590    0.943  0.131      0.128       192
+#> 4 Criterion Organization Organ…      0.177     1.19   0.150      0.150       192
+#> 5 Rater     R01          R01        -0.649     0.523  0.0991     0.102       192
+#> 6 Rater     R02          R02        -0.561     0.570  0.106      0.0879      192
+#> 7 Rater     R03          R03        -0.489     0.613  0.114      0.105       192
+#> 8 Rater     R04          R04        -0.543     0.581  0.110      0.109       192
+#> # ℹ 1 more variable: Formula <chr>
+
+# 4. Anchored benchmark scripts (ordinary JML)
+benchmarks <- data.frame(Facet = "Person", Level = c("P001", "P002"),
+                         Anchor = c(-1, 1))
+panel <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+                  method = "JML", anchors = benchmarks)
+panel$person[panel$person$ScoreMethod == "fixed_anchor",
+             c("Person", "Estimate", "ModelSE")]
+#>   Person Estimate ModelSE
+#> 1   P001       -1      NA
+#> 2   P002        1      NA
+
+# 5. Binary Rasch calibration without raters (CML)
 set.seed(42)
 items <- paste0("I", 1:8)
 responses <- expand.grid(Person = 1:400, Item = items, stringsAsFactors = FALSE)
@@ -639,60 +780,4 @@ rasch$facets[, c("Level", "Estimate", "ModelSE")]
 #> 6    I6  0.645964467 0.1063636
 #> 7    I7  0.827896709 0.1088404
 #> 8    I8  1.381324854 0.1201001
-
-# Two externally calibrated scripts (illustrative logit values)
-papers <- load_mfrmr_data("example_core")
-benchmarks <- data.frame(Facet = "Person", Level = c("P001", "P002"),
-                         Anchor = c(-1, 1))
-panel <- fit_mfrm(papers, "Person", c("Rater", "Criterion"), "Score",
-                  method = "JML", anchors = benchmarks)
-panel$person[panel$person$ScoreMethod == "fixed_anchor",
-             c("Person", "Estimate", "ModelSE")]
-#>   Person Estimate ModelSE
-#> 1   P001       -1      NA
-#> 2   P002        1      NA
-
-# Load bundled 4-rater x 4-criterion analytic rubric ratings (1 row = 1 rating)
-ratings <- load_mfrmr_data("example_core")
-
-# 1. Rating Scale Model (RSM) via MML with Warm's WLE person scoring
-fit_rsm <- fit_mfrm(
-  ratings,
-  person = "Person",
-  formula = ~ Rater + Criterion,
-  score = "Score",
-  model = "RSM",
-  method = "MML",
-  person_score = "WLE"
-)
-fit_rsm$facets[, c("Facet", "Level", "Estimate", "RealSE", "FairM", "InfitMnSq")]
-#>       Facet        Level    Estimate     RealSE    FairM InfitMnSq
-#> 1     Rater          R01 -0.18292095 0.08200060 2.637956 0.9944853
-#> 2     Rater          R02 -0.30735561 0.08308526 2.723215 0.8716036
-#> 3     Rater          R03  0.17863661 0.08192437 2.386005 0.9139543
-#> 4     Rater          R04  0.31163995 0.08305055 2.293618 0.9824158
-#> 5 Criterion     Accuracy  0.23250790 0.08234058 2.348482 0.9638320
-#> 6 Criterion      Content -0.38809704 0.08410675 2.777733 0.9536911
-#> 7 Criterion     Language  0.09102646 0.08264095 2.447198 1.0268331
-#> 8 Criterion Organization  0.06456268 0.08148501 2.465699 0.8187822
-
-# 2. GMFRM with criterion-specific discrimination
-fit_gpcm <- fit_mfrm(
-  ratings,
-  person = "Person",
-  facets = c("Rater", "Criterion"),
-  score = "Score",
-  model = "GPCM",
-  step_facet = "Criterion",
-  slope_facet = "Criterion",
-  control = list(quad_points = 21L)
-)
-fit_gpcm$slopes[, c("Facet", "Level", "Estimate", "ModelSE")]
-#>       Facet        Level  Estimate   ModelSE
-#> 1 Criterion     Accuracy 0.9137136 0.1211395
-#> 2 Criterion      Content 0.9226405 0.1286745
-#> 3 Criterion     Language 1.0682775 0.1473626
-#> 4 Criterion Organization 1.1103843 0.1456419
-predict(fit_gpcm, newdata = data.frame(theta = 0, Rater = "R01", Criterion = "Content"))
-#> [1] 2.879796
 ```

@@ -11,7 +11,7 @@ identifies its calibration and incoming ratings by SHA-256."><meta property="og:
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -22,13 +22,27 @@ identifies its calibration and incoming ratings by SHA-256."><meta property="og:
       <ul class="navbar-nav me-auto"><li class="nav-item"><a class="nav-link" href="../articles/get-started.html">Get Started</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
-    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><a class="dropdown-item" href="../articles/index.html">All guides by task</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Foundations &amp; core workflows</h6></li>
+    <li><a class="dropdown-item" href="../articles/r-companion.html">R User's Companion: Pipelines &amp; S3 Methods</a></li>
+    <li><a class="dropdown-item" href="../articles/choosing-an-estimator.html">Choosing an Estimator: JML, MML, and CML</a></li>
+    <li><a class="dropdown-item" href="../articles/fair-average-guide.html">Fair Average Scores &amp; FACETS Table 7</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Applied operations &amp; planning</h6></li>
+    <li><a class="dropdown-item" href="../articles/cut-scores-and-rescoring.html">Cut-Score Accuracy &amp; Second Scoring</a></li>
+    <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
+    <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
+    <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
     <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Advanced simulation, troubleshooting &amp; theory</h6></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-readiness.html">Troubleshooting Readiness &amp; Withheld Inference</a></li>
+    <li><a class="dropdown-item" href="../articles/simulation-and-batch.html">Simulation Studies &amp; Fast C++ Batch Estimation</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
     <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Category Probability Surfaces</a></li>
     <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
@@ -47,7 +61,7 @@ identifies its calibration and incoming ratings by SHA-256."><meta property="og:
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Freeze a calibration and score a new cohort</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/7104f719592d115bc33f86a2175515802ad75ee1/R/calibration-bundle.R" class="external-link"><code>R/calibration-bundle.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/eb98e4e406d7ce978476762d3b8fdd7ed2b22f21/R/calibration-bundle.R" class="external-link"><code>R/calibration-bundle.R</code></a></small>
       <div class="d-none name"><code>mfrm_calibration_bundle.Rd</code></div>
     </div>
 
@@ -180,7 +194,7 @@ or platform differences can change floating-point results slightly.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 3     0       0</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 4     0       0</span>
 <span class="r-in"><span><span class="fu"><a href="render_mfrm_report.html">render_mfrm_report</a></span><span class="op">(</span><span class="va">review</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "# Fixed-calibration scoring report\n\n- 32 of 32 incoming ratings contributed to WLE scoring. SEs condition on calibration `writing-v1`.\n- WLE cuts in logits (use unrounded scores, equality enters the higher category): 0.\n- Omit each level of `Rater` in turn, holding calibration fixed. Counts include only affected people. Review changes and unavailable comparisons before acting.\n\n## Person scores (logits)\n\n| Person | Estimate | SE | Status | Category |\n| --- | --- | --- | --- | --- |\n| P001 | 0.642 | 0.317 | converged | 2 |\n| P002 | 1.562 | 0.380 | converged | 2 |\n\n## Score sensitivity by omitted level\n\n| Facet | Level | Affected | Comparable | Unavailable | MeanAbsChange | MaxAbsChange | Higher | Lower | Changed |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| Rater | R01 | 2 | 2 | 0 | 0.318 | 0.411 | 0 | 0 | 0 |\n| Rater | R02 | 2 | 2 | 0 | 0.193 | 0.339 | 0 | 0 | 0 |\n| Rater | R03 | 2 | 2 | 0 | 0.243 | 0.360 | 0 | 0 | 0 |\n| Rater | R04 | 2 | 2 | 0 | 0.304 | 0.341 | 0 | 0 | 0 |\n\n## Reproducibility manifest\n\n| Field | Value |\n| --- | --- |\n| bundle_version | writing-v1 |\n| bundle_sha256 | fdfcb2a78666118c8f5b333bf96d94d7503514876e75a8111290a87d7a5616c6 |\n| calibration_mfrmr | 0.4.3 |\n| calibration_R | 4.6.2 |\n| model | RSM |\n| estimator | MML |\n| calibration_person_score | EAP |\n| calibration_readiness | ready |\n| optimizer_maxit | 400 |\n| optimizer_reltol | 1e-09 |\n| integration | auto |\n| final_quad_points | 127 |\n| population | estimated |\n| calibration_input_rows | 736 |\n| calibration_retained_rows | 736 |\n| specification_sha256 | ab6eae8e6dbdae917bd1c2e2f17431307c3e49518af4d69bfa3687030dcc1bb4 |\n| actual_control_sha256 | 8e3460dfb17a5e841fd287c2cbaaf5e42a8911a1183c897a9bbfebb0c810dc41 |\n| calibration_input_sha256 | a0475229fa6ee73f0b80c2e015cd530be4190c2f4c89def6dbb622771f407ae4 |\n| calibration_retained_sha256 | 8ec3930843da5922cbd1c62cdb5a665dfd51ba3fc6189c8f20a435aefda19e01 |\n| parameters_sha256 | e6a605e38bf9b5cfda4727c02bf644d683db1b441e5bdb53098c0d283bf15fa5 |\n| scoring_mfrmr | 0.4.3 |\n| scoring_R | 4.6.2 |\n| scoring_method | WLE |\n| scoring_SE | Conditional on fixed calibration |\n| scoring_input_rows | 32 |\n| scoring_retained_rows | 32 |\n| scoring_input_sha256 | d266ed212765a072c54cb3c185e12b9d29417b2e58ad20dd4035549e4d259788 |\n| scoring_retained_sha256 | d37e0c83b85abf4e8da5cece1be38261a268b064fe6e1ea43c424f579715dfce |\n| scores_sha256 | d85db9ba5f473e64a2ac4277e160279fe2415ff60f80c5efd8e172dfc66738dc |\n| decision_sha256 | 23efbeaa5a5ae5ef8fec2ad6d9ab1fc29eaaf8a61c8ef3a5c173fd5d3dad94b3 |"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "# Fixed-calibration scoring report\n\n- 32 of 32 incoming ratings contributed to WLE scoring. SEs condition on calibration `writing-v1`.\n- WLE cuts in logits (use unrounded scores, equality enters the higher category): 0.\n- Omit each level of `Rater` in turn, holding calibration fixed. Counts include only affected people. Review changes and unavailable comparisons before acting.\n\n## Person scores (logits)\n\n| Person | Estimate | SE | Status | Category |\n| --- | --- | --- | --- | --- |\n| P001 | 0.642 | 0.317 | converged | 2 |\n| P002 | 1.562 | 0.380 | converged | 2 |\n\n## Score sensitivity by omitted level\n\n| Facet | Level | Affected | Comparable | Unavailable | MeanAbsChange | MaxAbsChange | Higher | Lower | Changed |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| Rater | R01 | 2 | 2 | 0 | 0.318 | 0.411 | 0 | 0 | 0 |\n| Rater | R02 | 2 | 2 | 0 | 0.193 | 0.339 | 0 | 0 | 0 |\n| Rater | R03 | 2 | 2 | 0 | 0.243 | 0.360 | 0 | 0 | 0 |\n| Rater | R04 | 2 | 2 | 0 | 0.304 | 0.341 | 0 | 0 | 0 |\n\n## Reproducibility manifest\n\n| Field | Value |\n| --- | --- |\n| bundle_version | writing-v1 |\n| bundle_sha256 | a0b0a745838eee5b1c65440430f65dcd7df0c4e244999d730dd28a1222996c64 |\n| calibration_mfrmr | 0.4.4 |\n| calibration_R | 4.6.2 |\n| model | RSM |\n| estimator | MML |\n| calibration_person_score | EAP |\n| calibration_readiness | ready |\n| optimizer_maxit | 400 |\n| optimizer_reltol | 1e-09 |\n| integration | auto |\n| final_quad_points | 127 |\n| population | estimated |\n| calibration_input_rows | 736 |\n| calibration_retained_rows | 736 |\n| specification_sha256 | ab6eae8e6dbdae917bd1c2e2f17431307c3e49518af4d69bfa3687030dcc1bb4 |\n| actual_control_sha256 | 8e3460dfb17a5e841fd287c2cbaaf5e42a8911a1183c897a9bbfebb0c810dc41 |\n| calibration_input_sha256 | a0475229fa6ee73f0b80c2e015cd530be4190c2f4c89def6dbb622771f407ae4 |\n| calibration_retained_sha256 | 8ec3930843da5922cbd1c62cdb5a665dfd51ba3fc6189c8f20a435aefda19e01 |\n| parameters_sha256 | e6a605e38bf9b5cfda4727c02bf644d683db1b441e5bdb53098c0d283bf15fa5 |\n| scoring_mfrmr | 0.4.4 |\n| scoring_R | 4.6.2 |\n| scoring_method | WLE |\n| scoring_SE | Conditional on fixed calibration |\n| scoring_input_rows | 32 |\n| scoring_retained_rows | 32 |\n| scoring_input_sha256 | d266ed212765a072c54cb3c185e12b9d29417b2e58ad20dd4035549e4d259788 |\n| scoring_retained_sha256 | d37e0c83b85abf4e8da5cece1be38261a268b064fe6e1ea43c424f579715dfce |\n| scores_sha256 | d85db9ba5f473e64a2ac4277e160279fe2415ff60f80c5efd8e172dfc66738dc |\n| decision_sha256 | 23efbeaa5a5ae5ef8fec2ad6d9ab1fc29eaaf8a61c8ef3a5c173fd5d3dad94b3 |"</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/unlink.html" class="external-link">unlink</a></span><span class="op">(</span><span class="va">path</span><span class="op">)</span></span></span>
 </code></pre></div>
     </div>

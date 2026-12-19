@@ -121,20 +121,23 @@ Multiplicative scale identification under `MML` is controlled by
 | `"fixed_standard_normal"` | Reference family (`slope_reference`) has $`\prod_\ell a_{f,\ell} = 1`$; non-reference family carries overall level when $`|\mathcal{S}| \ge 2`$ | Fixed $`\theta_n \sim N(0, 1)`$ | Nested likelihood-ratio comparison against `population_sd = 1` `RSM`/`PCM`, or two-family `GMFRM` |
 | `"unconstrained_slopes"` | All $`a_{f,\ell} > 0`$ free | Fixed `population_sd = 1` (with `noncenter_facet`) or external unit anchors | Standard item-only `2PL` / `GPCM` calibration |
 
+The logistic metric in
 [`fit_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md)
-estimates on the logistic metric ($`D = 1`$).
-`convert_mfrm_metric(fit, constant = 1.7, preserve = "ability" | "slopes")`
-rewrites a fitted calibration onto the normal-ogive metric ($`D = 1.7`$)
-used by Uto and Ueno (2020) as an exact reparameterization—leaving the
-log-likelihood, fitted category probabilities, fit statistics, and
-`FairM` unchanged.
+matches equation (9) of Uto and Ueno (2020) as printed ($`D = 1`$).
+Their Appendix Stan code uses $`D = 1.7`$. The [worked example with
+rater-specific
+steps](https://ryuya-dot-com.github.io/mfrmr/articles/gmfrm-practice.html#uto-ueno)
+uses `convert_mfrm_metric(fit, constant = 1.7, preserve = "ability")` to
+align the two scales. Conversion preserves the log likelihood and
+category probabilities. MML and Bayesian estimation may still give
+different results.
 
 ### Dependence, drift, and joint-interaction extensions
 
 | Specification | Predictor extension | Estimation route and structural requirement |
 |----|----|----|
 | Joint facet interaction (`formula = ~ Rater + Criterion + Rater:Group`) | Adds zero-margin cell offsets $`\eta_{ig}`$ ($`\sum_i \eta_{ig} = \sum_g \eta_{ig} = 0`$) | Estimated inside [`fit_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md); cells with `ObsCount == 0` leave full `CML` interactions unidentified |
-| Hierarchical random testlets ([`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)) | 1-stage $`\theta_n + u_{nb}`$ or 2-stage $`\theta_n + u_{nb_1} + v_{nb_1 b_2}`$ nested normal block effects | Dimension-reduced `MML` (Wang & Wilson, 2005; Cai, 2010; Cai, Yang, & du Toit, 2011) for `RSM`/`PCM`; requires multiple observed blocks per examinee to separate person variance from block variance |
+| Hierarchical random testlets ([`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)) | 1-stage $`\theta_n + u_{nb}`$ or 2-stage $`\theta_n + u_{nb_1} + v_{nb_1 b_2}`$ nested normal block effects | Dimension-reduced `MML` (Wang & Wilson, 2005; Cai, 2010; Cai, Yang, & Hansen, 2011) for `RSM`/`PCM`; requires multiple observed blocks per examinee to separate person variance from block variance |
 | Dynamic rater drift ([`fit_mfrm_drift()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_drift.md)) | Wave-indexed severity $`\beta_{i,t} = \beta_{i,t-1} + \varepsilon_{i,t}`$, $`\varepsilon_{i,t} \sim N(0, \sigma_{\text{drift}, i}^2)`$ | Quadrature + Louis information + Laplace empirical Bayes (Uto, 2023; Kass & Steffey, 1989), reporting both `ConditionalSE` and hyperparameter-propagated `TotalSE` |
 
 ### Nested comparison, PCM threshold crossover, and normal-metric conversion
@@ -669,9 +672,9 @@ observation weights are supplied, `readiness$ready` is `FALSE` (or
 - Cai, L. (2010). A two-tier full-information item factor analysis model
   with applications. *Psychometrika*, 75(4), 581–612.
   <doi:10.1007/s11336-010-9178-0>
-- Cai, L., Yang, J. S., & du Toit, S. H. C. (2011). *IRTPRO: Flexible,
-  multidimensional, multiple categorical IRT modeling*. Scientific
-  Software International.
+- Cai, L., Yang, J. S., & Hansen, M. (2011). Generalized
+  full-information item bifactor analysis. *Psychological Methods*,
+  16(3), 221–248. <doi:10.1037/a0023350>
 - Firth, D. (1993). Bias reduction of maximum likelihood estimates.
   *Biometrika*, 80(1), 27–38. <doi:10.1093/biomet/80.1.27>
 - Kass, R. E., & Steffey, D. (1989). Approximate Bayesian inference in

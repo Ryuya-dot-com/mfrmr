@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -18,13 +18,27 @@
       <ul class="navbar-nav me-auto"><li class="nav-item"><a class="nav-link" href="articles/get-started.html">Get Started</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
-    <li><a class="dropdown-item" href="articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
-    <li><a class="dropdown-item" href="articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><a class="dropdown-item" href="articles/index.html">All guides by task</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Foundations &amp; core workflows</h6></li>
+    <li><a class="dropdown-item" href="articles/r-companion.html">R User's Companion: Pipelines &amp; S3 Methods</a></li>
+    <li><a class="dropdown-item" href="articles/choosing-an-estimator.html">Choosing an Estimator: JML, MML, and CML</a></li>
+    <li><a class="dropdown-item" href="articles/fair-average-guide.html">Fair Average Scores &amp; FACETS Table 7</a></li>
     <li><a class="dropdown-item" href="articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Applied operations &amp; planning</h6></li>
+    <li><a class="dropdown-item" href="articles/cut-scores-and-rescoring.html">Cut-Score Accuracy &amp; Second Scoring</a></li>
+    <li><a class="dropdown-item" href="articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
+    <li><a class="dropdown-item" href="articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
+    <li><a class="dropdown-item" href="articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
     <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Advanced simulation, troubleshooting &amp; theory</h6></li>
+    <li><a class="dropdown-item" href="articles/troubleshooting-readiness.html">Troubleshooting Readiness &amp; Withheld Inference</a></li>
+    <li><a class="dropdown-item" href="articles/simulation-and-batch.html">Simulation Studies &amp; Fast C++ Batch Estimation</a></li>
     <li><a class="dropdown-item" href="articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
     <li><a class="dropdown-item" href="articles/probability-surfaces.html">Category Probability Surfaces</a></li>
     <li><a class="dropdown-item" href="articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
@@ -43,40 +57,95 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="logo.png" class="logo" alt=""><h1>mfrmr roadmap</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/7104f719592d115bc33f86a2175515802ad75ee1/ROADMAP.md" class="external-link"><code>ROADMAP.md</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/eb98e4e406d7ce978476762d3b8fdd7ed2b22f21/ROADMAP.md" class="external-link"><code>ROADMAP.md</code></a></small>
     </div>
 
 <div id="mfrmr-roadmap" class="section level1">
 
 <div class="section level2">
+<h2 id="from-044-to-the-stable-050-release">From 0.4.4 to the stable 0.5.0 release<a class="anchor" aria-label="anchor" href="#from-044-to-the-stable-050-release"></a></h2>
+<p>We plan to distribute the remaining 0.4.x releases through GitHub and R-universe. Version 0.5.0 is the next planned stable release on CRAN. The features below are development plans. The examples for 0.4.4 use the current interface.</p>
+<div class="section level3">
+<h3 id="id_045--how-do-raters-use-the-categories-for-different-criteria">0.4.5 · How do raters use the categories for different criteria?<a class="anchor" aria-label="anchor" href="#id_045--how-do-raters-use-the-categories-for-different-criteria"></a></h3>
+<p>In 0.4.4, <code>step_facet</code> selects shared steps or one facet, such as <code>"Rater"</code> or <code>"Criterion"</code>. We plan to keep that interface and add two ways to describe category transitions. The proposed formulas go in <code>spec$step_formula</code>.</p>
+<table class="table"><colgroup><col width="50%"><col width="50%"></colgroup><thead><tr><th>Proposed formula</th>
+<th>What the model can represent</th>
+</tr></thead><tbody><tr><td><code>~ Rater + Criterion</code></td>
+<td>A rater’s tendency to use middle categories carries across criteria. Each criterion also has its own step pattern.</td>
+</tr><tr><td><code>~ Rater:Criterion</code></td>
+<td>Each observed rater–criterion pair has its own step pattern. A rater may avoid middle categories for content alone.</td>
+</tr></tbody></table><p>The additive model counts the common steps once. With a connected assignment, it may predict steps for a pair that has never been observed. The pair-specific model cannot estimate that pair’s steps from other pairs. Both formulas describe steps. Rater severity, criterion difficulty, and discrimination retain their own specifications.</p>
+</div>
+<div class="section level3">
+<h3 id="later-04x-releases--from-individual-ratings-to-shared-assessments">Later 0.4.x releases · From individual ratings to shared assessments<a class="anchor" aria-label="anchor" href="#later-04x-releases--from-individual-ratings-to-shared-assessments"></a></h3>
+<ul><li>
+<strong>Group assessment.</strong> Implement the MFRM-GA of <a href="https://doi.org/10.1111/jedm.12375" class="external-link">Jin and Eckes (2024)</a> to account for dependence between examinees who interact in the same group. Compare an individual score across different group assignments.</li>
+<li>
+<strong>Latent regression.</strong> Extend inference for the existing <code>population_formula</code> model. Report uncertainty for regression coefficients and adjusted group differences when the rating design identifies them.</li>
+<li>
+<strong>Testlets and random facets.</strong> Combine dependence among ratings of a single performance with random effects shared across examinees, such as a rater who judges many performances. Distinguish predictions for a known rater from predictions for a new one.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="id_050--stable-interfaces-and-reproducible-analyses">0.5.0 · Stable interfaces and reproducible analyses<a class="anchor" aria-label="anchor" href="#id_050--stable-interfaces-and-reproducible-analyses"></a></h3>
+<p>The stable release will consolidate these extensions across fitting, prediction, uncertainty estimates, and reporting. We plan to provide a migration guide for 0.3.2 analyses, including changes to population defaults and anchors, and examples of how to reproduce earlier results. The documentation will identify which combinations of models and estimators have been validated and when an interval cannot be reported.</p>
+</div>
+</div>
+<div class="section level2">
+<h2 id="id_044-in-development">0.4.4 in development<a class="anchor" aria-label="anchor" href="#id_044-in-development"></a></h2>
+<div class="section level3">
+<h3 id="which-raters-entered-the-group-comparison">Which raters entered the group comparison?<a class="anchor" aria-label="anchor" href="#which-raters-entered-the-group-comparison"></a></h3>
+<p>Differential facet functioning (DFF) asks whether the same rater scores one group more strictly than another. A contrast between two raters answers a different question.</p>
+<p>In 0.4.3, <a href="https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.html">direct screening</a> requires ten ratings per group by default. The <a href="https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_diagnose.html">workflow</a> uses two. Two people scored on four criteria contribute eight ratings. That rater can therefore enter one analysis and be excluded from the other. Changing the set of tests can change the Holm-adjusted p-values for other raters.</p>
+<p>The <a href="https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-workflow.html#which-raters-entered-the-group-comparison">worked example</a> uses <code>dff_min_obs</code> to match the thresholds. It shows which raters enter the adjustment, how to report the contrast and its uncertainty, and why a test can be unavailable even after both groups meet the threshold.</p>
+</div>
+<div class="section level3">
+<h3 id="how-can-i-check-every-rater-in-a-large-panel">How can I check every rater in a large panel?<a class="anchor" aria-label="anchor" href="#how-can-i-check-every-rater-in-a-large-panel"></a></h3>
+<p><strong>Available in the development build.</strong> For a two-group <a href="https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.html">DFF analysis</a>, use <code>summary(dff)$support</code> to review all raters, including those who did not meet the rating minimum. The <a href="https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.html">support plot</a> shows the first 25 levels in saved order by default. The contrast plot ranks up to 25 eligible levels by absolute contrast. These views can show different raters. To inspect a subset, pass rater labels to <code>level</code>.</p>
+<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">raters</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/unique.html" class="external-link">unique</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">dff</span><span class="op">)</span><span class="op">$</span><span class="va">support</span><span class="op">$</span><span class="va">Level</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">dff</span>, type <span class="op">=</span> <span class="st">"support"</span>, top_n <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">raters</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<p><strong>Large panels.</strong> Use <code>plot(dff, type = "support", per_page = 10)</code> to keep both groups together for every rater. Return advances to the next page on an interactive graphics device. Scripts and PDF devices run without prompts. Set <code>page = 2</code> to retrieve the second page on its own. The <a href="https://ryuya-dot-com.github.io/mfrmr/reference/plot.tidymfrm.html">workflow</a> supports the same options. Pages share a viridis scale for counts. Contrast plots preserve the original adjustment family, and precision plots repeat variance components alongside successive sets of locations.</p>
+</div>
+<div class="section level3">
+<h3 id="which-parts-of-the-assessment-will-change">Which parts of the assessment will change?<a class="anchor" aria-label="anchor" href="#which-parts-of-the-assessment-will-change"></a></h3>
+<p>The development version of <a href="https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.html">G-study planning</a> allows a fixed rubric or a common set of tasks while sampling new raters. It requires complete crossed data and at least one random facet. The <a href="https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_d_study.html">D-study</a> retains fixed levels and counts their contribution to workload. This choice concerns observed scores. Estimating crossed random rater effects in the response model requires separate validation, including predictions for raters held out of calibration.</p>
+<p><a href="https://ryuya-dot-com.github.io/mfrmr/reference/plot.tidymfrm.html">Facet precision plots</a> show the G-study components alongside individual facet locations. The corresponding <a href="https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.html">testlet plot</a> distinguishes nested block variance from between-person variance on the latent scale. <a href="https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_testlet_design.html">Check replication</a> before interpreting the hierarchy. A rater block can span several tasks within a person. Nesting the rater under the task changes which ratings share an effect.</p>
+</div>
+<div class="section level3">
+<h3 id="how-sensitive-are-the-conclusions-to-shared-impressions">How sensitive are the conclusions to shared impressions?<a class="anchor" aria-label="anchor" href="#how-sensitive-are-the-conclusions-to-shared-impressions"></a></h3>
+<p>A worked example pairs <a href="https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.html">residual diagnostics</a> on multiply scored performances with a <a href="https://ryuya-dot-com.github.io/mfrmr/reference/compare_mfrm.html">comparison of ordinary and testlet models</a>. It shows changes in rater contrasts and individual decisions separately. Correlated residuals alone cannot identify the psychological cause.</p>
+<p><strong>Research in progress.</strong> We are investigating DFF tests that account for dependence among scores given by the same rater on one performance. The current DFF interface compares two groups. Testlet-adjusted tests and joint tests for three or more groups remain experimental. We plan to check parameter recovery, false positives, power and interval coverage under different assignments before recommending a method. Comparisons with TAM, immer, eRm and ACER ConQuest are part of validation. Users can run the package without installing those programs.</p>
+</div>
+</div>
+<div class="section level2">
 <h2 id="version-043">Version 0.4.3<a class="anchor" aria-label="anchor" href="#version-043"></a></h2>
 <div class="section level3">
 <h3 id="what-can-the-assignment-tell-us">What can the assignment tell us?<a class="anchor" aria-label="anchor" href="#what-can-the-assignment-tell-us"></a></h3>
 <p><strong>Check each contrast separately.</strong> Two panels can share every essay and still have no identifiable difference. The same data can support comparisons within each panel. Run <code>example(mfrm_contrasts)</code> for a worked example.</p>
-<p>Inspect <a href="man/check_mfrm_connectivity.Rd">observed assignments</a> before fitting a model. Compare shared persons with shared scripts or recordings. Check which criteria the raters share.</p>
+<p>Inspect <a href="https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.html">observed assignments</a> before fitting a model. Compare shared persons with shared scripts or recordings. Check which criteria the raters share.</p>
 <p>Use <code>design_rank = TRUE</code> to check the additive RSM or PCM location design without retaining a graph. The check accounts for known person abilities, fixed facet levels and group means. Fixing one criterion per panel can resolve a rank deficit that remains when both fixed criteria belong to the same panel. The observed assignments stay the same.</p>
-<p>After fitting, inspect <a href="man/mfrm_contrasts.Rd">signed contrasts</a>. In eligible ordinary JML fits, <code>NonuniqueValue</code> shows one solution when different values give the same predictions. The printed warning explains why its sign and size cannot be interpreted. Only <code>print(x, details = TRUE)</code> prints this value in the console summary. The estimate, interval and tolerance decision remain withheld for that contrast.</p>
+<p>After fitting, inspect <a href="https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.html">signed contrasts</a>. In eligible ordinary JML fits, <code>NonuniqueValue</code> shows one solution when different values give the same predictions. The printed warning explains why its sign and size cannot be interpreted. Only <code>print(x, details = TRUE)</code> prints this value in the console summary. The estimate, interval and tolerance decision remain withheld for that contrast.</p>
 <p>For a connected additive rating scale model, full CML can now report within-panel contrasts when the panel difference remains unidentified. This requires a finite conditional solution and verified covariance including the common step parameters. Check each row’s status before using an interval. A wide interval can still leave the decision on hold.</p>
 <p>Read <code>Decision</code> alongside <code>Interpretation</code> and <code>NextCheck</code>. For a hold, the display distinguishes a missing estimate from a usable interval that includes a tolerance limit. A fixed difference is labelled separately.</p>
 </div>
 <div class="section level3">
-<h3 id="next-checks">Next checks<a class="anchor" aria-label="anchor" href="#next-checks"></a></h3>
+<h3 id="follow-up-on-panel-contrasts">Follow-up on panel contrasts<a class="anchor" aria-label="anchor" href="#follow-up-on-panel-contrasts"></a></h3>
 <ol style="list-style-type: decimal"><li>Evaluate interval performance across assignments. Keep conditional likelihood boundaries separate from cases with an unidentified origin.</li>
-<li>Verify the release archive, examples and downstream workflows. Check that they preserve the distinction between an unavailable interval and an inconclusive comparison.</li>
+<li>Check whether readers can explain why a panel difference is unidentified and why a within-panel interval can still leave a decision open. Use their answers to refine examples and reports.</li>
 </ol></div>
 </div>
 <div class="section level2">
 <h2 id="version-042">Version 0.4.2<a class="anchor" aria-label="anchor" href="#version-042"></a></h2>
-<p>Review missing scores and unfilled assignments by facet level with <a href="man/describe_mfrm_data.Rd">the data summary</a>. Inspect score spread and residual patterns within each rater and criterion in <a href="man/diagnose_mfrm.Rd">the diagnostic summary</a>. These checks describe the available data. They cannot identify why ratings are missing or how many distinct abilities the rubric measures.</p>
-<p>For additive MML RSM and PCM fits, compare the first residual eigenvalue with simulated refits on the retained rows using <code><a href="reference/diagnose_mfrm.html">diagnose_mfrm()</a></code>. Compare same-rater and different-rater residual correlations on the same performances with the same refits. Review the contributions and shared ratings before interpreting a contrast. For a shared impression across criteria, use <a href="man/compare_mfrm.Rd">the model comparison</a> to examine how accounting for this dependence changes person scores and rater contrasts on the same performances. Use <a href="man/classification_table.Rd">paired classification probabilities</a> to estimate the benefits and risks of assigning an additional judge at a given initial score under conditional independence.</p>
-<p>Multidimensional GMFRM and joint response and missingness models for nonignorable missing data are planned for research from 0.5.0 onward.</p>
+<p>Review missing scores and unfilled assignments by facet level with <a href="https://ryuya-dot-com.github.io/mfrmr/reference/describe_mfrm_data.html">the data summary</a>. Inspect score spread and residual patterns within each rater and criterion in <a href="https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.html">the diagnostic summary</a>. These checks describe the available data. They cannot identify why ratings are missing or how many distinct abilities the rubric measures.</p>
+<p>For additive MML RSM and PCM fits, compare the first residual eigenvalue with simulated refits on the retained rows using <code><a href="reference/diagnose_mfrm.html">diagnose_mfrm()</a></code>. Compare same-rater and different-rater residual correlations on the same performances with the same refits. Review the contributions and shared ratings before interpreting a contrast. For a shared impression across criteria, use <a href="https://ryuya-dot-com.github.io/mfrmr/reference/compare_mfrm.html">the model comparison</a> to examine how accounting for this dependence changes person scores and rater contrasts on the same performances. Use <a href="https://ryuya-dot-com.github.io/mfrmr/reference/classification_table.html">paired classification probabilities</a> to estimate the benefits and risks of assigning an additional judge at a given initial score under conditional independence.</p>
+<p>Multidimensional GMFRM and joint response and missingness models for nonignorable missing data are planned for research after 0.5.0.</p>
 </div>
 <div class="section level2">
 <h2 id="version-041">Version 0.4.1<a class="anchor" aria-label="anchor" href="#version-041"></a></h2>
-<p>For an ordinary JML rating scale or partial credit model, <code><a href="reference/mfrm_contrasts.html">mfrm_contrasts()</a></code> reports a specified difference between raters or panels, its standard error and the performances the raters scored in common. When the ratings leave the difference unidentified or allow it to grow indefinitely, the result includes the reason for withholding it. <a href="NEWS.html">Release notes</a> · <a href="man/mfrm_contrasts.Rd">Facet contrasts</a></p>
-<p>For planning with calibrated panels, <code><a href="reference/mfrm_plan_comparison.html">mfrm_plan_comparison()</a></code> places observed-score D-Study coefficients (<code>G</code>, <code>Phi</code>, and <code>SEM</code>) beside latent-scale test information, conditional standard error at a cut score, and expected rubric scores on the same named assignments, and <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> generates model-based responses on supplied designs. For operational scoring across waves, <code><a href="reference/mfrm_calibration_bundle.html">mfrm_calibration_bundle()</a></code> and <code><a href="reference/mfrm_calibration_bundle.html">score_mfrm_bundle()</a></code> freeze a versioned calibration and record input and output fingerprints in reports. <code><a href="reference/mfrmr_output_guide.html">mfrmr_output_guide()</a></code> and <code><a href="reference/export_facets_tables.html">export_facets_tables()</a></code> map and export FACETS Tables 7, 13, and 14. <a href="man/mfrm_plan_comparison.Rd">Plan comparison</a> · <a href="man/mfrm_calibration_bundle.Rd">Fixed-calibration scoring</a></p>
+<p>For an ordinary JML rating scale or partial credit model, <code><a href="reference/mfrm_contrasts.html">mfrm_contrasts()</a></code> reports a specified difference between raters or panels, its standard error and the performances the raters scored in common. When the ratings leave the difference unidentified or allow it to grow indefinitely, the result includes the reason for withholding it. <a href="https://ryuya-dot-com.github.io/mfrmr/news/index.html">Release notes</a> · <a href="https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.html">Facet contrasts</a></p>
+<p>For planning with calibrated panels, <code><a href="reference/mfrm_plan_comparison.html">mfrm_plan_comparison()</a></code> places observed-score D-Study coefficients (<code>G</code>, <code>Phi</code>, and <code>SEM</code>) beside latent-scale test information, conditional standard error at a cut score, and expected rubric scores on the same named assignments, and <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> generates model-based responses on supplied designs. For operational scoring across waves, <code><a href="reference/mfrm_calibration_bundle.html">mfrm_calibration_bundle()</a></code> and <code><a href="reference/mfrm_calibration_bundle.html">score_mfrm_bundle()</a></code> freeze a versioned calibration and record input and output fingerprints in reports. <code><a href="reference/mfrmr_output_guide.html">mfrmr_output_guide()</a></code> and <code><a href="reference/export_facets_tables.html">export_facets_tables()</a></code> map and export FACETS Tables 7, 13, and 14. <a href="https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_plan_comparison.html">Plan comparison</a> · <a href="https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.html">Fixed-calibration scoring</a></p>
 <p>When several criterion marks share an essay, rating occasion, or nested performance hierarchy, <code><a href="reference/fit_mfrm_testlet.html">fit_mfrm_testlet()</a></code> and <code><a href="reference/fit_mfrm_testlet.html">mfrm_testlet_batch_fit()</a></code> estimate 1-stage (<code>Person -&gt; Block</code>, such as within-performance rater halo or essay dependence) and 2-stage hierarchical (<code>Person -&gt; Block1 -&gt; Block2</code>, such as <code>Person -&gt; Task -&gt; Rater</code>) random-testlet <code>RSM</code> and <code>PCM</code> models by dimension-reduced marginal maximum likelihood. They report observed-information and person-clustered sandwich covariances, signed facet contrasts via <code><a href="reference/mfrm_contrasts.html">mfrm_contrasts()</a></code>, testlet-marginalized <code>FairM</code> intervals, examinee posterior intervals, and held-out block log-predictive scores via <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code>.</p>
-<p>Separating examinee ability from block variation requires repeated blocks per person and repeated ratings within blocks. If each person provides only one essay, the data cannot separate stable ability from the effect of that essay. An additive model can still adjust scores for the observed fixed facets. The simulation compares both models on the same ratings for coverage of new examinees’ scores, estimation of rater severity and prediction of a further judge or task. <a href="man/fit_mfrm_testlet.Rd">Hierarchical testlet calibration</a> · <a href="inst/validation/testlet-rsm/hierarchical/README.html">Hierarchical RSM and PCM study</a> · <a href="inst/validation/testlet-rsm/essay-study/README.html">Essay prediction study</a></p>
+<p>Separating examinee ability from block variation requires repeated blocks per person and repeated ratings within blocks. If each person provides only one essay, the data cannot separate stable ability from the effect of that essay. An additive model can still adjust scores for the observed fixed facets. The simulation compares both models on the same ratings for coverage of new examinees’ scores, estimation of rater severity and prediction of a further judge or task. <a href="https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.html">Hierarchical testlet calibration</a> · <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/main/inst/validation/testlet-rsm/hierarchical/README.md" class="external-link">Hierarchical RSM and PCM study</a> · <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/main/inst/validation/testlet-rsm/essay-study/README.md" class="external-link">Essay prediction study</a></p>
 </div>
 <div class="section level2">
 <h2 id="version-040">Version 0.4.0<a class="anchor" aria-label="anchor" href="#version-040"></a></h2>
@@ -86,23 +155,25 @@
 <li>An anchored element or group mean sets the origin of its facet.</li>
 <li>In GMFRM, anchors, the person distribution or slope constraints identify the scale. Linking carries the baseline slope and rubric settings to the next wave. A convergence or readiness flag describes the fitted solution. Different starting slopes can lead to distinct local maxima on the same ratings.</li>
 <li>Model comparisons check that likelihoods are comparable. For MML, BIC counts independent people. Batch fits and reports trace the ratings used back to input rows.</li>
-</ul><p>The release notes explain which analyses to refit and how to recover the earlier population and centering assumptions. The six-slope-family MML example in the calibration help uses a linked design with two levels per facet and five categories. <a href="NEWS.html">Release notes</a> · <a href="man/fit_mfrm.Rd">Calibration help</a></p>
-<p>In 0.4.0, <code><a href="reference/fit_mfrm.html">fit_mfrm()</a></code> also accepts a named facet formula. For example, <code>~ Rater + Task + Rater:Group</code> estimates rater-specific group differences with the overall group effect fixed at zero. <a href="vignettes/mfrmr-workflow.Rmd">Worked guide</a></p>
+</ul><p>The release notes explain which analyses to refit and how to recover the earlier population and centering assumptions. The calibration help explains how to assign slope families to selected facets and how to interpret their scale. <a href="https://ryuya-dot-com.github.io/mfrmr/news/index.html">Release notes</a> · <a href="https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.html">Calibration help</a></p>
+<p>In 0.4.0, <code><a href="reference/fit_mfrm.html">fit_mfrm()</a></code> also accepts a named facet formula. For example, <code>~ Rater + Task + Rater:Group</code> estimates rater-specific group differences with the overall group effect fixed at zero. <a href="https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-workflow.html">Worked guide</a></p>
 <p><strong>Interpreting rater differences.</strong> When one rater scores several criteria on the same performance, even person-clustered intervals can be too narrow. Short panels can inflate ordinary JML rater contrasts. Compare flagged elements with the original ratings and the scoring assignment. <a href="https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html">Assessment guide</a></p>
 </div>
 <div class="section level2">
-<h2 id="after-041">After 0.4.1<a class="anchor" aria-label="anchor" href="#after-041"></a></h2>
+<h2 id="longer-term-research-on-ratings-and-speaking-tasks">Longer-term research on ratings and speaking tasks<a class="anchor" aria-label="anchor" href="#longer-term-research-on-ratings-and-speaking-tasks"></a></h2>
 <ol style="list-style-type: decimal"><li>
 <strong>Distinguish rater discrimination from local variance in GMFRM.</strong> Determine whether slope estimates and within-performance testlet variance can be separated under realistic rater assignments before offering slope-based comparisons under local dependence.</li>
 <li>
 <strong>Paired speaking and interactional competence.</strong> For the same number of ratings, which tells us more about a learner’s performance with a new partner: a second judge scoring the same conversation, or a second conversation with another partner? This question can be studied with unit slopes. If the intended score describes the pair, their jointly achieved performance matters in its own right. Unlike <code><a href="reference/fit_mfrm_testlet.html">fit_mfrm_testlet()</a></code>, which integrates blocks within each person independently, modelling a session effect shared by both speakers requires linking different examinees’ scores.</li>
 </ol><div class="section level3">
-<h3 id="research-planned-for-050-or-later">Research planned for 0.5.0 or later<a class="anchor" aria-label="anchor" href="#research-planned-for-050-or-later"></a></h3>
+<h3 id="research-planned-after-050">Research planned after 0.5.0<a class="anchor" aria-label="anchor" href="#research-planned-after-050"></a></h3>
 <ul><li>
 <strong>Multidimensional GMFRM.</strong> Start with two prespecified domains and ask whether their scores add information beyond the total and whether they can be distinguished for a person rated by the same panel. <a href="https://doi.org/10.3102/1076998607302636" class="external-link">Haberman, 2008</a>
 </li>
 <li>
 <strong>Joint modeling of responses and nonignorable missingness (MNAR).</strong> Separate unassigned cells from planned ratings that are missing. Evaluate which assumptions identify the response and missingness processes and how sensitive estimates and intervals are to those assumptions.</li>
+<li>
+<strong>Ordered rating scales.</strong> We will investigate cumulative and sequential logits as alternatives to adjacent-category models. Does the rubric ask whether a performance reaches a given score, or whether it passes the next stage after reaching the previous one? For each candidate we will check category probabilities, agreement in the binary case, recovery of known parameters and interval coverage when upper scores are rare. These are research questions for measurement models. The existing logistic DFF screen compares groups on a fitted assessment.</li>
 </ul></div>
 <div class="section level3">
 <h3 id="other-planned-work-on-model-choice-new-rater-uncertainty-and-field-applications">Other planned work on model choice, new-rater uncertainty and field applications<a class="anchor" aria-label="anchor" href="#other-planned-work-on-model-choice-new-rater-uncertainty-and-field-applications"></a></h3>

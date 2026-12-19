@@ -28,7 +28,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -41,13 +41,27 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-guides">
-<li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
-    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+<li><a class="dropdown-item" href="../articles/index.html">All guides by task</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Foundations &amp; core workflows</h6></li>
+    <li><a class="dropdown-item" href="../articles/r-companion.html">R User's Companion: Pipelines &amp; S3 Methods</a></li>
+    <li><a class="dropdown-item" href="../articles/choosing-an-estimator.html">Choosing an Estimator: JML, MML, and CML</a></li>
+    <li><a class="dropdown-item" href="../articles/fair-average-guide.html">Fair Average Scores &amp; FACETS Table 7</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Applied operations &amp; planning</h6></li>
+    <li><a class="dropdown-item" href="../articles/cut-scores-and-rescoring.html">Cut-Score Accuracy &amp; Second Scoring</a></li>
+    <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
+    <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
+    <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
     <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Advanced simulation, troubleshooting &amp; theory</h6></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-readiness.html">Troubleshooting Readiness &amp; Withheld Inference</a></li>
+    <li><a class="dropdown-item" href="../articles/simulation-and-batch.html">Simulation Studies &amp; Fast C++ Batch Estimation</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
     <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Category Probability Surfaces</a></li>
     <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
@@ -248,7 +262,8 @@ Recompute local tables from a compatible saved fit to obtain the new columns.</p
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">bias</span> <span class="op">&lt;-</span> <span class="fu">estimate_bias</span><span class="op">(</span><span class="va">fit</span>, interaction_facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, df_method <span class="op">=</span> <span class="st">"facets"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">bias</span><span class="op">$</span><span class="va">table</span>, <span class="va">LevelA</span> <span class="op">==</span> <span class="st">"R04"</span> <span class="op">&amp;</span> <span class="va">LevelB</span> <span class="op">==</span> <span class="st">"Accuracy"</span>,</span></span>
-<span class="r-in"><span>       select <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">ObsExpAvg</span>, <span class="va">BiasSize</span>, <span class="va">PositiveDirection</span>, <span class="va">Lower95</span>, <span class="va">Upper95</span>, <span class="va">df</span>, <span class="va">pValue</span>, <span class="va">NTested</span>, <span class="va">pAdj</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span>       select <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">ObsExpAvg</span>, <span class="va">BiasSize</span>, <span class="va">PositiveDirection</span>, <span class="va">Lower95</span>, <span class="va">Upper95</span>,</span></span>
+<span class="r-in"><span>                  <span class="va">df</span>, <span class="va">pValue</span>, <span class="va">NTested</span>, <span class="va">pAdj</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     ObsExpAvg BiasSize      PositiveDirection   Lower95  Upper95 df      pValue</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 13 -0.4689232 1.102137 Lower expected ratings 0.4133376 1.790936 23 0.003055538</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>    NTested       pAdj</span>

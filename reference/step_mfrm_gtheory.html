@@ -11,7 +11,7 @@ and evaluates candidate D-Study designs against target_g and target_phi."><meta 
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -22,13 +22,27 @@ and evaluates candidate D-Study designs against target_g and target_phi."><meta 
       <ul class="navbar-nav me-auto"><li class="nav-item"><a class="nav-link" href="../articles/get-started.html">Get Started</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
-    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><a class="dropdown-item" href="../articles/index.html">All guides by task</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Foundations &amp; core workflows</h6></li>
+    <li><a class="dropdown-item" href="../articles/r-companion.html">R User's Companion: Pipelines &amp; S3 Methods</a></li>
+    <li><a class="dropdown-item" href="../articles/choosing-an-estimator.html">Choosing an Estimator: JML, MML, and CML</a></li>
+    <li><a class="dropdown-item" href="../articles/fair-average-guide.html">Fair Average Scores &amp; FACETS Table 7</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Applied operations &amp; planning</h6></li>
+    <li><a class="dropdown-item" href="../articles/cut-scores-and-rescoring.html">Cut-Score Accuracy &amp; Second Scoring</a></li>
+    <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
+    <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
+    <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
     <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Advanced simulation, troubleshooting &amp; theory</h6></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-readiness.html">Troubleshooting Readiness &amp; Withheld Inference</a></li>
+    <li><a class="dropdown-item" href="../articles/simulation-and-batch.html">Simulation Studies &amp; Fast C++ Batch Estimation</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
     <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Category Probability Surfaces</a></li>
     <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
@@ -47,7 +61,7 @@ and evaluates candidate D-Study designs against target_g and target_phi."><meta 
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Step 2: Run Generalizability (G-Study) and Decision (D-Study) Planning</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/7104f719592d115bc33f86a2175515802ad75ee1/R/workflow.R" class="external-link"><code>R/workflow.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/eb98e4e406d7ce978476762d3b8fdd7ed2b22f21/R/workflow.R" class="external-link"><code>R/workflow.R</code></a></small>
       <div class="d-none name"><code>step_mfrm_gtheory.Rd</code></div>
     </div>
 
@@ -68,7 +82,9 @@ and evaluates candidate D-Study designs against <code>target_g</code> and <code>
 <span>  d_study_grid <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  target_g <span class="op">=</span> <span class="fl">0.8</span>,</span>
 <span>  target_phi <span class="op">=</span> <span class="fl">0.8</span>,</span>
-<span>  g_data <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  g_data <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  g_facet_roles <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  g_fixed_weights <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -91,6 +107,16 @@ Supply a subset explicitly if the workflow has more than four facets.</p></dd>
 
 <dt id="arg-g-scores">g_scores<a class="anchor" aria-label="anchor" href="#arg-g-scores"></a></dt>
 <dd><p>Optional character vector of score columns for multivariate G-Study.</p></dd>
+
+
+<dt id="arg-g-facet-roles">g_facet_roles<a class="anchor" aria-label="anchor" href="#arg-g-facet-roles"></a></dt>
+<dd><p>Named fixed and random roles for the observed-score
+G-study only. See <code><a href="mfrm_g_study.html">mfrm_g_study</a></code>. Fixed levels require complete crossing.</p></dd>
+
+
+<dt id="arg-g-fixed-weights">g_fixed_weights<a class="anchor" aria-label="anchor" href="#arg-g-fixed-weights"></a></dt>
+<dd><p>Optional named list of level weights for fixed G-study
+facets. Each vector must name all its levels and sum to one.</p></dd>
 
 
 <dt id="arg-g-weights">g_weights<a class="anchor" aria-label="anchor" href="#arg-g-weights"></a></dt>

@@ -1,58 +1,18 @@
 # mfrmr
 
-[Get
-Started](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.html)
-· [Models &
-Estimators](https://ryuya-dot-com.github.io/mfrmr/articles/models-and-estimators.html)
-· [Guides](https://ryuya-dot-com.github.io/mfrmr/articles/index.html) ·
-[Gallery](https://ryuya-dot-com.github.io/mfrmr/articles/visual-gallery.html)
-·
-[Reference](https://ryuya-dot-com.github.io/mfrmr/reference/index.html)
-· [Changelog](https://ryuya-dot-com.github.io/mfrmr/news/index.html)
+[GitHub](https://github.com/Ryuya-dot-com/mfrmr) ·
+[Documentation](https://ryuya-dot-com.github.io/mfrmr/) · [Guide
+index](https://ryuya-dot-com.github.io/mfrmr/articles/index.html)
 
-`mfrmr` is an R package for many-facet Rasch measurement, rater
-diagnostics, and generalizability analysis of performance assessments.
-
-- **Measurement models and C++ estimators**: Rating Scale (`RSM`),
-  Partial Credit (`PCM`), Generalized Many-Facet Rasch (`GPCM` /
-  `GMFRM`), dynamic Markov rater-drift, and hierarchical random-testlet
-  models via Marginal (`MML`), Conditional (`CML`), Joint (`JML`), and
-  Jeffreys-penalized (`JML_jeffreys`) maximum likelihood.
-- **Assignment and contrast identification**: Person- and response-level
-  connectivity graphs, anchor-aware design-matrix rank checks, and
-  signed rater or panel contrasts
-  ([`mfrm_contrasts()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md))
-  with practical tolerance decisions.
-- **Rater diagnostics and FACETS alignment**: Reference-standardized
-  `FairM` scores, unrounded `Infit` / `Outfit` screening, `RajuSA-Welch`
-  local and pairwise bias (`FACETS` Tables 7, 13, and 14), differential
-  facet functioning
-  ([`analyze_dff()`](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.md)),
-  and Markdown/HTML/Word/Excel reporting.
-- **Generalizability and decision planning**: Crossed, nested, and
-  multivariate composite `G-Study` (`urGENOVA` Henderson Method 1)
-  variance components, `D-Study` `G` and `Phi` projections, and
-  conditional Fisher test information.
-- **Standard R interfaces**: `S3` methods
-  ([`coef()`](https://rdrr.io/r/stats/coef.html),
-  [`vcov()`](https://rdrr.io/r/stats/vcov.html),
-  [`confint()`](https://rdrr.io/r/stats/confint.html),
-  [`predict()`](https://rdrr.io/r/stats/predict.html),
-  [`anova()`](https://rdrr.io/r/stats/anova.html),
-  [`simulate()`](https://rdrr.io/r/stats/simulate.html),
-  [`plot()`](https://rdrr.io/r/graphics/plot.default.html)),
-  [`tidy()`](https://ryuya-dot-com.github.io/mfrmr/reference/tidy.md) /
-  [`glance()`](https://ryuya-dot-com.github.io/mfrmr/reference/glance.md)
-  /
-  [`augment()`](https://ryuya-dot-com.github.io/mfrmr/reference/augment.md)
-  extractors, and color-vision-safe `ggplot2` graphics.
+How much of a score difference reflects the performance, and how much
+reflects the raters or the rubric? `mfrmr` fits many-facet measurement
+models in R. It places examinees, raters, criteria, and category steps
+on a common logit scale and helps you plan how many ratings to collect.
 
 ## Installation
 
-Install from [R-universe](https://ryuya-dot-com.r-universe.dev/mfrmr)
-(building from source requires
-[Rtools](https://cran.r-project.org/bin/windows/Rtools/) on Windows,
-Xcode Command Line Tools on macOS, or `r-base-dev` on Debian/Ubuntu):
+For the stable version on CRAN, run `install.packages("mfrmr")`. For the
+latest source release on R-universe, run the following in R.
 
 ``` r
 
@@ -62,52 +22,97 @@ src <- download.packages("mfrmr", destdir = tempdir(), type = "source",
 remotes::install_local(src[1, 2], upgrade = "never")
 ```
 
-To install a specific tagged release
-([v0.4.3](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.3),
-[v0.4.2](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.2), or
-[v0.4.1](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.1)),
-download the release archive and run
-`remotes::install_local("mfrmr_0.4.3.tar.gz", upgrade = "never")`.
+Building from source requires Rtools on Windows, Xcode Command Line
+Tools on macOS, or a development toolchain such as `r-base-dev` on
+Debian or Ubuntu. For a specific version, download its source archive
+from GitHub Releases and pass the file path to
+`remotes::install_local()`. Check `packageVersion("mfrmr")` before using
+features from a newer release.
 
-## Example
+## Quick start
+
+The example contains ratings of 48 examinees by six raters on three
+criteria. Fit a rating scale model (RSM) by joint maximum likelihood
+(JML).
 
 ``` r
 
 library(mfrmr)
 
 ratings <- load_mfrmr_data("example_operational")
-wf <- mfrm_analysis(ratings, person = "Person",
-                    facets = c("Rater", "Criterion"), score = "Score")
+wf <- mfrm_analysis(
+  ratings,
+  person = "Person",
+  facets = c("Rater", "Criterion"),
+  score = "Score",
+  model = "RSM",
+  method = "JML"
+)
 
 glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status")]
 tidy(wf, "raters")[c("term", "estimate", "std.error", "fair_m", "infit_mnsq")]
 plot(wf, type = "wright")
 ```
 
+First check that the rating design is connected and the fit converged.
+The rater table shows severity estimates, standard errors, Fair Average
+scores, and Infit. The Wright map shows where raters and criteria fall
+relative to the examinees.
+
 ![Wright map placing 48 examinees, six raters, three rubric criteria,
 shared step offsets, and the Fair Average expected score scale on a
 common logit axis.](reference/figures/readme-wright.png)
 
-## Documentation and citation
+For comparisons with FACETS, use JML and match the rating rows, category
+bounds, anchors, scale direction, and treatment of extreme scores. The
+default `method = "MML"` supports population estimation and latent
+regression. Use `method = "CML"` for rating scale or partial credit
+calibration conditional on person totals.
 
-- **[Get
-  Started](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.html)**
-  and **[Models, Estimators, and Standard
-  Errors](https://ryuya-dot-com.github.io/mfrmr/articles/models-and-estimators.html)**:
-  Data layout, `RSM` / `PCM` / `GMFRM` equations, `MML` / `CML` / `JML`
-  / `JML_jeffreys` likelihoods, `FairM`, and standard error formulas.
-- **[Applied
-  Guides](https://ryuya-dot-com.github.io/mfrmr/articles/index.html)**:
-  [Applied Workflows: Contrasts, Testlets, and
-  Bundles](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-workflow.html),
-  [Rater Diagnostics and FACETS
-  Alignment](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html),
-  and [Generalizability and Decision
-  Studies](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-gtheory.html).
-- **[Visualization
-  Gallery](https://ryuya-dot-com.github.io/mfrmr/articles/visual-gallery.html)**
-  and **[Function
-  Reference](https://ryuya-dot-com.github.io/mfrmr/reference/index.html)**.
+## What you can do
+
+- **Fit a measurement model.** Use
+  [`fit_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md)
+  for rating scale, partial credit, or generalized many-facet Rasch
+  models. Use
+  [`fit_mfrm_drift()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_drift.md)
+  for rater drift and
+  [`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+  for dependence within performances.
+- **Compare raters.** Check connectivity and rank with
+  [`check_mfrm_connectivity()`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.md),
+  estimate contrasts with
+  [`mfrm_contrasts()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md),
+  and examine differential facet functioning with
+  [`analyze_dff()`](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.md).
+- **Plan an assessment.** Use generalizability and decision studies to
+  compare designs with different numbers of raters or tasks. Examine
+  precision along the ability scale with
+  [`compute_information()`](https://ryuya-dot-com.github.io/mfrmr/reference/compute_information.md).
+- **Report results.** Extract tables with
+  [`tidy()`](https://ryuya-dot-com.github.io/mfrmr/reference/tidy.md),
+  [`glance()`](https://ryuya-dot-com.github.io/mfrmr/reference/glance.md),
+  and
+  [`augment()`](https://ryuya-dot-com.github.io/mfrmr/reference/augment.md).
+  Use
+  [`render_mfrm_report()`](https://ryuya-dot-com.github.io/mfrmr/reference/render_mfrm_report.md)
+  for Markdown, HTML, or Word reports and
+  [`export_facets_tables()`](https://ryuya-dot-com.github.io/mfrmr/reference/export_facets_tables.md)
+  for FACETS-style Excel tables.
+
+## Highlights in 0.4.4
+
+- **Group comparisons.** Select groups with `reference` and `focal` and
+  inspect how many people contribute to a Mantel–Haenszel test. Set
+  `repeated = "withhold"` to withhold the tests when ratings repeat.
+- **Fixed and random facets.** Use `facet_roles` and `fixed_weights` to
+  hold the rubric fixed while generalizing over raters.
+- **Testlet design.** Use
+  [`check_mfrm_testlet_design()`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_testlet_design.md)
+  to check whether each person has enough replication to estimate
+  dependence.
+
+## Citation
 
 Run `citation("mfrmr")` in R for citation details. Methodological
 development benefited from input by Atsushi Mizumoto and Taichi
@@ -116,6 +121,9 @@ Yamashita.
 # Package index
 
 ## Start an assessment and report results
+
+Begin here for one-stop calibration, FACETS term lookup, tidy
+extractors, plots, and publication reports.
 
 - [`mfrm_analysis()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_analysis.md)
   [`tidymfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_analysis.md)
@@ -159,6 +167,9 @@ Yamashita.
 
 ## Calibration and model comparison
 
+Direct model fitting for RSM, PCM, GMFRM, Markov drift, and hierarchical
+random testlets, plus signed contrasts and model comparisons.
+
 - [`fit_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md)
   : Estimate Many-Facet Ordered-Response Measurement Models (RSM, PCM,
   and GMFRM)
@@ -197,7 +208,9 @@ Yamashita.
   : Report a Calibration on the Normal (Scaled-Logistic) Metric
 - [`apply_empirical_bayes_shrinkage()`](https://ryuya-dot-com.github.io/mfrmr/reference/apply_empirical_bayes_shrinkage.md)
   : Apply Empirical Bayes Shrinkage to Facet and Person Estimates
-- [`predict(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
+- [`print(`*`<mfrm_dff>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
+  [`print(`*`<summary.mfrm_dff>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
+  [`predict(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
   [`coef(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
   [`vcov(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
   [`confint(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
@@ -207,6 +220,9 @@ Yamashita.
   for mfrmr Objects
 
 ## Rating design and linking
+
+Load bundled datasets, audit missing rosters, verify connectivity and
+testlet replication, and link sessions with anchors.
 
 - [`load_mfrmr_data()`](https://ryuya-dot-com.github.io/mfrmr/reference/load_mfrmr_data.md)
   : Load Bundled Synthetic Many-Facet Example Datasets
@@ -219,6 +235,9 @@ Yamashita.
   [`print(`*`<summary.mfrm_connectivity>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.md)
   [`plot(`*`<mfrm_connectivity>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.md)
   : Check Rating Assignments, Design Rank and Category Support
+- [`check_mfrm_testlet_design()`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_testlet_design.md)
+  [`print(`*`<mfrm_testlet_design>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_testlet_design.md)
+  : Check Within-Person Replication Before Testlet Calibration
 - [`make_anchor_table()`](https://ryuya-dot-com.github.io/mfrmr/reference/make_anchor_table.md)
   : Extract Direct Calibration Anchor Tables from a Fitted Model
 - [`mfrm_anchor_sensitivity()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_anchor_sensitivity.md)
@@ -229,6 +248,9 @@ Yamashita.
   : Screen Element Parameter Displacement and Anchor Drift Across Waves
 
 ## Diagnostics, scores, and decisions
+
+Inspect element and person fit, Fair Average scores, cut-score accuracy,
+FACETS local/pairwise bias, and group DFF.
 
 - [`diagnose_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.md)
   [`summary(`*`<mfrm_diagnostics>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.md)
@@ -244,6 +266,7 @@ Yamashita.
   [`plot(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.md)
   [`plot(`*`<mfrm_gtheory>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.md)
   [`plot(`*`<mfrm_information>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.md)
+  [`plot(`*`<mfrm_testlet>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.md)
   [`plot(`*`<mfrm_multivariate_d_study>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.md)
   : Color-Vision-Safe ggplot2 Visualizations for Many-Facet Models and
   Diagnostics
@@ -264,6 +287,9 @@ Yamashita.
 
 ## Generalizability, dependability, and information
 
+Decompose observed score variance (G-study), project G and Phi across
+rating plans (D-study), and evaluate conditional Fisher information.
+
 - [`mfrm_g_study()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.md)
   : Estimate Univariate and Multivariate Generalizability Study Variance
   Components
@@ -279,6 +305,9 @@ Yamashita.
   Coefficients
 
 ## Example data and package information
+
+Bundled operational, bias, agreement, and generalizability rating
+datasets.
 
 - [`ej2021_data`](https://ryuya-dot-com.github.io/mfrmr/reference/ej2021_data.md)
   [`ej2021_study1`](https://ryuya-dot-com.github.io/mfrmr/reference/ej2021_data.md)
@@ -309,14 +338,33 @@ Yamashita.
 
 # Articles
 
-### Introduction and foundations
+### Fit your first model
 
-- [Get Started: Many-Facet Rasch Calibration and Rater
-  Diagnostics](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.md):
+Start with a FACETS comparison, prepare ratings in R, and choose an
+estimator. Check the model equations and the standard errors for your
+analysis.
 
-  From one-row-per-rating rubric data to connectivity checks,
-  MML/CML/JML calibration, Fair Average scores, fit and bias screening,
-  and signed rater contrasts.
+- [Get Started: FACETS-Aligned Many-Facet Rasch
+  Analysis](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.md):
+
+  Start with a FACETS-aligned RSM + JML analysis, read Fair Average and
+  Infit tables, screen local bias, evaluate signed rater contrasts, and
+  decide when to move to MML, CML, PCM, GMFRM, or testlet models.
+
+- [R User's Companion: Pipelines, S3 Methods, and Reproducible
+  Workflows](https://ryuya-dot-com.github.io/mfrmr/articles/r-companion.md):
+
+  An intermediate R guide to reshaping wide rubric tables, chaining
+  pipeable mfrm_workflow() stages, using S3 and tidy/glance/augment
+  extractors, running estimator sensitivity loops, customizing ggplot2
+  figures, and automating reports.
+
+- [Choosing an Estimator: JML, MML, CML, and Jeffreys-Penalized
+  JML](https://ryuya-dot-com.github.io/mfrmr/articles/choosing-an-estimator.md):
+
+  Visual comparisons of JML, MML, CML, and Jeffreys-penalized JML across
+  operational incomplete panels, short vs long rating designs, and
+  extreme examinee scores, with a practical scenario-by-scenario guide.
 
 - [Measurement Models, Likelihood Estimators, and Standard
   Errors](https://ryuya-dot-com.github.io/mfrmr/articles/models-and-estimators.md):
@@ -325,14 +373,19 @@ Yamashita.
   objective functions, person scoring rules, and standard error
   definitions in mfrmr.
 
-### Applied workflows and planning
+### Interpret scores and compare raters
 
-- [Applied Workflows: Contrasts, Testlets, Fixed Bundles, and Item
-  Calibration](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-workflow.md):
+Read Fair Average scores and FACETS tables, investigate group
+differences, and check whether anchors or rater severity change across
+occasions.
 
-  Operational missing-roster audits, confounded panel contrasts,
-  fixed-calibration scoring bundles, hierarchical random-testlet fits,
-  item-only IRT, and C++ batch estimation.
+- [Interpreting Fair Average Scores and Reconciling FACETS Table
+  7](https://ryuya-dot-com.github.io/mfrmr/articles/fair-average-guide.md):
+
+  How Fair(M), Fair(Z), and common reference plans translate logit
+  measures onto the rubric scale, why observed averages can reverse
+  rater order on incomplete panels, how to reconcile outputs column by
+  column with FACETS Table 7, and common interpretation pitfalls.
 
 - [Rater Diagnostics, FACETS Alignment, and Subscore
   Dependability](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.md):
@@ -341,6 +394,41 @@ Yamashita.
   screening, compression vs halo checks, cohort linking, Monte Carlo
   recovery, and domain subscores.
 
+- [Applied Workflows: Contrasts, Testlets, Fixed Bundles, and Item
+  Calibration](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-workflow.md):
+
+  Operational missing-roster audits, confounded panel contrasts,
+  fixed-calibration scoring bundles, hierarchical random-testlet fits,
+  item-only IRT, and C++ batch estimation.
+
+- [Anchoring, Wave Linking, and Rater Drift in
+  Practice](https://ryuya-dot-com.github.io/mfrmr/articles/anchoring-and-drift.md):
+
+  Link administrations onto a shared logit scale with facet anchors,
+  group anchors, and benchmark scripts, screen anchor drift with mean vs
+  median alignment, audit benchmark sensitivity, and model dynamic
+  Markov rater drift.
+
+- [Measuring Two-Occasion Change: Rater Training and Pre/Post
+  Studies](https://ryuya-dot-com.github.io/mfrmr/articles/two-occasion-change.md):
+
+  Design and estimate baseline-to-follow-up rater or examinee changes on
+  a common logit scale with mfrm_change_design() and
+  mfrm_change_estimates(), including trained-vs-control group contrasts,
+  tolerance bands, Holm adjustments, and missing-target safeguards.
+
+### Choose a rating design
+
+Check dependence among ratings of the same performance, compare numbers
+of raters and tasks, and decide when a second score could change a
+classification.
+
+- [When Ratings on the Same Essay Move
+  Together](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-rating-dependence.md):
+
+  Compare residual patterns, rater severity intervals and individual
+  decisions on one partially double-scored set of essays.
+
 - [Generalizability and Decision Studies for Rating
   Designs](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-gtheory.md):
 
@@ -348,16 +436,28 @@ Yamashita.
   (urGENOVA Henderson Method 1) and D-study G and Phi dependability
   projections.
 
-### Visualization gallery
+- [Cut-Score Accuracy, Second-Scoring Plans, and
+  Sensitivity](https://ryuya-dot-com.github.io/mfrmr/articles/cut-scores-and-rescoring.md):
 
-- [Visualization and Diagnostic
-  Gallery](https://ryuya-dot-com.github.io/mfrmr/articles/visual-gallery.md):
+  Forecast classification accuracy and consistency (Lee and Rudner),
+  evaluate targeted second scoring by initial total score, stress-test
+  assumptions with shared_fraction and severity_shift, pair latent
+  precision with D-study reliability, and audit single-rater
+  classification sensitivity.
 
-  Reproducible ggplot2 diagnostics for rating connectivity, Wright maps,
-  rater fit screening, category probabilities, conditional information,
-  local bias, and D-study frontiers.
+### Model discrimination and category use
 
-### Model properties and applications
+Explore rater and criterion discrimination in GMFRM, check
+identification and boundary estimates, and inspect category
+probabilities.
+
+- [GMFRM in Practice: Modeling Rater and Criterion
+  Discrimination](https://ryuya-dot-com.github.io/mfrmr/articles/gmfrm-practice.md):
+
+  When to move from RSM/PCM to the Generalized Many-Facet Rasch Model
+  (GMFRM), how to interpret discrimination slopes, category curves,
+  Fisher information, examinee score shifts, two-family slopes,
+  normal-metric conversion (D = 1.7), and manuscript reporting.
 
 - [Identification and Likelihood Boundaries for GMFRM Discrimination
   Slopes](https://ryuya-dot-com.github.io/mfrmr/articles/gmfrm-slope-boundaries.md):
@@ -371,9 +471,42 @@ Yamashita.
   Joint response probability surfaces over examinee ability and rater
   severity under full-predictor vs ability-only GMFRM slope scaling.
 
+### Check results and run simulations
+
+Assess agreement before fitting, investigate withheld intervals, and run
+batch estimation or simulation studies.
+
 - [Paired-Score Agreement, Response Codes, and Rater Model
   Requirements](https://ryuya-dot-com.github.io/mfrmr/articles/application-double-scoring.md):
 
   Separate raw response-code agreement from point-score agreement with
   explicit valid-pair denominators, then verify whether the data
   identify individual rater severity.
+
+- [Troubleshooting Readiness Checks and Withheld
+  Inference](https://ryuya-dot-com.github.io/mfrmr/articles/troubleshooting-readiness.md):
+
+  Why mfrmr separates optimizer convergence from inference readiness, a
+  diagnostic checklist, a lookup dictionary of readiness reason codes
+  across calibration, contrasts, DFF, testlets, and G-studies, and five
+  reproducible examples.
+
+- [Simulation Studies, Design Precision, and Fast C++ Batch
+  Estimation](https://ryuya-dot-com.github.io/mfrmr/articles/simulation-and-batch.md):
+
+  Simulate ratings from a pilot calibration with simulate(), compare
+  full versus sparse rating plans using multi-threaded mfrm_batch_fit(),
+  track full denominators for coverage and interval width, stream
+  memory-efficient testlet batches, and run parametric bootstraps.
+
+### Visualize results
+
+Browse Wright maps, diagnostic plots, and interactive category
+probability curves.
+
+- [Visualization and Diagnostic
+  Gallery](https://ryuya-dot-com.github.io/mfrmr/articles/visual-gallery.md):
+
+  Reproducible ggplot2 diagnostics for rating connectivity, Wright maps,
+  rater fit screening, category probabilities, conditional information,
+  local bias, and D-study frontiers.

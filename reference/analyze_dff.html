@@ -28,7 +28,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -41,13 +41,27 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-guides">
-<li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
-    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+<li><a class="dropdown-item" href="../articles/index.html">All guides by task</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Foundations &amp; core workflows</h6></li>
+    <li><a class="dropdown-item" href="../articles/r-companion.html">R User's Companion: Pipelines &amp; S3 Methods</a></li>
+    <li><a class="dropdown-item" href="../articles/choosing-an-estimator.html">Choosing an Estimator: JML, MML, and CML</a></li>
+    <li><a class="dropdown-item" href="../articles/fair-average-guide.html">Fair Average Scores &amp; FACETS Table 7</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Applied operations &amp; planning</h6></li>
+    <li><a class="dropdown-item" href="../articles/cut-scores-and-rescoring.html">Cut-Score Accuracy &amp; Second Scoring</a></li>
+    <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
+    <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
+    <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
     <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Advanced simulation, troubleshooting &amp; theory</h6></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-readiness.html">Troubleshooting Readiness &amp; Withheld Inference</a></li>
+    <li><a class="dropdown-item" href="../articles/simulation-and-batch.html">Simulation Studies &amp; Fast C++ Batch Estimation</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
     <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Category Probability Surfaces</a></li>
     <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
@@ -86,7 +100,7 @@
 <span>  <span class="va">fit</span>, <span class="va">facet</span>, <span class="va">group</span>, data <span class="op">=</span> <span class="cn">NULL</span>, focal <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"mml_lrt"</span>, <span class="st">"cml_lrt"</span>, <span class="st">"raju_welch"</span>, <span class="st">"mh"</span>, <span class="st">"logistic"</span><span class="op">)</span>,</span>
 <span>  df_method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"facets"</span>, <span class="st">"classical"</span><span class="op">)</span>, min_obs <span class="op">=</span> <span class="fl">10</span>, p_adjust <span class="op">=</span> <span class="st">"holm"</span>,</span>
-<span>  threads <span class="op">=</span> <span class="fl">1L</span><span class="op">)</span></span></code></pre></div>
+<span>  threads <span class="op">=</span> <span class="fl">1L</span>, repeated <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"screen"</span>, <span class="st">"withhold"</span><span class="op">)</span>, reference <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -112,7 +126,15 @@
 
   <dt id="arg-focal">focal<a class="anchor" aria-label="anchor" href="#arg-focal"></a>
 </dt>
-<dd><p>Optional character string specifying the focal group level in <code>group</code>. Positive <code>Contrast</code> indicates higher severity/difficulty against the focal group.</p></dd>
+<dd><p>Optional character string specifying the focal group level in <code>group</code>. With default facet orientation, positive <code>Contrast</code> indicates higher severity/difficulty against the focal group.</p></dd>
+
+  <dt id="arg-reference">reference<a class="anchor" aria-label="anchor" href="#arg-reference"></a>
+</dt>
+<dd><p>Optional reference label. Use one label per argument.
+  If omitted, the first sorted group other than the focal group is used.
+  The default focal label is the first remaining group. With more than
+  two groups, omitting either label warns about the ratings excluded.
+  Adjustment covers this pair only.</p></dd>
 
   <dt id="arg-method">method<a class="anchor" aria-label="anchor" href="#arg-method"></a>
 </dt>
@@ -122,9 +144,16 @@
 </dt>
 <dd><p>Degrees-of-freedom convention when <code>method = "raju_welch"</code> (<code>"facets"</code> or <code>"classical"</code>).</p></dd>
 
+  <dt id="arg-repeated">repeated<a class="anchor" aria-label="anchor" href="#arg-repeated"></a>
+</dt>
+<dd><p><code>"screen"</code> retains the screening statistics.
+  With <code>"withhold"</code>, if a person has multiple ratings at any one level
+  of the target facet across the two selected groups, all inferential results
+  for that comparison are withheld. Descriptive contrasts are retained.</p></dd>
+
   <dt id="arg-min-obs">min_obs<a class="anchor" aria-label="anchor" href="#arg-min-obs"></a>
 </dt>
-<dd><p>Minimum required ratings per group for an element to be tested (default <code>10</code>).</p></dd>
+<dd><p>Minimum required ratings per group for an element to be tested (default <code>10</code>). The workflow defaults to two. Set <code>dff_min_obs = 10L</code> there to match this default.</p></dd>
 
   <dt id="arg-p-adjust">p_adjust<a class="anchor" aria-label="anchor" href="#arg-p-adjust"></a>
 </dt>
@@ -144,17 +173,136 @@
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a>
 </h2>
-    <p>When <code class="env">_R_CHECK_LIMIT_CORES_</code> requests a core limit, native worker counts are capped at two. The default remains one worker.</p>
+
+<div class="section">
+<h3 id="method-choice-contrast-direction-and-input-alignment">Method choice, contrast direction, and input alignment<a class="anchor" aria-label="anchor" href="#method-choice-contrast-direction-and-input-alignment"></a>
+</h3>
+<p>When <code class="env">_R_CHECK_LIMIT_CORES_</code> requests a core limit, native worker counts are capped at two. The default remains one worker.</p>
 <p>Split-likelihood tests support unified, unpenalized RSM/PCM calibrations without
 anchors, custom facet/step constraints, non-Person <code>noncenter_facet</code>,
 interactions or restricted category support. Unsupported specifications are
 rejected rather than dropped; use <code>method = "raju_welch"</code> to test DFF on
 the fixed calibration (preserving <code>noncenter_facet</code>, anchors, or GMFRM
 scales), or <code>method = "mh"</code> / <code>"logistic"</code> for observed-score screening.
-Across all methods, <code>Contrast</code> is oriented as <code>Focal - Reference</code> on
-the target facet's measure scale (for default <code>Sign = -1</code>, positive
-<code>Contrast</code> indicates higher severity or difficulty against the focal group).
-Facet signs and integration/optimizer controls are retained; observation weights
+For the default <code>Sign = -1</code>, a positive contrast indicates greater
+severity or difficulty for the focal group. Model contrasts are oriented as
+focal minus reference in logits. MH reports a weighted within-stratum
+difference in score points (reference minus focal for this sign).
+With positive orientation the direction of the score difference reverses.</p>
+<p>Supplied <code>data</code> must contain exactly the retained calibration
+ratings and weights after applying the calibration missing-code, ID and weight rules. Supply either the original table or the retained ratings. Reordered ratings are matched by calibration columns. For identical ratings with distinct group labels, supply the original order if the labels cannot be matched to saved groups.
+The <code>row_usage</code> table lists each retained calibration input row, its group label, and its selection as reference, focal, missing group or other group before element-specific eligibility checks. Original row numbers are <code>NA</code> for older fits that did not store them.</p>
+</div>
+
+<div class="section">
+<h3 id="eligibility-support-counts-and-repeated-ratings">Eligibility, support counts, and repeated ratings<a class="anchor" aria-label="anchor" href="#eligibility-support-counts-and-repeated-ratings"></a>
+</h3>
+<p>Both likelihood refits must pass numerical readiness and likelihood checks.
+Otherwise <code>SE</code>, <code>Statistic</code>, <code>pValue</code>, <code>pAdj</code> and
+<code>Flagged</code> are <code>NA</code>, with <code>InferenceStatus</code>/<code>InferenceReason</code>.
+<code>ElementsTested</code> in summaries counts available tests;
+<code>ElementsUnavailable</code> counts unavailable rows. The separate
+<code>eligibility</code> table covers all elements in the retained calibration data.
+It shows rating counts (<code>ObsRef</code>, <code>ObsFocal</code>), distinct person
+counts (<code>PersonsRef</code>, <code>PersonsFocal</code>), <code>MinObs</code>,
+<code>Eligible</code> and <code>Reason</code>. Several criteria on one person's
+performance can satisfy the rating threshold. Check person counts too.
+A level absent from both selected groups has reason <code>no_selected_ratings</code>.
+Zero ratings in one group give <code>no_reference_ratings</code> or
+<code>no_focal_ratings</code>. Other shortfalls give <code>below_min_obs</code>.
+These levels count toward <code>ElementsExcluded</code> in the summary and stay
+outside the test table and multiplicity adjustment. Earlier results lack
+this information. If no level qualifies, the <code>mfrm_dff_no_eligible</code>
+error condition carries the same <code>eligibility</code> table. An all-unavailable
+<code>Flagged</code> count is <code>NA</code>. These checks do not establish finite-sample
+test size or power.</p>
+<p>Use <code>print(x, type = "support")</code> or <code>plot(x, type = "support")</code>
+to inspect the counts behind a two-group comparison. The table
+<code>summary(x)$support</code> includes excluded elements. For each group,
+<code>GroupPersons</code> counts distinct persons across all elements.
+<code>Persons</code> counts those observed at this element and <code>SharedPersons</code>
+counts how many of them also appear at another element of the same facet
+within this group. Each person contributes at most once per element and group.
+<code>Ratings</code> and the <code>Score_</code> columns count unweighted retained
+ratings, including repeated ratings of the same person. A zero frequency
+records an unobserved score on the fitted scale. <code>CountStatus</code> records
+only whether the group has no ratings, falls below <code>min_obs</code> or meets it.
+Use <code>eligibility</code> and <code>screening</code> for the actual test decisions.</p>
+<p>For workflows, use <code>summary(wf)$dff_support</code> or
+<code>plot(wf, type = "dff_support")</code>. Even when all elements are excluded,
+the workflow and the <code>mfrm_dff_no_eligible</code> condition retain the counts.
+For older results that lack counts, rerun the DFF analysis to use this display.</p>
+<p>The screening column <code>RepeatedWithinPerson</code> and the overview count
+<code>RepeatedLevels</code> identify opportunities for local dependence. Several
+criterion ratings by one judge on one essay may share an impression (halo).
+Repeated observations alone cannot establish halo. Conversely, absence of
+a repeated pair cannot rule out other dependence. The default tests do not
+estimate a person-by-rater halo term. Multiple-testing adjustment cannot
+repair misspecified individual tests. For related joint modelling see
+Farida et al. (2026), <a href="https://doi.org/10.1177/01466216261516341" class="external-link">doi:10.1177/01466216261516341</a>
+. The conservative
+<code>repeated = "withhold"</code> option suppresses the entire family because
+calibration is shared. It supplies no corrected test. An excluded level
+can trigger this check if it occurs in the selected ratings.</p>
+<p>Inspect <code>summary(x)$screening</code> for each level's status, reason and
+<code>InAdjustment</code>. The overview records the adjustment
+method and <code>AdjustmentN</code>, the number of finite primary p-values
+included in the adjustment (zero for <code>"none"</code>). Logistic
+<code>NonUniformP</code> is separate. Earlier objects may lack eligibility
+and adjustment metadata, in which case unknown counts are <code>NA</code>.
+For workflows see <code>summary(wf)$dff_overview</code> and
+<code>summary(wf)$dff_screening</code>.</p>
+</div>
+
+<div class="section">
+<h3 id="mantel-haenszel-exact-plan-matching-and-mirror-pairs">Mantel-Haenszel exact plan matching and mirror pairs<a class="anchor" aria-label="anchor" href="#mantel-haenszel-exact-plan-matching-and-mirror-pairs"></a>
+</h3>
+<p>MH matches persons on the exact unweighted total of selected ratings
+(including the target) and the same rating plan. A plan records every
+combination of fitted facet levels and how often it occurs, regardless
+of row order. Each score is measured from the declared scale minimum.
+Matching uses the same rule at all numbers of distinct totals. This
+replaces pooled totals and the switch to ability quintiles above 25 totals.
+The test pools contributions only from shared strata with variation.
+Check the overlap before interpreting the comparison. Exact matching
+can leave few ratings even when the initial group counts are large.
+Matching does not correct dependence between repeated ratings.
+MH distinguishes <code>no_common_rating_plan</code>,
+<code>no_common_strata</code> and <code>no_within_stratum_variation</code>.</p>
+<p>In <code>summary(x)$screening</code>, <code>SharedPlans</code> counts plans represented
+in both groups at a level. <code>SharedStrata</code> also requires a common
+total, and <code>UsableStrata</code> requires within-stratum score variance
+above <code>1e-12</code>. <code>UsableRef</code> and <code>UsableFocal</code> count ratings
+in those usable strata.</p>
+<p>For distinct person counts, read <code>summary(x)$mh_persons</code> or
+<code>summary(wf)$dff_mh_persons</code> by level and group. <code>Persons</code>
+counts IDs with selected ratings, <code>MatchedPersons</code> counts IDs in
+shared strata, and <code>UsablePersons</code> counts IDs in strata with
+within-stratum score variation at this level. Each ID counts once per
+level and group even if the number of ratings varies. An ID recorded in
+both groups can count in both. The last two counts are zero when no
+strata qualify and <code>NA</code> for levels excluded before matching.
+These counts describe the observed scores even when inference is
+withheld. Check <code>screening</code> for test availability.</p>
+<p>The matching total includes the level being tested. A change at one level
+can produce flags at other levels whose scoring has stayed the same.
+For example, if two raters supply scores summing to 5, a score of 2 from
+one implies a score of 3 from the other. At that fixed total, the two
+group differences have opposite signs and the same test statistic.
+<code>MirrorLevel</code> in the screening table identifies the other level
+when both have exactly one shared plan, it is the same plan, each person
+on it has one rating at each level in a single group, and both have
+usable strata. <code>MirrorPairs</code> counts these pairs. A missing label
+does not establish independence.
+The pair alone cannot identify which level changed. Keep both levels in
+the specified adjustment family. Use other evidence to assess the source
+of a difference.</p>
+</div>
+
+<div class="section">
+<h3 id="split-likelihood-cumulative-logit-and-rajusa-welch-checks">Split-likelihood, cumulative logit, and RajuSA-Welch checks<a class="anchor" aria-label="anchor" href="#split-likelihood-cumulative-logit-and-rajusa-welch-checks"></a>
+</h3>
+<p>Facet signs and integration/optimizer controls are retained; observation weights
 are retained for <code>method = "mml_lrt"</code>, whereas <code>method = "cml_lrt"</code>
 requires unit observation weights on retained ratings.
 The selected test method determines the refitting estimator. With
@@ -173,18 +321,15 @@ using the same order and integration mode for both models in each comparison.
 The two statistics must be finite and agree within 0.001 times the greater of
 one and the absolute refined statistic, with both models converged at both
 orders. Inspect <code>quadrature_orders</code> and <code>InferenceReason</code> if a test
-is withheld.
-Saved workflow likelihood-ratio tables created before these refit checks
-retain descriptive contrasts and withhold inferential columns. Run
-<code><a href="step_mfrm_diagnose.html">step_mfrm_diagnose</a></code> with the original group and method to obtain
-current tests.</p>
-<p>Both likelihood refits must pass numerical readiness and likelihood checks.
-Otherwise <code>SE</code>, <code>Statistic</code>, <code>pValue</code>, <code>pAdj</code> and
-<code>Flagged</code> are <code>NA</code>, with <code>InferenceStatus</code>/<code>InferenceReason</code>.
-<code>ElementsTested</code> in summaries counts available tests;
-<code>ElementsUnavailable</code> counts unavailable rows. An all-unavailable
-<code>Flagged</code> count is <code>NA</code>. These checks do not establish finite-sample
-test size or power.</p>
+is withheld.</p>
+<p>For cumulative logit screening, a linear program checks whether a
+direction can widen any observed category interval on the latent scale
+without narrowing any other observed interval. Complete or quasi-complete
+separation (<code>logistic_separation</code>), rank deficiency, an inconclusive
+boundary check or an unstable fit withholds the primary contrast and test.
+If only the interaction model fails, the uniform test remains available
+and <code>NonUniformReason</code> records the reason for the missing interaction
+test.</p>
 <p>RajuSA-Welch analysis holds the source calibration fixed, including GPCM
 slopes, and appends a zero-valued group context without recalibration.
 <code>ReferenceCellStatus</code> and <code>FocalCellStatus</code> identify each local
@@ -192,11 +337,29 @@ solution. If either is unavailable its reason accompanies the missing contrast.
 <code>ReferenceCrossedExpected</code> and <code>FocalCrossedExpected</code> mark
 source cells whose fixed endpoint correction crossed the expected total.
 Check those cells before interpreting a group contrast.
-Other
-fixed-calibration screens also withhold inferential output if the source is
-not ready. Supplied <code>data</code> must contain exactly the retained calibration
-ratings and weights after applying the calibration missing-code, ID and weight rules. Supply either the original table or the retained ratings. Reordered ratings are matched by calibration columns. For identical ratings with distinct group labels, supply the original order if the labels cannot be matched to saved groups.
-The <code>row_usage</code> table lists each retained calibration input row, its group label, and its selection as reference, focal, missing group or other group before element-specific eligibility checks. Original row numbers are <code>NA</code> for older fits that did not store them.</p>
+Other fixed-calibration screens also withhold inferential output if the source is
+not ready.</p>
+</div>
+
+<div class="section">
+<h3 id="saved-objects-from-earlier-versions">Saved objects from earlier versions<a class="anchor" aria-label="anchor" href="#saved-objects-from-earlier-versions"></a>
+</h3>
+<p>An MH result saved before plan matching cannot establish that its groups were
+comparable; rerun it on the original ratings to replace
+<code>saved_mh_needs_refit</code> and to populate <code>mh_persons</code> and
+<code>MirrorLevel</code>. Saved split-model results, summaries and workflows without
+evidence of quadrature verification retain descriptive contrasts and withhold
+inference (<code>saved_split_refits_need_review</code>). Older standalone summaries
+may lack this evidence even when the original result has it; recreate the
+summary from the result if available, or rerun <code>analyze_dff()</code> or
+<code><a href="step_mfrm_diagnose.html">step_mfrm_diagnose</a></code> with the original group and method.
+Logistic screens and workflows record the version of the separation check;
+without that record, methods withhold saved contrasts and inference
+(<code>saved_logistic_needs_refit</code>) while keeping support counts available
+(including earlier builds with the same package version; direct access to raw
+fields of an old object still shows the original values).</p>
+</div>
+
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a>
@@ -207,45 +370,127 @@ The <code>row_usage</code> table lists each retained calibration input row, its 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a>
 </h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># Saved JML calibration of example_bias, with planted Group x Criterion DFF.</span></span></span>
-<span class="r-in"><span><span class="va">saved</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"examples"</span>, <span class="st">"bias-jml.rds"</span>, package <span class="op">=</span> <span class="st">"mfrmr"</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="va">ratings</span> <span class="op">&lt;-</span> <span class="fu"><a href="load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="va">saved</span><span class="op">$</span><span class="va">dataset</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="va">saved</span><span class="op">$</span><span class="va">fit</span></span></span>
-<span class="r-in"><span><span class="co"># Fixed-calibration screen: no split-model refitting.</span></span></span>
-<span class="r-in"><span><span class="va">dff</span> <span class="op">&lt;-</span> <span class="fu">analyze_dff</span><span class="op">(</span><span class="va">fit</span>, facet <span class="op">=</span> <span class="st">"Criterion"</span>, group <span class="op">=</span> <span class="st">"Group"</span>, data <span class="op">=</span> <span class="va">ratings</span>,</span></span>
-<span class="r-in"><span>                   method <span class="op">=</span> <span class="st">"raju_welch"</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">dff</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Differential Facet Functioning Summary [raju_welch | Facet: Criterion | Group: Group (A vs B)]</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   Elements tested: 4 | Unavailable: 0 | Flagged (pAdj &lt; 0.05): 2 | Max |Contrast|: 0.9061</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   Sign convention: Contrast = Focal (B) - Reference (A) (positive = stricter/harder for Focal, i.e., lower expected scores). </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>      Facet        Level ReferenceGroup FocalGroup ObsRef ObsFocal</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  Criterion     Accuracy              A          B     48       48</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  Criterion      Content              A          B     48       48</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  Criterion     Language              A          B     48       48</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  Criterion Organization              A          B     48       48</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  ReferenceCellStatus FocalCellStatus ReferenceCrossedExpected</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>            converged       converged                    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>            converged       converged                    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>            converged       converged                    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>            converged       converged                    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  FocalCrossedExpected CrossedExpected  EstRef EstFocal Contrast     SE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                 FALSE           FALSE  0.1736   1.0796   0.9061 0.2899</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                 FALSE           FALSE -0.2125  -0.2685  -0.0560 0.3026</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                 FALSE           FALSE  0.0460  -0.7798  -0.8257 0.3124</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                 FALSE           FALSE  0.0032  -0.1267  -0.1300 0.2989</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  Statistic df dfUnrounded pValue   pAdj Flagged</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     3.1252 93     93.9919 0.0024 0.0095    TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    -0.1852 93     93.7815 0.8535 1.0000   FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    -2.6428 92     92.5355 0.0097 0.0290    TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    -0.4348 93     93.8310 0.6647 1.0000   FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                                         Method InferenceStatus InferenceReason</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  RajuSA-Welch (FACETS 4.5.3 / von Davier 2025)           ready                </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  RajuSA-Welch (FACETS 4.5.3 / von Davier 2025)           ready                </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  RajuSA-Welch (FACETS 4.5.3 / von Davier 2025)           ready                </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  RajuSA-Welch (FACETS 4.5.3 / von Davier 2025)           ready                </span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># 1. Calibrate example_bias with RSM + JML and run a fixed-calibration DFF screen</span></span></span>
+<span class="r-in"><span><span class="va">ratings</span> <span class="op">&lt;-</span> <span class="fu"><a href="load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_bias"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span></span></span>
+<span class="r-in"><span>  <span class="va">ratings</span>,</span></span>
+<span class="r-in"><span>  person <span class="op">=</span> <span class="st">"Person"</span>,</span></span>
+<span class="r-in"><span>  facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  score <span class="op">=</span> <span class="st">"Score"</span>,</span></span>
+<span class="r-in"><span>  model <span class="op">=</span> <span class="st">"RSM"</span>,</span></span>
+<span class="r-in"><span>  method <span class="op">=</span> <span class="st">"JML"</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">dff</span> <span class="op">&lt;-</span> <span class="fu">analyze_dff</span><span class="op">(</span></span></span>
+<span class="r-in"><span>  <span class="va">fit</span>,</span></span>
+<span class="r-in"><span>  facet <span class="op">=</span> <span class="st">"Criterion"</span>,</span></span>
+<span class="r-in"><span>  group <span class="op">=</span> <span class="st">"Group"</span>,</span></span>
+<span class="r-in"><span>  data <span class="op">=</span> <span class="va">ratings</span>,</span></span>
+<span class="r-in"><span>  reference <span class="op">=</span> <span class="st">"A"</span>,</span></span>
+<span class="r-in"><span>  focal <span class="op">=</span> <span class="st">"B"</span>,</span></span>
+<span class="r-in"><span>  method <span class="op">=</span> <span class="st">"raju_welch"</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">dff</span><span class="op">$</span><span class="va">eligibility</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          Level ReferenceGroup FocalGroup ObsRef ObsFocal PersonsRef</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1     Accuracy              A          B     48       48         24</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2      Content              A          B     48       48         24</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3     Language              A          B     48       48         24</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4 Organization              A          B     48       48         24</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   PersonsFocal MinObs RepeatedWithinPerson Eligible Reason</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           24     10                 TRUE     TRUE       </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2           24     10                 TRUE     TRUE       </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3           24     10                 TRUE     TRUE       </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4           24     10                 TRUE     TRUE       </span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">dff</span><span class="op">)</span><span class="op">$</span><span class="va">screening</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          Level      Status Reason InAdjustment RepeatedWithinPerson</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1     Accuracy     flagged                TRUE                 TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2      Content not_flagged                TRUE                 TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3     Language     flagged                TRUE                 TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4 Organization not_flagged                TRUE                 TRUE</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">dff</span><span class="op">)</span></span></span>
 <span class="r-plt img"><img src="analyze_dff-1.png" alt="Group B minus Group A contrasts and intervals for four criteria. Accuracy has a positive flagged contrast and Language a negative flagged contrast. Content and Organization are unflagged." width="700" height="433"></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># 2. Inspect group person counts, score frequencies, and paginated support plots</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">dff</span>, type <span class="op">=</span> <span class="st">"support"</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> DFF support (SharedPersons also appear at another level within this group)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>         Level Group GroupPersons Persons SharedPersons Ratings MinObs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      Accuracy     A           24      24            24      48     10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      Accuracy     B           24      24            24      48     10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       Content     A           24      24            24      48     10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       Content     B           24      24            24      48     10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      Language     A           24      24            24      48     10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      Language     B           24      24            24      48     10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  Organization     A           24      24            24      48     10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  Organization     B           24      24            24      48     10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  CountStatus Score_1 Score_2 Score_3 Score_4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          met       8      14      15      11</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          met      10      15      15       8</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          met       4      15      16      13</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          met       1      12      17      18</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          met       5      17      15      11</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          met       1       5      21      21</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          met       6      14      17      11</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          met       4       6      23      15</span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">dff</span>, type <span class="op">=</span> <span class="st">"support"</span>, palette <span class="op">=</span> <span class="st">"viridis"</span><span class="op">)</span></span></span>
+<span class="r-plt img"><img src="analyze_dff-2.png" alt="Support counts and score-category frequencies by criterion and group A and B using the viridis palette, showing distinct examinees, shared examinees, and observed score distributions across all four criteria." width="700" height="433"></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">dff</span>, type <span class="op">=</span> <span class="st">"support"</span>, per_page <span class="op">=</span> <span class="fl">2</span>, page <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></span>
+<span class="r-plt img"><img src="analyze_dff-3.png" alt="First page of the paginated two-group DFF support display keeping groups A and B together for two criteria on the shared viridis scale." width="700" height="433"></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># 3. Stratified Mantel-Haenszel screen and matched person counts</span></span></span>
+<span class="r-in"><span><span class="va">mh</span> <span class="op">&lt;-</span> <span class="fu">analyze_dff</span><span class="op">(</span><span class="va">fit</span>, facet <span class="op">=</span> <span class="st">"Rater"</span>, group <span class="op">=</span> <span class="st">"Group"</span>, data <span class="op">=</span> <span class="va">ratings</span>, method <span class="op">=</span> <span class="st">"mh"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">mh</span><span class="op">)</span><span class="op">$</span><span class="va">screening</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Level      Status Reason InAdjustment RepeatedWithinPerson SharedPlans</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   R01 not_flagged                TRUE                 TRUE           3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2   R02 not_flagged                TRUE                 TRUE           3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3   R03 not_flagged                TRUE                 TRUE           3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4   R04 not_flagged                TRUE                 TRUE           3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   SharedStrata UsableStrata UsableRef UsableFocal MirrorLevel</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            4            4        16          16        &lt;NA&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2            4            4        16          16        &lt;NA&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3            5            5        20          24        &lt;NA&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4            3            3        12          16        &lt;NA&gt;</span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">mh</span><span class="op">)</span><span class="op">$</span><span class="va">mh_persons</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Level Group Persons MatchedPersons UsablePersons</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   R01     A      12              4             4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2   R01     B      12              4             4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3   R02     A      12              4             4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4   R02     B      12              4             4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5   R03     A      12              5             5</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6   R03     B      12              6             6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7   R04     A      12              3             3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8   R04     B      12              4             4</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># 4. Default split-element MML LRT and conservative repeated-rating guard</span></span></span>
+<span class="r-in"><span><span class="va">dff_mml</span> <span class="op">&lt;-</span> <span class="fu">analyze_dff</span><span class="op">(</span></span></span>
+<span class="r-in"><span>  <span class="va">fit</span>,</span></span>
+<span class="r-in"><span>  facet <span class="op">=</span> <span class="st">"Rater"</span>,</span></span>
+<span class="r-in"><span>  group <span class="op">=</span> <span class="st">"Group"</span>,</span></span>
+<span class="r-in"><span>  data <span class="op">=</span> <span class="va">ratings</span>,</span></span>
+<span class="r-in"><span>  reference <span class="op">=</span> <span class="st">"A"</span>,</span></span>
+<span class="r-in"><span>  focal <span class="op">=</span> <span class="st">"B"</span>,</span></span>
+<span class="r-in"><span>  method <span class="op">=</span> <span class="st">"mml_lrt"</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">dff_mml</span><span class="op">)</span><span class="op">$</span><span class="va">screening</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Level      Status Reason InAdjustment RepeatedWithinPerson</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   R01 not_flagged                TRUE                 TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2   R02 not_flagged                TRUE                 TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3   R03 not_flagged                TRUE                 TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4   R04 not_flagged                TRUE                 TRUE</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="va">dff_guarded</span> <span class="op">&lt;-</span> <span class="fu">analyze_dff</span><span class="op">(</span></span></span>
+<span class="r-in"><span>  <span class="va">fit</span>,</span></span>
+<span class="r-in"><span>  facet <span class="op">=</span> <span class="st">"Rater"</span>,</span></span>
+<span class="r-in"><span>  group <span class="op">=</span> <span class="st">"Group"</span>,</span></span>
+<span class="r-in"><span>  data <span class="op">=</span> <span class="va">ratings</span>,</span></span>
+<span class="r-in"><span>  reference <span class="op">=</span> <span class="st">"A"</span>,</span></span>
+<span class="r-in"><span>  focal <span class="op">=</span> <span class="st">"B"</span>,</span></span>
+<span class="r-in"><span>  repeated <span class="op">=</span> <span class="st">"withhold"</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">dff_guarded</span><span class="op">)</span><span class="op">$</span><span class="va">screening</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Level      Status                Reason InAdjustment RepeatedWithinPerson</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   R01 unavailable repeated_person_level        FALSE                 TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2   R02 unavailable repeated_person_level        FALSE                 TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3   R03 unavailable repeated_person_level        FALSE                 TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4   R04 unavailable repeated_person_level        FALSE                 TRUE</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

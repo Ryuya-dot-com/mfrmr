@@ -11,7 +11,8 @@ mfrm_g_study(
   data, scores = NULL, person = "Person", rater = "Rater", task = "Task",
   method = c("anova", "minque0", "urgenova"), missing = c("error", "omit"),
   facets = NULL, nesting = NULL, score = NULL, weights = NULL,
-  d_study_grid = NULL, truncate_negative = TRUE)
+  d_study_grid = NULL, truncate_negative = TRUE,
+  facet_roles = NULL, fixed_weights = NULL)
 ```
 
 ## Arguments
@@ -49,6 +50,21 @@ mfrm_g_study(
 
   Character vector of non-person facet column names.
 
+- facet_roles:
+
+  Optional character vector naming each non-person facet column exactly
+  once with `"random"` or `"fixed"`. Use the column names in the data,
+  including when `facets` has display labels. By default all declared
+  facets are random. The person is the object of measurement. A fixed
+  facet retains the observed levels in every plan.
+
+- fixed_weights:
+
+  Optional list named by fixed facet column. Each entry is a nonnegative
+  numeric vector summing to one, named by all observed levels. Omitted
+  facets receive equal weights. Weights multiply across fixed facets.
+  Use `weights` separately for score columns.
+
 - nesting:
 
   Optional named character vector `c(Child = "Parent")` declaring nested
@@ -75,7 +91,8 @@ mfrm_g_study(
   Optional candidate D-Study design grid `data.frame` (or named list),
   accepting either singular facet names (`Rater`, `Criterion`), plural
   names (`Raters`, `Tasks`, `Criteria`), or `n_<facet>` with positive
-  integer counts. Nested-facet counts are per parent level.
+  integer counts. Supply counts for random facets only. Nested-facet
+  counts are per parent level.
 
 - truncate_negative:
 
@@ -101,6 +118,36 @@ additionally includes interval status.
 
 ## Details
 
+### Fixed and random facets
+
+Supply a complete crossed table with one row per person and combination
+of all observed facet levels. Missing identifiers, missing scores,
+repeated cells and nesting are unsupported with fixed facets, even with
+`missing = "omit"`. At least one random facet must remain. With all
+facets fixed and no replicate observations, independent repeat error
+cannot be identified by this procedure.
+
+Each score is averaged over the specified fixed levels within each
+person-by-random-facet cell before fitting the selected estimator. This
+preserves covariance contributions to the weighted score. For example,
+with common fixed tasks, a person's stable pattern across those tasks
+contributes to universe score variance. Rater-by-task variation still
+contributes to error when drawing new raters. The analysis does not
+estimate separate fixed-level effects or their covariance matrices. For
+separate covariance matrices, supply the levels as score columns and use
+`weights`. ANOVA and MINQUE(0) allow one or two remaining random facets.
+Henderson allows up to four.
+
+For mixed roles, `design$facet_roles`, `design$fixed_weights` and
+`design$source_rows` retain the specification and original row count.
+`data` and `n_obs` refer to weighted cells. The D-study varies only the
+random counts and reports the number of original rows per person,
+including all fixed levels. Refit from the original rows to change the
+roles or level weights. These choices concern observed scores and do not
+change the Rasch calibration or set anchors.
+
+### Henderson Method 1 (urGENOVA) estimation
+
 Henderson Method 1 solves the expected mean-product equations for the
 declared crossed or nested random-effects design. A rank-deficient
 coefficient matrix is rejected: the data cannot distinguish the
@@ -124,6 +171,8 @@ cell (`TotalRatingsPerPerson = prod(facets)`). Reloading saved Henderson
 results refreshes these observed multipliers from stored `data`, or
 marks observed `G`/`Phi` and their intervals unavailable if `data` was
 removed.
+
+### Sampling covariance and confidence intervals
 
 The `urgenova` sampling covariance uses the Gaussian quadratic-form
 identity \\\operatorname{Cov}(y'Ay,y'By)=2\operatorname{tr}(AVBV)\\ with
@@ -266,4 +315,27 @@ mfrm_d_study(gt)
 #> 34       TRUE
 #> 35       TRUE
 #> 36       TRUE
+
+# Keep these four criteria in every assessment and sample new raters.
+rubric <- mfrm_g_study(ratings, score = "Score", facets = c("Rater", "Criterion"),
+  facet_roles = c(Rater = "random", Criterion = "fixed"),
+  fixed_weights = list(Criterion = c(Content = .4, Organization = .3,
+                                    Language = .2, Accuracy = .1)))
+summary(mfrm_d_study(rubric, data.frame(Rater = 1:3)))
+#>   Scenario Rater  Kind Score UniverseVariance RelativeErrorVariance
+#> 1        1     1 Score Score        0.3373862            0.18649121
+#> 2        2     2 Score Score        0.3373862            0.09324560
+#> 3        3     3 Score Score        0.3373862            0.06216374
+#>   AbsoluteErrorVariance         G       Phi RelativeSEM AbsoluteSEM    Status
+#> 1            0.21164931 0.6440175 0.6145071   0.4318463   0.4600536 Available
+#> 2            0.10582465 0.7834679 0.7612318   0.3053614   0.3253070 Available
+#> 3            0.07054977 0.8444156 0.8270568   0.2493266   0.2656121 Available
+#>     GStatus PhiStatus RelativeSEMStatus AbsoluteSEMStatus ComponentPSD
+#> 1 Available Available         Available         Available         TRUE
+#> 2 Available Available         Available         Available         TRUE
+#> 3 Available Available         Available         Available         TRUE
+#>   ComponentTreatment TotalRatingsPerPerson
+#> 1                raw                     4
+#> 2                raw                     8
+#> 3                raw                    12
 ```

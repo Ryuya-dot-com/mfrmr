@@ -8,18 +8,18 @@
 ## Citation
 
 Source:
-[`inst/CITATION`](https://github.com/Ryuya-dot-com/mfrmr/blob/7104f719592d115bc33f86a2175515802ad75ee1/inst/CITATION)
+[`inst/CITATION`](https://github.com/Ryuya-dot-com/mfrmr/blob/eb98e4e406d7ce978476762d3b8fdd7ed2b22f21/inst/CITATION)
 
 Komuro R (2026). *mfrmr: Fast Estimation, Diagnostics, and
 Generalizability for Many-Facet Models*.
 [doi:10.32614/CRAN.package.mfrmr](https://doi.org/10.32614/CRAN.package.mfrmr).
-R package version 0.4.3, <https://github.com/Ryuya-dot-com/mfrmr>.
+R package version 0.4.4, <https://ryuya-dot-com.github.io/mfrmr/>.
 
     @Manual{,
       title = {{mfrmr}: Fast Estimation, Diagnostics, and Generalizability for Many-Facet Models},
       author = {Ryuya Komuro},
       year = {2026},
-      note = {R package version 0.4.3},
+      note = {R package version 0.4.4},
       doi = {10.32614/CRAN.package.mfrmr},
-      url = {https://github.com/Ryuya-dot-com/mfrmr},
+      url = {https://ryuya-dot-com.github.io/mfrmr/},
     }

@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -18,13 +18,27 @@
       <ul class="navbar-nav me-auto"><li class="nav-item"><a class="nav-link" href="../articles/get-started.html">Get Started</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
-    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><a class="dropdown-item" href="../articles/index.html">All guides by task</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Foundations &amp; core workflows</h6></li>
+    <li><a class="dropdown-item" href="../articles/r-companion.html">R User's Companion: Pipelines &amp; S3 Methods</a></li>
+    <li><a class="dropdown-item" href="../articles/choosing-an-estimator.html">Choosing an Estimator: JML, MML, and CML</a></li>
+    <li><a class="dropdown-item" href="../articles/fair-average-guide.html">Fair Average Scores &amp; FACETS Table 7</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Applied operations &amp; planning</h6></li>
+    <li><a class="dropdown-item" href="../articles/cut-scores-and-rescoring.html">Cut-Score Accuracy &amp; Second Scoring</a></li>
+    <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
+    <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
+    <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
     <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Advanced simulation, troubleshooting &amp; theory</h6></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-readiness.html">Troubleshooting Readiness &amp; Withheld Inference</a></li>
+    <li><a class="dropdown-item" href="../articles/simulation-and-batch.html">Simulation Studies &amp; Fast C++ Batch Estimation</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
     <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Category Probability Surfaces</a></li>
     <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
@@ -73,10 +87,16 @@
 <dd><p>A <code>data.frame</code> listing the planned facet cells (one row per rating in one examinee's assessment plan). Defaults to the unique observed facet combinations on C++ fits.</p></dd>
 
   <dt id="arg-cut-scores">cut_scores<a class="anchor" aria-label="anchor" href="#arg-cut-scores"></a></dt>
-<dd><p>Sorted numeric vector of true latent ability cutoffs in logits.</p></dd>
+<dd><p>Sorted numeric vector of true ability cutoffs in logits.
+  The argument with the same name in <code><a href="mfrm_analysis.html">mfrm_analysis</a></code> uses
+  Fair(M) on the rubric scale.</p></dd>
 
   <dt id="arg-score-cuts">score_cuts<a class="anchor" aria-label="anchor" href="#arg-score-cuts"></a></dt>
-<dd><p>Nondecreasing integer vector of summed-score cutoffs (on <code>0..(max_sum + 1)</code>), one per <code>cut_scores</code> entry, for Lee's summed-score rule. Computed proportionally if <code>NULL</code> on C++ fits.</p></dd>
+<dd><p>Nondecreasing integer cutoffs for Lee's decision,
+  one per true cut, from 0 through the maximum category sum plus one.
+  Subtract the rating minimum from each score before summing. The default
+  divides the attainable span evenly, then rounds to integer cutoffs.
+  Changing the logit values alone leaves these cutoffs unchanged.</p></dd>
 
   <dt id="arg-theta">theta<a class="anchor" aria-label="anchor" href="#arg-theta"></a></dt>
 <dd><p>Numeric vector of latent ability evaluation points.</p></dd>
@@ -134,7 +154,21 @@
 </dl></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>With <code>theta_weights = "fitted"</code>, each retained person contributes
+
+<div class="section">
+<h3 id="rating-plans-and-cut-score-conventions">Rating plans and cut-score conventions<a class="anchor" aria-label="anchor" href="#rating-plans-and-cut-score-conventions"></a></h3>
+<p>Check <code>settings</code> for the number of planned ratings per person,
+the observed range, <code>plan_source</code> and <code>score_cut_source</code>.
+The default plan includes every observed combination once. Supply an
+explicit plan when people receive only a subset. Compare the actual
+<code>ScoreCut</code> with <code>ExpectedSumAtTrueCut</code> in <code>cuts</code>.
+The latter is a model expectation and may be fractional. Set the integer
+boundary from the scoring policy before comparing decisions.</p>
+</div>
+
+<div class="section">
+<h3 id="population-weights-and-integration-grid">Population weights and integration grid<a class="anchor" aria-label="anchor" href="#population-weights-and-integration-grid"></a></h3>
+<p>With <code>theta_weights = "fitted"</code>, each retained person contributes
 equally to the mixture of normal population distributions conditional on
 the pilot covariates. Without covariates this is one normal distribution.
 Use this option when the pilot represents the intended population.
@@ -148,6 +182,10 @@ grid, cell boundaries are halfway between adjacent points except at
 true category changes, where the cut is the boundary. A point on a cut
 belongs to the higher category. Inspect <code>population</code> and check
 sensitivity to grid resolution, especially with widely separated means.</p>
+</div>
+
+<div class="section">
+<h3 id="paired-forecasts-with-additional-plan">Paired forecasts with additional_plan<a class="anchor" aria-label="anchor" href="#paired-forecasts-with-additional-plan"></a></h3>
 <p>With <code>additional_plan</code>, the original ratings are retained.
 By default the two totals are independent given ability. For the
 <code>shared_fraction</code> of cases, a single uniform draw selects a quantile
@@ -173,6 +211,10 @@ Equality enters the higher category. The ordinary Lee and Rudner outputs
 are unchanged. In the summed-score option, subtract the common rating
 minimum from each mark before summing. Valid thresholds run from 0
 through the plan's maximum category sum plus one.</p>
+</div>
+
+<div class="section">
+<h3 id="calibration-uncertainty-bootstrap">Calibration uncertainty bootstrap<a class="anchor" aria-label="anchor" href="#calibration-uncertainty-bootstrap"></a></h3>
 <p>With <code>calibration_reps &gt; 0</code>, each replicate simulates a new pilot
 from the fitted population model on the retained rating assignment and
 refits that model. The refit supplies probabilities for both rating
@@ -188,6 +230,8 @@ particularly with small pilots. A warning accompanies the results.
 Do not interpret the fraction of negative draws as a posterior
 probability of harm. Inspect refit failures and the assignment of the
 raters and criteria in the pilot before using the forecast.</p>
+</div>
+
     </div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -258,6 +302,19 @@ draw, which uses the refitted distribution of initial scores.</p>
 <span class="r-in"><span>  theta <span class="op">=</span> <span class="va">th_grid</span>,</span></span>
 <span class="r-in"><span>  theta_weights <span class="op">=</span> <span class="fu">stats</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">dnorm</a></span><span class="op">(</span><span class="va">th_grid</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">cls</span><span class="op">$</span><span class="va">settings</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"ratings_per_person"</span>, <span class="st">"plan_source"</span>, <span class="st">"score_cut_source"</span><span class="op">)</span><span class="op">]</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $ratings_per_person</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 8</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $plan_source</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "supplied"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $score_cut_source</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "supplied"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-in"><span><span class="va">cls</span><span class="op">$</span><span class="va">cuts</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"TrueCut"</span>, <span class="st">"OperationalAbilityCut"</span>, <span class="st">"ScoreCut"</span>, <span class="st">"ExpectedSumAtTrueCut"</span><span class="op">)</span><span class="op">]</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   TrueCut OperationalAbilityCut ScoreCut ExpectedSumAtTrueCut</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1       0                     0       12             13.42372</span>
 <span class="r-in"><span><span class="va">cls</span><span class="op">$</span><span class="va">marginal</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>          Method  Accuracy Consistency Overclassification Underclassification</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1       lee_sum 0.8839088   0.8312555         0.07134353          0.04474765</span>

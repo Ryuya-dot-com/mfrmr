@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -18,13 +18,27 @@
       <ul class="navbar-nav me-auto"><li class="nav-item"><a class="nav-link" href="../articles/get-started.html">Get Started</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
-    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><a class="dropdown-item" href="../articles/index.html">All guides by task</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Foundations &amp; core workflows</h6></li>
+    <li><a class="dropdown-item" href="../articles/r-companion.html">R User's Companion: Pipelines &amp; S3 Methods</a></li>
+    <li><a class="dropdown-item" href="../articles/choosing-an-estimator.html">Choosing an Estimator: JML, MML, and CML</a></li>
+    <li><a class="dropdown-item" href="../articles/fair-average-guide.html">Fair Average Scores &amp; FACETS Table 7</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Applied operations &amp; planning</h6></li>
+    <li><a class="dropdown-item" href="../articles/cut-scores-and-rescoring.html">Cut-Score Accuracy &amp; Second Scoring</a></li>
+    <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
+    <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
+    <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
     <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Advanced simulation, troubleshooting &amp; theory</h6></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-readiness.html">Troubleshooting Readiness &amp; Withheld Inference</a></li>
+    <li><a class="dropdown-item" href="../articles/simulation-and-batch.html">Simulation Studies &amp; Fast C++ Batch Estimation</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
     <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Category Probability Surfaces</a></li>
     <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
@@ -148,7 +162,10 @@
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>Each rating contributes a squared residual to the rater's mean squares.
+
+<div class="section">
+<h3 id="plug-in-vs-posterior-fit-statistics-and-screening">Plug-in vs posterior fit statistics and screening<a class="anchor" aria-label="anchor" href="#plug-in-vs-posterior-fit-statistics-and-screening"></a></h3>
+<p>Each rating contributes a squared residual to the rater's mean squares.
 Plug-in fit evaluates the expected score and response variance at the primary
 person estimate. For posterior Infit, the numerator sums posterior expected
 squared residuals and the denominator sums posterior expected response
@@ -172,7 +189,7 @@ statistic establishes a flag and either is missing, the result is <code>NA</code
 An unready calibration withholds both classifications and records the reason.
 For older diagnostic objects without a recorded basis, the summary and range
 plot use plug-in values. Specify <code>fit_method</code> to override this choice.</p>
-<p><strong>Separate fit decisions.</strong> In the same row, <code>InfitZSTDStatus</code>
+<p>In the same row, <code>InfitZSTDStatus</code>
 and <code>OutfitZSTDStatus</code> compare each ZSTD with the negative and positive
 limits. Exact endpoints are within range. These checks leave <code>Flagged</code>
 and <code>flagged_elements</code> based on the two mean squares alone.
@@ -189,7 +206,11 @@ In the latter table, <code>Flagged</code> refers only to that statistic.
 The printed screen marks values outside the limits with an asterisk and
 withheld decisions with a question mark. It shows extra digits near a
 limit to make the original decision visible.</p>
-<p><strong>Comparing a report.</strong> Supply unique <code>Facet</code> and <code>Level</code>
+</div>
+
+<div class="section">
+<h3 id="comparing-against-external-facets-reports">Comparing against external FACETS reports<a class="anchor" aria-label="anchor" href="#comparing-against-external-facets-reports"></a></h3>
+<p>Supply unique <code>Facet</code> and <code>Level</code>
 pairs and numeric <code>InfitMnSq</code>, <code>OutfitMnSq</code>, <code>InfitZSTD</code>
 and <code>OutfitZSTD</code> columns. For FACETS score files these correspond to
 InfitMS, OutfitMS, InfitZ and OutfitZ. Keep leading zeros in IDs.
@@ -208,6 +229,10 @@ estimation, person scoring, stopping rules and the Wilson-Hilferty correction
 (<code>whexact</code>). Select <code>fit_method = "plugin"</code> for point-based
 comparisons. Agreement after rounding cannot establish the cause of a
 discrepancy.</p>
+</div>
+
+<div class="section">
+<h3 id="rating-patterns-compression-and-paired-residual-correlations">Rating patterns, compression, and paired residual correlations<a class="anchor" aria-label="anchor" href="#rating-patterns-compression-and-paired-residual-correlations"></a></h3>
 <p>Supply <code>rater_facet</code> and <code>criterion_facet</code> by name to <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>
 for the observed score frequencies and equal-score counts in
 <code>$rating_patterns</code>. Both use the integer categories assigned during
@@ -243,7 +268,7 @@ Otherwise it is <code>NA</code> with a status. Raw counts and SD remain availabl
 where defined. Negative correlations can suggest compression and positive
 correlations can suggest more spread, but estimated abilities, assignment,
 rubric limits and model fit also affect them. There is no automatic cutoff.</p>
-<p><strong>Paired residual correlations.</strong> For each pair of criteria,
+<p>For each pair of criteria,
 <code>rating_patterns$residual_pairs</code> compares Pearson residuals at the
 primary person estimates. Within a performance, keep only raters who
 scored both criteria. At least two such raters are needed. An extra
@@ -275,6 +300,10 @@ gap, using the same counting and upper-tail rules described below.
 The gap can be available even if the rater PCA fails. The summary
 reuses saved results for the original grouping. Changing the grouping
 in the summary returns descriptive results for the new grouping.</p>
+</div>
+
+<div class="section">
+<h3 id="residual-pca-and-simulated-reference-eigenvalues">Residual PCA and simulated reference eigenvalues<a class="anchor" aria-label="anchor" href="#residual-pca-and-simulated-reference-eigenvalues"></a></h3>
 <p>The CSV-ready table carries the actual classifications. Decimal CSV readers
 can round values next to an endpoint. For numerical reanalysis, save the
 object with <code><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">saveRDS()</a></code>, or add exact hexadecimal columns to the CSV
@@ -300,8 +329,7 @@ For each retained component with a positive, numerically resolved eigenvalue,
 <code>pca$contribution</code> gives 100 times the squared unit eigenvector entries.
 Each column sums to 100. Inspect <code>pca$loadings</code> for direction.
 The sign of a component is arbitrary.</p>
-<p><strong>Reference for the first residual eigenvalue.</strong>
-For a ready additive MML RSM or PCM without empirical Bayes adjustment,
+<p>For a ready additive MML RSM or PCM without empirical Bayes adjustment,
 each replication draws new person abilities from the fitted population,
 simulates ratings on the retained rows with <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate</a></code>,
 refits the model with the same rubric and scoring method, and repeats the
@@ -327,6 +355,10 @@ diagnostics available. Unsupported models have zero attempts.
 These exploratory comparisons are conditional on successful refits and
 have no multiplicity adjustment. A large value can reflect local dependence,
 rubric differences or other model misfit. It cannot establish dimensionality.</p>
+</div>
+
+<div class="section">
+<h3 id="separation-and-reliability-definitions">Separation and reliability definitions<a class="anchor" aria-label="anchor" href="#separation-and-reliability-definitions"></a></h3>
 <p>In the reliability table, <code>NTotal</code> counts all levels, including fixed levels
 and persons with infinite estimates. <code>NModel</code> and <code>NReal</code> count
 free levels with a finite estimate and a finite positive model or real SE,
@@ -346,6 +378,8 @@ For WLE/JML person scores and facet estimates, true-score variance is estimated
 as \(\max(0,v-s)\) and reliability as \(\max(0,v-s)/v\).
 <code>ReliabilityBasis</code> identifies which construction is used. Undefined
 quantities remain <code>NA</code>.</p>
+</div>
+
     </div>
 
     <div class="section level2">

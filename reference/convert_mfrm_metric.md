@@ -2,12 +2,13 @@
 
 [`fit_mfrm`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md)
 estimates adjacent-category logits with scaling constant \\D = 1\\ (the
-logistic, or L, metric). Many GMFRM and IRT reports, including work that
-follows Uto and Ueno (2020), write the same model with \\D = 1.7\\ (the
-normal, or N, metric). `convert_mfrm_metric()` rewrites the fitted
-parameters so that the same category probabilities arise from the scaled
-logit. It is a reparameterization: the likelihood, fitted probabilities,
-fit statistics, Fair(M) and readiness are unchanged.
+logistic, or L, metric). Equation (9) in Uto and Ueno (2020) uses this
+convention. The Stan program in their Appendix multiplies the predictor
+by \\D = 1.7\\ (the normal, or N, metric). `convert_mfrm_metric()`
+rewrites the fitted parameters so that the same category probabilities
+arise from the scaled logit. It is a reparameterization: the likelihood,
+fitted probabilities, fit statistics, Fair(M) and readiness are
+unchanged.
 
 ## Usage
 

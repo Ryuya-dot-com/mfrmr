@@ -16,8 +16,8 @@
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><link href="../extra.css" rel="stylesheet">
 <meta property="og:title" content="Color-Vision-Safe ggplot2 Visualizations for Many-Facet Models and Diagnostics — plot.mfrm_fit">
-<meta name="description" content="Default ggplot2 plot() methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise RajuSA-Welch bias tables, DFF screens, test information curves, and rater drift trajectories. Every multi-group aesthetic pairs color (&quot;okabe_ito&quot;, &quot;viridis&quot;, or strict R == G == B &quot;monochrome&quot;) with distinct point shape and linetype encodings. Plots omit titles, subtitles and captions by default. Interpretation notes remain available in attr(p, &quot;mfrm_notes&quot;).">
-<meta property="og:description" content="Default ggplot2 plot() methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise RajuSA-Welch bias tables, DFF screens, test information curves, and rater drift trajectories. Every multi-group aesthetic pairs color (&quot;okabe_ito&quot;, &quot;viridis&quot;, or strict R == G == B &quot;monochrome&quot;) with distinct point shape and linetype encodings. Plots omit titles, subtitles and captions by default. Interpretation notes remain available in attr(p, &quot;mfrm_notes&quot;).">
+<meta name="description" content="Default ggplot2 plot() methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise RajuSA-Welch bias tables, DFF screens, test information curves, and rater drift trajectories. Every multi-group aesthetic pairs color (&quot;okabe_ito&quot;, &quot;viridis&quot;, or strict R == G == B &quot;monochrome&quot;) with distinct point shape and linetype encodings. Page and selection counts can appear even when notes are hidden. Interpretation notes remain available in attr(p, &quot;mfrm_notes&quot;).">
+<meta property="og:description" content="Default ggplot2 plot() methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise RajuSA-Welch bias tables, DFF screens, test information curves, and rater drift trajectories. Every multi-group aesthetic pairs color (&quot;okabe_ito&quot;, &quot;viridis&quot;, or strict R == G == B &quot;monochrome&quot;) with distinct point shape and linetype encodings. Page and selection counts can appear even when notes are hidden. Interpretation notes remain available in attr(p, &quot;mfrm_notes&quot;).">
 <meta property="og:image" content="https://ryuya-dot-com.github.io/mfrmr/logo.png">
 </head>
 <body>
@@ -28,7 +28,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -41,13 +41,27 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-guides">
-<li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
-    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+<li><a class="dropdown-item" href="../articles/index.html">All guides by task</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Foundations &amp; core workflows</h6></li>
+    <li><a class="dropdown-item" href="../articles/r-companion.html">R User's Companion: Pipelines &amp; S3 Methods</a></li>
+    <li><a class="dropdown-item" href="../articles/choosing-an-estimator.html">Choosing an Estimator: JML, MML, and CML</a></li>
+    <li><a class="dropdown-item" href="../articles/fair-average-guide.html">Fair Average Scores &amp; FACETS Table 7</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Applied operations &amp; planning</h6></li>
+    <li><a class="dropdown-item" href="../articles/cut-scores-and-rescoring.html">Cut-Score Accuracy &amp; Second Scoring</a></li>
+    <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
+    <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
+    <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
     <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Advanced simulation, troubleshooting &amp; theory</h6></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-readiness.html">Troubleshooting Readiness &amp; Withheld Inference</a></li>
+    <li><a class="dropdown-item" href="../articles/simulation-and-batch.html">Simulation Studies &amp; Fast C++ Batch Estimation</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
     <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Category Probability Surfaces</a></li>
     <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
@@ -76,7 +90,7 @@
     </div>
 
     <div class="ref-description section level2">
-    <p>Default <span class="pkg">ggplot2</span> <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise <code>RajuSA-Welch</code> bias tables, DFF screens, test information curves, and rater drift trajectories. Every multi-group aesthetic pairs color (<code>"okabe_ito"</code>, <code>"viridis"</code>, or strict <code>R == G == B</code> <code>"monochrome"</code>) with distinct point <code>shape</code> and <code>linetype</code> encodings. Plots omit titles, subtitles and captions by default. Interpretation notes remain available in <code>attr(p, "mfrm_notes")</code>.</p>
+    <p>Default <span class="pkg">ggplot2</span> <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise <code>RajuSA-Welch</code> bias tables, DFF screens, test information curves, and rater drift trajectories. Every multi-group aesthetic pairs color (<code>"okabe_ito"</code>, <code>"viridis"</code>, or strict <code>R == G == B</code> <code>"monochrome"</code>) with distinct point <code>shape</code> and <code>linetype</code> encodings. Page and selection counts can appear even when notes are hidden. Interpretation notes remain available in <code>attr(p, "mfrm_notes")</code>.</p>
     </div>
 
     <div class="section level2">
@@ -97,7 +111,8 @@
 <span><span class="co"># S3 method for class 'mfrm_dff'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span></span>
 <span>  <span class="va">x</span>, top_n <span class="op">=</span> <span class="fl">25L</span>, palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>,</span>
-<span>  base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span>, show_notes <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span>  base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span>, type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"contrast"</span>, <span class="st">"support"</span><span class="op">)</span>, level <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  show_notes <span class="op">=</span> <span class="cn">FALSE</span>, per_page <span class="op">=</span> <span class="cn">NULL</span>, page <span class="op">=</span> <span class="cn">NULL</span>, ask <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'mfrm_drift'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span></span>
@@ -127,6 +142,14 @@
 <span>  palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>, base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span>,</span>
 <span>  show_notes <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span></span>
+<span><span class="co"># S3 method for class 'mfrm_testlet'</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span></span>
+<span>  <span class="va">x</span>, type <span class="op">=</span> <span class="st">"facet_precision"</span>, facet <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>,</span>
+<span>  base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span>, level <span class="op">=</span> <span class="fl">0.95</span>,</span>
+<span>  se_type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"model"</span>, <span class="st">"sandwich"</span><span class="op">)</span>, show_notes <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  per_page <span class="op">=</span> <span class="cn">NULL</span>, page <span class="op">=</span> <span class="cn">NULL</span>, ask <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span></span>
 <span><span class="co"># S3 method for class 'mfrm_multivariate_d_study'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span></span>
 <span>  <span class="va">x</span>, palette <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"okabe_ito"</span>, <span class="st">"viridis"</span>, <span class="st">"monochrome"</span><span class="op">)</span>, base_size <span class="op">=</span> <span class="fl">11</span>, <span class="va">...</span>,</span>
@@ -138,7 +161,32 @@
 </h2>
     <p></p>
 <dl>
-<dt id="arg-interactive">interactive<a class="anchor" aria-label="anchor" href="#arg-interactive"></a>
+<dt id="arg-per-page">per_page<a class="anchor" aria-label="anchor" href="#arg-per-page"></a>
+</dt>
+<dd><p>Positive integer number of DFF levels or facet locations
+    per page. The default <code>NULL</code> returns a single plot.</p></dd>
+
+  <dt id="arg-page">page<a class="anchor" aria-label="anchor" href="#arg-page"></a>
+</dt>
+<dd><p>Optional one-based page number. Requires <code>per_page</code>.
+    A single page keeps the scales of the complete selection.</p></dd>
+
+  <dt id="arg-ask">ask<a class="anchor" aria-label="anchor" href="#arg-ask"></a>
+</dt>
+<dd><p>Logical. When printing multiple pages, prompt between pages
+    on an interactive graphics device. Set <code>FALSE</code> for continuous output.
+    There is no prompt for file devices, noninteractive sessions or knitr.</p></dd>
+
+  <dt id="arg-level">level<a class="anchor" aria-label="anchor" href="#arg-level"></a>
+</dt>
+<dd><p>For DFF support, optional element labels in display order.
+    For testlet variance and location intervals, the confidence level.</p></dd>
+
+  <dt id="arg-se-type">se_type<a class="anchor" aria-label="anchor" href="#arg-se-type"></a>
+</dt>
+<dd><p>Model or person-clustered sandwich standard errors for testlet plots.</p></dd>
+
+  <dt id="arg-interactive">interactive<a class="anchor" aria-label="anchor" href="#arg-interactive"></a>
 </dt>
 <dd><p>For fits, return a Plotly widget for Wright maps, category curves, raters, pathways or fit sensitivity. Requires the optional plotly package. The widget includes the plot notes.</p></dd>
 
@@ -156,15 +204,18 @@
 
   <dt id="arg-type">type<a class="anchor" aria-label="anchor" href="#arg-type"></a>
 </dt>
-<dd><p>Character string selecting the visualization panel: for diagnostic objects, <code>"pathway"</code>, <code>"residual_pca"</code> (first residual contrast), or <code>"fit_sensitivity"</code>; for fitted models, <code>"wright"</code>, <code>"pathway"</code>, <code>"steps"</code>, <code>"category_curves"</code>, <code>"persons"</code>, <code>"raters"</code>, <code>"person_fit"</code>, <code>"residual_qq"</code>, <code>"slopes"</code> (GPCM), <code>"qc"</code>, <code>"fit_sensitivity"</code> (flagged counts across MnSq ranges), or <code>"cut_sensitivity"</code> (pass rate and 90% borderline counts across candidate <code>Fair(M)</code> cutoffs); for G-Studies, <code>"dstudy"</code> or <code>"variance"</code> (<code>NULL</code> chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, <code>"forest"</code> or <code>"pairwise"</code>; for information, <code>"information"</code>, <code>"level_information"</code> or <code>"ccc"</code>; for drift, <code>"trajectory"</code> or <code>"contrasts"</code>.</p></dd>
+<dd><p>Character string selecting the visualization panel: for DFF, <code>"contrast"</code> (default) or <code>"support"</code>, as described in <code><a href="analyze_dff.html">analyze_dff</a></code>; for diagnostic objects, <code>"pathway"</code>, <code>"residual_pca"</code> (first residual contrast), or <code>"fit_sensitivity"</code>; for fitted models, <code>"wright"</code>, <code>"pathway"</code>, <code>"steps"</code>, <code>"category_curves"</code>, <code>"persons"</code>, <code>"raters"</code>, <code>"person_fit"</code>, <code>"residual_qq"</code>, <code>"slopes"</code> (GPCM), <code>"qc"</code>, <code>"fit_sensitivity"</code> (flagged counts across MnSq ranges), or <code>"cut_sensitivity"</code> (pass rate and 90% borderline counts across candidate <code>Fair(M)</code> cutoffs); for G-Studies, <code>"dstudy"</code> or <code>"variance"</code> (<code>NULL</code> chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, <code>"forest"</code> or <code>"pairwise"</code>; for information, <code>"information"</code>, <code>"level_information"</code> or <code>"ccc"</code>; for drift, <code>"trajectory"</code> or <code>"contrasts"</code>.</p></dd>
 
   <dt id="arg-top-n">top_n<a class="anchor" aria-label="anchor" href="#arg-top-n"></a>
 </dt>
-<dd><p>Maximum number of ranked bias cells or DFF elements to display.</p></dd>
+<dd><p>Maximum number of ranked bias cells or DFF elements to display.
+    With <code>per_page</code>, the default cap of 25 is lifted. An explicit
+    <code>top_n</code> limits the whole selection before splitting it into pages.
+    DFF support shows the first elements in the selected or saved order, including exclusions.</p></dd>
 
   <dt id="arg-palette">palette<a class="anchor" aria-label="anchor" href="#arg-palette"></a>
 </dt>
-<dd><p>Color-vision-safe palette: <code>"okabe_ito"</code> (default), <code>"viridis"</code>, or strict <code>"monochrome"</code> grayscale.</p></dd>
+<dd><p>DFF and paged plots default to <code>"viridis"</code>. Available palettes are <code>"okabe_ito"</code> (default for other plots), <code>"viridis"</code>, or strict <code>"monochrome"</code> grayscale.</p></dd>
 
   <dt id="arg-base-size">base_size<a class="anchor" aria-label="anchor" href="#arg-base-size"></a>
 </dt>
@@ -176,19 +227,45 @@
 
   <dt id="arg-facet">facet<a class="anchor" aria-label="anchor" href="#arg-facet"></a>
 </dt>
-<dd><p>Optional facet name filter for element pathway and rater diagnostic plots.</p></dd>
+<dd><p>Optional facet name filter for pathway plots, rater diagnostics and testlet locations.</p></dd>
 
 </dl>
 </div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a>
 </h2>
-    <p>A <code>ggplot</code> object or, for fits with <code>interactive = TRUE</code>, a Plotly widget with diagnostic and scale notes attached in <code>attr(p, "mfrm_notes")</code>.</p>
+    <p>Multiple pages return a printable <code>mfrm_plot_pages</code> list of editable
+plots. Use <code>plots[[2]]</code> to access the second. A single page returns
+a <code>ggplot</code> object. Other plots return a <code>ggplot</code> object or, for fits with <code>interactive = TRUE</code>, a Plotly widget with diagnostic and scale notes attached in <code>attr(p, "mfrm_notes")</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a>
 </h2>
-    <p>To customize a static plot, add <code><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">ggplot2::labs()</a></code> and
+    <p><strong>Large panels.</strong> With <code>per_page</code>, the DFF support plot keeps
+both groups together and uses the same score-count colours across pages.
+Contrast plots rank eligible elements by absolute contrast and share one
+horizontal scale. Paging does not refit models or change multiplicity
+adjustments. Precision plots repeat all variance components while paging
+the selected locations. Paged plots default to viridis. Page captions
+show the displayed range. A single DFF plot also reports a reduced selection.</p>
+<p>Assign the result to inspect or save individual plots. Print it to
+display all pages. In an interactive session press Return to advance.
+For a multipage PDF, open a PDF device, print the result and close the device.</p>
+<p>For a <code><a href="fit_mfrm_testlet.html">fit_mfrm_testlet</a></code> result, <code>type = "facet_precision"</code>
+shows between-person and nested block variances (squared logits) alongside
+calibrated facet locations (logits). <code>facet</code> filters only the locations.
+The Wald lower bound for a variance is clamped at zero. Open points have no
+interval. The status distinguishes constraints, zero variances, upper
+search limits and withheld inference. For each testlet stage,
+<code>p$data</code> reports <code>Blocks</code>, <code>RepeatedBlocks</code> and
+<code>AtMinimum</code>. When some blocks contain a single rating, the label
+reports the number with multiple ratings out of the total.
+The displayed counts refer to persons and within-person blocks. A block
+defined by
+rater within person captures shared local shifts. A crossed random rater
+effect would instead be shared across persons. For observed-score variance
+components, see <code><a href="plot.tidymfrm.html">plot.tidymfrm</a></code>.</p>
+<p>To customize a static plot, add <code><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">ggplot2::labs()</a></code> and
 <code><a href="https://ggplot2.tidyverse.org/reference/theme.html" class="external-link">ggplot2::theme()</a></code> to the returned object. If colour, shape and
 linetype encode the same variable, give them the same title in
 <code>labs()</code> to keep a single legend. Use <code>NULL</code> for each mapped

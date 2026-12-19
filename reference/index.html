@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -18,13 +18,27 @@
       <ul class="navbar-nav me-auto"><li class="nav-item"><a class="nav-link" href="../articles/get-started.html">Get Started</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
-    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><a class="dropdown-item" href="../articles/index.html">All guides by task</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Foundations &amp; core workflows</h6></li>
+    <li><a class="dropdown-item" href="../articles/r-companion.html">R User's Companion: Pipelines &amp; S3 Methods</a></li>
+    <li><a class="dropdown-item" href="../articles/choosing-an-estimator.html">Choosing an Estimator: JML, MML, and CML</a></li>
+    <li><a class="dropdown-item" href="../articles/fair-average-guide.html">Fair Average Scores &amp; FACETS Table 7</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Applied operations &amp; planning</h6></li>
+    <li><a class="dropdown-item" href="../articles/cut-scores-and-rescoring.html">Cut-Score Accuracy &amp; Second Scoring</a></li>
+    <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
+    <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
+    <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
     <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Advanced simulation, troubleshooting &amp; theory</h6></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-readiness.html">Troubleshooting Readiness &amp; Withheld Inference</a></li>
+    <li><a class="dropdown-item" href="../articles/simulation-and-batch.html">Simulation Studies &amp; Fast C++ Batch Estimation</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
     <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Category Probability Surfaces</a></li>
     <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
@@ -48,7 +62,7 @@
     <div class="section level2">
       <h2 id="start-an-assessment-and-report-results">Start an assessment and report results<a class="anchor" aria-label="anchor" href="#start-an-assessment-and-report-results"></a></h2>
 
-
+      <div class="section-desc"><p>Begin here for one-stop calibration, FACETS term lookup, tidy extractors, plots, and publication reports.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -162,7 +176,7 @@
       </dl></div><div class="section level2">
       <h2 id="calibration-and-model-comparison">Calibration and model comparison<a class="anchor" aria-label="anchor" href="#calibration-and-model-comparison"></a></h2>
 
-
+      <div class="section-desc"><p>Direct model fitting for RSM, PCM, GMFRM, Markov drift, and hierarchical random testlets, plus signed contrasts and model comparisons.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -241,14 +255,14 @@
 
         <dt>
 
-          <code><a href="mfrmr-s3-methods.html">predict(<i>&lt;mfrm_fit&gt;</i>)</a></code> <code><a href="mfrmr-s3-methods.html">coef(<i>&lt;mfrm_fit&gt;</i>)</a></code> <code><a href="mfrmr-s3-methods.html">vcov(<i>&lt;mfrm_fit&gt;</i>)</a></code> <code><a href="mfrmr-s3-methods.html">confint(<i>&lt;mfrm_fit&gt;</i>)</a></code> <code><a href="mfrmr-s3-methods.html">anova(<i>&lt;mfrm_fit&gt;</i>)</a></code> <code><a href="mfrmr-s3-methods.html">confint(<i>&lt;mfrm_gtheory&gt;</i>)</a></code>
+          <code><a href="mfrmr-s3-methods.html">print(<i>&lt;mfrm_dff&gt;</i>)</a></code> <code><a href="mfrmr-s3-methods.html">print(<i>&lt;summary.mfrm_dff&gt;</i>)</a></code> <code><a href="mfrmr-s3-methods.html">predict(<i>&lt;mfrm_fit&gt;</i>)</a></code> <code><a href="mfrmr-s3-methods.html">coef(<i>&lt;mfrm_fit&gt;</i>)</a></code> <code><a href="mfrmr-s3-methods.html">vcov(<i>&lt;mfrm_fit&gt;</i>)</a></code> <code><a href="mfrmr-s3-methods.html">confint(<i>&lt;mfrm_fit&gt;</i>)</a></code> <code><a href="mfrmr-s3-methods.html">anova(<i>&lt;mfrm_fit&gt;</i>)</a></code> <code><a href="mfrmr-s3-methods.html">confint(<i>&lt;mfrm_gtheory&gt;</i>)</a></code>
 
         </dt>
         <dd>Standard S3 Extractor, Prediction, Inference, and Comparison Methods for mfrmr Objects</dd>
       </dl></div><div class="section level2">
       <h2 id="rating-design-and-linking">Rating design and linking<a class="anchor" aria-label="anchor" href="#rating-design-and-linking"></a></h2>
 
-
+      <div class="section-desc"><p>Load bundled datasets, audit missing rosters, verify connectivity and testlet replication, and link sessions with anchors.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -275,6 +289,13 @@
 
         </dt>
         <dd>Check Rating Assignments, Design Rank and Category Support</dd>
+
+        <dt>
+
+          <code><a href="check_mfrm_testlet_design.html">check_mfrm_testlet_design()</a></code> <code><a href="check_mfrm_testlet_design.html">print(<i>&lt;mfrm_testlet_design&gt;</i>)</a></code>
+
+        </dt>
+        <dd>Check Within-Person Replication Before Testlet Calibration</dd>
 
         <dt>
 
@@ -306,7 +327,7 @@
       </dl></div><div class="section level2">
       <h2 id="diagnostics-scores-and-decisions">Diagnostics, scores, and decisions<a class="anchor" aria-label="anchor" href="#diagnostics-scores-and-decisions"></a></h2>
 
-
+      <div class="section-desc"><p>Inspect element and person fit, Fair Average scores, cut-score accuracy, FACETS local/pairwise bias, and group DFF.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -329,7 +350,7 @@
 
         <dt>
 
-          <code><a href="plot.mfrm_fit.html">plot(<i>&lt;mfrm_bias&gt;</i>)</a></code> <code><a href="plot.mfrm_fit.html">plot(<i>&lt;mfrm_diagnostics&gt;</i>)</a></code> <code><a href="plot.mfrm_fit.html">plot(<i>&lt;mfrm_dff&gt;</i>)</a></code> <code><a href="plot.mfrm_fit.html">plot(<i>&lt;mfrm_drift&gt;</i>)</a></code> <code><a href="plot.mfrm_fit.html">plot(<i>&lt;mfrm_fit&gt;</i>)</a></code> <code><a href="plot.mfrm_fit.html">plot(<i>&lt;mfrm_gtheory&gt;</i>)</a></code> <code><a href="plot.mfrm_fit.html">plot(<i>&lt;mfrm_information&gt;</i>)</a></code> <code><a href="plot.mfrm_fit.html">plot(<i>&lt;mfrm_multivariate_d_study&gt;</i>)</a></code>
+          <code><a href="plot.mfrm_fit.html">plot(<i>&lt;mfrm_bias&gt;</i>)</a></code> <code><a href="plot.mfrm_fit.html">plot(<i>&lt;mfrm_diagnostics&gt;</i>)</a></code> <code><a href="plot.mfrm_fit.html">plot(<i>&lt;mfrm_dff&gt;</i>)</a></code> <code><a href="plot.mfrm_fit.html">plot(<i>&lt;mfrm_drift&gt;</i>)</a></code> <code><a href="plot.mfrm_fit.html">plot(<i>&lt;mfrm_fit&gt;</i>)</a></code> <code><a href="plot.mfrm_fit.html">plot(<i>&lt;mfrm_gtheory&gt;</i>)</a></code> <code><a href="plot.mfrm_fit.html">plot(<i>&lt;mfrm_information&gt;</i>)</a></code> <code><a href="plot.mfrm_fit.html">plot(<i>&lt;mfrm_testlet&gt;</i>)</a></code> <code><a href="plot.mfrm_fit.html">plot(<i>&lt;mfrm_multivariate_d_study&gt;</i>)</a></code>
 
         </dt>
         <dd>Color-Vision-Safe ggplot2 Visualizations for Many-Facet Models and Diagnostics</dd>
@@ -371,7 +392,7 @@
       </dl></div><div class="section level2">
       <h2 id="generalizability-dependability-and-information">Generalizability, dependability, and information<a class="anchor" aria-label="anchor" href="#generalizability-dependability-and-information"></a></h2>
 
-
+      <div class="section-desc"><p>Decompose observed score variance (G-study), project G and Phi across rating plans (D-study), and evaluate conditional Fisher information.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -408,7 +429,7 @@
       </dl></div><div class="section level2">
       <h2 id="example-data-and-package-information">Example data and package information<a class="anchor" aria-label="anchor" href="#example-data-and-package-information"></a></h2>
 
-
+      <div class="section-desc"><p>Bundled operational, bias, agreement, and generalizability rating datasets.</p></div>
 
       <dl></dl></div><div class="section level2">
 

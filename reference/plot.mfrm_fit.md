@@ -5,9 +5,9 @@ methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise
 `RajuSA-Welch` bias tables, DFF screens, test information curves, and
 rater drift trajectories. Every multi-group aesthetic pairs color
 (`"okabe_ito"`, `"viridis"`, or strict `R == G == B` `"monochrome"`)
-with distinct point `shape` and `linetype` encodings. Plots omit titles,
-subtitles and captions by default. Interpretation notes remain available
-in `attr(p, "mfrm_notes")`.
+with distinct point `shape` and `linetype` encodings. Page and selection
+counts can appear even when notes are hidden. Interpretation notes
+remain available in `attr(p, "mfrm_notes")`.
 
 ## Usage
 
@@ -27,7 +27,8 @@ plot(
 # S3 method for class 'mfrm_dff'
 plot(
   x, top_n = 25L, palette = c("okabe_ito", "viridis", "monochrome"),
-  base_size = 11, ..., show_notes = FALSE)
+  base_size = 11, ..., type = c("contrast", "support"), level = NULL,
+  show_notes = FALSE, per_page = NULL, page = NULL, ask = TRUE)
 
 # S3 method for class 'mfrm_drift'
 plot(
@@ -57,6 +58,14 @@ plot(
   palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...,
   show_notes = FALSE)
 
+# S3 method for class 'mfrm_testlet'
+plot(
+  x, type = "facet_precision", facet = NULL,
+  palette = c("okabe_ito", "viridis", "monochrome"),
+  base_size = 11, ..., level = 0.95,
+  se_type = c("model", "sandwich"), show_notes = FALSE,
+  per_page = NULL, page = NULL, ask = TRUE)
+
 # S3 method for class 'mfrm_multivariate_d_study'
 plot(
   x, palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...,
@@ -64,6 +73,31 @@ plot(
 ```
 
 ## Arguments
+
+- per_page :
+
+  Positive integer number of DFF levels or facet locations per page. The
+  default `NULL` returns a single plot.
+
+- page :
+
+  Optional one-based page number. Requires `per_page`. A single page
+  keeps the scales of the complete selection.
+
+- ask :
+
+  Logical. When printing multiple pages, prompt between pages on an
+  interactive graphics device. Set `FALSE` for continuous output. There
+  is no prompt for file devices, noninteractive sessions or knitr.
+
+- level :
+
+  For DFF support, optional element labels in display order. For testlet
+  variance and location intervals, the confidence level.
+
+- se_type :
+
+  Model or person-clustered sandwich standard errors for testlet plots.
 
 - interactive :
 
@@ -88,10 +122,12 @@ plot(
 
 - type :
 
-  Character string selecting the visualization panel: for diagnostic
-  objects, `"pathway"`, `"residual_pca"` (first residual contrast), or
-  `"fit_sensitivity"`; for fitted models, `"wright"`, `"pathway"`,
-  `"steps"`, `"category_curves"`, `"persons"`, `"raters"`,
+  Character string selecting the visualization panel: for DFF,
+  `"contrast"` (default) or `"support"`, as described in
+  [`analyze_dff`](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.md);
+  for diagnostic objects, `"pathway"`, `"residual_pca"` (first residual
+  contrast), or `"fit_sensitivity"`; for fitted models, `"wright"`,
+  `"pathway"`, `"steps"`, `"category_curves"`, `"persons"`, `"raters"`,
   `"person_fit"`, `"residual_qq"`, `"slopes"` (GPCM), `"qc"`,
   `"fit_sensitivity"` (flagged counts across MnSq ranges), or
   `"cut_sensitivity"` (pass rate and 90% borderline counts across
@@ -103,12 +139,17 @@ plot(
 
 - top_n :
 
-  Maximum number of ranked bias cells or DFF elements to display.
+  Maximum number of ranked bias cells or DFF elements to display. With
+  `per_page`, the default cap of 25 is lifted. An explicit `top_n`
+  limits the whole selection before splitting it into pages. DFF support
+  shows the first elements in the selected or saved order, including
+  exclusions.
 
 - palette :
 
-  Color-vision-safe palette: `"okabe_ito"` (default), `"viridis"`, or
-  strict `"monochrome"` grayscale.
+  DFF and paged plots default to `"viridis"`. Available palettes are
+  `"okabe_ito"` (default for other plots), `"viridis"`, or strict
+  `"monochrome"` grayscale.
 
 - base_size :
 
@@ -120,16 +161,48 @@ plot(
 
 - facet :
 
-  Optional facet name filter for element pathway and rater diagnostic
-  plots.
+  Optional facet name filter for pathway plots, rater diagnostics and
+  testlet locations.
 
 ## Value
 
-A `ggplot` object or, for fits with `interactive = TRUE`, a Plotly
-widget with diagnostic and scale notes attached in
-`attr(p, "mfrm_notes")`.
+Multiple pages return a printable `mfrm_plot_pages` list of editable
+plots. Use `plots[[2]]` to access the second. A single page returns a
+`ggplot` object. Other plots return a `ggplot` object or, for fits with
+`interactive = TRUE`, a Plotly widget with diagnostic and scale notes
+attached in `attr(p, "mfrm_notes")`.
 
 ## Details
+
+**Large panels.** With `per_page`, the DFF support plot keeps both
+groups together and uses the same score-count colours across pages.
+Contrast plots rank eligible elements by absolute contrast and share one
+horizontal scale. Paging does not refit models or change multiplicity
+adjustments. Precision plots repeat all variance components while paging
+the selected locations. Paged plots default to viridis. Page captions
+show the displayed range. A single DFF plot also reports a reduced
+selection.
+
+Assign the result to inspect or save individual plots. Print it to
+display all pages. In an interactive session press Return to advance.
+For a multipage PDF, open a PDF device, print the result and close the
+device.
+
+For a
+[`fit_mfrm_testlet`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+result, `type = "facet_precision"` shows between-person and nested block
+variances (squared logits) alongside calibrated facet locations
+(logits). `facet` filters only the locations. The Wald lower bound for a
+variance is clamped at zero. Open points have no interval. The status
+distinguishes constraints, zero variances, upper search limits and
+withheld inference. For each testlet stage, `p$data` reports `Blocks`,
+`RepeatedBlocks` and `AtMinimum`. When some blocks contain a single
+rating, the label reports the number with multiple ratings out of the
+total. The displayed counts refer to persons and within-person blocks. A
+block defined by rater within person captures shared local shifts. A
+crossed random rater effect would instead be shared across persons. For
+observed-score variance components, see
+[`plot.tidymfrm`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.tidymfrm.md).
 
 To customize a static plot, add
 [`ggplot2::labs()`](https://ggplot2.tidyverse.org/reference/labs.html)

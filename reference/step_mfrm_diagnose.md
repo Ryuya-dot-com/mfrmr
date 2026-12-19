@@ -18,7 +18,12 @@ step_mfrm_diagnose(
   dff_method = c("mml_lrt", "cml_lrt", "raju_welch", "mh", "logistic"),
   cut_scores = NULL,
   threads = 1L,
-  fit_method = c("auto", "posterior", "plugin")
+  fit_method = c("auto", "posterior", "plugin"),
+  dff_min_obs = 2L,
+  dff_focal = NULL,
+  dff_p_adjust = "holm",
+  dff_repeated = c("screen", "withhold"),
+  dff_reference = NULL
 )
 ```
 
@@ -45,8 +50,40 @@ step_mfrm_diagnose(
 
 - dff_group:
 
-  Optional person-group column name in `data` for parallel C++
-  split-rater DFF screening (`"mml_lrt"`).
+  Optional person-group column name in `data` for DFF screening. Inspect
+  person overlap and score frequencies in `summary(wf)$dff_support`,
+  group counts in `diagnostics$dff_eligibility` and decisions in
+  `summary(wf)$dff_screening`. If no rater qualifies, the workflow warns
+  and retains the exclusions without a test table.
+
+- dff_min_obs:
+
+  Minimum ratings per group for each rater. The workflow defaults to
+  two. Use ten to match the default of
+  [`analyze_dff()`](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.md).
+
+- dff_focal:
+
+  Optional focal group label passed to
+  [`analyze_dff()`](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.md).
+
+- dff_reference:
+
+  Optional reference group label. Specify both labels when more than two
+  groups are present.
+
+- dff_repeated:
+
+  Use `"screen"` to report the usual results or `"withhold"` to suppress
+  inference for the comparison if any person has multiple ratings at a
+  rater level in the selected groups. See
+  [`analyze_dff`](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.md)
+  for limitations.
+
+- dff_p_adjust:
+
+  Adjustment for primary DFF tests, passed to
+  [`stats::p.adjust()`](https://rdrr.io/r/stats/p.adjust.html).
 
 - dff_method:
 
@@ -95,7 +132,7 @@ each borderline count. A wholly unavailable count is `NA`, not zero.
 Cutoffs at or outside a person's attainable open Fair(M) range have no
 finite logit inverse. `PassCount` and `PassRatePct` remain descriptive,
 with denominator `PassAvailable`. See
-[`mfrmr::analyze_dff()`](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.md)
+[`analyze_dff()`](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.md)
 for refit restrictions.
 
 ## Examples

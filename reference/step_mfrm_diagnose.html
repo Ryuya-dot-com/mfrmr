@@ -13,7 +13,7 @@ and cut-score classification sensitivity."><meta property="og:image" content="ht
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -24,13 +24,27 @@ and cut-score classification sensitivity."><meta property="og:image" content="ht
       <ul class="navbar-nav me-auto"><li class="nav-item"><a class="nav-link" href="../articles/get-started.html">Get Started</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
-    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><a class="dropdown-item" href="../articles/index.html">All guides by task</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Foundations &amp; core workflows</h6></li>
+    <li><a class="dropdown-item" href="../articles/r-companion.html">R User's Companion: Pipelines &amp; S3 Methods</a></li>
+    <li><a class="dropdown-item" href="../articles/choosing-an-estimator.html">Choosing an Estimator: JML, MML, and CML</a></li>
+    <li><a class="dropdown-item" href="../articles/fair-average-guide.html">Fair Average Scores &amp; FACETS Table 7</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Applied operations &amp; planning</h6></li>
+    <li><a class="dropdown-item" href="../articles/cut-scores-and-rescoring.html">Cut-Score Accuracy &amp; Second Scoring</a></li>
+    <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
+    <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
+    <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
     <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Advanced simulation, troubleshooting &amp; theory</h6></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-readiness.html">Troubleshooting Readiness &amp; Withheld Inference</a></li>
+    <li><a class="dropdown-item" href="../articles/simulation-and-batch.html">Simulation Studies &amp; Fast C++ Batch Estimation</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
     <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Category Probability Surfaces</a></li>
     <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
@@ -49,7 +63,7 @@ and cut-score classification sensitivity."><meta property="og:image" content="ht
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Step 3: Diagnose Raters, Fair(M), Real SE, Bias (RajuSA-Welch), and DFF</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/7104f719592d115bc33f86a2175515802ad75ee1/R/workflow.R" class="external-link"><code>R/workflow.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/eb98e4e406d7ce978476762d3b8fdd7ed2b22f21/R/workflow.R" class="external-link"><code>R/workflow.R</code></a></small>
       <div class="d-none name"><code>step_mfrm_diagnose.Rd</code></div>
     </div>
 
@@ -71,7 +85,12 @@ and cut-score classification sensitivity.</p>
 <span>  dff_method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"mml_lrt"</span>, <span class="st">"cml_lrt"</span>, <span class="st">"raju_welch"</span>, <span class="st">"mh"</span>, <span class="st">"logistic"</span><span class="op">)</span>,</span>
 <span>  cut_scores <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  threads <span class="op">=</span> <span class="fl">1L</span>,</span>
-<span>  fit_method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auto"</span>, <span class="st">"posterior"</span>, <span class="st">"plugin"</span><span class="op">)</span></span>
+<span>  fit_method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auto"</span>, <span class="st">"posterior"</span>, <span class="st">"plugin"</span><span class="op">)</span>,</span>
+<span>  dff_min_obs <span class="op">=</span> <span class="fl">2L</span>,</span>
+<span>  dff_focal <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  dff_p_adjust <span class="op">=</span> <span class="st">"holm"</span>,</span>
+<span>  dff_repeated <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"screen"</span>, <span class="st">"withhold"</span><span class="op">)</span>,</span>
+<span>  dff_reference <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -97,8 +116,35 @@ screening: <code>"facets"</code> (FACETS 4.5.3 <code>RajuSA-Welch</code> / von D
 
 
 <dt id="arg-dff-group">dff_group<a class="anchor" aria-label="anchor" href="#arg-dff-group"></a></dt>
-<dd><p>Optional person-group column name in <code>data</code> for parallel C++
-split-rater DFF screening (<code>"mml_lrt"</code>).</p></dd>
+<dd><p>Optional person-group column name in <code>data</code> for DFF screening.
+Inspect person overlap and score frequencies in <code>summary(wf)$dff_support</code>,
+group counts in <code>diagnostics$dff_eligibility</code> and decisions in
+<code>summary(wf)$dff_screening</code>. If no rater qualifies, the workflow warns
+and retains the exclusions without a test table.</p></dd>
+
+
+<dt id="arg-dff-min-obs">dff_min_obs<a class="anchor" aria-label="anchor" href="#arg-dff-min-obs"></a></dt>
+<dd><p>Minimum ratings per group for each rater. The workflow
+defaults to two. Use ten to match the default of <code><a href="analyze_dff.html">analyze_dff()</a></code>.</p></dd>
+
+
+<dt id="arg-dff-focal">dff_focal<a class="anchor" aria-label="anchor" href="#arg-dff-focal"></a></dt>
+<dd><p>Optional focal group label passed to <code><a href="analyze_dff.html">analyze_dff()</a></code>.</p></dd>
+
+
+<dt id="arg-dff-reference">dff_reference<a class="anchor" aria-label="anchor" href="#arg-dff-reference"></a></dt>
+<dd><p>Optional reference group label. Specify both labels
+when more than two groups are present.</p></dd>
+
+
+<dt id="arg-dff-repeated">dff_repeated<a class="anchor" aria-label="anchor" href="#arg-dff-repeated"></a></dt>
+<dd><p>Use <code>"screen"</code> to report the usual results or
+<code>"withhold"</code> to suppress inference for the comparison if any person
+has multiple ratings at a rater level in the selected groups. See
+<code><a href="analyze_dff.html">analyze_dff</a></code> for limitations.</p></dd>
+
+<dt id="arg-dff-p-adjust">dff_p_adjust<a class="anchor" aria-label="anchor" href="#arg-dff-p-adjust"></a></dt>
+<dd><p>Adjustment for primary DFF tests, passed to <code><a href="https://rdrr.io/r/stats/p.adjust.html" class="external-link">stats::p.adjust()</a></code>.</p></dd>
 
 
 <dt id="arg-dff-method">dff_method<a class="anchor" aria-label="anchor" href="#arg-dff-method"></a></dt>
@@ -144,7 +190,7 @@ include calibration uncertainty or guarantee coverage under misspecification.
 borderline count. A wholly unavailable count is <code>NA</code>, not zero. Cutoffs at
 or outside a person's attainable open Fair(M) range have no finite logit
 inverse. <code>PassCount</code> and <code>PassRatePct</code> remain descriptive, with denominator
-<code>PassAvailable</code>. See <code><a href="analyze_dff.html">mfrmr::analyze_dff()</a></code> for refit restrictions.</p>
+<code>PassAvailable</code>. See <code><a href="analyze_dff.html">analyze_dff()</a></code> for refit restrictions.</p>
     </div>
 
     <div class="section level2">

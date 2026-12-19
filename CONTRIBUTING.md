@@ -79,11 +79,12 @@ points still estimate from supplied data.
 
 ## Documentation
 
-The source package includes reference help and two offline vignettes.
-The GitHub Pages site adds the current assessment and agreement articles
-from `vignettes/articles/`. Build it locally with
+The source package includes reference help and three offline vignettes
+covering applied workflows, generalizability studies, and rating
+dependence. The GitHub Pages site also builds the guides in
+`vignettes/articles/`. Run
 [`pkgdown::build_site()`](https://pkgdown.r-lib.org/reference/build_site.html)
-and check the rendered links and examples. The [documentation
+locally and check the rendered links and examples. The [documentation
 archive](https://github.com/Ryuya-dot-com/mfrmr/tree/v0.3.2/website-archive)
 preserves earlier APIs and examples with their version context.
 

@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -18,13 +18,27 @@
       <ul class="navbar-nav me-auto"><li class="nav-item"><a class="nav-link" href="../articles/get-started.html">Get Started</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
-    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><a class="dropdown-item" href="../articles/index.html">All guides by task</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Foundations &amp; core workflows</h6></li>
+    <li><a class="dropdown-item" href="../articles/r-companion.html">R User's Companion: Pipelines &amp; S3 Methods</a></li>
+    <li><a class="dropdown-item" href="../articles/choosing-an-estimator.html">Choosing an Estimator: JML, MML, and CML</a></li>
+    <li><a class="dropdown-item" href="../articles/fair-average-guide.html">Fair Average Scores &amp; FACETS Table 7</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Applied operations &amp; planning</h6></li>
+    <li><a class="dropdown-item" href="../articles/cut-scores-and-rescoring.html">Cut-Score Accuracy &amp; Second Scoring</a></li>
+    <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
+    <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
+    <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
     <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Advanced simulation, troubleshooting &amp; theory</h6></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-readiness.html">Troubleshooting Readiness &amp; Withheld Inference</a></li>
+    <li><a class="dropdown-item" href="../articles/simulation-and-batch.html">Simulation Studies &amp; Fast C++ Batch Estimation</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
     <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Category Probability Surfaces</a></li>
     <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
@@ -148,6 +162,38 @@
 <li><p>Full CML can now return intervals for identified contrasts in a connected additive rating scale model with confounded locations. This requires a finite conditional solution and verified information including the free common steps. Likelihood boundaries still preclude these intervals. The extension does not cover PCM or interactions.</p></li>
 <li><p><code><a href="../reference/mfrm_contrasts.html">mfrm_contrasts()</a></code> and reports lead with the result for each comparison or counts for larger sets. Read <code>Interpretation</code> and <code>NextCheck</code> to distinguish an unidentified contrast from a usable interval crossing one or both tolerance limits. Run <code>example(mfrm_contrasts)</code> to see both.</p></li>
 <li><p>For an unidentified contrast in a converged ordinary JML fit with a flat likelihood and no boundary issue, <code>print(x, details = TRUE)</code> shows one arbitrary <code>NonuniqueValue</code> with a warning. This value cannot support an estimate, interval or tolerance decision.</p></li>
+</ul></div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.4.4" id="mfrmr-044">mfrmr 0.4.4<a class="anchor" aria-label="anchor" href="#mfrmr-044"></a></h2>
+<p>Unreleased.</p>
+<ul><li><p><code><a href="../reference/fit_mfrm.html">fit_mfrm()</a></code> now rejects multiple <code>step_facet</code> names instead of silently using the first. The GMFRM example pairs rater-specific steps with task and rater slopes and explains the two metrics in Uto and Ueno (2020).</p></li>
+<li><p>Henderson G-studies with at most 800 ratings and 10 variance components can reuse a centered covariance matrix to compute component standard errors. Larger studies and cases near interval decision thresholds use the original block calculation.</p></li>
+<li><p>MH summaries and workflow reports count distinct people at each level and group before matching, in shared strata and in strata with score variation. See <code>summary(x)$mh_persons</code> or <code>summary(wf)$dff_mh_persons</code>.</p></li>
+<li><p>MH screening shows <code>MirrorLevel</code> when a pair of levels relies on the same two ratings per person and the same single shared plan. The opposite contrasts describe one comparison. Test values and adjustment families are unchanged.</p></li>
+<li><p><code><a href="../reference/classification_table.html">classification_table()</a></code> identifies the planned and observed number of ratings and the source of the summed-score cutoffs. The default cutoffs retain their previous values when only the logit boundaries change.</p></li>
+<li><p>Select a DFF pair with <code>reference</code> and <code>focal</code> or the workflow’s <code>dff_reference</code> and <code>dff_focal</code>. Implicit selection among more than two groups warns about omitted ratings. Printed output names the minimum ratings per group. DFF plots use viridis by default and label the actual adjustment. Page counts appear in captions.</p></li>
+<li><p>MH screening now matches the selected ratings by exact total and rating plan, including repeated facet combinations. The former switch to ability quintiles above 25 totals is removed. Sparse designs can yield fewer comparisons. Check <code>summary(x)$screening</code> for contributing counts and rerun older MH results on the original calibration.</p></li>
+<li><p>Standalone DFF results, printed summaries and workflows now withhold split-model tests when saved refit checks cannot be verified. Descriptive contrasts remain available. Recreate old summaries from checked results or rerun the analysis on the original ratings.</p></li>
+<li><p>Verified testlet fits retry a free testlet variance if the likelihood increases away from zero on the last quadrature refinement. This can recover a fit previously flagged for a large projected gradient. User-specified zero variances remain fixed.</p></li>
+<li><p>New testlet panels are checked separately for numerical integration accuracy, including both terms for conditional log prediction. Fitted person tables respect the requested interval level for fair scores. Methods withhold inference from older unchecked or self-checked fits.</p></li>
+<li><p>Cumulative logit DFF checks rank and separation before estimation. A failed interaction screen alone does not suppress the uniform test. Re-run earlier logistic screens to apply these checks. Summaries, workflow reports and tables withhold saved logistic contrasts and tests when the separation check version is unknown. Support counts remain available.</p></li>
+<li><p>Single and batch testlet fits retain FairM, FairLower and FairUpper in <code>fit$person</code>. Set <code>include_fair = FALSE</code> to defer scoring to <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code>. Both paths now verify quadrature by default with the same starting orders and optimizer controls. This may increase batch run time. Skipping verification withholds inference, person scores and predictions. Refit previously saved unverified fits and fits at the quadrature limit before using their intervals.</p></li>
+<li><p>A testlet axis at 243 nodes is checked against 242 nodes. The largest discrepancy across single-axis and joint checks determines stability. AIC and BIC count free variances estimated at zero. Negative constraints, invalid batch controls and factor-coded prediction weights are rejected. Retained prediction rows require unit observation weights.</p></li>
+<li><p>DFF summaries identify repeated ratings for the same person and level. <code>analyze_dff(repeated = "withhold")</code> or <code>dff_repeated = "withhold"</code> in workflows keeps descriptive contrasts and withholds tests when this occurs. The default remains a screen sensitive to unmodelled local dependence.</p></li>
+<li><p>Batch fits accept <code>FUN</code> to retain just the result of a function applied to each fit, including failed replicates.</p></li>
+<li><p>Testlet searches reuse quadrature rules, skip exact zero weights and avoid projecting individual scores at intermediate optimization steps. Verification still compares zero and broad starts on a common grid.</p></li>
+<li><p>Verified testlet fits now compare additional zero-variance and broad starts on a common quadrature grid. This can reveal a better solution at a boundary and withhold previously reported inference. Verified batch fits use independent starts across columns.</p></li>
+<li><p>Two-stage testlet fits reuse conditional integrals for repeated single ratings with the same design and score. Each parent block keeps its own weights, including when re-estimating a variance initially at zero.</p></li>
+<li><p>Testlet MML now re-estimates a free person variance when it reaches zero and the refined likelihood increases away from zero. This can restore inference after a coarse quadrature fit. Fixed variances are retained.</p></li>
+<li><p>Page through DFF support, contrasts and facet precision plots with <code>per_page</code>. Print the result to advance with Return on an interactive graphics device, set <code>ask = FALSE</code> for continuous output, or request a single <code>page</code>. Scales are shared across pages. A limited DFF plot now shows how many levels are displayed.</p></li>
+<li><p>Use <code>print(dff, type = "support")</code>, <code>summary(dff)$support</code> or <code>plot(dff, type = "support")</code> to inspect distinct persons, overlap and score frequencies in both groups, including excluded elements. The same counts appear in <code>summary(wf)$dff_support</code> and <code>plot(wf, type = "dff_support")</code>. These plots default to viridis. DFF tests are unchanged.</p></li>
+<li><p>Testlet summaries now separate optimizer convergence, readiness for inference and the availability of each variance interval. Use <code>summary(fit)$variance_intervals</code> or <code>confint(fit, "variance")</code> to distinguish fixed values, zero estimates and upper search limits. Comparisons with additive MML include the testlet intervals and design. <code>AtMinimum</code> flags stages that just meet a replication requirement. These diagnostics leave the estimation and replication rules unchanged.</p></li>
+<li><p><code><a href="../reference/fit_mfrm_testlet.html">mfrm_testlet_batch_fit()</a></code> validates integer scores before conversion. A fractional score can no longer be silently truncated. Invalid later columns retain their position and report <code>invalid_replicate_score</code>. The first column still needs to be valid to set up the shared design.</p></li>
+<li><p><code><a href="../reference/check_mfrm_testlet_design.html">check_mfrm_testlet_design()</a></code> maps retained rows to within-person blocks and counts pairs sharing each stage before estimation. Testlet summaries and precision plots now report the observed group sizes. The replication rules are unchanged. Failures give the observed counts for each stage. Testlet weights must be numeric. Factor codes can no longer be mistaken for observation weights.</p></li>
+<li><p><code>plot(wf, type = "facet_precision")</code> pairs observed-score G-study variances with calibrated facet locations and their uncertainty. <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> on a testlet fit pairs latent person and block variances with facet locations. Both plots distinguish unavailable intervals and fixed parameters.</p></li>
+<li><p>For complete crossed ratings, <code><a href="../reference/mfrm_g_study.html">mfrm_g_study()</a></code> accepts named <code>facet_roles</code> and optional <code>fixed_weights</code>. D-study plans retain every fixed level, vary only random facets and count the original rating rows. Use <code>g_facet_roles</code> and <code>g_fixed_weights</code> in the workflow. Omitting the new arguments preserves existing analyses.</p></li>
+<li><p><code><a href="../reference/analyze_dff.html">analyze_dff()</a></code> now records the number of ratings and distinct persons by group for every calibrated level. Check <code>$eligibility</code> for exclusions before testing and <code>InferenceReason</code> for unavailable tests. Workflow reports include the same counts. <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> identifies the tests in the adjustment and distinguishes missing shared strata from constant scores in a Mantel-Haenszel screen. Set <code>dff_min_obs</code>, <code>dff_focal</code> and <code>dff_p_adjust</code> to match a direct analysis. The defaults remain two ratings per group in workflows and ten in direct analyses. When no rater qualifies, workflows warn and retain the exclusions.</p></li>
+<li><p>A new guide, <code><a href="../articles/mfrmr-rating-dependence.html">vignette("mfrmr-rating-dependence")</a></code>, follows 60 essays through residual diagnostics, rater contrasts and individual decisions. The reference manual now keeps long calls within the printed examples and directs readers to help pages in the current package.</p></li>
 </ul></div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>

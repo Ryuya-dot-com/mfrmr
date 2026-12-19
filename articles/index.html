@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -16,15 +16,29 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto"><li class="nav-item"><a class="nav-link" href="../articles/get-started.html">Get Started</a></li>
-<li class="nav-item dropdown">
+<li class="active nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
-    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><a class="dropdown-item" href="../articles/index.html">All guides by task</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Foundations &amp; core workflows</h6></li>
+    <li><a class="dropdown-item" href="../articles/r-companion.html">R User's Companion: Pipelines &amp; S3 Methods</a></li>
+    <li><a class="dropdown-item" href="../articles/choosing-an-estimator.html">Choosing an Estimator: JML, MML, and CML</a></li>
+    <li><a class="dropdown-item" href="../articles/fair-average-guide.html">Fair Average Scores &amp; FACETS Table 7</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Applied operations &amp; planning</h6></li>
+    <li><a class="dropdown-item" href="../articles/cut-scores-and-rescoring.html">Cut-Score Accuracy &amp; Second Scoring</a></li>
+    <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
+    <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
+    <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
     <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Advanced simulation, troubleshooting &amp; theory</h6></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-readiness.html">Troubleshooting Readiness &amp; Withheld Inference</a></li>
+    <li><a class="dropdown-item" href="../articles/simulation-and-batch.html">Simulation Studies &amp; Fast C++ Batch Estimation</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
     <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Category Probability Surfaces</a></li>
     <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
@@ -46,42 +60,72 @@
     </div>
 
     <div class="section ">
-      <h3>Introduction and foundations</h3>
-      <div class="section-desc"></div>
+      <h3>Fit your first model</h3>
+      <div class="section-desc"><p>Start with a FACETS comparison, prepare ratings in R, and choose an estimator. Check the model equations and the standard errors for your analysis.</p></div>
 
-      <dl><dt><a href="get-started.html">Get Started: Many-Facet Rasch Calibration and Rater Diagnostics</a></dt>
-        <dd><p>From one-row-per-rating rubric data to connectivity checks, MML/CML/JML calibration, Fair Average scores, fit and bias screening, and signed rater contrasts.</p>
+      <dl><dt><a href="get-started.html">Get Started: FACETS-Aligned Many-Facet Rasch Analysis</a></dt>
+        <dd><p>Start with a FACETS-aligned RSM + JML analysis, read Fair Average and Infit tables, screen local bias, evaluate signed rater contrasts, and decide when to move to MML, CML, PCM, GMFRM, or testlet models.</p>
+        </dd><dt><a href="r-companion.html">R User's Companion: Pipelines, S3 Methods, and Reproducible Workflows</a></dt>
+        <dd><p>An intermediate R guide to reshaping wide rubric tables, chaining pipeable mfrm_workflow() stages, using S3 and tidy/glance/augment extractors, running estimator sensitivity loops, customizing ggplot2 figures, and automating reports.</p>
+        </dd><dt><a href="choosing-an-estimator.html">Choosing an Estimator: JML, MML, CML, and Jeffreys-Penalized JML</a></dt>
+        <dd><p>Visual comparisons of JML, MML, CML, and Jeffreys-penalized JML across operational incomplete panels, short vs long rating designs, and extreme examinee scores, with a practical scenario-by-scenario guide.</p>
         </dd><dt><a href="models-and-estimators.html">Measurement Models, Likelihood Estimators, and Standard Errors</a></dt>
         <dd><p>Mathematical specifications, identification constraints, likelihood objective functions, person scoring rules, and standard error definitions in mfrmr.</p>
       </dd></dl></div>
     <div class="section ">
-      <h3>Applied workflows and planning</h3>
-      <div class="section-desc"></div>
+      <h3>Interpret scores and compare raters</h3>
+      <div class="section-desc"><p>Read Fair Average scores and FACETS tables, investigate group differences, and check whether anchors or rater severity change across occasions.</p></div>
 
-      <dl><dt><a href="mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, Fixed Bundles, and Item Calibration</a></dt>
-        <dd><p>Operational missing-roster audits, confounded panel contrasts, fixed-calibration scoring bundles, hierarchical random-testlet fits, item-only IRT, and C++ batch estimation.</p>
+      <dl><dt><a href="fair-average-guide.html">Interpreting Fair Average Scores and Reconciling FACETS Table 7</a></dt>
+        <dd><p>How Fair(M), Fair(Z), and common reference plans translate logit measures onto the rubric scale, why observed averages can reverse rater order on incomplete panels, how to reconcile outputs column by column with FACETS Table 7, and common interpretation pitfalls.</p>
         </dd><dt><a href="mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscore Dependability</a></dt>
         <dd><p>FACETS Table 4/6/7/13/14 correspondence, unrounded fit and local bias screening, compression vs halo checks, cohort linking, Monte Carlo recovery, and domain subscores.</p>
+        </dd><dt><a href="mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, Fixed Bundles, and Item Calibration</a></dt>
+        <dd><p>Operational missing-roster audits, confounded panel contrasts, fixed-calibration scoring bundles, hierarchical random-testlet fits, item-only IRT, and C++ batch estimation.</p>
+        </dd><dt><a href="anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift in Practice</a></dt>
+        <dd><p>Link administrations onto a shared logit scale with facet anchors, group anchors, and benchmark scripts, screen anchor drift with mean vs median alignment, audit benchmark sensitivity, and model dynamic Markov rater drift.</p>
+        </dd><dt><a href="two-occasion-change.html">Measuring Two-Occasion Change: Rater Training and Pre/Post Studies</a></dt>
+        <dd><p>Design and estimate baseline-to-follow-up rater or examinee changes on a common logit scale with mfrm_change_design() and mfrm_change_estimates(), including trained-vs-control group contrasts, tolerance bands, Holm adjustments, and missing-target safeguards.</p>
+      </dd></dl></div>
+    <div class="section ">
+      <h3>Choose a rating design</h3>
+      <div class="section-desc"><p>Check dependence among ratings of the same performance, compare numbers of raters and tasks, and decide when a second score could change a classification.</p></div>
+
+      <dl><dt><a href="mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></dt>
+        <dd><p>Compare residual patterns, rater severity intervals and individual decisions on one partially double-scored set of essays.</p>
         </dd><dt><a href="mfrmr-gtheory.html">Generalizability and Decision Studies for Rating Designs</a></dt>
         <dd><p>Crossed, nested, and multivariate composite variance components (urGENOVA Henderson Method 1) and D-study G and Phi dependability projections.</p>
+        </dd><dt><a href="cut-scores-and-rescoring.html">Cut-Score Accuracy, Second-Scoring Plans, and Sensitivity</a></dt>
+        <dd><p>Forecast classification accuracy and consistency (Lee and Rudner), evaluate targeted second scoring by initial total score, stress-test assumptions with shared_fraction and severity_shift, pair latent precision with D-study reliability, and audit single-rater classification sensitivity.</p>
       </dd></dl></div>
     <div class="section ">
-      <h3>Visualization gallery</h3>
-      <div class="section-desc"></div>
+      <h3>Model discrimination and category use</h3>
+      <div class="section-desc"><p>Explore rater and criterion discrimination in GMFRM, check identification and boundary estimates, and inspect category probabilities.</p></div>
 
-      <dl><dt><a href="visual-gallery.html">Visualization and Diagnostic Gallery</a></dt>
-        <dd><p>Reproducible ggplot2 diagnostics for rating connectivity, Wright maps, rater fit screening, category probabilities, conditional information, local bias, and D-study frontiers.</p>
-      </dd></dl></div>
-    <div class="section ">
-      <h3>Model properties and applications</h3>
-      <div class="section-desc"></div>
-
-      <dl><dt><a href="gmfrm-slope-boundaries.html">Identification and Likelihood Boundaries for GMFRM Discrimination Slopes</a></dt>
+      <dl><dt><a href="gmfrm-practice.html">GMFRM in Practice: Modeling Rater and Criterion Discrimination</a></dt>
+        <dd><p>When to move from RSM/PCM to the Generalized Many-Facet Rasch Model (GMFRM), how to interpret discrimination slopes, category curves, Fisher information, examinee score shifts, two-family slopes, normal-metric conversion (D = 1.7), and manuscript reporting.</p>
+        </dd><dt><a href="gmfrm-slope-boundaries.html">Identification and Likelihood Boundaries for GMFRM Discrimination Slopes</a></dt>
         <dd><p>Interior slope maxima, zero-slope boundaries, and extreme-score nonidentification in paired-task GMFRM calibrations.</p>
         </dd><dt><a href="probability-surfaces.html">Category Probability Surfaces Across Ability and Rater Severity</a></dt>
         <dd><p>Joint response probability surfaces over examinee ability and rater severity under full-predictor vs ability-only GMFRM slope scaling.</p>
-        </dd><dt><a href="application-double-scoring.html">Paired-Score Agreement, Response Codes, and Rater Model Requirements</a></dt>
+      </dd></dl></div>
+    <div class="section ">
+      <h3>Check results and run simulations</h3>
+      <div class="section-desc"><p>Assess agreement before fitting, investigate withheld intervals, and run batch estimation or simulation studies.</p></div>
+
+      <dl><dt><a href="application-double-scoring.html">Paired-Score Agreement, Response Codes, and Rater Model Requirements</a></dt>
         <dd><p>Separate raw response-code agreement from point-score agreement with explicit valid-pair denominators, then verify whether the data identify individual rater severity.</p>
+        </dd><dt><a href="troubleshooting-readiness.html">Troubleshooting Readiness Checks and Withheld Inference</a></dt>
+        <dd><p>Why mfrmr separates optimizer convergence from inference readiness, a diagnostic checklist, a lookup dictionary of readiness reason codes across calibration, contrasts, DFF, testlets, and G-studies, and five reproducible examples.</p>
+        </dd><dt><a href="simulation-and-batch.html">Simulation Studies, Design Precision, and Fast C++ Batch Estimation</a></dt>
+        <dd><p>Simulate ratings from a pilot calibration with simulate(), compare full versus sparse rating plans using multi-threaded mfrm_batch_fit(), track full denominators for coverage and interval width, stream memory-efficient testlet batches, and run parametric bootstraps.</p>
+      </dd></dl></div>
+    <div class="section ">
+      <h3>Visualize results</h3>
+      <div class="section-desc"><p>Browse Wright maps, diagnostic plots, and interactive category probability curves.</p></div>
+
+      <dl><dt><a href="visual-gallery.html">Visualization and Diagnostic Gallery</a></dt>
+        <dd><p>Reproducible ggplot2 diagnostics for rating connectivity, Wright maps, rater fit screening, category probabilities, conditional information, local bias, and D-study frontiers.</p>
       </dd></dl></div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>

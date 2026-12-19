@@ -5,9 +5,9 @@ from a
 [`mfrm_analysis()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_analysis.md)
 workflow object. Every multi-group aesthetic pairs `colour`
 (`"okabe_ito"`, `"viridis"`, or `"monochrome"`) with distinct point
-`shape` and `linetype` encodings. Plots omit titles, subtitles and
-captions by default. Use `draw = FALSE` to edit a static plot before
-printing it. Interpretation notes remain available in
+`shape` and `linetype` encodings. Page and selection counts can appear
+even when notes are hidden. Use `draw = FALSE` to edit a static plot
+before printing it. Interpretation notes remain available in
 `attr(p, "mfrm_notes")`.
 
 ## Usage
@@ -18,7 +18,8 @@ plot(
   x,
   type = c("wright", "raters", "steps", "category_curves", "dstudy", "persons",
     "person_fit", "residual_qq", "slopes", "drift", "qc", "dashboard", "dstudy_frontier",
-    "gstudy", "pathway", "fit_sensitivity", "cut_sensitivity"),
+    "gstudy", "pathway", "fit_sensitivity", "cut_sensitivity", "facet_precision",
+    "dff_support"),
   palette = c("okabe_ito", "viridis", "monochrome"),
   base_size = 11,
   draw = TRUE,
@@ -75,6 +76,24 @@ plot(
   - `"steps"` / `"category_curves"`: Category characteristic curves
     (CCCs) and Andrich step thresholds.
 
+  - `"dff_support"` displays person counts and score frequencies by
+    rater and group after DFF diagnosis. Pass `level` to select raters
+    and `top_n` to limit the number of raters (default 25 without
+    paging). See
+    [`analyze_dff`](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.md)
+    for definitions.
+
+  - `"facet_precision"`: After measurement and G-study steps, show
+    Henderson variance components (squared score units) and facet
+    locations (logits) on independent axes. Supply `facet` to filter
+    locations, `level` for both intervals (default 0.95) and `se_type`
+    for locations (`"model"`, `"real"` or MML `"sandwich"`). Open points
+    have no interval. Inspect `p$data` for status, raw estimates and
+    G-study roles. A fixed rubric may have freely estimated locations.
+    The two analyses can use different data or weights. For
+    within-person random blocks see
+    [`plot.mfrm_testlet`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.md).
+
   - `"dstudy"`: D-Study generalizability (\\G\\) and dependability
     (\\\Phi\\) curves across sample sizes.
 
@@ -108,8 +127,9 @@ plot(
 
 - palette :
 
-  Color palette: `"okabe_ito"` (default), `"viridis"`, or `"monochrome"`
-  (strict `R == G == B` grayscale with distinct shapes and linetypes).
+  DFF support and paged plots default to `"viridis"`. Other plots use
+  `"okabe_ito"` (default), `"viridis"`, or `"monochrome"` (strict
+  `R == G == B` grayscale with distinct shapes and linetypes).
 
 - base_size :
 
@@ -122,7 +142,12 @@ plot(
 
 - ... :
 
-  Additional arguments passed to underlying
+  For `"dff_support"` and `"facet_precision"`, use `per_page` for the
+  number of levels per page, `page` to select a single page and
+  `ask = FALSE` to print without pausing. See
+  [`plot.mfrm_fit`](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.md)
+  for selection and scale rules. Additional arguments passed to
+  underlying
   [`graphics::plot()`](https://rdrr.io/r/graphics/plot.default.html)
   methods.
 
@@ -146,10 +171,11 @@ plot(
 
 ## Value
 
-Interactive calls return a Plotly widget with plot notes. Static calls
-return a `ggplot` object (with `attr(, "mfrm_notes")`), or for
-`type = "dashboard"`, a `tidymfrm_dashboard` named list of four `ggplot`
-panels.
+Multiple pages return a printable list of plots. Use `draw = FALSE` to
+obtain that list invisibly without opening a device. Interactive calls
+return a Plotly widget with plot notes. Static calls return a `ggplot`
+object (with `attr(, "mfrm_notes")`), or for `type = "dashboard"`, a
+`tidymfrm_dashboard` named list of four `ggplot` panels.
 
 ## Examples
 
@@ -164,6 +190,9 @@ p_wright <- plot(wf, type = "wright", palette = "okabe_ito", draw = FALSE)
 p_vir <- plot(wf, type = "raters", palette = "viridis", draw = FALSE)
 p_both <- plot(wf, type = "raters", fit_statistic = "both", draw = FALSE)
 p_mono <- plot(wf, type = "steps", palette = "monochrome", draw = FALSE)
+planned <- step_mfrm_gtheory(wf, g_facet_roles = c(Rater = "random", Criterion = "fixed"))
+plot(planned, type = "facet_precision", facet = "Rater", draw = FALSE)
+
 attr(p_wright, "mfrm_notes")
 #> [1] "Step offsets are adjacent-category parameters relative to the element location."                   
 #> [2] "Fair average is the expected rating at this person ability with facets at their calibration means."

@@ -34,13 +34,18 @@ classification_table(
 
 - cut_scores:
 
-  Sorted numeric vector of true latent ability cutoffs in logits.
+  Sorted numeric vector of true ability cutoffs in logits. The argument
+  with the same name in
+  [`mfrm_analysis`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_analysis.md)
+  uses Fair(M) on the rubric scale.
 
 - score_cuts:
 
-  Nondecreasing integer vector of summed-score cutoffs (on
-  `0..(max_sum + 1)`), one per `cut_scores` entry, for Lee's
-  summed-score rule. Computed proportionally if `NULL` on C++ fits.
+  Nondecreasing integer cutoffs for Lee's decision, one per true cut,
+  from 0 through the maximum category sum plus one. Subtract the rating
+  minimum from each score before summing. The default divides the
+  attainable span evenly, then rounds to integer cutoffs. Changing the
+  logit values alone leaves these cutoffs unchanged.
 
 - theta:
 
@@ -109,6 +114,18 @@ classification_table(
 
 ## Details
 
+### Rating plans and cut-score conventions
+
+Check `settings` for the number of planned ratings per person, the
+observed range, `plan_source` and `score_cut_source`. The default plan
+includes every observed combination once. Supply an explicit plan when
+people receive only a subset. Compare the actual `ScoreCut` with
+`ExpectedSumAtTrueCut` in `cuts`. The latter is a model expectation and
+may be fractional. Set the integer boundary from the scoring policy
+before comparing decisions.
+
+### Population weights and integration grid
+
 With `theta_weights = "fitted"`, each retained person contributes
 equally to the mixture of normal population distributions conditional on
 the pilot covariates. Without covariates this is one normal
@@ -124,6 +141,8 @@ a supplied grid, cell boundaries are halfway between adjacent points
 except at true category changes, where the cut is the boundary. A point
 on a cut belongs to the higher category. Inspect `population` and check
 sensitivity to grid resolution, especially with widely separated means.
+
+### Paired forecasts with additional_plan
 
 With `additional_plan`, the original ratings are retained. By default
 the two totals are independent given ability. For the `shared_fraction`
@@ -152,6 +171,8 @@ Equality enters the higher category. The ordinary Lee and Rudner outputs
 are unchanged. In the summed-score option, subtract the common rating
 minimum from each mark before summing. Valid thresholds run from 0
 through the plan's maximum category sum plus one.
+
+### Calibration uncertainty bootstrap
 
 With `calibration_reps > 0`, each replicate simulates a new pilot from
 the fitted population model on the retained rating assignment and refits
@@ -246,6 +267,19 @@ cls <- classification_table(
   theta = th_grid,
   theta_weights = stats::dnorm(th_grid)
 )
+cls$settings[c("ratings_per_person", "plan_source", "score_cut_source")]
+#> $ratings_per_person
+#> [1] 8
+#> 
+#> $plan_source
+#> [1] "supplied"
+#> 
+#> $score_cut_source
+#> [1] "supplied"
+#> 
+cls$cuts[c("TrueCut", "OperationalAbilityCut", "ScoreCut", "ExpectedSumAtTrueCut")]
+#>   TrueCut OperationalAbilityCut ScoreCut ExpectedSumAtTrueCut
+#> 1       0                     0       12             13.42372
 cls$marginal
 #>          Method  Accuracy Consistency Overclassification Underclassification
 #> 1       lee_sum 0.8839088   0.8312555         0.07134353          0.04474765

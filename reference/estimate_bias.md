@@ -194,7 +194,8 @@ fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"), sc
 
 bias <- estimate_bias(fit, interaction_facets = c("Rater", "Criterion"), df_method = "facets")
 subset(bias$table, LevelA == "R04" & LevelB == "Accuracy",
-       select = c(ObsExpAvg, BiasSize, PositiveDirection, Lower95, Upper95, df, pValue, NTested, pAdj))
+       select = c(ObsExpAvg, BiasSize, PositiveDirection, Lower95, Upper95,
+                  df, pValue, NTested, pAdj))
 #>     ObsExpAvg BiasSize      PositiveDirection   Lower95  Upper95 df      pValue
 #> 13 -0.4689232 1.102137 Lower expected ratings 0.4133376 1.790936 23 0.003055538
 #>    NTested       pAdj

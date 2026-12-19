@@ -28,7 +28,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -41,13 +41,27 @@
 <li class="active nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-guides">
-<li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
-    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+<li><a class="dropdown-item" href="../articles/index.html">All guides by task</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Foundations &amp; core workflows</h6></li>
+    <li><a class="dropdown-item" href="../articles/r-companion.html">R User's Companion: Pipelines &amp; S3 Methods</a></li>
+    <li><a class="dropdown-item" href="../articles/choosing-an-estimator.html">Choosing an Estimator: JML, MML, and CML</a></li>
+    <li><a class="dropdown-item" href="../articles/fair-average-guide.html">Fair Average Scores &amp; FACETS Table 7</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Applied operations &amp; planning</h6></li>
+    <li><a class="dropdown-item" href="../articles/cut-scores-and-rescoring.html">Cut-Score Accuracy &amp; Second Scoring</a></li>
+    <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
+    <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
+    <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
     <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Advanced simulation, troubleshooting &amp; theory</h6></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-readiness.html">Troubleshooting Readiness &amp; Withheld Inference</a></li>
+    <li><a class="dropdown-item" href="../articles/simulation-and-batch.html">Simulation Studies &amp; Fast C++ Batch Estimation</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
     <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Category Probability Surfaces</a></li>
     <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
@@ -77,12 +91,114 @@
       <img src="../logo.png" class="logo" alt=""><h1>Generalizability and Decision Studies for Rating Designs</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/7104f719592d115bc33f86a2175515802ad75ee1/vignettes/mfrmr-gtheory.Rmd" class="external-link"><code>vignettes/mfrmr-gtheory.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/eb98e4e406d7ce978476762d3b8fdd7ed2b22f21/vignettes/mfrmr-gtheory.Rmd" class="external-link"><code>vignettes/mfrmr-gtheory.Rmd</code></a></small>
       <div class="d-none name"><code>mfrmr-gtheory.Rmd</code></div>
     </div>
 
     
     
+<div class="section level2">
+<h2 id="how-g-theory-complements-mfrm">How G-theory complements MFRM<a class="anchor" aria-label="anchor" href="#how-g-theory-complements-mfrm"></a>
+</h2>
+<p>Many-facet Rasch measurement (<code><a href="../reference/fit_mfrm.html">fit_mfrm()</a></code>) and
+generalizability theory (<code><a href="../reference/mfrm_g_study.html">mfrm_g_study()</a></code>,
+<code><a href="../reference/mfrm_d_study.html">mfrm_d_study()</a></code>) answer complementary questions on the same
+rating sheet:</p>
+<table class="table">
+<colgroup>
+<col width="33%">
+<col width="33%">
+<col width="33%">
+</colgroup>
+<thead><tr class="header">
+<th>Perspective</th>
+<th>What it estimates</th>
+<th>Primary operational use</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td><strong>MFRM (<code><a href="../reference/fit_mfrm.html">fit_mfrm()</a></code>)</strong></td>
+<td>Latent logit locations for <strong>specific</strong> examinees,
+raters, and criteria, plus <code>FairM</code>,
+<code>Infit</code>/<code>Outfit</code>, and local bias</td>
+<td>Score individual examinees fairly under incomplete panels, audit
+specific raters, and link sessions</td>
+</tr>
+<tr class="even">
+<td><strong>G-Study (<code><a href="../reference/mfrm_g_study.html">mfrm_g_study()</a></code>)</strong></td>
+<td>Observed-score <strong>variance components</strong> attributed to
+persons, raters, criteria, tasks, and their interactions</td>
+<td>Diagnose which sources of error dominate raw scores across an
+exchangeable universe</td>
+</tr>
+<tr class="odd">
+<td><strong>D-Study (<code><a href="../reference/mfrm_d_study.html">mfrm_d_study()</a></code>)</strong></td>
+<td>Projected relative
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>G</mi><annotation encoding="application/x-tex">G</annotation></semantics></math>)
+and absolute
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Φ</mi><annotation encoding="application/x-tex">\Phi</annotation></semantics></math>)
+reliability and <code>SEM</code> across candidate numbers of raters,
+criteria, or tasks</td>
+<td>Decide how to allocate a fixed scoring budget before operational
+administration</td>
+</tr>
+</tbody>
+</table>
+<p>Notice that MFRM separation reliability summarizes how well a
+<strong>specific</strong> calibrated panel distinguishes levels on the
+latent logit scale, whereas
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>G</mi><annotation encoding="application/x-tex">G</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Φ</mi><annotation encoding="application/x-tex">\Phi</annotation></semantics></math>
+quantify observed-score generalizability over <strong>random</strong>
+facets drawn from a universe. The first half of this guide covers
+G/D-study variance decomposition, error budgets, fixed vs. random
+facets, and nested multivariate designs; the second half pairs G-study
+variances with calibrated MFRM precision and random-testlet block
+checks.</p>
+<div class="section level3">
+<h3 id="choosing-a-variance-component-estimator-method">Choosing a variance-component estimator (<code>method</code>)<a class="anchor" aria-label="anchor" href="#choosing-a-variance-component-estimator-method"></a>
+</h3>
+<table class="table">
+<colgroup>
+<col width="33%">
+<col width="33%">
+<col width="33%">
+</colgroup>
+<thead><tr class="header">
+<th><code>method</code></th>
+<th>Supported designs</th>
+<th>When to use</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>
+<code>"urgenova"</code> <em>(Henderson Method 1)</em>
+</td>
+<td>Balanced or unbalanced crossed and nested designs (up to 4 random
+facets) and weighted composites</td>
+<td>
+<strong>Default for operational rating data</strong>, incomplete
+assignments, and <code><a href="../reference/mfrm_analysis.html">mfrm_analysis()</a></code> workflows</td>
+</tr>
+<tr class="even">
+<td><code>"anova"</code></td>
+<td>Balanced complete crossed/nested designs (up to 2 random facets) and
+full score covariance matrices</td>
+<td>Inspecting exact multivariate variance-covariance matrices and
+balanced normal-model <code>MLS</code> intervals</td>
+</tr>
+<tr class="odd">
+<td><code>"minque0"</code></td>
+<td>Complete or unbalanced designs (up to 2 random facets) with
+multivariate covariance output</td>
+<td>Sensitivity checks against ANOVA/Henderson when comparing score
+covariance components</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
 <div class="section level2">
 <h2 id="crossed-g-study-variance-components-and-d-study-allocations">Crossed G-study variance components and D-study allocations<a class="anchor" aria-label="anchor" href="#crossed-g-study-variance-components-and-d-study-allocations"></a>
 </h2>
@@ -107,7 +223,7 @@ from an exchangeable assessment universe. Deleting substantively
 required rubric dimensions changes the measured construct and is not
 justified by a D-Study projection alone.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/Ryuya-dot-com/mfrmr" class="external-link">mfrmr</a></span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://ryuya-dot-com.github.io/mfrmr/">mfrmr</a></span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">ratings</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_core"</span><span class="op">)</span></span>
 <span></span>
@@ -120,7 +236,7 @@ justified by a D-Study projection alone.</p>
 <span>  d_study_grid <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/expand.grid.html" class="external-link">expand.grid</a></span><span class="op">(</span>Rater <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">2</span>, <span class="fl">3</span>, <span class="fl">4</span><span class="op">)</span>, Criterion <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">2</span>, <span class="fl">3</span>, <span class="fl">4</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">gt</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 768 ratings, 48 persons | 1.7530 s]</span></span>
+<span><span class="co">#&gt; Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 768 ratings, 48 persons | 0.1020 s]</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Variance Components:</span></span>
 <span><span class="co">#&gt;                 Component Estimate     SE RawEstimate PercentVariance</span></span>
@@ -202,8 +318,82 @@ justified by a D-Study projection alone.</p>
 <span><span class="co">#&gt;    Rater Criterion TotalRatingsPerPerson         G       Phi    AbsSEM</span></span>
 <span><span class="co">#&gt; 4      4         2                     8 0.8116920 0.7771423 0.3127874</span></span>
 <span><span class="co">#&gt; 10     2         4                     8 0.8042792 0.7684059 0.3206669</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">gt</span>, type <span class="op">=</span> <span class="st">"dstudy"</span>, palette <span class="op">=</span> <span class="st">"okabe_ito"</span><span class="op">)</span></span></code></pre></div>
-<p><img src="mfrmr-gtheory_files/figure-html/unnamed-chunk-2-1.png" class="r-plt" alt="" width="624"></p>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">gt</span>, type <span class="op">=</span> <span class="st">"dstudy"</span>, palette <span class="op">=</span> <span class="st">"viridis"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_classic</a></span><span class="op">(</span>base_size <span class="op">=</span> <span class="fl">10</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/theme.html" class="external-link">theme</a></span><span class="op">(</span>legend.position <span class="op">=</span> <span class="st">"bottom"</span>, legend.box <span class="op">=</span> <span class="st">"vertical"</span><span class="op">)</span></span></code></pre></div>
+<p><img src="mfrmr-gtheory_files/figure-html/crossed-plans-1.png" class="r-plt" alt="Projected G and Phi increase from one to four raters. For a given number of raters, both coefficients are higher with four criteria than with two." width="624"></p>
+<div class="section level3">
+<h3 id="reading-the-variance-components-relative-error-g-vs--absolute-error-phi">Reading the variance components: Relative error
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>G</mi><annotation encoding="application/x-tex">G</annotation></semantics></math>)
+vs. absolute error
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Φ</mi><annotation encoding="application/x-tex">\Phi</annotation></semantics></math>)<a class="anchor" aria-label="anchor" href="#reading-the-variance-components-relative-error-g-vs--absolute-error-phi"></a>
+</h3>
+<p>Each estimated variance component plays a specific role in the
+D-study denominator:</p>
+<ul>
+<li>
+<strong>Universe score (<code>Person</code>)</strong>: True examinee
+differences we want to measure (appears in the numerator of both
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>G</mi><annotation encoding="application/x-tex">G</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Φ</mi><annotation encoding="application/x-tex">\Phi</annotation></semantics></math>).</li>
+<li>
+<strong>Relative and absolute error
+(<code>ContainsPerson = TRUE</code>, excluding
+<code>Person</code>)</strong>: Interactions involving persons
+(<code>Person:Rater</code>, <code>Person:Criterion</code>, and the
+residual <code>Person:Rater:Criterion,e</code>) change the rank ordering
+of examinees and enter <strong>both</strong>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>G</mi><annotation encoding="application/x-tex">G</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Φ</mi><annotation encoding="application/x-tex">\Phi</annotation></semantics></math>.</li>
+<li>
+<strong>Absolute error only
+(<code>ContainsPerson = FALSE</code>)</strong>: Facet main effects and
+facet-by-facet interactions (<code>Rater</code>, <code>Criterion</code>,
+<code>Rater:Criterion</code>) shift everyone’s score level without
+changing rank order under crossed designs; they enter
+<strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Φ</mi><annotation encoding="application/x-tex">\Phi</annotation></semantics></math>
+only</strong>.</li>
+</ul>
+<p>Plotting <code>gt$variance_components$PercentVariance</code> by error
+role shows immediately where measurement error originates—and whether
+adding raters or adding criteria gives larger gains:</p>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">vc</span> <span class="op">&lt;-</span> <span class="va">gt</span><span class="op">$</span><span class="va">variance_components</span></span>
+<span><span class="va">vc</span><span class="op">$</span><span class="va">Role</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span></span>
+<span>  <span class="va">vc</span><span class="op">$</span><span class="va">Component</span> <span class="op">==</span> <span class="st">"Person"</span>, <span class="st">"Universe score (Person)"</span>,</span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">vc</span><span class="op">$</span><span class="va">ContainsPerson</span>, <span class="st">"Relative &amp; absolute (G, Phi)"</span>, <span class="st">"Absolute only (Phi)"</span><span class="op">)</span></span>
+<span><span class="op">)</span></span>
+<span><span class="va">vc</span><span class="op">$</span><span class="va">Role</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span></span>
+<span>  <span class="va">vc</span><span class="op">$</span><span class="va">Role</span>,</span>
+<span>  levels <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
+<span>    <span class="st">"Universe score (Person)"</span>,</span>
+<span>    <span class="st">"Relative &amp; absolute (G, Phi)"</span>,</span>
+<span>    <span class="st">"Absolute only (Phi)"</span></span>
+<span>  <span class="op">)</span></span>
+<span><span class="op">)</span></span>
+<span><span class="va">vc</span><span class="op">$</span><span class="va">Component</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">vc</span><span class="op">$</span><span class="va">Component</span>, levels <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rev.html" class="external-link">rev</a></span><span class="op">(</span><span class="va">vc</span><span class="op">$</span><span class="va">Component</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">vc</span>, <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">PercentVariance</span>, y <span class="op">=</span> <span class="va">Component</span>, fill <span class="op">=</span> <span class="va">Role</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">geom_col</a></span><span class="op">(</span>width <span class="op">=</span> <span class="fl">0.65</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_viridis.html" class="external-link">scale_fill_viridis_d</a></span><span class="op">(</span>option <span class="op">=</span> <span class="st">"D"</span>, end <span class="op">=</span> <span class="fl">0.80</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/guides.html" class="external-link">guides</a></span><span class="op">(</span>fill <span class="op">=</span> <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/guide_legend.html" class="external-link">guide_legend</a></span><span class="op">(</span>nrow <span class="op">=</span> <span class="fl">2</span>, byrow <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span></span>
+<span>    x <span class="op">=</span> <span class="st">"Share of observed score variance (%)"</span>,</span>
+<span>    y <span class="op">=</span> <span class="st">"Variance component"</span>,</span>
+<span>    fill <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  <span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_classic</a></span><span class="op">(</span>base_size <span class="op">=</span> <span class="fl">11</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/theme.html" class="external-link">theme</a></span><span class="op">(</span>legend.position <span class="op">=</span> <span class="st">"bottom"</span><span class="op">)</span></span></code></pre></div>
+<p><img src="mfrmr-gtheory_files/figure-html/gstudy-variance-breakdown-1.png" class="r-plt" alt="Horizontal bar chart of percent observed score variance for example_core grouped into universe score (Person), relative and absolute error (Person interactions and residual), and absolute-only error (Rater and Criterion main effects). Residual and Person dominate, followed by Rater, Criterion, and Person-by-Rater." width="672"></p>
+<p>Because <code>Rater</code> (2.8%) and <code>Person:Rater</code>
+(2.0%) are larger than <code>Criterion</code> (2.4%) and
+<code>Person:Criterion</code> (0.4%), reallocating a fixed 8-rating
+budget toward more raters reduces rater-linked error faster—though the
+largest single source remains the three-way residual (58.0%), which
+shrinks with total ratings per examinee regardless of split.</p>
+</div>
 </div>
 <div class="section level2">
 <h2 id="equal-workload-comparisons-and-satterthwaite-interval-guards">Equal-workload comparisons and Satterthwaite interval guards<a class="anchor" aria-label="anchor" href="#equal-workload-comparisons-and-satterthwaite-interval-guards"></a>
@@ -240,6 +430,277 @@ unavailable interval, not zero uncertainty. See
 estimator and output definitions.</p>
 </div>
 <div class="section level2">
+<h2 id="which-parts-of-the-assessment-will-change">Which parts of the assessment will change?<a class="anchor" aria-label="anchor" href="#which-parts-of-the-assessment-will-change"></a>
+</h2>
+<p>Suppose the rubric always requires the same four criteria. Each new
+rater scores all four. Specify the weights before comparing plans. The
+following illustration gives more weight to content than to
+accuracy.</p>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">rubric</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mfrm_g_study.html">mfrm_g_study</a></span><span class="op">(</span></span>
+<span>  <span class="va">ratings</span>, score <span class="op">=</span> <span class="st">"Score"</span>, facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>,</span>
+<span>  facet_roles <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>Rater <span class="op">=</span> <span class="st">"random"</span>, Criterion <span class="op">=</span> <span class="st">"fixed"</span><span class="op">)</span>,</span>
+<span>  fixed_weights <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>Criterion <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>Content <span class="op">=</span> <span class="fl">.4</span>, Organization <span class="op">=</span> <span class="fl">.3</span>,</span>
+<span>                                     Language <span class="op">=</span> <span class="fl">.2</span>, Accuracy <span class="op">=</span> <span class="fl">.1</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">)</span></span>
+<span><span class="va">rubric</span><span class="op">$</span><span class="va">design</span><span class="op">$</span><span class="va">fixed_weights</span></span>
+<span><span class="co">#&gt; $Criterion</span></span>
+<span><span class="co">#&gt;     Accuracy      Content     Language Organization </span></span>
+<span><span class="co">#&gt;          0.1          0.4          0.2          0.3</span></span>
+<span><span class="va">future</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="fu"><a href="../reference/mfrm_d_study.html">mfrm_d_study</a></span><span class="op">(</span><span class="va">rubric</span>, <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>Rater <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">4</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">future</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"TotalRatingsPerPerson"</span>, <span class="st">"G"</span>, <span class="st">"Phi"</span>, <span class="st">"AbsoluteSEM"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;   Rater TotalRatingsPerPerson         G       Phi AbsoluteSEM</span></span>
+<span><span class="co">#&gt; 1     1                     4 0.6440175 0.6145071   0.4600536</span></span>
+<span><span class="co">#&gt; 2     2                     8 0.7834679 0.7612318   0.3253070</span></span>
+<span><span class="co">#&gt; 3     3                    12 0.8444156 0.8270568   0.2656121</span></span>
+<span><span class="co">#&gt; 4     4                    16 0.8785893 0.8644311   0.2300268</span></span></code></pre></div>
+<p>With two raters the plan needs eight marks per person. One possible
+report is “We used all four rubric criteria with fixed weights of 40%
+for content, 30% for organization, 20% for language and 10% for
+accuracy. For two raters drawn from the same pool, the projected
+relative coefficient was 0.783 and absolute dependability was 0.761.”
+The score in each person-by-rater cell is the weighted average of four
+marks. This retains the contribution of covariances between marks. Use
+separate score columns to inspect those covariances directly.</p>
+<div class="section level3">
+<h3 id="same-ratings-different-generalizations">Same ratings, different generalizations<a class="anchor" aria-label="anchor" href="#same-ratings-different-generalizations"></a>
+</h3>
+<p>In this synthetic example 40 people completed six tasks and all eight
+raters scored every performance. We average two subscores equally. For
+each comparison we keep the number of rating rows at 48 per person.</p>
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">crossed</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_gtheory_crossed"</span><span class="op">)</span></span>
+<span><span class="va">crossed</span><span class="op">$</span><span class="va">Score</span> <span class="op">&lt;-</span> <span class="op">(</span><span class="va">crossed</span><span class="op">$</span><span class="va">Content</span> <span class="op">+</span> <span class="va">crossed</span><span class="op">$</span><span class="va">Organization</span><span class="op">)</span> <span class="op">/</span> <span class="fl">2</span></span>
+<span><span class="va">project</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">rater</span>, <span class="va">task</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">g</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mfrm_g_study.html">mfrm_g_study</a></span><span class="op">(</span><span class="va">crossed</span>, score <span class="op">=</span> <span class="st">"Score"</span>, facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Task"</span><span class="op">)</span>,</span>
+<span>                    facet_roles <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>Rater <span class="op">=</span> <span class="va">rater</span>, Task <span class="op">=</span> <span class="va">task</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="fu"><a href="../reference/mfrm_d_study.html">mfrm_d_study</a></span><span class="op">(</span><span class="va">g</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>Rater <span class="op">=</span> <span class="va">rater</span>, Task <span class="op">=</span> <span class="va">task</span>, G <span class="op">=</span> <span class="va">d</span><span class="op">$</span><span class="va">G</span>, Phi <span class="op">=</span> <span class="va">d</span><span class="op">$</span><span class="va">Phi</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span><span class="va">universes</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="fu">project</span><span class="op">(</span><span class="st">"random"</span>, <span class="st">"random"</span><span class="op">)</span>, <span class="fu">project</span><span class="op">(</span><span class="st">"random"</span>, <span class="st">"fixed"</span><span class="op">)</span>,</span>
+<span>                          <span class="fu">project</span><span class="op">(</span><span class="st">"fixed"</span>, <span class="st">"random"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">universes</span>, digits <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span></code></pre></div>
+<table class="table">
+<thead><tr class="header">
+<th align="left">Rater</th>
+<th align="left">Task</th>
+<th align="right">G</th>
+<th align="right">Phi</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">random</td>
+<td align="left">random</td>
+<td align="right">0.763</td>
+<td align="right">0.578</td>
+</tr>
+<tr class="even">
+<td align="left">random</td>
+<td align="left">fixed</td>
+<td align="right">0.880</td>
+<td align="right">0.773</td>
+</tr>
+<tr class="odd">
+<td align="left">fixed</td>
+<td align="left">random</td>
+<td align="right">0.865</td>
+<td align="right">0.720</td>
+</tr>
+</tbody>
+</table>
+<p>Keeping the six tasks fixes the task mix. A person’s consistent
+performance on that mix can contribute to universe score variance.
+Keeping the eight raters instead conditions the results on that panel.
+Choose the row that matches future use. Choosing the largest coefficient
+after seeing the results would change the question.</p>
+<p>Mixed roles require one complete row for every combination. Gaps,
+duplicate cells and nesting need a different analysis. With all facets
+fixed and no repeat ratings, this design cannot separate repeat error
+from the person differences of interest. The role settings apply only to
+the observed-score study. A workflow accepts them as
+<code>g_facet_roles</code> and <code>g_fixed_weights</code> and leaves
+the measurement fit unchanged.</p>
+</div>
+</div>
+<div class="section level2">
+<h2 id="which-variation-is-shared">Which variation is shared?<a class="anchor" aria-label="anchor" href="#which-variation-is-shared"></a>
+</h2>
+<p>A Wright map locates people and facets. To see how precisely the
+locations are estimated alongside variation in scores, start with the
+same 768 ratings. Here all four criteria have equal weight. Each person
+and rater combination contributes one mean to the G-study. The response
+model uses all four ratings.</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">facets</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span></span>
+<span><span class="va">wf</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mfrm_workflow.html">mfrm_workflow</a></span><span class="op">(</span><span class="va">ratings</span>, <span class="st">"Person"</span>, <span class="va">facets</span>, <span class="st">"Score"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/step_mfrm_measure.html">step_mfrm_measure</a></span><span class="op">(</span>method <span class="op">=</span> <span class="st">"MML"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/step_mfrm_gtheory.html">step_mfrm_gtheory</a></span><span class="op">(</span>g_facet_roles <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>Rater <span class="op">=</span> <span class="st">"random"</span>, Criterion <span class="op">=</span> <span class="st">"fixed"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">wf</span>, type <span class="op">=</span> <span class="st">"facet_precision"</span>, facet <span class="op">=</span> <span class="st">"Rater"</span>, draw <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="va">p</span></span></code></pre></div>
+<p><img src="mfrmr-gtheory_files/figure-html/facet-precision-1.png" class="r-plt" alt="Observed score variance components and four rater severity estimates with separate uncertainty intervals." width="816"></p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">p</span><span class="op">$</span><span class="va">data</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Term"</span>, <span class="st">"Estimate"</span>, <span class="st">"SE"</span>, <span class="st">"Lower"</span>, <span class="st">"Upper"</span>, <span class="st">"Status"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;                          Term    Estimate         SE        Lower       Upper</span></span>
+<span><span class="co">#&gt; Person                 Person  0.34225861 0.07920398  0.227871236  0.57132088</span></span>
+<span><span class="co">#&gt; Rater                   Rater  0.02634179 0.02429889  0.007647643  0.65102739</span></span>
+<span><span class="co">#&gt; Person:Rater,e Person:Rater,e  0.16387088 0.01951674  0.131458514  0.21001484</span></span>
+<span><span class="co">#&gt; 1                 Rater / R01 -0.18292095 0.08200060 -0.343639176 -0.02220272</span></span>
+<span><span class="co">#&gt; 2                 Rater / R02 -0.30735561 0.08308526 -0.470199732 -0.14451149</span></span>
+<span><span class="co">#&gt; 3                 Rater / R03  0.17863661 0.08192437  0.018067798  0.33920542</span></span>
+<span><span class="co">#&gt; 4                 Rater / R04  0.31163995 0.08305055  0.148863864  0.47441603</span></span>
+<span><span class="co">#&gt;                                   Status</span></span>
+<span><span class="co">#&gt; Person         approximate_satterthwaite</span></span>
+<span><span class="co">#&gt; Rater          approximate_satterthwaite</span></span>
+<span><span class="co">#&gt; Person:Rater,e approximate_satterthwaite</span></span>
+<span><span class="co">#&gt; 1                              Estimated</span></span>
+<span><span class="co">#&gt; 2                              Estimated</span></span>
+<span><span class="co">#&gt; 3                              Estimated</span></span>
+<span><span class="co">#&gt; 4                              Estimated</span></span></code></pre></div>
+<p>The four rater locations each draw on 192 ratings. The rater variance
+describes a population of raters sampled here through only four members.
+Its uncertainty can be large even when individual locations have small
+SEs. The workflow uses Henderson Method 1 and the approximate intervals
+from <code>confint(wf$gtheory)</code>. The observed-score components are
+in squared score units. Fixing the rubric defines a composite, leaving
+the location estimates free. Omit <code>facet</code> to inspect the
+criteria as well.</p>
+<p>Now suppose one impression of an essay shifts the scores on all four
+criteria assigned by a particular rater. Fit a random effect for each
+person-by-rater block. Each person has four such blocks. Rater severity
+is still estimated as a common location across persons.</p>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">blocks</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm_testlet.html">fit_mfrm_testlet</a></span><span class="op">(</span><span class="va">ratings</span>, <span class="st">"Person"</span>, <span class="st">"Rater"</span>, <span class="va">facets</span>, <span class="st">"Score"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">blocks</span>, type <span class="op">=</span> <span class="st">"facet_precision"</span>, facet <span class="op">=</span> <span class="st">"Rater"</span><span class="op">)</span></span></code></pre></div>
+<p><img src="mfrmr-gtheory_files/figure-html/block-precision-1.png" class="r-plt" alt="Between-person variance and within-person rater block variance in squared logits alongside the four rater locations." width="816"></p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">blocks</span>, <span class="st">"variance"</span><span class="op">)</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Component"</span>, <span class="st">"Estimate"</span>, <span class="st">"Lower"</span>, <span class="st">"Upper"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;               Component     Estimate      Lower     Upper</span></span>
+<span><span class="co">#&gt; 1        PopulationMean -0.003198402 -0.2995256 0.2931288</span></span>
+<span><span class="co">#&gt; 2        PersonVariance  0.964916127  0.4754891 1.4543432</span></span>
+<span><span class="co">#&gt; 3 TestletVariance:Rater  0.040015447  0.0000000 0.1620783</span></span></code></pre></div>
+<p>The block variance is 0.040 squared logits. Its approximate interval
+reaches zero. A crossed random rater effect would link the same rater’s
+ratings of different people. Here a new block begins for each person.
+Even the G-study person-by-rater component includes other residual
+variation. The components have different units and cannot be substituted
+for one another or added together.</p>
+<p>For several essays per person,
+<code>testlet = c("Task", "Rater")</code> represents a shared shift
+within a person’s task and a second shift for each rater within that
+task. Check the actual replication and block structure first. See
+<code><a href="../articles/mfrmr-rating-dependence.html">vignette("mfrmr-rating-dependence")</a></code> for a comparison of
+contrasts and individual decisions under partial double scoring.</p>
+</div>
+<div class="section level2">
+<h2 id="which-ratings-share-a-testlet">Which ratings share a testlet?<a class="anchor" aria-label="anchor" href="#which-ratings-share-a-testlet"></a>
+</h2>
+<p>On the agreement example, six people each respond to two tasks. Three
+raters are available. One of the 36 possible cells has no row and one
+stored row has a missing score. Keep the same facets in all three
+checks.</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">agreement</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_agreement"</span><span class="op">)</span></span>
+<span><span class="va">check_blocks</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">stages</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="fu"><a href="../reference/check_mfrm_testlet_design.html">check_mfrm_testlet_design</a></span><span class="op">(</span><span class="va">agreement</span>, testlet <span class="op">=</span> <span class="va">stages</span>,</span>
+<span>                            facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Task"</span>, <span class="st">"Rater"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span><span class="va">by_task</span> <span class="op">&lt;-</span> <span class="fu">check_blocks</span><span class="op">(</span><span class="st">"Task"</span><span class="op">)</span></span>
+<span><span class="va">by_rater</span> <span class="op">&lt;-</span> <span class="fu">check_blocks</span><span class="op">(</span><span class="st">"Rater"</span><span class="op">)</span></span>
+<span><span class="va">nested</span> <span class="op">&lt;-</span> <span class="fu">check_blocks</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Task"</span>, <span class="st">"Rater"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="va">by_task</span><span class="op">$</span><span class="va">stages</span>, <span class="va">by_rater</span><span class="op">$</span><span class="va">stages</span><span class="op">)</span></span>
+<span><span class="co">#&gt;   Stage Block Parents SplitParents Blocks RepeatedBlocks WithinPairs</span></span>
+<span><span class="co">#&gt; 1     1  Task       6            6     12             12          32</span></span>
+<span><span class="co">#&gt; 2     1 Rater       6            6     18             16          16</span></span>
+<span><span class="co">#&gt;   DeepestPairs Replicated AtMinimum</span></span>
+<span><span class="co">#&gt; 1           32       TRUE     FALSE</span></span>
+<span><span class="co">#&gt; 2           16       TRUE     FALSE</span></span>
+<span><span class="va">nested</span><span class="op">$</span><span class="va">stages</span></span>
+<span><span class="co">#&gt;   Stage Block Parents SplitParents Blocks RepeatedBlocks WithinPairs</span></span>
+<span><span class="co">#&gt; 1     1  Task       6            6     12             12          32</span></span>
+<span><span class="co">#&gt; 2     2 Rater      12           12     34              0           0</span></span>
+<span><span class="co">#&gt;   DeepestPairs Replicated AtMinimum</span></span>
+<span><span class="co">#&gt; 1           32       TRUE     FALSE</span></span>
+<span><span class="co">#&gt; 2            0      FALSE     FALSE</span></span>
+<span><span class="va">nested</span><span class="op">$</span><span class="va">problems</span></span>
+<span><span class="co">#&gt; [1] "2-stage testlet estimation requires multiple 'Rater' sub-blocks within at least 2 'Task' blocks and at least 2 sub-blocks with repeated ratings (observed 12 split blocks and 0 repeated sub-blocks)."</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="va">nested</span><span class="op">$</span><span class="va">rows</span>, <span class="va">agreement</span><span class="op">[</span><span class="va">nested</span><span class="op">$</span><span class="va">rows</span><span class="op">$</span><span class="va">InputRow</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Task"</span>, <span class="st">"Rater"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt;   InputRow Person Block SubBlock Task Rater</span></span>
+<span><span class="co">#&gt; 1        1    P01     1        1   T1    R1</span></span>
+<span><span class="co">#&gt; 2        2    P01     2        4   T2    R1</span></span>
+<span><span class="co">#&gt; 3        3    P02     3        7   T1    R1</span></span>
+<span><span class="co">#&gt; 4        4    P02     4       10   T2    R1</span></span>
+<span><span class="co">#&gt; 5        5    P03     5       12   T1    R1</span></span>
+<span><span class="co">#&gt; 6        6    P03     6       15   T2    R1</span></span></code></pre></div>
+<p>The 34 retained ratings produce <strong>32 pairs</strong> sharing the
+same person’s task across raters. Grouping by rater instead gives
+<strong>16 pairs</strong> sharing a person and rater across tasks. For
+example, R1 scores both tasks for P01. Those two ratings share a random
+shift under <code>"Rater"</code> and separate shifts under
+<code>"Task"</code>. Neither grouping links R1’s shifts across
+people.</p>
+<p>The nested design has 12 outer blocks and 34 inner blocks. Every
+inner block contains just one rating. Its replication check fails even
+though the two single-stage designs both pass. A rubric with multiple
+criteria per person, task and rater could provide the missing
+within-block repeats. Splitting or copying a score would not create new
+information.</p>
+<p><code>WithinPairs</code> counts pairs in each block, so nested pairs
+enter both levels. Use <code>DeepestPairs</code> when counting each pair
+just once. Pairs can share ratings and are not independent observations.
+Passing the check does not demonstrate that a variance is estimable.
+Examine the assignment, category support, model fit and uncertainty
+before interpreting a component.</p>
+<p>For the four-criterion model above, the stored grouping is available
+without refitting. The 192 person-by-rater blocks each contain six
+pairs.</p>
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">blocks</span><span class="op">)</span><span class="op">$</span><span class="va">block_design</span></span>
+<span><span class="co">#&gt;   Stage Block Parents SplitParents Blocks RepeatedBlocks WithinPairs</span></span>
+<span><span class="co">#&gt; 1     1 Rater      48           48    192            192        1152</span></span>
+<span><span class="co">#&gt;   DeepestPairs Replicated AtMinimum</span></span>
+<span><span class="co">#&gt; 1         1152       TRUE     FALSE</span></span></code></pre></div>
+</div>
+<div class="section level2">
+<h2 id="when-is-a-variance-interval-available">When is a variance interval available?<a class="anchor" aria-label="anchor" href="#when-is-a-variance-interval-available"></a>
+</h2>
+<p>For illustration, keep only the first criterion from each of the 192
+blocks and restore a second criterion in two blocks. The grouping still
+passes the replication check. Only those two blocks contribute a
+pair.</p>
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">key</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/interaction.html" class="external-link">interaction</a></span><span class="op">(</span><span class="va">ratings</span><span class="op">$</span><span class="va">Person</span>, <span class="va">ratings</span><span class="op">$</span><span class="va">Rater</span>, drop <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="va">first</span> <span class="op">&lt;-</span> <span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/duplicated.html" class="external-link">duplicated</a></span><span class="op">(</span><span class="va">key</span><span class="op">)</span></span>
+<span><span class="va">others</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/which.html" class="external-link">which</a></span><span class="op">(</span><span class="op">!</span><span class="va">first</span><span class="op">)</span></span>
+<span><span class="va">second</span> <span class="op">&lt;-</span> <span class="va">others</span><span class="op">[</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/duplicated.html" class="external-link">duplicated</a></span><span class="op">(</span><span class="va">key</span><span class="op">[</span><span class="va">others</span><span class="op">]</span><span class="op">)</span><span class="op">]</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">2</span><span class="op">]</span></span>
+<span><span class="va">sparse</span> <span class="op">&lt;-</span> <span class="va">ratings</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/sort.html" class="external-link">sort</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/which.html" class="external-link">which</a></span><span class="op">(</span><span class="va">first</span><span class="op">)</span>, <span class="va">second</span><span class="op">)</span><span class="op">)</span>, <span class="op">]</span></span>
+<span><span class="va">check</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/check_mfrm_testlet_design.html">check_mfrm_testlet_design</a></span><span class="op">(</span><span class="va">sparse</span>, testlet <span class="op">=</span> <span class="st">"Rater"</span>, facets <span class="op">=</span> <span class="va">facets</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">check</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Within-person design: 194 ratings, 48 persons, 0 rows omitted.</span></span>
+<span><span class="co">#&gt;  Stage Block Parents SplitParents Blocks RepeatedBlocks WithinPairs</span></span>
+<span><span class="co">#&gt;      1 Rater      48           48    192              2           2</span></span>
+<span><span class="co">#&gt;  DeepestPairs Replicated AtMinimum</span></span>
+<span><span class="co">#&gt;             2       TRUE      TRUE</span></span>
+<span><span class="co">#&gt; Stage 1 (Rater) meets the minimum with two blocks with multiple ratings. Check variance precision.</span></span></code></pre></div>
+<p><code>AtMinimum</code> flags an observed count at the current
+minimum. It does not set a new threshold for estimation. On the original
+complete data, inspect the fit and component separately.</p>
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">result</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">blocks</span><span class="op">)</span></span>
+<span><span class="va">result</span><span class="op">$</span><span class="va">overview</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Converged"</span>, <span class="st">"InferenceReady"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;   Converged InferenceReady</span></span>
+<span><span class="co">#&gt; 1      TRUE           TRUE</span></span>
+<span><span class="va">result</span><span class="op">$</span><span class="va">readiness</span><span class="op">$</span><span class="va">reason_codes</span></span>
+<span><span class="co">#&gt; NULL</span></span>
+<span><span class="va">result</span><span class="op">$</span><span class="va">variance_intervals</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Component"</span>, <span class="st">"Estimate"</span>, <span class="st">"Lower"</span>, <span class="st">"Upper"</span>, <span class="st">"Status"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;               Component   Estimate     Lower     Upper    Status</span></span>
+<span><span class="co">#&gt; 2        PersonVariance 0.96491613 0.4754891 1.4543432 Estimated</span></span>
+<span><span class="co">#&gt; 3 TestletVariance:Rater 0.04001545 0.0000000 0.1620783 Estimated</span></span></code></pre></div>
+<p>The block estimate is positive even though its interval includes
+zero. An estimated variance exactly at zero has no Wald interval. A
+variance set by design and a variance at the optimizer’s upper limit
+each have their own status.</p>
+</div>
+<div class="section level2">
 <h2 id="nested-rater-panels-and-weighted-multivariate-composites">Nested rater panels and weighted multivariate composites<a class="anchor" aria-label="anchor" href="#nested-rater-panels-and-weighted-multivariate-composites"></a>
 </h2>
 <p>When each task is scored by its own dedicated rater pool,
@@ -252,7 +713,7 @@ weighted composite across multiple analytic dimensions—such as
 variance component enter the composite error because both subscores come
 from the same rating event. Declare the composite weights from the
 scoring specification before examining reliability:</p>
-<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">nested_ratings</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_gtheory_nested"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">nested_ratings</span>, <span class="fl">4</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   Person Task Rater Organization    Content</span></span>
@@ -271,7 +732,7 @@ scoring specification before examining reliability:</p>
 <span>  method <span class="op">=</span> <span class="st">"urgenova"</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">gt_nested</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 540 ratings, 30 persons | 0.2830 s]</span></span>
+<span><span class="co">#&gt; Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 540 ratings, 30 persons | 0.0570 s]</span></span>
 <span><span class="co">#&gt;   Nesting: Rater : Task </span></span>
 <span><span class="co">#&gt;   Composite Scores: Content (w=0.60), Organization (w=0.40) </span></span>
 <span><span class="co">#&gt; </span></span>

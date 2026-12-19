@@ -28,7 +28,7 @@
 
     <a class="navbar-brand me-2" href="index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -41,13 +41,27 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-guides">
-<li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
-    <li><a class="dropdown-item" href="articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
-    <li><a class="dropdown-item" href="articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+<li><a class="dropdown-item" href="articles/index.html">All guides by task</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Foundations &amp; core workflows</h6></li>
+    <li><a class="dropdown-item" href="articles/r-companion.html">R User's Companion: Pipelines &amp; S3 Methods</a></li>
+    <li><a class="dropdown-item" href="articles/choosing-an-estimator.html">Choosing an Estimator: JML, MML, and CML</a></li>
+    <li><a class="dropdown-item" href="articles/fair-average-guide.html">Fair Average Scores &amp; FACETS Table 7</a></li>
     <li><a class="dropdown-item" href="articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Applied operations &amp; planning</h6></li>
+    <li><a class="dropdown-item" href="articles/cut-scores-and-rescoring.html">Cut-Score Accuracy &amp; Second Scoring</a></li>
+    <li><a class="dropdown-item" href="articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
+    <li><a class="dropdown-item" href="articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
+    <li><a class="dropdown-item" href="articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
     <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Advanced simulation, troubleshooting &amp; theory</h6></li>
+    <li><a class="dropdown-item" href="articles/troubleshooting-readiness.html">Troubleshooting Readiness &amp; Withheld Inference</a></li>
+    <li><a class="dropdown-item" href="articles/simulation-and-batch.html">Simulation Studies &amp; Fast C++ Batch Estimation</a></li>
     <li><a class="dropdown-item" href="articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
     <li><a class="dropdown-item" href="articles/probability-surfaces.html">Category Probability Surfaces</a></li>
     <li><a class="dropdown-item" href="articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
@@ -74,57 +88,72 @@
 <img src="logo.png" class="logo" alt=""><h1 id="mfrmr-">mfrmr <a class="anchor" aria-label="anchor" href="#mfrmr-"></a>
 </h1>
 </div>
-<p><a href="https://ryuya-dot-com.github.io/mfrmr/articles/get-started.html">Get Started</a> · <a href="https://ryuya-dot-com.github.io/mfrmr/articles/models-and-estimators.html">Models &amp; Estimators</a> · <a href="https://ryuya-dot-com.github.io/mfrmr/articles/index.html">Guides</a> · <a href="https://ryuya-dot-com.github.io/mfrmr/articles/visual-gallery.html">Gallery</a> · <a href="https://ryuya-dot-com.github.io/mfrmr/reference/index.html">Reference</a> · <a href="https://ryuya-dot-com.github.io/mfrmr/news/index.html">Changelog</a></p>
-<p><code>mfrmr</code> is an R package for many-facet Rasch measurement, rater diagnostics, and generalizability analysis of performance assessments.</p>
-<ul>
-<li>
-<strong>Measurement models and C++ estimators</strong>: Rating Scale (<code>RSM</code>), Partial Credit (<code>PCM</code>), Generalized Many-Facet Rasch (<code>GPCM</code> / <code>GMFRM</code>), dynamic Markov rater-drift, and hierarchical random-testlet models via Marginal (<code>MML</code>), Conditional (<code>CML</code>), Joint (<code>JML</code>), and Jeffreys-penalized (<code>JML_jeffreys</code>) maximum likelihood.</li>
-<li>
-<strong>Assignment and contrast identification</strong>: Person- and response-level connectivity graphs, anchor-aware design-matrix rank checks, and signed rater or panel contrasts (<code><a href="reference/mfrm_contrasts.html">mfrm_contrasts()</a></code>) with practical tolerance decisions.</li>
-<li>
-<strong>Rater diagnostics and FACETS alignment</strong>: Reference-standardized <code>FairM</code> scores, unrounded <code>Infit</code> / <code>Outfit</code> screening, <code>RajuSA-Welch</code> local and pairwise bias (<code>FACETS</code> Tables 7, 13, and 14), differential facet functioning (<code><a href="reference/analyze_dff.html">analyze_dff()</a></code>), and Markdown/HTML/Word/Excel reporting.</li>
-<li>
-<strong>Generalizability and decision planning</strong>: Crossed, nested, and multivariate composite <code>G-Study</code> (<code>urGENOVA</code> Henderson Method 1) variance components, <code>D-Study</code> <code>G</code> and <code>Phi</code> projections, and conditional Fisher test information.</li>
-<li>
-<strong>Standard R interfaces</strong>: <code>S3</code> methods (<code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef()</a></code>, <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code>, <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>, <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code>, <code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code>, <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code>, <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code>), <code><a href="reference/tidy.html">tidy()</a></code> / <code><a href="reference/glance.html">glance()</a></code> / <code><a href="reference/augment.html">augment()</a></code> extractors, and color-vision-safe <code>ggplot2</code> graphics.</li>
-</ul>
+<p><a href="https://github.com/Ryuya-dot-com/mfrmr" class="external-link">GitHub</a> · <a href="https://ryuya-dot-com.github.io/mfrmr/">Documentation</a> · <a href="https://ryuya-dot-com.github.io/mfrmr/articles/index.html">Guide index</a></p>
+<p>How much of a score difference reflects the performance, and how much reflects the raters or the rubric? <code>mfrmr</code> fits many-facet measurement models in R. It places examinees, raters, criteria, and category steps on a common logit scale and helps you plan how many ratings to collect.</p>
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
-<p>Install from <a href="https://ryuya-dot-com.r-universe.dev/mfrmr" class="external-link">R-universe</a> (building from source requires <a href="https://cran.r-project.org/bin/windows/Rtools/" class="external-link">Rtools</a> on Windows, Xcode Command Line Tools on macOS, or <code>r-base-dev</code> on Debian/Ubuntu):</p>
+<p>For the stable version on CRAN, run <code>install.packages("mfrmr")</code>. For the latest source release on R-universe, run the following in R.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"remotes"</span><span class="op">)</span></span>
 <span><span class="va">src</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/utils/download.packages.html" class="external-link">download.packages</a></span><span class="op">(</span><span class="st">"mfrmr"</span>, destdir <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, type <span class="op">=</span> <span class="st">"source"</span>,</span>
 <span>                         repos <span class="op">=</span> <span class="st">"https://ryuya-dot-com.r-universe.dev"</span><span class="op">)</span></span>
 <span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_local</span><span class="op">(</span><span class="va">src</span><span class="op">[</span><span class="fl">1</span>, <span class="fl">2</span><span class="op">]</span>, upgrade <span class="op">=</span> <span class="st">"never"</span><span class="op">)</span></span></code></pre></div>
-<p>To install a specific tagged release (<a href="https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.3" class="external-link">v0.4.3</a>, <a href="https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.2" class="external-link">v0.4.2</a>, or <a href="https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.1" class="external-link">v0.4.1</a>), download the release archive and run <code>remotes::install_local("mfrmr_0.4.3.tar.gz", upgrade = "never")</code>.</p>
+<p>Building from source requires Rtools on Windows, Xcode Command Line Tools on macOS, or a development toolchain such as <code>r-base-dev</code> on Debian or Ubuntu. For a specific version, download its source archive from GitHub Releases and pass the file path to <code>remotes::install_local()</code>. Check <code>packageVersion("mfrmr")</code> before using features from a newer release.</p>
 </div>
 <div class="section level2">
-<h2 id="example">Example<a class="anchor" aria-label="anchor" href="#example"></a>
+<h2 id="quick-start">Quick start<a class="anchor" aria-label="anchor" href="#quick-start"></a>
 </h2>
+<p>The example contains ratings of 48 examinees by six raters on three criteria. Fit a rating scale model (RSM) by joint maximum likelihood (JML).</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/Ryuya-dot-com/mfrmr" class="external-link">mfrmr</a></span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://ryuya-dot-com.github.io/mfrmr/">mfrmr</a></span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">ratings</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_operational"</span><span class="op">)</span></span>
-<span><span class="va">wf</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/mfrm_analysis.html">mfrm_analysis</a></span><span class="op">(</span><span class="va">ratings</span>, person <span class="op">=</span> <span class="st">"Person"</span>,</span>
-<span>                    facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, score <span class="op">=</span> <span class="st">"Score"</span><span class="op">)</span></span>
+<span><span class="va">wf</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/mfrm_analysis.html">mfrm_analysis</a></span><span class="op">(</span></span>
+<span>  <span class="va">ratings</span>,</span>
+<span>  person <span class="op">=</span> <span class="st">"Person"</span>,</span>
+<span>  facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>,</span>
+<span>  score <span class="op">=</span> <span class="st">"Score"</span>,</span>
+<span>  model <span class="op">=</span> <span class="st">"RSM"</span>,</span>
+<span>  method <span class="op">=</span> <span class="st">"JML"</span></span>
+<span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="reference/glance.html">glance</a></span><span class="op">(</span><span class="va">wf</span><span class="op">)</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"n_obs"</span>, <span class="st">"n_person"</span>, <span class="st">"connected"</span>, <span class="st">"converged"</span>, <span class="st">"inference_status"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="fu"><a href="reference/tidy.html">tidy</a></span><span class="op">(</span><span class="va">wf</span>, <span class="st">"raters"</span><span class="op">)</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"term"</span>, <span class="st">"estimate"</span>, <span class="st">"std.error"</span>, <span class="st">"fair_m"</span>, <span class="st">"infit_mnsq"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">wf</span>, type <span class="op">=</span> <span class="st">"wright"</span><span class="op">)</span></span></code></pre></div>
+<p>First check that the rating design is connected and the fit converged. The rater table shows severity estimates, standard errors, Fair Average scores, and Infit. The Wright map shows where raters and criteria fall relative to the examinees.</p>
 <p><img src="reference/figures/readme-wright.png" alt="Wright map placing 48 examinees, six raters, three rubric criteria, shared step offsets, and the Fair Average expected score scale on a common logit axis." width="100%"></p>
+<p>For comparisons with FACETS, use JML and match the rating rows, category bounds, anchors, scale direction, and treatment of extreme scores. The default <code>method = "MML"</code> supports population estimation and latent regression. Use <code>method = "CML"</code> for rating scale or partial credit calibration conditional on person totals.</p>
 </div>
 <div class="section level2">
-<h2 id="documentation-and-citation">Documentation and citation<a class="anchor" aria-label="anchor" href="#documentation-and-citation"></a>
+<h2 id="what-you-can-do">What you can do<a class="anchor" aria-label="anchor" href="#what-you-can-do"></a>
 </h2>
 <ul>
 <li>
-<strong><a href="https://ryuya-dot-com.github.io/mfrmr/articles/get-started.html">Get Started</a></strong> and <strong><a href="https://ryuya-dot-com.github.io/mfrmr/articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></strong>: Data layout, <code>RSM</code> / <code>PCM</code> / <code>GMFRM</code> equations, <code>MML</code> / <code>CML</code> / <code>JML</code> / <code>JML_jeffreys</code> likelihoods, <code>FairM</code>, and standard error formulas.</li>
+<strong>Fit a measurement model.</strong> Use <code><a href="reference/fit_mfrm.html">fit_mfrm()</a></code> for rating scale, partial credit, or generalized many-facet Rasch models. Use <code><a href="reference/fit_mfrm_drift.html">fit_mfrm_drift()</a></code> for rater drift and <code><a href="reference/fit_mfrm_testlet.html">fit_mfrm_testlet()</a></code> for dependence within performances.</li>
 <li>
-<strong><a href="https://ryuya-dot-com.github.io/mfrmr/articles/index.html">Applied Guides</a></strong>: <a href="https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a>, <a href="https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html">Rater Diagnostics and FACETS Alignment</a>, and <a href="https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a>.</li>
+<strong>Compare raters.</strong> Check connectivity and rank with <code><a href="reference/check_mfrm_connectivity.html">check_mfrm_connectivity()</a></code>, estimate contrasts with <code><a href="reference/mfrm_contrasts.html">mfrm_contrasts()</a></code>, and examine differential facet functioning with <code><a href="reference/analyze_dff.html">analyze_dff()</a></code>.</li>
 <li>
-<strong><a href="https://ryuya-dot-com.github.io/mfrmr/articles/visual-gallery.html">Visualization Gallery</a></strong> and <strong><a href="https://ryuya-dot-com.github.io/mfrmr/reference/index.html">Function Reference</a></strong>.</li>
+<strong>Plan an assessment.</strong> Use generalizability and decision studies to compare designs with different numbers of raters or tasks. Examine precision along the ability scale with <code><a href="reference/compute_information.html">compute_information()</a></code>.</li>
+<li>
+<strong>Report results.</strong> Extract tables with <code><a href="reference/tidy.html">tidy()</a></code>, <code><a href="reference/glance.html">glance()</a></code>, and <code><a href="reference/augment.html">augment()</a></code>. Use <code><a href="reference/render_mfrm_report.html">render_mfrm_report()</a></code> for Markdown, HTML, or Word reports and <code><a href="reference/export_facets_tables.html">export_facets_tables()</a></code> for FACETS-style Excel tables.</li>
 </ul>
+</div>
+<div class="section level2">
+<h2 id="highlights-in-044">Highlights in 0.4.4<a class="anchor" aria-label="anchor" href="#highlights-in-044"></a>
+</h2>
+<ul>
+<li>
+<strong>Group comparisons.</strong> Select groups with <code>reference</code> and <code>focal</code> and inspect how many people contribute to a Mantel–Haenszel test. Set <code>repeated = "withhold"</code> to withhold the tests when ratings repeat.</li>
+<li>
+<strong>Fixed and random facets.</strong> Use <code>facet_roles</code> and <code>fixed_weights</code> to hold the rubric fixed while generalizing over raters.</li>
+<li>
+<strong>Testlet design.</strong> Use <code><a href="reference/check_mfrm_testlet_design.html">check_mfrm_testlet_design()</a></code> to check whether each person has enough replication to estimate dependence.</li>
+</ul>
+</div>
+<div class="section level2">
+<h2 id="citation">Citation<a class="anchor" aria-label="anchor" href="#citation"></a>
+</h2>
 <p>Run <code>citation("mfrmr")</code> in R for citation details. Methodological development benefited from input by Atsushi Mizumoto and Taichi Yamashita.</p>
 </div>
 </div>

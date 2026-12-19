@@ -29,14 +29,14 @@ mfrm_d_study(
 - design_grid:
 
   Optional `data.frame` (or named list) specifying positive integer
-  sample sizes, with one column per facet. Both singular facet names
-  (e.g., `expand.grid(Rater = 1:4, Criterion = 2:5)`), plural forms
-  (`Raters`, `Tasks`, `Criteria`), and `n_<facet>` are accepted across
-  all estimators. For nested facets, counts are per parent level. For
-  Henderson, `NULL` returns the default grid around observed harmonic
-  facet counts. For balanced complete ANOVA/MINQUE designs it projects
-  the observed counts; incomplete or unequal designs require an explicit
-  future grid.
+  sample sizes, with one column per random facet. Both singular facet
+  names (e.g., `expand.grid(Rater = 1:4, Criterion = 2:5)`), plural
+  forms (`Raters`, `Tasks`, `Criteria`), and `n_<facet>` are accepted
+  across all estimators. For nested facets, counts are per parent level.
+  For Henderson, `NULL` returns the default grid around observed
+  harmonic facet counts. For balanced complete ANOVA/MINQUE designs it
+  projects the observed counts; incomplete or unequal designs require an
+  explicit future grid.
 
 - ...:
 
@@ -52,6 +52,16 @@ A `data.frame` (for `method = "urgenova"` G-Studies) or
 `RelSEM`, `AbsSEM`, `G`, and `Phi`.
 
 ## Details
+
+For a G-study with fixed facets, each candidate uses the same fixed
+levels and weights. The grid contains random facets only.
+`TotalRatingsPerPerson` counts the original rating rows required per
+person, including every fixed level, even levels given zero weight.
+Multiple score columns in one source row count as one rating row. A
+higher coefficient after fixing a facet refers to a different universe
+of generalization. Use the original data in
+[`mfrm_g_study`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.md)
+to change that universe.
 
 For `urgenova`, `GStatus`/`PhiStatus` identify availability. Zero total
 variance makes the coefficient undefined (`NA`), not zero; its

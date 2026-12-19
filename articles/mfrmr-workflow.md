@@ -2,12 +2,23 @@
 
 ## End-to-end workflow and reference-plan reporting
 
+> **New to `mfrmr`?** Start with [Get
+> Started](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.html)
+> for a step-by-step `FACETS`-aligned `RSM` + `JML` introduction. This
+> guide covers broader operational workflows—missing-roster audits,
+> cohort population models, confounded panel contrasts, two-group DFF
+> reporting, fixed scoring bundles, random-testlet sensitivity, and
+> item-only IRT—using the package’s `MML` and `CML` estimators.
+
 `mfrmr` provides C++ likelihood estimation (`MML`, `CML`, `JML`, and
 `JML_jeffreys`), examinee scoring (`EAP` and Warm’s `WLE`), element fit
 diagnostics, `RajuSA-Welch` local and pairwise bias / differential facet
 functioning (`DFF`), color-vision-safe `ggplot2` visualizations,
-observed-score generalizability analysis, and reproducible Markdown,
-HTML, Word, and Excel reports. Run
+observed-score generalizability analysis, and reproducible reports. Use
+[`render_mfrm_report()`](https://ryuya-dot-com.github.io/mfrmr/reference/render_mfrm_report.md)
+for Markdown, HTML, or Word and
+[`export_facets_tables()`](https://ryuya-dot-com.github.io/mfrmr/reference/export_facets_tables.md)
+for Excel worksheets. Run
 [`mfrm_analysis()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_analysis.md)
 for a complete pipeline or chain
 [`mfrm_workflow()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_workflow.md)
@@ -37,7 +48,9 @@ glance(wf)[c("n_obs", "connected", "converged", "inference_status")]
 plot(wf, type = "wright")
 ```
 
-![](mfrmr-workflow_files/figure-html/unnamed-chunk-2-1.png)
+![Wright map showing the distribution of 48 examinees alongside the four
+raters, four criteria, and category steps on a common logit
+scale.](mfrmr-workflow_files/figure-html/workflow-wright-1.png)
 
 ``` r
 
@@ -315,6 +328,214 @@ using all four five-category criteria with six shared essays, nominal
 `RSM` samples (`90.4%`) and `1,819` criterion-step `PCM` samples
 (`91.0%`).
 
+## Which raters entered the group comparison?
+
+Differential facet functioning (DFF) asks whether a particular rater
+scores one group more strictly than another. Decide the group comparison
+and the minimum exposure before looking at the tests. Here we keep just
+two of R01’s group B examinees to illustrate the two software defaults.
+Neither default guarantees adequate precision.
+
+``` r
+
+sheet <- load_mfrmr_data("example_bias")
+selected <- sheet$Rater == "R01" & sheet$Group == "B"
+keep_id <- unique(sheet$Person[selected])[1:2]
+sheet <- sheet[!selected | sheet$Person %in% keep_id, ]
+facets <- c("Rater", "Criterion")
+cal <- fit_mfrm(sheet, "Person", facets, "Score", method = "MML",
+                rating_min = 1, rating_max = 4)
+start <- mfrm_workflow(sheet, "Person", facets, "Score", fit = cal)
+direct <- analyze_dff(cal, "Rater", "Group", sheet, focal = "B")
+workflow <- step_mfrm_diagnose(start, dff_group = "Group", dff_focal = "B")
+direct$eligibility
+#>   Level ReferenceGroup FocalGroup ObsRef ObsFocal PersonsRef PersonsFocal
+#> 1   R01              A          B     48        8         12            2
+#> 2   R02              A          B     48       48         12           12
+#> 3   R03              A          B     48       48         12           12
+#> 4   R04              A          B     48       48         12           12
+#>   MinObs RepeatedWithinPerson Eligible        Reason
+#> 1     10                 TRUE    FALSE below_min_obs
+#> 2     10                 TRUE     TRUE              
+#> 3     10                 TRUE     TRUE              
+#> 4     10                 TRUE     TRUE
+counts <- c("MinObs", "ElementsExcluded", "ElementsUnavailable",
+            "ElementsTested", "AdjustmentN")
+rbind(direct = summary(direct)$overview[counts],
+      workflow = summary(workflow)$dff_overview[counts])
+#>          MinObs ElementsExcluded ElementsUnavailable ElementsTested AdjustmentN
+#> direct       10                1                   0              3           3
+#> workflow      2                0                   0              4           4
+```
+
+R01 contributed eight group B ratings across four criteria. The workflow
+requires two ratings per group, so it tests R01. The direct call
+requires ten and excludes R01. The person counts use distinct IDs within
+each rater and group. Counting separate performances would require a
+performance ID.
+
+The four marks on an essay can share a judge’s impression. The default
+tests do not model this halo effect. Multiplicity adjustment cannot
+compensate for invalid individual p-values. `RepeatedWithinPerson` marks
+opportunities for dependence, including ratings from different tasks.
+Where this dependence is unresolved, retain the contrasts and withhold
+tests for the whole comparison. For the workflow use
+`dff_repeated = "withhold"`.
+
+``` r
+
+guarded <- analyze_dff(cal, "Rater", "Group", sheet, focal = "B",
+                       repeated = "withhold")
+summary(guarded)$screening
+#>   Level      Status                Reason InAdjustment RepeatedWithinPerson
+#> 1   R01    excluded         below_min_obs        FALSE                 TRUE
+#> 2   R02 unavailable repeated_person_level        FALSE                 TRUE
+#> 3   R03 unavailable repeated_person_level        FALSE                 TRUE
+#> 4   R04 unavailable repeated_person_level        FALSE                 TRUE
+```
+
+The support view keeps R01 visible. Group N counts distinct examinees in
+the group. Shared counts those scored by this rater and at least one
+other rater in the same group. The shaded columns count ratings at each
+score. Use `print(direct, type = "support")` for the full table.
+
+``` r
+
+subset(summary(direct)$support, Level == "R01")
+#>   Level Group GroupPersons Persons SharedPersons Ratings MinObs   CountStatus
+#> 1   R01     A           24      12            12      48     10           met
+#> 2   R01     B           24       2             2       8     10 below_min_obs
+#>   Score_1 Score_2 Score_3 Score_4
+#> 1       0      11      17      20
+#> 2       1       2       3       2
+plot(direct, type = "support", palette = "viridis", base_size = 9)
+```
+
+![R01 has two group B examinees and eight ratings, below the minimum of
+ten.](mfrmr-workflow_files/figure-html/dff-support-1.png)
+
+For a large panel, set `per_page` to keep both groups for each rater
+together. Without paging the default plot displays at most 25 raters.
+Paging includes all levels unless you set `top_n`, which applies once
+before splitting. Select a page directly or save the result for editing.
+The numbers and colour scale on a page stay the same either way.
+
+``` r
+
+pages <- plot(direct, type = "support", per_page = 2)
+length(pages)
+#> [1] 2
+```
+
+Run `print(pages)` to view the first page and press Return to advance in
+an interactive R session. Use `ask = FALSE` in the plot call for
+continuous output. A PDF device receives all pages without prompting.
+For a workflow,
+`plot(workflow, type = "dff_support", per_page = 2, draw = FALSE)`
+returns the plots without drawing them. The contrast plot ranks eligible
+raters by absolute contrast. The adjustment still covers the original
+family of tests across all pages.
+
+To reproduce the direct call, keep the split-element MML
+likelihood-ratio test and Holm adjustment and set the workflow threshold
+to ten. The code below checks the entire test table, including standard
+errors and p-values.
+
+``` r
+
+matched <- step_mfrm_diagnose(start, dff_group = "Group", dff_focal = "B",
+                              dff_min_obs = 10L)
+summary(matched)$dff_screening
+#>   Level      Status        Reason InAdjustment RepeatedWithinPerson
+#> 1   R01    excluded below_min_obs        FALSE                 TRUE
+#> 2   R02 not_flagged                       TRUE                 TRUE
+#> 3   R03 not_flagged                       TRUE                 TRUE
+#> 4   R04 not_flagged                       TRUE                 TRUE
+direct$table[c("Level", "Contrast", "SE", "pValue", "pAdj")]
+#>   Level   Contrast        SE    pValue      pAdj
+#> 1   R02 -0.2326986 0.3923218 0.5525637 1.0000000
+#> 2   R03 -0.3917566 0.4061607 0.3326247 0.9978742
+#> 3   R04  0.2430995 0.4084750 0.5507619 1.0000000
+r3 <- subset(direct$table, Level == "R03")
+```
+
+**Example report.** We compared rater severity for group B relative to
+group A. Positive contrasts indicate greater severity for B. We required
+at least ten ratings per group, excluding R01 (two group B examinees,
+eight ratings). We tested the remaining 3 raters using split-element MML
+likelihood-ratio tests and applied Holm adjustment across the 3
+available tests. For R03 the estimated severity difference was -0.392
+logits (model-based SE 0.406, unadjusted *p* = 0.333, adjusted *p* =
+0.998). The estimate suggests less severity for group B. The uncertainty
+precludes a conclusion of equal treatment.
+
+### Eligibility and unavailable tests
+
+For a separate illustration, keep the two-rating workflow threshold and
+use the stratified Mantel-Haenszel (MH) mean-score test. Here R01 meets
+the threshold, but no stratum for R01 contains both groups. That test is
+unavailable and contributes no p-value to the adjustment. A tested rater
+with no flag has a different status.
+
+``` r
+
+mh <- step_mfrm_diagnose(start, dff_group = "Group", dff_method = "mh")
+summary(mh)$dff_screening
+#>   Level      Status           Reason InAdjustment RepeatedWithinPerson
+#> 1   R01 unavailable no_common_strata        FALSE                 TRUE
+#> 2   R02 not_flagged                          TRUE                 TRUE
+#> 3   R03 not_flagged                          TRUE                 TRUE
+#> 4   R04 not_flagged                          TRUE                 TRUE
+#>   SharedPlans SharedStrata UsableStrata UsableRef UsableFocal MirrorLevel
+#> 1           2            0            0         0           0        <NA>
+#> 2           3            3            3        12          12        <NA>
+#> 3           3            3            3        12          16        <NA>
+#> 4           2            2            2         8          12        <NA>
+summary(mh)$dff_mh_persons
+#>   Level Group Persons MatchedPersons UsablePersons
+#> 1   R01     A      12              0             0
+#> 2   R01     B       2              0             0
+#> 3   R02     A      12              3             3
+#> 4   R02     B      12              3             3
+#> 5   R03     A      12              3             3
+#> 6   R03     B      12              4             4
+#> 7   R04     A      12              2             2
+#> 8   R04     B      12              3             3
+mh$diagnostics$dff[c("Level", "Contrast", "SE", "pValue", "pAdj")]
+#> # A tibble: 4 × 5
+#>   Level Contrast     SE pValue  pAdj
+#>   <chr>    <dbl>  <dbl>  <dbl> <dbl>
+#> 1 R01    NA      NA     NA        NA
+#> 2 R02     0       0.330  1         1
+#> 3 R03    -0.025   0.249  0.920     1
+#> 4 R04     0.0357  0.319  0.911     1
+```
+
+Each stratum matches the exact total and the full set of rater and
+criterion combinations, including repetitions. In `dff_mh_persons`,
+compare `Persons` with `MatchedPersons` for each group. The latter
+counts people in strata shared by both groups. `UsablePersons` further
+requires variation in the rater’s scores in the stratum. For R01 both
+groups have zero matched persons. The screening columns `UsableRef` and
+`UsableFocal` count ratings that contribute after matching. Repeated
+ratings from the same rater on one essay may still be dependent.
+
+The matching total includes the rater being tested. If one rater scores
+group B more strictly, matching on this total can also flag raters who
+have kept their scoring unchanged. Check `MirrorLevel` in the screening
+table. When the only shared plan for two raters is their own pair, with
+one score each, a fixed total makes their contrasts equal and opposite.
+Both flags then describe the same comparison. To assess which rater
+changed, review common scripts scored by additional raters or use an
+independent reference.
+
+For the default severity direction, the MH contrast is a weighted mean
+of group A scores minus group B scores within usable strata, in **score
+points**. Positive values again indicate lower scores for group B. The
+MML severity difference above is measured in **logits**. The two
+magnitudes are on different scales. A nonsignificant test alone
+establishes neither equivalence nor fairness.
+
 ## Fixed-calibration scoring, rater omission, and additional ratings
 
 ### Sensitivity of examinee classifications to omitting one rater
@@ -411,6 +632,12 @@ independence.
 
 ## Residual patterns, local dependence, and random-testlet models
 
+For a single rating sheet that connects these diagnostics to decisions,
+see
+[`vignette("mfrmr-rating-dependence", package = "mfrmr")`](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-rating-dependence.md).
+It follows 30 double-scored and 30 singly scored essays through both
+models.
+
 ### Within-criterion score spread and simulated residual PCA
 
 Inspect category spread and residual–expected correlations by rater and
@@ -473,7 +700,9 @@ criteria$pca$contribution[, 1]
 plot(pc, type = "residual_pca", facet = "Criterion")
 ```
 
-![](mfrmr-workflow_files/figure-html/unnamed-chunk-7-1.png)
+![The first residual contrast separates Organization from Content and
+Language. Content has a larger absolute loading than
+Language.](mfrmr-workflow_files/figure-html/residual-loadings-1.png)
 
 Compare `Usable` against `Attempted` replicates (use `999` draws when a
 ~`0.7` percentage-point Monte Carlo SE near the 5% tail is required),
@@ -692,14 +921,18 @@ subset(precision$level_information, Theta == 0,
 plot(precision, type = "level_information")
 ```
 
-![](mfrmr-workflow_files/figure-html/item-precision-1.png)
+![Item information curves show where each binary item provides the most
+precision along the ability
+scale.](mfrmr-workflow_files/figure-html/item-precision-1.png)
 
 ``` r
 
 plot(precision, type = "ccc")
 ```
 
-![](mfrmr-workflow_files/figure-html/item-precision-2.png)
+![Category probabilities for the binary items vary with ability. The
+threshold and steepness differ across
+items.](mfrmr-workflow_files/figure-html/item-curves-1.png)
 
 ## Multi-threaded batch estimation and parameter conventions
 

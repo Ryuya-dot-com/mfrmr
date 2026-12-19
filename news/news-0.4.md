@@ -410,3 +410,179 @@ Released December 13, 2026.
   flat likelihood and no boundary issue, `print(x, details = TRUE)`
   shows one arbitrary `NonuniqueValue` with a warning. This value cannot
   support an estimate, interval or tolerance decision.
+
+## mfrmr 0.4.4
+
+Unreleased.
+
+- [`fit_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md)
+  now rejects multiple `step_facet` names instead of silently using the
+  first. The GMFRM example pairs rater-specific steps with task and
+  rater slopes and explains the two metrics in Uto and Ueno (2020).
+
+- Henderson G-studies with at most 800 ratings and 10 variance
+  components can reuse a centered covariance matrix to compute component
+  standard errors. Larger studies and cases near interval decision
+  thresholds use the original block calculation.
+
+- MH summaries and workflow reports count distinct people at each level
+  and group before matching, in shared strata and in strata with score
+  variation. See `summary(x)$mh_persons` or
+  `summary(wf)$dff_mh_persons`.
+
+- MH screening shows `MirrorLevel` when a pair of levels relies on the
+  same two ratings per person and the same single shared plan. The
+  opposite contrasts describe one comparison. Test values and adjustment
+  families are unchanged.
+
+- [`classification_table()`](https://ryuya-dot-com.github.io/mfrmr/reference/classification_table.md)
+  identifies the planned and observed number of ratings and the source
+  of the summed-score cutoffs. The default cutoffs retain their previous
+  values when only the logit boundaries change.
+
+- Select a DFF pair with `reference` and `focal` or the workflow’s
+  `dff_reference` and `dff_focal`. Implicit selection among more than
+  two groups warns about omitted ratings. Printed output names the
+  minimum ratings per group. DFF plots use viridis by default and label
+  the actual adjustment. Page counts appear in captions.
+
+- MH screening now matches the selected ratings by exact total and
+  rating plan, including repeated facet combinations. The former switch
+  to ability quintiles above 25 totals is removed. Sparse designs can
+  yield fewer comparisons. Check `summary(x)$screening` for contributing
+  counts and rerun older MH results on the original calibration.
+
+- Standalone DFF results, printed summaries and workflows now withhold
+  split-model tests when saved refit checks cannot be verified.
+  Descriptive contrasts remain available. Recreate old summaries from
+  checked results or rerun the analysis on the original ratings.
+
+- Verified testlet fits retry a free testlet variance if the likelihood
+  increases away from zero on the last quadrature refinement. This can
+  recover a fit previously flagged for a large projected gradient.
+  User-specified zero variances remain fixed.
+
+- New testlet panels are checked separately for numerical integration
+  accuracy, including both terms for conditional log prediction. Fitted
+  person tables respect the requested interval level for fair scores.
+  Methods withhold inference from older unchecked or self-checked fits.
+
+- Cumulative logit DFF checks rank and separation before estimation. A
+  failed interaction screen alone does not suppress the uniform test.
+  Re-run earlier logistic screens to apply these checks. Summaries,
+  workflow reports and tables withhold saved logistic contrasts and
+  tests when the separation check version is unknown. Support counts
+  remain available.
+
+- Single and batch testlet fits retain FairM, FairLower and FairUpper in
+  `fit$person`. Set `include_fair = FALSE` to defer scoring to
+  [`predict()`](https://rdrr.io/r/stats/predict.html). Both paths now
+  verify quadrature by default with the same starting orders and
+  optimizer controls. This may increase batch run time. Skipping
+  verification withholds inference, person scores and predictions. Refit
+  previously saved unverified fits and fits at the quadrature limit
+  before using their intervals.
+
+- A testlet axis at 243 nodes is checked against 242 nodes. The largest
+  discrepancy across single-axis and joint checks determines stability.
+  AIC and BIC count free variances estimated at zero. Negative
+  constraints, invalid batch controls and factor-coded prediction
+  weights are rejected. Retained prediction rows require unit
+  observation weights.
+
+- DFF summaries identify repeated ratings for the same person and level.
+  `analyze_dff(repeated = "withhold")` or `dff_repeated = "withhold"` in
+  workflows keeps descriptive contrasts and withholds tests when this
+  occurs. The default remains a screen sensitive to unmodelled local
+  dependence.
+
+- Batch fits accept `FUN` to retain just the result of a function
+  applied to each fit, including failed replicates.
+
+- Testlet searches reuse quadrature rules, skip exact zero weights and
+  avoid projecting individual scores at intermediate optimization steps.
+  Verification still compares zero and broad starts on a common grid.
+
+- Verified testlet fits now compare additional zero-variance and broad
+  starts on a common quadrature grid. This can reveal a better solution
+  at a boundary and withhold previously reported inference. Verified
+  batch fits use independent starts across columns.
+
+- Two-stage testlet fits reuse conditional integrals for repeated single
+  ratings with the same design and score. Each parent block keeps its
+  own weights, including when re-estimating a variance initially at
+  zero.
+
+- Testlet MML now re-estimates a free person variance when it reaches
+  zero and the refined likelihood increases away from zero. This can
+  restore inference after a coarse quadrature fit. Fixed variances are
+  retained.
+
+- Page through DFF support, contrasts and facet precision plots with
+  `per_page`. Print the result to advance with Return on an interactive
+  graphics device, set `ask = FALSE` for continuous output, or request a
+  single `page`. Scales are shared across pages. A limited DFF plot now
+  shows how many levels are displayed.
+
+- Use `print(dff, type = "support")`, `summary(dff)$support` or
+  `plot(dff, type = "support")` to inspect distinct persons, overlap and
+  score frequencies in both groups, including excluded elements. The
+  same counts appear in `summary(wf)$dff_support` and
+  `plot(wf, type = "dff_support")`. These plots default to viridis. DFF
+  tests are unchanged.
+
+- Testlet summaries now separate optimizer convergence, readiness for
+  inference and the availability of each variance interval. Use
+  `summary(fit)$variance_intervals` or `confint(fit, "variance")` to
+  distinguish fixed values, zero estimates and upper search limits.
+  Comparisons with additive MML include the testlet intervals and
+  design. `AtMinimum` flags stages that just meet a replication
+  requirement. These diagnostics leave the estimation and replication
+  rules unchanged.
+
+- [`mfrm_testlet_batch_fit()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+  validates integer scores before conversion. A fractional score can no
+  longer be silently truncated. Invalid later columns retain their
+  position and report `invalid_replicate_score`. The first column still
+  needs to be valid to set up the shared design.
+
+- [`check_mfrm_testlet_design()`](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_testlet_design.md)
+  maps retained rows to within-person blocks and counts pairs sharing
+  each stage before estimation. Testlet summaries and precision plots
+  now report the observed group sizes. The replication rules are
+  unchanged. Failures give the observed counts for each stage. Testlet
+  weights must be numeric. Factor codes can no longer be mistaken for
+  observation weights.
+
+- `plot(wf, type = "facet_precision")` pairs observed-score G-study
+  variances with calibrated facet locations and their uncertainty.
+  [`plot()`](https://rdrr.io/r/graphics/plot.default.html) on a testlet
+  fit pairs latent person and block variances with facet locations. Both
+  plots distinguish unavailable intervals and fixed parameters.
+
+- For complete crossed ratings,
+  [`mfrm_g_study()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.md)
+  accepts named `facet_roles` and optional `fixed_weights`. D-study
+  plans retain every fixed level, vary only random facets and count the
+  original rating rows. Use `g_facet_roles` and `g_fixed_weights` in the
+  workflow. Omitting the new arguments preserves existing analyses.
+
+- [`analyze_dff()`](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.md)
+  now records the number of ratings and distinct persons by group for
+  every calibrated level. Check `$eligibility` for exclusions before
+  testing and `InferenceReason` for unavailable tests. Workflow reports
+  include the same counts.
+  [`summary()`](https://rdrr.io/r/base/summary.html) identifies the
+  tests in the adjustment and distinguishes missing shared strata from
+  constant scores in a Mantel-Haenszel screen. Set `dff_min_obs`,
+  `dff_focal` and `dff_p_adjust` to match a direct analysis. The
+  defaults remain two ratings per group in workflows and ten in direct
+  analyses. When no rater qualifies, workflows warn and retain the
+  exclusions.
+
+- A new guide,
+  [`vignette("mfrmr-rating-dependence")`](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-rating-dependence.md),
+  follows 60 essays through residual diagnostics, rater contrasts and
+  individual decisions. The reference manual now keeps long calls within
+  the printed examples and directs readers to help pages in the current
+  package.

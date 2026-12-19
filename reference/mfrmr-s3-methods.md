@@ -11,6 +11,10 @@ user-supplied `newdata` conditions.
 ## Usage
 
 ``` r
+# S3 method for class 'mfrm_dff'
+print(x, ..., type = c("contrast", "support"))
+# S3 method for class 'summary.mfrm_dff'
+print(x, ..., type = c("contrast", "support"))
 # S3 method for class 'mfrm_fit'
 predict(object, newdata = NULL,
   type = c("response", "probs", "prob", "link", "fair", "wle", "eap"),
@@ -41,6 +45,10 @@ confint(object, parm = NULL, level = 0.95, ...)
   Logical; request nested-model likelihood-ratio inference after
   eligibility checks.
 
+- x:
+
+  A DFF result or its summary.
+
 - object:
 
   A fitted measurement model or G-Study object.
@@ -57,6 +65,9 @@ confint(object, parm = NULL, level = 0.95, ...)
 
 - type:
 
+  For DFF printing, `"contrast"` shows the usual test results. Use
+  `"support"` for group counts and score frequencies (see
+  [`analyze_dff`](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.md)).
   For prediction: `"response"` returns expected rubric scores, `"probs"`
   (alias `"prob"`) category probabilities, `"link"` the unscaled
   ability-plus-facet predictor, `"fair"` stored person FairM, and

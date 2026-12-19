@@ -2,12 +2,21 @@
 
 ## Workflow calibration and FACETS table correspondence
 
+> **Matching `FACETS` numerically vs. using the default `MML`
+> workflow:** Pass `model = "RSM", method = "JML"` whenever you want
+> direct numerical alignment with `FACETS` Tables 4, 6, 7, 13, and 14
+> (see [Get
+> Started](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.md)).
+> The table-mapping example below uses the
+> [`mfrm_analysis()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_analysis.md)
+> default (`method = "MML"`), which produces the same table layout and
+> also supports cohort population estimation and `TAM` alignment.
+
 Start with `example_core`, where each row records one score (`1–4`) from
 a `Rater` for a `Person` on an analytic `Criterion`.
 [`mfrm_analysis()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_analysis.md)
-fits the default shared-step rating scale model (`RSM`) by marginal
-maximum likelihood (`MML`), computes element fit diagnostics, and runs
-an observed-score generalizability study:
+fits the shared-step rating scale model (`RSM`), computes element fit
+diagnostics, and runs an observed-score generalizability study:
 
 ``` r
 
@@ -39,7 +48,7 @@ interpreting confidence intervals.
 | FACETS report table | Corresponding `mfrmr` accessor or function |
 |----|----|
 | **Table 6** (vertical ruler / Wright map) | `plot(wf, type = "wright")` (add `person_display = "stars", persons_per_star = 3, yardstick = 2` for Table 6 star frequencies, or `reference_plan` for panel-specific `FairAverage` ticks). |
-| **Table 7** (element measures, `Fair(M)`, separation, `Infit`/`Outfit`) | `tidy(wf, "raters")` and `tidy(wf, "persons")`; [`diagnose_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.md) for separation/strata and unrounded fit screening; [`fair_average_table()`](https://ryuya-dot-com.github.io/mfrmr/reference/fair_average_table.md) for `FairM` and `FairZ`; `mfrmr_output_guide(7)`. |
+| **Table 7** (element measures, `Fair(M)`, separation, `Infit`/`Outfit`) | `tidy(wf, "raters")` and `tidy(wf, "persons")`; [`diagnose_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.md) for separation/strata and unrounded fit screening; [`fair_average_table()`](https://ryuya-dot-com.github.io/mfrmr/reference/fair_average_table.md) for `FairM` and `FairZ`; `mfrmr_output_guide(7)` ([column-by-column Table 7 guide](https://ryuya-dot-com.github.io/mfrmr/articles/fair-average-guide.md)). |
 | **Table 4** (unexpected responses) | `augment(wf)` or `diagnose_mfrm(fit)$unexpected` returning observed/expected scores, standardized residuals, and original input row indices (`.row_id` / `InputRow`). |
 | **Tables 13 & 14** (local cell bias and pairwise contrasts) | `estimate_bias(fit, interaction_facets = c("Rater", "Criterion"), df_method = "facets")`, [`export_facets_tables()`](https://ryuya-dot-com.github.io/mfrmr/reference/export_facets_tables.md), and `mfrmr_output_guide(13)` / `mfrmr_output_guide(14)`. |
 
@@ -536,7 +545,9 @@ frontier:
 plot(gpcm, type = "slopes")
 ```
 
-![](mfrmr-assessment_files/figure-html/fitted-contexts-1.png)
+![Estimated GPCM discrimination slopes for the four raters on the fixed
+standard normal
+scale.](mfrmr-assessment_files/figure-html/fitted-contexts-1.png)
 
 ``` r
 
@@ -544,7 +555,9 @@ plot(gpcm, type = "category_curves",
      newdata = data.frame(Rater = c("R01", "R04"), Criterion = "Content"))
 ```
 
-![](mfrmr-assessment_files/figure-html/fitted-contexts-2.png)
+![Conditional category probabilities for Content at different ability
+levels, comparing raters R01 and
+R04.](mfrmr-assessment_files/figure-html/fitted-category-curves-1.png)
 
 ``` r
 
@@ -554,7 +567,9 @@ planning <- step_mfrm_gtheory(common, target_g = 0.80, target_phi = 0.85,
 plot(planning, type = "dstudy_frontier")
 ```
 
-![](mfrmr-assessment_files/figure-html/frontier-1.png)
+![The G target of 0.80 is met at four raters and two criteria. The Phi
+target of 0.85 is met at five raters and three
+criteria.](mfrmr-assessment_files/figure-html/frontier-1.png)
 
 ### Domain discrimination, quadrature verification, and multivariate subscore dependability
 

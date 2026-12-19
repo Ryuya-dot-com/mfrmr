@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -18,13 +18,27 @@
       <ul class="navbar-nav me-auto"><li class="nav-item"><a class="nav-link" href="../articles/get-started.html">Get Started</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-guides" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Guides</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><h6 class="dropdown-header" data-toc-skip>Foundations and core workflows</h6></li>
-    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
-    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, Testlets, and Bundles</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-guides"><li><a class="dropdown-item" href="../articles/index.html">All guides by task</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Foundations &amp; core workflows</h6></li>
+    <li><a class="dropdown-item" href="../articles/r-companion.html">R User's Companion: Pipelines &amp; S3 Methods</a></li>
+    <li><a class="dropdown-item" href="../articles/choosing-an-estimator.html">Choosing an Estimator: JML, MML, and CML</a></li>
+    <li><a class="dropdown-item" href="../articles/fair-average-guide.html">Fair Average Scores &amp; FACETS Table 7</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-assessment.html">Rater Diagnostics, FACETS Alignment, and Subscores</a></li>
+    <li><a class="dropdown-item" href="../articles/models-and-estimators.html">Models, Estimators, and Standard Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Applied operations &amp; planning</h6></li>
+    <li><a class="dropdown-item" href="../articles/cut-scores-and-rescoring.html">Cut-Score Accuracy &amp; Second Scoring</a></li>
+    <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
+    <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
+    <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
+    <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
     <li><hr class="dropdown-divider"></li>
-    <li><h6 class="dropdown-header" data-toc-skip>Model properties and applications</h6></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Advanced simulation, troubleshooting &amp; theory</h6></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-readiness.html">Troubleshooting Readiness &amp; Withheld Inference</a></li>
+    <li><a class="dropdown-item" href="../articles/simulation-and-batch.html">Simulation Studies &amp; Fast C++ Batch Estimation</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-slope-boundaries.html">GMFRM Slope Identification and Boundaries</a></li>
     <li><a class="dropdown-item" href="../articles/probability-surfaces.html">Category Probability Surfaces</a></li>
     <li><a class="dropdown-item" href="../articles/application-double-scoring.html">Paired-Score Agreement Before Rater Modeling</a></li>
@@ -57,7 +71,8 @@
 <span>  <span class="va">data</span>, scores <span class="op">=</span> <span class="cn">NULL</span>, person <span class="op">=</span> <span class="st">"Person"</span>, rater <span class="op">=</span> <span class="st">"Rater"</span>, task <span class="op">=</span> <span class="st">"Task"</span>,</span>
 <span>  method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"anova"</span>, <span class="st">"minque0"</span>, <span class="st">"urgenova"</span><span class="op">)</span>, missing <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"error"</span>, <span class="st">"omit"</span><span class="op">)</span>,</span>
 <span>  facets <span class="op">=</span> <span class="cn">NULL</span>, nesting <span class="op">=</span> <span class="cn">NULL</span>, score <span class="op">=</span> <span class="cn">NULL</span>, weights <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  d_study_grid <span class="op">=</span> <span class="cn">NULL</span>, truncate_negative <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
+<span>  d_study_grid <span class="op">=</span> <span class="cn">NULL</span>, truncate_negative <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  facet_roles <span class="op">=</span> <span class="cn">NULL</span>, fixed_weights <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -87,6 +102,19 @@
   <dt id="arg-facets">facets<a class="anchor" aria-label="anchor" href="#arg-facets"></a></dt>
 <dd><p>Character vector of non-person facet column names.</p></dd>
 
+  <dt id="arg-facet-roles">facet_roles<a class="anchor" aria-label="anchor" href="#arg-facet-roles"></a></dt>
+<dd><p>Optional character vector naming each non-person facet
+  column exactly once with <code>"random"</code> or <code>"fixed"</code>. Use the column
+  names in the data, including when <code>facets</code> has display labels.
+  By default all declared facets are random. The person is the object of
+  measurement. A fixed facet retains the observed levels in every plan.</p></dd>
+
+  <dt id="arg-fixed-weights">fixed_weights<a class="anchor" aria-label="anchor" href="#arg-fixed-weights"></a></dt>
+<dd><p>Optional list named by fixed facet column. Each entry
+  is a nonnegative numeric vector summing to one, named by all observed
+  levels. Omitted facets receive equal weights. Weights multiply across
+  fixed facets. Use <code>weights</code> separately for score columns.</p></dd>
+
   <dt id="arg-nesting">nesting<a class="anchor" aria-label="anchor" href="#arg-nesting"></a></dt>
 <dd><p>Optional named character vector <code>c(Child = "Parent")</code> declaring nested facets.</p></dd>
 
@@ -97,7 +125,7 @@
 <dd><p>Optional composite weights matching <code>scores</code> (accepted across <code>"anova"</code>, <code>"minque0"</code>, and <code>"urgenova"</code>, and never overriding the selected <code>method</code>). Weights are used as supplied: <code>c(1, 1)</code> forms a sum, while <code>c(.5, .5)</code> forms an average. For multi-score <code>"anova"</code> or <code>"minque0"</code>, name every score in the vector or matrix rows (e.g., <code>c(Content = 0.6, Organization = 0.4)</code>); for <code>"urgenova"</code>, weights must be nonnegative with positive sum. Composite weights can also be supplied or overridden in <code><a href="mfrm_d_study.html">mfrm_d_study</a></code>.</p></dd>
 
   <dt id="arg-d-study-grid">d_study_grid<a class="anchor" aria-label="anchor" href="#arg-d-study-grid"></a></dt>
-<dd><p>Optional candidate D-Study design grid <code>data.frame</code> (or named list), accepting either singular facet names (<code>Rater</code>, <code>Criterion</code>), plural names (<code>Raters</code>, <code>Tasks</code>, <code>Criteria</code>), or <code>n_&lt;facet&gt;</code> with positive integer counts. Nested-facet counts are per parent level.</p></dd>
+<dd><p>Optional candidate D-Study design grid <code>data.frame</code> (or named list), accepting either singular facet names (<code>Rater</code>, <code>Criterion</code>), plural names (<code>Raters</code>, <code>Tasks</code>, <code>Criteria</code>), or <code>n_&lt;facet&gt;</code> with positive integer counts. Supply counts for random facets only. Nested-facet counts are per parent level.</p></dd>
 
   <dt id="arg-truncate-negative">truncate_negative<a class="anchor" aria-label="anchor" href="#arg-truncate-negative"></a></dt>
 <dd><p>Logical; whether to clamp negative variance estimates at zero.</p></dd>
@@ -121,7 +149,37 @@ Henderson's composite table additionally includes interval status.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>Henderson Method 1 solves the expected mean-product equations for the declared
+
+<div class="section">
+<h3 id="fixed-and-random-facets">Fixed and random facets<a class="anchor" aria-label="anchor" href="#fixed-and-random-facets"></a></h3>
+<p>Supply a complete crossed table with one row per
+person and combination of all observed facet levels. Missing identifiers,
+missing scores, repeated cells and nesting are unsupported with fixed
+facets, even with <code>missing = "omit"</code>. At least one random facet must
+remain. With all facets fixed and no replicate observations, independent
+repeat error cannot be identified by this procedure.</p>
+<p>Each score is averaged over the specified fixed levels within each
+person-by-random-facet cell before fitting the selected estimator.
+This preserves covariance contributions to the weighted score. For
+example, with common fixed tasks, a person's stable pattern across those
+tasks contributes to universe score variance. Rater-by-task variation
+still contributes to error when drawing new raters. The analysis does
+not estimate separate fixed-level effects or their covariance matrices.
+For separate covariance matrices, supply the levels as score columns
+and use <code>weights</code>. ANOVA and MINQUE(0) allow one or two remaining
+random facets. Henderson allows up to four.</p>
+<p>For mixed roles, <code>design$facet_roles</code>, <code>design$fixed_weights</code>
+and <code>design$source_rows</code> retain the specification and original row
+count. <code>data</code> and <code>n_obs</code> refer to weighted cells. The D-study
+varies only the random counts and reports the number of original rows
+per person, including all fixed levels. Refit from the original rows to
+change the roles or level weights. These choices concern observed scores
+and do not change the Rasch calibration or set anchors.</p>
+</div>
+
+<div class="section">
+<h3 id="henderson-method-urgenova-estimation">Henderson Method 1 (urGENOVA) estimation<a class="anchor" aria-label="anchor" href="#henderson-method-urgenova-estimation"></a></h3>
+<p>Henderson Method 1 solves the expected mean-product equations for the declared
 crossed or nested random-effects design. A rank-deficient coefficient matrix is
 rejected: the data cannot distinguish the requested variance components.
 For <code>urgenova</code>, unidentified components and too few complete observations
@@ -143,6 +201,10 @@ candidate designs with one rating per planned cell
 results refreshes these observed multipliers from stored <code>data</code>, or
 marks observed <code>G</code>/<code>Phi</code> and their intervals unavailable if <code>data</code>
 was removed.</p>
+</div>
+
+<div class="section">
+<h3 id="sampling-covariance-and-confidence-intervals">Sampling covariance and confidence intervals<a class="anchor" aria-label="anchor" href="#sampling-covariance-and-confidence-intervals"></a></h3>
 <p>The <code>urgenova</code> sampling covariance uses the Gaussian quadratic-form identity
 \(\operatorname{Cov}(y'Ay,y'By)=2\operatorname{tr}(AVBV)\) with the actual
 assignment pattern, including imbalance and replication. The working covariance
@@ -163,6 +225,8 @@ unavailability. <code>tidy(gt)</code> and workflow reports carry these statuses 
 95% component intervals. MLS intervals for the balanced ANOVA representation
 use different mean-product information and are not substituted for this
 unbalanced Henderson approximation.</p>
+</div>
+
     </div>
 
     <div class="section level2">
@@ -282,6 +346,29 @@ unbalanced Henderson approximation.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 34       TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 35       TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 36       TRUE</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Keep these four criteria in every assessment and sample new raters.</span></span></span>
+<span class="r-in"><span><span class="va">rubric</span> <span class="op">&lt;-</span> <span class="fu">mfrm_g_study</span><span class="op">(</span><span class="va">ratings</span>, score <span class="op">=</span> <span class="st">"Score"</span>, facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  facet_roles <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>Rater <span class="op">=</span> <span class="st">"random"</span>, Criterion <span class="op">=</span> <span class="st">"fixed"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  fixed_weights <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>Criterion <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>Content <span class="op">=</span> <span class="fl">.4</span>, Organization <span class="op">=</span> <span class="fl">.3</span>,</span></span>
+<span class="r-in"><span>                                    Language <span class="op">=</span> <span class="fl">.2</span>, Accuracy <span class="op">=</span> <span class="fl">.1</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="fu"><a href="mfrm_d_study.html">mfrm_d_study</a></span><span class="op">(</span><span class="va">rubric</span>, <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>Rater <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">3</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Scenario Rater  Kind Score UniverseVariance RelativeErrorVariance</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1        1     1 Score Score        0.3373862            0.18649121</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2        2     2 Score Score        0.3373862            0.09324560</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3        3     3 Score Score        0.3373862            0.06216374</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   AbsoluteErrorVariance         G       Phi RelativeSEM AbsoluteSEM    Status</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            0.21164931 0.6440175 0.6145071   0.4318463   0.4600536 Available</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2            0.10582465 0.7834679 0.7612318   0.3053614   0.3253070 Available</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3            0.07054977 0.8444156 0.8270568   0.2493266   0.2656121 Available</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     GStatus PhiStatus RelativeSEMStatus AbsoluteSEMStatus ComponentPSD</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 Available Available         Available         Available         TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 Available Available         Available         Available         TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 Available Available         Available         Available         TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ComponentTreatment TotalRatingsPerPerson</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                raw                     4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2                raw                     8</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3                raw                    12</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
