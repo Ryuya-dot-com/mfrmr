@@ -11,6 +11,12 @@
 # fitted models avoids paying that cost more than once when
 # multiple tests in the same session ask for the same fixture.
 
+# Mirror the suite selection in tests/testthat.R, including interactive runs.
+mfrmr_full_regression <- function() {
+  flag <- Sys.getenv("NOT_CRAN")
+  if (flag == "") interactive() else isTRUE(as.logical(flag))
+}
+
 # Internal fit cache. Diagnostics are computed from the supplied fit so
 # changes to its estimates or readiness cannot reuse another fit's results.
 .mfrmr_test_cache <- new.env(parent = emptyenv())

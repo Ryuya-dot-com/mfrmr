@@ -124,14 +124,16 @@ test_that("group screening, augmentation and reports trace both input tables", {
                     "DFF rating selection", "DFF eligibility by rater", "missing_group", "CalibrationRow"))
       expect_match(out, label, fixed = TRUE)
   }
-  if (requireNamespace("officer", quietly = TRUE)) {
+  if (mfrmr_full_regression() && requireNamespace("officer", quietly = TRUE)) {
     file <- tempfile(fileext = ".docx")
     on.exit(unlink(file), add = TRUE)
-    render_mfrm_report(wf, "docx", file = file, include_rater_cards = FALSE)
-    contents <- officer::docx_summary(officer::read_docx(file))$text
+    word_text <- function(...) {
+      render_mfrm_report(wf, "docx", file = file, ...)
+      officer::docx_summary(officer::read_docx(file))$text
+    }
+    contents <- word_text(include_rater_cards = FALSE)
     expect_true(all(c("CalibrationRow", "missing_group", "zero_weight") %in% contents))
-    render_mfrm_report(wf, "docx", rater = wf$diagnostics$unexpected$Rater[1L], file = file)
-    expect_true("CalibrationRow" %in% officer::docx_summary(officer::read_docx(file))$text)
+    expect_true("CalibrationRow" %in% word_text(rater = wf$diagnostics$unexpected$Rater[1L]))
   }
 })
 
@@ -449,15 +451,22 @@ test_that("DFF workflows expose the same primary tests as a matched direct analy
   fit <- fit_mfrm(d, "Person", facets, "Score", method = "MML", rating_min = 1, rating_max = 4)
   wf <- mfrm_workflow(d, "Person", facets, "Score", fit = fit)
   run <- function(...) step_mfrm_diagnose(wf, dff_group = "Group", ...)
-  for (m in c("mml_lrt", "cml_lrt", "raju_welch", "mh", "logistic")) {
-    direct <- analyze_dff(fit, "Rater", "Group", d[rev(seq_len(nrow(d))), ], method = m)
+  # Exercise split refits and matched strata here. Direct eligibility and
+  # repeated-rating guards still cover all five methods in both suites.
+  methods <- if (mfrmr_full_regression()) {
+    c("mml_lrt", "cml_lrt", "raju_welch", "mh", "logistic")
+  } else c("mml_lrt", "mh")
+  reversed <- d[rev(seq_len(nrow(d))), ]
+  for (m in methods) {
+    direct <- analyze_dff(fit, "Rater", "Group", reversed, method = m)
+    expected <- summary(direct)
     via <- summary(run(dff_method = m, dff_min_obs = 10L))
     expect_equal(as.data.frame(via$dff), direct$table)
     expect_identical(via$dff_eligibility, direct$eligibility)
-    expect_identical(via$dff_support, summary(direct)$support)
-    expect_identical(via$dff_overview, summary(direct)$overview)
-    expect_identical(via$dff_screening, summary(direct)$screening)
-    expect_identical(via$dff_mh_persons, summary(direct)$mh_persons)
+    expect_identical(via$dff_support, expected$support)
+    expect_identical(via$dff_overview, expected$overview)
+    expect_identical(via$dff_screening, expected$screening)
+    expect_identical(via$dff_mh_persons, expected$mh_persons)
     if (m == "mh") {
       expect_equal(via$dff_mh_persons$Persons[1:2], c(12, 2))
       expect_true(all(is.na(via$dff_mh_persons$MatchedPersons[1:2])))
@@ -468,8 +477,9 @@ test_that("DFF workflows expose the same primary tests as a matched direct analy
     expect_identical(via$dff_screening$InAdjustment, c(FALSE, is.finite(direct$table$pValue)))
   }
   normal <- run()
-  expect_equal(summary(normal)$dff_overview$MinObs, 2)
-  expect_equal(summary(normal)$dff_overview$ElementsTested, 4)
+  overview <- summary(normal)$dff_overview
+  expect_equal(overview$MinObs, 2)
+  expect_equal(overview$ElementsTested, 4)
   mh <- run(dff_method = "mh")
   file <- tempfile(fileext = ".rds")
   on.exit(unlink(file), add = TRUE)

@@ -65,10 +65,16 @@ calibrations in `inst/examples/`. They test the current extraction/calculation
 code and the saved-object contract, not the optimizer. Live estimator and
 boundary tests remain separate. The full suite regenerates the ordinary
 examples and compares their coefficients and predictions with the saved files.
-Finite-difference drift derivatives, fine quadrature refinement, all DFF methods,
-all plot palettes and optional Word/table renderers run with `NOT_CRAN=true`.
-The CRAN selection retains live estimation, unstable-quadrature and separation
-guards, a small drift calibration, and independent probability calculations.
+Both suites check DFF eligibility and repeated-rating safeguards for all five
+methods. Routine checks compare the workflow with direct MML likelihood-ratio
+and Mantel-Haenszel analyses. They also profile one rater and one criterion
+for the shrinkage comparison, exercise sensitivity plots in monochrome and
+trace source rows through Markdown and HTML reports.
+
+With `NOT_CRAN=true`, the same cases cover all five workflow comparisons,
+all facet levels in the shrinkage comparison, three sensitivity palettes
+and both Word report layouts when officer is installed. The full suite also
+checks finite-difference drift derivatives and fine quadrature refinement.
 Extraction and display examples reuse the documented fits in `inst/examples/`;
 the estimation and workflow entry points still estimate from supplied data.
 

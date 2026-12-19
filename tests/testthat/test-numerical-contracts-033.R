@@ -314,7 +314,10 @@ test_that("automatic batch refinement retains shrinkage and its error basis", {
   expect_equal(confint(fit, component = "free", parm = 1:2, se_type = "profile"),
                confint(fit_unshrunk, component = "free", parm = 1:2, se_type = "profile"), tolerance = 1e-7)
   expect_equal(confint(batch, "facets"), confint(fit_unshrunk, "facets"), tolerance = 1e-8)
-  expect_equal(confint(fit, "facets", se_type = "profile"), confint(fit_unshrunk, "facets", se_type = "profile"))
+  # Profile one level per facet in routine checks and every level in full runs.
+  target <- if (mfrmr_full_regression()) "facets" else c("Rater:R04", "Criterion:Organization")
+  expect_equal(confint(fit, target, se_type = "profile"),
+               confint(fit_unshrunk, target, se_type = "profile"))
   expect_equal(predict(batch, se.fit = TRUE)$se.fit, predict(fit_unshrunk, se.fit = TRUE)$se.fit, tolerance = 1e-8)
   expect_equal(batch$facets$SandwichSE, fit_unshrunk$facets$SandwichSE, tolerance = 1e-8)
   expect_equal(batch$facets$FairM, fit_unshrunk$facets$FairM, tolerance = 1e-8)
@@ -1415,7 +1418,8 @@ test_that("dual MML posterior/plug-in fit indices, fit_method controls, rater ca
   expect_match(card_md, "TAM::msq.itemfit basis", fixed = TRUE)
 
   # 4. Fit-threshold & cut-score sensitivity visualizations across palettes (including strict monochrome)
-  for (pal in c("okabe_ito", "viridis", "monochrome")) {
+  palettes <- if (mfrmr_full_regression()) c("okabe_ito", "viridis", "monochrome") else "monochrome"
+  for (pal in palettes) {
     p_fs <- plot(wf_mml, type = "fit_sensitivity", half_widths = c(.20, .30, .50),
                  fit_method = "both", palette = pal, draw = FALSE)
     expect_s3_class(p_fs, "ggplot")
