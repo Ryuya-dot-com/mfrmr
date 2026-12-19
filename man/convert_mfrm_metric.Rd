@@ -4,9 +4,9 @@
 \title{Report a Calibration on the Normal (Scaled-Logistic) Metric}
 \description{
 \code{\link{fit_mfrm}} estimates adjacent-category logits with scaling constant
-\eqn{D = 1} (the logistic, or L, metric). Many GMFRM and IRT reports, including
-work that follows Uto and Ueno (2020), write the same model with
-\eqn{D = 1.7} (the normal, or N, metric). \code{convert_mfrm_metric()} rewrites
+\eqn{D = 1} (the logistic, or L, metric). Equation (9) in Uto and Ueno (2020)
+uses this convention. The Stan program in their Appendix multiplies
+the predictor by \eqn{D = 1.7} (the normal, or N, metric). \code{convert_mfrm_metric()} rewrites
 the fitted parameters so that the same category probabilities arise from the
 scaled logit. It is a reparameterization: the likelihood, fitted
 probabilities, fit statistics, Fair(M) and readiness are unchanged.

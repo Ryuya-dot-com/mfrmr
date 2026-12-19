@@ -39,7 +39,7 @@ fit_mfrm(
     Convert factor labels to numeric rubric values before using the unified engine.}
   \item{model}{\code{"GMFRM"} is accepted as an alias for \code{"GPCM"}; fitted objects retain the code \code{"GPCM"}. Measurement model family: \code{"RSM"} (shared step thresholds across elements), \code{"PCM"} (facet-specific step thresholds governed by \code{step_facet}), or \code{"GPCM"} (GMFRM with facet-specific discrimination and steps governed by \code{slope_facet} and \code{step_facet}).}
   \item{method}{Estimation method: \code{"MML"} (Gauss-Hermite or Laplace-adaptive marginal ML), \code{"JML"} / \code{"JMLE"} (joint ML), \code{"JML_jeffreys"} (Jeffreys/Firth-penalized JML with finite extreme-score estimates and Block-Schur standard errors), or \code{"CML"} (conditional ML conditioning on person total scores for \code{"RSM"} and \code{"PCM"}).}
-  \item{step_facet}{Character string naming the facet in \code{facets} that owns category step thresholds when \code{model} is \code{"PCM"} or \code{"GPCM"}. For a GMFRM with common category steps on a common rubric, use \code{step_facet = "Common"}.}
+  \item{step_facet}{One facet name from \code{facets} for PCM or GMFRM. Each level of this facet has its own centered step thresholds. Multiple names are an error. In GMFRM, \code{NULL} selects the last slope family and \code{"Common"} shares steps across all ratings.}
   \item{slope_facet}{For GMFRM, names of the non-person facets whose levels have their own discrimination. Each rating's slope is the product of the slopes for its selected levels. Other columns in \code{facets} can contribute additive location effects. MML accepts more than two slope families. Evidence for recovery with these specifications is limited.}
   \item{rating_min}{Optional integer lower bound of the rubric scale. Inferred from observed scores if \code{NULL}.}
   \item{rating_max}{Optional integer upper bound of the rubric scale. Inferred from observed scores if \code{NULL}.}
@@ -173,6 +173,17 @@ In this package, GMFRM covers a many-facet generalized partial credit model
 form (many-facet RS-GPCM) with common category steps. These descriptions refer
 to the fitted step structure. The response equation depends on the step
 ownership and slope placement selected for the analysis.
+
+For the response model in Uto and Ueno (2020, equation 9), set
+\code{step_facet = "Rater"}, \code{slope_facet = c("Task", "Rater")} and
+\code{spec = list(slope_reference = "Task", slope_type = "full_predictor")}.
+In unanchored MML with a standard normal population, task locations sum to
+zero and task slopes multiply to one. Each rater has a severity, a slope
+and a set of steps that sum to zero across transitions. MML integrates over
+ability. The paper uses Bayesian estimation with Hamiltonian Monte Carlo.
+The printed equation uses a unit multiplier. To compare slopes with the
+Appendix Stan code, use \code{\link{convert_mfrm_metric}} with
+\code{constant = 1.7} and \code{preserve = "ability"}.
 
 For example, a design may have six non-person facets and estimate separate
 slopes only for raters and criteria. With unanchored MML, a fixed standard
@@ -383,6 +394,16 @@ fit_gpcm <- fit_mfrm(
 )
 fit_gpcm$slopes[, c("Facet", "Level", "Estimate", "ModelSE")]
 predict(fit_gpcm, newdata = data.frame(theta = 0, Rater = "R01", Criterion = "Content"))
+
+# Rater steps with two slope families (the criteria play the task role).
+by_rater <- fit_mfrm(
+  ratings, "Person", c("Criterion", "Rater"), "Score",
+  model = "GMFRM", method = "MML",
+  step_facet = "Rater", slope_facet = c("Criterion", "Rater"),
+  spec = list(slope_reference = "Criterion", slope_type = "full_predictor")
+)
+by_rater$steps[, c("ScaleLevel", "FromCategory", "ToCategory", "Estimate")]
+convert_mfrm_metric(by_rater, 1.7, preserve = "ability")$slopes
 
 # 4. Anchored benchmark scripts (ordinary JML)
 benchmarks <- data.frame(Facet = "Person", Level = c("P001", "P002"),

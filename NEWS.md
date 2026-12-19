@@ -2,6 +2,10 @@
 
 Unreleased.
 
+- `fit_mfrm()` now rejects multiple `step_facet` names instead of silently
+  using the first. The GMFRM example pairs rater-specific steps with task
+  and rater slopes and explains the two metrics in Uto and Ueno (2020).
+
 - Henderson G-studies reuse small cross-tabulations when computing
   the covariance of variance components. Large tables stay sparse.
 - MH summaries and workflow reports count distinct people at each level

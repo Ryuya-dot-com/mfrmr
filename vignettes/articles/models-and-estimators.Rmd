@@ -72,7 +72,7 @@ Multiplicative scale identification under `MML` is controlled by `spec = list(gp
 | `"fixed_standard_normal"` | Reference family (`slope_reference`) has $\prod_\ell a_{f,\ell} = 1$; non-reference family carries overall level when $|\mathcal{S}| \ge 2$ | Fixed $\theta_n \sim N(0, 1)$ | Nested likelihood-ratio comparison against `population_sd = 1` `RSM`/`PCM`, or two-family `GMFRM` |
 | `"unconstrained_slopes"` | All $a_{f,\ell} > 0$ free | Fixed `population_sd = 1` (with `noncenter_facet`) or external unit anchors | Standard item-only `2PL` / `GPCM` calibration |
 
-`fit_mfrm()` estimates on the logistic metric ($D = 1$). `convert_mfrm_metric(fit, constant = 1.7, preserve = "ability" | "slopes")` rewrites a fitted calibration onto the normal-ogive metric ($D = 1.7$) used by Uto and Ueno (2020) as an exact reparameterization—leaving the log-likelihood, fitted category probabilities, fit statistics, and `FairM` unchanged.
+The logistic metric in `fit_mfrm()` matches equation (9) of Uto and Ueno (2020) as printed ($D = 1$). Their Appendix Stan code uses $D = 1.7$. The [worked example with rater-specific steps](gmfrm-practice.html#uto-ueno) uses `convert_mfrm_metric(fit, constant = 1.7, preserve = "ability")` to align the two scales. Conversion preserves the log likelihood and category probabilities. MML and Bayesian estimation may still give different results.
 
 ### Dependence, drift, and joint-interaction extensions
 

@@ -500,6 +500,16 @@
       (!is.null(weight) && length(weight) == 1L && !is.na(weight) && weight %in% c(person, facets, score))) {
     stop("`facets` must be a non-empty character vector of distinct non-person facet column names.", call. = FALSE)
   }
+  # One ladder owner is shared by all estimation paths, including CML.
+  if (!is.null(step_facet)) {
+    if (!is.character(step_facet) || !is.null(dim(step_facet)) ||
+        length(step_facet) != 1L || is.na(step_facet) || !nzchar(trimws(step_facet))) {
+      stop("`step_facet` must be a single non-empty facet name or NULL. ",
+           "For shared GMFRM steps use `step_facet = \"Common\"`. ",
+           "Only `slope_facet` can name multiple slope families.", call. = FALSE)
+    }
+    step_facet <- unname(step_facet)
+  }
   .mfrm_validate_category_support_df(category_support)
   req_cols <- c(person, facets, score, weight)
   miss_cols <- setdiff(req_cols, names(data))
@@ -927,7 +937,7 @@
 
   if (is_gpcm) {
     sf_in <- if (is.null(slope_facet)) {
-      if (!is.null(step_facet) && step_facet[1L] %in% base_facets) as.character(step_facet)[1L] else base_facets[length(base_facets)]
+      if (!is.null(step_facet) && step_facet %in% base_facets) step_facet else base_facets[length(base_facets)]
     } else {
       unique(as.character(slope_facet))
     }
@@ -1016,7 +1026,7 @@
     sf <- if (is.null(step_facet)) {
       if (is_gpcm && length(slope_facet_names) > 0L) slope_facet_names[length(slope_facet_names)] else base_facets[length(base_facets)]
     } else {
-      as.character(step_facet)[1L]
+      step_facet
     }
     step_f_idx <- match(sf, base_facets) - 1L
     if (is.na(step_f_idx)) {

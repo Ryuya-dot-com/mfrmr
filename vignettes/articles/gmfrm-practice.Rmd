@@ -33,6 +33,7 @@ A `GMFRM` call specifies three structural choices: which facet owns the **catego
 | Raters share a common rubric step ladder, but differ in sharpness | `"Common"` | `"Rater"` | Many-facet `RS-GPCM` |
 | Criteria have distinct step ladders and differ in sharpness | `"Criterion"` | `"Criterion"` | Many-facet `GPCM` |
 | Criteria have distinct step ladders while raters differ in sharpness | `"Criterion"` | `"Rater"` | Many-facet `GPCM` (rater slopes) |
+| Each rater has a distinct step ladder and both tasks and raters have slopes (Uto & Ueno, 2020) | `"Rater"` | `c("Task", "Rater")` | Two-family `GMFRM` |
 | Both raters and criteria differ in sharpness | `"Common"` or `"Criterion"` | `c("Rater", "Criterion")` | Two-family `GMFRM` |
 
 By default, `spec = list(slope_type = "full_predictor")` scales the entire linear predictor $\alpha_{nij}(\theta_n - \beta_i - \delta_j - \tau_{jk})$, keeping $\beta_i$, $\delta_j$, and $\tau_{jk}$ on the same logit location scale as $\theta_n$. Set `slope_type = "ability_only"` only when you specifically want $\alpha_{nij}\theta_n - \beta_i - \delta_j - \tau_{jk}$.
@@ -202,6 +203,80 @@ While the overall correlation remains high (`r sprintf("%.3f", cor(eap_cmp$RSM_E
 
 ## 5. Two-family slopes, regularization, and normal-metric conversion (`D = 1.7`)
 
+### Rater-specific steps with task and rater slopes {#uto-ueno}
+
+[Uto and Ueno (2020, equation 9)](https://doi.org/10.1007/s41237-020-00115-7)
+let each rater have a severity, a consistency parameter and a set of category
+steps. For person $j$, task $i$ and rater $r$, the adjacent-category log odds are
+
+$$
+\log\frac{P(Y_{jir}=k)}{P(Y_{jir}=k-1)}
+= D\,\alpha_i\alpha_r(\theta_j-\beta_i-\beta_r-d_{rk}).
+$$
+
+Here $k$ indexes transitions starting at 1 for scores starting at 0.
+`step_facet` accepts **one** name. Each level of that facet has its own
+steps. Use `"Common"` for a shared set. Passing two names is an error.
+`slope_facet` accepts multiple names and their slopes multiply.
+
+This complete panel has 110 people, three tasks and three raters. Each
+rater uses scores 0, 1 and 2. On the logistic metric ($D=1$) the two
+centered steps are $-h_r$ and $h_r$. A wider gap makes the middle score
+more probable at the same location and slope near the center of the scale.
+
+```{r uto-panel}
+set.seed(4121)
+theta <- rnorm(110)
+ratings <- expand.grid(Person = seq_along(theta), Task = paste0("T", 1:3),
+                       Rater = paste0("R", 1:3), stringsAsFactors = FALSE)
+i <- match(ratings$Task, paste0("T", 1:3))
+r <- match(ratings$Rater, paste0("R", 1:3))
+a <- c(0.7, 1, 1 / 0.7)[i] * c(0.75, 1, 1.2)[r]
+z <- theta[ratings$Person] - c(-0.5, 0.1, 0.4)[i] - c(0.15, 0.7, 1.25)[r]
+h <- c(0.65, 0.85, 1.05)[r]
+mass <- cbind(1, exp(a * (z + h)), exp(2 * a * z))
+prob <- mass / rowSums(mass)
+u <- runif(nrow(ratings))
+ratings$Score <- (u > prob[, 1]) + (u > rowSums(prob[, 1:2]))
+```
+
+The ability distribution is standard normal. Task difficulties sum to
+zero, task discriminations multiply to one and the two steps sum to zero
+within each rater. A shift in severity moves both transitions together.
+A change in the step gap moves them apart or closer together.
+
+```{r uto-mml}
+fit_uto <- fit_mfrm(
+  ratings, person = "Person", facets = c("Task", "Rater"), score = "Score",
+  model = "GMFRM", method = "MML", person_score = "EAP",
+  step_facet = "Rater", slope_facet = c("Task", "Rater"),
+  spec = list(slope_reference = "Task", slope_type = "full_predictor",
+              gpcm_mml_identification = "fixed_standard_normal"),
+  control = list(mml_integration = "adaptive", quad_points = 41L, reltol = 1e-10)
+)
+fit_uto$steps[, c("ScaleLevel", "FromCategory", "ToCategory", "Estimate")]
+fit_uto$facets[, c("Facet", "Level", "Estimate")]
+fit_uto$slopes[, c("Facet", "Level", "Estimate")]
+```
+
+Equation (9) is printed with $D=1$. The Appendix Stan program uses
+$D=1.7$ for both the likelihood and the pointwise log likelihood.
+With task slopes as the reference, divide the rater slopes by 1.7 to
+express the fit on the Appendix metric while keeping ability fixed.
+
+```{r uto-metric}
+app <- convert_mfrm_metric(fit_uto, constant = 1.7, preserve = "ability")
+app$slopes[, c("Facet", "Level", "Estimate")]
+stopifnot(app$slope_family == "Rater",
+          isTRUE(all.equal(app$steps$Estimate, fit_uto$steps$Estimate)))
+```
+
+MML integrates over ability and estimates the calibration parameters by
+maximizing the marginal likelihood. The paper uses Hamiltonian Monte
+Carlo and reports posterior means. The metric conversion preserves the
+category probabilities of a given calibration. Priors and uncertainty
+in calibration can still lead to different estimates and person scores.
+
 ### Two slope families (`c("Rater", "Criterion")`)
 
 When both raters and criteria may vary in discrimination, pass both facet names to `slope_facet` and name a `slope_reference` family under `gpcm_mml_identification = "fixed_standard_normal"` (so the reference family has geometric mean `1.0` while the non-reference family carries the overall scale level):
@@ -228,16 +303,16 @@ Always compare slopes **within** each facet family rather than interpreting the 
 
 In smaller panels where an unrestricted slope can become poorly determined, you can place a zero-mean normal prior (in logits) on the centered log-slopes via `control = list(slope_prior_sd = 0.5)`. Always report the prior SD when regularization is used, and verify `summary(fit)$readiness` before interpreting intervals.
 
-### Converting to the normal-ogive metric (`D = 1.7`)
+### Converting to the scaled-logistic metric (`D = 1.7`)
 
-`fit_mfrm()` calibrates on the logistic metric ($D = 1$). To compare slope magnitudes directly with normal-metric `GMFRM` publications (such as Uto & Ueno, 2020, which use $D = 1.7$), apply `convert_mfrm_metric()`:
+For the earlier model with a single slope family, the same conversion rescales its rater slopes. Match the slope reference and the location constraints before comparing published estimates.
 
 ```{r normal-metric}
 fit_d17 <- convert_mfrm_metric(fit_gmfrm, constant = 1.7, preserve = "ability")
 fit_d17$slopes[, c("Facet", "Level", "Estimate", "ModelSE")]
 ```
 
-This is an exact reparameterization: log-likelihood, category probabilities, fit statistics, and `FairM` remain unchanged.
+This exact reparameterization preserves log likelihood, category probabilities, fit statistics and `FairM`.
 
 ## 6. Reporting checklist and example write-up
 

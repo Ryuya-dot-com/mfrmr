@@ -560,6 +560,23 @@ test_that("Warm scores follow a change of origin and report failed root searches
   expect_true(all(is.na(wle$theta[-1L]) & is.na(wle$se[-1L])))
 })
 
+test_that("a step ladder has one owner even with multiple slope families", {
+  d <- gmfrm_review_panel(n = 12L)
+  fit <- function(..., model = "GMFRM", method = "MML") {
+    fit_mfrm(d, "Person", c("Task", "Rater"), "Score",
+             model = model, method = method, ...)
+  }
+  two <- c("Rater", "Task")
+  msg <- "`step_facet` must be a single"
+  for (owner in list(two, rev(two), character(), NA_character_, " ", 1L)) {
+    expect_error(fit(step_facet = owner), msg)
+  }
+  expect_error(fit(step_facet = two, slope_facet = rev(two), model = "GPCM"), msg)
+  expect_error(fit(spec = list(step_facet = two)), msg)
+  expect_error(fit(step_facet = two, model = "PCM", method = "JML"), msg)
+  expect_error(fit(step_facet = two, model = "PCM", method = "CML"), msg)
+})
+
 test_that("declared support keeps a shared GMFRM step ladder shared", {
   d <- gmfrm_review_panel()
   shared <- function(data = d, ...) fit_mfrm(data, "Person", c("Task", "Rater"), "Score", model = "GMFRM",
@@ -589,8 +606,7 @@ test_that("declared support keeps a shared GMFRM step ladder shared", {
 
 # Adjacent-category probabilities from public parameter tables, computed
 # independently of the engine. With D = 1 and full-predictor slopes this is
-# the logistic-metric (L) form of the GMFRM in Uto and Ueno (2020); their
-# normal-metric form multiplies the logit by a scaling constant D.
+# equation (9) in Uto and Ueno (2020). Their Appendix uses D = 1.7.
 scaled_logit_probs <- function(tab, d, theta, D = 1, ability_only = FALSE,
                                step_facet = NULL, step_owners = "Common") {
   slope <- rep(1, nrow(d))
@@ -850,6 +866,12 @@ test_that("normal-metric reports reproduce the fitted probabilities", {
     expect_lt(max(abs(p - fitted(fit, type = "probs"))), 1e-10)
   }
   base <- gmfrm_two_family(d)
+  expect_identical(base$encoding$step_facet, "Rater")
+  expect_identical(base$encoding$slope_reference, "Task")
+  expect_identical(base$encoding$slope_type, "full_predictor")
+  expect_equal(sum(base$facets$Estimate[base$facets$Facet == "Task"]), 0, tolerance = 1e-10)
+  expect_equal(as.numeric(tapply(base$steps$Estimate, base$steps$ScaleLevel, sum)),
+               rep(0, 3), tolerance = 1e-10)
   for (D in c(1.7, 1.702)) {
     ability <- convert_mfrm_metric(base, constant = D)
     expect_s3_class(ability, "mfrm_metric_conversion")
