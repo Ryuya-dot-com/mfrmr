@@ -51,6 +51,41 @@
   # MML rejects disconnected, unanchored locations before assigning steps.
   enc <- .mfrm_encode_dataset(data, person, facets, score, model = "PCM", method_in = "MML",
                               rating_min = rating_min, rating_max = rating_max)
+  .mfrm_apply_step_design(enc, step_formula, step_facet)
+}
+
+# Two slope families on a standard-normal ability scale. A full cell location
+# needs observations in every cell, even when the step deviations are additive.
+.mfrm_encode_step_gmfrm <- function(data, person, facets, score, step_formula,
+                                    rating_min, rating_max, slope_reference,
+                                    location_interaction = FALSE, step_facet = NULL) {
+  if (length(facets) != 2L || anyDuplicated(facets) ||
+      !is.character(slope_reference) || length(slope_reference) != 1L ||
+      !slope_reference %in% facets) {
+    stop("Supply two distinct facets and name one as 'slope_reference'.", call. = FALSE)
+  }
+  if (!is.logical(location_interaction) || length(location_interaction) != 1L ||
+      is.na(location_interaction)) {
+    stop("'location_interaction' must be TRUE or FALSE.", call. = FALSE)
+  }
+  enc <- .mfrm_encode_dataset(
+    data, person, facets, score, model = "GPCM", method_in = "MML",
+    rating_min = rating_min, rating_max = rating_max, slope_facet = facets,
+    slope_reference = slope_reference, slope_type = "full_predictor",
+    gpcm_mml_identification = "fixed_standard_normal",
+    facet_interactions = if (location_interaction) list(facets))
+  enc <- .mfrm_apply_step_design(enc, step_formula, step_facet)
+  sizes <- enc$step_design$sizes
+  if (any(sizes < 2L)) {
+    stop("Each slope facet needs at least two levels.", call. = FALSE)
+  }
+  if (location_interaction && nrow(enc$step_design$cells) != prod(sizes)) {
+    stop("A free location interaction requires all facet pairs to be observed.", call. = FALSE)
+  }
+  enc
+}
+
+.mfrm_apply_step_design <- function(enc, step_formula, step_facet) {
   design <- .mfrm_step_design(enc, step_formula, step_facet)
   enc$step_design <- design
   enc["step_facet"] <- list(NULL)

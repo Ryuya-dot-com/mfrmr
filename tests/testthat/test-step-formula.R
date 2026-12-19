@@ -70,7 +70,7 @@ step_marginal_loglik <- function(d, r, e, n) {
   J <- matrix(0, n, n)
   J[cbind(seq_len(n - 1L), 2:n)] <- sqrt(seq_len(n - 1L))
   rule <- eigen(J + t(J), symmetric = TRUE)
-  theta <- r$pop_beta[1L] + r$pop_sigma * rule$values
+  theta <- if (e$n_slope_facets == 2L) rule$values else r$pop_beta[1L] + r$pop_sigma * rule$values
   w <- rule$vectors[1L, ]^2
   cells <- e$step_design$cells
   index <- vapply(seq_len(nrow(d)), function(k) {
@@ -78,8 +78,14 @@ step_marginal_loglik <- function(d, r, e, n) {
   }, integer(1L))
   b <- r$facet_est[[1L]][match(d$Rater, e$facet_levels$Rater)] +
        r$facet_est[[2L]][match(d$Criterion, e$facet_levels$Criterion)]
+  slope <- 1
+  if (e$n_slope_facets == 2L) {
+    slope <- r$slope_est[[1L]][match(d$Rater, e$facet_levels$Rater)] *
+             r$slope_est[[2L]][match(d$Criterion, e$facet_levels$Criterion)]
+    if (length(e$interaction_meta)) b <- b + r$facet_est[[3L]][index]
+  }
   p <- vapply(theta, function(node) {
-    delta <- node - b - r$step_est[index, , drop = FALSE]
+    delta <- slope * (node - b - r$step_est[index, , drop = FALSE])
     mass <- cbind(1, exp(t(apply(delta, 1L, cumsum))))
     prob <- mass / rowSums(mass)
     observed <- prob[cbind(seq_len(nrow(d)), d$Score - e$rating_min + 1L)]
@@ -87,6 +93,43 @@ step_marginal_loglik <- function(d, r, e, n) {
   }, numeric(length(unique(d$Person))))
   sum(log(drop(exp(p) %*% w)))
 }
+
+test_that("two slope families separate cell locations from step deviations", {
+  facets <- c("Rater", "Criterion")
+  encode <- function(d, f, joint = FALSE, reference = "Rater", ...) {
+    .mfrm_encode_step_gmfrm(d, "Person", facets, "Score", f, 0L, 2L, reference, joint, ...)
+  }
+  set.seed(20261219)
+  theta <- rnorm(150L)
+  d <- expand.grid(Person = seq_along(theta), Rater = 1:3, Criterion = 1:3)
+  r <- d$Rater
+  i <- d$Criterion
+  x <- theta[d$Person] - c(-.2, .05, .15)[r] - c(-.3, .1, .35)[i] -
+    c(-.25, .05, .2)[r] * c(.8, -1, .2)[i]
+  a <- c(.8, 1, 1.25)[r] * c(.85, 1.05, 1.25)[i]
+  h <- c(-.2, .05, .15)[r] + c(.65, .8, .9)[i]
+  p <- cbind(1, exp(a * (x + h)), exp(2 * a * x))
+  u <- runif(nrow(d)) * rowSums(p)
+  d$Score <- (u > 1) + (u > 1 + p[, 2L])
+  for (joint in c(FALSE, TRUE)) for (f in list(~ Rater + Criterion, ~ Criterion:Rater)) {
+    e <- encode(d, f, joint)
+    fit <- mfrm_cpp_fast_fit_spec(e, list(method_code = 2L, quad_points = 31L))
+    expect_true(fit$converged)
+    expect_equal(length(fit$xi_est), 15 + 4 * joint + 4 * (e$step_design$type == "pair"))
+    expect_equal(prod(fit$slope_est[[1L]]), 1, tolerance = 1e-10)
+    expect_equal(sum(fit$facet_est[[1L]]), 0, tolerance = 1e-10)
+    expect_lt(max(abs(rowSums(fit$step_est))), 1e-10)
+    expect_lt(abs(step_marginal_loglik(d, fit, e, 31L) - fit$loglik), 1e-8)
+  }
+  alt <- encode(d, ~ Rater + Criterion, reference = "Criterion")
+  expect_equal(unname(alt$slope_q), c(3L, 2L))
+  sparse <- subset(d, Rater != 3 | Criterion != 2)
+  expect_equal(encode(sparse, ~ Rater:Criterion)$n_step_groups, 8L)
+  expect_error(encode(sparse, ~ Rater + Criterion, TRUE), "all facet pairs")
+  expect_error(encode(d, ~ Rater:Criterion, NA), "location_interaction")
+  expect_error(encode(d, ~ Rater:Criterion, reference = "Person"), "slope_reference")
+  expect_error(encode(d, ~ Rater:Criterion, step_facet = "Rater"), "step_facet")
+})
 
 test_that("PCM fits use both labels and distinguish an empty category from an empty pair", {
   d <- load_mfrmr_data("example_operational")
