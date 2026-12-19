@@ -53,17 +53,17 @@ jobs:
         if: ${{ !inputs.manual-only }}
         shell: bash
         run: |
-          # Match the tracked paths, modes and blob IDs from 42c062d5, independent
+          # Match the tracked paths, modes and blob IDs from ffa2e579, independent
           # of checkout line endings, branch names or a merge commit.
           paths=(. ':(exclude).github' ':(exclude).gitignore')
           source_id=$(git ls-files --stage -z -- "${paths[@]}" | git hash-object --stdin)
-          if [[ "$source_id" != 4f4b8d9bfa8f4d86855e5dbe24415fc3e494af3b ]]; then
+          if [[ "$source_id" != 70e1f608c7214cff9a826d950063260314ca5668 ]]; then
             echo "Source changed since the 0.4.4 check. Building this revision."
             exit 0
           fi
           git diff --quiet HEAD -- "${paths[@]}"
           archive=.github/check-archives/mfrmr_0.4.4.tar.gz
-          expected=48acf216f8519d745f586055b8010891f6d7331d1955254d4838fd23f4332bb6
+          expected=2b88493d01bbbd1ed9b43406a5197538b874d6f11f29cc0ee9612d5194e3b226
           if command -v sha256sum >/dev/null; then
             echo "$expected  $archive" | sha256sum -c -
           else
