@@ -74,7 +74,9 @@ Both suites check DFF eligibility and repeated-rating safeguards for all five
 methods. Routine checks compare the workflow with direct MML likelihood-ratio
 and Mantel-Haenszel analyses. They also profile one rater and one criterion
 for the shrinkage comparison, exercise sensitivity plots in monochrome and
-trace source rows through Markdown and HTML reports.
+trace source rows through Markdown and HTML reports. When officer is
+installed, both suites also write and read back a small Word design report
+before calibration, verifying the rating count and calibration status.
 
 With `NOT_CRAN=true`, the same cases cover all five workflow comparisons,
 all facet levels in the shrinkage comparison, three sensitivity palettes

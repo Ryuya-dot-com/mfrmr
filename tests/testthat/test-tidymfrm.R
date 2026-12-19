@@ -186,6 +186,19 @@ test_that("render_mfrm_report() and format_mfrm_table() respect Suggests and tem
   expect_match(summary(wf_disc)$gtheory_reason, "not identifiable")
 })
 
+test_that("a Word design report distinguishes input ratings from a fitted calibration", {
+  skip_if_not_installed("officer")
+  d <- load_mfrmr_data("example_core")
+  d <- d[d$Person %in% head(unique(d$Person), 4L), ]
+  workflow <- mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score")
+  file <- tempfile(fileext = ".docx")
+  on.exit(unlink(file), add = TRUE)
+  render_mfrm_report(workflow, "docx", file = file)
+  text <- officer::docx_summary(officer::read_docx(file))$text
+  expect_true(any(grepl(paste(nrow(d), "complete ratings across 4 persons"), text, fixed = TRUE)))
+  expect_true(any(grepl("No calibration result is attached", text, fixed = TRUE)))
+})
+
 test_that("the full Word report writes its tables and rater cards", {
   skip_on_cran()
   skip_if_not_installed("officer")
