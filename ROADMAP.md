@@ -1,5 +1,53 @@
 # mfrmr roadmap
 
+## From 0.4.4 to the stable 0.5.0 release
+
+We plan to distribute the remaining 0.4.x releases through GitHub and
+R-universe. Version 0.5.0 is the next planned stable release on CRAN.
+The features below are development plans. The examples for 0.4.4 use
+the current interface.
+
+### 0.4.5 · How do raters use the categories for different criteria?
+
+In 0.4.4, `step_facet` selects shared steps or one facet, such as
+`"Rater"` or `"Criterion"`. We plan to keep that interface and add
+two ways to describe category transitions. The proposed formulas go
+in `spec$step_formula`.
+
+| Proposed formula | What the model can represent |
+|---|---|
+| `~ Rater + Criterion` | A rater's tendency to use middle categories carries across criteria. Each criterion also has its own step pattern. |
+| `~ Rater:Criterion` | Each observed rater–criterion pair has its own step pattern. A rater may avoid middle categories for content alone. |
+
+The additive model counts the common steps once. With a connected
+assignment, it may predict steps for a pair that has never been observed.
+The pair-specific model cannot estimate that pair's steps from other
+pairs. Both formulas describe steps. Rater severity, criterion difficulty,
+and discrimination retain their own specifications.
+
+### Later 0.4.x releases · From individual ratings to shared assessments
+
+- **Group assessment.** Implement the MFRM-GA of
+  [Jin and Eckes (2024)](https://doi.org/10.1111/jedm.12375) to account
+  for dependence between examinees who interact in the same group.
+  Compare an individual score across different group assignments.
+- **Latent regression.** Extend inference for the existing
+  `population_formula` model. Report uncertainty for regression coefficients
+  and adjusted group differences when the rating design identifies them.
+- **Testlets and random facets.** Combine dependence among ratings of a
+  single performance with random effects shared across examinees, such
+  as a rater who judges many performances. Distinguish predictions for
+  a known rater from predictions for a new one.
+
+### 0.5.0 · Stable interfaces and reproducible analyses
+
+The stable release will consolidate these extensions across fitting,
+prediction, uncertainty estimates, and reporting. We plan to provide
+a migration guide for 0.3.2 analyses, including changes to population
+defaults and anchors, and examples of how to reproduce earlier results.
+The documentation will identify which combinations of models and
+estimators have been validated and when an interval cannot be reported.
+
 ## 0.4.4 in development
 
 ### Which raters entered the group comparison?
@@ -142,7 +190,7 @@ to estimate the benefits and risks of assigning an additional judge
 at a given initial score under conditional independence.
 
 Multidimensional GMFRM and joint response and missingness
-models for nonignorable missing data are planned for research from 0.5.0 onward.
+models for nonignorable missing data are planned for research after 0.5.0.
 
 ## Version 0.4.1
 
@@ -211,7 +259,7 @@ elements with the original ratings and the scoring assignment.
 1. **Distinguish rater discrimination from local variance in GMFRM.** Determine whether slope estimates and within-performance testlet variance can be separated under realistic rater assignments before offering slope-based comparisons under local dependence.
 2. **Paired speaking and interactional competence.** For the same number of ratings, which tells us more about a learner's performance with a new partner: a second judge scoring the same conversation, or a second conversation with another partner? This question can be studied with unit slopes. If the intended score describes the pair, their jointly achieved performance matters in its own right. Unlike `fit_mfrm_testlet()`, which integrates blocks within each person independently, modelling a session effect shared by both speakers requires linking different examinees' scores.
 
-### Research planned for 0.5.0 or later
+### Research planned after 0.5.0
 
 - **Multidimensional GMFRM.** Start with two prespecified domains and ask whether their scores add information beyond the total and whether they can be distinguished for a person rated by the same panel. [Haberman, 2008](https://doi.org/10.3102/1076998607302636)
 - **Joint modeling of responses and nonignorable missingness (MNAR).** Separate unassigned cells from planned ratings that are missing. Evaluate which assumptions identify the response and missingness processes and how sensitive estimates and intervals are to those assumptions.
