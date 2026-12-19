@@ -4,8 +4,10 @@ Unreleased.
 
 - Internal PCM and GMFRM tests cover additive and pair-specific category
   steps for two facets. GMFRM checks also separate the location interaction
-  from the step structure. The public interface still accepts a single
-  step facet.
+  from the step structure. Internal predictions label projections for
+  unobserved pairs under additive steps and withhold predictions for
+  uncalibrated pair-specific steps or unknown levels. The public interface
+  still accepts a single step facet.
 
 # mfrmr 0.4.4
 

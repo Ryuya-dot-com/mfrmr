@@ -120,11 +120,28 @@ test_that("two slope families separate cell locations from step deviations", {
     expect_equal(sum(fit$facet_est[[1L]]), 0, tolerance = 1e-10)
     expect_lt(max(abs(rowSums(fit$step_est))), 1e-10)
     expect_lt(abs(step_marginal_loglik(d, fit, e, 31L) - fit$loglik), 1e-8)
+    new <- data.frame(Rater = 3L, Criterion = 2L)
+    pred <- .mfrm_predict_step_rows(e, fit, new, .35)
+    b <- fit$facet_est[[1L]][3L] + fit$facet_est[[2L]][2L]
+    if (joint) b <- b + fit$facet_est[[3L]][8L]
+    slope <- fit$slope_est[[1L]][3L] * fit$slope_est[[2L]][2L]
+    mass <- exp(c(0, cumsum(slope * (.35 - b - fit$step_est[8L, ]))))
+    expect_equal(unname(pred$probs[1L, ]), mass / sum(mass), tolerance = 1e-10)
   }
   alt <- encode(d, ~ Rater + Criterion, reference = "Criterion")
   expect_equal(unname(alt$slope_q), c(3L, 2L))
   sparse <- subset(d, Rater != 3 | Criterion != 2)
   expect_equal(encode(sparse, ~ Rater:Criterion)$n_step_groups, 8L)
+  e <- encode(sparse, ~ Criterion + Rater, reference = "Criterion")
+  fit <- mfrm_cpp_fast_fit_spec(e, list(method_code = 2L, quad_points = 31L))
+  pred <- .mfrm_predict_step_rows(e, fit, new, .35)
+  expect_identical(pred$status, "additive_projection")
+  # (3, 2) = (3, 1) + (1, 2) - (1, 1) on the step scale.
+  step <- fit$step_est[7L, ] + fit$step_est[2L, ] - fit$step_est[1L, ]
+  b <- fit$facet_est[[1L]][3L] + fit$facet_est[[2L]][2L]
+  slope <- fit$slope_est[[1L]][3L] * fit$slope_est[[2L]][2L]
+  mass <- exp(c(0, cumsum(slope * (.35 - b - step))))
+  expect_equal(unname(pred$probs[1L, ]), mass / sum(mass), tolerance = 1e-10)
   expect_error(encode(sparse, ~ Rater + Criterion, TRUE), "all facet pairs")
   expect_error(encode(d, ~ Rater:Criterion, NA), "location_interaction")
   expect_error(encode(d, ~ Rater:Criterion, reference = "Person"), "slope_reference")
@@ -142,7 +159,10 @@ test_that("PCM fits use both labels and distinguish an empty category from an em
     lay <- .mfrm_compute_xi_layout(e)
     audit <- .mfrm_step_support_audit(list(method = "MML", encoding = e, xi_layout = lay))
     expect_equal(sum(lengths(audit$unobserved_by_group)), 3L)
+    z <- data.frame(Rater = "R06", Criterion = "Language")
+    pred <- .mfrm_predict_step_rows(e, r, z, 0)
     if (e$step_design$type == "additive") {
+      expect_identical(pred$status, "observed")
       expect_equal(lay$step_len, 16L)
       expect_false(any(audit$unidentified_step))
       cols <- lay$step_start + seq_len(lay$step_len)
@@ -155,8 +175,67 @@ test_that("PCM fits use both labels and distinguish an empty category from an em
       held <- which(audit$unidentified_step)
       cell <- with(e$step_design$cells, which(Rater == "R06" & Criterion == "Language"))
       expect_equal(held, (cell - 1L) * 3L + 2:3)
+      expect_identical(pred$status, "calibration_not_identified")
+      expect_true(all(is.na(pred$probs)))
     }
   }
+})
+
+test_that("predictions distinguish additive projections, uncalibrated pairs and new levels", {
+  d <- load_mfrmr_data("example_operational")[c("Person", "Rater", "Criterion", "Score")]
+  d <- rbind(d, data.frame(Person = "extra", Rater = c("R01", "R05"),
+                             Criterion = c("Content", "Language"), Score = c(1, 4)))
+  d <- subset(d, Rater != "R06" | Criterion != "Language")
+  new <- data.frame(Rater = factor(c("R06", "R01", "R06", "R01", "R06", "R07", NA, "R01", "R01")),
+                    Criterion = c("Language", "Language", "Content", "Content", "Language",
+                                  "Content", "Language", "New", "Language"))
+  theta <- c(rep(.2, 8L), NA)
+  for (f in list(~ Rater + Criterion, ~ Criterion:Rater)) {
+    e <- .mfrm_encode_step_pcm(d, "Person", c("Criterion", "Rater"), "Score", f, 1L, 4L)
+    r <- mfrm_cpp_fast_fit_spec(e, list(method_code = 2L, quad_points = 31L))
+    pred <- .mfrm_predict_step_rows(e, r, new, theta)
+    expect_identical(pred$status[2:4], rep("observed", 3L))
+    expect_identical(pred$status[6:9], c("unknown_level", "missing_level", "unknown_level", "nonfinite_theta"))
+    expect_true(all(is.na(pred$probs[6:9, ])))
+    expect_true(all(is.na(pred$group[c(1L, 5L)])))
+    expect_identical(colnames(pred$probs), as.character(1:4))
+    expect_equal(pred$expected, drop(pred$probs %*% 1:4))
+    if (e$step_design$type == "additive") {
+      expect_identical(pred$status[c(1L, 5L)], rep("additive_projection", 2L))
+      # At a common theta each adjacent logit is additive, so the missing
+      # distribution is the normalized product/ratio of three measured cells.
+      mass <- pred$probs[2L, ] * pred$probs[3L, ] / pred$probs[4L, ]
+      expect_equal(pred$probs[1L, ], mass / sum(mass), tolerance = 1e-10)
+      expect_identical(pred$probs[1L, ], pred$probs[5L, ])
+    } else {
+      expect_identical(pred$status[c(1L, 5L)], rep("uncalibrated_pair", 2L))
+      expect_true(all(is.na(pred$probs[c(1L, 5L), ])))
+    }
+    expect_error(.mfrm_predict_step_rows(e, r, new, 1:2), "theta")
+    expect_error(.mfrm_predict_step_rows(e, r, new["Rater"], 1), "base facets")
+    r$converged <- FALSE
+    expect_identical(.mfrm_predict_step_rows(e, r, new[2L, ], 0)$status, "optimizer_not_converged")
+  }
+})
+
+test_that("a connected tree supports binary predictions without merging labels", {
+  # Two pairs both spell A:B:C when pasted, but only one was observed.
+  d <- expand.grid(Person = 1:40, Rater = c("A", "A:B"), Criterion = c("B:C", "C"),
+                   stringsAsFactors = FALSE)
+  d <- subset(d, Rater == "A" | Criterion == "B:C")
+  set.seed(180)
+  d$Score <- rbinom(nrow(d), 1, plogis(rnorm(40)[d$Person]))
+  e <- step_pcm(d, ~ Rater + Criterion, max_score = 1L)
+  r <- mfrm_cpp_fast_fit_spec(e, list(method_code = 2L, quad_points = 21L))
+  z <- data.frame(Rater = c("A", "A:B"), Criterion = c("B:C", "C"))
+  pred <- .mfrm_predict_step_rows(e, r, z, .1)
+  expect_identical(pred$status, c("observed", "additive_projection"))
+  b <- r$facet_est[[1L]][match("A:B", e$facet_levels$Rater)] +
+       r$facet_est[[2L]][match("C", e$facet_levels$Criterion)]
+  expect_equal(pred$expected[2L], plogis(.1 - b), tolerance = 1e-10)
+  expect_equal(dim(.mfrm_predict_step_rows(e, r, z[FALSE, ], 0)$probs), c(0L, 2L))
+  r$step_cum <- r$step_cum[-1L, ]
+  expect_error(.mfrm_predict_step_rows(e, r, z, 0), "dimensions")
 })
 
 test_that("the additive map reduces to common or single-facet steps at fixed values", {
