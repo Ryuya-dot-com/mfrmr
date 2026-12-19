@@ -7,6 +7,7 @@ Rplots.pdf
 *.tar.gz
 !/.github/check-archives/mfrmr_0.4.0.tar.gz
 !/.github/check-archives/mfrmr_0.4.1.tar.gz
+!/.github/check-archives/mfrmr_0.4.4.tar.gz
 build_run.log
 
 # Generated docs / metadata

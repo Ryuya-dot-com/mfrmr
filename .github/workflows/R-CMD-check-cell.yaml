@@ -48,20 +48,29 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Select the verified source archive for the release platforms
+      - name: Select the verified source archive for every platform
         id: candidate
-        if: >-
-          inputs.cell-id == 'windows-release' || inputs.cell-id == 'ubuntu-release' || inputs.cell-id == 'ubuntu-devel' ||
-          (inputs.cell-id == 'windows-cran-timing' && !inputs.manual-only)
+        if: ${{ !inputs.manual-only }}
         shell: bash
         run: |
-          # A later package change must be built and checked from its own source.
-          source_commit=c5a694db720552e7e4f5ab69ecc3952b5659bfe2
-          if git diff --quiet "$source_commit" HEAD -- . ':(exclude).github' ':(exclude).gitignore' ':(exclude)inst/validation'; then
-            archive=.github/check-archives/mfrmr_0.4.1.tar.gz
-            echo "21ec75e2555a44a8f2c8bf826fd952e515315c8e1e6ccde57641017d4136a208  $archive" | sha256sum -c -
-            echo "archive=$archive" >> "$GITHUB_OUTPUT"
+          # Match the tracked paths, modes and blob IDs from 42c062d5, independent
+          # of checkout line endings, branch names or a merge commit.
+          paths=(. ':(exclude).github' ':(exclude).gitignore')
+          source_id=$(git ls-files --stage -z -- "${paths[@]}" | git hash-object --stdin)
+          if [[ "$source_id" != 4f4b8d9bfa8f4d86855e5dbe24415fc3e494af3b ]]; then
+            echo "Source changed since the 0.4.4 check. Building this revision."
+            exit 0
           fi
+          git diff --quiet HEAD -- "${paths[@]}"
+          archive=.github/check-archives/mfrmr_0.4.4.tar.gz
+          expected=48acf216f8519d745f586055b8010891f6d7331d1955254d4838fd23f4332bb6
+          if command -v sha256sum >/dev/null; then
+            echo "$expected  $archive" | sha256sum -c -
+          else
+            echo "$expected  $archive" | shasum -a 256 -c -
+          fi
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+          echo "sha256=$expected" >> "$GITHUB_OUTPUT"
 
       - uses: r-lib/actions/setup-pandoc@v2
 
@@ -217,10 +226,14 @@ jobs:
 
       - name: Verify retained package-check results
         if: ${{ !inputs.manual-only }}
+        env:
+          EXPECTED_ARCHIVE_SHA256: ${{ steps.candidate.outputs.sha256 }}
         shell: Rscript {0}
         run: |
           root <- "validation-results/release-check"
           receipt <- readRDS(file.path(root, "release-check-receipt.rds"))
+          expected <- Sys.getenv("EXPECTED_ARCHIVE_SHA256")
+          if (nzchar(expected)) stopifnot(identical(receipt$SourceTarballSHA256, expected))
           tarball <- list.files(root, pattern = "^mfrmr_[0-9.]+[.]tar[.]gz$",
                                 full.names = TRUE)
           log <- file.path(root, "check", "mfrmr.Rcheck", "00check.log")
