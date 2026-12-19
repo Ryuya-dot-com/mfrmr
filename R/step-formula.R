@@ -95,6 +95,13 @@
 
 .mfrm_apply_step_design <- function(enc, step_formula, step_facet) {
   design <- .mfrm_step_design(enc, step_formula, step_facet)
+  # With two unanchored facets each extra component confounds locations,
+  # even if all raters see every person. The PCM population check does
+  # not run for the fixed-standard-normal GMFRM.
+  if (design$components > 1L) {
+    stop("The facet location design is rank-deficient. Connect the two facets through observed pairs.",
+         call. = FALSE)
+  }
   enc$step_design <- design
   enc["step_facet"] <- list(NULL)
   enc$step_facet_idx <- -1L

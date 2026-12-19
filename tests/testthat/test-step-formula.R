@@ -142,6 +142,12 @@ test_that("two slope families separate cell locations from step deviations", {
   }
   alt <- encode(d, ~ Rater + Criterion, reference = "Criterion")
   expect_equal(unname(alt$slope_q), c(3L, 2L))
+  disconnected <- subset(d, (Rater == 3) == (Criterion == 3))
+  tree <- subset(d, Rater == 1 | Criterion == 1)
+  for (ref in facets) for (f in list(~ Rater + Criterion, ~ Rater:Criterion)) {
+    expect_error(encode(disconnected, f, reference = ref), "location design is rank-deficient")
+    expect_identical(.mfrm_step_restrictions(encode(tree, f, reference = ref))$status, "no_cycle")
+  }
   sparse <- subset(d, Rater != 3 | Criterion != 2)
   expect_equal(encode(sparse, ~ Rater:Criterion)$n_step_groups, 8L)
   e <- encode(sparse, ~ Criterion + Rater, reference = "Criterion")
