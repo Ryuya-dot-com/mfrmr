@@ -35,6 +35,10 @@ test_that("only observed pairs enter the step design and disconnected locations 
       pair <- step_pcm(z, ~ Rater:Criterion)
       expect_equal(qr(add$custom_step_B)$rank, a$additive_df)
       expect_equal(.mfrm_compute_xi_layout(pair)$step_len, a$pair_df)
+      restrictions <- .mfrm_step_restrictions(add)
+      expect_identical(restrictions, .mfrm_step_restrictions(pair))
+      expect_equal(restrictions$difference, c(12, 10, 0)[k])
+      expect_identical(restrictions$status, if (k == 3L) "no_cycle" else "positive_rank_difference")
       expect_length(pair$custom_step_B, 0L)
       expect_identical(pair$step_group0, add$step_group0)
     }
@@ -185,8 +189,14 @@ test_that("PCM fits use both labels and distinguish an empty category from an em
       expect_equal(held, (cell - 1L) * 3L + 2:3)
       expect_identical(pred$status, "calibration_not_identified")
       expect_true(all(is.na(pred$probs)))
-      held <- .mfrm_step_thresholds(.mfrm_step_calibration(e, r), z)$table
+      report <- .mfrm_step_thresholds(.mfrm_step_calibration(e, r), z)
+      held <- report$table
       expect_true(all(is.na(held$Estimate) & is.na(held$SE)))
+      expect_identical(report$audit_reason, "unidentified_steps")
+      expect_identical(held$StepUnidentified, c(FALSE, TRUE, TRUE))
+      expect_equal(held$ToCount[2L], 0)
+      expect_gt(report$by_facet$Rater["R06", "3"], 0)
+      expect_gt(report$by_facet$Criterion["Language", "3"], 0)
     }
   }
 })
@@ -212,6 +222,15 @@ test_that("predictions distinguish additive projections, uncalibrated pairs and 
     ans <- .mfrm_step_thresholds(saved, new, covariance = TRUE)
     tab <- ans$table
     expect_identical(tab, .mfrm_step_thresholds(cal, new)$table)
+    expect_equal(tab$Ratings[1:3], rep(0, 3L))
+    expect_true(all(is.na(tab$Persons[16:24])))
+    expect_equal(tab$Persons[4L], length(unique(d$Person[d$Rater == "R01" & d$Criterion == "Language"])))
+    expect_true(all(is.na(tab$StepUnidentified[1:3])))
+    expect_equal(sum(c(tab$FromCount[4:6], tab$ToCount[6L])), tab$Ratings[4L])
+    expect_equal(colSums(ans$by_facet$Criterion), colSums(ans$by_facet$Rater))
+    legacy <- cal
+    legacy$support <- legacy$audit <- NULL
+    expect_equal(.mfrm_step_thresholds(legacy, new)$table$Estimate, tab$Estimate)
     ix <- rep(1:9, 16L)
     repeated <- .mfrm_step_thresholds(cal, new[ix, ])$table
     expect_equal(repeated$SE, rep(tab$SE, 16L))
@@ -268,12 +287,35 @@ test_that("a connected tree supports binary predictions without merging labels",
   expect_equal(pred$expected[2L], plogis(.1 - b), tolerance = 1e-10)
   cal <- .mfrm_step_calibration(e, r)
   tb <- .mfrm_step_thresholds(cal, z)$table
+  expect_identical(.mfrm_step_restrictions(e)$status, "binary")
   expect_equal(tb$Step, c(0, 0))
   expect_equal(tb$Estimate[2L], b)
   expect_equal(nrow(.mfrm_step_thresholds(cal, z[FALSE, ])$table), 0L)
   expect_equal(dim(.mfrm_predict_step_rows(e, r, z[FALSE, ], 0)$probs), c(0L, 2L))
   r$step_cum <- r$step_cum[-1L, ]
   expect_error(.mfrm_predict_step_rows(e, r, z, 0), "dimensions")
+})
+
+test_that("a missing maximum for a pair and for a whole level give different support", {
+  d <- expand.grid(Person = 1:8, Rater = 1:2, Criterion = 1:2)
+  d$Score <- 1L + (d$Person - 1L) %% 4L
+  d <- rbind(d, d[1L, ])
+  for (whole in c(FALSE, TRUE)) {
+    z <- d
+    z$Score[z$Criterion == 2L & (whole | z$Rater == 2L) & z$Score == 4L] <- 3L
+    for (f in list(~ Rater + Criterion, ~ Rater:Criterion)) {
+      expect_warning(e <- step_pcm(z, f, 1L, 4L), "Repeated person-facet cells")
+      support <- .mfrm_step_counts(e)
+      expect_equal(support$persons[1L], 8L)
+      expect_equal(sum(support$counts[1L, ]), 9L)
+      expect_equal(support$counts[4L, 4L], 0L)
+      expect_equal(support$by_facet$Criterion["2", "4"], if (whole) 0L else 2L)
+      audit <- .mfrm_step_support_audit(list(method = "MML", model = e$model, encoding = e,
+                                             xi_layout = .mfrm_compute_xi_layout(e)))
+      expect_identical(audit$step_rank_deficient, whole)
+      expect_true(all(e$step_cat_max == 3L))
+    }
+  }
 })
 
 test_that("the additive map reduces to common or single-facet steps at fixed values", {

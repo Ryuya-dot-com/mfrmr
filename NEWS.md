@@ -8,8 +8,10 @@ Unreleased.
   unobserved pairs under additive steps and withhold predictions for
   uncalibrated pair-specific steps or unknown levels. An internal calibration
   now supports both prediction and adjacent-category crossings, including
-  pointwise intervals using the joint location and step covariance. The
-  public interface still accepts a single step facet.
+  pointwise intervals using the joint location and step covariance.
+  Diagnostics report category counts by pair and by facet level, reasons
+  for withholding estimates, and whether the observed pairs distinguish
+  the two step designs. The public interface still accepts a single step facet.
 
 # mfrmr 0.4.4
 

@@ -116,8 +116,32 @@
   enc
 }
 
-.mfrm_step_prediction_status <- function(enc, raw, lay) {
-  if (!isTRUE(raw$converged)) return("optimizer_not_converged")
+# Keep cell and marginal support separately. Only positive-weight rows enter
+# these counts. No person IDs or individual rating rows are saved.
+.mfrm_step_counts <- function(enc) {
+  d <- enc$step_design
+  pos <- which(is.finite(enc$weight) & enc$weight > 0)
+  g <- enc$step_group0[pos] + 1L
+  score <- enc$score0[pos]
+  categories <- as.character(enc$rating_min + seq_len(enc$n_cat) - 1L)
+  counts <- function(index, labels) {
+    n <- length(labels)
+    matrix(tabulate(index + n * score, nbins = n * enc$n_cat), nrow = n,
+           dimnames = list(labels, categories))
+  }
+  unique_pair <- !duplicated(cbind(g, enc$person0[pos]))
+  levels <- enc$facet_levels[names(d$cells)]
+  marginal <- list(counts(d$i[g], levels[[1L]]), counts(d$j[g], levels[[2L]]))
+  names(marginal) <- names(d$cells)
+  list(persons = tabulate(g[unique_pair], nbins = nrow(d$cells)),
+       counts = counts(g, enc$step_owners), by_facet = marginal)
+}
+
+.mfrm_step_audit <- function(enc, raw, lay) {
+  result <- function(status, reason, unidentified = NULL) {
+    list(status = status, reason = reason, unidentified = unidentified)
+  }
+  if (!isTRUE(raw$converged)) return(result("optimizer_not_converged", "optimizer_not_converged"))
   if (!is.matrix(raw$step_cum) || nrow(raw$step_cum) != enc$n_step_groups ||
       ncol(raw$step_cum) != enc$n_cat || length(raw$xi_est) < lay$n_xi ||
       length(raw$facet_est) != length(enc$facets) || length(raw$slope_est) != enc$n_slope_facets) {
@@ -125,14 +149,18 @@
   }
   fit <- list(encoding = enc, method = "MML", model = enc$model, xi_layout = lay)
   support <- .mfrm_step_support_audit(fit)
-  if (support$all_categories_observed) return("ready")
+  if (support$all_categories_observed) {
+    return(result("ready", "all_categories_observed", support$unidentified_step))
+  }
   # A likelihood-increasing direction can involve both locations and steps.
   # Missing categories alone need not put the calibration on a boundary.
-  if (support$step_rank_deficient) return("calibration_not_identified")
+  if (support$step_rank_deficient) {
+    return(result("calibration_not_identified", "unidentified_steps", support$unidentified_step))
+  }
   boundary <- .mfrm_structural_boundary(fit)
-  if (isTRUE(boundary$detected)) return("calibration_not_identified")
-  if (identical(boundary$status, "solver_unavailable")) return("audit_unavailable")
-  "ready"
+  status <- if (isTRUE(boundary$detected)) "calibration_not_identified" else
+    if (identical(boundary$status, "solver_unavailable")) "audit_unavailable" else "ready"
+  result(status, boundary$status, support$unidentified_step)
 }
 
 # Store the fitted scale, excluding the training observations and person scores.
@@ -142,14 +170,15 @@
     stop("Supply a two-facet step design with full-predictor slopes.", call. = FALSE)
   }
   lay <- .mfrm_compute_xi_layout(enc)
-  status <- .mfrm_step_prediction_status(enc, raw, lay)
+  audit <- .mfrm_step_audit(enc, raw, lay)
   spec <- enc[c("model", "base_facets", "facets", "facet_levels", "facet_signs",
                 "facet_n_levels", "facet_dummy", "facet_noncenter", "anchor_fixed",
                 "has_custom_facet_map", "custom_facet_B", "interaction_meta",
                 "slope_facets", "rating_min", "n_cat", "step_design")]
   spec$step_design$group0 <- NULL
-  cal <- list(version = 1L, encoding = spec, layout = lay, status = status)
-  if (!identical(status, "ready")) return(cal)
+  cal <- list(version = 1L, encoding = spec, layout = lay, status = audit$status,
+              audit = audit, support = .mfrm_step_counts(enc))
+  if (!identical(cal$status, "ready")) return(cal)
   cal$parameters <- raw[c("facet_est", "slope_est", "step_cum", "xi_est")]
   if (keep_covariance) {
     # Marginal covariance block of the fitted parameters, with all nuisance
@@ -192,7 +221,7 @@
   use <- which(status %in% c("observed", "additive_projection"))
   if (cal$status != "ready" || !length(use)) {
     status[use] <- cal$status
-    return(list(status = status, group = group, use = integer()))
+    return(list(status = status, group = group, use = integer(), i = i, j = j))
   }
   raw <- cal$parameters
   for (im in enc$interaction_meta) {

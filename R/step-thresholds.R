@@ -43,6 +43,15 @@
   cbind(part(1L), part(A), part(B))
 }
 
+# Incidence rank describes the observed assignment only. A positive difference
+# is necessary, but does not by itself authorize a likelihood-ratio test.
+.mfrm_step_restrictions <- function(enc) {
+  d <- enc$step_design
+  df <- d$pair_df - d$additive_df
+  status <- if (enc$n_cat == 2L) "binary" else if (!df) "no_cycle" else "positive_rank_difference"
+  list(additive = d$additive_df, pair = d$pair_df, difference = df, status = status)
+}
+
 # Internal pointwise Wald intervals. The optional covariance follows the table
 # row order, including repeated targets. Withheld rows remain missing.
 .mfrm_step_thresholds <- function(cal, newdata = cal$encoding$step_design$cells,
@@ -67,6 +76,21 @@
                     From = enc$rating_min + k - 1L, To = enc$rating_min + k,
                     Status = rows$status[cell], IntervalStatus = rows$status[cell],
                     stringsAsFactors = FALSE)
+  # A known pair outside the calibration has zero observations. Unknown
+  # levels and older calibrations without saved counts have missing counts.
+  if (!is.null(cal$support)) {
+    s <- cal$support
+    g <- tab$Group
+    absent <- is.na(g) & !is.na(rows$i[cell]) & !is.na(rows$j[cell])
+    tab$Persons <- s$persons[g]
+    tab$Ratings <- unname(rowSums(s$counts)[g])
+    tab$FromCount <- s$counts[cbind(g, k)]
+    tab$ToCount <- s$counts[cbind(g, k + 1L)]
+    for (name in c("Persons", "Ratings", "FromCount", "ToCount")) tab[[name]][absent] <- 0L
+    # The audit concerns the centered step, not the entire crossing.
+    bad <- cal$audit$unidentified
+    tab$StepUnidentified <- if (is.null(bad)) rep(NA, n) else bad[(g - 1L) * K + k]
+  }
   for (name in c("Location", "Step", "Estimate", "SE", "Lower", "Upper")) tab[[name]] <- rep(NA_real_, n)
   if (d$type == "additive") {
     for (name in c("Common", "DeviationA", "DeviationB")) tab[[name]] <- rep(NA_real_, n)
@@ -106,5 +130,7 @@
       C[target, target] <- tcrossprod(LV[ok, , drop = FALSE], L[ok, , drop = FALSE])
     }
   }
-  list(table = tab, covariance = C, level = level, se_type = se_type, structure = d$type)
+  list(table = tab, covariance = C, level = level, se_type = se_type, structure = d$type,
+       by_facet = cal$support$by_facet, audit_reason = cal$audit$reason,
+       restrictions = .mfrm_step_restrictions(enc))
 }
