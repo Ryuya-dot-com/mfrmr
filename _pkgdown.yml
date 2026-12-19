@@ -61,6 +61,8 @@ navbar:
           href: articles/anchoring-and-drift.html
         - text: "GMFRM in Practice: Rater & Criterion Discrimination"
           href: articles/gmfrm-practice.html
+        - text: "Choosing Rater and Criterion Steps"
+          href: articles/two-facet-steps.html
         - text: "Applied Workflows: Contrasts, DFF, Testlets, and Bundles"
           href: articles/mfrmr-workflow.html
         - text: "When Ratings on the Same Essay Move Together"
@@ -109,6 +111,7 @@ articles:
     desc: "Explore rater and criterion discrimination in GMFRM, check identification and boundary estimates, and inspect category probabilities."
     contents:
       - articles/gmfrm-practice
+      - articles/two-facet-steps
       - articles/gmfrm-slope-boundaries
       - articles/probability-surfaces
   - title: "Check results and run simulations"

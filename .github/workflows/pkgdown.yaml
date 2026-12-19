@@ -41,6 +41,7 @@ jobs:
           cache-version: "2"
           extra-packages: |
             any::pkgdown
+            any::sirt
             local::.
           needs: website
 

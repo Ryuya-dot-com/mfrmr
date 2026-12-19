@@ -258,6 +258,7 @@ See [Choosing an Estimator: JML, MML, CML, and Jeffreys-Penalized JML](choosing-
 | --- | --- | --- |
 | Common step spacings across criteria (standard `FACETS` baseline) | `fit_mfrm(..., model = "RSM")` | This guide |
 | Criteria (or tasks) use distinct rating-scale step spacings | `fit_mfrm(..., model = "PCM", step_facet = "Criterion")` | [Models & Estimators](models-and-estimators.html) |
+| Raters and criteria both affect category spacing | `step_formula = ~ Rater + Criterion` or `~ Rater:Criterion` with MML | [Choosing Rater and Criterion Steps](two-facet-steps.html) |
 | Raters or criteria differ in discrimination sharpness (`GMFRM`) | `fit_mfrm(..., model = "GPCM", step_facet = ..., slope_facet = ..., method = "MML")` | [GMFRM in Practice](gmfrm-practice.html) · [Models & Estimators](models-and-estimators.html) |
 | Multiple criterion marks by one rater on one essay move together (halo / local dependence) | `check_mfrm_testlet_design()` then `fit_mfrm_testlet()` | [When Ratings on the Same Essay Move Together](mfrmr-rating-dependence.html) |
 | Rater severity drifts across scoring sessions or days | `fit_mfrm_drift()` or `mfrm_analysis(..., occasion = "Wave")` | [Anchoring & Rater Drift](anchoring-and-drift.html) · [Models & Estimators](models-and-estimators.html) |

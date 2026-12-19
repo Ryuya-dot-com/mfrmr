@@ -51,6 +51,8 @@ $$\theta_n - \beta_i = \delta_j + \tau_{jk},$$
 
 that is, at the sum of the criterion's overall difficulty $\delta_j$ and its centered step offset $\tau_{jk}$, rather than at $\tau_{jk}$ alone. Mixed binary/polytomous rubrics and partially shared ladders are declared via `category_support` (`category_policy = "preserve"`) and `step_constraints` without shrinking the modeled rubric range when a permitted category goes unused in a finite sample.
 
+For two facets with the same category range, MML also allows the centered step pattern to depend on **both** facets. Use `step_formula = ~ Rater + Criterion` to share each rater's deviations across criteria, or `step_formula = ~ Rater:Criterion` for a separate pattern within each observed pair. These choices apply to PCM and full-predictor GMFRM. The location formula is a separate decision. See [Choosing Rater and Criterion Steps](two-facet-steps.html) for a worked comparison and crossing intervals.
+
 ### Generalized Many-Facet Rasch Model (`model = "GPCM"`)
 
 The Generalized Many-Facet Rasch Model (`GMFRM`; Uto & Ueno, 2020; Muraki, 1992), selected with `model = "GPCM"`, introduces positive multiplicative discrimination parameters across one or more facets in `slope_facet`. Letting $\mathcal{S}$ denote the set of slope-carrying facets, the composite discrimination for rating $(n, i, j)$ is $\alpha_{nij} = \prod_{f \in \mathcal{S}} a_{f, \ell(n,i,j)}$ with $a_{f,\ell} > 0$. Steps may be shared across the rubric (`step_facet = "Common"`, many-facet `RS-GPCM`) or owned by a specific facet (`step_facet = "Criterion"`, many-facet `GPCM`).
