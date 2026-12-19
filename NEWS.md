@@ -2,6 +2,8 @@
 
 Unreleased.
 
+- Henderson G-studies reuse small cross-tabulations when computing
+  the covariance of variance components. Large tables stay sparse.
 - MH summaries and workflow reports count distinct people at each level
   and group before matching, in shared strata and in strata with score
   variation. See `summary(x)$mh_persons` or `summary(wf)$dff_mh_persons`.

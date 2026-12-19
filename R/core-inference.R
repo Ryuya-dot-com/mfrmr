@@ -225,7 +225,15 @@
   k <- length(groups)
   sizes <- lapply(groups, tabulate)
   Z <- lapply(groups, function(g) Matrix::sparseMatrix(i = seq_len(N), j = g, x = 1))
-  counts <- lapply(seq_len(k), function(s) lapply(seq_len(k), function(u) Matrix::crossprod(Z[[s]], Z[[u]])))
+  active <- which(variance > 0)
+  # For each s, cache at most one block of centered group means in total.
+  # Larger cross-tabs stay sparse and are centered after selecting a block.
+  limit <- as.double(N) * min(block, N - 1L) / k
+  tables <- lapply(seq_len(k), function(s) lapply(active, function(u) {
+    cu <- Matrix::crossprod(Z[[s]], Z[[u]])
+    if (prod(dim(cu)) > limit) return(cu)
+    sweep(as.matrix(cu) / sizes[[s]], 2L, sizes[[u]] / N, "-")
+  }))
   covariance <- matrix(0, k, k)
   for (start in seq.int(1L, N, by = block)) {
     idx <- seq.int(start, min(N, start + block - 1L))
@@ -233,13 +241,19 @@
     for (s in seq_len(k)) {
       gs <- groups[[s]]
       L <- R <- matrix(0, N, length(idx))
-      for (u in which(variance > 0)) {
+      for (j in seq_along(active)) {
+        u <- active[j]
         gu <- groups[[u]]
-        cu <- counts[[s]][[u]]
-        l <- as.matrix(cu[gs, gu[idx], drop = FALSE]) / sizes[[s]][gs]
-        l <- sweep(l, 2L, sizes[[u]][gu[idx]] / N, "-")
-        r <- t(as.matrix(cu[gs[idx], gu, drop = FALSE]) / sizes[[s]][gs[idx]])
-        r <- r - sizes[[u]][gu] / N
+        cu <- tables[[s]][[j]]
+        if (is.matrix(cu)) {
+          l <- cu[gs, gu[idx], drop = FALSE]
+          r <- t(cu[gs[idx], gu, drop = FALSE])
+        } else {
+          l <- as.matrix(cu[gs, gu[idx], drop = FALSE]) / sizes[[s]][gs]
+          l <- sweep(l, 2L, sizes[[u]][gu[idx]] / N, "-")
+          r <- t(as.matrix(cu[gs[idx], gu, drop = FALSE]) / sizes[[s]][gs[idx]])
+          r <- r - sizes[[u]][gu] / N
+        }
         L <- L + variance[u] * l
         R <- R + variance[u] * r
       }

@@ -627,10 +627,15 @@ gmfrm_marginal_loglik <- function(fit, d, mu, sigma, rescale = 1) {
   scaled$slopes$Estimate <- fit$slopes$Estimate / rescale
   scaled$facets$Estimate <- fit$facets$Estimate * rescale
   scaled$step_cumulative <- fit$step_cumulative * rescale
-  log_lik <- vapply(grid, function(z) {
-    p <- gmfrm_eq9_probs(scaled, d, rep(rescale * (mu + sigma * z), nrow(d)))
-    rowsum(log(p[cbind(seq_len(nrow(d)), d$Score + 1L)]), person)[, 1]
-  }, numeric(length(unique(d$Person))))
+  # At fixed theta the probability of an observed score depends only on
+  # task and rater. Restore every rating in input order before summation.
+  cell <- interaction(d$Task, d$Rater, d$Score, drop = TRUE)
+  first <- match(levels(cell), cell)
+  rows <- d[rep(first, times = length(grid)), , drop = FALSE]
+  theta <- rep(rescale * (mu + sigma * grid), each = length(first))
+  p <- gmfrm_eq9_probs(scaled, rows, theta)
+  log_p <- matrix(log(p[cbind(seq_len(nrow(rows)), rows$Score + 1L)]), nrow = length(first))
+  log_lik <- rowsum(log_p[as.integer(cell), , drop = FALSE], person)
   peak <- apply(log_lik, 1, max)
   sum(peak + log(exp(log_lik - peak) %*% w))
 }
@@ -653,7 +658,8 @@ test_that("two-family GMFRM anchors set facet origins on the full-predictor scal
     # A uniform change of origin moves the cohort and leaves the likelihood,
     # whether the anchor sits on the reference or the free-slope facet.
     for (anchors in list(one, data.frame(Facet = "Rater", Level = rater$Level[1L], Anchor = rater$Estimate[1L]))) {
-      fitted_origin <- gmfrm_two_family(d, anchors = anchors, mml_integration = integration)
+      fitted_origin <- if (identical(anchors, one)) at_fit else
+        gmfrm_two_family(d, anchors = anchors, mml_integration = integration)
       shifted <- gmfrm_two_family(d, anchors = transform(anchors, Anchor = Anchor + .5), mml_integration = integration)
       for (linked in list(fitted_origin, shifted)) {
         expect_lt(abs(linked$loglik - base$loglik), 1e-6)

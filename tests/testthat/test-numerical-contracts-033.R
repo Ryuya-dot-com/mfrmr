@@ -726,6 +726,22 @@ test_that("classification_table, WLE weights, predict ability checks, and facet/
                "bias_facets")
 })
 
+test_that("blocked Henderson covariance matches dense quadratic forms on an uneven panel", {
+  groups <- list(c(2L, 1L, 3L, 1L, 2L, 3L, 1L), c(2L, 1L, 1L, 2L, 2L, 2L, 1L), 1:7)
+  variance <- c(0.7, 0, 0.2)
+  inverse <- matrix(c(1, 0, 0, -1, 1, 0, 0, -1, 1), 3L)
+  kernels <- lapply(groups, function(g) outer(g, g, "==") * 1)
+  V <- Reduce(`+`, Map(`*`, kernels, variance))
+  AV <- lapply(kernels, function(K) (K / rowSums(K) - 1 / nrow(K)) %*% V)
+  cov_q <- vapply(AV, function(x) vapply(AV, function(y) 2 * sum(x * t(y)), 0), numeric(3L))
+  expected <- inverse %*% cov_q %*% t(inverse)
+  # Exercise sparse tables, cached terms, and a final block of one row.
+  for (block in c(1L, 3L, 7L)) {
+    actual <- mfrmr:::.mfrm_gstudy_covariance(groups, variance, inverse, block)
+    expect_equal(actual, expected, tolerance = 1e-12)
+  }
+})
+
 test_that("Henderson G-Study handles replicates, saved reload refresh, and untruncated delta CIs", {
   # B2: Balanced 12 persons x 3 raters x 4 replicates/cell -> observed divides Residual by 12, D-Study by 3
   set.seed(20261127)
