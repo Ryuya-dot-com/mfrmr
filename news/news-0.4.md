@@ -413,7 +413,7 @@ Released December 13, 2026.
 
 ## mfrmr 0.4.4
 
-Unreleased.
+Released December 19, 2026.
 
 - [`fit_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md)
   now rejects multiple `step_facet` names instead of silently using the

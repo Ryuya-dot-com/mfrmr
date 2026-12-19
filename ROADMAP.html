@@ -57,7 +57,7 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="logo.png" class="logo" alt=""><h1>mfrmr roadmap</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/eb98e4e406d7ce978476762d3b8fdd7ed2b22f21/ROADMAP.md" class="external-link"><code>ROADMAP.md</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/4406d26ae92cc965101c01b1bf8b88287ecf0be6/ROADMAP.md" class="external-link"><code>ROADMAP.md</code></a></small>
     </div>
 
 <div id="mfrmr-roadmap" class="section level1">
@@ -91,16 +91,16 @@
 </div>
 </div>
 <div class="section level2">
-<h2 id="id_044-in-development">0.4.4 in development<a class="anchor" aria-label="anchor" href="#id_044-in-development"></a></h2>
+<h2 id="version-044">Version 0.4.4<a class="anchor" aria-label="anchor" href="#version-044"></a></h2>
 <div class="section level3">
 <h3 id="which-raters-entered-the-group-comparison">Which raters entered the group comparison?<a class="anchor" aria-label="anchor" href="#which-raters-entered-the-group-comparison"></a></h3>
 <p>Differential facet functioning (DFF) asks whether the same rater scores one group more strictly than another. A contrast between two raters answers a different question.</p>
-<p>In 0.4.3, <a href="https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.html">direct screening</a> requires ten ratings per group by default. The <a href="https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_diagnose.html">workflow</a> uses two. Two people scored on four criteria contribute eight ratings. That rater can therefore enter one analysis and be excluded from the other. Changing the set of tests can change the Holm-adjusted p-values for other raters.</p>
+<p><a href="https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.html">Direct screening</a> requires ten ratings per group by default. The <a href="https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_diagnose.html">workflow</a> uses two. Two people scored on four criteria contribute eight ratings. That rater can therefore enter one analysis and be excluded from the other. Changing the set of tests can change the Holm-adjusted p-values for other raters.</p>
 <p>The <a href="https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-workflow.html#which-raters-entered-the-group-comparison">worked example</a> uses <code>dff_min_obs</code> to match the thresholds. It shows which raters enter the adjustment, how to report the contrast and its uncertainty, and why a test can be unavailable even after both groups meet the threshold.</p>
 </div>
 <div class="section level3">
 <h3 id="how-can-i-check-every-rater-in-a-large-panel">How can I check every rater in a large panel?<a class="anchor" aria-label="anchor" href="#how-can-i-check-every-rater-in-a-large-panel"></a></h3>
-<p><strong>Available in the development build.</strong> For a two-group <a href="https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.html">DFF analysis</a>, use <code>summary(dff)$support</code> to review all raters, including those who did not meet the rating minimum. The <a href="https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.html">support plot</a> shows the first 25 levels in saved order by default. The contrast plot ranks up to 25 eligible levels by absolute contrast. These views can show different raters. To inspect a subset, pass rater labels to <code>level</code>.</p>
+<p>For a two-group <a href="https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.html">DFF analysis</a>, use <code>summary(dff)$support</code> to review all raters, including those who did not meet the rating minimum. The <a href="https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.html">support plot</a> shows the first 25 levels in saved order by default. The contrast plot ranks up to 25 eligible levels by absolute contrast. These views can show different raters. To inspect a subset, pass rater labels to <code>level</code>.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">raters</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/unique.html" class="external-link">unique</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">dff</span><span class="op">)</span><span class="op">$</span><span class="va">support</span><span class="op">$</span><span class="va">Level</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">dff</span>, type <span class="op">=</span> <span class="st">"support"</span>, top_n <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">raters</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
@@ -108,7 +108,7 @@
 </div>
 <div class="section level3">
 <h3 id="which-parts-of-the-assessment-will-change">Which parts of the assessment will change?<a class="anchor" aria-label="anchor" href="#which-parts-of-the-assessment-will-change"></a></h3>
-<p>The development version of <a href="https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.html">G-study planning</a> allows a fixed rubric or a common set of tasks while sampling new raters. It requires complete crossed data and at least one random facet. The <a href="https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_d_study.html">D-study</a> retains fixed levels and counts their contribution to workload. This choice concerns observed scores. Estimating crossed random rater effects in the response model requires separate validation, including predictions for raters held out of calibration.</p>
+<p><a href="https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.html">G-study planning</a> allows a fixed rubric or a common set of tasks while sampling new raters. It requires complete crossed data and at least one random facet. The <a href="https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_d_study.html">D-study</a> retains fixed levels and counts their contribution to workload. This choice concerns observed scores. Estimating crossed random rater effects in the response model requires separate validation, including predictions for raters held out of calibration.</p>
 <p><a href="https://ryuya-dot-com.github.io/mfrmr/reference/plot.tidymfrm.html">Facet precision plots</a> show the G-study components alongside individual facet locations. The corresponding <a href="https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.html">testlet plot</a> distinguishes nested block variance from between-person variance on the latent scale. <a href="https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_testlet_design.html">Check replication</a> before interpreting the hierarchy. A rater block can span several tasks within a person. Nesting the rater under the task changes which ratings share an effect.</p>
 </div>
 <div class="section level3">

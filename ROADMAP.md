@@ -49,7 +49,7 @@ defaults and anchors, and examples of how to reproduce earlier results.
 The documentation will identify which combinations of models and
 estimators have been validated and when an interval cannot be reported.
 
-## 0.4.4 in development
+## Version 0.4.4
 
 ### Which raters entered the group comparison?
 
@@ -57,7 +57,7 @@ Differential facet functioning (DFF) asks whether the same rater scores
 one group more strictly than another. A contrast between two raters
 answers a different question.
 
-In 0.4.3, [direct
+[Direct
 screening](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.html)
 requires ten ratings per group by default. The
 [workflow](https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_diagnose.html)
@@ -74,7 +74,7 @@ a test can be unavailable even after both groups meet the threshold.
 
 ### How can I check every rater in a large panel?
 
-**Available in the development build.** For a two-group [DFF
+For a two-group [DFF
 analysis](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.html),
 use `summary(dff)$support` to review all raters, including those who did
 not meet the rating minimum. The [support
@@ -102,7 +102,7 @@ plots repeat variance components alongside successive sets of locations.
 
 ### Which parts of the assessment will change?
 
-The development version of [G-study
+[G-study
 planning](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.html)
 allows a fixed rubric or a common set of tasks while sampling new
 raters. It requires complete crossed data and at least one random facet.
