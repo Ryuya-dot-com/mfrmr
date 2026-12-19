@@ -1,3 +1,10 @@
+# mfrmr 0.4.5
+
+Unreleased.
+
+- Internal PCM tests cover additive and pair-specific category steps for two
+  facets. The public interface still accepts a single step facet.
+
 # mfrmr 0.4.4
 
 Unreleased.
