@@ -14,7 +14,9 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6.8, fig.heig
 
 ## Workflow calibration and FACETS table correspondence
 
-Start with `example_core`, where each row records one score (`1–4`) from a `Rater` for a `Person` on an analytic `Criterion`. `mfrm_analysis()` fits the default shared-step rating scale model (`RSM`) by marginal maximum likelihood (`MML`), computes element fit diagnostics, and runs an observed-score generalizability study:
+> **Matching `FACETS` numerically vs. using the default `MML` workflow:** Pass `model = "RSM", method = "JML"` whenever you want direct numerical alignment with `FACETS` Tables 4, 6, 7, 13, and 14 (see [Get Started](get-started.html)). The table-mapping example below uses the `mfrm_analysis()` default (`method = "MML"`), which produces the same table layout and also supports cohort population estimation and `TAM` alignment.
+
+Start with `example_core`, where each row records one score (`1–4`) from a `Rater` for a `Person` on an analytic `Criterion`. `mfrm_analysis()` fits the shared-step rating scale model (`RSM`), computes element fit diagnostics, and runs an observed-score generalizability study:
 
 ```{r input}
 library(mfrmr)
@@ -33,7 +35,7 @@ Verify `connected = TRUE` before comparing measures across rating subsets. `infe
 | FACETS report table | Corresponding `mfrmr` accessor or function |
 | --- | --- |
 | **Table 6** (vertical ruler / Wright map) | `plot(wf, type = "wright")` (add `person_display = "stars", persons_per_star = 3, yardstick = 2` for Table 6 star frequencies, or `reference_plan` for panel-specific `FairAverage` ticks). |
-| **Table 7** (element measures, `Fair(M)`, separation, `Infit`/`Outfit`) | `tidy(wf, "raters")` and `tidy(wf, "persons")`; `diagnose_mfrm()` for separation/strata and unrounded fit screening; `fair_average_table()` for `FairM` and `FairZ`; `mfrmr_output_guide(7)`. |
+| **Table 7** (element measures, `Fair(M)`, separation, `Infit`/`Outfit`) | `tidy(wf, "raters")` and `tidy(wf, "persons")`; `diagnose_mfrm()` for separation/strata and unrounded fit screening; `fair_average_table()` for `FairM` and `FairZ`; `mfrmr_output_guide(7)` ([column-by-column Table 7 guide](fair-average-guide.html)). |
 | **Table 4** (unexpected responses) | `augment(wf)` or `diagnose_mfrm(fit)$unexpected` returning observed/expected scores, standardized residuals, and original input row indices (`.row_id` / `InputRow`). |
 | **Tables 13 & 14** (local cell bias and pairwise contrasts) | `estimate_bias(fit, interaction_facets = c("Rater", "Criterion"), df_method = "facets")`, `export_facets_tables()`, and `mfrmr_output_guide(13)` / `mfrmr_output_guide(14)`. |
 
@@ -282,13 +284,16 @@ predict(readRDS(fit_file), newdata = new_ratings, type = "wle")
 
 Inspect jointly estimated `GPCM` discrimination slopes (distinct from `FACETS` Table 7 post-hoc diagnostic discriminations; see [GMFRM Slope Identification and Boundaries](gmfrm-slope-boundaries.html) and [Category Probability Surfaces](probability-surfaces.html)) alongside conditional category curves and the equal-workload D-study frontier:
 
-```{r fitted-contexts, fig.height = 3.9}
+```{r fitted-contexts, fig.height = 3.9, fig.alt = "Estimated GPCM discrimination slopes for the four raters on the fixed standard normal scale."}
 plot(gpcm, type = "slopes")
+```
+
+```{r fitted-category-curves, fig.height = 3.9, fig.alt = "Conditional category probabilities for Content at different ability levels, comparing raters R01 and R04."}
 plot(gpcm, type = "category_curves",
      newdata = data.frame(Rater = c("R01", "R04"), Criterion = "Content"))
 ```
 
-```{r frontier}
+```{r frontier, fig.alt = "The G target of 0.80 is met at four raters and two criteria. The Phi target of 0.85 is met at five raters and three criteria."}
 common <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score")
 planning <- step_mfrm_gtheory(common, target_g = 0.80, target_phi = 0.85,
                               d_study_grid = expand.grid(Rater = 1:5, Criterion = 2:4))

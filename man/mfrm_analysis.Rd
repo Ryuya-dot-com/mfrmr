@@ -283,24 +283,50 @@ extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.
 }
 }
 \details{
-Use \code{vignette("mfrmr-workflow", package = "mfrmr")} for a
-first analysis and a guide to familiar FACETS outputs. If the G-Study
-design yields unavailable variance components, the workflow warns, retains the
-calibration and rating diagnostics, and stores the reason in
-\code{summary(wf)$gtheory_reason}. Supply \code{g_facets} to declare a subset
-for planning when the full design contains more than four non-person facets.
-The connectivity summary uses the category support of the fitted calibration.
+\subsection{Starting point and estimator choice}{
+Specify \code{model = "RSM", method = "JML"} when you want direct numerical
+alignment with \code{FACETS} Tables 4, 6, 7, 13, and 14. Use the function default
+\code{method = "MML"} when you need cohort ability mean and SD estimation,
+small-panel stability, \code{GMFRM} slopes, or \code{TAM} alignment, or \code{method = "CML"}
+for distribution-free conditional calibration. Run \code{\link{mfrmr_output_guide}}
+for an offline lookup of \code{FACETS} table terms and read the online Get Started
+article (\code{articles/get-started.html}) or
+\code{vignette("mfrmr-workflow", package = "mfrmr")} for worked walkthroughs.
+}
+\subsection{Readiness checks, G-study fallback, and alias}{
+Inspect \code{glance(wf)$inference_status} (and \code{summary(wf)$readiness} when
+\code{"review_required"} appears) before interpreting confidence intervals. If the
+G-Study design yields unavailable variance components, the workflow warns,
+retains the calibration and rating diagnostics, and stores the reason in
+\code{summary(wf)$gtheory_reason}. Supply \code{g_facets} to declare a subset for
+planning when the full design contains more than four non-person facets. The
+connectivity summary uses the category support of the fitted calibration.
+\code{tidymfrm()} is an alias for \code{mfrm_analysis()}.
+}
 }
 \examples{
-utils::data("mfrmr_example_core", package = "mfrmr")
+ratings <- load_mfrmr_data("example_core")
+
+# 1. FACETS-aligned baseline (RSM + JML)
 wf <- mfrm_analysis(
-  mfrmr_example_core,
+  ratings,
   person = "Person",
   facets = c("Rater", "Criterion"),
   score = "Score",
-  method = "MML",
+  model = "RSM",
+  method = "JML",
   cut_scores = c(2.5, 3.0)
 )
-summary(wf)$rater_diagnostics
+glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status")]
+tidy(wf, "raters")[c("term", "estimate", "std.error", "fair_m", "infit_mnsq", "flag")]
 predict(wf, newdata = data.frame(theta = 0, Rater = "R01", Criterion = "Content"))
+
+# 2. Default MML workflow with cohort distribution and Wright map
+wf_mml <- mfrm_analysis(
+  ratings,
+  person = "Person",
+  facets = c("Rater", "Criterion"),
+  score = "Score"
+)
+plot(wf_mml, type = "wright")
 }

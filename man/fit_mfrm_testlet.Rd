@@ -139,10 +139,19 @@ mfrm_testlet_batch_fit(
 \code{fit_mfrm_testlet()} returns an S3 object of class \code{"mfrm_testlet"} containing calibrated \code{facets}, \code{steps}, \code{variance_components}, \code{person} EAP scores and posterior standard deviations, observed-information and person-clustered sandwich covariances, design connectivity and step-support audits, and numerical readiness checks (\code{readiness$ready}). \code{mfrm_contrasts()} accepts \code{"mfrm_testlet"} objects directly for signed facet comparisons under the fitted testlet model. \code{\link{compare_mfrm}} pairs an additive fit and a testlet fit to examine changes in EAP scores, classifications and facet contrasts. \code{anova()} compares fits on the same retained persons, ratings, assignments, category ranges and weights. The comparison can include an additive \code{"MML"} fit. A chi-square \eqn{p}-value requires nested hierarchical fits with verified restrictions and interior free variances. Testing a variance fixed at zero places the null on the boundary (Self & Liang, 1987). The \code{LRTBasis} column records the reason when a \eqn{p}-value is withheld. \code{mfrm_testlet_batch_fit()} returns a list of \code{"mfrm_testlet"} objects or, if \code{FUN} is supplied, one function result per column, including any \code{NULL} results.
 }
 \details{
+\subsection{Pre-fit design checks and nesting}{
 Use \code{\link{check_mfrm_testlet_design}} before calibration to inspect
 the retained groups. Both the fit and its summary provide \code{block_design}
 with counts of blocks, replicated blocks and pairs of ratings at each stage.
+A stage with \code{AtMinimum} passes both replication checks with at least
+one count exactly two. This flag alone never withholds inference.
 
+For multiple tasks, \code{testlet = "Rater"} groups across tasks within
+each person. Use \code{c("Task", "Rater")} when a rater's block is
+specific to one person's task and the task also has a shared effect.
+}
+
+\subsection{Convergence, quadrature verification, and variance intervals}{
 The summary reports the optimizer flag \code{Converged} separately from
 \code{InferenceReady}. For example, the optimizer can stop successfully at
 a search limit. \code{quadrature_not_verified} means the check was
@@ -152,8 +161,6 @@ maximum absolute differences across the checks to numerical tolerances
 of \eqn{10^{-4}} for log likelihood and \eqn{10^{-3}} for free scores and
 posterior moments. These are implementation choices. A passed check
 does not establish finite-sample coverage or global optimality. See \code{readiness$reason_codes} for fit-level reasons.
-A stage with \code{AtMinimum} passes both replication checks with at least
-one count exactly two. This flag alone never withholds inference.
 
 \code{summary(fit)$variance_intervals} reports the variance rows from
 \code{confint(fit, "variance")} at the requested level and SE type.
@@ -171,7 +178,9 @@ includes a freely estimated variance even when its estimate is zero.
 A variance fixed by design contributes no parameter. The covariance
 matrix uses interior coordinates only. Interpret information criteria
 cautiously at nonregular boundaries.
+}
 
+\subsection{Predictions and saved fits}{
 Use \code{predict(fit, type = "fair_score")} for testlet-marginalized
 scores and intervals. Its \code{Estimate}, \code{Lower} and \code{Upper}
 correspond to the optional person table columns at the default reference
@@ -197,7 +206,9 @@ results. Refit objects with missing or skipped verification and older
 objects that could compare a capped rule with itself. Current methods
 withhold their inference and predictions. Reading the raw fields of a
 serialized object bypasses these checks.
+}
 
+\subsection{Batch estimation for simulation studies}{
 For batch estimation the first column must be valid to establish the
 shared design and rating range. Set \code{rating_min} and
 \code{rating_max} to the declared rubric bounds whenever the first column
@@ -206,10 +217,7 @@ nonfinite, noninteger or out-of-range score returns a failed replicate
 with reason \code{invalid_replicate_score}. Integer scores allow a
 rounding tolerance of \eqn{10^{-8}}. A failed replicate's summary retains
 its error and readiness without reporting estimates.
-
-For multiple tasks, \code{testlet = "Rater"} groups across tasks within
-each person. Use \code{c("Task", "Rater")} when a rater's block is
-specific to one person's task and the task also has a shared effect.
+}
 }
 \references{
 Wang, W.-C. and Wilson, M. (2005). The Rasch testlet model.
@@ -229,6 +237,18 @@ and likelihood ratio tests under nonstandard conditions. \doi{10.1080/01621459.1
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
+
+# 1. Check within-person block replication before fitting
+design <- check_mfrm_testlet_design(
+  ratings,
+  person = "Person",
+  testlet = "Rater",
+  facets = c("Rater", "Criterion"),
+  score = "Score"
+)
+design$stages
+
+# 2. Fit a 1-stage rater-within-person testlet model and inspect intervals
 fit_t <- fit_mfrm_testlet(
   ratings,
   person = "Person",
@@ -238,15 +258,22 @@ fit_t <- fit_mfrm_testlet(
   model = "RSM"
 )
 summary(fit_t)
+summary(fit_t, level = 0.90, se_type = "sandwich")$variance_intervals
 if (fit_t$readiness$ready) head(predict(fit_t, type = "fair_score"))
+mfrm_contrasts(fit_t, list(R04_vs_R02 = c(R04 = 1, R02 = -1)), facet = "Rater")$estimates
+
+# 3. Batch estimation across simulated score columns with a summary extractor
 sim <- mfrm_testlet_batch_fit(
-  ratings, cbind(ratings$Score, ratings$Score), testlet = "Rater",
-  facets = c("Rater", "Criterion"), verify_quadrature = TRUE,
-  FUN = function(f) list(ready = f$readiness$ready,
-                         reasons = f$readiness$reason_codes,
-                         variance = f$testlet_variance)
+  ratings,
+  score_matrix = cbind(ratings$Score, ratings$Score),
+  testlet = "Rater",
+  facets = c("Rater", "Criterion"),
+  verify_quadrature = TRUE,
+  FUN = function(f) list(
+    ready = f$readiness$ready,
+    reasons = f$readiness$reason_codes,
+    variance = f$testlet_variance
+  )
 )
 sim[[1]]
-summary(fit_t, level = 0.90, se_type = "sandwich")$variance_intervals
-mfrm_contrasts(fit_t, list(r1_vs_r2 = c(R01 = 1, R02 = -1)), facet = "Rater")$estimates
 }

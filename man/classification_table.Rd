@@ -58,6 +58,7 @@ classification_table(
   \item{readiness_policy}{\code{"error"} (rejects calibrations with boundary exclusions or non-convergence) or \code{"review"} (retains conditional indices tagged \code{SourceStatus = "review_required"}).}
 }
 \details{
+\subsection{Rating plans and cut-score conventions}{
 Check \code{settings} for the number of planned ratings per person,
 the observed range, \code{plan_source} and \code{score_cut_source}.
 The default plan includes every observed combination once. Supply an
@@ -65,7 +66,9 @@ explicit plan when people receive only a subset. Compare the actual
 \code{ScoreCut} with \code{ExpectedSumAtTrueCut} in \code{cuts}.
 The latter is a model expectation and may be fractional. Set the integer
 boundary from the scoring policy before comparing decisions.
+}
 
+\subsection{Population weights and integration grid}{
 With \code{theta_weights = "fitted"}, each retained person contributes
 equally to the mixture of normal population distributions conditional on
 the pilot covariates. Without covariates this is one normal distribution.
@@ -81,7 +84,9 @@ grid, cell boundaries are halfway between adjacent points except at
 true category changes, where the cut is the boundary. A point on a cut
 belongs to the higher category. Inspect \code{population} and check
 sensitivity to grid resolution, especially with widely separated means.
+}
 
+\subsection{Paired forecasts with additional_plan}{
 With \code{additional_plan}, the original ratings are retained.
 By default the two totals are independent given ability. For the
 \code{shared_fraction} of cases, a single uniform draw selects a quantile
@@ -109,7 +114,9 @@ Equality enters the higher category. The ordinary Lee and Rudner outputs
 are unchanged. In the summed-score option, subtract the common rating
 minimum from each mark before summing. Valid thresholds run from 0
 through the plan's maximum category sum plus one.
+}
 
+\subsection{Calibration uncertainty bootstrap}{
 With \code{calibration_reps > 0}, each replicate simulates a new pilot
 from the fitted population model on the retained rating assignment and
 refits that model. The refit supplies probabilities for both rating
@@ -126,6 +133,7 @@ particularly with small pilots. A warning accompanies the results.
 Do not interpret the fraction of negative draws as a posterior
 probability of harm. Inspect refit failures and the assignment of the
 raters and criteria in the pilot before using the forecast.
+}
 }
 \value{
 A list containing \code{table} (conditional accuracy, consistency, over/underclassification, expected sum, information, and SEM at each \code{theta}), \code{marginal} (population-weighted summary when \code{theta_weights} is supplied), \code{classification_matrix} (joint true-by-observed category probabilities), \code{cuts}, \code{probabilities}, \code{scores}, and \code{notes}.

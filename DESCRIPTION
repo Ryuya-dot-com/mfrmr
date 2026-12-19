@@ -28,7 +28,8 @@ Description: Estimates many-facet ordered-response measurement models (Rating
     <doi:10.1007/BF02296272>, Warm (1989) <doi:10.1007/BF02294627>, Raju
     (1990) <doi:10.1177/014662169001400208>, Uto and Ueno (2020)
     <doi:10.1007/s41237-020-00115-7>, and Brennan (2001, ISBN:9780387952826).
-URL: https://github.com/Ryuya-dot-com/mfrmr
+URL: https://ryuya-dot-com.github.io/mfrmr/,
+    https://github.com/Ryuya-dot-com/mfrmr
 BugReports: https://github.com/Ryuya-dot-com/mfrmr/issues
 License: MIT + file LICENSE
 Language: en

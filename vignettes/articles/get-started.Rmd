@@ -1,9 +1,9 @@
 ---
-title: "Get Started: Many-Facet Rasch Calibration and Rater Diagnostics"
-description: "From one-row-per-rating rubric data to connectivity checks, MML/CML/JML calibration, Fair Average scores, fit and bias screening, and signed rater contrasts."
+title: "Get Started: FACETS-Aligned Many-Facet Rasch Analysis"
+description: "Start with a FACETS-aligned RSM + JML analysis, read Fair Average and Infit tables, screen local bias, evaluate signed rater contrasts, and decide when to move to MML, CML, PCM, GMFRM, or testlet models."
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Get Started: Many-Facet Rasch Calibration and Rater Diagnostics}
+  %\VignetteIndexEntry{Get Started: FACETS-Aligned Many-Facet Rasch Analysis}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -18,42 +18,131 @@ knitr::opts_chunk$set(
 )
 ```
 
-`mfrmr` estimates person abilities, rater severities, rubric criterion difficulties, and category thresholds on a shared logit scale from ordered rating data. This guide walks through the core analysis sequence on bundled analytic-rubric datasets: structuring input rows, verifying assignment connectivity and design rank, selecting an estimator (`MML`, `CML`, or `JML`), computing reference-adjusted `FairM` scores, screening element fit and local `RajuSA-Welch` bias, and evaluating signed rater contrasts against a tolerance band.
+`mfrmr` places examinees, raters, rubric criteria, and rating categories on a common logit scale from ordered rating data.
 
-## One-row-per-rating data format and rubric bounds
+> **Choose your starting path**
+>
+> - **New to `mfrmr` or looking for `FACETS` alignment?** Follow this page from top to bottom. We start with the Rating Scale Model (`model = "RSM"`) estimated by Joint Maximum Likelihood (`method = "JML"`), which aligns directly with `FACETS` Tables 4, 6, 7, 13, and 14.
+> - **Migrating from `FACETS`?** Keep [Rater Diagnostics, FACETS Alignment, and Subscores](mfrmr-assessment.html) open alongside this guide, or run `mfrmr_output_guide()` in R for offline table-by-table lookup.
+> - **Looking for exact equations, `MML` / `CML` likelihoods, or standard-error formulas?** Jump to [Models, Estimators, and Standard Errors](models-and-estimators.html).
 
-Every estimation and diagnostic function in `mfrmr` takes a long-format data frame in which **each row is one observed rating** assigned by one rater to one examinee on one criterion or task. The bundled `example_core` dataset contains 768 ratings from 48 examinees, four raters (`R01`–`R04`), and four analytic criteria (`Accuracy`, `Content`, `Language`, `Organization`) scored on a 1–4 rubric.
+## 1. Prepare your rating sheet
+
+Every estimation and diagnostic function in `mfrmr` expects a **long-format** data frame where **each row is one observed rating** assigned by one rater to one examinee on one criterion or task. The bundled `example_core` dataset contains 768 ratings from 48 examinees, four raters (`R01`–`R04`), and four analytic criteria (`Accuracy`, `Content`, `Language`, `Organization`) scored on a 1–4 rubric.
 
 ```{r load-data}
 library(mfrmr)
 
 ratings <- load_mfrmr_data("example_core")
-str(ratings)
+head(ratings, 6)
 ```
 
-Before fitting a model to operational data, verify three input rules:
+When importing your own spreadsheet from CSV, preserve leading zeroes in ID columns and leave missing ratings blank or `NA`:
 
-- **Identifiers and missing cells**: Store person and facet identifiers as `character` or `factor` columns (preserving leading zeroes) and scores as integer values. Omit unassigned cells rather than coding them as zero. When auditing missing submissions against a planned assignment schedule, pass the schedule to `describe_mfrm_data(..., expected_design = roster)`.
-- **Declared category bounds**: If a rubric permits scores 1 through 5, declare `rating_min = 1, rating_max = 5` in `fit_mfrm()` even if score 5 never occurred in the sample. Shrinkage of the modeled range to observed categories changes threshold definitions and score expectations.
-- **Response identifiers**: When examinees submit multiple essays, tasks, or recordings, keep the script or recording column separate from `facets` unless task difficulty is estimated across crossed assignments, and pass it to `response_id` in connectivity and contrast checks.
+```{r csv-template, eval = FALSE}
+my_ratings <- read.csv(
+  "ratings.csv",
+  colClasses = c(Person = "character", Rater = "character", Criterion = "character"),
+  na.strings = c("", "NA")
+)
+```
 
-## Additive logit model and facet sign conventions
+Before calibrating operational data, verify three input rules:
 
-For examinee $n$, rater $i$, criterion $j$, and shared threshold $\tau_k$ ($\sum_k \tau_k = 0$), the additive Rating Scale Model (`model = "RSM"`) specifies the adjacent-category log-odds as
+1. **One row per observed rating**: Omit unassigned cells rather than coding them as zero. To audit missing submissions against a planned schedule, pass the roster to `describe_mfrm_data(..., expected_design = roster)`.
+2. **Declared rubric bounds**: If a rubric permits scores 1 through 5, pass `rating_min = 1, rating_max = 5` even if score 5 never appeared in the sample. Letting the modeled range shrink to observed scores changes threshold definitions and expected scores.
+3. **Separate performance IDs when needed**: If examinees submit multiple essays or recordings, keep the script/recording column outside `facets` unless task difficulty is estimated across crossed assignments, and pass it to `response_id` in connectivity and contrast checks.
+
+### Sign convention and the additive Rating Scale Model
+
+Under the additive Rating Scale Model (`model = "RSM"`), all criteria share one set of category step thresholds $\tau_k$ ($\sum_k \tau_k = 0$):
 
 $$\log \frac{P(X_{nij} = k)}{P(X_{nij} = k - 1)} = \theta_n - \beta_i - \delta_j - \tau_k.$$
 
-By default, non-person facets enter with `Sign = -1` and are centered to mean zero within each facet:
+By default, every non-person facet enters with `Sign = -1` and is centered to mean zero:
 
-- **Person ability ($\theta_n$)**: Larger positive values indicate higher examinee performance and higher expected rubric scores.
-- **Rater severity ($\beta_i$)**: Larger positive values indicate **stricter scoring** (lower expected scores for the same performance); negative values indicate more lenient scoring.
-- **Criterion difficulty ($\delta_j$)**: Larger positive values indicate **harder rubric criteria** on which high categories are less likely.
+- **Person ability ($\theta_n$)**: Larger positive values mean stronger examinee performance and higher expected scores.
+- **Rater severity ($\beta_i$)**: Larger positive values mean **stricter** scoring (lower expected scores for the same performance); negative values mean more lenient scoring.
+- **Criterion difficulty ($\delta_j$)**: Larger positive values mean **harder** rubric criteria.
 
-When rubric criteria use distinct step spacings, set `model = "PCM", step_facet = "Criterion"`. When raters or criteria differ in how sharply they separate examinee abilities, fit a Generalized Many-Facet Rasch Model via `model = "GPCM"` and `slope_facet`. Full response-probability equations, `PCM` step-crossover coordinates, `GMFRM` slope identification modes, and normal-metric conversion (`D = 1.7`) are detailed in [Measurement Models, Likelihood Estimators, and Standard Errors](models-and-estimators.html).
+## 2. Run your first FACETS-aligned analysis (`RSM` + `JML`)
 
-## Pre-estimation connectivity and design rank
+`mfrm_analysis()` runs the complete workflow in one call: connectivity audit, many-facet calibration, generalizability study (`G-Study` / `D-Study`), and rater diagnostics. Specify `model = "RSM", method = "JML"` to match standard `FACETS` calibration (the function's own default is `method = "MML"`, covered in Section 6):
 
-Incomplete rating designs require sufficient overlap to place raters and examinees on one scale. Two raters who score the same examinee on *different* scripts link through person ability under a single-ability model, yet share zero identical performances. Passing `response_id` to `check_mfrm_connectivity()` separates person-level linkage from performance-level linkage:
+```{r first-analysis, fig.alt = "Wright map of example_core calibrated by RSM and JML, placing 48 examinees, four raters, four rubric criteria, shared step thresholds, and the Fair Average scale on a common logit axis."}
+wf <- mfrm_analysis(
+  ratings,
+  person = "Person",
+  facets = c("Rater", "Criterion"),
+  score = "Score",
+  model = "RSM",
+  method = "JML"
+)
+
+glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status")]
+raters <- tidy(wf, "raters")[c("term", "estimate", "std.error", "fair_m", "infit_mnsq", "outfit_mnsq", "flag")]
+raters
+plot(wf, type = "wright", palette = "okabe_ito")
+```
+
+```{r first-analysis-values, include = FALSE}
+r04 <- raters[raters$term == "R04", ]
+r02 <- raters[raters$term == "R02", ]
+r04_minus_r02 <- r04$estimate - r02$estimate
+```
+
+### How to read the key output columns
+
+| Column | What it measures | What to look for |
+| --- | --- | --- |
+| `connected` | Whether all examinees and facets link on one common scale | Must be `TRUE` before comparing elements across subsets |
+| `inference_status` | Overall numerical readiness (`"ready"` or `"review_required"`) | If `"review_required"`, inspect `summary(wf)$readiness` before trusting intervals |
+| `estimate` | Calibrated location in logits (`Sign = -1` for non-person facets) | Positive = stricter rater / harder criterion; `0` = facet average |
+| `std.error` | Model standard error (`ModelSE`; `RealSE` inflates for misfit $> 1$) | Smaller values indicate higher precision |
+| `fair_m` | Model-adjusted expected score on the original rubric (`FACETS` `Fair(M)`) | Translates logits back to rubric points holding other facets at zero |
+| `infit_mnsq`, `outfit_mnsq` | Consistency around a rater's average severity (`Infit` weights on-target ratings; `Outfit` is sensitive to outliers) | Near `1.0` matches model expectations; `> 1.3` suggests noisy/erratic scoring, `< 0.7` suggests overly predictable/muted scoring (illustrative screening bounds) |
+| `flag` | Combined workflow screening label | Uses unrounded `Infit` and `ZSTD`; treat flags as review prompts, not automatic exclusions |
+
+On `example_core`, `R04` (`r sprintf("%+.3f", r04$estimate)` logits) is `r sprintf("%.3f", r04_minus_r02)` logits stricter than `R02` (`r sprintf("%+.3f", r02$estimate)` logits). Translated back onto the 1–4 rubric via `fair_m`, an average performance is expected to receive `r sprintf("%.2f", r02$fair_m)` points from `R02` versus `r sprintf("%.2f", r04$fair_m)` points from `R04`, while all four raters show acceptable consistency (`Infit` near `1.0`).
+
+To generate a standalone HTML summary or an individual rater feedback sheet—or to look up `FACETS` Table 7 / 13 / 14 terms offline—use:
+
+```{r report-and-lookup, eval = FALSE}
+render_mfrm_report(wf, file = "assessment-summary.html", format = "html")
+render_mfrm_report(wf, rater = "R04", file = "rater-R04.html", format = "html")
+mfrmr_output_guide(7)
+```
+
+## 3. Incomplete designs, Fair Average scores, and connectivity
+
+In operational assessments, each examinee is usually rated by only a subset of judges. Raw averages (`ObsAvg`) then mix examinee ability with rater assignment luck. In `example_operational` (48 examinees, 6 raters, 3 criteria, 282 ratings), `fair_average_table()` adjusts examinee scores for the severity of their assigned raters and criteria:
+
+```{r fair-average}
+op <- load_mfrmr_data("example_operational")
+fit_op <- fit_mfrm(
+  op,
+  person = "Person",
+  facets = c("Rater", "Criterion"),
+  score = "Score",
+  model = "RSM",
+  method = "JML"
+)
+
+fair_op <- fair_average_table(fit_op, facets = c("Person", "Rater"))
+person_fair <- head(fair_op$raw_by_facet$Person, 5)
+person_fair
+```
+
+```{r fair-values, include = FALSE}
+p001 <- person_fair[person_fair$Level == "P001", ]
+p004 <- person_fair[person_fair$Level == "P004", ]
+```
+
+Examinees `P001` and `P004` share the exact same raw average (`ObsAvg = 3.000`), yet `FairM` separates them (`r sprintf("%.3f", p001$FairM)` vs `r sprintf("%.3f", p004$FairM)`) after adjusting for who rated them and on which criteria. For a deeper guide to `Fair(M)` vs. `Fair(Z)`, common weighted `reference_plan` scores, and column-by-column `FACETS` Table 7 reconciliation, see [Interpreting Fair Average Scores and Reconciling FACETS Table 7](fair-average-guide.html).
+
+### Checking assignment links before calibration
+
+Incomplete designs need enough overlap to place all raters on one scale. Two raters who score the same examinee on *different* essays link through examinee ability under a single-ability model, yet share zero identical performances. Passing `response_id` to `check_mfrm_connectivity()` separates person-level linkage from performance-level linkage and checks the location design rank:
 
 ```{r connectivity-units}
 small_panel <- data.frame(
@@ -76,108 +165,113 @@ summary(links, unit = "response")$shared
 links$design_rank[c("rank", "columns", "deficit")]
 ```
 
-Raters `B` and `C` both scored writer `p2`, so all three raters form one connected component at the person level (`deficit = 0`). Because `B` scored `p2`'s essay `1` and `C` scored `p2`'s essay `2`, only `A` and `B` share an identical performance under `unit = "response"`. Adding `"Essay"` to `facets` in this design drops the person-and-facet rank to `5 of 6` (`deficit = 1`) because essay `2` appears in only a single rating row.
+Raters `B` and `C` both scored writer `p2`, so all three raters form one connected component at the person level (`deficit = 0`). At the response level (`unit = "response"`), however, only `A` and `B` scored the same essay (`p1`, Essay `1`).
 
-## Choosing an estimator: MML, full CML, and ordinary JML
+## 4. Element fit, unexpected ratings, and local bias (`FACETS` Tables 4, 7, 13, 14)
 
-`fit_mfrm()` provides three primary likelihood estimators (plus `method = "JML_jeffreys"` for penalized small-panel sensitivity checks):
-
-| Estimator | Person treatment | Population spread | Primary use and external benchmark |
-| --- | --- | --- | --- |
-| `method = "MML"` | Integrates $\theta_n \sim N(\mu, \sigma^2)$ via Gauss-Hermite or adaptive quadrature; scores examinees by `EAP` or Warm's `WLE` | Estimates population mean and SD (`logits`) / variance (`logits^2`) | Cohort calibration, fixed operational scoring bundles (`mfrm_calibration_bundle()`), nested `GPCM` comparisons, and `TAM` alignment |
-| `method = "CML"` | Conditions on examinee total scores via elementary symmetric polynomials, eliminating $\theta_n$ from the calibration likelihood | Not estimable from conditional likelihood | Distribution-free `RSM` and `PCM` calibration in full-rank unit-weight designs, plus confounded-location contrast extraction in connected additive `RSM` panels; `eRm` alignment |
-| `method = "JML"` | Jointly maximizes non-extreme examinee abilities and facet parameters | Sample spread of finite estimates only | Direct numerical alignment with `FACETS` Tables 7, 13, and 14; can inflate facet dispersion when ratings per examinee are few |
-
-See [Measurement Models, Likelihood Estimators, and Standard Errors](models-and-estimators.html) for likelihood objective functions, `JML` row-count accounting (`N`, `CalibrationRows`, `FitDiagnosticRows`), Jeffreys-penalized Block-Schur estimation (`method = "JML_jeffreys"`), and the exact formulas for `ModelSE`, `RealSE`, `SandwichSE`, and contrast standard errors.
-
-## Fitting the model and reading Fair Average scores
-
-Fit a common-step `RSM` by `MML` to `example_core` and request Warm's `WLE` person scores:
-
-```{r fit-mml, fig.alt = "Wright map of example_core placing 48 examinees, four raters, four rubric criteria, step thresholds, and the Fair Average scale on a shared logit axis."}
-fit_rsm <- fit_mfrm(
-  ratings,
-  person = "Person",
-  facets = c("Rater", "Criterion"),
-  score = "Score",
-  model = "RSM",
-  method = "MML",
-  person_score = "WLE"
-)
-
-fit_rsm$facets[, c("Facet", "Level", "Estimate", "RealSE", "FairM", "InfitMnSq")]
-plot(fit_rsm, type = "wright", palette = "okabe_ito")
-```
-
-`R04` (`+0.312` logits) is `0.619` logits stricter than `R02` (`-0.307` logits). `FairM` translates each calibrated location back onto the 1–4 rubric holding other facets at their mean location (zero logits): for an average performance, `R02` awards `2.72` points on expectation whereas `R04` awards `2.29` points.
-
-In incomplete operational designs where each examinee is scored by only a subset of raters (`example_operational`: 48 examinees, 6 raters, 3 criteria, 282 ratings), raw averages (`ObsAvg`) reflect rater assignment luck. `fair_average_table()` adjusts examinee scores for the assigned raters and criteria, either at mean calibration locations (`FairM`) or on an explicit weighted `reference_plan`:
-
-```{r fair-average}
-op <- load_mfrmr_data("example_operational")
-fit_op <- fit_mfrm(op, person = "Person", facets = c("Rater", "Criterion"), score = "Score")
-fair <- fair_average_table(fit_op, facets = c("Person", "Rater"))
-head(fair$raw_by_facet$Person, 5)
-```
-
-Examinees `P001` and `P004` share the same raw mean (`ObsAvg = 3.000`), but `FairM` separates them (`2.618` vs `2.584`) after accounting for the severity of their assigned raters and observed criteria.
-
-## Element fit diagnostics and local rater-by-criterion bias
-
-Severity measures average harshness across all ratings; `Infit` and `Outfit` mean-square statistics measure consistency with the fitted model around that severity level. Values near `1.0` match model expectations, values substantially above `1.0` reflect erratic unexpected ratings, and values well below `1.0` reflect compressed or overly predictable variation.
+Use `diagnose_mfrm()` on any fitted model to screen element fit (`[0.70, 1.30]` default bounds evaluated on **unrounded** values) and extract unexpected individual ratings (`FACETS` Table 4):
 
 ```{r fit-diagnostics}
 diag_op <- diagnose_mfrm(fit_op)
 s_op <- summary(diag_op, rater_facet = "Rater", criterion_facet = "Criterion")
-subset(s_op$fit_screen, Facet == "Rater",
-       select = c(Level, Persons, RatingRows, Infit, Outfit, InfitZSTD, Flagged))
+subset(
+  s_op$fit_screen,
+  Facet == "Rater",
+  select = c(Level, Persons, RatingRows, Infit, Outfit, InfitZSTD, Flagged)
+)
 head(diag_op$unexpected, 4)
 ```
 
-`diagnose_mfrm()` evaluates screening thresholds (`[0.70, 1.30]` by default) on **unrounded** values; inspect `summary(diag_op, include_person = TRUE, digits = 2)$fit_checks` to audit elements where two-decimal rounding crosses a cutoff.
-
-An acceptable overall `Infit` can still mask a localized interaction on one rubric dimension. `estimate_bias()` performs the `FACETS` Table 13 / 14 conditional residual screen (`df_method = "facets"` uses the von Davier integer-truncated degrees of freedom):
+An acceptable overall `Infit` can still mask a localized interaction on one rubric dimension. `estimate_bias()` runs the `FACETS` Table 13 / 14 conditional residual bias screen (`df_method = "facets"` uses the `FACETS` integer-truncated degrees of freedom):
 
 ```{r local-bias}
 marks <- load_mfrmr_data("example_bias")
-fit_bias <- fit_mfrm(marks, "Person", c("Rater", "Criterion"), "Score", method = "JML")
-bias <- estimate_bias(fit_bias, interaction_facets = c("Rater", "Criterion"), df_method = "facets")
+fit_bias <- fit_mfrm(
+  marks,
+  person = "Person",
+  facets = c("Rater", "Criterion"),
+  score = "Score",
+  model = "RSM",
+  method = "JML"
+)
+bias <- estimate_bias(
+  fit_bias,
+  interaction_facets = c("Rater", "Criterion"),
+  df_method = "facets"
+)
 
-subset(bias$table, LevelA == "R04" & LevelB == "Accuracy",
-       select = c(ObsCount, ObsExpAvg, BiasSize, Lower95, Upper95, df, pValue, NTested, pAdj))
+bias_r04 <- subset(
+  bias$table,
+  LevelA == "R04" & LevelB == "Accuracy",
+  select = c(ObsCount, ObsExpAvg, BiasSize, Lower95, Upper95, df, pValue, NTested, pAdj)
+)
+bias_r04
 ```
 
-On `Accuracy` (`24` ratings), `R04` scored `0.469` rubric points below model expectation (`ObsExpAvg = -0.4689`), corresponding to a `+1.1021` logit local severity shift (`pValue = 0.0031`, Holm-adjusted across all `16` rater-by-criterion cells `pAdj = 0.0489`). Use a local bias flag to review sample scripts and rubric descriptors for that cell, not to apply an automatic additive score adjustment.
+On `Accuracy` (`r bias_r04$ObsCount` ratings), `R04` scored `r sprintf("%.3f", abs(bias_r04$ObsExpAvg))` rubric points below model expectation (`ObsExpAvg` = `r sprintf("%.4f", bias_r04$ObsExpAvg)`), corresponding to a `r sprintf("%+.4f", bias_r04$BiasSize)` logit local severity shift (`pValue` = `r sprintf("%.4f", bias_r04$pValue)`, Holm-adjusted across all `r bias_r04$NTested` cells `pAdj` = `r sprintf("%.4f", bias_r04$pAdj)`). Treat a local bias flag as a cue to review sample scripts and rubric descriptors for that cell, rather than applying an automatic score adjustment.
 
-## Signed rater contrasts and tolerance decisions
+To test whether a rater scores one **examinee group** more strictly than another (Differential Facet Functioning, DFF), use `analyze_dff()` or pass `dff_group` to `mfrm_analysis()`; see [Applied Workflows](mfrmr-workflow.html#which-raters-entered-the-group-comparison).
 
-To compare two raters, two criteria, or two rater panels directly, pass named contrast weights and a prespecified practical `tolerance` (in logits) to `mfrm_contrasts()`. Contrast standard errors incorporate the joint estimation covariance between levels.
+## 5. Compare raters directly with signed contrasts
 
-When two panels of raters score the same 60 essays on *disjoint* sets of criteria (`split-panels.rds`: Panel A scores `C1, C2`; Panel B scores `C3, C4`), rater-panel severity and criterion difficulty are collinear (`design_rank` is `67 of 68`, deficit `1`). Under a connected unit-weight additive `RSM`, full `CML` withholds the unidentified between-panel contrast (`PanelGap`) while extracting valid conditional-information intervals for the identifiable within-panel contrasts (`A21`, `B21`):
+To test whether the severity gap between two raters or two panels exceeds a prespecified practical `tolerance` (in logits), pass zero-sum contrast weights to `mfrm_contrasts()`. Contrast standard errors automatically incorporate the joint estimation covariance between levels:
 
-```{r split-panel-contrasts}
-sp <- readRDS(system.file("examples", "split-panels.rds", package = "mfrmr"))
-fit_sp <- fit_mfrm(sp, "Person", c("Rater", "Criterion"), "Score",
-                   method = "CML", model = "RSM", rating_min = 1, rating_max = 5)
-
+```{r rater-contrasts}
 weights <- list(
-  PanelGap = c(A1 = -1, A2 = -1, A3 = -1, B1 = 1, B2 = 1, B3 = 1) / 3,
-  A21      = c(A2 = 1, A1 = -1),
-  B21      = c(B2 = 1, B1 = -1)
+  R04_vs_R02 = c(R04 = 1, R02 = -1),
+  R03_vs_R01 = c(R03 = 1, R01 = -1)
 )
-contrasts <- mfrm_contrasts(fit_sp, weights, "Rater", response_id = "Person", tolerance = 0.30)
+contrasts <- mfrm_contrasts(
+  wf$fit,
+  contrasts = weights,
+  facet = "Rater",
+  tolerance = 0.30
+)
 print(contrasts)
 ```
 
-All three comparisons report `Decision = hold` at `±0.30` logits, for three distinct statistical reasons shown in `Interpretation`:
+Read `Decision` together with `Interpretation` and `NextCheck`:
 
-- **`Not identified` (`PanelGap`)**: Shifting all Panel B raters by $+\Delta$ and criteria `C3, C4` by $-\Delta$ leaves every modeled response probability unchanged. Scoring more essays under the same split cannot resolve this confounding, and fixing all 60 person abilities (`8/9`) or two criteria within Panel A (`66/67`) leaves the deficit at `1`. Resolving `PanelGap` requires either crossing at least one common criterion across panels or anchoring at least one criterion in each panel externally (which makes `PanelGap` shift one-for-one with any anchor error while omitting anchor uncertainty from `SE`).
-- **`Spans both limits` (`A21`)**: `A2 - A1` is identified (`+0.2101` logits, `SE = 0.4459`), but its 95% interval `[-0.6639, 1.0840]` extends past both `-0.30` and `+0.30`. Additional ratings per rater would narrow `SE`.
-- **`Includes upper limit` (`B21`)**: `B2 - B1` has an entirely positive 95% interval `[0.2806, 2.0801]`, establishing that `B2` is stricter than `B1`, but its unrounded lower endpoint (`0.28055`) remains just inside the `+0.30` tolerance bound.
+- **`R04_vs_R02` (`review` — `Above tolerance`)**: The entire 95% confidence interval lies strictly above `+0.30` logits, flagging a practically meaningful severity difference for review.
+- **`R03_vs_R01` (`hold` — `Includes upper limit`)**: The interval is strictly positive (establishing that `R03` is stricter than `R01`), yet its lower bound still sits inside the `±0.30` tolerance band, so practical excess is not established.
+
+When two rater panels score disjoint sets of criteria (`split-panels.rds`), `mfrm_contrasts()` explicitly withholds unidentified contrasts (`Not identified`) while still reporting intervals for identified within-panel comparisons; see [Applied Workflows](mfrmr-workflow.html#signed-rater-contrasts-confounded-panels-and-short-assessment-intervals).
+
+## 6. When to move beyond `RSM` + `JML`
+
+Starting with `model = "RSM", method = "JML"` gives a clean, `FACETS`-aligned baseline. Use the tables below to decide when another estimator or model better fits your study.
+
+### Choosing an estimator (`method`)
+
+| Estimator | Best suited for | Keep in mind |
+| --- | --- | --- |
+| `method = "JML"` | **Default starting point for `FACETS` alignment** (Tables 4, 6, 7, 13, 14) and standard multi-facet calibration with adequate ratings per examinee | Can inflate facet dispersion when each examinee has very few ratings; sample spread of finite estimates only |
+| `method = "MML"` *(function default)* | Estimating cohort ability mean and SD (`logits` / `logits^2`), small panels where `JML` inflates spread, `GMFRM`, random testlets, fixed scoring bundles (`mfrm_calibration_bundle()`), and `TAM` alignment | Assumes a normal (or latent-regression) ability distribution; scores examinees via `EAP` or Warm's `WLE` |
+| `method = "CML"` | Distribution-free `RSM` / `PCM` calibration (`eRm` alignment) and extracting identifiable within-panel contrasts in confounded `RSM` panels | Does not estimate population variance; requires unit weights |
+| `method = "JML_jeffreys"` | Small-panel sensitivity checks needing finite extreme-score estimates with Jeffreys/Firth bias reduction | Requires invertible joint information |
+
+See [Choosing an Estimator: JML, MML, CML, and Jeffreys-Penalized JML](choosing-an-estimator.html) for side-by-side plots of short vs. long panels, extreme scores, and scenario recommendations.
+
+### Choosing a measurement model
+
+| Assessment question | Specification | Where to read next |
+| --- | --- | --- |
+| Common step spacings across criteria (standard `FACETS` baseline) | `fit_mfrm(..., model = "RSM")` | This guide |
+| Criteria (or tasks) use distinct rating-scale step spacings | `fit_mfrm(..., model = "PCM", step_facet = "Criterion")` | [Models & Estimators](models-and-estimators.html) |
+| Raters or criteria differ in discrimination sharpness (`GMFRM`) | `fit_mfrm(..., model = "GPCM", step_facet = ..., slope_facet = ..., method = "MML")` | [GMFRM in Practice](gmfrm-practice.html) · [Models & Estimators](models-and-estimators.html) |
+| Multiple criterion marks by one rater on one essay move together (halo / local dependence) | `check_mfrm_testlet_design()` then `fit_mfrm_testlet()` | [When Ratings on the Same Essay Move Together](mfrmr-rating-dependence.html) |
+| Rater severity drifts across scoring sessions or days | `fit_mfrm_drift()` or `mfrm_analysis(..., occasion = "Wave")` | [Anchoring & Rater Drift](anchoring-and-drift.html) · [Models & Estimators](models-and-estimators.html) |
+| How many raters, tasks, or fixed rubric weights are needed for target reliability? | `mfrm_g_study()` and `mfrm_d_study()` | [Generalizability and Decision Studies](mfrmr-gtheory.html) |
+
+> **What if `inference_status` is `"review_required"`?**
+>
+> Inspect `summary(wf)$readiness` (or `summary(fit)$readiness`). Point estimates remain visible for diagnosis, while confidence intervals and hypothesis tests are withheld whenever connectivity, rank, likelihood boundary, quadrature, or information checks fail. See [Troubleshooting Readiness Checks and Withheld Inference](troubleshooting-readiness.html) for a code-by-code lookup dictionary.
 
 ## Next steps
 
-- Read [Measurement Models, Likelihood Estimators, and Standard Errors](models-and-estimators.html) for `RSM`, `PCM`, and `GMFRM` parameterizations, `MML` / `CML` / `JML` / `JML_jeffreys` likelihood mechanics, `EAP` vs `WLE` scoring, and standard error formulas.
-- Continue to [Applied Workflows: Contrasts, Testlets, Fixed Bundles, and Item Calibration](mfrmr-workflow.html) for cohort population models, hierarchical random-testlet calibration (`fit_mfrm_testlet()`), fixed-calibration scoring bundles, item-only IRT, and multi-threaded batch estimation.
-- See [Rater Diagnostics, FACETS Alignment, and Subscore Dependability](mfrmr-assessment.html) for `FACETS` table mappings, scale compression vs halo diagnostics, cohort linking under `MML`, Monte Carlo interval recovery results, and domain subscore dependability.
-- See [Generalizability and Decision Studies](mfrmr-gtheory.html) to project `G` and `Phi` dependability across alternative numbers of raters, tasks, and composite weights, or browse the [Visualization and Diagnostic Gallery](visual-gallery.html).
+- **[R User's Companion: Pipelines, S3 Methods, and Reproducible Workflows](r-companion.html)**: Reshape wide spreadsheets, chain `mfrm_workflow() |> step_mfrm_*()`, extract `tidy()` / `glance()` / `augment()` tables, compare `JML` / `MML` / `CML` side by side, customize `ggplot2` plots, and automate batch reports.
+- **[Choosing an Estimator](choosing-an-estimator.html)** and **[Anchoring, Wave Linking, and Rater Drift](anchoring-and-drift.html)**: Visual comparisons of `JML` / `MML` / `CML` / `JML_jeffreys`, plus practical linking, anchor-drift screening, and benchmark sensitivity.
+- **[Fair Average Scores & FACETS Table 7](fair-average-guide.html)** and **[Rater Diagnostics, FACETS Alignment, and Subscores](mfrmr-assessment.html)**: Reconcile `Fair(M)`, `Fair(Z)`, and `FACETS` Tables 4, 6, 7, 13, and 14, build CSV pipelines, and check compression vs. halo patterns.
+- **[Models, Estimators, and Standard Errors](models-and-estimators.html)**: Exact `RSM` / `PCM` / `GMFRM` equations, `JML` / `MML` / `CML` likelihoods, `EAP` vs `WLE`, and `ModelSE` / `RealSE` / `SandwichSE` definitions.
+- **[Applied Workflows](mfrmr-workflow.html)**: Group fairness (`analyze_dff()`), confounded panels, fixed scoring bundles, random-testlet sensitivity, and item-only IRT.
+- **[Generalizability and Decision Studies](mfrmr-gtheory.html)** and **[Visualization Gallery](visual-gallery.html)**: Plan numbers of raters and fixed rubric weights, and explore interactive category probability curves.

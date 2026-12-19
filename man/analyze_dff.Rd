@@ -36,6 +36,7 @@ analyze_dff(
 An S3 object of class \code{"mfrm_dff"} containing \code{table} (\code{Facet}, \code{Level}, \code{ReferenceGroup}, \code{FocalGroup}, \code{ObsRef}, \code{ObsFocal}, \code{Contrast}, \code{SE}, \code{Statistic}, \code{df}, \code{pValue}, \code{pAdj}, \code{Flagged}), \code{method}, \code{reference}, and \code{focal}. Supports \code{summary()} and \code{plot()}.
 }
 \details{
+\subsection{Method choice, contrast direction, and input alignment}{
 When \env{_R_CHECK_LIMIT_CORES_} requests a core limit, native worker counts are capped at two. The default remains one worker.
 
 Split-likelihood tests support unified, unpenalized RSM/PCM calibrations without
@@ -49,80 +50,13 @@ severity or difficulty for the focal group. Model contrasts are oriented as
 focal minus reference in logits. MH reports a weighted within-stratum
 difference in score points (reference minus focal for this sign).
 With positive orientation the direction of the score difference reverses.
-MH matches persons on the exact unweighted total of selected ratings
-(including the target) and the same rating plan. A plan records every
-combination of fitted facet levels and how often it occurs, regardless
-of row order. Each score is measured from the declared scale minimum.
-Matching uses the same rule at all numbers of distinct totals. This
-replaces pooled totals and the switch to ability quintiles above 25 totals.
-The test pools contributions only from shared strata with variation.
-Check the overlap before interpreting the comparison. Exact matching
-can leave few ratings even when the initial group counts are large.
-Matching does not correct dependence between repeated ratings.
 
-In \code{summary(x)$screening}, \code{SharedPlans} counts plans represented
-in both groups at a level. \code{SharedStrata} also requires a common
-total, and \code{UsableStrata} requires within-stratum score variance
-above \code{1e-12}. \code{UsableRef} and \code{UsableFocal} count ratings
-in those usable strata. An MH result saved before plan matching cannot
-establish that its groups were comparable. Rerun it on the original
-ratings to replace \code{saved_mh_needs_refit}.
+Supplied \code{data} must contain exactly the retained calibration
+ratings and weights after applying the calibration missing-code, ID and weight rules. Supply either the original table or the retained ratings. Reordered ratings are matched by calibration columns. For identical ratings with distinct group labels, supply the original order if the labels cannot be matched to saved groups.
+The \code{row_usage} table lists each retained calibration input row, its group label, and its selection as reference, focal, missing group or other group before element-specific eligibility checks. Original row numbers are \code{NA} for older fits that did not store them.
+}
 
-For distinct person counts, read \code{summary(x)$mh_persons} or
-\code{summary(wf)$dff_mh_persons} by level and group. \code{Persons}
-counts IDs with selected ratings, \code{MatchedPersons} counts IDs in
-shared strata, and \code{UsablePersons} counts IDs in strata with
-within-stratum score variation at this level. Each ID counts once per
-level and group even if the number of ratings varies. An ID recorded in
-both groups can count in both. The last two counts are zero when no
-strata qualify and \code{NA} for levels excluded before matching.
-These counts describe the observed scores even when inference is
-withheld. Check \code{screening} for test availability. Earlier objects
-may lack this table. Rerun the analysis to obtain it.
-
-The matching total includes the level being tested. A change at one level
-can produce flags at other levels whose scoring has stayed the same.
-For example, if two raters supply scores summing to 5, a score of 2 from
-one implies a score of 3 from the other. At that fixed total, the two
-group differences have opposite signs and the same test statistic.
-\code{MirrorLevel} in the screening table identifies the other level
-when both have exactly one shared plan, it is the same plan, each person
-on it has one rating at each level in a single group, and both have
-usable strata. \code{MirrorPairs} counts these pairs. A missing label
-does not establish independence. Older results may lack these fields.
-The pair alone cannot identify which level changed. Keep both levels in
-the specified adjustment family. Use other evidence to assess the source
-of a difference.
-
-Facet signs and integration/optimizer controls are retained; observation weights
-are retained for \code{method = "mml_lrt"}, whereas \code{method = "cml_lrt"}
-requires unit observation weights on retained ratings.
-The selected test method determines the refitting estimator. With
-\code{method = "mml_lrt"}, both models are refitted by MML even if the
-supplied calibration was estimated by JML.
-MML refits retain source population covariates and add person-level group
-impact when linearly independent; a fixed-normal source is explicitly extended
-to an estimated population. Both the baseline and split models use this same
-population design. A group varying within person cannot be a person-level
-impact covariate. CML tests condition on person totals and do not use a
-population distribution.
-
-The MML likelihood-ratio statistic is checked across two quadrature orders
-(the source calibration's validated order pair when automatic refinement
-stabilized, or the source order and twice that order plus one otherwise),
-using the same order and integration mode for both models in each comparison.
-The two statistics must be finite and agree within 0.001 times the greater of
-one and the absolute refined statistic, with both models converged at both
-orders. Inspect \code{quadrature_orders} and \code{InferenceReason} if a test
-is withheld.
-Saved split-model results, summaries and workflows without evidence of
-these checks retain descriptive contrasts and withhold inference
-(\code{saved_split_refits_need_review}). Older standalone summaries may
-lack this evidence even when the original result has it. Recreate the
-summary from the result if available. Otherwise run \code{analyze_dff()} or
-\code{\link{step_mfrm_diagnose}} with the original group and method to obtain
-current tests.
-
+\subsection{Eligibility, support counts, and repeated ratings}{
 Both likelihood refits must pass numerical readiness and likelihood checks.
 Otherwise \code{SE}, \code{Statistic}, \code{pValue}, \code{pAdj} and
 \code{Flagged} are \code{NA}, with \code{InferenceStatus}/\code{InferenceReason}.
@@ -174,13 +108,84 @@ calibration is shared. It supplies no corrected test. An excluded level
 can trigger this check if it occurs in the selected ratings.
 
 Inspect \code{summary(x)$screening} for each level's status, reason and
-\code{InAdjustment}. MH distinguishes \code{no_common_rating_plan},
-\code{no_common_strata} and
-\code{no_within_stratum_variation}. The overview records the adjustment
+\code{InAdjustment}. The overview records the adjustment
 method and \code{AdjustmentN}, the number of finite primary p-values
 included in the adjustment (zero for \code{"none"}). Logistic
 \code{NonUniformP} is separate. Earlier objects may lack eligibility
 and adjustment metadata, in which case unknown counts are \code{NA}.
+For workflows see \code{summary(wf)$dff_overview} and
+\code{summary(wf)$dff_screening}.
+}
+
+\subsection{Mantel-Haenszel exact plan matching and mirror pairs}{
+MH matches persons on the exact unweighted total of selected ratings
+(including the target) and the same rating plan. A plan records every
+combination of fitted facet levels and how often it occurs, regardless
+of row order. Each score is measured from the declared scale minimum.
+Matching uses the same rule at all numbers of distinct totals. This
+replaces pooled totals and the switch to ability quintiles above 25 totals.
+The test pools contributions only from shared strata with variation.
+Check the overlap before interpreting the comparison. Exact matching
+can leave few ratings even when the initial group counts are large.
+Matching does not correct dependence between repeated ratings.
+MH distinguishes \code{no_common_rating_plan},
+\code{no_common_strata} and \code{no_within_stratum_variation}.
+
+In \code{summary(x)$screening}, \code{SharedPlans} counts plans represented
+in both groups at a level. \code{SharedStrata} also requires a common
+total, and \code{UsableStrata} requires within-stratum score variance
+above \code{1e-12}. \code{UsableRef} and \code{UsableFocal} count ratings
+in those usable strata.
+
+For distinct person counts, read \code{summary(x)$mh_persons} or
+\code{summary(wf)$dff_mh_persons} by level and group. \code{Persons}
+counts IDs with selected ratings, \code{MatchedPersons} counts IDs in
+shared strata, and \code{UsablePersons} counts IDs in strata with
+within-stratum score variation at this level. Each ID counts once per
+level and group even if the number of ratings varies. An ID recorded in
+both groups can count in both. The last two counts are zero when no
+strata qualify and \code{NA} for levels excluded before matching.
+These counts describe the observed scores even when inference is
+withheld. Check \code{screening} for test availability.
+
+The matching total includes the level being tested. A change at one level
+can produce flags at other levels whose scoring has stayed the same.
+For example, if two raters supply scores summing to 5, a score of 2 from
+one implies a score of 3 from the other. At that fixed total, the two
+group differences have opposite signs and the same test statistic.
+\code{MirrorLevel} in the screening table identifies the other level
+when both have exactly one shared plan, it is the same plan, each person
+on it has one rating at each level in a single group, and both have
+usable strata. \code{MirrorPairs} counts these pairs. A missing label
+does not establish independence.
+The pair alone cannot identify which level changed. Keep both levels in
+the specified adjustment family. Use other evidence to assess the source
+of a difference.
+}
+
+\subsection{Split-likelihood, cumulative logit, and RajuSA-Welch checks}{
+Facet signs and integration/optimizer controls are retained; observation weights
+are retained for \code{method = "mml_lrt"}, whereas \code{method = "cml_lrt"}
+requires unit observation weights on retained ratings.
+The selected test method determines the refitting estimator. With
+\code{method = "mml_lrt"}, both models are refitted by MML even if the
+supplied calibration was estimated by JML.
+MML refits retain source population covariates and add person-level group
+impact when linearly independent; a fixed-normal source is explicitly extended
+to an estimated population. Both the baseline and split models use this same
+population design. A group varying within person cannot be a person-level
+impact covariate. CML tests condition on person totals and do not use a
+population distribution.
+
+The MML likelihood-ratio statistic is checked across two quadrature orders
+(the source calibration's validated order pair when automatic refinement
+stabilized, or the source order and twice that order plus one otherwise),
+using the same order and integration mode for both models in each comparison.
+The two statistics must be finite and agree within 0.001 times the greater of
+one and the absolute refined statistic, with both models converged at both
+orders. Inspect \code{quadrature_orders} and \code{InferenceReason} if a test
+is withheld.
+
 For cumulative logit screening, a linear program checks whether a
 direction can widen any observed category interval on the latent scale
 without narrowing any other observed interval. Complete or quasi-complete
@@ -188,15 +193,7 @@ separation (\code{logistic_separation}), rank deficiency, an inconclusive
 boundary check or an unstable fit withholds the primary contrast and test.
 If only the interaction model fails, the uniform test remains available
 and \code{NonUniformReason} records the reason for the missing interaction
-test. Logistic screens and workflows now record the version of the
-separation check. Without that record, methods withhold saved contrasts
-and inference (\code{saved_logistic_needs_refit}). Counts remain available.
-This includes earlier builds with the same package version. Rerun
-\code{analyze_dff()} or \code{step_mfrm_diagnose()} on the original
-calibration. Direct access to the fields of an old object still shows
-the original values.
-For workflows see \code{summary(wf)$dff_overview} and
-\code{summary(wf)$dff_screening}.
+test.
 
 RajuSA-Welch analysis holds the source calibration fixed, including GPCM
 slopes, and appends a zero-valued group context without recalibration.
@@ -205,32 +202,84 @@ solution. If either is unavailable its reason accompanies the missing contrast.
 \code{ReferenceCrossedExpected} and \code{FocalCrossedExpected} mark
 source cells whose fixed endpoint correction crossed the expected total.
 Check those cells before interpreting a group contrast.
-Other
-fixed-calibration screens also withhold inferential output if the source is
-not ready. Supplied \code{data} must contain exactly the retained calibration
-ratings and weights after applying the calibration missing-code, ID and weight rules. Supply either the original table or the retained ratings. Reordered ratings are matched by calibration columns. For identical ratings with distinct group labels, supply the original order if the labels cannot be matched to saved groups.
-The \code{row_usage} table lists each retained calibration input row, its group label, and its selection as reference, focal, missing group or other group before element-specific eligibility checks. Original row numbers are \code{NA} for older fits that did not store them.
+Other fixed-calibration screens also withhold inferential output if the source is
+not ready.
+}
+
+\subsection{Saved objects from earlier versions}{
+An MH result saved before plan matching cannot establish that its groups were
+comparable; rerun it on the original ratings to replace
+\code{saved_mh_needs_refit} and to populate \code{mh_persons} and
+\code{MirrorLevel}. Saved split-model results, summaries and workflows without
+evidence of quadrature verification retain descriptive contrasts and withhold
+inference (\code{saved_split_refits_need_review}). Older standalone summaries
+may lack this evidence even when the original result has it; recreate the
+summary from the result if available, or rerun \code{analyze_dff()} or
+\code{\link{step_mfrm_diagnose}} with the original group and method.
+Logistic screens and workflows record the version of the separation check;
+without that record, methods withhold saved contrasts and inference
+(\code{saved_logistic_needs_refit}) while keeping support counts available
+(including earlier builds with the same package version; direct access to raw
+fields of an old object still shows the original values).
+}
 }
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{estimate_bias}}, \code{\link{plot.mfrm_fit}}
 }
 \examples{
-# Saved JML calibration of example_bias, with planted Group x Criterion DFF.
-saved <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))
-ratings <- load_mfrmr_data(saved$dataset)
-fit <- saved$fit
-# Fixed-calibration screen: no split-model refitting.
-dff <- analyze_dff(fit, facet = "Criterion", group = "Group", data = ratings,
-                   method = "raju_welch")
+# 1. Calibrate example_bias with RSM + JML and run a fixed-calibration DFF screen
+ratings <- load_mfrmr_data("example_bias")
+fit <- fit_mfrm(
+  ratings,
+  person = "Person",
+  facets = c("Rater", "Criterion"),
+  score = "Score",
+  model = "RSM",
+  method = "JML"
+)
+dff <- analyze_dff(
+  fit,
+  facet = "Criterion",
+  group = "Group",
+  data = ratings,
+  reference = "A",
+  focal = "B",
+  method = "raju_welch"
+)
 dff$eligibility
 summary(dff)$screening
-summary(dff)
 plot(dff)
+
+# 2. Inspect group person counts, score frequencies, and paginated support plots
 print(dff, type = "support")
 plot(dff, type = "support", palette = "viridis")
-mh <- analyze_dff(fit, "Rater", "Group", ratings, method = "mh")
+plot(dff, type = "support", per_page = 2, page = 1)
+
+# 3. Stratified Mantel-Haenszel screen and matched person counts
+mh <- analyze_dff(fit, facet = "Rater", group = "Group", data = ratings, method = "mh")
 summary(mh)$screening
 summary(mh)$mh_persons
-# Keep both groups together and retrieve one page without a prompt.
-plot(dff, type = "support", per_page = 2, page = 1)
+
+# 4. Default split-element MML LRT and conservative repeated-rating guard
+dff_mml <- analyze_dff(
+  fit,
+  facet = "Rater",
+  group = "Group",
+  data = ratings,
+  reference = "A",
+  focal = "B",
+  method = "mml_lrt"
+)
+summary(dff_mml)$screening
+
+dff_guarded <- analyze_dff(
+  fit,
+  facet = "Rater",
+  group = "Group",
+  data = ratings,
+  reference = "A",
+  focal = "B",
+  repeated = "withhold"
+)
+summary(dff_guarded)$screening
 }

@@ -12,6 +12,26 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6.5, fig.height = 4.2)
 ```
 
+## How G-theory complements MFRM
+
+Many-facet Rasch measurement (`fit_mfrm()`) and generalizability theory (`mfrm_g_study()`, `mfrm_d_study()`) answer complementary questions on the same rating sheet:
+
+| Perspective | What it estimates | Primary operational use |
+| --- | --- | --- |
+| **MFRM (`fit_mfrm()`)** | Latent logit locations for **specific** examinees, raters, and criteria, plus `FairM`, `Infit`/`Outfit`, and local bias | Score individual examinees fairly under incomplete panels, audit specific raters, and link sessions |
+| **G-Study (`mfrm_g_study()`)** | Observed-score **variance components** attributed to persons, raters, criteria, tasks, and their interactions | Diagnose which sources of error dominate raw scores across an exchangeable universe |
+| **D-Study (`mfrm_d_study()`)** | Projected relative ($G$) and absolute ($\Phi$) reliability and `SEM` across candidate numbers of raters, criteria, or tasks | Decide how to allocate a fixed scoring budget before operational administration |
+
+Notice that MFRM separation reliability summarizes how well a **specific** calibrated panel distinguishes levels on the latent logit scale, whereas $G$ and $\Phi$ quantify observed-score generalizability over **random** facets drawn from a universe. The first half of this guide covers G/D-study variance decomposition, error budgets, fixed vs. random facets, and nested multivariate designs; the second half pairs G-study variances with calibrated MFRM precision and random-testlet block checks.
+
+### Choosing a variance-component estimator (`method`)
+
+| `method` | Supported designs | When to use |
+| --- | --- | --- |
+| `"urgenova"` *(Henderson Method 1)* | Balanced or unbalanced crossed and nested designs (up to 4 random facets) and weighted composites | **Default for operational rating data**, incomplete assignments, and `mfrm_analysis()` workflows |
+| `"anova"` | Balanced complete crossed/nested designs (up to 2 random facets) and full score covariance matrices | Inspecting exact multivariate variance-covariance matrices and balanced normal-model `MLS` intervals |
+| `"minque0"` | Complete or unbalanced designs (up to 2 random facets) with multivariate covariance output | Sensitivity checks against ANOVA/Henderson when comparing score covariance components |
+
 ## Crossed G-study variance components and D-study allocations
 
 Suppose an assessment program budgets eight ratings per examinee and wants to compare two raters scoring four rubric criteria against four raters scoring two criteria. An observed-score G-Study decomposes raw score variation across persons, raters, criteria, and their interactions; a D-Study uses those estimated variance components to project measurement precision across candidate allocations without fitting a latent-trait Rasch model.
@@ -20,7 +40,7 @@ Match the coefficient to the intended score use: $G$ evaluates relative ordering
 
 The bundled `example_core` dataset contains 1–4 analytic ratings. Below, both raters and criteria are treated as random draws from an exchangeable assessment universe. Deleting substantively required rubric dimensions changes the measured construct and is not justified by a D-Study projection alone.
 
-```{r}
+```{r crossed-plans, fig.height = 5, fig.alt = "Projected G and Phi increase from one to four raters. For a given number of raters, both coefficients are higher with four criteria than with two."}
 library(mfrmr)
 
 ratings <- load_mfrmr_data("example_core")
@@ -39,8 +59,51 @@ plans <- mfrm_d_study(gt)
 plans
 equal_budget <- plans[plans$TotalRatingsPerPerson == 8, ]
 equal_budget[, c("Rater", "Criterion", "TotalRatingsPerPerson", "G", "Phi", "AbsSEM")]
-plot(gt, type = "dstudy", palette = "okabe_ito")
+plot(gt, type = "dstudy", palette = "viridis") +
+  ggplot2::theme_classic(base_size = 10) +
+  ggplot2::theme(legend.position = "bottom", legend.box = "vertical")
 ```
+
+### Reading the variance components: Relative error ($G$) vs. absolute error ($\Phi$)
+
+Each estimated variance component plays a specific role in the D-study denominator:
+
+- **Universe score (`Person`)**: True examinee differences we want to measure (appears in the numerator of both $G$ and $\Phi$).
+- **Relative and absolute error (`ContainsPerson = TRUE`, excluding `Person`)**: Interactions involving persons (`Person:Rater`, `Person:Criterion`, and the residual `Person:Rater:Criterion,e`) change the rank ordering of examinees and enter **both** $G$ and $\Phi$.
+- **Absolute error only (`ContainsPerson = FALSE`)**: Facet main effects and facet-by-facet interactions (`Rater`, `Criterion`, `Rater:Criterion`) shift everyone's score level without changing rank order under crossed designs; they enter **$\Phi$ only**.
+
+Plotting `gt$variance_components$PercentVariance` by error role shows immediately where measurement error originates—and whether adding raters or adding criteria gives larger gains:
+
+```{r gstudy-variance-breakdown, fig.width = 7.0, fig.height = 4.3, fig.alt = "Horizontal bar chart of percent observed score variance for example_core grouped into universe score (Person), relative and absolute error (Person interactions and residual), and absolute-only error (Rater and Criterion main effects). Residual and Person dominate, followed by Rater, Criterion, and Person-by-Rater."}
+vc <- gt$variance_components
+vc$Role <- ifelse(
+  vc$Component == "Person", "Universe score (Person)",
+  ifelse(vc$ContainsPerson, "Relative & absolute (G, Phi)", "Absolute only (Phi)")
+)
+vc$Role <- factor(
+  vc$Role,
+  levels = c(
+    "Universe score (Person)",
+    "Relative & absolute (G, Phi)",
+    "Absolute only (Phi)"
+  )
+)
+vc$Component <- factor(vc$Component, levels = rev(vc$Component))
+
+ggplot2::ggplot(vc, ggplot2::aes(x = PercentVariance, y = Component, fill = Role)) +
+  ggplot2::geom_col(width = 0.65) +
+  ggplot2::scale_fill_viridis_d(option = "D", end = 0.80) +
+  ggplot2::guides(fill = ggplot2::guide_legend(nrow = 2, byrow = TRUE)) +
+  ggplot2::labs(
+    x = "Share of observed score variance (%)",
+    y = "Variance component",
+    fill = NULL
+  ) +
+  ggplot2::theme_classic(base_size = 11) +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+Because `Rater` (`r sprintf("%.1f%%", vc$PercentVariance[vc$Component == "Rater"])`) and `Person:Rater` (`r sprintf("%.1f%%", vc$PercentVariance[vc$Component == "Person:Rater"])`) are larger than `Criterion` (`r sprintf("%.1f%%", vc$PercentVariance[vc$Component == "Criterion"])`) and `Person:Criterion` (`r sprintf("%.1f%%", vc$PercentVariance[vc$Component == "Person:Criterion"])`), reallocating a fixed 8-rating budget toward more raters reduces rater-linked error faster—though the largest single source remains the three-way residual (`r sprintf("%.1f%%", vc$PercentVariance[vc$Component == "Person:Rater:Criterion,e"])`), which shrinks with total ratings per examinee regardless of split.
 
 ## Equal-workload comparisons and Satterthwaite interval guards
 
@@ -204,6 +267,9 @@ without refitting. The 192 person-by-rater blocks each contain six pairs.
 
 ```{r testlet-verified}
 summary(blocks)$block_design
+```
+
+```{r testlet-verified-check, include = FALSE}
 stopifnot(identical(by_task$rows$InputRow, by_rater$rows$InputRow),
           identical(by_task$rows$InputRow, nested$rows$InputRow),
           nrow(nested$rows) == 34L, by_task$replication_ok, by_rater$replication_ok,
@@ -226,6 +292,9 @@ second <- others[!duplicated(key[others])][1:2]
 sparse <- ratings[sort(c(which(first), second)), ]
 check <- check_mfrm_testlet_design(sparse, testlet = "Rater", facets = facets)
 print(check)
+```
+
+```{r testlet-minimum-check, include = FALSE}
 stopifnot(check$replication_ok, check$stages$AtMinimum,
           check$stages$WithinPairs == 2)
 ```

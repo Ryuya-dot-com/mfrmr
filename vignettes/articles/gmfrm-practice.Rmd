@@ -1,0 +1,258 @@
+---
+title: "GMFRM in Practice: Modeling Rater and Criterion Discrimination"
+description: "When to move from RSM/PCM to the Generalized Many-Facet Rasch Model (GMFRM), how to interpret discrimination slopes, category curves, Fisher information, examinee score shifts, two-family slopes, normal-metric conversion (D = 1.7), and manuscript reporting."
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{GMFRM in Practice: Modeling Rater and Criterion Discrimination}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4.4,
+  dev.args = list(bg = "white")
+)
+```
+
+Standard Many-Facet Rasch Models (`RSM` and `PCM`) assume that every rater and every rubric criterion separates examinee abilities with the same sharpness (common discrimination slope $a = 1$). In operational performance assessments, that assumption can fail: one rater may cluster scores near the middle or react inconsistently to ability differences (low discrimination), while another separates ability levels sharply (high discrimination), or one rubric criterion may carry stronger construct signal than another.
+
+The **Generalized Many-Facet Rasch Model** (`GMFRM`; Uto & Ueno, 2020), selected in `mfrmr` with `model = "GPCM"` (or alias `model = "GMFRM"`), relaxes equal discrimination by estimating positive multiplicative slopes across one or more facets. This guide walks through how to decide whether a `GMFRM` is warranted, how to interpret its outputs, and how to report it cleanly.
+
+> **Recommendation on estimator:** Although `fit_mfrm()` also implements `GMFRM` under `method = "JML"`, **prefer `method = "MML"` for operational `GMFRM` calibrations**. Under `JML`, slope parameters can drift toward numerical boundaries in small or moderate panels; see [Identification and Likelihood Boundaries for GMFRM Discrimination Slopes](gmfrm-slope-boundaries.html) and [Models, Estimators, and Standard Errors](models-and-estimators.html) for the underlying equations.
+
+## 1. Choosing a GMFRM specification
+
+A `GMFRM` call specifies three structural choices: which facet owns the **category steps** (`step_facet`), which facet(s) carry **discrimination slopes** (`slope_facet`), and where the slope enters the linear predictor (`slope_type`).
+
+| Assessment hypothesis | `step_facet` | `slope_facet` | Model family |
+| --- | --- | --- | --- |
+| Raters share a common rubric step ladder, but differ in sharpness | `"Common"` | `"Rater"` | Many-facet `RS-GPCM` |
+| Criteria have distinct step ladders and differ in sharpness | `"Criterion"` | `"Criterion"` | Many-facet `GPCM` |
+| Criteria have distinct step ladders while raters differ in sharpness | `"Criterion"` | `"Rater"` | Many-facet `GPCM` (rater slopes) |
+| Both raters and criteria differ in sharpness | `"Common"` or `"Criterion"` | `c("Rater", "Criterion")` | Two-family `GMFRM` |
+
+By default, `spec = list(slope_type = "full_predictor")` scales the entire linear predictor $\alpha_{nij}(\theta_n - \beta_i - \delta_j - \tau_{jk})$, keeping $\beta_i$, $\delta_j$, and $\tau_{jk}$ on the same logit location scale as $\theta_n$. Set `slope_type = "ability_only"` only when you specifically want $\alpha_{nij}\theta_n - \beta_i - \delta_j - \tau_{jk}$.
+
+## 2. First check: Does variable discrimination actually improve fit?
+
+Before adopting a more complex model, test whether unequal slopes improve fit over a nested `RSM` or `PCM` on the exact same ratings and population specification.
+
+### Case A: An equal-slope panel (`example_core`) — stay with `RSM`
+
+On the bundled `example_core` dataset (`48` examinees $\times$ `4` raters $\times$ `4` criteria), compare free-population `MML` `RSM` against a rater-slope `RS-GPCM` (`step_facet = "Common", slope_facet = "Rater"`):
+
+```{r case-a-equal-slopes}
+library(mfrmr)
+
+core <- load_mfrmr_data("example_core")
+
+core_rsm <- fit_mfrm(
+  core, "Person", c("Rater", "Criterion"), "Score",
+  model = "RSM", method = "MML"
+)
+core_gmfrm <- fit_mfrm(
+  core, "Person", c("Rater", "Criterion"), "Score",
+  model = "GPCM", step_facet = "Common", slope_facet = "Rater",
+  method = "MML"
+)
+
+core_anova <- anova(core_rsm, core_gmfrm)
+core_anova$table[c("Model", "LogLik", "FreeParams", "AIC", "BIC")]
+core_anova$lrt
+tidy(core_gmfrm, "slopes", se_type = "model")[c("term", "estimate", "std.error", "conf.low", "conf.high")]
+```
+
+Adding three free rater-slope parameters yields $\chi^2(3) = `r sprintf("%.2f", core_anova$lrt$ChiSq[1])`$ ($p = `r sprintf("%.3f", core_anova$lrt$pValue[1])`$), and both `AIC` and `BIC` favor the simpler `RSM`. Every rater slope lies close to `1.0` with confidence intervals spanning `1.0`. Here, **retaining `RSM` is the right modeling decision**.
+
+### Case B: A heterogeneous-slope panel — where `GMFRM` makes a difference
+
+Now consider a synthetic 60-examinee panel scored by four raters on four criteria (`1–4` rubric) in which rater discrimination genuinely differs: `R01` discriminates weakly (noisy/flattened scoring), `R02` and `R03` are moderate, and `R04` discriminates sharply.
+
+<details>
+<summary>Generate the heterogeneous-slope rating sheet in R</summary>
+
+```{r case-b-generate}
+set.seed(202612)
+n_p <- 60L
+theta <- rnorm(n_p, mean = 0, sd = 1)
+rater_b <- c(R01 = -0.35, R02 = -0.10, R03 = 0.15, R04 = 0.30)
+rater_a <- c(R01 = 0.45, R02 = 0.95, R03 = 1.25, R04 = 1.85)
+rater_a <- rater_a / exp(mean(log(rater_a)))
+crit_d <- c(Accuracy = 0.30, Content = -0.25, Language = 0.10, Organization = -0.15)
+steps <- c(-0.90, 0.00, 0.90)
+
+panel <- expand.grid(
+  Person = sprintf("P%03d", seq_len(n_p)),
+  Rater = names(rater_b),
+  Criterion = names(crit_d),
+  stringsAsFactors = FALSE
+)
+p_idx <- match(panel$Person, sprintf("P%03d", seq_len(n_p)))
+eta <- theta[p_idx] - rater_b[panel$Rater] - crit_d[panel$Criterion]
+a_vec <- rater_a[panel$Rater]
+cum_steps <- c(0, cumsum(steps))
+logits <- outer(a_vec * eta, 0:3) - outer(a_vec, cum_steps)
+probs <- exp(logits - apply(logits, 1, max))
+probs <- probs / rowSums(probs)
+u <- runif(nrow(panel))
+panel$Score <- 1L + rowSums(u >= t(apply(probs, 1, cumsum))[, 1:3])
+```
+
+</details>
+
+Fit both `RSM` and rater-slope `GMFRM` under the default free-population `MML` identification (`gpcm_mml_identification = "free_population"`, which sets the geometric mean of rater slopes to `1.0` while keeping cohort mean and SD free in logits):
+
+```{r case-b-fit}
+fit_rsm <- fit_mfrm(
+  panel, "Person", c("Rater", "Criterion"), "Score",
+  model = "RSM", method = "MML", rating_min = 1, rating_max = 4
+)
+fit_gmfrm <- fit_mfrm(
+  panel, "Person", c("Rater", "Criterion"), "Score",
+  model = "GPCM", step_facet = "Common", slope_facet = "Rater",
+  method = "MML", rating_min = 1, rating_max = 4
+)
+
+comp <- anova(fit_rsm, fit_gmfrm)
+comp$table[c("Model", "LogLik", "FreeParams", "AIC", "BIC")]
+comp$lrt
+```
+
+Here, freeing rater slopes improves log-likelihood substantially ($\chi^2(3) = `r sprintf("%.2f", comp$lrt$ChiSq[1])`$, $p < 0.001$) and lowers both `AIC` and `BIC`.
+
+## 3. Interpreting slopes, category curves, and Fisher information
+
+Extract the slope table with `tidy(..., "slopes", se_type = "model")` and inspect both the forest plot (`type = "slopes"`) and conditional category curves (`type = "category_curves"`):
+
+```{r slope-interpretation, fig.alt = "Forest plot of four estimated rater discrimination slopes relative to geometric mean 1.0, followed by conditional four-category probability curves comparing low-discrimination rater R01 with high-discrimination rater R04 on Content."}
+slopes <- tidy(fit_gmfrm, "slopes", se_type = "model")[
+  c("term", "estimate", "std.error", "conf.low", "conf.high", "inference_status")
+]
+slopes
+
+plot(fit_gmfrm, type = "slopes", palette = "okabe_ito")
+plot(
+  fit_gmfrm,
+  type = "category_curves",
+  newdata = data.frame(Rater = c("R01", "R04"), Criterion = "Content"),
+  palette = "okabe_ito"
+)
+```
+
+```{r slope-values, include = FALSE}
+s_r01 <- slopes[slopes$term == "R01", ]
+s_r04 <- slopes[slopes$term == "R04", ]
+```
+
+Keep two interpretation rules in mind:
+
+1. **Discrimination is distinct from severity**: A larger slope means steeper category-probability curves and sharper separation between lower- and higher-ability examinees—**not** stricter scoring, and not automatically a "better" rater (an overly extreme slope can also signal rigid or stereotyped scoring). Always read `tidy(fit_gmfrm, "facets")` (severity) alongside `tidy(fit_gmfrm, "slopes")` (discrimination).
+2. **Relative scale**: Under one-family `free_population` identification, slopes have geometric mean `1.0`. Here `R04` (`r sprintf("%.2f", s_r04$estimate)`, 95% CI [`r sprintf("%.2f", s_r04$conf.low)`, `r sprintf("%.2f", s_r04$conf.high)`]) separates examinees nearly four times as sharply as `R01` (`r sprintf("%.2f", s_r01$estimate)`, 95% CI [`r sprintf("%.2f", s_r01$conf.low)`, `r sprintf("%.2f", s_r01$conf.high)`]).
+
+### How slope differences govern measurement precision (`compute_information()`)
+
+In a Rasch model, equally active raters contribute similar Fisher information near the center of the ability scale. In a `GMFRM`, Fisher information scales with the square of discrimination ($a^2$), so high-discrimination raters contribute a far larger share of total precision:
+
+```{r gmfrm-information, fig.alt = "Conditional Fisher information curves across minus 3 to plus 3 logits for the four raters under the fitted GMFRM, showing R04 contributing the largest peak and R01 the flattest curve."}
+info <- compute_information(
+  fit_gmfrm,
+  theta_range = c(-3, 3),
+  theta_points = 61L,
+  by = "Rater"
+)
+info_zero <- subset(
+  info$level_information,
+  Theta == 0,
+  select = c(Level, Information, InformationShare, SEWithout)
+)
+info_zero
+plot(info, type = "level_information", palette = "okabe_ito")
+```
+
+```{r info-values, include = FALSE}
+share_r01 <- 100 * info_zero$InformationShare[info_zero$Level == "R01"]
+share_r04 <- 100 * info_zero$InformationShare[info_zero$Level == "R04"]
+```
+
+Even though every rater scored the exact same number of essays, at $\theta = 0$ rater `R04` supplies `r sprintf("%.1f%%", share_r04)` of total test information whereas `R01` supplies `r sprintf("%.1f%%", share_r01)` (dropping `R04` increases conditional `SEWithout` much more sharply than dropping `R01`).
+
+## 4. Impact on examinee ability scores (`EAP`)
+
+Under `RSM`, every rater's mark carries equal weight in scoring an examinee. Under `GMFRM`, scores from low-discrimination raters are automatically down-weighted relative to scores from high-discrimination raters. Compare examinee `EAP` estimates between `fit_rsm` and `fit_gmfrm`:
+
+```{r person-score-impact}
+eap_cmp <- data.frame(
+  Person = fit_rsm$person$Person,
+  RSM_EAP = fit_rsm$person$Estimate,
+  GMFRM_EAP = fit_gmfrm$person$Estimate
+)
+eap_cmp$Shift <- eap_cmp$GMFRM_EAP - eap_cmp$RSM_EAP
+c(
+  Correlation = cor(eap_cmp$RSM_EAP, eap_cmp$GMFRM_EAP),
+  MaxAbsShift = max(abs(eap_cmp$Shift))
+)
+head(eap_cmp[order(-abs(eap_cmp$Shift)), ], 5)
+```
+
+While the overall correlation remains high (`r sprintf("%.3f", cor(eap_cmp$RSM_EAP, eap_cmp$GMFRM_EAP))`), individual examinee scores shift by up to `r sprintf("%.3f", max(abs(eap_cmp$Shift)))` logits—enough to matter for examinees near a cut score whenever `R01` and `R04` disagree on the same essay.
+
+## 5. Two-family slopes, regularization, and normal-metric conversion (`D = 1.7`)
+
+### Two slope families (`c("Rater", "Criterion")`)
+
+When both raters and criteria may vary in discrimination, pass both facet names to `slope_facet` and name a `slope_reference` family under `gpcm_mml_identification = "fixed_standard_normal"` (so the reference family has geometric mean `1.0` while the non-reference family carries the overall scale level):
+
+```{r two-family-slopes}
+fit_two_fam <- fit_mfrm(
+  panel, "Person", c("Rater", "Criterion"), "Score",
+  model = "GPCM",
+  step_facet = "Common",
+  slope_facet = c("Rater", "Criterion"),
+  method = "MML",
+  spec = list(
+    gpcm_mml_identification = "fixed_standard_normal",
+    slope_reference = "Criterion"
+  )
+)
+fit_two_fam$slopes[, c("Facet", "Level", "Estimate", "ModelSE")]
+summary(fit_two_fam)$readiness[c("ready", "status", "reason_codes")]
+```
+
+Always compare slopes **within** each facet family rather than interpreting the overall level of the non-reference family as a substantive difference between facets.
+
+### Regularizing slopes in small samples (`slope_prior_sd`)
+
+In smaller panels where an unrestricted slope can become poorly determined, you can place a zero-mean normal prior (in logits) on the centered log-slopes via `control = list(slope_prior_sd = 0.5)`. Always report the prior SD when regularization is used, and verify `summary(fit)$readiness` before interpreting intervals.
+
+### Converting to the normal-ogive metric (`D = 1.7`)
+
+`fit_mfrm()` calibrates on the logistic metric ($D = 1$). To compare slope magnitudes directly with normal-metric `GMFRM` publications (such as Uto & Ueno, 2020, which use $D = 1.7$), apply `convert_mfrm_metric()`:
+
+```{r normal-metric}
+fit_d17 <- convert_mfrm_metric(fit_gmfrm, constant = 1.7, preserve = "ability")
+fit_d17$slopes[, c("Facet", "Level", "Estimate", "ModelSE")]
+```
+
+This is an exact reparameterization: log-likelihood, category probabilities, fit statistics, and `FairM` remain unchanged.
+
+## 6. Reporting checklist and example write-up
+
+Whenever you report a `GMFRM` calibration in a manuscript, state five items explicitly:
+
+1. **Step structure** (`step_facet = "Common"` vs facet-specific `PCM` steps)
+2. **Slope-carrying facet(s)** (`slope_facet`) and **slope placement** (`full_predictor` vs `ability_only`)
+3. **Estimation method and scale identification** (`MML`, `free_population` vs `fixed_standard_normal`, and any `slope_prior_sd`)
+4. **Scaling metric** (logistic $D = 1$ or converted $D = 1.7$)
+5. **Model comparison and numerical readiness** (`anova()` AIC/BIC/LRT and `summary(fit)$readiness`)
+
+**Example report.** We compared a common-step Rating Scale Model (`RSM`) against a rater-discrimination Generalized Many-Facet Rasch Model (`RS-GPCM`; `model = "GPCM"`, `step_facet = "Common"`, `slope_facet = "Rater"`, `slope_type = "full_predictor"`) calibrated by marginal maximum likelihood (`MML`) on the logistic metric ($D = 1$) with rater-slope geometric mean constrained to `1.0` and cohort ability mean and SD freely estimated. Both models converged and passed numerical readiness and quadrature checks. Allowing rater discrimination to vary improved fit over `RSM` ($\chi^2(3) = `r sprintf("%.2f", comp$lrt$ChiSq[1])`$, $p < .001$; $\text{AIC} = `r sprintf("%.1f", comp$table$AIC[2])`$ vs $`r sprintf("%.1f", comp$table$AIC[1])`$, $\text{BIC} = `r sprintf("%.1f", comp$table$BIC[2])`$ vs $`r sprintf("%.1f", comp$table$BIC[1])`$). Relative rater discrimination ranged from `r sprintf("%.2f", s_r01$estimate)` (`R01`, 95% CI [`r sprintf("%.2f", s_r01$conf.low)`, `r sprintf("%.2f", s_r01$conf.high)`]) to `r sprintf("%.2f", s_r04$estimate)` (`R04`, 95% CI [`r sprintf("%.2f", s_r04$conf.low)`, `r sprintf("%.2f", s_r04$conf.high)`]).
+
+## Where to go next
+
+- **[Models, Estimators, and Standard Errors](models-and-estimators.html)**: Exact `GMFRM` equations, `full_predictor` vs `ability_only` algebra, and `gpcm_mml_identification` modes.
+- **[Identification and Likelihood Boundaries for GMFRM Discrimination Slopes](gmfrm-slope-boundaries.html)**: Diagnosing zero-slope boundaries and extreme-score nonidentification when slope intervals are withheld.
+- **[Category Probability Surfaces](probability-surfaces.html)** and **[Visualization Gallery](visual-gallery.html)**: Explore how difficulty, step spacing, and discrimination interact interactively.

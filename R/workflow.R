@@ -97,8 +97,8 @@
 #'   from [describe_mfrm_data()]. The report lists levels with assignment gaps.
 #' @return A `tidymfrm` workflow object.
 #' @examples
-#' utils::data("mfrmr_example_core", package = "mfrmr")
-#' wf0 <- mfrm_workflow(mfrmr_example_core, "Person", c("Rater", "Criterion"), "Score")
+#' ratings <- load_mfrmr_data("example_core")
+#' wf0 <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score")
 #' wf0$connectivity$connected
 #' @export
 mfrm_workflow <- function(data,
@@ -841,27 +841,55 @@ step_mfrm_diagnose <- function(wf,
 #' @inheritParams step_mfrm_measure
 #' @inheritParams step_mfrm_gtheory
 #' @inheritParams step_mfrm_diagnose
-#' @details Use `vignette("mfrmr-workflow", package = "mfrmr")` for a
-#'   first analysis and a guide to familiar FACETS outputs. If the G-Study
-#'   design yields unavailable variance components, the workflow warns, retains the
-#'   calibration and rating diagnostics, and stores the reason in
-#'   `summary(wf)$gtheory_reason`. Supply `g_facets` to declare a subset for
-#'   planning. `tidymfrm()` is an alias for `mfrm_analysis()`.
+#' @details
+#' \subsection{Starting point and estimator choice}{
+#' Specify `model = "RSM", method = "JML"` when you want direct numerical
+#' alignment with `FACETS` Tables 4, 6, 7, 13, and 14. Use the function default
+#' `method = "MML"` when you need cohort ability mean and SD estimation,
+#' small-panel stability, `GMFRM` slopes, or `TAM` alignment, or `method = "CML"`
+#' for distribution-free conditional calibration. Run `mfrmr_output_guide()` for
+#' an offline lookup of `FACETS` table terms and read the online Get Started
+#' article (`articles/get-started.html`) or
+#' `vignette("mfrmr-workflow", package = "mfrmr")` for worked walkthroughs.
+#' }
+#' \subsection{Readiness checks, G-study fallback, and alias}{
+#' Inspect `glance(wf)$inference_status` (and `summary(wf)$readiness` when
+#' `"review_required"` appears) before interpreting confidence intervals. If the
+#' G-Study design yields unavailable variance components, the workflow warns,
+#' retains the calibration and rating diagnostics, and stores the reason in
+#' `summary(wf)$gtheory_reason`. Supply `g_facets` to declare a subset for
+#' planning when the full design contains more than four non-person facets. The
+#' connectivity summary uses the category support of the fitted calibration.
+#' `tidymfrm()` is an alias for `mfrm_analysis()`.
+#' }
 #' @return A completed `tidymfrm` object supporting `summary()`, `plot()`,
 #'   `predict()`, `coef()`, `vcov()`, `confint()`, `tidy()`, `glance()`,
 #'   `augment()`, and [render_mfrm_report()].
 #' @examples
-#' utils::data("mfrmr_example_core", package = "mfrmr")
+#' ratings <- load_mfrmr_data("example_core")
+#'
+#' # 1. FACETS-aligned baseline (RSM + JML)
 #' wf <- mfrm_analysis(
-#'   mfrmr_example_core,
+#'   ratings,
 #'   person = "Person",
 #'   facets = c("Rater", "Criterion"),
 #'   score = "Score",
-#'   method = "MML",
+#'   model = "RSM",
+#'   method = "JML",
 #'   cut_scores = c(2.5, 3.0)
 #' )
-#' summary(wf)$rater_diagnostics
+#' glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status")]
+#' tidy(wf, "raters")[c("term", "estimate", "std.error", "fair_m", "infit_mnsq", "flag")]
 #' predict(wf, newdata = data.frame(theta = 0, Rater = "R01", Criterion = "Content"))
+#'
+#' # 2. Default MML workflow with cohort distribution and Wright map
+#' wf_mml <- mfrm_analysis(
+#'   ratings,
+#'   person = "Person",
+#'   facets = c("Rater", "Criterion"),
+#'   score = "Score"
+#' )
+#' plot(wf_mml, type = "wright")
 #' @export
 mfrm_analysis <- function(data,
                      person,

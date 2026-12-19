@@ -62,6 +62,7 @@ An S3 diagnostic bundle of class \code{"mfrm_diagnostics"} containing \code{reli
 \code{\link{fit_mfrm}}, \code{\link{compute_person_fit_indices}}, \code{\link{fair_average_table}}, \code{\link{plot.mfrm_fit}}, \code{\link{export_facets_tables}}
 }
 \details{
+\subsection{Plug-in vs posterior fit statistics and screening}{
 Each rating contributes a squared residual to the rater's mean squares.
 Plug-in fit evaluates the expected score and response variance at the primary
 person estimate. For posterior Infit, the numerator sums posterior expected
@@ -89,7 +90,7 @@ An unready calibration withholds both classifications and records the reason.
 For older diagnostic objects without a recorded basis, the summary and range
 plot use plug-in values. Specify \code{fit_method} to override this choice.
 
-\strong{Separate fit decisions.} In the same row, \code{InfitZSTDStatus}
+In the same row, \code{InfitZSTDStatus}
 and \code{OutfitZSTDStatus} compare each ZSTD with the negative and positive
 limits. Exact endpoints are within range. These checks leave \code{Flagged}
 and \code{flagged_elements} based on the two mean squares alone.
@@ -107,8 +108,10 @@ In the latter table, \code{Flagged} refers only to that statistic.
 The printed screen marks values outside the limits with an asterisk and
 withheld decisions with a question mark. It shows extra digits near a
 limit to make the original decision visible.
+}
 
-\strong{Comparing a report.} Supply unique \code{Facet} and \code{Level}
+\subsection{Comparing against external FACETS reports}{
+Supply unique \code{Facet} and \code{Level}
 pairs and numeric \code{InfitMnSq}, \code{OutfitMnSq}, \code{InfitZSTD}
 and \code{OutfitZSTD} columns. For FACETS score files these correspond to
 InfitMS, OutfitMS, InfitZ and OutfitZ. Keep leading zeros in IDs.
@@ -128,7 +131,9 @@ estimation, person scoring, stopping rules and the Wilson-Hilferty correction
 (\code{whexact}). Select \code{fit_method = "plugin"} for point-based
 comparisons. Agreement after rounding cannot establish the cause of a
 discrepancy.
+}
 
+\subsection{Rating patterns, compression, and paired residual correlations}{
 Supply \code{rater_facet} and \code{criterion_facet} by name to \code{summary()}
 for the observed score frequencies and equal-score counts in
 \code{$rating_patterns}. Both use the integer categories assigned during
@@ -167,7 +172,7 @@ where defined. Negative correlations can suggest compression and positive
 correlations can suggest more spread, but estimated abilities, assignment,
 rubric limits and model fit also affect them. There is no automatic cutoff.
 
-\strong{Paired residual correlations.} For each pair of criteria,
+For each pair of criteria,
 \code{rating_patterns$residual_pairs} compares Pearson residuals at the
 primary person estimates. Within a performance, keep only raters who
 scored both criteria. At least two such raters are needed. An extra
@@ -202,7 +207,9 @@ gap, using the same counting and upper-tail rules described below.
 The gap can be available even if the rater PCA fails. The summary
 reuses saved results for the original grouping. Changing the grouping
 in the summary returns descriptive results for the new grouping.
+}
 
+\subsection{Residual PCA and simulated reference eigenvalues}{
 The CSV-ready table carries the actual classifications. Decimal CSV readers
 can round values next to an endpoint. For numerical reanalysis, save the
 object with \code{saveRDS()}, or add exact hexadecimal columns to the CSV
@@ -232,7 +239,6 @@ For each retained component with a positive, numerically resolved eigenvalue,
 Each column sums to 100. Inspect \code{pca$loadings} for direction.
 The sign of a component is arbitrary.
 
-\strong{Reference for the first residual eigenvalue.}
 For a ready additive MML RSM or PCM without empirical Bayes adjustment,
 each replication draws new person abilities from the fitted population,
 simulates ratings on the retained rows with \ifelse{latex}{\code{stats::simulate}}{\code{\link[stats]{simulate}}},
@@ -260,7 +266,9 @@ diagnostics available. Unsupported models have zero attempts.
 These exploratory comparisons are conditional on successful refits and
 have no multiplicity adjustment. A large value can reflect local dependence,
 rubric differences or other model misfit. It cannot establish dimensionality.
+}
 
+\subsection{Separation and reliability definitions}{
 In the reliability table, \code{NTotal} counts all levels, including fixed levels
 and persons with infinite estimates. \code{NModel} and \code{NReal} count
 free levels with a finite estimate and a finite positive model or real SE,
@@ -281,6 +289,7 @@ For WLE/JML person scores and facet estimates, true-score variance is estimated
 as \eqn{\max(0,v-s)} and reliability as \eqn{\max(0,v-s)/v}.
 \code{ReliabilityBasis} identifies which construction is used. Undefined
 quantities remain \code{NA}.
+}
 }
 \examples{
 ratings <- load_mfrmr_data("example_operational")

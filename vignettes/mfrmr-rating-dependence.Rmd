@@ -70,6 +70,9 @@ cut <- c(pass = 0)
 work <- unique(sheet[c("Person", "Essay", "Rater")])
 judges <- rowSums(table(work$Essay, work$Rater) > 0)
 table(judges)
+```
+
+```{r design-check, include = FALSE}
 stopifnot(nrow(sheet) == 360, sum(judges == 2) == 30, sum(judges == 1) == 30,
           !anyDuplicated(sheet[c("Person", "Essay", "Rater", "Criterion")]))
 ```

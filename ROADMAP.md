@@ -8,22 +8,22 @@ Differential facet functioning (DFF) asks whether the same rater scores one grou
 strictly than another. A contrast between two raters answers a different
 question.
 
-In 0.4.3, [direct screening](man/analyze_dff.Rd) requires ten ratings
-per group by default. The [workflow](man/step_mfrm_diagnose.Rd) uses two.
+In 0.4.3, [direct screening](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.html) requires ten ratings
+per group by default. The [workflow](https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_diagnose.html) uses two.
 Two people scored on four criteria contribute eight ratings. That rater
 can therefore enter one analysis and be excluded from the other. Changing
 the set of tests can change the Holm-adjusted p-values for other raters.
 
-The [worked example](vignettes/mfrmr-workflow.Rmd#which-raters-entered-the-group-comparison)
+The [worked example](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-workflow.html#which-raters-entered-the-group-comparison)
 uses `dff_min_obs` to match the thresholds. It shows which raters enter
 the adjustment, how to report the contrast and its uncertainty, and why
 a test can be unavailable even after both groups meet the threshold.
 
 ### How can I check every rater in a large panel?
 
-**Available in the development build.** For a two-group [DFF analysis](man/analyze_dff.Rd),
+**Available in the development build.** For a two-group [DFF analysis](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.html),
 use `summary(dff)$support` to review all raters, including those who did
-not meet the rating minimum. The [support plot](man/plot.mfrm_fit.Rd)
+not meet the rating minimum. The [support plot](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.html)
 shows the first 25 levels in saved order by default. The contrast plot
 ranks up to 25 eligible levels by absolute contrast. These views can show
 different raters. To inspect a subset, pass rater labels to `level`.
@@ -37,34 +37,34 @@ plot(dff, type = "support", top_n = length(raters))
 both groups together for every rater. Return advances to the next page
 on an interactive graphics device. Scripts and PDF devices run without
 prompts. Set `page = 2` to retrieve the second page on its own.
-The [workflow](man/plot.tidymfrm.Rd) supports the same options.
+The [workflow](https://ryuya-dot-com.github.io/mfrmr/reference/plot.tidymfrm.html) supports the same options.
 Pages share a viridis scale for counts. Contrast plots preserve the
 original adjustment family, and precision plots repeat variance
 components alongside successive sets of locations.
 
 ### Which parts of the assessment will change?
 
-The development version of [G-study planning](man/mfrm_g_study.Rd)
+The development version of [G-study planning](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.html)
 allows a fixed rubric or a common set of tasks while sampling new
 raters. It requires complete crossed data and at least one random facet.
-The [D-study](man/mfrm_d_study.Rd) retains fixed levels and counts
+The [D-study](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_d_study.html) retains fixed levels and counts
 their contribution to workload. This choice concerns observed scores.
 Estimating crossed random rater effects in the response model requires
 separate validation, including predictions for raters held out of calibration.
 
-[Facet precision plots](man/plot.tidymfrm.Rd) show the G-study components
+[Facet precision plots](https://ryuya-dot-com.github.io/mfrmr/reference/plot.tidymfrm.html) show the G-study components
 alongside individual facet locations. The corresponding
-[testlet plot](man/plot.mfrm_fit.Rd) distinguishes nested block variance
+[testlet plot](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.html) distinguishes nested block variance
 from between-person variance on the latent scale.
-[Check replication](man/check_mfrm_testlet_design.Rd) before interpreting
+[Check replication](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_testlet_design.html) before interpreting
 the hierarchy. A rater block can span several tasks within a person.
 Nesting the rater under the task changes which ratings share an effect.
 
 ### How sensitive are the conclusions to shared impressions?
 
-A worked example pairs [residual diagnostics](man/diagnose_mfrm.Rd)
+A worked example pairs [residual diagnostics](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.html)
 on multiply scored performances with a [comparison of ordinary and
-testlet models](man/compare_mfrm.Rd). It shows changes in rater
+testlet models](https://ryuya-dot-com.github.io/mfrmr/reference/compare_mfrm.html). It shows changes in rater
 contrasts and individual decisions separately. Correlated residuals
 alone cannot identify the psychological cause.
 
@@ -86,7 +86,7 @@ and still have no identifiable difference. The same data can support
 comparisons within each panel. Run `example(mfrm_contrasts)` for a
 worked example.
 
-Inspect [observed assignments](man/check_mfrm_connectivity.Rd) before fitting
+Inspect [observed assignments](https://ryuya-dot-com.github.io/mfrmr/reference/check_mfrm_connectivity.html) before fitting
 a model. Compare shared persons with shared scripts or recordings. Check
 which criteria the raters share.
 
@@ -96,7 +96,7 @@ fixed facet levels and group means. Fixing one criterion per panel can
 resolve a rank deficit that remains when both fixed criteria belong to
 the same panel. The observed assignments stay the same.
 
-After fitting, inspect [signed contrasts](man/mfrm_contrasts.Rd). In eligible
+After fitting, inspect [signed contrasts](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.html). In eligible
 ordinary JML fits, `NonuniqueValue` shows one solution when different
 values give the same predictions. The printed warning explains why its
 sign and size cannot be interpreted. Only `print(x, details = TRUE)`
@@ -124,9 +124,9 @@ includes a tolerance limit. A fixed difference is labelled separately.
 ## Version 0.4.2
 
 Review missing scores and unfilled assignments by facet level with
-[the data summary](man/describe_mfrm_data.Rd). Inspect score spread and
+[the data summary](https://ryuya-dot-com.github.io/mfrmr/reference/describe_mfrm_data.html). Inspect score spread and
 residual patterns within each rater and criterion in
-[the diagnostic summary](man/diagnose_mfrm.Rd). These checks describe the
+[the diagnostic summary](https://ryuya-dot-com.github.io/mfrmr/reference/diagnose_mfrm.html). These checks describe the
 available data. They cannot identify why ratings are missing or how many
 distinct abilities the rubric measures.
 
@@ -135,9 +135,9 @@ with simulated refits on the retained rows using `diagnose_mfrm()`.
 Compare same-rater and different-rater residual correlations on the same
 performances with the same refits. Review the contributions and shared ratings before interpreting
 a contrast. For a shared impression across criteria, use
-[the model comparison](man/compare_mfrm.Rd) to examine how accounting
+[the model comparison](https://ryuya-dot-com.github.io/mfrmr/reference/compare_mfrm.html) to examine how accounting
 for this dependence changes person scores and rater contrasts on the
-same performances. Use [paired classification probabilities](man/classification_table.Rd)
+same performances. Use [paired classification probabilities](https://ryuya-dot-com.github.io/mfrmr/reference/classification_table.html)
 to estimate the benefits and risks of assigning an additional judge
 at a given initial score under conditional independence.
 
@@ -150,8 +150,8 @@ For an ordinary JML rating scale or partial credit model, `mfrm_contrasts()`
 reports a specified difference between raters or panels, its standard error
 and the performances the raters scored in common. When the ratings leave
 the difference unidentified or allow it to grow indefinitely, the result
-includes the reason for withholding it. [Release notes](NEWS.md) ·
-[Facet contrasts](man/mfrm_contrasts.Rd)
+includes the reason for withholding it. [Release notes](https://ryuya-dot-com.github.io/mfrmr/news/index.html) ·
+[Facet contrasts](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.html)
 
 For planning with calibrated panels, `mfrm_plan_comparison()` places
 observed-score D-Study coefficients (`G`, `Phi`, and `SEM`) beside latent-scale
@@ -161,8 +161,8 @@ model-based responses on supplied designs. For operational scoring across waves,
 `mfrm_calibration_bundle()` and `score_mfrm_bundle()` freeze a versioned
 calibration and record input and output fingerprints in reports.
 `mfrmr_output_guide()` and `export_facets_tables()` map and export FACETS
-Tables 7, 13, and 14. [Plan comparison](man/mfrm_plan_comparison.Rd) ·
-[Fixed-calibration scoring](man/mfrm_calibration_bundle.Rd)
+Tables 7, 13, and 14. [Plan comparison](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_plan_comparison.html) ·
+[Fixed-calibration scoring](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.html)
 
 When several criterion marks share an essay, rating occasion, or nested
 performance hierarchy, `fit_mfrm_testlet()` and `mfrm_testlet_batch_fit()`
@@ -180,9 +180,9 @@ essay, the data cannot separate stable ability from the effect of that essay.
 An additive model can still adjust scores for the observed fixed facets.
 The simulation compares both models on the same ratings for coverage of new
 examinees' scores, estimation of rater severity and prediction of a further
-judge or task. [Hierarchical testlet calibration](man/fit_mfrm_testlet.Rd) ·
-[Hierarchical RSM and PCM study](inst/validation/testlet-rsm/hierarchical/README.md) ·
-[Essay prediction study](inst/validation/testlet-rsm/essay-study/README.md)
+judge or task. [Hierarchical testlet calibration](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.html) ·
+[Hierarchical RSM and PCM study](https://github.com/Ryuya-dot-com/mfrmr/blob/main/inst/validation/testlet-rsm/hierarchical/README.md) ·
+[Essay prediction study](https://github.com/Ryuya-dot-com/mfrmr/blob/main/inst/validation/testlet-rsm/essay-study/README.md)
 
 ## Version 0.4.0
 
@@ -196,9 +196,9 @@ Version 0.4.0 changes some default calibrations, so the same script can give dif
 - In GMFRM, anchors, the person distribution or slope constraints identify the scale. Linking carries the baseline slope and rubric settings to the next wave. A convergence or readiness flag describes the fitted solution. Different starting slopes can lead to distinct local maxima on the same ratings.
 - Model comparisons check that likelihoods are comparable. For MML, BIC counts independent people. Batch fits and reports trace the ratings used back to input rows.
 
-The release notes explain which analyses to refit and how to recover the earlier population and centering assumptions. The six-slope-family MML example in the calibration help uses a linked design with two levels per facet and five categories. [Release notes](NEWS.md) · [Calibration help](man/fit_mfrm.Rd)
+The release notes explain which analyses to refit and how to recover the earlier population and centering assumptions. The calibration help explains how to assign slope families to selected facets and how to interpret their scale. [Release notes](https://ryuya-dot-com.github.io/mfrmr/news/index.html) · [Calibration help](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.html)
 
-In 0.4.0, `fit_mfrm()` also accepts a named facet formula. For example, `~ Rater + Task + Rater:Group` estimates rater-specific group differences with the overall group effect fixed at zero. [Worked guide](vignettes/mfrmr-workflow.Rmd)
+In 0.4.0, `fit_mfrm()` also accepts a named facet formula. For example, `~ Rater + Task + Rater:Group` estimates rater-specific group differences with the overall group effect fixed at zero. [Worked guide](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-workflow.html)
 
 **Interpreting rater differences.** When one rater scores several criteria
 on the same performance, even person-clustered intervals can be too narrow.

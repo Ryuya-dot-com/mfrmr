@@ -14,11 +14,13 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6.5, fig.heig
 
 ## End-to-end workflow and reference-plan reporting
 
-`mfrmr` provides C++ likelihood estimation (`MML`, `CML`, `JML`, and `JML_jeffreys`), examinee scoring (`EAP` and Warm's `WLE`), element fit diagnostics, `RajuSA-Welch` local and pairwise bias / differential facet functioning (`DFF`), color-vision-safe `ggplot2` visualizations, observed-score generalizability analysis, and reproducible Markdown, HTML, Word, and Excel reports. Run `mfrm_analysis()` for a complete pipeline or chain `mfrm_workflow()` with `step_mfrm_*()` to inspect each stage separately.
+> **New to `mfrmr`?** Start with [Get Started](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.html) for a step-by-step `FACETS`-aligned `RSM` + `JML` introduction. This guide covers broader operational workflows—missing-roster audits, cohort population models, confounded panel contrasts, two-group DFF reporting, fixed scoring bundles, random-testlet sensitivity, and item-only IRT—using the package's `MML` and `CML` estimators.
+
+`mfrmr` provides C++ likelihood estimation (`MML`, `CML`, `JML`, and `JML_jeffreys`), examinee scoring (`EAP` and Warm's `WLE`), element fit diagnostics, `RajuSA-Welch` local and pairwise bias / differential facet functioning (`DFF`), color-vision-safe `ggplot2` visualizations, observed-score generalizability analysis, and reproducible reports. Use `render_mfrm_report()` for Markdown, HTML, or Word and `export_facets_tables()` for Excel worksheets. Run `mfrm_analysis()` for a complete pipeline or chain `mfrm_workflow()` with `step_mfrm_*()` to inspect each stage separately.
 
 Each row of the bundled `example_core` dataset records one rater's score for one examinee on one analytic criterion (`1–4`). Inspect `glance()` for connectivity and inference readiness before interpreting intervals. The Wright map places examinee ability, rater severity, and criterion difficulty on one logit scale, and `render_mfrm_report()` compiles model fit, agreement, separation, `G-Study` / `D-Study` projections, and readiness warnings—explicitly withholding quantities that the fitted model or rating design cannot identify.
 
-```{r}
+```{r workflow-wright, fig.alt = "Wright map showing the distribution of 48 examinees alongside the four raters, four criteria, and category steps on a common logit scale."}
 library(mfrmr)
 ratings <- load_mfrmr_data("example_core")
 wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score")
@@ -189,6 +191,9 @@ tests for the whole comparison. For the workflow use `dff_repeated = "withhold"`
 guarded <- analyze_dff(cal, "Rater", "Group", sheet, focal = "B",
                        repeated = "withhold")
 summary(guarded)$screening
+```
+
+```{r dff-guarded-check, include = FALSE}
 stopifnot(all(is.na(guarded$table$pAdj)))
 ```
 
@@ -210,6 +215,10 @@ The numbers and colour scale on a page stay the same either way.
 
 ```{r dff-pages}
 pages <- plot(direct, type = "support", per_page = 2)
+length(pages)
+```
+
+```{r dff-pages-check, include = FALSE}
 stopifnot(length(pages) == 2L,
           identical(pages[[2]]$data,
                     plot(direct, type = "support", per_page = 2, page = 2)$data))
@@ -230,12 +239,15 @@ below checks the entire test table, including standard errors and p-values.
 ```{r}
 matched <- step_mfrm_diagnose(start, dff_group = "Group", dff_focal = "B",
                               dff_min_obs = 10L)
-stopifnot(isTRUE(all.equal(as.data.frame(matched$diagnostics$dff),
-                           direct$table)))
-stopifnot(identical(summary(matched)$dff_support, summary(direct)$support))
 summary(matched)$dff_screening
 direct$table[c("Level", "Contrast", "SE", "pValue", "pAdj")]
 r3 <- subset(direct$table, Level == "R03")
+```
+
+```{r dff-matched-check, include = FALSE}
+stopifnot(isTRUE(all.equal(as.data.frame(matched$diagnostics$dff),
+                           direct$table)))
+stopifnot(identical(summary(matched)$dff_support, summary(direct)$support))
 ```
 
 **Example report.** We compared rater severity for group B relative to
@@ -344,7 +356,7 @@ subset(patterns$by_criterion, Criterion == "Content")
 
 To evaluate whether the first residual eigenvalue exceeds what a single-ability additive model generates under the exact same incomplete assignment, supply `pca_reps` to `diagnose_mfrm()` (available for additive `MML` `RSM` and `PCM`):
 
-```{r}
+```{r residual-loadings, fig.alt = "The first residual contrast separates Organization from Content and Language. Content has a larger absolute loading than Language."}
 pc <- diagnose_mfrm(field_fit, pca_reps = 99L, pca_seed = 11L,
                     rater_facet = "Rater", criterion_facet = "Criterion")
 ref <- summary(pc)$pca_reference
@@ -449,12 +461,15 @@ predict(gpcm, data.frame(theta = 0, Item = "I1"), type = "probs")
 
 `compute_information()` evaluates total test information, per-item information share, and conditional `SE` when omitting each item (`SEWithout`) across $\theta$:
 
-```{r item-precision, fig.height = 4.8}
+```{r item-precision, fig.height = 4.8, fig.alt = "Item information curves show where each binary item provides the most precision along the ability scale."}
 precision <- compute_information(two_pl, c(-3, 3), 61L, by = "Item")
 subset(precision$test_information, Theta == 0)
 subset(precision$level_information, Theta == 0,
        select = c(Level, Information, InformationShare, SEWithout))
 plot(precision, type = "level_information")
+```
+
+```{r item-curves, fig.height = 4.8, fig.alt = "Category probabilities for the binary items vary with ability. The threshold and steepness differ across items."}
 plot(precision, type = "ccc")
 ```
 

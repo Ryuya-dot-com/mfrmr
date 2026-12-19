@@ -53,7 +53,8 @@ Henderson's composite table additionally includes interval status.
 
 }
 \details{
-\strong{Fixed facets.} Supply a complete crossed table with one row per
+\subsection{Fixed and random facets}{
+Supply a complete crossed table with one row per
 person and combination of all observed facet levels. Missing identifiers,
 missing scores, repeated cells and nesting are unsupported with fixed
 facets, even with \code{missing = "omit"}. At least one random facet must
@@ -78,8 +79,9 @@ varies only the random counts and reports the number of original rows
 per person, including all fixed levels. Refit from the original rows to
 change the roles or level weights. These choices concern observed scores
 and do not change the Rasch calibration or set anchors.
+}
 
-
+\subsection{Henderson Method 1 (urGENOVA) estimation}{
 Henderson Method 1 solves the expected mean-product equations for the declared
 crossed or nested random-effects design. A rank-deficient coefficient matrix is
 rejected: the data cannot distinguish the requested variance components.
@@ -102,7 +104,9 @@ candidate designs with one rating per planned cell
 results refreshes these observed multipliers from stored \code{data}, or
 marks observed \code{G}/\code{Phi} and their intervals unavailable if \code{data}
 was removed.
+}
 
+\subsection{Sampling covariance and confidence intervals}{
 The \code{urgenova} sampling covariance uses the Gaussian quadratic-form identity
 \eqn{\operatorname{Cov}(y'Ay,y'By)=2\operatorname{tr}(AVBV)} with the actual
 assignment pattern, including imbalance and replication. The working covariance
@@ -123,6 +127,7 @@ unavailability. \code{tidy(gt)} and workflow reports carry these statuses and
 95\% component intervals. MLS intervals for the balanced ANOVA representation
 use different mean-product information and are not substituted for this
 unbalanced Henderson approximation.
+}
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")

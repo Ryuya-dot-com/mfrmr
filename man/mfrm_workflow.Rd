@@ -57,7 +57,7 @@ C++ graph connectivity and category-support audit via
 or run everything in one call with \code{\link[=tidymfrm]{mfrm_analysis()}}.
 }
 \examples{
-utils::data("mfrmr_example_core", package = "mfrmr")
-wf0 <- mfrm_workflow(mfrmr_example_core, "Person", c("Rater", "Criterion"), "Score")
+ratings <- load_mfrmr_data("example_core")
+wf0 <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score")
 wf0$connectivity$connected
 }

@@ -63,10 +63,25 @@ local({
       "effects; these do not guarantee exact coverage or simultaneous coverage across scores."))
 
   descriptions <- list(
-    analyze_dff = paste(
-      "Group B minus Group A contrasts and intervals for four criteria.",
-      "Accuracy has a positive flagged contrast and Language a negative",
-      "flagged contrast. Content and Organization are unflagged."),
+    mfrm_analysis = wright,
+    analyze_dff = list(
+      `1` = paste(
+        "Group B minus Group A contrasts and intervals for four criteria.",
+        "Accuracy has a positive flagged contrast and Language a negative",
+        "flagged contrast. Content and Organization are unflagged."),
+      `3` = c(
+        paste(
+          "Group B minus Group A contrasts and intervals for four criteria.",
+          "Accuracy has a positive flagged contrast and Language a negative",
+          "flagged contrast. Content and Organization are unflagged."),
+        paste(
+          "Support counts and score-category frequencies by criterion and group",
+          "A and B using the viridis palette, showing distinct examinees,",
+          "shared examinees, and observed score distributions across all four criteria."),
+        paste(
+          "First page of the paginated two-group DFF support display keeping",
+          "groups A and B together for two criteria on the shared viridis scale."))
+    ),
     check_mfrm_connectivity = c(
       paste("Criterion-by-rater assignment links for four criteria and two raters",
         "who score all eight anchored persons on disjoint criterion pairs.",
@@ -164,7 +179,15 @@ local({
       paste("Wright map with a leftward histogram of 48 person abilities alongside rater and criterion locations.",
         "Category crossings mark equal probabilities for adjacent ratings by R04 on Content.",
         "The Fair average scale on the right shows expected ratings with facets at their calibration means.")),
-    plot.tidymfrm = paste("First writing assessment session.", wright),
+    plot.tidymfrm = list(
+      `1` = paste("First writing assessment session.", wright),
+      `2` = c(
+        paste(
+          "Observed-score G-study variance components for a fixed-criterion,",
+          "random-rater design alongside calibrated rater severity locations",
+          "and 95 percent intervals on separate axes."),
+        paste("First writing assessment session.", wright))
+    ),
     score_mfrm_random_rater = paste(
       "Conditional EAP estimates and equal-tail intervals for Persons P001",
       "and P002 under the shared-rater model. The full source roster informs",

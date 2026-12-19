@@ -37,19 +37,39 @@ navbar:
     guides:
       text: "Guides"
       menu:
-        - text: "Foundations and core workflows"
+        - text: "Foundations & core workflows"
+        - text: "R User's Companion: Pipelines & S3 Methods"
+          href: articles/r-companion.html
+        - text: "Choosing an Estimator: JML, MML, and CML"
+          href: articles/choosing-an-estimator.html
+        - text: "Fair Average Scores & FACETS Table 7"
+          href: articles/fair-average-guide.html
+        - text: "Rater Diagnostics, FACETS Alignment, and Subscores"
+          href: articles/mfrmr-assessment.html
         - text: "Models, Estimators, and Standard Errors"
           href: articles/models-and-estimators.html
-        - text: "Applied Workflows: Contrasts, Testlets, and Bundles"
+        - text: "-------"
+        - text: "Applied operations & planning"
+        - text: "Cut-Score Accuracy & Second Scoring"
+          href: articles/cut-scores-and-rescoring.html
+        - text: "Two-Occasion Change & Rater Training"
+          href: articles/two-occasion-change.html
+        - text: "Anchoring, Wave Linking, and Rater Drift"
+          href: articles/anchoring-and-drift.html
+        - text: "GMFRM in Practice: Rater & Criterion Discrimination"
+          href: articles/gmfrm-practice.html
+        - text: "Applied Workflows: Contrasts, DFF, Testlets, and Bundles"
           href: articles/mfrmr-workflow.html
         - text: "When Ratings on the Same Essay Move Together"
           href: articles/mfrmr-rating-dependence.html
-        - text: "Rater Diagnostics, FACETS Alignment, and Subscores"
-          href: articles/mfrmr-assessment.html
         - text: "Generalizability and Decision Studies"
           href: articles/mfrmr-gtheory.html
         - text: "-------"
-        - text: "Model properties and applications"
+        - text: "Advanced simulation, troubleshooting & theory"
+        - text: "Troubleshooting Readiness & Withheld Inference"
+          href: articles/troubleshooting-readiness.html
+        - text: "Simulation Studies & Fast C++ Batch Estimation"
+          href: articles/simulation-and-batch.html
         - text: "GMFRM Slope Identification and Boundaries"
           href: articles/gmfrm-slope-boundaries.html
         - text: "Category Probability Surfaces"
@@ -61,24 +81,37 @@ navbar:
       href: articles/visual-gallery.html
 
 articles:
-  - title: "Introduction and foundations"
+  - title: "Foundations and core workflows"
+    desc: "Begin with a FACETS-aligned RSM + JML analysis, integrate mfrmr into R pipelines, compare JML/MML/CML visually, reconcile FACETS Table 7, and review exact model equations."
     contents:
       - articles/get-started
+      - articles/r-companion
+      - articles/choosing-an-estimator
+      - articles/fair-average-guide
+      - articles/mfrmr-assessment
       - articles/models-and-estimators
-  - title: "Applied workflows and planning"
+  - title: "Applied operations and planning"
+    desc: "Cut-score rescoring plans, two-occasion rater training studies, anchoring and drift, variable discrimination (GMFRM), group DFF, rating dependence, and G/D-study planning."
     contents:
+      - articles/cut-scores-and-rescoring
+      - articles/two-occasion-change
+      - articles/anchoring-and-drift
+      - articles/gmfrm-practice
       - mfrmr-workflow
       - mfrmr-rating-dependence
-      - articles/mfrmr-assessment
       - mfrmr-gtheory
-  - title: "Visualization gallery"
+  - title: "Advanced simulation, troubleshooting, and theory"
+    desc: "Readiness reason-code dictionary, C++ Monte Carlo and batch estimation, GMFRM slope boundaries, probability surfaces, and pre-modeling agreement."
     contents:
-      - articles/visual-gallery
-  - title: "Model properties and applications"
-    contents:
+      - articles/troubleshooting-readiness
+      - articles/simulation-and-batch
       - articles/gmfrm-slope-boundaries
       - articles/probability-surfaces
       - articles/application-double-scoring
+  - title: "Visualization gallery"
+    desc: "Color-vision-safe ggplot2 diagnostics, FACETS-style Wright maps, and interactive category probability curves."
+    contents:
+      - articles/visual-gallery
 
 redirects:
   - [reference/mfrm_report.html, reference/render_mfrm_report.html]
@@ -150,6 +183,7 @@ redirects:
 
 reference:
   - title: "Start an assessment and report results"
+    desc: "Begin here for one-stop calibration, FACETS term lookup, tidy extractors, plots, and publication reports."
     contents:
       - mfrm_analysis
       - mfrm_workflow
@@ -168,6 +202,7 @@ reference:
       - tidymfrm-s3-methods
 
   - title: "Calibration and model comparison"
+    desc: "Direct model fitting for RSM, PCM, GMFRM, Markov drift, and hierarchical random testlets, plus signed contrasts and model comparisons."
     contents:
       - fit_mfrm
       - fit_mfrm_drift
@@ -182,6 +217,7 @@ reference:
       - mfrmr-s3-methods
 
   - title: "Rating design and linking"
+    desc: "Load bundled datasets, audit missing rosters, verify connectivity and testlet replication, and link sessions with anchors."
     contents:
       - load_mfrmr_data
       - describe_mfrm_data
@@ -193,6 +229,7 @@ reference:
       - detect_anchor_drift
 
   - title: "Diagnostics, scores, and decisions"
+    desc: "Inspect element and person fit, Fair Average scores, cut-score accuracy, FACETS local/pairwise bias, and group DFF."
     contents:
       - diagnose_mfrm
       - compute_person_fit_indices
@@ -204,6 +241,7 @@ reference:
       - interrater_agreement
 
   - title: "Generalizability, dependability, and information"
+    desc: "Decompose observed score variance (G-study), project G and Phi across rating plans (D-study), and evaluate conditional Fisher information."
     contents:
       - mfrm_g_study
       - mfrm_d_study
@@ -211,6 +249,7 @@ reference:
       - mfrm_plan_comparison
 
   - title: "Example data and package information"
+    desc: "Bundled operational, bias, agreement, and generalizability rating datasets."
     contents:
       - ej2021_data
       - mfrmr_agreement_data

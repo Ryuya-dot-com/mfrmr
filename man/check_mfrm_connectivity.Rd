@@ -266,7 +266,7 @@ conn$rater_linkage
 # Both raters score every person, each on a separate pair of criteria.
 z <- expand.grid(Person = 1:8, Criterion = 1:4)
 z$Rater <- ifelse(z$Criterion <= 2, "A", "B")
-z$Score <- (z$Person + z$Criterion) %% 3
+z$Score <- (z$Person + z$Criterion) \%\% 3
 known <- data.frame(Facet = "Person", Level = as.character(1:8),
                     Anchor = seq(-0.7, 0.7, length.out = 8))
 check <- check_mfrm_connectivity(z, "Person", c("Rater", "Criterion"),

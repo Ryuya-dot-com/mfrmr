@@ -33,6 +33,7 @@
 #'   several responses share the same fitted identifiers. Intervals are
 #'   marginal and condition on fixed anchor and step values.
 #' @details
+#' \subsection{Reading decisions and tolerance bands}{
 #' The Note column explains withheld or flagged intervals. A weak GMFRM scale
 #' alone leaves the structural Wald interval visible for review in unpenalized
 #' JML. Only intervals with provided status can support tolerance decisions.
@@ -57,7 +58,9 @@
 #' and `vcov()` for their joint covariance. `confint()` returns two-sided Wald
 #' limits at the stored confidence level or a supplied level. Withheld and flagged intervals
 #' carry named `reason_code` values.
+#' }
 #'
+#' \subsection{Leave-one-out influence checks}{
 #' Deletion checks refit additive RSM or PCM calibrations with ordinary
 #' JML, CML or MML. The original category limits, level definitions and
 #' constraints for remaining elements are retained. A shared person can
@@ -76,7 +79,9 @@
 #' of direction and is missing unless both intervals are usable. An empty
 #' table means no eligible unit. A changed decision warrants inspection of
 #' the ratings and design. It does not justify automatic deletion.
+#' }
 #'
+#' \subsection{Identification audits under ordinary JML and full CML}{
 #' For ordinary unpenalized RSM/PCM JML the audit uses the fitted category
 #' ranges, free facet and step directions, and one free intercept per
 #' unanchored non-extreme person. A fixed ability has zero displacement,
@@ -119,7 +124,9 @@
 #' even with exact benchmarks. Check coverage for the intended assignment
 #' and number of ratings per person. If benchmark values were estimated,
 #' these intervals also omit uncertainty from the external calibration.
+#' }
 #'
+#' \subsection{Overlap counts}{
 #' `SharedPersons` counts persons scored by at least one level on each side
 #' of the contrast. `SharedResponses` counts such person-performance pairs
 #' with a supplied complete identifier. For CML, `CMLNonExtremeSharedPersons`
@@ -131,29 +138,68 @@
 #' retained scores and possible totals. An indirect link may support a contrast
 #' with zero directly shared performances. An anchor-supported comparison
 #' conditions on the stated anchor values.
+#' }
 #' @seealso [mfrm_anchor_sensitivity()] for contrasts after releasing each ability benchmark.
 #' @examples
-#' fit <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
-#' cmp <- mfrm_contrasts(fit, list(accuracy_content = c(Accuracy = 1, Content = -1)), tolerance = .30)
+#' # 1. Standard FACETS-aligned RSM + JML rater contrasts against a +/-0.30 logit band
+#' ratings <- load_mfrmr_data("example_core")
+#' fit <- fit_mfrm(
+#'   ratings,
+#'   person = "Person",
+#'   facets = c("Rater", "Criterion"),
+#'   score = "Score",
+#'   model = "RSM",
+#'   method = "JML"
+#' )
+#' rater_weights <- list(
+#'   R04_vs_R02 = c(R04 = 1, R02 = -1),
+#'   R03_vs_R01 = c(R03 = 1, R01 = -1)
+#' )
+#' cmp <- mfrm_contrasts(fit, rater_weights, facet = "Rater", tolerance = 0.30)
 #' print(cmp)
 #' summary(cmp)[c("Contrast", "Decision", "Interpretation", "NextCheck")]
-#' d <- expand.grid(Person = 1:8, Rater = c("A", "B"), Criterion = c("x", "y"))
-#' d$Score <- with(d, (Person + as.integer(Rater) + as.integer(Criterion)) %% 3)
-#' f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "CML")
-#' w <- list(B_minus_A = c(A = -1, B = 1))
-#' z <- mfrm_contrasts(f, w, "Rater", leave_one_out = "shared")
-#' summary(z, type = "influence", tolerance = .85)[
-#'   c("OmittedPerson", "Change", "Status", "DecisionChanged")]
 #'
-#' # Both panels score the same essays on disjoint criteria.
-#' # Expect a rank warning. Panel B minus panel A is unidentified.
-#' d <- readRDS(system.file("examples", "split-panels.rds", package = "mfrmr"))
-#' f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
-#'               method = "CML", rating_min = 1, rating_max = 5)
-#' w <- list(PanelGap = c(A1 = -1, A2 = -1, A3 = -1, B1 = 1, B2 = 1, B3 = 1) / 3,
-#'           A21 = c(A2 = 1, A1 = -1), B21 = c(B2 = 1, B1 = -1))
-#' x <- mfrm_contrasts(f, w, "Rater", response_id = "Person", tolerance = .30)
-#' print(x)
+#' # 2. Leave-one-out person influence check on a small CML panel
+#' small_panel <- expand.grid(Person = 1:8, Rater = c("A", "B"), Criterion = c("x", "y"))
+#' small_panel$Score <- with(
+#'   small_panel,
+#'   (Person + as.integer(Rater) + as.integer(Criterion)) %% 3
+#' )
+#' fit_small <- fit_mfrm(small_panel, "Person", c("Rater", "Criterion"), "Score", method = "CML")
+#' loo <- mfrm_contrasts(
+#'   fit_small,
+#'   list(B_minus_A = c(A = -1, B = 1)),
+#'   facet = "Rater",
+#'   leave_one_out = "shared"
+#' )
+#' summary(loo, type = "influence", tolerance = 0.85)[
+#'   c("OmittedPerson", "Change", "Status", "DecisionChanged")
+#' ]
+#'
+#' # 3. Confounded split panels: Panel B minus Panel A is unidentified under disjoint criteria
+#' split_data <- readRDS(system.file("examples", "split-panels.rds", package = "mfrmr"))
+#' fit_split <- fit_mfrm(
+#'   split_data,
+#'   person = "Person",
+#'   facets = c("Rater", "Criterion"),
+#'   score = "Score",
+#'   method = "CML",
+#'   rating_min = 1,
+#'   rating_max = 5
+#' )
+#' panel_weights <- list(
+#'   PanelGap = c(A1 = -1, A2 = -1, A3 = -1, B1 = 1, B2 = 1, B3 = 1) / 3,
+#'   A21 = c(A2 = 1, A1 = -1),
+#'   B21 = c(B2 = 1, B1 = -1)
+#' )
+#' split_cmp <- mfrm_contrasts(
+#'   fit_split,
+#'   panel_weights,
+#'   facet = "Rater",
+#'   response_id = "Person",
+#'   tolerance = 0.30
+#' )
+#' print(split_cmp)
 #' @export
 mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_character_,
                            level = 0.95, se_type = c("model", "sandwich"), response_id = NULL, tolerance = NULL,
