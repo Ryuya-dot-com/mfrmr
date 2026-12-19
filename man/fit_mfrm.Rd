@@ -239,6 +239,12 @@ but rate separate sets of persons, the panel severity difference requires a
 link such as a commonly rated person or sufficient external anchors. The
 fit raises an R error if the joint information is numerically singular.
 
+When the initial fit converges but its two-facet step calibration is
+unavailable, automatic quadrature stops before comparing expected scores.
+The fit retains the audit and reports \code{step_calibration_unavailable}
+in \code{quadrature_check$status}. Inspect \code{readiness} and
+\code{\link{mfrm_step_thresholds}} before interpreting the fit.
+
 With \code{mml_integration = "auto"} (the MML default), fixed quadrature
 fits at \eqn{q} and \eqn{2q+1} points are compared. Refinement continues until
 stable, nonconverged, or the next order exceeds \code{max(255, 2*q+1)}

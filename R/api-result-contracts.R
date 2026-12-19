@@ -274,6 +274,10 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   } else NULL
 }
 
+.mfrm_quad_can_predict <- function(fit) {
+  is.null(fit$encoding$step_design) || identical(fit$step_calibration$status, "ready")
+}
+
 .mfrm_eval_quad_step <- function(fit, fine, q, next_q, adaptive_flag) {
   coarse_cov <- fit$xi_covariance_model
   fine_cov <- fine$xi_covariance_model
@@ -286,13 +290,20 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
     standard_error_delta <- max(abs(coarse_se - fine_se) / fine_se)
     covariance_delta <- max(abs(coarse_cov - fine_cov) / outer(fine_se, fine_se))
   }
-  exp_fine <- fitted(fine)
-  exp_coarse <- fitted(fit)
+  # A refinement can lose an identified step calibration. Keep its diagnostics
+  # and mark the comparison unstable without requesting withheld predictions.
+  expected_delta <- Inf
+  if (.mfrm_quad_can_predict(fit) && .mfrm_quad_can_predict(fine)) {
+    exp_fine <- fitted(fine)
+    exp_coarse <- fitted(fit)
+    if (all(is.finite(exp_fine)) && all(is.finite(exp_coarse)))
+      expected_delta <- max(abs(exp_fine - exp_coarse))
+  }
   metrics <- c(
     standard_error = standard_error_delta,
     covariance = covariance_delta,
     parameter = if (all(is.finite(fine$xi)) && all(is.finite(fit$xi))) max(abs(fine$xi - fit$xi)/pmax(1, abs(fine$xi))) else Inf,
-    expected_score = if (all(is.finite(exp_fine)) && all(is.finite(exp_coarse))) max(abs(exp_fine - exp_coarse)) else Inf,
+    expected_score = expected_delta,
     loglik_per_rating = if (is.finite(fine$loglik) && is.finite(fit$loglik)) abs(fine$loglik - fit$loglik)/fit$n_obs else Inf
   )
   tolerance <- c(standard_error = 1e-3, covariance = 1e-3, parameter = 1e-4, expected_score = 1e-4, loglik_per_rating = 1e-6)
@@ -368,12 +379,13 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
 .mfrm_refine_quadrature <- function(fit) {
   initial <- fit$control$quad_points
   limit <- max(255, 2 * as.double(initial) + 1)
-  if (!isTRUE(fit$converged)) {
+  if (!isTRUE(fit$converged) || !.mfrm_quad_can_predict(fit)) {
     fit$quadrature_check <- list(
       orders = initial, selected_order = initial,
       initial_order = initial, maximum_order = limit,
       quadrature_mode = if (isTRUE(fit$control$adaptive_quad)) "adaptive" else "fixed",
-      stable = FALSE, status = "initial_fit_not_converged", history = list()
+      stable = FALSE, history = list(),
+      status = if (isTRUE(fit$converged)) "step_calibration_unavailable" else "initial_fit_not_converged"
     )
     fit$readiness <- .mfrm_readiness(fit)
     fit$summary$InferenceReady <- fit$readiness$ready
@@ -544,22 +556,10 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   out <- fits
   initials <- vapply(fits, function(f) as.integer(f$control$quad_points), integer(1))
   limits <- pmax(255, 2 * as.double(initials) + 1)
-  conv <- vapply(fits, function(f) isTRUE(f$converged), logical(1))
+  conv <- vapply(fits, function(f) isTRUE(f$converged) && .mfrm_quad_can_predict(f), logical(1))
   is_adap <- vapply(fits, function(f) isTRUE(f$control$adaptive_quad), logical(1))
 
-  for (i in which(!conv)) {
-    fit <- out[[i]]
-    fit$quadrature_check <- list(
-      orders = initials[i], selected_order = initials[i],
-      initial_order = initials[i], maximum_order = limits[i],
-      quadrature_mode = if (is_adap[i]) "adaptive" else "fixed",
-      stable = FALSE, status = "initial_fit_not_converged", history = list()
-    )
-    fit$readiness <- .mfrm_readiness(fit)
-    fit$summary$InferenceReady <- fit$readiness$ready
-    fit$summary$InferenceStatus <- fit$readiness$status
-    out[[i]] <- fit
-  }
+  for (i in which(!conv)) out[[i]] <- .mfrm_refine_quadrature(fits[[i]])
 
   idx_adap <- which(conv & is_adap)
   if (length(idx_adap)) {

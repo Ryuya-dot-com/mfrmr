@@ -413,6 +413,21 @@ test_that("fit_mfrm keeps step and location formulas distinct", {
   expect_true(all(is.na(tab$Estimate) & tab$Status == "calibration_not_identified"))
   expect_error(predict(held), "calibration_not_identified")
   expect_error(predict(held, d), "calibration_not_identified")
+
+  # The default integration check must return the same audit as fixed MML.
+  auto <- suppressWarnings(fit(step_formula = ~ Rater:Criterion))
+  expect_true(auto$converged)
+  expect_false(auto$readiness$ready)
+  expect_identical(auto$quadrature_check$status, "step_calibration_unavailable")
+  expect_false(auto$quadrature_check$stable)
+  expect_identical(mfrm_step_thresholds(auto)$table, mfrm_step_thresholds(held)$table)
+  expect_error(fitted(auto), "calibration_not_identified")
+  batch <- .mfrm_refine_quadrature_batch(list(held, held))
+  expect_identical(batch[[1L]]$quadrature_check, auto$quadrature_check)
+  expect_false(batch[[2L]]$summary$InferenceReady)
+  comparison <- .mfrm_eval_quad_step(held, held, 31L, 63L, FALSE)
+  expect_false(comparison$quadrature_check$stable)
+  expect_equal(unname(comparison$quadrature_check$differences["expected_score"]), Inf)
 })
 
 test_that("the public step fits replay predictions, crossings and frozen scoring", {

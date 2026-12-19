@@ -10,6 +10,9 @@ Unreleased.
   intervals, optional joint covariance, category counts, and reasons for
   withholding estimates. The design ranks show whether the observed pairs
   can distinguish the two step structures.
+- Automatic MML quadrature returns the calibration diagnostics when
+  two-facet steps are unidentified. Predictions remain unavailable for
+  those fits.
 
 # mfrmr 0.4.4
 
