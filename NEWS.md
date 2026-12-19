@@ -6,8 +6,10 @@ Unreleased.
   steps for two facets. GMFRM checks also separate the location interaction
   from the step structure. Internal predictions label projections for
   unobserved pairs under additive steps and withhold predictions for
-  uncalibrated pair-specific steps or unknown levels. The public interface
-  still accepts a single step facet.
+  uncalibrated pair-specific steps or unknown levels. An internal calibration
+  now supports both prediction and adjacent-category crossings, including
+  pointwise intervals using the joint location and step covariance. The
+  public interface still accepts a single step facet.
 
 # mfrmr 0.4.4
 

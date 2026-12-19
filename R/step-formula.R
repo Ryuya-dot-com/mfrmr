@@ -135,18 +135,46 @@
   "ready"
 }
 
-# Conditional predictions for the internal two-facet step encoders. A missing
-# pair never acquires a calibration index, even if its steps can be projected.
-.mfrm_predict_step_rows <- function(enc, raw, newdata, theta) {
+# Store the fitted scale, excluding the training observations and person scores.
+# Audit support once, while the original observations are still available.
+.mfrm_step_calibration <- function(enc, raw, keep_covariance = TRUE) {
+  if (is.null(enc$step_design) || enc$slope_formula != 0L) {
+    stop("Supply a two-facet step design with full-predictor slopes.", call. = FALSE)
+  }
+  lay <- .mfrm_compute_xi_layout(enc)
+  status <- .mfrm_step_prediction_status(enc, raw, lay)
+  spec <- enc[c("model", "base_facets", "facets", "facet_levels", "facet_signs",
+                "facet_n_levels", "facet_dummy", "facet_noncenter", "anchor_fixed",
+                "has_custom_facet_map", "custom_facet_B", "interaction_meta",
+                "slope_facets", "rating_min", "n_cat", "step_design")]
+  spec$step_design$group0 <- NULL
+  cal <- list(version = 1L, encoding = spec, layout = lay, status = status)
+  if (!identical(status, "ready")) return(cal)
+  cal$parameters <- raw[c("facet_est", "slope_est", "step_cum", "xi_est")]
+  if (keep_covariance) {
+    # Marginal covariance block of the fitted parameters, with all nuisance
+    # parameters already accounted for in the inversion of the information.
+    cols <- seq_len(lay$step_start + lay$step_len)
+    block <- function(V) {
+      if (!is.numeric(V) || !is.matrix(V) || nrow(V) != length(raw$xi_est) ||
+          ncol(V) != nrow(V)) return(NULL)
+      V[cols, cols, drop = FALSE]
+    }
+    cal$covariance <- list(model = block(raw$xi_cov_model), sandwich = block(raw$xi_cov_sandwich))
+  }
+  cal
+}
+
+# Resolve the same cell, location, discrimination and cumulative steps for
+# predictions and threshold inference. Projections do not acquire a group ID.
+.mfrm_step_rows <- function(cal, newdata) {
+  enc <- cal$encoding
   d <- enc$step_design
-  if (is.null(d) || !is.data.frame(newdata) || !all(enc$base_facets %in% names(newdata))) {
-    stop("Supply a step design and a data frame with all base facets.", call. = FALSE)
+  if (!identical(cal$version, 1L) || is.null(d) || !is.data.frame(newdata) ||
+      !all(enc$base_facets %in% names(newdata)) || anyDuplicated(names(newdata))) {
+    stop("Supply a current step calibration and a data frame with all base facets.", call. = FALSE)
   }
   n <- nrow(newdata)
-  if (!is.numeric(theta) || !is.null(dim(theta)) || !length(theta) %in% c(1L, n)) {
-    stop("Supply one numeric theta or one per row.", call. = FALSE)
-  }
-  theta <- rep_len(theta, n)
   idx <- lapply(enc$base_facets, function(f) {
     match(as.character(newdata[[f]]), enc$facet_levels[[f]])
   })
@@ -159,29 +187,21 @@
   group <- match(id, key(d$i, d$j))
   status <- rep("observed", n)
   status[is.na(group)] <- if (d$type == "pair") "uncalibrated_pair" else "additive_projection"
-  status[!is.finite(theta)] <- "nonfinite_theta"
   status[Reduce(`|`, lapply(idx, is.na))] <- "unknown_level"
   status[Reduce(`|`, lapply(enc$base_facets, function(f) is.na(newdata[[f]])))] <- "missing_level"
-  probs <- matrix(NA_real_, n, enc$n_cat,
-                  dimnames = list(NULL, as.character(enc$rating_min + seq_len(enc$n_cat) - 1L)))
-  expected <- rep(NA_real_, n)
-  result <- function() list(status = status, group = group, probs = probs, expected = expected)
   use <- which(status %in% c("observed", "additive_projection"))
-  if (!length(use)) return(result())
-  lay <- .mfrm_compute_xi_layout(enc)
-  check <- .mfrm_step_prediction_status(enc, raw, lay)
-  if (check != "ready") {
-    status[use] <- check
-    return(result())
+  if (cal$status != "ready" || !length(use)) {
+    status[use] <- cal$status
+    return(list(status = status, group = group, use = integer()))
   }
-  eta <- theta
-  for (f in seq_along(idx)) {
-    eta <- eta + enc$facet_signs[f] * raw$facet_est[[f]][idx[[f]]]
-  }
+  raw <- cal$parameters
   for (im in enc$interaction_meta) {
-    f <- im$facet_idx
-    cell <- (idx[[im$facet_a]] - 1) * length(enc$facet_levels[[im$facet_b]]) + idx[[im$facet_b]]
-    eta <- eta + enc$facet_signs[f] * raw$facet_est[[f]][cell]
+    idx[[im$facet_idx]] <- (idx[[im$facet_a]] - 1) * length(enc$facet_levels[[im$facet_b]]) +
+        idx[[im$facet_b]]
+  }
+  location <- numeric(n)
+  for (f in seq_along(idx)) {
+    location <- location - enc$facet_signs[f] * raw$facet_est[[f]][idx[[f]]]
   }
   alpha <- rep(1, n)
   for (f in seq_along(enc$slope_facets)) {
@@ -198,19 +218,48 @@
     extra <- matrix(0, length(rows), enc$n_cat)
     if (K > 1L) {
       X <- .mfrm_additive_cells(i[rows], j[rows], d$sizes)
+      lay <- cal$layout
       beta <- matrix(raw$xi_est[lay$step_start + seq_len(lay$step_len)], ncol = K - 1L, byrow = TRUE)
       delta <- X %*% beta
       for (k in seq_len(K - 1L)) extra[, k + 1L] <- extra[, k] + delta[, k]
     }
     cumulative <- rbind(cumulative, extra)
   }
-  ev <- .mfrm_eval_row_predictions(eta[use], cumulative, lookup[use] - 1L,
-                                   integer(nrow(cumulative)), rep.int(K, nrow(cumulative)),
-                                   enc$rating_min, alpha[use])
-  ok <- is.finite(eta[use]) & is.finite(ev$expected) &
+  ok <- is.finite(location[use]) & is.finite(alpha[use]) & alpha[use] > 0 &
     rowSums(!is.finite(cumulative[lookup[use], , drop = FALSE])) == 0L
   status[use[!ok]] <- "nonfinite_calibration"
-  probs[use[ok], ] <- ev$probs[ok, , drop = FALSE]
-  expected[use[ok]] <- ev$expected[ok]
-  result()
+  list(status = status, group = group, use = use[ok], idx = idx, i = i, j = j,
+       location = location, alpha = alpha, cumulative = cumulative, lookup = lookup)
+}
+
+.mfrm_predict_step_calibration <- function(cal, newdata, theta) {
+  rows <- .mfrm_step_rows(cal, newdata)
+  enc <- cal$encoding
+  n <- nrow(newdata)
+  if (!is.numeric(theta) || !is.null(dim(theta)) || !length(theta) %in% c(1L, n)) {
+    stop("Supply one numeric theta or one per row.", call. = FALSE)
+  }
+  theta <- rep_len(theta, n)
+  use <- rows$use
+  rows$status[use[!is.finite(theta[use])]] <- "nonfinite_theta"
+  use <- use[is.finite(theta[use])]
+  probs <- matrix(NA_real_, n, enc$n_cat,
+                  dimnames = list(NULL, as.character(enc$rating_min + seq_len(enc$n_cat) - 1L)))
+  expected <- rep(NA_real_, n)
+  if (length(use)) {
+    G <- nrow(rows$cumulative)
+    eta <- theta[use] - rows$location[use]
+    ev <- .mfrm_eval_row_predictions(eta, rows$cumulative, rows$lookup[use] - 1L,
+                                     integer(G), rep.int(enc$n_cat - 1L, G),
+                                     enc$rating_min, rows$alpha[use])
+    ok <- is.finite(eta) & is.finite(ev$expected)
+    rows$status[use[!ok]] <- "nonfinite_calibration"
+    probs[use[ok], ] <- ev$probs[ok, , drop = FALSE]
+    expected[use[ok]] <- ev$expected[ok]
+  }
+  list(status = rows$status, group = rows$group, probs = probs, expected = expected)
+}
+
+.mfrm_predict_step_rows <- function(enc, raw, newdata, theta) {
+  .mfrm_predict_step_calibration(.mfrm_step_calibration(enc, raw, FALSE), newdata, theta)
 }

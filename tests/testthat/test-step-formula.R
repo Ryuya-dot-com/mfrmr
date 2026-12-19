@@ -127,6 +127,14 @@ test_that("two slope families separate cell locations from step deviations", {
     slope <- fit$slope_est[[1L]][3L] * fit$slope_est[[2L]][2L]
     mass <- exp(c(0, cumsum(slope * (.35 - b - fit$step_est[8L, ]))))
     expect_equal(unname(pred$probs[1L, ]), mass / sum(mass), tolerance = 1e-10)
+    cal <- .mfrm_step_calibration(e, fit)
+    tab <- .mfrm_step_thresholds(cal)$table
+    expect_equal(tab$Estimate[15:16], b + fit$step_est[8L, ])
+    ties <- .mfrm_predict_step_calibration(cal, e$step_design$cells[tab$Group, ], tab$Estimate)
+    ix <- seq_len(nrow(tab))
+    expect_equal(ties$probs[cbind(ix, tab$From + 1L)],
+                 ties$probs[cbind(ix, tab$To + 1L)], tolerance = 1e-10)
+    expect_true(all(tab$IntervalStatus == "available"))
   }
   alt <- encode(d, ~ Rater + Criterion, reference = "Criterion")
   expect_equal(unname(alt$slope_q), c(3L, 2L))
@@ -177,6 +185,8 @@ test_that("PCM fits use both labels and distinguish an empty category from an em
       expect_equal(held, (cell - 1L) * 3L + 2:3)
       expect_identical(pred$status, "calibration_not_identified")
       expect_true(all(is.na(pred$probs)))
+      held <- .mfrm_step_thresholds(.mfrm_step_calibration(e, r), z)$table
+      expect_true(all(is.na(held$Estimate) & is.na(held$SE)))
     }
   }
 })
@@ -194,6 +204,22 @@ test_that("predictions distinguish additive projections, uncalibrated pairs and 
     e <- .mfrm_encode_step_pcm(d, "Person", c("Criterion", "Rater"), "Score", f, 1L, 4L)
     r <- mfrm_cpp_fast_fit_spec(e, list(method_code = 2L, quad_points = 31L))
     pred <- .mfrm_predict_step_rows(e, r, new, theta)
+    cal <- .mfrm_step_calibration(e, r)
+    saved <- unserialize(serialize(cal, NULL))
+    expect_null(saved$encoding$step_design$group0)
+    expect_false(any(c("person0", "score0", "person_levels") %in% names(saved$encoding)))
+    expect_identical(.mfrm_predict_step_calibration(saved, new, theta), pred)
+    ans <- .mfrm_step_thresholds(saved, new, covariance = TRUE)
+    tab <- ans$table
+    expect_identical(tab, .mfrm_step_thresholds(cal, new)$table)
+    ix <- rep(1:9, 16L)
+    repeated <- .mfrm_step_thresholds(cal, new[ix, ])$table
+    expect_equal(repeated$SE, rep(tab$SE, 16L))
+    expect_equal(tab$From, rep(1:3, nrow(new)))
+    expect_equal(tab$To, rep(2:4, nrow(new)))
+    expect_equal(tab$SE^2, diag(ans$covariance), tolerance = 1e-10)
+    expect_true(all(is.na(tab$Estimate[16:24]) & is.na(tab$SE[16:24])))
+    expect_identical(tab$Status[seq(16, 24, by = 3)], pred$status[6:8])
     expect_identical(pred$status[2:4], rep("observed", 3L))
     expect_identical(pred$status[6:9], c("unknown_level", "missing_level", "unknown_level", "nonfinite_theta"))
     expect_true(all(is.na(pred$probs[6:9, ])))
@@ -207,9 +233,16 @@ test_that("predictions distinguish additive projections, uncalibrated pairs and 
       mass <- pred$probs[2L, ] * pred$probs[3L, ] / pred$probs[4L, ]
       expect_equal(pred$probs[1L, ], mass / sum(mass), tolerance = 1e-10)
       expect_identical(pred$probs[1L, ], pred$probs[5L, ])
+      expect_equal(tab$Step, tab$Common + tab$DeviationA + tab$DeviationB)
+      expect_equal(tab$Estimate[1:3], tab$Estimate[4:6] + tab$Estimate[7:9] - tab$Estimate[10:12])
+      expect_equal(ans$covariance[1:3, ], ans$covariance[4:6, ] + ans$covariance[7:9, ] -
+                     ans$covariance[10:12, ], tolerance = 1e-10)
+      expect_true(all(is.finite(tab$SE[1:3])))
     } else {
       expect_identical(pred$status[c(1L, 5L)], rep("uncalibrated_pair", 2L))
       expect_true(all(is.na(pred$probs[c(1L, 5L), ])))
+      expect_true(all(is.na(tab$Estimate[1:3]) & is.na(tab$SE[1:3])))
+      expect_true(all(is.na(ans$covariance[1:3, ])))
     }
     expect_error(.mfrm_predict_step_rows(e, r, new, 1:2), "theta")
     expect_error(.mfrm_predict_step_rows(e, r, new["Rater"], 1), "base facets")
@@ -233,6 +266,11 @@ test_that("a connected tree supports binary predictions without merging labels",
   b <- r$facet_est[[1L]][match("A:B", e$facet_levels$Rater)] +
        r$facet_est[[2L]][match("C", e$facet_levels$Criterion)]
   expect_equal(pred$expected[2L], plogis(.1 - b), tolerance = 1e-10)
+  cal <- .mfrm_step_calibration(e, r)
+  tb <- .mfrm_step_thresholds(cal, z)$table
+  expect_equal(tb$Step, c(0, 0))
+  expect_equal(tb$Estimate[2L], b)
+  expect_equal(nrow(.mfrm_step_thresholds(cal, z[FALSE, ])$table), 0L)
   expect_equal(dim(.mfrm_predict_step_rows(e, r, z[FALSE, ], 0)$probs), c(0L, 2L))
   r$step_cum <- r$step_cum[-1L, ]
   expect_error(.mfrm_predict_step_rows(e, r, z, 0), "dimensions")
@@ -277,5 +315,29 @@ test_that("both step covariance matrices transform the full free covariance", {
       expect_lt(max(abs(B %*% V %*% t(B) - reported)), 1e-10)
     }
     expect_lt(max(abs(as.vector(t(r$step_se))^2 - diag(r$step_cov_model))), 1e-10)
+    cal <- .mfrm_step_calibration(e, r)
+    # The first two facet levels are free in this centered PCM. Include
+    # their covariance with each other and with the entire step contrast.
+    for (kind in c("model", "sandwich")) {
+      ans <- .mfrm_step_thresholds(cal, level = .90, se_type = kind, covariance = TRUE)
+      t1 <- ans$table[1L, ]
+      V <- r[[paste0("xi_cov_", kind)]]
+      g <- numeric(nrow(V))
+      g[lay$facet_start + 1L] <- 1
+      g[cols] <- B[1L, ]
+      se <- sqrt(drop(crossprod(g, V %*% g)))
+      expect_equal(t1$SE, se, tolerance = 1e-10)
+      expect_equal(c(t1$Lower, t1$Upper), t1$Estimate + c(-1, 1) * qnorm(.95) * se)
+      expect_equal(ans$table$SE^2, diag(ans$covariance), tolerance = 1e-10)
+    }
+    cal$covariance$model[] <- 0
+    zero <- .mfrm_step_thresholds(cal)$table
+    expect_true(all(is.na(zero$SE) & zero$IntervalStatus == "invalid_variance"))
+    cal$covariance$model <- NULL
+    no_se <- .mfrm_step_thresholds(cal)$table
+    expect_true(all(is.finite(no_se$Estimate) & is.na(no_se$SE) & is.na(no_se$Lower)))
+    expect_true(all(no_se$IntervalStatus == "covariance_unavailable"))
+    expect_error(.mfrm_step_thresholds(cal, level = 1), "level")
+    expect_error(.mfrm_step_thresholds(cal, se_type = "real"), "arg")
   }
 })
