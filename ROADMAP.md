@@ -48,7 +48,7 @@ defaults and anchors, and examples of how to reproduce earlier results.
 The documentation will identify which combinations of models and
 estimators have been validated and when an interval cannot be reported.
 
-## 0.4.4 in development
+## Version 0.4.4
 
 ### Which raters entered the group comparison?
 
@@ -56,7 +56,7 @@ Differential facet functioning (DFF) asks whether the same rater scores one grou
 strictly than another. A contrast between two raters answers a different
 question.
 
-In 0.4.3, [direct screening](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.html) requires ten ratings
+[Direct screening](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.html) requires ten ratings
 per group by default. The [workflow](https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_diagnose.html) uses two.
 Two people scored on four criteria contribute eight ratings. That rater
 can therefore enter one analysis and be excluded from the other. Changing
@@ -69,7 +69,7 @@ a test can be unavailable even after both groups meet the threshold.
 
 ### How can I check every rater in a large panel?
 
-**Available in the development build.** For a two-group [DFF analysis](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.html),
+For a two-group [DFF analysis](https://ryuya-dot-com.github.io/mfrmr/reference/analyze_dff.html),
 use `summary(dff)$support` to review all raters, including those who did
 not meet the rating minimum. The [support plot](https://ryuya-dot-com.github.io/mfrmr/reference/plot.mfrm_fit.html)
 shows the first 25 levels in saved order by default. The contrast plot
@@ -92,7 +92,7 @@ components alongside successive sets of locations.
 
 ### Which parts of the assessment will change?
 
-The development version of [G-study planning](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.html)
+[G-study planning](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_g_study.html)
 allows a fixed rubric or a common set of tasks while sampling new
 raters. It requires complete crossed data and at least one random facet.
 The [D-study](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_d_study.html) retains fixed levels and counts

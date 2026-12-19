@@ -1,6 +1,6 @@
 # mfrmr 0.4.4
 
-Unreleased.
+Released December 19, 2026.
 
 - `fit_mfrm()` now rejects multiple `step_facet` names instead of silently
   using the first. The GMFRM example pairs rater-specific steps with task
