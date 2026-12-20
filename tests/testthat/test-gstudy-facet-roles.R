@@ -147,7 +147,8 @@ test_that("the workflow reports original rating rows and keeps calibration separ
 })
 
 test_that("Henderson projections keep errors and availability separate for each plan", {
-  d <- load_mfrmr_data("example_gtheory_crossed")
+  d <- expand.grid(Person = 1:4, Rater = 1:2, Task = 1:2)
+  d$Content <- (d$Person + d$Task * d$Rater) %% 4
   plan <- data.frame(Rater = c(4, 1, 2, 4), Task = c(1, 2, 2, 1))
   g <- mfrm_g_study(d, score = "Content", method = "urgenova", d_study_grid = plan)
   expect_identical(mfrm_d_study(g, plan), g$d_study)
