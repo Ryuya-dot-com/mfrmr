@@ -93,8 +93,9 @@ cmp$table
 cmp$lrt
 
 # Illustrative cut and tolerance. Specify these from local scoring policy.
-block <- fit_mfrm_testlet(ratings, "Person", "Rater",
-                          c("Rater", "Criterion"), "Score")
+# Use the fit from the fit_mfrm_testlet() example on these same ratings.
+block <- readRDS(system.file("examples", "core-testlet.rds",
+                             package = "mfrmr", mustWork = TRUE))
 sensitivity <- compare_mfrm(fit_rsm, block, cut_scores = c(pass = 0),
     facet_contrasts = list(pair = c(R01 = 1, R02 = -1)), tolerance = .30)
 sensitivity$classification

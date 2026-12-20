@@ -95,6 +95,20 @@ the estimation and workflow entry points still estimate from supplied data.
 
 ## Documentation
 
+The comparison example and two guides reuse the one-stage testlet fit from
+the `fit_mfrm_testlet()` example. Both suites compare the saved ratings,
+estimates and covariance matrices with a live fit. When the example data or
+calibration changes, review any discrepancy before refreshing the file.
+From the package root with the current package loaded, run
+
+```r
+ratings <- load_mfrmr_data("example_core")
+fit <- fit_mfrm_testlet(ratings, "Person", "Rater", c("Rater", "Criterion"), "Score")
+stopifnot(fit$readiness$ready, fit$checks$QuadratureStable)
+fit$elapsed_sec <- NA_real_
+saveRDS(fit, "inst/examples/core-testlet.rds", compress = "xz")
+```
+
 The source package includes reference help and three offline vignettes covering
 applied workflows, generalizability studies, and rating dependence.
 The GitHub Pages site also builds the guides in `vignettes/articles/`.

@@ -381,12 +381,17 @@ paired_res$residual_pairs[, c("CriterionA", "CriterionB", "MatchedPersons",
 paired_res$residual_gap
 ```
 
-Treating locally dependent criterion marks as conditionally independent narrows examinee uncertainty intervals. `fit_mfrm_testlet()` estimates one-stage (`testlet = "Rater"` when each rater scores one essay per examinee) or two-stage (`testlet = c("Task", "Rater")` across repeated tasks) random-testlet `RSM` and `PCM` models by dimension-reduced `MML`:
+Treating locally dependent criterion marks as conditionally independent narrows examinee uncertainty intervals. `fit_mfrm_testlet()` estimates one-stage (`testlet = "Rater"` when each rater scores one essay per examinee) or two-stage (`testlet = c("Task", "Rater")` across repeated tasks) random-testlet `RSM` and `PCM` models by dimension-reduced `MML`.
+
+Load the one-stage fit for `example_core` to score a new examinee. To
+reproduce the calibration, replace the loading step with the commented
+call to `fit_mfrm_testlet()`. Refit whenever the ratings change.
 
 ```{r testlet-example}
-fit_testlet <- fit_mfrm_testlet(ratings, person = "Person", testlet = "Rater",
-                                facets = c("Rater", "Criterion"), score = "Score",
-                                model = "RSM")
+fit_testlet <- readRDS(system.file("examples", "core-testlet.rds",
+                                  package = "mfrmr", mustWork = TRUE))
+# fit_testlet <- fit_mfrm_testlet(ratings, "Person", "Rater",
+#                                 c("Rater", "Criterion"), "Score", model = "RSM")
 fit_testlet$variance_components
 fit_testlet$readiness
 

@@ -97,6 +97,17 @@ test_that("minimum replication is reported without changing the replication chec
   expect_output(print(sparse), "two parents with multiple blocks")
 })
 
+test_that("the saved example uses the same ratings and calibration as the live testlet fit", {
+  saved <- read_example_bundle("core-testlet")
+  live <- make_rater_testlet("example_core")
+  expect_identical(saved$prep$retained_data, load_mfrmr_data("example_core"))
+  expect_identical(saved$readiness, live$readiness)
+  expect_true(saved$readiness$ready && saved$checks$QuadratureStable)
+  fields <- c("model", "testlet", "quadrature", "person", "facets", "steps",
+              "variance_components", "covariance_model", "covariance_sandwich")
+  expect_equal(saved[fields], live[fields], tolerance = 1e-6)
+})
+
 test_that("variance intervals distinguish design constraints, zero, and the search limit", {
   m <- make_rater_testlet("example_core")
   sm <- summary(m, conf.level = .90, se_type = "sandwich")

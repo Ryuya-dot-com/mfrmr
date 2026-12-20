@@ -200,12 +200,15 @@ units. Fixing the rubric defines a composite, leaving the location estimates
 free. Omit `facet` to inspect the criteria as well.
 
 Now suppose one impression of an essay shifts the scores on all four
-criteria assigned by a particular rater. Fit a random effect for each
-person-by-rater block. Each person has four such blocks. Rater severity
-is still estimated as a common location across persons.
+criteria assigned by a particular rater. The model estimates a random
+effect for each person-by-rater block. Each person has four such blocks.
+Rater severity is still estimated as a common location across persons.
+For this plot, load the fit from the `fit_mfrm_testlet()` help example
+on the same `example_core` ratings.
 
 ```{r block-precision, fig.width=8.5, fig.height=4.3, fig.alt="Between-person variance and within-person rater block variance in squared logits alongside the four rater locations."}
-blocks <- fit_mfrm_testlet(ratings, "Person", "Rater", facets, "Score")
+blocks <- readRDS(system.file("examples", "core-testlet.rds",
+                             package = "mfrmr", mustWork = TRUE))
 plot(blocks, type = "facet_precision", facet = "Rater")
 confint(blocks, "variance")[, c("Component", "Estimate", "Lower", "Upper")]
 ```
