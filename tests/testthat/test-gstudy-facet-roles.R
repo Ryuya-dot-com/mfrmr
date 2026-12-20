@@ -145,3 +145,27 @@ test_that("the workflow reports original rating rows and keeps calibration separ
     expect_match(report, "Content=0.4", fixed = TRUE)
   }
 })
+
+test_that("Henderson projections keep errors and availability separate for each plan", {
+  d <- load_mfrmr_data("example_gtheory_crossed")
+  plan <- data.frame(Rater = c(4, 1, 2, 4), Task = c(1, 2, 2, 1))
+  g <- mfrm_g_study(d, score = "Content", method = "urgenova", d_study_grid = plan)
+  expect_identical(mfrm_d_study(g, plan), g$d_study)
+
+  # Relative error = 1 / Rater - 2 / (Rater * Task) + 1 / Task.
+  vc <- g$variance_components
+  vc$Estimate[] <- 0
+  vc$Estimate[match(c("Person", "Person:Rater", "Person:Task", "Person:Rater:Task,e", "Rater"),
+                    vc$Component)] <- c(2, 1, 1, -2, 1)
+  g$variance_components <- vc
+  ds <- mfrm_d_study(g, plan)
+  expect_equal(ds$RelErrorVar, c(.75, .5, .5, .75))
+  expect_equal(ds$AbsErrorVar, c(1, 1.5, 1, 1))
+  expect_equal(ds$TotalRatingsPerPerson, c(4, 2, 4, 4))
+  g$variance_components$Estimate[vc$Component == "Person:Task"] <- 0
+  ds <- mfrm_d_study(g, plan)
+  negative <- "Negative projected error variance"
+  expect_identical(ds$GStatus, c(negative, "Available", "Available", negative))
+  expect_equal(ds$G, c(NA, 1, 1, NA))
+  expect_equal(ds$Phi, c(1, 2/3, .8, 1))
+})

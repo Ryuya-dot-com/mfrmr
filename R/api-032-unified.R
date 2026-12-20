@@ -2231,29 +2231,7 @@ print.summary.mfrm_diagnostics <- function(x, ...) {
   design_grid <- .mfrm_design_grid(design_grid, facets)
   vc <- x$variance_components
   eval_for_vc <- function(vc_est) {
-    sigma2_p <- vc_est[1L]
-    eval_row <- function(n_vec) {
-      s_rel <- 0.0
-      s_abs <- 0.0
-      for (j in seq_along(vc_est)[-1L]) {
-        den <- prod(n_vec[x$non_person_subsets[[j]]])
-        c_val <- vc_est[j] / den
-        s_abs <- s_abs + c_val
-        if (isTRUE(vc$ContainsPerson[j])) s_rel <- s_rel + c_val
-      }
-      .mfrm_gstudy_metrics(sigma2_p, s_rel, s_abs)
-    }
-    mat <- do.call(rbind, lapply(seq_len(nrow(design_grid)), function(i)
-      eval_row(unlist(design_grid[i, facets, drop = FALSE], use.names = FALSE))))
-    out <- cbind(
-      design_grid[, facets, drop = FALSE],
-      TotalRatingsPerPerson = apply(as.matrix(design_grid[, facets, drop = FALSE]), 1L, prod),
-      as.data.frame(mat, stringsAsFactors = FALSE)
-    )
-    out$MeetsG80 <- out$G >= 0.80
-    out$MeetsPhi80 <- out$Phi >= 0.80
-    rownames(out) <- NULL
-    out
+    .mfrm_henderson_grid(design_grid, vc_est, x$non_person_subsets, vc$ContainsPerson)
   }
   if (is.null(weights)) {
     return(eval_for_vc(vc$Estimate))

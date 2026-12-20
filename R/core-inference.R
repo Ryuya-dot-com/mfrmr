@@ -10,26 +10,64 @@
 
 .mfrm_gstudy_metrics <- function(universe, relative, absolute) {
   status <- function(error) {
-    if (!all(is.finite(c(universe, error)))) return("Nonfinite variance")
-    if (universe < 0) return("Negative universe variance")
-    if (error < 0) return("Negative projected error variance")
-    if (universe + error == 0) return("Zero total variance")
-    "Available"
+    # Later checks take precedence, including non-finite inputs in either column.
+    result <- rep.int("Available", length(error))
+    result[universe + error == 0] <- "Zero total variance"
+    result[error < 0] <- "Negative projected error variance"
+    result[universe < 0] <- "Negative universe variance"
+    result[!is.finite(universe) | !is.finite(error)] <- "Nonfinite variance"
+    result
   }
-  gs <- status(relative); ps <- status(absolute)
+  sem <- function(error) {
+    error[!is.finite(error) | error < 0] <- NA_real_
+    sqrt(error)
+  }
+  coefficient <- function(error, state) {
+    value <- rep.int(NA_real_, length(error))
+    ok <- state == "Available"
+    value[ok] <- universe[ok] / (universe[ok] + error[ok])
+    value
+  }
+  gs <- status(relative)
+  ps <- status(absolute)
   data.frame(UniverseVar = universe, RelErrorVar = relative, AbsErrorVar = absolute,
-    RelSEM = if (is.finite(relative) && relative >= 0) sqrt(relative) else NA_real_,
-    AbsSEM = if (is.finite(absolute) && absolute >= 0) sqrt(absolute) else NA_real_,
-    G = if (gs == "Available") universe / (universe + relative) else NA_real_,
-    Phi = if (ps == "Available") universe / (universe + absolute) else NA_real_,
+    RelSEM = sem(relative), AbsSEM = sem(absolute),
+    G = coefficient(relative, gs), Phi = coefficient(absolute, ps),
     GStatus = gs, PhiStatus = ps)
+}
+
+# Project all plans together, retaining the original component summation order.
+.mfrm_henderson_grid <- function(grid, estimates, subsets, contains_person) {
+  counts <- as.matrix(grid)
+  total <- apply(counts, 1L, prod)
+  relative <- absolute <- numeric(nrow(grid))
+  for (j in seq_along(estimates)[-1L]) {
+    idx <- subsets[[j]]
+    denominator <- if (!length(idx)) {
+      1
+    } else if (length(idx) == 1L) {
+      counts[, idx]
+    } else if (identical(idx, seq_len(ncol(counts)))) {
+      total
+    } else {
+      apply(counts[, idx, drop = FALSE], 1L, prod)
+    }
+    contribution <- estimates[j] / denominator
+    absolute <- absolute + contribution
+    if (isTRUE(contains_person[j])) relative <- relative + contribution
+  }
+  metrics <- .mfrm_gstudy_metrics(rep.int(estimates[1L], nrow(grid)), unname(relative), unname(absolute))
+  out <- cbind(grid, TotalRatingsPerPerson = total, metrics)
+  out$MeetsG80 <- out$G >= 0.80
+  out$MeetsPhi80 <- out$Phi >= 0.80
+  rownames(out) <- NULL
+  out
 }
 
 .mfrm_refresh_gstudy <- function(x) {
   # Recompute observed harmonic denominators and coefficients from saved variance components.
   refresh_rows <- function(d) {
-    z <- do.call(rbind, lapply(seq_len(nrow(d)), function(i)
-      .mfrm_gstudy_metrics(d$UniverseVar[i], d$RelErrorVar[i], d$AbsErrorVar[i])))
+    z <- .mfrm_gstudy_metrics(d$UniverseVar, d$RelErrorVar, d$AbsErrorVar)
     d[names(z)] <- z
     d
   }

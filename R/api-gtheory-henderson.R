@@ -461,23 +461,6 @@
         }
         .mfrm_gstudy_metrics(sigma2_p, sigma2_rel, sigma2_abs)
     }
-    eval_design_row <- function(n_vec) {
-        sigma2_p <- est_vc[1L]
-        sigma2_rel <- 0
-        sigma2_abs <- 0
-        for (j in seq_along(est_vc)[-1L]) {
-            np_idx <- non_person_subsets[[j]]
-            denom <- if (length(np_idx) == 0L)
-                1
-            else prod(n_vec[np_idx])
-            contrib <- est_vc[j]/denom
-            sigma2_abs <- sigma2_abs + contrib
-            if (contains_person[j]) {
-                sigma2_rel <- sigma2_rel + contrib
-            }
-        }
-        .mfrm_gstudy_metrics(sigma2_p, sigma2_rel, sigma2_abs)
-    }
     g_obs_metrics <- eval_obs_metrics(est_vc)
     g_summary <- as.data.frame(c(as.list(stats::setNames(obs_n_per_facet, paste0("Harmonic_", facets))), as.list(g_obs_metrics)),
         stringsAsFactors = FALSE)
@@ -496,13 +479,7 @@
         }
     }
     d_study_grid <- .mfrm_design_grid(d_study_grid, facets)
-    d_mat <- do.call(rbind, lapply(seq_len(nrow(d_study_grid)), function(i) eval_design_row(unlist(d_study_grid[i,
-        facets, drop = FALSE], use.names = FALSE))))
-    d_df <- cbind(d_study_grid[, facets, drop = FALSE], TotalRatingsPerPerson = apply(as.matrix(d_study_grid[,
-        facets, drop = FALSE]), 1L, prod), as.data.frame(d_mat, stringsAsFactors = FALSE))
-    d_df$MeetsG80 <- d_df$G >= 0.8
-    d_df$MeetsPhi80 <- d_df$Phi >= 0.8
-    rownames(d_df) <- NULL
+    d_df <- .mfrm_henderson_grid(d_study_grid, est_vc, non_person_subsets, contains_person)
     univar_df <- NULL
     if (P_sc > 1L) {
         u_rows <- lapply(seq_len(P_sc), function(p_i) {
