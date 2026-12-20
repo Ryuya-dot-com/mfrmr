@@ -1522,6 +1522,20 @@
     c("converged", "no_information", "no_root", "not_converged")[as.integer(code) + 1L]
 }
 
+# The native engine reports the same diagnostic columns for persons and facets.
+.mfrm_diagnostic_columns <- function(d) {
+    n <- d$obs_n
+    list(FairM = d$fair_m, FairZ = d$fair_z, ObsCount = n,
+         ObsAvg = ifelse(n > 0, d$obs_score / n, NA_real_),
+         ExpAvg = ifelse(n > 0, d$exp_score / n, NA_real_),
+         InfitMnSq = d$infit_mnsq, InfitZSTD = d$infit_zstd,
+         OutfitMnSq = d$outfit_mnsq, OutfitZSTD = d$outfit_zstd,
+         PostInfitMnSq = d$post_infit_mnsq %||% rep(NA_real_, length(n)),
+         PostInfitZSTD = d$post_infit_zstd %||% rep(NA_real_, length(n)),
+         PostOutfitMnSq = d$post_outfit_mnsq %||% rep(NA_real_, length(n)),
+         PostOutfitZSTD = d$post_outfit_zstd %||% rep(NA_real_, length(n)))
+}
+
 .mfrm_format_result <- function(enc, raw, method_label, person_score, xtreme, ctrl_list, elapsed_sec = NA_real_, cached_audits = NULL) {
     use_wle_primary <- (identical(method_label, "MML") && identical(toupper(person_score), "WLE"))
     p_est <- if (use_wle_primary)
@@ -1538,11 +1552,10 @@
         raw$person_real_se
     }
     n_base <- length(enc$base_facets)
-    p_fair_m <- raw$person_diag$fair_m
     score_lbl <- switch(method_label, JML = if (xtreme > 0) "JML_xtreme" else "JML", JML_jeffreys = "JML_jeffreys",
         MML = if (use_wle_primary) "WLE" else "EAP", CML = "WLE", method_label)
     # Native result columns already have one value per person or facet level.
-    person_df <- list2DF(list(Person = enc$person_levels, Estimate = p_est, ModelSE = p_se, RealSE = p_rse,
+    person_df <- list2DF(c(list(Person = enc$person_levels, Estimate = p_est, ModelSE = p_se, RealSE = p_rse,
         ConditionalSE = raw$person_cond_se, EAP = if (length(raw$person_eap) == enc$n_person)
             raw$person_eap
         else rep(NA_real_, enc$n_person), PosteriorSD = if (length(raw$person_psd) == enc$n_person)
@@ -1551,17 +1564,10 @@
             raw$person_wle
         else rep(NA_real_, enc$n_person), WLE_SE = if (length(raw$person_wle_se) == enc$n_person)
             raw$person_wle_se
-        else rep(NA_real_, enc$n_person), WLEStatus = .mfrm_wle_status_label(raw$person_wle_status, enc$n_person),
-        FairM = p_fair_m, FairZ = raw$person_diag$fair_z, ObsCount = raw$person_diag$obs_n,
-        ObsAvg = ifelse(raw$person_diag$obs_n > 0, raw$person_diag$obs_score/raw$person_diag$obs_n, NA_real_),
-        ExpAvg = ifelse(raw$person_diag$obs_n > 0, raw$person_diag$exp_score/raw$person_diag$obs_n, NA_real_),
-        InfitMnSq = p_infit, InfitZSTD = raw$person_diag$infit_zstd, OutfitMnSq = raw$person_diag$outfit_mnsq,
-        OutfitZSTD = raw$person_diag$outfit_zstd, PostInfitMnSq = raw$person_diag$post_infit_mnsq %||%
-            rep(NA_real_, enc$n_person), PostInfitZSTD = raw$person_diag$post_infit_zstd %||%
-            rep(NA_real_, enc$n_person), PostOutfitMnSq = raw$person_diag$post_outfit_mnsq %||%
-            rep(NA_real_, enc$n_person), PostOutfitZSTD = raw$person_diag$post_outfit_zstd %||%
-            rep(NA_real_, enc$n_person), ExtremeFlag = raw$person_extreme_flag, Subset = raw$person_subset,
-        ScoreMethod = rep.int(score_lbl, enc$n_person)))
+        else rep(NA_real_, enc$n_person), WLEStatus = .mfrm_wle_status_label(raw$person_wle_status, enc$n_person)),
+        .mfrm_diagnostic_columns(raw$person_diag),
+        list(ExtremeFlag = raw$person_extreme_flag, Subset = raw$person_subset,
+             ScoreMethod = rep.int(score_lbl, enc$n_person))))
     if (length(enc$person_anchor)) person_df$ScoreMethod[is.finite(enc$person_anchor)] <- "fixed_anchor"
     facet_rows <- vector("list", n_base)
     cov_model <- vector("list", length(enc$facets))
@@ -1579,23 +1585,16 @@
         cov_model[[f]] <- cm
         cov_sandwich[[f]] <- cs
         if (f <= n_base) {
-            fd <- raw$facet_diag[[f]]
-            facet_rows[[f]] <- list2DF(list(
+            facet_rows[[f]] <- c(list(
                 Facet = rep.int(fnm, length(lvs)), Level = lvs,
                 Sign = rep.int(enc$facet_signs[f], length(lvs)), Estimate = raw$facet_est[[f]],
-                ModelSE = raw$facet_se[[f]], RealSE = raw$facet_real_se[[f]], SandwichSE = raw$facet_joint_se[[f]],
-                FairM = fd$fair_m, FairZ = fd$fair_z, ObsCount = fd$obs_n, ObsAvg = ifelse(fd$obs_n > 0, fd$obs_score/fd$obs_n,
-                  NA_real_), ExpAvg = ifelse(fd$obs_n > 0, fd$exp_score/fd$obs_n, NA_real_), InfitMnSq = fd$infit_mnsq,
-                InfitZSTD = fd$infit_zstd, OutfitMnSq = fd$outfit_mnsq, OutfitZSTD = fd$outfit_zstd,
-                PostInfitMnSq = fd$post_infit_mnsq %||% rep(NA_real_, length(lvs)),
-                PostInfitZSTD = fd$post_infit_zstd %||% rep(NA_real_, length(lvs)),
-                PostOutfitMnSq = fd$post_outfit_mnsq %||% rep(NA_real_, length(lvs)),
-                PostOutfitZSTD = fd$post_outfit_zstd %||% rep(NA_real_, length(lvs)),
-                Subset = raw$facet_subset[[f]]))
+                ModelSE = raw$facet_se[[f]], RealSE = raw$facet_real_se[[f]], SandwichSE = raw$facet_joint_se[[f]]),
+                .mfrm_diagnostic_columns(raw$facet_diag[[f]]),
+                list(Subset = raw$facet_subset[[f]]))
         }
     }
-    facets_df <- do.call(rbind, facet_rows)
-    rownames(facets_df) <- NULL
+    # All facets supply the same ordered vector columns, including single-level facets.
+    facets_df <- list2DF(do.call(Map, c(list(f = c), facet_rows)))
     interactions_df <- NULL
     if (length(enc$interaction_meta) > 0L) {
         int_rows <- lapply(enc$interaction_meta, function(im) {
@@ -1724,7 +1723,7 @@
         p_vals <- c(as.numeric(raw$pop_beta), raw$pop_sigma)
         se_m <- c(pop_se_mod[seq_len(dX)], raw$pop_sigma * pop_se_mod[dX + 1L])
         se_s <- c(pop_se_sw[seq_len(dX)], raw$pop_sigma * pop_se_sw[dX + 1L])
-        pop_tbl <- data.frame(Term = p_terms, Estimate = p_vals, ModelSE = se_m, SandwichSE = se_s, stringsAsFactors = FALSE)
+        pop_tbl <- list2DF(list(Term = p_terms, Estimate = p_vals, ModelSE = se_m, SandwichSE = se_s))
     }
     pop_list <- list(mode = if (isTRUE(enc$fix_pop_sd)) "fixed_sd" else if (enc$pop_mode == 1L) "estimated" else "fixed",
         sigma = raw$pop_sigma, variance = raw$pop_sigma^2,
@@ -1745,9 +1744,9 @@
     bic_val <- if (is.finite(ll_val) && bic_n > 0L)
         -2 * ll_val + log(bic_n) * n_fp
     else NA_real_
-    summary_tbl <- data.frame(Model = enc$model, Method = method_label, N = as.integer(enc$n_obs), Persons = as.integer(enc$n_person),
+    summary_tbl <- list2DF(list(Model = enc$model, Method = method_label, N = as.integer(enc$n_obs), Persons = as.integer(enc$n_person),
         FreeParams = n_fp, LogLik = ll_val, AIC = aic_val, BIC = bic_val, Converged = isTRUE(raw$converged),
-        Iterations = as.integer(raw$iterations), stringsAsFactors = FALSE)
+        Iterations = as.integer(raw$iterations)))
     out <- structure(list(method = method_label, model = enc$model, step_facet = enc$step_facet, score_method = score_lbl,
         converged = isTRUE(raw$converged), iterations = as.integer(raw$iterations), loglik = ll_val, aic = aic_val,
         bic = bic_val, objective = as.numeric(raw$objective), max_abs_grad = as.numeric(raw$max_abs_grad),

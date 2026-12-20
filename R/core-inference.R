@@ -471,23 +471,21 @@
   K <- enc$n_cat - 1L
   qs <- lay$step_len
   pos <- which(is.finite(enc$weight) & enc$weight > 0)
-  sg_pos <- enc$step_group0[pos] + 1L
-  y_pos <- enc$score0[pos]
+  # Tabulate the group-by-category grid in one pass over positive-weight ratings.
+  cell <- enc$step_group0[pos] + 1L + G * enc$score0[pos]
+  counts <- matrix(tabulate(cell, nbins = G * enc$n_cat), nrow = G)
 
   obs_cats <- vector("list", G)
   unobs_cats <- vector("list", G)
-  group_active <- logical(G)
   for (g in seq_len(G)) {
-    ag <- enc$step_cat_min[g]
-    bg <- enc$step_cat_max[g]
-    yg <- y_pos[sg_pos == g]
-    group_active[g] <- length(yg) > 0L
-    u_obs <- sort(unique(yg[yg >= ag & yg <= bg]))
-    obs_cats[[g]] <- u_obs
-    unobs_cats[[g]] <- setdiff(seq.int(ag, bg), u_obs)
+    # Count retained ratings only within this group's declared category range.
+    cats <- seq.int(enc$step_cat_min[g], enc$step_cat_max[g])
+    observed <- counts[g, cats + 1L] > 0L
+    obs_cats[[g]] <- cats[observed]
+    unobs_cats[[g]] <- cats[!observed]
   }
   names(unobs_cats) <- enc$step_owners
-  all_obs <- all(group_active) && all(lengths(unobs_cats) == 0L)
+  all_obs <- all(lengths(unobs_cats) == 0L)
   if (all_obs) {
     return(list(
       all_categories_observed = TRUE,
@@ -627,8 +625,10 @@
     fit[[key]] <- V
   }
   steps$Identified <- steps$Supported & !held
-  for (col in intersect(c("Estimate", "ModelSE", "SandwichSE", "TransitionSE"), names(steps)))
-    steps[[col]][held] <- NA_real_
+  if (any(held)) {
+    for (col in intersect(c("Estimate", "ModelSE", "SandwichSE", "TransitionSE"), names(steps)))
+      steps[[col]][held] <- NA_real_
+  }
   fit$steps <- steps
   audit$version <- 2L
   fit$step_support_audit <- audit
