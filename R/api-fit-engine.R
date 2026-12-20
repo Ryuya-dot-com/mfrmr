@@ -1541,7 +1541,8 @@
     p_fair_m <- raw$person_diag$fair_m
     score_lbl <- switch(method_label, JML = if (xtreme > 0) "JML_xtreme" else "JML", JML_jeffreys = "JML_jeffreys",
         MML = if (use_wle_primary) "WLE" else "EAP", CML = "WLE", method_label)
-    person_df <- data.frame(Person = enc$person_levels, Estimate = p_est, ModelSE = p_se, RealSE = p_rse,
+    # Native result columns already have one value per person or facet level.
+    person_df <- list2DF(list(Person = enc$person_levels, Estimate = p_est, ModelSE = p_se, RealSE = p_rse,
         ConditionalSE = raw$person_cond_se, EAP = if (length(raw$person_eap) == enc$n_person)
             raw$person_eap
         else rep(NA_real_, enc$n_person), PosteriorSD = if (length(raw$person_psd) == enc$n_person)
@@ -1560,7 +1561,7 @@
             rep(NA_real_, enc$n_person), PostOutfitMnSq = raw$person_diag$post_outfit_mnsq %||%
             rep(NA_real_, enc$n_person), PostOutfitZSTD = raw$person_diag$post_outfit_zstd %||%
             rep(NA_real_, enc$n_person), ExtremeFlag = raw$person_extreme_flag, Subset = raw$person_subset,
-        ScoreMethod = score_lbl, stringsAsFactors = FALSE)
+        ScoreMethod = rep.int(score_lbl, enc$n_person)))
     if (length(enc$person_anchor)) person_df$ScoreMethod[is.finite(enc$person_anchor)] <- "fixed_anchor"
     facet_rows <- vector("list", n_base)
     cov_model <- vector("list", length(enc$facets))
@@ -1579,7 +1580,9 @@
         cov_sandwich[[f]] <- cs
         if (f <= n_base) {
             fd <- raw$facet_diag[[f]]
-            facet_rows[[f]] <- data.frame(Facet = fnm, Level = lvs, Sign = enc$facet_signs[f], Estimate = raw$facet_est[[f]],
+            facet_rows[[f]] <- list2DF(list(
+                Facet = rep.int(fnm, length(lvs)), Level = lvs,
+                Sign = rep.int(enc$facet_signs[f], length(lvs)), Estimate = raw$facet_est[[f]],
                 ModelSE = raw$facet_se[[f]], RealSE = raw$facet_real_se[[f]], SandwichSE = raw$facet_joint_se[[f]],
                 FairM = fd$fair_m, FairZ = fd$fair_z, ObsCount = fd$obs_n, ObsAvg = ifelse(fd$obs_n > 0, fd$obs_score/fd$obs_n,
                   NA_real_), ExpAvg = ifelse(fd$obs_n > 0, fd$exp_score/fd$obs_n, NA_real_), InfitMnSq = fd$infit_mnsq,
@@ -1588,8 +1591,7 @@
                 PostInfitZSTD = fd$post_infit_zstd %||% rep(NA_real_, length(lvs)),
                 PostOutfitMnSq = fd$post_outfit_mnsq %||% rep(NA_real_, length(lvs)),
                 PostOutfitZSTD = fd$post_outfit_zstd %||% rep(NA_real_, length(lvs)),
-                Subset = raw$facet_subset[[f]],
-                stringsAsFactors = FALSE)
+                Subset = raw$facet_subset[[f]]))
         }
     }
     facets_df <- do.call(rbind, facet_rows)
@@ -1649,22 +1651,23 @@
     }
     K <- enc$n_cat - 1L
     n_sg <- nrow(raw$step_est)
-    sg_labels <- enc$step_owners
-    step_sw_se <- if (nrow(raw$step_cov_sandwich) == n_sg * K) {
-        matrix(sqrt(pmax(0, diag(raw$step_cov_sandwich))), nrow = n_sg, ncol = K, byrow = TRUE)
+    # Covariance rows are group-major, with all transitions of a group together.
+    group <- rep(seq_len(n_sg), each = K)
+    step <- rep.int(seq_len(K), n_sg)
+    step_sw_se <- if (nrow(raw$step_cov_sandwich) == length(step)) {
+        sqrt(pmax(0, diag(raw$step_cov_sandwich)))
+    } else {
+        rep(NA_real_, length(step))
     }
-    else {
-        matrix(NA_real_, nrow = n_sg, ncol = K)
-    }
-    step_list <- vector("list", n_sg)
-    step_label <- .mfrm_step_label(enc)
-    for (g in seq_len(n_sg)) {
-        step_list[[g]] <- data.frame(StepFacet = step_label, ScaleLevel = sg_labels[g], Step = paste0("Step_", seq_len(K)), StepIndex = seq_len(K),
-            FromCategory = enc$rating_min + seq(0L, K - 1L), ToCategory = enc$rating_min + seq_len(K), Estimate = as.numeric(raw$step_est[g,
-                ]), ModelSE = as.numeric(raw$step_se[g, ]), SandwichSE = as.numeric(step_sw_se[g, ]), Supported = (seq(0L,
-                K - 1L) >= enc$step_cat_min[g]) & (seq(0L, K - 1L) < enc$step_cat_max[g]), stringsAsFactors = FALSE)
-    }
-    steps_df <- do.call(rbind, step_list)
+    steps_df <- list2DF(list(
+        StepFacet = rep.int(.mfrm_step_label(enc), length(step)),
+        ScaleLevel = enc$step_owners[group],
+        Step = paste0("Step_", step), StepIndex = step,
+        FromCategory = enc$rating_min + (step - 1L), ToCategory = enc$rating_min + step,
+        Estimate = as.numeric(t(raw$step_est)), ModelSE = as.numeric(t(raw$step_se)),
+        SandwichSE = as.numeric(step_sw_se),
+        Supported = step > enc$step_cat_min[group] & step <= enc$step_cat_max[group]
+    ))
     if (!is.null(enc$step_design)) {
         cells <- enc$step_design$cells
         steps_df$FacetA <- names(cells)[1L]
@@ -1672,7 +1675,6 @@
         steps_df$FacetB <- names(cells)[2L]
         steps_df$LevelB <- rep(cells[[2L]], each = K)
     }
-    rownames(steps_df) <- NULL
     step_row_nms <- paste0(steps_df$ScaleLevel, ":", steps_df$Step)
     step_cov_mod <- raw$step_cov_model
     step_cov_sw <- raw$step_cov_sandwich
@@ -1769,7 +1771,7 @@
         out$summary$CalibrationRows <- if (is.null(out$error)) sum(.mfrm_jml_calibration_rows(out)) else NA_integer_
         out$summary$FitDiagnosticRows <- raw$fit_diagnostic_rows
     }
-    out$package_version <- as.character(utils::packageVersion("mfrmr"))
+    out$package_version <- as.character(getNamespaceVersion("mfrmr"))
     out$population$fixed_assumption <- .mfrm_fixed_population(out)
     out <- .mfrm_refresh_steps(out)
     out$boundary_audit <- if (!is.null(cached_audits) && !is.null(cached_audits$boundary_audit)) {

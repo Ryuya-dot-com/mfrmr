@@ -3,6 +3,10 @@ test_that("shared and fixed steps survive inference, serialization and predictio
   declaration <- data.frame(Level = c("Accuracy", "Content"), From = 1, To = 2, Group = "first")
   fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score", model = "PCM",
     step_facet = "Criterion", step_constraints = declaration)
+  expect_identical(fit$steps$ScaleLevel, rep(c("Accuracy", "Content"), each = 3L))
+  expect_identical(fit$steps$StepIndex, rep(1:3, 2L))
+  expect_equal(fit$steps$SandwichSE, sqrt(pmax(0, diag(fit$step_covariance_sandwich))))
+  expect_identical(fit$package_version, as.character(getNamespaceVersion("mfrmr")))
   shared <- fit$steps[fit$steps$StepIndex == 1L, ]
   expect_equal(shared$Estimate[1], shared$Estimate[2], tolerance = 1e-10)
   expect_equal(shared$ModelSE[1], shared$ModelSE[2], tolerance = 1e-10)

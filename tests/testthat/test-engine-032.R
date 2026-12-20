@@ -230,6 +230,7 @@ test_that("step_constraints, declarative category_support, and explanatory RSM w
     rating_min = 1, rating_max = 4, category_support = cs_df
   )
   expect_true(f_mix$converged)
+  expect_identical(f_mix$steps$Supported, c(TRUE, FALSE, FALSE, rep(TRUE, 9L)))
   pr_mix <- predict(
     f_mix,
     newdata = data.frame(theta = c(-1, 0, 1), Rater = d_mix$Rater[1L], Criterion = crit_lvls[1L]),
