@@ -82,8 +82,11 @@ view. The interactive colour check uses the response graph because it
 has two components. Full runs render all four views, check both grouping
 units and repeat the interactive Wright map notes check through a workflow.
 
-Classification, planning, simulation and table tests share one live MML fit
-of the unchanged core data per R process. Plot and interval tests also share
+Classification, planning, simulation, scoring, diagnostic and table tests
+share one live MML fit of the unchanged core data per R process. The same
+fit provides the ordinary model for the legacy testlet audit. Origin,
+metric conversion and linking checks share the default two-family GMFRM
+calibration with adaptive integration. Plot and interval tests also share
 the unconstrained rater testlet fits for the core and operational data.
 Keep changed inputs, constraints, refits and independent checks separate.
 Compare elapsed seconds for the whole suite and for affected cases in fresh
