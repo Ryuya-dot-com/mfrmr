@@ -70,6 +70,18 @@ They cover all three assignment patterns and all 18 rater-by-criterion cells.
 Full runs use the original 96 people. The other calibration tests keep their
 original data in both suites.
 
+Keep a routine calculation for each feature, including checks for invalid
+or withheld results. For baseline linking, both slope references use the
+default model and the explicit names are split between them. Full runs
+cross every name with each reference. Both suites check JML person-fit
+flags against the adjusted statistic. Full runs also recompute that
+statistic from category probabilities.
+
+Routine tests construct all four network views and render the assignment
+view. The interactive colour check uses the response graph because it
+has two components. Full runs render all four views, check both grouping
+units and repeat the interactive Wright map notes check through a workflow.
+
 Classification, planning, simulation and table tests share one live MML fit
 of the unchanged core data per R process. Plot and interval tests also share
 the unconstrained rater testlet fits for the core and operational data.
