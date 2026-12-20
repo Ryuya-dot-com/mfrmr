@@ -176,7 +176,7 @@ test_that("legacy unchecked and self-checked fits cannot supply inference", {
     d <- load_mfrmr_data("example_core")
     args <- c("Rater", "Criterion")
     f <- fit_mfrm_testlet(d, testlet = "Rater", facets = args, fixed_testlet_variance = 0)
-    model <- fit_mfrm(d, "Person", args, "Score", method = "MML")
+    model <- make_core_mml()
     w <- list(pair = c(R01 = 1, R02 = -1))
     for (cap in c(FALSE, TRUE)) {
         old <- f

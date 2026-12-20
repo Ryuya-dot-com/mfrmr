@@ -498,6 +498,13 @@ gmfrm_two_family <- function(d, ..., mml_integration = "adaptive") {
            mml_integration = mml_integration, reltol = 1e-10, ...)
 }
 
+default_gmfrm <- function() {
+  if (is.null(.mfrmr_test_cache$default_gmfrm)) {
+    .mfrmr_test_cache$default_gmfrm <- gmfrm_two_family(gmfrm_review_panel())
+  }
+  .mfrmr_test_cache$default_gmfrm
+}
+
 max_prob_change <- function(a, b) max(abs(fitted(a, type = "probs") - fitted(b, type = "probs")))
 
 test_that("baseline linking resolves model aliases before inheriting the specification", {
@@ -666,7 +673,7 @@ gmfrm_marginal_loglik <- function(fit, d, mu, sigma, rescale = 1) {
 test_that("two-family GMFRM anchors set facet origins on the full-predictor scale", {
   d <- gmfrm_review_panel()
   for (integration in c("auto", "adaptive")) {
-    base <- gmfrm_two_family(d, mml_integration = integration)
+    base <- if (integration == "adaptive") default_gmfrm() else gmfrm_two_family(d, mml_integration = "auto")
     theta <- base$person$Estimate[match(d$Person, base$person$Person)]
     expect_lt(max(abs(gmfrm_eq9_probs(base, d, theta) - fitted(base, type = "probs"))), 1e-10)
     task <- subset(base$facets, Facet == "Task")
@@ -872,7 +879,7 @@ test_that("normal-metric reports reproduce the fitted probabilities", {
                             step_facet = fit$encoding$step_facet, step_owners = fit$encoding$step_owners)
     expect_lt(max(abs(p - fitted(fit, type = "probs"))), 1e-10)
   }
-  base <- gmfrm_two_family(d)
+  base <- default_gmfrm()
   expect_identical(base$encoding$step_facet, "Rater")
   expect_identical(base$encoding$slope_reference, "Task")
   expect_identical(base$encoding$slope_type, "full_predictor")
@@ -943,7 +950,7 @@ test_that("linking preserves independently specified slope settings and the comm
   turnover <- transform(d, Task = ifelse(Task == "T2", "New", Task))
   f <- link(turnover)
   expect_equal(f$encoding$step_cat_max[match(c("T1", "New"), f$encoding$step_owners)], c(1L, 2L))
-  default <- gmfrm_two_family(gmfrm_review_panel())
+  default <- default_gmfrm()
   expect_identical(default$encoding$slope_reference, "Task")
   default$encoding$slope_reference <- NULL  # Earlier saved fits kept the implicit reference as NULL.
   older <- anchor_to_baseline(gmfrm_review_panel(), default, "Person", families, "Score",

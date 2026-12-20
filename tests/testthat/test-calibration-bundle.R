@@ -200,7 +200,7 @@ test_that("bundle scoring withholds scores when calibration has structural separ
 
 test_that("deleting a rater changes only exposed scores on the same frozen scale", {
   d <- load_mfrmr_data("example_core")
-  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
+  f <- make_core_mml()
   b <- mfrm_calibration_bundle(f, "sensitivity")
   wave <- subset(d, Person != "P001" | Rater == "R04")
   wave$Person <- factor(wave$Person, levels = rev(unique(wave$Person)))

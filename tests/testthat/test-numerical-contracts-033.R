@@ -1826,7 +1826,7 @@ test_that("missing active Infit is unavailable in rater cards, plots and workflo
 
 test_that("diagnostic levels, sensitivity ranges and printed limits agree", {
   ratings <- load_mfrmr_data("example_core")
-  fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score")
+  fit <- make_core_mml()
   d <- diagnose_mfrm(fit, fit_method = "plugin", mnsq_range = c(.7, 1.3))
   r <- d$measures$Facet == "Rater"
   d$measures$InfitMnSq[r] <- c(.697736, .70, 1.3, NA_real_)
