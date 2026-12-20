@@ -46,8 +46,9 @@ examples explicitly when their model or dependencies change.
 `tests/testthat.R` selects representative live calculations, S3 contracts,
 inference guards and reporting tests for CRAN. `NOT_CRAN=true` runs every
 package test, including independent numerical checks, repeated refits and
-full Word output. The Ubuntu release CI cell uses this full suite on pushes
-and pull requests; the other cells use the CRAN selection.
+full Word output. The Ubuntu release CI cell runs the full suite on pull
+requests and pushes to the branches listed in the check workflow. Other
+cells run the CRAN selection.
 
 After installing the current source, run either suite with saved per-test
 results and timings:
@@ -56,6 +57,19 @@ results and timings:
 Rscript scripts/run-regression.R . cran /tmp/mfrmr-cran-tests
 Rscript scripts/run-regression.R . all /tmp/mfrmr-all-tests
 ```
+
+After changing test selection or exports, check which functions the
+routine suite reaches in a separate session.
+
+```sh
+Rscript --vanilla scripts/run-regression.R . inventory /tmp/mfrmr-inventory
+```
+
+This writes `calls.csv` and fails if a local export is absent from every
+completed case with a passing expectation. Calls through other functions
+count. The inventory groups identical workflow aliases and omits re-exports.
+Review the numerical checks and S3 methods separately. Use the untraced
+`cran` run for timing.
 
 The CRAN workflow test runs estimation, a method comparison, DFF, G/D-Study,
 diagnostics and reporting. The full suite adds all method comparisons and ten
@@ -109,9 +123,9 @@ before calibration, verifying the rating count and calibration status.
 
 With `NOT_CRAN=true`, the same cases cover all five workflow comparisons,
 profile intervals for every facet level with and without shrinkage, three
-sensitivity palettes
-and both Word report layouts when officer is installed. The full suite also
-checks finite-difference drift derivatives and fine quadrature refinement.
+sensitivity palettes and both Word report layouts when officer is installed.
+The full suite also checks finite-difference drift derivatives and fine
+quadrature refinement.
 Extraction and display examples reuse the documented fits in `inst/examples/`;
 the estimation and workflow entry points still estimate from supplied data.
 
