@@ -1,16 +1,14 @@
 # mfrmr roadmap
 
-## From 0.4.4 to the stable 0.5.0 release
+## From 0.4.5 to the stable 0.5.0 release
 
 We plan to distribute the remaining 0.4.x releases through GitHub and
 R-universe. Version 0.5.0 is the next planned stable release on CRAN.
-The 0.4.5 interface is available in the development tree. The examples
-for 0.4.4 use the released interface.
 
 ### 0.4.5 · How do raters use the categories for different criteria?
 
 In 0.4.4, `step_facet` selects shared steps or one facet, such as
-`"Rater"` or `"Criterion"`. The 0.4.5 development version also accepts
+`"Rater"` or `"Criterion"`. Version 0.4.5 also accepts
 `step_formula` in `fit_mfrm()`, directly or in `spec`. Use MML, two facets,
 and a common category range. GMFRM uses both facets for discrimination.
 

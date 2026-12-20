@@ -76,15 +76,21 @@ calibration conditional on person totals.
   `augment()`. Use `render_mfrm_report()` for Markdown, HTML, or Word
   reports and `export_facets_tables()` for FACETS-style Excel tables.
 
-## Highlights in 0.4.4
+## Highlights in 0.4.5
 
-- **Group comparisons.** Select groups with `reference` and `focal` and
-  inspect how many people contribute to a Mantel–Haenszel test. Set
-  `repeated = "withhold"` to withhold the tests when ratings repeat.
-- **Fixed and random facets.** Use `facet_roles` and `fixed_weights` to
-  hold the rubric fixed while generalizing over raters.
-- **Testlet design.** Use `check_mfrm_testlet_design()` to check whether
-  each person has enough replication to estimate dependence.
+- **Compare category use across raters and criteria.** With MML for PCM
+  or GMFRM, use `step_formula = ~ Rater + Criterion` for additive steps
+  or `step_formula = ~ Rater:Criterion` for separate steps in each
+  observed pair. Specify locations independently.
+- **Check the precision of each threshold.** `mfrm_step_thresholds()`
+  shows where adjacent categories are equally probable. Inspect the
+  interval width, discrimination and category counts, especially when
+  few people contribute to a rating.
+- **Review limits on inference.** Check whether the model converged,
+  whether the numerical checks passed and why an estimate or interval
+  was withheld before comparing raters.
+
+[Compare the two step models using writing ratings](https://ryuya-dot-com.github.io/mfrmr/articles/two-facet-steps.html).
 
 ## Citation
 

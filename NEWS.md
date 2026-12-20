@@ -1,6 +1,6 @@
 # mfrmr 0.4.5
 
-Unreleased.
+Released December 20, 2026.
 
 - `mfrm_step_thresholds()` now prints optimizer convergence, fit readiness,
   interval counts and the widest available crossing interval. The result
