@@ -14,6 +14,11 @@ test_that("observed rater panels retain shared-person linkage separately", {
   expect_equal(bridge$rater_linkage$bridge_persons, "P1")
   redundant <- audit(ratings[same_panel | ratings$Person %in% c("P1", "P2"), ])
   expect_length(redundant$rater_linkage$bridge_persons, 0L)
+  # Repeated criteria must not count as additional raters.
+  fit <- function(rows) fit_mfrm(ratings[rows, ], "Person", c("Rater", "Criterion"), "Score", method = "JML")
+  expect_warning(fit(same_panel), "2 components")
+  expect_warning(fit(same_panel | ratings$Person == "P1"), "removed: P1")
+  expect_no_warning(fit(same_panel | ratings$Person %in% c("P1", "P2")))
 })
 
 test_that("saved-calibration information validates and counts the declared rating plan", {

@@ -1847,10 +1847,11 @@
 .mfrm_linkage_bridges <- function(edges, n_components, rater_levels) {
   bridge_persons <- character()
   if (n_components == 1L) {
-    assigned <- split(match(edges$Rater, rater_levels), edges$Person)
-    key <- vapply(assigned, function(x) paste(sort(x), collapse = ","), character(1))
+    rater <- match(edges$Rater, rater_levels)
+    by_rater <- order(rater, method = "radix")
+    assigned <- split(rater[by_rater], edges$Person[by_rater])
     # Another person with the same assignment supplies every link in that assignment.
-    candidates <- names(assigned)[lengths(assigned) > 1L & !duplicated(key) & !duplicated(key, fromLast = TRUE)]
+    candidates <- names(assigned)[lengths(assigned) > 1L & !duplicated(assigned) & !duplicated(assigned, fromLast = TRUE)]
     if (length(candidates)) {
       stable <- edges[!edges$Person %in% candidates, , drop = FALSE]
       stable_connected <- length(unique(stable$Rater)) == length(unique(edges$Rater)) &&
@@ -1895,6 +1896,25 @@
     out$peers <- .mfrm_peer_assignments(edges, peer_ids, peer_groups, external)
   }
   out
+}
+
+.mfrm_warn_rater_linkage <- function(enc) {
+  facet <- infer_default_rater_facet(enc$base_facets, fallback_first = FALSE)
+  j <- match(facet, enc$base_facets)
+  if (!length(j) || is.na(j)) return(invisible(NULL))
+  # Two people rated by every rater keep the graph connected after any one removal.
+  distinct <- !duplicated(paste(enc$person0, enc$facet_mat0[, j]))
+  counts <- tabulate(enc$person0[distinct] + 1L)
+  if (sum(counts == length(enc$facet_levels[[j]])) >= 2L) return(invisible(NULL))
+  linkage <- .mfrm_rater_linkage(enc, facet)
+  if (linkage$n_components > 1L) {
+    warning("The Person-by-", linkage$facet, " graph has ", linkage$n_components,
+            " components with no shared persons between them. Cross-component comparisons rely on calibration assumptions or anchors.",
+            call. = FALSE)
+  } else if (length(linkage$bridge_persons)) {
+    warning("The Person-by-", linkage$facet, " graph loses connectivity if an individual linking person is removed: ",
+            paste(linkage$bridge_persons, collapse = ", "), ".", call. = FALSE)
+  }
 }
 
 check_mfrm_connectivity <- function(data,
@@ -2332,15 +2352,7 @@ check_mfrm_connectivity <- function(data,
     .mfrm_emit_connectivity_warning(conn_pre, warn_connectivity = TRUE)
     if (isTRUE(conn_pre$connected)) {
       .mfrm_check_design_rank(enc, warn_connectivity = TRUE)
-      linkage <- .mfrm_rater_linkage(enc, infer_default_rater_facet(enc$base_facets, fallback_first = FALSE))
-      if (!is.null(linkage) && linkage$n_components > 1L) {
-        warning("The Person-by-", linkage$facet, " graph has ", linkage$n_components,
-                " components with no shared persons between them. Cross-component comparisons rely on calibration assumptions or anchors.",
-                call. = FALSE)
-      } else if (length(linkage$bridge_persons)) {
-        warning("The Person-by-", linkage$facet, " graph loses connectivity if an individual linking person is removed: ",
-                paste(linkage$bridge_persons, collapse = ", "), ".", call. = FALSE)
-      }
+      .mfrm_warn_rater_linkage(enc)
     }
     if (identical(model, "GPCM") && is.null(category_support)) {
       obs_cats <- unique(enc$score0)
