@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -32,6 +32,7 @@
     <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
     <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/two-facet-steps.html">Choosing Rater and Criterion Steps</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
@@ -194,6 +195,23 @@
 <li><p>For complete crossed ratings, <code><a href="../reference/mfrm_g_study.html">mfrm_g_study()</a></code> accepts named <code>facet_roles</code> and optional <code>fixed_weights</code>. D-study plans retain every fixed level, vary only random facets and count the original rating rows. Use <code>g_facet_roles</code> and <code>g_fixed_weights</code> in the workflow. Omitting the new arguments preserves existing analyses.</p></li>
 <li><p><code><a href="../reference/analyze_dff.html">analyze_dff()</a></code> now records the number of ratings and distinct persons by group for every calibrated level. Check <code>$eligibility</code> for exclusions before testing and <code>InferenceReason</code> for unavailable tests. Workflow reports include the same counts. <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> identifies the tests in the adjustment and distinguishes missing shared strata from constant scores in a Mantel-Haenszel screen. Set <code>dff_min_obs</code>, <code>dff_focal</code> and <code>dff_p_adjust</code> to match a direct analysis. The defaults remain two ratings per group in workflows and ten in direct analyses. When no rater qualifies, workflows warn and retain the exclusions.</p></li>
 <li><p>A new guide, <code><a href="../articles/mfrmr-rating-dependence.html">vignette("mfrmr-rating-dependence")</a></code>, follows 60 essays through residual diagnostics, rater contrasts and individual decisions. The reference manual now keeps long calls within the printed examples and directs readers to help pages in the current package.</p></li>
+</ul></div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.4.5" id="mfrmr-045">mfrmr 0.4.5<a class="anchor" aria-label="anchor" href="#mfrmr-045"></a></h2>
+<p>Released December 20, 2026.</p>
+<ul><li>
+<code><a href="../reference/mfrm_step_thresholds.html">mfrm_step_thresholds()</a></code> now prints optimizer convergence, fit readiness, interval counts and the widest available crossing interval. The result is a list of class <code>mfrm_step_thresholds</code> with a new <code>converged</code> field. Use <code>$table</code> for every crossing and <code>$covariance</code> for requested covariances.</li>
+<li>After a failed automatic MML quadrature check, printed fits and summaries mark likelihood criteria as diagnostic. Single-fit <code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik()</a></code>, <code><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC()</a></code> and <code><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">BIC()</a></code> warn and retain their numerical values.</li>
+<li>Adaptive MML now bisects the search interval when Newton steps for a person’s posterior mode repeatedly cross the midpoint. This prevents oscillation at steep category transitions in small GMFRM panels.</li>
+<li>
+<code><a href="../reference/mfrm_step_thresholds.html">mfrm_step_thresholds()</a></code> now reports the discrimination for each pair and the interval width for each crossing. A small discrimination can leave a crossing poorly determined even after convergence.</li>
+<li>
+<code><a href="../reference/fit_mfrm.html">fit_mfrm()</a></code> accepts <code>step_formula = ~ Rater + Criterion</code> and <code>step_formula = ~ Rater:Criterion</code> for two-facet PCM and GMFRM with MML. The location formula remains separate. Additive predictions warn when projecting to an unobserved pair. Frozen WLE scoring requires observed pairs.</li>
+<li>
+<code><a href="../reference/mfrm_step_thresholds.html">mfrm_step_thresholds()</a></code> reports adjacent-category crossings, pointwise intervals, optional joint covariance, category counts, and reasons for withholding estimates. The design ranks show whether the observed pairs can distinguish the two step structures.</li>
+<li>Two-facet step diagnostics identify unused categories by facet level and observed pair. MML contrasts report distinct persons per level and flag the risk of overly narrow sandwich intervals with few persons. Local bias summaries count tested contrasts before truncating the display and explain how sparse cells can limit detection.</li>
+<li>When two-facet steps are unidentified, automatic MML quadrature returns the calibration diagnostics. Fitted values, residuals and pass rates based on Fair(M) are unavailable. Person tables distinguish step calibration status from WLE convergence. Requesting person coefficients from such a fit warns that the estimates are for diagnostic review only.</li>
+<li>Automatic MML quadrature now checks EAP and posterior SD directly when the calibration and population distribution are fully fixed. Empty parameter and covariance arrays no longer block person intervals.</li>
 </ul></div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>

@@ -338,9 +338,10 @@ tidymfrm(
 
   Fit-statistic basis used for rater screening: `"auto"` (default; uses
   posterior-integrated `PostInfitMnSq`/`PostInfitZSTD` matching
-  `TAM::msq.itemfit` for `MML`, and point-estimate plug-in
-  `InfitMnSq`/`InfitZSTD` for `JML`/`CML`), `"posterior"`, or
-  `"plugin"`. `RealSE` always uses plug-in `InfitMnSq`.
+  [`TAM::msq.itemfit`](https://rdrr.io/pkg/TAM/man/msq.itemfit.html) for
+  `MML`, and point-estimate plug-in `InfitMnSq`/`InfitZSTD` for
+  `JML`/`CML`), `"posterior"`, or `"plugin"`. `RealSE` always uses
+  plug-in `InfitMnSq`.
 
 - bias_df_method :
 

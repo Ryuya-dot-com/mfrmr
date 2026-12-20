@@ -20,6 +20,9 @@ predict(object, newdata = NULL,
   type = c("response", "probs", "prob", "link", "fair", "wle", "eap"),
   person_data = NULL, facet_data = NULL, se.fit = FALSE, ...)
 # S3 method for class 'mfrm_fit'
+residuals(object,
+  type = c("response", "pearson", "standardized"), ...)
+# S3 method for class 'mfrm_fit'
 coef(object,
   type = c("all", "facets", "locations", "steps", "slopes", "person", "persons",
     "explanatory", "interactions", "population", "free"), ...)
@@ -76,7 +79,13 @@ confint(object, parm = NULL, level = 0.95, ...)
   finite integer score within the fitted category support on each row.
   WLE tables include `Status`: `"converged"` after a bracketed root with
   a small Warm score-equation residual, otherwise `"no_information"`,
-  `"no_root"` or `"not_converged"` with `NA` estimate and SE. For
+  `"no_root"` or `"not_converged"` with `NA` estimate and SE. A
+  calibration that cannot support scoring also yields missing estimates
+  and SEs with a reason in `Status`. For
+  [`residuals()`](https://rdrr.io/r/stats/residuals.html), `"response"`
+  returns observed minus expected scores. Both `"pearson"` and
+  `"standardized"` divide this difference by the model standard
+  deviation of each rating. For
   [`coef()`](https://rdrr.io/r/stats/coef.html), selects a parameter
   table; `"free"` returns the identified free coordinates.
 
@@ -127,6 +136,23 @@ confint(object, parm = NULL, level = 0.95, ...)
 
 ## Details
 
+For two-facet steps, supply both facet columns in `newdata`. For an
+unobserved pair of known levels, additive response, probability and link
+predictions give a warning. Pair-specific predictions and fixed WLE
+scoring require observed pairs. Use
+[`mfrm_step_thresholds`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_step_thresholds.md)
+to identify projections, unknown levels and uncalibrated pairs row by
+row.
+
+If two-facet step calibration fails,
+[`fitted()`](https://rdrr.io/r/stats/fitted.values.html) and all three
+[`residuals()`](https://rdrr.io/r/stats/residuals.html) types stop with
+the same reason as response predictions. Inspect
+`mfrm_step_thresholds(fit)` for the affected transitions.
+`coef(fit, type = "person")` and its `"persons"` alias warn when
+returning diagnostic estimates from such a fit. To check whether WLE
+scores can be used, inspect `predict(fit, type = "wle")$Status`.
+
 For ordinary RSM/PCM JML,
 `summary(fit, facet_contrasts = w, contrast_facet = "Rater")` includes
 [`mfrm_contrasts`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md)
@@ -151,6 +177,13 @@ each person. If several criteria share a person-by-rater impression, the
 additive fit can also shift the estimated contrast. Changing the SE
 retains that point estimate. Interpret interval coverage in light of the
 number of persons and the rating assignments.
+
+When the automatic MML quadrature check fails, `logLik(fit)`, `AIC(fit)`
+and `BIC(fit)` warn and return the stored numerical results for
+diagnostic use. Optimizer convergence can coexist with an inaccurate
+likelihood at steep category transitions. Inspect `fit$quadrature_check`
+and resolve the instability before comparing models. A manually selected
+fixed or adaptive order has no automatic stability check.
 
 The likelihood observation count for MML is the number of persons.
 `nobs(fit)` gives the number of retained rating rows. `BIC(fit)` and

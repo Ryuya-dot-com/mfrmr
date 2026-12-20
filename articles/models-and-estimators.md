@@ -82,6 +82,16 @@ declared via `category_support` (`category_policy = "preserve"`) and
 `step_constraints` without shrinking the modeled rubric range when a
 permitted category goes unused in a finite sample.
 
+For two facets with the same category range, MML also allows the
+centered step pattern to depend on **both** facets. Use
+`step_formula = ~ Rater + Criterion` to share each rater’s deviations
+across criteria, or `step_formula = ~ Rater:Criterion` for a separate
+pattern within each observed pair. These choices apply to PCM and
+full-predictor GMFRM. The location formula is a separate decision. See
+[Choosing Rater and Criterion
+Steps](https://ryuya-dot-com.github.io/mfrmr/articles/two-facet-steps.md)
+for a worked comparison and crossing intervals.
+
 ### Generalized Many-Facet Rasch Model (`model = "GPCM"`)
 
 The Generalized Many-Facet Rasch Model (`GMFRM`; Uto & Ueno, 2020;
@@ -601,13 +611,15 @@ $`W_{nij}(\theta) = \mathrm{Var}(X_{nij} \mid \theta, \hat{\boldsymbol{\xi}})`$.
   ``` math
   \mathrm{InfitMnSq}_i = \frac{\sum_{(n,j) \in \mathcal{D}_i} W_{nij}(\hat{\theta}_n)\, z_{nij}(\hat{\theta}_n)^2}{\sum_{(n,j) \in \mathcal{D}_i} W_{nij}(\hat{\theta}_n)}, \qquad \mathrm{OutfitMnSq}_i = \frac{1}{|\mathcal{D}_i|} \sum_{(n,j) \in \mathcal{D}_i} z_{nij}(\hat{\theta}_n)^2,
   ```
-  matching `FACETS` Table 7 under `JML` and `TAM::msq.itemfitWLE` under
-  `MML` with `person_score = "WLE"`.
+  matching `FACETS` Table 7 under `JML` and
+  [`TAM::msq.itemfitWLE`](https://rdrr.io/pkg/TAM/man/msq.itemfit.html)
+  under `MML` with `person_score = "WLE"`.
 - **Posterior-integrated fit (`PostInfitMnSq`, `PostOutfitMnSq`)**:
   Populated automatically by `method = "MML"` and selected by default in
   `diagnose_mfrm(..., fit_method = "auto")`. Integrates numerator and
   denominator across each examinee’s quadrature posterior
-  $`P(\theta \mid \mathbf{x}_n)`$, matching `TAM::msq.itemfit` and
+  $`P(\theta \mid \mathbf{x}_n)`$, matching
+  [`TAM::msq.itemfit`](https://rdrr.io/pkg/TAM/man/msq.itemfit.html) and
   avoiding the downward mean-square shrinkage produced by plugging noisy
   point ability estimates into short panels.
 

@@ -28,7 +28,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -55,6 +55,7 @@
     <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
     <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/two-facet-steps.html">Choosing Rater and Criterion Steps</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
@@ -91,7 +92,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>Measurement Models, Likelihood Estimators, and Standard Errors</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/4406d26ae92cc965101c01b1bf8b88287ecf0be6/vignettes/articles/models-and-estimators.Rmd" class="external-link"><code>vignettes/articles/models-and-estimators.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/dff49a595966287810554d786d28b0c69200a280/vignettes/articles/models-and-estimators.Rmd" class="external-link"><code>vignettes/articles/models-and-estimators.Rmd</code></a></small>
       <div class="d-none name"><code>models-and-estimators.Rmd</code></div>
     </div>
 
@@ -215,6 +216,14 @@ declared via <code>category_support</code>
 (<code>category_policy = "preserve"</code>) and
 <code>step_constraints</code> without shrinking the modeled rubric range
 when a permitted category goes unused in a finite sample.</p>
+<p>For two facets with the same category range, MML also allows the
+centered step pattern to depend on <strong>both</strong> facets. Use
+<code>step_formula = ~ Rater + Criterion</code> to share each rater’s
+deviations across criteria, or
+<code>step_formula = ~ Rater:Criterion</code> for a separate pattern
+within each observed pair. These choices apply to PCM and full-predictor
+GMFRM. The location formula is a separate decision. See <a href="two-facet-steps.html">Choosing Rater and Criterion Steps</a> for a
+worked comparison and crossing intervals.</p>
 </div>
 <div class="section level3">
 <h3 id="generalized-many-facet-rasch-model-model-gpcm">Generalized Many-Facet Rasch Model
@@ -1117,7 +1126,7 @@ point score
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>θ</mi><mo accent="true">̂</mo></mover><mi>n</mi></msub><annotation encoding="application/x-tex">\hat{\theta}_n</annotation></semantics></math>,
 <math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mrow><mi mathvariant="normal">I</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">M</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">S</mi><mi mathvariant="normal">q</mi></mrow><mi>i</mi></msub><mo>=</mo><mfrac><mrow><munder><mo>∑</mo><mrow><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>,</mo><mi>j</mi><mo stretchy="false" form="postfix">)</mo><mo>∈</mo><msub><mi>𝒟</mi><mi>i</mi></msub></mrow></munder><msub><mi>W</mi><mrow><mi>n</mi><mi>i</mi><mi>j</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><msub><mover><mi>θ</mi><mo accent="true">̂</mo></mover><mi>n</mi></msub><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><msub><mi>z</mi><mrow><mi>n</mi><mi>i</mi><mi>j</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><msub><mover><mi>θ</mi><mo accent="true">̂</mo></mover><mi>n</mi></msub><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup></mrow><mrow><munder><mo>∑</mo><mrow><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>,</mo><mi>j</mi><mo stretchy="false" form="postfix">)</mo><mo>∈</mo><msub><mi>𝒟</mi><mi>i</mi></msub></mrow></munder><msub><mi>W</mi><mrow><mi>n</mi><mi>i</mi><mi>j</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><msub><mover><mi>θ</mi><mo accent="true">̂</mo></mover><mi>n</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow></mfrac><mo>,</mo><mspace width="2.0em"></mspace><msub><mrow><mi mathvariant="normal">O</mi><mi mathvariant="normal">u</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">M</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">S</mi><mi mathvariant="normal">q</mi></mrow><mi>i</mi></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mo stretchy="false" form="prefix">|</mo><msub><mi>𝒟</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">|</mo></mrow></mfrac><munder><mo>∑</mo><mrow><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>,</mo><mi>j</mi><mo stretchy="false" form="postfix">)</mo><mo>∈</mo><msub><mi>𝒟</mi><mi>i</mi></msub></mrow></munder><msub><mi>z</mi><mrow><mi>n</mi><mi>i</mi><mi>j</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><msub><mover><mi>θ</mi><mo accent="true">̂</mo></mover><mi>n</mi></msub><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup><mo>,</mo></mrow><annotation encoding="application/x-tex">\mathrm{InfitMnSq}_i = \frac{\sum_{(n,j) \in \mathcal{D}_i} W_{nij}(\hat{\theta}_n)\, z_{nij}(\hat{\theta}_n)^2}{\sum_{(n,j) \in \mathcal{D}_i} W_{nij}(\hat{\theta}_n)}, \qquad \mathrm{OutfitMnSq}_i = \frac{1}{|\mathcal{D}_i|} \sum_{(n,j) \in \mathcal{D}_i} z_{nij}(\hat{\theta}_n)^2,</annotation></semantics></math>
 matching <code>FACETS</code> Table 7 under <code>JML</code> and
-<code>TAM::msq.itemfitWLE</code> under <code>MML</code> with
+<code><a href="https://rdrr.io/pkg/TAM/man/msq.itemfit.html" class="external-link">TAM::msq.itemfitWLE</a></code> under <code>MML</code> with
 <code>person_score = "WLE"</code>.</li>
 <li>
 <strong>Posterior-integrated fit (<code>PostInfitMnSq</code>,
@@ -1126,7 +1135,7 @@ matching <code>FACETS</code> Table 7 under <code>JML</code> and
 <code>diagnose_mfrm(..., fit_method = "auto")</code>. Integrates
 numerator and denominator across each examinee’s quadrature posterior
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo stretchy="false" form="prefix">(</mo><mi>θ</mi><mo>∣</mo><msub><mi>𝐱</mi><mi>n</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">P(\theta \mid \mathbf{x}_n)</annotation></semantics></math>,
-matching <code>TAM::msq.itemfit</code> and avoiding the downward
+matching <code><a href="https://rdrr.io/pkg/TAM/man/msq.itemfit.html" class="external-link">TAM::msq.itemfit</a></code> and avoiding the downward
 mean-square shrinkage produced by plugging noisy point ability estimates
 into short panels.</li>
 </ul>

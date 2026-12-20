@@ -101,20 +101,25 @@ and `drift` (element-by-element change on the linked scale). For Rasch
 MML, the linked fit inherits a fixed baseline SD and its mean
 specification when neither population option is supplied. Supply person
 covariates for the new cohort when the inherited formula requires them.
-For a GMFRM baseline, slope placement, slope facets, and the reference
-facet are inherited independently. Repeating the same slope facets
-retains the baseline placement and reference. When changing the
-families, a baseline reference still present among multiple families
-remains the reference. For the same response model and step owner,
-common levels retain their baseline category bounds. New levels use the
-global bounds. Pass `category_support` to supply the replacement rubric
-for the new wave. For unified fits without an independent reference,
-`Drift` and `Flag` are unavailable. In supported additive RSM/PCM fits,
-the comparison is conditional on the supplied baseline reference and
-uses the new-fit standard error. It is distinct from the local
-conditional displacement reported for a fixed element or group in a
-single fitted calibration. Supports
-[`summary()`](https://rdrr.io/r/base/summary.html).
+With the same model and two-facet steps, the fit inherits the baseline
+step formula and any location interaction unless explicitly overridden.
+It re-estimates steps for the new ratings. Use
+[`mfrm_calibration_bundle`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md)
+to freeze the full calibration for scoring. Drift reference comparisons
+are unavailable for two-facet steps. For a GMFRM baseline, slope
+placement, slope facets, and the reference facet are inherited
+independently. Repeating the same slope facets retains the baseline
+placement and reference. When changing the families, a baseline
+reference still present among multiple families remains the reference.
+For the same response model and step owner, common levels retain their
+baseline category bounds. New levels use the global bounds. Pass
+`category_support` to supply the replacement rubric for the new wave.
+For unified fits without an independent reference, `Drift` and `Flag`
+are unavailable. In supported additive RSM/PCM fits, the comparison is
+conditional on the supplied baseline reference and uses the new-fit
+standard error. It is distinct from the local conditional displacement
+reported for a fixed element or group in a single fitted calibration.
+Supports [`summary()`](https://rdrr.io/r/base/summary.html).
 
 ## See also
 

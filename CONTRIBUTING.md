@@ -49,8 +49,8 @@ longer examples explicitly when their model or dependencies change.
 contracts, inference guards and reporting tests for CRAN.
 `NOT_CRAN=true` runs every package test, including independent numerical
 checks, repeated refits and full Word output. The Ubuntu release CI cell
-uses this full suite on pushes and pull requests; the other cells use
-the CRAN selection.
+runs the full suite on pull requests and pushes to the branches listed
+in the check workflow. Other cells run the CRAN selection.
 
 After installing the current source, run either suite with saved
 per-test results and timings:
@@ -60,6 +60,19 @@ Rscript scripts/run-regression.R . cran /tmp/mfrmr-cran-tests
 Rscript scripts/run-regression.R . all /tmp/mfrmr-all-tests
 ```
 
+After changing test selection or exports, check which functions the
+routine suite reaches in a separate session.
+
+``` sh
+Rscript --vanilla scripts/run-regression.R . inventory /tmp/mfrmr-inventory
+```
+
+This writes `calls.csv` and fails if a local export is absent from every
+completed case with a passing expectation. Calls through other functions
+count. The inventory groups identical workflow aliases and omits
+re-exports. Review the numerical checks and S3 methods separately. Use
+the untraced `cran` run for timing.
+
 The CRAN workflow test runs estimation, a method comparison, DFF,
 G/D-Study, diagnostics and reporting. The full suite adds all method
 comparisons and ten bootstrap replications; these check execution, not
@@ -68,16 +81,78 @@ also load the existing calibrations in `inst/examples/`. They test the
 current extraction/calculation code and the saved-object contract, not
 the optimizer. Live estimator and boundary tests remain separate. The
 full suite regenerates the ordinary examples and compares their
-coefficients and predictions with the saved files. Finite-difference
-drift derivatives, fine quadrature refinement, all DFF methods, all plot
-palettes and optional Word/table renderers run with `NOT_CRAN=true`. The
-CRAN selection retains live estimation, unstable-quadrature and
-separation guards, a small drift calibration, and independent
-probability calculations. Extraction and display examples reuse the
-documented fits in `inst/examples/`; the estimation and workflow entry
-points still estimate from supplied data.
+coefficients and predictions with the saved files. The input-integrity
+case uses the first 24 people in the routine suite. They cover all three
+assignment patterns and all 18 rater-by-criterion cells. Full runs use
+the original 96 people. The other calibration tests keep their original
+data in both suites.
+
+Keep a routine calculation for each public feature. Include independent
+numerical comparisons, boundary cases and checks for invalid or withheld
+results. A function call alone does not verify a numerical result. Use
+`skip_on_cran()` for additional scenarios and `mfrmr_full_regression()`
+for extra combinations within an otherwise representative test. Keep the
+full run on CI when moving tests between suites.
+
+Both suites check baseline linking and GMFRM probabilities. Routine
+checks shift the task origin under automatic integration and the rater
+origin under adaptive integration. Full runs cross both origins with
+both settings and check every model alias against both slope references.
+Both suites check JML person-fit flags against the adjusted statistic.
+Full runs also recompute that statistic from category probabilities.
+
+Routine tests construct all four network views and render the assignment
+view. The interactive colour check uses the response graph because it
+has two components. Full runs render all four views, check both grouping
+units and repeat the interactive Wright map notes check through a
+workflow.
+
+Classification, planning, simulation, scoring, diagnostic and table
+tests share one live MML fit of the unchanged core data per R process.
+The same fit provides the ordinary model for the legacy testlet audit.
+Origin, metric conversion and linking checks share the default
+two-family GMFRM calibration with adaptive integration. Plot and
+interval tests also share the unconstrained rater testlet fits for the
+core and operational data. Keep changed inputs, constraints, refits and
+independent checks separate. Compare elapsed seconds for the whole suite
+and for affected cases in fresh sessions, reversing the run order.
+Parallel worker timings can overlap.
+
+Both suites check DFF eligibility and repeated-rating safeguards for all
+five methods. Routine checks compare the workflow with direct MML
+likelihood-ratio and Mantel-Haenszel analyses. They verify shrinkage
+with covariance and sandwich estimates, exercise sensitivity plots in
+monochrome and trace source rows through Markdown and HTML reports. When
+officer is installed, both suites also write and read back a small Word
+design report before calibration, verifying the rating count and
+calibration status.
+
+With `NOT_CRAN=true`, the same cases cover all five workflow
+comparisons, profile intervals for every facet level with and without
+shrinkage, three sensitivity palettes and both Word report layouts when
+officer is installed. The full suite also checks finite-difference drift
+derivatives and fine quadrature refinement. Extraction and display
+examples reuse the documented fits in `inst/examples/`; the estimation
+and workflow entry points still estimate from supplied data.
 
 ## Documentation
+
+The comparison example and two guides reuse the one-stage testlet fit
+from the
+[`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+example. Both suites compare the saved ratings, estimates and covariance
+matrices with a live fit. When the example data or calibration changes,
+review any discrepancy before refreshing the file. From the package root
+with the current package loaded, run
+
+``` r
+
+ratings <- load_mfrmr_data("example_core")
+fit <- fit_mfrm_testlet(ratings, "Person", "Rater", c("Rater", "Criterion"), "Score")
+stopifnot(fit$readiness$ready, fit$checks$QuadratureStable)
+fit$elapsed_sec <- NA_real_
+saveRDS(fit, "inst/examples/core-testlet.rds", compress = "xz")
+```
 
 The source package includes reference help and three offline vignettes
 covering applied workflows, generalizability studies, and rating

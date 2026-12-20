@@ -738,13 +738,20 @@ narrows examinee uncertainty intervals.
 estimates one-stage (`testlet = "Rater"` when each rater scores one
 essay per examinee) or two-stage (`testlet = c("Task", "Rater")` across
 repeated tasks) random-testlet `RSM` and `PCM` models by
-dimension-reduced `MML`:
+dimension-reduced `MML`.
+
+Load the one-stage fit for `example_core` to score a new examinee. To
+reproduce the calibration, replace the loading step with the commented
+call to
+[`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md).
+Refit whenever the ratings change.
 
 ``` r
 
-fit_testlet <- fit_mfrm_testlet(ratings, person = "Person", testlet = "Rater",
-                                facets = c("Rater", "Criterion"), score = "Score",
-                                model = "RSM")
+fit_testlet <- readRDS(system.file("examples", "core-testlet.rds",
+                                  package = "mfrmr", mustWork = TRUE))
+# fit_testlet <- fit_mfrm_testlet(ratings, "Person", "Rater",
+#                                 c("Rater", "Criterion"), "Score", model = "RSM")
 fit_testlet$variance_components
 #>               Component     Estimate        SD    ModelSE SandwichSE AtBoundary
 #> 1        PopulationMean -0.003198402        NA 0.15119014 0.15081979      FALSE

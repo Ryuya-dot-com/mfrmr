@@ -121,6 +121,13 @@ probabilities.
   Fisher information, examinee score shifts, two-family slopes,
   normal-metric conversion (D = 1.7), and manuscript reporting.
 
+- [Choosing Rater and Criterion
+  Steps](https://ryuya-dot-com.github.io/mfrmr/articles/two-facet-steps.md):
+
+  Compare additive and pair-specific category steps in writing ratings,
+  estimate a crossing contrast and check predictions for held-out
+  students.
+
 - [Identification and Likelihood Boundaries for GMFRM Discrimination
   Slopes](https://ryuya-dot-com.github.io/mfrmr/articles/gmfrm-slope-boundaries.md):
 

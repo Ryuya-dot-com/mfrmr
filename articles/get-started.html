@@ -28,7 +28,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -55,6 +55,7 @@
     <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
     <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/two-facet-steps.html">Choosing Rater and Criterion Steps</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
@@ -91,7 +92,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>Get Started: FACETS-Aligned Many-Facet Rasch Analysis</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/4406d26ae92cc965101c01b1bf8b88287ecf0be6/vignettes/articles/get-started.Rmd" class="external-link"><code>vignettes/articles/get-started.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/dff49a595966287810554d786d28b0c69200a280/vignettes/articles/get-started.Rmd" class="external-link"><code>vignettes/articles/get-started.Rmd</code></a></small>
       <div class="d-none name"><code>get-started.Rmd</code></div>
     </div>
 
@@ -628,6 +629,14 @@ baseline)</td>
 Estimators</a></td>
 </tr>
 <tr class="odd">
+<td>Raters and criteria both affect category spacing</td>
+<td>
+<code>step_formula = ~ Rater + Criterion</code> or
+<code>~ Rater:Criterion</code> with MML</td>
+<td><a href="two-facet-steps.html">Choosing Rater and Criterion
+Steps</a></td>
+</tr>
+<tr class="even">
 <td>Raters or criteria differ in discrimination sharpness
 (<code>GMFRM</code>)</td>
 <td><code>fit_mfrm(..., model = "GPCM", step_facet = ..., slope_facet = ..., method = "MML")</code></td>
@@ -635,7 +644,7 @@ Estimators</a></td>
 <a href="gmfrm-practice.html">GMFRM in Practice</a> · <a href="models-and-estimators.html">Models &amp; Estimators</a>
 </td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Multiple criterion marks by one rater on one essay move together
 (halo / local dependence)</td>
 <td>
@@ -645,7 +654,7 @@ Estimators</a></td>
 <td><a href="mfrmr-rating-dependence.html">When Ratings on the Same
 Essay Move Together</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Rater severity drifts across scoring sessions or days</td>
 <td>
 <code><a href="../reference/fit_mfrm_drift.html">fit_mfrm_drift()</a></code> or
@@ -656,7 +665,7 @@ Essay Move Together</a></td>
 <a href="models-and-estimators.html">Models &amp; Estimators</a>
 </td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>How many raters, tasks, or fixed rubric weights are needed for
 target reliability?</td>
 <td>

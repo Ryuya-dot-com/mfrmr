@@ -20,6 +20,9 @@ extractors, plots, and publication reports.
   [`score_mfrm_bundle()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md)
   [`predict(`*`<mfrm_calibration_bundle>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md)
   : Freeze a calibration and score a new cohort
+- [`mfrm_step_thresholds()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_step_thresholds.md)
+  [`print(`*`<mfrm_step_thresholds>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_step_thresholds.md)
+  : Adjacent-category crossings for two-facet step models
 - [`step_mfrm_gtheory()`](https://ryuya-dot-com.github.io/mfrmr/reference/step_mfrm_gtheory.md)
   : Step 2: Run Generalizability (G-Study) and Decision (D-Study)
   Planning
@@ -91,6 +94,7 @@ random testlets, plus signed contrasts and model comparisons.
 - [`print(`*`<mfrm_dff>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
   [`print(`*`<summary.mfrm_dff>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
   [`predict(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
+  [`residuals(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
   [`coef(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
   [`vcov(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)
   [`confint(`*`<mfrm_fit>`*`)`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr-s3-methods.md)

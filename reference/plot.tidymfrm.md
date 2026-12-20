@@ -40,9 +40,10 @@ plot(
 
   - `"pathway"`: Facet measures against Infit or Outfit. Pass
     `fit_statistic = "both"` for two panels, `fit_method = "both"` on
-    MML fits to connect plug-in and posterior (`TAM::msq.itemfit`) MnSq
-    per element, `reference_bands = list(c(0.50, 1.50))` for secondary
-    reference lines, and `facet = "Rater"` to select raters.
+    MML fits to connect plug-in and posterior
+    ([`TAM::msq.itemfit`](https://rdrr.io/pkg/TAM/man/msq.itemfit.html))
+    MnSq per element, `reference_bands = list(c(0.50, 1.50))` for
+    secondary reference lines, and `facet = "Rater"` to select raters.
 
   - `"wright"`: Leftward person histogram, density or frequency stars,
     facet locations and steps. Pass

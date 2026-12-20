@@ -174,6 +174,13 @@ attached in `attr(p, "mfrm_notes")`.
 
 ## Details
 
+For a fit using `step_formula`, residual diagnostics and pass rates
+require a valid step calibration. If that calibration fails,
+`type = "residual_qq"` and `type = "cut_sensitivity"` stop with the
+reason. Inspect
+[`mfrm_step_thresholds`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_step_thresholds.md)
+for details.
+
 **Large panels.** With `per_page`, the DFF support plot keeps both
 groups together and uses the same score-count colours across pages.
 Contrast plots rank eligible elements by absolute contrast and share one
@@ -240,7 +247,11 @@ Pass `by` to
 for a `"level_information"` panel per item, rater or other facet level.
 With `by`, `"ccc"` plots the corresponding category probabilities at
 calibrated locations. Without it, `"ccc"` plots reference curves for
-each set of steps at zero facet locations.
+each set of steps at zero facet locations, except that two-facet step
+models use each observed pair's fitted location and discrimination. For
+these fits `plot(fit, type = "category_curves")` uses the observed pairs
+by default. Supply both facet columns in `newdata` to select specific
+pairs.
 
 Bias forests show individual, unadjusted 95% intervals. Local cells use
 their reported t degrees of freedom, pairwise contrasts use the selected

@@ -70,7 +70,7 @@ gt <- mfrm_g_study(
   d_study_grid = expand.grid(Rater = c(1, 2, 3, 4), Criterion = c(2, 3, 4))
 )
 print(gt)
-#> Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 768 ratings, 48 persons | 0.1150 s]
+#> Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 768 ratings, 48 persons | 0.0750 s]
 #> 
 #> Variance Components:
 #>                 Component Estimate     SE RawEstimate PercentVariance
@@ -385,13 +385,17 @@ score units. Fixing the rubric defines a composite, leaving the location
 estimates free. Omit `facet` to inspect the criteria as well.
 
 Now suppose one impression of an essay shifts the scores on all four
-criteria assigned by a particular rater. Fit a random effect for each
-person-by-rater block. Each person has four such blocks. Rater severity
-is still estimated as a common location across persons.
+criteria assigned by a particular rater. The model estimates a random
+effect for each person-by-rater block. Each person has four such blocks.
+Rater severity is still estimated as a common location across persons.
+For this plot, load the fit from the
+[`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md)
+help example on the same `example_core` ratings.
 
 ``` r
 
-blocks <- fit_mfrm_testlet(ratings, "Person", "Rater", facets, "Score")
+blocks <- readRDS(system.file("examples", "core-testlet.rds",
+                             package = "mfrmr", mustWork = TRUE))
 plot(blocks, type = "facet_precision", facet = "Rater")
 ```
 
@@ -575,7 +579,7 @@ gt_nested <- mfrm_g_study(
   method = "urgenova"
 )
 print(gt_nested)
-#> Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 540 ratings, 30 persons | 0.0640 s]
+#> Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 540 ratings, 30 persons | 0.0270 s]
 #>   Nesting: Rater : Task 
 #>   Composite Scores: Content (w=0.60), Organization (w=0.40) 
 #> 

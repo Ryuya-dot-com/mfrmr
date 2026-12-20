@@ -30,10 +30,13 @@ report it cleanly.
 
 ## 1. Choosing a GMFRM specification
 
-A `GMFRM` call specifies three structural choices: which facet owns the
-**category steps** (`step_facet`), which facet(s) carry **discrimination
+Choose the **category steps**, the facets that carry **discrimination
 slopes** (`slope_facet`), and where the slope enters the linear
-predictor (`slope_type`).
+predictor (`slope_type`). The table covers common steps and a single
+step facet. If both raters and criteria can change the spacing, use
+`step_formula` in place of `step_facet`. [Choosing Rater and Criterion
+Steps](https://ryuya-dot-com.github.io/mfrmr/articles/two-facet-steps.md)
+compares additive and pair-specific steps on observed writing ratings.
 
 | Assessment hypothesis | `step_facet` | `slope_facet` | Model family |
 |----|----|----|----|

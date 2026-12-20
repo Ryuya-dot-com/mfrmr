@@ -13,7 +13,7 @@ and cut-score classification sensitivity."><meta property="og:image" content="ht
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -38,6 +38,7 @@ and cut-score classification sensitivity."><meta property="og:image" content="ht
     <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
     <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/two-facet-steps.html">Choosing Rater and Criterion Steps</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
@@ -63,7 +64,7 @@ and cut-score classification sensitivity."><meta property="og:image" content="ht
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Step 3: Diagnose Raters, Fair(M), Real SE, Bias (RajuSA-Welch), and DFF</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/4406d26ae92cc965101c01b1bf8b88287ecf0be6/R/workflow.R" class="external-link"><code>R/workflow.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/dff49a595966287810554d786d28b0c69200a280/R/workflow.R" class="external-link"><code>R/workflow.R</code></a></small>
       <div class="d-none name"><code>step_mfrm_diagnose.Rd</code></div>
     </div>
 
@@ -166,7 +167,7 @@ mixtures imply different thresholds; <code>CutLogitMin</code>/<code>CutLogitMax<
 
 <dt id="arg-fit-method">fit_method<a class="anchor" aria-label="anchor" href="#arg-fit-method"></a></dt>
 <dd><p>Fit-statistic basis used for rater screening: <code>"auto"</code> (default;
-uses posterior-integrated <code>PostInfitMnSq</code>/<code>PostInfitZSTD</code> matching <code>TAM::msq.itemfit</code>
+uses posterior-integrated <code>PostInfitMnSq</code>/<code>PostInfitZSTD</code> matching <code><a href="https://rdrr.io/pkg/TAM/man/msq.itemfit.html" class="external-link">TAM::msq.itemfit</a></code>
 for <code>MML</code>, and point-estimate plug-in <code>InfitMnSq</code>/<code>InfitZSTD</code> for <code>JML</code>/<code>CML</code>),
 <code>"posterior"</code>, or <code>"plugin"</code>. <code>RealSE</code> always uses plug-in <code>InfitMnSq</code>.</p></dd>
 

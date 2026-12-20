@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -32,6 +32,7 @@
     <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
     <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/two-facet-steps.html">Choosing Rater and Criterion Steps</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
@@ -78,7 +79,8 @@
 <span>  category_support <span class="op">=</span> <span class="cn">NULL</span>, category_policy <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  facet_formulas <span class="op">=</span> <span class="cn">NULL</span>, facet_data <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  person_score <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auto"</span>, <span class="st">"EAP"</span>, <span class="st">"WLE"</span><span class="op">)</span>,</span>
-<span>  warn_connectivity <span class="op">=</span> <span class="cn">TRUE</span>, spec <span class="op">=</span> <span class="cn">NULL</span>, control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>, <span class="va">...</span>, formula <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
+<span>  warn_connectivity <span class="op">=</span> <span class="cn">TRUE</span>, spec <span class="op">=</span> <span class="cn">NULL</span>, control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>, <span class="va">...</span>, formula <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  step_formula <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -101,9 +103,15 @@
     ability mean under MML. Supply <code>person</code> and <code>score</code> separately.
     The formula replaces <code>facets</code>, <code>facet_interactions</code> and
     <code>dummy_facets</code>. Main-effect facets retain their listed order, followed
-    by interaction-only facets. Set <code>step_facet</code> in PCM and
-    <code>step_facet</code> and <code>slope_facet</code> in GMFRM to select their owners
-    explicitly. The formula adds no intercept.</p></dd>
+    by interaction-only facets. Select steps separately with <code>step_facet</code>
+    or <code>step_formula</code>. The location formula adds no intercept.</p></dd>
+
+  <dt id="arg-step-formula">step_formula<a class="anchor" aria-label="anchor" href="#arg-step-formula"></a></dt>
+<dd><p>Optional named one-sided formula for two-facet MML.
+    Use <code>~ Rater + Criterion</code> for additive steps or
+    <code>~ Rater:Criterion</code> for distinct steps in each observed pair.
+    Supply it once, directly or in <code>spec</code>, and omit <code>step_facet</code>.
+    See <code><a href="mfrm_step_thresholds.html">mfrm_step_thresholds</a></code> for the resulting crossings.</p></dd>
 
   <dt id="arg-facets">facets<a class="anchor" aria-label="anchor" href="#arg-facets"></a></dt>
 <dd><p>Character vector naming one or more non-person facet columns (e.g., <code>c("Rater", "Criterion")</code>). By default, non-person facets carry negative sign (<code>Sign = -1</code>) so larger logit estimates represent higher rater severity or higher task/criterion difficulty.</p></dd>
@@ -216,7 +224,31 @@ intervals from an inference-ready fit are conditional on these values. With a su
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-
+    <p><strong>Two-facet steps.</strong> Use two distinct facet columns in PCM or GMFRM
+with MML and a single category range. Specify <code>rating_min</code> and
+<code>rating_max</code> to retain rubric endpoints even when unused. GMFRM
+requires both columns in <code>slope_facet</code> and full-predictor slopes.
+The two facets must be connected through observed pairs. A location
+interaction requires every pair to be observed and must be requested
+separately. For example, <code>formula = ~ Rater + Criterion + Rater:Criterion</code>
+can be combined with <code>step_formula = ~ Rater + Criterion</code>.
+Only a single plus sign or colon joining two names is accepted in
+<code>step_formula</code>. Mixed category bounds, custom step constraints,
+dummy facets, group anchors, facet regression, latent regression, and
+shrinkage are unavailable with this option.</p>
+<p>The <code>steps</code> table contains centered offsets. For the ability at
+which adjacent categories have equal probability use
+<code><a href="mfrm_step_thresholds.html">mfrm_step_thresholds</a></code>. An unobserved pair of known levels
+can be projected under additivity. Fixed-calibration scoring requires
+observed pairs in both models.</p>
+<p>For two-facet steps, <code>fit$person$StepCalibrationStatus</code> records
+the calibration status alongside <code>WLEStatus</code>, which describes the
+numerical solution of each person's score equation. A root can converge
+even if the calibration is unidentified. In that case the person table
+retains diagnostic estimates, and <code>predict(fit, type = "wle")</code>
+withholds scores and reports the reason. Use <code>as.data.frame(fit,
+component = "person")</code> to retrieve the status from earlier saved fits
+that stored it only in the step calibration.</p>
 <div class="section">
 <h3 id="starting-point-and-argument-layout">Starting point and argument layout<a class="anchor" aria-label="anchor" href="#starting-point-and-argument-layout"></a></h3>
 <p>Specify <code>model = "RSM", method = "JML"</code> for a standard <code>FACETS</code>-aligned
@@ -330,6 +362,14 @@ compute the penalty and standard errors. If two rater panels share criteria
 but rate separate sets of persons, the panel severity difference requires a
 link such as a commonly rated person or sufficient external anchors. The
 fit raises an R error if the joint information is numerically singular.</p>
+<p>When the initial fit converges but its two-facet step calibration is
+unavailable, automatic quadrature stops before comparing expected scores.
+The fit retains the audit and reports <code>step_calibration_unavailable</code>
+in <code>quadrature_check$status</code>. Inspect <code>readiness</code> and
+<code><a href="mfrm_step_thresholds.html">mfrm_step_thresholds</a></code> before interpreting the fit.
+For two-facet steps, <code>mfrm_step_thresholds(fit)$unused_categories</code>
+locates gaps by facet level and observed pair. A gap within one pair
+can coexist with an identified additive calibration.</p>
 <p>With <code>mml_integration = "auto"</code> (the MML default), fixed quadrature
 fits at \(q\) and \(2q+1\) points are compared. Refinement continues until
 stable, nonconverged, or the next order exceeds <code>max(255, 2*q+1)</code>
@@ -343,7 +383,16 @@ changes, absolute expected-score changes, and log-likelihood changes per rating
 are checked against <code>1e-4</code>, <code>1e-4</code>, and <code>1e-6</code>, respectively.
 Relative structural SE changes and covariance changes scaled by the outer
 product of refined SEs must each be at most <code>1e-3</code>.
+When all calibration parameters and the population distribution are fixed,
+the three structural changes are zero. Automatic quadrature also checks
+the maximum absolute EAP change (<code>1e-4</code>) and maximum relative
+posterior SD change (<code>1e-3</code>) across persons in this case, including
+when WLE is the primary score. Person intervals remain conditional on
+the supplied calibration and population assumptions.
 The results and selected order are retained in <code>quadrature_check</code>.
+With large discrimination products, category probabilities can change
+sharply between nodes. If stability is unconfirmed, use the reported
+log likelihood and information criteria for diagnostics only.
 A failed check withholds inferential reporting; increase <code>quad_points</code> and
 inspect stability. Agreement at these two orders is a sensitivity check, not a
 bound on integration error, global-optimum guarantee, or coverage validation.</p>
@@ -409,12 +458,12 @@ so terminal title-underline escapes do not strip underscores from argument names
 <code>OutfitMnSq</code>, <code>OutfitZSTD</code>), expected averages, <code>FairM</code>/<code>FairZ</code>,
 <code>RealSE</code> (<code>ModelSE * sqrt(max(1, InfitMnSq))</code>), and local-bias
 diagnostics use the primary person score (<code>EAP</code> or <code>WLE</code> for MML, matching
-<code>TAM::msq.itemfitWLE</code> when <code>person_score = "WLE"</code>, and <code>JML</code> for FACETS
+<code><a href="https://rdrr.io/pkg/TAM/man/msq.itemfit.html" class="external-link">TAM::msq.itemfitWLE</a></code> when <code>person_score = "WLE"</code>, and <code>JML</code> for FACETS
 compatibility). In addition, <code>method = "MML"</code> populates deterministic
 posterior-integrated fit columns (<code>PostInfitMnSq</code>, <code>PostInfitZSTD</code>,
 <code>PostOutfitMnSq</code>, <code>PostOutfitZSTD</code>) integrating squared residuals and
 conditional moments over each person's quadrature posterior \(P(\theta \mid \mathbf{y}_p)\),
-matching <code>TAM::msq.itemfit</code> without sparse point-substitution downward shift
+matching <code><a href="https://rdrr.io/pkg/TAM/man/msq.itemfit.html" class="external-link">TAM::msq.itemfit</a></code> without sparse point-substitution downward shift
 (for non-MML estimators these four columns are <code>NA</code>). Selecting MML
 <code>person_score = "WLE"</code> changes plug-in quantities as well as <code>person$Estimate</code>;
 the EAP and posterior SD remain available in separate columns.</p>

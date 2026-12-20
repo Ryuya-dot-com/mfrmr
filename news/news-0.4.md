@@ -586,3 +586,51 @@ Released December 19, 2026.
   individual decisions. The reference manual now keeps long calls within
   the printed examples and directs readers to help pages in the current
   package.
+
+## mfrmr 0.4.5
+
+Released December 20, 2026.
+
+- [`mfrm_step_thresholds()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_step_thresholds.md)
+  now prints optimizer convergence, fit readiness, interval counts and
+  the widest available crossing interval. The result is a list of class
+  `mfrm_step_thresholds` with a new `converged` field. Use `$table` for
+  every crossing and `$covariance` for requested covariances.
+- After a failed automatic MML quadrature check, printed fits and
+  summaries mark likelihood criteria as diagnostic. Single-fit
+  [`logLik()`](https://rdrr.io/r/stats/logLik.html),
+  [`AIC()`](https://rdrr.io/r/stats/AIC.html) and
+  [`BIC()`](https://rdrr.io/r/stats/AIC.html) warn and retain their
+  numerical values.
+- Adaptive MML now bisects the search interval when Newton steps for a
+  person’s posterior mode repeatedly cross the midpoint. This prevents
+  oscillation at steep category transitions in small GMFRM panels.
+- [`mfrm_step_thresholds()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_step_thresholds.md)
+  now reports the discrimination for each pair and the interval width
+  for each crossing. A small discrimination can leave a crossing poorly
+  determined even after convergence.
+- [`fit_mfrm()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm.md)
+  accepts `step_formula = ~ Rater + Criterion` and
+  `step_formula = ~ Rater:Criterion` for two-facet PCM and GMFRM
+  with MML. The location formula remains separate. Additive predictions
+  warn when projecting to an unobserved pair. Frozen WLE scoring
+  requires observed pairs.
+- [`mfrm_step_thresholds()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_step_thresholds.md)
+  reports adjacent-category crossings, pointwise intervals, optional
+  joint covariance, category counts, and reasons for withholding
+  estimates. The design ranks show whether the observed pairs can
+  distinguish the two step structures.
+- Two-facet step diagnostics identify unused categories by facet level
+  and observed pair. MML contrasts report distinct persons per level and
+  flag the risk of overly narrow sandwich intervals with few persons.
+  Local bias summaries count tested contrasts before truncating the
+  display and explain how sparse cells can limit detection.
+- When two-facet steps are unidentified, automatic MML quadrature
+  returns the calibration diagnostics. Fitted values, residuals and pass
+  rates based on Fair(M) are unavailable. Person tables distinguish step
+  calibration status from WLE convergence. Requesting person
+  coefficients from such a fit warns that the estimates are for
+  diagnostic review only.
+- Automatic MML quadrature now checks EAP and posterior SD directly when
+  the calibration and population distribution are fully fixed. Empty
+  parameter and covariance arrays no longer block person intervals.

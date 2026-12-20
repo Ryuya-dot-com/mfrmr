@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -32,6 +32,7 @@
     <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
     <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/two-facet-steps.html">Choosing Rater and Criterion Steps</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
@@ -149,7 +150,7 @@
 <dd><p>Acceptable <code>MnSq</code> interval for <code>summary()$flagged_elements</code> (default <code>c(0.70, 1.30)</code>, matching <code><a href="step_mfrm_diagnose.html">step_mfrm_diagnose</a></code> and <code><a href="plot.mfrm_fit.html">plot.mfrm_fit</a></code>; use <code>c(0.50, 1.50)</code> for wider general-purpose screening).</p></dd>
 
   <dt id="arg-fit-method">fit_method<a class="anchor" aria-label="anchor" href="#arg-fit-method"></a></dt>
-<dd><p>Fit-statistic basis for element flagging: <code>"auto"</code> (posterior-integrated <code>PostInfitMnSq</code>/<code>PostOutfitMnSq</code> for <code>MML</code>, plug-in <code>InfitMnSq</code>/<code>OutfitMnSq</code> otherwise), <code>"posterior"</code>, or <code>"plugin"</code>. Both sets of columns are retained in <code>measures</code>. Under <code>MML</code>, report <code>PostInfitMnSq</code> (matching <code>TAM::msq.itemfit</code>) to account for ability uncertainty, or <code>InfitMnSq</code> when comparing directly against point-estimate JML/FACETS conventions.</p></dd>
+<dd><p>Fit-statistic basis for element flagging: <code>"auto"</code> (posterior-integrated <code>PostInfitMnSq</code>/<code>PostOutfitMnSq</code> for <code>MML</code>, plug-in <code>InfitMnSq</code>/<code>OutfitMnSq</code> otherwise), <code>"posterior"</code>, or <code>"plugin"</code>. Both sets of columns are retained in <code>measures</code>. Under <code>MML</code>, report <code>PostInfitMnSq</code> (matching <code><a href="https://rdrr.io/pkg/TAM/man/msq.itemfit.html" class="external-link">TAM::msq.itemfit</a></code>) to account for ability uncertainty, or <code>InfitMnSq</code> when comparing directly against point-estimate JML/FACETS conventions.</p></dd>
 
 </dl></div>
     <div class="section level2">

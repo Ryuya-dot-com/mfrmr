@@ -28,7 +28,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -55,6 +55,7 @@
     <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
     <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/two-facet-steps.html">Choosing Rater and Criterion Steps</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
@@ -241,7 +242,11 @@ a <code>ggplot</code> object. Other plots return a <code>ggplot</code> object or
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a>
 </h2>
-    <p><strong>Large panels.</strong> With <code>per_page</code>, the DFF support plot keeps
+    <p>For a fit using <code>step_formula</code>, residual diagnostics and pass rates
+require a valid step calibration. If that calibration fails,
+<code>type = "residual_qq"</code> and <code>type = "cut_sensitivity"</code> stop
+with the reason. Inspect <code><a href="mfrm_step_thresholds.html">mfrm_step_thresholds</a></code> for details.</p>
+<p><strong>Large panels.</strong> With <code>per_page</code>, the DFF support plot keeps
 both groups together and uses the same score-count colours across pages.
 Contrast plots rank eligible elements by absolute contrast and share one
 horizontal scale. Paging does not refit models or change multiplicity
@@ -293,7 +298,11 @@ and the number of usable refits out of all attempts.</p>
 <code>"level_information"</code> panel per item, rater or other facet level.
 With <code>by</code>, <code>"ccc"</code> plots the corresponding category probabilities
 at calibrated locations. Without it, <code>"ccc"</code> plots reference curves
-for each set of steps at zero facet locations.</p>
+for each set of steps at zero facet locations, except that two-facet
+step models use each observed pair's fitted location and discrimination.
+For these fits <code>plot(fit, type = "category_curves")</code> uses the
+observed pairs by default. Supply both facet columns in <code>newdata</code>
+to select specific pairs.</p>
 <p>Bias forests show individual, unadjusted 95% intervals. Local cells use their
 reported t degrees of freedom, pairwise contrasts use the selected Welch df,
 and joint interactions use a normal Wald interval. The screening legend uses

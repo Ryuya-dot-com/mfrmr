@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -32,6 +32,7 @@
     <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
     <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/two-facet-steps.html">Choosing Rater and Criterion Steps</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
@@ -129,6 +130,11 @@
 For Rasch MML, the linked fit inherits a fixed baseline SD and its mean
 specification when neither population option is supplied. Supply person
 covariates for the new cohort when the inherited formula requires them.
+With the same model and two-facet steps, the fit inherits the baseline
+step formula and any location interaction unless explicitly overridden.
+It re-estimates steps for the new ratings. Use <code><a href="mfrm_calibration_bundle.html">mfrm_calibration_bundle</a></code>
+to freeze the full calibration for scoring. Drift reference comparisons
+are unavailable for two-facet steps.
 For a GMFRM baseline, slope placement, slope facets, and the reference facet
 are inherited independently. Repeating the same slope facets retains the
 baseline placement and reference. When changing the families, a baseline

@@ -26,7 +26,8 @@ fit_mfrm(
   category_support = NULL, category_policy = NULL,
   facet_formulas = NULL, facet_data = NULL,
   person_score = c("auto", "EAP", "WLE"),
-  warn_connectivity = TRUE, spec = NULL, control = list(), ..., formula = NULL)
+  warn_connectivity = TRUE, spec = NULL, control = list(), ..., formula = NULL,
+  step_formula = NULL)
 ```
 
 ## Arguments
@@ -54,9 +55,17 @@ fit_mfrm(
   the ability mean under MML. Supply `person` and `score` separately.
   The formula replaces `facets`, `facet_interactions` and
   `dummy_facets`. Main-effect facets retain their listed order, followed
-  by interaction-only facets. Set `step_facet` in PCM and `step_facet`
-  and `slope_facet` in GMFRM to select their owners explicitly. The
-  formula adds no intercept.
+  by interaction-only facets. Select steps separately with `step_facet`
+  or `step_formula`. The location formula adds no intercept.
+
+- step_formula:
+
+  Optional named one-sided formula for two-facet MML. Use
+  `~ Rater + Criterion` for additive steps or `~ Rater:Criterion` for
+  distinct steps in each observed pair. Supply it once, directly or in
+  `spec`, and omit `step_facet`. See
+  [`mfrm_step_thresholds`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_step_thresholds.md)
+  for the resulting crossings.
 
 - facets:
 
@@ -332,6 +341,33 @@ intervals remain available for identifiable mean coefficients.
 
 ## Details
 
+**Two-facet steps.** Use two distinct facet columns in PCM or GMFRM with
+MML and a single category range. Specify `rating_min` and `rating_max`
+to retain rubric endpoints even when unused. GMFRM requires both columns
+in `slope_facet` and full-predictor slopes. The two facets must be
+connected through observed pairs. A location interaction requires every
+pair to be observed and must be requested separately. For example,
+`formula = ~ Rater + Criterion + Rater:Criterion` can be combined with
+`step_formula = ~ Rater + Criterion`. Only a single plus sign or colon
+joining two names is accepted in `step_formula`. Mixed category bounds,
+custom step constraints, dummy facets, group anchors, facet regression,
+latent regression, and shrinkage are unavailable with this option.
+
+The `steps` table contains centered offsets. For the ability at which
+adjacent categories have equal probability use
+[`mfrm_step_thresholds`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_step_thresholds.md).
+An unobserved pair of known levels can be projected under additivity.
+Fixed-calibration scoring requires observed pairs in both models.
+
+For two-facet steps, `fit$person$StepCalibrationStatus` records the
+calibration status alongside `WLEStatus`, which describes the numerical
+solution of each person's score equation. A root can converge even if
+the calibration is unidentified. In that case the person table retains
+diagnostic estimates, and `predict(fit, type = "wle")` withholds scores
+and reports the reason. Use `as.data.frame(fit, component = "person")`
+to retrieve the status from earlier saved fits that stored it only in
+the step calibration.
+
 ### Starting point and argument layout
 
 Specify `model = "RSM", method = "JML"` for a standard `FACETS`-aligned
@@ -487,6 +523,17 @@ difference requires a link such as a commonly rated person or sufficient
 external anchors. The fit raises an R error if the joint information is
 numerically singular.
 
+When the initial fit converges but its two-facet step calibration is
+unavailable, automatic quadrature stops before comparing expected
+scores. The fit retains the audit and reports
+`step_calibration_unavailable` in `quadrature_check$status`. Inspect
+`readiness` and
+[`mfrm_step_thresholds`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_step_thresholds.md)
+before interpreting the fit. For two-facet steps,
+`mfrm_step_thresholds(fit)$unused_categories` locates gaps by facet
+level and observed pair. A gap within one pair can coexist with an
+identified additive calibration.
+
 With `mml_integration = "auto"` (the MML default), fixed quadrature fits
 at \\q\\ and \\2q+1\\ points are compared. Refinement continues until
 stable, nonconverged, or the next order exceeds `max(255, 2*q+1)` for
@@ -500,11 +547,20 @@ free-parameter changes, absolute expected-score changes, and
 log-likelihood changes per rating are checked against `1e-4`, `1e-4`,
 and `1e-6`, respectively. Relative structural SE changes and covariance
 changes scaled by the outer product of refined SEs must each be at most
-`1e-3`. The results and selected order are retained in
-`quadrature_check`. A failed check withholds inferential reporting;
-increase `quad_points` and inspect stability. Agreement at these two
-orders is a sensitivity check, not a bound on integration error,
-global-optimum guarantee, or coverage validation.
+`1e-3`. When all calibration parameters and the population distribution
+are fixed, the three structural changes are zero. Automatic quadrature
+also checks the maximum absolute EAP change (`1e-4`) and maximum
+relative posterior SD change (`1e-3`) across persons in this case,
+including when WLE is the primary score. Person intervals remain
+conditional on the supplied calibration and population assumptions. The
+results and selected order are retained in `quadrature_check`. With
+large discrimination products, category probabilities can change sharply
+between nodes. If stability is unconfirmed, use the reported log
+likelihood and information criteria for diagnostics only. A failed check
+withholds inferential reporting; increase `quad_points` and inspect
+stability. Agreement at these two orders is a sensitivity check, not a
+bound on integration error, global-optimum guarantee, or coverage
+validation.
 
 `Converged` reports the optimizer stopping condition. Separately,
 `summary$InferenceReady` and `readiness$reason_codes` report failed
@@ -578,12 +634,15 @@ Person and facet point-estimate fit statistics (`InfitMnSq`,
 `InfitZSTD`, `OutfitMnSq`, `OutfitZSTD`), expected averages,
 `FairM`/`FairZ`, `RealSE` (`ModelSE * sqrt(max(1, InfitMnSq))`), and
 local-bias diagnostics use the primary person score (`EAP` or `WLE` for
-MML, matching `TAM::msq.itemfitWLE` when `person_score = "WLE"`, and
-`JML` for FACETS compatibility). In addition, `method = "MML"` populates
-deterministic posterior-integrated fit columns (`PostInfitMnSq`,
-`PostInfitZSTD`, `PostOutfitMnSq`, `PostOutfitZSTD`) integrating squared
-residuals and conditional moments over each person's quadrature
-posterior \\P(\theta \mid \mathbf{y}\_p)\\, matching `TAM::msq.itemfit`
+MML, matching
+[`TAM::msq.itemfitWLE`](https://rdrr.io/pkg/TAM/man/msq.itemfit.html)
+when `person_score = "WLE"`, and `JML` for FACETS compatibility). In
+addition, `method = "MML"` populates deterministic posterior-integrated
+fit columns (`PostInfitMnSq`, `PostInfitZSTD`, `PostOutfitMnSq`,
+`PostOutfitZSTD`) integrating squared residuals and conditional moments
+over each person's quadrature posterior \\P(\theta \mid
+\mathbf{y}\_p)\\, matching
+[`TAM::msq.itemfit`](https://rdrr.io/pkg/TAM/man/msq.itemfit.html)
 without sparse point-substitution downward shift (for non-MML estimators
 these four columns are `NA`). Selecting MML `person_score = "WLE"`
 changes plug-in quantities as well as `person$Estimate`; the EAP and

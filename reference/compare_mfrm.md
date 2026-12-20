@@ -165,8 +165,9 @@ cmp$lrt
 #> 1     RSM     PCM                10                16  6 13.50598 0.03566876
 
 # Illustrative cut and tolerance. Specify these from local scoring policy.
-block <- fit_mfrm_testlet(ratings, "Person", "Rater",
-                          c("Rater", "Criterion"), "Score")
+# Use the fit from the fit_mfrm_testlet() example on these same ratings.
+block <- readRDS(system.file("examples", "core-testlet.rds",
+                             package = "mfrmr", mustWork = TRUE))
 sensitivity <- compare_mfrm(fit_rsm, block, cut_scores = c(pass = 0),
     facet_contrasts = list(pair = c(R01 = 1, R02 = -1)), tolerance = .30)
 sensitivity$classification
@@ -191,5 +192,5 @@ sensitivity$contrasts
 #>   SecondLower SecondUpper SecondStatus SecondDecision
 #> 1  -0.1490288   0.4036051     provided           hold
 #>          SecondDecisionReason      Change DecisionChanged
-#> 1 overlaps_tolerance_boundary 0.002853454           FALSE
+#> 1 overlaps_tolerance_boundary 0.002853453           FALSE
 ```

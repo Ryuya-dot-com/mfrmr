@@ -119,9 +119,10 @@ summary(
   (posterior-integrated `PostInfitMnSq`/`PostOutfitMnSq` for `MML`,
   plug-in `InfitMnSq`/`OutfitMnSq` otherwise), `"posterior"`, or
   `"plugin"`. Both sets of columns are retained in `measures`. Under
-  `MML`, report `PostInfitMnSq` (matching `TAM::msq.itemfit`) to account
-  for ability uncertainty, or `InfitMnSq` when comparing directly
-  against point-estimate JML/FACETS conventions.
+  `MML`, report `PostInfitMnSq` (matching
+  [`TAM::msq.itemfit`](https://rdrr.io/pkg/TAM/man/msq.itemfit.html)) to
+  account for ability uncertainty, or `InfitMnSq` when comparing
+  directly against point-estimate JML/FACETS conventions.
 
 ## Value
 

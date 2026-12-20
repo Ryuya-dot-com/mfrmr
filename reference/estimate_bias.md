@@ -77,14 +77,17 @@ For each facet pair, `table$pValue` tests one local cell and
 `table$pAdj` applies Holm across that pair's cells by default. The
 pairwise contrasts form a separate adjustment family. In the local
 tables, `NTested` counts the available unadjusted p-values within that
-table and facet pair. It is zero when all tests are withheld. `Lower95`
-and `Upper95` give individual, unadjusted 95% t intervals for `BiasSize`
-or `Contrast` using the reported `df`. They condition on the calibration
-and person estimates. They can exclude zero even when the adjusted
-p-value exceeds 0.05. With insufficient degrees of freedom the point can
-remain available without an interval or test. The returned `p_adjust`
-records the selected method. FACETS `Prob.` corresponds to the
-two-sided, unadjusted `pValue`. A cell flag depends on the number of
+table and facet pair. It is zero when all tests are withheld. The
+summary counts tests before selecting the rows shown by `top_n`. With
+few ratings per cell, a nonsignificant result can be compatible with
+substantial bias. Inspect the active row counts and interval widths.
+`Lower95` and `Upper95` give individual, unadjusted 95% t intervals for
+`BiasSize` or `Contrast` using the reported `df`. They condition on the
+calibration and person estimates. They can exclude zero even when the
+adjusted p-value exceeds 0.05. With insufficient degrees of freedom the
+point can remain available without an interval or test. The returned
+`p_adjust` records the selected method. FACETS `Prob.` corresponds to
+the two-sided, unadjusted `pValue`. A cell flag depends on the number of
 tests and on how precisely the cell was rated. `BiasSize` is the extra
 local shift on the facet's logit scale after fitting the additive
 calibration. For negative-sign facets (`Sign = -1`, such as rater

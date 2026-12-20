@@ -170,8 +170,8 @@ comparison$block_design
 #> 1          540       TRUE     FALSE
 comparison$variance_intervals[c("Component", "Estimate", "Lower", "Upper", "Status")]
 #>               Component  Estimate     Lower    Upper    Status
-#> 2        PersonVariance 1.4404510 0.4035086 2.477393 Estimated
-#> 3 TestletVariance:Rater 0.4803732 0.0000000 1.096556 Estimated
+#> 2        PersonVariance 1.4404511 0.4035087 2.477394 Estimated
+#> 3 TestletVariance:Rater 0.4803733 0.0000000 1.096556 Estimated
 ct <- comparison$contrasts
 panel <- data.frame(
   Model = c("Additive", "Testlet"),
@@ -211,7 +211,7 @@ comparison$classification
 #> 1          18
 comparison$score_summary
 #>   Total Comparable Unavailable MeanAbsChange MaxAbsChange FirstMeanSD
-#> 1    60         60           0     0.1240368    0.5068487   0.5314192
+#> 1    60         60           0     0.1240368    0.5068485   0.5314192
 #>   SecondMeanSD Changed
 #> 1    0.6941176       5
 people <- comparison$persons

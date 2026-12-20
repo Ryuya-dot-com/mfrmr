@@ -65,11 +65,13 @@ comparing values.
 A list of class `mfrm_metric_conversion` with `metric`, `constant`,
 `preserve`, `slope_type`, `slope_family` (the family divided by \\D\\,
 if any), tibbles `person`, `facets`, `steps` and `slopes`, the rescaled
-`population` list, `step_cumulative` and `notes`. For a model with joint
-facet interactions, `interactions` gives each cell's estimate and
-standard errors on the converted location scale. Add `Sign * Estimate`
-to the signed facet effects for that cell. The interaction test
-statistics and p-values keep their fitted values.
+`population` list, `step_cumulative` and `notes`. For fits using
+`step_formula`, the person table retains `StepCalibrationStatus` and the
+individual `WLEStatus` values. For a model with joint facet
+interactions, `interactions` gives each cell's estimate and standard
+errors on the converted location scale. Add `Sign * Estimate` to the
+signed facet effects for that cell. The interaction test statistics and
+p-values keep their fitted values.
 
 ## References
 

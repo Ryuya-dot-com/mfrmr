@@ -66,11 +66,15 @@ proportion to their counts.
 
 ## Details
 
-Reference `category_curves` set facet locations to zero. For item
-response probabilities at the calibrated difficulties use `by = "Item"`
-and inspect `level_curves`. For a binary item, the probability of the
-higher score gives the item response curve. `plot(x, type = "ccc")` uses
-the level curves when supplied and the reference curves otherwise. Use
+For a fit using `step_formula`, `category_curves` give the probabilities
+for each observed pair at its calibrated location and discrimination.
+The two facet names and levels identify each pair. A rating plan for
+these fits must use observed pairs. Other reference `category_curves`
+set facet locations to zero. For item response probabilities at the
+calibrated difficulties use `by = "Item"` and inspect `level_curves`.
+For a binary item, the probability of the higher score gives the item
+response curve. `plot(x, type = "ccc")` uses the level curves when
+supplied and the reference curves otherwise. Use
 `type = "level_information"` to compare contributions on a shared scale.
 
 Information is additive for conditionally independent ratings with fixed

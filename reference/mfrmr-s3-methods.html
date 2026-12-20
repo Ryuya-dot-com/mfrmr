@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -32,6 +32,7 @@
     <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
     <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/two-facet-steps.html">Choosing Rater and Criterion Steps</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
@@ -75,6 +76,9 @@
 <span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">object</span>, newdata <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"response"</span>, <span class="st">"probs"</span>, <span class="st">"prob"</span>, <span class="st">"link"</span>, <span class="st">"fair"</span>, <span class="st">"wle"</span>, <span class="st">"eap"</span><span class="op">)</span>,</span>
 <span>  person_data <span class="op">=</span> <span class="cn">NULL</span>, facet_data <span class="op">=</span> <span class="cn">NULL</span>, se.fit <span class="op">=</span> <span class="cn">FALSE</span>, <span class="va">...</span><span class="op">)</span></span>
+<span><span class="co"># S3 method for class 'mfrm_fit'</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/stats/residuals.html" class="external-link">residuals</a></span><span class="op">(</span><span class="va">object</span>,</span>
+<span>  type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"response"</span>, <span class="st">"pearson"</span>, <span class="st">"standardized"</span><span class="op">)</span>, <span class="va">...</span><span class="op">)</span></span>
 <span><span class="co"># S3 method for class 'mfrm_fit'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">object</span>,</span>
 <span>  type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"all"</span>, <span class="st">"facets"</span>, <span class="st">"locations"</span>, <span class="st">"steps"</span>, <span class="st">"slopes"</span>, <span class="st">"person"</span>, <span class="st">"persons"</span>,</span>
@@ -128,7 +132,11 @@
     WLE tables include <code>Status</code>: <code>"converged"</code> after a bracketed
     root with a small Warm score-equation residual, otherwise
     <code>"no_information"</code>, <code>"no_root"</code> or <code>"not_converged"</code>
-    with <code>NA</code> estimate and SE.
+    with <code>NA</code> estimate and SE. A calibration that cannot support
+    scoring also yields missing estimates and SEs with a reason in <code>Status</code>.
+    For <code><a href="https://rdrr.io/r/stats/residuals.html" class="external-link">residuals()</a></code>, <code>"response"</code> returns observed minus expected
+    scores. Both <code>"pearson"</code> and <code>"standardized"</code> divide this
+    difference by the model standard deviation of each rating.
     For <code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef()</a></code>, selects a parameter table; <code>"free"</code> returns
     the identified free coordinates.</p></dd>
 
@@ -168,7 +176,19 @@
 </dl></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>For ordinary RSM/PCM JML, <code>summary(fit, facet_contrasts = w, contrast_facet = "Rater")</code>
+    <p>For two-facet steps, supply both facet columns in <code>newdata</code>.
+For an unobserved pair of known levels, additive response, probability
+and link predictions give a warning. Pair-specific predictions and
+fixed WLE scoring require observed pairs. Use
+<code><a href="mfrm_step_thresholds.html">mfrm_step_thresholds</a></code> to identify projections, unknown
+levels and uncalibrated pairs row by row.</p>
+<p>If two-facet step calibration fails, <code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code> and all three
+<code><a href="https://rdrr.io/r/stats/residuals.html" class="external-link">residuals()</a></code> types stop with the same reason as response predictions.
+Inspect <code>mfrm_step_thresholds(fit)</code> for the affected transitions.
+<code>coef(fit, type = "person")</code> and its <code>"persons"</code> alias warn
+when returning diagnostic estimates from such a fit. To check whether
+WLE scores can be used, inspect <code>predict(fit, type = "wle")$Status</code>.</p>
+<p>For ordinary RSM/PCM JML, <code>summary(fit, facet_contrasts = w, contrast_facet = "Rater")</code>
 includes <code><a href="mfrm_contrasts.html">mfrm_contrasts</a></code> output in <code>contrasts</code>. Pass <code>response_id</code>,
 <code>conf.level</code> or <code>se_type</code> to qualify the comparison.
 With <code>tolerance</code>, the contrast table also gives the three-zone decision and its explanation.
@@ -182,6 +202,13 @@ clusters ratings of each person. If several criteria share a person-by-rater
 impression, the additive fit can also shift the estimated contrast.
 Changing the SE retains that point estimate. Interpret interval coverage
 in light of the number of persons and the rating assignments.</p>
+<p>When the automatic MML quadrature check fails, <code>logLik(fit)</code>,
+<code>AIC(fit)</code> and <code>BIC(fit)</code> warn and return the stored numerical
+results for diagnostic use. Optimizer convergence can coexist with
+an inaccurate likelihood at steep category transitions. Inspect
+<code>fit$quadrature_check</code> and resolve the instability before comparing
+models. A manually selected fixed or adaptive order has no automatic
+stability check.</p>
 <p>The likelihood observation count for MML is the number of persons. <code>nobs(fit)</code> gives the number of retained rating rows. <code>BIC(fit)</code> and <code>BIC(logLik(fit))</code> use the same likelihood count. Multi-fit <code><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC()</a></code> and <code><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">BIC()</a></code> apply the IC eligibility rules of <code><a href="compare_mfrm.html">compare_mfrm()</a></code>. Comparable fits produce one row per input. An ineligible comparison raises an error with the reason. Nonfinite ordinary JML person scores at a rubric endpoint have no interval and are identified by the row-specific reason <code>extreme_person_score</code>.</p>
 <p>For an inference-ready RSM or PCM MML fit with a fixed person distribution,
 <code>confint(fit, component = "population")</code> returns a zero-row interval

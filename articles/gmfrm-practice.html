@@ -28,7 +28,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -55,6 +55,7 @@
     <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
     <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/two-facet-steps.html">Choosing Rater and Criterion Steps</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
@@ -91,7 +92,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>GMFRM in Practice: Modeling Rater and Criterion Discrimination</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/4406d26ae92cc965101c01b1bf8b88287ecf0be6/vignettes/articles/gmfrm-practice.Rmd" class="external-link"><code>vignettes/articles/gmfrm-practice.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/dff49a595966287810554d786d28b0c69200a280/vignettes/articles/gmfrm-practice.Rmd" class="external-link"><code>vignettes/articles/gmfrm-practice.Rmd</code></a></small>
       <div class="d-none name"><code>gmfrm-practice.Rmd</code></div>
     </div>
 
@@ -128,11 +129,14 @@ Errors</a> for the underlying equations.</p>
 <div class="section level2">
 <h2 id="choosing-a-gmfrm-specification">1. Choosing a GMFRM specification<a class="anchor" aria-label="anchor" href="#choosing-a-gmfrm-specification"></a>
 </h2>
-<p>A <code>GMFRM</code> call specifies three structural choices: which
-facet owns the <strong>category steps</strong>
-(<code>step_facet</code>), which facet(s) carry <strong>discrimination
-slopes</strong> (<code>slope_facet</code>), and where the slope enters
-the linear predictor (<code>slope_type</code>).</p>
+<p>Choose the <strong>category steps</strong>, the facets that carry
+<strong>discrimination slopes</strong> (<code>slope_facet</code>), and
+where the slope enters the linear predictor (<code>slope_type</code>).
+The table covers common steps and a single step facet. If both raters
+and criteria can change the spacing, use <code>step_formula</code> in
+place of <code>step_facet</code>. <a href="two-facet-steps.html">Choosing Rater and Criterion Steps</a>
+compares additive and pair-specific steps on observed writing
+ratings.</p>
 <table class="table">
 <colgroup>
 <col width="25%">

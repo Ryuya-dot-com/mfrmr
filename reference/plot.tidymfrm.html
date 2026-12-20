@@ -38,7 +38,7 @@ Interpretation notes remain available in attr(p, &quot;mfrm_notes&quot;).">
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -65,6 +65,7 @@ Interpretation notes remain available in attr(p, &quot;mfrm_notes&quot;).">
     <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
     <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/two-facet-steps.html">Choosing Rater and Criterion Steps</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
@@ -95,7 +96,7 @@ Interpretation notes remain available in attr(p, &quot;mfrm_notes&quot;).">
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Plot End-to-End Many-Facet Measurement, Generalizability, and Rater Diagnostics</h1>
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/4406d26ae92cc965101c01b1bf8b88287ecf0be6/R/workflow-plots.R" class="external-link"><code>R/workflow-plots.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/dff49a595966287810554d786d28b0c69200a280/R/workflow-plots.R" class="external-link"><code>R/workflow-plots.R</code></a></small>
       <div class="d-none name"><code>plot.tidymfrm.Rd</code></div>
     </div>
 
@@ -143,7 +144,7 @@ Interpretation notes remain available in <code>attr(p, "mfrm_notes")</code>.</p>
 <p>Plot type:</p>
 <ul>
 <li><p><code>"pathway"</code>: Facet measures against Infit or Outfit. Pass
-<code>fit_statistic = "both"</code> for two panels, <code>fit_method = "both"</code> on MML fits to connect plug-in and posterior (<code>TAM::msq.itemfit</code>) MnSq per element, <code>reference_bands = list(c(0.50, 1.50))</code> for secondary reference lines, and <code>facet = "Rater"</code> to select raters.</p></li>
+<code>fit_statistic = "both"</code> for two panels, <code>fit_method = "both"</code> on MML fits to connect plug-in and posterior (<code><a href="https://rdrr.io/pkg/TAM/man/msq.itemfit.html" class="external-link">TAM::msq.itemfit</a></code>) MnSq per element, <code>reference_bands = list(c(0.50, 1.50))</code> for secondary reference lines, and <code>facet = "Rater"</code> to select raters.</p></li>
 <li><p><code>"wright"</code>: Leftward person histogram, density or frequency stars, facet locations and steps.
 Pass <code>person_display = "stars", persons_per_star = 3, yardstick = 2</code> for
 two rows per logit. The right-hand Fair average ruler accepts a <code>reference_plan</code>.

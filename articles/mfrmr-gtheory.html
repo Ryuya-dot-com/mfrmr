@@ -28,7 +28,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mfrmr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.4</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -55,6 +55,7 @@
     <li><a class="dropdown-item" href="../articles/two-occasion-change.html">Two-Occasion Change &amp; Rater Training</a></li>
     <li><a class="dropdown-item" href="../articles/anchoring-and-drift.html">Anchoring, Wave Linking, and Rater Drift</a></li>
     <li><a class="dropdown-item" href="../articles/gmfrm-practice.html">GMFRM in Practice: Rater &amp; Criterion Discrimination</a></li>
+    <li><a class="dropdown-item" href="../articles/two-facet-steps.html">Choosing Rater and Criterion Steps</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-workflow.html">Applied Workflows: Contrasts, DFF, Testlets, and Bundles</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-rating-dependence.html">When Ratings on the Same Essay Move Together</a></li>
     <li><a class="dropdown-item" href="../articles/mfrmr-gtheory.html">Generalizability and Decision Studies</a></li>
@@ -91,7 +92,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>Generalizability and Decision Studies for Rating Designs</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/4406d26ae92cc965101c01b1bf8b88287ecf0be6/vignettes/mfrmr-gtheory.Rmd" class="external-link"><code>vignettes/mfrmr-gtheory.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/dff49a595966287810554d786d28b0c69200a280/vignettes/mfrmr-gtheory.Rmd" class="external-link"><code>vignettes/mfrmr-gtheory.Rmd</code></a></small>
       <div class="d-none name"><code>mfrmr-gtheory.Rmd</code></div>
     </div>
 
@@ -236,7 +237,7 @@ justified by a D-Study projection alone.</p>
 <span>  d_study_grid <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/expand.grid.html" class="external-link">expand.grid</a></span><span class="op">(</span>Rater <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">2</span>, <span class="fl">3</span>, <span class="fl">4</span><span class="op">)</span>, Criterion <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">2</span>, <span class="fl">3</span>, <span class="fl">4</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">gt</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 768 ratings, 48 persons | 0.1150 s]</span></span>
+<span><span class="co">#&gt; Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 768 ratings, 48 persons | 0.0750 s]</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Variance Components:</span></span>
 <span><span class="co">#&gt;                 Component Estimate     SE RawEstimate PercentVariance</span></span>
@@ -565,11 +566,14 @@ in squared score units. Fixing the rubric defines a composite, leaving
 the location estimates free. Omit <code>facet</code> to inspect the
 criteria as well.</p>
 <p>Now suppose one impression of an essay shifts the scores on all four
-criteria assigned by a particular rater. Fit a random effect for each
-person-by-rater block. Each person has four such blocks. Rater severity
-is still estimated as a common location across persons.</p>
+criteria assigned by a particular rater. The model estimates a random
+effect for each person-by-rater block. Each person has four such blocks.
+Rater severity is still estimated as a common location across persons.
+For this plot, load the fit from the <code><a href="../reference/fit_mfrm_testlet.html">fit_mfrm_testlet()</a></code>
+help example on the same <code>example_core</code> ratings.</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">blocks</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm_testlet.html">fit_mfrm_testlet</a></span><span class="op">(</span><span class="va">ratings</span>, <span class="st">"Person"</span>, <span class="st">"Rater"</span>, <span class="va">facets</span>, <span class="st">"Score"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">blocks</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"examples"</span>, <span class="st">"core-testlet.rds"</span>,</span>
+<span>                             package <span class="op">=</span> <span class="st">"mfrmr"</span>, mustWork <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">blocks</span>, type <span class="op">=</span> <span class="st">"facet_precision"</span>, facet <span class="op">=</span> <span class="st">"Rater"</span><span class="op">)</span></span></code></pre></div>
 <p><img src="mfrmr-gtheory_files/figure-html/block-precision-1.png" class="r-plt" alt="Between-person variance and within-person rater block variance in squared logits alongside the four rater locations." width="816"></p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
@@ -732,7 +736,7 @@ scoring specification before examining reliability:</p>
 <span>  method <span class="op">=</span> <span class="st">"urgenova"</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">gt_nested</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 540 ratings, 30 persons | 0.0640 s]</span></span>
+<span><span class="co">#&gt; Generalizability (G-Study) / Decision (D-Study) [Henderson Method 1 (urGENOVA) | N = 540 ratings, 30 persons | 0.0270 s]</span></span>
 <span><span class="co">#&gt;   Nesting: Rater : Task </span></span>
 <span><span class="co">#&gt;   Composite Scores: Content (w=0.60), Organization (w=0.40) </span></span>
 <span><span class="co">#&gt; </span></span>
