@@ -147,6 +147,7 @@ test_that("paired gaps weight performances equally and cross all distinct raters
 })
 
 test_that("PCA and paired residuals use identical simulations without changing previous results", {
+  skip_on_cran()
   f <- readRDS(system.file("examples", "operational-mml.rds", package = "mfrmr"))$fit
   expect_warning(d <- diagnose_mfrm(f, "both", pca_reps = 19L, pca_seed = 11L,
     rater_facet = "Rater", criterion_facet = "Criterion"), "Some residual PCAs")

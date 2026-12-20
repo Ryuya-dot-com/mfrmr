@@ -407,6 +407,7 @@ test_that("additional WLE classifications preserve raw origins and actual score 
 })
 
 test_that("additional calibration uncertainty holds both original scoring rules fixed", {
+  skip_on_cran()
   d <- load_mfrmr_data("example_core")
   fit <- make_core_mml()
   a <- unique(d[d$Rater == "R01", c("Rater", "Criterion")])
@@ -468,6 +469,7 @@ test_that("unsupported bootstrap pilots retain the ordinary forecast", {
 })
 
 test_that("fitted weights integrate the pilot covariate distribution at true cuts", {
+  skip_on_cran()
   d <- load_mfrmr_data("example_core")
   people <- data.frame(Person = unique(d$Person),
       Group = rep(c("A","B","B"), length.out = length(unique(d$Person))))
@@ -502,6 +504,7 @@ test_that("fitted weights integrate the pilot covariate distribution at true cut
 })
 
 test_that("shared quantiles preserve each block and correctly mix paired decisions", {
+  skip_on_cran()
   d <- load_mfrmr_data("example_core")
   f <- make_core_mml()
   a <- unique(d[d$Rater == "R01", c("Rater", "Criterion")])
@@ -547,6 +550,7 @@ test_that("shared quantiles preserve each block and correctly mix paired decisio
 })
 
 test_that("operational severity changes the paired probabilities but keeps scoring rules fixed", {
+  skip_on_cran()
   f <- classification_fixture()[["PCM-MML-fixed"]]
   a <- data.frame(Rater = c("1","2"), Criterion = c("3","1"))
   b <- data.frame(Rater = "3", Criterion = "2")

@@ -123,6 +123,7 @@ test_that("CML can use an indirect link when all directly shared totals are extr
 })
 
 test_that("the optional Excel sheets preserve both decisions and the underlying precision", {
+  skip_on_cran()
   skip_if_not_installed("openxlsx")
   f <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
   ref <- data.frame(Facet = "Person", Level = "P048", ObsCount = 8, InfitMnSq = .5,
@@ -171,6 +172,7 @@ test_that("the element screen keeps MnSq flags independent of ZSTD and printing"
 })
 
 test_that("the selected MML basis reaches the screen, checks and workbook", {
+  skip_on_cran()
   f <- readRDS(system.file("examples", "operational-mml.rds", package = "mfrmr"))$fit
   d <- diagnose_mfrm(f)
   posterior <- summary(d, include_person = TRUE)
@@ -195,6 +197,7 @@ test_that("the selected MML basis reaches the screen, checks and workbook", {
 })
 
 test_that("rater and criterion summaries reproduce the individual feedback and raw scores", {
+  skip_on_cran()
   fit <- readRDS(system.file("examples", "operational-mml.rds", package = "mfrmr"))$fit
   data <- fit$encoding$retained_data
   diag <- diagnose_mfrm(fit)

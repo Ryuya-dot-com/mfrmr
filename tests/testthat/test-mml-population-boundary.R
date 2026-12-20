@@ -106,7 +106,8 @@ test_that("linked MML rejects separation with one or both directions of cross-ra
 test_that("Rasch MML estimates the common population on the centered facet scale", {
   d <- load_mfrmr_data("example_core")
   facets <- c("Rater", "Criterion")
-  for (model in c("RSM", "PCM")) {
+  models <- if (mfrmr_full_regression()) c("RSM", "PCM") else "RSM"
+  for (model in models) {
     fit <- function(...) fit_mfrm(d, "Person", facets, "Score", model = model, ...)
     default <- fit()
     explicit <- fit(population_formula = ~ 1)

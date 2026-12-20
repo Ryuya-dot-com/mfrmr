@@ -117,56 +117,58 @@ test_that("empirical Bayes shrinkage, batch centering_scope, 4-facet D-study, DF
   expect_equal(diagnose_mfrm(f_eb)$reliability$ModelReliability,
                diagnose_mfrm(f_m0)$reliability$ModelReliability, tolerance = 1e-10)
 
-  # fit_mfrm and mfrm_batch_fit agree on partial anchors
-  anc <- data.frame(Facet = "Rater", Level = unique(d$Rater)[1], Anchor = 0.80)
-  f_s <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", anchors = anc,
-                  control = list(mml_integration = "fixed", quad_points = 15L))
-  f_b <- mfrm_batch_fit(list(d), "Person", c("Rater", "Criterion"), "Score", anchors = anc,
-                        mml_integration = "fixed", quad_points = 15L)[[1]]
-  expect_equal(f_s$facets$Estimate, f_b$facets$Estimate, tolerance = 1e-8)
-
-  # 4-facet mfrm_d_study(fit) is order-invariant and retains all 4 facets
-  set.seed(7)
-  d4 <- expand.grid(Person = paste0("P", 1:10), Rater = c("R1", "R2"),
-                    Criterion = c("C1", "C2"), Occasion = c("O1", "O2"), Form = c("F1", "F2"),
-                    KEEP.OUT.ATTRS = FALSE, stringsAsFactors = FALSE)
-  d4$Score <- pmin(4L, pmax(1L, round(2.5 + ifelse(d4$Form == "F1", 0.6, -0.6) + rnorm(nrow(d4), 0, 0.7))))
-  fit4_a <- fit_mfrm(d4, "Person", c("Rater", "Criterion", "Occasion", "Form"), "Score",
-                     control = list(mml_integration = "fixed", quad_points = 11L))
-  fit4_b <- fit_mfrm(d4, "Person", c("Form", "Rater", "Criterion", "Occasion"), "Score",
-                     control = list(mml_integration = "fixed", quad_points = 11L))
-  ds_a <- mfrm_d_study(fit4_a, data.frame(Rater = 1, Criterion = 1, Occasion = 1, Form = 1))
-  ds_b <- mfrm_d_study(fit4_b, data.frame(Form = 1, Rater = 1, Criterion = 1, Occasion = 1))
-  expect_equal(ds_a$Phi, ds_b$Phi, tolerance = 1e-10)
-
-  # DFF & workflow polarity under positive_facets = "Rater"
-  d_dff <- d
-  p_lv <- unique(d$Person)
-  grp <- setNames(rep(c("Ref", "Foc"), length.out = length(p_lv)), p_lv)
-  d_dff$Group <- grp[d_dff$Person]
-  hit <- d_dff$Rater == unique(d_dff$Rater)[1] & d_dff$Group == "Foc"
-  d_dff$Score[hit] <- pmin(max(d_dff$Score), d_dff$Score[hit] + 1L)
-  f_pos <- fit_mfrm(d_dff, "Person", c("Rater", "Criterion"), "Score",
-                    spec = list(positive_facets = "Rater"),
+  if (mfrmr_full_regression()) {
+    # fit_mfrm and mfrm_batch_fit agree on partial anchors
+    anc <- data.frame(Facet = "Rater", Level = unique(d$Rater)[1], Anchor = 0.80)
+    f_s <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", anchors = anc,
                     control = list(mml_integration = "fixed", quad_points = 15L))
-  c_mml <- analyze_dff(f_pos, "Rater", "Group", data = d_dff, focal = "Foc", method = "mml_lrt")$table$Contrast[1]
-  c_mh  <- analyze_dff(f_pos, "Rater", "Group", data = d_dff, focal = "Foc", method = "mh")$table$Contrast[1]
-  c_log <- analyze_dff(f_pos, "Rater", "Group", data = d_dff, focal = "Foc", method = "logistic")$table$Contrast[1]
-  expect_identical(sign(c_mh), sign(c_mml))
-  expect_identical(sign(c_log), sign(c_mml))
+    f_b <- mfrm_batch_fit(list(d), "Person", c("Rater", "Criterion"), "Score", anchors = anc,
+                          mml_integration = "fixed", quad_points = 15L)[[1]]
+    expect_equal(f_s$facets$Estimate, f_b$facets$Estimate, tolerance = 1e-8)
 
-  # interrater_agreement: ICC uses multi-rater units and AdjacentAgreement uses ordered category index
-  d_ia <- rbind(
-    data.frame(Person = paste0("P", 1:8), Rater = "R1", Task = "T1", Score = rep(c(0, 2, 4, 2), 2)),
-    data.frame(Person = paste0("P", 1:8), Rater = "R2", Task = "T1", Score = rep(c(2, 2, 4, 0), 2)),
-    data.frame(Person = paste0("P", 9:20), Rater = "R1", Task = "T1", Score = rep(4, 12))
-  )
-  ia_all  <- interrater_agreement(d_ia, person = "Person", rater = "Rater", score = "Score", context_facets = "Task")
-  ia_pair <- interrater_agreement(d_ia[d_ia$Person %in% paste0("P", 1:8), ],
-                                  person = "Person", rater = "Rater", score = "Score", context_facets = "Task")
-  expect_equal(ia_all$summary$Estimate[ia_all$summary$Metric == "AdjacentAgreement"], 1.0)
-  expect_equal(ia_all$summary$Estimate[ia_all$summary$Metric == "ICC_2_1"],
-               ia_pair$summary$Estimate[ia_pair$summary$Metric == "ICC_2_1"], tolerance = 1e-12)
+    # 4-facet mfrm_d_study(fit) is order-invariant and retains all 4 facets
+    set.seed(7)
+    d4 <- expand.grid(Person = paste0("P", 1:10), Rater = c("R1", "R2"),
+                      Criterion = c("C1", "C2"), Occasion = c("O1", "O2"), Form = c("F1", "F2"),
+                      KEEP.OUT.ATTRS = FALSE, stringsAsFactors = FALSE)
+    d4$Score <- pmin(4L, pmax(1L, round(2.5 + ifelse(d4$Form == "F1", 0.6, -0.6) + rnorm(nrow(d4), 0, 0.7))))
+    fit4_a <- fit_mfrm(d4, "Person", c("Rater", "Criterion", "Occasion", "Form"), "Score",
+                       control = list(mml_integration = "fixed", quad_points = 11L))
+    fit4_b <- fit_mfrm(d4, "Person", c("Form", "Rater", "Criterion", "Occasion"), "Score",
+                       control = list(mml_integration = "fixed", quad_points = 11L))
+    ds_a <- mfrm_d_study(fit4_a, data.frame(Rater = 1, Criterion = 1, Occasion = 1, Form = 1))
+    ds_b <- mfrm_d_study(fit4_b, data.frame(Form = 1, Rater = 1, Criterion = 1, Occasion = 1))
+    expect_equal(ds_a$Phi, ds_b$Phi, tolerance = 1e-10)
+
+    # DFF & workflow polarity under positive_facets = "Rater"
+    d_dff <- d
+    p_lv <- unique(d$Person)
+    grp <- setNames(rep(c("Ref", "Foc"), length.out = length(p_lv)), p_lv)
+    d_dff$Group <- grp[d_dff$Person]
+    hit <- d_dff$Rater == unique(d_dff$Rater)[1] & d_dff$Group == "Foc"
+    d_dff$Score[hit] <- pmin(max(d_dff$Score), d_dff$Score[hit] + 1L)
+    f_pos <- fit_mfrm(d_dff, "Person", c("Rater", "Criterion"), "Score",
+                      spec = list(positive_facets = "Rater"),
+                      control = list(mml_integration = "fixed", quad_points = 15L))
+    c_mml <- analyze_dff(f_pos, "Rater", "Group", data = d_dff, focal = "Foc", method = "mml_lrt")$table$Contrast[1]
+    c_mh  <- analyze_dff(f_pos, "Rater", "Group", data = d_dff, focal = "Foc", method = "mh")$table$Contrast[1]
+    c_log <- analyze_dff(f_pos, "Rater", "Group", data = d_dff, focal = "Foc", method = "logistic")$table$Contrast[1]
+    expect_identical(sign(c_mh), sign(c_mml))
+    expect_identical(sign(c_log), sign(c_mml))
+
+    # interrater_agreement: ICC uses multi-rater units and AdjacentAgreement uses ordered category index
+    d_ia <- rbind(
+      data.frame(Person = paste0("P", 1:8), Rater = "R1", Task = "T1", Score = rep(c(0, 2, 4, 2), 2)),
+      data.frame(Person = paste0("P", 1:8), Rater = "R2", Task = "T1", Score = rep(c(2, 2, 4, 0), 2)),
+      data.frame(Person = paste0("P", 9:20), Rater = "R1", Task = "T1", Score = rep(4, 12))
+    )
+    ia_all  <- interrater_agreement(d_ia, person = "Person", rater = "Rater", score = "Score", context_facets = "Task")
+    ia_pair <- interrater_agreement(d_ia[d_ia$Person %in% paste0("P", 1:8), ],
+                                    person = "Person", rater = "Rater", score = "Score", context_facets = "Task")
+    expect_equal(ia_all$summary$Estimate[ia_all$summary$Metric == "AdjacentAgreement"], 1.0)
+    expect_equal(ia_all$summary$Estimate[ia_all$summary$Metric == "ICC_2_1"],
+                 ia_pair$summary$Estimate[ia_pair$summary$Metric == "ICC_2_1"], tolerance = 1e-12)
+  }
 })
 test_that("conditional finite-MLE screening uses the attainable person totals", {
   d <- expand.grid(Person = paste0("p", 1:10), Rater = c("a", "b"))
@@ -311,13 +313,15 @@ test_that("automatic batch refinement retains shrinkage and its error basis", {
   expect_equal(confint(fit, component = "free", se_type = "sandwich"),
                confint(fit_unshrunk, component = "free", se_type = "sandwich"), tolerance = 1e-10)
   expect_equal(confint(batch, component = "free"), confint(fit_unshrunk, component = "free"), tolerance = 1e-8)
-  expect_equal(confint(fit, component = "free", parm = 1:2, se_type = "profile"),
-               confint(fit_unshrunk, component = "free", parm = 1:2, se_type = "profile"), tolerance = 1e-7)
+  if (mfrmr_full_regression()) {
+    expect_equal(confint(fit, component = "free", parm = 1:2, se_type = "profile"),
+                 confint(fit_unshrunk, component = "free", parm = 1:2, se_type = "profile"), tolerance = 1e-7)
+  }
   expect_equal(confint(batch, "facets"), confint(fit_unshrunk, "facets"), tolerance = 1e-8)
-  # Profile one level per facet in routine checks and every level in full runs.
-  target <- if (mfrmr_full_regression()) "facets" else c("Rater:R04", "Criterion:Organization")
-  expect_equal(confint(fit, target, se_type = "profile"),
-               confint(fit_unshrunk, target, se_type = "profile"))
+  if (mfrmr_full_regression()) {
+    expect_equal(confint(fit, "facets", se_type = "profile"),
+                 confint(fit_unshrunk, "facets", se_type = "profile"))
+  }
   expect_equal(predict(batch, se.fit = TRUE)$se.fit, predict(fit_unshrunk, se.fit = TRUE)$se.fit, tolerance = 1e-8)
   expect_equal(batch$facets$SandwichSE, fit_unshrunk$facets$SandwichSE, tolerance = 1e-8)
   expect_equal(batch$facets$FairM, fit_unshrunk$facets$FairM, tolerance = 1e-8)
@@ -338,35 +342,38 @@ test_that("split DFF isolates synthetic levels, compares matched MML orders, and
                     control = list(quad_points = 15L, mml_integration = "fixed"))
   expect_error(analyze_dff(fit_w, "Rater", "Group", method = "cml_lrt"),
                "unit observation weights")
-  dw_unit <- d
-  dw_unit$W <- 1
-  fit_u1 <- fit_mfrm(dw_unit, "Person", c("Rater", "Criterion"), "Score", weight = "W", method = "JML")
-  fit_u0 <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "JML")
-  expect_equal(analyze_dff(fit_u1, "Rater", "Group", method = "cml_lrt")$table$Contrast,
-               analyze_dff(fit_u0, "Rater", "Group", method = "cml_lrt")$table$Contrast,
-               tolerance = 1e-10)
+  if (mfrmr_full_regression()) {
+    dw_unit <- d
+    dw_unit$W <- 1
+    fit_u1 <- fit_mfrm(dw_unit, "Person", c("Rater", "Criterion"), "Score", weight = "W", method = "JML")
+    fit_u0 <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "JML")
+    expect_equal(analyze_dff(fit_u1, "Rater", "Group", method = "cml_lrt")$table$Contrast,
+                 analyze_dff(fit_u0, "Rater", "Group", method = "cml_lrt")$table$Contrast,
+                 tolerance = 1e-10)
 
-  run <- function(data) {
-    fit <- fit_mfrm(data, "Person", c("Rater", "Criterion"), "Score",
-                    control = list(quad_points = 31L, mml_integration = "fixed"))
-    analyze_dff(fit, "Rater", "Group", method = "mml_lrt", threads = 2L)
+    run <- function(data) {
+      fit <- fit_mfrm(data, "Person", c("Rater", "Criterion"), "Score",
+                      control = list(quad_points = 31L, mml_integration = "fixed"))
+      analyze_dff(fit, "Rater", "Group", method = "mml_lrt", threads = 2L)
+    }
+    baseline <- run(d)
+    d$Rater <- as.character(d$Rater)
+    d$Rater[d$Rater == "R02"] <- "R01__REF__"
+    renamed <- run(d)
+    expect_identical(renamed$quadrature_orders, c(31L, 63L))
+    expect_equal(renamed$table$Contrast[renamed$table$Level == "R01"],
+                 baseline$table$Contrast[baseline$table$Level == "R01"], tolerance = 1e-7)
+    expect_equal(renamed$table$pValue[renamed$table$Level == "R01"],
+                 baseline$table$pValue[baseline$table$Level == "R01"], tolerance = 1e-7)
+
+    fit_auto <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
+    dff_auto <- analyze_dff(fit_auto, "Rater", "Group", method = "mml_lrt", threads = 2L)
+    expect_identical(dff_auto$quadrature_orders, fit_auto$quadrature_check$orders)
   }
-  baseline <- run(d)
-  d$Rater <- as.character(d$Rater)
-  d$Rater[d$Rater == "R02"] <- "R01__REF__"
-  renamed <- run(d)
-  expect_identical(renamed$quadrature_orders, c(31L, 63L))
-  expect_equal(renamed$table$Contrast[renamed$table$Level == "R01"],
-               baseline$table$Contrast[baseline$table$Level == "R01"], tolerance = 1e-7)
-  expect_equal(renamed$table$pValue[renamed$table$Level == "R01"],
-               baseline$table$pValue[baseline$table$Level == "R01"], tolerance = 1e-7)
-
-  fit_auto <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
-  dff_auto <- analyze_dff(fit_auto, "Rater", "Group", method = "mml_lrt", threads = 2L)
-  expect_identical(dff_auto$quadrature_orders, fit_auto$quadrature_check$orders)
 })
 
 test_that("reports preserve literal labels across HTML and Markdown", {
+  skip_on_cran()
   d <- load_mfrmr_data("example_core")
   f0 <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "JML")
   wf0 <- step_mfrm_diagnose(mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score", fit = f0))
@@ -515,6 +522,7 @@ test_that("multi-level nested G-Study, Henderson input validation, agreement uni
 })
 
 test_that("interaction profile CIs, column-name isolation, fast CML audit, and scalar validations hold", {
+  skip_on_cran()
   d <- load_mfrmr_data("example_core")
 
   # 6. Interaction profile CIs index by level positions even when levels contain ':'
@@ -601,6 +609,7 @@ test_that("interaction profile CIs, column-name isolation, fast CML audit, and s
 })
 
 test_that("classification_table, WLE weights, predict ability checks, and facet/constraint validations hold", {
+  skip_on_cran()
   utils::data("mfrmr_example_core", package = "mfrmr")
   d <- mfrmr_example_core
 
@@ -1100,6 +1109,7 @@ test_that("interrater_agreement validates numeric scores/categories, scale-invar
 })
 
 test_that("unequal replicates, Residual facet names, saved homo drift refresh, WLE role aliases, and workflow/agreement consistency hold", {
+  skip_on_cran()
   # 1. Unequal replicates (16 persons rated 8, 1, 1 times by the same 3 raters -> 0.8^2 + 0.1^2 + 0.1^2 = 0.66)
   set.seed(20261128)
   p_ids <- sprintf("P%02d", 1:16)
@@ -1734,6 +1744,7 @@ test_that("ordinary JML step Wald intervals use the constrained covariance on ne
 })
 
 test_that("Rater plot honors custom thresholds on diagnosed workflows and handles unavailable ZSTD consistently", {
+  skip_on_cran()
   utils::data("mfrmr_example_core", package = "mfrmr")
   expect_warning(wf <- mfrm_workflow(mfrmr_example_core, "Person", c("Rater", "Criterion"), "Score") |>
     step_mfrm_measure(model = "RSM", method = "MML", population_sd = 1) |>
@@ -1782,6 +1793,7 @@ test_that("Rater plot honors custom thresholds on diagnosed workflows and handle
 })
 
 test_that("missing active Infit is unavailable in rater cards, plots and workflow counts", {
+  skip_on_cran()
   d <- load_mfrmr_data("example_core")
   wf <- mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score") |>
     step_mfrm_measure(model = "RSM", method = "MML")

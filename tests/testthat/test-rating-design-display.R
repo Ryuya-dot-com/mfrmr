@@ -42,6 +42,7 @@ test_that("saved-calibration information validates and counts the declared ratin
 })
 
 test_that("level curves respect actual exposure and the remaining plan", {
+  skip_on_cran()
   fit <- read_example_bundle()$fit
   plan <- data.frame(Rater = c("R02", "R01", "R02"),
                      Criterion = c("Content", "Content", "Language"), Count = c(2L, 1L, 4L))

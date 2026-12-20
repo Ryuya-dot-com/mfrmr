@@ -58,6 +58,7 @@ test_that("each pair is counted once at its deepest shared stage, regardless of 
 })
 
 test_that("summary and figure use the blocks supplied to calibration, including older fits", {
+  skip_on_cran()
   d <- load_mfrmr_data("example_core")
   fs <- c("Rater", "Criterion")
   before <- check_mfrm_testlet_design(d, testlet = "Rater", facets = fs)

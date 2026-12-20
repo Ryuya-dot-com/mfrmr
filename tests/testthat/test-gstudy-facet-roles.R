@@ -1,4 +1,5 @@
 test_that("fixing either facet changes the universe and preserves the rating budget", {
+  skip_on_cran()
   d <- load_mfrmr_data("example_gtheory_crossed")
   d$Score <- (d$Content + d$Organization) / 2
   both <- mfrm_g_study(d, score = "Score")

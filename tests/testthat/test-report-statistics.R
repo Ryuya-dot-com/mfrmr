@@ -1,4 +1,5 @@
 test_that("agreement, common-plan scores and the focused card reuse fitted results", {
+  skip_on_cran()
   ratings <- load_mfrmr_data("example_core")
   facets <- c("Rater", "Criterion")
   wf <- make_core_workflow()

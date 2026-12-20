@@ -128,6 +128,7 @@ test_that("arbitrary JML coordinates are isolated from estimates and decisions i
 })
 
 test_that("contrast reports keep the decision beside its explanation", {
+  skip_on_cran()
   f <- display_fit("JML")
   wf <- mfrm_workflow(display_data, "Person", c("Rater","Criterion"), "Score", fit=f)
   tab <- mfrm_contrasts(f, display_w, "Rater", tolerance=.3)$estimates

@@ -74,6 +74,7 @@ test_that("live estimation, planning and reporting form a complete workflow", {
 })
 
 test_that("workflow recalibration ties the report and saved diagnostics to the current fit", {
+  skip_on_cran()
   ratings <- load_mfrmr_data("example_core")
   original <- make_core_workflow()
   refit <- step_mfrm_measure(original, model = "PCM", step_facet = "Criterion")

@@ -235,6 +235,7 @@ test_that("large blocks are absorbed before any dense rank calculation", {
 })
 
 test_that("graph output checks rank by default and names the scope of each finding", {
+  skip_on_cran()
   d <- rank_example()
   graph <- function(...) check_mfrm_connectivity(d, "Writer", c("Rater", "Essay", "Criterion"),
                                                  "Score", ...)
@@ -281,6 +282,7 @@ test_that("rank labels distinguish full, disconnected, unavailable and projected
 })
 
 test_that("the interactive network retains both messages", {
+  skip_on_cran()
   skip_if_not_installed("plotly")
   g <- rank_audit(facets = c("Rater", "Essay", "Criterion"), response_id = "Essay")
   title <- plot(g, unit = "response", interactive = TRUE)$x$layout$title$text

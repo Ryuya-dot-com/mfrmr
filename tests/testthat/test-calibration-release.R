@@ -18,6 +18,7 @@ release_panel <- function() {
 }
 
 test_that("element and group anchors preserve the Rasch origin shift on an incomplete panel", {
+  skip_on_cran()
   d <- release_panel()
   for (model in c("RSM", "PCM")) {
     fit <- function(...) fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
@@ -54,6 +55,7 @@ test_that("element and group anchors preserve the Rasch origin shift on an incom
 })
 
 test_that("fixed, mean-only and free normal populations compare on their marginal likelihood", {
+  skip_on_cran()
   d <- release_panel()
   fit <- function(...) suppressWarnings(fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", ...))
   fixed <- fit(population_sd = 1)
@@ -115,6 +117,7 @@ test_that("estimated mean with supplied SD reproduces independent normal integra
 })
 
 test_that("linking retains a fixed SD and mixed-estimator displays identify their scope", {
+  skip_on_cran()
   d <- release_panel()
   facets <- c("Rater", "Criterion")
   f <- suppressWarnings(fit_mfrm(d, "Person", facets, "Score", population_formula = ~1,
@@ -136,6 +139,7 @@ test_that("linking retains a fixed SD and mixed-estimator displays identify thei
 })
 
 test_that("turnover linking preserves both facet origins and fixed transitions", {
+  skip_on_cran()
   d <- release_panel()
   base <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
   av <- subset(base$facets, Level %in% c("R01", "C1"))
@@ -243,6 +247,7 @@ test_that("input integrity and EB calibration propagate to public results", {
 })
 
 test_that("new cohorts recover severity and population location on the baseline scale", {
+  skip_on_cran()
   set.seed(78463)
   set.seed(271828)
   severity <- c(R01=-.6,R02=-.4,R03=-.2,R04=.2,R05=.4,R06=.6,R07=1,R08=1.2,R09=.8)
@@ -375,6 +380,7 @@ test_that("person-centered joint information uses the active-person contrast spa
 })
 
 test_that("likelihood criteria agree on the sample unit and comparison eligibility", {
+  skip_on_cran()
   d <- readRDS(test_path("fixtures", "tam-population-RSM.rds"))$ratings
   fit <- function(...) fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", ...)
   m <- fit()
@@ -403,6 +409,7 @@ test_that("likelihood criteria agree on the sample unit and comparison eligibili
 })
 
 test_that("facet intervals survive extraction, rereading, workflow tables and reports", {
+  skip_on_cran()
   d <- readRDS(test_path("fixtures", "tam-population-RSM.rds"))$ratings
   m <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
   wf <- step_mfrm_diagnose(mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score", fit = m))
@@ -454,6 +461,7 @@ test_that("facet intervals survive extraction, rereading, workflow tables and re
 })
 
 test_that("mixed-method workflow refits use the settings of each estimator", {
+  skip_on_cran()
   d <- release_panel()
   people <- data.frame(Person = unique(d$Person), X = seq_along(unique(d$Person)) %% 2)
   wf <- mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score")
@@ -508,15 +516,11 @@ default_gmfrm <- function() {
 max_prob_change <- function(a, b) max(abs(fitted(a, type = "probs") - fitted(b, type = "probs")))
 
 test_that("baseline linking resolves model aliases before inheriting the specification", {
+  skip_on_cran()
   d <- gmfrm_review_panel()
   for (ref in c("Task", "Rater")) {
     base <- gmfrm_two_family(d, slope_reference = ref)
-    # Exercise every spelling and both defaults, crossing them in full regression.
-    models <- list(NULL, "GPCM", "GMFRM", "gmfrm")
-    if (!mfrmr_full_regression()) {
-      models <- if (ref == "Task") list(NULL, "GPCM", "GMFRM") else list(NULL, "gmfrm")
-    }
-    links <- lapply(models, function(model)
+    links <- lapply(list(NULL, "GPCM", "GMFRM", "gmfrm"), function(model)
       anchor_to_baseline(d, base, "Person", c("Task", "Rater"), "Score", model = model,
                          mml_integration = "adaptive", quad_points = 31L)$fit)
     for (linked in links) {
@@ -687,7 +691,9 @@ test_that("two-family GMFRM anchors set facet origins on the full-predictor scal
     expect_identical(at_fit$encoding$scale_unit$sources, "slope_geometric_mean")
     # A uniform change of origin moves the cohort and leaves the likelihood,
     # whether the anchor sits on the reference or the free-slope facet.
-    for (anchors in list(one, data.frame(Facet = "Rater", Level = rater$Level[1L], Anchor = rater$Estimate[1L]))) {
+    origins <- list(one, data.frame(Facet = "Rater", Level = rater$Level[1L], Anchor = rater$Estimate[1L]))
+    if (!mfrmr_full_regression()) origins <- origins[if (integration == "auto") 1L else 2L]
+    for (anchors in origins) {
       fitted_origin <- if (identical(anchors, one)) at_fit else
         gmfrm_two_family(d, anchors = anchors, mml_integration = integration)
       shifted <- gmfrm_two_family(d, anchors = transform(anchors, Anchor = Anchor + .5), mml_integration = integration)
@@ -698,6 +704,7 @@ test_that("two-family GMFRM anchors set facet origins on the full-predictor scal
       expect_equal(unname(shifted$population$coefficients),
                    unname(fitted_origin$population$coefficients) + .5, tolerance = 1e-4)
     }
+    if (!mfrmr_full_regression() && integration == "auto") next
     group <- data.frame(Facet = "Task", Level = task$Level[1:2], Group = "G",
                         GroupValue = mean(task$Estimate[1:2]))
     grouped <- gmfrm_two_family(d, group_anchors = group, mml_integration = integration)
@@ -766,6 +773,7 @@ test_that("an unidentified GMFRM scale is rejected before optimization", {
 })
 
 test_that("linking a new rater panel keeps the baseline scale unit", {
+  skip_on_cran()
   wave <- function(seed, raters, slope, n = 400L) {
     set.seed(seed)
     ability <- rnorm(n)
@@ -838,6 +846,7 @@ test_that("readiness withholds a numerically unidentified GMFRM unit", {
 })
 
 test_that("facet and slope priors move with the anchored origin and scale unit", {
+  skip_on_cran()
   d <- release_panel()
   fit <- function(...) suppressWarnings(fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
     quad_points = 41L, mml_integration = "fixed", facet_shrinkage = "laplace", facet_prior_sd = 1, ...))
@@ -924,6 +933,7 @@ test_that("normal-metric reports reproduce the fitted probabilities", {
 })
 
 test_that("linking preserves independently specified slope settings and the common rubric", {
+  skip_on_cran()
   d <- gmfrm_review_panel()
   d$Score[d$Task == "T1"] <- pmin(d$Score[d$Task == "T1"], 1L)
   support <- data.frame(Level = paste0("T", 1:3), Min = 0L, Max = c(1L, 2L, 2L))
@@ -959,6 +969,7 @@ test_that("linking preserves independently specified slope settings and the comm
 })
 
 test_that("fixed GMFRM cohorts disclose simultaneous facet location constraints", {
+  skip_on_cran()
   d <- gmfrm_review_panel(1L)
   for (mode in c("fixed_standard_normal", "unconstrained_slopes")) {
     args <- list(person = "Person", facets = c("Task", "Rater"), score = "Score", model = "GPCM",
@@ -1062,6 +1073,7 @@ test_that("metric conversion retains joint interaction estimates, signs and unce
 })
 
 test_that("drift alignment uses a common GMFRM unit for estimates, covariance and flags", {
+  skip_on_cran()
   fit <- function(d, k) fit_mfrm(d, "Person", c("Task", "Rater"), "Score", model = "GMFRM",
     slope_facet = "Rater", step_facet = "Common", mml_integration = "adaptive", quad_points = 31L,
     reltol = 1e-10, anchors = data.frame(Facet = "Task", Level = paste0("T", 1:3), Anchor = k*c(-.5,.1,.4)))

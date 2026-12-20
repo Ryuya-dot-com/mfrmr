@@ -70,12 +70,19 @@ They cover all three assignment patterns and all 18 rater-by-criterion cells.
 Full runs use the original 96 people. The other calibration tests keep their
 original data in both suites.
 
-Keep a routine calculation for each feature, including checks for invalid
-or withheld results. For baseline linking, both slope references use the
-default model and the explicit names are split between them. Full runs
-cross every name with each reference. Both suites check JML person-fit
-flags against the adjusted statistic. Full runs also recompute that
-statistic from category probabilities.
+Keep a routine calculation for each public feature. Include independent
+numerical comparisons, boundary cases and checks for invalid or withheld
+results. A function call alone does not verify a numerical result. Use
+`skip_on_cran()` for additional scenarios and `mfrmr_full_regression()`
+for extra combinations within an otherwise representative test. Keep the
+full run on CI when moving tests between suites.
+
+Both suites check baseline linking and GMFRM probabilities. Routine checks
+shift the task origin under automatic integration and the rater origin under
+adaptive integration. Full runs cross both origins with both settings and
+check every model alias against both slope references. Both suites check
+JML person-fit flags against the adjusted statistic. Full runs also
+recompute that statistic from category probabilities.
 
 Routine tests construct all four network views and render the assignment
 view. The interactive colour check uses the response graph because it
@@ -94,14 +101,15 @@ sessions, reversing the run order. Parallel worker timings can overlap.
 
 Both suites check DFF eligibility and repeated-rating safeguards for all five
 methods. Routine checks compare the workflow with direct MML likelihood-ratio
-and Mantel-Haenszel analyses. They also profile one rater and one criterion
-for the shrinkage comparison, exercise sensitivity plots in monochrome and
+and Mantel-Haenszel analyses. They verify shrinkage with covariance
+and sandwich estimates, exercise sensitivity plots in monochrome and
 trace source rows through Markdown and HTML reports. When officer is
 installed, both suites also write and read back a small Word design report
 before calibration, verifying the rating count and calibration status.
 
 With `NOT_CRAN=true`, the same cases cover all five workflow comparisons,
-all facet levels in the shrinkage comparison, three sensitivity palettes
+profile intervals for every facet level with and without shrinkage, three
+sensitivity palettes
 and both Word report layouts when officer is installed. The full suite also
 checks finite-difference drift derivatives and fine quadrature refinement.
 Extraction and display examples reuse the documented fits in `inst/examples/`;

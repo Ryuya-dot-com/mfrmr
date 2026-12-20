@@ -78,6 +78,7 @@ test_that("only retained rows determine the graph, including response ID availab
 })
 
 test_that("ID punctuation and identical labels on opposite sides do not merge nodes", {
+  skip_on_cran()
   d <- data.frame(Student = c("A / B", "A"), Script = c("C", "B / C"), Judge = c("A", "B"),
                   Task = "T", Score = 0:1)
   g <- graph_check(d, response_id = "Script")

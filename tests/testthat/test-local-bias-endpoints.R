@@ -125,6 +125,7 @@ test_that("FACETS adjustment uses the minimum of active weights within each cell
 })
 
 test_that("Excel reports the selected adjustment and marks affected contexts", {
+  skip_on_cran()
   skip_if_not_installed("openxlsx")
   f <- endpoint_fit(endpoint_ratings(2, .03))
   for (rule in c("fixed", "facets")) {

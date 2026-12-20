@@ -122,6 +122,7 @@ test_that("external benchmarks link disjoint panels and one-sided evidence is wi
 })
 
 test_that("person anchors survive export, batch calibration and baseline matching", {
+  skip_on_cran()
   d <- load_mfrmr_data("example_core")
   facets <- c("Rater", "Criterion")
   base <- fit_mfrm(d, "Person", facets, "Score", method = "JML")

@@ -8,6 +8,7 @@ presentation_layer <- function(p, geom) {
 }
 
 test_that("legend titles can be edited without replacing the scales", {
+  skip_on_cran()
   f <- presentation_fit("core-jml.rds")
   p <- plot(f, "category_curves")
   edited <- p + ggplot2::labs(colour = "Score", shape = "Score", linetype = "Score")
@@ -95,6 +96,7 @@ test_that("Wright histograms count finite scores and densities use a separate sc
 })
 
 test_that("Wright counts and densities extend left from their zero", {
+  skip_on_cran()
   f <- presentation_fit("core-jml.rds")
   p <- plot(f, "wright", binwidth = .5)
   bars <- presentation_layer(p, "GeomRect")
@@ -140,6 +142,7 @@ test_that("star tallies and signed columns agree with hand-counted ruler rows", 
 })
 
 test_that("conditional Wright crossings give equal adjacent response probabilities", {
+  skip_on_cran()
   d <- load_mfrmr_data("example_core")
   context <- data.frame(Rater = factor("R04"), Criterion = factor("Content"))
   ability_only <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
@@ -179,6 +182,7 @@ test_that("conditional Wright crossings give equal adjacent response probabiliti
 })
 
 test_that("Wright Fair average separates a pooled rubric mix from a specified reference panel", {
+  skip_on_cran()
   d <- load_mfrmr_data("example_core")
   # Half of the examinees have no Content ratings.
   d <- d[!(as.integer(sub("P", "", d$Person)) %% 2L == 0L & d$Criterion == "Content"), ]
@@ -217,6 +221,7 @@ test_that("Wright Fair average separates a pooled rubric mix from a specified re
 })
 
 test_that("formatted parameters preserve the interval basis, units and summary access", {
+  skip_on_cran()
   f <- presentation_fit("measurement-fits.rds")
   for (basis in c("model", "real", "sandwich")) {
     tab <- .mfrm_parameter_table(f, "facets", basis, 0.9)
@@ -243,6 +248,7 @@ test_that("formatted parameters preserve the interval basis, units and summary a
 })
 
 test_that("model tables align shared parameter meanings and delegate comparisons", {
+  skip_on_cran()
   d <- load_mfrmr_data("example_core")
   rsm <- make_core_mml()
   pcm <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "PCM", step_facet = "Criterion")
@@ -290,21 +296,23 @@ test_that("optional widgets retain counts, diagnostic notes, and conditional cur
     expect_match(as.character(noted$append[[1L]]), "<li>", fixed = TRUE)
   }
   expect_true(any(grepl("Count: [0-9]", text(w))))
-  stars <- plot(wf, "wright", person_display = "stars", persons_per_star = 3,
-                yardstick = list(lines = 2, range = c(-2,2)), interactive = TRUE)
-  traces <- Filter(function(tr) identical(tr$textposition, "middle left"), plotly::plotly_build(stars)$x$data)
-  expect_length(traces, 1L)
-  static <- plot(f, "wright", person_display = "stars", yardstick = list(lines = 2, range = c(-2,2)))
-  marks <- presentation_layer(static, "GeomText")
-  expect_equal(as.character(traces[[1L]]$text), marks$Mark)
-  expect_equal(as.integer(sub(".*Count: ", "", traces[[1L]]$hovertext)), marks$Count)
-  expect_equal(stars$x$layout$yaxis$range, c(-2,2))
-  ticks <- attr(static, "mfrm_fair_average")
-  expect_equal(attr(stars, "mfrm_fair_average"), ticks)
-  fair_trace <- Filter(function(tr) any(grepl("^Fair average: ", tr$hovertext)), stars$x$data)
-  expect_length(fair_trace, 1L)
-  expect_equal(as.numeric(fair_trace[[1L]]$y), ticks$Logit)
-  expect_equal(as.numeric(fair_trace[[1L]]$text), ticks$FairAverage)
+  if (mfrmr_full_regression()) {
+    stars <- plot(wf, "wright", person_display = "stars", persons_per_star = 3,
+                  yardstick = list(lines = 2, range = c(-2,2)), interactive = TRUE)
+    traces <- Filter(function(tr) identical(tr$textposition, "middle left"), plotly::plotly_build(stars)$x$data)
+    expect_length(traces, 1L)
+    static <- plot(f, "wright", person_display = "stars", yardstick = list(lines = 2, range = c(-2,2)))
+    marks <- presentation_layer(static, "GeomText")
+    expect_equal(as.character(traces[[1L]]$text), marks$Mark)
+    expect_equal(as.integer(sub(".*Count: ", "", traces[[1L]]$hovertext)), marks$Count)
+    expect_equal(stars$x$layout$yaxis$range, c(-2,2))
+    ticks <- attr(static, "mfrm_fair_average")
+    expect_equal(attr(stars, "mfrm_fair_average"), ticks)
+    fair_trace <- Filter(function(tr) any(grepl("^Fair average: ", tr$hovertext)), stars$x$data)
+    expect_length(fair_trace, 1L)
+    expect_equal(as.numeric(fair_trace[[1L]]$y), ticks$Logit)
+    expect_equal(as.numeric(fair_trace[[1L]]$text), ticks$FairAverage)
+  }
   wf_curves <- plot(wf, "category_curves", newdata = ctx, interactive = TRUE)
   expect_true(any(grepl("R04", text(wf_curves))))
   expect_true(any(grepl("Probability: ", text(wf_curves))))

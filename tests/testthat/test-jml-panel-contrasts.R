@@ -179,6 +179,7 @@ test_that("a facet level named Person retains its residual-matrix label", {
 })
 
 test_that("group-anchored contrasts, blank response IDs and Real-SE contrast reports behave consistently", {
+  skip_on_cran()
   d_core <- load_mfrmr_data("example_core")
   ga <- data.frame(Facet = "Rater", Level = c("R01", "R02", "R03", "R04"),
                    Group = c("G1", "G1", "G2", "G2"), GroupValue = c(-0.5, -0.5, 0.5, 0.5))

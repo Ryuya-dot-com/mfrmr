@@ -1,4 +1,5 @@
 test_that("both batch forms retain the calibration rows and field-level reasons of each replicate", {
+  skip_on_cran()
   d <- load_mfrmr_data("example_core")
   d <- rbind(d, d[15L, ])
   d$Person <- as.character(d$Person)
@@ -176,6 +177,7 @@ test_that("a rare score next to a gap retains the original row and the five-poin
 })
 
 test_that("data summaries distinguish original NAs, missing codes and absent assignments", {
+  skip_on_cran()
   roster <- expand.grid(Student = 1:10, Item = letters[1:3], stringsAsFactors = FALSE)
   x <- transform(roster[-30, ], Points = seq_len(29) %% 2, Weight = 1)
   x$Points[1:2] <- 99
@@ -211,6 +213,7 @@ test_that("data summaries distinguish original NAs, missing codes and absent ass
 })
 
 test_that("facet gaps count assignments separately from supplied score fields", {
+  skip_on_cran()
   plan <- expand.grid(ID = 1:4, Judge = c("A","B","C"), stringsAsFactors = FALSE)
   x <- transform(plan[1:8, ], Y = rep(0:1, 4), W = 1)
   x$Y[c(1, 2)] <- c(NA, 99)
@@ -273,6 +276,7 @@ test_that("concentration uses the declared scale and separates rows from weights
 })
 
 test_that("missing scores are compared to other raters of the same work only", {
+  skip_on_cran()
   plan <- expand.grid(Judge = c("A","B","C"), Item = 1:2, Student = 1:2,
                       stringsAsFactors = FALSE)
   d <- transform(plan, Points = c(1,3,99, 5,5,5, 99,99,99, 2,3,4), W = 1)
@@ -390,6 +394,7 @@ test_that("DFF names the chosen pair and makes implicit exclusions visible", {
 })
 
 test_that("DFF plots and summaries identify the actual adjustment", {
+  skip_on_cran()
   saved <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))
   run <- function(adj) analyze_dff(saved$fit, "Criterion", "Group", load_mfrmr_data(saved$dataset),
                                    method = "raju_welch", p_adjust = adj)
@@ -408,6 +413,7 @@ test_that("DFF plots and summaries identify the actual adjustment", {
 })
 
 test_that("support counts persons once within group and preserves the fitted score scale", {
+  skip_on_cran()
   d <- load_mfrmr_data("example_bias")
   d$Score <- d$Score - 1L
   # Keep one person at only one rater, and retain a declared empty score cell.
@@ -476,79 +482,82 @@ test_that("DFF workflows expose the same primary tests as a matched direct analy
     expect_equal(via$dff_overview$AdjustmentN, sum(is.finite(direct$table$pValue)))
     expect_identical(via$dff_screening$InAdjustment, c(FALSE, is.finite(direct$table$pValue)))
   }
-  normal <- run()
-  overview <- summary(normal)$dff_overview
-  expect_equal(overview$MinObs, 2)
-  expect_equal(overview$ElementsTested, 4)
-  mh <- run(dff_method = "mh")
-  file <- tempfile(fileext = ".rds")
-  on.exit(unlink(file), add = TRUE)
-  saveRDS(mh, file)
-  mh <- readRDS(file)
-  s <- summary(mh)
-  off <- withVisible(plot(mh, type = "dff_support", per_page = 3, draw = FALSE))
-  expect_false(off$visible)
-  expect_s3_class(off$value, "mfrm_plot_pages")
-  expect_length(off$value, 2L)
-  expect_equal(unique(off$value[[2]]$data$Level), "R04")
-  expect_identical(off$value[[2]]$data, plot(mh, type = "dff_support", draw = FALSE,
-                                            per_page = 3, page = 2)$data)
-  p <- plot(mh, type = "dff_support", draw = FALSE, level = "R01")
-  expect_equal(p$data$Count[p$data$Metric == "Ratings"], c(48, 8))
-  expect_equal(s$dff_overview$ContrastUnit, "score points")
-  expect_equal(s$dff_overview$ElementsUnavailable, 1)
-  expect_equal(s$dff_overview$AdjustmentN, 3)
-  expect_equal(s$dff_screening$SharedStrata[1L], 0)
-  expect_equal(s$dff_mh_persons$MatchedPersons[1:2], c(0, 0))
-  expect_equal(s$dff_mh_persons$UsablePersons[1:2], c(0, 0))
-  expect_equal(s$dff_screening$Reason[1L], "no_common_strata")
-  expect_equal(s$dff_screening$Status, c("unavailable", rep("not_flagged", 3)))
-  expect_equal(s$dff$pAdj[-1L], p.adjust(s$dff$pValue[-1L], "holm"))
-  for (fmt in c("markdown", "html")) {
-    report <- render_mfrm_report(mh, fmt, include_rater_cards = FALSE)
-    for (label in c("DFF primary tests", "AdjustmentN", "PersonsFocal", "score points",
-                    "MH persons by group", "MatchedPersons", "UsablePersons",
-                    "InAdjustment", "no_common_strata"))
-      expect_match(report, label, fixed = TRUE)
+  if (mfrmr_full_regression()) {
+    normal <- run()
+    overview <- summary(normal)$dff_overview
+    expect_equal(overview$MinObs, 2)
+    expect_equal(overview$ElementsTested, 4)
+    mh <- run(dff_method = "mh")
+    file <- tempfile(fileext = ".rds")
+    on.exit(unlink(file), add = TRUE)
+    saveRDS(mh, file)
+    mh <- readRDS(file)
+    s <- summary(mh)
+    off <- withVisible(plot(mh, type = "dff_support", per_page = 3, draw = FALSE))
+    expect_false(off$visible)
+    expect_s3_class(off$value, "mfrm_plot_pages")
+    expect_length(off$value, 2L)
+    expect_equal(unique(off$value[[2]]$data$Level), "R04")
+    expect_identical(off$value[[2]]$data, plot(mh, type = "dff_support", draw = FALSE,
+                                              per_page = 3, page = 2)$data)
+    p <- plot(mh, type = "dff_support", draw = FALSE, level = "R01")
+    expect_equal(p$data$Count[p$data$Metric == "Ratings"], c(48, 8))
+    expect_equal(s$dff_overview$ContrastUnit, "score points")
+    expect_equal(s$dff_overview$ElementsUnavailable, 1)
+    expect_equal(s$dff_overview$AdjustmentN, 3)
+    expect_equal(s$dff_screening$SharedStrata[1L], 0)
+    expect_equal(s$dff_mh_persons$MatchedPersons[1:2], c(0, 0))
+    expect_equal(s$dff_mh_persons$UsablePersons[1:2], c(0, 0))
+    expect_equal(s$dff_screening$Reason[1L], "no_common_strata")
+    expect_equal(s$dff_screening$Status, c("unavailable", rep("not_flagged", 3)))
+    expect_equal(s$dff$pAdj[-1L], p.adjust(s$dff$pValue[-1L], "holm"))
+    for (fmt in c("markdown", "html")) {
+      report <- render_mfrm_report(mh, fmt, include_rater_cards = FALSE)
+      for (label in c("DFF primary tests", "AdjustmentN", "PersonsFocal", "score points",
+                      "MH persons by group", "MatchedPersons", "UsablePersons",
+                      "InAdjustment", "no_common_strata"))
+        expect_match(report, label, fixed = TRUE)
+    }
+
+    alt <- summary(run(dff_method = "mh", dff_focal = "A", dff_p_adjust = "none"))
+    expect_equal(alt$dff_overview$Focal, "A")
+    expect_equal(alt$dff_overview$AdjustmentN, 0)
+    expect_false(any(alt$dff_screening$InAdjustment))
+    expect_equal(alt$dff$pAdj, alt$dff$pValue)
+    expect_equal(alt$dff$Contrast, -s$dff$Contrast)
+    expect_error(run(dff_min_obs = 0), "min_obs")
+    expect_error(run(dff_p_adjust = "invalid"), "arg")
+    expect_warning(none <- run(dff_method = "mh", dff_min_obs = 10000), "No elements")
+    p <- summary(none)$dff_mh_persons
+    expect_equal(p$Persons, s$dff_support$Persons)
+    expect_true(all(is.na(p$MatchedPersons) & is.na(p$UsablePersons)))
+    expect_warning(empty <- run(dff_min_obs = 10000), "No elements")
+    es <- summary(empty)
+    expect_null(es$dff)
+    expect_true(all(es$dff_support$CountStatus == "below_min_obs"))
+    expect_s3_class(plot(empty, type = "dff_support", draw = FALSE), "ggplot")
+    expect_length(plot(empty, type = "dff_support", per_page = 2, draw = FALSE), 2L)
+    normal$diagnostics$dff_support <- NULL
+    expect_error(plot(normal, type = "dff_support", draw = FALSE), "No DFF support")
+    expect_equal(es$dff_overview$ElementsExcluded, 4)
+    expect_equal(es$dff_overview$ElementsTested, 0)
+    expect_true(is.na(es$dff_overview$Flagged))
+    expect_true(all(es$dff_screening$Status == "excluded"))
+    expect_match(render_mfrm_report(empty, "markdown", include_rater_cards = FALSE), "below_min_obs")
+
+    normal$diagnostics[c("dff_settings", "dff_eligibility", "split_dff_audited")] <- NULL
+    old <- summary(normal)
+    expect_true(is.na(old$dff_overview$ElementsExcluded))
+    expect_true(is.na(old$dff_overview$MinObs))
+    expect_true(is.na(old$dff_overview$AdjustmentN))
+    expect_equal(old$dff_overview$ElementsTested, 0)
+    expect_true(all(old$dff_screening$Status == "unavailable"))
+    expect_true(all(old$dff_screening$Reason == "saved_split_refits_need_review"))
+    expect_true(all(is.na(old$dff_screening$InAdjustment)))
+    expect_match(render_mfrm_report(normal, "markdown", include_rater_cards = FALSE),
+                 "saved_split_refits_need_review", fixed = TRUE)
   }
 
-  alt <- summary(run(dff_method = "mh", dff_focal = "A", dff_p_adjust = "none"))
-  expect_equal(alt$dff_overview$Focal, "A")
-  expect_equal(alt$dff_overview$AdjustmentN, 0)
-  expect_false(any(alt$dff_screening$InAdjustment))
-  expect_equal(alt$dff$pAdj, alt$dff$pValue)
-  expect_equal(alt$dff$Contrast, -s$dff$Contrast)
-  expect_error(run(dff_min_obs = 0), "min_obs")
-  expect_error(run(dff_p_adjust = "invalid"), "arg")
-  expect_warning(none <- run(dff_method = "mh", dff_min_obs = 10000), "No elements")
-  p <- summary(none)$dff_mh_persons
-  expect_equal(p$Persons, s$dff_support$Persons)
-  expect_true(all(is.na(p$MatchedPersons) & is.na(p$UsablePersons)))
-  expect_warning(empty <- run(dff_min_obs = 10000), "No elements")
-  es <- summary(empty)
-  expect_null(es$dff)
-  expect_true(all(es$dff_support$CountStatus == "below_min_obs"))
-  expect_s3_class(plot(empty, type = "dff_support", draw = FALSE), "ggplot")
-  expect_length(plot(empty, type = "dff_support", per_page = 2, draw = FALSE), 2L)
-  normal$diagnostics$dff_support <- NULL
-  expect_error(plot(normal, type = "dff_support", draw = FALSE), "No DFF support")
-  expect_equal(es$dff_overview$ElementsExcluded, 4)
-  expect_equal(es$dff_overview$ElementsTested, 0)
-  expect_true(is.na(es$dff_overview$Flagged))
-  expect_true(all(es$dff_screening$Status == "excluded"))
-  expect_match(render_mfrm_report(empty, "markdown", include_rater_cards = FALSE), "below_min_obs")
-
-  normal$diagnostics[c("dff_settings", "dff_eligibility", "split_dff_audited")] <- NULL
-  old <- summary(normal)
-  expect_true(is.na(old$dff_overview$ElementsExcluded))
-  expect_true(is.na(old$dff_overview$MinObs))
-  expect_true(is.na(old$dff_overview$AdjustmentN))
-  expect_equal(old$dff_overview$ElementsTested, 0)
-  expect_true(all(old$dff_screening$Status == "unavailable"))
-  expect_true(all(old$dff_screening$Reason == "saved_split_refits_need_review"))
-  expect_true(all(is.na(old$dff_screening$InAdjustment)))
-  expect_match(render_mfrm_report(normal, "markdown", include_rater_cards = FALSE),
-               "saved_split_refits_need_review", fixed = TRUE)
 })
 
 test_that("MH matches the full rating plan and is invariant to score origin", {
@@ -697,6 +706,7 @@ test_that("MH distinguishes common strata with constant ratings from absent stra
 })
 
 test_that("MH counts distinct persons with unequal criterion counts and missing cells", {
+  skip_on_cran()
   set.seed(450161)
   a <- expand.grid(Criterion = paste0("C", 1:4), Rater = paste0("R", 1:3),
                    Person = 1:48, stringsAsFactors = FALSE)
@@ -738,6 +748,7 @@ test_that("MH counts distinct persons with unequal criterion counts and missing 
 })
 
 test_that("support pages preserve two-group rows and the full colour scale", {
+  skip_on_cran()
   saved <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))
   z <- analyze_dff(saved$fit, "Rater", "Group", load_mfrmr_data(saved$dataset), method = "raju_welch")
   # Expand just the display fixture, keeping a different count range on each page.
@@ -778,6 +789,7 @@ test_that("support pages preserve two-group rows and the full colour scale", {
 })
 
 test_that("paging preserves ranked contrasts, unavailable rows and the device setting", {
+  skip_on_cran()
   saved <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))
   z <- analyze_dff(saved$fit, "Rater", "Group", load_mfrmr_data(saved$dataset), method = "raju_welch")
   z$table$Contrast <- c(-1, 1, NA, 2)
@@ -875,7 +887,8 @@ test_that("cumulative logit checks distinguish separation, aliasing and overlap"
 test_that("split refit checks survive reuse of results, summaries and workflows", {
   d <- load_mfrmr_data("example_operational")
   f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
-  for (method in c("mml_lrt", "cml_lrt")) {
+  methods <- if (mfrmr_full_regression()) c("mml_lrt", "cml_lrt") else "mml_lrt"
+  for (method in methods) {
     x <- analyze_dff(f, "Rater", "Group", method = method)
     w <- step_mfrm_diagnose(mfrm_workflow(d, "Person", c("Rater", "Criterion"),
                                           "Score", fit = f),

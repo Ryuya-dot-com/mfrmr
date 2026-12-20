@@ -180,6 +180,7 @@ test_that("Excel tables keep the FACETS headings, cell tests and contrast direct
 })
 
 test_that("a single-facet export preserves missing, zero, infinite and identifier cells", {
+  skip_on_cran()
   skip_if_not_installed("openxlsx")
   d <- expand.grid(Student = sprintf("S%d", 1:6), Task = c("01", "=1+1", "NA"))
   d$Score <- rep(c(0L, 1L, 2L, 1L, 2L, 0L), 3)
@@ -244,6 +245,7 @@ test_that("a single-facet export preserves missing, zero, infinite and identifie
 })
 
 test_that("batch MML quadrature refinement and base-R PCA matrix match single-fit references", {
+  skip_on_cran()
   d <- expand.grid(Person = sprintf("p%02d", 1:24), Rater = c("r1", "r2", "r3"), Criterion = c("Person", "TaskB"),
                    KEEP.OUT.ATTRS = FALSE, stringsAsFactors = FALSE)
   set.seed(4041)
