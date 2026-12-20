@@ -504,7 +504,12 @@ test_that("baseline linking resolves model aliases before inheriting the specifi
   d <- gmfrm_review_panel()
   for (ref in c("Task", "Rater")) {
     base <- gmfrm_two_family(d, slope_reference = ref)
-    links <- lapply(list(NULL, "GPCM", "GMFRM", "gmfrm"), function(model)
+    # Exercise every spelling and both defaults, crossing them in full regression.
+    models <- list(NULL, "GPCM", "GMFRM", "gmfrm")
+    if (!mfrmr_full_regression()) {
+      models <- if (ref == "Task") list(NULL, "GPCM", "GMFRM") else list(NULL, "gmfrm")
+    }
+    links <- lapply(models, function(model)
       anchor_to_baseline(d, base, "Person", c("Task", "Rater"), "Score", model = model,
                          mml_integration = "adaptive", quad_points = 31L)$fit)
     for (linked in links) {

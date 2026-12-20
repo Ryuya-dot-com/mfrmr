@@ -1,3 +1,12 @@
+test_that("person-fit flags use the adjusted JML statistic at the default cutoff", {
+  f <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))$fit
+  z <- compute_person_fit_indices(f)
+  expect_equal(nrow(z), nrow(f$person))
+  expect_true(all(is.finite(z$lz_star)))
+  expect_equal(z$ReportValue, z$lz_star)
+  expect_equal(z$Flagged, abs(z$lz_star) > qnorm(.975))
+})
+
 test_that("Table 7 flags use four separate strict checks with aligned printed values", {
   f <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
   # Controlled boundaries, including a case where rounding creates a disagreement.

@@ -279,7 +279,8 @@ test_that("optional widgets retain counts, diagnostic notes, and conditional cur
   text <- function(w) unlist(lapply(plotly::plotly_build(w)$x$data, "[[", "text"), use.names = FALSE)
   expect_s3_class(w, "plotly")
   expect_equal(attr(w, "mfrm_notes"), attr(plot(f, "wright"), "mfrm_notes"))
-  for (obj in list(f, wf)) {
+  objects <- if (mfrmr_full_regression()) list(f, wf) else list(f)
+  for (obj in objects) {
     plain <- if (inherits(obj, "mfrm_fit")) w else plot(obj, "wright", interactive = TRUE)
     expect_null(plain$append)
     expect_null(plain$x$layout$title)

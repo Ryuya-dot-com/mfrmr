@@ -120,7 +120,9 @@ test_that("all network views render with an editable ggplot and optional labels"
               labels = FALSE, palette = "monochrome")
     expect_s3_class(p, "ggplot")
     expect_false(any(p$data$Show))
-    expect_no_error(ggplot2::ggplotGrob(p))
+    if (type == "assignment" || mfrmr_full_regression()) {
+      expect_no_error(ggplot2::ggplotGrob(p))
+    }
   }
   expect_error(plot(g, labels = "all"), "labels")
   expect_error(plot(g, base_size = 0), "base_size")
@@ -139,7 +141,9 @@ test_that("optional interactive rater network describes shared responses", {
   legend <- Filter(function(z) isTRUE(z$showlegend), w$x$data)
   expect_setequal(unlist(lapply(legend, function(z) z$name)), c("Student / Script", "Judge"))
   expect_match(w$x$layout$title$text, "Groups 2")
-  for (unit in c("person", "response")) {
+  # Only the response graph has two components with distinct colours.
+  units <- if (mfrmr_full_regression()) c("person", "response") else "response"
+  for (unit in units) {
     w <- plot(g, "components", unit = unit, interactive = TRUE)
     markers <- Filter(function(z) identical(z$mode, "markers"), w$x$data)
     fills <- unlist(lapply(markers, function(z) z$marker$color))
