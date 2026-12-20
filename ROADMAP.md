@@ -27,12 +27,19 @@ and discrimination retain their own specifications.
 categories and its pointwise interval. Check the status of projected
 crossings. Fixed scoring requires an observed rater and criterion pair.
 
-### Later 0.4.x releases · From individual ratings to shared assessments
+### 0.4.6 in development · How does a shared activity affect individual scores?
 
-- **Group assessment.** Implement the MFRM-GA of
-  [Jin and Eckes (2024)](https://doi.org/10.1111/jedm.12375) to account
-  for dependence between examinees who interact in the same group.
-  Compare an individual score across different group assignments.
+The first MFRM-GA calculation follows
+[Jin and Eckes (2024)](https://doi.org/10.1111/jedm.12375). Each person
+completes an individual task and a group activity with fixed membership.
+We check the joint likelihood and the uncertainty of the combined score
+at known parameter values. A public fitting interface will require checks
+of identifiability, recovery and interval coverage, including small groups
+and zero group variance. Changing group membership remains a separate
+research question.
+
+### Later 0.4.x releases · Inference and shared sources of variation
+
 - **Latent regression.** Extend inference for the existing
   `population_formula` model. Report uncertainty for regression coefficients
   and adjusted group differences when the rating design identifies them.

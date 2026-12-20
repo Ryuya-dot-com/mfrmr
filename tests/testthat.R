@@ -46,6 +46,7 @@ cran_light_tests <- c(
   "gmfrm-jml-information",
   "step-constraints",
   "step-formula",
+  "group-assessment",
   "classification",
   "markov-drift",
   "unified-contracts",

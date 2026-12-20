@@ -1,3 +1,12 @@
+# mfrmr 0.4.6
+
+Unreleased.
+
+- Internal checks for group assessment now evaluate fixed calibrations
+  with one shared group activity and individual ratings. They include the
+  posterior covariance of ability and the group effect. The public fitting
+  and scoring interfaces are unchanged.
+
 # mfrmr 0.4.5
 
 Released December 20, 2026.
