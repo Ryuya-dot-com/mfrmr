@@ -128,6 +128,25 @@ local_toy_fit <- function(envir = parent.frame(),
 }
 
 
+# Live, session-local calibrations for downstream tests. Fit modified inputs,
+# fixed variances and independent numerical references at their call sites.
+make_core_mml <- function() {
+  if (is.null(.mfrmr_test_cache$core_mml)) {
+    .mfrmr_test_cache$core_mml <- fit_mfrm(load_mfrmr_data("example_core"),
+      "Person", c("Rater", "Criterion"), "Score", method = "MML")
+  }
+  .mfrmr_test_cache$core_mml
+}
+
+make_rater_testlet <- function(dataset) {
+  key <- paste0("rater_testlet_", dataset)
+  if (is.null(.mfrmr_test_cache[[key]])) {
+    .mfrmr_test_cache[[key]] <- fit_mfrm_testlet(load_mfrmr_data(dataset),
+      "Person", "Rater", c("Rater", "Criterion"), "Score", rating_min = 1, rating_max = 4)
+  }
+  .mfrmr_test_cache[[key]]
+}
+
 make_core_workflow <- function() {
   key <- "core_workflow_mml"
   if (!exists(key, envir = .mfrmr_test_cache, inherits = FALSE)) {

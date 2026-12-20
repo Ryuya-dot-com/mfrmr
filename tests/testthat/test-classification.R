@@ -366,7 +366,7 @@ test_that("retaining the first ratings matches exhaustive paired classification"
 
 test_that("additional WLE classifications preserve raw origins and actual score changes", {
   d <- load_mfrmr_data("example_core")
-  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "MML")
+  f <- make_core_mml()
   a <- unique(d[d$Rater == "R01", c("Rater", "Criterion")])
   b <- transform(a, Rater = "R04")
   g <- c(-1, -.25, 0, .25, 1)
@@ -408,7 +408,7 @@ test_that("additional WLE classifications preserve raw origins and actual score 
 
 test_that("additional calibration uncertainty holds both original scoring rules fixed", {
   d <- load_mfrmr_data("example_core")
-  fit <- fit_mfrm(d, "Person", c("Rater","Criterion"), "Score", method = "MML")
+  fit <- make_core_mml()
   a <- unique(d[d$Rater == "R01", c("Rater", "Criterion")])
   b <- transform(a, Rater = "R04")
   g <- c(-1, -.25, .25, 1)
@@ -503,7 +503,7 @@ test_that("fitted weights integrate the pilot covariate distribution at true cut
 
 test_that("shared quantiles preserve each block and correctly mix paired decisions", {
   d <- load_mfrmr_data("example_core")
-  f <- fit_mfrm(d, "Person", c("Rater","Criterion"), "Score", method = "MML")
+  f <- make_core_mml()
   a <- unique(d[d$Rater == "R01", c("Rater", "Criterion")])
   b <- transform(a[1:2, ], Rater = "R04")
   g <- c(-.5, .25)

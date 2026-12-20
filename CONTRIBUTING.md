@@ -70,6 +70,13 @@ They cover all three assignment patterns and all 18 rater-by-criterion cells.
 Full runs use the original 96 people. The other calibration tests keep their
 original data in both suites.
 
+Classification, planning, simulation and table tests share one live MML fit
+of the unchanged core data per R process. Plot and interval tests also share
+the unconstrained rater testlet fits for the core and operational data.
+Keep changed inputs, constraints, refits and independent checks separate.
+Compare elapsed seconds for the whole suite and for affected cases in fresh
+sessions, reversing the run order. Parallel worker timings can overlap.
+
 Both suites check DFF eligibility and repeated-rating safeguards for all five
 methods. Routine checks compare the workflow with direct MML likelihood-ratio
 and Mantel-Haenszel analyses. They also profile one rater and one criterion

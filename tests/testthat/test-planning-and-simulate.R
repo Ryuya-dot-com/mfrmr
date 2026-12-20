@@ -1,6 +1,6 @@
 test_that("mfrm_plan_comparison aligns analytic information, delta SEs and D-Study projections", {
   d <- load_mfrmr_data("example_core")
-  fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
+  fit <- make_core_mml()
   raters <- sort(unique(as.character(d$Rater)))
   criteria <- sort(unique(as.character(d$Criterion)))
   plan2 <- expand.grid(Rater = raters[1:2], Criterion = criteria, stringsAsFactors = FALSE)
@@ -151,7 +151,7 @@ test_that("mfrm_plan_comparison handles GPCM slopes, nested G-Studies and unread
 
 test_that("simulate.mfrm_fit preserves RNG state, row IDs, category support, moments and person dependence", {
   d <- load_mfrmr_data("example_core")
-  fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
+  fit <- make_core_mml()
 
   set.seed(777)
   seed_before <- .Random.seed

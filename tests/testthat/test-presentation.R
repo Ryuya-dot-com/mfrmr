@@ -244,7 +244,7 @@ test_that("formatted parameters preserve the interval basis, units and summary a
 
 test_that("model tables align shared parameter meanings and delegate comparisons", {
   d <- load_mfrmr_data("example_core")
-  rsm <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
+  rsm <- make_core_mml()
   pcm <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "PCM", step_facet = "Criterion")
   models <- list(RSM = rsm, PCM = pcm)
   tab <- .mfrm_models_table(models, "steps", "model", .95, 3, FALSE)

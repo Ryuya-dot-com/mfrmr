@@ -98,9 +98,7 @@ test_that("minimum replication is reported without changing the replication chec
 })
 
 test_that("variance intervals distinguish design constraints, zero, and the search limit", {
-  fit <- function(d, ...) fit_mfrm_testlet(load_mfrmr_data(d), testlet = "Rater",
-    facets = c("Rater", "Criterion"), rating_min = 1, rating_max = 4, ...)
-  m <- fit("example_core")
+  m <- make_rater_testlet("example_core")
   sm <- summary(m, conf.level = .90, se_type = "sandwich")
   ci <- confint(m, "variance", level = .90, se_type = "sandwich")
   expect_identical(sm$variance_intervals, ci[-1L, ])
@@ -111,11 +109,13 @@ test_that("variance intervals distinguish design constraints, zero, and the sear
   # A positive estimate with a lower limit of zero is still an interval.
   expect_equal(ci$Lower[3], 0)
   expect_false(ci$AtBoundary[3])
-  zero <- fit("example_operational")
+  zero <- make_rater_testlet("example_operational")
   z <- summary(zero)$variance_intervals
   expect_equal(z$Status[2], "Variance boundary")
   expect_true(z$AtBoundary[2] && !z$Interval[2] && !z$Fixed[2])
-  fixed <- fit("example_core", fixed_population_mean = 0, fixed_testlet_variance = 0)
+  fixed <- fit_mfrm_testlet(load_mfrmr_data("example_core"), testlet = "Rater",
+    facets = c("Rater", "Criterion"), rating_min = 1, rating_max = 4,
+    fixed_population_mean = 0, fixed_testlet_variance = 0)
   fx <- confint(fixed, "variance")
   expect_identical(fx$Fixed, c(TRUE, FALSE, TRUE))
   expect_false(any(fx$AtBoundary | fx$AtUpperBound | (fx$Fixed & fx$Interval)))

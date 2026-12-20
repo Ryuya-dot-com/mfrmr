@@ -14,13 +14,14 @@ test_that("the same calibration accompanies distinct observed score universes", 
   p <- show(mixed, level = .90, show_notes = TRUE)
   expect_s3_class(p, "ggplot")
   expect_match(p$labels$caption, "Fixed levels")
-  expect_length(ggplot2::ggplot_build(p)$layout$panel_params, 2L)
+  built_all <- ggplot2::ggplot_build(p)
+  expect_length(built_all$layout$panel_params, 2L)
   pages <- show(mixed, level = .90, per_page = 3, show_notes = TRUE)
   expect_length(pages, 3L)
   expect_match(pages[[2]]$labels$caption, "Fixed levels")
   expect_equal(pages[[2]]$data, show(mixed, level = .90, per_page = 3, page = 2)$data)
   ranges <- function(b) lapply(b$layout$panel_params, function(panel) panel$x.range)
-  ref <- ranges(ggplot2::ggplot_build(p))
+  ref <- ranges(built_all)
   for (piece in pages) {
     built <- ggplot2::ggplot_build(piece)
     expect_equal(ranges(built), ref)
@@ -74,10 +75,7 @@ test_that("anchored and unready calibrations do not acquire spurious precision",
 })
 
 test_that("testlet plots keep person-block variance separate from rater locations", {
-  d <- load_mfrmr_data("example_core")
-  run <- function(x, ...) fit_mfrm_testlet(x, "Person", "Rater", c("Rater", "Criterion"),
-                                          "Score", rating_min = 1, rating_max = 4, ...)
-  fit <- run(d)
+  fit <- make_rater_testlet("example_core")
   p <- plot(fit, "facet_precision", facet = "Rater", se_type = "sandwich", level = .90)
   expect_length(ggplot2::ggplot_build(p)$layout$panel_params, 2L)
   expect_equal(p$data$Term[1:2], c("Between persons", "Within person / Rater"))
@@ -97,8 +95,10 @@ test_that("testlet plots keep person-block variance separate from rater location
   held$readiness$ready <- FALSE
   held$readiness$reason_codes <- "review_required"
   expect_false(any(plot(held)$data$Interval))
-  fixed <- plot(run(d, fixed_testlet_variance = 0))$data
-  boundary <- plot(run(load_mfrmr_data("example_operational")))$data
+  fixed_fit <- fit_mfrm_testlet(load_mfrmr_data("example_core"), "Person", "Rater",
+    c("Rater", "Criterion"), "Score", rating_min = 1, rating_max = 4, fixed_testlet_variance = 0)
+  fixed <- plot(fixed_fit)$data
+  boundary <- plot(make_rater_testlet("example_operational"))$data
   expect_equal(fixed$Status[2], "Fixed by constraint")
   expect_equal(boundary$Status[2], "Variance boundary")
   expect_false(fixed$Interval[2] || boundary$Interval[2])
