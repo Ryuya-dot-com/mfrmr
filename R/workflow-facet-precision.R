@@ -120,20 +120,21 @@ plot.mfrm_testlet <- function(x, type = "facet_precision", facet = NULL,
   d$Row <- factor(seq_len(nrow(d)), levels = rev(seq_len(nrow(d))))
   colours <- if (!is.null(per_page) && palette == "viridis")
     .mfrm_cvd_palette(5L, palette)[c(1L, 3L)] else .mfrm_cvd_palette(2L, palette)
-  p <- ggplot2::ggplot(d, ggplot2::aes(x = .data$Estimate, y = .data$Row, colour = .data$Panel)) +
-    ggplot2::geom_blank(ggplot2::aes(x = 0)) +
-    ggplot2::geom_vline(xintercept = 0, colour = "#888888", linetype = 2, linewidth = 0.4) +
+  p <- ggplot2::ggplot(d, ggplot2::aes(x = .data$Estimate, y = .data$Row, colour = .data$Panel)) + list(
+    ggplot2::geom_blank(ggplot2::aes(x = 0)),
+    ggplot2::geom_vline(xintercept = 0, colour = "#888888", linetype = 2, linewidth = 0.4),
     ggplot2::geom_segment(data = function(data) data[data$Interval, , drop = FALSE], linewidth = 0.75,
-                          ggplot2::aes(x = .data$Lower, xend = .data$Upper, yend = .data$Row)) +
-    ggplot2::geom_point(ggplot2::aes(shape = .data$Interval), size = 2.6, na.rm = TRUE) +
-    ggplot2::scale_shape_manual(values = c("TRUE" = 16L, "FALSE" = 1L)) +
-    ggplot2::scale_colour_manual(values = colours) +
-    ggplot2::scale_y_discrete(labels = function(i) labels[as.integer(i)]) +
-    ggplot2::facet_wrap(~ Panel, nrow = 1L, scales = "free") +
-    ggplot2::labs(x = paste0("Estimate and ", format(100 * level), "% interval"), y = NULL) +
-    .tidymfrm_theme(base_size) +
+                          ggplot2::aes(x = .data$Lower, xend = .data$Upper, yend = .data$Row)),
+    ggplot2::geom_point(ggplot2::aes(shape = .data$Interval), size = 2.6, na.rm = TRUE),
+    ggplot2::scale_shape_manual(values = c("TRUE" = 16L, "FALSE" = 1L)),
+    ggplot2::scale_colour_manual(values = colours),
+    ggplot2::scale_y_discrete(labels = function(i) labels[as.integer(i)]),
+    ggplot2::facet_wrap(~ Panel, nrow = 1L, scales = "free"),
+    ggplot2::labs(x = paste0("Estimate and ", format(100 * level), "% interval"), y = NULL),
+    .mfrm_gg_theme(base_size),
     ggplot2::theme(legend.position = "none", panel.grid.major.y = ggplot2::element_blank(),
                    axis.text.y = ggplot2::element_text(lineheight = 0.95))
+  )
   basis <- switch(se_type, model = "Model", real = "Real", sandwich = "Sandwich")
   attr(p, "mfrm_notes") <- c(note,
     paste0(basis, " SE for locations. Open points have no interval. Use a covariance-based contrast to compare levels."),

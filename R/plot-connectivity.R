@@ -115,19 +115,21 @@ plot.mfrm_connectivity <- function(x, type = c("assignment", "raters", "componen
     }
   }
   colours <- .mfrm_cvd_palette(length(group_labels), palette)
-  p <- p + ggplot2::geom_point(ggplot2::aes(x = .data$X, y = .data$Y,
+  p <- p + list(
+    ggplot2::geom_point(ggplot2::aes(x = .data$X, y = .data$Y,
       fill = .data$Group, shape = .data$Symbol), size = if (circle) 4.5 else 3.3,
-      colour = "#23323E", stroke = .55) +
-    ggplot2::scale_shape_identity() +
+      colour = "#23323E", stroke = .55),
+    ggplot2::scale_shape_identity(),
     ggplot2::scale_fill_manual(name = NULL, values = colours, labels = group_labels,
       guide = if (by_component && (n_comp == 1L || n_comp > 8L)) "none" else
-        ggplot2::guide_legend(override.aes = list(shape = if (by_component) 21L else c(21L, 22L)))) +
-    ggplot2::labs(title = title, subtitle = paste(sub, collapse = "\n"), caption = note) +
-    ggplot2::theme_void(base_size = base_size) +
+        ggplot2::guide_legend(override.aes = list(shape = if (by_component) 21L else c(21L, 22L)))),
+    ggplot2::labs(title = title, subtitle = paste(sub, collapse = "\n"), caption = note),
+    ggplot2::theme_void(base_size = base_size),
     ggplot2::theme(legend.position = "bottom", plot.title.position = "plot",
       plot.title = ggplot2::element_text(face = "bold", margin = ggplot2::margin(b = 4)),
       plot.subtitle = ggplot2::element_text(margin = ggplot2::margin(b = 8)),
       plot.margin = ggplot2::margin(10, 14, 10, 14), plot.background = ggplot2::element_rect(fill = "white", colour = NA))
+  )
   if (any(nodes$Show))
     p <- p + ggplot2::geom_text(ggplot2::aes(x = .data$LabelX, y = .data$LabelY, label = .data$Label,
         hjust = .data$Hjust), data = nodes[nodes$Show, ], size = base_size * .31, colour = "#172331")

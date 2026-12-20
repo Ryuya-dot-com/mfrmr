@@ -25,15 +25,16 @@
   first_met <- first_met[order(first_met$Ratings, -first_met$Coefficient), , drop = FALSE]
   first_met <- first_met[!duplicated(first_met$Metric), , drop = FALSE]
 
-  accent <- .tidymfrm_palette(1L, palette)
-  p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$Ratings, y = .data$Coefficient)) +
-    ggplot2::geom_blank(ggplot2::aes(y = .data$Target)) +
+  accent <- .mfrm_cvd_palette(1L, palette)
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$Ratings, y = .data$Coefficient)) + list(
+    ggplot2::geom_blank(ggplot2::aes(y = .data$Target)),
     ggplot2::geom_hline(data = unique(df[c("Metric", "Target")]), ggplot2::aes(yintercept = .data$Target),
-                        colour = "#666666", linetype = "dotted") +
-    ggplot2::facet_wrap(~ Metric) +
-    ggplot2::scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, .2)) +
-    ggplot2::labs(x = "Ratings per person", y = "Projected coefficient") +
-    .tidymfrm_theme(base_size)
+                        colour = "#666666", linetype = "dotted"),
+    ggplot2::facet_wrap(~ Metric),
+    ggplot2::scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, .2)),
+    ggplot2::labs(x = "Ratings per person", y = "Projected coefficient"),
+    .mfrm_gg_theme(base_size)
+  )
   if (nrow(available)) {
     p <- p + ggplot2::geom_point(data = available, ggplot2::aes(shape = .data$Attainment),
                                 colour = "#666666", size = 2.2) +
@@ -81,13 +82,14 @@
   )
   df$Score <- factor(df$Score, levels = rev(combined$Score))
   p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$Coefficient, y = .data$Score,
-                                       colour = .data$Metric, shape = .data$Metric)) +
-    ggplot2::geom_point(position = ggplot2::position_dodge(width = .45), size = 3, na.rm = TRUE) +
-    ggplot2::scale_colour_manual(values = .tidymfrm_palette(2L, palette)) +
-    ggplot2::scale_shape_manual(values = c(16, 17)) +
-    ggplot2::scale_x_continuous(limits = c(0, 1), breaks = seq(0, 1, .2)) +
-    ggplot2::labs(x = "Coefficient at observed assignment counts", y = NULL, colour = NULL, shape = NULL) +
-    .tidymfrm_theme(base_size)
+                                       colour = .data$Metric, shape = .data$Metric)) + list(
+    ggplot2::geom_point(position = ggplot2::position_dodge(width = .45), size = 3, na.rm = TRUE),
+    ggplot2::scale_colour_manual(values = .mfrm_cvd_palette(2L, palette)),
+    ggplot2::scale_shape_manual(values = c(16, 17)),
+    ggplot2::scale_x_continuous(limits = c(0, 1), breaks = seq(0, 1, .2)),
+    ggplot2::labs(x = "Coefficient at observed assignment counts", y = NULL, colour = NULL, shape = NULL),
+    .mfrm_gg_theme(base_size)
+  )
   unavailable <- df[!is.finite(df$Coefficient), , drop = FALSE]
   attr(p, "mfrm_notes") <- c(
     "Each point uses the observed harmonic assignment counts for the same G-Study. G addresses relative standing and Phi a fixed standard.",

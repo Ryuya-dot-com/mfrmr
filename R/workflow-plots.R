@@ -3,50 +3,6 @@
 # Supports Okabe-Ito, Viridis, and Strict Monochrome + Redundant Shape/Linetype
 # ==============================================================================
 
-.tidymfrm_theme <- function(base_size = 11) {
-  ggplot2::theme_bw(base_size = base_size) +
-    ggplot2::theme(
-      panel.background = ggplot2::element_rect(fill = "#FFFFFF", colour = NA),
-      plot.background = ggplot2::element_rect(fill = "#FFFFFF", colour = NA),
-      panel.grid.minor = ggplot2::element_blank(),
-      panel.grid.major = ggplot2::element_line(colour = "#EBEBEB", linewidth = 0.35),
-      strip.background = ggplot2::element_rect(fill = "#F5F5F5", colour = "#CCCCCC"),
-      strip.text = ggplot2::element_text(face = "bold", colour = "#222222"),
-      legend.background = ggplot2::element_rect(fill = "#FFFFFF", colour = NA),
-      legend.key = ggplot2::element_rect(fill = "#FFFFFF", colour = NA),
-      legend.position = "bottom",
-      plot.margin = ggplot2::margin(8, 10, 8, 8)
-    )
-}
-
-.tidymfrm_palette <- function(n, palette = c("okabe_ito", "viridis", "monochrome")) {
-  palette <- match.arg(palette)
-  if (n <= 0L) return(character(0))
-  if (identical(palette, "monochrome")) {
-    if (n == 1L) return("#222222")
-    return(grDevices::gray(seq(0.12, 0.65, length.out = n)))
-  }
-  if (identical(palette, "viridis")) {
-    if (n == 1L) return("#21918C")
-    return(grDevices::hcl.colors(n, palette = "viridis", rev = FALSE))
-  }
-  oi <- c(
-    "#0072B2", "#D55E00", "#009E73", "#CC79A7",
-    "#E69F00", "#56B4E9", "#000000", "#F0E442"
-  )
-  if (n <= length(oi)) oi[seq_len(n)] else grDevices::colorRampPalette(oi)(n)
-}
-
-.tidymfrm_shapes <- function(n) {
-  sh <- c(16L, 17L, 15L, 18L, 3L, 4L, 8L, 1L, 2L, 0L)
-  rep(sh, length.out = max(1L, n))[seq_len(n)]
-}
-
-.tidymfrm_linetypes <- function(n) {
-  lt <- c("solid", "dashed", "dotdash", "twodash", "longdash", "dotted")
-  rep(lt, length.out = max(1L, n))[seq_len(n)]
-}
-
 .tidymfrm_flag_styles <- function(palette = c("okabe_ito", "viridis", "monochrome")) {
   palette <- match.arg(palette)
   lvls <- c(
@@ -132,30 +88,31 @@
   for (rb in ref_list) {
     p <- p + ggplot2::geom_vline(xintercept = rb, linetype = "dotdash", colour = "#888888", linewidth = 0.35)
   }
-  p <- p +
+  p <- p + list(
     ggplot2::geom_errorbar(
       ggplot2::aes(ymin = .data$RealLow, ymax = .data$RealHigh,
                    colour = .data$DiagnosticFlag, linetype = .data$DiagnosticFlag),
       width = 0.0, linewidth = 0.55, alpha = 0.8, na.rm = TRUE
-    ) +
+    ),
     ggplot2::geom_point(
       ggplot2::aes(colour = .data$DiagnosticFlag, shape = .data$DiagnosticFlag),
       size = 3.0
-    ) +
+    ),
     ggplot2::geom_text(
       ggplot2::aes(label = .data$Level),
       nudge_y = 0.04 * (if (nrow(df)) max(diff(range(df$Estimate)), 0.5) else 0.5),
       size = 3.0, colour = "#222222", check_overlap = TRUE
-    ) +
-    ggplot2::scale_colour_manual(values = st$colours) +
-    ggplot2::scale_shape_manual(values = st$shapes) +
-    ggplot2::scale_linetype_manual(values = st$linetypes) +
+    ),
+    ggplot2::scale_colour_manual(values = st$colours),
+    ggplot2::scale_shape_manual(values = st$shapes),
+    ggplot2::scale_linetype_manual(values = st$linetypes),
     ggplot2::labs(
       colour = "Diagnostic Status", shape = "Diagnostic Status", linetype = "Diagnostic Status",
       x = if (use_post) "Posterior Infit Mean-Square (MnSq; TAM Basis)" else "Plug-in Infit Mean-Square (MnSq)",
       y = if (all(unavailable)) "Rater Severity (Logits)" else "Rater Severity (Logits; 95% Real-SE CI)"
-    ) +
-    .tidymfrm_theme(base_size = base_size)
+    ),
+    .mfrm_gg_theme(base_size = base_size)
+  )
 
   ref_note <- if (length(ref_list)) {
     paste("Dot-dash lines mark secondary reference bounds:",
@@ -201,8 +158,8 @@
   )
   grp_lvls <- unique(long_df$SecondaryGroup)
   long_df$SecondaryGroup <- factor(long_df$SecondaryGroup, levels = grp_lvls)
-  cols <- stats::setNames(.tidymfrm_palette(length(grp_lvls), palette = palette), grp_lvls)
-  shapes <- stats::setNames(.tidymfrm_shapes(length(grp_lvls)), grp_lvls)
+  cols <- stats::setNames(.mfrm_cvd_palette(length(grp_lvls), palette = palette), grp_lvls)
+  shapes <- stats::setNames(.mfrm_cvd_shapes(length(grp_lvls)), grp_lvls)
   targets <- unname(gt$targets[c("G", "Phi")])
 
   p <- ggplot2::ggplot(
@@ -214,20 +171,21 @@
       shape = .data$SecondaryGroup,
       linetype = .data$Metric
     )
-  ) +
-    ggplot2::geom_hline(yintercept = targets[1L], linetype = "dotted", colour = "#666666", linewidth = 0.45) +
-    ggplot2::geom_line(linewidth = 0.8, na.rm = TRUE) +
-    ggplot2::geom_point(size = 2.4, na.rm = TRUE) +
-    ggplot2::scale_colour_manual(values = cols) +
-    ggplot2::scale_shape_manual(values = shapes) +
-    ggplot2::scale_linetype_manual(values = c("G (Relative)" = "solid", "Phi (Absolute)" = "dashed")) +
-    ggplot2::scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, by = 0.2)) +
+  ) + list(
+    ggplot2::geom_hline(yintercept = targets[1L], linetype = "dotted", colour = "#666666", linewidth = 0.45),
+    ggplot2::geom_line(linewidth = 0.8, na.rm = TRUE),
+    ggplot2::geom_point(size = 2.4, na.rm = TRUE),
+    ggplot2::scale_colour_manual(values = cols),
+    ggplot2::scale_shape_manual(values = shapes),
+    ggplot2::scale_linetype_manual(values = c("G (Relative)" = "solid", "Phi (Absolute)" = "dashed")),
+    ggplot2::scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, by = 0.2)),
     ggplot2::labs(
       colour = secondary_f %||% "Design", shape = secondary_f %||% "Design", linetype = "Coefficient",
       x = sprintf("Sample Size for %s", primary_f),
       y = "Generalizability / Dependability"
-    ) +
-    .tidymfrm_theme(base_size = base_size)
+    ),
+    .mfrm_gg_theme(base_size = base_size)
+  )
 
   if (targets[1L] != targets[2L]) p <- p + ggplot2::geom_hline(
     yintercept = targets[2L], linetype = "dotdash", colour = "#666666", linewidth = 0.45)
@@ -277,14 +235,15 @@
                    Probability = as.vector(probs))
   df$Category <- factor(df$Category, levels = colnames(probs))
   p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$theta, y = .data$Probability, colour = .data$Category,
-                                       linetype = .data$Category)) +
-    ggplot2::geom_line(linewidth = .8) +
-    ggplot2::facet_wrap(~ RatingContext, labeller = ggplot2::label_wrap_gen(width = 28)) +
-    ggplot2::scale_colour_manual(values = .tidymfrm_palette(ncol(probs), palette)) +
-    ggplot2::scale_linetype_manual(values = .tidymfrm_linetypes(ncol(probs))) +
-    ggplot2::scale_y_continuous(limits = c(0, 1)) +
-    ggplot2::labs(x = "Person ability (logits)", y = "Category probability") +
-    .tidymfrm_theme(base_size)
+                                       linetype = .data$Category)) + list(
+    ggplot2::geom_line(linewidth = .8),
+    ggplot2::facet_wrap(~ RatingContext, labeller = ggplot2::label_wrap_gen(width = 28)),
+    ggplot2::scale_colour_manual(values = .mfrm_cvd_palette(ncol(probs), palette)),
+    ggplot2::scale_linetype_manual(values = .mfrm_cvd_linetypes(ncol(probs))),
+    ggplot2::scale_y_continuous(limits = c(0, 1)),
+    ggplot2::labs(x = "Person ability (logits)", y = "Category probability"),
+    .mfrm_gg_theme(base_size)
+  )
   check <- summary(fit)$readiness
   attr(p, "mfrm_notes") <- c(
     note, "Curves use fitted steps, facet locations and all discrimination families for the stated rating contexts.",

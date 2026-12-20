@@ -147,7 +147,7 @@ test_that("Workflow plots render and monochrome colors have equal RGB channels",
   expect_identical(names(noted), c("wright", "raters", "steps", "fourth"))
   expect_true(all(vapply(noted, function(p) !is.null(p$labels$caption), logical(1))))
 
-  mono_cols <- mfrmr:::.tidymfrm_palette(5L, palette = "monochrome")
+  mono_cols <- mfrmr:::.mfrm_cvd_palette(5L, palette = "monochrome")
   rgb_mat <- grDevices::col2rgb(mono_cols)
   expect_equal(rgb_mat["red", ], rgb_mat["green", ])
   expect_equal(rgb_mat["green", ], rgb_mat["blue", ])

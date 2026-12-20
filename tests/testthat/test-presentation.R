@@ -310,3 +310,16 @@ test_that("optional widgets retain counts, diagnostic notes, and conditional cur
   expect_true(any(grepl("Fit Basis: ", text(plot(f, "pathway", interactive=TRUE)))))
   expect_error(plot(f, "residual_qq", interactive = TRUE), "Interactive plots support")
 })
+
+test_that("plot edits and custom sizes leave subsequent default themes unchanged", {
+  f <- presentation_fit("core-jml.rds")
+  first <- plot(f, "wright")
+  edited <- first + ggplot2::theme(legend.position = "top")
+  large <- plot(f, "wright", base_size = 17)
+  again <- plot(f, "wright")
+  expect_identical(edited$theme$legend.position, "top")
+  expect_identical(again$theme$legend.position, "bottom")
+  expect_equal(large$theme$text$size, 17)
+  expect_equal(again$theme$text$size, 11)
+  expect_identical(first$theme, again$theme)
+})
