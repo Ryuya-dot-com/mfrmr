@@ -35,11 +35,11 @@ convert_mfrm_metric <- function(fit, constant = 1.7, preserve = c("ability", "sl
   }
   logit_cols <- c("Estimate", "ModelSE", "RealSE", "SandwichSE", "ConditionalSE", "TransitionSE",
                   "ShrunkEstimate", "ShrunkSE")
-  person <- scale_cols(as.data.frame(fit$person),
+  person <- scale_cols(as.data.frame(fit, component = "person"),
                        c("Estimate", "ModelSE", "RealSE", "ConditionalSE", "EAP", "PosteriorSD", "WLE", "WLE_SE"),
                        ability_factor)
   person <- person[intersect(c("Person", "Estimate", "ModelSE", "RealSE", "ConditionalSE", "EAP", "PosteriorSD",
-                               "WLE", "WLE_SE", "WLEStatus", "ScoreMethod"), names(person))]
+                               "WLE", "WLE_SE", "WLEStatus", "ScoreMethod", "StepCalibrationStatus"), names(person))]
   facets <- scale_cols(as.data.frame(fit$facets), logit_cols, location_factor)
   facets <- facets[intersect(c("Facet", "Level", "Sign", "Estimate", "ModelSE", "RealSE", "SandwichSE",
                                "ShrunkEstimate", "ShrunkSE"), names(facets))]

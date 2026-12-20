@@ -408,8 +408,10 @@ test_that("DFF plots and summaries identify the actual adjustment", {
   expect_null(p$labels$subtitle)
   expect_identical(ggplot2::ggplot_build(p)$data[[3]]$colour,
                    ggplot2::ggplot_build(plot(raw, palette = "viridis"))$data[[3]]$colour)
-  expect_match(levels(plot(run("holm"))$data$Status)[2], "Holm p")
-  expect_match(levels(plot(run("BH"))$data$Status)[2], "BH p")
+  holm_status <- levels(plot(run("holm"))$data$Status)[2]
+  expect_match(holm_status, "Holm p")
+  bh_status <- levels(plot(run("BH"))$data$Status)[2]
+  expect_match(bh_status, "BH p")
 })
 
 test_that("support counts persons once within group and preserves the fitted score scale", {
@@ -543,7 +545,8 @@ test_that("DFF workflows expose the same primary tests as a matched direct analy
     expect_equal(es$dff_overview$ElementsTested, 0)
     expect_true(is.na(es$dff_overview$Flagged))
     expect_true(all(es$dff_screening$Status == "excluded"))
-    expect_match(render_mfrm_report(empty, "markdown", include_rater_cards = FALSE), "below_min_obs")
+    empty_report <- render_mfrm_report(empty, "markdown", include_rater_cards = FALSE)
+    expect_match(empty_report, "below_min_obs")
 
     normal$diagnostics[c("dff_settings", "dff_eligibility", "split_dff_audited")] <- NULL
     old <- summary(normal)
@@ -554,8 +557,8 @@ test_that("DFF workflows expose the same primary tests as a matched direct analy
     expect_true(all(old$dff_screening$Status == "unavailable"))
     expect_true(all(old$dff_screening$Reason == "saved_split_refits_need_review"))
     expect_true(all(is.na(old$dff_screening$InAdjustment)))
-    expect_match(render_mfrm_report(normal, "markdown", include_rater_cards = FALSE),
-                 "saved_split_refits_need_review", fixed = TRUE)
+    old_report <- render_mfrm_report(normal, "markdown", include_rater_cards = FALSE)
+    expect_match(old_report, "saved_split_refits_need_review", fixed = TRUE)
   }
 
 })
@@ -645,8 +648,8 @@ test_that("MH identifies two views of the same comparison from the shared plan",
   w <- step_mfrm_diagnose(mfrm_workflow(d, "Person", "Rater", "Score", fit = f),
                            dff_group = "Group", dff_method = "mh", dff_min_obs = 10)
   expect_identical(summary(w)$dff_screening, s$screening)
-  expect_match(render_mfrm_report(w, "markdown", include_rater_cards = FALSE),
-               "pair alone cannot identify")
+  report <- render_mfrm_report(w, "markdown", include_rater_cards = FALSE)
+  expect_match(report, "pair alone cannot identify")
   a$strata_counts$MirrorLevel <- NULL
   expect_null(summary(a)$overview$MirrorPairs)
   expect_identical(summary(a)$table, s$table)
@@ -687,22 +690,25 @@ test_that("MH distinguishes common strata with constant ratings from absent stra
   f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "MML",
                 rating_min = 1, rating_max = 4)
   z <- analyze_dff(f, "Rater", "Group", d, method = "mh")
-  s <- summary(z)$screening
+  mh_summary <- summary(z)
+  s <- mh_summary$screening
   expect_gt(s$SharedStrata[1L], 0L)
-  expect_true(all(summary(z)$mh_persons$MatchedPersons[1:2] > 0))
-  expect_equal(summary(z)$mh_persons$UsablePersons[1:2], c(0, 0))
+  expect_true(all(mh_summary$mh_persons$MatchedPersons[1:2] > 0))
+  expect_equal(mh_summary$mh_persons$UsablePersons[1:2], c(0, 0))
   expect_equal(s$UsableStrata[1L], 0L)
   expect_equal(s$Reason[1L], "no_within_stratum_variation")
   expect_false(s$InAdjustment[1L])
-  expect_match(plot(z)$labels$x, "A - B", fixed = TRUE)
+  axis_label <- plot(z)$labels$x
+  expect_match(axis_label, "A - B", fixed = TRUE)
   expect_match(format_mfrm_table(z), "holm (n = 3)", fixed = TRUE)
   w <- step_mfrm_diagnose(mfrm_workflow(d, "Person", c("Rater", "Criterion"),
                                         "Score", fit = f),
                           dff_group = "Group", dff_method = "mh")
   w$diagnostics$dff_settings$mh_matching <- NULL
-  expect_true(all(is.na(summary(w)$dff$Contrast)))
-  expect_true(all(grepl("saved_mh_needs_refit", summary(w)$dff_screening$Reason)))
-  expect_equal(summary(w)$dff_overview$AdjustmentN, 0)
+  legacy <- summary(w)
+  expect_true(all(is.na(legacy$dff$Contrast)))
+  expect_true(all(grepl("saved_mh_needs_refit", legacy$dff_screening$Reason)))
+  expect_equal(legacy$dff_overview$AdjustmentN, 0)
 })
 
 test_that("MH counts distinct persons with unequal criterion counts and missing cells", {
@@ -830,15 +836,18 @@ test_that("DFF distinguishes repeated ratings, guarded results and single observ
     expect_true(all(is.na(tab$pValue) & is.na(tab$pAdj) & is.na(tab$Flagged)))
     expect_true(all(is.na(tab$SE)) && all(is.na(tab$NonUniformP)))
     expect_true(all(grepl("repeated_person_level", tab$InferenceReason)))
-    expect_equal(summary(guarded)$overview$AdjustmentN, 0)
-    expect_true(all(summary(guarded)$screening$Status == "unavailable"))
+    review <- summary(guarded)
+    expect_equal(review$overview$AdjustmentN, 0)
+    expect_true(all(review$screening$Status == "unavailable"))
     if (m == "mml_lrt") expect_equal(tab$Contrast, raw$table$Contrast)
   }
   wf <- mfrm_workflow(d, "Person", facets, "Score", fit = fit)
   wf <- step_mfrm_diagnose(wf, dff_group = "Group", dff_repeated = "withhold")
-  expect_true(all(is.na(summary(wf)$dff$pAdj)))
-  expect_equal(summary(wf)$dff_overview$RepeatedLevels, 4L)
-  expect_match(render_mfrm_report(wf, format = "html"), "local dependence")
+  workflow_summary <- summary(wf)
+  expect_true(all(is.na(workflow_summary$dff$pAdj)))
+  expect_equal(workflow_summary$dff_overview$RepeatedLevels, 4L)
+  html <- render_mfrm_report(wf, format = "html")
+  expect_match(html, "local dependence")
   once <- d[d$Criterion == d$Criterion[1], ]
   f <- fit_mfrm(once, "Person", "Rater", "Score", method = "MML")
   single <- analyze_dff(f, "Rater", "Group", data = once, repeated = "withhold")
@@ -859,9 +868,11 @@ test_that("separated logistic DFF is withheld even without repeated ratings", {
     expect_identical(z$InferenceStatus, "review_required")
     expect_match(z$InferenceReason, "logistic_separation")
     expect_true(all(is.na(z[c("Contrast","SE","Statistic","pValue","pAdj","Flagged","NonUniformP")])))
-    expect_identical(summary(x)$screening$Status[1], "unavailable")
-    expect_false(summary(x)$screening$InAdjustment[1])
-    expect_match(plot(x, show_notes = TRUE)$labels$caption, "logistic_separation")
+    screening <- summary(x)$screening
+    expect_identical(screening$Status[1], "unavailable")
+    expect_false(screening$InAdjustment[1])
+    caption <- plot(x, show_notes = TRUE)$labels$caption
+    expect_match(caption, "logistic_separation")
     expect_true(any(is.finite(x$table$pValue)))
     expect_equal(x$table$pAdj, p.adjust(x$table$pValue, "holm"))
   }
@@ -908,19 +919,21 @@ test_that("split refit checks survive reuse of results, summaries and workflows"
     expect_identical(printed$summary, printed$overview)
     expect_identical(printed$dif_table, printed$table)
     expect_equal(nrow(printed$flagged), 0L)
+    screening <- summary(w)$dff_screening
     for (z in list(printed, summary(x))) {
       expect_identical(z$table$Contrast, x$table$Contrast)
       expect_true(all(is.na(z$table[c("pValue", "pAdj", "Flagged", "SE", "SandwichSE",
                                        "WaldZ", "Statistic")])))
       expect_equal(z$overview$ElementsTested, 0L)
       expect_equal(z$overview$AdjustmentN, 0L)
-      expect_identical(z$screening, summary(w)$dff_screening)
+      expect_identical(z$screening, screening)
       expect_identical(z$support, x$support)
     }
     expect_match(format_mfrm_table(x), reason)
     expect_true(all(as.character(plot(x)$data$Status) == "Unavailable"))
     expect_true(all(is.na(generics::tidy(w, component = "dff")$pValue)))
-    expect_match(render_mfrm_report(w, "markdown", include_rater_cards = FALSE), reason)
+    report <- render_mfrm_report(w, "markdown", include_rater_cards = FALSE)
+    expect_match(report, reason)
     if (method == "mml_lrt") {
       x$quadrature_orders <- c(31L, 31L)
       expect_equal(summary(x)$overview$ElementsTested, 0L)
@@ -954,7 +967,8 @@ test_that("old logistic screens cannot revive unchecked estimates in reports", {
   expect_s3_class(plot(x, type = "support"), "ggplot")
   expect_true(all(is.na(summary(w)$dff$Contrast)))
   expect_true(all(is.na(generics::tidy(w, component = "dff")$pValue)))
-  expect_match(render_mfrm_report(w, "markdown", include_rater_cards = FALSE), reason)
+  report <- render_mfrm_report(w, "markdown", include_rater_cards = FALSE)
+  expect_match(report, reason)
   w$diagnostics$dff_settings <- NULL
   expect_true(all(summary(w)$dff_screening$Reason == reason))
   expect_true(all(is.finite(x$table$Contrast)))

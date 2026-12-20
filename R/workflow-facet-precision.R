@@ -138,6 +138,7 @@ plot.mfrm_testlet <- function(x, type = "facet_precision", facet = NULL,
   basis <- switch(se_type, model = "Model", real = "Real", sandwich = "Sandwich")
   attr(p, "mfrm_notes") <- c(note,
     paste0(basis, " SE for locations. Open points have no interval. Use a covariance-based contrast to compare levels."),
+    if (se_type == "sandwich") .mfrm_sandwich_note(),
     unique(d$Status[startsWith(d$Status, "Review:")]))
   if (!is.null(per_page)) {
     # Train the location axis on all selected levels without adding off-page rows.

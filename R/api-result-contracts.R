@@ -85,6 +85,10 @@
                            interval_status = state, call = NULL))
 }
 
+.mfrm_sandwich_note <- function() {
+  "Person-clustered sandwich SEs can be too small with few independent persons. Check the number of persons supporting each level."
+}
+
 .mfrm_calibration_scope <- function(fit, readiness = fit$readiness) {
   if (identical(fit$method, "JML")) {
     n <- sum(!is.finite(fit$person$Estimate))
@@ -108,8 +112,9 @@
                  collapse = " "))
   }
   if (identical(fit$method, "MML")) {
-    return(paste("Model SE assumes conditionally independent ratings.",
-                 "For dependence within persons, compare person-clustered sandwich SEs for calibration parameters."))
+    return(paste(c("Model SE assumes conditionally independent ratings.",
+                   "For dependence within persons, compare sandwich SEs for calibration parameters.",
+                   .mfrm_sandwich_note(), .mfrm_step_use_note(fit$step_calibration, readiness)), collapse = " "))
   }
   NULL
 }
@@ -274,14 +279,30 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   } else NULL
 }
 
-.mfrm_quad_can_predict <- function(fit) {
+# Inference can require review even when the step calibration supports prediction.
+.mfrm_step_prediction_ready <- function(fit) {
   is.null(fit$encoding$step_design) || identical(fit$step_calibration$status, "ready")
+}
+
+.mfrm_require_step_prediction <- function(fit) {
+  if (!.mfrm_step_prediction_ready(fit))
+    stop("Step calibration unavailable: ", fit$step_calibration$status %||% "missing_calibration",
+         ". Inspect mfrm_step_thresholds().", call. = FALSE)
 }
 
 .mfrm_eval_quad_step <- function(fit, fine, q, next_q, adaptive_flag) {
   coarse_cov <- fit$xi_covariance_model
   fine_cov <- fine$xi_covariance_model
-  covariance_delta <- standard_error_delta <- Inf
+  parameter_delta <- covariance_delta <- standard_error_delta <- Inf
+  same_size <- is.numeric(fit$xi) && is.numeric(fine$xi) && length(fit$xi) == length(fine$xi)
+  fixed <- same_size && !length(fine$xi) &&
+    identical(dim(coarse_cov), c(0L, 0L)) && identical(dim(fine_cov), c(0L, 0L))
+  if (fixed) {
+    # No structural quantities can change. Check the posterior moments below.
+    parameter_delta <- covariance_delta <- standard_error_delta <- 0
+  } else if (same_size && length(fine$xi) && all(is.finite(fit$xi)) && all(is.finite(fine$xi))) {
+    parameter_delta <- max(abs(fine$xi - fit$xi) / pmax(1, abs(fine$xi)))
+  }
   if (identical(dim(coarse_cov), dim(fine_cov)) && length(fine_cov) &&
       all(is.finite(coarse_cov)) && all(is.finite(fine_cov)) &&
       all(diag(coarse_cov) > 0) && all(diag(fine_cov) > 0)) {
@@ -293,7 +314,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   # A refinement can lose an identified step calibration. Keep its diagnostics
   # and mark the comparison unstable without requesting withheld predictions.
   expected_delta <- Inf
-  if (.mfrm_quad_can_predict(fit) && .mfrm_quad_can_predict(fine)) {
+  if (.mfrm_step_prediction_ready(fit) && .mfrm_step_prediction_ready(fine)) {
     exp_fine <- fitted(fine)
     exp_coarse <- fitted(fit)
     if (all(is.finite(exp_fine)) && all(is.finite(exp_coarse)))
@@ -302,11 +323,26 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   metrics <- c(
     standard_error = standard_error_delta,
     covariance = covariance_delta,
-    parameter = if (all(is.finite(fine$xi)) && all(is.finite(fit$xi))) max(abs(fine$xi - fit$xi)/pmax(1, abs(fine$xi))) else Inf,
+    parameter = parameter_delta,
     expected_score = expected_delta,
     loglik_per_rating = if (is.finite(fine$loglik) && is.finite(fit$loglik)) abs(fine$loglik - fit$loglik)/fit$n_obs else Inf
   )
   tolerance <- c(standard_error = 1e-3, covariance = 1e-3, parameter = 1e-4, expected_score = 1e-4, loglik_per_rating = 1e-6)
+  if (fixed) {
+    coarse <- fit$person
+    refined <- fine$person
+    eap_delta <- sd_delta <- Inf
+    if (nrow(refined) && identical(coarse$Person, refined$Person) &&
+        all(c("EAP", "PosteriorSD") %in% intersect(names(coarse), names(refined))) &&
+        all(is.finite(coarse$EAP)) && all(is.finite(refined$EAP)) &&
+        all(is.finite(coarse$PosteriorSD) & coarse$PosteriorSD > 0) &&
+        all(is.finite(refined$PosteriorSD) & refined$PosteriorSD > 0)) {
+      eap_delta <- max(abs(refined$EAP - coarse$EAP))
+      sd_delta <- max(abs(refined$PosteriorSD - coarse$PosteriorSD) / refined$PosteriorSD)
+    }
+    metrics <- c(metrics, eap = eap_delta, posterior_sd = sd_delta)
+    tolerance <- c(tolerance, eap = 1e-4, posterior_sd = 1e-3)
+  }
   within_tol <- all(is.finite(metrics)) && all(metrics <= tolerance)
   stable <- isTRUE(fit$converged) && isTRUE(fine$converged) && within_tol
   fine$quadrature_check <- list(
@@ -379,7 +415,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
 .mfrm_refine_quadrature <- function(fit) {
   initial <- fit$control$quad_points
   limit <- max(255, 2 * as.double(initial) + 1)
-  if (!isTRUE(fit$converged) || !.mfrm_quad_can_predict(fit)) {
+  if (!isTRUE(fit$converged) || !.mfrm_step_prediction_ready(fit)) {
     fit$quadrature_check <- list(
       orders = initial, selected_order = initial,
       initial_order = initial, maximum_order = limit,
@@ -556,7 +592,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   out <- fits
   initials <- vapply(fits, function(f) as.integer(f$control$quad_points), integer(1))
   limits <- pmax(255, 2 * as.double(initials) + 1)
-  conv <- vapply(fits, function(f) isTRUE(f$converged) && .mfrm_quad_can_predict(f), logical(1))
+  conv <- vapply(fits, function(f) isTRUE(f$converged) && .mfrm_step_prediction_ready(f), logical(1))
   is_adap <- vapply(fits, function(f) isTRUE(f$control$adaptive_quad), logical(1))
 
   for (i in which(!conv)) out[[i]] <- .mfrm_refine_quadrature(fits[[i]])

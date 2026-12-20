@@ -89,9 +89,11 @@ test_that("Wright histograms count finite scores and densities use a separate sc
                stats::density(f$person$Estimate[1:6])$y)
   f$person$Estimate[1:6] <- 1
   expect_equal(sum(presentation_layer(plot(f, "wright"), "GeomRect")$Count), 6)
-  expect_match(paste(attr(plot(f, "wright", person_display = "density"), "mfrm_notes"), collapse = " "), "common estimate")
+  notes <- paste(attr(plot(f, "wright", person_display = "density"), "mfrm_notes"), collapse = " ")
+  expect_match(notes, "common estimate")
   f$person$Estimate[] <- NA_real_
-  expect_match(plot(f, "wright")$labels$x, "N = 0")
+  axis_label <- plot(f, "wright")$labels$x
+  expect_match(axis_label, "N = 0")
   expect_error(plot(f, "wright", binwidth = 0), "positive")
 })
 

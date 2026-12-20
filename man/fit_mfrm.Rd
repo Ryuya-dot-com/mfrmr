@@ -121,6 +121,15 @@ which adjacent categories have equal probability use
 can be projected under additivity. Fixed-calibration scoring requires
 observed pairs in both models.
 
+For two-facet steps, \code{fit$person$StepCalibrationStatus} records
+the calibration status alongside \code{WLEStatus}, which describes the
+numerical solution of each person's score equation. A root can converge
+even if the calibration is unidentified. In that case the person table
+retains diagnostic estimates, and \code{predict(fit, type = "wle")}
+withholds scores and reports the reason. Use \code{as.data.frame(fit,
+component = "person")} to retrieve the status from earlier saved fits
+that stored it only in the step calibration.
+
 \subsection{Starting point and argument layout}{
 Specify \code{model = "RSM", method = "JML"} for a standard \code{FACETS}-aligned
 baseline, or omit \code{method} to use the package default \code{"MML"} (which
@@ -244,6 +253,9 @@ unavailable, automatic quadrature stops before comparing expected scores.
 The fit retains the audit and reports \code{step_calibration_unavailable}
 in \code{quadrature_check$status}. Inspect \code{readiness} and
 \code{\link{mfrm_step_thresholds}} before interpreting the fit.
+For two-facet steps, \code{mfrm_step_thresholds(fit)$unused_categories}
+locates gaps by facet level and observed pair. A gap within one pair
+can coexist with an identified additive calibration.
 
 With \code{mml_integration = "auto"} (the MML default), fixed quadrature
 fits at \eqn{q} and \eqn{2q+1} points are compared. Refinement continues until
@@ -258,7 +270,16 @@ changes, absolute expected-score changes, and log-likelihood changes per rating
 are checked against \code{1e-4}, \code{1e-4}, and \code{1e-6}, respectively.
 Relative structural SE changes and covariance changes scaled by the outer
 product of refined SEs must each be at most \code{1e-3}.
+When all calibration parameters and the population distribution are fixed,
+the three structural changes are zero. Automatic quadrature also checks
+the maximum absolute EAP change (\code{1e-4}) and maximum relative
+posterior SD change (\code{1e-3}) across persons in this case, including
+when WLE is the primary score. Person intervals remain conditional on
+the supplied calibration and population assumptions.
 The results and selected order are retained in \code{quadrature_check}.
+With large discrimination products, category probabilities can change
+sharply between nodes. If stability is unconfirmed, use the reported
+log likelihood and information criteria for diagnostics only.
 A failed check withholds inferential reporting; increase \code{quad_points} and
 inspect stability. Agreement at these two orders is a sensitivity check, not a
 bound on integration error, global-optimum guarantee, or coverage validation.

@@ -118,7 +118,8 @@ test_that("fixed criteria on opposite panels resolve the split without changing 
   expect_identical(same$rater_groups, across$rater_groups)
   expect_match(same$diagnosis, "cannot be separated")
   expect_match(across$diagnosis, "conditional on anchors for Criterion")
-  expect_match(plot(across)$labels$subtitle, "Facet anchors.*Rank 67/67")
+  subtitle <- plot(across)$labels$subtitle
+  expect_match(subtitle, "Facet anchors.*Rank 67/67")
 
   # A single mean across panels constrains only one linear combination.
   means <- function(groups) {
@@ -153,7 +154,8 @@ test_that("anchored PCM locations agree with an explicit constrained design", {
   expect_identical(c(h$design_rank$rank, h$design_rank$columns), expected)
   expect_identical(h$design_rank$fixed_persons, 1L)
   expect_identical(h$design_rank$anchored_facets, "Rater")
-  expect_match(plot(h)$labels$subtitle, "Fixed abilities and facet anchors")
+  subtitle <- plot(h)$labels$subtitle
+  expect_match(subtitle, "Fixed abilities and facet anchors")
   renamed <- transform(d[nrow(d):1, ], Criterion = ifelse(Criterion == "C1", "z", "a"))
   expect_identical(audit(renamed)$design_rank, h$design_rank)
   expect_warning(dup <- audit(rbind(d, d[1, ])), "Repeated")
@@ -177,10 +179,12 @@ test_that("fixed locations, disconnected assignments and empty reduced designs r
   # The model links the two anchored levels. No person was rated by both.
   expect_identical(both$n_subsets, 1L)
   expect_identical(both$graph, observed$graph)
-  expect_identical(summary(both)$components, summary(observed)$components)
-  expect_identical(nrow(summary(both)$components), 2L)
-  expect_identical(nrow(summary(both)$shared), 0L)
-  expect_match(plot(both)$labels$subtitle, "Groups 2.*Facet anchors.*1 group")
+  both_summary <- summary(both)
+  expect_identical(both_summary$components, summary(observed)$components)
+  expect_identical(nrow(both_summary$components), 2L)
+  expect_identical(nrow(both_summary$shared), 0L)
+  subtitle <- plot(both)$labels$subtitle
+  expect_match(subtitle, "Groups 2.*Facet anchors.*1 group")
   pooled <- data.frame(Facet = "Rater", Level = c("A", "B"), Group = "all", GroupValue = 0)
   mean_only <- rank_audit(d, "Rater", group_anchors = pooled, keep_graph = TRUE)
   expect_identical(mean_only$n_subsets, 1L)
@@ -192,7 +196,8 @@ test_that("fixed locations, disconnected assignments and empty reduced designs r
   people <- data.frame(Facet = "Writer", Level = as.character(1:4), Anchor = 0)
   all_fixed <- rank_audit(d, "Rater", anchors = rbind(fixed, people), keep_graph = TRUE)
   expect_identical(c(all_fixed$design_rank$rank, all_fixed$design_rank$columns), c(0L, 0L))
-  expect_match(plot(all_fixed)$labels$subtitle, "No free location effects")
+  subtitle <- plot(all_fixed)$labels$subtitle
+  expect_match(subtitle, "No free location effects")
   dummy <- rank_audit(transform(d, Criterion = 1:4), anchors = fixed, dummy_facets = "Criterion")
   expect_identical(dummy$design_rank, both$design_rank)
   # With unknown abilities, repeated rows on the same facet add no information.
@@ -272,13 +277,16 @@ test_that("rank labels distinguish full, disconnected, unavailable and projected
   split <- rank_audit(data.frame(Writer = 1:4, Rater = c("A", "A", "B", "B"), Score = 0:1),
                       "Rater", keep_graph = TRUE)
   expect_match(split$diagnosis, "separate groups")
-  expect_match(plot(split)$labels$subtitle, "2 groups.*Rank 4/5")
+  subtitle <- plot(split)$labels$subtitle
+  expect_match(subtitle, "2 groups.*Rank 4/5")
   expect_output(print(summary(split)), "No rater pair")
   off <- rank_audit(model = "GPCM", step_facet = "Criterion", keep_graph = TRUE)
-  expect_match(plot(off)$labels$subtitle, "Rank not assessed")
+  subtitle <- plot(off)$labels$subtitle
+  expect_match(subtitle, "Rank not assessed")
   expect_match(summary(off)$diagnosis, "Only additive RSM and PCM")
-  expect_false(grepl("No rank deficit", plot(off)$labels$subtitle))
-  expect_match(plot(rank_audit(keep_graph = TRUE))$labels$subtitle, "No rank deficit")
+  expect_false(grepl("No rank deficit", subtitle))
+  subtitle <- plot(rank_audit(keep_graph = TRUE))$labels$subtitle
+  expect_match(subtitle, "No rank deficit")
 })
 
 test_that("the interactive network retains both messages", {

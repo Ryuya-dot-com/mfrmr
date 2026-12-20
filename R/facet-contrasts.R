@@ -127,6 +127,10 @@
 #' }
 #'
 #' \subsection{Overlap counts}{
+#' For MML, `exposure$Persons` counts distinct persons with positive-weight
+#' ratings at each level. A person can contribute to several levels.
+#' Person-clustered sandwich intervals can be too narrow with few independent
+#' persons. Check the counts for the levels involved as well as the total.
 #' `SharedPersons` counts persons scored by at least one level on each side
 #' of the contrast. `SharedResponses` counts such person-performance pairs
 #' with a supplied complete identifier. For CML, `CMLNonExtremeSharedPersons`
@@ -416,6 +420,13 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   exposure <- as.data.frame(table(factor(d[[facet]], levels = ids)), stringsAsFactors = FALSE)
   names(exposure) <- c("Level", "RetainedRows")
   if (!facet %in% names(d)) exposure$RetainedRows[] <- NA_integer_
+  if (fit$method == "MML" && facet %in% names(d) && nrow(d) == length(enc$person0) &&
+      nrow(d) == length(enc$weight)) {
+    rows <- which(enc$weight > 0)
+    level_id <- match(d[[facet]][rows], ids)
+    first <- !duplicated(cbind(level_id, enc$person0[rows]))
+    exposure$Persons <- tabulate(level_id[first], nbins = length(ids))
+  }
   result <- structure(list(estimates = .mfrm_contrast_output(report, tolerance), weights = weights, covariance = covariance, design = design,
        facet_counts = vapply(enc$facet_levels[enc$base_facets], length, integer(1)),
        exposure = exposure, overlap = overlap$table, steps = fit$steps, anchors = enc$anchor_application),
@@ -436,7 +447,7 @@ summary.mfrm_contrasts <- function(object, ..., tolerance = NULL, type = c("esti
   if (match.arg(type) == "influence") {
     tab <- object$influence
     if (is.null(tab)) stop("Request leave_one_out in mfrm_contrasts() first.", call. = FALSE)
-    if (is.null(tolerance) && "NextCheck" %in% names(tab)) return(tab)
+    if (is.null(tolerance) && "NextCheck" %in% names(tab)) return(.mfrm_refresh_sandwich_note(tab))
     tab <- .mfrm_contrast_output(tab, tolerance)
     if (!is.null(tolerance)) {
       base <- .mfrm_contrast_output(object$estimates, tolerance)
@@ -449,7 +460,7 @@ summary.mfrm_contrasts <- function(object, ..., tolerance = NULL, type = c("esti
   }
   tab <- object$estimates
   if (is.null(tolerance) && all(c("Note", "IntervalScope", "Interpretation", "NextCheck") %in% names(tab)))
-    return(tab)
+    return(.mfrm_refresh_sandwich_note(tab))
   # Older objects counted individual anchors on the compared facet only.
   if (!"NextCheck" %in% names(tab) && "LinkBasis" %in% names(tab) &&
       any(object$anchors$individual$Status == "applied")) {
@@ -501,6 +512,10 @@ print.mfrm_contrasts <- function(x, ..., row.names = FALSE, details = FALSE) {
     cat(sprintf("Tolerance [%s, %s] logits. Decisions use unrounded limits.\n",
                 tab$ToleranceLower[1L], tab$ToleranceUpper[1L]))
   cols <- c("Contrast", intersect("Decision", names(tab)), "Interpretation", "Estimate", "SE", "Lower", "Upper")
+  if (any(.mfrm_sandwich_provided(tab), na.rm = TRUE)) {
+    cat(sprintf("Calibration sample: %d persons, %d ratings.\n", x$design$Persons, x$design$RetainedRows))
+    cols <- c(cols, intersect("SharedPersons", names(tab)))
+  }
   dots <- list(...)
   if (is.null(dots$digits)) dots$digits <- 4L
   do.call(print, c(list(x = tab[cols], row.names = row.names), dots))

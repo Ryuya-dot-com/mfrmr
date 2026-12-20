@@ -65,6 +65,16 @@ test_that("anchored and unready calibrations do not acquire spurious precision",
   wf <- mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score", fit = fit) |>
     step_mfrm_gtheory(g_data = d)
   p <- plot(wf, "facet_precision", draw = FALSE, se_type = "sandwich")
+  expect_true(any(grepl("few independent persons", attr(p, "mfrm_notes"))))
+  ct <- mfrm_contrasts(fit, list(R23 = c(R02 = 1, R03 = -1)), "Rater",
+                       se_type = "sandwich", tolerance = .1)
+  expected <- vapply(ct$exposure$Level, function(id) length(unique(d$Person[d$Rater == id])), 0L)
+  expect_equal(ct$exposure$Persons, unname(expected))
+  expect_match(summary(ct)$NextCheck, "few independent persons")
+  expect_output(print(ct), "SharedPersons")
+  old <- ct
+  old$estimates$NextCheck <- sub(" Person-clustered.*$", "", ct$estimates$NextCheck)
+  expect_identical(summary(old), summary(ct))
   expect_match(levels(p$data$Panel)[1L], "separate data")
   fc <- p$data[!is.na(p$data$Facet), ]
   expect_equal(fc$Status[fc$Level == "R01"], "Fixed by constraint")

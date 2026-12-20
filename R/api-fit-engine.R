@@ -1796,6 +1796,7 @@
     if (!is.null(enc$step_design)) {
         out$step_formula <- enc$step_formula
         out$step_calibration <- .mfrm_step_calibration(enc, raw, keep_covariance = FALSE, fit = out)
+        out$person$StepCalibrationStatus <- out$step_calibration$status
     }
     if (!is.null(bias_df)) {
         a <- ctrl_list$bias_facet_a + 1L
@@ -2970,9 +2971,8 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
     if (identical(type, "prob"))
         type <- "probs"
     enc <- object$encoding
-    if (!is.null(enc$step_design) && object$step_calibration$status != "ready" && type != "wle")
-        stop("Step calibration unavailable: ", object$step_calibration$status,
-             ". Inspect mfrm_step_thresholds().", call. = FALSE)
+    if (type != "wle")
+        .mfrm_require_step_prediction(object)
     if (identical(type, "fair")) {
         if (!is.null(newdata)) stop("Fair scores are available for fitted persons only. Omit `newdata`.", call. = FALSE)
         return(stats::setNames(object$person$FairM, object$person$Person))
@@ -3138,6 +3138,7 @@ fitted.mfrm_fit <- function(object, type = c("response", "probs", "prob"), ...) 
 residuals.mfrm_fit <- function(object, type = c("response", "pearson", "standardized"), ...) {
     .mfrm_validate_fit(object)
     type <- match.arg(type)
+    .mfrm_require_step_prediction(object)
     enc <- object$encoding
     th_row <- object$person$Estimate[enc$person0 + 1L]
     base_eta <- numeric(enc$n_obs)
@@ -3168,9 +3169,16 @@ residuals.mfrm_fit <- function(object, type = c("response", "pearson", "standard
     if (identical(object$method, "MML")) object$n_person else object$n_obs
 }
 
+.mfrm_quadrature_note <- function(fit) {
+    if (identical(fit$method, "MML") && isFALSE(fit$quadrature_check$stable))
+        "Quadrature stability was not established. Use logLik, AIC and BIC for diagnostics only. Inspect quadrature_check before comparing models."
+}
+
 #' @export
 logLik.mfrm_fit <- function(object, ...) {
     .mfrm_validate_fit(object)
+    note <- .mfrm_quadrature_note(object)
+    if (!is.null(note)) warning(note, call. = FALSE)
     structure(object$loglik, df = object$n_free_par, nobs = .mfrm_likelihood_n(object), class = "logLik")
 }
 
@@ -3238,6 +3246,10 @@ coef.mfrm_fit <- function(object, type = c("all", "facets", "locations", "steps"
         return(stats::setNames(object$slopes$Estimate, paste0(object$slopes$Facet, ":", object$slopes$Level)))
     }
     if (identical(type, "person")) {
+        if (!.mfrm_step_prediction_ready(object))
+            warning("Person estimates are for diagnostic review only. Step calibration unavailable: ",
+                    object$step_calibration$status %||% "missing_calibration",
+                    ". Inspect mfrm_step_thresholds().", call. = FALSE)
         return(stats::setNames(object$person$Estimate, paste0("Person:", object$person$Person)))
     }
     if (identical(type, "explanatory")) {
@@ -3816,6 +3828,9 @@ as.data.frame.mfrm_fit <- function(x, row.names = NULL, optional = FALSE, compon
     .mfrm_validate_fit(x)
     component <- match.arg(component)
     if (component == "steps") return(.mfrm_refresh_steps(x)$steps)
+    # Older saved two-facet fits stored this status only with the calibration.
+    if (component == "person" && !is.null(x$encoding$step_design) && is.null(x$person$StepCalibrationStatus))
+        x$person$StepCalibrationStatus <- x$step_calibration$status
     x[[component]]
 }
 
@@ -3831,6 +3846,12 @@ as.data.frame.mfrm_fit <- function(x, row.names = NULL, optional = FALSE, compon
     qc <- fit$quadrature_check
     q_final <- as.integer(fit$control$quad_points %||% NA_integer_)
     mode <- if (isTRUE(fit$control$adaptive_quad)) "adaptive" else "fixed"
+    note <- .mfrm_quadrature_note(fit)
+    if (!is.null(note)) {
+        if (is.na(q_final)) return(note)
+        orders <- unique(c(qc$initial_order, q_final))
+        return(sprintf("%s nodes (%s). %s", paste(orders, collapse = " -> "), mode, note))
+    }
     if (is.list(qc) && !is.null(qc$initial_order) && is.finite(qc$initial_order)) {
         q_init <- as.integer(qc$initial_order)
         if (!is.na(q_final) && q_init != q_final) {

@@ -24,6 +24,16 @@ print_bundle_section <- function(title, table, digits = 3, round_numeric = TRUE)
     invisible(NULL)
 }
 
+.mfrm_bias_screen_note <- function(bias) {
+    if (!"NTested" %in% names(bias$table)) return(NULL)
+    pw <- bias$pairwise
+    tested <- sum(is.finite(pw$pValue))
+    c(if (NROW(pw)) sprintf("%d of %d pairwise contrasts tested.", tested, nrow(pw)),
+      if (tested || any(is.finite(bias$table$pValue)))
+          "With few ratings per cell, even substantial bias can go undetected. Check cell counts and interval widths."
+      else "No local tests were available. Check InferenceReason before interpreting the estimates.")
+}
+
 summary.mfrm_bias <- function(object, digits = 3, top_n = 10, p_cut = 0.05, ...) {
     if (!is.list(object) || is.null(object$table) || nrow(object$table) == 0) {
         stop("`object` must be non-empty output from estimate_bias().")
@@ -58,7 +68,7 @@ summary.mfrm_bias <- function(object, digits = 3, top_n = 10, p_cut = 0.05, ...)
     out <- list(overview = overview, summary = object$summary %||% tibble::tibble(), pairwise = utils::head(object$pairwise %||%
         data.frame(), top_n), lrt = object$lrt, chi_sq = tibble::tibble(), final_iteration = tibble::tibble(),
         top_rows = top_rows, sign_note = object$sign_note, p_adjust = object$p_adjust,
-        notes = c(.mfrm_adjustment_note(bt),
+        notes = c(.mfrm_adjustment_note(bt), .mfrm_bias_screen_note(object),
             if (!is.null(object$test_label)) paste("Pairwise contrast test:", object$test_label) else "Joint interaction parameterization.",
             if (!is.null(object$readiness)) paste("Numerical inference:", object$readiness$status, paste(object$readiness$reason_codes,
                 collapse = "; "))), digits = digits)

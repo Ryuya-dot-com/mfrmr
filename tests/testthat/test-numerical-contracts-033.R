@@ -234,7 +234,8 @@ test_that("integer bounds, anchors and retained row alignment agree across APIs"
   obs <- step_mfrm_diagnose(wf)$diagnostics$observations
   expect_identical(obs$.row_id, which(d$W > 0))
   expect_equal(obs$Expected, as.numeric(fitted(f)))
-  expect_match(render_mfrm_report(wf), "2 input rows were omitted", fixed = TRUE)
+  report <- render_mfrm_report(wf)
+  expect_match(report, "2 input rows were omitted", fixed = TRUE)
 })
 
 test_that("G-Study labels and comparison keys remain opaque", {
@@ -560,7 +561,8 @@ test_that("interaction profile CIs, column-name isolation, fast CML audit, and s
   expect_true(all(dg_exp$unexpected$Expected %in% unique(d$Rater)))
   wf_exp <- step_mfrm_diagnose(mfrm_workflow(d_exp, "Person", c("Expected", "Criterion"), "Score", fit = f_exp))
   expect_true(all(augment(wf_exp)$Expected %in% unique(d$Rater)))
-  expect_match(render_mfrm_report(wf_exp, rater = "R01", format = "html"), "R01", fixed = TRUE)
+  html <- render_mfrm_report(wf_exp, rater = "R01", format = "html")
+  expect_match(html, "R01", fixed = TRUE)
 
   d_dff <- d
   d_dff$Group <- c("Ref", "Foc")[1L + match(d$Person, unique(d$Person)) %% 2L]

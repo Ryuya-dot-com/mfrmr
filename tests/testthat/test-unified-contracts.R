@@ -68,6 +68,18 @@ test_that("automatic quadrature preserves refined results and withholds unstable
   expect_false(unstable$quadrature_check$stable)
   expect_gt(unstable$quadrature_check$differences[["standard_error"]], .9)
   expect_error(confint(unstable), "quadrature_sensitivity")
+  expect_silent(logLik(coarse))
+  expect_silent(AIC(fixed))
+  saved <- unserialize(serialize(unstable, NULL))
+  expect_warning(ll <- logLik(saved), "diagnostics only")
+  expect_warning(aic <- AIC(saved), "diagnostics only")
+  expect_warning(bic <- BIC(saved), "diagnostics only")
+  expect_equal(as.numeric(ll), saved$loglik)
+  expect_equal(aic, saved$aic)
+  expect_equal(bic, saved$bic)
+  expect_match(summary(saved)$quadrature, "diagnostics only")
+  expect_output(print(saved), "diagnostics only")
+  expect_error(AIC(coarse, saved), "comparison unavailable")
 })
 
 test_that("fine automatic quadrature is stable and survives serialization", {

@@ -77,6 +77,8 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
 \method{predict}{mfrm_fit}(object, newdata = NULL,
   type = c("response", "probs", "prob", "link", "fair", "wle", "eap"),
   person_data = NULL, facet_data = NULL, se.fit = FALSE, ...)
+\method{residuals}{mfrm_fit}(object,
+  type = c("response", "pearson", "standardized"), ...)
 \method{coef}{mfrm_fit}(object,
   type = c("all", "facets", "locations", "steps", "slopes", "person", "persons",
     "explanatory", "interactions", "population", "free"), ...)
@@ -112,7 +114,11 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
     WLE tables include \code{Status}: \code{"converged"} after a bracketed
     root with a small Warm score-equation residual, otherwise
     \code{"no_information"}, \code{"no_root"} or \code{"not_converged"}
-    with \code{NA} estimate and SE.
+    with \code{NA} estimate and SE. A calibration that cannot support
+    scoring also yields missing estimates and SEs with a reason in \code{Status}.
+    For \code{residuals()}, \code{"response"} returns observed minus expected
+    scores. Both \code{"pearson"} and \code{"standardized"} divide this
+    difference by the model standard deviation of each rating.
     For \code{coef()}, selects a parameter table; \code{"free"} returns
     the identified free coordinates.}
   \item{person_data,facet_data}{Optional covariate tables for unseen persons or
@@ -141,6 +147,13 @@ fixed WLE scoring require observed pairs. Use
 \code{\link{mfrm_step_thresholds}} to identify projections, unknown
 levels and uncalibrated pairs row by row.
 
+If two-facet step calibration fails, \code{fitted()} and all three
+\code{residuals()} types stop with the same reason as response predictions.
+Inspect \code{mfrm_step_thresholds(fit)} for the affected transitions.
+\code{coef(fit, type = "person")} and its \code{"persons"} alias warn
+when returning diagnostic estimates from such a fit. To check whether
+WLE scores can be used, inspect \code{predict(fit, type = "wle")$Status}.
+
 For ordinary RSM/PCM JML, \code{summary(fit, facet_contrasts = w, contrast_facet = "Rater")}
 includes \code{\link{mfrm_contrasts}} output in \code{contrasts}. Pass \code{response_id},
 \code{conf.level} or \code{se_type} to qualify the comparison.
@@ -157,6 +170,14 @@ clusters ratings of each person. If several criteria share a person-by-rater
 impression, the additive fit can also shift the estimated contrast.
 Changing the SE retains that point estimate. Interpret interval coverage
 in light of the number of persons and the rating assignments.
+
+When the automatic MML quadrature check fails, \code{logLik(fit)},
+\code{AIC(fit)} and \code{BIC(fit)} warn and return the stored numerical
+results for diagnostic use. Optimizer convergence can coexist with
+an inaccurate likelihood at steep category transitions. Inspect
+\code{fit$quadrature_check} and resolve the instability before comparing
+models. A manually selected fixed or adaptive order has no automatic
+stability check.
 
 The likelihood observation count for MML is the number of persons. \code{nobs(fit)} gives the number of retained rating rows. \code{BIC(fit)} and \code{BIC(logLik(fit))} use the same likelihood count. Multi-fit \code{AIC()} and \code{BIC()} apply the IC eligibility rules of \code{compare_mfrm()}. Comparable fits produce one row per input. An ineligible comparison raises an error with the reason. Nonfinite ordinary JML person scores at a rubric endpoint have no interval and are identified by the row-specific reason \code{extreme_person_score}.
 

@@ -166,6 +166,10 @@ these intervals also omit uncertainty from the external calibration.
 }
 
 \subsection{Overlap counts}{
+For MML, \code{exposure$Persons} counts distinct persons with positive-weight
+ratings at each level. A person can contribute to several levels.
+Person-clustered sandwich intervals can be too narrow with few independent
+persons. Check the counts for the levels involved as well as the total.
 \code{SharedPersons} counts persons scored by at least one level on each side
 of the contrast. \code{SharedResponses} counts such person-performance pairs
 with a supplied complete identifier. For CML, \code{CMLNonExtremeSharedPersons}

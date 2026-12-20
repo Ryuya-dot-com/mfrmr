@@ -676,6 +676,7 @@ render_mfrm_report <- function(x,
     report_tables <- c(report_tables, ct_tables)
   }
   notes <- c(metadata$notes,
+    .mfrm_bias_screen_note(dg[["bias"]]),
     if (length(intervals) && !is.null(fit_summary$contrasts))
       sprintf("Individual parameter intervals use %s; signed facet contrasts use %s covariance.",
               .mfrm_se_label(x$fit, "facets", basis), fit_summary$contrasts$design$CovarianceBasis[1L]),

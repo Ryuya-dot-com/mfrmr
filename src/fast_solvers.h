@@ -1730,6 +1730,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         hi += wa * (spec.score[static_cast<size_t>(i)] - smap.cat_min[static_cast<size_t>(sg)]);
       }
       bool mode_converged = false;
+      double previous_step = 0.0;
       for (int it = 0; it < 120; ++it) {
         double g = -(th - mu_p[static_cast<size_t>(p)]) * inv_sig2;
         double h = inv_sig2;
@@ -1753,10 +1754,15 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         }
         if (g > 0) lo = th; else hi = th;
         double next = th + g / h;
-        if (!std::isfinite(next) || next <= lo || next >= hi) next = 0.5 * (lo + hi);
-        double step = next - th;
+        // Steep category transitions can make Newton alternate just inside
+        // the bracket. Bisect on a reversal that would cross its midpoint.
+        const double step = next - th;
+        if (!std::isfinite(next) || next <= lo || next >= hi ||
+            (step * previous_step < 0.0 && std::abs(step) > 0.5 * (hi - lo)))
+          next = 0.5 * (lo + hi);
+        previous_step = next - th;
         th = next;
-        if (std::abs(step) < 1e-14 && hi - lo < 1e-12) {
+        if (std::abs(previous_step) < 1e-14 && hi - lo < 1e-12) {
           mode_converged = true; break;
         }
       }

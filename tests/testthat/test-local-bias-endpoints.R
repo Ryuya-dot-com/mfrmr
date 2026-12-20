@@ -205,6 +205,7 @@ test_that("all-withheld cells retain the screening denominator and have empty pl
   expect_equal(b$summary$EstimatedCells, 0L)
   expect_equal(b$summary$UnavailableCells, 4L)
   expect_true(all(b$table$NTested == 0L) && all(b$pairwise$NTested == 0L))
+  expect_true(any(grepl("No local tests were available", summary(b)$notes)))
   expect_identical(b$summary$MaxAbsBias, NA_real_)
   expect_identical(b$summary$RMSBias, NA_real_)
   overview <- summary(b)$overview

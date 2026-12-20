@@ -95,6 +95,11 @@ plots. Use \code{plots[[2]]} to access the second. A single page returns
 a \code{ggplot} object. Other plots return a \code{ggplot} object or, for fits with \code{interactive = TRUE}, a Plotly widget with diagnostic and scale notes attached in \code{attr(p, "mfrm_notes")}.
 }
 \details{
+For a fit using \code{step_formula}, residual diagnostics and pass rates
+require a valid step calibration. If that calibration fails,
+\code{type = "residual_qq"} and \code{type = "cut_sensitivity"} stop
+with the reason. Inspect \code{\link{mfrm_step_thresholds}} for details.
+
 \strong{Large panels.} With \code{per_page}, the DFF support plot keeps
 both groups together and uses the same score-count colours across pages.
 Contrast plots rank eligible elements by absolute contrast and share one

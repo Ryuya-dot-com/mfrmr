@@ -38,6 +38,8 @@ test_that("responses keep other performances and the original PCM rubric", {
                       leave_one_out = "response", se_type = "sandwich")$influence
   expect_equal(nrow(z), 16L)
   expect_true(all(z$RemovedRows == 2 & z$SharedPersons == 8))
+  expect_false(any(z$Status == "refit_error"))
+  expect_true(all(z$Level == .95))
   refit <- fit_mfrm(subset(d, Person != "p01" | Script != "x"),
                     "Person", c("Rater", "Criterion"), "Score", method = "MML", control = list(quad_points = 81L),
                     model = "PCM", step_facet = "Criterion", rating_min = 0, rating_max = 2)
@@ -46,6 +48,8 @@ test_that("responses keep other performances and the original PCM rubric", {
   expect_true(z$Comparable[j])
   expect_equal(z$Estimate[j], ref$Estimate, tolerance = 1e-7)
   expect_equal(z$SE[j], ref$SE, tolerance = 1e-7)
+  expect_equal(z$Lower[j], ref$Lower, tolerance = 1e-7)
+  expect_equal(z$Upper[j], ref$Upper, tolerance = 1e-7)
   fit$encoding$retained_data$Script[1] <- NA
   expect_error(mfrm_contrasts(fit, influence_weights, "Rater", response_id = "Script",
                               leave_one_out = "response"), "complete identifiers")

@@ -52,6 +52,59 @@
   list(additive = d$additive_df, pair = d$pair_df, difference = df, status = status)
 }
 
+# Count only the original calibration rows. Requested projections and repeated
+# targets in newdata must not change the category-use diagnostics.
+.mfrm_unused_step_categories <- function(cal) {
+  s <- cal$support
+  if (is.null(s)) return(NULL)
+  cells <- cal$encoding$step_design$cells
+  labels <- names(cells)
+  unused <- function(counts, facet = NULL) {
+    ij <- which(counts == 0L, arr.ind = TRUE)
+    i <- ij[, 1L]
+    j <- ij[, 2L]
+    pair <- is.null(facet)
+    n <- length(i)
+    data.frame(Scope = rep(if (pair) "pair" else "facet", n),
+      FacetA = rep(if (pair) labels[1L] else facet, n),
+      LevelA = if (pair) cells[[1L]][i] else rownames(counts)[i],
+      FacetB = rep(if (pair) labels[2L] else NA_character_, n),
+      LevelB = if (pair) cells[[2L]][i] else rep(NA_character_, n),
+      Category = as.integer(colnames(counts)[j]),
+      Interior = j > 1L & j < ncol(counts),
+      Ratings = unname(rowSums(counts)[i]), stringsAsFactors = FALSE, row.names = NULL)
+  }
+  rbind(unused(s$by_facet[[1L]], labels[1L]), unused(s$by_facet[[2L]], labels[2L]),
+        unused(s$counts))
+}
+
+.mfrm_step_precision_note <- function(cal) {
+  if (identical(cal$status, "ready") && identical(cal$encoding$model, "GPCM"))
+    "Small discriminations can give very wide crossing intervals. Check Discrimination and IntervalWidth in mfrm_step_thresholds(fit)$table."
+}
+
+.mfrm_step_use_note <- function(cal, readiness) {
+  if (is.null(cal)) return(NULL)
+  status <- switch(cal$status,
+    ready = if (isTRUE(readiness$ready)) "The step calibration passed its identification check." else
+      "The steps passed the identification check. Crossing intervals are withheld pending fit review.",
+    optimizer_not_converged = "The optimizer did not converge. Crossings are withheld.",
+    calibration_not_identified = "The step calibration is not identified. Crossings are withheld.",
+    "The step calibration could not be verified. Inspect the audit reason.")
+  if (isTRUE(readiness$ready))
+    status <- paste(c(status, .mfrm_step_precision_note(cal)), collapse = " ")
+  s <- cal$support
+  if (is.null(s)) return(status)
+  counts <- c(s$by_facet, list(pairs = s$counts))
+  missing <- vapply(counts, function(x) sum(rowSums(x == 0L) > 0L), integer(1))
+  if (!any(missing)) return(status)
+  totals <- vapply(counts, nrow, integer(1))
+  labels <- c(paste(names(s$by_facet), "levels"), "observed pairs")
+  paste(status, "Unused categories in",
+        paste0(paste(sprintf("%d/%d %s", missing, totals, labels), collapse = ", "), "."),
+        "Inspect mfrm_step_thresholds(fit)$unused_categories.")
+}
+
 #' @export
 mfrm_step_thresholds <- function(fit, newdata = NULL, level = 0.95,
                                  se_type = c("model", "sandwich"), covariance = FALSE) {
@@ -73,7 +126,58 @@ mfrm_step_thresholds <- function(fit, newdata = NULL, level = 0.95,
     result$table$IntervalStatus[missing] <- "review_required"
   }
   result$readiness <- ready
+  result$unused_categories <- .mfrm_unused_step_categories(cal)
+  result$precision_note <- .mfrm_step_precision_note(cal)
+  if (se_type == "sandwich") result$interval_note <- .mfrm_sandwich_note()
+  result$converged <- isTRUE(fit$converged)
+  class(result) <- "mfrm_step_thresholds"
   result
+}
+
+#' @export
+print.mfrm_step_thresholds <- function(x, ...) {
+  tab <- x$table
+  cat(sprintf("Adjacent-category crossings (%s steps)\n",
+              if (x$structure == "pair") "pair-specific" else "additive"))
+  cat("  Optimizer converged =", x$converged, "| Fit inference =", x$readiness$status, "\n")
+  if (length(x$readiness$reason_codes))
+    cat("  Review reasons =", paste(x$readiness$reason_codes, collapse = ", "), "\n")
+  if ("structural_likelihood_boundary" %in% x$readiness$reason_codes)
+    cat("  A likelihood boundary prevents a finite calibration.\n")
+  if (!nrow(tab)) {
+    cat("  No crossings requested.\n")
+    return(invisible(x))
+  }
+  counts <- function(status) {
+    n <- table(status)
+    paste(n, names(n), collapse = ", ")
+  }
+  cat("  Crossings =", counts(tab$Status), "\n")
+  available <- tab$IntervalStatus == "available"
+  cat(sprintf("  %g%% intervals (%s) available for %d/%d crossings\n",
+              100 * x$level, x$se_type, sum(available), nrow(tab)))
+  if (any(!available) && !identical(tab$Status, tab$IntervalStatus))
+    cat("  Without intervals =", counts(tab$IntervalStatus[!available]), "\n")
+  if (any(tab$IntervalStatus == "review_required"))
+    cat("  Treat estimates in $table as diagnostic until the fit passes review.\n")
+  if (any(available)) {
+    i <- which.max(tab$IntervalWidth)
+    a <- tab[i, ]
+    cat(sprintf("  Widest interval at table row %d (%s)\n", i, a$Status))
+    cat(sprintf("    %s = %s | %s = %s | %s -> %s\n",
+                a$FacetA, a$LevelA, a$FacetB, a$LevelB, a$From, a$To))
+    if (a$Status == "additive_projection")
+      cat("    This pair was unobserved. The estimate assumes additive steps.\n")
+    else if (!is.null(a$Persons))
+      cat(sprintf("    Persons = %d | Ratings at %s = %d | Ratings at %s = %d\n",
+                  a$Persons, a$From, a$FromCount, a$To, a$ToCount))
+    cat(sprintf("    Estimate = %.4g [%.4g, %.4g] | Width = %.4g | Discrimination = %.4g\n",
+                a$Estimate, a$Lower, a$Upper, a$IntervalWidth, a$Discrimination))
+    cat("  Compare the width with meaningful differences on the ability scale.\n")
+    if (length(x$interval_note)) cat("  ", x$interval_note, "\n", sep = "")
+  }
+  cat("  See $table for all requested crossings and $readiness for fit checks.\n")
+  invisible(x)
 }
 
 # Internal pointwise Wald intervals. The optional covariance follows the table
@@ -119,6 +223,7 @@ mfrm_step_thresholds <- function(fit, newdata = NULL, level = 0.95,
   if (d$type == "additive") {
     for (name in c("Common", "DeviationA", "DeviationB")) tab[[name]] <- rep(NA_real_, n)
   }
+  tab$Discrimination <- rep(NA_real_, n)
   V <- cal$covariance[[se_type]]
   have_V <- is.matrix(V) && all(is.finite(V)) && isSymmetric(unname(V), tol = 1e-8)
   C <- if (covariance) matrix(NA_real_, n, n)
@@ -130,6 +235,7 @@ mfrm_step_thresholds <- function(fit, newdata = NULL, level = 0.95,
     if (!length(ids)) next
     at <- rep((ids - 1L) * K, each = K) + seq_len(K)
     cum <- rows$cumulative[rows$lookup[ids], , drop = FALSE]
+    tab$Discrimination[at] <- rep(rows$alpha[ids], each = K)
     tab$Location[at] <- rep(rows$location[ids], each = K)
     tab$Step[at] <- as.vector(t(cum[, -1L, drop = FALSE] - cum[, -(K + 1L), drop = FALSE]))
     tab$Estimate[at] <- tab$Location[at] + tab$Step[at]
@@ -154,6 +260,7 @@ mfrm_step_thresholds <- function(fit, newdata = NULL, level = 0.95,
       C[target, target] <- tcrossprod(LV[ok, , drop = FALSE], L[ok, , drop = FALSE])
     }
   }
+  tab$IntervalWidth <- tab$Upper - tab$Lower
   list(table = tab, covariance = C, level = level, se_type = se_type, structure = d$type,
        by_facet = cal$support$by_facet, audit_reason = cal$audit$reason,
        restrictions = .mfrm_step_restrictions(enc))

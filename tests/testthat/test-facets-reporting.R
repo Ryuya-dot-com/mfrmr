@@ -65,7 +65,8 @@ test_that("local intervals follow the cell or contrast test and target direction
     expect_null(p$labels$caption)
     direction <- "Rater: positive = higher expected ratings"
     expect_true(direction %in% attr(p, "mfrm_notes"))
-    expect_match(plot(rev, type = type, show_notes = TRUE)$labels$caption, direction, fixed = TRUE)
+    caption <- plot(rev, type = type, show_notes = TRUE)$labels$caption
+    expect_match(caption, direction, fixed = TRUE)
     expect_true("Unadjusted p < .05" %in% levels(rows$Status))
     expect_equal(rows$High, rows$Est + qt(.975, rows$df) * rows$SE)
     expect_equal(rows$Low, rows$Est - qt(.975, rows$df) * rows$SE)
@@ -114,6 +115,11 @@ test_that("a single local rating yields a point and explains its missing t inter
   expect_equal(nrow(row), 1L)
   expect_true(is.finite(row$Est) && is.na(row$pValue) && is.na(row$Low) && is.na(row$High))
   expect_identical(row$InferenceReason, "insufficient_degrees_of_freedom")
+  notes <- summary(b, top_n = 1)$notes
+  expect_true(sprintf("%d of %d pairwise contrasts tested.", sum(is.finite(b$pairwise$pValue)),
+                      nrow(b$pairwise)) %in% notes)
+  expect_true(any(grepl("bias can go undetected", notes)))
+  expect_true(any(grepl("bias can go undetected", attr(p, "mfrm_notes"))))
   for (tab in list(b$table, b$pairwise)) {
     tested <- is.finite(tab$pValue)
     expect_true(any(!tested) && any(tested))

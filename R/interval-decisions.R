@@ -101,6 +101,17 @@
   intervals
 }
 
+.mfrm_sandwich_provided <- function(tab) {
+  tab[["Interval"]] == "sandwich Wald" & tab[["Status"]] == "provided"
+}
+
+# Keep the stored tolerance decision when displaying a saved comparison.
+.mfrm_refresh_sandwich_note <- function(tab) {
+  i <- which(.mfrm_sandwich_provided(tab) & !grepl(.mfrm_sandwich_note(), tab$NextCheck, fixed = TRUE))
+  if (length(i)) tab$NextCheck[i] <- paste(tab$NextCheck[i], .mfrm_sandwich_note())
+  tab
+}
+
 .mfrm_contrast_context <- function(intervals) {
   check <- rep("", nrow(intervals))
   add <- function(where, text) {
@@ -120,6 +131,7 @@
     add(intervals$SharedPersons > 0 & intervals$SharedResponses == 0,
         "The shared persons have no shared performances. Check the task assignments.")
   }
+  add(.mfrm_sandwich_provided(intervals), .mfrm_sandwich_note())
   check
 }
 

@@ -1,6 +1,7 @@
 .tidymfrm_cut_decisions <- function(fit, cuts, readiness = summary(fit)$readiness) {
   if (!is.numeric(cuts) || any(!is.finite(cuts)))
     stop("`cut_scores` must contain finite numeric scores.", call. = FALSE)
+  .mfrm_require_step_prediction(fit)
   pt <- fit$person
   enc <- fit$encoding
   sc <- fit$step_cumulative

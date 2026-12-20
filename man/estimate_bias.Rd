@@ -33,6 +33,9 @@ For each facet pair, \code{table$pValue} tests one local cell and
 The pairwise contrasts form a separate adjustment family.
 In the local tables, \code{NTested} counts the available unadjusted p-values
 within that table and facet pair. It is zero when all tests are withheld.
+The summary counts tests before selecting the rows shown by \code{top_n}.
+With few ratings per cell, a nonsignificant result can be compatible with
+substantial bias. Inspect the active row counts and interval widths.
 \code{Lower95} and \code{Upper95} give individual, unadjusted 95\% t intervals
 for \code{BiasSize} or \code{Contrast} using the reported \code{df}.
 They condition on the calibration and person estimates. They can exclude

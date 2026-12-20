@@ -47,6 +47,8 @@ A list of class \code{mfrm_metric_conversion} with \code{metric},
 family divided by \eqn{D}, if any), tibbles \code{person}, \code{facets},
 \code{steps} and \code{slopes}, the rescaled \code{population} list,
 \code{step_cumulative} and \code{notes}.
+For fits using \code{step_formula}, the person table retains
+\code{StepCalibrationStatus} and the individual \code{WLEStatus} values.
 For a model with joint facet interactions, \code{interactions} gives each
 cell's estimate and standard errors on the converted location scale.
 Add \code{Sign * Estimate} to the signed facet effects for that cell.

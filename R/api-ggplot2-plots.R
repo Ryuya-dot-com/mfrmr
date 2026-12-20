@@ -1574,7 +1574,7 @@ plot.mfrm_bias <- function(x,
     .mfrm_gg_theme(base_size = base_size)
   )
   attr(p, "mfrm_notes") <- unique(c(tb$Direction, if (pairwise) x$test_label %||% x$df_method,
-                                     x$sign_note, reasons))
+                                     x$sign_note, reasons, .mfrm_bias_screen_note(x)))
   .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }
 

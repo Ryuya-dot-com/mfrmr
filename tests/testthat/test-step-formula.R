@@ -134,6 +134,7 @@ test_that("two slope families separate cell locations from step deviations", {
     cal <- .mfrm_step_calibration(e, fit)
     tab <- .mfrm_step_thresholds(cal)$table
     expect_equal(tab$Estimate[15:16], b + fit$step_est[8L, ])
+    expect_equal(tab$Discrimination[15:16], rep(slope, 2L))
     ties <- .mfrm_predict_step_calibration(cal, e$step_design$cells[tab$Group, ], tab$Estimate)
     ix <- seq_len(nrow(tab))
     expect_equal(ties$probs[cbind(ix, tab$From + 1L)],
@@ -390,6 +391,34 @@ test_that("both step covariance matrices transform the full free covariance", {
   }
 })
 
+test_that("adaptive quadrature resolves a steep transition without oscillating", {
+  d <- expand.grid(Person = 1:3, Rater = paste0("R", 1:3), Criterion = paste0("C", 1:3))
+  d$Score <- (rep(c(2, 2, 2, 2, 1, 1, 0, 1, 1), each = 3) + d$Person - 1L) %% 3L
+  e <- .mfrm_encode_step_gmfrm(d, "Person", c("Rater", "Criterion"), "Score",
+                               ~ Rater + Criterion, 0L, 2L, "Rater")
+  # Hold rounded fixed-grid estimates constant to isolate the mode search.
+  start <- c(.063, -.350, -.633, -1.594, .517, -1.388, .232, -.262, .611,
+             -.764, -.787, .017, 1.921, -.459, -.828)
+  fit <- mfrm_cpp_fast_fit_spec(e, list(method_code = 2L, quad_points = 255L,
+                                       adaptive_quad = TRUE, warm_init = start, maxit = 0L))
+  expect_true(is.finite(fit$loglik))
+  # Direct integration on a uniform grid for the first response pattern.
+  theta <- seq(-9, 9, by = .005)
+  density <- dnorm(theta)
+  for (i in which(d$Person == 1L)) {
+    r <- as.integer(d$Rater[i])
+    j <- as.integer(d$Criterion[i])
+    b <- fit$facet_est[[1L]][r] + fit$facet_est[[2L]][j]
+    a <- fit$slope_est[[1L]][r] * fit$slope_est[[2L]][j]
+    delta <- a * (theta - b)
+    mass <- cbind(1, exp(delta - a * fit$step_est[3L * (r - 1L) + j, 1L]), exp(2 * delta))
+    density <- density * mass[, d$Score[i] + 1L] / rowSums(mass)
+  }
+  m <- weighted.mean(theta, density)
+  expect_equal(fit$person_eap[1L], m, tolerance = 1e-6)
+  expect_equal(fit$person_psd[1L], sqrt(weighted.mean((theta - m)^2, density)), tolerance = 1e-6)
+})
+
 test_that("fit_mfrm keeps step and location formulas distinct", {
   d <- load_mfrmr_data("example_operational")
   facets <- c("Rater", "Criterion")
@@ -408,11 +437,48 @@ test_that("fit_mfrm keeps step and location formulas distinct", {
   expect_error(fit_mfrm(d, "Person", facets, "Score", step_formula = f), "PCM or GMFRM")
   held <- suppressWarnings(fit(spec = list(step_formula = ~ Rater:Criterion),
                                control = list(mml_integration = "fixed")))
-  tab <- mfrm_step_thresholds(held, data.frame(Rater = "R06", Criterion = "Language"))$table
+  out <- mfrm_step_thresholds(held, data.frame(Rater = "R06", Criterion = "Language"))
+  tab <- out$table
+  gaps <- out$unused_categories
+  missing <- subset(gaps, Scope == "pair" & LevelA == "R06" & LevelB == "Language")
+  expect_identical(missing$Category, 3L)
+  expect_true(missing$Interior)
+  expect_equal(missing$Ratings, sum(d$Rater == "R06" & d$Criterion == "Language"))
+  expect_identical(gaps, mfrm_step_thresholds(held)$unused_categories)
+  expect_match(summary(held)$inference_scope, "observed pairs")
+  legacy <- held
+  legacy$step_calibration$support <- NULL
+  expect_null(mfrm_step_thresholds(legacy)$unused_categories)
   expect_identical(tab$StepUnidentified, c(FALSE, TRUE, TRUE))
+  expect_true(all(is.na(tab$Discrimination) & is.na(tab$IntervalWidth)))
   expect_true(all(is.na(tab$Estimate) & tab$Status == "calibration_not_identified"))
+  printed <- capture.output(print(out))
+  expect_identical(out$converged, isTRUE(held$converged))
+  expect_true(any(grepl("available for 0/3 crossings", printed, fixed = TRUE)))
+  expect_true(any(grepl("3 calibration_not_identified", printed, fixed = TRUE)))
+  expect_false(any(grepl("Widest interval", printed, fixed = TRUE)))
   expect_error(predict(held), "calibration_not_identified")
   expect_error(predict(held, d), "calibration_not_identified")
+  for (type in c("response", "pearson", "standardized"))
+    expect_error(residuals(held, type), "calibration_not_identified")
+
+  # Solving the person equation does not establish a usable calibration.
+  expect_identical(unique(held$person$StepCalibrationStatus), "calibration_not_identified")
+  expect_true(any(held$person$WLEStatus == "converged" & is.finite(held$person$WLE)))
+  old <- held
+  old$person$StepCalibrationStatus <- NULL
+  expect_identical(as.data.frame(old, component = "person"), held$person)
+  metric <- convert_mfrm_metric(old, preserve = "slopes")
+  expect_identical(metric$person$StepCalibrationStatus, held$person$StepCalibrationStatus)
+  for (type in c("person", "persons")) {
+    expect_warning(raw <- coef(held, type), "calibration_not_identified")
+    expect_equal(unname(raw), held$person$Estimate)
+  }
+  bundle <- unserialize(serialize(mfrm_calibration_bundle(held, "review"), NULL))
+  for (w in list(predict(held, type = "wle"), predict(held, d, type = "wle"), predict(bundle, d))) {
+    expect_true(all(is.na(w$Estimate) & is.na(w$SE)))
+    expect_true(all(grepl("calibration_not_ready", w$Status)))
+  }
 
   # The default integration check must return the same audit as fixed MML.
   auto <- suppressWarnings(fit(step_formula = ~ Rater:Criterion))
@@ -422,6 +488,10 @@ test_that("fit_mfrm keeps step and location formulas distinct", {
   expect_false(auto$quadrature_check$stable)
   expect_identical(mfrm_step_thresholds(auto)$table, mfrm_step_thresholds(held)$table)
   expect_error(fitted(auto), "calibration_not_identified")
+  expect_error(resid(unserialize(serialize(auto, NULL))), "calibration_not_identified")
+  expect_error(predict(auto, type = "fair"), "calibration_not_identified")
+  expect_error(plot(auto, type = "residual_qq"), "calibration_not_identified")
+  expect_error(plot(auto, type = "cut_sensitivity", cut_grid = 2.5), "calibration_not_identified")
   batch <- .mfrm_refine_quadrature_batch(list(held, held))
   expect_identical(batch[[1L]]$quadrature_check, auto$quadrature_check)
   expect_false(batch[[2L]]$summary$InferenceReady)
@@ -448,11 +518,41 @@ test_that("the public step fits replay predictions, crossings and frozen scoring
                   slope_facet = if (gm) fac, spec = list(step_formula = f),
                   control = list(mml_integration = "fixed"))
     expect_true(a$readiness$ready)
+    expect_identical(unique(a$person$StepCalibrationStatus), "ready")
+    expect_equal(unname(coef(a, "persons")), a$person$Estimate)
+    p <- predict(a, type = "probs")
+    mu <- drop(p %*% 1:3)
+    variance <- drop(p %*% (1:3)^2) - mu^2
+    expect_equal(residuals(a), d$Score - mu, tolerance = 1e-10)
+    for (type in c("pearson", "standardized"))
+      expect_equal(residuals(a, type), (d$Score - mu) / sqrt(variance), tolerance = 1e-10)
+    review <- a
+    review$quadrature_check <- list(stable = FALSE)
+    expect_false(.mfrm_readiness(review)$ready)
+    if (gm && !pair) {
+      report <- mfrm_step_thresholds(review)
+      expect_true(report$converged)
+      expect_output(print(report), "quadrature_sensitivity_not_stable")
+      expect_output(print(report), "diagnostic until the fit passes review")
+      expect_match(summary(review)$inference_scope, "intervals are withheld")
+      expect_output(print(mfrm_step_thresholds(a, keys[FALSE, ])), "No crossings requested")
+      expect_output(print(mfrm_step_thresholds(a, keys[1, ])), "This pair was unobserved")
+      expect_output(print(mfrm_step_thresholds(a, keys[2, ])), "Persons = 150")
+      legacy <- a
+      legacy$step_calibration$support <- NULL
+      old <- mfrm_step_thresholds(legacy, keys[2, ])
+      expect_false(any(grepl("Persons =", capture.output(print(old)), fixed = TRUE)))
+    }
+    expect_equal(residuals(review), residuals(a))
     expect_identical(environment(a$step_formula), baseenv())
     expect_null(a$step_facet)
     expect_equal(nrow(a$steps), 16L)
     expect_equal(predict(a, type = "probs"), predict(a, d, type = "probs"), tolerance = 1e-10)
     expect_equal(unname(predict(a, type = "fair")), a$person$FairM)
+    if (!gm && !pair) {
+      p_cut <- plot(a, type = "cut_sensitivity", cut_grid = 2)
+      expect_equal(attr(p_cut, "cut_table")$PassCount, sum(a$person$FairM >= 2))
+    }
     b <- unserialize(serialize(mfrm_calibration_bundle(a, "test"), NULL))
     expect_null(b$parameters$encoding$step_design$group0)
     expect_identical(predict(b, d), predict(a, d, type = "wle"))
@@ -464,17 +564,36 @@ test_that("the public step fits replay predictions, crossings and frozen scoring
     actual <- predict(a, data.frame(Rater = got$LevelA, Criterion = got$LevelB), type = "probs")
     expect_equal(got$Probability, unname(actual[, "2"]), tolerance = 1e-10)
     out <- mfrm_step_thresholds(a, keys, se_type = "sandwich", covariance = TRUE)
+    expect_s3_class(out, "mfrm_step_thresholds")
+    printed <- capture.output(returned <- withVisible(print(out)))
+    expect_false(returned$visible)
+    expect_identical(returned$value, out)
+    expect_true(any(grepl(if (pair) "2/8 crossings" else "6/8 crossings", printed, fixed = TRUE)))
+    expect_true(any(grepl(paste("Widest interval at table row", which.max(out$table$IntervalWidth)),
+                          printed, fixed = TRUE)))
+    expect_true(any(grepl(if (pair) "uncalibrated_pair" else "additive_projection", printed, fixed = TRUE)))
+    expect_true(any(grepl("few independent persons", printed, fixed = TRUE)))
+    expect_match(out$interval_note, "few independent persons")
+    expect_identical(nrow(out$unused_categories), 0L)
     expect_equal(out$restrictions$difference, 3L)
     t <- out$table
     expect_equal(t$Persons[c(1, 3, 5, 7)], c(0L, 150L, 0L, NA_integer_))
+    expect_equal(t$IntervalWidth, t$Upper - t$Lower)
+    expect_identical(is.null(out$precision_note), !gm)
+    slope <- if (gm) with(a$slopes, Estimate[Facet == "Rater" & Level == "A"] *
+                            Estimate[Facet == "Criterion" & Level == "B"]) else 1
+    expect_equal(t$Discrimination[3L], slope)
+    expect_true(is.na(t$Discrimination[7L]))
     expect_equal(t$SE^2, diag(out$covariance), tolerance = 1e-10)
     expect_identical(t$Status[7L], "unknown_level")
     if (pair) {
       expect_identical(t$Status[1L], "uncalibrated_pair")
+      expect_true(is.na(t$Discrimination[1L]))
       expect_true(is.na(t$Estimate[1L]))
       expect_error(predict(a, keys[1:2, ]), "Uncalibrated facet pair")
     } else {
       expect_identical(t$Status[1L], "additive_projection")
+      expect_true(is.finite(t$Discrimination[1L]))
       expect_equal(t$Estimate[1L], t$Estimate[5L])
       expect_equal(t$Estimate[1L], t$Location[1L] + t$Common[1L] + t$DeviationA[1L] + t$DeviationB[1L])
       nd <- keys[1:3, ]

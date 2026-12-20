@@ -78,7 +78,8 @@ test_that("multivariate report names the covariance and the reason for unavailab
   expect_true(all(eff$Status[eff$Target == "Universe score"] == "non_psd_target_covariance"))
   expect_true(all(is.na(eff$EffectiveWeight[eff$Target == "Universe score"])))
   expect_equal(sum(eff$EffectiveWeight[eff$Target == "Absolute error"]), 1)
-  expect_match(render_mfrm_report(wf, "html"), "supplied G-Study data", fixed = TRUE)
+  html <- render_mfrm_report(wf, "html")
+  expect_match(html, "supplied G-Study data", fixed = TRUE)
 })
 
 test_that("the sparse Fiedler solver accepts symmetric Matrix input", {
