@@ -1,20 +1,13 @@
 # Security Policy
 
-## Supported versions
-
-| Version | Supported |
-| --- | --- |
-| 0.2.x | Yes |
-| 0.1.x | No (please upgrade to 0.2.x) |
-
 ## Reporting a vulnerability
 
-Please do **not** open public GitHub issues for potential security vulnerabilities.
+Report suspected vulnerabilities privately by email to the maintainer,
+Ryuya Komuro, at ryuya.komuro.c4@tohoku.ac.jp. Keep sensitive details out
+of public issues, pull requests and discussion threads.
 
-Report privately to:
-
-- Ryuya Komuro
-- ryuya.komuro.c4@tohoku.ac.jp
+Use a minimal synthetic example. Omit identifiable ratings, raw score
+files, saved calibrations, reports and unredacted logs.
 
 Please include:
 
@@ -24,3 +17,15 @@ Please include:
 - suggested mitigation (if available).
 
 We aim to acknowledge reports within 7 days and provide a remediation plan after triage.
+
+## Versions and distribution channels
+
+Please report suspected problems in any version. Include the output of
+`packageVersion("mfrmr")` and the installation source (CRAN, R-universe,
+GitHub or a local build). For a development build, include the commit
+if known. We assess which releases are affected during triage.
+
+The [GitHub releases](https://github.com/Ryuya-dot-com/mfrmr/releases)
+list published versions. The existing support policy covers 0.2.x and
+excludes 0.1.x. Contact the maintainer about the availability of fixes
+for a specific release.

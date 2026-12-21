@@ -53,11 +53,12 @@ jobs:
         if: ${{ !inputs.manual-only }}
         shell: bash
         run: |
-          # Match the tracked paths, modes and blob IDs from 27548cf1, independent
-          # of checkout line endings, branch names or a merge commit.
+          # The release and its website-only revision stage identical package files.
+          # Match complete source trees independently of checkout line endings.
           paths=(. ':(exclude).github' ':(exclude).gitignore')
           source_id=$(git ls-files --stage -z -- "${paths[@]}" | git hash-object --stdin)
-          if [[ "$source_id" != 21ff6bef601d47fcc01a55d4ea96203327ec0896 ]]; then
+          if [[ "$source_id" != 21ff6bef601d47fcc01a55d4ea96203327ec0896 &&
+                "$source_id" != 5f4205076751cf8e4f3457dfb1d03b9597b43030 ]]; then
             echo "Source changed since the 0.4.5 check. Building this revision."
             exit 0
           fi
