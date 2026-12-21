@@ -22,7 +22,8 @@ render_mfrm_report(
   contrast_facet = NULL,
   response_id = NULL,
   contrast_se_type = NULL,
-  tolerance = NULL
+  tolerance = NULL,
+  population_alternative = NULL
 )
 }
 \arguments{
@@ -45,6 +46,8 @@ to list (default \code{10L}).}
 \item{rater}{Optional rater ID. Produce a focused feedback report for this rater.}
 \item{tolerance}{Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.}
 \item{facet_contrasts}{Optional named list of signed contrasts for the assessment report.}
+\item{population_alternative}{Optional second MML fit for a population sensitivity
+comparison of \code{facet_contrasts}. See \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}.}
 \item{contrast_facet}{Facet for these contrasts. Defaults to the workflow rater facet.}
 \item{response_id}{Optional performance identifier for direct overlap in \code{\link{mfrm_contrasts}}.}
 \item{criterion_facet}{Optional non-rater facet identifying criteria for within-criterion residual/expected-score correlations and matched residual associations. These descriptive correlations do not by themselves diagnose central tendency or halo. The residual-correlation null baseline depends on the fitted model and rating design; neither zero nor a fixed negative correction is a calibrated cutoff.}

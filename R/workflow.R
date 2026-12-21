@@ -1128,13 +1128,17 @@ print.tidymfrm <- function(x, ...) {
 #' @export
 summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.95,
                              facet_contrasts = NULL, contrast_facet = object$spec$rater_facet,
-                             response_id = NULL, conf.level = 0.95, se_type = "model", tolerance = NULL) {
+                             response_id = NULL, conf.level = 0.95, se_type = "model", tolerance = NULL,
+                             population_alternative = NULL) {
   rlang::check_dots_empty()
   object <- .tidymfrm_refresh(object)
   if (!is.null(tolerance) && is.null(facet_contrasts)) stop("Supply facet_contrasts with tolerance.", call. = FALSE)
+  if (!is.null(population_alternative) && is.null(facet_contrasts))
+    stop("Supply facet_contrasts with population_alternative.", call. = FALSE)
   if (!is.null(facet_contrasts) && is.null(object$fit)) stop("Fit the measurement model before requesting contrasts.", call. = FALSE)
   fit_summary <- if (!is.null(object$fit)) summary(object$fit, facet_contrasts = facet_contrasts,
-    contrast_facet = contrast_facet, response_id = response_id, conf.level = conf.level, se_type = se_type, tolerance = tolerance)
+    contrast_facet = contrast_facet, response_id = response_id, conf.level = conf.level, se_type = se_type,
+    tolerance = tolerance, population_alternative = population_alternative)
   dg <- object$diagnostics
   dff <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)
   tables <- .mfrm_report_tables(object, reference_plan, fair_level)

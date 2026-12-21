@@ -54,7 +54,7 @@ fit_mfrm(
   \item{population_formula}{Optional one-sided latent-regression formula (e.g., \code{~ Group}) for person ability means under \code{method = "MML"}. With centered RSM/PCM facets the default estimates a common normal mean and variance, equivalent to \code{~ 1}. If a noncentered facet can absorb the common location, its location sets the mean to zero. Specify \code{~ 0} to estimate only the variance. With no formula, \code{spec = list(population_sd = 1)} reproduces the earlier fixed standard-normal fit. A positive \code{population_sd} without a formula fixes a zero-mean normal distribution. With a formula it holds the SD fixed while estimating the identifiable mean coefficients. For example, \code{population_formula = ~ 1, population_sd = 0.5} estimates a common mean at SD 0.5.}
   \item{person_data}{Optional \code{data.frame} of person-level covariates with one row per person ID when \code{population_formula} is supplied. Missing or non-finite values in referenced covariates are rejected before estimation with a list of affected person IDs.}
   \item{population_sd}{Optional positive scalar fixing the person ability standard deviation (in logits) under \code{method = "MML"}. With \code{population_formula = NULL}, \code{population_sd = 1} fixes a standard normal \eqn{N(0, 1)} distribution (matching \code{mfrmr} 0.3.2 and \code{TAM} defaults). With a \code{population_formula} (e.g., \code{population_formula = ~ 1, population_sd = 0.5}), the mean coefficients are estimated conditional on that SD.}
-  \item{facet_interactions}{Optional list of length-2 character vectors (e.g., \code{list(c("Rater", "Criterion"))}) estimating sum-to-zero 2-way interaction terms jointly with main effects.}
+  \item{facet_interactions}{Optional list of length-2 character vectors (e.g., \code{list(c("Rater", "Criterion"))}) estimating sum-to-zero 2-way interaction terms jointly with main effects. Both facets need at least two observed levels. Declare a pair once, in either order. Its colon-separated name must be distinct from existing facet names.}
   \item{step_constraints}{Optional \code{data.frame} with columns \code{Level}, \code{From}, \code{To}, and \code{Value} or \code{Group} fixing or tying step transitions across levels while preserving within-ladder sum-to-zero identification.}
   \item{category_support}{Optional \code{data.frame} with columns \code{Level}, \code{Min}, and \code{Max} declaring inclusive per-level category bounds on the original rubric scale for mixed binary/polytomous rubrics.}
   \item{category_policy}{Optional character string matching \code{\link{describe_mfrm_data}}: \code{"preserve"} (default when \code{NULL}) retains integer rubric spacing across unobserved intermediate scores. \code{"collapse"} is rejected in \code{fit_mfrm()} so empty rubric categories are never merged silently.}
@@ -192,9 +192,17 @@ A wholly absent anchor group is recorded. Partially observed anchor groups
 are rejected because the declared mean applies to the full member set.
 
 A deficit in the constrained facet-location design after
-projecting out centered person-location contrasts is also flagged: MML comparisons then
-rely on population assumptions when effective anchors do not resolve the
-deficit. This conditional location check is not a proof of global
+projecting out person locations is also flagged. MML allows one free
+location per person in this check, including with unequal panel sizes.
+The fit-wide check credits a common origin only if a free facet can
+shift without changing any level differences. For example, if one rater
+alone serves as teacher and always serves in that role, fixing the
+population mean can permit convergence while comparisons of that rater
+with peers still depend on the restriction.
+Use \code{\link{mfrm_contrasts}} for contrast-specific
+support and compare a plausible \code{population_alternative} on the
+same ratings. Even full rank can coexist with sensitivity to the assumed
+group means when few persons link the panels. This location check is not a proof of global
 identifiability for all nonlinear slope or threshold structures.
 
 The Generalized Many-Facet Rasch Model (GMFRM) is a unidimensional
@@ -293,6 +301,17 @@ some comparisons depend on population assumptions. For JML and CML,
 some effects cannot be separated under the fitted model. This check
 uses the fitted model's constraints and can differ from the pre-fit
 assignment check in \code{\link{check_mfrm_connectivity}}.
+For JML, inspect \code{boundary_audit} even when optimization converges.
+An interaction can separate the scores even if each facet has balanced
+marginal totals. The check includes fitted interactions and excludes
+unanchored extreme persons omitted from calibration. With unpenalized
+full-predictor GMFRM and no adjusted extreme scores, positive discrimination
+preserves the signs of the probability comparisons used to check directions
+in abilities, locations and steps. With free ability-only slopes or adjusted
+extreme scores the GMFRM check holds abilities fixed. Neither check rules
+out divergence involving changes in discrimination. A detected direction
+withholds interaction standard errors, Wald tests and confidence intervals.
+The estimates retained in this case are optimizer endpoints.
 For a connected graph with such a finding and a recognized active rater
 facet, \code{summary(fit)$rater_links} describes groups of raters linked
 by persons or by each other active facet separately.

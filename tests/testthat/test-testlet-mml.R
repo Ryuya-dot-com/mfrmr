@@ -740,9 +740,8 @@ test_that("high quadrature orders retain all positive weights and the same deriv
   raw <- lapply(orders, .testlet_gauss_hermite)
   cached <- lapply(orders, .testlet_rules())
   expect_length(cached$q2$nodes, 127L)
-  if (!is.null(cached$q2$support)) {
-    expect_identical(cached$q2$support$weights, raw$q2$weights[raw$q2$weights > 0])
-  }
+  expect_true(all(cached$q2$weights > 0))
+  expect_identical(cached$q2, raw$q2)
   ref <- .testlet_eval_objective(a, lay, x, raw)
   expect_equal(.testlet_eval_objective(a, lay, x, cached), ref, tolerance = 1e-10)
   opt <- .testlet_eval_objective(a, lay, x, cached, scores = FALSE)

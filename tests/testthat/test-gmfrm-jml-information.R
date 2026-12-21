@@ -1,3 +1,102 @@
+test_that("failed optimizations withhold interaction inference across extractors", {
+  d <- load_mfrmr_data("example_core")
+  pair <- c("Rater", "Criterion")
+  cols <- c("ModelSE", "SandwichSE", "z", "pValue")
+  for (method in c("JML", "MML", "CML")) {
+    fit <- suppressWarnings(fit_mfrm(d, "Person", pair, "Score", method = method,
+      facet_interactions = pair, control = list(maxit = 1L)))
+    expect_true("optimizer_not_converged" %in% fit$readiness$reason_codes)
+    expect_equal(nrow(fit$interactions), 16L)
+    expect_true(all(is.finite(fit$interactions$Estimate)))
+    expect_true(all(is.na(fit$interactions[cols])))
+    # A previously saved fit can still contain the old unguarded table.
+    fit$interactions[cols] <- 1
+    expect_true(all(is.na(summary(fit)$interactions[cols])))
+    expect_true(all(is.na(tidy(fit, component = "interactions")$std.error)))
+    metric <- convert_mfrm_metric(fit, preserve = "slopes")
+    expect_true(all(is.na(metric$interactions[cols])))
+  }
+})
+
+test_that("convergence alone does not qualify a disconnected interaction for testing", {
+  d <- load_mfrmr_data("example_core")
+  pair <- c("Rater", "Criterion")
+  keep <- (as.integer(factor(d$Person)) <= 24L) == (d$Rater %in% c("R01", "R02"))
+  f <- fit_mfrm(d[keep, ], "Person", pair, "Score", method = "MML",
+                facet_interactions = pair, warn_connectivity = FALSE)
+  expect_true(f$converged)
+  expect_true("population_assumption_linked" %in% f$readiness$reason_codes)
+  expect_equal(nrow(f$interactions), 16L)
+  expect_true(all(is.na(f$interactions$pValue)))
+})
+
+test_that("a failed quadrature check invalidates both inline tests", {
+  d <- load_mfrmr_data("example_core")
+  pair <- c("Rater", "Criterion")
+  f <- fit_mfrm(d, "Person", pair, "Score", method = "MML", facet_interactions = pair,
+                bias_facets = pair)
+  expect_true(f$readiness$ready)
+  expect_true(any(is.finite(f$interactions$pValue)))
+  expect_true(any(is.finite(f$local_bias$pValue)))
+  coarse <- f
+  coarse$xi[1] <- coarse$xi[1] + 1
+  checked <- .mfrm_eval_quad_step(coarse, f, 15L, 31L, FALSE)
+  expect_false(checked$summary$InferenceReady)
+  expect_true(all(is.na(checked$interactions$pValue)))
+  expect_true(all(is.na(checked$local_bias[c("BiasSE", "tStat", "pValue", "Lower95", "Upper95")])))
+  expect_true(all(grepl("quadrature_sensitivity_not_stable", checked$local_bias$InferenceReason)))
+})
+
+test_that("JMLE tests the interaction on the ratings used for calibration", {
+  d <- expand.grid(Person = 1:6, Rater = c("A","B"), Criterion = c("C","D"))
+  # The diagonal cells always win, with balanced margins for both facets.
+  d$Score <- as.integer((d$Rater == "A") == (d$Criterion == "C"))
+  d$Score[d$Person == 5] <- 1L
+  d$Score[d$Person == 6] <- 0L
+  d$Unit <- "constant"
+  pair <- c("Rater","Criterion")
+  fit <- function(x, model, interaction = pair, slope = "Unit", ...) {
+    suppressWarnings(fit_mfrm(x, "Person", if (model == "GPCM") c(pair, "Unit") else pair,
+      "Score", model = model, method = "JMLE", step_facet = if (model != "RSM") "Criterion",
+      slope_facet = if (model == "GPCM") slope, facet_interactions = interaction, ...))
+  }
+  # The 16 active ratings have log likelihood -16 log(1 + exp(-t)).
+  # Increasing the zero-margin interaction t always improves it.
+  mixed <- d
+  mixed$Score[d$Person == 4] <- 1L - mixed$Score[d$Person == 4]
+  for (model in c("RSM","PCM","GPCM")) {
+    additive <- fit(d, model, NULL)
+    expect_true(additive$readiness$ready)
+    joint <- fit(d, model)
+    expect_identical(joint$boundary_audit$status, "no_finite_structural_mle")
+    expect_true("structural_likelihood_boundary" %in% summary(joint)$readiness$reason_codes)
+    expect_true(all(is.na(joint$interactions[c("ModelSE","SandwichSE","z","pValue")])))
+    expect_error(confint(joint, "interactions"), "structural_likelihood_boundary")
+    expect_error(vcov(joint), "no_finite_structural_mle")
+    refit <- suppressWarnings(estimate_bias(additive, interaction_facets = pair, method = "joint"))
+    expect_true(refit$joint_fit$boundary_audit$detected)
+    expect_true(all(is.na(refit$table$pValue)))
+    regular <- fit(mixed, model)
+    expect_true(regular$readiness$ready)
+    expect_equal(abs(regular$interactions$Estimate), rep(log(3), 4), tolerance = 1e-5)
+    expect_true(all(is.finite(regular$interactions$pValue)))
+  }
+  for (type in c("full_predictor", "ability_only"))
+    expect_true(fit(d, "GPCM", slope = "Rater", slope_type = type)$boundary_audit$detected)
+  expect_false(fit(d, "GPCM", xtreme = .3)$boundary_audit$detected)
+  # Earlier saved fits used every row and could report a finite Wald test.
+  joint$boundary_audit <- list(detected = FALSE, status = "not_detected_sufficient_test", audit_version = 2L)
+  joint$readiness <- list(ready = TRUE, status = "ready")
+  joint$interactions$ModelSE <- joint$interactions$pValue <- 1
+  old <- unserialize(serialize(joint, NULL))
+  expect_false(summary(old)$readiness$ready)
+  expect_true(all(is.na(summary(old)$interactions$pValue)))
+  expect_true(all(is.na(tidy(old, "interactions")$std.error)))
+  expect_error(confint(old, "interactions"), "structural_likelihood_boundary")
+  old$encoding$score0 <- NULL
+  expect_true("structural_boundary_not_checked" %in% summary(old)$readiness$reason_codes)
+})
+
 test_that("GMFRM JML structural intervals include the estimated person parameters", {
   # Both raters score every person. The cell counts make severity, category
   # steps and the discrimination ratio identifiable without random draws.

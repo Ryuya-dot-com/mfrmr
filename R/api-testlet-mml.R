@@ -12,14 +12,22 @@
   J <- matrix(0, n, n)
   J[cbind(seq_len(n - 1L), seq_len(n - 1L) + 1L)] <- off
   J[cbind(seq_len(n - 1L) + 1L, seq_len(n - 1L))] <- off
-  eg <- eigen(J, symmetric = TRUE)
-  ord <- order(eg$values)
-  w <- eg$vectors[1L, ord]^2
-  list(nodes = as.double(eg$values[ord]), weights = as.double(w / sum(w)))
+  roots <- eigen(J, symmetric = TRUE, only.values = TRUE)$values
+  x <- (rev(roots) - roots) / 2
+  # Tiny first eigenvector components can round to zero. At each root of
+  # the orthonormal Hermite polynomial h_n the weight is 1/(n h_{n-1}^2).
+  previous <- 1
+  current <- x
+  for (k in seq_len(n - 2L)) {
+    next_h <- (x * current - off[k] * previous) / off[k + 1L]
+    previous <- current
+    current <- next_h
+  }
+  w <- 1 / (n * current^2)
+  list(nodes = x, weights = w / sum(w))
 }
 
 # Share rules within a fit or batch, never data or parameter evaluations.
-# The order controls refinement even when eigen() yields exact zero weights.
 .testlet_rules <- function() {
   cache <- new.env(parent = emptyenv())
   function(n) {
@@ -28,8 +36,6 @@
     q <- cache[[key]]
     if (is.null(q)) {
       q <- .testlet_gauss_hermite(n)
-      keep <- q$weights > 0
-      if (!all(keep)) q$support <- list(nodes = q$nodes[keep], weights = q$weights[keep])
       cache[[key]] <- q
     }
     q
@@ -505,9 +511,9 @@
   v2 <- if (prep$has_t2) max(0.0, par[lay$idx_v2]) else 0.0
   vth <- max(0.0, par[lay$idx_vth])
 
-  q0 <- rules$q0$support %||% rules$q0
-  q1 <- rules$q1$support %||% rules$q1
-  q2 <- rules$q2$support %||% rules$q2
+  q0 <- rules$q0
+  q1 <- rules$q1
+  q2 <- rules$q2
   raw <- mfrm_cpp_hier_testlet_eval(
     prep$design_X, prep$design_offset, prep$design_step_group, step_mat,
     beta, mu, vth, v1, v2, prep$has_t2,
@@ -2229,8 +2235,7 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
   gh <- .testlet_rules()
   rule <- function(n) {
     if (n == 0L) return(list(nodes = 0, weights = 1))
-    q <- gh(n)
-    q$support %||% q
+    gh(n)
   }
   # Independently check the outer rule by midpoint integration in standard
   # normal coordinates. Halve spacing and expand both tails on refinement.

@@ -512,7 +512,18 @@ test_that("free MML population means are checked jointly with constrained facet 
   expect_error(fit_mfrm(d, "Person", facets, "Score"), "location design is rank-deficient")
   expect_warning(fit <- fit_mfrm(d, "Person", facets, "Score", method = "MML", population_sd = 1),
                  class = "mfrm_fixed_population_warning")
-  expect_true(summary(fit)$readiness$ready)
+  # Changing the Teacher effect and R04 in tandem can shift the origin
+  # only by changing the R04 contrasts. Fixing the mean hides this alias.
+  expect_true(fit$converged)
+  expect_identical(summary(fit)$readiness$reason_codes, "population_assumption_linked")
+  expect_warning(vcov(fit, facet = "Rater"), class = "mfrm_population_link_warning")
+  expect_error(confint(fit), "population_assumption_linked")
+  w <- list(A = c(R02 = 1, R01 = -1), B = c(R04 = 1, R03 = -1))
+  tab <- summary(mfrm_contrasts(fit, w, "Rater"))
+  expect_identical(tab$WithinPersonSupport, c(TRUE, FALSE))
+  expect_identical(tab$Status, c("provided", "inference_not_ready/population_assumption_linked"))
+  fit$conditional_location_rank$rank <- fit$conditional_location_rank$columns
+  expect_false(summary(fit)$readiness$ready)
   for (model in c("RSM", "PCM")) {
     expect_error(fit_mfrm(d, "Person", facets, "Score", model = model, step_facet = "Criterion",
                           population_formula = ~ 1, warn_connectivity = FALSE),

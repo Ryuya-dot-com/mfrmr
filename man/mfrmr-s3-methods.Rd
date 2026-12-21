@@ -154,6 +154,13 @@ Inspect \code{mfrm_step_thresholds(fit)} for the affected transitions.
 when returning diagnostic estimates from such a fit. To check whether
 WLE scores can be used, inspect \code{predict(fit, type = "wle")$Status}.
 
+For MML, \code{coef()} and \code{vcov()} warn when extracting facet
+coordinates or covariance from a calibration flagged for population links.
+These values remain available for diagnostics. Use \code{\link{mfrm_contrasts}}
+to check a particular difference. With \code{facet_contrasts}, the fit
+and workflow summaries accept a second RSM or PCM MML fit as
+\code{population_alternative} for a sensitivity comparison.
+
 For ordinary RSM/PCM JML, \code{summary(fit, facet_contrasts = w, contrast_facet = "Rater")}
 includes \code{\link{mfrm_contrasts}} output in \code{contrasts}. Pass \code{response_id},
 \code{conf.level} or \code{se_type} to qualify the comparison.
@@ -178,6 +185,13 @@ an inaccurate likelihood at steep category transitions. Inspect
 \code{fit$quadrature_check} and resolve the instability before comparing
 models. A manually selected fixed or adaptive order has no automatic
 stability check.
+
+Interaction tables retain estimates for inspection when inference is
+withheld. Wald statistics and p-values are then missing. Standard errors
+are also missing except for the weak-scale review described below.
+After a failed automatic quadrature check, the inline local bias table
+also withholds tests and limits. For previously saved fits, use
+\code{summary(fit)} to recheck the interaction table.
 
 The likelihood observation count for MML is the number of persons. \code{nobs(fit)} gives the number of retained rating rows. \code{BIC(fit)} and \code{BIC(logLik(fit))} use the same likelihood count. Multi-fit \code{AIC()} and \code{BIC()} apply the IC eligibility rules of \code{compare_mfrm()}. Comparable fits produce one row per input. An ineligible comparison raises an error with the reason. Nonfinite ordinary JML person scores at a rubric endpoint have no interval and are identified by the row-specific reason \code{extreme_person_score}.
 

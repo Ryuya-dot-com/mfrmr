@@ -857,14 +857,14 @@
     }
     for (pr in int_pairs) {
       pr <- as.character(pr)
-      if (length(pr) != 2L || pr[1L] == pr[2L] || any(!pr %in% base_facets)) {
+      if (length(pr) != 2L || anyDuplicated(pr) || any(!pr %in% base_facets)) {
         stop("Each entry in `facet_interactions` must name two distinct facets in `facets`.", call. = FALSE)
       }
       fa <- match(pr[1L], base_facets)
       fb <- match(pr[2L], base_facets)
       La <- facet_n_levels[fa]
       Lb <- facet_n_levels[fb]
-      if (La < 2L || Lb < 2L) next
+      int_name <- .mfrm_interaction_name(pr, c(La, Lb), all_facets, interaction_meta)
       sum_zero_basis <- function(L) {
         B <- rbind(diag(1.0, L - 1L), rep(-1.0, L - 1L))
         B
@@ -876,7 +876,6 @@
       storage.mode(B_ab) <- "double"
       cell_levels <- as.vector(t(outer(facet_levels[[fa]], facet_levels[[fb]], paste, sep = ":")))
       cell_idx0 <- facet_mat0[, fa] * Lb + facet_mat0[, fb]
-      int_name <- paste0(pr[1L], ":", pr[2L])
 
       all_facets <- c(all_facets, int_name)
       facet_levels[[int_name]] <- cell_levels
@@ -1793,6 +1792,7 @@
         .mfrm_conditional_location_rank(out)
     }
     out$readiness <- .mfrm_readiness(out)
+    if (NROW(out$interactions)) out$interactions <- .mfrm_checked_interactions(out, out$readiness)
     if (!is.null(enc$step_design)) {
         out$step_formula <- enc$step_formula
         out$step_calibration <- .mfrm_step_calibration(enc, raw, keep_covariance = FALSE, fit = out)
@@ -3221,6 +3221,16 @@ nobs.mfrm_fit <- function(object, ...) {
     object$n_obs
 }
 
+.mfrm_warn_population_link <- function(object) {
+    if (!identical(object$method, "MML")) return(invisible(NULL))
+    loc <- .mfrm_current_location_rank(object)
+    if (loc$rank < loc$columns)
+        warning(warningCondition(
+            paste("Some MML locations rely on population assumptions.",
+                  "Use mfrm_contrasts() to check support before interpreting facet differences."),
+            class = "mfrm_population_link_warning", call = NULL))
+}
+
 #' @export
 coef.mfrm_fit <- function(object, type = c("all", "facets", "locations", "steps", "slopes", "person", "persons",
     "explanatory", "interactions", "population", "free"), ...) {
@@ -3229,6 +3239,8 @@ coef.mfrm_fit <- function(object, type = c("all", "facets", "locations", "steps"
     type <- match.arg(type)
     if (identical(type, "locations"))
         type <- "facets"
+    if (type %in% c("all", "facets", "free", "explanatory", "interactions"))
+        .mfrm_warn_population_link(object)
     if (identical(type, "persons"))
         type <- "person"
     if (identical(type, "free"))
@@ -3291,11 +3303,16 @@ vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "sl
         if (!identical(audit$status, "finite_identified"))
             stop("Full JML covariance unavailable (", audit$status,
                  "). Use mfrm_contrasts() to assess a specified facet contrast.", call. = FALSE)
+    } else if (identical(object$method, "JML") && identical(object$model, "GPCM")) {
+        audit <- .mfrm_current_boundary(object)
+        if (isTRUE(audit$detected) || audit$status %in% c("solver_unavailable", "information_unavailable"))
+            stop("GMFRM JML covariance unavailable (", audit$status, ").", call. = FALSE)
     }
     if (!is.null(facet) && missing(component))
         component <- "facets"
     component <- match.arg(component)
     se_type <- match.arg(se_type)
+    if (component %in% c("design", "facets", "explanatory")) .mfrm_warn_population_link(object)
     use_sw <- identical(se_type, "sandwich") && identical(object$method, "MML")
     if (identical(component, "design")) {
         return(if (use_sw) object$xi_covariance_sandwich else object$xi_covariance_model)
@@ -3926,11 +3943,12 @@ print.mfrm_fit <- function(x, ...) {
 
 #' @export
 summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet = "Rater",
-                             response_id = NULL, conf.level = 0.95, se_type = "model", tolerance = NULL) {
+                             response_id = NULL, conf.level = 0.95, se_type = "model", tolerance = NULL,
+                             population_alternative = NULL) {
     rlang::check_dots_empty()
     .mfrm_validate_fit(object)
     object <- .mfrm_refresh_steps(object)
-    if (.mfrm_ordinary_jml(object)) object$boundary_audit <- .mfrm_current_boundary(object)
+    if (identical(object$method, "JML")) object$boundary_audit <- .mfrm_current_boundary(object)
     readiness <- .mfrm_readiness(object)
     overview <- .mfrm_fit_overview(object)
     overview$BIC_N <- if (identical(object$method, "MML")) object$n_person else object$n_obs
@@ -3943,7 +3961,7 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
         connectivity = object$connectivity, population = object$population, facets = object$facets,
         anchor_application = object$encoding$anchor_application,
         steps = object$steps,
-        slopes = object$slopes, explanatory = object$explanatory, interactions = object$interactions,
+        slopes = object$slopes, explanatory = object$explanatory, interactions = .mfrm_checked_interactions(object, readiness),
         person_summary = data.frame(MeanAbility = mean(object$person$Estimate[is.finite(object$person$Estimate)]),
             SDAbility = stats::sd(object$person$Estimate[is.finite(object$person$Estimate)]), MeanModelSE = mean(object$person$ModelSE,
                 na.rm = TRUE), MeanRealSE = mean(object$person$RealSE, na.rm = TRUE), MeanInfit = mean(object$person$InfitMnSq,
@@ -3961,9 +3979,12 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     }
     if (!is.null(object$error)) out$error <- object$error
     if (!is.null(tolerance) && is.null(facet_contrasts)) stop("Supply facet_contrasts with tolerance.", call. = FALSE)
+    if (!is.null(population_alternative) && is.null(facet_contrasts))
+        stop("Supply facet_contrasts with population_alternative.", call. = FALSE)
     if (!is.null(facet_contrasts))
         out$contrasts <- mfrm_contrasts(object, facet_contrasts, contrast_facet, level = conf.level,
-                                        se_type = se_type, response_id = response_id, tolerance = tolerance)
+                                        se_type = se_type, response_id = response_id, tolerance = tolerance,
+                                        population_alternative = population_alternative)
     class(out) <- c("summary.mfrm_fit", "list")
     out
 }

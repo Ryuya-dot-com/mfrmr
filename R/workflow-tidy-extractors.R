@@ -200,7 +200,7 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
             inference_status = status, inference_reason = reason))
     }
     if (component == "interactions") {
-        it <- x$interactions
+        it <- .mfrm_checked_interactions(x, readiness)
         if (is.null(it) || nrow(it) == 0L) return(tibble::tibble())
         return(tibble::tibble(interaction = it$Interaction, level_a = it$LevelA, level_b = it$LevelB,
             term = interval$Level, estimate = it$Estimate,

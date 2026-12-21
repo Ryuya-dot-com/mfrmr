@@ -153,20 +153,20 @@
       stop("Joint bias refits require the original, unshrunk calibration.", call. = FALSE)
     m_base <- fit
     enc_int <- .mfrm_add_interaction(enc, pair_nms)
-    ctrl <- fit$control
-    ctrl$compute_diagnostics <- TRUE
-    raw <- mfrm_cpp_fast_fit_spec(enc_int, ctrl)
-    m_int <- .mfrm_format_result(enc_int, raw, fit$method, fit$score_method,
-                                     ctrl$xtreme, ctrl, NA_real_)
-    comparison <- .mfrm_compare_fits(list(m_base, m_int), c("Additive", "Joint"), nested = TRUE)
+    fit$control$compute_diagnostics <- TRUE
+    m_int <- .mfrm_refit_encoded(fit, enc_int)
+    source_label <- if (length(enc$interaction_meta)) "Source" else "Additive"
+    comparison <- .mfrm_compare_fits(list(m_base, m_int), c(source_label, "Joint"), nested = TRUE)
     readiness <- .mfrm_readiness(m_int)
     if (!.mfrm_readiness(m_base)$ready) {
       readiness$ready <- FALSE
       readiness$status <- "review_required"
       readiness$reason_codes <- unique(c(readiness$reason_codes, "source_calibration_not_ready"))
     }
-    tb <- .mfrm_screen_table(m_int$interactions, readiness,
-                                  c("ModelSE", "SandwichSE", "z", "pValue"))
+    tb <- m_int$interactions
+    tb <- tb[tb$FacetA == pair_nms[1L] & tb$FacetB == pair_nms[2L], , drop = FALSE]
+    rownames(tb) <- NULL
+    tb <- .mfrm_screen_table(tb, readiness, c("ModelSE", "SandwichSE", "z", "pValue"))
     tb$TargetSign <- enc$facet_signs[match(tb$FacetA, enc$facets)]
     tb$PositiveDirection <- .mfrm_bias_direction(tb$TargetSign)
     tb$pAdj <- stats::p.adjust(tb$pValue, method = p_adjust)

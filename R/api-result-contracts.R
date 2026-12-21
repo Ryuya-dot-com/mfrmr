@@ -112,7 +112,9 @@
                  collapse = " "))
   }
   if (identical(fit$method, "MML")) {
-    return(paste(c("Model SE assumes conditionally independent ratings.",
+    return(paste(c("MML facet differences and intervals depend on the assumed ability population.",
+                   "When assignments differ across groups, compare plausible group means on the same ratings.",
+                   "Model SE assumes conditionally independent ratings.",
                    "For dependence within persons, compare sandwich SEs for calibration parameters.",
                    .mfrm_sandwich_note(), .mfrm_step_use_note(fit$step_calibration, readiness)), collapse = " "))
   }
@@ -290,6 +292,21 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
          ". Inspect mfrm_step_thresholds().", call. = FALSE)
 }
 
+.mfrm_refresh_quadrature_inference <- function(fit) {
+  # The final precision check can invalidate tables built by the optimizer.
+  fit$readiness <- .mfrm_readiness(fit)
+  fit$summary$InferenceReady <- fit$readiness$ready
+  fit$summary$InferenceStatus <- fit$readiness$status
+  if (!fit$readiness$ready) {
+    if (NROW(fit$interactions))
+      fit$interactions <- .mfrm_checked_interactions(fit, fit$readiness)
+    if (NROW(fit$local_bias))
+      fit$local_bias <- .mfrm_local_results(fit$local_bias, fit$readiness,
+        "BiasEstimate", "BiasSE", c("BiasSE", "tStat", "pValue"))
+  }
+  fit
+}
+
 .mfrm_eval_quad_step <- function(fit, fine, q, next_q, adaptive_flag) {
   coarse_cov <- fit$xi_covariance_model
   fine_cov <- fine$xi_covariance_model
@@ -355,10 +372,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
     stable = stable,
     status = if (stable) "stable_at_checked_orders" else "quadrature_review_required"
   )
-  fine$readiness <- .mfrm_readiness(fine)
-  fine$summary$InferenceReady <- fine$readiness$ready
-  fine$summary$InferenceStatus <- fine$readiness$status
-  fine
+  .mfrm_refresh_quadrature_inference(fine)
 }
 
 .mfrm_run_quad_sequence <- function(fit, adaptive, limit, initial = fit$control$quad_points) {
@@ -379,10 +393,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
       orders = initial, selected_order = initial, quadrature_mode = "fixed",
       stable = FALSE, status = "initial_fit_not_converged", history = list()
     )
-    cur$readiness <- .mfrm_readiness(cur)
-    cur$summary$InferenceReady <- cur$readiness$ready
-    cur$summary$InferenceStatus <- cur$readiness$status
-    return(cur)
+    return(.mfrm_refresh_quadrature_inference(cur))
   }
   history <- list()
   while (2 * as.double(cur$control$quad_points) + 1 <= limit) {
@@ -423,10 +434,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
       stable = FALSE, history = list(),
       status = if (isTRUE(fit$converged)) "step_calibration_unavailable" else "initial_fit_not_converged"
     )
-    fit$readiness <- .mfrm_readiness(fit)
-    fit$summary$InferenceReady <- fit$readiness$ready
-    fit$summary$InferenceStatus <- fit$readiness$status
-    return(fit)
+    return(.mfrm_refresh_quadrature_inference(fit))
   }
   if (isTRUE(fit$control$adaptive_quad)) {
     out <- .mfrm_run_quad_sequence(fit, adaptive = TRUE, limit = limit)
@@ -503,10 +511,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
         orders = initials[i], selected_order = initials[i], quadrature_mode = "fixed",
         stable = FALSE, status = "initial_fit_not_converged", history = list()
       )
-      cur$readiness <- .mfrm_readiness(cur)
-      cur$summary$InferenceReady <- cur$readiness$ready
-      cur$summary$InferenceStatus <- cur$readiness$status
-      cur_list[[i]] <- cur
+      cur_list[[i]] <- .mfrm_refresh_quadrature_inference(cur)
       early_stop[i] <- TRUE
     }
   }

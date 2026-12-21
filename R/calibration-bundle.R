@@ -37,7 +37,7 @@
   enc <- fit$encoding
   lay <- fit$xi_layout
   exact <- .mfrm_ordinary_jml(fit)
-  audit <- if (exact) .mfrm_current_boundary(fit) else fit$boundary_audit
+  audit <- if (identical(fit$method, "JML")) .mfrm_current_boundary(fit) else fit$boundary_audit
   step_audit <- .mfrm_step_support_audit(fit)
   ready <- .mfrm_readiness(fit)
   non_blocking <- c("nonunit_observation_weights_inference_unvalidated",

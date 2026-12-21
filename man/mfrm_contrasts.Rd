@@ -18,11 +18,12 @@ mfrm_contrasts(
   se_type = c("model", "sandwich"),
   response_id = NULL,
   tolerance = NULL,
-  leave_one_out = c("none", "shared", "person", "response")
+  leave_one_out = c("none", "shared", "person", "response"),
+  population_alternative = NULL
 )
 
 \method{summary}{mfrm_contrasts}(object, ..., tolerance = NULL,
-  type = c("estimates", "influence"))
+  type = c("estimates", "influence", "population"))
 \method{print}{mfrm_contrasts}(x, ..., row.names = FALSE, details = FALSE)
 \method{coef}{mfrm_contrasts}(object, ...)
 \method{vcov}{mfrm_contrasts}(object, ...)
@@ -33,7 +34,13 @@ mfrm_contrasts(
 sides of each contrast, "person" for all retained persons, or "response"
 for each person and response_id combination. All ratings of the selected
 unit are removed together, including ratings by other raters.}
-\item{type}{Return baseline estimates or the stored influence table.}
+\item{population_alternative}{Optional second RSM or PCM MML fit of the
+same ratings with different population mean terms or SD assumptions.
+Keep the measurement model, category support, anchors, facet constraints
+and integration settings the same. Both fits use the same contrast weights.}
+
+\item{type}{Return estimates, deletion influence, or the stored population
+comparison (\code{"population"}).}
 \item{row.names}{Whether to print table row names.}
 
 \item{details}{Print the direction, status codes for flagged rows and
@@ -97,6 +104,36 @@ Use \code{summary()} for the complete contrast table, \code{coef()} for named
 estimates and \code{vcov()} for their joint covariance. \code{confint()} returns
 two-sided Wald limits at the stored confidence level or a supplied level.
 Withheld and flagged intervals carry named \code{reason_code} values.
+}
+
+\subsection{MML population assumptions}{
+In a \code{fit_mfrm()} MML calibration, the estimated differences and intervals
+depend on the specified ability distribution. With little overlap, a
+difference in group ability can look like a difference in rater severity.
+\code{ComparedPersons} counts distinct persons on either side. \code{SharedPersons}
+counts those on both sides. The latter can be zero for an indirect link.
+
+\code{WithinPersonSupport} checks whether the location contrast is unchanged
+under all changes to the fitted facet locations that can be absorbed by
+unrestricted person locations. It uses the fitted constraints, holds
+slopes and steps fixed, and is missing for a fixed contrast. A positive
+check neither measures precision nor establishes robustness to population
+assumptions. A negative check withholds the contrast. If the sole
+readiness flag is \code{population_assumption_linked}, a supported contrast
+may use the full MML covariance in unpenalized additive RSM and PCM fits
+with ordinary step and facet parameterizations. The calibration as a whole
+stays under review. No other readiness failure is waived.
+
+Supply \code{population_alternative} to examine a plausible alternative
+assumption. Read \code{summary(x, type = "population")} for both pointwise
+intervals and statuses. \code{Change} is alternative minus original, in logits.
+\code{SignReversed} flags strictly opposite signs. Both are missing unless
+both intervals are provided. The comparison is descriptive and supplies
+no interval for the change. Tolerance and deletion decisions still refer
+to the original fit. The two population specifications are in \code{x$design}.
+The same argument works with \code{facet_contrasts} in fit and workflow
+summaries and in \code{\link[=render_mfrm_report]{render_mfrm_report()}}. Recreate older saved contrast
+tables from the calibration to apply the within-person support check.
 }
 
 \subsection{Leave-one-out influence checks}{
@@ -246,4 +283,14 @@ split_cmp <- mfrm_contrasts(
   tolerance = 0.30
 )
 print(split_cmp)
+
+# 4. Two shared persons connect raters assigned primarily to different groups
+panel <- subset(ratings, (Group == "A") == (Rater \%in\% c("R01", "R02")) |
+                  Person \%in\% c("P001", "P002"))
+common <- fit_mfrm(panel, "Person", c("Rater", "Criterion"), "Score", method = "MML")
+grouped <- fit_mfrm(panel, "Person", c("Rater", "Criterion"), "Score", method = "MML",
+                    population_formula = ~ Group, person_data = unique(panel[c("Person", "Group")]))
+gap <- list(PanelGap = c(R01 = -.5, R02 = -.5, R03 = .5, R04 = .5))
+comparison <- mfrm_contrasts(common, gap, "Rater", population_alternative = grouped)
+summary(comparison, type = "population")
 }

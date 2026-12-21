@@ -6,6 +6,136 @@ display_fit <- function(method = "CML", anchors = NULL) {
     method = method, rating_min = 1, rating_max = 5, anchors = anchors))
 }
 
+panel_ratings <- function(split = 24, bridges = 0) {
+  d <- load_mfrmr_data("example_core")
+  id <- as.integer(factor(d$Person))
+  d[(id <= split) == (d$Rater %in% c("R01", "R02")) | id <= bridges, ]
+}
+panel_weights <- list(Gap = c(R01 = -.5, R02 = -.5, R03 = .5, R04 = .5),
+                      A21 = c(R01 = -1, R02 = 1), B21 = c(R03 = -1, R04 = 1),
+                      Both = c(R01 = -1, R02 = 1, R03 = -1, R04 = 1))
+panel_mml <- function(d, ...) fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+                                      method = "MML", warn_connectivity = FALSE, ...)
+
+test_that("MML separates population-only and within-panel comparisons even at unequal sizes", {
+  for (n in c(12, 24, 36)) {
+    d <- panel_ratings(n)
+    fit <- panel_mml(d)
+    expect_identical(fit$readiness$reason_codes, "population_assumption_linked")
+    expect_error(confint(fit), "population_assumption_linked")
+    expect_warning(coef(fit, "facets"), class = "mfrm_population_link_warning")
+    expect_warning(vcov(fit, facet = "Rater"), class = "mfrm_population_link_warning")
+    x <- mfrm_contrasts(fit, panel_weights, "Rater", tolerance = .30)
+    tab <- summary(x)
+    # Independent estimability check with one unrestricted column per
+    # person, rater and criterion, without the package's parameter maps.
+    X <- cbind(model.matrix(~ 0 + Person, d), model.matrix(~ 0 + Rater, d),
+               model.matrix(~ 0 + Criterion, d))
+    targets <- matrix(0, nrow(x$weights), ncol(X))
+    targets[, match(paste0("Rater", colnames(x$weights)), colnames(X))] <- x$weights
+    supported <- apply(targets, 1, function(t) qr(rbind(X, t))$rank == qr(X)$rank)
+    expect_identical(tab$WithinPersonSupport, supported)
+    expect_identical(supported, c(FALSE, TRUE, TRUE, TRUE))
+    expect_identical(tab$Status, c("inference_not_ready/population_assumption_linked", rep("provided", 3)))
+    expect_identical(tab$Interpretation[1], "Population link required")
+    expect_true(all(is.na(c(coef(x)[1], vcov(x)[1, ], confint(x)[1, ]))))
+    expect_identical(tab$Decision[1], "hold")
+    expect_equal(tab$Estimate[4], sum(tab$Estimate[2:3]))
+    expect_equal(tab$SE[4]^2, sum(vcov(x)[2:3, 2:3]))
+    # The full inverse information includes the estimated mean and SD.
+    T <- x$weights[-1, ] %*% rbind(diag(3), -1)
+    expect_equal(vcov(x)[-1, -1], T %*% fit$xi_covariance_model[1:3, 1:3] %*% t(T))
+    sw <- mfrm_contrasts(fit, panel_weights, "Rater", se_type = "sandwich")
+    expect_equal(vcov(sw)[-1, -1], T %*% fit$xi_covariance_sandwich[1:3, 1:3] %*% t(T))
+    expect_match(summary(sw)$NextCheck[2], "few independent persons")
+  }
+  old <- fit
+  old$conditional_location_rank <- list(rank = 6L, columns = 6L)
+  old$readiness <- list(ready = TRUE, status = "ready", reason_codes = character())
+  expect_false(summary(old)$readiness$ready)
+  expect_identical(summary(mfrm_contrasts(old, panel_weights, "Rater"))$Status, tab$Status)
+  saved <- x
+  saved$estimates$WithinPersonSupport <- NULL
+  for (extract in list(summary, coef, vcov, confint))
+    expect_warning(extract(saved), class = "mfrm_population_link_warning")
+  old$converged <- FALSE
+  bad <- mfrm_contrasts(old, panel_weights, "Rater")
+  expect_true(all(is.na(coef(bad))))
+  expect_true(all(grepl("optimizer_not_converged", summary(bad)$Status)))
+})
+
+test_that("MML support follows constraints and indirect comparisons, not direct overlap counts", {
+  d <- panel_ratings()
+  anchors <- data.frame(Facet = "Rater", Level = c("R01", "R03"), Anchor = c(-.2, .2))
+  w <- c(panel_weights[1], list(Fixed = c(R03 = 1, R01 = -1)))
+  x <- mfrm_contrasts(panel_mml(d, anchors = anchors), w, "Rater")
+  expect_identical(x$estimates$Status, c("provided", "fixed_by_design"))
+  expect_identical(x$estimates$WithinPersonSupport, c(TRUE, NA))
+  expect_equal(x$estimates$SharedPersons, c(0, 0))
+  expect_match(x$estimates$NextCheck[1], "anchor uncertainty.*indirect links")
+  partial <- panel_mml(d, anchors = anchors[1, ], model = "PCM", step_facet = "Criterion")
+  tab <- summary(mfrm_contrasts(partial, panel_weights, "Rater"))
+  expect_false(tab$WithinPersonSupport[1])
+  expect_true(all(tab$Status[-1] == "provided"))
+  # A genuinely free facet origin may shift without changing any contrast.
+  free <- panel_mml(panel_ratings(bridges = 48), noncenter_facet = "Rater")
+  expect_true(free$readiness$ready)
+  expect_true(all(mfrm_contrasts(free, w, "Rater")$estimates$WithinPersonSupport))
+  fixed_sd <- suppressWarnings(panel_mml(panel_ratings(bridges = 48), noncenter_facet = "Rater",
+                                         population_sd = 1))
+  sensitivity <- mfrm_contrasts(free, w, "Rater", population_alternative = fixed_sd)
+  expect_match(sensitivity$design$AlternativePopulation, "SD fixed at 1")
+  expect_true(all(is.finite(sensitivity$population_sensitivity$Change)))
+})
+
+test_that("population sensitivity keeps the same ratings and reports a reversal with two links", {
+  d <- panel_ratings(bridges = 2)
+  f <- panel_mml(d)
+  g <- panel_mml(d, population_formula = ~ Group, person_data = unique(d[c("Person", "Group")]))
+  expect_true(f$readiness$ready && g$readiness$ready)
+  cmp <- mfrm_contrasts(f, panel_weights, "Rater", population_alternative = g)
+  tab <- summary(cmp)
+  expect_equal(tab$SharedPersons[1:3], c(2, 24, 26))
+  expect_equal(tab$ComparedPersons[1:3], c(48, 24, 26))
+  expect_true(all(tab$WithinPersonSupport))
+  expect_match(tab$NextCheck[1], "partial")
+  expect_match(tab$NextCheck[2], "full person overlap")
+  sens <- summary(cmp, type = "population")
+  expect_identical(sens$SignReversed, c(TRUE, FALSE, FALSE, FALSE))
+  expect_equal(sens$Change, unname(coef(mfrm_contrasts(g, panel_weights, "Rater")) - coef(cmp)))
+  expect_true(sens$Lower[1] > 0 && sens$AlternativeLower[1] < 0 && sens$AlternativeUpper[1] > 0)
+  expect_identical(summary(unserialize(serialize(cmp, NULL)), type = "population"), sens)
+  expect_output(print(cmp), "Population sensitivity")
+  expect_error(mfrm_contrasts(f, panel_weights, "Rater", population_alternative = f), "different population")
+  changed <- g
+  changed$encoding$score0[1] <- changed$encoding$score0[1] + 1L
+  expect_error(mfrm_contrasts(f, panel_weights, "Rater", population_alternative = changed), "same ratings")
+  changed <- g
+  changed$encoding$facet_signs[1] <- 1L
+  expect_error(mfrm_contrasts(f, panel_weights, "Rater", population_alternative = changed), "constraints")
+  g$converged <- FALSE
+  held <- mfrm_contrasts(f, panel_weights, "Rater", population_alternative = g)
+  expect_true(all(is.na(held$population_sensitivity$SignReversed)))
+  expect_true(all(is.na(held$population_sensitivity$Change)))
+})
+
+test_that("workflow and assessment report show the MML comparison on the same scale", {
+  skip_on_cran()
+  d <- panel_ratings(bridges = 2)
+  f <- panel_mml(d)
+  g <- panel_mml(d, population_formula = ~ Group, person_data = unique(d[c("Person", "Group")]))
+  wf <- mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score", fit = f)
+  s <- summary(wf, facet_contrasts = panel_weights, population_alternative = g)
+  expect_true(s$report_tables[["Population sensitivity"]]$SignReversed[1])
+  md <- render_mfrm_report(wf, facet_contrasts = panel_weights, population_alternative = g,
+                           include_rater_cards = FALSE)
+  expect_match(md, "reversed 1 of 4")
+  expect_match(md, "GroupB")
+  expect_match(md, "SharedPersons | ComparedPersons", fixed = TRUE)
+  expect_match(md, "WithinPersonSupport")
+  expect_match(md, "Population sensitivity")
+})
+
 test_that("the contrast display separates three holds in the same conditional fit", {
   f <- display_fit()
   r <- mfrm_contrasts(f, display_w, "Rater", tolerance = .30)

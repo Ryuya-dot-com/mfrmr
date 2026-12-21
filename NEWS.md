@@ -2,10 +2,37 @@
 
 Unreleased.
 
+- Fixing the MML population mean can conceal a dependency between rater
+  differences and other facets. Only a shift preserving all within-facet
+  differences now counts as a free origin.
+- Interaction tables withhold Wald tests when inference is unavailable.
+  Failed MML quadrature checks also suppress inline local bias intervals
+  and tests. Duplicate pairs and interactions with a single observed level
+  now produce errors.
+- Joint bias refits repeat automatic MML quadrature checks. Multiplicity
+  adjustment covers the requested pair even when the source model includes
+  other interactions.
+- High-order testlet and group assessment integration retains positive
+  tail weights that could previously round to zero.
+- MML now detects comparisons that rely on population assumptions even
+  when disjoint panels have different sizes. `mfrm_contrasts()` checks
+  each contrast under the fitted constraints. In regular additive RSM
+  and PCM fits, supported contrasts can retain intervals when other
+  contrasts require a population link. Raw coefficient and covariance
+  extraction warns about the fit-wide flag.
+- MML contrast summaries and reports show overlap and explain population
+  assumptions. Supply a second RSM or PCM fit as `population_alternative`
+  to compare the same contrasts under different group means or SDs.
+- GMFRM JML now checks separation on the ratings used in calibration.
+  Previously, excluded extreme scores could mask a separating interaction.
+  JML interaction tables withhold standard errors and Wald tests when a
+  boundary is detected or the check fails. Summaries and interval requests
+  recheck older GMFRM JML fits.
 - Internal checks for group assessment now evaluate fixed calibrations
   with one shared group activity and individual ratings. They include the
-  posterior covariance of ability and the group effect. The public fitting
-  and scoring interfaces are unchanged.
+  posterior covariance of ability and the group effect. They refine the
+  two quadrature orders separately and flag ambiguous IDs, duplicate
+  ratings and multiple declared shared activities.
 
 # mfrmr 0.4.5
 

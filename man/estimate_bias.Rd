@@ -31,6 +31,13 @@ An S3 object of class \code{c("mfrm_bias", "mfrm_bundle")} containing \code{tabl
 For each facet pair, \code{table$pValue} tests one local cell and
 \code{table$pAdj} applies Holm across that pair's cells by default.
 The pairwise contrasts form a separate adjustment family.
+For \code{method = "joint"}, the cell table and adjustment cover only the
+requested pair. The source model can already contain other interactions.
+These remain in both models for the likelihood-ratio comparison and appear
+in \code{joint_fit$interactions}. The column \code{LogLikAdditive} records
+the source log likelihood, including any such terms. When the source fit
+uses automatic MML quadrature, the joint fit repeats the precision check
+from the same initial order. Inspect \code{joint_fit$quadrature_check}.
 In the local tables, \code{NTested} counts the available unadjusted p-values
 within that table and facet pair. It is zero when all tests are withheld.
 The summary counts tests before selecting the rows shown by \code{top_n}.

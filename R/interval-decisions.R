@@ -67,10 +67,15 @@
     key[i] <- ifelse(left & right, "both_limits", ifelse(left, "lower_limit", "upper_limit"))
   }
   key[grepl("(^|/)structural_likelihood_boundary(/|$)", reason)] <- "fit_boundary"
+  key[reason == "inference_not_ready/population_assumption_linked"] <- "population_link"
+  if ("WithinPersonSupport" %in% names(intervals))
+    key[key == "population_link" & intervals$WithinPersonSupport %in% TRUE] <- "population_review"
   key[key %in% c("contrast_invariant_covariance_unverified", "nonpositive_or_unavailable_variance")] <-
     "covariance_unavailable"
   descriptions <- list(
     provided = c("Interval available", ""),
+    population_link = c("Population link required", "Review the population model and rating assignments."),
+    population_review = c("Calibration on hold", "This contrast has within-person support. Review the full calibration."),
     inside_tolerance = c("Within tolerance", ""),
     above_tolerance = c("Above tolerance", "Review the positive direction of the contrast."),
     below_tolerance = c("Below tolerance", "Review the negative direction of the contrast."),
@@ -122,8 +127,18 @@
   if (!is.null(basis)) {
     add(grepl("fixed abilities|calibration anchors", basis),
         "Verify anchor sources and sensitivity. Intervals omit anchor uncertainty.")
-    add(grepl("population model", basis),
-        "Check sensitivity to the population assumptions.")
+    if ("WithinPersonSupport" %in% names(intervals)) {
+      add(!intervals$WithinPersonSupport,
+          "With free person locations, the design and constraints cannot identify this contrast.")
+      add(intervals$WithinPersonSupport & intervals$SharedPersons == 0,
+          "No person links both sides directly. Check indirect links, constraints and population assumptions.")
+      add(intervals$WithinPersonSupport & intervals$SharedPersons > 0 &
+          intervals$SharedPersons < intervals$ComparedPersons,
+          "Person overlap is partial. Compare plausible population means for the assigned groups.")
+      add(intervals$WithinPersonSupport & intervals$SharedPersons == intervals$ComparedPersons,
+          "Check sensitivity to the population assumptions even with full person overlap.")
+    } else add(grepl("population model", basis),
+               "Check sensitivity to the population assumptions.")
   }
   if (all(c("SharedPersons", "SharedResponses") %in% names(intervals))) {
     add(intervals$SharedPersons > 0 & is.na(intervals$SharedResponses),

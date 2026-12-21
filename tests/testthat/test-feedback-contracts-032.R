@@ -54,7 +54,9 @@ test_that("joint bias changes only the declared interaction and uses checked LRT
   expect_warning(comparison <- anova(f, ref), "eligible")
   expect_null(comparison$lrt)
   expect_true(all(is.na(b$table$pValue)))
-  expect_identical(b$joint_fit$control, f$control)
+  expect_identical(b$joint_fit$control, ref$control)
+  expect_identical(b$joint_fit$quadrature_check, ref$quadrature_check)
+  expect_equal(b$joint_fit$quadrature_check$initial_order, 41L)
   for (key in c("weight", "pop_X_mat", "pop_mode", "fixed_sigma", "custom_step_B", "step_cat_min", "step_cat_max"))
     expect_identical(b$joint_fit$encoding[[key]], f$encoding[[key]])
   expect_error(estimate_bias(b$joint_fit, interaction_facets = c("Criterion", "Rater"), method = "joint"), "already")
@@ -63,6 +65,36 @@ test_that("joint bias changes only the declared interaction and uses checked LRT
   expect_null(bad$lrt)
   expect_true(all(is.na(bad$table$pValue)))
   expect_true(all(as.character(plot(bad)$data$Status) == "Unavailable"))
+})
+
+test_that("joint bias tests only the added interaction after its own MML refinement", {
+  d <- load_mfrmr_data("example_core")
+  pair <- c("Rater", "Criterion")
+  existing <- c("Rater", "Task")
+  d$Task <- ifelse((as.integer(factor(d$Person)) + as.integer(factor(d$Rater)) +
+                    as.integer(factor(d$Criterion))) %% 2, "Y", "X")
+  fit <- function(pairs) fit_mfrm(d, "Person", c(pair, "Task"), "Score", method = "MML",
+                                  facet_interactions = pairs, quad_points = 5L)
+  expect_error(fit(list(pair, rev(pair))), "Duplicate interaction")
+  expect_error(fit_mfrm(transform(d, Unit = "constant"), "Person", c(pair, "Unit"), "Score",
+                        facet_interactions = c("Rater", "Unit")), "at least two levels")
+  collision <- d
+  collision[["Rater:Criterion"]] <- d$Task
+  expect_error(fit_mfrm(collision, "Person", c(pair, "Rater:Criterion"), "Score",
+                        facet_interactions = pair), "conflicts with an existing facet")
+  f <- fit(existing)
+  b <- estimate_bias(f, method = "joint", interaction_facets = pair)
+  ref <- fit(list(existing, pair))
+  expect_true(b$joint_fit$quadrature_check$stable)
+  expect_identical(b$joint_fit$quadrature_check, ref$quadrature_check)
+  expect_equal(b$joint_fit$loglik, ref$loglik, tolerance = 1e-8)
+  expect_equal(nrow(b$joint_fit$interactions), 24L)
+  expect_equal(nrow(b$table), 16L)
+  expect_true(all(b$table$FacetA == pair[1] & b$table$FacetB == pair[2]))
+  p <- ref$interactions$pValue[ref$interactions$FacetB == "Criterion"]
+  expect_true(all(is.finite(p)))
+  expect_equal(b$table$pAdj, p.adjust(p, "holm"))
+  expect_equal(b$lrt$ChiSq, 2 * (ref$loglik - f$loglik))
 })
 
 test_that("DFF retains weights and population covariates in both likelihood fits", {

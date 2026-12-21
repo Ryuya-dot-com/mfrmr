@@ -16,7 +16,12 @@
 #' sides of each contrast, "person" for all retained persons, or "response"
 #' for each person and response_id combination. All ratings of the selected
 #' unit are removed together, including ratings by other raters.
-#' @param type Return baseline estimates or the stored influence table.
+#' @param population_alternative Optional second RSM or PCM MML fit of the
+#'   same ratings with different population mean terms or SD assumptions.
+#'   Keep the measurement model, category support, anchors, facet constraints
+#'   and integration settings the same. Both fits use the same contrast weights.
+#' @param type Return estimates, deletion influence, or the stored population
+#'   comparison (`"population"`).
 #' @param row.names Whether to print table row names.
 #' @param details Print the direction, status codes for flagged rows and
 #'   any arbitrary JML coordinates in a separate diagnostic table.
@@ -58,6 +63,36 @@
 #' and `vcov()` for their joint covariance. `confint()` returns two-sided Wald
 #' limits at the stored confidence level or a supplied level. Withheld and flagged intervals
 #' carry named `reason_code` values.
+#' }
+#'
+#' \subsection{MML population assumptions}{
+#' In a `fit_mfrm()` MML calibration, the estimated differences and intervals
+#' depend on the specified ability distribution. With little overlap, a
+#' difference in group ability can look like a difference in rater severity.
+#' `ComparedPersons` counts distinct persons on either side. `SharedPersons`
+#' counts those on both sides. The latter can be zero for an indirect link.
+#'
+#' `WithinPersonSupport` checks whether the location contrast is unchanged
+#' under all changes to the fitted facet locations that can be absorbed by
+#' unrestricted person locations. It uses the fitted constraints, holds
+#' slopes and steps fixed, and is missing for a fixed contrast. A positive
+#' check neither measures precision nor establishes robustness to population
+#' assumptions. A negative check withholds the contrast. If the sole
+#' readiness flag is `population_assumption_linked`, a supported contrast
+#' may use the full MML covariance in unpenalized additive RSM and PCM fits
+#' with ordinary step and facet parameterizations. The calibration as a whole
+#' stays under review. No other readiness failure is waived.
+#'
+#' Supply `population_alternative` to examine a plausible alternative
+#' assumption. Read `summary(x, type = "population")` for both pointwise
+#' intervals and statuses. `Change` is alternative minus original, in logits.
+#' `SignReversed` flags strictly opposite signs. Both are missing unless
+#' both intervals are provided. The comparison is descriptive and supplies
+#' no interval for the change. Tolerance and deletion decisions still refer
+#' to the original fit. The two population specifications are in `x$design`.
+#' The same argument works with `facet_contrasts` in fit and workflow
+#' summaries and in [render_mfrm_report()]. Recreate older saved contrast
+#' tables from the calibration to apply the within-person support check.
 #' }
 #'
 #' \subsection{Leave-one-out influence checks}{
@@ -204,12 +239,24 @@
 #'   tolerance = 0.30
 #' )
 #' print(split_cmp)
+#'
+#' # 4. Two shared persons connect raters assigned primarily to different groups
+#' panel <- subset(ratings, (Group == "A") == (Rater %in% c("R01", "R02")) |
+#'                   Person %in% c("P001", "P002"))
+#' common <- fit_mfrm(panel, "Person", c("Rater", "Criterion"), "Score", method = "MML")
+#' grouped <- fit_mfrm(panel, "Person", c("Rater", "Criterion"), "Score", method = "MML",
+#'                     population_formula = ~ Group, person_data = unique(panel[c("Person", "Group")]))
+#' gap <- list(PanelGap = c(R01 = -.5, R02 = -.5, R03 = .5, R04 = .5))
+#' comparison <- mfrm_contrasts(common, gap, "Rater", population_alternative = grouped)
+#' summary(comparison, type = "population")
 #' @export
 mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_character_,
                            level = 0.95, se_type = c("model", "sandwich"), response_id = NULL, tolerance = NULL,
-                           leave_one_out = c("none", "shared", "person", "response")) {
+                           leave_one_out = c("none", "shared", "person", "response"),
+                           population_alternative = NULL) {
   leave_one_out <- match.arg(leave_one_out)
   if (!inherits(fit, "mfrm_testlet")) .mfrm_validate_fit(fit)
+  if (!is.null(population_alternative)) .mfrm_check_population_pair(fit, population_alternative)
   if (leave_one_out != "none" && (inherits(fit, "mfrm_testlet") ||
       !isTRUE(fit$model %in% c("RSM", "PCM")) ||
       !(fit$method %in% c("CML","MML") || .mfrm_ordinary_jml(fit)) ||
@@ -259,7 +306,7 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   cols <- fit$xi_layout$facet_start[index] + seq_len(ncol(basis))
   V <- NULL
   covariance_basis <- if (se_type == "sandwich") "person-clustered sandwich" else "model"
-  if (!nzchar(reason)) {
+  if (!nzchar(reason) && fit$method != "MML") {
     if (local) {
       xi_cov <- .mfrm_jml_identified_vcov(fit, audit)
       if (is.matrix(xi_cov)) V <- basis %*% xi_cov[cols, cols, drop = FALSE] %*% t(basis)
@@ -287,6 +334,22 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   contrib_scale <- apply(abs(weights), 1L, function(w) max(w * b_row, 0))
   fixed_contrast <- if (ncol(free_coef))
     apply(abs(free_coef), 1L, max) <= 100 * .Machine$double.eps * contrib_scale else rep(TRUE, nrow(weights))
+  mml <- identical(fit$method, "MML")
+  if (mml) {
+    within <- .mfrm_within_person_contrasts(fit, free_coef, cols)
+    within[fixed_contrast] <- NA
+    # Only lift the blanket hold for a regular, unpenalized additive
+    # calibration. The full MML fit supplies the joint covariance.
+    if (identical(reason, "inference_not_ready/population_assumption_linked") &&
+        fit$model %in% c("RSM", "PCM") && !length(enc$interaction_meta) &&
+        !length(enc$explanatory_meta) && !isTRUE(enc$has_custom_step_map) &&
+        isTRUE(fit$control$facet_l2_pen == 0) && length(fit$xi_covariance_model)) {
+      status[which(within)] <- ""
+    }
+    status[which(!within & status == "")] <- "inference_not_ready/population_assumption_linked"
+    if (any(status == ""))
+      V <- if (se_type == "sandwich") fit$covariance_sandwich[[facet]] else fit$covariance_model[[facet]]
+  }
   locations <- stats::setNames(tab$Estimate, ids)
   estimates <- vapply(seq_along(labels), function(i) {
     fx <- intersect(support[[i]], fixed)
@@ -379,6 +442,13 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   overlap <- .mfrm_contrast_overlap(enc, facet, weights, response_id, active)
   report$SharedPersons <- overlap$persons
   report$SharedResponses <- overlap$responses
+  if (mml) {
+    report$WithinPersonSupport <- within
+    report$ComparedPersons <- vapply(support, function(s) {
+      rows <- enc$facet_mat0[, index] %in% (match(s, enc$facet_levels[[index]]) - 1L) & enc$weight > 0
+      length(unique(enc$person0[rows]))
+    }, integer(1))
+  }
   report$JMLInformativeSharedPersons <- if (exact) overlap$informative else NA_integer_
   if (cml) {
     report$CMLNonExtremeSharedPersons <- overlap$informative
@@ -392,9 +462,9 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   anchored <- any(unlist(enc$anchor_fixed, use.names = FALSE) == 1L) || NROW(enc$group_anchors) > 0L
   report$LinkBasis <- ifelse(report$Status == "fixed_by_design", "fixed constraints",
     if (length(enc$person_anchor)) "conditional on fixed abilities" else
-    if (anchored && fit$method == "MML") "population model conditional on calibration anchors" else
+    if (mml) paste0("population model", if (anchored) " conditional on calibration anchors",
+      ifelse(is.na(within), "", ifelse(within, " with within-person support", " without within-person support"))) else
     if (anchored) "conditional on calibration anchors" else
-    if (fit$method == "MML") "population model and observed rating design" else
     ifelse(direct > 0, "shared persons", ifelse(report$Status == "provided",
       "indirect rating design", "no direct overlap")))
   if (review && any(ok)) {
@@ -431,6 +501,13 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
        facet_counts = vapply(enc$facet_levels[enc$base_facets], length, integer(1)),
        exposure = exposure, overlap = overlap$table, steps = fit$steps, anchors = enc$anchor_application),
        class = c("mfrm_contrasts", "list"))
+  if (!is.null(population_alternative)) {
+    alt <- mfrm_contrasts(population_alternative, contrasts, facet, study_id, level, se_type,
+                          response_id, tolerance)
+    result$design$Population <- .mfrm_population_label(fit)
+    result$design$AlternativePopulation <- .mfrm_population_label(population_alternative)
+    result$population_sensitivity <- .mfrm_population_sensitivity(result$estimates, alt$estimates)
+  }
   if (leave_one_out != "none") {
     result$leave_one_out <- leave_one_out
     result$influence <- .mfrm_contrast_deletions(fit, result, facet, response_id, se_type, level)
@@ -439,12 +516,76 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   result
 }
 
+# A contrast must annihilate every facet displacement that can be
+# absorbed by person locations, including displacements of other facets.
+.mfrm_within_person_contrasts <- function(fit, free_coef, cols) {
+  loc <- .mfrm_current_location_rank(fit)
+  if (loc$within_rank == loc$columns) return(rep(TRUE, nrow(free_coef)))
+  loc <- .mfrm_conditional_location_rank(fit, return_basis = TRUE)
+  target <- matrix(0, nrow(free_coef), loc$columns)
+  target[, cols] <- free_coef
+  residual <- target - tcrossprod(target %*% loc$basis, loc$basis)
+  apply(abs(residual), 1L, max) <= 1e-10 * apply(abs(target), 1L, max)
+}
+
+.mfrm_check_population_pair <- function(fit, alternative) {
+  .mfrm_validate_fit(fit)
+  .mfrm_validate_fit(alternative)
+  a <- fit$encoding
+  b <- alternative$encoding
+  design <- c("model", "facets", "facet_levels", "facet_signs", "facet_dummy",
+              "facet_noncenter", "anchor_fixed", "anchor_val", "custom_facet_B",
+              "custom_facet_d0", "step_facet", "step_owners", "step_cat_min",
+              "step_cat_max", "custom_step_B", "custom_step_d0", "has_custom_step_map")
+  if (!identical(fit$method, "MML") || !fit$model %in% c("RSM", "PCM") ||
+      !.mfrm_same_likelihood_basis(fit, alternative) || !identical(a[design], b[design]) ||
+      !identical(a$step_design$cells, b$step_design$cells) ||
+      !identical(fit$control$facet_l2_pen, alternative$control$facet_l2_pen) ||
+      !is.null(fit$facets$MLEEstimate) || !is.null(alternative$facets$MLEEstimate))
+    stop("Use two RSM or PCM MML fits with the same ratings, model, constraints and integration settings.",
+         call. = FALSE)
+  if (identical(fit$population$mode, alternative$population$mode) && identical(a$fixed_sigma, b$fixed_sigma) &&
+      .mfrm_mean_space_contained(fit, alternative) && .mfrm_mean_space_contained(alternative, fit))
+    stop("Supply a different population mean model or SD assumption.", call. = FALSE)
+}
+
+.mfrm_population_label <- function(fit) {
+  enc <- fit$encoding
+  mean <- if (ncol(enc$pop_X_mat)) paste(enc$pop_col_names, collapse = " + ") else "0"
+  sd <- if (fit$population$mode == "estimated") "estimated" else paste("fixed at", fit$population$sigma)
+  paste("Mean terms", mean, "/ SD", sd)
+}
+
+.mfrm_population_sensitivity <- function(base, alt) {
+  usable <- base$Status == "provided" & alt$Status == "provided"
+  data.frame(Contrast = base$Contrast, Estimate = base$Estimate, Alternative = alt$Estimate,
+             Change = ifelse(usable, alt$Estimate - base$Estimate, NA_real_),
+             SignReversed = ifelse(usable, sign(alt$Estimate) * sign(base$Estimate) < 0, NA),
+             Lower = base$Lower, Upper = base$Upper, AlternativeLower = alt$Lower,
+             AlternativeUpper = alt$Upper, Status = base$Status, AlternativeStatus = alt$Status)
+}
+
+.mfrm_check_saved_mml_contrasts <- function(x) {
+  if (identical(x$design$Estimator, "MML") && !"WithinPersonSupport" %in% names(x$estimates) &&
+      !any(startsWith(x$design$PopulationMode %||% "", "testlet:"), na.rm = TRUE))
+    warning(warningCondition(
+      "This saved MML comparison predates the within-person support check. Run mfrm_contrasts() again on the calibration.",
+      class = "mfrm_population_link_warning", call = NULL))
+}
 
 #' @rdname mfrm_contrasts
 #' @export
-summary.mfrm_contrasts <- function(object, ..., tolerance = NULL, type = c("estimates", "influence")) {
+summary.mfrm_contrasts <- function(object, ..., tolerance = NULL, type = c("estimates", "influence", "population")) {
   rlang::check_dots_empty()
-  if (match.arg(type) == "influence") {
+  .mfrm_check_saved_mml_contrasts(object)
+  type <- match.arg(type)
+  if (type == "population") {
+    if (is.null(object$population_sensitivity))
+      stop("Supply population_alternative to mfrm_contrasts() first.", call. = FALSE)
+    if (!is.null(tolerance)) stop("Population changes are descriptive. Omit tolerance.", call. = FALSE)
+    return(object$population_sensitivity)
+  }
+  if (type == "influence") {
     tab <- object$influence
     if (is.null(tab)) stop("Request leave_one_out in mfrm_contrasts() first.", call. = FALSE)
     if (is.null(tolerance) && "NextCheck" %in% names(tab)) return(.mfrm_refresh_sandwich_note(tab))
@@ -477,6 +618,7 @@ summary.mfrm_contrasts <- function(object, ..., tolerance = NULL, type = c("esti
   key <- if ("DecisionReason" %in% names(tab)) tab$DecisionReason else
     ifelse(tab$Interpretation == "Interval available", "provided", as.character(tab$Status))
   groups <- list(
+    "on hold for a population link" = tab$Interpretation == "Population link required",
     "not identified" = key %in% "unidentified_contrast",
     "fixed by design" = key %in% "fixed_by_design",
     "due for review" = key %in% c("above_tolerance", "below_tolerance"),
@@ -496,6 +638,8 @@ summary.mfrm_contrasts <- function(object, ..., tolerance = NULL, type = c("esti
     } else paste(n, if (n == 1L) "contrast" else "contrasts")
     paste0(who, if (n == 1L) " is " else " are ", label, ".")
   }, "")
+  if ("WithinPersonSupport" %in% names(tab) && any(!is.na(tab$WithinPersonSupport)))
+    sentences <- c(sentences, "MML contrasts depend on the assumed ability population.")
   paste(sentences, collapse = " ")
 }
 
@@ -514,11 +658,17 @@ print.mfrm_contrasts <- function(x, ..., row.names = FALSE, details = FALSE) {
   cols <- c("Contrast", intersect("Decision", names(tab)), "Interpretation", "Estimate", "SE", "Lower", "Upper")
   if (any(.mfrm_sandwich_provided(tab), na.rm = TRUE)) {
     cat(sprintf("Calibration sample: %d persons, %d ratings.\n", x$design$Persons, x$design$RetainedRows))
-    cols <- c(cols, intersect("SharedPersons", names(tab)))
   }
+  if ("WithinPersonSupport" %in% names(tab) || any(.mfrm_sandwich_provided(tab), na.rm = TRUE))
+    cols <- c(cols, intersect(c("SharedPersons", "ComparedPersons"), names(tab)))
   dots <- list(...)
   if (is.null(dots$digits)) dots$digits <- 4L
   do.call(print, c(list(x = tab[cols], row.names = row.names), dots))
+  if (!is.null(x$population_sensitivity)) {
+    cat("Population sensitivity (alternative minus original, logits)\n",
+        "Original ", x$design$Population, "\nAlternative ", x$design$AlternativePopulation, "\n", sep = "")
+    do.call(print, c(list(x = x$population_sensitivity, row.names = row.names), dots))
+  }
   # Keep each check tied to its contrast even in narrow consoles.
   context <- .mfrm_contrast_context(tab)
   checks <- tab$NextCheck
@@ -562,6 +712,7 @@ print.mfrm_contrasts <- function(x, ..., row.names = FALSE, details = FALSE) {
 #' @export
 coef.mfrm_contrasts <- function(object, ...) {
   rlang::check_dots_empty()
+  .mfrm_check_saved_mml_contrasts(object)
   stats::setNames(object$estimates$Estimate, object$estimates$Contrast)
 }
 
@@ -569,6 +720,7 @@ coef.mfrm_contrasts <- function(object, ...) {
 #' @export
 vcov.mfrm_contrasts <- function(object, ...) {
   rlang::check_dots_empty()
+  .mfrm_check_saved_mml_contrasts(object)
   object$covariance
 }
 
@@ -576,6 +728,7 @@ vcov.mfrm_contrasts <- function(object, ...) {
 #' @export
 confint.mfrm_contrasts <- function(object, parm = NULL, level = object$estimates$Level[1L], ...) {
   rlang::check_dots_empty()
+  .mfrm_check_saved_mml_contrasts(object)
   .mfrm_validate_interval_level(level)
   tab <- object$estimates
   if (!is.null(parm)) {
@@ -608,6 +761,7 @@ confint.mfrm_contrasts <- function(object, parm = NULL, level = object$estimates
        "Calibration steps" = result$steps)
   if (NROW(result$overlap)) tables[["Direct overlap"]] <- result$overlap
   if (NROW(result$influence)) tables[["Contrast influence"]] <- result$influence
+  if (NROW(result$population_sensitivity)) tables[["Population sensitivity"]] <- result$population_sensitivity
   if (NROW(result$anchors$individual)) tables[["Element anchors"]] <- result$anchors$individual
   if (NROW(result$anchors$group)) tables[["Group anchors"]] <- result$anchors$group
   tables
@@ -691,6 +845,10 @@ confint.mfrm_contrasts <- function(object, parm = NULL, level = object$estimates
                     stringsAsFactors = FALSE)
   out$RetainedRows <- enc$n_obs - out$RemovedRows
   out$Status <- out$Detail <- out$LinkBasis <- rep(NA_character_, length(idx))
+  if (fit$method == "MML") {
+    out$WithinPersonSupport <- rep(NA, length(idx))
+    out$ComparedPersons <- rep(NA_integer_, length(idx))
+  }
   out$MissingStepCategories <- rep(NA_integer_, length(idx))
   out$SharedPersons <- out$BaselineSharedPersons
   for (i in seq_along(targets)) {
@@ -759,6 +917,7 @@ confint.mfrm_contrasts <- function(object, parm = NULL, level = object$estimates
       messages <- c(messages, conditionMessage(ref))
     } else {
       fields <- c(values, "Status", "LinkBasis")
+      if (fit$method == "MML") fields <- c(fields, "WithinPersonSupport", "ComparedPersons")
       out[rows, fields] <- ref[fields]
     }
     if (length(messages)) out$Detail[rows] <- paste(unique(messages), collapse = " / ")
