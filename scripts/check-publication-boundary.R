@@ -15,7 +15,15 @@ if (any(private)) stop("Private maintainer files are tracked or not ignored: ",
 # Research scripts can bind original protocol paths as archived input identities.
 # Public prose must not link to private plans; text must not contain personal
 # machine paths. This is not a general secrets scanner.
-public <- tracked[grepl("^(README[.]md|NEWS[.]md|ROADMAP[.]md|CONTRIBUTING[.]md|_pkgdown[.]yml)$|^(R/.*[.]R|scripts/icnale-caf/.*[.]R|man/.*[.]Rd|vignettes/.*[.]Rmd|inst/(doc|examples|extdata|model-export)/.*[.](R|Rmd|md|txt|html|csv|json|yaml|yml))$", tracked)]
+documents <- c("README.md", "NEWS.md", "ROADMAP.md", "CONTRIBUTING.md",
+               "CODE_OF_CONDUCT.md", "SECURITY.md")
+required <- c(documents, "CITATION.cff", "_pkgdown.yml",
+              "vignettes/articles/choosing-an-estimator.Rmd",
+              "vignettes/articles/get-started.Rmd",
+              "vignettes/articles/visual-gallery.Rmd")
+missing <- setdiff(required, tracked[file.exists(tracked)])
+if (length(missing)) stop("Missing public documentation: ", paste(missing, collapse = ", "))
+public <- tracked[tracked %in% required | grepl("^pkgdown/post-reference[.]R$|^(R/.*[.]R|scripts/icnale-caf/.*[.]R|man/.*[.]Rd|vignettes/.*[.](Rmd|html|js)|inst/(doc|examples|extdata|model-export)/.*[.](R|Rmd|md|txt|html|csv|json|yaml|yml))$", tracked)]
 public <- public[file.exists(public)]
 research <- tracked[grepl("^inst/validation/.*[.](R|Rmd|md|txt|csv|json|py|yaml|yml)$", tracked)]
 research <- research[file.exists(research)]
@@ -34,8 +42,8 @@ if (length(violations)) stop("Private references in public documentation/code: "
 # records, archive checksums, check rehearsals, submission dates or priority
 # labels. Keep those in the ignored internal roadmap. Released NEWS sections
 # are frozen, so only the current section is read.
-prose <- tracked[grepl(paste0("^(README[.]md|NEWS[.]md|ROADMAP[.]md|CONTRIBUTING[.]md)$|",
-  "^vignettes/.*[.]Rmd$|^man/.*[.]Rd$|^inst/validation/.*[.](md|Rmd)$"), tracked)]
+prose <- tracked[tracked %in% documents |
+  grepl("^vignettes/.*[.]Rmd$|^man/.*[.]Rd$|^inst/validation/.*[.](md|Rmd)$", tracked)]
 prose <- prose[file.exists(prose)]
 process_terms <- paste(c("reviewer", "code review", "(first|second|third) review",
   "(archive|tarball).{0,30}SHA-?256|SHA-?256.{0,30}(archive|tarball)|\\b[[:xdigit:]]{64}\\b",
@@ -78,6 +86,27 @@ unreleased <- identical(news[3L], "Unreleased.")
 if (!identical(field("Date"), cff_field("date-released")) ||
     is.na(field("Date")) != unreleased)
   stop("Release dates must be absent for an unreleased version and match for a release.")
+# Match the first current-version heading, leaving historical sections intact.
+check_heading <- function(file, prefix) {
+  headings <- grep("^## (In development for|Available in|Highlights in) ",
+                   readLines(file, warn = FALSE, encoding = "UTF-8"), value = TRUE)
+  expected <- paste("##", if (unreleased) "In development for" else prefix, version)
+  if (!identical(headings[1L], expected))
+    stop(file, " must identify the current version with '", expected, "'.")
+}
+check_heading("README.md", "Highlights in")
+check_heading("ROADMAP.md", "Available in")
+site <- readLines("_pkgdown.yml", warn = FALSE)
+mode <- if (unreleased) "unreleased" else "release"
+start <- grep("^development:", site)
+if (length(start) != 1L) stop("Expected one development section in _pkgdown.yml.")
+section <- tail(site, -start)
+section <- head(section, match(TRUE, grepl("^[^#[:space:]]", section), length(section) + 1L) - 1L)
+setting <- grep("^[[:space:]]+mode:", section, value = TRUE)
+if (!identical(trimws(sub("[[:space:]]+#.*$", "", setting)), paste("mode:", mode)))
+  stop("Set development.mode in _pkgdown.yml to ", mode, " for mfrmr ", version, ".")
+if (unreleased && "--publish" %in% commandArgs(TRUE))
+  stop("An unreleased version may be previewed but cannot be deployed.")
 # The historical CRAN baseline is local evidence, not current release metadata.
 baseline <- read.csv("inst/validation/public-release-baseline-0.2.4.csv",
                      stringsAsFactors = FALSE)
