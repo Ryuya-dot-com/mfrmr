@@ -13,7 +13,7 @@ orientation.
 
 - Be respectful and constructive.
 - Focus critique on ideas and implementation details.
-- Assume good intent, and ask clarifying questions before escalating.
+- Ask clarifying questions when it is safe and helpful to do so.
 - Accept responsibility and correct mistakes when identified.
 
 ## Unacceptable behavior
@@ -32,8 +32,9 @@ with this Code.
 
 ## Reporting
 
-To report behavior that violates this Code of Conduct, contact the
-maintainer:
+You can report a concern privately without first contacting the person
+involved. Share only the information needed to understand what happened.
+Contact the maintainer by email.
 
 - Ryuya Komuro
 - <ryuya.komuro.c4@tohoku.ac.jp>

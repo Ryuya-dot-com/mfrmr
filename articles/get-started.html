@@ -92,7 +92,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>Get Started: FACETS-Aligned Many-Facet Rasch Analysis</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/dff49a595966287810554d786d28b0c69200a280/vignettes/articles/get-started.Rmd" class="external-link"><code>vignettes/articles/get-started.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/c95f41951ada915b706417ad40b9d947292ccb1f/vignettes/articles/get-started.Rmd" class="external-link"><code>vignettes/articles/get-started.Rmd</code></a></small>
       <div class="d-none name"><code>get-started.Rmd</code></div>
     </div>
 
@@ -302,8 +302,9 @@ outliers)</td>
 <tr class="odd">
 <td><code>flag</code></td>
 <td>Combined workflow screening label</td>
-<td>Uses unrounded <code>Infit</code> and <code>ZSTD</code>; treat flags
-as review prompts, not automatic exclusions</td>
+<td>Check the joint Infit and ZSTD screen, whether fit could be
+evaluated, and the separate severity screen. Use flags to guide
+review</td>
 </tr>
 </tbody>
 </table>
@@ -566,28 +567,24 @@ decide when another estimator or model better fits your study.</p>
 <strong>Default starting point for <code>FACETS</code>
 alignment</strong> (Tables 4, 6, 7, 13, 14) and standard multi-facet
 calibration with adequate ratings per examinee</td>
-<td>Can inflate facet dispersion when each examinee has very few
-ratings; sample spread of finite estimates only</td>
+<td>Check panel length, overlap, and extreme scores before interpreting
+differences</td>
 </tr>
 <tr class="even">
 <td>
 <code>method = "MML"</code> <em>(function default)</em>
 </td>
-<td>Estimating cohort ability mean and SD (<code>logits</code> /
-<code>logits^2</code>), small panels where <code>JML</code> inflates
-spread, <code>GMFRM</code>, random testlets, fixed scoring bundles
-(<code><a href="../reference/mfrm_calibration_bundle.html">mfrm_calibration_bundle()</a></code>), and <code>TAM</code>
-alignment</td>
-<td>Assumes a normal (or latent-regression) ability distribution; scores
-examinees via <code>EAP</code> or Warm’s <code>WLE</code>
-</td>
+<td>Estimating cohort ability mean and SD (both in logits), latent
+regression, <code>GMFRM</code>, and random testlets</td>
+<td>Variance is in squared logits. Check whether rater assignment is
+related to examinee ability</td>
 </tr>
 <tr class="odd">
 <td><code>method = "CML"</code></td>
-<td>Distribution-free <code>RSM</code> / <code>PCM</code> calibration
-(<code>eRm</code> alignment) and extracting identifiable within-panel
-contrasts in confounded <code>RSM</code> panels</td>
-<td>Does not estimate population variance; requires unit weights</td>
+<td>Calibrating <code>RSM</code> or <code>PCM</code> conditional on
+examinee totals without specifying the ability distribution</td>
+<td>Requires unit weights. Check contrast identification. Population
+variance is unavailable</td>
 </tr>
 <tr class="even">
 <td><code>method = "JML_jeffreys"</code></td>

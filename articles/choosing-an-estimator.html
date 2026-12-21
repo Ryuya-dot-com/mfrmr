@@ -92,7 +92,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>Choosing an Estimator: JML, MML, CML, and Jeffreys-Penalized JML</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/dff49a595966287810554d786d28b0c69200a280/vignettes/articles/choosing-an-estimator.Rmd" class="external-link"><code>vignettes/articles/choosing-an-estimator.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/c95f41951ada915b706417ad40b9d947292ccb1f/vignettes/articles/choosing-an-estimator.Rmd" class="external-link"><code>vignettes/articles/choosing-an-estimator.Rmd</code></a></small>
       <div class="d-none name"><code>choosing-an-estimator.Rmd</code></div>
     </div>
 
@@ -114,13 +114,10 @@ maximum-likelihood estimators on the same data and model formula:</p>
 <strong><code>"JML_jeffreys"</code></strong>:
 Jeffreys/Firth-penalized Joint Maximum Likelihood</li>
 </ul>
-<p>When every examinee receives many ratings and scores are well spread
-across categories, all four estimators produce closely aligned
-locations. In shorter or incomplete operational panels, however, their
-behavior diverges in predictable ways. This guide <strong>visualizes
-those differences directly</strong> and maps each estimator to the
-operational situations where it fits best. For exact likelihood formulas
-and standard-error derivations, see <a href="models-and-estimators.html">Models, Estimators, and Standard
+<p>Compare estimators on the same retained ratings. Panel size, rater
+assignment, category use, and the assumptions about examinees all affect
+how you should interpret differences. For exact likelihood formulas and
+standard-error derivations, see <a href="models-and-estimators.html">Models, Estimators, and Standard
 Errors</a>.</p>
 <div class="section level2">
 <h2 id="visual-comparison-on-an-incomplete-operational-panel-example_operational">1. Visual comparison on an incomplete operational panel
@@ -185,30 +182,107 @@ intervals:</p>
 <span>  <span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_classic</a></span><span class="op">(</span>base_size <span class="op">=</span> <span class="fl">11</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/theme.html" class="external-link">theme</a></span><span class="op">(</span>legend.position <span class="op">=</span> <span class="st">"bottom"</span><span class="op">)</span></span></code></pre></div>
-<p><img src="choosing-an-estimator_files/figure-html/operational-four-way-1.png" class="r-plt" alt="Dot-and-whisker comparison of calibrated severity and 95 percent model Wald intervals for six raters in example_operational across JML, JML_jeffreys, MML, and CML. JML estimates spread farther outward from zero than CML, JML_jeffreys, and MML." width="672"></p>
-<p>Look at the horizontal spread across the six raters (range from most
-lenient to strictest):</p>
-<ul>
-<li>
-<strong><code>CML</code></strong> (0.84 logits),
-<strong><code>JML_jeffreys</code></strong> (0.81 logits), and
-<strong><code>MML</code></strong> (1.02 logits) cluster tightly
-together.</li>
-<li>
-<strong><code>JML</code></strong> (1.02 logits) stretches outward
-away from zero—the classic incidental-parameter dispersion inflation
-that occurs when each examinee has only a handful of ratings.</li>
-</ul>
+<p><img src="choosing-an-estimator_files/figure-html/operational-four-way-1.png" class="r-plt" alt="Dot-and-whisker comparison of calibrated severity and 95 percent model Wald intervals for six raters in example_operational across JML, JML_jeffreys, MML, and CML. Raters appear in the same display order in each comparison. The table gives the estimated order for each method." width="672"></p>
+<p>The plot orders raters by their MML estimates for ease of comparison.
+To see whether the fitted order changes, sort the unrounded severity
+estimates within each method. The range spans the two endpoints of that
+order. For a comparison that keeps the same raters across methods, use a
+signed contrast.</p>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">comparison</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="va">methods</span>, <span class="kw">function</span><span class="op">(</span><span class="va">m</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">fit</span> <span class="op">&lt;-</span> <span class="va">op_fits</span><span class="op">[[</span><span class="va">m</span><span class="op">]</span><span class="op">]</span></span>
+<span>  <span class="va">r</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">fit</span><span class="op">$</span><span class="va">facets</span>, <span class="va">Facet</span> <span class="op">==</span> <span class="st">"Rater"</span><span class="op">)</span></span>
+<span>  <span class="va">gap</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mfrm_contrasts.html">mfrm_contrasts</a></span><span class="op">(</span></span>
+<span>    <span class="va">fit</span>, <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>R06_minus_R01 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>R06 <span class="op">=</span> <span class="fl">1</span>, R01 <span class="op">=</span> <span class="op">-</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span>, facet <span class="op">=</span> <span class="st">"Rater"</span></span>
+<span>  <span class="op">)</span><span class="op">$</span><span class="va">estimates</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
+<span>    Method <span class="op">=</span> <span class="va">m</span>, Ratings <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">fit</span><span class="op">$</span><span class="va">encoding</span><span class="op">$</span><span class="va">retained_data</span><span class="op">)</span>,</span>
+<span>    Order <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="va">r</span><span class="op">$</span><span class="va">Level</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="va">r</span><span class="op">$</span><span class="va">Estimate</span><span class="op">)</span><span class="op">]</span>, collapse <span class="op">=</span> <span class="st">" "</span><span class="op">)</span>,</span>
+<span>    Range <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/diff.html" class="external-link">diff</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/range.html" class="external-link">range</a></span><span class="op">(</span><span class="va">r</span><span class="op">$</span><span class="va">Estimate</span><span class="op">)</span><span class="op">)</span>, Difference <span class="op">=</span> <span class="va">gap</span><span class="op">$</span><span class="va">Estimate</span>,</span>
+<span>    Lower <span class="op">=</span> <span class="va">gap</span><span class="op">$</span><span class="va">Lower</span>, Upper <span class="op">=</span> <span class="va">gap</span><span class="op">$</span><span class="va">Upper</span>, Status <span class="op">=</span> <span class="va">gap</span><span class="op">$</span><span class="va">Status</span></span>
+<span>  <span class="op">)</span></span>
+<span><span class="op">}</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">comparison</span>, digits <span class="op">=</span> <span class="fl">3</span>, col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
+<span>  <span class="st">"Method"</span>, <span class="st">"Ratings"</span>, <span class="st">"Least to most severe"</span>, <span class="st">"Range"</span>, <span class="st">"R06 − R01"</span>,</span>
+<span>  <span class="st">"Lower"</span>, <span class="st">"Upper"</span>, <span class="st">"Status"</span></span>
+<span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<table style="width:100%;" class="table">
+<colgroup>
+<col width="15%">
+<col width="9%">
+<col width="29%">
+<col width="7%">
+<col width="12%">
+<col width="7%">
+<col width="7%">
+<col width="10%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">Method</th>
+<th align="right">Ratings</th>
+<th align="left">Least to most severe</th>
+<th align="right">Range</th>
+<th align="right">R06 − R01</th>
+<th align="right">Lower</th>
+<th align="right">Upper</th>
+<th align="left">Status</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">JML</td>
+<td align="right">282</td>
+<td align="left">R01 R02 R05 R04 R06 R03</td>
+<td align="right">1.018</td>
+<td align="right">1.002</td>
+<td align="right">0.160</td>
+<td align="right">1.844</td>
+<td align="left">provided</td>
+</tr>
+<tr class="even">
+<td align="left">JML_jeffreys</td>
+<td align="right">282</td>
+<td align="left">R01 R02 R05 R04 R06 R03</td>
+<td align="right">0.813</td>
+<td align="right">0.799</td>
+<td align="right">0.036</td>
+<td align="right">1.561</td>
+<td align="left">provided</td>
+</tr>
+<tr class="odd">
+<td align="left">MML</td>
+<td align="right">282</td>
+<td align="left">R01 R02 R04 R03 R05 R06</td>
+<td align="right">1.023</td>
+<td align="right">1.023</td>
+<td align="right">0.358</td>
+<td align="right">1.688</td>
+<td align="left">provided</td>
+</tr>
+<tr class="even">
+<td align="left">CML</td>
+<td align="right">282</td>
+<td align="left">R01 R02 R05 R04 R06 R03</td>
+<td align="right">0.843</td>
+<td align="right">0.833</td>
+<td align="right">0.065</td>
+<td align="right">1.600</td>
+<td align="left">provided</td>
+</tr>
+</tbody>
+</table>
+<p>Values are in logits. Positive differences indicate greater estimated
+severity for R06. The last two numeric columns give the pointwise 95%
+model Wald interval for that contrast, using the covariance between
+raters. Check the status before interpreting an interval. The point
+estimates alone cannot establish the population ranking.</p>
 </div>
 <div class="section level2">
-<h2 id="why-panel-length-changes-the-story-short-vs--long-rating-designs">2. Why panel length changes the story: short vs. long rating
-designs<a class="anchor" aria-label="anchor" href="#why-panel-length-changes-the-story-short-vs--long-rating-designs"></a>
+<h2 id="comparing-two-rating-designs">2. Comparing two rating designs<a class="anchor" aria-label="anchor" href="#comparing-two-rating-designs"></a>
 </h2>
-<p>The gap between <code>JML</code> and the other estimators is driven
-primarily by <strong>how many ratings each examinee receives</strong>,
-not by total sample size alone. Compare two synthetic designs with the
-exact same <code>120</code> examinees and true rater severities
-(<code>-0.75, -0.25, +0.25, +0.75</code> logits):</p>
+<p>Each simulation has 120 examinees and the same generating rater
+severities (−0.75, −0.25, +0.25, +0.75 logits). The simulations draw
+separate examinee abilities. They also differ in which raters score each
+examinee and in the number of criteria.</p>
 <ul>
 <li>
 <strong>Short panel (<code>4</code> ratings per examinee)</strong>:
@@ -221,7 +295,7 @@ criteria.</li>
 </ul>
 <details><summary>
 Simulate the short and long panels in R
-</summary><div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+</summary><div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">simulate_design</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">seed</span>, <span class="va">n_person</span>, <span class="va">n_crit</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="va">seed</span><span class="op">)</span></span>
 <span>  <span class="va">theta</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n_person</span>, <span class="fl">0</span>, <span class="fl">1</span><span class="op">)</span></span>
@@ -255,7 +329,7 @@ Simulate the short and long panels in R
 <span></span>
 <span><span class="va">short_design</span> <span class="op">&lt;-</span> <span class="fu">simulate_design</span><span class="op">(</span><span class="fl">202601</span>, n_person <span class="op">=</span> <span class="fl">120L</span>, n_crit <span class="op">=</span> <span class="fl">2L</span><span class="op">)</span></span>
 <span><span class="va">long_design</span>  <span class="op">&lt;-</span> <span class="fu">simulate_design</span><span class="op">(</span><span class="fl">202602</span>, n_person <span class="op">=</span> <span class="fl">120L</span>, n_crit <span class="op">=</span> <span class="fl">4L</span><span class="op">)</span></span></code></pre></div>
-</details><div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+</details><div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_panel_four</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">dat</span>, <span class="va">label</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="va">methods</span>, <span class="kw">function</span><span class="op">(</span><span class="va">m</span><span class="op">)</span> <span class="op">{</span></span>
 <span>    <span class="va">f</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_mfrm.html">fit_mfrm</a></span><span class="op">(</span></span>
@@ -322,19 +396,13 @@ Simulate the short and long panels in R
 <span>    legend.position <span class="op">=</span> <span class="st">"bottom"</span>,</span>
 <span>    strip.background <span class="op">=</span> <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html" class="external-link">element_rect</a></span><span class="op">(</span>fill <span class="op">=</span> <span class="st">"#f8fafc"</span>, colour <span class="op">=</span> <span class="st">"#cbd5e1"</span><span class="op">)</span></span>
 <span>  <span class="op">)</span></span></code></pre></div>
-<p><img src="choosing-an-estimator_files/figure-html/panel-length-plot-1.png" class="r-plt" alt="Two-panel comparison of rater severity estimates across JML, JML_jeffreys, MML, and CML relative to true severities (open diamonds). In the short 4-rating panel JML expands visibly outward relative to CML, JML_jeffreys, and MML; in the 16-rating panel all four estimators closely align." width="710.4"></p>
-<p>This single graphic explains the central practical rule:</p>
-<ul>
-<li>In <strong>long panels</strong> (many ratings per examinee),
-<code>JML</code>, <code>JML_jeffreys</code>, <code>MML</code>, and
-<code>CML</code> closely agree, so starting with <code>JML</code> for
-<code>FACETS</code> alignment carries little dispersion distortion.</li>
-<li>In <strong>short panels</strong> (few ratings per examinee),
-unpenalized <code>JML</code> inflates rater spread outward—and can cause
-nominal 95% contrast Wald intervals to undercover—whereas
-<code>MML</code>, <code>CML</code>, and <code>JML_jeffreys</code> stay
-calibrated.</li>
-</ul>
+<p><img src="choosing-an-estimator_files/figure-html/panel-length-plot-1.png" class="r-plt" alt="Two-panel comparison of rater severity estimates across JML, JML_jeffreys, MML, and CML relative to true severities (open diamonds). The designs assign four or sixteen ratings per examinee." width="710.4"></p>
+<p>Compare each estimate with the open diamond for that rater. Each
+panel shows a single realization of its design. To isolate the effect of
+panel length, hold the other design features constant. To evaluate
+coverage, repeat the simulation and track how often each method returns
+an interval and how often the interval includes the generating value.
+See <a href="simulation-and-batch.html">Simulation studies</a>.</p>
 </div>
 <div class="section level2">
 <h2 id="how-estimators-handle-examinee-scores-and-extreme-totals">3. How estimators handle examinee scores and extreme totals<a class="anchor" aria-label="anchor" href="#how-estimators-handle-examinee-scores-and-extreme-totals"></a>
@@ -345,7 +413,7 @@ scores). Take <code>example_core</code> and set one examinee
 (<code>P001</code>) to all <code>1</code>s and one examinee
 (<code>P048</code>) to all <code>4</code>s, then compare examinee
 ability estimates across scoring methods:</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ext</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_core"</span><span class="op">)</span></span>
 <span><span class="va">ext</span><span class="op">$</span><span class="va">Score</span><span class="op">[</span><span class="va">ext</span><span class="op">$</span><span class="va">Person</span> <span class="op">==</span> <span class="st">"P001"</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fl">1L</span></span>
 <span><span class="va">ext</span><span class="op">$</span><span class="va">Score</span><span class="op">[</span><span class="va">ext</span><span class="op">$</span><span class="va">Person</span> <span class="op">==</span> <span class="st">"P048"</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fl">4L</span></span>
@@ -412,11 +480,10 @@ examinees contribute <code>0</code> <code>CalibrationRows</code> (736 of
 <code>xtreme = 0.3</code> (matching <code>FACETS</code>) supplies an
 adjusted finite score after calibration.</li>
 <li>
-<strong><code>MML (EAP)</code></strong>: Pulls extreme scores inward
-toward the estimated normal population mean, yielding smaller MSE on
-average at the cost of inward shrinkage;
-<strong><code>MML (WLE)</code></strong> reduces inward bias across the
-interior while keeping finite estimates at extremes.</li>
+<strong><code>MML (EAP)</code></strong>: Uses the fitted ability
+distribution to estimate scores at both extremes. <code>MML (WLE)</code>
+uses the calibrated item and facet parameters with a weighted
+likelihood. These two estimates answer different scoring questions.</li>
 <li>
 <strong><code>JML_jeffreys</code></strong>: Yields finite penalized
 MLEs for extreme examinees directly inside joint calibration without an
@@ -447,7 +514,7 @@ well-connected panel with many ratings per examinee</td>
 <td>Matches <code>FACETS</code> estimation objective,
 <code>Fair(M)</code>, plug-in <code>Infit</code>/<code>Outfit</code>,
 and <code>Person</code> benchmark anchors</td>
-<td>Check ratings per examinee; short panels inflate facet
+<td>Check ratings per examinee; short panels can inflate facet
 dispersion</td>
 </tr>
 <tr class="even">
@@ -456,35 +523,43 @@ dispersion</td>
 <td>
 <strong><code>MML</code></strong> <em>(default)</em>
 </td>
-<td>Avoids <code>JML</code> incidental-parameter inflation and estimates
-cohort mean and SD directly</td>
-<td>Assumes a normal (or latent-regression) ability distribution</td>
+<td>Integrates over an assumed ability distribution</td>
+<td>If different raters see different populations, compare plausible
+population models</td>
 </tr>
 <tr class="odd">
 <td>Estimating population mean/SD, latent regression
-(<code>population_formula</code>), <code>GMFRM</code>, random testlets,
-or fixed scoring bundles</td>
+(<code>population_formula</code>), <code>GMFRM</code>, or random
+testlets</td>
 <td>
 <strong><code>MML</code></strong> <em>(default)</em>
 </td>
-<td>Only framework supporting population variance,
-<code><a href="../reference/fit_mfrm_testlet.html">fit_mfrm_testlet()</a></code>, <code><a href="../reference/mfrm_calibration_bundle.html">mfrm_calibration_bundle()</a></code>,
-and <code>TAM</code> alignment</td>
+<td>Supports population estimation and
+<code><a href="../reference/fit_mfrm_testlet.html">fit_mfrm_testlet()</a></code>
+</td>
 <td>Inspect <code>quadrature_check</code> and
 <code>readiness$reason_codes</code>
 </td>
 </tr>
 <tr class="even">
+<td>Scoring with a fixed calibration</td>
+<td>Use a compatible calibration</td>
+<td>All four RSM fits above can be saved with
+<code><a href="../reference/mfrm_calibration_bundle.html">mfrm_calibration_bundle()</a></code>
+</td>
+<td>Verify the scoring design, category bounds, and calibration
+version</td>
+</tr>
+<tr class="odd">
 <td>Calibrating <code>RSM</code> or <code>PCM</code> without assuming
 normality of examinee ability (<code>eRm</code> alignment)</td>
 <td><strong><code>CML</code></strong></td>
 <td>Conditions out
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>θ</mi><mi>n</mi></msub><annotation encoding="application/x-tex">\theta_n</annotation></semantics></math>
-via examinee total scores; completely distribution-free for structural
-parameters</td>
+via examinee total scores under the specified response model</td>
 <td>Cannot estimate population variance; requires unit weights</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Extracting valid within-panel contrasts when rater panels are
 confounded with disjoint criteria</td>
 <td><strong><code>CML</code></strong></td>
@@ -493,7 +568,7 @@ unit-weight additive <code>RSM</code> fits</td>
 <td>Applies to additive <code>RSM</code> with free common steps; verify
 <code><a href="../reference/mfrm_contrasts.html">mfrm_contrasts()</a></code> status</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Sensitivity check on a small <code>JML</code> panel with
 extreme-total examinees</td>
 <td><strong><code>JML_jeffreys</code></strong></td>
@@ -502,7 +577,7 @@ scores with Block-Schur SEs</td>
 <td>Requires invertible joint information (disconnected/rank-deficient
 panels stop)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Benchmarking a new calibration against a known <code>Person</code>
 ability anchor scale (<code>FACETS</code> moderation)</td>
 <td><strong><code>JML</code></strong></td>
@@ -515,42 +590,32 @@ ability anchor scale (<code>FACETS</code> moderation)</td>
 </tbody>
 </table>
 <div class="section level3">
-<h3 id="practical-rule-of-thumb">Practical rule of thumb<a class="anchor" aria-label="anchor" href="#practical-rule-of-thumb"></a>
+<h3 id="choosing-a-comparison">Choosing a comparison<a class="anchor" aria-label="anchor" href="#choosing-a-comparison"></a>
 </h3>
-<ol style="list-style-type: decimal">
-<li>
-<strong>Start with
-<code>model = "RSM", method = "JML"</code></strong> when your primary
-goal is <code>FACETS</code> alignment and examinees have enough ratings
-(<code>~10+</code>).</li>
-<li>
-<strong>Run <code>method = "MML"</code> alongside it</strong> (or as
-your primary choice) whenever examinees receive few ratings, when you
-need cohort mean/SD or <code>GMFRM</code> / testlets / fixed bundles, or
-when you want to verify that <code>JML</code> dispersion inflation is
-not altering rater contrasts.</li>
-<li>
-<strong>Cross-check with <code>method = "CML"</code></strong>
-whenever you suspect a strongly skewed or bimodal examinee distribution
-and want confirmation that facet locations do not depend on the normal
-cohort prior.</li>
-</ol>
+<p>For a FACETS comparison, align the retained ratings, scale direction,
+category bounds, anchors, and extreme-score settings. Inspect the
+assignment and category counts before interpreting JML estimates. A
+fixed number of ratings per examinee cannot guarantee accurate
+intervals.</p>
+<p>For MML, consider whether the ability distribution could differ
+between groups of examinees assigned to different raters. Where the
+design supports it, compare a common population with a model using
+<code>population_formula</code>. For unit-weight RSM or PCM data, CML
+can help assess sensitivity to the assumed ability distribution. Check
+that each method identifies the contrast you need.</p>
 </div>
 <div class="section level3">
 <h3 id="example-sensitivity-statement-for-a-manuscript">Example sensitivity statement for a manuscript<a class="anchor" aria-label="anchor" href="#example-sensitivity-statement-for-a-manuscript"></a>
 </h3>
 <blockquote>
-<p><strong>Example report.</strong> Because our primary benchmark was
-<code>FACETS</code>, we calibrated the additive Rating Scale Model by
-Joint Maximum Likelihood (<code>JML</code>) and verified structural
-sensitivity against Marginal (<code>MML</code>) and Conditional
-(<code>CML</code>) Maximum Likelihood on the same retained ratings. On
-the operational incomplete design (mean 5.9 ratings per examinee), rater
-severity ordering was identical across estimators, while
-<code>JML</code> showed wider facet dispersion (1.02 logits) than
-<code>MML</code> (1.02) and <code>CML</code> (0.84), consistent with
-short-panel incidental-parameter inflation; substantive rater contrasts
-were checked under both <code>JML</code> and <code>MML</code>.</p>
+<p>We fitted an additive rating scale model to the same 282 ratings
+using joint maximum likelihood (JML) and marginal maximum likelihood
+(MML). The highest estimated severity was for R03 under JML and R06
+under MML. The respective severity ranges were 1.018 and 1.023 logits.
+For an exploratory comparison of R06 with R01, the estimated difference
+(R06 minus R01) was 1.002 logits (95% CI [0.160, 1.844]) under JML and
+1.023 logits (95% CI [0.358, 1.688]) under MML. Both intervals are
+pointwise model Wald intervals.</p>
 </blockquote>
 </div>
 </div>

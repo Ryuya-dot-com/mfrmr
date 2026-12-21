@@ -1,13 +1,10 @@
 # Visualization and Diagnostic Gallery
 
-Every [`plot()`](https://rdrr.io/r/graphics/plot.default.html) method in
-`mfrmr` returns an editable `ggplot2` object (or an interactive `plotly`
-widget when `interactive = TRUE` is requested on supported views) using
-color-vision-safe palettes (`"okabe_ito"`, `"viridis"`, or strict
-grayscale `"monochrome"`) paired with redundant point shapes and line
-types. Figures omit automatic canvas titles and captions by default so
-they drop cleanly into manuscripts, storing methodological notes in
-`attr(p, "mfrm_notes")`.
+The examples below use
+[`plot()`](https://rdrr.io/r/graphics/plot.default.html) for fitted
+models and workflows. To edit a workflow plot before displaying it, save
+the result with `draw = FALSE` and then print it once. Where available,
+`attr(p, "mfrm_notes")` gives details about the plotted estimates.
 
 ## Assignment connectivity by person and by response
 
@@ -57,10 +54,16 @@ rater severities (`-Rater`), criterion difficulties (`-Criterion`),
 category threshold offsets, and the `Fair average` expected rubric score
 on one vertical logit axis.
 
+The next examples use the operational dataset and the default MML
+estimator. The [introductory
+guide](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.md)
+uses JML for its FACETS comparison.
+
 ``` r
 
 op <- load_mfrmr_data("example_operational")
-wf_op <- mfrm_analysis(op, person = "Person", facets = c("Rater", "Criterion"), score = "Score")
+wf_op <- mfrm_analysis(op, person = "Person", facets = c("Rater", "Criterion"),
+                       score = "Score", method = "MML")
 
 wright_gg <- plot(wf_op$fit, type = "wright", palette = "okabe_ito")
 wright_gg
@@ -92,42 +95,35 @@ star.](visual-gallery_files/figure-html/wright-stars-1.png)
 
 ## Rater severity, fit screening, and quality-control panels
 
-In a diagnosed workflow, `plot(wf, type = "raters")` displays calibrated
-rater locations with 95% intervals alongside `Infit` mean-square
-screening status (`[0.70, 1.30]` default band). Pass `type = "qc"` on a
-fitted model for a four-panel overview of rater fit, person `Outfit`,
-category usage, and standardized residuals.
+The rater plot shows estimates and 95% intervals for six raters. The
+default fit screen combines Infit outside 0.70–1.30 with an absolute
+ZSTD of at least 2. The workflow also checks unusually severe or lenient
+locations. Read the diagnostic label before drawing conclusions about a
+rater.
 
 ``` r
 
-rater_gg <- plot(wf_op, type = "raters", palette = "okabe_ito")
-```
-
-![Rater diagnostic plot and four-panel quality-control summary for
-example_operational showing rater severities from R01 to R06 and
-unflagged Infit and Outfit mean
-squares.](visual-gallery_files/figure-html/rater-and-qc-1.png)
-
-``` r
-
+rater_gg <- plot(wf_op, type = "raters", palette = "viridis", draw = FALSE)
 rater_gg
 ```
 
-![Rater diagnostic plot and four-panel quality-control summary for
-example_operational showing rater severities from R01 to R06 and
-unflagged Infit and Outfit mean
-squares.](visual-gallery_files/figure-html/rater-and-qc-2.png)
+![Severity estimates and 95 percent intervals for six raters under MML,
+with Infit reference lines and workflow screening
+labels.](visual-gallery_files/figure-html/rater-and-qc-1.png)
+
+The quality-control plot uses separate reference rules. Its first panel
+includes both raters and criteria, and the second shows examinees. A
+point outside a reference band can therefore coexist with an acceptable
+rater screening label.
 
 ``` r
 
-
-plot(wf_op$fit, type = "qc", palette = "okabe_ito")
+plot(wf_op$fit, type = "qc", palette = "viridis")
 ```
 
-![Rater diagnostic plot and four-panel quality-control summary for
-example_operational showing rater severities from R01 to R06 and
-unflagged Infit and Outfit mean
-squares.](visual-gallery_files/figure-html/rater-and-qc-3.png)
+![Four panels showing Infit for nine facet levels, Outfit for 48
+examinees, three step thresholds in logits, and a residual quantile
+plot.](visual-gallery_files/figure-html/quality-control-1.png)
 
 ## Interactive RSM, PCM, and GPCM category probability explorer
 

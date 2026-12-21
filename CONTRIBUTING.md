@@ -5,6 +5,15 @@ related work. A bug report is easiest to reproduce with the package
 version, the model and arguments, and a small synthetic rating table
 with the same design.
 
+Include `packageVersion("mfrmr")`, the R version, the expected result
+and what happened. Keep individual scores, identifiers and unredacted
+reports out of public issues.
+
+- [Report a suspected vulnerability
+  privately](https://github.com/Ryuya-dot-com/mfrmr/blob/main/SECURITY.md).
+- [Report a conduct
+  concern](https://github.com/Ryuya-dot-com/mfrmr/blob/main/CODE_OF_CONDUCT.md).
+
 ## Work from a checkout
 
 From the package root, install the package dependencies and the
@@ -73,67 +82,26 @@ count. The inventory groups identical workflow aliases and omits
 re-exports. Review the numerical checks and S3 methods separately. Use
 the untraced `cran` run for timing.
 
-The CRAN workflow test runs estimation, a method comparison, DFF,
-G/D-Study, diagnostics and reporting. The full suite adds all method
-comparisons and ten bootstrap replications; these check execution, not
-coverage or recovery. Downstream table, interval and information tests
-also load the existing calibrations in `inst/examples/`. They test the
-current extraction/calculation code and the saved-object contract, not
-the optimizer. Live estimator and boundary tests remain separate. The
-full suite regenerates the ordinary examples and compares their
-coefficients and predictions with the saved files. The input-integrity
-case uses the first 24 people in the routine suite. They cover all three
-assignment patterns and all 18 rater-by-criterion cells. Full runs use
-the original 96 people. The other calibration tests keep their original
-data in both suites.
+The full suite in a checkout also includes repository-only checks that
+are excluded from the source package. State which source and suite you
+tested. For the historical test breakdown and example provenance, see
+the [0.4.5 contributor
+notes](https://github.com/Ryuya-dot-com/mfrmr/blob/v0.4.5/CONTRIBUTING.md#test-suites).
 
-Keep a routine calculation for each public feature. Include independent
-numerical comparisons, boundary cases and checks for invalid or withheld
-results. A function call alone does not verify a numerical result. Use
-`skip_on_cran()` for additional scenarios and `mfrmr_full_regression()`
-for extra combinations within an otherwise representative test. Keep the
-full run on CI when moving tests between suites.
+## Updating the documentation for a new version
 
-Both suites check baseline linking and GMFRM probabilities. Routine
-checks shift the task origin under automatic integration and the rater
-origin under adaptive integration. Full runs cross both origins with
-both settings and check every model alias against both slope references.
-Both suites check JML person-fit flags against the adjusted statistic.
-Full runs also recompute that statistic from category probabilities.
+When the package version changes, update the first NEWS entry, citation
+metadata, README and public roadmap together. Use
+`## In development for X.Y.Z` in both documents while the version is
+unreleased. Switch to `## Highlights in X.Y.Z` in the README and
+`## Available in X.Y.Z` in the roadmap at release. Set the pkgdown
+development mode to `unreleased` or `release` accordingly.
 
-Routine tests construct all four network views and render the assignment
-view. The interactive colour check uses the response graph because it
-has two components. Full runs render all four views, check both grouping
-units and repeat the interactive Wright map notes check through a
-workflow.
-
-Classification, planning, simulation, scoring, diagnostic and table
-tests share one live MML fit of the unchanged core data per R process.
-The same fit provides the ordinary model for the legacy testlet audit.
-Origin, metric conversion and linking checks share the default
-two-family GMFRM calibration with adaptive integration. Plot and
-interval tests also share the unconstrained rater testlet fits for the
-core and operational data. Keep changed inputs, constraints, refits and
-independent checks separate. Compare elapsed seconds for the whole suite
-and for affected cases in fresh sessions, reversing the run order.
-Parallel worker timings can overlap.
-
-Both suites check DFF eligibility and repeated-rating safeguards for all
-five methods. Routine checks compare the workflow with direct MML
-likelihood-ratio and Mantel-Haenszel analyses. They verify shrinkage
-with covariance and sandwich estimates, exercise sensitivity plots in
-monochrome and trace source rows through Markdown and HTML reports. When
-officer is installed, both suites also write and read back a small Word
-design report before calibration, verifying the rating count and
-calibration status.
-
-With `NOT_CRAN=true`, the same cases cover all five workflow
-comparisons, profile intervals for every facet level with and without
-shrinkage, three sensitivity palettes and both Word report layouts when
-officer is installed. The full suite also checks finite-difference drift
-derivatives and fine quadrature refinement. Extraction and display
-examples reuse the documented fits in `inst/examples/`; the estimation
-and workflow entry points still estimate from supplied data.
+Re-run affected examples and check the rendered guides and gallery
+against the estimates, intervals, screening labels and figure
+descriptions. Revisit support coverage, reporting contacts, conduct and
+contribution procedures. Update them when the policy or process changes.
+Keep detailed research plans outside the public roadmap.
 
 ## Documentation
 
@@ -157,9 +125,22 @@ saveRDS(fit, "inst/examples/core-testlet.rds", compress = "xz")
 The source package includes reference help and three offline vignettes
 covering applied workflows, generalizability studies, and rating
 dependence. The GitHub Pages site also builds the guides in
-`vignettes/articles/`. Run
-[`pkgdown::build_site()`](https://pkgdown.r-lib.org/reference/build_site.html)
-locally and check the rendered links and examples. The [documentation
+`vignettes/articles/`. For a local site preview, run the following from
+the repository root with the website dependencies installed. The site
+build executes examples.
+
+``` r
+
+Sys.setenv(NOT_CRAN = "true")
+pkgdown::build_site(preview = FALSE)
+```
+
+Check the rendered examples, links and figure descriptions. Compare
+rankings, units, interval limits and withheld results with the fit.
+Repository documents may appear on the site even when excluded from the
+R source package.
+
+The [documentation
 archive](https://github.com/Ryuya-dot-com/mfrmr/tree/v0.3.2/website-archive)
 preserves earlier APIs and examples with their version context.
 

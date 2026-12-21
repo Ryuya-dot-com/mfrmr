@@ -13,12 +13,9 @@ formula:
 - **`"JML_jeffreys"`**: Jeffreys/Firth-penalized Joint Maximum
   Likelihood
 
-When every examinee receives many ratings and scores are well spread
-across categories, all four estimators produce closely aligned
-locations. In shorter or incomplete operational panels, however, their
-behavior diverges in predictable ways. This guide **visualizes those
-differences directly** and maps each estimator to the operational
-situations where it fits best. For exact likelihood formulas and
+Compare estimators on the same retained ratings. Panel size, rater
+assignment, category use, and the assumptions about examinees all affect
+how you should interpret differences. For exact likelihood formulas and
 standard-error derivations, see [Models, Estimators, and Standard
 Errors](https://ryuya-dot-com.github.io/mfrmr/articles/models-and-estimators.md).
 
@@ -87,25 +84,56 @@ ggplot2::ggplot(
 
 ![Dot-and-whisker comparison of calibrated severity and 95 percent model
 Wald intervals for six raters in example_operational across JML,
-JML_jeffreys, MML, and CML. JML estimates spread farther outward from
-zero than CML, JML_jeffreys, and
-MML.](choosing-an-estimator_files/figure-html/operational-four-way-1.png)
+JML_jeffreys, MML, and CML. Raters appear in the same display order in
+each comparison. The table gives the estimated order for each
+method.](choosing-an-estimator_files/figure-html/operational-four-way-1.png)
 
-Look at the horizontal spread across the six raters (range from most
-lenient to strictest):
+The plot orders raters by their MML estimates for ease of comparison. To
+see whether the fitted order changes, sort the unrounded severity
+estimates within each method. The range spans the two endpoints of that
+order. For a comparison that keeps the same raters across methods, use a
+signed contrast.
 
-- **`CML`** (0.84 logits), **`JML_jeffreys`** (0.81 logits), and
-  **`MML`** (1.02 logits) cluster tightly together.
-- **`JML`** (1.02 logits) stretches outward away from zero—the classic
-  incidental-parameter dispersion inflation that occurs when each
-  examinee has only a handful of ratings.
+``` r
 
-## 2. Why panel length changes the story: short vs. long rating designs
+comparison <- do.call(rbind, lapply(methods, function(m) {
+  fit <- op_fits[[m]]
+  r <- subset(fit$facets, Facet == "Rater")
+  gap <- mfrm_contrasts(
+    fit, list(R06_minus_R01 = c(R06 = 1, R01 = -1)), facet = "Rater"
+  )$estimates
+  data.frame(
+    Method = m, Ratings = nrow(fit$encoding$retained_data),
+    Order = paste(r$Level[order(r$Estimate)], collapse = " "),
+    Range = diff(range(r$Estimate)), Difference = gap$Estimate,
+    Lower = gap$Lower, Upper = gap$Upper, Status = gap$Status
+  )
+}))
+knitr::kable(comparison, digits = 3, col.names = c(
+  "Method", "Ratings", "Least to most severe", "Range", "R06 − R01",
+  "Lower", "Upper", "Status"
+))
+```
 
-The gap between `JML` and the other estimators is driven primarily by
-**how many ratings each examinee receives**, not by total sample size
-alone. Compare two synthetic designs with the exact same `120` examinees
-and true rater severities (`-0.75, -0.25, +0.25, +0.75` logits):
+| Method | Ratings | Least to most severe | Range | R06 − R01 | Lower | Upper | Status |
+|:---|---:|:---|---:|---:|---:|---:|:---|
+| JML | 282 | R01 R02 R05 R04 R06 R03 | 1.018 | 1.002 | 0.160 | 1.844 | provided |
+| JML_jeffreys | 282 | R01 R02 R05 R04 R06 R03 | 0.813 | 0.799 | 0.036 | 1.561 | provided |
+| MML | 282 | R01 R02 R04 R03 R05 R06 | 1.023 | 1.023 | 0.358 | 1.688 | provided |
+| CML | 282 | R01 R02 R05 R04 R06 R03 | 0.843 | 0.833 | 0.065 | 1.600 | provided |
+
+Values are in logits. Positive differences indicate greater estimated
+severity for R06. The last two numeric columns give the pointwise 95%
+model Wald interval for that contrast, using the covariance between
+raters. Check the status before interpreting an interval. The point
+estimates alone cannot establish the population ranking.
+
+## 2. Comparing two rating designs
+
+Each simulation has 120 examinees and the same generating rater
+severities (−0.75, −0.25, +0.25, +0.75 logits). The simulations draw
+separate examinee abilities. They also differ in which raters score each
+examinee and in the number of criteria.
 
 - **Short panel (`4` ratings per examinee)**: Each examinee is scored by
   `2` raters on `2` criteria.
@@ -223,20 +251,16 @@ ggplot2::ggplot(
 
 ![Two-panel comparison of rater severity estimates across JML,
 JML_jeffreys, MML, and CML relative to true severities (open diamonds).
-In the short 4-rating panel JML expands visibly outward relative to CML,
-JML_jeffreys, and MML; in the 16-rating panel all four estimators
-closely
-align.](choosing-an-estimator_files/figure-html/panel-length-plot-1.png)
+The designs assign four or sixteen ratings per
+examinee.](choosing-an-estimator_files/figure-html/panel-length-plot-1.png)
 
-This single graphic explains the central practical rule:
-
-- In **long panels** (many ratings per examinee), `JML`, `JML_jeffreys`,
-  `MML`, and `CML` closely agree, so starting with `JML` for `FACETS`
-  alignment carries little dispersion distortion.
-- In **short panels** (few ratings per examinee), unpenalized `JML`
-  inflates rater spread outward—and can cause nominal 95% contrast Wald
-  intervals to undercover—whereas `MML`, `CML`, and `JML_jeffreys` stay
-  calibrated.
+Compare each estimate with the open diamond for that rater. Each panel
+shows a single realization of its design. To isolate the effect of panel
+length, hold the other design features constant. To evaluate coverage,
+repeat the simulation and track how often each method returns an
+interval and how often the interval includes the generating value. See
+[Simulation
+studies](https://ryuya-dot-com.github.io/mfrmr/articles/simulation-and-batch.md).
 
 ## 3. How estimators handle examinee scores and extreme totals
 
@@ -319,10 +343,10 @@ Notice the three distinct behaviors at the extremes (`RawTotal = 16` and
   `CalibrationRows` (736 of 768 rows used) and have no finite unadjusted
   MLE. Setting `xtreme = 0.3` (matching `FACETS`) supplies an adjusted
   finite score after calibration.
-- **`MML (EAP)`**: Pulls extreme scores inward toward the estimated
-  normal population mean, yielding smaller MSE on average at the cost of
-  inward shrinkage; **`MML (WLE)`** reduces inward bias across the
-  interior while keeping finite estimates at extremes.
+- **`MML (EAP)`**: Uses the fitted ability distribution to estimate
+  scores at both extremes. `MML (WLE)` uses the calibrated item and
+  facet parameters with a weighted likelihood. These two estimates
+  answer different scoring questions.
 - **`JML_jeffreys`**: Yields finite penalized MLEs for extreme examinees
   directly inside joint calibration without an ad-hoc `xtreme` rule.
 
@@ -330,40 +354,40 @@ Notice the three distinct behaviors at the extremes (`RawTotal = 16` and
 
 | Your study or operational scenario | Recommended estimator | Why it fits | Key caveat to check |
 |----|----|----|----|
-| Aligning with `FACETS` Tables 4, 6, 7, 13, 14 in a well-connected panel with many ratings per examinee | **`JML`** | Matches `FACETS` estimation objective, `Fair(M)`, plug-in `Infit`/`Outfit`, and `Person` benchmark anchors | Check ratings per examinee; short panels inflate facet dispersion |
-| Operational cohort calibration with few ratings per examinee (e.g., 1–2 raters, 2–4 criteria) | **`MML`** *(default)* | Avoids `JML` incidental-parameter inflation and estimates cohort mean and SD directly | Assumes a normal (or latent-regression) ability distribution |
-| Estimating population mean/SD, latent regression (`population_formula`), `GMFRM`, random testlets, or fixed scoring bundles | **`MML`** *(default)* | Only framework supporting population variance, [`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md), [`mfrm_calibration_bundle()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md), and `TAM` alignment | Inspect `quadrature_check` and `readiness$reason_codes` |
-| Calibrating `RSM` or `PCM` without assuming normality of examinee ability (`eRm` alignment) | **`CML`** | Conditions out $`\theta_n`$ via examinee total scores; completely distribution-free for structural parameters | Cannot estimate population variance; requires unit weights |
+| Aligning with `FACETS` Tables 4, 6, 7, 13, 14 in a well-connected panel with many ratings per examinee | **`JML`** | Matches `FACETS` estimation objective, `Fair(M)`, plug-in `Infit`/`Outfit`, and `Person` benchmark anchors | Check ratings per examinee; short panels can inflate facet dispersion |
+| Operational cohort calibration with few ratings per examinee (e.g., 1–2 raters, 2–4 criteria) | **`MML`** *(default)* | Integrates over an assumed ability distribution | If different raters see different populations, compare plausible population models |
+| Estimating population mean/SD, latent regression (`population_formula`), `GMFRM`, or random testlets | **`MML`** *(default)* | Supports population estimation and [`fit_mfrm_testlet()`](https://ryuya-dot-com.github.io/mfrmr/reference/fit_mfrm_testlet.md) | Inspect `quadrature_check` and `readiness$reason_codes` |
+| Scoring with a fixed calibration | Use a compatible calibration | All four RSM fits above can be saved with [`mfrm_calibration_bundle()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md) | Verify the scoring design, category bounds, and calibration version |
+| Calibrating `RSM` or `PCM` without assuming normality of examinee ability (`eRm` alignment) | **`CML`** | Conditions out $`\theta_n`$ via examinee total scores under the specified response model | Cannot estimate population variance; requires unit weights |
 | Extracting valid within-panel contrasts when rater panels are confounded with disjoint criteria | **`CML`** | Projects onto the identifiable conditional subspace for connected unit-weight additive `RSM` fits | Applies to additive `RSM` with free common steps; verify [`mfrm_contrasts()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_contrasts.md) status |
 | Sensitivity check on a small `JML` panel with extreme-total examinees | **`JML_jeffreys`** | Reduces short-panel dispersion inflation and gives finite extreme scores with Block-Schur SEs | Requires invertible joint information (disconnected/rank-deficient panels stop) |
 | Benchmarking a new calibration against a known `Person` ability anchor scale (`FACETS` moderation) | **`JML`** | Supports `Facet = "Person"` anchors directly in ordinary `RSM`/`PCM` calibration | Audit single-anchor dependence with [`mfrm_anchor_sensitivity()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_anchor_sensitivity.md) |
 
-### Practical rule of thumb
+### Choosing a comparison
 
-1.  **Start with `model = "RSM", method = "JML"`** when your primary
-    goal is `FACETS` alignment and examinees have enough ratings
-    (`~10+`).
-2.  **Run `method = "MML"` alongside it** (or as your primary choice)
-    whenever examinees receive few ratings, when you need cohort mean/SD
-    or `GMFRM` / testlets / fixed bundles, or when you want to verify
-    that `JML` dispersion inflation is not altering rater contrasts.
-3.  **Cross-check with `method = "CML"`** whenever you suspect a
-    strongly skewed or bimodal examinee distribution and want
-    confirmation that facet locations do not depend on the normal cohort
-    prior.
+For a FACETS comparison, align the retained ratings, scale direction,
+category bounds, anchors, and extreme-score settings. Inspect the
+assignment and category counts before interpreting JML estimates. A
+fixed number of ratings per examinee cannot guarantee accurate
+intervals.
+
+For MML, consider whether the ability distribution could differ between
+groups of examinees assigned to different raters. Where the design
+supports it, compare a common population with a model using
+`population_formula`. For unit-weight RSM or PCM data, CML can help
+assess sensitivity to the assumed ability distribution. Check that each
+method identifies the contrast you need.
 
 ### Example sensitivity statement for a manuscript
 
-> **Example report.** Because our primary benchmark was `FACETS`, we
-> calibrated the additive Rating Scale Model by Joint Maximum Likelihood
-> (`JML`) and verified structural sensitivity against Marginal (`MML`)
-> and Conditional (`CML`) Maximum Likelihood on the same retained
-> ratings. On the operational incomplete design (mean 5.9 ratings per
-> examinee), rater severity ordering was identical across estimators,
-> while `JML` showed wider facet dispersion (1.02 logits) than `MML`
-> (1.02) and `CML` (0.84), consistent with short-panel
-> incidental-parameter inflation; substantive rater contrasts were
-> checked under both `JML` and `MML`.
+> We fitted an additive rating scale model to the same 282 ratings using
+> joint maximum likelihood (JML) and marginal maximum likelihood (MML).
+> The highest estimated severity was for R03 under JML and R06 under
+> MML. The respective severity ranges were 1.018 and 1.023 logits. For
+> an exploratory comparison of R06 with R01, the estimated difference
+> (R06 minus R01) was 1.002 logits (95% CI \[0.160, 1.844\]) under JML
+> and 1.023 logits (95% CI \[0.358, 1.688\]) under MML. Both intervals
+> are pointwise model Wald intervals.
 
 ## Where to go next
 

@@ -145,7 +145,7 @@ axis.](get-started_files/figure-html/first-analysis-1.png)
 | `std.error` | Model standard error (`ModelSE`; `RealSE` inflates for misfit $`> 1`$) | Smaller values indicate higher precision |
 | `fair_m` | Model-adjusted expected score on the original rubric (`FACETS` `Fair(M)`) | Translates logits back to rubric points holding other facets at zero |
 | `infit_mnsq`, `outfit_mnsq` | Consistency around a rater’s average severity (`Infit` weights on-target ratings; `Outfit` is sensitive to outliers) | Near `1.0` matches model expectations; `> 1.3` suggests noisy/erratic scoring, `< 0.7` suggests overly predictable/muted scoring (illustrative screening bounds) |
-| `flag` | Combined workflow screening label | Uses unrounded `Infit` and `ZSTD`; treat flags as review prompts, not automatic exclusions |
+| `flag` | Combined workflow screening label | Check the joint Infit and ZSTD screen, whether fit could be evaluated, and the separate severity screen. Use flags to guide review |
 
 On `example_core`, `R04` (+0.333 logits) is 0.662 logits stricter than
 `R02` (-0.329 logits). Translated back onto the 1–4 rubric via `fair_m`,
@@ -404,9 +404,9 @@ estimator or model better fits your study.
 
 | Estimator | Best suited for | Keep in mind |
 |----|----|----|
-| `method = "JML"` | **Default starting point for `FACETS` alignment** (Tables 4, 6, 7, 13, 14) and standard multi-facet calibration with adequate ratings per examinee | Can inflate facet dispersion when each examinee has very few ratings; sample spread of finite estimates only |
-| `method = "MML"` *(function default)* | Estimating cohort ability mean and SD (`logits` / `logits^2`), small panels where `JML` inflates spread, `GMFRM`, random testlets, fixed scoring bundles ([`mfrm_calibration_bundle()`](https://ryuya-dot-com.github.io/mfrmr/reference/mfrm_calibration_bundle.md)), and `TAM` alignment | Assumes a normal (or latent-regression) ability distribution; scores examinees via `EAP` or Warm’s `WLE` |
-| `method = "CML"` | Distribution-free `RSM` / `PCM` calibration (`eRm` alignment) and extracting identifiable within-panel contrasts in confounded `RSM` panels | Does not estimate population variance; requires unit weights |
+| `method = "JML"` | **Default starting point for `FACETS` alignment** (Tables 4, 6, 7, 13, 14) and standard multi-facet calibration with adequate ratings per examinee | Check panel length, overlap, and extreme scores before interpreting differences |
+| `method = "MML"` *(function default)* | Estimating cohort ability mean and SD (both in logits), latent regression, `GMFRM`, and random testlets | Variance is in squared logits. Check whether rater assignment is related to examinee ability |
+| `method = "CML"` | Calibrating `RSM` or `PCM` conditional on examinee totals without specifying the ability distribution | Requires unit weights. Check contrast identification. Population variance is unavailable |
 | `method = "JML_jeffreys"` | Small-panel sensitivity checks needing finite extreme-score estimates with Jeffreys/Firth bias reduction | Requires invertible joint information |
 
 See [Choosing an Estimator: JML, MML, CML, and Jeffreys-Penalized

@@ -92,21 +92,17 @@
       <img src="../logo.png" class="logo" alt=""><h1>Visualization and Diagnostic Gallery</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/dff49a595966287810554d786d28b0c69200a280/vignettes/articles/visual-gallery.Rmd" class="external-link"><code>vignettes/articles/visual-gallery.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/Ryuya-dot-com/mfrmr/blob/c95f41951ada915b706417ad40b9d947292ccb1f/vignettes/articles/visual-gallery.Rmd" class="external-link"><code>vignettes/articles/visual-gallery.Rmd</code></a></small>
       <div class="d-none name"><code>visual-gallery.Rmd</code></div>
     </div>
 
     
     
-<p>Every <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> method in <code>mfrmr</code> returns an
-editable <code>ggplot2</code> object (or an interactive
-<code>plotly</code> widget when <code>interactive = TRUE</code> is
-requested on supported views) using color-vision-safe palettes
-(<code>"okabe_ito"</code>, <code>"viridis"</code>, or strict grayscale
-<code>"monochrome"</code>) paired with redundant point shapes and line
-types. Figures omit automatic canvas titles and captions by default so
-they drop cleanly into manuscripts, storing methodological notes in
-<code>attr(p, "mfrm_notes")</code>.</p>
+<p>The examples below use <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> for fitted models and
+workflows. To edit a workflow plot before displaying it, save the result
+with <code>draw = FALSE</code> and then print it once. Where available,
+<code>attr(p, "mfrm_notes")</code> gives details about the plotted
+estimates.</p>
 <div class="section level2">
 <h2 id="assignment-connectivity-by-person-and-by-response">Assignment connectivity by person and by response<a class="anchor" aria-label="anchor" href="#assignment-connectivity-by-person-and-by-response"></a>
 </h2>
@@ -143,9 +139,13 @@ abilities (<code>+Person</code>), rater severities
 (<code>-Rater</code>), criterion difficulties (<code>-Criterion</code>),
 category threshold offsets, and the <code>Fair average</code> expected
 rubric score on one vertical logit axis.</p>
+<p>The next examples use the operational dataset and the default MML
+estimator. The <a href="get-started.html">introductory guide</a> uses
+JML for its FACETS comparison.</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">op</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_operational"</span><span class="op">)</span></span>
-<span><span class="va">wf_op</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mfrm_analysis.html">mfrm_analysis</a></span><span class="op">(</span><span class="va">op</span>, person <span class="op">=</span> <span class="st">"Person"</span>, facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, score <span class="op">=</span> <span class="st">"Score"</span><span class="op">)</span></span>
+<span><span class="va">wf_op</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mfrm_analysis.html">mfrm_analysis</a></span><span class="op">(</span><span class="va">op</span>, person <span class="op">=</span> <span class="st">"Person"</span>, facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>,</span>
+<span>                       score <span class="op">=</span> <span class="st">"Score"</span>, method <span class="op">=</span> <span class="st">"MML"</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">wright_gg</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">wf_op</span><span class="op">$</span><span class="va">fit</span>, type <span class="op">=</span> <span class="st">"wright"</span>, palette <span class="op">=</span> <span class="st">"okabe_ito"</span><span class="op">)</span></span>
 <span><span class="va">wright_gg</span></span></code></pre></div>
@@ -166,22 +166,22 @@ sessions, request <code>person_display = "stars"</code> with an explicit
 <div class="section level2">
 <h2 id="rater-severity-fit-screening-and-quality-control-panels">Rater severity, fit screening, and quality-control panels<a class="anchor" aria-label="anchor" href="#rater-severity-fit-screening-and-quality-control-panels"></a>
 </h2>
-<p>In a diagnosed workflow, <code>plot(wf, type = "raters")</code>
-displays calibrated rater locations with 95% intervals alongside
-<code>Infit</code> mean-square screening status
-(<code>[0.70, 1.30]</code> default band). Pass <code>type = "qc"</code>
-on a fitted model for a four-panel overview of rater fit, person
-<code>Outfit</code>, category usage, and standardized residuals.</p>
+<p>The rater plot shows estimates and 95% intervals for six raters. The
+default fit screen combines Infit outside 0.70–1.30 with an absolute
+ZSTD of at least 2. The workflow also checks unusually severe or lenient
+locations. Read the diagnostic label before drawing conclusions about a
+rater.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">rater_gg</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">wf_op</span>, type <span class="op">=</span> <span class="st">"raters"</span>, palette <span class="op">=</span> <span class="st">"okabe_ito"</span><span class="op">)</span></span></code></pre></div>
-<p><img src="visual-gallery_files/figure-html/rater-and-qc-1.png" class="r-plt" alt="Rater diagnostic plot and four-panel quality-control summary for example_operational showing rater severities from R01 to R06 and unflagged Infit and Outfit mean squares." width="691.2"></p>
+<code class="sourceCode R"><span><span class="va">rater_gg</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">wf_op</span>, type <span class="op">=</span> <span class="st">"raters"</span>, palette <span class="op">=</span> <span class="st">"viridis"</span>, draw <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="va">rater_gg</span></span></code></pre></div>
+<p><img src="visual-gallery_files/figure-html/rater-and-qc-1.png" class="r-plt" alt="Severity estimates and 95 percent intervals for six raters under MML, with Infit reference lines and workflow screening labels." width="691.2"></p>
+<p>The quality-control plot uses separate reference rules. Its first
+panel includes both raters and criteria, and the second shows examinees.
+A point outside a reference band can therefore coexist with an
+acceptable rater screening label.</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">rater_gg</span></span></code></pre></div>
-<p><img src="visual-gallery_files/figure-html/rater-and-qc-2.png" class="r-plt" alt="Rater diagnostic plot and four-panel quality-control summary for example_operational showing rater severities from R01 to R06 and unflagged Infit and Outfit mean squares." width="691.2"></p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">wf_op</span><span class="op">$</span><span class="va">fit</span>, type <span class="op">=</span> <span class="st">"qc"</span>, palette <span class="op">=</span> <span class="st">"okabe_ito"</span><span class="op">)</span></span></code></pre></div>
-<p><img src="visual-gallery_files/figure-html/rater-and-qc-3.png" class="r-plt" alt="Rater diagnostic plot and four-panel quality-control summary for example_operational showing rater severities from R01 to R06 and unflagged Infit and Outfit mean squares." width="691.2"></p>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">wf_op</span><span class="op">$</span><span class="va">fit</span>, type <span class="op">=</span> <span class="st">"qc"</span>, palette <span class="op">=</span> <span class="st">"viridis"</span><span class="op">)</span></span></code></pre></div>
+<p><img src="visual-gallery_files/figure-html/quality-control-1.png" class="r-plt" alt="Four panels showing Infit for nine facet levels, Outfit for 48 examinees, three step thresholds in logits, and a residual quantile plot." width="691.2"></p>
 </div>
 <div class="section level2">
 <h2 id="interactive-rsm-pcm-and-gpcm-category-probability-explorer">Interactive RSM, PCM, and GPCM category probability explorer<a class="anchor" aria-label="anchor" href="#interactive-rsm-pcm-and-gpcm-category-probability-explorer"></a>
@@ -445,12 +445,12 @@ relative to <code>1.0</code>, and <code>type = "category_curves"</code>
 evaluates conditional score probabilities across
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>θ</mi><annotation encoding="application/x-tex">\theta</annotation></semantics></math>
 for specified <code>newdata</code> contexts:</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">gpcm</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"examples"</span>, <span class="st">"measurement-fits.rds"</span>, package <span class="op">=</span> <span class="st">"mfrmr"</span><span class="op">)</span><span class="op">)</span><span class="op">$</span><span class="va">gpcm</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">gpcm</span>, type <span class="op">=</span> <span class="st">"slopes"</span>, palette <span class="op">=</span> <span class="st">"okabe_ito"</span><span class="op">)</span></span></code></pre></div>
 <p><img src="visual-gallery_files/figure-html/gpcm-slopes-curves-1.png" class="r-plt" alt="Estimated discrimination slopes and conditional four-category probability curves for R01 and R04 on Content under a fitted GMFRM." width="691.2"></p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span></span>
 <span><span class="va">curve_gg</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span></span>
 <span>  <span class="va">gpcm</span>,</span>
@@ -463,7 +463,7 @@ for specified <code>newdata</code> contexts:</p>
 <p><code><a href="../reference/compute_information.html">compute_information()</a></code> decomposes latent-scale Fisher
 test information across levels of a chosen facet, showing where along
 the ability continuum each rater or item concentrates precision:</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">info</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/compute_information.html">compute_information</a></span><span class="op">(</span><span class="va">wf_op</span><span class="op">$</span><span class="va">fit</span>, theta_range <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">3</span>, <span class="fl">3</span><span class="op">)</span>, theta_points <span class="op">=</span> <span class="fl">61L</span>, by <span class="op">=</span> <span class="st">"Rater"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">info</span>, type <span class="op">=</span> <span class="st">"level_information"</span>, palette <span class="op">=</span> <span class="st">"okabe_ito"</span><span class="op">)</span></span></code></pre></div>
 <p><img src="visual-gallery_files/figure-html/rater-information-1.png" class="r-plt" alt="Rater-specific conditional Fisher information curves across minus 3 to plus 3 logits for the six operational raters." width="691.2"></p>
@@ -476,7 +476,7 @@ localized severity shifts given the main calibration
 (<code>FACETS</code> Table 13). <code>plot(bias, type = "forest")</code>
 displays signed <code>BiasSize</code> estimates and 95% <em>t</em>
 intervals ordered by magnitude:</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_bias</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"examples"</span>, <span class="st">"bias-jml.rds"</span>, package <span class="op">=</span> <span class="st">"mfrmr"</span><span class="op">)</span><span class="op">)</span><span class="op">$</span><span class="va">fit</span></span>
 <span><span class="va">bias</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/estimate_bias.html">estimate_bias</a></span><span class="op">(</span><span class="va">fit_bias</span>, interaction_facets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">bias</span>, type <span class="op">=</span> <span class="st">"forest"</span>, palette <span class="op">=</span> <span class="st">"okabe_ito"</span><span class="op">)</span></span></code></pre></div>
@@ -485,7 +485,7 @@ intervals ordered by magnitude:</p>
 the same incomplete assignment, supply <code>pca_reps</code> to
 <code><a href="../reference/diagnose_mfrm.html">diagnose_mfrm()</a></code> on an additive <code>MML</code>
 calibration:</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">pc</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/diagnose_mfrm.html">diagnose_mfrm</a></span><span class="op">(</span></span>
 <span>  <span class="va">wf_op</span><span class="op">$</span><span class="va">fit</span>,</span>
 <span>  pca_reps <span class="op">=</span> <span class="fl">99L</span>,</span>
@@ -508,7 +508,7 @@ criteria without requiring a latent-trait fit.
 <code>type = "dstudy_frontier"</code> plots candidate allocations
 against total ratings per examinee so equal-workload plans can be
 compared directly:</p>
-<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">core</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/load_mfrmr_data.html">load_mfrmr_data</a></span><span class="op">(</span><span class="st">"example_core"</span><span class="op">)</span></span>
 <span><span class="va">grid_plans</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/expand.grid.html" class="external-link">expand.grid</a></span><span class="op">(</span>Rater <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">5</span>, Criterion <span class="op">=</span> <span class="fl">2</span><span class="op">:</span><span class="fl">4</span><span class="op">)</span></span>
 <span></span>
@@ -523,7 +523,7 @@ compared directly:</p>
 <span><span class="va">plan_gg</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">gt</span>, type <span class="op">=</span> <span class="st">"dstudy"</span>, palette <span class="op">=</span> <span class="st">"okabe_ito"</span><span class="op">)</span></span>
 <span><span class="va">plan_gg</span></span></code></pre></div>
 <p><img src="visual-gallery_files/figure-html/dstudy-plots-1.png" class="r-plt" alt="D-study projection curves and equal-workload dependability frontier across 1 to 5 raters and 2 to 4 criteria on example_core." width="691.2"></p>
-<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span></span>
 <span><span class="va">planning</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/step_mfrm_gtheory.html">step_mfrm_gtheory</a></span><span class="op">(</span></span>
 <span>  <span class="fu"><a href="../reference/mfrm_workflow.html">mfrm_workflow</a></span><span class="op">(</span><span class="va">core</span>, <span class="st">"Person"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Rater"</span>, <span class="st">"Criterion"</span><span class="op">)</span>, <span class="st">"Score"</span><span class="op">)</span>,</span>
@@ -544,7 +544,7 @@ journals work directly with <code>ggplot2</code> functions. Inspect
 <code>attr(p, "mfrm_notes")</code> (or set
 <code>show_notes = TRUE</code>) to retain scale definitions, sample
 denominators, and omitted-interval reasons alongside saved figures:</p>
-<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">mono_curves</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span></span>
 <span>  <span class="va">wf_op</span><span class="op">$</span><span class="va">fit</span>,</span>
 <span>  type <span class="op">=</span> <span class="st">"category_curves"</span>,</span>
@@ -560,7 +560,7 @@ denominators, and omitted-interval reasons alongside saved figures:</p>
 <span></span>
 <span><span class="va">mono_curves</span></span></code></pre></div>
 <p><img src="visual-gallery_files/figure-html/customize-ggplot-1.png" class="r-plt" alt="Grayscale monochrome category probability curves with customized legend title and embedded methodological caption." width="691.2"></p>
-<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">wright_gg</span>, <span class="st">"mfrm_notes"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] "Step offsets are adjacent-category parameters relative to the element location."                   </span></span>
 <span><span class="co">#&gt; [2] "Fair average is the expected rating at this person ability with facets at their calibration means."</span></span>
