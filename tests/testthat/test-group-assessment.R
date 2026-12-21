@@ -44,6 +44,12 @@ test_that("a single shared integral reproduces joint probabilities and posterior
   }
 })
 
+test_that("group scores reject encoded integers before checking rubric support", {
+  d <- ga_data()
+  class(d$Score) <- "uint32"
+  expect_error(ga_pair(d), "Score outside")
+})
+
 test_that("far-tail posterior moments agree with a dense grid at high orders", {
   d <- expand.grid(Person = 1:2, Group = "X", Criterion = c("S", "G"), Rater = letters[1:2])
   d$Score <- 1

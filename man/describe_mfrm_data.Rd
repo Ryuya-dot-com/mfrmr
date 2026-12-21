@@ -18,7 +18,8 @@ describe_mfrm_data(
   \item{data}{A \code{data.frame} of observed ratings.}
   \item{person}{Character string naming the person identifier column.}
   \item{facets}{Character vector naming non-person facet columns.}
-  \item{score}{Character string naming the numeric rating column.}
+  \item{score}{Name of the rating column. Use plain scores as described in
+    \code{\link{fit_mfrm}}. Check the original scale before converting imported data.}
   \item{weight}{Optional character string naming an observation weight column.}
   \item{rating_min}{Optional integer minimum rubric score.}
   \item{rating_max}{Optional integer maximum rubric score.}

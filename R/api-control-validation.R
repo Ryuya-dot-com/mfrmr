@@ -24,8 +24,9 @@
 }
 
 .mfrm_validate_rating_bound <- function(value, name) {
-  if (!is.numeric(value) || is.complex(value) || !is.null(dim(value)) ||
-      length(value) != 1L || !is.finite(value) || value != round(value)) {
+  if (!is.numeric(value) || is.object(value) || is.complex(value) || !is.null(dim(value)) ||
+      length(value) != 1L || !is.finite(value) || value != round(value) ||
+      abs(value) > .Machine$integer.max) {
     stop("`", name, "` must be one finite integer rubric score.", call. = FALSE)
   }
   as.double(value)
@@ -78,14 +79,31 @@
   list(data = data, trimmed = trimmed)
 }
 
+# Reject semantic classes before conversion can expose dates, durations or
+# the signed storage of a foreign integer type as ordinary ratings.
+.mfrm_score_values <- function(x) {
+  if (is.factor(x))
+    stop("The score column must contain numeric rating values. Convert factor labels to numeric scores before calibration.", call. = FALSE)
+  if (is.object(x) || !is.null(dim(x)) ||
+      !typeof(x) %in% c("integer", "double", "character", "logical"))
+    stop("The score column must be a plain vector of numeric rating values. Check dates, times and encoded integers before converting scores.", call. = FALSE)
+  suppressWarnings(as.double(x))
+}
+
+.mfrm_check_columns <- function(data, columns) {
+  dupes <- intersect(columns, names(data)[duplicated(names(data))])
+  if (length(dupes))
+    stop("Selected columns include duplicate names in the data: ", paste(dupes, collapse = ", "),
+         ". Rename columns so each name is unique.", call. = FALSE)
+}
+
 .mfrm_ingest_ratings <- function(data, person, facets, score, weight = NULL) {
   ids <- c(person, facets)
+  .mfrm_check_columns(data, c(ids, score, weight))
   input <- .mfrm_normalize_ids(data, ids)
   data <- input$data
   raw <- data[[score]]
-  if (is.factor(raw) || is.complex(raw) || !is.atomic(raw) || !is.null(dim(raw)))
-    stop("The score column must contain numeric rating values. Convert factor labels to numeric scores before calibration.", call. = FALSE)
-  y <- suppressWarnings(as.numeric(raw))
+  y <- .mfrm_score_values(raw)
   bad <- which(is.nan(y) | is.infinite(y) | (is.na(y) & !is.na(raw) & nzchar(trimws(as.character(raw)))))
   if (length(bad)) stop("Invalid score in `", score, "`: ", length(bad), " row(s), first at row ", bad[1L],
                          " ('", raw[bad[1L]], "'). Supply finite integer scores.", call. = FALSE)

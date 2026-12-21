@@ -19,7 +19,9 @@ fit_mfrm_drift(
   \item{person}{Character string naming the person identifier column.}
   \item{rater}{Character string naming the rater identifier column whose severity may drift over \code{time}.}
   \item{time}{Character string naming the ordered scoring wave, session, or day column.}
-  \item{score}{Character string naming the ordered rubric score column.}
+  \item{score}{Name of a plain numeric column of integer rubric scores within
+    R's integer range. Dates and timestamps can identify occasions in
+    \code{time} and are rejected as scores.}
   \item{facets}{Optional character vector of additional time-invariant non-person facets (e.g., \code{"Criterion"}).}
   \item{score_levels}{Optional sorted numeric/integer vector declaring the full ordered rubric categories.}
   \item{model}{Category threshold structure: \code{"PCM"} (rater-specific step thresholds) or \code{"RSM"} (shared step thresholds).}

@@ -52,6 +52,7 @@
   }
   .mfrm_validate_rating_bound(x$rating_min, "fit$rating_min")
   .mfrm_validate_rating_bound(x$rating_max, "fit$rating_max")
+  .mfrm_check_parameter_names(names(x$xi))
   invisible(x)
 }
 

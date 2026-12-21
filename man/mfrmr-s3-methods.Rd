@@ -221,6 +221,12 @@ be established the method warns and retains any available endpoint.
 An unavailable limit is recorded as \code{NA}. It is not evidence that
 the confidence set extends to infinity.
 
+If two distinct interaction cells have the same colon-separated label,
+named coefficient and covariance extraction can be ambiguous. Inspect
+\code{summary(fit)$interactions} for the separate level columns and use
+numeric row indices for interaction intervals. Rename levels and refit
+before extracting coefficients or covariance by label.
+
 \strong{Prediction uncertainty.} Response/link SEs use the full covariance of
 free structural coordinates, including cross-facet covariances, estimated steps,
 interactions, explanatory coefficients, and GPCM log-slopes as applicable.

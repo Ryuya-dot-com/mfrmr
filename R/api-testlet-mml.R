@@ -119,11 +119,11 @@
     full_df[[ic]] <- v
   }
   if (!is.null(dim(df[[score]]))) stop("`score` must be a vector.", call. = FALSE)
-  raw_y <- suppressWarnings(as.numeric(df[[score]]))
-  if (is.factor(df[[score]]) || any(!is.na(df[[score]]) & is.na(raw_y))) {
+  raw_y <- .mfrm_score_values(df[[score]])
+  if (any(!is.na(df[[score]]) & is.na(raw_y))) {
     stop("`score` must contain numeric integer category values.", call. = FALSE)
   }
-  if (!is.null(weight) && (!is.numeric(df[[weight]]) || !is.null(dim(df[[weight]]))))
+  if (!is.null(weight) && (!is.numeric(df[[weight]]) || is.object(df[[weight]]) || !is.null(dim(df[[weight]]))))
     stop("`weight` must name a numeric vector.", call. = FALSE)
   w_vec <- if (is.null(weight)) rep(1.0, nrow(df)) else as.double(df[[weight]])
   if (any(!is.na(w_vec) & (!is.finite(w_vec) | w_vec < 0))) {
@@ -177,6 +177,8 @@
   r_min <- if (is.null(rating_min)) min(y_int) else as.integer(.mfrm_validate_rating_bound(rating_min, "rating_min"))
   r_max <- if (is.null(rating_max)) max(y_int) else as.integer(.mfrm_validate_rating_bound(rating_max, "rating_max"))
   if (r_max <= r_min) stop("`rating_max` must exceed `rating_min` (at least 2 categories).", call. = FALSE)
+  if (as.double(r_max) - r_min >= .Machine$integer.max)
+    stop("The declared category range exceeds R's integer indexing capacity.", call. = FALSE)
   if (any(y_int < r_min | y_int > r_max)) {
     stop("Observed `score` values fall outside `[rating_min, rating_max]`.", call. = FALSE)
   }
@@ -1563,7 +1565,7 @@ mfrm_testlet_batch_fit <- function(data,
   if (!is.null(FUN) && !is.function(FUN)) stop("`FUN` must be a function or NULL.", call. = FALSE)
   on_unmatched_anchor <- match.arg(on_unmatched_anchor)
   repeated_ratings <- match.arg(repeated_ratings)
-  if (!is.matrix(score_matrix) || !is.numeric(score_matrix) ||
+  if (!is.matrix(score_matrix) || is.object(score_matrix) || !is.numeric(score_matrix) ||
       nrow(score_matrix) != nrow(data) || ncol(score_matrix) < 1L) {
     stop("`score_matrix` must be an integer/numeric matrix with `nrow(data)` rows and >= 1 column.",
          call. = FALSE)
@@ -1991,7 +1993,7 @@ coef.mfrm_testlet <- function(object, type = c("all", "facets", "steps", "varian
   s_vec <- stats::setNames(object$steps$Estimate, paste0(object$steps$ScaleLevel, ":", object$steps$Step))
   v_vec <- stats::setNames(object$variance_components$Estimate, object$variance_components$Component)
   p_vec <- stats::setNames(object$person$Estimate, paste0("Person:", object$person$Person))
-  switch(
+  result <- switch(
     type,
     facets = f_vec,
     steps = s_vec,
@@ -1999,6 +2001,8 @@ coef.mfrm_testlet <- function(object, type = c("all", "facets", "steps", "varian
     person = p_vec,
     all = c(f_vec, s_vec, v_vec)
   )
+  .mfrm_check_parameter_names(names(result))
+  result
 }
 
 #' @export
@@ -2426,14 +2430,13 @@ predict.mfrm_testlet <- function(object,
     ok_row <- ok_row & !is.na(v) & nzchar(v)
     ndf[[ic]] <- v
   }
-  raw_y <- suppressWarnings(as.numeric(ndf[[pr$score_col]]))
-  if (is.factor(newdata[[pr$score_col]]) || !is.null(dim(ndf[[pr$score_col]])) ||
-      any(!is.na(ndf[[pr$score_col]]) & is.na(raw_y))) {
+  raw_y <- .mfrm_score_values(ndf[[pr$score_col]])
+  if (any(!is.na(ndf[[pr$score_col]]) & is.na(raw_y))) {
     stop("`newdata` score column must contain numeric integer category values.", call. = FALSE)
   }
   ok_row <- ok_row & !is.na(raw_y)
   if (!is.null(pr$weight_col) && pr$weight_col %in% names(ndf)) {
-    if (!is.numeric(ndf[[pr$weight_col]]) || !is.null(dim(ndf[[pr$weight_col]])))
+    if (!is.numeric(ndf[[pr$weight_col]]) || is.object(ndf[[pr$weight_col]]) || !is.null(dim(ndf[[pr$weight_col]])))
       stop("`newdata` weight must be a numeric vector.", call. = FALSE)
     wv <- as.double(ndf[[pr$weight_col]])
     if (any(!is.na(wv) & (!is.finite(wv) | wv < 0))) {
@@ -2450,7 +2453,7 @@ predict.mfrm_testlet <- function(object,
   if (nrow(ndf) == 0L) {
     stop("`newdata` contains no complete rating rows.", call. = FALSE)
   }
-  raw_y_ok <- suppressWarnings(as.numeric(ndf[[pr$score_col]]))
+  raw_y_ok <- raw_y[ok_row]
   if (!.testlet_valid_scores(raw_y_ok)) {
     stop("`newdata` scores must be integer-valued.", call. = FALSE)
   }

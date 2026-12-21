@@ -100,6 +100,9 @@ test_that("minimum replication is reported without changing the replication chec
 
 test_that("the saved example uses the same ratings and calibration as the live testlet fit", {
   saved <- read_example_bundle("core-testlet")
+  incoming <- load_mfrmr_data("example_core")
+  incoming$Score <- as.Date(incoming$Score, origin = "1970-01-01")
+  expect_error(predict(saved, incoming, type = "log_predictive"), "plain vector")
   live <- make_rater_testlet("example_core")
   expect_identical(saved$prep$retained_data, load_mfrmr_data("example_core"))
   expect_identical(saved$readiness, live$readiness)

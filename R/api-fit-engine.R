@@ -1772,6 +1772,8 @@
     out$package_version <- as.character(getNamespaceVersion("mfrmr"))
     out$population$fixed_assumption <- .mfrm_fixed_population(out)
     out <- .mfrm_refresh_steps(out)
+    # The reported and free scales differ (e.g. Pop:SD and Pop:log_sd).
+    .mfrm_all_coefficients(out)
     out$boundary_audit <- if (!is.null(cached_audits) && !is.null(cached_audits$boundary_audit)) {
         cached_audits$boundary_audit
     } else {
@@ -2584,6 +2586,10 @@ mfrm_batch_fit <- function(data,
     if (!is.data.frame(data)) {
       stop("When `score_matrix` is supplied, `data` must be a single template data.frame.", call. = FALSE)
     }
+    # as.matrix() can discard the original storage class before validation.
+    classed <- if (is.data.frame(score_matrix)) any(vapply(score_matrix, is.object, logical(1))) else is.object(score_matrix)
+    if (classed)
+      stop("`score_matrix` must contain plain numeric ratings without date, time or encoded integer classes.", call. = FALSE)
     score_matrix <- as.matrix(score_matrix)
     if (nrow(score_matrix) != nrow(data)) {
       stop("`nrow(score_matrix)` must equal `nrow(data)`.", call. = FALSE)
@@ -2786,7 +2792,7 @@ mfrm_batch_fit <- function(data,
   }
   scores <- newdata[[score_col]]
   if (is.factor(scores)) scores <- as.character(scores)
-  if (!is.null(dim(scores)) || !(is.character(scores) || is.numeric(scores)) || is.complex(scores)) {
+  if (is.object(scores) || !is.null(dim(scores)) || !(is.character(scores) || is.numeric(scores)) || is.complex(scores)) {
     stop("New-data WLE scores must be finite, integer-valued categories.", call. = FALSE)
   }
   scores <- suppressWarnings(as.numeric(scores))
@@ -3013,6 +3019,8 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
         if (!is.data.frame(newdata) || nrow(newdata) == 0L) {
             stop("`newdata` must be a non-empty data.frame.", call. = FALSE)
         }
+        model_cols <- unique(c(enc$person_col, enc$base_facets, enc$score_col, enc$weight_col))
+        .mfrm_check_columns(newdata, c(model_cols, "theta", "Theta"))
         miss_f <- setdiff(enc$base_facets, names(newdata))
         if (length(miss_f) > 0L) {
             stop("`newdata` is missing facet column(s): ", paste(miss_f, collapse = ", "), ".", call. = FALSE)
@@ -3029,7 +3037,6 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
         base_eta <- rows$offset
         sg0 <- rows$group
         pop_pred_X <- NULL
-        model_cols <- unique(c(enc$person_col, enc$base_facets, enc$score_col, enc$weight_col))
         has_th_low <- "theta" %in% names(newdata) && !("theta" %in% model_cols)
         has_th_up <- "Theta" %in% names(newdata) && !("Theta" %in% model_cols)
         if (has_th_low && has_th_up) {
@@ -3231,6 +3238,12 @@ nobs.mfrm_fit <- function(object, ...) {
             class = "mfrm_population_link_warning", call = NULL))
 }
 
+.mfrm_check_parameter_names <- function(labels) {
+    i <- anyDuplicated(labels)
+    if (i) stop("Ambiguous parameter name '", labels[i],
+                "'. Rename the conflicting facet, level or population predictor and refit.", call. = FALSE)
+}
+
 #' @export
 coef.mfrm_fit <- function(object, type = c("all", "facets", "locations", "steps", "slopes", "person", "persons",
     "explanatory", "interactions", "population", "free"), ...) {
@@ -3272,16 +3285,22 @@ coef.mfrm_fit <- function(object, type = c("all", "facets", "locations", "steps"
     if (identical(type, "interactions")) {
         if (is.null(object$interactions))
             return(numeric(0))
-        return(stats::setNames(object$interactions$Estimate, paste0(object$interactions$Interaction, ":",
-            object$interactions$LevelA, ":", object$interactions$LevelB)))
+        labels <- paste0(object$interactions$Interaction, ":", object$interactions$LevelA,
+                         ":", object$interactions$LevelB)
+        .mfrm_check_parameter_names(labels)
+        return(stats::setNames(object$interactions$Estimate, labels))
     }
     if (identical(type, "population")) {
         if (is.null(object$population$table))
             return(c(SD = object$population$sigma))
         return(stats::setNames(object$population$table$Estimate, paste0("Pop:", object$population$table$Term)))
     }
-    st_all <- .mfrm_refresh_steps(object)$steps
-    c(stats::setNames(object$facets$Estimate, paste0(object$facets$Facet, ":", object$facets$Level)), stats::setNames(st_all$Estimate,
+    .mfrm_all_coefficients(.mfrm_refresh_steps(object))
+}
+
+.mfrm_all_coefficients <- function(object) {
+    st_all <- object$steps
+    result <- c(stats::setNames(object$facets$Estimate, paste0(object$facets$Facet, ":", object$facets$Level)), stats::setNames(st_all$Estimate,
         paste0(st_all$ScaleLevel, ":", st_all$Step)), if (!is.null(object$slopes) && nrow(object$slopes) >
         0L) {
         stats::setNames(object$slopes$Estimate, paste0("Slope:", object$slopes$Facet, ":", object$slopes$Level))
@@ -3291,6 +3310,8 @@ coef.mfrm_fit <- function(object, type = c("all", "facets", "locations", "steps"
     }, if (!is.null(object$population$table)) {
         stats::setNames(object$population$table$Estimate, paste0("Pop:", object$population$table$Term))
     })
+    .mfrm_check_parameter_names(names(result))
+    result
 }
 
 #' @export
@@ -3370,6 +3391,7 @@ vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "sl
     if (!facet %in% names(cov_list)) {
         stop("`facet` must be one of: ", paste(names(cov_list), collapse = ", "), ".", call. = FALSE)
     }
+    .mfrm_check_parameter_names(rownames(cov_list[[facet]]))
     cov_list[[facet]]
 }
 

@@ -541,6 +541,8 @@ test_that("interaction profile CIs, column-name isolation, fast CML audit, and s
                     control = list(quad_points = 15L, mml_integration = "fixed"))
   idx_col <- c(which(f_col$interactions$LevelA == "A" & f_col$interactions$LevelB == "B:C"),
                which(f_col$interactions$LevelA == "A:B" & f_col$interactions$LevelB == "C"))
+  expect_error(coef(f_col, "interactions"), "Ambiguous parameter name")
+  expect_error(vcov(f_col, component = "facets", facet = "Rater:Criterion"), "Ambiguous parameter name")
   idx_pln <- c(which(f_pln$interactions$LevelA == "L1" & f_pln$interactions$LevelB == "M1"),
                which(f_pln$interactions$LevelA == "L2" & f_pln$interactions$LevelB == "M2"))
   ci_col <- confint(f_col, component = "interactions", parm = idx_col, se_type = "profile")

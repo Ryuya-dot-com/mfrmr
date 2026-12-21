@@ -27,7 +27,7 @@
   group <- id(data$Group)
   criterion <- id(data$Criterion)
   rater <- id(data$Rater)
-  finite <- function(x) is.numeric(x) && is.null(dim(x)) && length(x) > 0L && all(is.finite(x))
+  finite <- function(x) is.numeric(x) && !is.object(x) && is.null(dim(x)) && length(x) > 0L && all(is.finite(x))
   named <- function(x) !is.null(names(x)) && !anyNA(names(x)) &&
     all(nzchar(trimws(names(x)))) && !anyDuplicated(trimws(names(x)))
   if (!is.list(steps) || !named(steps) || !all(vapply(steps, finite, TRUE)) ||

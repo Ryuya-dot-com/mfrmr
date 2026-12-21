@@ -2,6 +2,12 @@
 
 Unreleased.
 
+- Rating inputs reject dates, durations, raw bytes and classed score
+  vectors before numeric conversion. Check signedness and units before
+  supplying plain ratings. Explicit negative rubric scores remain valid.
+- Calibration checks for duplicate selected column names and collisions
+  between facet coefficients, thresholds and population parameters.
+  Ambiguous interaction labels are flagged on named extraction.
 - Fixing the MML population mean can conceal a dependency between rater
   differences and other facets. Only a shift preserving all within-facet
   differences now counts as a free origin.

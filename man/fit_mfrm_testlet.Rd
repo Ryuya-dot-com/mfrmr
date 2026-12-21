@@ -80,7 +80,9 @@ mfrm_testlet_batch_fit(
   \item{person}{Character string naming the examinee identifier column (default \code{"Person"}).}
   \item{testlet}{Character vector of length 1 (single random block within person, e.g. \code{"Rater"} or \code{"Task"}) or length 2 (two-stage nested random hierarchy within person, e.g. \code{c("Task", "Rater")} representing \code{Person -> Task -> Task:Rater}). Columns named in \code{testlet} may simultaneously appear in \code{facets} as fixed main effects.}
   \item{facets}{Optional character vector of fixed-effect facet column names.}
-  \item{score}{Character string naming the integer rubric score column (default \code{"Score"}).}
+  \item{score}{Name of the integer rubric score column (default \code{"Score"}).
+    Use plain scores as in \code{\link{fit_mfrm}} for calibration and prediction.
+    Classed score matrices are also rejected in batch fits.}
   \item{model}{Category threshold structure: \code{"RSM"} (common step thresholds) or \code{"PCM"} (step thresholds varying across \code{step_facet}).}
   \item{step_facet}{Facet column owning step thresholds when \code{model = "PCM"}.}
   \item{rating_min, rating_max}{Optional integer lower and upper rubric bounds.}

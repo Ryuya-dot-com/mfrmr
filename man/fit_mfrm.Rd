@@ -40,8 +40,13 @@ fit_mfrm(
     Supply it once, directly or in \code{spec}, and omit \code{step_facet}.
     See \code{\link{mfrm_step_thresholds}} for the resulting crossings.}
   \item{facets}{Character vector naming one or more non-person facet columns (e.g., \code{c("Rater", "Criterion")}). By default, non-person facets carry negative sign (\code{Sign = -1}) so larger logit estimates represent higher rater severity or higher task/criterion difficulty.}
-  \item{score}{Character string naming the integer or numeric rubric score column.
-    Convert factor labels to numeric rubric values before using the unified engine.}
+  \item{score}{Name of a plain integer or numeric rubric score column. Numeric
+    text and logical scores are also accepted. Convert factor labels explicitly.
+    Dates, times, durations, raw bytes and classed score vectors are rejected.
+    Check the original units, signedness and missing codes before converting a
+    foreign or labelled column. Valid scores range from \eqn{-2147483647} to
+    \eqn{2147483647}. Set \code{rating_min} and \code{rating_max} to the intended
+    rubric endpoints to detect values outside that scale.}
   \item{model}{\code{"GMFRM"} is accepted as an alias for \code{"GPCM"}; fitted objects retain the code \code{"GPCM"}. Measurement model family: \code{"RSM"} (shared step thresholds across elements), \code{"PCM"} (facet-specific step thresholds governed by \code{step_facet}), or \code{"GPCM"} (GMFRM with facet-specific discrimination and steps governed by \code{slope_facet} and \code{step_facet}).}
   \item{method}{Estimation method: \code{"MML"} (Gauss-Hermite or Laplace-adaptive marginal ML), \code{"JML"} / \code{"JMLE"} (joint ML), \code{"JML_jeffreys"} (Jeffreys/Firth-penalized JML with finite extreme-score estimates and Block-Schur standard errors), or \code{"CML"} (conditional ML conditioning on person total scores for \code{"RSM"} and \code{"PCM"}).}
   \item{step_facet}{One facet name from \code{facets} for PCM or GMFRM. Each level of this facet has its own centered step thresholds. Multiple names are an error. In GMFRM, \code{NULL} selects the last slope family and \code{"Common"} shares steps across all ratings.}
@@ -102,6 +107,13 @@ are recorded in \code{fit$population$fixed_assumption}. Facet and step
 intervals from an inference-ready fit are conditional on these values. With a supplied SD and fitted mean, the fixed assumption names the SD and intervals remain available for identifiable mean coefficients.
 }
 \details{
+Use unique names for the selected columns. A facet and level can produce
+the same coefficient name as a threshold or population term. For example,
+level \code{SD} of facet \code{Pop} conflicts with the estimated population
+standard deviation \code{Pop:SD}. Rename the facet or level and refit.
+The check includes both reported and free parameter names. A model facet
+named \code{theta} remains a facet when predicting new ratings.
+
 \strong{Two-facet steps.} Use two distinct facet columns in PCM or GMFRM
 with MML and a single category range. Specify \code{rating_min} and
 \code{rating_max} to retain rubric endpoints even when unused. GMFRM

@@ -36,7 +36,9 @@ mfrm_batch_fit(
   \item{facets}{Character vector of non-person facet column names.}
   \item{score}{Character string naming the numeric rating column.}
   \item{score_matrix}{Optional integer/numeric matrix (\code{nrow(data) x R}) of
-  replicated scores. Missing scores are omitted per column. Unless supplied explicitly, the common rubric spans retained ratings across columns and declared category support.}
+  replicated scores. Supply plain numeric values in every column. Check signedness and
+  rubric bounds before combining imported columns into a matrix, which may discard type
+  information. Missing scores are omitted per column. Unless supplied explicitly, the common rubric spans retained ratings across columns and declared category support.}
   \item{missing_codes}{Missing-code policy as in \code{\link{fit_mfrm}}, applied before row selection in each replicate.}
   \item{model}{\code{"GMFRM"} is accepted as an alias for \code{"GPCM"}; fitted objects retain the code \code{"GPCM"}. Measurement model family (\code{"RSM"}, \code{"PCM"}, or \code{"GPCM"}).}
   \item{method}{Estimation method (\code{"MML"}, \code{"JML"}, \code{"JML_jeffreys"}, or \code{"CML"}).}

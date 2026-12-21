@@ -64,6 +64,7 @@
     }
     facets <- unique(facets)
     role_cols <- c(person, rater, time, score, facets)
+    .mfrm_check_columns(data, role_cols)
     if (anyDuplicated(c(person, rater, time, score)) || any(facets %in% c(person, rater, time, score))) {
         stop("`person`, `rater`, `time`, `score`, and `facets` must name distinct columns.", call. = FALSE)
     }
@@ -71,6 +72,9 @@
     if (length(missing_cols) > 0L) {
         stop("Missing required column(s) in `data`: ", paste(missing_cols, collapse = ", "), ".", call. = FALSE)
     }
+    x <- data[[score]]
+    if (is.object(x) || !is.numeric(x) || !is.null(dim(x)))
+        stop("`score` must contain plain numeric integer category values.", call. = FALSE)
     df <- as.data.frame(data[, role_cols, drop = FALSE], stringsAsFactors = FALSE)
     n_raw <- nrow(df)
     has_na <- Reduce(`|`, lapply(df, function(col) {
@@ -93,26 +97,29 @@
         stop("At least 4 complete rating rows are required to fit a drift MFRM.", call. = FALSE)
     }
     raw_score <- df[[score]]
-    if (!is.numeric(raw_score) || is.complex(raw_score) || any(!is.finite(raw_score)) || any(raw_score !=
-        floor(raw_score))) {
+    if (any(!is.finite(raw_score)) || any(abs(raw_score) > .Machine$integer.max) ||
+        any(raw_score != floor(raw_score))) {
         stop("`score` must contain finite integer category values.", call. = FALSE)
     }
     raw_score <- as.integer(raw_score)
     if (is.null(score_levels)) {
         s_min <- min(raw_score)
         s_max <- max(raw_score)
+        if (as.double(s_max) - s_min >= .Machine$integer.max)
+            stop("The observed category range exceeds R's integer indexing capacity.", call. = FALSE)
         if (s_max <= s_min) {
             stop("`score` must contain at least two distinct rating categories.", call. = FALSE)
         }
         score_levels <- seq.int(s_min, s_max)
     }
     else {
-        if (!is.numeric(score_levels) || is.complex(score_levels) || length(score_levels) < 2L || any(!is.finite(score_levels)) ||
+        if (!is.numeric(score_levels) || is.object(score_levels) || !is.null(dim(score_levels)) ||
+            length(score_levels) < 2L || any(!is.finite(score_levels)) || any(abs(score_levels) > .Machine$integer.max) ||
             any(score_levels != floor(score_levels))) {
             stop("`score_levels` must be a vector of at least 2 finite integers.", call. = FALSE)
         }
         score_levels <- sort(unique(as.integer(score_levels)))
-        if (length(score_levels) < 2L || !all(diff(score_levels) == 1L)) {
+        if (length(score_levels) < 2L || !all(diff(as.double(score_levels)) == 1L)) {
             stop("`score_levels` must be consecutive integers (e.g., `0:4` or `1:5`).", call. = FALSE)
         }
         if (any(!raw_score %in% score_levels)) {
