@@ -2,6 +2,11 @@
 
 Unreleased.
 
+- Testlet MML checks whether within-person assignments and anchors support
+  facet differences. Unequal panel sizes or anchors in just one panel
+  could previously conceal a dependence on population assumptions.
+  Summarizing a saved calibration repeats the check for older fits.
+
 - The CML boundary check can recover from a numerical failure in the
   direction search using an unscaled candidate. A failed or inconclusive
   check still withholds inference.

@@ -155,9 +155,21 @@ with counts of blocks, replicated blocks and pairs of ratings at each stage.
 A stage with \code{AtMinimum} passes both replication checks with at least
 one count exactly two. This flag alone never withholds inference.
 
+Shared criteria can connect the full graph even if no person was scored
+by both panels. If some free facet differences can be absorbed by changes
+in person locations, \code{population_assumption_linked} withholds
+inference and prediction for the testlet fit. Check shared persons and
+the location constraints in each panel. An anchor in just one panel
+cannot link two otherwise separate rater scales. A contrast between
+fixed anchors is fixed by design. Older fits are checked again when
+summarized. If the retained assignments are unavailable, refit with the
+original ratings. Directly reading saved fields bypasses this review.
+
 For multiple tasks, \code{testlet = "Rater"} groups across tasks within
 each person. Use \code{c("Task", "Rater")} when a rater's block is
 specific to one person's task and the task also has a shared effect.
+A person-by-rater variance measures shared variation within those
+blocks. It does not classify raters by their use of common criteria.
 }
 
 \subsection{Convergence, quadrature verification, and variance intervals}{

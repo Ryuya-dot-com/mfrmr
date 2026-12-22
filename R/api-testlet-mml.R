@@ -402,19 +402,7 @@
     }
   }
 
-  population_linked <- FALSE
-  if (ncol(X_full) > 0L) {
-    num_p <- rowsum(w_vec * X_full, p_idx, reorder = FALSE)
-    den_p <- as.double(rowsum(w_vec, p_idx, reorder = FALSE))
-    coef_p <- num_p / den_p
-    proj_X <- rbind(
-      X_full - coef_p[match(p_idx, as.integer(rownames(coef_p))), , drop = FALSE],
-      colMeans(coef_p) * sqrt(nrow(X_full))
-    )
-    sv_d <- svd(proj_X, nu = 0L, nv = 0L)$d
-    cond_rank <- sum(sv_d > 1e-10 * max(1.0, sqrt(sum(X_full^2))))
-    population_linked <- cond_rank < ncol(X_full)
-  }
+  population_linked <- .testlet_population_linked(X_full, p_idx, w_vec)
 
   unobs_by_group <- lapply(seq_len(n_sg), function(g) {
     obs_g <- unique(y0[row_sg0 == (g - 1L)])
@@ -437,6 +425,7 @@
       facet_subsets = facet_subsets
     ),
     population_linked = population_linked,
+    within_person_rank_checked = TRUE,
     unobserved_step_category = unobserved_step_category,
     unobserved_categories_by_group = unobs_by_group,
     row_sg0 = row_sg0,
@@ -474,6 +463,17 @@
     pack_entries = pack_entries,
     csr = csr
   )
+}
+
+# The intercept is already independent of X. Adding a mean constraint here
+# can spuriously link separate panels of unequal sizes or with a partial anchor.
+.testlet_population_linked <- function(X, person, w) {
+  if (!ncol(X)) return(FALSE)
+  means <- rowsum(w * X, person, reorder = FALSE) /
+    as.double(rowsum(w, person, reorder = FALSE))
+  projected <- X - means[match(person, unique(person)), , drop = FALSE]
+  d <- svd(projected, nu = 0L, nv = 0L)$d
+  sum(d > 1e-10 * max(1, sqrt(sum(X^2)))) < ncol(X)
 }
 
 .testlet_param_layout <- function(prep) {
@@ -1272,7 +1272,8 @@
                     "person_col", "testlet_cols", "facets", "score_col", "weight_col",
                     "model", "step_facet", "step_owners", "score_levels", "rating_min",
                     "rating_max", "K", "step_basis", "persons", "facet_levels",
-                    "anchor_map", "basis", "has_t2", "unobserved_categories_by_group")],
+                    "anchor_map", "basis", "has_t2", "within_person_rank_checked",
+                    "unobserved_categories_by_group")],
       step_mat = ev$step_mat,
       elapsed_sec = elapsed_sec
     ),
@@ -1851,17 +1852,37 @@ mfrm_testlet_batch_fit <- function(data,
   # before it had a version field. Older verified interior rules are usable.
   audited <- identical(check$QuadratureAuditVersion, 1L) ||
     (is.null(check$QuadratureAuditVersion) && !is.null(check$QuadratureAtLimit))
-  if (verified && audited) return(x)
   orders <- x$eval_quadrature %||% x$quadrature
   active <- c(x$person_variance, x$testlet_variance) > 0
-  if (verified && is.null(check$QuadratureAuditVersion) && length(active) &&
-      length(orders) >= length(active) && isTRUE(all(orders[seq_along(active)][active] < 243)))
-    return(x)
+  interior <- is.null(check$QuadratureAuditVersion) && length(active) &&
+    length(orders) >= length(active) && isTRUE(all(orders[seq_along(active)][active] < 243))
+  if (verified && (audited || interior)) {
+    pr <- x$prep
+    if (isTRUE(pr$within_person_rank_checked)) return(x)
+    # Recheck the original retained assignments in pre-fix objects.
+    reason <- "saved_design_requires_refit"
+    d <- pr$retained_data
+    if (length(pr$person_col) && all(c(pr$person_col, pr$facets) %in% names(d)) &&
+        length(pr$w_vec) == nrow(d) && nrow(d) == x$n_obs &&
+        all(pr$facets %in% names(pr$basis))) {
+      if (!length(pr$facets)) return(x)
+      X <- do.call(cbind, lapply(pr$facets, function(f) {
+        B <- pr$basis[[f]]
+        B[match(d[[f]], rownames(B)), , drop = FALSE]
+      }))
+      if (!anyNA(X)) {
+        if (!.testlet_population_linked(X, d[[pr$person_col]], pr$w_vec)) return(x)
+        reason <- "population_assumption_linked"
+      }
+    }
+  } else {
+    reason <- "saved_quadrature_requires_refit"
+    x$checks$NumericalReady <- FALSE
+    x$checks$QuadratureStable <- NA
+    x$checks$QuadratureVerified <- isTRUE(check$QuadratureVerified)
+  }
   x$readiness <- list(ready = FALSE, status = "review_required",
-                      reason_codes = "saved_quadrature_requires_refit")
-  x$checks$NumericalReady <- FALSE
-  x$checks$QuadratureStable <- NA
-  x$checks$QuadratureVerified <- isTRUE(check$QuadratureVerified)
+                      reason_codes = reason)
   x$eap_reliability <- NA_real_
   for (key in c("facets", "steps", "variance_components")) {
     for (nm in intersect(names(x[[key]]), c("ModelSE", "SandwichSE")))
@@ -1885,9 +1906,20 @@ mfrm_testlet_batch_fit <- function(data,
   print(.testlet_round_df(ci[cols], digits), row.names = FALSE)
 }
 
+.testlet_design_advice <- function(readiness) {
+  if ("population_assumption_linked" %in% readiness$reason_codes)
+    return(paste("Some facet differences rely on population assumptions.",
+                 "Check shared persons and whether anchors link all relevant panels."))
+  if ("saved_design_requires_refit" %in% readiness$reason_codes)
+    return("The saved fit lacks the assignments needed to verify facet differences. Refit with the original ratings.")
+  NULL
+}
+
 .testlet_print_review <- function(readiness) {
   if (length(readiness$reason_codes))
     cat("Review:", paste(readiness$reason_codes, collapse = ", "), "\n")
+  advice <- .testlet_design_advice(readiness)
+  if (length(advice)) cat(strwrap(advice), sep = "\n")
 }
 
 .testlet_round_df <- function(df, digits = 3L) {
@@ -2037,7 +2069,8 @@ vcov.mfrm_testlet <- function(object, facet = NULL, se_type = c("model", "sandwi
   rlang::check_dots_empty()
   se_type <- match.arg(se_type)
   if (!isTRUE(object$readiness$ready)) {
-    stop("Covariance matrix is unavailable because numerical readiness checks did not pass.", call. = FALSE)
+    stop("Covariance matrix is unavailable. ", .testlet_design_advice(object$readiness) %||%
+           "Inspect the readiness checks in summary(object).", call. = FALSE)
   }
   if (is.null(facet)) {
     return(if (se_type == "sandwich") object$vcov_free_sandwich else object$vcov_free_model)
@@ -2432,7 +2465,9 @@ predict.mfrm_testlet <- function(object,
   if (!isTRUE(object$readiness$ready)) {
     if ("saved_quadrature_requires_refit" %in% object$readiness$reason_codes)
       stop("Saved quadrature checks are insufficient; refit before prediction.", call. = FALSE)
-    stop("Calibration did not pass readiness checks; predictions are withheld.", call. = FALSE)
+    advice <- .testlet_design_advice(object$readiness)
+    stop("Calibration did not pass readiness checks; predictions are withheld.",
+         if (length(advice)) paste0(" ", advice), call. = FALSE)
   }
   if (is.null(newdata)) {
     if (type == "fair_score") {
