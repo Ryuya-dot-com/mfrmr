@@ -12,6 +12,10 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6.5, fig.height = 4.2)
 ```
 
+Use `?mfrmr_messages` to diagnose a stopped call, a warning or an unavailable
+interval. See `?mfrmr_migration` to reproduce a previous study, including
+its estimator, scale and uncertainty settings.
+
 ## End-to-end workflow and reference-plan reporting
 
 > **New to `mfrmr`?** Start with [Get Started](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.html) for a step-by-step `FACETS`-aligned `RSM` + `JML` introduction. This guide covers broader operational workflows—missing-roster audits, cohort population models, confounded panel contrasts, two-group DFF reporting, fixed scoring bundles, random-testlet sensitivity, and item-only IRT—using the package's `MML` and `CML` estimators.
@@ -480,7 +484,10 @@ plot(precision, type = "ccc")
 
 ## Multi-threaded batch estimation and parameter conventions
 
-`mfrm_batch_fit()` executes Monte Carlo or bootstrap replications across C++ worker threads without R-level loop overhead:
+`mfrm_batch_fit()` runs the numerical solver across C++ workers. R prepares
+the inputs and assembles each result. Compact output reduces what you keep
+after each call. Split a long study into blocks to limit how many fitted
+objects exist at once.
 
 ```{r}
 set.seed(42)
@@ -500,6 +507,41 @@ batch_summary <- mfrm_batch_fit(
 )
 batch_summary
 ```
+
+### Compare many conditions on the same simulated ratings
+
+This small example uses the same two simulated rating sheets for two rater
+plans and two estimators. The estimand is the R04 minus R02 severity gap.
+Generate the complete plan before selecting raters so that the shared rows
+are identical. Both workload and the number of raters change together.
+The installed script uses `FUN` to retain the contrast for each replicate
+and `on_error = "record"` to keep failures in the denominator. The job
+table links each `replicate_id` to its seed. Keep the plan and method
+with that ID when combining results.
+
+```{r paired-rating-blocks}
+source(system.file("examples", "condition-block.R", package = "mfrmr",
+                   mustWork = TRUE), local = TRUE)
+pilot <- fit_mfrm(load_mfrmr_data("example_core"), "Person",
+                  c("Rater", "Criterion"), "Score", model = "RSM",
+                  method = "MML", rating_min = 1, rating_max = 4)
+jobs <- data.frame(Replicate = 1:2, Seed = c(31001L, 31002L))
+plans <- list(full = sprintf("R%02d", 1:4), pair = c("R02", "R04"))
+runs <- run_rating_block(pilot, jobs, plans, c("MML", "CML"))
+stopifnot(nrow(runs) == 8L, !anyDuplicated(runs[c("Plan", "Method", "Replicate")]))
+runs[c("Plan", "Method", "Replicate", "Converged", "Status", "Provided")]
+```
+
+These two replications check the workflow only. For a larger study, save
+the full job table, plans, generating calibration, package version and RNG
+settings. Split the job table into blocks and save each completed result
+before starting the next. Keep the original seeds on restart. If a block
+stops on an input error, keep those jobs pending until diagnosed.
+For each condition report attempts, convergence, provided intervals,
+coverage among provided intervals and covered intervals per attempt.
+Summarize widths only for available intervals. Choose replication counts
+from the precision needed for those comparisons. Use paired differences
+within replicates for comparisons between plans.
 
 ### Publication tables and ggplot2 figure notes
 

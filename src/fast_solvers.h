@@ -3,6 +3,7 @@
 
 #include "fast_engine.h"
 #include <exception>
+#include <string>
 
 namespace mfrm_fast {
 
@@ -999,6 +1000,16 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
                                 : (out.connectivity.person_max_score[static_cast<size_t>(p)] - ctrl.xtreme);
       int beg = spec.p_row_ptr[static_cast<size_t>(p)];
       int end = spec.p_row_ptr[static_cast<size_t>(p) + 1];
+      // A target outside the open support has no finite solution. Bisection
+      // would otherwise return the opposite end of the numerical bracket.
+      if (!(target > out.connectivity.person_min_score[p] &&
+            target < out.connectivity.person_max_score[p])) {
+        throw std::invalid_argument(
+            "The xtreme adjustment puts the target at or beyond the attainable score range for person " +
+            std::to_string(p + 1) + " (first retained rating row " +
+            std::to_string(spec.p_obs_idx[beg] + 1) +
+            "). Check weights and category limits. Use a smaller adjustment or xtreme = 0.");
+      }
       double th = (ext < 0) ? -4.0 : 4.0;
       double lo = -30.0, hi = 30.0;
       double v_fin = 0.0;

@@ -1,7 +1,9 @@
 # Validate before coercion so recorded controls are the controls actually used.
 .mfrm_validate_numerics <- function(quad_points, maxit, reltol, slope_prior_sd = NULL,
-                                  facet_prior_sd = NULL) {
+                                  facet_prior_sd = NULL, xtreme = 0) {
   scalar <- function(x) is.numeric(x) && !is.complex(x) && is.null(dim(x)) && length(x) == 1L && is.finite(x)
+  if (!scalar(xtreme) || is.object(xtreme) || xtreme < 0)
+    stop("`xtreme` must be one finite nonnegative number. Use 0 for no adjustment.", call. = FALSE)
   for (nm in c("quad_points", "maxit")) {
     x <- get(nm)
     lower <- if (nm == "quad_points") 5L else 1L

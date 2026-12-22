@@ -13,7 +13,7 @@ figures:
   bg: "white"
 
 development:
-  mode: release
+  mode: unreleased
 
 news:
   one_page: false
@@ -200,6 +200,8 @@ reference:
       - mfrm_analysis
       - mfrm_workflow
       - mfrmr_output_guide
+      - mfrmr_messages
+      - mfrmr_migration
       - step_mfrm_measure
       - mfrm_calibration_bundle
       - mfrm_step_thresholds

@@ -25,6 +25,9 @@
 #'   Wald intervals are shown with a warning for review. Fixed person abilities and fixed facet locations retain their specified values, with
 #'   `fixed_by_design` status and missing standard errors and interval limits.
 #'   Point estimates and SE columns remain descriptive outputs.
+#' For workflow raters, `screen_flagged` is TRUE for a fit or location flag,
+#' FALSE for no flag and NA for an unresolved screen. The `flag` column
+#' describes that decision. Interval availability is reported separately.
 #'   G-Study tables include `conf.low`, `conf.high`, and `interval_status`;
 #'   see [mfrm_g_study()] for the approximation and reporting guard.
 #' @param ... Additional arguments (unused).
@@ -49,6 +52,11 @@ generics::tidy
 #' Returns a one-row `tibble` summarizing graph connectivity, model convergence and inference readiness,
 #' information criteria, latent EAP reliability, observed-score `G` and `Phi`,
 #' and flagged rater counts.
+#' For a diagnosed workflow, `evaluated_raters` and `unavailable_raters`
+#' partition the panel. `evaluated_ratings` and `unavailable_ratings`
+#' partition retained rows by whether a standardized residual is finite.
+#' `flagged_raters` and `unexpected_ratings` are missing when their
+#' respective denominators are zero. All six counts are missing before diagnosis.
 #'
 #' @param x A `tidymfrm` or `mfrm_fit` object.
 #' @param ... Additional arguments (unused).
@@ -71,6 +79,9 @@ generics::glance
 #' Appends observation-level expected rubric scores, raw and standardized Pearson
 #' residuals, observed category probabilities, and unexpected-response flags
 #' (`|StdResidual| >= 2.0`) to the analyzed rating rows.
+#' `UnexpectedFlag` is missing for a nonfinite standardized residual.
+#' Use `which(rows$UnexpectedFlag)` to select flagged rows. Use
+#' `is.na(rows$UnexpectedFlag)` to inspect unavailable cases.
 #'
 #' @param x A `tidymfrm` object.
 #' @param ... Additional arguments (unused).
@@ -96,6 +107,8 @@ tidy.tidymfrm <- function(x,
                           conf.level = 0.95,
                           use_real_se = TRUE,
                           ..., se_type = NULL) {
+  if (...length()) .mfrm_unused_arguments("tidy()", ...names(),
+    "Use `component` for the table, `se_type` for the interval basis and `conf.level` for coverage.")
   component <- match.arg(component)
   x <- .tidymfrm_refresh(x)
 
@@ -135,6 +148,7 @@ tidy.tidymfrm <- function(x,
       at_minimum = rt$AtMinimum,
       at_maximum = rt$AtMaximum,
       score_pattern = rt$ScorePattern,
+      screen_flagged = rt$ScreenFlagged,
       flag = rt$DiagnosticFlag,
       action = rt$RecommendedAction
     ))
@@ -165,6 +179,8 @@ tidy.tidymfrm <- function(x,
 tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes", "population", "explanatory", "interactions"),
     conf.level = 0.95, use_real_se = TRUE,
     ..., se_type = NULL) {
+    if (...length()) .mfrm_unused_arguments("tidy()", ...names(),
+        "Use `component` for the table, `se_type` for the interval basis and `conf.level` for coverage.")
     .mfrm_validate_fit(x)
     component <- match.arg(component)
     explicit <- !is.null(se_type)
@@ -177,14 +193,15 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
     unavailable <- readiness$ready & interval$Status != "Estimated"
     status[unavailable] <- "unavailable"
     reason[unavailable] <- interval$Status[unavailable]
-    fixed <- interval$Status == "fixed_by_design" |
-        (component == "facets" & interval$Status == "Fixed by constraint")
+    fixed <- interval$Status == "fixed_by_design" | startsWith(interval$Status, "Fixed by constraint")
     status[fixed] <- "fixed_by_design"
     reason[fixed] <- paste(c("fixed_by_design", readiness$reason_codes), collapse = "; ")
     if (component == "population") {
         tb <- x$population$table
         mod_se <- if (!is.null(tb)) tb$ModelSE else rep(NA_real_, nrow(interval))
         sw_se <- if (!is.null(tb)) tb$SandwichSE else rep(NA_real_, nrow(interval))
+        mod_se[fixed] <- sw_se[fixed] <- NA_real_
+        reason[fixed] <- ifelse(interval$Level[fixed] == "SD", "population_variance_fixed", "population_mean_fixed")
         return(tibble::tibble(term = interval$Level, parameter = interval$Parameter, scale = interval$Scale,
             estimate = interval$Estimate, std.error = if (explicit) interval$SE else mod_se,
             sandwich.se = sw_se, interval.se = interval$SE, interval_basis = basis,
@@ -278,6 +295,9 @@ glance.tidymfrm <- function(x, ...) {
   x <- .tidymfrm_refresh(x)
   fit_summary <- if (!is.null(x$fit)) summary(x$fit)
   readiness <- fit_summary$readiness
+  dg <- x$diagnostics
+  raters <- dg$raters$ScreenFlagged
+  ratings <- .tidymfrm_obs_col(dg$observations, "UnexpectedFlag")
   tibble::tibble(
     model = if (!is.null(x$fit)) x$fit$model else NA_character_,
     method = if (!is.null(x$fit)) x$fit$method else NA_character_,
@@ -293,9 +313,12 @@ glance.tidymfrm <- function(x, ...) {
     eap_reliability = if (!is.null(x$fit)) x$fit$population$eap_reliability else NA_real_,
     g_coef = if (!is.null(x$gtheory)) x$gtheory$g_study_summary$G else NA_real_,
     phi_coef = if (!is.null(x$gtheory)) x$gtheory$g_study_summary$Phi else NA_real_,
-    flagged_raters = if (!is.null(x$diagnostics)) .tidymfrm_flag_count(x$diagnostics$raters) else NA_integer_,
-    unavailable_raters = if (!is.null(x$diagnostics)) sum(.tidymfrm_screen_unavailable(x$diagnostics$raters)) else NA_integer_,
-    unexpected_ratings = if (!is.null(x$diagnostics)) nrow(x$diagnostics$unexpected) else NA_integer_,
+    flagged_raters = .mfrm_count_flags(raters),
+    evaluated_raters = if (!is.null(dg)) sum(!is.na(raters)) else NA_integer_,
+    unavailable_raters = if (!is.null(dg)) sum(is.na(raters)) else NA_integer_,
+    unexpected_ratings = .mfrm_count_flags(ratings),
+    evaluated_ratings = if (!is.null(dg)) sum(!is.na(ratings)) else NA_integer_,
+    unavailable_ratings = if (!is.null(dg)) sum(is.na(ratings)) else NA_integer_,
     elapsed_sec = x$elapsed_sec,
     model_label = if (!is.null(fit_summary)) .tidymfrm_model_label(x$fit, fit_summary) else NA_character_
   )
@@ -316,6 +339,8 @@ glance.mfrm_fit <- function(x, ...) {
 #' @rdname augment
 #' @export
 augment.tidymfrm <- function(x, ...) {
+  if (...length()) .mfrm_unused_arguments("augment()", ...names(),
+    "For predictions on new rows use predict(x, newdata = ...).")
   x <- .tidymfrm_check_diagnostics(x)
   if (!is.null(x$diagnostics$observations)) {
     return(x$diagnostics$observations)

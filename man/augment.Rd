@@ -21,6 +21,9 @@ A \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tib
 Appends observation-level expected rubric scores, raw and standardized Pearson
 residuals, observed category probabilities, and unexpected-response flags
 (\verb{|StdResidual| >= 2.0}) to the analyzed rating rows.
+\code{UnexpectedFlag} is missing for a nonfinite standardized residual.
+Use \code{which(rows$UnexpectedFlag)} to select flagged rows. Use
+\code{is.na(rows$UnexpectedFlag)} to inspect unavailable cases.
 }
 \examples{
 # Saved JML calibration of example_core; see fit_mfrm() for estimation.

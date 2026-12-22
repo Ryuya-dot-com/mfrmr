@@ -22,8 +22,11 @@
 
 \item{type}{Plot type:
 \itemize{
-\item \code{"pathway"}: Facet measures against Infit or Outfit. Pass
-\code{fit_statistic = "both"} for two panels, \code{fit_method = "both"} on MML fits to connect plug-in and posterior (\code{TAM::msq.itemfit}) MnSq per element, \code{reference_bands = list(c(0.50, 1.50))} for secondary reference lines, and \code{facet = "Rater"} to select raters.
+\item \code{"pathway"}: Facet measures against \code{Infit} or \code{Outfit}. Pass
+\code{fit_statistic = "both"} for separate panels and \code{facet = "Rater"} to select raters.
+On MML fits, \code{fit_method = "both"} connects plug-in and posterior-integrated
+mean squares for each element. Use \code{reference_bands = list(c(.50, 1.50))}
+to add secondary reference lines.
 \item \code{"wright"}: Leftward person histogram, density or frequency stars, facet locations and steps.
 Pass \code{person_display = "stars", persons_per_star = 3, yardstick = 2} for
 two rows per logit. The right-hand Fair average ruler accepts a \code{reference_plan}.
@@ -96,7 +99,7 @@ a \code{ggplot} object (with \code{attr(, "mfrm_notes")}), or for \code{type = "
 a \code{tidymfrm_dashboard} named list of four \code{ggplot} panels.
 }
 \description{
-Produces clean, publication-ready, color-vision-safe \code{ggplot2} figures from a
+Produces diagnostic \code{ggplot2} figures from a
 \code{\link[=tidymfrm]{mfrm_analysis()}} workflow object. Every multi-group aesthetic pairs \code{colour}
 (\code{"okabe_ito"}, \code{"viridis"}, or \code{"monochrome"}) with distinct point \code{shape}
 and \code{linetype} encodings. Page and selection counts can appear even when notes are hidden.

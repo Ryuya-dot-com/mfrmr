@@ -248,6 +248,7 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
     fit <- diagnostics$fit
   }
   .mfrm_validate_fit(fit)
+  if (missing(criterion_facet)) .mfrm_contrast_target(fit, criterion_contrasts, "criterion_facet")
   if (!identical(leave_one_out, "none") && is.null(criterion_contrasts))
     stop("Supply criterion_contrasts with leave_one_out.", call. = FALSE)
   if (!is.null(tolerance) && is.null(criterion_contrasts)) stop("Supply criterion_contrasts with tolerance.", call. = FALSE)

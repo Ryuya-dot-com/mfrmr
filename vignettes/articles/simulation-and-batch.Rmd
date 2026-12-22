@@ -219,7 +219,12 @@ Thirty replications give little precision for assessing 95% coverage. If the und
 
 ### Compact batch mode (`return_fits = FALSE`)
 
-When you only need convergence counts, log-likelihoods, and readiness status across thousands of runs without holding every `mfrm_fit` object in memory, set `return_fits = FALSE`:
+Use `return_fits = FALSE` for convergence counts, log-likelihoods and
+readiness status. All fits in a call are assembled before summarization.
+With `FUN` the ordinary batch returns one R result per replication and
+still constructs fits within the block. For large studies, split replications into blocks with fixed scoring
+bounds. See the [paired condition example](mfrmr-workflow.html#compare-many-conditions-on-the-same-simulated-ratings)
+for matching seeds, keeping withheld results and comparing several plans.
 
 ```{r compact-batch}
 compact <- mfrm_batch_fit(
@@ -227,10 +232,20 @@ compact <- mfrm_batch_fit(
   score_matrix = sim_full[, 1:10],
   model = "RSM", method = "CML",
   rating_min = 1, rating_max = 4,
-  threads = 2L, return_fits = FALSE
+  threads = 2L, return_fits = FALSE, replicate_id = paste0("full-", 1:10),
+  on_error = "record"
 )
-head(compact[, c("Replicate", "Converged", "LogLik", "RetainedRows")], 5)
+head(compact[, c("ReplicateID", "Converged", "LogLik", "RetainedRows", "Reason")], 5)
 ```
+
+Keep a job table mapping each `ReplicateID` to its condition and seed.
+For list output in recording mode, export `attr(result, "status")` alongside
+the values. A callback failure leaves `NULL` at its original position and
+records `CallbackError` separately. Filter only after counting all attempts.
+For the compact table, look up field-level omissions by ID with
+`attr(compact, "row_events")[["full-1"]]`. Save those event tables separately
+when exporting CSV. If each replicate has a different person table, give
+both inputs the same unique IDs. Matching uses IDs even if their orders differ.
 
 ## 4. Memory-efficient testlet batches (`mfrm_testlet_batch_fit()`)
 

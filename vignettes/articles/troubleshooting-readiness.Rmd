@@ -20,6 +20,29 @@ knitr::opts_chunk$set(
 
 In `mfrmr`, seeing `converged = TRUE` alongside `inference_status = "review_required"` (or `NA` confidence intervals and `p`-values) is **not a crash**—it is an intentional safeguard. An optimizer can stop cleanly at a flat likelihood ridge, a zero-variance boundary, or an unverified quadrature grid where standard errors and intervals would be misleading. When that happens, `mfrmr` retains descriptive point estimates for inspection and records machine-readable reasons in `readiness$reason_codes` (or `Status` / `InferenceReason`).
 
+## When a call stops or returns a warning
+
+Find the [message and its remedy](../reference/mfrmr_messages.html)
+with `?mfrmr_messages` in R. For changes to an existing analysis, use
+[the migration guide](../reference/mfrmr_migration.html) or `?mfrmr_migration`.
+An error can stop one extraction while leaving the fitted model available.
+For example, a misspelled argument could previously return all retained
+ratings when you meant to predict only three rows.
+
+```{r check-prediction-rows}
+library(mfrmr)
+ratings <- load_mfrmr_data("example_core")
+fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score")
+rows <- ratings[1:3, ]
+tryCatch(predict(fit, new_data = rows),
+         mfrm_unused_argument = function(e) conditionMessage(e))
+stopifnot(length(predict(fit, newdata = rows)) == nrow(rows))
+```
+
+For an omission warning, inspect `fit$encoding$row_events` and check each
+affected row against the source. For an inference warning, use the following
+checks before reporting intervals.
+
 ## 1. Check the fit and the requested inference
 
 Whenever a fit, contrast, DFF screen, or G-study returns `"review_required"` or `NA` limits, check the calibration, the design, the score distribution, and the status of the requested result:

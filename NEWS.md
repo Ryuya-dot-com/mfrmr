@@ -2,6 +2,82 @@
 
 Unreleased.
 
+- The CML boundary check can recover from a numerical failure in the
+  direction search using an unscaled candidate. A failed or inconclusive
+  check still withholds inference.
+
+- Reports now flag separate person-by-rater components in the opening
+  summary even when shared criteria connect the full graph. Check identifiers
+  in tables and linkage notes before sharing reports without individual cards.
+
+- Workflow reports recheck saved local tests, agreement and homogeneity
+  when calibration readiness changes. Ranked contrasts require an
+  available test. Withheld comparisons are counted by reason.
+- Use `tidy(wf)$screen_flagged` for the combined rater decision. The
+  labels `Acceptable` and `Misfit (Unpredictable)` become `No flag`
+  and `Above Upper Fit Bound`. Missing standardized residuals now give
+  `NA` in `augment(wf)$UnexpectedFlag`. Use `which()` for row selection
+  and `glance(wf)` for evaluated and unavailable counts. See
+  `?mfrmr_migration` before comparing archived reports.
+
+- Printed diagnostic probabilities and custom screening limits retain
+  their meaning near rounding boundaries. In comparative plots the
+  label `Posterior (TAM)` becomes `Posterior-integrated`. The method
+  argument remains `"posterior"`. Diagnostic and bias summaries accept
+  `top_n = 0` and reject invalid counts. See `?mfrmr_migration`.
+
+- Rater location flags now use deviations from the panel mean. Recheck
+  flags if the fitted locations did not average zero, including after
+  anchoring. The rule cannot flag locations in panels of up to five
+  finite raters. Out-of-range Infit with missing ZSTD now counts as
+  unavailable. Re-run diagnostics before reusing stored flags.
+
+- Reports distinguish retained rating rows from weight totals and label
+  positive rater locations as leniency. The focused card uses
+  `LeniencyLogit` for that orientation. Small test probabilities are
+  formatted before rounding. Word reports show the selected Infit basis,
+  number and split wide tables, and honor `include_rater_cards`.
+  Check individual feedback and rating identifiers before sharing.
+
+- `update()` refits a saved direct calibration on its encoded design.
+  Numerical controls can change without re-evaluating covariates.
+- MML covariance on the SD scale is available through
+  `vcov(f, component = "reported_population")`. The original
+  `"population"` covariance keeps the log SD scale. Fixed means and
+  SDs are labelled. Population extraction now rejects JML and CML.
+- `confint()` checks parameter names and positive integer indices.
+  Free profile intervals keep unsupported population rows with a reason.
+  Models without slopes return an empty slope data frame.
+- Ordinary JML rejects unreachable adjusted extreme scores. Review
+  previously reported abilities when weights are small relative to
+  `xtreme`. See `?mfrmr_messages` for an example.
+
+- Explicitly select the target when a contrast fits several facets.
+  Under latent regression, new IDs with unusable covariates now receive
+  missing predictions. Use `population_reference` for a chosen profile.
+- Workflow refits refresh assignment and panel summaries. Comparisons
+  resolve estimator aliases before applying population settings and
+  report the numbers of matched persons and raters.
+- Testlet information criteria check every model in multi-model calls.
+  Failed replicates signal an error when estimates are requested.
+- Both batch functions support full fits, `return_fits = FALSE` summaries
+  and `FUN`. Use `replicate_id` across blocks and `on_error = "record"`
+  to retain failures. Named person tables now match by ID. Testlet
+  batches infer missing bounds from valid columns together.
+
+- See `?mfrmr_messages` for error and warning explanations and
+  `?mfrmr_migration` for reproducing earlier analyses.
+- Workflows and rater plots now use the same scorer-name rules. With
+  multiple facets and no unique match, specify `rater_facet` in the
+  workflow or `facet` on the fitted model. Check the role in saved workflows.
+- Model predictions, data-frame extraction and measurement or workflow
+  `tidy()` now reject unused arguments. Supply `theta` by name for new
+  predictions. Use `se.fit = TRUE` with response or link predictions.
+- `vcov()` rejects unavailable sandwich covariance for JML and CML.
+  Earlier calls could silently return model covariance.
+- Abbreviated MML calls now use the same automatic quadrature default
+  as `method = "MML"`. Use an explicit fixed order to audit earlier runs.
+
 - Rating inputs reject dates, durations, raw bytes and classed score
   vectors before numeric conversion. Check signedness and units before
   supplying plain ratings. Explicit negative rubric scores remain valid.

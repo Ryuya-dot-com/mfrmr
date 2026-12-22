@@ -40,6 +40,7 @@ mfrm_anchor_sensitivity <- function(fit, contrasts, facet = "Rater", level = 0.9
   fixed <- which(is.finite(enc$person_anchor))
   if (!length(fixed)) stop("The fit has no fixed person or script abilities.", call. = FALSE)
 
+  if (missing(facet)) .mfrm_contrast_target(fit, contrasts, "facet")
   estimate <- function(x) {
     tab <- mfrm_contrasts(x, contrasts, facet, level = level)$estimates
     tab[c("Facet", "Contrast", "Estimate", "SE", "Lower", "Upper", "Level", "Status")]

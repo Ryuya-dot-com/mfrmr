@@ -61,6 +61,9 @@ of the scale is the only issue in an unpenalized GMFRM JML fit with joint
 information, structural Wald intervals are shown with a warning for review. Fixed person abilities and fixed facet locations retain their specified values, with
 \code{fixed_by_design} status and missing standard errors and interval limits.
 Point estimates and SE columns remain descriptive outputs.
+For workflow raters, \code{screen_flagged} is TRUE for a fit or location flag,
+FALSE for no flag and NA for an unresolved screen. The \code{flag} column
+describes that decision. Interval availability is reported separately.
 G-Study tables include \code{conf.low}, \code{conf.high}, and
 \code{interval_status}; see \code{\link{mfrm_g_study}} for the approximation
 and the reporting guard for degrees of freedom below one.

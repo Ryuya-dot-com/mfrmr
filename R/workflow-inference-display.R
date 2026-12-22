@@ -108,6 +108,14 @@
   fit[c("model", "method", "score_method", "loglik", "xi")]
 }
 
+.tidymfrm_unexpected <- function(obs) {
+  rows <- which(.tidymfrm_obs_col(obs, "UnexpectedFlag"))
+  z <- .tidymfrm_obs_col(obs, "StdResidual")
+  cases <- obs[rows[order(-abs(z[rows]))], , drop = FALSE]
+  attr(cases, "metric_cols") <- attr(obs, "metric_cols", exact = TRUE)
+  cases
+}
+
 .tidymfrm_check_diagnostics <- function(wf) {
   diagnostics <- wf$diagnostics
   fit <- wf$fit
@@ -143,6 +151,16 @@
       wf$diagnostics$unexpected <- cases
     }
   }
+  # Older workflows encoded missing residuals as FALSE.
+  obs <- wf$diagnostics$observations
+  if (!is.null(obs)) {
+    flag <- .mfrm_residual_flags(.tidymfrm_obs_col(obs, "StdResidual"))
+    if (!identical(flag, .tidymfrm_obs_col(obs, "UnexpectedFlag"))) {
+      obs[[.tidymfrm_obs_col_name(obs, "UnexpectedFlag")]] <- flag
+      wf$diagnostics$observations <- obs
+      wf$diagnostics$unexpected <- .tidymfrm_unexpected(obs)
+    }
+  }
   wf
 }
 
@@ -150,12 +168,23 @@
 .tidymfrm_refresh <- function(wf) {
   wf <- .tidymfrm_check_diagnostics(wf)
   old_linkage <- wf$connectivity$rater_linkage
-  if (!"rater_linkage" %in% names(wf$connectivity) ||
+  legacy <- !is.null(wf$fit$encoding) && !"rater_panels" %in% names(wf$spec)
+  if (legacy || !"rater_linkage" %in% names(wf$connectivity) ||
       (!is.null(old_linkage) && !"robustness" %in% names(old_linkage))) {
     sp <- wf$spec
-    conn <- check_mfrm_connectivity(wf$data, sp$person, sp$facets, sp$score,
-      rating_min = sp$rating_min, rating_max = sp$rating_max, rater_facet = sp$rater_facet, network = TRUE)
-    wf$connectivity["rater_linkage"] <- list(conn$rater_linkage)
+    linkage <- if (is.null(wf$fit$encoding)) {
+      check_mfrm_connectivity(wf$data, sp$person, sp$facets, sp$score, rating_min = sp$rating_min,
+        rating_max = sp$rating_max, rater_facet = sp$rater_facet, network = TRUE,
+        rater_panels = sp$rater_panels)$rater_linkage
+    } else {
+      .mfrm_rater_linkage(wf$fit$encoding, sp$rater_facet, network = TRUE, rater_panels = sp$rater_panels)
+    }
+    if (legacy && (!is.null(wf$planned_coverage) || NROW(old_linkage$robustness$panel_resistance))) {
+      warning("The saved workflow lacks its original roster or panel definitions. Only observed linkage is shown. Rebuild with mfrm_workflow(fit = ..., expected_design = ..., rater_panels = ...).", call. = FALSE)
+      wf[c("planned_coverage", "missing_by_level")] <- list(NULL)
+    }
+    wf$connectivity["rater_linkage"] <- list(linkage)
+    wf$spec["rater_panels"] <- list(sp$rater_panels)
   }
   if (!is.null(wf$fit$encoding) && !isTRUE(wf$connectivity_calibrated)) {
     wf$connectivity <- c(.mfrm_connectivity_summary(wf$fit$encoding), wf$connectivity["rater_linkage"])
@@ -192,27 +221,24 @@
   adjacent <- unlist(lapply(split(steps[steps$Supported, ], steps$ScaleLevel[steps$Supported]),
                             function(group) diff(group$Estimate)), use.names = FALSE)
   wf$diagnostics$step_disordered <- any(adjacent < 0)
-  rs <- wf$diagnostics$report_statistics
-  if (!is.null(rs) && !identical(rs$agreement_basis, "equal_unit_gwet_workflow_retained_v3")) {
-    ag <- .mfrm_workflow_report_agreement(wf)
-    rs["agreement"] <- list(ag$agreement)
-    rs["agreement_reason"] <- list(ag$agreement_reason)
-    rs$agreement_basis <- ag$agreement_basis
-    wf$diagnostics$report_statistics <- rs
-  }
   r <- summary(wf$fit)$readiness
+  rs <- wf$diagnostics$report_statistics
+  if (!identical(wf$diagnostics$readiness, r) ||
+      !identical(rs$agreement_basis, "equal_unit_gwet_workflow_retained_v3") ||
+      (!r$ready && (any(is.finite(rs$reliability$pValue)) ||
+                    any(is.finite(rs$agreement$model_expected$ModelBasedKappa)) ||
+                    any(is.finite(rs$displacement$Displacement))))) {
+    wf$diagnostics$report_statistics <- .mfrm_diagnostic_report_statistics(wf)
+  }
   wf$diagnostics$readiness <- r
   if (is.null(wf$diagnostics$fit_method)) wf$diagnostics$fit_method <- "plugin"
-  rt <- wf$diagnostics$raters
-  if (!"FitBasis" %in% names(rt)) rt$FitBasis <- rep(wf$diagnostics$fit_method, nrow(rt))
-  legacy_muted <- !is.na(rt$DiagnosticFlag) & rt$DiagnosticFlag == "Muted / Centrality"
-  if (any(legacy_muted)) {
-    rt$DiagnosticFlag[legacy_muted] <- "Below Lower Fit Bound"
-    old_act <- !is.na(rt$RecommendedAction) &
-      grepl("central-tendency or halo restriction", rt$RecommendedAction, fixed = TRUE)
-    rt$RecommendedAction[legacy_muted & old_act] <-
-      "Inspect category-usage frequencies and paired-criterion residuals; low Infit does not by itself establish central tendency or halo."
+  if (is.null(wf$diagnostics$mnsq_range) || is.null(wf$diagnostics$zstd_limit)) {
+    wf$diagnostics$mnsq_range <- wf$diagnostics$mnsq_range %||% c(.70, 1.30)
+    wf$diagnostics$zstd_limit <- wf$diagnostics$zstd_limit %||% 2
+    warning("Saved screening limits are incomplete. Current defaults fill the missing limits. ",
+            "For the original analysis, run step_mfrm_diagnose() with the original limits.", call. = FALSE)
   }
+  rt <- wf$diagnostics$raters
   if (is.null(wf$diagnostics$category_counts) || !"SDScore" %in% names(rt)) {
     scores <- .tidymfrm_observed_scores(wf, rt)
     rt <- scores$raters
@@ -220,27 +246,34 @@
   }
   rt$InferenceStatus <- r$status
   rt$InferenceReason <- paste(r$reason_codes, collapse = "; ")
+  rt <- .mfrm_classify_raters(rt, wf$diagnostics$fit_method, wf$diagnostics$mnsq_range,
+                             wf$diagnostics$zstd_limit, r$ready, paste(r$reason_codes, collapse = "; "))
   if (!r$ready) {
-    rt$DiagnosticFlag <- "Review required"
-    rt$RecommendedAction <- paste("Review calibration:", rt$InferenceReason)
+    if (!is.null(wf$diagnostics$bias)) {
+      bias <- wf$diagnostics$bias
+      for (part in c("table", "pairwise")) {
+        tab <- bias[[part]]
+        if (!NROW(tab)) next
+        tab <- .mfrm_screen_bias(tab, r, c("BiasSE", "SE1", "SE2", "ContrastSE", "t",
+                                          "pValue", "pAdj", "Lower95", "Upper95"))
+        tab$NTested <- 0L
+        bias[[part]] <- tab
+      }
+      if (NROW(bias$summary)) {
+        bias$summary$FlaggedCells <- NA_integer_
+        bias$summary$UnavailableCells <- bias$summary$Cells
+      }
+      bias$readiness <- r
+      wf$diagnostics$bias <- bias
+    }
     if (!is.null(wf$diagnostics$dff)) {
       tb <- wf$diagnostics$dff
       for (nm in intersect(.mfrm_dff_inference_fields, names(tb))) tb[[nm]][] <- NA
       tb$InferenceStatus <- r$status; tb$InferenceReason <- rt$InferenceReason[1L]
       wf$diagnostics$dff <- tb
     }
-  } else if (!is.null(wf$diagnostics$mnsq_range)) {
-    rt <- .mfrm_classify_raters(
-      rt,
-      fit_method_resolved = wf$diagnostics$fit_method,
-      mnsq_range = wf$diagnostics$mnsq_range,
-      zstd_limit = wf$diagnostics$zstd_limit %||% 2.0,
-      ready = TRUE
-    )
-  } else {
-    endpoint <- nzchar(rt$ScorePattern)
-    rt$RecommendedAction[endpoint] <- "Check the raw score records and rubric use for the observed endpoint concentration."
   }
+  rt$ScreenFlagged <- .tidymfrm_rater_flags(rt)
   wf$diagnostics$raters <- rt
   if (!is.null(wf$diagnostics$dff))
     wf$diagnostics$dff <- .mfrm_review_saved_dff(wf$diagnostics$dff,
@@ -250,11 +283,17 @@
   wf
 }
 
-.tidymfrm_screen_unavailable <- function(rt) {
-  is.na(rt$DiagnosticFlag) | rt$DiagnosticFlag %in% c("Review required", "Infit MnSq unavailable")
+.tidymfrm_rater_flags <- function(rt) {
+  flag <- rt$DiagnosticFlag
+  positive <- flag %in% c("Above Upper Fit Bound", "Below Lower Fit Bound", "Markedly Severe", "Markedly Lenient")
+  positive[!positive & !flag %in% "No flag"] <- NA
+  positive
 }
 
-.tidymfrm_flag_count <- function(rt) {
-  ok <- !.tidymfrm_screen_unavailable(rt)
-  if (any(ok)) sum(rt$DiagnosticFlag[ok] != "Acceptable") else NA_integer_
+.tidymfrm_rater_note <- function(rt) {
+  flagged <- .mfrm_count_flags(rt$ScreenFlagged)
+  held <- sum(is.na(rt$ScreenFlagged))
+  if (is.na(flagged)) return(sprintf("Rater screening is unavailable for %d raters.", held))
+  sprintf("%d of %d evaluated raters triggered the screening rule (%d unavailable).",
+          flagged, nrow(rt) - held, held)
 }

@@ -26,7 +26,7 @@ diagnose_mfrm(
   \item{object}{A result of \code{diagnose_mfrm()}.}
   \item{digits}{Decimal places for the rounding comparison and ordinary
   printed values. The screen always uses full precision.}
-  \item{top_n}{Maximum number of unexpected rating rows to show.}
+  \item{top_n}{Nonnegative integer limiting the unexpected rating rows returned by the summary. Zero omits the rows and retains their total.}
   \item{include_person}{Include person rows in the screen and counts.
   Defaults to true when comparing a reference and false otherwise.}
   \item{zstd_limit}{Positive absolute limit for each standardized fit statistic.
@@ -52,8 +52,8 @@ diagnose_mfrm(
   \item{pca_seed}{Optional nonnegative integer seed for the simulations.
   A supplied seed preserves the caller's random-number state. With
   \code{NULL}, simulations advance the current random-number stream.}
-  \item{mnsq_range}{Acceptable \code{MnSq} interval for \code{summary()$flagged_elements} (default \code{c(0.70, 1.30)}, matching \code{\link{step_mfrm_diagnose}} and \code{\link{plot.mfrm_fit}}; use \code{c(0.50, 1.50)} for wider general-purpose screening).}
-  \item{fit_method}{Fit-statistic basis for element flagging: \code{"auto"} (posterior-integrated \code{PostInfitMnSq}/\code{PostOutfitMnSq} for \code{MML}, plug-in \code{InfitMnSq}/\code{OutfitMnSq} otherwise), \code{"posterior"}, or \code{"plugin"}. Both sets of columns are retained in \code{measures}. Under \code{MML}, report \code{PostInfitMnSq} (matching \code{TAM::msq.itemfit}) to account for ability uncertainty, or \code{InfitMnSq} when comparing directly against point-estimate JML/FACETS conventions.}
+  \item{mnsq_range}{Inclusive \code{MnSq} screening interval for \code{summary()$flagged_elements} (default \code{c(0.70, 1.30)}, matching \code{\link{step_mfrm_diagnose}} and \code{\link{plot.mfrm_fit}}; use \code{c(0.50, 1.50)} to examine sensitivity to a wider interval).}
+  \item{fit_method}{Fit-statistic basis for element flagging: \code{"auto"} (posterior-integrated \code{PostInfitMnSq}/\code{PostOutfitMnSq} for \code{MML}, plug-in \code{InfitMnSq}/\code{OutfitMnSq} otherwise), \code{"posterior"}, or \code{"plugin"}. Both sets of columns are retained in \code{measures}. Under \code{MML}, report \code{PostInfitMnSq} to account for ability uncertainty, or \code{InfitMnSq} when comparing directly against point-estimate JML/FACETS conventions.}
 }
 \value{
 An S3 diagnostic bundle of class \code{"mfrm_diagnostics"} containing \code{reliability} (per-facet \code{ModelReliability}, \code{RealReliability}, \code{ModelSeparation}, \code{RealSeparation}, \code{Strata}, and \code{HomogeneityChiSq}), \code{measures} (element-level \code{Estimate}, \code{ModelSE}, \code{RealSE}, \code{FairM}, plug-in \code{InfitMnSq}/\code{InfitZSTD}/\code{OutfitMnSq}/\code{OutfitZSTD}, and MML posterior-integrated \code{PostInfitMnSq}/\code{PostInfitZSTD}/\code{PostOutfitMnSq}/\code{PostOutfitZSTD}), and \code{unexpected} (flagged rating rows sorted by \code{|StdResidual|}).
@@ -97,7 +97,11 @@ and \code{flagged_elements} based on the two mean squares alone.
 The joint rater rule in \code{\link{step_mfrm_diagnose}} uses an
 out-of-range Infit mean square and an absolute Infit ZSTD at least as large
 as its threshold. The unexpected-rating threshold applies to individual
-residuals and remains fixed at 2.
+residuals and remains fixed at 2. The summary records how many retained
+ratings have finite standardized residuals (\code{n_evaluated}) or
+lack them (\code{n_unavailable}). When none can be evaluated,
+\code{n_unexpected} is missing. Selecting fewer rows with \code{top_n}
+leaves these counts unchanged.
 
 \code{summary()} also returns \code{fit_settings} with the basis, limits,
 rounding and calibration settings, \code{fit_summary} with counts by facet
@@ -108,6 +112,25 @@ In the latter table, \code{Flagged} refers only to that statistic.
 The printed screen marks values outside the limits with an asterisk and
 withheld decisions with a question mark. It shows extra digits near a
 limit to make the original decision visible.
+}
+
+\subsection{Choosing and reporting a screen}{
+Eckes (2005, p. 210, Table 4) compared two mean-square ranges,
+0.70 to 1.30 and 0.50 to 1.50. Myford and Wolfe (2003, pp. 407--409)
+distinguish individual residuals from rater mean squares and discuss
+limits in relation to the intended use. These sources do not establish
+a universal cutoff for the joint Infit and ZSTD rule in
+\code{\link{step_mfrm_diagnose}}. Report the rating design, number of
+raters, rating counts, fit basis, limits, decision rule and unavailable
+cases. Use unrounded values. Low Infit alone cannot diagnose centrality
+(Jin and Eckes, 2022, pp. 241--243).
+
+For an external comparison with \code{TAM::msq.itemfit}, match the
+response categories, fitted probabilities, posterior distribution and
+groups of rating cells. For \code{TAM::msq.itemfitWLE}, check WLE scores
+and compare mean squares only. Standardized posterior fit values in
+\code{mfrmr} are limited to the interval from -9 to 9. Parameter estimation
+and fit aggregation are separate comparisons.
 }
 
 \subsection{Comparing against external FACETS reports}{
@@ -290,6 +313,21 @@ as \eqn{\max(0,v-s)} and reliability as \eqn{\max(0,v-s)/v}.
 \code{ReliabilityBasis} identifies which construction is used. Undefined
 quantities remain \code{NA}.
 }
+}
+\references{
+Eckes, T. (2005). Examining rater effects in TestDaF writing and speaking
+performance assessments: A many-facet Rasch analysis.
+\emph{Language Assessment Quarterly, 2}(3), 197--221.
+\doi{10.1207/s15434311laq0203_2}
+
+Jin, K.-Y., & Eckes, T. (2022). Detecting rater centrality effects in
+performance assessments: A model-based comparison of centrality indices.
+\emph{Measurement: Interdisciplinary Research and Perspectives, 20}(4),
+228--247. \doi{10.1080/15366367.2021.1972654}
+
+Myford, C. M., & Wolfe, E. W. (2003). Detecting and measuring rater effects
+using many-facet Rasch measurement: Part I.
+\emph{Journal of Applied Measurement, 4}(4), 386--422.
 }
 \examples{
 ratings <- load_mfrmr_data("example_operational")

@@ -301,10 +301,10 @@ Let $z_{nij}(\theta) = \bigl(X_{nij} - E_{nij}(\theta)\bigr) / \sqrt{W_{nij}(\th
 
 - **Plug-in fit (`InfitMnSq`, `OutfitMnSq`)**: Substitutes each examinee's primary point score $\hat{\theta}_n$,
   $$\mathrm{InfitMnSq}_i = \frac{\sum_{(n,j) \in \mathcal{D}_i} W_{nij}(\hat{\theta}_n)\, z_{nij}(\hat{\theta}_n)^2}{\sum_{(n,j) \in \mathcal{D}_i} W_{nij}(\hat{\theta}_n)}, \qquad \mathrm{OutfitMnSq}_i = \frac{1}{|\mathcal{D}_i|} \sum_{(n,j) \in \mathcal{D}_i} z_{nij}(\hat{\theta}_n)^2,$$
-  matching `FACETS` Table 7 under `JML` and `TAM::msq.itemfitWLE` under `MML` with `person_score = "WLE"`.
-- **Posterior-integrated fit (`PostInfitMnSq`, `PostOutfitMnSq`)**: Populated automatically by `method = "MML"` and selected by default in `diagnose_mfrm(..., fit_method = "auto")`. Integrates numerator and denominator across each examinee's quadrature posterior $P(\theta \mid \mathbf{x}_n)$, matching `TAM::msq.itemfit` and avoiding the downward mean-square shrinkage produced by plugging noisy point ability estimates into short panels.
+  where the choice of primary score affects both the numerator and the denominator.
+- **Posterior-integrated fit (`PostInfitMnSq`, `PostOutfitMnSq`)**: Populated automatically by `method = "MML"` and selected by default in `diagnose_mfrm(..., fit_method = "auto")`. Integrates numerator and denominator across each examinee's quadrature posterior $P(\theta \mid \mathbf{x}_n)$. For a comparison with `TAM::msq.itemfit`, align the fitted response probabilities, posterior distribution and grouping of cells. Compare `TAM::msq.itemfitWLE` only with WLE plug-in mean squares. Neither comparison establishes a common direction of change across raters.
 
-Both bases evaluate screening ranges (`[0.70, 1.30]` by default, inclusive of endpoints) on full-precision unrounded values.
+Both bases use unrounded values and inclusive mean-square limits. [Eckes (2005, p. 210, Table 4)](https://doi.org/10.1207/s15434311laq0203_2) examined both 0.70–1.30 and 0.50–1.50. The default element screen flags either mean square outside 0.70–1.30. The workflow requires Infit outside that range and absolute Infit ZSTD at least 2 for a fit flag. Its separate location screen compares raters with their panel mean. Report the rule used and the number of unresolved cases. See `?diagnose_mfrm`.
 
 ### Optimizer convergence vs inference readiness
 

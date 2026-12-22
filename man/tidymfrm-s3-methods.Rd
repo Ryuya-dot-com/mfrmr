@@ -14,16 +14,18 @@ Standard S3 methods (\code{anova}, \code{predict}, \code{coef}, \code{vcov}, \co
 \code{summary}, and \code{print}) for \code{tidymfrm} workflow objects.
 }
 \usage{
-\method{anova}{tidymfrm}(object, ...)
+\method{anova}{tidymfrm}(object, ..., nested = TRUE)
 }
 \arguments{
   \item{object}{A calibrated \code{tidymfrm} workflow.}
+  \item{nested}{Request a likelihood-ratio test when the models qualify.}
   \item{...}{For \code{anova()}, additional calibrated \code{tidymfrm} workflows.}
 }
 \details{
 \code{summary(wf, facet_contrasts = w)} adds signed contrast estimates,
 covariance and observed overlap to \code{report_tables}. The default contrast facet is
-the workflow rater facet. Optional \code{contrast_facet}, \code{response_id},
+the workflow rater facet. When the weighted levels occur in multiple facets,
+specify \code{contrast_facet} explicitly. Optional \code{contrast_facet}, \code{response_id},
 \code{tolerance}, \code{conf.level} and \code{se_type} specify the comparison as in \code{\link{mfrm_contrasts}}.
 
 \code{anova()} compares separately fitted models using the underlying

@@ -405,7 +405,7 @@
   df$High <- df$Estimate + 1.96 * se_use
 
   if (compare) {
-    basis_lvls <- c("Posterior (TAM)", "Plug-in")
+    basis_lvls <- c("Posterior-integrated", "Plug-in")
     df$FitBasis <- factor(df$FitBasis, levels = methods, labels = basis_lvls)
     cols <- stats::setNames(.mfrm_cvd_palette(2L, palette), basis_lvls)
     shapes <- stats::setNames(c(16L, 17L), basis_lvls)
@@ -466,10 +466,10 @@
     }
     ref_note <- if (length(ref_list)) {
       paste("Dot-dash lines mark secondary reference bounds:",
-            paste(vapply(ref_list, function(r) sprintf("[%.2f, %.2f]", r[1L], r[2L]), character(1)), collapse = ", "))
+            paste(vapply(ref_list, function(r) .mfrm_screen_band(r), character(1)), collapse = ", "))
     }
     attr(p, "mfrm_notes") <- c(
-      sprintf("Dashed vertical lines mark primary MnSq bounds [%.2f, %.2f].", mnsq_range[1L], mnsq_range[2L]),
+      sprintf("Dashed vertical lines mark primary MnSq bounds %s.", .mfrm_screen_band(mnsq_range)),
       ref_note,
       omitted,
       "Segments connect plug-in and posterior MnSq only where both are available. Symbols identify the calculation method."
@@ -498,18 +498,18 @@
     z_pass <- z_fin & (abs(df$FitZSTD) >= zstd_limit)
     out_mnsq <- df$FitMnSq < mnsq_range[1L] | df$FitMnSq > mnsq_range[2L]
     df$FitBand <- ifelse(
-      df$FitMnSq > mnsq_range[2L] & z_pass, "Misfit (Unpredictable)",
+      df$FitMnSq > mnsq_range[2L] & z_pass, "Above Upper Fit Bound",
       ifelse(df$FitMnSq < mnsq_range[1L] & z_pass, "Below Lower Fit Bound",
              ifelse(out_mnsq & !z_fin, "Outside MnSq (ZSTD Unavailable)",
-                    ifelse(out_mnsq, "Outside MnSq (|ZSTD| < Limit)", "Acceptable")))
+                    ifelse(out_mnsq, "Outside MnSq (|ZSTD| < Limit)", "No flag")))
     )
     if (any(!z_fin)) {
-      bands <- c("Acceptable", "Outside MnSq (|ZSTD| < Limit)", "Outside MnSq (ZSTD Unavailable)",
-                 "Below Lower Fit Bound", "Misfit (Unpredictable)")
+      bands <- c("No flag", "Outside MnSq (|ZSTD| < Limit)", "Outside MnSq (ZSTD Unavailable)",
+                 "Below Lower Fit Bound", "Above Upper Fit Bound")
       shapes <- stats::setNames(c(16L, 1L, 3L, 15L, 17L), bands)
       ltypes <- stats::setNames(c("solid", "dotted", "twodash", "dashed", "dotdash"), bands)
     } else {
-      bands <- c("Acceptable", "Outside MnSq (|ZSTD| < Limit)", "Below Lower Fit Bound", "Misfit (Unpredictable)")
+      bands <- c("No flag", "Outside MnSq (|ZSTD| < Limit)", "Below Lower Fit Bound", "Above Upper Fit Bound")
       shapes <- stats::setNames(c(16L, 1L, 15L, 17L), bands)
       ltypes <- stats::setNames(c("solid", "dotted", "dashed", "dotdash"), bands)
     }
@@ -518,7 +518,7 @@
   df$FitBand <- factor(df$FitBand, levels = bands)
   cols <- stats::setNames(.mfrm_cvd_palette(length(bands), palette), bands)
 
-  basis_tag <- if (use_post) "Posterior (TAM Basis)" else "Plug-in"
+  basis_tag <- if (use_post) "Posterior-integrated" else "Plug-in"
   x_lbl <- if (length(statistics) == 1L) {
     sprintf("%s Mean-Square (MnSq; %s)", statistics, basis_tag)
   } else {
@@ -560,20 +560,20 @@
   }
   ref_note <- if (length(ref_list)) {
     paste("Dot-dash lines mark secondary reference bounds:",
-          paste(vapply(ref_list, function(r) sprintf("[%.2f, %.2f]", r[1L], r[2L]), character(1)), collapse = ", "))
+          paste(vapply(ref_list, function(r) .mfrm_screen_band(r), character(1)), collapse = ", "))
   }
   z_note <- if (!ready) {
     "Point estimates are descriptive. Review calibration before screening."
   } else if (is.null(zstd_limit)) {
     "Pathway bands classify by MnSq bounds alone; pass `zstd_limit = 2.0` (or use `plot(wf, type = 'raters')`) to apply the joint MnSq + ZSTD workflow rule."
   } else {
-    sprintf("Joint screening rule requires MnSq outside [%.2f, %.2f] and |ZSTD| >= %.1f.", mnsq_range[1L], mnsq_range[2L], zstd_limit)
+    sprintf("Joint screening rule requires MnSq outside %s and |ZSTD| >= %s.", .mfrm_screen_band(mnsq_range), .mfrm_screen_number(zstd_limit, 1L))
   }
   z_na_note <- if (ready && !is.null(zstd_limit) && any(!is.finite(df$FitZSTD))) {
     "Elements with unavailable ZSTD (NA) outside MnSq bounds are marked 'Outside MnSq (ZSTD Unavailable)' rather than satisfying the joint MnSq + ZSTD rule."
   }
   attr(p, "mfrm_notes") <- c(
-    sprintf("Fit basis: %s. Dashed vertical reference lines mark MnSq bounds [%.2f, %.2f].", basis_tag, mnsq_range[1L], mnsq_range[2L]),
+    sprintf("Fit basis: %s. Dashed vertical reference lines mark MnSq bounds %s.", basis_tag, .mfrm_screen_band(mnsq_range)),
     ref_note,
     z_note,
     z_na_note,
@@ -669,18 +669,18 @@
 
   bases <- if (identical(fit_method, "both")) {
     if (!has_post) stop("`fit_method = 'both'` requires an MML calibration with posterior-integrated fit indices.", call. = FALSE)
-    c("Posterior (TAM)", "Plug-in")
+    c("Posterior-integrated", "Plug-in")
   } else if (identical(fit_method, "auto") && (is.null(method_label) || identical(method_label, "MML")) && has_post) {
-    c("Posterior (TAM)", "Plug-in")
+    c("Posterior-integrated", "Plug-in")
   } else {
     fm <- .mfrm_resolve_fit_method(facets_df, method_label, fit_method)
-    if (identical(fm, "posterior")) "Posterior (TAM)" else "Plug-in"
+    if (identical(fm, "posterior")) "Posterior-integrated" else "Plug-in"
   }
 
   rule_lvls <- c("Above Upper (MnSq + |ZSTD|)", "Below Lower (MnSq + |ZSTD|)", "Total Outside (MnSq only)")
   rows <- list()
   for (b_lbl in bases) {
-    use_p <- identical(b_lbl, "Posterior (TAM)")
+    use_p <- identical(b_lbl, "Posterior-integrated")
     m_vec <- facets_df[[paste0(if (use_p) "Post" else "", stat_nm, "MnSq")]]
     z_col <- paste0(if (use_p) "Post" else "", stat_nm, "ZSTD")
     z_vec <- if (z_col %in% names(facets_df)) facets_df[[z_col]] else rep(NA_real_, length(m_vec))
@@ -765,7 +765,7 @@
   }
   attr(p, "sensitivity_table") <- sens_df
   attr(p, "mfrm_notes") <- c(
-    sprintf("Evaluates symmetric %s MnSq intervals [1 - d, 1 + d] with |ZSTD| >= %.1f.", stat_nm, zstd_limit),
+    sprintf("Evaluates symmetric %s MnSq intervals [1 - d, 1 + d] with |ZSTD| >= %s.", stat_nm, .mfrm_screen_number(zstd_limit, 1L)),
     "Reference half-widths mark d = 0.20 ([0.80, 1.20]), d = 0.30 ([0.70, 1.30]), and d = 0.50 ([0.50, 1.50]).",
     if (any(sens_df$UnavailableMnSqCount > 0L))
       "Counts cover elements with finite MnSq. UnavailableMnSqCount gives the number excluded.",
@@ -1207,11 +1207,10 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
             if (interval_ready)
                 plot_notes <- c(plot_notes, "Intervals unavailable: empirical_bayes_facet_shrinkage.")
         }
-        if (identical(type, "raters") && is.null(facet)) {
-            hit <- grep("rater|judge|examiner|marker|grader", unique(fc$Facet), ignore.case = TRUE, value = TRUE)
-            facet <- if (length(hit) > 0L)
-                hit[1L]
-            else unique(fc$Facet)[1L]
+        if (identical(type, "raters")) {
+            if (is.null(facet)) facet <- infer_default_rater_facet(unique(fc$Facet), "facet")
+            if (!length(facet) || any(!facet %in% fc$Facet))
+                stop("Select `facet` from the fitted columns: ", paste(unique(fc$Facet), collapse = ", "), ".", call. = FALSE)
         }
         if (!is.null(facet))
             fc <- fc[fc$Facet %in% facet, , drop = FALSE]

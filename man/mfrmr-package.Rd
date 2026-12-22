@@ -8,6 +8,8 @@ Estimates Many-Facet Rasch Measurement models (\code{RSM}, \code{PCM}, and \code
 }
 \section{Where to start}{
 \itemize{
+  \item \code{\link{mfrmr_messages}} explains errors, warnings and withheld results.
+  \item \code{\link{mfrmr_migration}} describes how to audit and reproduce earlier settings.
   \item \strong{One-stop FACETS-aligned workflow}: \code{\link{mfrm_analysis}} with \code{model = "RSM", method = "JML"} (omit \code{method} for the package default \code{"MML"}).
   \item \strong{Direct calibration}: \code{\link{fit_mfrm}} (\code{RSM}, \code{PCM}, \code{GPCM}), \code{\link{fit_mfrm_testlet}} (within-person random blocks), and \code{\link{fit_mfrm_drift}} (wave-indexed drift).
   \item \strong{Design checks and contrasts}: \code{\link{check_mfrm_connectivity}}, \code{\link{check_mfrm_testlet_design}}, \code{\link{describe_mfrm_data}}, and \code{\link{mfrm_contrasts}}.

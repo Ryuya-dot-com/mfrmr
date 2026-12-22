@@ -28,7 +28,8 @@ mfrm_batch_fit(
   population_sd = NULL, facet_interactions = NULL,
   facet_shrinkage = c("none", "empirical_bayes", "laplace"),
   facet_prior_sd = NULL, on_unmatched_anchor = "error", repeated_ratings = "review",
-  missing_codes = NULL)
+  missing_codes = NULL, FUN = NULL, replicate_id = NULL,
+  on_error = c("stop", "record"))
 }
 \arguments{
   \item{data}{A template \code{data.frame} (when \code{score_matrix} is supplied) or a list of \code{data.frame}s of observed ratings.}
@@ -71,7 +72,17 @@ mfrm_batch_fit(
   \item{maxit}{Maximum optimization iterations (default \code{400L}).}
   \item{reltol}{Relative convergence tolerance (default \code{1e-9}).}
   \item{threads}{Number of C++ worker threads (default \code{1L}). When the CRAN check environment variable \code{_R_CHECK_LIMIT_CORES_} is enabled, requests are capped at two workers.}
-  \item{return_fits}{Logical; if \code{TRUE}, returns the list of \code{mfrm_fit} objects; if \code{FALSE}, returns a compact per-replication summary \code{data.frame}.}
+  \item{return_fits}{Keep complete fits by default. Use \code{FALSE} for a
+  compact per-replicate summary when \code{FUN} is absent.}
+  \item{FUN}{Optional R function receiving one fit or failure record at a
+  time in input order. Leave \code{return_fits = TRUE} for this mode.
+  Each return value, including \code{NULL}, occupies one list position.}
+  \item{replicate_id}{One unique nonempty ID per replicate. Otherwise
+  complete unique list or column names identify replicates, with local
+  positions used for unnamed inputs. Use stable IDs across blocks.}
+  \item{on_error}{The default stops on invalid input or a callback error.
+  Use \code{"record"} to keep individual encoding or callback failures.
+  Shared design and argument checks can still stop the call.}
   \item{weight}{Optional column name of nonnegative observation weights.}
   \item{noncenter_facet}{Facet left uncentered to set the scale origin (default \code{"Person"}).}
   \item{positive_facets}{Optional character vector of facets oriented positively (\code{Sign = +1}).}
@@ -86,6 +97,22 @@ mfrm_batch_fit(
 A list of \code{mfrm_fit} objects (when \code{return_fits = TRUE}) or a \code{data.frame} of replication convergence, iteration counts, log-likelihoods, and any per-replicate \code{Error} messages (when \code{return_fits = FALSE}), with elapsed time on the full list. Replicate-level solver or likelihood-boundary failures do not abort successful replicates; their indices and messages are recorded in \code{attr(result, "errors")}. The compact frame includes \code{RetainedRows}, \code{OmittedRows}, \code{RepeatedRows} and an attribute \code{"row_events"} containing one field-level event table per replicate.
 }
 \details{
+Rating rows must already match the template order. Row names never sort
+the data. A list of person tables must have one table per replicate. If
+named, both inputs must use the same unique IDs. Tables are aligned by
+ID with a warning on reordering. If both inputs are unnamed, matching
+is positional. The rule also applies with a score matrix.
+
+The compact result includes \code{ReplicateID}, \code{Reason},
+\code{FailedStage} and \code{CallbackError}. Custom results, explicitly
+identified lists and lists in recording mode carry this information in
+\code{attr(result, "status")}. In recording mode, an encoding failure
+produces a list with \code{error}, \code{converged} and \code{readiness}.
+Inspect \code{error} before extracting estimates. A failed callback
+returns a \code{NULL} placeholder and preserves the fit status. Use
+\code{attr(result, "row_events")[[id]]} with a character ID on the
+compact result. Export those tables separately before writing CSV.
+
 The same rubric and anchor checks apply as in \code{\link{fit_mfrm}}.
 CML requires unit observation weights on retained ratings and rejects Laplace
 facet regularization. Nonfinite conditional likelihood solutions are marked
@@ -94,6 +121,12 @@ For unpenalized GMFRM JML, the batch warns once for each distinct joint
 information or convergence issue. Set \code{return_fits = TRUE} to inspect
 each replicate with \code{summary()} and \code{tidy()}.
 Empirical Bayes shrinkage uses the final calibration after quadrature refinement.
+The compact output is assembled after constructing the fits in each call.
+For large studies, split the columns into blocks, retain global replicate
+IDs and use the same declared rating bounds across all blocks. See
+\code{vignette("mfrmr-workflow", package = "mfrmr")} for a paired example.
+Numerical controls are supplied directly. For two-facet \code{step_formula}
+models use \code{\link{fit_mfrm}} per replicate.
 }
 \seealso{
 \code{\link{fit_mfrm}}

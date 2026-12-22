@@ -87,7 +87,10 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
   \item{palette}{DFF and paged plots default to \code{"viridis"}. Available palettes are \code{"okabe_ito"} (default for other plots), \code{"viridis"}, or strict \code{"monochrome"} grayscale.}
   \item{base_size}{Base font size in points (default \code{11}).}
   \item{...}{Additional plotting options.}
-  \item{facet}{Optional facet name filter for pathway plots, rater diagnostics and testlet locations.}
+  \item{facet}{Optional facet name filter for pathway plots, rater diagnostics and testlet locations.
+    For \code{type = "raters"} on a fit with multiple facets, supply the scorer
+    column if no name or several names suggest a rater. Workflow plots use
+    the workflow's selected rater facet.}
 }
 \value{
 Multiple pages return a printable \code{mfrm_plot_pages} list of editable

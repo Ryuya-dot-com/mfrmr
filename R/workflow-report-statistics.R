@@ -7,8 +7,10 @@
                  JML = "No explicit calibration bias correction", "Not a joint calibration")
   method_note <- switch(fit$method,
     JML = "Joint person and facet estimation can expand the measure scale with few ratings per person. Extreme-score handling affects person measures.",
-    JML_jeffreys = "Jeffreys-penalized joint calibration reduces first-order bias under its model assumptions.",
-    MML = "Marginal likelihood integrates over the specified ability population. EAP scores shrink toward the population mean, conditional on the calibration.",
+    JML_jeffreys = "Joint calibration uses a Jeffreys penalty. Report the penalty when comparing with ordinary JML.",
+    MML = if (identical(fit$score_method, "EAP"))
+      "Marginal likelihood integrates over the specified ability population. EAP scores depend on the fitted population model."
+    else "Marginal likelihood integrates over the specified ability population. The primary person scores use WLE.",
     CML = "Conditional likelihood conditions on person totals to remove ability from facet calibration.")
   fitting <- data.frame(
     Model = summary(fit)$model_label, Estimator = fit$method, PersonScoring = fit$score_method,
@@ -29,7 +31,7 @@
   extra_notes <- c(
     "Inference readiness checks numerical convergence, quadrature stability, and design rank/boundaries; it does not verify fixed population SDs, external anchor accuracy, or local independence (halo).",
     if (identical(fit$method, "MML") && identical(fit$score_method, "EAP"))
-      "Under MML with EAP plug-in person scores, Infit/Outfit MnSq are shrunken below 1.0 and can produce negative ZSTD values in larger samples; evaluate MnSq magnitude alongside ZSTD.",
+      "EAP plug-in and posterior-integrated fit statistics can differ. Interpret the selected mean squares alongside their standardized values.",
     if (!is.null(fit$facets$MLEEstimate))
       "Facet point estimates use empirical Bayes shrinkage. Infit, Outfit, separation and model covariance use the original calibration. Shrunk SEs are conditional on the fitted shrinkage model.",
     "Person EAP reliability decomposes posterior variance, whereas facet separation reliability uses error-corrected measure variance and Strata = (4 * RealSeparation + 1) / 3 uses RealSE."
@@ -144,7 +146,10 @@
   ag <- .mfrm_workflow_report_agreement(wf)
   checked <- .tidymfrm_check_diagnostics(wf)
   reliability <- checked$diagnostics$report_statistics$reliability
-  if (is.null(reliability)) reliability <- diagnose_mfrm(fit)$reliability
+  readiness <- .mfrm_readiness(fit)
+  if (is.null(reliability) || !identical(checked$diagnostics$readiness, readiness) ||
+      (!readiness$ready && any(is.finite(reliability$pValue))))
+    reliability <- diagnose_mfrm(fit)$reliability
   if (NROW(reliability))
     reliability$HomogeneityBasis <- "ModelSE diagonal; no covariance adjustment"
   list(reliability = reliability,

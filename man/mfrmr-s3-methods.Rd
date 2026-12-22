@@ -60,6 +60,7 @@
 \alias{summary.mfrm_multivariate_d_comparison}
 \alias{summary.mfrm_multivariate_d_study}
 \alias{summary.mfrm_person_fit_indices}
+\alias{update.mfrm_fit}
 \alias{vcov.mfrm_drift}
 \alias{vcov.mfrm_fit}
 \alias{vcov.mfrm_gtheory}
@@ -72,18 +73,21 @@
 Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint}, \code{anova}, \code{fitted}, \code{residuals}, \code{logLik}, \code{AIC}, \code{BIC}, \code{nobs}, \code{summary}, \code{print}, and \code{as.data.frame}) for objects returned by \pkg{mfrmr}. In particular, \code{predict()} evaluates expected scores, category probability matrices, linear predictors, \code{Fair(M)}, or new-examinee \code{WLE} scores under arbitrary user-supplied \code{newdata} conditions.
 }
 \usage{
+\method{update}{mfrm_fit}(object, ..., control = list(), evaluate = TRUE)
 \method{print}{mfrm_dff}(x, ..., type = c("contrast", "support"))
 \method{print}{summary.mfrm_dff}(x, ..., type = c("contrast", "support"))
 \method{predict}{mfrm_fit}(object, newdata = NULL,
   type = c("response", "probs", "prob", "link", "fair", "wle", "eap"),
-  person_data = NULL, facet_data = NULL, se.fit = FALSE, ...)
+  person_data = NULL, facet_data = NULL, se.fit = FALSE, ..., theta = NULL,
+  population_reference = NULL)
 \method{residuals}{mfrm_fit}(object,
   type = c("response", "pearson", "standardized"), ...)
 \method{coef}{mfrm_fit}(object,
   type = c("all", "facets", "locations", "steps", "slopes", "person", "persons",
     "explanatory", "interactions", "population", "free"), ...)
 \method{vcov}{mfrm_fit}(object,
-  component = c("design", "facets", "steps", "slopes", "explanatory", "population"),
+  component = c("design", "facets", "steps", "slopes", "explanatory", "population",
+    "reported_population"),
   se_type = c("model", "sandwich"), facet = NULL, ...)
 \method{confint}{mfrm_fit}(object, parm = NULL, level = 0.95,
   component = c("facets", "steps", "slopes", "person", "explanatory",
@@ -96,11 +100,21 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
 \item{nested}{Logical; request nested-model likelihood-ratio inference after eligibility checks.}
   \item{x}{A DFF result or its summary.}
   \item{object}{A fitted measurement model or G-Study object.}
+  \item{control}{Named list of numerical changes for \code{update()}.
+    Use \code{maxit} or \code{reltol} for any estimator. MML also accepts
+    \code{quad_points} and \code{mml_integration} (one of \code{"auto"},
+    \code{"fixed"} or \code{"adaptive"}).}
+  \item{evaluate}{If \code{FALSE}, return a call with the numerical
+    changes recorded. The original fit must be available when evaluating it.}
   \item{newdata}{Rating conditions containing the fitted base facet columns.
     An explicit numeric \code{theta} column sets ability (\code{Theta} is an alias when it is not a model facet; conflicting columns are rejected); otherwise known person
-    IDs use the primary fitted score. Unknown persons use the fitted population
-    mean if available, or zero. If a covariate table is supplied with some new
-    IDs absent, predictions for those IDs are \code{NA}. \code{NULL} uses
+    IDs use the primary fitted score. With no person column the default
+    ability is zero. New IDs use the fitted mean under an intercept-only
+    model or zero under a zero-mean model. Under a latent regression, missing
+    covariates, unsupported levels and nonfinite values withhold predictions
+    and SEs for the affected IDs. The warning \code{mfrm_missing_covariates}
+    carries \code{ids}, \code{rows} and \code{reasons}. Supply the predictors
+    in \code{person_data}. \code{NULL} for \code{newdata} uses
     retained rating rows.}
   \item{type}{For DFF printing, \code{"contrast"} shows the usual test results.
     Use \code{"support"} for group counts and score frequencies
@@ -123,23 +137,53 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
     the identified free coordinates.}
   \item{person_data,facet_data}{Optional covariate tables for unseen persons or
     explanatory facet levels, using the fitted model's column definitions.}
+  \item{population_reference}{Optional one-row data frame giving the complete
+    predictor profile for new IDs absent from \code{person_data}. For example,
+    \code{data.frame(Group = "A")} uses group A's estimated mean and includes
+    uncertainty in that mean for \code{se.fit}. An invalid row already supplied
+    for an ID remains withheld. Use with a population regression and person
+    IDs, without explicit abilities.}
+  \item{theta}{Named ability input for new \code{"response"}, \code{"link"} or
+    \code{"probs"} predictions. Supply one numeric value or one per row.
+    This overrides any ability column in \code{newdata}. Names, if present,
+    must match the person IDs in row order. Use \code{unname(theta)} for
+    intentional positional input.}
   \item{se.fit}{For \code{"response"} or \code{"link"}, return a list with
     \code{fit} and conditional structural delta-method \code{se.fit}.}
   \item{component}{Parameter block. \code{vcov(..., component = "design")}
     returns the full free-coordinate covariance, including estimated population
-    coordinates. For G-Study intervals, \code{"coefficients"} selects G/Phi.}
+    coordinates. For MML, \code{"population"} in \code{vcov()} keeps the
+    free coordinates including log SD, when estimated. Use
+    \code{"reported_population"} for covariance on the same scale as
+    \code{coef(fit, "population")}. For G-Study intervals,
+    \code{"coefficients"} selects G/Phi.}
   \item{se_type}{\code{"model"} uses inverse information; \code{"sandwich"}
-    uses person-clustered covariance for MML. Sandwich intervals require an MML structural or population parameter.
+    uses person-clustered covariance for MML. Sandwich covariance and intervals require an MML structural or population parameter.
     \code{"real"} intervals use fit-inflated SEs for facets and persons.
     \code{"profile"} profiles selected free structural coordinates.}
   \item{facet}{Optional facet name for covariance extraction.}
-  \item{parm}{Optional parameter names or indices selecting interval rows.
+  \item{parm}{Optional parameter names or positive integer row numbers
+    within the selected component. The output follows the requested order.
     Use row indices when a name matches multiple rows, as can happen when
     facet levels contain colons.}
   \item{level}{A finite scalar confidence level strictly in \eqn{(0,1)}. Conflicting component selectors and unused interval arguments are rejected.}
-  \item{...}{Additional fitted models for \code{anova()}; otherwise method-specific arguments.}
+  \item{...}{Additional fitted models for \code{anova()}; otherwise method-specific arguments.
+    See \code{\link{mfrmr_messages}} for unused arguments and \code{\link{mfrmr_migration}} for earlier behavior.}
 }
 \details{
+\strong{Refitting the same design.}
+\code{update(fit)} restarts estimation on the saved design from a current
+\code{\link{fit_mfrm}} call. It reuses retained rows, weights, anchors,
+step constraints and transformed covariates. Original calls and formulas
+are never evaluated to reconstruct the data. Input-screening warnings
+are not replayed. Automatic integration starts at the requested initial
+order. The result is a new fit with refreshed diagnostics and provenance.
+Use \code{update(wf$fit)} for the fit inside a workflow. Rebuild the
+workflow with the new fit to refresh reports. To change ratings, formulas,
+identification, scoring or estimation method, use \code{fit_mfrm()}.
+Older or batch fits without the saved design signature cannot be updated.
+Use \code{\link{mfrm_calibration_bundle}} for fixed calibration scoring.
+
 For two-facet steps, supply both facet columns in \code{newdata}.
 For an unobserved pair of known levels, additive response, probability
 and link predictions give a warning. Pair-specific predictions and
@@ -194,6 +238,17 @@ also withholds tests and limits. For previously saved fits, use
 \code{summary(fit)} to recheck the interaction table.
 
 The likelihood observation count for MML is the number of persons. \code{nobs(fit)} gives the number of retained rating rows. \code{BIC(fit)} and \code{BIC(logLik(fit))} use the same likelihood count. Multi-fit \code{AIC()} and \code{BIC()} apply the IC eligibility rules of \code{compare_mfrm()}. Comparable fits produce one row per input. An ineligible comparison raises an error with the reason. Nonfinite ordinary JML person scores at a rubric endpoint have no interval and are identified by the row-specific reason \code{extreme_person_score}.
+
+\strong{Population parameters.}
+Population extraction requires MML. On the reported scale, the SD is
+in logits. Its covariance with a regression coefficient is the corresponding
+log SD covariance multiplied by the estimated SD. Its variance uses the
+squared multiplier. Fixed quantities have missing covariance rows and
+columns. With a fully fixed distribution, \code{coef(fit, "population")}
+reports the zero mean and supplied SD. In a profile interval for
+\code{component = "free"}, unsupported population coordinates retain
+their positions with missing bounds and the named reason
+\code{population_profile_unavailable}.
 
 For an inference-ready RSM or PCM MML fit with a fixed person distribution,
 \code{confint(fit, component = "population")} returns a zero-row interval
@@ -273,6 +328,9 @@ G-Study covariance and interval assumptions are described in
 \code{\link{mfrm_g_study}}.
 }
 \value{
+\code{update()} returns a new \code{mfrm_fit} or an unevaluated call.
+\code{as.data.frame(fit, component = "slopes")} returns a zero-row
+table with slope columns when the model has no slope block.
 Standard S3 return values: numeric vectors or matrices for \code{predict}, \code{coef}, \code{vcov}, \code{confint}, \code{fitted}, and \code{residuals}; \code{logLik} / scalar criteria for \code{logLik}, \code{AIC}, \code{BIC}, and \code{nobs}; \code{mfrm_comparison} tables for \code{anova}; and structured summaries for \code{summary} and \code{print}.
 }
 \examples{
@@ -282,6 +340,10 @@ fit_pcm <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
                     model = "PCM", step_facet = "Criterion")
 
 coef(fit_rsm, type = "facets")
+again <- update(fit_rsm)
+stopifnot(identical(coef(again), coef(fit_rsm)))
+update(fit_rsm, control = list(maxit = 600L), evaluate = FALSE)
+sqrt(diag(vcov(fit_rsm, component = "reported_population")))
 confint(fit_rsm, component = "facets", se_type = "real")
 vcov(fit_rsm, facet = "Rater")
 predict(fit_rsm, newdata = data.frame(theta = 0, Rater = "R01", Criterion = "Content"))

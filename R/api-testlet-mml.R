@@ -1531,9 +1531,13 @@ fit_mfrm_testlet <- function(data,
 #' @inheritParams fit_mfrm_testlet
 #' @param score_matrix Integer matrix with `nrow(data)` rows and one column per
 #'   replicate dataset.
-#' @param FUN Optional function applied to each fit, including failures. Only
-#'   its return value is retained. Errors in the function stop the batch.
-#' @return A list of fits or function results, one per column of `score_matrix`.
+#' @param FUN Optional function applied to each fit, including failures.
+#' @param return_fits Keep fits by default. Choose `FALSE` without `FUN`
+#'   for a compact summary by replicate.
+#' @param replicate_id Unique replicate IDs in column order.
+#' @param on_error Choose `"record"` to retain all-invalid batches or callback
+#'   errors with one status entry per replicate.
+#' @return A list of fits or function results, or a compact data frame.
 #' @export
 mfrm_testlet_batch_fit <- function(data,
                                    score_matrix,
@@ -1558,11 +1562,12 @@ mfrm_testlet_batch_fit <- function(data,
                                    on_unmatched_anchor = c("error", "warn"),
                                    repeated_ratings = c("review", "independent"),
                                    include_fair = TRUE,
-                                   FUN = NULL) {
+                                   FUN = NULL, return_fits = TRUE,
+                                   replicate_id = NULL, on_error = c("stop", "record")) {
   .testlet_validate_controls(testlet, fixed_population_mean, fixed_person_variance,
                              fixed_testlet_variance, quad_points, inner_quad_points,
                              leaf_quad_points, verify_quadrature, maxit, reltol, include_fair)
-  if (!is.null(FUN) && !is.function(FUN)) stop("`FUN` must be a function or NULL.", call. = FALSE)
+  record <- match.arg(on_error) == "record"
   on_unmatched_anchor <- match.arg(on_unmatched_anchor)
   repeated_ratings <- match.arg(repeated_ratings)
   if (!is.matrix(score_matrix) || is.object(score_matrix) || !is.numeric(score_matrix) ||
@@ -1570,9 +1575,25 @@ mfrm_testlet_batch_fit <- function(data,
     stop("`score_matrix` must be an integer/numeric matrix with `nrow(data)` rows and >= 1 column.",
          call. = FALSE)
   }
+  n_rep <- ncol(score_matrix)
+  .mfrm_batch_design(data, score_matrix, rating_min, rating_max)
+  if (length(setdiff(c(person, facets, testlet), names(data))))
+    stop("Missing testlet design column(s): ", paste(setdiff(c(person, facets, testlet), names(data)), collapse = ", "), call. = FALSE)
+  keys <- .mfrm_batch_keys(n_rep, colnames(score_matrix), replicate_id, FUN, return_fits)
+  valid <- vapply(seq_len(n_rep), function(i) {
+    y <- score_matrix[, i]
+    .testlet_valid_scores(y) && (is.null(rating_min) || all(round(y) >= rating_min)) &&
+      (is.null(rating_max) || all(round(y) <= rating_max))
+  }, logical(1))
+  if (!any(valid) && !record)
+    stop("No replicate has complete integer-valued scores inside the rubric. Use `on_error = 'record'` to retain failures.", call. = FALSE)
   d0 <- as.data.frame(data, stringsAsFactors = FALSE)
-  d0[[score]] <- score_matrix[, 1L]
-  prep_base <- .testlet_prepare_data(
+  if (any(valid)) {
+    d0[[score]] <- score_matrix[, which(valid)[1L]]
+    if (is.null(rating_min)) rating_min <- min(round(score_matrix[, valid, drop = FALSE]))
+    if (is.null(rating_max)) rating_max <- max(round(score_matrix[, valid, drop = FALSE]))
+  }
+  prep_base <- if (any(valid)) .testlet_prepare_data(
     data = d0, person = person, testlet = testlet, facets = facets,
     score = score, model = model, step_facet = step_facet,
     rating_min = rating_min, rating_max = rating_max,
@@ -1581,26 +1602,23 @@ mfrm_testlet_batch_fit <- function(data,
     repeated_ratings = repeated_ratings
   )
 
-  n_rep <- ncol(score_matrix)
   fits <- vector("list", n_rep)
   warm_par <- NULL
   rule <- .testlet_rules()
-  if (is.null(FUN)) FUN <- identity
+  reduce <- function(f, i) .mfrm_batch_reduce(f, i, keys$id[i], FUN, return_fits, record)
 
   for (b in seq_len(n_rep)) {
     t0 <- proc.time()[[3L]]
-    yb <- score_matrix[prep_base$kept_rows, b]
-    if (!.testlet_valid_scores(yb) ||
-        any(round(yb) < prep_base$rating_min | round(yb) > prep_base$rating_max)) {
+    if (!valid[b]) {
       fit <- structure(
         list(converged = FALSE, error = "Invalid or out-of-range replicate score.",
              readiness = list(ready = FALSE, status = "review_required", reason_codes = "invalid_replicate_score")),
         class = "mfrm_testlet"
       )
-      fits[b] <- list(FUN(fit))
+      fits[[b]] <- reduce(fit, b)
       next
     }
-    yb <- as.integer(round(yb))
+    yb <- as.integer(round(score_matrix[prep_base$kept_rows, b]))
     prep_b <- prep_base
     prep_b$y0 <- yb - prep_base$rating_min
     prep_b$retained_data[[score]] <- yb
@@ -1640,9 +1658,9 @@ mfrm_testlet_batch_fit <- function(data,
       fit <- .testlet_format_output(prep_b, sol_b, elapsed_sec = proc.time()[[3L]] - t0,
                                     include_fair = include_fair)
     }
-    fits[b] <- list(FUN(fit))
+    fits[[b]] <- reduce(fit, b)
   }
-  fits
+  .mfrm_batch_collect(fits, keys$id, return_fits)
 }
 
 .mfrm_testlet_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_character_,
@@ -1910,6 +1928,7 @@ summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "san
                                  response_id = NULL, conf.level = level, tolerance = NULL) {
   object <- .testlet_review_saved(object)
   rlang::check_dots_empty()
+  if (missing(contrast_facet)) .mfrm_contrast_target(object, facet_contrasts, "contrast_facet")
   .mfrm_validate_interval_level(conf.level)
   if (!missing(level) && !missing(conf.level) && !isTRUE(level == conf.level))
     stop("Choose the same value for level and conf.level.", call. = FALSE)
@@ -1982,10 +2001,17 @@ print.summary.mfrm_testlet <- function(x, digits = 3L, ...) {
   invisible(x)
 }
 
+.testlet_require_fit <- function(x) {
+  if (!is.null(x$error))
+    stop(errorCondition(paste0("No testlet estimates for this replicate. ", x$error,
+      " Inspect summary() for the reason."), class = "mfrm_failed_replicate"))
+}
+
 #' @export
 coef.mfrm_testlet <- function(object, type = c("all", "facets", "steps", "variance", "person"), ...) {
   object <- .testlet_review_saved(object)
   rlang::check_dots_empty()
+  .testlet_require_fit(object)
   type <- match.arg(type)
   f_vec <- if (nrow(object$facets)) {
     stats::setNames(object$facets$Estimate, paste0(object$facets$Facet, ":", object$facets$Level))
@@ -2079,6 +2105,7 @@ confint.mfrm_testlet <- function(object, parm = c("facets", "variance", "steps")
 
 #' @export
 logLik.mfrm_testlet <- function(object, ...) {
+  .testlet_require_fit(object)
   val <- object$loglik
   attr(val, "df") <- object$n_free_par
   attr(val, "nobs") <- object$n_person
@@ -2088,22 +2115,27 @@ logLik.mfrm_testlet <- function(object, ...) {
 
 #' @export
 AIC.mfrm_testlet <- function(object, ..., k = 2) {
-  -2 * object$loglik + k * object$n_free_par
+  if (!is.numeric(k) || length(k) != 1L || !is.finite(k))
+    stop("k must be a finite numeric penalty.", call. = FALSE)
+  .mfrm_information_criteria(c(list(object), list(...)), match.call(expand.dots = FALSE), "AIC", k)
 }
 
 #' @export
 BIC.mfrm_testlet <- function(object, ...) {
-  -2 * object$loglik + log(object$n_person) * object$n_free_par
+  .mfrm_information_criteria(c(list(object), list(...)), match.call(expand.dots = FALSE), "BIC")
 }
 
 #' @export
 nobs.mfrm_testlet <- function(object, ...) {
+  .testlet_require_fit(object)
   object$n_obs
 }
 
 #' @export
 as.data.frame.mfrm_testlet <- function(x, row.names = NULL, optional = FALSE,
                                        component = c("facets", "variance", "person", "steps"), ...) {
+  if (...length()) .mfrm_unused_arguments("as.data.frame()", ...names(), "Use `component` to select a table.")
+  .testlet_require_fit(x)
   x <- .testlet_review_saved(x)
   component <- match.arg(component)
   out <- switch(
@@ -2158,6 +2190,9 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
     stop("`anova.mfrm_testlet()` compares `mfrm_testlet` calibrations (and marginal `mfrm_fit` MML calibrations on the same ratings).",
          call. = FALSE)
   }
+  if (!is.logical(nested) || length(nested) != 1L || is.na(nested))
+    stop("`nested` must be TRUE or FALSE.", call. = FALSE)
+  for (f in fits) if (inherits(f, "mfrm_testlet")) .testlet_require_fit(f)
   ids <- unique(unlist(lapply(fits, function(f)
     if (inherits(f, "mfrm_testlet")) c(f$prep$facets, f$testlet) else f$encoding$base_facets)))
   ref <- .testlet_comparison_rows(fits[[1L]], ids)
@@ -2221,6 +2256,7 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
   data.frame(
     Call = labels,
     Specification = desc_v,
+    InferenceReady = rdy_v,
     FreeParams = df_v,
     LogLik = ll_v,
     AIC = aic_v,
@@ -2387,6 +2423,9 @@ predict.mfrm_testlet <- function(object,
                                  reference_plan = NULL,
                                  ci_level = 0.95,
                                  ...) {
+  if (...length()) .mfrm_unused_arguments("predict()", ...names(),
+    "Use `newdata` for new observations and `reference_plan` for fair scores.")
+  .testlet_require_fit(object)
   type <- match.arg(type)
   .mfrm_validate_interval_level(ci_level)
   object <- .testlet_review_saved(object)

@@ -193,6 +193,8 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
     for (nm in setdiff(formal_supplied, "data")) {
         resolved[nm] <- list(get(nm, envir = environment(), inherits = FALSE))
     }
+    # Resolve accepted abbreviations before choosing method-specific defaults.
+    resolved$method <- match.arg(resolved$method[1L], c("MML", "JML", "JMLE", "JML_jeffreys", "CML"))
     if (!"mml_integration" %in% c(names(ctrl_list), names(dots)) &&
         !identical(resolved$method, "MML")) resolved$mml_integration <- "fixed"
     resolved$data <- data
@@ -219,6 +221,7 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
         fit$formula <- stats::as.formula(call("~", formula[[2L]]), env = baseenv())
     }
     fit$provenance <- .mfrm_calibration_provenance(fit, resolved)
+    fit$refit_signature <- .mfrm_refit_signature(fit)
     fit
 }
 
@@ -295,6 +298,7 @@ prepare_mfrm_population_scaffold <- function(data, person, population_formula = 
     person_tbl <- person_tbl[keep_idx, , drop = FALSE]
     rownames(person_tbl) <- NULL
     person_tbl_replay <- person_tbl
+    .mfrm_require_covariates(population_terms %||% population_formula, person_tbl, "`person_data`")
     model_frame_args <- list(formula = population_terms %||% population_formula, data = person_tbl, na.action = stats::na.pass)
     if (!is.null(population_xlevels)) {
         model_frame_args$xlev <- population_xlevels
@@ -710,7 +714,7 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
     if (isTRUE(include_agreement) && length(prep$facet_names) > 0) {
         known_facets <- c("Person", prep$facet_names)
         if (is.null(rater_facet) || !nzchar(as.character(rater_facet[1]))) {
-            rater_facet <- infer_default_rater_facet(prep$facet_names, fallback_first = FALSE)
+            rater_facet <- infer_default_rater_facet(prep$facet_names)
         }
         else {
             rater_facet <- as.character(rater_facet[1])
@@ -780,7 +784,7 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
     missing_by_level <- .mfrm_missing_by_level(df, prep$omitted_data, report_facets,
         expected_design_normalized, structural_missingness)
     missing_by_other_score <- .mfrm_missing_by_other_score(df, prep$omitted_data, prep$facet_names,
-        rater_facet %||% infer_default_rater_facet(prep$facet_names, fallback_first = FALSE),
+        rater_facet %||% infer_default_rater_facet(prep$facet_names),
         expected_design_normalized)
     out <- list(overview = overview, comparison_review = mfrmr_build_comparison_review(prep, comparisons),
         missing_by_level = missing_by_level, missing_by_other_score = missing_by_other_score,
@@ -1180,9 +1184,13 @@ compare_mfrm <- function(..., labels = NULL, warn_constraints = TRUE, nested = F
     }
     fits <- list(...)
     contrast_options <- !missing(contrast_facet) || !missing(tolerance) || !missing(se_type) || !missing(conf.level)
-    if (any(vapply(fits, inherits, logical(1), what = "mfrm_testlet"))) {
+    local <- vapply(fits, inherits, logical(1), what = "mfrm_testlet")
+    if (any(local)) {
         if (is.null(facet_contrasts) && contrast_options)
             stop("Supply `facet_contrasts` when setting contrast options.", call. = FALSE)
+        if (missing(contrast_facet))
+            .mfrm_contrast_target(fits[[which(local)[1L]]],
+                                  facet_contrasts, "contrast_facet")
         return(.mfrm_compare_testlet_pair(unname(fits), labels, warn_constraints, nested,
             mfrm_validate_cut_scores(cut_scores), facet_contrasts, contrast_facet,
             tolerance, match.arg(se_type), conf.level))

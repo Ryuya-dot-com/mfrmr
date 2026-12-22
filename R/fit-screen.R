@@ -1,3 +1,23 @@
+.mfrm_residual_flags <- function(z) {
+  flag <- abs(z) >= 2
+  flag[!is.finite(z)] <- NA
+  flag
+}
+
+.mfrm_count_flags <- function(flag) {
+  if (all(is.na(flag))) NA_integer_ else sum(flag, na.rm = TRUE)
+}
+
+.mfrm_residual_note <- function(flag) {
+  .mfrm_residual_summary(.mfrm_count_flags(flag), sum(!is.na(flag)), sum(is.na(flag)))
+}
+
+.mfrm_residual_summary <- function(unexpected, available, unavailable) {
+  if (!available) return(sprintf("No evaluable standardized residuals (%d unavailable).", unavailable))
+  sprintf("%d of %d evaluable ratings had an absolute standardized residual of at least 2 (%d unavailable).",
+          unexpected, available, unavailable)
+}
+
 .mfrm_validate_zstd_limit <- function(zstd_limit, joint = FALSE) {
   if (!is.numeric(zstd_limit) || is.object(zstd_limit) || !is.null(dim(zstd_limit)) ||
       length(zstd_limit) != 1L || !is.finite(zstd_limit) || zstd_limit < 0 || (!joint && zstd_limit == 0)) {
@@ -5,6 +25,22 @@
          " number.", call. = FALSE)
   }
   as.double(zstd_limit)
+}
+
+# Keep conventional padding when it reproduces the input, otherwise
+# print enough significant digits to recover the exact screening limit.
+.mfrm_screen_number <- function(x, places = 2L) {
+  label <- sprintf("%.*f", places, x)
+  label[is.na(x)] <- NA_character_
+  more <- is.finite(x) & as.numeric(label) != x
+  label[more] <- sprintf("%.15g", x[more])
+  more <- is.finite(x) & as.numeric(label) != x
+  label[more] <- sprintf("%.17g", x[more])
+  label
+}
+
+.mfrm_screen_band <- function(bounds) {
+  paste0("[", paste(.mfrm_screen_number(bounds), collapse = ", "), "]")
 }
 
 .mfrm_fit_status <- function(x, bounds, ready) {
@@ -92,16 +128,15 @@
     }
     tab
   }))
-  count <- function(x) if (all(is.na(x))) NA_integer_ else sum(x, na.rm = TRUE)
   groups <- dplyr::group_by(checks, .data$Facet, .data$Statistic)
   totals <- dplyr::summarise(groups, Total = dplyr::n(),
     Available = sum(!is.na(.data$Flagged)), Withheld = sum(is.na(.data$Flagged)),
-    Flags = count(.data$Flagged), RoundedFlags = count(.data$RoundedFlagged),
-    ChangedByRounding = count(.data$RoundingChanged), .groups = "drop")
+    Flags = .mfrm_count_flags(.data$Flagged), RoundedFlags = .mfrm_count_flags(.data$RoundedFlagged),
+    ChangedByRounding = .mfrm_count_flags(.data$RoundingChanged), .groups = "drop")
   if (!is.null(reference)) {
     matches <- dplyr::summarise(groups, Compared = sum(!is.na(.data$Agree)),
-      Disagreements = count(!.data$Agree),
-      RoundedDisagreements = count(!.data$AgreeRounded), .groups = "drop")
+      Disagreements = .mfrm_count_flags(!.data$Agree),
+      RoundedDisagreements = .mfrm_count_flags(!.data$AgreeRounded), .groups = "drop")
     totals <- dplyr::left_join(totals, matches, by = c("Facet", "Statistic"))
   }
   settings <- data.frame(Model = fit$model, Method = fit$method, Basis = basis,

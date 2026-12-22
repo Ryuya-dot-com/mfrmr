@@ -185,7 +185,14 @@ Fixed persons have \code{ScoreMethod = "fixed_anchor"} and missing individual
 standard errors and interval limits. The remaining estimates and intervals
 condition on the supplied values. Prior calibration uncertainty is excluded.
 
-For ordinary JML with \code{xtreme = 0}, unanchored extreme persons are excluded from calibration. Positive \code{xtreme} in unpenalized RSM/PCM adjusts their subsequent person scores. The GPCM and penalized JML solver includes adjusted extreme persons in joint calibration when \code{xtreme > 0}. Comparisons across these settings require a common extreme-score policy.
+The direct fit defaults to \code{control = list(xtreme = 0)}. Supply one
+finite nonnegative number. Ordinary unpenalized RSM/PCM JML omits
+unanchored extreme persons from calibration. A positive adjustment moves
+their subsequent scoring target inward from the observed endpoint. The
+target must lie strictly inside each person's weighted score range.
+The GPCM and penalized JML solver includes adjusted extreme persons in
+joint calibration when \code{xtreme > 0}. Comparisons across these
+settings require a common extreme-score policy. See \code{\link{mfrmr_migration}}.
 Under the default one-slope-family GMFRM MML identification, an anchored facet leaves the cohort mean estimable when all other facet origins are set. With full-predictor slopes, moving a severity origin and the cohort mean by the same amount preserves response probabilities. For ability-only slopes the ability coefficient depends on the rating context, so an additive shift in severity need not have that interpretation.
 With partial anchors and a population design that restricts the common mean, the fit reports that the remaining estimates condition on that restriction. An explicit zero cohort mean is a substantive assumption.
 In GMFRM and Laplace-penalized JML the mean of the active person estimates is free when the facet origins are set. Choosing a freely translatable noncentered facet instead sets the active person mean to zero. The parameter count and joint covariance use this constraint.
@@ -259,7 +266,10 @@ Non-unit observation weights leave point estimates available but withhold
 inferential reporting because the supported weight interpretation has not
 been validated. CML requires unit weights on retained ratings and rejects
 Laplace facet regularization. Its finite-MLE check uses score patterns at
-the observed person totals. A detected likelihood boundary withholds
+the observed person totals. A numerical failure in the direction search
+can trigger a retry without scaling. A verified candidate is recorded in
+\code{boundary_audit$unscaled_retry}. A retry alone cannot establish a
+finite solution. A detected boundary or an unresolved check withholds
 inferential results. The fitted optimizer values remain available for review.
 
 \code{method = "JML_jeffreys"} requires invertible joint information to
@@ -379,14 +389,13 @@ so terminal title-underline escapes do not strip underscores from argument names
 Person and facet point-estimate fit statistics (\code{InfitMnSq}, \code{InfitZSTD},
 \code{OutfitMnSq}, \code{OutfitZSTD}), expected averages, \code{FairM}/\code{FairZ},
 \code{RealSE} (\code{ModelSE * sqrt(max(1, InfitMnSq))}), and local-bias
-diagnostics use the primary person score (\code{EAP} or \code{WLE} for MML, matching
-\code{TAM::msq.itemfitWLE} when \code{person_score = "WLE"}, and \code{JML} for FACETS
-compatibility). In addition, \code{method = "MML"} populates deterministic
+diagnostics use the primary person score (\code{EAP} or \code{WLE} for MML). In addition, \code{method = "MML"} populates deterministic
 posterior-integrated fit columns (\code{PostInfitMnSq}, \code{PostInfitZSTD},
 \code{PostOutfitMnSq}, \code{PostOutfitZSTD}) integrating squared residuals and
 conditional moments over each person's quadrature posterior \eqn{P(\theta \mid \mathbf{y}_p)},
-matching \code{TAM::msq.itemfit} without sparse point-substitution downward shift
-(for non-MML estimators these four columns are \code{NA}). Selecting MML
+with \code{NA} for these four columns under non-MML estimators. Differences
+from plug-in values need not have the same direction for all elements.
+See \code{\link{diagnose_mfrm}} for comparisons with TAM. Selecting MML
 \code{person_score = "WLE"} changes plug-in quantities as well as \code{person$Estimate};
 the EAP and posterior SD remain available in separate columns.
 

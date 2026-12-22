@@ -26,6 +26,11 @@ the facets carrying discrimination for a GMFRM.
 Returns a one-row \code{tibble} summarizing graph connectivity, model convergence and inference readiness,
 information criteria, latent EAP reliability, observed-score \code{G} and \code{Phi},
 and flagged rater counts.
+For a diagnosed workflow, \code{evaluated_raters} and \code{unavailable_raters}
+partition the panel. \code{evaluated_ratings} and \code{unavailable_ratings}
+partition retained rows by whether a standardized residual is finite.
+\code{flagged_raters} and \code{unexpected_ratings} are missing when their
+respective denominators are zero. All six counts are missing before diagnosis.
 }
 \examples{
 # Saved JML calibration of example_core; see fit_mfrm() for estimation.

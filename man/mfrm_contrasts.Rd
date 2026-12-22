@@ -53,7 +53,9 @@ any arbitrary JML coordinates in a separate diagnostic table.}
 \item{contrasts}{A uniquely named list of finite numeric weights named by
 levels of one facet. Each vector sums to zero.}
 
-\item{facet}{Name of the fitted facet.}
+\item{facet}{Name of the fitted facet. Specify this explicitly if the levels
+with nonzero weights occur together in multiple facets. The condition
+\code{mfrm_ambiguous_contrast} lists the candidates.}
 
 \item{tolerance}{Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.}
 \item{study_id}{Optional study identifier, repeated in the estimates table.}

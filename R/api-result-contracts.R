@@ -668,15 +668,21 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
 }
 
 .mfrm_finish_batch <- function(fits, integration, return_fits, started,
-                               facet_shrinkage, facet_prior_sd, threads = 1L) {
-  if (identical(integration, "auto")) fits <- .mfrm_refine_quadrature_batch(fits, threads = threads)
+                               facet_shrinkage, facet_prior_sd, threads = 1L,
+                               ids = NULL, FUN = NULL, record = FALSE, invalid = NULL) {
+  if (length(fits) && identical(integration, "auto")) fits <- .mfrm_refine_quadrature_batch(fits, threads = threads)
   if (identical(facet_shrinkage, "empirical_bayes"))
     fits <- lapply(fits, .mfrm_activate_eb_facets, facet_prior_sd = facet_prior_sd)
+  if (length(invalid)) {
+    good <- which(vapply(invalid, is.null, logical(1)))
+    invalid[good] <- fits
+    fits <- invalid
+  }
   # Different retained levels can make the same anchors partial in only some replicates.
   assumptions <- lapply(fits, function(fit) fit$population$fixed_assumption)
   distinct <- unique(assumptions)
   for (assumption in distinct) .mfrm_warn_fixed_population(assumption)
-  states <- unique(unlist(lapply(fits, function(f) .mfrm_joint_wald(f, f$readiness))))
+  states <- unique(unlist(lapply(fits, function(f) if (!is.null(f$encoding)) .mfrm_joint_wald(f, f$readiness))))
   for (state in setdiff(states, "regular")) .mfrm_warn_joint(state)
   err_idx <- which(vapply(fits, function(x) !is.null(x$error) && nzchar(x$error), logical(1)))
   err_df <- if (length(err_idx)) {
@@ -691,26 +697,19 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
                     nrow(err_df), length(fits), paste(err_df$Replicate, collapse = ", "),
                     err_df$Error[1L]), call. = FALSE)
   }
-  if (isTRUE(return_fits)) {
-    attr(fits, "elapsed_sec") <- proc.time()[[3L]] - started
-    if (!is.null(err_df)) attr(fits, "errors") <- err_df
-    return(fits)
+  parts <- lapply(seq_along(fits), function(i)
+    .mfrm_batch_reduce(fits[[i]], i, ids[i], FUN, return_fits, record))
+  out <- .mfrm_batch_collect(parts, ids, return_fits)
+  if (!is.null(err_df)) {
+    err_df$ReplicateID <- (ids %||% as.character(seq_along(fits)))[err_df$Replicate]
+    attr(out, "errors") <- err_df
   }
-  out <- data.frame(Replicate = seq_along(fits),
-    RetainedRows = vapply(fits, function(x) x$encoding$n_obs, integer(1)),
-    OmittedRows = vapply(fits, function(x) length(x$encoding$omitted_rows), integer(1)),
-    RepeatedRows = vapply(fits, function(x) length(x$encoding$duplicate_rows), integer(1)),
-    Converged = vapply(fits, function(x) isTRUE(x$converged), logical(1)),
-    Iterations = vapply(fits, function(x) as.integer(x$iterations), integer(1)),
-    LogLik = vapply(fits, function(x) as.numeric(x$loglik), numeric(1)),
-    MaxAbsGrad = vapply(fits, function(x) as.numeric(x$max_abs_grad), numeric(1)),
-    InferenceReady = vapply(fits, function(x) isTRUE(x$readiness$ready), logical(1)),
-    QuadratureStatus = vapply(fits, function(x) if (is.null(x$quadrature_check))
-      "not_checked" else x$quadrature_check$status, character(1)),
-    Error = vapply(fits, function(x) x$error %||% NA_character_, character(1)),
-    stringsAsFactors = FALSE)
-  attr(out, "row_events") <- lapply(fits, function(x) x$encoding$row_events)
-  if (!is.null(err_df)) attr(out, "errors") <- err_df
+  if (return_fits) {
+    attr(out, "elapsed_sec") <- proc.time()[[3L]] - started
+    return(out)
+  }
+  attr(out, "row_events") <- stats::setNames(lapply(fits, function(x) x$encoding$row_events), out$ReplicateID)
+  names(assumptions) <- out$ReplicateID
   if (length(distinct) == 1L) attr(out, "fixed_population") <- distinct[[1L]]
   if (length(distinct) > 1L) attr(out, "population_assumptions_by_replicate") <- assumptions
   out

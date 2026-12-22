@@ -1,3 +1,59 @@
+test_that("typos cannot change the prediction rows, target table or interval basis", {
+  f <- make_core_mml()
+  wf <- make_core_workflow()
+  d <- load_mfrmr_data("example_core")[1:3, ]
+  for (obj in list(f, wf)) {
+    expect_error(predict(obj, new_data = d), "new_data.*newdata", class = "mfrm_unused_argument")
+    expect_error(predict(obj, se_fit = TRUE), "se_fit.*se.fit")
+    expect_error(tidy(obj, se_typ = "model"), "se_typ.*se_type")
+    expect_length(predict(obj, newdata = d), 3L)
+    expect_equal(predict(obj, d, theta = 0), predict(obj, transform(d, theta = 0)))
+  }
+  expect_error(predict(f, theta = 0), "newdata")
+  expect_error(predict(f, type = "probs", se.fit = TRUE), "response")
+  expect_error(as.data.frame(f, type = "person"), "type.*component")
+  expect_error(as.data.frame(f, "person"), "row.names.*component")
+  ids <- f$person$Person
+  expect_identical(rownames(as.data.frame(f, row.names = ids, component = "person")), ids)
+})
+
+test_that("workflows and plots agree on the scorer and require an unambiguous role", {
+  d <- load_mfrmr_data("example_core")
+  names(d)[names(d) == "Rater"] <- "Reviewer"
+  cols <- c("Criterion", "Reviewer")
+  wf <- step_mfrm_measure(mfrm_workflow(d, "Person", cols, "Score"), method = "JML")
+  expect_identical(wf$spec$rater_facet, "Reviewer")
+  expect_identical(unique(plot(wf$fit, type = "raters")$data$Facet), "Reviewer")
+  expect_error(plot(wf, type = "raters", facet = "Criterion"), "rater_facet")
+  expect_error(mfrm_workflow(d, "Person", c("Reviewer", "Judge"), "Score"),
+               "Several.*rater_facet", class = "mfrm_ambiguous_rater")
+  names(d)[match(cols, names(d))] <- c("Rubric", "Staff")
+  cols <- c("Rubric", "Staff")
+  expect_error(mfrm_analysis(d, "Person", cols, "Score"), "rater_facet.*Rubric.*Staff",
+               class = "mfrm_ambiguous_rater")
+  f <- fit_mfrm(d, "Person", cols, "Score", method = "JML")
+  expect_error(plot(f, type = "raters"), "facet.*Staff", class = "mfrm_ambiguous_rater")
+  explicit <- mfrm_workflow(d, "Person", cols, "Score", rater_facet = "Staff", fit = f)
+  expect_identical(unique(plot(explicit, type = "raters", draw = FALSE)$data$Facet), "Staff")
+})
+
+test_that("the estimator determines integration and supported covariance consistently", {
+  d <- load_mfrmr_data("example_core")
+  estimate <- function(method, ...) fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+                                             method = method, ...)
+  ref <- make_core_mml()
+  short <- estimate("M")
+  expect_identical(short$quadrature_check$selected_order, ref$quadrature_check$selected_order)
+  expect_equal(coef(short), coef(ref))
+  expect_null(estimate("M", control = list(mml_integration = "fixed"))$quadrature_check)
+  for (method in c("JML", "CML")) {
+    f <- estimate(method)
+    expect_error(vcov(f, se_type = "sandwich"), paste0("MML.*", method), class = "mfrm_unsupported_se")
+    expect_error(vcov(f, facet = "Rater", se_type = "sandwich"), class = "mfrm_unsupported_se")
+    expect_equal(vcov(f), vcov(f, se_type = "model"))
+  }
+})
+
 test_that("Fair Average prints the selected reference plan and native intervals", {
   d <- load_mfrmr_data("example_core")
   fits <- list(read_example_bundle("operational-mml")$fit,

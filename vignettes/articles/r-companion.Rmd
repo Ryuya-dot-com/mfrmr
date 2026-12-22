@@ -114,8 +114,11 @@ You can also fit a calibration directly with `fit_mfrm()` (for example with cust
 | Parameter & diagnostic tibbles | `tidy(wf, component = ...)` | Components: `"raters"`, `"facets"`, `"persons"`, `"steps"`, `"slopes"`, `"population"`, `"g_study"`, `"d_study"`, `"dff"`, `"drift"` |
 | Observation-level residuals | `augment(wf)` | Appends `.row_id`, `Expected`, `StdResidual`, `ObsProb`, `UnexpectedFlag` |
 | Named parameter tables / vectors | `coef(fit, type = ...)` | `type = "facets"`, `"steps"`, `"person"`, `"free"`, etc. |
-| Covariance & Wald intervals | `vcov(fit, ...)`, `confint(fit, ...)` | Choose `se_type = "model"`, `"real"`, or `"sandwich"` (MML structural) |
-| Expected scores & probabilities | `predict(fit, newdata, type = ...)` | `type = "response"`, `"probs"`, `"link"`, `"fair"`, `"wle"`, `"eap"`; `se.fit = TRUE` supported |
+| Free-coordinate covariance | `vcov(fit)` | Match to `coef(fit, type = "free")`. Use `se_type = "model"` or, for MML, `"sandwich"` |
+| MML mean and SD covariance | `vcov(fit, component = "reported_population")` | Match to `coef(fit, "population")`. The older `"population"` covariance uses log SD |
+| Refit the saved design | `update(fit, control = list(maxit = 600L))` | Reuses the retained ratings, weights and covariate matrices of a current direct fit. Use `fit_mfrm()` for a different model |
+| Wald intervals | `confint(fit, component = ...)` | Model by default. `"real"` applies to facets and persons, `"sandwich"` to MML structural or population parameters |
+| Expected scores & probabilities | `predict(fit, newdata, type = ...)` | `se.fit = TRUE` applies to `"response"` and `"link"`. Use `"probs"` for category probabilities |
 | Likelihood & model comparison | `logLik()`, `AIC()`, `BIC()`, `anova()` | `anova()` checks shared rows, weights, and nesting before returning LRT `p`-values |
 
 ### Choosing the uncertainty basis explicitly
@@ -144,11 +147,16 @@ cbind(
 
 ### Tracing unexpected ratings back to raw rows with `augment()`
 
+For a combined rater decision, use `tidy(wf_fixed_rubric, "raters")$screen_flagged`. An
+unresolved screen is `NA`. For rating-level review, divide `unexpected_ratings`
+by `evaluated_ratings` from `glance(wf_fixed_rubric)` only when the denominator is positive.
+Retain `unavailable_ratings` alongside that fraction.
+
 `augment(wf)` preserves the original 1-based input index in `.row_id`, making it straightforward to pull the exact source rows for review:
 
 ```{r augment-trace}
 obs <- augment(wf_fixed_rubric)
-flagged_rows <- obs[obs$UnexpectedFlag, c(".row_id", "Person", "Rater", "Criterion", "Observed", "Expected", "StdResidual")]
+flagged_rows <- obs[which(obs$UnexpectedFlag), c(".row_id", "Person", "Rater", "Criterion", "Observed", "Expected", "StdResidual")]
 flagged_rows <- flagged_rows[order(-abs(flagged_rows$StdResidual)), ]
 head(flagged_rows, 5)
 ```

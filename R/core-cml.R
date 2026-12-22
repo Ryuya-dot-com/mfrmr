@@ -175,6 +175,23 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
          support_gap = gap, gain = gain)
 }
 
+# A failed LP may still yield a useful direction without scaling. A retry
+# can supply a cut or a verified boundary witness, never a zero-gain decision.
+.mfrm_cml_direction_lp <- function(obj, lhs, n_people, solver = lpSolve::lp) {
+    signs <- rep("<=", nrow(lhs))
+    rhs <- c(rep(0, nrow(lhs) - 1L), 1)
+    fit <- solver("max", obj, lhs, signs, rhs)
+    if (fit$status != 5L) return(fit)
+    alt <- solver("max", obj, lhs, signs, rhs, scale = 0L)
+    x <- alt$solution
+    if (alt$status != 0L || !is.finite(alt$objval) || length(x) != length(obj) ||
+        any(!is.finite(x)) || min(x) < -1e-9 || any(lhs %*% x > rhs + 1e-9) ||
+        alt$objval / n_people <= 1e-9 || sum(obj * x) / n_people <= 1e-9 ||
+        abs(sum(obj * x) - alt$objval) > 1e-9 * max(1, abs(alt$objval))) return(fit)
+    alt$unscaled_retry <- TRUE
+    alt
+}
+
 # A conditional sufficient statistic lies on a likelihood boundary if a
 # direction maximizes the observed statistic with a strict gain over some
 # other rating pattern having the same person total.
@@ -401,23 +418,25 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
 
     obj <- c(direction_gain, -direction_gain)
     norm_row <- matrix(1, 1L, 2L * q)
+    retry <- list()
     for (it in seq_len(80L)) {
         lhs <- if (nrow(C_mat)) rbind(cbind(C_mat, -C_mat), norm_row) else norm_row
-        lp <- lpSolve::lp("max", obj, lhs, rep("<=", nrow(lhs)), c(rep(0, nrow(C_mat)), 1))
+        lp <- .mfrm_cml_direction_lp(obj, lhs, n_people)
+        if (isTRUE(lp$unscaled_retry)) retry$unscaled_retry <- TRUE
         if (lp$status != 0L || !is.finite(lp$objval)) {
-            return(list(detected = FALSE, status = "solver_unavailable", solver_status = lp$status))
+            return(c(list(detected = FALSE, status = "solver_unavailable", solver_status = lp$status), retry))
         }
         gain <- lp$objval / n_people
         if (gain <= 1e-9) {
-            return(list(detected = FALSE, status = "no_conditional_recession_detected"))
+            return(c(list(detected = FALSE, status = "no_conditional_recession_detected"), retry))
         }
         direction <- lp$solution[seq_len(q)] - lp$solution[q + seq_len(q)]
         ev <- eval_cuts(direction)
         if (ev$gap / n_people <= 1e-9) {
             gap <- verify_gap(direction)
             if (abs(gap / n_people) <= 1e-7 && sum(abs(direction)) <= 1 + 1e-7) {
-                return(list(detected = TRUE, status = "no_finite_conditional_mle",
-                            direction = direction, support_gap = gap, gain = gain))
+                return(c(list(detected = TRUE, status = "no_finite_conditional_mle",
+                              direction = direction, support_gap = gap, gain = gain), retry))
             }
         }
         if (!nrow(ev$cuts)) break
@@ -425,7 +444,7 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
         C_mat <- unique(rbind(C_mat, ev$cuts))
         if (nrow(C_mat) == prev_n) break
     }
-    .mfrm_cml_boundary_network_lp(q, n_people, observed, direction_gain, groups, verify_gap)
+    c(.mfrm_cml_boundary_network_lp(q, n_people, observed, direction_gain, groups, verify_gap), retry)
 }
 
 # Conditional moments at the fitted RSM predictors. The last column carries

@@ -27,6 +27,9 @@ Releases and pass the file path to `remotes::install_local()`. Check
 
 ## Quick start
 
+If you installed an earlier release, check `packageVersion("mfrmr")`.
+The message and migration guides described below are new in 0.4.6.
+
 The example contains ratings of 48 examinees by six raters on three
 criteria. Fit a rating scale model (RSM) by joint maximum likelihood (JML).
 
@@ -75,6 +78,21 @@ calibration conditional on person totals.
 - **Report results.** Extract tables with `tidy()`, `glance()`, and
   `augment()`. Use `render_mfrm_report()` for Markdown, HTML, or Word
   reports and `export_facets_tables()` for FACETS-style Excel tables.
+
+## In development for 0.4.6
+
+This checkout is unreleased. The examples below describe changes since
+[0.4.5](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.5).
+
+- **Check the population assumption.** Compare two MML calibrations of
+  the same ratings with `mfrm_contrasts(..., population_alternative = grouped)`.
+  Read the interval and status for each fit with `summary(x, type = "population")`.
+- **Separate unavailable results from negative screens.** Check
+  `tidy(wf, "raters")$screen_flagged` before counting flagged raters.
+  A missing value indicates an unresolved screen.
+- **Reproduce an analysis.** Review `?mfrmr_migration` before refitting.
+  Use `?mfrmr_messages` for the meaning of errors, warnings and withheld
+  results. Check for identifiers before sharing diagnostic reports.
 
 ## Highlights in 0.4.5
 

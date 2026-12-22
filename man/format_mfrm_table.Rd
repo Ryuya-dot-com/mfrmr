@@ -27,7 +27,10 @@ format_mfrm_table(
 \item{se_type}{Use model SE, fit-inflated real SE (facets/persons), or person-clustered sandwich SE (MML structural parameters).}
 \item{conf.level}{Interval level for fitted parameter tables and workflow components that provide intervals. Workflow parameter tables use the defaults of \code{tidy()} when the basis is omitted.}
 \item{nested}{Request a nested likelihood-ratio test in a comparison of multiple models.}
-\item{digits}{Number of decimal places for numeric columns (default \code{3L}).}
+\item{digits}{Number of decimal places for numeric columns (default \code{3L}).
+Numeric \code{pValue}, \code{pAdj} and \code{p.value} columns use at least
+three places, with values below 0.001 shown as less than .001.
+Use the underlying numerical results for decisions.}
 }
 \value{
 A Markdown string, \code{kableExtra} object, or \code{flextable} object.

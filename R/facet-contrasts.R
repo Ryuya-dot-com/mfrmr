@@ -1,3 +1,23 @@
+# Check at the public entry before its default becomes an explicit argument.
+.mfrm_contrast_target <- function(fit, contrasts, argument) {
+  if (!is.list(contrasts) || !length(contrasts)) return(invisible(NULL))
+  levels <- fit$facets
+  for (w in contrasts) {
+    if (!is.numeric(w) || any(!is.finite(w))) next
+    ids <- names(w)[w != 0]
+    if (!length(ids)) next
+    facets <- unique(as.character(levels$Facet))
+    candidates <- facets[vapply(facets, function(f)
+      all(ids %in% levels$Level[levels$Facet == f]), logical(1))]
+    if (length(candidates) > 1L)
+      stop(errorCondition(paste0("Contrast levels ", paste(ids, collapse = ", "),
+        " occur in several facets (", paste(candidates, collapse = ", "),
+        "). Specify `", argument, "` explicitly."),
+        class = "mfrm_ambiguous_contrast", argument = argument, facets = candidates))
+  }
+  invisible(NULL)
+}
+
 #' Signed contrasts of calibrated facet locations
 #'
 #' @param fit An mfrm_fit or mfrm_testlet calibration.
@@ -256,6 +276,7 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
                            population_alternative = NULL) {
   leave_one_out <- match.arg(leave_one_out)
   if (!inherits(fit, "mfrm_testlet")) .mfrm_validate_fit(fit)
+  if (missing(facet)) .mfrm_contrast_target(fit, contrasts, "facet")
   if (!is.null(population_alternative)) .mfrm_check_population_pair(fit, population_alternative)
   if (leave_one_out != "none" && (inherits(fit, "mfrm_testlet") ||
       !isTRUE(fit$model %in% c("RSM", "PCM")) ||

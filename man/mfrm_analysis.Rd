@@ -149,7 +149,8 @@ For a GMFRM with common steps on a common rubric, use \code{"Common"}.}
 
 \item{person_score}{\code{"auto"}, \code{"EAP"}, or \code{"WLE"}.}
 
-\item{rater_facet}{Optional character string naming the rater facet; inferred automatically if \code{NULL}.}
+\item{rater_facet}{Column identifying the scorer. With multiple facets,
+specify it if no name or several names suggest a rater.}
 
 \item{rating_min, rating_max}{Optional integer rubric bounds.}
 
@@ -206,17 +207,17 @@ facets. Each vector must name all its levels and sum to one.}
 
 \item{target_phi}{Target dependability index \eqn{\Phi}{Phi} (default \code{0.80}).}
 
-\item{mnsq_range}{Acceptable \verb{Infit MnSq} interval for rater screening (default \code{c(0.70, 1.30)}).}
+\item{mnsq_range}{Inclusive \verb{Infit MnSq} screening interval (default \code{c(0.70, 1.30)}).}
 
 \item{zstd_limit}{Absolute \code{ZSTD} screening threshold (default \code{2.0}).}
 
 \item{fit_method}{Fit-statistic basis used for rater screening: \code{"auto"} (default;
-uses posterior-integrated \code{PostInfitMnSq}/\code{PostInfitZSTD} matching \code{TAM::msq.itemfit}
+uses posterior-integrated \code{PostInfitMnSq}/\code{PostInfitZSTD}
 for \code{MML}, and point-estimate plug-in \code{InfitMnSq}/\code{InfitZSTD} for \code{JML}/\code{CML}),
 \code{"posterior"}, or \code{"plugin"}. \code{RealSE} always uses plug-in \code{InfitMnSq}.}
 
 \item{bias_df_method}{Degrees-of-freedom convention for 2-way pairwise bias
-screening: \code{"facets"} (FACETS 4.5.3 \code{RajuSA-Welch} / von Davier 2025) or \code{"classical"}.}
+screening: \code{"facets"} (FACETS 4.5.3 \code{RajuSA-Welch} df convention) or \code{"classical"}.}
 
 \item{dff_group}{Optional person-group column name in \code{data} for DFF screening.
 Inspect person overlap and score frequencies in \verb{summary(wf)$dff_support},

@@ -1,20 +1,80 @@
-.mfrm_docx_table <- function(doc, heading, table, digits) {
-  if (NROW(table) == 0L) return(doc)
-  doc <- officer::body_add_par(doc, heading, style = "heading 2")
-  table <- .tidymfrm_round_df(table, digits)
-  if (requireNamespace("flextable", quietly = TRUE)) {
-    ft <- flextable::autofit(flextable::theme_booktabs(flextable::flextable(table)))
-    if (identical(heading, "Reproducibility manifest")) {
-      page <- officer::docx_dim(doc)
-      available <- unname(page$page["width"] - sum(page$margins[c("left", "right")]))
-      ft <- flextable::width(ft, width = available * c(1/3, 2/3))
+# Each document numbers only the tables actually written. Repeat a stable
+# identifier when splitting wide tables, including when the first field repeats.
+.mfrm_docx_writer <- function(digits) {
+  number <- 0L
+  function(doc, heading, table) {
+    if (NROW(table) == 0L) return(doc)
+    number <<- number + 1L
+    table <- .tidymfrm_round_df(table, digits)
+    page <- officer::docx_dim(doc)
+    # Allow for rounding each column to integer twips in Word.
+    available <- unname(page$page["width"] - sum(page$margins[c("left", "right")])) - .01
+    capacity <- max(2L, floor(available / .85))
+    if (ncol(table) > capacity &&
+        (anyNA(table[[1L]]) || anyDuplicated(table[[1L]]) || !is.character(table[[1L]]))) {
+      key <- tail(make.unique(c(names(table), "Row")), 1L)
+      table <- cbind(stats::setNames(data.frame(seq_len(nrow(table))), key), table)
     }
-    return(flextable::body_add_flextable(doc, ft))
+    cols <- seq_len(ncol(table))[-1L]
+    blocks <- if (length(cols)) split(cols, ceiling(seq_along(cols) / (capacity - 1L))) else list(integer())
+    for (i in seq_along(blocks)) {
+      part <- table[c(1L, blocks[[i]])]
+      label <- paste("Table", number)
+      if (length(blocks) > 1L)
+        label <- sprintf("%s (part %d of %d)", label, i, length(blocks))
+      doc <- officer::body_add_fpar(doc, officer::fpar(
+        officer::ftext(label, officer::fp_text(bold = TRUE, font.size = 11)),
+        fp_p = officer::fp_par(keep_with_next = TRUE, padding.top = 8)))
+      doc <- officer::body_add_fpar(doc, officer::fpar(
+        officer::ftext(heading, officer::fp_text(italic = TRUE, font.size = 11)),
+        fp_p = officer::fp_par(keep_with_next = TRUE, padding.bottom = 4)))
+      if (requireNamespace("flextable", quietly = TRUE)) {
+        ft <- flextable::theme_booktabs(flextable::flextable(part))
+        headers <- names(part)
+        long <- nchar(headers) > 9L & !headers %in% c("CalibrationRow", "PostInfitMnSq", "PostInfitZSTD")
+        headers[long] <- gsub("([a-z])([A-Z])", "\\1 \\2", headers[long])
+        ft <- flextable::set_header_labels(ft, values = stats::setNames(headers, names(part)))
+        ft <- flextable::fontsize(ft, size = 10, part = "all")
+        ft <- flextable::keep_with_next(ft, part = "header")
+        widths <- flextable::dim_pretty(ft)$widths
+        if (identical(heading, "Reproducibility manifest")) {
+          widths <- available * c(1/3, 2/3)
+        } else if (sum(widths) > available) {
+          # Leave room for short numeric columns even next to long notes.
+          floor_width <- min(.7, available / length(widths))
+          widths <- floor_width + (available - floor_width * length(widths)) * widths / sum(widths)
+        }
+        doc <- flextable::body_add_flextable(doc, flextable::width(ft, width = widths))
+      } else {
+        doc <- officer::body_add_table(doc, value = part, style = NULL)
+      }
+    }
+    doc
   }
-  officer::body_add_table(doc, value = table, style = NULL)
 }
 
-.mfrm_rater_card <- function(wf, rater, criterion_facet, max_cases) {
+# Show the original values only when a rounded value could change the decision.
+.mfrm_infit_rounding_note <- function(raters, basis, bounds, limit, digits) {
+  prefix <- if (identical(basis, "posterior")) "Post" else ""
+  m <- raters[[paste0(prefix, "InfitMnSq")]]
+  z <- raters[[paste0(prefix, "InfitZSTD")]]
+  if (is.null(m) || is.null(z)) return(NULL)
+  side <- function(x) (x > bounds[2L]) - (x < bounds[1L])
+  changed <- is.finite(m) & (side(m) != side(round(m, digits)) |
+    (side(m) != 0 & is.finite(z) & ((abs(z) >= limit) != (abs(round(z, digits)) >= limit))))
+  if (!any(changed)) return(NULL)
+  sprintf("Rater %s before rounding (screening values) Infit MnSq = %s, ZSTD = %s.",
+          raters$Level[changed], .mfrm_screen_number(m[changed]), .mfrm_screen_number(z[changed]))
+}
+
+.mfrm_location_note <- function(raters) {
+  paste("The location screen uses distance from the unweighted mean of finite rater locations, including fixed raters.",
+        "The distance must exceed both 1 logit and twice the sample SD. Fit flags and unresolved screens take priority.",
+        if (sum(is.finite(raters$Estimate)) <= 5L) "With five or fewer finite locations this rule cannot flag a rater."
+        else "Interpret location flags relative to this panel.")
+}
+
+.mfrm_rater_card <- function(wf, rater, criterion_facet, max_cases, digits = 3L) {
   if (!is.character(rater) || length(rater) != 1L || is.na(rater) || !nzchar(rater))
     stop("rater must be one nonempty rater ID.", call. = FALSE)
   sp <- wf$spec
@@ -34,6 +94,7 @@
   severity <- data.frame(SeverityLogit = rx$Estimate, ModelSE = rx$ModelSE, RealSE = rx$RealSE,
                          RankFromLeastSevere = severity_rank %||% NA_real_,
                          RatersInRanking = if (length(severity_rank)) length(cmp) else NA_integer_)
+  if (pos_orient) names(severity)[1L] <- "LeniencyLogit"
   fit_basis <- wf$diagnostics$fit_method %||%
     (if ("FitBasis" %in% names(rx)) rx$FitBasis[1L] else "plugin")
   has_post <- ("PostInfitMnSq" %in% names(rx)) && (identical(fit_basis, "posterior") || is.finite(rx$PostInfitMnSq[1L]))
@@ -62,18 +123,26 @@
   mnsq_r <- wf$diagnostics$mnsq_range %||% c(0.70, 1.30)
   z_lim <- wf$diagnostics$zstd_limit %||% 2.0
   rule_note <- sprintf(
-    "Fit rule: %s Infit MnSq outside [%.2f, %.2f] with |ZSTD| >= %.1f (calibration: %s, primary person score: %s; RealSE uses plug-in Infit MnSq).",
-    if (identical(fit_basis, "posterior")) "posterior-integrated (TAM::msq.itemfit basis)" else "plug-in",
-    mnsq_r[1L], mnsq_r[2L], z_lim, wf$fit$method, wf$fit$score_method
+    "Fit rule: %s Infit MnSq outside %s with |ZSTD| >= %s (calibration: %s, primary person score: %s; RealSE uses plug-in Infit MnSq).",
+    if (identical(fit_basis, "posterior")) "posterior-integrated" else "plug-in",
+    .mfrm_screen_band(mnsq_r), .mfrm_screen_number(z_lim, 1L), wf$fit$method, wf$fit$score_method
   )
   z_col <- if (identical(fit_basis, "posterior")) "PostInfitZSTD" else "InfitZSTD"
   active_z <- if (z_col %in% names(rx)) rx[[z_col]][1L] else NA_real_
-  z_unavail_note <- if (!is.finite(active_z)) {
-    "Active Infit ZSTD is unavailable (NA); joint MnSq + ZSTD screening cannot be confirmed from MnSq alone."
+  z_unavail_note <- if (ready && !is.finite(active_z)) {
+    if (rx$DiagnosticFlag %in% "Outside MnSq (ZSTD Unavailable)")
+      "Active Infit ZSTD is unavailable. The joint fit decision is withheld."
+    else if (rx$DiagnosticFlag %in% "Infit MnSq unavailable")
+      "Active Infit MnSq and ZSTD are unavailable."
+    else "Active Infit ZSTD is unavailable. Infit MnSq is within bounds, so the joint fit rule is not met."
   }
   notes <- c(paste("Rater:", rater, "|", rx$DiagnosticFlag),
              paste("Recommended review:", rx$RecommendedAction),
              rule_note,
+             .mfrm_residual_note(.tidymfrm_obs_col(obs, "UnexpectedFlag")),
+             if (!ready) "Use residuals only to review this provisional calibration.",
+             if (ready) .mfrm_infit_rounding_note(rx, fit_basis, mnsq_r, z_lim, digits),
+             .mfrm_location_note(rt),
              z_unavail_note,
              orient_note)
 
@@ -182,7 +251,7 @@
   }))
   rownames(cat_usage) <- NULL
 
-  list(notes = notes, tables = list("Severity and comparison panel" = severity,
+  list(notes = notes, tables = list("Rater location and comparison panel" = severity,
        "Rater fit and observed rubric scores" = audit,
        "Category usage by criterion" = cat_usage,
        "Central tendency screen" = center,
@@ -190,7 +259,7 @@
 }
 
 .mfrm_render_rater_card <- function(wf, rater, criterion_facet, max_cases, format, file, title, digits, intervals = list()) {
-  card <- .mfrm_rater_card(wf, rater, criterion_facet, max_cases)
+  card <- .mfrm_rater_card(wf, rater, criterion_facet, max_cases, digits)
   card$tables <- c(intervals, card$tables)
   .mfrm_render_table_report(card$notes, card$tables, format, file, title, digits)
 }
@@ -201,7 +270,8 @@
     if (is.null(file) || !nzchar(file)) stop("Supply file for Word output.", call. = FALSE)
     doc <- officer::body_add_par(officer::read_docx(), title, style = "heading 1")
     for (line in notes) doc <- officer::body_add_par(doc, line)
-    for (heading in names(tables)) doc <- .mfrm_docx_table(doc, heading, tables[[heading]], digits)
+    add_table <- .mfrm_docx_writer(digits)
+    for (heading in names(tables)) doc <- add_table(doc, heading, tables[[heading]])
     print(doc, target = file)
     return(invisible(file))
   }

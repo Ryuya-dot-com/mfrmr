@@ -38,9 +38,11 @@ summary.mfrm_bias <- function(object, digits = 3, top_n = 10, p_cut = 0.05, ...)
     if (!is.list(object) || is.null(object$table) || nrow(object$table) == 0) {
         stop("`object` must be non-empty output from estimate_bias().")
     }
-    digits <- max(0L, as.integer(digits))
-    top_n <- max(1L, as.integer(top_n))
-    p_cut <- max(0, min(1, as.numeric(p_cut[1L])))
+    digits <- .mfrm_validate_count(digits, "digits", lower = 0L)
+    top_n <- .mfrm_validate_count(top_n, "top_n", lower = 0L)
+    if (!is.numeric(p_cut) || is.object(p_cut) || !is.null(dim(p_cut)) ||
+        length(p_cut) != 1L || !is.finite(p_cut) || p_cut < 0 || p_cut > 1)
+        stop("`p_cut` must be one finite probability between 0 and 1.", call. = FALSE)
     bt <- object$table
     b_vals <- if ("BiasSize" %in% names(bt))
         bt$BiasSize
@@ -83,19 +85,20 @@ print.summary.mfrm_bias <- function(x, ...) {
     cat("Many-Facet Measurement Bias Summary\n")
     if (!is.null(x$overview) && nrow(x$overview) > 0) {
         ov <- round_numeric_df(as.data.frame(x$overview), digits = digits)[1, , drop = FALSE]
+        cut <- .mfrm_screen_number(x$overview$ScreeningCut[1L], 3L)
         cat(sprintf("  Interaction facets: %s | Cells: %s\n", ov$FacetPair, ov$Cells))
         if ("InteractionOrder" %in% names(ov) && "InteractionMode" %in% names(ov)) {
             cat(sprintf("  Order: %s | Mode: %s\n", ov$InteractionOrder, ov$InteractionMode))
         }
-        cat(sprintf("  Mean |Bias|: %s | Max |Bias|: %s | Screen-positive (p <= %.3f): %s\n", ov$MeanAbsBias,
-            ov$MaxAbsBias, as.numeric(ov$ScreeningCut), ov$ScreenPositive))
+        cat(sprintf("  Mean |Bias|: %s | Max |Bias|: %s | Screen-positive (p <= %s): %s\n", ov$MeanAbsBias,
+            ov$MaxAbsBias, cut, ov$ScreenPositive))
         if ("LRScreenPositive" %in% names(ov)) {
-            cat(sprintf("  GPCM profile-LR screen-positive (p <= %.3f): %s\n", as.numeric(ov$ScreeningCut),
+            cat(sprintf("  GPCM profile-LR screen-positive (p <= %s): %s\n", cut,
                 ov$LRScreenPositive))
         }
         if (all(c("BonferroniScreenPositive", "HolmScreenPositive") %in% names(ov))) {
-            cat(sprintf("  Bonferroni screen-positive: %s | Holm screen-positive: %s (within facet pair, cut = %.3f, total cells = %s)\n",
-                ov$BonferroniScreenPositive, ov$HolmScreenPositive, as.numeric(ov$ScreeningCut), ov$Cells))
+            cat(sprintf("  Bonferroni screen-positive: %s | Holm screen-positive: %s (within facet pair, cut = %s, total cells = %s)\n",
+                ov$BonferroniScreenPositive, ov$HolmScreenPositive, cut, ov$Cells))
         }
     }
     if (!is.null(x$sign_note) && nzchar(x$sign_note)) {
@@ -134,7 +137,7 @@ print.summary.mfrm_bias <- function(x, ...) {
 round_numeric_df <- function(df, digits = 3L) {
     if (!is.data.frame(df) || nrow(df) == 0)
         return(df)
-    out <- df
+    out <- .mfrm_report_probabilities(df, digits)
     numeric_cols <- vapply(out, is.numeric, logical(1))
     out[numeric_cols] <- lapply(out[numeric_cols], round, digits = digits)
     out

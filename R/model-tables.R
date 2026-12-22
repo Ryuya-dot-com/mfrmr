@@ -5,11 +5,21 @@
   tb
 }
 
+.mfrm_require_population <- function(fit) {
+  if (!identical(fit$method, "MML"))
+    stop(errorCondition(paste0("Population parameters apply only to MML calibrations (`method = 'MML'`). ",
+      "This fit uses ", fit$method, ". Use `component = 'person'` in confint() for individual scores."),
+      class = "mfrm_no_population", method = fit$method))
+}
+
 .mfrm_check_interval_basis <- function(fit, part, se_type) {
   if (se_type == "real" && !part %in% c("facets", "person"))
     stop("Real SE is available for facets and persons.", call. = FALSE)
   if (se_type == "sandwich" && (fit$method != "MML" || part == "person"))
-    stop("Sandwich SE is available for structural parameters of an MML fit.", call. = FALSE)
+    stop(errorCondition(paste0("Sandwich SE requires MML structural or population parameters. ",
+      "This fit uses ", fit$method, " and you requested '", part,
+      "'. Use `se_type = 'model'` only if model-based uncertainty suits your analysis."),
+      class = "mfrm_unsupported_se", method = fit$method, component = part))
 }
 
 # Publication tables use the same interval calculation as confint(fit).
@@ -19,8 +29,7 @@
   part <- switch(component, raters = "facets", persons = "person", component)
   if (!part %in% c("facets", "person", "steps", "slopes", "population", "explanatory", "interactions"))
     stop("Select facets, raters, persons, steps, slopes, population, explanatory or interactions for a fitted model.", call. = FALSE)
-  if (part == "population" && !identical(fit$method, "MML"))
-    stop("Population parameters apply only to MML calibrations (`method = 'MML'`).", call. = FALSE)
+  if (part == "population") .mfrm_require_population(fit)
   .mfrm_check_interval_basis(fit, part, se_type)
   .mfrm_validate_interval_level(conf.level)
   if (part == "population") {
@@ -37,7 +46,7 @@
         SE = c(NA_real_, NA_real_),
         Lower = c(NA_real_, NA_real_),
         Upper = c(NA_real_, NA_real_),
-        Status = c(st_lbl, st_lbl),
+        Status = c("Fixed by constraint (population_mean_fixed)", st_lbl),
         row.names = NULL, check.names = FALSE
       ))
     }
@@ -123,7 +132,7 @@
     Scale = rep_len(scale, n), Estimate = as.numeric(tb$Estimate), SE = as.numeric(se),
     Lower = ci[, 1L], Upper = ci[, 2L], Status = status, row.names = NULL, check.names = FALSE)
   if (component == "raters") {
-    rater <- infer_default_rater_facet(enc$base_facets, fallback_first = FALSE)
+    rater <- infer_default_rater_facet(enc$base_facets)
     if (is.null(rater)) stop("Cannot identify a rater facet. Select component = 'facets'.", call. = FALSE)
     df <- df[df$Group == rater, , drop = FALSE]
   }
