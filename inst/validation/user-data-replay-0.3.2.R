@@ -15,6 +15,7 @@ read_ratings <- function(path, score) {
 }
 
 inspect_analysis <- function(wf, ratings, keys, score, expected_reasons = character()) {
+  stopifnot(identical(wf$spec$rater_facet, keys[[2L]]))
   retained <- which(!is.na(ratings[[score]]))
   obs <- augment(wf)
   expected <- predict(wf, type = "response")
@@ -117,7 +118,9 @@ run_case <- function(name, data, fields = columns, fit_args = list(),
   # Attach a calibration to the same retained rating rows and order it used.
   input <- input[retained, , drop = FALSE]
   write.csv(input, path, row.names = FALSE, na = "", fileEncoding = "UTF-8")
-  wf <- mfrm_workflow(input, keys[[1L]], keys[2:3], score, fit = fit)
+  # Keep the default for "Rater". Translated names need an explicit scoring role.
+  rater <- if (keys[[2L]] != "Rater") keys[[2L]] else NULL
+  wf <- mfrm_workflow(input, keys[[1L]], keys[2:3], score, rater_facet = rater, fit = fit)
   if (!is.null(g_args)) wf <- do.call(step_mfrm_gtheory, c(list(wf), g_args))
   wf <- do.call(step_mfrm_diagnose, c(list(wf), diagnostic_args))
   result <- inspect_analysis(wf, input, keys, score, expected_reasons)
