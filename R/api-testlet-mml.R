@@ -112,7 +112,7 @@
   df <- full_df[, req_cols, drop = FALSE]
   bad_id <- rep(FALSE, nrow(df))
   for (ic in id_cols) {
-    v <- trimws(as.character(df[[ic]]))
+    v <- trimws(.mfrm_id_labels(df[[ic]], ic))
     v[is.na(df[[ic]])] <- NA_character_
     bad_id <- bad_id | is.na(v) | !nzchar(v)
     df[[ic]] <- v
@@ -216,9 +216,10 @@
       stop("`anchors` must be a data.frame with columns 'Facet', 'Level', and 'Anchor'.", call. = FALSE)
     }
     if (nrow(anchors) > 0L) {
+      .mfrm_check_columns(anchors, c("Facet", "Level", "Anchor"), "anchors")
       af_col <- trimws(as.character(anchors$Facet))
-      al_col <- trimws(as.character(anchors$Level))
-      av_col <- suppressWarnings(as.double(anchors$Anchor))
+      al_col <- trimws(.mfrm_id_labels(anchors$Level, "anchors$Level"))
+      av_col <- .mfrm_anchor_values(anchors$Anchor, "anchors")
       if (anyNA(af_col) || any(!nzchar(af_col)) || anyNA(al_col) || any(!nzchar(al_col)) || any(!is.finite(av_col))) {
         stop("`anchors` must have non-empty 'Facet' and 'Level' strings and finite numeric 'Anchor' values.", call. = FALSE)
       }
@@ -1347,7 +1348,7 @@
     ref_shifts <- numeric(nrow(reference_plan))
     for (f in req_f) {
       sub_f <- object$facets[object$facets$Facet == f, , drop = FALSE]
-      m_f <- match(trimws(as.character(reference_plan[[f]])), sub_f$Level)
+      m_f <- match(trimws(.mfrm_id_labels(reference_plan[[f]], f)), sub_f$Level)
       if (anyNA(m_f)) stop("Unknown level in `reference_plan` for facet '", f, "'.", call. = FALSE)
       ref_shifts <- ref_shifts + sub_f$Estimate[m_f]
     }
@@ -2499,7 +2500,7 @@ predict.mfrm_testlet <- function(object,
   id_c <- unique(c(pr$person_col, pr$testlet_cols, pr$facets))
   ok_row <- rep(TRUE, nrow(ndf))
   for (ic in id_c) {
-    v <- trimws(as.character(ndf[[ic]]))
+    v <- trimws(.mfrm_id_labels(ndf[[ic]], ic))
     v[is.na(ndf[[ic]])] <- NA_character_
     ok_row <- ok_row & !is.na(v) & nzchar(v)
     ndf[[ic]] <- v

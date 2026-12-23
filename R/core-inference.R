@@ -385,13 +385,15 @@
   conditioned <- identical(fit$method, "CML")
   marginal <- identical(fit$method, "MML")
   result <- list(rank = 0L, columns = ncol(design))
+  gm_jml <- identical(fit$method, "JML") && identical(enc$model, "GPCM")
+  if (gm_jml || marginal) result$origin_checked <- TRUE
   if (conditioned) result$conditioned_on_totals <- TRUE
   if (marginal) result$within_rank <- 0L
   if (!ncol(design)) return(result)
   if (!identical(enc$slope_formula, 1L)) design <- alpha * design
   person <- enc$person0 + 1L
-  if (conditioned) {
-    # Extreme totals have a single possible response pattern.
+  if (conditioned || (gm_jml && !isTRUE(fit$control$xtreme > 0))) {
+    # These rows provide no within-person information for this likelihood.
     keep <- fit$person$ExtremeFlag[person] == 0L
     if (!any(keep)) return(result)
     person <- person[keep]
@@ -406,13 +408,29 @@
   projected <- design - alpha * coefficients[match(person, as.integer(rownames(coefficients))), , drop = FALSE]
   # A zero-mean constraint on person shifts can spuriously join unequal
   # panels. For MML keep the within-person row space for contrast checks.
-  if (!conditioned && !marginal && !length(enc$person_anchor))
+  if (!conditioned && !marginal && !length(enc$person_anchor) &&
+      (!gm_jml || isTRUE(enc$center_jml_persons)))
     projected <- rbind(projected, colMeans(coefficients) * sqrt(nrow(design)))
   singular <- svd(projected, nu = 0L, nv = if (return_basis) min(dim(projected)) else 0L)
   result$rank <- sum(singular$d > 1e-10 * max(1, sqrt(sum(design^2))))
+  if (conditioned && !return_basis && result$rank < result$columns && enc$model == "PCM" &&
+      (is.null(fit$error) || !nzchar(fit$error)))
+    result$conditional_flat <- .mfrm_cml_flat(fit)
   if (return_basis) result$basis <- singular$v[, seq_len(result$rank), drop = FALSE]
   if (marginal) {
     result$within_rank <- result$rank
+    # Population regression can link panels that have no common people.
+    # Only directions that ALSO preserve the marginal predictors are flat.
+    if (result$rank < result$columns) {
+      joint <- design / alpha
+      if (identical(enc$pop_mode, 1L))
+        joint <- cbind(joint, enc$pop_X_mat[person, , drop = FALSE])
+      space <- qr(t(joint), tol = 1e-10)
+      if (space$rank < ncol(joint)) {
+        result$population_flat <- qr.Q(space, complete = TRUE)[
+          seq_len(result$columns), seq_len(ncol(joint)) > space$rank, drop = FALSE]
+      }
+    }
     if (result$rank < result$columns && .mfrm_free_location_origin(fit))
       result$rank <- result$rank + 1L
   }
@@ -421,6 +439,9 @@
 
 .mfrm_current_location_rank <- function(fit) {
   loc <- fit$conditional_location_rank
+  if ((identical(fit$method, "MML") || (identical(fit$model, "GPCM") &&
+       identical(fit$method, "JML"))) && !isTRUE(loc$origin_checked))
+    return(.mfrm_conditional_location_rank(fit))
   if (is.null(loc) || (identical(fit$method, "MML") && is.null(loc$within_rank)) ||
       (identical(fit$method, "CML") && !isTRUE(loc$conditioned_on_totals)))
     return(.mfrm_conditional_location_rank(fit))
@@ -460,7 +481,8 @@
   if (identical(fit$method, "MML")) {
     rank_check <- if ("population_location_rank" %in% names(fit)) fit$population_location_rank else
       .mfrm_population_location_rank(fit$encoding)
-    if (!is.null(rank_check) && rank_check$rank < rank_check$columns) {
+    if (length(conditional_rank$population_flat) ||
+        (!is.null(rank_check) && rank_check$rank < rank_check$columns)) {
       reasons <- c(reasons, "population_location_rank_deficient")
     }
   }
@@ -488,11 +510,60 @@
   list(ready = !length(reasons), status = if (length(reasons)) "review_required" else "ready", reason_codes = reasons)
 }
 
+# Give one first check. Keep all reasons on the result for follow-up.
+.mfrm_review_action <- function(codes, interactions = NULL) {
+  if ("repeated_rating_cells_require_review" %in% codes)
+    return("Match repeated rows to the original scoring records. Check for duplicate imports and separate occasions.")
+  if ("unmatched_anchor" %in% codes)
+    return("Match the anchor IDs to the levels retained after omissions. Verify which anchors were applied.")
+  if ("factor_score_input" %in% codes)
+    return("Compare the score labels with the rubric and recover the original numeric marks before refitting.")
+  if (any(codes %in% c("structural_likelihood_boundary", "no_finite_calibration")))
+    return("Tabulate scores by facet combination. Verify groups with only minimum or maximum scores against the original marks.")
+  if (any(codes %in% c("unobserved_step_category", "step_locations_not_verified")))
+    return("Compare category counts for each set of steps with the rubric. Keep permitted categories even when unused.")
+  if ("disconnected_design" %in% codes)
+    return("Check which performances link the panels. Keep comparisons within linked groups unless a common scale is justified.")
+  if ("population_assumption_linked" %in% codes)
+    return("Check who each rater scored. Compare plausible ability distributions on the same ratings before attributing differences to raters.")
+  if (any(codes %in% c("structural_nonidentification", "conditional_location_rank_deficient",
+                       "unidentified_prediction"))) {
+    i <- which(interactions$ObsCount == 0)
+    fields <- c("FacetA", "LevelA", "FacetB", "LevelB")
+    if (length(i) && all(fields %in% names(interactions))) {
+      pair <- vapply(fields, function(k) as.character(interactions[[k]][i[1L]]), character(1))
+      if (all(grepl("^[[:alnum:] ._-]{1,40}$", pair)))
+        return(sprintf("Check the assignment roster and original marks for %s %s / %s %s (zero count in the interaction table).",
+                       pair[1L], pair[2L], pair[3L], pair[4L]))
+    }
+    return("Compare the assignments with the scoring records. Check which performances and criteria the raters shared.")
+  }
+  if ("nonunit_observation_weights_inference_unvalidated" %in% codes)
+    return("Verify the rating weights and their purpose. Interval coverage for these weights has not been established.")
+  if ("boundary_not_scoring_ready:has_exclusions" %in% codes)
+    return("Check ExtremeFlag in the person table against the original totals. Keep the classification results for review only.")
+  if ("quadrature_sensitivity_not_stable" %in% codes)
+    return("Inspect the quadrature check. Compare estimates and standard errors with more integration points on the same ratings.")
+  if (any(codes %in% c("solver_error", "optimizer_not_converged", "nonfinite_calibration")))
+    return("Inspect the fit error and gradient. Check sparse combinations and score limits before refitting.")
+  if (any(codes %in% c("scale_weakly_identified", "population_location_rank_deficient")))
+    return("Check scale constraints, anchors and the spread of performances rated by each panel.")
+  if ("structural_boundary_not_checked" %in% codes)
+    return("Inspect the boundary audit status. Resolve the missing check before using intervals.")
+  "Check the assignment overlap, category counts and model constraints before using intervals."
+}
+
+.mfrm_print_review <- function(readiness, interactions) {
+  if (isFALSE(readiness$ready))
+    cat(strwrap(paste(.mfrm_review_action(readiness$reason_codes, interactions),
+                      "See ?mfrmr_messages."), prefix = "  "), sep = "\n")
+}
+
 .mfrm_current_boundary <- function(fit) {
   boundary <- fit$boundary_audit
   needs_boundary_recheck <- is.null(boundary) ||
     (.mfrm_ordinary_jml(fit) && !identical(boundary$audit_version, 3L)) ||
-    (identical(fit$method, "JML") && identical(fit$model, "GPCM") && !identical(boundary$audit_version, 4L)) ||
+    (identical(fit$method, "JML") && identical(fit$model, "GPCM") && !identical(boundary$audit_version, 5L)) ||
     (fit$method %in% c("CML", "JML", "MML") && identical(boundary$status, "not_applicable")) ||
     (identical(fit$method, "MML") && identical(fit$encoding$pop_mode, 1L) && !identical(boundary$audit_version, 2L))
   if (needs_boundary_recheck)
@@ -866,9 +937,9 @@
 
 .mfrm_structural_boundary <- function(fit) {
   gm_jml <- identical(fit$method, "JML") && identical(fit$model, "GPCM")
-  version <- if (gm_jml) 4L else 2L
+  version <- if (gm_jml) 5L else 2L
   if (!is.null(fit$error) && nzchar(fit$error))
-    return(list(detected = FALSE, status = "information_unavailable", audit_version = if (gm_jml) 4L else 3L))
+    return(list(detected = FALSE, status = "information_unavailable", audit_version = if (gm_jml) version else 3L))
   if (.mfrm_ordinary_jml(fit)) return(.mfrm_jml_boundary(fit))
   if (identical(fit$method, "CML")) return(.mfrm_cml_boundary(fit))
   result <- list(detected = FALSE, status = "not_applicable", audit_version = version)
@@ -885,13 +956,14 @@
     if (!adjusted && !isTRUE(fit$control$facet_l2_pen > 0) &&
         (identical(enc$slope_formula, 0L) || isTRUE(fit$xi_layout$slope_len == 0L))) {
       audit <- .mfrm_jml_boundary(fit)
-      result$detected <- audit$detected
-      result$status <- switch(audit$status,
+      # A flat direction with slopes fixed remains flat with free slopes.
+      # Failure to find one is only a sufficient check for a boundary.
+      audit$audit_version <- version
+      audit$status <- switch(audit$status,
         finite_identified = "not_detected_sufficient_test",
-        structural_nonidentification = "not_detected_sufficient_test",
         no_identifying_ratings = "information_unavailable",
         audit$status)
-      return(result)
+      return(audit)
     }
     result$status <- "not_detected_sufficient_test"
   }

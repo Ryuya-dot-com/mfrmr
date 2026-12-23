@@ -31,7 +31,10 @@ test_that("weights, signs and the scale origin survive report formatting", {
   expect_match(r,"Uncentered facets: Rater",fixed=TRUE)
   expect_match(r,"nonunit_observation_weights_inference_unvalidated",fixed=TRUE)
   expect_false(grepl("EAP scores shrink",r,fixed=TRUE))
-  expect_match(render_mfrm_report(wf,rater="R01"),"LeniencyLogit",fixed=TRUE)
+  card <- render_mfrm_report(wf,rater="R01")
+  expect_match(card,"LeniencyLogit",fixed=TRUE)
+  expect_match(card,"weighted location is descriptive only",fixed=TRUE)
+  expect_false(grepl("RankFromLeastSevere|ModelSE|RealSE",card))
   p <- plot(wf,type="raters",draw=FALSE)
   expect_match(p$labels$y,"Leniency")
   expect_true(all(is.na(p$data$RealLow)))
@@ -50,7 +53,10 @@ test_that("rater screening follows relative severity and excludes unresolved joi
   expect_equal(predict(x$fit), predict(y$fit), tolerance = 1e-6)
   expect_identical(x$diagnostics$raters$DiagnosticFlag, y$diagnostics$raters$DiagnosticFlag)
   expect_equal(glance(y)$flagged_raters, 0L)
-  expect_match(render_mfrm_report(y), "five or fewer finite locations", fixed = TRUE)
+  opening <- strsplit(render_mfrm_report(y), "## 1.", fixed = TRUE)[[1L]][1L]
+  expect_match(opening, "five or fewer finite locations", fixed = TRUE)
+  expect_match(opening, "evaluable ratings", fixed = TRUE)
+  expect_output(print(y), "five or fewer finite locations")
   expect_match(render_mfrm_report(y, rater = "R01"), "unweighted mean", fixed = TRUE)
 
   # A separated location in a six-rater panel can exceed both thresholds.

@@ -6,7 +6,7 @@
   bias <- switch(fit$method, JML_jeffreys = "Jeffreys/Firth penalized joint likelihood",
                  JML = "No explicit calibration bias correction", "Not a joint calibration")
   method_note <- switch(fit$method,
-    JML = "Joint person and facet estimation can expand the measure scale with few ratings per person. Extreme-score handling affects person measures.",
+    JML = "Joint person and facet estimation can expand the measure scale with few ratings per person.",
     JML_jeffreys = "Joint calibration uses a Jeffreys penalty. Report the penalty when comparing with ordinary JML.",
     MML = if (identical(fit$score_method, "EAP"))
       "Marginal likelihood integrates over the specified ability population. EAP scores depend on the fitted population model."
@@ -14,6 +14,7 @@
     CML = "Conditional likelihood conditions on person totals to remove ability from facet calibration.")
   fitting <- data.frame(
     Model = summary(fit)$model_label, Estimator = fit$method, PersonScoring = fit$score_method,
+    Xtreme = if (fit$method == "JML") control$xtreme %||% NA_real_ else NA_real_,
     CalibrationBiasReduction = bias,
     FacetL2Penalty = control$facet_l2_pen %||% NA_real_,
     SlopeL2Penalty = control$slope_l2_pen %||% NA_real_,
@@ -38,7 +39,7 @@
   )
   list(calibration = fitting,
        notes = c(paste("Estimator:", fit$method, "| Person scoring:", fit$score_method, "|", bias),
-                 method_note, .mfrm_fixed_population(fit)$note,
+                 method_note, .mfrm_jml_extreme_note(fit), .mfrm_fixed_population(fit)$note,
                  "Optimizer convergence and inference readiness are reported separately. Person scoring and calibration bias correction refer to different parameters.",
                  extra_notes))
 }

@@ -1,6 +1,6 @@
 ---
 title: "Troubleshooting Readiness Checks and Withheld Inference"
-description: "Why mfrmr separates optimizer convergence from inference readiness, a diagnostic checklist, a lookup dictionary of readiness reason codes across calibration, contrasts, DFF, testlets, and G-studies, and five reproducible examples."
+description: "Check a withheld score or interval, compare assignments with the original marks, and decide which results can be reported. Worked examples cover calibration, contrasts, testlets and G-studies."
 output: rmarkdown::html_vignette
 vignette: >
   %\VignetteIndexEntry{Troubleshooting Readiness Checks and Withheld Inference}
@@ -18,7 +18,88 @@ knitr::opts_chunk$set(
 )
 ```
 
-In `mfrmr`, seeing `converged = TRUE` alongside `inference_status = "review_required"` (or `NA` confidence intervals and `p`-values) is **not a crash**—it is an intentional safeguard. An optimizer can stop cleanly at a flat likelihood ridge, a zero-variance boundary, or an unverified quadrature grid where standard errors and intervals would be misleading. When that happens, `mfrmr` retains descriptive point estimates for inspection and records machine-readable reasons in `readiness$reason_codes` (or `Status` / `InferenceReason`).
+**Keep the affected decision pending.** Run `print(wf)` for a first check.
+The optimizer can converge even when the ratings support several different
+scores. Look up all reasons in `summary(wf)$readiness$reason_codes`. For a
+direct fit, use `summary(fit)$readiness`.
+
+| What you see | What you can report | First check |
+| --- | --- | --- |
+| `PassAvailable` is zero | Number awaiting a score. Leave the pass count and rate unavailable. | Check the [assignment and scoring records](#pending-decisions). |
+| Only some scores are available | Count and rate among people with scores, with that denominator and the number pending. | Identify the affected people and check omissions, extreme totals and model support. |
+| `Available_ModelSE` or `Available_RealSE` is zero | A descriptive pass count if scores are available. The corresponding borderline count is unknown. | Check the cutoff, interval eligibility and [shared criteria](#shared-criteria). |
+| A rater screen is unavailable | Observed counts and rubric use. Defer judgments about the rater. | Compare assigned and recorded performances before recommending any action. |
+
+## A missing rater and criterion combination {#pending-decisions}
+
+**1. Locate the affected scores.** This example removes a block of genuine
+ratings from the bundled data. The model allows a rater's severity to vary
+by criterion. A cutoff of 2.5 is used only for illustration.
+
+```{r pending-scores}
+library(mfrmr)
+source_marks <- load_mfrmr_data("example_core")
+assess <- function(x) {
+  fs <- c("Rater", "Criterion")
+  fit <- fit_mfrm(x, "Person", fs, "Score", method = "CML",
+                  rating_min = 1, rating_max = 4, facet_interactions = fs)
+  step_mfrm_diagnose(mfrm_workflow(x, "Person", fs, "Score", fit = fit),
+                     cut_scores = 2.5)
+}
+omitted <- with(source_marks, Rater == "R01" & Criterion == "Content")
+received <- source_marks[!omitted, ]
+wf <- assess(received)
+print(wf)
+fair <- predict(wf$fit, type = "fair")
+p <- as.data.frame(wf$fit, component = "person")
+pending <- p$Person[is.na(p$FairM)]
+length(pending)
+```
+
+**2. Check the roster and original marks.** Look for all combinations
+with zero counts. Compare them with the assignment plan. Check omitted
+rows and verify IDs, criteria and scoring occasions before restoring marks.
+
+```{r pending-records}
+cells <- summary(wf$fit)$interactions
+cells[cells$ObsCount == 0, c("FacetA", "LevelA", "FacetB", "LevelB")]
+wf$fit$encoding$row_events
+with(received, table(Rater, Criterion))
+```
+
+R01 has no recorded Content ratings. This gap preceded import, so the row
+events are empty. The observed ratings connect all raters, yet several
+calibrations fit them equally well and imply different scores. All 48
+people are affected. This finding says nothing about R01's scoring quality.
+
+**3. Decide whether a refit is justified.** Here the complete file contains
+the 48 original marks, so we can repeat the same analysis. If a combination
+was never assigned, seek linked ratings of the same performances where
+feasible. Leave unresolved decisions pending. Filling the gap with zeros,
+means or predictions would introduce invented marks. Dropping the
+interaction imposes a different assumption about rater behavior.
+
+```{r pending-recheck}
+restored <- assess(source_marks)
+fields <- c("PassAvailable", "PassCount", "Available_ModelSE", "InferenceStatus")
+before <- summary(wf)$decisions
+after <- summary(restored)$decisions
+rbind(before[fields], after[fields])
+```
+
+```{r check-restored, include = FALSE}
+stopifnot(identical(names(fair)[is.na(fair)], pending))
+stopifnot(length(pending) == 48, before$PassAvailable == 0,
+          is.na(before$PassCount), is.na(before$PassRatePct),
+          after$PassAvailable == 48, after$PassCount == 26,
+          summary(restored)$readiness$ready)
+```
+
+**4. Recheck the result before sharing it.** Verify the IDs and denominators
+at the original cutoff and regenerate the report. Here 26 of 48 meet the
+cutoff after the records are restored. The earlier count was unknown.
+Restoring a missing combination does not guarantee usable scores in other
+designs.
 
 ## When a call stops or returns a warning
 
@@ -45,41 +126,41 @@ checks before reporting intervals.
 
 ## 1. Check the fit and the requested inference
 
-Whenever a fit, contrast, DFF screen, or G-study returns `"review_required"` or `NA` limits, check the calibration, the design, the score distribution, and the status of the requested result:
+Use the actual column names and scoring rules for your data. The graph
+and additive design check below describe the input. For interactions
+and constraints also inspect the fitted model and the requested result.
 
-```{r diagnostic-routine, eval = FALSE}
-# 1. Fit-level readiness and reason codes
+```{r diagnostic-routine}
 summary(fit)$readiness
-
-# 2. Pre-estimation graph connectivity and location design rank
-links <- check_mfrm_connectivity(data, person, facets, score, design_rank = TRUE)
+links <- check_mfrm_connectivity(ratings, "Person", c("Rater", "Criterion"),
+                                 "Score", rating_min = 1, rating_max = 4,
+                                 design_rank = TRUE)
 links$connected
-links$design_rank
-
-# 3. Missingness, unobserved categories, and zero-variation levels
-desc <- describe_mfrm_data(data, person, facets, score, rating_min = ..., rating_max = ...)
+links$design_rank$deficit
+desc <- describe_mfrm_data(ratings, "Person", c("Rater", "Criterion"),
+                           "Score", rating_min = 1, rating_max = 4)
 desc$overview
-
-# 4. Feature-specific status tables (whichever you ran)
-summary(dff)$screening            # DFF eligibility, MH overlap, separation
-summary(fit_testlet)$variance_intervals  # Testlet boundary & quadrature status
-attr(confint(gt), "status")       # G-study Satterthwaite df guard
+desc$score_distribution
 ```
 
 ## 2. Lookup dictionary of reason codes and next actions
 
 ### Calibration readiness (`summary(fit)$readiness$reason_codes`)
 
-| Reason code | What triggered it | What to check and how to fix |
+| Reason code | What to check | When to reconsider the result |
 | --- | --- | --- |
-| `disconnected_design` | Rating graph splits into 2+ disjoint subsets with no shared persons or facets | Run `check_mfrm_connectivity(..., keep_graph = TRUE)` and `plot(links)` to find disconnected groups; add linking ratings or external anchors |
-| `conditional_location_rank_deficient` | Graph is connected, but facet locations are collinear (e.g., Panel A scores `C1, C2` and Panel B scores `C3, C4`) | Inspect `check_mfrm_connectivity(..., design_rank = TRUE)` and `summary(fit)$rater_links`; cross at least one shared criterion, add anchors, or extract identifiable within-panel contrasts with `mfrm_contrasts()` under `CML` |
-| `repeated_rating_cells_require_review` | Duplicate rows share the exact same `(person, facets)` combination | Check `fit$encoding$row_events` for accidental duplicate imports; if intentional repeat occasions, add an `Occasion` column or set `repeated_ratings = "independent"` |
-| `unobserved_step_category` | A declared rubric category never appeared within a facet-specific `PCM` step group | Keep `rating_min`/`rating_max` declared, switch to shared steps (`model = "RSM"`), use `step_constraints`, or supply `category_support` only if the rubric genuinely restricts allowed scores |
-| `structural_likelihood_boundary` | Linear-program boundary audit certified a direction where probabilities increase monotonically (no finite MLE) | Inspect score cross-tabulations by facet level (`describe_mfrm_data()`); check for constant-score criteria, all-extreme elements, or overly sparse `PCM` ladders |
-| `quadrature_sensitivity_not_stable` | Automatic `MML` refinement (`q` vs `2q + 1`) did not stabilize within numerical tolerances | Increase `control = list(quad_points = 61L)` or switch `mml_integration = "adaptive"`, and inspect `fit$quadrature_check` |
-| `optimizer_not_converged` | Solver reached `maxit` or failed gradient criteria | Increase `control = list(maxit = 800L)`, simplify sparse interactions/slopes, and check for near-boundary categories |
-| `structural_information_unavailable` | Observed information matrix is singular or not positive definite | Usually accompanies rank deficiency or a likelihood boundary; resolve structural identifiability first |
+| `disconnected_design` | Identify separate groups with `check_mfrm_connectivity()`. Check for mistyped IDs and missing shared performances. | Recheck linkage after recovering ratings or adding justified common benchmarks. |
+| `conditional_location_rank_deficient`, `structural_nonidentification` | Some effects cannot be separated. Inspect shared criteria, `summary(fit)$rater_links` and any empty interaction cells. | Check the exact contrast or score after refitting. Connectivity alone cannot confirm it. |
+| `population_assumption_linked` | Some MML comparisons depend on ability distributions. Compare who was assigned to each rater. | Check sensitivity to plausible population models on the same ratings. State the assumptions when reporting. |
+| `repeated_rating_cells_require_review` | Match `InputRow` in `fit$encoding$row_events` to the source records. | Correct verified duplicate imports. Justify how repeated occasions are modeled. |
+| `unmatched_anchor`, `factor_score_input` | Check anchor labels after exclusions and original score labels against the rubric. | Verify the applied anchors and numeric marks on the new fit. |
+| `nonunit_observation_weights_inference_unvalidated` | Verify the weights and the unit each row represents. | Use an uncertainty method justified for the weights. Removing weights changes the analysis. |
+| `unobserved_step_category` | Inspect `mfrm_step_thresholds(fit)` and category counts for each step group. | Retain the allowed range. Pool or constrain steps only if supported by the rubric and model. |
+| `structural_likelihood_boundary` | Check `fit$boundary_audit` and score counts by interacting facets for patterns that allow the likelihood to increase indefinitely. | Recheck after correcting data errors or collecting informative ratings. Extra iterations cannot remove separation. |
+| `structural_boundary_not_checked` | Read the boundary audit status. Check solver availability and information about the fitted model. | Repeat the check once its prerequisites are available. Failure to check leaves the question open. |
+| `quadrature_sensitivity_not_stable` | Inspect `fit$quadrature_check` for changes across integration orders. | Use a higher starting order with automatic refinement on the same data. Compare estimates, predictions and uncertainty. |
+| `optimizer_not_converged`, `solver_error`, `nonfinite_calibration` | Inspect the error, gradient, category use and sparse cells. | Resolve structural problems first. Check convergence and stability on the new fit. |
+| `structural_information_unavailable`, `population_location_rank_deficient`, `scale_weakly_identified` | Check the model constraints, population location, discrimination scale and overlap between panels. | Verify that the target is identified and its uncertainty is supported before using intervals. |
 
 ### Contrasts (`mfrm_contrasts()`), DFF (`analyze_dff()`), Testlets, and G-studies
 
@@ -90,7 +171,7 @@ attr(confint(gt), "status")       # G-study Satterthwaite df guard
 | Contrasts | `scale_weakly_identified` | A GMFRM log-slope or log population SD has an SE above 3. Inspect the scale constraints, anchors, and amount of data per level before interpreting the contrast. |
 | DFF (`eligibility`) | `below_min_obs`, `no_focal_ratings`, `no_reference_ratings` | Element fell below `min_obs` (`10` in `analyze_dff()`, `2` in `mfrm_analysis()`); inspect `summary(dff)$support` and align `dff_min_obs` if needed |
 | DFF (MH) | `no_common_rating_plan`, `no_common_strata`, `no_within_stratum_variation` | Exact plan + total-score matching left zero usable shared strata; inspect `summary(mh)$mh_persons` and `summary(mh)$screening` |
-| DFF (Logistic) | `logistic_separation` | Complete or quasi-complete separation detected by LP check; report descriptive support counts or use `mml_lrt` / `raju_welch` |
+| DFF (Logistic) | `logistic_separation` | Inspect category counts by group and matching score. Report the available support. A different test needs its own assumptions and justification. |
 | DFF (Saved) | `saved_mh_needs_refit`, `saved_split_refits_need_review`, `saved_logistic_needs_refit` | Object saved in an earlier build lacks current audit records; rerun `analyze_dff()` or `step_mfrm_diagnose()` on the original ratings |
 | Testlets | `AtBoundary` / `AtUpperBound` | Estimated block or person variance hit `0` or upper limit `16`; its Wald interval is withheld while other components remain readable |
 | Testlets | `quadrature_not_verified` / `quadrature_limit_unresolved` | Refit with `verify_quadrature = TRUE` (default) or inspect sparse block replication with `check_mfrm_testlet_design()` |
@@ -106,18 +187,18 @@ library(mfrmr)
 disc <- data.frame(
   Person = c("P1", "P1", "P2", "P2", "P3", "P3", "P4", "P4"),
   Rater  = c("R1", "R2", "R1", "R2", "R3", "R4", "R3", "R4"),
-  Score  = c(1, 2, 2, 3, 1, 2, 2, 3)
+  Score  = c(1, 2, 2, 1, 1, 2, 2, 1)
 )
 links_disc <- check_mfrm_connectivity(disc, "Person", "Rater", "Score")
 c(connected = links_disc$connected, subsets = links_disc$n_subsets)
 
-fit_disc <- suppressWarnings(fit_mfrm(disc, "Person", "Rater", "Score", method = "JML"))
+fit_disc <- fit_mfrm(disc, "Person", "Rater", "Score", method = "JML")
 summary(fit_disc)$readiness[c("ready", "status", "reason_codes")]
 ```
 
-**Fix**: Have at least one rater from `{R1, R2}` score examinees rated by `{R3, R4}` (or vice versa), or link the subsets through external anchors calibrated on a common scale.
+Check whether both panels rated common performances, and match IDs against the source. If there are no links, restrict comparisons to linked groups until new ratings or independently justified common anchors establish a shared scale.
 
-### Scenario 2: Connected graph, rank-deficient design (`conditional_location_rank_deficient`)
+### Scenario 2. Linked raters with separate criteria {#shared-criteria}
 
 ```{r scenario-rank-deficit}
 sp <- readRDS(system.file("examples", "split-panels.rds", package = "mfrmr"))
@@ -126,28 +207,48 @@ links_sp <- check_mfrm_connectivity(
 )
 c(connected = links_sp$connected, deficit = links_sp$design_rank$deficit)
 
-fit_sp <- suppressWarnings(
-  fit_mfrm(sp, "Person", c("Rater", "Criterion"), "Score",
-           method = "CML", rating_min = 1, rating_max = 5)
-)
+fit_sp <- fit_mfrm(sp, "Person", c("Rater", "Criterion"), "Score",
+                   method = "CML", rating_min = 1, rating_max = 5)
 summary(fit_sp)$readiness$reason_codes
 ```
 
-**Fix**: Even though all examinees connect both panels, Panel A scores only `C1, C2` and Panel B scores only `C3, C4`. Under `CML`, `mfrm_contrasts()` still provides valid intervals for **within-panel** contrasts (`A2 - A1`, `B2 - B1`) while withholding the confounded `PanelGap`. To identify `PanelGap`, cross at least one shared criterion across panels or anchor at least one criterion in each panel externally.
+Panel A scores C1 and C2. Panel B scores C3 and C4. The panels share
+people, but a difference between panels could reflect criterion difficulty.
+Check the specific comparison and the cut-score table separately.
+
+```{r separate-results}
+cmp <- mfrm_contrasts(fit_sp, list(Within = c(A2 = 1, A1 = -1),
+                                    Between = c(B1 = 1, A1 = -1)), facet = "Rater")
+summary(cmp)[c("Contrast", "Status", "NextCheck")]
+panel <- step_mfrm_diagnose(
+  mfrm_workflow(sp, "Person", c("Rater", "Criterion"), "Score", fit = fit_sp),
+  cut_scores = 3)
+counts <- summary(panel)$decisions
+counts[c("PassAvailable", "PassCount", "Available_ModelSE", "Borderline90_ModelSE")]
+```
+
+```{r check-separate-results, include = FALSE}
+stopifnot(counts$PassAvailable == 60, counts$PassCount == 32,
+          counts$Available_ModelSE == 0, is.na(counts$Borderline90_ModelSE),
+          identical(summary(cmp)$Status, c("provided", "unidentified_contrast")))
+```
+
+The within-panel interval is available. Defer the cross-panel comparison
+and check whether both panels can score common criteria on shared work.
+Here 32 of 60 people meet the cutoff descriptively. The number near the
+cutoff remains unknown.
 
 ### Scenario 3: Accidental duplicate rows (`repeated_rating_cells_require_review`)
 
 ```{r scenario-duplicates}
 core <- load_mfrmr_data("example_core")
 dup <- rbind(core, core[1:2, ])
-fit_dup <- suppressWarnings(
-  fit_mfrm(dup, "Person", c("Rater", "Criterion"), "Score", method = "JML")
-)
+fit_dup <- fit_mfrm(dup, "Person", c("Rater", "Criterion"), "Score", method = "JML")
 summary(fit_dup)$readiness$reason_codes
 head(fit_dup$encoding$row_events)
 ```
 
-**Fix**: Inspect `fit$encoding$row_events` to locate the exact 1-based input rows (`InputRow`) causing duplicates. Deduplicate accidental double imports before fitting, or—if the duplicate rows represent distinct scoring occasions—include an `Occasion` column or explicitly declare `repeated_ratings = "independent"`.
+Match `InputRow` to the original file, counting from one. Remove only confirmed duplicate imports. For distinct occasions, check whether occasion belongs in the model and whether scores from the same person are dependent. Adding an unused column changes nothing. Use `repeated_ratings = "independent"` only when independence is justified.
 
 ### Scenario 4: Constant criterion or missing endpoint in `PCM` (`unobserved_step_category`)
 
@@ -160,15 +261,13 @@ sparse_panel$Score <- with(
   ifelse(Criterion == "Organization", 4L, ifelse(Rater == "R1", pmin(Person, 4L), Person))
 )
 
-fit_pcm_bad <- suppressWarnings(
-  fit_mfrm(sparse_panel, "Person", c("Rater", "Criterion"), "Score",
-           model = "PCM", step_facet = "Criterion", method = "MML",
-           rating_min = 1, rating_max = 5)
-)
+fit_pcm_bad <- fit_mfrm(sparse_panel, "Person", c("Rater", "Criterion"), "Score",
+                        model = "PCM", step_facet = "Criterion", method = "MML",
+                        rating_min = 1, rating_max = 5)
 summary(fit_pcm_bad)$readiness$reason_codes
 ```
 
-**Fix**: Because every rating on `Organization` equals `4`, `Organization` cannot calibrate its own free four-step `PCM` ladder. Switch to a shared threshold ladder (`model = "RSM"`), tie steps via `step_constraints`, or verify why `Organization` had zero variance in the raw data.
+Every rating on Organization equals 4. Verify the recorded marks and the permitted range for this criterion. If correct, its separate step estimates remain unsupported. Using shared thresholds would change the model and requires a substantive rationale.
 
 ### Scenario 5: Variance boundary in testlets and low Satterthwaite `df` in G-studies
 
@@ -191,7 +290,7 @@ data.frame(
 )
 ```
 
-**Interpretation**: Neither case is an error. In `fit_t0`, the estimated rater-block variance is `0` (`AtBoundary = TRUE`), so its Wald interval is withheld while person variance and fixed facet locations retain valid intervals. In `gt`, `Person:Criterion` is tiny relative to its SE (`df < 1`), so `confint(gt)` reports `unstable_satterthwaite_df` rather than printing an erratic upper bound. Always remember: **`NA` marks an unavailable interval, never zero uncertainty.**
+Read the status for each component. A boundary estimate can leave its own Wald interval unavailable. A G-study component with very low degrees of freedom can show `unstable_satterthwaite_df`. In either case, record the affected component and reason. Missing limits give no evidence of zero uncertainty.
 
 ## Where to go next
 

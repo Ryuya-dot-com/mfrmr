@@ -12,7 +12,7 @@
     d <- if (is.data.frame(layer$data)) layer$data else p$data
     if (!is.data.frame(d) || !nrow(d)) next
     fields <- if (inherits(layer$geom, "GeomRect")) {
-      c("Lower", "Upper", "Count")
+      c("Lower", "Upper", "Count", "BinCount", "FairAverage")
     } else if (inherits(layer$geom, "GeomText") && "Mark" %in% names(d)) {
       c("Lower", "Upper", "Count")
     } else if (inherits(layer$geom, "GeomText") && "FairAverage" %in% names(d)) {
@@ -22,20 +22,26 @@
     } else if (inherits(layer$geom, "GeomPolygon")) {
       c("Logit", "Density")
     } else if (inherits(layer$geom, c("GeomPoint", "GeomLine", "GeomStep"))) {
-      intersect(c("Panel", "Element", "Logit", "ScaleGroup", "RatingContext", "LinearMeasure", "theta",
+      intersect(c("Panel", "Element", "Logit", "ScaleAverage", "Reference", "ScaleGroup", "RatingContext", "LinearMeasure", "theta",
         "Category", "Probability", "Facet", "Level", "Estimate", "FitBasis", "Statistic", "FitMnSq",
         "PlotInfit", "FitZSTD", "DiagnosticFlag", "FitBand", "HalfWidth", "RuleDirection", "FlaggedCount",
         "Range", "TotalElements", "UnavailableMnSqCount", "UnresolvedZSTDCount"), names(d))
     }
     fields <- intersect(fields, names(d))
+    if (type == "wright" && inherits(layer$geom, "GeomPoint") && !"Panel" %in% names(d))
+      fields <- c(fields, intersect(c("PosteriorSD", "ModelSE"), names(d)))
     if (!length(fields)) next
     text <- lapply(fields, function(f) {
       v <- d[[f]]
       if (is.numeric(v)) v <- format(signif(v, 5), trim = TRUE)
       label <- switch(f, PlotInfit = "Infit MnSq", FitMnSq = "MnSq", FitZSTD = "ZSTD",
+        PosteriorSD = "EAP posterior SD (logits)", ModelSE = "Model SE (logits)",
+        ScaleAverage = "Fair average on shared scale",
         theta = "Person ability", FairAverage = "Fair average", Lower = "Lower logit", Upper = "Upper logit",
         gsub("([a-z])([A-Z])", "\\1 \\2", f))
-      paste0(label, ": ", .tidymfrm_escape_html(as.character(v)))
+      value <- paste0(label, ": ", .tidymfrm_escape_html(as.character(v)))
+      if (f %in% c("PosteriorSD", "ModelSE")) value[!is.finite(d[[f]])] <- "Precision unavailable"
+      value
     })
     d$.hover <- do.call(paste, c(text, sep = "<br>"))
     groups <- intersect(c("Category", "Panel", "RuleDirection", "FitBasis", "Facet", "Statistic"), names(d))
@@ -44,13 +50,27 @@
     mapping$text <- ggplot2::aes(text = .data$.hover)$text
     if (inherits(layer$geom, c("GeomLine", "GeomStep", "GeomPolygon")))
       mapping$group <- ggplot2::aes(group = .data$.hover_group)$group
-    if (inherits(layer$geom, "GeomRect"))
-      mapping$group <- ggplot2::aes(group = .data$Lower)$group
+    if (inherits(layer$geom, "GeomRect")) {
+      d$.hover_group <- if ("FairAverage" %in% names(d)) seq_len(nrow(d)) else d$Lower
+      mapping$group <- ggplot2::aes(group = .data$.hover_group)$group
+    }
     layer$mapping <- mapping
     layer$data <- d
   }
   w <- plotly::ggplotly(p, tooltip = "text")
+  if (type %in% c("raters", "pathway")) {
+    for (i in seq_along(w$x$data))
+      if (identical(w$x$data[[i]]$mode, "text")) w$x$data[[i]]$textposition <- "middle right"
+  }
   if (type == "wright") {
+    bands <- attr(p, "mfrm_fair_bands")
+    if (!is.null(bands)) attr(w, "mfrm_fair_bands") <- bands
+    if (length(p$labels$caption)) {
+      # ggplotly drops captions. Keep the meaning of the background visible.
+      lines <- unlist(strsplit(c(p$labels$x, p$labels$caption), "\n", fixed = TRUE))
+      w$x$layout$xaxis$title$text <- paste(lines, collapse = "<br>")
+      w$x$layout$margin$b <- max(50 + 22 * (length(lines) - 1L), w$x$layout$margin$b)
+    }
     # ggplotly omits geom_text hjust; keep the frequency symbols to the left of the ruler.
     for (i in seq_along(w$x$data)) {
       tr <- w$x$data[[i]]
@@ -60,8 +80,9 @@
         w$x$data[[i]]$textposition <- "middle right"
     }
   }
-  if (isTRUE(show_notes) && length(notes))
-    w <- htmlwidgets::appendContent(w, htmltools::tags$ul(lapply(notes, htmltools::tags$li)))
+  extra <- setdiff(notes, p$labels$caption)
+  if (isTRUE(show_notes) && length(extra))
+    w <- htmlwidgets::appendContent(w, htmltools::tags$ul(lapply(extra, htmltools::tags$li)))
   if (type == "fit_sensitivity") attr(w, "sensitivity_table") <- attr(p, "sensitivity_table")
   attr(w, "mfrm_fair_average") <- attr(p, "mfrm_fair_average")
   attr(w, "mfrm_notes") <- notes

@@ -20,6 +20,8 @@
 
 #' Signed contrasts of calibrated facet locations
 #'
+#' @concept rater severity
+#' @concept rater comparison
 #' @param fit An mfrm_fit or mfrm_testlet calibration.
 #' @param contrasts A uniquely named list of finite numeric weights named by
 #'   levels of one facet. Each vector sums to zero.
@@ -43,7 +45,7 @@
 #' @param type Return estimates, deletion influence, or the stored population
 #'   comparison (`"population"`).
 #' @param row.names Whether to print table row names.
-#' @param details Print the direction, status codes for flagged rows and
+#' @param details Expand long contrast definitions and print status codes for flagged rows and
 #'   any arbitrary JML coordinates in a separate diagnostic table.
 #' @param object,x A result from `mfrm_contrasts()`.
 #' @param parm Optional contrast names or positive integer positions.
@@ -59,6 +61,12 @@
 #'   marginal and condition on fixed anchor and step values.
 #' @details
 #' \subsection{Reading decisions and tolerance bands}{
+#' Check the status of the requested comparison before interpreting its
+#' sign. If the design cannot identify the difference, the two estimates
+#' alone cannot establish which rater was stricter.
+#' The printed subtraction uses the signs of the weights, regardless of
+#' input order. Read it with the direction given for a positive estimate.
+#' Inspect `x$weights` for the exact coefficients of each contrast.
 #' The Note column explains withheld or flagged intervals. A weak GMFRM scale
 #' alone leaves the structural Wald interval visible for review in unpenalized
 #' JML. Only intervals with provided status can support tolerance decisions.
@@ -158,7 +166,7 @@
 #' readiness checks. A contrast of fixed locations has zero sampling variance
 #' and no sampling interval.
 #'
-#' In a connected additive RSM with a common unrestricted step scale,
+#' In a connected RSM or PCM with the full category range on every ladder,
 #' full CML can identify some contrasts even when location parameters
 #' are confounded. Extreme person totals contribute no information.
 #' The audit removes within-person constant directions and verifies
@@ -170,7 +178,8 @@
 #' and no diagnostic value. Likelihood boundaries, other readiness
 #' failures and unverified covariances still preclude these intervals.
 #' This additional check for confounded locations requires unit weights.
-#' It does not extend to PCM or interactions. Use [check_mfrm_connectivity()]
+#' For PCM or fitted interactions it requires unanchored, standard step
+#' scales. Use [check_mfrm_connectivity()]
 #' with `design_rank = TRUE` before fitting to inspect the assignment
 #' and constraints. The rank alone cannot establish a finite solution.
 #'
@@ -312,7 +321,7 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   index <- match(facet, enc$facets)
   fixed <- enc$facet_levels[[index]][enc$anchor_fixed[[index]] == 1L]
   exact <- .mfrm_ordinary_jml(fit)
-  if (exact) fit$boundary_audit <- .mfrm_current_boundary(fit)
+  if (exact || identical(fit$method, "JML")) fit$boundary_audit <- .mfrm_current_boundary(fit)
   audit <- fit$boundary_audit
   ready <- .mfrm_readiness(fit)
   review <- identical(.mfrm_joint_wald(fit, ready), "review")
@@ -358,6 +367,11 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   mml <- identical(fit$method, "MML")
   if (mml) {
     within <- .mfrm_within_person_contrasts(fit, free_coef, cols)
+    flat <- .mfrm_current_location_rank(fit)$population_flat
+    if (length(flat)) {
+      moves <- rowSums(abs(free_coef %*% flat[cols, , drop = FALSE])) > 1e-8
+      status[moves] <- "unidentified_contrast"
+    }
     within[fixed_contrast] <- NA
     # Only lift the blanket hold for a regular, unpenalized additive
     # calibration. The full MML fit supplies the joint covariance.
@@ -384,12 +398,13 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
       status[i] <- "fixed_by_design"
       next
     }
-    if (exact) {
-      target <- numeric(fit$xi_layout$n_xi)
+    if (exact || (fit$method == "JML" && length(audit$flat))) {
+      target <- numeric(if (exact) fit$xi_layout$n_xi else nrow(audit$flat))
       target[cols] <- drop(free_coef[i, ])
       check <- .mfrm_jml_contrast_status(audit, target)
       if (nzchar(check)) status[i] <- check
-      else if (isTRUE(audit$detected) && startsWith(status[i], "inference_not_ready"))
+      else if ((isTRUE(audit$detected) || (!exact && length(audit$flat))) &&
+               startsWith(status[i], "inference_not_ready"))
         status[i] <- "contrast_invariant_covariance_unverified"
     } else if (!is.null(cml_audit) && !cml_audit$invariant[i])
       status[i] <- "unidentified_contrast"
@@ -519,6 +534,7 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
     exposure$Persons <- tabulate(level_id[first], nbins = length(ids))
   }
   result <- structure(list(estimates = .mfrm_contrast_output(report, tolerance), weights = weights, covariance = covariance, design = design,
+       panel_note = .mfrm_jml_panel_note(fit),
        facet_counts = vapply(enc$facet_levels[enc$base_facets], length, integer(1)),
        exposure = exposure, overlap = overlap$table, steps = fit$steps, anchors = enc$anchor_application),
        class = c("mfrm_contrasts", "list"))
@@ -664,6 +680,38 @@ summary.mfrm_contrasts <- function(object, ..., tolerance = NULL, type = c("esti
   paste(sentences, collapse = " ")
 }
 
+.mfrm_print_comparisons <- function(tab, weights, details) {
+  if (!is.matrix(weights) || is.null(colnames(weights)) ||
+      !all(tab$Contrast %in% rownames(weights))) return(invisible(NULL))
+  side <- function(w) {
+    ids <- names(w)
+    quote_id <- !grepl("^[[:alnum:]_.]+$", ids)
+    ids[quote_id] <- encodeString(ids[quote_id], quote = '"')
+    if (all(w == 1 / length(w))) {
+      if (length(w) == 1L) return(ids)
+      return(paste0("mean(", paste(ids, collapse = ", "), ")"))
+    }
+    terms <- paste(w, "*", ids, collapse = " + ")
+    if (length(w) == 1L) terms else paste0("(", terms, ")")
+  }
+  if (any(tab$Status == "provided") && length(tab$PositiveLocation))
+    cat(strwrap(paste0("For a positive estimate, the first side is ", tab$PositiveLocation[1L], "."),
+                width = getOption("width")), sep = "\n")
+  definitions <- vapply(as.character(tab$Contrast), function(label) {
+    w <- weights[label, ]
+    paste(side(w[w > 0]), "-", side(-w[w < 0]))
+  }, character(1))
+  for (definition in unique(definitions)) {
+    labels <- paste(tab$Contrast[definitions == definition], collapse = ", ")
+    line <- paste(labels, "=", definition)
+    if (!details && nchar(line, type = "width") > getOption("width"))
+      line <- paste(labels, "- see the weights matrix or print with details = TRUE.")
+    cat(strwrap(line, width = getOption("width"), exdent = 2L), sep = "\n")
+  }
+  if (any(tab$Status == "unidentified_contrast"))
+    cat("An unidentified comparison cannot establish an ordering or a tie.\n")
+}
+
 #' @rdname mfrm_contrasts
 #' @export
 print.mfrm_contrasts <- function(x, ..., row.names = FALSE, details = FALSE) {
@@ -671,8 +719,8 @@ print.mfrm_contrasts <- function(x, ..., row.names = FALSE, details = FALSE) {
   cat(strwrap(.mfrm_contrast_message(tab), width = getOption("width")), sep = "\n")
   cat(paste(c(x$design$Estimator, tab$Facet[1L], "logits", paste0(100 * tab$Level[1L], "%"),
               tab$Interval[1L], tab$IntervalScope[1L]), collapse = " | "), "\n", sep = "")
-  if (details && length(tab$PositiveLocation))
-    cat("For a positive estimate the positive-weight side is ", tab$PositiveLocation[1L], ".\n", sep = "")
+  .mfrm_print_comparisons(tab, x$weights, details)
+  if (length(x$panel_note)) cat(strwrap(x$panel_note), sep = "\n")
   if ("Decision" %in% names(tab))
     cat(sprintf("Tolerance [%s, %s] logits. Decisions use unrounded limits.\n",
                 tab$ToleranceLower[1L], tab$ToleranceUpper[1L]))
@@ -680,7 +728,8 @@ print.mfrm_contrasts <- function(x, ..., row.names = FALSE, details = FALSE) {
   if (any(.mfrm_sandwich_provided(tab), na.rm = TRUE)) {
     cat(sprintf("Calibration sample: %d persons, %d ratings.\n", x$design$Persons, x$design$RetainedRows))
   }
-  if ("WithinPersonSupport" %in% names(tab) || any(.mfrm_sandwich_provided(tab), na.rm = TRUE))
+  if (identical(x$design$Estimator, "JML") || "WithinPersonSupport" %in% names(tab) ||
+      any(.mfrm_sandwich_provided(tab), na.rm = TRUE))
     cols <- c(cols, intersect(c("SharedPersons", "ComparedPersons"), names(tab)))
   dots <- list(...)
   if (is.null(dots$digits)) dots$digits <- 4L

@@ -76,6 +76,74 @@ test_that("Fair Average prints the selected reference plan and native intervals"
   }
 })
 
+test_that("missing interaction cells cannot change pass decisions under relabelling", {
+  d <- load_mfrmr_data("example_core")
+  fs <- c("Rater", "Criterion")
+  omit <- d$Rater == "R01" & d$Criterion == "Content"
+  for (method in c("JML", "CML")) for (id in c("R01", "X01")) {
+    nd <- d
+    nd$Rater[d$Rater == "R01"] <- id
+    x <- nd[!omit, ]
+    f <- fit_mfrm(x, "Person", fs, "Score", method = method, facet_interactions = fs)
+    expect_warning(y <- predict(f, nd, se.fit = TRUE), "48 prediction rows withheld")
+    expect_equal(y$fit[!omit], fitted(f), tolerance = 1e-9)
+    expect_true(all(is.na(y$fit[omit]) & is.na(y$se.fit[omit])))
+    expect_warning(p <- predict(f, nd, type = "probs"),
+                   paste0("48 prediction rows withheld.*", id, " / Criterion Content.*newdata.*mfrmr_messages"))
+    expect_identical(is.na(p[, 1L]), omit)
+    expect_equal(drop(p[!omit, ] %*% 1:4), fitted(f), tolerance = 1e-9)
+    expect_warning(fixed <- predict(f, nd, theta = 0), "768 prediction rows withheld")
+    expect_true(all(is.na(fixed)))
+    expect_true(all(is.na(f$person$FairM)))
+    expect_warning(tab <- fair_average_table(f), "48 Fair averages withheld.*pending.*mfrmr_messages")
+    expect_error(confint(f), paste0("assignment roster.*", id, " / Criterion Content.*mfrmr_messages"))
+    expect_true(all(is.na(tab$raw_by_facet$Person$Measure)))
+    wf <- step_mfrm_diagnose(mfrm_workflow(x, "Person", fs, "Score", fit = f), cut_scores = 2.5)
+    dec <- wf$diagnostics$decisions
+    expect_equal(dec$PassAvailable, 0L)
+    expect_true(is.na(dec$PassCount) && is.na(dec$PassRatePct))
+    expect_match(dec$InferenceReason, "fair_score_not_verified")
+    expect_false(grepl("cut_outside", dec$InferenceReason))
+  }
+  # A saved workflow may contain the previous, arbitrary point estimates.
+  wf$fit$person$FairM <- 3
+  wf$diagnostics$decisions$PassCount <- 48L
+  expect_true(is.na(summary(wf)$decisions$PassCount))
+  expect_true(all(is.na(as.data.frame(wf$fit, component = "person")$Estimate)))
+  expect_true(all(is.na(tidy(wf$fit, "persons")$fair_m)))
+  expect_warning(v <- predict(wf$fit, type = "fair"), "Fair averages withheld.*X01.*pending")
+  expect_true(all(is.na(v)))
+  before <- wf$fit$facets
+  report <- render_mfrm_report(wf)
+  start <- strsplit(report, "## 1.", fixed = TRUE)[[1L]][1L]
+  expect_match(start, "Pass counts and rates are unavailable", fixed = TRUE)
+  expect_match(start, "Do not count missing scores as failures")
+  expect_match(start, "X01 / Criterion Content")
+  expect_match(start, "refit and recheck")
+  expect_false(grepl("Review calibration:|\\*\\*Severity\\*\\*|Finite person measures", report))
+  expect_identical(wf$fit$facets, before)
+  card <- render_mfrm_report(wf, rater = "R02")
+  expect_match(card, "Defer rater judgments")
+  expect_false(grepl("X01|SeverityLogit|FairM", card))
+  expect_true(all(grepl("assignments", tidy(wf)$action)))
+  expect_output(print(wf$fit), "mfrmr_messages")
+  expect_output(print(summary(wf$fit)), "mfrmr_messages")
+  expect_output(print(wf), "Pass counts and rates are unavailable")
+  expect_error(plot(wf$fit, type = "cut_sensitivity", cut_grid = 2.5), "Pass rates unavailable.*X01.*mfrmr_messages")
+  wf$fit$encoding$retained_data <- NULL
+  expect_true(all(is.na(predict(wf$fit, type = "wle")$Estimate)))
+})
+
+test_that("person and facet tables remain distinct when a facet is named Person", {
+  d <- load_mfrmr_data("example_core")
+  names(d)[match(c("Person", "Rater"), names(d))] <- c("ID", "Person")
+  f <- fit_mfrm(d, "ID", c("Person", "Criterion"), "Score", method = "JML")
+  tab <- fair_average_table(f)
+  expect_equal(nrow(tab$raw_by_facet$ID), 48)
+  expect_equal(nrow(tab$raw_by_facet$Person), 4)
+  expect_equal(nrow(tab$stacked), 56)
+})
+
 test_that("cut inversion tolerates unavailable facet rows and excluded persons", {
   d <- load_mfrmr_data("example_core")
   d$Weight <- ifelse(d$Person == d$Person[1L], 0, 1)

@@ -597,7 +597,8 @@ test_that("free MML population means are checked jointly with constrained facet 
   fit$conditional_location_rank$rank <- fit$conditional_location_rank$columns
   expect_false(summary(fit)$readiness$ready)
   for (model in c("RSM", "PCM")) {
-    expect_error(fit_mfrm(d, "Person", facets, "Score", model = model, step_facet = "Criterion",
+    expect_error(fit_mfrm(d, "Person", facets, "Score", model = model,
+                          step_facet = if (model == "PCM") "Criterion",
                           population_formula = ~ 1, warn_connectivity = FALSE),
                  "population and facet location design is rank-deficient")
   }

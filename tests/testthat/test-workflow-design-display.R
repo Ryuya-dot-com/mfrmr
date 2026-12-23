@@ -31,6 +31,11 @@ test_that("anchored calibrations pass through a workflow with their retained row
                fit_method = "both", draw = FALSE)
   expect_equal(as.character(ggplot2::ggplot_build(both)$layout$layout$Statistic), c("Infit", "Outfit"))
   expect_true(all(both$data$Statistic == "Outfit"))
+  marks <- ggplot2::ggplot_build(both)$data
+  ids <- Filter(function(x) "label" %in% names(x), marks)[[1]]
+  last <- tapply(both$data$FitMnSq, both$data$Level, max)
+  expect_setequal(ids$label, names(last))
+  expect_true(all(ids$x > last[as.character(ids$label)]))
   post <- both$data$FitBasis == "Posterior-integrated"
   expect_equal(both$data$FitZSTD[post], tidy(wf, "raters")$post_outfit_zstd)
   expect_equal(both$data$FitZSTD[!post], tidy(wf, "raters")$outfit_zstd)

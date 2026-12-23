@@ -37,6 +37,7 @@ cran_light_tests <- c(
   "connectivity-rank",
   "connectivity-links",
   "rating-row-trace",
+  "input-design",
   "api-downstream",
   "refit-contracts",
   "batch-identity",

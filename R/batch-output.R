@@ -11,6 +11,24 @@
     stop("`score_matrix` row names disagree with the rating design. Align rows explicitly before fitting.", call. = FALSE)
 }
 
+# A rejected column must not extend the shared rubric of the other replicates.
+# Unlisted owners have no local bounds. Keep the first offending input row.
+.mfrm_batch_support_errors <- function(scores, design, keep, owner, support) {
+  levels <- .mfrm_support_levels(support, is.null(owner))
+  rows <- which(keep)
+  ids <- if (is.null(owner)) rep("Common", length(rows)) else
+    trimws(as.character(design[[owner]][rows]))
+  idx <- match(ids, levels)
+  lower <- support$Min[idx]
+  upper <- support$Max[idx]
+  vapply(seq_len(ncol(scores)), function(i) {
+    y <- round(scores[, i])
+    j <- which(y < lower | y > upper)[1L]
+    if (is.na(j)) return(NA_character_)
+    .mfrm_support_error(scores[j, i], rows[j], lower[j], upper[j], ids[j])
+  }, character(1))
+}
+
 # Positions are local to a call. User keys survive column permutations and splitting.
 .mfrm_batch_keys <- function(n, input_names, replicate_id, FUN, return_fits, person_data = NULL) {
   if (!is.null(FUN) && !is.function(FUN)) stop("`FUN` must be a function or NULL.", call. = FALSE)
@@ -23,9 +41,9 @@
   if (!is.null(replicate_id)) {
     if (!is.atomic(replicate_id) || !is.null(dim(replicate_id)) || !valid(as.character(replicate_id)))
       stop("Supply one unique, nonempty `replicate_id` per replicate.", call. = FALSE)
-    if (individual && !is.null(input_names) && !identical(input_names, as.character(replicate_id)))
+    id <- .mfrm_id_labels(replicate_id, "`replicate_id`")
+    if (individual && !is.null(input_names) && !identical(input_names, id))
       stop("`replicate_id` conflicts with the rating names used to match `person_data`.", call. = FALSE)
-    id <- as.character(replicate_id)
   } else {
     id <- input_names
     if (!is.null(id) && !valid(id)) {

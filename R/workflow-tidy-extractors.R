@@ -246,7 +246,7 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
             post_outfit_mnsq = p_ou, post_outfit_zstd = p_oz))
     }
     if (component == "persons") {
-        pt <- x$person
+        pt <- .mfrm_checked_persons(x)
         p_in <- if ("PostInfitMnSq" %in% names(pt)) pt$PostInfitMnSq else rep(NA_real_, nrow(pt))
         p_iz <- if ("PostInfitZSTD" %in% names(pt)) pt$PostInfitZSTD else rep(NA_real_, nrow(pt))
         p_ou <- if ("PostOutfitMnSq" %in% names(pt)) pt$PostOutfitMnSq else rep(NA_real_, nrow(pt))

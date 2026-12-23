@@ -220,7 +220,9 @@ Thirty replications give little precision for assessing 95% coverage. If the und
 ### Compact batch mode (`return_fits = FALSE`)
 
 Use `return_fits = FALSE` for convergence counts, log-likelihoods and
-readiness status. All fits in a call are assembled before summarization.
+readiness status. After checking inputs, compact batches estimate, check
+and summarize up to eight replicates at a time. The input matrix or
+encoded designs still occupy memory.
 With `FUN` the ordinary batch returns one R result per replication and
 still constructs fits within the block. For large studies, split replications into blocks with fixed scoring
 bounds. See the [paired condition example](mfrmr-workflow.html#compare-many-conditions-on-the-same-simulated-ratings)

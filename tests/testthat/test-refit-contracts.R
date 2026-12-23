@@ -137,7 +137,7 @@ test_that("refitting preserves estimators and step designs and rejects altered i
   expect_error(update(f),class="mfrm_refit_unavailable")
 })
 
-test_that("ordinary JML checks adjusted totals against individual weighted support", {
+test_that("JML uses each person's weighted range in both calibration paths", {
   d <- load_mfrmr_data("example_core")
   fs <- c("Rater","Criterion")
   i <- d$Person == "P001"
@@ -153,10 +153,19 @@ test_that("ordinary JML checks adjusted totals against individual weighted suppo
     # Sixteen ratings, three steps per rating, each with weight 1/256.
     expect_error(direct(3/16),"xtreme.*retained rating row")
     expect_error(direct(.3),"attainable score range")
-    f <- direct(.02)
+    expect_error(direct(3/16, facet_shrinkage = "laplace"), "xtreme.*attainable")
+    expect_error(direct(.3, model = "GPCM", slope_facet = "Criterion"), "xtreme.*attainable")
+    expect_error(direct(.02), "tie or reverse")
+    expect_error(direct(1/256), "tie or reverse")
+    expect_error(direct(.002, model = "GPCM", slope_facet = "Criterion"), "free discrimination")
+    f <- direct(.002)
     expect_true(is.finite(f$person$Estimate[1]))
     expect_equal(sign(f$person$Estimate[1]),sign(endpoint-2.5))
     expect_identical(update(f)$person,f$person)
+    for (g in list(f, direct(.002, facet_shrinkage = "laplace"))) {
+      shift <- sum(d$W[i] * abs(predict(g)[i] - endpoint))
+      expect_equal(shift, .002, tolerance = 1e-5)
+    }
     anchors <- data.frame(Facet="Person",Level=c("P001","P002"),Anchor=c(0,1))
     expect_identical(direct(.3,anchors=anchors)$person$Estimate[1],0)
   }

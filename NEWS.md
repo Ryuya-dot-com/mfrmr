@@ -2,6 +2,60 @@
 
 Unreleased.
 
+- Wright maps separate crowded facet points and show their count.
+  Use `compact = TRUE` for a narrow figure. Interactive person dots now
+  show the EAP posterior SD or the model SE when available.
+- Horizontal intervals in `plot(fit, "persons")` accept `level` and
+  match `confint(fit, component = "person", se_type = "real")`.
+- Wright maps accept `person_fill = "fair_average"` for one histogram
+  tile per person. A supplied `reference_plan` sets the same rating
+  conditions for the colours and the score ruler. Only the person column
+  uses the colour scale. Shapes identify the other columns. Set
+  `person_display = "dots"` to preserve each ability's vertical position
+  and show rounded Fair averages as background bands.
+  Shaded maps omit the right-hand ruler by default. Add
+  `fair_average = TRUE` to show it alongside the colours.
+- Dashboards apply a supplied rating context to both the Wright map
+  and category curves. GPCM workflow curves now follow the fitted model
+  by default. Supply `newdata` for specific rating contexts. With
+  ability-only discrimination, dotted lines mark the adjusted crossings.
+- Explicit `cut_scores` replace workflow cutoffs in person plots and
+  cutoff sensitivity plots. Use `NULL` to hide the lines.
+
+- JML now uses `xtreme = 0` by default in workflows, direct fits and
+  batches. Unanchored extreme totals have no finite unadjusted measure
+  or Fair average. Pass rates exclude them. See `?mfrmr_migration`
+  before repeating a previous adjustment.
+- Missing interaction cells can leave person scores and new predictions
+  undetermined. PCM and GPCM now withhold affected predictions and Fair
+  averages. A free location direction in GPCM JML blocks Wald inference.
+- Cutoff tables reuse inversions for identical rating mixes. Compact batch
+  summaries process up to eight fits at a time after input checks.
+- RSM always shares thresholds. For separate steps by criterion, use
+  `model = "PCM", step_facet = "Criterion"`. See `?mfrmr_migration` to
+  reproduce earlier fits with declared category bounds.
+- Input checks flag numeric IDs that can lose digits, duplicate columns
+  in assignment or rubric tables, and dates or durations used as anchors.
+  Score matrix columns rejected during input checks no longer expand
+  the inferred rubric for other replicates.
+
+- Warnings and reports suggest a first check when a result needs review.
+  Cut-score summaries distinguish unavailable scores from unavailable
+  borderline counts. During calibration review, reports leave standard
+  errors blank in the main facet, step and rater tables and omit adjusted
+  scores from rater feedback. See `?mfrmr_messages` for a
+  worked example of checking the assignment roster and refitting.
+
+- For common-step rating scale models fitted by ordinary JML or CML,
+  person Fair averages and new predictions are withheld when the
+  calibration cannot determine them. Pass counts and rates are missing
+  if no person can be assessed. Recreate saved tables and reports before
+  using them for decisions.
+
+- Fair average tables retain the examinees when a facet is named
+  `Person`. Reports show limits of the severity screen for small panels
+  alongside the screening results.
+
 - Testlet MML checks whether within-person assignments and anchors support
   facet differences. Unequal panel sizes or anchors in just one panel
   could previously conceal a dependence on population assumptions.
@@ -53,9 +107,11 @@ Unreleased.
 - `confint()` checks parameter names and positive integer indices.
   Free profile intervals keep unsupported population rows with a reason.
   Models without slopes return an empty slope data frame.
-- Ordinary JML rejects unreachable adjusted extreme scores. Review
-  previously reported abilities when weights are small relative to
-  `xtreme`. See `?mfrmr_messages` for an example.
+- JML rejects adjustments that can tie or reverse ordered scores or
+  change freely estimated discriminations when the scale origin moves.
+  Laplace-penalized JML now uses the full adjustment even when
+  the person's weights sum to less than one. Ordinary JML resolves small
+  adjustments near either endpoint. See `?mfrmr_messages` for an example.
 
 - Explicitly select the target when a contrast fits several facets.
   Under latent regression, new IDs with unusable covariates now receive

@@ -21,7 +21,10 @@ fit_mfrm(
 }
 \arguments{
   \item{data}{A \code{data.frame} of observed ratings in long format (one row per observed rating; missing assignments are absent rows rather than zeros).}
-  \item{person}{Character string naming the person (examinee/target) identifier column.}
+  \item{person}{Name of the person identifier column. Import long person and
+    facet IDs and IDs with leading zeros as text in every table. Numeric IDs
+    must retain their value when converted to labels and have absolute value
+    below \eqn{2^{53}}.}
   \item{formula}{Optional named argument for a one-sided facet design. Use column
     names as categorical facets, \code{+} for main effects and \code{:} for
     two-way interactions. For example, \code{~ Rater + Task + Rater:Group}
@@ -49,7 +52,11 @@ fit_mfrm(
     rubric endpoints to detect values outside that scale.}
   \item{model}{\code{"GMFRM"} is accepted as an alias for \code{"GPCM"}; fitted objects retain the code \code{"GPCM"}. Measurement model family: \code{"RSM"} (shared step thresholds across elements), \code{"PCM"} (facet-specific step thresholds governed by \code{step_facet}), or \code{"GPCM"} (GMFRM with facet-specific discrimination and steps governed by \code{slope_facet} and \code{step_facet}).}
   \item{method}{Estimation method: \code{"MML"} (Gauss-Hermite or Laplace-adaptive marginal ML), \code{"JML"} / \code{"JMLE"} (joint ML), \code{"JML_jeffreys"} (Jeffreys/Firth-penalized JML with finite extreme-score estimates and Block-Schur standard errors), or \code{"CML"} (conditional ML conditioning on person total scores for \code{"RSM"} and \code{"PCM"}).}
-  \item{step_facet}{One facet name from \code{facets} for PCM or GMFRM. Each level of this facet has its own centered step thresholds. Multiple names are an error. In GMFRM, \code{NULL} selects the last slope family and \code{"Common"} shares steps across all ratings.}
+  \item{step_facet}{For RSM omit this argument for shared thresholds.
+    For PCM or GMFRM, name one facet from \code{facets} for separate
+    centered thresholds at each level. The default selects the last
+    facet for PCM or the last slope family for GMFRM. In RSM and GMFRM,
+    \code{"Common"} and \code{"RSM"} request shared thresholds.}
   \item{slope_facet}{For GMFRM, names of the non-person facets whose levels have their own discrimination. Each rating's slope is the product of the slopes for its selected levels. Other columns in \code{facets} can contribute additive location effects. MML accepts more than two slope families. Evidence for recovery with these specifications is limited.}
   \item{rating_min}{Optional integer lower bound of the rubric scale. Inferred from observed scores if \code{NULL}.}
   \item{rating_max}{Optional integer upper bound of the rubric scale. Inferred from observed scores if \code{NULL}.}
@@ -61,7 +68,11 @@ fit_mfrm(
   \item{population_sd}{Optional positive scalar fixing the person ability standard deviation (in logits) under \code{method = "MML"}. With \code{population_formula = NULL}, \code{population_sd = 1} fixes a standard normal \eqn{N(0, 1)} distribution (matching \code{mfrmr} 0.3.2 and \code{TAM} defaults). With a \code{population_formula} (e.g., \code{population_formula = ~ 1, population_sd = 0.5}), the mean coefficients are estimated conditional on that SD.}
   \item{facet_interactions}{Optional list of length-2 character vectors (e.g., \code{list(c("Rater", "Criterion"))}) estimating sum-to-zero 2-way interaction terms jointly with main effects. Both facets need at least two observed levels. Declare a pair once, in either order. Its colon-separated name must be distinct from existing facet names.}
   \item{step_constraints}{Optional \code{data.frame} with columns \code{Level}, \code{From}, \code{To}, and \code{Value} or \code{Group} fixing or tying step transitions across levels while preserving within-ladder sum-to-zero identification.}
-  \item{category_support}{Optional \code{data.frame} with columns \code{Level}, \code{Min}, and \code{Max} declaring inclusive per-level category bounds on the original rubric scale for mixed binary/polytomous rubrics.}
+  \item{category_support}{Optional data frame of inclusive integer bounds
+    \code{Min} and \code{Max} in the original rubric units. Use one row
+    with \code{Level = "Common"} for shared steps. For separate steps
+    supply one row per restricted \code{Level} of the step facet.
+    Other levels use the full scale. Bounds do not change the step model.}
   \item{category_policy}{Optional character string matching \code{\link{describe_mfrm_data}}: \code{"preserve"} (default when \code{NULL}) retains integer rubric spacing across unobserved intermediate scores. \code{"collapse"} is rejected in \code{fit_mfrm()} so empty rubric categories are never merged silently.}
   \item{facet_formulas}{Optional named list of one-sided covariate formulas (e.g., \code{list(Rater = ~ Experience)}) decomposing facet locations via explanatory linear predictors.}
   \item{facet_data}{Optional named list of element-level covariate \code{data.frame}s corresponding to \code{facet_formulas}, with one row per element ID in each table.}
@@ -185,14 +196,26 @@ Fixed persons have \code{ScoreMethod = "fixed_anchor"} and missing individual
 standard errors and interval limits. The remaining estimates and intervals
 condition on the supplied values. Prior calibration uncertainty is excluded.
 
-The direct fit defaults to \code{control = list(xtreme = 0)}. Supply one
-finite nonnegative number. Ordinary unpenalized RSM/PCM JML omits
+Direct, batch and workflow JML fits default to \code{xtreme = 0}. Supply one
+finite nonnegative number in weighted total-score units. With zero adjustment,
+unanchored extreme totals have no finite measure, Fair average or person
+interval. An endpoint prediction for the recorded ratings does not replace
+a missing Fair average. Ordinary unpenalized RSM/PCM JML omits
 unanchored extreme persons from calibration. A positive adjustment moves
 their subsequent scoring target inward from the observed endpoint. The
-target must lie strictly inside each person's weighted score range.
-The GPCM and penalized JML solver includes adjusted extreme persons in
-joint calibration when \code{xtreme > 0}. Comparisons across these
-settings require a common extreme-score policy. See \code{\link{mfrmr_migration}}.
+adjustment must be strictly smaller than both half the person's weighted
+score range and the smallest positive weight among that person's ratings
+with at least two allowed categories. This preserves ordering relative to
+the adjacent attainable score and the opposite endpoint on the same plan.
+Laplace-penalized JML includes adjusted persons in joint calibration.
+When discrimination is freely estimated, a positive adjustment for any
+unanchored extreme total can make calibration depend on the scale origin.
+Such fits stop. Use \code{xtreme = 0}. See \code{\link{mfrmr_migration}}.
+
+Short panels can inflate JML differences even when numerical checks pass.
+Report the ratings per person, shared persons for each contrast and whether
+steps were estimated or fixed. An interval conditions on supplied anchors.
+The status \code{ready} does not establish nominal interval coverage.
 Under the default one-slope-family GMFRM MML identification, an anchored facet leaves the cohort mean estimable when all other facet origins are set. With full-predictor slopes, moving a severity origin and the cohort mean by the same amount preserves response probabilities. For ability-only slopes the ability coefficient depends on the rating context, so an additive shift in severity need not have that interpretation.
 With partial anchors and a population design that restricts the common mean, the fit reports that the remaining estimates condition on that restriction. An explicit zero cohort mean is a substantive assumption.
 In GMFRM and Laplace-penalized JML the mean of the active person estimates is free when the facet origins are set. Choosing a freely translatable noncentered facet instead sets the active person mean to zero. The parameter count and joint covariance use this constraint.

@@ -272,9 +272,10 @@ prepare_mfrm_population_scaffold <- function(data, person, population_formula = 
     if (!person_id %in% names(person_data)) {
         stop("`person_id = '", person_id, "'` is not a column in `person_data`.", call. = FALSE)
     }
-    observed_persons <- unique(as.character(data[[person]]))
+    .mfrm_check_columns(person_data, person_id, "`person_data`")
+    observed_persons <- unique(.mfrm_id_labels(data[[person]], person))
     person_tbl <- as.data.frame(person_data, stringsAsFactors = FALSE)
-    person_tbl[[person_id]] <- as.character(person_tbl[[person_id]])
+    person_tbl[[person_id]] <- .mfrm_id_labels(person_tbl[[person_id]], paste0("person_data$", person_id))
     if (anyNA(person_tbl[[person_id]]) || any(!nzchar(person_tbl[[person_id]]))) {
         stop("`person_data` contains missing or empty person IDs in column `", person_id, "`.", call. = FALSE)
     }
@@ -384,6 +385,7 @@ normalize_expected_mfrm_design <- function(expected_design, person, facets) {
         stop("`expected_design` must be a data.frame.", call. = FALSE)
     }
     required <- c(person, facets)
+    .mfrm_check_columns(expected_design, required, "`expected_design`")
     missing_cols <- setdiff(required, names(expected_design))
     if (length(missing_cols) > 0L) {
         stop("`expected_design` is missing required column(s): ", paste(missing_cols, collapse = ", "),
@@ -393,8 +395,9 @@ normalize_expected_mfrm_design <- function(expected_design, person, facets) {
         stop("`expected_design` must contain at least one planned rating cell.", call. = FALSE)
     }
     out <- as.data.frame(expected_design[, required, drop = FALSE], stringsAsFactors = FALSE)
+    for (id in required)
+        out[[id]] <- trimws(.mfrm_id_labels(out[[id]], paste0("expected_design$", id)))
     names(out)[1L] <- "Person"
-    out[] <- lapply(out, function(x) trimws(as.character(x)))
     invalid <- vapply(out, function(x) any(is.na(x) | !nzchar(x)), logical(1))
     if (any(invalid)) {
         stop("`expected_design` contains missing or blank IDs in: ", paste(names(out)[invalid], collapse = ", "),

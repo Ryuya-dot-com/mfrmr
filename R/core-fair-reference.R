@@ -1,6 +1,122 @@
 
 mfrm_fair_reference_score_fit <- function(fit) .mfrm_validate_fit(fit)
 
+# At a fixed person total, transferring one point between two ratings
+# relates steps a and b whenever the other ratings can absorb the remainder.
+# Swapping those two ratings separates step changes from location changes.
+.mfrm_cml_shared_steps <- function(enc) {
+  K <- enc$n_cat - 1L
+  if (K == 1L) return(TRUE)
+  totals <- rowsum(cbind(score = enc$score0, count = 1L), enc$person0)
+  lo <- pmax(1, totals[, 1L] - (totals[, 2L] - 2L) * K)
+  hi <- pmin(2L * K - 1L, totals[, 1L])
+  keep <- lo <= hi
+  # A transfer between steps a and b requires a + b - 1 points.
+  available <- cumsum(tabulate(lo[keep], 2L * K) - tabulate(hi[keep] + 1L, 2L * K)) > 0
+  link <- matrix(available[outer(seq_len(K), seq_len(K), "+") - 1L], K)
+  diag(link) <- TRUE
+  all(.mfrm_bound_components(Matrix::Matrix(link, sparse = TRUE)) == 1L)
+}
+
+# Fitted probabilities also enter the information matrix. Check identifiability
+# without calling predict(), refitting, or changing the working coefficients.
+.mfrm_score_support <- function(fit, rows = NULL, person = NULL) {
+  e <- fit$encoding
+  if (!fit$model %in% c("RSM", "PCM", "GPCM") ||
+      !fit$method %in% c("JML", "CML", "MML") ||
+      (!is.null(fit$error) && nzchar(fit$error))) return(NULL)
+  n <- if (is.null(rows)) e$n_person else length(rows$offset)
+  hold <- function(reason) list(blocked = rep(TRUE, n), location = rep(TRUE, n), reason = reason)
+  lay <- fit$xi_layout
+  if (fit$method == "MML") {
+    F <- .mfrm_current_location_rank(fit)$population_flat
+    if (!length(F)) return(NULL)
+  } else {
+    if (fit$method == "JML" && isTRUE(fit$control$facet_l2_pen > 0)) return(NULL)
+    audit <- .mfrm_current_boundary(fit)
+    if (isTRUE(audit$detected)) return(hold("no_finite_calibration"))
+    if (fit$method == "JML" && length(audit$flat)) {
+      if (!identical(audit$status, "structural_nonidentification"))
+        return(hold("calibration_not_verified"))
+      F <- audit$flat / audit$units
+    } else {
+      rank <- .mfrm_current_location_rank(fit)
+      if (rank$rank == rank$columns) return(NULL)
+      if (fit$method == "CML") {
+        if (identical(audit$status, "information_unavailable"))
+          audit <- .mfrm_cml_boundary(fit, require_covariance = FALSE)
+        if (isTRUE(audit$detected)) return(hold("no_finite_calibration"))
+        if (!identical(audit$status, "no_conditional_recession_detected"))
+          return(hold("calibration_not_verified"))
+      }
+      if (fit$method == "CML" && (fit$model == "PCM" || e$n_step_groups > 1L)) {
+        F <- rank$conditional_flat %||% .mfrm_cml_flat(fit)
+        if (ncol(F) < rank$columns - rank$rank) return(hold("calibration_not_verified"))
+      } else {
+        if (fit$method == "CML" && (e$step_cat_min != 0L || e$step_cat_max != e$n_cat - 1L ||
+                                     !.mfrm_cml_shared_steps(e)))
+          return(hold("step_locations_not_verified"))
+        r <- .mfrm_conditional_location_rank(fit, return_basis = TRUE)
+        F <- if (!r$rank) diag(r$columns) else
+          qr.Q(qr(r$basis), complete = TRUE)[, seq_len(r$columns) > r$rank, drop = FALSE]
+      }
+    }
+    if (nrow(F) > lay$step_start &&
+        any(abs(F[lay$step_start + seq_len(lay$step_len), , drop = FALSE]) > 1e-8))
+      return(hold("step_locations_not_verified"))
+  }
+  # Compare the change in a target offset to that in the person's calibration
+  # rows along every direction of constant likelihood. Given theta cannot move.
+  calibration <- matrix(0, e$n_obs, ncol(F))
+  target <- matrix(0, n, ncol(F))
+  for (f in seq_along(e$facets)) {
+    cols <- lay$facet_start[f] + seq_len(lay$facet_len[f])
+    delta <- e$facet_signs[f] * .mfrm_facet_basis(e, f) %*% F[cols, , drop = FALSE]
+    calibration <- calibration + delta[e$facet_mat0[, f] + 1L, , drop = FALSE]
+    if (is.null(rows)) {
+      target <- sweep(target, 2L, colMeans(delta), "+")
+    } else {
+      target <- target + delta[rows$index0[[f]] + 1L, , drop = FALSE]
+    }
+  }
+  if (identical(e$slope_formula, 1L)) {
+    calibration <- calibration / fit$alpha_obs
+    target <- target / if (is.null(rows)) .mfrm_fair_alpha(fit) else rows$alpha
+  }
+  moves <- function(x) rowSums(!is.finite(x) | abs(x) > 1e-8) > 0L
+  if (is.null(rows)) person <- seq_len(n)
+  if (is.null(person)) return(list(blocked = moves(target), reason = "unidentified_prediction"))
+  p <- e$person0 + 1L
+  shifts <- calibration[match(seq_len(e$n_person), p), , drop = FALSE]
+  # Extreme totals contribute no within-person constraints. A single shift
+  # must still cancel on every rating used to score that person.
+  unstable <- unique(p[moves(calibration - shifts[p, , drop = FALSE])])
+  shifts[unstable, ] <- NA_real_
+  shifts[which(is.finite(e$person_anchor)), ] <- 0
+  list(blocked = moves(target - shifts[person, , drop = FALSE]), location = moves(shifts),
+       reason = "unidentified_prediction")
+}
+
+.mfrm_checked_persons <- function(fit, support = .mfrm_score_support(fit)) {
+  pt <- fit$person
+  if (is.null(support)) return(pt)
+  pt$FairM[support$blocked] <- NA_real_
+  fields <- intersect(c("FairZ", "Estimate", "ModelSE", "RealSE", "ConditionalSE",
+                        "EAP", "PosteriorSD", "WLE", "WLE_SE"), names(pt))
+  pt[support$location, fields] <- NA_real_
+  if ("WLEStatus" %in% names(pt)) pt$WLEStatus[support$location] <- support$reason
+  pt
+}
+
+.mfrm_score_message <- function(reason, interactions) {
+  why <- switch(reason,
+    no_finite_calibration = "The model has no finite calibration.",
+    unidentified_prediction = "Different calibrations fit the ratings equally well but give different predictions.",
+    step_locations_not_verified = "The rating steps could not be verified.",
+    "The calibration could not be verified.")
+  paste(why, .mfrm_review_action(reason, interactions))
+}
+
 
 mfrm_fair_reference_plan <- function(fit, plan) {
     mfrm_fair_reference_score_fit(fit)
@@ -73,6 +189,27 @@ mfrm_fair_reference_scores <- function(fit, plan, level = NULL) {
     out
 }
 
+.mfrm_fair_alpha <- function(fit) {
+  a <- fit$alpha_obs
+  w <- fit$encoding$weight
+  keep <- is.finite(a) & a > 0 & w > 0
+  if (any(keep)) exp(stats::weighted.mean(log(a[keep]), w[keep])) else 1
+}
+
+# Use the same allowed step groups for an individual's ratings and the pooled ruler.
+.mfrm_fair_mix <- function(enc, rows = NULL) {
+  if (is.null(rows)) {
+    totals <- rowsum(enc$weight, enc$step_group0 + 1L, reorder = FALSE)
+    mix <- numeric(enc$n_step_groups)
+    mix[as.integer(rownames(totals))] <- totals[, 1L] / sum(totals)
+    return(mix)
+  }
+  group <- enc$step_group0[rows] + 1L
+  weight <- enc$weight[rows]
+  w <- vapply(seq_len(enc$n_step_groups), function(g) sum(weight[group == g]), numeric(1))
+  w / sum(w)
+}
+
 .mfrm_person_fair_curve <- function(fit, facet_estimates = fit$facets$Estimate) {
   enc <- fit$encoding
   sc <- fit$step_cumulative
@@ -84,8 +221,7 @@ mfrm_fair_reference_scores <- function(fit, plan, level = NULL) {
     values <- values[is.finite(values)]
     enc$facet_signs[match(fc, enc$facets)] * if (length(values)) mean(values) else 0
   }, numeric(1)))
-  valid_alpha <- is.finite(fit$alpha_obs) & fit$alpha_obs > 0 & enc$weight > 0
-  alpha <- if (any(valid_alpha)) exp(stats::weighted.mean(log(fit$alpha_obs[valid_alpha]), enc$weight[valid_alpha])) else 1
+  alpha <- .mfrm_fair_alpha(fit)
   function(theta, mix) {
     active <- which(mix > 0)
     sum(vapply(active, function(g) {
@@ -96,5 +232,37 @@ mfrm_fair_reference_scores <- function(fit, plan, level = NULL) {
       p <- exp(lp - max(lp)); p <- p / sum(p)
       mix[g] * (fit$rating_min + sum(k * p))
     }, numeric(1)))
+  }
+}
+
+
+# Invert the observed-plan curves once per distinct mix and cut. Each call
+# returns a vector in person order, including any withheld scores.
+.mfrm_fair_thresholds <- function(fit, blocked) {
+  enc <- fit$encoding
+  active_rows <- which(enc$weight > 0)
+  by_person <- split(active_rows, factor(enc$person0[active_rows] + 1L, levels = seq_along(blocked)))
+  mixes <- lapply(seq_along(blocked), function(i) {
+    if (blocked[i]) return(NA_real_)
+    .mfrm_fair_mix(enc, by_person[[i]])
+  })
+  # Hexadecimal doubles preserve distinct weights even a single bit apart.
+  keys <- vapply(mixes, function(w) paste(sprintf("%a", w), collapse = ","), "")
+  group <- match(keys, unique(keys))
+  mixes <- mixes[!duplicated(keys)]
+  expected <- .mfrm_person_fair_curve(fit)
+  function(ct) {
+    vapply(mixes, function(mix) {
+      if (any(!is.finite(mix))) return(NA_real_)
+      active <- which(mix > 0)
+      bounds <- fit$rating_min + c(sum(mix[active] * enc$step_cat_min[active]),
+                                   sum(mix[active] * enc$step_cat_max[active]))
+      if (ct <= bounds[1L] || ct >= bounds[2L]) return(NA_real_)
+      width <- 8
+      while (width < 1e6 && (expected(-width, mix) > ct || expected(width, mix) < ct)) width <- width * 2
+      tryCatch(stats::uniroot(function(th) expected(th, mix) - ct,
+                              c(-width, width), tol = 1e-9)$root,
+               error = function(e) NA_real_)
+    }, numeric(1))[group]
   }
 }

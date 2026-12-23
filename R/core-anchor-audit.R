@@ -9,8 +9,9 @@ normalize_anchor_df <- function(df) {
     if (length(facet_col) == 0 || length(level_col) == 0 || length(anchor_col) == 0) {
         return(tibble::tibble(Facet = character(0), Level = character(0), Anchor = numeric(0)))
     }
-    dplyr::filter(tibble::tibble(Facet = as.character(df[[facet_col[1]]]), Level = as.character(df[[level_col[1]]]),
-        Anchor = suppressWarnings(as.numeric(df[[anchor_col[1]]]))), !is.na(Facet), !is.na(Level))
+    dplyr::filter(tibble::tibble(Facet = as.character(df[[facet_col[1]]]),
+        Level = .mfrm_id_labels(df[[level_col[1]]], "anchors$Level"),
+        Anchor = .mfrm_anchor_values(df[[anchor_col[1]]], "anchors")), !is.na(Facet), !is.na(Level))
 }
 
 normalize_group_anchor_df <- function(df) {
@@ -26,8 +27,10 @@ normalize_group_anchor_df <- function(df) {
         0) {
         return(tibble::tibble(Facet = character(0), Level = character(0), Group = character(0), GroupValue = numeric(0)))
     }
-    dplyr::filter(tibble::tibble(Facet = as.character(df[[facet_col[1]]]), Level = as.character(df[[level_col[1]]]),
-        Group = as.character(df[[group_col[1]]]), GroupValue = suppressWarnings(as.numeric(df[[value_col[1]]]))),
+    dplyr::filter(tibble::tibble(Facet = as.character(df[[facet_col[1]]]),
+        Level = .mfrm_id_labels(df[[level_col[1]]], "group_anchors$Level"),
+        Group = .mfrm_id_labels(df[[group_col[1]]], "group_anchors$Group"),
+        GroupValue = .mfrm_anchor_values(df[[value_col[1]]], "group_anchors")),
         !is.na(Facet), !is.na(Level), !is.na(Group))
 }
 

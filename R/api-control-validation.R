@@ -62,15 +62,43 @@
     stop("`slope_prior_sd` requires a GMFRM with estimated slopes.", call. = FALSE)
 }
 
+# Keys must be safe even when a lookup table contains just one of two
+# distinct numbers that would print as the same label.
+.mfrm_id_labels <- function(x, source) {
+  if (!is.null(dim(x)) || is.list(x) || is.complex(x))
+    stop(source, " must contain one ID per row. Supply a vector of labels.", call. = FALSE)
+  labels <- as.character(x)
+  if (is.double(x)) {
+    rows <- which(!is.na(x) & !duplicated(x))
+    printed <- labels[rows]
+    if (!is.object(x) || identical(class(x), "AsIs")) {
+      mark <- getOption("OutDec")
+      if (!identical(mark, ".")) printed <- sub(mark, ".", printed, fixed = TRUE)
+      parsed <- suppressWarnings(as.double(printed))
+      values <- unclass(x)[rows]
+      bad <- which(!is.finite(parsed) | abs(values) >= 2^53 | parsed != values)
+    } else {
+      # A class can supply its own nonnumeric labels (e.g. calendar dates).
+      bad <- which(duplicated(printed))
+    }
+    if (length(bad))
+      stop("Unsafe numeric ID in ", source, " at row ", rows[bad[1L]],
+           ". Converting it to a label can lose precision and merge distinct IDs. ",
+           "Import the original IDs as character strings in all matching tables.", call. = FALSE)
+  }
+  labels
+}
+
 .mfrm_normalize_ids <- function(data, ids) {
   trimmed <- integer(length(ids))
   names(trimmed) <- ids
   for (id in ids) {
     raw <- data[[id]]
-    label <- trimws(as.character(raw))
+    original <- .mfrm_id_labels(raw, paste0("`", id, "`"))
+    label <- trimws(original)
     blank <- which(!is.na(label) & !nzchar(label))
     if (length(blank)) stop("Blank ", id, " ID at row ", blank[1L], ".", call. = FALSE)
-    trimmed[id] <- sum(label != as.character(raw), na.rm = TRUE)
+    trimmed[id] <- sum(label != original, na.rm = TRUE)
     if (trimmed[id]) {
       if (is.factor(raw)) {
         levels(raw) <- trimws(levels(raw))
@@ -92,10 +120,10 @@
   suppressWarnings(as.double(x))
 }
 
-.mfrm_check_columns <- function(data, columns) {
+.mfrm_check_columns <- function(data, columns, source = "the data") {
   dupes <- intersect(columns, names(data)[duplicated(names(data))])
   if (length(dupes))
-    stop("Selected columns include duplicate names in the data: ", paste(dupes, collapse = ", "),
+    stop("Selected columns include duplicate names in ", source, ": ", paste(dupes, collapse = ", "),
          ". Rename columns so each name is unique.", call. = FALSE)
 }
 

@@ -104,8 +104,10 @@ include calibration uncertainty or guarantee coverage under misspecification.
 \code{Available_ModelSE}/\code{Available_RealSE} count persons contributing to each
 borderline count. A wholly unavailable count is \code{NA}, not zero. Cutoffs at
 or outside a person's attainable open Fair(M) range have no finite logit
-inverse. \code{PassCount} and \code{PassRatePct} remain descriptive, with denominator
-\code{PassAvailable}. See \code{\link[=analyze_dff]{analyze_dff()}} for refit restrictions.
+inverse. \code{PassAvailable} counts persons with a usable Fair(M) score.
+When none qualify, \code{PassCount} and \code{PassRatePct} are missing.
+A missing standard error alone does not exclude a score from the pass count.
+See \code{\link[=analyze_dff]{analyze_dff()}} for refit restrictions.
 }
 \examples{
 utils::data("mfrmr_example_core", package = "mfrmr")

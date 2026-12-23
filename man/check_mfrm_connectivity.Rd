@@ -42,7 +42,8 @@ check_mfrm_connectivity(
   and model facet columns, in left-to-right order.}
   \item{score}{Character string naming the numeric rubric score column.}
   \item{model}{Measurement model family (\code{"RSM"}, \code{"PCM"}, or \code{"GPCM"}).}
-  \item{step_facet}{Facet owning category thresholds when \code{model} is \code{"PCM"} or \code{"GPCM"}.}
+  \item{step_facet}{Facet owning category thresholds for PCM or GMFRM.
+    Omit for RSM. See \code{\link{fit_mfrm}} for shared steps.}
   \item{rating_min}{Optional integer minimum rubric score.}
   \item{rating_max}{Optional integer maximum rubric score.}
   \item{anchors}{Optional individual element anchor \code{data.frame} (\code{Facet}, \code{Level}, \code{Anchor}) linking subsets to a common logit origin.}

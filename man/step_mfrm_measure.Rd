@@ -24,7 +24,7 @@ step_mfrm_measure(
   facet_data = NULL,
   quad_points = 31L,
   mml_integration = c("auto", "fixed", "adaptive"),
-  xtreme = 0.3,
+  xtreme = 0,
   warn_connectivity = TRUE,
   bootstrap = 0L,
   threads = 1L,
@@ -78,7 +78,10 @@ is zero. The default estimates the mean and SD with centered facets.}
 
 \item{mml_integration}{\code{"auto"} (default for MML), \code{"fixed"}, or \code{"adaptive"}. Automatic integration compares two orders, including structural covariance and SE stability; it is not a bound on integration error or coverage.}
 
-\item{xtreme}{Extreme-score adjustment for \code{JML} (default \code{0.3} for FACETS compatibility).}
+\item{xtreme}{JML adjustment in weighted total-score units. The default
+\code{0} leaves unanchored extreme totals without finite measures or Fair
+averages. To reproduce the 0.4.5 workflow setting, specify \code{xtreme = 0.3}.
+See \code{\link[=fit_mfrm]{fit_mfrm()}} for the effect on calibration.}
 
 \item{warn_connectivity}{Logical; if \code{TRUE} (default), emits a \code{warning()} before
 estimation if disconnected rating subsets or empty interior categories are detected.}

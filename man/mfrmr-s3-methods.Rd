@@ -184,6 +184,16 @@ identification, scoring or estimation method, use \code{fit_mfrm()}.
 Older or batch fits without the saved design signature cannot be updated.
 Use \code{\link{mfrm_calibration_bundle}} for fixed calibration scoring.
 
+For ordinary JML and CML rating scale models with a common step ladder,
+an incomplete assignment can leave the location of a person or a missing
+facet combination undetermined. An observed rating can still have a
+unique fitted probability. For new data, affected response, link and
+probability predictions are missing. Supplying \code{theta} fixes ability
+and can change which rows are estimable. A detected lack of a finite
+calibration withholds new predictions and person Fair averages.
+Use \code{as.data.frame(fit, component = "person")} to check person
+measures before reporting them. See \code{\link{mfrmr_messages}}.
+
 For two-facet steps, supply both facet columns in \code{newdata}.
 For an unobserved pair of known levels, additive response, probability
 and link predictions give a warning. Pair-specific predictions and
@@ -230,7 +240,13 @@ an inaccurate likelihood at steep category transitions. Inspect
 models. A manually selected fixed or adaptive order has no automatic
 stability check.
 
-Interaction tables retain estimates for inspection when inference is
+For RSM, PCM and GPCM, missing interaction cells can leave some predictions
+undetermined even when all observed ratings have unique fitted probabilities.
+Use \code{predict(fit, newdata)} to check the requested rows. When a
+calibration shift changes a Fair average, that score is withheld from the
+pass-rate denominator. See \code{\link{mfrmr_messages}}.
+
+Interaction tables retain calibration coordinates for inspection when inference is
 withheld. Wald statistics and p-values are then missing. Standard errors
 are also missing except for the weak-scale review described below.
 After a failed automatic quadrature check, the inline local bias table

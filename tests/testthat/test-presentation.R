@@ -35,7 +35,13 @@ test_that("person estimates stay visible when Infit or interval estimates are un
   expect_equal(as.character(p$data$Band[1:4]),
                c("Infit unavailable", "Infit unavailable", "Infit MnSq <= 1.30", "Infit MnSq > 1.30"))
   expect_true(all(is.na(p$data$Low[1:2]) & is.na(p$data$High[1:2])))
-  expect_equal(p$data$High[3], f$person$Estimate[3] + 1.96 * f$person$RealSE[3])
+  expect_equal(p$data$High[3], f$person$Estimate[3] + qnorm(.975) * f$person$RealSE[3])
+  f$person$RealSE[4] <- 0
+  custom <- plot(f, "persons", level = .89)
+  expect_match(custom$labels$x, "89%")
+  expect_equal(custom$data$Low, unname(confint(f, "person", level = .89, se_type = "real")[, 1]))
+  expect_true(is.na(custom$data$High[4]))
+  expect_error(plot(f, "persons", level = 1), "strictly between")
   expect_true(any(grepl("Infit unavailable for 2 of 48", attr(p, "mfrm_notes"))))
   expect_true(any(grepl("intervals unavailable for 2 of 48", attr(p, "mfrm_notes"))))
   expect_null(p$labels$caption)
@@ -183,6 +189,121 @@ test_that("conditional Wright crossings give equal adjacent response probabiliti
   expect_error(plot(ability_only, "wright", newdata = d[1:2, ]), "one row")
 })
 
+test_that("Wright histogram tiles retain counts, bin boundaries and individual Fair averages", {
+  fit <- presentation_fit("core-jml.rds")
+  base <- plot(fit, "wright", binwidth = .5)
+  bins <- presentation_layer(base, "GeomRect")
+  p <- plot(fit, "wright", binwidth = .5, person_fill = "fair_average")
+  tiles <- presentation_layer(p, "GeomRect")
+  points <- function(g) {
+    i <- which(vapply(g$layers, function(layer) inherits(layer$geom, "GeomPoint"), logical(1)))
+    ggplot2::ggplot_build(g)$data[[i]]
+  }
+  markers <- points(p)
+  expect_gt(length(unique(points(base)$colour)), 1L)
+  expect_equal(length(unique(markers$shape)), 3L)
+  expect_identical(unique(markers$colour), "#303030")
+  expect_gt(length(unique(ggplot2::ggplot_build(p)$data[[2]]$fill)), 1L)
+  expect_null(attr(p, "mfrm_fair_average"))
+  expect_false(any(grepl("Fair average", p$scales$get_scales("x")$labels)))
+  both <- plot(fit, "wright", binwidth = .5, person_fill = "fair_average", fair_average = TRUE)
+  expect_identical(attr(both, "mfrm_fair_average"), attr(base, "mfrm_fair_average"))
+  expect_identical(presentation_layer(both, "GeomRect"), tiles)
+  expect_identical(tiles$Lower, rep(bins$Lower, bins$Count))
+  expect_identical(tiles$Upper, rep(bins$Upper, bins$Count))
+  expect_equal(sort(tiles$FairAverage), sort(fit$person$FairM))
+  expect_equal(tiles$Right - tiles$Left, rep(.94 / max(bins$Count), nrow(tiles)))
+  expect_false("Person" %in% names(tiles))
+  expect_equal(p$scales$get_scales("fill")$limits, c(fit$rating_min, fit$rating_max))
+  expect_null(base$scales$get_scales("fill"))
+  expect_null(attr(plot(fit, "wright", person_fill = "fair_average",
+                        fair_average = FALSE), "mfrm_fair_average"))
+  for (mode in c("stars","density"))
+    expect_error(plot(fit, "wright", person_fill = "fair_average", person_display = mode), "histogram")
+  expect_error(plot(fit, "wright", person_fill = "pass"), "constant")
+  # Ties at -0.25 and 0.25 go up to the next half-logit row. Keep empty
+  # rows empty and exclude a non-finite ability, even if it has a stored score.
+  fit$person$Estimate[] <- NA_real_
+  fit$person$Estimate[1:5] <- c(.25, -.25, -1.5, .25, .15)
+  fit$person$FairM[1:5] <- c(3.4, 2.3, 1.8, 2.9, NA)
+  p <- plot(fit, "wright", yardstick = 2, person_fill = "fair_average", palette = "monochrome")
+  tiles <- presentation_layer(p, "GeomRect")
+  expect_equal(tiles$Lower, c(-1.75, -.25, -.25, .25, .25))
+  expect_equal(tiles$FairAverage, c(1.8, 2.3, NA, 2.9, 3.4))
+  expect_true(any(grepl("unavailable Fair averages", attr(p, "mfrm_notes"))))
+  expect_equal(ggplot2::ggplot_build(p)$data[[2]]$fill[3], "black")
+  fit$converged <- FALSE
+  expect_warning(held <- plot(fit, "wright", person_fill = "fair_average"), "colours withheld")
+  expect_false("FairAverage" %in% names(presentation_layer(held, "GeomRect")))
+  expect_null(held$scales$get_scales("fill"))
+})
+
+test_that("Wright maps spread crowded panels without sampling or changing vertical positions", {
+  f <- presentation_fit("core-jml.rds")
+  r <- which(f$facets$Facet == "Rater")[1L]
+  raters <- f$facets[rep(r, 500), ]
+  raters$Level <- sprintf("R%03d", 1:500)
+  raters$Estimate <- rep(seq(-1,1,length.out=25), each=20)
+  f$facets <- rbind(raters, f$facets[f$facets$Facet != "Rater", ])
+  p <- plot(f, "wright", fair_average = FALSE)
+  markers <- presentation_layer(p, "GeomPoint")
+  d <- markers[markers$Panel == "Rater", ]
+  expect_identical(d$Logit, raters$Estimate)
+  expect_equal(anyDuplicated(d[c("XPos", "Logit")]), 0L)
+  expect_true(all(abs(d$XPos-2) < .5))
+  expect_true("Rater (n = 500)" %in% p$scales$get_scales("x")$labels)
+  expect_false(any(presentation_layer(p, "GeomText")$Panel == "Rater"))
+  expect_error(plot(f, "wright", compact = 1), "compact")
+})
+
+test_that("Wright dots preserve tied logits and shade only the shared score ruler", {
+  f <- presentation_fit("core-jml.rds")
+  f$person$Estimate[1:4] <- c(.121, .121, .122, NA_real_)
+  dots <- function(...) plot(f, "wright", person_display = "dots", person_fill = "fair_average", ...)
+  p <- dots()
+  d <- presentation_layer(p, "GeomPoint")
+  expect_equal(d$Logit, sort(f$person$Estimate))
+  expect_equal(anyDuplicated(d), 0L)
+  expect_false("Person" %in% names(d))
+  expect_equal(d$ModelSE, f$person$ModelSE[order(f$person$Estimate, na.last = NA)])
+  small <- dots(compact = TRUE)
+  expect_identical(presentation_layer(small, "GeomPoint"), d)
+  expect_identical(attr(small, "mfrm_fair_bands"), attr(p, "mfrm_fair_bands"))
+  expect_true(all(nchar(strsplit(small$labels$caption, "\n")[[1]])<=40))
+  b <- attr(p, "mfrm_fair_bands")
+  expect_null(attr(p, "mfrm_fair_average"))
+  expect_identical(attr(dots(fair_average = TRUE), "mfrm_fair_bands"), b)
+  expect_equal(floor(d$ScaleAverage + .5), b$Score[findInterval(d$Logit, b$Bottom)])
+  expect_match(p$scales$get_scales("x")$labels[1], "47 of 48 shown")
+  cap <- strsplit(dots(show_notes = TRUE)$labels$caption, "\n")[[1]]
+  expect_equal(sum(grepl("Bands show", cap)), 1L)
+  expect_equal(head(b$Top,-1), tail(b$Bottom,-1))
+  expect_true(nrow(b) > 1)
+  ticks <- attr(dots(fair_average = TRUE), "mfrm_fair_average")
+  expect_gt(nrow(ticks), 0)
+  for (i in seq_len(nrow(b)-1L)) {
+    at <- match(b$Score[i]+.5, ticks$FairAverage)
+    if (!is.na(at)) expect_equal(b$Top[i], ticks$Logit[at], tolerance = 1e-8)
+  }
+  zoom <- dots(yardstick = list(lines = 3, range = c(-.5,.5)), fair_average = FALSE)
+  expect_equal(presentation_layer(zoom, "GeomPoint")$Logit, d$Logit[abs(d$Logit)<=.5])
+  axes <- Filter(function(l) inherits(l$geom, "GeomSegment") && "x" %in% names(l$data), zoom$layers)
+  line <- Filter(function(l) all(l$data$x == l$data$xend & l$data$y != l$data$yend), axes)[[1]]$data
+  expect_gt(line$x, max(d$XPos))
+  expect_match(zoom$scales$get_scales("x")$labels[1], sprintf("%d of 48 shown", sum(abs(d$Logit)<=.5)))
+  expect_false(any(grepl("all bins", attr(zoom,"mfrm_notes"))))
+  expect_null(attr(zoom, "mfrm_fair_average"))
+  expect_equal(range(attr(zoom, "mfrm_fair_bands")[c("Bottom","Top")]), c(-.5,.5))
+  expect_null(attr(plot(f,"wright",person_display="dots"), "mfrm_fair_bands"))
+  expect_error(dots(binwidth = .25), "Omit binwidth")
+  f$converged <- FALSE
+  expect_warning(held <- dots(), "colours withheld")
+  expect_null(attr(held,"mfrm_fair_bands"))
+  expect_null(presentation_layer(held, "GeomPoint")$ModelSE)
+  expect_null(attr(held,"mfrm_fair_average"))
+  expect_match(held$labels$caption, "withheld")
+})
+
 test_that("Wright Fair average separates a pooled rubric mix from a specified reference panel", {
   skip_on_cran()
   d <- load_mfrmr_data("example_core")
@@ -195,6 +316,8 @@ test_that("Wright Fair average separates a pooled rubric mix from a specified re
   counts <- table(factor(d$Criterion, levels = fit$encoding$step_owners))
   expect_equal(unname(attr(actual, "step_weights")), as.numeric(counts / sum(counts)))
   expect_equal(unique(actual$Reference), "Rating-weighted step-group mix")
+  pooled <- plot(fit, "wright", person_display = "dots", person_fill = "fair_average")
+  expect_match(pooled$labels$caption, "Individual Fair averages can differ")
   offset <- sum(vapply(split(fit$facets, fit$facets$Facet), function(tb) tb$Sign[1] * mean(tb$Estimate), numeric(1)))
   eval_group <- function(th) apply(fit$step_cumulative, 1L, function(cum) {
     k <- seq_along(cum) - 1L
@@ -211,9 +334,33 @@ test_that("Wright Fair average separates a pooled rubric mix from a specified re
   expect_equal(attr(ticks, "reference_plan")$NormalizedWeight, c(.25,.75))
   direct <- function(th) weighted.mean(predict(fit, plan[c("Rater","Criterion")], theta = th), plan$Weight)
   expect_equal(vapply(ticks$Logit, direct, numeric(1)), ticks$FairAverage, tolerance = 1e-8)
+  p_dots <- plot(wf, "wright", draw = FALSE, person_display = "dots", person_fill = "fair_average",
+                 reference_plan = plan, yardstick = list(lines = 2, range = c(-3,3)))
+  bands <- attr(p_dots, "mfrm_fair_bands")
+  dots <- presentation_layer(p_dots, "GeomPoint")
+  expect_equal(dots$ScaleAverage, vapply(dots$Logit, direct, numeric(1)), tolerance = 1e-9)
+  expect_identical(unique(dots$Reference), "reference plan")
+  idx <- which(abs(fit$person$Estimate) <= 3)
+  expect_equal(dots$PosteriorSD, fit$person$PosteriorSD[idx[order(fit$person$Estimate[idx])]])
+  expect_gt(nrow(bands), 1)
+  expect_equal(vapply(head(bands$Top, -1), direct, numeric(1)), head(bands$Score,-1) + .5,
+               tolerance = 1e-8)
   expect_equal(vapply(fit$person$Estimate, direct, numeric(1)),
                fair_average_table(fit, reference_plan = plan)$reference_scores$Estimate, tolerance = 1e-10)
   expect_false(isTRUE(all.equal(actual$Logit, ticks$Logit)))
+  colour <- function(...) presentation_layer(plot(wf, "wright", draw = FALSE,
+    person_fill = "fair_average", yardstick = 2, ...), "GeomRect")
+  individual <- colour()
+  common <- colour(reference_plan = plan)
+  check_bins <- function(tiles, fair) {
+    lower <- floor(fit$person$Estimate * 2 + .5) / 2 - .25
+    expect_equal(tiles$Lower, sort(lower))
+    expect_equal(tiles$FairAverage, fair[order(lower, fair)], tolerance = 1e-9)
+  }
+  check_bins(individual, fit$person$FairM)
+  check_bins(common, fair_average_table(fit, reference_plan = plan)$reference_scores$Estimate)
+  expect_false(isTRUE(all.equal(individual$FairAverage, common$FairAverage)))
+  expect_identical(individual$Left, common$Left)
   expect_null(attr(plot(fit, "wright", fair_average = FALSE), "mfrm_fair_average"))
   expect_error(plot(fit, "wright", reference_plan = transform(plan, Weight = -1)), "positive")
   fit$converged <- FALSE
@@ -286,6 +433,18 @@ test_that("optional widgets retain counts, diagnostic notes, and conditional cur
   w <- plot(f, "wright", interactive = TRUE)
   text <- function(w) unlist(lapply(plotly::plotly_build(w)$x$data, "[[", "text"), use.names = FALSE)
   expect_s3_class(w, "plotly")
+  tiles <- plot(wf, "wright", interactive = TRUE, person_fill = "fair_average")
+  hover <- text(tiles)
+  expect_true(any(grepl("Bin Count: .*Fair average: ", hover)))
+  expect_false(any(grepl("Person: P", hover)))
+  dots <- plot(wf, "wright", interactive = TRUE, person_fill = "fair_average", person_display = "dots")
+  expect_true(nrow(attr(dots,"mfrm_fair_bands")) > 1)
+  expect_match(dots$x$layout$xaxis$title$text, "nearest score")
+  expect_null(attr(dots,"mfrm_fair_average"))
+  expect_true(any(grepl("Fair average on shared scale", text(dots))))
+  expect_true(any(grepl("Model SE (logits)", text(dots), fixed = TRUE)))
+  expect_false(any(grepl("Person: P", text(dots))))
+  expect_equal(sum(startsWith(text(dots), "Logit: "), na.rm = TRUE), sum(is.finite(f$person$Estimate)))
   expect_equal(attr(w, "mfrm_notes"), attr(plot(f, "wright"), "mfrm_notes"))
   objects <- if (mfrmr_full_regression()) list(f, wf) else list(f)
   for (obj in objects) {
@@ -318,7 +477,9 @@ test_that("optional widgets retain counts, diagnostic notes, and conditional cur
   wf_curves <- plot(wf, "category_curves", newdata = ctx, interactive = TRUE)
   expect_true(any(grepl("R04", text(wf_curves))))
   expect_true(any(grepl("Probability: ", text(wf_curves))))
-  expect_true(any(grepl("Fit Basis: ", text(plot(f, "pathway", interactive=TRUE)))))
+  path <- plot(f, "pathway", interactive = TRUE)
+  expect_true(any(grepl("Fit Basis: ", text(path))))
+  expect_true(any(vapply(path$x$data, function(tr) identical(tr$textposition, "middle right"), logical(1))))
   expect_error(plot(f, "residual_qq", interactive = TRUE), "Interactive plots support")
 })
 

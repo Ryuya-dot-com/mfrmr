@@ -1767,7 +1767,7 @@ diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "bot
   fit_method <- match.arg(fit_method)
   mnsq_range <- .mfrm_validate_mnsq_range(mnsq_range)
   zstd_limit <- .mfrm_validate_zstd_limit(zstd_limit)
-  p_df <- fit$person
+  p_df <- .mfrm_checked_persons(fit)
   f_df <- fit$facets
   p_df$Fixed <- match(p_df$Person, fit$encoding$person_levels) %in% which(is.finite(fit$encoding$person_anchor))
   f_df <- .mfrm_report_facet_locations(f_df, .mfrm_fixed_facet_rows(fit$encoding, f_df))

@@ -39,11 +39,15 @@ mfrm_batch_fit(
   \item{score_matrix}{Optional integer/numeric matrix (\code{nrow(data) x R}) of
   replicated scores. Supply plain numeric values in every column. Check signedness and
   rubric bounds before combining imported columns into a matrix, which may discard type
-  information. Missing scores are omitted per column. Unless supplied explicitly, the common rubric spans retained ratings across columns and declared category support.}
+  information. Missing scores are omitted per column. Inferred limits span
+  retained ratings in columns that pass input checks and the declared
+  category support. A later estimation or callback failure leaves these
+  limits unchanged. Set both limits to keep a fixed rubric across batches.}
   \item{missing_codes}{Missing-code policy as in \code{\link{fit_mfrm}}, applied before row selection in each replicate.}
   \item{model}{\code{"GMFRM"} is accepted as an alias for \code{"GPCM"}; fitted objects retain the code \code{"GPCM"}. Measurement model family (\code{"RSM"}, \code{"PCM"}, or \code{"GPCM"}).}
   \item{method}{Estimation method (\code{"MML"}, \code{"JML"}, \code{"JML_jeffreys"}, or \code{"CML"}).}
-  \item{step_facet}{Facet owning thresholds when \code{model} is \code{"PCM"} or \code{"GPCM"}.}
+  \item{step_facet}{Facet owning thresholds for PCM or GMFRM. Omit for
+    RSM. See \code{\link{fit_mfrm}} for shared steps.}
   \item{slope_facet}{Facet(s) owning discrimination slopes when \code{model = "GPCM"}.}
   \item{slope_reference}{Reference slope facet constrained to geometric mean 1 in 2-family \code{GPCM}.}
   \item{slope_type}{GPCM parameterization: \code{"full_predictor"} or \code{"ability_only"}.}
@@ -66,7 +70,9 @@ mfrm_batch_fit(
   \item{slope_prior_sd}{Optional log-normal prior SD regularizing GPCM log-slopes.}
   \item{quad_points}{Integer number of quadrature points, at least five, for \code{MML} (default \code{31L}).}
   \item{mml_integration}{Integration mode: \code{"auto"} (MML default), \code{"fixed"}, or \code{"adaptive"}. See \code{\link{fit_mfrm}} for the automatic refinement limits and tolerances.}
-  \item{xtreme}{Extreme-score adjustment for \code{JML} (default \code{0}).}
+  \item{xtreme}{JML adjustment in weighted total-score units. The default
+  \code{0} leaves unanchored extreme totals without finite measures or Fair
+  averages. See \code{\link{fit_mfrm}} for the effect on calibration.}
   \item{whexact}{Logical flag for exact Wilson-Hilferty \code{ZSTD} (default \code{FALSE}).}
   \item{bias_facets}{Optional target and context facet names for local bias. Each returned fit identifies both elements, the target direction and the individual t interval.}
   \item{maxit}{Maximum optimization iterations (default \code{400L}).}
@@ -121,8 +127,10 @@ For unpenalized GMFRM JML, the batch warns once for each distinct joint
 information or convergence issue. Set \code{return_fits = TRUE} to inspect
 each replicate with \code{summary()} and \code{tidy()}.
 Empirical Bayes shrinkage uses the final calibration after quadrature refinement.
-The compact output is assembled after constructing the fits in each call.
-For large studies, split the columns into blocks, retain global replicate
+With \code{return_fits = FALSE}, estimation and refinement use blocks of
+up to eight replicates. The score matrix or encoded inputs remain in memory.
+Complete fits and callbacks still use the full batch. To further limit
+memory use, split the columns into blocks, retain global replicate
 IDs and use the same declared rating bounds across all blocks. See
 \code{vignette("mfrmr-workflow", package = "mfrmr")} for a paired example.
 Numerical controls are supplied directly. For two-facet \code{step_formula}

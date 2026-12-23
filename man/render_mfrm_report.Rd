@@ -74,8 +74,12 @@ observed-score Generalizability and Decision Studies (\code{G-Study}/\code{D-Stu
 rater diagnostics (\code{Fair(M)}, \code{ModelSE} vs \code{RealSE}, \code{Infit}/\code{Outfit}),
 optional \code{RajuSA-Welch} pairwise bias, DFF, and cut-score sensitivity tables,
 and individual rater calibration feedback cards.
-The opening summary shows calibration readiness, D-Study plans at equal
-rating counts and the availability of rater screening. In the unexpected
+The opening summary highlights withheld pass decisions and limits of
+rater screening. When calibration requires review, it suggests a first check.
+The main facet, step and rater tables omit standard errors during review.
+Feedback cards omit adjusted scores. A standalone card retains the
+descriptive location if weights alone prompted review. See \code{\link{mfrmr_messages}}.
+Compare equal-count plans in the D-study section. In the unexpected
 ratings table, \code{InputRow} is the one-based row of the supplied data frame.
 Only finite standardized residuals contribute to the unexpected-rating count.
 During calibration review, these residuals describe the provisional fit.

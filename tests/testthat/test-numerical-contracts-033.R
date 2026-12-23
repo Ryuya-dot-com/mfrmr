@@ -642,7 +642,7 @@ test_that("classification_table, WLE weights, predict ability checks, and facet/
   utils::data("mfrmr_example_core", package = "mfrmr")
   d <- mfrmr_example_core
 
-  # A1: classification_table() honors per-level category_support in RSM and keeps 0-based ExpectedSum
+  # A1: classification_table() honors per-level category_support in PCM and keeps 0-based ExpectedSum
   cs_mix <- data.frame(
     Level = c("Content", "Organization", "Language", "Accuracy"),
     Min = c(1, 2, 1, 2),
@@ -656,7 +656,7 @@ test_that("classification_table, WLE weights, predict ability checks, and facet/
   d_cs$Score[is_c2] <- pmax(2, d_cs$Score[is_c2])
   f_cs <- fit_mfrm(
     d_cs, "Person", c("Rater", "Criterion"), "Score",
-    model = "RSM", step_facet = "Criterion", method = "MML",
+    model = "PCM", step_facet = "Criterion", method = "MML",
     rating_min = 1, rating_max = 4, category_support = cs_mix,
     control = list(quad_points = 21L, mml_integration = "fixed")
   )
@@ -1062,7 +1062,7 @@ test_that("interrater_agreement validates numeric scores/categories, scale-invar
   d_cs$Score[d_cs$Criterion == "Content"] <- ifelse(d_cs$Score[d_cs$Criterion == "Content"] <= 2, 1, 2)
   d_cs$Score[d_cs$Criterion %in% c("Organization", "Accuracy")] <- pmax(2, d_cs$Score[d_cs$Criterion %in% c("Organization", "Accuracy")])
   f_cs <- fit_mfrm(d_cs, "Person", c("Rater", "Criterion"), "Score",
-                   model = "RSM", step_facet = "Criterion", method = "MML",
+                   model = "PCM", step_facet = "Criterion", method = "MML",
                    rating_min = 1, rating_max = 4, category_support = cs_24,
                    control = list(quad_points = 15L, mml_integration = "fixed"))
   f_cs_extra <- f_cs

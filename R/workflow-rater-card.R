@@ -82,7 +82,8 @@
   selected <- match(rater, rt$Level)
   if (is.na(selected)) stop("Run step_mfrm_diagnose() and supply a known rater ID.", call. = FALSE)
   rx <- rt[selected, , drop = FALSE]
-  ready <- .mfrm_readiness(wf$fit)$ready
+  readiness <- .mfrm_readiness(wf$fit)
+  ready <- readiness$ready
   rating_rows <- wf$diagnostics$observations
   obs <- rating_rows[as.character(rating_rows[[sp$rater_facet]]) == rater, , drop = FALSE]
   cmp <- as.character(rt$Level[is.finite(rt$Estimate)])
@@ -138,13 +139,13 @@
   }
   notes <- c(paste("Rater:", rater, "|", rx$DiagnosticFlag),
              paste("Recommended review:", rx$RecommendedAction),
-             rule_note,
+             if (ready) rule_note,
              .mfrm_residual_note(.tidymfrm_obs_col(obs, "UnexpectedFlag")),
              if (!ready) "Use residuals only to review this provisional calibration.",
              if (ready) .mfrm_infit_rounding_note(rx, fit_basis, mnsq_r, z_lim, digits),
-             .mfrm_location_note(rt),
+             if (ready) .mfrm_location_note(rt),
              z_unavail_note,
-             orient_note)
+             if (ready) orient_note)
 
   possible <- setdiff(sp$facets, sp$rater_facet)
   if (!is.null(criterion_facet) && (length(criterion_facet) != 1L || !criterion_facet %in% possible))
@@ -251,6 +252,13 @@
   }))
   rownames(cat_usage) <- NULL
 
+  if (!ready) {
+    if (identical(readiness$reason_codes, "nonunit_observation_weights_inference_unvalidated")) {
+      severity <- severity[1L]
+      notes <- c(notes, "The weighted location is descriptive only. Its uncertainty and rank are unavailable.")
+    } else severity <- NULL
+    audit$FairM <- NULL
+  }
   list(notes = notes, tables = list("Rater location and comparison panel" = severity,
        "Rater fit and observed rubric scores" = audit,
        "Category usage by criterion" = cat_usage,

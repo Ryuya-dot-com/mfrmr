@@ -43,7 +43,7 @@ and integration settings the same. Both fits use the same contrast weights.}
 comparison (\code{"population"}).}
 \item{row.names}{Whether to print table row names.}
 
-\item{details}{Print the direction, status codes for flagged rows and
+\item{details}{Expand long contrast definitions and print status codes for flagged rows and
 any arbitrary JML coordinates in a separate diagnostic table.}
 \item{object, x}{A result from \code{mfrm_contrasts()}.}
 \item{parm}{Optional contrast names or positive integer positions.}
@@ -80,6 +80,12 @@ Signed contrasts of calibrated facet locations
 }
 \details{
 \subsection{Reading decisions and tolerance bands}{
+Check the status of the requested comparison before interpreting its
+sign. If the design cannot identify the difference, the two estimates
+alone cannot establish which rater was stricter.
+The printed subtraction uses the signs of the weights, regardless of
+input order. Read it with the direction given for a positive estimate.
+Inspect \code{x$weights} for the exact coefficients of each contrast.
 The Note column explains withheld or flagged intervals. When weak scale
 identification is the only issue in an unpenalized GMFRM JML fit with joint
 information, available Wald limits carry a warning and the status
@@ -181,7 +187,7 @@ refitting the original ratings. Penalized estimators and MML use their own
 readiness checks. A contrast of fixed locations has zero sampling variance
 and no sampling interval.
 
-In a connected additive RSM with a common unrestricted step scale,
+In a connected RSM or PCM with the full category range on every ladder,
 full CML can identify some contrasts even when location parameters
 are confounded. Extreme person totals contribute no information.
 The audit removes within-person constant directions and verifies
@@ -193,7 +199,8 @@ that varies along a flat direction has status \code{unidentified_contrast}
 and no diagnostic value. Likelihood boundaries, other readiness
 failures and unverified covariances still preclude these intervals.
 This additional check for confounded locations requires unit weights.
-It does not extend to PCM or interactions. Use \code{\link[=check_mfrm_connectivity]{check_mfrm_connectivity()}}
+For PCM or fitted interactions it requires unanchored, standard step
+scales. Use \code{\link[=check_mfrm_connectivity]{check_mfrm_connectivity()}}
 with \code{design_rank = TRUE} before fitting to inspect the assignment
 and constraints. The rank alone cannot establish a finite solution.
 
@@ -296,3 +303,5 @@ gap <- list(PanelGap = c(R01 = -.5, R02 = -.5, R03 = .5, R04 = .5))
 comparison <- mfrm_contrasts(common, gap, "Rater", population_alternative = grouped)
 summary(comparison, type = "population")
 }
+\concept{rater severity}
+\concept{rater comparison}

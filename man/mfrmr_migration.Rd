@@ -18,6 +18,32 @@ methods can refresh checks and is not an independent refit.
 }
 \section{Changes from 0.4.5}{
 \itemize{
+  \item Inspect the stored \code{fit$encoding$step_facet} and step table.
+  Earlier calls with \code{model = "RSM"}, a facet name in
+  \code{step_facet} and \code{category_support} could fit separate
+  thresholds while reporting RSM. To reproduce those thresholds, refit
+  with \code{model = "PCM"} and keep the same facet and bounds.
+  If the earlier call ignored the facet and used shared steps, omit
+  \code{step_facet}. Verify the step count and the predicted probabilities.
+  \item If a numeric ID lost digits or two labels were combined, import
+  the original IDs as text. Verify the person and facet counts, repeated
+  cells and assignment roster. Recover any anchor values in logits from
+  the calibration records. Refit from the corrected inputs.
+  \code{update()} reuses the saved design and cannot repair it.
+  \item For score matrices with recorded input failures, rerun the batch
+  using the intended \code{rating_min} and \code{rating_max}. To reproduce
+  a previous scale for comparison, set both bounds to the values recorded
+  in the earlier fit. Check them against the rubric before reporting.
+  \item Recheck RSM, PCM and GPCM results before
+  using saved Fair averages or pass rates, especially when interactions
+  include unobserved combinations. Regenerate person tables with
+  \code{as.data.frame(fit, component = "person")}, predictions with
+  \code{predict()}, and decisions with \code{summary(workflow)$decisions}.
+  Recreate any report used for a decision. Reading stored fields directly
+  returns the old values. If the design or estimation information needed
+  to verify the scores is missing, refit from the original ratings.
+  \item If a facet is named \code{Person}, select the person table in
+  \code{fair_average_table()} by the original person column name.
   \item For a current direct fit, \code{update(f)} reuses the saved
   design. For an older fit or a batch result without refit information,
   rerun \code{\link{fit_mfrm}} with the original inputs. For an MML
@@ -68,11 +94,23 @@ methods can refresh checks and is not an independent refit.
   \code{spec = list(centering_scope = "remainder")} only if free
   elements were originally constrained to sum to zero.}
   \item{JML and screening}{
-  The direct fit defaults to \code{control = list(xtreme = 0)} and the
-  workflow to \code{xtreme = 0.3}. Use the same value to compare the two.
-  An adjustment at or beyond the attainable weighted range can produce
-  a spurious endpoint in earlier ordinary JML scores. Refit affected
-  analyses and regenerate person tables and predictions.
+  Direct fits, batches and workflows now agree on \code{xtreme = 0}.
+  Where the adjustment preserves score order and discrimination is fixed,
+  repeat the 0.4.5 workflow setting with
+  \code{step_mfrm_measure(wf, method = "JML", xtreme = 0.3)} or supply
+  \code{xtreme = 0.3} to \code{mfrm_analysis()}. Check the original
+  \code{fit$control$xtreme} before refitting. A change in this setting
+  can change the number of usable Fair averages and pass rates.
+  It can also change Laplace-penalized JML calibration.
+  When an unanchored extreme total needs adjustment and discrimination
+  is freely estimated, use zero. The earlier positive setting could
+  make estimates depend on the scale origin. Saved fits with adjusted
+  totals that predate the order checks require refitting.
+  Refit from the original ratings and weights, then repeat diagnostics.
+  Earlier versions could give a spurious endpoint for an unreachable
+  adjustment or underadjust GPCM and Laplace-penalized JML when a person's
+  weights summed to less than one. Repeating the setting does not reproduce
+  those errors. Compare person tables, predictions and cutoff denominators.
   For DFF, match \code{min_obs} in \code{analyze_dff()} (10) with
   \code{dff_min_obs} in the workflow (2) to reproduce the same eligibility
   rule. Compare tested levels and the size of the adjustment family.}
@@ -164,6 +202,20 @@ The batch interface takes numerical settings directly and does not accept
   reconstruct that historical analysis. For current work use the rubric
   and a unique \code{replicate_id} linked to the condition and seed.}
 }
+}
+\section{Reproducing a plot}{
+To keep a numeric ruler beside shaded Wright maps, supply
+\code{fair_average = TRUE}. Without shading the ruler remains visible by default.
+Wright maps now spread crowded facet columns horizontally. Use the
+interactive plot or the coefficient table to identify individual elements.
+The \code{"persons"} plot now uses the normal quantile from \code{confint()}.
+To reproduce the previous 1.96 multiplier for positive Real SEs, pass
+\code{level = 2 * pnorm(1.96) - 1}. Fixed locations have no estimated interval.
+For a GPCM workflow, category curves now follow the fitted model plot
+when no context is given. To reproduce the earlier conditional curve,
+supply the first retained rating's facet values as a one-row
+\code{newdata} data frame. To show stored and additional cutoff lines
+together, pass their combined numeric vector in \code{cut_scores}.
 }
 \examples{
 d <- load_mfrmr_data("example_core")

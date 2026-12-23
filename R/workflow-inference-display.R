@@ -2,29 +2,13 @@
   if (!is.numeric(cuts) || any(!is.finite(cuts)))
     stop("`cut_scores` must contain finite numeric scores.", call. = FALSE)
   .mfrm_require_step_prediction(fit)
-  pt <- fit$person
+  support <- .mfrm_score_support(fit)
+  pt <- .mfrm_checked_persons(fit, support)
+  blocked <- support$blocked %||% rep(FALSE, nrow(pt))
   enc <- fit$encoding
-  sc <- fit$step_cumulative
-  mixes <- lapply(seq_len(nrow(pt)), function(i) {
-    rows <- which(enc$person0 == i - 1L & enc$weight > 0)
-    w <- numeric(nrow(sc))
-    for (g in seq_len(nrow(sc))) w[g] <- sum(enc$weight[rows][enc$step_group0[rows] == g - 1L])
-    w / sum(w)
-  })
-  expected <- .mfrm_person_fair_curve(fit)
+  inverse <- .mfrm_fair_thresholds(fit, blocked)
   tibble::as_tibble(do.call(rbind, lapply(sort(unique(cuts)), function(ct) {
-    threshold <- vapply(mixes, function(mix) {
-      if (any(!is.finite(mix))) return(NA_real_)
-      active <- which(mix > 0)
-      bounds <- fit$rating_min + c(sum(mix[active] * enc$step_cat_min[active]),
-                                   sum(mix[active] * enc$step_cat_max[active]))
-      if (ct <= bounds[1L] || ct >= bounds[2L]) return(NA_real_)
-      width <- 8
-      while (width < 1e6 && (expected(-width, mix) > ct || expected(width, mix) < ct)) width <- width * 2
-      tryCatch(stats::uniroot(function(th) expected(th, mix) - ct,
-                              c(-width, width), tol = 1e-9)$root,
-               error = function(e) NA_real_)
-    }, numeric(1))
+    threshold <- inverse(ct)
     probability <- function(se) {
       ok <- readiness$ready & is.finite(threshold) & is.finite(pt$Estimate) & is.finite(se) & se > 0
       p <- rep(NA_real_, nrow(pt))
@@ -36,7 +20,10 @@
     finite_cut <- threshold[is.finite(threshold)]
     pass <- pt$FairM >= ct
     why <- unique(c(readiness$reason_codes,
-      if (any(!is.finite(threshold))) "cut_outside_open_fair_score_range",
+      if (any(blocked)) c("fair_score_not_verified", support$reason),
+      if (any(.mfrm_extreme_person(fit))) "extreme_person_score",
+      if (any(is.finite(enc$person_anchor))) "fixed_by_design",
+      if (any(!blocked & !is.finite(threshold))) "cut_outside_open_fair_score_range",
       if (readiness$ready && any(!is.finite(pm) | !is.finite(pr))) "some_person_intervals_unavailable"))
     data.frame(CutFairM = ct,
       CutLogit = if (length(finite_cut) > 0L && diff(range(finite_cut)) < 1e-8) finite_cut[1L] else NA_real_,
@@ -51,6 +38,41 @@
       InferenceStatus = if (!length(why)) "ready" else "review_required",
       InferenceReason = paste(why, collapse = "; "), stringsAsFactors = FALSE)
   })))
+}
+
+.tidymfrm_cut_note <- function(dec, fit) {
+  if (!NROW(dec)) return(NULL)
+  n <- dec$PassAvailable[1L]
+  total <- nrow(fit$person)
+  if (n == total && all(dec$InferenceStatus == "ready")) return(NULL)
+  c(sprintf("Usable Fair averages for %d of %d persons.", n, total),
+    if (!n) "Pass counts and rates are unavailable."
+    else if (n < total) "Pass rates describe only those with scores. Keep the other decisions pending.",
+    if (n < total) "Do not count missing scores as failures.",
+    if (any(grepl("fixed_by_design", dec$InferenceReason)))
+      "Fixed abilities have no estimated intervals. Exclude them from borderline counts.",
+    if (n && all(dec$Available_ModelSE == 0 & dec$Available_RealSE == 0))
+      "Borderline counts are unavailable. Report only descriptive counts at the cutoff."
+    else if (n && any(dec$Available_ModelSE < n | dec$Available_RealSE < n))
+      "Check the number of available intervals for each cutoff and standard error before reporting borderline counts.",
+    if (any(grepl("cut_outside_open_fair_score_range", dec$InferenceReason)))
+      "Check the cutoff against each person's attainable score range. An endpoint has no finite logit cutoff.")
+}
+
+.tidymfrm_review_note <- function(wf, readiness) {
+  dec <- wf$diagnostics$decisions
+  if (any(grepl("fair_score_not_verified", dec$InferenceReason))) {
+    reason <- .mfrm_score_support(wf$fit)$reason
+    return(c(.mfrm_score_message(reason, wf$fit$interactions),
+             "After correcting verified errors or collecting additional ratings, refit and recheck the number with usable scores. Keep unresolved decisions pending."))
+  }
+  if (isFALSE(readiness$ready))
+    return(.mfrm_review_action(readiness$reason_codes, wf$fit$interactions))
+}
+
+.tidymfrm_small_panel_note <- function(dg) {
+  if (isTRUE(dg$readiness$ready) && NROW(dg$raters) && sum(is.finite(dg$raters$Estimate)) <= 5L)
+    "With five or fewer finite locations the distance from the panel mean cannot flag a rater. Check planned comparisons separately."
 }
 
 .tidymfrm_model_label <- function(fit, fit_summary) {
@@ -247,7 +269,7 @@
   rt$InferenceStatus <- r$status
   rt$InferenceReason <- paste(r$reason_codes, collapse = "; ")
   rt <- .mfrm_classify_raters(rt, wf$diagnostics$fit_method, wf$diagnostics$mnsq_range,
-                             wf$diagnostics$zstd_limit, r$ready, paste(r$reason_codes, collapse = "; "))
+                             wf$diagnostics$zstd_limit, r$ready, r$reason_codes)
   if (!r$ready) {
     if (!is.null(wf$diagnostics$bias)) {
       bias <- wf$diagnostics$bias

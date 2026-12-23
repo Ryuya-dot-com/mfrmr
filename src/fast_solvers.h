@@ -469,7 +469,7 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
       int ex_p = out.connectivity.person_extreme_flag[static_cast<size_t>(p)];
       if (use_xtreme && ex_p != 0) {
         double n_p = out.connectivity.person_obs_count[static_cast<size_t>(p)];
-        y_eff += (ex_p < 0 ? 1.0 : -1.0) * (ctrl.xtreme / std::max(1.0, n_p));
+        y_eff += (ex_p < 0 ? 1.0 : -1.0) * (ctrl.xtreme / n_p);
         nll -= w * (cm.log_py + (y_eff - static_cast<double>(y)) * al * tp);
       } else {
         nll -= w * cm.log_py;
@@ -725,6 +725,39 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
 
 inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
                       const FastControl& ctrl, FastFitOutput& out) {
+  // Both solvers use weighted total-score units. Fixed abilities are never
+  // adjusted. Check the open support before starting either calibration.
+  const auto& conn = out.connectivity;
+  if (ctrl.xtreme > 0.0) {
+    for (int p = 0; p < spec.n_person; ++p) {
+      if (conn.person_extreme_flag[p] == 0 ||
+          (!spec.person_anchor.empty() && std::isfinite(spec.person_anchor[p]))) continue;
+      if (!(ctrl.xtreme < conn.person_max_score[p] - conn.person_min_score[p])) {
+        throw std::invalid_argument(
+            "The xtreme adjustment puts the target at or beyond the attainable score range for person " +
+            std::to_string(p + 1) + " (first retained rating row " +
+            std::to_string(spec.p_obs_idx[spec.p_row_ptr[p]] + 1) +
+            "). Check weights and category limits. Use a smaller adjustment or xtreme = 0.");
+      }
+      // One category change in the lightest movable row reaches the nearest
+      // attainable total. With binary singletons the two adjusted ends meet first.
+      double limit = (conn.person_max_score[p] - conn.person_min_score[p]) / 2.0;
+      for (int j = spec.p_row_ptr[p]; j < spec.p_row_ptr[p + 1]; ++j) {
+        int i = spec.p_obs_idx[j], g = spec.step_group[i];
+        if (spec.weight[i] > 0 && smap.cat_max[g] > smap.cat_min[g])
+          limit = std::min(limit, spec.weight[i]);
+      }
+      if (ctrl.xtreme >= limit)
+        throw std::invalid_argument(
+            "The xtreme adjustment can tie or reverse the score order for person " +
+            std::to_string(p + 1) + " (first retained rating row " +
+            std::to_string(spec.p_obs_idx[spec.p_row_ptr[p]] + 1) +
+            "). Use xtreme = 0 or an adjustment below both half the weighted range and the smallest positive weight of a rating with multiple categories.");
+      if (smap.slope_xi_len > 0)
+        throw std::invalid_argument(
+            "Positive xtreme with an unanchored extreme total and free discrimination can make estimates depend on the scale origin. Refit with xtreme = 0.");
+    }
+  }
   if (smap.n_slope_facets > 0 || ctrl.facet_l2_pen > 0.0 || ctrl.slope_l2_pen > 0.0) {
     solve_jml_gpcm_or_penalized(spec, smap, ctrl, out);
     return;
@@ -996,24 +1029,17 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
     if (ext == 0) continue;
     diag_exclude[static_cast<size_t>(p)] = true;
     if (ctrl.xtreme > 0.0) {
-      double target = (ext < 0) ? (out.connectivity.person_min_score[static_cast<size_t>(p)] + ctrl.xtreme)
-                                : (out.connectivity.person_max_score[static_cast<size_t>(p)] - ctrl.xtreme);
+      // Measure distance from the observed endpoint to avoid subtracting
+      // nearly equal totals at the upper end of the scale.
+      bool from_min = ext < 0;
+      double target = ctrl.xtreme;
       int beg = spec.p_row_ptr[static_cast<size_t>(p)];
       int end = spec.p_row_ptr[static_cast<size_t>(p) + 1];
-      // A target outside the open support has no finite solution. Bisection
-      // would otherwise return the opposite end of the numerical bracket.
-      if (!(target > out.connectivity.person_min_score[p] &&
-            target < out.connectivity.person_max_score[p])) {
-        throw std::invalid_argument(
-            "The xtreme adjustment puts the target at or beyond the attainable score range for person " +
-            std::to_string(p + 1) + " (first retained rating row " +
-            std::to_string(spec.p_obs_idx[beg] + 1) +
-            "). Check weights and category limits. Use a smaller adjustment or xtreme = 0.");
-      }
-      double th = (ext < 0) ? -4.0 : 4.0;
-      double lo = -30.0, hi = 30.0;
+      double th = from_min ? -4.0 : 4.0;
+      double lo = -kInf, hi = kInf;
       double v_fin = 0.0;
-      for (int it = 0; it < 50; ++it) {
+      bool solved = false;
+      for (int it = 0; it < 100; ++it) {
         double esum = 0.0, vsum = 0.0;
         for (int idx = beg; idx < end; ++idx) {
           int i = spec.p_obs_idx[static_cast<size_t>(idx)];
@@ -1030,19 +1056,31 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
               eta, out.step_cum.data() + static_cast<size_t>(sg) * C, C,
               spec.score[static_cast<size_t>(i)], probs.data(),
               smap.cat_min[static_cast<size_t>(sg)], smap.cat_max[static_cast<size_t>(sg)]);
-          esum += w * cm.mean;
+          const int a = smap.cat_min[sg], b = smap.cat_max[sg];
+          for (int k = a; k <= b; ++k)
+            esum += w * (from_min ? k - a : b - k) * probs[k];
           vsum += w * cm.var;
         }
         v_fin = vsum;
-        double diff = target - esum;
-        if (diff > 0.0) lo = std::max(lo, th);
-        else hi = std::min(hi, th);
-        if (std::abs(diff) < 1e-11) break;
-        double step = (vsum > 1e-12) ? (diff / vsum) : ((diff > 0.0) ? 1.0 : -1.0);
-        double cand = th + std::max(-3.0, std::min(3.0, step));
-        if (cand <= lo || cand >= hi) cand = 0.5 * (lo + hi);
-        th = cand;
+        double diff = from_min ? target - esum : esum - target;
+        if (!std::isfinite(diff) || !std::isfinite(vsum)) break;
+        if (std::abs(diff) <= 1e-11 * target) {
+          solved = true;
+          break;
+        }
+        if (diff > 0.0) lo = th;
+        else hi = th;
+        if (!std::isfinite(lo)) th -= std::max(4.0, std::abs(th));
+        else if (!std::isfinite(hi)) th += std::max(4.0, std::abs(th));
+        else {
+          double cand = vsum > 0.0 ? th + diff / vsum : lo;
+          double margin = 0.1 * (hi - lo);
+          th = (cand > lo + margin && cand < hi - margin) ? cand : 0.5 * (lo + hi);
+        }
       }
+      if (!solved) throw std::runtime_error(
+          "Could not resolve the xtreme target for person " + std::to_string(p + 1) +
+          ". Check weights and category limits or use xtreme = 0.");
       out.person_est[static_cast<size_t>(p)] = th;
       if (v_fin > 1e-12) ext_se[static_cast<size_t>(p)] = 1.0 / std::sqrt(v_fin);
     } else {

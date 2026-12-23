@@ -50,6 +50,24 @@
     }
     stop("This operation requires a current fit_mfrm() calibration. Refit older saved objects from their original data and model specification; changing their class does not convert their contents.", call. = FALSE)
   }
+  enc <- x$encoding
+  if (identical(x$method, "JML") && isTRUE(x$control$xtreme > 0) &&
+      !isTRUE(enc$checked_extreme_order) && any(x$person$ExtremeFlag %in% c(-1L, 1L) &
+        !(seq_len(nrow(x$person)) %in% which(is.finite(enc$person_anchor))))) {
+    stop("This saved JML fit predates the score-order and discrimination checks for xtreme. ",
+         "Refit the original ratings with xtreme = 0 before using the estimates.", call. = FALSE)
+  }
+  if (identical(x$model, "RSM") && identical(enc$model_code, 1L))
+    stop("This saved RSM fit used separate thresholds. Refit the original ratings with ",
+         "`model = 'PCM'` to retain separate thresholds or omit `step_facet` for a shared RSM.",
+         call. = FALSE)
+  # update() reuses the encoded design. Older fits may already have merged IDs.
+  if (!isTRUE(enc$id_labels_checked) && is.data.frame(enc$retained_data)) {
+    for (id in c(enc$person_col, enc$base_facets)) {
+      raw <- enc$retained_data[[id]]
+      if (is.double(raw)) .mfrm_id_labels(raw, paste0("saved ratings (", id, ")"))
+    }
+  }
   .mfrm_validate_rating_bound(x$rating_min, "fit$rating_min")
   .mfrm_validate_rating_bound(x$rating_max, "fit$rating_max")
   .mfrm_check_parameter_names(names(x$xi))
@@ -90,6 +108,37 @@
   "Person-clustered sandwich SEs can be too small with few independent persons. Check the number of persons supporting each level."
 }
 
+.mfrm_jml_extreme_note <- function(fit) {
+  if (!identical(fit$method, "JML")) return(NULL)
+  extreme <- fit$person$ExtremeFlag %in% c(-1L, 1L)
+  if (!any(extreme)) return(NULL)
+  fixed <- which(is.finite(fit$encoding$person_anchor))
+  n_fixed <- sum(extreme[fixed])
+  n <- sum(extreme) - n_fixed
+  x <- fit$control$xtreme
+  c(if (n && isTRUE(x == 0))
+      sprintf(paste("With xtreme = 0, unanchored extreme totals (%d) have no finite JML measure or Fair average.",
+                    "Check the ratings and category limits. Keep these decisions pending."), n)
+    else if (n && isTRUE(x > 0))
+      sprintf("JML adjusted unanchored extreme totals (%d) with xtreme = %s %s", n, format(x),
+              if (.mfrm_ordinary_jml(fit)) "after calibration. Their scores and intervals depend on this choice."
+              else "during calibration. This can also change facet estimates."),
+    if (n_fixed) sprintf("Extreme totals with fixed abilities (%d) retain their supplied values.", n_fixed))
+}
+
+.mfrm_jml_panel_note <- function(fit) {
+  if (!identical(fit$method, "JML")) return(NULL)
+  e <- fit$encoding
+  counts <- tabulate(e$person0 + 1L, fit$n_person)
+  if (length(e$person_anchor)) counts <- counts[!is.finite(e$person_anchor)]
+  if (!length(counts)) return(NULL)
+  steps <- if (isTRUE(fit$xi_layout$step_len == 0L)) "no free steps" else
+    if (any(e$custom_step_fixed == 1L)) "some steps estimated" else "steps estimated"
+  paste0("Ratings per person without an ability anchor: ", paste(unique(range(counts)), collapse = "-"),
+         " (", steps, "). Short panels can inflate JML facet differences. ",
+         "Passing numerical checks does not guarantee interval coverage.")
+}
+
 .mfrm_calibration_scope <- function(fit, readiness = fit$readiness) {
   if (identical(fit$method, "JML")) {
     n <- sum(!is.finite(fit$person$Estimate))
@@ -99,7 +148,7 @@
     return(paste(c(if (length(audited) && audited != "finite_identified")
                      paste("The stored calibration coordinates are optimizer endpoints.",
                            "Use mfrm_contrasts() for the estimate and interval of an identified comparison."),
-                   "Ordinary JML can inflate facet dispersion with few ratings per person.",
+                   .mfrm_jml_panel_note(fit),
                    if (identical(fit$model, "GPCM")) {
                      switch(fit$summary$StructuralCovariance %||% "legacy",
                        joint_observed = "Facet, step and discrimination model SEs use joint information for the structural parameters and jointly estimated abilities.",
@@ -107,7 +156,8 @@
                        "This saved fit predates the covariance label. Earlier GMFRM JML model SEs conditioned on fitted abilities. Refit for joint observed-information SEs with unpenalized JML.")
                    },
                    .mfrm_joint_note(.mfrm_joint_wald(fit, readiness)),
-                   sprintf("Finite person measures: %d of %d.", fit$n_person - n, fit$n_person),
+                   if (isTRUE(readiness$ready)) sprintf("Finite person measures: %d of %d.", fit$n_person - n, fit$n_person),
+                   .mfrm_jml_extreme_note(fit),
                    if (fixed) sprintf("The %d supplied abilities have no estimated SE or interval. Other intervals condition on their values.", fixed),
                    if (extreme) sprintf("Person intervals unavailable for %d extreme scores (extreme_person_score).", extreme)),
                  collapse = " "))
@@ -667,22 +717,45 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
     skew = mean(z^3), kurtosis = mean(z^4) - 3, se = spread / sqrt(n), row.names = "X1")
 }
 
-.mfrm_finish_batch <- function(fits, integration, return_fits, started,
+.mfrm_finish_batch <- function(fit_block, n, integration, return_fits, started,
                                facet_shrinkage, facet_prior_sd, threads = 1L,
                                ids = NULL, FUN = NULL, record = FALSE, invalid = NULL) {
-  if (length(fits) && identical(integration, "auto")) fits <- .mfrm_refine_quadrature_batch(fits, threads = threads)
-  if (identical(facet_shrinkage, "empirical_bayes"))
-    fits <- lapply(fits, .mfrm_activate_eb_facets, facet_prior_sd = facet_prior_sd)
-  if (length(invalid)) {
-    good <- which(vapply(invalid, is.null, logical(1)))
-    invalid[good] <- fits
-    fits <- invalid
+  # Resolve the common support before partitioning. Keep the original order
+  # (including invalid inputs) and defer callbacks until all fits are ready.
+  fits <- if (length(invalid)) invalid else vector("list", n)
+  good <- which(vapply(fits, is.null, logical(1)))
+  compact <- function(f, i) {
+    list(part = .mfrm_batch_reduce(f, i, ids[i], NULL, FALSE, record),
+         assumption = f$population$fixed_assumption, events = f$encoding$row_events,
+         state = if (!is.null(f$encoding)) .mfrm_joint_wald(f, f$readiness), error = f$error)
   }
+  if (!return_fits && length(invalid))
+    for (i in setdiff(seq_along(fits), good)) fits[[i]] <- compact(fits[[i]], i)
+  width <- if (return_fits) n else 8L
+  notices <- list()
+  defer <- function(w) {
+    notices[[length(notices) + 1L]] <<- w
+    invokeRestart("muffleWarning")
+  }
+  run <- function(index) {
+    block <- fit_block(index)
+    if (identical(integration, "auto"))
+      block <- withCallingHandlers(.mfrm_refine_quadrature_batch(block, threads), warning = defer)
+    if (identical(facet_shrinkage, "empirical_bayes"))
+      block <- lapply(block, .mfrm_activate_eb_facets, facet_prior_sd = facet_prior_sd)
+    if (return_fits) block else lapply(seq_along(index), function(j) compact(block[[j]], good[index[j]]))
+  }
+  if (n) for (start in seq.int(1L, n, by = width)) {
+    index <- seq.int(start, min(n, start + width - 1L))
+    fits[good[index]] <- run(index)
+  }
+  for (w in notices) warning(w)
   # Different retained levels can make the same anchors partial in only some replicates.
-  assumptions <- lapply(fits, function(fit) fit$population$fixed_assumption)
+  assumptions <- lapply(fits, function(fit) if (return_fits) fit$population$fixed_assumption else fit$assumption)
   distinct <- unique(assumptions)
   for (assumption in distinct) .mfrm_warn_fixed_population(assumption)
-  states <- unique(unlist(lapply(fits, function(f) if (!is.null(f$encoding)) .mfrm_joint_wald(f, f$readiness))))
+  states <- unique(unlist(lapply(fits, function(f)
+    if (!return_fits) f$state else if (!is.null(f$encoding)) .mfrm_joint_wald(f, f$readiness))))
   for (state in setdiff(states, "regular")) .mfrm_warn_joint(state)
   err_idx <- which(vapply(fits, function(x) !is.null(x$error) && nzchar(x$error), logical(1)))
   err_df <- if (length(err_idx)) {
@@ -697,8 +770,8 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
                     nrow(err_df), length(fits), paste(err_df$Replicate, collapse = ", "),
                     err_df$Error[1L]), call. = FALSE)
   }
-  parts <- lapply(seq_along(fits), function(i)
-    .mfrm_batch_reduce(fits[[i]], i, ids[i], FUN, return_fits, record))
+  parts <- if (return_fits) lapply(seq_along(fits), function(i)
+    .mfrm_batch_reduce(fits[[i]], i, ids[i], FUN, TRUE, record)) else lapply(fits, `[[`, "part")
   out <- .mfrm_batch_collect(parts, ids, return_fits)
   if (!is.null(err_df)) {
     err_df$ReplicateID <- (ids %||% as.character(seq_along(fits)))[err_df$Replicate]
@@ -708,7 +781,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
     attr(out, "elapsed_sec") <- proc.time()[[3L]] - started
     return(out)
   }
-  attr(out, "row_events") <- stats::setNames(lapply(fits, function(x) x$encoding$row_events), out$ReplicateID)
+  attr(out, "row_events") <- stats::setNames(lapply(fits, `[[`, "events"), out$ReplicateID)
   names(assumptions) <- out$ReplicateID
   if (length(distinct) == 1L) attr(out, "fixed_population") <- distinct[[1L]]
   if (length(distinct) > 1L) attr(out, "population_assumptions_by_replicate") <- assumptions

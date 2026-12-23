@@ -107,11 +107,7 @@
       ggplot2::aes(colour = .data$DiagnosticFlag, shape = .data$DiagnosticFlag),
       size = 3.0
     ),
-    ggplot2::geom_text(
-      ggplot2::aes(label = .data$Level),
-      nudge_y = 0.04 * (if (nrow(df)) max(diff(range(df$Estimate)), 0.5) else 0.5),
-      size = 3.0, colour = "#222222", check_overlap = TRUE
-    ),
+    .mfrm_mnsq_labels(df$PlotInfit, mnsq_range, size = 3),
     ggplot2::scale_colour_manual(values = st$colours),
     ggplot2::scale_shape_manual(values = st$shapes),
     ggplot2::scale_linetype_manual(values = st$linetypes),
@@ -213,7 +209,6 @@
 
 .mfrm_plot_context_curves <- function(fit, newdata, palette, base_size) {
   facets <- fit$encoding$base_facets
-  if (is.null(newdata)) newdata <- fit$encoding$retained_data[1L, facets, drop = FALSE]
   if (!is.data.frame(newdata) || !nrow(newdata) || !all(facets %in% names(newdata))) {
     stop("Provide one row per rating context in newdata with every model facet column.", call. = FALSE)
   }
@@ -281,7 +276,14 @@
 #'     mean squares for each element. Use `reference_bands = list(c(.50, 1.50))`
 #'     to add secondary reference lines.
 #'   - `"wright"`: Leftward person histogram, density or frequency stars, facet locations
-#'     and steps. Pass `person_display = "stars", persons_per_star = 3, yardstick = 2`
+#'     and steps. Use `person_fill = "fair_average"` to colour the histogram by
+#'     expected rating. Shapes distinguish the dark markers in the other columns.
+#'     Use `person_display = "dots"` to show abilities at their fitted locations.
+#'     Fair average fill then shades the background in rounded score bands.
+#'     With Fair average fill, add `fair_average = TRUE` for the numeric ruler.
+#'     Use `compact = TRUE` for a narrow figure with counts in place of element labels.
+#'     The same options apply to the Wright map in a dashboard.
+#'     Pass `person_display = "stars", persons_per_star = 3, yardstick = 2`
 #'     for two rows per logit. The right-hand Fair average ruler accepts a `reference_plan`.
 #'     See [plot.mfrm_fit()] for its reference conditions and bin boundaries.
 #'   - `"raters"`: Rater measures against Infit (default), Outfit or both.
@@ -300,7 +302,10 @@
 #'   - `"dstudy"`: D-Study generalizability (\eqn{G}) and dependability (\eqn{\Phi}{Phi}) curves across sample sizes.
 #'   - `"dstudy_frontier"`: Best point projection achievable at or below each evaluated rating count, with separate G and Phi targets.
 #'   - `"gstudy"`: Observed-plan coefficients by subscore and for the weighted composite.
-#'   - `"persons"`: Person logit ability vs rubric-scale `Fair(M)` with 95% `Real SE` intervals and cut-score lines.
+#'   - `"persons"`: Person logit ability vs rubric-scale `Fair(M)`. Horizontal
+#'     intervals use Real SE for ability. Set `level` to change the default 0.95.
+#'     For this plot and `"cut_sensitivity"`, explicit `cut_scores` replace stored
+#'     lines. Use `cut_scores = NULL` to hide them.
 #'   - `"person_fit"`: Person Outfit against the reported person-fit index (lz* or lz).
 #'   - `"residual_qq"`: Normal Q-Q plot of standardized Pearson observation residuals.
 #'   - `"slopes"`: Forest plot of GPCM discrimination slopes (`model = "GPCM"`).
@@ -316,8 +321,9 @@
 #' @param interactive Return an optional Plotly widget for Wright maps, category curves, rater/pathway and fit-sensitivity plots.
 #' @param show_notes Logical; if `TRUE`, displays `attr(p, "mfrm_notes")` as a caption or below a Plotly widget.
 #' @param newdata For a Wright map supply one calibrated context for adjacent-category crossings. For `type = "category_curves"` or `"steps"`, a data frame with
-#'   all model facet columns and one row per rating context. With GPCM, the
-#'   default is the first retained context. Predictions span ability -4 to 4.
+#'   all model facet columns and one row per rating context. Conditional
+#'   predictions span ability -4 to 4. With no context, curves follow the
+#'   fitted model plot. A dashboard uses one row for both maps and curves.
 #' @return An interactive call returns a Plotly widget. Static calls return a `ggplot` object (with `attr(, "mfrm_notes")`), or for `type = "dashboard"`,
 #'   a `tidymfrm_dashboard` named list of four `ggplot` panels.
 #' @examples
@@ -348,6 +354,8 @@ plot.tidymfrm <- function(x,
   x <- .tidymfrm_refresh(x)
   type <- match.arg(type)
   dots <- list(...)
+  if (type %in% c("persons", "cut_sensitivity") && !"cut_scores" %in% names(dots))
+    dots$cut_scores <- x$diagnostics$decisions$CutFairM
   if (missing(palette) && (type == "dff_support" ||
       (type == "facet_precision" && !is.null(dots$per_page)))) palette <- "viridis"
   palette <- match.arg(palette)
@@ -365,6 +373,11 @@ plot.tidymfrm <- function(x,
         args <- list(x = x, type = panel, palette = palette, base_size = base_size * 0.9,
                      draw = FALSE, show_notes = show_notes)
         if (panel == "raters") args <- c(args, rater_args)
+        if (panel %in% c("wright", "steps")) args$newdata <- newdata
+        if (panel == "persons") args <- c(args, dots[intersect(names(dots), c("cut_scores", "level"))])
+        if (panel == "wright") args <- c(args, dots[intersect(names(dots),
+          c("person_fill", "person_display", "binwidth", "yardstick", "persons_per_star",
+            "fair_average", "reference_plan", "compact"))])
         do.call(plot.tidymfrm, args)
       }),
       class = "tidymfrm_dashboard"
@@ -433,10 +446,9 @@ plot.tidymfrm <- function(x,
     },
     cut_sensitivity = {
       if (is.null(x$fit)) stop("Run `step_mfrm_measure()` before `type = 'cut_sensitivity'`.", call. = FALSE)
-      def_cuts <- if (!is.null(x$diagnostics$decisions)) x$diagnostics$decisions$CutFairM else NULL
       .mfrm_gg_cut_sensitivity(
         x$fit,
-        cut_scores = dots$cut_scores %||% def_cuts,
+        cut_scores = dots$cut_scores,
         cut_grid = dots$cut_grid,
         palette = palette,
         base_size = base_size
@@ -445,9 +457,7 @@ plot.tidymfrm <- function(x,
     steps = ,
     category_curves = {
       if (is.null(x$fit)) stop("Run `step_mfrm_measure()` before `type = 'steps'`.", call. = FALSE)
-      if (identical(x$fit$model, "GPCM") || !is.null(newdata)) {
-        .mfrm_plot_context_curves(x$fit, newdata = newdata, palette = palette, base_size = base_size)
-      } else graphics::plot(x$fit, type = "category_curves", palette = palette, base_size = base_size, ...)
+      graphics::plot(x$fit, type = type, palette = palette, base_size = base_size, newdata = newdata, ...)
     },
     person_fit = ,
     residual_qq = ,
@@ -480,15 +490,8 @@ plot.tidymfrm <- function(x,
     },
     persons = {
       if (is.null(x$fit)) stop("Run `step_mfrm_measure()` before `type = 'persons'`.", call. = FALSE)
-      p_per <- graphics::plot(x$fit, type = "persons", palette = palette, base_size = base_size, ...)
-      cuts <- if (!is.null(x$diagnostics$decisions)) x$diagnostics$decisions$CutFairM else NULL
-      if (!is.null(cuts) && length(cuts) >= 1L) {
-        p_per <- p_per + ggplot2::geom_hline(
-          yintercept = as.numeric(cuts),
-          linetype = "dashed", colour = "#555555", linewidth = 0.45
-        )
-      }
-      p_per
+      do.call(graphics::plot, c(list(x = x$fit, type = "persons", palette = palette,
+                                     base_size = base_size), dots))
     }
   )
   if (isTRUE(interactive)) return(.mfrm_plotly(p, type, show_notes = show_notes))

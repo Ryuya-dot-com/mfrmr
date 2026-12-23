@@ -18,11 +18,11 @@ knitr::opts_chunk$set(
 )
 ```
 
-`mfrmr` places examinees, raters, rubric criteria, and rating categories on a common logit scale from ordered rating data.
+`mfrmr` estimates examinee ability, rater severity, criterion difficulty and category thresholds from ordered ratings. Start by checking who rated which performance. A model can converge even when the design cannot support a particular comparison.
 
 > **Choose your starting path**
 >
-> - **New to `mfrmr` or looking for `FACETS` alignment?** Follow this page from top to bottom. We start with the Rating Scale Model (`model = "RSM"`) estimated by Joint Maximum Likelihood (`method = "JML"`), which aligns directly with `FACETS` Tables 4, 6, 7, 13, and 14.
+> - **First analysis**  Follow Sections 1 and 2 for a rating scale model (`RSM`) with joint maximum likelihood (`JML`). For a comparison with `FACETS`, match the scoring rules, included ratings, anchors and estimation settings.
 > - **Migrating from `FACETS`?** Keep [Rater Diagnostics, FACETS Alignment, and Subscores](mfrmr-assessment.html) open alongside this guide, or run `mfrmr_output_guide()` in R for offline table-by-table lookup.
 > - **Looking for exact equations, `MML` / `CML` likelihoods, or standard-error formulas?** Jump to [Models, Estimators, and Standard Errors](models-and-estimators.html).
 
@@ -95,18 +95,26 @@ r04_minus_r02 <- r04$estimate - r02$estimate
 
 | Column | What it measures | What to look for |
 | --- | --- | --- |
-| `connected` | Whether all examinees and facets link on one common scale | Must be `TRUE` before comparing elements across subsets |
+| `connected` | Whether the graph across all facets has one component | Shared criteria can connect panels without shared examinees. Check support for each comparison and any population assumptions. |
 | `inference_status` | Overall numerical readiness (`"ready"` or `"review_required"`) | If `"review_required"`, inspect `summary(wf)$readiness` before trusting intervals |
 | `estimate` | Calibrated location in logits (`Sign = -1` for non-person facets) | Positive = stricter rater / harder criterion; `0` = facet average |
 | `std.error` | Model standard error (`ModelSE`; `RealSE` inflates for misfit $> 1$) | Smaller values indicate higher precision |
-| `fair_m` | Model-adjusted expected score on the original rubric (`FACETS` `Fair(M)`) | Translates logits back to rubric points holding other facets at zero |
+| `fair_m` | Model-expected rubric score at the mean reference | In this RSM, an examinee is evaluated at mean rater severity and criterion difficulty. A rater is evaluated at mean examinee ability and criterion difficulty. |
 | `infit_mnsq`, `outfit_mnsq` | Consistency around a rater's average severity (`Infit` weights on-target ratings; `Outfit` is sensitive to outliers) | Near `1.0` matches model expectations; `> 1.3` suggests noisy/erratic scoring, `< 0.7` suggests overly predictable/muted scoring (illustrative screening bounds) |
 | `flag` | Combined workflow screening label | Check the joint Infit and ZSTD screen, whether fit could be evaluated, and the separate severity screen. Use flags to guide review |
 | `screen_flagged` | Combined decision | `TRUE` indicates a flag, `FALSE` indicates no flag, and `NA` means the screen could not be resolved |
 
-The location rule now measures deviation from the panel mean. When reusing an earlier analysis, see the [migration guide](../reference/mfrmr_migration.html). For an error, warning or withheld interval, see [messages and next checks](../reference/mfrmr_messages.html).
+The location rule measures deviation from the panel mean. When reusing an earlier analysis, see the [migration guide](../reference/mfrmr_migration.html).
 
-On `example_core`, `R04` (`r sprintf("%+.3f", r04$estimate)` logits) is `r sprintf("%.3f", r04_minus_r02)` logits stricter than `R02` (`r sprintf("%+.3f", r02$estimate)` logits). Translated back onto the 1–4 rubric via `fair_m`, an average performance is expected to receive `r sprintf("%.2f", r02$fair_m)` points from `R02` versus `r sprintf("%.2f", r04$fair_m)` points from `R04`, while all four raters show acceptable consistency (`Infit` near `1.0`).
+### If a result needs review
+
+1. Run `print(wf)` for a first check and `summary(wf)$readiness` for the reasons. A withheld screen leaves a rater's performance unresolved.
+2. If you requested cut scores, inspect `summary(wf)$decisions`. Report how many people had usable scores. A missing score leaves that person's decision pending. A missing borderline count means the analysis could not tell how many people were close to the cut.
+3. Compare the assignment roster and original marks with the retained ratings. After correcting a verified error, refit and check the affected results again. See `?mfrmr_messages` or follow the [worked example of a missing rater and criterion combination](troubleshooting-readiness.html#pending-decisions).
+
+**What to review.** For the same modeled conditions, `R04` is estimated to be `r sprintf("%.3f", r04_minus_r02)` logits stricter than `R02`. At the mean reference, expected scores are `r sprintf("%.2f", r04$fair_m)` and `r sprintf("%.2f", r02$fair_m)` points, respectively. The difference in rubric points depends on ability. Check the scoring of shared work before considering any action.
+
+**What the screen can tell you.** Infit near 1 describes variation around each rater's own expected ratings. Raters can meet that expectation and still differ in severity. With five or fewer finite rater estimates, the distance from the panel mean cannot exceed twice the sample standard deviation. The separate Infit screen still applies. Section 5 shows how to examine a planned difference.
 
 To generate a standalone HTML summary or an individual rater feedback sheet—or to look up `FACETS` Table 7 / 13 / 14 terms offline—use:
 
@@ -118,7 +126,7 @@ mfrmr_output_guide(7)
 
 ## 3. Incomplete designs, Fair Average scores, and connectivity
 
-In operational assessments, each examinee is usually rated by only a subset of judges. Raw averages (`ObsAvg`) then mix examinee ability with rater assignment luck. In `example_operational` (48 examinees, 6 raters, 3 criteria, 282 ratings), `fair_average_table()` adjusts examinee scores for the severity of their assigned raters and criteria:
+In `example_operational`, a different set of 48 examinees received 282 ratings from six raters on three criteria. Each examinee saw only a subset of the raters. Raw scores can reflect this assignment. Use `fair_average_table()` to examine expected scores under the chosen reference conditions.
 
 ```{r fair-average}
 op <- load_mfrmr_data("example_operational")
@@ -141,7 +149,7 @@ p001 <- person_fair[person_fair$Level == "P001", ]
 p004 <- person_fair[person_fair$Level == "P004", ]
 ```
 
-Examinees `P001` and `P004` share the exact same raw average (`ObsAvg = 3.000`), yet `FairM` separates them (`r sprintf("%.3f", p001$FairM)` vs `r sprintf("%.3f", p004$FairM)`) after adjusting for who rated them and on which criteria. For a deeper guide to `Fair(M)` vs. `Fair(Z)`, common weighted `reference_plan` scores, and column-by-column `FACETS` Table 7 reconciliation, see [Interpreting Fair Average Scores and Reconciling FACETS Table 7](fair-average-guide.html).
+Examinees `P001` and `P004` both average 3.000 points. Their `FairM` estimates are `r sprintf("%.3f", p001$FairM)` and `r sprintf("%.3f", p004$FairM)` points. The difference alone does not justify breaking a tie. For a deeper guide to `Fair(M)` vs. `Fair(Z)`, common weighted `reference_plan` scores, and column-by-column `FACETS` Table 7 reconciliation, see [Interpreting Fair Average Scores and Reconciling FACETS Table 7](fair-average-guide.html).
 
 ### Checking assignment links before calibration
 
@@ -185,7 +193,7 @@ subset(
 head(diag_op$unexpected, 4)
 ```
 
-An acceptable overall `Infit` can still mask a localized interaction on one rubric dimension. `estimate_bias()` runs the `FACETS` Table 13 / 14 conditional residual bias screen (`df_method = "facets"` uses the `FACETS` integer-truncated degrees of freedom):
+**Switch to a separate example.** `example_bias` uses its own rater IDs. The following result for `R04` does not describe the rater labelled `R04` in the earlier data. We use `estimate_bias()` to examine a rater-by-criterion departure from the model, with `df_method = "facets"` for the degrees of freedom.
 
 ```{r local-bias}
 marks <- load_mfrmr_data("example_bias")
@@ -211,13 +219,13 @@ bias_r04 <- subset(
 bias_r04
 ```
 
-On `Accuracy` (`r bias_r04$ObsCount` ratings), `R04` scored `r sprintf("%.3f", abs(bias_r04$ObsExpAvg))` rubric points below model expectation (`ObsExpAvg` = `r sprintf("%.4f", bias_r04$ObsExpAvg)`), corresponding to a `r sprintf("%+.4f", bias_r04$BiasSize)` logit local severity shift (`pValue` = `r sprintf("%.4f", bias_r04$pValue)`, Holm-adjusted across all `r bias_r04$NTested` cells `pAdj` = `r sprintf("%.4f", bias_r04$pAdj)`). Treat a local bias flag as a cue to review sample scripts and rubric descriptors for that cell, rather than applying an automatic score adjustment.
+For `R04` on `Accuracy` (`r bias_r04$ObsCount` ratings), the observed mean minus the model expectation is `r sprintf("%+.3f", bias_r04$ObsExpAvg)` rubric points. A negative value means the mean was below expectation. The local severity shift is `r sprintf("%+.4f", bias_r04$BiasSize)` logits (*p* = `r sprintf("%.4f", bias_r04$pValue)`, Holm-adjusted *p* = `r sprintf("%.4f", bias_r04$pAdj)` across `r bias_r04$NTested` cells). Review the relevant performances and rubric descriptors. A local deviation alone cannot establish intent or justify a score correction.
 
 To test whether a rater scores one **examinee group** more strictly than another (Differential Facet Functioning, DFF), use `analyze_dff()` or pass `dff_group` to `mfrm_analysis()`; see [Applied Workflows](mfrmr-workflow.html#which-raters-entered-the-group-comparison).
 
 ## 5. Compare raters directly with signed contrasts
 
-To test whether the severity gap between two raters or two panels exceeds a prespecified practical `tolerance` (in logits), pass zero-sum contrast weights to `mfrm_contrasts()`. Contrast standard errors automatically incorporate the joint estimation covariance between levels:
+**Return to `example_core`.** We compare the two specified pairs using the original `wf$fit`. Reversing the comparison changes the sign of the difference and reverses its interval endpoints. It leaves the rater coefficients unchanged. The example uses ±0.30 logits to illustrate a review rule. Choose a defensible tolerance before examining your own results. The individual intervals include the covariance between rater estimates.
 
 ```{r rater-contrasts}
 weights <- list(
@@ -235,8 +243,8 @@ print(contrasts)
 
 Read `Decision` together with `Interpretation` and `NextCheck`:
 
-- **`R04_vs_R02` (`review` — `Above tolerance`)**: The entire 95% confidence interval lies strictly above `+0.30` logits, flagging a practically meaningful severity difference for review.
-- **`R03_vs_R01` (`hold` — `Includes upper limit`)**: The interval is strictly positive (establishing that `R03` is stricter than `R01`), yet its lower bound still sits inside the `±0.30` tolerance band, so practical excess is not established.
+- **`R04_vs_R02` (`review`)**  The 95% interval lies entirely above +0.30 logits. Check the rating of shared performances against the rubric.
+- **`R03_vs_R01` (`hold`)**  The 95% interval lies above zero and crosses +0.30 logits. The estimated direction is clear under this model, but whether the gap exceeds the chosen tolerance remains uncertain.
 
 When two rater panels score disjoint sets of criteria (`split-panels.rds`), `mfrm_contrasts()` explicitly withholds unidentified contrasts (`Not identified`) while still reporting intervals for identified within-panel comparisons; see [Applied Workflows](mfrmr-workflow.html#signed-rater-contrasts-confounded-panels-and-short-assessment-intervals).
 
@@ -269,7 +277,7 @@ See [Choosing an Estimator: JML, MML, CML, and Jeffreys-Penalized JML](choosing-
 
 > **What if `inference_status` is `"review_required"`?**
 >
-> Inspect `summary(wf)$readiness` (or `summary(fit)$readiness`). Point estimates remain visible for diagnosis, while confidence intervals and hypothesis tests are withheld whenever connectivity, rank, likelihood boundary, quadrature, or information checks fail. See [Troubleshooting Readiness Checks and Withheld Inference](troubleshooting-readiness.html) for a code-by-code lookup dictionary.
+> Inspect `summary(wf)$readiness` or `summary(fit)$readiness`. Check the status of the specific score, interval or comparison you need. An identified contrast can still be available when a person's score is withheld. See [Troubleshooting Readiness Checks and Withheld Inference](troubleshooting-readiness.html) for the checks by reason.
 
 ## Next steps
 

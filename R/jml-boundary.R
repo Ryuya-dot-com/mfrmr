@@ -176,6 +176,14 @@
   # Equality on every edge gives precisely the directions of constant likelihood.
   weak <- .mfrm_bound_components(graph | Matrix::t(graph))
   flat <- .mfrm_equal_bound_space(bounds, weak[np + seq_len(nrow(bounds))])
+  if (ncol(flat) && identical(fit$model, "GPCM") && isTRUE(enc$center_jml_persons)) {
+    # All bounds incident on a person agree on the flat space. Constrain
+    # their average only if the solver actually centered active abilities.
+    index <- node[match(seq_len(np), edges[, "person"])] - np
+    shift <- colMeans(bounds[index, , drop = FALSE] %*% flat)
+    if (any(abs(shift) > 1e-10))
+      flat <- flat %*% qr.Q(qr(matrix(shift)), complete = TRUE)[, -1L, drop = FALSE]
+  }
   gain <- .mfrm_cone_max(D, Matrix::colSums(D))
   if (!gain$ok) {
     result$status <- "solver_unavailable"
