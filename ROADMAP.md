@@ -1,9 +1,9 @@
 # mfrmr roadmap
 
-## In development for 0.4.6
+## In development for 0.4.7
 
-This version is unreleased. It adds tools to compare rater contrasts
-under different MML population assumptions, report unresolved screening
+This version is unreleased. Changes since 0.4.5 include tools to compare
+rater contrasts under different MML population assumptions, report unresolved screening
 decisions and explain changes when refitting an earlier study. See
 the migration and message guides in the development checkout. Diagnostic
 reports may contain identifiers even when individual cards are omitted.
@@ -25,8 +25,11 @@ Check the version installed in R with `packageVersion("mfrmr")`.
 - **Group assessment.** The first MFRM-GA calculation follows
   [Jin and Eckes (2024)](https://doi.org/10.1111/jedm.12375). Each person
   completes an individual task and a group activity with fixed membership.
-  We check the joint likelihood and the uncertainty of the combined score
-  at known parameter values. A public fitting interface will require checks
+  We have checked the joint likelihood and the uncertainty of the combined
+  score at known parameter values. In a paired speaking test, can the
+  assignment of raters distinguish a contribution shared by the pair
+  from differences in rater severity? There is no public fitting
+  function for this model yet. Such a function will require checks
   of identifiability, recovery and interval coverage, including small groups
   and zero group variance. Changing group membership remains a separate
   research question.

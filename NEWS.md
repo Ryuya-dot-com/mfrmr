@@ -1,3 +1,11 @@
+# mfrmr 0.4.7
+
+Unreleased.
+
+This version carries forward the changes in the 0.4.6 development
+build. If you use 0.4.5 or earlier, see the changes
+below and `?mfrmr_migration` before refitting a previous analysis.
+
 # mfrmr 0.4.6
 
 Unreleased.

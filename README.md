@@ -28,7 +28,8 @@ Releases and pass the file path to `remotes::install_local()`. Check
 ## Quick start
 
 If you installed an earlier release, check `packageVersion("mfrmr")`.
-The message and migration guides described below are new in 0.4.6.
+The message and migration guides below are available in this
+development version.
 
 The example contains ratings of 48 examinees by six raters on three
 criteria. Fit a rating scale model (RSM) by joint maximum likelihood (JML).
@@ -79,11 +80,15 @@ calibration conditional on person totals.
   `augment()`. Use `render_mfrm_report()` for Markdown, HTML, or Word
   reports and `export_facets_tables()` for FACETS-style Excel tables.
 
-## In development for 0.4.6
+## In development for 0.4.7
 
 This checkout is unreleased. The examples below describe changes since
 [0.4.5](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.5).
 
+- **Check extreme scores before reporting pass rates.** JML uses
+  `xtreme = 0` by default. Unanchored minimum and maximum totals have
+  no finite unadjusted ability estimate. Report how many people were
+  excluded from the denominator and why.
 - **Check the population assumption.** Compare two MML calibrations of
   the same ratings with `mfrm_contrasts(..., population_alternative = grouped)`.
   Read the interval and status for each fit with `summary(x, type = "population")`.
