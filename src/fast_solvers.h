@@ -332,6 +332,58 @@ inline void populate_step_z_xi(const StructuralMap& smap, int sg, int C,
   }
 }
 
+// Conditional unit-slope score equation. Return ability and information.
+inline std::pair<double, double> solve_jml_endpoint(
+    const FastDesignSpec& spec, const StructuralMap& smap, const FastFitOutput& out,
+    int p, double target, std::vector<double>& probs) {
+  const int C = spec.n_cat, F = spec.n_facets;
+  // Measure distance from the observed endpoint to avoid subtracting
+  // nearly equal totals at the upper end of the scale.
+  const bool from_min = out.connectivity.person_extreme_flag[p] < 0;
+  int beg = spec.p_row_ptr[static_cast<size_t>(p)];
+  int end = spec.p_row_ptr[static_cast<size_t>(p) + 1];
+  double th = from_min ? -4.0 : 4.0;
+  double lo = -kInf, hi = kInf;
+  for (int it = 0; it < 100; ++it) {
+    double esum = 0.0, vsum = 0.0;
+    for (int idx = beg; idx < end; ++idx) {
+      int i = spec.p_obs_idx[static_cast<size_t>(idx)];
+      double w = spec.weight[static_cast<size_t>(i)];
+      if (w <= 0.0) continue;
+      double eta = th;
+      for (int f = 0; f < F; ++f) {
+        int l = spec.facet_flat[static_cast<size_t>(i) * F + f];
+        eta += spec.facet_signs[static_cast<size_t>(f)] *
+               out.facet_est[static_cast<size_t>(f)][static_cast<size_t>(l)];
+      }
+      int sg = spec.step_group[static_cast<size_t>(i)];
+      CatMoments cm = eval_cat_probs_and_moments(
+          eta, out.step_cum.data() + static_cast<size_t>(sg) * C, C,
+          spec.score[static_cast<size_t>(i)], probs.data(),
+          smap.cat_min[static_cast<size_t>(sg)], smap.cat_max[static_cast<size_t>(sg)]);
+      const int a = smap.cat_min[sg], b = smap.cat_max[sg];
+      for (int k = a; k <= b; ++k)
+        esum += w * (from_min ? k - a : b - k) * probs[k];
+      vsum += w * cm.var;
+    }
+    double diff = from_min ? target - esum : esum - target;
+    if (!std::isfinite(diff) || !std::isfinite(vsum)) break;
+    if (std::abs(diff) <= 1e-11 * target) return {th, vsum};
+    if (diff > 0.0) lo = th;
+    else hi = th;
+    if (!std::isfinite(lo)) th -= std::max(4.0, std::abs(th));
+    else if (!std::isfinite(hi)) th += std::max(4.0, std::abs(th));
+    else {
+      double cand = vsum > 0.0 ? th + diff / vsum : lo;
+      double margin = 0.1 * (hi - lo);
+      th = (cand > lo + margin && cand < hi - margin) ? cand : 0.5 * (lo + hi);
+    }
+  }
+  throw std::runtime_error(
+      "Could not resolve the xtreme target for person " + std::to_string(p + 1) +
+      ". Check weights and category limits or use xtreme = 0.");
+}
+
 // ============================================================================
 // Solver 1b: Generalized C++ JML for GPCM Slopes & L2-Penalized Facet/Slope Fits
 // ============================================================================
@@ -423,7 +475,7 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
   std::vector<double> tau_mat, step_cum_mat, alpha_obs(static_cast<size_t>(spec.n_obs), 1.0);
   std::vector<double> base_eta_obs(static_cast<size_t>(spec.n_obs), 0.0);
 
-  auto eval_jml_fg = [&](const std::vector<double>& x, std::vector<double>& g) -> double {
+  auto eval_jml_fg = [&](const std::vector<double>& x, std::vector<double>& g, bool trial = true) -> double {
     g.assign(static_cast<size_t>(dim), 0.0);
     std::vector<double> th_act(x.begin(), x.begin() + Pa);
     double th_mean = 0.0;
@@ -432,7 +484,7 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
       for (int ia = 0; ia < Pa; ++ia) th_act[static_cast<size_t>(ia)] -= th_mean;
     }
     for (int ia = 0; ia < Pa; ++ia) {
-      if (!std::isfinite(th_act[static_cast<size_t>(ia)]) || std::abs(th_act[static_cast<size_t>(ia)]) > 35.0) return kInf;
+      if (!std::isfinite(th_act[static_cast<size_t>(ia)]) || (trial && std::abs(th_act[static_cast<size_t>(ia)]) > 35.0)) return kInf;
     }
     const double* xi_ptr = x.data() + Pa;
     smap.expand(spec, xi_ptr, beta, tau_mat, step_cum_mat);
@@ -528,17 +580,30 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
     double m = std::accumulate(x_hat.begin(), x_hat.begin() + Pa, 0.0) / Pa;
     for (int ia = 0; ia < Pa; ++ia) x_hat[static_cast<size_t>(ia)] -= m;
   }
-  std::vector<double> g_hat;
-  double obj_hat = eval_jml_fg(x_hat, g_hat);
-
   const double* xi_hat = x_hat.data() + Pa;
   smap.expand(spec, xi_hat, out.facet_est, out.step_est, out.step_cum);
   smap.expand_slopes(spec, xi_hat, out.log_slope_est, out.slope_est, out.alpha_obs);
   out.xi_est.assign(xi_hat, xi_hat + n_xi);
 
+  // Joint convergence can leave a large relative error in a tiny weighted
+  // adjustment. With uncoupled abilities and unit slopes, each extreme has
+  // its own scalar score equation. A sum constraint couples those equations.
+  std::vector<double> probs(static_cast<size_t>(C));
+  if (use_xtreme && !center_persons && !has_slopes) {
+    for (int ia = 0; ia < Pa; ++ia) {
+      const int p = act_to_p[ia];
+      if (out.connectivity.person_extreme_flag[p] == 0 ||
+          (!spec.person_anchor.empty() && std::isfinite(spec.person_anchor[p]))) continue;
+      x_hat[ia] = solve_jml_endpoint(spec, smap, out, p, ctrl.xtreme, probs).first;
+    }
+  }
+  // The line-search bound does not constrain a solved endpoint. Recompute
+  // the objective, gradient and information at the reported abilities.
+  std::vector<double> g_hat;
+  double obj_hat = eval_jml_fg(x_hat, g_hat, false);
+
   // Pure unpenalized log-likelihood at solution
   double pure_ll = 0.0;
-  std::vector<double> probs(static_cast<size_t>(C));
   for (int i = 0; i < spec.n_obs; ++i) {
     double e = 0.0;
     for (int f = 0; f < F; ++f) {
@@ -601,7 +666,7 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
       double h = eps * std::max(1.0, std::abs(x_hat[static_cast<size_t>(Pa + j)]));
       xp[static_cast<size_t>(Pa + j)] = x_hat[static_cast<size_t>(Pa + j)] + h;
       xm[static_cast<size_t>(Pa + j)] = x_hat[static_cast<size_t>(Pa + j)] - h;
-      if (!std::isfinite(eval_jml_fg(xp, gp)) || !std::isfinite(eval_jml_fg(xm, gm))) {
+      if (!std::isfinite(eval_jml_fg(xp, gp, false)) || !std::isfinite(eval_jml_fg(xm, gm, false))) {
         // A derivative outside the admissible domain cannot supply observed information.
         H_xx[static_cast<size_t>(j) * n_xi + j] = kNaN;
         break;
@@ -1029,60 +1094,9 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
     if (ext == 0) continue;
     diag_exclude[static_cast<size_t>(p)] = true;
     if (ctrl.xtreme > 0.0) {
-      // Measure distance from the observed endpoint to avoid subtracting
-      // nearly equal totals at the upper end of the scale.
-      bool from_min = ext < 0;
-      double target = ctrl.xtreme;
-      int beg = spec.p_row_ptr[static_cast<size_t>(p)];
-      int end = spec.p_row_ptr[static_cast<size_t>(p) + 1];
-      double th = from_min ? -4.0 : 4.0;
-      double lo = -kInf, hi = kInf;
-      double v_fin = 0.0;
-      bool solved = false;
-      for (int it = 0; it < 100; ++it) {
-        double esum = 0.0, vsum = 0.0;
-        for (int idx = beg; idx < end; ++idx) {
-          int i = spec.p_obs_idx[static_cast<size_t>(idx)];
-          double w = spec.weight[static_cast<size_t>(i)];
-          if (w <= 0.0) continue;
-          double eta = th;
-          for (int f = 0; f < F; ++f) {
-            int l = spec.facet_flat[static_cast<size_t>(i) * F + f];
-            eta += spec.facet_signs[static_cast<size_t>(f)] *
-                   out.facet_est[static_cast<size_t>(f)][static_cast<size_t>(l)];
-          }
-          int sg = spec.step_group[static_cast<size_t>(i)];
-          CatMoments cm = eval_cat_probs_and_moments(
-              eta, out.step_cum.data() + static_cast<size_t>(sg) * C, C,
-              spec.score[static_cast<size_t>(i)], probs.data(),
-              smap.cat_min[static_cast<size_t>(sg)], smap.cat_max[static_cast<size_t>(sg)]);
-          const int a = smap.cat_min[sg], b = smap.cat_max[sg];
-          for (int k = a; k <= b; ++k)
-            esum += w * (from_min ? k - a : b - k) * probs[k];
-          vsum += w * cm.var;
-        }
-        v_fin = vsum;
-        double diff = from_min ? target - esum : esum - target;
-        if (!std::isfinite(diff) || !std::isfinite(vsum)) break;
-        if (std::abs(diff) <= 1e-11 * target) {
-          solved = true;
-          break;
-        }
-        if (diff > 0.0) lo = th;
-        else hi = th;
-        if (!std::isfinite(lo)) th -= std::max(4.0, std::abs(th));
-        else if (!std::isfinite(hi)) th += std::max(4.0, std::abs(th));
-        else {
-          double cand = vsum > 0.0 ? th + diff / vsum : lo;
-          double margin = 0.1 * (hi - lo);
-          th = (cand > lo + margin && cand < hi - margin) ? cand : 0.5 * (lo + hi);
-        }
-      }
-      if (!solved) throw std::runtime_error(
-          "Could not resolve the xtreme target for person " + std::to_string(p + 1) +
-          ". Check weights and category limits or use xtreme = 0.");
-      out.person_est[static_cast<size_t>(p)] = th;
-      if (v_fin > 1e-12) ext_se[static_cast<size_t>(p)] = 1.0 / std::sqrt(v_fin);
+      const auto endpoint = solve_jml_endpoint(spec, smap, out, p, ctrl.xtreme, probs);
+      out.person_est[p] = endpoint.first;
+      if (endpoint.second > 1e-12) ext_se[p] = 1.0 / std::sqrt(endpoint.second);
     } else {
       out.person_est[static_cast<size_t>(p)] = (ext > 0) ? kInf : -kInf;
     }

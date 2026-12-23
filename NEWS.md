@@ -26,6 +26,10 @@ Unreleased.
   batches. Unanchored extreme totals have no finite unadjusted measure
   or Fair average. Pass rates exclude them. See `?mfrmr_migration`
   before repeating a previous adjustment.
+- For JML with facet shrinkage, unit discrimination and unconstrained
+  person locations, small positive `xtreme` adjustments now reach the
+  requested weighted distance from the minimum or maximum score more
+  accurately. Predictions and standard errors use the refined locations.
 - Missing interaction cells can leave person scores and new predictions
   undetermined. PCM and GPCM now withhold affected predictions and Fair
   averages. A free location direction in GPCM JML blocks Wald inference.

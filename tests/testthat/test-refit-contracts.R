@@ -164,7 +164,8 @@ test_that("JML uses each person's weighted range in both calibration paths", {
     expect_identical(update(f)$person,f$person)
     for (g in list(f, direct(.002, facet_shrinkage = "laplace"))) {
       shift <- sum(d$W[i] * abs(predict(g)[i] - endpoint))
-      expect_equal(shift, .002, tolerance = 1e-5)
+      expect_equal(shift / .002, 1, tolerance = 1e-8,
+                   info = sprintf("endpoint %d, penalty %g, shift %.16g", endpoint, g$control$facet_l2_pen, shift))
     }
     anchors <- data.frame(Facet="Person",Level=c("P001","P002"),Anchor=c(0,1))
     expect_identical(direct(.3,anchors=anchors)$person$Estimate[1],0)
@@ -183,4 +184,30 @@ test_that("JML uses each person's weighted range in both calibration paths", {
   expect_s3_class(tab,"data.frame")
   expect_equal(nrow(tab),0L)
   expect_true(all(c("Facet","Level","Estimate","ModelSE") %in% names(tab)))
+})
+
+test_that("penalized JML resolves both weighted endpoints before reporting fit", {
+  d <- load_mfrmr_data("example_core")
+  d <- d[order(seq_len(nrow(d)) %% 7L), ]
+  low <- d$Person == "P002"
+  high <- d$Person == "P001"
+  d$Score[low] <- 1
+  d$Score[high] <- 4
+  d$W <- ifelse(low | high, 1/256, 1)
+  for (target in c(.002, 1e-17)) {
+    f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "JML",
+                  weight = "W", xtreme = target, facet_shrinkage = "laplace")
+    expect_true(f$converged)
+    p <- predict(f, type = "probs")
+    # Distance from the top category stays measurable even if the mean rounds to 4.
+    expect_equal(sum(d$W[low] * (p[low, ] %*% 0:3)) / target, 1, tolerance = 1e-8)
+    expect_equal(sum(d$W[high] * (p[high, ] %*% 3:0)) / target, 1, tolerance = 1e-8)
+    loglik <- sum(d$W * log(p[cbind(seq_len(nrow(d)), d$Score)]))
+    expect_equal(f$loglik, loglik, tolerance = 1e-11)
+    if (target == .002) {
+      v <- rowSums(p * outer(drop(p %*% 1:4), 1:4, "-")^2)
+      se <- 1 / sqrt(tapply(d$W * v, d$Person, sum))
+      expect_equal(f$person$ConditionalSE, as.numeric(se[f$person$Person]), tolerance = 1e-8)
+    }
+  }
 })
