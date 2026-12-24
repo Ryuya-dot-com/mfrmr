@@ -26,6 +26,20 @@ Unreleased.
     `step_mfrm_measure()` support MML individual ability anchors consistently.
     Disjoint MML panels linked via benchmarks are recognized as identified
     (`LinkBasis = "conditional on fixed abilities"`).
+- **Anchor support in `fit_mfrm_drift()` and workflow forwarding.**
+  - `fit_mfrm_drift()` accepts an optional `anchors` table
+    (`Facet`, `Level`, `Anchor`) for time-invariant facets (releasing the
+    sum-to-zero constraint on anchored facets) and Wave-1 rater baselines
+    (shift parameterization preserving exact RW1 prior normalization and
+    Kass-Steffey hyperparameter variance propagation).
+  - Anchored severity and facet rows report `Anchored = TRUE` or
+    `Constraint = "fixed_anchor"`, missing individual SEs/CIs, and
+    `inference_status = "fixed_by_design"` in `tidy()`. Extreme-only anchored
+    facet levels do not trigger `FixedFacetSeparation`.
+  - `step_mfrm_measure()` and `mfrm_analysis()` forward applied time-invariant
+    facet and rater anchors to `fit_mfrm_drift()` when `occasion` is supplied,
+    while withholding dynamic drift with an explicit `drift_reason` for person,
+    occasion, group, or positively oriented anchors.
 
 ## Do I need to rerun an earlier analysis? (CRAN 0.3.2 -> 0.4.9)
 

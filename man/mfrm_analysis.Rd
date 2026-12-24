@@ -323,7 +323,7 @@ Fixed locations have no estimated SE, interval or usable refit count.}
 Use \code{"fixed_standard_normal"} when comparing against MML RSM/PCM fits with
 a fixed standard-normal population. \code{NULL} uses the \code{mfrmr} default.}
 
-\item{anchors}{Optional element anchor table forwarded to \code{\link{step_mfrm_measure}} and \code{\link{fit_mfrm}}. Individual ability anchors require ordinary RSM/PCM JML or MML.}
+\item{anchors}{Optional element anchor table forwarded to \code{\link{step_mfrm_measure}} and \code{\link{fit_mfrm}}. Individual ability anchors require ordinary RSM/PCM JML or MML. When \code{occasion} is supplied, applied time-invariant facet and rater anchors (negatively oriented) are forwarded to \code{\link{fit_mfrm_drift}}; person, occasion, group, or positively oriented anchors withhold dynamic drift with an explicit \code{drift_reason}.}
 
 \item{drift_quad_points}{Integer quadrature order between \code{21L} and \code{201L} passed to \code{\link{fit_mfrm_drift}} when \code{occasion} is supplied (default \code{81L}).}
 

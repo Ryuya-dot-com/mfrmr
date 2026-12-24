@@ -241,7 +241,7 @@ mfrm_workflow <- function(data,
 #'   its identifiable mean coefficients are estimated. Without a formula the mean
 #'   is zero. The default estimates the mean and SD with centered facets.
 #' @param person_data Optional person-level covariate table.
-#' @param anchors Optional element anchor table for [fit_mfrm()]. Individual ability anchors require ordinary RSM/PCM JML or MML.
+#' @param anchors Optional element anchor table for [fit_mfrm()]. Individual ability anchors require ordinary RSM/PCM JML or MML. When `occasion` is supplied, applied time-invariant facet and rater anchors (negatively oriented) are forwarded to [fit_mfrm_drift()]; person, occasion, group, or positively oriented anchors withhold dynamic drift with an explicit `drift_reason`.
 #' @param weight Optional observation weight column name forwarded to [fit_mfrm()].
 #' @param step_constraints Optional step-constraint declarations (`data.frame`).
 #' @param category_support Optional per-level category support bounds (`data.frame`).
@@ -501,8 +501,27 @@ step_mfrm_measure <- function(wf,
     has_restricted_support <- any(enc_fit$step_cat_min > 0L) ||
       any(enc_fit$step_cat_max < enc_fit$n_cat - 1L)
     non_rater_steps <- identical(enc_fit$model_code, 1L) && !identical(enc_fit$step_facet, sp$rater_facet)
-    if (NROW(anchors) || NROW(group_anchors)) {
-      wf["drift_reason"] <- list("The dynamic drift estimator cannot apply the measurement calibration's fixed or group anchors.")
+    other_f <- setdiff(sp$facets, c(sp$rater_facet, occ_col))
+    drift_allowed_facets <- c(sp$rater_facet, other_f)
+    anc_app <- enc_fit$anchor_application$individual
+    has_app_anc <- is.data.frame(anc_app) && nrow(anc_app) > 0L && any(anc_app$Status == "applied")
+    anc_applied <- if (has_app_anc) anc_app[anc_app$Status == "applied", , drop = FALSE] else NULL
+    bad_anc_facets <- if (!is.null(anc_applied)) setdiff(unique(anc_applied$Facet), drift_allowed_facets) else character(0)
+    pos_f <- enc_fit$base_facets[enc_fit$facet_signs[seq_along(enc_fit$base_facets)] > 0]
+    sign_conflict <- !is.null(anc_applied) && any(anc_applied$Facet %in% intersect(pos_f, drift_allowed_facets))
+    if (NROW(group_anchors) > 0L) {
+      wf["drift_reason"] <- list("The dynamic drift estimator cannot apply the measurement calibration's group anchors.")
+      warning("Dynamic drift: ", wf[["drift_reason"]], call. = FALSE)
+    } else if (length(bad_anc_facets) > 0L) {
+      wf["drift_reason"] <- list(sprintf(
+        "The dynamic drift estimator cannot apply anchor(s) on %s; only time-invariant facets and '%s' (Wave-1 baseline) are supported.",
+        paste(bad_anc_facets, collapse = ", "), sp$rater_facet
+      ))
+      warning("Dynamic drift: ", wf[["drift_reason"]], call. = FALSE)
+    } else if (sign_conflict) {
+      wf["drift_reason"] <- list(
+        "The dynamic drift estimator cannot apply anchors on positively oriented facets."
+      )
       warning("Dynamic drift: ", wf[["drift_reason"]], call. = FALSE)
     } else if (!is.null(step_constraints) || !is.null(step_formula) || has_restricted_support) {
       wf["drift"] <- list(NULL)
@@ -524,7 +543,11 @@ step_mfrm_measure <- function(wf,
       ))
       warning("Dynamic drift: ", wf[["drift_reason"]], call. = FALSE)
     } else {
-      other_f <- setdiff(sp$facets, c(sp$rater_facet, occ_col))
+      drift_anchors <- if (!is.null(anc_applied) && nrow(anc_applied) > 0L) {
+        anc_applied[, c("Facet", "Level", "Anchor"), drop = FALSE]
+      } else {
+        NULL
+      }
       drift_model <- if (identical(enc_fit$model_code, 0L)) "RSM" else "PCM"
       wf$spec$drift_quad_points <- drift_quad_points
       wf[["drift"]] <- fit_mfrm_drift(
@@ -537,7 +560,8 @@ step_mfrm_measure <- function(wf,
         score_levels = seq.int(fit$rating_min, fit$rating_max),
         model = drift_model,
         quad_points = drift_quad_points,
-        missing = "omit"
+        missing = "omit",
+        anchors = drift_anchors
       )
       if (identical(model, "GPCM")) {
         sl_lbl <- paste(enc_fit$slope_facets, collapse = "/")

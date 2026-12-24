@@ -85,7 +85,7 @@ is zero. The default estimates the mean and SD with centered facets.}
 
 \item{person_data}{Optional person-level covariate table.}
 
-\item{anchors}{Optional element anchor table for \code{\link{fit_mfrm}}. Individual ability anchors require ordinary RSM/PCM JML or MML.}
+\item{anchors}{Optional element anchor table for \code{\link{fit_mfrm}}. Individual ability anchors require ordinary RSM/PCM JML or MML. When \code{occasion} is supplied, applied time-invariant facet and rater anchors (negatively oriented) are forwarded to \code{\link{fit_mfrm_drift}}; person, occasion, group, or positively oriented anchors withhold dynamic drift with an explicit \code{drift_reason}.}
 
 \item{weight}{Optional observation weight column name forwarded to \code{\link{fit_mfrm}}.}
 

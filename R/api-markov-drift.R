@@ -70,8 +70,62 @@
     u[!is.na(u) & nzchar(u)]
 }
 
+.drift_parse_anchors <- function(anchors, person, rater, time, facets, rater_levels, facet_levels) {
+    empty <- data.frame(Facet = character(), Level = character(), Anchor = numeric(), stringsAsFactors = FALSE)
+    if (is.null(anchors)) return(empty)
+    if (!is.data.frame(anchors)) {
+        stop("`anchors` must be NULL or a data.frame with columns `Facet`, `Level`, and `Anchor`.", call. = FALSE)
+    }
+    if (nrow(anchors) == 0L) return(empty)
+    req_cols <- c("Facet", "Level", "Anchor")
+    if (!all(req_cols %in% names(anchors))) {
+        stop("`anchors` must contain columns `Facet`, `Level`, and `Anchor`.", call. = FALSE)
+    }
+    f_chr <- trimws(as.character(anchors$Facet))
+    l_chr <- trimws(as.character(anchors$Level))
+    a_num <- anchors$Anchor
+    if (anyNA(f_chr) || any(!nzchar(f_chr)) || anyNA(l_chr) || any(!nzchar(l_chr))) {
+        stop("`anchors` cannot contain missing or blank `Facet` or `Level` values.", call. = FALSE)
+    }
+    if (!is.numeric(a_num) || is.factor(a_num) || is.object(a_num) || is.complex(a_num) ||
+        !is.null(dim(a_num)) || any(!is.finite(a_num))) {
+        stop("`anchors$Anchor` must contain finite numeric logit values.", call. = FALSE)
+    }
+    a_num <- as.double(a_num)
+    allowed <- c(rater, facets)
+    bad_person <- (f_chr %in% c("Person", person)) & !(f_chr %in% allowed)
+    if (any(bad_person)) {
+        stop("fit_mfrm_drift() supports anchors on time-invariant `facets` and the `rater` facet (Wave-1 baseline), not individual person abilities.", call. = FALSE)
+    }
+    if (any(f_chr == time)) {
+        stop("fit_mfrm_drift() cannot anchor the `time` facet directly; anchor time-invariant `facets` or the `rater` facet (Wave-1 baseline).", call. = FALSE)
+    }
+    unknown_f <- setdiff(unique(f_chr), allowed)
+    if (length(unknown_f) > 0L) {
+        stop("Unknown `Facet`(s) in `anchors`: ", paste(unknown_f, collapse = ", "), ".", call. = FALSE)
+    }
+    out <- data.frame(Facet = f_chr, Level = l_chr, Anchor = a_num, stringsAsFactors = FALSE)
+    out <- out[!duplicated(out), , drop = FALSE]
+    key <- paste(out$Facet, out$Level, sep = "\r")
+    if (anyDuplicated(key)) {
+        dup_keys <- unique(key[duplicated(key)])
+        dup_lbl <- gsub("\r", "/", dup_keys, fixed = TRUE)
+        stop("Conflicting duplicate anchor(s) in `anchors`: ", paste(dup_lbl, collapse = ", "), ".", call. = FALSE)
+    }
+    miss <- vapply(seq_len(nrow(out)), function(i) {
+        lvs <- if (identical(out$Facet[i], rater)) rater_levels else facet_levels[[out$Facet[i]]]
+        !(out$Level[i] %in% lvs)
+    }, logical(1))
+    if (any(miss)) {
+        miss_lbl <- paste(out$Facet[miss], out$Level[miss], sep = "/")
+        stop("Unobserved anchor level(s) in `anchors`: ", paste(miss_lbl, collapse = ", "), ".", call. = FALSE)
+    }
+    rownames(out) <- NULL
+    out
+}
+
 .drift_prepare_input <- function(data, person, rater, time, score, facets = character(), score_levels = NULL,
-    missing = c("error", "omit")) {
+    missing = c("error", "omit"), anchors = NULL) {
     missing <- .mfrm_match_missing(missing, c("error", "omit"))
     if (!is.data.frame(data) || nrow(data) == 0L) {
         stop("`data` must be a non-empty data.frame.", call. = FALSE)
@@ -172,22 +226,57 @@
     }, time_levels)
     facet_levels <- list()
     facet_idx <- list()
+    for (fc in facets) {
+        lv <- .drift_order_id_levels(df[[fc]])
+        facet_levels[[fc]] <- lv
+        facet_idx[[fc]] <- match(trimws(.mfrm_id_labels(df[[fc]], fc)), lv)
+    }
+    anchors_df <- .drift_parse_anchors(anchors, person, rater, time, facets, rater_levels, facet_levels)
+    rater_anchored <- rep(FALSE, length(rater_levels))
+    rater_anchor_val <- rep(NA_real_, length(rater_levels))
+    anc_r <- anchors_df[anchors_df$Facet == rater, , drop = FALSE]
+    if (nrow(anc_r) > 0L) {
+        rm_idx <- match(anc_r$Level, rater_levels)
+        rater_anchored[rm_idx] <- TRUE
+        rater_anchor_val[rm_idx] <- anc_r$Anchor
+    }
     facet_basis <- list()
+    facet_d0 <- list()
+    facet_anchored <- list()
     active_facets <- character()
     fixed_separated <- FALSE
     for (fc in facets) {
-        lv <- .drift_order_id_levels(df[[fc]])
-        f_id <- match(trimws(.mfrm_id_labels(df[[fc]], fc)), lv)
-        facet_levels[[fc]] <- lv
-        facet_idx[[fc]] <- f_id
-        if (length(lv) >= 2L) {
+        lv <- facet_levels[[fc]]
+        f_id <- facet_idx[[fc]]
+        anc_fc <- anchors_df[anchors_df$Facet == fc, , drop = FALSE]
+        if (length(lv) >= 2L || nrow(anc_fc) > 0L) {
             active_facets <- c(active_facets, fc)
-            B <- stats::contr.sum(length(lv))
-            rownames(B) <- lv
-            colnames(B) <- lv[-length(lv)]
+            d0 <- numeric(length(lv))
+            names(d0) <- lv
+            anc_mask <- rep(FALSE, length(lv))
+            if (nrow(anc_fc) > 0L) {
+                ai <- match(anc_fc$Level, lv)
+                d0[ai] <- anc_fc$Anchor
+                anc_mask[ai] <- TRUE
+                free_idx <- which(!anc_mask)
+                B <- matrix(0, nrow = length(lv), ncol = length(free_idx))
+                if (length(free_idx) > 0L) {
+                    B[cbind(free_idx, seq_along(free_idx))] <- 1
+                }
+                rownames(B) <- lv
+                colnames(B) <- lv[free_idx]
+            } else {
+                B <- stats::contr.sum(length(lv))
+                rownames(B) <- lv
+                colnames(B) <- lv[-length(lv)]
+            }
             facet_basis[[fc]] <- B
+            facet_d0[[fc]] <- d0
+            facet_anchored[[fc]] <- anc_mask
             by_lv <- split(x_idx, factor(f_id, levels = seq_along(lv)))
-            if (any(vapply(by_lv, function(v) length(v) == 0L || all(v == 1L) || all(v == K), logical(1)))) {
+            free_lv <- which(!anc_mask)
+            if (length(free_lv) > 0L &&
+                any(vapply(by_lv[free_lv], function(v) length(v) == 0L || all(v == 1L) || all(v == K), logical(1)))) {
                 fixed_separated <- TRUE
             }
         }
@@ -233,7 +322,9 @@
         R = length(rater_levels), T = Tn, K = K, score_levels = score_levels, columns = list(person = person,
             rater = rater, time = time, score = score, facets = facets), levels = c(list(person = person_levels,
             rater = rater_levels, time = time_levels), facet_levels), active_facets = active_facets,
-        facet_idx = facet_idx, facet_basis = facet_basis, fixed_separated = fixed_separated, bridge_persons = as.integer(bridge_persons),
+        facet_idx = facet_idx, facet_basis = facet_basis, facet_d0 = facet_d0, facet_anchored = facet_anchored,
+        rater_anchored = rater_anchored, rater_anchor_val = rater_anchor_val, anchors_df = anchors_df,
+        fixed_separated = fixed_separated, bridge_persons = as.integer(bridge_persons),
         person_waves = as.integer(person_waves), wave_components = as.integer(n_wave_comp), rc_counts = rc_counts,
         rt_counts = rt_counts, data_hash = data_hash)
 }
@@ -245,9 +336,62 @@
     Tn <- dat$T
     K <- dat$K
     n_u <- K - 2L
-    n_beta <- if (time_mode == "dynamic")
-        R * Tn
-    else R
+    r_anc <- if (length(dat$rater_anchored) == R) as.logical(dat$rater_anchored) else rep(FALSE, R)
+    r_val <- if (length(dat$rater_anchor_val) == R) as.double(dat$rater_anchor_val) else rep(NA_real_, R)
+    D1 <- matrix(0, nrow = Tn - 1L, ncol = Tn)
+    for (t in seq_len(Tn - 1L)) {
+        D1[t, t] <- -1
+        D1[t, t + 1L] <- 1
+    }
+    DtD_full <- crossprod(D1)
+    rater_tilde_idx <- vector("list", R)
+    rater_free_idx <- vector("list", R)
+    rater_B <- vector("list", R)
+    rater_d0 <- vector("list", R)
+    rater_DtD <- vector("list", R)
+    off_bt <- 0L
+    off_bf <- 0L
+    for (r in seq_len(R)) {
+        if (identical(time_mode, "dynamic")) {
+            t_idx <- off_bt + seq_len(Tn)
+            off_bt <- off_bt + Tn
+            if (!r_anc[r]) {
+                f_idx <- off_bf + seq_len(Tn)
+                off_bf <- off_bf + Tn
+                B_r <- diag(Tn)
+                d0_r <- numeric(Tn)
+                DtD_r <- DtD_full
+            } else {
+                f_idx <- off_bf + seq_len(Tn - 1L)
+                off_bf <- off_bf + (Tn - 1L)
+                B_r <- rbind(0, diag(Tn - 1L))
+                d0_r <- rep(r_val[r], Tn)
+                DtD_r <- crossprod(D1 %*% B_r)
+            }
+        } else {
+            t_idx <- off_bt + 1L
+            off_bt <- off_bt + 1L
+            if (!r_anc[r]) {
+                f_idx <- off_bf + 1L
+                off_bf <- off_bf + 1L
+                B_r <- matrix(1, 1L, 1L)
+                d0_r <- 0
+                DtD_r <- matrix(0, 1L, 1L)
+            } else {
+                f_idx <- integer(0)
+                B_r <- matrix(0, 1L, 0L)
+                d0_r <- r_val[r]
+                DtD_r <- matrix(0, 0L, 0L)
+            }
+        }
+        rater_tilde_idx[[r]] <- t_idx
+        rater_free_idx[[r]] <- f_idx
+        rater_B[[r]] <- B_r
+        rater_d0[[r]] <- d0_r
+        rater_DtD[[r]] <- DtD_r
+    }
+    n_beta_tilde <- off_bt
+    n_beta_free <- off_bf
     n_step <- if (step_mode == "rater")
         R * n_u
     else n_u
@@ -261,22 +405,41 @@
     }
     n_facet_tilde <- sum(f_sizes_tilde)
     n_facet_free <- sum(f_sizes_free)
-    n_tilde <- n_beta + n_facet_tilde + n_step
-    n_free <- n_beta + n_facet_free + n_step
+    n_tilde <- n_beta_tilde + n_facet_tilde + n_step
+    n_free <- n_beta_free + n_facet_free + n_step
+    if (n_free == 0L) {
+        stop("All parameters in fit_mfrm_drift() are fixed by anchors; at least one free parameter is required.", call. = FALSE)
+    }
     has_facets <- length(f_names) > 0L
+    has_anchors <- any(r_anc) || (has_facets && any(vapply(dat$facet_anchored[f_names], function(m) isTRUE(any(m)), logical(1))))
+    has_map <- has_facets || has_anchors
     C <- NULL
+    d0 <- NULL
     f_tilde_offsets <- integer(length(f_names))
     f_free_offsets <- integer(length(f_names))
-    if (has_facets) {
+    if (has_map) {
         C <- matrix(0, nrow = n_tilde, ncol = n_free)
-        C[cbind(seq_len(n_beta), seq_len(n_beta))] <- 1
-        off_t <- n_beta
-        off_f <- n_beta
+        d0 <- numeric(n_tilde)
+        for (r in seq_len(R)) {
+            t_idx <- rater_tilde_idx[[r]]
+            f_idx <- rater_free_idx[[r]]
+            d0[t_idx] <- rater_d0[[r]]
+            if (length(f_idx) > 0L) {
+                C[t_idx, f_idx] <- rater_B[[r]]
+            }
+        }
+        off_t <- n_beta_tilde
+        off_f <- n_beta_free
         for (i in seq_along(f_names)) {
-            B <- dat$facet_basis[[f_names[i]]]
+            fc <- f_names[i]
+            B <- dat$facet_basis[[fc]]
+            d0_fc <- if (!is.null(dat$facet_d0[[fc]])) dat$facet_d0[[fc]] else numeric(nrow(B))
             f_tilde_offsets[i] <- off_t
             f_free_offsets[i] <- off_f
-            C[off_t + seq_len(nrow(B)), off_f + seq_len(ncol(B))] <- B
+            d0[off_t + seq_len(nrow(B))] <- d0_fc
+            if (ncol(B) > 0L) {
+                C[off_t + seq_len(nrow(B)), off_f + seq_len(ncol(B))] <- B
+            }
             off_t <- off_t + nrow(B)
             off_f <- off_f + ncol(B)
         }
@@ -301,30 +464,38 @@
         }
     }
     loc_idx0 <- as.integer(t(do.call(cbind, loc_cols)))
-    u_tilde_offset <- as.integer(n_beta + n_facet_tilde)
-    list(time_mode = time_mode, step_mode = step_mode, n_u = n_u, n_beta = n_beta, n_facet_tilde = n_facet_tilde,
-        n_facet_free = n_facet_free, n_step = n_step, n_tilde = n_tilde, n_free = n_free, has_facets = has_facets,
-        f_names = f_names, f_sizes_tilde = f_sizes_tilde, f_sizes_free = f_sizes_free, f_tilde_offsets = f_tilde_offsets,
-        f_free_offsets = f_free_offsets, C = C, person_ptr = person_ptr, r_obs0 = r_obs0, x_obs0 = x_obs0,
+    u_tilde_offset <- as.integer(n_beta_tilde + n_facet_tilde)
+    list(time_mode = time_mode, step_mode = step_mode, n_u = n_u, n_beta = n_beta_tilde,
+        n_beta_tilde = n_beta_tilde, n_beta_free = n_beta_free,
+        rater_tilde_idx = rater_tilde_idx, rater_free_idx = rater_free_idx,
+        rater_B = rater_B, rater_d0 = rater_d0, rater_DtD = rater_DtD,
+        rater_anchored = r_anc, rater_anchor_val = r_val,
+        n_facet_tilde = n_facet_tilde, n_facet_free = n_facet_free, n_step = n_step,
+        n_tilde = n_tilde, n_free = n_free, has_facets = has_facets, has_anchors = has_anchors, has_map = has_map,
+        f_names = f_names, f_sizes_tilde = f_sizes_tilde, f_sizes_free = f_sizes_free,
+        f_tilde_offsets = f_tilde_offsets, f_free_offsets = f_free_offsets,
+        C = C, d0 = d0, person_ptr = person_ptr, r_obs0 = r_obs0, x_obs0 = x_obs0,
         loc_idx0 = loc_idx0, n_loc_blocks = n_loc_blocks, u_tilde_offset = u_tilde_offset)
 }
 
 .drift_mml_eval <- function(xi, dat, quad, layout, D = 1, need_hessian = TRUE) {
-    tilde_psi <- if (layout$has_facets)
-        as.numeric(layout$C %*% xi)
-    else as.numeric(xi)
+    use_map <- isTRUE(layout$has_map) || isTRUE(layout$has_facets)
+    tilde_psi <- if (use_map) {
+        d0_v <- if (!is.null(layout$d0)) layout$d0 else 0
+        as.numeric(d0_v + layout$C %*% xi)
+    } else as.numeric(xi)
     res <- mfrm_cpp_drift_mml_eval(tilde_psi = tilde_psi, person_ptr = layout$person_ptr, r_obs0 = layout$r_obs0,
         x_obs0 = layout$x_obs0, loc_idx0 = layout$loc_idx0, n_loc_blocks = layout$n_loc_blocks, R = dat$R,
         K = dat$K, u_tilde_offset = layout$u_tilde_offset, step_rater = identical(layout$step_mode, "rater"),
         quad_nodes = as.numeric(quad$nodes), quad_weights = as.numeric(quad$weights), D = as.numeric(D),
         need_hessian = isTRUE(need_hessian))
-    grad <- if (layout$has_facets)
+    grad <- if (use_map)
         as.numeric(crossprod(layout$C, res$grad_tilde))
     else res$grad_tilde
     if (!isTRUE(need_hessian)) {
         return(list(ll = res$ll, grad = grad, pi_jm = res$pi_jm))
     }
-    H_mml <- if (layout$has_facets) {
+    H_mml <- if (use_map) {
         crossprod(layout$C, res$H_mml_tilde %*% layout$C)
     }
     else {
@@ -340,35 +511,37 @@
     R <- dat$R
     Tn <- dat$T
     n_u <- layout$n_u
-    n_beta <- layout$n_beta
+    n_beta_free <- layout$n_beta_free %||% layout$n_beta
     n_facet_free <- layout$n_facet_free
     n_step <- layout$n_step
     n_free <- layout$n_free
     P <- matrix(0, nrow = n_free, ncol = n_free)
     log_norm <- 0
     if (layout$time_mode == "static" || prior_mode == "iid") {
-        diag(P)[seq_len(n_beta)] <- 1/(beta1_sd^2)
-        log_norm <- log_norm - n_beta * log(beta1_sd)
+        if (n_beta_free > 0L) {
+            diag(P)[seq_len(n_beta_free)] <- 1/(beta1_sd^2)
+            log_norm <- log_norm - n_beta_free * log(beta1_sd)
+        }
     }
     else {
-        D1 <- matrix(0, nrow = Tn - 1L, ncol = Tn)
-        for (t in seq_len(Tn - 1L)) {
-            D1[t, t] <- -1
-            D1[t, t + 1L] <- 1
-        }
-        DtD <- crossprod(D1)
-        e1e1 <- matrix(0, Tn, Tn)
-        e1e1[1L, 1L] <- 1/(beta1_sd^2)
         for (r in seq_len(R)) {
-            idx <- (r - 1L) * Tn + seq_len(Tn)
+            idx <- layout$rater_free_idx[[r]]
+            DtD_r <- layout$rater_DtD[[r]]
             prec_rw <- exp(-2 * log_sigma_r[r])
-            P[idx, idx] <- e1e1 + prec_rw * DtD
-            log_norm <- log_norm - log(beta1_sd) - (Tn - 1L) * log_sigma_r[r]
+            if (!isTRUE(layout$rater_anchored[r])) {
+                e1e1 <- matrix(0, Tn, Tn)
+                e1e1[1L, 1L] <- 1/(beta1_sd^2)
+                P[idx, idx] <- e1e1 + prec_rw * DtD_r
+                log_norm <- log_norm - log(beta1_sd) - (Tn - 1L) * log_sigma_r[r]
+            } else {
+                P[idx, idx] <- prec_rw * DtD_r
+                log_norm <- log_norm - (Tn - 1L) * log_sigma_r[r]
+            }
         }
     }
     if (n_u > 0L) {
         A_u <- (diag(n_u) + matrix(1, n_u, n_u))/(step_sd^2)
-        u_off <- n_beta + n_facet_free
+        u_off <- n_beta_free + n_facet_free
         if (layout$step_mode == "rater") {
             for (r in seq_len(R)) {
                 idx <- u_off + (r - 1L) * n_u + seq_len(n_u)
@@ -455,7 +628,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     model = c("PCM", "RSM"), drift_mode = c("markov_hetero", "markov_homo", "independent", "static"),
     eb_method = c("em_laplace", "full_laplace"), mu_sigma = -2, delta_sigma = 1, beta1_sd = 1, step_sd = 1,
     person_sd = 1, logistic_scale = 1, quad_points = 81L, maxit = 60L, tol = 1e-06, missing = c("error",
-        "omit"), drift_threshold = 0.3, flag_se_ratio = 2) {
+        "omit"), drift_threshold = 0.3, flag_se_ratio = 2, anchors = NULL) {
     t_start <- proc.time()
     model <- match.arg(model)
     drift_mode <- match.arg(drift_mode)
@@ -497,7 +670,17 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         "static"
     else "dynamic"
     dat <- .drift_prepare_input(data = data, person = person, rater = rater, time = time, score = score,
-        facets = facets, score_levels = score_levels, missing = missing)
+        facets = facets, score_levels = score_levels, missing = missing, anchors = anchors)
+    anchors_applied <- dat$anchors_df
+    if (nrow(anchors_applied) > 0L) {
+        anchors_applied$Role <- ifelse(
+            anchors_applied$Facet == rater,
+            if (identical(time_mode, "dynamic")) "rater_wave1" else "rater_static",
+            "fixed_facet"
+        )
+    } else {
+        anchors_applied$Role <- character(0)
+    }
     layout <- .drift_layout(dat, time_mode = time_mode, step_mode = step_mode)
     quad <- .drift_quadrature_normal(n_quad = quad_points, mean = 0, sd = person_sd)
     est <- .drift_estimate_outer(dat = dat, quad = quad, layout = layout, drift_mode = drift_mode, eb_method = eb_method,
@@ -538,6 +721,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         GradientDifference = grad_diff, QuadratureStable = quadrature_stable, FixedFacetSeparation = dat$fixed_separated,
         BridgePersons = dat$bridge_persons, WaveComponents = dat$wave_components, StationaryCohortRequired = dat$bridge_persons ==
             0L || dat$wave_components > 1L, UnobservedRaterWaveCells = as.integer(unobs_rt), UnobservedStepCells = as.integer(unobs_rc),
+        AnchoredElements = as.integer(nrow(anchors_applied)),
         stringsAsFactors = FALSE)
     elapsed_sec <- as.numeric((proc.time() - t_start)[3L])
     flagged_count <- if (isTRUE(numerical_ready) && isTRUE(info_ready))
@@ -567,7 +751,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         vcov_total = V_total, vcov_hyper = V_s, posterior = list(quad_nodes = quad$nodes, quad_weights = quad$weights,
             person_weights = inner$pi_jm), input = list(columns = dat$columns, levels = dat$levels, active_facets = dat$active_facets,
             facet_basis = dat$facet_basis, score_levels = dat$score_levels, n_raw = dat$N_raw, n_used = dat$N,
-            n_omitted = dat$N_omitted, data_hash = dat$data_hash), settings = list(model = model, drift_mode = drift_mode, eb_method = eb_method,
+            n_omitted = dat$N_omitted, data_hash = dat$data_hash, anchors = anchors_applied), settings = list(model = model, drift_mode = drift_mode, eb_method = eb_method,
             mu_sigma = mu_sigma, delta_sigma = delta_sigma, beta1_sd = beta1_sd, step_sd = step_sd, person_sd = person_sd,
             logistic_scale = logistic_scale, quad_points = quad_points, maxit = maxit, tol = tol, missing = missing,
             drift_threshold = drift_threshold, flag_se_ratio = flag_se_ratio), hyper_se_version = 2L), class = "mfrm_drift")
@@ -607,10 +791,11 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         xi_cur <- inner$xi
         S_r <- numeric(R)
         for (r in seq_len(R)) {
-            idx <- (r - 1L) * Tn + seq_len(Tn)
+            idx <- layout$rater_free_idx[[r]]
+            DtD_r <- layout$rater_DtD[[r]]
             b_r <- xi_cur[idx]
             V_rr <- inner$V_xi[idx, idx, drop = FALSE]
-            S_r[r] <- sum(diff(b_r)^2) + sum(DtD * V_rr)
+            S_r[r] <- sum(b_r * as.numeric(DtD_r %*% b_r)) + sum(DtD_r * V_rr)
         }
         s_new <- s_vec
         if (identical(drift_mode, "markov_hetero")) {
@@ -633,10 +818,11 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
             else {
                 h_diag <- numeric(R)
                 for (r in seq_len(R)) {
-                  idx <- (r - 1L) * Tn + seq_len(Tn)
+                  idx <- layout$rater_free_idx[[r]]
+                  DtD_r <- layout$rater_DtD[[r]]
                   V_rr <- inner$V_xi[idx, idx, drop = FALSE]
                   b_r <- xi_cur[idx]
-                  A_r <- exp(-2 * s_vec[r]) * DtD
+                  A_r <- exp(-2 * s_vec[r]) * DtD_r
                   dphi_r <- 2 * as.numeric(A_r %*% b_r)
                   mode_term <- sum(dphi_r * as.numeric(V_rr %*% dphi_r))
                   tr_term <- 2 * sum((A_r %*% V_rr) * (V_rr %*% A_r))
@@ -704,20 +890,21 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     d2Phi_dxi_ds <- matrix(0, nrow = layout$n_free, ncol = R)
     S_r <- numeric(R)
     for (r in seq_len(R)) {
-        idx <- (r - 1L) * Tn + seq_len(Tn)
+        idx <- layout$rater_free_idx[[r]]
+        DtD_r <- layout$rater_DtD[[r]]
         b_r <- inner$xi[idx]
         V_rr <- inner$V_xi[idx, idx, drop = FALSE]
-        S_r[r] <- sum(diff(b_r)^2) + sum(DtD * V_rr)
-        d2Phi_dxi_ds[idx, r] <- 2 * exp(-2 * s_vec[r]) * as.numeric(DtD %*% b_r)
+        S_r[r] <- sum(b_r * as.numeric(DtD_r %*% b_r)) + sum(DtD_r * V_rr)
+        d2Phi_dxi_ds[idx, r] <- 2 * exp(-2 * s_vec[r]) * as.numeric(DtD_r %*% b_r)
     }
     J_xi_s <- inner$V_xi %*% d2Phi_dxi_ds
     H_s_lik <- matrix(0, R, R)
     for (r1 in seq_len(R)) {
-        idx1 <- (r1 - 1L) * Tn + seq_len(Tn)
-        A1 <- exp(-2 * s_vec[r1]) * DtD
+        idx1 <- layout$rater_free_idx[[r1]]
+        A1 <- exp(-2 * s_vec[r1]) * layout$rater_DtD[[r1]]
         for (r2 in r1:R) {
-            idx2 <- (r2 - 1L) * Tn + seq_len(Tn)
-            A2 <- exp(-2 * s_vec[r2]) * DtD
+            idx2 <- layout$rater_free_idx[[r2]]
+            A2 <- exp(-2 * s_vec[r2]) * layout$rater_DtD[[r2]]
             V12 <- inner$V_xi[idx1, idx2, drop = FALSE]
             tr_term <- 2 * sum((A1 %*% V12) * (V12 %*% A2))
             val <- -as.numeric(crossprod(d2Phi_dxi_ds[, r1], J_xi_s[, r2])) - tr_term
@@ -771,24 +958,21 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     xi_hat <- inner$xi
     se_cond_all <- sqrt(pmax(diag(inner$V_xi), 0))
     se_tot_all <- sqrt(pmax(diag(V_total), 0))
+    use_map <- isTRUE(layout$has_map) || isTRUE(layout$has_facets)
+    tilde_psi <- if (use_map) as.numeric(layout$d0 + layout$C %*% xi_hat) else as.numeric(xi_hat)
+    n_beta_tilde <- layout$n_beta_tilde %||% layout$n_beta
+    n_beta_free <- layout$n_beta_free %||% layout$n_beta
     rater_levels <- dat$levels$rater
     time_levels <- dat$levels$time
     score_lvls <- dat$score_levels
+    beta_rt_mat <- matrix(0, nrow = R, ncol = Tn, dimnames = list(rater_levels, time_levels))
+    se_beta_cond <- matrix(NA_real_, nrow = R, ncol = Tn, dimnames = dimnames(beta_rt_mat))
+    se_beta_tot <- matrix(NA_real_, nrow = R, ncol = Tn, dimnames = dimnames(beta_rt_mat))
     if (layout$time_mode == "dynamic") {
-        beta_rt_mat <- matrix(xi_hat[seq_len(n_beta)], nrow = R, ncol = Tn, byrow = TRUE, dimnames = list(rater_levels,
-            time_levels))
-        se_beta_cond <- matrix(se_cond_all[seq_len(n_beta)], nrow = R, ncol = Tn, byrow = TRUE, dimnames = list(rater_levels,
-            time_levels))
-        se_beta_tot <- matrix(se_tot_all[seq_len(n_beta)], nrow = R, ncol = Tn, byrow = TRUE, dimnames = list(rater_levels,
-            time_levels))
+        beta_rt_mat[, ] <- matrix(tilde_psi[seq_len(n_beta_tilde)], nrow = R, ncol = Tn, byrow = TRUE)
     }
     else {
-        beta_rt_mat <- matrix(xi_hat[seq_len(R)], nrow = R, ncol = Tn, dimnames = list(rater_levels,
-            time_levels))
-        se_beta_cond <- matrix(se_cond_all[seq_len(R)], nrow = R, ncol = Tn, dimnames = list(rater_levels,
-            time_levels))
-        se_beta_tot <- matrix(se_tot_all[seq_len(R)], nrow = R, ncol = Tn, dimnames = list(rater_levels,
-            time_levels))
+        beta_rt_mat[, ] <- matrix(tilde_psi[seq_len(R)], nrow = R, ncol = Tn)
     }
     sev_rows <- vector("list", R)
     rater_rows <- vector("list", R)
@@ -800,10 +984,27 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         chg <- b_r - b_r[1L]
         chg_se <- numeric(Tn)
         chg_se_cond <- numeric(Tn)
+        B_r <- layout$rater_B[[r]]
+        idx_r <- layout$rater_free_idx[[r]]
+        Vr_cnd <- if (length(idx_r) > 0L) {
+            B_r %*% inner$V_xi[idx_r, idx_r, drop = FALSE] %*% t(B_r)
+        } else {
+            matrix(0, nrow = nrow(B_r), ncol = nrow(B_r))
+        }
+        Vr_tot <- if (length(idx_r) > 0L) {
+            B_r %*% V_total[idx_r, idx_r, drop = FALSE] %*% t(B_r)
+        } else {
+            matrix(0, nrow = nrow(B_r), ncol = nrow(B_r))
+        }
+        is_r_anc <- isTRUE(layout$rater_anchored[r])
         if (layout$time_mode == "dynamic") {
-            idx_r <- (r - 1L) * Tn + seq_len(Tn)
-            Vr_tot <- V_total[idx_r, idx_r, drop = FALSE]
-            Vr_cnd <- inner$V_xi[idx_r, idx_r, drop = FALSE]
+            se_c <- sqrt(pmax(diag(Vr_cnd), 0))
+            se_t <- sqrt(pmax(diag(Vr_tot), 0))
+            anc_wave <- if (is_r_anc) c(TRUE, rep(FALSE, Tn - 1L)) else rep(FALSE, Tn)
+            se_c[anc_wave] <- NA_real_
+            se_t[anc_wave] <- NA_real_
+            se_beta_cond[r, ] <- se_c
+            se_beta_tot[r, ] <- se_t
             for (t in seq_len(Tn)) {
                 if (t == 1L) {
                   chg_se[t] <- 0
@@ -816,6 +1017,10 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
                   chg_se_cond[t] <- sqrt(max(vc_diff, 0))
                 }
             }
+        } else {
+            anc_wave <- rep(is_r_anc, Tn)
+            se_beta_cond[r, ] <- if (is_r_anc) NA_real_ else sqrt(max(Vr_cnd[1L, 1L], 0))
+            se_beta_tot[r, ] <- if (is_r_anc) NA_real_ else sqrt(max(Vr_tot[1L, 1L], 0))
         }
         ready_flags <- isTRUE(numerical_ready) && isTRUE(info_ready)
         z_chg <- if (!ready_flags) {
@@ -833,8 +1038,9 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         }
         n_rt <- as.integer(dat$rt_counts[r, ])
         sev_rows[[r]] <- data.frame(Rater = rep(rater_levels[r], Tn), Time = time_levels, WaveIndex = seq_len(Tn),
-            NObs = n_rt, Observed = n_rt > 0L, Estimate = as.numeric(b_r), ConditionalSE = as.numeric(se_beta_cond[r,
-                ]), TotalSE = as.numeric(se_beta_tot[r, ]), ChangeFromBaseline = as.numeric(chg), ChangeConditionalSE = as.numeric(chg_se_cond),
+            NObs = n_rt, Observed = n_rt > 0L, Anchored = anc_wave, Estimate = as.numeric(b_r),
+            ConditionalSE = as.numeric(se_beta_cond[r, ]), TotalSE = as.numeric(se_beta_tot[r, ]),
+            ChangeFromBaseline = as.numeric(chg), ChangeConditionalSE = as.numeric(chg_se_cond),
             ChangeSE = as.numeric(chg_se), AbsZ = as.numeric(z_chg), FlaggedDrift = as.logical(flagged_wave),
             stringsAsFactors = FALSE)
         rater_rows[[r]] <- data.frame(Rater = rater_levels[r], NObs = sum(n_rt), ActiveWaves = sum(n_rt >
@@ -854,16 +1060,30 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         for (i in seq_along(layout$f_names)) {
             fc <- layout$f_names[i]
             B <- dat$facet_basis[[fc]]
+            d0_fc <- if (!is.null(dat$facet_d0[[fc]])) dat$facet_d0[[fc]] else numeric(nrow(B))
+            anc_fc <- if (!is.null(dat$facet_anchored[[fc]])) as.logical(dat$facet_anchored[[fc]]) else rep(FALSE, nrow(B))
+            has_fc_anc <- any(anc_fc)
             idx_free <- layout$f_free_offsets[i] + seq_len(layout$f_sizes_free[i])
-            v_fc <- xi_hat[idx_free]
-            est_fc <- as.numeric(B %*% v_fc)
-            V_fc_cnd <- B %*% inner$V_xi[idx_free, idx_free, drop = FALSE] %*% t(B)
-            V_fc_tot <- B %*% V_total[idx_free, idx_free, drop = FALSE] %*% t(B)
+            if (ncol(B) > 0L) {
+                v_fc <- xi_hat[idx_free]
+                est_fc <- as.numeric(d0_fc + B %*% v_fc)
+                V_fc_cnd <- B %*% inner$V_xi[idx_free, idx_free, drop = FALSE] %*% t(B)
+                V_fc_tot <- B %*% V_total[idx_free, idx_free, drop = FALSE] %*% t(B)
+                se_cnd_fc <- sqrt(pmax(diag(V_fc_cnd), 0))
+                se_tot_fc <- sqrt(pmax(diag(V_fc_tot), 0))
+            } else {
+                est_fc <- as.numeric(d0_fc)
+                se_cnd_fc <- rep(NA_real_, nrow(B))
+                se_tot_fc <- rep(NA_real_, nrow(B))
+            }
+            se_cnd_fc[anc_fc] <- NA_real_
+            se_tot_fc[anc_fc] <- NA_real_
+            con_lbl <- if (has_fc_anc) ifelse(anc_fc, "fixed_anchor", "free_with_anchor") else rep("sum_to_zero", nrow(B))
             lv_fc <- rownames(B)
             n_fc <- as.integer(table(factor(dat$facet_idx[[fc]], levels = seq_along(lv_fc))))
             facet_rows[[fc]] <- data.frame(Facet = rep(fc, length(lv_fc)), Level = lv_fc, NObs = n_fc,
-                Estimate = est_fc, ConditionalSE = sqrt(pmax(diag(V_fc_cnd), 0)), TotalSE = sqrt(pmax(diag(V_fc_tot),
-                  0)), Constraint = rep("sum_to_zero", length(lv_fc)), stringsAsFactors = FALSE)
+                Estimate = est_fc, ConditionalSE = se_cnd_fc, TotalSE = se_tot_fc,
+                Constraint = con_lbl, stringsAsFactors = FALSE)
         }
     }
     facet_table <- if (length(facet_rows) > 0L) {
@@ -879,7 +1099,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         K))))
     se_d_cond_mat <- matrix(0, nrow = R, ncol = K - 1L, dimnames = dimnames(d_mat))
     se_d_tot_mat <- matrix(0, nrow = R, ncol = K - 1L, dimnames = dimnames(d_mat))
-    u_off <- n_beta + n_facet_free
+    u_off <- n_beta_free + n_facet_free
     if (n_u > 0L) {
         B_step <- rbind(diag(n_u), rep(-1, n_u))
         if (identical(step_mode, "rater")) {
@@ -954,16 +1174,25 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     r_lv <- dat$levels$rater
     t_lv <- dat$levels$time
     b_names <- if (layout$time_mode == "dynamic") {
-        as.vector(t(outer(r_lv, t_lv, function(r, t) paste0("severity:", r, "@", t))))
+        unlist(lapply(seq_along(r_lv), function(r) {
+            if (isTRUE(layout$rater_anchored[r])) {
+                paste0("severity_shift:", r_lv[r], "@", t_lv[-1L])
+            } else {
+                paste0("severity:", r_lv[r], "@", t_lv)
+            }
+        }), use.names = FALSE)
     }
     else {
-        paste0("severity:", r_lv)
+        keep_r <- if (length(layout$rater_anchored) == length(r_lv)) !layout$rater_anchored else rep(TRUE, length(r_lv))
+        paste0("severity:", r_lv[keep_r])
     }
     f_names <- character()
     if (layout$has_facets) {
         for (fc in layout$f_names) {
             B <- dat$facet_basis[[fc]]
-            f_names <- c(f_names, paste0("facet:", fc, ":", colnames(B)))
+            if (ncol(B) > 0L) {
+                f_names <- c(f_names, paste0("facet:", fc, ":", colnames(B)))
+            }
         }
     }
     s_names <- character()
@@ -1292,6 +1521,15 @@ summary.mfrm_drift <- function(object, level = 0.95, se_type = c("total", "condi
     if (identical(object$settings$model, "PCM") && object$checks$UnobservedStepCells > 0L) {
         notes <- c(notes, sprintf("%d rater-by-category cell(s) have 0 observed ratings; consider `model = 'RSM'` if category support is sparse.",
             object$checks$UnobservedStepCells))
+    }
+    if (NROW(object$input$anchors) > 0L) {
+        anc <- object$input$anchors
+        n_r_anc <- sum(anc$Facet == object$input$columns$rater)
+        n_f_anc <- nrow(anc) - n_r_anc
+        notes <- c(notes, sprintf(
+            "Applied %d fixed anchor(s) (%d rater baseline, %d fixed facet); standard errors and intervals condition on the supplied anchor values.",
+            nrow(anc), as.integer(n_r_anc), as.integer(n_f_anc)
+        ))
     }
     structure(list(model_summary = object$model_summary, rater_drift = object$rater_drift_table, drift_sd_intervals = ci_sd,
         severity_intervals = ci_sev, facets = object$facet_table, checks = object$checks, level = level,
@@ -1738,6 +1976,9 @@ tidy.mfrm_drift <- function(x, component = c("severity", "rater_drift", "steps",
     if (identical(component, "severity")) {
         ci <- confint.mfrm_drift(x, parm = "severity", level = conf.level, se_type = se_type)
         st <- x$severity_table
+        anc_s <- if ("Anchored" %in% names(st)) !is.na(st$Anchored) & st$Anchored else rep(FALSE, nrow(st))
+        inf_st <- ifelse(anc_s, "fixed_by_design", status_label)
+        inf_rs <- ifelse(anc_s, "fixed_by_design", reason_str)
         return(tibble::tibble(
             rater = st$Rater, time = st$Time, wave_index = st$WaveIndex,
             n_obs = st$NObs, observed = st$Observed,
@@ -1746,7 +1987,7 @@ tidy.mfrm_drift <- function(x, component = c("severity", "rater_drift", "steps",
             interval_basis = se_type,
             change_from_baseline = st$ChangeFromBaseline,
             flagged_drift = st$FlaggedDrift,
-            inference_status = status_label, inference_reason = reason_str
+            inference_status = inf_st, inference_reason = inf_rs
         ))
     }
     if (identical(component, "rater_drift")) {
@@ -1779,12 +2020,16 @@ tidy.mfrm_drift <- function(x, component = c("severity", "rater_drift", "steps",
     if (identical(component, "facets")) {
         ci <- confint.mfrm_drift(x, parm = "facets", level = conf.level, se_type = se_type)
         if (!nrow(ci)) return(tibble::tibble())
+        ft <- x$facet_table
+        anc_f <- if ("Constraint" %in% names(ft) && nrow(ft) == nrow(ci)) ft$Constraint == "fixed_anchor" else rep(FALSE, nrow(ci))
+        inf_st <- ifelse(anc_f, "fixed_by_design", status_label)
+        inf_rs <- ifelse(anc_f, "fixed_by_design", reason_str)
         return(tibble::tibble(
             facet = ci$Facet, term = ci$LevelName,
             estimate = ci$Estimate, std.error = ci$SE,
             conf.low = ci$Lower, conf.high = ci$Upper,
             interval_basis = se_type,
-            inference_status = status_label, inference_reason = reason_str
+            inference_status = inf_st, inference_reason = inf_rs
         ))
     }
     pt <- x$person_table
