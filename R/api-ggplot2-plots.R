@@ -926,6 +926,10 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
     base_size = 11, ..., fit_statistic = c("infit", "outfit", "both"), interactive = FALSE, show_notes = FALSE) {
     .mfrm_validate_fit(x)
     type <- match.arg(type)
+    dots <- list(...)
+    if (missing(palette) && type == "wright" &&
+        (isTRUE(dots$density_overlay) || !is.null(dots$person_group) ||
+         !is.null(dots$rater_display) || !is.null(dots$highlight_raters))) palette <- "viridis"
     palette <- match.arg(palette)
     if (isTRUE(interactive)) {
         if (!type %in% .mfrm_interactive_types)
@@ -934,10 +938,12 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
             plot.mfrm_fit(x, type, palette, facet, base_size, ..., fit_statistic = fit_statistic)
         return(.mfrm_plotly(p, type, show_notes = show_notes))
     }
-    dots <- list(...)
     interval_ready <- TRUE
     plot_notes <- character()
-    if (type %in% c("wright", "qc", "steps", "category_curves")) {
+    if (identical(type, "wright")) {
+        return(.mfrm_apply_plot_notes(.mfrm_wright_view(x, palette, base_size, facet, dots), show_notes))
+    }
+    if (type %in% c("qc", "steps", "category_curves")) {
         x <- .mfrm_refresh_steps(x)
         held <- x$steps$Supported & !x$steps$Identified
         withheld_groups <- unique(x$steps$ScaleLevel[held])
@@ -961,11 +967,6 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
     with_plot_notes <- function(p) {
         attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes"), plot_notes)
         .mfrm_apply_plot_notes(p, show_notes = show_notes)
-    }
-    if (identical(type, "wright")) {
-        return(with_plot_notes(.mfrm_gg_wright(x, palette, base_size,
-            dots$person_display %||% "histogram", dots$binwidth, dots$newdata, dots$persons_per_star, dots$yardstick,
-            dots$fair_average, dots$reference_plan, dots$person_fill, dots$compact %||% FALSE)))
     }
     if (type %in% c("pathway", "raters")) {
         fc <- .mfrm_report_facet_locations(x)
@@ -1474,17 +1475,25 @@ plot.mfrm_dff <- function(x,
                           top_n = 25L,
                           palette = c("okabe_ito", "viridis", "monochrome"),
                           base_size = 11,
-                          ..., type = c("contrast", "support"), level = NULL, show_notes = FALSE,
-                          per_page = NULL, page = NULL, ask = TRUE) {
+                          ..., type = c("contrast", "support", "review"), level = NULL, show_notes = FALSE,
+                          per_page = NULL, page = NULL, ask = TRUE, show_matching = FALSE) {
   type <- match.arg(type)
   if (missing(palette)) palette <- "viridis"
   if (!is.null(per_page) && missing(top_n)) top_n <- .Machine$integer.max
   palette <- match.arg(palette)
+  if (isTRUE(show_matching) && type != "review")
+    stop("show_matching applies only to type = 'review'.", call. = FALSE)
   if (type == "support") {
     p <- .mfrm_plot_dff_support(x[["support"]], palette, base_size, top_n, level, per_page, page, ask)
     return(.mfrm_apply_plot_notes(p, show_notes))
   }
-  if (!is.null(level)) stop("Use level with type = 'support'.", call. = FALSE)
+  if (type == "review") {
+    s <- summary(x)
+    p <- .mfrm_plot_dff_review(s, s$table, s$eligibility, s$sign_note, palette, base_size,
+                               top_n, level, per_page, page, ask, show_matching)
+    return(.mfrm_apply_plot_notes(p, show_notes))
+  }
+  if (!is.null(level)) stop("Use level with type = 'support' or 'review'.", call. = FALSE)
   screened <- summary(x)
   tb <- as.data.frame(screened$table)
   if (any(grepl("saved_logistic_needs_refit", tb$InferenceReason, fixed = TRUE)))

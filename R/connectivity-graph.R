@@ -42,7 +42,7 @@
 
 # Component membership belongs to the selected two sets of nodes, independent
 # of the model's all-facet subsets and of the person-based spectral diagnostics.
-.mfrm_graph_view <- function(x, unit, facets = NULL) {
+.mfrm_graph_view <- function(x, unit, facets = NULL, raters = NULL, bridges = TRUE) {
   g <- x$graph
   if (is.null(g))
     stop("Use keep_graph = TRUE in check_mfrm_connectivity() to retain assignments.", call. = FALSE)
@@ -64,19 +64,26 @@
     sides[facets == g$person] <- paste(unique(c(g$person, g$response_id)), collapse = " / ")
   }
   edges <- unique(data.frame(Person = d[[facets[1L]]], Rater = d[[facets[2L]]]))
+  if (!is.null(raters)) {
+    if (!(is.character(raters) || is.factor(raters) || is.numeric(raters)) ||
+        !is.null(dim(raters)) || !length(raters) || anyNA(raters) ||
+        !all(as.character(raters) %in% edges$Rater))
+      stop("raters must select observed rater IDs.", call. = FALSE)
+    edges <- edges[edges$Rater %in% as.character(raters), , drop = FALSE]
+  }
   audit <- mfrm_bipartite_components(edges, "Rater", "observed", include_membership = TRUE)
-  bridges <- character()
-  if (by_rater) {
-    bridges <- if (unit == "person") x$rater_linkage$bridge_persons else
+  ids <- character()
+  if (by_rater && bridges) {
+    ids <- if (unit == "person" && is.null(raters)) x$rater_linkage$bridge_persons else
       .mfrm_linkage_bridges(edges, audit$summary$Components, unique(edges$Rater))
   }
   edges$Component <- unname(audit$membership[edges$Rater])
-  list(edges = edges, sides = sides, components = audit$components, bridges = bridges)
+  list(edges = edges, sides = sides, components = audit$components, bridges = ids)
 }
 
 # Return only positive overlaps. Isolated raters are kept in the node table.
 .mfrm_graph_pairs <- function(edges) {
-  raters <- sort(unique(edges$Rater))
+  raters <- sort(unique(edges$Rater), method = "radix")
   incidence <- Matrix::sparseMatrix(i = match(edges$Person, unique(edges$Person)),
                                     j = match(edges$Rater, raters), x = 1)
   pairs <- Matrix::summary(Matrix::triu(Matrix::crossprod(incidence), k = 1L))

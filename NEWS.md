@@ -7,9 +7,36 @@ Unreleased.
 - **Removed `dplyr` and `tidyr` from `Imports` (pure base R data wrangling).**
   - Replaced all 229 `dplyr::` calls across 11 R files and 9 `tidyr::` calls
     across 3 R files with internal base-R helpers in `R/utils-base-data.R`
-    (preserving NA handling, exact column types, sort order, row order, and
-    `tbl_df` return contracts). Removed deprecated `dplyr::group_indices()`
-    calls and unused dead helper `residual_pca_wide()`.
+    (using C-locale `method = "radix"` ordering for deterministic,
+    locale-independent sorting, while preserving NA handling, exact column
+    types, within-group row order, and `tbl_df` return contracts). Removed
+    deprecated `dplyr::group_indices()` calls and unused dead helper
+    `residual_pca_wide()`.
+  - Guarded MML population-variance boundary cases against zero-SD
+    point-mass likelihood equivalence (`"population_variance_not_resolved"`),
+    including balanced zero-variance panels under any person ordering and
+    RSM/PCM fits with weakly identified `Pop:log_sd` SEs (`> 3`).
+  - Added near-boundary extreme concentration warnings (`fit_mfrm()`,
+    `summary.mfrm_fit()`, and `classification_table()`) for active unanchored
+    base facet levels where nearly all ratings fall at one rubric endpoint
+    (e.g., 191/192 minimum scores).
+  - Updated `interrater_agreement(categories = NULL)` to warn whenever observed
+    integer scores have any gap greater than 1 (including `{2, 4, 6}` and
+    `{10, 20, 30}`), while retaining scale-invariant estimates.
+  - Fixed `fit_mfrm_testlet()` interaction sign alignment when
+    `positive_facets` includes the first facet in a pair, aligned anchored
+    default `Fair(M)` shifts with `fit_mfrm()`, retained finite person point
+    estimates and `Fair(M)` (with SEs, CIs, and affected steps withheld) on
+    converged RSM fits with unused outer rubric categories, and corrected the
+    misleading `model = 'RSM'` review advice.
+  - Integrated Wright map grouped/overlay densities and rater highlights
+    (`density_overlay`, `person_group`, `group_layout`, `highlight_raters`,
+    `rater_display`), DFF review summaries/plots (`summary()$review`,
+    `plot(dff, type = "review")`, `plot(wf, type = "dff_review")`), and
+    connectivity overlap/assignment tile plots (`type = "heatmap"`,
+    `"overlap"`, `raters`, `collapse`).
+  - Added missing `diagnose_mfrm` figure description in
+    `pkgdown/post-reference.R`.
   - Updated `vignettes/mfrmr-get-started.Rmd`,
     `vignettes/articles/r-companion.Rmd`, and
     `vignettes/articles/two-facet-steps.Rmd` to use base R `stats::reshape()`,

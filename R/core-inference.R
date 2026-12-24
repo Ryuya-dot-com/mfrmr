@@ -491,6 +491,89 @@
   loc
 }
 
+# Detect active, unanchored base facet levels whose retained ratings are nearly
+# all at a single rubric endpoint (e.g., 191/192 minimum scores). Such near-
+# boundary concentration escapes structural LP separation checks yet can distort
+# the sum-to-zero origin, Fair(M), and pass rates dramatically.
+.mfrm_near_boundary_elements <- function(fit) {
+  empty <- data.frame(
+    Facet = character(), Level = character(), ObsCount = integer(),
+    ExtremeCount = integer(), ExtremeShare = numeric(), Endpoint = character(),
+    Estimate = numeric(), ModelSE = numeric(), stringsAsFactors = FALSE
+  )
+  enc <- fit$encoding
+  ft <- fit$facets
+  if (is.null(enc) || !is.data.frame(ft) || nrow(ft) == 0L) return(empty)
+  pos <- which(is.finite(enc$weight) & enc$weight > 0)
+  if (!length(pos)) return(empty)
+  min_cat <- enc$step_cat_min[enc$step_group0[pos] + 1L]
+  max_cat <- enc$step_cat_max[enc$step_group0[pos] + 1L]
+  sc_pos <- enc$score0[pos]
+  fixed_rows <- .mfrm_fixed_facet_rows(enc, ft)
+  fixed_rows <- !is.na(fixed_rows) & fixed_rows
+  hits <- list()
+  for (fnm in enc$base_facets) {
+    f <- match(fnm, enc$facets)
+    if (is.na(f) || isTRUE(enc$facet_dummy[f] == 1L)) next
+    idx_f <- which(ft$Facet == fnm)
+    if (!length(idx_f)) next
+    f_obs <- enc$facet_mat0[pos, f] + 1L
+    lvl_pos <- match(ft$Level[idx_f], enc$facet_levels[[f]])
+    for (k in seq_along(idx_f)) {
+      ii <- idx_f[k]
+      lv <- lvl_pos[k]
+      if (is.na(lv) || isTRUE(fixed_rows[ii])) next
+      rr <- which(f_obs == lv)
+      n_tot <- length(rr)
+      if (n_tot < 10L) next
+      n_lo <- sum(sc_pos[rr] == min_cat[rr])
+      n_hi <- sum(sc_pos[rr] == max_cat[rr])
+      endpoint <- if (n_lo >= n_hi) "minimum" else "maximum"
+      n_ext <- max(n_lo, n_hi)
+      if (n_ext > 0L && n_ext < n_tot &&
+          (n_ext / n_tot) >= 0.95 &&
+          (n_tot - n_ext) <= max(2L, floor(0.02 * n_tot))) {
+        hits[[length(hits) + 1L]] <- data.frame(
+          Facet = fnm,
+          Level = as.character(ft$Level[ii]),
+          ObsCount = as.integer(n_tot),
+          ExtremeCount = as.integer(n_ext),
+          ExtremeShare = n_ext / n_tot,
+          Endpoint = endpoint,
+          Estimate = as.numeric(ft$Estimate[ii]),
+          ModelSE = as.numeric(ft$ModelSE[ii]),
+          stringsAsFactors = FALSE
+        )
+      }
+    }
+  }
+  if (!length(hits)) empty else do.call(rbind, hits)
+}
+
+# At zero population SD the latent distribution is a point mass at each
+# person's fitted mean. This feasible likelihood is a lower bound on the
+# profiled boundary likelihood. A gain over it cannot prove interiority.
+.mfrm_zero_sd_loglik <- function(fit) {
+  e <- fit$encoding
+  if (!is.null(fit$error) || !fit$model %in% c("RSM", "PCM") ||
+      !identical(e$pop_mode, 1L) || isTRUE(e$fix_pop_sd) ||
+      isTRUE(fit$control$facet_l2_pen > 0) ||
+      isTRUE(fit$control$interaction_l2_pen > 0) ||
+      (length(e$person_anchor) && any(is.finite(e$person_anchor))) ||
+      !isTRUE(all(e$weight == 1)) || !isTRUE(all(fit$alpha_obs == 1)) ||
+      !is.finite(fit$loglik)) return(NA_real_)
+  mu <- drop(e$pop_X_mat %*% fit$population$coefficients)
+  eta <- mu[e$person0 + 1L] + .mfrm_fitted_offset(fit)
+  total <- 0
+  for (start in seq.int(1L, e$n_obs, by = 8192L)) {
+    i <- start:min(start + 8191L, e$n_obs)
+    pr <- .mfrm_eval_row_predictions(eta[i], fit$step_cumulative, e$step_group0[i],
+      e$step_cat_min, e$step_cat_max, e$rating_min)$probs
+    total <- total + sum(log(pr[cbind(seq_along(i), e$score0[i] + 1L)]))
+  }
+  total
+}
+
 .mfrm_readiness <- function(fit) {
   .mfrm_validate_fit(fit)
   reasons <- character()
@@ -524,6 +607,10 @@
     reasons <- c(reasons, "factor_score_input")
   }
   if (identical(fit$method, "MML")) {
+    zero <- fit$population$zero_sd_loglik
+    if (is.null(zero)) zero <- .mfrm_zero_sd_loglik(fit)
+    if (is.finite(zero) && fit$loglik - zero <= 64 * .Machine$double.eps * (1 + abs(zero)))
+      reasons <- c(reasons, "population_variance_not_resolved")
     rank_check <- if ("population_location_rank" %in% names(fit)) fit$population_location_rank else
       .mfrm_population_location_rank(fit$encoding, exclude_interactions = isTRUE(fit$control$interaction_l2_pen > 0))
     if (length(conditional_rank$population_flat) ||
@@ -543,6 +630,12 @@
     scale_par <- grepl("^LogSlope:|^Pop:log_sd$", rownames(V))
     if (any(scale_par) && any(sqrt(pmax(diag(V)[scale_par], 0)) > 3))
       reasons <- c(reasons, "scale_weakly_identified")
+  } else if (length(V) && identical(fit$method, "MML") && "Pop:log_sd" %in% rownames(V)) {
+    # Near a zero-variance boundary, a flat likelihood yields huge Pop:log_sd SEs
+    # and delta-method SD intervals like [-74, 74].
+    log_sd_se <- sqrt(pmax(diag(V)["Pop:log_sd"], 0))
+    if (!is.finite(log_sd_se) || log_sd_se > 3)
+      reasons <- c(reasons, "population_variance_not_resolved")
   }
   if (!is.finite(fit$loglik) || any(!is.finite(fit$xi))) reasons <- c(reasons, "nonfinite_calibration")
   if (isTRUE(boundary$detected)) reasons <- c(reasons, "structural_likelihood_boundary")
@@ -577,7 +670,7 @@
   if (is.null(step_audit)) step_audit <- .mfrm_step_support_audit(fit)
   codes <- readiness$reason_codes %||% character()
   hard_fatal_codes <- c(
-    "solver_error", "nonfinite_calibration",
+    "solver_error", "nonfinite_calibration", "population_variance_not_resolved",
     "repeated_rating_cells_require_review", "unmatched_anchor", "factor_score_input",
     "nonunit_observation_weights_inference_unvalidated", "structural_boundary_not_checked"
   )
@@ -865,6 +958,8 @@
   }
   if (any(codes %in% c("unobserved_step_category", "step_locations_not_verified")))
     return("Compare category counts for each set of steps with the rubric. Keep permitted categories even when unused.")
+  if ("population_variance_not_resolved" %in% codes)
+    return("The fitted likelihood does not improve on zero population variance at the fitted locations and steps. Withhold intervals and review the population model.")
   if ("disconnected_design" %in% codes)
     return("Check which performances link the panels. Keep comparisons within linked groups unless a common scale is justified.")
   if ("population_assumption_linked" %in% codes)
@@ -899,6 +994,8 @@
 .mfrm_next_command <- function(codes, is_workflow = FALSE) {
   codes <- as.character(codes %||% character())
   if (!length(codes)) return(NULL)
+  if ("population_variance_not_resolved" %in% codes)
+    return(if (is_workflow) "summary(wf)$readiness" else "summary(fit)$population")
   if ("disconnected_design" %in% codes)
     return(if (is_workflow) "summary(wf)$connectivity" else "summary(fit)$connectivity")
   if (any(codes %in% c("structural_nonidentification", "conditional_location_rank_deficient",

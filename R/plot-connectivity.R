@@ -1,13 +1,17 @@
 # Use one vertical band per component. Order the left nodes by their
 # neighbours so units with the same assignment are adjacent.
+.mfrm_graph_raters <- function(edges) {
+  nodes <- unique(edges[c("Rater", "Component")])
+  nodes[order(nodes$Component, nodes$Rater, method = "radix"), , drop = FALSE]
+}
+
 .mfrm_graph_columns <- function(view) {
   e <- view$edges
-  right <- unique(e[c("Rater", "Component")])
-  right <- right[order(right$Component, right$Rater), ]
+  right <- .mfrm_graph_raters(e)
   j <- match(e$Rater, right$Rater)
   left <- unique(e[c("Person", "Component")])
   mean_rank <- tapply(j, e$Person, mean)
-  left <- left[order(left$Component, mean_rank[left$Person], left$Person), ]
+  left <- left[order(left$Component, mean_rank[left$Person], left$Person, method = "radix"), ]
   sizes <- pmax(view$components$Persons, view$components$FacetLevels)
   offsets <- c(0, cumsum(sizes + 1L))
   column <- function(ids, comp, side) {
@@ -25,8 +29,7 @@
 }
 
 .mfrm_graph_circle <- function(view) {
-  nodes <- unique(view$edges[c("Rater", "Component")])
-  nodes <- nodes[order(nodes$Component, nodes$Rater), ]
+  nodes <- .mfrm_graph_raters(view$edges)
   n <- nrow(nodes)
   angle <- (seq_len(n) - 1L) * (2 * pi / n) + if (n == 2L) pi / 2 else 0
   nodes <- data.frame(Label = nodes$Rater, Component = nodes$Component,
@@ -41,10 +44,38 @@
   list(nodes = nodes, links = links)
 }
 
-plot.mfrm_connectivity <- function(x, type = c("assignment", "raters", "components", "facets"),
+.mfrm_graph_design <- function(x) {
+  sub <- NULL
+  d <- x$design_rank
+  if (!is.null(d)) {
+    # Projected groups can differ from the groups in the full design.
+    rank <- if (is.na(d$full_rank)) "Rank not assessed" else sprintf("Rank %d/%d", d$rank, d$columns)
+    label <- if (isTRUE(d$fixed_persons > 0L)) "Fixed abilities" else "Full design"
+    if (length(d$anchored_facets))
+      label <- if (isTRUE(d$fixed_persons > 0L)) "Fixed abilities and facet anchors" else "Facet anchors"
+    full <- sprintf("%s  |  %d group%s  |  %s",
+                    if (is.na(d$full_rank)) "Full design" else label,
+                    x$n_subsets,
+                    if (x$n_subsets == 1L) "" else "s", rank)
+    sub <- c(full, if (is.na(d$full_rank)) "See summary for the reason." else
+      if (!d$full_rank) "Some effects cannot be separated." else
+      if (d$columns == 0L) "No free location effects." else "No rank deficit detected.")
+    paths <- x$rater_links
+    if (!is.null(paths) && nrow(paths) > 1L && any(paths$Groups > 1L)) {
+      counts <- paste(paths$Through, paths$Groups, collapse = "  |  ")
+      sub <- c(sub, if (nchar(counts, type = "width") <= 38L)
+        paste("Rater groups by", counts) else "See summary for rater groups by facet.")
+    }
+  }
+  sub
+}
+
+plot.mfrm_connectivity <- function(x, type = c("assignment", "raters", "components", "facets",
+                                               "heatmap", "overlap"),
                                    unit = c("person", "response"), facets = NULL,
                                    palette = c("viridis", "okabe_ito", "monochrome"),
-                                   labels = NULL, base_size = 11, ..., interactive = FALSE) {
+                                   labels = NULL, base_size = 11, ..., interactive = FALSE,
+                                   raters = NULL, collapse = FALSE) {
   type <- match.arg(type)
   unit <- match.arg(unit)
   palette <- match.arg(palette)
@@ -57,8 +88,26 @@ plot.mfrm_connectivity <- function(x, type = c("assignment", "raters", "componen
     stop("base_size must be a positive number.", call. = FALSE)
   if (!is.logical(interactive) || length(interactive) != 1L || is.na(interactive))
     stop("interactive must be TRUE or FALSE.", call. = FALSE)
-  view <- .mfrm_graph_view(x, unit, facets)
   circle <- type == "raters"
+  tiles <- type %in% c("heatmap", "overlap")
+  if (!is.null(raters) && !circle && !tiles)
+    stop("Use raters only with 'raters', 'heatmap' or 'overlap'.", call. = FALSE)
+  if (!is.logical(collapse) || length(collapse) != 1L || is.na(collapse) ||
+      (collapse && type != "heatmap"))
+    stop("collapse must be logical and can only be enabled for 'heatmap'.", call. = FALSE)
+  view <- .mfrm_graph_view(x, unit, facets, raters, bridges = !circle && !tiles)
+  design <- .mfrm_graph_design(x)
+  shared <- if (unit == "person") "Shared persons" else "Shared responses"
+  if (tiles) {
+    total <- length(unique(x$graph$data[[x$graph$rater]]))
+    scope <- sprintf("Raters %d of %d  |  %s %d  |  Assignments %d  |  Groups shown %d",
+                     sum(view$components$FacetLevels), total,
+                     if (unit == "person") "Persons" else "Responses",
+                     sum(view$components$Persons), nrow(view$edges), nrow(view$components))
+    if (!is.null(raters)) scope <- paste(scope, "(subset selected)")
+    caption <- paste(c(scope, design), collapse = "\n")
+    return(.mfrm_graph_tiles(view, type, shared, collapse, labels, palette, base_size, caption, interactive))
+  }
   layout <- if (circle) .mfrm_graph_circle(view) else .mfrm_graph_columns(view)
   nodes <- layout$nodes
   links <- layout$links
@@ -74,33 +123,19 @@ plot.mfrm_connectivity <- function(x, type = c("assignment", "raters", "componen
   nodes$Hjust <- if (circle) .5 else ifelse(nodes$Side == 1L, 1, 0)
   nodes$LabelX <- if (circle) nodes$X * 1.24 else ifelse(nodes$Side == 1L, -.05, 1.05)
   nodes$LabelY <- if (circle && nrow(nodes) == 1L) .2 else if (circle) nodes$Y * 1.2 else nodes$Y
-  shared <- if (unit == "person") "Shared persons" else "Shared responses"
   title <- switch(type,
     assignment = "Observed assignments", raters = paste("Rater network by", tolower(shared)),
     components = "Connected groups of raters", facets = "Observed facet connections")
   sub <- sprintf("%s and %s  |  %s %d  |  Groups %d", view$sides[1L], view$sides[2L],
                  if (type == "facets") "Links" else "Assignments", nrow(view$edges), n_comp)
-  d <- x$design_rank
-  if (!is.null(d)) {
-    # Projected groups can differ from the groups in the full design.
-    rank <- if (is.na(d$full_rank)) "Rank not assessed" else sprintf("Rank %d/%d", d$rank, d$columns)
-    label <- if (isTRUE(d$fixed_persons > 0L)) "Fixed abilities" else "Full design"
-    if (length(d$anchored_facets))
-      label <- if (isTRUE(d$fixed_persons > 0L)) "Fixed abilities and facet anchors" else "Facet anchors"
-    full <- sprintf("%s  |  %d group%s  |  %s",
-                    if (is.na(d$full_rank)) "Full design" else label,
-                    x$n_subsets,
-                    if (x$n_subsets == 1L) "" else "s", rank)
-    sub <- c(sub, full, if (is.na(d$full_rank)) "See summary for the reason." else
-      if (!d$full_rank) "Some effects cannot be separated." else
-      if (d$columns == 0L) "No free location effects." else "No rank deficit detected.")
-    paths <- x$rater_links
-    if (!is.null(paths) && nrow(paths) > 1L && any(paths$Groups > 1L)) {
-      counts <- paste(paths$Through, paths$Groups, collapse = "  |  ")
-      sub <- c(sub, if (nchar(counts, type = "width") <= 38L)
-        paste("Rater groups by", counts) else "See summary for rater groups by facet.")
-    }
+  if (!is.null(raters)) {
+    total <- length(unique(x$graph$data[[x$graph$rater]]))
+    sub <- sprintf("Raters %d of %d  |  %s %d  |  Assignments %d  |  Groups shown %d",
+                   sum(view$components$FacetLevels), total,
+                   if (unit == "person") "Persons" else "Responses",
+                   sum(view$components$Persons), nrow(view$edges), n_comp)
   }
+  sub <- c(sub, design)
   note <- if (any(nodes$Bridge)) "A diamond marks a unit whose removal separates raters."
   if (circle && !nrow(links)) note <- "No rater pair shares a unit."
   p <- ggplot2::ggplot(nodes)

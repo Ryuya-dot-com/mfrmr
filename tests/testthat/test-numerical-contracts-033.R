@@ -1230,7 +1230,8 @@ test_that("unequal replicates, Residual facet names, saved homo drift refresh, W
   dr_fresh <- fit_mfrm_drift(
     d_dr, person = "Person", rater = "Rater", time = "Wave", score = "Score",
     facets = "Criterion", model = "RSM", drift_mode = "markov_homo",
-    eb_method = "full_laplace", quad_points = 41L
+    eb_method = "full_laplace", quad_points = 41L,
+    person_mean = 0, person_sd = 1
   )
   dr_legacy <- dr_fresh
   dr_legacy["hyper_se_version"] <- list(NULL)

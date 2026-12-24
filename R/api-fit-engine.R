@@ -390,6 +390,7 @@
     } else {
         .mfrm_structural_boundary(out)
     }
+    out$boundary_audit$near_boundary <- .mfrm_near_boundary_elements(out)
     if (identical(method_label, "MML")) {
         out["population_location_rank"] <- list(
             if (!is.null(cached_audits) && "population_location_rank" %in% names(cached_audits)) {
@@ -404,6 +405,8 @@
     } else {
         .mfrm_conditional_location_rank(out)
     }
+    if (identical(method_label, "MML"))
+        out$population$zero_sd_loglik <- .mfrm_zero_sd_loglik(out)
     out$readiness <- .mfrm_readiness(out)
     out$local_readiness <- out$readiness$local
     if (!is.null(out$local_readiness$facets) && nrow(out$local_readiness$facets) == nrow(out$facets)) {
@@ -448,6 +451,14 @@
         warning("One or more rating categories within a step ladder have zero observed counts. Affected step thresholds are withheld. ",
             .mfrm_review_action("unobserved_step_category"), " See ?mfrmr_messages.",
             call. = FALSE)
+    nb <- out$boundary_audit$near_boundary
+    if (is.data.frame(nb) && nrow(nb) > 0L) {
+        nb_desc <- paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
+                         collapse = ", ")
+        warning("Near-boundary extreme score concentration detected for ", nb_desc,
+            ". Although not fully separated, extreme estimates can distort the sum-to-zero origin, Fair(M), and pass rates. ",
+            "Verify these ratings and consider sensitivity analysis.", call. = FALSE)
+    }
     out
 }
 

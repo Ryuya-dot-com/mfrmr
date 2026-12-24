@@ -110,7 +110,7 @@
     if (length(cols) == 0L) return(rep.int(1L, nr))
     k <- .mfrm_composite_key(list(df), cols)[[1L]]
     first_idx <- which(!duplicated(k))
-    ord <- do.call(order, c(lapply(cols, function(col) df[[col]][first_idx]), list(na.last = TRUE)))
+    ord <- do.call(order, c(lapply(cols, function(col) df[[col]][first_idx]), list(na.last = TRUE, method = "radix")))
     sorted_keys <- k[first_idx[ord]]
     match(k, sorted_keys)
 }

@@ -1527,18 +1527,14 @@ interrater_agreement <- function(data, person = "Person", rater = "Rater", score
                     call. = FALSE
                 )
             }
-            else {
-                d <- diffs[1L]
-                if (d > 1 + 1e-8 && all(abs(cats - round(cats)) < 1e-8) &&
-                    any(abs(cats - round(cats / d) * d) > 1e-8)) {
-                    warning(
-                        "Observed integer scores have a constant gap greater than 1 (",
-                        paste(utils::head(cats, 6L), collapse = ", "),
-                        if (length(cats) > 6L) ", ..." else "",
-                        "). Supply `categories` explicitly if unobserved intermediate rubric categories should be preserved, as this affects adjacent agreement and Gwet's AC2.",
-                        call. = FALSE
-                    )
-                }
+            else if (all(abs(cats - round(cats)) < 1e-8) && any(diffs > 1 + 1e-8)) {
+                warning(
+                    "Observed integer scores have a constant gap greater than 1 (",
+                    paste(utils::head(cats, 6L), collapse = ", "),
+                    if (length(cats) > 6L) ", ..." else "",
+                    "). Supply `categories` explicitly if unobserved intermediate rubric categories should be preserved, as this affects adjacent agreement and Gwet's AC2.",
+                    call. = FALSE
+                )
             }
         }
     }

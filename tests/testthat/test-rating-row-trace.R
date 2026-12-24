@@ -861,7 +861,7 @@ test_that("separated logistic DFF is withheld even without repeated ratings", {
   hit <- d$Rater == "R01"
   for (focal in c("A", "B")) {
     d$Score[hit] <- ifelse(d$Group[hit] == "A", 1, 4)
-    f <- fit_mfrm(d, "Person", "Rater", "Score", method = "MML")
+    f <- suppressWarnings(fit_mfrm(d, "Person", "Rater", "Score", method = "MML", population_sd = 1))
     x <- analyze_dff(f, "Rater", "Group", data = d, method = "logistic",
                      focal = focal, repeated = "withhold")
     z <- x$table[x$table$Level == "R01", ]

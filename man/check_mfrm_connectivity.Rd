@@ -51,10 +51,11 @@ check_mfrm_connectivity(
 \method{print}{summary.mfrm_connectivity}(x, ...)
 
 \method{plot}{mfrm_connectivity}(x,
-  type = c("assignment", "raters", "components", "facets"),
+  type = c("assignment", "raters", "components", "facets", "heatmap", "overlap"),
   unit = c("person", "response"), facets = NULL,
   palette = c("viridis", "okabe_ito", "monochrome"),
-  labels = NULL, base_size = 11, ..., interactive = FALSE)
+  labels = NULL, base_size = 11, ..., interactive = FALSE,
+  raters = NULL, collapse = FALSE)
 }
 \arguments{
   \item{data}{A \code{data.frame} of observed ratings (one row per rating).
@@ -121,6 +122,10 @@ check_mfrm_connectivity(
   \item{base_size}{Positive base font size in points.}
   \item{interactive}{Return a plotly widget with hover details. Requires
   the optional \pkg{plotly} package.}
+  \item{raters}{Optional vector of observed rater IDs to display with
+  \code{type = "raters"}, \code{"heatmap"}, or \code{"overlap"}.}
+  \item{collapse}{Logical; for \code{type = "heatmap"}, combine units sharing
+  the exact same displayed rater set.}
   \item{...}{Reserved for S3 methods. The plot method rejects unused arguments.}
 }
 \details{

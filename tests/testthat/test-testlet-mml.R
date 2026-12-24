@@ -418,7 +418,7 @@ test_that("Gate T1: anchors, duplicates, weights, response_id, connectivity, ste
   expect_false(fit_wt$readiness$ready)
   expect_true("nonunit_observation_weights_inference_unvalidated" %in% fit_wt$readiness$reason_codes)
   expect_true(all(is.na(fit_wt$facets$ModelSE)))
-  expect_error(vcov(fit_wt), "readiness")
+  expect_error(vcov(fit_wt), "Covariance matrix is unavailable|Non-unit observation weights")
 
   # 3. Non-model response_id preserved in retained_data + blank response_id normalized to NA
   d_resp <- d

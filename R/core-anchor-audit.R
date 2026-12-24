@@ -277,17 +277,17 @@ audit_anchor_tables <- function(prep, anchor_df = NULL, group_anchor_df = NULL, 
         a_keep <- !duplicated(a_ord[, c("Facet", "Level"), drop = FALSE], fromLast = TRUE)
         anchors_clean <- a_ord[a_keep, c("Facet", "Level", "Anchor"), drop = FALSE]
         if (nrow(anchors_clean) > 0L) {
-            anchors_clean <- anchors_clean[order(anchors_clean$Facet, anchors_clean$Level), , drop = FALSE]
+            anchors_clean <- anchors_clean[order(anchors_clean$Facet, anchors_clean$Level, method = "radix"), , drop = FALSE]
         }
 
         g_ord <- valid_group_rows[order(valid_group_rows$.Row), , drop = FALSE]
         g_keep <- !duplicated(g_ord[, c("Facet", "Level"), drop = FALSE], fromLast = TRUE)
         groups_clean <- g_ord[g_keep, c("Facet", "Level", "Group", "GroupValue", ".FiniteGroupValue"), drop = FALSE]
         if (nrow(groups_clean) > 0L) {
-            groups_clean <- groups_clean[order(groups_clean$Facet, groups_clean$Level), , drop = FALSE]
+            groups_clean <- groups_clean[order(groups_clean$Facet, groups_clean$Level, method = "radix"), , drop = FALSE]
         }
 
-        gv_ord <- if (nrow(groups_clean) > 0L) groups_clean[order(groups_clean$Facet, groups_clean$Group), , drop = FALSE] else groups_clean
+        gv_ord <- if (nrow(groups_clean) > 0L) groups_clean[order(groups_clean$Facet, groups_clean$Group, method = "radix"), , drop = FALSE] else groups_clean
         gv_grp <- .mfrm_group_indices_list(gv_ord, c("Facet", "Group"))
         group_value_tbl <- tibble::tibble(
             Facet = gv_grp$keys$Facet,
@@ -408,7 +408,7 @@ audit_anchor_tables <- function(prep, anchor_df = NULL, group_anchor_df = NULL, 
     }
     else {
         lo <- level_obs[!is.na(level_obs$WeightedN) & level_obs$WeightedN < min_obs_per_element, , drop = FALSE]
-        if (nrow(lo) > 0L) lo <- lo[order(lo$Facet, lo$WeightedN, lo$Level), , drop = FALSE]
+        if (nrow(lo) > 0L) lo <- lo[order(lo$Facet, lo$WeightedN, lo$Level, method = "radix"), , drop = FALSE]
         lo
     }
     counts <- .mfrmr_anchor_observation_counts(design_df$Score, design_df$Weight)

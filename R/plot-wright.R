@@ -347,17 +347,54 @@
   list(plot = p, notes = notes, limits = limits, axis_x = axis_x, axis_labels = axis_labels, label = person_label)
 }
 
+.mfrm_wright_view <- function(fit, palette, base_size, facet, dots, diagnostics = NULL) {
+  fit <- .mfrm_refresh_steps(fit)
+  raters <- .mfrm_wright_raters(fit, facet, dots, diagnostics, palette)
+  p <- .mfrm_gg_wright(
+    fit, palette, base_size,
+    person_display = dots$person_display %||% "histogram",
+    binwidth = dots$binwidth,
+    newdata = dots$newdata,
+    persons_per_star = dots$persons_per_star,
+    yardstick = dots$yardstick,
+    fair_average = dots$fair_average,
+    reference_plan = dots$reference_plan,
+    person_fill = dots$person_fill,
+    compact = dots$compact %||% FALSE,
+    density_overlay = dots$density_overlay %||% FALSE,
+    person_group = dots$person_group,
+    group_layout = dots$group_layout %||% "overlay",
+    raters = raters
+  )
+  held <- fit$steps$Supported & !fit$steps$Identified
+  withheld_groups <- unique(fit$steps$ScaleLevel[held])
+  if (length(withheld_groups)) {
+    attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes"),
+      paste("Unidentified step thresholds withheld for", paste(withheld_groups, collapse = ", ")))
+  }
+  p
+}
+
 .mfrm_gg_wright <- function(fit, palette, base_size, person_display = "histogram",
                             binwidth = NULL, newdata = NULL, persons_per_star = NULL, yardstick = NULL,
-                            fair_average = NULL, reference_plan = NULL, person_fill = NULL, compact = FALSE) {
+                            fair_average = NULL, reference_plan = NULL, person_fill = NULL, compact = FALSE,
+                            density_overlay = FALSE, person_group = NULL, group_layout = "overlay",
+                            raters = NULL) {
   if (!is.logical(compact) || length(compact) != 1L || is.na(compact))
     stop("Use compact = TRUE for a narrow Wright map or FALSE for regular labels.", call. = FALSE)
   # Keep "d" as the existing abbreviation for density.
   if (identical(person_display, "d")) person_display <- "density"
   person_display <- match.arg(person_display, c("histogram", "density", "stars", "dots"))
+  group_layout <- match.arg(group_layout, c("overlay", "columns"))
+  if ((!isTRUE(density_overlay) && !isFALSE(density_overlay)) ||
+      (density_overlay && person_display != "histogram"))
+    stop("Use density_overlay = TRUE or FALSE with the histogram.", call. = FALSE)
+  if (person_display == "stars" && !is.null(person_group))
+    stop("Use person_group with a histogram or density display.", call. = FALSE)
+  use_dist_module <- isTRUE(density_overlay) || !is.null(person_group)
   dots <- person_display == "dots"
   if (is.null(person_fill)) {
-    person_fill <- if (person_display %in% c("histogram", "dots")) "fair_average" else "constant"
+    person_fill <- if (!use_dist_module && is.null(raters) && person_display %in% c("histogram", "dots")) "fair_average" else "constant"
   }
   person_fill <- match.arg(person_fill, c("constant", "fair_average"))
   shade <- person_fill == "fair_average"
@@ -385,6 +422,7 @@
   persons <- .mfrm_checked_persons(fit)
   finite <- is.finite(persons$Estimate)
   pt <- persons$Estimate[finite]
+  group <- if (!is.null(person_group)) .mfrm_wright_groups(fit, person_group)[finite]
   elements <- .mfrm_wright_elements(fit, newdata, readiness)
   points <- elements$points
   levels <- elements$levels
@@ -413,14 +451,43 @@
     if (anyNA(score)) notes <- c(notes, sprintf("Tiles with unavailable Fair averages (%d) appear in %s.",
       sum(is.na(score)), if (palette == "monochrome") "black" else "grey"))
   }
-  if (!dots) panel <- .mfrm_wright_distribution(p, pt, person_display, binwidth, ruler, persons_per_star,
-    score, fill_scale, if (shade) "grey75" else colours[1L], right)
-  y <- ruler$range %||% range(c(0, points$Logit, if (dots) pt else panel$limits), finite = TRUE)
+  distribution <- NULL
+  if (!dots && use_dist_module && length(pt)) {
+    bins <- if (person_display != "density") .mfrm_wright_bins(pt, binwidth, ruler$lines) else NULL
+    span <- .92
+    distribution <- .mfrm_wright_grouped_distribution(pt, group, bins, ruler$lines,
+      isTRUE(density_overlay) || person_display == "density", palette, right, span, group_layout)
+    p <- p + distribution$layers
+    notes <- c(notes, distribution$notes)
+    panel <- list(
+      plot = p,
+      notes = character(),
+      limits = c(if (!is.null(bins)) c(bins$Lower, bins$Upper), distribution$range),
+      axis_x = distribution$positions,
+      axis_labels = distribution$labels,
+      label = if (!is.null(group) && is.null(names(person_group)))
+        paste(person_group, distribution$label, sep = "  |  ") else distribution$label
+    )
+  } else if (!dots) {
+    panel <- .mfrm_wright_distribution(p, pt, person_display, binwidth, ruler, persons_per_star,
+      score, fill_scale, if (shade) "grey75" else colours[1L], right)
+  }
+  marked <- NULL
+  if (!is.null(raters)) {
+    marked <- .mfrm_wright_markers(points, raters)
+    notes <- c(notes, raters$notes)
+    panel_x_extra <- raters$label
+  } else {
+    panel_x_extra <- NULL
+  }
+  y <- ruler$range %||% range(c(0, points$Logit, if (dots) pt else panel$limits,
+                                if (!is.null(marked)) marked$limits), finite = TRUE)
   if (dots && is.null(ruler$range)) y <- y + c(-1, 1) * max(.06 * diff(y), .05)
   bands <- dots && shade && length(pt) > 0L
   fair <- if (fair_average || bands) .mfrm_wright_fair_ticks(fit, y, reference_plan, readiness, bands, fair_average)
   if (dots) panel <- .mfrm_wright_dots(p, persons, y, fair, fit, palette, right, reference_plan, compact, readiness$ready)
   p <- panel$plot
+  if (!is.null(panel_x_extra)) panel$label <- paste(panel$label, panel_x_extra, sep = "\n")
   notes <- c(notes, panel$notes)
   if (!is.null(ruler)) {
     bounds <- c(ceiling(y[1] * ruler$lines), floor(y[2] * ruler$lines))
@@ -445,7 +512,33 @@
   counts <- tabulate(match(points$Panel[visible], levels), nbins = length(levels))
   # At 5.5% spacing at most 19 labels fit. Avoid printing an arbitrary subset.
   stack <- compact | counts > 19L
-  p <- .mfrm_wright_labels(p, points, y, levels[stack], compact)
+  if (!is.null(raters)) {
+    other_pts <- points[points$Panel != raters$facet, , drop = FALSE]
+    p <- .mfrm_wright_labels(p, other_pts, y, intersect(levels[stack], unique(other_pts$Panel)), compact)
+    p <- p + marked$layers
+    r_lab <- marked$labels[marked$labels$Logit >= y[1] & marked$labels$Logit <= y[2], , drop = FALSE]
+    if (nrow(r_lab)) {
+      r_lab$LabelY <- r_lab$Logit
+      if (nrow(r_lab) > 1L) {
+        gap <- .055 * diff(y)
+        i_r <- order(r_lab$Logit)
+        spacing <- seq_along(i_r) * gap
+        packed <- stats::isoreg(r_lab$Logit[i_r] - spacing)$yf
+        r_lab$LabelY[i_r] <- pmax(y[1], pmin(y[2] - max(spacing), packed)) + spacing
+      }
+      r_lab$Anchor <- marked$x[match(r_lab$Element, marked$labels$Element)]
+      shifted <- r_lab[abs(r_lab$LabelY - r_lab$Logit) > .0055 * diff(y) | r_lab$Anchor != r_lab$XPos, , drop = FALSE]
+      if (nrow(shifted))
+        p <- p + ggplot2::geom_segment(data = shifted, ggplot2::aes(
+          x = .data$Anchor, xend = .data$XPos + .085, y = .data$Logit, yend = .data$LabelY),
+          colour = "grey65", linewidth = .3)
+      p <- p + ggplot2::geom_text(data = r_lab, ggplot2::aes(x = .data$XPos + .095, y = .data$LabelY,
+        label = .data$Label), hjust = 0, size = if (is.null(distribution)) 3 else base_size * .24,
+        check_overlap = TRUE)
+    }
+  } else {
+    p <- .mfrm_wright_labels(p, points, y, levels[stack], compact)
+  }
   panel_labels <- levels
   if (stars || !is.null(ruler)) {
     facets <- elements$facets
@@ -472,15 +565,23 @@
     columns <- c(columns, x)
     panel_labels <- c(panel_labels, fair$label)
   }
+  key <- distribution$legend
   p <- p + list(
     ggplot2::scale_x_continuous(breaks = c(panel$axis_x, columns), position = if (dots) "top" else "bottom",
-      labels = c(panel$axis_labels, panel_labels), limits = c(.4, max(1.5, columns + .7))),
-    ggplot2::scale_colour_manual(values = stats::setNames(colours[-1], levels), guide = "none"),
+      labels = c(panel$axis_labels, panel_labels), limits = c(distribution$left %||% .4, max(1.5, columns + .7))),
+    ggplot2::scale_colour_manual(values = c(stats::setNames(colours[-1], levels), key),
+      breaks = if (is.null(key)) ggplot2::waiver() else names(key), name = NULL,
+      guide = if (is.null(key)) "none" else ggplot2::guide_legend(ncol = min(3L, length(key)))),
     ggplot2::scale_shape_manual(values = stats::setNames(.mfrm_cvd_shapes(length(levels)), levels), guide = "none"),
     ggplot2::labs(x = if (!dots) panel$label, y = "Logits"),
     .mfrm_gg_theme(base_size)
   )
   p <- p + ggplot2::theme(panel.grid.major.x = ggplot2::element_blank())
+  if (!is.null(distribution) || !is.null(raters))
+    p <- p + ggplot2::theme(legend.position = "bottom",
+                            legend.key.width = grid::unit(2.5, "lines"))
+  attr(p, "mfrm_wright_legend") <- c(names(key), if (!is.null(raters)) marked$keys)
+  if (!is.null(raters)) attr(p, "mfrm_wright_raters") <- raters$data
   if (dots) p <- p + ggplot2::labs(caption = panel$label) + ggplot2::scale_y_continuous(n.breaks = 9) + ggplot2::theme(
     axis.text.x = ggplot2::element_text(face = "bold", colour = "#303030"),
     axis.ticks.x = ggplot2::element_blank(), plot.caption = ggplot2::element_text(hjust = 0))

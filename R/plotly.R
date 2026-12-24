@@ -21,8 +21,13 @@
       c("Panel", "Element", "Logit")
     } else if (inherits(layer$geom, "GeomPolygon")) {
       c("Logit", "Density")
+    } else if (type == "wright" && inherits(layer$geom, "GeomPath") && "Density" %in% names(d)) {
+      c("Group", "Logit", "Density")
+    } else if (type == "wright" && "Selected" %in% names(d)) {
+      c("Panel", "Element", "Logit", "Statistic", "FitBasis", "FitMnSq", "Status",
+        if (any(nzchar(d$Reason))) "Reason", "Lower", "Upper")
     } else if (inherits(layer$geom, c("GeomPoint", "GeomLine", "GeomStep"))) {
-      intersect(c("Panel", "Element", "Logit", "ScaleAverage", "Reference", "ScaleGroup", "RatingContext", "LinearMeasure", "theta",
+      intersect(c(if (type == "wright") "Group", "Panel", "Element", "Logit", "ScaleAverage", "Reference", "ScaleGroup", "RatingContext", "LinearMeasure", "theta",
         "Category", "Probability", "Facet", "Level", "Estimate", "FitBasis", "Statistic", "FitMnSq",
         "PlotInfit", "FitZSTD", "DiagnosticFlag", "FitBand", "HalfWidth", "RuleDirection", "FlaggedCount",
         "Range", "TotalElements", "UnavailableMnSqCount", "UnresolvedZSTDCount"), names(d))
@@ -48,7 +53,7 @@
     d$.hover_group <- if (length(groups)) interaction(d[groups], drop = TRUE) else 1L
     mapping <- layer$mapping
     mapping$text <- ggplot2::aes(text = .data$.hover)$text
-    if (inherits(layer$geom, c("GeomLine", "GeomStep", "GeomPolygon")))
+    if (inherits(layer$geom, c("GeomLine", "GeomPath", "GeomStep", "GeomPolygon")))
       mapping$group <- ggplot2::aes(group = .data$.hover_group)$group
     if (inherits(layer$geom, "GeomRect")) {
       d$.hover_group <- if ("FairAverage" %in% names(d)) seq_len(nrow(d)) else d$Lower
@@ -63,6 +68,21 @@
       if (identical(w$x$data[[i]]$mode, "text")) w$x$data[[i]]$textposition <- "middle right"
   }
   if (type == "wright") {
+    keys <- attr(p, "mfrm_wright_legend")
+    extra <- !is.null(attr(p, "mfrm_wright_raters"))
+    if (length(keys)) {
+      title <- w$x$layout$xaxis$title$text
+      if (extra) title <- .tidymfrm_escape_html(title)
+      w$x$layout$xaxis$title$text <- gsub("\n", "<br>", title)
+      w$x$layout$legend$y <- if (extra) -.28 else -.21
+      w$x$layout$margin$b <- if (extra) 145 else 115
+    }
+    ticks <- w$x$layout$xaxis$ticktext
+    group <- startsWith(ticks, "\n")
+    if (any(group)) {
+      ticks[group] <- paste0("<br>", .tidymfrm_escape_html(substring(ticks[group], 2L)))
+      w$x$layout$xaxis$ticktext <- ticks
+    }
     bands <- attr(p, "mfrm_fair_bands")
     if (!is.null(bands)) attr(w, "mfrm_fair_bands") <- bands
     if (length(p$labels$caption)) {
@@ -74,6 +94,18 @@
     # ggplotly omits geom_text hjust; keep the frequency symbols to the left of the ruler.
     for (i in seq_along(w$x$data)) {
       tr <- w$x$data[[i]]
+      if (length(keys)) {
+        if (extra && identical(tr$mode, "lines") && !any(nzchar(tr$text)))
+          w$x$data[[i]]$hoverinfo <- "skip"
+        key <- tr$legendgroup %||% ""
+        if (extra && !key %in% keys) key <- sub("^\\((.*),1\\)$", "\\1", key)
+        if (key %in% keys) {
+          w$x$data[[i]]$name <- .tidymfrm_escape_html(key)
+          w$x$data[[i]]$legendgroup <- key
+        } else {
+          w$x$data[[i]]$showlegend <- FALSE
+        }
+      }
       if (identical(tr$mode, "text") && any(startsWith(as.character(tr$hovertext), "Lower logit: ")))
         w$x$data[[i]]$textposition <- "middle left"
       if (identical(tr$mode, "text") && any(grepl("^(Fair average|Panel): ", tr$hovertext)))

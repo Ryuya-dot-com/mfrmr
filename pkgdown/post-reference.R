@@ -387,6 +387,10 @@ local({
       "Fixed-rater severity point estimates under the testlet model.",
       "R02 is lowest and R04 highest; positive values mean more severe ratings.",
       "No intervals or rater-quality classifications are shown."),
+    diagnose_mfrm = paste(
+      "First residual principal-component contrast across criteria.",
+      "Positive and negative loadings separate criteria showing opposite",
+      "residual patterns; signs are arbitrary and the view is exploratory."),
     plot.mfrm_pca = c(
       paste("Scree plot of transformed external features. The first principal",
         "component accounts for about 91 percent and the second about",

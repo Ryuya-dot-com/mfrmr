@@ -215,12 +215,17 @@ test_that("interrater_agreement is scale-invariant when categories = NULL and wa
   # Explicit rubric preserves unobserved 1 => (0,2) not adjacent, (2,3) & (3,3) adjacent => 2/3
   ag_decl <- interrater_agreement(d, person = "Person", rater = "Rater", score = "Score", categories = 0:3)
   expect_equal(ag_decl$summary$Estimate[ag_decl$summary$Metric == "AdjacentAgreement"], 2 / 3, tolerance = 1e-12)
-  # Rescaling by 10x gives identical AdjacentAgreement and GwetAC2 with no warning
+  # Rescaling by 10x gives identical AdjacentAgreement and GwetAC2 (warns on gap > 1 when categories = NULL; silent when explicit)
   d1 <- load_mfrmr_data("example_core")
   d10 <- transform(d1, Score = Score * 10)
   ag1 <- interrater_agreement(d1, person = "Person", rater = "Rater", score = "Score", context_facets = "Criterion")
+  expect_warning(
+    ag10 <- interrater_agreement(d10, person = "Person", rater = "Rater", score = "Score", context_facets = "Criterion"),
+    "constant gap greater than 1"
+  )
   expect_no_warning(
-    ag10 <- interrater_agreement(d10, person = "Person", rater = "Rater", score = "Score", context_facets = "Criterion")
+    ag10_decl <- interrater_agreement(d10, person = "Person", rater = "Rater", score = "Score",
+                                      context_facets = "Criterion", categories = sort(unique(d10$Score)))
   )
   for (met in c("AdjacentAgreement", "GwetAC2", "WeightedKappa", "KrippendorffAlpha")) {
     expect_equal(
@@ -228,7 +233,22 @@ test_that("interrater_agreement is scale-invariant when categories = NULL and wa
       ag1$summary$Estimate[ag1$summary$Metric == met],
       tolerance = 1e-12
     )
+    expect_equal(
+      ag10_decl$summary$Estimate[ag10_decl$summary$Metric == met],
+      ag1$summary$Estimate[ag1$summary$Metric == met],
+      tolerance = 1e-12
+    )
   }
+  # Even-spaced integer gap {2, 4, 6} warns when categories = NULL
+  d_even <- data.frame(
+    Person = c("P1", "P1", "P2", "P2", "P3", "P3"),
+    Rater = c("R1", "R2", "R1", "R2", "R1", "R2"),
+    Score = c(2, 4, 4, 6, 2, 6)
+  )
+  expect_warning(
+    interrater_agreement(d_even, person = "Person", rater = "Rater", score = "Score"),
+    "constant gap greater than 1"
+  )
   # Unequal spacing test result itself is also invariant to 10x scaling
   d_gap10 <- transform(d, Score = Score * 10)
   expect_warning(
@@ -509,11 +529,16 @@ test_that("interrater_agreement warns on 2-value and shifted integer score gaps 
     "constant gap greater than 1"
   )
 
-  # Rescaled 10-point grid remains warning-free
+  # Rescaled 10-point grid warns when categories is omitted; silent when declared
   d_10 <- load_mfrmr_data("example_core")
   d_10$Score <- d_10$Score * 10
+  expect_warning(
+    interrater_agreement(d_10, person = "Person", rater = "Rater", score = "Score", context_facets = "Criterion"),
+    "constant gap greater than 1"
+  )
   expect_no_warning(
-    interrater_agreement(d_10, person = "Person", rater = "Rater", score = "Score", context_facets = "Criterion")
+    interrater_agreement(d_10, person = "Person", rater = "Rater", score = "Score",
+                         context_facets = "Criterion", categories = sort(unique(d_10$Score)))
   )
 })
 

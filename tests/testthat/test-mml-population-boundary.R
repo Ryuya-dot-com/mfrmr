@@ -243,3 +243,51 @@ test_that("MML batch fits preserve valid replicates when one replicate hits a po
   expect_identical(bf_cmp$Converged, c(TRUE, FALSE, TRUE))
   expect_match(bf_cmp$Error[2L], "No finite maximum-likelihood")
 })
+
+test_that("a balanced independent panel cannot release a population interval by reordering people", {
+  d <- expand.grid(Rater = c("R1", "R2"), Person = 1:320)
+  for (pat in list(rep(0:3, 80), rep(0:3, each = 80))) {
+    d$Score <- c(rbind(pat %/% 2, pat %% 2))
+    f <- suppressWarnings(fit_mfrm(d, "Person", "Rater", "Score", method = "MML"))
+    expect_equal(f$population$zero_sd_loglik, 320 * log(.25), tolerance = 1e-10)
+    expect_false(f$readiness$ready)
+    expect_true("population_variance_not_resolved" %in% f$readiness$reason_codes)
+    expect_error(confint(f, "population"), "population_variance_not_resolved")
+    # Saved fits predate the diagnostic and may contain optimistic readiness.
+    f$population$zero_sd_loglik <- NULL
+    f$readiness <- list(ready = TRUE, status = "ready", reason_codes = character())
+    expect_error(confint(f, "population"), "population_variance_not_resolved")
+  }
+  # 25 random permutations must ALL withhold inference.
+  set.seed(2026049L)
+  pat0 <- rep(0:3, 80)
+  for (k in seq_len(25L)) {
+    perm <- sample.int(320L)
+    d$Score <- c(rbind(pat0[perm] %/% 2, pat0[perm] %% 2))
+    fk <- suppressWarnings(fit_mfrm(d, "Person", "Rater", "Score", method = "MML"))
+    expect_false(fk$readiness$ready)
+    expect_true("population_variance_not_resolved" %in% fk$readiness$reason_codes)
+  }
+  pat <- rep(0:3, c(90, 70, 70, 90))
+  d$Score <- c(rbind(pat %/% 2, pat %% 2))
+  positive <- fit_mfrm(d, "Person", "Rater", "Score", method = "MML")
+  expect_true(positive$readiness$ready)
+  expect_gt(positive$loglik, positive$population$zero_sd_loglik)
+  expect_true(all(is.finite(confint(positive, "population"))))
+  fixed <- suppressWarnings(fit_mfrm(d, "Person", "Rater", "Score", method = "MML", population_sd = 1))
+  expect_true(is.na(fixed$population$zero_sd_loglik))
+  expect_false("population_variance_not_resolved" %in% fixed$readiness$reason_codes)
+})
+
+test_that("weakly identified Pop:log_sd SEs withhold RSM/PCM population SD intervals", {
+  d <- load_mfrmr_data("example_core")
+  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "MML")
+  idx <- match("Pop:log_sd", rownames(f$xi_covariance_model))
+  expect_false(is.na(idx))
+  f$xi_covariance_model[idx, idx] <- 25^2
+  rd <- mfrmr:::.mfrm_readiness(f)
+  expect_false(rd$ready)
+  expect_true("population_variance_not_resolved" %in% rd$reason_codes)
+  expect_error(confint(f, "population"), "population_variance_not_resolved")
+})
+

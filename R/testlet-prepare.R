@@ -509,12 +509,14 @@
       storage.mode(B_ab) <- "double"
       dimnames(B_ab) <- list(cell_levels, if (ncol(B_ab)) paste0(int_name, ":I", seq_len(ncol(B_ab))) else character(0))
       if (ncol(B_ab) > 0L) {
-        X_blocks[[length(X_blocks) + 1L]] <- B_ab[cell_idx, , drop = FALSE]
+        dir_int <- -as.double(facet_signs[[fa]])
+        X_blocks[[length(X_blocks) + 1L]] <- dir_int * B_ab[cell_idx, , drop = FALSE]
       }
       interaction_meta[[int_name]] <- list(
         name = int_name,
         facet_a = fa,
         facet_b = fb,
+        sign = as.integer(facet_signs[[fa]]),
         levels_a = rep(facet_levels[[fa]], each = Lb),
         levels_b = rep(facet_levels[[fb]], times = La),
         cell_levels = cell_levels,

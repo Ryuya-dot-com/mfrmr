@@ -840,6 +840,7 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     .mfrm_validate_fit(object)
     object <- .mfrm_refresh_steps(object)
     if (identical(object$method, "JML")) object$boundary_audit <- .mfrm_current_boundary(object)
+    near_boundary <- object$boundary_audit$near_boundary %||% .mfrm_near_boundary_elements(object)
     readiness <- .mfrm_readiness(object)
     overview <- .mfrm_fit_overview(object)
     overview$BIC_N <- if (identical(object$method, "MML")) object$n_person else object$n_obs
@@ -869,6 +870,7 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
                 na.rm = TRUE) else NA_real_, ExtremeMin = sum(object$person$ExtremeFlag ==
                 -1L), ExtremeMax = sum(object$person$ExtremeFlag == 1L)))
     out$rater_links <- .mfrm_fit_links(object, readiness)
+    out$near_boundary <- near_boundary
     if (!is.null(object[["formula"]])) {
         out$formula <- object$formula
         facets <- object$encoding$base_facets
@@ -906,6 +908,12 @@ print.summary.mfrm_fit <- function(x, ...) {
         cat("Main effects fixed at zero:", paste(x$zero_main_effects, collapse = ", "), "\n")
     cat("Converged:", o$Converged, "| Inference:", x$readiness$status,
         paste(x$readiness$reason_codes, collapse = ", "), "\n")
+    nb <- x$near_boundary
+    if (is.data.frame(nb) && nrow(nb) > 0L) {
+        cat("Near-boundary concentration:",
+            paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
+                  collapse = ", "), "\n")
+    }
     if (identical(x$readiness$overall_status, "partial") && !is.null(x$local_readiness$summary)) {
         ls <- x$local_readiness$summary
         iso_txt <- if (length(ls$isolated_elements)) {

@@ -194,7 +194,7 @@ normalize_facet_interactions <- function(facet_interactions, facet_names) {
             stop("`facet_interactions` terms must name two distinct facets. Problem term: ", shQuote(paste(parts,
                 collapse = ":")), ".", call. = FALSE)
         }
-        canonical[i] <- paste(sort(parts), collapse = "\r")
+        canonical[i] <- paste(sort(parts, method = "radix"), collapse = "\r")
         names_out[i] <- paste(parts, collapse = ":")
     }
     if (any(duplicated(canonical))) {
@@ -809,7 +809,7 @@ calc_interrater_agreement <- function(obs_df, facet_cols, rater_facet, res = NUL
             exp_unavail_vec[pid] <- n_ok - n_exp
             exp_reason_vec[pid] <- if (n_exp == n_ok)
                 "available"
-            else paste(sort(unique(expected_reasons[expected_reasons != "available"])), collapse = ";")
+            else paste(sort(unique(expected_reasons[expected_reasons != "available"]), method = "radix"), collapse = ";")
             exact_vec[pid] <- exact_count/n_ok
             exp_exact_vec[pid] <- if (n_exp == n_ok)
                 mean(exp_vals)
@@ -845,7 +845,7 @@ calc_interrater_agreement <- function(obs_df, facet_cols, rater_facet, res = NUL
         else if (total_pairs == 0)
             "no_matched_scores"
         else paste(sort(unique(unlist(strsplit(pair_tbl$ExpectedReason[pair_tbl$N > 0 & !is.finite(pair_tbl$ExpectedExact)],
-            ";", fixed = TRUE)))), collapse = ";"), Contexts = contexts_with_pairs, TotalPairs = total_pairs,
+            ";", fixed = TRUE))), method = "radix"), collapse = ";"), Contexts = contexts_with_pairs, TotalPairs = total_pairs,
         OpportunityCount = total_pairs, ExactAgreements = total_exact, ExpectedAgreements = ifelse(expected_available,
             total_expected, NA_real_), ExactAgreement = ifelse(total_pairs > 0, total_exact/total_pairs, NA_real_),
         ExpectedExactAgreement = ifelse(expected_available && total_pairs > 0, total_expected/total_pairs,

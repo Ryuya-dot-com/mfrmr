@@ -2,6 +2,24 @@
 # Fit engine: prediction, fitted values, residuals, logLik, and IC methods
 # ==============================================================================
 
+.mfrm_fitted_offset <- function(object) {
+    enc <- object$encoding
+    base_eta <- numeric(enc$n_obs)
+    for (f in seq_along(enc$facets)) {
+        fnm <- enc$facets[f]
+        if (f <= length(enc$base_facets)) {
+            f_sub <- object$facets[object$facets$Facet == fnm, ]
+            b_vec <- f_sub$Estimate[match(enc$facet_levels[[f]], f_sub$Level)]
+        }
+        else {
+            i_sub <- object$interactions[object$interactions$Interaction == fnm, ]
+            b_vec <- i_sub$Estimate
+        }
+        base_eta <- base_eta + enc$facet_signs[f] * b_vec[enc$facet_mat0[, f] + 1L]
+    }
+    base_eta
+}
+
 .mfrm_eval_row_predictions <- function(eta_vec, step_cum, step_group0, step_cat_min, step_cat_max, rating_min,
                                        alpha_vec = NULL, theta_vec = NULL, base_eta_vec = NULL, slope_formula = 0L) {
   out <- mfrm_cpp_row_predictions(
@@ -279,19 +297,7 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
     pop_pred_X <- NULL
     if (is.null(newdata)) {
         th_row <- object$person$Estimate[enc$person0 + 1L]
-        base_eta <- numeric(enc$n_obs)
-        for (f in seq_along(enc$facets)) {
-            fnm <- enc$facets[f]
-            if (f <= length(enc$base_facets)) {
-                f_sub <- object$facets[object$facets$Facet == fnm, ]
-                b_vec <- f_sub$Estimate[match(enc$facet_levels[[f]], f_sub$Level)]
-            }
-            else {
-                i_sub <- object$interactions[object$interactions$Interaction == fnm, ]
-                b_vec <- i_sub$Estimate
-            }
-            base_eta <- base_eta + enc$facet_signs[f] * b_vec[enc$facet_mat0[, f] + 1L]
-        }
+        base_eta <- .mfrm_fitted_offset(object)
         eta_vec <- th_row + base_eta
         sg0 <- enc$step_group0
     }

@@ -101,7 +101,8 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
     persons <- if (identical(method, "mh") &&
                    (identical(settings[["mh_matching"]], "plan_total") || !any(eligible)))
         settings[["mh_persons"]]
-    list(overview = ov, screening = screen, mh_persons = persons)
+    list(overview = ov, screening = screen, mh_persons = persons,
+         review = .mfrm_dff_review(screen, eligibility, persons))
 }
 
 summary.mfrm_dff <- function(object, ...) {
@@ -114,7 +115,7 @@ summary.mfrm_dff <- function(object, ...) {
     ov <- dff$overview
     out <- list(overview = ov, summary = ov, dif_table = tbl, table = tbl, flagged = flagged,
         eligibility = object$eligibility, screening = dff$screening, support = object[["support"]],
-        sign_note = object$sign_note)
+        sign_note = object$sign_note, review = dff$review)
     out$logistic_audit <- object[["logistic_audit"]]
     out$mh_matching <- object[["mh_matching"]]
     out$mh_persons <- dff$mh_persons
@@ -138,6 +139,7 @@ print.summary.mfrm_dff <- function(x, ..., type = c("contrast", "support")) {
         ov <- x$overview <- x$summary <- current$overview
         x$screening <- current$screening
         x$mh_persons <- current$mh_persons
+        x$review <- current$review
     }
     cat(sprintf("Differential Facet Functioning Summary [%s | Facet: %s | Group: %s (%s vs %s)]\n", ov$Method,
         ov$Facet, ov$Group, ov$Reference, ov$Focal))
@@ -154,6 +156,7 @@ print.summary.mfrm_dff <- function(x, ..., type = c("contrast", "support")) {
         print(disp, row.names = FALSE)
     }
     .mfrm_print_dff_screen(x)
+    if (NROW(x[["review"]])) cat("  See summary(x)$review for decisions, group counts and next checks.\n")
     return(invisible(x))
 }
 

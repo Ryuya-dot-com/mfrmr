@@ -615,6 +615,16 @@
   ready <- isTRUE(sol$checks$NumericalReady) && length(reason_codes) == 0L
   show_point_est <- ready || (!isTRUE(prep$has_unmatched_anchor) && isTRUE(prep$connectivity$connected) &&
                               !isTRUE(prep$unobserved_step_category) && !sol$checks$SearchBoundary)
+  # When only unobserved outer rubric categories block inference on a converged
+  # RSM fit, keep point estimates (person Estimate, FairM, facet Estimate)
+  # while withholding all SEs, CIs, and affected step thresholds.
+  unobs_only_point <- !ready && identical(prep$model, "RSM") &&
+    isTRUE(prep$unobserved_step_category) &&
+    !isTRUE(prep$has_unmatched_anchor) && isTRUE(prep$connectivity$connected) &&
+    (sol$checks$ConvergenceCode == 0L || sol$checks$MaxProjectedGradient < 1e-4) &&
+    length(setdiff(reason_codes, c("unobserved_step_category", "information_not_positive_definite",
+                                   "information_unavailable", "parameter_at_search_box_bound"))) == 0L
+  if (unobs_only_point) show_point_est <- TRUE
 
   # 1. Facets table and per-facet covariance matrices (ModelSE & SandwichSE)
   facet_rows <- list()
@@ -745,6 +755,8 @@
   SB <- prep$step_basis
   for (g in seq_len(prep$n_step_groups)) {
     est_s <- as.double(ev$step_mat[g, ])
+    unobs_g <- prep$unobserved_categories_by_group[[g]]
+    if (length(unobs_g) > 0L) est_s[] <- NA_real_
     if (lay$ns_free_per_g > 0L && ready) {
       ix_s <- lay$nb + (g - 1L) * lay$ns_free_per_g + seq_len(lay$ns_free_per_g)
       Cs_m <- SB %*% Vm[ix_s, ix_s, drop = FALSE] %*% t(SB)
@@ -854,7 +866,7 @@
   variance_df$SandwichSE[variance_df$AtBoundary] <- NA_real_
 
   # 4. Person EAP and posterior SD
-  eap_v <- if (ready) as.double(ev$person_eap) else rep(NA_real_, length(prep$persons))
+  eap_v <- if (ready || unobs_only_point) as.double(ev$person_eap) else rep(NA_real_, length(prep$persons))
   psd_v <- if (ready) as.double(ev$person_psd) else rep(NA_real_, length(prep$persons))
   eap_rel <- if (ready && length(eap_v) > 1L && all(is.finite(eap_v))) {
     ve <- stats::var(eap_v)
@@ -867,8 +879,8 @@
     ObsCount = prep$person_nobs,
     Estimate = eap_v,
     SD = psd_v,
-    Lower = eap_v - stats::qnorm(0.975) * psd_v,
-    Upper = eap_v + stats::qnorm(0.975) * psd_v,
+    Lower = if (ready) eap_v - stats::qnorm(0.975) * psd_v else rep(NA_real_, length(prep$persons)),
+    Upper = if (ready) eap_v + stats::qnorm(0.975) * psd_v else rep(NA_real_, length(prep$persons)),
     stringsAsFactors = FALSE
   )
 
@@ -957,6 +969,20 @@
     out$person$FairM <- fm$Estimate
     out$person$FairLower <- fm$Lower
     out$person$FairUpper <- fm$Upper
+  } else if (include_fair && unobs_only_point) {
+    fm <- .testlet_fair_scores_eval(
+      object = out,
+      persons = out$prep$persons,
+      th_eap = out$person$Estimate,
+      th_psd = rep(0.0, nrow(out$person)),
+      obs_count = NULL,
+      reference_plan = NULL,
+      ci_level = 0.95,
+      gh_order = 21L,
+      allow_point = TRUE
+    )
+    out$person$FairM <- fm$PlugIn
+    out$person$FairLower <- out$person$FairUpper <- NA_real_
   } else if (include_fair) {
     out$person$FairM <- out$person$FairLower <- out$person$FairUpper <- NA_real_
   }
@@ -970,10 +996,11 @@
                                       obs_count = NULL,
                                       reference_plan = NULL,
                                       ci_level = 0.95,
-                                      gh_order = 21L) {
+                                      gh_order = 21L,
+                                      allow_point = FALSE) {
   .mfrm_validate_interval_level(ci_level)
   pr <- object$prep
-  if (!isTRUE(object$readiness$ready)) {
+  if (!isTRUE(object$readiness$ready) && !isTRUE(allow_point)) {
     out <- data.frame(
       Person = persons,
       Estimate = rep(NA_real_, length(persons)),
@@ -997,7 +1024,27 @@
   n_sg <- nrow(object$step_mat)
 
   if (is.null(reference_plan)) {
-    ref_shifts <- rep(0.0, n_sg)
+    # Neutralize the mean of each facet (and interaction), matching .mfrm_person_fair_curve().
+    base_shift <- 0.0
+    for (f in pr$facets) {
+      vals <- object$facets$Estimate[object$facets$Facet == f]
+      vals <- vals[is.finite(vals)]
+      if (length(vals)) {
+        sf_dir <- if (!is.null(pr$facet_signs)) -as.double(pr$facet_signs[[f]]) else 1.0
+        base_shift <- base_shift + sf_dir * mean(vals)
+      }
+    }
+    if (length(pr$interaction_meta) > 0L && is.data.frame(object$interactions)) {
+      for (im in pr$interaction_meta) {
+        vals <- object$interactions$Estimate[object$interactions$Interaction == im$name]
+        vals <- vals[is.finite(vals)]
+        if (length(vals)) {
+          dir_int <- if (!is.null(pr$facet_signs)) -as.double(pr$facet_signs[[im$facet_a]]) else 1.0
+          base_shift <- base_shift + dir_int * mean(vals)
+        }
+      }
+    }
+    ref_shifts <- rep(base_shift, n_sg)
     ref_sg <- seq_len(n_sg)
     ref_alpha <- rep(1.0, n_sg)
     ref_w <- rep(1 / n_sg, n_sg)
@@ -1036,7 +1083,8 @@
           stop("`reference_plan` hits unobserved interaction cell(s) in '", im$name, "' under interaction_policy = 'observed_cells'.", call. = FALSE)
         }
         int_sub <- object$interactions[object$interactions$Interaction == im$name, , drop = FALSE]
-        ref_shifts <- ref_shifts + int_sub$Estimate[match(c_lab, int_sub$Cell)]
+        dir_int <- if (!is.null(pr$facet_signs)) -as.double(pr$facet_signs[[im$facet_a]]) else 1.0
+        ref_shifts <- ref_shifts + dir_int * int_sub$Estimate[match(c_lab, int_sub$Cell)]
       }
     }
     ref_sg <- if (!is.null(pr$step_facet)) {

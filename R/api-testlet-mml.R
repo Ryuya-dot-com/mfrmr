@@ -537,15 +537,20 @@ mfrm_testlet_batch_fit <- function(data,
   print(.testlet_round_df(ci[cols], digits), row.names = FALSE)
 }
 
-.testlet_design_advice <- function(readiness) {
+.testlet_design_advice <- function(readiness, model = NULL, step_facet = NULL) {
   rc <- readiness$reason_codes %||% character(0)
   if (!length(rc)) return(NULL)
+  unobs_hint <- if (identical(model, "RSM") || is.null(step_facet)) {
+    "One or more declared rubric categories are unobserved. Check `rating_min`/`rating_max`."
+  } else {
+    "One or more rubric categories are unobserved in a step group. Check `rating_min`/`rating_max` or use `model = 'RSM'`."
+  }
   hints <- c(
     population_assumption_linked = "Some facet differences rely on population assumptions. Check shared persons and whether anchors link all relevant panels.",
     saved_design_requires_refit = "The saved fit lacks the assignments needed to verify facet differences. Refit with the original ratings.",
     saved_quadrature_requires_refit = "Saved quadrature checks are insufficient. Refit with `verify_quadrature = TRUE`.",
     repeated_rating_cells_require_review = "Duplicate (person, testlet, facet) cells were detected. Verify whether they are independent repeat occasions; if so, pass `repeated_ratings = 'independent'`.",
-    unobserved_step_category = "One or more rubric categories are unobserved in a step group. Check `rating_min`/`rating_max` or use `model = 'RSM'`.",
+    unobserved_step_category = unobs_hint,
     scale_weakly_identified = "A log-slope or log-SD SE exceeds 3. Simplify `slope_facet` or check category coverage.",
     quadrature_not_verified = "Quadrature verification was skipped (`verify_quadrature = FALSE`). Refit with `verify_quadrature = TRUE` for inference.",
     quadrature_limit_unresolved = "Quadrature did not stabilize at the 243-node cap. Inspect extreme variances or sparseness.",
@@ -560,10 +565,10 @@ mfrm_testlet_batch_fit <- function(data,
   if (length(matched)) paste(matched, collapse = " ") else NULL
 }
 
-.testlet_print_review <- function(readiness) {
+.testlet_print_review <- function(readiness, model = NULL, step_facet = NULL) {
   if (length(readiness$reason_codes))
     cat("Review:", paste(readiness$reason_codes, collapse = ", "), "\n")
-  advice <- .testlet_design_advice(readiness)
+  advice <- .testlet_design_advice(readiness, model = model, step_facet = step_facet)
   if (length(advice)) cat(strwrap(advice), sep = "\n")
 }
 
@@ -597,7 +602,7 @@ print.mfrm_testlet <- function(x, digits = 3L, ...) {
   cat(sprintf("  Fit : MML logLik = %.*f | AIC = %.*f | BIC = %.*f | EAP rel = %.*f | Converged = %s | Ready = %s\n",
               digits, x$loglik, digits, x$aic, digits, x$bic,
               digits, x$eap_reliability %||% NA_real_, x$converged, x$readiness$ready))
-  .testlet_print_review(x$readiness)
+  .testlet_print_review(x$readiness, model = x$model, step_facet = x$step_facet)
   .testlet_print_minimum(.testlet_stages(x))
   tab <- x$variance_components
   tab$Status <- confint.mfrm_testlet(x, "variance")$Status
@@ -644,6 +649,7 @@ summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "san
       facets = confint.mfrm_testlet(object, parm = "facets", level = level, se_type = se_type),
       interactions = if (!is.null(object$interactions)) confint.mfrm_testlet(object, parm = "interactions", level = level, se_type = se_type) else NULL,
       steps = object$steps,
+      step_facet = object$step_facet,
       slopes = if (!is.null(object$slopes)) confint.mfrm_testlet(object, parm = "slopes", level = level, se_type = se_type) else NULL,
       checks = object$checks,
       readiness = object$readiness,
@@ -661,7 +667,7 @@ summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "san
 #' @export
 print.summary.mfrm_testlet <- function(x, digits = 3L, ...) {
   print(.testlet_round_df(x$overview, digits = digits), row.names = FALSE)
-  .testlet_print_review(x$readiness)
+  .testlet_print_review(x$readiness, model = x$overview$Model[1L], step_facet = x$step_facet)
   if (!is.null(x$error)) {
     cat(x$error, "\n")
     return(invisible(x))
@@ -738,7 +744,8 @@ vcov.mfrm_testlet <- function(object, facet = NULL, se_type = c("model", "sandwi
   rlang::check_dots_empty()
   se_type <- match.arg(se_type)
   if (!isTRUE(object$readiness$ready)) {
-    stop("Covariance matrix is unavailable. ", .testlet_design_advice(object$readiness) %||%
+    stop("Covariance matrix is unavailable. ",
+         .testlet_design_advice(object$readiness, model = object$model, step_facet = object$step_facet) %||%
            "Inspect the readiness checks in summary(object).", call. = FALSE)
   }
   if (is.null(facet)) {
@@ -1142,7 +1149,8 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
         stop("`newdata` contains unobserved interaction cell(s) in '", im$name, "' under interaction_policy = 'observed_cells'.", call. = FALSE)
       }
       int_sub <- object$interactions[object$interactions$Interaction == im$name, , drop = FALSE]
-      row_off <- row_off + int_sub$Estimate[match(c_lab, int_sub$Cell)]
+      dir_int <- if (!is.null(pr$facet_signs)) -as.double(pr$facet_signs[[im$facet_a]]) else 1.0
+      row_off <- row_off + dir_int * int_sub$Estimate[match(c_lab, int_sub$Cell)]
     }
   }
   row_sg0 <- if (!is.null(pr$step_facet)) {
@@ -1245,7 +1253,7 @@ predict.mfrm_testlet <- function(object,
   if (!isTRUE(object$readiness$ready)) {
     if ("saved_quadrature_requires_refit" %in% object$readiness$reason_codes)
       stop("Saved quadrature checks are insufficient; refit before prediction.", call. = FALSE)
-    advice <- .testlet_design_advice(object$readiness)
+    advice <- .testlet_design_advice(object$readiness, model = object$model, step_facet = object$step_facet)
     stop("Calibration did not pass readiness checks; predictions are withheld.",
          if (length(advice)) paste0(" ", advice), call. = FALSE)
   }

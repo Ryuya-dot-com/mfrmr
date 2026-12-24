@@ -293,6 +293,8 @@
 #'     or `"both"` for statistic-specific screens. The same selection applies to the dashboard.
 #'     With `fit_method = "both"` on MML fits the symbols distinguish methods.
 #'   - `"steps"` / `"category_curves"`: Category characteristic curves (CCCs) and Andrich step thresholds.
+#'   - `"dff_review"`: Person counts, contrasts, unadjusted Wald intervals,
+#'     and screening decisions for all rater levels.
 #'   - `"dff_support"`: Person and score counts by rater and group after DFF
 #'     diagnosis. Pass `level` to select raters. For this and `"facet_precision"`,
 #'     use `per_page` to paginate, `page` to select one page, and `ask = FALSE`
@@ -348,7 +350,7 @@ plot.tidymfrm <- function(x,
                           type = c("wright", "raters", "steps", "category_curves", "dstudy", "persons",
                                    "person_fit", "residual_qq", "slopes", "drift", "qc", "dashboard",
                                    "dstudy_frontier", "gstudy", "pathway", "fit_sensitivity", "cut_sensitivity",
-                                   "facet_precision", "dff_support"),
+                                   "facet_precision", "dff_support", "dff_review"),
                           palette = c("okabe_ito", "viridis", "monochrome"),
                           base_size = 11,
                           draw = TRUE,
@@ -358,8 +360,10 @@ plot.tidymfrm <- function(x,
   dots <- list(...)
   if (type %in% c("persons", "cut_sensitivity") && !"cut_scores" %in% names(dots))
     dots$cut_scores <- x$diagnostics$decisions$CutFairM
-  if (missing(palette) && (type == "dff_support" ||
-      (type == "facet_precision" && !is.null(dots$per_page)))) palette <- "viridis"
+  if (missing(palette) && (type %in% c("dff_support", "dff_review") ||
+      (type == "facet_precision" && !is.null(dots$per_page)) ||
+      (type == "wright" && (isTRUE(dots$density_overlay) || !is.null(dots$person_group) ||
+       !is.null(dots$rater_display) || !is.null(dots$highlight_raters))))) palette <- "viridis"
   palette <- match.arg(palette)
   if (isTRUE(interactive) && !type %in% .mfrm_interactive_types)
     stop("Interactive plots support: ", paste(.mfrm_interactive_types, collapse = ", "), ".", call. = FALSE)
@@ -403,7 +407,9 @@ plot.tidymfrm <- function(x,
     },
     wright = {
       if (is.null(x$fit)) stop("Run `step_mfrm_measure()` before `type = 'wright'`.", call. = FALSE)
-      graphics::plot(x$fit, type = "wright", palette = palette, base_size = base_size, newdata = newdata, ...)
+      .mfrm_validate_fit(x$fit)
+      dots$newdata <- newdata
+      .mfrm_wright_view(x$fit, palette, base_size, dots$facet %||% x$spec$rater_facet, dots, x$diagnostics)
     },
     raters = {
       if (!is.null(dots$facet) && !identical(dots$facet, x$spec$rater_facet))
@@ -488,6 +494,12 @@ plot.tidymfrm <- function(x,
     },
     facet_precision = .tidymfrm_plot_facet_precision(x, palette, base_size, ...),
     dff_support = .mfrm_plot_dff_support(x$diagnostics[["dff_support"]], palette, base_size, ...),
+    dff_review = {
+      dg <- x$diagnostics
+      screen <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)
+      .mfrm_plot_dff_review(screen, dg$dff, dg$dff_eligibility, dg$dff_settings$sign_note,
+                            palette, base_size, ...)
+    },
     gstudy = {
       if (is.null(x$gtheory)) stop("Run step_mfrm_gtheory() before plotting G-Study coefficients.", call. = FALSE)
       .tidymfrm_plot_gstudy(x$gtheory, palette, base_size)
@@ -502,7 +514,7 @@ plot.tidymfrm <- function(x,
   if (isTRUE(interactive)) return(.mfrm_plotly(p, type, show_notes = show_notes))
   p <- .mfrm_apply_plot_notes(p, show_notes = show_notes)
   if (isTRUE(draw)) print(p)
-  if (isTRUE(draw) || (type %in% c("dff_support", "facet_precision") && !is.null(dots$per_page)))
+  if (isTRUE(draw) || (type %in% c("dff_support", "dff_review", "facet_precision") && !is.null(dots$per_page)))
     invisible(p) else p
 }
 

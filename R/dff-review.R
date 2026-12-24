@@ -1,0 +1,69 @@
+# Use the audited screening table, including excluded levels. Never infer a
+# decision from a rounded p-value or treat a missing count as zero.
+.mfrm_dff_review <- function(screen, eligibility, persons) {
+  if (!NROW(screen)) return(NULL)
+  status <- screen$Status
+  decision <- c(excluded = "Excluded", unavailable = "Withheld", tested = "Tested",
+                not_flagged = "No difference detected", flagged = "Flagged for review")
+  evidence <- rep("Counts unavailable in this result.", nrow(screen))
+  if (all(c("ObsRef", "ObsFocal", "ReferenceGroup", "FocalGroup") %in% names(eligibility))) {
+    e <- eligibility[match(screen$Level, eligibility$Level), , drop = FALSE]
+    describe <- function(group, ratings, people) {
+      label <- sprintf("%s (%d ratings", group, ratings)
+      if (length(people)) label <- paste0(label, sprintf(", %d people", people))
+      if (NROW(persons) && all(c("MatchedPersons", "UsablePersons") %in% names(persons))) {
+        rows <- persons[persons$Group %in% group, , drop = FALSE]
+        r <- rows[match(screen$Level, rows$Level), , drop = FALSE]
+        ok <- status != "excluded" & is.finite(r$MatchedPersons) & is.finite(r$UsablePersons)
+        label[ok] <- paste0(label[ok], sprintf(", %d matched, %d in strata with score variation",
+                            r$MatchedPersons[ok], r$UsablePersons[ok]))
+      }
+      paste0(label, ")")
+    }
+    evidence <- paste(describe(e$ReferenceGroup, e$ObsRef, e$PersonsRef),
+                      describe(e$FocalGroup, e$ObsFocal, e$PersonsFocal), sep = " / ")
+    excluded <- status == "excluded"
+    if (any(excluded) && "MinObs" %in% names(e))
+      evidence[excluded] <- paste(evidence[excluded], sprintf("Minimum per group = %d ratings.", e$MinObs[excluded]))
+  }
+  checks <- vapply(seq_len(nrow(screen)), function(i) {
+    why <- screen$Reason[i]
+    if (status[i] == "excluded") {
+      if (why %in% c("no_reference_ratings", "no_focal_ratings", "no_selected_ratings"))
+        return("At least one group has no retained ratings here. Check group labels, assignments and omitted ratings.")
+      return("At least one group fell below the minimum. Check the assignments and omitted ratings against the original records.")
+    }
+    if (status[i] == "unavailable") {
+      if (grepl("saved_.*(refit|review)", why))
+        return("Rerun the comparison on the original ratings to recover the required checks.")
+      if (grepl("repeated_person_level", why))
+        return("The repeated-rating policy withheld the comparison for all levels. Check repeated IDs and the unit of analysis.")
+      if (grepl("structural_likelihood_boundary|unobserved_step_category", why))
+        return("Review calibration first. Check extreme scores and unused categories before comparing groups.")
+      if (identical(why, "no_common_rating_plan"))
+        return("No rating plan was shared across groups for this level. Compare the assigned raters and criteria with the retained ratings for each group.")
+      if (identical(why, "no_common_strata"))
+        return("The groups shared a rating plan but had no overlapping totals within a shared plan. Check the retained ratings and totals by plan.")
+      if (identical(why, "no_within_stratum_variation")) {
+        n <- screen$SharedStrata[i]
+        detail <- if (length(n) && is.finite(n)) sprintf("Scores did not vary within any of the %d shared strata.", n) else
+          "No score variation within shared strata."
+        return(paste(detail, "Review category use among people with the same plan and total. A group difference remains unknown."))
+      }
+      if (grepl("logistic_no_score_variation|logistic_rank_deficient|insufficient_degrees_of_freedom", why))
+        return("Check score variation and the number of independent observations in each group.")
+      if (grepl("logistic_", why))
+        return("Review group overlap and sparse score categories before interpreting the logistic comparison.")
+      return("Inspect the screening reason and calibration checks before comparing groups.")
+    }
+    action <- switch(status[i],
+      flagged = "Check the direction, size and scoring context of the difference before acting.",
+      not_flagged = "Check precision and group overlap. Non-detection does not establish equivalence.",
+      "Check the test and adjustment settings before interpreting the result.")
+    if (isTRUE(screen$UsableStrata[i] == 1L))
+      action <- paste("Only one stratum informed the MH comparison. Check the number of people in it.", action)
+    action
+  }, character(1))
+  data.frame(Level = screen$Level, Decision = unname(decision[status]),
+             Evidence = evidence, NextCheck = checks, stringsAsFactors = FALSE)
+}

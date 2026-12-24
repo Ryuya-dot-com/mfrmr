@@ -1853,6 +1853,7 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
     dff_eligibility = dg$dff_eligibility,
     dff_support = dg[["dff_support"]],
     dff_screening = dff$screening,
+    dff_review = dff$review,
     dff_mh_persons = dff$mh_persons,
     decisions = if (!is.null(object$diagnostics)) object$diagnostics$decisions else NULL
   )
