@@ -16,12 +16,12 @@ Wright maps and reports, and Generalizability (\code{G-Study}) and Decision
 \enumerate{
   \item \strong{Offline quick start}: run \code{vignette("mfrmr-get-started", package = "mfrmr")} for a short end-to-end guide from rating sheet to report.
   \item \strong{Check your data}: use \code{\link{describe_mfrm_data}} and \code{\link{check_mfrm_connectivity}} before fitting.
-  \item \strong{Run one call}: call \code{\link{mfrm_analysis}} (defaults to \code{model = "RSM", method = "MML"}; add \code{method = "JML", control = list(facets_compat = TRUE)} for \code{FACETS} alignment), then inspect \code{glance(wf)}, \code{tidy(wf, "raters")}, and \code{plot(wf, type = "wright")}.
+  \item \strong{Run one call}: call \code{\link{mfrm_analysis}} (defaults to \code{model = "RSM", method = "MML"}; add \code{method = "JML", control = list(facets_compat = TRUE)} for \code{FACETS} alignment, or \code{occasion} / \code{testlet} for companion drift and halo audits), then inspect \code{glance(wf)}, \code{tidy(wf, "raters")}, and \code{plot(wf, type = "wright")}.
 }
 \itemize{
   \item \code{\link{mfrmr_messages}} explains errors, warnings and withheld results.
   \item \code{\link{mfrmr_migration}} describes how to audit and reproduce earlier settings.
-  \item \strong{Direct calibration}: \code{\link{fit_mfrm}} (\code{RSM}, \code{PCM}, \code{GPCM}), \code{\link{fit_mfrm_testlet}} (within-person random blocks), and \code{\link{fit_mfrm_drift}} (wave-indexed drift).
+  \item \strong{Direct calibration}: \code{\link{fit_mfrm}} (\code{RSM}, \code{PCM}, \code{GPCM}; including \code{Facet = "Person"} benchmark anchors in ordinary MML or JML), \code{\link{fit_mfrm_testlet}} (\code{RSM}, \code{PCM}, \code{GPCM} within-person random blocks with profile-likelihood variance CIs), and \code{\link{fit_mfrm_drift}} (wave-indexed drift with optional facet and Wave-1 rater anchors).
   \item \strong{Design checks and contrasts}: \code{\link{check_mfrm_connectivity}}, \code{\link{check_mfrm_testlet_design}}, \code{\link{describe_mfrm_data}}, and \code{\link{mfrm_contrasts}}.
   \item \strong{Diagnostics, bias, and reporting}: \code{\link{diagnose_mfrm}}, \code{\link{fair_average_table}}, \code{\link{estimate_bias}}, \code{\link{analyze_dff}}, \code{\link{mfrmr_output_guide}}, and \code{\link{render_mfrm_report}}.
   \item \strong{Generalizability planning}: \code{\link{mfrm_g_study}}, \code{\link{mfrm_d_study}}, and \code{\link{compute_information}}.

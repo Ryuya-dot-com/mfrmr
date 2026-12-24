@@ -15,9 +15,11 @@ one. Automatic quadrature with the same starting order can converge at
 different final orders. Both fits must meet the numerical readiness checks.
 
 For an additive and a testlet fit in either order, use the same unpenalized
-RSM or PCM, step structure, facet directions, centering, anchors and population
-constraints (common mean and variance, no covariates). The retained rating
-rows, block identifiers, weights and category bounds must match. Row order
+RSM, PCM, or GPCM (with geometric-mean-one slopes), step structure, facet
+directions (\code{positive_facets}), centering, anchors, \code{group_anchors},
+and population constraints (common mean and variance, no covariates or
+interactions). The retained rating rows, block identifiers, weights and
+category bounds must match. Row order
 can differ. Check quadrature stability for each model. Use \code{anova()}
 for a wider range of likelihood comparisons. An ordinary chi-square test
 for adding a variance at the zero boundary is unavailable.

@@ -252,6 +252,9 @@ The optimizer can converge even if a parameter reaches its numerical
 search limit. Check fit-level readiness first, then inspect each interval.
 On this second sheet the estimated block variance is zero, so the package
 withholds its Wald interval. Other components can retain their intervals.
+Use `confint(boundary, "variance", interval = "profile")` for an exact
+one-sided `[0, U]` profile-likelihood bound (`Status = "Profile boundary"`)
+when the Wald interval is withheld at zero.
 A variance fixed at zero by design has a separate status. A standard likelihood-ratio test with a regular chi-square reference is
 inappropriate at that boundary. A design in which every writer has only
 one rater presents another problem. With one essay per writer, it cannot

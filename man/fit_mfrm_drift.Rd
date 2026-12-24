@@ -47,7 +47,7 @@ fit_mfrm_drift(
   \item{anchors}{Optional \code{data.frame} with columns \code{Facet}, \code{Level}, and \code{Anchor} fixing time-invariant facet elements (releasing sum-to-zero on that facet) or Wave-1 rater baseline severities (fixing \code{WaveIndex == 1} in dynamic modes, or all waves in \code{"static"} mode). Anchored elements retain their supplied logit values with \code{Anchored = TRUE} (or \code{Constraint = "fixed_anchor"}), missing individual SEs/CIs, and \code{inference_status = "fixed_by_design"} in \code{tidy()}. Individual person ability anchors and direct \code{time}-facet anchors are rejected.}
 }
 \value{
-An S3 object of class \code{"mfrm_drift"} supporting \code{summary()}, \code{plot()}, \code{confint()}, \code{coef()}, \code{vcov()}, \code{predict()}, \code{logLik()}, \code{AIC()}, \code{BIC()}, \code{nobs()}, \code{tidy()}, \code{glance()}, and \code{as.data.frame(x, component = "severity")} (returning rater-by-wave severity estimates, \code{ConditionalSE}, \code{TotalSE}, and drift flags). \code{logLik()} returns the marginal log-likelihood with effective degrees of freedom (\code{df_type = "effective"}) and \code{nobs = NPersons}; \code{AIC()} and \code{BIC()} match \code{EffectiveAIC} and reject unready, unstable, or mismatched-data multi-model comparisons. When \code{checks$NumericalReady} is \code{FALSE}, inferential standard errors, \code{vcov()}, \code{FlaggedDrift}, \code{Flagged}, and \code{FlaggedRaters} are set to \code{NA} rather than finite values or \code{FALSE}/\code{0}; under \code{drift_mode = "static"}, wave drift flags are identically \code{FALSE}. Reloading earlier saved \code{"markov_homo"} fits refreshes hyperparameter curvature and total standard errors from stored conditional components (or withholds total/hyper SEs and intervals as \code{NA} if those components were removed).
+An S3 object of class \code{"mfrm_drift"} supporting \code{summary()}, \code{plot()}, \code{confint()}, \code{coef()}, \code{vcov()}, \code{predict()}, \code{logLik()}, \code{AIC()}, \code{BIC()}, \code{nobs()}, \code{tidy()}, \code{glance()}, and \code{as.data.frame(x, component = "severity")} (returning rater-by-wave severity estimates, \code{ConditionalSE}, \code{TotalSE}, and drift flags). \code{logLik()} returns the marginal log-likelihood with effective degrees of freedom (\code{df_type = "effective"}) and \code{nobs = NPersons}; \code{AIC()} and \code{BIC()} match \code{EffectiveAIC} and reject unready, unstable, or mismatched-data multi-model comparisons. When \code{checks$NumericalReady} is \code{FALSE}, inferential standard errors, \code{vcov()}, \code{FlaggedDrift}, \code{Flagged}, and \code{FlaggedRaters} are set to \code{NA} rather than finite values or \code{FALSE}/\code{0}; when hyperparameter curvature is non-positive (\code{!checks$HyperCurvaturePositive}), total SEs, drift flags, and drift-SD intervals are likewise withheld as \code{NA} while \code{ConditionalSE} (\code{se_type = "conditional"}) remains inspectable. Under \code{drift_mode = "static"}, wave drift flags are identically \code{FALSE}. Reloading earlier saved \code{"markov_homo"} fits refreshes hyperparameter curvature and total standard errors from stored conditional components (or withholds total/hyper SEs and intervals as \code{NA} if those components were removed).
 }
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{detect_anchor_drift}}, \code{\link{plot.mfrm_fit}}
@@ -67,4 +67,12 @@ drift_fit <- fit_mfrm_drift(
 )
 as.data.frame(drift_fit, component = "severity")
 plot(drift_fit, type = "trajectory")
+
+# Fix a time-invariant criterion anchor on the logit scale
+anc <- data.frame(Facet = "Criterion", Level = "Content", Anchor = 0.0)
+drift_anc <- fit_mfrm_drift(
+  ratings, person = "Person", rater = "Rater", time = "Wave",
+  score = "Score", facets = "Criterion", model = "RSM", anchors = anc
+)
+drift_anc$facet_table
 }

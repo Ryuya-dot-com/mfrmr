@@ -165,7 +165,7 @@ When you want a cohort of new raters or a subset of tasks to share a known **mea
 
 ## 3. Benchmark scripts (`Facet = "Person"`) and sensitivity audits
 
-In rater training and `FACETS` moderation studies, judges often score pre-calibrated benchmark scripts whose true or reference abilities are known. Under ordinary unpenalized `RSM` / `PCM` `JML`, you can anchor individual abilities directly with `Facet = "Person"` (or set `include_person = TRUE` in `make_anchor_table()` / `anchor_to_baseline()`):
+In rater training and `FACETS` moderation studies, judges often score pre-calibrated benchmark scripts whose true or reference abilities are known. Under ordinary unpenalized `RSM` / `PCM` `MML` or `JML`, you can anchor individual abilities directly with `Facet = "Person"` (or set `include_person = TRUE` in `make_anchor_table()` / `anchor_to_baseline()`):
 
 ```{r benchmark-scripts}
 benchmarks <- data.frame(
@@ -207,7 +207,7 @@ The first row (`ReleasedID = NA`) shows the baseline contrast (`r sprintf("%.3f"
 
 ## 4. Modeling ordered multi-wave rater drift directly (`fit_mfrm_drift()`)
 
-When raters score across ordered sessions, days, or waves without a separate pre-designated baseline anchor table, `fit_mfrm_drift()` estimates a non-Bayesian dynamic Markov random-walk model ($\beta_{i,t} = \beta_{i,t-1} + \varepsilon_{i,t}$, $\varepsilon_{i,t} \sim N(0, \sigma_{\text{drift}, i}^2)$; generalized from Uto, 2023) using normal quadrature, analytical Louis information, and Laplace Empirical Bayes with Kass–Steffey hyperparameter variance propagation (`TotalSE` vs `ConditionalSE`):
+When raters score across ordered sessions, days, or waves without a separate pre-designated baseline anchor table, `fit_mfrm_drift()` estimates a non-Bayesian dynamic Markov random-walk model ($\beta_{i,t} = \beta_{i,t-1} + \varepsilon_{i,t}$, $\varepsilon_{i,t} \sim N(0, \sigma_{\text{drift}, i}^2)$; generalized from Uto, 2023) using normal quadrature, analytical Louis information, and Laplace Empirical Bayes with Kass–Steffey hyperparameter variance propagation (`TotalSE` vs `ConditionalSE`). Optional `anchors` fix time-invariant facet elements or Wave-1 rater baselines; when hyperparameter curvature is non-positive (`!checks$HyperCurvaturePositive`), total SEs and drift-SD intervals are withheld as `NA` while `ConditionalSE` remains inspectable:
 
 ```{r markov-drift, fig.alt = "Rater severity trajectories across Wave 1 and Wave 2 estimated by the dynamic Markov drift model. Raters R01, R02, and R03 remain nearly flat while R04 rises sharply in Wave 2."}
 combined_waves <- rbind(
@@ -238,9 +238,9 @@ Unlike mean-aligned wave comparisons, the dynamic model separates genuine severi
 | --- | --- | --- |
 | Check whether candidate anchors shifted between two independent waves | `detect_anchor_drift(..., alignment = "median")` | Use `"median"` alongside `"mean"` so one drifting element does not contaminate stable ones |
 | Calibrate Wave 2 on stable Wave 1 facet locations | `make_anchor_table()` + `fit_mfrm(..., anchors = ...)` or `anchor_to_baseline()` | Exclude drifting elements; check `summary(fit)$anchor_application` for unobserved levels |
-| Place new raters on a pre-calibrated benchmark-script scale (`FACETS` style) | `fit_mfrm(..., method = "JML", anchors = ...)` with `Facet = "Person"` | Audit single-benchmark influence with `mfrm_anchor_sensitivity()` |
+| Place new raters on a pre-calibrated benchmark-script scale | `fit_mfrm(..., method = "MML" or "JML", anchors = ...)` with `Facet = "Person"` | Audit single-benchmark influence with `mfrm_anchor_sensitivity()` |
 | Constrain a subset mean without fixing individual elements | `fit_mfrm(..., group_anchors = ...)` | All declared group members must be observed in retained rows |
-| Track severity trajectories across ordered days or sessions | `fit_mfrm_drift()` or `mfrm_analysis(..., occasion = "Wave")` | Report `TotalSE` (includes hyperparameter uncertainty) and check `checks$NumericalReady` |
+| Track severity trajectories across ordered days or sessions | `fit_mfrm_drift()` (optional `anchors`) or `mfrm_analysis(..., occasion = "Wave")` | Report `TotalSE` (includes hyperparameter uncertainty) and check `checks$NumericalReady` / `checks$HyperCurvaturePositive` |
 
 ## Where to go next
 

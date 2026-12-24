@@ -177,10 +177,15 @@ test_that("mfrm_analysis and mfrm_workflow integrate companion random-testlet au
   expect_s3_class(wf$testlet, "mfrm_testlet")
   expect_s3_class(wf$testlet_comparison, "mfrm_comparison")
   expect_equal(nrow(tidy(wf, "testlet")), 3L)
+  expect_equal(nrow(as.data.frame(wf, component = "testlet")), 3L)
   expect_equal(nrow(summary(wf)$testlet), 3L)
   expect_s3_class(summary(wf)$testlet_comparison, "mfrm_comparison")
   out_wf <- paste(capture.output(print(wf)), collapse = "\n")
   expect_match(out_wf, "Random testlet")
+  wf_upd <- update(wf, control = list(quad_points = 21L))
+  expect_null(wf_upd$testlet)
+  expect_null(wf_upd$testlet_comparison)
+  expect_null(wf_upd$drift)
 
   # Pipeable mfrm_workflow() -> step_mfrm_measure() -> step_mfrm_diagnose()
   wf2 <- mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score", testlet = "Rater") |>

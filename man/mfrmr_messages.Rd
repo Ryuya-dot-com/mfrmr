@@ -272,6 +272,16 @@ to rows of \code{newdata} in their original order.
   Inspect \code{fit$quadrature_check}. Repeat with more starting nodes
   under the same model and compare estimates, standard errors and covariance.
   A fixed grid alone provides no stability check.}
+  \item{Weak GPCM scale identification (\code{scale_weakly_identified})}{
+  A log-slope or log-SD standard error exceeds 3 even though the information
+  matrix is positive definite. Check category usage per slope level, simplify
+  \code{slope_facet}, or supply distinct anchors under full-predictor slopes.}
+  \item{Non-positive hyperparameter curvature in \code{fit_mfrm_drift()}}{
+  When \code{checks$HyperCurvaturePositive} is \code{FALSE}, total SEs,
+  drift flags, and drift-SD intervals are withheld as \code{NA} instead of
+  using a floored surrogate precision. Inspect conditional SEs with
+  \code{se_type = "conditional"}, add ratings per rater-wave, or simplify to
+  \code{drift_mode = "markov_homo"} or \code{"static"}.}
 }
 For a batch, examine \code{ReplicateID}, \code{Error}, \code{Reason},
 \code{InferenceReady} and \code{QuadratureStatus} in the compact result.

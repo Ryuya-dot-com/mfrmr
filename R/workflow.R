@@ -1348,7 +1348,7 @@ step_mfrm_diagnose <- function(wf,
 #' For quick scanning, the arguments fall into six groups:
 #' \describe{
 #'   \item{1. Core 5 inputs}{`data`, `person`, `facets` (or `formula`), `score`, `model`, `method`.}
-#'   \item{2. Measurement model and discrimination}{`step_facet`, `step_formula`, `slope_facet`, `slope_reference`, `slope_type`, `slope_prior_sd`, `facet_interactions`, `facet_formulas`, `facet_data`, `step_constraints`, `category_support`, `population_formula`, `person_data`, `population_sd`, `gpcm_mml_identification`, `person_score`, `occasion`.}
+#'   \item{2. Measurement model and discrimination}{`step_facet`, `step_formula`, `slope_facet`, `slope_reference`, `slope_type`, `slope_prior_sd`, `facet_interactions`, `facet_formulas`, `facet_data`, `step_constraints`, `category_support`, `population_formula`, `person_data`, `population_sd`, `gpcm_mml_identification`, `person_score`, `occasion`, `testlet`.}
 #'   \item{3. Anchors, scale orientation, and missingness}{`anchors`, `group_anchors`, `positive_facets`, `dummy_facets`, `noncenter_facet`, `centering_scope`, `rating_min`, `rating_max`, `weight`, `missing_codes`, `repeated_ratings`, `on_unmatched_anchor`, `expected_design`, `rater_panels`, `rater_facet`.}
 #'   \item{4. G-Study and D-Study}{`g_method`, `nesting`, `g_facets`, `g_scores`, `g_weights`, `g_facet_roles`, `g_fixed_weights`, `g_data`, `d_study_grid`, `target_g`, `target_phi`.}
 #'   \item{5. Diagnostics, DFF, and cut-score decisions}{`mnsq_range`, `zstd_limit`, `fit_method`, `bias_df_method`, `dff_group`, `dff_method`, `dff_min_obs`, `dff_focal`, `dff_reference`, `dff_p_adjust`, `dff_repeated`, `cut_scores`, `min_obs_for_decision`, `compare_methods`, `bootstrap`.}
@@ -1376,8 +1376,9 @@ step_mfrm_diagnose <- function(wf,
 #' connectivity summary uses the category support of the fitted calibration.
 #' For pre-fitted calibrations (including anchored or custom fits from
 #' [fit_mfrm()]), attach the fit via `mfrm_workflow(..., fit = fit)` (skipping
-#' [step_mfrm_measure()]). Random-testlet models are fitted separately with
-#' [fit_mfrm_testlet()].
+#' [step_mfrm_measure()]). Pass `testlet` to run a companion
+#' [fit_mfrm_testlet()] halo/block audit alongside the workflow, or call
+#' [fit_mfrm_testlet()] directly for standalone hierarchical models.
 #' `tidymfrm()` is an alias for `mfrm_analysis()`.
 #' }
 #' @return A completed `tidymfrm` object supporting `summary()`, `plot()`,
@@ -1386,28 +1387,19 @@ step_mfrm_diagnose <- function(wf,
 #' @examples
 #' ratings <- load_mfrmr_data("example_core")
 #'
-#' # 1. FACETS-aligned baseline (RSM + JML)
+#' # 1. Default MML workflow with cohort distribution, cutoffs, and Wright map
 #' wf <- mfrm_analysis(
 #'   ratings,
 #'   person = "Person",
 #'   facets = c("Rater", "Criterion"),
 #'   score = "Score",
 #'   model = "RSM",
-#'   method = "JML",
 #'   cut_scores = c(2.5, 3.0)
 #' )
 #' glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status")]
 #' tidy(wf, "raters")[c("term", "estimate", "std.error", "fair_m", "infit_mnsq", "flag")]
 #' predict(wf, newdata = data.frame(theta = 0, Rater = "R01", Criterion = "Content"))
-#'
-#' # 2. Default MML workflow with cohort distribution and Wright map
-#' wf_mml <- mfrm_analysis(
-#'   ratings,
-#'   person = "Person",
-#'   facets = c("Rater", "Criterion"),
-#'   score = "Score"
-#' )
-#' plot(wf_mml, type = "wright")
+#' plot(wf, type = "wright")
 #' @export
 mfrm_analysis <- function(data,
                      person,
@@ -1670,7 +1662,8 @@ update.tidymfrm <- function(object, ..., control = list(), evaluate = TRUE) {
   res <- stats::update(fit, ..., control = control, evaluate = evaluate)
   if (!isTRUE(evaluate)) return(res)
   object$fit <- res
-  object[c("diagnostics", "bootstrap", "bootstrap_reason", "method_comparison")] <- list(NULL)
+  object[c("diagnostics", "drift", "drift_reason", "testlet", "testlet_reason",
+           "testlet_comparison", "bootstrap", "bootstrap_reason", "method_comparison")] <- list(NULL)
   .tidymfrm_refresh(object)
 }
 
@@ -1678,7 +1671,7 @@ update.tidymfrm <- function(object, ..., control = list(), evaluate = TRUE) {
 as.data.frame.tidymfrm <- function(x, row.names = NULL, optional = FALSE,
                                    component = c("raters", "facets", "persons", "steps", "slopes",
                                                  "population", "explanatory", "interactions",
-                                                 "g_study", "d_study", "dff", "drift"), ...) {
+                                                 "g_study", "d_study", "dff", "drift", "testlet"), ...) {
   component <- match.arg(component)
   out <- as.data.frame(tidy.tidymfrm(x, component = component, ...))
   if (!is.null(row.names)) {

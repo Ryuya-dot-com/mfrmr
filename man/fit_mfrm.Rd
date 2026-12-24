@@ -538,11 +538,11 @@ by_rater <- fit_mfrm(
 by_rater$steps[, c("ScaleLevel", "FromCategory", "ToCategory", "Estimate")]
 convert_mfrm_metric(by_rater, 1.7, preserve = "ability")$slopes
 
-# 4. Anchored benchmark scripts (ordinary JML)
+# 4. Anchored benchmark scripts (ordinary MML or JML)
 benchmarks <- data.frame(Facet = "Person", Level = c("P001", "P002"),
                          Anchor = c(-1, 1))
 panel <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
-                  method = "JML", anchors = benchmarks)
+                  method = "MML", anchors = benchmarks)
 panel$person[panel$person$ScoreMethod == "fixed_anchor",
              c("Person", "Estimate", "ModelSE")]
 

@@ -81,7 +81,7 @@ The logistic metric in `fit_mfrm()` matches equation (9) of Uto and Ueno (2020) 
 | Specification | Predictor extension | Estimation route and structural requirement |
 | --- | --- | --- |
 | Joint facet interaction (`formula = ~ Rater + Criterion + Rater:Group`) | Adds zero-margin cell offsets $\eta_{ig}$ ($\sum_i \eta_{ig} = \sum_g \eta_{ig} = 0$) | Estimated inside `fit_mfrm()`; cells with `ObsCount == 0` leave full `CML` interactions unidentified |
-| Hierarchical random testlets (`fit_mfrm_testlet()`) | 1-stage $\theta_n + u_{nb}$ or 2-stage $\theta_n + u_{nb_1} + v_{nb_1 b_2}$ nested normal block effects | Dimension-reduced `MML` (Wang & Wilson, 2005; Cai, 2010; Cai, Yang, & Hansen, 2011) for `RSM`/`PCM`; requires multiple observed blocks per examinee to separate person variance from block variance |
+| Hierarchical random testlets (`fit_mfrm_testlet()`) | 1-stage $\theta_n + u_{nb}$ or 2-stage $\theta_n + u_{nb_1} + v_{nb_1 b_2}$ nested normal block effects | Dimension-reduced `MML` (Wang & Wilson, 2005; Cai, 2010; Cai, Yang, & Hansen, 2011) for `RSM`/`PCM`/`GPCM` (with `anchors`, `group_anchors`, `positive_facets`, `facet_interactions`, and optional profile-likelihood variance CIs); requires multiple observed blocks per examinee to separate person variance from block variance |
 | Dynamic rater drift (`fit_mfrm_drift()`) | Wave-indexed severity $\beta_{i,t} = \beta_{i,t-1} + \varepsilon_{i,t}$, $\varepsilon_{i,t} \sim N(0, \sigma_{\text{drift}, i}^2)$ | Quadrature + Louis information + Laplace empirical Bayes (Uto, 2023; Kass & Steffey, 1989), reporting both `ConditionalSE` and hyperparameter-propagated `TotalSE` |
 
 ### Nested comparison, PCM threshold crossover, and normal-metric conversion

@@ -230,7 +230,10 @@ unavailable limits. A positive estimate with a Wald lower limit truncated
 to zero can still have an interval. Use the full table or summary to check
 whether other components remain available. Wald limits use a local
 normal approximation. Near zero, truncation does not restore nominal
-coverage. The nominal parameter count in \code{logLik}, AIC and BIC
+coverage. Use \code{confint(fit, "variance", interval = "profile")} for exact
+profile-likelihood confidence intervals, including valid one-sided \eqn{[0, U]}
+bounds at zero-variance boundaries (\code{Status = "Profile boundary"}).
+The nominal parameter count in \code{logLik}, AIC and BIC
 includes a freely estimated variance even when its estimate is zero.
 A variance fixed by design contributes no parameter. The covariance
 matrix uses interior coordinates only. Interpret information criteria
@@ -247,7 +250,11 @@ and SD. It integrates over new normal block effects and transforms
 normal limits on ability. Calibration uncertainty is excluded. Predictions are withheld when inference is unavailable.
 For fitted examinees, \code{predict(fit, type = "person", level = .8)}
 uses 80\% limits for both ability and any retained fair scores. The saved
-person table retains its original default limits.
+person table retains its original default limits. Use
+\code{predict(fit, type = "decision", cut_scores = ...)} to classify fitted or
+new examinees against logit cut scores with Gaussian posterior exceedance
+probabilities (\code{PassProb} or \code{ProbAbove_*}) and transparent
+denominator counts in \code{attr(out, "summary")}.
 
 With \code{newdata}, predictions check the marginal log likelihood, EAP and
 posterior SD for each examinee across integration rules. The ability check
@@ -326,12 +333,21 @@ fit_t <- fit_mfrm_testlet(
 )
 summary(fit_t)
 summary(fit_t, level = 0.90, se_type = "sandwich")$variance_intervals
-if (fit_t$readiness$ready) head(predict(fit_t, type = "fair_score"))
+if (fit_t$readiness$ready) {
+  head(predict(fit_t, type = "fair_score"))
+  head(predict(fit_t, type = "decision", cut_scores = 0))
+}
 mfrm_contrasts(fit_t, list(R04_vs_R02 = c(R04 = 1, R02 = -1)), facet = "Rater")$estimates
 
 # 3. Compare two scoring scenarios on the same 12 people.
 # In the second column, raise R04's ratings by one point up to the rubric limit.
 pilot <- ratings[ratings$Person \%in\% head(unique(ratings$Person), 12L), ]
+fit_pilot <- fit_mfrm_testlet(
+  pilot, testlet = "Rater", facets = c("Rater", "Criterion"),
+  rating_min = 1, rating_max = 4, quad_points = 15L, inner_quad_points = 9L,
+  include_fair = FALSE
+)
+confint(fit_pilot, "variance", interval = "profile")
 rescored <- with(pilot, pmin(4L, Score + (Rater == "R04")))
 scenarios <- mfrm_testlet_batch_fit(
   pilot, score_matrix = cbind(pilot$Score, rescored),

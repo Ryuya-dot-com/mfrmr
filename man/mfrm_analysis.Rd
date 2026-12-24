@@ -404,7 +404,7 @@ Add \code{testlet = "Rater"} to audit within-person rater halo alongside the wor
 For quick scanning, the arguments fall into six groups:
 \describe{
   \item{1. Core 5 inputs}{\code{data}, \code{person}, \code{facets} (or \code{formula}), \code{score}, \code{model}, \code{method}.}
-  \item{2. Measurement model and discrimination}{\code{step_facet}, \code{step_formula}, \code{slope_facet}, \code{slope_reference}, \code{slope_type}, \code{slope_prior_sd}, \code{facet_interactions}, \code{facet_formulas}, \code{facet_data}, \code{step_constraints}, \code{category_support}, \code{population_formula}, \code{person_data}, \code{population_sd}, \code{gpcm_mml_identification}, \code{person_score}, \code{occasion}.}
+  \item{2. Measurement model and discrimination}{\code{step_facet}, \code{step_formula}, \code{slope_facet}, \code{slope_reference}, \code{slope_type}, \code{slope_prior_sd}, \code{facet_interactions}, \code{facet_formulas}, \code{facet_data}, \code{step_constraints}, \code{category_support}, \code{population_formula}, \code{person_data}, \code{population_sd}, \code{gpcm_mml_identification}, \code{person_score}, \code{occasion}, \code{testlet}.}
   \item{3. Anchors, scale orientation, and missingness}{\code{anchors}, \code{group_anchors}, \code{positive_facets}, \code{dummy_facets}, \code{noncenter_facet}, \code{centering_scope}, \code{rating_min}, \code{rating_max}, \code{weight}, \code{missing_codes}, \code{repeated_ratings}, \code{on_unmatched_anchor}, \code{expected_design}, \code{rater_panels}, \code{rater_facet}.}
   \item{4. G-Study and D-Study}{\code{g_method}, \code{nesting}, \code{g_facets}, \code{g_scores}, \code{g_weights}, \code{g_facet_roles}, \code{g_fixed_weights}, \code{g_data}, \code{d_study_grid}, \code{target_g}, \code{target_phi}.}
   \item{5. Diagnostics, DFF, and cut-score decisions}{\code{mnsq_range}, \code{zstd_limit}, \code{fit_method}, \code{bias_df_method}, \code{dff_group}, \code{dff_method}, \code{dff_min_obs}, \code{dff_focal}, \code{dff_reference}, \code{dff_p_adjust}, \code{dff_repeated}, \code{cut_scores}, \code{min_obs_for_decision}, \code{compare_methods}, \code{bootstrap}.}
@@ -424,8 +424,9 @@ article (\code{articles/get-started.html}) or
 }
 \subsection{Which function should I use?}{
 Start with \code{mfrm_analysis()} for most studies: it runs connectivity
-checks, calibration, G/D-studies, and rater diagnostics in one call, and now
-forwards the full set of \code{\link{fit_mfrm}} modeling options. Use
+checks, calibration, G/D-studies, and rater diagnostics in one call, forwards
+the full set of \code{\link{fit_mfrm}} modeling options, and accepts
+\code{occasion} and \code{testlet} for companion drift and halo audits. Use
 \code{\link{mfrm_workflow}} with \code{step_mfrm_*()} when reusing one
 calibrated fit across multiple diagnostic rules, \code{\link{fit_mfrm}} for
 lightweight direct calibration, \code{\link{fit_mfrm_testlet}} for dependent
@@ -453,8 +454,10 @@ planning when the full design contains more than four non-person facets. The
 connectivity summary uses the category support of the fitted calibration.
 For pre-fitted calibrations (including anchored or custom fits from
 \code{\link{fit_mfrm}}), attach the fit via \code{mfrm_workflow(..., fit = fit)}
-(skipping \code{\link{step_mfrm_measure}}). Random-testlet models are fitted
-separately with \code{\link{fit_mfrm_testlet}}.
+(skipping \code{\link{step_mfrm_measure}}). Pass \code{testlet} to run a
+companion \code{\link{fit_mfrm_testlet}} halo/block audit alongside the
+workflow, or call \code{\link{fit_mfrm_testlet}} directly for standalone
+hierarchical models.
 \code{tidymfrm()} is an alias for \code{mfrm_analysis()}.
 }
 }

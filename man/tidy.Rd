@@ -58,7 +58,8 @@ tidy(x, ...)
 
 \item{component}{Component to extract: \code{"raters"}, \code{"facets"}, \code{"persons"},
 \code{"steps"}, \code{"slopes"}, \code{"population"}, \code{"explanatory"}, \code{"interactions"},
-\code{"g_study"}, \code{"d_study"}, \code{"dff"}, or \code{"drift"}.}
+\code{"g_study"}, \code{"d_study"}, \code{"dff"}, \code{"drift"}, \code{"testlet"},
+\code{"variance"} (\code{mfrm_testlet}), or \code{"severity"} / \code{"rater_drift"} (\code{mfrm_drift}).}
 
 \item{conf.level}{Confidence level for Wald intervals (default \code{0.95}).}
 

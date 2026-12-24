@@ -36,7 +36,7 @@ Standard S3 methods (\code{anova}, \code{predict}, \code{coef}, \code{vcov}, \co
 \method{as.data.frame}{tidymfrm}(x, row.names = NULL, optional = FALSE,
   component = c("raters", "facets", "persons", "steps", "slopes",
     "population", "explanatory", "interactions", "g_study", "d_study",
-    "dff", "drift"), ...)
+    "dff", "drift", "testlet"), ...)
 \method{mfrm_d_study}{tidymfrm}(x, design_grid = NULL, ..., plan = NULL)
 }
 \arguments{
@@ -46,7 +46,7 @@ Standard S3 methods (\code{anova}, \code{predict}, \code{coef}, \code{vcov}, \co
   \item{k}{Penalty per free parameter for \code{AIC()}.}
   \item{type}{Output type forwarded to \code{fitted.mfrm_fit()} or \code{residuals.mfrm_fit()}.}
   \item{nsim,seed}{Number of simulated rating replicates and optional random seed forwarded to \code{\link{simulate.mfrm_fit}}.}
-  \item{control,evaluate}{Control overrides and evaluation flag forwarded to \code{update.mfrm_fit()}. Refitting clears stale workflow diagnostics.}
+  \item{control,evaluate}{Control overrides and evaluation flag forwarded to \code{update.mfrm_fit()}. Refitting clears stale workflow diagnostics, drift, and companion testlet results.}
   \item{row.names,optional}{Standard \code{as.data.frame()} arguments.}
   \item{component}{Workflow table component forwarded to \code{\link{tidy}}.}
   \item{design_grid,plan}{Candidate D-Study grid or arbitrary allocation plan forwarded to \code{\link{mfrm_d_study}}.}
