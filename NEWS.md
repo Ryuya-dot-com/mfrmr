@@ -58,6 +58,31 @@ Unreleased.
     for slopes), `as.data.frame()`, `tidy()`, `predict()`, `fitted()`,
     `residuals()`, `anova()`, `compare_mfrm()`, and `plot()` consistently for
     GPCM slopes, group anchors, and interactions.
+- **Profile-likelihood testlet variance CIs, workflow testlet integration, and
+  usability/honesty hardening.**
+  - Split `R/api-testlet-mml.R` into three focused modules
+    (`R/testlet-prepare.R`, `R/testlet-solver.R`, and `R/api-testlet-mml.R`)
+    for easier auditing and maintenance.
+  - `confint(fit_testlet, parm = "variance", interval = "profile")` computes
+    exact profile-likelihood confidence intervals for population mean and
+    variance components, including valid one-sided `[0, U]` intervals at
+    zero-variance boundaries (`Status = "Profile boundary"`).
+  - `fit_mfrm_testlet()` and `mfrm_testlet_batch_fit()` now support
+    `positive_facets`, and `predict(..., type = "decision", cut_scores = ...)`
+    classifies examinees against logit cut scores with Gaussian posterior
+    exceedance probabilities and transparent denominator counts.
+  - `mfrm_workflow()`, `step_mfrm_measure()`, and `mfrm_analysis()` add an
+    optional `testlet` argument to run a companion `fit_mfrm_testlet()` audit
+    and pass/fail decision-flip comparison via `compare_mfrm()` (exposed in
+    `summary(wf)$testlet`, `summary(wf)$testlet_comparison`, and
+    `tidy(wf, "testlet")`).
+  - `fit_mfrm_drift()` no longer substitutes a floored surrogate precision when
+    hyperparameter curvature is non-positive (`!HyperCurvaturePositive`); total
+    SEs, drift flags, and drift-SD intervals are cleanly withheld (`NA`) while
+    conditional SEs remain inspectable.
+  - Added plain-English next-step hints to `print.mfrm_testlet()` and
+    `print.mfrm_drift()` review messages, and added concise "Minimal starting
+    recipe" sections to `?mfrm_analysis` and `?fit_mfrm_testlet`.
 
 ## Do I need to rerun an earlier analysis? (CRAN 0.3.2 -> 0.4.9)
 

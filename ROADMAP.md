@@ -10,8 +10,12 @@ This version is unreleased.
   `anchors` for time-invariant facets and Wave-1 rater baselines (with workflow
   forwarding from `step_mfrm_measure()` and `mfrm_analysis()`).
   `fit_mfrm_testlet()` and `mfrm_testlet_batch_fit()` add `model = "GPCM"`
-  (with `"full_predictor"` and `"ability_only"` slopes), `group_anchors`, and
-  zero-margin `facet_interactions` (`"strict"` / `"observed_cells"`).
+  (with `"full_predictor"` and `"ability_only"` slopes), `group_anchors`,
+  `positive_facets`, zero-margin `facet_interactions` (`"strict"` /
+  `"observed_cells"`), exact profile-likelihood variance CIs
+  (`interval = "profile"`), and `predict(..., type = "decision")`.
+  `mfrm_workflow()`, `step_mfrm_measure()`, and `mfrm_analysis()` accept
+  `testlet` for companion halo auditing and decision-flip comparisons.
 - **Default MML workflow and complete option forwarding.** `mfrm_analysis()`
   and `step_mfrm_measure()` now accept the full set of `fit_mfrm()` modeling
   options (`anchors`, `group_anchors`, `weight`, `formula`,

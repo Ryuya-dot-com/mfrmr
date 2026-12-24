@@ -47,7 +47,8 @@ step_mfrm_measure(
   centering_scope = c("auto", "facet", "remainder"),
   facet_shrinkage = c("none", "empirical_bayes", "laplace"),
   spec = NULL,
-  control = list()
+  control = list(),
+  testlet = NULL
 )
 }
 \arguments{
@@ -69,6 +70,8 @@ For a GMFRM with common steps on a common rubric, use \code{"Common"}.}
 \item{slope_prior_sd}{Optional log-normal prior SD regularizing GPCM log-slopes.}
 
 \item{occasion}{Optional rating occasion/wave column name to run dynamic Markov rater drift modeling.}
+
+\item{testlet}{Optional character vector of length 1 or 2 naming nested random-testlet block column(s) within person for a companion \code{\link{fit_mfrm_testlet}} audit.}
 
 \item{drift_quad_points}{Integer quadrature order between \code{21L} and \code{201L} passed to \code{\link{fit_mfrm_drift}} when \code{occasion} is supplied (default \code{81L}).}
 

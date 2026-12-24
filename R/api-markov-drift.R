@@ -919,30 +919,50 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         H_s_exact <- H_s_lik + diag(1/(delta_sigma^2), R)
         eig_hs <- eigen(H_s_exact, symmetric = TRUE)
         hyper_positive <- all(is.finite(eig_hs$values)) && min(eig_hs$values) > 0
-        vals_pos <- pmax(eig_hs$values, 0.25/(delta_sigma^2))
-        V_s <- eig_hs$vectors %*% (t(eig_hs$vectors)/vals_pos)
-        log_det_Vs <- -sum(log(vals_pos))
-        df_hyper <- sum(pmax(0, 1 - diag(V_s)/(delta_sigma^2)))
-        hyper_quad <- -0.5 * sum((s_vec - mu_sigma)^2)/(delta_sigma^2)
-        occam_hyper <- 0.5 * log_det_Vs - R * log(delta_sigma)
+        if (hyper_positive) {
+            V_s <- eig_hs$vectors %*% (t(eig_hs$vectors)/eig_hs$values)
+            log_det_Vs <- -sum(log(eig_hs$values))
+            df_hyper <- sum(pmax(0, 1 - diag(V_s)/(delta_sigma^2)))
+            hyper_quad <- -0.5 * sum((s_vec - mu_sigma)^2)/(delta_sigma^2)
+            occam_hyper <- 0.5 * log_det_Vs - R * log(delta_sigma)
+        } else {
+            V_s <- matrix(NA_real_, R, R)
+            log_det_Vs <- NA_real_
+            df_hyper <- NA_real_
+            hyper_quad <- -0.5 * sum((s_vec - mu_sigma)^2)/(delta_sigma^2)
+            occam_hyper <- NA_real_
+        }
     }
     else {
         h_1_raw <- sum(H_s_lik) + 1/(delta_sigma^2)
         hyper_positive <- is.finite(h_1_raw) && h_1_raw > 0
-        h_1 <- max(h_1_raw, 0.25/(delta_sigma^2))
-        V_s <- matrix(1/h_1, R, R)
-        log_det_Vs <- -log(h_1)
-        df_hyper <- max(0, 1 - (1/h_1)/(delta_sigma^2))
-        hyper_quad <- -0.5 * ((s_vec[1L] - mu_sigma)^2)/(delta_sigma^2)
-        occam_hyper <- 0.5 * log_det_Vs - log(delta_sigma)
+        if (hyper_positive) {
+            V_s <- matrix(1/h_1_raw, R, R)
+            log_det_Vs <- -log(h_1_raw)
+            df_hyper <- max(0, 1 - (1/h_1_raw)/(delta_sigma^2))
+            hyper_quad <- -0.5 * ((s_vec[1L] - mu_sigma)^2)/(delta_sigma^2)
+            occam_hyper <- 0.5 * log_det_Vs - log(delta_sigma)
+        } else {
+            V_s <- matrix(NA_real_, R, R)
+            log_det_Vs <- NA_real_
+            df_hyper <- NA_real_
+            hyper_quad <- -0.5 * ((s_vec[1L] - mu_sigma)^2)/(delta_sigma^2)
+            occam_hyper <- NA_real_
+        }
     }
-    V_total <- inner$V_xi + J_xi_s %*% V_s %*% t(J_xi_s)
-    V_total <- 0.5 * (V_total + t(V_total))
+    if (hyper_positive) {
+        V_total <- inner$V_xi + J_xi_s %*% V_s %*% t(J_xi_s)
+        V_total <- 0.5 * (V_total + t(V_total))
+        sigma_eap <- exp(s_vec + 0.5 * pmax(diag(V_s), 0))
+    } else {
+        V_total <- matrix(NA_real_, nrow(inner$V_xi), ncol(inner$V_xi))
+        sigma_eap <- rep(NA_real_, R)
+    }
     laplace_obj <- inner$obj - 0.5 * inner$log_det_H + 0.5 * n_facet_free * log(2 * pi) + hyper_quad +
         occam_hyper
     list(inner = inner, outer_converged = outer_converged, outer_iterations = outer_iterations, hyper_positive = hyper_positive,
-        log_sigma_hat = s_vec, sigma_map = exp(s_vec), sigma_eap = exp(s_vec + 0.5 * pmax(diag(V_s),
-            0)), V_s = V_s, V_total = V_total, df_hyper = df_hyper, laplace_obj = laplace_obj)
+        log_sigma_hat = s_vec, sigma_map = exp(s_vec), sigma_eap = sigma_eap,
+        V_s = V_s, V_total = V_total, df_hyper = df_hyper, laplace_obj = laplace_obj)
 }
 
 .drift_build_tables <- function(dat, layout, quad, inner, est, model, drift_mode, step_mode, logistic_scale,
@@ -1022,7 +1042,9 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
             se_beta_cond[r, ] <- if (is_r_anc) NA_real_ else sqrt(max(Vr_cnd[1L, 1L], 0))
             se_beta_tot[r, ] <- if (is_r_anc) NA_real_ else sqrt(max(Vr_tot[1L, 1L], 0))
         }
-        ready_flags <- isTRUE(numerical_ready) && isTRUE(info_ready)
+        ready_flags <- isTRUE(numerical_ready) && isTRUE(info_ready) &&
+            (!is.null(est$hyper_positive) && isTRUE(est$hyper_positive) ||
+             !drift_mode %in% c("markov_hetero", "markov_homo")) && all(is.finite(chg_se))
         z_chg <- if (!ready_flags) {
             rep(NA_real_, Tn)
         } else {
@@ -1292,14 +1314,42 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     }
     h_1_raw <- sum(H_s_lik) + 1 / (delta_sigma^2)
     hyper_positive <- is.finite(h_1_raw) && h_1_raw > 0
-    h_1 <- max(h_1_raw, 0.25 / (delta_sigma^2))
     old_v_hyper <- if (is.matrix(x$vcov_hyper) && length(x$vcov_hyper) >= 1L) x$vcov_hyper[1L, 1L] else NA_real_
+    x$checks$HyperCurvaturePositive <- hyper_positive
+    if (!hyper_positive) {
+        V_s <- matrix(NA_real_, R, R, dimnames = list(r_lv, r_lv))
+        V_total <- matrix(NA_real_, nrow(V_xi), ncol(V_xi), dimnames = dimnames(V_xi))
+        x$vcov_hyper <- V_s
+        x$vcov_total <- V_total
+        x$hyper_se_unavailable <- TRUE
+        x$hyper_se_version <- 2L
+        if (is.list(x$matrices)) {
+            x$matrices$se_beta_total[] <- NA_real_
+            if (is.matrix(x$matrices$se_d_total)) x$matrices$se_d_total[] <- NA_real_
+        }
+        rd$LogSigmaSE[] <- NA_real_
+        rd$DriftSD_EAP[] <- NA_real_
+        rd$NetDriftSE[] <- NA_real_
+        rd$MaxAbsZ[] <- NA_real_
+        rd$Flagged[] <- NA
+        if (is.data.frame(st)) {
+            st$TotalSE[] <- NA_real_
+            st$ChangeSE[] <- NA_real_
+            st$AbsZ[] <- NA_real_
+            st$FlaggedDrift[] <- NA
+        }
+        if (is.data.frame(x$facet_table) && nrow(x$facet_table) > 0L) x$facet_table$TotalSE[] <- NA_real_
+        if (is.data.frame(x$step_table) && nrow(x$step_table) > 0L) x$step_table$TotalSE[] <- NA_real_
+        x$severity_table <- st
+        x$rater_drift_table <- rd
+        return(x)
+    }
+    h_1 <- h_1_raw
     V_s <- matrix(1 / h_1, R, R, dimnames = list(r_lv, r_lv))
     V_total <- V_xi + J_xi_s %*% V_s %*% t(J_xi_s)
     V_total <- 0.5 * (V_total + t(V_total))
     dimnames(V_total) <- dimnames(V_xi)
 
-    x$checks$HyperCurvaturePositive <- hyper_positive
     x$vcov_hyper <- V_s
     x$vcov_total <- V_total
     if (is.data.frame(x$model_summary) && is.finite(old_v_hyper) && old_v_hyper > 0) {
@@ -1483,6 +1533,14 @@ print.mfrm_drift <- function(x, digits = 3, ...) {
         digits, ms$MML_LogLik, digits, ms$LaplaceLogPost, ms$EffectiveDF, digits, ms$EAPReliability))
     cat(sprintf("  Checks: NumericalReady = %s | QuadratureStable = %s | BridgePersons = %d | Flagged raters = %s\n",
         x$checks$NumericalReady, x$checks$QuadratureStable, x$checks$BridgePersons, flag_txt))
+    if (!isTRUE(x$checks$QuadratureStable)) {
+        cat("  Review: Refit with larger `quad_points` (up to 201).\n")
+    } else if (!isTRUE(x$checks$NumericalReady) || !isTRUE(x$checks$InformationPositive)) {
+        cat("  Review: Inspect `summary(x)` for separation or sparse rater-wave cells.\n")
+    } else if (x$settings$drift_mode %in% c("markov_hetero", "markov_homo") &&
+               !isTRUE(x$checks$HyperCurvaturePositive)) {
+        cat("  Review: Hyperparameter curvature is non-positive; total SEs are withheld. Use `se_type = 'conditional'` or simplify to `drift_mode = 'markov_homo'`/`'static'`.\n")
+    }
     invisible(x)
 }
 

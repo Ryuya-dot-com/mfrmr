@@ -88,6 +88,7 @@
 #' @param rater_facet Column identifying the scorer. With multiple facets,
 #'   specify it if no name or several names suggest a rater.
 #' @param occasion Optional character string naming the rating occasion/wave column for Markov rater drift modeling.
+#' @param testlet Optional character vector of length 1 or 2 naming nested random-testlet block column(s) within person (e.g., `"Rater"` or `c("Task", "Rater")`) to run a companion [fit_mfrm_testlet()] audit.
 #' @param rating_min,rating_max Optional integer rubric bounds.
 #' @param fit Optional current `mfrm_fit` calibration, or its linked result from
 #'   [anchor_to_baseline()]. Supply the same rating columns and retained rows.
@@ -111,7 +112,8 @@ mfrm_workflow <- function(data,
                           rating_max = NULL,
                           fit = NULL,
                           expected_design = NULL,
-                          rater_panels = NULL) {
+                          rater_panels = NULL,
+                          testlet = NULL) {
   if (!is.data.frame(data) || nrow(data) == 0L) {
     stop("`data` must be a non-empty data.frame.", call. = FALSE)
   }
@@ -179,6 +181,7 @@ mfrm_workflow <- function(data,
         score = score,
         rater_facet = rater_facet,
         occasion = occasion,
+        testlet = testlet,
         rating_min = rating_min,
         rating_max = rating_max,
         rater_panels = rater_panels,
@@ -192,6 +195,9 @@ mfrm_workflow <- function(data,
       anchor_drift = anchor_drift,
       drift = NULL,
       drift_reason = NULL,
+      testlet = NULL,
+      testlet_reason = NULL,
+      testlet_comparison = NULL,
       method_comparison = NULL,
       bootstrap = NULL,
       gtheory = NULL,
@@ -229,6 +235,7 @@ mfrm_workflow <- function(data,
 #' @param slope_type GPCM parameterization: `"full_predictor"` or `"ability_only"`.
 #' @param slope_prior_sd Optional log-normal prior SD regularizing GPCM log-slopes.
 #' @param occasion Optional rating occasion/wave column name to run dynamic Markov rater drift modeling.
+#' @param testlet Optional character vector of length 1 or 2 naming nested random-testlet block column(s) within person for a companion [fit_mfrm_testlet()] audit.
 #' @param drift_quad_points Integer quadrature order between `21L` and `201L`
 #'   passed to [fit_mfrm_drift()] when `occasion` is supplied (default `81L`).
 #' @param person_score `"auto"`, `"EAP"`, or `"WLE"`.
@@ -315,7 +322,8 @@ step_mfrm_measure <- function(wf,
                               centering_scope = c("auto", "facet", "remainder"),
                               facet_shrinkage = c("none", "empirical_bayes", "laplace"),
                               spec = NULL,
-                              control = list()) {
+                              control = list(),
+                              testlet = NULL) {
   if (!inherits(wf, "tidymfrm")) stop("`wf` must be a `tidymfrm` object.", call. = FALSE)
   mc_step <- match.call(expand.dots = FALSE)
   supplied_step <- names(as.list(mc_step)[-1L])
@@ -485,13 +493,101 @@ step_mfrm_measure <- function(wf,
   }
   wf$fit <- fit
   wf$connectivity_calibrated <- TRUE
-  wf[c("anchor_drift", "drift", "drift_reason", "method_comparison", "diagnostics")] <- list(NULL)
+  wf[c("anchor_drift", "drift", "drift_reason", "testlet", "testlet_reason", "testlet_comparison", "method_comparison", "diagnostics")] <- list(NULL)
   wf$spec$model <- model
   wf$spec$method <- method
   wf$spec$step_facet <- step_facet
   wf$spec$slope_facet <- slope_facet
   wf$spec$occasion <- occ_col
   wf$spec$quad_points <- quad_points
+  testlet_cols <- testlet %||% sp$testlet
+  wf$spec$testlet <- testlet_cols
+
+  if (!is.null(testlet_cols)) {
+    if (!is.character(testlet_cols) || length(testlet_cols) < 1L || length(testlet_cols) > 2L ||
+        anyNA(testlet_cols) || any(!nzchar(trimws(testlet_cols))) || anyDuplicated(testlet_cols)) {
+      stop("`testlet` must name 1 or 2 distinct block column(s) in `data`.", call. = FALSE)
+    }
+    testlet_cols <- trimws(testlet_cols)
+    wf$spec$testlet <- testlet_cols
+    miss_t <- setdiff(testlet_cols, names(wf$data))
+    if (length(miss_t) > 0L) {
+      stop("`testlet` column(s) not found in `data`: ", paste(miss_t, collapse = ", "), ".", call. = FALSE)
+    }
+    if (any(testlet_cols %in% c(sp$person, sp$score))) {
+      stop("`testlet` columns must be distinct from `person` and `score`.", call. = FALSE)
+    }
+    enc_t <- fit$encoding
+    has_res_sup <- any(enc_t$step_cat_min > 0L) || any(enc_t$step_cat_max < enc_t$n_cat - 1L)
+    anc_app_t <- enc_t$anchor_application$individual
+    has_person_anc_t <- is.data.frame(anc_app_t) && nrow(anc_app_t) > 0L &&
+      any(anc_app_t$Status == "applied" & anc_app_t$Facet == "Person")
+    incompat <- c(
+      if (!is.null(step_constraints) || !is.null(step_formula) || has_res_sup) "custom step_constraints, step_formula, or restricted category_support",
+      if (length(model_spec$dummy_facets) > 0L) "dummy_facets",
+      if (!is.null(facet_formulas)) "facet_formulas",
+      if (!is.null(population_formula)) "population_formula covariates",
+      if (identical(enc_t$interaction_policy, "regularized") && length(enc_t$interaction_meta) > 0L) "interaction_policy = 'regularized'",
+      if (!identical(model_spec$facet_shrinkage %||% "none", "none")) "facet_shrinkage",
+      if (!is.null(slope_prior_sd)) "slope_prior_sd",
+      if (has_person_anc_t) "individual person anchors"
+    )
+    if (length(incompat) > 0L) {
+      wf["testlet_reason"] <- list(paste0(
+        "Companion random-testlet audit is withheld when incompatible option(s) are active: ",
+        paste(incompat, collapse = ", "), "."
+      ))
+      warning("Random testlet: ", wf[["testlet_reason"]], call. = FALSE)
+    } else {
+      t_anc <- if (is.data.frame(anc_app_t) && nrow(anc_app_t) > 0L && any(anc_app_t$Status == "applied")) {
+        sub_a <- anc_app_t[anc_app_t$Status == "applied" & anc_app_t$Facet %in% sp$facets,
+                           c("Facet", "Level", "Anchor"), drop = FALSE]
+        if (nrow(sub_a)) sub_a else NULL
+      } else NULL
+      t_int_policy <- if (identical(enc_t$interaction_policy, "observed_cells")) "observed_cells" else "strict"
+      t_pos <- enc_t$base_facets[enc_t$facet_signs[seq_along(enc_t$base_facets)] > 0]
+      t_pos <- if (length(t_pos)) t_pos else NULL
+      t_data <- .mfrm_ingest_ratings(wf$data, sp$person, unique(c(sp$facets, testlet_cols)), sp$score, weight)$data
+      t_fit <- tryCatch(
+        fit_mfrm_testlet(
+          data = t_data,
+          person = sp$person,
+          testlet = testlet_cols,
+          facets = sp$facets,
+          score = sp$score,
+          model = model,
+          step_facet = step_facet,
+          slope_facet = if (identical(model, "GPCM")) slope_facet else NULL,
+          slope_type = slope_type,
+          rating_min = fit$rating_min,
+          rating_max = fit$rating_max,
+          anchors = t_anc,
+          group_anchors = if (NROW(group_anchors) > 0L) group_anchors else NULL,
+          facet_interactions = facet_interactions,
+          interaction_policy = t_int_policy,
+          positive_facets = t_pos,
+          weight = weight,
+          quad_points = min(as.integer(quad_points), 31L),
+          missing = "omit",
+          on_unmatched_anchor = on_unmatched_anchor,
+          repeated_ratings = repeated_ratings
+        ),
+        error = identity
+      )
+      if (inherits(t_fit, "error")) {
+        wf["testlet_reason"] <- list(conditionMessage(t_fit))
+        warning("Random testlet unavailable: ", wf[["testlet_reason"]], call. = FALSE)
+      } else {
+        wf$testlet <- t_fit
+        if (identical(fit$method, "MML")) {
+          wf$testlet_comparison <- tryCatch(
+            compare_mfrm(fit, t_fit, warn_constraints = FALSE),
+            error = function(e) NULL
+          )
+        }
+      }
+    }
+  }
 
   if (!is.null(occ_col) && nzchar(occ_col)) {
     if (!occ_col %in% names(wf$data)) {
@@ -1183,6 +1279,17 @@ step_mfrm_diagnose <- function(wf,
     NULL
   }
 
+  if (!is.null(decisions_tbl) && !is.null(wf$testlet) &&
+      isTRUE(wf$testlet$readiness$ready) && identical(fit$method, "MML")) {
+    cut_logits <- sort(unique(decisions_tbl$CutLogit[is.finite(decisions_tbl$CutLogit)]))
+    if (length(cut_logits) > 0L) {
+      wf$testlet_comparison <- tryCatch(
+        compare_mfrm(fit, wf$testlet, cut_scores = cut_logits, warn_constraints = FALSE),
+        error = function(e) wf$testlet_comparison
+      )
+    }
+  }
+
   wf$diagnostics <- list(
     readiness = r_chk,
     fit_basis = .tidymfrm_diagnostic_fit_basis(fit),
@@ -1376,7 +1483,8 @@ mfrm_analysis <- function(data,
                      spec = NULL,
                      control = list(),
                      min_obs_for_decision = 2L,
-                     g_method = c("auto", "urgenova", "reml", "anova", "minque0")) {
+                     g_method = c("auto", "urgenova", "reml", "anova", "minque0"),
+                     testlet = NULL) {
   mc_ana <- match.call(expand.dots = FALSE)
   sup_ana <- names(as.list(mc_ana)[-1L])
   facets_use <- facets
@@ -1400,6 +1508,7 @@ mfrm_analysis <- function(data,
     score = score,
     rater_facet = rater_facet,
     occasion = occasion,
+    testlet = testlet,
     rating_min = rating_min,
     rating_max = rating_max,
     expected_design = expected_design,
@@ -1646,6 +1755,19 @@ print.tidymfrm <- function(x, ...) {
     cat("* Dynamic drift | withheld\n")
     cat(strwrap(x[["drift_reason"]], prefix = "  "), sep = "\n")
   }
+  if (!is.null(x$testlet)) {
+    tv <- x$testlet$testlet_variance
+    tv_txt <- paste(sprintf("%s = %.3f", names(tv), as.double(tv)), collapse = ", ")
+    t_rdy <- if (isTRUE(x$testlet$readiness$ready)) "ready" else "review_required"
+    chg_n <- x$testlet_comparison$score_summary$Changed
+    chg_txt <- if (is.numeric(chg_n) && length(chg_n) == 1L && is.finite(chg_n)) {
+      sprintf(" | decision flips = %d", as.integer(chg_n))
+    } else ""
+    cat(sprintf("* Random testlet | %s (%s%s)\n", tv_txt, t_rdy, chg_txt))
+  } else if (!is.null(x$testlet_reason)) {
+    cat("* Random testlet | withheld\n")
+    cat(strwrap(x$testlet_reason, prefix = "  "), sep = "\n")
+  }
   if (!is.null(x$gtheory)) {
     gs <- x$gtheory$g_study_summary
     if (!is.null(x$gtheory$design$facet_roles)) cat(x$gtheory$design$score_convention, "\n")
@@ -1716,6 +1838,9 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
     measurement_slopes = if (!is.null(object$fit) && !is.null(object$fit$slopes)) tibble::as_tibble(object$fit$slopes) else NULL,
     drift = if (!is.null(object[["drift"]])) tibble::as_tibble(as.data.frame(object[["drift"]], component = "severity")) else NULL,
     drift_reason = object[["drift_reason"]],
+    testlet = if (!is.null(object$testlet)) object$testlet$variance_components else NULL,
+    testlet_reason = object$testlet_reason,
+    testlet_comparison = object$testlet_comparison,
     explanatory = if (!is.null(object$fit) && !is.null(object$fit$explanatory)) tibble::as_tibble(object$fit$explanatory) else NULL,
     method_comparison = object$method_comparison,
     bootstrap = object$bootstrap,

@@ -15,7 +15,7 @@ tidy(x, ...)
   x,
   component = c("raters", "facets", "persons", "steps", "slopes",
     "population", "explanatory", "interactions", "g_study", "d_study",
-    "dff", "drift"),
+    "dff", "drift", "testlet"),
   conf.level = 0.95,
   use_real_se = FALSE,
   ...,

@@ -8,7 +8,12 @@
                                !identical(e$slope_type, b$slope_type))) ||
         !setequal(e$base_facets, b$prep$facets) ||
         length(e$interaction_meta) || length(b$prep$interaction_meta) ||
-        any(e$facet_dummy != 0 | e$facet_signs != -1) ||
+        any(e$facet_dummy != 0) ||
+        any(vapply(seq_along(e$base_facets), function(i) {
+            f <- e$base_facets[i]
+            expected_s <- if (!is.null(b$prep$facet_signs)) as.integer(b$prep$facet_signs[[f]]) else -1L
+            as.integer(e$facet_signs[i]) != expected_s
+        }, logical(1))) ||
         any(e$has_custom_facet_map != 0 & !(e$base_facets %in% names(e$group_anchor_meta))) ||
         isTRUE(e$has_custom_step_map) || .mfrm_is_penalized(a))
         stop("Use the same unpenalized RSM, PCM, or GPCM, base facets, directions, slope structure, and step structure without interactions. Use anova() for fit comparisons alone.",

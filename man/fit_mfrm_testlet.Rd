@@ -34,7 +34,8 @@ fit_mfrm_testlet(
   repeated_ratings = c("review", "independent"), include_fair = TRUE,
   slope_facet = NULL, slope_type = c("full_predictor", "ability_only"),
   group_anchors = NULL, facet_interactions = NULL,
-  interaction_policy = c("strict", "observed_cells"))
+  interaction_policy = c("strict", "observed_cells"),
+  positive_facets = NULL)
 
 mfrm_testlet_batch_fit(
   data, score_matrix, person = "Person", testlet = NULL,
@@ -51,7 +52,8 @@ mfrm_testlet_batch_fit(
   on_error = c("stop", "record"),
   slope_facet = NULL, slope_type = c("full_predictor", "ability_only"),
   group_anchors = NULL, facet_interactions = NULL,
-  interaction_policy = c("strict", "observed_cells"))
+  interaction_policy = c("strict", "observed_cells"),
+  positive_facets = NULL)
 
 \method{summary}{mfrm_testlet}(object, level = 0.95, se_type = c("model", "sandwich"), ...,
   facet_contrasts = NULL, contrast_facet = "Rater", response_id = NULL,
@@ -61,8 +63,9 @@ mfrm_testlet_batch_fit(
 
 \method{predict}{mfrm_testlet}(
   object, newdata = NULL,
-  type = c("fair_score", "person", "log_predictive"),
-  reference_plan = NULL, level = 0.95, ..., ci_level = NULL)
+  type = c("fair_score", "person", "log_predictive", "decision"),
+  reference_plan = NULL, level = 0.95, ..., ci_level = NULL,
+  cut_scores = NULL)
 
 \method{fitted}{mfrm_testlet}(object, type = c("response", "probs"), ...)
 
@@ -71,7 +74,8 @@ mfrm_testlet_batch_fit(
 
 \method{confint}{mfrm_testlet}(
   object, parm = c("facets", "variance", "steps", "slopes", "interactions"),
-  level = 0.95, se_type = c("model", "sandwich"), ...)
+  level = 0.95, se_type = c("model", "sandwich"), ...,
+  interval = c("wald", "profile"))
 
 \method{vcov}{mfrm_testlet}(
   object, facet = NULL, se_type = c("model", "sandwich"), ...)
@@ -103,6 +107,7 @@ mfrm_testlet_batch_fit(
   \item{slope_type}{\code{"full_predictor"} (default; scales the entire linear predictor and step thresholds) or \code{"ability_only"} (scales latent examinee and testlet abilities only).}
   \item{rating_min, rating_max}{Optional integer lower and upper rubric bounds.}
   \item{anchors}{Optional \code{data.frame} with columns \code{Facet}, \code{Level}, and \code{Anchor} fixing selected facet locations.}
+  \item{positive_facets}{Optional character vector of fixed facets oriented positively (higher estimate means easier or more lenient).}
   \item{group_anchors}{Optional \code{data.frame} with columns \code{Facet}, \code{Level} (or \code{Element}), \code{Group}, and \code{GroupValue} (or \code{Value}/\code{Anchor}) imposing group-mean anchor constraints on fixed facets.}
   \item{facet_interactions}{Optional length-2 character vector or list of length-2 character vectors naming fixed facet pairs for zero-margin interaction terms.}
   \item{interaction_policy}{\code{"strict"} (default; requires every interaction cell to be observed) or \code{"observed_cells"} (builds an orthogonal residual interaction basis on observed cells only).}
@@ -151,7 +156,9 @@ mfrm_testlet_batch_fit(
   with their IDs. Shared design and control errors can still stop the call.}
   \item{object, x}{A fitted \code{"mfrm_testlet"} object.}
   \item{newdata}{Optional \code{data.frame} of new or held-out ratings scored against frozen fixed calibration parameters.}
-  \item{type}{For \code{predict()}: \code{"fair_score"} returns testlet-marginalized expected rubric scores and conditional posterior intervals on a common reference plan (for fitted examinees or \code{newdata}), \code{"person"} returns examinee EAP scores and posterior standard deviations, and \code{"log_predictive"} evaluates exact conditional marginal log-predictive scores \eqn{\log p(y_{\mathrm{new}} \mid y_{\mathrm{obs}}, \hat{\psi})} on \code{newdata}. For \code{fitted()}: \code{"response"} or \code{"probs"}. For \code{residuals()}: \code{"response"}, \code{"pearson"}, or \code{"standardized"} (for \code{mfrm_testlet}, both \code{"pearson"} and \code{"standardized"} scale raw residuals by the marginal testlet-integrated standard deviation \eqn{\sqrt{\mathrm{Var}(Y \mid \hat{\theta})}}). For \code{coef()}: selects \code{"all"}, \code{"facets"}, \code{"steps"}, \code{"variance"}, \code{"person"}, \code{"slopes"}, or \code{"interactions"}.}
+  \item{type}{For \code{predict()}: \code{"fair_score"} returns testlet-marginalized expected rubric scores and conditional posterior intervals on a common reference plan (for fitted examinees or \code{newdata}), \code{"person"} returns examinee EAP scores and posterior standard deviations, \code{"log_predictive"} evaluates exact conditional marginal log-predictive scores \eqn{\log p(y_{\mathrm{new}} \mid y_{\mathrm{obs}}, \hat{\psi})} on \code{newdata}, and \code{"decision"} classifies examinees against logit \code{cut_scores} with Gaussian posterior exceedance probabilities and a \code{summary} attribute. For \code{fitted()}: \code{"response"} or \code{"probs"}. For \code{residuals()}: \code{"response"}, \code{"pearson"}, or \code{"standardized"} (for \code{mfrm_testlet}, both \code{"pearson"} and \code{"standardized"} scale raw residuals by the marginal testlet-integrated standard deviation \eqn{\sqrt{\mathrm{Var}(Y \mid \hat{\theta})}}). For \code{coef()}: selects \code{"all"}, \code{"facets"}, \code{"steps"}, \code{"variance"}, \code{"person"}, \code{"slopes"}, or \code{"interactions"}.}
+  \item{cut_scores}{Optional strictly increasing numeric vector of logit cut scores used when \code{type = "decision"}.}
+  \item{interval}{Interval method for \code{confint(..., parm = "variance")}: \code{"wald"} (default local normal approximation) or \code{"profile"} (exact profile-likelihood intervals, including one-sided \eqn{[0, U]} bounds at zero-variance boundaries).}
   \item{reference_plan}{Optional \code{data.frame} specifying fixed-facet combinations (and optional finite positive numeric \code{Weight}) for \code{type = "fair_score"} and the optional fair-score columns of the fitted person table. \code{NULL} evaluates at the centered reference origin.}
   \item{ci_level}{Deprecated alias for \code{level}.}
   \item{level}{Two-sided interval confidence level in \eqn{(0, 1)}.}
@@ -167,6 +174,16 @@ mfrm_testlet_batch_fit(
 \code{fit_mfrm_testlet()} returns an S3 object of class \code{"mfrm_testlet"} containing calibrated \code{facets}, optional \code{interactions}, \code{steps}, optional GPCM \code{slopes}, \code{variance_components}, \code{person} EAP scores and posterior standard deviations, observed-information and person-clustered sandwich covariances, design connectivity and step-support audits, and numerical readiness checks (\code{readiness$ready}). For \code{model = "GPCM"}, all slope families are constrained to geometric mean 1 so person and testlet variances remain simultaneously identified; log-scale standard errors exceeding 3 flag \code{"scale_weakly_identified"}. \code{mfrm_contrasts()} accepts \code{"mfrm_testlet"} objects directly for signed facet comparisons under the fitted testlet model (recognizing both individual and group-anchor fixed contrasts). \code{\link{compare_mfrm}} pairs an additive fit and a testlet fit to examine changes in EAP scores, classifications and facet contrasts. \code{anova()} compares fits on the same retained persons, ratings, assignments, category ranges and weights. The comparison can include an additive \code{"MML"} fit. A chi-square \eqn{p}-value requires nested hierarchical fits with verified restrictions and interior free variances. Testing a variance fixed at zero places the null on the boundary (Self & Liang, 1987). The \code{LRTBasis} column records the reason when a \eqn{p}-value is withheld. \code{mfrm_testlet_batch_fit()} returns a list of \code{"mfrm_testlet"} objects or, if \code{FUN} is supplied, one function result per column, including any \code{NULL} results.
 }
 \details{
+\subsection{Minimal starting recipe}{
+For a standard within-person rater halo check, start with four arguments:
+\preformatted{
+fit_t <- fit_mfrm_testlet(
+  data, person = "Person", testlet = "Rater",
+  facets = c("Rater", "Criterion"), score = "Score"
+)
+confint(fit_t, "variance", interval = "profile")
+}
+}
 \subsection{Pre-fit design checks and nesting}{
 Use \code{\link{check_mfrm_testlet_design}} before calibration to inspect
 the retained groups. Both the fit and its summary provide \code{block_design}

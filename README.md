@@ -52,7 +52,7 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 
 | What you want to do | Function | Key note |
 | --- | --- | --- |
-| Complete analysis in one call (fit, G-study, diagnostics, plots, report) | `mfrm_analysis()` | Default `RSM` + `MML`; now forwards `formula`, `anchors`, `group_anchors`, `weight`, `facet_interactions`, `step_formula`, `missing_codes`, `spec`, and `control` |
+| Complete analysis in one call (fit, G-study, diagnostics, plots, report) | `mfrm_analysis()` | Default `RSM` + `MML`; forwards modeling options plus optional `occasion` drift and `testlet` halo audits |
 | Reuse one calibrated fit while varying diagnostics or cut scores | `mfrm_workflow()` + `step_mfrm_*()` | Avoids refitting when tweaking screening thresholds or G-study roles |
 | Direct model fitting or custom downstream scripts | `fit_mfrm()` | Returns an `mfrm_fit` object supporting `coef()`, `vcov()`, `confint()`, `predict()`, `tidy()`, and `mfrm_contrasts()` |
 | Dependent ratings within performances (random testlet effects) | `fit_mfrm_testlet()` | Models one- or two-stage random blocks within persons (`RSM` / `PCM` / `GPCM`) with `anchors`, `group_anchors`, and `facet_interactions` |

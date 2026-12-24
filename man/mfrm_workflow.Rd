@@ -15,7 +15,8 @@ mfrm_workflow(
   rating_max = NULL,
   fit = NULL,
   expected_design = NULL,
-  rater_panels = NULL
+  rater_panels = NULL,
+  testlet = NULL
 )
 }
 \arguments{
@@ -31,6 +32,8 @@ mfrm_workflow(
 specify it if no name or several names suggest a rater.}
 
 \item{occasion}{Optional character string naming the rating occasion/wave column for Markov rater drift modeling.}
+
+\item{testlet}{Optional character vector of length 1 or 2 naming nested random-testlet block column(s) within person (e.g., \code{"Rater"} or \code{c("Task", "Rater")}) to run a companion \code{\link{fit_mfrm_testlet}} audit.}
 
 \item{rating_min, rating_max}{Optional integer rubric bounds.}
 

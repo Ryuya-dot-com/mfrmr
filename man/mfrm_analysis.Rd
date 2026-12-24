@@ -80,7 +80,8 @@ mfrm_analysis(
   spec = NULL,
   control = list(),
   min_obs_for_decision = 2L,
-  g_method = c("auto", "urgenova", "reml", "anova", "minque0")
+  g_method = c("auto", "urgenova", "reml", "anova", "minque0"),
+  testlet = NULL
 )
 
 tidymfrm(
@@ -158,7 +159,8 @@ tidymfrm(
   spec = NULL,
   control = list(),
   min_obs_for_decision = 2L,
-  g_method = c("auto", "urgenova", "reml", "anova", "minque0")
+  g_method = c("auto", "urgenova", "reml", "anova", "minque0"),
+  testlet = NULL
 )
 }
 \arguments{
@@ -186,6 +188,8 @@ For a GMFRM with common steps on a common rubric, use \code{"Common"}.}
 \item{slope_prior_sd}{Optional log-normal prior SD regularizing GPCM log-slopes.}
 
 \item{occasion}{Optional character string naming the rating occasion/wave column for Markov rater drift modeling.}
+
+\item{testlet}{Optional character vector of length 1 or 2 naming nested random-testlet block column(s) within person (e.g., \code{"Rater"} or \code{c("Task", "Rater")}) to run a companion \code{\link{fit_mfrm_testlet}} audit alongside the main workflow.}
 
 \item{person_score}{\code{"auto"}, \code{"EAP"}, or \code{"WLE"}.}
 
@@ -385,6 +389,17 @@ extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.
 }
 }
 \details{
+\subsection{Minimal starting recipe}{
+Ignore most optional arguments for a standard analysis. Five arguments run the complete MML measurement, G/D-study, and rater-screening workflow:
+\preformatted{
+wf <- mfrm_analysis(
+  ratings, person = "Person",
+  facets = c("Rater", "Criterion"), score = "Score"
+)
+summary(wf)
+}
+Add \code{testlet = "Rater"} to audit within-person rater halo alongside the workflow, or \code{cut_scores = c(2.5, 3.0)} to evaluate pass/fail decisions.
+}
 \subsection{Argument groups}{
 For quick scanning, the arguments fall into six groups:
 \describe{
