@@ -6,8 +6,7 @@
         (a$model == "PCM" && !identical(e$step_facet, b$step_facet)) ||
         !setequal(e$base_facets, b$prep$facets) || length(e$interaction_meta) ||
         any(e$facet_dummy != 0 | e$facet_signs != -1 | e$has_custom_facet_map != 0) ||
-        isTRUE(e$has_custom_step_map) || !is.null(a$facets$MLEEstimate) ||
-        any(c(a$control$facet_l2_pen, a$control$slope_l2_pen) > 0))
+        isTRUE(e$has_custom_step_map) || .mfrm_is_penalized(a))
         stop("Use the same unpenalized RSM or PCM, base facets, directions and step structure. Use anova() for fit comparisons alone.",
              call. = FALSE)
     for (i in seq_along(e$base_facets)) {

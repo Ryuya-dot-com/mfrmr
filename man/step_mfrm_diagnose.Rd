@@ -19,7 +19,7 @@ step_mfrm_diagnose(
   dff_p_adjust = "holm",
   dff_repeated = c("screen", "withhold"),
   dff_reference = NULL,
-  min_obs_for_decision = 1L,
+  min_obs_for_decision = 2L,
   readiness_scope = c("strict", "partial")
 )
 }
@@ -49,7 +49,8 @@ for the pre-0.4.8 permissive workflow threshold.}
 when more than two groups are present.}
 
 \item{min_obs_for_decision}{Minimum number of positive-weight ratings required
-for a person to enter the cut-score decision denominator (default \code{1L}).
+for a person to enter the cut-score decision denominator (default \code{2L};
+pass \code{1L} explicitly to include single-rating examinees).
 Persons with fewer ratings (even with extreme scores) are held pending with
 reason \code{"insufficient_exposure"}.}
 
@@ -120,10 +121,11 @@ Infit flag are labelled \code{"No fit flag (location N/A)"} rather than
 For comparison with an external benchmark, specify a contrast.
 Rater SDs use the unweighted retained scores. Endpoint counts use the
 allowed minimum and maximum for each rating's step group.
-Cutoff sensitivity uses exact MML posterior exceedance
+Cutoff sensitivity uses conditional MML posterior exceedance
 \eqn{P(\theta \ge \theta_c \mid y_p)} for \code{MML} \code{EAP} fits and the
-signed profile likelihood ratio (including exact closed-form deviance for
-extreme totals, without any arbitrary \code{xtreme} adjustment) for
+signed profile likelihood ratio (or the discrete one-sided boundary tail
+probability \eqn{\exp(\ell(\theta_c))} for extreme totals, without any
+arbitrary \code{xtreme} adjustment) for
 \code{WLE}, \code{CML}, and \code{JML} fits, as recorded in
 \code{ProbabilityBasis}. It conditions on the fitted calibration and does not
 include calibration uncertainty or guarantee coverage under misspecification.
@@ -132,14 +134,15 @@ borderline count. A wholly unavailable count is \code{NA}, not zero. Cutoffs at
 or outside a person's attainable open Fair(M) range have no finite logit
 inverse. \code{DecisionEligible} (aliased as \code{PassAvailable}) counts persons
 eligible for pass/fail classification, including verified unanchored extreme
-totals at interior cutoffs via monotone dominance. \code{FiniteMeasureCount}
+totals at interior cutoffs via monotone dominance (subject to
+\code{min_obs_for_decision}, default \code{2L}). \code{FiniteMeasureCount}
 counts finite logit measures (the denominator for scale summaries),
 \code{ExtremeResolved} counts unanchored JML extreme totals resolved by
 monotone dominance, and \code{ExtremeExcluded} counts extreme-score persons
 left pending (blocked support or insufficient exposure).
 \code{PendingCount} counts unobserved, blocked, and under-exposed persons.
-\code{LowEvidenceExtreme} counts extreme-score persons whose exact posterior or
-profile LR places them inside the 90\% borderline band (e.g., few ratings or
+\code{LowEvidenceExtreme} counts extreme-score persons whose conditional posterior,
+profile LR, or discrete boundary tail probability places them inside the 90\% borderline band (e.g., few ratings or
 lenient assignment). Under \code{MML} \code{EAP}, \code{EAP_WLE_Discordant} and
 \code{ExtremeShrinkageReversal} compare \code{EAP} against the already-computed
 Warm \code{WLE} (\code{TAM::tam.wle()} convention); when cohort shrinkage

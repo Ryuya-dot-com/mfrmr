@@ -94,7 +94,7 @@ test_that("FairM cutoffs invert weighted expectations for each person's task mix
     expect_equal(arithmetic$Available_ModelSE, nrow(f$person))
     expect_equal(arithmetic$ClearPass_Model + arithmetic$Borderline90_ModelSE + arithmetic$ClearFail_Model,
                  nrow(f$person))
-    expect_identical(arithmetic$ProbabilityBasis, "exact_posterior")
+    expect_identical(arithmetic$ProbabilityBasis, "conditional_posterior")
     if (model != "RSM") expect_true(is.na(out$CutLogit))
     outside <- mfrmr:::.tidymfrm_cut_decisions(f, 4)
     expect_true(is.na(outside$Borderline90_ModelSE))

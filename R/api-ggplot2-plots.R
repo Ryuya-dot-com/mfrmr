@@ -594,10 +594,10 @@
 
   attr(p, "cut_table") <- dec
   attr(p, "mfrm_notes") <- c(
-    if (identical(dec$ProbabilityBasis[1L], "exact_posterior")) {
-      "Pass rate is descriptive (Fair(M) >= Cut). Borderline counts tally examinees with 0.05 < P(theta >= theta_cut | y) < 0.95 from the exact MML posterior distribution (Model vs misfit-inflated Real scale)."
+    if (identical(dec$ProbabilityBasis[1L], "conditional_posterior")) {
+      "Pass rate is descriptive (Fair(M) >= Cut). Borderline counts tally examinees with 0.05 < P(theta >= theta_cut | y) < 0.95 from the conditional MML posterior distribution (Model vs misfit-inflated Real scale)."
     } else {
-      "Pass rate is descriptive (Fair(M) >= Cut). Borderline counts tally examinees with 0.05 < P(theta >= theta_cut) < 0.95 from the signed profile likelihood ratio (including exact closed-form deviance for extreme totals; Model vs misfit-inflated Real scale)."
+      "Pass rate is descriptive (Fair(M) >= Cut). Borderline counts tally examinees with 0.05 < P(theta >= theta_cut) < 0.95 from the signed profile likelihood ratio (or discrete one-sided boundary tail probability for extreme totals; Model vs misfit-inflated Real scale)."
     },
     if (length(cut_scores))
       sprintf("Vertical dashed lines mark declared Fair(M) cutoffs: %s.",
@@ -1194,8 +1194,6 @@ plot.mfrm_diagnostics <- function(x,
   .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }
 
-#' @rdname plot.mfrm_fit
-#' @export
 .mfrm_gstudy_plot_henderson <- function(x,
                                    type = c("dstudy", "variance"),
                                    palette = c("okabe_ito", "viridis", "monochrome"),
@@ -1751,11 +1749,6 @@ plot.mfrm_drift <- function(x,
   .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }
 
-#' @rdname plot.mfrm_fit
-#' @export
-
-#' @rdname plot.mfrm_fit
-#' @export
 .mfrm_gstudy_plot_moments <- function(x,
                                           palette = c("okabe_ito", "viridis", "monochrome"),
                                           base_size = 11,

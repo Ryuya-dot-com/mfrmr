@@ -2275,10 +2275,13 @@ inline CutProbResult eval_person_cut_probabilities(
       const int ext = (p < static_cast<int>(person_extreme_flag.size()))
           ? person_extreme_flag[static_cast<size_t>(p)] : 0;
       if (ext != 0 && all_alpha_pos) {
-        const double dev = std::max(0.0, -2.0 * ll_c);
-        const double r = (ext > 0 ? 1.0 : -1.0) * std::sqrt(dev);
-        out.z[static_cast<size_t>(p)] = r;
-        out.prob[static_cast<size_t>(p)] = 0.5 * std::erfc(-r * inv_sqrt2);
+        // Discrete one-sided boundary tail probability p_tail = exp(ll_c) at the cutoff
+        // avoids the asymptotic chi-squared overconfidence for low-exposure extremes.
+        const double p_tail = std::max(0.0, std::min(1.0, std::exp(ll_c)));
+        out.prob[static_cast<size_t>(p)] = (ext > 0)
+            ? std::max(0.5, 1.0 - p_tail)
+            : std::min(0.5, p_tail);
+        out.z[static_cast<size_t>(p)] = kNaN;
       } else {
         double th = (p < static_cast<int>(person_theta.size()) && std::isfinite(person_theta[static_cast<size_t>(p)]))
             ? person_theta[static_cast<size_t>(p)] : 0.0;

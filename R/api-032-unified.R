@@ -493,7 +493,7 @@
       if (any(enc0$has_custom_facet_map != 0L)) "explanatory facet_formulas",
       if (isTRUE(enc0$has_custom_step_map)) "step_constraints",
       if (!is.null(enc0$category_support)) "category_support",
-      if (!is.null(fit$facets$MLEEstimate) || any(c(fit$control$facet_l2_pen, fit$control$slope_l2_pen) > 0)) "shrinkage / penalties"
+      if (.mfrm_is_penalized(fit)) "shrinkage / penalties"
     )
     if (length(reasons) > 0L) {
       stop("Split DFF likelihood tests (`method = '", method, "'`) require an unpenalized unified RSM/PCM fit without anchors, custom facet/step constraints, non-Person `noncenter_facet`, interactions, or restricted category support (active here: ",
@@ -607,6 +607,7 @@
     eb$facet_signs <- c(eb$facet_signs, -1)
     eb$facet_dummy <- c(eb$facet_dummy, 1L)
     eb$facet_noncenter <- c(eb$facet_noncenter, 0L)
+    eb$facet_is_interaction <- c(eb$facet_is_interaction %||% integer(length(enc0$facets)), 0L)
     eb$has_custom_facet_map <- c(eb$has_custom_facet_map, 0L)
     eb$custom_facet_q <- c(eb$custom_facet_q, 0L)
     for (nm in c("anchor_fixed", "custom_facet_anchored")) eb[[nm]][[length(eb$facets)]] <- integer(2L)
@@ -1211,8 +1212,7 @@
   same_lik <- length(methods) == 1L && methods %in% c("MML", "CML") && length(ns) == 1L &&
     all(vapply(fits[-1L], function(f) .mfrm_same_likelihood_basis(fits[[1L]], f), logical(1)))
   ready <- all(vapply(fits, function(f) .mfrm_readiness(f)$ready, logical(1)))
-  penalized <- any(vapply(fits, function(f) any(c(f$control$facet_l2_pen, f$control$slope_l2_pen) > 0) ||
-                           "MLEEstimate" %in% names(f$facets), logical(1)))
+  penalized <- any(vapply(fits, .mfrm_is_penalized, logical(1)))
   ic_reason <- if (length(methods) != 1L) {
     paste0("The estimators use different likelihoods (", paste(methods, collapse = ", "), ").")
   } else if (!methods %in% c("MML", "CML")) {
@@ -1501,7 +1501,10 @@ interrater_agreement <- function(data, person = "Person", rater = "Rater", score
         }
     }
     else {
-        cats <- sort(unique(y))
+        y_min <- min(y)
+        y_max <- max(y)
+        is_int <- all(y == floor(y)) && is.finite(y_max - y_min) && (y_max - y_min) <= 10000
+        cats <- if (is_int) as.double(seq.int(as.integer(y_min), as.integer(y_max))) else sort(unique(y))
     }
     Q <- length(cats)
     U_tot <- length(u_lvls)
@@ -2248,7 +2251,6 @@ print.summary.mfrm_diagnostics <- function(x, ...) {
   out
 }
 
-#' @export
 .mfrm_d_study_henderson <- function(x, design_grid = NULL, weights = NULL, ...) {
   rlang::check_dots_empty()
   if (is.null(design_grid)) design_grid <- x$d_study[x$facets]

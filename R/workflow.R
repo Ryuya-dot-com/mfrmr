@@ -304,7 +304,7 @@ step_mfrm_measure <- function(wf,
                               repeated_ratings = c("review", "independent"),
                               on_unmatched_anchor = c("error", "warn"),
                               noncenter_facet = "Person",
-                              centering_scope = c("auto", "all", "remainder"),
+                              centering_scope = c("auto", "facet", "remainder"),
                               facet_shrinkage = c("none", "empirical_bayes", "laplace"),
                               spec = NULL,
                               control = list()) {
@@ -611,29 +611,82 @@ step_mfrm_measure <- function(wf,
     if (!isTRUE(readiness$ready)) {
       wf$bootstrap_reason <- paste("The source calibration requires review:",
                                    paste(readiness$reason_codes, collapse = ", "))
+    } else if (!is.null(step_formula)) {
+      wf$bootstrap_reason <- "Bootstrap refitting does not support `step_formula` directly; express constraints via `step_constraints`."
     } else {
       probs <- stats::fitted(fit, type = "probs")
       if (any(!is.finite(probs)) || any(probs < 0) || any(rowSums(probs) <= 0)) {
         wf$bootstrap_reason <- "Some retained ratings have unavailable fitted category probabilities."
       } else {
+        enc_fit <- fit$encoding
+        ctrl_fit <- fit$control
+        boot_interactions <- if (!is.null(facet_interactions)) {
+          facet_interactions
+        } else if (length(enc_fit$interaction_meta) > 0L) {
+          lapply(enc_fit$interaction_meta, function(m) c(m$facet_a, m$facet_b))
+        } else {
+          NULL
+        }
+        boot_int_policy <- enc_fit$interaction_policy %||% model_spec$interaction_policy %||% "strict"
+        boot_int_prior_sd <- if (identical(boot_int_policy, "regularized") &&
+                                 is.finite(ctrl_fit$interaction_l2_pen %||% 0) &&
+                                 (ctrl_fit$interaction_l2_pen %||% 0) > 0) {
+          1.0 / sqrt(ctrl_fit$interaction_l2_pen)
+        } else {
+          user_ctrl$interaction_prior_sd
+        }
+        boot_noncenter <- model_spec$noncenter_facet %||% noncenter_facet
+        boot_positive <- model_spec$positive_facets %||% positive_facets
+        boot_dummy <- model_spec$dummy_facets %||% dummy_facets
+        boot_centering <- model_spec$centering_scope %||% centering_scope
+        boot_unmatched <- model_spec$on_unmatched_anchor %||% on_unmatched_anchor
+        boot_repeated <- model_spec$repeated_ratings %||% repeated_ratings
+        boot_missing <- model_spec$missing_codes %||% missing_codes
+        boot_shrinkage <- user_ctrl$facet_shrinkage %||% facet_shrinkage
+        boot_facet_prior_sd <- user_ctrl$facet_prior_sd
+        boot_slope_prior_sd <- user_ctrl$slope_prior_sd %||% slope_prior_sd
+        boot_quad <- ctrl_fit$quad_points %||% quad_points
+        boot_mml_int <- if (method == "MML") {
+          if (isTRUE(ctrl_fit$adaptive_quad)) "adaptive" else "fixed"
+        } else {
+          "fixed"
+        }
         cats_int <- as.integer(colnames(probs))
         smat <- t(vapply(seq_len(nrow(probs)), function(i) {
           sample(cats_int, size = B, replace = TRUE, prob = probs[i, ])
         }, integer(B)))
         bfits <- mfrm_batch_fit(
-          fit$encoding$retained_data, person = sp$person, facets = sp$facets, score = sp$score,
-          score_matrix = smat, model = model, method = method, step_facet = step_facet, anchors = anchors,
+          enc_fit$retained_data, person = sp$person, facets = sp$facets, score = sp$score,
+          score_matrix = smat, model = model, method = method, step_facet = step_facet,
+          anchors = anchors, group_anchors = group_anchors,
           weight = weight,
-          slope_facet = slope_facet, slope_reference = slope_reference, slope_type = slope_type,
-          gpcm_mml_identification = fit$encoding$gpcm_mml_identification,
-          gpcm_scale_unit = fit$encoding$gpcm_scale_unit %||% "auto",
+          slope_facet = slope_facet, slope_reference = model_spec$slope_reference %||% slope_reference,
+          slope_type = model_spec$slope_type %||% slope_type,
+          gpcm_mml_identification = enc_fit$gpcm_mml_identification,
+          gpcm_scale_unit = enc_fit$gpcm_scale_unit %||% "auto",
           rating_min = fit$rating_min, rating_max = fit$rating_max, person_score = person_score,
           population_formula = if (method == "MML") population_formula,
           person_data = if (method == "MML") person_data, population_sd = if (method == "MML") population_sd,
           step_constraints = step_constraints, category_support = category_support,
-          facet_formulas = facet_formulas, facet_data = facet_data, slope_prior_sd = slope_prior_sd,
-          quad_points = quad_points, mml_integration = if (method == "MML") mml_integration else "fixed",
-          xtreme = if (identical(method, "JML")) xtreme else 0.0, whexact = whexact, threads = threads
+          facet_formulas = facet_formulas, facet_data = facet_data,
+          facet_interactions = boot_interactions,
+          interaction_policy = boot_int_policy,
+          interaction_prior_sd = boot_int_prior_sd,
+          positive_facets = boot_positive,
+          dummy_facets = boot_dummy,
+          noncenter_facet = boot_noncenter,
+          centering_scope = boot_centering,
+          on_unmatched_anchor = boot_unmatched,
+          repeated_ratings = boot_repeated,
+          missing_codes = boot_missing,
+          facet_shrinkage = boot_shrinkage,
+          facet_prior_sd = boot_facet_prior_sd,
+          slope_prior_sd = boot_slope_prior_sd,
+          quad_points = boot_quad, mml_integration = boot_mml_int,
+          xtreme = if (identical(method, "JML")) ctrl_fit$xtreme %||% xtreme else 0.0,
+          whexact = isTRUE(ctrl_fit$whexact),
+          facets_compat = isTRUE(ctrl_fit$facets_compat),
+          threads = threads
         )
         n_levels <- nrow(fit$facets)
         estimates <- matrix(vapply(bfits, function(bf) {
@@ -683,7 +736,9 @@ step_mfrm_measure <- function(wf,
 #' @param g_scores Optional character vector of score columns for multivariate G-Study.
 #' @param g_weights Optional nonnegative composite weights matching `g_scores`.
 #' @param g_facet_roles Named fixed and random roles for the observed-score
-#'   G-study only. See [mfrm_g_study()]. Fixed levels require complete crossing.
+#'   G-study only. See [mfrm_g_study()]. With `g_method = "auto"` or `"reml"`,
+#'   fixed facets allow missing, unbalanced, nested, or replicated designs;
+#'   moment-based methods (`"urgenova"`, `"anova"`, `"minque0"`) require complete crossing.
 #' @param g_fixed_weights Optional named list of level weights for fixed G-study
 #'   facets. Each vector must name all its levels and sum to one.
 #' @param d_study_grid Optional candidate design grid `data.frame`.
@@ -1005,7 +1060,7 @@ step_mfrm_diagnose <- function(wf,
                                dff_p_adjust = "holm",
                                dff_repeated = c("screen", "withhold"),
                                dff_reference = NULL,
-                               min_obs_for_decision = 1L,
+                               min_obs_for_decision = 2L,
                                readiness_scope = c("strict", "partial")) {
   if (!inherits(wf, "tidymfrm") || is.null(wf$fit)) {
     stop("Run `step_mfrm_measure()` before `step_mfrm_diagnose()`.", call. = FALSE)
@@ -1245,11 +1300,11 @@ mfrm_analysis <- function(data,
                      repeated_ratings = c("review", "independent"),
                      on_unmatched_anchor = c("error", "warn"),
                      noncenter_facet = "Person",
-                     centering_scope = c("auto", "all", "remainder"),
+                     centering_scope = c("auto", "facet", "remainder"),
                      facet_shrinkage = c("none", "empirical_bayes", "laplace"),
                      spec = NULL,
                      control = list(),
-                     min_obs_for_decision = 1L,
+                     min_obs_for_decision = 2L,
                      g_method = c("auto", "urgenova", "reml", "anova", "minque0")) {
   mc_ana <- match.call(expand.dots = FALSE)
   sup_ana <- names(as.list(mc_ana)[-1L])

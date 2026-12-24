@@ -1940,28 +1940,6 @@
     out
 }
 
-#' Check Multi-Facet Rating Design Connectivity in C++
-#'
-#' Performs a fast disjoint-set (`Union-Find`) audit of bipartite/hypergraph
-#' connectivity across persons and all active non-dummy facets, along with
-#' extreme-person and interior-category support checks.
-#'
-#' @param data A `data.frame` of ratings.
-#' @param person Name of the person column.
-#' @param facets Character vector of non-person facet column names.
-#' @param score Name of the numeric score column.
-#' @param model `"RSM"`, `"PCM"`, or `"GPCM"` (`"GMFRM"` is an alias).
-#' @param step_facet Facet owning thresholds for PCM or GMFRM. Omit for RSM.
-#' @param rating_min,rating_max Optional declared integer rubric bounds.
-#' @param anchors Optional `data.frame(Facet, Level, Anchor)`.
-#' @param dummy_facets Optional character vector of dummy facets fixed at 0.
-#' @param category_support Optional `data.frame(Level, Min, Max)` of structural
-#'   category bounds.
-#' @param facet_formulas,facet_data Optional explanatory facet covariate formulas
-#'   and element covariate data.
-#' @return A list summarizing connectivity (`connected`, `n_subsets`,
-#'   `interior_categories_supported`, `person_summary`, `facet_subsets`).
-#' @export
 .mfrm_linkage_bridges <- function(edges, n_components, rater_levels) {
   bridge_persons <- character()
   if (n_components == 1L) {
@@ -2035,6 +2013,29 @@
   }
 }
 
+
+#' Check Multi-Facet Rating Design Connectivity in C++
+#'
+#' Performs a fast disjoint-set (`Union-Find`) audit of bipartite/hypergraph
+#' connectivity across persons and all active non-dummy facets, along with
+#' extreme-person and interior-category support checks.
+#'
+#' @param data A `data.frame` of ratings.
+#' @param person Name of the person column.
+#' @param facets Character vector of non-person facet column names.
+#' @param score Name of the numeric score column.
+#' @param model `"RSM"`, `"PCM"`, or `"GPCM"` (`"GMFRM"` is an alias).
+#' @param step_facet Facet owning thresholds for PCM or GMFRM. Omit for RSM.
+#' @param rating_min,rating_max Optional declared integer rubric bounds.
+#' @param anchors Optional `data.frame(Facet, Level, Anchor)`.
+#' @param dummy_facets Optional character vector of dummy facets fixed at 0.
+#' @param category_support Optional `data.frame(Level, Min, Max)` of structural
+#'   category bounds.
+#' @param facet_formulas,facet_data Optional explanatory facet covariate formulas
+#'   and element covariate data.
+#' @return A list summarizing connectivity (`connected`, `n_subsets`,
+#'   `interior_categories_supported`, `person_summary`, `facet_subsets`).
+#' @export
 check_mfrm_connectivity <- function(data,
                                     person,
                                     facets,
@@ -2714,6 +2715,8 @@ mfrm_batch_fit <- function(data,
                            person_id = NULL,
                            population_sd = NULL,
                            facet_interactions = NULL,
+                           interaction_policy = "strict",
+                           interaction_prior_sd = NULL,
                            facet_shrinkage = c("none", "empirical_bayes", "laplace"),
                            facet_prior_sd = NULL, on_unmatched_anchor = "error", repeated_ratings = "review", missing_codes = NULL,
                            FUN = NULL, replicate_id = NULL, on_error = c("stop", "record")) {
@@ -2732,6 +2735,21 @@ mfrm_batch_fit <- function(data,
   xtreme <- fc$xtreme
   whexact <- fc$whexact
   .mfrm_validate_numerics(quad_points, maxit, reltol, slope_prior_sd, facet_prior_sd, xtreme)
+  interaction_policy <- match.arg(interaction_policy %||% "strict", c("strict", "observed_cells", "regularized"))
+  if (!is.null(interaction_prior_sd)) {
+    if (!is.numeric(interaction_prior_sd) || is.complex(interaction_prior_sd) ||
+        !is.null(dim(interaction_prior_sd)) || length(interaction_prior_sd) != 1L ||
+        !is.finite(interaction_prior_sd) || interaction_prior_sd <= 0) {
+      stop("`interaction_prior_sd` must be NULL or a finite positive scalar.", call. = FALSE)
+    }
+    if (!identical(interaction_policy, "regularized")) {
+      stop("`interaction_prior_sd` requires `interaction_policy = 'regularized'`.", call. = FALSE)
+    }
+  }
+  if (identical(interaction_policy, "regularized") && method %in% c("CML", "JML_jeffreys")) {
+    stop("`interaction_policy = 'regularized'` is supported for `MML` and `JML` (use `interaction_policy = 'observed_cells'` for `CML` or `JML_jeffreys`).",
+         call. = FALSE)
+  }
   person_score <- match.arg(person_score)
   centering_scope <- match.arg(centering_scope)
   facet_shrinkage <- match.arg(facet_shrinkage)
@@ -2766,6 +2784,11 @@ mfrm_batch_fit <- function(data,
     psd_s <- as.numeric(slope_prior_sd)[1L]
     if (is.finite(psd_s) && psd_s > 0) s_l2 <- 1.0 / (psd_s * psd_s)
   }
+  int_l2 <- 0.0
+  if (identical(interaction_policy, "regularized") && !is.null(facet_interactions) && length(facet_interactions) > 0L) {
+    psd_i <- if (is.null(interaction_prior_sd)) 2.0 else as.numeric(interaction_prior_sd)[1L]
+    if (is.finite(psd_i) && psd_i > 0) int_l2 <- 1.0 / (psd_i * psd_i)
+  }
   ctrl_list <- list(
     method_code = as.integer(method_code),
     maxit = as.integer(maxit),
@@ -2781,6 +2804,8 @@ mfrm_batch_fit <- function(data,
     bias_facet_a = as.integer(bf_a),
     bias_facet_b = as.integer(bf_b),
     facet_l2_pen = as.double(f_l2),
+    interaction_l2_pen = as.double(int_l2),
+    interaction_policy = interaction_policy,
     slope_l2_pen = as.double(s_l2)
   )
 
@@ -2885,7 +2910,7 @@ mfrm_batch_fit <- function(data,
       person_id = person_id, population_sd = population_sd,
       step_constraints = step_constraints, category_support = category_support,
       facet_formulas = facet_formulas, facet_data = facet_data,
-      facet_interactions = facet_interactions
+      facet_interactions = facet_interactions, interaction_policy = interaction_policy
     )
     score_offset <- round(eligible_scores) - enc$rating_min
     if (any(score_offset < enc$step_cat_min[enc$step_group0 + 1L] |
@@ -2968,7 +2993,7 @@ mfrm_batch_fit <- function(data,
       person_id = person_id, population_sd = population_sd,
       step_constraints = step_constraints, category_support = category_support,
       facet_formulas = facet_formulas, facet_data = facet_data,
-      facet_interactions = facet_interactions
+      facet_interactions = facet_interactions, interaction_policy = interaction_policy
     )
     if (method == "MML" && !is.null(population_formula)) {
       chk <- tryCatch(.mfrm_check_mml_population_boundary(enc), error = conditionMessage)
@@ -3824,7 +3849,7 @@ vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "sl
 
 # 1D C++ profile-likelihood CI helper for any affine structural parameter row (or free xi coordinate)
 .mfrm_profile_targets_ci <- function(object, targets, level = 0.95) {
-  if (any(c(object$control$facet_l2_pen, object$control$slope_l2_pen) > 0) ||
+  if (.mfrm_is_penalized(object) ||
       identical(object$method, "JML_jeffreys")) {
     stop(
       "Profile likelihood intervals (`se_type = 'profile'`) require an unpenalized MLE/MML/CML calibration.",
@@ -4367,7 +4392,6 @@ as.data.frame.mfrm_fit <- function(x, row.names = NULL, optional = FALSE, compon
     NULL
 }
 
-#' @export
 .mfrm_rating_range_source <- function(fit) {
   if (is.null(fit)) return(NA_character_)
   src <- fit$encoding$rating_range_source

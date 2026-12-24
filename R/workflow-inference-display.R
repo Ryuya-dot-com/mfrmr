@@ -26,7 +26,7 @@
 }
 
 .tidymfrm_cut_decisions <- function(fit, cuts, readiness = summary(fit)$readiness,
-                                    min_obs_for_decision = 1L) {
+                                    min_obs_for_decision = 2L) {
   if (!is.numeric(cuts) || any(!is.finite(cuts)))
     stop("`cut_scores` must contain finite numeric scores.", call. = FALSE)
   if (!is.numeric(min_obs_for_decision) || is.complex(min_obs_for_decision) ||
@@ -58,11 +58,17 @@
   decision_fair <- pt$FairM
   decision_fair[monotone_resolved_max] <- bounds$max[monotone_resolved_max]
   decision_fair[monotone_resolved_min] <- bounds$min[monotone_resolved_min]
-  decision_fair[blocked | unobserved | insufficient_exp] <- NA_real_
+  cal_blocked <- !isTRUE(readiness$ready) &&
+    any(c("no_finite_calibration", "no_finite_structural_mle", "boundary_separation") %in% readiness$reason_codes)
+  if (cal_blocked) {
+    decision_fair[] <- NA_real_
+  } else {
+    decision_fair[blocked | unobserved | insufficient_exp] <- NA_real_
+  }
 
   is_mml_eap <- identical(fit$method, "MML") && identical(fit$score_method, "EAP") &&
     is.finite(fit$population$sigma) && fit$population$sigma > 0
-  prob_basis <- if (is_mml_eap) "exact_posterior" else "profile_likelihood_ratio"
+  prob_basis <- if (is_mml_eap) "conditional_posterior" else "profile_likelihood_ratio"
   base_eta_obs <- .mfrm_obs_base_eta(fit)
   pop_mu <- .mfrm_person_pop_mu(fit)
   pop_sigma <- if (is_mml_eap) as.double(fit$population$sigma) else NA_real_
@@ -128,7 +134,7 @@
     n_elig <- sum(!is.na(pass))
     n_ext_resolved <- sum((monotone_resolved_max | monotone_resolved_min) & !is.na(pass))
     n_ext_excl <- sum(.mfrm_extreme_person(fit) & is.na(pass))
-    n_finite <- sum(is.finite(pt$Estimate) & !blocked & !unobserved)
+    n_finite <- sum(is.finite(pt$Estimate) & !blocked & !unobserved & !cal_blocked)
     n_pending <- nrow(pt) - n_elig
     n_insuff <- sum(insufficient_exp)
     n_low_ev_ext <- if (any(is.finite(pm))) {
@@ -205,7 +211,7 @@
   if (n == total && n_fin == total && all(dec$InferenceStatus == "ready")) return(NULL)
   c(sprintf("Decision-eligible persons: %d of %d (finite logit measures: %d of %d).", n, total, n_fin, total),
     if (isTRUE(n_ext_res > 0L))
-      sprintf("%d unanchored extreme-score person(s) have no finite JML logit measure but are retained in DecisionEligible via monotone dominance and evaluated with exact profile likelihood ratio. Use control = list(facets_compat = TRUE) only when matching FACETS Xtreme = 0.3 tables.",
+      sprintf("%d unanchored extreme-score person(s) have no finite JML logit measure but are retained in DecisionEligible via monotone dominance and evaluated with the discrete one-sided boundary tail probability. Use control = list(facets_compat = TRUE) only when matching FACETS Xtreme = 0.3 tables.",
               n_ext_res),
     if (isTRUE(n_ext_excl > 0L))
       sprintf("%d unanchored extreme-score person(s) are excluded from DecisionEligible (blocked support or insufficient exposure).",
@@ -515,7 +521,7 @@
       wf$fit,
       wf$diagnostics$decisions$CutFairM,
       r,
-      min_obs_for_decision = wf$diagnostics$min_obs_for_decision %||% 1L
+      min_obs_for_decision = wf$diagnostics$min_obs_for_decision %||% 2L
     )
   wf
 }

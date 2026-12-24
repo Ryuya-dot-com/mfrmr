@@ -873,7 +873,7 @@ writable::list mfrm_cpp_cut_probabilities(
   auto res = mfrm_fast::eval_person_cut_probabilities(
       spec, be, sc, alpha_ptr, mode, p_th, p_ext, p_cut, p_mu, from_r_double(pop_sigma));
 
-  if (mode == "mml_posterior") {
+  if (mode == "mml_posterior" || mode == "profile_lr") {
     for (size_t i = 0; i < res.prob.size(); ++i) {
       double pr = res.prob[i];
       if (!std::isnan(pr) && std::isnan(res.z[i])) {

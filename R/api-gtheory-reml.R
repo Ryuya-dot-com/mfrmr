@@ -188,12 +188,19 @@
   # Exact observed variance multipliers using per-person fixed-weight normalized rows
   p_id <- fac_int[[1L]]
   P_n <- fac_n_levels[1L]
-  w_row <- rep(1.0, N)
-  for (ff in fixed_facets) {
-    w_row <- w_row * unname(fw_resolved[[ff]][as.character(data[[ff]])])
+  if (length(fixed_facets) > 0L) {
+    fc_id <- .mfrm_reml_make_cell_id(fac_int, fac_n_levels, c(1L, fixed_idx))
+    fc_cnt <- tabulate(fc_id, nbins = max(fc_id))
+    w_target <- rep(1.0, N)
+    for (ff in fixed_facets) {
+      w_target <- w_target * unname(fw_resolved[[ff]][as.character(data[[ff]])])
+    }
+    w_row <- w_target / fc_cnt[fc_id]
+  } else {
+    w_row <- rep(1.0, N)
   }
+  rs_w <- rowsum(w_row, p_id, reorder = TRUE)
   w_sum_p <- numeric(P_n)
-  rs_w <- rowsum(w_row, p_id, reorder = FALSE)
   w_sum_p[as.integer(rownames(rs_w))] <- rs_w[, 1L]
   w_norm <- ifelse(w_sum_p[p_id] > 0, w_row / w_sum_p[p_id], 0.0)
   p_active <- w_sum_p > 0
@@ -204,10 +211,11 @@
     max_cj <- as.double(max(cid_j))
     pc_key <- (as.double(p_id) - 1.0) * max_cj + as.double(cid_j)
     u_pc <- match(pc_key, unique(pc_key))
-    w_pc <- as.numeric(rowsum(w_norm, u_pc, reorder = FALSE)[, 1L])
-    p_of_pc <- p_id[match(seq_along(w_pc), u_pc)]
+    rs_pc <- rowsum(w_norm, u_pc, reorder = TRUE)
+    w_pc <- rs_pc[, 1L]
+    p_of_pc <- p_id[match(as.integer(rownames(rs_pc)), u_pc)]
+    rs_ss <- rowsum(w_pc * w_pc, p_of_pc, reorder = TRUE)
     ss_p <- numeric(P_n)
-    rs_ss <- rowsum(w_pc * w_pc, p_of_pc, reorder = FALSE)
     ss_p[as.integer(rownames(rs_ss))] <- rs_ss[, 1L]
     obs_scales[j] <- mean(ss_p[p_active])
   }
@@ -1117,8 +1125,32 @@
     p_fac <- factor(p_df[[person_col]])
     p_id <- as.integer(p_fac)
     P_n <- nlevels(p_fac)
-    w_sum_p <- as.numeric(rowsum(w_row, p_id, reorder = FALSE)[, 1L])
-    w_norm <- w_row / w_sum_p[p_id]
+    w_eff <- w_row
+    fixed_facets_x <- x$design$fixed_facets
+    fw_x <- x$design$fixed_weights
+    if (identical(x$method_code, "reml") && length(fixed_facets_x) > 0L && !is.null(fw_x)) {
+      target_w <- rep(1.0, nrow(p_df))
+      for (ff in fixed_facets_x) {
+        fw_f <- fw_x[[ff]]
+        vals_f <- as.character(p_df[[ff]])
+        bad_lv <- unique(vals_f[!vals_f %in% names(fw_f)])
+        if (length(bad_lv) > 0L) {
+          stop("Plan '", p_name, "' contains unknown level(s) for fixed facet '", ff, "': ",
+               paste(bad_lv, collapse = ", "), ".", call. = FALSE)
+        }
+        target_w <- target_w * unname(fw_f[vals_f])
+      }
+      fc_df <- p_df[, unique(c(person_col, fixed_facets_x)), drop = FALSE]
+      fc_id <- as.integer(interaction(fc_df, drop = TRUE, lex.order = TRUE))
+      rs_fc <- rowsum(w_row, fc_id, reorder = TRUE)
+      fc_sum <- numeric(max(fc_id))
+      fc_sum[as.integer(rownames(rs_fc))] <- rs_fc[, 1L]
+      w_eff <- (w_row / fc_sum[fc_id]) * target_w
+    }
+    rs_w <- rowsum(w_eff, p_id, reorder = TRUE)
+    w_sum_p <- numeric(P_n)
+    w_sum_p[as.integer(rownames(rs_w))] <- rs_w[, 1L]
+    w_norm <- ifelse(w_sum_p[p_id] > 0, w_eff / w_sum_p[p_id], 0.0)
     n_rat_p <- as.integer(tabulate(p_id, nbins = P_n))
 
     M_tot <- nrow(vc)
@@ -1131,7 +1163,7 @@
       }
       is_rep_resid <- isTRUE(x$has_replicates) && j == M_tot
       if (is_rep_resid) {
-        rs <- rowsum(w_norm * w_norm, p_id, reorder = FALSE)
+        rs <- rowsum(w_norm * w_norm, p_id, reorder = TRUE)
         mult_mat[as.integer(rownames(rs)), j] <- rs[, 1L]
         next
       }
@@ -1142,9 +1174,10 @@
       }
       key_df <- p_df[, unique(c(person_col, cols_present)), drop = FALSE]
       cid_pc <- as.integer(interaction(key_df, drop = TRUE, lex.order = TRUE))
-      w_pc <- as.numeric(rowsum(w_norm, cid_pc, reorder = FALSE)[, 1L])
-      p_of_pc <- p_id[match(seq_along(w_pc), cid_pc)]
-      rs <- rowsum(w_pc * w_pc, p_of_pc, reorder = FALSE)
+      rs_pc <- rowsum(w_norm, cid_pc, reorder = TRUE)
+      w_pc <- rs_pc[, 1L]
+      p_of_pc <- p_id[match(as.integer(rownames(rs_pc)), cid_pc)]
+      rs <- rowsum(w_pc * w_pc, p_of_pc, reorder = TRUE)
       mult_mat[as.integer(rownames(rs)), j] <- rs[, 1L]
     }
 

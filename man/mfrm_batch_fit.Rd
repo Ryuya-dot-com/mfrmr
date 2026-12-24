@@ -26,6 +26,7 @@ mfrm_batch_fit(
   noncenter_facet = "Person", positive_facets = NULL,
   centering_scope = c("auto", "remainder", "facet"), person_id = NULL,
   population_sd = NULL, facet_interactions = NULL,
+  interaction_policy = "strict", interaction_prior_sd = NULL,
   facet_shrinkage = c("none", "empirical_bayes", "laplace"),
   facet_prior_sd = NULL, on_unmatched_anchor = "error", repeated_ratings = "review",
   missing_codes = NULL, FUN = NULL, replicate_id = NULL,
@@ -102,6 +103,8 @@ term. This option leaves mean squares, estimates and standard errors unchanged.}
   \item{person_id}{Optional person identifier column name in \code{person_data}.}
   \item{population_sd}{Optional positive SD for a fixed zero-mean RSM/PCM MML population when no formula is supplied. With a formula, the SD stays fixed and identifiable mean coefficients are estimated. Fixing the SD emits one \code{mfrm_fixed_population_warning} per distinct assumption in the batch. With \code{return_fits = FALSE}, the compact result carries replicate-specific assumptions in \code{population_assumptions_by_replicate} when retained anchors differ, or the shared assumption in its \code{"fixed_population"} attribute. With centered facets, the default estimates the common population mean and SD. See \code{\link{fit_mfrm}}.}
   \item{facet_interactions}{Optional list of length-2 character vectors declaring joint zero-margin 2-way facet interactions.}
+  \item{interaction_policy}{Interaction identification policy: \code{"strict"} (default), \code{"observed_cells"}, or \code{"regularized"} (for \code{MML}/\code{JML}).}
+  \item{interaction_prior_sd}{Optional positive normal prior SD in logits for interaction terms when \code{interaction_policy = "regularized"}.}
   \item{facet_shrinkage}{Facet regularization mode: \code{"none"} (default), \code{"empirical_bayes"}, or \code{"laplace"}.}
   \item{facet_prior_sd}{Optional prior SD for \code{facet_shrinkage}.}
 }

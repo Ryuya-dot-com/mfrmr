@@ -83,7 +83,9 @@ to rows of \code{newdata} in their original order.
   category limits. An unanchored all-minimum or all-maximum total has
   no finite unadjusted JML measure (\code{FiniteMeasureCount}), though verified
   extremes enter \code{DecisionEligible} at interior cutoffs via monotone
-  dominance and exact profile likelihood ratio. Use
+  dominance (when they meet \code{min_obs_for_decision}, default \code{2L},
+  and calibration support is verified) and are evaluated with the discrete
+  one-sided boundary tail probability. Use
   \code{control = list(facets_compat = TRUE)} only when matching \code{FACETS}
   \code{Xtreme = 0.3} tables, or \code{person_score = "WLE"} in \code{MML} for
   cohort-independent individual decisions. For \code{fixed_by_design}, a supplied

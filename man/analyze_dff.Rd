@@ -28,7 +28,7 @@ analyze_dff(
   With \code{"withhold"}, if a person has multiple ratings at any one level
   of the target facet across the two selected groups, all inferential results
   for that comparison are withheld. Descriptive contrasts are retained.}
-  \item{min_obs}{Minimum required ratings per group for an element to be tested (default \code{10}). The workflow defaults to two. Set \code{dff_min_obs = 10L} there to match this default.}
+  \item{min_obs}{Minimum required ratings per group for an element to be tested (default \code{10}, matching \code{dff_min_obs = 10L} in \code{\link[=mfrm_analysis]{mfrm_analysis()}} and \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}}).}
   \item{p_adjust}{Multiple-testing adjustment method passed to \ifelse{latex}{\code{stats::p.adjust}}{\code{\link[stats]{p.adjust}}} (default \code{"holm"}).}
   \item{threads}{Integer number of C++ worker threads for parallel split-element refits (default \code{1L}).}
 }

@@ -30,11 +30,35 @@
     }
     u <- unique(trimws(as.character(x)))
     u <- u[!is.na(u) & nzchar(u)]
+    if (length(u) == 0L) return(u)
     u_num <- suppressWarnings(as.numeric(u))
-    if (length(u) > 0L && !anyNA(u_num) && !anyDuplicated(u_num)) {
+    if (!anyNA(u_num) && !anyDuplicated(u_num)) {
         return(u[order(u_num)])
     }
-    sort(u)
+    # ISO calendar dates YYYY-MM-DD
+    if (all(grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", u))) {
+        u_date <- suppressWarnings(as.Date(u, format = "%Y-%m-%d"))
+        if (!anyNA(u_date) && !anyDuplicated(u_date)) {
+            return(u[order(u_date)])
+        }
+    }
+    # Shared non-empty prefix ending in a non-digit + nonnegative integer (e.g., Wave1..Wave10, T_01..T_12)
+    m <- regexec("^(.*[^0-9])([0-9]+)$", u, perl = TRUE)
+    parts <- regmatches(u, m)
+    if (all(lengths(parts) == 3L)) {
+        prefixes <- vapply(parts, `[`, character(1), 2L)
+        nums <- suppressWarnings(as.numeric(vapply(parts, `[`, character(1), 3L)))
+        if (length(unique(prefixes)) == 1L && !anyNA(nums) && !anyDuplicated(nums)) {
+            return(u[order(nums)])
+        }
+    }
+    stop(
+        "Ambiguous character `time` labels cannot be ordered safely (",
+        paste(utils::head(u, 6L), collapse = ", "),
+        if (length(u) > 6L) ", ..." else "",
+        "). Convert the time column to a `factor(..., levels = ...)` (or numeric/Date/ISO `YYYY-MM-DD`) before calling `fit_mfrm_drift()`.",
+        call. = FALSE
+    )
 }
 
 .drift_order_id_levels <- function(x) {
@@ -197,6 +221,13 @@
     rt_counts <- matrix(0L, nrow = length(rater_levels), ncol = Tn, dimnames = list(rater_levels, time_levels))
     rt_tab <- table(factor(r_idx, levels = seq_along(rater_levels)), factor(t_idx, levels = seq_len(Tn)))
     rt_counts[, ] <- as.integer(rt_tab)
+    data_hash <- digest::digest(list(
+        j = as.integer(j_idx), r = as.integer(r_idx), t = as.integer(t_idx), x = as.integer(x_idx),
+        facet_idx = lapply(facet_idx, as.integer),
+        score_levels = as.integer(score_levels),
+        person_levels = person_levels, rater_levels = rater_levels, time_levels = time_levels,
+        facet_levels = facet_levels
+    ), algo = "sha256")
     list(data = df, j = as.integer(j_idx), r = as.integer(r_idx), t = as.integer(t_idx), x = as.integer(x_idx),
         raw_score = raw_score, N = nrow(df), N_raw = n_raw, N_omitted = n_omitted, J = length(person_levels),
         R = length(rater_levels), T = Tn, K = K, score_levels = score_levels, columns = list(person = person,
@@ -204,7 +235,7 @@
             rater = rater_levels, time = time_levels), facet_levels), active_facets = active_facets,
         facet_idx = facet_idx, facet_basis = facet_basis, fixed_separated = fixed_separated, bridge_persons = as.integer(bridge_persons),
         person_waves = as.integer(person_waves), wave_components = as.integer(n_wave_comp), rc_counts = rc_counts,
-        rt_counts = rt_counts)
+        rt_counts = rt_counts, data_hash = data_hash)
 }
 
 .drift_layout <- function(dat, time_mode = c("dynamic", "static"), step_mode = c("rater", "shared")) {
@@ -536,7 +567,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         vcov_total = V_total, vcov_hyper = V_s, posterior = list(quad_nodes = quad$nodes, quad_weights = quad$weights,
             person_weights = inner$pi_jm), input = list(columns = dat$columns, levels = dat$levels, active_facets = dat$active_facets,
             facet_basis = dat$facet_basis, score_levels = dat$score_levels, n_raw = dat$N_raw, n_used = dat$N,
-            n_omitted = dat$N_omitted), settings = list(model = model, drift_mode = drift_mode, eb_method = eb_method,
+            n_omitted = dat$N_omitted, data_hash = dat$data_hash), settings = list(model = model, drift_mode = drift_mode, eb_method = eb_method,
             mu_sigma = mu_sigma, delta_sigma = delta_sigma, beta1_sd = beta1_sd, step_sd = step_sd, person_sd = person_sd,
             logistic_scale = logistic_scale, quad_points = quad_points, maxit = maxit, tol = tol, missing = missing,
             drift_threshold = drift_threshold, flag_se_ratio = flag_se_ratio), hyper_se_version = 2L), class = "mfrm_drift")
@@ -1641,7 +1672,12 @@ logLik.mfrm_drift <- function(object, ...) {
         list(NObs = f$model_summary$NObs, NPersons = f$model_summary$NPersons,
              NRaters = f$model_summary$NRaters, NWaves = f$model_summary$NWaves,
              score_levels = f$input$score_levels,
-             person = f$input$levels$person, rater = f$input$levels$rater, time = f$input$levels$time)
+             person = f$input$levels$person, rater = f$input$levels$rater, time = f$input$levels$time,
+             data_hash = f$input$data_hash)
+    }
+    if (any(vapply(fits, function(f) is.null(f$input$data_hash), logical(1)))) {
+        stop(criterion, " comparison requires drift models with recorded data signatures; refit older saved drift objects.",
+             call. = FALSE)
     }
     ref_key <- key_of(ref)
     for (f in fits[-1L]) {

@@ -29,6 +29,19 @@ mfrm_fair_reference_score_fit <- function(fit) .mfrm_validate_fit(fit)
   hold <- function(reason) list(blocked = rep(TRUE, n), location = rep(TRUE, n), reason = reason)
   lay <- fit$xi_layout
   if (fit$method == "MML") {
+    if (!.mfrm_is_penalized(fit)) {
+      audit <- .mfrm_current_boundary(fit)
+      if (isTRUE(audit$detected)) {
+        facet_dir <- FALSE
+        if (!is.null(lay) && length(audit$direction) > 0L && sum(lay$facet_len) > 0L) {
+          f_cols <- unlist(Map(function(s, l) if (l > 0L) s + seq_len(l) else integer(0),
+                               lay$facet_start, lay$facet_len), use.names = FALSE)
+          f_cols <- f_cols[f_cols <= length(audit$direction)]
+          facet_dir <- length(f_cols) > 0L && any(abs(audit$direction[f_cols]) > 1e-6)
+        }
+        if (facet_dir) return(hold("no_finite_calibration"))
+      }
+    }
     flat_basis <- .mfrm_current_location_rank(fit)$population_flat
     if (!length(flat_basis)) return(NULL)
   } else {

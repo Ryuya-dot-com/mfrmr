@@ -85,7 +85,7 @@ test_that("Issue 1: MML EAP shrinkage audit flags extreme reversals and WLE stay
   expect_gt(f_wle$person$FairM[p_idx], ct_rev)
 
   dec <- .tidymfrm_cut_decisions(f_eap, ct_rev)
-  expect_identical(dec$ProbabilityBasis, "exact_posterior")
+  expect_identical(dec$ProbabilityBasis, "conditional_posterior")
   expect_gte(dec$ExtremeShrinkageReversal, 1L)
   expect_gte(dec$EAP_WLE_Discordant, 1L)
   expect_match(dec$InferenceReason, "extreme_shrinkage_reversal")
@@ -209,14 +209,18 @@ test_that("Issue 2: C++ signed profile LR matches base-R deviance for extremes a
     ll_c <- ll_fn(p, cut_th[p])
     ext <- f$person$ExtremeFlag[p]
     if (ext != 0L) {
-      r_ref <- sign(ext) * sqrt(-2 * ll_c)
+      p_tail <- exp(ll_c)
+      p_ref <- if (ext > 0L) max(0.5, 1 - p_tail) else min(0.5, p_tail)
+      r_ref <- max(-8.2, min(8.2, stats::qnorm(p_ref)))
+      expect_equal(res$prob[p], p_ref, tolerance = 1e-6)
+      expect_equal(res$z[p], r_ref, tolerance = 1e-6)
     } else {
       th_hat <- stats::optimize(function(th) ll_fn(p, th), c(-10, 10), maximum = TRUE, tol = 1e-12)$maximum
       ll_hat <- ll_fn(p, th_hat)
       r_ref <- (if (th_hat >= cut_th[p]) 1 else -1) * sqrt(max(0, 2 * (ll_hat - ll_c)))
+      expect_equal(res$z[p], r_ref, tolerance = 1e-6)
+      expect_equal(res$prob[p], stats::pnorm(r_ref), tolerance = 1e-6)
     }
-    expect_equal(res$z[p], r_ref, tolerance = 1e-6)
-    expect_equal(res$prob[p], stats::pnorm(r_ref), tolerance = 1e-6)
   }
 })
 
@@ -235,7 +239,18 @@ test_that("Issues 3 & 4: 3-layer denominators, low-evidence extremes, and min_ob
   d_extra$Score[d_extra$Person == "P002"] <- 4L
 
   f_jml <- fit_mfrm(d_extra, "Person", c("Rater", "Criterion"), "Score", method = "JML")
-  dec <- .tidymfrm_cut_decisions(f_jml, 3.2)
+  # Default min_obs_for_decision = 2L holds 1-rating extreme P_ONE pending
+  dec_def <- .tidymfrm_cut_decisions(f_jml, 3.2)
+  expect_equal(dec_def$TotalPersons, nrow(f_jml$person))
+  expect_equal(dec_def$InsufficientExposureCount, 1L)
+  expect_equal(dec_def$PendingCount, 1L)
+  expect_equal(dec_def$DecisionEligible, nrow(f_jml$person) - 1L)
+  expect_equal(dec_def$ExtremeResolved, 2L)
+  expect_equal(dec_def$ExtremeExcluded, 1L)
+  expect_match(dec_def$InferenceReason, "insufficient_exposure")
+
+  # Explicit min_obs_for_decision = 1L includes P_ONE, evaluated with discrete boundary tail
+  dec <- .tidymfrm_cut_decisions(f_jml, 3.2, min_obs_for_decision = 1L)
   expect_equal(dec$TotalPersons, nrow(f_jml$person))
   expect_equal(dec$DecisionEligible, nrow(f_jml$person))
   expect_equal(dec$PassAvailable, dec$DecisionEligible)

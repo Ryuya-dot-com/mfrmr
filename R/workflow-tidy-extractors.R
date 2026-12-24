@@ -165,8 +165,8 @@ tidy.tidymfrm <- function(x,
       screen_flagged = rt$ScreenFlagged,
       flag = rt$DiagnosticFlag,
       action = rt$RecommendedAction,
-      component_id = rt$ComponentId %||% interval$component_id,
-      element_status = rt$ElementStatus %||% interval$element_status
+      component_id = if ("ComponentId" %in% names(rt)) rt$ComponentId else interval$component_id,
+      element_status = if ("ElementStatus" %in% names(rt)) rt$ElementStatus else interval$element_status
     ))
   }
   if (component %in% c("facets", "persons", "steps", "slopes", "population", "explanatory", "interactions")) {

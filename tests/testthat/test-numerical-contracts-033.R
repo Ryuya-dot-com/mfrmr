@@ -165,7 +165,10 @@ test_that("empirical Bayes shrinkage, batch centering_scope, 4-facet D-study, DF
     ia_all  <- interrater_agreement(d_ia, person = "Person", rater = "Rater", score = "Score", context_facets = "Task")
     ia_pair <- interrater_agreement(d_ia[d_ia$Person %in% paste0("P", 1:8), ],
                                     person = "Person", rater = "Rater", score = "Score", context_facets = "Task")
-    expect_equal(ia_all$summary$Estimate[ia_all$summary$Metric == "AdjacentAgreement"], 1.0)
+    ia_decl <- interrater_agreement(d_ia, person = "Person", rater = "Rater", score = "Score",
+                                    context_facets = "Task", categories = c(0, 2, 4))
+    expect_equal(ia_all$summary$Estimate[ia_all$summary$Metric == "AdjacentAgreement"], 0.5)
+    expect_equal(ia_decl$summary$Estimate[ia_decl$summary$Metric == "AdjacentAgreement"], 1.0)
     expect_equal(ia_all$summary$Estimate[ia_all$summary$Metric == "ICC_2_1"],
                  ia_pair$summary$Estimate[ia_pair$summary$Metric == "ICC_2_1"], tolerance = 1e-12)
   }

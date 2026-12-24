@@ -75,11 +75,11 @@ mfrm_analysis(
   repeated_ratings = c("review", "independent"),
   on_unmatched_anchor = c("error", "warn"),
   noncenter_facet = "Person",
-  centering_scope = c("auto", "all", "remainder"),
+  centering_scope = c("auto", "facet", "remainder"),
   facet_shrinkage = c("none", "empirical_bayes", "laplace"),
   spec = NULL,
   control = list(),
-  min_obs_for_decision = 1L,
+  min_obs_for_decision = 2L,
   g_method = c("auto", "urgenova", "reml", "anova", "minque0")
 )
 
@@ -153,11 +153,11 @@ tidymfrm(
   repeated_ratings = c("review", "independent"),
   on_unmatched_anchor = c("error", "warn"),
   noncenter_facet = "Person",
-  centering_scope = c("auto", "all", "remainder"),
+  centering_scope = c("auto", "facet", "remainder"),
   facet_shrinkage = c("none", "empirical_bayes", "laplace"),
   spec = NULL,
   control = list(),
-  min_obs_for_decision = 1L,
+  min_obs_for_decision = 2L,
   g_method = c("auto", "urgenova", "reml", "anova", "minque0")
 )
 }
@@ -229,13 +229,14 @@ term. This option leaves mean squares, estimates and standard errors unchanged.}
 \item{xtreme}{JML adjustment in weighted total-score units. The default
 \code{0} leaves unanchored extreme totals without finite logit measures
 (\code{FiniteMeasureCount}), while cut-score decisions retain verified extremes
-via monotone dominance and exact profile likelihood ratio. Pass
+via monotone dominance and evaluated with the discrete one-sided boundary tail probability. Pass
 \code{control = list(facets_compat = TRUE)} (or \code{xtreme = 0.3}) only when
 matching \code{FACETS} \code{Xtreme = 0.3} tables.
 See \code{\link[=fit_mfrm]{fit_mfrm()}} for the effect on calibration.}
 
 \item{min_obs_for_decision}{Minimum number of positive-weight ratings required
-for a person to enter the cut-score decision denominator (default \code{1L}).}
+for a person to enter the cut-score decision denominator (default \code{2L};
+pass \code{1L} explicitly to include single-rating examinees).}
 
 \item{g_method}{G-Study estimator forwarded to \code{\link{step_mfrm_gtheory}}
 (\code{"auto"}, \code{"urgenova"}, \code{"reml"}, \code{"anova"}, or \code{"minque0"}).}
@@ -348,7 +349,7 @@ a fixed standard-normal population. \code{NULL} uses the \code{mfrmr} default.}
 
 \item{noncenter_facet}{Facet freed from zero-centering when anchors or covariates set the origin (default \code{"Person"}).}
 
-\item{centering_scope}{Centering constraint scope for partially anchored facets (\code{"auto"}, \code{"all"}, or \code{"remainder"}).}
+\item{centering_scope}{Centering constraint scope for partially anchored facets (\code{"auto"}, \code{"facet"}, or \code{"remainder"}).}
 
 \item{facet_shrinkage}{Facet location shrinkage mode forwarded to \code{\link{fit_mfrm}} (\code{"none"}, \code{"empirical_bayes"}, or \code{"laplace"}).}
 

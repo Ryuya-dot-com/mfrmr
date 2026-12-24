@@ -123,7 +123,7 @@ mfrm_testlet_batch_fit(
   and person scores are withheld and column order may affect batch estimates.}
   \item{maxit}{Maximum \code{L-BFGS-B} iterations per start.}
   \item{reltol}{Projected gradient convergence tolerance.}
-  \item{missing}{\code{"omit"} (default) drops incomplete rows; \code{"fail"} raises an error.}
+  \item{missing}{\code{"omit"} (default) drops incomplete rows; \code{"error"} raises an error (\code{"fail"} is accepted as a deprecated alias).}
   \item{on_unmatched_anchor}{\code{"error"} (default) rejects anchor rows whose levels are absent from retained ratings; \code{"warn"} warns and withholds inference.}
   \item{repeated_ratings}{\code{"review"} (default) flags duplicate rating cells across \code{(person, testlet, facets)} for review and withholds inference; \code{"independent"} declares them independent repeat occasions.}
   \item{include_fair}{Keep \code{FairM}, \code{FairLower} and \code{FairUpper}

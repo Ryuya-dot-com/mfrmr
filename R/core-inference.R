@@ -548,6 +548,12 @@
   base_ready
 }
 
+.mfrm_is_penalized <- function(fit) {
+  ctrl <- fit$control
+  any(c(ctrl$facet_l2_pen, ctrl$interaction_l2_pen, ctrl$slope_l2_pen) > 0, na.rm = TRUE) ||
+    "MLEEstimate" %in% names(fit$facets)
+}
+
 # Element- and component-level localized readiness to avoid blanket cascading NAs.
 .mfrm_local_readiness <- function(fit, readiness = NULL, boundary = NULL,
                                   conditional_rank = NULL, step_audit = NULL) {
@@ -587,8 +593,9 @@
   el_reason <- rep("", n_f)
 
   if (n_f > 0L) {
-    for (f in seq_along(enc$base_facets)) {
-      fnm <- enc$base_facets[f]
+    for (fnm in enc$base_facets) {
+      f <- match(fnm, enc$facets)
+      if (is.na(f)) next
       idx_f <- which(ft$Facet == fnm)
       if (!length(idx_f)) next
       lvl_pos <- match(ft$Level[idx_f], enc$facet_levels[[f]])
@@ -640,9 +647,9 @@
     flat_mat <- boundary$flat %||% conditional_rank$population_flat %||% conditional_rank$conditional_flat
     if (is.matrix(flat_mat) && ncol(flat_mat) > 0L) {
       int_pen <- isTRUE(fit$control$interaction_l2_pen > 0) && !isTRUE(fit$control$facet_l2_pen > 0)
-      for (f in seq_along(enc$base_facets)) {
-        if (f > length(lay$facet_len) || lay$facet_len[f] <= 0L) next
-        fnm <- enc$base_facets[f]
+      for (fnm in enc$base_facets) {
+        f <- match(fnm, enc$facets)
+        if (is.na(f) || f > length(lay$facet_len) || lay$facet_len[f] <= 0L) next
         idx_f <- which(ft$Facet == fnm)
         if (!length(idx_f)) next
         cols_f <- lay$facet_start[f] + seq_len(lay$facet_len[f])

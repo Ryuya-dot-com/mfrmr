@@ -468,85 +468,6 @@ format_mfrm_table <- function(x,
   list(notes = notes, table = equal_count)
 }
 
-#' Render Measurement Reports and Individual Rater Feedback
-#'
-#' Generates a structured Markdown, standalone HTML, or Word (`docx`) report
-#' synthesizing multi-facet connectivity, Many-Facet Rasch and Generalized Partial
-#' Credit Measurement (`RSM`/`PCM`/`GPCM` and optional Markov rater drift),
-#' observed-score Generalizability and Decision Studies (`G-Study`/`D-Study`),
-#' rater diagnostics (`Fair(M)`, `ModelSE` vs `RealSE`, `Infit`/`Outfit`),
-#' optional `RajuSA-Welch` pairwise bias, DFF, and cut-score sensitivity tables,
-#' and individual rater calibration feedback cards.
-#' The opening summary highlights withheld pass decisions and limits of
-#' rater screening. When calibration requires review, it suggests a first check.
-#' The main facet, step and rater tables omit standard errors during review.
-#' Feedback cards omit adjusted scores. A standalone card retains the
-#' descriptive location if weights alone prompted review. See [mfrmr_messages].
-#' Compare equal-count plans in the D-study section. In the unexpected
-#' ratings table, `InputRow` is the one-based row of the supplied data frame.
-#' Only finite standardized residuals contribute to the unexpected-rating count.
-#' During calibration review, these residuals describe the provisional fit.
-#' Only tested pairwise contrasts enter the ranking. A separate table counts
-#' withheld comparisons by reason. Use `summary(wf)$pairwise_bias` for all rows.
-#'
-#' Scoring batches report WLE, conditional SE, status, rating row events and a
-#' reproducibility manifest. Requested cut points and score sensitivity by omitted level are included.
-#' For these reports, supply format, file, title or digits.
-#' Workflow reports include the calibration manifest when the fit recorded one.
-#'
-#' @param x A workflow from [mfrm_analysis()] or [mfrm_workflow()], or a
-#'   fixed-calibration scoring batch from [score_mfrm_bundle()].
-#' @param format Output format: `"markdown"` (default), `"html"`, or `"docx"`
-#'   (requires optional `officer` package in `Suggests`).
-#' @param file Optional file path (use `tempfile(tmpdir = tempdir(), ...)` in
-#'   examples and tests). Required when `format = "docx"`.
-#' @param title Report heading string.
-#' @param include_rater_cards Logical; if `TRUE` (default), appends individual
-#'   actionable calibration feedback cards for each rater. Omitting the cards
-#'   and setting `max_unexpected = 0` still leaves identifiers in rater tables,
-#'   linkage notes and supporting observations for contrasts. Review the report
-#'   before sharing it.
-#' @param max_unexpected Maximum number of unexpected rating rows (`|StdResidual| >= 2`)
-#'   to list (default `10L`).
-#' @param digits Rounding digits for formatted numeric tables (default `3L`).
-#' @param rater Optional ID for a focused rater feedback report.
-#' @param tolerance Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.
-#' @param facet_contrasts Optional named list of signed contrasts for the assessment report.
-#' @param population_alternative Optional second MML fit for a population sensitivity
-#'   comparison of `facet_contrasts`. See [mfrm_contrasts()].
-#' @param contrast_facet Facet for these contrasts. Defaults to the workflow rater facet.
-#' @param response_id Optional performance identifier for direct overlap in [mfrm_contrasts()].
-#' @param criterion_facet Optional non-rater facet for within-criterion score
-#'   SDs, residual versus expected-score correlations and matched residual
-#'   associations. Interpretation depends on the fitted model and assignment.
-#' @param reference_plan Optional common rating plan for original-scale person scores.
-#' @param fair_level Level of the conditional normal approximation for common-plan scores.
-#' @param se_type Optional calibration interval tables using model, real or sandwich SE.
-#'   Real SE covers facets. Model and MML sandwich SE also cover steps and slopes.
-#'   A focused report shows the requested rater's location interval.
-#' @param contrast_se_type Optional covariance basis (`"model"` or `"sandwich"`) for
-#'   `facet_contrasts`. Defaults to `"sandwich"` when `se_type = "sandwich"`, and
-#'   `"model"` otherwise (including when `se_type = "real"` is selected for individual elements).
-#' @param level Confidence level for parameter intervals (default `0.95`).
-#'   Supplying a level alone selects model SE. Omit both arguments for the usual report.
-#' @param conf.level Deprecated alias for `level`.
-#' @param anonymize Logical; default `FALSE`. When `TRUE`, replaces person and
-#'   rater identifiers with deterministic pseudonyms (`Person_XX`, `Rater_XX` in
-#'   sorted label order) across tables, notes, cards, and contrast labels.
-#' @return Character string containing the formatted Markdown/HTML report, or
-#'   the output `.docx` file path (invisibly when `file` is supplied).
-#' @examples
-#' # Saved JML calibration of example_core; see fit_mfrm() for estimation.
-#' saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
-#' ratings <- load_mfrmr_data(saved$dataset)
-#' wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
-#'                     fit = saved$fit) |>
-#'   step_mfrm_diagnose()
-#' md <- render_mfrm_report(wf, format = "markdown")
-#' tmp_html <- tempfile(tmpdir = tempdir(), fileext = ".html")
-#' render_mfrm_report(wf, format = "html", file = tmp_html)
-#' unlink(tmp_html)
-#' @export
 .mfrm_build_pseudonym_map <- function(ids, prefix) {
   vals <- as.character(ids)
   vals <- vals[!is.na(vals) & nzchar(trimws(vals))]
@@ -577,32 +498,43 @@ format_mfrm_table <- function(x,
   pref_clean <- pref_clean[!is.na(pref_clean) & nzchar(pref_clean)]
   pref_esc <- gsub("([][{}()+*^$.|\\\\?])", "\\\\\\1", pref_clean)
   pref_alt <- paste(pref_esc, collapse = "|")
+  # Two-pass simultaneous replacement prevents chaining/swapping when original
+  # IDs resemble pseudonyms (e.g., "Rater_01").
+  tok_prefix <- "\u001eMFRMR_ANON_"
+  tok_suffix <- "\u001f"
+  while (any(grepl(tok_prefix, out, fixed = TRUE))) {
+    tok_prefix <- paste0(tok_prefix, "_")
+  }
+  tokens <- paste0(tok_prefix, seq_along(keys), tok_suffix)
   for (i in seq_along(keys)) {
     k <- keys[i]
     if (!nzchar(k)) next
     esc <- gsub("([][{}()+*^$.|\\\\?])", "\\\\\\1", k)
+    tok <- tokens[i]
     is_non_ascii <- grepl("[^\\x00-\\x7F]", k, perl = TRUE)
     is_short_or_num <- !is_non_ascii && (nchar(k) < 3L || grepl("^[0-9]+$", k))
     if (isTRUE(prose) && is_short_or_num) {
-      # Short or numeric ASCII IDs only match explicit identifier contexts in prose
-      # so headings/articles like "Section 1" or "A fit flag" are not corrupted.
-      out <- gsub(paste0("(`", esc, "`)"), paste0("`", vals[i], "`"), out, perl = TRUE)
-      out <- gsub(paste0("('", esc, "')"), paste0("'", vals[i], "'"), out, perl = TRUE)
-      out <- gsub(paste0("(\"", esc, "\")"), paste0("\"", vals[i], "\""), out, perl = TRUE)
+      out <- gsub(paste0("(`", esc, "`)"), paste0("`", tok, "`"), out, perl = TRUE)
+      out <- gsub(paste0("('", esc, "')"), paste0("'", tok, "'"), out, perl = TRUE)
+      out <- gsub(paste0("(\"", esc, "\")"), paste0("\"", tok, "\""), out, perl = TRUE)
       if (nzchar(pref_alt)) {
         out <- gsub(paste0("(?i)((?:", pref_alt, ")[\\s:=]+)", esc, "(?![A-Za-z0-9_])"),
-                    paste0("\\1", vals[i]), out, perl = TRUE)
+                    paste0("\\1", tok), out, perl = TRUE)
       }
       out <- gsub(paste0("(?<![A-Za-z0-9_])", esc, "(?=\\s*[-\u2212]\\s*)"),
-                  vals[i], out, perl = TRUE)
+                  tok, out, perl = TRUE)
       out <- gsub(paste0("(?<=\\s[-\u2212]\\s)", esc, "(?![A-Za-z0-9_])"),
-                  vals[i], out, perl = TRUE)
+                  tok, out, perl = TRUE)
     } else if (is_non_ascii || grepl("^[[:alnum:]_].*[[:alnum:]_]$|^[[:alnum:]_]$", k)) {
       pat <- paste0("(*UCP)(?<![[:alnum:]_])", esc, "(?![[:alnum:]_])")
-      out <- gsub(pat, vals[i], out, perl = TRUE)
+      out <- gsub(pat, tok, out, perl = TRUE)
     } else {
-      out <- gsub(esc, vals[i], out, perl = TRUE)
+      out <- gsub(esc, tok, out, perl = TRUE)
     }
+  }
+  for (i in seq_along(keys)) {
+    if (!nzchar(keys[i])) next
+    out <- gsub(tokens[i], vals[i], out, fixed = TRUE)
   }
   out
 }
@@ -724,11 +656,6 @@ format_mfrm_table <- function(x,
       if (!is.null(rownames(df))) rownames(df) <- .mfrm_replace_ids_in_text(rownames(df), r_map)
     }
   }
-  if (grepl("manifest", heading, ignore.case = TRUE)) {
-    for (cn in nms) {
-      if (is.character(df[[cn]])) df[[cn]] <- .mfrm_replace_ids_in_text(.mfrm_replace_ids_in_text(df[[cn]], p_map), r_map)
-    }
-  }
   if (grepl("explanatory", heading, ignore.case = TRUE) && "Facet" %in% nms && "Term" %in% nms) {
     r_ex <- as.character(df$Facet) == r_col
     if (any(r_ex)) df$Term[r_ex] <- .mfrm_replace_ids_in_text(df$Term[r_ex], r_map, prose = FALSE)
@@ -756,6 +683,86 @@ format_mfrm_table <- function(x,
   .mfrm_replace_ids_in_text(out, maps$rater, prose = TRUE, prefixes = prefixes)
 }
 
+
+#' Render Measurement Reports and Individual Rater Feedback
+#'
+#' Generates a structured Markdown, standalone HTML, or Word (`docx`) report
+#' synthesizing multi-facet connectivity, Many-Facet Rasch and Generalized Partial
+#' Credit Measurement (`RSM`/`PCM`/`GPCM` and optional Markov rater drift),
+#' observed-score Generalizability and Decision Studies (`G-Study`/`D-Study`),
+#' rater diagnostics (`Fair(M)`, `ModelSE` vs `RealSE`, `Infit`/`Outfit`),
+#' optional `RajuSA-Welch` pairwise bias, DFF, and cut-score sensitivity tables,
+#' and individual rater calibration feedback cards.
+#' The opening summary highlights withheld pass decisions and limits of
+#' rater screening. When calibration requires review, it suggests a first check.
+#' The main facet, step and rater tables omit standard errors during review.
+#' Feedback cards omit adjusted scores. A standalone card retains the
+#' descriptive location if weights alone prompted review. See [mfrmr_messages].
+#' Compare equal-count plans in the D-study section. In the unexpected
+#' ratings table, `InputRow` is the one-based row of the supplied data frame.
+#' Only finite standardized residuals contribute to the unexpected-rating count.
+#' During calibration review, these residuals describe the provisional fit.
+#' Only tested pairwise contrasts enter the ranking. A separate table counts
+#' withheld comparisons by reason. Use `summary(wf)$pairwise_bias` for all rows.
+#'
+#' Scoring batches report WLE, conditional SE, status, rating row events and a
+#' reproducibility manifest. Requested cut points and score sensitivity by omitted level are included.
+#' For these reports, supply format, file, title or digits.
+#' Workflow reports include the calibration manifest when the fit recorded one.
+#'
+#' @param x A workflow from [mfrm_analysis()] or [mfrm_workflow()], or a
+#'   fixed-calibration scoring batch from [score_mfrm_bundle()].
+#' @param format Output format: `"markdown"` (default), `"html"`, or `"docx"`
+#'   (requires optional `officer` package in `Suggests`).
+#' @param file Optional file path (use `tempfile(tmpdir = tempdir(), ...)` in
+#'   examples and tests). Required when `format = "docx"`.
+#' @param title Report heading string.
+#' @param include_rater_cards Logical; if `TRUE` (default), appends individual
+#'   actionable calibration feedback cards for each rater. Omitting the cards
+#'   and setting `max_unexpected = 0` still leaves identifiers in rater tables,
+#'   linkage notes and supporting observations for contrasts. Review the report
+#'   before sharing it.
+#' @param max_unexpected Maximum number of unexpected rating rows (`|StdResidual| >= 2`)
+#'   to list (default `10L`).
+#' @param digits Rounding digits for formatted numeric tables (default `3L`).
+#' @param rater Optional ID for a focused rater feedback report.
+#' @param tolerance Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.
+#' @param facet_contrasts Optional named list of signed contrasts for the assessment report.
+#' @param population_alternative Optional second MML fit for a population sensitivity
+#'   comparison of `facet_contrasts`. See [mfrm_contrasts()].
+#' @param contrast_facet Facet for these contrasts. Defaults to the workflow rater facet.
+#' @param response_id Optional performance identifier for direct overlap in [mfrm_contrasts()].
+#' @param criterion_facet Optional non-rater facet for within-criterion score
+#'   SDs, residual versus expected-score correlations and matched residual
+#'   associations. Interpretation depends on the fitted model and assignment.
+#' @param reference_plan Optional common rating plan for original-scale person scores.
+#' @param fair_level Level of the conditional normal approximation for common-plan scores.
+#' @param se_type Optional calibration interval tables using model, real or sandwich SE.
+#'   Real SE covers facets. Model and MML sandwich SE also cover steps and slopes.
+#'   A focused report shows the requested rater's location interval.
+#' @param contrast_se_type Optional covariance basis (`"model"` or `"sandwich"`) for
+#'   `facet_contrasts`. Defaults to `"sandwich"` when `se_type = "sandwich"`, and
+#'   `"model"` otherwise (including when `se_type = "real"` is selected for individual elements).
+#' @param level Confidence level for parameter intervals (default `0.95`).
+#'   Supplying a level alone selects model SE. Omit both arguments for the usual report.
+#' @param conf.level Deprecated alias for `level`.
+#' @param anonymize Logical; default `FALSE`. When `TRUE`, replaces person and
+#'   rater identifiers with deterministic pseudonyms (`Person_XX`, `Rater_XX` in
+#'   sorted label order) across tables, notes, cards, and contrast labels.
+#' @return Character string containing the formatted Markdown/HTML report, or
+#'   the output `.docx` file path (invisibly when `file` is supplied).
+#' @examples
+#' # Saved JML calibration of example_core; see fit_mfrm() for estimation.
+#' saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
+#' ratings <- load_mfrmr_data(saved$dataset)
+#' wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
+#'                     fit = saved$fit) |>
+#'   step_mfrm_diagnose()
+#' md <- render_mfrm_report(wf, format = "markdown")
+#' tmp_html <- tempfile(tmpdir = tempdir(), fileext = ".html")
+#' render_mfrm_report(wf, format = "html", file = tmp_html)
+#' unlink(tmp_html)
+#' @export
 render_mfrm_report <- function(x,
                                format = c("markdown", "html", "docx"),
                                file = NULL,
@@ -1348,7 +1355,7 @@ render_mfrm_report <- function(x,
       sec <- c(
         sec,
         "### Cut-Score Classification Sensitivity (`ModelSE` vs `RealSE`)",
-        "DecisionEligible (aliased as PassAvailable) counts persons eligible for pass/fail classification, including verified extreme totals at interior cutoffs via monotone dominance. FiniteMeasureCount counts finite logit measures. ExtremeResolved counts unanchored JML extreme totals resolved by monotone dominance; ExtremeExcluded counts extremes left pending (blocked support or insufficient exposure). Borderline counts use exact MML posterior exceedance (EAP) or signed profile likelihood ratio (WLE/CML/JML) as recorded in ProbabilityBasis, with misfit-inflated Real scale; EAP_WLE_Discordant and ExtremeShrinkageReversal flag cohort-shrinkage sensitivity under MML EAP. CutLogit is unavailable if no cutoff can be inverted or if individual thresholds differ. CutLogitMin and CutLogitMax give the range of available thresholds.",
+        "DecisionEligible (aliased as PassAvailable) counts persons eligible for pass/fail classification, including verified extreme totals at interior cutoffs via monotone dominance (subject to min_obs_for_decision, default 2). FiniteMeasureCount counts finite logit measures. ExtremeResolved counts unanchored JML extreme totals resolved by monotone dominance; ExtremeExcluded counts extremes left pending (blocked support or insufficient exposure). Borderline counts use conditional MML posterior exceedance (EAP) or signed profile likelihood ratio / discrete one-sided boundary tail probability (WLE/CML/JML) as recorded in ProbabilityBasis, with misfit-inflated Real scale; EAP_WLE_Discordant and ExtremeShrinkageReversal flag cohort-shrinkage sensitivity under MML EAP. CutLogit is unavailable if no cutoff can be inverted or if individual thresholds differ. CutLogitMin and CutLogitMax give the range of available thresholds.",
         "",
         .tidymfrm_fmt_df_md(dg$decisions, digits = digits),
         ""

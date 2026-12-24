@@ -221,7 +221,7 @@ pair_audit <- check_mfrm_connectivity(pair_obs, pair_plan = pair_plan,
 plot(pair_audit)
 ```
 
-In small panels with five or fewer finite raters (such as `example_core` with four raters), workflow location screening cannot exceed twice the panel SD and is labelled `"No fit flag (location N/A)"` rather than `"No flag"`. `type = "cut_sensitivity"` displays pass rates across `DecisionEligible` (including verified extreme totals at interior cutoffs) and borderline counts computed from exact MML posterior exceedance (or signed profile likelihood ratio for `WLE`/`CML`/`JML`):
+In small panels with five or fewer finite raters (such as `example_core` with four raters), workflow location screening cannot exceed twice the panel SD and is labelled `"No fit flag (location N/A)"` rather than `"No flag"`. `type = "cut_sensitivity"` displays pass rates across `DecisionEligible` (including verified extreme totals at interior cutoffs) and borderline counts computed from conditional MML posterior exceedance (or signed profile likelihood ratio / discrete one-sided boundary tail probability for `WLE`/`CML`/`JML`):
 
 ```{r small-panel-and-cuts, fig.height = 4.4, fig.alt = "Rater screening plot for four raters showing No fit flag (location N/A) and cut-score sensitivity curves for example_core."}
 core <- load_mfrmr_data("example_core")

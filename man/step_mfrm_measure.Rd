@@ -44,7 +44,7 @@ step_mfrm_measure(
   repeated_ratings = c("review", "independent"),
   on_unmatched_anchor = c("error", "warn"),
   noncenter_facet = "Person",
-  centering_scope = c("auto", "all", "remainder"),
+  centering_scope = c("auto", "facet", "remainder"),
   facet_shrinkage = c("none", "empirical_bayes", "laplace"),
   spec = NULL,
   control = list()
@@ -109,7 +109,7 @@ is zero. The default estimates the mean and SD with centered facets.}
 
 \item{noncenter_facet}{Facet freed from zero-centering when anchors or covariates set the origin (default \code{"Person"}).}
 
-\item{centering_scope}{Centering constraint scope for partially anchored facets (\code{"auto"}, \code{"all"}, or \code{"remainder"}).}
+\item{centering_scope}{Centering constraint scope for partially anchored facets (\code{"auto"}, \code{"facet"}, or \code{"remainder"}).}
 
 \item{facet_shrinkage}{Facet location shrinkage mode forwarded to \code{\link{fit_mfrm}} (\code{"none"}, \code{"empirical_bayes"}, or \code{"laplace"}).}
 
@@ -134,7 +134,7 @@ term. This option leaves mean squares, estimates and standard errors unchanged.}
 \item{xtreme}{JML adjustment in weighted total-score units. The default
 \code{0} leaves unanchored extreme totals without finite logit measures
 (while cut-score decisions retain verified extremes via monotone dominance and
-exact profile likelihood ratio). Specify \code{control = list(facets_compat = TRUE)}
+discrete one-sided boundary tail probability). Specify \code{control = list(facets_compat = TRUE)}
 (or \code{xtreme = 0.3}) to reproduce \code{FACETS} \code{Xtreme = 0.3} tables.
 See \code{\link[=fit_mfrm]{fit_mfrm()}} for the effect on calibration.}
 

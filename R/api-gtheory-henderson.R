@@ -176,7 +176,6 @@
   out
 }
 
-#' @export
 .mfrm_gstudy_henderson <- function(data, person, facets, score = NULL, scores = NULL, nesting = NULL, weights = NULL,
     d_study_grid = NULL, truncate_negative = TRUE, missing = c("omit", "error"), include_vcov = TRUE) {
     t0 <- proc.time()[[3L]]
@@ -503,12 +502,10 @@
         d_study = d_df, elapsed_sec = proc.time()[[3L]] - t0), class = "mfrm_gtheory"), "urgenova", data)
 }
 
-#' @export
 .mfrm_gstudy_vcov_henderson <- function(object, ...) {
   object$vc_vcov
 }
 
-#' @export
 .mfrm_gstudy_confint_henderson <- function(object,
                                       parm = NULL,
                                       level = 0.95,
@@ -612,7 +609,6 @@
   out
 }
 
-#' @export
 .mfrm_gstudy_print_henderson <- function(x, ...) {
   x <- .mfrm_refresh_gstudy(x)
   cat(sprintf(
