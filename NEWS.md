@@ -2,6 +2,22 @@
 
 Unreleased.
 
+## Internal architecture and dependencies in 0.4.9
+
+- **Removed `dplyr` and `tidyr` from `Imports` (pure base R data wrangling).**
+  - Replaced all 229 `dplyr::` calls across 11 R files and 9 `tidyr::` calls
+    across 3 R files with internal base-R helpers in `R/utils-base-data.R`
+    (preserving NA handling, exact column types, sort order, row order, and
+    `tbl_df` return contracts). Removed deprecated `dplyr::group_indices()`
+    calls and unused dead helper `residual_pca_wide()`.
+  - Updated `vignettes/mfrmr-get-started.Rmd`,
+    `vignettes/articles/r-companion.Rmd`, and
+    `vignettes/articles/two-facet-steps.Rmd` to use base R `stats::reshape()`,
+    eliminated `dplyr`/`tidyr` calls from tests, and pruned dead declarations
+    from `R/globals.R`.
+  - Preserved exact numerical and structural parity (`max |diff| = 0`) while
+    accelerating repeated data-description and anchor-audit workflows (~2.5x).
+
 ## New in 0.4.9
 
 - **Individual person/script ability anchors in MML (`Facet = "Person"`).**

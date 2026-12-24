@@ -31,7 +31,7 @@
   ref <- keys(reference)
   if (anyDuplicated(ref)) stop("Use one reference per unit key.", call. = FALSE)
   ref$ref_index <- index(reference[[reference_score]])
-  matched <- dplyr::left_join(obs, ref, by = names(obs))
+  matched <- .mfrm_left_join(obs, ref, by = names(obs))
   given <- index(data[[score]])
   error <- matched$ref_index - given
   fields <- c("Planned", "Scored", "Referenced", "Compared", "Matches", "Exact",

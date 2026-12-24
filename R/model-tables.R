@@ -300,7 +300,7 @@
     column <- paste0(labels[i], " / ", fits[[i]]$method, " / ", .mfrm_se_label(fits[[i]], component, se_type), " / ", 100 * conf.level, "% interval")
     right <- rows[[i]]
     names(right)[names(right) == "Value"] <- column
-    result <- dplyr::left_join(result, right, by = keys)
+    result <- .mfrm_left_join(result, right, by = keys)
     result[[column]][is.na(result[[column]])] <- "Not in model"
   }
   result

@@ -1972,7 +1972,16 @@ test_that("rating patterns use the calibrated categories across input groupings"
     summary(diagnose_mfrm(fit), rater_facet = "Rater", criterion_facet = "Criterion")$rating_patterns
   }
   reference <- patterns(ratings)
-  expect_identical(patterns(dplyr::group_by(ratings, Criterion)), reference)
+  crits <- sort(unique(ratings$Criterion))
+  rows <- lapply(crits, function(v) which(ratings$Criterion == v))
+  attr(rows, "ptype") <- integer(0)
+  class(rows) <- c("vctrs_list_of", "vctrs_vctr", "list")
+  groups <- structure(list(Criterion = crits, .rows = rows),
+                      class = c("tbl_df", "tbl", "data.frame"),
+                      row.names = seq_along(crits))
+  grouped <- structure(ratings, class = c("grouped_df", "tbl_df", "tbl", "data.frame"),
+                       groups = groups)
+  expect_identical(patterns(grouped), reference)
   ratings$Score[which(same_work)[1L]] <- 2 + 1e-9
   expect_identical(patterns(ratings), reference)
 })

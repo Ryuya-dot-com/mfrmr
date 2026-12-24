@@ -40,7 +40,6 @@ Depends:
     R (>= 4.1)
 Imports:
     digest,
-    dplyr,
     generics,
     ggplot2 (>= 3.5.0),
     grDevices,
@@ -52,7 +51,6 @@ Imports:
     rlang,
     stats,
     tibble,
-    tidyr,
     tools,
     utils
 LinkingTo:

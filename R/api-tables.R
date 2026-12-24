@@ -119,9 +119,11 @@ score_category_support_profile <- function(prep = NULL, score_distribution = NUL
         rep(FALSE, length(support))
     }
     unused_type <- ifelse(zero_count & internal, "internal", ifelse(zero_count, "boundary", "none"))
-    caveat <- dplyr::case_when(unused_type == "internal" ~ "Zero-count intermediate category; adjacent thresholds are weakly identified.",
-        unused_type == "boundary" ~ "Zero-count boundary category; document the retained support and avoid overinterpreting adjacent thresholds.",
-        TRUE ~ "")
+    caveat <- ifelse(unused_type == "internal",
+        "Zero-count intermediate category; adjacent thresholds are weakly identified.",
+        ifelse(unused_type == "boundary",
+            "Zero-count boundary category; document the retained support and avoid overinterpreting adjacent thresholds.",
+            ""))
     tibble::tibble(Category = support, ZeroCount = zero_count, UnusedCategoryType = unused_type, WeaklyIdentified = zero_count,
         CategoryCaveat = caveat)
 }

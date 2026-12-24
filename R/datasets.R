@@ -338,7 +338,7 @@ list_mfrmr_data <- function(details = FALSE) {
       Criteria = count("Criterion"), CountBasis = "unique labels; absent columns reported as NA",
       PrimaryUse = purposes[i], Design = designs[i], Empirical = FALSE)
   })
-  dplyr::bind_rows(c(list(catalog), extra_rows))
+  .mfrm_bind_rows(c(list(catalog), extra_rows))
 }
 
 #' Load a packaged ordered-response MFRM dataset

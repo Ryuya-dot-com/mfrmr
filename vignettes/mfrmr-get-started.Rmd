@@ -26,7 +26,8 @@ in R with `vignette("mfrmr-get-started", package = "mfrmr")`.
 
 `mfrmr` expects **long format**, with one row per observed rating (omit missing
 assignments rather than entering zero). If your spreadsheet is in wide format
-with one column per criterion, reshape it first with `tidyr::pivot_longer()`:
+with one column per criterion, reshape it first with base R `stats::reshape()`
+(or `tidyr::pivot_longer()` if you use the tidyverse):
 
 ```{r reshape-example}
 library(mfrmr)
@@ -38,13 +39,17 @@ wide <- data.frame(
   Organization = c(3L, NA_integer_),
   stringsAsFactors = FALSE
 )
-long <- tidyr::pivot_longer(
+long <- stats::reshape(
   wide,
-  cols = c("Content", "Organization"),
-  names_to = "Criterion",
-  values_to = "Score",
-  values_drop_na = TRUE
+  varying = c("Content", "Organization"),
+  v.names = "Score",
+  timevar = "Criterion",
+  times = c("Content", "Organization"),
+  direction = "long",
+  new.row.names = seq_len(nrow(wide) * 2L)
 )
+long <- long[!is.na(long$Score), c("Person", "Rater", "Criterion", "Score"), drop = FALSE]
+rownames(long) <- NULL
 long
 ```
 

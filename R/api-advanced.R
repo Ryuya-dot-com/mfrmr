@@ -378,13 +378,32 @@ summary.mfrm_anchored_fit <- function(object, ...) {
     n_available <- sum(!is.na(drift$Flag))
     n_flagged <- if (n_available) sum(drift$Flag, na.rm = TRUE) else NA_integer_
     .mfrm_validate_fit(object$fit)
-    out <- list(n_anchored = n_anchored, n_common = n_common, n_available = n_available, n_flagged = n_flagged, drift_summary = if (n_common > 0L) {
-        dplyr::summarise(dplyr::group_by(drift, .data$Facet), N = dplyr::n(), N_Available = sum(is.finite(.data$Drift)),
-            Mean_Drift = if (any(is.finite(.data$Drift))) mean(abs(.data$Drift), na.rm = TRUE) else NA_real_,
-            Max_Drift = if (any(is.finite(.data$Drift))) max(abs(.data$Drift), na.rm = TRUE) else NA_real_, N_Flagged = if (all(is.na(.data$Flag))) NA_integer_ else sum(.data$Flag, na.rm = TRUE), .groups = "drop")
+    drift_summary <- if (n_common > 0L) {
+        grp <- .mfrm_group_indices_list(drift, "Facet")
+        tibble::tibble(
+            Facet = grp$keys$Facet,
+            N = lengths(grp$rows),
+            N_Available = vapply(grp$rows, function(i) sum(is.finite(drift$Drift[i])), integer(1)),
+            Mean_Drift = vapply(grp$rows, function(i) {
+                d <- drift$Drift[i]
+                if (any(is.finite(d))) mean(abs(d), na.rm = TRUE) else NA_real_
+            }, numeric(1)),
+            Max_Drift = vapply(grp$rows, function(i) {
+                d <- drift$Drift[i]
+                if (any(is.finite(d))) max(abs(d), na.rm = TRUE) else NA_real_
+            }, numeric(1)),
+            N_Flagged = vapply(grp$rows, function(i) {
+                f <- drift$Flag[i]
+                if (all(is.na(f))) NA_integer_ else as.integer(sum(f, na.rm = TRUE))
+            }, integer(1))
+        )
     } else {
         tibble::tibble()
-    }, flagged = dplyr::filter(drift, .data$Flag),
+    }
+    flagged <- drift[!is.na(drift$Flag) & drift$Flag, , drop = FALSE]
+    rownames(flagged) <- NULL
+    out <- list(n_anchored = n_anchored, n_common = n_common, n_available = n_available, n_flagged = n_flagged,
+        drift_summary = drift_summary, flagged = flagged,
         converged = isTRUE(object$fit$converged),
         optimizer_code_zero = isTRUE(object$fit$converged),
         convergence_status = if (isTRUE(object$fit$converged)) "converged" else "not_converged")

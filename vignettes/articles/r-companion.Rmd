@@ -30,7 +30,7 @@ If you are already comfortable with base R pipes (`|>`), data frames, `ggplot2`,
 
 Operational scoring sheets are often exported in **wide format**—one row per examinee-rater pair and one column per rubric criterion. `mfrmr` requires **long format** (one row per observed rating), with character or factor IDs, integer scores, and unassigned cells omitted rather than coded as zero.
 
-Because `tidyr` is imported by `mfrmr`, `tidyr::pivot_longer()` handles this cleanly (base `stats::reshape()` works equivalently):
+Base R `stats::reshape()` handles this without extra packages (`tidyr::pivot_longer()` works equivalently if you use the tidyverse):
 
 ```{r reshape-wide}
 library(mfrmr)
@@ -44,13 +44,18 @@ wide_sheet <- data.frame(
   stringsAsFactors = FALSE
 )
 
-long_sheet <- tidyr::pivot_longer(
+crit_cols <- c("Content", "Organization", "Language")
+long_sheet <- stats::reshape(
   wide_sheet,
-  cols = c("Content", "Organization", "Language"),
-  names_to = "Criterion",
-  values_to = "Score",
-  values_drop_na = TRUE
+  varying = crit_cols,
+  v.names = "Score",
+  timevar = "Criterion",
+  times = crit_cols,
+  direction = "long",
+  new.row.names = seq_len(nrow(wide_sheet) * length(crit_cols))
 )
+long_sheet <- long_sheet[!is.na(long_sheet$Score), c("Person", "Rater", "Criterion", "Score"), drop = FALSE]
+rownames(long_sheet) <- NULL
 head(long_sheet, 6)
 ```
 

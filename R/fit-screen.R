@@ -223,16 +223,22 @@
     }
     tab
   }))
-  groups <- dplyr::group_by(checks, .data$Facet, .data$Statistic)
-  totals <- dplyr::summarise(groups, Total = dplyr::n(),
-    Available = sum(!is.na(.data$Flagged)), Withheld = sum(is.na(.data$Flagged)),
-    Flags = .mfrm_count_flags(.data$Flagged), RoundedFlags = .mfrm_count_flags(.data$RoundedFlagged),
-    ChangedByRounding = .mfrm_count_flags(.data$RoundingChanged), .groups = "drop")
+  grp <- .mfrm_group_indices_list(checks, c("Facet", "Statistic"))
+  totals <- data.frame(
+    Facet = grp$keys$Facet,
+    Statistic = grp$keys$Statistic,
+    Total = lengths(grp$rows),
+    Available = vapply(grp$rows, function(i) sum(!is.na(checks$Flagged[i])), integer(1)),
+    Withheld = vapply(grp$rows, function(i) sum(is.na(checks$Flagged[i])), integer(1)),
+    Flags = vapply(grp$rows, function(i) .mfrm_count_flags(checks$Flagged[i]), integer(1)),
+    RoundedFlags = vapply(grp$rows, function(i) .mfrm_count_flags(checks$RoundedFlagged[i]), integer(1)),
+    ChangedByRounding = vapply(grp$rows, function(i) .mfrm_count_flags(checks$RoundingChanged[i]), integer(1)),
+    stringsAsFactors = FALSE
+  )
   if (!is.null(reference)) {
-    matches <- dplyr::summarise(groups, Compared = sum(!is.na(.data$Agree)),
-      Disagreements = .mfrm_count_flags(!.data$Agree),
-      RoundedDisagreements = .mfrm_count_flags(!.data$AgreeRounded), .groups = "drop")
-    totals <- dplyr::left_join(totals, matches, by = c("Facet", "Statistic"))
+    totals$Compared <- vapply(grp$rows, function(i) sum(!is.na(checks$Agree[i])), integer(1))
+    totals$Disagreements <- vapply(grp$rows, function(i) .mfrm_count_flags(!checks$Agree[i]), integer(1))
+    totals$RoundedDisagreements <- vapply(grp$rows, function(i) .mfrm_count_flags(!checks$AgreeRounded[i]), integer(1))
   }
   settings <- data.frame(Model = fit$model, Method = fit$method, Basis = basis,
     RatingMin = fit$rating_min %||% NA_real_, RatingMax = fit$rating_max %||% NA_real_,
@@ -332,14 +338,27 @@
   names(dat) <- c("person", if (length(unit)) paste0("unit", seq_along(unit)), "Level", "criterion")
   dat$Score <- enc$rating_min + enc$score0[use]
   groups <- setdiff(names(dat), c("criterion", "Score"))
-  categories <- dplyr::count(dat, .data$Level, .data$Score, name = "Ratings")
-  by_unit <- dplyr::summarise(dplyr::group_by(dat, dplyr::across(dplyr::all_of(groups))),
-    Criteria = dplyr::n_distinct(.data$criterion), Repeated = anyDuplicated(.data$criterion) > 0L,
-    Same = dplyr::n_distinct(.data$Score) == 1L, .groups = "drop")
-  units <- dplyr::summarise(dplyr::group_by(by_unit, .data$Level),
-    Units = dplyr::n(), MultiCriterionUnits = sum(.data$Criteria >= 2L & !.data$Repeated),
-    AllEqualUnits = sum(.data$Criteria >= 2L & !.data$Repeated & .data$Same),
-    RepeatedCriterionUnits = sum(.data$Repeated), .groups = "drop")
+  cat_grp <- .mfrm_group_indices_list(dat, c("Level", "Score"))
+  categories <- data.frame(
+    Level = cat_grp$keys$Level,
+    Score = cat_grp$keys$Score,
+    Ratings = lengths(cat_grp$rows),
+    stringsAsFactors = FALSE
+  )
+  unit_grp <- .mfrm_group_indices_list(dat, groups)
+  by_unit <- unit_grp$keys
+  by_unit$Criteria <- vapply(unit_grp$rows, function(i) length(unique(dat$criterion[i])), integer(1))
+  by_unit$Repeated <- vapply(unit_grp$rows, function(i) anyDuplicated(dat$criterion[i]) > 0L, logical(1))
+  by_unit$Same <- vapply(unit_grp$rows, function(i) length(unique(dat$Score[i])) == 1L, logical(1))
+  ul_grp <- .mfrm_group_indices_list(by_unit, "Level")
+  units <- data.frame(
+    Level = ul_grp$keys$Level,
+    Units = lengths(ul_grp$rows),
+    MultiCriterionUnits = vapply(ul_grp$rows, function(i) sum(by_unit$Criteria[i] >= 2L & !by_unit$Repeated[i]), integer(1)),
+    AllEqualUnits = vapply(ul_grp$rows, function(i) sum(by_unit$Criteria[i] >= 2L & !by_unit$Repeated[i] & by_unit$Same[i]), integer(1)),
+    RepeatedCriterionUnits = vapply(ul_grp$rows, function(i) sum(by_unit$Repeated[i]), integer(1)),
+    stringsAsFactors = FALSE
+  )
   endpoints <- .mfrm_score_endpoints(enc)
   dat$low <- endpoints$low[use]
   dat$high <- endpoints$high[use]
@@ -354,14 +373,45 @@
                BottomTwoPercent = if (n) 100 * (lower / n) else NA_real_,
                TopTwoPercent = if (n) 100 * (upper / n) else NA_real_)
   }
-  by_rater <- dplyr::summarise(dplyr::group_by(dat, .data$Level),
-    Persons = dplyr::n_distinct(.data$person), RatingRows = dplyr::n(),
-    concentration(.data$low, .data$high, .data$bottom, .data$top), .groups = "drop")
+  rater_grp <- .mfrm_group_indices_list(dat, "Level")
+  by_rater <- if (length(rater_grp$rows)) {
+    cbind(
+      data.frame(
+        Level = rater_grp$keys$Level,
+        Persons = vapply(rater_grp$rows, function(i) length(unique(dat$person[i])), integer(1)),
+        RatingRows = lengths(rater_grp$rows),
+        stringsAsFactors = FALSE
+      ),
+      do.call(rbind, lapply(rater_grp$rows, function(i) concentration(dat$low[i], dat$high[i], dat$bottom[i], dat$top[i])))
+    )
+  } else {
+    data.frame(Level = dat$Level[0L], Persons = integer(0), RatingRows = integer(0),
+               AtMinimum = integer(0), AtMaximum = integer(0), RowsWith3Plus = integer(0),
+               BottomTwo = integer(0), TopTwo = integer(0), BottomTwoPercent = numeric(0),
+               TopTwoPercent = numeric(0), stringsAsFactors = FALSE)
+  }
   dat$expected <- if (ready) as.numeric(stats::fitted(fit, type = "response"))[use] else NA_real_
-  patterns <- dplyr::summarise(dplyr::group_by(dat, .data$Level, Criterion = .data$criterion),
-    Persons = dplyr::n_distinct(.data$person), RatingRows = dplyr::n(),
-    concentration(.data$low, .data$high, .data$bottom, .data$top),
-    .mfrm_score_spread(.data$Score, .data$expected, .data$person, ready), .groups = "drop")
+  pat_grp <- .mfrm_group_indices_list(dat, c("Level", "criterion"))
+  patterns <- if (length(pat_grp$rows)) {
+    cbind(
+      data.frame(
+        Level = pat_grp$keys$Level,
+        Criterion = pat_grp$keys$criterion,
+        Persons = vapply(pat_grp$rows, function(i) length(unique(dat$person[i])), integer(1)),
+        RatingRows = lengths(pat_grp$rows),
+        stringsAsFactors = FALSE
+      ),
+      do.call(rbind, lapply(pat_grp$rows, function(i) concentration(dat$low[i], dat$high[i], dat$bottom[i], dat$top[i]))),
+      do.call(rbind, lapply(pat_grp$rows, function(i) .mfrm_score_spread(dat$Score[i], dat$expected[i], dat$person[i], ready)))
+    )
+  } else {
+    data.frame(Level = dat$Level[0L], Criterion = dat$criterion[0L], Persons = integer(0),
+               RatingRows = integer(0), AtMinimum = integer(0), AtMaximum = integer(0),
+               RowsWith3Plus = integer(0), BottomTwo = integer(0), TopTwo = integer(0),
+               BottomTwoPercent = numeric(0), TopTwoPercent = numeric(0), SDScore = numeric(0),
+               ResidualExpectedCorrelation = numeric(0), CorrelationPersons = integer(0),
+               CorrelationRows = integer(0), Status = character(0), stringsAsFactors = FALSE)
+  }
   plan <- .mfrm_pair_design(enc, rater, criterion, unit)
   z <- if (ready) stats::residuals(fit, type = "pearson") else rep(NA_real_, length(enc$score0))
   paired <- .mfrm_paired_residuals(plan, z, enc$score0, ready)

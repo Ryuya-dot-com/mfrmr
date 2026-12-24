@@ -482,7 +482,7 @@ prepare_constraint_specs <- function(prep, anchor_df = NULL, group_anchor_df = N
                 next
             }
             if (nrow(anchor_df) > 0) {
-                df <- dplyr::filter(anchor_df, Facet == facet)
+                df <- anchor_df[!is.na(anchor_df$Facet) & anchor_df$Facet == facet, , drop = FALSE]
                 if (nrow(df) > 0) {
                   anchors <- setNames(df$Anchor, df$Level)
                   anchors <- anchors[names(anchors) %in% levels]
@@ -491,21 +491,21 @@ prepare_constraint_specs <- function(prep, anchor_df = NULL, group_anchor_df = N
                 }
             }
             if (nrow(group_anchor_df) > 0) {
-                df <- dplyr::filter(group_anchor_df, Facet == facet)
+                df <- group_anchor_df[!is.na(group_anchor_df$Facet) & group_anchor_df$Facet == facet, , drop = FALSE]
                 if (nrow(df) > 0) {
                   groups <- setNames(df$Group, df$Level)
                   groups <- groups[names(groups) %in% levels]
                   if (length(groups) > 0)
                     group_map[[facet]] <- groups
-                  group_vals <- dplyr::mutate(dplyr::summarize(dplyr::group_by(dplyr::filter(dplyr::distinct(dplyr::select(df, Group, GroupValue)),
-                    !is.na(Group)), Group), GroupValue = {
-                    vals <- GroupValue[!is.na(GroupValue)]
-                    if (length(vals) == 0)
-                      NA_real_
-                    else vals[1]
-                  }, .groups = "drop"), GroupValue = ifelse(is.na(GroupValue), 0, GroupValue))
-                  if (nrow(group_vals) > 0) {
-                    group_values[[facet]] <- setNames(group_vals$GroupValue, group_vals$Group)
+                  gv_df <- unique(df[!is.na(df$Group), c("Group", "GroupValue"), drop = FALSE])
+                  if (nrow(gv_df) > 0) {
+                    gv_grp <- .mfrm_group_indices_list(gv_df, "Group")
+                    gv_vals <- vapply(gv_grp$rows, function(i) {
+                      vals <- gv_df$GroupValue[i]
+                      vals <- vals[!is.na(vals)]
+                      if (length(vals) == 0L) 0 else vals[1L]
+                    }, numeric(1))
+                    group_values[[facet]] <- setNames(gv_vals, gv_grp$keys$Group)
                   }
                 }
             }
@@ -651,12 +651,21 @@ calc_interrater_agreement <- function(obs_df, facet_cols, rater_facet, res = NUL
     if (length(context_cols) == 0) {
         return(list(summary = tibble::tibble(), pairs = tibble::tibble()))
     }
-    obs_df$.context <- dplyr::group_indices(dplyr::group_by(obs_df, dplyr::across(dplyr::all_of(context_cols))))
-    df <- dplyr::select(obs_df, .context, !!rlang::sym(rater_facet), Observed, dplyr::any_of("Weight"))
+    obs_df$.context <- .mfrm_group_id(obs_df, context_cols)
+    keep_cols <- c(".context", rater_facet, "Observed", if ("Weight" %in% names(obs_df)) "Weight")
+    df <- as.data.frame(obs_df[, keep_cols, drop = FALSE], stringsAsFactors = FALSE)
     df$.Weight <- get_weights(df)
-    df <- dplyr::summarize(dplyr::group_by(df, .context, !!rlang::sym(rater_facet)), Score = if (all(is.finite(Observed)))
-        weighted_mean(Observed, .Weight)
-    else NA_real_, Ratings = dplyr::n(), .groups = "drop")
+    grp <- .mfrm_group_indices_list(df, c(".context", rater_facet))
+    df <- tibble::tibble(
+        .context = grp$keys$.context,
+        Score = vapply(grp$rows, function(i) {
+            obs_i <- df$Observed[i]
+            if (all(is.finite(obs_i))) weighted_mean(obs_i, df$.Weight[i]) else NA_real_
+        }, numeric(1)),
+        Ratings = lengths(grp$rows)
+    )
+    df[[rater_facet]] <- grp$keys[[rater_facet]]
+    df <- df[, c(".context", rater_facet, "Score", "Ratings"), drop = FALSE]
     if (nrow(df) == 0) {
         return(list(summary = tibble::tibble(), pairs = tibble::tibble()))
     }
@@ -954,14 +963,6 @@ compute_principal_components <- function(cor_matrix, n_factors) {
     rownames(df) <- u_p
     names(df) <- u_l_sorted[col_order]
     df
-}
-
-residual_pca_wide <- function(prep) {
-    wide <- tidyr::pivot_wider(prep, id_cols = Person, names_from = .Level,
-        names_prefix = "pca_", values_from = std_residual, values_fill = list(std_residual = NA))
-    wide <- tibble::column_to_rownames(wide, "Person")
-    names(wide) <- substring(names(wide), 5L)
-    wide
 }
 
 compute_pca_overall <- function(obs_df, facet_names, max_factors = 10L) {

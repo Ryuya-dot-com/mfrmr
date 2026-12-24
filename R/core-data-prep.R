@@ -49,7 +49,7 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
     repeated_ratings <- match.arg(repeated_ratings)
     if (!is.data.frame(data))
         stop("`data` must be a data.frame.", call. = FALSE)
-    data <- dplyr::ungroup(data)
+    data <- .mfrm_ungroup(data)
     preparation_notes <- list()
     emit_preparation_messages <- isTRUE(getOption("mfrmr.show_preparation_messages", FALSE))
     add_preparation_note <- function(stage, condition, severity = "info", count = NA_integer_, affected = "",
@@ -129,8 +129,10 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
     input <- .mfrm_ingest_ratings(data, person_col, facet_cols, score_col, weight_col)
     row_events <- .mfrm_row_events(source, data, input, c(person_col, facet_cols),
         score_col, weight_col, repeated_ratings)
-    df <- dplyr::rename(dplyr::select(input$data, dplyr::all_of(cols)), Person = dplyr::all_of(person_col), Score = dplyr::all_of(score_col))
-    if (!is.null(weight_col)) df <- dplyr::rename(df, Weight = dplyr::all_of(weight_col))
+    df <- input$data[, cols, drop = FALSE]
+    names(df)[match(person_col, names(df))] <- "Person"
+    names(df)[match(score_col, names(df))] <- "Score"
+    if (!is.null(weight_col)) names(df)[match(weight_col, names(df))] <- "Weight"
     raw_person_id <- as.character(data[[person_col]])
     raw_facet_id <- lapply(data[facet_cols], as.character)
     score_tol <- 1e-8
@@ -211,7 +213,7 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
             count = rounded_n, affected = score_col, message = "Normalized retained scores within 1e-6 of an integer to the nearest category code.",
             action = "Inspect the source scores; genuine fractional responses require explicit recoding.")
     }
-    df <- dplyr::mutate(df, Score = as.integer(round(Score)))
+    df$Score <- as.integer(round(df$Score))
     if (!is.finite(sum(df$Weight))) {
         stop("The sum of retained weights exceeds finite numeric range. Choose a representable weighting scheme explicitly; weights are not rescaled automatically.",
             call. = FALSE)
@@ -310,7 +312,7 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
                   "Inspect `describe_mfrm_data(...)$score_support$score_map` and document the mapping, or preserve the intended support explicitly."
                 })
             warning(recode_msg, call. = FALSE)
-            df <- dplyr::mutate(df, Score = match(Score, score_vals) + rating_min - 1)
+            df$Score <- match(df$Score, score_vals) + rating_min - 1
             rating_max <- rating_min + length(score_vals) - 1
             expected_vals <- seq(rating_min, rating_max)
         }
@@ -325,7 +327,7 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
     else {
         score_map <- tibble::tibble(OriginalScore = observed_score_values, InternalScore = seq(rating_min, rating_max))
     }
-    df <- dplyr::mutate(df, score_k = Score - rating_min)
+    df$score_k <- df$Score - rating_min
     unused_score_categories <- setdiff(seq(rating_min, rating_max), sort(unique(df$Score)))
     n_cat <- rating_max - rating_min + 1L
     bad_score_k <- !is.finite(df$score_k) | df$score_k < 0L | df$score_k >= n_cat
@@ -337,7 +339,8 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
             else "", ". Check `rating_min`/`rating_max` or recode the score column before fitting.",
             call. = FALSE)
     }
-    df <- dplyr::mutate(df, Person = factor(Person), dplyr::across(dplyr::all_of(facet_cols), ~factor(.x)))
+    df$Person <- factor(df$Person)
+    for (fc in facet_cols) df[[fc]] <- factor(df[[fc]])
     facet_names <- facet_cols
     facet_levels <- lapply(facet_names, function(f) levels(df[[f]]))
     names(facet_levels) <- facet_names

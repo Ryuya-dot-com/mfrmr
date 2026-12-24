@@ -9,9 +9,10 @@ normalize_anchor_df <- function(df) {
     if (length(facet_col) == 0 || length(level_col) == 0 || length(anchor_col) == 0) {
         return(tibble::tibble(Facet = character(0), Level = character(0), Anchor = numeric(0)))
     }
-    dplyr::filter(tibble::tibble(Facet = as.character(df[[facet_col[1]]]),
+    out <- tibble::tibble(Facet = as.character(df[[facet_col[1]]]),
         Level = .mfrm_id_labels(df[[level_col[1]]], "anchors$Level"),
-        Anchor = .mfrm_anchor_values(df[[anchor_col[1]]], "anchors")), !is.na(Facet), !is.na(Level))
+        Anchor = .mfrm_anchor_values(df[[anchor_col[1]]], "anchors"))
+    out[!is.na(out$Facet) & !is.na(out$Level), , drop = FALSE]
 }
 
 normalize_group_anchor_df <- function(df) {
@@ -27,11 +28,11 @@ normalize_group_anchor_df <- function(df) {
         0) {
         return(tibble::tibble(Facet = character(0), Level = character(0), Group = character(0), GroupValue = numeric(0)))
     }
-    dplyr::filter(tibble::tibble(Facet = as.character(df[[facet_col[1]]]),
+    out <- tibble::tibble(Facet = as.character(df[[facet_col[1]]]),
         Level = .mfrm_id_labels(df[[level_col[1]]], "group_anchors$Level"),
         Group = .mfrm_id_labels(df[[group_col[1]]], "group_anchors$Group"),
-        GroupValue = .mfrm_anchor_values(df[[value_col[1]]], "group_anchors")),
-        !is.na(Facet), !is.na(Level), !is.na(Group))
+        GroupValue = .mfrm_anchor_values(df[[value_col[1]]], "group_anchors"))
+    out[!is.na(out$Facet) & !is.na(out$Level) & !is.na(out$Group), , drop = FALSE]
 }
 
 collect_anchor_levels <- function(prep) {
@@ -42,7 +43,7 @@ collect_anchor_levels <- function(prep) {
             return(tibble::tibble())
         tibble::tibble(Facet = as.character(facet), Level = as.character(lv))
     })
-    dplyr::bind_rows(rows)
+    .mfrm_bind_rows(rows, as_tibble = TRUE)
 }
 
 safe_join_key <- function(facet, level) {
@@ -81,12 +82,15 @@ build_anchor_recommendations <- function(facet_summary, issue_counts, design_che
         }
     }
     if (!is.null(facet_summary) && nrow(facet_summary) > 0) {
-        link_tbl <- dplyr::filter(facet_summary, Facet != "Person", AnchoredLevels > 0, AnchoredLevels < min_common_anchors)
+        link_tbl <- facet_summary[!is.na(facet_summary$Facet) & facet_summary$Facet != "Person" &
+            !is.na(facet_summary$AnchoredLevels) & facet_summary$AnchoredLevels > 0 &
+            facet_summary$AnchoredLevels < min_common_anchors, , drop = FALSE]
         if (nrow(link_tbl) > 0) {
             rec <- c(rec, paste0("Package count screen: consider >= ", min_common_anchors, " directly anchored levels per facet. This does not verify cross-run identity or empirical connectedness. Low-count facets: ",
                 paste(link_tbl$Facet, collapse = ", "), "."))
         }
-        fixed_tbl <- dplyr::filter(facet_summary, FreeLevels <= 0, !Facet %in% dummy_facets)
+        fixed_tbl <- facet_summary[!is.na(facet_summary$FreeLevels) & facet_summary$FreeLevels <= 0 &
+            !(facet_summary$Facet %in% dummy_facets), , drop = FALSE]
         if (nrow(fixed_tbl) > 0) {
             rec <- c(rec, paste0("All levels are covered by direct or group constraints in: ", paste(fixed_tbl$Facet,
                 collapse = ", "), ". Group members can still vary subject to their mean constraint; coverage is not a count of free parameters."))
@@ -152,8 +156,13 @@ audit_anchor_tables <- function(prep, anchor_df = NULL, group_anchor_df = NULL, 
         anchors_clean <- .mfrmr_empty_anchor_audit$anchors
         groups_clean <- .mfrmr_empty_anchor_audit$group_anchors
         issues <- .mfrmr_empty_anchor_audit$issues
-        facet_summary <- dplyr::mutate(dplyr::summarize(dplyr::group_by(level_df, Facet), Levels = dplyr::n_distinct(Level), .groups = "drop"),
-            AnchoredLevels = 0L, GroupedLevels = 0L, GroupCount = 0L, ConstrainedLevels = 0L, OverlapLevels = 0L)
+        fg <- .mfrm_group_indices_list(level_df, "Facet")
+        facet_summary <- tibble::tibble(
+            Facet = fg$keys$Facet,
+            Levels = vapply(fg$rows, function(i) length(unique(level_df$Level[i])), integer(1)),
+            AnchoredLevels = 0L, GroupedLevels = 0L, GroupCount = 0L,
+            ConstrainedLevels = 0L, OverlapLevels = 0L
+        )
     }
     else {
         valid_keys <- safe_join_key(level_df$Facet, level_df$Level)
@@ -188,96 +197,225 @@ audit_anchor_tables <- function(prep, anchor_df = NULL, group_anchor_df = NULL, 
         else {
             tibble::tibble()
         }
-        anchor_in <- dplyr::mutate(normalize_anchor_df(anchor_df), .Row = dplyr::row_number(), Facet = trimws(as.character(Facet)),
-            Level = trimws(as.character(Level)), .Key = safe_join_key(Facet, Level), .ValidFacet = Facet %in%
-                all_facets, .ValidLevel = .Key %in% valid_keys, .ValidValue = is.finite(Anchor))
-        group_in <- dplyr::mutate(normalize_group_anchor_df(group_anchor_df), .Row = dplyr::row_number(), Facet = trimws(as.character(Facet)),
-            Level = trimws(as.character(Level)), Group = trimws(as.character(Group)), .Key = safe_join_key(Facet,
-                Level), .ValidFacet = Facet %in% all_facets, .ValidLevel = .Key %in% valid_keys, .ValidGroup = nzchar(Group),
-            .FiniteGroupValue = is.finite(GroupValue))
-        issues <- list(anchor_schema_mismatch = anchor_schema_issue, group_anchor_schema_mismatch = group_schema_issue,
-            unknown_anchor_facets = dplyr::select(dplyr::filter(anchor_in, !.ValidFacet), Facet, Level, Anchor), unknown_anchor_levels = dplyr::select(dplyr::filter(anchor_in,
-                .ValidFacet, !.ValidLevel), Facet, Level, Anchor), invalid_anchor_values = dplyr::select(dplyr::filter(anchor_in,
-                .ValidFacet, .ValidLevel, !.ValidValue), Facet, Level, Anchor), duplicate_anchors = dplyr::filter(dplyr::summarize(dplyr::group_by(dplyr::filter(anchor_in,
-                .ValidFacet, .ValidLevel, .ValidValue), Facet, Level), Rows = dplyr::n(), DistinctValues = dplyr::n_distinct(Anchor),
-                Values = paste(unique(round(Anchor, 6)), collapse = ", "), .groups = "drop"), Rows >
-                1 | DistinctValues > 1), unknown_group_facets = dplyr::select(dplyr::filter(group_in, !.ValidFacet),
-                Facet, Level, Group, GroupValue), unknown_group_levels = dplyr::select(dplyr::filter(group_in, .ValidFacet,
-                !.ValidLevel), Facet, Level, Group, GroupValue), invalid_group_labels = dplyr::select(dplyr::filter(group_in,
-                .ValidFacet, .ValidLevel, !.ValidGroup), Facet, Level, Group, GroupValue), duplicate_group_assignments = dplyr::filter(dplyr::summarize(dplyr::group_by(dplyr::filter(group_in,
-                .ValidFacet, .ValidLevel, .ValidGroup), Facet, Level), Rows = dplyr::n(), DistinctGroups = dplyr::n_distinct(Group),
-                Groups = paste(unique(Group), collapse = ", "), .groups = "drop"), Rows > 1 | DistinctGroups >
-                1))
-        anchors_clean <- dplyr::select(dplyr::ungroup(dplyr::slice_tail(dplyr::group_by(dplyr::arrange(dplyr::filter(anchor_in, .ValidFacet, .ValidLevel,
-            .ValidValue), .Row), Facet, Level), n = 1)), Facet, Level, Anchor)
-        groups_clean <- dplyr::select(dplyr::ungroup(dplyr::slice_tail(dplyr::group_by(dplyr::arrange(dplyr::filter(group_in, .ValidFacet, .ValidLevel,
-            .ValidGroup), .Row), Facet, Level), n = 1)), Facet, Level, Group, GroupValue, .FiniteGroupValue)
-        group_value_tbl <- dplyr::summarize(dplyr::group_by(dplyr::arrange(groups_clean, Facet, Group), Facet, Group), .NFinite = sum(.FiniteGroupValue,
-            na.rm = TRUE), ChosenGroupValue = if (any(.FiniteGroupValue))
-            dplyr::last(GroupValue[.FiniteGroupValue])
-        else 0, DistinctFiniteValues = dplyr::n_distinct(GroupValue[.FiniteGroupValue]), FiniteValues = paste(unique(round(GroupValue[.FiniteGroupValue],
-            6)), collapse = ", "), .groups = "drop")
-        issues$missing_group_values <- dplyr::select(dplyr::filter(group_value_tbl, .NFinite == 0), Facet, Group)
-        issues$group_value_conflicts <- dplyr::select(dplyr::filter(group_value_tbl, DistinctFiniteValues > 1), Facet,
-            Group, DistinctFiniteValues, FiniteValues)
-        groups_clean <- dplyr::mutate(dplyr::rename(dplyr::left_join(dplyr::select(groups_clean, Facet, Level, Group), dplyr::select(group_value_tbl,
-            Facet, Group, ChosenGroupValue), by = c("Facet", "Group")), GroupValue = ChosenGroupValue),
-            GroupValue = ifelse(is.finite(GroupValue), GroupValue, 0))
-        overlap_tbl <- dplyr::inner_join(dplyr::select(anchors_clean, Facet, Level), dplyr::select(groups_clean, Facet, Level),
-            by = c("Facet", "Level"))
+        anchor_in <- normalize_anchor_df(anchor_df)
+        anchor_in$.Row <- seq_len(nrow(anchor_in))
+        anchor_in$Facet <- trimws(as.character(anchor_in$Facet))
+        anchor_in$Level <- trimws(as.character(anchor_in$Level))
+        anchor_in$.Key <- safe_join_key(anchor_in$Facet, anchor_in$Level)
+        anchor_in$.ValidFacet <- anchor_in$Facet %in% all_facets
+        anchor_in$.ValidLevel <- anchor_in$.Key %in% valid_keys
+        anchor_in$.ValidValue <- is.finite(anchor_in$Anchor)
+
+        group_in <- normalize_group_anchor_df(group_anchor_df)
+        group_in$.Row <- seq_len(nrow(group_in))
+        group_in$Facet <- trimws(as.character(group_in$Facet))
+        group_in$Level <- trimws(as.character(group_in$Level))
+        group_in$Group <- trimws(as.character(group_in$Group))
+        group_in$.Key <- safe_join_key(group_in$Facet, group_in$Level)
+        group_in$.ValidFacet <- group_in$Facet %in% all_facets
+        group_in$.ValidLevel <- group_in$.Key %in% valid_keys
+        group_in$.ValidGroup <- nzchar(group_in$Group)
+        group_in$.FiniteGroupValue <- is.finite(group_in$GroupValue)
+
+        valid_anchor_rows <- anchor_in[anchor_in$.ValidFacet & anchor_in$.ValidLevel & anchor_in$.ValidValue, , drop = FALSE]
+        dup_a_grp <- .mfrm_group_indices_list(valid_anchor_rows, c("Facet", "Level"))
+        dup_a_tbl <- if (length(dup_a_grp$rows)) {
+            rows_n <- lengths(dup_a_grp$rows)
+            dist_v <- vapply(dup_a_grp$rows, function(i) length(unique(valid_anchor_rows$Anchor[i])), integer(1))
+            keep_d <- rows_n > 1L | dist_v > 1L
+            if (any(keep_d)) {
+                tibble::tibble(
+                    Facet = dup_a_grp$keys$Facet[keep_d],
+                    Level = dup_a_grp$keys$Level[keep_d],
+                    Rows = rows_n[keep_d],
+                    DistinctValues = dist_v[keep_d],
+                    Values = vapply(dup_a_grp$rows[keep_d], function(i) paste(unique(round(valid_anchor_rows$Anchor[i], 6)), collapse = ", "), character(1))
+                )
+            } else {
+                tibble::tibble(Facet = character(), Level = character(), Rows = integer(), DistinctValues = integer(), Values = character())
+            }
+        } else {
+            tibble::tibble(Facet = character(), Level = character(), Rows = integer(), DistinctValues = integer(), Values = character())
+        }
+
+        valid_group_rows <- group_in[group_in$.ValidFacet & group_in$.ValidLevel & group_in$.ValidGroup, , drop = FALSE]
+        dup_g_grp <- .mfrm_group_indices_list(valid_group_rows, c("Facet", "Level"))
+        dup_g_tbl <- if (length(dup_g_grp$rows)) {
+            rows_n <- lengths(dup_g_grp$rows)
+            dist_g <- vapply(dup_g_grp$rows, function(i) length(unique(valid_group_rows$Group[i])), integer(1))
+            keep_d <- rows_n > 1L | dist_g > 1L
+            if (any(keep_d)) {
+                tibble::tibble(
+                    Facet = dup_g_grp$keys$Facet[keep_d],
+                    Level = dup_g_grp$keys$Level[keep_d],
+                    Rows = rows_n[keep_d],
+                    DistinctGroups = dist_g[keep_d],
+                    Groups = vapply(dup_g_grp$rows[keep_d], function(i) paste(unique(valid_group_rows$Group[i]), collapse = ", "), character(1))
+                )
+            } else {
+                tibble::tibble(Facet = character(), Level = character(), Rows = integer(), DistinctGroups = integer(), Groups = character())
+            }
+        } else {
+            tibble::tibble(Facet = character(), Level = character(), Rows = integer(), DistinctGroups = integer(), Groups = character())
+        }
+
+        issues <- list(
+            anchor_schema_mismatch = anchor_schema_issue,
+            group_anchor_schema_mismatch = group_schema_issue,
+            unknown_anchor_facets = anchor_in[!anchor_in$.ValidFacet, c("Facet", "Level", "Anchor"), drop = FALSE],
+            unknown_anchor_levels = anchor_in[anchor_in$.ValidFacet & !anchor_in$.ValidLevel, c("Facet", "Level", "Anchor"), drop = FALSE],
+            invalid_anchor_values = anchor_in[anchor_in$.ValidFacet & anchor_in$.ValidLevel & !anchor_in$.ValidValue, c("Facet", "Level", "Anchor"), drop = FALSE],
+            duplicate_anchors = dup_a_tbl,
+            unknown_group_facets = group_in[!group_in$.ValidFacet, c("Facet", "Level", "Group", "GroupValue"), drop = FALSE],
+            unknown_group_levels = group_in[group_in$.ValidFacet & !group_in$.ValidLevel, c("Facet", "Level", "Group", "GroupValue"), drop = FALSE],
+            invalid_group_labels = group_in[group_in$.ValidFacet & group_in$.ValidLevel & !group_in$.ValidGroup, c("Facet", "Level", "Group", "GroupValue"), drop = FALSE],
+            duplicate_group_assignments = dup_g_tbl
+        )
+
+        # Last row per Facet-Level (by .Row), returned in sorted (Facet, Level) order
+        a_ord <- valid_anchor_rows[order(valid_anchor_rows$.Row), , drop = FALSE]
+        a_keep <- !duplicated(a_ord[, c("Facet", "Level"), drop = FALSE], fromLast = TRUE)
+        anchors_clean <- a_ord[a_keep, c("Facet", "Level", "Anchor"), drop = FALSE]
+        if (nrow(anchors_clean) > 0L) {
+            anchors_clean <- anchors_clean[order(anchors_clean$Facet, anchors_clean$Level), , drop = FALSE]
+        }
+
+        g_ord <- valid_group_rows[order(valid_group_rows$.Row), , drop = FALSE]
+        g_keep <- !duplicated(g_ord[, c("Facet", "Level"), drop = FALSE], fromLast = TRUE)
+        groups_clean <- g_ord[g_keep, c("Facet", "Level", "Group", "GroupValue", ".FiniteGroupValue"), drop = FALSE]
+        if (nrow(groups_clean) > 0L) {
+            groups_clean <- groups_clean[order(groups_clean$Facet, groups_clean$Level), , drop = FALSE]
+        }
+
+        gv_ord <- if (nrow(groups_clean) > 0L) groups_clean[order(groups_clean$Facet, groups_clean$Group), , drop = FALSE] else groups_clean
+        gv_grp <- .mfrm_group_indices_list(gv_ord, c("Facet", "Group"))
+        group_value_tbl <- tibble::tibble(
+            Facet = gv_grp$keys$Facet,
+            Group = gv_grp$keys$Group,
+            .NFinite = vapply(gv_grp$rows, function(i) sum(gv_ord$.FiniteGroupValue[i], na.rm = TRUE), integer(1)),
+            ChosenGroupValue = vapply(gv_grp$rows, function(i) {
+                fin <- gv_ord$.FiniteGroupValue[i]
+                if (any(fin)) {
+                    vals <- gv_ord$GroupValue[i][fin]
+                    vals[length(vals)]
+                } else 0
+            }, numeric(1)),
+            DistinctFiniteValues = vapply(gv_grp$rows, function(i) {
+                fin <- gv_ord$.FiniteGroupValue[i]
+                length(unique(gv_ord$GroupValue[i][fin]))
+            }, integer(1)),
+            FiniteValues = vapply(gv_grp$rows, function(i) {
+                fin <- gv_ord$.FiniteGroupValue[i]
+                paste(unique(round(gv_ord$GroupValue[i][fin], 6)), collapse = ", ")
+            }, character(1))
+        )
+        issues$missing_group_values <- group_value_tbl[group_value_tbl$.NFinite == 0L, c("Facet", "Group"), drop = FALSE]
+        issues$group_value_conflicts <- group_value_tbl[group_value_tbl$DistinctFiniteValues > 1L, c("Facet", "Group", "DistinctFiniteValues", "FiniteValues"), drop = FALSE]
+        groups_clean <- .mfrm_left_join(
+            groups_clean[, c("Facet", "Level", "Group"), drop = FALSE],
+            group_value_tbl[, c("Facet", "Group", "ChosenGroupValue"), drop = FALSE],
+            by = c("Facet", "Group")
+        )
+        names(groups_clean)[names(groups_clean) == "ChosenGroupValue"] <- "GroupValue"
+        groups_clean$GroupValue <- ifelse(is.finite(groups_clean$GroupValue), groups_clean$GroupValue, 0)
+        overlap_tbl <- .mfrm_inner_join(
+            anchors_clean[, c("Facet", "Level"), drop = FALSE],
+            groups_clean[, c("Facet", "Level"), drop = FALSE],
+            by = c("Facet", "Level")
+        )
         issues$overlap_anchor_group <- overlap_tbl
-        constrained_counts <- dplyr::summarize(dplyr::group_by(dplyr::distinct(dplyr::bind_rows(dplyr::select(anchors_clean, Facet, Level),
-            dplyr::select(groups_clean, Facet, Level)), Facet, Level), Facet), ConstrainedLevels = dplyr::n_distinct(Level),
-            .groups = "drop")
-        facet_counts <- dplyr::summarize(dplyr::group_by(level_df, Facet), Levels = dplyr::n_distinct(Level), .groups = "drop")
-        anchor_counts <- dplyr::summarize(dplyr::group_by(anchors_clean, Facet), AnchoredLevels = dplyr::n_distinct(Level),
-            .groups = "drop")
-        group_counts <- dplyr::summarize(dplyr::group_by(groups_clean, Facet), GroupedLevels = dplyr::n_distinct(Level), GroupCount = dplyr::n_distinct(Group),
-            .groups = "drop")
-        overlap_counts <- dplyr::summarize(dplyr::group_by(overlap_tbl, Facet), OverlapLevels = dplyr::n_distinct(Level),
-            .groups = "drop")
-        facet_summary <- dplyr::left_join(dplyr::left_join(dplyr::left_join(dplyr::left_join(facet_counts, anchor_counts, by = "Facet"),
-            group_counts, by = "Facet"), constrained_counts, by = "Facet"), overlap_counts, by = "Facet")
+
+        count_distinct_levels <- function(tbl, col_name) {
+            if (nrow(tbl) == 0L) return(stats::setNames(tibble::tibble(Facet = character(), N = integer()), c("Facet", col_name)))
+            g <- .mfrm_group_indices_list(tbl, "Facet")
+            out <- tibble::tibble(Facet = g$keys$Facet, N = vapply(g$rows, function(i) length(unique(tbl$Level[i])), integer(1)))
+            names(out)[2L] <- col_name
+            out
+        }
+        all_constrained <- unique(.mfrm_bind_rows(list(
+            anchors_clean[, c("Facet", "Level"), drop = FALSE],
+            groups_clean[, c("Facet", "Level"), drop = FALSE]
+        ), as_tibble = TRUE))
+        constrained_counts <- count_distinct_levels(all_constrained, "ConstrainedLevels")
+        facet_counts <- count_distinct_levels(level_df, "Levels")
+        anchor_counts <- count_distinct_levels(anchors_clean, "AnchoredLevels")
+        g_grp <- .mfrm_group_indices_list(groups_clean, "Facet")
+        group_counts <- tibble::tibble(
+            Facet = g_grp$keys$Facet,
+            GroupedLevels = vapply(g_grp$rows, function(i) length(unique(groups_clean$Level[i])), integer(1)),
+            GroupCount = vapply(g_grp$rows, function(i) length(unique(groups_clean$Group[i])), integer(1))
+        )
+        overlap_counts <- count_distinct_levels(overlap_tbl, "OverlapLevels")
+        facet_summary <- .mfrm_left_join(
+            .mfrm_left_join(
+                .mfrm_left_join(
+                    .mfrm_left_join(facet_counts, anchor_counts, by = "Facet"),
+                    group_counts, by = "Facet"),
+                constrained_counts, by = "Facet"),
+            overlap_counts, by = "Facet")
     }
-    facet_summary <- dplyr::arrange(dplyr::mutate(facet_summary, AnchoredLevels = tidyr::replace_na(AnchoredLevels,
-        0L), GroupedLevels = tidyr::replace_na(GroupedLevels, 0L), GroupCount = tidyr::replace_na(GroupCount,
-        0L), ConstrainedLevels = tidyr::replace_na(ConstrainedLevels, 0L), OverlapLevels = tidyr::replace_na(OverlapLevels,
-        0L), FreeLevels = pmax(Levels - ConstrainedLevels, 0L), Noncenter = Facet == noncenter_facet,
-        DummyFacet = Facet %in% dummy_facets, Centered = !Noncenter & !DummyFacet & !(identical(centering_scope,
-            "anchor_origin") & ConstrainedLevels > 0L), OriginBasis = dplyr::case_when(DummyFacet ~ "fixed_zero",
-            identical(centering_scope, "anchor_origin") & AnchoredLevels > 0L & GroupedLevels > 0L ~
-                "direct_and_group_anchors", identical(centering_scope, "anchor_origin") & AnchoredLevels >
-                0L ~ "direct_anchors", identical(centering_scope, "anchor_origin") & GroupedLevels >
-                0L ~ "group_anchors", Noncenter & AnchoredLevels > 0L ~ "direct_anchors", Noncenter &
-                GroupedLevels > 0L ~ "group_anchors", Noncenter ~ "estimated_origin", identical(centering_scope,
-                "remainder") ~ "remainder_zero_sum", TRUE ~ "zero_sum")), match(Facet, all_facets))
-    design_df <- dplyr::mutate(prep$data, Person = as.character(Person), Score = as.numeric(Score), Weight = as.numeric(Weight),
-        Weight = ifelse(is.finite(Weight) & Weight > 0, Weight, 0))
-    level_obs <- dplyr::bind_rows(lapply(all_facets, function(facet) {
+    facet_summary$AnchoredLevels <- .mfrm_replace_na(facet_summary$AnchoredLevels, 0L)
+    facet_summary$GroupedLevels <- .mfrm_replace_na(facet_summary$GroupedLevels, 0L)
+    facet_summary$GroupCount <- .mfrm_replace_na(facet_summary$GroupCount, 0L)
+    facet_summary$ConstrainedLevels <- .mfrm_replace_na(facet_summary$ConstrainedLevels, 0L)
+    facet_summary$OverlapLevels <- .mfrm_replace_na(facet_summary$OverlapLevels, 0L)
+    facet_summary$FreeLevels <- pmax(facet_summary$Levels - facet_summary$ConstrainedLevels, 0L)
+    facet_summary$Noncenter <- facet_summary$Facet == noncenter_facet
+    facet_summary$DummyFacet <- facet_summary$Facet %in% dummy_facets
+    is_anchor_origin <- identical(centering_scope, "anchor_origin")
+    facet_summary$Centered <- !facet_summary$Noncenter & !facet_summary$DummyFacet &
+        !(is_anchor_origin & facet_summary$ConstrainedLevels > 0L)
+    origin_basis <- rep(if (identical(centering_scope, "remainder")) "remainder_zero_sum" else "zero_sum", nrow(facet_summary))
+    origin_basis[facet_summary$Noncenter] <- "estimated_origin"
+    origin_basis[facet_summary$Noncenter & facet_summary$GroupedLevels > 0L] <- "group_anchors"
+    origin_basis[facet_summary$Noncenter & facet_summary$AnchoredLevels > 0L] <- "direct_anchors"
+    if (is_anchor_origin) {
+        origin_basis[facet_summary$GroupedLevels > 0L] <- "group_anchors"
+        origin_basis[facet_summary$AnchoredLevels > 0L] <- "direct_anchors"
+        origin_basis[facet_summary$AnchoredLevels > 0L & facet_summary$GroupedLevels > 0L] <- "direct_and_group_anchors"
+    }
+    origin_basis[facet_summary$DummyFacet] <- "fixed_zero"
+    facet_summary$OriginBasis <- origin_basis
+    facet_summary <- facet_summary[order(match(facet_summary$Facet, all_facets)), , drop = FALSE]
+
+    design_df <- prep$data
+    design_df$Person <- as.character(design_df$Person)
+    design_df$Score <- as.numeric(design_df$Score)
+    w_num <- as.numeric(design_df$Weight)
+    design_df$Weight <- ifelse(is.finite(w_num) & w_num > 0, w_num, 0)
+    level_obs <- .mfrm_bind_rows(lapply(all_facets, function(facet) {
         if (!facet %in% names(design_df))
             return(tibble::tibble())
         counts <- .mfrmr_anchor_observation_counts(as.character(design_df[[facet]]), design_df$Weight)
         tibble::tibble(Facet = rep(facet, length(counts$level)), Level = counts$level, RawN = counts$raw, WeightedN = counts$weighted)
-    }))
+    }), as_tibble = TRUE)
     level_obs_summary <- if (nrow(level_obs) == 0) {
         tibble::tibble()
     }
     else {
-        dplyr::summarize(dplyr::group_by(level_obs, Facet), Levels = dplyr::n(), MinObsPerLevel = min(WeightedN, na.rm = TRUE),
-            MedianObsPerLevel = stats::median(WeightedN, na.rm = TRUE), RecommendedMinObs = as.numeric(min_obs_per_element),
-            PassMinObs = all(WeightedN >= min_obs_per_element), .groups = "drop")
+        lg <- .mfrm_group_indices_list(level_obs, "Facet")
+        tibble::tibble(
+            Facet = lg$keys$Facet,
+            Levels = lengths(lg$rows),
+            MinObsPerLevel = vapply(lg$rows, function(i) min(level_obs$WeightedN[i], na.rm = TRUE), numeric(1)),
+            MedianObsPerLevel = vapply(lg$rows, function(i) stats::median(level_obs$WeightedN[i], na.rm = TRUE), numeric(1)),
+            RecommendedMinObs = as.numeric(min_obs_per_element),
+            PassMinObs = vapply(lg$rows, function(i) all(level_obs$WeightedN[i] >= min_obs_per_element), logical(1))
+        )
     }
     low_observation_levels <- if (nrow(level_obs) == 0) {
         tibble::tibble()
     }
     else {
-        dplyr::arrange(dplyr::filter(level_obs, WeightedN < min_obs_per_element), Facet, WeightedN, Level)
+        lo <- level_obs[!is.na(level_obs$WeightedN) & level_obs$WeightedN < min_obs_per_element, , drop = FALSE]
+        if (nrow(lo) > 0L) lo <- lo[order(lo$Facet, lo$WeightedN, lo$Level), , drop = FALSE]
+        lo
     }
     counts <- .mfrmr_anchor_observation_counts(design_df$Score, design_df$Weight)
     category_counts <- tibble::tibble(Category = counts$level, RawN = counts$raw, WeightedN = counts$weighted,
         RecommendedMinObs = rep(as.numeric(min_obs_per_category), length(counts$level)), PassMinObs = counts$weighted >=
             min_obs_per_category)
-    low_categories <- dplyr::filter(category_counts, !PassMinObs)
+    low_categories <- category_counts[!is.na(category_counts$PassMinObs) & !category_counts$PassMinObs, , drop = FALSE]
     design_checks <- list(level_observation_summary = level_obs_summary, low_observation_levels = low_observation_levels,
         category_counts = category_counts, low_categories = low_categories)
     issue_counts <- build_anchor_issue_counts(issues)

@@ -45,8 +45,15 @@ rater factor to character drops unused labels.
 ```{r writing-data}
 library(mfrmr)
 data("data.ratings1", package = "sirt")
-long <- tidyr::pivot_longer(
-  data.ratings1, k1:k5, names_to = "Criterion", values_to = "Score"
+crit_cols <- paste0("k", 1:5)
+long <- stats::reshape(
+  data.ratings1,
+  varying = crit_cols,
+  v.names = "Score",
+  timevar = "Criterion",
+  times = crit_cols,
+  direction = "long",
+  new.row.names = seq_len(nrow(data.ratings1) * length(crit_cols))
 )
 ratings <- data.frame(
   Person = long$idstud, Rater = as.character(long$rater),

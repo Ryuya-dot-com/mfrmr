@@ -429,10 +429,10 @@ audit_mfrm_expected_design <- function(df, expected_design, facets) {
     observed <- unique(as.data.frame(df[, key_cols, drop = FALSE], stringsAsFactors = FALSE))
     empty_cells <- observed[0, , drop = FALSE]
     if (is.null(expected_design)) {
-        level_coverage <- dplyr::bind_rows(lapply(facets, function(facet) {
-            tibble::tibble(Facet = facet, ExpectedLevels = NA_integer_, ObservedLevels = dplyr::n_distinct(observed[[facet]]),
+        level_coverage <- .mfrm_bind_rows(lapply(facets, function(facet) {
+            tibble::tibble(Facet = facet, ExpectedLevels = NA_integer_, ObservedLevels = length(unique(observed[[facet]])),
                 ExpectedOnlyLevels = NA_integer_, UnexpectedLevels = NA_integer_)
-        }))
+        }), as_tibble = TRUE)
         return(list(summary = data.frame(Status = "not_declared", ExpectedCells = NA_integer_, ObservedCells = nrow(observed),
             MatchedCells = NA_integer_, MissingExpectedCells = NA_integer_, UnexpectedObservedCells = NA_integer_,
             CoverageRate = NA_real_, ExpectedOnlyPersons = NA_integer_, UnexpectedPersons = NA_integer_, stringsAsFactors = FALSE),
@@ -440,10 +440,10 @@ audit_mfrm_expected_design <- function(df, expected_design, facets) {
                 stringsAsFactors = FALSE), settings = list(declared = FALSE, key = key_cols, note = paste0("Structural missingness was not assessed because `expected_design` was not supplied. ",
                 "Absent rows cannot be distinguished from cells that were never assigned."))))
     }
-    matched <- dplyr::semi_join(expected_design, observed, by = key_cols)
-    missing_expected <- dplyr::anti_join(expected_design, observed, by = key_cols)
-    unexpected_observed <- dplyr::anti_join(observed, expected_design, by = key_cols)
-    level_coverage <- dplyr::bind_rows(lapply(facets, function(facet) {
+    matched <- .mfrm_semi_join(expected_design, observed, by = key_cols)
+    missing_expected <- .mfrm_anti_join(expected_design, observed, by = key_cols)
+    unexpected_observed <- .mfrm_anti_join(observed, expected_design, by = key_cols)
+    level_coverage <- .mfrm_bind_rows(lapply(facets, function(facet) {
         expected_levels <- unique(expected_design[[facet]])
         observed_levels <- unique(observed[[facet]])
         tibble::tibble(Facet = facet, ExpectedLevels = length(expected_levels), ObservedLevels = length(observed_levels),
@@ -467,7 +467,7 @@ audit_mfrm_expected_design <- function(df, expected_design, facets) {
     keys <- c("Person", setdiff(facets, rater), rater)
     given <- rbind(df[keys], omitted[keys])
     cells <- if (is.null(plan)) unique(given[stats::complete.cases(given), , drop = FALSE]) else plan[keys]
-    group_id <- function(data) dplyr::group_indices(dplyr::group_by(data, dplyr::across(dplyr::everything())))
+    group_id <- function(data) .mfrm_group_id(data, names(data))
     n <- nrow(cells)
     ids <- group_id(rbind(cells, given))
     index <- match(ids[-seq_len(n)], ids[seq_len(n)])
@@ -487,11 +487,19 @@ audit_mfrm_expected_design <- function(df, expected_design, facets) {
     avg <- ifelse(others > 0, (total[, 1] - value) / others, NA_real_)
     d <- data.frame(OtherRaters = others, OtherMean = avg, used = present,
                     missing = missing, absent = absent)
-    out <- dplyr::summarise(dplyr::group_by(d, .data$OtherRaters, .data$OtherMean),
-        Cells = dplyr::n(), ObservedCells = sum(.data$used), MissingScoreCells = sum(.data$missing),
-        OtherExcludedCells = sum(!.data$used & !.data$missing & !.data$absent),
-        AbsentCells = sum(.data$absent), UnavailableRate = mean(!.data$used), .groups = "drop")
-    as.data.frame(out)
+    grp <- .mfrm_group_indices_list(d, c("OtherRaters", "OtherMean"))
+    out <- data.frame(
+        OtherRaters = grp$keys$OtherRaters,
+        OtherMean = grp$keys$OtherMean,
+        Cells = lengths(grp$rows),
+        ObservedCells = vapply(grp$rows, function(i) sum(d$used[i]), integer(1)),
+        MissingScoreCells = vapply(grp$rows, function(i) sum(d$missing[i]), integer(1)),
+        OtherExcludedCells = vapply(grp$rows, function(i) sum(!d$used[i] & !d$missing[i] & !d$absent[i]), integer(1)),
+        AbsentCells = vapply(grp$rows, function(i) sum(d$absent[i]), integer(1)),
+        UnavailableRate = vapply(grp$rows, function(i) mean(!d$used[i]), numeric(1)),
+        stringsAsFactors = FALSE
+    )
+    out
 }
 
 # Input rows can repeat a cell. Planned cells count once, even with several unusable rows.
@@ -501,7 +509,7 @@ audit_mfrm_expected_design <- function(df, expected_design, facets) {
     if (nrow(missing) && nrow(omitted)) {
         ids <- audit$settings$key
         omitted[ids] <- lapply(omitted[ids], as.character)
-        excluded <- dplyr::semi_join(missing, omitted, by = ids)
+        excluded <- .mfrm_semi_join(missing, omitted, by = ids)
     }
     do.call(rbind, lapply(facets, function(facet) {
         dropped <- as.character(omitted[[facet]])
@@ -526,9 +534,23 @@ audit_mfrm_expected_design <- function(df, expected_design, facets) {
 
 summarize_duplicate_mfrm_cells <- function(df, facets) {
     key_cols <- c("Person", facets)
-    detail <- as.data.frame(dplyr::arrange(dplyr::filter(dplyr::summarise(dplyr::group_by(df, dplyr::across(dplyr::all_of(key_cols))),
-        Observations = dplyr::n(), WeightedN = sum(.data$Weight, na.rm = TRUE), .groups = "drop"), .data$Observations >
-        1L), dplyr::desc(.data$Observations)), stringsAsFactors = FALSE)
+    grp <- .mfrm_group_indices_list(df, key_cols)
+    obs <- lengths(grp$rows)
+    keep <- obs > 1L
+    detail <- if (any(keep)) {
+        rows_k <- grp$rows[keep]
+        d <- grp$keys[keep, , drop = FALSE]
+        d$Observations <- obs[keep]
+        d$WeightedN <- vapply(rows_k, function(i) sum(df$Weight[i], na.rm = TRUE), numeric(1))
+        d <- d[order(-d$Observations), , drop = FALSE]
+        rownames(d) <- NULL
+        d
+    } else {
+        d <- grp$keys[0L, , drop = FALSE]
+        d$Observations <- integer(0)
+        d$WeightedN <- numeric(0)
+        d
+    }
     list(summary = data.frame(DuplicateCells = nrow(detail), RowsInDuplicateCells = if (nrow(detail) >
         0L) sum(detail$Observations) else 0L, ExtraRows = if (nrow(detail) > 0L) sum(detail$Observations -
         1L) else 0L, HasDuplicates = nrow(detail) > 0L, stringsAsFactors = FALSE), detail = detail)
@@ -592,16 +614,18 @@ audit_mfrm_connectivity <- function(df, expected_design, facets, include_persons
 }
 
 summarize_linkage_by_facet <- function(df, facet, min_linking_persons = 2L) {
-    by_level <- dplyr::summarize(dplyr::group_by(df, .data[[facet]]), PersonsPerLevel = dplyr::n_distinct(.data$Person),
-        Observations = dplyr::n(), WeightedN = sum(.data$Weight, na.rm = TRUE), .groups = "drop")
-    by_person <- dplyr::summarize(dplyr::group_by(df, .data$Person), LevelsPerPerson = dplyr::n_distinct(.data[[facet]]),
-        .groups = "drop")
-    tibble::tibble(Facet = facet, Levels = nrow(by_level), Persons = nrow(by_person), MinPersonsPerLevel = min(by_level$PersonsPerLevel,
-        na.rm = TRUE), MedianPersonsPerLevel = stats::median(by_level$PersonsPerLevel, na.rm = TRUE),
-        MinLevelsPerPerson = min(by_person$LevelsPerPerson, na.rm = TRUE), MedianLevelsPerPerson = stats::median(by_person$LevelsPerPerson,
-            na.rm = TRUE), LinkingPersons = sum(by_person$LevelsPerPerson > 1L), LinkingPersonRate = mean(by_person$LevelsPerPerson >
-            1L), SingleLevelPersons = sum(by_person$LevelsPerPerson == 1L), SparseLevels = sum(by_level$PersonsPerLevel <
-            min_linking_persons), SparseLevelThreshold = min_linking_persons)
+    pairs <- unique(df[, c("Person", facet), drop = FALSE])
+    persons_per_level <- tabulate(match(pairs[[facet]], unique(pairs[[facet]])))
+    levels_per_person <- tabulate(match(pairs$Person, unique(pairs$Person)))
+    tibble::tibble(Facet = facet, Levels = length(persons_per_level), Persons = length(levels_per_person),
+        MinPersonsPerLevel = min(persons_per_level, na.rm = TRUE),
+        MedianPersonsPerLevel = stats::median(persons_per_level, na.rm = TRUE),
+        MinLevelsPerPerson = min(levels_per_person, na.rm = TRUE),
+        MedianLevelsPerPerson = stats::median(levels_per_person, na.rm = TRUE),
+        LinkingPersons = sum(levels_per_person > 1L), LinkingPersonRate = mean(levels_per_person > 1L),
+        SingleLevelPersons = sum(levels_per_person == 1L),
+        SparseLevels = sum(persons_per_level < min_linking_persons),
+        SparseLevelThreshold = min_linking_persons)
 }
 
 resolve_mfrm_category_policy <- function(keep_original, category_policy, keep_original_supplied, rating_min,
@@ -667,20 +691,28 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
     prep <- prepare_mfrm_data(data = data, person_col = person, facet_cols = facets, score_col = score, rating_min = rating_min,
         rating_max = rating_max, weight_col = weight, keep_original = keep_original, missing_codes = missing_codes,
         repeated_ratings = repeated_ratings, allow_single_person = TRUE)
-    df <- dplyr::mutate(prep$data, Person = as.character(.data$Person), dplyr::across(dplyr::all_of(prep$facet_names),
-        as.character))
+    df <- prep$data
+    df$Person <- as.character(df$Person)
+    for (fc in prep$facet_names) df[[fc]] <- as.character(df[[fc]])
     selected_cols <- unique(c(person, facets, score, if (!is.null(weight)) weight))
     missing_by_column <- tibble::tibble(Column = selected_cols, Missing = vapply(selected_cols, function(col) sum(is.na(data[[col]])),
         integer(1)))
     score_desc <- .mfrm_describe_numeric(df$Score)
     weight_desc <- .mfrm_describe_numeric(df$Weight)
     total_weight <- sum(df$Weight, na.rm = TRUE)
-    observed_score_distribution <- dplyr::arrange(dplyr::summarize(dplyr::group_by(df, .data$Score), RawN = dplyr::n(),
-        WeightedN = sum(.data$Weight, na.rm = TRUE), Percent = ifelse(total_weight > 0, 100 * .data$WeightedN/total_weight,
-            NA_real_), .groups = "drop"), .data$Score)
-    score_distribution <- dplyr::mutate(dplyr::left_join(tibble::tibble(Score = seq(prep$rating_min, prep$rating_max)),
-        observed_score_distribution, by = "Score"), RawN = tidyr::replace_na(.data$RawN, 0L), WeightedN = tidyr::replace_na(.data$WeightedN,
-        0), Percent = tidyr::replace_na(.data$Percent, 0))
+    sc_grp <- .mfrm_group_indices_list(df, "Score")
+    sc_w <- vapply(sc_grp$rows, function(i) sum(df$Weight[i], na.rm = TRUE), numeric(1))
+    observed_score_distribution <- tibble::tibble(
+        Score = sc_grp$keys$Score,
+        RawN = lengths(sc_grp$rows),
+        WeightedN = sc_w,
+        Percent = if (total_weight > 0) 100 * sc_w / total_weight else rep(NA_real_, length(sc_w))
+    )
+    score_distribution <- .mfrm_left_join(tibble::tibble(Score = seq(prep$rating_min, prep$rating_max)),
+        observed_score_distribution, by = "Score")
+    score_distribution$RawN <- .mfrm_replace_na(score_distribution$RawN, 0L)
+    score_distribution$WeightedN <- .mfrm_replace_na(score_distribution$WeightedN, 0)
+    score_distribution$Percent <- .mfrm_replace_na(score_distribution$Percent, 0)
     score_distribution <- mfrm_original_score_labels(score_distribution, prep$score_map)
     # Use the full rubric, including unobserved levels, before summary truncation.
     k <- nrow(score_distribution)
@@ -699,20 +731,27 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
     if (isTRUE(include_person_facet)) {
         report_facets <- c("Person", report_facets)
     }
-    facet_level_summary <- dplyr::bind_rows(lapply(report_facets, function(facet) {
-        dplyr::mutate(dplyr::rename(dplyr::summarize(dplyr::group_by(df, .data[[facet]]), RawN = dplyr::n(),
-            WeightedN = sum(.data$Weight, na.rm = TRUE), MeanScore = weighted_mean(.data$Score, .data$Weight),
-            SDScore = stats::sd(.data$Score, na.rm = TRUE), MinScore = min(.data$Score, na.rm = TRUE), MaxScore = max(.data$Score,
-                na.rm = TRUE), .groups = "drop"), Level = dplyr::all_of(facet)), Facet = facet, Level = as.character(.data$Level),
-            .before = 1)
-    }))
+    facet_level_summary <- .mfrm_bind_rows(lapply(report_facets, function(facet) {
+        fg <- .mfrm_group_indices_list(df, facet)
+        score_tpl <- if (is.integer(df$Score)) integer(1) else numeric(1)
+        tibble::tibble(
+            Facet = facet,
+            Level = as.character(fg$keys[[facet]]),
+            RawN = lengths(fg$rows),
+            WeightedN = vapply(fg$rows, function(i) sum(df$Weight[i], na.rm = TRUE), numeric(1)),
+            MeanScore = vapply(fg$rows, function(i) weighted_mean(df$Score[i], df$Weight[i]), numeric(1)),
+            SDScore = vapply(fg$rows, function(i) stats::sd(df$Score[i], na.rm = TRUE), numeric(1)),
+            MinScore = vapply(fg$rows, function(i) min(df$Score[i], na.rm = TRUE), score_tpl),
+            MaxScore = vapply(fg$rows, function(i) max(df$Score[i], na.rm = TRUE), score_tpl)
+        )
+    }), as_tibble = TRUE)
     linkage_summary <- if (length(prep$facet_names) == 0) {
         tibble::tibble()
     }
     else {
-        dplyr::bind_rows(lapply(prep$facet_names, function(facet) {
+        .mfrm_bind_rows(lapply(prep$facet_names, function(facet) {
             summarize_linkage_by_facet(df, facet, min_linking_persons = min_linking_persons)
-        }))
+        }), as_tibble = TRUE)
     }
     structural_missingness <- audit_mfrm_expected_design(df = df, expected_design = expected_design_normalized,
         facets = prep$facet_names)
@@ -761,13 +800,13 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
             facet_cols <- c(rater_facet, resolved_context)
         }
         if (!is.null(rater_facet)) {
-            obs_agreement <- dplyr::rename(dplyr::select(df, dplyr::all_of(unique(c("Person", prep$facet_names,
-                "Score", "Weight")))), Observed = "Score")
+            obs_agreement <- df[, unique(c("Person", prep$facet_names, "Score", "Weight")), drop = FALSE]
+            names(obs_agreement)[names(obs_agreement) == "Score"] <- "Observed"
             agreement <- calc_interrater_agreement(obs_df = obs_agreement, facet_cols = facet_cols, rater_facet = rater_facet,
                 res = NULL)
             agreement_pairs <- as.data.frame(agreement$pairs, stringsAsFactors = FALSE)
             if (!is.null(agreement_top_n) && nrow(agreement_pairs) > 0) {
-                agreement_pairs <- dplyr::slice_head(agreement_pairs, n = max(1L, as.integer(agreement_top_n)))
+                agreement_pairs <- utils::head(agreement_pairs, n = max(1L, as.integer(agreement_top_n)))
             }
             agreement_bundle <- list(summary = as.data.frame(agreement$summary, stringsAsFactors = FALSE),
                 pairs = agreement_pairs, settings = list(included = TRUE, status = "computed", rater_facet = rater_facet,
@@ -786,9 +825,17 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
             for (j in seq(i + 1L, length(prep$facet_names))) {
                 a <- prep$facet_names[i]
                 b <- prep$facet_names[j]
-                ctab <- dplyr::mutate(dplyr::count(df, LevelA = as.character(.data[[a]]), LevelB = as.character(.data[[b]]),
-                  name = "N"), FacetA = a, FacetB = b)
-                facet_crosstabs[[paste(a, b, sep = "__")]] <- as.data.frame(ctab, stringsAsFactors = FALSE)
+                ctab_in <- data.frame(LevelA = as.character(df[[a]]), LevelB = as.character(df[[b]]), stringsAsFactors = FALSE)
+                cg <- .mfrm_group_indices_list(ctab_in, c("LevelA", "LevelB"))
+                ctab <- data.frame(
+                    LevelA = cg$keys$LevelA,
+                    LevelB = cg$keys$LevelB,
+                    N = lengths(cg$rows),
+                    FacetA = a,
+                    FacetB = b,
+                    stringsAsFactors = FALSE
+                )
+                facet_crosstabs[[paste(a, b, sep = "__")]] <- ctab
             }
         }
     }
@@ -986,7 +1033,7 @@ summary.mfrm_data_description <- function(object, digits = 3, top_n = 10, ...) {
     }
     by_level <- object$missing_by_level
     if (NROW(by_level)) {
-        by_level <- dplyr::bind_rows(lapply(split(by_level, by_level$Facet), function(x) {
+        by_level <- .mfrm_bind_rows(lapply(split(by_level, by_level$Facet), function(x) {
             rate <- x$MissingExpectedRate %||% x$MissingScoreRate
             affected <- x$MissingScores > 0L
             if ("ExpectedCells" %in% names(x))
@@ -1006,11 +1053,16 @@ summary.mfrm_data_description <- function(object, digits = 3, top_n = 10, ...) {
     facet_tbl <- as.data.frame(object$facet_level_summary %||% data.frame(), stringsAsFactors = FALSE)
     facet_overview <- data.frame()
     if (nrow(facet_tbl) > 0 && all(c("Facet", "Level", "WeightedN") %in% names(facet_tbl))) {
-        facet_overview <- as.data.frame(dplyr::arrange(dplyr::summarise(dplyr::group_by(facet_tbl, .data$Facet),
-            Levels = dplyr::n_distinct(.data$Level), TotalWeightedN = sum(.data$WeightedN, na.rm = TRUE),
-            MeanWeightedN = mean(.data$WeightedN, na.rm = TRUE), MinWeightedN = min(.data$WeightedN,
-                na.rm = TRUE), MaxWeightedN = max(.data$WeightedN, na.rm = TRUE), .groups = "drop"),
-            .data$Facet), stringsAsFactors = FALSE)
+        fg <- .mfrm_group_indices_list(facet_tbl, "Facet")
+        facet_overview <- data.frame(
+            Facet = fg$keys$Facet,
+            Levels = vapply(fg$rows, function(i) length(unique(facet_tbl$Level[i])), integer(1)),
+            TotalWeightedN = vapply(fg$rows, function(i) sum(facet_tbl$WeightedN[i], na.rm = TRUE), numeric(1)),
+            MeanWeightedN = vapply(fg$rows, function(i) mean(facet_tbl$WeightedN[i], na.rm = TRUE), numeric(1)),
+            MinWeightedN = vapply(fg$rows, function(i) min(facet_tbl$WeightedN[i], na.rm = TRUE), numeric(1)),
+            MaxWeightedN = vapply(fg$rows, function(i) max(facet_tbl$WeightedN[i], na.rm = TRUE), numeric(1)),
+            stringsAsFactors = FALSE
+        )
     }
     agreement_tbl <- as.data.frame(object$agreement$summary %||% data.frame(), stringsAsFactors = FALSE)
     row_retention <- as.data.frame(object$row_retention %||% data.frame(), stringsAsFactors = FALSE)
@@ -1115,7 +1167,7 @@ print.mfrm_anchor_review <- function(x, ...) {
     cat("mfrm anchor review\n")
     cat("  issue rows: ", issue_total, "\n", sep = "")
     if (!is.null(x$issue_counts) && nrow(x$issue_counts) > 0) {
-        nonzero <- dplyr::filter(x$issue_counts, .data$N > 0)
+        nonzero <- x$issue_counts[!is.na(x$issue_counts$N) & x$issue_counts$N > 0, , drop = FALSE]
         if (nrow(nonzero) > 0) {
             cat("\nIssue counts\n")
             print(nonzero, row.names = FALSE)
@@ -1135,8 +1187,9 @@ summary.mfrm_anchor_review <- function(object, digits = 3, top_n = 10, ...) {
     top_n <- max(1L, as.integer(top_n))
     issue_counts <- as.data.frame(object$issue_counts %||% data.frame(), stringsAsFactors = FALSE)
     if (nrow(issue_counts) > 0 && all(c("Issue", "N") %in% names(issue_counts))) {
-        issue_counts <- dplyr::slice_head(dplyr::arrange(dplyr::filter(issue_counts, .data$N > 0), dplyr::desc(.data$N),
-            .data$Issue), n = top_n)
+        ic <- issue_counts[!is.na(issue_counts$N) & issue_counts$N > 0, , drop = FALSE]
+        ic <- ic[order(-ic$N, ic$Issue), , drop = FALSE]
+        issue_counts <- utils::head(ic, n = top_n)
     }
     facet_summary <- as.data.frame(object$facet_summary %||% data.frame(), stringsAsFactors = FALSE)
     level_summary <- as.data.frame(object$design_checks$level_observation_summary %||% data.frame(),

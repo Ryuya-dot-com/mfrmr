@@ -3,7 +3,7 @@
 .mfrm_pair_design <- function(enc, rater, criterion, unit) {
   d <- as.data.frame(enc$retained_data)
   keys <- unique(c(enc$person_col, unit, setdiff(enc$base_facets, c(rater, criterion))))
-  id <- function(cols) dplyr::group_indices(dplyr::group_by(d[cols], dplyr::across(dplyr::everything())))
+  id <- function(cols) .mfrm_group_id(d, cols)
   work <- id(keys)
   slot <- id(c(keys, rater))
   levels <- sort(unique(as.character(d[[criterion]])), method = "radix")

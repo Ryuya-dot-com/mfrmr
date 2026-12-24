@@ -118,8 +118,10 @@ test_that("0.4.0 usability, consistency, and pre-check contracts hold", {
   expect_true(nzchar(p_notes$labels$caption %||% ""))
 
   # 10. Unified G-Study / D-Study count column aliases and composite weights
-  wide <- tidyr::pivot_wider(d[c("Person", "Rater", "Criterion", "Score")],
-                             names_from = "Criterion", values_from = "Score")
+  wide <- stats::reshape(as.data.frame(d[c("Person", "Rater", "Criterion", "Score")]),
+                         idvar = c("Person", "Rater"), timevar = "Criterion",
+                         direction = "wide")
+  names(wide) <- sub("^Score\\.", "", names(wide))
   sc_nms <- setdiff(names(wide), c("Person", "Rater"))[1:2]
   w_comp <- stats::setNames(c(0.6, 0.4), sc_nms)
   g_anova <- mfrm_g_study(wide, scores = sc_nms, person = "Person", facets = "Rater",
