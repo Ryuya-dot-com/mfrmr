@@ -32,7 +32,7 @@ mfrm_g_study(
   fixed facets. Use \code{weights} separately for score columns.}
   \item{nesting}{Optional named character vector \code{c(Child = "Parent")} declaring nested facets.}
   \item{score}{Alias for \code{scores} in univariate designs.}
-  \item{weights}{Optional composite weights matching \code{scores} (accepted across \code{"anova"}, \code{"minque0"}, and \code{"urgenova"}, and never overriding the selected \code{method}). Weights are used as supplied: \code{c(1, 1)} forms a sum, while \code{c(.5, .5)} forms an average. For multi-score \code{"anova"} or \code{"minque0"}, name every score in the vector or matrix rows (e.g., \code{c(Content = 0.6, Organization = 0.4)}); for \code{"urgenova"}, weights must be nonnegative with positive sum. Composite weights can also be supplied or overridden in \code{\link{mfrm_d_study}}.}
+  \item{weights}{Optional composite weights matching \code{scores} (accepted across \code{"anova"}, \code{"minque0"}, \code{"urgenova"}, and \code{"reml"}, and never overriding the selected \code{method}). Weights are used as supplied: \code{c(1, 1)} forms a sum, while \code{c(.5, .5)} forms an average. For multi-score \code{"anova"} or \code{"minque0"}, name every score in the vector or matrix rows (e.g., \code{c(Content = 0.6, Organization = 0.4)}); for \code{"urgenova"} and \code{"reml"}, weights must be nonnegative with positive sum. Composite weights can also be supplied or overridden in \code{\link{mfrm_d_study}}.}
   \item{d_study_grid}{Optional candidate D-Study design grid \code{data.frame} (or named list), accepting either singular facet names (\code{Rater}, \code{Criterion}), plural names (\code{Raters}, \code{Tasks}, \code{Criteria}), or \code{n_<facet>} with positive integer counts. Supply counts for random facets only. Nested-facet counts are per parent level.}
   \item{truncate_negative}{Logical; whether to clamp negative variance estimates at zero.}
 }
@@ -44,7 +44,11 @@ Method-specific numerical ingredients and unavailable summaries are recorded
 explicitly. Incomplete ANOVA/MINQUE designs require a future \code{design_grid};
 observed pool sizes are not silently interpreted as planned replication.
 Use \code{summary(g)$component_diagnostics} to inspect covariance definiteness.
-For Henderson, \code{vc_vcov} describes the supplied composite. For ANOVA/MINQUE,
+For Henderson, \code{vc_vcov} describes the supplied composite. For \code{"reml"},
+\code{logLik()}, \code{AIC()}, \code{BIC()}, \code{nobs()}, \code{coef()},
+\code{glance()}, and \code{as.data.frame()} extract model diagnostics and
+fixed/random estimates, and \code{confint()} computes exact profile-likelihood
+intervals (including \code{"reml_profile_boundary"} at zero). For ANOVA/MINQUE,
 \code{vcov(g, score = ..., assumption = "normal")} selects score or composite
 sampling uncertainty. Balanced ANOVA supports \code{confint(g, method = "mls",
 assumption = "normal")}; this interval construction is not applied to unbalanced

@@ -14,7 +14,14 @@ mfrm_d_study(
   \item{...}{Additional arguments forwarded to methods, such as composite \code{weights} (supported for \code{"anova"}, \code{"minque0"}, \code{"urgenova"}, and \code{"reml"} multivariate G-Study objects) or \code{plan} (a \code{data.frame} or named list of \code{data.frame}s specifying arbitrary unbalanced, incomplete-block, or partial double-scoring allocation plans with person and facet columns plus optional positive \code{Weight}).}
 }
 \value{
-A \code{data.frame} (for \code{method = "urgenova"} G-Studies) or \code{"mfrm_multivariate_d_study"} object reporting candidate facet counts, \code{TotalRatingsPerPerson}, \code{UniverseVar}, \code{RelErrorVar}, \code{AbsErrorVar}, \code{RelSEM}, \code{AbsSEM}, \code{G}, and \code{Phi}.
+A \code{data.frame} (for \code{method = "urgenova"}, \code{method = "reml"}, or
+arbitrary \code{plan} projections) or \code{"mfrm_multivariate_d_study"}
+object reporting candidate facet counts, \code{TotalRatingsPerPerson},
+\code{UniverseVar}, \code{RelErrorVar}, \code{AbsErrorVar}, \code{RelSEM},
+\code{AbsSEM}, \code{G}, and \code{Phi}. When \code{plan} is supplied, each
+row summarizes one plan (\code{Persons}, \code{TotalRatings},
+\code{MeanRatingsPerPerson}, min/max SEMs, and design-level \code{G}/\code{Phi}),
+with per-person rows in \code{attr(out, "person_sem")}.
 }
 \details{
 For a G-study with fixed facets, each candidate uses the same fixed
@@ -30,7 +37,9 @@ For \code{plan} projections, \code{mfrm_d_study()} evaluates exact per-person
 error variances across arbitrary unbalanced or incomplete-block allocations,
 reporting design-level average \code{G}, \code{Phi}, \code{RelSEM},
 \code{AbsSEM}, and min/max person SEMs (with per-person rows in
-\code{attr(out, "person_sem")}).
+\code{attr(out, "person_sem")}). On fixed-facet \code{"reml"} G-studies, every
+person in a \code{plan} must cover all positive-weight fixed-facet levels
+(zero-weight-only persons and missing positive-weight combinations are rejected).
 
 For \code{urgenova} and \code{reml}, \code{GStatus}/\code{PhiStatus} identify availability.
 Zero total variance makes the coefficient undefined (\code{NA}), not zero;

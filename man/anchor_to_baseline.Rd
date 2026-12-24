@@ -33,8 +33,13 @@ An S3 object of class \code{"mfrm_anchored_fit"} containing \code{fit} (new coho
 For Rasch MML, the linked fit inherits a fixed baseline SD and its mean
 specification when neither population option is supplied. Supply person
 covariates for the new cohort when the inherited formula requires them.
-With the same model and two-facet steps, the fit inherits the baseline
-step formula and any location interaction unless explicitly overridden.
+Under the same estimator, \code{person_score} (\code{"EAP"} or \code{"WLE"})
+and baseline \code{facet_interactions} (for facet pairs present in
+\code{facets}, together with \code{interaction_policy} and
+\code{interaction_prior_sd} when regularized) are inherited unless explicitly
+overridden. Baseline interactions involving facets absent from \code{facets}
+are skipped with a warning. With the same model and two-facet steps, the fit
+also inherits the baseline step formula unless explicitly overridden.
 It re-estimates steps for the new ratings. Use \code{\link{mfrm_calibration_bundle}}
 to freeze the full calibration for scoring. Drift reference comparisons
 are unavailable for two-facet steps.

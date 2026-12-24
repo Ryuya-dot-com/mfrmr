@@ -163,11 +163,13 @@ Fits \code{RSM}, \code{PCM}, or a Generalized Many-Facet Rasch Model
 (GMFRM, selected with \code{model = "GPCM"}) via \code{\link{fit_mfrm}} on the C++
 engine, with optional dynamic Markov rater drift (\code{occasion}), multi-method
 sensitivity comparison (\code{compare_methods}), and parametric bootstrap (\code{bootstrap}).
-Re-estimation fits the workflow data afresh without calibration weights.
-It clears the previous diagnostics and comparisons, recomputes observed
-linkage, and uses the saved rating plan and panel definitions when available.
-To retain a weighted calibration, attach it with \code{mfrm_workflow(fit = ...)}
-and proceed directly to diagnostics. The G-Study uses its own input rows.
+Re-estimation clears the previous diagnostics and comparisons, recomputes
+observed linkage, and uses the saved rating plan and panel definitions when
+available. Pass \code{weight} explicitly to retain observation weights when
+refitting (omitting \code{weight} on a previously weighted workflow warns and
+refits unweighted), or attach a pre-fitted weighted calibration with
+\code{mfrm_workflow(fit = ...)} and skip this step. The G-Study uses its own
+input rows.
 
 Method aliases are resolved before applying MML settings. The comparison
 matches people and raters by ID. \code{PersonsCompared} and

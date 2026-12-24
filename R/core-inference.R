@@ -1249,7 +1249,7 @@
   s_cols <- lay$step_len
   pop_mat <- if (identical(fit$method, "MML") && identical(enc$pop_mode, 1L) && ncol(enc$pop_X_mat) > 0L) {
     enc$pop_X_mat[enc$person0 + 1L, , drop = FALSE]
-  } else if (identical(fit$method, "JML") && use_facets && !identical(fit$model, "GPCM")) {
+  } else if (identical(fit$method, "JML") && use_facets) {
     matrix(1.0, enc$n_obs, 1L)
   } else {
     matrix(0.0, enc$n_obs, 0L)
@@ -1321,6 +1321,7 @@
     # A positive full-predictor slope preserves every observed-versus-alternative
     # inequality. Let each active ability move, keeping discrimination fixed.
     if (!adjusted && !isTRUE(fit$control$facet_l2_pen > 0) &&
+        !isTRUE(fit$control$interaction_l2_pen > 0) &&
         (identical(enc$slope_formula, 0L) || isTRUE(fit$xi_layout$slope_len == 0L))) {
       audit <- .mfrm_jml_boundary(fit)
       # A flat direction with slopes fixed remains flat with free slopes.

@@ -199,15 +199,45 @@ test_that("penalized interaction models are rejected by LRT/AIC comparison, prof
   expect_error(analyze_dff(f_reg, facet = "Rater", group = "Group", method = "mml_lrt"), "unpenalized")
 })
 
-test_that("interrater_agreement keeps unobserved gap when categories = NULL", {
+test_that("interrater_agreement is scale-invariant when categories = NULL and warns on unequal spacing", {
   d <- data.frame(
     Person = c("P1", "P1", "P2", "P2", "P3", "P3"),
     Rater = c("R1", "R2", "R1", "R2", "R1", "R2"),
     Score = c(0, 2, 2, 3, 3, 3)
   )
-  ag <- interrater_agreement(d, person = "Person", rater = "Rater", score = "Score")
-  # Pairs: (0,2) not adjacent, (2,3) adjacent, (3,3) exact/adjacent => 2/3
-  expect_equal(ag$summary$Estimate[ag$summary$Metric == "AdjacentAgreement"], 2 / 3, tolerance = 1e-12)
+  # Unequal spacing warns when categories is omitted
+  expect_warning(
+    ag_gap <- interrater_agreement(d, person = "Person", rater = "Rater", score = "Score"),
+    "unequal step spacing"
+  )
+  # Explicit rubric preserves unobserved 1 => (0,2) not adjacent, (2,3) & (3,3) adjacent => 2/3
+  ag_decl <- interrater_agreement(d, person = "Person", rater = "Rater", score = "Score", categories = 0:3)
+  expect_equal(ag_decl$summary$Estimate[ag_decl$summary$Metric == "AdjacentAgreement"], 2 / 3, tolerance = 1e-12)
+  # Rescaling by 10x gives identical AdjacentAgreement and GwetAC2 with no warning
+  d1 <- load_mfrmr_data("example_core")
+  d10 <- transform(d1, Score = Score * 10)
+  ag1 <- interrater_agreement(d1, person = "Person", rater = "Rater", score = "Score", context_facets = "Criterion")
+  expect_no_warning(
+    ag10 <- interrater_agreement(d10, person = "Person", rater = "Rater", score = "Score", context_facets = "Criterion")
+  )
+  for (met in c("AdjacentAgreement", "GwetAC2", "WeightedKappa", "KrippendorffAlpha")) {
+    expect_equal(
+      ag10$summary$Estimate[ag10$summary$Metric == met],
+      ag1$summary$Estimate[ag1$summary$Metric == met],
+      tolerance = 1e-12
+    )
+  }
+  # Unequal spacing test result itself is also invariant to 10x scaling
+  d_gap10 <- transform(d, Score = Score * 10)
+  expect_warning(
+    ag_gap10 <- interrater_agreement(d_gap10, person = "Person", rater = "Rater", score = "Score"),
+    "unequal step spacing"
+  )
+  expect_equal(
+    ag_gap10$summary$Estimate[ag_gap10$summary$Metric == "AdjacentAgreement"],
+    ag_gap$summary$Estimate[ag_gap$summary$Metric == "AdjacentAgreement"],
+    tolerance = 1e-12
+  )
 })
 
 test_that("anonymize two-pass replacement avoids swapping pseudonym-like IDs", {
@@ -228,4 +258,133 @@ test_that("mfrm_analysis accepts centering_scope = 'facet' and rejects 'all'", {
     mfrm_analysis(d, person = "Person", facets = c("Rater", "Criterion"), score = "Score", centering_scope = "all"),
     "arg"
   )
+})
+
+test_that("all-minimum rater withholds FairM and pass rates across regularized-interaction and slope-prior fits", {
+  d <- load_mfrmr_data("example_core")
+  d$Score[d$Rater == "R01"] <- 1L
+  cases <- list(
+    list(method = "MML", model = "RSM",
+         facet_interactions = list(c("Rater", "Criterion")),
+         spec = list(interaction_policy = "regularized")),
+    list(method = "JML", model = "RSM",
+         facet_interactions = list(c("Rater", "Criterion")),
+         spec = list(interaction_policy = "regularized")),
+    list(method = "MML", model = "GPCM", slope_facet = "Criterion", slope_prior_sd = 1.0),
+    list(method = "JML", model = "GPCM", slope_facet = "Criterion", slope_prior_sd = 1.0)
+  )
+  for (i in seq_along(cases)) {
+    cc <- cases[[i]]
+    wf <- suppressWarnings(do.call(mfrm_analysis, c(
+      list(data = d, person = "Person", facets = c("Rater", "Criterion"),
+           score = "Score", rating_min = 1, rating_max = 4, cut_scores = 2.5),
+      cc
+    )))
+    expect_false(summary(wf$fit)$readiness$ready, info = paste("case", i))
+    dec <- wf$diagnostics$decisions
+    expect_equal(dec$DecisionEligible, 0L, info = paste("case", i))
+    expect_true(is.na(dec$PassCount), info = paste("case", i))
+    expect_true(is.na(dec$PassRatePct), info = paste("case", i))
+  }
+})
+
+test_that("boundary cutoffs do not resolve unanchored JML extremes via monotone dominance", {
+  d <- load_mfrmr_data("example_core")[, c("Person", "Rater", "Criterion", "Score")]
+  d$Score[d$Person == "P001"] <- 4L
+  d$Score[d$Person == "P002"] <- 1L
+  wf <- suppressWarnings(mfrm_analysis(
+    d, person = "Person", facets = c("Rater", "Criterion"), score = "Score",
+    method = "JML", rating_min = 1, rating_max = 4, cut_scores = c(1, 2.5, 4)
+  ))
+  dec <- wf$diagnostics$decisions
+  expect_equal(dec$ExtremeResolved[dec$CutFairM == 1], 0L)
+  expect_equal(dec$ExtremeResolved[dec$CutFairM == 4], 0L)
+  expect_equal(dec$ExtremeResolved[dec$CutFairM == 2.5], 2L)
+})
+
+test_that("AIC and BIC reject comparisons between penalized-interaction mfrm_fit and mfrm_testlet", {
+  d <- load_mfrmr_data("example_core")
+  f_reg <- fit_mfrm(
+    d, "Person", c("Rater", "Criterion"), "Score", method = "MML",
+    facet_interactions = list(c("Rater", "Criterion")),
+    spec = list(interaction_policy = "regularized"),
+    control = list(interaction_prior_sd = 2.0)
+  )
+  f_testlet <- readRDS(system.file("examples", "core-testlet.rds", package = "mfrmr"))
+  expect_error(AIC(f_reg, f_testlet), "unpenalized")
+  expect_error(BIC(f_reg, f_testlet), "unpenalized")
+  expect_error(AIC(f_testlet, f_reg), "unpenalized")
+})
+
+test_that("D-study plan enforces fixed-facet positive-weight level completeness", {
+  d <- load_mfrmr_data("example_core")
+  tasks <- sort(unique(d$Criterion))
+  fw <- stats::setNames(c(0.85, 0.15, 0, 0), tasks)
+  g <- mfrm_g_study(
+    d, score = "Score", person = "Person",
+    facets = c("Rater", "Criterion"),
+    facet_roles = c(Rater = "random", Criterion = "fixed"),
+    fixed_weights = list(Criterion = fw),
+    method = "reml"
+  )
+  # (a) Person assigned only a weight-0 fixed level errors
+  plan_zero_only <- data.frame(
+    Person = c("P1", "P1", "P2"),
+    Rater = "R01",
+    Criterion = c(tasks[1], tasks[2], tasks[3]),
+    stringsAsFactors = FALSE
+  )
+  expect_error(mfrm_d_study(g, plan = plan_zero_only), "zero-weight")
+
+  # (b) Plan omitting the 0.85-weight fixed level errors
+  plan_miss_pos <- data.frame(
+    Person = c("P1", "P2"),
+    Rater = "R01",
+    Criterion = tasks[2],
+    stringsAsFactors = FALSE
+  )
+  expect_error(mfrm_d_study(g, plan = plan_miss_pos), "missing required positive-weight")
+
+  # (c) Valid plan covering all positive-weight levels (plus an optional weight-0 level) succeeds
+  plan_ok <- expand.grid(
+    Person = c("P1", "P2"),
+    Rater = "R01",
+    Criterion = c(tasks[1], tasks[2], tasks[3]),
+    stringsAsFactors = FALSE
+  )
+  out_ok <- mfrm_d_study(g, plan = plan_ok)
+  expect_identical(out_ok$GStatus, "Available")
+})
+
+test_that("anchor_to_baseline inherits facet_interactions and person_score", {
+  d <- load_mfrmr_data("example_core")
+  w1 <- subset(d, Group == "A")
+  w2 <- subset(d, Group == "B")
+
+  base_int <- fit_mfrm(
+    w1, "Person", c("Rater", "Criterion"), "Score",
+    method = "MML", person_score = "WLE",
+    facet_interactions = list(c("Rater", "Criterion")),
+    spec = list(interaction_policy = "regularized"),
+    control = list(interaction_prior_sd = 2.0, quad_points = 15L, mml_integration = "fixed")
+  )
+  linked <- suppressWarnings(anchor_to_baseline(
+    w2, base_int, "Person", c("Rater", "Criterion"), "Score",
+    anchor_facets = "Criterion",
+    control = list(quad_points = 15L, mml_integration = "fixed")
+  ))
+  expect_identical(linked$fit$score_method, "WLE")
+  expect_gt(length(linked$fit$encoding$interaction_meta), 0L)
+  expect_identical(linked$fit$control$interaction_policy, "regularized")
+
+  # Explicit overrides take precedence
+  linked_ov <- suppressWarnings(anchor_to_baseline(
+    w2, base_int, "Person", c("Rater", "Criterion"), "Score",
+    anchor_facets = "Criterion",
+    person_score = "EAP",
+    facet_interactions = NULL,
+    control = list(quad_points = 15L, mml_integration = "fixed")
+  ))
+  expect_identical(linked_ov$fit$score_method, "EAP")
+  expect_identical(length(linked_ov$fit$encoding$interaction_meta), 0L)
 })

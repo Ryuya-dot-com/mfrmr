@@ -4,17 +4,36 @@
 
 This version is unreleased.
 
-- **Check a paired assessment.** With one individual task and one
-  shared activity per fixed pair, `check_mfrm_connectivity(pair_plan = plan)`
-  shows which comparisons the schedule supports. Add the ratings to
-  inspect missing scores, rater changes and a separation pattern in
-  two-rater designs. The check does not estimate group effects.
-- **Compare rater severity.** Use `mfrm_contrasts()` with
-  `population_alternative` to see how a comparison changes under
-  different assumptions about the examinees assigned to each rater.
-- **Revisit an earlier analysis.** See `?mfrmr_migration` for changes
-  to defaults and `?mfrmr_messages` for steps to take when a result
-  is withheld.
+- **Default MML workflow and complete option forwarding.** `mfrm_analysis()`
+  and `step_mfrm_measure()` now accept the full set of `fit_mfrm()` modeling
+  options (`anchors`, `group_anchors`, `weight`, `formula`,
+  `facet_interactions`, `step_formula`, `missing_codes`, `spec`, `control`),
+  and introductory guides align with the default `MML` estimator.
+- **Fair average Wright maps.** `plot(..., type = "wright")` defaults to
+  `person_fill = "fair_average"` with dark neutral facet and step markers.
+- **Scoring and decision layer separation.** `fit$person$MeasureState`,
+  three-layer denominators (`DecisionEligible`, `FiniteMeasureCount`,
+  `PendingCount`), exact posterior exceedance and profile likelihood ratio /
+  discrete boundary tail probabilities, `EAP` vs `WLE` shrinkage audits, and
+  `control = list(facets_compat = TRUE)` for `FACETS` `Xtreme = 0.3` tables.
+- **Sparse REML G-theory and arbitrary-plan D-study.** `mfrm_g_study()` adds
+  `method = "reml"` (supporting missing, unbalanced, nested, replicated, and
+  fixed-facet designs with boundary-zero profile-likelihood intervals and PSD
+  multivariate components). `step_mfrm_gtheory()` and `mfrm_analysis()` add
+  `g_method = "auto"`, and `mfrm_d_study(..., plan = ...)` evaluates arbitrary
+  allocation plans with per-person SEMs.
+- **Localized readiness and interaction missing-cell policies.** `fit_mfrm()`
+  attaches `local_readiness`, `ElementStatus`, and `ComponentId`;
+  `spec = list(interaction_policy = ...)` adds `"observed_cells"` and
+  `"regularized"`; and `diagnose_mfrm()` / `step_mfrm_diagnose()` add
+  `readiness_scope = "partial"` for component-scoped screening.
+- **Consistent API, S3 coverage, and diagnostics.** Unified `level` and
+  `missing` argument conventions, `dff_min_obs = 10L`, expanded S3 methods
+  across `tidymfrm`, `mfrm_fit`, `mfrm_gtheory`, `mfrm_testlet`, and
+  `mfrm_drift` (keeping 46 exported functions), `render_mfrm_report(anonymize = TRUE)`,
+  `check_mfrm_connectivity(pair_plan = plan)`, and thread-safe C++ interruption.
+- **Revisit an earlier analysis.** See `?mfrmr_migration` for changes to
+  defaults and `?mfrmr_messages` for steps to take when a result is withheld.
 
 ## Available in 0.4.5
 

@@ -1501,10 +1501,19 @@ interrater_agreement <- function(data, person = "Person", rater = "Rater", score
         }
     }
     else {
-        y_min <- min(y)
-        y_max <- max(y)
-        is_int <- all(y == floor(y)) && is.finite(y_max - y_min) && (y_max - y_min) <= 10000
-        cats <- if (is_int) as.double(seq.int(as.integer(y_min), as.integer(y_max))) else sort(unique(y))
+        cats <- sort(unique(y))
+        if (length(cats) >= 3L) {
+            diffs <- diff(cats)
+            if (max(diffs) - min(diffs) > 1e-8 * max(1.0, max(diffs))) {
+                warning(
+                    "Observed scores have unequal step spacing (",
+                    paste(utils::head(cats, 6L), collapse = ", "),
+                    if (length(cats) > 6L) ", ..." else "",
+                    "). Supply `categories` explicitly if unobserved rubric categories should be preserved, as this affects adjacent agreement and Gwet's AC2.",
+                    call. = FALSE
+                )
+            }
+        }
     }
     Q <- length(cats)
     U_tot <- length(u_lvls)

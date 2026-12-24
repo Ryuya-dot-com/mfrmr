@@ -23,11 +23,15 @@ interrater_agreement(
   \item{context_facets}{Optional character vector of additional facets identifying rating units.}
   \item{unit}{Optional character vector specifying the full unit identifier columns (e.g., \code{c("Person", "Task")}), overriding \code{person} and \code{context_facets}.}
   \item{categories}{Optional plain numeric vector of declared rubric score categories
-    (e.g., \code{0:3}). For a fitted calibration the default is its full declared
-    rubric, including unobserved categories. Observed scores outside declared
-    \code{categories} raise an error, and \code{model_expected = TRUE} requires
-    \code{categories} to match the fitted integer rubric. For reference comparisons on raw data,
-    give all grade labels or values from low to high, including unused categories.}
+    (e.g., \code{0:3}). For raw \code{data.frame} inputs, omitting \code{categories}
+    uses the sorted observed distinct score values (preserving invariance to
+    uniform rescaling such as 10-point steps) and warns if observed scores have
+    unequal spacing where unobserved rubric categories may exist. For a fitted
+    calibration the default is its full declared rubric, including unobserved
+    categories. Observed scores outside declared \code{categories} raise an
+    error, and \code{model_expected = TRUE} requires \code{categories} to match
+    the fitted integer rubric. For reference comparisons on raw data, give all
+    grade labels or values from low to high, including unused categories.}
   \item{reference}{Optional data frame with one independent grade per unit.
     Specify matching keys via \code{unit} or \code{person} and \code{context_facets}.}
   \item{reference_score}{Name of the grade column in \code{reference}. Defaults to \code{score}.}

@@ -63,12 +63,18 @@ test_that("Spec 1B: facets_compat preset configures JML 0.3, flags MeasureState,
 })
 
 test_that("Issue 1: MML EAP shrinkage audit flags extreme reversals and WLE stays cohort-independent", {
-  # Build a low-mean cohort where P_EXT gets all-max (4) on 2 ratings.
+  # Build a low-mean cohort (all categories 1..4 observed on every rater, ready MML fit)
+  # where P_EXT gets all-max (4) on 2 ratings and EAP shrinks below an interior cutoff.
   set.seed(2026)
   raters <- c("R1", "R2", "R3", "R4")
   low_p <- sprintf("L%02d", 1:40)
   d_low <- expand.grid(Person = low_p, Rater = raters, stringsAsFactors = FALSE)
-  d_low$Score <- sample(c(1L, 1L, 1L, 2L), nrow(d_low), replace = TRUE)
+  d_low$Score <- sample(c(1L, 2L, 3L, 4L), nrow(d_low), replace = TRUE,
+                        prob = c(0.65, 0.25, 0.06, 0.04))
+  for (r_nm in raters) {
+    idx_r <- which(d_low$Rater == r_nm)
+    d_low$Score[idx_r[1:4]] <- 1:4
+  }
   d_ext <- data.frame(Person = "P_EXT", Rater = c("R1", "R2"), Score = c(4L, 4L), stringsAsFactors = FALSE)
   d_all <- rbind(d_low, d_ext)
 
@@ -76,6 +82,7 @@ test_that("Issue 1: MML EAP shrinkage audit flags extreme reversals and WLE stay
                     rating_min = 1L, rating_max = 4L, person_score = "EAP")
   f_wle <- fit_mfrm(d_all, "Person", "Rater", "Score", method = "MML",
                     rating_min = 1L, rating_max = 4L, person_score = "WLE")
+  expect_true(summary(f_eap)$readiness$ready)
 
   # Choose an interior cutoff strictly between cohort-pulled EAP and cohort-independent WLE.
   p_idx <- match("P_EXT", f_eap$person$Person)

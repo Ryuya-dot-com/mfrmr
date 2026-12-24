@@ -214,13 +214,37 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
         args$spec$positive_facets <- intersect(facets, base_pos)
     }
     supplied <- c(names(dots), names(dots$spec))
+    if (!"person_score" %in% supplied && identical(method, baseline_fit$method) &&
+        !is.null(baseline_fit$score_method) && baseline_fit$score_method %in% c("EAP", "WLE")) {
+        args$person_score <- baseline_fit$score_method
+    }
+    if (length(base_enc$interaction_meta) > 0L && !any(c("facet_interactions", "formula") %in% supplied) &&
+        is.null(drift_reference)) {
+        base_int_pairs <- lapply(base_enc$interaction_meta, function(im) c(im$facet_a, im$facet_b))
+        in_new <- vapply(base_int_pairs, function(pr) all(pr %in% facets), logical(1))
+        if (any(!in_new)) {
+            dropped <- vapply(base_int_pairs[!in_new], paste, character(1), collapse = ":")
+            warning("Skipping baseline interaction term(s) whose facet(s) are absent from `facets`: ",
+                    paste(dropped, collapse = ", "), ".", call. = FALSE)
+        }
+        if (any(in_new)) {
+            args$facet_interactions <- base_int_pairs[in_new]
+            base_int_policy <- baseline_fit$control$interaction_policy %||% base_enc$interaction_policy
+            if (!is.null(base_int_policy) && !"interaction_policy" %in% supplied) {
+                args$spec$interaction_policy <- base_int_policy
+            }
+            if (identical(base_int_policy, "regularized") &&
+                !"interaction_prior_sd" %in% c(names(dots), names(dots$control)) &&
+                isTRUE(baseline_fit$control$interaction_l2_pen > 0)) {
+                args$control$interaction_prior_sd <- 1 / sqrt(baseline_fit$control$interaction_l2_pen)
+            }
+        }
+    }
     if (!is.null(base_enc$step_design) && identical(model, baseline_fit$model)) {
         if (!setequal(facets, base_enc$base_facets))
             stop("The baseline step formula requires the same two facets.", call. = FALSE)
         if (!any(c("step_formula", "step_facet") %in% supplied))
             args$spec$step_formula <- base_enc$step_formula
-        if (length(base_enc$interaction_meta) && !"facet_interactions" %in% supplied)
-            args$facet_interactions <- lapply(base_enc$interaction_meta, function(im) c(im$facet_a, im$facet_b))
         if (!is.null(drift_reference))
             stop("Drift reference comparisons are unavailable for two-facet steps.", call. = FALSE)
     } else if (!any(c("step_facet", "step_formula") %in% supplied) && identical(model, baseline_fit$model)) {

@@ -1130,7 +1130,7 @@
     fw_x <- x$design$fixed_weights
     if (identical(x$method_code, "reml") && length(fixed_facets_x) > 0L && !is.null(fw_x)) {
       target_w <- rep(1.0, nrow(p_df))
-      for (ff in fixed_facets_x) {
+      pos_lv <- lapply(fixed_facets_x, function(ff) {
         fw_f <- fw_x[[ff]]
         vals_f <- as.character(p_df[[ff]])
         bad_lv <- unique(vals_f[!vals_f %in% names(fw_f)])
@@ -1138,18 +1138,56 @@
           stop("Plan '", p_name, "' contains unknown level(s) for fixed facet '", ff, "': ",
                paste(bad_lv, collapse = ", "), ".", call. = FALSE)
         }
-        target_w <- target_w * unname(fw_f[vals_f])
-      }
+        target_w <<- target_w * unname(fw_f[vals_f])
+        names(fw_f)[fw_f > 0]
+      })
+      names(pos_lv) <- fixed_facets_x
       fc_df <- p_df[, unique(c(person_col, fixed_facets_x)), drop = FALSE]
       fc_id <- as.integer(interaction(fc_df, drop = TRUE, lex.order = TRUE))
       rs_fc <- rowsum(w_row, fc_id, reorder = TRUE)
       fc_sum <- numeric(max(fc_id))
       fc_sum[as.integer(rownames(rs_fc))] <- rs_fc[, 1L]
       w_eff <- (w_row / fc_sum[fc_id]) * target_w
+      rs_w <- rowsum(w_eff, p_id, reorder = TRUE)
+      w_sum_p <- numeric(P_n)
+      w_sum_p[as.integer(rownames(rs_w))] <- rs_w[, 1L]
+      if (any(w_sum_p <= 0)) {
+        bad_p <- levels(p_fac)[w_sum_p <= 0]
+        stop("Plan '", p_name, "' assigns only zero-weight fixed-facet level(s) to ",
+             length(bad_p), " person(s) (e.g., ", paste(utils::head(bad_p, 5L), collapse = ", "),
+             "). Every person in a fixed-facet D-study plan must cover all positive-weight fixed-facet levels.",
+             call. = FALSE)
+      }
+      req_grid <- expand.grid(pos_lv, stringsAsFactors = FALSE)
+      req_keys <- do.call(paste, c(req_grid, list(sep = "\r")))
+      req_lbls <- do.call(paste, c(lapply(fixed_facets_x, function(ff) paste0(ff, "=", req_grid[[ff]])), list(sep = ", ")))
+      row_fkey <- do.call(paste, c(lapply(fixed_facets_x, function(ff) as.character(p_df[[ff]])), list(sep = "\r")))
+      miss_p <- integer(0)
+      miss_keys_all <- character(0)
+      for (pi in seq_len(P_n)) {
+        mk <- setdiff(req_keys, unique(row_fkey[p_id == pi]))
+        if (length(mk) > 0L) {
+          miss_p <- c(miss_p, pi)
+          miss_keys_all <- c(miss_keys_all, mk)
+        }
+      }
+      if (length(miss_p) > 0L) {
+        bad_p <- levels(p_fac)[miss_p]
+        miss_lbls <- req_lbls[match(unique(miss_keys_all), req_keys)]
+        stop("Plan '", p_name, "' is missing required positive-weight fixed-facet level(s) for ",
+             length(bad_p), " person(s) (e.g., ", paste(utils::head(bad_p, 5L), collapse = ", "),
+             "; missing: ", paste(utils::head(miss_lbls, 6L), collapse = "; "),
+             "). Every person in a fixed-facet D-study plan must cover all positive-weight fixed-facet levels.",
+             call. = FALSE)
+      }
+    } else {
+      rs_w <- rowsum(w_eff, p_id, reorder = TRUE)
+      w_sum_p <- numeric(P_n)
+      w_sum_p[as.integer(rownames(rs_w))] <- rs_w[, 1L]
     }
-    rs_w <- rowsum(w_eff, p_id, reorder = TRUE)
-    w_sum_p <- numeric(P_n)
-    w_sum_p[as.integer(rownames(rs_w))] <- rs_w[, 1L]
+    if (any(w_sum_p <= 0)) {
+      stop("Plan '", p_name, "' has person(s) with zero total effective weight.", call. = FALSE)
+    }
     w_norm <- ifelse(w_sum_p[p_id] > 0, w_eff / w_sum_p[p_id], 0.0)
     n_rat_p <- as.integer(tabulate(p_id, nbins = P_n))
 

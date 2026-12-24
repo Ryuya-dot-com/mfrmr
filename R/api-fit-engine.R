@@ -3579,8 +3579,7 @@ logLik.mfrm_fit <- function(object, ...) {
         t <- .testlet_compare_models(fits, paste0("Model", seq_along(fits)), nested = FALSE)
         if (!all(t$InferenceReady) || any(!is.finite(c(t$AIC, t$BIC))))
             stop(criterion, " comparison unavailable. Calibration requires review. See summary() for each fit.", call. = FALSE)
-        if (any(vapply(fits, function(f) any(c(f$control$facet_l2_pen, f$control$slope_l2_pen) > 0) ||
-            !is.null(f$facets$MLEEstimate), logical(1))))
+        if (any(vapply(fits, function(f) inherits(f, "mfrm_fit") && .mfrm_is_penalized(f), logical(1))))
             stop(criterion, " comparison requires unpenalized likelihood estimates.", call. = FALSE)
         t$Model <- t$Call
     } else {

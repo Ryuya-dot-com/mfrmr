@@ -58,7 +58,14 @@ cran_light_tests <- c(
   "unified-contracts",
   "presentation",
   "public-polish",
-  "feedback-usability-040"
+  "feedback-usability-040",
+  "048-audit-fixes",
+  "migration-032",
+  "p1-contracts",
+  "track-5-s3-polish",
+  "track-a-decisions",
+  "track-b-gtheory-reml",
+  "track-c-local-readiness"
 )
 
 cran_light_filter <- paste0("(^|/)(test-)?(", paste(cran_light_tests, collapse = "|"), ")$")

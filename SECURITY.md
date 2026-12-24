@@ -26,6 +26,6 @@ GitHub or a local build). For a development build, include the commit
 if known. We assess which releases are affected during triage.
 
 The [GitHub releases](https://github.com/Ryuya-dot-com/mfrmr/releases)
-list published versions. The existing support policy covers 0.2.x and
-excludes 0.1.x. Contact the maintainer about the availability of fixes
-for a specific release.
+list published versions. Security fixes target the latest CRAN and GitHub
+releases; earlier series are not actively maintained. Contact the maintainer
+about the availability of fixes for a specific release.

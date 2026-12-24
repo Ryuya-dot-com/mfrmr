@@ -113,8 +113,9 @@ fit$elapsed_sec <- NA_real_
 saveRDS(fit, "inst/examples/core-testlet.rds", compress = "xz")
 ```
 
-The source package includes reference help and three offline vignettes covering
-applied workflows, generalizability studies, and rating dependence.
+The source package includes reference help and four offline vignettes
+covering a quick start, applied workflows, generalizability studies, and
+rating dependence.
 The GitHub Pages site also builds the guides in `vignettes/articles/`.
 For a local site preview, run the following from the repository root
 with the website dependencies installed. The site build executes examples.

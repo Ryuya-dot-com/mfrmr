@@ -593,6 +593,8 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
       !.mfrm_same_likelihood_basis(fit, alternative) || !identical(a[design], b[design]) ||
       !identical(a$step_design$cells, b$step_design$cells) ||
       !identical(fit$control$facet_l2_pen, alternative$control$facet_l2_pen) ||
+      !identical(fit$control$interaction_l2_pen %||% 0, alternative$control$interaction_l2_pen %||% 0) ||
+      !identical(fit$control$slope_l2_pen %||% 0, alternative$control$slope_l2_pen %||% 0) ||
       !is.null(fit$facets$MLEEstimate) || !is.null(alternative$facets$MLEEstimate))
     stop("Use two RSM or PCM MML fits with the same ratings, model, constraints and integration settings.",
          call. = FALSE)

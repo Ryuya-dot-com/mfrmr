@@ -208,7 +208,12 @@ mfrm_workflow <- function(data,
 #' selected with `model = "GPCM"`) via [fit_mfrm()] on the C++
 #' engine, with optional dynamic Markov rater drift (`occasion`), multi-method
 #' sensitivity comparison (`compare_methods`), and parametric bootstrap (`bootstrap`).
-#' Re-estimation clears the previous calibration's diagnostics and comparisons.
+#' Re-estimation clears the previous diagnostics and comparisons, recomputes
+#' observed linkage, and uses the saved rating plan and panel definitions when
+#' available. Pass `weight` explicitly to retain observation weights when
+#' refitting (omitting `weight` on a previously weighted workflow warns and
+#' refits unweighted), or attach a pre-fitted weighted calibration with
+#' `mfrm_workflow(fit = ...)` and skip this step.
 #' Run [step_mfrm_diagnose()] again to attach diagnostics for the new calibration.
 #'
 #' @param wf A `tidymfrm` workflow object from [mfrm_workflow()].
@@ -246,8 +251,11 @@ mfrm_workflow <- function(data,
 #' @param whexact Add the Wilson-Hilferty q/3 term to plug-in ZSTD.
 #'   Posterior-integrated ZSTD always includes it.
 #' @param xtreme JML adjustment in weighted total-score units. The default
-#'   `0` leaves unanchored extreme totals without finite measures or Fair
-#'   averages. To reproduce the 0.4.5 workflow setting, specify `xtreme = 0.3`.
+#'   `0` leaves unanchored extreme totals without finite logit measures
+#'   (while cut-score decisions retain verified extremes at strictly interior
+#'   cutoffs via monotone dominance and discrete one-sided boundary tail
+#'   probability). Specify `control = list(facets_compat = TRUE)` (or
+#'   `xtreme = 0.3`) to reproduce `FACETS` `Xtreme = 0.3` tables.
 #'   See [fit_mfrm()] for the effect on calibration.
 #' @param warn_connectivity Logical; if `TRUE` (default), emits a `warning()` before
 #'   estimation if disconnected rating subsets or empty interior categories are detected.
@@ -741,6 +749,10 @@ step_mfrm_measure <- function(wf,
 #'   moment-based methods (`"urgenova"`, `"anova"`, `"minque0"`) require complete crossing.
 #' @param g_fixed_weights Optional named list of level weights for fixed G-study
 #'   facets. Each vector must name all its levels and sum to one.
+#' @param g_method G-Study estimator: `"auto"` (default; selects `"reml"`
+#'   automatically when `g_facet_roles` declares fixed facets with missing,
+#'   unbalanced, nested, or replicated data, and `"urgenova"` otherwise),
+#'   `"urgenova"`, `"reml"`, `"anova"`, or `"minque0"`.
 #' @param d_study_grid Optional candidate design grid `data.frame`.
 #' @param target_g Target generalizability coefficient \eqn{G} (default `0.80`).
 #' @param g_data Optional separate table for G-Study scores and facets.
@@ -992,6 +1004,14 @@ step_mfrm_gtheory <- function(wf,
 #' @param dff_p_adjust Adjustment for primary DFF tests, passed to \ifelse{latex}{\code{stats::p.adjust()}}{\code{\link[stats:p.adjust]{stats::p.adjust()}}}.
 #' @param dff_method DFF estimator when `dff_group` is supplied (`"mml_lrt"`,
 #'   `"cml_lrt"`, `"raju_welch"`, `"mh"`, or `"logistic"`).
+#' @param min_obs_for_decision Minimum number of positive-weight ratings
+#'   required for a person to enter the cut-score decision denominator (default
+#'   `2L`; pass `1L` explicitly to include single-rating examinees). Persons
+#'   with fewer ratings are held pending with reason `"insufficient_exposure"`.
+#' @param readiness_scope Screening scope when calibration readiness is
+#'   `"partial"`: `"strict"` (default) holds all rater screens for review;
+#'   `"partial"` isolates boundary-separated or unidentified raters and
+#'   screens locally ready raters within each connected `ComponentId`.
 #' @param cut_scores Optional finite numeric `Fair(M)` cutoffs on the rubric scale.
 #'   The inverse averages expected category scores using each person's retained
 #'   rating weights and step-group mix, with mean facet locations and the
@@ -1025,17 +1045,32 @@ step_mfrm_gtheory <- function(wf,
 #'   allowed minimum and maximum for each rating's step group.
 #'   Lower-tail flags (`Below Lower Fit Bound`) prompt inspecting category-usage
 #'   frequencies and paired-criterion residuals rather than asserting central tendency.
-#'   Cutoff sensitivity uses a normal approximation conditional on the fitted
-#'   calibration, not a confidence statement about true pass status. It does not
-#'   include calibration uncertainty or guarantee coverage under misspecification.
+#'   Cutoff sensitivity uses conditional MML posterior exceedance
+#'   \eqn{P(\theta \ge \theta_c \mid y_p)} for `MML` `EAP` fits and the signed
+#'   profile likelihood ratio (or discrete one-sided boundary tail probability
+#'   \eqn{\exp(\ell(\theta_c))} for extreme totals) for `WLE`, `CML`, and `JML`
+#'   fits, as recorded in `ProbabilityBasis`. It conditions on the fitted
+#'   calibration and does not include calibration uncertainty or guarantee
+#'   coverage under misspecification.
 #'   `Available_ModelSE`/`Available_RealSE` count persons contributing to each
 #'   borderline count. A wholly unavailable count is `NA`, not zero. Cutoffs at
 #'   or outside a person's attainable open Fair(M) range have no finite logit
-#'   inverse. `PassAvailable` counts persons with a usable Fair(M) score.
-#'   `ExtremeExcluded` counts extreme-score persons excluded from
-#'   `PassAvailable` (for example, unanchored extremes under JML `xtreme = 0`).
+#'   inverse. `DecisionEligible` (aliased as `PassAvailable`) counts persons
+#'   eligible for pass/fail classification, including verified unanchored
+#'   extreme totals at strictly interior cutoffs via monotone dominance
+#'   (subject to `min_obs_for_decision`, default `2L`). `FiniteMeasureCount`
+#'   counts finite logit measures, `ExtremeResolved` counts unanchored JML
+#'   extremes resolved by monotone dominance, and `ExtremeExcluded` counts
+#'   extreme-score persons left pending. `PendingCount` counts unobserved,
+#'   blocked, and under-exposed persons. Under `MML` `EAP`,
+#'   `EAP_WLE_Discordant` and `ExtremeShrinkageReversal` compare `EAP` against
+#'   Warm `WLE`; prefer `person_score = "WLE"` for cohort-independent
+#'   high-stakes pass/fail decisions.
 #'   When none qualify, `PassCount` and `PassRatePct` are missing.
 #'   A missing standard error alone does not exclude a score from the pass count.
+#'   Under `readiness_scope = "partial"`, isolated boundary-separated or
+#'   unidentified raters are marked for review while locally ready raters are
+#'   screened strictly within their own `ComponentId`.
 #'   See [analyze_dff()] for refit restrictions.
 #' @param threads Number of C++ worker threads for split-rater DFF refits (default `1L`).
 #' @return Updated `tidymfrm` workflow object with `$diagnostics`.
@@ -1165,8 +1200,9 @@ step_mfrm_diagnose <- function(wf,
 #'     dynamic Markov rater drift via `occasion`, `step_constraints`,
 #'     `category_support`, and explanatory `facet_formulas`).
 #'   \item \strong{G-Study & D-Study Planning}: Decomposes observed rating variance
-#'     (`urGENOVA` Henderson Method 1 across crossed, nested, and multivariate
-#'     composite designs) and identifies minimal designs meeting target \eqn{G} and \eqn{\Phi}{Phi}.
+#'     (sparse-matrix `REML` or `urGENOVA` Henderson Method 1 via
+#'     `g_method = "auto"` across crossed, nested, incomplete fixed-facet, and
+#'     multivariate composite designs) and identifies minimal designs meeting target \eqn{G} and \eqn{\Phi}{Phi}.
 #'   \item \strong{Rater Diagnostics, Fair(M), Real SE, Bias, & DFF Screening}:
 #'     Screens rater fit and severity, computes `RajuSA-Welch` pairwise bias,
 #'     extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.
@@ -1177,15 +1213,27 @@ step_mfrm_diagnose <- function(wf,
 #' @inheritParams step_mfrm_gtheory
 #' @inheritParams step_mfrm_diagnose
 #' @details
+#' \subsection{Argument groups}{
+#' For quick scanning, the arguments fall into six groups:
+#' \describe{
+#'   \item{1. Core 5 inputs}{`data`, `person`, `facets` (or `formula`), `score`, `model`, `method`.}
+#'   \item{2. Measurement model and discrimination}{`step_facet`, `step_formula`, `slope_facet`, `slope_reference`, `slope_type`, `slope_prior_sd`, `facet_interactions`, `facet_formulas`, `facet_data`, `step_constraints`, `category_support`, `population_formula`, `person_data`, `population_sd`, `gpcm_mml_identification`, `person_score`, `occasion`.}
+#'   \item{3. Anchors, scale orientation, and missingness}{`anchors`, `group_anchors`, `positive_facets`, `dummy_facets`, `noncenter_facet`, `centering_scope`, `rating_min`, `rating_max`, `weight`, `missing_codes`, `repeated_ratings`, `on_unmatched_anchor`, `expected_design`, `rater_panels`, `rater_facet`.}
+#'   \item{4. G-Study and D-Study}{`g_method`, `nesting`, `g_facets`, `g_scores`, `g_weights`, `g_facet_roles`, `g_fixed_weights`, `g_data`, `d_study_grid`, `target_g`, `target_phi`.}
+#'   \item{5. Diagnostics, DFF, and cut-score decisions}{`mnsq_range`, `zstd_limit`, `fit_method`, `bias_df_method`, `dff_group`, `dff_method`, `dff_min_obs`, `dff_focal`, `dff_reference`, `dff_p_adjust`, `dff_repeated`, `cut_scores`, `min_obs_for_decision`, `compare_methods`, `bootstrap`.}
+#'   \item{6. Numerical and advanced controls}{`spec`, `control`, `quad_points`, `mml_integration`, `drift_quad_points`, `xtreme`, `whexact`, `facet_shrinkage`, `warn_connectivity`, `threads`. Advanced settings (such as `interaction_policy` or `facets_compat`) can be supplied via `spec = list(...)` and `control = list(...)`, or by passing a pre-fitted [fit_mfrm()] object into `mfrm_workflow(..., fit = fit)`.}
+#' }
+#' }
 #' \subsection{Starting point and estimator choice}{
-#' Specify `model = "RSM", method = "JML"` when you want direct numerical
-#' alignment with `FACETS` Tables 4, 6, 7, 13, and 14. Use the function default
-#' `method = "MML"` when you need cohort ability mean and SD estimation,
-#' small-panel stability, `GMFRM` slopes, or `TAM` alignment, or `method = "CML"`
-#' for distribution-free conditional calibration. Run `mfrmr_output_guide()` for
-#' an offline lookup of `FACETS` table terms and read the online Get Started
-#' article (`articles/get-started.html`) or
-#' `vignette("mfrmr-workflow", package = "mfrmr")` for worked walkthroughs.
+#' Omit `method` to use the package default `method = "MML"` for cohort ability
+#' mean and SD estimation, small-panel stability, `GMFRM` slopes, or `TAM`
+#' alignment. Specify `model = "RSM", method = "JML", control = list(facets_compat = TRUE)`
+#' when you want direct numerical alignment with `FACETS` Tables 4, 6, 7, 13,
+#' and 14 (`Xtreme = 0.3`), or `method = "CML"` for distribution-free
+#' conditional calibration. Run `mfrmr_output_guide()` for an offline lookup of
+#' `FACETS` table terms and read the online Get Started article
+#' (`articles/get-started.html`) or `vignette("mfrmr-workflow", package = "mfrmr")`
+#' for worked walkthroughs.
 #' }
 #' \subsection{Readiness checks, G-study fallback, and alias}{
 #' Inspect `glance(wf)$inference_status` (and `summary(wf)$readiness` when
@@ -1195,11 +1243,10 @@ step_mfrm_diagnose <- function(wf,
 #' `summary(wf)$gtheory_reason`. Supply `g_facets` to declare a subset for
 #' planning when the full design contains more than four non-person facets. The
 #' connectivity summary uses the category support of the fitted calibration.
-#' For options outside `mfrm_analysis()` (such as `group_anchors`,
-#' `facet_interactions`, `step_formula`, `positive_facets`, `dummy_facets`,
-#' `missing_codes`, or `fit_mfrm_testlet()`), calibrate with [fit_mfrm()] and
-#' attach the fit via `mfrm_workflow(..., fit = fit)` (skipping
-#' [step_mfrm_measure()]).
+#' For pre-fitted calibrations (including anchored or custom fits from
+#' [fit_mfrm()]), attach the fit via `mfrm_workflow(..., fit = fit)` (skipping
+#' [step_mfrm_measure()]). Random-testlet models are fitted separately with
+#' [fit_mfrm_testlet()].
 #' `tidymfrm()` is an alias for `mfrm_analysis()`.
 #' }
 #' @return A completed `tidymfrm` object supporting `summary()`, `plot()`,

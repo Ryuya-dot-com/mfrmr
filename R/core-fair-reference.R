@@ -29,15 +29,19 @@ mfrm_fair_reference_score_fit <- function(fit) .mfrm_validate_fit(fit)
   hold <- function(reason) list(blocked = rep(TRUE, n), location = rep(TRUE, n), reason = reason)
   lay <- fit$xi_layout
   if (fit$method == "MML") {
-    if (!.mfrm_is_penalized(fit)) {
+    if (!isTRUE(fit$control$facet_l2_pen > 0)) {
       audit <- .mfrm_current_boundary(fit)
       if (isTRUE(audit$detected)) {
         facet_dir <- FALSE
         if (!is.null(lay) && length(audit$direction) > 0L && sum(lay$facet_len) > 0L) {
-          f_cols <- unlist(Map(function(s, l) if (l > 0L) s + seq_len(l) else integer(0),
-                               lay$facet_start, lay$facet_len), use.names = FALSE)
-          f_cols <- f_cols[f_cols <= length(audit$direction)]
-          facet_dir <- length(f_cols) > 0L && any(abs(audit$direction[f_cols]) > 1e-6)
+          active_f <- which(lay$facet_len > 0L)
+          if (isTRUE(fit$control$interaction_l2_pen > 0) &&
+              length(e$facet_is_interaction) == length(e$facets)) {
+            active_f <- active_f[e$facet_is_interaction[active_f] == 0L]
+          }
+          n_f_cols <- if (length(active_f)) sum(lay$facet_len[active_f]) else 0L
+          n_f_cols <- min(n_f_cols, length(audit$direction))
+          facet_dir <- n_f_cols > 0L && any(abs(audit$direction[seq_len(n_f_cols)]) > 1e-6)
         }
         if (facet_dir) return(hold("no_finite_calibration"))
       }
@@ -45,10 +49,10 @@ mfrm_fair_reference_score_fit <- function(fit) .mfrm_validate_fit(fit)
     flat_basis <- .mfrm_current_location_rank(fit)$population_flat
     if (!length(flat_basis)) return(NULL)
   } else {
-    if (fit$method == "JML" && (isTRUE(fit$control$facet_l2_pen > 0) ||
-                                isTRUE(fit$control$interaction_l2_pen > 0))) return(NULL)
+    if (fit$method == "JML" && isTRUE(fit$control$facet_l2_pen > 0)) return(NULL)
     audit <- .mfrm_current_boundary(fit)
     if (isTRUE(audit$detected)) return(hold("no_finite_calibration"))
+    if (fit$method == "JML" && isTRUE(fit$control$interaction_l2_pen > 0)) return(NULL)
     if (fit$method == "JML" && length(audit$flat)) {
       if (!identical(audit$status, "structural_nonidentification"))
         return(hold("calibration_not_verified"))

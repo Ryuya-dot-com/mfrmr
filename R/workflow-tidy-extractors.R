@@ -7,9 +7,10 @@
 #' Extracts tidy `tibble` summaries of parameters, rater diagnostics, persons,
 #' thresholds, GPCM discrimination slopes, dynamic rater drift, or generalizability studies.
 #'
-#' @param x A `tidymfrm`, `mfrm_fit`, or `mfrm_gtheory` object.
+#' @param x A `tidymfrm`, `mfrm_fit`, `mfrm_gtheory`, `mfrm_testlet`, or `mfrm_drift` object.
 #' @param component Component to extract: `"raters"`, `"facets"`, `"persons"`,
-#'   `"steps"`, `"slopes"`, `"g_study"`, `"d_study"`, `"dff"`, or `"drift"`.
+#'   `"steps"`, `"slopes"`, `"population"`, `"explanatory"`, `"interactions"`,
+#'   `"g_study"`, `"d_study"`, `"dff"`, or `"drift"`.
 #' @param conf.level Confidence level for Wald intervals (default `0.95`).
 #' @param use_real_se Logical; default `FALSE`. When `TRUE`, facet, rater and
 #'   person `std.error` and intervals use `RealSE` instead of `ModelSE`.
@@ -31,7 +32,9 @@
 #'   Point estimates and SE columns remain descriptive outputs.
 #' For workflow raters, `screen_flagged` is TRUE for a fit or location flag,
 #' FALSE for no flag and NA for an unresolved screen. The `flag` column
-#' describes that decision. Interval availability is reported separately.
+#' describes that decision (`"No fit flag (location N/A)"` when five or fewer
+#' finite raters are present), and `location_screen` reports the location
+#' rule status separately. Interval availability is reported separately.
 #'   G-Study tables include `conf.low`, `conf.high`, and `interval_status`;
 #'   see [mfrm_g_study()] for the approximation and reporting guard.
 #' @param ... Additional arguments (unused).
@@ -62,7 +65,7 @@ generics::tidy
 #' `flagged_raters` and `unexpected_ratings` are missing when their
 #' respective denominators are zero. All six counts are missing before diagnosis.
 #'
-#' @param x A `tidymfrm` or `mfrm_fit` object.
+#' @param x A `tidymfrm`, `mfrm_fit`, `mfrm_gtheory`, `mfrm_testlet`, or `mfrm_drift` object.
 #' @param ... Additional arguments (unused).
 #' @return A single-row \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}}. `model` is the API code and
 #'   `model_label` is the display name, including GMFRM discrimination facets.
@@ -87,7 +90,7 @@ generics::glance
 #' Use `which(rows$UnexpectedFlag)` to select flagged rows. Use
 #' `is.na(rows$UnexpectedFlag)` to inspect unavailable cases.
 #'
-#' @param x A `tidymfrm` object.
+#' @param x A `tidymfrm` or `mfrm_fit` object.
 #' @param ... Additional arguments (unused).
 #' @return A \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}} of observation-level expectations and residuals. `.row_id` indexes workflow input and `.calibration_row` indexes calibration input (NA if unavailable).
 #' @examples

@@ -17,10 +17,15 @@ converge while an interval or a particular contrast remains unavailable.
   If you supplied cut scores, inspect \code{summary(wf)$decisions}.
   For a direct fit use \code{summary(fit)$readiness}. A successful
   optimizer stop alone cannot confirm a score or interval.
-  \item Check the denominator. \code{PassAvailable} counts people with a
-  usable Fair average. If zero, leave the count and rate unreported.
-  If only some scores are available, give the denominator and keep other
-  decisions pending. Never count missing scores as failures.
+  \item Check the denominator. \code{DecisionEligible} (aliased as
+  \code{PassAvailable}) counts persons eligible for pass/fail classification,
+  including verified unanchored extreme totals at strictly interior cutoffs
+  via monotone dominance (subject to \code{min_obs_for_decision}, default
+  \code{2L}), whereas \code{FiniteMeasureCount} counts only finite logit
+  measures. If \code{DecisionEligible} is zero, leave the count and rate
+  unreported. If only some scores are available, give the denominator and
+  keep other decisions in \code{PendingCount}. Never count missing scores as
+  failures.
   \code{Available_ModelSE} and \code{Available_RealSE} count people who
   can contribute to the corresponding borderline count. If zero, the
   number near the cut is unknown. A descriptive pass count may still exist.
@@ -91,6 +96,17 @@ to rows of \code{newdata} in their original order.
   cohort-independent individual decisions. For \code{fixed_by_design}, a supplied
   ability can give a Fair average but has no estimated interval. Check
   \code{Available_ModelSE} and \code{Available_RealSE} separately.}
+  \item{Newer track reason codes}{
+  \code{extreme_shrinkage_reversal} indicates that \code{MML} \code{EAP}
+  prior shrinkage reversed an extreme-score decision relative to the
+  attainable endpoint; use \code{person_score = "WLE"} for cohort-independent
+  high-stakes pass/fail decisions. \code{insufficient_exposure} holds a person
+  with fewer than \code{min_obs_for_decision} positive-weight ratings pending.
+  \code{boundary_separated} in \code{fit$facets$ElementStatus} marks an
+  isolated facet element stuck at a score boundary; use
+  \code{readiness_scope = "partial"} to screen healthy elements separately.
+  \code{cross_subset_link_unverified} withholds a contrast comparing elements
+  in disconnected \code{ComponentId} subsets.}
 }
 }
 \section{When a call stops}{

@@ -166,17 +166,12 @@ from intentional bug and inference fixes:
 
 ## Fit models and reuse results
 
-- `mfrm_analysis()` now accepts and forwards `anchors`, `weight` and
-  `drift_quad_points` to `step_mfrm_measure()`, and `step_mfrm_measure()`
-  also accepts `weight` directly to retain observation weights when
-  refitting. For options outside `mfrm_analysis()` (such as group
-  anchors, interactions or two-facet step formulas), calibrate with
-  `fit_mfrm()` and attach the fit using `mfrm_workflow(fit = fit)`.
-- In `step_mfrm_measure()`, `occasion` dynamic drift now warns when
-  withheld (anchors, step constraints, restricted category support or
-  non-rater PCM steps) or downgraded (GMFRM companion unit-slope drift),
-  appears in `print(wf)`, and accepts `drift_quad_points` (default `81L`)
-  instead of hardcoding quadrature order.
+- **Additional consistency & safeguard fixes:**
+  - Regularized-interaction (`interaction_policy = "regularized"`) and slope-prior `GPCM` fits now audit unpenalized base facets for boundary separation and withhold `Fair(M)` and pass-rate denominators (`NA` rather than `0%`) when a rater assigns only extreme scores. Decision-table blocking now checks the actual readiness codes (`structural_likelihood_boundary`, `no_finite_calibration`, `nonfinite_calibration`, `solver_error`), and non-interior boundary cutoffs no longer resolve unanchored JML extremes by monotone dominance.
+  - `AIC()` and `BIC()` now reject comparisons mixing regularized-interaction `mfrm_fit` objects with `mfrm_testlet` objects, and `mfrm_contrasts(..., population_alternative = ...)` enforces matching `interaction_l2_pen` and `slope_l2_pen`.
+  - `mfrm_d_study(..., plan = ...)` on fixed-facet REML G-studies now errors if any person is assigned only zero-weight fixed levels or omits any positive-weight fixed-facet combination.
+  - `interrater_agreement()` on raw data frames with `categories = NULL` now uses sorted observed distinct scores (preserving scale invariance under uniform rescaling such as 10-point steps) and warns when unequal step spacing may hide unobserved rubric categories.
+  - `anchor_to_baseline()` now inherits baseline `facet_interactions` (with `interaction_policy` and `interaction_prior_sd`) and `person_score` (`"EAP"` / `"WLE"` under the same estimator) unless explicitly overridden.
 - Input checks catch ambiguous column or parameter names, numeric IDs
   at risk of losing digits and dates or durations supplied as ratings
   or anchors. Specify `rater_facet` when the scorer is ambiguous.

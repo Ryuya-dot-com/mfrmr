@@ -59,7 +59,8 @@
   decision_fair[monotone_resolved_max] <- bounds$max[monotone_resolved_max]
   decision_fair[monotone_resolved_min] <- bounds$min[monotone_resolved_min]
   cal_blocked <- !isTRUE(readiness$ready) &&
-    any(c("no_finite_calibration", "no_finite_structural_mle", "boundary_separation") %in% readiness$reason_codes)
+    any(c("structural_likelihood_boundary", "no_finite_calibration",
+          "nonfinite_calibration", "solver_error") %in% readiness$reason_codes)
   if (cal_blocked) {
     decision_fair[] <- NA_real_
   } else {
@@ -127,10 +128,11 @@
     }
     finite_cut <- threshold[is.finite(threshold)]
     # Only strictly interior cuts resolve unanchored JML extremes by monotone dominance.
-    pass <- decision_fair >= ct
-    # If cut equals or exceeds a person's attainable max (or equals/is below min) and was
-    # monotone-resolved without a finite FairM, endpoint equality is still mathematically determined:
-    # max_bound >= ct => TRUE for extreme_max; min_bound >= ct => FALSE (Wait: min_bound == ct gives TRUE on >=).
+    interior_cut <- is.finite(bounds$min) & is.finite(bounds$max) &
+      ct > bounds$min & ct < bounds$max
+    eff_fair <- decision_fair
+    eff_fair[(monotone_resolved_max | monotone_resolved_min) & !interior_cut] <- NA_real_
+    pass <- eff_fair >= ct
     n_elig <- sum(!is.na(pass))
     n_ext_resolved <- sum((monotone_resolved_max | monotone_resolved_min) & !is.na(pass))
     n_ext_excl <- sum(.mfrm_extreme_person(fit) & is.na(pass))

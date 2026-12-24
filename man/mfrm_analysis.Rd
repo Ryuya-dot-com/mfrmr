@@ -375,8 +375,10 @@ graph connectivity and fits \code{RSM}, \code{PCM}, or a Generalized Many-Facet 
 dynamic Markov rater drift via \code{occasion}, \code{step_constraints},
 \code{category_support}, and explanatory \code{facet_formulas}).
 \item \strong{G-Study & D-Study Planning}: Decomposes observed rating variance
-(\code{urGENOVA} Henderson Method 1 across crossed, nested, and multivariate
-composite designs) and identifies minimal designs meeting target \eqn{G} and \eqn{\Phi}{Phi}.
+(sparse-matrix \code{REML} or \code{urGENOVA} Henderson Method 1 via
+\code{g_method = "auto"} across crossed, nested, incomplete fixed-facet, and
+multivariate composite designs) and identifies minimal designs meeting target
+\eqn{G} and \eqn{\Phi}{Phi}.
 \item \strong{Rater Diagnostics, Fair(M), Real SE, Bias, & DFF Screening}:
 Screens rater fit and severity, computes \code{RajuSA-Welch} pairwise bias,
 extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.
@@ -418,8 +420,9 @@ fixed-pair schedule audits.
 }
 \subsection{When to change key defaults}{
 Keep the defaults (\code{model = "RSM"}, \code{method = "MML"}) for an
-initial run. Add \code{method = "JML"} to align with \code{FACETS} (and
-\code{xtreme = 0.3} only when reproducing an earlier adjustment),
+initial run. Add \code{method = "JML", control = list(facets_compat = TRUE)}
+to align with \code{FACETS} \code{Xtreme = 0.3} tables (or \code{xtreme = 0.3}
+when reproducing an earlier adjustment),
 \code{model = "PCM", step_facet = "Criterion"} for criterion-specific step
 spacings, \code{model = "GPCM", slope_facet = "Criterion"} to estimate
 discrimination slopes, and explicit \code{rating_min}/\code{rating_max}
