@@ -126,7 +126,7 @@ The location rule measures deviation from the panel mean. When reusing an earlie
 
 1. Run `print(wf)` for a first check and `summary(wf)$readiness` for the reasons. A withheld screen leaves a rater's performance unresolved.
 2. If you requested cut scores, inspect `summary(wf)$decisions`. Report how many people had usable scores. A missing score leaves that person's decision pending. A missing borderline count means the analysis could not tell how many people were close to the cut.
-3. Compare the assignment roster and original marks with the retained ratings. After correcting a verified error, refit and check the affected results again. See `?mfrmr_messages` or follow the [worked example of a missing rater and criterion combination](troubleshooting-readiness.html#pending-decisions).
+3. Compare the assignment roster and original marks with the retained ratings. If only one boundary-separated rater or a disconnected panel triggers review, inspect `wf$fit$facets[c("Facet", "Level", "ComponentId", "ElementStatus")]` and consider `step_mfrm_diagnose(wf, readiness_scope = "partial")`. For a genuinely unassigned interaction cell, see `spec = list(interaction_policy = "observed_cells")` or `"regularized"`. After correcting a verified error, refit and check the affected results again. See `?mfrmr_messages` or follow the [worked example of a missing rater and criterion combination](troubleshooting-readiness.html#pending-decisions).
 
 **What to review.** For the same modeled conditions, `R04` is estimated to be `r sprintf("%.3f", r04_minus_r02)` logits stricter than `R02`. At the mean reference, expected scores are `r sprintf("%.2f", r04$fair_m)` and `r sprintf("%.2f", r02$fair_m)` points, respectively. The difference in rubric points depends on ability. Check the scoring of shared work before considering any action.
 
@@ -342,6 +342,17 @@ See [Choosing an Estimator: JML, MML, CML, and Jeffreys-Penalized JML](choosing-
 > **What if `inference_status` is `"review_required"`?**
 >
 > Inspect `summary(wf)$readiness` or `summary(fit)$readiness`. Check the status of the specific score, interval or comparison you need. An identified contrast can still be available when a person's score is withheld. See [Troubleshooting Readiness Checks and Withheld Inference](troubleshooting-readiness.html) for the checks by reason.
+
+## Minimal reporting checklist
+
+When writing up a first analysis for a paper or thesis, include:
+
+1. Sample and design (`n_person`, `n_obs`, facets, missing-data handling, `connected` / `n_subsets`).
+2. Scale and estimator (`rating_min` / `rating_max`, `model`, `method`, and `person_score`).
+3. Convergence and readiness (`converged`, `inference_status`, and any `reason_codes` or `ElementStatus` isolations).
+4. Wright map (`plot(wf, type = "wright")`).
+5. Rater table (`estimate`, `std.error`, `fair_m`, `infit_mnsq`, `outfit_mnsq`, `flag`, plus planned `mfrm_contrasts()`).
+6. Reliability or pass/fail denominators (`G` / `Phi` from `mfrm_g_study()`, and `DecisionEligible` / `PendingCount` from `summary(wf)$decisions`).
 
 ## Next steps
 

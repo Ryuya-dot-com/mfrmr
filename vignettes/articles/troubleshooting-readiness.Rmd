@@ -101,6 +101,47 @@ cutoff after the records are restored. The earlier count was unknown.
 Restoring a missing combination does not guarantee usable scores in other
 designs.
 
+### Handling genuinely unassigned interaction cells or isolated boundary raters
+
+If a missing rater-by-criterion cell was never assigned and cannot be restored,
+you can leave `interaction_policy = "strict"` (default) to withhold
+unidentifiable predictions, or choose an explicit alternative:
+
+- `spec = list(interaction_policy = "observed_cells")` estimates interactions on
+  observed cells only and returns `NA` only on unassigned cells during prediction.
+- `spec = list(interaction_policy = "regularized")` applies an interaction-only
+  L2 prior for `MML` or `JML` (`control = list(interaction_prior_sd = 1.5)`).
+
+```{r interaction-policy-options}
+fit_obs <- fit_mfrm(
+  received, "Person", c("Rater", "Criterion"), "Score",
+  model = "PCM", step_facet = "Criterion", method = "MML",
+  rating_min = 1, rating_max = 4,
+  facet_interactions = list(c("Rater", "Criterion")),
+  spec = list(interaction_policy = "observed_cells")
+)
+c(ready = summary(fit_obs)$readiness$ready,
+  unobserved_cells = sum(fit_obs$interactions$ElementStatus == "unobserved"))
+```
+
+When a single rater gives only extreme scores (or a design splits into
+disconnected panels), inspect `fit$facets[c("Facet", "Level", "ComponentId", "ElementStatus")]`
+and pass `readiness_scope = "partial"` to `diagnose_mfrm()` or
+`step_mfrm_diagnose()` to isolate only the affected element while screening
+healthy raters within each connected component:
+
+```{r partial-screening-example}
+sep_data <- load_mfrmr_data("example_core")
+sep_data$Score[sep_data$Rater == "R01"] <- 4L
+wf_sep <- suppressWarnings(
+  mfrm_workflow(sep_data, "Person", c("Rater", "Criterion"), "Score",
+                rating_min = 1, rating_max = 4) |>
+    step_mfrm_measure(model = "RSM", method = "MML")
+) |>
+  step_mfrm_diagnose(readiness_scope = "partial")
+tidy(wf_sep, "raters")[c("term", "component_id", "element_status", "flag")]
+```
+
 ## When a call stops or returns a warning
 
 Find the [message and its remedy](../reference/mfrmr_messages.html)

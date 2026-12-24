@@ -22,7 +22,7 @@ If you are already comfortable with base R pipes (`|>`), data frames, `ggplot2`,
 
 > **How this page fits with the other guides**
 >
-> - Start with [Get Started](get-started.html) if you want a first walkthrough of `RSM` + `JML`, `FairM`, `Infit`, and local bias.
+> - Start with [Get Started](get-started.html) if you want a first walkthrough of `RSM` + `MML` (add `method = "JML"` for `FACETS` alignment), `FairM`, `Infit`, and local bias.
 > - Use **this page** as a practical R reference for data reshaping, pipeable stages, programmatic extraction, side-by-side estimator checks, `ggplot2` customization, and automated reporting.
 > - Use [Models, Estimators, and Standard Errors](models-and-estimators.html) for equations and likelihood details, and [Applied Workflows](mfrmr-workflow.html) for specialized designs (DFF, confounded panels, random testlets, item-only IRT).
 
@@ -352,6 +352,23 @@ scored$scores[, c("Person", "Estimate", "SE", "Status", "Category")]
 ### 4. Saving and reloading fitted objects (`saveRDS()`)
 
 Save full workflow or fit objects with `saveRDS()` whenever you need exact double-precision reanalysis (decimal CSV exports can alter borderline `Infit` classifications near a threshold). When reloading objects created in earlier `mfrmr` versions, inspect `summary(obj)$readiness` and `summary(obj)$screening`: current methods preserve descriptive counts while explicitly withholding inference if newly added quadrature, separation, or matching-plan checks were not recorded at fit time—in which case refit from the original ratings.
+
+### 5. Standard S3 methods across workflows, fits, and REML G-studies
+
+Workflows (`tidymfrm`), direct fits (`mfrm_fit`), and G-studies (`mfrm_gtheory`) expose consistent base R and `generics` methods without pulling out nested list elements:
+
+```{r s3-completeness}
+head(fitted(wf_fixed_rubric), 4)
+head(residuals(wf_fixed_rubric, type = "pearson"), 4)
+head(augment(fits$MML)[c("Observed", "Expected", "StdResidual")], 4)
+formula(fits$MML)
+head(weights(fits$MML), 4)
+mfrm_d_study(wf_fixed_rubric, design_grid = data.frame(Rater = c(2L, 3L)))
+
+g_reml <- mfrm_g_study(ratings, scores = "Score", person = "Person",
+                       facets = c("Rater", "Criterion"), method = "reml")
+glance(g_reml)[c("method_code", "G", "Phi", "logLik", "AIC", "BIC")]
+```
 
 ## Where to go next
 

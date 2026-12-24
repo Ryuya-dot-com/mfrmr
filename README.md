@@ -67,10 +67,12 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 - **Criteria use different rating-scale step spacings?** Add `model = "PCM", step_facet = "Criterion"`.
 - **Estimating discrimination slopes (GMFRM)?** Add `model = "GPCM", slope_facet = "Criterion"`.
 - **Rubric endpoints never appeared in your sample?** Always pass `rating_min` and `rating_max` explicitly so the scale does not shrink silently.
+- **Unassigned interaction cell, isolated extreme rater, or disconnected panels?** Use `spec = list(interaction_policy = "observed_cells")` (or `"regularized"` for `MML`/`JML`) to prevent a single missing interaction cell from blocking `Fair(M)` and unaffected predictions, and inspect `ElementStatus` / `ComponentId` with `readiness_scope = "partial"` in `diagnose_mfrm()` or `step_mfrm_diagnose()` to screen healthy raters within each connected component.
 - **Solid histogram bars instead of Fair average colours on a Wright map?** Pass `person_fill = "constant"` to `plot(..., type = "wright")` (or add `fair_average = TRUE` to show both fill and numeric ruler).
 
 ## Choose your next step
 
+- **Offline quick start.** Run `vignette("mfrmr-get-started", package = "mfrmr")` in R for a short walkthrough with data preparation, interpretation, real-data fixes, and a minimal reporting checklist.
 - **Select a model.** [Compare estimators](https://ryuya-dot-com.github.io/mfrmr/articles/choosing-an-estimator.html) for calibration, population estimates or comparisons with FACETS.
 - **Compare raters.** Examine the assignments with `check_mfrm_connectivity()`. For planned comparisons, `mfrm_contrasts()` is available in the [0.4.5 release](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.5) and later.
 - **Plan or report an assessment.** [Browse the guides](https://ryuya-dot-com.github.io/mfrmr/articles/index.html) for generalizability studies, decision studies and reports.

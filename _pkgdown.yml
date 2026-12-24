@@ -94,8 +94,9 @@ navbar:
 
 articles:
   - title: "Fit your first model"
-    desc: "Start with a FACETS comparison, prepare ratings in R, and choose an estimator. Check the model equations and the standard errors for your analysis."
+    desc: "Run your first RSM + MML analysis, prepare rating sheets in R, choose an estimator (MML, JML, or CML), and check model equations and standard errors."
     contents:
+      - mfrmr-get-started
       - articles/get-started
       - articles/r-companion
       - articles/choosing-an-estimator
