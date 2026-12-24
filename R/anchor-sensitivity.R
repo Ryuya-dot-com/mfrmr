@@ -1,7 +1,7 @@
 #' Sensitivity of facet contrasts to individual ability benchmarks
 #'
-#' @param fit An ordinary unpenalized RSM or PCM JML calibration with fixed
-#'   person or script abilities.
+#' @param fit An ordinary unpenalized RSM or PCM JML or MML calibration with
+#'   fixed person or script abilities.
 #' @param contrasts A named list of zero-sum contrast weights for one facet,
 #'   as in [mfrm_contrasts()].
 #' @param facet Name of the facet whose locations are compared.
@@ -20,13 +20,16 @@
 #'   facet constraints and estimation controls. Only one ability is freed at a
 #'   time. All free parameters, including free thresholds, are re-estimated.
 #'   Releasing the last benchmark may leave absolute locations unidentified
-#'   while a relative contrast remains estimable. Each interval conditions on
-#'   the remaining fixed values. The range over refits measures sensitivity.
+#'   while a relative contrast remains estimable. For MML calibrations with a
+#'   free noncentered facet origin, releasing the last benchmark drops the
+#'   redundant population intercept so relative contrasts remain identified.
+#'   Each interval conditions on the remaining fixed values. The range over
+#'   refits measures sensitivity.
 #' @examples
 #' d <- load_mfrmr_data("example_core")
 #' a <- data.frame(Facet = "Person", Level = c("P001", "P002"), Anchor = c(-1, 1))
 #' f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
-#'               method = "JML", anchors = a)
+#'               method = "MML", anchors = a)
 #' w <- list(accuracy_content = c(Accuracy = 1, Content = -1))
 #' mfrm_anchor_sensitivity(f, w, facet = "Criterion")
 #' @seealso [fit_mfrm()], [mfrm_contrasts()], [anchor_to_baseline()]
@@ -34,8 +37,9 @@
 #' @export
 mfrm_anchor_sensitivity <- function(fit, contrasts, facet = "Rater", level = 0.95, tolerance = NULL) {
   .mfrm_validate_fit(fit)
-  if (!.mfrm_ordinary_jml(fit) || !is.null(fit$facets$MLEEstimate))
-    stop("Supply an ordinary unpenalized RSM/PCM JML fit with unshrunk facet estimates.", call. = FALSE)
+  if (!fit$method %in% c("JML", "MML") || !fit$model %in% c("RSM", "PCM") ||
+      .mfrm_is_penalized(fit) || !is.null(fit$facets$MLEEstimate))
+    stop("Supply an ordinary unpenalized RSM/PCM JML or MML fit with unshrunk facet estimates.", call. = FALSE)
   enc <- fit$encoding
   fixed <- which(is.finite(enc$person_anchor))
   if (!length(fixed)) stop("The fit has no fixed person or script abilities.", call. = FALSE)
@@ -54,19 +58,46 @@ mfrm_anchor_sensitivity <- function(fit, contrasts, facet = "Rater", level = 0.9
   rows <- list(make_rows(baseline, NA_character_, NA_real_, length(fixed)))
   person_key <- if ("Person" %in% enc$base_facets) enc$person_col else "Person"
   applications <- enc$anchor_application$individual
+  free_facet_origin <- any(vapply(which(enc$facet_noncenter == 1L), function(f) {
+    if (!enc$has_custom_facet_map[f]) return(!any(enc$anchor_fixed[[f]] == 1L))
+    B <- enc$custom_facet_B[[f]]
+    ncol(B) > 0L && qr(cbind(B, 1))$rank == qr(B)$rank
+  }, logical(1)))
   for (p in fixed) {
     id <- enc$person_levels[p]
     design <- enc
     design$person_anchor[p] <- NA_real_
     if (length(fixed) == 1L) design$person_anchor <- NULL
+    messages <- character()
+    if (identical(fit$method, "MML")) {
+      design$all_persons_anchored <- FALSE
+      if (isTRUE(enc$all_persons_anchored)) {
+        messages <- c(messages, sprintf(
+          "Released person integrated under fixed N(0, %s^2) prior because all persons were anchored.",
+          format(design$fixed_sigma, trim = TRUE)
+        ))
+      }
+      if (length(fixed) == 1L && free_facet_origin && identical(design$pop_mode, 1L) &&
+          "(Intercept)" %in% design$pop_col_names) {
+        keep_c <- design$pop_col_names != "(Intercept)"
+        design$pop_X_mat <- design$pop_X_mat[, keep_c, drop = FALSE]
+        design$pop_col_names <- design$pop_col_names[keep_c]
+        if (isTRUE(design$fix_pop_sd) && !ncol(design$pop_X_mat)) {
+          design$pop_mode <- 0L
+        }
+      }
+    }
     released <- applications$Facet == person_key & applications$Level == id
     design$anchor_application$individual <- applications[!released, , drop = FALSE]
-    messages <- character()
     tab <- tryCatch(withCallingHandlers({
-      raw <- mfrm_cpp_fast_fit_spec(design, fit$control)
-      if (length(raw$error) && nzchar(raw$error)) stop(raw$error, call. = FALSE)
-      refit <- .mfrm_format_result(design, raw, fit$method, fit$score_method,
-                                   fit$control$xtreme, fit$control)
+      if (identical(fit$method, "MML")) {
+        rnk <- .mfrm_population_location_rank(design)
+        if (!is.null(rnk) && rnk$rank < rnk$columns) {
+          stop("The MML population and facet location design is rank-deficient after releasing '",
+               id, "'.", call. = FALSE)
+        }
+      }
+      refit <- .mfrm_refit_encoded(fit, design)
       estimate(refit)
     }, warning = function(w) {
       messages <<- c(messages, conditionMessage(w))

@@ -246,11 +246,23 @@ simulate.mfrm_fit <- function(object,
         stop("Omit `theta` (and ability columns in `newdata`) when `ability = 'population'`, or use `ability = 'conditional'`.",
              call. = FALSE)
       }
+      if (isTRUE(enc$all_persons_anchored) || !is.finite(object$population$sigma)) {
+        stop("No population distribution is available because all person abilities are fixed by anchor. Use `ability = 'conditional'` or supply `theta`.",
+             call. = FALSE)
+      }
       pop_par <- .mfrm_population_person_means(object, u_persons, person_data = person_data)
+      fixed_idx <- if (length(enc$person_anchor)) {
+        m_fix <- match(u_persons, enc$person_levels)
+        ifelse(!is.na(m_fix) & is.finite(enc$person_anchor[m_fix]), enc$person_anchor[m_fix], NA_real_)
+      } else {
+        rep(NA_real_, n_unique_persons)
+      }
       p_idx <- match(act_persons, u_persons)
       act_sim <- matrix(NA_integer_, nrow = n_act, ncol = nsim)
       for (s in seq_len(nsim)) {
         th_p <- pop_par$mu + pop_par$sigma * stats::rnorm(n_unique_persons)
+        keep_fix <- is.finite(fixed_idx)
+        if (any(keep_fix)) th_p[keep_fix] <- fixed_idx[keep_fix]
         th_row <- th_p[p_idx]
         ev <- .mfrm_eval_row_predictions(
           eta_vec = th_row + rows$offset,

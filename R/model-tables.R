@@ -66,6 +66,10 @@
     stop(errorCondition(paste0("Population parameters apply only to MML calibrations (`method = 'MML'`). ",
       "This fit uses ", fit$method, ". Use `component = 'person'` in confint() for individual scores."),
       class = "mfrm_no_population", method = fit$method))
+  if (isTRUE(fit$encoding$all_persons_anchored))
+    stop(errorCondition(paste0("All observed persons have fixed ability anchors. ",
+      "No population distribution was estimated. Use `component = 'person'` for fixed benchmark values."),
+      class = "mfrm_no_population", method = fit$method))
 }
 
 .mfrm_check_interval_basis <- function(fit, part, se_type) {

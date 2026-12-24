@@ -163,8 +163,10 @@
                  collapse = " "))
   }
   if (identical(fit$method, "MML")) {
+    fixed <- sum(is.finite(fit$encoding$person_anchor))
     return(paste(c("MML facet differences and intervals depend on the assumed ability population.",
                    "When assignments differ across groups, compare plausible group means on the same ratings.",
+                   if (fixed) sprintf("The %d supplied abilities have no estimated SE or interval. Other intervals condition on their values.", fixed),
                    "Model SE assumes conditionally independent ratings.",
                    "For dependence within persons, compare sandwich SEs for calibration parameters.",
                    .mfrm_sandwich_note(), .mfrm_step_use_note(fit$step_calibration, readiness)), collapse = " "))
@@ -173,7 +175,7 @@
 }
 
 .mfrm_fixed_population <- function(fit) {
-  if (!identical(fit$method, "MML")) return(NULL)
+  if (!identical(fit$method, "MML") || isTRUE(fit$encoding$all_persons_anchored)) return(NULL)
   anchor_note <- if (isTRUE(fit$encoding$partial_anchor_fixed_mean))
     paste("Partial anchors set the facet origin and the population model restricts the cohort location.",
           "Unanchored estimates are conditional on this restriction.",
@@ -492,14 +494,21 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   if (fixed) {
     coarse <- fit$person
     refined <- fine$person
+    free_p <- if (length(fit$encoding$person_anchor) == nrow(refined)) {
+      !is.finite(fit$encoding$person_anchor)
+    } else {
+      rep(TRUE, nrow(refined))
+    }
     eap_delta <- sd_delta <- Inf
-    if (nrow(refined) && identical(coarse$Person, refined$Person) &&
+    if (!any(free_p)) {
+      eap_delta <- sd_delta <- 0
+    } else if (nrow(refined) && identical(coarse$Person, refined$Person) &&
         all(c("EAP", "PosteriorSD") %in% intersect(names(coarse), names(refined))) &&
-        all(is.finite(coarse$EAP)) && all(is.finite(refined$EAP)) &&
-        all(is.finite(coarse$PosteriorSD) & coarse$PosteriorSD > 0) &&
-        all(is.finite(refined$PosteriorSD) & refined$PosteriorSD > 0)) {
-      eap_delta <- max(abs(refined$EAP - coarse$EAP))
-      sd_delta <- max(abs(refined$PosteriorSD - coarse$PosteriorSD) / refined$PosteriorSD)
+        all(is.finite(coarse$EAP[free_p])) && all(is.finite(refined$EAP[free_p])) &&
+        all(is.finite(coarse$PosteriorSD[free_p]) & coarse$PosteriorSD[free_p] > 0) &&
+        all(is.finite(refined$PosteriorSD[free_p]) & refined$PosteriorSD[free_p] > 0)) {
+      eap_delta <- max(abs(refined$EAP[free_p] - coarse$EAP[free_p]))
+      sd_delta <- max(abs(refined$PosteriorSD[free_p] - coarse$PosteriorSD[free_p]) / refined$PosteriorSD[free_p])
     }
     metrics <- c(metrics, eap = eap_delta, posterior_sd = sd_delta)
     tolerance <- c(tolerance, eap = 1e-4, posterior_sd = 1e-3)
@@ -569,6 +578,16 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
 
 .mfrm_refine_quadrature <- function(fit) {
   initial <- fit$control$quad_points
+  if (isTRUE(fit$encoding$all_persons_anchored)) {
+    fit$quadrature_check <- list(
+      orders = initial, selected_order = initial,
+      initial_order = initial, maximum_order = initial,
+      quadrature_mode = "exact_fixed_abilities",
+      stable = TRUE, history = list(),
+      status = "exact_fixed_abilities"
+    )
+    return(.mfrm_refresh_quadrature_inference(fit))
+  }
   limit <- max(255, 2 * as.double(initial) + 1)
   if (!isTRUE(fit$converged) || !.mfrm_step_prediction_ready(fit)) {
     fit$quadrature_check <- list(
@@ -741,7 +760,8 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   out <- fits
   initials <- vapply(fits, function(f) as.integer(f$control$quad_points), integer(1))
   limits <- pmax(255, 2 * as.double(initials) + 1)
-  conv <- vapply(fits, function(f) isTRUE(f$converged) && .mfrm_step_prediction_ready(f), logical(1))
+  all_anc <- vapply(fits, function(f) isTRUE(f$encoding$all_persons_anchored), logical(1))
+  conv <- vapply(fits, function(f) isTRUE(f$converged) && .mfrm_step_prediction_ready(f), logical(1)) & !all_anc
   is_adap <- vapply(fits, function(f) isTRUE(f$control$adaptive_quad), logical(1))
 
   for (i in which(!conv)) out[[i]] <- .mfrm_refine_quadrature(fits[[i]])

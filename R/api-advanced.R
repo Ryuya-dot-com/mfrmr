@@ -180,8 +180,8 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
     # Normalize aliases (for example "GMFRM") before inheriting the baseline specification.
     model <- .mfrm_model_code(model %||% baseline_fit$model)
     method <- method %||% baseline_fit$method
-    if (include_person && (!method %in% c("JML", "JMLE") || !model %in% c("RSM", "PCM")))
-        stop("`include_person = TRUE` requires ordinary RSM/PCM JML.", call. = FALSE)
+    if (include_person && (!method %in% c("JML", "JMLE", "MML") || !model %in% c("RSM", "PCM")))
+        stop("`include_person = TRUE` requires ordinary RSM/PCM JML or MML.", call. = FALSE)
     dots <- list(...)
     has_pos_dots <- "positive_facets" %in% names(dots)
     has_pos_spec <- is.list(dots$spec) && "positive_facets" %in% names(dots$spec)
@@ -204,6 +204,7 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
     args <- c(list(data = new_data, person = person, facets = facets, score = score, weight = weight, model = model,
         method = method), dots)
     if (method == "MML" && model %in% c("RSM", "PCM") && identical(baseline_fit$method, "MML") &&
+        !isTRUE(base_enc$all_persons_anchored) &&
         (identical(base_enc$pop_mode, 0L) || isTRUE(base_enc$fix_pop_sd)) &&
         is.null(args$population_formula) && is.null(args$spec$population_formula) &&
         is.null(args$population_sd) && is.null(args$spec$population_sd)) {

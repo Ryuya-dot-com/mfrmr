@@ -246,7 +246,8 @@ test_that("render_mfrm_report(anonymize = TRUE) anonymizes PCM rater steps and p
   expect_match(txt, "Rater_01")
   expect_match(txt, "Person_[0-9]{2}")
   # Reproducibility manifest must not corrupt package version numbers into pseudonyms
-  expect_match(txt, "calibration_mfrmr\\s*\\|\\s*0\\.4\\.8")
+  ver_re <- gsub("\\.", "\\\\.", as.character(utils::packageVersion("mfrmr")))
+  expect_match(txt, paste0("calibration_mfrmr\\s*\\|\\s*", ver_re))
 })
 
 test_that("mfrm_batch_fit preserves observed vs declared rating_range_source", {

@@ -377,6 +377,7 @@
   # A pure origin shift preserves every within-facet contrast. A combination
   # of centered effects can fit a constant while changing those contrasts.
   enc <- fit$encoding
+  if (length(enc$person_anchor) && any(is.finite(enc$person_anchor))) return(FALSE)
   isTRUE(enc$center_jml_persons) &&
     (!identical(enc$slope_formula, 1L) || all(fit$alpha_obs == fit$alpha_obs[1L]))
 }
@@ -440,8 +441,13 @@
     # Only directions that ALSO preserve the marginal predictors are flat.
     if (result$rank < result$columns) {
       joint <- design / alpha
-      if (identical(enc$pop_mode, 1L))
-        joint <- cbind(joint, enc$pop_X_mat[person, , drop = FALSE])
+      if (identical(enc$pop_mode, 1L)) {
+        pop_rows <- enc$pop_X_mat[person, , drop = FALSE]
+        if (length(enc$person_anchor)) {
+          pop_rows[is.finite(enc$person_anchor[person]), ] <- 0
+        }
+        joint <- cbind(joint, pop_rows)
+      }
       space <- qr(t(joint), tol = 1e-10)
       if (space$rank < ncol(joint)) {
         raw_flat <- qr.Q(space, complete = TRUE)[
@@ -505,7 +511,13 @@
       "conditional_location_rank_deficient")
   if (!isTRUE(fit$converged)) reasons <- c(reasons, "optimizer_not_converged")
   boundary <- .mfrm_current_boundary(fit)
-  benchmark_link <- length(fit$encoding$person_anchor) && identical(boundary$status, "finite_identified")
+  has_p_anc <- length(fit$encoding$person_anchor) && any(is.finite(fit$encoding$person_anchor))
+  benchmark_link <- has_p_anc && (
+    identical(boundary$status, "finite_identified") ||
+    (identical(fit$method, "MML") && !isTRUE(boundary$detected) && !length(boundary$flat) &&
+     identical(conditional_rank$within_rank, conditional_rank$columns) &&
+     boundary$status %in% c("finite_identified", "not_detected_sufficient_test"))
+  )
   if (!isTRUE(fit$connectivity$connected) && !benchmark_link) reasons <- c(reasons, "disconnected_design")
   score_col <- fit$encoding$score_col
   if (!is.null(score_col) && is.factor(fit$encoding$retained_data[[score_col]])) {
@@ -1140,6 +1152,12 @@
       !identical(ea$rating_min, eb$rating_min) || !identical(ea$rating_max, eb$rating_max)) return(FALSE)
   if (!identical(a$control$xtreme, b$control$xtreme) ||
       !identical(.mfrm_observation_basis(ea), .mfrm_observation_basis(eb))) return(FALSE)
+  p_anc_map <- function(e) {
+    if (!length(e$person_anchor) || !any(is.finite(e$person_anchor))) return(numeric(0))
+    idx <- which(is.finite(e$person_anchor))
+    stats::setNames(as.double(e$person_anchor[idx]), e$person_levels[idx])[sort(e$person_levels[idx])]
+  }
+  if (!identical(p_anc_map(ea), p_anc_map(eb))) return(FALSE)
   qa <- a$quadrature_check
   qb <- b$quadrature_check
   if (a$method == "MML" && isTRUE(qa$stable) && isTRUE(qb$stable) &&
@@ -1248,7 +1266,11 @@
   f_cols <- if (length(active_f)) sum(lay$facet_len[active_f]) else 0L
   s_cols <- lay$step_len
   pop_mat <- if (identical(fit$method, "MML") && identical(enc$pop_mode, 1L) && ncol(enc$pop_X_mat) > 0L) {
-    enc$pop_X_mat[enc$person0 + 1L, , drop = FALSE]
+    pm <- enc$pop_X_mat[enc$person0 + 1L, , drop = FALSE]
+    if (length(enc$person_anchor)) {
+      pm[is.finite(enc$person_anchor[enc$person0 + 1L]), ] <- 0
+    }
+    pm
   } else if (identical(fit$method, "JML") && use_facets) {
     matrix(1.0, enc$n_obs, 1L)
   } else {

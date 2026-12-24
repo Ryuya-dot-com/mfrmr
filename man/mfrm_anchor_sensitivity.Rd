@@ -7,7 +7,7 @@
 mfrm_anchor_sensitivity(fit, contrasts, facet = "Rater", level = 0.95, tolerance = NULL)
 }
 \arguments{
-\item{fit}{An ordinary unpenalized RSM or PCM JML calibration with fixed
+\item{fit}{An ordinary unpenalized RSM or PCM JML or MML calibration with fixed
 person or script abilities.}
 
 \item{contrasts}{A named list of zero-sum contrast weights for one facet,
@@ -37,14 +37,17 @@ Each refit uses the same ratings, weights, threshold structure,
 facet constraints and estimation controls. Only one ability is freed at a
 time. All free parameters, including free thresholds, are re-estimated.
 Releasing the last benchmark may leave absolute locations unidentified
-while a relative contrast remains estimable. Each interval conditions on
-the remaining fixed values. The range over refits measures sensitivity.
+while a relative contrast remains estimable. For MML calibrations with a
+free noncentered facet origin, releasing the last benchmark drops the
+redundant population intercept so relative contrasts remain identified.
+Each interval conditions on the remaining fixed values. The range over refits
+measures sensitivity.
 }
 \examples{
 d <- load_mfrmr_data("example_core")
 a <- data.frame(Facet = "Person", Level = c("P001", "P002"), Anchor = c(-1, 1))
 f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
-              method = "JML", anchors = a)
+              method = "MML", anchors = a)
 w <- list(accuracy_content = c(Accuracy = 1, Content = -1))
 mfrm_anchor_sensitivity(f, w, facet = "Criterion")
 }

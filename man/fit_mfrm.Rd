@@ -61,7 +61,7 @@ fit_mfrm(
   \item{rating_min}{Optional integer lower bound of the rubric scale. Inferred from observed scores if \code{NULL}.}
   \item{rating_max}{Optional integer upper bound of the rubric scale. Inferred from observed scores if \code{NULL}.}
   \item{weight}{Optional character string naming a nonnegative observation case-weight column in \code{data}.}
-  \item{anchors}{Optional \code{data.frame} with columns \code{Facet}, \code{Level}, and \code{Anchor} fixing individual facet elements to known logit values. Ordinary RSM/PCM JML also accepts individual abilities. Use \code{Facet = "Person"} or the name of the \code{person} column, with its observed ID in \code{Level} (see \code{\link{make_anchor_table}}).}
+  \item{anchors}{Optional \code{data.frame} with columns \code{Facet}, \code{Level}, and \code{Anchor} fixing individual facet elements to known logit values. Ordinary unpenalized RSM/PCM JML and MML also accept individual abilities. Use \code{Facet = "Person"} or the name of the \code{person} column, with its observed ID in \code{Level} (see \code{\link{make_anchor_table}}).}
   \item{group_anchors}{Optional \code{data.frame} with columns \code{Facet}, \code{Level}, \code{Group}, and \code{GroupValue} constraining subset means of facet elements.}
   \item{population_formula}{Optional one-sided latent-regression formula (e.g., \code{~ Group}) for person ability means under \code{method = "MML"}. With centered RSM/PCM facets the default estimates a common normal mean and variance, equivalent to \code{~ 1}. If a noncentered facet can absorb the common location, its location sets the mean to zero. Specify \code{~ 0} to estimate only the variance. With no formula, \code{spec = list(population_sd = 1)} reproduces the earlier fixed standard-normal fit. A positive \code{population_sd} without a formula fixes a zero-mean normal distribution. With a formula it holds the SD fixed while estimating the identifiable mean coefficients. For example, \code{population_formula = ~ 1, population_sd = 0.5} estimates a common mean at SD 0.5.}
   \item{person_data}{Optional \code{data.frame} of person-level covariates with one row per person ID when \code{population_formula} is supplied. Missing or non-finite values in referenced covariates are rejected before estimation with a list of affected person IDs.}
@@ -194,20 +194,28 @@ observed ranges and within-level variation, see \code{\link{describe_mfrm_data}}
 }
 
 \subsection{Anchors, centering, and scale identification}{
-For ordinary unpenalized RSM/PCM JML, benchmark ratings enter the joint
-likelihood at their supplied ability, including all-minimum and all-maximum
-totals. Other persons follow the usual JML extreme-score policy.
+For ordinary unpenalized RSM/PCM JML and MML, benchmark ratings enter the
+likelihood directly at their supplied ability (without quadrature integration
+under MML), including all-minimum and all-maximum totals. Other persons follow
+the usual JML extreme-score policy or MML population integration.
 For a calibrated script, set \code{person} to a unique script identifier.
 For a person's common ability, set it to the examinee identifier. A fixed
 person value applies to every retained rating with that ID.
 With \code{centering_scope = "auto"} and the default \code{noncenter_facet},
 the first active non-person facet is allowed a free origin. Put the rater
 facet first to estimate absolute severity on the benchmark scale, or name the
-intended facet in \code{noncenter_facet}. Explicit facet/step anchors and
-centering constraints still apply. Person group means are unsupported.
-Fixed persons have \code{ScoreMethod = "fixed_anchor"} and missing individual
-standard errors and interval limits. The remaining estimates and intervals
-condition on the supplied values. Prior calibration uncertainty is excluded.
+intended facet in \code{noncenter_facet}. Under MML with a mix of anchored and
+unanchored persons, the default population model keeps an intercept so the
+unanchored cohort mean and SD are estimated on the benchmark scale. When all
+observed persons are anchored under MML, no population distribution is
+estimated (\code{population$mode = "fixed_anchors"},
+\code{quadrature_check$status = "exact_fixed_abilities"}). Explicit facet/step
+anchors and centering constraints still apply. Person group means are
+unsupported. Fixed persons have \code{MeasureState = "fixed_anchor"},
+\code{ScoreMethod = "fixed_anchor"}, \code{WLEStatus = "fixed_anchor"}, and
+missing individual standard errors and interval limits. The remaining estimates
+and intervals condition on the supplied values. Prior calibration uncertainty
+is excluded.
 
 Direct, batch and workflow JML fits default to \code{xtreme = 0}. Supply one
 finite nonnegative number in weighted total-score units. With zero adjustment,

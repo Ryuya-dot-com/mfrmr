@@ -1607,6 +1607,17 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   const int dim = n_xi + dX + has_free_sigma;
   const bool has_slopes = (smap.n_slope_facets > 0);
   const int sform = spec.slope_formula;
+  const bool has_person_anchors = !spec.person_anchor.empty();
+  auto is_fixed_p = [&](int p) -> bool {
+    return has_person_anchors && std::isfinite(spec.person_anchor[static_cast<size_t>(p)]);
+  };
+  bool all_fixed = (P > 0);
+  for (int p = 0; p < P; ++p) {
+    if (!is_fixed_p(p)) {
+      all_fixed = false;
+      break;
+    }
+  }
   out.n_free_par = dim;
 
   std::vector<double> z_nodes, log_w_nodes;
@@ -1652,16 +1663,25 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     max_person_obs = std::max(max_person_obs, spec.p_row_ptr[static_cast<size_t>(p) + 1] - spec.p_row_ptr[static_cast<size_t>(p)]);
   }
 
-  // Group persons by identical population design rows and factor unique (pop_group, facet_cell, step_group)
-  // cells for exact O(M_cells * Q) quadrature evaluation under fixed Gauss-Hermite integration.
+  // Group free persons by identical population design rows and factor unique
+  // (pop_group, facet_cell, step_group) cells for exact O(M_cells * Q) quadrature
+  // evaluation under fixed Gauss-Hermite integration. Fixed-anchor persons skip
+  // quadrature and evaluate directly at their known ability.
   std::vector<int> person_pop_grp(static_cast<size_t>(P), 0);
   std::vector<int> pop_grp_rep;
   if (spec.pop_mode == 0 || dX == 0) {
-    pop_grp_rep.push_back(0);
+    if (!all_fixed) {
+      int first_free = 0;
+      for (int p = 0; p < P; ++p) {
+        if (!is_fixed_p(p)) { first_free = p; break; }
+      }
+      pop_grp_rep.push_back(first_free);
+    }
   } else {
     std::map<std::vector<double>, int> pmap;
     std::vector<double> prow(static_cast<size_t>(dX));
     for (int p = 0; p < P; ++p) {
+      if (is_fixed_p(p)) continue;
       for (int c = 0; c < dX; ++c) prow[static_cast<size_t>(c)] = spec.pop_X[static_cast<size_t>(p) * dX + c];
       auto it = pmap.find(prow);
       if (it != pmap.end()) {
@@ -1685,16 +1705,19 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   };
   std::vector<MmlQuadCell> mml_cells;
   std::vector<int> obs_cell_id(static_cast<size_t>(spec.n_obs), -1);
+  int n_free_obs = 0;
   {
     std::map<std::vector<int>, int> cmap;
     std::vector<int> key(static_cast<size_t>(F) + 2);
     for (int p = 0; p < P; ++p) {
+      if (is_fixed_p(p)) continue;
       int beg = spec.p_row_ptr[static_cast<size_t>(p)];
       int end = spec.p_row_ptr[static_cast<size_t>(p) + 1];
       int pg = person_pop_grp[static_cast<size_t>(p)];
       for (int idx = beg; idx < end; ++idx) {
         int i = spec.p_obs_idx[static_cast<size_t>(idx)];
         if (spec.weight[static_cast<size_t>(i)] <= 0.0) continue;
+        ++n_free_obs;
         key[0] = pg;
         for (int f = 0; f < F; ++f) key[static_cast<size_t>(f) + 1] = spec.facet_flat[static_cast<size_t>(i) * F + f];
         key[static_cast<size_t>(F) + 1] = spec.step_group[static_cast<size_t>(i)];
@@ -1717,7 +1740,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     }
   }
   const int M_cells = static_cast<int>(mml_cells.size());
-  const bool can_use_cell_table = (M_cells > 0 && M_cells * 2 <= spec.n_obs);
+  const bool can_use_cell_table = (!all_fixed && M_cells > 0 && M_cells * 2 <= n_free_obs);
 
   std::vector<double> cell_obs_wy;
   std::vector<double> cell_obs_cat_w;
@@ -1725,6 +1748,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     cell_obs_wy.assign(static_cast<size_t>(M_cells), 0.0);
     cell_obs_cat_w.assign(static_cast<size_t>(M_cells) * C, 0.0);
     for (int p = 0; p < P; ++p) {
+      if (is_fixed_p(p)) continue;
       int beg = spec.p_row_ptr[static_cast<size_t>(p)];
       int end = spec.p_row_ptr[static_cast<size_t>(p) + 1];
       for (int idx = beg; idx < end; ++idx) {
@@ -1784,6 +1808,14 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   bool adaptive_basis_valid = true;
   auto refresh_adaptive_basis = [&](const std::vector<double>& phi) {
     adaptive_basis_valid = false;
+    if (all_fixed) {
+      for (int p = 0; p < P; ++p) {
+        adap_mode[static_cast<size_t>(p)] = spec.person_anchor[static_cast<size_t>(p)];
+        adap_scale[static_cast<size_t>(p)] = 1.0;
+      }
+      adaptive_basis_valid = true;
+      return;
+    }
     double sigma = 1.0;
     unpack_pop(phi, sigma);
     if (!std::isfinite(sigma) || sigma <= 0.0) return;
@@ -1800,6 +1832,11 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     std::vector<double> probs(static_cast<size_t>(C));
     double inv_sig2 = 1.0 / (sigma * sigma);
     for (int p = 0; p < P; ++p) {
+      if (is_fixed_p(p)) {
+        adap_mode[static_cast<size_t>(p)] = spec.person_anchor[static_cast<size_t>(p)];
+        adap_scale[static_cast<size_t>(p)] = 1.0;
+        continue;
+      }
       int beg = spec.p_row_ptr[static_cast<size_t>(p)];
       int end = spec.p_row_ptr[static_cast<size_t>(p) + 1];
       double th = mu_p[static_cast<size_t>(p)];
@@ -1893,7 +1930,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     if (person_scores_out) person_scores_out->assign(static_cast<size_t>(P) * dim, 0.0);
     double sigma = 1.0;
     unpack_pop(phi, sigma);
-    if (!std::isfinite(sigma) || sigma <= 1e-8) return kInf;
+    if (!all_fixed && (!std::isfinite(sigma) || sigma <= 1e-8)) return kInf;
     smap.expand(spec, phi.data(), beta, tau_mat, step_cum_mat);
     if (!smap.expand_slopes(spec, phi.data(), log_slope_est, slope_est, alpha_obs)) return kInf;
     for (int i = 0; i < spec.n_obs; ++i) {
@@ -1917,6 +1954,59 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
 
     if (eap_out) eap_out->assign(static_cast<size_t>(P), kNaN);
     if (psd_out) psd_out->assign(static_cast<size_t>(P), kNaN);
+
+    auto eval_fixed_person = [&](int p) -> bool {
+      const double theta_p = spec.person_anchor[static_cast<size_t>(p)];
+      if (eap_out) (*eap_out)[static_cast<size_t>(p)] = theta_p;
+      if (psd_out) (*psd_out)[static_cast<size_t>(p)] = kNaN;
+      int beg = spec.p_row_ptr[static_cast<size_t>(p)];
+      int end = spec.p_row_ptr[static_cast<size_t>(p) + 1];
+      if (beg == end) return true;
+      std::fill(p_grad_local.begin(), p_grad_local.end(), 0.0);
+      for (int idx = beg; idx < end; ++idx) {
+        int i = spec.p_obs_idx[static_cast<size_t>(idx)];
+        double w = spec.weight[static_cast<size_t>(i)];
+        if (w <= 0.0) continue;
+        int sg = spec.step_group[static_cast<size_t>(i)];
+        int ag = smap.cat_min[static_cast<size_t>(sg)], bg = smap.cat_max[static_cast<size_t>(sg)];
+        int y = spec.score[static_cast<size_t>(i)];
+        const double* sc = step_cum_mat.data() + static_cast<size_t>(sg) * C;
+        const double be = base_eta_obs[static_cast<size_t>(i)];
+        const double al = alpha_obs[static_cast<size_t>(i)];
+        CatMoments cm = eval_gpcm_probs_and_moments(theta_p, be, al, sform, sc, C, y, probs.data(), ag, bg);
+        if (!std::isfinite(cm.log_py)) return false;
+        total_nll -= w * cm.log_py;
+        if (n_xi > 0) {
+          const double eff_sc = (!has_slopes || sform == 1) ? 1.0 : al;
+          const double g_eta = w * eff_sc * (cm.mean - static_cast<double>(y));
+          for (int ptr = obs_f_ptr[static_cast<size_t>(i)]; ptr < obs_f_ptr[static_cast<size_t>(i) + 1]; ++ptr) {
+            p_grad_local[static_cast<size_t>(obs_f_cols[static_cast<size_t>(ptr)])] +=
+                g_eta * obs_f_vals[static_cast<size_t>(ptr)];
+          }
+          const auto& scols = smap.group_step_cols[static_cast<size_t>(sg)];
+          const int n_sc = static_cast<int>(scols.size());
+          for (int m_idx = 0; m_idx < n_sc; ++m_idx) {
+            int c_loc = scols[static_cast<size_t>(m_idx)];
+            double ea = 0.0;
+            for (int k = ag; k <= bg; ++k) {
+              ea += probs[static_cast<size_t>(k)] * smap.cum_B[(static_cast<size_t>(sg) * C + k) * qs + c_loc];
+            }
+            double a_obs = smap.cum_B[(static_cast<size_t>(sg) * C + y) * qs + c_loc];
+            p_grad_local[static_cast<size_t>(smap.step_xi_start + c_loc)] +=
+                w * eff_sc * (a_obs - ea);
+          }
+        }
+      }
+      for (int j = 0; j < n_xi; ++j) {
+        grad[static_cast<size_t>(j)] += p_grad_local[static_cast<size_t>(j)];
+      }
+      if (person_scores_out) {
+        for (int j = 0; j < dim; ++j) {
+          (*person_scores_out)[static_cast<size_t>(p) * dim + j] = p_grad_local[static_cast<size_t>(j)];
+        }
+      }
+      return true;
+    };
 
     const bool use_cells_now = (!adaptive_active && can_use_cell_table);
     if (use_cells_now) {
@@ -2026,6 +2116,10 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       }
 
       for (int p = 0; p < P; ++p) {
+        if (is_fixed_p(p)) {
+          if (!eval_fixed_person(p)) return kInf;
+          continue;
+        }
         int beg = spec.p_row_ptr[static_cast<size_t>(p)];
         int end = spec.p_row_ptr[static_cast<size_t>(p) + 1];
         if (beg == end) {
@@ -2265,6 +2359,10 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     }
 
     for (int p = 0; p < P; ++p) {
+      if (is_fixed_p(p)) {
+        if (!eval_fixed_person(p)) return kInf;
+        continue;
+      }
       int beg = spec.p_row_ptr[static_cast<size_t>(p)];
       int end = spec.p_row_ptr[static_cast<size_t>(p) + 1];
       if (beg == end) {
@@ -2788,6 +2886,15 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     out.person_wle = std::move(wle.theta);
     out.person_wle_se = std::move(wle.se);
     out.person_wle_status = std::move(wle.status);
+    if (has_person_anchors) {
+      for (int p = 0; p < P; ++p) {
+        if (is_fixed_p(p)) {
+          out.person_wle[static_cast<size_t>(p)] = spec.person_anchor[static_cast<size_t>(p)];
+          out.person_wle_se[static_cast<size_t>(p)] = kNaN;
+          out.person_wle_status[static_cast<size_t>(p)] = 0;
+        }
+      }
+    }
   }
 
   {
@@ -2834,8 +2941,8 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       }
     }
     const bool post_sigma_ok = std::isfinite(sigma_hat) && sigma_hat > 0.0;
-    if (post_sigma_ok && Q >= 1) {
-      const double inv_sig2_fin = 1.0 / (sigma_hat * sigma_hat);
+    if (all_fixed || (post_sigma_ok && Q >= 1)) {
+      const double inv_sig2_fin = post_sigma_ok ? (1.0 / (sigma_hat * sigma_hat)) : 1.0;
       std::vector<double> p_post_n(static_cast<size_t>(P), 0.0);
       std::vector<double> p_post_out_n(static_cast<size_t>(P), 0.0);
       std::vector<double> p_post_var(static_cast<size_t>(P), 0.0);
@@ -2922,6 +3029,46 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         int beg = spec.p_row_ptr[static_cast<size_t>(p)];
         int end = spec.p_row_ptr[static_cast<size_t>(p) + 1];
         if (beg >= end) continue;
+        if (is_fixed_p(p)) {
+          const double theta_p = spec.person_anchor[static_cast<size_t>(p)];
+          for (int idx = beg; idx < end; ++idx) {
+            int i = spec.p_obs_idx[static_cast<size_t>(idx)];
+            double w = spec.weight[static_cast<size_t>(i)];
+            if (w <= 0.0) continue;
+            int sg = spec.step_group[static_cast<size_t>(i)];
+            int ag = smap.cat_min[static_cast<size_t>(sg)], bg = smap.cat_max[static_cast<size_t>(sg)];
+            if (bg <= ag) continue;
+            int y_int = spec.score[static_cast<size_t>(i)];
+            const double* sc = out.step_cum.data() + static_cast<size_t>(sg) * C;
+            double be = base_eta_obs[static_cast<size_t>(i)];
+            double al = alpha_ptr ? (*alpha_ptr)[static_cast<size_t>(i)] : 1.0;
+            CatMoments cm = eval_gpcm_probs_and_moments(theta_p, be, al, sform, sc, C, y_int, probs.data(), ag, bg);
+            if (!std::isfinite(cm.mean) || !std::isfinite(cm.var) || !std::isfinite(cm.m4) || cm.var <= 1e-12) continue;
+            double r = static_cast<double>(y_int) - cm.mean;
+            double r2 = r * r;
+            double e_f4i = cm.m4 - cm.var * cm.var;
+            double e_std = r2 / cm.var;
+            double e_f4o = cm.m4 / (cm.var * cm.var) - 1.0;
+            p_post_n[static_cast<size_t>(p)] += w;
+            p_post_var[static_cast<size_t>(p)] += w * cm.var;
+            p_post_sq[static_cast<size_t>(p)] += w * r2;
+            p_post_f4i[static_cast<size_t>(p)] += w * e_f4i;
+            p_post_out_n[static_cast<size_t>(p)] += w;
+            p_post_std[static_cast<size_t>(p)] += w * e_std;
+            p_post_f4o[static_cast<size_t>(p)] += w * e_f4o;
+            for (int f = 0; f < F; ++f) {
+              size_t l = static_cast<size_t>(spec.facet_flat[static_cast<size_t>(i) * F + f]);
+              f_post_n[static_cast<size_t>(f)][l] += w;
+              f_post_var[static_cast<size_t>(f)][l] += w * cm.var;
+              f_post_sq[static_cast<size_t>(f)][l] += w * r2;
+              f_post_f4i[static_cast<size_t>(f)][l] += w * e_f4i;
+              f_post_out_n[static_cast<size_t>(f)][l] += w;
+              f_post_std[static_cast<size_t>(f)][l] += w * e_std;
+              f_post_f4o[static_cast<size_t>(f)][l] += w * e_f4o;
+            }
+          }
+          continue;
+        }
         const int m_obs_p = end - beg;
 
         if (use_post_cells) {
@@ -3100,6 +3247,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   out.person_real_se.assign(static_cast<size_t>(P), kNaN);
   out.person_cond_se.assign(static_cast<size_t>(P), kNaN);
   for (int p = 0; p < P; ++p) {
+    if (is_fixed_p(p)) continue;
     double se = out.person_se[static_cast<size_t>(p)];
     double ci = out.person_diag.cond_info[static_cast<size_t>(p)];
     if (ci > 1e-12) out.person_cond_se[static_cast<size_t>(p)] = 1.0 / std::sqrt(ci);
@@ -3505,9 +3653,9 @@ inline FastFitOutput run_fast_fit(FastDesignSpec& spec, const FastControl& ctrl)
   out.connectivity = check_connectivity(spec);
   StructuralMap smap = StructuralMap::build(spec);
 
-  if (!spec.person_anchor.empty() && (ctrl.method_code != 0 || smap.n_slope_facets ||
+  if (!spec.person_anchor.empty() && ((ctrl.method_code != 0 && ctrl.method_code != 2) || smap.n_slope_facets ||
       ctrl.facet_l2_pen > 0 || ctrl.interaction_l2_pen > 0 || ctrl.slope_l2_pen > 0))
-    throw std::invalid_argument("Individual ability anchors require ordinary RSM/PCM JML.");
+    throw std::invalid_argument("Individual ability anchors require ordinary RSM/PCM JML or MML.");
   if (ctrl.method_code == 0) {
     solve_jml(spec, smap, ctrl, out);
   } else if (ctrl.method_code == 1) {

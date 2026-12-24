@@ -323,7 +323,7 @@ Fixed locations have no estimated SE, interval or usable refit count.}
 Use \code{"fixed_standard_normal"} when comparing against MML RSM/PCM fits with
 a fixed standard-normal population. \code{NULL} uses the \code{mfrmr} default.}
 
-\item{anchors}{Optional element anchor table forwarded to \code{\link{step_mfrm_measure}} and \code{\link{fit_mfrm}}. Individual ability anchors require ordinary RSM/PCM JML.}
+\item{anchors}{Optional element anchor table forwarded to \code{\link{step_mfrm_measure}} and \code{\link{fit_mfrm}}. Individual ability anchors require ordinary RSM/PCM JML or MML.}
 
 \item{drift_quad_points}{Integer quadrature order between \code{21L} and \code{201L} passed to \code{\link{fit_mfrm_drift}} when \code{occasion} is supplied (default \code{81L}).}
 

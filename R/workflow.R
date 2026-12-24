@@ -241,7 +241,7 @@ mfrm_workflow <- function(data,
 #'   its identifiable mean coefficients are estimated. Without a formula the mean
 #'   is zero. The default estimates the mean and SD with centered facets.
 #' @param person_data Optional person-level covariate table.
-#' @param anchors Optional element anchor table for [fit_mfrm()]. Individual ability anchors require ordinary RSM/PCM JML.
+#' @param anchors Optional element anchor table for [fit_mfrm()]. Individual ability anchors require ordinary RSM/PCM JML or MML.
 #' @param weight Optional observation weight column name forwarded to [fit_mfrm()].
 #' @param step_constraints Optional step-constraint declarations (`data.frame`).
 #' @param category_support Optional per-level category support bounds (`data.frame`).

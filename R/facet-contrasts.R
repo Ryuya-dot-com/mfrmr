@@ -423,7 +423,8 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
         status[i] <- "contrast_invariant_covariance_unverified"
     } else if (!is.null(cml_audit) && !cml_audit$invariant[i])
       status[i] <- "unidentified_contrast"
-    else if (length(s) && length(unique(tab$Subset[match(support[[i]], ids)])) > 1L)
+    else if (length(s) && length(unique(tab$Subset[match(support[[i]], ids)])) > 1L &&
+             !(mml && length(enc$person_anchor) && any(is.finite(enc$person_anchor)) && isTRUE(within[i])))
       status[i] <- "cross_subset_link_unverified"
     if (nzchar(status[i])) next
     if (!length(s)) status[i] <- "fixed_by_design"
@@ -512,7 +513,15 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   # A different facet (e.g. a criterion) can anchor the rater comparison.
   anchored <- any(unlist(enc$anchor_fixed, use.names = FALSE) == 1L) || NROW(enc$group_anchors) > 0L
   report$LinkBasis <- ifelse(report$Status == "fixed_by_design", "fixed constraints",
-    if (length(enc$person_anchor)) "conditional on fixed abilities" else
+    if (length(enc$person_anchor) && any(is.finite(enc$person_anchor))) {
+      if (mml && !isTRUE(all(within))) {
+        ifelse(is.na(within) | within,
+               "conditional on fixed abilities",
+               "population model conditional on fixed abilities (without within-person support)")
+      } else {
+        "conditional on fixed abilities"
+      }
+    } else
     if (mml) paste0("population model", if (anchored) " conditional on calibration anchors",
       ifelse(is.na(within), "", ifelse(within, " with within-person support", " without within-person support"))) else
     if (anchored) "conditional on calibration anchors" else
@@ -588,7 +597,8 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   design <- c("model", "facets", "facet_levels", "facet_signs", "facet_dummy",
               "facet_noncenter", "anchor_fixed", "anchor_val", "custom_facet_B",
               "custom_facet_d0", "step_facet", "step_owners", "step_cat_min",
-              "step_cat_max", "custom_step_B", "custom_step_d0", "has_custom_step_map")
+              "step_cat_max", "custom_step_B", "custom_step_d0", "has_custom_step_map",
+              "person_anchor")
   if (!identical(fit$method, "MML") || !fit$model %in% c("RSM", "PCM") ||
       !.mfrm_same_likelihood_basis(fit, alternative) || !identical(a[design], b[design]) ||
       !identical(a$step_design$cells, b$step_design$cells) ||
@@ -973,7 +983,18 @@ confint.mfrm_contrasts <- function(object, parm = NULL, level = object$estimates
     if (nrow(enc$pop_X_mat)) e$pop_X_mat <- enc$pop_X_mat[ids, , drop = FALSE]
     if (length(enc$person_anchor)) {
       e$person_anchor <- enc$person_anchor[ids]
-      if (!any(is.finite(e$person_anchor))) e$person_anchor <- NULL
+      if (!any(is.finite(e$person_anchor))) {
+        e$person_anchor <- NULL
+        e$all_persons_anchored <- FALSE
+      } else if (identical(fit$method, "MML") && all(is.finite(e$person_anchor))) {
+        e$pop_mode <- 0L
+        e$pop_X_mat <- matrix(0.0, nrow = 0L, ncol = 0L)
+        e$pop_col_names <- character(0)
+        e$fix_pop_sd <- FALSE
+        e$all_persons_anchored <- TRUE
+      } else {
+        e$all_persons_anchored <- FALSE
+      }
       a <- enc$anchor_application$individual
       key <- if ("Person" %in% enc$base_facets) enc$person_col else "Person"
       e$anchor_application$individual <- a[a$Facet != key | a$Level %in% e$person_levels, , drop = FALSE]

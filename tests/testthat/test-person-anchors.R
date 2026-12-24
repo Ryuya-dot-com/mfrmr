@@ -147,10 +147,12 @@ test_that("person anchors survive export, batch calibration and baseline matchin
                              anchor_facets = character(), include_person = TRUE)
   expect_equal(only$fit$person$Estimate, base$person$Estimate)
   expect_equal(only$fit$facets$Estimate, base$facets$Estimate, tolerance = 1e-7)
-  for (method in c("CML", "MML", "JML_jeffreys"))
-    expect_error(fit_mfrm(d, "Person", facets, "Score", method = method, anchors = a), "ordinary RSM/PCM JML")
+  for (method in c("CML", "JML_jeffreys"))
+    expect_error(fit_mfrm(d, "Person", facets, "Score", method = method, anchors = a), "ordinary RSM/PCM JML or MML")
   expect_error(fit_mfrm(d, "Person", facets, "Score", model = "GMFRM", step_facet = "Criterion",
-                        slope_facet = "Rater", method = "JML", anchors = a), "ordinary RSM/PCM JML")
+                        slope_facet = "Rater", method = "JML", anchors = a), "ordinary RSM/PCM JML or MML")
+  expect_error(fit_mfrm(d, "Person", facets, "Score", model = "GMFRM", step_facet = "Criterion",
+                        slope_facet = "Rater", method = "MML", anchors = a), "ordinary RSM/PCM JML or MML")
   expect_error(fit_mfrm(d, "Person", facets, "Score", method = "JML", anchors = transform(a, Level="absent", Anchor=1)), "Unmatched anchor")
   expect_error(fit_mfrm(d, "Person", facets, "Score", method = "JML", anchors = rbind(a,transform(a,Anchor=Anchor+1))), "Conflicting duplicate")
 })
@@ -213,4 +215,417 @@ test_that("benchmark sensitivity distinguishes loss of a link from loss of the o
   expect_equal(x$Estimate[2], ref$Estimate, tolerance = 1e-7)
   expect_equal(x$SE[2], ref$SE, tolerance = 1e-7)
   expect_error(mfrm_anchor_sensitivity(ordinary, w), "no fixed person")
+})
+
+test_that("MML person anchors match independent Gauss-Hermite likelihood, Hessian, and sandwich SEs", {
+  # Pure-R Golub-Welsch normal Gauss-Hermite nodes/weights (independent of C++)
+  gh_normal <- function(q) {
+    off <- sqrt(seq_len(q - 1L))
+    jmat <- matrix(0, q, q)
+    jmat[cbind(seq_len(q - 1L), seq_len(q - 1L) + 1L)] <- off
+    jmat[cbind(seq_len(q - 1L) + 1L, seq_len(q - 1L))] <- off
+    eg <- eigen(jmat, symmetric = TRUE)
+    ord <- order(eg$values)
+    list(z = eg$values[ord], w = eg$vectors[1L, ord]^2)
+  }
+
+  scores <- matrix(c(
+    0, 0,  # fixed extreme min
+    2, 2,  # fixed extreme max
+    0, 1,  # fixed interior
+    2, 1,  # fixed interior
+    0, 0,
+    0, 1,
+    1, 0,
+    0, 2,
+    1, 1,
+    1, 1,
+    1, 2,
+    2, 0,
+    2, 1,
+    2, 2,
+    1, 2,
+    0, 2,
+    2, 1,
+    0, 0,
+    2, 2,
+    1, 0
+  ), ncol = 2, byrow = TRUE)
+  d <- data.frame(
+    Essay = rep(sprintf("E%02d", seq_len(nrow(scores))), each = 2),
+    Rater = rep(c("A", "B"), nrow(scores)),
+    Score = as.vector(t(scores)),
+    stringsAsFactors = FALSE
+  )
+  anchors <- data.frame(
+    Facet = "Person",
+    Level = sprintf("E%02d", 1:4),
+    Anchor = c(-1.3, 1.4, -0.5, 0.7),
+    stringsAsFactors = FALSE
+  )
+  q_n <- 21L
+  gh <- gh_normal(q_n)
+  log_w <- log(gh$w)
+  logsumexp <- function(x) {
+    m <- max(x)
+    m + log(sum(exp(x - m)))
+  }
+
+  for (model in c("RSM", "PCM")) {
+    for (integ in c("fixed", "adaptive")) {
+      fit <- fit_mfrm(
+        d, "Essay", "Rater", "Score",
+        model = model, method = "MML",
+        step_facet = if (model == "PCM") "Rater",
+        anchors = anchors,
+        control = list(quad_points = q_n, mml_integration = integ)
+      )
+      expect_true(fit$converged)
+      expect_true(fit$readiness$ready)
+      expect_equal(fit$population$mode, "estimated")
+      expect_identical(fit$encoding$facet_noncenter[1L], 1L)
+
+      n_step <- if (model == "PCM") 2L else 1L
+      person_nll_vec <- function(par) {
+        b_rater <- par[1:2]
+        st <- rep_len(par[2L + seq_len(n_step)], 2L)
+        mu <- par[2L + n_step + 1L]
+        sig <- exp(par[2L + n_step + 2L])
+        th_grid <- mu + sig * gh$z
+        out_p <- numeric(nrow(scores))
+        for (p in seq_len(nrow(scores))) {
+          if (p <= 4L) {
+            th <- anchors$Anchor[p]
+            ll_p <- 0
+            for (r in 1:2) {
+              eta <- th - b_rater[r]
+              u <- c(0, eta - st[r], 2 * eta)
+              ll_p <- ll_p + u[scores[p, r] + 1L] - logsumexp(u)
+            }
+            out_p[p] <- -ll_p
+          } else {
+            lp <- log_w
+            for (r in 1:2) {
+              eta <- th_grid - b_rater[r]
+              u0 <- rep(0, q_n)
+              u1 <- eta - st[r]
+              u2 <- 2 * eta
+              mx <- pmax(u0, u1, u2)
+              lse <- mx + log(exp(u0 - mx) + exp(u1 - mx) + exp(u2 - mx))
+              uy <- switch(scores[p, r] + 1L, u0, u1, u2)
+              lp <- lp + (uy - lse)
+            }
+            out_p[p] <- -logsumexp(lp)
+          }
+        }
+        out_p
+      }
+      nll_total <- function(par) sum(person_nll_vec(par))
+
+      xi_hat <- unname(fit$xi)
+      expect_equal(as.numeric(logLik(fit)), -nll_total(xi_hat), tolerance = 1e-8)
+
+      # Finite-difference gradient at optimum is near zero
+      eps <- 1e-6
+      grad_r <- numeric(length(xi_hat))
+      S_r <- matrix(0, nrow = nrow(scores), ncol = length(xi_hat))
+      for (j in seq_along(xi_hat)) {
+        xp <- xm <- xi_hat
+        xp[j] <- xp[j] + eps
+        xm[j] <- xm[j] - eps
+        fp <- person_nll_vec(xp)
+        fm <- person_nll_vec(xm)
+        S_r[, j] <- (fp - fm) / (2 * eps)
+        grad_r[j] <- sum(S_r[, j])
+      }
+      expect_lt(max(abs(grad_r)), 1e-5)
+      # Fixed persons contribute identically zero score to population parameters
+      expect_equal(S_r[1:4, (2L + n_step + 1L):length(xi_hat)],
+                   matrix(0, 4L, 2L), tolerance = 1e-12)
+
+      # Second-order central difference Hessian directly on nll_total (avoids nested FD noise)
+      p_dim <- length(xi_hat)
+      H_r <- matrix(0, p_dim, p_dim)
+      h_hess <- 1e-4
+      f0 <- nll_total(xi_hat)
+      for (j in seq_len(p_dim)) {
+        ep <- em <- xi_hat
+        ep[j] <- ep[j] + h_hess
+        em[j] <- em[j] - h_hess
+        H_r[j, j] <- (nll_total(ep) - 2 * f0 + nll_total(em)) / (h_hess^2)
+        if (j < p_dim) {
+          for (k in (j + 1L):p_dim) {
+            xpp <- xpm <- xmp <- xmm <- xi_hat
+            xpp[j] <- xpp[j] + h_hess; xpp[k] <- xpp[k] + h_hess
+            xpm[j] <- xpm[j] + h_hess; xpm[k] <- xpm[k] - h_hess
+            xmp[j] <- xmp[j] - h_hess; xmp[k] <- xmp[k] + h_hess
+            xmm[j] <- xmm[j] - h_hess; xmm[k] <- xmm[k] - h_hess
+            val <- (nll_total(xpp) - nll_total(xpm) - nll_total(xmp) + nll_total(xmm)) / (4 * h_hess^2)
+            H_r[j, k] <- H_r[k, j] <- val
+          }
+        }
+      }
+      V_mod_r <- solve(H_r)
+      V_sw_r <- V_mod_r %*% crossprod(S_r) %*% V_mod_r
+      expect_equal(unname(vcov(fit, "design", se_type = "model")), V_mod_r, tolerance = 1e-4)
+      expect_equal(unname(vcov(fit, "design", se_type = "sandwich")), V_sw_r, tolerance = 1e-4)
+
+      # Fixed-person contract & Dirac-delta posterior fit
+      pt <- fit$person
+      expect_equal(pt$Estimate[1:4], anchors$Anchor)
+      expect_equal(pt$EAP[1:4], anchors$Anchor)
+      expect_equal(pt$WLE[1:4], anchors$Anchor)
+      expect_true(all(is.na(pt$ModelSE[1:4])))
+      expect_true(all(is.na(pt$RealSE[1:4])))
+      expect_true(all(is.na(pt$ConditionalSE[1:4])))
+      expect_true(all(is.na(pt$PosteriorSD[1:4])))
+      expect_true(all(is.na(pt$WLE_SE[1:4])))
+      expect_identical(pt$MeasureState[1:4], rep("fixed_anchor", 4L))
+      expect_identical(pt$ScoreMethod[1:4], rep("fixed_anchor", 4L))
+      expect_identical(pt$WLEStatus[1:4], rep("fixed_anchor", 4L))
+      expect_true(all(is.finite(pt$FairM[1:4])))
+      expect_equal(pt$PostInfitMnSq[1:4], pt$InfitMnSq[1:4], tolerance = 1e-10)
+      expect_equal(pt$PostOutfitMnSq[1:4], pt$OutfitMnSq[1:4], tolerance = 1e-10)
+      expect_true(all(is.finite(pt$PostInfitMnSq[5:nrow(scores)])))
+      expect_true(all(is.finite(pt$ModelSE[5:nrow(scores)])))
+
+      ci_p <- confint(fit, component = "person")
+      expect_true(all(is.na(ci_p[1:4, ])))
+      expect_identical(unname(attr(ci_p, "reason_code")[rownames(ci_p)[1:4]]), rep("fixed_by_design", 4L))
+      td_p <- tidy(fit, component = "persons")
+      expect_identical(td_p$inference_status[1:4], rep("fixed_by_design", 4L))
+      expect_true(all(is.na(td_p[1:4, c("std.error", "conf.low", "conf.high")])))
+    }
+  }
+
+  # Scale-shift equivariance and WLE primary mode
+  f0 <- fit_mfrm(d, "Essay", "Rater", "Score", model = "RSM", method = "MML",
+                 anchors = anchors, control = list(quad_points = q_n, mml_integration = "fixed"))
+  shift <- 1.75
+  f1 <- fit_mfrm(d, "Essay", "Rater", "Score", model = "RSM", method = "MML",
+                 anchors = transform(anchors, Anchor = Anchor + shift),
+                 person_score = "WLE",
+                 control = list(quad_points = q_n, mml_integration = "fixed"))
+  expect_equal(as.numeric(logLik(f1)), as.numeric(logLik(f0)), tolerance = 1e-8)
+  expect_equal(f1$facets$Estimate, f0$facets$Estimate + shift, tolerance = 1e-7)
+  expect_equal(unname(f1$population$coefficients), unname(f0$population$coefficients) + shift, tolerance = 1e-7)
+  expect_equal(f1$population$sigma, f0$population$sigma, tolerance = 1e-7)
+  expect_equal(f1$steps$Estimate, f0$steps$Estimate, tolerance = 1e-7)
+  expect_equal(f1$person$Estimate[1:4], anchors$Anchor + shift)
+  expect_true(all(is.na(f1$person$ModelSE[1:4])))
+  expect_identical(f1$person$ScoreMethod[1:4], rep("fixed_anchor", 4L))
+  expect_identical(f1$person$ScoreMethod[5:nrow(scores)], rep("WLE", nrow(scores) - 4L))
+})
+
+test_that("MML all-persons-anchored mode is exact, skips quadrature, and guards population APIs", {
+  d <- data.frame(
+    Essay = rep(letters[1:6], each = 2),
+    Rater = rep(c("A", "B"), 6),
+    Score = c(0, 0, 0, 1, 1, 1, 1, 2, 2, 1, 2, 2),
+    stringsAsFactors = FALSE
+  )
+  a <- data.frame(Facet = "Person", Level = letters[1:6], Anchor = c(-1.4, -0.6, -0.1, 0.4, 0.9, 1.5))
+
+  # Must NOT emit fixed-population warning
+  warns <- character()
+  fit <- withCallingHandlers(
+    fit_mfrm(d, "Essay", "Rater", "Score", model = "RSM", method = "MML", anchors = a),
+    warning = function(w) { warns <<- c(warns, conditionMessage(w)); invokeRestart("muffleWarning") }
+  )
+  expect_false(any(grepl("Person population fixed", warns)))
+  expect_true(fit$converged)
+  expect_true(fit$readiness$ready)
+  expect_identical(fit$encoding$pop_mode, 0L)
+  expect_identical(fit$population$mode, "fixed_anchors")
+  expect_true(is.na(fit$population$sigma))
+  expect_identical(fit$quadrature_check$status, "exact_fixed_abilities")
+  expect_true(isTRUE(fit$quadrature_check$stable))
+  expect_true(all(is.finite(fit$person$PostInfitMnSq)))
+  expect_equal(fit$person$PostInfitMnSq, fit$person$InfitMnSq, tolerance = 1e-10)
+  expect_error(coef(fit, "population"), class = "mfrm_no_population")
+  expect_error(confint(fit, component = "population"), class = "mfrm_no_population")
+  expect_error(vcov(fit, component = "population"), class = "mfrm_no_population")
+  expect_error(
+    fit_mfrm(d, "Essay", "Rater", "Score", method = "MML", anchors = a, population_formula = ~ 1),
+    "cannot be estimated without unanchored persons"
+  )
+
+  # Independent conditional likelihood & Hessian match
+  nll <- function(par) {
+    b <- par[1:2]
+    st <- par[3]
+    tot <- 0
+    for (i in seq_len(nrow(d))) {
+      th <- a$Anchor[match(d$Essay[i], a$Level)]
+      eta <- th - b[match(d$Rater[i], c("A", "B"))]
+      u <- c(0, eta - st, 2 * eta)
+      m <- max(u)
+      tot <- tot - (u[d$Score[i] + 1L] - (m + log(sum(exp(u - m)))))
+    }
+    tot
+  }
+  expect_equal(as.numeric(logLik(fit)), -nll(unname(fit$xi)), tolerance = 1e-9)
+  xi_a <- unname(fit$xi)
+  h_a <- 1e-4
+  f0_a <- nll(xi_a)
+  H_r <- matrix(0, 3L, 3L)
+  for (j in 1:3) {
+    ep <- em <- xi_a; ep[j] <- ep[j] + h_a; em[j] <- em[j] - h_a
+    H_r[j, j] <- (nll(ep) - 2 * f0_a + nll(em)) / (h_a^2)
+    if (j < 3L) for (k in (j + 1L):3L) {
+      xpp <- xpm <- xmp <- xmm <- xi_a
+      xpp[j] <- xpp[j] + h_a; xpp[k] <- xpp[k] + h_a
+      xpm[j] <- xpm[j] + h_a; xpm[k] <- xpm[k] - h_a
+      xmp[j] <- xmp[j] - h_a; xmp[k] <- xmp[k] + h_a
+      xmm[j] <- xmm[j] - h_a; xmm[k] <- xmm[k] - h_a
+      H_r[j, k] <- H_r[k, j] <- (nll(xpp) - nll(xpm) - nll(xmp) + nll(xmm)) / (4 * h_a^2)
+    }
+  }
+  expect_equal(unname(vcov(fit, "design")), solve(H_r), tolerance = 1e-6)
+
+  # Simulation: conditional works, population errors cleanly
+  sim_c <- simulate(fit, nsim = 2, seed = 10, ability = "conditional")
+  expect_equal(dim(sim_c), c(nrow(d), 2L))
+  expect_error(simulate(fit, nsim = 2, seed = 10, ability = "population"), "No population distribution")
+
+  # All-anchored anchor sensitivity releases one person under fixed N(0,1)
+  sens <- mfrm_anchor_sensitivity(fit, list(B_minus_A = c(A = -1, B = 1)), facet = "Rater")
+  expect_equal(nrow(sens), 7L)
+  expect_true(all(grepl("fixed N\\(0, 1\\^2\\)", sens$Detail[-1L])))
+  expect_equal(sens$Status[1L], "provided")
+})
+
+test_that("MML benchmarks link disjoint panels and support latent regression, sensitivity, and workflows", {
+  # Disjoint panels both anchored vs one unanchored (3-category scores with real person spread)
+  d <- data.frame(
+    Essay = rep(sprintf("E%02d", 1:16), each = 2),
+    Rater = c(rep(c("A1", "A2"), 8), rep(c("B1", "B2"), 8)),
+    Score = c(
+      0, 0,  2, 2,  0, 0,  0, 1,  1, 1,  1, 2,  2, 2,  2, 1,
+      0, 0,  2, 2,  0, 1,  0, 0,  1, 1,  2, 1,  2, 2,  1, 2
+    ),
+    stringsAsFactors = FALSE
+  )
+  a_both <- data.frame(Facet = "Essay", Level = c("E01", "E02", "E09", "E10"), Anchor = c(-1.0, 1.0, -1.0, 1.0))
+  f_both <- fit_mfrm(d, "Essay", "Rater", "Score", method = "MML", anchors = a_both,
+                     warn_connectivity = FALSE, control = list(quad_points = 31L, mml_integration = "fixed"))
+  expect_false(f_both$connectivity$connected)
+  expect_true(f_both$readiness$ready)
+  ct_both <- mfrm_contrasts(f_both, list(B1_A1 = c(A1 = -1, B1 = 1)), "Rater")$estimates
+  expect_identical(ct_both$Status, "provided")
+  expect_identical(ct_both$LinkBasis, "conditional on fixed abilities")
+
+  a_one <- a_both[1:2, ]
+  f_one <- fit_mfrm(d, "Essay", "Rater", "Score", method = "MML", anchors = a_one,
+                    warn_connectivity = FALSE, control = list(quad_points = 31L, mml_integration = "fixed"))
+  expect_false(f_one$readiness$ready)
+  expect_true("disconnected_design" %in% f_one$readiness$reason_codes)
+  expect_true("population_assumption_linked" %in% f_one$readiness$reason_codes)
+  ct_one <- mfrm_contrasts(f_one, list(B1_A1 = c(A1 = -1, B1 = 1)), "Rater")$estimates
+  expect_false(ct_one$WithinPersonSupport)
+  expect_identical(ct_one$LinkBasis, "population model conditional on fixed abilities (without within-person support)")
+
+  # Latent regression + person anchors on example_core
+  core <- load_mfrmr_data("example_core")
+  facets <- c("Rater", "Criterion")
+  pdata <- unique(core[c("Person", "Group")])
+  a_core <- data.frame(Facet = "Person", Level = c("P001", "P002"), Anchor = c(-1, 1))
+  f_reg <- fit_mfrm(core, "Person", facets, "Score", method = "MML",
+                    anchors = a_core, population_formula = ~ Group, person_data = pdata,
+                    control = list(quad_points = 15L, mml_integration = "fixed"))
+  expect_true(f_reg$converged)
+  expect_true(f_reg$readiness$ready)
+  expect_equal(f_reg$person$Estimate[match(a_core$Level, f_reg$person$Person)], a_core$Anchor)
+
+  # Group consisting solely of fixed persons is rank-deficient
+  g_only <- pdata$Person[pdata$Group == pdata$Group[1L]]
+  a_g <- data.frame(Facet = "Person", Level = g_only, Anchor = seq(-1, 1, length.out = length(g_only)))
+  expect_error(
+    fit_mfrm(core, "Person", facets, "Score", method = "MML",
+             anchors = a_g, population_formula = ~ Group, person_data = pdata),
+    "rank-deficient"
+  )
+
+  # Negative guards: penalized MML rejects person anchors
+  expect_error(
+    fit_mfrm(core, "Person", facets, "Score", method = "MML", anchors = a_core,
+             control = list(facet_shrinkage = "laplace", facet_prior_sd = 2)),
+    "ordinary RSM/PCM JML or MML"
+  )
+  expect_error(
+    fit_mfrm(core, "Person", facets, "Score", method = "MML", anchors = a_core,
+             facet_interactions = list(c("Rater", "Criterion")),
+             spec = list(interaction_policy = "regularized")),
+    "ordinary RSM/PCM JML or MML"
+  )
+
+  # mfrm_anchor_sensitivity() on MML (multi-anchor and single-anchor release)
+  w <- list(B_A = c(R01 = -1, R02 = 1))
+  f_multi <- fit_mfrm(core, "Person", facets, "Score", method = "MML", anchors = a_core,
+                      control = list(quad_points = 15L, mml_integration = "fixed"))
+  sens_m <- mfrm_anchor_sensitivity(f_multi, w, "Rater")
+  expect_equal(nrow(sens_m), 3L)
+  expect_true(all(sens_m$Status == "provided"))
+  ref1 <- mfrm_contrasts(
+    fit_mfrm(core, "Person", facets, "Score", method = "MML", anchors = a_core[-1L, ],
+             control = list(quad_points = 15L, mml_integration = "fixed")),
+    w, "Rater"
+  )$estimates
+  expect_equal(sens_m$Estimate[2L], ref1$Estimate, tolerance = 1e-7)
+  expect_equal(sens_m$SE[2L], ref1$SE, tolerance = 1e-7)
+
+  f_one_anc <- fit_mfrm(core, "Person", facets, "Score", method = "MML", anchors = a_core[1L, ],
+                        control = list(quad_points = 15L, mml_integration = "fixed"))
+  sens_1 <- mfrm_anchor_sensitivity(f_one_anc, w, "Rater")
+  f_unanc <- fit_mfrm(core, "Person", facets, "Score", method = "MML",
+                      control = list(quad_points = 15L, mml_integration = "fixed"))
+  ref0 <- mfrm_contrasts(f_unanc, w, "Rater")$estimates
+  expect_identical(sens_1$Status[2L], "provided")
+  expect_equal(sens_1$Estimate[2L], ref0$Estimate, tolerance = 1e-7)
+  expect_equal(sens_1$SE[2L], ref0$SE, tolerance = 1e-7)
+
+  # AIC() rejects mixed anchored vs unanchored MML, accepts RSM vs PCM with same anchors
+  expect_error(AIC(f_multi, f_unanc))
+  f_pcm <- fit_mfrm(core, "Person", facets, "Score", model = "PCM", step_facet = "Criterion",
+                    method = "MML", anchors = a_core,
+                    control = list(quad_points = 15L, mml_integration = "fixed"))
+  expect_equal(nrow(AIC(f_multi, f_pcm)), 2L)
+
+  # anchor_to_baseline(include_person = TRUE, method = "MML") + drift_reference
+  base_mml <- fit_mfrm(core, "Person", facets, "Score", method = "MML",
+                       control = list(quad_points = 15L, mml_integration = "fixed"))
+  linked_mml <- anchor_to_baseline(core, base_mml, "Person", facets, "Score",
+                                   method = "MML", anchor_facets = character(),
+                                   include_person = TRUE,
+                                   control = list(quad_points = 15L, mml_integration = "fixed"))
+  expect_identical(linked_mml$fit$population$mode, "fixed_anchors")
+  expect_equal(linked_mml$fit$person$Estimate, base_mml$person$Estimate)
+  # Plugging in shrunk EAPs as fixed known abilities approximates (does not equal) the marginal MLE
+  expect_lt(max(abs(linked_mml$fit$facets$Estimate - base_mml$facets$Estimate)), 0.02)
+  expect_gt(stats::cor(linked_mml$fit$facets$Estimate, base_mml$facets$Estimate), 0.999)
+
+  linked_ref <- anchor_to_baseline(core, base_mml, "Person", facets, "Score",
+                                   method = "MML", anchor_facets = "Criterion",
+                                   include_person = TRUE,
+                                   drift_reference = data.frame(Facet = "Criterion", Level = "Accuracy"),
+                                   control = list(quad_points = 15L, mml_integration = "fixed"))
+  expect_true(any(linked_ref$drift$Status == "reference_anchor"))
+
+  # Workflow, diagnostics, simulate(ability = "population"), update, saveRDS round-trip
+  wf <- mfrm_analysis(core, "Person", facets, "Score", method = "MML",
+                      anchors = a_core, cut_scores = 2.5,
+                      control = list(quad_points = 15L, mml_integration = "fixed"))
+  expect_true(wf$fit$readiness$ready)
+  expect_s3_class(glance(wf), "tbl_df")
+  expect_s3_class(augment(wf), "tbl_df")
+  expect_true(is.numeric(predict(wf$fit, type = "fair")))
+  expect_equal(nrow(simulate(wf$fit, nsim = 2, seed = 7, ability = "population")), nrow(core))
+  upd <- update(wf$fit, control = list(quad_points = 21L))
+  expect_equal(upd$person$Estimate[1:2], a_core$Anchor)
+  tmp <- tempfile(fileext = ".rds")
+  saveRDS(wf$fit, tmp)
+  restored <- readRDS(tmp)
+  expect_identical(restored$person$ScoreMethod[1:2], rep("fixed_anchor", 2L))
+  expect_equal(mfrm_contrasts(restored, w, "Rater")$estimates,
+               mfrm_contrasts(wf$fit, w, "Rater")$estimates)
 })

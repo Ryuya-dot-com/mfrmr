@@ -726,8 +726,8 @@
                                      person = person, person_key = person_key)
   person_rows <- which(anchor_input$Facet == person_key)
   if (length(person_rows) && caller != "check_mfrm_connectivity()" &&
-      (!identical(method_in, "JML") || !model %in% c("RSM", "PCM")))
-    stop("Individual ability anchors require ordinary RSM/PCM JML. MML integrates abilities and CML conditions on person totals.", call. = FALSE)
+      (!method_in %in% c("JML", "MML") || !model %in% c("RSM", "PCM")))
+    stop("Individual ability anchors require ordinary RSM/PCM JML or MML. CML conditions on person totals and GPCM/penalized models are not supported.", call. = FALSE)
   group_input <- .mfrm_anchor_input(group_anchors, facet_levels, facet_dummy, groups = TRUE)
   on_unmatched_anchor <- match.arg(on_unmatched_anchor, c("error", "warn"))
   for (requested in list(anchor_input, group_input)) {
@@ -1262,9 +1262,15 @@
       !is.null(population_formula) && !is.null(population_sd)) {
     stop("GPCM cannot combine a free-population specification with a fixed `population_sd`. Review `gpcm_mml_identification`.", call. = FALSE)
   }
+  has_person_anchors <- length(person_anchor) > 0L && any(is.finite(person_anchor))
+  all_persons_anchored <- has_person_anchors && all(is.finite(person_anchor))
   if (model_up %in% c("RSM", "PCM") && identical(method_in, "MML")) {
-    if (is.null(population_formula) && is.null(population_sd)) {
-      population_formula <- if (free_facet_origin) ~ 0 else ~ 1
+    if (all_persons_anchored) {
+      if (!is.null(population_formula)) {
+        stop("All observed persons have fixed ability anchors; `population_formula` cannot be estimated without unanchored persons.", call. = FALSE)
+      }
+    } else if (is.null(population_formula) && is.null(population_sd)) {
+      population_formula <- if (free_facet_origin && !has_person_anchors) ~ 0 else ~ 1
       environment(population_formula) <- baseenv()
       person_data <- NULL
     }
@@ -1353,7 +1359,7 @@
            call. = FALSE)
     }
     pop_contrasts <- attr(mm, "contrasts", exact = TRUE)
-    if (free_facet_origin && "(Intercept)" %in% colnames(mm)) {
+    if (free_facet_origin && !has_person_anchors && "(Intercept)" %in% colnames(mm)) {
       mm <- mm[, colnames(mm) != "(Intercept)", drop = FALSE]
     }
     storage.mode(mm) <- "double"
@@ -1363,7 +1369,7 @@
   }
 
   partial_anchor_fixed_mean <- FALSE
-  if (identical(method_in, "MML") && length(anchored_facets) && !free_facet_origin) {
+  if (identical(method_in, "MML") && !all_persons_anchored && length(anchored_facets) && !free_facet_origin) {
     partial <- any(vapply(match(anchored_facets, base_facets), function(f) {
       if (has_custom_facet_map[f]) return(custom_facet_q[f] > 0L)
       any(anchor_fixed[[f]] == 0L)
@@ -1405,6 +1411,7 @@
     group_anchors = group_anchors,
     anchor_application = list(individual = anchor_input, group = group_input),
     person_anchor = person_anchor,
+    all_persons_anchored = isTRUE(all_persons_anchored),
     explanatory_meta = explanatory_meta,
     interaction_meta = interaction_meta,
     n_slope_facets = as.integer(n_slope_facets),
@@ -1653,7 +1660,11 @@
         .mfrm_diagnostic_columns(raw$person_diag),
         list(ExtremeFlag = ext_flag, MeasureState = measure_state, Subset = raw$person_subset,
              ScoreMethod = rep.int(score_lbl, enc$n_person))))
-    if (length(enc$person_anchor)) person_df$ScoreMethod[is.finite(enc$person_anchor)] <- "fixed_anchor"
+    if (length(enc$person_anchor)) {
+        fixed_p <- is.finite(enc$person_anchor)
+        person_df$ScoreMethod[fixed_p] <- "fixed_anchor"
+        person_df$WLEStatus[fixed_p] <- "fixed_anchor"
+    }
     facet_rows <- vector("list", n_base)
     cov_model <- vector("list", length(enc$facets))
     cov_sandwich <- vector("list", length(enc$facets))
@@ -1824,8 +1835,9 @@
         se_s <- c(pop_se_sw[seq_len(dX)], raw$pop_sigma * pop_se_sw[dX + 1L])
         pop_tbl <- list2DF(list(Term = p_terms, Estimate = p_vals, ModelSE = se_m, SandwichSE = se_s))
     }
-    pop_list <- list(mode = if (isTRUE(enc$fix_pop_sd)) "fixed_sd" else if (enc$pop_mode == 1L) "estimated" else "fixed",
-        sigma = raw$pop_sigma, variance = raw$pop_sigma^2,
+    pop_list <- list(mode = if (isTRUE(enc$all_persons_anchored)) "fixed_anchors" else if (isTRUE(enc$fix_pop_sd)) "fixed_sd" else if (enc$pop_mode == 1L) "estimated" else "fixed",
+        sigma = if (isTRUE(enc$all_persons_anchored)) NA_real_ else raw$pop_sigma,
+        variance = if (isTRUE(enc$all_persons_anchored)) NA_real_ else raw$pop_sigma^2,
         coefficients = stats::setNames(as.numeric(raw$pop_beta), enc$pop_col_names), table = pop_tbl, eap_reliability = {
             keep <- is.finite(raw$person_eap) & is.finite(raw$person_psd)
             v <- stats::var(raw$person_eap[keep])
@@ -2234,6 +2246,9 @@ check_mfrm_connectivity <- function(data,
       !ncol(enc$pop_X_mat)) return(NULL)
 
   population <- enc$pop_X_mat[enc$person0 + 1L, , drop = FALSE]
+  if (length(enc$person_anchor)) {
+    population[is.finite(enc$person_anchor[enc$person0 + 1L]), ] <- 0
+  }
   rows <- !duplicated(cbind(enc$facet_mat0, population))
   levels <- enc$facet_mat0[rows, , drop = FALSE]
   f_idx <- seq_along(enc$facets)
@@ -2256,8 +2271,12 @@ check_mfrm_connectivity <- function(data,
     return(invisible(NULL))
   }
   design <- enc$pop_X_mat
-  if (!is.matrix(design) || ncol(design) == 0L ||
-      (ncol(design) == 1L && length(unique(design[, 1L])) == 1L)) {
+  if (!is.matrix(design) || ncol(design) == 0L) {
+    return(invisible(NULL))
+  }
+  if (length(enc$person_anchor) && any(is.finite(enc$person_anchor))) {
+    design[is.finite(enc$person_anchor), ] <- 0
+  } else if (ncol(design) == 1L && length(unique(design[, 1L])) == 1L) {
     return(invisible(NULL))
   }
   obs_p <- sort(unique(enc$person0 + 1L))
@@ -4428,7 +4447,11 @@ print.mfrm_fit <- function(x, ...) {
     if (!is.null(x$error)) cat("  Error:", x$error, "\n")
     assumption <- NULL
     if (identical(x$method, "MML")) {
-        cat(sprintf("  Population SD = %.4f | EAP Reliability = %.4f\n", x$population$sigma, x$population$eap_reliability))
+        if (isTRUE(x$encoding$all_persons_anchored)) {
+            cat(sprintf("  Population: all %d person abilities fixed by anchor\n", x$n_person))
+        } else {
+            cat(sprintf("  Population SD = %.4f | EAP Reliability = %.4f\n", x$population$sigma, x$population$eap_reliability))
+        }
         qlbl <- .mfrm_quadrature_label(x)
         if (!is.null(qlbl)) cat("  Quadrature:", qlbl, "\n")
         assumption <- .mfrm_fixed_population(x)

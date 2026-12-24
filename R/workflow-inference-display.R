@@ -85,7 +85,7 @@
   wle_fair <- NULL
   if (is_mml_eap && "WLE" %in% names(pt)) {
     wle_fair <- rep(NA_real_, nrow(pt))
-    ok_wle <- !blocked & !unobserved & !insufficient_exp & is.finite(pt$WLE)
+    ok_wle <- !blocked & !unobserved & !insufficient_exp & !anchored & is.finite(pt$WLE)
     for (i in which(ok_wle)) {
       mix <- bounds$mixes[[bounds$group[i]]]
       if (!any(!is.finite(mix))) {

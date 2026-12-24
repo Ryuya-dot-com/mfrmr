@@ -2,7 +2,7 @@
 \alias{make_anchor_table}
 \title{Extract Direct Calibration Anchor Tables from a Fitted Model}
 \description{
-Extracts converged facet element location estimates (and optionally person estimates) from a baseline \code{\link{fit_mfrm}} object in the \code{data.frame(Facet, Level, Anchor)} format used by \code{\link{fit_mfrm}}. Individual ability rows can be used in ordinary RSM/PCM JML calibrations.
+Extracts converged facet element location estimates (and optionally person estimates) from a baseline \code{\link{fit_mfrm}} object in the \code{data.frame(Facet, Level, Anchor)} format used by \code{\link{fit_mfrm}}. Individual ability rows can be used in ordinary RSM/PCM JML or MML calibrations.
 }
 \usage{
 make_anchor_table(

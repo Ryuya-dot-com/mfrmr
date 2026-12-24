@@ -2,6 +2,31 @@
 
 Unreleased.
 
+## New in 0.4.9
+
+- **Individual person/script ability anchors in MML (`Facet = "Person"`).**
+  - Ordinary unpenalized `RSM` and `PCM` `MML` calibrations now accept fixed
+    person or script ability anchors (`anchors = data.frame(Facet = "Person", ...)`).
+    Anchored persons bypass Gauss-Hermite quadrature and contribute their exact
+    conditional likelihood, gradient, Hessian, and person-clustered sandwich
+    score rows at the supplied logit value (with zero contribution to population
+    mean/SD parameters).
+  - Under `centering_scope = "auto"`, the first active non-person facet carries
+    a free origin while the unanchored cohort mean and SD are estimated on the
+    benchmark scale. When all observed persons are anchored, no population
+    distribution is estimated (`population$mode = "fixed_anchors"`,
+    `quadrature_check$status = "exact_fixed_abilities"`).
+  - Fixed persons report `MeasureState = "fixed_anchor"`,
+    `ScoreMethod = "fixed_anchor"`, `WLEStatus = "fixed_anchor"`, `ModelSE = NA`,
+    `RealSE = NA`, `PosteriorSD = NA`, `WLE_SE = NA`, finite `FairM`, Dirac-delta
+    posterior fit indices (`PostInfitMnSq`/`PostOutfitMnSq`), and
+    `reason_code = "fixed_by_design"` in `confint()` / `tidy()`.
+  - `mfrm_anchor_sensitivity()`, `anchor_to_baseline(include_person = TRUE)`,
+    `mfrm_contrasts()`, `simulate()`, `mfrm_analysis()`, and
+    `step_mfrm_measure()` support MML individual ability anchors consistently.
+    Disjoint MML panels linked via benchmarks are recognized as identified
+    (`LinkBasis = "conditional on fixed abilities"`).
+
 ## Do I need to rerun an earlier analysis? (CRAN 0.3.2 -> 0.4.9)
 
 Most scripts run against CRAN `0.3.2`. Start with `?mfrmr_migration` for full

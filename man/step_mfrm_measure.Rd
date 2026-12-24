@@ -85,7 +85,7 @@ is zero. The default estimates the mean and SD with centered facets.}
 
 \item{person_data}{Optional person-level covariate table.}
 
-\item{anchors}{Optional element anchor table for \code{\link{fit_mfrm}}. Individual ability anchors require ordinary RSM/PCM JML.}
+\item{anchors}{Optional element anchor table for \code{\link{fit_mfrm}}. Individual ability anchors require ordinary RSM/PCM JML or MML.}
 
 \item{weight}{Optional observation weight column name forwarded to \code{\link{fit_mfrm}}.}
 
