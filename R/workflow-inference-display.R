@@ -155,6 +155,19 @@
                        as.numeric(stats::residuals(fit, type = "pearson")),
                        tolerance = 1e-10))
   }
+  # Changing the plug-in correction leaves coefficients and residuals unchanged.
+  # Older workflows also retain the two plug-in statistics, keyed by rater.
+  rt <- diagnostics$raters
+  if (matches && NROW(rt)) {
+    fc <- fit$facets[fit$facets$Facet == wf$spec$rater_facet, , drop = FALSE]
+    rows <- match(rt$Level, fc$Level)
+    matches <- !anyNA(rows) && length(rows) == nrow(fc) && !anyDuplicated(rows)
+    for (metric in c("InfitZSTD", "OutfitZSTD")) {
+      stored <- rt[[paste0("Plugin", metric)]] %||% rt[[metric]]
+      if (!is.null(stored))
+        matches <- matches && identical(unname(stored), unname(fc[[metric]][rows]))
+    }
+  }
   if (!matches) {
     wf[c("diagnostics", "method_comparison")] <- list(NULL)
   } else if (!is.null(diagnostics$observations) &&
@@ -212,6 +225,19 @@
     wf$connectivity <- c(.mfrm_connectivity_summary(wf$fit$encoding), wf$connectivity["rater_linkage"])
     wf$connectivity_calibrated <- TRUE
   }
+  # Earlier comparisons stored only the maximum, not the other calibrations.
+  cmp <- wf[["method_comparison"]]
+  if (NROW(cmp) && !"RatersExcluded" %in% names(cmp)) {
+    ok <- if ("InferenceStatus" %in% names(cmp)) cmp$InferenceStatus %in% "ready" else rep(FALSE, nrow(cmp))
+    held <- !ok | !ok[1L]
+    if (any(held)) {
+      if ("RatersCompared" %in% names(cmp)) cmp$RatersCompared[held] <- NA_integer_
+      if ("RaterMaxDiff" %in% names(cmp)) cmp$RaterMaxDiff[held] <- NA_real_
+      if (!"ComparisonNote" %in% names(cmp)) cmp$ComparisonNote <- NA_character_
+      cmp$ComparisonNote[held] <- "Refit both methods to check which rater locations can be compared."
+      wf$method_comparison <- cmp
+    }
+  }
   bootstrap <- wf[["bootstrap"]]
   if (!is.null(bootstrap) && !("BootstrapAvailable" %in% names(bootstrap))) {
     wf["bootstrap"] <- list(NULL)
@@ -219,6 +245,13 @@
       "The saved bootstrap predates model-specification and refit checks.",
       "Refit with the current workflow for bootstrap intervals."
     )
+  } else if (!is.null(bootstrap) && !"Fixed" %in% names(bootstrap)) {
+    fixed <- .mfrm_fixed_facet_rows(wf$fit$encoding, bootstrap)
+    bootstrap$Fixed <- fixed
+    fields <- c("ModelSE", "BootstrapSE", "BootLower95", "BootUpper95", "BootstrapAvailable")
+    for (name in intersect(fields, names(bootstrap)))
+      bootstrap[[name]][fixed] <- NA
+    wf$bootstrap <- bootstrap
   }
   if (!is.null(wf[["drift"]]) && inherits(wf[["drift"]], "mfrm_drift")) {
     wf[["drift"]] <- .drift_refresh_object(wf[["drift"]])
@@ -253,14 +286,17 @@
     wf$diagnostics$report_statistics <- .mfrm_diagnostic_report_statistics(wf)
   }
   wf$diagnostics$readiness <- r
-  if (is.null(wf$diagnostics$fit_method)) wf$diagnostics$fit_method <- "plugin"
+  if (is.null(wf$diagnostics$fit_method)) {
+    recorded <- unique(wf$diagnostics$raters[["FitBasis"]])
+    wf$diagnostics$fit_method <- if (identical(recorded, "posterior")) "posterior" else "plugin"
+  }
   if (is.null(wf$diagnostics$mnsq_range) || is.null(wf$diagnostics$zstd_limit)) {
     wf$diagnostics$mnsq_range <- wf$diagnostics$mnsq_range %||% c(.70, 1.30)
     wf$diagnostics$zstd_limit <- wf$diagnostics$zstd_limit %||% 2
     warning("Saved screening limits are incomplete. Current defaults fill the missing limits. ",
             "For the original analysis, run step_mfrm_diagnose() with the original limits.", call. = FALSE)
   }
-  rt <- wf$diagnostics$raters
+  rt <- .mfrm_report_facet_locations(wf$fit, wf$diagnostics$raters)
   if (is.null(wf$diagnostics$category_counts) || !"SDScore" %in% names(rt)) {
     scores <- .tidymfrm_observed_scores(wf, rt)
     rt <- scores$raters

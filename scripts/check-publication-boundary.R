@@ -4,7 +4,7 @@ tracked <- system2("git", c("-c", "core.quotepath=false", "ls-files",
                            "--cached", "--others", "--exclude-standard"), stdout = TRUE)
 if (!is.null(attr(tracked, "status"))) stop("Cannot inspect tracked source files.")
 tracked <- unique(tracked)
-private <- grepl("(^|/)AGENTS[.]md$|^inst/validation/.*roadmap.*[.]md$", tracked) |
+private <- grepl("(^|/)(AGENTS[.]md$|[.](agents|codex)/|local-builds/|internal-roadmap[^/]*[.]md$)|^inst/validation/.*roadmap.*[.]md$", tracked, ignore.case = TRUE) |
   tracked %in% c(
     "inst/validation/release-gate-spec-0.2.3.md",
     "inst/validation/release-spine-priority-queue-0.2.3.md",
@@ -23,16 +23,20 @@ required <- c(documents, "CITATION.cff", "_pkgdown.yml",
               "vignettes/articles/visual-gallery.Rmd")
 missing <- setdiff(required, tracked[file.exists(tracked)])
 if (length(missing)) stop("Missing public documentation: ", paste(missing, collapse = ", "))
-public <- tracked[tracked %in% required | grepl("^pkgdown/post-reference[.]R$|^(R/.*[.]R|scripts/icnale-caf/.*[.]R|man/.*[.]Rd|vignettes/.*[.](Rmd|html|js)|inst/(doc|examples|extdata|model-export)/.*[.](R|Rmd|md|txt|html|csv|json|yaml|yml))$", tracked)]
+public <- tracked[tracked %in% c(required, "DESCRIPTION", "inst/CITATION") |
+  grepl("^[^/]+[.]md$|^inst/[^/]+[.]md$|^pkgdown/post-reference[.]R$|^(R/.*[.]R|src/.*[.](cpp|h)|scripts/icnale-caf/.*[.]R|man/.*[.]Rd|vignettes/.*[.](Rmd|html|js)|inst/(doc|examples|extdata|model-export)/.*[.](R|Rmd|md|txt|html|csv|json|yaml|yml))$", tracked)]
 public <- public[file.exists(public)]
 research <- tracked[grepl("^inst/validation/.*[.](R|Rmd|md|txt|csv|json|py|yaml|yml)$", tracked)]
 research <- research[file.exists(research)]
 violations <- character()
 for (path in unique(c(public, research))) {
   lines <- readLines(path, warn = FALSE, encoding = "UTF-8")
-  hit <- grepl("/Users/(tohokusla|ryuya)/|/home/runner/", lines)
+  normalized <- chartr("\\", "/", lines)
+  hit <- grepl("(^|[[:space:]'\"=(>])([A-Za-z]:|file:)?/+(Users|home|private/tmp|private/var/folders)/",
+               normalized, ignore.case = TRUE)
   if (path %in% public || endsWith(path, ".md")) hit <- hit | grepl(
-    "internal-roadmap|release-gate-spec|release-spine-priority-queue|measurement-extension-next-decisions", lines)
+    "internal-roadmap|release-gate-spec|release-spine-priority-queue|measurement-extension-next-decisions|AGENTS[.]md\\b|local-builds/|[.]agents/skills/|[.]codex/|mfrm review --",
+    normalized, ignore.case = TRUE)
   if (any(hit)) violations <- c(violations, paste0(path, ":", which(hit)))
 }
 if (length(violations)) stop("Private references in public documentation/code: ",
@@ -40,23 +44,24 @@ if (length(violations)) stop("Private references in public documentation/code: "
 
 # Public prose describes the software, not the maintainers' process: no review
 # records, archive checksums, check rehearsals, submission dates or priority
-# labels. Keep those in the ignored internal roadmap. Released NEWS sections
-# are frozen, so only the current section is read.
-prose <- tracked[tracked %in% documents |
-  grepl("^vignettes/.*[.]Rmd$|^man/.*[.]Rd$|^inst/validation/.*[.](md|Rmd)$", tracked)]
+# labels. Check the entire changelog, including any earlier development entries.
+prose <- tracked[tracked %in% c(documents, "DESCRIPTION", "inst/CITATION", "_pkgdown.yml") |
+  grepl("^[^/]+[.]md$|^vignettes/.*[.]Rmd$|^man/.*[.]Rd$|^inst/.*[.](md|Rmd)$", tracked)]
 prose <- prose[file.exists(prose)]
-process_terms <- paste(c("reviewer", "code review", "(first|second|third) review",
+process_terms <- paste(c("reviewer feedback|code review", "(first|second|third) review",
   "(archive|tarball).{0,30}SHA-?256|SHA-?256.{0,30}(archive|tarball)|\\b[[:xdigit:]]{64}\\b",
   "rehearsal", "submission (date|timetable|target)", "target(ing)? (CRAN )?submission",
-  "release candidate", "candidate (freeze|archive)", "\\bP[0-3] \\x{00B7}"), collapse = "|")
+  "release candidate", "candidate (freeze|archive)", "\\bP[0-3] \\x{00B7}",
+  "\\b(TODO|FIXME|maintainer[- ]only|for internal use only|worktree|test harness)\\b",
+  "\\binternal (checks?|validation runs?|work logs?|roadmap)\\b",
+  "内部(向け|用メモ|ロードマップ)|公開前に削除"), collapse = "|")
 process_hits <- character()
 for (path in prose) {
   lines <- readLines(path, warn = FALSE, encoding = "UTF-8")
-  if (identical(path, "NEWS.md")) {
-    heads <- grep("^# mfrmr ", lines)
-    if (length(heads) > 1L) lines <- lines[seq_len(heads[2L] - 1L)]
-  }
-  hit <- grep(process_terms, lines, ignore.case = TRUE, perl = TRUE)
+  # A phrase can be wrapped across Markdown lines.
+  at <- gregexpr(gsub(" ", "\\s+", process_terms, fixed = TRUE), paste(lines, collapse = "\n"),
+                 ignore.case = TRUE, perl = TRUE)[[1L]]
+  hit <- unique(1L + findInterval(at[at > 0L] - 1L, cumsum(nchar(lines) + 1L)))
   if (length(hit)) process_hits <- c(process_hits, paste0(path, ":", hit))
 }
 if (length(process_hits)) stop("Maintainer process text in public prose; move it to the ",
@@ -79,10 +84,12 @@ version <- field("Version")
 if (is.na(version) || !identical(version, cff_field("version")))
   stop("DESCRIPTION and CITATION.cff versions differ.")
 # Leave publication dates unset while NEWS identifies this version as unreleased.
-news <- readLines("NEWS.md", n = 3L, warn = FALSE)
+news <- readLines("NEWS.md", warn = FALSE, encoding = "UTF-8")
 if (!identical(news[1L], paste("# mfrmr", version)))
   stop("The first NEWS.md heading must match DESCRIPTION.")
 unreleased <- identical(news[3L], "Unreleased.")
+if (sum(grepl("^\\s*Unreleased[.]?\\s*$", news, ignore.case = TRUE)) != as.integer(unreleased))
+  stop("NEWS.md must group all unreleased changes under the current version.")
 if (!identical(field("Date"), cff_field("date-released")) ||
     is.na(field("Date")) != unreleased)
   stop("Release dates must be absent for an unreleased version and match for a release.")
@@ -97,6 +104,13 @@ check_heading <- function(file, prefix) {
 check_heading("README.md", "Highlights in")
 check_heading("ROADMAP.md", "Available in")
 site <- readLines("_pkgdown.yml", warn = FALSE)
+if (any(grepl("^  one_page: false", site))) {
+  series <- paste(strsplit(version, ".", fixed = TRUE)[[1]][1:2], collapse = ".")
+  target <- paste0("news/news-", series, ".html#mfrmr-", gsub(".", "", version, fixed = TRUE))
+  links <- sub("^\\s*href:\\s*['\"]?", "", grep("^\\s*href:", site, value = TRUE))
+  if (!target %in% sub("['\"]?\\s*$", "", links))
+    stop("The News menu in _pkgdown.yml must link to the current version at ", target)
+}
 mode <- if (unreleased) "unreleased" else "release"
 start <- grep("^development:", site)
 if (length(start) != 1L) stop("Expected one development section in _pkgdown.yml.")

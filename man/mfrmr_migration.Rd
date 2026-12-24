@@ -85,6 +85,14 @@ methods can refresh checks and is not an independent refit.
 }
 \section{Settings to specify for replication}{
 \describe{
+  \item{Assignment checks}{
+  In calls to \code{\link{check_mfrm_connectivity}} from 0.3.2, name
+  arguments after \code{category_support}. The next position now takes
+  \code{category_policy}, where 0.3.2 took \code{facet_formulas}.
+  The new \code{pair_plan} argument comes last and is optional.
+  For a fixed-pair schedule, supply the original plan alongside the
+  ratings and score limits. A roster built from observed ratings alone
+  can leave out people who were never scored.}
   \item{Population and identification}{
   For the earlier fixed standard-normal RSM or PCM convention used in
   0.3.2, specify \code{population_formula = NULL, population_sd = 1}.
@@ -126,6 +134,22 @@ methods can refresh checks and is not an independent refit.
 }
 }
 \section{Rechecking diagnostic reports}{
+Check \code{tidy(wf, "raters")$fit_basis}. With MML, the primary Infit
+and Outfit columns now default to posterior integration. To recover the
+earlier point-based columns without changing the screen, use
+\code{plugin_infit_mnsq}, \code{plugin_infit_zstd} and the corresponding
+\code{plugin_outfit_} columns. To use point estimates for screening too,
+set \code{fit_method = "plugin"} in \code{step_mfrm_diagnose()}.
+For a saved fit, \code{diagnose_mfrm(fit)} rebuilds the diagnostic table.
+The calibration tables \code{fit$facets} and \code{fit$person} retain
+plug-in values in unprefixed columns. Real SE still uses plug-in Infit.
+
+The plug-in correction remains off by default. To add the Wilson-Hilferty
+\eqn{q/3} term, refit with \code{whexact = TRUE} in \code{mfrm_analysis()}
+or \code{step_mfrm_measure()}, or \code{control = list(whexact = TRUE)}
+in \code{fit_mfrm()}. Posterior ZSTD already includes the term.
+
+
 Re-run \code{\link{step_mfrm_diagnose}} with the original fit basis,
 limits, group settings and cut scores before using stored rater flags.
 The location screen uses the unweighted mean of finite rater locations,
@@ -174,6 +198,11 @@ The batch interface takes numerical settings directly and does not accept
 \section{Which results need recalculation?}{
 \describe{
   \item{Tables and reports}{
+  Recheck comparisons across separate rater panels. If an older summary
+  cannot establish which locations share a scale, rerun the original
+  \code{compare_methods} call and inspect \code{RatersExcluded}.
+  Regenerate reports that showed zero-width bootstrap intervals for fixed
+  anchors. A fixed value carries no estimate of its external uncertainty.
   If the calibration was correct, repeat ambiguous contrasts with an
   explicit target. Rebuild weighted workflows from the intended fit and
   original planned cells and panels. For a legacy workflow missing these
@@ -181,6 +210,9 @@ The batch interface takes numerical settings directly and does not accept
   and panel resistance cannot be verified. Check the number and order of
   rows in older multi-model testlet AIC and BIC results.}
   \item{Predictions and generated data}{
+  Check missing IDs in the supplied person column. Earlier predictions
+  could substitute zero or a population mean. Correct the ID or specify
+  the intended ability with \code{theta} and predict again.
   Recreate new-person predictions using complete person tables. Older
   predictions could use an intercept or pick up a same-named variable from
   the formula environment. To reproduce an intended reference group, pass

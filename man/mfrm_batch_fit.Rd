@@ -73,7 +73,9 @@ mfrm_batch_fit(
   \item{xtreme}{JML adjustment in weighted total-score units. The default
   \code{0} leaves unanchored extreme totals without finite measures or Fair
   averages. See \code{\link{fit_mfrm}} for the effect on calibration.}
-  \item{whexact}{Logical flag for exact Wilson-Hilferty \code{ZSTD} (default \code{FALSE}).}
+  \item{whexact}{Include the Wilson-Hilferty \eqn{q/3} term in plug-in ZSTD
+(\code{FALSE} by default). Posterior-integrated ZSTD always includes this
+term. This option leaves mean squares, estimates and standard errors unchanged.}
   \item{bias_facets}{Optional target and context facet names for local bias. Each returned fit identifies both elements, the target direction and the individual t interval.}
   \item{maxit}{Maximum optimization iterations (default \code{400L}).}
   \item{reltol}{Relative convergence tolerance (default \code{1e-9}).}

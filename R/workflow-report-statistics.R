@@ -3,6 +3,7 @@
   if (is.null(fit)) return(list(notes = character()))
   enc <- fit$encoding
   control <- fit$control
+  basis <- wf$diagnostics$fit_method %||% .mfrm_resolve_fit_method(fit$facets, fit$method)
   bias <- switch(fit$method, JML_jeffreys = "Jeffreys/Firth penalized joint likelihood",
                  JML = "No explicit calibration bias correction", "Not a joint calibration")
   method_note <- switch(fit$method,
@@ -14,6 +15,8 @@
     CML = "Conditional likelihood conditions on person totals to remove ability from facet calibration.")
   fitting <- data.frame(
     Model = summary(fit)$model_label, Estimator = fit$method, PersonScoring = fit$score_method,
+    FitBasis = basis, Whexact = .mfrm_zstd_correction(fit, basis),
+    PluginWhexact = control$whexact %||% NA,
     Xtreme = if (fit$method == "JML") control$xtreme %||% NA_real_ else NA_real_,
     CalibrationBiasReduction = bias,
     FacetL2Penalty = control$facet_l2_pen %||% NA_real_,

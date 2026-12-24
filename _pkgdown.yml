@@ -84,6 +84,13 @@ navbar:
     gallery:
       text: "Gallery"
       href: articles/visual-gallery.html
+    news:
+      text: "News"
+      menu:
+        - text: "Changes in 0.4.7"
+          href: "news/news-0.4.html#mfrmr-047"
+        - text: "All versions"
+          href: news/index.html
 
 articles:
   - title: "Fit your first model"

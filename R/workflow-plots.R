@@ -59,8 +59,6 @@
     "plugin"
   }
   use_post <- identical(fm, "posterior")
-  x_col <- if (use_post) "PostInfitMnSq" else "InfitMnSq"
-  z_col <- if (use_post) "PostInfitZSTD" else "InfitZSTD"
   raters_cls <- .mfrm_classify_raters(
     raters_df,
     fit_method_resolved = fm,
@@ -74,14 +72,14 @@
   }
   raters_cls$ScreenFlagged <- .tidymfrm_rater_flags(raters_cls)
   screen_note <- .tidymfrm_rater_note(raters_cls)
-  df <- raters_cls[is.finite(raters_cls$Estimate) & is.finite(raters_cls[[x_col]]), , drop = FALSE]
+  df <- raters_cls[is.finite(raters_cls$Estimate) & is.finite(raters_cls$InfitMnSq), , drop = FALSE]
   if (!nrow(df)) {
     p <- .mfrm_empty_mnsq_plot(df, raters_cls$Level, "Infit")
     attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes"), screen_note, unique(raters_cls$InferenceReason))
     return(p)
   }
-  df$PlotInfit <- df[[x_col]]
-  df$FitZSTD <- df[[z_col]] %||% rep(NA_real_, nrow(df))
+  df$PlotInfit <- df$InfitMnSq
+  df$FitZSTD <- df$InfitZSTD
   df$RealLow <- df$Estimate - 1.96 * df$RealSE
   df$RealHigh <- df$Estimate + 1.96 * df$RealSE
 
@@ -132,8 +130,8 @@
     "Status is redundantly encoded via colour, point shape, and error-bar linetype. RealSE intervals use plug-in Infit MnSq.",
     if (any(!is.finite(raters_cls$Estimate)))
       paste("Raters omitted because the measure is unavailable:", paste(raters_cls$Level[!is.finite(raters_cls$Estimate)], collapse = ", ")),
-    if (any(!is.finite(raters_cls[[x_col]])))
-      paste("Raters omitted because Infit MnSq is unavailable:", paste(raters_cls$Level[!is.finite(raters_cls[[x_col]])], collapse = ", ")),
+    if (any(!is.finite(raters_cls$InfitMnSq)))
+      paste("Raters omitted because Infit MnSq is unavailable:", paste(raters_cls$Level[!is.finite(raters_cls$InfitMnSq)], collapse = ", ")),
     if (any(!is.finite(df$FitZSTD))) "Raters with unavailable ZSTD (NA) outside MnSq bounds are marked 'Outside MnSq (ZSTD Unavailable)' rather than satisfying joint MnSq + ZSTD screening.",
     if (eb_shrunk) "Intervals unavailable: empirical_bayes_facet_shrinkage.",
     unique(df$InferenceReason[nzchar(df$InferenceReason)])
@@ -464,7 +462,9 @@ plot.tidymfrm <- function(x,
     slopes = ,
     qc = {
       if (is.null(x$fit)) stop("Run `step_mfrm_measure()` before plotting.", call. = FALSE)
-      graphics::plot(x$fit, type = type, palette = palette, base_size = base_size, ...)
+      if (identical(type, "qc") && is.null(dots$fit_method))
+        dots$fit_method <- x$diagnostics$fit_method
+      do.call(graphics::plot, c(list(x = x$fit, type = type, palette = palette, base_size = base_size), dots))
     },
     drift = {
       dr <- x[["drift"]]
@@ -490,6 +490,7 @@ plot.tidymfrm <- function(x,
     },
     persons = {
       if (is.null(x$fit)) stop("Run `step_mfrm_measure()` before `type = 'persons'`.", call. = FALSE)
+      if (is.null(dots$fit_method)) dots$fit_method <- x$diagnostics$fit_method
       do.call(graphics::plot, c(list(x = x$fit, type = "persons", palette = palette,
                                      base_size = base_size), dots))
     }

@@ -413,7 +413,7 @@
     projected <- rbind(projected, colMeans(coefficients) * sqrt(nrow(design)))
   singular <- svd(projected, nu = 0L, nv = if (return_basis) min(dim(projected)) else 0L)
   result$rank <- sum(singular$d > 1e-10 * max(1, sqrt(sum(design^2))))
-  if (conditioned && !return_basis && result$rank < result$columns && enc$model == "PCM" &&
+  if (conditioned && !return_basis && result$rank < result$columns &&
       (is.null(fit$error) || !nzchar(fit$error)))
     result$conditional_flat <- .mfrm_cml_flat(fit)
   if (return_basis) result$basis <- singular$v[, seq_len(result$rank), drop = FALSE]

@@ -112,12 +112,11 @@
   parts <- list()
   omitted <- character()
   for (statistic in statistics) for (basis in methods) {
-    prefix <- if (basis == "posterior") "Post" else ""
-    measure <- paste0(prefix, statistic)
-    values <- facets_df[[paste0(measure, "MnSq")]] %||% rep(NA_real_, nrow(facets_df))
-    z <- facets_df[[paste0(measure, "ZSTD")]] %||% rep(NA_real_, nrow(facets_df))
+    selected <- .mfrm_fit_display(facets_df, basis)
+    values <- selected[[paste0(statistic, "MnSq")]]
+    z <- selected[[paste0(statistic, "ZSTD")]]
     keep <- is.finite(facets_df$Estimate) & is.finite(values)
-    part <- as.data.frame(facets_df[keep, , drop = FALSE])
+    part <- as.data.frame(selected[keep, , drop = FALSE])
     part$FitMnSq <- values[keep]
     part$FitZSTD <- z[keep]
     part$Statistic <- rep(statistic, sum(keep))
@@ -312,9 +311,9 @@
   bounds <- unique(rbind(primary, do.call(rbind, .mfrm_normalize_ref_bands(bands))))
   rows <- list()
   for (method in basis) {
-    prefix <- if (method == "posterior") "Post" else ""
+    selected <- .mfrm_on_fit_basis(df, method)
     metrics <- switch(statistic, infit = "Infit", outfit = "Outfit", either = c("Infit", "Outfit"))
-    values <- lapply(metrics, function(metric) df[[paste0(prefix, metric, "MnSq")]] %||% rep(NA_real_, nrow(df)))
+    values <- lapply(metrics, function(metric) selected[[paste0(metric, "MnSq")]])
     all_finite <- Reduce(`&`, lapply(values, is.finite))
     complete <- readiness$ready & all_finite
     for (j in seq_len(nrow(bounds))) {
@@ -405,10 +404,9 @@
   rule_lvls <- c("Above Upper (MnSq + |ZSTD|)", "Below Lower (MnSq + |ZSTD|)", "Total Outside (MnSq only)")
   rows <- list()
   for (b_lbl in bases) {
-    use_p <- identical(b_lbl, "Posterior-integrated")
-    m_vec <- facets_df[[paste0(if (use_p) "Post" else "", stat_nm, "MnSq")]]
-    z_col <- paste0(if (use_p) "Post" else "", stat_nm, "ZSTD")
-    z_vec <- if (z_col %in% names(facets_df)) facets_df[[z_col]] else rep(NA_real_, length(m_vec))
+    selected <- .mfrm_on_fit_basis(facets_df, if (b_lbl == "Posterior-integrated") "posterior" else "plugin")
+    m_vec <- selected[[paste0(stat_nm, "MnSq")]]
+    z_vec <- selected[[paste0(stat_nm, "ZSTD")]]
     ok <- readiness$ready & is.finite(m_vec)
     m_v <- m_vec[ok]
     z_v <- z_vec[ok]
@@ -792,9 +790,10 @@
   p
 }
 
-.mfrm_gg_qc <- function(fit_obj, palette = "okabe_ito", base_size = 11) {
-  fc <- fit_obj$facets[is.finite(fit_obj$facets$InfitMnSq), , drop = FALSE]
-  pt <- .mfrm_checked_persons(fit_obj)
+.mfrm_gg_qc <- function(fit_obj, basis, palette = "okabe_ito", base_size = 11) {
+  fc <- .mfrm_on_fit_basis(fit_obj$facets, basis)
+  fc <- fc[is.finite(fc$InfitMnSq), , drop = FALSE]
+  pt <- .mfrm_on_fit_basis(.mfrm_checked_persons(fit_obj), basis)
   pt <- pt[is.finite(pt$Estimate) & is.finite(pt$OutfitMnSq), , drop = FALSE]
   st <- fit_obj$steps[is.finite(fit_obj$steps$Estimate), , drop = FALSE]
   zr <- stats::residuals(fit_obj, type = "pearson")
@@ -855,7 +854,7 @@
     .mfrm_gg_theme(base_size = base_size)
   )
   attr(p, "mfrm_notes") <- c(
-    "Four-panel quality-control summary; screening status is encoded by colour and point shape.",
+    sprintf("Fit basis (%s) applies to facet Infit and person Outfit. Colour and shape show screening status.", basis),
     sprintf("Finite Infit: %d of %d facet levels. Finite ability and Outfit: %d of %d persons.",
             nrow(fc), nrow(fit_obj$facets), nrow(pt), nrow(fit_obj$person))
   )
@@ -966,7 +965,7 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
             dots$fair_average, dots$reference_plan, dots$person_fill %||% "constant", dots$compact %||% FALSE)))
     }
     if (type %in% c("pathway", "raters")) {
-        fc <- .mfrm_report_facet_locations(x$facets, .mfrm_fixed_facet_rows(x$encoding, x$facets))
+        fc <- .mfrm_report_facet_locations(x)
         if ("MLEEstimate" %in% names(fc)) {
             fc$ModelSE <- fc$RealSE <- NA_real_
             if (interval_ready)
@@ -1044,10 +1043,11 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         else matrix(NA_real_, NROW(x$slopes), 2L)
         return(with_plot_notes(.mfrm_gg_slopes(x$slopes, palette = palette, base_size = base_size, intervals = ci)))
     }
+    fm <- .mfrm_resolve_fit_method(x$facets, x$method, dots$fit_method %||% "auto")
     if (identical(type, "qc")) {
-        return(with_plot_notes(.mfrm_gg_qc(x, palette = palette, base_size = base_size)))
+        return(with_plot_notes(.mfrm_gg_qc(x, fm, palette = palette, base_size = base_size)))
     }
-    pt <- .mfrm_checked_persons(x)
+    pt <- .mfrm_fit_display(.mfrm_checked_persons(x), fm)
     keep <- is.finite(pt$Estimate) & is.finite(pt$FairM)
     pt <- pt[keep, , drop = FALSE]
     if (!nrow(pt))
@@ -1087,7 +1087,7 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         )
     }
     attr(p, "mfrm_notes") <- c(
-        "Person fit status is encoded via colour, point shape, and interval linetype.",
+        sprintf("Person Infit (%s) determines colour, point shape and interval linetype. Real SE uses plug-in Infit.", fm),
         if (any(!missing_se)) "Horizontal intervals use a normal approximation with Real SE on the ability scale. They do not quantify uncertainty in the Fair average.",
         if (any(missing_infit)) sprintf("Infit unavailable for %d of %d plotted persons.", sum(missing_infit), nrow(pt)),
         if (any(missing_se)) sprintf("Real-SE intervals unavailable for %d of %d plotted persons.", sum(missing_se), nrow(pt))

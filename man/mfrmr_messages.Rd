@@ -186,6 +186,15 @@ to rows of \code{newdata} in their original order.
 }
 \section{When a fit is returned}{
 \describe{
+  \item{Missing or new person IDs in predictions}{
+  Check \code{which(is.na(newdata$Person))} using your person column name.
+  Correct the roster and predict again. A missing ID gives a warning
+  (\code{mfrm_missing_person_id}) and missing predictions for that row.
+  For a response curve, supply the intended \code{theta} values.
+  For a mix of fitted and new IDs, \code{mfrm_new_person_reference}
+  lists rows predicted using the model mean or zero. Check the spelling
+  of those IDs before interpreting the predictions. They do not measure
+  a new person's ability.}
   \item{No population covariates usable for new persons}{
   Check IDs, required columns, factor levels, blanks and nonfinite values
   in \code{person_data}. The warning \code{mfrm_missing_covariates} gives
@@ -206,6 +215,22 @@ to rows of \code{newdata} in their original order.
   Use \code{\link{mfrm_contrasts}} for the actual comparison. When
   assignments differ by group, compare defensible population assumptions on
   the same ratings before attributing a difference to severity.}
+  \item{A partner or a scheduled rating is missing}{
+  With \code{pair_plan}, inspect \code{as.data.frame(x, component = "records")}.
+  Match \code{RatingID} and the row numbers to the original forms.
+  A planned gap was excluded by design. For a missing record or blank
+  score, check attendance and the scoring sheet before correcting the
+  data. Check both partners actually completed the conversation together.
+  Use \code{summary(x)} to see which comparisons are still supported.}
+  \item{Separation in switched pairs}{
+  With \code{pair_plan}, first use \code{as.data.frame(x, component = "pairs")}
+  to find observed pairs with \code{Switched = TRUE}. Match their group
+  IDs to the conversation rows in \code{as.data.frame(x, component = "records")}.
+  Check both scores on the original forms, who rated each partner and the
+  permitted score limits. Correct confirmed errors and rerun the check.
+  If the records are correct, withhold the severity comparison. Consider
+  independent cross-ratings. Keep the original scores and record why pairs
+  were selected. A connected assignment alone cannot resolve separation.}
   \item{Some effects cannot be separated}{
   For \code{conditional_location_rank_deficient} or
   \code{structural_nonidentification}, check interaction counts and shared

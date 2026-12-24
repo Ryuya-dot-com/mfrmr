@@ -1,5 +1,61 @@
-.mfrm_report_facet_locations <- function(tb, fixed) {
-  tb$Fixed <- fixed
+# A coordinate can move while all fitted response probabilities stay fixed.
+# Keep raw coefficients for likelihood calculations and estimable contrasts.
+.mfrm_facet_shifts <- function(fit, flat, i) {
+  lay <- fit$xi_layout
+  cols <- lay$facet_start[i] + seq_len(lay$facet_len[i])
+  m <- .mfrm_facet_basis(fit$encoding, i) %*% flat[cols, , drop = FALSE]
+  rownames(m) <- fit$encoding$facet_levels[[i]]
+  m
+}
+
+.mfrm_checked_facets <- function(fit, tb = fit$facets, comparison = FALSE) {
+  if (!NROW(tb) || (!is.null(fit$error) && nzchar(fit$error))) return(tb)
+  flat <- NULL
+  if (identical(fit$method, "JML")) {
+    audit <- .mfrm_current_boundary(fit)
+    flat <- audit$flat
+    if (length(flat) && length(audit$units)) flat <- flat / audit$units
+  } else if (identical(fit$method, "CML")) {
+    loc <- .mfrm_current_location_rank(fit)
+    if (loc$rank < loc$columns) flat <- loc$conditional_flat %||% .mfrm_cml_flat(fit)
+  } else if (identical(fit$method, "MML")) {
+    loc <- .mfrm_current_location_rank(fit)
+    flat <- loc$population_flat
+  }
+  within <- comparison && identical(fit$method, "MML") && loc$within_rank < loc$columns
+  if (!length(flat) && !within) return(tb)
+  enc <- fit$encoding
+  hold <- logical(nrow(tb))
+  fair_hold <- logical(nrow(tb))
+  for (i in seq_along(enc$base_facets)) {
+    rows <- which(tb$Facet == enc$base_facets[i])
+    if (length(flat)) {
+      shifts <- .mfrm_facet_shifts(fit, flat, i)
+      moves <- rowSums(abs(shifts) > 1e-8) > 0L
+      # Fair averages for another facet depend on the reference levels here.
+      if (any(moves)) fair_hold[tb$Facet != enc$base_facets[i]] <- TRUE
+    }
+    if (!length(rows)) next
+    ix <- match(tb$Level[rows], enc$facet_levels[[i]])
+    if (length(flat)) hold[rows] <- moves[ix]
+    if (within) {
+      lay <- fit$xi_layout
+      cols <- lay$facet_start[i] + seq_len(lay$facet_len[i])
+      basis <- .mfrm_facet_basis(enc, i)[ix, , drop = FALSE]
+      hold[rows] <- hold[rows] | !.mfrm_within_person_contrasts(fit, basis, cols)
+    }
+  }
+  fields <- c("Estimate", "MLEEstimate", "ModelSE", "RealSE", "SandwichSE", "FairM", "FairZ")
+  if (any(hold)) for (nm in intersect(fields, names(tb))) tb[[nm]][hold] <- NA_real_
+  if (any(fair_hold)) for (nm in intersect(c("FairM", "FairZ"), names(tb))) tb[[nm]][fair_hold] <- NA_real_
+  tb
+}
+
+.mfrm_report_facet_locations <- function(fit, tb = fit$facets, show_fixed = TRUE) {
+  tb <- .mfrm_checked_facets(fit, tb)
+  if (!NROW(tb)) return(tb)
+  fixed <- .mfrm_fixed_facet_rows(fit$encoding, tb)
+  if (show_fixed) tb$Fixed <- fixed
   for (nm in intersect(c("ModelSE", "RealSE", "SandwichSE"), names(tb)))
     tb[[nm]][fixed] <- NA_real_
   tb
@@ -51,7 +107,7 @@
       ))
     }
   } else {
-    tb <- fit[[part]]
+    tb <- if (part == "facets") .mfrm_checked_facets(fit) else fit[[part]]
   }
   n <- NROW(tb)
   if (n == 0L) {

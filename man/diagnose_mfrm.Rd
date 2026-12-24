@@ -53,10 +53,14 @@ diagnose_mfrm(
   A supplied seed preserves the caller's random-number state. With
   \code{NULL}, simulations advance the current random-number stream.}
   \item{mnsq_range}{Inclusive \code{MnSq} screening interval for \code{summary()$flagged_elements} (default \code{c(0.70, 1.30)}, matching \code{\link{step_mfrm_diagnose}} and \code{\link{plot.mfrm_fit}}; use \code{c(0.50, 1.50)} to examine sensitivity to a wider interval).}
-  \item{fit_method}{Fit-statistic basis for element flagging: \code{"auto"} (posterior-integrated \code{PostInfitMnSq}/\code{PostOutfitMnSq} for \code{MML}, plug-in \code{InfitMnSq}/\code{OutfitMnSq} otherwise), \code{"posterior"}, or \code{"plugin"}. Both sets of columns are retained in \code{measures}. Under \code{MML}, report \code{PostInfitMnSq} to account for ability uncertainty, or \code{InfitMnSq} when comparing directly against point-estimate JML/FACETS conventions.}
+  \item{fit_method}{Choose how to account for person ability in Infit and
+  Outfit. The default \code{"auto"} uses \code{"posterior"} for MML, averaging
+  over the ability distribution given the ratings. The \code{"plugin"}
+  method uses one ability estimate per person and is the default for JML
+  and CML. The choice applies to both MnSq and ZSTD.}
 }
 \value{
-An S3 diagnostic bundle of class \code{"mfrm_diagnostics"} containing \code{reliability} (per-facet \code{ModelReliability}, \code{RealReliability}, \code{ModelSeparation}, \code{RealSeparation}, \code{Strata}, and \code{HomogeneityChiSq}), \code{measures} (element-level \code{Estimate}, \code{ModelSE}, \code{RealSE}, \code{FairM}, plug-in \code{InfitMnSq}/\code{InfitZSTD}/\code{OutfitMnSq}/\code{OutfitZSTD}, and MML posterior-integrated \code{PostInfitMnSq}/\code{PostInfitZSTD}/\code{PostOutfitMnSq}/\code{PostOutfitZSTD}), and \code{unexpected} (flagged rating rows sorted by \code{|StdResidual|}).
+An S3 diagnostic bundle of class \code{"mfrm_diagnostics"} containing \code{reliability} (per-facet \code{ModelReliability}, \code{RealReliability}, \code{ModelSeparation}, \code{RealSeparation}, \code{Strata}, and \code{HomogeneityChiSq}), \code{measures} (element-level \code{Estimate}, \code{ModelSE}, \code{RealSE}, \code{FairM}, \code{FitBasis}, \code{InfitMnSq}, \code{InfitZSTD}, \code{OutfitMnSq} and \code{OutfitZSTD} on that basis), and \code{unexpected} (flagged rating rows sorted by \code{|StdResidual|}).
 }
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{compute_person_fit_indices}}, \code{\link{fair_average_table}}, \code{\link{plot.mfrm_fit}}, \code{\link{export_facets_tables}}
@@ -87,6 +91,11 @@ positive weight. \code{Infit} and \code{Outfit} are unrounded on the selected
 value outside either limit establishes \code{Flagged = TRUE}. If neither
 statistic establishes a flag and either is missing, the result is \code{NA}.
 An unready calibration withholds both classifications and records the reason.
+For example, \code{measures$InfitZSTD} is the selected value.
+For posterior diagnostics \code{PostInfitZSTD} gives that same value and
+\code{PluginInfitZSTD} gives the point-based alternative. A missing value
+does not trigger a switch of methods. Real SE always uses plug-in Infit.
+
 For older diagnostic objects without a recorded basis, the summary and range
 plot use plug-in values. Specify \code{fit_method} to override this choice.
 
@@ -149,6 +158,10 @@ decisions with the same reference decision at its supplied precision.
 \code{ReferenceAtLimit} marks exact endpoints. \code{Available} counts
 evaluable statistics and \code{Compared} counts matched decisions.
 A zero denominator gives a missing count of flags or disagreements.
+If a reference contains \code{FitBasis}, it must match the selected method.
+For unlabelled tables, check this before comparison. In \code{fit_settings},
+\code{Whexact} indicates whether the selected ZSTD includes the Wilson-Hilferty
+\eqn{q/3} term. \code{PluginWhexact} records the plug-in setting separately.
 For a FACETS comparison, check rating rows, aggregation, category support,
 estimation, person scoring, stopping rules and the Wilson-Hilferty correction
 (\code{whexact}). Select \code{fit_method = "plugin"} for point-based

@@ -13,6 +13,9 @@
 #' @param conf.level Confidence level for Wald intervals (default `0.95`).
 #' @param use_real_se With the default TRUE, facet and person intervals use RealSE.
 #'   Steps and slopes default to ModelSE.
+#' @param fit_method For facets or persons from a fit, use posterior integration
+#'   for MML and plug-in statistics otherwise, or select a basis explicitly.
+#'   Workflows use the choice in [step_mfrm_diagnose()].
 #' @param se_type Optional explicit calibration interval basis: `"model"`,
 #'   `"real"` (facets and persons) or `"sandwich"` (MML structural parameters).
 #'   This takes precedence over `use_real_se`. With an explicit selector,
@@ -98,6 +101,24 @@ generics::glance
 #' @export
 generics::augment
 
+.mfrm_tidy_fit_indices <- function(df, basis) {
+  selected <- .mfrm_on_fit_basis(df, basis)
+  missing <- rep(NA_real_, nrow(df))
+  tibble::tibble(
+    fit_basis = selected$FitBasis,
+    infit_mnsq = selected$InfitMnSq, infit_zstd = selected$InfitZSTD,
+    outfit_mnsq = selected$OutfitMnSq, outfit_zstd = selected$OutfitZSTD,
+    plugin_infit_mnsq = selected[["PluginInfitMnSq"]] %||% selected$InfitMnSq,
+    plugin_infit_zstd = selected[["PluginInfitZSTD"]] %||% selected$InfitZSTD,
+    plugin_outfit_mnsq = selected[["PluginOutfitMnSq"]] %||% selected$OutfitMnSq,
+    plugin_outfit_zstd = selected[["PluginOutfitZSTD"]] %||% selected$OutfitZSTD,
+    post_infit_mnsq = df[["PostInfitMnSq"]] %||% missing,
+    post_infit_zstd = df[["PostInfitZSTD"]] %||% missing,
+    post_outfit_mnsq = df[["PostOutfitMnSq"]] %||% missing,
+    post_outfit_zstd = df[["PostOutfitZSTD"]] %||% missing
+  )
+}
+
 #' @rdname tidy
 #' @export
 tidy.tidymfrm <- function(x,
@@ -118,30 +139,17 @@ tidy.tidymfrm <- function(x,
     facets <- tidy.mfrm_fit(x$fit, "facets", conf.level, use_real_se, se_type = se_type)
     facets <- facets[facets$facet == x$spec$rater_facet, ]
     interval <- facets[match(rt$Level, facets$term), ]
-    post_in_r <- if ("PostInfitMnSq" %in% names(rt)) rt$PostInfitMnSq else rep(NA_real_, nrow(rt))
-    post_inz_r <- if ("PostInfitZSTD" %in% names(rt)) rt$PostInfitZSTD else rep(NA_real_, nrow(rt))
-    post_out_r <- if ("PostOutfitMnSq" %in% names(rt)) rt$PostOutfitMnSq else rep(NA_real_, nrow(rt))
-    post_outz_r <- if ("PostOutfitZSTD" %in% names(rt)) rt$PostOutfitZSTD else rep(NA_real_, nrow(rt))
-    fbasis_r <- if ("FitBasis" %in% names(rt)) rt$FitBasis else rep(x$diagnostics$fit_method %||% "plugin", nrow(rt))
     return(tibble::tibble(
       facet = rt$Facet,
       term = rt$Level,
-      estimate = rt$Estimate,
+      estimate = interval$estimate,
       std.error = interval$std.error,
       real.se = interval$real.se,
       sandwich.se = interval$sandwich.se, interval.se = interval$interval.se, interval_basis = interval$interval_basis,
       conf.low = interval$conf.low, conf.high = interval$conf.high,
       inference_status = interval$inference_status, inference_reason = interval$inference_reason,
-      fair_m = rt$FairM,
-      infit_mnsq = rt$InfitMnSq,
-      infit_zstd = rt$InfitZSTD,
-      outfit_mnsq = rt$OutfitMnSq,
-      outfit_zstd = rt$OutfitZSTD,
-      post_infit_mnsq = post_in_r,
-      post_infit_zstd = post_inz_r,
-      post_outfit_mnsq = post_out_r,
-      post_outfit_zstd = post_outz_r,
-      fit_basis = fbasis_r,
+      fair_m = interval$fair_m,
+      .mfrm_tidy_fit_indices(rt, x$diagnostics$fit_method),
       observed_sd = rt$SDScore,
       observed_min = rt$ObservedMin,
       observed_max = rt$ObservedMax,
@@ -154,7 +162,9 @@ tidy.tidymfrm <- function(x,
     ))
   }
   if (component %in% c("facets", "persons", "steps", "slopes", "population", "explanatory", "interactions")) {
-    return(tidy.mfrm_fit(x$fit, component = component, conf.level = conf.level, use_real_se = use_real_se, se_type = se_type))
+    return(tidy.mfrm_fit(x$fit, component = component, conf.level = conf.level, use_real_se = use_real_se,
+                         se_type = se_type, fit_method = if (component %in% c("facets", "persons"))
+                           x$diagnostics$fit_method %||% "auto" else "auto"))
   }
   if (!is.null(se_type)) stop("se_type selects calibration intervals for raters, facets, persons, steps, slopes, population, explanatory or interactions.", call. = FALSE)
   if (component == "g_study") {
@@ -178,11 +188,17 @@ tidy.tidymfrm <- function(x,
 #' @export
 tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes", "population", "explanatory", "interactions"),
     conf.level = 0.95, use_real_se = TRUE,
-    ..., se_type = NULL) {
+    ..., se_type = NULL, fit_method = c("auto", "posterior", "plugin")) {
     if (...length()) .mfrm_unused_arguments("tidy()", ...names(),
         "Use `component` for the table, `se_type` for the interval basis and `conf.level` for coverage.")
     .mfrm_validate_fit(x)
     component <- match.arg(component)
+    fit_method <- match.arg(fit_method)
+    if (component %in% c("facets", "persons")) {
+        fm <- .mfrm_resolve_fit_method(x$facets, x$method, fit_method)
+    } else if (fit_method != "auto") {
+        stop("Use `fit_method` with `component = 'facets'` or `'persons'`.", call. = FALSE)
+    }
     explicit <- !is.null(se_type)
     basis <- if (explicit) match.arg(se_type, c("model", "real", "sandwich")) else
         if (use_real_se && component %in% c("facets", "persons")) "real" else "model"
@@ -234,27 +250,16 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
             inference_status = status, inference_reason = reason, formula = sl$Formula))
     }
     if (component == "facets") {
-        fc <- .mfrm_report_facet_locations(x$facets, fixed)
-        p_in <- if ("PostInfitMnSq" %in% names(fc)) fc$PostInfitMnSq else rep(NA_real_, nrow(fc))
-        p_iz <- if ("PostInfitZSTD" %in% names(fc)) fc$PostInfitZSTD else rep(NA_real_, nrow(fc))
-        p_ou <- if ("PostOutfitMnSq" %in% names(fc)) fc$PostOutfitMnSq else rep(NA_real_, nrow(fc))
-        p_oz <- if ("PostOutfitZSTD" %in% names(fc)) fc$PostOutfitZSTD else rep(NA_real_, nrow(fc))
+        fc <- .mfrm_report_facet_locations(x)
         return(tibble::tibble(facet = fc$Facet, term = fc$Level, estimate = fc$Estimate, std.error = if (explicit) interval$SE else fc$ModelSE,
             real.se = fc$RealSE, sandwich.se = fc$SandwichSE, interval.se = interval$SE, interval_basis = basis, conf.low = interval$Lower, conf.high = interval$Upper, inference_status = status,
-            inference_reason = reason, fair_m = fc$FairM, infit_mnsq = fc$InfitMnSq, infit_zstd = fc$InfitZSTD,
-            outfit_mnsq = fc$OutfitMnSq, outfit_zstd = fc$OutfitZSTD, post_infit_mnsq = p_in, post_infit_zstd = p_iz,
-            post_outfit_mnsq = p_ou, post_outfit_zstd = p_oz))
+            inference_reason = reason, fair_m = fc$FairM, .mfrm_tidy_fit_indices(fc, fm)))
     }
     if (component == "persons") {
         pt <- .mfrm_checked_persons(x)
-        p_in <- if ("PostInfitMnSq" %in% names(pt)) pt$PostInfitMnSq else rep(NA_real_, nrow(pt))
-        p_iz <- if ("PostInfitZSTD" %in% names(pt)) pt$PostInfitZSTD else rep(NA_real_, nrow(pt))
-        p_ou <- if ("PostOutfitMnSq" %in% names(pt)) pt$PostOutfitMnSq else rep(NA_real_, nrow(pt))
-        p_oz <- if ("PostOutfitZSTD" %in% names(pt)) pt$PostOutfitZSTD else rep(NA_real_, nrow(pt))
         return(tibble::tibble(term = pt$Person, estimate = pt$Estimate, std.error = if (explicit) interval$SE else pt$ModelSE, real.se = pt$RealSE,
             wle = pt$WLE, wle.se = pt$WLE_SE, interval.se = interval$SE, interval_basis = basis, conf.low = interval$Lower, conf.high = interval$Upper, inference_status = status,
-            inference_reason = reason, fair_m = pt$FairM, infit_mnsq = pt$InfitMnSq, infit_zstd = pt$InfitZSTD,
-            post_infit_mnsq = p_in, post_infit_zstd = p_iz, post_outfit_mnsq = p_ou, post_outfit_zstd = p_oz,
+            inference_reason = reason, fair_m = pt$FairM, .mfrm_tidy_fit_indices(pt, fm),
             extreme_flag = pt$ExtremeFlag))
     }
     st <- .mfrm_refresh_steps(x)$steps

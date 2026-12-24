@@ -178,6 +178,56 @@ links$design_rank[c("rank", "columns", "deficit")]
 
 Raters `B` and `C` both scored writer `p2`, so all three raters form one connected component at the person level (`deficit = 0`). At the response level (`unit = "response"`), however, only `A` and `B` scored the same essay (`p1`, Essay `1`).
 
+### Checking individual and shared tasks in a paired speaking test
+
+Suppose each person speaks alone and then with one fixed partner. Keep the
+original schedule, including people who might later be absent. Here, both
+individual ratings for the first pair are missing from the scoring file.
+
+```{r fixed-pair-check, fig.alt = "The schedule supports all comparisons. With two solo ratings missing, only 2 of 6 individual ability comparisons remain identifiable and the shared pair comparison is lost. All 6 conversation comparisons and the rater comparison remain identifiable."}
+plan <- data.frame(
+  RatingID = 1:8, Person = rep(1:4, each = 2), Group = rep(1:2, each = 4),
+  Activity = c("solo", "talk"), Task = c("individual", "shared"),
+  Criterion = c("S", "G"), Rater = c("a", "b", "b", "b", "b", "a", "a", "a")
+)
+before <- check_mfrm_connectivity(pair_plan = plan)
+actual <- transform(plan, Score = c(1, 2, 0, 1, 2, 1, 1, 2))[-c(1, 3), ]
+after <- check_mfrm_connectivity(actual, pair_plan = plan, rating_max = 2)
+summary(after)
+subset(as.data.frame(after, component = "records"), Status == "missing_record")
+plot(after)
+```
+
+Check the attendance sheet and the two original rating forms. The first
+pair's conversation still permits a comparison between its two members
+because they share the same pair effect. The individual ratings needed
+to compare their abilities with the second pair are missing. Use
+`as.data.frame(after, component = "persons")` to find people with matching
+block labels within each stage and target. Block labels do not rank people.
+These checks describe the assignments. They give no ability estimates.
+
+Suppose instead that raters exchange partners for the first conversation
+as planned. Each person receives both ratings. Can we compare the raters?
+
+```{r fixed-pair-switch}
+plan$Rater <- c("a", "b", "b", "a", "a", "a", "b", "b")
+actual <- transform(plan, Score = c(1, 0, 1, 2, 2, 1, 0, 1))
+after <- check_mfrm_connectivity(actual, pair_plan = plan, rating_max = 2)
+summary(after)
+switched <- subset(as.data.frame(after, component = "pairs"),
+                   Stage == "Observed" & Switched)
+subset(as.data.frame(after, component = "records"),
+       Group %in% switched$Group & Task == "shared")
+```
+
+The assignments connect both raters. In the only pair that exchanged
+raters, however, rater b gave the minimum conversation score and rater a
+gave the maximum. This is separation. Withhold the severity comparison
+and check rating IDs 2 and 4, including the actual raters and the scale
+limits. Keep valid scores. If possible, obtain independent cross-ratings.
+Record how pairs were chosen for a switch, especially if an earlier
+performance influenced that decision.
+
 ## 4. Element fit, unexpected ratings, and local bias (`FACETS` Tables 4, 7, 13, 14)
 
 Use `diagnose_mfrm()` on any fitted model to screen element fit (`[0.70, 1.30]` default bounds evaluated on **unrounded** values) and extract unexpected individual ratings (`FACETS` Table 4):

@@ -1,6 +1,10 @@
 ^data-raw$
 (^|/)\.DS_Store$
 ^\.git$
+(^|/)AGENTS[.]md$
+(^|/)[.](agents|codex)($|/)
+^local-builds($|/)
+(^|/)internal-roadmap[^/]*[.]md$
 ^\.check-
 ^\.r-library$
 ^\.gitattributes$

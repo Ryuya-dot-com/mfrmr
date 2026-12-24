@@ -1962,7 +1962,17 @@ check_mfrm_connectivity <- function(data,
                                     rater_facet = NULL, network = FALSE, rater_panels = NULL,
                                     peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL,
                                     response_id = NULL, keep_graph = !is.null(response_id),
-                                    design_rank = keep_graph) {
+                                    design_rank = keep_graph, pair_plan = NULL) {
+  if (!is.null(pair_plan)) {
+    unused <- setdiff(names(match.call())[-1L],
+                      c("pair_plan", "data", "person", "facets", "score", "rater_facet",
+                        "rating_min", "rating_max"))
+    if (length(unused)) .mfrm_unused_arguments("check_mfrm_connectivity()", unused,
+      "The fixed-pair check uses the schedule and rating bounds. Run a separate general check for other options.")
+    return(.mfrm_check_pair_plan(pair_plan, if (!missing(data)) data,
+      if (missing(person)) "Person" else person, if (!missing(facets)) facets,
+      if (missing(score)) "Score" else score, rater_facet, rating_min, rating_max))
+  }
   if (!is.logical(keep_graph) || length(keep_graph) != 1L || is.na(keep_graph))
     stop("keep_graph must be TRUE or FALSE.", call. = FALSE)
   if (!is.logical(design_rank) || length(design_rank) != 1L || is.na(design_rank) || !is.null(dim(design_rank)))
@@ -2414,7 +2424,7 @@ check_mfrm_connectivity <- function(data,
     quad_points = as.integer(quad_points),
     adaptive_quad = identical(mml_integration, "adaptive"),
     xtreme = as.double(xtreme),
-    whexact = isTRUE(whexact),
+    whexact = .mfrm_validate_whexact(whexact),
     compute_diagnostics = TRUE,
     compute_wle = TRUE,
     wle_primary = identical(person_score, "WLE"),
@@ -2495,7 +2505,7 @@ check_mfrm_connectivity <- function(data,
 #' @param xtreme JML adjustment in weighted total-score units. The default
 #'   `0` leaves unanchored extreme totals without finite measures or Fair
 #'   averages. See [fit_mfrm()] for the effect on calibration.
-#' @param whexact Wilson-Hilferty ZSTD flag (default `FALSE`).
+#' @param whexact Add the Wilson-Hilferty q/3 term to plug-in ZSTD (default `FALSE`).
 #' @param bias_facets Optional target and context facet names for local bias. Each returned fit identifies both elements, the target direction and the individual t interval.
 #' @param maxit Maximum iterations (default `400L`).
 #' @param reltol Convergence tolerance (default `1e-9`).
@@ -2607,7 +2617,7 @@ mfrm_batch_fit <- function(data,
     quad_points = as.integer(quad_points),
     adaptive_quad = identical(mml_integration, "adaptive"),
     xtreme = as.double(xtreme),
-    whexact = isTRUE(whexact),
+    whexact = .mfrm_validate_whexact(whexact),
     compute_diagnostics = TRUE,
     compute_wle = TRUE,
     wle_primary = identical(person_score, "WLE"),
@@ -3189,6 +3199,7 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
         rows <- .mfrm_newdata_parameters(object, newdata, facet_data)
         if (identical(type, "wle")) return(.mfrm_fixed_wle(object, newdata, rows, facet_data = facet_data))
         m_p <- NULL
+        unseen_p <- integer()
         base_eta <- rows$offset
         sg0 <- rows$group
         pop_pred_X <- NULL
@@ -3220,10 +3231,20 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
         }
         else if (enc$person_col %in% names(newdata)) {
             p_chr <- as.character(newdata[[enc$person_col]])
+            # Numeric NaN would otherwise match a literal ID called "NaN".
+            p_chr[is.na(newdata[[enc$person_col]])] <- NA_character_
             m_p <- match(p_chr, object$person$Person)
             th_row <- object$person$Estimate[m_p]
-            if (anyNA(m_p)) {
-                unseen_p <- which(is.na(m_p))
+            missing_id <- which(is.na(p_chr))
+            if (length(missing_id)) {
+                warning(warningCondition(paste0("Missing person ID in `", enc$person_col,
+                    "` at row(s) ", paste(utils::head(missing_id, 5L), collapse = ", "),
+                    if (length(missing_id) > 5L) " ..." else "",
+                    ". Predictions are NA. Check the roster or supply `theta` for known abilities."),
+                    class = "mfrm_missing_person_id", rows = missing_id))
+            }
+            unseen_p <- which(is.na(m_p) & !is.na(p_chr))
+            if (length(unseen_p)) {
                 pop <- .mfrm_predict_population(object, p_chr, unseen_p, person_data, population_reference)
                 th_row[unseen_p] <- pop$theta
                 pop_pred_X <- pop$design
@@ -3255,6 +3276,16 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
             ev$eta[blocked] <- ev$expected[blocked] <- NA_real_
             warning(sum(blocked), " prediction rows withheld. ", .mfrm_score_message(support$reason, object$interactions),
                     " Match NA rows to newdata. See ?mfrmr_messages.", call. = FALSE)
+        }
+        if (length(unseen_p) && any(!is.na(m_p))) {
+            used <- unseen_p[is.finite(ev$expected[unseen_p])]
+            if (length(used)) {
+                basis <- if (is.null(pop_pred_X)) "zero ability" else "the model population mean"
+                message(messageCondition(paste0("New person IDs at row(s) ",
+                    paste(utils::head(used, 5L), collapse = ", "), if (length(used) > 5L) " ..." else "",
+                    " use ", basis, ". These predictions do not estimate individual ability.\n"),
+                    class = "mfrm_new_person_reference", rows = used, basis = basis))
+            }
         }
     }
     if (identical(type, "probs"))
@@ -3331,6 +3362,8 @@ logLik.mfrm_fit <- function(object, ...) {
 }
 
 .mfrm_information_criteria <- function(fits, call, criterion, k = 2) {
+    if (!is.numeric(k) || length(k) != 1L || !is.finite(k))
+        stop("k must be a finite numeric penalty.", call. = FALSE)
     if (length(fits) == 1L) {
         ll <- stats::logLik(fits[[1L]])
         penalty <- if (criterion == "BIC") log(attr(ll, "nobs")) else k
@@ -3363,8 +3396,6 @@ logLik.mfrm_fit <- function(object, ...) {
 
 #' @export
 AIC.mfrm_fit <- function(object, ..., k = 2) {
-    if (!is.numeric(k) || length(k) != 1L || !is.finite(k))
-        stop("k must be a finite numeric penalty.", call. = FALSE)
     .mfrm_information_criteria(c(list(object), list(...)), match.call(expand.dots = FALSE), "AIC", k)
 }
 
@@ -3409,6 +3440,7 @@ coef.mfrm_fit <- function(object, type = c("all", "facets", "locations", "steps"
         type <- "person"
     if (identical(type, "free"))
         return(object$xi)
+    if (type %in% c("facets", "all")) object$facets <- .mfrm_checked_facets(object)
     if (identical(type, "facets")) {
         return(stats::setNames(object$facets$Estimate, paste0(object$facets$Facet, ":", object$facets$Level)))
     }
@@ -4064,7 +4096,8 @@ as.data.frame.mfrm_fit <- function(x, row.names = NULL, optional = FALSE, compon
     # Older saved two-facet fits stored this status only with the calibration.
     if (component == "person" && !is.null(x$encoding$step_design) && is.null(x$person$StepCalibrationStatus))
         x$person$StepCalibrationStatus <- x$step_calibration$status
-    out <- if (component == "person") .mfrm_checked_persons(x) else x[[component]]
+    out <- switch(component, person = .mfrm_checked_persons(x),
+                  facets = .mfrm_report_facet_locations(x, show_fixed = FALSE), x[[component]])
     if (component == "slopes" && is.null(out)) {
         out <- data.frame(Facet = character(), SlopeFacet = character(), Level = character(),
                           LogEstimate = numeric(), Estimate = numeric(), ModelSE = numeric(),
@@ -4188,7 +4221,8 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     finite_mean <- function(x) if (any(is.finite(x))) mean(x[is.finite(x)]) else NA_real_
     out <- list(overview = overview, model_label = .mfrm_model_label(object$model, unique(object$slopes$Facet)),
         readiness = readiness, inference_scope = .mfrm_calibration_scope(object, readiness), quadrature = .mfrm_quadrature_label(object),
-        connectivity = object$connectivity, population = object$population, facets = object$facets,
+        connectivity = object$connectivity, population = object$population,
+        facets = .mfrm_report_facet_locations(object, show_fixed = FALSE),
         anchor_application = object$encoding$anchor_application,
         steps = object$steps,
         slopes = object$slopes, explanatory = object$explanatory, interactions = .mfrm_checked_interactions(object, readiness),

@@ -27,7 +27,8 @@ tidy(x, ...)
   conf.level = 0.95,
   use_real_se = TRUE,
   ...,
-  se_type = NULL
+  se_type = NULL,
+  fit_method = c("auto", "posterior", "plugin")
 )
 
 \method{tidy}{mfrm_gtheory}(x, component = c("g_study", "d_study"), conf.level = 0.95, ...)
@@ -44,6 +45,10 @@ tidy(x, ...)
 \item{conf.level}{Confidence level for Wald intervals (default \code{0.95}).}
 
 \item{use_real_se}{With the default TRUE, facet and person intervals use RealSE. Steps and slopes default to ModelSE.}
+\item{fit_method}{For facets or persons from a fitted model, choose the
+basis for Infit and Outfit. The default uses posterior integration for MML
+and plug-in statistics otherwise. For workflows, choose the basis in
+\code{\link{step_mfrm_diagnose}}.}
 \item{se_type}{Explicit calibration interval basis: \code{"model"}, \code{"real"} (facets and persons) or \code{"sandwich"} (MML structural parameters). This takes precedence over \code{use_real_se}. With an explicit selector, \code{std.error} reports the selected SE. Otherwise it retains the historical ModelSE. \code{interval.se} and \code{interval_basis} always identify the interval.}
 }
 \value{
@@ -61,6 +66,12 @@ of the scale is the only issue in an unpenalized GMFRM JML fit with joint
 information, structural Wald intervals are shown with a warning for review. Fixed person abilities and fixed facet locations retain their specified values, with
 \code{fixed_by_design} status and missing standard errors and interval limits.
 Point estimates and SE columns remain descriptive outputs.
+For raters, facets and persons, read \code{fit_basis} alongside
+\code{infit_mnsq}, \code{infit_zstd}, \code{outfit_mnsq} and \code{outfit_zstd}.
+These columns use the selected method. The \code{plugin_} columns use one
+ability estimate per person. The \code{post_} columns integrate over each
+person's ability distribution given their ratings and the fitted MML model.
+Unavailable values stay missing. Real SE always uses plug-in Infit.
 For workflow raters, \code{screen_flagged} is TRUE for a fit or location flag,
 FALSE for no flag and NA for an unresolved screen. The \code{flag} column
 describes that decision. Interval availability is reported separately.

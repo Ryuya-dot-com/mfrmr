@@ -60,7 +60,8 @@ mfrm_analysis(
   dff_focal = NULL,
   dff_p_adjust = "holm",
   dff_repeated = c("screen", "withhold"),
-  dff_reference = NULL
+  dff_reference = NULL,
+  whexact = FALSE
 )
 
 tidymfrm(
@@ -118,7 +119,8 @@ tidymfrm(
   dff_focal = NULL,
   dff_p_adjust = "holm",
   dff_repeated = c("screen", "withhold"),
-  dff_reference = NULL
+  dff_reference = NULL,
+  whexact = FALSE
 )
 }
 \arguments{
@@ -161,7 +163,8 @@ With a roster, \code{summary(wf)$missing_by_level} gives the full breakdown
 from \code{\link{describe_mfrm_data}}. The report lists levels with assignment gaps.}
 
 \item{compare_methods}{Optional character vector of additional estimators
-(e.g., \code{c("MML", "JML_jeffreys", "CML")}) to cross-validate sensitivity.}
+(e.g., \code{c("MML", "JML_jeffreys", "CML")}) for a sensitivity check.
+See \code{\link{step_mfrm_measure}} for which raters can be compared.}
 
 \item{population_formula}{Optional latent-regression formula for \code{MML}. In a mixed-estimator sensitivity check the formula, person covariates and population SD apply to the MML fit.}
 
@@ -180,6 +183,10 @@ is zero. The default estimates the mean and SD with centered facets.}
 \item{quad_points}{Quadrature points for \code{MML} (default \code{31L}).}
 
 \item{mml_integration}{\code{"auto"} (default for MML), \code{"fixed"}, or \code{"adaptive"}. Automatic integration compares two orders, including structural covariance and SE stability; it is not a bound on integration error or coverage.}
+
+\item{whexact}{Include the Wilson-Hilferty \eqn{q/3} term in plug-in ZSTD
+(\code{FALSE} by default). Posterior-integrated ZSTD always includes this
+term. This option leaves mean squares, estimates and standard errors unchanged.}
 
 \item{xtreme}{JML adjustment in weighted total-score units. The default
 \code{0} leaves unanchored extreme totals without finite measures or Fair
@@ -255,7 +262,8 @@ mixtures imply different thresholds; \code{CutLogitMin}/\code{CutLogitMax} give 
 (\code{0L} to skip). The calibrated response probabilities provide the draws,
 and each draw is refitted with the same model and estimation settings.
 The table gives the requested and usable refit counts per facet level.
-Bootstrap SEs and percentile intervals require at least two usable refits.}
+Bootstrap SEs and percentile intervals require at least two usable refits.
+Fixed locations have no estimated SE, interval or usable refit count.}
 
 \item{threads}{Number of C++ worker threads for \code{bootstrap} (default \code{1L}).}
 
@@ -267,6 +275,8 @@ a fixed standard-normal population. \code{NULL} uses the \code{mfrmr} default.}
 A completed \code{tidymfrm} object supporting \code{summary()}, \code{plot()},
 \code{predict()}, \code{coef()}, \code{vcov()}, \code{confint()}, \code{tidy()}, \code{glance()},
 \code{augment()}, and \code{\link[=render_mfrm_report]{render_mfrm_report()}}.
+For \code{logLik()}, \code{nobs()}, \code{AIC()}, \code{BIC()} and model
+comparisons see \code{\link[=tidymfrm-s3-methods]{workflow methods}}.
 }
 \description{
 Executes the complete three-pillar performance-assessment workflow in a

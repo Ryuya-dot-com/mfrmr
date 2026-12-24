@@ -51,6 +51,8 @@ cran_light_tests <- c(
   "step-constraints",
   "step-formula",
   "group-assessment",
+  "group-assignment",
+  "pair-design",
   "classification",
   "markov-drift",
   "unified-contracts",

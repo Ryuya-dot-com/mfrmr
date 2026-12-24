@@ -3048,8 +3048,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
             t.post_infit_mnsq[j] = infit;
             if (f4_i[j] > 1e-18 && infit >= 0.0) {
               double q_in = std::sqrt(f4_i[j]) / sc_v[j];
-              double z_in = 3.0 * (std::cbrt(infit) - 1.0) / q_in + q_in / 3.0;
-              t.post_infit_zstd[j] = std::max(-9.0, std::min(9.0, z_in));
+              t.post_infit_zstd[j] = zstd_from_mnsq(infit, q_in, true);
             }
           }
           if (n_out[j] > 0.0) {
@@ -3057,8 +3056,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
             t.post_outfit_mnsq[j] = outfit;
             if (f4_o[j] > 1e-18 && outfit >= 0.0) {
               double q_out = std::sqrt(f4_o[j]) / n_out[j];
-              double z_out = 3.0 * (std::cbrt(outfit) - 1.0) / q_out + q_out / 3.0;
-              t.post_outfit_zstd[j] = std::max(-9.0, std::min(9.0, z_out));
+              t.post_outfit_zstd[j] = zstd_from_mnsq(outfit, q_out, true);
             }
           }
         }

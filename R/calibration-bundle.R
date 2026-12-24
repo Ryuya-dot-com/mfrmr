@@ -55,12 +55,8 @@
   if (local) {
     flat_xi <- audit$flat
     if (length(audit$units)) flat_xi <- flat_xi / audit$units
-    flat_facets <- stats::setNames(lapply(seq_along(enc$base_facets), function(f) {
-      cols <- lay$facet_start[f] + seq_len(lay$facet_len[f])
-      m <- .mfrm_facet_basis(enc, f) %*% flat_xi[cols, , drop = FALSE]
-      rownames(m) <- enc$facet_levels[[f]]
-      m
-    }), enc$base_facets)
+    flat_facets <- stats::setNames(lapply(seq_along(enc$base_facets), function(f)
+      .mfrm_facet_shifts(fit, flat_xi, f)), enc$base_facets)
     flat_explanatory <- stats::setNames(lapply(names(enc$explanatory_meta), function(fnm) {
       f <- enc$explanatory_meta[[fnm]]$facet_idx
       cols <- lay$facet_start[f] + seq_len(lay$facet_len[f])

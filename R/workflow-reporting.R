@@ -201,13 +201,11 @@
   )
 }
 
-.mfrm_fit_statistics_table <- function(fit) {
-  fc <- fit$facets
+.mfrm_fit_statistics_table <- function(fit, basis = "auto") {
+  fm <- .mfrm_resolve_fit_method(fit$facets, fit$method, basis)
+  fc <- .mfrm_on_fit_basis(.mfrm_checked_facets(fit), fm)
   cols <- c("Facet", "Level", "ObsCount", "ObsAvg", "FairM", "Estimate",
-            "InfitMnSq", "InfitZSTD", "OutfitMnSq", "OutfitZSTD")
-  if ("PostInfitMnSq" %in% names(fc) && any(is.finite(fc$PostInfitMnSq))) {
-    cols <- c(cols, "PostInfitMnSq", "PostInfitZSTD", "PostOutfitMnSq", "PostOutfitZSTD")
-  }
+            "FitBasis", .mfrm_fit_metrics)
   fc[, intersect(cols, names(fc)), drop = FALSE]
 }
 
@@ -300,7 +298,7 @@ format_mfrm_table <- function(x,
     } else if (component %in% c("measures", "reliability", "unexpected")) {
       dg <- diagnose_mfrm(x)
       if (component == "unexpected") return(format_mfrm_table(dg, component, engine, digits))
-      df <- dg[[component]]
+      df <- if (component == "measures") .mfrm_fit_display(dg$measures, dg$fit_method) else dg[[component]]
     } else if (component == "glance") {
       df <- glance(x)
     } else {
@@ -314,7 +312,7 @@ format_mfrm_table <- function(x,
                        .mfrm_residual_summary(counts$unexpected, counts$evaluated, counts$unavailable))
     df <- switch(component,
       reliability = .mfrm_screen_table(x$reliability, .mfrm_readiness(x$fit), c("HomogeneityChiSq", "pValue")),
-      fit = , measures = x$measures,
+      fit = , measures = .mfrm_fit_display(x$measures, x$fit_method %||% "plugin"),
       unexpected = x$unexpected,
       steps = x$steps,
       slopes = x$slopes,
@@ -361,10 +359,11 @@ format_mfrm_table <- function(x,
       df <- glance(x)
     } else if (component == "fit") {
       if (is.null(x$fit)) stop("Run `step_mfrm_measure()` before formatting fit statistics.", call. = FALSE)
-      df <- .mfrm_fit_statistics_table(x$fit)
+      df <- .mfrm_fit_statistics_table(x$fit, x$diagnostics$fit_method %||% "auto")
     } else if (component == "measures") {
       if (is.null(x$fit)) stop("Run `step_mfrm_measure()` before formatting measures.", call. = FALSE)
-      df <- diagnose_mfrm(x$fit)$measures
+      dg <- diagnose_mfrm(x$fit, fit_method = x$diagnostics$fit_method %||% "auto")
+      df <- .mfrm_fit_display(dg$measures, dg$fit_method)
     } else if (component == "reliability") {
       if (is.null(x$fit)) stop("Run `step_mfrm_measure()` before formatting reliability.", call. = FALSE)
       df <- diagnose_mfrm(x$fit)$reliability
@@ -389,6 +388,8 @@ format_mfrm_table <- function(x,
       }
       df <- tidy(x, component = component, conf.level = conf.level,
                  se_type = if (!missing(se_type)) match.arg(se_type))
+      if (component %in% c("raters", "persons", "facets"))
+        df <- df[!grepl("^(plugin|post)_(infit|outfit)_", names(df))]
     }
   } else if (is.data.frame(x)) {
     df <- x
@@ -863,7 +864,11 @@ render_mfrm_report <- function(x,
   # The calibration scope already includes the JML scoring note.
   interpretation <- setdiff(interpretation, c(start_here, .mfrm_jml_extreme_note(x$fit)))
 
-  # Keep provisional estimates for diagnosis, without presenting SEs as usable.
+  # Use the same identifiable locations in Markdown, HTML and Word tables.
+  if (!is.null(x$fit)) {
+    basis <- dg$fit_method %||% .mfrm_resolve_fit_method(x$fit$facets, x$fit$method)
+    x$fit$facets <- .mfrm_fit_display(fit_summary$facets, basis)
+  }
   reviewing <- isFALSE(readiness$ready)
   if (reviewing) {
     x$fit$facets[c("ModelSE", "RealSE")] <- NA_real_
@@ -885,7 +890,7 @@ render_mfrm_report <- function(x,
     add_table <- .mfrm_docx_writer(digits)
     if (!is.null(x$fit)) {
       doc <- add_table(doc, "Facet Parameter Estimates",
-                          x$fit$facets[, c("Facet", "Level", "ObsCount", "FairM", "Estimate", "ModelSE", "RealSE", "InfitMnSq")])
+                          x$fit$facets[, c("Facet", "Level", "ObsCount", "FairM", "Estimate", "ModelSE", "RealSE", "FitBasis", "InfitMnSq")])
       doc <- add_table(doc, "Andrich Step Thresholds",
                           x$fit$steps[, c("ScaleLevel", "Step", "Estimate", "ModelSE")])
       doc <- add_table(doc, "Conditional Parametric Bootstrap Facet Uncertainty", x$bootstrap)
@@ -966,10 +971,8 @@ render_mfrm_report <- function(x,
       )
     }
     sec <- c(sec, "", "### Non-Person Facet Parameter Summary", "")
-    f_cols <- c("Facet", "Level", "ObsCount", "ObsAvg", "FairM", "Estimate", "ModelSE", "RealSE", "InfitMnSq", "OutfitMnSq")
-    if ("PostInfitMnSq" %in% names(f$facets) && any(is.finite(f$facets$PostInfitMnSq))) {
-      f_cols <- c(f_cols, "PostInfitMnSq", "PostOutfitMnSq")
-    }
+    f_cols <- c("Facet", "Level", "ObsCount", "ObsAvg", "FairM", "Estimate", "ModelSE", "RealSE",
+                "FitBasis", "InfitMnSq", "OutfitMnSq")
     f_disp <- f$facets[, f_cols, drop = FALSE]
     sec <- c(sec, .tidymfrm_fmt_df_md(f_disp, digits = digits), "")
 
@@ -1021,9 +1024,9 @@ render_mfrm_report <- function(x,
   # Section 4: Rater Diagnostics, Fair(M), Real SE, Bias, DFF, & Rater Cards
   if (!is.null(x$diagnostics)) {
     fm_lbl <- if (identical(dg$fit_method, "posterior")) {
-      "posterior-integrated (`PostInfitMnSq` / `PostInfitZSTD`)"
+      "posterior-integrated"
     } else {
-      "point-estimate plug-in (`InfitMnSq` / `InfitZSTD`)"
+      "point-estimate plug-in"
     }
     sec <- c(
       sec,
@@ -1039,11 +1042,7 @@ render_mfrm_report <- function(x,
       ""
     )
     rt_cols <- c("Level", "RatingRows", if ("WeightSum" %in% names(rt)) "WeightSum", "ObsCount", "ObsAvg", "FairM", "Estimate", "ModelSE", "RealSE",
-                 "InfitMnSq", "InfitZSTD", "OutfitMnSq")
-    if ("PostInfitMnSq" %in% names(rt) && (identical(dg$fit_method, "posterior") || any(is.finite(rt$PostInfitMnSq)))) {
-      rt_cols <- c(rt_cols, "PostInfitMnSq", "PostInfitZSTD", "PostOutfitMnSq")
-    }
-    rt_cols <- c(rt_cols, "DiagnosticFlag", "InferenceReason")
+                 "FitBasis", .mfrm_fit_metrics, "DiagnosticFlag", "InferenceReason")
     rt_disp <- rt[, rt_cols, drop = FALSE]
     sec <- c(sec, .tidymfrm_fmt_df_md(rt_disp, digits = digits), "")
 
@@ -1105,17 +1104,9 @@ render_mfrm_report <- function(x,
         r_pos_i <- ("Sign" %in% names(rt)) && is.finite(rt$Sign[i]) && (rt$Sign[i] > 0)
         rows <- as.character(dg$observations[[sp$rater_facet]]) == as.character(r_id)
         residual_note <- .mfrm_residual_note(.tidymfrm_obs_col(dg$observations, "UnexpectedFlag")[rows])
-        has_post_i <- ("PostInfitMnSq" %in% names(rt)) && (identical(dg$fit_method, "posterior") || is.finite(rt$PostInfitMnSq[i]))
-        cons_line <- if (has_post_i) {
-          sprintf(
-            "- **Consistency**: Posterior-integrated `Infit MnSq = %.3f` (`ZSTD = %.2f`), `Outfit MnSq = %.3f` (`ZSTD = %.2f`); Plug-in (%s) `Infit MnSq = %.3f` (`ZSTD = %.2f`), `Outfit MnSq = %.3f` (`ZSTD = %.2f`).",
-            rt$PostInfitMnSq[i], rt$PostInfitZSTD[i], rt$PostOutfitMnSq[i], rt$PostOutfitZSTD[i],
-            x$fit$score_method, rt$InfitMnSq[i], rt$InfitZSTD[i], rt$OutfitMnSq[i], rt$OutfitZSTD[i]
-          )
-        } else {
-          sprintf("- **Consistency (%s plug-in)**: `Infit MnSq = %.3f` (`ZSTD = %.2f`), `Outfit MnSq = %.3f` (`ZSTD = %.2f`).",
-                  x$fit$score_method, rt$InfitMnSq[i], rt$InfitZSTD[i], rt$OutfitMnSq[i], rt$OutfitZSTD[i])
-        }
+        cons_line <- sprintf(
+          "- **Consistency (%s)**: `Infit MnSq = %.3f` (`ZSTD = %.2f`), `Outfit MnSq = %.3f` (`ZSTD = %.2f`).",
+          fm_lbl, rt$InfitMnSq[i], rt$InfitZSTD[i], rt$OutfitMnSq[i], rt$OutfitZSTD[i])
         sec <- c(
           sec,
           sprintf("### Rater %s -- %s", .tidymfrm_md_code(r_id), rt$DiagnosticFlag[i]),

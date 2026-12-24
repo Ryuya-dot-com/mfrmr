@@ -4,7 +4,7 @@
 # includes criterion location (Jin & Eckes, 2024, doi:10.1111/jedm.12375).
 .mfrm_ga_fixed <- function(data, steps, severity, group_criteria, group_sd,
                            theta_sd = 1, quad_points = 31L, verify_quadrature = TRUE,
-                           repeated_ratings = c("review", "independent")) {
+                           repeated_ratings = c("review", "independent"), variance_score = FALSE) {
   repeated_ratings <- match.arg(repeated_ratings)
   fields <- c("Person", "Group", "Criterion", "Rater", "Score")
   if (is.data.frame(data)) data <- as.data.frame(data)
@@ -68,20 +68,41 @@
   }
   if (!isTRUE(verify_quadrature) && !isFALSE(verify_quadrature))
     stop("verify_quadrature must be TRUE or FALSE.")
+  if (!isTRUE(variance_score) && !isFALSE(variance_score))
+    stop("variance_score must be TRUE or FALSE.")
   rules <- .testlet_rules()
-  axis <- function(n, sd) {
+  axis <- function(n, sd, node_sd = sd, extend = FALSE) {
     if (sd == 0) return(list(nodes = 0, log_weights = 0))
     rule <- rules(n)
-    list(nodes = sd * rule$nodes, log_weights = log(rule$weights))
+    base <- nodes <- node_sd * rule$nodes
+    log_weights <- log(rule$weights)
+    # Change spacing, not the target normal density. Do not renormalize:
+    # its normalizing constant contributes to the marginal likelihood.
+    if (node_sd != sd) {
+      if (extend) {
+        # Stretch the tails without coarsening the centre. For x = z + c*z^3
+        # the change of variables contributes dx/dz = 1 + 3*c*z^2.
+        stretch <- (min(sd / node_sd, sqrt(2)) - 1) * (base / max(base))^2
+        nodes <- base * (1 + stretch)
+        log_weights <- log_weights + log1p(3 * stretch)
+      }
+      log_weights <- log_weights + stats::dnorm(nodes, sd = sd, log = TRUE) -
+        stats::dnorm(base, sd = node_sd, log = TRUE)
+    }
+    list(nodes = nodes, log_weights = log_weights)
   }
   alpha <- unname(severity[rater])
-  evaluate <- function(order) {
-    a <- axis(order[1L], theta_sd)
+  node_sd <- if (verify_quadrature) min(1, theta_sd) else theta_sd
+  integrate <- .mfrm_ga_integrate
+  if (variance_score) integrate <- function(...) .mfrm_ga_integrate(..., variance_score = TRUE)
+  evaluate <- function(order, extend = FALSE) {
+    a <- axis(order[1L], theta_sd, node_sd, extend)
     b <- axis(order[2L], group_sd)
-    .mfrm_ga_integrate(people, membership, by_person, y, steps, criterion, alpha, shared,
-                       a$nodes, a$log_weights, b$nodes, b$log_weights)
+    integrate(people, membership, by_person, y, steps, criterion, alpha, shared,
+              a$nodes, a$log_weights, b$nodes, b$log_weights)
   }
-  order <- c(theta = unname(quad_points), eta = if (group_sd == 0) 1L else unname(quad_points))
+  initial <- c(theta = unname(quad_points), eta = if (group_sd == 0) 1L else unname(quad_points))
+  order <- initial
   fit <- evaluate(order)
   # Fixed-order comparisons with an independent rule deliberately skip refinement.
   if (!verify_quadrature) {
@@ -89,21 +110,29 @@
     return(fit)
   }
   values <- function(x) c(x$logLik, unlist(x$groups[-1L], use.names = FALSE),
-                          unlist(x$persons[-(1:2)], use.names = FALSE))
+                          unlist(x$persons[-(1:2)], use.names = FALSE),
+                          if (variance_score) c(x$variance_score, colSums(x$variance_score)))
+  tolerance <- 1e-8
   # Check one axis at a time so errors in the two integrals cannot cancel.
   repeat {
     # At the limit, compare against the interlaced even rule.
     probe <- ifelse(order == 243L, 242L, pmin(243L, 2L * order + 1L))
     probe[order == 1L] <- 1L
     delta <- order * 0
+    joint <- NA_real_
+    current <- values(fit)
+    change <- function(other) {
+      difference <- max(abs(current - values(other)))
+      if (!is.finite(difference)) stop("Nonfinite quadrature result.")
+      difference
+    }
     refined <- FALSE
     for (i in which(order > 1L)) {
       trial <- order
       trial[i] <- probe[i]
       other <- evaluate(trial)
-      delta[i] <- max(abs(values(fit) - values(other)))
-      if (!is.finite(delta[i])) stop("Nonfinite quadrature result.")
-      if (delta[i] > 1e-8 && probe[i] > order[i]) {
+      delta[i] <- change(other)
+      if (delta[i] > tolerance && probe[i] > order[i]) {
         fit <- other
         order <- trial
         refined <- TRUE
@@ -111,43 +140,98 @@
       }
     }
     if (refined) next
-    if (any(delta > 1e-8))
-      stop("Group assessment quadrature is unstable at the maximum order.")
-    break
+    stable <- all(delta <= tolerance)
+    if (stable && order[2L] > 1L) {
+      # Same-direction errors can add even when each axis passes alone.
+      both <- evaluate(probe)
+      joint <- change(both)
+      stable <- joint <= tolerance
+      if (!stable && any(probe > order)) {
+        # A 242-point probe at the upper limit is a check, never a downgrade.
+        order <- pmax(order, probe)
+        fit <- if (all(order == probe)) both else evaluate(order)
+        next
+      }
+    }
+    # At the limit, 242 and 243 nodes cover almost the same range.
+    # A wider range tests for apparent agreement caused by missing tails.
+    range_change <- NA_real_
+    if (stable && order[1L] == 243L && node_sd < theta_sd) {
+      range_change <- change(evaluate(order, extend = TRUE))
+      stable <- range_change <= tolerance
+    }
+    if (stable) break
+    # A posterior far into the tail can lie outside the narrower grid.
+    # Retry at the population scale with the same acceptance criteria.
+    if (node_sd == theta_sd) stop("Group assessment quadrature is unstable at the maximum order.")
+    node_sd <- theta_sd
+    order <- initial
+    fit <- evaluate(order)
   }
-  fit$quadrature_check <- list(stable = TRUE, order = order, comparison = probe, max_change = delta)
+  fit$quadrature_check <- list(stable = TRUE, order = order, comparison = probe,
+                               max_change = delta, joint_change = joint,
+                               range_change = range_change, theta_node_sd = node_sd)
   fit
 }
 
 .mfrm_ga_integrate <- function(people, membership, by_person, y, steps, criterion, alpha,
-                               shared, theta, w, eta, log_prior) {
+                               shared, theta, w, eta, log_prior, variance_score = FALSE) {
 
   # Integrate each member's ability conditional on each shared effect.
   member <- function(rows) {
     lp <- matrix(w, length(theta), length(eta))
+    if (variance_score) u <- info <- shared_u <- shared_info <- 0
     for (i in rows) {
       x <- theta - alpha[i]
       if (shared[i]) x <- outer(x, eta, "+")
       beta <- steps[[criterion[i]]]
       score_logit <- logit <- log_norm <- 0
+      if (variance_score) expected <- spread <- 0
       for (k in seq_along(beta)) {
         logit <- logit + x - beta[k]
         log_norm <- pmax(log_norm, logit) + log1p(exp(-abs(log_norm - logit)))
+        if (variance_score) {
+          # Update the category mean and variance as each mass enters the sum.
+          prob <- exp(logit - log_norm)
+          diff <- k - expected
+          spread <- (1 - prob) * (spread + prob * diff^2)
+          expected <- expected + prob * diff
+        }
         if (y[i] == k) score_logit <- logit
       }
       lp <- lp + (score_logit - log_norm)
+      if (variance_score) {
+        residual <- y[i] - expected
+        u <- u + residual
+        info <- info + spread
+        if (shared[i]) {
+          shared_u <- shared_u + residual
+          shared_info <- shared_info + spread
+        }
+      }
     }
     peak <- apply(lp, 2L, max)
     weights <- exp(sweep(lp, 2L, peak))
     mass <- colSums(weights)
     mu <- colSums(theta * weights) / mass
-    list(loglik = peak + log(mass), mean = mu,
-         variance = colSums((outer(theta, mu, "-")^2) * weights) / mass)
+    out <- list(loglik = peak + log(mass), mean = mu,
+                variance = colSums((outer(theta, mu, "-")^2) * weights) / mass)
+    if (variance_score) {
+      # A normal variance derivative integrates half the second location
+      # derivative, including the right derivative at zero variance.
+      avg <- function(z) colSums(weights * z) / mass
+      out$theta_second <- avg(u^2 - info)
+      out$eta_first <- avg(shared_u)
+      out$eta_second <- avg(shared_u^2 - shared_info)
+    }
+    out
   }
   groups <- unique(membership)
   persons <- data.frame(Person = people, Group = membership, theta = 0, theta_var = 0,
                         theta_eta_cov = 0, phi = 0, phi_var = 0, stringsAsFactors = FALSE)
   result <- data.frame(Group = groups, logLik = 0, eta = 0, eta_var = 0, stringsAsFactors = FALSE)
+  if (variance_score)
+    scores <- matrix(0, length(groups), 2L, dimnames = list(groups, c("theta_variance", "group_variance")))
   members <- split(seq_along(people), match(membership, groups))
   for (g in seq_along(groups)) {
     idx <- members[[g]]
@@ -161,6 +245,17 @@
     result$eta[g] <- sum(p * eta)
     centered <- eta - result$eta[g]
     result$eta_var[g] <- sum(p * centered^2)
+    if (variance_score) {
+      # The shared displacement acts on every member. Count each pair of
+      # first derivatives twice in the second derivative of their product.
+      first <- second <- individual <- 0
+      for (part in m) {
+        individual <- individual + part$theta_second
+        second <- second + part$eta_second + 2 * first * part$eta_first
+        first <- first + part$eta_first
+      }
+      scores[g, ] <- c(sum(p * individual), sum(p * second)) / 2
+    }
     for (j in seq_along(idx)) {
       a <- idx[j]
       mu <- m[[j]]$mean
@@ -172,5 +267,7 @@
       persons$phi_var[a] <- sum(p * (m[[j]]$variance + (delta + centered)^2))
     }
   }
-  list(logLik = sum(result$logLik), groups = result, persons = persons)
+  fit <- list(logLik = sum(result$logLik), groups = result, persons = persons)
+  if (variance_score) fit$variance_score <- scores
+  fit
 }

@@ -55,9 +55,9 @@
 
 # Show the original values only when a rounded value could change the decision.
 .mfrm_infit_rounding_note <- function(raters, basis, bounds, limit, digits) {
-  prefix <- if (identical(basis, "posterior")) "Post" else ""
-  m <- raters[[paste0(prefix, "InfitMnSq")]]
-  z <- raters[[paste0(prefix, "InfitZSTD")]]
+  selected <- .mfrm_on_fit_basis(raters, basis)
+  m <- selected$InfitMnSq
+  z <- selected$InfitZSTD
   if (is.null(m) || is.null(z)) return(NULL)
   side <- function(x) (x > bounds[2L]) - (x < bounds[1L])
   changed <- is.finite(m) & (side(m) != side(round(m, digits)) |
@@ -104,17 +104,17 @@
     Persons = length(unique(obs[[sp$person]])),
     ObservedAverage = rx$ObsAvg,
     FairM = rx$FairM,
-    InfitMnSq = rx$InfitMnSq,
-    InfitZSTD = rx$InfitZSTD,
-    OutfitMnSq = rx$OutfitMnSq,
-    OutfitZSTD = rx$OutfitZSTD,
+    FitBasis = fit_basis,
     stringsAsFactors = FALSE
   )
   if (has_post) {
-    audit$PostInfitMnSq <- rx$PostInfitMnSq
-    audit$PostInfitZSTD <- rx$PostInfitZSTD
-    audit$PostOutfitMnSq <- rx$PostOutfitMnSq
-    audit$PostOutfitZSTD <- rx$PostOutfitZSTD
+    plugin <- .mfrm_on_fit_basis(rx, "plugin")
+    for (metric in .mfrm_fit_metrics) {
+      audit[[paste0("Plugin", metric)]] <- plugin[[metric]]
+      audit[[paste0("Post", metric)]] <- rx[[paste0("Post", metric)]]
+    }
+  } else {
+    audit[.mfrm_fit_metrics] <- rx[.mfrm_fit_metrics]
   }
   orient_note <- if (pos_orient) {
     "Positive-facet orientation (Sign = +1): higher estimates indicate more lenient scoring (higher expected scores when other fitted effects are fixed). RankFromLeastSevere orders from most lenient to strictest."
@@ -128,8 +128,7 @@
     if (identical(fit_basis, "posterior")) "posterior-integrated" else "plug-in",
     .mfrm_screen_band(mnsq_r), .mfrm_screen_number(z_lim, 1L), wf$fit$method, wf$fit$score_method
   )
-  z_col <- if (identical(fit_basis, "posterior")) "PostInfitZSTD" else "InfitZSTD"
-  active_z <- if (z_col %in% names(rx)) rx[[z_col]][1L] else NA_real_
+  active_z <- rx$InfitZSTD[1L]
   z_unavail_note <- if (ready && !is.finite(active_z)) {
     if (rx$DiagnosticFlag %in% "Outside MnSq (ZSTD Unavailable)")
       "Active Infit ZSTD is unavailable. The joint fit decision is withheld."

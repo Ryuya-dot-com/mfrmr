@@ -19,9 +19,8 @@ test_that("anchored calibrations pass through a workflow with their retained row
                tidy(wf_plug, "raters")$outfit_mnsq)
   for (x in list(wf, wf_plug)) {
     p <- plot(x, "raters", fit_statistic = "outfit", draw = FALSE)
-    prefix <- if (x$diagnostics$fit_method == "posterior") "post_" else ""
-    expect_equal(p$data$FitMnSq, tidy(x, "raters")[[paste0(prefix, "outfit_mnsq")]])
-    expect_equal(p$data$FitZSTD, tidy(x, "raters")[[paste0(prefix, "outfit_zstd")]])
+    expect_equal(p$data$FitMnSq, tidy(x, "raters")$outfit_mnsq)
+    expect_equal(p$data$FitZSTD, tidy(x, "raters")$outfit_zstd)
     expect_true(is.na(p$data$Low[p$data$Level == level]))
     expect_false("DiagnosticFlag" %in% names(p$data))
   }
@@ -38,7 +37,7 @@ test_that("anchored calibrations pass through a workflow with their retained row
   expect_true(all(ids$x > last[as.character(ids$label)]))
   post <- both$data$FitBasis == "Posterior-integrated"
   expect_equal(both$data$FitZSTD[post], tidy(wf, "raters")$post_outfit_zstd)
-  expect_equal(both$data$FitZSTD[!post], tidy(wf, "raters")$outfit_zstd)
+  expect_equal(both$data$FitZSTD[!post], tidy(wf, "raters")$plugin_outfit_zstd)
   expect_true(any(grepl("Infit .*0 of 4", attr(both, "mfrm_notes"))))
 })
 

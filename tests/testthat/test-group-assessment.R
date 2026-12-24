@@ -44,6 +44,47 @@ test_that("a single shared integral reproduces joint probabilities and posterior
   }
 })
 
+test_that("variance scores include every pair of members within a shared activity", {
+  a <- ga_data()
+  b <- transform(a, Person = paste0(Person, "2"), Group = "other", Score = 2 - Score)
+  d <- rbind(a, b, transform(b[1:2, ], Person = "c2", Score = c(2, 3)))
+  fit <- function(v, w, data = d, score = TRUE) {
+    .mfrm_ga_fixed(data, list(S = c(-.7, .45), G = c(-1, .2, .8)),
+                   c(x = -.2, y = .2), "G", sqrt(w), sqrt(v), variance_score = score)
+  }
+  expect_error(fit(1, 0, score = NA), "variance_score")
+  expect_null(fit(1, 0, score = FALSE)$variance_score)
+  f <- fit(1.44, .49)
+  # Independent identity from the second moments at positive variances.
+  person <- f$persons
+  group <- f$groups
+  idx <- match(person$Group, group$Group)
+  dv <- rowsum(person$theta_var + person$theta^2 - 1.44, idx, reorder = FALSE) / (2 * 1.44^2)
+  dw <- (group$eta_var + group$eta^2 - .49) / (2 * .49^2)
+  expect_lt(max(abs(f$variance_score - cbind(dv, dw))), 1e-8)
+  reverse <- fit(1.44, .49, d[nrow(d):1, ])
+  expect_equal(reverse$variance_score[group$Group, ], f$variance_score, tolerance = 1e-11)
+  # All shared responses are successes, so the group score must include
+  # the cross-products even when the shared variance is exactly zero.
+  d$Score <- ifelse(d$Criterion == "G", 1, 0)
+  rare <- .mfrm_ga_fixed(d, list(S = 800, G = 800), c(x = 0, y = 0), "G", 0,
+                         variance_score = TRUE)
+  expect_equal(unname(rare$variance_score), cbind(c(1, 1.5), c(2, 4.5)), tolerance = 1e-10)
+})
+
+test_that("the group variance score is continuous down to its right derivative", {
+  d <- expand.grid(Criterion = paste0("C", 1:5), Person = c("a", "b"), Rater = c("x", "y"))
+  d$Group <- "pair"
+  d$Score <- c(4, 4, 4, 4, 4, 4, 3, 3, 1, 2, 4, 3, 2, 3, 1, 1, 2, 1, 0, 0)
+  steps <- setNames(lapply(0:4, function(i) seq(-1.75, -.25, .5) + .5 * i), paste0("C", 1:5))
+  # Independent uniform-grid integration at zero and at variance 1e-12.
+  for (w in c(0, 1e-12)) {
+    f <- .mfrm_ga_fixed(d, steps, c(x = -.5, y = .5), c("C4", "C5"), sqrt(w),
+                         sqrt(4.67), variance_score = TRUE)
+    expect_lt(abs(f$variance_score[1, "group_variance"] + 1.86144934895), 1e-9)
+  }
+})
+
 test_that("group scores reject encoded integers before checking rubric support", {
   d <- ga_data()
   class(d$Score) <- "uint32"
@@ -67,6 +108,79 @@ test_that("far-tail posterior moments agree with a dense grid at high orders", {
     expect_equal(out$persons$theta, rep(mu, 2), tolerance = 1e-11)
     expect_equal(out$persons$theta_var, rep(variance, 2), tolerance = 1e-11)
   }
+  # The posterior is centered near 36, outside the compact rule. Retrying
+  # on the population scale must still pass the standard stability checks.
+  checked <- .mfrm_ga_fixed(d, list(S = 80, G = 80), c(a = 0, b = 0), "G", 0, theta_sd = 3)
+  expect_equal(checked$quadrature_check$theta_node_sd, 3)
+  expect_true(is.na(checked$quadrature_check$joint_change))
+  expect_lt(max(abs(c(checked$logLik - loglik, checked$persons$theta - mu,
+                      checked$persons$theta_var - variance))), 1e-8)
+  # Both 242 and 243 unit-scale rules miss the same tail of this tilted
+  # normal. The four near-zero success probabilities tilt its mean by 4v.
+  tilted <- .mfrm_ga_fixed(d, list(S = 800, G = 800), c(a = 0, b = 0), "G", 0,
+                            theta_sd = 2.1)
+  expect_lt(max(abs(tilted$persons$theta_var - 2.1^2)), 1e-8)
+  expect_lt(max(abs(tilted$persons$theta - 4 * 2.1^2)), 1e-8)
+  expect_equal(tilted$quadrature_check$theta_node_sd, 2.1)
+})
+
+test_that("a change in both quadrature axes can exceed both single-axis changes", {
+  # Independently integrated on uniform grids with spacings 0.125 and 0.0625.
+  # The earlier rule stopped at 63 x 31 for the split assignment and
+  # 127 x 31 for the crossed assignment. Both exceeded 1e-8 in a variance.
+  steps <- setNames(lapply(0:4, function(i) seq(-1.75, -.25, .5) + .5 * i), paste0("C", 1:5))
+  d <- expand.grid(Criterion = names(steps), Person = c("a", "b"), Rater = c("x", "y"),
+                   Group = "pair", stringsAsFactors = FALSE)
+  check <- function(data, v, w, reference, q = 31L) {
+    f <- .mfrm_ga_fixed(data, steps, c(x = -.5, y = .5), c("C4", "C5"), sqrt(w), sqrt(v),
+                        quad_points = q)
+    p <- f$persons
+    value <- c(f$logLik, f$groups$eta, f$groups$eta_var, p$theta, p$theta_var,
+               p$theta_eta_cov, p$phi, p$phi_var)
+    expect_lt(max(abs(value - reference)), 1e-8)
+    qc <- f$quadrature_check
+    expect_equal(qc$theta_node_sd, 1)
+    expect_true(all(c(qc$max_change, qc$joint_change) <= 1e-8))
+    qc
+  }
+  split <- d[c(1:5, 16:20), ]
+  split$Score <- c(3, 4, 4, 1, 2, 4, 0, 3, 1, 0)
+  ref <- c(-16.384930101170642, -.558812679683273, .326124728472070, .619509464698051,
+           .232306861118803, .353260302691300, .231762772909356, -.185507110296771,
+           -.073565993607066, .060696785014778, -.326505818564471, .308370810569822,
+           .410755514167289)
+  checked <- check(split, 4.67, .78, ref)
+  expect_true(all(checked$order > c(63, 31)))
+  limit <- check(split, 4.67, .78, ref, 243L)
+  expect_equal(unname(limit$comparison), c(242, 242))
+  expect_true(is.finite(limit$range_change) && limit$range_change <= 1e-8)
+
+  # The same score pattern in three independent pairs. At 63 x 31 each
+  # log likelihood is within tolerance but the total misses by 1.19e-8.
+  split$Score <- c(4, 3, 4, 2, 1, 4, 2, 4, 0, 2)
+  pooled <- do.call(rbind, lapply(1:3, function(j) {
+    transform(split, Group = j, Person = paste0(Person, j))
+  }))
+  many <- .mfrm_ga_fixed(pooled, steps, c(x = -.5, y = .5), c("C4", "C5"),
+                         sqrt(.78), sqrt(4.67))
+  expect_lt(abs(many$logLik - 3 * (-15.2818450509819)), 1e-8)
+  expect_lt(max(abs(many$groups$logLik + 15.2818450509819)), 1e-8)
+
+  # A uniform expansion makes the centre too coarse for these independent
+  # repeats, even though the compact estimate agrees with direct integration.
+  repeated <- d
+  repeated$Rater <- ifelse(repeated$Person == "a", "x", "y")
+  repeated$Score <- c(3, 3, 1, 2, 2, 1, 3, 1, 1, 0, 1, 2, 0, 3, 4, 2, 1, 3, 2, 4)
+  narrow <- .mfrm_ga_fixed(repeated, steps, c(x = -.5, y = .5), c("C4", "C5"),
+                           sqrt(.78), sqrt(4.67), repeated_ratings = "independent")
+  expect_lt(narrow$quadrature_check$range_change, 1e-8)
+  expect_equal(narrow$quadrature_check$theta_node_sd, 1)
+
+  d$Score <- c(4, 4, 4, 4, 4, 2, 3, 1, 1, 1, 4, 3, 4, 3, 3, 2, 2, 1, 1, 0)
+  check(d, 1, .5, c(-21.653574009546958, .250268219828330, .181050162120653,
+        1.821616735670077, -.635527567869887, .231823714468987, .109561353611390,
+        -.089209298840486, -.051889399140780, 2.071884955498386, -.385259348041557,
+        .234455278908665, .186832717450483))
 })
 
 test_that("groups factor independently across interleaved rows and log probabilities stay finite", {

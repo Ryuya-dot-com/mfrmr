@@ -14,7 +14,13 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6.8, fig.heig
 
 ## Workflow calibration and FACETS table correspondence
 
-> **Matching `FACETS` numerically vs. using the default `MML` workflow:** Pass `model = "RSM", method = "JML"` whenever you want direct numerical alignment with `FACETS` Tables 4, 6, 7, 13, and 14 (see [Get Started](get-started.html)). The table-mapping example below uses the `mfrm_analysis()` default (`method = "MML"`), which produces the same table layout and also supports cohort population estimation and `TAM` alignment.
+> **Comparing results with FACETS.** For a shared rating scale, start with
+> `model = "RSM", method = "JML"` and match the settings in the original
+> analysis. Standardized fit statistics can differ enough to change a
+> screening decision near a cutoff. Check the underlying mean squares,
+> standardization and rounding before acting on a flag.
+> The example below uses the default `MML` workflow to illustrate the table
+> layout. See [Get Started](get-started.html) for a JML example.
 
 Start with `example_core`, where each row records one score (`1–4`) from a `Rater` for a `Person` on an analytic `Criterion`. `mfrm_analysis()` fits the shared-step rating scale model (`RSM`), computes element fit diagnostics, and runs an observed-score generalizability study:
 
@@ -116,6 +122,14 @@ render_mfrm_report(limited_fit, format = "html", file = limited_report)
 ```
 
 ## Rater fit screening and across-criterion score patterns
+
+Read `fit_basis` before interpreting ZSTD. Under MML, the default accounts for uncertainty about each person's ability. To see how the same ratings look when each ability is replaced by one estimate, compare the last two columns below.
+
+```{r rater-fit-basis}
+tidy(wf, "raters")[c("term", "fit_basis", "infit_mnsq", "infit_zstd", "plugin_infit_zstd")]
+```
+
+A change of sign here describes fit around its expected value. Rater severity is reported separately in `estimate`. When comparing software, align the rating rows, score scale, estimation method and ZSTD correction. Check `summary(diagnose_mfrm(wf$fit))$fit_settings` for the model defaults.
 
 `Infit` and `Outfit` mean-square screening flags depend on both the chosen interval (`[0.70, 1.30]` by default, inclusive of endpoints, evaluated on unrounded values) and how examinee ability enters residual calculation (`fit_method = "posterior"` by default under `MML` vs `"plugin"`):
 
@@ -232,8 +246,14 @@ Compare `MML` and `CML` facet and `WLE` examinee estimates on identical ratings 
 sensitivity <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score") |>
   step_mfrm_measure(person_score = "WLE", compare_methods = "CML")
 summary(sensitivity)$method_comparison[
-  c("Method", "ScoreMethod", "InferenceStatus", "PersonMAD", "RaterMaxDiff")]
+  c("Method", "InferenceStatus", "PersonsCompared", "PersonMAD",
+    "RatersCompared", "RatersExcluded", "RaterMaxDiff")]
 ```
+
+Read the counts before interpreting the differences. If `RatersCompared`
+is zero, the maximum difference is unknown. Inspect `ComparisonNote`,
+shared performances and anchors. For a specific pair in the same panel,
+check the difference with `mfrm_contrasts()`.
 
 ### Summary of Monte Carlo interval recovery studies
 

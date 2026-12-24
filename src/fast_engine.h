@@ -1501,14 +1501,19 @@ inline WleResult score_wle_persons(const FastDesignSpec& spec,
 // 6. Single-Pass Diagnostics, Fair(M), Fair(Z), Real SE, & RajuSA-Welch Bias
 // ============================================================================
 
-inline double compute_zstd_facets(double mnsq, double df, bool whexact, double cap = 9.0) {
-  if (!std::isfinite(mnsq) || !std::isfinite(df) || mnsq < 0.0 || df < 1.0) return kNaN;
-  double q = std::sqrt(2.0 / df);
+// The two fit bases estimate q differently but share the transform and cap.
+inline double zstd_from_mnsq(double mnsq, double q, bool whexact, double cap = 9.0) {
+  if (!std::isfinite(mnsq) || mnsq < 0.0 || !std::isfinite(q) || q <= 0.0) return kNaN;
   double z = 3.0 * (std::cbrt(mnsq) - 1.0) / q + (whexact ? (q / 3.0) : 0.0);
   if (cap > 0.0 && std::isfinite(cap)) {
     z = std::max(-cap, std::min(cap, z));
   }
   return z;
+}
+
+inline double compute_zstd_facets(double mnsq, double df, bool whexact, double cap = 9.0) {
+  if (!std::isfinite(df) || df < 1.0) return kNaN;
+  return zstd_from_mnsq(mnsq, std::sqrt(2.0 / df), whexact, cap);
 }
 
 struct ElementDiagTable {

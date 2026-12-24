@@ -116,7 +116,8 @@
 }
 
 .mfrm_wright_elements <- function(fit, newdata, readiness) {
-  fc <- fit$facets[is.finite(fit$facets$Estimate), , drop = FALSE]
+  fc <- .mfrm_checked_facets(fit)
+  fc <- fc[is.finite(fc$Estimate), , drop = FALSE]
   st <- fit$steps[fit$steps$Supported & fit$steps$Identified & is.finite(fit$steps$Estimate), , drop = FALSE]
   enc <- fit$encoding
   step_title <- "Step offsets"

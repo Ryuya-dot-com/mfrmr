@@ -23,20 +23,23 @@ local({
     xml2::xml_attr(images, "alt") <- ""
     as.character(html)
   }
-  file <- page("plot.mfrm_fit", 4L)
+  file <- page("plot.mfrm_fit", 8L)
   run_hook()
   alt <- get_alt(file)
-  stopifnot(length(alt) == 4L, all(nzchar(alt)),
-    grepl("R04 on Content", alt[4]), grepl("Fair average", alt[4]),
-    grepl("calibration means", alt[4]))
+  stopifnot(length(alt) == 8L, all(nzchar(alt)),
+    grepl("half-logit bins", alt[4]), grepl("Background bands", alt[5]),
+    grepl("Compact Wright", alt[6]), grepl("89%", alt[7]),
+    grepl("R04 on Content", alt[8]), grepl("Fair average", alt[8]),
+    grepl("calibration means", alt[8]))
   unlink(file)
 
-  file <- page("check_mfrm_connectivity", 6L)
+  file <- page("check_mfrm_connectivity", 7L)
   run_hook()
   alt <- get_alt(file)
-  stopifnot(length(alt) == 6L, all(nzchar(alt)),
-    grepl("disjoint criterion pairs", alt[1]),
-    grepl("rank deficit one", alt[6]))
+  stopifnot(length(alt) == 7L, all(nzchar(alt)),
+    grepl("2 of 6 individual ability", alt[1]),
+    grepl("disjoint criterion pairs", alt[2]),
+    grepl("rank deficit one", alt[7]))
   unlink(file)
 
   file <- page("as_ggplot", 3L, c("Authored description", "", ""))

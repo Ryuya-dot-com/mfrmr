@@ -1768,9 +1768,8 @@ diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "bot
   mnsq_range <- .mfrm_validate_mnsq_range(mnsq_range)
   zstd_limit <- .mfrm_validate_zstd_limit(zstd_limit)
   p_df <- .mfrm_checked_persons(fit)
-  f_df <- fit$facets
   p_df$Fixed <- match(p_df$Person, fit$encoding$person_levels) %in% which(is.finite(fit$encoding$person_anchor))
-  f_df <- .mfrm_report_facet_locations(f_df, .mfrm_fixed_facet_rows(fit$encoding, f_df))
+  f_df <- .mfrm_report_facet_locations(fit)
   p_df$ModelSE[p_df$Fixed] <- p_df$RealSE[p_df$Fixed] <- NA_real_
 
   calc_rel <- function(est, se, eap = FALSE) {
@@ -1843,6 +1842,7 @@ diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "bot
   )
   rownames(measures_tbl) <- NULL
   resolved_fm <- .mfrm_resolve_fit_method(f_df, fit$method, fit_method)
+  measures_tbl <- .mfrm_on_fit_basis(measures_tbl, resolved_fm)
 
   std_res <- stats::residuals(fit, type = "pearson")
   exp_sc <- stats::fitted(fit, type = "response")
@@ -1927,6 +1927,7 @@ summary.mfrm_diagnostics <- function(object, digits = 3L, top_n = 10L, include_p
   } else {
     object$fit_method %||% "plugin"
   }
+  meas_sub <- .mfrm_on_fit_basis(meas_sub, fm)
   report <- .mfrm_fit_screen(meas_sub, object$fit, fm, rng, zlim, readiness, digits, reference)
   flagged_fit <- meas_sub[which(report$screen$Flagged), , drop = FALSE]
   patterns <- object$rating_patterns
@@ -2008,6 +2009,9 @@ print.summary.mfrm_diagnostics <- function(x, ...) {
     metrics <- c("Infit", "Outfit")
     if ("InfitZSTD" %in% names(fl)) {
       metrics <- c(metrics, "InfitZSTD", "OutfitZSTD")
+      if (!is.null(x$fit_settings$PluginWhexact))
+        cat("Wilson-Hilferty q/3 correction:", if (is.na(x$fit_settings$Whexact)) "unknown" else
+            if (x$fit_settings$Whexact) "included" else "omitted", "\n")
       cat(sprintf("Separate ZSTD checks (absolute value above %s). Flagged elements use MnSq only.\n",
                   .mfrm_screen_number(x$fit_settings$ZSTDLimit, 1L)))
     }

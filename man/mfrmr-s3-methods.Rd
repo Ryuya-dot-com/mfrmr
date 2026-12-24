@@ -109,12 +109,17 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
   \item{newdata}{Rating conditions containing the fitted base facet columns.
     An explicit numeric \code{theta} column sets ability (\code{Theta} is an alias when it is not a model facet; conflicting columns are rejected); otherwise known person
     IDs use the primary fitted score. With no person column the default
-    ability is zero. New IDs use the fitted mean under an intercept-only
+    ability is zero. A missing ID in a supplied column gives \code{NA} for
+    that row's prediction and SE unless ability is supplied explicitly.
+    The warning \code{mfrm_missing_person_id} gives the affected \code{rows}.
+    New, nonmissing IDs use the fitted mean under an intercept-only
     model or zero under a zero-mean model. Under a latent regression, missing
     covariates, unsupported levels and nonfinite values withhold predictions
     and SEs for the affected IDs. The warning \code{mfrm_missing_covariates}
     carries \code{ids}, \code{rows} and \code{reasons}. Supply the predictors
-    in \code{person_data}. \code{NULL} for \code{newdata} uses
+    in \code{person_data}. For a mix of known and new IDs the message
+    \code{mfrm_new_person_reference} records the \code{rows} and \code{basis}
+    of successful new-ID predictions. \code{NULL} for \code{newdata} uses
     retained rating rows.}
   \item{type}{For DFF printing, \code{"contrast"} shows the usual test results.
     Use \code{"support"} for group counts and score frequencies
@@ -207,6 +212,12 @@ Inspect \code{mfrm_step_thresholds(fit)} for the affected transitions.
 \code{coef(fit, type = "person")} and its \code{"persons"} alias warn
 when returning diagnostic estimates from such a fit. To check whether
 WLE scores can be used, inspect \code{predict(fit, type = "wle")$Status}.
+
+If a facet location can shift without changing fitted probabilities,
+the reported location and its SE are \code{NA}. Use \code{coef(fit, "facets")}
+or \code{as.data.frame(fit, component = "facets")} for reporting.
+The free parameter vector is for numerical work. A difference between two
+levels may still be estimable. Check it with \code{\link{mfrm_contrasts}}.
 
 For MML, \code{coef()} and \code{vcov()} warn when extracting facet
 coordinates or covariance from a calibration flagged for population links.

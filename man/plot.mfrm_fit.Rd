@@ -154,6 +154,13 @@ the plug-in Real SE when available, including on posterior plots.
 Fixed measures have no estimated interval. Review the notes when the
 fit is not ready for screening.
 
+For \code{type = "persons"} and \code{type = "qc"}, Infit and Outfit follow
+the workflow's diagnostic method, or the fitted model's default if none was
+selected. Choose \code{fit_method = "posterior"} for MML or
+\code{fit_method = "plugin"} for point-based statistics. The plotted
+reference ranges are descriptive. Use \code{tidy(wf, "raters")} for
+the workflow decision.
+
 For diagnostic objects, \code{type = "residual_pca"} displays first-component
 loadings. With a usable simulation reference from \code{\link{diagnose_mfrm}},
 the notes give the observed eigenvalue, the upper 95\% reference limit,

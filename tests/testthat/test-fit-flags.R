@@ -176,24 +176,107 @@ test_that("the selected MML basis reaches the screen, checks and workbook", {
   f <- readRDS(system.file("examples", "operational-mml.rds", package = "mfrmr"))$fit
   d <- diagnose_mfrm(f)
   posterior <- summary(d, include_person = TRUE)
-  plugin <- summary(d, reference = d$measures, fit_method = "plugin")
+  expect_error(summary(d, reference = d$measures, fit_method = "plugin"), "FitBasis")
+  ref <- diagnose_mfrm(f, fit_method = "plugin")$measures
+  plugin <- summary(d, reference = ref, fit_method = "plugin")
   expect_identical(posterior$fit_settings$Basis, "posterior")
   expect_identical(plugin$fit_settings$Basis, "plugin")
+  expect_true(posterior$fit_settings$Whexact)
+  expect_false(posterior$fit_settings$PluginWhexact)
+  expect_false(plugin$fit_settings$Whexact)
   expect_equal(posterior$fit_screen$InfitZSTD, d$measures$PostInfitZSTD)
-  expect_equal(plugin$fit_screen$InfitZSTD, d$measures$InfitZSTD)
+  expect_equal(plugin$fit_screen$InfitZSTD, ref$InfitZSTD)
   for (metric in c("InfitMnSq", "OutfitMnSq", "InfitZSTD", "OutfitZSTD")) {
     a <- posterior$fit_checks
     b <- plugin$fit_checks
     expect_equal(a$Value[a$Statistic == metric], d$measures[[paste0("Post", metric)]])
-    expect_equal(b$Value[b$Statistic == metric], d$measures[[metric]])
+    expect_equal(d$measures[[metric]], d$measures[[paste0("Post", metric)]])
+    expect_equal(b$Value[b$Statistic == metric], d$measures[[paste0("Plugin", metric)]])
   }
   expect_true(all(plugin$fit_checks$Agree, na.rm = TRUE))
+  legacy <- d
+  legacy$measures <- ref
+  legacy$measures$FitBasis <- NULL
+  expect_identical(summary(legacy, include_person = TRUE)$fit_screen, posterior$fit_screen)
+  expect_identical(summary(legacy, fit_method = "plugin", include_person = TRUE)$fit_screen,
+                   plugin$fit_screen)
   skip_if_not_installed("openxlsx")
   path <- export_facets_tables(d)
   on.exit(unlink(path), add = TRUE)
   expect_identical(openxlsx::read.xlsx(path, sheet = "Fit settings", startRow = 3)$Basis, "posterior")
   tab <- openxlsx::read.xlsx(path, sheet = "Fit checks", startRow = 3)
   expect_equal(tab$Value, posterior$fit_checks$Value)
+})
+
+test_that("MML tables and plots use the same rater statistics as the selected screen", {
+  skip_on_cran()
+  data <- load_mfrmr_data("example_core")
+  f <- fit_mfrm(data, "Person", c("Rater", "Criterion"), "Score", model = "RSM",
+                method = "MML", rating_min = 1, rating_max = 4, quad_points = 121L, reltol = 1e-10)
+  # TAM 4.3-25 msq.itemfit, grouped by rater. Full 48 x 16 response matrix,
+  # scores 0:3, shared steps, 121 nodes on [-9, 9], conv 1e-9, convD 1e-11.
+  tam <- rbind(
+    R01 = c(1.046095585, 1.046750601,  0.522945960,  0.518935678),
+    R02 = c(0.914580076, 0.992510820, -0.918919008, -0.047141949),
+    R03 = c(0.973252416, 0.978581892, -0.262223674, -0.197446940),
+    R04 = c(1.038114542, 1.027371025,  0.437927953,  0.317346747))
+  wf <- mfrm_workflow(data, "Person", c("Rater", "Criterion"), "Score", fit = f)
+  post <- step_mfrm_diagnose(wf)
+  point <- step_mfrm_diagnose(wf, fit_method = "plugin")
+  r <- tidy(post, "raters")
+  cols <- c("infit_mnsq", "outfit_mnsq", "infit_zstd", "outfit_zstd")
+  expect_setequal(r$term, rownames(tam))
+  expect_lt(max(abs(as.matrix(r[cols]) - tam[r$term, ])), 1e-6)
+  expect_true(all(r$fit_basis == "posterior"))
+  expect_lt(r$plugin_infit_zstd[r$term == "R01"], 0)
+  expect_equal(tidy(point)$infit_zstd, r$plugin_infit_zstd)
+  expect_equal(tidy(point)$real.se, r$real.se)
+  expect_equal(tidy(f, fit_method = "plugin")$infit_zstd, f$facets$InfitZSTD)
+  expect_error(tidy(f, "steps", fit_method = "plugin"), "facets")
+  for (x in list(post, point)) {
+    basis <- x$diagnostics$fit_method
+    meta <- summary(x)$metadata$calibration
+    expect_identical(meta$FitBasis, basis)
+    expect_identical(meta$Whexact, basis == "posterior")
+    expect_false(meta$PluginWhexact)
+    expect_false(grepl("plugin_infit|post_infit", format_mfrm_table(x, "raters")))
+    expect_equal(summary(x)$measurement_facets$InfitZSTD, tidy(x, "facets")$infit_zstd)
+    expect_equal(tidy(x, "persons")$infit_zstd, tidy(f, "persons", fit_method = basis)$infit_zstd)
+    expect_equal(plot(x, "persons", draw = FALSE)$data$InfitMnSq, tidy(x, "persons")$infit_mnsq)
+    qc <- plot(x, "qc", draw = FALSE)$data
+    expect_equal(qc$Y[qc$Panel == "1. Facet Infit MnSq"], tidy(x, "facets")$infit_mnsq)
+    expect_match(format_mfrm_table(x, "fit"), basis)
+  }
+  f$facets$PostInfitZSTD[1L] <- NA_real_
+  expect_true(is.na(tidy(f)$infit_zstd[1L]))
+  expect_true(is.finite(tidy(f)$plugin_infit_zstd[1L]))
+})
+
+test_that("the plug-in correction is explicit and leaves calibration and mean squares unchanged", {
+  data <- load_mfrmr_data("example_core")
+  wf <- mfrm_workflow(data, "Person", c("Rater", "Criterion"), "Score")
+  a <- step_mfrm_measure(wf, method = "JML")$fit
+  b <- mfrm_analysis(data, "Person", c("Rater", "Criterion"), "Score", method = "JML",
+                     whexact = TRUE)$fit
+  expect_false(summary(diagnose_mfrm(a))$fit_settings$Whexact)
+  expect_true(summary(diagnose_mfrm(b))$fit_settings$Whexact)
+  expect_equal(coef(a), coef(b))
+  expect_equal(a$facets$InfitMnSq, b$facets$InfitMnSq)
+  expect_true(all(b$facets$InfitZSTD > a$facets$InfitZSTD))
+  expect_true(all(b$facets$OutfitZSTD > a$facets$OutfitZSTD))
+  batch <- mfrm_batch_fit(list(data), "Person", c("Rater", "Criterion"), "Score",
+                          method = "JML", whexact = TRUE)[[1L]]
+  expect_equal(batch$facets$InfitZSTD, b$facets$InfitZSTD)
+  expect_error(mfrm_batch_fit(list(data), "Person", c("Rater", "Criterion"), "Score",
+                              whexact = NA), "whexact")
+  wf$fit <- a
+  cached <- step_mfrm_diagnose(wf)
+  cached$fit <- b
+  expect_null(summary(cached)$rater_diagnostics)
+  expect_error(tidy(cached), "step_mfrm_diagnose")
+  fresh <- step_mfrm_diagnose(cached)
+  expect_equal(tidy(fresh)$infit_zstd, b$facets$InfitZSTD[b$facets$Facet == "Rater"])
+  expect_error(step_mfrm_measure(wf, method = "JML", whexact = "TRUE"), "whexact")
 })
 
 test_that("rater and criterion summaries reproduce the individual feedback and raw scores", {

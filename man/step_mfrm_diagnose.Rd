@@ -65,7 +65,9 @@ mixtures imply different thresholds; \code{CutLogitMin}/\code{CutLogitMax} give 
 \item{fit_method}{Fit-statistic basis used for rater screening: \code{"auto"} (default;
 uses posterior-integrated \code{PostInfitMnSq}/\code{PostInfitZSTD}
 for \code{MML}, and point-estimate plug-in \code{InfitMnSq}/\code{InfitZSTD} for \code{JML}/\code{CML}),
-\code{"posterior"}, or \code{"plugin"}. \code{RealSE} always uses plug-in \code{InfitMnSq}.}
+\code{"posterior"}, or \code{"plugin"}. The primary Infit and Outfit columns
+in \code{tidy()} follow this choice. Check \code{fit_basis} before comparing
+values. \code{RealSE} always uses plug-in \code{InfitMnSq}.}
 }
 \value{
 Updated \code{tidymfrm} workflow object with \verb{$diagnostics}.
