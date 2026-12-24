@@ -42,10 +42,9 @@ partition retained rows by whether a standardized residual is finite.
 respective denominators are zero. All six counts are missing before diagnosis.
 }
 \examples{
-# Saved JML calibration of example_core; see fit_mfrm() for estimation.
-saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
-ratings <- load_mfrmr_data(saved$dataset)
-wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
-                    fit = saved$fit)
+ratings <- load_mfrmr_data("example_core")
+wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score")
 glance(wf)
+glance(wf$fit)
+glance(wf$gtheory)
 }

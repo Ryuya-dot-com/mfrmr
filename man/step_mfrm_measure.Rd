@@ -182,8 +182,8 @@ estimable with \code{\link{mfrm_contrasts}}.
 Run \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}} again to attach diagnostics for the new calibration.
 }
 \examples{
-utils::data("mfrmr_example_core", package = "mfrmr")
-wf <- mfrm_workflow(mfrmr_example_core, "Person", c("Rater", "Criterion"), "Score") |>
+ratings <- load_mfrmr_data("example_core")
+wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score") |>
   step_mfrm_measure(model = "GPCM", method = "MML", slope_facet = "Rater")
 tidy(wf, component = "slopes")
 }

@@ -58,9 +58,8 @@ calibration cannot be used for a precision curve.
 \code{\link{fit_mfrm}}, \code{\link{classification_table}}, \code{\link{score_mfrm_bundle}}, \code{\link{plot.mfrm_fit}}
 }
 \examples{
-# Saved JML calibration of example_core; see fit_mfrm() for estimation.
-saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
-fit <- saved$fit
+ratings <- load_mfrmr_data("example_core")
+fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score")
 
 info <- compute_information(fit, theta_range = c(-4, 4), theta_points = 81L)
 head(info$test_information)

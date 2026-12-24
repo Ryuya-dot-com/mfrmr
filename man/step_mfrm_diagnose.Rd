@@ -147,11 +147,15 @@ reverses an extreme-score decision, prefer \code{person_score = "WLE"} for
 cohort-independent high-stakes pass/fail decisions.
 When none qualify, \code{PassCount} and \code{PassRatePct} are missing.
 A missing standard error alone does not exclude a score from the pass count.
+Under \code{readiness_scope = "partial"}, isolated boundary-separated or
+unidentified raters are marked for review while locally ready raters are
+screened strictly within their own \code{ComponentId} (applying panel mean,
+SD, and small-panel rules per component).
 See \code{\link[=analyze_dff]{analyze_dff()}} for refit restrictions.
 }
 \examples{
-utils::data("mfrmr_example_core", package = "mfrmr")
-wf <- mfrm_workflow(mfrmr_example_core, "Person", c("Rater", "Criterion"), "Score") |>
+ratings <- load_mfrmr_data("example_core")
+wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score") |>
   step_mfrm_measure(model = "RSM", method = "MML") |>
   step_mfrm_diagnose(cut_scores = c(2.5, 3.0))
 tidy(wf, component = "raters")

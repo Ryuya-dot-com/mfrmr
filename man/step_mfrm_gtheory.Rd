@@ -30,7 +30,10 @@ Supply a subset explicitly if the workflow has more than four facets.}
 \item{g_scores}{Optional character vector of score columns for multivariate G-Study.}
 
 \item{g_facet_roles}{Named fixed and random roles for the observed-score
-G-study only. See \code{\link{mfrm_g_study}}. Fixed levels require complete crossing.}
+G-study only. See \code{\link{mfrm_g_study}}. With \code{g_method = "auto"}
+(default) or \code{"reml"}, fixed facets support missing, unbalanced, nested,
+and replicated designs; moment-based methods (\code{"urgenova"}, \code{"anova"},
+\code{"minque0"}) require complete crossing.}
 
 \item{g_fixed_weights}{Optional named list of level weights for fixed G-study
 facets. Each vector must name all its levels and sum to one.}
@@ -49,9 +52,11 @@ facets. Each vector must name all its levels and sum to one.}
 Updated \code{tidymfrm} workflow object with \verb{$gtheory}.
 }
 \description{
-Decomposes observed rating variance via C++ \code{urGENOVA} (supporting crossed,
-nested \code{nesting}, and multivariate composite \code{g_scores} / \code{g_weights} designs)
-and evaluates candidate D-Study designs against \code{target_g} and \code{target_phi}.
+Decomposes observed rating variance via C++ \code{urGENOVA} or sparse-matrix
+\code{REML} (\code{g_method = "auto"} by default, supporting crossed, nested
+\code{nesting}, incomplete/fixed-facet, and multivariate composite
+\code{g_scores} / \code{g_weights} designs) and evaluates candidate D-Study
+designs against \code{target_g} and \code{target_phi}.
 }
 \details{
 A connected rating design can support calibration while failing to
@@ -68,8 +73,8 @@ For \code{"anova"}, \code{"minque0"}, or \code{"urgenova"}, fixed facets still
 require a complete crossed table with one row per cell.
 }
 \examples{
-utils::data("mfrmr_example_core", package = "mfrmr")
-wf <- mfrm_workflow(mfrmr_example_core, "Person", c("Rater", "Criterion"), "Score") |>
+ratings <- load_mfrmr_data("example_core")
+wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score") |>
   step_mfrm_gtheory(target_g = 0.80, target_phi = 0.75)
 tidy(wf, component = "g_study")
 }

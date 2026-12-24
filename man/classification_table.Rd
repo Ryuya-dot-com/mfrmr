@@ -229,7 +229,7 @@ drift <- classification_table(fit, plan[plan$Rater == "R01", ],
     theta_weights = "fitted", severity_shift = c(additional = -0.4))
 drift$additional$marginal[, c("OverBefore", "OverAfter", "ErrorReduction")]
 
-\dontrun{
+\donttest{
 # Inspect pilot uncertainty for the same two judges.
 boot <- classification_table(fit, plan[plan$Rater == "R01", ],
     additional_plan = plan[plan$Rater == "R02", ], theta = th,

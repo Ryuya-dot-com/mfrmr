@@ -27,11 +27,15 @@ that intentionally withhold invalid results.
   default, current MML estimates the latent mean and SD.}
   \item{MML quadrature}{Use \code{control = list(mml_integration = "fixed",
   quad_points = 31L)} to match a fixed 31-node Gauss-Hermite grid.}
-  \item{JML extreme-score adjustment}{Use \code{xtreme = 0.3} in
-  \code{mfrm_analysis()}, \code{step_mfrm_measure()}, or
-  \code{fit_mfrm(..., control = list(xtreme = 0.3))} to match the earlier
-  default adjustment when discrimination is fixed and order checks pass.
-  Current JML defaults to \code{xtreme = 0}.}
+  \item{JML extreme-score adjustment}{Use \code{control = list(facets_compat = TRUE)}
+  (or \code{xtreme = 0.3}) in \code{mfrm_analysis()}, \code{step_mfrm_measure()},
+  or \code{fit_mfrm()} to match the earlier default adjustment when
+  discrimination is fixed and order checks pass. Current JML defaults to
+  \code{xtreme = 0}.}
+  \item{Wright map fill}{Use \code{person_fill = "constant"} in
+  \code{plot(..., type = "wright")} to reproduce solid person bars. Current
+  Wright maps default to \code{person_fill = "fair_average"} with dark neutral
+  facet and step markers.}
   \item{\code{tidy()} standard errors and intervals}{Use
   \code{use_real_se = TRUE} (or \code{se_type = "real"}) for \code{RealSE}
   in both \code{std.error} and intervals. Current \code{tidy()} defaults

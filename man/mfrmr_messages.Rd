@@ -49,15 +49,23 @@ to rows of \code{newdata} in their original order.
   \code{fit$encoding$row_events}. A zero count can be intentional.
   Recover only verified records. If a planned pair was never scored,
   arrange a linked rating of the same performance where feasible.
-  Do not insert a zero or an average. If every pair occurs, check whether
-  raters share performances and criteria.}
+  Do not insert a zero or an average. If the missing cell was genuinely
+  unassigned and cannot be restored, \code{spec = list(interaction_policy = "observed_cells")}
+  restricts the interaction basis to observed cells (returning \code{NA} only
+  on unassigned cells during prediction), or \code{"regularized"} applies an
+  interaction-only L2 prior for \code{MML} or \code{JML}. If every pair occurs,
+  check whether raters share performances and criteria.}
   \item{No finite calibration}{
   With \code{no_finite_calibration} or \code{structural_likelihood_boundary},
   inspect \code{fit$boundary_audit}. Tabulate scores jointly by the interacting
   facets, for example \code{with(d, table(Rater, Criterion, Score))}.
   Look for combinations using only one endpoint even if each rater uses
   several categories overall. Verify score direction and missing codes.
-  More iterations cannot resolve separation.}
+  More iterations cannot resolve separation. Inspect \code{fit$local_readiness}
+  and \code{fit$facets$ElementStatus} to see which elements are isolated; when
+  \code{overall_status == "partial"}, pass \code{readiness_scope = "partial"} to
+  \code{diagnose_mfrm()} or \code{step_mfrm_diagnose()} to screen healthy
+  elements within each \code{ComponentId}.}
   \item{Unverified scores or rating steps}{
   \code{fair_score_not_verified} flags excluded scores.
   For \code{step_locations_not_verified} or \code{unobserved_step_category},
@@ -73,9 +81,12 @@ to rows of \code{newdata} in their original order.
   the two SE columns and any fixed abilities before reporting borderline counts.
   For \code{extreme_person_score}, verify the recorded ratings and the
   category limits. An unanchored all-minimum or all-maximum total has
-  no finite unadjusted JML measure. Keep that decision pending, report
-  \code{PassAvailable} with \code{PassCount}, and document any justified
-  scoring adjustment before refitting. For \code{fixed_by_design}, a supplied
+  no finite unadjusted JML measure (\code{FiniteMeasureCount}), though verified
+  extremes enter \code{DecisionEligible} at interior cutoffs via monotone
+  dominance and exact profile likelihood ratio. Use
+  \code{control = list(facets_compat = TRUE)} only when matching \code{FACETS}
+  \code{Xtreme = 0.3} tables, or \code{person_score = "WLE"} in \code{MML} for
+  cohort-independent individual decisions. For \code{fixed_by_design}, a supplied
   ability can give a Fair average but has no estimated interval. Check
   \code{Available_ModelSE} and \code{Available_RealSE} separately.}
 }

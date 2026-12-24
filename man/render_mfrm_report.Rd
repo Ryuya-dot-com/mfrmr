@@ -137,12 +137,8 @@ when the corresponding observed scores do not vary. Review the source rating rec
 before interpreting a screening result.
 }
 \examples{
-# Saved JML calibration of example_core; see fit_mfrm() for estimation.
-saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
-ratings <- load_mfrmr_data(saved$dataset)
-wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
-                    fit = saved$fit) |>
-  step_mfrm_diagnose()
+ratings <- load_mfrmr_data("example_core")
+wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score")
 md <- render_mfrm_report(wf, format = "markdown")
 tmp_html <- tempfile(tmpdir = tempdir(), fileext = ".html")
 render_mfrm_report(wf, format = "html", file = tmp_html)

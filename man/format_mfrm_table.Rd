@@ -49,12 +49,8 @@ coding and identification. Shared steps and facet-specific steps occupy separate
 Comparison statistics and test eligibility follow \code{\link{compare_mfrm}}.
 }
 \examples{
-# Saved JML calibration of example_core; see fit_mfrm() for estimation.
-saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
-ratings <- load_mfrmr_data(saved$dataset)
-wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
-                    fit = saved$fit) |>
-  step_mfrm_diagnose()
+ratings <- load_mfrmr_data("example_core")
+wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score")
 cat(format_mfrm_table(wf, component = "raters", engine = "markdown"))
-cat(format_mfrm_table(saved$fit, component = "steps"))
+cat(format_mfrm_table(wf$fit, component = "steps"))
 }

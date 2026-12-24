@@ -251,7 +251,10 @@ Supply a subset explicitly if the workflow has more than four facets.}
 \item{g_scores}{Optional character vector of score columns for multivariate G-Study.}
 
 \item{g_facet_roles}{Named fixed and random roles for the observed-score
-G-study only. See \code{\link{mfrm_g_study}}. Fixed levels require complete crossing.}
+G-study only. See \code{\link{mfrm_g_study}}. With \code{g_method = "auto"}
+(default) or \code{"reml"}, fixed facets support missing, unbalanced, nested,
+and replicated designs; moment-based methods (\code{"urgenova"}, \code{"anova"},
+\code{"minque0"}) require complete crossing.}
 
 \item{g_fixed_weights}{Optional named list of level weights for fixed G-study
 facets. Each vector must name all its levels and sum to one.}

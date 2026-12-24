@@ -79,8 +79,8 @@ Standard S3 return values delegated from the underlying fitted \code{mfrmr}
 model or workflow summary.
 }
 \examples{
-utils::data("mfrmr_example_core", package = "mfrmr")
-wf <- mfrm_workflow(mfrmr_example_core, "Person", c("Rater", "Criterion"), "Score") |>
+ratings <- load_mfrmr_data("example_core")
+wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score") |>
   step_mfrm_measure()
 coef(wf)
 confint(wf)
@@ -89,4 +89,6 @@ attr(logLik(wf), "nobs")
 AIC(wf)
 BIC(wf)
 head(predict(wf, type = "response"))
+head(fitted(wf))
+head(residuals(wf, type = "pearson"))
 }

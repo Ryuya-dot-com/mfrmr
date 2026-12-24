@@ -57,7 +57,7 @@ rater and group after DFF diagnosis. Pass \code{level} to select raters and
 \code{top_n} to limit the number of raters (default 25 without paging).
 See \code{\link{analyze_dff}} for definitions.
 \item \code{"facet_precision"}: After measurement and G-study steps, show
-Henderson variance components (squared score units) and facet locations
+Henderson or REML variance components (squared score units) and facet locations
 (logits) on independent axes. Supply \code{facet} to filter locations,
 \code{level} for both intervals (default 0.95) and \code{se_type} for
 locations (\code{"model"}, \code{"real"} or MML \code{"sandwich"}).
@@ -119,12 +119,8 @@ Use \code{draw = FALSE} to edit a static plot before printing it.
 Interpretation notes remain available in \code{attr(p, "mfrm_notes")}.
 }
 \examples{
-# Saved JML calibration of example_core; see fit_mfrm() for estimation.
-saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
-ratings <- load_mfrmr_data(saved$dataset)
-wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
-                    fit = saved$fit) |>
-  step_mfrm_diagnose()
+ratings <- load_mfrmr_data("example_core")
+wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score")
 p_wright <- plot(wf, type = "wright", palette = "okabe_ito", draw = FALSE)
 p_vir <- plot(wf, type = "raters", palette = "viridis", draw = FALSE)
 p_both <- plot(wf, type = "raters", fit_statistic = "both", draw = FALSE)

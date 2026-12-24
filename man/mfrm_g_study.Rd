@@ -54,12 +54,14 @@ Henderson's composite table additionally includes interval status.
 }
 \details{
 \subsection{Fixed and random facets}{
-Supply a complete crossed table with one row per
-person and combination of all observed facet levels. Missing identifiers,
-missing scores, repeated cells and nesting are unsupported with fixed
-facets, even with \code{missing = "omit"}. At least one random facet must
-remain. With all facets fixed and no replicate observations, independent
-repeat error cannot be identified by this procedure.
+For moment-based estimators (\code{"anova"}, \code{"minque0"}, and
+\code{"urgenova"}), supply a complete crossed table with one row per person
+and combination of all observed facet levels (missing identifiers, missing
+scores, repeated cells, and nesting are unsupported even with
+\code{missing = "omit"}). When ratings are missing, unbalanced, duplicated, or
+nested, use \code{method = "reml"} (see the next two subsections). In all
+estimators, at least one random facet must remain; with all facets fixed and
+no replicate observations, independent repeat error cannot be identified.
 
 Each score is averaged over the specified fixed levels within each
 person-by-random-facet cell before fitting the selected estimator.

@@ -29,10 +29,8 @@ Use \code{which(rows$UnexpectedFlag)} to select flagged rows. Use
 \code{is.na(rows$UnexpectedFlag)} to inspect unavailable cases.
 }
 \examples{
-# Saved JML calibration of example_core; see fit_mfrm() for estimation.
-saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
-ratings <- load_mfrmr_data(saved$dataset)
-wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
-                    fit = saved$fit)
+ratings <- load_mfrmr_data("example_core")
+wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score")
 head(augment(wf))
+head(augment(wf$fit))
 }

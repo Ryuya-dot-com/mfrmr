@@ -100,12 +100,8 @@ G-Study tables include \code{conf.low}, \code{conf.high}, and
 and the reporting guard for degrees of freedom below one.
 }
 \examples{
-# Saved JML calibration of example_core; see fit_mfrm() for estimation.
-saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
-ratings <- load_mfrmr_data(saved$dataset)
-wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
-                    fit = saved$fit) |>
-  step_mfrm_diagnose()
+ratings <- load_mfrmr_data("example_core")
+wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score")
 tidy(wf, component = "raters")
 glance(wf)
 head(augment(wf))

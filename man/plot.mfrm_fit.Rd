@@ -328,9 +328,8 @@ records the reasons. Neither visible bars nor a ready status establish nominal
 finite-sample coverage.
 }
 \examples{
-# Saved JML calibration of example_core; see fit_mfrm() for estimation.
-saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
-fit <- saved$fit
+ratings <- load_mfrmr_data("example_core")
+fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score")
 p1 <- plot(fit, type = "wright", palette = "okabe_ito")
 p2 <- plot(fit, type = "category_curves", palette = "viridis")
 p2 + ggplot2::labs(colour = "Score", shape = "Score", linetype = "Score")
