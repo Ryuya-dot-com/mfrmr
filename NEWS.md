@@ -33,6 +33,9 @@ from intentional bug and inference fixes:
 
 ## Easier workflow & clearer graphics
 
+- **Help argument grouping and complete core S3 methods (no new exported functions).**
+  - `?mfrm_analysis` and `?fit_mfrm` now include a structured `\subsection{Argument groups}` overview separating core inputs, model structure, anchors/rubric, G/D-study, diagnostics/cut scores, and advanced `spec`/`control` settings.
+  - Added forwarding and standard S3 methods across `tidymfrm` (`fitted`, `residuals`, `simulate`, `update`, `as.data.frame`, `mfrm_d_study`), `mfrm_fit` (`augment`, `formula`, `weights`, `deviance`), and `mfrm_gtheory` (`logLik`, `AIC`, `BIC`, `nobs`, `coef`, `glance`, `as.data.frame`). Exported function count remains unchanged at 46.
 - **Localized readiness, interaction missing-cell policies, and component-scoped screening.**
   - `fit_mfrm()` attaches `local_readiness`, `ElementStatus` (`"ready"`, `"locally_identified"`, `"within_component_ready"`, `"boundary_separated"`, `"rank_unidentified"`, `"fixed_by_design"`, `"unobserved"`), and `ComponentId` to `fit$facets`, `fit$person`, and `tidy()` outputs. `summary(fit)` reports `overall_status = "partial"` when only isolated elements fail, and boundary review messages name the isolated element(s).
   - `fit_mfrm()` adds `spec = list(interaction_policy = c("strict", "observed_cells", "regularized"))` and `control = list(interaction_prior_sd = ...)` (default `"strict"`). `"observed_cells"` constructs an exact orthogonal interaction basis on observed cells only (returning `NA` only for unobserved interaction cells during prediction), and `"regularized"` applies an interaction-only L2 prior for `MML`/`JML` so unobserved cells shrink smoothly toward zero without blocking main effects or `Fair(M)`.

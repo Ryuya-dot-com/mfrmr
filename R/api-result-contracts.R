@@ -289,6 +289,83 @@ confint.mfrm_gtheory <- function(object, parm = NULL, level = 0.95, ...) {
     .mfrm_gstudy_confint_moments(object, parm, level, ...)
   }
 }
+
+nobs.mfrm_gtheory <- function(object, ...) {
+  .mfrm_validate_gstudy(object)
+  as.integer(object$n_obs)
+}
+
+logLik.mfrm_gtheory <- function(object, ...) {
+  .mfrm_validate_gstudy(object)
+  if (!identical(object$method_code, "reml")) {
+    stop("logLik() is only defined for likelihood-based G-Study fits (method = 'reml').", call. = FALSE)
+  }
+  p_fix <- NROW(object$fixed_effects)
+  n_vc <- NROW(object$variance_components)
+  val <- as.numeric(object$reml_loglik %||% NA_real_)
+  structure(val, df = as.integer(n_vc + p_fix),
+            nobs = as.integer(object$n_obs), class = "logLik")
+}
+
+.mfrm_gtheory_ic <- function(objs, call, criterion, k = 2) {
+  if (!is.numeric(k) || length(k) != 1L || !is.finite(k))
+    stop("k must be a finite numeric penalty.", call. = FALSE)
+  lls <- lapply(objs, stats::logLik)
+  if (length(objs) == 1L) {
+    ll <- lls[[1L]]
+    pen <- if (criterion == "BIC") log(attr(ll, "nobs", exact = TRUE)) else k
+    return(-2 * as.numeric(ll) + pen * attr(ll, "df", exact = TRUE))
+  }
+  expr <- c(list(call$object), as.list(call$...))
+  labels <- vapply(seq_along(objs), function(i) {
+    if (is.symbol(expr[[i]]) || is.call(expr[[i]])) deparse1(expr[[i]]) else paste0("Model", i)
+  }, character(1))
+  dfs <- vapply(lls, function(ll) as.numeric(attr(ll, "df", exact = TRUE)), numeric(1))
+  vals <- vapply(lls, function(ll) {
+    pen <- if (criterion == "BIC") log(attr(ll, "nobs", exact = TRUE)) else k
+    -2 * as.numeric(ll) + pen * attr(ll, "df", exact = TRUE)
+  }, numeric(1))
+  out <- data.frame(df = dfs, row.names = make.unique(labels))
+  out[[criterion]] <- vals
+  out
+}
+
+AIC.mfrm_gtheory <- function(object, ..., k = 2) {
+  .mfrm_gtheory_ic(c(list(object), list(...)), match.call(expand.dots = FALSE), "AIC", k)
+}
+
+BIC.mfrm_gtheory <- function(object, ...) {
+  .mfrm_gtheory_ic(c(list(object), list(...)), match.call(expand.dots = FALSE), "BIC")
+}
+
+coef.mfrm_gtheory <- function(object, component = c("fixed", "variance_components"), ...) {
+  .mfrm_validate_gstudy(object)
+  component <- match.arg(component)
+  if (identical(component, "fixed")) {
+    fe <- object$fixed_effects
+    if (is.null(fe) || !NROW(fe)) return(stats::setNames(numeric(0), character(0)))
+    return(stats::setNames(as.numeric(fe$Estimate), as.character(fe$Term)))
+  }
+  vc <- object$variance_components
+  stats::setNames(as.numeric(vc$Estimate), as.character(vc$Component))
+}
+
+as.data.frame.mfrm_gtheory <- function(x, row.names = NULL, optional = FALSE,
+                                       component = c("variance_components", "d_study", "fixed_effects"), ...) {
+  .mfrm_validate_gstudy(x)
+  component <- match.arg(component)
+  out <- switch(component,
+    variance_components = as.data.frame(x$variance_components),
+    d_study = as.data.frame(x$d_study),
+    fixed_effects = as.data.frame(x$fixed_effects %||% data.frame(Term = character(), Estimate = numeric(), stringsAsFactors = FALSE))
+  )
+  if (!is.null(row.names)) {
+    if (length(row.names) != NROW(out))
+      stop("`row.names` needs one name per row.", call. = FALSE)
+    row.names(out) <- row.names
+  }
+  out
+}
 mfrm_d_study.mfrm_gtheory <- function(x, design_grid = NULL, ..., plan = NULL) {
   .mfrm_validate_gstudy(x)
   if (!is.null(plan)) {

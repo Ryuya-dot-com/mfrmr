@@ -2,15 +2,18 @@
 % Please edit documentation in R/workflow-tidy-extractors.R
 \name{augment}
 \alias{augment}
+\alias{augment.mfrm_fit}
 \alias{augment.tidymfrm}
 \title{Augment Observation Rows with Expected Scores and Standardized Residuals}
 \usage{
 augment(x, ...)
 
+\method{augment}{mfrm_fit}(x, ...)
+
 \method{augment}{tidymfrm}(x, ...)
 }
 \arguments{
-\item{x}{A \code{tidymfrm} object.}
+\item{x}{A \code{tidymfrm} or \code{mfrm_fit} object.}
 
 \item{...}{Additional arguments (unused).}
 }

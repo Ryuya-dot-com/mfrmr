@@ -2,19 +2,24 @@
 
 S3method(AIC,mfrm_drift)
 S3method(AIC,mfrm_fit)
+S3method(AIC,mfrm_gtheory)
 S3method(AIC,mfrm_testlet)
 S3method(anova,mfrm_testlet)
 S3method(anova,mfrm_fit)
 S3method(as.data.frame,mfrm_drift)
 S3method(as.data.frame,mfrm_fit)
+S3method(as.data.frame,mfrm_gtheory)
 S3method(as.data.frame,mfrm_pair_design)
 S3method(as.data.frame,mfrm_testlet)
+S3method(as.data.frame,tidymfrm)
 S3method(BIC,mfrm_drift)
 S3method(BIC,mfrm_fit)
+S3method(BIC,mfrm_gtheory)
 S3method(BIC,mfrm_testlet)
 S3method(coef,mfrm_drift)
 S3method(coef,mfrm_contrasts)
 S3method(coef,mfrm_fit)
+S3method(coef,mfrm_gtheory)
 S3method(coef,mfrm_testlet)
 S3method(confint,mfrm_drift)
 S3method(confint,mfrm_fair_average)
@@ -23,16 +28,22 @@ S3method(confint,mfrm_fit)
 S3method(confint,mfrm_gtheory)
 S3method(confint,mfrm_multivariate_d_study)
 S3method(confint,mfrm_testlet)
+S3method(deviance,mfrm_fit)
 S3method(fitted,mfrm_fit)
 S3method(fitted,mfrm_testlet)
+S3method(fitted,tidymfrm)
+S3method(formula,mfrm_fit)
 S3method(logLik,mfrm_drift)
 S3method(logLik,mfrm_fit)
+S3method(logLik,mfrm_gtheory)
 S3method(logLik,mfrm_testlet)
 S3method(mfrm_d_study,default)
 S3method(mfrm_d_study,mfrm_fit)
 S3method(mfrm_d_study,mfrm_gtheory)
+S3method(mfrm_d_study,tidymfrm)
 S3method(nobs,mfrm_drift)
 S3method(nobs,mfrm_fit)
+S3method(nobs,mfrm_gtheory)
 S3method(nobs,mfrm_testlet)
 S3method(plot,mfrm_bias)
 S3method(plot,mfrm_connectivity)
@@ -90,7 +101,9 @@ S3method(print,summary.mfrm_person_fit_indices)
 S3method(print,summary.mfrm_testlet)
 S3method(residuals,mfrm_fit)
 S3method(residuals,mfrm_testlet)
+S3method(residuals,tidymfrm)
 S3method(simulate,mfrm_fit)
+S3method(simulate,tidymfrm)
 S3method(summary,mfrm_anchor_drift)
 S3method(summary,mfrm_anchor_review)
 S3method(summary,mfrm_anchored_fit)
@@ -113,21 +126,25 @@ S3method(summary,mfrm_plan_comparison)
 S3method(summary,mfrm_testlet)
 S3method("$",mfrm_person_fit_indices)
 S3method(update,mfrm_fit)
+S3method(update,tidymfrm)
 S3method(vcov,mfrm_drift)
 S3method(vcov,mfrm_contrasts)
 S3method(vcov,mfrm_fit)
 S3method(vcov,mfrm_gtheory)
 S3method(vcov,mfrm_testlet)
+S3method(weights,mfrm_fit)
 S3method(AIC,tidymfrm)
 S3method(BIC,tidymfrm)
 S3method(logLik,tidymfrm)
 S3method(nobs,tidymfrm)
 S3method(anova,tidymfrm)
+S3method(augment,mfrm_fit)
 S3method(augment,tidymfrm)
 S3method(coef,tidymfrm)
 S3method(confint,tidymfrm)
 S3method(glance,mfrm_drift)
 S3method(glance,mfrm_fit)
+S3method(glance,mfrm_gtheory)
 S3method(glance,mfrm_testlet)
 S3method(glance,tidymfrm)
 S3method(plot,tidymfrm)
@@ -200,7 +217,9 @@ importFrom(stats,
   coef,
   confint,
   cutree,
+  deviance,
   fitted,
+  formula,
   hclust,
   kmeans,
   logLik,
@@ -224,7 +243,8 @@ importFrom(stats,
   simulate,
   uniroot,
   update,
-  vcov
+  vcov,
+  weights
 )
 importFrom(utils,
   combn,

@@ -163,11 +163,21 @@ estimates cohort ability mean and SD and supports \code{GMFRM}).
 Use the named top-level arguments for common data and model choices (including
 \code{population_sd} and \code{formula}), \code{spec = list(...)} for advanced
 identification settings (such as \code{noncenter_facet}, \code{positive_facets},
-or \code{gpcm_mml_identification}), and \code{control = list(...)} for numerical
+\code{interaction_policy}, or \code{gpcm_mml_identification}), and \code{control = list(...)} for numerical
 and optimizer settings (such as \code{quad_points}, \code{mml_integration}, or
 \code{maxit}). Passing a \code{spec} or \code{control} entry directly via
 \code{...} is accepted as an interactive shorthand; do not supply the same
 setting in two places.
+}
+
+\subsection{Argument groups}{
+\describe{
+  \item{Core inputs}{\code{data}, \code{person}, \code{facets} (or \code{formula}), \code{score}, \code{model}, \code{method}, \code{person_score}.}
+  \item{Model structure}{\code{step_facet}, \code{step_formula}, \code{slope_facet}, \code{facet_interactions}, \code{step_constraints}.}
+  \item{Anchors and rubric}{\code{anchors}, \code{group_anchors}, \code{rating_min}, \code{rating_max}, \code{category_support}, \code{category_policy}, \code{weight}.}
+  \item{Population and covariates}{\code{population_formula}, \code{person_data}, \code{population_sd}, \code{facet_formulas}, \code{facet_data}.}
+  \item{Advanced specification and controls}{\code{spec}, \code{control}, \code{warn_connectivity}, \code{...}.}
+}
 }
 
 \subsection{Input filtering, repeated ratings, and rubric bounds}{

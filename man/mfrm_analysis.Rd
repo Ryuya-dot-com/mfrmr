@@ -379,6 +379,17 @@ extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.
 }
 }
 \details{
+\subsection{Argument groups}{
+For quick scanning, the arguments fall into six groups:
+\describe{
+  \item{1. Core 5 inputs}{\code{data}, \code{person}, \code{facets} (or \code{formula}), \code{score}, \code{model}, \code{method}.}
+  \item{2. Measurement model and discrimination}{\code{step_facet}, \code{step_formula}, \code{slope_facet}, \code{slope_reference}, \code{slope_type}, \code{slope_prior_sd}, \code{facet_interactions}, \code{facet_formulas}, \code{facet_data}, \code{step_constraints}, \code{category_support}, \code{population_formula}, \code{person_data}, \code{population_sd}, \code{gpcm_mml_identification}, \code{person_score}, \code{occasion}.}
+  \item{3. Anchors, scale orientation, and missingness}{\code{anchors}, \code{group_anchors}, \code{positive_facets}, \code{dummy_facets}, \code{noncenter_facet}, \code{centering_scope}, \code{rating_min}, \code{rating_max}, \code{weight}, \code{missing_codes}, \code{repeated_ratings}, \code{on_unmatched_anchor}, \code{expected_design}, \code{rater_panels}, \code{rater_facet}.}
+  \item{4. G-Study and D-Study}{\code{g_method}, \code{nesting}, \code{g_facets}, \code{g_scores}, \code{g_weights}, \code{g_facet_roles}, \code{g_fixed_weights}, \code{g_data}, \code{d_study_grid}, \code{target_g}, \code{target_phi}.}
+  \item{5. Diagnostics, DFF, and cut-score decisions}{\code{mnsq_range}, \code{zstd_limit}, \code{fit_method}, \code{bias_df_method}, \code{dff_group}, \code{dff_method}, \code{dff_min_obs}, \code{dff_focal}, \code{dff_reference}, \code{dff_p_adjust}, \code{dff_repeated}, \code{cut_scores}, \code{min_obs_for_decision}, \code{compare_methods}, \code{bootstrap}.}
+  \item{6. Numerical and advanced controls}{\code{spec}, \code{control}, \code{quad_points}, \code{mml_integration}, \code{drift_quad_points}, \code{xtreme}, \code{whexact}, \code{facet_shrinkage}, \code{warn_connectivity}, \code{threads}. Advanced settings (such as \code{interaction_policy} or \code{facets_compat}) can be supplied via \code{spec = list(...)} and \code{control = list(...)}, or by passing a pre-fitted \code{\link{fit_mfrm}} object into \code{mfrm_workflow(..., fit = fit)}.}
+}
+}
 \subsection{Starting point and estimator choice}{
 Omit \code{method} to use the package default \code{method = "MML"} for cohort
 ability mean and SD estimation, small-panel stability, \code{GMFRM} slopes, or

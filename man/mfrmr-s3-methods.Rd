@@ -2,23 +2,31 @@
 \alias{print.mfrm_fair_average}
 \alias{mfrmr-s3-methods}
 \alias{AIC.mfrm_fit}
+\alias{AIC.mfrm_gtheory}
 \alias{anova.mfrm_fit}
 \alias{as.data.frame.mfrm_drift}
 \alias{as.data.frame.mfrm_fit}
+\alias{as.data.frame.mfrm_gtheory}
 \alias{BIC.mfrm_fit}
+\alias{BIC.mfrm_gtheory}
 \alias{coef.mfrm_drift}
 \alias{coef.mfrm_fit}
+\alias{coef.mfrm_gtheory}
 \alias{confint.mfrm_drift}
 \alias{confint.mfrm_fair_average}
 \alias{confint.mfrm_fit}
 \alias{confint.mfrm_gtheory}
 \alias{confint.mfrm_multivariate_d_study}
+\alias{deviance.mfrm_fit}
 \alias{fitted.mfrm_fit}
+\alias{formula.mfrm_fit}
 \alias{logLik.mfrm_fit}
+\alias{logLik.mfrm_gtheory}
 \alias{mfrm_d_study.default}
 \alias{mfrm_d_study.mfrm_fit}
 \alias{mfrm_d_study.mfrm_gtheory}
 \alias{nobs.mfrm_fit}
+\alias{nobs.mfrm_gtheory}
 \alias{predict.mfrm_drift}
 \alias{predict.mfrm_fit}
 \alias{print.mfrm_agreement}
@@ -64,6 +72,7 @@
 \alias{vcov.mfrm_drift}
 \alias{vcov.mfrm_fit}
 \alias{vcov.mfrm_gtheory}
+\alias{weights.mfrm_fit}
 \alias{print.summary.mfrm_comparison}
 \alias{print.summary.mfrm_anchored_fit}
 \alias{print.summary.mfrm_anchor_drift}
@@ -94,12 +103,24 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
     "interactions", "population", "free"),
   se_type = c("model", "real", "sandwich", "profile"), ...)
 \method{anova}{mfrm_fit}(object, ..., nested = TRUE)
+\method{formula}{mfrm_fit}(x, ...)
+\method{weights}{mfrm_fit}(object, ...)
+\method{deviance}{mfrm_fit}(object, ...)
 \method{confint}{mfrm_gtheory}(object, parm = NULL, level = 0.95, ...)
+\method{logLik}{mfrm_gtheory}(object, ...)
+\method{AIC}{mfrm_gtheory}(object, ..., k = 2)
+\method{BIC}{mfrm_gtheory}(object, ...)
+\method{nobs}{mfrm_gtheory}(object, ...)
+\method{coef}{mfrm_gtheory}(object, component = c("fixed", "variance_components"), ...)
+\method{as.data.frame}{mfrm_gtheory}(x, row.names = NULL, optional = FALSE,
+  component = c("variance_components", "d_study", "fixed_effects"), ...)
 }
 \arguments{
 \item{nested}{Logical; request nested-model likelihood-ratio inference after eligibility checks.}
-  \item{x}{A DFF result or its summary.}
+  \item{x}{A DFF result, fitted model, G-Study object, or summary.}
   \item{object}{A fitted measurement model or G-Study object.}
+  \item{k}{Numeric penalty per free parameter for \code{AIC.mfrm_gtheory()}.}
+  \item{row.names,optional}{Standard \code{as.data.frame()} arguments.}
   \item{control}{Named list of numerical changes for \code{update()}.
     Use \code{maxit} or \code{reltol} for any estimator. MML also accepts
     \code{quad_points} and \code{mml_integration} (one of \code{"auto"},

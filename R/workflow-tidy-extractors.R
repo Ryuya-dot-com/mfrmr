@@ -368,6 +368,35 @@ glance.mfrm_fit <- function(x, ...) {
         elapsed_sec = x$elapsed_sec, model_label = .tidymfrm_model_label(x, fit_summary))
 }
 
+#' @rdname glance
+#' @export
+glance.mfrm_gtheory <- function(x, ...) {
+    .mfrm_validate_gstudy(x)
+    gs <- x$g_study_summary
+    is_reml <- identical(x$method_code, "reml")
+    ll <- if (is_reml) as.numeric(stats::logLik(x)) else NA_real_
+    aic_v <- if (is_reml && is.finite(ll)) stats::AIC(x) else NA_real_
+    bic_v <- if (is_reml && is.finite(ll)) stats::BIC(x) else NA_real_
+    psd_proj <- if (!is.null(x$component_diagnostics) && "PSDProjected" %in% names(x$component_diagnostics)) {
+        isTRUE(any(x$component_diagnostics$PSDProjected))
+    } else FALSE
+    tibble::tibble(
+        method = x$method,
+        method_code = x$method_code,
+        n_obs = as.integer(x$n_obs),
+        n_person = as.integer(x$n_person),
+        G = as.numeric(gs$G[1L]),
+        Phi = as.numeric(gs$Phi[1L]),
+        RelSEM = as.numeric(gs$RelSEM[1L]),
+        AbsSEM = as.numeric(gs$AbsSEM[1L]),
+        logLik = ll,
+        AIC = aic_v,
+        BIC = bic_v,
+        converged = if (is_reml) isTRUE(x$converged) else NA,
+        psd_projected = psd_proj
+    )
+}
+
 #' @rdname augment
 #' @export
 augment.tidymfrm <- function(x, ...) {
@@ -379,4 +408,16 @@ augment.tidymfrm <- function(x, ...) {
   }
   if (is.null(x$fit)) stop("Run `step_mfrm_measure()` before `augment()`.", call. = FALSE)
   .tidymfrm_observation_residuals(x$data, x$spec$person, x$spec$facets, x$spec$score, x$fit)
+}
+
+#' @rdname augment
+#' @export
+augment.mfrm_fit <- function(x, ...) {
+  if (...length()) .mfrm_unused_arguments("augment()", ...names(),
+    "For predictions on new rows use predict(x, newdata = ...).")
+  .mfrm_validate_fit(x)
+  enc <- x$encoding
+  if (is.null(enc$retained_data))
+    stop("Calibration does not retain observation rows for augment().", call. = FALSE)
+  .tidymfrm_observation_residuals(enc$retained_data, enc$person_col, enc$base_facets, enc$score_col, x)
 }

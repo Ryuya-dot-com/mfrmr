@@ -1413,6 +1413,55 @@ anova.tidymfrm <- function(object, ..., nested = TRUE) {
 }
 
 #' @export
+fitted.tidymfrm <- function(object, type = c("response", "probs", "prob"), ...) {
+  type <- match.arg(type)
+  stats::fitted(.tidymfrm_calibration(object), type = type, ...)
+}
+
+#' @export
+residuals.tidymfrm <- function(object, type = c("response", "pearson", "standardized"), ...) {
+  type <- match.arg(type)
+  stats::residuals(.tidymfrm_calibration(object), type = type, ...)
+}
+
+#' @export
+simulate.tidymfrm <- function(object, nsim = 1L, seed = NULL, ...) {
+  stats::simulate(.tidymfrm_calibration(object), nsim = nsim, seed = seed, ...)
+}
+
+#' @export
+update.tidymfrm <- function(object, ..., control = list(), evaluate = TRUE) {
+  fit <- .tidymfrm_calibration(object)
+  res <- stats::update(fit, ..., control = control, evaluate = evaluate)
+  if (!isTRUE(evaluate)) return(res)
+  object$fit <- res
+  object[c("diagnostics", "bootstrap", "bootstrap_reason", "method_comparison")] <- list(NULL)
+  .tidymfrm_refresh(object)
+}
+
+#' @export
+as.data.frame.tidymfrm <- function(x, row.names = NULL, optional = FALSE,
+                                   component = c("raters", "facets", "persons", "steps", "slopes",
+                                                 "population", "explanatory", "interactions",
+                                                 "g_study", "d_study", "dff", "drift"), ...) {
+  component <- match.arg(component)
+  out <- as.data.frame(tidy.tidymfrm(x, component = component, ...))
+  if (!is.null(row.names)) {
+    if (length(row.names) != NROW(out))
+      stop("`row.names` needs one name per row.", call. = FALSE)
+    row.names(out) <- row.names
+  }
+  out
+}
+
+#' @export
+mfrm_d_study.tidymfrm <- function(x, design_grid = NULL, ..., plan = NULL) {
+  if (!inherits(x, "tidymfrm") || is.null(x$gtheory))
+    stop("Run `step_mfrm_gtheory()` before `mfrm_d_study()`.", call. = FALSE)
+  mfrm_d_study(x$gtheory, design_grid = design_grid, ..., plan = plan)
+}
+
+#' @export
 print.tidymfrm <- function(x, ...) {
   x <- .tidymfrm_refresh(x)
   cat("== mfrmr assessment summary ==\n")

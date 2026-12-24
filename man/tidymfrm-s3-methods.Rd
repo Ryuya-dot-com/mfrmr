@@ -5,12 +5,18 @@
 \alias{logLik.tidymfrm}
 \alias{nobs.tidymfrm}
 \alias{anova.tidymfrm}
+\alias{as.data.frame.tidymfrm}
 \alias{coef.tidymfrm}
 \alias{confint.tidymfrm}
+\alias{fitted.tidymfrm}
+\alias{mfrm_d_study.tidymfrm}
 \alias{predict.tidymfrm}
 \alias{print.tidymfrm}
 \alias{print.tidymfrm_dashboard}
+\alias{residuals.tidymfrm}
+\alias{simulate.tidymfrm}
 \alias{summary.tidymfrm}
+\alias{update.tidymfrm}
 \alias{vcov.tidymfrm}
 \title{Standard S3 Methods for tidymfrm Workflow Objects}
 \description{
@@ -23,13 +29,29 @@ Standard S3 methods (\code{anova}, \code{predict}, \code{coef}, \code{vcov}, \co
 \method{AIC}{tidymfrm}(object, ..., k = 2)
 \method{BIC}{tidymfrm}(object, ...)
 \method{anova}{tidymfrm}(object, ..., nested = TRUE)
+\method{fitted}{tidymfrm}(object, type = c("response", "probs", "prob"), ...)
+\method{residuals}{tidymfrm}(object, type = c("response", "pearson", "standardized"), ...)
+\method{simulate}{tidymfrm}(object, nsim = 1L, seed = NULL, ...)
+\method{update}{tidymfrm}(object, ..., control = list(), evaluate = TRUE)
+\method{as.data.frame}{tidymfrm}(x, row.names = NULL, optional = FALSE,
+  component = c("raters", "facets", "persons", "steps", "slopes",
+    "population", "explanatory", "interactions", "g_study", "d_study",
+    "dff", "drift"), ...)
+\method{mfrm_d_study}{tidymfrm}(x, design_grid = NULL, ..., plan = NULL)
 }
 \arguments{
   \item{object}{A calibrated \code{tidymfrm} workflow.}
+  \item{x}{A \code{tidymfrm} workflow.}
   \item{nested}{Request a likelihood-ratio test when the models qualify.}
   \item{k}{Penalty per free parameter for \code{AIC()}.}
+  \item{type}{Output type forwarded to \code{fitted.mfrm_fit()} or \code{residuals.mfrm_fit()}.}
+  \item{nsim,seed}{Number of simulated rating replicates and optional random seed forwarded to \code{\link{simulate.mfrm_fit}}.}
+  \item{control,evaluate}{Control overrides and evaluation flag forwarded to \code{update.mfrm_fit()}. Refitting clears stale workflow diagnostics.}
+  \item{row.names,optional}{Standard \code{as.data.frame()} arguments.}
+  \item{component}{Workflow table component forwarded to \code{\link{tidy}}.}
+  \item{design_grid,plan}{Candidate D-Study grid or arbitrary allocation plan forwarded to \code{\link{mfrm_d_study}}.}
   \item{...}{For \code{anova()}, \code{AIC()} or \code{BIC()}, additional
-  calibrated workflows. Leave empty for \code{logLik()} and \code{nobs()}.}
+  calibrated workflows. Leave empty for \code{logLik()} and \code{nobs()}; otherwise forwarded to the underlying method.}
 }
 \details{
 \code{summary(wf, facet_contrasts = w)} adds signed contrast estimates,

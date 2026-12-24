@@ -3591,6 +3591,33 @@ nobs.mfrm_fit <- function(object, ...) {
     object$n_obs
 }
 
+#' @export
+formula.mfrm_fit <- function(x, ...) {
+    .mfrm_validate_fit(x)
+    if (!is.null(x[["formula"]])) return(x$formula)
+    enc <- x$encoding
+    base_f <- enc$base_facets
+    is_dum <- enc$facet_dummy[seq_along(base_f)]
+    main_terms <- base_f[is.na(is_dum) | is_dum == 0L]
+    if (!length(main_terms)) main_terms <- base_f
+    int_terms <- names(enc$interaction_meta)
+    terms <- c(main_terms, int_terms)
+    stats::as.formula(paste("~", paste(terms, collapse = " + ")), env = baseenv())
+}
+
+#' @export
+weights.mfrm_fit <- function(object, ...) {
+    .mfrm_validate_fit(object)
+    as.numeric(object$encoding$weight)
+}
+
+#' @export
+deviance.mfrm_fit <- function(object, ...) {
+    .mfrm_validate_fit(object)
+    ll <- as.numeric(stats::logLik(object))
+    if (is.finite(ll)) -2 * ll else NA_real_
+}
+
 .mfrm_warn_population_link <- function(object) {
     if (!identical(object$method, "MML")) return(invisible(NULL))
     loc <- .mfrm_current_location_rank(object)
