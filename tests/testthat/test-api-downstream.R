@@ -210,6 +210,9 @@ test_that("missing person IDs are distinct from known, new and explicit abilitie
         class = "mfrm_new_person_reference"), class = "mfrm_missing_person_id")
       expect_equal(warn$rows, 2L)
       expect_equal(msg$rows, 3L)
+      basis <- if (method == "MML") "the model population mean" else "zero ability"
+      expect_identical(msg$basis, basis)
+      expect_match(conditionMessage(msg), paste("row(s) 3 use", basis), fixed = TRUE)
       ref <- suppressMessages(pred(c(1, 3)))
       if (type == "probs") {
         expect_true(all(is.na(out[2, ])))

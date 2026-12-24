@@ -3281,10 +3281,12 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
             used <- unseen_p[is.finite(ev$expected[unseen_p])]
             if (length(used)) {
                 basis <- if (is.null(pop_pred_X)) "zero ability" else "the model population mean"
-                message(messageCondition(paste0("New person IDs at row(s) ",
+                text <- paste0("New person IDs at row(s) ",
                     paste(utils::head(used, 5L), collapse = ", "), if (length(used) > 5L) " ..." else "",
-                    " use ", basis, ". These predictions do not estimate individual ability.\n"),
-                    class = "mfrm_new_person_reference", rows = used, basis = basis))
+                    " use ", basis, ". These predictions do not estimate individual ability.\n")
+                # Preserve the structured message on R versions before 4.6.
+                message(structure(list(message = text, call = NULL, rows = used, basis = basis),
+                                  class = c("mfrm_new_person_reference", "message", "condition")))
             }
         }
     }
