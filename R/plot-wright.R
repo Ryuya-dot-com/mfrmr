@@ -349,13 +349,16 @@
 
 .mfrm_gg_wright <- function(fit, palette, base_size, person_display = "histogram",
                             binwidth = NULL, newdata = NULL, persons_per_star = NULL, yardstick = NULL,
-                            fair_average = NULL, reference_plan = NULL, person_fill = "constant", compact = FALSE) {
+                            fair_average = NULL, reference_plan = NULL, person_fill = NULL, compact = FALSE) {
   if (!is.logical(compact) || length(compact) != 1L || is.na(compact))
     stop("Use compact = TRUE for a narrow Wright map or FALSE for regular labels.", call. = FALSE)
   # Keep "d" as the existing abbreviation for density.
   if (identical(person_display, "d")) person_display <- "density"
   person_display <- match.arg(person_display, c("histogram", "density", "stars", "dots"))
   dots <- person_display == "dots"
+  if (is.null(person_fill)) {
+    person_fill <- if (person_display %in% c("histogram", "dots")) "fair_average" else "constant"
+  }
   person_fill <- match.arg(person_fill, c("constant", "fair_average"))
   shade <- person_fill == "fair_average"
   if (is.null(fair_average)) fair_average <- !shade
@@ -386,8 +389,11 @@
   points <- elements$points
   levels <- elements$levels
   notes <- elements$notes
-  # Reserve the continuous colour scale for people. Panel shapes still distinguish facets.
-  colours <- if (shade) rep("#303030", length(levels) + 1L) else .mfrm_cvd_palette(length(levels) + 1L, palette)
+  # Reserve colour for person Fair average; facet and step columns use shape and position only.
+  colours <- c(
+    if (shade) "grey75" else .mfrm_cvd_palette(1L, palette),
+    rep("#303030", length(levels))
+  )
   p <- ggplot2::ggplot() + ggplot2::geom_hline(yintercept = 0, linetype = "dashed", colour = "grey65", linewidth = .35)
   right <- 1.42
   score <- fill_scale <- NULL

@@ -88,7 +88,7 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
     DFF support shows the first elements in the selected or saved order, including exclusions.}
   \item{palette}{DFF and paged plots default to \code{"viridis"}. Available palettes are \code{"okabe_ito"} (default for other plots), \code{"viridis"}, or strict \code{"monochrome"} grayscale.}
   \item{base_size}{Base font size in points (default \code{11}).}
-  \item{...}{Additional plotting options.}
+  \item{...}{Additional plotting options. For \code{type = "wright"}, \code{person_fill} defaults to \code{"fair_average"} for \code{"histogram"} and \code{"dots"} (reserving colour strictly for person expected ratings while keeping facet and step markers in dark neutral shapes), or \code{"constant"} for \code{"stars"} and \code{"density"}. Pass \code{person_fill = "constant"} for solid histogram bars with the right-hand ruler, or \code{fair_average = TRUE} to show both.}
   \item{facet}{Optional facet name filter for pathway plots, rater diagnostics and testlet locations.
     For \code{type = "raters"} on a fit with multiple facets, supply the scorer
     column if no name or several names suggest a rater. Workflow plots use

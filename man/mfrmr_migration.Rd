@@ -312,8 +312,12 @@ The batch interface takes numerical settings directly and does not accept
 }
 }
 \section{Reproducing a plot}{
-To keep a numeric ruler beside shaded Wright maps, supply
-\code{fair_average = TRUE}. Without shading the ruler remains visible by default.
+Wright maps now default to \code{person_fill = "fair_average"} for
+\code{"histogram"} and \code{"dots"}, reserving colour strictly for person
+expected ratings and drawing facet and step markers in dark neutral shapes
+without colour encoding. Pass \code{person_fill = "constant"} to reproduce
+solid histogram bars with the right-hand Fair average ruler. To keep a
+numeric ruler beside shaded Wright maps, supply \code{fair_average = TRUE}.
 Wright maps now spread crowded facet columns horizontally. Use the
 interactive plot or the coefficient table to identify individual elements.
 The \code{"persons"} plot now uses the normal quantile from \code{confint()}.

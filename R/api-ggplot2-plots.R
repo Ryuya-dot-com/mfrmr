@@ -882,9 +882,8 @@
 #' @param ... For Wright maps choose `person_display` ("histogram", "dots", "density", or "stars"),
 #'   `persons_per_star` (default 3 in star mode), `binwidth`, or `yardstick`
 #'   (rows per logit or a list with lines and range). Bars extend left from zero.
-#'   With `person_fill = "fair_average"` each histogram tile shows one person's
-#'   Fair average. Only the tiles use the colour scale. Shapes distinguish the
-#'   dark facet and step markers. The default is `"constant"`. A supplied `reference_plan`
+#'   With `person_fill = "fair_average"` (default for `"histogram"` and `"dots"`), each histogram tile shows one person's
+#'   Fair average. Only the person tiles use the colour scale. Facet and step markers always use dark neutral shapes without colour encoding. Pass `person_fill = "constant"` for solid bars. A supplied `reference_plan`
 #'   applies to the colours and the ruler. With `person_display = "dots"`,
 #'   exact abilities are shown against optional bands of rounded Fair average
 #'   on the ruler's reference scale. These bands do not denote pass marks.
@@ -962,7 +961,7 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
     if (identical(type, "wright")) {
         return(with_plot_notes(.mfrm_gg_wright(x, palette, base_size,
             dots$person_display %||% "histogram", dots$binwidth, dots$newdata, dots$persons_per_star, dots$yardstick,
-            dots$fair_average, dots$reference_plan, dots$person_fill %||% "constant", dots$compact %||% FALSE)))
+            dots$fair_average, dots$reference_plan, dots$person_fill, dots$compact %||% FALSE)))
     }
     if (type %in% c("pathway", "raters")) {
         fc <- .mfrm_report_facet_locations(x)

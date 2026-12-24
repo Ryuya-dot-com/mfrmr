@@ -276,8 +276,10 @@
 #'     mean squares for each element. Use `reference_bands = list(c(.50, 1.50))`
 #'     to add secondary reference lines.
 #'   - `"wright"`: Leftward person histogram, density or frequency stars, facet locations
-#'     and steps. Use `person_fill = "fair_average"` to colour the histogram by
-#'     expected rating. Shapes distinguish the dark markers in the other columns.
+#'     and steps. By default (`person_fill = "fair_average"` for `"histogram"` and
+#'     `"dots"`), each histogram tile is coloured by expected rating; facet and step
+#'     markers always use dark neutral shapes without colour encoding. Pass
+#'     `person_fill = "constant"` for solid bars.
 #'     Use `person_display = "dots"` to show abilities at their fitted locations.
 #'     Fair average fill then shades the background in rounded score bands.
 #'     With Fair average fill, add `fair_average = TRUE` for the numeric ruler.

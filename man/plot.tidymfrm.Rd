@@ -28,8 +28,9 @@ On MML fits, \code{fit_method = "both"} connects plug-in and posterior-integrate
 mean squares for each element. Use \code{reference_bands = list(c(.50, 1.50))}
 to add secondary reference lines.
 \item \code{"wright"}: Leftward person histogram, density or frequency stars, facet locations and steps.
-Use \code{person_fill = "fair_average"} for one tile per person coloured
-by expected rating. Shapes distinguish the dark markers in the other columns.
+By default (\code{person_fill = "fair_average"} for \code{"histogram"} and \code{"dots"}),
+each histogram tile is coloured by expected rating; facet and step markers always use
+dark neutral shapes without colour encoding. Pass \code{person_fill = "constant"} for solid bars.
 Use \code{person_display = "dots"} for exact abilities. Fair average fill
 then shades the background by rounded scores on the common ruler.
 With Fair average fill, add \code{fair_average = TRUE} for the numeric ruler.

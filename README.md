@@ -44,7 +44,28 @@ inspect `summary(wf)` and the rating assignments before comparing raters.
 stricter scoring. Infit describes how closely ratings follow model
 expectations. A strict rater can still be consistent.
 
-<img src="man/figures/readme-wright.png" alt="Wright map comparing the locations of 48 examinees, six raters, three criteria and category steps. Higher rater locations indicate stricter scoring." width="100%" />
+<img src="man/figures/readme-wright.png" alt="Wright map comparing the locations of 48 examinees, six raters, three criteria and category steps. Person histogram tiles are coloured by expected Fair average score, while rater, criterion and step markers use dark neutral shapes without colour encoding." width="100%" />
+
+## Which function should I use?
+
+Start with `mfrm_analysis()` unless your design specifically requires one of the specialized entry points below.
+
+| What you want to do | Function | Key note |
+| --- | --- | --- |
+| Complete analysis in one call (fit, G-study, diagnostics, plots, report) | `mfrm_analysis()` | Default `RSM` + `MML`; now forwards `formula`, `anchors`, `group_anchors`, `weight`, `facet_interactions`, `step_formula`, `missing_codes`, `spec`, and `control` |
+| Reuse one calibrated fit while varying diagnostics or cut scores | `mfrm_workflow()` + `step_mfrm_*()` | Avoids refitting when tweaking screening thresholds or G-study roles |
+| Direct model fitting or custom downstream scripts | `fit_mfrm()` | Returns an `mfrm_fit` object supporting `coef()`, `vcov()`, `confint()`, `predict()`, `tidy()`, and `mfrm_contrasts()` |
+| Dependent ratings within performances (random testlet effects) | `fit_mfrm_testlet()` | Models one- or two-stage random blocks within persons (`RSM` / `PCM`) |
+| Dynamic rater severity drift across ordered waves | `fit_mfrm_drift()` | Laplace empirical Bayes Markov drift across rating occasions |
+| Audit connectivity, missing rosters, or fixed-pair schedules before fitting | `check_mfrm_connectivity()` | Pass `pair_plan = plan` (with both `rating_min` and `rating_max` for observed data) for paired tasks |
+
+### When to change a default
+
+- **Matching `FACETS` output?** Add `method = "JML"` (and `xtreme = 0.3` if reproducing an earlier extreme-score adjustment).
+- **Criteria use different rating-scale step spacings?** Add `model = "PCM", step_facet = "Criterion"`.
+- **Estimating discrimination slopes (GMFRM)?** Add `model = "GPCM", slope_facet = "Criterion"`.
+- **Rubric endpoints never appeared in your sample?** Always pass `rating_min` and `rating_max` explicitly so the scale does not shrink silently.
+- **Solid histogram bars instead of Fair average colours on a Wright map?** Pass `person_fill = "constant"` to `plot(..., type = "wright")` (or add `fair_average = TRUE` to show both fill and numeric ruler).
 
 ## Choose your next step
 
@@ -56,6 +77,8 @@ expectations. A strict rater can still be consistent.
 
 The following changes are unreleased.
 
+- **One-stop workflow & defaults:** `mfrm_analysis()` and `step_mfrm_measure()` now accept the full set of `fit_mfrm()` modeling options (`anchors`, `group_anchors`, `weight`, `formula`, `facet_interactions`, `step_formula`, `positive_facets`, `dummy_facets`, `missing_codes`, `spec`, `control`). All introductory and workflow examples now use the default `MML` estimator.
+- **Wright maps:** `plot(..., type = "wright")` now colours person histogram tiles by Fair average by default (and shades rounded score bands for `person_display = "dots"`), keeping rater, criterion and step markers in dark neutral shapes without colour encoding. Pass `person_fill = "constant"` for solid bars.
 - **Returning to a study?** Coming from CRAN `0.3.2`? Start with `?mfrmr_migration`, which separates settings you can reproduce via explicit arguments from intentional bug and inference fixes. JML now defaults to `xtreme = 0`, and `tidy()` now defaults to `ModelSE` for both `std.error` and confidence intervals (`use_real_se = TRUE` or `se_type = "real"` selects `RealSE`). See `?mfrmr_messages` for withheld results.
 - **Planning a paired task?** Use `check_mfrm_connectivity(pair_plan = plan)` to check a schedule with one individual task and one shared activity. When passing observed ratings, supply both `rating_min` and `rating_max` explicitly. It checks assignments without estimating group effects.
 

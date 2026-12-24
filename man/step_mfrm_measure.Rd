@@ -33,7 +33,21 @@ step_mfrm_measure(
   anchors = NULL,
   whexact = FALSE,
   drift_quad_points = 81L,
-  weight = NULL
+  weight = NULL,
+  group_anchors = NULL,
+  facet_interactions = NULL,
+  step_formula = NULL,
+  formula = NULL,
+  positive_facets = NULL,
+  dummy_facets = NULL,
+  missing_codes = NULL,
+  repeated_ratings = c("review", "independent"),
+  on_unmatched_anchor = c("error", "warn"),
+  noncenter_facet = "Person",
+  centering_scope = c("auto", "all", "remainder"),
+  facet_shrinkage = c("none", "empirical_bayes", "laplace"),
+  spec = NULL,
+  control = list()
 )
 }
 \arguments{
@@ -74,6 +88,34 @@ is zero. The default estimates the mean and SD with centered facets.}
 \item{anchors}{Optional element anchor table for \code{\link{fit_mfrm}}. Individual ability anchors require ordinary RSM/PCM JML.}
 
 \item{weight}{Optional observation weight column name forwarded to \code{\link{fit_mfrm}}.}
+
+\item{group_anchors}{Optional group-mean anchor table (\code{data.frame}) forwarded to \code{\link{fit_mfrm}}.}
+
+\item{facet_interactions}{Optional list of two-way facet interactions forwarded to \code{\link{fit_mfrm}}.}
+
+\item{step_formula}{Optional formula for multi-facet category steps forwarded to \code{\link{fit_mfrm}}.}
+
+\item{formula}{Optional right-hand-side facet design formula forwarded to \code{\link{fit_mfrm}}.}
+
+\item{positive_facets}{Optional character vector of positively oriented facets forwarded to \code{\link{fit_mfrm}}.}
+
+\item{dummy_facets}{Optional character vector of dummy facets fixed at zero forwarded to \code{\link{fit_mfrm}}.}
+
+\item{missing_codes}{Optional missing-value sentinel codes forwarded to \code{\link{fit_mfrm}}.}
+
+\item{repeated_ratings}{Handling of duplicated person-facet cells (\code{"review"} or \code{"independent"}).}
+
+\item{on_unmatched_anchor}{Action for unobserved anchor levels (\code{"error"} or \code{"warn"}).}
+
+\item{noncenter_facet}{Facet freed from zero-centering when anchors or covariates set the origin (default \code{"Person"}).}
+
+\item{centering_scope}{Centering constraint scope for partially anchored facets (\code{"auto"}, \code{"all"}, or \code{"remainder"}).}
+
+\item{facet_shrinkage}{Facet location shrinkage mode forwarded to \code{\link{fit_mfrm}} (\code{"none"}, \code{"empirical_bayes"}, or \code{"laplace"}).}
+
+\item{spec}{Optional named list of model specification settings merged with direct arguments (conflicts error).}
+
+\item{control}{Optional named list of numerical control settings merged with direct arguments (conflicts error).}
 
 \item{step_constraints}{Optional step-constraint declarations (\code{data.frame}).}
 

@@ -8,7 +8,7 @@
 mfrm_analysis(
   data,
   person,
-  facets,
+  facets = NULL,
   score,
   model = c("RSM", "PCM", "GPCM"),
   method = c("MML", "JML", "JML_jeffreys", "CML"),
@@ -64,13 +64,27 @@ mfrm_analysis(
   whexact = FALSE,
   anchors = NULL,
   drift_quad_points = 81L,
-  weight = NULL
+  weight = NULL,
+  group_anchors = NULL,
+  facet_interactions = NULL,
+  step_formula = NULL,
+  formula = NULL,
+  positive_facets = NULL,
+  dummy_facets = NULL,
+  missing_codes = NULL,
+  repeated_ratings = c("review", "independent"),
+  on_unmatched_anchor = c("error", "warn"),
+  noncenter_facet = "Person",
+  centering_scope = c("auto", "all", "remainder"),
+  facet_shrinkage = c("none", "empirical_bayes", "laplace"),
+  spec = NULL,
+  control = list()
 )
 
 tidymfrm(
   data,
   person,
-  facets,
+  facets = NULL,
   score,
   model = c("RSM", "PCM", "GPCM"),
   method = c("MML", "JML", "JML_jeffreys", "CML"),
@@ -126,7 +140,21 @@ tidymfrm(
   whexact = FALSE,
   anchors = NULL,
   drift_quad_points = 81L,
-  weight = NULL
+  weight = NULL,
+  group_anchors = NULL,
+  facet_interactions = NULL,
+  step_formula = NULL,
+  formula = NULL,
+  positive_facets = NULL,
+  dummy_facets = NULL,
+  missing_codes = NULL,
+  repeated_ratings = c("review", "independent"),
+  on_unmatched_anchor = c("error", "warn"),
+  noncenter_facet = "Person",
+  centering_scope = c("auto", "all", "remainder"),
+  facet_shrinkage = c("none", "empirical_bayes", "laplace"),
+  spec = NULL,
+  control = list()
 )
 }
 \arguments{
@@ -134,7 +162,7 @@ tidymfrm(
 
 \item{person}{Character string naming the person identifier column.}
 
-\item{facets}{Character vector of non-person facet column names (e.g., \code{c("Rater", "Criterion")}).}
+\item{facets}{Character vector of non-person facet column names (e.g., \code{c("Rater", "Criterion")}). May be omitted when \code{formula} is supplied.}
 
 \item{score}{Character string naming the numeric rating column.}
 
@@ -283,6 +311,34 @@ a fixed standard-normal population. \code{NULL} uses the \code{mfrmr} default.}
 \item{drift_quad_points}{Integer quadrature order between \code{21L} and \code{201L} passed to \code{\link{fit_mfrm_drift}} when \code{occasion} is supplied (default \code{81L}).}
 
 \item{weight}{Optional observation weight column name forwarded to \code{\link{step_mfrm_measure}} and \code{\link{fit_mfrm}}.}
+
+\item{group_anchors}{Optional group-mean anchor table (\code{data.frame}) forwarded to \code{\link{fit_mfrm}}.}
+
+\item{facet_interactions}{Optional list of two-way facet interactions forwarded to \code{\link{fit_mfrm}}.}
+
+\item{step_formula}{Optional formula for multi-facet category steps forwarded to \code{\link{fit_mfrm}}.}
+
+\item{formula}{Optional right-hand-side facet design formula forwarded to \code{\link{fit_mfrm}}.}
+
+\item{positive_facets}{Optional character vector of positively oriented facets forwarded to \code{\link{fit_mfrm}}.}
+
+\item{dummy_facets}{Optional character vector of dummy facets fixed at zero forwarded to \code{\link{fit_mfrm}}.}
+
+\item{missing_codes}{Optional missing-value sentinel codes forwarded to \code{\link{fit_mfrm}}.}
+
+\item{repeated_ratings}{Handling of duplicated person-facet cells (\code{"review"} or \code{"independent"}).}
+
+\item{on_unmatched_anchor}{Action for unobserved anchor levels (\code{"error"} or \code{"warn"}).}
+
+\item{noncenter_facet}{Facet freed from zero-centering when anchors or covariates set the origin (default \code{"Person"}).}
+
+\item{centering_scope}{Centering constraint scope for partially anchored facets (\code{"auto"}, \code{"all"}, or \code{"remainder"}).}
+
+\item{facet_shrinkage}{Facet location shrinkage mode forwarded to \code{\link{fit_mfrm}} (\code{"none"}, \code{"empirical_bayes"}, or \code{"laplace"}).}
+
+\item{spec}{Optional named list of model specification settings merged with direct arguments (conflicts error).}
+
+\item{control}{Optional named list of numerical control settings merged with direct arguments (conflicts error).}
 }
 \value{
 A completed \code{tidymfrm} object supporting \code{summary()}, \code{plot()},
@@ -321,6 +377,26 @@ for an offline lookup of \code{FACETS} table terms and read the online Get Start
 article (\code{articles/get-started.html}) or
 \code{vignette("mfrmr-workflow", package = "mfrmr")} for worked walkthroughs.
 }
+\subsection{Which function should I use?}{
+Start with \code{mfrm_analysis()} for most studies: it runs connectivity
+checks, calibration, G/D-studies, and rater diagnostics in one call, and now
+forwards the full set of \code{\link{fit_mfrm}} modeling options. Use
+\code{\link{mfrm_workflow}} with \code{step_mfrm_*()} when reusing one
+calibrated fit across multiple diagnostic rules, \code{\link{fit_mfrm}} for
+lightweight direct calibration, \code{\link{fit_mfrm_testlet}} for dependent
+ratings within performances, \code{\link{fit_mfrm_drift}} for dynamic Markov
+rater drift, and \code{\link{check_mfrm_connectivity}} for pre-fit roster or
+fixed-pair schedule audits.
+}
+\subsection{When to change key defaults}{
+Keep the defaults (\code{model = "RSM"}, \code{method = "MML"}) for an
+initial run. Add \code{method = "JML"} to align with \code{FACETS} (and
+\code{xtreme = 0.3} only when reproducing an earlier adjustment),
+\code{model = "PCM", step_facet = "Criterion"} for criterion-specific step
+spacings, \code{model = "GPCM", slope_facet = "Criterion"} to estimate
+discrimination slopes, and explicit \code{rating_min}/\code{rating_max}
+whenever rubric endpoints may be unobserved.
+}
 \subsection{Readiness checks, G-study fallback, and alias}{
 Inspect \code{glance(wf)$inference_status} (and \code{summary(wf)$readiness} when
 \code{"review_required"} appears) before interpreting confidence intervals. If the
@@ -329,12 +405,10 @@ retains the calibration and rating diagnostics, and stores the reason in
 \code{summary(wf)$gtheory_reason}. Supply \code{g_facets} to declare a subset for
 planning when the full design contains more than four non-person facets. The
 connectivity summary uses the category support of the fitted calibration.
-For options outside \code{mfrm_analysis()} (such as
-\code{group_anchors}, \code{facet_interactions}, \code{step_formula},
-\code{positive_facets}, \code{dummy_facets}, \code{missing_codes}, or
-\code{\link{fit_mfrm_testlet}}), calibrate with \code{\link{fit_mfrm}} and
-attach the fit via \code{mfrm_workflow(..., fit = fit)} (skipping
-\code{\link{step_mfrm_measure}}).
+For pre-fitted calibrations (including anchored or custom fits from
+\code{\link{fit_mfrm}}), attach the fit via \code{mfrm_workflow(..., fit = fit)}
+(skipping \code{\link{step_mfrm_measure}}). Random-testlet models are fitted
+separately with \code{\link{fit_mfrm_testlet}}.
 \code{tidymfrm()} is an alias for \code{mfrm_analysis()}.
 }
 }

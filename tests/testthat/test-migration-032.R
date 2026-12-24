@@ -309,3 +309,56 @@ test_that("print.mfrm_fit displays runnable Next check without ellipsis on disco
   txt <- paste(capture.output(print(fit)), collapse = "\n")
   expect_match(txt, "Next check: summary\\(fit\\)\\$connectivity")
 })
+
+test_that("Wright maps default to Fair average fill with monochrome facet and step markers", {
+  d <- load_mfrmr_data("example_operational")
+  wf <- mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score", model = "RSM")
+  p_def <- plot(wf, type = "wright", draw = FALSE)
+  expect_false(is.null(p_def$scales$get_scales("fill")))
+  pt_idx <- which(vapply(p_def$layers, function(l) inherits(l$geom, "GeomPoint"), logical(1)))
+  pt_cols <- unique(ggplot2::ggplot_build(p_def)$data[[pt_idx]]$colour)
+  expect_identical(pt_cols, "#303030")
+
+  p_const <- plot(wf, type = "wright", person_fill = "constant", draw = FALSE)
+  expect_null(p_const$scales$get_scales("fill"))
+  pt_idx_c <- which(vapply(p_const$layers, function(l) inherits(l$geom, "GeomPoint"), logical(1)))
+  expect_identical(unique(ggplot2::ggplot_build(p_const)$data[[pt_idx_c]]$colour), "#303030")
+})
+
+test_that("mfrm_analysis forwards formula, group_anchors, missing_codes, spec, and control", {
+  d <- load_mfrmr_data("example_core")
+  wf_fml <- mfrm_analysis(
+    d, person = "Person", score = "Score",
+    formula = ~ Rater + Criterion,
+    control = list(mml_integration = "fixed", quad_points = 31L)
+  )
+  expect_identical(wf_fml$fit$method, "MML")
+  expect_equal(wf_fml$fit$control$quad_points, 31L)
+
+  d_mc <- d
+  d_mc$Score[1L] <- 99L
+  wf_mc <- mfrm_analysis(
+    d_mc, person = "Person", facets = c("Rater", "Criterion"), score = "Score",
+    rating_min = 1, rating_max = 4,
+    missing_codes = 99L
+  )
+  expect_equal(wf_mc$fit$n_obs, nrow(d) - 1L)
+
+  ga <- data.frame(Facet = "Rater", Level = c("R01", "R02"), Group = "G1", GroupValue = 0)
+  wf_ga <- mfrm_analysis(
+    d, person = "Person", facets = c("Rater", "Criterion"), score = "Score",
+    group_anchors = ga
+  )
+  expect_equal(mean(wf_ga$fit$facets$Estimate[wf_ga$fit$facets$Level %in% c("R01", "R02")]),
+               0, tolerance = 1e-6)
+  expect_error(
+    mfrm_analysis(d, person = "Person", facets = c("Rater", "Criterion"), score = "Score",
+                  formula = ~ Rater + Criterion),
+    "once"
+  )
+  expect_error(
+    mfrm_analysis(d, person = "Person", facets = c("Rater", "Criterion"), score = "Score",
+                  quad_points = 31L, control = list(quad_points = 41L)),
+    "conflict"
+  )
+})

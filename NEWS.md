@@ -2,60 +2,98 @@
 
 Unreleased.
 
-## Migrating from CRAN 0.3.2
+## Do I need to rerun an earlier analysis? (CRAN 0.3.2 -> 0.4.8)
 
-Start with `?mfrmr_migration` to separate argument-reproducible defaults from
-intentional bug and inference fixes:
+Most scripts run against CRAN `0.3.2`. Start with `?mfrmr_migration` for full
+details; this table separates defaults you can reproduce with explicit arguments
+from intentional bug and inference fixes:
 
-- **Reproducible by explicit arguments:** MML fixed standard-normal prior
-  (`population_formula = NULL, population_sd = 1`), JML extreme-score
-  adjustment (`xtreme = 0.3`), `tidy()` `RealSE` intervals
-  (`use_real_se = TRUE` or `se_type = "real"`), plug-in MML fit statistics
-  (`fit_method = "plugin"`), fixed 31-node quadrature
-  (`control = list(mml_integration = "fixed", quad_points = 31L)`), workflow
-  DFF threshold (`dff_min_obs = 2L`), and named `facet_formulas =` in
-  `check_mfrm_connectivity()` (which now raises a clear error if a formula is
-  passed positionally in the `category_policy` slot).
-- **Intentional fixes (not reproduced by flags):** `model = "RSM"` with
-  `step_facet` and `category_support` now requires `model = "PCM"` for
-  criterion-specific steps; unverified extreme or separated scores and
-  unvalidated fixed-anchor bootstrap intervals are withheld; `tidy()` no
-  longer mixes `ModelSE` in `std.error` with `RealSE` in confidence limits.
+| Area | New default in 0.4.8 | Reproduce CRAN 0.3.2 behaviour |
+| --- | --- | --- |
+| MML population prior | Estimate latent mean and SD | `population_formula = NULL, population_sd = 1` |
+| MML quadrature | Automatic order check | `control = list(mml_integration = "fixed", quad_points = 31L)` |
+| JML extreme scores | `xtreme = 0` (exclude unanchored extremes) | `xtreme = 0.3` (when order checks pass) |
+| `tidy()` SE and CIs | `ModelSE` for both (`use_real_se = FALSE`) | `use_real_se = TRUE` (or `se_type = "real"`) |
+| MML fit statistics | Posterior-integrated | `fit_method = "plugin"` (or `plugin_infit_*` columns) |
+| Workflow DFF threshold | `dff_min_obs = 10L` (matches `analyze_dff()`) | `dff_min_obs = 2L` |
+| Wright map fill | `person_fill = "fair_average"` + dark neutral facet/step markers | `person_fill = "constant"` (solid bars + right-hand ruler) |
+| `check_mfrm_connectivity()` | `category_policy` precedes `facet_formulas` | Name `facet_formulas = ...` (positional formulas now error clearly) |
 
-## Before refitting an earlier analysis (including GitHub 0.4.5)
+**Intentional fixes (not reproduced by flags):**
 
-- **Unified API arguments and DFF defaults.** Non-`tidy()` functions and S3
-  methods now use `level` as the canonical confidence-level argument
-  (`conf.level` and `ci_level` remain accepted as deprecated aliases with
-  class `"mfrm_deprecated_arg"`); `tidy()` methods keep `conf.level` per
-  `generics::tidy()` conventions.
-  `fit_mfrm_drift()` defaults to `missing = "error"` (`c("error", "omit")`);
-  `fit_mfrm_testlet()` and `check_mfrm_testlet_design()` use the unified
-  `"error"` vocabulary with `missing = c("omit", "error")` (`"fail"`
-  remains accepted as a deprecated alias). `step_mfrm_diagnose()` and
-  `mfrm_analysis()` now default to `dff_min_obs = 10L`, matching
-  `analyze_dff(min_obs = 10)`.
-- **Clearer rater screening and operational reports.** With five or fewer
-  finite raters, workflow location screening is separated from Infit as
-  `"No fit flag (location N/A)"` with `LocationScreenStatus` /
-  `location_screen = "not_applicable_small_panel"`. Cut-score tables now
-  include `ExtremeExcluded` to show unanchored extreme-score persons excluded
-  from `PassAvailable` under JML `xtreme = 0`. `render_mfrm_report()` adds
-  `anonymize = TRUE` to replace person and rater identifiers with
-  deterministic pseudonyms across Markdown, HTML, and Word reports (including
-  scoring batches). Fixed-facet `mfrm_g_study()` errors now report cell
-  diagnostics and alternative methods for incomplete or unbalanced designs.
-- **Expanded S3 methods for testlet and drift fits.** Added `tidy()`,
-  `glance()`, `fitted()`, and `residuals()` methods for `mfrm_testlet`, and
-  `logLik()`, `AIC()`, `BIC()`, `nobs()`, `tidy()`, and `glance()` methods
-  for `mfrm_drift`.
-- **Check `tidy()` standard errors and intervals.** `tidy()` now defaults
-  to `ModelSE` for both `std.error` and `conf.low`/`conf.high`
-  (`use_real_se = FALSE`), matching `confint()` and `summary()`. Pass
-  `se_type = "real"` or `use_real_se = TRUE` for `RealSE` intervals and
-  matching `std.error`. Word reports now include `ModelSE` and `FitBasis`
-  alongside `RealSE` in `Rater Diagnostic Audit` and note that `RealSE`
-  uses plug-in `InfitMnSq`.
+- `model = "RSM"` with `step_facet` and `category_support` now requires
+  `model = "PCM"` for facet-specific step thresholds.
+- Unverified extreme or separated scores, unobserved interaction cells, and
+  unvalidated fixed-anchor bootstrap intervals are withheld rather than
+  returned as finite values or zero-width intervals.
+- `tidy()` no longer mixes `ModelSE` in `std.error` with `RealSE` in
+  `conf.low`/`conf.high`.
+- `augment(wf)$UnexpectedFlag` is `NA` (not `FALSE`) when a standardized
+  residual is unavailable.
+
+## Easier workflow & clearer graphics
+
+- **No rewrite needed when stepping up from `mfrm_analysis()`.** Both
+  `mfrm_analysis()` and `step_mfrm_measure()` now accept and forward
+  `anchors`, `group_anchors`, `weight`, `formula` (allowing `facets = NULL`),
+  `facet_interactions`, `step_formula`, `positive_facets`, `dummy_facets`,
+  `missing_codes`, `repeated_ratings`, `on_unmatched_anchor`,
+  `noncenter_facet`, `centering_scope`, `facet_shrinkage`, `drift_quad_points`,
+  `spec`, and `control`. Conflicting duplicate settings between direct
+  arguments and `spec`/`control` raise an immediate error.
+- **Fair average Wright maps by default.** `plot(..., type = "wright")` now
+  defaults to `person_fill = "fair_average"` for `"histogram"` (individual
+  person tiles coloured by expected score) and `"dots"` (rounded score bands),
+  while drawing rater, criterion, and step markers in dark neutral shapes
+  without colour encoding. Pass `person_fill = "constant"` for solid bars and
+  the right-hand ruler, or add `fair_average = TRUE` to show both.
+- **Examples aligned with the default estimator.** `README.md`, `get-started`,
+  general `man/*.Rd` examples, and the visual gallery now run the default
+  `MML` estimator (adding `method = "JML"` only where required for individual
+  person anchors or explicit `FACETS` comparisons).
+- **Clearer next steps.** `print()` on workflows, fits, and fit summaries now
+  prints a runnable `Next check:` line whenever inference requires review.
+  `print()`, `summary()`, and `glance()` always show `rating_range_source`
+  (`"declared"`, `"observed"`, or `"partly_declared"`), including for
+  `mfrm_batch_fit()`.
+
+## Consistent API, S3 methods & operational safeguards
+
+- **Unified argument names and missing-value vocabulary.** Non-`tidy()`
+  functions and S3 methods use `level` (`conf.level` and `ci_level` remain
+  accepted with a `"mfrm_deprecated_arg"` warning); `tidy()` keeps
+  `conf.level` per `generics::tidy()` conventions. `fit_mfrm_drift()` and
+  `mfrm_g_study()` default to `missing = "error"` (`c("error", "omit")`);
+  `fit_mfrm_testlet()` and `check_mfrm_testlet_design()` keep
+  `missing = c("omit", "error")` (`"fail"` remains accepted as a deprecated
+  alias).
+- **Clearer rater screening & operational reports.** With five or fewer finite
+  raters, workflow location screening is separated from Infit as
+  `"No fit flag (location N/A)"` (`LocationScreenStatus` /
+  `location_screen = "not_applicable_small_panel"`). Cut-score tables include
+  `ExtremeExcluded` under JML `xtreme = 0`. `render_mfrm_report()` adds
+  `anonymize = TRUE` to replace person and rater IDs with deterministic
+  pseudonyms across Markdown, HTML, and Word reports (including PCM
+  rater-specific steps, explanatory terms, comparison notes, and scoring
+  batches) without corrupting short numeric/letter matches in English prose.
+  Word `Rater Diagnostic Audit` tables now show `ModelSE` and `FitBasis`
+  alongside `RealSE`. Fixed-facet `mfrm_g_study()` errors report missing and
+  duplicate cell counts with three alternatives.
+- **Expanded S3 methods.** Added `tidy()`, `glance()`, `fitted()`, and
+  `residuals()` for `mfrm_testlet`, and `nobs()`, `logLik()`, `AIC()`, `BIC()`,
+  `tidy()`, and `glance()` for `mfrm_drift`. Readiness in `tidy.mfrm_drift()`
+  and `glance.mfrm_drift()` now requires `QuadratureStable` to match
+  `logLik()`, `AIC()`, and `BIC()`.
+- **Fixed-pair schedules, drift visibility & thread-safe interrupts.**
+  `check_mfrm_connectivity(pair_plan = plan)` now requires both `rating_min`
+  and `rating_max` when observed data are supplied (no implicit zero default).
+  In `step_mfrm_measure()`, `occasion` dynamic drift warns when withheld or
+  downgraded, appears in `print(wf)`, and accepts `drift_quad_points`
+  (default `81L`). C++ solvers and parallel batches now support thread-safe
+  user interruption (`Esc`/`Ctrl-C`) via cooperative cancellation flags,
+  allowing non-standard unwind exceptions to propagate cleanly.
+
+## Before refitting an analysis from GitHub 0.4.5
 
 - **Check the pass-rate denominator.** Joint maximum likelihood (JML)
   now uses `xtreme = 0` in workflows, direct fits and batches. Unanchored

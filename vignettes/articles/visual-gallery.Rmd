@@ -46,37 +46,38 @@ plot(links, unit = "response")
 
 On a calibrated `mfrm_fit` or `tidymfrm` workflow object, `plot(..., type = "wright")` places examinee abilities (`+Person`), rater severities (`-Rater`), criterion difficulties (`-Criterion`) and category threshold offsets on one vertical logit axis. An optional ruler links ability to the expected rubric score (Fair average).
 
-The next examples use the operational dataset and the default MML estimator. The [introductory guide](get-started.html) uses JML for its FACETS comparison.
+The next examples use the operational dataset and the default MML estimator.
 
-```{r wright-histogram, fig.height = 5.3, fig.alt = "Wright map of 48 people. Each tile is one person, grouped vertically by ability and coloured by Fair average from 1 to 4. Other columns show six raters, three criteria and shared step offsets."}
+```{r wright-histogram, fig.height = 5.3, fig.alt = "Wright map of 48 people. Each tile is one person, grouped vertically by ability and coloured by Fair average from 1 to 4. Other columns show six raters, three criteria and shared step offsets in dark neutral shapes without colour encoding."}
 op <- load_mfrmr_data("example_operational")
 wf_op <- mfrm_analysis(op, person = "Person", facets = c("Rater", "Criterion"),
-                       score = "Score", method = "MML")
+                       score = "Score")
 
-wright_gg <- plot(wf_op$fit, type = "wright", person_fill = "fair_average",
-                  binwidth = 0.35, palette = "viridis")
+wright_gg <- plot(wf_op$fit, type = "wright", binwidth = 0.35, palette = "viridis")
 wright_gg
 ```
 
 Each tile represents one person. Read ability vertically in logits. Count
 tiles horizontally from the right edge. Within a row, higher Fair averages
-lie farther left. Colour represents the expected rating on the original
-scale. Read the dark circles (raters), triangles (criteria) and squares
-(step offsets) by their height in logits. Only person tiles use the
-colour scale. Colour indicates neither a pass nor the precision of the estimate.
+lie farther left. By default (`person_fill = "fair_average"` for `"histogram"`
+and `"dots"`), colour represents the expected rating on the original scale.
+Read the dark neutral circles (raters), triangles (criteria) and squares
+(step offsets) by their height in logits—only person tiles use the colour
+scale. Colour indicates neither a pass nor the precision of the estimate.
 
 The colours use each person's mix of rating steps. To read expected
 ratings at particular abilities, add `fair_average = TRUE` for a numeric
 ruler on the right. It pools step groups across ratings. If assignments
 differ, supply the same `reference_plan` as in `fair_average_table()`
 to standardize both. Use `interactive = TRUE`
-to inspect the bin and score, or omit `person_fill` for a solid histogram.
+to inspect the bin and score, or pass `person_fill = "constant"` for a solid
+histogram with the right-hand ruler (facet and step markers stay dark neutral
+shapes).
 
 ### Individual abilities and score bands
 
 ```{r wright-dots, fig.height = 5.3, fig.alt = "Each of 48 dots is plotted at its fitted ability. Background bands show the nearest whole rating on a shared scale."}
-plot(wf_op$fit, type = "wright", person_display = "dots",
-     person_fill = "fair_average")
+plot(wf_op$fit, type = "wright", person_display = "dots")
 ```
 
 Read a dot's height to find the fitted ability. Dots move sideways to
@@ -105,8 +106,13 @@ estimates. To see horizontal Real-SE intervals for **ability**, use
 the fitted calibration and do not give the probability of a rating.
 
 ```{r narrow-wright, fig.width = 3.5, fig.height = 4.7, fig.alt = "A narrow Wright map with counts in the headings and individual abilities shown as dots. Horizontal position separates nearby estimates."}
-plot(wf_op$fit, "wright", person_display = "dots",
-     person_fill = "fair_average", compact = TRUE, base_size = 9)
+plot(wf_op$fit, type = "wright", person_display = "dots", compact = TRUE, base_size = 9)
+```
+
+To show both Fair average person tiles and the right-hand numeric ruler together, add `fair_average = TRUE`. To switch to solid bars instead of Fair average colours, pass `person_fill = "constant"`:
+
+```{r wright-solid-and-ruler, fig.height = 4.8, fig.alt = "Wright map with solid person histogram bars, dark neutral facet and step shapes, and the right-hand numeric Fair average ruler."}
+plot(wf_op$fit, type = "wright", binwidth = 0.35, person_fill = "constant")
 ```
 
 To match `FACETS` Table 6 frequency rulers across sessions, request `person_display = "stars"` with an explicit `yardstick` (lines per logit and fixed range):
@@ -180,8 +186,8 @@ plot(info, type = "level_information", palette = "okabe_ito")
 
 `estimate_bias()` tests each rater-by-criterion cell for localized severity shifts given the main calibration (`FACETS` Table 13). `plot(bias, type = "forest")` displays signed `BiasSize` estimates and 95% *t* intervals ordered by magnitude:
 
-```{r bias-forest, fig.height = 4.8, fig.alt = "Forest plot of 16 rater-by-criterion local bias estimates in logits with 95 percent intervals, highlighting R04 on Accuracy at plus 1.10 logits."}
-fit_bias <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
+```{r bias-forest, fig.height = 4.8, fig.alt = "Forest plot of 16 rater-by-criterion local bias estimates in logits with 95 percent intervals under default MML, highlighting R04 on Accuracy."}
+fit_bias <- fit_mfrm(load_mfrmr_data("example_bias"), "Person", c("Rater", "Criterion"), "Score")
 bias <- estimate_bias(fit_bias, interaction_facets = c("Rater", "Criterion"))
 plot(bias, type = "forest", palette = "okabe_ito")
 ```
@@ -199,12 +205,37 @@ pc <- diagnose_mfrm(
 plot(pc, type = "residual_pca", facet = "Criterion", palette = "okabe_ito")
 ```
 
+## Fixed-pair schedule check, small-panel screening, and cut-score sensitivity
+
+For paired speaking tests (one individual task and one shared activity), `plot()` on a `check_mfrm_connectivity(pair_plan = ...)` audit visualizes which comparisons remain identifiable after missing records:
+
+```{r pair-plan-plot, fig.height = 4.0, fig.alt = "Identifiability status of individual, shared, conversation, and rater comparisons across planned and observed stages of a paired speaking schedule."}
+pair_plan <- data.frame(
+  RatingID = 1:8, Person = rep(1:4, each = 2), Group = rep(1:2, each = 4),
+  Activity = c("solo", "talk"), Task = c("individual", "shared"),
+  Criterion = c("S", "G"), Rater = c("a", "b", "b", "b", "b", "a", "a", "a")
+)
+pair_obs <- transform(pair_plan, Score = c(1, 2, 0, 1, 2, 1, 1, 2))[-c(1, 3), ]
+pair_audit <- check_mfrm_connectivity(pair_obs, pair_plan = pair_plan,
+                                      rating_min = 0, rating_max = 2)
+plot(pair_audit)
+```
+
+In small panels with five or fewer finite raters (such as `example_core` with four raters), workflow location screening cannot exceed twice the panel SD and is labelled `"No fit flag (location N/A)"` rather than `"No flag"`. `type = "cut_sensitivity"` displays pass rates and borderline counts across candidate `Fair(M)` cutoffs:
+
+```{r small-panel-and-cuts, fig.height = 4.4, fig.alt = "Rater screening plot for four raters showing No fit flag (location N/A) and cut-score sensitivity curves for example_core."}
+core <- load_mfrmr_data("example_core")
+wf_core <- mfrm_analysis(core, "Person", c("Rater", "Criterion"), "Score",
+                         cut_scores = c(2.5, 3.0))
+plot(wf_core, type = "raters", palette = "okabe_ito")
+plot(wf_core, type = "cut_sensitivity", palette = "viridis")
+```
+
 ## D-study dependability projections and equal-workload frontier
 
 Observed-score `G-Study` and `D-Study` graphics project generalizability (`G`) and absolute dependability (`Phi`) across candidate numbers of raters and rubric criteria without requiring a latent-trait fit. `type = "dstudy_frontier"` plots candidate allocations against total ratings per examinee so equal-workload plans can be compared directly:
 
 ```{r dstudy-plots, fig.height = 4.4, fig.alt = "D-study projection curves and equal-workload dependability frontier across 1 to 5 raters and 2 to 4 criteria on example_core."}
-core <- load_mfrmr_data("example_core")
 grid_plans <- expand.grid(Rater = 1:5, Criterion = 2:4)
 
 gt <- mfrm_g_study(

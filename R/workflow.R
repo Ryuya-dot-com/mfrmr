@@ -36,6 +36,10 @@
   if (!is.null(weight) && !weight %in% names(data)) {
     stop("Supply all rating columns used for the fitted calibration.", call. = FALSE)
   }
+  mc <- fit$encoding$missing_codes
+  if (!is.null(mc) && !isFALSE(mc) && nrow(data) != fit$encoding$n_obs) {
+    data <- .mfrm_recode_fit_input(data, person, facets, score, mc)
+  }
   input <- .mfrm_ingest_ratings(data, person, facets, score, weight)
   keep <- input$keep
   d <- input$data[keep, , drop = FALSE]
@@ -289,8 +293,45 @@ step_mfrm_measure <- function(wf,
                               anchors = NULL,
                               whexact = FALSE,
                               drift_quad_points = 81L,
-                              weight = NULL) {
+                              weight = NULL,
+                              group_anchors = NULL,
+                              facet_interactions = NULL,
+                              step_formula = NULL,
+                              formula = NULL,
+                              positive_facets = NULL,
+                              dummy_facets = NULL,
+                              missing_codes = NULL,
+                              repeated_ratings = c("review", "independent"),
+                              on_unmatched_anchor = c("error", "warn"),
+                              noncenter_facet = "Person",
+                              centering_scope = c("auto", "all", "remainder"),
+                              facet_shrinkage = c("none", "empirical_bayes", "laplace"),
+                              spec = NULL,
+                              control = list()) {
   if (!inherits(wf, "tidymfrm")) stop("`wf` must be a `tidymfrm` object.", call. = FALSE)
+  mc_step <- match.call(expand.dots = FALSE)
+  supplied_step <- names(as.list(mc_step)[-1L])
+  user_spec <- .mfrm_validate_spec_list(spec, "step_mfrm_measure()")
+  user_ctrl <- .mfrm_validate_control_list(control, "step_mfrm_measure()")
+  explicit_spec_names <- c("slope_reference", "slope_type", "gpcm_mml_identification",
+                           "positive_facets", "dummy_facets", "noncenter_facet",
+                           "centering_scope", "on_unmatched_anchor", "repeated_ratings",
+                           "missing_codes")
+  dup_spec <- intersect(names(user_spec), intersect(supplied_step, explicit_spec_names))
+  if (length(dup_spec)) {
+    stop("Specify each setting once (conflict between `spec` and direct argument(s)): ",
+         paste(dup_spec, collapse = ", "), ".", call. = FALSE)
+  }
+  if (!is.null(step_formula) && "step_formula" %in% names(user_spec)) {
+    stop("Specify 'step_formula' once, directly or in 'spec'.", call. = FALSE)
+  }
+  explicit_ctrl_names <- c("quad_points", "mml_integration", "whexact", "xtreme",
+                           "slope_prior_sd", "facet_shrinkage")
+  dup_ctrl <- intersect(names(user_ctrl), intersect(supplied_step, explicit_ctrl_names))
+  if (length(dup_ctrl)) {
+    stop("Specify each control setting once (conflict between `control` and direct argument(s)): ",
+         paste(dup_ctrl, collapse = ", "), ".", call. = FALSE)
+  }
   if (!is.numeric(bootstrap) || is.complex(bootstrap) || !is.null(dim(bootstrap)) ||
       length(bootstrap) != 1L || !is.finite(bootstrap) ||
       bootstrap != floor(bootstrap) || bootstrap < 0 || bootstrap == 1 ||
@@ -318,6 +359,10 @@ step_mfrm_measure <- function(wf,
   slope_type <- match.arg(slope_type)
   person_score <- match.arg(person_score)
   mml_integration <- match.arg(mml_integration)
+  repeated_ratings <- match.arg(repeated_ratings)
+  on_unmatched_anchor <- match.arg(on_unmatched_anchor)
+  centering_scope <- match.arg(centering_scope)
+  facet_shrinkage <- match.arg(facet_shrinkage)
   sp <- wf$spec
   occ_col <- occasion %||% sp$occasion
   if ((is.null(occ_col) || !nzchar(occ_col)) && !missing(drift_quad_points) && drift_quad_points != 81L) {
@@ -328,39 +373,82 @@ step_mfrm_measure <- function(wf,
       (!is.null(population_formula) || !is.null(person_data) || !is.null(population_sd)))
     stop("Population settings require MML as the primary or a comparison estimator.", call. = FALSE)
 
-  model_spec <- list(slope_reference = slope_reference, slope_type = slope_type)
+  model_spec <- user_spec
+  if (!"slope_reference" %in% names(model_spec)) model_spec$slope_reference <- slope_reference
+  if (!"slope_type" %in% names(model_spec)) model_spec$slope_type <- slope_type
   if (!is.null(gpcm_mml_identification)) model_spec$gpcm_mml_identification <- gpcm_mml_identification
-  fit_with_method <- function(estimator, warn) fit_mfrm(
-    data = wf$data,
-    person = sp$person,
-    facets = sp$facets,
-    score = sp$score,
-    model = model,
-    method = estimator,
-    step_facet = step_facet,
-    slope_facet = slope_facet,
-    person_score = person_score,
-    rating_min = sp$rating_min,
-    rating_max = sp$rating_max,
-    weight = weight,
-    anchors = anchors,
-    population_formula = if (estimator == "MML") population_formula,
-    population_sd = if (estimator == "MML") population_sd,
-    person_data = if (estimator == "MML") person_data,
-    step_constraints = step_constraints,
-    category_support = category_support,
-    facet_formulas = facet_formulas,
-    facet_data = facet_data,
-    warn_connectivity = warn,
-    spec = model_spec,
-    control = list(
-      quad_points = quad_points,
-      mml_integration = if (estimator == "MML") mml_integration else "fixed",
-      whexact = whexact,
-      xtreme = if (identical(estimator, "JML")) xtreme else 0.0,
-      slope_prior_sd = slope_prior_sd
+  if (!is.null(positive_facets)) model_spec$positive_facets <- positive_facets
+  if (!is.null(dummy_facets)) model_spec$dummy_facets <- dummy_facets
+  if (!"noncenter_facet" %in% names(model_spec) || "noncenter_facet" %in% supplied_step) {
+    model_spec$noncenter_facet <- noncenter_facet
+  }
+  if (!"centering_scope" %in% names(model_spec) || "centering_scope" %in% supplied_step) {
+    model_spec$centering_scope <- centering_scope
+  }
+  if (!"on_unmatched_anchor" %in% names(model_spec) || "on_unmatched_anchor" %in% supplied_step) {
+    model_spec$on_unmatched_anchor <- on_unmatched_anchor
+  }
+  if (!"repeated_ratings" %in% names(model_spec) || "repeated_ratings" %in% supplied_step) {
+    model_spec$repeated_ratings <- repeated_ratings
+  }
+  if (!is.null(missing_codes)) model_spec$missing_codes <- missing_codes
+  if (!is.null(formula) && !is.null(facet_interactions)) {
+    stop("Specify facet interactions once, via `formula` or `facet_interactions`.", call. = FALSE)
+  }
+  fit_with_method <- function(estimator, warn) {
+    ctrl_est <- user_ctrl
+    if (!"quad_points" %in% names(ctrl_est) || "quad_points" %in% supplied_step) {
+      ctrl_est$quad_points <- quad_points
+    }
+    if (!"mml_integration" %in% names(ctrl_est) || "mml_integration" %in% supplied_step) {
+      ctrl_est$mml_integration <- if (estimator == "MML") mml_integration else "fixed"
+    }
+    if (!"whexact" %in% names(ctrl_est) || "whexact" %in% supplied_step) {
+      ctrl_est$whexact <- whexact
+    }
+    if (!"xtreme" %in% names(ctrl_est) || "xtreme" %in% supplied_step) {
+      ctrl_est$xtreme <- if (identical(estimator, "JML")) xtreme else 0.0
+    }
+    if (!"slope_prior_sd" %in% names(ctrl_est) || "slope_prior_sd" %in% supplied_step) {
+      ctrl_est$slope_prior_sd <- slope_prior_sd
+    }
+    if (!"facet_shrinkage" %in% names(ctrl_est) || "facet_shrinkage" %in% supplied_step) {
+      ctrl_est$facet_shrinkage <- facet_shrinkage
+    }
+    call_args <- list(
+      data = wf$data,
+      person = sp$person,
+      score = sp$score,
+      model = model,
+      method = estimator,
+      step_facet = step_facet,
+      slope_facet = slope_facet,
+      person_score = person_score,
+      rating_min = sp$rating_min,
+      rating_max = sp$rating_max,
+      weight = weight,
+      anchors = anchors,
+      group_anchors = group_anchors,
+      population_formula = if (estimator == "MML") population_formula,
+      population_sd = if (estimator == "MML") population_sd,
+      person_data = if (estimator == "MML") person_data,
+      step_constraints = step_constraints,
+      step_formula = step_formula,
+      category_support = category_support,
+      facet_formulas = facet_formulas,
+      facet_data = facet_data,
+      warn_connectivity = warn,
+      spec = model_spec,
+      control = ctrl_est
     )
-  )
+    if (!is.null(formula)) {
+      call_args$formula <- formula
+    } else {
+      call_args$facets <- sp$facets
+      call_args$facet_interactions <- facet_interactions
+    }
+    do.call(fit_mfrm, call_args)
+  }
   if (is.null(weight) && !is.null(wf$fit$encoding$weight_col)) {
     warning("step_mfrm_measure() fits all eligible rows without the previous weight column '",
       wf$fit$encoding$weight_col, "'. Pass `weight = '", wf$fit$encoding$weight_col,
@@ -403,13 +491,19 @@ step_mfrm_measure <- function(wf,
     has_restricted_support <- any(enc_fit$step_cat_min > 0L) ||
       any(enc_fit$step_cat_max < enc_fit$n_cat - 1L)
     non_rater_steps <- identical(enc_fit$model_code, 1L) && !identical(enc_fit$step_facet, sp$rater_facet)
-    if (NROW(anchors)) {
-      wf["drift_reason"] <- list("The dynamic drift estimator cannot apply the measurement calibration's fixed anchors.")
+    if (NROW(anchors) || NROW(group_anchors)) {
+      wf["drift_reason"] <- list("The dynamic drift estimator cannot apply the measurement calibration's fixed or group anchors.")
       warning("Dynamic drift: ", wf[["drift_reason"]], call. = FALSE)
-    } else if (!is.null(step_constraints) || has_restricted_support) {
+    } else if (!is.null(step_constraints) || !is.null(step_formula) || has_restricted_support) {
       wf["drift"] <- list(NULL)
       wf["drift_reason"] <- list(
-        "Dynamic drift modeling is withheld when custom `step_constraints` or restricted `category_support` bounds are active."
+        "Dynamic drift modeling is withheld when custom `step_constraints`, `step_formula`, or restricted `category_support` bounds are active."
+      )
+      warning("Dynamic drift: ", wf[["drift_reason"]], call. = FALSE)
+    } else if (length(facet_interactions) > 0L || length(enc_fit$interaction_meta) > 0L || length(model_spec$dummy_facets) > 0L) {
+      wf["drift"] <- list(NULL)
+      wf["drift_reason"] <- list(
+        "Dynamic drift modeling is withheld when facet interactions or dummy facets are active."
       )
       warning("Dynamic drift: ", wf[["drift_reason"]], call. = FALSE)
     } else if (identical(model, "PCM") && non_rater_steps) {
@@ -1017,7 +1111,7 @@ step_mfrm_diagnose <- function(wf,
 #' @export
 mfrm_analysis <- function(data,
                      person,
-                     facets,
+                     facets = NULL,
                      score,
                      model = c("RSM", "PCM", "GPCM"),
                      method = c("MML", "JML", "JML_jeffreys", "CML"),
@@ -1073,11 +1167,41 @@ mfrm_analysis <- function(data,
                      whexact = FALSE,
                      anchors = NULL,
                      drift_quad_points = 81L,
-                     weight = NULL) {
+                     weight = NULL,
+                     group_anchors = NULL,
+                     facet_interactions = NULL,
+                     step_formula = NULL,
+                     formula = NULL,
+                     positive_facets = NULL,
+                     dummy_facets = NULL,
+                     missing_codes = NULL,
+                     repeated_ratings = c("review", "independent"),
+                     on_unmatched_anchor = c("error", "warn"),
+                     noncenter_facet = "Person",
+                     centering_scope = c("auto", "all", "remainder"),
+                     facet_shrinkage = c("none", "empirical_bayes", "laplace"),
+                     spec = NULL,
+                     control = list()) {
+  mc_ana <- match.call(expand.dots = FALSE)
+  sup_ana <- names(as.list(mc_ana)[-1L])
+  facets_use <- facets
+  if (!is.null(formula)) {
+    if (!is.null(facets)) {
+      stop("Specify the facet design once, via `facets` or `formula`.", call. = FALSE)
+    }
+    facets_use <- .mfrm_facet_formula(formula)$facets
+  } else if (is.null(facets_use)) {
+    stop("Supply `facets` or `formula`.", call. = FALSE)
+  }
+  wf_data <- if (!is.null(missing_codes) && !isFALSE(missing_codes)) {
+    .mfrm_recode_fit_input(data, person, facets_use, score, missing_codes)
+  } else {
+    data
+  }
   wf <- mfrm_workflow(
-    data = data,
+    data = wf_data,
     person = person,
-    facets = facets,
+    facets = facets_use,
     score = score,
     rater_facet = rater_facet,
     occasion = occasion,
@@ -1086,37 +1210,18 @@ mfrm_analysis <- function(data,
     expected_design = expected_design,
     rater_panels = rater_panels
   )
-  wf <- step_mfrm_measure(
-    wf,
-    model = model,
-    method = method,
-    step_facet = step_facet,
-    slope_facet = slope_facet,
-    slope_reference = slope_reference,
-    slope_type = slope_type,
-    slope_prior_sd = slope_prior_sd,
-    occasion = occasion,
-    person_score = person_score,
-    compare_methods = compare_methods,
-    population_formula = population_formula,
-    population_sd = population_sd,
-    person_data = person_data,
-    step_constraints = step_constraints,
-    category_support = category_support,
-    facet_formulas = facet_formulas,
-    facet_data = facet_data,
-    quad_points = quad_points,
-    mml_integration = mml_integration,
-    xtreme = xtreme,
-    whexact = whexact,
-    warn_connectivity = warn_connectivity,
-    bootstrap = bootstrap,
-    threads = threads,
-    gpcm_mml_identification = gpcm_mml_identification,
-    anchors = anchors,
-    drift_quad_points = drift_quad_points,
-    weight = weight
-  )
+  if (!is.null(missing_codes) && !isFALSE(missing_codes)) {
+    wf$data <- data
+  }
+  step_formal_names <- setdiff(names(formals(step_mfrm_measure)), "wf")
+  step_args <- list(wf = wf)
+  for (nm in intersect(sup_ana, step_formal_names)) {
+    step_args[[nm]] <- get(nm, envir = environment(), inherits = FALSE)
+  }
+  wf <- do.call(step_mfrm_measure, step_args)
+  if (!is.null(missing_codes) && !isFALSE(missing_codes)) {
+    wf$data <- wf_data
+  }
   wf <- tryCatch(
     step_mfrm_gtheory(
       wf,

@@ -82,7 +82,7 @@ test_that("Wright histograms count finite scores and densities use a separate sc
   f <- presentation_fit("core-jml.rds")
   f$person$Estimate <- rep(NA_real_, nrow(f$person))
   f$person$Estimate[1:6] <- c(-1, -0.75, 0, 0.1, 0.2, 1)
-  p <- plot(f, "wright", binwidth = 0.5)
+  p <- plot(f, "wright", binwidth = 0.5, person_fill = "constant")
   bins <- presentation_layer(p, "GeomRect")
   expect_equal(bins$Count, c(2, 1, 2, 1))
   expect_equal(bins$Upper - bins$Lower, rep(0.5, 4))
@@ -94,7 +94,8 @@ test_that("Wright histograms count finite scores and densities use a separate sc
   expect_equal(density[-c(1, length(density))],
                stats::density(f$person$Estimate[1:6])$y)
   f$person$Estimate[1:6] <- 1
-  expect_equal(sum(presentation_layer(plot(f, "wright"), "GeomRect")$Count), 6)
+  expect_equal(sum(presentation_layer(plot(f, "wright", person_fill = "constant"), "GeomRect")$Count), 6)
+  expect_equal(nrow(presentation_layer(plot(f, "wright"), "GeomRect")), 6)
   notes <- paste(attr(plot(f, "wright", person_display = "density"), "mfrm_notes"), collapse = " ")
   expect_match(notes, "common estimate")
   f$person$Estimate[] <- NA_real_
@@ -106,7 +107,7 @@ test_that("Wright histograms count finite scores and densities use a separate sc
 test_that("Wright counts and densities extend left from their zero", {
   skip_on_cran()
   f <- presentation_fit("core-jml.rds")
-  p <- plot(f, "wright", binwidth = .5)
+  p <- plot(f, "wright", binwidth = .5, person_fill = "constant")
   bars <- presentation_layer(p, "GeomRect")
   axis <- p$scales$get_scales("x")
   zero <- axis$breaks[axis$labels == "0"]
@@ -133,7 +134,7 @@ test_that("star tallies and signed columns agree with hand-counted ruler rows", 
   expect_true(any(grepl("2 finite person estimates outside", attr(p, "mfrm_notes"))))
   expect_equal(p$coordinates$limits$y, c(-.5,.5))
   expect_true(all(c("+Person", "-Rater", "-Criterion") %in% p$scales$get_scales("x")$labels))
-  expect_equal(presentation_layer(plot(f, "wright", yardstick = 2), "GeomRect")$Count, marks$Count)
+  expect_equal(presentation_layer(plot(f, "wright", yardstick = 2, person_fill = "constant"), "GeomRect")$Count, marks$Count)
   d <- plot(f, "wright", person_display = "stars", persons_per_star = 2, yardstick = 2)
   expect_equal(clean(presentation_layer(d, "GeomText")$Mark[3]), "****")
   f$person$Estimate[] <- 0
@@ -158,7 +159,7 @@ test_that("conditional Wright crossings give equal adjacent response probabiliti
     spec = list(slope_reference = "Rater", slope_type = "ability_only",
                 gpcm_mml_identification = "fixed_standard_normal"))
   for (f in list(presentation_fit("core-jml.rds"), presentation_fit("measurement-fits.rds"), ability_only)) {
-    p <- plot(f, "wright", newdata = context)
+    p <- plot(f, "wright", newdata = context, fair_average = TRUE)
     points <- presentation_layer(p, "GeomPoint")
     crossing <- points$Logit[points$Panel == "Ability crossings"]
     expect_length(crossing, 3L)
@@ -191,16 +192,16 @@ test_that("conditional Wright crossings give equal adjacent response probabiliti
 
 test_that("Wright histogram tiles retain counts, bin boundaries and individual Fair averages", {
   fit <- presentation_fit("core-jml.rds")
-  base <- plot(fit, "wright", binwidth = .5)
+  base <- plot(fit, "wright", binwidth = .5, person_fill = "constant")
   bins <- presentation_layer(base, "GeomRect")
-  p <- plot(fit, "wright", binwidth = .5, person_fill = "fair_average")
+  p <- plot(fit, "wright", binwidth = .5)
   tiles <- presentation_layer(p, "GeomRect")
   points <- function(g) {
     i <- which(vapply(g$layers, function(layer) inherits(layer$geom, "GeomPoint"), logical(1)))
     ggplot2::ggplot_build(g)$data[[i]]
   }
   markers <- points(p)
-  expect_gt(length(unique(points(base)$colour)), 1L)
+  expect_identical(unique(points(base)$colour), "#303030")
   expect_equal(length(unique(markers$shape)), 3L)
   expect_identical(unique(markers$colour), "#303030")
   expect_gt(length(unique(ggplot2::ggplot_build(p)$data[[2]]$fill)), 1L)
@@ -294,7 +295,8 @@ test_that("Wright dots preserve tied logits and shade only the shared score rule
   expect_false(any(grepl("all bins", attr(zoom,"mfrm_notes"))))
   expect_null(attr(zoom, "mfrm_fair_average"))
   expect_equal(range(attr(zoom, "mfrm_fair_bands")[c("Bottom","Top")]), c(-.5,.5))
-  expect_null(attr(plot(f,"wright",person_display="dots"), "mfrm_fair_bands"))
+  expect_null(attr(plot(f,"wright",person_display="dots",person_fill="constant"), "mfrm_fair_bands"))
+  expect_false(is.null(attr(plot(f,"wright",person_display="dots"), "mfrm_fair_bands")))
   expect_error(dots(binwidth = .25), "Omit binwidth")
   f$converged <- FALSE
   expect_warning(held <- dots(), "colours withheld")
@@ -311,7 +313,7 @@ test_that("Wright Fair average separates a pooled rubric mix from a specified re
   d <- d[!(as.integer(sub("P", "", d$Person)) %% 2L == 0L & d$Criterion == "Content"), ]
   fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "PCM", step_facet = "Criterion")
   plan <- data.frame(Rater = c("R02", "R04"), Criterion = c("Accuracy", "Content"), Weight = c(1, 3))
-  p <- plot(fit, "wright", yardstick = list(lines = 2, range = c(-2,2)))
+  p <- plot(fit, "wright", yardstick = list(lines = 2, range = c(-2,2)), fair_average = TRUE)
   actual <- attr(p, "mfrm_fair_average")
   counts <- table(factor(d$Criterion, levels = fit$encoding$step_owners))
   expect_equal(unname(attr(actual, "step_weights")), as.numeric(counts / sum(counts)))
@@ -329,7 +331,7 @@ test_that("Wright Fair average separates a pooled rubric mix from a specified re
                actual$FairAverage, tolerance = 1e-8)
   wf <- mfrm_workflow(d, "Person", c("Rater","Criterion"), "Score", fit = fit)
   specified <- plot(wf, "wright", draw = FALSE, newdata = plan[1, ], reference_plan = plan,
-                    yardstick = list(lines = 2, range = c(-2,2)))
+                    yardstick = list(lines = 2, range = c(-2,2)), fair_average = TRUE)
   ticks <- attr(specified, "mfrm_fair_average")
   expect_equal(attr(ticks, "reference_plan")$NormalizedWeight, c(.25,.75))
   direct <- function(th) weighted.mean(predict(fit, plan[c("Rater","Criterion")], theta = th), plan$Weight)
@@ -364,7 +366,7 @@ test_that("Wright Fair average separates a pooled rubric mix from a specified re
   expect_null(attr(plot(fit, "wright", fair_average = FALSE), "mfrm_fair_average"))
   expect_error(plot(fit, "wright", reference_plan = transform(plan, Weight = -1)), "positive")
   fit$converged <- FALSE
-  withheld <- plot(fit, "wright", reference_plan = plan)
+  withheld <- plot(fit, "wright", reference_plan = plan, fair_average = TRUE)
   expect_null(attr(withheld, "mfrm_fair_average"))
   expect_true(any(grepl("Fair average withheld:.*optimizer_not_converged", attr(withheld, "mfrm_notes"))))
 })
