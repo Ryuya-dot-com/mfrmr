@@ -78,7 +78,8 @@ mfrm_analysis(
   centering_scope = c("auto", "all", "remainder"),
   facet_shrinkage = c("none", "empirical_bayes", "laplace"),
   spec = NULL,
-  control = list()
+  control = list(),
+  min_obs_for_decision = 1L
 )
 
 tidymfrm(
@@ -154,7 +155,8 @@ tidymfrm(
   centering_scope = c("auto", "all", "remainder"),
   facet_shrinkage = c("none", "empirical_bayes", "laplace"),
   spec = NULL,
-  control = list()
+  control = list(),
+  min_obs_for_decision = 1L
 )
 }
 \arguments{
@@ -223,9 +225,15 @@ is zero. The default estimates the mean and SD with centered facets.}
 term. This option leaves mean squares, estimates and standard errors unchanged.}
 
 \item{xtreme}{JML adjustment in weighted total-score units. The default
-\code{0} leaves unanchored extreme totals without finite measures or Fair
-averages. To reproduce the 0.4.5 workflow setting, specify \code{xtreme = 0.3}.
+\code{0} leaves unanchored extreme totals without finite logit measures
+(\code{FiniteMeasureCount}), while cut-score decisions retain verified extremes
+via monotone dominance and exact profile likelihood ratio. Pass
+\code{control = list(facets_compat = TRUE)} (or \code{xtreme = 0.3}) only when
+matching \code{FACETS} \code{Xtreme = 0.3} tables.
 See \code{\link[=fit_mfrm]{fit_mfrm()}} for the effect on calibration.}
+
+\item{min_obs_for_decision}{Minimum number of positive-weight ratings required
+for a person to enter the cut-score decision denominator (default \code{1L}).}
 
 \item{warn_connectivity}{Logical; if \code{TRUE} (default), emits a \code{warning()} before
 estimation if disconnected rating subsets or empty interior categories are detected.}

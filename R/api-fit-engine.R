@@ -1599,6 +1599,14 @@
     n_base <- length(enc$base_facets)
     score_lbl <- switch(method_label, JML = if (xtreme > 0) "JML_xtreme" else "JML", JML_jeffreys = "JML_jeffreys",
         MML = if (use_wle_primary) "WLE" else "EAP", CML = "WLE", method_label)
+    measure_state <- rep("interior", enc$n_person)
+    ext_flag <- raw$person_extreme_flag
+    is_jml_adj <- identical(method_label, "JML") && isTRUE(xtreme > 0)
+    measure_state[ext_flag == 1L] <- if (is_jml_adj) "extreme_max_adjusted" else "extreme_max"
+    measure_state[ext_flag == -1L] <- if (is_jml_adj) "extreme_min_adjusted" else "extreme_min"
+    if (length(enc$person_anchor)) measure_state[is.finite(enc$person_anchor)] <- "fixed_anchor"
+    ret_obs <- tabulate(enc$person0[enc$weight > 0] + 1L, nbins = enc$n_person)
+    measure_state[ret_obs <= 0L] <- "unobserved"
     # Native result columns already have one value per person or facet level.
     person_df <- list2DF(c(list(Person = enc$person_levels, Estimate = p_est, ModelSE = p_se, RealSE = p_rse,
         ConditionalSE = raw$person_cond_se, EAP = if (length(raw$person_eap) == enc$n_person)
@@ -1611,7 +1619,7 @@
             raw$person_wle_se
         else rep(NA_real_, enc$n_person), WLEStatus = .mfrm_wle_status_label(raw$person_wle_status, enc$n_person)),
         .mfrm_diagnostic_columns(raw$person_diag),
-        list(ExtremeFlag = raw$person_extreme_flag, Subset = raw$person_subset,
+        list(ExtremeFlag = ext_flag, MeasureState = measure_state, Subset = raw$person_subset,
              ScoreMethod = rep.int(score_lbl, enc$n_person))))
     if (length(enc$person_anchor)) person_df$ScoreMethod[is.finite(enc$person_anchor)] <- "fixed_anchor"
     facet_rows <- vector("list", n_base)
@@ -2360,6 +2368,7 @@ check_mfrm_connectivity <- function(data,
                           xtreme = 0.0,
                           jml_penalty = c("none", "jeffreys"),
                           whexact = FALSE,
+                          facets_compat = FALSE,
                           bias_facets = NULL,
                           warn_connectivity = TRUE,
                           maxit = 400L,
@@ -2367,13 +2376,25 @@ check_mfrm_connectivity <- function(data,
                           step_formula = NULL, .encoded = NULL) {
   t0 <- proc.time()[[3L]]
   model <- .mfrm_model_code(model)
-  .mfrm_validate_numerics(quad_points, maxit, reltol, slope_prior_sd, facet_prior_sd, xtreme)
   method_in <- method[1L]
   jml_penalty <- match.arg(jml_penalty)
   if (method_in %in% c("JML", "JMLE") && identical(jml_penalty, "jeffreys")) {
     method_in <- "JML_jeffreys"
   }
   if (identical(method_in, "JMLE")) method_in <- "JML"
+  fc <- .mfrm_resolve_facets_compat(
+    method = method_in,
+    facets_compat = facets_compat,
+    xtreme = xtreme,
+    whexact = whexact,
+    xtreme_supplied = !missing(xtreme),
+    whexact_supplied = !missing(whexact),
+    jml_penalty = jml_penalty
+  )
+  facets_compat <- fc$facets_compat
+  xtreme <- fc$xtreme
+  whexact <- fc$whexact
+  .mfrm_validate_numerics(quad_points, maxit, reltol, slope_prior_sd, facet_prior_sd, xtreme)
   person_score <- match.arg(person_score)
   centering_scope <- match.arg(centering_scope)
   mml_integration <- match.arg(mml_integration)
@@ -2463,6 +2484,7 @@ check_mfrm_connectivity <- function(data,
     adaptive_quad = identical(mml_integration, "adaptive"),
     xtreme = as.double(xtreme),
     whexact = .mfrm_validate_whexact(whexact),
+    facets_compat = isTRUE(facets_compat),
     compute_diagnostics = TRUE,
     compute_wle = TRUE,
     wle_primary = identical(person_score, "WLE"),
@@ -2595,6 +2617,7 @@ mfrm_batch_fit <- function(data,
                            mml_integration = c("auto", "fixed", "adaptive"),
                            xtreme = 0.0,
                            whexact = FALSE,
+                           facets_compat = FALSE,
                            bias_facets = NULL,
                            maxit = 400L,
                            reltol = 1e-9,
@@ -2610,10 +2633,21 @@ mfrm_batch_fit <- function(data,
                            facet_shrinkage = c("none", "empirical_bayes", "laplace"),
                            facet_prior_sd = NULL, on_unmatched_anchor = "error", repeated_ratings = "review", missing_codes = NULL,
                            FUN = NULL, replicate_id = NULL, on_error = c("stop", "record")) {
-  .mfrm_validate_numerics(quad_points, maxit, reltol, slope_prior_sd, facet_prior_sd, xtreme)
   t0 <- proc.time()[[3L]]
   model <- .mfrm_model_code(model)
   method <- match.arg(method[1L], c("MML", "JML", "JML_jeffreys", "CML"))
+  fc <- .mfrm_resolve_facets_compat(
+    method = method,
+    facets_compat = facets_compat,
+    xtreme = xtreme,
+    whexact = whexact,
+    xtreme_supplied = !missing(xtreme),
+    whexact_supplied = !missing(whexact)
+  )
+  facets_compat <- fc$facets_compat
+  xtreme <- fc$xtreme
+  whexact <- fc$whexact
+  .mfrm_validate_numerics(quad_points, maxit, reltol, slope_prior_sd, facet_prior_sd, xtreme)
   person_score <- match.arg(person_score)
   centering_scope <- match.arg(centering_scope)
   facet_shrinkage <- match.arg(facet_shrinkage)
@@ -2656,6 +2690,7 @@ mfrm_batch_fit <- function(data,
     adaptive_quad = identical(mml_integration, "adaptive"),
     xtreme = as.double(xtreme),
     whexact = .mfrm_validate_whexact(whexact),
+    facets_compat = isTRUE(facets_compat),
     compute_diagnostics = TRUE,
     compute_wle = TRUE,
     wle_primary = identical(person_score, "WLE"),
@@ -3886,6 +3921,24 @@ vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "sl
     }
   }
   out_ci
+}
+
+.mfrm_resolve_facets_compat <- function(method, facets_compat = FALSE, xtreme = 0.0,
+                                        whexact = FALSE, xtreme_supplied = FALSE,
+                                        whexact_supplied = FALSE, jml_penalty = "none") {
+  if (!is.logical(facets_compat) || length(facets_compat) != 1L || is.na(facets_compat)) {
+    stop("`facets_compat` must be a single logical value (TRUE or FALSE).", call. = FALSE)
+  }
+  if (isTRUE(facets_compat)) {
+    if (!identical(method, "JML") || identical(jml_penalty, "jeffreys")) {
+      stop("`facets_compat = TRUE` is only supported with `method = 'JML'` (unpenalized). ",
+           "For MML individual decisions, use `person_score = 'WLE'` or default `EAP`.",
+           call. = FALSE)
+    }
+    if (!isTRUE(xtreme_supplied)) xtreme <- 0.3
+    if (!isTRUE(whexact_supplied)) whexact <- FALSE
+  }
+  list(facets_compat = isTRUE(facets_compat), xtreme = xtreme, whexact = whexact)
 }
 
 .mfrm_extreme_person <- function(fit) {

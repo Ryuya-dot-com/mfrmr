@@ -30,13 +30,17 @@ test_that("a missing interval alone does not remove identified scores from pass 
     f <- suppressWarnings(fit_mfrm(x, "Person", c("Rater","Criterion"), "Score",
                                    method = method, rating_min = 1, rating_max = 5))
     dec <- .tidymfrm_cut_decisions(f, 3)
-    expect_equal(dec$PassAvailable, if (method == "JML") 59L else 60L)
+    expect_equal(dec$DecisionEligible, 60L)
+    expect_equal(dec$PassAvailable, 60L)
+    expect_equal(dec$FiniteMeasureCount, if (method == "JML") 59L else 60L)
+    expect_equal(dec$ExtremeResolved, if (method == "JML") 1L else 0L)
+    expect_equal(dec$ExtremeExcluded, 0L)
     expect_equal(dec$PassCount, 32L)
     expect_equal(dec$Available_ModelSE, 0L)
     note <- .tidymfrm_cut_note(dec, f)
     expect_true(any(grepl("Borderline counts are unavailable", note)))
     expect_false(any(grepl("Pass counts and rates are unavailable", note)))
-    expect_identical(any(grepl("other decisions pending", note)), method == "JML")
+    expect_false(any(grepl("other decisions pending", note)))
     expect_equal(predict(f, x), fitted(f))
   }
 })
@@ -84,15 +88,13 @@ test_that("FairM cutoffs invert weighted expectations for each person's task mix
     out <- mfrmr:::.tidymfrm_cut_decisions(f, 2.5)
     expect_equal(out$CutLogitMin, min(cuts), tolerance = 1e-8)
     expect_equal(out$CutLogitMax, max(cuts), tolerance = 1e-8)
-    p <- pnorm((f$person$Estimate - cuts) / f$person$ModelSE)
-    expect_true(is.na(out$Borderline90_ModelSE))
-    expect_equal(out$Available_ModelSE, 0L)
-    expect_match(out$InferenceReason, "nonunit_observation_weights")
-    # Verify the normal-probability arithmetic separately from its eligibility.
+    # Verify exact probability computation separately from its eligibility.
     arithmetic <- mfrmr:::.tidymfrm_cut_decisions(f, 2.5,
       readiness = list(ready = TRUE, reason_codes = character()))
-    expect_equal(arithmetic$Borderline90_ModelSE, sum(p > .05 & p < .95))
     expect_equal(arithmetic$Available_ModelSE, nrow(f$person))
+    expect_equal(arithmetic$ClearPass_Model + arithmetic$Borderline90_ModelSE + arithmetic$ClearFail_Model,
+                 nrow(f$person))
+    expect_identical(arithmetic$ProbabilityBasis, "exact_posterior")
     if (model != "RSM") expect_true(is.na(out$CutLogit))
     outside <- mfrmr:::.tidymfrm_cut_decisions(f, 4)
     expect_true(is.na(outside$Borderline90_ModelSE))

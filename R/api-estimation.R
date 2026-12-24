@@ -7,7 +7,7 @@
 
 .mfrm_fit_control_keys <- function() c("quad_points", "mml_integration", "maxit", "reltol", "facet_shrinkage",
 "facet_prior_sd", "slope_prior_sd", "jml_penalty", "person_score",
-"xtreme", "whexact", "bias_facets", "warn_connectivity")
+"xtreme", "whexact", "facets_compat", "bias_facets", "warn_connectivity")
 
 .mfrm_fit_defaults <- function() list(data = NULL, person = NULL, facets = NULL, score = NULL, model = "RSM",
     method = "MML", step_facet = NULL, step_formula = NULL, slope_facet = NULL, slope_reference = NULL, slope_type = "full_predictor",
@@ -16,7 +16,7 @@
     positive_facets = NULL, centering_scope = "auto", population_formula = NULL, person_data = NULL, person_id = NULL,
     population_sd = NULL, step_constraints = NULL, category_support = NULL, category_policy = NULL, facet_formulas = NULL, facet_data = NULL,
     facet_interactions = NULL, facet_shrinkage = "none", facet_prior_sd = NULL, slope_prior_sd = NULL, quad_points = 31L,
-    mml_integration = "auto", xtreme = 0, jml_penalty = "none", whexact = FALSE, bias_facets = NULL, warn_connectivity = TRUE,
+    mml_integration = "auto", xtreme = 0, jml_penalty = "none", whexact = FALSE, facets_compat = FALSE, bias_facets = NULL, warn_connectivity = TRUE,
     maxit = 400L, reltol = 1e-09, missing_codes = NULL, on_unmatched_anchor = "error", repeated_ratings = "review")
 
 .mfrm_fit_names <- function() {
@@ -197,6 +197,18 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
     resolved$method <- match.arg(resolved$method[1L], c("MML", "JML", "JMLE", "JML_jeffreys", "CML"))
     if (!"mml_integration" %in% c(names(ctrl_list), names(dots)) &&
         !identical(resolved$method, "MML")) resolved$mml_integration <- "fixed"
+    fc <- .mfrm_resolve_facets_compat(
+        method = if (identical(resolved$method, "JMLE")) "JML" else resolved$method,
+        facets_compat = resolved$facets_compat,
+        xtreme = resolved$xtreme,
+        whexact = resolved$whexact,
+        xtreme_supplied = "xtreme" %in% c(names(ctrl_list), names(dots)),
+        whexact_supplied = "whexact" %in% c(names(ctrl_list), names(dots)),
+        jml_penalty = resolved$jml_penalty
+    )
+    resolved$facets_compat <- fc$facets_compat
+    resolved$xtreme <- fc$xtreme
+    resolved$whexact <- fc$whexact
     resolved$data <- data
     resolved$model <- .mfrm_model_code(resolved$model)
     if (!is.null(formula)) {

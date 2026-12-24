@@ -407,7 +407,9 @@ step_mfrm_measure <- function(wf,
       ctrl_est$whexact <- whexact
     }
     if (!"xtreme" %in% names(ctrl_est) || "xtreme" %in% supplied_step) {
-      ctrl_est$xtreme <- if (identical(estimator, "JML")) xtreme else 0.0
+      if (!isTRUE(ctrl_est$facets_compat) || "xtreme" %in% supplied_step) {
+        ctrl_est$xtreme <- if (identical(estimator, "JML")) xtreme else 0.0
+      }
     }
     if (!"slope_prior_sd" %in% names(ctrl_est) || "slope_prior_sd" %in% supplied_step) {
       ctrl_est$slope_prior_sd <- slope_prior_sd
@@ -946,7 +948,8 @@ step_mfrm_diagnose <- function(wf,
                                dff_focal = NULL,
                                dff_p_adjust = "holm",
                                dff_repeated = c("screen", "withhold"),
-                               dff_reference = NULL) {
+                               dff_reference = NULL,
+                               min_obs_for_decision = 1L) {
   if (!inherits(wf, "tidymfrm") || is.null(wf$fit)) {
     stop("Run `step_mfrm_measure()` before `step_mfrm_diagnose()`.", call. = FALSE)
   }
@@ -1002,7 +1005,11 @@ step_mfrm_diagnose <- function(wf,
     if (!is.null(dff_obj$table)) dff_tbl <- tibble::as_tibble(dff_obj$table)
   }
 
-  decisions_tbl <- if (length(cut_scores)) .tidymfrm_cut_decisions(fit, cut_scores) else NULL
+  decisions_tbl <- if (length(cut_scores)) {
+    .tidymfrm_cut_decisions(fit, cut_scores, min_obs_for_decision = min_obs_for_decision)
+  } else {
+    NULL
+  }
 
   wf$diagnostics <- list(
     readiness = r_chk,
@@ -1025,7 +1032,8 @@ step_mfrm_diagnose <- function(wf,
     decisions = decisions_tbl,
 
     mnsq_range = mnsq_range,
-    zstd_limit = zstd_limit
+    zstd_limit = zstd_limit,
+    min_obs_for_decision = as.integer(min_obs_for_decision)
   )
   wf$elapsed_sec <- wf$elapsed_sec + (proc.time()[[3L]] - t0)
   .tidymfrm_refresh(wf)
@@ -1181,7 +1189,8 @@ mfrm_analysis <- function(data,
                      centering_scope = c("auto", "all", "remainder"),
                      facet_shrinkage = c("none", "empirical_bayes", "laplace"),
                      spec = NULL,
-                     control = list()) {
+                     control = list(),
+                     min_obs_for_decision = 1L) {
   mc_ana <- match.call(expand.dots = FALSE)
   sup_ana <- names(as.list(mc_ana)[-1L])
   facets_use <- facets
@@ -1261,7 +1270,8 @@ mfrm_analysis <- function(data,
     dff_repeated = match.arg(dff_repeated),
     cut_scores = cut_scores,
     threads = threads,
-    fit_method = fit_method
+    fit_method = fit_method,
+    min_obs_for_decision = min_obs_for_decision
   )
   wf
 }

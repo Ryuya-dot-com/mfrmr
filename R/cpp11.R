@@ -32,6 +32,10 @@ mfrm_cpp_raju_welch_df <- function(se1, n1, se2, n2, facets_von_davier) {
   .Call(`_mfrmr_mfrm_cpp_raju_welch_df`, se1, n1, se2, n2, facets_von_davier)
 }
 
+mfrm_cpp_cut_probabilities <- function(n_person, n_cat, person0, score0, weight, base_eta_obs, step_cum_mat, step_group0, step_cat_min, step_cat_max, alpha_obs, slope_formula, mode, person_theta, person_extreme_flag, person_cut_theta, pop_mu, pop_sigma) {
+  .Call(`_mfrmr_mfrm_cpp_cut_probabilities`, n_person, n_cat, person0, score0, weight, base_eta_obs, step_cum_mat, step_group0, step_cat_min, step_cat_max, alpha_obs, slope_formula, mode, person_theta, person_extreme_flag, person_cut_theta, pop_mu, pop_sigma)
+}
+
 mfrm_cpp_compute_p_geq <- function(probs) {
   .Call(`_mfrmr_mfrm_cpp_compute_p_geq`, probs)
 }

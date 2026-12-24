@@ -61,6 +61,13 @@ extern "C" SEXP _mfrmr_mfrm_cpp_raju_welch_df(SEXP se1, SEXP n1, SEXP se2, SEXP 
     return cpp11::as_sexp(mfrm_cpp_raju_welch_df(cpp11::as_cpp<cpp11::decay_t<doubles>>(se1), cpp11::as_cpp<cpp11::decay_t<doubles>>(n1), cpp11::as_cpp<cpp11::decay_t<doubles>>(se2), cpp11::as_cpp<cpp11::decay_t<doubles>>(n2), cpp11::as_cpp<cpp11::decay_t<bool>>(facets_von_davier)));
   END_CPP11
 }
+// fast_engine.cpp
+writable::list mfrm_cpp_cut_probabilities(int n_person, int n_cat, integers person0, integers score0, doubles weight, doubles base_eta_obs, doubles_matrix<> step_cum_mat, integers step_group0, integers step_cat_min, integers step_cat_max, doubles alpha_obs, int slope_formula, std::string mode, doubles person_theta, integers person_extreme_flag, doubles person_cut_theta, doubles pop_mu, double pop_sigma);
+extern "C" SEXP _mfrmr_mfrm_cpp_cut_probabilities(SEXP n_person, SEXP n_cat, SEXP person0, SEXP score0, SEXP weight, SEXP base_eta_obs, SEXP step_cum_mat, SEXP step_group0, SEXP step_cat_min, SEXP step_cat_max, SEXP alpha_obs, SEXP slope_formula, SEXP mode, SEXP person_theta, SEXP person_extreme_flag, SEXP person_cut_theta, SEXP pop_mu, SEXP pop_sigma) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(mfrm_cpp_cut_probabilities(cpp11::as_cpp<cpp11::decay_t<int>>(n_person), cpp11::as_cpp<cpp11::decay_t<int>>(n_cat), cpp11::as_cpp<cpp11::decay_t<integers>>(person0), cpp11::as_cpp<cpp11::decay_t<integers>>(score0), cpp11::as_cpp<cpp11::decay_t<doubles>>(weight), cpp11::as_cpp<cpp11::decay_t<doubles>>(base_eta_obs), cpp11::as_cpp<cpp11::decay_t<doubles_matrix<>>>(step_cum_mat), cpp11::as_cpp<cpp11::decay_t<integers>>(step_group0), cpp11::as_cpp<cpp11::decay_t<integers>>(step_cat_min), cpp11::as_cpp<cpp11::decay_t<integers>>(step_cat_max), cpp11::as_cpp<cpp11::decay_t<doubles>>(alpha_obs), cpp11::as_cpp<cpp11::decay_t<int>>(slope_formula), cpp11::as_cpp<cpp11::decay_t<std::string>>(mode), cpp11::as_cpp<cpp11::decay_t<doubles>>(person_theta), cpp11::as_cpp<cpp11::decay_t<integers>>(person_extreme_flag), cpp11::as_cpp<cpp11::decay_t<doubles>>(person_cut_theta), cpp11::as_cpp<cpp11::decay_t<doubles>>(pop_mu), cpp11::as_cpp<cpp11::decay_t<double>>(pop_sigma)));
+  END_CPP11
+}
 // mml_backend.cpp
 writable::doubles_matrix<> mfrm_cpp_compute_p_geq(doubles_matrix<> probs);
 extern "C" SEXP _mfrmr_mfrm_cpp_compute_p_geq(SEXP probs) {
@@ -194,6 +201,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_mfrmr_mfrm_cpp_adaptive_quad_basis",            (DL_FUNC) &_mfrmr_mfrm_cpp_adaptive_quad_basis,            20},
     {"_mfrmr_mfrm_cpp_cml_esf",                        (DL_FUNC) &_mfrmr_mfrm_cpp_cml_esf,                         3},
     {"_mfrmr_mfrm_cpp_compute_p_geq",                  (DL_FUNC) &_mfrmr_mfrm_cpp_compute_p_geq,                   1},
+    {"_mfrmr_mfrm_cpp_cut_probabilities",              (DL_FUNC) &_mfrmr_mfrm_cpp_cut_probabilities,              18},
     {"_mfrmr_mfrm_cpp_drift_mml_eval",                 (DL_FUNC) &_mfrmr_mfrm_cpp_drift_mml_eval,                 14},
     {"_mfrmr_mfrm_cpp_expected_agreement",             (DL_FUNC) &_mfrmr_mfrm_cpp_expected_agreement,              3},
     {"_mfrmr_mfrm_cpp_expected_category_bundle",       (DL_FUNC) &_mfrmr_mfrm_cpp_expected_category_bundle,        3},

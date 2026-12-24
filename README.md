@@ -61,7 +61,8 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 
 ### When to change a default
 
-- **Matching `FACETS` output?** Add `method = "JML"` (and `xtreme = 0.3` if reproducing an earlier extreme-score adjustment).
+- **Matching `FACETS` output?** Add `method = "JML", control = list(facets_compat = TRUE)` to match `FACETS` `Xtreme = 0.3` tables (while still tagging adjusted extremes in `MeasureState` and evaluating cut-score uncertainty without the arbitrary `0.3` Wald SE).
+- **High-stakes individual pass/fail decisions?** Following `TAM`'s separation of `tam.mml()` (`EAP`) and `tam.wle()` (`WLE`), every `MML` fit computes both estimators. Use default `EAP` for cohort/population summaries (watch `EAP_WLE_Discordant` and `ExtremeShrinkageReversal` near extreme cutoffs), or pass `person_score = "WLE"` for finite, cohort-independent individual scores without any `xtreme` adjustment.
 - **Criteria use different rating-scale step spacings?** Add `model = "PCM", step_facet = "Criterion"`.
 - **Estimating discrimination slopes (GMFRM)?** Add `model = "GPCM", slope_facet = "Criterion"`.
 - **Rubric endpoints never appeared in your sample?** Always pass `rating_min` and `rating_max` explicitly so the scale does not shrink silently.
@@ -79,7 +80,7 @@ The following changes are unreleased.
 
 - **One-stop workflow & defaults:** `mfrm_analysis()` and `step_mfrm_measure()` now accept the full set of `fit_mfrm()` modeling options (`anchors`, `group_anchors`, `weight`, `formula`, `facet_interactions`, `step_formula`, `positive_facets`, `dummy_facets`, `missing_codes`, `spec`, `control`). All introductory and workflow examples now use the default `MML` estimator.
 - **Wright maps:** `plot(..., type = "wright")` now colours person histogram tiles by Fair average by default (and shades rounded score bands for `person_display = "dots"`), keeping rater, criterion and step markers in dark neutral shapes without colour encoding. Pass `person_fill = "constant"` for solid bars.
-- **Returning to a study?** Coming from CRAN `0.3.2`? Start with `?mfrmr_migration`, which separates settings you can reproduce via explicit arguments from intentional bug and inference fixes. JML now defaults to `xtreme = 0`, and `tidy()` now defaults to `ModelSE` for both `std.error` and confidence intervals (`use_real_se = TRUE` or `se_type = "real"` selects `RealSE`). See `?mfrmr_messages` for withheld results.
+- **Returning to a study?** Coming from CRAN `0.3.2`? Start with `?mfrmr_migration`, which separates settings you can reproduce via explicit arguments from intentional bug and inference fixes. JML now defaults to `xtreme = 0` (leaving unanchored extreme logit measures undefined while retaining verified extremes in interior cut-score denominators via monotone dominance and exact profile likelihood ratio), and `tidy()` now defaults to `ModelSE` for both `std.error` and confidence intervals (`use_real_se = TRUE` or `se_type = "real"` selects `RealSE`). See `?mfrmr_messages` for withheld results.
 - **Planning a paired task?** Use `check_mfrm_connectivity(pair_plan = plan)` to check a schedule with one individual task and one shared activity. When passing observed ratings, supply both `rating_min` and `rating_max` explicitly. It checks assignments without estimating group effects.
 
 ## Other versions and citation

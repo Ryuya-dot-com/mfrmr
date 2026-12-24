@@ -594,7 +594,11 @@
 
   attr(p, "cut_table") <- dec
   attr(p, "mfrm_notes") <- c(
-    "Pass rate is descriptive (Fair(M) >= Cut). Borderline counts tally examinees with 0.05 < P(theta > theta_cut) < 0.95 under conditional normal ModelSE vs RealSE.",
+    if (identical(dec$ProbabilityBasis[1L], "exact_posterior")) {
+      "Pass rate is descriptive (Fair(M) >= Cut). Borderline counts tally examinees with 0.05 < P(theta >= theta_cut | y) < 0.95 from the exact MML posterior distribution (Model vs misfit-inflated Real scale)."
+    } else {
+      "Pass rate is descriptive (Fair(M) >= Cut). Borderline counts tally examinees with 0.05 < P(theta >= theta_cut) < 0.95 from the signed profile likelihood ratio (including exact closed-form deviance for extreme totals; Model vs misfit-inflated Real scale)."
+    },
     if (length(cut_scores))
       sprintf("Vertical dashed lines mark declared Fair(M) cutoffs: %s.",
               paste(format(cut_scores, trim = TRUE), collapse = ", ")),

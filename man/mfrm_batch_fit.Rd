@@ -21,7 +21,7 @@ mfrm_batch_fit(
   category_support = NULL, facet_formulas = NULL, facet_data = NULL,
   slope_prior_sd = NULL, quad_points = 31L,
   mml_integration = c("auto", "fixed", "adaptive"), xtreme = 0,
-  whexact = FALSE, bias_facets = NULL, maxit = 400L, reltol = 1e-9,
+  whexact = FALSE, facets_compat = FALSE, bias_facets = NULL, maxit = 400L, reltol = 1e-9,
   threads = 1L, return_fits = TRUE, weight = NULL,
   noncenter_facet = "Person", positive_facets = NULL,
   centering_scope = c("auto", "remainder", "facet"), person_id = NULL,
@@ -76,6 +76,10 @@ mfrm_batch_fit(
   \item{whexact}{Include the Wilson-Hilferty \eqn{q/3} term in plug-in ZSTD
 (\code{FALSE} by default). Posterior-integrated ZSTD always includes this
 term. This option leaves mean squares, estimates and standard errors unchanged.}
+  \item{facets_compat}{Logical preset for unpenalized \code{JML}: sets
+  \code{xtreme = 0.3} and \code{whexact = FALSE} unless explicitly overridden
+  (matching \code{FACETS} table conventions while flagging adjusted extremes in
+  \code{MeasureState}).}
   \item{bias_facets}{Optional target and context facet names for local bias. Each returned fit identifies both elements, the target direction and the individual t interval.}
   \item{maxit}{Maximum optimization iterations (default \code{400L}).}
   \item{reltol}{Relative convergence tolerance (default \code{1e-9}).}

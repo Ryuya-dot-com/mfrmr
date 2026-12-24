@@ -12,7 +12,7 @@ from intentional bug and inference fixes:
 | --- | --- | --- |
 | MML population prior | Estimate latent mean and SD | `population_formula = NULL, population_sd = 1` |
 | MML quadrature | Automatic order check | `control = list(mml_integration = "fixed", quad_points = 31L)` |
-| JML extreme scores | `xtreme = 0` (exclude unanchored extremes) | `xtreme = 0.3` (when order checks pass) |
+| JML extreme scores | `xtreme = 0` (`FiniteMeasureCount` excludes extremes; interior cutoffs retain verified extremes via monotone dominance & profile LR) | `control = list(facets_compat = TRUE)` (or `xtreme = 0.3`, when order checks pass) |
 | `tidy()` SE and CIs | `ModelSE` for both (`use_real_se = FALSE`) | `use_real_se = TRUE` (or `se_type = "real"`) |
 | MML fit statistics | Posterior-integrated | `fit_method = "plugin"` (or `plugin_infit_*` columns) |
 | Workflow DFF threshold | `dff_min_obs = 10L` (matches `analyze_dff()`) | `dff_min_obs = 2L` |
@@ -32,6 +32,13 @@ from intentional bug and inference fixes:
   residual is unavailable.
 
 ## Easier workflow & clearer graphics
+
+- **Decision & scoring layer separation (`MeasureState`, exact probabilities, `facets_compat`).**
+  - `fit$person$MeasureState` separates `"interior"`, `"extreme_max"`, `"extreme_min"`, `"extreme_max_adjusted"`, `"extreme_min_adjusted"`, `"fixed_anchor"`, `"unobserved"`, and `"support_blocked"`.
+  - Cut-score summaries split denominators into `DecisionEligible` (aliased as `PassAvailable`, including verified extreme totals at interior cutoffs via monotone dominance), `FiniteMeasureCount` (finite logit measures), and `PendingCount` (unobserved, blocked support, or below `min_obs_for_decision`). `ExtremeResolved`, `ExtremeExcluded`, `LowEvidenceExtreme`, `ClearPass_Model`, and `ClearFail_Model` make every classification transparent.
+  - Borderline probabilities now use exact C++ posterior exceedance $P(\theta \ge \theta_c \mid y_p)$ for `MML` `EAP` and signed profile likelihood ratio (including exact closed-form deviance $-2\ell_p(\theta_c)$ for extreme totals) for `WLE`, `CML`, and `JML` (`ProbabilityBasis`).
+  - Following `TAM`'s `EAP` vs `WLE` separation, `MML` `EAP` decisions automatically audit shrinkage sensitivity against the already-computed Warm `WLE` (`EAP_WLE_Discordant`, `ExtremeShrinkageReversal`, and reason `"extreme_shrinkage_reversal"`), recommending `person_score = "WLE"` for cohort-independent high-stakes pass/fail decisions.
+  - `control = list(facets_compat = TRUE)` provides an explicit unpenalized `JML` preset (`xtreme = 0.3`, `whexact = FALSE` unless overridden) that reproduces `FACETS` table conventions while flagging adjusted extremes in `MeasureState` and keeping cut-score uncertainty free of the arbitrary `0.3` Wald SE.
 
 - **No rewrite needed when stepping up from `mfrm_analysis()`.** Both
   `mfrm_analysis()` and `step_mfrm_measure()` now accept and forward

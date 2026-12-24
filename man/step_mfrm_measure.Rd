@@ -132,8 +132,10 @@ is zero. The default estimates the mean and SD with centered facets.}
 term. This option leaves mean squares, estimates and standard errors unchanged.}
 
 \item{xtreme}{JML adjustment in weighted total-score units. The default
-\code{0} leaves unanchored extreme totals without finite measures or Fair
-averages. To reproduce the 0.4.5 workflow setting, specify \code{xtreme = 0.3}.
+\code{0} leaves unanchored extreme totals without finite logit measures
+(while cut-score decisions retain verified extremes via monotone dominance and
+exact profile likelihood ratio). Specify \code{control = list(facets_compat = TRUE)}
+(or \code{xtreme = 0.3}) to reproduce \code{FACETS} \code{Xtreme = 0.3} tables.
 See \code{\link[=fit_mfrm]{fit_mfrm()}} for the effect on calibration.}
 
 \item{warn_connectivity}{Logical; if \code{TRUE} (default), emits a \code{warning()} before

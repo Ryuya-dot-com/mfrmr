@@ -101,6 +101,9 @@ mfrm_fair_reference_score_fit <- function(fit) .mfrm_validate_fit(fit)
   pt <- fit$person
   if (is.null(support)) return(pt)
   pt$FairM[support$blocked] <- NA_real_
+  if ("MeasureState" %in% names(pt)) {
+    pt$MeasureState[support$blocked] <- "support_blocked"
+  }
   fields <- intersect(c("FairZ", "Estimate", "ModelSE", "RealSE", "ConditionalSE",
                         "EAP", "PosteriorSD", "WLE", "WLE_SE"), names(pt))
   pt[support$location, fields] <- NA_real_
@@ -236,33 +239,59 @@ mfrm_fair_reference_scores <- function(fit, plan, level = NULL) {
 }
 
 
-# Invert the observed-plan curves once per distinct mix and cut. Each call
-# returns a vector in person order, including any withheld scores.
-.mfrm_fair_thresholds <- function(fit, blocked) {
+# Build per-person step-group mixes, attainable Fair(M) bounds, and the
+# Fair(M) expectation curve once per call.
+.mfrm_person_fair_bounds <- function(fit, blocked) {
   enc <- fit$encoding
   active_rows <- which(enc$weight > 0)
   by_person <- split(active_rows, factor(enc$person0[active_rows] + 1L, levels = seq_along(blocked)))
-  mixes <- lapply(seq_along(blocked), function(i) {
-    if (blocked[i]) return(NA_real_)
+  raw_mixes <- lapply(seq_along(blocked), function(i) {
+    if (blocked[i] || !length(by_person[[i]])) return(NA_real_)
     .mfrm_fair_mix(enc, by_person[[i]])
   })
   # Hexadecimal doubles preserve distinct weights even a single bit apart.
-  keys <- vapply(mixes, function(w) paste(sprintf("%a", w), collapse = ","), "")
+  keys <- vapply(raw_mixes, function(w) paste(sprintf("%a", w), collapse = ","), "")
   group <- match(keys, unique(keys))
-  mixes <- mixes[!duplicated(keys)]
-  expected <- .mfrm_person_fair_curve(fit)
-  function(ct) {
-    vapply(mixes, function(mix) {
-      if (any(!is.finite(mix))) return(NA_real_)
+  uniq_mixes <- raw_mixes[!duplicated(keys)]
+  bounds_lo <- numeric(length(uniq_mixes))
+  bounds_hi <- numeric(length(uniq_mixes))
+  for (g in seq_along(uniq_mixes)) {
+    mix <- uniq_mixes[[g]]
+    if (any(!is.finite(mix))) {
+      bounds_lo[g] <- bounds_hi[g] <- NA_real_
+    } else {
       active <- which(mix > 0)
-      bounds <- fit$rating_min + c(sum(mix[active] * enc$step_cat_min[active]),
-                                   sum(mix[active] * enc$step_cat_max[active]))
-      if (ct <= bounds[1L] || ct >= bounds[2L]) return(NA_real_)
-      width <- 8
-      while (width < 1e6 && (expected(-width, mix) > ct || expected(width, mix) < ct)) width <- width * 2
-      tryCatch(stats::uniroot(function(th) expected(th, mix) - ct,
-                              c(-width, width), tol = 1e-9)$root,
-               error = function(e) NA_real_)
-    }, numeric(1))[group]
+      bounds_lo[g] <- fit$rating_min + sum(mix[active] * enc$step_cat_min[active])
+      bounds_hi[g] <- fit$rating_min + sum(mix[active] * enc$step_cat_max[active])
+    }
   }
+  expected <- .mfrm_person_fair_curve(fit)
+  list(
+    min = bounds_lo[group],
+    max = bounds_hi[group],
+    mixes = uniq_mixes,
+    group = group,
+    raw_mixes = raw_mixes,
+    bounds_lo = bounds_lo,
+    bounds_hi = bounds_hi,
+    curve = expected,
+    inverse = function(ct) {
+      vapply(seq_along(uniq_mixes), function(g) {
+        mix <- uniq_mixes[[g]]
+        if (any(!is.finite(mix))) return(NA_real_)
+        if (ct <= bounds_lo[g] || ct >= bounds_hi[g]) return(NA_real_)
+        width <- 8
+        while (width < 1e6 && (expected(-width, mix) > ct || expected(width, mix) < ct)) width <- width * 2
+        tryCatch(stats::uniroot(function(th) expected(th, mix) - ct,
+                                c(-width, width), tol = 1e-9)$root,
+                 error = function(e) NA_real_)
+      }, numeric(1))[group]
+    }
+  )
+}
+
+# Invert the observed-plan curves once per distinct mix and cut. Each call
+# returns a vector in person order, including any withheld scores.
+.mfrm_fair_thresholds <- function(fit, blocked) {
+  .mfrm_person_fair_bounds(fit, blocked)$inverse
 }

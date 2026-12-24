@@ -1,5 +1,6 @@
 #define R_NO_REMAP
 #include <cpp11.hpp>
+#include <Rmath.h>
 #include "fast_solvers.h"
 
 using namespace cpp11;
@@ -803,5 +804,85 @@ writable::list mfrm_cpp_raju_welch_df(
   return writable::list({
     "df"_nm = df_out,
     "df_unrounded"_nm = df_raw_out
+  });
+}
+
+[[cpp11::register]]
+writable::list mfrm_cpp_cut_probabilities(
+    int n_person,
+    int n_cat,
+    integers person0,
+    integers score0,
+    doubles weight,
+    doubles base_eta_obs,
+    doubles_matrix<> step_cum_mat,
+    integers step_group0,
+    integers step_cat_min,
+    integers step_cat_max,
+    doubles alpha_obs,
+    int slope_formula,
+    std::string mode,
+    doubles person_theta,
+    integers person_extreme_flag,
+    doubles person_cut_theta,
+    doubles pop_mu,
+    double pop_sigma) {
+  using namespace cpp11::literals;
+  mfrm_fast::FastDesignSpec spec;
+  spec.n_obs = person0.size();
+  spec.n_person = n_person;
+  spec.n_cat = n_cat;
+  spec.slope_formula = slope_formula;
+  spec.person.assign(person0.begin(), person0.end());
+  spec.score.assign(score0.begin(), score0.end());
+  spec.weight.assign(weight.begin(), weight.end());
+  spec.step_group.assign(step_group0.begin(), step_group0.end());
+  spec.n_step_groups = step_cum_mat.nrow();
+  spec.step_cat_min.assign(step_cat_min.begin(), step_cat_min.end());
+  spec.step_cat_max.assign(step_cat_max.begin(), step_cat_max.end());
+  spec.build_person_csr();
+
+  std::vector<double> be(base_eta_obs.begin(), base_eta_obs.end());
+  std::vector<double> sc(static_cast<size_t>(step_cum_mat.nrow()) * n_cat);
+  for (int g = 0; g < step_cum_mat.nrow(); ++g) {
+    for (int k = 0; k < n_cat; ++k) {
+      double v = step_cum_mat(g, k);
+      sc[static_cast<size_t>(g) * n_cat + k] =
+          (cpp11::is_na(v) || std::isnan(v)) ? mfrm_fast::kInf : v;
+    }
+  }
+  std::vector<double> alpha_vec(alpha_obs.begin(), alpha_obs.end());
+  const std::vector<double>* alpha_ptr = alpha_vec.empty() ? nullptr : &alpha_vec;
+
+  std::vector<double> p_th(static_cast<size_t>(person_theta.size()));
+  for (R_xlen_t i = 0; i < person_theta.size(); ++i) p_th[static_cast<size_t>(i)] = from_r_double(person_theta[i]);
+  std::vector<int> p_ext(person_extreme_flag.begin(), person_extreme_flag.end());
+  std::vector<double> p_cut(static_cast<size_t>(person_cut_theta.size()));
+  for (R_xlen_t i = 0; i < person_cut_theta.size(); ++i) p_cut[static_cast<size_t>(i)] = from_r_double(person_cut_theta[i]);
+  std::vector<double> p_mu(static_cast<size_t>(pop_mu.size()));
+  for (R_xlen_t i = 0; i < pop_mu.size(); ++i) p_mu[static_cast<size_t>(i)] = from_r_double(pop_mu[i]);
+
+  auto res = mfrm_fast::eval_person_cut_probabilities(
+      spec, be, sc, alpha_ptr, mode, p_th, p_ext, p_cut, p_mu, from_r_double(pop_sigma));
+
+  if (mode == "mml_posterior") {
+    for (size_t i = 0; i < res.prob.size(); ++i) {
+      double pr = res.prob[i];
+      if (!std::isnan(pr) && std::isnan(res.z[i])) {
+        if (pr <= 0.0) {
+          res.z[i] = -8.2;
+        } else if (pr >= 1.0) {
+          res.z[i] = 8.2;
+        } else {
+          double zv = Rf_qnorm5(pr, 0.0, 1.0, 1, 0);
+          res.z[i] = std::isfinite(zv) ? std::max(-8.2, std::min(8.2, zv)) : (pr >= 0.5 ? 8.2 : -8.2);
+        }
+      }
+    }
+  }
+
+  return writable::list({
+    "prob"_nm = vec_to_r(res.prob),
+    "z"_nm = vec_to_r(res.z)
   });
 }

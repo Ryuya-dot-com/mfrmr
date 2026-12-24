@@ -132,9 +132,12 @@ test_that("P1-3: ExtremeExcluded, report anonymization across formats, and fixed
     cut_scores = 2.5
   )
   dec <- wf_ext$diagnostics$decisions
-  expect_identical(dec$ExtremeExcluded, 1L)
-  expect_equal(dec$PassAvailable, nrow(f_jml$person) - 1L)
-  expect_match(render_mfrm_report(wf_ext, include_rater_cards = FALSE), "0.3|MML")
+  expect_identical(dec$ExtremeResolved, 1L)
+  expect_identical(dec$ExtremeExcluded, 0L)
+  expect_equal(dec$DecisionEligible, nrow(f_jml$person))
+  expect_equal(dec$PassAvailable, nrow(f_jml$person))
+  expect_equal(dec$FiniteMeasureCount, nrow(f_jml$person) - 1L)
+  expect_match(render_mfrm_report(wf_ext, include_rater_cards = FALSE), "facets_compat|0.3")
 
   # Anonymization across Markdown, HTML, DOCX, and rater card with sentinel IDs
   d_sec <- d

@@ -1,59 +1,225 @@
-.tidymfrm_cut_decisions <- function(fit, cuts, readiness = summary(fit)$readiness) {
+.mfrm_obs_base_eta <- function(fit) {
+  enc <- fit$encoding
+  eta <- numeric(enc$n_obs)
+  for (f in seq_along(enc$facets)) {
+    fnm <- enc$facets[f]
+    vals <- if (fnm %in% enc$base_facets) {
+      fit$facets$Estimate[fit$facets$Facet == fnm]
+    } else {
+      fit$interactions$Estimate[fit$interactions$Interaction == fnm]
+    }
+    eta <- eta + enc$facet_signs[f] * vals[enc$facet_mat0[, f] + 1L]
+  }
+  eta
+}
+
+.mfrm_person_pop_mu <- function(fit) {
+  enc <- fit$encoding
+  if (identical(fit$method, "MML") && identical(enc$pop_mode, 1L) &&
+      !is.null(enc$pop_X_mat) && nrow(enc$pop_X_mat) == enc$n_person &&
+      ncol(enc$pop_X_mat) > 0L &&
+      length(fit$population$coefficients) == ncol(enc$pop_X_mat)) {
+    as.numeric(enc$pop_X_mat %*% fit$population$coefficients)
+  } else {
+    rep(0.0, enc$n_person)
+  }
+}
+
+.tidymfrm_cut_decisions <- function(fit, cuts, readiness = summary(fit)$readiness,
+                                    min_obs_for_decision = 1L) {
   if (!is.numeric(cuts) || any(!is.finite(cuts)))
     stop("`cut_scores` must contain finite numeric scores.", call. = FALSE)
+  if (!is.numeric(min_obs_for_decision) || is.complex(min_obs_for_decision) ||
+      !is.null(dim(min_obs_for_decision)) || length(min_obs_for_decision) != 1L ||
+      !is.finite(min_obs_for_decision) || min_obs_for_decision != floor(min_obs_for_decision) ||
+      min_obs_for_decision < 1L) {
+    stop("`min_obs_for_decision` must be a single integer >= 1.", call. = FALSE)
+  }
+  min_obs_for_decision <- as.integer(min_obs_for_decision)
   .mfrm_require_step_prediction(fit)
   support <- .mfrm_score_support(fit)
   pt <- .mfrm_checked_persons(fit, support)
   blocked <- support$blocked %||% rep(FALSE, nrow(pt))
   enc <- fit$encoding
-  inverse <- .mfrm_fair_thresholds(fit, blocked)
+  bounds <- .mfrm_person_fair_bounds(fit, blocked)
+  inverse <- bounds$inverse
+  anchored <- if (length(enc$person_anchor) == nrow(pt)) is.finite(enc$person_anchor) else rep(FALSE, nrow(pt))
+  # Use retained positive-weight row counts (fit$person$ObsCount is zero for
+  # unanchored JML xtreme = 0 extremes excluded from plug-in fit diagnostics).
+  ret_obs <- tabulate(enc$person0[enc$weight > 0] + 1L, nbins = enc$n_person)
+  unobserved <- ret_obs <= 0L
+  insufficient_exp <- !unobserved & (ret_obs < min_obs_for_decision)
+  ext_flag <- pt$ExtremeFlag
+  is_extreme_max <- !blocked & !unobserved & !insufficient_exp & !anchored & (ext_flag == 1L)
+  is_extreme_min <- !blocked & !unobserved & !insufficient_exp & !anchored & (ext_flag == -1L)
+  monotone_resolved_max <- is_extreme_max & !is.finite(pt$FairM)
+  monotone_resolved_min <- is_extreme_min & !is.finite(pt$FairM)
+
+  decision_fair <- pt$FairM
+  decision_fair[monotone_resolved_max] <- bounds$max[monotone_resolved_max]
+  decision_fair[monotone_resolved_min] <- bounds$min[monotone_resolved_min]
+  decision_fair[blocked | unobserved | insufficient_exp] <- NA_real_
+
+  is_mml_eap <- identical(fit$method, "MML") && identical(fit$score_method, "EAP") &&
+    is.finite(fit$population$sigma) && fit$population$sigma > 0
+  prob_basis <- if (is_mml_eap) "exact_posterior" else "profile_likelihood_ratio"
+  base_eta_obs <- .mfrm_obs_base_eta(fit)
+  pop_mu <- .mfrm_person_pop_mu(fit)
+  pop_sigma <- if (is_mml_eap) as.double(fit$population$sigma) else NA_real_
+  alpha_obs <- if (length(fit$alpha_obs) == enc$n_obs) as.double(fit$alpha_obs) else double(0)
+  slope_formula <- as.integer(enc$slope_formula %||% 0L)
+  infit_used <- if (is_mml_eap && "PostInfitMnSq" %in% names(pt)) {
+    ifelse(is.finite(pt$PostInfitMnSq), pt$PostInfitMnSq, pt$InfitMnSq)
+  } else {
+    pt$InfitMnSq
+  }
+  real_scale <- ifelse(is.finite(infit_used) & infit_used > 1.0, sqrt(infit_used), 1.0)
+
+  wle_fair <- NULL
+  if (is_mml_eap && "WLE" %in% names(pt)) {
+    wle_fair <- rep(NA_real_, nrow(pt))
+    ok_wle <- !blocked & !unobserved & !insufficient_exp & is.finite(pt$WLE)
+    for (i in which(ok_wle)) {
+      mix <- bounds$mixes[[bounds$group[i]]]
+      if (!any(!is.finite(mix))) {
+        wle_fair[i] <- bounds$curve(pt$WLE[i], mix)
+      }
+    }
+  }
+
   tibble::as_tibble(do.call(rbind, lapply(sort(unique(cuts)), function(ct) {
     threshold <- inverse(ct)
-    probability <- function(se) {
-      ok <- readiness$ready & is.finite(threshold) & is.finite(pt$Estimate) & is.finite(se) & se > 0
-      p <- rep(NA_real_, nrow(pt))
-      p[ok] <- stats::pnorm((pt$Estimate[ok] - threshold[ok]) / se[ok])
-      p
+    prob_eligible <- readiness$ready & !blocked & !unobserved & !insufficient_exp &
+      is.finite(threshold) & !anchored
+    pm <- pr <- rep(NA_real_, nrow(pt))
+    if (any(prob_eligible)) {
+      res <- mfrm_cpp_cut_probabilities(
+        n_person = as.integer(enc$n_person),
+        n_cat = as.integer(enc$n_cat),
+        person0 = as.integer(enc$person0),
+        score0 = as.integer(enc$score0),
+        weight = as.double(enc$weight),
+        base_eta_obs = as.double(base_eta_obs),
+        step_cum_mat = as.matrix(fit$step_cumulative),
+        step_group0 = as.integer(enc$step_group0),
+        step_cat_min = as.integer(enc$step_cat_min),
+        step_cat_max = as.integer(enc$step_cat_max),
+        alpha_obs = alpha_obs,
+        slope_formula = slope_formula,
+        mode = if (is_mml_eap) "mml_posterior" else "profile_lr",
+        person_theta = as.double(pt$Estimate),
+        person_extreme_flag = as.integer(ext_flag),
+        person_cut_theta = ifelse(prob_eligible, as.double(threshold), NA_real_),
+        pop_mu = as.double(pop_mu),
+        pop_sigma = pop_sigma
+      )
+      pm <- res$prob
+      pr <- ifelse(is.finite(res$z), stats::pnorm(res$z / real_scale), NA_real_)
     }
-    pm <- probability(pt$ModelSE); pr <- probability(pt$RealSE)
-    count <- function(p) if (any(is.finite(p))) sum(p > .05 & p < .95, na.rm = TRUE) else NA_integer_
+    count_band <- function(p, lo, hi) {
+      if (any(is.finite(p))) sum(p > lo & p < hi, na.rm = TRUE) else NA_integer_
+    }
     finite_cut <- threshold[is.finite(threshold)]
-    pass <- pt$FairM >= ct
-    why <- unique(c(readiness$reason_codes,
+    # Only strictly interior cuts resolve unanchored JML extremes by monotone dominance.
+    pass <- decision_fair >= ct
+    # If cut equals or exceeds a person's attainable max (or equals/is below min) and was
+    # monotone-resolved without a finite FairM, endpoint equality is still mathematically determined:
+    # max_bound >= ct => TRUE for extreme_max; min_bound >= ct => FALSE (Wait: min_bound == ct gives TRUE on >=).
+    n_elig <- sum(!is.na(pass))
+    n_ext_resolved <- sum((monotone_resolved_max | monotone_resolved_min) & !is.na(pass))
+    n_ext_excl <- sum(.mfrm_extreme_person(fit) & is.na(pass))
+    n_finite <- sum(is.finite(pt$Estimate) & !blocked & !unobserved)
+    n_pending <- nrow(pt) - n_elig
+    n_insuff <- sum(insufficient_exp)
+    n_low_ev_ext <- if (any(is.finite(pm))) {
+      sum((is_extreme_max | is_extreme_min) & pm > 0.05 & pm < 0.95, na.rm = TRUE)
+    } else {
+      NA_integer_
+    }
+    n_clear_pass <- if (any(is.finite(pm))) sum(pm >= 0.95, na.rm = TRUE) else NA_integer_
+    n_clear_fail <- if (any(is.finite(pm))) sum(pm <= 0.05, na.rm = TRUE) else NA_integer_
+    n_disc <- NA_integer_
+    n_shrink_rev <- 0L
+    if (!is.null(wle_fair)) {
+      pass_wle <- wle_fair >= ct
+      n_disc <- sum(!is.na(pass) & !is.na(pass_wle) & pass != pass_wle)
+      n_shrink_rev <- sum(!is.na(pass) &
+        ((is_extreme_max & !pass & is.finite(bounds$max) & ct < bounds$max) |
+         (is_extreme_min & pass & is.finite(bounds$min) & ct > bounds$min)))
+    }
+    why <- unique(c(
+      readiness$reason_codes,
       if (any(blocked)) c("fair_score_not_verified", support$reason),
       if (any(.mfrm_extreme_person(fit))) "extreme_person_score",
-      if (any(is.finite(enc$person_anchor))) "fixed_by_design",
+      if (any(anchored)) "fixed_by_design",
+      if (any(insufficient_exp)) "insufficient_exposure",
+      if (isTRUE(n_shrink_rev > 0L)) "extreme_shrinkage_reversal",
       if (any(!blocked & !is.finite(threshold))) "cut_outside_open_fair_score_range",
-      if (readiness$ready && any(!is.finite(pm) | !is.finite(pr))) "some_person_intervals_unavailable"))
-    data.frame(CutFairM = ct,
+      if (readiness$ready && any(!is.finite(pm) | !is.finite(pr))) "some_person_intervals_unavailable"
+    ))
+    data.frame(
+      CutFairM = ct,
       CutLogit = if (length(finite_cut) > 0L && diff(range(finite_cut)) < 1e-8) finite_cut[1L] else NA_real_,
       CutLogitMin = if (length(finite_cut)) min(finite_cut) else NA_real_,
       CutLogitMax = if (length(finite_cut)) max(finite_cut) else NA_real_,
-      PassCount = if (any(!is.na(pass))) sum(pass, na.rm = TRUE) else NA_integer_,
-      PassAvailable = sum(!is.na(pass)),
-      ExtremeExcluded = sum(.mfrm_extreme_person(fit) & is.na(pt$FairM)),
-      PassRatePct = if (any(!is.na(pass))) 100 * mean(pass, na.rm = TRUE) else NA_real_,
-      Borderline90_ModelSE = count(pm), Borderline90_RealSE = count(pr),
-      Available_ModelSE = sum(is.finite(pm)), Available_RealSE = sum(is.finite(pr)),
-      Unavailable_ModelSE = sum(!is.finite(pm)), Unavailable_RealSE = sum(!is.finite(pr)),
+      TotalPersons = as.integer(nrow(pt)),
+      DecisionEligible = as.integer(n_elig),
+      PassAvailable = as.integer(n_elig),
+      FiniteMeasureCount = as.integer(n_finite),
+      ExtremeResolved = as.integer(n_ext_resolved),
+      ExtremeExcluded = as.integer(n_ext_excl),
+      PendingCount = as.integer(n_pending),
+      InsufficientExposureCount = as.integer(n_insuff),
+      PassCount = if (n_elig > 0L) sum(pass, na.rm = TRUE) else NA_integer_,
+      PassRatePct = if (n_elig > 0L) 100 * mean(pass, na.rm = TRUE) else NA_real_,
+      ClearPass_Model = n_clear_pass,
+      Borderline90_ModelSE = count_band(pm, 0.05, 0.95),
+      ClearFail_Model = n_clear_fail,
+      Borderline90_RealSE = count_band(pr, 0.05, 0.95),
+      LowEvidenceExtreme = n_low_ev_ext,
+      Available_ModelSE = sum(is.finite(pm)),
+      Available_RealSE = sum(is.finite(pr)),
+      Unavailable_ModelSE = sum(!is.finite(pm)),
+      Unavailable_RealSE = sum(!is.finite(pr)),
+      EAP_WLE_Discordant = as.integer(n_disc),
+      ExtremeShrinkageReversal = as.integer(n_shrink_rev),
+      ProbabilityBasis = prob_basis,
       InferenceStatus = if (!length(why)) "ready" else "review_required",
-      InferenceReason = paste(why, collapse = "; "), stringsAsFactors = FALSE)
+      InferenceReason = paste(why, collapse = "; "),
+      stringsAsFactors = FALSE
+    )
   })))
 }
 
 .tidymfrm_cut_note <- function(dec, fit) {
   if (!NROW(dec)) return(NULL)
-  n <- dec$PassAvailable[1L]
+  n <- if ("DecisionEligible" %in% names(dec)) dec$DecisionEligible[1L] else dec$PassAvailable[1L]
   total <- nrow(fit$person)
-  if (n == total && all(dec$InferenceStatus == "ready")) return(NULL)
+  n_fin <- if ("FiniteMeasureCount" %in% names(dec)) dec$FiniteMeasureCount[1L] else sum(is.finite(fit$person$Estimate))
+  n_ext_res <- if ("ExtremeResolved" %in% names(dec)) dec$ExtremeResolved[1L] else 0L
   n_ext_excl <- if ("ExtremeExcluded" %in% names(dec)) dec$ExtremeExcluded[1L] else
     sum(.mfrm_extreme_person(fit) & is.na(.mfrm_checked_persons(fit)$FairM))
-  c(sprintf("Usable Fair averages for %d of %d persons.", n, total),
-    if (identical(fit$method, "JML") && isTRUE(fit$control$xtreme == 0) && isTRUE(n_ext_excl > 0L))
-      sprintf("%d unanchored extreme-score person(s) are excluded from PassAvailable (no finite JML Fair average). Inspect their raw totals separately or compare sensitivity with a nonzero xtreme adjustment (e.g., 0.3) or method = 'MML'.",
+  n_insuff <- if ("InsufficientExposureCount" %in% names(dec)) dec$InsufficientExposureCount[1L] else 0L
+  n_low_ev <- if ("LowEvidenceExtreme" %in% names(dec)) max(c(0L, dec$LowEvidenceExtreme), na.rm = TRUE) else 0L
+  n_shrink <- if ("ExtremeShrinkageReversal" %in% names(dec)) max(c(0L, dec$ExtremeShrinkageReversal), na.rm = TRUE) else 0L
+  if (n == total && n_fin == total && all(dec$InferenceStatus == "ready")) return(NULL)
+  c(sprintf("Decision-eligible persons: %d of %d (finite logit measures: %d of %d).", n, total, n_fin, total),
+    if (isTRUE(n_ext_res > 0L))
+      sprintf("%d unanchored extreme-score person(s) have no finite JML logit measure but are retained in DecisionEligible via monotone dominance and evaluated with exact profile likelihood ratio. Use control = list(facets_compat = TRUE) only when matching FACETS Xtreme = 0.3 tables.",
+              n_ext_res),
+    if (isTRUE(n_ext_excl > 0L))
+      sprintf("%d unanchored extreme-score person(s) are excluded from DecisionEligible (blocked support or insufficient exposure).",
               n_ext_excl),
+    if (isTRUE(n_insuff > 0L))
+      sprintf("%d person(s) are held pending under min_obs_for_decision.", n_insuff),
+    if (isTRUE(n_shrink > 0L))
+      sprintf("MML EAP prior shrinkage reversed %d extreme-score decision(s) relative to the attainable endpoint. For cohort-independent high-stakes pass/fail decisions, refit with person_score = 'WLE' (Warm/TAM convention).",
+              n_shrink),
+    if (isTRUE(n_low_ev > 0L))
+      sprintf("%d extreme-score person(s) fall in the 90%% borderline band (low rating exposure or lenient assignment); collect additional ratings if high-stakes confirmation is needed.",
+              n_low_ev),
     if (!n) "Pass counts and rates are unavailable."
-    else if (n < total) "Pass rates describe only those with scores. Keep the other decisions pending.",
+    else if (n < total) "Pass rates describe only decision-eligible persons. Keep pending decisions separate.",
     if (n < total) "Do not count missing scores as failures.",
     if (any(grepl("fixed_by_design", dec$InferenceReason)))
       "Fixed abilities have no estimated intervals. Exclude them from borderline counts.",
@@ -343,7 +509,12 @@
     wf$diagnostics$dff <- .mfrm_review_saved_dff(wf$diagnostics$dff,
       wf$diagnostics$dff_settings, wf$diagnostics[["split_dff_audited"]])
   if (!is.null(wf$diagnostics$decisions)) wf$diagnostics$decisions <-
-    .tidymfrm_cut_decisions(wf$fit, wf$diagnostics$decisions$CutFairM, r)
+    .tidymfrm_cut_decisions(
+      wf$fit,
+      wf$diagnostics$decisions$CutFairM,
+      r,
+      min_obs_for_decision = wf$diagnostics$min_obs_for_decision %||% 1L
+    )
   wf
 }
 

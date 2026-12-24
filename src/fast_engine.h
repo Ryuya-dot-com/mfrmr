@@ -2072,6 +2072,251 @@ inline double compute_raju_welch_df(double se1, double n1, double se2, double n2
   return (df_int > 0.0) ? df_int : kNaN;
 }
 
+// ============================================================================
+// Exact Cut-Score Exceedance Probabilities
+//   mode == "mml_posterior": exact P(theta >= theta_c | y_p) via 32-pt GL
+//   mode == "profile_lr":    exact signed profile likelihood ratio (incl.
+//                            closed-form deviance for extreme totals)
+// ============================================================================
+struct CutProbResult {
+  std::vector<double> prob;
+  std::vector<double> z;
+};
+
+inline CutProbResult eval_person_cut_probabilities(
+    const FastDesignSpec& spec,
+    const std::vector<double>& base_eta_obs,
+    const std::vector<double>& step_cum_mat,
+    const std::vector<double>* alpha_obs_ptr,
+    const std::string& mode,
+    const std::vector<double>& person_theta,
+    const std::vector<int>& person_extreme_flag,
+    const std::vector<double>& person_cut_theta,
+    const std::vector<double>& pop_mu,
+    double pop_sigma) {
+  static constexpr double kGlNodes[16] = {
+    0.99726386184948157, 0.98561151154526838, 0.96476225558750639, 0.93490607593773967,
+    0.89632115576605209, 0.84936761373256997, 0.79448379596794239, 0.73218211874028971,
+    0.66304426693021523, 0.5877157572407623,  0.50689990893222936, 0.42135127613063533,
+    0.33186860228212767, 0.23928736225213706, 0.14447196158279649, 0.04830766568773831
+  };
+  static constexpr double kGlWeights[16] = {
+    0.0070186100094701363, 0.016274394730905709, 0.025392065309262142, 0.034273862913021418,
+    0.042835898022226697,  0.050998059262376147, 0.058684093478535579, 0.065822222776361947,
+    0.072345794108848616,  0.078193895787070436, 0.083311924226946721, 0.087652093004403742,
+    0.091173878695763905,  0.093844399080804553, 0.095638720079274861, 0.096540088514727854
+  };
+
+  const int P = spec.n_person;
+  const int C = spec.n_cat;
+  const int K = C - 1;
+  const int sform = spec.slope_formula;
+  const bool is_mml = (mode == "mml_posterior");
+  const double inv_sig2 = (is_mml && std::isfinite(pop_sigma) && pop_sigma > 0.0)
+      ? 1.0 / (pop_sigma * pop_sigma) : kNaN;
+  const double inv_sqrt2 = 0.7071067811865475244;
+
+  std::vector<int> s_min = spec.step_cat_min.empty()
+      ? std::vector<int>(static_cast<size_t>(spec.n_step_groups), 0)
+      : spec.step_cat_min;
+  std::vector<int> s_max = spec.step_cat_max.empty()
+      ? std::vector<int>(static_cast<size_t>(spec.n_step_groups), K)
+      : spec.step_cat_max;
+
+  CutProbResult out;
+  out.prob.assign(static_cast<size_t>(P), kNaN);
+  out.z.assign(static_cast<size_t>(P), kNaN);
+  std::vector<double> probs(static_cast<size_t>(C));
+
+  auto eval_person_ll = [&](int p, double theta, double& ll, double& d1, double& info) {
+    ll = 0.0;
+    d1 = 0.0;
+    info = 0.0;
+    int beg = spec.p_row_ptr[static_cast<size_t>(p)];
+    int end = spec.p_row_ptr[static_cast<size_t>(p) + 1];
+    for (int idx = beg; idx < end; ++idx) {
+      int i = spec.p_obs_idx[static_cast<size_t>(idx)];
+      double w = spec.weight[static_cast<size_t>(i)];
+      if (w <= 0.0) continue;
+      int sg = spec.step_group[static_cast<size_t>(i)];
+      int y = spec.score[static_cast<size_t>(i)];
+      double al = (alpha_obs_ptr && i < static_cast<int>(alpha_obs_ptr->size()))
+          ? (*alpha_obs_ptr)[static_cast<size_t>(i)] : 1.0;
+      CatMoments cm = eval_gpcm_probs_and_moments(
+          theta, base_eta_obs[static_cast<size_t>(i)], al, sform,
+          step_cum_mat.data() + static_cast<size_t>(sg) * C, C, y, probs.data(),
+          s_min[static_cast<size_t>(sg)], s_max[static_cast<size_t>(sg)]);
+      if (!std::isfinite(cm.log_py)) {
+        ll = -kInf;
+        d1 = kNaN;
+        info = kNaN;
+        return;
+      }
+      ll += w * cm.log_py;
+      d1 += w * al * (static_cast<double>(y) - cm.mean);
+      info += w * al * al * cm.var;
+    }
+  };
+
+  auto integrate_gl32 = [&](double a, double b, auto&& fn) {
+    if (!(b > a)) return 0.0;
+    const double mid = 0.5 * (a + b);
+    const double half = 0.5 * (b - a);
+    double acc = 0.0;
+    for (int k = 0; k < 16; ++k) {
+      const double dx = half * kGlNodes[k];
+      acc += kGlWeights[k] * (fn(mid + dx) + fn(mid - dx));
+    }
+    return half * acc;
+  };
+
+  for (int p = 0; p < P; ++p) {
+    const double t = person_cut_theta[static_cast<size_t>(p)];
+    if (!std::isfinite(t)) continue;
+    int beg = spec.p_row_ptr[static_cast<size_t>(p)];
+    int end = spec.p_row_ptr[static_cast<size_t>(p) + 1];
+    double w_tot = 0.0;
+    bool all_alpha_pos = true;
+    for (int idx = beg; idx < end; ++idx) {
+      int i = spec.p_obs_idx[static_cast<size_t>(idx)];
+      double w = spec.weight[static_cast<size_t>(i)];
+      if (w > 0.0) {
+        w_tot += w;
+        if (alpha_obs_ptr && i < static_cast<int>(alpha_obs_ptr->size()) &&
+            (*alpha_obs_ptr)[static_cast<size_t>(i)] <= 0.0) {
+          all_alpha_pos = false;
+        }
+      }
+    }
+    if (w_tot <= 0.0) continue;
+
+    if (is_mml) {
+      if (!std::isfinite(inv_sig2)) continue;
+      const double mu_p = (p < static_cast<int>(pop_mu.size())) ? pop_mu[static_cast<size_t>(p)] : 0.0;
+      if (!std::isfinite(mu_p)) continue;
+
+      double th = (p < static_cast<int>(person_theta.size()) && std::isfinite(person_theta[static_cast<size_t>(p)]))
+          ? person_theta[static_cast<size_t>(p)] : mu_p;
+      double g_map = -kInf, s_p = pop_sigma;
+      for (int it = 0; it < 30; ++it) {
+        double ll, d1, info;
+        eval_person_ll(p, th, ll, d1, info);
+        if (!std::isfinite(ll) || !std::isfinite(d1) || !std::isfinite(info)) break;
+        const double diff = th - mu_p;
+        const double g = ll - 0.5 * diff * diff * inv_sig2;
+        const double g1 = d1 - diff * inv_sig2;
+        const double neg_g2 = info + inv_sig2;
+        g_map = g;
+        s_p = (neg_g2 > 0.0) ? (1.0 / std::sqrt(neg_g2)) : pop_sigma;
+        if (std::abs(g1) < 1e-11) break;
+        double step = g1 / neg_g2;
+        step = std::max(-4.0, std::min(4.0, step));
+        double alpha_ls = 1.0;
+        bool moved = false;
+        for (int ls = 0; ls < 12; ++ls) {
+          double th_try = th + alpha_ls * step;
+          double ll_t, d1_t, info_t;
+          eval_person_ll(p, th_try, ll_t, d1_t, info_t);
+          double diff_t = th_try - mu_p;
+          double g_t = ll_t - 0.5 * diff_t * diff_t * inv_sig2;
+          if (std::isfinite(g_t) && g_t >= g - 1e-14 * (1.0 + std::abs(g))) {
+            th = th_try;
+            g_map = g_t;
+            double ng2_t = info_t + inv_sig2;
+            if (std::isfinite(ng2_t) && ng2_t > 0.0) s_p = 1.0 / std::sqrt(ng2_t);
+            moved = true;
+            break;
+          }
+          alpha_ls *= 0.5;
+        }
+        if (!moved || std::abs(alpha_ls * step) < 1e-12) break;
+      }
+      if (!std::isfinite(g_map)) continue;
+
+      const double lo_b = std::min(th - 10.0 * s_p, mu_p - 10.0 * pop_sigma);
+      const double hi_b = std::max(th + 10.0 * s_p, mu_p + 10.0 * pop_sigma);
+      if (t <= lo_b) {
+        out.prob[static_cast<size_t>(p)] = 1.0;
+        out.z[static_cast<size_t>(p)] = 8.2;
+        continue;
+      }
+      if (t >= hi_b) {
+        out.prob[static_cast<size_t>(p)] = 0.0;
+        out.z[static_cast<size_t>(p)] = -8.2;
+        continue;
+      }
+      auto post_unnorm = [&](double theta) {
+        double ll, d1, info;
+        eval_person_ll(p, theta, ll, d1, info);
+        if (!std::isfinite(ll)) return 0.0;
+        double diff = theta - mu_p;
+        double val = (ll - 0.5 * diff * diff * inv_sig2) - g_map;
+        return (val < -745.0) ? 0.0 : std::exp(std::min(0.0, val));
+      };
+      // Split at both the posterior mode and the cutoff to resolve skewed tails cleanly.
+      double i_lo = 0.0, i_hi = 0.0;
+      if (t < th) {
+        i_lo = integrate_gl32(lo_b, t, post_unnorm);
+        i_hi = integrate_gl32(t, th, post_unnorm) + integrate_gl32(th, hi_b, post_unnorm);
+      } else {
+        i_lo = integrate_gl32(lo_b, th, post_unnorm) + integrate_gl32(th, t, post_unnorm);
+        i_hi = integrate_gl32(t, hi_b, post_unnorm);
+      }
+      const double denom = i_lo + i_hi;
+      if (denom > 0.0 && std::isfinite(denom)) {
+        const double pr = std::max(0.0, std::min(1.0, i_hi / denom));
+        out.prob[static_cast<size_t>(p)] = pr;
+      }
+    } else {
+      double ll_c, d1_c, info_c;
+      eval_person_ll(p, t, ll_c, d1_c, info_c);
+      if (!std::isfinite(ll_c)) continue;
+      const int ext = (p < static_cast<int>(person_extreme_flag.size()))
+          ? person_extreme_flag[static_cast<size_t>(p)] : 0;
+      if (ext != 0 && all_alpha_pos) {
+        const double dev = std::max(0.0, -2.0 * ll_c);
+        const double r = (ext > 0 ? 1.0 : -1.0) * std::sqrt(dev);
+        out.z[static_cast<size_t>(p)] = r;
+        out.prob[static_cast<size_t>(p)] = 0.5 * std::erfc(-r * inv_sqrt2);
+      } else {
+        double th = (p < static_cast<int>(person_theta.size()) && std::isfinite(person_theta[static_cast<size_t>(p)]))
+            ? person_theta[static_cast<size_t>(p)] : 0.0;
+        double ll_hat = -kInf;
+        for (int it = 0; it < 40; ++it) {
+          double ll, d1, info;
+          eval_person_ll(p, th, ll, d1, info);
+          if (!std::isfinite(ll) || !std::isfinite(d1) || !std::isfinite(info)) break;
+          ll_hat = ll;
+          if (std::abs(d1) < 1e-11) break;
+          if (info <= 1e-14) break;
+          double step = std::max(-4.0, std::min(4.0, d1 / info));
+          double alpha_ls = 1.0;
+          bool moved = false;
+          for (int ls = 0; ls < 12; ++ls) {
+            double th_try = th + alpha_ls * step;
+            double ll_t, d1_t, info_t;
+            eval_person_ll(p, th_try, ll_t, d1_t, info_t);
+            if (std::isfinite(ll_t) && ll_t >= ll - 1e-14 * (1.0 + std::abs(ll))) {
+              th = th_try;
+              ll_hat = ll_t;
+              moved = true;
+              break;
+            }
+            alpha_ls *= 0.5;
+          }
+          if (!moved || std::abs(alpha_ls * step) < 1e-12) break;
+        }
+        if (!std::isfinite(ll_hat)) continue;
+        const double dev = std::max(0.0, 2.0 * (ll_hat - ll_c));
+        const double r = (th >= t ? 1.0 : -1.0) * std::sqrt(dev);
+        out.z[static_cast<size_t>(p)] = r;
+        out.prob[static_cast<size_t>(p)] = 0.5 * std::erfc(-r * inv_sqrt2);
+      }
+    }
+  }
+  return out;
+}
+
 } // namespace mfrm_fast
 
 #endif // MFRMR_FAST_ENGINE_H

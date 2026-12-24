@@ -1348,7 +1348,7 @@ render_mfrm_report <- function(x,
       sec <- c(
         sec,
         "### Cut-Score Classification Sensitivity (`ModelSE` vs `RealSE`)",
-        "PassAvailable counts persons with a usable Fair average. NA means unavailable. Borderline counts use a conditional normal approximation with calibration held fixed. CutLogit is unavailable if no cutoff can be inverted or if individual thresholds differ. CutLogitMin and CutLogitMax give the range of available thresholds.",
+        "DecisionEligible (aliased as PassAvailable) counts persons eligible for pass/fail classification, including verified extreme totals at interior cutoffs via monotone dominance. FiniteMeasureCount counts finite logit measures. ExtremeResolved counts unanchored JML extreme totals resolved by monotone dominance; ExtremeExcluded counts extremes left pending (blocked support or insufficient exposure). Borderline counts use exact MML posterior exceedance (EAP) or signed profile likelihood ratio (WLE/CML/JML) as recorded in ProbabilityBasis, with misfit-inflated Real scale; EAP_WLE_Discordant and ExtremeShrinkageReversal flag cohort-shrinkage sensitivity under MML EAP. CutLogit is unavailable if no cutoff can be inverted or if individual thresholds differ. CutLogitMin and CutLogitMax give the range of available thresholds.",
         "",
         .tidymfrm_fmt_df_md(dg$decisions, digits = digits),
         ""

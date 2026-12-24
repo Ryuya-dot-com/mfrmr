@@ -18,7 +18,8 @@ step_mfrm_diagnose(
   dff_focal = NULL,
   dff_p_adjust = "holm",
   dff_repeated = c("screen", "withhold"),
-  dff_reference = NULL
+  dff_reference = NULL,
+  min_obs_for_decision = 1L
 )
 }
 \arguments{
@@ -45,6 +46,11 @@ for the pre-0.4.8 permissive workflow threshold.}
 
 \item{dff_reference}{Optional reference group label. Specify both labels
 when more than two groups are present.}
+
+\item{min_obs_for_decision}{Minimum number of positive-weight ratings required
+for a person to enter the cut-score decision denominator (default \code{1L}).
+Persons with fewer ratings (even with extreme scores) are held pending with
+reason \code{"insufficient_exposure"}.}
 
 \item{dff_repeated}{Use \code{"screen"} to report the usual results or
 \code{"withhold"} to suppress inference for the comparison if any person
@@ -107,15 +113,31 @@ Infit flag are labelled \code{"No fit flag (location N/A)"} rather than
 For comparison with an external benchmark, specify a contrast.
 Rater SDs use the unweighted retained scores. Endpoint counts use the
 allowed minimum and maximum for each rating's step group.
-Cutoff sensitivity uses a normal approximation conditional on the fitted
-calibration, not a confidence statement about true pass status. It does not
+Cutoff sensitivity uses exact MML posterior exceedance
+\eqn{P(\theta \ge \theta_c \mid y_p)} for \code{MML} \code{EAP} fits and the
+signed profile likelihood ratio (including exact closed-form deviance for
+extreme totals, without any arbitrary \code{xtreme} adjustment) for
+\code{WLE}, \code{CML}, and \code{JML} fits, as recorded in
+\code{ProbabilityBasis}. It conditions on the fitted calibration and does not
 include calibration uncertainty or guarantee coverage under misspecification.
 \code{Available_ModelSE}/\code{Available_RealSE} count persons contributing to each
 borderline count. A wholly unavailable count is \code{NA}, not zero. Cutoffs at
 or outside a person's attainable open Fair(M) range have no finite logit
-inverse. \code{PassAvailable} counts persons with a usable Fair(M) score.
-\code{ExtremeExcluded} counts extreme-score persons excluded from
-\code{PassAvailable} (for example, unanchored extremes under JML \code{xtreme = 0}).
+inverse. \code{DecisionEligible} (aliased as \code{PassAvailable}) counts persons
+eligible for pass/fail classification, including verified unanchored extreme
+totals at interior cutoffs via monotone dominance. \code{FiniteMeasureCount}
+counts finite logit measures (the denominator for scale summaries),
+\code{ExtremeResolved} counts unanchored JML extreme totals resolved by
+monotone dominance, and \code{ExtremeExcluded} counts extreme-score persons
+left pending (blocked support or insufficient exposure).
+\code{PendingCount} counts unobserved, blocked, and under-exposed persons.
+\code{LowEvidenceExtreme} counts extreme-score persons whose exact posterior or
+profile LR places them inside the 90\% borderline band (e.g., few ratings or
+lenient assignment). Under \code{MML} \code{EAP}, \code{EAP_WLE_Discordant} and
+\code{ExtremeShrinkageReversal} compare \code{EAP} against the already-computed
+Warm \code{WLE} (\code{TAM::tam.wle()} convention); when cohort shrinkage
+reverses an extreme-score decision, prefer \code{person_score = "WLE"} for
+cohort-independent high-stakes pass/fail decisions.
 When none qualify, \code{PassCount} and \code{PassRatePct} are missing.
 A missing standard error alone does not exclude a score from the pass count.
 See \code{\link[=analyze_dff]{analyze_dff()}} for refit restrictions.

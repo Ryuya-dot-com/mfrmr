@@ -494,12 +494,16 @@ test_that("JML entry points agree on extreme totals and decision denominators", 
     expect_equal(other$person, f$person)
   }
   dec <- w$diagnostics$decisions
-  expect_equal(c(dec$PassCount, dec$PassAvailable, dec$Available_ModelSE), c(24, 46, 46))
+  expect_equal(c(dec$PassCount, dec$DecisionEligible, dec$PassAvailable, dec$FiniteMeasureCount,
+                 dec$ExtremeResolved, dec$ExtremeExcluded, dec$Available_ModelSE),
+               c(25, 48, 48, 46, 2, 0, 48))
+  expect_identical(dec$ProbabilityBasis, "profile_likelihood_ratio")
   expect_match(dec$InferenceReason, "extreme_person_score")
   expect_match(capture.output(print(w)) |> paste(collapse = " "), "Cutoff decisions require review")
   expect_equal(summary(w)$metadata$calibration$Xtreme, 0)
   md <- render_mfrm_report(w)
   expect_length(strsplit(md, "xtreme = 0", fixed = TRUE)[[1]], 2L)
+  expect_match(md, "48 of 48")
   expect_match(md, "46 of 48")
 
   old <- step_mfrm_measure(wf, method = "JML", xtreme = .3)
@@ -516,12 +520,14 @@ test_that("JML entry points agree on extreme totals and decision denominators", 
   anchored <- step_mfrm_measure(wf, method = "JML", anchors = data.frame(
     Facet = "Person", Level = c("P001", "P003"), Anchor = c(-3, 0)))
   fixed <- .tidymfrm_cut_decisions(anchored$fit, 2.5)
-  expect_equal(c(fixed$PassAvailable, fixed$Available_ModelSE), c(47, 45))
+  expect_equal(c(fixed$DecisionEligible, fixed$PassAvailable, fixed$FiniteMeasureCount,
+                 fixed$ExtremeResolved, fixed$ExtremeExcluded, fixed$Available_ModelSE),
+               c(48, 48, 47, 1, 0, 46))
   expect_match(fixed$InferenceReason, "fixed_by_design")
   expect_match(fixed$InferenceReason, "extreme_person_score")
   p <- plot(anchored$fit, type = "cut_sensitivity", cut_grid = c(2.5, 3))
-  expect_match(levels(p$data$Panel)[1], "47 of 48")
-  expect_match(levels(p$data$Panel)[2], "45 of 48")
+  expect_match(levels(p$data$Panel)[1], "48 of 48")
+  expect_match(levels(p$data$Panel)[2], "46 of 48")
   expect_true(all(attr(p, "cut_table")$PassAvailable == fixed$PassAvailable))
 })
 
