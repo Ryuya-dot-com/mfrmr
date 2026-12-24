@@ -1224,7 +1224,7 @@ plot.mfrm_diagnostics <- function(x,
                     x = "Percentage of Total Variance (%)", y = NULL),
       .mfrm_gg_theme(base_size = base_size)
     )
-    attr(p, "mfrm_notes") <- "G-Study variance components estimated via Henderson Method 1 (urGENOVA)."
+    attr(p, "mfrm_notes") <- paste0("G-Study variance components estimated via ", x$method, ".")
     return(p)
   }
 

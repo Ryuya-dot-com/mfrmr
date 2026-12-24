@@ -14,9 +14,10 @@
     if (anyNA(data))
         stop(sprintf("Fixed facets require complete identifiers and scores, even with missing = 'omit' (%d row(s) contain NA). ",
                      sum(!stats::complete.cases(data))),
-             "Alternatives: (1) filter to complete crossed cells before calling `mfrm_g_study()`, ",
-             "(2) drop `facet_roles` and use `method = 'urgenova'` (all-random Henderson Method 1, which supports missing, unbalanced, and nested designs), or ",
-             "(3) use `fit_mfrm()` / `fair_average_table()` for fixed-facet adjustment on incomplete ratings.",
+             "Alternatives: (1) use `method = 'reml'` (supports fixed facets with missing, unbalanced, nested, and replicated designs), ",
+             "(2) filter to complete crossed cells before calling `mfrm_g_study()`, ",
+             "(3) drop `facet_roles` and use `method = 'urgenova'` (all-random Henderson Method 1), or ",
+             "(4) use `fit_mfrm()` / `fair_average_table()` for fixed-facet adjustment on incomplete ratings.",
              call. = FALSE)
     if (!all(vapply(data[scores], function(y) is.numeric(y) && !is.object(y) &&
                     is.null(dim(y)) && all(is.finite(y)), logical(1))))
@@ -35,9 +36,10 @@
         n_miss <- max(0L, as.integer(expected_cells - (nrow(data) - n_dup)))
         stop(sprintf("Fixed facets require a complete crossed design with exactly one row per cell. Check gaps, duplicates and nesting (observed %d rows vs %.0f expected cells; %d duplicate row(s), %d missing cell(s)). ",
                      nrow(data), expected_cells, n_dup, n_miss),
-             "Alternatives: (1) filter or aggregate to a complete crossed subset with one row per cell, ",
-             "(2) drop `facet_roles` and use `method = 'urgenova'` (all-random Henderson Method 1, which supports missing, unbalanced, and nested designs), or ",
-             "(3) use `fit_mfrm()` / `fair_average_table()` for fixed-facet adjustment on unbalanced ratings.",
+             "Alternatives: (1) use `method = 'reml'` (supports fixed facets with missing, unbalanced, nested, and replicated designs), ",
+             "(2) filter or aggregate to a complete crossed subset with one row per cell, ",
+             "(3) drop `facet_roles` and use `method = 'urgenova'` (all-random Henderson Method 1), or ",
+             "(4) use `fit_mfrm()` / `fair_average_table()` for fixed-facet adjustment on unbalanced ratings.",
              call. = FALSE)
     }
     if (!is.null(fixed_weights) && (!is.list(fixed_weights) || is.data.frame(fixed_weights) ||

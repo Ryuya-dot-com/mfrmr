@@ -11,7 +11,7 @@ mfrm_d_study(
 \arguments{
   \item{x}{An estimated G-Study object returned by \code{\link{mfrm_g_study}} (or a fitted \code{\link{fit_mfrm}} object).}
   \item{design_grid}{Optional \code{data.frame} (or named list) specifying positive integer sample sizes, with one column per random facet. Both singular facet names (e.g., \code{expand.grid(Rater = 1:4, Criterion = 2:5)}), plural forms (\code{Raters}, \code{Tasks}, \code{Criteria}), and \code{n_<facet>} are accepted across all estimators. For nested facets, counts are per parent level. For Henderson, \code{NULL} returns the default grid around observed harmonic facet counts. For balanced complete ANOVA/MINQUE designs it projects the observed counts; incomplete or unequal designs require an explicit future grid.}
-  \item{...}{Additional arguments forwarded to methods, such as composite \code{weights} (supported for \code{"anova"}, \code{"minque0"}, and \code{"urgenova"} multivariate G-Study objects).}
+  \item{...}{Additional arguments forwarded to methods, such as composite \code{weights} (supported for \code{"anova"}, \code{"minque0"}, \code{"urgenova"}, and \code{"reml"} multivariate G-Study objects) or \code{plan} (a \code{data.frame} or named list of \code{data.frame}s specifying arbitrary unbalanced, incomplete-block, or partial double-scoring allocation plans with person and facet columns plus optional positive \code{Weight}).}
 }
 \value{
 A \code{data.frame} (for \code{method = "urgenova"} G-Studies) or \code{"mfrm_multivariate_d_study"} object reporting candidate facet counts, \code{TotalRatingsPerPerson}, \code{UniverseVar}, \code{RelErrorVar}, \code{AbsErrorVar}, \code{RelSEM}, \code{AbsSEM}, \code{G}, and \code{Phi}.
@@ -26,7 +26,13 @@ A higher coefficient after fixing a facet refers to a different universe
 of generalization. Use the original data in \code{\link{mfrm_g_study}}
 to change that universe.
 
-For \code{urgenova}, \code{GStatus}/\code{PhiStatus} identify availability.
+For \code{plan} projections, \code{mfrm_d_study()} evaluates exact per-person
+error variances across arbitrary unbalanced or incomplete-block allocations,
+reporting design-level average \code{G}, \code{Phi}, \code{RelSEM},
+\code{AbsSEM}, and min/max person SEMs (with per-person rows in
+\code{attr(out, "person_sem")}).
+
+For \code{urgenova} and \code{reml}, \code{GStatus}/\code{PhiStatus} identify availability.
 Zero total variance makes the coefficient undefined (\code{NA}), not zero;
 its \code{MeetsG80}/\code{MeetsPhi80} flag is also \code{NA}.
 Negative universe or projected error variance likewise makes the associated

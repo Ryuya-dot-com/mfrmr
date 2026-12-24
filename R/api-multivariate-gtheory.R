@@ -26,7 +26,7 @@
 }
 
 mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater", task = "Task", method = c("anova",
-    "minque0", "urgenova"), missing = c("error", "omit"), facets = NULL, nesting = NULL, score = NULL, weights = NULL,
+    "minque0", "urgenova", "reml"), missing = c("error", "omit"), facets = NULL, nesting = NULL, score = NULL, weights = NULL,
     d_study_grid = NULL, truncate_negative = TRUE, facet_roles = NULL, fixed_weights = NULL) {
     if (!is.null(scores) && !is.null(score) && !identical(scores, score))
         stop("`scores` and `score` must agree when both are supplied.", call. = FALSE)
@@ -34,6 +34,16 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
         scores <- score
     method <- match.arg(method)
     missing <- .mfrm_match_missing(missing, c("error", "omit"))
+    if (identical(method, "reml")) {
+        if (!is.null(facets) && (!missing(rater) || !missing(task)))
+            stop("Use either `facets` or `rater`/`task`, not both.", call. = FALSE)
+        f_use <- if (!is.null(facets))
+            unname(as.character(facets))
+        else c(rater, task)[!vapply(list(rater, task), is.null, logical(1))]
+        return(.mfrm_gstudy_reml(data = data, person = person, facets = f_use, scores = scores,
+            nesting = nesting, weights = weights, d_study_grid = d_study_grid, missing = missing,
+            facet_roles = facet_roles, fixed_weights = fixed_weights))
+    }
     if (!is.null(facet_roles) || !is.null(fixed_weights)) {
         if (!is.null(facets) && (!missing(rater) || !missing(task)))
             stop("Use either `facets` or `rater`/`task`, not both.", call. = FALSE)
@@ -46,9 +56,10 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
                  call. = FALSE)
         if (any(facet_roles == "fixed")) {
             if (length(nesting))
-                stop("Fixed facets currently require a complete crossed design without nesting. ",
-                     "Alternatives: (1) drop `facet_roles` and use `method = 'urgenova'` with all facets random (supports nesting, missingness, and unbalanced designs), or ",
-                     "(2) aggregate fixed levels on a complete crossed subset without nesting.",
+                stop("Fixed facets with method = '", method, "' require a complete crossed design without nesting. ",
+                     "Alternatives: (1) use `method = 'reml'` (supports fixed facets with missing, unbalanced, nested, and replicated designs), ",
+                     "(2) drop `facet_roles` and use `method = 'urgenova'` with all facets random, or ",
+                     "(3) aggregate fixed levels on a complete crossed subset without nesting.",
                      call. = FALSE)
             return(.mfrm_fixed_gstudy(data, person, f, scores, facet_roles, fixed_weights,
                                        method, weights, d_study_grid, truncate_negative))

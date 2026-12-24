@@ -209,7 +209,7 @@
 
 .mfrm_validate_gstudy <- function(x) {
   if (!inherits(x, "mfrm_gtheory") || !identical(x$schema_version, 1L) ||
-      !x$method_code %in% c("anova", "minque0", "urgenova") ||
+      !x$method_code %in% c("anova", "minque0", "urgenova", "reml") ||
       !is.list(x$components) || !is.list(x$design) || !is.data.frame(x$variance_components))
     stop("Recreate this G-Study with mfrm_g_study(); its saved result schema is unavailable or incompatible.", call. = FALSE)
   invisible(x)
@@ -219,7 +219,9 @@
   x$schema_version <- 1L
   x$method_code <- method
   class(x) <- "mfrm_gtheory"
-  if (method == "urgenova") {
+  if (method == "reml") {
+    x$data <- data
+  } else if (method == "urgenova") {
     x$components <- x$vcov_components
     if (is.null(x$components)) x$components <- stats::setNames(lapply(x$variance_components$RawEstimate,
       function(v) matrix(v, 1L, 1L, dimnames = list(x$scores, x$scores))), x$variance_components$Component)
@@ -273,20 +275,28 @@
 
 vcov.mfrm_gtheory <- function(object, ...) {
   .mfrm_validate_gstudy(object)
-  if (object$method_code == "urgenova") .mfrm_gstudy_vcov_henderson(object, ...)
+  if (object$method_code %in% c("urgenova", "reml")) .mfrm_gstudy_vcov_henderson(object, ...)
   else .mfrm_gstudy_vcov_moments(object, ...)
 }
 confint.mfrm_gtheory <- function(object, parm = NULL, level = 0.95, ...) {
   .mfrm_validate_gstudy(object)
-  if (object$method_code == "urgenova") {
+  if (object$method_code == "reml") {
+    .mfrm_gstudy_confint_reml(object, parm, level, ...)
+  } else if (object$method_code == "urgenova") {
     object <- .mfrm_refresh_gstudy(object)
     .mfrm_gstudy_confint_henderson(object, parm, level, ...)
   } else {
     .mfrm_gstudy_confint_moments(object, parm, level, ...)
   }
 }
-mfrm_d_study.mfrm_gtheory <- function(x, design_grid = NULL, ...) {
+mfrm_d_study.mfrm_gtheory <- function(x, design_grid = NULL, ..., plan = NULL) {
   .mfrm_validate_gstudy(x)
+  if (!is.null(plan)) {
+    return(.mfrm_d_study_plan(x, plan = plan, ...))
+  }
+  if (x$method_code == "reml") {
+    return(.mfrm_d_study_reml(x, design_grid, ...))
+  }
   if (x$method_code == "urgenova") {
     d <- .mfrm_d_study_henderson(x, design_grid, ...)
     return(.mfrm_fixed_counts(d, x))
@@ -297,6 +307,7 @@ mfrm_d_study.mfrm_gtheory <- function(x, design_grid = NULL, ...) {
 }
 print.mfrm_gtheory <- function(x, ...) {
   .mfrm_validate_gstudy(x)
+  if (x$method_code == "reml") return(.mfrm_gstudy_print_reml(x, ...))
   if (!is.null(x$design$facet_roles)) cat(x$design$score_convention, "\n")
   if (x$method_code == "urgenova") .mfrm_gstudy_print_henderson(x, ...)
   else .mfrm_gstudy_print_moments(x, ...)
@@ -307,15 +318,20 @@ summary.mfrm_gtheory <- function(object, ...) {
   out <- list(variance_components = object$variance_components, components = object$components,
     component_diagnostics = object$component_diagnostics, univariate = object$univariate,
     g_study_summary = object$g_study_summary, d_study = object$d_study, method = object$method)
+  if (object$method_code == "reml") {
+    out$fixed_effects <- object$fixed_effects
+    out$reml_loglik <- object$reml_loglik
+    out$converged <- object$converged
+  }
   if (!is.null(object$design$facet_roles)) out$design <- object$design
   out
 }
 plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ..., show_notes = FALSE) {
  .mfrm_validate_gstudy(x)
  palette <- match.arg(palette)
- if (is.null(type)) type <- if(x$method_code == "urgenova") "dstudy" else "variance"
+ if (is.null(type)) type <- if(x$method_code %in% c("urgenova", "reml")) "dstudy" else "variance"
  type <- match.arg(type, c("dstudy", "variance"))
- p <- if (x$method_code == "urgenova") .mfrm_gstudy_plot_henderson(x, type=type, palette=palette, base_size=base_size, ...)
+ p <- if (x$method_code %in% c("urgenova", "reml")) .mfrm_gstudy_plot_henderson(x, type=type, palette=palette, base_size=base_size, ...)
       else if (type == "variance") .mfrm_gstudy_plot_moments(x, palette=palette, base_size=base_size, ...)
       else plot(mfrm_d_study(x, ...), palette=palette, base_size=base_size)
  .mfrm_apply_plot_notes(p, show_notes = show_notes)

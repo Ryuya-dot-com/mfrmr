@@ -15,7 +15,8 @@ step_mfrm_gtheory(
   target_phi = 0.8,
   g_data = NULL,
   g_facet_roles = NULL,
-  g_fixed_weights = NULL
+  g_fixed_weights = NULL,
+  g_method = c("auto", "urgenova", "reml", "anova", "minque0")
 )
 }
 \arguments{
@@ -41,6 +42,7 @@ facets. Each vector must name all its levels and sum to one.}
 \item{target_g}{Target generalizability coefficient \eqn{G} (default \code{0.80}).}
 
 \item{g_data}{Optional separate table on which to fit the G-Study. Reported G-Study row counts refer to this input when supplied.}
+\item{g_method}{G-Study estimator: \code{"auto"} (default; selects \code{"reml"} automatically when \code{g_facet_roles} declares fixed facets with missing, unbalanced, nested, or replicated data, and \code{"urgenova"} otherwise), \code{"urgenova"}, \code{"reml"}, \code{"anova"}, or \code{"minque0"}.}
 \item{target_phi}{Target dependability index \eqn{\Phi}{Phi} (default \code{0.80}).}
 }
 \value{
@@ -59,11 +61,11 @@ object with \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}} and \code{\l
 ratings while you check the assignment and nesting assumptions.
 The G-Study uses rows complete for its selected identifiers and scores.
 The report gives the number of rows included and omitted.
-When \code{g_facet_roles} marks any facet as \code{"fixed"}, the design must
-be completely crossed with no missing values, no nesting, and exactly one row
-per cell; for incomplete, unbalanced, or nested designs, omit
-\code{g_facet_roles} to use all-random Henderson Method 1 or use
-\code{\link{fair_average_table}} for fixed-facet adjustment.
+With \code{g_method = "auto"} (default), declaring fixed facets in
+\code{g_facet_roles} on missing, unbalanced, duplicated, or nested data
+automatically selects \code{method = "reml"} (sparse-matrix linear mixed model).
+For \code{"anova"}, \code{"minque0"}, or \code{"urgenova"}, fixed facets still
+require a complete crossed table with one row per cell.
 }
 \examples{
 utils::data("mfrmr_example_core", package = "mfrmr")

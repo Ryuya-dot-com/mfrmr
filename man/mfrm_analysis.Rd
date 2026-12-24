@@ -79,7 +79,8 @@ mfrm_analysis(
   facet_shrinkage = c("none", "empirical_bayes", "laplace"),
   spec = NULL,
   control = list(),
-  min_obs_for_decision = 1L
+  min_obs_for_decision = 1L,
+  g_method = c("auto", "urgenova", "reml", "anova", "minque0")
 )
 
 tidymfrm(
@@ -156,7 +157,8 @@ tidymfrm(
   facet_shrinkage = c("none", "empirical_bayes", "laplace"),
   spec = NULL,
   control = list(),
-  min_obs_for_decision = 1L
+  min_obs_for_decision = 1L,
+  g_method = c("auto", "urgenova", "reml", "anova", "minque0")
 )
 }
 \arguments{
@@ -234,6 +236,9 @@ See \code{\link[=fit_mfrm]{fit_mfrm()}} for the effect on calibration.}
 
 \item{min_obs_for_decision}{Minimum number of positive-weight ratings required
 for a person to enter the cut-score decision denominator (default \code{1L}).}
+
+\item{g_method}{G-Study estimator forwarded to \code{\link{step_mfrm_gtheory}}
+(\code{"auto"}, \code{"urgenova"}, \code{"reml"}, \code{"anova"}, or \code{"minque0"}).}
 
 \item{warn_connectivity}{Logical; if \code{TRUE} (default), emits a \code{warning()} before
 estimation if disconnected rating subsets or empty interior categories are detected.}

@@ -2,12 +2,12 @@
 \alias{mfrm_g_study}
 \title{Estimate Univariate and Multivariate Generalizability Study Variance Components}
 \description{
-Estimates variance and covariance components for balanced or unbalanced crossed and nested rating designs using Henderson Method 1 (\code{method = "urgenova"}), ANOVA, or \code{MINQUE(0)}.
+Estimates variance and covariance components for balanced or unbalanced crossed and nested rating designs using sparse-matrix REML (\code{method = "reml"}), Henderson Method 1 (\code{method = "urgenova"}), ANOVA, or \code{MINQUE(0)}.
 }
 \usage{
 mfrm_g_study(
   data, scores = NULL, person = "Person", rater = "Rater", task = "Task",
-  method = c("anova", "minque0", "urgenova"), missing = c("error", "omit"),
+  method = c("anova", "minque0", "urgenova", "reml"), missing = c("error", "omit"),
   facets = NULL, nesting = NULL, score = NULL, weights = NULL,
   d_study_grid = NULL, truncate_negative = TRUE,
   facet_roles = NULL, fixed_weights = NULL)
@@ -18,7 +18,7 @@ mfrm_g_study(
   \item{person}{Character string naming the person identifier column.}
   \item{rater}{Character string naming the rater column when \code{facets = NULL}.}
   \item{task}{Character string naming the task column when \code{facets = NULL}.}
-  \item{method}{Variance-component estimator (\code{"anova"}, \code{"minque0"}, or \code{"urgenova"}).}
+  \item{method}{Variance-component estimator (\code{"anova"}, \code{"minque0"}, \code{"urgenova"}, or \code{"reml"}). Use \code{"reml"} for MAR-consistent estimation under missingness/unbalance, boundary-zero profile-likelihood confidence intervals, positive-semidefinite multivariate covariance components, and fixed facets with incomplete, unbalanced, nested, or replicated designs.}
   \item{missing}{Missing-value policy (\code{"error"} or \code{"omit"}).}
   \item{facets}{Character vector of non-person facet column names.}
   \item{facet_roles}{Optional character vector naming each non-person facet
@@ -82,15 +82,32 @@ and do not change the Rasch calibration or set anchors.
 }
 
 \subsection{Fixed-facet design requirements and alternatives}{
-Declaring any facet as \code{"fixed"} in \code{facet_roles} requires a
-complete crossed design with no missing values, no nesting, and exactly one
-row per cell (even when \code{missing = "omit"}). When ratings are missing,
-unbalanced, duplicated, or nested, either (1) filter or aggregate to a
-complete crossed subset, (2) drop \code{facet_roles} and use
-\code{method = "urgenova"} (all-random Henderson Method 1, which handles
-missing, unbalanced, and nested designs), or (3) use \code{\link{fit_mfrm}}
-and \code{\link{fair_average_table}} for fixed-facet adjustment on incomplete
+Declaring any facet as \code{"fixed"} with \code{method = "anova"},
+\code{"minque0"}, or \code{"urgenova"} requires a complete crossed design with
+no missing values, no nesting, and exactly one row per cell (even when
+\code{missing = "omit"}). When ratings are missing, unbalanced, duplicated, or
+nested, use \code{method = "reml"} (which models fixed-facet main effects and
+fixed-by-random variance components directly inside a sparse linear mixed model
+and applies \code{fixed_weights} post hoc). Alternatively, filter or aggregate
+to a complete crossed subset, drop \code{facet_roles} to run all-random
+Henderson Method 1, or use \code{\link{fit_mfrm}} and
+\code{\link{fair_average_table}} for fixed-facet adjustment on incomplete
 ratings.
+}
+
+\subsection{Sparse REML estimation}{
+\code{method = "reml"} fits a sparse-Cholesky profiled REML linear mixed model
+(using \code{Matrix}), supporting crossed and acyclic nested designs (up to
+four non-person facets), within-cell replicates, missing/unbalanced cells (MAR
+consistent), and mixed fixed/random \code{facet_roles} with post hoc
+\code{fixed_weights}. Variance estimates are guaranteed nonnegative;
+multivariate component matrices are estimated via polarization and projected to
+the nearest positive-semidefinite covariance matrix when needed
+(\code{PSDProjected} in \code{summary(g)$component_diagnostics}).
+\code{confint()} computes exact REML profile-likelihood intervals for each
+variance component (including valid one-sided \code{[0, U]} intervals at
+boundary-zero estimates, status \code{"reml_profile_boundary"}) and logit-delta
+intervals for observed \code{G} and \code{Phi}.
 }
 
 \subsection{Henderson Method 1 (urGENOVA) estimation}{

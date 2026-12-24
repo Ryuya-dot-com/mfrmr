@@ -285,7 +285,7 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
 #' @export
 tidy.mfrm_gtheory <- function(x, component = c("g_study", "d_study"), conf.level = 0.95, ...) {
   .mfrm_validate_gstudy(x)
-  if (x$method_code != "urgenova") {
+  if (!x$method_code %in% c("urgenova", "reml")) {
     component <- match.arg(component)
     if (component == "d_study") return(tibble::as_tibble(mfrm_d_study(x)$coefficients))
     rows <- lapply(names(x$components), function(source) {

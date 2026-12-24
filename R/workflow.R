@@ -714,8 +714,10 @@ step_mfrm_gtheory <- function(wf,
                               target_phi = 0.80,
                               g_data = NULL,
                               g_facet_roles = NULL,
-                              g_fixed_weights = NULL) {
+                              g_fixed_weights = NULL,
+                              g_method = c("auto", "urgenova", "reml", "anova", "minque0")) {
   if (!inherits(wf, "tidymfrm")) stop("`wf` must be a `tidymfrm` object.", call. = FALSE)
+  g_method <- match.arg(g_method)
   for (target in list(target_g, target_phi)) {
     if (!is.numeric(target) || length(target) != 1L || !is.finite(target) || target < 0 || target > 1) {
       stop("`target_g` and `target_phi` must each be a number between 0 and 1, such as 0.80.", call. = FALSE)
@@ -727,6 +729,24 @@ step_mfrm_gtheory <- function(wf,
   use_scores <- g_scores %||% sp$score
 
   design_data <- g_data %||% .mfrm_ingest_ratings(wf$data, sp$person, sp$facets, sp$score)$data
+  resolved_g_method <- if (identical(g_method, "auto")) {
+    has_fixed <- !is.null(g_facet_roles) && any(g_facet_roles == "fixed")
+    if (has_fixed) {
+      req_cols <- unique(c(sp$person, use_facets, use_scores))
+      sub_d <- if (all(req_cols %in% names(design_data))) design_data[, req_cols, drop = FALSE] else NULL
+      use_reml <- isTRUE(length(nesting) > 0L) || is.null(sub_d) || anyNA(sub_d)
+      if (!use_reml) {
+        id_cols <- c(sp$person, use_facets)
+        n_exp <- prod(vapply(id_cols, function(cc) length(unique(sub_d[[cc]])), integer(1)))
+        use_reml <- anyDuplicated(sub_d[, id_cols, drop = FALSE]) > 0L || nrow(sub_d) != n_exp
+      }
+      if (use_reml) "reml" else "urgenova"
+    } else {
+      "urgenova"
+    }
+  } else {
+    g_method
+  }
   gt <- mfrm_g_study(
     data = design_data,
     scores = use_scores,
@@ -736,7 +756,7 @@ step_mfrm_gtheory <- function(wf,
     weights = g_weights,
     facet_roles = g_facet_roles,
     fixed_weights = g_fixed_weights,
-    method = "urgenova",
+    method = resolved_g_method,
     missing = "omit",
     d_study_grid = d_study_grid
   )
@@ -1190,7 +1210,8 @@ mfrm_analysis <- function(data,
                      facet_shrinkage = c("none", "empirical_bayes", "laplace"),
                      spec = NULL,
                      control = list(),
-                     min_obs_for_decision = 1L) {
+                     min_obs_for_decision = 1L,
+                     g_method = c("auto", "urgenova", "reml", "anova", "minque0")) {
   mc_ana <- match.call(expand.dots = FALSE)
   sup_ana <- names(as.list(mc_ana)[-1L])
   facets_use <- facets
@@ -1243,7 +1264,8 @@ mfrm_analysis <- function(data,
       d_study_grid = d_study_grid,
       target_g = target_g,
       target_phi = target_phi,
-      g_data = g_data
+      g_data = g_data,
+      g_method = match.arg(g_method)
     ),
     mfrm_gstudy_unavailable = function(e) {
       wf$gtheory_reason <- conditionMessage(e)

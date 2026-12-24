@@ -71,6 +71,14 @@
     d[names(z)] <- z
     d
   }
+  if (identical(x$method_code, "reml")) {
+    x$g_study_summary <- refresh_rows(x$g_study_summary)
+    if (!is.null(x$univariate)) x$univariate <- refresh_rows(x$univariate)
+    if (is.data.frame(x$d_study) && nrow(x$d_study) > 0L) {
+      x$d_study <- mfrm_d_study(x, x$d_study[x$facets])
+    }
+    return(x)
+  }
   if (identical(x$method_code, "urgenova")) {
     vc <- x$variance_components
     req_cols <- unique(c(x$person, x$facets, x$scores))

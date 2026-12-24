@@ -33,6 +33,11 @@ from intentional bug and inference fixes:
 
 ## Easier workflow & clearer graphics
 
+- **Sparse REML G-theory, incomplete fixed facets, and arbitrary-plan D-study.**
+  - `mfrm_g_study()` adds `method = "reml"` (sparse-Cholesky profiled REML via `Matrix`), providing MAR-consistent variance-component estimation across crossed, acyclic nested, unbalanced, missing, and replicated designs (up to four non-person facets).
+  - Fixed facets in `facet_roles` now work with missing cells, unbalance, nesting, and replicates under `method = "reml"` by modeling fixed effects directly and applying `fixed_weights` post hoc. `step_mfrm_gtheory()` and `mfrm_analysis()` add `g_method = "auto"`, automatically selecting `"reml"` for incomplete or nested fixed-facet designs and keeping `"urgenova"` otherwise.
+  - `confint()` on `"reml"` fits computes exact REML profile-likelihood intervals, including valid one-sided `[0, U]` intervals at boundary-zero estimates (`"reml_profile_boundary"`). Multivariate `"reml"` component matrices are projected to the nearest positive-semidefinite covariance matrix when needed (`PSDProjected`).
+  - `mfrm_d_study(g, plan = ...)` accepts any arbitrary allocation plan `data.frame` (or named list of plans) to compute exact design-level and per-person (`attr(out, "person_sem")`) reliability and SEM for incomplete-block or partial double-scoring designs.
 - **Decision & scoring layer separation (`MeasureState`, exact probabilities, `facets_compat`).**
   - `fit$person$MeasureState` separates `"interior"`, `"extreme_max"`, `"extreme_min"`, `"extreme_max_adjusted"`, `"extreme_min_adjusted"`, `"fixed_anchor"`, `"unobserved"`, and `"support_blocked"`.
   - Cut-score summaries split denominators into `DecisionEligible` (aliased as `PassAvailable`, including verified extreme totals at interior cutoffs via monotone dominance), `FiniteMeasureCount` (finite logit measures), and `PendingCount` (unobserved, blocked support, or below `min_obs_for_decision`). `ExtremeResolved`, `ExtremeExcluded`, `LowEvidenceExtreme`, `ClearPass_Model`, and `ClearFail_Model` make every classification transparent.

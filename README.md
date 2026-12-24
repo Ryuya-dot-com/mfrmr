@@ -63,6 +63,7 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 
 - **Matching `FACETS` output?** Add `method = "JML", control = list(facets_compat = TRUE)` to match `FACETS` `Xtreme = 0.3` tables (while still tagging adjusted extremes in `MeasureState` and evaluating cut-score uncertainty without the arbitrary `0.3` Wald SE).
 - **High-stakes individual pass/fail decisions?** Following `TAM`'s separation of `tam.mml()` (`EAP`) and `tam.wle()` (`WLE`), every `MML` fit computes both estimators. Use default `EAP` for cohort/population summaries (watch `EAP_WLE_Discordant` and `ExtremeShrinkageReversal` near extreme cutoffs), or pass `person_score = "WLE"` for finite, cohort-independent individual scores without any `xtreme` adjustment.
+- **Unbalanced, nested, or fixed-facet G-theory?** Use `mfrm_g_study(..., method = "reml")` (or `g_method = "auto"` in workflows) for sparse-matrix REML with missing cells, fixed facets, boundary-zero profile-likelihood intervals, and positive-semidefinite multivariate components. Pass `plan = ...` to `mfrm_d_study()` to evaluate incomplete-block or partial double-scoring plans.
 - **Criteria use different rating-scale step spacings?** Add `model = "PCM", step_facet = "Criterion"`.
 - **Estimating discrimination slopes (GMFRM)?** Add `model = "GPCM", slope_facet = "Criterion"`.
 - **Rubric endpoints never appeared in your sample?** Always pass `rating_min` and `rating_max` explicitly so the scale does not shrink silently.
