@@ -153,20 +153,20 @@
       stop("Joint bias refits require the original, unshrunk calibration.", call. = FALSE)
     m_base <- fit
     enc_int <- .mfrm_add_interaction(enc, pair_nms)
-    ctrl <- fit$control
-    ctrl$compute_diagnostics <- TRUE
-    raw <- mfrm_cpp_fast_fit_spec(enc_int, ctrl)
-    m_int <- .mfrm_format_result(enc_int, raw, fit$method, fit$score_method,
-                                     ctrl$xtreme, ctrl, NA_real_)
-    comparison <- .mfrm_compare_fits(list(m_base, m_int), c("Additive", "Joint"), nested = TRUE)
+    fit$control$compute_diagnostics <- TRUE
+    m_int <- .mfrm_refit_encoded(fit, enc_int)
+    source_label <- if (length(enc$interaction_meta)) "Source" else "Additive"
+    comparison <- .mfrm_compare_fits(list(m_base, m_int), c(source_label, "Joint"), nested = TRUE)
     readiness <- .mfrm_readiness(m_int)
     if (!.mfrm_readiness(m_base)$ready) {
       readiness$ready <- FALSE
       readiness$status <- "review_required"
       readiness$reason_codes <- unique(c(readiness$reason_codes, "source_calibration_not_ready"))
     }
-    tb <- .mfrm_screen_table(m_int$interactions, readiness,
-                                  c("ModelSE", "SandwichSE", "z", "pValue"))
+    tb <- m_int$interactions
+    tb <- tb[tb$FacetA == pair_nms[1L] & tb$FacetB == pair_nms[2L], , drop = FALSE]
+    rownames(tb) <- NULL
+    tb <- .mfrm_screen_table(tb, readiness, c("ModelSE", "SandwichSE", "z", "pValue"))
     tb$TargetSign <- enc$facet_signs[match(tb$FacetA, enc$facets)]
     tb$PositiveDirection <- .mfrm_bias_direction(tb$TargetSign)
     tb$pAdj <- stats::p.adjust(tb$pValue, method = p_adjust)
@@ -320,7 +320,7 @@
       endpoint_adjustment = endpoint_adjustment,
       p_adjust = p_adjust,
       df_method = if (use_facets_df) "facets" else "classical",
-      test_label = if (use_facets_df) "RajuSA-Welch (FACETS 4.5.3 / von Davier 2025)" else "Classical Welch-Satterthwaite",
+      test_label = if (use_facets_df) "RajuSA-Welch (FACETS 4.5.3 df convention)" else "Classical Welch-Satterthwaite",
       sign_note = "ObsExpAvg is observed minus expected in rubric points. A positive BiasSize shifts expected ratings down for TargetSign -1 (stricter/harder) and up for +1. Pairwise Contrast = Measure1 (Context1) - Measure2 (Context2) on the target scale.",
       table = cells_all,
       pairwise = pairs_all,
@@ -1767,10 +1767,9 @@ diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "bot
   fit_method <- match.arg(fit_method)
   mnsq_range <- .mfrm_validate_mnsq_range(mnsq_range)
   zstd_limit <- .mfrm_validate_zstd_limit(zstd_limit)
-  p_df <- fit$person
-  f_df <- fit$facets
+  p_df <- .mfrm_checked_persons(fit)
   p_df$Fixed <- match(p_df$Person, fit$encoding$person_levels) %in% which(is.finite(fit$encoding$person_anchor))
-  f_df <- .mfrm_report_facet_locations(f_df, .mfrm_fixed_facet_rows(fit$encoding, f_df))
+  f_df <- .mfrm_report_facet_locations(fit)
   p_df$ModelSE[p_df$Fixed] <- p_df$RealSE[p_df$Fixed] <- NA_real_
 
   calc_rel <- function(est, se, eap = FALSE) {
@@ -1843,11 +1842,13 @@ diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "bot
   )
   rownames(measures_tbl) <- NULL
   resolved_fm <- .mfrm_resolve_fit_method(f_df, fit$method, fit_method)
+  measures_tbl <- .mfrm_on_fit_basis(measures_tbl, resolved_fm)
 
   std_res <- stats::residuals(fit, type = "pearson")
   exp_sc <- stats::fitted(fit, type = "response")
   enc <- fit$encoding
-  unexp_idx <- which(is.finite(std_res) & abs(std_res) >= 2)
+  residual_flags <- .mfrm_residual_flags(std_res)
+  unexp_idx <- which(residual_flags)
   unexp_df <- enc$retained_data[unexp_idx, unique(c(enc$person_col, enc$base_facets, enc$score_col)), drop = FALSE]
   unexp_nms <- tail(make.unique(c(names(unexp_df), "Expected", "StdResidual")), 2L)
   unexp_df[[unexp_nms[1L]]] <- exp_sc[unexp_idx]
@@ -1874,6 +1875,7 @@ diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "bot
       measures = measures_tbl,
       reliability = rel_tbl,
       unexpected = unexp_df,
+      n_unavailable = sum(is.na(residual_flags)),
       steps = .mfrm_refresh_steps(fit)$steps,
       slopes = fit$slopes,
       connectivity = fit$connectivity,
@@ -1897,6 +1899,13 @@ print.mfrm_diagnostics <- function(x, ...) {
   invisible(x)
 }
 
+.mfrm_residual_counts <- function(object) {
+  unavailable <- object$n_unavailable %||% sum(!is.finite(stats::residuals(object$fit, type = "pearson")))
+  evaluated <- object$fit$n_obs - unavailable
+  list(unexpected = if (evaluated) nrow(object$unexpected) else NA_integer_,
+       evaluated = evaluated, unavailable = unavailable)
+}
+
 #' @export
 summary.mfrm_diagnostics <- function(object, digits = 3L, top_n = 10L, include_person = !is.null(reference),
                                      mnsq_range = NULL, fit_method = NULL, ...,
@@ -1918,6 +1927,7 @@ summary.mfrm_diagnostics <- function(object, digits = 3L, top_n = 10L, include_p
   } else {
     object$fit_method %||% "plugin"
   }
+  meas_sub <- .mfrm_on_fit_basis(meas_sub, fm)
   report <- .mfrm_fit_screen(meas_sub, object$fit, fm, rng, zlim, readiness, digits, reference)
   flagged_fit <- meas_sub[which(report$screen$Flagged), , drop = FALSE]
   patterns <- object$rating_patterns
@@ -1932,7 +1942,8 @@ summary.mfrm_diagnostics <- function(object, digits = 3L, top_n = 10L, include_p
   }
   if (is.null(patterns) && (!is.null(rater_facet) || !is.null(criterion_facet) || !is.null(unit)))
     patterns <- .mfrm_rating_patterns(object$fit, rater_facet, criterion_facet, unit, readiness$ready)
-  top_unexp <- if (nrow(object$unexpected) > 0L) utils::head(object$unexpected, max(1L, as.integer(top_n))) else object$unexpected
+  counts <- .mfrm_residual_counts(object)
+  top_unexp <- utils::head(object$unexpected, .mfrm_validate_count(top_n, "top_n", lower = 0L))
   structure(
     list(
       readiness = readiness,
@@ -1941,7 +1952,9 @@ summary.mfrm_diagnostics <- function(object, digits = 3L, top_n = 10L, include_p
       rating_patterns = patterns,
       flagged_elements = flagged_fit,
       unexpected = top_unexp,
-      n_unexpected = nrow(object$unexpected),
+      n_unexpected = counts$unexpected,
+      n_evaluated = counts$evaluated,
+      n_unavailable = counts$unavailable,
       steps = .mfrm_refresh_steps(object$fit)$steps,
       slopes = object$slopes,
       connectivity = object$connectivity,
@@ -1966,13 +1979,18 @@ print.summary.mfrm_diagnostics <- function(x, ...) {
   fm <- x$fit_method %||% "plugin"
   cat("Many-Facet Diagnostics Summary\n")
   cat("  Numerical inference:", x$readiness$status, paste(x$readiness$reason_codes, collapse = "; "), "\n")
-  cat(sprintf("  Connected: %s (%d subset%s) | Unexpected responses: %d | Screened elements outside limits (%s): %s\n\n",
+  rating_text <- if (is.null(x$n_evaluated)) as.character(x$n_unexpected) else
+    .mfrm_residual_summary(x$n_unexpected, x$n_evaluated, x$n_unavailable)
+  element_text <- if (is.null(x$fit_screen)) nrow(x$flagged_elements) else {
+    flag <- x$fit_screen$Flagged
+    if (all(is.na(flag))) sprintf("unavailable (%d withheld)", length(flag)) else
+      sprintf("%d/%d evaluable (%d withheld)", sum(flag, na.rm = TRUE), sum(!is.na(flag)), sum(is.na(flag)))
+  }
+  cat(sprintf("  Connected: %s (%d subset%s) | Unexpected responses: %s | Screened elements outside limits (%s): %s\n\n",
               if (isTRUE(x$connectivity$connected)) "YES" else "NO",
               x$connectivity$n_subsets %||% 1L,
               if (identical(x$connectivity$n_subsets, 1L)) "" else "s",
-              x$n_unexpected, fm, if (is.null(x$fit_screen)) nrow(x$flagged_elements) else
-                sprintf("%d/%d evaluable (%d withheld)", sum(x$fit_screen$Flagged, na.rm = TRUE),
-                        sum(!is.na(x$fit_screen$Flagged)), sum(is.na(x$fit_screen$Flagged)))))
+              rating_text, fm, element_text))
   if (NROW(x$rating_patterns$residual_gap)) {
     cat("Matched residual correlations across criteria (same minus different raters)\n")
     print(x$rating_patterns$residual_gap, row.names = FALSE, digits = max(2L, d))
@@ -1983,19 +2001,19 @@ print.summary.mfrm_diagnostics <- function(x, ...) {
     print(x$pca_reference, row.names = FALSE, digits = max(2L, d))
     cat("Upper tails use usable refits only. These comparisons are exploratory.\n\n")
   }
-  r_disp <- x$reliability
-  num_c <- vapply(r_disp, is.numeric, logical(1))
-  r_disp[num_c] <- lapply(r_disp[num_c], round, d)
-  print(r_disp, row.names = FALSE)
+  print(round_numeric_df(x$reliability, d), row.names = FALSE)
   if (!is.null(x$fit_screen)) {
     fl <- x$fit_screen
     cat(sprintf("\nIndividual-rating MnSq (%s, inclusive limits %s to %s)\n", fm,
-                format(rng[1L], digits = 16), format(rng[2L], digits = 16)))
+                .mfrm_screen_number(rng[1L]), .mfrm_screen_number(rng[2L])))
     metrics <- c("Infit", "Outfit")
     if ("InfitZSTD" %in% names(fl)) {
       metrics <- c(metrics, "InfitZSTD", "OutfitZSTD")
+      if (!is.null(x$fit_settings$PluginWhexact))
+        cat("Wilson-Hilferty q/3 correction:", if (is.na(x$fit_settings$Whexact)) "unknown" else
+            if (x$fit_settings$Whexact) "included" else "omitted", "\n")
       cat(sprintf("Separate ZSTD checks (absolute value above %s). Flagged elements use MnSq only.\n",
-                  format(x$fit_settings$ZSTDLimit)))
+                  .mfrm_screen_number(x$fit_settings$ZSTDLimit, 1L)))
     }
     cat("* outside limits, ? decision withheld\n")
     # If ordinary presentation would conceal a boundary, print extra digits.
@@ -2381,10 +2399,7 @@ print.mfrm_dff <- function(x, ..., type = c("contrast", "support")) {
     cat("  Sign convention:", x$sign_note, "\n")
   }
   if (is.data.frame(s$table) && nrow(s$table) > 0L) {
-    disp <- s$table
-    num_c <- vapply(disp, is.numeric, logical(1))
-    disp[num_c] <- lapply(disp[num_c], round, 4)
-    print(disp, row.names = FALSE)
+    print(round_numeric_df(s$table, 4L), row.names = FALSE)
   }
   .mfrm_print_dff_screen(s)
   invisible(x)

@@ -170,6 +170,30 @@ test_that("empirical Bayes shrinkage, batch centering_scope, 4-facet D-study, DF
                  ia_pair$summary$Estimate[ia_pair$summary$Metric == "ICC_2_1"], tolerance = 1e-12)
   }
 })
+test_that("CML rechecks candidate directions after a numerical LP failure", {
+  obj <- c(2, -2)
+  lhs <- rbind(c(-1, 1), c(1, 1))
+  retry <- function(status = 5L, alt = NULL) {
+    solver <- function(..., scale) {
+      if (missing(scale)) return(list(status = status, objval = NA_real_))
+      expect_identical(scale, 0L)
+      if (!is.null(alt)) return(alt)
+      lpSolve::lp(..., scale = scale)
+    }
+    mfrmr:::.mfrm_cml_direction_lp(obj, lhs, 10L, solver)
+  }
+  z <- retry()
+  expect_true(z$unscaled_retry)
+  expect_equal(z$solution, c(1, 0))
+  expect_equal(retry(2L)$status, 2L)
+  expect_equal(retry(alt = list(status=5L))$status, 5L)
+  # An unverified zero must never turn into permission to report an interval.
+  for (bad in list(c(0, 0, 0), c(1, 0, 1), c(2, 0, 4), c(1, -.1, 2.2), c(NA, 0, 2))) {
+    fail <- retry(alt = list(status=0L, solution=bad[1:2], objval=bad[3]))
+    expect_equal(fail$status, 5L)
+  }
+})
+
 test_that("conditional finite-MLE screening uses the attainable person totals", {
   d <- expand.grid(Person = paste0("p", 1:10), Rater = c("a", "b"))
   d$Score <- as.integer(d$Rater == "a")
@@ -541,6 +565,8 @@ test_that("interaction profile CIs, column-name isolation, fast CML audit, and s
                     control = list(quad_points = 15L, mml_integration = "fixed"))
   idx_col <- c(which(f_col$interactions$LevelA == "A" & f_col$interactions$LevelB == "B:C"),
                which(f_col$interactions$LevelA == "A:B" & f_col$interactions$LevelB == "C"))
+  expect_error(coef(f_col, "interactions"), "Ambiguous parameter name")
+  expect_error(vcov(f_col, component = "facets", facet = "Rater:Criterion"), "Ambiguous parameter name")
   idx_pln <- c(which(f_pln$interactions$LevelA == "L1" & f_pln$interactions$LevelB == "M1"),
                which(f_pln$interactions$LevelA == "L2" & f_pln$interactions$LevelB == "M2"))
   ci_col <- confint(f_col, component = "interactions", parm = idx_col, se_type = "profile")
@@ -559,7 +585,8 @@ test_that("interaction profile CIs, column-name isolation, fast CML audit, and s
   f_exp <- fit_mfrm(d_exp, "Person", c("Expected", "Criterion"), "Score", method = "JML")
   dg_exp <- diagnose_mfrm(f_exp)
   expect_true(all(dg_exp$unexpected$Expected %in% unique(d$Rater)))
-  wf_exp <- step_mfrm_diagnose(mfrm_workflow(d_exp, "Person", c("Expected", "Criterion"), "Score", fit = f_exp))
+  wf_exp <- step_mfrm_diagnose(mfrm_workflow(d_exp, "Person", c("Expected", "Criterion"), "Score",
+                                             rater_facet = "Expected", fit = f_exp))
   expect_true(all(augment(wf_exp)$Expected %in% unique(d$Rater)))
   html <- render_mfrm_report(wf_exp, rater = "R01", format = "html")
   expect_match(html, "R01", fixed = TRUE)
@@ -615,7 +642,7 @@ test_that("classification_table, WLE weights, predict ability checks, and facet/
   utils::data("mfrmr_example_core", package = "mfrmr")
   d <- mfrmr_example_core
 
-  # A1: classification_table() honors per-level category_support in RSM and keeps 0-based ExpectedSum
+  # A1: classification_table() honors per-level category_support in PCM and keeps 0-based ExpectedSum
   cs_mix <- data.frame(
     Level = c("Content", "Organization", "Language", "Accuracy"),
     Min = c(1, 2, 1, 2),
@@ -629,7 +656,7 @@ test_that("classification_table, WLE weights, predict ability checks, and facet/
   d_cs$Score[is_c2] <- pmax(2, d_cs$Score[is_c2])
   f_cs <- fit_mfrm(
     d_cs, "Person", c("Rater", "Criterion"), "Score",
-    model = "RSM", step_facet = "Criterion", method = "MML",
+    model = "PCM", step_facet = "Criterion", method = "MML",
     rating_min = 1, rating_max = 4, category_support = cs_mix,
     control = list(quad_points = 21L, mml_integration = "fixed")
   )
@@ -1035,7 +1062,7 @@ test_that("interrater_agreement validates numeric scores/categories, scale-invar
   d_cs$Score[d_cs$Criterion == "Content"] <- ifelse(d_cs$Score[d_cs$Criterion == "Content"] <= 2, 1, 2)
   d_cs$Score[d_cs$Criterion %in% c("Organization", "Accuracy")] <- pmax(2, d_cs$Score[d_cs$Criterion %in% c("Organization", "Accuracy")])
   f_cs <- fit_mfrm(d_cs, "Person", c("Rater", "Criterion"), "Score",
-                   model = "RSM", step_facet = "Criterion", method = "MML",
+                   model = "PCM", step_facet = "Criterion", method = "MML",
                    rating_min = 1, rating_max = 4, category_support = cs_24,
                    control = list(quad_points = 15L, mml_integration = "fixed"))
   f_cs_extra <- f_cs
@@ -1427,7 +1454,7 @@ test_that("dual MML posterior/plug-in fit indices, fit_method controls, rater ca
   expect_match(card_md, "PostInfit", fixed = TRUE)
   expect_match(card_md, "Category usage by criterion", fixed = TRUE)
   expect_match(card_md, "AllowedMin", fixed = TRUE)
-  expect_match(card_md, "TAM::msq.itemfit basis", fixed = TRUE)
+  expect_match(card_md, "posterior-integrated Infit MnSq", fixed = TRUE)
 
   # 4. Fit-threshold & cut-score sensitivity visualizations across palettes (including strict monochrome)
   palettes <- if (mfrmr_full_regression()) c("okabe_ito", "viridis", "monochrome") else "monochrome"
@@ -1437,7 +1464,7 @@ test_that("dual MML posterior/plug-in fit indices, fit_method controls, rater ca
     expect_s3_class(p_fs, "ggplot")
     st_tbl <- attr(p_fs, "sensitivity_table")
     expect_true(is.data.frame(st_tbl) && nrow(st_tbl) > 0L)
-    expect_setequal(unique(as.character(st_tbl$FitBasis)), c("Posterior (TAM)", "Plug-in"))
+    expect_setequal(unique(as.character(st_tbl$FitBasis)), c("Posterior-integrated", "Plug-in"))
 
     p_cs <- plot(wf_mml, type = "cut_sensitivity", palette = pal, draw = FALSE)
     expect_s3_class(p_cs, "ggplot")
@@ -1451,7 +1478,7 @@ test_that("dual MML posterior/plug-in fit indices, fit_method controls, rater ca
   # Verify sensitivity_table arithmetic at d = 0.20 ([0.80, 1.20], zstd_limit = 0)
   p_fs0 <- plot(f_op, type = "fit_sensitivity", facet = "Rater", zstd_limit = 0, half_widths = c(0.20, 0.30, 0.50))
   st0 <- attr(p_fs0, "sensitivity_table")
-  sub_p20 <- st0[st0$FitBasis == "Posterior (TAM)" & abs(st0$HalfWidth - 0.20) < 1e-9, ]
+  sub_p20 <- st0[st0$FitBasis == "Posterior-integrated" & abs(st0$HalfWidth - 0.20) < 1e-9, ]
   expect_equal(sub_p20$FlaggedCount[sub_p20$RuleDirection == "Total Outside (MnSq only)"],
                sum(cpp_raters$PostInfitMnSq < 0.80 | cpp_raters$PostInfitMnSq > 1.20))
 
@@ -1758,11 +1785,11 @@ test_that("Rater plot honors custom thresholds on diagnosed workflows and handle
     as.character(p_custom$data$DiagnosticFlag[match(wf_custom$diagnostics$raters$Level, p_custom$data$Level)]),
     as.character(wf_custom$diagnostics$raters$DiagnosticFlag)
   )
-  expect_identical(as.character(p_custom$data$DiagnosticFlag[p_custom$data$Level == "R01"]), "Misfit (Unpredictable)")
+  expect_identical(as.character(p_custom$data$DiagnosticFlag[p_custom$data$Level == "R01"]), "Above Upper Fit Bound")
   expect_identical(as.character(p_custom$data$DiagnosticFlag[p_custom$data$Level == "R02"]), "Below Lower Fit Bound")
 
   p_pw_custom <- plot(wf, type = "pathway", facet = "Rater", mnsq_range = c(0.95, 1.05), zstd_limit = 0, draw = FALSE)
-  expect_identical(as.character(p_pw_custom$data$FitBand[p_pw_custom$data$Level == "R01"]), "Misfit (Unpredictable)")
+  expect_identical(as.character(p_pw_custom$data$FitBand[p_pw_custom$data$Level == "R01"]), "Above Upper Fit Bound")
   expect_identical(as.character(p_pw_custom$data$FitBand[p_pw_custom$data$Level == "R02"]), "Below Lower Fit Bound")
 
   # Unavailable ZSTD (NA) with MnSq = 1.4 must never be reported as satisfying joint MnSq + ZSTD
@@ -1786,11 +1813,11 @@ test_that("Rater plot honors custom thresholds on diagnosed workflows and handle
 
   p_na_fs <- plot(wf_na, type = "fit_sensitivity", half_widths = c(0.20, 0.30, 0.45), draw = FALSE)
   st_na <- attr(p_na_fs, "sensitivity_table")
-  sub30 <- st_na[st_na$FitBasis == "Posterior (TAM)" & abs(st_na$HalfWidth - 0.30) < 1e-9, ]
+  sub30 <- st_na[st_na$FitBasis == "Posterior-integrated" & abs(st_na$HalfWidth - 0.30) < 1e-9, ]
   expect_true(is.na(sub30$FlaggedCount[sub30$RuleDirection == "Above Upper (MnSq + |ZSTD|)"]))
   expect_identical(sub30$UnresolvedZSTDCount[sub30$RuleDirection == "Above Upper (MnSq + |ZSTD|)"], 1L)
   expect_identical(sub30$FlaggedCount[sub30$RuleDirection == "Total Outside (MnSq only)"], 1L)
-  sub45 <- st_na[st_na$FitBasis == "Posterior (TAM)" & abs(st_na$HalfWidth - 0.45) < 1e-9, ]
+  sub45 <- st_na[st_na$FitBasis == "Posterior-integrated" & abs(st_na$HalfWidth - 0.45) < 1e-9, ]
   expect_identical(sub45$FlaggedCount[sub45$RuleDirection == "Above Upper (MnSq + |ZSTD|)"], 0L)
 })
 
@@ -1828,7 +1855,7 @@ test_that("missing active Infit is unavailable in rater cards, plots and workflo
     expect_match(paste(attr(rp, "mfrm_notes"), collapse = " "), "R01")
     expect_silent(ggplot2::ggplotGrob(rp))
     cmp <- plot(w, type = "raters", fit_method = "both", draw = FALSE)
-    expect_equal(as.character(unique(cmp$data$FitBasis)), if (basis == "posterior") "Plug-in" else "Posterior (TAM)")
+    expect_equal(as.character(unique(cmp$data$FitBasis)), if (basis == "posterior") "Plug-in" else "Posterior-integrated")
     expect_silent(ggplot2::ggplotGrob(cmp))
   }
   w$fit$facets$PostInfitMnSq[r] <- NA_real_

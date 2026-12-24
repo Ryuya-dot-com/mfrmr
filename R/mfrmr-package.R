@@ -22,6 +22,8 @@
 #'   questions. Severity, agreement and fit are different targets.
 #'
 #' @section Learning and reference:
+#' See [mfrmr_messages] for errors, warnings and withheld results and
+#' [mfrmr_migration] for comparisons with earlier versions.
 #' Use `vignette("mfrmr-workflow", package = "mfrmr")` for a first analysis
 #' and importing your own ratings. The model-choice, G-theory, visual-diagnostics
 #' and reporting tutorials address the corresponding decisions; list installed

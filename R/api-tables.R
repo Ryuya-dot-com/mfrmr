@@ -17,10 +17,16 @@ fair_average_table <- function(fit, diagnostics = NULL, facets = NULL, umean = 0
     if (isTRUE(fair_se) && (length(ci_level) != 1L || !is.numeric(ci_level) || !is.finite(ci_level) || ci_level <=
         0 || ci_level >= 1))
         stop("ci_level must be between 0 and 1.", call. = FALSE)
-    p_raw <- data.frame(Facet = "Person", Level = fit$person$Person, ObsCount = fit$person$ObsCount, ObsAvg = fit$person$ObsAvg,
-        ExpAvg = fit$person$ExpAvg, FairM = fit$person$FairM, FairZ = fit$person$FairZ, Measure = umean +
-            uscale * fit$person$Estimate, SE = uscale * fit$person$ModelSE, stringsAsFactors = FALSE)
-    by_f <- list(Person = p_raw)
+    key <- if ("Person" %in% fit$encoding$base_facets) fit$encoding$person_col else "Person"
+    support <- .mfrm_score_support(fit)
+    pt <- .mfrm_checked_persons(fit, support)
+    if ((is.null(facets) || key %in% facets) && any(support$blocked))
+        warning(sum(support$blocked), " Fair averages withheld. ", .mfrm_score_message(support$reason, fit$interactions),
+                " Keep affected decisions pending. See ?mfrmr_messages.", call. = FALSE)
+    p_raw <- data.frame(Facet = key, Level = pt$Person, ObsCount = pt$ObsCount, ObsAvg = pt$ObsAvg,
+        ExpAvg = pt$ExpAvg, FairM = pt$FairM, FairZ = pt$FairZ, Measure = umean +
+            uscale * pt$Estimate, SE = uscale * pt$ModelSE, stringsAsFactors = FALSE)
+    by_f <- stats::setNames(list(p_raw), key)
     for (fnm in unique(fit$facets$Facet)) {
         sub <- fit$facets[fit$facets$Facet == fnm, ]
         by_f[[fnm]] <- data.frame(Facet = fnm, Level = sub$Level, ObsCount = sub$ObsCount, ObsAvg = sub$ObsAvg,

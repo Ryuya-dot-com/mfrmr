@@ -44,17 +44,69 @@ plot(links, unit = "response")
 
 ## Wright map and FACETS-style star ruler
 
-On a calibrated `mfrm_fit` or `tidymfrm` workflow object, `plot(..., type = "wright")` places examinee abilities (`+Person`), rater severities (`-Rater`), criterion difficulties (`-Criterion`), category threshold offsets, and the `Fair average` expected rubric score on one vertical logit axis.
+On a calibrated `mfrm_fit` or `tidymfrm` workflow object, `plot(..., type = "wright")` places examinee abilities (`+Person`), rater severities (`-Rater`), criterion difficulties (`-Criterion`) and category threshold offsets on one vertical logit axis. An optional ruler links ability to the expected rubric score (Fair average).
 
 The next examples use the operational dataset and the default MML estimator. The [introductory guide](get-started.html) uses JML for its FACETS comparison.
 
-```{r wright-histogram, fig.height = 4.8, fig.alt = "Wright map for example_operational with a leftward histogram of 48 person abilities alongside six raters, three rubric criteria, shared step offsets, and the Fair Average expected score ruler."}
+```{r wright-histogram, fig.height = 5.3, fig.alt = "Wright map of 48 people. Each tile is one person, grouped vertically by ability and coloured by Fair average from 1 to 4. Other columns show six raters, three criteria and shared step offsets."}
 op <- load_mfrmr_data("example_operational")
 wf_op <- mfrm_analysis(op, person = "Person", facets = c("Rater", "Criterion"),
                        score = "Score", method = "MML")
 
-wright_gg <- plot(wf_op$fit, type = "wright", palette = "okabe_ito")
+wright_gg <- plot(wf_op$fit, type = "wright", person_fill = "fair_average",
+                  binwidth = 0.35, palette = "viridis")
 wright_gg
+```
+
+Each tile represents one person. Read ability vertically in logits. Count
+tiles horizontally from the right edge. Within a row, higher Fair averages
+lie farther left. Colour represents the expected rating on the original
+scale. Read the dark circles (raters), triangles (criteria) and squares
+(step offsets) by their height in logits. Only person tiles use the
+colour scale. Colour indicates neither a pass nor the precision of the estimate.
+
+The colours use each person's mix of rating steps. To read expected
+ratings at particular abilities, add `fair_average = TRUE` for a numeric
+ruler on the right. It pools step groups across ratings. If assignments
+differ, supply the same `reference_plan` as in `fair_average_table()`
+to standardize both. Use `interactive = TRUE`
+to inspect the bin and score, or omit `person_fill` for a solid histogram.
+
+### Individual abilities and score bands
+
+```{r wright-dots, fig.height = 5.3, fig.alt = "Each of 48 dots is plotted at its fitted ability. Background bands show the nearest whole rating on a shared scale."}
+plot(wf_op$fit, type = "wright", person_display = "dots",
+     person_fill = "fair_average")
+```
+
+Read a dot's height to find the fitted ability. Dots move sideways to
+separate nearby estimates. The boundary between bands 2 and 3 marks an
+expected rating of 2.5. It has no pass or fail meaning. The step offsets
+in the fourth column describe a different quantity.
+
+The bands use the same scale as the optional ruler. In an interactive
+plot, hover over a dot for its expected rating on that scale.
+If people received different mixes
+of rating steps, their individual Fair averages may differ from the
+pooled scale. Use a common `reference_plan` for a specified assignment
+or the histogram above to see individual values.
+
+For a narrow figure, use `compact = TRUE` and a smaller `base_size`.
+Columns with more than 19 visible elements automatically show counts
+in place of names. Read location vertically. Point spacing across each
+column depends on its own density. To identify individual elements, use
+`interactive = TRUE` or the coefficient table.
+
+The bands summarize expected ratings. A dot close to a boundary may
+fall in another band if the performance is rated again. Hover over a
+person dot to check the posterior SD for EAP or the model SE for other
+estimates. To see horizontal Real-SE intervals for **ability**, use
+`plot(wf_op$fit, "persons", level = 0.95)`. These intervals condition on
+the fitted calibration and do not give the probability of a rating.
+
+```{r narrow-wright, fig.width = 3.5, fig.height = 4.7, fig.alt = "A narrow Wright map with counts in the headings and individual abilities shown as dots. Horizontal position separates nearby estimates."}
+plot(wf_op$fit, "wright", person_display = "dots",
+     person_fill = "fair_average", compact = TRUE, base_size = 9)
 ```
 
 To match `FACETS` Table 6 frequency rulers across sessions, request `person_display = "stars"` with an explicit `yardstick` (lines per logit and fixed range):
@@ -71,14 +123,14 @@ plot(
 
 ## Rater severity, fit screening, and quality-control panels
 
-The rater plot shows estimates and 95% intervals for six raters. The default fit screen combines Infit outside 0.70–1.30 with an absolute ZSTD of at least 2. The workflow also checks unusually severe or lenient locations. Read the diagnostic label before drawing conclusions about a rater.
+The rater plot shows estimates and 95% intervals for six raters. The default fit screen combines Infit outside 0.70–1.30 with an absolute ZSTD of at least 2. The workflow also checks each location against the mean for the panel. Inspect `tidy(wf_op, "raters")$screen_flagged` alongside the diagnostic label. An unresolved screen is recorded as `NA`.
 
 ```{r rater-and-qc, fig.height = 4.6, fig.alt = "Severity estimates and 95 percent intervals for six raters under MML, with Infit reference lines and workflow screening labels."}
 rater_gg <- plot(wf_op, type = "raters", palette = "viridis", draw = FALSE)
 rater_gg
 ```
 
-The quality-control plot uses separate reference rules. Its first panel includes both raters and criteria, and the second shows examinees. A point outside a reference band can therefore coexist with an acceptable rater screening label.
+The quality-control plot uses separate reference rules. Its first panel includes both raters and criteria, and the second shows examinees. A point outside a reference band can therefore coexist with a rater labelled `No flag`.
 
 ```{r quality-control, fig.height = 4.6, fig.alt = "Four panels showing Infit for nine facet levels, Outfit for 48 examinees, three step thresholds in logits, and a residual quantile plot."}
 plot(wf_op$fit, type = "qc", palette = "viridis")

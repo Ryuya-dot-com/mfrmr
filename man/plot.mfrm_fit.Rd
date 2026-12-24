@@ -73,7 +73,9 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
     on an interactive graphics device. Set \code{FALSE} for continuous output.
     There is no prompt for file devices, noninteractive sessions or knitr.}
   \item{level}{For DFF support, optional element labels in display order.
-    For testlet variance and location intervals, the confidence level.}
+    For testlet variance and location intervals, the confidence level.
+    For fitted models with \code{type = "persons"}, the nominal level of
+    the horizontal Real-SE intervals, supplied in \code{...}.}
   \item{se_type}{Model or person-clustered sandwich standard errors for testlet plots.}
   \item{interactive}{For fits, return a Plotly widget for Wright maps, category curves, raters, pathways or fit sensitivity. Requires the optional plotly package. The widget includes the plot notes.}
   \item{show_notes}{Logical; if \code{TRUE}, displays \code{attr(p, "mfrm_notes")} as a caption or below a Plotly widget.}
@@ -87,7 +89,10 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
   \item{palette}{DFF and paged plots default to \code{"viridis"}. Available palettes are \code{"okabe_ito"} (default for other plots), \code{"viridis"}, or strict \code{"monochrome"} grayscale.}
   \item{base_size}{Base font size in points (default \code{11}).}
   \item{...}{Additional plotting options.}
-  \item{facet}{Optional facet name filter for pathway plots, rater diagnostics and testlet locations.}
+  \item{facet}{Optional facet name filter for pathway plots, rater diagnostics and testlet locations.
+    For \code{type = "raters"} on a fit with multiple facets, supply the scorer
+    column if no name or several names suggest a rater. Workflow plots use
+    the workflow's selected rater facet.}
 }
 \value{
 Multiple pages return a printable \code{mfrm_plot_pages} list of editable
@@ -149,6 +154,13 @@ the plug-in Real SE when available, including on posterior plots.
 Fixed measures have no estimated interval. Review the notes when the
 fit is not ready for screening.
 
+For \code{type = "persons"} and \code{type = "qc"}, Infit and Outfit follow
+the workflow's diagnostic method, or the fitted model's default if none was
+selected. Choose \code{fit_method = "posterior"} for MML or
+\code{fit_method = "plugin"} for point-based statistics. The plotted
+reference ranges are descriptive. Use \code{tidy(wf, "raters")} for
+the workflow decision.
+
 For diagnostic objects, \code{type = "residual_pca"} displays first-component
 loadings. With a usable simulation reference from \code{\link{diagnose_mfrm}},
 the notes give the observed eigenvalue, the upper 95\% reference limit,
@@ -179,13 +191,59 @@ extend left from zero. In \code{person_display = "stars"}, each asterisk represe
 eight people. Empty bins are blank. Large tallies use a multiplier. Facet column
 signs in star and yardstick displays give the sign of the fitted facet in the predictor.
 
+Use \code{person_fill = "fair_average"} with the histogram to colour one
+tile per finite ability. The default \code{"constant"} keeps solid bars.
+Read the row on the logit axis, the length as a count and the colour as an
+expected rating on the original rubric. Within each bin the lowest Fair
+averages are nearest the zero count. The colour scale spans the declared
+score range and uses viridis or, with \code{palette = "monochrome"}, greys.
+Only person tiles use this scale. Read the dark facet and step markers
+by shape and column, and their positions in logits.
+Unavailable averages are grey (black in monochrome). When calibration
+requires review, colours are withheld and any remaining bars are grey.
+Stars and densities do not show individual scores.
+
+By default the tiles use each person's \code{FairM}. With different
+assignments, these can differ from the pooled ruler at the same ability.
+A \code{reference_plan} gives all persons a common mix of rating contexts
+for both tiles and ruler. The right-hand ruler is hidden by default with
+\code{person_fill = "fair_average"} and shown otherwise. Set
+\code{fair_average = TRUE} to add the numeric ruler, or \code{FALSE} to
+hide it independently of the fill. Colour conveys neither a pass decision
+nor uncertainty.
+
+Use \code{person_display = "dots"} to keep each finite ability at its
+fitted logit. Horizontal displacement separates nearby points. Omit
+\code{binwidth}. With \code{person_fill = "fair_average"}, background
+bands show the common ruler's expected rating rounded to the nearest score.
+For example, the boundary between 2 and 3 is where the expectation is 2.5.
+These boundaries are neither adjacent-category thresholds nor pass marks.
+The scale uses the pooled mix of steps unless you supply a
+\code{reference_plan}. An individual's Fair(M) may differ from the pooled
+value. Hover over a dot in an interactive plot to read the expected
+rating on the shared scale. Read band limits in logits with
+\code{attr(p, "mfrm_fair_bands")}.
+The interactive dots also give the posterior SD for EAP or the model
+standard error for other ability estimates, in logits, when available.
+These describe precision on the ability scale with the calibration held
+fixed. A dot near a boundary can move between bands under repeated rating.
+Use a histogram if dense person points overlap.
+
+For narrow figures, \code{compact = TRUE} replaces facet and step labels
+with counts. A column with more than 19 visible elements uses this display
+automatically. Points spread sideways to separate close estimates and
+ties. Read their vertical positions in logits. Horizontal distances are
+scaled separately within each column. Hover over an element to see its
+name or use \code{coef()} to inspect individual locations.
+
 Set an equal bin width in logits with \code{binwidth}, or pass
 \code{yardstick = 4} for four ruler rows per logit. With a yardstick, count rows
 are centred on multiples of the row spacing around zero, and halfway values
 join the higher row. Density uses the ruler without binning.
 \code{yardstick = list(lines = 4, range = c(-3, 3))} also sets the visible logit
-window. The reported N includes all finite estimates, including those outside
-this window. Finite extreme estimates keep their locations.
+window. Dot headings count visible estimates out of all fitted people.
+For other displays the reported N includes all finite estimates, including
+those outside this window. Finite extreme estimates keep their locations.
 The frequency symbols and vertical spacing follow conventions described in the
 FACETS manual (\href{https://www.winsteps.com/facetman64/vertical.htm}{Vertical}
 and \href{https://www.winsteps.com/facetman64/yardstick.htm}{Yardstick}).
@@ -195,8 +253,13 @@ one calibrated rating context as \code{newdata}, with every fitted base facet.
 When inference is unavailable these conditional crossings are withheld. For
 \code{type = "category_curves"} or \code{"steps"}, supply one row per context in
 \code{newdata} to plot conditional category probabilities on the ability scale.
+For ordinary step groups without \code{newdata}, the dotted lines mark
+equal adjacent-category probabilities on the relative scale. In GPCM,
+the step group's discrimination is used if fitted and other discrimination
+factors are set to one. With ability-only discrimination the crossing is
+the step offset divided by that discrimination.
 
-Read horizontally from person ability to the right-hand Fair average ruler for
+When shown, read horizontally from person ability to the Fair average ruler for
 the model-expected rating on the original rubric. Short lines connect displaced
 element labels to their actual measures. Score ticks are placed by inverting
 the fitted mean rating in the displayed logit window. They are point predictions.
@@ -236,6 +299,11 @@ curve comparing one MnSq and the joint MnSq and ZSTD rule, supply
 \code{half_widths} or \code{zstd_limit}.
 
 The \code{"persons"} plot retains finite ability and Fair(M) pairs.
+Horizontal intervals use the normal approximation in
+\code{confint(x, component = "person", se_type = "real", level = 0.95)}.
+Set \code{level} to a value between zero and one, for example 0.89.
+This describes uncertainty in ability conditional on the calibration.
+It gives no interval for Fair(M) or probability of belonging to a band.
 A missing or nonfinite Infit is labelled as unavailable, separately from
 the bands at or below and above 1.30. A point without a usable Real SE
 has no interval bar. In \code{"qc"}, facet Infit and person Outfit use
@@ -271,6 +339,10 @@ attr(p1, "mfrm_notes")
 p1 + ggplot2::labs(title = "Writing assessment", subtitle = "First session",
                    caption = "All raters") + ggplot2::theme(legend.position = "bottom")
 plot(fit, type = "wright", show_notes = TRUE)
+plot(fit, type = "wright", person_fill = "fair_average", binwidth = 0.5)
+plot(fit, type = "wright", person_display = "dots", person_fill = "fair_average")
+plot(fit, type = "wright", person_display = "dots", compact = TRUE)
+plot(fit, type = "persons", level = 0.89)
 ruler <- plot(fit, type = "wright", person_display = "stars", yardstick = 2)
 attr(ruler, "mfrm_fair_average")
 plot(fit, type = "wright", newdata = data.frame(Rater = "R04", Criterion = "Content"))

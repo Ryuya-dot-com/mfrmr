@@ -27,7 +27,8 @@ mfrm_workflow(
 
 \item{score}{Character string naming the numeric rating column.}
 
-\item{rater_facet}{Optional character string naming the rater facet; inferred automatically if \code{NULL}.}
+\item{rater_facet}{Column identifying the scorer. With multiple facets,
+specify it if no name or several names suggest a rater.}
 
 \item{occasion}{Optional character string naming the rating occasion/wave column for Markov rater drift modeling.}
 

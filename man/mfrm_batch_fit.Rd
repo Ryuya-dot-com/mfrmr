@@ -28,7 +28,8 @@ mfrm_batch_fit(
   population_sd = NULL, facet_interactions = NULL,
   facet_shrinkage = c("none", "empirical_bayes", "laplace"),
   facet_prior_sd = NULL, on_unmatched_anchor = "error", repeated_ratings = "review",
-  missing_codes = NULL)
+  missing_codes = NULL, FUN = NULL, replicate_id = NULL,
+  on_error = c("stop", "record"))
 }
 \arguments{
   \item{data}{A template \code{data.frame} (when \code{score_matrix} is supplied) or a list of \code{data.frame}s of observed ratings.}
@@ -36,11 +37,17 @@ mfrm_batch_fit(
   \item{facets}{Character vector of non-person facet column names.}
   \item{score}{Character string naming the numeric rating column.}
   \item{score_matrix}{Optional integer/numeric matrix (\code{nrow(data) x R}) of
-  replicated scores. Missing scores are omitted per column. Unless supplied explicitly, the common rubric spans retained ratings across columns and declared category support.}
+  replicated scores. Supply plain numeric values in every column. Check signedness and
+  rubric bounds before combining imported columns into a matrix, which may discard type
+  information. Missing scores are omitted per column. Inferred limits span
+  retained ratings in columns that pass input checks and the declared
+  category support. A later estimation or callback failure leaves these
+  limits unchanged. Set both limits to keep a fixed rubric across batches.}
   \item{missing_codes}{Missing-code policy as in \code{\link{fit_mfrm}}, applied before row selection in each replicate.}
   \item{model}{\code{"GMFRM"} is accepted as an alias for \code{"GPCM"}; fitted objects retain the code \code{"GPCM"}. Measurement model family (\code{"RSM"}, \code{"PCM"}, or \code{"GPCM"}).}
   \item{method}{Estimation method (\code{"MML"}, \code{"JML"}, \code{"JML_jeffreys"}, or \code{"CML"}).}
-  \item{step_facet}{Facet owning thresholds when \code{model} is \code{"PCM"} or \code{"GPCM"}.}
+  \item{step_facet}{Facet owning thresholds for PCM or GMFRM. Omit for
+    RSM. See \code{\link{fit_mfrm}} for shared steps.}
   \item{slope_facet}{Facet(s) owning discrimination slopes when \code{model = "GPCM"}.}
   \item{slope_reference}{Reference slope facet constrained to geometric mean 1 in 2-family \code{GPCM}.}
   \item{slope_type}{GPCM parameterization: \code{"full_predictor"} or \code{"ability_only"}.}
@@ -63,13 +70,27 @@ mfrm_batch_fit(
   \item{slope_prior_sd}{Optional log-normal prior SD regularizing GPCM log-slopes.}
   \item{quad_points}{Integer number of quadrature points, at least five, for \code{MML} (default \code{31L}).}
   \item{mml_integration}{Integration mode: \code{"auto"} (MML default), \code{"fixed"}, or \code{"adaptive"}. See \code{\link{fit_mfrm}} for the automatic refinement limits and tolerances.}
-  \item{xtreme}{Extreme-score adjustment for \code{JML} (default \code{0}).}
-  \item{whexact}{Logical flag for exact Wilson-Hilferty \code{ZSTD} (default \code{FALSE}).}
+  \item{xtreme}{JML adjustment in weighted total-score units. The default
+  \code{0} leaves unanchored extreme totals without finite measures or Fair
+  averages. See \code{\link{fit_mfrm}} for the effect on calibration.}
+  \item{whexact}{Include the Wilson-Hilferty \eqn{q/3} term in plug-in ZSTD
+(\code{FALSE} by default). Posterior-integrated ZSTD always includes this
+term. This option leaves mean squares, estimates and standard errors unchanged.}
   \item{bias_facets}{Optional target and context facet names for local bias. Each returned fit identifies both elements, the target direction and the individual t interval.}
   \item{maxit}{Maximum optimization iterations (default \code{400L}).}
   \item{reltol}{Relative convergence tolerance (default \code{1e-9}).}
   \item{threads}{Number of C++ worker threads (default \code{1L}). When the CRAN check environment variable \code{_R_CHECK_LIMIT_CORES_} is enabled, requests are capped at two workers.}
-  \item{return_fits}{Logical; if \code{TRUE}, returns the list of \code{mfrm_fit} objects; if \code{FALSE}, returns a compact per-replication summary \code{data.frame}.}
+  \item{return_fits}{Keep complete fits by default. Use \code{FALSE} for a
+  compact per-replicate summary when \code{FUN} is absent.}
+  \item{FUN}{Optional R function receiving one fit or failure record at a
+  time in input order. Leave \code{return_fits = TRUE} for this mode.
+  Each return value, including \code{NULL}, occupies one list position.}
+  \item{replicate_id}{One unique nonempty ID per replicate. Otherwise
+  complete unique list or column names identify replicates, with local
+  positions used for unnamed inputs. Use stable IDs across blocks.}
+  \item{on_error}{The default stops on invalid input or a callback error.
+  Use \code{"record"} to keep individual encoding or callback failures.
+  Shared design and argument checks can still stop the call.}
   \item{weight}{Optional column name of nonnegative observation weights.}
   \item{noncenter_facet}{Facet left uncentered to set the scale origin (default \code{"Person"}).}
   \item{positive_facets}{Optional character vector of facets oriented positively (\code{Sign = +1}).}
@@ -84,6 +105,22 @@ mfrm_batch_fit(
 A list of \code{mfrm_fit} objects (when \code{return_fits = TRUE}) or a \code{data.frame} of replication convergence, iteration counts, log-likelihoods, and any per-replicate \code{Error} messages (when \code{return_fits = FALSE}), with elapsed time on the full list. Replicate-level solver or likelihood-boundary failures do not abort successful replicates; their indices and messages are recorded in \code{attr(result, "errors")}. The compact frame includes \code{RetainedRows}, \code{OmittedRows}, \code{RepeatedRows} and an attribute \code{"row_events"} containing one field-level event table per replicate.
 }
 \details{
+Rating rows must already match the template order. Row names never sort
+the data. A list of person tables must have one table per replicate. If
+named, both inputs must use the same unique IDs. Tables are aligned by
+ID with a warning on reordering. If both inputs are unnamed, matching
+is positional. The rule also applies with a score matrix.
+
+The compact result includes \code{ReplicateID}, \code{Reason},
+\code{FailedStage} and \code{CallbackError}. Custom results, explicitly
+identified lists and lists in recording mode carry this information in
+\code{attr(result, "status")}. In recording mode, an encoding failure
+produces a list with \code{error}, \code{converged} and \code{readiness}.
+Inspect \code{error} before extracting estimates. A failed callback
+returns a \code{NULL} placeholder and preserves the fit status. Use
+\code{attr(result, "row_events")[[id]]} with a character ID on the
+compact result. Export those tables separately before writing CSV.
+
 The same rubric and anchor checks apply as in \code{\link{fit_mfrm}}.
 CML requires unit observation weights on retained ratings and rejects Laplace
 facet regularization. Nonfinite conditional likelihood solutions are marked
@@ -92,6 +129,14 @@ For unpenalized GMFRM JML, the batch warns once for each distinct joint
 information or convergence issue. Set \code{return_fits = TRUE} to inspect
 each replicate with \code{summary()} and \code{tidy()}.
 Empirical Bayes shrinkage uses the final calibration after quadrature refinement.
+With \code{return_fits = FALSE}, estimation and refinement use blocks of
+up to eight replicates. The score matrix or encoded inputs remain in memory.
+Complete fits and callbacks still use the full batch. To further limit
+memory use, split the columns into blocks, retain global replicate
+IDs and use the same declared rating bounds across all blocks. See
+\code{vignette("mfrmr-workflow", package = "mfrmr")} for a paired example.
+Numerical controls are supplied directly. For two-facet \code{step_formula}
+models use \code{\link{fit_mfrm}} per replicate.
 }
 \seealso{
 \code{\link{fit_mfrm}}

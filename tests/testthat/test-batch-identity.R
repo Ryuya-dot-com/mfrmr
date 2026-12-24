@@ -1,0 +1,96 @@
+test_that("named covariates align for lists and matrices regardless of missingness", {
+  d <- load_mfrmr_data("example_core")
+  fs <- c("Rater","Criterion")
+  pd <- unique(d[c("Person","Group")])
+  people <- list(A = pd, B = transform(pd, Group = rep(c("B","A"), length.out=nrow(pd))))
+  beta <- function(x) unname(x$population$coefficients["GroupB"])
+  by_id <- vapply(people, function(p)
+    beta(fit_mfrm(d, "Person", fs, "Score", population_formula=~Group,person_data=p)), 0)
+  expect_gt(abs(diff(by_id)), .5)
+  batch <- function(p, mat=NULL, ...) mfrm_batch_fit(if (is.null(mat)) list(A=d,B=d) else d,
+    "Person",fs,"Score",score_matrix=mat,population_formula=~Group,person_data=p,
+    rating_min=1,rating_max=4,...)
+  expect_warning(fits <- batch(rev(people)), "Reordered")
+  expect_equal(vapply(fits,beta,0),by_id)
+  y <- cbind(A=d$Score,B=d$Score)
+  expect_equal(vapply(batch(people,y,threads=2L),beta,0),by_id)
+  y[3,1] <- NA
+  expect_warning(small <- batch(people,y,FUN=beta), "Omitted")
+  expect_equal(small$B,unname(by_id[2]))
+  expect_identical(attr(small,"status")$OmittedRows,c(1L,0L))
+  for (wrong in list(unname(people), people[1], setNames(people,c("A","C")),
+                     setNames(people,c("A","A")),setNames(people,c("A",""))))
+    expect_error(batch(wrong), "person_data")
+  rownames(y) <- rev(rownames(d))
+  expect_error(batch(people,y), "row names")
+  expect_error(batch(people,replicate_id=c("a","a")), "replicate_id")
+  expect_error(batch(people,FUN=beta,return_fits=FALSE), "FUN")
+})
+
+test_that("input and callback failures retain trial identity and row events", {
+  d <- load_mfrmr_data("example_core")
+  fs <- c("Rater","Criterion")
+  y <- cbind(first=d$Score,second=d$Score,third=d$Score)
+  y[1,1] <- 2.8
+  y[2,3] <- NA
+  batch <- function(mat=y, ...) suppressWarnings(mfrm_batch_fit(d,"Person",fs,"Score",
+    score_matrix=mat, rating_min=1, rating_max=4,on_error="record",...))
+  agg <- batch(return_fits=FALSE)
+  expect_identical(agg$FailedStage,c("input",NA,NA))
+  expect_identical(agg$ReplicateID, colnames(y))
+  expect_identical(agg$RetainedRows,c(NA_integer_,768L,767L))
+  expect_equal(attr(agg,"row_events")[[agg$ReplicateID[3]]]$InputRow,2L)
+  expect_identical(attr(agg,"errors")$ReplicateID,"first")
+  reduced <- batch(FUN=function(f) {
+    if (!is.null(f$error)) return(NULL)
+    if (nobs(f)==768) stop("No result")
+    data.frame(cell=1:2)
+  })
+  expect_length(reduced,3L)
+  expect_null(reduced$first)
+  expect_null(reduced$second)
+  expect_equal(nrow(reduced$third),2L)
+  state <- attr(reduced,"status")
+  expect_identical(state$FailedStage,c("input","callback",NA))
+  expect_identical(state$CallbackError,c(NA,"No result",NA))
+  expect_equal(state$LogLik,agg$LogLik)
+  bad <- batch(y[,1,drop=FALSE],return_fits=FALSE)
+  expect_identical(bad$FailedStage,"input")
+  expect_false(bad$InferenceReady)
+})
+
+test_that("testlet failures do not vanish from summaries or information criteria", {
+  d <- load_mfrmr_data("example_core")
+  fs <- c("Rater","Criterion")
+  y <- cbind(bad=d$Score,ok=d$Score,last=d$Score)
+  y[1,c(1,3)] <- NA
+  batch <- function(mat=y,...) mfrm_testlet_batch_fit(d,mat,testlet="Rater",
+    facets=fs,fixed_testlet_variance=0,include_fair=FALSE,rating_min=1,rating_max=4,...)
+  failed <- batch(y[,c(1,3)],on_error="record",return_fits=FALSE)
+  expect_equal(failed$Reason,rep("invalid_replicate_score",2L))
+  full <- batch()
+  expect_identical(names(full),colnames(y))
+  expect_identical(attr(full,"status")$InferenceReady,c(FALSE,TRUE,FALSE))
+  for (fun in list(AIC,BIC,logLik,nobs,coef,as.data.frame))
+    expect_error(fun(full$bad),"No testlet estimates",class="mfrm_failed_replicate")
+  reduced <- batch(FUN=coef,on_error="record")
+  expect_identical(attr(reduced,"status")$FailedStage,c("input",NA,"input"))
+  expect_equal(reduced$ok,coef(full$ok))
+  expect_null(reduced$last)
+  compact <- batch(y[,c(2,3)],return_fits=FALSE)
+  expect_equal(compact$LogLik,attr(full,"status")$LogLik[2:3])
+  a <- fit_mfrm(d,"Person",fs,"Score")
+  b <- full$ok
+  unchecked <- batch(y[,2,drop=FALSE],verify_quadrature=FALSE)[[1]]
+  expect_error(AIC(a,unchecked),"review")
+  expect_error(BIC(unchecked,a),"review")
+  expect_equal(anova(unchecked,a,nested=FALSE)$InferenceReady,c(FALSE,TRUE))
+  expect_error(AIC(b,k=NA_real_),"penalty")
+  expect_error(predict(b,typo=TRUE),"typo")
+  expect_error(as.data.frame(b,typo=TRUE),"typo")
+  expect_equal(AIC(b,a,k=5)$AIC,c(AIC(b,k=5),AIC(a,k=5)))
+  expect_equal(BIC(a,b)$BIC,c(BIC(a),BIC(b)))
+  expect_equal(AIC(b,b)$AIC,rep(AIC(b),2L))
+  d$Score[1] <- 5-d$Score[1]
+  expect_error(BIC(b,fit_mfrm(d,"Person",fs,"Score")),"same retained")
+})

@@ -1,34 +1,22 @@
 # mfrmr <img src="man/figures/logo.png" align="right" height="104" alt="mfrmr package hex logo" />
 
-[GitHub](https://github.com/Ryuya-dot-com/mfrmr) · [Documentation](https://ryuya-dot-com.github.io/mfrmr/) · [Guide index](https://ryuya-dot-com.github.io/mfrmr/articles/index.html)
+How much do raters differ in severity when they assess comparable
+performances? `mfrmr` fits many-facet Rasch models in R to estimate
+examinee ability, rater severity and criterion difficulty on a common
+logit scale.
 
-How much of a score difference reflects the performance, and how much
-reflects the raters or the rubric? `mfrmr` fits many-facet measurement
-models in R. It places examinees, raters, criteria, and category steps on
-a common logit scale and helps you plan how many ratings to collect.
+[Getting started](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.html) · [Visual gallery](https://ryuya-dot-com.github.io/mfrmr/articles/visual-gallery.html) · [All guides](https://ryuya-dot-com.github.io/mfrmr/articles/index.html)
 
 ## Installation
 
-For the stable version on CRAN, run `install.packages("mfrmr")`.
-For the latest source release on R-universe, run the following in R.
-
-```r
-install.packages("remotes")
-src <- download.packages("mfrmr", destdir = tempdir(), type = "source",
-                         repos = "https://ryuya-dot-com.r-universe.dev")
-remotes::install_local(src[1, 2], upgrade = "never")
-```
-
-Building from source requires Rtools on Windows, Xcode Command Line Tools
-on macOS, or a development toolchain such as `r-base-dev` on Debian or
-Ubuntu. For a specific version, download its source archive from GitHub
-Releases and pass the file path to `remotes::install_local()`. Check
-`packageVersion("mfrmr")` before using features from a newer release.
+Run `install.packages("mfrmr")` for the CRAN release. Check
+`packageVersion("mfrmr")` when following a guide for another version.
 
 ## Quick start
 
-The example contains ratings of 48 examinees by six raters on three
-criteria. Fit a rating scale model (RSM) by joint maximum likelihood (JML).
+Fit a rating scale model to 282 ratings of 48 examinees on three criteria.
+This example uses joint maximum likelihood (JML). The default estimator
+is marginal maximum likelihood (MML).
 
 ```r
 library(mfrmr)
@@ -43,55 +31,53 @@ wf <- mfrm_analysis(
   method = "JML"
 )
 
-glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status")]
-tidy(wf, "raters")[c("term", "estimate", "std.error", "fair_m", "infit_mnsq")]
+glance(wf)[c("connected", "converged", "inference_status")]
+tidy(wf, "raters")[c("term", "estimate", "std.error", "infit_mnsq")]
 plot(wf, type = "wright")
 ```
 
-First check that the rating design is connected and the fit converged.
-The rater table shows severity estimates, standard errors, Fair Average
-scores, and Infit. The Wright map shows where raters and criteria fall
-relative to the examinees.
+**Read the status first.** Here the design is connected, the model
+converged and the inference status is `"ready"`. If any check fails,
+inspect `summary(wf)` and the rating assignments before comparing raters.
 
-<img src="man/figures/readme-wright.png" alt="Wright map placing 48 examinees, six raters, three rubric criteria, shared step offsets, and the Fair Average expected score scale on a common logit axis." width="100%" />
+**Read the rater table.** In this example, a higher estimate means
+stricter scoring. Infit describes how closely ratings follow model
+expectations. A strict rater can still be consistent.
 
-For comparisons with FACETS, use JML and match the rating rows, category
-bounds, anchors, scale direction, and treatment of extreme scores. The
-default `method = "MML"` supports population estimation and latent
-regression. Use `method = "CML"` for rating scale or partial credit
-calibration conditional on person totals.
+<img src="man/figures/readme-wright.png" alt="Wright map comparing the locations of 48 examinees, six raters, three criteria and category steps. Higher rater locations indicate stricter scoring." width="100%" />
 
-## What you can do
+## Choose your next step
 
-- **Fit a measurement model.** Use `fit_mfrm()` for rating scale, partial
-  credit, or generalized many-facet Rasch models. Use `fit_mfrm_drift()`
-  for rater drift and `fit_mfrm_testlet()` for dependence within performances.
-- **Compare raters.** Check connectivity and rank with
-  `check_mfrm_connectivity()`, estimate contrasts with `mfrm_contrasts()`,
-  and examine differential facet functioning with `analyze_dff()`.
-- **Plan an assessment.** Use generalizability and decision studies to
-  compare designs with different numbers of raters or tasks. Examine
-  precision along the ability scale with `compute_information()`.
-- **Report results.** Extract tables with `tidy()`, `glance()`, and
-  `augment()`. Use `render_mfrm_report()` for Markdown, HTML, or Word
-  reports and `export_facets_tables()` for FACETS-style Excel tables.
+- **Select a model.** [Compare estimators](https://ryuya-dot-com.github.io/mfrmr/articles/choosing-an-estimator.html) for calibration, population estimates or comparisons with FACETS.
+- **Compare raters.** Examine the assignments with `check_mfrm_connectivity()`. For planned comparisons, `mfrm_contrasts()` is available in the [0.4.5 release](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.5) and later.
+- **Plan or report an assessment.** [Browse the guides](https://ryuya-dot-com.github.io/mfrmr/articles/index.html) for generalizability studies, decision studies and reports.
 
-## Highlights in 0.4.5
+## In development for 0.4.7
 
-- **Compare category use across raters and criteria.** With MML for PCM
-  or GMFRM, use `step_formula = ~ Rater + Criterion` for additive steps
-  or `step_formula = ~ Rater:Criterion` for separate steps in each
-  observed pair. Specify locations independently.
-- **Check the precision of each threshold.** `mfrm_step_thresholds()`
-  shows where adjacent categories are equally probable. Inspect the
-  interval width, discrimination and category counts, especially when
-  few people contribute to a rating.
-- **Review limits on inference.** Check whether the model converged,
-  whether the numerical checks passed and why an estimate or interval
-  was withheld before comparing raters.
+The following changes are unreleased.
 
-[Compare the two step models using writing ratings](https://ryuya-dot-com.github.io/mfrmr/articles/two-facet-steps.html).
+- **Returning to a study?** JML now defaults to `xtreme = 0`. Check which examinees contribute to pass rates. See `?mfrmr_migration` before refitting and `?mfrmr_messages` for withheld results.
+- **Planning a paired task?** Use `check_mfrm_connectivity(pair_plan = plan)` to check a schedule with one individual task and one shared activity. It checks assignments without estimating group effects.
 
-## Citation
+## Other versions and citation
 
-Run `citation("mfrmr")` in R for citation details. Methodological development benefited from input by Atsushi Mizumoto and Taichi Yamashita.
+For a specific version, download its source from [GitHub Releases](https://github.com/Ryuya-dot-com/mfrmr/releases)
+and use `remotes::install_local()` with the archive path.
+
+<details>
+<summary>Install the latest source release from R-universe</summary>
+
+Building from source requires Rtools on Windows, Xcode Command Line Tools
+on macOS, or a development toolchain such as `r-base-dev` on Debian or Ubuntu.
+
+```r
+install.packages("remotes")
+src <- download.packages("mfrmr", destdir = tempdir(), type = "source",
+                         repos = "https://ryuya-dot-com.r-universe.dev")
+remotes::install_local(src[1, 2], upgrade = "never")
+```
+
+</details>
+
+Run `citation("mfrmr")` in R for citation details. Methodological
+development benefited from input by Atsushi Mizumoto and Taichi Yamashita.

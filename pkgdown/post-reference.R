@@ -83,6 +83,9 @@ local({
           "groups A and B together for two criteria on the shared viridis scale."))
     ),
     check_mfrm_connectivity = c(
+      paste("All planned comparisons are identifiable. With two individual ratings missing,",
+        "2 of 6 individual ability comparisons and 0 of 1 shared pair comparisons remain identifiable.",
+        "All 6 conversation comparisons and the rater severity comparison remain identifiable."),
       paste("Criterion-by-rater assignment links for four criteria and two raters",
         "who score all eight anchored persons on disjoint criterion pairs.",
         "Each rater connects only to their own two criteria, leaving a location rank deficit of one."),
@@ -174,8 +177,16 @@ local({
     plot.mfrm_fit = c(
       curves,
       paste("First writing assessment session, all raters.", wright),
-      paste(wright, "The notes explain the step offsets and Fair average",
-        "and identify all 48 finite person estimates."),
+      paste(wright, "The notes explain step offsets and Fair average.",
+        "All 48 person estimates are finite."),
+      paste("Wright map with 48 person estimates grouped in half-logit bins.",
+        "Color shows each person's Fair average on a continuous scale from 1 to 4."),
+      paste("Wright map with one dot per person. Background bands in the person column",
+        "show Fair averages rounded to the nearest score from 1 to 4."),
+      paste("Compact Wright map with dots for 48 persons, 4 raters, 4 criteria and",
+        "3 step offsets. The right axis shows Fair average on the same logit scale."),
+      paste("Fair average rises with person ability. Horizontal lines show 89% intervals",
+        "based on real standard errors. Triangles mark Infit mean squares above 1.30."),
       paste("Wright map with a leftward histogram of 48 person abilities alongside rater and criterion locations.",
         "Category crossings mark equal probabilities for adjacent ratings by R04 on Content.",
         "The Fair average scale on the right shows expected ratings with facets at their calibration means.")),

@@ -193,6 +193,8 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
     for (nm in setdiff(formal_supplied, "data")) {
         resolved[nm] <- list(get(nm, envir = environment(), inherits = FALSE))
     }
+    # Resolve accepted abbreviations before choosing method-specific defaults.
+    resolved$method <- match.arg(resolved$method[1L], c("MML", "JML", "JMLE", "JML_jeffreys", "CML"))
     if (!"mml_integration" %in% c(names(ctrl_list), names(dots)) &&
         !identical(resolved$method, "MML")) resolved$mml_integration <- "fixed"
     resolved$data <- data
@@ -219,6 +221,7 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
         fit$formula <- stats::as.formula(call("~", formula[[2L]]), env = baseenv())
     }
     fit$provenance <- .mfrm_calibration_provenance(fit, resolved)
+    fit$refit_signature <- .mfrm_refit_signature(fit)
     fit
 }
 
@@ -269,9 +272,10 @@ prepare_mfrm_population_scaffold <- function(data, person, population_formula = 
     if (!person_id %in% names(person_data)) {
         stop("`person_id = '", person_id, "'` is not a column in `person_data`.", call. = FALSE)
     }
-    observed_persons <- unique(as.character(data[[person]]))
+    .mfrm_check_columns(person_data, person_id, "`person_data`")
+    observed_persons <- unique(.mfrm_id_labels(data[[person]], person))
     person_tbl <- as.data.frame(person_data, stringsAsFactors = FALSE)
-    person_tbl[[person_id]] <- as.character(person_tbl[[person_id]])
+    person_tbl[[person_id]] <- .mfrm_id_labels(person_tbl[[person_id]], paste0("person_data$", person_id))
     if (anyNA(person_tbl[[person_id]]) || any(!nzchar(person_tbl[[person_id]]))) {
         stop("`person_data` contains missing or empty person IDs in column `", person_id, "`.", call. = FALSE)
     }
@@ -295,6 +299,7 @@ prepare_mfrm_population_scaffold <- function(data, person, population_formula = 
     person_tbl <- person_tbl[keep_idx, , drop = FALSE]
     rownames(person_tbl) <- NULL
     person_tbl_replay <- person_tbl
+    .mfrm_require_covariates(population_terms %||% population_formula, person_tbl, "`person_data`")
     model_frame_args <- list(formula = population_terms %||% population_formula, data = person_tbl, na.action = stats::na.pass)
     if (!is.null(population_xlevels)) {
         model_frame_args$xlev <- population_xlevels
@@ -380,6 +385,7 @@ normalize_expected_mfrm_design <- function(expected_design, person, facets) {
         stop("`expected_design` must be a data.frame.", call. = FALSE)
     }
     required <- c(person, facets)
+    .mfrm_check_columns(expected_design, required, "`expected_design`")
     missing_cols <- setdiff(required, names(expected_design))
     if (length(missing_cols) > 0L) {
         stop("`expected_design` is missing required column(s): ", paste(missing_cols, collapse = ", "),
@@ -389,8 +395,9 @@ normalize_expected_mfrm_design <- function(expected_design, person, facets) {
         stop("`expected_design` must contain at least one planned rating cell.", call. = FALSE)
     }
     out <- as.data.frame(expected_design[, required, drop = FALSE], stringsAsFactors = FALSE)
+    for (id in required)
+        out[[id]] <- trimws(.mfrm_id_labels(out[[id]], paste0("expected_design$", id)))
     names(out)[1L] <- "Person"
-    out[] <- lapply(out, function(x) trimws(as.character(x)))
     invalid <- vapply(out, function(x) any(is.na(x) | !nzchar(x)), logical(1))
     if (any(invalid)) {
         stop("`expected_design` contains missing or blank IDs in: ", paste(names(out)[invalid], collapse = ", "),
@@ -710,7 +717,7 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
     if (isTRUE(include_agreement) && length(prep$facet_names) > 0) {
         known_facets <- c("Person", prep$facet_names)
         if (is.null(rater_facet) || !nzchar(as.character(rater_facet[1]))) {
-            rater_facet <- infer_default_rater_facet(prep$facet_names, fallback_first = FALSE)
+            rater_facet <- infer_default_rater_facet(prep$facet_names)
         }
         else {
             rater_facet <- as.character(rater_facet[1])
@@ -780,7 +787,7 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
     missing_by_level <- .mfrm_missing_by_level(df, prep$omitted_data, report_facets,
         expected_design_normalized, structural_missingness)
     missing_by_other_score <- .mfrm_missing_by_other_score(df, prep$omitted_data, prep$facet_names,
-        rater_facet %||% infer_default_rater_facet(prep$facet_names, fallback_first = FALSE),
+        rater_facet %||% infer_default_rater_facet(prep$facet_names),
         expected_design_normalized)
     out <- list(overview = overview, comparison_review = mfrmr_build_comparison_review(prep, comparisons),
         missing_by_level = missing_by_level, missing_by_other_score = missing_by_other_score,
@@ -1180,9 +1187,13 @@ compare_mfrm <- function(..., labels = NULL, warn_constraints = TRUE, nested = F
     }
     fits <- list(...)
     contrast_options <- !missing(contrast_facet) || !missing(tolerance) || !missing(se_type) || !missing(conf.level)
-    if (any(vapply(fits, inherits, logical(1), what = "mfrm_testlet"))) {
+    local <- vapply(fits, inherits, logical(1), what = "mfrm_testlet")
+    if (any(local)) {
         if (is.null(facet_contrasts) && contrast_options)
             stop("Supply `facet_contrasts` when setting contrast options.", call. = FALSE)
+        if (missing(contrast_facet))
+            .mfrm_contrast_target(fits[[which(local)[1L]]],
+                                  facet_contrasts, "contrast_facet")
         return(.mfrm_compare_testlet_pair(unname(fits), labels, warn_constraints, nested,
             mfrm_validate_cut_scores(cut_scores), facet_contrasts, contrast_facet,
             tolerance, match.arg(se_type), conf.level))

@@ -12,14 +12,22 @@
   J <- matrix(0, n, n)
   J[cbind(seq_len(n - 1L), seq_len(n - 1L) + 1L)] <- off
   J[cbind(seq_len(n - 1L) + 1L, seq_len(n - 1L))] <- off
-  eg <- eigen(J, symmetric = TRUE)
-  ord <- order(eg$values)
-  w <- eg$vectors[1L, ord]^2
-  list(nodes = as.double(eg$values[ord]), weights = as.double(w / sum(w)))
+  roots <- eigen(J, symmetric = TRUE, only.values = TRUE)$values
+  x <- (rev(roots) - roots) / 2
+  # Tiny first eigenvector components can round to zero. At each root of
+  # the orthonormal Hermite polynomial h_n the weight is 1/(n h_{n-1}^2).
+  previous <- 1
+  current <- x
+  for (k in seq_len(n - 2L)) {
+    next_h <- (x * current - off[k] * previous) / off[k + 1L]
+    previous <- current
+    current <- next_h
+  }
+  w <- 1 / (n * current^2)
+  list(nodes = x, weights = w / sum(w))
 }
 
 # Share rules within a fit or batch, never data or parameter evaluations.
-# The order controls refinement even when eigen() yields exact zero weights.
 .testlet_rules <- function() {
   cache <- new.env(parent = emptyenv())
   function(n) {
@@ -28,8 +36,6 @@
     q <- cache[[key]]
     if (is.null(q)) {
       q <- .testlet_gauss_hermite(n)
-      keep <- q$weights > 0
-      if (!all(keep)) q$support <- list(nodes = q$nodes[keep], weights = q$weights[keep])
       cache[[key]] <- q
     }
     q
@@ -106,18 +112,18 @@
   df <- full_df[, req_cols, drop = FALSE]
   bad_id <- rep(FALSE, nrow(df))
   for (ic in id_cols) {
-    v <- trimws(as.character(df[[ic]]))
+    v <- trimws(.mfrm_id_labels(df[[ic]], ic))
     v[is.na(df[[ic]])] <- NA_character_
     bad_id <- bad_id | is.na(v) | !nzchar(v)
     df[[ic]] <- v
     full_df[[ic]] <- v
   }
   if (!is.null(dim(df[[score]]))) stop("`score` must be a vector.", call. = FALSE)
-  raw_y <- suppressWarnings(as.numeric(df[[score]]))
-  if (is.factor(df[[score]]) || any(!is.na(df[[score]]) & is.na(raw_y))) {
+  raw_y <- .mfrm_score_values(df[[score]])
+  if (any(!is.na(df[[score]]) & is.na(raw_y))) {
     stop("`score` must contain numeric integer category values.", call. = FALSE)
   }
-  if (!is.null(weight) && (!is.numeric(df[[weight]]) || !is.null(dim(df[[weight]]))))
+  if (!is.null(weight) && (!is.numeric(df[[weight]]) || is.object(df[[weight]]) || !is.null(dim(df[[weight]]))))
     stop("`weight` must name a numeric vector.", call. = FALSE)
   w_vec <- if (is.null(weight)) rep(1.0, nrow(df)) else as.double(df[[weight]])
   if (any(!is.na(w_vec) & (!is.finite(w_vec) | w_vec < 0))) {
@@ -171,6 +177,8 @@
   r_min <- if (is.null(rating_min)) min(y_int) else as.integer(.mfrm_validate_rating_bound(rating_min, "rating_min"))
   r_max <- if (is.null(rating_max)) max(y_int) else as.integer(.mfrm_validate_rating_bound(rating_max, "rating_max"))
   if (r_max <= r_min) stop("`rating_max` must exceed `rating_min` (at least 2 categories).", call. = FALSE)
+  if (as.double(r_max) - r_min >= .Machine$integer.max)
+    stop("The declared category range exceeds R's integer indexing capacity.", call. = FALSE)
   if (any(y_int < r_min | y_int > r_max)) {
     stop("Observed `score` values fall outside `[rating_min, rating_max]`.", call. = FALSE)
   }
@@ -208,9 +216,10 @@
       stop("`anchors` must be a data.frame with columns 'Facet', 'Level', and 'Anchor'.", call. = FALSE)
     }
     if (nrow(anchors) > 0L) {
+      .mfrm_check_columns(anchors, c("Facet", "Level", "Anchor"), "anchors")
       af_col <- trimws(as.character(anchors$Facet))
-      al_col <- trimws(as.character(anchors$Level))
-      av_col <- suppressWarnings(as.double(anchors$Anchor))
+      al_col <- trimws(.mfrm_id_labels(anchors$Level, "anchors$Level"))
+      av_col <- .mfrm_anchor_values(anchors$Anchor, "anchors")
       if (anyNA(af_col) || any(!nzchar(af_col)) || anyNA(al_col) || any(!nzchar(al_col)) || any(!is.finite(av_col))) {
         stop("`anchors` must have non-empty 'Facet' and 'Level' strings and finite numeric 'Anchor' values.", call. = FALSE)
       }
@@ -394,19 +403,7 @@
     }
   }
 
-  population_linked <- FALSE
-  if (ncol(X_full) > 0L) {
-    num_p <- rowsum(w_vec * X_full, p_idx, reorder = FALSE)
-    den_p <- as.double(rowsum(w_vec, p_idx, reorder = FALSE))
-    coef_p <- num_p / den_p
-    proj_X <- rbind(
-      X_full - coef_p[match(p_idx, as.integer(rownames(coef_p))), , drop = FALSE],
-      colMeans(coef_p) * sqrt(nrow(X_full))
-    )
-    sv_d <- svd(proj_X, nu = 0L, nv = 0L)$d
-    cond_rank <- sum(sv_d > 1e-10 * max(1.0, sqrt(sum(X_full^2))))
-    population_linked <- cond_rank < ncol(X_full)
-  }
+  population_linked <- .testlet_population_linked(X_full, p_idx, w_vec)
 
   unobs_by_group <- lapply(seq_len(n_sg), function(g) {
     obs_g <- unique(y0[row_sg0 == (g - 1L)])
@@ -429,6 +426,7 @@
       facet_subsets = facet_subsets
     ),
     population_linked = population_linked,
+    within_person_rank_checked = TRUE,
     unobserved_step_category = unobserved_step_category,
     unobserved_categories_by_group = unobs_by_group,
     row_sg0 = row_sg0,
@@ -468,6 +466,17 @@
   )
 }
 
+# The intercept is already independent of X. Adding a mean constraint here
+# can spuriously link separate panels of unequal sizes or with a partial anchor.
+.testlet_population_linked <- function(X, person, w) {
+  if (!ncol(X)) return(FALSE)
+  means <- rowsum(w * X, person, reorder = FALSE) /
+    as.double(rowsum(w, person, reorder = FALSE))
+  projected <- X - means[match(person, unique(person)), , drop = FALSE]
+  d <- svd(projected, nu = 0L, nv = 0L)$d
+  sum(d > 1e-10 * max(1, sqrt(sum(X^2)))) < ncol(X)
+}
+
 .testlet_param_layout <- function(prep) {
   nb <- ncol(prep$design_X)
   ns_free_per_g <- ncol(prep$step_basis)
@@ -505,9 +514,9 @@
   v2 <- if (prep$has_t2) max(0.0, par[lay$idx_v2]) else 0.0
   vth <- max(0.0, par[lay$idx_vth])
 
-  q0 <- rules$q0$support %||% rules$q0
-  q1 <- rules$q1$support %||% rules$q1
-  q2 <- rules$q2$support %||% rules$q2
+  q0 <- rules$q0
+  q1 <- rules$q1
+  q2 <- rules$q2
   raw <- mfrm_cpp_hier_testlet_eval(
     prep$design_X, prep$design_offset, prep$design_step_group, step_mat,
     beta, mu, vth, v1, v2, prep$has_t2,
@@ -1264,7 +1273,8 @@
                     "person_col", "testlet_cols", "facets", "score_col", "weight_col",
                     "model", "step_facet", "step_owners", "score_levels", "rating_min",
                     "rating_max", "K", "step_basis", "persons", "facet_levels",
-                    "anchor_map", "basis", "has_t2", "unobserved_categories_by_group")],
+                    "anchor_map", "basis", "has_t2", "within_person_rank_checked",
+                    "unobserved_categories_by_group")],
       step_mat = ev$step_mat,
       elapsed_sec = elapsed_sec
     ),
@@ -1338,7 +1348,7 @@
     ref_shifts <- numeric(nrow(reference_plan))
     for (f in req_f) {
       sub_f <- object$facets[object$facets$Facet == f, , drop = FALSE]
-      m_f <- match(trimws(as.character(reference_plan[[f]])), sub_f$Level)
+      m_f <- match(trimws(.mfrm_id_labels(reference_plan[[f]], f)), sub_f$Level)
       if (anyNA(m_f)) stop("Unknown level in `reference_plan` for facet '", f, "'.", call. = FALSE)
       ref_shifts <- ref_shifts + sub_f$Estimate[m_f]
     }
@@ -1523,9 +1533,13 @@ fit_mfrm_testlet <- function(data,
 #' @inheritParams fit_mfrm_testlet
 #' @param score_matrix Integer matrix with `nrow(data)` rows and one column per
 #'   replicate dataset.
-#' @param FUN Optional function applied to each fit, including failures. Only
-#'   its return value is retained. Errors in the function stop the batch.
-#' @return A list of fits or function results, one per column of `score_matrix`.
+#' @param FUN Optional function applied to each fit, including failures.
+#' @param return_fits Keep fits by default. Choose `FALSE` without `FUN`
+#'   for a compact summary by replicate.
+#' @param replicate_id Unique replicate IDs in column order.
+#' @param on_error Choose `"record"` to retain all-invalid batches or callback
+#'   errors with one status entry per replicate.
+#' @return A list of fits or function results, or a compact data frame.
 #' @export
 mfrm_testlet_batch_fit <- function(data,
                                    score_matrix,
@@ -1550,21 +1564,38 @@ mfrm_testlet_batch_fit <- function(data,
                                    on_unmatched_anchor = c("error", "warn"),
                                    repeated_ratings = c("review", "independent"),
                                    include_fair = TRUE,
-                                   FUN = NULL) {
+                                   FUN = NULL, return_fits = TRUE,
+                                   replicate_id = NULL, on_error = c("stop", "record")) {
   .testlet_validate_controls(testlet, fixed_population_mean, fixed_person_variance,
                              fixed_testlet_variance, quad_points, inner_quad_points,
                              leaf_quad_points, verify_quadrature, maxit, reltol, include_fair)
-  if (!is.null(FUN) && !is.function(FUN)) stop("`FUN` must be a function or NULL.", call. = FALSE)
+  record <- match.arg(on_error) == "record"
   on_unmatched_anchor <- match.arg(on_unmatched_anchor)
   repeated_ratings <- match.arg(repeated_ratings)
-  if (!is.matrix(score_matrix) || !is.numeric(score_matrix) ||
+  if (!is.matrix(score_matrix) || is.object(score_matrix) || !is.numeric(score_matrix) ||
       nrow(score_matrix) != nrow(data) || ncol(score_matrix) < 1L) {
     stop("`score_matrix` must be an integer/numeric matrix with `nrow(data)` rows and >= 1 column.",
          call. = FALSE)
   }
+  n_rep <- ncol(score_matrix)
+  .mfrm_batch_design(data, score_matrix, rating_min, rating_max)
+  if (length(setdiff(c(person, facets, testlet), names(data))))
+    stop("Missing testlet design column(s): ", paste(setdiff(c(person, facets, testlet), names(data)), collapse = ", "), call. = FALSE)
+  keys <- .mfrm_batch_keys(n_rep, colnames(score_matrix), replicate_id, FUN, return_fits)
+  valid <- vapply(seq_len(n_rep), function(i) {
+    y <- score_matrix[, i]
+    .testlet_valid_scores(y) && (is.null(rating_min) || all(round(y) >= rating_min)) &&
+      (is.null(rating_max) || all(round(y) <= rating_max))
+  }, logical(1))
+  if (!any(valid) && !record)
+    stop("No replicate has complete integer-valued scores inside the rubric. Use `on_error = 'record'` to retain failures.", call. = FALSE)
   d0 <- as.data.frame(data, stringsAsFactors = FALSE)
-  d0[[score]] <- score_matrix[, 1L]
-  prep_base <- .testlet_prepare_data(
+  if (any(valid)) {
+    d0[[score]] <- score_matrix[, which(valid)[1L]]
+    if (is.null(rating_min)) rating_min <- min(round(score_matrix[, valid, drop = FALSE]))
+    if (is.null(rating_max)) rating_max <- max(round(score_matrix[, valid, drop = FALSE]))
+  }
+  prep_base <- if (any(valid)) .testlet_prepare_data(
     data = d0, person = person, testlet = testlet, facets = facets,
     score = score, model = model, step_facet = step_facet,
     rating_min = rating_min, rating_max = rating_max,
@@ -1573,26 +1604,23 @@ mfrm_testlet_batch_fit <- function(data,
     repeated_ratings = repeated_ratings
   )
 
-  n_rep <- ncol(score_matrix)
   fits <- vector("list", n_rep)
   warm_par <- NULL
   rule <- .testlet_rules()
-  if (is.null(FUN)) FUN <- identity
+  reduce <- function(f, i) .mfrm_batch_reduce(f, i, keys$id[i], FUN, return_fits, record)
 
   for (b in seq_len(n_rep)) {
     t0 <- proc.time()[[3L]]
-    yb <- score_matrix[prep_base$kept_rows, b]
-    if (!.testlet_valid_scores(yb) ||
-        any(round(yb) < prep_base$rating_min | round(yb) > prep_base$rating_max)) {
+    if (!valid[b]) {
       fit <- structure(
         list(converged = FALSE, error = "Invalid or out-of-range replicate score.",
              readiness = list(ready = FALSE, status = "review_required", reason_codes = "invalid_replicate_score")),
         class = "mfrm_testlet"
       )
-      fits[b] <- list(FUN(fit))
+      fits[[b]] <- reduce(fit, b)
       next
     }
-    yb <- as.integer(round(yb))
+    yb <- as.integer(round(score_matrix[prep_base$kept_rows, b]))
     prep_b <- prep_base
     prep_b$y0 <- yb - prep_base$rating_min
     prep_b$retained_data[[score]] <- yb
@@ -1632,9 +1660,9 @@ mfrm_testlet_batch_fit <- function(data,
       fit <- .testlet_format_output(prep_b, sol_b, elapsed_sec = proc.time()[[3L]] - t0,
                                     include_fair = include_fair)
     }
-    fits[b] <- list(FUN(fit))
+    fits[[b]] <- reduce(fit, b)
   }
-  fits
+  .mfrm_batch_collect(fits, keys$id, return_fits)
 }
 
 .mfrm_testlet_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_character_,
@@ -1825,17 +1853,37 @@ mfrm_testlet_batch_fit <- function(data,
   # before it had a version field. Older verified interior rules are usable.
   audited <- identical(check$QuadratureAuditVersion, 1L) ||
     (is.null(check$QuadratureAuditVersion) && !is.null(check$QuadratureAtLimit))
-  if (verified && audited) return(x)
   orders <- x$eval_quadrature %||% x$quadrature
   active <- c(x$person_variance, x$testlet_variance) > 0
-  if (verified && is.null(check$QuadratureAuditVersion) && length(active) &&
-      length(orders) >= length(active) && isTRUE(all(orders[seq_along(active)][active] < 243)))
-    return(x)
+  interior <- is.null(check$QuadratureAuditVersion) && length(active) &&
+    length(orders) >= length(active) && isTRUE(all(orders[seq_along(active)][active] < 243))
+  if (verified && (audited || interior)) {
+    pr <- x$prep
+    if (isTRUE(pr$within_person_rank_checked)) return(x)
+    # Recheck the original retained assignments in pre-fix objects.
+    reason <- "saved_design_requires_refit"
+    d <- pr$retained_data
+    if (length(pr$person_col) && all(c(pr$person_col, pr$facets) %in% names(d)) &&
+        length(pr$w_vec) == nrow(d) && nrow(d) == x$n_obs &&
+        all(pr$facets %in% names(pr$basis))) {
+      if (!length(pr$facets)) return(x)
+      X <- do.call(cbind, lapply(pr$facets, function(f) {
+        B <- pr$basis[[f]]
+        B[match(d[[f]], rownames(B)), , drop = FALSE]
+      }))
+      if (!anyNA(X)) {
+        if (!.testlet_population_linked(X, d[[pr$person_col]], pr$w_vec)) return(x)
+        reason <- "population_assumption_linked"
+      }
+    }
+  } else {
+    reason <- "saved_quadrature_requires_refit"
+    x$checks$NumericalReady <- FALSE
+    x$checks$QuadratureStable <- NA
+    x$checks$QuadratureVerified <- isTRUE(check$QuadratureVerified)
+  }
   x$readiness <- list(ready = FALSE, status = "review_required",
-                      reason_codes = "saved_quadrature_requires_refit")
-  x$checks$NumericalReady <- FALSE
-  x$checks$QuadratureStable <- NA
-  x$checks$QuadratureVerified <- isTRUE(check$QuadratureVerified)
+                      reason_codes = reason)
   x$eap_reliability <- NA_real_
   for (key in c("facets", "steps", "variance_components")) {
     for (nm in intersect(names(x[[key]]), c("ModelSE", "SandwichSE")))
@@ -1859,9 +1907,20 @@ mfrm_testlet_batch_fit <- function(data,
   print(.testlet_round_df(ci[cols], digits), row.names = FALSE)
 }
 
+.testlet_design_advice <- function(readiness) {
+  if ("population_assumption_linked" %in% readiness$reason_codes)
+    return(paste("Some facet differences rely on population assumptions.",
+                 "Check shared persons and whether anchors link all relevant panels."))
+  if ("saved_design_requires_refit" %in% readiness$reason_codes)
+    return("The saved fit lacks the assignments needed to verify facet differences. Refit with the original ratings.")
+  NULL
+}
+
 .testlet_print_review <- function(readiness) {
   if (length(readiness$reason_codes))
     cat("Review:", paste(readiness$reason_codes, collapse = ", "), "\n")
+  advice <- .testlet_design_advice(readiness)
+  if (length(advice)) cat(strwrap(advice), sep = "\n")
 }
 
 .testlet_round_df <- function(df, digits = 3L) {
@@ -1902,6 +1961,7 @@ summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "san
                                  response_id = NULL, conf.level = level, tolerance = NULL) {
   object <- .testlet_review_saved(object)
   rlang::check_dots_empty()
+  if (missing(contrast_facet)) .mfrm_contrast_target(object, facet_contrasts, "contrast_facet")
   .mfrm_validate_interval_level(conf.level)
   if (!missing(level) && !missing(conf.level) && !isTRUE(level == conf.level))
     stop("Choose the same value for level and conf.level.", call. = FALSE)
@@ -1974,10 +2034,17 @@ print.summary.mfrm_testlet <- function(x, digits = 3L, ...) {
   invisible(x)
 }
 
+.testlet_require_fit <- function(x) {
+  if (!is.null(x$error))
+    stop(errorCondition(paste0("No testlet estimates for this replicate. ", x$error,
+      " Inspect summary() for the reason."), class = "mfrm_failed_replicate"))
+}
+
 #' @export
 coef.mfrm_testlet <- function(object, type = c("all", "facets", "steps", "variance", "person"), ...) {
   object <- .testlet_review_saved(object)
   rlang::check_dots_empty()
+  .testlet_require_fit(object)
   type <- match.arg(type)
   f_vec <- if (nrow(object$facets)) {
     stats::setNames(object$facets$Estimate, paste0(object$facets$Facet, ":", object$facets$Level))
@@ -1985,7 +2052,7 @@ coef.mfrm_testlet <- function(object, type = c("all", "facets", "steps", "varian
   s_vec <- stats::setNames(object$steps$Estimate, paste0(object$steps$ScaleLevel, ":", object$steps$Step))
   v_vec <- stats::setNames(object$variance_components$Estimate, object$variance_components$Component)
   p_vec <- stats::setNames(object$person$Estimate, paste0("Person:", object$person$Person))
-  switch(
+  result <- switch(
     type,
     facets = f_vec,
     steps = s_vec,
@@ -1993,6 +2060,8 @@ coef.mfrm_testlet <- function(object, type = c("all", "facets", "steps", "varian
     person = p_vec,
     all = c(f_vec, s_vec, v_vec)
   )
+  .mfrm_check_parameter_names(names(result))
+  result
 }
 
 #' @export
@@ -2001,7 +2070,8 @@ vcov.mfrm_testlet <- function(object, facet = NULL, se_type = c("model", "sandwi
   rlang::check_dots_empty()
   se_type <- match.arg(se_type)
   if (!isTRUE(object$readiness$ready)) {
-    stop("Covariance matrix is unavailable because numerical readiness checks did not pass.", call. = FALSE)
+    stop("Covariance matrix is unavailable. ", .testlet_design_advice(object$readiness) %||%
+           "Inspect the readiness checks in summary(object).", call. = FALSE)
   }
   if (is.null(facet)) {
     return(if (se_type == "sandwich") object$vcov_free_sandwich else object$vcov_free_model)
@@ -2069,6 +2139,7 @@ confint.mfrm_testlet <- function(object, parm = c("facets", "variance", "steps")
 
 #' @export
 logLik.mfrm_testlet <- function(object, ...) {
+  .testlet_require_fit(object)
   val <- object$loglik
   attr(val, "df") <- object$n_free_par
   attr(val, "nobs") <- object$n_person
@@ -2078,22 +2149,27 @@ logLik.mfrm_testlet <- function(object, ...) {
 
 #' @export
 AIC.mfrm_testlet <- function(object, ..., k = 2) {
-  -2 * object$loglik + k * object$n_free_par
+  if (!is.numeric(k) || length(k) != 1L || !is.finite(k))
+    stop("k must be a finite numeric penalty.", call. = FALSE)
+  .mfrm_information_criteria(c(list(object), list(...)), match.call(expand.dots = FALSE), "AIC", k)
 }
 
 #' @export
 BIC.mfrm_testlet <- function(object, ...) {
-  -2 * object$loglik + log(object$n_person) * object$n_free_par
+  .mfrm_information_criteria(c(list(object), list(...)), match.call(expand.dots = FALSE), "BIC")
 }
 
 #' @export
 nobs.mfrm_testlet <- function(object, ...) {
+  .testlet_require_fit(object)
   object$n_obs
 }
 
 #' @export
 as.data.frame.mfrm_testlet <- function(x, row.names = NULL, optional = FALSE,
                                        component = c("facets", "variance", "person", "steps"), ...) {
+  if (...length()) .mfrm_unused_arguments("as.data.frame()", ...names(), "Use `component` to select a table.")
+  .testlet_require_fit(x)
   x <- .testlet_review_saved(x)
   component <- match.arg(component)
   out <- switch(
@@ -2148,6 +2224,9 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
     stop("`anova.mfrm_testlet()` compares `mfrm_testlet` calibrations (and marginal `mfrm_fit` MML calibrations on the same ratings).",
          call. = FALSE)
   }
+  if (!is.logical(nested) || length(nested) != 1L || is.na(nested))
+    stop("`nested` must be TRUE or FALSE.", call. = FALSE)
+  for (f in fits) if (inherits(f, "mfrm_testlet")) .testlet_require_fit(f)
   ids <- unique(unlist(lapply(fits, function(f)
     if (inherits(f, "mfrm_testlet")) c(f$prep$facets, f$testlet) else f$encoding$base_facets)))
   ref <- .testlet_comparison_rows(fits[[1L]], ids)
@@ -2211,6 +2290,7 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
   data.frame(
     Call = labels,
     Specification = desc_v,
+    InferenceReady = rdy_v,
     FreeParams = df_v,
     LogLik = ll_v,
     AIC = aic_v,
@@ -2229,8 +2309,7 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
   gh <- .testlet_rules()
   rule <- function(n) {
     if (n == 0L) return(list(nodes = 0, weights = 1))
-    q <- gh(n)
-    q$support %||% q
+    gh(n)
   }
   # Independently check the outer rule by midpoint integration in standard
   # normal coordinates. Halve spacing and expand both tails on refinement.
@@ -2378,13 +2457,18 @@ predict.mfrm_testlet <- function(object,
                                  reference_plan = NULL,
                                  ci_level = 0.95,
                                  ...) {
+  if (...length()) .mfrm_unused_arguments("predict()", ...names(),
+    "Use `newdata` for new observations and `reference_plan` for fair scores.")
+  .testlet_require_fit(object)
   type <- match.arg(type)
   .mfrm_validate_interval_level(ci_level)
   object <- .testlet_review_saved(object)
   if (!isTRUE(object$readiness$ready)) {
     if ("saved_quadrature_requires_refit" %in% object$readiness$reason_codes)
       stop("Saved quadrature checks are insufficient; refit before prediction.", call. = FALSE)
-    stop("Calibration did not pass readiness checks; predictions are withheld.", call. = FALSE)
+    advice <- .testlet_design_advice(object$readiness)
+    stop("Calibration did not pass readiness checks; predictions are withheld.",
+         if (length(advice)) paste0(" ", advice), call. = FALSE)
   }
   if (is.null(newdata)) {
     if (type == "fair_score") {
@@ -2416,19 +2500,18 @@ predict.mfrm_testlet <- function(object,
   id_c <- unique(c(pr$person_col, pr$testlet_cols, pr$facets))
   ok_row <- rep(TRUE, nrow(ndf))
   for (ic in id_c) {
-    v <- trimws(as.character(ndf[[ic]]))
+    v <- trimws(.mfrm_id_labels(ndf[[ic]], ic))
     v[is.na(ndf[[ic]])] <- NA_character_
     ok_row <- ok_row & !is.na(v) & nzchar(v)
     ndf[[ic]] <- v
   }
-  raw_y <- suppressWarnings(as.numeric(ndf[[pr$score_col]]))
-  if (is.factor(newdata[[pr$score_col]]) || !is.null(dim(ndf[[pr$score_col]])) ||
-      any(!is.na(ndf[[pr$score_col]]) & is.na(raw_y))) {
+  raw_y <- .mfrm_score_values(ndf[[pr$score_col]])
+  if (any(!is.na(ndf[[pr$score_col]]) & is.na(raw_y))) {
     stop("`newdata` score column must contain numeric integer category values.", call. = FALSE)
   }
   ok_row <- ok_row & !is.na(raw_y)
   if (!is.null(pr$weight_col) && pr$weight_col %in% names(ndf)) {
-    if (!is.numeric(ndf[[pr$weight_col]]) || !is.null(dim(ndf[[pr$weight_col]])))
+    if (!is.numeric(ndf[[pr$weight_col]]) || is.object(ndf[[pr$weight_col]]) || !is.null(dim(ndf[[pr$weight_col]])))
       stop("`newdata` weight must be a numeric vector.", call. = FALSE)
     wv <- as.double(ndf[[pr$weight_col]])
     if (any(!is.na(wv) & (!is.finite(wv) | wv < 0))) {
@@ -2445,7 +2528,7 @@ predict.mfrm_testlet <- function(object,
   if (nrow(ndf) == 0L) {
     stop("`newdata` contains no complete rating rows.", call. = FALSE)
   }
-  raw_y_ok <- suppressWarnings(as.numeric(ndf[[pr$score_col]]))
+  raw_y_ok <- raw_y[ok_row]
   if (!.testlet_valid_scores(raw_y_ok)) {
     stop("`newdata` scores must be integer-valued.", call. = FALSE)
   }

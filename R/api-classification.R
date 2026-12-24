@@ -119,7 +119,9 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
         source$status <- "review_required"
     }
     if (!isTRUE(source$ready) && readiness_policy == "error") {
-        stop("The source calibration is not ready: ", paste(source$reason_codes, collapse = ", "), ". Use readiness_policy = 'review' only for explicit review.",
+        stop("The source calibration is not ready: ", paste(source$reason_codes, collapse = ", "), ". ",
+            .mfrm_review_action(source$reason_codes, fit$interactions),
+            " Use readiness_policy = 'review' only for explicit review. See ?mfrmr_messages.",
             call. = FALSE)
     }
     offsets <- numeric(nrow(plan))
@@ -329,7 +331,7 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
             any(!nzchar(trimws(as.character(ids))))) {
             stop("Rating-plan identifiers must be nonmissing, nonblank vectors.", call. = FALSE)
         }
-        plan[[f]] <- as.character(ids)
+        plan[[f]] <- trimws(.mfrm_id_labels(ids, paste0("rating_plan$", mapping[[f]])))
         if (any(!plan[[f]] %in% enc$facet_levels[[fi]])) {
             stop("Unknown rating-plan level in facet `", f, "`.", call. = FALSE)
         }

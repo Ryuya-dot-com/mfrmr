@@ -114,9 +114,12 @@ You can also fit a calibration directly with `fit_mfrm()` (for example with cust
 | Parameter & diagnostic tibbles | `tidy(wf, component = ...)` | Components: `"raters"`, `"facets"`, `"persons"`, `"steps"`, `"slopes"`, `"population"`, `"g_study"`, `"d_study"`, `"dff"`, `"drift"` |
 | Observation-level residuals | `augment(wf)` | Appends `.row_id`, `Expected`, `StdResidual`, `ObsProb`, `UnexpectedFlag` |
 | Named parameter tables / vectors | `coef(fit, type = ...)` | `type = "facets"`, `"steps"`, `"person"`, `"free"`, etc. |
-| Covariance & Wald intervals | `vcov(fit, ...)`, `confint(fit, ...)` | Choose `se_type = "model"`, `"real"`, or `"sandwich"` (MML structural) |
-| Expected scores & probabilities | `predict(fit, newdata, type = ...)` | `type = "response"`, `"probs"`, `"link"`, `"fair"`, `"wle"`, `"eap"`; `se.fit = TRUE` supported |
-| Likelihood & model comparison | `logLik()`, `AIC()`, `BIC()`, `anova()` | `anova()` checks shared rows, weights, and nesting before returning LRT `p`-values |
+| Free-coordinate covariance | `vcov(fit)` | Match to `coef(fit, type = "free")`. Use `se_type = "model"` or, for MML, `"sandwich"` |
+| MML mean and SD covariance | `vcov(fit, component = "reported_population")` | Match to `coef(fit, "population")`. The older `"population"` covariance uses log SD |
+| Refit the saved design | `update(fit, control = list(maxit = 600L))` | Reuses the retained ratings, weights and covariate matrices of a current direct fit. Use `fit_mfrm()` for a different model |
+| Wald intervals | `confint(fit, component = ...)` | Model by default. `"real"` applies to facets and persons, `"sandwich"` to MML structural or population parameters |
+| Expected scores & probabilities | `predict(fit, newdata, type = ...)` | `se.fit = TRUE` applies to `"response"` and `"link"`. Use `"probs"` for category probabilities |
+| Likelihood and model comparison | `logLik()`, `nobs()`, `AIC()`, `BIC()`, `anova()` | Supply calibrated workflows together or fitted models together. For MML, `nobs()` counts ratings and `attr(logLik(wf), "nobs")` counts people. |
 
 ### Choosing the uncertainty basis explicitly
 
@@ -144,18 +147,26 @@ cbind(
 
 ### Tracing unexpected ratings back to raw rows with `augment()`
 
+For a combined rater decision, use `tidy(wf_fixed_rubric, "raters")$screen_flagged`. An
+unresolved screen is `NA`. For rating-level review, divide `unexpected_ratings`
+by `evaluated_ratings` from `glance(wf_fixed_rubric)` only when the denominator is positive.
+Retain `unavailable_ratings` alongside that fraction.
+
 `augment(wf)` preserves the original 1-based input index in `.row_id`, making it straightforward to pull the exact source rows for review:
 
 ```{r augment-trace}
 obs <- augment(wf_fixed_rubric)
-flagged_rows <- obs[obs$UnexpectedFlag, c(".row_id", "Person", "Rater", "Criterion", "Observed", "Expected", "StdResidual")]
+flagged_rows <- obs[which(obs$UnexpectedFlag), c(".row_id", "Person", "Rater", "Criterion", "Observed", "Expected", "StdResidual")]
 flagged_rows <- flagged_rows[order(-abs(flagged_rows$StdResidual)), ]
 head(flagged_rows, 5)
 ```
 
 ## 4. Programmatic estimator sensitivity and model comparisons
 
-Because `fit_mfrm()` returns a uniform schema across estimators, comparing your `FACETS`-aligned `RSM` + `JML` baseline against `MML` and `CML`—or testing `RSM` against `PCM`—takes only a few lines of idiomatic R.
+First check how the rater locations change when you switch estimators.
+JML, MML and CML use different likelihoods, so ranking these estimators
+by AIC or BIC would be misleading. For model selection, keep the
+likelihood and ratings the same.
 
 ### Side-by-side estimator sensitivity (`JML` vs `MML` vs `CML`)
 
@@ -177,19 +188,21 @@ names(fits) <- methods
 do.call(rbind, lapply(names(fits), function(m) {
   cbind(
     Estimator = m,
-    glance(fits[[m]])[c("converged", "inference_status", "logLik")],
-    AIC = AIC(fits[[m]]),
-    BIC = BIC(fits[[m]])
+    glance(fits[[m]])[c("converged", "inference_status")]
   )
 }))
 
-# Compare rater severity estimates (logits) across estimators
-rater_est <- do.call(cbind, lapply(fits, function(f) {
-  sub_f <- f$facets[f$facets$Facet == "Rater", ]
-  setNames(sub_f$Estimate, sub_f$Level)
-}))
-round(cbind(rater_est, MaxGap = apply(rater_est, 1, function(x) diff(range(x)))), 3)
+# Rater locations in logits for this fully crossed example
+rater_est <- lapply(fits, function(f) {
+  locations <- coef(f, "facets")
+  locations[startsWith(names(locations), "Rater:")]
+})
+round(do.call(cbind, rater_est), 3)
 ```
+
+For separate panels, use `step_mfrm_measure(compare_methods = c("MML", "CML"))`
+with `method = "JML"`. Inspect `RatersExcluded` and `ComparisonNote` in
+`summary(wf)$method_comparison` before interpreting the largest difference.
 
 ### Nested model comparison (`RSM` vs `PCM`) and contrast tolerance sweeps
 
@@ -205,7 +218,9 @@ fit_pcm_mml <- fit_mfrm(
   step_facet = "Criterion",
   method = "MML"
 )
-anova(fits$MML, fit_pcm_mml)$lrt
+comparison <- anova(fits$MML, fit_pcm_mml)
+comparison$table[c("Model", "N", "BICUnit", "BIC_N", "AIC", "BIC")]
+comparison$lrt
 
 # Re-evaluate stored JML rater contrasts across candidate tolerance widths
 cmp <- mfrm_contrasts(

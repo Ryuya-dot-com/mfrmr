@@ -4,12 +4,23 @@
 \alias{print.mfrm_connectivity}
 \alias{summary.mfrm_connectivity}
 \alias{print.summary.mfrm_connectivity}
+\alias{print.mfrm_pair_design}
+\alias{summary.mfrm_pair_design}
+\alias{print.summary.mfrm_pair_design}
+\alias{as.data.frame.mfrm_pair_design}
+\alias{plot.mfrm_pair_design}
+\concept{paired speaking}
+\concept{fixed pairs}
+\concept{rater rotation}
+\concept{separation}
 \title{Check Rating Assignments, Design Rank and Category Support}
 \description{
 Checks observed connections and interior category support before fitting a model.
 Keep the assignment graph to display who scored which persons or responses.
 Optionally check whether person and facet effects can be separated in
 an additive design with known abilities, fixed facet levels or group means.
+For a fixed pair completing individual and shared tasks, supply
+\code{pair_plan} to check the schedule alone or compare it with actual ratings.
 }
 \usage{
 check_mfrm_connectivity(
@@ -20,7 +31,18 @@ check_mfrm_connectivity(
   rater_facet = NULL, network = FALSE, rater_panels = NULL,
   peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL,
   response_id = NULL, keep_graph = !is.null(response_id),
-  design_rank = keep_graph)
+  design_rank = keep_graph, pair_plan = NULL)
+
+\method{print}{mfrm_pair_design}(x, ...)
+
+\method{summary}{mfrm_pair_design}(object, ...)
+
+\method{print}{summary.mfrm_pair_design}(x, ...)
+
+\method{as.data.frame}{mfrm_pair_design}(x, row.names = NULL, optional = FALSE,
+  component = c("comparisons", "records", "persons", "pairs", "raters", "rotation"), ...)
+
+\method{plot}{mfrm_pair_design}(x, ..., base_size = 11)
 
 \method{print}{mfrm_connectivity}(x, ...)
 
@@ -35,14 +57,24 @@ check_mfrm_connectivity(
   labels = NULL, base_size = 11, ..., interactive = FALSE)
 }
 \arguments{
-  \item{data}{A \code{data.frame} of observed ratings (one row per rating).}
+  \item{data}{A \code{data.frame} of observed ratings (one row per rating).
+  Omit this argument to check a \code{pair_plan} before scoring.}
+  \item{pair_plan}{Optional data frame with one row per scheduled rating
+  for two people per pair. See \emph{Fixed pairs} for the required columns.
+  The default \code{NULL} keeps the general connectivity check.}
+  \item{component}{Select comparison counts, the schedule matched to rating
+  records, comparison blocks for persons, pairs or raters, or rater
+  switches between tasks (\code{"rotation"}).}
+  \item{row.names, optional}{Standard data frame arguments. If supplied,
+  give one row name per output row. Column names are fixed.}
   \item{person}{Character string naming the person identifier column.}
   \item{facets}{In the check, names of non-person facet columns.
   For \code{plot(type = "facets")}, two distinct columns from the person
   and model facet columns, in left-to-right order.}
   \item{score}{Character string naming the numeric rubric score column.}
   \item{model}{Measurement model family (\code{"RSM"}, \code{"PCM"}, or \code{"GPCM"}).}
-  \item{step_facet}{Facet owning category thresholds when \code{model} is \code{"PCM"} or \code{"GPCM"}.}
+  \item{step_facet}{Facet owning category thresholds for PCM or GMFRM.
+    Omit for RSM. See \code{\link{fit_mfrm}} for shared steps.}
   \item{rating_min}{Optional integer minimum rubric score.}
   \item{rating_max}{Optional integer maximum rubric score.}
   \item{anchors}{Optional individual element anchor \code{data.frame} (\code{Facet}, \code{Level}, \code{Anchor}) linking subsets to a common logit origin.}
@@ -77,9 +109,8 @@ check_mfrm_connectivity(
   and applying individual and group anchors. Defaults to
   \code{keep_graph}. Set \code{FALSE} to skip it when plotting, or
   \code{TRUE} to request it without keeping the graph.}
-  \item{x, object}{An audit with a retained graph or a rank check,
-  or its summary for the corresponding print method. Plotting requires
-  a retained graph.}
+  \item{x, object}{A connectivity audit, a fixed-pair check or its summary.
+  General connectivity plots require a retained graph.}
   \item{unit}{Count each person once per rater (default) or each distinct
   person and response ID combination once per rater.}
   \item{type}{Show observed assignments, pairs of raters linked by common
@@ -151,8 +182,99 @@ contrasts or identification through population assumptions. Full column
 rank alone cannot guarantee valid inference. The deficit counts dependent
 columns and has no general interpretation as a count of disconnected groups.
 }
+\section{Fixed pairs}{
+Use \code{check_mfrm_connectivity(pair_plan = plan)} before scoring.
+Keep everyone in the schedule, including people with no rating records.
+Supply the following columns in the plan and in any observed data.
+\itemize{
+  \item \code{RatingID} uniquely identifies a planned rating in both tables.
+  \code{Person} belongs to one \code{Group} with exactly two members.
+  \item \code{Task} is either \code{"individual"} or \code{"shared"}.
+  \code{Activity} identifies one individual activity per person and one
+  conversation per pair. Use distinct \code{Criterion} IDs across tasks.
+  \item \code{Rater} identifies the scheduled or actual rater. Use one
+  record per person, criterion and rater. Changes of rater are flagged.
+  Other identifiers must agree for each rating ID.
+}
+In the plan, optional logical \code{Expected} defaults to \code{TRUE}.
+Use \code{FALSE} for an intentional gap. Omit the corresponding observed
+row or leave its score missing. In observed data supply numeric integer
+\code{Score} values or \code{NA} and set \code{rating_max} to the declared
+maximum. The minimum defaults to zero. Set \code{rating_min = 1} for a
+scale starting at one. All criteria use the same declared range.
+
+The defaults for \code{person}, \code{score} and \code{rater_facet} in this
+check are \code{"Person"}, \code{"Score"} and \code{"Rater"}. Use these
+arguments to select alternative column names. Omit \code{facets} or supply
+the rater and \code{"Criterion"} columns. Run the general check separately
+for other options such as anchors and graph views.
+
+The check treats person ability, rater severity, criterion difficulty
+and a contribution shared by each pair as unknown locations. Only the
+conversation includes the shared contribution. The conversation target
+is the sum of person ability and this contribution. For each target, a
+comparison is identifiable if the difference is unchanged across all
+locations giving the same predictors. Read block labels within one stage
+and one target only. Two equal labels allow that comparison. The labels
+carry no ranking. A missing label means the rank check was unavailable.
+
+Assignment counts alone cannot establish finite estimates, precision,
+identification of population variances or the effect of changing partners.
+If a partner appears to be missing, verify participation before treating
+the activity as a shared conversation.
+}
+\section{Rater switches and separation}{
+Use \code{as.data.frame(x, component = "rotation")} to compare the plan
+with the scored rows. A switch means the two partners exchange raters
+between tasks. It may be planned. \code{Reassigned} in the records table
+instead compares the actual rater with the schedule for one rating ID.
+
+\code{Pairs} retains the full roster. \code{ClassifiablePairs} counts
+pairs with exactly one rating per person per task at that stage.
+\code{SwitchedPairs} counts reciprocal switches among those pairs.
+In the pairs table, \code{Switched} is \code{NA} for an unclassifiable
+pair. \code{SharedPersons} counts people with both tasks and at least two
+distinct raters across their ratings. This includes partial switches and
+multiple ratings. It does not count double-scored performances.
+
+The \code{Separation} column screens for one pattern in the observed
+scores. It requires two raters, one criterion per task, and exactly one
+score per person per task, with each rater scoring one partner on each
+task in every pair.
+\describe{
+  \item{\code{Detected}}{In every switched pair, the same rater gave the
+  minimum permitted conversation score and the other gave the maximum.
+  With free person locations and rater severities, shifting each person's
+  location with their individual rater's severity leaves all other
+  predictors unchanged. The likelihood keeps increasing as the
+  severity gap grows, so there is no finite maximizer. Withhold the
+  severity comparison even if the assignment count is complete. Check
+  both forms, rater IDs and declared limits. See \link{mfrmr_messages}.}
+  \item{\code{Pattern absent}}{These endpoints did not align. Other
+  forms of separation or imprecise comparisons remain possible.}
+  \item{\code{No swaps}}{No pair exchanged raters in this design.
+  The same rater follows each person through both tasks.}
+  \item{\code{Schedule only}, \code{Not checked}}{Scores are pending or
+  the scored rows do not meet the conditions above, respectively.}
+}
+Check why assignments changed and which performance information guided
+selection. The scores alone cannot establish whether assignment was
+independent of ability. The screen does not fit a population model.
+}
 \value{
-A list containing the multi-facet graph status and counts, per-person score
+With \code{pair_plan}, an \code{mfrm_pair_design} list. \code{planned}
+and, when ratings were supplied, \code{observed} give task counts, member
+and pair coverage, rater links, location blocks and comparison counts.
+The observed stage keeps the scheduled members and includes replacement
+raters, so its denominator can change. \code{records} retains the original
+rating IDs and row numbers. \code{summary()} compares stages and gives
+review guidance, including a \code{rotation} table. \code{as.data.frame()}
+returns structural comparison counts by default.
+\code{plot()} returns a ggplot with percentages and counts. An asterisk
+on the observed rater count flags separation in switched pairs. Zero
+possible comparisons and unavailable results have separate labels.
+
+Without \code{pair_plan}, a list containing the multi-facet graph status and counts, per-person score
 and subset summaries, facet subsets, and the interior category support flag.
 When a rater facet is available, \code{rater_linkage} gives the observed
 Person-by-rater component table and the persons whose individual removal
@@ -251,6 +373,26 @@ show two groups even when the full design has one.
 \code{\link{fit_mfrm}}, \code{\link{describe_mfrm_data}}
 }
 \examples{
+# Two fixed pairs. The first pair is missing both individual ratings.
+plan <- data.frame(RatingID = 1:8, Person = rep(1:4, each = 2),
+  Group = rep(1:2, each = 4), Activity = rep(c("solo", "talk"), 4),
+  Task = c("individual", "shared"), Criterion = c("S", "G"),
+  Rater = c("a", "b", "b", "b", "b", "a", "a", "a"))
+check_mfrm_connectivity(pair_plan = plan)
+actual <- transform(plan, Score = c(1, 2, 0, 1, 2, 1, 1, 2))[-c(1, 3), ]
+x <- check_mfrm_connectivity(actual, pair_plan = plan, rating_max = 2)
+summary(x)
+as.data.frame(x, component = "persons")
+subset(as.data.frame(x, component = "records"), Status == "missing_record")
+plot(x)
+
+# A planned switch can separate severity even when the assignment is connected.
+plan$Rater <- c("a", "b", "b", "a", "a", "a", "b", "b")
+actual <- transform(plan, Score = c(1, 0, 1, 2, 2, 1, 0, 1))
+x <- check_mfrm_connectivity(actual, pair_plan = plan, rating_max = 2)
+as.data.frame(x, component = "rotation")
+subset(as.data.frame(x, component = "pairs"), Stage == "Observed" & Switched)
+
 # Check incomplete two-rater operational assignment (48 persons, 6 raters, 3 criteria)
 ratings <- load_mfrmr_data("example_operational")
 conn <- check_mfrm_connectivity(

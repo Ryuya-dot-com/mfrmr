@@ -44,7 +44,7 @@ convert_mfrm_metric <- function(fit, constant = 1.7, preserve = c("ability", "sl
   facets <- facets[intersect(c("Facet", "Level", "Sign", "Estimate", "ModelSE", "RealSE", "SandwichSE",
                                "ShrunkEstimate", "ShrunkSE"), names(facets))]
   steps <- scale_cols(as.data.frame(fit$steps), logit_cols, location_factor)
-  interactions <- scale_cols(fit$interactions, logit_cols, location_factor)
+  interactions <- scale_cols(.mfrm_checked_interactions(fit, .mfrm_readiness(fit)), logit_cols, location_factor)
   if (!is.null(interactions)) {
     interactions$Sign <- enc$facet_signs[match(interactions$FacetA, enc$base_facets)]
     interactions <- tibble::as_tibble(interactions)

@@ -1,3 +1,29 @@
+.mfrm_residual_flags <- function(z) {
+  flag <- abs(z) >= 2
+  flag[!is.finite(z)] <- NA
+  flag
+}
+
+.mfrm_count_flags <- function(flag) {
+  if (all(is.na(flag))) NA_integer_ else sum(flag, na.rm = TRUE)
+}
+
+.mfrm_residual_note <- function(flag) {
+  .mfrm_residual_summary(.mfrm_count_flags(flag), sum(!is.na(flag)), sum(is.na(flag)))
+}
+
+.mfrm_residual_summary <- function(unexpected, available, unavailable) {
+  if (!available) return(sprintf("No evaluable standardized residuals (%d unavailable).", unavailable))
+  sprintf("%d of %d evaluable ratings had an absolute standardized residual of at least 2 (%d unavailable).",
+          unexpected, available, unavailable)
+}
+
+.mfrm_validate_whexact <- function(x) {
+  if (!is.logical(x) || is.object(x) || !is.null(dim(x)) || length(x) != 1L || is.na(x))
+    stop("`whexact` must be TRUE or FALSE for plug-in ZSTD.", call. = FALSE)
+  isTRUE(x)
+}
+
 .mfrm_validate_zstd_limit <- function(zstd_limit, joint = FALSE) {
   if (!is.numeric(zstd_limit) || is.object(zstd_limit) || !is.null(dim(zstd_limit)) ||
       length(zstd_limit) != 1L || !is.finite(zstd_limit) || zstd_limit < 0 || (!joint && zstd_limit == 0)) {
@@ -7,23 +33,73 @@
   as.double(zstd_limit)
 }
 
+# Keep conventional padding when it reproduces the input, otherwise
+# print enough significant digits to recover the exact screening limit.
+.mfrm_screen_number <- function(x, places = 2L) {
+  label <- sprintf("%.*f", places, x)
+  label[is.na(x)] <- NA_character_
+  more <- is.finite(x) & as.numeric(label) != x
+  label[more] <- sprintf("%.15g", x[more])
+  more <- is.finite(x) & as.numeric(label) != x
+  label[more] <- sprintf("%.17g", x[more])
+  label
+}
+
+.mfrm_screen_band <- function(bounds) {
+  paste0("[", paste(.mfrm_screen_number(bounds), collapse = ", "), "]")
+}
+
 .mfrm_fit_status <- function(x, bounds, ready) {
   ifelse(!ready | !is.finite(x), "withheld",
          ifelse(x < bounds[1L], "below", ifelse(x > bounds[2L], "above", "within")))
 }
 
+# Raw calibrations and older saved diagnostics keep plug-in values in the
+# unprefixed columns. Preserve them when making posterior values primary.
+.mfrm_fit_metrics <- c("InfitMnSq", "OutfitMnSq", "InfitZSTD", "OutfitZSTD")
+
+.mfrm_zstd_correction <- function(fit, basis) {
+  if (basis == "posterior") TRUE else fit$control$whexact %||% NA
+}
+
+.mfrm_on_fit_basis <- function(df, basis) {
+  if (!basis %in% c("plugin", "posterior")) stop("Unknown fit basis.", call. = FALSE)
+  n <- nrow(df)
+  for (metric in .mfrm_fit_metrics) {
+    backup <- paste0("Plugin", metric)
+    post <- paste0("Post", metric)
+    plug <- df[[backup]] %||% df[[metric]]
+    if (is.null(plug) && endsWith(metric, "MnSq"))
+      plug <- df[[sub("MnSq$", "", metric)]]
+    if (is.null(plug)) plug <- rep(NA_real_, n)
+    if (basis == "posterior") {
+      df[[backup]] <- plug
+      value <- df[[post]]
+      if (is.null(value) && endsWith(metric, "MnSq"))
+        value <- df[[sub("MnSq$", "", post)]]
+      df[[metric]] <- value %||% rep(NA_real_, n)
+    } else {
+      df[[metric]] <- plug
+      df[[backup]] <- NULL
+    }
+  }
+  df$FitBasis <- rep(basis, n)
+  df
+}
+
+.mfrm_fit_display <- function(df, basis) {
+  df <- .mfrm_on_fit_basis(df, basis)
+  extra <- c(paste0("Post", .mfrm_fit_metrics), paste0("Plugin", .mfrm_fit_metrics))
+  df[setdiff(names(df), extra)]
+}
+
 # One calculation supplies the element screen, per-statistic checks and Excel.
 .mfrm_fit_screen <- function(measures, fit, basis, bounds, zstd_limit, readiness, digits, reference) {
-  prefix <- if (basis == "posterior") "Post" else ""
   n <- nrow(measures)
-  metrics <- c("InfitMnSq", "OutfitMnSq", "InfitZSTD", "OutfitZSTD")
+  metrics <- .mfrm_fit_metrics
   z_bounds <- c(-zstd_limit, zstd_limit)
-  values <- lapply(metrics, function(metric) {
-    x <- measures[[paste0(prefix, metric)]]
-    if (is.null(x) && endsWith(metric, "MnSq"))
-      x <- measures[[paste0(prefix, sub("MnSq$", "", metric))]]
-    x %||% rep(NA_real_, n)
-  })
+  values <- unname(as.list(measures[metrics]))
+  wh <- .mfrm_zstd_correction(fit, basis)
   limits <- list(bounds, bounds, z_bounds, z_bounds)
   status <- Map(.mfrm_fit_status, values, limits, readiness$ready)
   i <- status[[1L]]
@@ -62,8 +138,12 @@
   elements <- measures[c("Facet", "Level")]
   elements$ObsCount <- measures$ObsCount %||% rep(NA_real_, n)
   elements$Facet[elements$Facet == "Person"] <- enc$person_col %||% "Person"
-  if (!is.null(reference))
+  if (!is.null(reference)) {
+    if (is.data.frame(reference) && "FitBasis" %in% names(reference) &&
+        any(!reference$FitBasis %in% basis))
+      stop("Reference FitBasis differs from the selected method. Use the same fit_method for both tables.", call. = FALSE)
     ref <- .mfrm_fit_reference(elements, reference, metrics, enc$person_col %||% "Person")
+  }
   checks <- do.call(rbind, lapply(seq_along(metrics), function(j) {
     metric <- metrics[j]
     bounds_j <- limits[[j]]
@@ -77,6 +157,7 @@
       Upper = rep(bounds_j[2], n), Value = value, Rounded = rounded, Flagged = raw_flag,
       RoundedFlagged = ifelse(is.na(raw_flag), NA, flag(rounded)), Reason = rep_len(reason, n))
     tab$RoundingChanged <- tab$Flagged != tab$RoundedFlagged
+    tab$Basis <- rep(basis, n)
     if (!is.null(reference)) {
       if ("ObsCount" %in% names(ref)) tab$ReferenceCount <- ref$ObsCount
       tab$Reference <- ref[[metric]]
@@ -92,22 +173,22 @@
     }
     tab
   }))
-  count <- function(x) if (all(is.na(x))) NA_integer_ else sum(x, na.rm = TRUE)
   groups <- dplyr::group_by(checks, .data$Facet, .data$Statistic)
   totals <- dplyr::summarise(groups, Total = dplyr::n(),
     Available = sum(!is.na(.data$Flagged)), Withheld = sum(is.na(.data$Flagged)),
-    Flags = count(.data$Flagged), RoundedFlags = count(.data$RoundedFlagged),
-    ChangedByRounding = count(.data$RoundingChanged), .groups = "drop")
+    Flags = .mfrm_count_flags(.data$Flagged), RoundedFlags = .mfrm_count_flags(.data$RoundedFlagged),
+    ChangedByRounding = .mfrm_count_flags(.data$RoundingChanged), .groups = "drop")
   if (!is.null(reference)) {
     matches <- dplyr::summarise(groups, Compared = sum(!is.na(.data$Agree)),
-      Disagreements = count(!.data$Agree),
-      RoundedDisagreements = count(!.data$AgreeRounded), .groups = "drop")
+      Disagreements = .mfrm_count_flags(!.data$Agree),
+      RoundedDisagreements = .mfrm_count_flags(!.data$AgreeRounded), .groups = "drop")
     totals <- dplyr::left_join(totals, matches, by = c("Facet", "Statistic"))
   }
   settings <- data.frame(Model = fit$model, Method = fit$method, Basis = basis,
     RatingMin = fit$rating_min %||% NA_real_, RatingMax = fit$rating_max %||% NA_real_,
     StepFacet = if (!is.null(enc$step_design)) .mfrm_step_label(enc) else fit$step_facet %||% "shared",
-    PersonScoring = fit$score_method %||% NA_character_, Whexact = fit$control$whexact %||% NA,
+    PersonScoring = fit$score_method %||% NA_character_, Whexact = wh,
+    PluginWhexact = fit$control$whexact %||% NA,
     MaxIterations = fit$control$maxit %||% NA_integer_,
     RelativeTolerance = fit$control$reltol %||% NA_real_, Iterations = fit$iterations %||% NA_integer_,
     Converged = fit$converged, MnSqLower = bounds[1], MnSqUpper = bounds[2],

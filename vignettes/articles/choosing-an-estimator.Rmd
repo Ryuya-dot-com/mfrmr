@@ -291,7 +291,8 @@ ggplot2::ggplot(
 
 Notice the three distinct behaviors at the extremes (`RawTotal = 16` and `64`):
 
-- **`JML (xtreme = 0)`**: Unanchored extreme examinees contribute `0` `CalibrationRows` (`r f_jml0$summary$CalibrationRows` of `r f_jml0$summary$N` rows used) and have no finite unadjusted MLE. Setting `xtreme = 0.3` (matching `FACETS`) supplies an adjusted finite score after calibration.
+- **JML with `xtreme = 0`** is the default when you select JML in a direct fit, batch or workflow. Unanchored extreme totals contribute no calibration rows in this example (`r f_jml0$summary$CalibrationRows` of `r f_jml0$summary$N` rows used). They have no finite measure or Fair average. Keep these decisions pending and report `PassAvailable` alongside `PassCount`.
+- **JML with `xtreme = 0.3`** repeats the 0.4.5 workflow setting for this example. In ordinary RSM or PCM it adjusts person scores after calibration. In Laplace-penalized JML it can change facet estimates. For each affected person the adjustment must be smaller than both half the weighted range and the smallest positive weight of a rating that can change category. With freely estimated discrimination, use `xtreme = 0` to avoid dependence on the scale origin.
 - **`MML (EAP)`**: Uses the fitted ability distribution to estimate scores at both extremes. `MML (WLE)` uses the calibrated item and facet parameters with a weighted likelihood. These two estimates answer different scoring questions.
 - **`JML_jeffreys`**: Yields finite penalized MLEs for extreme examinees directly inside joint calibration without an ad-hoc `xtreme` rule.
 

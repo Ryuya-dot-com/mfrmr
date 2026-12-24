@@ -50,8 +50,27 @@
     }
     stop("This operation requires a current fit_mfrm() calibration. Refit older saved objects from their original data and model specification; changing their class does not convert their contents.", call. = FALSE)
   }
+  enc <- x$encoding
+  if (identical(x$method, "JML") && isTRUE(x$control$xtreme > 0) &&
+      !isTRUE(enc$checked_extreme_order) && any(x$person$ExtremeFlag %in% c(-1L, 1L) &
+        !(seq_len(nrow(x$person)) %in% which(is.finite(enc$person_anchor))))) {
+    stop("This saved JML fit predates the score-order and discrimination checks for xtreme. ",
+         "Refit the original ratings with xtreme = 0 before using the estimates.", call. = FALSE)
+  }
+  if (identical(x$model, "RSM") && identical(enc$model_code, 1L))
+    stop("This saved RSM fit used separate thresholds. Refit the original ratings with ",
+         "`model = 'PCM'` to retain separate thresholds or omit `step_facet` for a shared RSM.",
+         call. = FALSE)
+  # update() reuses the encoded design. Older fits may already have merged IDs.
+  if (!isTRUE(enc$id_labels_checked) && is.data.frame(enc$retained_data)) {
+    for (id in c(enc$person_col, enc$base_facets)) {
+      raw <- enc$retained_data[[id]]
+      if (is.double(raw)) .mfrm_id_labels(raw, paste0("saved ratings (", id, ")"))
+    }
+  }
   .mfrm_validate_rating_bound(x$rating_min, "fit$rating_min")
   .mfrm_validate_rating_bound(x$rating_max, "fit$rating_max")
+  .mfrm_check_parameter_names(names(x$xi))
   invisible(x)
 }
 
@@ -89,6 +108,37 @@
   "Person-clustered sandwich SEs can be too small with few independent persons. Check the number of persons supporting each level."
 }
 
+.mfrm_jml_extreme_note <- function(fit) {
+  if (!identical(fit$method, "JML")) return(NULL)
+  extreme <- fit$person$ExtremeFlag %in% c(-1L, 1L)
+  if (!any(extreme)) return(NULL)
+  fixed <- which(is.finite(fit$encoding$person_anchor))
+  n_fixed <- sum(extreme[fixed])
+  n <- sum(extreme) - n_fixed
+  x <- fit$control$xtreme
+  c(if (n && isTRUE(x == 0))
+      sprintf(paste("With xtreme = 0, unanchored extreme totals (%d) have no finite JML measure or Fair average.",
+                    "Check the ratings and category limits. Keep these decisions pending."), n)
+    else if (n && isTRUE(x > 0))
+      sprintf("JML adjusted unanchored extreme totals (%d) with xtreme = %s %s", n, format(x),
+              if (.mfrm_ordinary_jml(fit)) "after calibration. Their scores and intervals depend on this choice."
+              else "during calibration. This can also change facet estimates."),
+    if (n_fixed) sprintf("Extreme totals with fixed abilities (%d) retain their supplied values.", n_fixed))
+}
+
+.mfrm_jml_panel_note <- function(fit) {
+  if (!identical(fit$method, "JML")) return(NULL)
+  e <- fit$encoding
+  counts <- tabulate(e$person0 + 1L, fit$n_person)
+  if (length(e$person_anchor)) counts <- counts[!is.finite(e$person_anchor)]
+  if (!length(counts)) return(NULL)
+  steps <- if (isTRUE(fit$xi_layout$step_len == 0L)) "no free steps" else
+    if (any(e$custom_step_fixed == 1L)) "some steps estimated" else "steps estimated"
+  paste0("Ratings per person without an ability anchor: ", paste(unique(range(counts)), collapse = "-"),
+         " (", steps, "). Short panels can inflate JML facet differences. ",
+         "Passing numerical checks does not guarantee interval coverage.")
+}
+
 .mfrm_calibration_scope <- function(fit, readiness = fit$readiness) {
   if (identical(fit$method, "JML")) {
     n <- sum(!is.finite(fit$person$Estimate))
@@ -98,7 +148,7 @@
     return(paste(c(if (length(audited) && audited != "finite_identified")
                      paste("The stored calibration coordinates are optimizer endpoints.",
                            "Use mfrm_contrasts() for the estimate and interval of an identified comparison."),
-                   "Ordinary JML can inflate facet dispersion with few ratings per person.",
+                   .mfrm_jml_panel_note(fit),
                    if (identical(fit$model, "GPCM")) {
                      switch(fit$summary$StructuralCovariance %||% "legacy",
                        joint_observed = "Facet, step and discrimination model SEs use joint information for the structural parameters and jointly estimated abilities.",
@@ -106,13 +156,16 @@
                        "This saved fit predates the covariance label. Earlier GMFRM JML model SEs conditioned on fitted abilities. Refit for joint observed-information SEs with unpenalized JML.")
                    },
                    .mfrm_joint_note(.mfrm_joint_wald(fit, readiness)),
-                   sprintf("Finite person measures: %d of %d.", fit$n_person - n, fit$n_person),
+                   if (isTRUE(readiness$ready)) sprintf("Finite person measures: %d of %d.", fit$n_person - n, fit$n_person),
+                   .mfrm_jml_extreme_note(fit),
                    if (fixed) sprintf("The %d supplied abilities have no estimated SE or interval. Other intervals condition on their values.", fixed),
                    if (extreme) sprintf("Person intervals unavailable for %d extreme scores (extreme_person_score).", extreme)),
                  collapse = " "))
   }
   if (identical(fit$method, "MML")) {
-    return(paste(c("Model SE assumes conditionally independent ratings.",
+    return(paste(c("MML facet differences and intervals depend on the assumed ability population.",
+                   "When assignments differ across groups, compare plausible group means on the same ratings.",
+                   "Model SE assumes conditionally independent ratings.",
                    "For dependence within persons, compare sandwich SEs for calibration parameters.",
                    .mfrm_sandwich_note(), .mfrm_step_use_note(fit$step_calibration, readiness)), collapse = " "))
   }
@@ -290,6 +343,21 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
          ". Inspect mfrm_step_thresholds().", call. = FALSE)
 }
 
+.mfrm_refresh_quadrature_inference <- function(fit) {
+  # The final precision check can invalidate tables built by the optimizer.
+  fit$readiness <- .mfrm_readiness(fit)
+  fit$summary$InferenceReady <- fit$readiness$ready
+  fit$summary$InferenceStatus <- fit$readiness$status
+  if (!fit$readiness$ready) {
+    if (NROW(fit$interactions))
+      fit$interactions <- .mfrm_checked_interactions(fit, fit$readiness)
+    if (NROW(fit$local_bias))
+      fit$local_bias <- .mfrm_local_results(fit$local_bias, fit$readiness,
+        "BiasEstimate", "BiasSE", c("BiasSE", "tStat", "pValue"))
+  }
+  fit
+}
+
 .mfrm_eval_quad_step <- function(fit, fine, q, next_q, adaptive_flag) {
   coarse_cov <- fit$xi_covariance_model
   fine_cov <- fine$xi_covariance_model
@@ -355,10 +423,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
     stable = stable,
     status = if (stable) "stable_at_checked_orders" else "quadrature_review_required"
   )
-  fine$readiness <- .mfrm_readiness(fine)
-  fine$summary$InferenceReady <- fine$readiness$ready
-  fine$summary$InferenceStatus <- fine$readiness$status
-  fine
+  .mfrm_refresh_quadrature_inference(fine)
 }
 
 .mfrm_run_quad_sequence <- function(fit, adaptive, limit, initial = fit$control$quad_points) {
@@ -379,10 +444,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
       orders = initial, selected_order = initial, quadrature_mode = "fixed",
       stable = FALSE, status = "initial_fit_not_converged", history = list()
     )
-    cur$readiness <- .mfrm_readiness(cur)
-    cur$summary$InferenceReady <- cur$readiness$ready
-    cur$summary$InferenceStatus <- cur$readiness$status
-    return(cur)
+    return(.mfrm_refresh_quadrature_inference(cur))
   }
   history <- list()
   while (2 * as.double(cur$control$quad_points) + 1 <= limit) {
@@ -423,10 +485,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
       stable = FALSE, history = list(),
       status = if (isTRUE(fit$converged)) "step_calibration_unavailable" else "initial_fit_not_converged"
     )
-    fit$readiness <- .mfrm_readiness(fit)
-    fit$summary$InferenceReady <- fit$readiness$ready
-    fit$summary$InferenceStatus <- fit$readiness$status
-    return(fit)
+    return(.mfrm_refresh_quadrature_inference(fit))
   }
   if (isTRUE(fit$control$adaptive_quad)) {
     out <- .mfrm_run_quad_sequence(fit, adaptive = TRUE, limit = limit)
@@ -503,10 +562,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
         orders = initials[i], selected_order = initials[i], quadrature_mode = "fixed",
         stable = FALSE, status = "initial_fit_not_converged", history = list()
       )
-      cur$readiness <- .mfrm_readiness(cur)
-      cur$summary$InferenceReady <- cur$readiness$ready
-      cur$summary$InferenceStatus <- cur$readiness$status
-      cur_list[[i]] <- cur
+      cur_list[[i]] <- .mfrm_refresh_quadrature_inference(cur)
       early_stop[i] <- TRUE
     }
   }
@@ -661,16 +717,45 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
     skew = mean(z^3), kurtosis = mean(z^4) - 3, se = spread / sqrt(n), row.names = "X1")
 }
 
-.mfrm_finish_batch <- function(fits, integration, return_fits, started,
-                               facet_shrinkage, facet_prior_sd, threads = 1L) {
-  if (identical(integration, "auto")) fits <- .mfrm_refine_quadrature_batch(fits, threads = threads)
-  if (identical(facet_shrinkage, "empirical_bayes"))
-    fits <- lapply(fits, .mfrm_activate_eb_facets, facet_prior_sd = facet_prior_sd)
+.mfrm_finish_batch <- function(fit_block, n, integration, return_fits, started,
+                               facet_shrinkage, facet_prior_sd, threads = 1L,
+                               ids = NULL, FUN = NULL, record = FALSE, invalid = NULL) {
+  # Resolve the common support before partitioning. Keep the original order
+  # (including invalid inputs) and defer callbacks until all fits are ready.
+  fits <- if (length(invalid)) invalid else vector("list", n)
+  good <- which(vapply(fits, is.null, logical(1)))
+  compact <- function(f, i) {
+    list(part = .mfrm_batch_reduce(f, i, ids[i], NULL, FALSE, record),
+         assumption = f$population$fixed_assumption, events = f$encoding$row_events,
+         state = if (!is.null(f$encoding)) .mfrm_joint_wald(f, f$readiness), error = f$error)
+  }
+  if (!return_fits && length(invalid))
+    for (i in setdiff(seq_along(fits), good)) fits[[i]] <- compact(fits[[i]], i)
+  width <- if (return_fits) n else 8L
+  notices <- list()
+  defer <- function(w) {
+    notices[[length(notices) + 1L]] <<- w
+    invokeRestart("muffleWarning")
+  }
+  run <- function(index) {
+    block <- fit_block(index)
+    if (identical(integration, "auto"))
+      block <- withCallingHandlers(.mfrm_refine_quadrature_batch(block, threads), warning = defer)
+    if (identical(facet_shrinkage, "empirical_bayes"))
+      block <- lapply(block, .mfrm_activate_eb_facets, facet_prior_sd = facet_prior_sd)
+    if (return_fits) block else lapply(seq_along(index), function(j) compact(block[[j]], good[index[j]]))
+  }
+  if (n) for (start in seq.int(1L, n, by = width)) {
+    index <- seq.int(start, min(n, start + width - 1L))
+    fits[good[index]] <- run(index)
+  }
+  for (w in notices) warning(w)
   # Different retained levels can make the same anchors partial in only some replicates.
-  assumptions <- lapply(fits, function(fit) fit$population$fixed_assumption)
+  assumptions <- lapply(fits, function(fit) if (return_fits) fit$population$fixed_assumption else fit$assumption)
   distinct <- unique(assumptions)
   for (assumption in distinct) .mfrm_warn_fixed_population(assumption)
-  states <- unique(unlist(lapply(fits, function(f) .mfrm_joint_wald(f, f$readiness))))
+  states <- unique(unlist(lapply(fits, function(f)
+    if (!return_fits) f$state else if (!is.null(f$encoding)) .mfrm_joint_wald(f, f$readiness))))
   for (state in setdiff(states, "regular")) .mfrm_warn_joint(state)
   err_idx <- which(vapply(fits, function(x) !is.null(x$error) && nzchar(x$error), logical(1)))
   err_df <- if (length(err_idx)) {
@@ -685,26 +770,19 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
                     nrow(err_df), length(fits), paste(err_df$Replicate, collapse = ", "),
                     err_df$Error[1L]), call. = FALSE)
   }
-  if (isTRUE(return_fits)) {
-    attr(fits, "elapsed_sec") <- proc.time()[[3L]] - started
-    if (!is.null(err_df)) attr(fits, "errors") <- err_df
-    return(fits)
+  parts <- if (return_fits) lapply(seq_along(fits), function(i)
+    .mfrm_batch_reduce(fits[[i]], i, ids[i], FUN, TRUE, record)) else lapply(fits, `[[`, "part")
+  out <- .mfrm_batch_collect(parts, ids, return_fits)
+  if (!is.null(err_df)) {
+    err_df$ReplicateID <- (ids %||% as.character(seq_along(fits)))[err_df$Replicate]
+    attr(out, "errors") <- err_df
   }
-  out <- data.frame(Replicate = seq_along(fits),
-    RetainedRows = vapply(fits, function(x) x$encoding$n_obs, integer(1)),
-    OmittedRows = vapply(fits, function(x) length(x$encoding$omitted_rows), integer(1)),
-    RepeatedRows = vapply(fits, function(x) length(x$encoding$duplicate_rows), integer(1)),
-    Converged = vapply(fits, function(x) isTRUE(x$converged), logical(1)),
-    Iterations = vapply(fits, function(x) as.integer(x$iterations), integer(1)),
-    LogLik = vapply(fits, function(x) as.numeric(x$loglik), numeric(1)),
-    MaxAbsGrad = vapply(fits, function(x) as.numeric(x$max_abs_grad), numeric(1)),
-    InferenceReady = vapply(fits, function(x) isTRUE(x$readiness$ready), logical(1)),
-    QuadratureStatus = vapply(fits, function(x) if (is.null(x$quadrature_check))
-      "not_checked" else x$quadrature_check$status, character(1)),
-    Error = vapply(fits, function(x) x$error %||% NA_character_, character(1)),
-    stringsAsFactors = FALSE)
-  attr(out, "row_events") <- lapply(fits, function(x) x$encoding$row_events)
-  if (!is.null(err_df)) attr(out, "errors") <- err_df
+  if (return_fits) {
+    attr(out, "elapsed_sec") <- proc.time()[[3L]] - started
+    return(out)
+  }
+  attr(out, "row_events") <- stats::setNames(lapply(fits, `[[`, "events"), out$ReplicateID)
+  names(assumptions) <- out$ReplicateID
   if (length(distinct) == 1L) attr(out, "fixed_population") <- distinct[[1L]]
   if (length(distinct) > 1L) attr(out, "population_assumptions_by_replicate") <- assumptions
   out

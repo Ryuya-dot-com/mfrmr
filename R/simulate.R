@@ -61,10 +61,8 @@
       stop("Missing population covariates in `person_data` for Person ID(s): ",
            paste(unique(persons[is.na(m_pd)]), collapse = ", "), ".", call. = FALSE)
     }
-    mf_p <- stats::model.frame(enc$pop_terms, data = person_data[m_pd, , drop = FALSE],
-                               xlev = enc$pop_xlevels, na.action = stats::na.pass)
-    mm_p <- stats::model.matrix(enc$pop_terms, data = mf_p, contrasts.arg = enc$pop_contrasts)
-    mm_p <- mm_p[, enc$pop_col_names, drop = FALSE]
+    .mfrm_require_covariates(enc$pop_terms, person_data, "`person_data`")
+    mm_p <- .mfrm_population_matrix(enc, person_data[m_pd, , drop = FALSE])
     mu <- as.double(mm_p %*% beta)
     if (any(!is.finite(mu))) {
       stop("Missing or non-finite population covariate values in `person_data`.", call. = FALSE)

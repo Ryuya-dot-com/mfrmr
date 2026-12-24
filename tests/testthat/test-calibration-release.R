@@ -233,7 +233,8 @@ test_that("input integrity and EB calibration propagate to public results", {
   expect_error(fit(mixed), "row 2.*oops")
   expect_error(describe_mfrm_data(mixed, "Person", facets, "Score"), "row 2.*oops")
   expect_error(fit(transform(d, Weight = -1), weight = "Weight"), "weight at row")
-  expect_warning(dup <- fit(rbind(d,d)), "Repeated person-facet")
+  expect_warning(dup <- fit(rbind(d,d)), "Repeated person-facet.*InputRow.*mfrmr_messages")
+  expect_output(print(dup), "duplicate imports")
   expect_true("repeated_rating_cells_require_review" %in% dup$readiness$reason_codes)
   weights <- fit(transform(d, Weight = 2), weight = "Weight")
   expect_equal(dup$loglik, weights$loglik, tolerance = 1e-7)
@@ -277,26 +278,28 @@ test_that("new cohorts recover severity and population location on the baseline 
   expect_false(any(drift$Flagged))
 })
 
-test_that("adjusted extreme JML scores differentiate the actual GPCM objective", {
+test_that("free discrimination rejects active JML adjustments and preserves interior scores", {
   set.seed(4093)
   d <- expand.grid(Person = 1:120, Rater = LETTERS[1:3], Task = letters[1:3])
   d$Score <- rbinom(nrow(d), 1, plogis(rnorm(120)[d$Person] + .6 * (d$Rater == "A")))
   d <- d[!(d$Person < 20 & d$Rater == "A"), ]
   d$Score[d$Person < 20] <- 0
   for (type in c("full_predictor", "ability_only")) {
-    f <- fit_mfrm(d, "Person", c("Rater","Task"), "Score", model = "GPCM", method = "JML",
-      slope_facet = "Rater", step_facet = "Common", xtreme = .3, slope_prior_sd = .22, slope_type = type)
+    run <- function(x) fit_mfrm(d, "Person", c("Rater","Task"), "Score", model = "GPCM", method = "JML",
+      slope_facet = "Rater", step_facet = "Common", xtreme = x, slope_prior_sd = .22, slope_type = type)
+    expect_error(run(.3), "scale origin.*xtreme = 0")
+    f <- run(0)
     expect_true(f$converged)
     residual <- as.numeric(fitted(f)) - d$Score
     a <- f$alpha_obs
     offset_scale <- if (type == "full_predictor") a else 1
-    location_score <- tapply(offset_scale * residual, d$Rater, sum)
-    expect_lt(diff(range(location_score)), 1e-4)
     p <- match(d$Person, f$person$Person)
     theta <- f$person$Estimate[p]
-    adjusted <- -.3 * f$person$ExtremeFlag[p] / f$person$ObsCount[p]
     predictor <- if (type == "full_predictor") qlogis(as.numeric(fitted(f))) else a * theta
-    slope_score <- tapply(predictor * residual - adjusted * a * theta, d$Rater, sum) +
+    active <- f$person$ExtremeFlag[p] == 0L
+    location_score <- tapply((offset_scale * residual)[active], d$Rater[active], sum)
+    expect_lt(diff(range(location_score)), 1e-4)
+    slope_score <- tapply((predictor * residual)[active], d$Rater[active], sum) +
       f$slopes$LogEstimate / .22^2
     expect_lt(diff(range(slope_score)), 1e-4)
   }
@@ -458,6 +461,69 @@ test_that("facet intervals survive extraction, rereading, workflow tables and re
   withheld <- attr(confint(j, "person"), "reason_code")
   expect_equal(names(withheld), paste0("Person:", pt$term[extreme]))
   expect_match(format_mfrm_table(j, "persons"), "extreme_person_score")
+})
+
+test_that("JML entry points agree on extreme totals and decision denominators", {
+  d <- load_mfrmr_data("example_core")
+  fs <- c("Rater", "Criterion")
+  d$Score[d$Person == "P001"] <- 1
+  d$Score[d$Person == "P002"] <- 4
+  f <- fit_mfrm(d, "Person", fs, "Score", method = "JML")
+  wf <- mfrm_workflow(d, "Person", fs, "Score")
+  w <- mfrm_analysis(d, "Person", fs, "Score", method = "JML", cut_scores = 2.5)
+  b <- mfrm_batch_fit(d, "Person", fs, "Score", score_matrix = cbind(one = d$Score), method = "JML")
+  for (other in list(w$fit, b[[1L]], step_mfrm_measure(wf, method = "JMLE")$fit)) {
+    expect_equal(other$control$xtreme, 0)
+    expect_equal(other$person, f$person)
+  }
+  dec <- w$diagnostics$decisions
+  expect_equal(c(dec$PassCount, dec$PassAvailable, dec$Available_ModelSE), c(24, 46, 46))
+  expect_match(dec$InferenceReason, "extreme_person_score")
+  expect_match(capture.output(print(w)) |> paste(collapse = " "), "Cutoff decisions require review")
+  expect_equal(summary(w)$metadata$calibration$Xtreme, 0)
+  md <- render_mfrm_report(w)
+  expect_length(strsplit(md, "xtreme = 0", fixed = TRUE)[[1]], 2L)
+  expect_match(md, "46 of 48")
+
+  old <- step_mfrm_measure(wf, method = "JML", xtreme = .3)
+  g <- old$fit
+  expect_equal(g$facets, f$facets)
+  expect_equal(g$steps, f$steps)
+  expect_equal(g$boundary_audit$status, f$boundary_audit$status)
+  expect_equal(g$summary$CalibrationRows, 736)
+  expect_match(render_mfrm_report(old), "xtreme = 0.3 after calibration", fixed = TRUE)
+  adj <- .tidymfrm_cut_decisions(g, 2.5)
+  expect_equal(c(adj$PassCount, adj$PassAvailable, adj$Available_ModelSE), c(25, 48, 48))
+  expect_identical(adj$InferenceStatus, "ready")
+
+  anchored <- step_mfrm_measure(wf, method = "JML", anchors = data.frame(
+    Facet = "Person", Level = c("P001", "P003"), Anchor = c(-3, 0)))
+  fixed <- .tidymfrm_cut_decisions(anchored$fit, 2.5)
+  expect_equal(c(fixed$PassAvailable, fixed$Available_ModelSE), c(47, 45))
+  expect_match(fixed$InferenceReason, "fixed_by_design")
+  expect_match(fixed$InferenceReason, "extreme_person_score")
+  p <- plot(anchored$fit, type = "cut_sensitivity", cut_grid = c(2.5, 3))
+  expect_match(levels(p$data$Panel)[1], "47 of 48")
+  expect_match(levels(p$data$Panel)[2], "45 of 48")
+  expect_true(all(attr(p, "cut_table")$PassAvailable == fixed$PassAvailable))
+})
+
+test_that("JML resolves endpoint distances and counts every positive-weight rating", {
+  d <- load_mfrmr_data("example_core")
+  a <- d$Person == "P001"
+  b <- d$Person == "P002"
+  d$Score[a] <- 1
+  d$Score[b] <- 4
+  fs <- c("Rater", "Criterion")
+  f <- fit_mfrm(d, "Person", fs, "Score", method = "JML", xtreme = 1e-13)
+  p <- predict(f, type = "probs")
+  expect_equal(sum(p[a, ] %*% 0:3) / 1e-13, 1, tolerance = 1e-8)
+  expect_equal(sum(p[b, ] %*% 3:0) / 1e-13, 1, tolerance = 1e-8)
+
+  d$W <- ifelse(a | b, 1e-15, 1)
+  d$Score[which(a)[1]] <- 2
+  m <- fit_mfrm(d, "Person", fs, "Score", method = "MML", weight = "W")
+  expect_equal(m$person$ExtremeFlag[1:2], c(0L, 1L))
 })
 
 test_that("mixed-method workflow refits use the settings of each estimator", {

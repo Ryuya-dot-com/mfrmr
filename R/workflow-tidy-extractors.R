@@ -13,6 +13,9 @@
 #' @param conf.level Confidence level for Wald intervals (default `0.95`).
 #' @param use_real_se With the default TRUE, facet and person intervals use RealSE.
 #'   Steps and slopes default to ModelSE.
+#' @param fit_method For facets or persons from a fit, use posterior integration
+#'   for MML and plug-in statistics otherwise, or select a basis explicitly.
+#'   Workflows use the choice in [step_mfrm_diagnose()].
 #' @param se_type Optional explicit calibration interval basis: `"model"`,
 #'   `"real"` (facets and persons) or `"sandwich"` (MML structural parameters).
 #'   This takes precedence over `use_real_se`. With an explicit selector,
@@ -25,6 +28,9 @@
 #'   Wald intervals are shown with a warning for review. Fixed person abilities and fixed facet locations retain their specified values, with
 #'   `fixed_by_design` status and missing standard errors and interval limits.
 #'   Point estimates and SE columns remain descriptive outputs.
+#' For workflow raters, `screen_flagged` is TRUE for a fit or location flag,
+#' FALSE for no flag and NA for an unresolved screen. The `flag` column
+#' describes that decision. Interval availability is reported separately.
 #'   G-Study tables include `conf.low`, `conf.high`, and `interval_status`;
 #'   see [mfrm_g_study()] for the approximation and reporting guard.
 #' @param ... Additional arguments (unused).
@@ -49,6 +55,11 @@ generics::tidy
 #' Returns a one-row `tibble` summarizing graph connectivity, model convergence and inference readiness,
 #' information criteria, latent EAP reliability, observed-score `G` and `Phi`,
 #' and flagged rater counts.
+#' For a diagnosed workflow, `evaluated_raters` and `unavailable_raters`
+#' partition the panel. `evaluated_ratings` and `unavailable_ratings`
+#' partition retained rows by whether a standardized residual is finite.
+#' `flagged_raters` and `unexpected_ratings` are missing when their
+#' respective denominators are zero. All six counts are missing before diagnosis.
 #'
 #' @param x A `tidymfrm` or `mfrm_fit` object.
 #' @param ... Additional arguments (unused).
@@ -71,6 +82,9 @@ generics::glance
 #' Appends observation-level expected rubric scores, raw and standardized Pearson
 #' residuals, observed category probabilities, and unexpected-response flags
 #' (`|StdResidual| >= 2.0`) to the analyzed rating rows.
+#' `UnexpectedFlag` is missing for a nonfinite standardized residual.
+#' Use `which(rows$UnexpectedFlag)` to select flagged rows. Use
+#' `is.na(rows$UnexpectedFlag)` to inspect unavailable cases.
 #'
 #' @param x A `tidymfrm` object.
 #' @param ... Additional arguments (unused).
@@ -87,6 +101,24 @@ generics::glance
 #' @export
 generics::augment
 
+.mfrm_tidy_fit_indices <- function(df, basis) {
+  selected <- .mfrm_on_fit_basis(df, basis)
+  missing <- rep(NA_real_, nrow(df))
+  tibble::tibble(
+    fit_basis = selected$FitBasis,
+    infit_mnsq = selected$InfitMnSq, infit_zstd = selected$InfitZSTD,
+    outfit_mnsq = selected$OutfitMnSq, outfit_zstd = selected$OutfitZSTD,
+    plugin_infit_mnsq = selected[["PluginInfitMnSq"]] %||% selected$InfitMnSq,
+    plugin_infit_zstd = selected[["PluginInfitZSTD"]] %||% selected$InfitZSTD,
+    plugin_outfit_mnsq = selected[["PluginOutfitMnSq"]] %||% selected$OutfitMnSq,
+    plugin_outfit_zstd = selected[["PluginOutfitZSTD"]] %||% selected$OutfitZSTD,
+    post_infit_mnsq = df[["PostInfitMnSq"]] %||% missing,
+    post_infit_zstd = df[["PostInfitZSTD"]] %||% missing,
+    post_outfit_mnsq = df[["PostOutfitMnSq"]] %||% missing,
+    post_outfit_zstd = df[["PostOutfitZSTD"]] %||% missing
+  )
+}
+
 #' @rdname tidy
 #' @export
 tidy.tidymfrm <- function(x,
@@ -96,6 +128,8 @@ tidy.tidymfrm <- function(x,
                           conf.level = 0.95,
                           use_real_se = TRUE,
                           ..., se_type = NULL) {
+  if (...length()) .mfrm_unused_arguments("tidy()", ...names(),
+    "Use `component` for the table, `se_type` for the interval basis and `conf.level` for coverage.")
   component <- match.arg(component)
   x <- .tidymfrm_refresh(x)
 
@@ -105,42 +139,32 @@ tidy.tidymfrm <- function(x,
     facets <- tidy.mfrm_fit(x$fit, "facets", conf.level, use_real_se, se_type = se_type)
     facets <- facets[facets$facet == x$spec$rater_facet, ]
     interval <- facets[match(rt$Level, facets$term), ]
-    post_in_r <- if ("PostInfitMnSq" %in% names(rt)) rt$PostInfitMnSq else rep(NA_real_, nrow(rt))
-    post_inz_r <- if ("PostInfitZSTD" %in% names(rt)) rt$PostInfitZSTD else rep(NA_real_, nrow(rt))
-    post_out_r <- if ("PostOutfitMnSq" %in% names(rt)) rt$PostOutfitMnSq else rep(NA_real_, nrow(rt))
-    post_outz_r <- if ("PostOutfitZSTD" %in% names(rt)) rt$PostOutfitZSTD else rep(NA_real_, nrow(rt))
-    fbasis_r <- if ("FitBasis" %in% names(rt)) rt$FitBasis else rep(x$diagnostics$fit_method %||% "plugin", nrow(rt))
     return(tibble::tibble(
       facet = rt$Facet,
       term = rt$Level,
-      estimate = rt$Estimate,
+      estimate = interval$estimate,
       std.error = interval$std.error,
       real.se = interval$real.se,
       sandwich.se = interval$sandwich.se, interval.se = interval$interval.se, interval_basis = interval$interval_basis,
       conf.low = interval$conf.low, conf.high = interval$conf.high,
       inference_status = interval$inference_status, inference_reason = interval$inference_reason,
-      fair_m = rt$FairM,
-      infit_mnsq = rt$InfitMnSq,
-      infit_zstd = rt$InfitZSTD,
-      outfit_mnsq = rt$OutfitMnSq,
-      outfit_zstd = rt$OutfitZSTD,
-      post_infit_mnsq = post_in_r,
-      post_infit_zstd = post_inz_r,
-      post_outfit_mnsq = post_out_r,
-      post_outfit_zstd = post_outz_r,
-      fit_basis = fbasis_r,
+      fair_m = interval$fair_m,
+      .mfrm_tidy_fit_indices(rt, x$diagnostics$fit_method),
       observed_sd = rt$SDScore,
       observed_min = rt$ObservedMin,
       observed_max = rt$ObservedMax,
       at_minimum = rt$AtMinimum,
       at_maximum = rt$AtMaximum,
       score_pattern = rt$ScorePattern,
+      screen_flagged = rt$ScreenFlagged,
       flag = rt$DiagnosticFlag,
       action = rt$RecommendedAction
     ))
   }
   if (component %in% c("facets", "persons", "steps", "slopes", "population", "explanatory", "interactions")) {
-    return(tidy.mfrm_fit(x$fit, component = component, conf.level = conf.level, use_real_se = use_real_se, se_type = se_type))
+    return(tidy.mfrm_fit(x$fit, component = component, conf.level = conf.level, use_real_se = use_real_se,
+                         se_type = se_type, fit_method = if (component %in% c("facets", "persons"))
+                           x$diagnostics$fit_method %||% "auto" else "auto"))
   }
   if (!is.null(se_type)) stop("se_type selects calibration intervals for raters, facets, persons, steps, slopes, population, explanatory or interactions.", call. = FALSE)
   if (component == "g_study") {
@@ -164,9 +188,17 @@ tidy.tidymfrm <- function(x,
 #' @export
 tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes", "population", "explanatory", "interactions"),
     conf.level = 0.95, use_real_se = TRUE,
-    ..., se_type = NULL) {
+    ..., se_type = NULL, fit_method = c("auto", "posterior", "plugin")) {
+    if (...length()) .mfrm_unused_arguments("tidy()", ...names(),
+        "Use `component` for the table, `se_type` for the interval basis and `conf.level` for coverage.")
     .mfrm_validate_fit(x)
     component <- match.arg(component)
+    fit_method <- match.arg(fit_method)
+    if (component %in% c("facets", "persons")) {
+        fm <- .mfrm_resolve_fit_method(x$facets, x$method, fit_method)
+    } else if (fit_method != "auto") {
+        stop("Use `fit_method` with `component = 'facets'` or `'persons'`.", call. = FALSE)
+    }
     explicit <- !is.null(se_type)
     basis <- if (explicit) match.arg(se_type, c("model", "real", "sandwich")) else
         if (use_real_se && component %in% c("facets", "persons")) "real" else "model"
@@ -177,14 +209,15 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
     unavailable <- readiness$ready & interval$Status != "Estimated"
     status[unavailable] <- "unavailable"
     reason[unavailable] <- interval$Status[unavailable]
-    fixed <- interval$Status == "fixed_by_design" |
-        (component == "facets" & interval$Status == "Fixed by constraint")
+    fixed <- interval$Status == "fixed_by_design" | startsWith(interval$Status, "Fixed by constraint")
     status[fixed] <- "fixed_by_design"
     reason[fixed] <- paste(c("fixed_by_design", readiness$reason_codes), collapse = "; ")
     if (component == "population") {
         tb <- x$population$table
         mod_se <- if (!is.null(tb)) tb$ModelSE else rep(NA_real_, nrow(interval))
         sw_se <- if (!is.null(tb)) tb$SandwichSE else rep(NA_real_, nrow(interval))
+        mod_se[fixed] <- sw_se[fixed] <- NA_real_
+        reason[fixed] <- ifelse(interval$Level[fixed] == "SD", "population_variance_fixed", "population_mean_fixed")
         return(tibble::tibble(term = interval$Level, parameter = interval$Parameter, scale = interval$Scale,
             estimate = interval$Estimate, std.error = if (explicit) interval$SE else mod_se,
             sandwich.se = sw_se, interval.se = interval$SE, interval_basis = basis,
@@ -200,7 +233,7 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
             inference_status = status, inference_reason = reason))
     }
     if (component == "interactions") {
-        it <- x$interactions
+        it <- .mfrm_checked_interactions(x, readiness)
         if (is.null(it) || nrow(it) == 0L) return(tibble::tibble())
         return(tibble::tibble(interaction = it$Interaction, level_a = it$LevelA, level_b = it$LevelB,
             term = interval$Level, estimate = it$Estimate,
@@ -217,27 +250,16 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
             inference_status = status, inference_reason = reason, formula = sl$Formula))
     }
     if (component == "facets") {
-        fc <- .mfrm_report_facet_locations(x$facets, fixed)
-        p_in <- if ("PostInfitMnSq" %in% names(fc)) fc$PostInfitMnSq else rep(NA_real_, nrow(fc))
-        p_iz <- if ("PostInfitZSTD" %in% names(fc)) fc$PostInfitZSTD else rep(NA_real_, nrow(fc))
-        p_ou <- if ("PostOutfitMnSq" %in% names(fc)) fc$PostOutfitMnSq else rep(NA_real_, nrow(fc))
-        p_oz <- if ("PostOutfitZSTD" %in% names(fc)) fc$PostOutfitZSTD else rep(NA_real_, nrow(fc))
+        fc <- .mfrm_report_facet_locations(x)
         return(tibble::tibble(facet = fc$Facet, term = fc$Level, estimate = fc$Estimate, std.error = if (explicit) interval$SE else fc$ModelSE,
             real.se = fc$RealSE, sandwich.se = fc$SandwichSE, interval.se = interval$SE, interval_basis = basis, conf.low = interval$Lower, conf.high = interval$Upper, inference_status = status,
-            inference_reason = reason, fair_m = fc$FairM, infit_mnsq = fc$InfitMnSq, infit_zstd = fc$InfitZSTD,
-            outfit_mnsq = fc$OutfitMnSq, outfit_zstd = fc$OutfitZSTD, post_infit_mnsq = p_in, post_infit_zstd = p_iz,
-            post_outfit_mnsq = p_ou, post_outfit_zstd = p_oz))
+            inference_reason = reason, fair_m = fc$FairM, .mfrm_tidy_fit_indices(fc, fm)))
     }
     if (component == "persons") {
-        pt <- x$person
-        p_in <- if ("PostInfitMnSq" %in% names(pt)) pt$PostInfitMnSq else rep(NA_real_, nrow(pt))
-        p_iz <- if ("PostInfitZSTD" %in% names(pt)) pt$PostInfitZSTD else rep(NA_real_, nrow(pt))
-        p_ou <- if ("PostOutfitMnSq" %in% names(pt)) pt$PostOutfitMnSq else rep(NA_real_, nrow(pt))
-        p_oz <- if ("PostOutfitZSTD" %in% names(pt)) pt$PostOutfitZSTD else rep(NA_real_, nrow(pt))
+        pt <- .mfrm_checked_persons(x)
         return(tibble::tibble(term = pt$Person, estimate = pt$Estimate, std.error = if (explicit) interval$SE else pt$ModelSE, real.se = pt$RealSE,
             wle = pt$WLE, wle.se = pt$WLE_SE, interval.se = interval$SE, interval_basis = basis, conf.low = interval$Lower, conf.high = interval$Upper, inference_status = status,
-            inference_reason = reason, fair_m = pt$FairM, infit_mnsq = pt$InfitMnSq, infit_zstd = pt$InfitZSTD,
-            post_infit_mnsq = p_in, post_infit_zstd = p_iz, post_outfit_mnsq = p_ou, post_outfit_zstd = p_oz,
+            inference_reason = reason, fair_m = pt$FairM, .mfrm_tidy_fit_indices(pt, fm),
             extreme_flag = pt$ExtremeFlag))
     }
     st <- .mfrm_refresh_steps(x)$steps
@@ -278,6 +300,9 @@ glance.tidymfrm <- function(x, ...) {
   x <- .tidymfrm_refresh(x)
   fit_summary <- if (!is.null(x$fit)) summary(x$fit)
   readiness <- fit_summary$readiness
+  dg <- x$diagnostics
+  raters <- dg$raters$ScreenFlagged
+  ratings <- .tidymfrm_obs_col(dg$observations, "UnexpectedFlag")
   tibble::tibble(
     model = if (!is.null(x$fit)) x$fit$model else NA_character_,
     method = if (!is.null(x$fit)) x$fit$method else NA_character_,
@@ -293,9 +318,12 @@ glance.tidymfrm <- function(x, ...) {
     eap_reliability = if (!is.null(x$fit)) x$fit$population$eap_reliability else NA_real_,
     g_coef = if (!is.null(x$gtheory)) x$gtheory$g_study_summary$G else NA_real_,
     phi_coef = if (!is.null(x$gtheory)) x$gtheory$g_study_summary$Phi else NA_real_,
-    flagged_raters = if (!is.null(x$diagnostics)) .tidymfrm_flag_count(x$diagnostics$raters) else NA_integer_,
-    unavailable_raters = if (!is.null(x$diagnostics)) sum(.tidymfrm_screen_unavailable(x$diagnostics$raters)) else NA_integer_,
-    unexpected_ratings = if (!is.null(x$diagnostics)) nrow(x$diagnostics$unexpected) else NA_integer_,
+    flagged_raters = .mfrm_count_flags(raters),
+    evaluated_raters = if (!is.null(dg)) sum(!is.na(raters)) else NA_integer_,
+    unavailable_raters = if (!is.null(dg)) sum(is.na(raters)) else NA_integer_,
+    unexpected_ratings = .mfrm_count_flags(ratings),
+    evaluated_ratings = if (!is.null(dg)) sum(!is.na(ratings)) else NA_integer_,
+    unavailable_ratings = if (!is.null(dg)) sum(is.na(ratings)) else NA_integer_,
     elapsed_sec = x$elapsed_sec,
     model_label = if (!is.null(fit_summary)) .tidymfrm_model_label(x$fit, fit_summary) else NA_character_
   )
@@ -316,6 +344,8 @@ glance.mfrm_fit <- function(x, ...) {
 #' @rdname augment
 #' @export
 augment.tidymfrm <- function(x, ...) {
+  if (...length()) .mfrm_unused_arguments("augment()", ...names(),
+    "For predictions on new rows use predict(x, newdata = ...).")
   x <- .tidymfrm_check_diagnostics(x)
   if (!is.null(x$diagnostics$observations)) {
     return(x$diagnostics$observations)

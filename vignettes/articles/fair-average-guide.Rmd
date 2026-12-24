@@ -18,7 +18,7 @@ knitr::opts_chunk$set(
 )
 ```
 
-Logit measures are indispensable for estimation and statistical testing, but stakeholders, program directors, and scoring committees usually think on the original rubric scale (for example, `1` to `4` points). **Fair Average** scores (`FairM`, `FairZ`, and common-plan `reference_scores`) translate calibrated logit measures back into expected rubric scores so examinees and raters can be compared without assignment-luck distortion.
+Fair averages express a model prediction in the original rubric points. To interpret one, specify the reference condition and check whether the design supports it. The choice of reference matters even when the model fits the observed ratings.
 
 This guide explains how to read `FairM` and `FairZ` accurately, when to use an explicit `reference_plan`, how every column corresponds to `FACETS` Table 7, and which pitfalls to avoid when reporting Fair Averages.
 
@@ -56,14 +56,24 @@ r3 <- rater_tbl[rater_tbl$Level == "R03", ]
 r6 <- rater_tbl[rater_tbl$Level == "R06", ]
 ```
 
-Two patterns jump out immediately:
+### What can the point estimates tell us?
 
-- **Examinee tie-breaking (`P001` vs. `P004`)**: Both examinees have an identical raw average (`ObsAvg = 3.000`), yet `FairM` places `P001` (`r sprintf("%.3f", p1$FairM)`) above `P004` (`r sprintf("%.3f", p4$FairM)`) after accounting for which raters and criteria each examinee faced.
-- **Rater ranking reversal (`R05` vs. `R04`, `R06` vs. `R03`)**: By raw average alone, `R05` (`r sprintf("%.3f", r5$ObsAvg)`) looks stricter than `R04` (`r sprintf("%.3f", r4$ObsAvg)`), and `R06` (`r sprintf("%.3f", r6$ObsAvg)`) looks noticeably stricter than `R03` (`r sprintf("%.3f", r3$ObsAvg)`). After controlling for who each rater scored, `R05` (`FairM` = `r sprintf("%.3f", r5$FairM)`) is actually **more lenient** than `R04` (`r sprintf("%.3f", r4$FairM)`), while `R06` (`r sprintf("%.3f", r6$FairM)`) and `R03` (`r sprintf("%.3f", r3$FairM)`) are virtually tied.
+- **Equal raw scores.** `P001` and `P004` both average 3.000. Their expected scores under the mean reference are `r sprintf("%.3f", p1$FairM)` and `r sprintf("%.3f", p4$FairM)`. An estimated difference alone cannot resolve an official tie.
+- **Rater comparisons.** Under the mean reference, `R05` has a higher expected score than `R04` (`r sprintf("%.3f", r5$FairM)` and `r sprintf("%.3f", r4$FairM)`), reversing the order of their observed averages. The estimates for `R06` and `R03` are close (`r sprintf("%.3f", r6$FairM)` and `r sprintf("%.3f", r3$FairM)`).
+
+Check uncertainty on the severity scale before interpreting either pair. Both individual 95% intervals below include zero. This leaves the direction uncertain. To assess equivalence, specify a meaningful tolerance in advance and compare the entire interval with it.
+
+```{r severity-comparisons}
+pairs <- list(R05_minus_R04 = c(R05 = 1, R04 = -1),
+              R06_minus_R03 = c(R06 = 1, R03 = -1))
+summary(mfrm_contrasts(fit_op, pairs, facet = "Rater"))[
+  c("Contrast", "Estimate", "Lower", "Upper", "SharedPersons", "Status")
+]
+```
 
 Visualize how `FairM` adjusts `ObsAvg` across all `48` examinees and `6` raters:
 
-```{r obs-vs-fair-plot, fig.width = 7.4, fig.height = 4.1, fig.alt = "Two-panel scatter plot comparing observed average score on the horizontal axis against FairM on the vertical axis for 48 examinees and 6 raters. Points above the diagonal were adjusted upward after accounting for stricter assigned raters or weaker assigned examinees; points below were adjusted downward."}
+```{r obs-vs-fair-plot, fig.width = 7.4, fig.height = 4.1, fig.alt = "Observed averages and mean-reference expected scores for 48 examinees and six raters. Points above the diagonal have higher expected than observed scores."}
 scatter_df <- rbind(
   data.frame(
     Facet = "Examinees (higher FairM = higher ability)",
@@ -106,18 +116,16 @@ ggplot2::ggplot(
 
 ### Reading direction: Examinee `FairM` vs. Rater `FairM`
 
-- **For an examinee**, higher `FairM` means **stronger performance** (expected rubric score if rated by an average rater on an average criterion). `FairM > ObsAvg` means the examinee faced stricter-than-average raters or harder-than-average criteria.
+- **For an examinee**, higher `FairM` indicates a higher expected score at the reference conditions. `FairM` can exceed `ObsAvg` even when everyone has the same assignment. The nonlinear transformation from logits to points can produce a gap on its own.
 - **For a rater**, **lower `FairM` means stricter scoring** (expected rubric score that this rater would award to an average examinee on an average criterion).
 
 ## 2. Why Fair Average is nonlinear (logit-to-score compression)
 
-`FairM` is **not** a constant additive correction to raw scores. Because the rating scale is bounded between `rating_min` (`1`) and `rating_max` (`4`), the mapping from latent ability $\theta$ to expected score follows an S-shaped test characteristic curve. The same logit gap between the most lenient rater (`R01`) and the strictest rater (`R03`) produces a much larger score difference in the middle of the ability distribution than near the floor or ceiling:
+A fixed severity difference has a smaller impact on expected points near the limits of the 1–4 scale. Compare the fitted curves for `R01` and `R03`, each averaged across the three criteria. The middle curve averages predictions across all 18 rater-by-criterion combinations with equal weights. This corresponds to an explicit common plan. `FairM` in this RSM instead evaluates the expected score at the mean locations. These two operations generally give different values.
 
-```{r nonlinear-fair-curve, fig.alt = "Expected score curves across person ability from minus 3.5 to plus 3.5 logits for the most lenient rater R01, the average rater reference (FairM), and the strictest rater R03. Vertical separation is largest near the middle of the scale and compresses near scores 1 and 4."}
+```{r nonlinear-fair-curve, fig.alt = "Expected scores for R01 and R03 averaged over three criteria, and the mean prediction across 18 equally weighted rater and criterion combinations. The gap narrows near the scale limits."}
 theta_grid <- seq(-3.5, 3.5, by = 0.1)
-mean_crit_ref <- mean(subset(fit_op$facets, Facet == "Criterion")$Estimate)
 
-# Average expected score across criteria for lenient R01, strict R03, and zero-origin FairM
 curve_for_rater <- function(rater_level, label) {
   nd <- expand.grid(
     theta = theta_grid,
@@ -131,7 +139,7 @@ curve_for_rater <- function(rater_level, label) {
   agg
 }
 
-# Average across all six raters and three criteria represents the mean reference curve
+# Give each combination equal weight after converting to rubric points.
 nd_all <- expand.grid(
   theta = theta_grid,
   Rater = unique(op$Rater),
@@ -140,16 +148,16 @@ nd_all <- expand.grid(
 )
 nd_all$Expected <- predict(fit_op, newdata = nd_all, type = "response")
 mean_curve <- aggregate(Expected ~ theta, nd_all, mean)
-mean_curve$Profile <- "Panel average (FairM reference)"
+mean_curve$Profile <- "Mean of 18 predictions"
 
 curve_df <- rbind(
-  curve_for_rater("R01", "Lenient rater (R01)"),
+  curve_for_rater("R01", "R01"),
   mean_curve,
-  curve_for_rater("R03", "Strict rater (R03)")
+  curve_for_rater("R03", "R03")
 )
 curve_df$Profile <- factor(
   curve_df$Profile,
-  levels = c("Lenient rater (R01)", "Panel average (FairM reference)", "Strict rater (R03)")
+  levels = c("R01", "Mean of 18 predictions", "R03")
 )
 
 ggplot2::ggplot(
@@ -176,7 +184,7 @@ Both `FairM` and `FairZ` appear in `FACETS` Table 7 and `fair_average_table()`:
 - **`FairM` (mean reference)**: Holds every other facet at its **observed finite-element mean** in the calibration.
 - **`FairZ` (zero reference)**: Holds every other facet at **exact `0` logits**.
 
-When all non-person facets are centered at zero, examinee `FairM` and `FairZ` are identical—but notice that **rater `FairM` and `FairZ` already differ** above (`R01`: `2.729` vs. `2.881`) because the cohort's mean examinee ability is not zero!
+In this centered RSM the two references coincide for examinees. For `R01`, `FairM` is 2.729 and `FairZ` is 2.881 because the examinees' mean estimated ability differs from zero.
 
 Now watch what happens when a non-zero external anchor shifts the `Criterion` mean away from zero (for example, anchoring `Content = +0.60`, which moves the `Criterion` mean to `+1.003` logits):
 
@@ -191,9 +199,9 @@ fair_anc <- fair_average_table(fit_anc, facets = "Person")
 head(fair_anc$raw_by_facet$Person[, c("Level", "ObsAvg", "FairM", "FairZ", "Measure")], 5)
 ```
 
-`FairM` stays **completely invariant** (`P001` remains `r sprintf("%.3f", p1$FairM)`), whereas `FairZ` jumps to `r sprintf("%.3f", fair_anc$raw_by_facet$Person$FairZ[1])` because `0` logits is no longer the criterion average. For this reason, report **`FairM`** (or an explicit `reference_plan`) rather than `FairZ` whenever anchors or non-centered facets are present.
+The anchor in this example shifts the origin. For `P001`, the mean-reference score remains `r sprintf("%.3f", p1$FairM)` and the zero-reference score becomes `r sprintf("%.3f", fair_anc$raw_by_facet$Person$FairZ[1])`. Choose the reference that answers the assessment question. Changing several anchors can also change relative locations.
 
-Similarly, applying `FACETS`-style linear measure rescaling via `umean` and `uscale` shifts `Measure` and `SE` while leaving `FairM` untouched:
+Changing display units with `umean` and `uscale` transforms `Measure`. The standard error is multiplied by `uscale`. `FairM` stays on the rubric scale.
 
 ```{r umean-uscale}
 fair_scaled <- fair_average_table(fit_op, facets = "Rater", umean = 50, uscale = 10)
@@ -245,7 +253,7 @@ If your `mfrmr` numbers differ slightly from a `FACETS` Table 7 printout, verify
 
 1. **Estimator**: Use `method = "JML"` (not the `MML` default).
 2. **Orientation and origin**: Confirm facet signs (`Sign = -1` by default; `spec = list(positive_facets = ...)` if a facet is positive in `FACETS`), non-centered facet (`noncenter_facet`), anchors, and any `umean` / `uscale`.
-3. **Retained rows and extremes**: Confirm identical missing-code handling, observation weights, and extreme-score policy (`xtreme = 0.3` matches `FACETS`'s default extreme adjustment). Check `fit_op$summary[c("N", "CalibrationRows", "FitDiagnosticRows")]`.
+3. **Retained rows and extreme totals**. Match the missing codes, observation weights and extreme-score adjustment in the two runs. JML defaults to `xtreme = 0`. If the comparison run uses a 0.3-point adjustment, specify `xtreme = 0.3`. Check `fit_op$summary[c("N", "CalibrationRows", "FitDiagnosticRows")]` and the number of usable Fair averages.
 4. **Declared category bounds**: Supply `rating_min` and `rating_max` explicitly if any permitted rubric score never occurred in the data.
 5. **Fit-statistic basis and Wilson–Hilferty correction**: Use plug-in fit (`fit_method = "plugin"`) and match `control = list(whexact = ...)` when comparing `ZSTD`.
 

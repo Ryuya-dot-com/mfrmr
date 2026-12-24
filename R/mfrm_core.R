@@ -626,20 +626,18 @@ weighted_mean_safe <- function(x, w) {
     weighted_mean(x, w)
 }
 
-infer_default_rater_facet <- function(facet_names, fallback_first = TRUE) {
+infer_default_rater_facet <- function(facet_names, required_by = NULL) {
     facet_names <- as.character(facet_names)
-    if (length(facet_names) == 0)
-        return(NULL)
-    lowered <- tolower(facet_names)
-    patterns <- c("rater", "judge", "grader", "reader", "scorer", "assessor", "evaluator")
-    hits <- vapply(lowered, function(x) any(vapply(patterns, function(p) grepl(p, x, fixed = TRUE), logical(1))),
-        logical(1))
-    if (any(hits)) {
-        return(facet_names[which(hits)[1]])
-    }
-    if (isTRUE(fallback_first))
-        facet_names[1]
-    else NULL
+    hits <- grep("rater|judge|grader|reader|scorer|assessor|evaluator|examiner|marker|reviewer",
+                 facet_names, ignore.case = TRUE, value = TRUE)
+    if (length(hits) == 1L) return(hits)
+    if (is.null(required_by)) return(NULL)
+    if (length(facet_names) == 1L) return(facet_names)
+    reason <- if (length(hits)) "Several facet names suggest raters" else "No facet name identifies a rater"
+    stop(errorCondition(paste0(reason, ". Set `", required_by,
+        "` to the column identifying who scored each response. Available facets are ",
+        paste(facet_names, collapse = ", "), "."),
+        class = "mfrm_ambiguous_rater", facets = facet_names, candidates = hits))
 }
 
 calc_interrater_agreement <- function(obs_df, facet_cols, rater_facet, res = NULL) {

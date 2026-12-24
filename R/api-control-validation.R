@@ -1,7 +1,9 @@
 # Validate before coercion so recorded controls are the controls actually used.
 .mfrm_validate_numerics <- function(quad_points, maxit, reltol, slope_prior_sd = NULL,
-                                  facet_prior_sd = NULL) {
+                                  facet_prior_sd = NULL, xtreme = 0) {
   scalar <- function(x) is.numeric(x) && !is.complex(x) && is.null(dim(x)) && length(x) == 1L && is.finite(x)
+  if (!scalar(xtreme) || is.object(xtreme) || xtreme < 0)
+    stop("`xtreme` must be one finite nonnegative number. Use 0 for no adjustment.", call. = FALSE)
   for (nm in c("quad_points", "maxit")) {
     x <- get(nm)
     lower <- if (nm == "quad_points") 5L else 1L
@@ -24,8 +26,9 @@
 }
 
 .mfrm_validate_rating_bound <- function(value, name) {
-  if (!is.numeric(value) || is.complex(value) || !is.null(dim(value)) ||
-      length(value) != 1L || !is.finite(value) || value != round(value)) {
+  if (!is.numeric(value) || is.object(value) || is.complex(value) || !is.null(dim(value)) ||
+      length(value) != 1L || !is.finite(value) || value != round(value) ||
+      abs(value) > .Machine$integer.max) {
     stop("`", name, "` must be one finite integer rubric score.", call. = FALSE)
   }
   as.double(value)
@@ -59,15 +62,43 @@
     stop("`slope_prior_sd` requires a GMFRM with estimated slopes.", call. = FALSE)
 }
 
+# Keys must be safe even when a lookup table contains just one of two
+# distinct numbers that would print as the same label.
+.mfrm_id_labels <- function(x, source) {
+  if (!is.null(dim(x)) || is.list(x) || is.complex(x))
+    stop(source, " must contain one ID per row. Supply a vector of labels.", call. = FALSE)
+  labels <- as.character(x)
+  if (is.double(x)) {
+    rows <- which(!is.na(x) & !duplicated(x))
+    printed <- labels[rows]
+    if (!is.object(x) || identical(class(x), "AsIs")) {
+      mark <- getOption("OutDec")
+      if (!identical(mark, ".")) printed <- sub(mark, ".", printed, fixed = TRUE)
+      parsed <- suppressWarnings(as.double(printed))
+      values <- unclass(x)[rows]
+      bad <- which(!is.finite(parsed) | abs(values) >= 2^53 | parsed != values)
+    } else {
+      # A class can supply its own nonnumeric labels (e.g. calendar dates).
+      bad <- which(duplicated(printed))
+    }
+    if (length(bad))
+      stop("Unsafe numeric ID in ", source, " at row ", rows[bad[1L]],
+           ". Converting it to a label can lose precision and merge distinct IDs. ",
+           "Import the original IDs as character strings in all matching tables.", call. = FALSE)
+  }
+  labels
+}
+
 .mfrm_normalize_ids <- function(data, ids) {
   trimmed <- integer(length(ids))
   names(trimmed) <- ids
   for (id in ids) {
     raw <- data[[id]]
-    label <- trimws(as.character(raw))
+    original <- .mfrm_id_labels(raw, paste0("`", id, "`"))
+    label <- trimws(original)
     blank <- which(!is.na(label) & !nzchar(label))
     if (length(blank)) stop("Blank ", id, " ID at row ", blank[1L], ".", call. = FALSE)
-    trimmed[id] <- sum(label != as.character(raw), na.rm = TRUE)
+    trimmed[id] <- sum(label != original, na.rm = TRUE)
     if (trimmed[id]) {
       if (is.factor(raw)) {
         levels(raw) <- trimws(levels(raw))
@@ -78,14 +109,31 @@
   list(data = data, trimmed = trimmed)
 }
 
+# Reject semantic classes before conversion can expose dates, durations or
+# the signed storage of a foreign integer type as ordinary ratings.
+.mfrm_score_values <- function(x) {
+  if (is.factor(x))
+    stop("The score column must contain numeric rating values. Convert factor labels to numeric scores before calibration.", call. = FALSE)
+  if (is.object(x) || !is.null(dim(x)) ||
+      !typeof(x) %in% c("integer", "double", "character", "logical"))
+    stop("The score column must be a plain vector of numeric rating values. Check dates, times and encoded integers before converting scores.", call. = FALSE)
+  suppressWarnings(as.double(x))
+}
+
+.mfrm_check_columns <- function(data, columns, source = "the data") {
+  dupes <- intersect(columns, names(data)[duplicated(names(data))])
+  if (length(dupes))
+    stop("Selected columns include duplicate names in ", source, ": ", paste(dupes, collapse = ", "),
+         ". Rename columns so each name is unique.", call. = FALSE)
+}
+
 .mfrm_ingest_ratings <- function(data, person, facets, score, weight = NULL) {
   ids <- c(person, facets)
+  .mfrm_check_columns(data, c(ids, score, weight))
   input <- .mfrm_normalize_ids(data, ids)
   data <- input$data
   raw <- data[[score]]
-  if (is.factor(raw) || is.complex(raw) || !is.atomic(raw) || !is.null(dim(raw)))
-    stop("The score column must contain numeric rating values. Convert factor labels to numeric scores before calibration.", call. = FALSE)
-  y <- suppressWarnings(as.numeric(raw))
+  y <- .mfrm_score_values(raw)
   bad <- which(is.nan(y) | is.infinite(y) | (is.na(y) & !is.na(raw) & nzchar(trimws(as.character(raw)))))
   if (length(bad)) stop("Invalid score in `", score, "`: ", length(bad), " row(s), first at row ", bad[1L],
                          " ('", raw[bad[1L]], "'). Supply finite integer scores.", call. = FALSE)

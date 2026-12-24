@@ -119,13 +119,6 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
                 action = "Inspect `describe_mfrm_data(...)$missing_recoding` before reporting exclusions.")
         }
     }
-    if (any(duplicated(names(data)))) {
-        dupes <- unique(names(data)[duplicated(names(data))])
-        if (any(required %in% dupes)) {
-            stop("Selected columns include duplicate names in the data: ", paste(intersect(required,
-                dupes), collapse = ", "), ". ", "Rename columns so each name is unique.", call. = FALSE)
-        }
-    }
     if (length(facet_cols) == 0) {
         stop("No facet columns were specified. ", "Supply at least one column name via 'facets' from the long-format rating table ",
             "(e.g., facets = c('Rater', 'Task')).", call. = FALSE)
@@ -269,11 +262,11 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
             }
         }
     }
-    if (!is.numeric(rating_min) || is.complex(rating_min) || length(rating_min) != 1L || !is.finite(rating_min) ||
+    if (!is.numeric(rating_min) || is.object(rating_min) || is.complex(rating_min) || length(rating_min) != 1L || !is.finite(rating_min) ||
         abs(rating_min - round(rating_min)) > score_tol || abs(round(rating_min)) > .Machine$integer.max) {
         stop("`rating_min` must be a single finite integer category value.", call. = FALSE)
     }
-    if (!is.numeric(rating_max) || is.complex(rating_max) || length(rating_max) != 1L || !is.finite(rating_max) ||
+    if (!is.numeric(rating_max) || is.object(rating_max) || is.complex(rating_max) || length(rating_max) != 1L || !is.finite(rating_max) ||
         abs(rating_max - round(rating_max)) > score_tol || abs(round(rating_max)) > .Machine$integer.max) {
         stop("`rating_max` must be a single finite integer category value.", call. = FALSE)
     }

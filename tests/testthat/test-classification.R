@@ -51,7 +51,7 @@ test_that("the public RSM route preserves shared polytomous thresholds", {
     # that source restriction while checking the conditional arithmetic.
     if (method == "JML") expect_error(classification_table(fit,
       data.frame(Item = c("A", "C")), 0, 2, c(-1, 0, 1)),
-      "boundary_not_scoring_ready:has_exclusions")
+      "boundary_not_scoring_ready:has_exclusions.*ExtremeFlag.*mfrmr_messages")
     x <- classification_table(fit, data.frame(Item = c("A", "C")), 0, 2, c(-1, 0, 1),
       readiness_policy = if (method == "JML") "review" else "error")
     expect_identical(x$source$ready, method == "MML")

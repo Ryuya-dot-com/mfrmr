@@ -209,6 +209,11 @@ test_that("the full Word report writes its tables and rater cards", {
   render_mfrm_report(wf, format = "docx", file = tmp_docx, digits = 2L)
   expect_true(file.exists(tmp_docx))
   expect_true("word/document.xml" %in% utils::unzip(tmp_docx, list = TRUE)$Name)
+  content <- officer::docx_summary(officer::read_docx(tmp_docx))$text
+  expect_true(any(grepl("^Table 1", content)))
+  expect_true(any(grepl("Suggested focus", content, fixed = TRUE)))
+  active <- if (identical(wf$diagnostics$fit_method, "posterior")) "PostInfitMnSq" else "InfitMnSq"
+  expect_true(active %in% content)
 })
 
 test_that("the workflow reports GMFRM discrimination and Markov rater drift", {

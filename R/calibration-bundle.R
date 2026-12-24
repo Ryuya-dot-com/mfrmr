@@ -37,7 +37,7 @@
   enc <- fit$encoding
   lay <- fit$xi_layout
   exact <- .mfrm_ordinary_jml(fit)
-  audit <- if (exact) .mfrm_current_boundary(fit) else fit$boundary_audit
+  audit <- if (identical(fit$method, "JML")) .mfrm_current_boundary(fit) else fit$boundary_audit
   step_audit <- .mfrm_step_support_audit(fit)
   ready <- .mfrm_readiness(fit)
   non_blocking <- c("nonunit_observation_weights_inference_unvalidated",
@@ -55,12 +55,8 @@
   if (local) {
     flat_xi <- audit$flat
     if (length(audit$units)) flat_xi <- flat_xi / audit$units
-    flat_facets <- stats::setNames(lapply(seq_along(enc$base_facets), function(f) {
-      cols <- lay$facet_start[f] + seq_len(lay$facet_len[f])
-      m <- .mfrm_facet_basis(enc, f) %*% flat_xi[cols, , drop = FALSE]
-      rownames(m) <- enc$facet_levels[[f]]
-      m
-    }), enc$base_facets)
+    flat_facets <- stats::setNames(lapply(seq_along(enc$base_facets), function(f)
+      .mfrm_facet_shifts(fit, flat_xi, f)), enc$base_facets)
     flat_explanatory <- stats::setNames(lapply(names(enc$explanatory_meta), function(fnm) {
       f <- enc$explanatory_meta[[fnm]]$facet_idx
       cols <- lay$facet_start[f] + seq_len(lay$facet_len[f])
@@ -188,11 +184,21 @@
        scale_status = .mfrm_scoring_scale_status(fit))
 }
 
-.mfrm_calibration_provenance <- function(fit, resolved) {
+.mfrm_calibration_provenance <- function(fit, resolved, previous = NULL) {
   enc <- fit$encoding
-  specification <- lapply(resolved[setdiff(names(resolved), c("data", "person_data", "facet_data"))],
-                          .mfrm_spec_value)
-  covariate_design <- if (!is.null(resolved$person_data) || length(enc$explanatory_meta)) {
+  if (is.null(previous)) {
+    specification <- lapply(resolved[setdiff(names(resolved), c("data", "person_data", "facet_data"))],
+                            .mfrm_spec_value)
+    input_rows <- nrow(resolved$data)
+    input_hash <- .mfrm_rating_hash(resolved$data, enc)
+  } else {
+    # Excluded rows are not recoverable from the retained design.
+    specification <- resolved
+    input_rows <- previous[["calibration_input_rows"]]
+    input_hash <- previous[["calibration_input_sha256"]]
+  }
+  covariate_design <- if (!is.null(resolved$person_data) || length(enc$explanatory_meta) ||
+                          "covariate_design_sha256" %in% names(previous)) {
     .mfrm_sha256(list(
       persons = enc$person_levels, population = enc$pop_X_mat,
       facets = lapply(enc$explanatory_meta, function(x) x$B), levels = enc$facet_levels))
@@ -213,10 +219,10 @@
     optimizer_maxit = fit$control$maxit, optimizer_reltol = fit$control$reltol,
     if (fit$method == "MML") c(integration = resolved$mml_integration,
       final_quad_points = fit$control$quad_points, population = fit$population$mode),
-    calibration_input_rows = nrow(resolved$data), calibration_retained_rows = fit$n_obs,
+    calibration_input_rows = input_rows, calibration_retained_rows = fit$n_obs,
     specification_sha256 = .mfrm_sha256(specification), actual_control_sha256 = .mfrm_sha256(effective_control),
     covariate_design_sha256 = covariate_design,
-    calibration_input_sha256 = .mfrm_rating_hash(resolved$data, enc),
+    calibration_input_sha256 = input_hash,
     calibration_retained_sha256 = .mfrm_retained_hash(enc$retained_data, enc,
       enc$rating_min + enc$score0, enc$weight),
     parameters_sha256 = .mfrm_sha256(.mfrm_scoring_parameters(fit))

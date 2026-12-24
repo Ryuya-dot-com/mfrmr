@@ -1,3 +1,37 @@
+test_that("unequal panels and partial anchors cannot supply a testlet location link", {
+  d <- load_mfrmr_data("example_core")
+  d <- d[(d$Person <= "P024") == (d$Rater %in% c("R01", "R02")), ]
+  unequal <- d[d$Person != "P001", ]
+  fs <- c("Rater", "Criterion")
+  anc <- data.frame(Facet = "Rater", Level = c("R01", "R03"), Anchor = 0)
+  fit <- function(data, anchors = NULL) fit_mfrm_testlet(data, testlet = "Rater",
+    facets = fs, anchors = anchors, fixed_testlet_variance = 0)
+  contrast <- function(f) mfrm_contrasts(f, list(cross = c(R02 = 1, R04 = -1)), "Rater")$estimates
+  partial <- fit(d, anc[1, ])
+  batched <- mfrm_testlet_batch_fit(unequal, cbind(unequal$Score), testlet = "Rater",
+    facets = fs, fixed_testlet_variance = 0, anchors = anc[1, ])[[1L]]
+  for (f in list(fit(unequal), partial, batched)) {
+    expect_true(f$checks$NumericalReady && f$connectivity$connected)
+    expect_identical(f$readiness$reason_codes, "population_assumption_linked")
+    z <- contrast(f)
+    expect_identical(z$Status, "inference_not_ready/population_assumption_linked")
+    expect_true(is.na(z$Estimate) && is.na(z$SE))
+    expect_error(vcov(f), "shared persons")
+    expect_error(predict(f), "population assumptions")
+  }
+  linked <- fit(unequal, anc)
+  expect_true(linked$readiness$ready)
+  expect_identical(contrast(linked)$Status, "provided")
+  # Simulate the old audit on a stored fit without changing its assignments.
+  partial$prep$within_person_rank_checked <- NULL
+  partial$readiness <- linked$readiness
+  expect_identical(summary(partial)$readiness$reason_codes, "population_assumption_linked")
+  expect_true(is.na(contrast(partial)$Estimate))
+  expect_true(partial$readiness$ready)
+  partial$prep$basis <- NULL
+  expect_identical(summary(partial)$readiness$reason_codes, "saved_design_requires_refit")
+})
+
 test_that("changing the block definition changes shared pairs within persons", {
   d <- load_mfrmr_data("example_agreement")
   fs <- c("Task", "Rater")
@@ -100,6 +134,9 @@ test_that("minimum replication is reported without changing the replication chec
 
 test_that("the saved example uses the same ratings and calibration as the live testlet fit", {
   saved <- read_example_bundle("core-testlet")
+  incoming <- load_mfrmr_data("example_core")
+  incoming$Score <- as.Date(incoming$Score, origin = "1970-01-01")
+  expect_error(predict(saved, incoming, type = "log_predictive"), "plain vector")
   live <- make_rater_testlet("example_core")
   expect_identical(saved$prep$retained_data, load_mfrmr_data("example_core"))
   expect_identical(saved$readiness, live$readiness)

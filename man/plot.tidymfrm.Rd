@@ -22,9 +22,19 @@
 
 \item{type}{Plot type:
 \itemize{
-\item \code{"pathway"}: Facet measures against Infit or Outfit. Pass
-\code{fit_statistic = "both"} for two panels, \code{fit_method = "both"} on MML fits to connect plug-in and posterior (\code{TAM::msq.itemfit}) MnSq per element, \code{reference_bands = list(c(0.50, 1.50))} for secondary reference lines, and \code{facet = "Rater"} to select raters.
+\item \code{"pathway"}: Facet measures against \code{Infit} or \code{Outfit}. Pass
+\code{fit_statistic = "both"} for separate panels and \code{facet = "Rater"} to select raters.
+On MML fits, \code{fit_method = "both"} connects plug-in and posterior-integrated
+mean squares for each element. Use \code{reference_bands = list(c(.50, 1.50))}
+to add secondary reference lines.
 \item \code{"wright"}: Leftward person histogram, density or frequency stars, facet locations and steps.
+Use \code{person_fill = "fair_average"} for one tile per person coloured
+by expected rating. Shapes distinguish the dark markers in the other columns.
+Use \code{person_display = "dots"} for exact abilities. Fair average fill
+then shades the background by rounded scores on the common ruler.
+With Fair average fill, add \code{fair_average = TRUE} for the numeric ruler.
+Use \code{compact = TRUE} for a narrow figure with counts in place of element labels.
+These options also apply to the Wright map in a dashboard.
 Pass \code{person_display = "stars", persons_per_star = 3, yardstick = 2} for
 two rows per logit. The right-hand Fair average ruler accepts a \code{reference_plan}.
 See \code{\link{plot.mfrm_fit}} for its reference conditions and bin boundaries.
@@ -57,7 +67,10 @@ For within-person random blocks see \code{\link{plot.mfrm_testlet}}.
 \item \code{"dstudy"}: D-Study generalizability (\eqn{G}) and dependability (\eqn{\Phi}{Phi}) curves across sample sizes.
 \item \code{"dstudy_frontier"}: Best point projection achievable at or below each evaluated rating count, with separate G and Phi targets.
 \item \code{"gstudy"}: Observed-plan coefficients by subscore and for the weighted composite.
-\item \code{"persons"}: Person logit ability vs rubric-scale \code{Fair(M)} with 95\% \verb{Real SE} intervals and cut-score lines.
+\item \code{"persons"}: Person logit ability vs rubric-scale \code{Fair(M)}.
+Horizontal intervals use Real SE for ability. Set \code{level} to change the default 0.95.
+For this plot and \code{"cut_sensitivity"}, explicit \code{cut_scores}
+replace stored lines. Use \code{cut_scores = NULL} to hide them.
 \item \code{"person_fit"}: Person Outfit against the reported person-fit index
 (\eqn{l_z^*} or \eqn{l_z}).
 \item \code{"residual_qq"}: Normal Q-Q plot of standardized Pearson observation residuals.
@@ -85,8 +98,9 @@ a single page and \code{ask = FALSE} to print without pausing. See
 \item{interactive}{Return an optional Plotly widget for Wright maps, category curves, raters, pathways and fit sensitivity.}
 \item{show_notes}{Logical; if \code{TRUE}, displays \code{attr(p, "mfrm_notes")} as a caption on each plot or below a Plotly widget.}
 \item{newdata}{For Wright maps, one calibrated context for adjacent-category crossings. For \code{type = "category_curves"} or \code{"steps"}, a data frame with
-all model facet columns and one row per rating context. With GPCM, the
-default is the first retained context. Predictions span ability -4 to 4.}
+all model facet columns and one row per rating context. Conditional predictions
+span ability -4 to 4. With no context, curves follow the fitted model plot.
+A dashboard uses one row for both the Wright map and the category curves.}
 }
 \value{
 Multiple pages return a printable list of plots. Use \code{draw = FALSE}
@@ -96,7 +110,7 @@ a \code{ggplot} object (with \code{attr(, "mfrm_notes")}), or for \code{type = "
 a \code{tidymfrm_dashboard} named list of four \code{ggplot} panels.
 }
 \description{
-Produces clean, publication-ready, color-vision-safe \code{ggplot2} figures from a
+Produces diagnostic \code{ggplot2} figures from a
 \code{\link[=tidymfrm]{mfrm_analysis()}} workflow object. Every multi-group aesthetic pairs \code{colour}
 (\code{"okabe_ito"}, \code{"viridis"}, or \code{"monochrome"}) with distinct point \code{shape}
 and \code{linetype} encodings. Page and selection counts can appear even when notes are hidden.

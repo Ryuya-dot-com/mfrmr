@@ -31,7 +31,7 @@ mfrm_analysis(
   facet_data = NULL,
   quad_points = 31L,
   mml_integration = c("auto", "fixed", "adaptive"),
-  xtreme = 0.3,
+  xtreme = 0,
   warn_connectivity = TRUE,
   nesting = NULL,
   g_scores = NULL,
@@ -60,7 +60,8 @@ mfrm_analysis(
   dff_focal = NULL,
   dff_p_adjust = "holm",
   dff_repeated = c("screen", "withhold"),
-  dff_reference = NULL
+  dff_reference = NULL,
+  whexact = FALSE
 )
 
 tidymfrm(
@@ -89,7 +90,7 @@ tidymfrm(
   facet_data = NULL,
   quad_points = 31L,
   mml_integration = c("auto", "fixed", "adaptive"),
-  xtreme = 0.3,
+  xtreme = 0,
   warn_connectivity = TRUE,
   nesting = NULL,
   g_scores = NULL,
@@ -118,7 +119,8 @@ tidymfrm(
   dff_focal = NULL,
   dff_p_adjust = "holm",
   dff_repeated = c("screen", "withhold"),
-  dff_reference = NULL
+  dff_reference = NULL,
+  whexact = FALSE
 )
 }
 \arguments{
@@ -149,7 +151,8 @@ For a GMFRM with common steps on a common rubric, use \code{"Common"}.}
 
 \item{person_score}{\code{"auto"}, \code{"EAP"}, or \code{"WLE"}.}
 
-\item{rater_facet}{Optional character string naming the rater facet; inferred automatically if \code{NULL}.}
+\item{rater_facet}{Column identifying the scorer. With multiple facets,
+specify it if no name or several names suggest a rater.}
 
 \item{rating_min, rating_max}{Optional integer rubric bounds.}
 
@@ -160,7 +163,8 @@ With a roster, \code{summary(wf)$missing_by_level} gives the full breakdown
 from \code{\link{describe_mfrm_data}}. The report lists levels with assignment gaps.}
 
 \item{compare_methods}{Optional character vector of additional estimators
-(e.g., \code{c("MML", "JML_jeffreys", "CML")}) to cross-validate sensitivity.}
+(e.g., \code{c("MML", "JML_jeffreys", "CML")}) for a sensitivity check.
+See \code{\link{step_mfrm_measure}} for which raters can be compared.}
 
 \item{population_formula}{Optional latent-regression formula for \code{MML}. In a mixed-estimator sensitivity check the formula, person covariates and population SD apply to the MML fit.}
 
@@ -180,7 +184,14 @@ is zero. The default estimates the mean and SD with centered facets.}
 
 \item{mml_integration}{\code{"auto"} (default for MML), \code{"fixed"}, or \code{"adaptive"}. Automatic integration compares two orders, including structural covariance and SE stability; it is not a bound on integration error or coverage.}
 
-\item{xtreme}{Extreme-score adjustment for \code{JML} (default \code{0.3} for FACETS compatibility).}
+\item{whexact}{Include the Wilson-Hilferty \eqn{q/3} term in plug-in ZSTD
+(\code{FALSE} by default). Posterior-integrated ZSTD always includes this
+term. This option leaves mean squares, estimates and standard errors unchanged.}
+
+\item{xtreme}{JML adjustment in weighted total-score units. The default
+\code{0} leaves unanchored extreme totals without finite measures or Fair
+averages. To reproduce the 0.4.5 workflow setting, specify \code{xtreme = 0.3}.
+See \code{\link[=fit_mfrm]{fit_mfrm()}} for the effect on calibration.}
 
 \item{warn_connectivity}{Logical; if \code{TRUE} (default), emits a \code{warning()} before
 estimation if disconnected rating subsets or empty interior categories are detected.}
@@ -206,17 +217,17 @@ facets. Each vector must name all its levels and sum to one.}
 
 \item{target_phi}{Target dependability index \eqn{\Phi}{Phi} (default \code{0.80}).}
 
-\item{mnsq_range}{Acceptable \verb{Infit MnSq} interval for rater screening (default \code{c(0.70, 1.30)}).}
+\item{mnsq_range}{Inclusive \verb{Infit MnSq} screening interval (default \code{c(0.70, 1.30)}).}
 
 \item{zstd_limit}{Absolute \code{ZSTD} screening threshold (default \code{2.0}).}
 
 \item{fit_method}{Fit-statistic basis used for rater screening: \code{"auto"} (default;
-uses posterior-integrated \code{PostInfitMnSq}/\code{PostInfitZSTD} matching \code{TAM::msq.itemfit}
+uses posterior-integrated \code{PostInfitMnSq}/\code{PostInfitZSTD}
 for \code{MML}, and point-estimate plug-in \code{InfitMnSq}/\code{InfitZSTD} for \code{JML}/\code{CML}),
 \code{"posterior"}, or \code{"plugin"}. \code{RealSE} always uses plug-in \code{InfitMnSq}.}
 
 \item{bias_df_method}{Degrees-of-freedom convention for 2-way pairwise bias
-screening: \code{"facets"} (FACETS 4.5.3 \code{RajuSA-Welch} / von Davier 2025) or \code{"classical"}.}
+screening: \code{"facets"} (FACETS 4.5.3 \code{RajuSA-Welch} df convention) or \code{"classical"}.}
 
 \item{dff_group}{Optional person-group column name in \code{data} for DFF screening.
 Inspect person overlap and score frequencies in \verb{summary(wf)$dff_support},
@@ -251,7 +262,8 @@ mixtures imply different thresholds; \code{CutLogitMin}/\code{CutLogitMax} give 
 (\code{0L} to skip). The calibrated response probabilities provide the draws,
 and each draw is refitted with the same model and estimation settings.
 The table gives the requested and usable refit counts per facet level.
-Bootstrap SEs and percentile intervals require at least two usable refits.}
+Bootstrap SEs and percentile intervals require at least two usable refits.
+Fixed locations have no estimated SE, interval or usable refit count.}
 
 \item{threads}{Number of C++ worker threads for \code{bootstrap} (default \code{1L}).}
 
@@ -263,6 +275,8 @@ a fixed standard-normal population. \code{NULL} uses the \code{mfrmr} default.}
 A completed \code{tidymfrm} object supporting \code{summary()}, \code{plot()},
 \code{predict()}, \code{coef()}, \code{vcov()}, \code{confint()}, \code{tidy()}, \code{glance()},
 \code{augment()}, and \code{\link[=render_mfrm_report]{render_mfrm_report()}}.
+For \code{logLik()}, \code{nobs()}, \code{AIC()}, \code{BIC()} and model
+comparisons see \code{\link[=tidymfrm-s3-methods]{workflow methods}}.
 }
 \description{
 Executes the complete three-pillar performance-assessment workflow in a

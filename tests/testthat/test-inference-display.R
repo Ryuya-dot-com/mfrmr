@@ -15,6 +15,46 @@ test_that("tidy intervals follow core readiness and log-slope intervals", {
   }
 })
 
+test_that("conditional transfers distinguish connected and disconnected steps", {
+  # A total of 3 on two 0:3 ratings relates steps 1 and 3 only.
+  x <- list(n_cat = 4L, person0 = c(0L, 0L), score0 = c(1L, 2L))
+  expect_false(.mfrm_cml_shared_steps(x))
+  x$person0 <- c(x$person0, 1L, 1L)
+  x$score0 <- c(x$score0, 1L, 1L)
+  expect_true(.mfrm_cml_shared_steps(x))
+})
+
+test_that("a missing interval alone does not remove identified scores from pass counts", {
+  x <- readRDS(test_path("fixtures", "split-43130001.rds"))
+  for (method in c("JML", "CML")) {
+    f <- suppressWarnings(fit_mfrm(x, "Person", c("Rater","Criterion"), "Score",
+                                   method = method, rating_min = 1, rating_max = 5))
+    dec <- .tidymfrm_cut_decisions(f, 3)
+    expect_equal(dec$PassAvailable, if (method == "JML") 59L else 60L)
+    expect_equal(dec$PassCount, 32L)
+    expect_equal(dec$Available_ModelSE, 0L)
+    note <- .tidymfrm_cut_note(dec, f)
+    expect_true(any(grepl("Borderline counts are unavailable", note)))
+    expect_false(any(grepl("Pass counts and rates are unavailable", note)))
+    expect_identical(any(grepl("other decisions pending", note)), method == "JML")
+    expect_equal(predict(f, x), fitted(f))
+  }
+})
+
+test_that("separated interaction cells with both categories in each margin withhold new predictions", {
+  x <- expand.grid(Person = paste0("P", 1:8), Rater = c("A","B"), Criterion = c("X","Y"))
+  x$Score <- as.integer((x$Rater == "A") == (x$Criterion == "X"))
+  fs <- c("Rater","Criterion")
+  for (method in c("JML","CML")) {
+    expect_warning(f <- fit_mfrm(x, "Person", fs, "Score", method = method,
+                                 facet_interactions = fs), "No finite structural")
+    expect_warning(pred <- predict(f, x), "no finite calibration.*Tabulate scores by facet combination.*mfrmr_messages")
+    expect_true(all(is.na(pred)))
+    expect_true(all(is.na(f$person$FairM)))
+    expect_match(.tidymfrm_cut_decisions(f, 0.5)$InferenceReason, "no_finite_calibration")
+  }
+})
+
 test_that("FairM cutoffs invert weighted expectations for each person's task mix", {
   d <- mfrmr::load_mfrmr_data("example_core")
   d <- d[!(as.integer(sub("P", "", d$Person)) %% 2 == 0 & d$Criterion == "Content"), ]
@@ -58,6 +98,7 @@ test_that("FairM cutoffs invert weighted expectations for each person's task mix
     expect_true(is.na(outside$Borderline90_ModelSE))
     expect_equal(outside$Available_ModelSE, 0)
     expect_match(outside$InferenceReason, "outside")
+    expect_true(any(grepl("endpoint", .tidymfrm_cut_note(outside, f))))
   }
 })
 
@@ -107,6 +148,15 @@ test_that("reports preserve equal-count plans and original rating row numbers", 
   md <- render_mfrm_report(wf, "markdown")
   expect_match(md, "Rater 4 x Criterion 3, projected Phi = 0.831", fixed = TRUE)
   expect_match(md, "| 3 | 4 | 12.000 | 0.860 | 0.828 | Yes | Yes |", fixed = TRUE)
+  initial <- strsplit(md, "## 1.", fixed = TRUE)[[1L]][1L]
+  expect_false(grepl("D-Study plans", initial, fixed = TRUE))
+  for (sign in c(-1, 1)) {
+    report <- render_mfrm_report(wf, facet_contrasts = list(Gap = sign*c(R04 = 1, R02 = -1)))
+    first <- strsplit(report, "## 1.", fixed = TRUE)[[1L]][1L]
+    expect_match(first, if (sign == 1) "R04 minus R02" else "R02 minus R04")
+    expect_match(first, "95% individual CI", fixed = TRUE)
+    expect_match(first, "Shared performances unverified", fixed = TRUE)
+  }
 
   d$Score[2] <- NA_real_
   wf_csv <- mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score") |>
@@ -137,12 +187,15 @@ test_that("unidentifiable planning retains calibration and rating review", {
   expect_error(step_mfrm_gtheory(calibration), "not identifiable")
   expect_warning(wf <- tidymfrm(d, "Person", c("Rater", "Criterion"), "Score"), "G-Study unavailable")
   wf <- unserialize(serialize(wf, NULL))
-  expect_equal(coef(wf), coef(calibration))
+  expect_warning(workflow_coef <- coef(wf), class = "mfrm_population_link_warning")
+  expect_warning(calibration_coef <- coef(calibration), class = "mfrm_population_link_warning")
+  expect_equal(workflow_coef, calibration_coef)
   expect_null(summary(wf)$d_study)
   expect_match(summary(wf)$gtheory_reason, "not identifiable")
   expect_equal(nrow(summary(wf)$rater_diagnostics), 4L)
   html <- render_mfrm_report(wf, "html")
   expect_match(html, "Inference readiness is review_required (population_assumption_linked)", fixed = TRUE)
+  expect_match(html, "Compare plausible ability distributions")
   expect_match(html, "G-Study unavailable:.*not identifiable")
   expect_error(tidymfrm(d, "Person", c("Rater", "Criterion"), "Score", g_facets = "Absent"),
                "Missing column")

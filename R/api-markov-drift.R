@@ -64,6 +64,7 @@
     }
     facets <- unique(facets)
     role_cols <- c(person, rater, time, score, facets)
+    .mfrm_check_columns(data, role_cols)
     if (anyDuplicated(c(person, rater, time, score)) || any(facets %in% c(person, rater, time, score))) {
         stop("`person`, `rater`, `time`, `score`, and `facets` must name distinct columns.", call. = FALSE)
     }
@@ -71,6 +72,9 @@
     if (length(missing_cols) > 0L) {
         stop("Missing required column(s) in `data`: ", paste(missing_cols, collapse = ", "), ".", call. = FALSE)
     }
+    x <- data[[score]]
+    if (is.object(x) || !is.numeric(x) || !is.null(dim(x)))
+        stop("`score` must contain plain numeric integer category values.", call. = FALSE)
     df <- as.data.frame(data[, role_cols, drop = FALSE], stringsAsFactors = FALSE)
     n_raw <- nrow(df)
     has_na <- Reduce(`|`, lapply(df, function(col) {
@@ -93,26 +97,29 @@
         stop("At least 4 complete rating rows are required to fit a drift MFRM.", call. = FALSE)
     }
     raw_score <- df[[score]]
-    if (!is.numeric(raw_score) || is.complex(raw_score) || any(!is.finite(raw_score)) || any(raw_score !=
-        floor(raw_score))) {
+    if (any(!is.finite(raw_score)) || any(abs(raw_score) > .Machine$integer.max) ||
+        any(raw_score != floor(raw_score))) {
         stop("`score` must contain finite integer category values.", call. = FALSE)
     }
     raw_score <- as.integer(raw_score)
     if (is.null(score_levels)) {
         s_min <- min(raw_score)
         s_max <- max(raw_score)
+        if (as.double(s_max) - s_min >= .Machine$integer.max)
+            stop("The observed category range exceeds R's integer indexing capacity.", call. = FALSE)
         if (s_max <= s_min) {
             stop("`score` must contain at least two distinct rating categories.", call. = FALSE)
         }
         score_levels <- seq.int(s_min, s_max)
     }
     else {
-        if (!is.numeric(score_levels) || is.complex(score_levels) || length(score_levels) < 2L || any(!is.finite(score_levels)) ||
+        if (!is.numeric(score_levels) || is.object(score_levels) || !is.null(dim(score_levels)) ||
+            length(score_levels) < 2L || any(!is.finite(score_levels)) || any(abs(score_levels) > .Machine$integer.max) ||
             any(score_levels != floor(score_levels))) {
             stop("`score_levels` must be a vector of at least 2 finite integers.", call. = FALSE)
         }
         score_levels <- sort(unique(as.integer(score_levels)))
-        if (length(score_levels) < 2L || !all(diff(score_levels) == 1L)) {
+        if (length(score_levels) < 2L || !all(diff(as.double(score_levels)) == 1L)) {
             stop("`score_levels` must be consecutive integers (e.g., `0:4` or `1:5`).", call. = FALSE)
         }
         if (any(!raw_score %in% score_levels)) {
@@ -130,11 +137,11 @@
         stop("At least 2 distinct raters are required.", call. = FALSE)
     if (length(time_levels) < 2L)
         stop("At least 2 distinct time points/waves are required.", call. = FALSE)
-    j_idx <- match(trimws(as.character(df[[person]])), person_levels)
-    r_idx <- match(trimws(as.character(df[[rater]])), rater_levels)
+    j_idx <- match(trimws(.mfrm_id_labels(df[[person]], person)), person_levels)
+    r_idx <- match(trimws(.mfrm_id_labels(df[[rater]], rater)), rater_levels)
     t_idx <- match(if (is.factor(df[[time]]) || is.numeric(df[[time]]) || inherits(df[[time]], c("Date",
         "POSIXt"))) {
-        as.character(df[[time]])
+        .mfrm_id_labels(df[[time]], time)
     }
     else {
         trimws(as.character(df[[time]]))
@@ -146,7 +153,7 @@
     fixed_separated <- FALSE
     for (fc in facets) {
         lv <- .drift_order_id_levels(df[[fc]])
-        f_id <- match(trimws(as.character(df[[fc]])), lv)
+        f_id <- match(trimws(.mfrm_id_labels(df[[fc]], fc)), lv)
         facet_levels[[fc]] <- lv
         facet_idx[[fc]] <- f_id
         if (length(lv) >= 2L) {
@@ -1484,17 +1491,18 @@ predict.mfrm_drift <- function(object, newdata = NULL, type = c("fair_score", "e
     }
     cols <- object$input$columns
     req <- c(cols$rater, cols$time, object$input$active_facets)
+    .mfrm_check_columns(newdata, c(req, cols$person), "`newdata`")
     miss_req <- setdiff(req, names(newdata))
     if (length(miss_req) > 0L) {
         stop("`newdata` is missing required column(s): ", paste(miss_req, collapse = ", "), ".", call. = FALSE)
     }
     n_nd <- nrow(newdata)
-    r_id <- match(trimws(as.character(newdata[[cols$rater]])), object$input$levels$rater)
+    r_id <- match(trimws(.mfrm_id_labels(newdata[[cols$rater]], cols$rater)), object$input$levels$rater)
     if (anyNA(r_id))
         stop("`newdata` contains unknown rater level(s).", call. = FALSE)
     t_raw <- if (is.factor(newdata[[cols$time]]) || is.numeric(newdata[[cols$time]]) || inherits(newdata[[cols$time]],
         c("Date", "POSIXt"))) {
-        as.character(newdata[[cols$time]])
+        .mfrm_id_labels(newdata[[cols$time]], cols$time)
     }
     else {
         trimws(as.character(newdata[[cols$time]]))
@@ -1507,7 +1515,7 @@ predict.mfrm_drift <- function(object, newdata = NULL, type = c("fair_score", "e
         ft <- object$facet_table
         for (fc in object$input$active_facets) {
             sub_ft <- ft[ft$Facet == fc, , drop = FALSE]
-            f_id <- match(trimws(as.character(newdata[[fc]])), sub_ft$Level)
+            f_id <- match(trimws(.mfrm_id_labels(newdata[[fc]], fc)), sub_ft$Level)
             if (anyNA(f_id))
                 stop("`newdata` contains unknown level(s) for fixed facet `", fc, "`.", call. = FALSE)
             eta_offset <- eta_offset + sub_ft$Estimate[f_id]
@@ -1527,7 +1535,7 @@ predict.mfrm_drift <- function(object, newdata = NULL, type = c("fair_score", "e
         th_vec <- rep(as.numeric(th_vec), length.out = n_nd)
     }
     else if (cols$person %in% names(newdata)) {
-        p_id <- match(trimws(as.character(newdata[[cols$person]])), object$input$levels$person)
+        p_id <- match(trimws(.mfrm_id_labels(newdata[[cols$person]], cols$person)), object$input$levels$person)
         if (anyNA(p_id)) {
             stop("`newdata` contains unknown `Person` ID(s); supply explicit `ability` for new examinees.",
                 call. = FALSE)

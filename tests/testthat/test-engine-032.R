@@ -503,6 +503,78 @@ test_that("factor score labels cannot become internal codes in unified rating in
   expect_error(confint(fit, component = "facets"), "factor_score_input")
 })
 
+test_that("score types are checked before conversion, including batch and saved scoring", {
+  d <- load_mfrmr_data("example_core")
+  fs <- c("Rater", "Criterion")
+  fit <- function(x, ...) fit_mfrm(x, "Person", fs, "Score", ...)
+  ref <- fit(d)
+  b <- unserialize(serialize(mfrm_calibration_bundle(ref, "type-check"), NULL))
+  y <- d$Score
+  for (v in list(as.Date(y, origin = "1970-01-01"), as.POSIXct(y, origin = "1970-01-01", tz = "UTC"),
+                 as.difftime(y, units = "days"), as.raw(y),
+                 structure(-y, class = "uint32"))) {
+    x <- d
+    x$Score <- v
+    expect_error(fit(x, missing_codes = TRUE), "plain vector")
+    expect_error(describe_mfrm_data(x, "Person", fs, "Score"), "plain vector")
+    expect_error(mfrm_batch_fit(list(x), "Person", fs, "Score"), "plain vector")
+    expect_error(score_mfrm_bundle(b, x), "plain vector")
+    expect_error(predict(ref, x, type = "wle"), "integer-valued")
+    expect_error(check_mfrm_testlet_design(x, testlet = "Rater", facets = fs), "plain vector")
+  }
+  matrix_fit <- function(m) mfrm_batch_fit(d, "Person", fs, "Score", score_matrix = m)
+  m <- structure(cbind(y, -y), class = "uint32")
+  expect_error(matrix_fit(m), "plain numeric")
+  expect_error(matrix_fit(data.frame(a = y, b = structure(-y, class = "uint32"))), "plain numeric")
+  expect_error(mfrm_testlet_batch_fit(d, m, testlet = "Rater", facets = fs), "integer/numeric")
+  expect_error(fit(transform(d, Score = 2^32 - y)), "integer range")
+  expect_error(matrix_fit(cbind(y, 2^32 - y)), "integer-valued")
+  expect_error(fit(d, rating_max = 2^32), "finite integer")
+  expect_equal(fit(transform(d, Score = as.character(y)))$loglik, ref$loglik)
+  negative <- fit(transform(d, Score = y - 5L))
+  expect_equal(negative$rating_min, -4)
+  expect_identical(negative$encoding$score0, ref$encoding$score0)
+  expect_equal(negative$loglik, ref$loglik)
+  unsigned <- readBin(as.raw(y + 251L), "integer", length(y), size = 1, signed = FALSE)
+  high <- fit(transform(d, Score = unsigned))
+  expect_equal(c(high$rating_min, high$rating_max), c(252, 255))
+  expect_identical(high$encoding$score0, ref$encoding$score0)
+})
+
+test_that("dates are valid drift occasions but not scores", {
+  d <- load_mfrmr_data("example_core")
+  d$Wave <- as.Date("2026-01-01") + as.integer(d$Rater %in% c("R01", "R02"))
+  prep <- function(x, levels = NULL)
+    .drift_prepare_input(x, "Person", "Rater", "Wave", "Score", "Criterion", score_levels = levels)
+  expect_identical(prep(d)$levels$time, c("2026-01-01", "2026-01-02"))
+  expect_error(prep(transform(d, Score = Wave)), "integer category")
+  expect_error(prep(transform(d, Score = 2^32 - Score)), "integer category")
+  expect_error(prep(d, c(1:4, 2^32)), "finite integers")
+})
+
+test_that("facet labels must not alias population or step coefficients", {
+  d <- load_mfrmr_data("example_core")
+  i <- as.integer(factor(d$Rater))
+  d$Pop <- c("SD", "B", "C", "D")[i]
+  d$Common <- c("Step_3", "B", "C", "D")[i]
+  fit <- function(x, name) fit_mfrm(x, "Person", c(name, "Criterion"), "Score")
+  expect_error(fit(d, "Pop"), "Ambiguous parameter name 'Pop:SD'")
+  expect_error(fit(d, "Common"), "Ambiguous parameter name 'Common:Step_3'")
+  d$Pop <- c("log_sd", "t", "u", "v")[i]
+  expect_error(mfrm_batch_fit(list(d), "Person", c("Pop", "Criterion"), "Score"), "Pop:log_sd")
+  d$Pop <- d$Rater
+  f <- fit(d, "Pop")
+  expect_false(anyDuplicated(names(coef(f))) > 0)
+  expect_equal(f$loglik, fit(d, "Rater")$loglik)
+  names(f$xi)[1] <- "Pop:log_sd"
+  expect_error(vcov(unserialize(serialize(f, NULL))), "Ambiguous parameter name")
+  duplicate <- d
+  duplicate$other <- -d$Score
+  names(duplicate)[ncol(duplicate)] <- "Score"
+  expect_error(fit(duplicate, "Rater"), "duplicate names")
+  expect_error(predict(fit(d, "Rater"), duplicate, type = "wle"), "duplicate names")
+})
+
 test_that("free MML population means are checked jointly with constrained facet locations", {
   d <- load_mfrmr_data("example_core")
   p <- match(d$Person, unique(d$Person))
@@ -512,9 +584,21 @@ test_that("free MML population means are checked jointly with constrained facet 
   expect_error(fit_mfrm(d, "Person", facets, "Score"), "location design is rank-deficient")
   expect_warning(fit <- fit_mfrm(d, "Person", facets, "Score", method = "MML", population_sd = 1),
                  class = "mfrm_fixed_population_warning")
-  expect_true(summary(fit)$readiness$ready)
+  # Changing the Teacher effect and R04 in tandem can shift the origin
+  # only by changing the R04 contrasts. Fixing the mean hides this alias.
+  expect_true(fit$converged)
+  expect_identical(summary(fit)$readiness$reason_codes, "population_assumption_linked")
+  expect_warning(vcov(fit, facet = "Rater"), class = "mfrm_population_link_warning")
+  expect_error(confint(fit), "population_assumption_linked")
+  w <- list(A = c(R02 = 1, R01 = -1), B = c(R04 = 1, R03 = -1))
+  tab <- summary(mfrm_contrasts(fit, w, "Rater"))
+  expect_identical(tab$WithinPersonSupport, c(TRUE, FALSE))
+  expect_identical(tab$Status, c("provided", "inference_not_ready/population_assumption_linked"))
+  fit$conditional_location_rank$rank <- fit$conditional_location_rank$columns
+  expect_false(summary(fit)$readiness$ready)
   for (model in c("RSM", "PCM")) {
-    expect_error(fit_mfrm(d, "Person", facets, "Score", model = model, step_facet = "Criterion",
+    expect_error(fit_mfrm(d, "Person", facets, "Score", model = model,
+                          step_facet = if (model == "PCM") "Criterion",
                           population_formula = ~ 1, warn_connectivity = FALSE),
                  "population and facet location design is rank-deficient")
   }

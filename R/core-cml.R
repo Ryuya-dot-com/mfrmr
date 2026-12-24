@@ -175,6 +175,23 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
          support_gap = gap, gain = gain)
 }
 
+# A failed LP may still yield a useful direction without scaling. A retry
+# can supply a cut or a verified boundary witness, never a zero-gain decision.
+.mfrm_cml_direction_lp <- function(obj, lhs, n_people, solver = lpSolve::lp) {
+    signs <- rep("<=", nrow(lhs))
+    rhs <- c(rep(0, nrow(lhs) - 1L), 1)
+    fit <- solver("max", obj, lhs, signs, rhs)
+    if (fit$status != 5L) return(fit)
+    alt <- solver("max", obj, lhs, signs, rhs, scale = 0L)
+    x <- alt$solution
+    if (alt$status != 0L || !is.finite(alt$objval) || length(x) != length(obj) ||
+        any(!is.finite(x)) || min(x) < -1e-9 || any(lhs %*% x > rhs + 1e-9) ||
+        alt$objval / n_people <= 1e-9 || sum(obj * x) / n_people <= 1e-9 ||
+        abs(sum(obj * x) - alt$objval) > 1e-9 * max(1, abs(alt$objval))) return(fit)
+    alt$unscaled_retry <- TRUE
+    alt
+}
+
 # A conditional sufficient statistic lies on a likelihood boundary if a
 # direction maximizes the observed statistic with a strict gain over some
 # other rating pattern having the same person total.
@@ -401,23 +418,25 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
 
     obj <- c(direction_gain, -direction_gain)
     norm_row <- matrix(1, 1L, 2L * q)
+    retry <- list()
     for (it in seq_len(80L)) {
         lhs <- if (nrow(C_mat)) rbind(cbind(C_mat, -C_mat), norm_row) else norm_row
-        lp <- lpSolve::lp("max", obj, lhs, rep("<=", nrow(lhs)), c(rep(0, nrow(C_mat)), 1))
+        lp <- .mfrm_cml_direction_lp(obj, lhs, n_people)
+        if (isTRUE(lp$unscaled_retry)) retry$unscaled_retry <- TRUE
         if (lp$status != 0L || !is.finite(lp$objval)) {
-            return(list(detected = FALSE, status = "solver_unavailable", solver_status = lp$status))
+            return(c(list(detected = FALSE, status = "solver_unavailable", solver_status = lp$status), retry))
         }
         gain <- lp$objval / n_people
         if (gain <= 1e-9) {
-            return(list(detected = FALSE, status = "no_conditional_recession_detected"))
+            return(c(list(detected = FALSE, status = "no_conditional_recession_detected"), retry))
         }
         direction <- lp$solution[seq_len(q)] - lp$solution[q + seq_len(q)]
         ev <- eval_cuts(direction)
         if (ev$gap / n_people <= 1e-9) {
             gap <- verify_gap(direction)
             if (abs(gap / n_people) <= 1e-7 && sum(abs(direction)) <= 1 + 1e-7) {
-                return(list(detected = TRUE, status = "no_finite_conditional_mle",
-                            direction = direction, support_gap = gap, gain = gain))
+                return(c(list(detected = TRUE, status = "no_finite_conditional_mle",
+                              direction = direction, support_gap = gap, gain = gain), retry))
             }
         }
         if (!nrow(ev$cuts)) break
@@ -425,24 +444,51 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
         C_mat <- unique(rbind(C_mat, ev$cuts))
         if (nrow(C_mat) == prev_n) break
     }
-    .mfrm_cml_boundary_network_lp(q, n_people, observed, direction_gain, groups, verify_gap)
+    c(.mfrm_cml_boundary_network_lp(q, n_people, observed, direction_gain, groups, verify_gap), retry)
 }
 
-# Conditional moments at the fitted RSM predictors. The last column carries
+# At zero parameters every attainable response pattern has positive mass.
+# The kernel of the summed conditional covariances therefore contains exactly
+# the changes constant on each observed roster and total, including PCM steps.
+.mfrm_cml_flat <- function(fit) {
+    enc <- fit$encoding
+    cache <- enc$cml_cache %||% .mfrm_cml_design_cache(enc, fit$xi_layout)
+    q <- fit$xi_layout$n_xi
+    information <- matrix(0, q, q)
+    keep <- which(fit$person$ObsCount > 0 & fit$person$ExtremeFlag == 0L)
+    for (members in split(keep, cache$roster_keys[keep])) {
+        path <- cache$templates[[cache$roster_keys[members[1L]]]]$path
+        z <- mfrm_cpp_cml_esf(path, numeric(q), TRUE)
+        totals <- vapply(cache$people_all[members], function(i)
+            sum(enc$score0[i] - cache$min_score[cache$cell[i]]), numeric(1))
+        for (s in unique(totals) + 1L)
+            information <- information + z$covariance[, , s]
+    }
+    eig <- eigen(information, symmetric = TRUE)
+    eig$vectors[, eig$values <= 1e-10 * max(1, eig$values), drop = FALSE]
+}
+
+# Conditional moments at the fitted predictors. The last column carries
 # the complete log weight, including affine anchor offsets. Differentiate
 # only the first q columns (free locations and all free steps).
 .mfrm_cml_contrast_moments <- function(fit, cache) {
     enc <- fit$encoding
     q <- fit$xi_layout$n_xi
     first <- match(seq_along(cache$features), cache$cell)
-    eta <- numeric(length(first))
-    for (f in seq_along(enc$facets)) {
-        tab <- fit$facets[fit$facets$Facet == enc$facets[f], ]
-        levels <- enc$facet_levels[[f]][enc$facet_mat0[first, f] + 1L]
-        eta <- eta + enc$facet_signs[f] * tab$Estimate[match(levels, tab$Level)]
+    if (length(enc$interaction_meta) || fit$model == "PCM") {
+        # No affine offsets are allowed on this path. The feature matrix
+        # includes interaction columns and the steps for the cell's ladder.
+        log_weight <- vapply(cache$features, function(z) drop(z %*% fit$xi), numeric(enc$n_cat))
+    } else {
+        eta <- numeric(length(first))
+        for (f in seq_along(enc$facets)) {
+            tab <- fit$facets[fit$facets$Facet == enc$facets[f], ]
+            levels <- enc$facet_levels[[f]][enc$facet_mat0[first, f] + 1L]
+            eta <- eta + enc$facet_signs[f] * tab$Estimate[match(levels, tab$Level)]
+        }
+        k <- seq_len(enc$n_cat) - 1L
+        log_weight <- outer(k, eta) - as.numeric(fit$step_cumulative)
     }
-    k <- seq_len(enc$n_cat) - 1L
-    log_weight <- outer(k, eta) - as.numeric(fit$step_cumulative)
     keep <- which(fit$person$ObsCount > 0 & fit$person$ExtremeFlag == 0L)
     rows <- unlist(cache$people_all[keep], use.names = FALSE)
     cell <- cache$cell[rows]
@@ -473,11 +519,13 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
     lay <- fit$xi_layout
     allowed <- c("conditional_location_rank_deficient", "structural_information_unavailable",
                  "structural_boundary_not_checked")
-    if (!identical(fit$model, "RSM") || length(enc$interaction_meta) ||
-        length(enc$explanatory_meta) || enc$n_step_groups != 1L || enc$has_custom_step_map ||
-        enc$step_cat_min != 0L || enc$step_cat_max != enc$n_cat - 1L ||
+    if (!fit$model %in% c("RSM", "PCM") ||
+        length(enc$explanatory_meta) || enc$has_custom_step_map ||
+        any(enc$step_cat_min != 0L) || any(enc$step_cat_max != enc$n_cat - 1L) ||
         !"conditional_location_rank_deficient" %in% ready$reason_codes ||
         length(setdiff(ready$reason_codes, allowed))) return(NULL)
+    if ((fit$model == "PCM" || length(enc$interaction_meta)) &&
+        (any(unlist(enc$anchor_fixed) == 1L) || length(enc$group_anchor_meta))) return(NULL)
     loc <- .mfrm_conditional_location_rank(fit, return_basis = TRUE)
     if (!loc$rank || loc$rank >= loc$columns || loc$columns != lay$step_start) return(NULL)
     U <- matrix(0, lay$n_xi, loc$rank + lay$step_len)

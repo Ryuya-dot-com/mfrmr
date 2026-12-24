@@ -42,7 +42,8 @@ mfrm_testlet_batch_fit(
   maxit = 300L, reltol = 1e-08,
   on_unmatched_anchor = c("error", "warn"),
   repeated_ratings = c("review", "independent"), include_fair = TRUE,
-  FUN = NULL)
+  FUN = NULL, return_fits = TRUE, replicate_id = NULL,
+  on_error = c("stop", "record"))
 
 \method{summary}{mfrm_testlet}(object, level = 0.95, se_type = c("model", "sandwich"), ...,
   facet_contrasts = NULL, contrast_facet = "Rater", response_id = NULL,
@@ -80,7 +81,9 @@ mfrm_testlet_batch_fit(
   \item{person}{Character string naming the examinee identifier column (default \code{"Person"}).}
   \item{testlet}{Character vector of length 1 (single random block within person, e.g. \code{"Rater"} or \code{"Task"}) or length 2 (two-stage nested random hierarchy within person, e.g. \code{c("Task", "Rater")} representing \code{Person -> Task -> Task:Rater}). Columns named in \code{testlet} may simultaneously appear in \code{facets} as fixed main effects.}
   \item{facets}{Optional character vector of fixed-effect facet column names.}
-  \item{score}{Character string naming the integer rubric score column (default \code{"Score"}).}
+  \item{score}{Name of the integer rubric score column (default \code{"Score"}).
+    Use plain scores as in \code{\link{fit_mfrm}} for calibration and prediction.
+    Classed score matrices are also rejected in batch fits.}
   \item{model}{Category threshold structure: \code{"RSM"} (common step thresholds) or \code{"PCM"} (step thresholds varying across \code{step_facet}).}
   \item{step_facet}{Facet column owning step thresholds when \code{model = "PCM"}.}
   \item{rating_min, rating_max}{Optional integer lower and upper rubric bounds.}
@@ -120,8 +123,14 @@ mfrm_testlet_batch_fit(
   in the person table by default. Set to \code{FALSE} to defer this calculation
   to \code{predict()}.}
   \item{FUN}{Optional function of a single fit, called in column order even
-  for failed replicates. Only its result is stored. A function error stops
-  the batch. Use \code{NULL} to keep all fits.}
+  for failed replicates. Only its result and optional status are stored.}
+  \item{return_fits}{Keep full fits by default. Use \code{FALSE} without
+  \code{FUN} for a standard summary per replicate.}
+  \item{replicate_id}{Unique nonempty replicate IDs in column order.
+  Defaults to complete unique column names when available.}
+  \item{on_error}{By default a callback error or a matrix with no valid
+  columns stops the batch. Use \code{"record"} to preserve these failures
+  with their IDs. Shared design and control errors can still stop the call.}
   \item{object, x}{A fitted \code{"mfrm_testlet"} object.}
   \item{newdata}{Optional \code{data.frame} of new or held-out ratings scored against frozen fixed calibration parameters.}
   \item{type}{For \code{predict()}: \code{"fair_score"} returns testlet-marginalized expected rubric scores and conditional posterior intervals on a common reference plan (for fitted examinees or \code{newdata}), \code{"person"} returns examinee EAP scores and posterior standard deviations, and \code{"log_predictive"} evaluates exact conditional marginal log-predictive scores \eqn{\log p(y_{\mathrm{new}} \mid y_{\mathrm{obs}}, \hat{\psi})} on \code{newdata}. For \code{coef()}: selects \code{"all"}, \code{"facets"}, \code{"steps"}, \code{"variance"}, or \code{"person"}.}
@@ -146,9 +155,21 @@ with counts of blocks, replicated blocks and pairs of ratings at each stage.
 A stage with \code{AtMinimum} passes both replication checks with at least
 one count exactly two. This flag alone never withholds inference.
 
+Shared criteria can connect the full graph even if no person was scored
+by both panels. If some free facet differences can be absorbed by changes
+in person locations, \code{population_assumption_linked} withholds
+inference and prediction for the testlet fit. Check shared persons and
+the location constraints in each panel. An anchor in just one panel
+cannot link two otherwise separate rater scales. A contrast between
+fixed anchors is fixed by design. Older fits are checked again when
+summarized. If the retained assignments are unavailable, refit with the
+original ratings. Directly reading saved fields bypasses this review.
+
 For multiple tasks, \code{testlet = "Rater"} groups across tasks within
 each person. Use \code{c("Task", "Rater")} when a rater's block is
 specific to one person's task and the task also has a shared effect.
+A person-by-rater variance measures shared variation within those
+blocks. It does not classify raters by their use of common criteria.
 }
 
 \subsection{Convergence, quadrature verification, and variance intervals}{
@@ -209,14 +230,24 @@ serialized object bypasses these checks.
 }
 
 \subsection{Batch estimation for simulation studies}{
-For batch estimation the first column must be valid to establish the
-shared design and rating range. Set \code{rating_min} and
-\code{rating_max} to the declared rubric bounds whenever the first column
-might omit an endpoint. A later column containing a missing,
+The first valid column establishes the design. Omitted rubric bounds
+use all valid columns. Specify both \code{rating_min} and
+\code{rating_max} across blocks to keep unobserved categories.
+Any column containing a missing,
 nonfinite, noninteger or out-of-range score returns a failed replicate
 with reason \code{invalid_replicate_score}. Integer scores allow a
 rounding tolerance of \eqn{10^{-8}}. A failed replicate's summary retains
-its error and readiness without reporting estimates.
+its error and readiness without reporting estimates. Extracting its
+coefficients, likelihood, IC, count or table raises \code{mfrm_failed_replicate}.
+With IDs or recording mode, \code{attr(result, "status")} accompanies
+the list. In recording mode callback errors retain a \code{NULL} slot
+and a separate \code{CallbackError}. See \code{\link{mfrm_batch_fit}}.
+
+Single-model information criteria are diagnostic values. Multiple-model
+\code{AIC()} and \code{BIC()} require comparable retained observations,
+unpenalized estimation and ready fits. The \code{InferenceReady} column
+in \code{anova()} identifies fits requiring review even if a test was
+not requested.
 }
 }
 \references{

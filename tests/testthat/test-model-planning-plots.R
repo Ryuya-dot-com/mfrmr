@@ -27,6 +27,20 @@ test_that("context curves reflect fitted discrimination for one and two families
     p <- plot(wf, "category_curves", draw = FALSE, newdata = contexts)
     expect_equal(length(unique(p$data$RatingContext)), 2L)
     f <- wf$fit
+    relative <- plot(f, "category_curves")
+    expect_identical(plot(wf, "category_curves", draw = FALSE)$data, relative$data)
+    markers <- Filter(function(l) inherits(l$geom, "GeomVline"), relative$layers)[[1L]]$data
+    # The intercept is zero on the relative scale. Read the slope and crossing
+    # from adjacent log odds on the plotted grid, independently of the marker.
+    for (g in unique(relative$data$ScaleGroup)) {
+      dg <- relative$data[relative$data$ScaleGroup == g, ]
+      prob <- matrix(dg$Probability, ncol = length(unique(dg$Category)))
+      odds <- t(apply(log(prob), 1L, diff))
+      lin <- unique(dg$LinearMeasure)
+      gradient <- (odds[nrow(odds), ] - odds[1, ]) / diff(range(lin))
+      crossing <- lin[1L] - odds[1, ] / gradient
+      expect_equal(markers$Crossing[markers$ScaleGroup == g], crossing, tolerance = 1e-9)
+    }
     for (i in 1:2) {
       # Evaluate the ordered-category logits independently at the same context.
       th <- 0.4
@@ -41,6 +55,36 @@ test_that("context curves reflect fitted discrimination for one and two families
       expect_equal(sub$Probability, expected, tolerance = 1e-12)
     }
   }
+})
+
+test_that("dashboards respect one context and explicit cut scores replace stored lines", {
+  d <- load_mfrmr_data("example_core")
+  f <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))$fit
+  wf <- step_mfrm_diagnose(mfrm_workflow(d, "Person", c("Rater","Criterion"), "Score", fit = f),
+                           cut_scores = c(2.1, 2.8))
+  ctx <- data.frame(Rater = "R04", Criterion = "Content")
+  dash <- plot(wf, "dashboard", newdata = ctx, person_display = "dots",
+               person_fill = "fair_average", cut_scores = 2.4, level = .89, draw = FALSE)
+  expect_match(dash$fourth$labels$x, "89%")
+  small <- plot(wf,"wright",person_display="dots",compact=TRUE,draw=FALSE)
+  expect_match(small$scales$get_scales("x")$labels[1],"Person\n",fixed=TRUE)
+  expect_true("Ability crossings" %in% dash$wright$scales$get_scales("x")$labels)
+  expect_null(attr(dash$wright, "mfrm_fair_average"))
+  expect_identical(dash$steps$data, plot(f,"steps",newdata=ctx)$data)
+  labels <- Filter(function(l) "label" %in% names(l), ggplot2::ggplot_build(dash$raters)$data)[[1]]
+  rr <- dash$raters$data
+  by_id <- match(labels$label, rr$Level)
+  expect_equal(labels$y, rr$Estimate[by_id])
+  expect_true(all(labels$x > rr$PlotInfit[by_id]))
+  expect_error(plot(wf,"dashboard",newdata=rbind(ctx,ctx),draw=FALSE), "one row")
+  lines <- function(p) unlist(lapply(Filter(function(l) inherits(l$geom,"GeomHline"),p$layers),
+                                     function(l) l$data$yintercept), use.names=FALSE)
+  expect_equal(lines(dash$fourth), 2.4)
+  expect_equal(lines(plot(wf, "persons", draw = FALSE)), c(2.1, 2.8))
+  expect_length(lines(plot(wf, "persons", cut_scores = NULL, draw = FALSE)), 0)
+  expect_equal(lines(plot(wf, "persons", cut_scores = c(2.4,2.4), draw = FALSE)), 2.4)
+  for (type in c("persons", "cut_sensitivity"))
+    expect_error(plot(wf, type, cut_scores = c(2.4,NA_real_), draw = FALSE), "finite numeric")
 })
 
 test_that("the frontier uses the eligible grid and the two targets separately", {

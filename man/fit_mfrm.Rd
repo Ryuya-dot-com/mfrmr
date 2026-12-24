@@ -21,7 +21,10 @@ fit_mfrm(
 }
 \arguments{
   \item{data}{A \code{data.frame} of observed ratings in long format (one row per observed rating; missing assignments are absent rows rather than zeros).}
-  \item{person}{Character string naming the person (examinee/target) identifier column.}
+  \item{person}{Name of the person identifier column. Import long person and
+    facet IDs and IDs with leading zeros as text in every table. Numeric IDs
+    must retain their value when converted to labels and have absolute value
+    below \eqn{2^{53}}.}
   \item{formula}{Optional named argument for a one-sided facet design. Use column
     names as categorical facets, \code{+} for main effects and \code{:} for
     two-way interactions. For example, \code{~ Rater + Task + Rater:Group}
@@ -40,11 +43,20 @@ fit_mfrm(
     Supply it once, directly or in \code{spec}, and omit \code{step_facet}.
     See \code{\link{mfrm_step_thresholds}} for the resulting crossings.}
   \item{facets}{Character vector naming one or more non-person facet columns (e.g., \code{c("Rater", "Criterion")}). By default, non-person facets carry negative sign (\code{Sign = -1}) so larger logit estimates represent higher rater severity or higher task/criterion difficulty.}
-  \item{score}{Character string naming the integer or numeric rubric score column.
-    Convert factor labels to numeric rubric values before using the unified engine.}
+  \item{score}{Name of a plain integer or numeric rubric score column. Numeric
+    text and logical scores are also accepted. Convert factor labels explicitly.
+    Dates, times, durations, raw bytes and classed score vectors are rejected.
+    Check the original units, signedness and missing codes before converting a
+    foreign or labelled column. Valid scores range from \eqn{-2147483647} to
+    \eqn{2147483647}. Set \code{rating_min} and \code{rating_max} to the intended
+    rubric endpoints to detect values outside that scale.}
   \item{model}{\code{"GMFRM"} is accepted as an alias for \code{"GPCM"}; fitted objects retain the code \code{"GPCM"}. Measurement model family: \code{"RSM"} (shared step thresholds across elements), \code{"PCM"} (facet-specific step thresholds governed by \code{step_facet}), or \code{"GPCM"} (GMFRM with facet-specific discrimination and steps governed by \code{slope_facet} and \code{step_facet}).}
   \item{method}{Estimation method: \code{"MML"} (Gauss-Hermite or Laplace-adaptive marginal ML), \code{"JML"} / \code{"JMLE"} (joint ML), \code{"JML_jeffreys"} (Jeffreys/Firth-penalized JML with finite extreme-score estimates and Block-Schur standard errors), or \code{"CML"} (conditional ML conditioning on person total scores for \code{"RSM"} and \code{"PCM"}).}
-  \item{step_facet}{One facet name from \code{facets} for PCM or GMFRM. Each level of this facet has its own centered step thresholds. Multiple names are an error. In GMFRM, \code{NULL} selects the last slope family and \code{"Common"} shares steps across all ratings.}
+  \item{step_facet}{For RSM omit this argument for shared thresholds.
+    For PCM or GMFRM, name one facet from \code{facets} for separate
+    centered thresholds at each level. The default selects the last
+    facet for PCM or the last slope family for GMFRM. In RSM and GMFRM,
+    \code{"Common"} and \code{"RSM"} request shared thresholds.}
   \item{slope_facet}{For GMFRM, names of the non-person facets whose levels have their own discrimination. Each rating's slope is the product of the slopes for its selected levels. Other columns in \code{facets} can contribute additive location effects. MML accepts more than two slope families. Evidence for recovery with these specifications is limited.}
   \item{rating_min}{Optional integer lower bound of the rubric scale. Inferred from observed scores if \code{NULL}.}
   \item{rating_max}{Optional integer upper bound of the rubric scale. Inferred from observed scores if \code{NULL}.}
@@ -54,16 +66,23 @@ fit_mfrm(
   \item{population_formula}{Optional one-sided latent-regression formula (e.g., \code{~ Group}) for person ability means under \code{method = "MML"}. With centered RSM/PCM facets the default estimates a common normal mean and variance, equivalent to \code{~ 1}. If a noncentered facet can absorb the common location, its location sets the mean to zero. Specify \code{~ 0} to estimate only the variance. With no formula, \code{spec = list(population_sd = 1)} reproduces the earlier fixed standard-normal fit. A positive \code{population_sd} without a formula fixes a zero-mean normal distribution. With a formula it holds the SD fixed while estimating the identifiable mean coefficients. For example, \code{population_formula = ~ 1, population_sd = 0.5} estimates a common mean at SD 0.5.}
   \item{person_data}{Optional \code{data.frame} of person-level covariates with one row per person ID when \code{population_formula} is supplied. Missing or non-finite values in referenced covariates are rejected before estimation with a list of affected person IDs.}
   \item{population_sd}{Optional positive scalar fixing the person ability standard deviation (in logits) under \code{method = "MML"}. With \code{population_formula = NULL}, \code{population_sd = 1} fixes a standard normal \eqn{N(0, 1)} distribution (matching \code{mfrmr} 0.3.2 and \code{TAM} defaults). With a \code{population_formula} (e.g., \code{population_formula = ~ 1, population_sd = 0.5}), the mean coefficients are estimated conditional on that SD.}
-  \item{facet_interactions}{Optional list of length-2 character vectors (e.g., \code{list(c("Rater", "Criterion"))}) estimating sum-to-zero 2-way interaction terms jointly with main effects.}
+  \item{facet_interactions}{Optional list of length-2 character vectors (e.g., \code{list(c("Rater", "Criterion"))}) estimating sum-to-zero 2-way interaction terms jointly with main effects. Both facets need at least two observed levels. Declare a pair once, in either order. Its colon-separated name must be distinct from existing facet names.}
   \item{step_constraints}{Optional \code{data.frame} with columns \code{Level}, \code{From}, \code{To}, and \code{Value} or \code{Group} fixing or tying step transitions across levels while preserving within-ladder sum-to-zero identification.}
-  \item{category_support}{Optional \code{data.frame} with columns \code{Level}, \code{Min}, and \code{Max} declaring inclusive per-level category bounds on the original rubric scale for mixed binary/polytomous rubrics.}
+  \item{category_support}{Optional data frame of inclusive integer bounds
+    \code{Min} and \code{Max} in the original rubric units. Use one row
+    with \code{Level = "Common"} for shared steps. For separate steps
+    supply one row per restricted \code{Level} of the step facet.
+    Other levels use the full scale. Bounds do not change the step model.}
   \item{category_policy}{Optional character string matching \code{\link{describe_mfrm_data}}: \code{"preserve"} (default when \code{NULL}) retains integer rubric spacing across unobserved intermediate scores. \code{"collapse"} is rejected in \code{fit_mfrm()} so empty rubric categories are never merged silently.}
   \item{facet_formulas}{Optional named list of one-sided covariate formulas (e.g., \code{list(Rater = ~ Experience)}) decomposing facet locations via explanatory linear predictors.}
   \item{facet_data}{Optional named list of element-level covariate \code{data.frame}s corresponding to \code{facet_formulas}, with one row per element ID in each table.}
   \item{person_score}{Primary person ability estimator stored in \code{fit$person$Estimate}: \code{"auto"} (\code{"EAP"} for \code{MML}, \code{"WLE"} for \code{CML}, \code{"JML"} for \code{JML}), \code{"EAP"}, or \code{"WLE"} (Warm, 1989).}
   \item{warn_connectivity}{Logical; if \code{TRUE} (default), audits multi-facet graph connectivity, design rank, and interior category support prior to optimization and emits a warning if disconnected subsets or rank deficiencies are detected.}
   \item{spec}{Optional named list of advanced model specification settings, including \code{slope_reference} (reference slope family for the geometric-mean constraints described below), \code{slope_type} (\code{"full_predictor"} or \code{"ability_only"}), \code{gpcm_mml_identification} (\code{"free_population"}, \code{"fixed_standard_normal"}, or \code{"unconstrained_slopes"}; free slopes need a fixed population SD or distinct anchors, otherwise the fit stops because the scale is not identified), \code{gpcm_scale_unit} (\code{"auto"} or \code{"constraints"}; under full-predictor slopes, distinct anchored values within a facet or fixed nonzero steps fix the scale unit, so \code{"auto"} releases the slope geometric mean of a single or the non-reference family, or the default fixed SD, and estimates the cohort SD; \code{"constraints"} keeps the former constraints as an additional restriction), \code{noncenter_facet}, \code{positive_facets}, \code{dummy_facets}, and \code{centering_scope}. Under the default \code{"auto"}, an applied individual or group anchor sets the origin of its facet and the other elements on that facet are free. Unanchored facets keep their specified identification. With two or more GPCM slope families and no population specification, an applied anchor also frees the cohort mean and SD; supply \code{population_sd} to keep a fixed cohort distribution. Use \code{"remainder"} to impose a zero sum on the remaining free elements or \code{"facet"} to impose a zero sum on the entire partially anchored facet.}
-  \item{control}{Optional named list of numerical and regularization controls, including \code{quad_points} (default \code{31}), \code{mml_integration} (\code{"auto"} (default for MML), \code{"fixed"}, or \code{"adaptive"}), \code{facet_shrinkage} (\code{"none"}, \code{"empirical_bayes"}, or \code{"laplace"}), \code{facet_prior_sd}, \code{slope_prior_sd} (normal priors, in logits, on facet locations and log-slopes; each log-slope is penalized around its family's mean and an anchored facet around its own mean, so the priors move with the scale unit and anchored origin), \code{xtreme}, \code{whexact}, \code{maxit}, and \code{reltol}.}
+  \item{control}{Optional named list of numerical and regularization controls, including \code{quad_points} (default \code{31}), \code{mml_integration} (\code{"auto"} (default for MML), \code{"fixed"}, or \code{"adaptive"}), \code{facet_shrinkage} (\code{"none"}, \code{"empirical_bayes"}, or \code{"laplace"}), \code{facet_prior_sd}, \code{slope_prior_sd} (normal priors, in logits, on facet locations and log-slopes; each log-slope is penalized around its family's mean and an anchored facet around its own mean, so the priors move with the scale unit and anchored origin), \code{xtreme}, \code{whexact}, \code{maxit}, and \code{reltol}.
+Set \code{control = list(whexact = TRUE)} to include the Wilson-Hilferty
+\eqn{q/3} term in plug-in ZSTD. Its default is \code{FALSE}.
+Posterior-integrated ZSTD always includes this term.}
   \item{...}{Additional supported specification or control arguments, supplied by name. In particular, \code{missing_codes} recodes specified values before retaining complete rating rows: an explicit vector applies to the score and identifier columns; \code{TRUE} or \code{"default"} applies the default codes (99, 999, -1, N, NA, n/a, period, blank) to scores only.}
 }
 \value{
@@ -102,6 +121,13 @@ are recorded in \code{fit$population$fixed_assumption}. Facet and step
 intervals from an inference-ready fit are conditional on these values. With a supplied SD and fitted mean, the fixed assumption names the SD and intervals remain available for identifiable mean coefficients.
 }
 \details{
+Use unique names for the selected columns. A facet and level can produce
+the same coefficient name as a threshold or population term. For example,
+level \code{SD} of facet \code{Pop} conflicts with the estimated population
+standard deviation \code{Pop:SD}. Rename the facet or level and refit.
+The check includes both reported and free parameter names. A model facet
+named \code{theta} remains a facet when predicting new ratings.
+
 \strong{Two-facet steps.} Use two distinct facet columns in PCM or GMFRM
 with MML and a single category range. Specify \code{rating_min} and
 \code{rating_max} to retain rubric endpoints even when unused. GMFRM
@@ -173,7 +199,26 @@ Fixed persons have \code{ScoreMethod = "fixed_anchor"} and missing individual
 standard errors and interval limits. The remaining estimates and intervals
 condition on the supplied values. Prior calibration uncertainty is excluded.
 
-For ordinary JML with \code{xtreme = 0}, unanchored extreme persons are excluded from calibration. Positive \code{xtreme} in unpenalized RSM/PCM adjusts their subsequent person scores. The GPCM and penalized JML solver includes adjusted extreme persons in joint calibration when \code{xtreme > 0}. Comparisons across these settings require a common extreme-score policy.
+Direct, batch and workflow JML fits default to \code{xtreme = 0}. Supply one
+finite nonnegative number in weighted total-score units. With zero adjustment,
+unanchored extreme totals have no finite measure, Fair average or person
+interval. An endpoint prediction for the recorded ratings does not replace
+a missing Fair average. Ordinary unpenalized RSM/PCM JML omits
+unanchored extreme persons from calibration. A positive adjustment moves
+their subsequent scoring target inward from the observed endpoint. The
+adjustment must be strictly smaller than both half the person's weighted
+score range and the smallest positive weight among that person's ratings
+with at least two allowed categories. This preserves ordering relative to
+the adjacent attainable score and the opposite endpoint on the same plan.
+Laplace-penalized JML includes adjusted persons in joint calibration.
+When discrimination is freely estimated, a positive adjustment for any
+unanchored extreme total can make calibration depend on the scale origin.
+Such fits stop. Use \code{xtreme = 0}. See \code{\link{mfrmr_migration}}.
+
+Short panels can inflate JML differences even when numerical checks pass.
+Report the ratings per person, shared persons for each contrast and whether
+steps were estimated or fixed. An interval conditions on supplied anchors.
+The status \code{ready} does not establish nominal interval coverage.
 Under the default one-slope-family GMFRM MML identification, an anchored facet leaves the cohort mean estimable when all other facet origins are set. With full-predictor slopes, moving a severity origin and the cohort mean by the same amount preserves response probabilities. For ability-only slopes the ability coefficient depends on the rating context, so an additive shift in severity need not have that interpretation.
 With partial anchors and a population design that restricts the common mean, the fit reports that the remaining estimates condition on that restriction. An explicit zero cohort mean is a substantive assumption.
 In GMFRM and Laplace-penalized JML the mean of the active person estimates is free when the facet origins are set. Choosing a freely translatable noncentered facet instead sets the active person mean to zero. The parameter count and joint covariance use this constraint.
@@ -192,9 +237,17 @@ A wholly absent anchor group is recorded. Partially observed anchor groups
 are rejected because the declared mean applies to the full member set.
 
 A deficit in the constrained facet-location design after
-projecting out centered person-location contrasts is also flagged: MML comparisons then
-rely on population assumptions when effective anchors do not resolve the
-deficit. This conditional location check is not a proof of global
+projecting out person locations is also flagged. MML allows one free
+location per person in this check, including with unequal panel sizes.
+The fit-wide check credits a common origin only if a free facet can
+shift without changing any level differences. For example, if one rater
+alone serves as teacher and always serves in that role, fixing the
+population mean can permit convergence while comparisons of that rater
+with peers still depend on the restriction.
+Use \code{\link{mfrm_contrasts}} for contrast-specific
+support and compare a plausible \code{population_alternative} on the
+same ratings. Even full rank can coexist with sensitivity to the assumed
+group means when few persons link the panels. This location check is not a proof of global
 identifiability for all nonlinear slope or threshold structures.
 
 The Generalized Many-Facet Rasch Model (GMFRM) is a unidimensional
@@ -239,7 +292,10 @@ Non-unit observation weights leave point estimates available but withhold
 inferential reporting because the supported weight interpretation has not
 been validated. CML requires unit weights on retained ratings and rejects
 Laplace facet regularization. Its finite-MLE check uses score patterns at
-the observed person totals. A detected likelihood boundary withholds
+the observed person totals. A numerical failure in the direction search
+can trigger a retry without scaling. A verified candidate is recorded in
+\code{boundary_audit$unscaled_retry}. A retry alone cannot establish a
+finite solution. A detected boundary or an unresolved check withholds
 inferential results. The fitted optimizer values remain available for review.
 
 \code{method = "JML_jeffreys"} requires invertible joint information to
@@ -293,6 +349,17 @@ some comparisons depend on population assumptions. For JML and CML,
 some effects cannot be separated under the fitted model. This check
 uses the fitted model's constraints and can differ from the pre-fit
 assignment check in \code{\link{check_mfrm_connectivity}}.
+For JML, inspect \code{boundary_audit} even when optimization converges.
+An interaction can separate the scores even if each facet has balanced
+marginal totals. The check includes fitted interactions and excludes
+unanchored extreme persons omitted from calibration. With unpenalized
+full-predictor GMFRM and no adjusted extreme scores, positive discrimination
+preserves the signs of the probability comparisons used to check directions
+in abilities, locations and steps. With free ability-only slopes or adjusted
+extreme scores the GMFRM check holds abilities fixed. Neither check rules
+out divergence involving changes in discrimination. A detected direction
+withholds interaction standard errors, Wald tests and confidence intervals.
+The estimates retained in this case are optimizer endpoints.
 For a connected graph with such a finding and a recognized active rater
 facet, \code{summary(fit)$rater_links} describes groups of raters linked
 by persons or by each other active facet separately.
@@ -348,14 +415,13 @@ so terminal title-underline escapes do not strip underscores from argument names
 Person and facet point-estimate fit statistics (\code{InfitMnSq}, \code{InfitZSTD},
 \code{OutfitMnSq}, \code{OutfitZSTD}), expected averages, \code{FairM}/\code{FairZ},
 \code{RealSE} (\code{ModelSE * sqrt(max(1, InfitMnSq))}), and local-bias
-diagnostics use the primary person score (\code{EAP} or \code{WLE} for MML, matching
-\code{TAM::msq.itemfitWLE} when \code{person_score = "WLE"}, and \code{JML} for FACETS
-compatibility). In addition, \code{method = "MML"} populates deterministic
+diagnostics use the primary person score (\code{EAP} or \code{WLE} for MML). In addition, \code{method = "MML"} populates deterministic
 posterior-integrated fit columns (\code{PostInfitMnSq}, \code{PostInfitZSTD},
 \code{PostOutfitMnSq}, \code{PostOutfitZSTD}) integrating squared residuals and
 conditional moments over each person's quadrature posterior \eqn{P(\theta \mid \mathbf{y}_p)},
-matching \code{TAM::msq.itemfit} without sparse point-substitution downward shift
-(for non-MML estimators these four columns are \code{NA}). Selecting MML
+with \code{NA} for these four columns under non-MML estimators. Differences
+from plug-in values need not have the same direction for all elements.
+See \code{\link{diagnose_mfrm}} for comparisons with TAM. Selecting MML
 \code{person_score = "WLE"} changes plug-in quantities as well as \code{person$Estimate};
 the EAP and posterior SD remain available in separate columns.
 

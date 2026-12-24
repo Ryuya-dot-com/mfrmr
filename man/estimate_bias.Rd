@@ -2,7 +2,7 @@
 \alias{estimate_bias}
 \title{Estimate 2-Way and All-Pairs Facet Bias with FACETS 4.5.3 RajuSA-Welch Contrasts}
 \description{
-Computes fast C++ fixed-measure 2-way local bias tables (FACETS Table 13) and pairwise contrasts (Table 14) for one facet pair or \code{interaction_facets = "all"}, defaulting to the FACETS 4.5.2/4.5.3 \code{RajuSA-Welch} test with integer-truncated von Davier degrees of freedom (von Davier, 2025; Raju, 1990), or fits a joint C++ interaction model with omnibus likelihood-ratio test when \code{method = "joint"}.
+Computes fast C++ fixed-measure 2-way local bias tables (FACETS Table 13) and pairwise contrasts (Table 14) for one facet pair or \code{interaction_facets = "all"}, defaulting to the FACETS 4.5.2/4.5.3 \code{RajuSA-Welch} test with corrected integer degrees of freedom, or fits a joint C++ interaction model with omnibus likelihood-ratio test when \code{method = "joint"}.
 }
 \usage{
 estimate_bias(
@@ -17,7 +17,7 @@ estimate_bias(
   \item{facet_b}{Optional character string naming the second interaction facet.}
   \item{interaction_facets}{Character vector of two facet names, or \code{"all"} to screen all 2-way non-person facet pairs.}
   \item{method}{\code{"local"} (fixed-calibration post-hoc bias and pairwise contrasts) or \code{"joint"} (simultaneous C++ main-effect + sum-to-zero interaction refit with omnibus LRT).}
-  \item{df_method}{For pairwise contrasts, \code{"facets"} applies the von Davier correction and truncates the resulting degrees of freedom to an integer. A nonpositive result is unavailable. \code{"classical"} uses untruncated Welch-Satterthwaite degrees of freedom.}
+  \item{df_method}{For pairwise contrasts, \code{"facets"} uses the corrected degrees of freedom described below. A nonpositive result is unavailable. \code{"classical"} uses untruncated Welch-Satterthwaite degrees of freedom.}
   \item{p_adjust}{Multiple-testing adjustment method passed to \ifelse{latex}{\code{stats::p.adjust}}{\code{\link[stats]{p.adjust}}} (default \code{"holm"}).}
   \item{endpoint_adjustment}{Local bias only. \code{"fixed"} moves the weighted
   total 0.3 points toward the interior. \code{"facets"} uses 0.5 times the
@@ -31,8 +31,29 @@ An S3 object of class \code{c("mfrm_bias", "mfrm_bundle")} containing \code{tabl
 For each facet pair, \code{table$pValue} tests one local cell and
 \code{table$pAdj} applies Holm across that pair's cells by default.
 The pairwise contrasts form a separate adjustment family.
+For \code{method = "joint"}, the cell table and adjustment cover only the
+requested pair. The source model can already contain other interactions.
+These remain in both models for the likelihood-ratio comparison and appear
+in \code{joint_fit$interactions}. The column \code{LogLikAdditive} records
+the source log likelihood, including any such terms. When the source fit
+uses automatic MML quadrature, the joint fit repeats the precision check
+from the same initial order. Inspect \code{joint_fit$quadrature_check}.
 In the local tables, \code{NTested} counts the available unadjusted p-values
 within that table and facet pair. It is zero when all tests are withheld.
+For the FACETS convention, let \eqn{v_i} be the squared cell SE and
+\eqn{n_i} its observation count under unit weights. For two eligible cells
+the unrounded degrees of freedom are
+\deqn{\frac{(v_1+v_2)^2}{v_1^2/(n_1+1)+v_2^2/(n_2+1)}
+\frac{n_1+n_2-2}{n_1+n_2+2}.}
+The implementation rounds to ten decimal places before taking the floor.
+The classical calculation uses denominators \eqn{n_i-1} in the first
+factor and omits the second factor and integer conversion.
+
+For \code{summary()}, use a nonnegative integer \code{top_n} (zero
+omits the displayed cells and contrasts) and one \code{p_cut} in
+\code{[0,1]}. The overview counts values at or below this cutoff using
+unrounded probabilities. The stored per-pair \code{FlaggedCells} count
+uses \code{pAdj < 0.05} independently of \code{p_cut}.
 The summary counts tests before selecting the rows shown by \code{top_n}.
 With few ratings per cell, a nonsignificant result can be compatible with
 substantial bias. Inspect the active row counts and interval widths.

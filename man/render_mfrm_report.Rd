@@ -2,7 +2,7 @@
 % Please edit documentation in R/workflow-reporting.R
 \name{render_mfrm_report}
 \alias{render_mfrm_report}
-\title{Render Reproducible APA-Style & Individual Rater Feedback Reports}
+\title{Render Measurement Reports and Individual Rater Feedback}
 \usage{
 render_mfrm_report(
   x,
@@ -22,7 +22,8 @@ render_mfrm_report(
   contrast_facet = NULL,
   response_id = NULL,
   contrast_se_type = NULL,
-  tolerance = NULL
+  tolerance = NULL,
+  population_alternative = NULL
 )
 }
 \arguments{
@@ -37,7 +38,10 @@ examples and tests). Required when \code{format = "docx"}.}
 \item{title}{Report heading string.}
 
 \item{include_rater_cards}{Logical; if \code{TRUE} (default), appends individual
-actionable calibration feedback cards for each rater.}
+actionable calibration feedback cards for each rater. Omitting the cards
+and setting \code{max_unexpected = 0} still leaves identifiers in rater tables,
+linkage notes and supporting observations for contrasts. Review the report
+before sharing it.}
 
 \item{max_unexpected}{Maximum number of unexpected rating rows (\verb{|StdResidual| >= 2})
 to list (default \code{10L}).}
@@ -45,6 +49,8 @@ to list (default \code{10L}).}
 \item{rater}{Optional rater ID. Produce a focused feedback report for this rater.}
 \item{tolerance}{Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.}
 \item{facet_contrasts}{Optional named list of signed contrasts for the assessment report.}
+\item{population_alternative}{Optional second MML fit for a population sensitivity
+comparison of \code{facet_contrasts}. See \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}.}
 \item{contrast_facet}{Facet for these contrasts. Defaults to the workflow rater facet.}
 \item{response_id}{Optional performance identifier for direct overlap in \code{\link{mfrm_contrasts}}.}
 \item{criterion_facet}{Optional non-rater facet identifying criteria for within-criterion residual/expected-score correlations and matched residual associations. These descriptive correlations do not by themselves diagnose central tendency or halo. The residual-correlation null baseline depends on the fitted model and rating design; neither zero nor a fixed negative correction is a calibrated cutoff.}
@@ -54,7 +60,7 @@ to list (default \code{10L}).}
 \item{conf.level}{Confidence level for these parameter intervals. Supplying a level alone selects model SE. Omit both arguments for the usual report.}
 \item{fair_level}{Level of the conditional normal approximation for common-plan scores.}
 
-\item{digits}{Rounding digits for formatted numeric tables (default \code{3L}).}
+\item{digits}{Rounding digits for formatted numeric tables (default \code{3L}). Test probabilities use at least three places. Values below 0.001 are shown as less than .001.}
 }
 \value{
 Character string containing the formatted Markdown/HTML report, or
@@ -68,9 +74,17 @@ observed-score Generalizability and Decision Studies (\code{G-Study}/\code{D-Stu
 rater diagnostics (\code{Fair(M)}, \code{ModelSE} vs \code{RealSE}, \code{Infit}/\code{Outfit}),
 optional \code{RajuSA-Welch} pairwise bias, DFF, and cut-score sensitivity tables,
 and individual rater calibration feedback cards.
-The opening summary shows calibration readiness, D-Study plans at equal
-rating counts and the availability of rater screening. In the unexpected
+The opening summary highlights withheld pass decisions and limits of
+rater screening. When calibration requires review, it suggests a first check.
+The main facet, step and rater tables omit standard errors during review.
+Feedback cards omit adjusted scores. A standalone card retains the
+descriptive location if weights alone prompted review. See \code{\link{mfrmr_messages}}.
+Compare equal-count plans in the D-study section. In the unexpected
 ratings table, \code{InputRow} is the one-based row of the supplied data frame.
+Only finite standardized residuals contribute to the unexpected-rating count.
+During calibration review, these residuals describe the provisional fit.
+Only tested pairwise contrasts enter the ranking. A separate table counts
+withheld comparisons by reason. Use \code{summary(wf)$pairwise_bias} for all rows.
 
 Scoring batches report WLE, conditional SE, status, rating row events and a
 reproducibility manifest. Requested cut points and score sensitivity by omitted level are included.
@@ -78,6 +92,22 @@ For these reports, supply format, file, title or digits.
 Workflow reports include the calibration manifest when the fit recorded one.
 }
 \details{
+These are diagnostic reports. Before quoting results, select the relevant
+estimates, units, uncertainty basis, denominators and modelling assumptions.
+The chosen screening limits are operational settings. A screening pass
+does not establish a rater's suitability. Check the original literature
+and the target journal's reporting requirements separately.
+
+In the overall report, \code{RatingRows} counts retained ratings.
+For a weighted fit, \code{WeightSum} adds the weights of those rows.
+A positive rater sign makes higher fitted locations more lenient.
+Word reports number their tables, split wide tables into parts with a
+repeated identifier, and use the selected Infit basis for the rater audit.
+With \code{include_rater_cards = TRUE} the overall Word report includes
+brief individual review notes. Use \code{rater} for a detailed card.
+For manuscript sharing, check IDs, examples and unexpected ratings even
+when cards are omitted. Review page breaks in the destination editor.
+
 The assessment report includes estimator and scoring settings, agreement and its
 conditional model expectation, reliability and homogeneity screens, anchor
 displacement, observed design connectivity and available multivariate G-Study
@@ -94,9 +124,10 @@ same assignments. The rater table uses unweighted score SDs and counts
 endpoints against the applicable rubric limits for each rating.
 
 A focused rater report describes severity rank in a connected panel, rubric
-scores, fit, compression of scores toward the middle, matched criterion residual
-correlations and the largest unexpected ratings. The last two statistics use
-the matched contexts stated by the report. Residual correlations are withheld
+scores, fit, score dispersion, matched criterion residual correlations and the
+largest unexpected ratings. Only correlations between criteria require
+matched performance contexts. A large residual alone cannot establish an
+incorrect rating. Residual correlations are withheld
 when the corresponding observed scores do not vary. Review the source rating records
 before interpreting a screening result.
 }

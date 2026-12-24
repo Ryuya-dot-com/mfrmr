@@ -176,6 +176,16 @@
   table
 }
 
+.mfrm_checked_interactions <- function(fit, readiness) {
+  x <- fit$interactions
+  if (NROW(x) && !isTRUE(readiness$ready)) {
+    x[c("z", "pValue")] <- NA_real_
+    if (!identical(.mfrm_joint_wald(fit, readiness), "review"))
+      x[c("ModelSE", "SandwichSE")] <- NA_real_
+  }
+  x
+}
+
 .mfrm_diagnostic_data <- function(enc, data, group = NULL) {
   ids <- c(enc$person_col, enc$base_facets)
   cols <- c(ids, enc$score_col, enc$weight_col)
@@ -227,15 +237,20 @@
   data[pos, , drop = FALSE]
 }
 
+.mfrm_interaction_name <- function(pair, levels, facets, interactions) {
+  if (min(levels) < 2L) stop("Both interaction facets need at least two levels.", call. = FALSE)
+  if (any(vapply(interactions, function(im) setequal(c(im$facet_a, im$facet_b), pair), logical(1))))
+    stop("Duplicate interaction. This pair is already in the model.", call. = FALSE)
+  nm <- paste(pair, collapse = ":")
+  if (nm %in% facets) stop("The interaction name conflicts with an existing facet.", call. = FALSE)
+  nm
+}
+
 .mfrm_add_interaction <- function(enc, pair) {
   # Keep the complete encoded likelihood; append only the zero-margin interaction.
-  if (any(vapply(enc$interaction_meta, function(im) setequal(c(im$facet_a, im$facet_b), pair), logical(1))))
-    stop("This interaction is already in the source model.", call. = FALSE)
   fa <- match(pair[1L], enc$base_facets); fb <- match(pair[2L], enc$base_facets)
   La <- enc$facet_n_levels[fa]; Lb <- enc$facet_n_levels[fb]
-  if (min(La, Lb) < 2L) stop("Both interaction facets need at least two levels.", call. = FALSE)
-  nm <- paste(pair, collapse = ":")
-  if (nm %in% enc$facets) stop("The interaction name conflicts with an existing facet.", call. = FALSE)
+  nm <- .mfrm_interaction_name(pair, c(La, Lb), enc$facets, enc$interaction_meta)
   B <- kronecker(rbind(diag(La - 1L), -1), rbind(diag(Lb - 1L), -1))
   levels <- as.vector(t(outer(enc$facet_levels[[fa]], enc$facet_levels[[fb]], paste, sep = ":")))
   idx <- length(enc$facets) + 1L
@@ -350,6 +365,14 @@
   covariance
 }
 
+.mfrm_free_location_origin <- function(fit) {
+  # A pure origin shift preserves every within-facet contrast. A combination
+  # of centered effects can fit a constant while changing those contrasts.
+  enc <- fit$encoding
+  isTRUE(enc$center_jml_persons) &&
+    (!identical(enc$slope_formula, 1L) || all(fit$alpha_obs == fit$alpha_obs[1L]))
+}
+
 .mfrm_conditional_location_rank <- function(fit, return_basis = FALSE) {
   # Hold slopes and thresholds fixed. Project the exact facet-location design
   # off person contrasts, respecting anchors and custom facet constraints.
@@ -360,13 +383,17 @@
     enc$facet_signs[f] * basis[enc$facet_mat0[, f] + 1L, , drop = FALSE]
   }))
   conditioned <- identical(fit$method, "CML")
+  marginal <- identical(fit$method, "MML")
   result <- list(rank = 0L, columns = ncol(design))
+  gm_jml <- identical(fit$method, "JML") && identical(enc$model, "GPCM")
+  if (gm_jml || marginal) result$origin_checked <- TRUE
   if (conditioned) result$conditioned_on_totals <- TRUE
+  if (marginal) result$within_rank <- 0L
   if (!ncol(design)) return(result)
   if (!identical(enc$slope_formula, 1L)) design <- alpha * design
   person <- enc$person0 + 1L
-  if (conditioned) {
-    # Extreme totals have a single possible response pattern.
+  if (conditioned || (gm_jml && !isTRUE(fit$control$xtreme > 0))) {
+    # These rows provide no within-person information for this likelihood.
     keep <- fit$person$ExtremeFlag[person] == 0L
     if (!any(keep)) return(result)
     person <- person[keep]
@@ -379,12 +406,50 @@
   if (length(enc$person_anchor))
     coefficients[is.finite(enc$person_anchor[as.integer(rownames(coefficients))]), ] <- 0
   projected <- design - alpha * coefficients[match(person, as.integer(rownames(coefficients))), , drop = FALSE]
-  # Conditioning on each person's total removes the common origin as well.
-  if (!conditioned && !length(enc$person_anchor)) projected <- rbind(projected, colMeans(coefficients) * sqrt(nrow(design)))
+  # A zero-mean constraint on person shifts can spuriously join unequal
+  # panels. For MML keep the within-person row space for contrast checks.
+  if (!conditioned && !marginal && !length(enc$person_anchor) &&
+      (!gm_jml || isTRUE(enc$center_jml_persons)))
+    projected <- rbind(projected, colMeans(coefficients) * sqrt(nrow(design)))
   singular <- svd(projected, nu = 0L, nv = if (return_basis) min(dim(projected)) else 0L)
   result$rank <- sum(singular$d > 1e-10 * max(1, sqrt(sum(design^2))))
+  if (conditioned && !return_basis && result$rank < result$columns &&
+      (is.null(fit$error) || !nzchar(fit$error)))
+    result$conditional_flat <- .mfrm_cml_flat(fit)
   if (return_basis) result$basis <- singular$v[, seq_len(result$rank), drop = FALSE]
+  if (marginal) {
+    result$within_rank <- result$rank
+    # Population regression can link panels that have no common people.
+    # Only directions that ALSO preserve the marginal predictors are flat.
+    if (result$rank < result$columns) {
+      joint <- design / alpha
+      if (identical(enc$pop_mode, 1L))
+        joint <- cbind(joint, enc$pop_X_mat[person, , drop = FALSE])
+      space <- qr(t(joint), tol = 1e-10)
+      if (space$rank < ncol(joint)) {
+        result$population_flat <- qr.Q(space, complete = TRUE)[
+          seq_len(result$columns), seq_len(ncol(joint)) > space$rank, drop = FALSE]
+      }
+    }
+    if (result$rank < result$columns && .mfrm_free_location_origin(fit))
+      result$rank <- result$rank + 1L
+  }
   result
+}
+
+.mfrm_current_location_rank <- function(fit) {
+  loc <- fit$conditional_location_rank
+  if ((identical(fit$method, "MML") || (identical(fit$model, "GPCM") &&
+       identical(fit$method, "JML"))) && !isTRUE(loc$origin_checked))
+    return(.mfrm_conditional_location_rank(fit))
+  if (is.null(loc) || (identical(fit$method, "MML") && is.null(loc$within_rank)) ||
+      (identical(fit$method, "CML") && !isTRUE(loc$conditioned_on_totals)))
+    return(.mfrm_conditional_location_rank(fit))
+  # Older MML fits credited any constant in the combined design.
+  if (identical(fit$method, "MML") && loc$rank > loc$within_rank &&
+      !.mfrm_free_location_origin(fit))
+    loc$rank <- loc$within_rank
+  loc
 }
 
 .mfrm_readiness <- function(fit) {
@@ -401,10 +466,7 @@
   weights <- fit$encoding$weight
   if (any(!is.finite(weights) | weights != 1))
     reasons <- c(reasons, "nonunit_observation_weights_inference_unvalidated")
-  conditional_rank <- fit$conditional_location_rank
-  if (is.null(conditional_rank) ||
-      (identical(fit$method, "CML") && !isTRUE(conditional_rank$conditioned_on_totals)))
-    conditional_rank <- .mfrm_conditional_location_rank(fit)
+  conditional_rank <- .mfrm_current_location_rank(fit)
   if (conditional_rank$rank < conditional_rank$columns)
     reasons <- c(reasons, if (identical(fit$method, "MML")) "population_assumption_linked" else
       "conditional_location_rank_deficient")
@@ -419,7 +481,8 @@
   if (identical(fit$method, "MML")) {
     rank_check <- if ("population_location_rank" %in% names(fit)) fit$population_location_rank else
       .mfrm_population_location_rank(fit$encoding)
-    if (!is.null(rank_check) && rank_check$rank < rank_check$columns) {
+    if (length(conditional_rank$population_flat) ||
+        (!is.null(rank_check) && rank_check$rank < rank_check$columns)) {
       reasons <- c(reasons, "population_location_rank_deficient")
     }
   }
@@ -447,10 +510,60 @@
   list(ready = !length(reasons), status = if (length(reasons)) "review_required" else "ready", reason_codes = reasons)
 }
 
+# Give one first check. Keep all reasons on the result for follow-up.
+.mfrm_review_action <- function(codes, interactions = NULL) {
+  if ("repeated_rating_cells_require_review" %in% codes)
+    return("Match repeated rows to the original scoring records. Check for duplicate imports and separate occasions.")
+  if ("unmatched_anchor" %in% codes)
+    return("Match the anchor IDs to the levels retained after omissions. Verify which anchors were applied.")
+  if ("factor_score_input" %in% codes)
+    return("Compare the score labels with the rubric and recover the original numeric marks before refitting.")
+  if (any(codes %in% c("structural_likelihood_boundary", "no_finite_calibration")))
+    return("Tabulate scores by facet combination. Verify groups with only minimum or maximum scores against the original marks.")
+  if (any(codes %in% c("unobserved_step_category", "step_locations_not_verified")))
+    return("Compare category counts for each set of steps with the rubric. Keep permitted categories even when unused.")
+  if ("disconnected_design" %in% codes)
+    return("Check which performances link the panels. Keep comparisons within linked groups unless a common scale is justified.")
+  if ("population_assumption_linked" %in% codes)
+    return("Check who each rater scored. Compare plausible ability distributions on the same ratings before attributing differences to raters.")
+  if (any(codes %in% c("structural_nonidentification", "conditional_location_rank_deficient",
+                       "unidentified_prediction"))) {
+    i <- which(interactions$ObsCount == 0)
+    fields <- c("FacetA", "LevelA", "FacetB", "LevelB")
+    if (length(i) && all(fields %in% names(interactions))) {
+      pair <- vapply(fields, function(k) as.character(interactions[[k]][i[1L]]), character(1))
+      if (all(grepl("^[[:alnum:] ._-]{1,40}$", pair)))
+        return(sprintf("Check the assignment roster and original marks for %s %s / %s %s (zero count in the interaction table).",
+                       pair[1L], pair[2L], pair[3L], pair[4L]))
+    }
+    return("Compare the assignments with the scoring records. Check which performances and criteria the raters shared.")
+  }
+  if ("nonunit_observation_weights_inference_unvalidated" %in% codes)
+    return("Verify the rating weights and their purpose. Interval coverage for these weights has not been established.")
+  if ("boundary_not_scoring_ready:has_exclusions" %in% codes)
+    return("Check ExtremeFlag in the person table against the original totals. Keep the classification results for review only.")
+  if ("quadrature_sensitivity_not_stable" %in% codes)
+    return("Inspect the quadrature check. Compare estimates and standard errors with more integration points on the same ratings.")
+  if (any(codes %in% c("solver_error", "optimizer_not_converged", "nonfinite_calibration")))
+    return("Inspect the fit error and gradient. Check sparse combinations and score limits before refitting.")
+  if (any(codes %in% c("scale_weakly_identified", "population_location_rank_deficient")))
+    return("Check scale constraints, anchors and the spread of performances rated by each panel.")
+  if ("structural_boundary_not_checked" %in% codes)
+    return("Inspect the boundary audit status. Resolve the missing check before using intervals.")
+  "Check the assignment overlap, category counts and model constraints before using intervals."
+}
+
+.mfrm_print_review <- function(readiness, interactions) {
+  if (isFALSE(readiness$ready))
+    cat(strwrap(paste(.mfrm_review_action(readiness$reason_codes, interactions),
+                      "See ?mfrmr_messages."), prefix = "  "), sep = "\n")
+}
+
 .mfrm_current_boundary <- function(fit) {
   boundary <- fit$boundary_audit
   needs_boundary_recheck <- is.null(boundary) ||
     (.mfrm_ordinary_jml(fit) && !identical(boundary$audit_version, 3L)) ||
+    (identical(fit$method, "JML") && identical(fit$model, "GPCM") && !identical(boundary$audit_version, 5L)) ||
     (fit$method %in% c("CML", "JML", "MML") && identical(boundary$status, "not_applicable")) ||
     (identical(fit$method, "MML") && identical(fit$encoding$pop_mode, 1L) && !identical(boundary$audit_version, 2L))
   if (needs_boundary_recheck)
@@ -771,7 +884,7 @@
   s_cols <- lay$step_len
   pop_mat <- if (identical(fit$method, "MML") && identical(enc$pop_mode, 1L) && ncol(enc$pop_X_mat) > 0L) {
     enc$pop_X_mat[enc$person0 + 1L, , drop = FALSE]
-  } else if (identical(fit$method, "JML") && use_facets) {
+  } else if (identical(fit$method, "JML") && use_facets && !identical(fit$model, "GPCM")) {
     matrix(1.0, enc$n_obs, 1L)
   } else {
     matrix(0.0, enc$n_obs, 0L)
@@ -792,7 +905,10 @@
     B[, f_cols + s_cols + seq_len(ncol(pop_mat))] <- pop_mat
   }
   SB <- .mfrm_step_basis(enc, lay)
-  w_pos <- which(enc$weight > 0)
+  # Adjusted extreme scores contribute to the generalized JML objective only
+  # when xtreme is positive. Hold abilities fixed on this sufficient-test path.
+  w_pos <- if (identical(fit$method, "JML") && identical(fit$model, "GPCM") && !isTRUE(fit$control$xtreme > 0))
+    which(.mfrm_jml_calibration_rows(fit)) else which(enc$weight > 0)
   if (!length(w_pos)) return(list(contrasts = matrix(0, 0L, q), step_cols = step_cols))
   dedup_idx <- w_pos[!duplicated(cbind(B[w_pos, , drop = FALSE], enc$step_group0[w_pos], enc$score0[w_pos]))]
   B_u <- B[dedup_idx, , drop = FALSE]
@@ -820,11 +936,37 @@
 }
 
 .mfrm_structural_boundary <- function(fit) {
+  gm_jml <- identical(fit$method, "JML") && identical(fit$model, "GPCM")
+  version <- if (gm_jml) 5L else 2L
   if (!is.null(fit$error) && nzchar(fit$error))
-    return(list(detected = FALSE, status = "information_unavailable", audit_version = 3L))
+    return(list(detected = FALSE, status = "information_unavailable", audit_version = if (gm_jml) version else 3L))
   if (.mfrm_ordinary_jml(fit)) return(.mfrm_jml_boundary(fit))
   if (identical(fit$method, "CML")) return(.mfrm_cml_boundary(fit))
-  result <- list(detected = FALSE, status = "not_applicable", audit_version = 2L)
+  result <- list(detected = FALSE, status = "not_applicable", audit_version = version)
+  if (gm_jml) {
+    enc <- fit$encoding
+    result$status <- "information_unavailable"
+    if (is.null(enc$n_person) || is.null(enc$n_obs) || length(enc$score0) != enc$n_obs ||
+        length(enc$person0) != enc$n_obs || length(enc$weight) != enc$n_obs ||
+        length(fit$person$ExtremeFlag) != enc$n_person ||
+        anyNA(fit$person$ExtremeFlag) || is.null(fit$control$xtreme)) return(result)
+    adjusted <- fit$control$xtreme > 0 && any(fit$person$ExtremeFlag != 0L)
+    # A positive full-predictor slope preserves every observed-versus-alternative
+    # inequality. Let each active ability move, keeping discrimination fixed.
+    if (!adjusted && !isTRUE(fit$control$facet_l2_pen > 0) &&
+        (identical(enc$slope_formula, 0L) || isTRUE(fit$xi_layout$slope_len == 0L))) {
+      audit <- .mfrm_jml_boundary(fit)
+      # A flat direction with slopes fixed remains flat with free slopes.
+      # Failure to find one is only a sufficient check for a boundary.
+      audit$audit_version <- version
+      audit$status <- switch(audit$status,
+        finite_identified = "not_detected_sufficient_test",
+        no_identifying_ratings = "information_unavailable",
+        audit$status)
+      return(audit)
+    }
+    result$status <- "not_detected_sufficient_test"
+  }
   if (!fit$method %in% c("MML", "JML") || !fit$model %in% c("RSM", "PCM", "GPCM")) return(result)
   D <- .mfrm_structural_contrasts(fit)$contrasts
   q <- ncol(D)
@@ -839,7 +981,7 @@
     contrasts <- drop(D %*% direction)
     if (min(contrasts) >= -1e-8 && max(contrasts) > 1e-6 && sum(contrasts) > 1e-6) {
       result <- list(detected = TRUE, status = "no_finite_structural_mle", direction = direction,
-                     min_contrast = min(contrasts), max_contrast = max(contrasts), audit_version = 2L)
+                     min_contrast = min(contrasts), max_contrast = max(contrasts), audit_version = version)
     }
   }
   result

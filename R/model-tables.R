@@ -1,15 +1,81 @@
-.mfrm_report_facet_locations <- function(tb, fixed) {
-  tb$Fixed <- fixed
+# A coordinate can move while all fitted response probabilities stay fixed.
+# Keep raw coefficients for likelihood calculations and estimable contrasts.
+.mfrm_facet_shifts <- function(fit, flat, i) {
+  lay <- fit$xi_layout
+  cols <- lay$facet_start[i] + seq_len(lay$facet_len[i])
+  m <- .mfrm_facet_basis(fit$encoding, i) %*% flat[cols, , drop = FALSE]
+  rownames(m) <- fit$encoding$facet_levels[[i]]
+  m
+}
+
+.mfrm_checked_facets <- function(fit, tb = fit$facets, comparison = FALSE) {
+  if (!NROW(tb) || (!is.null(fit$error) && nzchar(fit$error))) return(tb)
+  flat <- NULL
+  if (identical(fit$method, "JML")) {
+    audit <- .mfrm_current_boundary(fit)
+    flat <- audit$flat
+    if (length(flat) && length(audit$units)) flat <- flat / audit$units
+  } else if (identical(fit$method, "CML")) {
+    loc <- .mfrm_current_location_rank(fit)
+    if (loc$rank < loc$columns) flat <- loc$conditional_flat %||% .mfrm_cml_flat(fit)
+  } else if (identical(fit$method, "MML")) {
+    loc <- .mfrm_current_location_rank(fit)
+    flat <- loc$population_flat
+  }
+  within <- comparison && identical(fit$method, "MML") && loc$within_rank < loc$columns
+  if (!length(flat) && !within) return(tb)
+  enc <- fit$encoding
+  hold <- logical(nrow(tb))
+  fair_hold <- logical(nrow(tb))
+  for (i in seq_along(enc$base_facets)) {
+    rows <- which(tb$Facet == enc$base_facets[i])
+    if (length(flat)) {
+      shifts <- .mfrm_facet_shifts(fit, flat, i)
+      moves <- rowSums(abs(shifts) > 1e-8) > 0L
+      # Fair averages for another facet depend on the reference levels here.
+      if (any(moves)) fair_hold[tb$Facet != enc$base_facets[i]] <- TRUE
+    }
+    if (!length(rows)) next
+    ix <- match(tb$Level[rows], enc$facet_levels[[i]])
+    if (length(flat)) hold[rows] <- moves[ix]
+    if (within) {
+      lay <- fit$xi_layout
+      cols <- lay$facet_start[i] + seq_len(lay$facet_len[i])
+      basis <- .mfrm_facet_basis(enc, i)[ix, , drop = FALSE]
+      hold[rows] <- hold[rows] | !.mfrm_within_person_contrasts(fit, basis, cols)
+    }
+  }
+  fields <- c("Estimate", "MLEEstimate", "ModelSE", "RealSE", "SandwichSE", "FairM", "FairZ")
+  if (any(hold)) for (nm in intersect(fields, names(tb))) tb[[nm]][hold] <- NA_real_
+  if (any(fair_hold)) for (nm in intersect(c("FairM", "FairZ"), names(tb))) tb[[nm]][fair_hold] <- NA_real_
+  tb
+}
+
+.mfrm_report_facet_locations <- function(fit, tb = fit$facets, show_fixed = TRUE) {
+  tb <- .mfrm_checked_facets(fit, tb)
+  if (!NROW(tb)) return(tb)
+  fixed <- .mfrm_fixed_facet_rows(fit$encoding, tb)
+  if (show_fixed) tb$Fixed <- fixed
   for (nm in intersect(c("ModelSE", "RealSE", "SandwichSE"), names(tb)))
     tb[[nm]][fixed] <- NA_real_
   tb
+}
+
+.mfrm_require_population <- function(fit) {
+  if (!identical(fit$method, "MML"))
+    stop(errorCondition(paste0("Population parameters apply only to MML calibrations (`method = 'MML'`). ",
+      "This fit uses ", fit$method, ". Use `component = 'person'` in confint() for individual scores."),
+      class = "mfrm_no_population", method = fit$method))
 }
 
 .mfrm_check_interval_basis <- function(fit, part, se_type) {
   if (se_type == "real" && !part %in% c("facets", "person"))
     stop("Real SE is available for facets and persons.", call. = FALSE)
   if (se_type == "sandwich" && (fit$method != "MML" || part == "person"))
-    stop("Sandwich SE is available for structural parameters of an MML fit.", call. = FALSE)
+    stop(errorCondition(paste0("Sandwich SE requires MML structural or population parameters. ",
+      "This fit uses ", fit$method, " and you requested '", part,
+      "'. Use `se_type = 'model'` only if model-based uncertainty suits your analysis."),
+      class = "mfrm_unsupported_se", method = fit$method, component = part))
 }
 
 # Publication tables use the same interval calculation as confint(fit).
@@ -19,8 +85,7 @@
   part <- switch(component, raters = "facets", persons = "person", component)
   if (!part %in% c("facets", "person", "steps", "slopes", "population", "explanatory", "interactions"))
     stop("Select facets, raters, persons, steps, slopes, population, explanatory or interactions for a fitted model.", call. = FALSE)
-  if (part == "population" && !identical(fit$method, "MML"))
-    stop("Population parameters apply only to MML calibrations (`method = 'MML'`).", call. = FALSE)
+  if (part == "population") .mfrm_require_population(fit)
   .mfrm_check_interval_basis(fit, part, se_type)
   .mfrm_validate_interval_level(conf.level)
   if (part == "population") {
@@ -37,12 +102,12 @@
         SE = c(NA_real_, NA_real_),
         Lower = c(NA_real_, NA_real_),
         Upper = c(NA_real_, NA_real_),
-        Status = c(st_lbl, st_lbl),
+        Status = c("Fixed by constraint (population_mean_fixed)", st_lbl),
         row.names = NULL, check.names = FALSE
       ))
     }
   } else {
-    tb <- fit[[part]]
+    tb <- if (part == "facets") .mfrm_checked_facets(fit) else fit[[part]]
   }
   n <- NROW(tb)
   if (n == 0L) {
@@ -123,7 +188,7 @@
     Scale = rep_len(scale, n), Estimate = as.numeric(tb$Estimate), SE = as.numeric(se),
     Lower = ci[, 1L], Upper = ci[, 2L], Status = status, row.names = NULL, check.names = FALSE)
   if (component == "raters") {
-    rater <- infer_default_rater_facet(enc$base_facets, fallback_first = FALSE)
+    rater <- infer_default_rater_facet(enc$base_facets)
     if (is.null(rater)) stop("Cannot identify a rater facet. Select component = 'facets'.", call. = FALSE)
     df <- df[df$Group == rater, , drop = FALSE]
   }

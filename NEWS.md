@@ -1,3 +1,100 @@
+# mfrmr 0.4.7
+
+Unreleased.
+
+## Before refitting an earlier analysis
+
+- **Check the pass-rate denominator.** Joint maximum likelihood (JML)
+  now uses `xtreme = 0` in workflows, direct fits and batches. Unanchored
+  extreme totals have no finite unadjusted ability or Fair average.
+  Pass rates exclude them. Check the original setting before refitting.
+  See `?mfrmr_migration` for settings used in 0.4.5 and 0.3.2.
+- **Check category steps.** Rating scale models (RSM) always share
+  steps. If a previous fit used separate criterion steps, specify
+  `model = "PCM", step_facet = "Criterion"` and the original score bounds.
+- **Recreate tables and reports used for decisions.** Missing ratings,
+  unobserved interaction cells or separation can leave scores,
+  predictions and intervals undetermined. Pass counts and rates are
+  missing when nobody can be assessed. See `?mfrmr_messages` for
+  explanations and checks to make before refitting.
+
+## Check a fixed-pair schedule
+
+- Use `check_mfrm_connectivity(pair_plan = plan)` for an individual task
+  and one shared activity. Add observed ratings and `rating_max` to
+  check missing records, changes of rater and which comparisons remain
+  identifiable. Inspect the result with `summary()`, `as.data.frame()`
+  or `plot()`.
+- In complete two-rater designs, the rotation table flags a separation
+  pattern when switched pairs consistently receive opposite endpoint
+  scores. Withhold that comparison and check the ratings and scale limits.
+  The check does not estimate person scores or group variances.
+
+## Compare raters and interpret reports
+
+- **Check which raters share a scale.** Unidentified locations are
+  withheld. Check `RatersExcluded` before reading the maximum difference
+  between estimators. Fixed anchors have no bootstrap interval.
+- For marginal maximum likelihood (MML), `mfrm_contrasts()` identifies
+  which contrasts depend on population assumptions. In additive RSM and
+  PCM fits, supported contrasts can retain intervals. Supply a second
+  fit as `population_alternative` to examine sensitivity to group means
+  or standard deviations. Testlet summaries also check the assignment
+  and anchors.
+- **Check the fit basis.** In `tidy()` and diagnostic tables, Infit and
+  Outfit now follow the selected method. MML defaults to posterior
+  integration. Use `plugin_infit_zstd` for the previous point-based value.
+- Use `tidy(wf, "raters")$screen_flagged` for screening. A missing value
+  means the decision is unresolved. Location flags use deviations from
+  the panel mean. The location rule cannot flag a rater with five or
+  fewer finite rater estimates. Infit is assessed separately.
+- Missing standardized residuals give `NA` in `augment(wf)$UnexpectedFlag`.
+  Use `glance(wf)` to check how many ratings were evaluated. Reports
+  distinguish weight totals from rating counts, flag disconnected
+  panels and explain withheld tests. Check for identifiers before sharing
+  a report, even when individual cards are omitted.
+
+## Fit models and reuse results
+
+- Input checks catch ambiguous column or parameter names, numeric IDs
+  at risk of losing digits and dates or durations supplied as ratings
+  or anchors. Specify `rater_facet` when the scorer is ambiguous.
+- JML checks extreme-score adjustments for changes to score order and
+  discrimination. Adjusted scores near the endpoints and predictions
+  based on them may change, including when weights sum to less than
+  one. Separation checks use the ratings retained for calibration.
+- Interaction tests and intervals are withheld when the required
+  inference checks fail. Joint bias comparisons adjust for multiple
+  tests within the requested facet pair.
+- `predict()` flags missing IDs in a supplied person column. Correct
+  the roster or specify `theta`. Missing predictors for new people
+  also yield missing predictions. Prediction, data-frame and tidy
+  methods reject unused arguments.
+- `update()` reuses the encoded design of a direct fit. Workflows now
+  support `logLik()`, `nobs()`, `AIC()` and `BIC()`. For MML, `nobs()`
+  counts ratings and BIC uses the number of people.
+- For MML, use `vcov(f, component = "reported_population")` for the
+  standard deviation scale. The `"population"` component keeps the
+  log scale. JML and CML reject requests for population estimates
+  or sandwich covariance. Abbreviated MML calls now use automatic
+  integration by default. Specify the original grid to repeat a fixed
+  integration setting.
+- In batch analyses, use `return_fits = FALSE` for summaries or `FUN`
+  for custom output. Use `replicate_id` across blocks and
+  `on_error = "record"` to retain failures. Named person tables match
+  by ID. Invalid columns no longer change the inferred score range.
+
+## Plot scores and uncertainty
+
+- Wright maps show counts for crowded points. Use `compact = TRUE`
+  for narrow figures. With `person_fill = "fair_average"`, colours apply
+  only to examinees. Add `person_display = "dots"` for background bands
+  or `fair_average = TRUE` to restore the score ruler.
+- Person plots accept `level` for intervals. Explicit `cut_scores`
+  replace workflow cutoffs. Use `NULL` to hide them. Dashboard maps and
+  curves use the same rating context. GPCM curves follow the fitted
+  model by default.
+
 # mfrmr 0.4.5
 
 Released December 20, 2026.

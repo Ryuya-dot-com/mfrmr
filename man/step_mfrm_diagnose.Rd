@@ -24,12 +24,12 @@ step_mfrm_diagnose(
 \arguments{
 \item{wf}{A \code{tidymfrm} workflow object with a fitted \verb{$fit}.}
 
-\item{mnsq_range}{Acceptable \verb{Infit MnSq} interval for rater screening (default \code{c(0.70, 1.30)}).}
+\item{mnsq_range}{Inclusive \verb{Infit MnSq} screening interval (default \code{c(0.70, 1.30)}).}
 
 \item{zstd_limit}{Absolute \code{ZSTD} screening threshold (default \code{2.0}).}
 
 \item{bias_df_method}{Degrees-of-freedom convention for 2-way pairwise bias
-screening: \code{"facets"} (FACETS 4.5.3 \code{RajuSA-Welch} / von Davier 2025) or \code{"classical"}.}
+screening: \code{"facets"} (FACETS 4.5.3 \code{RajuSA-Welch} df convention) or \code{"classical"}.}
 
 \item{dff_group}{Optional person-group column name in \code{data} for DFF screening.
 Inspect person overlap and score frequencies in \verb{summary(wf)$dff_support},
@@ -63,9 +63,11 @@ mixtures imply different thresholds; \code{CutLogitMin}/\code{CutLogitMax} give 
 \item{threads}{Number of C++ worker threads for split-rater DFF refits (default \code{1L}).}
 
 \item{fit_method}{Fit-statistic basis used for rater screening: \code{"auto"} (default;
-uses posterior-integrated \code{PostInfitMnSq}/\code{PostInfitZSTD} matching \code{TAM::msq.itemfit}
+uses posterior-integrated \code{PostInfitMnSq}/\code{PostInfitZSTD}
 for \code{MML}, and point-estimate plug-in \code{InfitMnSq}/\code{InfitZSTD} for \code{JML}/\code{CML}),
-\code{"posterior"}, or \code{"plugin"}. \code{RealSE} always uses plug-in \code{InfitMnSq}.}
+\code{"posterior"}, or \code{"plugin"}. The primary Infit and Outfit columns
+in \code{tidy()} follow this choice. Check \code{fit_basis} before comparing
+values. \code{RealSE} always uses plug-in \code{InfitMnSq}.}
 }
 \value{
 Updated \code{tidymfrm} workflow object with \verb{$diagnostics}.
@@ -78,9 +80,24 @@ and cut-score classification sensitivity.
 }
 \details{
 Rater screens and intervals are withheld when calibration is not
-numerically ready; \verb{Review required} is distinct from \code{Acceptable}.
+numerically ready; \verb{Review required} is distinct from \code{No flag}.
+A fit flag requires Infit outside the inclusive interval together
+with an absolute Infit ZSTD at least as large as the selected limit.
+These are package screening rules. For the separate Infit and
+Outfit checks and their interpretation, see \code{\link[=diagnose_mfrm]{diagnose_mfrm()}}.
 A missing Infit MnSq on the selected basis gives \code{Infit MnSq unavailable}
 and excludes that rater from the evaluated and flagged counts.
+When MnSq is outside the range and ZSTD is unavailable, the joint
+screen is unresolved and also excluded from both counts.
+If neither a fit flag nor a fit hold applies, an unavailable rater location
+leaves the combined decision unresolved. A high Infit calls for checking
+the contributing records. It does not identify the cause.
+Location flags compare each finite estimate to the unweighted mean
+of all finite rater locations, including fixed raters. The absolute
+difference must exceed both 1 logit and twice their sample SD.
+This descriptive rule cannot flag a location with five or fewer
+finite raters. Fit flags and unresolved screens take priority.
+For comparison with an external benchmark, specify a contrast.
 Rater SDs use the unweighted retained scores. Endpoint counts use the
 allowed minimum and maximum for each rating's step group.
 Cutoff sensitivity uses a normal approximation conditional on the fitted
@@ -89,8 +106,10 @@ include calibration uncertainty or guarantee coverage under misspecification.
 \code{Available_ModelSE}/\code{Available_RealSE} count persons contributing to each
 borderline count. A wholly unavailable count is \code{NA}, not zero. Cutoffs at
 or outside a person's attainable open Fair(M) range have no finite logit
-inverse. \code{PassCount} and \code{PassRatePct} remain descriptive, with denominator
-\code{PassAvailable}. See \code{\link[=analyze_dff]{analyze_dff()}} for refit restrictions.
+inverse. \code{PassAvailable} counts persons with a usable Fair(M) score.
+When none qualify, \code{PassCount} and \code{PassRatePct} are missing.
+A missing standard error alone does not exclude a score from the pass count.
+See \code{\link[=analyze_dff]{analyze_dff()}} for refit restrictions.
 }
 \examples{
 utils::data("mfrmr_example_core", package = "mfrmr")

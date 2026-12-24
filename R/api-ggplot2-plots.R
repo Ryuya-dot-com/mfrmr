@@ -57,284 +57,6 @@
   rep(lt, length.out = max(1L, n))[seq_len(n)]
 }
 
-.mfrm_wright_yardstick <- function(yardstick) {
-  if (is.null(yardstick)) return(NULL)
-  if (is.numeric(yardstick)) yardstick <- list(lines = yardstick)
-  if (!is.list(yardstick) || is.null(names(yardstick)) || anyDuplicated(names(yardstick)) ||
-      !all(names(yardstick) %in% c("lines", "range")))
-    stop("Use yardstick = lines per logit, or list(lines = ..., range = c(low, high)).", call. = FALSE)
-  lines <- yardstick[["lines"]]
-  if (!is.numeric(lines) || length(lines) != 1L || !is.finite(lines) || lines <= 0 || !is.finite(1 / lines))
-    stop("Yardstick lines must be a finite positive number of rows per logit.", call. = FALSE)
-  window <- yardstick[["range"]]
-  if (!is.null(window) && (!is.numeric(window) || length(window) != 2L ||
-      any(!is.finite(window)) || window[1] >= window[2]))
-    stop("Supply an increasing finite pair for the yardstick range.", call. = FALSE)
-  list(lines = lines, range = window)
-}
-
-.mfrm_wright_bins <- function(pt, binwidth, lines) {
-  if (!is.null(lines)) {
-    # Assign half-row ties to the higher ruler mark, including negative measures.
-    row <- floor(pt * lines + 0.5)
-    limits <- range(row)
-    if (!is.finite(diff(limits)) || diff(limits) > 10000 || any(abs(limits) >= 2^52))
-      stop("Choose fewer yardstick lines per logit for this range.", call. = FALSE)
-    centers <- seq(limits[1], limits[2])
-    return(data.frame(Lower = (centers - 0.5) / lines, Upper = (centers + 0.5) / lines,
-      Count = tabulate(as.integer(row - limits[1] + 1), length(centers)), Center = centers / lines))
-  }
-  breaks <- "Sturges"
-  if (!is.null(binwidth)) {
-    first <- floor(min(pt) / binwidth)
-    last <- max(first + 1, ceiling(max(pt) / binwidth))
-    if (!is.finite(last - first) || last <= first || last - first > 10000 ||
-        any(abs(c(first, last)) >= 2^52))
-      stop("Choose a larger binwidth for the observed ability range.", call. = FALSE)
-    breaks <- seq(first, last) * binwidth
-  }
-  h <- graphics::hist(pt, breaks = breaks, plot = FALSE)
-  data.frame(Lower = head(h$breaks, -1L), Upper = tail(h$breaks, -1L), Count = h$counts, Center = h$mids)
-}
-
-.mfrm_wright_fair_ticks <- function(fit, y, reference_plan) {
-  if (!is.null(reference_plan)) reference_plan <- mfrm_fair_reference_plan(fit, reference_plan)
-  ready <- .mfrm_readiness(fit)
-  if (!ready$ready)
-    return(list(note = paste("Fair average withheld:", paste(ready$reason_codes, collapse = ", "))))
-  enc <- fit$encoding
-  if (is.null(reference_plan)) {
-    # Stored person Fair(M) uses the original calibration even if facet estimates were shrunk later.
-    curve <- .mfrm_person_fair_curve(fit, fit$facets$MLEEstimate %||% fit$facets$Estimate)
-    totals <- rowsum(enc$weight, enc$step_group0 + 1L, reorder = FALSE)
-    mix <- numeric(nrow(fit$step_cumulative))
-    mix[as.integer(rownames(totals))] <- totals[, 1L] / sum(totals)
-    names(mix) <- enc$step_owners
-    score <- function(th) curve(th, mix)
-    pooled <- length(mix) > 1L
-    label <- if (pooled) "Fair average\n(pooled mix)" else "Fair average"
-    reference <- if (pooled) "Rating-weighted step-group mix" else "Person Fair(M)"
-    note <- "Fair average is the expected rating at this person ability with facets at their calibration means."
-    if (pooled) note <- paste(note, "Step-group weights are pooled across ratings. Individual Fair(M) can differ when assignments differ.")
-    if (length(enc$slope_facets)) note <- paste(note, "Discrimination is set to its observation-weighted geometric mean.")
-  } else {
-    score <- function(th) .mfrm_reference_expected(fit, reference_plan, th)
-    label <- "Fair average\n(reference plan)"
-    reference <- "Specified reference plan"
-    note <- "Fair average is the weighted expected rating under the same specified reference plan at every person ability."
-  }
-  limits <- vapply(y, score, numeric(1))
-  if (any(!is.finite(limits)) || limits[1] >= limits[2])
-    return(list(note = "Fair average unavailable: no resolvable score variation in the displayed logit range."))
-  scores <- unique(round(pretty(limits, n = 5), 2))
-  scores <- scores[scores > limits[1] & scores < limits[2]]
-  if (!length(scores))
-    return(list(note = "No interior fair-average tick at hundredth-of-a-point resolution in the displayed range."))
-  theta <- vapply(scores, function(v) stats::uniroot(function(th) score(th) - v, y,
-    f.lower = limits[1] - v, f.upper = limits[2] - v, tol = 1e-9)$root, numeric(1))
-  # A very wide window can compress several score labels into a single printed line.
-  keep <- 1L
-  for (i in seq_along(theta)[-1L])
-    if (theta[i] - theta[tail(keep, 1L)] >= .06 * diff(y)) keep <- c(keep, i)
-  ticks <- data.frame(FairAverage = scores[keep], Logit = theta[keep], Reference = reference)
-  if (is.null(reference_plan)) attr(ticks, "step_weights") <- mix else attr(ticks, "reference_plan") <- reference_plan
-  list(ticks = ticks, label = label, note = note)
-}
-
-.mfrm_gg_wright <- function(fit, palette, base_size, person_display = "histogram",
-                            binwidth = NULL, newdata = NULL, persons_per_star = NULL, yardstick = NULL,
-                            fair_average = TRUE, reference_plan = NULL) {
-  person_display <- match.arg(person_display, c("histogram", "density", "stars"))
-  ruler <- .mfrm_wright_yardstick(yardstick)
-  if (!is.logical(fair_average) || length(fair_average) != 1L || is.na(fair_average))
-    stop("fair_average must be TRUE or FALSE.", call. = FALSE)
-  if (!fair_average && !is.null(reference_plan))
-    stop("Use fair_average = TRUE to display a reference_plan.", call. = FALSE)
-  stars <- person_display == "stars"
-  if (!is.null(persons_per_star) && (!stars || !is.numeric(persons_per_star) ||
-      length(persons_per_star) != 1L || !is.finite(persons_per_star) || persons_per_star < 1 ||
-      persons_per_star != floor(persons_per_star)))
-    stop("Use a positive whole persons_per_star with person_display = 'stars'.", call. = FALSE)
-  persons_per_star <- persons_per_star %||% 3L
-  if (!is.null(binwidth) && (!is.numeric(binwidth) || length(binwidth) != 1L ||
-      !is.finite(binwidth) || binwidth <= 0 || person_display == "density" || !is.null(ruler)))
-    stop("Use a finite positive binwidth for counts, or choose yardstick lines per logit.", call. = FALSE)
-  pt <- fit$person$Estimate[is.finite(fit$person$Estimate)]
-  fc <- fit$facets[is.finite(fit$facets$Estimate), , drop = FALSE]
-  st <- fit$steps[fit$steps$Supported & fit$steps$Identified & is.finite(fit$steps$Estimate), , drop = FALSE]
-  enc <- fit$encoding
-  step_title <- "Step offsets"
-  notes <- "Step offsets are adjacent-category parameters relative to the element location."
-  if (!is.null(newdata)) {
-    if (!is.data.frame(newdata) || nrow(newdata) != 1L || !all(enc$base_facets %in% names(newdata)))
-      stop("Supply one row with all fitted facets for Wright map crossings.", call. = FALSE)
-    context <- newdata[enc$base_facets]
-    offset <- stats::predict(fit, newdata = context, type = "link", theta = 0)
-    if (!is.null(enc$step_design)) {
-      cross <- mfrm_step_thresholds(fit, context)$table
-      st <- st[seq_len(nrow(cross)), , drop = FALSE]
-      st$ScaleLevel <- if (is.na(cross$Group[1L])) "Projected" else enc$step_owners[cross$Group[1L]]
-      st$Estimate <- cross$Step
-    } else if (enc$model_code == 1L)
-      st <- st[st$ScaleLevel == as.character(context[[enc$step_facet]]), , drop = FALSE]
-    divisor <- 1
-    if (isTRUE(enc$slope_formula == 1L)) {
-      for (facet in enc$slope_facets) {
-        sl <- fit$slopes[fit$slopes$Facet == facet, ]
-        divisor <- divisor * sl$Estimate[match(as.character(context[[facet]]), sl$Level)]
-      }
-    }
-    st$Estimate <- (st$Estimate - offset) / divisor
-    step_title <- "Ability crossings"
-    notes <- paste("Adjacent categories have equal probability at the displayed ability for",
-                   paste(names(context), vapply(context, as.character, character(1)), sep = " = ", collapse = ", "))
-    readiness <- .mfrm_readiness(fit)
-    if (!readiness$ready) {
-      st <- st[FALSE, ]
-      notes <- c(notes, paste("Crossings withheld:", paste(readiness$reason_codes, collapse = ", ")))
-    }
-  }
-  levels <- unique(as.character(fc$Facet))
-  points <- data.frame(Panel = fc$Facet, Element = fc$Level, Label = as.character(fc$Level), Logit = fc$Estimate,
-                       XPos = match(fc$Facet, levels) + 1L)
-  if (nrow(st)) {
-    label <- if (enc$model_code == 1L) paste(st$ScaleLevel, st$Step, sep = ":") else st$Step
-    transition <- paste(st$FromCategory, "to", st$ToCategory)
-    if (enc$model_code == 1L && is.null(newdata)) transition <- paste(st$ScaleLevel, transition)
-    points <- rbind(points, data.frame(Panel = step_title, Element = label, Label = transition, Logit = st$Estimate,
-                                       XPos = length(levels) + 2L))
-    levels <- c(levels, step_title)
-  }
-  colours <- .mfrm_cvd_palette(length(levels) + 1L, palette)
-  p <- ggplot2::ggplot() + ggplot2::geom_hline(yintercept = 0, linetype = "dashed", colour = "grey65", linewidth = .35)
-  right <- 1.42
-  span <- 0.94
-  axis_x <- 1
-  axis_labels <- if (stars) "+Person" else "Person"
-  person_label <- sprintf("Person ability (N = %d)", length(pt))
-  if (length(pt) && person_display != "density") {
-    bins <- .mfrm_wright_bins(pt, binwidth, ruler$lines)
-    width <- format(signif(bins$Upper[1] - bins$Lower[1], 4))
-    peak <- max(bins$Count)
-    bins$Left <- right - span * bins$Count / peak
-    if (!stars) {
-      p <- p + ggplot2::geom_rect(data = bins, ggplot2::aes(ymin = .data$Lower, ymax = .data$Upper,
-        xmin = .data$Left), xmax = right, fill = colours[1L], colour = "white", linewidth = 0.3)
-      ticks <- unique(c(0, if (peak >= 4) floor(peak / 2), peak))
-      axis_x <- right - span * ticks / peak
-      axis_labels <- as.character(ticks)
-      person_label <- sprintf("Person count (N = %d; bin width %s logits)", length(pt), width)
-    } else {
-      marks <- bins[bins$Count > 0, ]
-      whole <- marks$Count %/% persons_per_star
-      remainder <- marks$Count %% persons_per_star
-      # Reserve the same remainder column on every row so the star tallies align on the right.
-      rest <- ifelse(remainder > 0, paste0("+", remainder), "")
-      tally <- if (max(whole) > 12L) {
-        notes <- c(notes, "Large tallies use a multiplier (e.g., 20 x *).")
-        ifelse(whole > 0, paste(whole, "x *"), "")
-      } else {
-        strrep("*", as.integer(whole))
-      }
-      marks$Mark <- paste0(tally, " ", rest, strrep("\u00a0", max(nchar(rest)) - nchar(rest)))
-      p <- p + ggplot2::geom_text(data = marks, ggplot2::aes(y = .data$Center, label = .data$Mark),
-        x = right - .035, colour = colours[1L], family = "mono", fontface = "bold", size = 3.6, hjust = 1)
-      axis_x <- right - .2
-      person_label <- sprintf("N = %d; * = %s %s; +n = remainder; bin width %s logits",
-        length(pt), format(persons_per_star), if (persons_per_star == 1) "person" else "persons", width)
-    }
-  } else if (length(unique(pt)) >= 2L) {
-    den <- stats::density(pt)
-    area <- data.frame(Logit = c(den$x[1], den$x, tail(den$x, 1)), Density = c(0, den$y, 0))
-    area$XPos <- right - span * area$Density / max(den$y)
-    p <- p + ggplot2::geom_polygon(data = area, ggplot2::aes(x = .data$XPos, y = .data$Logit),
-                                   fill = colours[1L], alpha = .45)
-    axis_x <- c(right, right - span)
-    axis_labels <- format(signif(c(0, max(den$y)), 3))
-    person_label <- sprintf("Person density (N = %d; bandwidth %s logits)", length(pt), format(signif(den$bw, 3)))
-  } else if (length(pt)) {
-    p <- p + ggplot2::annotate("point", x = 1, y = pt[1L], colour = colours[1L])
-    notes <- c(notes, "Density requires distinct abilities. A point marks the common estimate.")
-  }
-  y <- ruler$range
-  if (is.null(y)) {
-    plotted <- c(0, points$Logit, pt)
-    if (length(pt) && person_display != "density") plotted <- c(plotted, bins$Lower, bins$Upper)
-    if (person_display == "density" && length(unique(pt)) >= 2L) plotted <- c(plotted, den$x)
-    y <- range(plotted, finite = TRUE)
-  }
-  if (!is.null(ruler)) {
-    bounds <- c(ceiling(y[1] * ruler$lines), floor(y[2] * ruler$lines))
-    if (!is.finite(diff(bounds)) || diff(bounds) > 10000 || any(abs(bounds) >= 2^52))
-      stop("Choose fewer yardstick lines per logit or a narrower range.", call. = FALSE)
-    ticks <- if (bounds[1] <= bounds[2]) seq(bounds[1], bounds[2]) / ruler$lines else numeric()
-    p <- p + ggplot2::annotate("segment", x = right, xend = right, y = y[1], yend = y[2],
-      colour = "grey45", linewidth = .35)
-    if (length(ticks)) p <- p + ggplot2::annotate("segment", x = right, xend = right + .055,
-      y = ticks, yend = ticks, colour = "grey45", linewidth = .35)
-    notes <- c(notes, sprintf("Yardstick: %s rows per logit. Facet and step points retain their fitted positions.",
-                              format(ruler$lines)))
-    if (!is.null(ruler$range)) {
-      p <- p + ggplot2::coord_cartesian(ylim = y, expand = FALSE)
-      notes <- c(notes, sprintf("Display window [%s, %s] logits; %d finite person estimates outside. N includes all bins.",
-        format(y[1]), format(y[2]), sum(pt < y[1] | pt > y[2])))
-    }
-  }
-  if (nrow(points)) {
-    labels <- points[points$Logit >= y[1] & points$Logit <= y[2], , drop = FALSE]
-    labels$LabelY <- labels$Logit
-    gap <- .055 * diff(y)
-    for (rows in split(seq_len(nrow(labels)), labels$Panel)) {
-      if (length(rows) < 2L || gap == 0 || (length(rows) - 1L) * gap > diff(y)) next
-      i <- rows[order(labels$Logit[rows])]
-      spacing <- (seq_along(i) - 1L) * gap
-      # Fit ordered label positions with minimum spacing; dots stay at their measured logits.
-      packed <- stats::isoreg(labels$Logit[i] - spacing)$yf
-      labels$LabelY[i] <- pmax(y[1], pmin(y[2] - max(spacing), packed)) + spacing
-    }
-    shifted <- labels[abs(labels$LabelY - labels$Logit) > gap / 10, , drop = FALSE]
-    if (nrow(shifted)) p <- p + ggplot2::geom_segment(data = shifted, ggplot2::aes(
-      x = .data$XPos, xend = .data$XPos + .085, y = .data$Logit, yend = .data$LabelY),
-      colour = "grey65", linewidth = .3)
-    p <- p + ggplot2::geom_point(data = points, ggplot2::aes(x = .data$XPos, y = .data$Logit,
-      colour = .data$Panel, shape = .data$Panel), size = 2.7) +
-      ggplot2::geom_text(data = labels, ggplot2::aes(x = .data$XPos + .095, y = .data$LabelY,
-        label = .data$Label), hjust = 0, size = 3, check_overlap = TRUE)
-  }
-  panel_labels <- levels
-  if (stars || !is.null(ruler)) {
-    facets <- unique(as.character(fc$Facet))
-    panel_labels[seq_along(facets)] <- paste0(ifelse(enc$facet_signs[match(facets, enc$facets)] < 0, "-", "+"), facets)
-  }
-  columns <- seq_along(levels) + 1L
-  fair <- if (fair_average) .mfrm_wright_fair_ticks(fit, y, reference_plan)
-  if (!is.null(fair$ticks)) {
-    x <- length(levels) + 2L
-    ink <- if (palette == "monochrome") "#373737" else "#285C62"
-    p <- p + ggplot2::annotate("segment", x = x, xend = x, y = y[1], yend = y[2],
-        colour = "grey78", linewidth = .4) +
-      ggplot2::geom_segment(data = fair$ticks, ggplot2::aes(y = .data$Logit, yend = .data$Logit),
-        x = x - .06, xend = x + .06, colour = ink, linewidth = .6) +
-      ggplot2::geom_text(data = fair$ticks, ggplot2::aes(y = .data$Logit, label = format(.data$FairAverage, trim = TRUE, nsmall = 1)),
-        x = x + .10, hjust = 0, fontface = "bold", colour = ink, size = 3.3)
-    columns <- c(columns, x)
-    panel_labels <- c(panel_labels, fair$label)
-  }
-  p <- p + list(
-    ggplot2::scale_x_continuous(breaks = c(axis_x, columns),
-      labels = c(axis_labels, panel_labels), limits = c(.4, max(1.5, columns + .7))),
-    ggplot2::scale_colour_manual(values = stats::setNames(colours[-1], levels), guide = "none"),
-    ggplot2::scale_shape_manual(values = stats::setNames(.mfrm_cvd_shapes(length(levels)), levels), guide = "none"),
-    ggplot2::labs(x = person_label, y = "Logits"),
-    .mfrm_gg_theme(base_size)
-  )
-  p <- p + ggplot2::theme(panel.grid.major.x = ggplot2::element_blank())
-  attr(p, "mfrm_fair_average") <- fair$ticks
-  attr(p, "mfrm_notes") <- c(notes, fair$note, sprintf("Distribution of finite %s person estimates (%d of %d).",
-      fit$score_method, length(pt), nrow(fit$person)))
-  p
-}
-
 .mfrm_normalize_ref_bands <- function(reference_bands) {
   if (is.null(reference_bands)) return(list())
   if (is.numeric(reference_bands) && !is.list(reference_bands)) {
@@ -353,6 +75,15 @@
   message(note)
   attr(p, "mfrm_notes") <- paste(note, "Elements:", paste(unique(levels), collapse = ", "))
   p
+}
+
+.mfrm_mnsq_labels <- function(x, bounds, data = NULL, size = 2.9) {
+  list(
+    ggplot2::geom_text(ggplot2::aes(label = .data$Level), data = data,
+      nudge_x = .02 * diff(range(c(x, bounds, 1))), hjust = 0,
+      size = size, colour = "#222222", check_overlap = TRUE),
+    ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = c(.05, .13)))
+  )
 }
 
 .mfrm_gg_pathway <- function(facets_df, mnsq_range = c(0.70, 1.30), palette = "okabe_ito", base_size = 11,
@@ -381,12 +112,11 @@
   parts <- list()
   omitted <- character()
   for (statistic in statistics) for (basis in methods) {
-    prefix <- if (basis == "posterior") "Post" else ""
-    measure <- paste0(prefix, statistic)
-    values <- facets_df[[paste0(measure, "MnSq")]] %||% rep(NA_real_, nrow(facets_df))
-    z <- facets_df[[paste0(measure, "ZSTD")]] %||% rep(NA_real_, nrow(facets_df))
+    selected <- .mfrm_fit_display(facets_df, basis)
+    values <- selected[[paste0(statistic, "MnSq")]]
+    z <- selected[[paste0(statistic, "ZSTD")]]
     keep <- is.finite(facets_df$Estimate) & is.finite(values)
-    part <- as.data.frame(facets_df[keep, , drop = FALSE])
+    part <- as.data.frame(selected[keep, , drop = FALSE])
     part$FitMnSq <- values[keep]
     part$FitZSTD <- z[keep]
     part$Statistic <- rep(statistic, sum(keep))
@@ -405,7 +135,7 @@
   df$High <- df$Estimate + 1.96 * se_use
 
   if (compare) {
-    basis_lvls <- c("Posterior (TAM)", "Plug-in")
+    basis_lvls <- c("Posterior-integrated", "Plug-in")
     df$FitBasis <- factor(df$FitBasis, levels = methods, labels = basis_lvls)
     cols <- stats::setNames(.mfrm_cvd_palette(2L, palette), basis_lvls)
     shapes <- stats::setNames(c(16L, 17L), basis_lvls)
@@ -438,6 +168,9 @@
       )
     }
     label_rows <- df[!duplicated(df[c("Facet", "Level", "Statistic")]), , drop = FALSE]
+    # Keep the CI on its original fit basis and the label beyond both points.
+    rightmost <- df[order(df$FitMnSq, decreasing = TRUE), , drop = FALSE]
+    rightmost <- rightmost[!duplicated(rightmost[c("Facet", "Level", "Statistic")]), , drop = FALSE]
     p <- p + list(
       ggplot2::geom_errorbar(
         data = label_rows,
@@ -445,12 +178,7 @@
         width = 0.0, linewidth = 0.5, alpha = 0.75, na.rm = TRUE
       ),
       ggplot2::geom_point(ggplot2::aes(colour = .data$FitBasis, shape = .data$FitBasis), size = 2.9),
-      ggplot2::geom_text(
-        data = label_rows,
-        ggplot2::aes(label = .data$Level),
-        nudge_y = 0.04 * if (nrow(df)) max(diff(range(df$Estimate)), 0.5) else 0.5,
-        size = 2.9, colour = "#222222", check_overlap = TRUE
-      ),
+      .mfrm_mnsq_labels(df$FitMnSq, mnsq_range, rightmost),
       ggplot2::scale_colour_manual(values = cols, drop = FALSE),
       ggplot2::scale_shape_manual(values = shapes, drop = FALSE),
       ggplot2::scale_linetype_manual(values = ltypes, drop = FALSE),
@@ -466,10 +194,10 @@
     }
     ref_note <- if (length(ref_list)) {
       paste("Dot-dash lines mark secondary reference bounds:",
-            paste(vapply(ref_list, function(r) sprintf("[%.2f, %.2f]", r[1L], r[2L]), character(1)), collapse = ", "))
+            paste(vapply(ref_list, function(r) .mfrm_screen_band(r), character(1)), collapse = ", "))
     }
     attr(p, "mfrm_notes") <- c(
-      sprintf("Dashed vertical lines mark primary MnSq bounds [%.2f, %.2f].", mnsq_range[1L], mnsq_range[2L]),
+      sprintf("Dashed vertical lines mark primary MnSq bounds %s.", .mfrm_screen_band(mnsq_range)),
       ref_note,
       omitted,
       "Segments connect plug-in and posterior MnSq only where both are available. Symbols identify the calculation method."
@@ -498,18 +226,18 @@
     z_pass <- z_fin & (abs(df$FitZSTD) >= zstd_limit)
     out_mnsq <- df$FitMnSq < mnsq_range[1L] | df$FitMnSq > mnsq_range[2L]
     df$FitBand <- ifelse(
-      df$FitMnSq > mnsq_range[2L] & z_pass, "Misfit (Unpredictable)",
+      df$FitMnSq > mnsq_range[2L] & z_pass, "Above Upper Fit Bound",
       ifelse(df$FitMnSq < mnsq_range[1L] & z_pass, "Below Lower Fit Bound",
              ifelse(out_mnsq & !z_fin, "Outside MnSq (ZSTD Unavailable)",
-                    ifelse(out_mnsq, "Outside MnSq (|ZSTD| < Limit)", "Acceptable")))
+                    ifelse(out_mnsq, "Outside MnSq (|ZSTD| < Limit)", "No flag")))
     )
     if (any(!z_fin)) {
-      bands <- c("Acceptable", "Outside MnSq (|ZSTD| < Limit)", "Outside MnSq (ZSTD Unavailable)",
-                 "Below Lower Fit Bound", "Misfit (Unpredictable)")
+      bands <- c("No flag", "Outside MnSq (|ZSTD| < Limit)", "Outside MnSq (ZSTD Unavailable)",
+                 "Below Lower Fit Bound", "Above Upper Fit Bound")
       shapes <- stats::setNames(c(16L, 1L, 3L, 15L, 17L), bands)
       ltypes <- stats::setNames(c("solid", "dotted", "twodash", "dashed", "dotdash"), bands)
     } else {
-      bands <- c("Acceptable", "Outside MnSq (|ZSTD| < Limit)", "Below Lower Fit Bound", "Misfit (Unpredictable)")
+      bands <- c("No flag", "Outside MnSq (|ZSTD| < Limit)", "Below Lower Fit Bound", "Above Upper Fit Bound")
       shapes <- stats::setNames(c(16L, 1L, 15L, 17L), bands)
       ltypes <- stats::setNames(c("solid", "dotted", "dashed", "dotdash"), bands)
     }
@@ -518,7 +246,7 @@
   df$FitBand <- factor(df$FitBand, levels = bands)
   cols <- stats::setNames(.mfrm_cvd_palette(length(bands), palette), bands)
 
-  basis_tag <- if (use_post) "Posterior (TAM Basis)" else "Plug-in"
+  basis_tag <- if (use_post) "Posterior-integrated" else "Plug-in"
   x_lbl <- if (length(statistics) == 1L) {
     sprintf("%s Mean-Square (MnSq; %s)", statistics, basis_tag)
   } else {
@@ -541,11 +269,7 @@
       ggplot2::aes(colour = .data$FitBand, shape = .data$FitBand),
       size = 2.9
     ),
-    ggplot2::geom_text(
-      ggplot2::aes(label = .data$Level),
-      nudge_y = 0.04 * if (nrow(df)) max(diff(range(df$Estimate)), 0.5) else 0.5,
-      size = 2.9, colour = "#222222", check_overlap = TRUE
-    ),
+    .mfrm_mnsq_labels(df$FitMnSq, mnsq_range),
     ggplot2::scale_colour_manual(values = cols, drop = FALSE),
     ggplot2::scale_shape_manual(values = shapes, drop = FALSE),
     ggplot2::scale_linetype_manual(values = ltypes, drop = FALSE),
@@ -560,20 +284,20 @@
   }
   ref_note <- if (length(ref_list)) {
     paste("Dot-dash lines mark secondary reference bounds:",
-          paste(vapply(ref_list, function(r) sprintf("[%.2f, %.2f]", r[1L], r[2L]), character(1)), collapse = ", "))
+          paste(vapply(ref_list, function(r) .mfrm_screen_band(r), character(1)), collapse = ", "))
   }
   z_note <- if (!ready) {
     "Point estimates are descriptive. Review calibration before screening."
   } else if (is.null(zstd_limit)) {
     "Pathway bands classify by MnSq bounds alone; pass `zstd_limit = 2.0` (or use `plot(wf, type = 'raters')`) to apply the joint MnSq + ZSTD workflow rule."
   } else {
-    sprintf("Joint screening rule requires MnSq outside [%.2f, %.2f] and |ZSTD| >= %.1f.", mnsq_range[1L], mnsq_range[2L], zstd_limit)
+    sprintf("Joint screening rule requires MnSq outside %s and |ZSTD| >= %s.", .mfrm_screen_band(mnsq_range), .mfrm_screen_number(zstd_limit, 1L))
   }
   z_na_note <- if (ready && !is.null(zstd_limit) && any(!is.finite(df$FitZSTD))) {
     "Elements with unavailable ZSTD (NA) outside MnSq bounds are marked 'Outside MnSq (ZSTD Unavailable)' rather than satisfying the joint MnSq + ZSTD rule."
   }
   attr(p, "mfrm_notes") <- c(
-    sprintf("Fit basis: %s. Dashed vertical reference lines mark MnSq bounds [%.2f, %.2f].", basis_tag, mnsq_range[1L], mnsq_range[2L]),
+    sprintf("Fit basis: %s. Dashed vertical reference lines mark MnSq bounds %s.", basis_tag, .mfrm_screen_band(mnsq_range)),
     ref_note,
     z_note,
     z_na_note,
@@ -587,9 +311,9 @@
   bounds <- unique(rbind(primary, do.call(rbind, .mfrm_normalize_ref_bands(bands))))
   rows <- list()
   for (method in basis) {
-    prefix <- if (method == "posterior") "Post" else ""
+    selected <- .mfrm_on_fit_basis(df, method)
     metrics <- switch(statistic, infit = "Infit", outfit = "Outfit", either = c("Infit", "Outfit"))
-    values <- lapply(metrics, function(metric) df[[paste0(prefix, metric, "MnSq")]] %||% rep(NA_real_, nrow(df)))
+    values <- lapply(metrics, function(metric) selected[[paste0(metric, "MnSq")]])
     all_finite <- Reduce(`&`, lapply(values, is.finite))
     complete <- readiness$ready & all_finite
     for (j in seq_len(nrow(bounds))) {
@@ -669,21 +393,20 @@
 
   bases <- if (identical(fit_method, "both")) {
     if (!has_post) stop("`fit_method = 'both'` requires an MML calibration with posterior-integrated fit indices.", call. = FALSE)
-    c("Posterior (TAM)", "Plug-in")
+    c("Posterior-integrated", "Plug-in")
   } else if (identical(fit_method, "auto") && (is.null(method_label) || identical(method_label, "MML")) && has_post) {
-    c("Posterior (TAM)", "Plug-in")
+    c("Posterior-integrated", "Plug-in")
   } else {
     fm <- .mfrm_resolve_fit_method(facets_df, method_label, fit_method)
-    if (identical(fm, "posterior")) "Posterior (TAM)" else "Plug-in"
+    if (identical(fm, "posterior")) "Posterior-integrated" else "Plug-in"
   }
 
   rule_lvls <- c("Above Upper (MnSq + |ZSTD|)", "Below Lower (MnSq + |ZSTD|)", "Total Outside (MnSq only)")
   rows <- list()
   for (b_lbl in bases) {
-    use_p <- identical(b_lbl, "Posterior (TAM)")
-    m_vec <- facets_df[[paste0(if (use_p) "Post" else "", stat_nm, "MnSq")]]
-    z_col <- paste0(if (use_p) "Post" else "", stat_nm, "ZSTD")
-    z_vec <- if (z_col %in% names(facets_df)) facets_df[[z_col]] else rep(NA_real_, length(m_vec))
+    selected <- .mfrm_on_fit_basis(facets_df, if (b_lbl == "Posterior-integrated") "posterior" else "plugin")
+    m_vec <- selected[[paste0(stat_nm, "MnSq")]]
+    z_vec <- selected[[paste0(stat_nm, "ZSTD")]]
     ok <- readiness$ready & is.finite(m_vec)
     m_v <- m_vec[ok]
     z_v <- z_vec[ok]
@@ -765,7 +488,7 @@
   }
   attr(p, "sensitivity_table") <- sens_df
   attr(p, "mfrm_notes") <- c(
-    sprintf("Evaluates symmetric %s MnSq intervals [1 - d, 1 + d] with |ZSTD| >= %.1f.", stat_nm, zstd_limit),
+    sprintf("Evaluates symmetric %s MnSq intervals [1 - d, 1 + d] with |ZSTD| >= %s.", stat_nm, .mfrm_screen_number(zstd_limit, 1L)),
     "Reference half-widths mark d = 0.20 ([0.80, 1.20]), d = 0.30 ([0.70, 1.30]), and d = 0.50 ([0.50, 1.50]).",
     if (any(sens_df$UnavailableMnSqCount > 0L))
       "Counts cover elements with finite MnSq. UnavailableMnSqCount gives the number excluded.",
@@ -776,8 +499,16 @@
   p
 }
 
+.mfrm_plot_cut_scores <- function(cuts) {
+  if (is.null(cuts)) return(NULL)
+  if (!is.numeric(cuts) || is.object(cuts) || !is.null(dim(cuts)) || any(!is.finite(cuts)))
+    stop("Supply finite numeric Fair average values in cut_scores, or NULL to hide cutoff lines.", call. = FALSE)
+  unique(as.double(cuts))
+}
+
 .mfrm_gg_cut_sensitivity <- function(fit_obj, cut_scores = NULL, cut_grid = NULL,
                                      palette = "okabe_ito", base_size = 11) {
+  cut_scores <- .mfrm_plot_cut_scores(cut_scores)
   rmin <- fit_obj$rating_min
   rmax <- fit_obj$rating_max
   span <- rmax - rmin
@@ -786,7 +517,7 @@
     hi <- rmax - 0.04 * span
     cut_grid <- seq(lo, hi, length.out = 41L)
     if (!is.null(cut_scores)) {
-      valid_cs <- as.double(cut_scores[is.finite(cut_scores) & cut_scores > rmin & cut_scores < rmax])
+      valid_cs <- cut_scores[cut_scores > rmin & cut_scores < rmax]
       cut_grid <- sort(unique(c(cut_grid, valid_cs)))
     }
   } else {
@@ -797,9 +528,22 @@
   }
   readiness <- summary(fit_obj)$readiness
   dec <- as.data.frame(.tidymfrm_cut_decisions(fit_obj, cut_grid, readiness = readiness))
+  if (all(dec$PassAvailable == 0L)) {
+    support <- .mfrm_score_support(fit_obj)
+    stop("Pass rates unavailable. No person has a usable Fair average. ",
+         if (any(support$blocked)) .mfrm_score_message(support$reason, fit_obj$interactions)
+         else "Check person totals and the scoring method.",
+         " Keep decisions pending. See ?mfrmr_messages.", call. = FALSE)
+  }
 
-  p1_lbl <- "1. Pass Rate (%)"
-  p2_lbl <- "2. Borderline Count (90% Interval Straddling Cut)"
+  # Keep denominators visible in a saved figure even when notes are hidden.
+  total <- nrow(fit_obj$person)
+  p1_lbl <- sprintf("Pass rate (%%) among %d of %d persons", dec$PassAvailable[1L], total)
+  available <- unique(c(dec$Available_ModelSE, dec$Available_RealSE))
+  p2_lbl <- if (length(available) > 1L)
+    "Borderline count (90% intervals)\nAvailability varies by cutoff or SE"
+  else if (available == 0L) "Borderline count unavailable (no usable intervals)"
+  else sprintf("Borderline count (90%% intervals) among %d of %d persons", available, total)
   s_lvls <- c("Pass Rate (Fair(M) >= Cut)", "Borderline (ModelSE)", "Borderline (RealSE)")
   long_df <- rbind(
     data.frame(Panel = p1_lbl, CutFairM = dec$CutFairM, Series = s_lvls[1L],
@@ -832,9 +576,9 @@
       size = 2.3, na.rm = TRUE
     )
   }
-  if (!is.null(cut_scores) && any(is.finite(cut_scores))) {
+  if (length(cut_scores)) {
     p <- p + ggplot2::geom_vline(
-      xintercept = as.double(cut_scores[is.finite(cut_scores)]),
+      xintercept = cut_scores,
       linetype = "dashed", colour = "#555555", linewidth = 0.45
     )
   }
@@ -851,11 +595,12 @@
   attr(p, "cut_table") <- dec
   attr(p, "mfrm_notes") <- c(
     "Pass rate is descriptive (Fair(M) >= Cut). Borderline counts tally examinees with 0.05 < P(theta > theta_cut) < 0.95 under conditional normal ModelSE vs RealSE.",
-    if (!is.null(cut_scores) && any(is.finite(cut_scores)))
+    if (length(cut_scores))
       sprintf("Vertical dashed lines mark declared Fair(M) cutoffs: %s.",
-              paste(format(cut_scores[is.finite(cut_scores)], trim = TRUE), collapse = ", ")),
-    if (!readiness$ready)
-      paste("Borderline interval counts withheld:", paste(readiness$reason_codes, collapse = "; "))
+              paste(format(cut_scores, trim = TRUE), collapse = ", ")),
+    .tidymfrm_cut_note(dec, fit_obj),
+    .mfrm_jml_extreme_note(fit_obj),
+    if (!readiness$ready) .mfrm_review_action(readiness$reason_codes, fit_obj$interactions)
   )
   p
 }
@@ -871,12 +616,14 @@
   theta_grid <- seq(-4.5, 4.5, length.out = 121L)
 
   rows <- vector("list", n_sg)
+  slope <- numeric(n_sg)
   for (g in seq_len(n_sg)) {
     a_g <- 1.0
     if (!is.null(slopes_df) && nrow(slopes_df) > 0L && !is.null(step_facet)) {
       sl_hit <- slopes_df[slopes_df$Facet == step_facet & slopes_df$Level == sg_names[g], , drop = FALSE]
       if (nrow(sl_hit) == 1L && is.finite(sl_hit$Estimate[1L])) a_g <- sl_hit$Estimate[1L]
     }
+    slope[g] <- a_g
     ev <- .mfrm_eval_row_predictions(
       eta_vec = theta_grid,
       step_cum = step_cum,
@@ -906,6 +653,9 @@
 
   st_lines <- steps_df[is.finite(steps_df$Estimate), , drop = FALSE]
   st_lines$ScaleGroup <- st_lines$ScaleLevel
+  # Under ability-only discrimination, the adjacent log odds are alpha * theta - step.
+  st_lines$Crossing <- st_lines$Estimate
+  if (slope_formula == 1L) st_lines$Crossing <- st_lines$Estimate / slope[match(st_lines$ScaleGroup, sg_names)]
 
   p <- ggplot2::ggplot(
     ccc_df,
@@ -920,7 +670,7 @@
     ),
     ggplot2::geom_vline(
       data = st_lines,
-      ggplot2::aes(xintercept = .data$Estimate),
+      ggplot2::aes(xintercept = .data$Crossing),
       linetype = "dotted", colour = "#666666", linewidth = 0.4
     ),
     ggplot2::scale_colour_manual(values = cols),
@@ -933,7 +683,10 @@
     .mfrm_gg_theme(base_size = base_size)
   )
   if (n_sg > 1L) p <- p + ggplot2::facet_wrap(~ ScaleGroup)
-  attr(p, "mfrm_notes") <- "Categories are redundantly encoded by colour, linetype, and marker shape."
+  attr(p, "mfrm_notes") <- c("Dotted lines mark equal probabilities for adjacent categories on this relative scale.",
+    if (!is.null(slopes_df) && nrow(slopes_df) > 0L)
+      "Curves use the step group's discrimination when fitted. Other discriminations are set to one. Use newdata for specific rating contexts.",
+    "Categories are redundantly encoded by colour, linetype, and marker shape.")
   p
 }
 
@@ -1037,9 +790,10 @@
   p
 }
 
-.mfrm_gg_qc <- function(fit_obj, palette = "okabe_ito", base_size = 11) {
-  fc <- fit_obj$facets[is.finite(fit_obj$facets$InfitMnSq), , drop = FALSE]
-  pt <- fit_obj$person
+.mfrm_gg_qc <- function(fit_obj, basis, palette = "okabe_ito", base_size = 11) {
+  fc <- .mfrm_on_fit_basis(fit_obj$facets, basis)
+  fc <- fc[is.finite(fc$InfitMnSq), , drop = FALSE]
+  pt <- .mfrm_on_fit_basis(.mfrm_checked_persons(fit_obj), basis)
   pt <- pt[is.finite(pt$Estimate) & is.finite(pt$OutfitMnSq), , drop = FALSE]
   st <- fit_obj$steps[is.finite(fit_obj$steps$Estimate), , drop = FALSE]
   zr <- stats::residuals(fit_obj, type = "pearson")
@@ -1100,7 +854,7 @@
     .mfrm_gg_theme(base_size = base_size)
   )
   attr(p, "mfrm_notes") <- c(
-    "Four-panel quality-control summary; screening status is encoded by colour and point shape.",
+    sprintf("Fit basis (%s) applies to facet Infit and person Outfit. Colour and shape show screening status.", basis),
     sprintf("Finite Infit: %d of %d facet levels. Finite ability and Outfit: %d of %d persons.",
             nrow(fc), nrow(fit_obj$facets), nrow(pt), nrow(fit_obj$person))
   )
@@ -1125,12 +879,21 @@
 #' @param palette DFF and paged plots default to viridis. Other plots use `"okabe_ito"` (default), `"viridis"`, or `"monochrome"`.
 #' @param facet Optional facet name to filter `"pathway"` or `"raters"`.
 #' @param base_size Base font size in pts (default `11`).
-#' @param ... For Wright maps choose `person_display` ("histogram", "density", or "stars"),
+#' @param ... For Wright maps choose `person_display` ("histogram", "dots", "density", or "stars"),
 #'   `persons_per_star` (default 3 in star mode), `binwidth`, or `yardstick`
 #'   (rows per logit or a list with lines and range). Bars extend left from zero.
-#'   The right-hand Fair average ruler uses the pooled step-group mix. Supply
-#'   `reference_plan` as in [fair_average_table()] for a specified common panel
-#'   or `fair_average = FALSE` to hide it. See `attr(p, "mfrm_fair_average")` for tick values.
+#'   With `person_fill = "fair_average"` each histogram tile shows one person's
+#'   Fair average. Only the tiles use the colour scale. Shapes distinguish the
+#'   dark facet and step markers. The default is `"constant"`. A supplied `reference_plan`
+#'   applies to the colours and the ruler. With `person_display = "dots"`,
+#'   exact abilities are shown against optional bands of rounded Fair average
+#'   on the ruler's reference scale. These bands do not denote pass marks.
+#'   The right-hand ruler is hidden when fill shows Fair averages and shown
+#'   otherwise. Use `fair_average = TRUE` or `FALSE` to override this choice.
+#'   Use `compact = TRUE` to show counts in place of individual element labels.
+#'   In `type = "persons"`, `level` sets the nominal Real-SE interval level for ability.
+#'   The ruler and bands share the pooled step-group mix or a supplied
+#'   `reference_plan` as in [fair_average_table()]. See `attr(p, "mfrm_fair_average")` for displayed ticks.
 .mfrm_apply_plot_notes <- function(p, show_notes = FALSE) {
   if (!isTRUE(show_notes)) return(p)
   if (inherits(p, "mfrm_plot_pages")) {
@@ -1140,6 +903,7 @@
   if (!inherits(p, "ggplot")) return(p)
   notes <- attr(p, "mfrm_notes", exact = TRUE)
   notes <- unique(trimws(as.character(notes[!is.na(notes) & nzchar(trimws(notes))])))
+  notes <- setdiff(notes, p$labels$caption)
   if (!length(notes)) return(p)
   cap <- paste(vapply(notes, function(s) paste(strwrap(s, width = 95L), collapse = "\n"), character(1)),
                collapse = "\n")
@@ -1198,20 +962,19 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
     if (identical(type, "wright")) {
         return(with_plot_notes(.mfrm_gg_wright(x, palette, base_size,
             dots$person_display %||% "histogram", dots$binwidth, dots$newdata, dots$persons_per_star, dots$yardstick,
-            dots$fair_average %||% TRUE, dots$reference_plan)))
+            dots$fair_average, dots$reference_plan, dots$person_fill %||% "constant", dots$compact %||% FALSE)))
     }
     if (type %in% c("pathway", "raters")) {
-        fc <- .mfrm_report_facet_locations(x$facets, .mfrm_fixed_facet_rows(x$encoding, x$facets))
+        fc <- .mfrm_report_facet_locations(x)
         if ("MLEEstimate" %in% names(fc)) {
             fc$ModelSE <- fc$RealSE <- NA_real_
             if (interval_ready)
                 plot_notes <- c(plot_notes, "Intervals unavailable: empirical_bayes_facet_shrinkage.")
         }
-        if (identical(type, "raters") && is.null(facet)) {
-            hit <- grep("rater|judge|examiner|marker|grader", unique(fc$Facet), ignore.case = TRUE, value = TRUE)
-            facet <- if (length(hit) > 0L)
-                hit[1L]
-            else unique(fc$Facet)[1L]
+        if (identical(type, "raters")) {
+            if (is.null(facet)) facet <- infer_default_rater_facet(unique(fc$Facet), "facet")
+            if (!length(facet) || any(!facet %in% fc$Facet))
+                stop("Select `facet` from the fitted columns: ", paste(unique(fc$Facet), collapse = ", "), ".", call. = FALSE)
         }
         if (!is.null(facet))
             fc <- fc[fc$Facet %in% facet, , drop = FALSE]
@@ -1280,14 +1043,23 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         else matrix(NA_real_, NROW(x$slopes), 2L)
         return(with_plot_notes(.mfrm_gg_slopes(x$slopes, palette = palette, base_size = base_size, intervals = ci)))
     }
+    fm <- .mfrm_resolve_fit_method(x$facets, x$method, dots$fit_method %||% "auto")
     if (identical(type, "qc")) {
-        return(with_plot_notes(.mfrm_gg_qc(x, palette = palette, base_size = base_size)))
+        return(with_plot_notes(.mfrm_gg_qc(x, fm, palette = palette, base_size = base_size)))
     }
-    pt <- x$person[is.finite(x$person$Estimate) & is.finite(x$person$FairM), , drop = FALSE]
-    missing_se <- !is.finite(pt$RealSE) | pt$RealSE < 0
-    margin <- ifelse(missing_se, NA_real_, 1.96 * pt$RealSE)
-    pt$Low <- pt$Estimate - margin
-    pt$High <- pt$Estimate + margin
+    pt <- .mfrm_fit_display(.mfrm_checked_persons(x), fm)
+    keep <- is.finite(pt$Estimate) & is.finite(pt$FairM)
+    pt <- pt[keep, , drop = FALSE]
+    if (!nrow(pt))
+        stop("No finite person measures with usable Fair averages. Check the calibration and rating design.", call. = FALSE)
+    level <- dots$level %||% .95
+    .mfrm_validate_interval_level(level)
+    ci <- if (interval_ready)
+        stats::confint(x, component = "person", se_type = "real", level = level)[keep, , drop = FALSE]
+    else matrix(NA_real_, nrow(pt), 2L)
+    pt$Low <- ci[, 1L]
+    pt$High <- ci[, 2L]
+    missing_se <- !is.finite(pt$Low) | !is.finite(pt$High)
     bands <- c("Infit MnSq <= 1.30", "Infit MnSq > 1.30")
     missing_infit <- !is.finite(pt$InfitMnSq)
     if (any(missing_infit)) bands <- c(bands, "Infit unavailable")
@@ -1302,18 +1074,21 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         ggplot2::scale_shape_manual(values = c(16L, 17L, 4L), drop = FALSE),
         ggplot2::scale_linetype_manual(values = c("solid", "dashed", "dotted"), drop = FALSE),
         ggplot2::labs(colour = "Person Fit", shape = "Person Fit", linetype = "Person Fit",
-                      x = if (all(missing_se)) "Person Ability (Logits)" else "Person Ability (Logits; 95% Real-SE CI)",
+                      x = if (all(missing_se)) "Person Ability (Logits)" else
+                        paste0("Person Ability (Logits, ", format(100 * level, trim = TRUE), "% Real-SE interval)"),
                       y = "Fair Average Score Fair(M)"),
         .mfrm_gg_theme(base_size = base_size)
     )
-    if (!is.null(dots$cut_scores) && any(is.finite(dots$cut_scores))) {
+    cuts <- .mfrm_plot_cut_scores(dots$cut_scores)
+    if (length(cuts)) {
         p <- p + ggplot2::geom_hline(
-            yintercept = as.double(dots$cut_scores[is.finite(dots$cut_scores)]),
+            yintercept = cuts,
             linetype = "dashed", colour = "#555555", linewidth = 0.45
         )
     }
     attr(p, "mfrm_notes") <- c(
-        "Person fit status is encoded via colour, point shape, and interval linetype.",
+        sprintf("Person Infit (%s) determines colour, point shape and interval linetype. Real SE uses plug-in Infit.", fm),
+        if (any(!missing_se)) "Horizontal intervals use a normal approximation with Real SE on the ability scale. They do not quantify uncertainty in the Fair average.",
         if (any(missing_infit)) sprintf("Infit unavailable for %d of %d plotted persons.", sum(missing_infit), nrow(pt)),
         if (any(missing_se)) sprintf("Real-SE intervals unavailable for %d of %d plotted persons.", sum(missing_se), nrow(pt))
     )

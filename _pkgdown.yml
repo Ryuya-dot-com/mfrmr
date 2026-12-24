@@ -13,7 +13,7 @@ figures:
   bg: "white"
 
 development:
-  mode: release
+  mode: unreleased
 
 news:
   one_page: false
@@ -84,6 +84,13 @@ navbar:
     gallery:
       text: "Gallery"
       href: articles/visual-gallery.html
+    news:
+      text: "News"
+      menu:
+        - text: "Changes in 0.4.7"
+          href: "news/news-0.4.html#mfrmr-047"
+        - text: "All versions"
+          href: news/index.html
 
 articles:
   - title: "Fit your first model"
@@ -200,6 +207,8 @@ reference:
       - mfrm_analysis
       - mfrm_workflow
       - mfrmr_output_guide
+      - mfrmr_messages
+      - mfrmr_migration
       - step_mfrm_measure
       - mfrm_calibration_bundle
       - mfrm_step_thresholds

@@ -69,16 +69,19 @@
   lay <- fit$xi_layout
   result <- list(detected = FALSE, status = "finite_identified", audit_version = 3L)
   required <- c("facet_mat0", "person0", "score0", "step_group0", "step_cat_min", "step_cat_max", "weight")
-  if (is.null(lay$n_xi) || !all(required %in% names(enc)) ||
+  if (is.null(lay$n_xi) || is.null(lay$step_start) || is.null(lay$step_len) ||
+      !all(required %in% names(enc)) ||
       length(fit$person$ExtremeFlag) != enc$n_person || length(enc$score0) != nrow(enc$facet_mat0)) {
     result$status <- "information_unavailable"
     return(result)
   }
-  if (!lay$n_xi) return(result)
+  # A GMFRM check here covers only the location and step coordinates.
+  q <- lay$step_start + lay$step_len
+  if (!q) return(result)
   rows <- which(.mfrm_jml_calibration_rows(fit))
   if (!length(rows)) {
     result$status <- "no_identifying_ratings"
-    result$flat <- diag(lay$n_xi)
+    result$flat <- diag(q)
     return(result)
   }
   cell_key <- do.call(paste, c(as.list(as.data.frame(enc$facet_mat0[rows, , drop = FALSE])),
@@ -173,6 +176,14 @@
   # Equality on every edge gives precisely the directions of constant likelihood.
   weak <- .mfrm_bound_components(graph | Matrix::t(graph))
   flat <- .mfrm_equal_bound_space(bounds, weak[np + seq_len(nrow(bounds))])
+  if (ncol(flat) && identical(fit$model, "GPCM") && isTRUE(enc$center_jml_persons)) {
+    # All bounds incident on a person agree on the flat space. Constrain
+    # their average only if the solver actually centered active abilities.
+    index <- node[match(seq_len(np), edges[, "person"])] - np
+    shift <- colMeans(bounds[index, , drop = FALSE] %*% flat)
+    if (any(abs(shift) > 1e-10))
+      flat <- flat %*% qr.Q(qr(matrix(shift)), complete = TRUE)[, -1L, drop = FALSE]
+  }
   gain <- .mfrm_cone_max(D, Matrix::colSums(D))
   if (!gain$ok) {
     result$status <- "solver_unavailable"

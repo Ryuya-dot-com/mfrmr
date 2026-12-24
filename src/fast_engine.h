@@ -660,6 +660,9 @@ inline ConnectivityResult check_connectivity(const FastDesignSpec& spec) {
   res.person_raw_score.assign(static_cast<size_t>(P), 0.0);
   res.person_min_score.assign(static_cast<size_t>(P), 0.0);
   res.person_max_score.assign(static_cast<size_t>(P), 0.0);
+  // Every positive-weight response must be at its own endpoint. A fixed
+  // tolerance on weighted totals misclassifies small but positive weights.
+  std::vector<bool> all_min(P, true), all_max(P, true);
 
   std::vector<int> cat_counts(static_cast<size_t>(spec.n_step_groups) * spec.n_cat, 0);
 
@@ -670,6 +673,8 @@ inline ConnectivityResult check_connectivity(const FastDesignSpec& spec) {
     int y = spec.score[static_cast<size_t>(i)];
     int sg = spec.step_group[static_cast<size_t>(i)];
     active[static_cast<size_t>(p)] = 1;
+    if (y != s_min[sg]) all_min[p] = false;
+    if (y != s_max[sg]) all_max[p] = false;
     res.person_obs_count[static_cast<size_t>(p)] += w;
     res.person_raw_score[static_cast<size_t>(p)] += w * static_cast<double>(y);
     res.person_min_score[static_cast<size_t>(p)] += w * static_cast<double>(s_min[static_cast<size_t>(sg)]);
@@ -721,9 +726,9 @@ inline ConnectivityResult check_connectivity(const FastDesignSpec& spec) {
   res.person_extreme_flag.assign(static_cast<size_t>(P), 0);
   for (int p = 0; p < P; ++p) {
     if (res.person_obs_count[static_cast<size_t>(p)] <= 0.0) continue;
-    if (res.person_raw_score[static_cast<size_t>(p)] <= res.person_min_score[static_cast<size_t>(p)] + 1e-12) {
+    if (all_min[p]) {
       res.person_extreme_flag[static_cast<size_t>(p)] = -1;
-    } else if (res.person_raw_score[static_cast<size_t>(p)] >= res.person_max_score[static_cast<size_t>(p)] - 1e-12) {
+    } else if (all_max[p]) {
       res.person_extreme_flag[static_cast<size_t>(p)] = 1;
     }
   }
@@ -1496,14 +1501,19 @@ inline WleResult score_wle_persons(const FastDesignSpec& spec,
 // 6. Single-Pass Diagnostics, Fair(M), Fair(Z), Real SE, & RajuSA-Welch Bias
 // ============================================================================
 
-inline double compute_zstd_facets(double mnsq, double df, bool whexact, double cap = 9.0) {
-  if (!std::isfinite(mnsq) || !std::isfinite(df) || mnsq < 0.0 || df < 1.0) return kNaN;
-  double q = std::sqrt(2.0 / df);
+// The two fit bases estimate q differently but share the transform and cap.
+inline double zstd_from_mnsq(double mnsq, double q, bool whexact, double cap = 9.0) {
+  if (!std::isfinite(mnsq) || mnsq < 0.0 || !std::isfinite(q) || q <= 0.0) return kNaN;
   double z = 3.0 * (std::cbrt(mnsq) - 1.0) / q + (whexact ? (q / 3.0) : 0.0);
   if (cap > 0.0 && std::isfinite(cap)) {
     z = std::max(-cap, std::min(cap, z));
   }
   return z;
+}
+
+inline double compute_zstd_facets(double mnsq, double df, bool whexact, double cap = 9.0) {
+  if (!std::isfinite(df) || df < 1.0) return kNaN;
+  return zstd_from_mnsq(mnsq, std::sqrt(2.0 / df), whexact, cap);
 }
 
 struct ElementDiagTable {

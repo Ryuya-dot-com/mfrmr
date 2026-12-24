@@ -24,13 +24,14 @@ step_mfrm_measure(
   facet_data = NULL,
   quad_points = 31L,
   mml_integration = c("auto", "fixed", "adaptive"),
-  xtreme = 0.3,
+  xtreme = 0,
   warn_connectivity = TRUE,
   bootstrap = 0L,
   threads = 1L,
   gpcm_mml_identification = NULL,
   population_sd = NULL,
-  anchors = NULL
+  anchors = NULL,
+  whexact = FALSE
 )
 }
 \arguments{
@@ -56,7 +57,7 @@ For a GMFRM with common steps on a common rubric, use \code{"Common"}.}
 \item{person_score}{\code{"auto"}, \code{"EAP"}, or \code{"WLE"}.}
 
 \item{compare_methods}{Optional character vector of additional estimators
-(e.g., \code{c("MML", "JML_jeffreys", "CML")}) to cross-validate sensitivity.}
+(e.g., \code{c("MML", "JML_jeffreys", "CML")}) for a sensitivity check.}
 
 \item{population_formula}{Optional latent-regression formula for \code{MML}. In a mixed-estimator sensitivity check the formula, person covariates and population SD apply to the MML fit.}
 
@@ -78,7 +79,14 @@ is zero. The default estimates the mean and SD with centered facets.}
 
 \item{mml_integration}{\code{"auto"} (default for MML), \code{"fixed"}, or \code{"adaptive"}. Automatic integration compares two orders, including structural covariance and SE stability; it is not a bound on integration error or coverage.}
 
-\item{xtreme}{Extreme-score adjustment for \code{JML} (default \code{0.3} for FACETS compatibility).}
+\item{whexact}{Include the Wilson-Hilferty \eqn{q/3} term in plug-in ZSTD
+(\code{FALSE} by default). Posterior-integrated ZSTD always includes this
+term. This option leaves mean squares, estimates and standard errors unchanged.}
+
+\item{xtreme}{JML adjustment in weighted total-score units. The default
+\code{0} leaves unanchored extreme totals without finite measures or Fair
+averages. To reproduce the 0.4.5 workflow setting, specify \code{xtreme = 0.3}.
+See \code{\link[=fit_mfrm]{fit_mfrm()}} for the effect on calibration.}
 
 \item{warn_connectivity}{Logical; if \code{TRUE} (default), emits a \code{warning()} before
 estimation if disconnected rating subsets or empty interior categories are detected.}
@@ -87,7 +95,9 @@ estimation if disconnected rating subsets or empty interior categories are detec
 (\code{0L} to skip, or a finite integer of at least \code{2L}). The calibrated response probabilities provide the draws,
 and each draw is refitted with the same model and estimation settings.
 The table gives the requested and usable refit counts per facet level.
-Bootstrap SEs and percentile intervals require at least two usable refits.}
+Bootstrap SEs and percentile intervals require at least two usable refits.
+Rows marked \code{Fixed} retain their specified location. Their SEs, interval
+limits and usable refit counts are \code{NA}.}
 
 \item{threads}{Number of C++ worker threads for \code{bootstrap} (default \code{1L}).}
 
@@ -103,7 +113,22 @@ Fits \code{RSM}, \code{PCM}, or a Generalized Many-Facet Rasch Model
 (GMFRM, selected with \code{model = "GPCM"}) via \code{\link{fit_mfrm}} on the C++
 engine, with optional dynamic Markov rater drift (\code{occasion}), multi-method
 sensitivity comparison (\code{compare_methods}), and parametric bootstrap (\code{bootstrap}).
-Re-estimation clears the previous calibration's diagnostics and comparisons.
+Re-estimation fits the workflow data afresh without calibration weights.
+It clears the previous diagnostics and comparisons, recomputes observed
+linkage, and uses the saved rating plan and panel definitions when available.
+To retain a weighted calibration, attach it with \code{mfrm_workflow(fit = ...)}
+and proceed directly to diagnostics. The G-Study uses its own input rows.
+
+Method aliases are resolved before applying MML settings. The comparison
+matches people and raters by ID. \code{PersonsCompared} and
+\code{FairCompared} count pairs with finite scores. \code{RatersCompared}
+counts finite locations identified on a common scale in both calibrations,
+including locations fixed by anchors. \code{RatersExcluded} counts the
+remaining raters. A link supplied only by an MML population assumption is
+insufficient for this comparison. When no locations qualify,
+\code{RaterMaxDiff} is \code{NA}. Read \code{ComparisonNote} and check
+shared ratings and anchors. A within-panel difference may still be
+estimable with \code{\link{mfrm_contrasts}}.
 Run \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}} again to attach diagnostics for the new calibration.
 }
 \examples{

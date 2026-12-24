@@ -11,7 +11,10 @@ fair_average_table(fit, diagnostics = NULL, facets = NULL, umean = 0,
 \arguments{
   \item{fit}{A fitted model object returned by \code{\link{fit_mfrm}}.}
   \item{diagnostics}{Optional precomputed \code{\link{diagnose_mfrm}} object from the same calibration.}
-  \item{facets}{Optional character vector filtering which facets (including \code{"Person"}) to return.}
+  \item{facets}{Optional character vector selecting tables. The person table
+  is called \code{"Person"} unless a facet has that name. For example, with
+  a person column \code{"ID"} and a facet \code{"Person"}, select
+  \code{"ID"} for examinees and \code{"Person"} for the facet.}
   \item{umean}{Finite additive origin shift applied to reported logit measures \code{umean + uscale * Estimate} (default \code{0}).}
   \item{uscale}{Finite strictly positive multiplicative scale factor applied to reported logit measures and \code{SE} (default \code{1}).}
   \item{fair_se}{Logical; request uncertainty. Supply a common \code{reference_plan}.}
@@ -24,6 +27,11 @@ When a plan is supplied, also returns \code{reference_plan} with
 \code{NormalizedWeight}, and \code{reference_scores} with one person per row.
 }
 \details{
+The person table retains rows when the calibration cannot establish a
+unique Fair average, for example with a missing interaction cell in
+RSM, PCM or GPCM. Affected values are
+missing. Check the rating design before calculating pass rates.
+
 Printing shows the common-plan \code{reference_scores}, including conditional
 intervals when requested, before the observed-design Fair(M) tables.
 Observed-design Fair(M) uses finite facet-level means, an observation-weighted

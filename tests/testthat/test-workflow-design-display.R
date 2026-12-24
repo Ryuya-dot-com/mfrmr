@@ -19,9 +19,8 @@ test_that("anchored calibrations pass through a workflow with their retained row
                tidy(wf_plug, "raters")$outfit_mnsq)
   for (x in list(wf, wf_plug)) {
     p <- plot(x, "raters", fit_statistic = "outfit", draw = FALSE)
-    prefix <- if (x$diagnostics$fit_method == "posterior") "post_" else ""
-    expect_equal(p$data$FitMnSq, tidy(x, "raters")[[paste0(prefix, "outfit_mnsq")]])
-    expect_equal(p$data$FitZSTD, tidy(x, "raters")[[paste0(prefix, "outfit_zstd")]])
+    expect_equal(p$data$FitMnSq, tidy(x, "raters")$outfit_mnsq)
+    expect_equal(p$data$FitZSTD, tidy(x, "raters")$outfit_zstd)
     expect_true(is.na(p$data$Low[p$data$Level == level]))
     expect_false("DiagnosticFlag" %in% names(p$data))
   }
@@ -31,9 +30,14 @@ test_that("anchored calibrations pass through a workflow with their retained row
                fit_method = "both", draw = FALSE)
   expect_equal(as.character(ggplot2::ggplot_build(both)$layout$layout$Statistic), c("Infit", "Outfit"))
   expect_true(all(both$data$Statistic == "Outfit"))
-  post <- both$data$FitBasis == "Posterior (TAM)"
+  marks <- ggplot2::ggplot_build(both)$data
+  ids <- Filter(function(x) "label" %in% names(x), marks)[[1]]
+  last <- tapply(both$data$FitMnSq, both$data$Level, max)
+  expect_setequal(ids$label, names(last))
+  expect_true(all(ids$x > last[as.character(ids$label)]))
+  post <- both$data$FitBasis == "Posterior-integrated"
   expect_equal(both$data$FitZSTD[post], tidy(wf, "raters")$post_outfit_zstd)
-  expect_equal(both$data$FitZSTD[!post], tidy(wf, "raters")$outfit_zstd)
+  expect_equal(both$data$FitZSTD[!post], tidy(wf, "raters")$plugin_outfit_zstd)
   expect_true(any(grepl("Infit .*0 of 4", attr(both, "mfrm_notes"))))
 })
 
@@ -52,7 +56,7 @@ test_that("rater plots respect the requested statistic, recorded limits and miss
   expect_equal(p$data$FitMnSq, original$outfit_mnsq[1:3])
   expect_equal(p$data$FitZSTD, original$outfit_zstd[1:3])
   expect_identical(as.character(p$data$FitBand),
-                   c("Below Lower Fit Bound", "Acceptable", "Outside MnSq (ZSTD Unavailable)"))
+                   c("Below Lower Fit Bound", "No flag", "Outside MnSq (ZSTD Unavailable)"))
   expect_true(is.na(p$data$Low[1]) && is.na(p$data$High[1]))
   expect_null(p$labels$caption)
   expect_error(plot(wf, "raters", fit_statistic = "other", draw = FALSE), "arg")

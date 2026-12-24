@@ -1,0 +1,286 @@
+\name{mfrmr_messages}
+\alias{mfrmr_messages}
+\concept{pass rate}
+\concept{pass count}
+\concept{borderline}
+\concept{numeric ID}
+\title{Understand a rating error, warning or withheld result}
+\description{
+An error stops the requested operation. A warning can accompany an estimate.
+Check the affected rows and assumptions before interpreting it. A model may
+converge while an interval or a particular contrast remains unavailable.
+}
+\section{What to do when a decision is pending}{
+\enumerate{
+  \item Identify the affected result. For a workflow \code{wf}, run
+  \code{print(wf)} and \code{summary(wf)$readiness$reason_codes}.
+  If you supplied cut scores, inspect \code{summary(wf)$decisions}.
+  For a direct fit use \code{summary(fit)$readiness}. A successful
+  optimizer stop alone cannot confirm a score or interval.
+  \item Check the denominator. \code{PassAvailable} counts people with a
+  usable Fair average. If zero, leave the count and rate unreported.
+  If only some scores are available, give the denominator and keep other
+  decisions pending. Never count missing scores as failures.
+  \code{Available_ModelSE} and \code{Available_RealSE} count people who
+  can contribute to the corresponding borderline count. If zero, the
+  number near the cut is unknown. A descriptive pass count may still exist.
+  \item Check the records using the first applicable entry below. Review
+  all remaining reasons. A withheld rater screen cannot establish good
+  or poor scoring. Use observed counts and the rubric to investigate.
+  \item After correcting a verified error or obtaining additional ratings,
+  refit the original model, repeat the diagnostics at the original cutoffs
+  and recheck the affected IDs and denominators. Regenerate the report.
+  If the design still cannot support the decision, document the gap
+  and leave the decision pending. Changing the model, anchors or population
+  assumptions requires a separate justification.
+}
+}
+\section{When Fair averages or predictions are withheld}{
+For a workflow use \code{fit <- wf$fit}. Find people with missing scores
+using \code{p <- as.data.frame(fit, component = "person")} and
+\code{p$Person[is.na(p$FairM)]}. For new ratings match missing predictions
+to rows of \code{newdata} in their original order.
+\describe{
+  \item{Different calibrations fit the ratings equally well}{
+  With \code{unidentified_prediction}, the same probabilities for observed
+  ratings allow different predictions. For a fitted interaction, examine
+  \code{summary(fit)$interactions} where \code{ObsCount == 0}.
+  Compare these pairs with the assignment roster, the original marks and
+  \code{fit$encoding$row_events}. A zero count can be intentional.
+  Recover only verified records. If a planned pair was never scored,
+  arrange a linked rating of the same performance where feasible.
+  Do not insert a zero or an average. If every pair occurs, check whether
+  raters share performances and criteria.}
+  \item{No finite calibration}{
+  With \code{no_finite_calibration} or \code{structural_likelihood_boundary},
+  inspect \code{fit$boundary_audit}. Tabulate scores jointly by the interacting
+  facets, for example \code{with(d, table(Rater, Criterion, Score))}.
+  Look for combinations using only one endpoint even if each rater uses
+  several categories overall. Verify score direction and missing codes.
+  More iterations cannot resolve separation.}
+  \item{Unverified scores or rating steps}{
+  \code{fair_score_not_verified} flags excluded scores.
+  For \code{step_locations_not_verified} or \code{unobserved_step_category},
+  inspect \code{mfrm_step_thresholds(fit)} and category counts by step group.
+  Keep the rubric's permitted range. For \code{calibration_not_verified},
+  check the boundary audit and the reported calibration reasons. A check
+  that could not be completed does not prove separation.}
+  \item{Cutoff or interval unavailable}{
+  For \code{cut_outside_open_fair_score_range}, compare the cutoff to
+  each person's attainable minimum and maximum. Neither endpoint has a
+  finite inverse on the logit scale. Keep the intended decision rule.
+  For \code{some_person_intervals_unavailable}, check \code{p$ExtremeFlag},
+  the two SE columns and any fixed abilities before reporting borderline counts.
+  For \code{extreme_person_score}, verify the recorded ratings and the
+  category limits. An unanchored all-minimum or all-maximum total has
+  no finite unadjusted JML measure. Keep that decision pending, report
+  \code{PassAvailable} with \code{PassCount}, and document any justified
+  scoring adjustment before refitting. For \code{fixed_by_design}, a supplied
+  ability can give a Fair average but has no estimated interval. Check
+  \code{Available_ModelSE} and \code{Available_RealSE} separately.}
+}
+}
+\section{When a call stops}{
+\describe{
+  \item{The source calibration is not ready}{
+  For \code{classification_table()}, \code{boundary_not_scoring_ready:has_exclusions}
+  indicates that some people had extreme totals without fixed abilities.
+  Check \code{ExtremeFlag} in the person table and verify the allowed
+  category ranges and recorded totals. \code{readiness_policy = "review"}
+  permits inspection only. The indices describe a rating plan and cannot
+  establish the pass status of an individual.}
+  \item{The saved refit design is missing or has changed}{
+  \code{mfrm_refit_unavailable} means that \code{update()} cannot verify
+  the design. Use an unedited current direct fit or run \code{fit_mfrm()}
+  with the original ratings, weights, constraints and covariate tables.
+  Changes to these inputs also require a new direct fit.}
+  \item{Population parameters apply only to MML}{
+  \code{mfrm_no_population} indicates a JML or CML fit. For individual
+  estimates use \code{coef(f, "person")}. To estimate a population
+  distribution specify an MML model and check its assumptions.}
+  \item{Unknown or ambiguous parameter in parm}{
+  Select the component first. Inspect \code{rownames(confint(f,
+  component = "facets"))}, then supply a unique name or a positive
+  integer position in that table. Fractions and negative indices are
+  rejected. For free coordinates check \code{names(coef(f, "free"))}.}
+  \item{The xtreme adjustment puts the target at or beyond the attainable score range}{
+  The JML adjustment reaches or exceeds the person's weighted score range.
+  Find the first indicated row among retained ratings. Check its person's
+  weights and allowed score ranges. With sixteen ratings from 1 to 4,
+  each weighted 0.005, the total spans only 0.24. An adjustment of
+  0.3 is too large. Use a smaller justified value or \code{xtreme = 0}
+  to keep the extreme score unadjusted. In a batch inspect
+  \code{attr(result, "errors")} for the affected replicate IDs.}
+  \item{The xtreme adjustment can tie or reverse the score order}{
+  For each affected person check the weighted score range and the smallest
+  positive weight of a rating allowing a category change. The adjustment
+  must be below both half that range and this weight. For one binary
+  rating with unit weight, 0.5 would assign both endpoints the same target.
+  With sixteen ratings of weight 0.01, even 0.01 reaches the adjacent
+  attainable total. Use \code{xtreme = 0} to leave extreme scores pending.}
+  \item{Positive xtreme with an unanchored extreme total and free discrimination}{
+  The estimated discriminations could change when the scale origin moves.
+  Refit the original ratings with \code{xtreme = 0}. Check which people
+  have no finite measure and report \code{PassAvailable} with \code{PassCount}.
+  Changing the origin or increasing the iteration limit cannot fix this.}
+  \item{Unused argument(s)}{
+  Read the argument named in the error. For \code{predict()} use
+  \code{newdata} and \code{se.fit}. With no new data, the default prediction
+  uses all retained ratings. Compare its length with the intended number of
+  rows. For \code{as.data.frame()} use \code{component = "person"} to obtain
+  one row per person. For \code{tidy()} use \code{se_type} to select the
+  uncertainty basis. These methods signal \code{mfrm_unused_argument}.}
+  \item{No facet name identifies a rater, or several names suggest raters}{
+  Check which column contains the ID of the person assigning the mark.
+  Supply its name as \code{rater_facet} in \code{mfrm_workflow()} or
+  \code{mfrm_analysis()}, and as \code{facet} in
+  \code{plot(fit, type = "raters", facet = "Staff")}. Check the IDs in the
+  resulting table. If no one rates the responses, fit the measurement
+  model with \code{fit_mfrm()} and omit the rater audit. The error class is
+  \code{mfrm_ambiguous_rater}.}
+  \item{Contrast levels occur in several facets}{
+  The same IDs can refer to raters and criteria. Inspect the candidates in
+  \code{mfrm_ambiguous_contrast}. Use \code{facet} in \code{mfrm_contrasts()},
+  \code{contrast_facet} for summaries, reports or model comparisons, and
+  \code{criterion_facet} in \code{export_facets_tables()}. Verify the
+  resulting \code{Facet} column before interpreting the sign.}
+  \item{No testlet estimates for this replicate}{
+  Inspect \code{summary(fit)$error} and \code{summary(fit)$readiness}.
+  A missing estimate cannot contribute an information criterion. Keep the
+  failed replicate in the total number attempted.}
+  \item{Sandwich SE requires MML}{
+  The requested person-clustered covariance applies to MML structural
+  or population parameters. It cannot supply a person's score uncertainty
+  or a JML or CML covariance. Check the estimator and parameter first.
+  Use \code{se_type = "model"} only when the model assumptions are appropriate.
+  Keep the unsupported result in a study as unavailable
+  (\code{mfrm_unsupported_se}).}
+  \item{Unsafe numeric ID or duplicate column name}{
+  Check the reported row in the source file. Import identifiers as text
+  in the ratings, roster and matching tables. Changing a rounded number
+  to text cannot restore the missing digits. Use
+  \code{names(d)[duplicated(names(d))]} to find repeated column names.
+  Resolve conflicting columns against the original records. Verify the
+  counts of people and facet levels before refitting.}
+  \item{RSM uses shared thresholds}{
+  Check whether the rubric requires the same steps for all criteria.
+  For a shared scale omit \code{step_facet}. For separate steps by
+  criterion use \code{model = "PCM", step_facet = "Criterion"} with the
+  actual criterion column name. Specify any score limits separately.}
+  \item{Invalid anchor values}{
+  Inspect \code{class(anchors$Anchor)} or \code{class(group_anchors$GroupValue)}.
+  Retrieve the calibrated values in logits. A duration or a date converted
+  to a number can shift the origin of the entire scale.}
+  \item{The score column must be a plain vector, or scores fall outside the bounds}{
+  Inspect \code{class(d$Score)}, the reported original row and the scoring
+  manual. Check spreadsheet date conversion, signedness, units and missing
+  codes at import. Recover the original marks before converting them.
+  Converting a date to a number can turn it into a day count. Declare the
+  permitted range even if a category was never observed.}
+  \item{Unmatched anchor or ambiguous parameter name}{
+  Check the reported label against levels retained after omissions. Check
+  facet, step, interaction and population labels for collisions. Correct
+  spelling or rename the conflicting label consistently in data and anchor
+  tables. Refit and verify the constraints on the intended levels.}
+}
+}
+\section{When a fit is returned}{
+\describe{
+  \item{Missing or new person IDs in predictions}{
+  Check \code{which(is.na(newdata$Person))} using your person column name.
+  Correct the roster and predict again. A missing ID gives a warning
+  (\code{mfrm_missing_person_id}) and missing predictions for that row.
+  For a response curve, supply the intended \code{theta} values.
+  For a mix of fitted and new IDs, \code{mfrm_new_person_reference}
+  lists rows predicted using the model mean or zero. Check the spelling
+  of those IDs before interpreting the predictions. They do not measure
+  a new person's ability.}
+  \item{No population covariates usable for new persons}{
+  Check IDs, required columns, factor levels, blanks and nonfinite values
+  in \code{person_data}. The warning \code{mfrm_missing_covariates} gives
+  the affected IDs, prediction rows and reasons. Fitted IDs keep their
+  scores. For an intended reference profile use \code{population_reference}
+  in \code{predict()}. Simulation requires valid covariates.}
+  \item{Omitted rating rows or repeated person-facet cells}{
+  Use \code{fit$encoding$row_events} to recover the original row, field and
+  reason. Compare \code{nobs(fit)} to the number of intended ratings.
+  Correct duplicate imports. For genuine repeat occasions, inspect the
+  assignment and dependence before declaring independent ratings.
+  For repeats awaiting review, \code{attr(vcov(fit), "inference_reasons")}
+  marks the numerical covariance. Its availability does not establish
+  eligibility for a confidence interval.}
+  \item{Disconnected design or comparisons relying on population assumptions}{
+  Inspect \code{check_mfrm_connectivity(..., design_rank = TRUE)} and
+  \code{summary(fit)$rater_links}. Check shared persons and common tasks.
+  Use \code{\link{mfrm_contrasts}} for the actual comparison. When
+  assignments differ by group, compare defensible population assumptions on
+  the same ratings before attributing a difference to severity.}
+  \item{A partner or a scheduled rating is missing}{
+  With \code{pair_plan}, inspect \code{as.data.frame(x, component = "records")}.
+  Match \code{RatingID} and the row numbers to the original forms.
+  A planned gap was excluded by design. For a missing record or blank
+  score, check attendance and the scoring sheet before correcting the
+  data. Check both partners actually completed the conversation together.
+  Use \code{summary(x)} to see which comparisons are still supported.}
+  \item{Separation in switched pairs}{
+  With \code{pair_plan}, first use \code{as.data.frame(x, component = "pairs")}
+  to find observed pairs with \code{Switched = TRUE}. Match their group
+  IDs to the conversation rows in \code{as.data.frame(x, component = "records")}.
+  Check both scores on the original forms, who rated each partner and the
+  permitted score limits. Correct confirmed errors and rerun the check.
+  If the records are correct, withhold the severity comparison. Consider
+  independent cross-ratings. Keep the original scores and record why pairs
+  were selected. A connected assignment alone cannot resolve separation.}
+  \item{Some effects cannot be separated}{
+  For \code{conditional_location_rank_deficient} or
+  \code{structural_nonidentification}, check interaction counts and shared
+  performances as above. A connected graph can still leave a rater effect
+  confounded with a criterion effect. For a planned difference inspect
+  \code{Status} and \code{NextCheck} in \code{summary()} of the
+  \code{\link{mfrm_contrasts}} result. An available contrast does not
+  validate a person's score.}
+  \item{MML estimates, predictions or covariance changed across quadrature orders}{
+  Inspect \code{fit$quadrature_check}. Repeat with more starting nodes
+  under the same model and compare estimates, standard errors and covariance.
+  A fixed grid alone provides no stability check.}
+}
+For a batch, examine \code{ReplicateID}, \code{Error}, \code{Reason},
+\code{InferenceReady} and \code{QuadratureStatus} in the compact result.
+With \code{on_error = "record"}, inspect \code{FailedStage} and
+\code{CallbackError} to distinguish estimation from summarization failures.
+For a list in this mode read \code{attr(result, "status")}. Preserve
+the condition, seed and replicate IDs when investigating failures.
+}
+\examples{
+d <- load_mfrmr_data("example_core")
+f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+              rating_min = 1, rating_max = 4)
+summary(f)$readiness[c("status", "reason_codes")]
+rows <- d[1:3, ]
+tryCatch(predict(f, new_data = rows),
+         mfrm_unused_argument = function(e) conditionMessage(e))
+p <- predict(f, newdata = rows)
+stopifnot(length(p) == nrow(rows))
+
+# Compare the same scoring rule before and after recovering verified marks.
+assess <- function(x) {
+  fs <- c("Rater", "Criterion")
+  fit <- fit_mfrm(x, "Person", fs, "Score", method = "CML",
+                  rating_min = 1, rating_max = 4, facet_interactions = fs)
+  step_mfrm_diagnose(mfrm_workflow(x, "Person", fs, "Score", fit = fit),
+                     cut_scores = 2.5)
+}
+omitted <- d$Rater == "R01" & d$Criterion == "Content"
+wf <- assess(d[!omitted, ])
+print(wf)
+cells <- summary(wf$fit)$interactions
+cells[cells$ObsCount == 0, c("FacetA", "LevelA", "FacetB", "LevelB")]
+cols <- c("PassAvailable", "PassCount", "Available_ModelSE", "InferenceStatus")
+summary(wf)$decisions[cols]
+# Only in this example do we have the complete source data in d.
+restored <- assess(d)
+summary(restored)$decisions[cols]
+}
+\seealso{\code{\link{mfrmr_migration}}, \code{\link{fit_mfrm}},
+\code{\link{check_mfrm_connectivity}}, \code{\link{step_mfrm_diagnose}},
+\code{\link{mfrm_batch_fit}}}

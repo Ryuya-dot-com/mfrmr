@@ -14,7 +14,13 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6.8, fig.heig
 
 ## Workflow calibration and FACETS table correspondence
 
-> **Matching `FACETS` numerically vs. using the default `MML` workflow:** Pass `model = "RSM", method = "JML"` whenever you want direct numerical alignment with `FACETS` Tables 4, 6, 7, 13, and 14 (see [Get Started](get-started.html)). The table-mapping example below uses the `mfrm_analysis()` default (`method = "MML"`), which produces the same table layout and also supports cohort population estimation and `TAM` alignment.
+> **Comparing results with FACETS.** For a shared rating scale, start with
+> `model = "RSM", method = "JML"` and match the settings in the original
+> analysis. Standardized fit statistics can differ enough to change a
+> screening decision near a cutoff. Check the underlying mean squares,
+> standardization and rounding before acting on a flag.
+> The example below uses the default `MML` workflow to illustrate the table
+> layout. See [Get Started](get-started.html) for a JML example.
 
 Start with `example_core`, where each row records one score (`1–4`) from a `Rater` for a `Person` on an analytic `Criterion`. `mfrm_analysis()` fits the shared-step rating scale model (`RSM`), computes element fit diagnostics, and runs an observed-score generalizability study:
 
@@ -25,7 +31,8 @@ head(ratings[c("Person", "Rater", "Criterion", "Score")], 3)
 
 wf <- mfrm_analysis(ratings, person = "Person", facets = c("Rater", "Criterion"),
                     score = "Score")
-glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status")]
+glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status",
+             "evaluated_ratings", "unavailable_ratings", "unexpected_ratings")]
 ```
 
 Verify `connected = TRUE` before comparing measures across rating subsets. `inference_status = "ready"` indicates that numerical connectivity, Hessian, and boundary checks passed; when `"review_required"` appears, inspect `summary(wf)$readiness` before interpreting confidence intervals.
@@ -36,7 +43,7 @@ Verify `connected = TRUE` before comparing measures across rating subsets. `infe
 | --- | --- |
 | **Table 6** (vertical ruler / Wright map) | `plot(wf, type = "wright")` (add `person_display = "stars", persons_per_star = 3, yardstick = 2` for Table 6 star frequencies, or `reference_plan` for panel-specific `FairAverage` ticks). |
 | **Table 7** (element measures, `Fair(M)`, separation, `Infit`/`Outfit`) | `tidy(wf, "raters")` and `tidy(wf, "persons")`; `diagnose_mfrm()` for separation/strata and unrounded fit screening; `fair_average_table()` for `FairM` and `FairZ`; `mfrmr_output_guide(7)` ([column-by-column Table 7 guide](fair-average-guide.html)). |
-| **Table 4** (unexpected responses) | `augment(wf)` or `diagnose_mfrm(fit)$unexpected` returning observed/expected scores, standardized residuals, and original input row indices (`.row_id` / `InputRow`). |
+| **Table 4** (unexpected responses) | Use `augment(wf)` for observed and expected scores, standardized residuals, and original input indices (`.row_id`). The report labels the workflow index `InputRow`. The separate table `diagnose_mfrm(fit)$unexpected` lists only the selected cases. |
 | **Tables 13 & 14** (local cell bias and pairwise contrasts) | `estimate_bias(fit, interaction_facets = c("Rater", "Criterion"), df_method = "facets")`, `export_facets_tables()`, and `mfrmr_output_guide(13)` / `mfrmr_output_guide(14)`. |
 
 ```{r wright-ruler, eval = FALSE}
@@ -65,11 +72,11 @@ plans[plans$TotalRatingsPerPerson == 12L & plans$Rater %in% c(3L, 4L),
       c("Rater", "Criterion", "TotalRatingsPerPerson", "G", "Phi")]
 ```
 
-Extract large standardized residuals via `augment(wf)` to trace unexpected scores back to original records, and export standalone HTML summary and individual rater-feedback reports:
+Use `augment(wf)` to trace large standardized residuals to original records. A missing flag means that the standardized residual is unavailable. Inspect the retained denominator in `glance(wf)` before describing a rate. The following code also exports the HTML summary and individual feedback.
 
 ```{r review}
 rows <- augment(wf)
-unexpected <- rows[rows$UnexpectedFlag,
+unexpected <- rows[which(rows$UnexpectedFlag),
                    c(".row_id", "Person", "Rater", "Criterion", "Observed", "Expected", "StdResidual")]
 unexpected <- unexpected[order(-abs(unexpected$StdResidual)), ]
 head(unexpected, 3)
@@ -116,6 +123,14 @@ render_mfrm_report(limited_fit, format = "html", file = limited_report)
 
 ## Rater fit screening and across-criterion score patterns
 
+Read `fit_basis` before interpreting ZSTD. Under MML, the default accounts for uncertainty about each person's ability. To see how the same ratings look when each ability is replaced by one estimate, compare the last two columns below.
+
+```{r rater-fit-basis}
+tidy(wf, "raters")[c("term", "fit_basis", "infit_mnsq", "infit_zstd", "plugin_infit_zstd")]
+```
+
+A change of sign here describes fit around its expected value. Rater severity is reported separately in `estimate`. When comparing software, align the rating rows, score scale, estimation method and ZSTD correction. Check `summary(diagnose_mfrm(wf$fit))$fit_settings` for the model defaults.
+
 `Infit` and `Outfit` mean-square screening flags depend on both the chosen interval (`[0.70, 1.30]` by default, inclusive of endpoints, evaluated on unrounded values) and how examinee ability enters residual calculation (`fit_method = "posterior"` by default under `MML` vs `"plugin"`):
 
 ```{r screening-ranges}
@@ -126,6 +141,8 @@ screen_diag <- mfrmr::diagnose_mfrm(screen_fit, fit_method = "plugin")
 screen <- summary(screen_diag)$fit_screen
 subset(screen, Facet == "Rater", c(Level, RatingRows, Infit, Outfit, Flagged))
 ```
+
+This element screen considers either mean square outside the interval. The workflow column `tidy(wf, "raters")$screen_flagged` combines the joint Infit and ZSTD rule with a separate location check. A missing decision means review was withheld.
 
 Here plug-in mean squares flag one rater under `[0.70, 1.30]` and none under `[0.50, 1.50]`. Always report both the fit basis and the screening bounds when comparing summaries, and remember that opposing deviations on two criteria can leave overall `Infit` near `1.0`.
 
@@ -198,16 +215,19 @@ Under `MML`, panel linking can also be evaluated under a common population mean 
 
 ```{r panel-cohort-assumptions}
 cohorts <- unique(panel_data[c("Person", "Group")])
-mml_comparison <- lapply(list(common = ~ 1, by_group = ~ Group), function(population) {
-  f <- mfrmr::fit_mfrm(panel_data, "Person", c("Rater", "Criterion"), "Score", method = "MML",
-    population_formula = population, person_data = cohorts, person_id = "Person")
-  list(panel = mfrmr::mfrm_contrasts(f, panels, "Rater", response_id = "Person")$estimates[
-    c("Estimate", "Lower", "Upper", "SharedResponses")], population = f$population$table)
+fits <- lapply(list(common = ~ 1, by_group = ~ Group), function(population) {
+  mfrmr::fit_mfrm(panel_data, "Person", c("Rater", "Criterion"), "Score",
+    method = "MML", population_formula = population,
+    person_data = cohorts, person_id = "Person")
 })
-mml_comparison
+sensitivity <- mfrmr::mfrm_contrasts(
+  fits$common, panels, "Rater", response_id = "Person",
+  population_alternative = fits$by_group
+)
+summary(sensitivity, type = "population")
 ```
 
-Allowing a cohort mean difference widens the panel-difference interval from `[0.59, 1.64]` to `[0.27, 1.88]` logits to reflect uncertainty in the estimated `-0.06` logit cohort ability gap.
+The same ratings support both fits. Compare the signed B minus A estimates, their pointwise intervals and the status under each population assumption. `Change` is the estimate under distinct cohort means minus the estimate under a common mean, in logits. The comparison is descriptive. A missing change can reflect a withheld interval. See the [contrast documentation](../reference/mfrm_contrasts.html) before interpreting the difference.
 
 ## Estimator selection and finite-sample recovery evidence
 
@@ -226,8 +246,14 @@ Compare `MML` and `CML` facet and `WLE` examinee estimates on identical ratings 
 sensitivity <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score") |>
   step_mfrm_measure(person_score = "WLE", compare_methods = "CML")
 summary(sensitivity)$method_comparison[
-  c("Method", "ScoreMethod", "InferenceStatus", "PersonMAD", "RaterMaxDiff")]
+  c("Method", "InferenceStatus", "PersonsCompared", "PersonMAD",
+    "RatersCompared", "RatersExcluded", "RaterMaxDiff")]
 ```
+
+Read the counts before interpreting the differences. If `RatersCompared`
+is zero, the maximum difference is unknown. Inspect `ComparisonNote`,
+shared performances and anchors. For a specific pair in the same panel,
+check the difference with `mfrm_contrasts()`.
 
 ### Summary of Monte Carlo interval recovery studies
 

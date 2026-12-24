@@ -18,7 +18,8 @@ describe_mfrm_data(
   \item{data}{A \code{data.frame} of observed ratings.}
   \item{person}{Character string naming the person identifier column.}
   \item{facets}{Character vector naming non-person facet columns.}
-  \item{score}{Character string naming the numeric rating column.}
+  \item{score}{Name of the rating column. Use plain scores as described in
+    \code{\link{fit_mfrm}}. Check the original scale before converting imported data.}
   \item{weight}{Optional character string naming an observation weight column.}
   \item{rating_min}{Optional integer minimum rubric score.}
   \item{rating_max}{Optional integer maximum rubric score.}
@@ -31,7 +32,9 @@ identifier, replace it with \code{NA} in the score column only before analysis.}
   \item{rater_facet}{Optional character string identifying the rater facet for overlap and missingness summaries.}
   \item{context_facets}{Optional character vector of non-rater context facets defining rating units.}
   \item{agreement_top_n}{Optional integer limiting displayed pairwise overlap rows.}
-  \item{expected_design}{Optional score-free roster \code{data.frame} of planned facet cells used to distinguish planned omissions from unassigned cells.}
+  \item{expected_design}{Optional score-free roster with one row per planned
+    rating cell. Include the person and facet columns exactly once each.
+    Match IDs to the ratings, including any leading zeros.}
   \item{min_linking_persons}{Minimum shared persons treated as adequate pairwise rater linkage (default \code{2L}).}
   \item{category_policy}{Optional category-gap handling policy (\code{"preserve"} or \code{"collapse"}).}
   \item{repeated_ratings}{Policy for duplicate person-by-facet cells (\code{"review"} or \code{"independent"}).}
