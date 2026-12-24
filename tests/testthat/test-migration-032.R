@@ -200,3 +200,112 @@ test_that("parallel mfrm_batch_fit with threads = 2L matches sequential output",
   expect_equal(coef(b1[[1L]], type = "free"), coef(b2[[1L]], type = "free"), tolerance = 1e-10)
   expect_equal(coef(b1[[2L]], type = "free"), coef(b2[[2L]], type = "free"), tolerance = 1e-10)
 })
+
+test_that("mfrm_testlet residuals() returns length-n NAs when readiness is not ready", {
+  d <- load_mfrmr_data("example_core")
+  ft <- fit_mfrm_testlet(
+    d, person = "Person", testlet = "Rater", facets = c("Rater", "Criterion"),
+    score = "Score", model = "RSM", rating_min = 1, rating_max = 4,
+    quad_points = 11L, verify_quadrature = FALSE
+  )
+  ft_bad <- ft
+  ft_bad$readiness$ready <- FALSE
+  r_resp <- residuals(ft_bad, type = "response")
+  r_pear <- residuals(ft_bad, type = "pearson")
+  expect_length(r_resp, nrow(ft_bad$prep$retained_data))
+  expect_length(r_pear, nrow(ft_bad$prep$retained_data))
+  expect_true(all(is.na(r_resp)))
+  expect_true(all(is.na(r_pear)))
+})
+
+test_that("render_mfrm_report(anonymize = TRUE) anonymizes PCM rater steps and preserves prose with short IDs", {
+  d <- load_mfrmr_data("example_core")
+  # Remap raters to short/numeric IDs including "1" and "A"
+  r_lv <- sort(unique(as.character(d$Rater)))
+  r_new <- c("A", "B", "1", "2")
+  d$Rater <- r_new[match(as.character(d$Rater), r_lv)]
+  p_lv <- sort(unique(as.character(d$Person)))
+  d$Person <- as.character(match(as.character(d$Person), p_lv))
+
+  wf <- mfrm_analysis(
+    d, person = "Person", facets = c("Rater", "Criterion"), score = "Score",
+    model = "PCM", step_facet = "Rater", method = "JML",
+    rating_min = 1, rating_max = 4
+  )
+  md_file <- tempfile(fileext = ".md")
+  on.exit(unlink(md_file), add = TRUE)
+  render_mfrm_report(wf, format = "markdown", file = md_file, anonymize = TRUE)
+  txt <- paste(readLines(md_file, warn = FALSE), collapse = "\n")
+
+  # Headings and ordinary English articles must remain intact
+  expect_match(txt, "## 1\\. Rating Design")
+  expect_match(txt, "A fit flag requires")
+  # PCM step ScaleLevel table must not leak raw short rater labels as table cells
+  expect_false(grepl("\\|\\s*A\\s*\\|\\s*Step_", txt))
+  expect_false(grepl("\\|\\s*B\\s*\\|\\s*Step_", txt))
+  expect_match(txt, "Rater_01")
+  expect_match(txt, "Person_01")
+})
+
+test_that("mfrm_batch_fit preserves observed vs declared rating_range_source", {
+  d <- load_mfrmr_data("example_core")
+  smat <- cbind(rep1 = d$Score, rep2 = d$Score)
+  b_obs <- mfrm_batch_fit(
+    d, "Person", c("Rater", "Criterion"), score_matrix = smat,
+    model = "RSM", method = "JML", threads = 1L
+  )
+  b_decl <- mfrm_batch_fit(
+    d, "Person", c("Rater", "Criterion"), score_matrix = smat,
+    model = "RSM", method = "JML", rating_min = 1, rating_max = 4, threads = 1L
+  )
+  expect_identical(b_obs[[1L]]$encoding$rating_range_source, "observed")
+  expect_identical(b_obs[[2L]]$encoding$rating_range_source, "observed")
+  expect_identical(b_decl[[1L]]$encoding$rating_range_source, "declared")
+  expect_identical(b_decl[[2L]]$encoding$rating_range_source, "declared")
+})
+
+test_that("simulate.mfrm_fit restores absent .Random.seed when seed is supplied", {
+  d <- load_mfrmr_data("example_core")
+  fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+                  model = "RSM", method = "JML", rating_min = 1, rating_max = 4)
+  had_outer <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  if (had_outer) {
+    outer_seed <- get(".Random.seed", envir = .GlobalEnv)
+    on.exit(assign(".Random.seed", outer_seed, envir = .GlobalEnv), add = TRUE)
+    rm(".Random.seed", envir = .GlobalEnv)
+  } else {
+    on.exit(if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+      rm(".Random.seed", envir = .GlobalEnv)
+    }, add = TRUE)
+  }
+  expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
+  sim <- simulate(fit, nsim = 1L, seed = 123L)
+  expect_equal(ncol(sim), 1L)
+  expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
+})
+
+test_that("mfrm_analysis warns when weight is supplied without g_weights", {
+  d <- load_mfrmr_data("example_core")
+  d$W <- ifelse(d$Rater == "R01", 1.2, 1.0)
+  expect_warning(
+    wf <- mfrm_analysis(
+      d, "Person", c("Rater", "Criterion"), "Score",
+      model = "RSM", method = "JML", rating_min = 1, rating_max = 4,
+      weight = "W"
+    ),
+    "companion G-Study ran unweighted"
+  )
+  expect_false(is.null(wf$gtheory))
+})
+
+test_that("print.mfrm_fit displays runnable Next check without ellipsis on disconnected fit", {
+  d <- load_mfrmr_data("example_core")
+  d$Person <- paste0(ifelse(d$Rater %in% c("R01", "R02"), "A_", "B_"), d$Person)
+  d$Criterion <- paste0(ifelse(d$Rater %in% c("R01", "R02"), "A_", "B_"), d$Criterion)
+  fit <- suppressWarnings(fit_mfrm(
+    d, "Person", c("Rater", "Criterion"), "Score",
+    model = "RSM", method = "JML", rating_min = 1, rating_max = 4
+  ))
+  txt <- paste(capture.output(print(fit)), collapse = "\n")
+  expect_match(txt, "Next check: summary\\(fit\\)\\$connectivity")
+})

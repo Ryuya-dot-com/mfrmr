@@ -277,11 +277,15 @@ test_that("P1-4: mfrm_testlet and mfrm_drift S3 parity", {
   gd <- glance(dr2)
   expect_equal(nrow(gd), 1L)
 
-  # Unready drift warns on logLik and stops on multi-model AIC
+  # Unready drift warns on logLik, stops on multi-model AIC, and matches tidy/glance readiness
   dr_bad <- dr1
   dr_bad$checks$QuadratureStable <- FALSE
   expect_warning(logLik(dr_bad), "stability was not established")
   expect_error(AIC(dr1, dr_bad), "comparison unavailable")
+  expect_false(glance(dr_bad)$inference_ready)
+  expect_identical(glance(dr_bad)$inference_status, "review_required")
+  expect_true(all(tidy(dr_bad, "severity")$inference_status == "review_required"))
+  expect_true(all(grepl("quadrature_not_stable", tidy(dr_bad, "severity")$inference_reason)))
   # Mismatched data stops on multi-model AIC
   d_sub <- d_w[d_w$Person != d_w$Person[1L], ]
   dr_sub <- fit_mfrm_drift(d_sub, "Person", "Rater", "Wave", "Score", facets = "Criterion",

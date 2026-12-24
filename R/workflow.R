@@ -1137,6 +1137,11 @@ mfrm_analysis <- function(data,
       wf
     }
   )
+  if (!is.null(weight) && is.null(g_weights) && !is.null(wf$gtheory)) {
+    warning("`mfrm_analysis()` fitted a weighted measurement model (`weight = '", weight,
+            "'`), but the companion G-Study ran unweighted because `g_weights` was not supplied.",
+            call. = FALSE)
+  }
   wf <- step_mfrm_diagnose(
     wf,
     mnsq_range = mnsq_range,

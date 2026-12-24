@@ -1688,13 +1688,14 @@ tidy.mfrm_drift <- function(x, component = c("severity", "rater_drift", "steps",
     .mfrm_validate_interval_level(conf.level)
     d_mode <- x$settings$drift_mode %||% x$model_summary$DriftMode
     need_hyper <- d_mode %in% c("markov_hetero", "markov_homo")
-    ready <- isTRUE(x$checks$NumericalReady) && isTRUE(x$checks$InformationPositive)
+    ready <- isTRUE(x$checks$NumericalReady) && isTRUE(x$checks$InformationPositive) && isTRUE(x$checks$QuadratureStable)
     hyper_ok <- !need_hyper || (isTRUE(x$checks$HyperCurvaturePositive) && !isTRUE(x$hyper_se_unavailable))
     ok_use <- if (identical(se_type, "total") && need_hyper) ready && hyper_ok else ready
     status_label <- if (ok_use) "ready" else "review_required"
     reasons <- c(
         if (!isTRUE(x$checks$NumericalReady)) "numerical_not_ready",
         if (!isTRUE(x$checks$InformationPositive)) "information_not_positive",
+        if (!isTRUE(x$checks$QuadratureStable)) "quadrature_not_stable",
         if (need_hyper && identical(se_type, "total") && !hyper_ok) "hyper_curvature_not_positive"
     )
     reason_str <- paste(reasons, collapse = "; ")
@@ -1771,7 +1772,7 @@ glance.mfrm_drift <- function(x, ...) {
     x <- .drift_refresh_object(x)
     ms <- x$model_summary
     ck <- x$checks
-    ready <- isTRUE(ck$NumericalReady) && isTRUE(ck$InformationPositive)
+    ready <- isTRUE(ck$NumericalReady) && isTRUE(ck$InformationPositive) && isTRUE(ck$QuadratureStable)
     tibble::tibble(
         model = ms$Model,
         drift_mode = ms$DriftMode,

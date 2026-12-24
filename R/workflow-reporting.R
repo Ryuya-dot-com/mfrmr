@@ -566,23 +566,43 @@ format_mfrm_table <- function(x,
   if (is.factor(x)) factor(ch, levels = unique(c(unname(map[match(levels(x), names(map))]), ch[!is.na(ch)]))) else ch
 }
 
-.mfrm_replace_ids_in_text <- function(text, map) {
+.mfrm_replace_ids_in_text <- function(text, map, prose = FALSE, prefixes = character(0)) {
   if (!length(map) || !length(text)) return(text)
   keys <- names(map)
   ord <- order(-nchar(keys), keys)
   keys <- keys[ord]
   vals <- unname(map[ord])
   out <- as.character(text)
+  pref_clean <- unique(as.character(c("Person", "Rater", "Level", prefixes)))
+  pref_clean <- pref_clean[!is.na(pref_clean) & nzchar(pref_clean)]
+  pref_esc <- gsub("([][{}()+*^$.|\\\\?])", "\\\\\\1", pref_clean)
+  pref_alt <- paste(pref_esc, collapse = "|")
   for (i in seq_along(keys)) {
     k <- keys[i]
     if (!nzchar(k)) next
     esc <- gsub("([][{}()+*^$.|\\\\?])", "\\\\\\1", k)
-    pat <- if (grepl("^[A-Za-z0-9_.-]+$", k)) {
-      paste0("(?<![A-Za-z0-9_])", esc, "(?![A-Za-z0-9_])")
+    is_non_ascii <- grepl("[^\\x00-\\x7F]", k, perl = TRUE)
+    is_short_or_num <- !is_non_ascii && (nchar(k) < 3L || grepl("^[0-9]+$", k))
+    if (isTRUE(prose) && is_short_or_num) {
+      # Short or numeric ASCII IDs only match explicit identifier contexts in prose
+      # so headings/articles like "Section 1" or "A fit flag" are not corrupted.
+      out <- gsub(paste0("(`", esc, "`)"), paste0("`", vals[i], "`"), out, perl = TRUE)
+      out <- gsub(paste0("('", esc, "')"), paste0("'", vals[i], "'"), out, perl = TRUE)
+      out <- gsub(paste0("(\"", esc, "\")"), paste0("\"", vals[i], "\""), out, perl = TRUE)
+      if (nzchar(pref_alt)) {
+        out <- gsub(paste0("(?i)((?:", pref_alt, ")[\\s:=]+)", esc, "(?![A-Za-z0-9_])"),
+                    paste0("\\1", vals[i]), out, perl = TRUE)
+      }
+      out <- gsub(paste0("(?<![A-Za-z0-9_])", esc, "(?=\\s*[-\u2212]\\s*)"),
+                  vals[i], out, perl = TRUE)
+      out <- gsub(paste0("(?<=\\s[-\u2212]\\s)", esc, "(?![A-Za-z0-9_])"),
+                  vals[i], out, perl = TRUE)
+    } else if (is_non_ascii || grepl("^[[:alnum:]_].*[[:alnum:]_]$|^[[:alnum:]_]$", k)) {
+      pat <- paste0("(*UCP)(?<![[:alnum:]_])", esc, "(?![[:alnum:]_])")
+      out <- gsub(pat, vals[i], out, perl = TRUE)
     } else {
-      esc
+      out <- gsub(esc, vals[i], out, perl = TRUE)
     }
-    out <- gsub(pat, vals[i], out, perl = TRUE)
   }
   out
 }
@@ -709,6 +729,19 @@ format_mfrm_table <- function(x,
       if (is.character(df[[cn]])) df[[cn]] <- .mfrm_replace_ids_in_text(.mfrm_replace_ids_in_text(df[[cn]], p_map), r_map)
     }
   }
+  if (grepl("explanatory", heading, ignore.case = TRUE) && "Facet" %in% nms && "Term" %in% nms) {
+    r_ex <- as.character(df$Facet) == r_col
+    if (any(r_ex)) df$Term[r_ex] <- .mfrm_replace_ids_in_text(df$Term[r_ex], r_map, prose = FALSE)
+    p_ex <- as.character(df$Facet) %in% c("Person", p_col)
+    if (any(p_ex)) df$Term[p_ex] <- .mfrm_replace_ids_in_text(df$Term[p_ex], p_map, prose = FALSE)
+  }
+  if (grepl("comparison", heading, ignore.case = TRUE)) {
+    for (cn in nms) {
+      if (is.character(df[[cn]]) && cn %in% c("ComparisonNote", "Note", "Raters", "MaxDiffRaters")) {
+        df[[cn]] <- .mfrm_replace_ids_in_text(.mfrm_replace_ids_in_text(df[[cn]], p_map, prose = TRUE), r_map, prose = TRUE)
+      }
+    }
+  }
   if (grepl("unexpected", heading, ignore.case = TRUE)) {
     for (cn in intersect(c(p_col, "Person"), nms)) df[[cn]] <- .mfrm_map_ids(df[[cn]], p_map)
     for (cn in intersect(c(r_col, "Rater"), nms)) df[[cn]] <- .mfrm_map_ids(df[[cn]], r_map)
@@ -718,8 +751,9 @@ format_mfrm_table <- function(x,
 
 .mfrm_anon_prose <- function(lines, maps) {
   if (!length(lines)) return(lines)
-  out <- .mfrm_replace_ids_in_text(lines, maps$person)
-  .mfrm_replace_ids_in_text(out, maps$rater)
+  prefixes <- c(maps$person_col, maps$rater_col)
+  out <- .mfrm_replace_ids_in_text(lines, maps$person, prose = TRUE, prefixes = prefixes)
+  .mfrm_replace_ids_in_text(out, maps$rater, prose = TRUE, prefixes = prefixes)
 }
 
 render_mfrm_report <- function(x,
@@ -1088,8 +1122,19 @@ render_mfrm_report <- function(x,
       identical(ct$Facet[1L], sp$rater_facet)
     start_here <- c(anon_banner, .mfrm_anon_prose(start_here, anon_maps))
     interpretation <- .mfrm_anon_prose(interpretation, anon_maps)
+    if (length(scale_note)) scale_note <- .mfrm_anon_prose(scale_note, anon_maps)
     if (!is.null(x$fit$facets)) {
       x$fit$facets <- .mfrm_anon_table(x$fit$facets, anon_maps, "Facet Parameter Estimates")
+    }
+    if (!is.null(x$fit$steps) && identical(x$fit$step_facet, sp$rater_facet) &&
+        "ScaleLevel" %in% names(x$fit$steps)) {
+      x$fit$steps$ScaleLevel <- .mfrm_map_ids(x$fit$steps$ScaleLevel, anon_maps$rater)
+    }
+    if (!is.null(x$fit$explanatory) && nrow(x$fit$explanatory) > 0L) {
+      x$fit$explanatory <- .mfrm_anon_table(x$fit$explanatory, anon_maps, "Explanatory Facet Covariates")
+    }
+    if (!is.null(x$method_comparison)) {
+      x$method_comparison <- .mfrm_anon_table(x$method_comparison, anon_maps, "Multi-Estimator Sensitivity Check")
     }
     if (!is.null(x$bootstrap)) {
       x$bootstrap <- .mfrm_anon_table(x$bootstrap, anon_maps, "Bootstrap")

@@ -2613,14 +2613,19 @@ predict.mfrm_testlet <- function(object,
 .testlet_row_predictions <- function(object, gh_order = 21L) {
   pr <- object$prep
   d <- pr$retained_data
-  n <- nrow(d)
+  n <- if (is.data.frame(d)) nrow(d) else 0L
   K <- pr$K
   s_vals <- pr$rating_min + (0:K)
   if (!isTRUE(object$readiness$ready) || !is.data.frame(d) || n == 0L) {
     probs_na <- matrix(NA_real_, nrow = n, ncol = K + 1L,
                        dimnames = list(NULL, as.character(s_vals)))
+    obs_vals <- if (n && is.data.frame(d) && !is.null(pr$score_col) && pr$score_col %in% names(d)) {
+      as.double(d[[pr$score_col]])
+    } else {
+      rep(NA_real_, n)
+    }
     return(list(expected = rep(NA_real_, n), variance = rep(NA_real_, n),
-                probs = probs_na, observed = if (n) as.double(pr$y0 + pr$rating_min) else numeric(0)))
+                probs = probs_na, observed = obs_vals))
   }
   th_idx <- match(d[[pr$person_col]], object$person$Person)
   th_row <- object$person$Estimate[th_idx]

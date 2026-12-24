@@ -3694,7 +3694,8 @@ inline std::vector<FastFitOutput> run_fast_batch_parallel(
         } catch (const std::exception& e) {
           return make_failed_fit_output(sp, e.what());
         } catch (...) {
-          return make_failed_fit_output(sp, "Unknown C++ solver exception.");
+          // Do not swallow non-std exceptions (e.g., cpp11::unwind_exception on interrupt).
+          throw;
         }
       }, main_check_interrupt);
 }

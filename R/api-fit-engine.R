@@ -527,7 +527,9 @@
                                       facet_formulas = NULL,
                                       facet_data = NULL,
                                       facet_interactions = NULL, on_unmatched_anchor = "error", repeated_ratings = "review", missing_codes = NULL,
-                                      caller = "fit_mfrm()") {
+                                      caller = "fit_mfrm()",
+                                      rating_min_declared = !is.null(rating_min),
+                                      rating_max_declared = !is.null(rating_max)) {
   if (!is.data.frame(data) || nrow(data) == 0L) {
     stop("`data` must be a non-empty data.frame.", call. = FALSE)
   }
@@ -585,20 +587,30 @@
     stop("No complete finite rating rows remain after omitting missing values.", call. = FALSE)
   }
 
-  rmin_declared <- !is.null(rating_min)
-  rmax_declared <- !is.null(rating_max)
-  rmin <- if (rmin_declared) rating_min else min(round(raw_y))
-  rmax <- if (rmax_declared) rating_max else max(round(raw_y))
+  rmin_declared <- isTRUE(rating_min_declared)
+  rmax_declared <- isTRUE(rating_max_declared)
+  rmin <- if (!is.null(rating_min)) rating_min else min(round(raw_y))
+  rmax <- if (!is.null(rating_max)) rating_max else max(round(raw_y))
   if (!is.null(category_support)) {
-    if (!rmin_declared) {
+    if (is.null(rating_min)) {
       rmin <- min(rmin, min(as.double(category_support$Min)))
     }
-    if (!rmax_declared) {
+    if (is.null(rating_max)) {
       rmax <- max(rmax, max(as.double(category_support$Max)))
     }
   }
-  rmin_cs <- !is.null(category_support) && min(as.double(category_support$Min)) <= min(round(raw_y))
-  rmax_cs <- !is.null(category_support) && max(as.double(category_support$Max)) >= max(round(raw_y))
+  cs_covers_all <- FALSE
+  if (!is.null(category_support)) {
+    if (is.null(owner)) {
+      cs_covers_all <- TRUE
+    } else if ("Level" %in% names(category_support)) {
+      obs_owners <- unique(as.character(data[[owner]]))
+      cs_owners <- unique(as.character(category_support$Level))
+      cs_covers_all <- length(obs_owners) > 0L && all(obs_owners %in% cs_owners)
+    }
+  }
+  rmin_cs <- cs_covers_all && min(as.double(category_support$Min)) <= min(round(raw_y))
+  rmax_cs <- cs_covers_all && max(as.double(category_support$Max)) >= max(round(raw_y))
   rmin_source <- if (rmin_declared || rmin_cs) "declared" else "observed"
   rmax_source <- if (rmax_declared || rmax_cs) "declared" else "observed"
   rating_range_source <- if (rmin_source == "declared" && rmax_source == "declared") {
@@ -2654,6 +2666,8 @@ mfrm_batch_fit <- function(data,
   )
 
   record <- match.arg(on_error) == "record"
+  user_rmin_declared <- !is.null(rating_min)
+  user_rmax_declared <- !is.null(rating_max)
   support_errors <- NULL
   infer_shared <- record && !is.null(score_matrix) && (is.null(rating_min) || is.null(rating_max))
   if (is.null(score_matrix) && (!is.list(data) || is.data.frame(data) || !length(data)))
@@ -2744,6 +2758,7 @@ mfrm_batch_fit <- function(data,
     gpcm_scale_unit = gpcm_scale_unit,
       method_in = method,
       rating_min = rating_min, rating_max = rating_max, weight = weight,
+      rating_min_declared = user_rmin_declared, rating_max_declared = user_rmax_declared,
       anchors = anchors, group_anchors = group_anchors, on_unmatched_anchor = on_unmatched_anchor, repeated_ratings = repeated_ratings, missing_codes = missing_codes,
       dummy_facets = dummy_facets, noncenter_facet = noncenter_facet,
       positive_facets = positive_facets, centering_scope = centering_scope,
@@ -2826,6 +2841,7 @@ mfrm_batch_fit <- function(data,
     gpcm_scale_unit = gpcm_scale_unit,
       method_in = method,
       rating_min = rating_min, rating_max = rating_max, weight = weight,
+      rating_min_declared = user_rmin_declared, rating_max_declared = user_rmax_declared,
       anchors = anchors, group_anchors = group_anchors, on_unmatched_anchor = on_unmatched_anchor, repeated_ratings = repeated_ratings, missing_codes = missing_codes,
       dummy_facets = dummy_facets, noncenter_facet = noncenter_facet,
       positive_facets = positive_facets, centering_scope = centering_scope,
@@ -4200,6 +4216,10 @@ print.mfrm_fit <- function(x, ...) {
         paste0(" (", paste(readiness$reason_codes, collapse = ", "), ")")
     else "", "\n")
     .mfrm_print_review(readiness, x$interactions)
+    if (!isTRUE(readiness$ready)) {
+        next_cmd <- .mfrm_next_command(readiness$reason_codes, is_workflow = FALSE)
+        if (!is.null(next_cmd)) cat("  Next check:", next_cmd, "\n")
+    }
     if (!is.null(x$error)) cat("  Error:", x$error, "\n")
     assumption <- NULL
     if (identical(x$method, "MML")) {
