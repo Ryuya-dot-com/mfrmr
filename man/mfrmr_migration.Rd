@@ -1,6 +1,6 @@
 \name{mfrmr_migration}
 \alias{mfrmr_migration}
-\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.8}
+\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.9}
 \description{
 Start with the old package source and the exact rating rows. Keep the old
 results separate. Run the same explicit specification in the new version,

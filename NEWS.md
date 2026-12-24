@@ -1,14 +1,14 @@
-# mfrmr 0.4.8
+# mfrmr 0.4.9
 
 Unreleased.
 
-## Do I need to rerun an earlier analysis? (CRAN 0.3.2 -> 0.4.8)
+## Do I need to rerun an earlier analysis? (CRAN 0.3.2 -> 0.4.9)
 
 Most scripts run against CRAN `0.3.2`. Start with `?mfrmr_migration` for full
 details; this table separates defaults you can reproduce with explicit arguments
 from intentional bug and inference fixes:
 
-| Area | New default in 0.4.8 | Reproduce CRAN 0.3.2 behaviour |
+| Area | New default in 0.4.9 | Reproduce CRAN 0.3.2 behaviour |
 | --- | --- | --- |
 | MML population prior | Estimate latent mean and SD | `population_formula = NULL, population_sd = 1` |
 | MML quadrature | Automatic order check | `control = list(mml_integration = "fixed", quad_points = 31L)` |
