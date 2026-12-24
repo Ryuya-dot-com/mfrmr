@@ -13,13 +13,15 @@ diagnose_mfrm(
   mnsq_range = c(0.7, 1.3),
   fit_method = c("auto", "posterior", "plugin"),
   zstd_limit = 2, pca_reps = 0L, pca_seed = NULL,
-  rater_facet = NULL, criterion_facet = NULL, unit = NULL)
+  rater_facet = NULL, criterion_facet = NULL, unit = NULL,
+  readiness_scope = c("strict", "partial"))
 
 \method{summary}{mfrm_diagnostics}(
   object, digits = 3L, top_n = 10L, include_person = !is.null(reference),
   mnsq_range = NULL, fit_method = NULL, ...,
   rater_facet = NULL, criterion_facet = NULL, unit = NULL,
-  zstd_limit = NULL, reference = NULL)
+  zstd_limit = NULL, reference = NULL,
+  readiness_scope = NULL)
 }
 \arguments{
   \item{fit}{A fitted model object returned by \code{\link{fit_mfrm}}.}
@@ -58,6 +60,11 @@ diagnose_mfrm(
   over the ability distribution given the ratings. The \code{"plugin"}
   method uses one ability estimate per person and is the default for JML
   and CML. The choice applies to both MnSq and ZSTD.}
+  \item{readiness_scope}{Screening scope when calibration readiness is
+  \code{"partial"}: \code{"strict"} (default) withholds all element flags
+  whenever any global check triggers review; \code{"partial"} isolates only
+  affected elements (such as boundary-separated raters) while screening
+  locally identified elements and disconnected components separately.}
 }
 \value{
 An S3 diagnostic bundle of class \code{"mfrm_diagnostics"} containing \code{reliability} (per-facet \code{ModelReliability}, \code{RealReliability}, \code{ModelSeparation}, \code{RealSeparation}, \code{Strata}, and \code{HomogeneityChiSq}), \code{measures} (element-level \code{Estimate}, \code{ModelSE}, \code{RealSE}, \code{FairM}, \code{FitBasis}, \code{InfitMnSq}, \code{InfitZSTD}, \code{OutfitMnSq} and \code{OutfitZSTD} on that basis), and \code{unexpected} (flagged rating rows sorted by \code{|StdResidual|}).

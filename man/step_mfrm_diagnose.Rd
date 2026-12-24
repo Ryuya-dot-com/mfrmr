@@ -19,7 +19,8 @@ step_mfrm_diagnose(
   dff_p_adjust = "holm",
   dff_repeated = c("screen", "withhold"),
   dff_reference = NULL,
-  min_obs_for_decision = 1L
+  min_obs_for_decision = 1L,
+  readiness_scope = c("strict", "partial")
 )
 }
 \arguments{
@@ -51,6 +52,12 @@ when more than two groups are present.}
 for a person to enter the cut-score decision denominator (default \code{1L}).
 Persons with fewer ratings (even with extreme scores) are held pending with
 reason \code{"insufficient_exposure"}.}
+
+\item{readiness_scope}{Screening scope when calibration readiness is
+\code{"partial"}: \code{"strict"} (default) holds all rater screens for review;
+\code{"partial"} isolates boundary-separated or unidentified raters and
+screens locally ready raters within each connected \code{ComponentId} (applying
+the panel mean, SD, and small-panel rules per component).}
 
 \item{dff_repeated}{Use \code{"screen"} to report the usual results or
 \code{"withhold"} to suppress inference for the comparison if any person

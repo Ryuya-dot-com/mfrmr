@@ -94,20 +94,62 @@
 }
 
 # One calculation supplies the element screen, per-statistic checks and Excel.
-.mfrm_fit_screen <- function(measures, fit, basis, bounds, zstd_limit, readiness, digits, reference) {
+.mfrm_fit_screen <- function(measures, fit, basis, bounds, zstd_limit, readiness, digits, reference,
+                             readiness_scope = "strict") {
+  readiness_scope <- match.arg(readiness_scope %||% "strict", c("strict", "partial"))
   n <- nrow(measures)
   metrics <- .mfrm_fit_metrics
   z_bounds <- c(-zstd_limit, zstd_limit)
   values <- unname(as.list(measures[metrics]))
   wh <- .mfrm_zstd_correction(fit, basis)
   limits <- list(bounds, bounds, z_bounds, z_bounds)
-  status <- Map(.mfrm_fit_status, values, limits, readiness$ready)
+
+  local_rd <- readiness$local %||% .mfrm_local_readiness(fit, readiness)
+  use_partial <- identical(readiness_scope, "partial") && !isTRUE(readiness$ready) &&
+    identical(readiness$overall_status %||% local_rd$overall_status, "partial")
+  comp_id <- rep(1L, n)
+  el_status <- rep(if (isTRUE(readiness$ready)) "ready" else "review_required", n)
+  el_reason <- rep("", n)
+  row_ready <- rep(isTRUE(readiness$ready), n)
+  if (n > 0L) {
+    lf <- local_rd$facets
+    lp <- local_rd$persons
+    for (i in seq_len(n)) {
+      if (identical(measures$Facet[i], "Person")) {
+        k <- match(measures$Level[i], lp$Person)
+        if (!is.na(k)) {
+          comp_id[i] <- lp$ComponentId[k]
+          el_status[i] <- lp$PersonStatus[k]
+          el_reason[i] <- lp$Reason[k]
+          if (use_partial) row_ready[i] <- isTRUE(lp$LocalReady[k])
+        }
+      } else {
+        k <- which(lf$Facet == measures$Facet[i] & lf$Level == measures$Level[i])
+        if (length(k)) {
+          k <- k[1L]
+          comp_id[i] <- lf$ComponentId[k]
+          el_status[i] <- lf$ElementStatus[k]
+          el_reason[i] <- lf$Reason[k]
+          if (use_partial) row_ready[i] <- isTRUE(lf$LocalReady[k])
+        }
+      }
+    }
+  }
+
+  status <- Map(function(val, lim) .mfrm_fit_status(val, lim, row_ready), values, limits)
   i <- status[[1L]]
   o <- status[[2L]]
   flagged <- i %in% c("below", "above") | o %in% c("below", "above")
   flagged[!flagged & (i == "withheld" | o == "withheld")] <- NA
-  reason <- if (!readiness$ready) paste(readiness$reason_codes, collapse = " | ") else
+  reason <- if (use_partial) {
+    ifelse(!row_ready,
+           ifelse(nzchar(el_reason), el_reason, el_status),
+           ifelse(i == "withheld" | o == "withheld", "MnSq unavailable", ""))
+  } else if (!readiness$ready) {
+    rep_len(paste(readiness$reason_codes, collapse = " | "), n)
+  } else {
     ifelse(i == "withheld" | o == "withheld", "MnSq unavailable", "")
+  }
   enc <- fit$encoding
   persons <- ratings <- rep(NA_integer_, n)
   if (!is.null(enc$person0) && !is.null(enc$weight)) {
@@ -127,7 +169,8 @@
       persons[idx] <- tabulate(j[distinct], length(idx))
     }
   }
-  screen <- data.frame(measures[c("Facet", "Level")], Persons = persons, RatingRows = ratings,
+  screen <- data.frame(measures[c("Facet", "Level")], ComponentId = comp_id, ElementStatus = el_status,
+    Persons = persons, RatingRows = ratings,
     Infit = values[[1L]], Outfit = values[[2L]], InfitStatus = i, OutfitStatus = o, Flagged = flagged,
     Lower = rep(bounds[1L], n), Upper = rep(bounds[2L], n), Basis = rep(basis, n),
     Unit = rep("individual rating", n), Reason = rep_len(reason, n),
@@ -150,12 +193,19 @@
     flag <- function(x) ifelse(is.finite(x), x < bounds_j[1] | x > bounds_j[2], NA)
     value <- values[[j]]
     rounded <- round(value, digits)
-    reason <- if (readiness$ready) ifelse(is.finite(value), "", "statistic_unavailable") else
-      paste(readiness$reason_codes, collapse = "; ")
+    reason_j <- if (use_partial) {
+      ifelse(!row_ready,
+             ifelse(nzchar(el_reason), el_reason, el_status),
+             ifelse(is.finite(value), "", "statistic_unavailable"))
+    } else if (readiness$ready) {
+      ifelse(is.finite(value), "", "statistic_unavailable")
+    } else {
+      rep_len(paste(readiness$reason_codes, collapse = "; "), n)
+    }
     raw_flag <- ifelse(status[[j]] == "withheld", NA, status[[j]] != "within")
     tab <- data.frame(elements, Statistic = rep(metric, n), Lower = rep(bounds_j[1], n),
       Upper = rep(bounds_j[2], n), Value = value, Rounded = rounded, Flagged = raw_flag,
-      RoundedFlagged = ifelse(is.na(raw_flag), NA, flag(rounded)), Reason = rep_len(reason, n))
+      RoundedFlagged = ifelse(is.na(raw_flag), NA, flag(rounded)), Reason = reason_j)
     tab$RoundingChanged <- tab$Flagged != tab$RoundedFlagged
     tab$Basis <- rep(basis, n)
     if (!is.null(reference)) {
@@ -192,7 +242,7 @@
     MaxIterations = fit$control$maxit %||% NA_integer_,
     RelativeTolerance = fit$control$reltol %||% NA_real_, Iterations = fit$iterations %||% NA_integer_,
     Converged = fit$converged, MnSqLower = bounds[1], MnSqUpper = bounds[2],
-    ZSTDLimit = zstd_limit, Digits = digits)
+    ZSTDLimit = zstd_limit, Digits = digits, Scope = if (use_partial) "partial" else "strict")
   list(screen = screen, summary = as.data.frame(totals), checks = checks, settings = settings)
 }
 

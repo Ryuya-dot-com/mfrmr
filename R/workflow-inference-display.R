@@ -477,7 +477,9 @@
   rt$InferenceStatus <- r$status
   rt$InferenceReason <- paste(r$reason_codes, collapse = "; ")
   rt <- .mfrm_classify_raters(rt, wf$diagnostics$fit_method, wf$diagnostics$mnsq_range,
-                             wf$diagnostics$zstd_limit, r$ready, r$reason_codes)
+                             wf$diagnostics$zstd_limit, r$ready, r$reason_codes,
+                             readiness_scope = wf$diagnostics$readiness_scope %||% "strict",
+                             local_readiness = r$local)
   if (!r$ready) {
     if (!is.null(wf$diagnostics$bias)) {
       bias <- wf$diagnostics$bias

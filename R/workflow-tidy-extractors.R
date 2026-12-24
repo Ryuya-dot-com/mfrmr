@@ -164,7 +164,9 @@ tidy.tidymfrm <- function(x,
       location_screen = rt$LocationScreenStatus %||% rep(NA_character_, nrow(rt)),
       screen_flagged = rt$ScreenFlagged,
       flag = rt$DiagnosticFlag,
-      action = rt$RecommendedAction
+      action = rt$RecommendedAction,
+      component_id = rt$ComponentId %||% interval$component_id,
+      element_status = rt$ElementStatus %||% interval$element_status
     ))
   }
   if (component %in% c("facets", "persons", "steps", "slopes", "population", "explanatory", "interactions")) {
@@ -265,15 +267,24 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
     }
     if (component == "facets") {
         fc <- .mfrm_report_facet_locations(x)
+        lf <- readiness$local$facets
+        idx_l <- if (!is.null(lf) && nrow(lf) == nrow(fc)) seq_len(nrow(fc)) else
+            vapply(seq_len(nrow(fc)), function(i) {
+                m <- which(lf$Facet == fc$Facet[i] & lf$Level == fc$Level[i])
+                if (length(m)) m[1L] else NA_integer_
+            }, integer(1))
+        el_st <- if (!is.null(lf) && nrow(lf)) ifelse(is.na(idx_l), NA_character_, lf$ElementStatus[idx_l]) else rep(NA_character_, nrow(fc))
+        cid <- if (!is.null(lf) && nrow(lf)) ifelse(is.na(idx_l), NA_integer_, lf$ComponentId[idx_l]) else rep(1L, nrow(fc))
         return(tibble::tibble(facet = fc$Facet, term = fc$Level, estimate = fc$Estimate, std.error = pick_std_error(fc$ModelSE, fc$RealSE, fc$SandwichSE),
             real.se = fc$RealSE, sandwich.se = fc$SandwichSE, interval.se = interval$SE, interval_basis = basis, conf.low = interval$Lower, conf.high = interval$Upper, inference_status = status,
-            inference_reason = reason, fair_m = fc$FairM, .mfrm_tidy_fit_indices(fc, fm)))
+            inference_reason = reason, element_status = el_st, component_id = as.integer(cid), fair_m = fc$FairM, .mfrm_tidy_fit_indices(fc, fm)))
     }
     if (component == "persons") {
         pt <- .mfrm_checked_persons(x)
+        cid_p <- if ("ComponentId" %in% names(pt)) pt$ComponentId else if ("Subset" %in% names(pt)) pt$Subset else rep(1L, nrow(pt))
         return(tibble::tibble(term = pt$Person, estimate = pt$Estimate, std.error = pick_std_error(pt$ModelSE, pt$RealSE), real.se = pt$RealSE,
             wle = pt$WLE, wle.se = pt$WLE_SE, interval.se = interval$SE, interval_basis = basis, conf.low = interval$Lower, conf.high = interval$Upper, inference_status = status,
-            inference_reason = reason, fair_m = pt$FairM, .mfrm_tidy_fit_indices(pt, fm),
+            inference_reason = reason, component_id = as.integer(cid_p), fair_m = pt$FairM, .mfrm_tidy_fit_indices(pt, fm),
             extreme_flag = pt$ExtremeFlag))
     }
     st <- .mfrm_refresh_steps(x)$steps

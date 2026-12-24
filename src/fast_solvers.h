@@ -232,6 +232,7 @@ struct FastControl {
   int bias_facet_a = -1;
   int bias_facet_b = -1;
   double facet_l2_pen = 0.0;
+  double interaction_l2_pen = 0.0;
   double slope_l2_pen = 0.0;
   std::vector<double> warm_init;
   // Optional interrupt/cancellation hooks.
@@ -264,10 +265,13 @@ inline double add_structural_l2_penalties(
     const std::vector<std::vector<double>>& log_slope_est,
     std::vector<double>& grad) {
   double pen = 0.0;
-  if (ctrl.facet_l2_pen > 0.0) {
-    const double lam = ctrl.facet_l2_pen;
+  if (ctrl.facet_l2_pen > 0.0 || ctrl.interaction_l2_pen > 0.0) {
     for (int f = 0; f < spec.n_facets; ++f) {
       if (spec.facet_dummy[static_cast<size_t>(f)]) continue;
+      const bool is_inter = f < static_cast<int>(spec.facet_is_interaction.size()) &&
+                            spec.facet_is_interaction[static_cast<size_t>(f)] != 0;
+      const double lam = ctrl.facet_l2_pen + (is_inter ? ctrl.interaction_l2_pen : 0.0);
+      if (lam <= 0.0) continue;
       int Lf = spec.facet_n_levels[static_cast<size_t>(f)];
       int qf = smap.facet_xi_len[static_cast<size_t>(f)];
       int st = smap.facet_xi_start[static_cast<size_t>(f)];
@@ -583,7 +587,7 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
       nll += 0.5 * Pa * th_mean * th_mean;
       for (int ia = 0; ia < Pa; ++ia) g[static_cast<size_t>(ia)] += th_mean;
     }
-    if (ctrl.facet_l2_pen > 0.0 || ctrl.slope_l2_pen > 0.0) {
+    if (ctrl.facet_l2_pen > 0.0 || ctrl.interaction_l2_pen > 0.0 || ctrl.slope_l2_pen > 0.0) {
       std::vector<double> g_xi(static_cast<size_t>(n_xi), 0.0);
       nll += add_structural_l2_penalties(spec, smap, ctrl, beta, log_slope_est, g_xi);
       for (int j = 0; j < n_xi; ++j) g[static_cast<size_t>(Pa + j)] += g_xi[static_cast<size_t>(j)];
@@ -720,7 +724,7 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
     }
     std::vector<double> Vxi_joint;
     double logdet = 0.0;
-    const bool ordinary_gmfrm = has_slopes && ctrl.facet_l2_pen == 0.0 && ctrl.slope_l2_pen == 0.0;
+    const bool ordinary_gmfrm = has_slopes && ctrl.facet_l2_pen == 0.0 && ctrl.interaction_l2_pen == 0.0 && ctrl.slope_l2_pen == 0.0;
     const bool usable_person_block = std::all_of(D_theta.begin(), D_theta.end(),
         [](double d) { return std::isfinite(d) && d > 1e-12; });
     if (!ordinary_gmfrm || usable_person_block)
@@ -841,7 +845,7 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
             "Positive xtreme with an unanchored extreme total and free discrimination can make estimates depend on the scale origin. Refit with xtreme = 0.");
     }
   }
-  if (smap.n_slope_facets > 0 || ctrl.facet_l2_pen > 0.0 || ctrl.slope_l2_pen > 0.0) {
+  if (smap.n_slope_facets > 0 || ctrl.facet_l2_pen > 0.0 || ctrl.interaction_l2_pen > 0.0 || ctrl.slope_l2_pen > 0.0) {
     solve_jml_gpcm_or_penalized(spec, smap, ctrl, out);
     return;
   }
@@ -2254,7 +2258,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         }
       }
 
-      if (ctrl.facet_l2_pen > 0.0 || ctrl.slope_l2_pen > 0.0) {
+      if (ctrl.facet_l2_pen > 0.0 || ctrl.interaction_l2_pen > 0.0 || ctrl.slope_l2_pen > 0.0) {
         total_nll += add_structural_l2_penalties(spec, smap, ctrl, beta, log_slope_est, grad);
       }
       return total_nll;
@@ -2559,7 +2563,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       }
     }
 
-    if (ctrl.facet_l2_pen > 0.0 || ctrl.slope_l2_pen > 0.0) {
+    if (ctrl.facet_l2_pen > 0.0 || ctrl.interaction_l2_pen > 0.0 || ctrl.slope_l2_pen > 0.0) {
       total_nll += add_structural_l2_penalties(spec, smap, ctrl, beta, log_slope_est, grad);
     }
     return total_nll;
@@ -2698,7 +2702,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   smap.expand_slopes(spec, phi.data(), out.log_slope_est, out.slope_est, out.alpha_obs);
 
   double pen_fin = 0.0;
-  if (ctrl.facet_l2_pen > 0.0 || ctrl.slope_l2_pen > 0.0) {
+  if (ctrl.facet_l2_pen > 0.0 || ctrl.interaction_l2_pen > 0.0 || ctrl.slope_l2_pen > 0.0) {
     std::vector<double> dummy_pen_g(static_cast<size_t>(dim), 0.0);
     pen_fin = add_structural_l2_penalties(spec, smap, ctrl, out.facet_est, out.log_slope_est, dummy_pen_g);
   }
@@ -3502,7 +3506,7 @@ inline FastFitOutput run_fast_fit(FastDesignSpec& spec, const FastControl& ctrl)
   StructuralMap smap = StructuralMap::build(spec);
 
   if (!spec.person_anchor.empty() && (ctrl.method_code != 0 || smap.n_slope_facets ||
-      ctrl.facet_l2_pen > 0 || ctrl.slope_l2_pen > 0))
+      ctrl.facet_l2_pen > 0 || ctrl.interaction_l2_pen > 0 || ctrl.slope_l2_pen > 0))
     throw std::invalid_argument("Individual ability anchors require ordinary RSM/PCM JML.");
   if (ctrl.method_code == 0) {
     solve_jml(spec, smap, ctrl, out);

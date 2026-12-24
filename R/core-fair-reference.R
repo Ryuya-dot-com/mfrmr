@@ -32,7 +32,8 @@ mfrm_fair_reference_score_fit <- function(fit) .mfrm_validate_fit(fit)
     flat_basis <- .mfrm_current_location_rank(fit)$population_flat
     if (!length(flat_basis)) return(NULL)
   } else {
-    if (fit$method == "JML" && isTRUE(fit$control$facet_l2_pen > 0)) return(NULL)
+    if (fit$method == "JML" && (isTRUE(fit$control$facet_l2_pen > 0) ||
+                                isTRUE(fit$control$interaction_l2_pen > 0))) return(NULL)
     audit <- .mfrm_current_boundary(fit)
     if (isTRUE(audit$detected)) return(hold("no_finite_calibration"))
     if (fit$method == "JML" && length(audit$flat)) {

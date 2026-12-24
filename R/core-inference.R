@@ -386,10 +386,19 @@
   # off person contrasts, respecting anchors and custom facet constraints.
   enc <- fit$encoding
   alpha <- fit$alpha_obs
-  design <- do.call(cbind, lapply(seq_along(enc$facets), function(f) {
-    basis <- .mfrm_facet_basis(enc, f)
-    enc$facet_signs[f] * basis[enc$facet_mat0[, f] + 1L, , drop = FALSE]
-  }))
+  int_pen <- isTRUE(fit$control$interaction_l2_pen > 0) && !isTRUE(fit$control$facet_l2_pen > 0)
+  f_keep <- seq_along(enc$facets)
+  if (int_pen && length(enc$facet_is_interaction) == length(f_keep)) {
+    f_keep <- f_keep[enc$facet_is_interaction == 0L]
+  }
+  design <- if (length(f_keep)) {
+    do.call(cbind, lapply(f_keep, function(f) {
+      basis <- .mfrm_facet_basis(enc, f)
+      enc$facet_signs[f] * basis[enc$facet_mat0[, f] + 1L, , drop = FALSE]
+    }))
+  } else {
+    matrix(0.0, enc$n_obs, 0L)
+  }
   conditioned <- identical(fit$method, "CML")
   marginal <- identical(fit$method, "MML")
   result <- list(rank = 0L, columns = ncol(design))
@@ -435,8 +444,24 @@
         joint <- cbind(joint, enc$pop_X_mat[person, , drop = FALSE])
       space <- qr(t(joint), tol = 1e-10)
       if (space$rank < ncol(joint)) {
-        result$population_flat <- qr.Q(space, complete = TRUE)[
+        raw_flat <- qr.Q(space, complete = TRUE)[
           seq_len(result$columns), seq_len(ncol(joint)) > space$rank, drop = FALSE]
+        if (int_pen && length(f_keep) < length(enc$facets)) {
+          lay <- fit$xi_layout
+          full_cols <- sum(lay$facet_len)
+          padded <- matrix(0.0, full_cols, ncol(raw_flat))
+          src_pos <- 0L
+          for (f in f_keep) {
+            lf <- lay$facet_len[f]
+            if (lf > 0L) {
+              padded[lay$facet_start[f] + seq_len(lf), ] <- raw_flat[src_pos + seq_len(lf), , drop = FALSE]
+              src_pos <- src_pos + lf
+            }
+          }
+          result$population_flat <- padded
+        } else {
+          result$population_flat <- raw_flat
+        }
       }
     }
     if (result$rank < result$columns && .mfrm_free_location_origin(fit))
@@ -488,7 +513,7 @@
   }
   if (identical(fit$method, "MML")) {
     rank_check <- if ("population_location_rank" %in% names(fit)) fit$population_location_rank else
-      .mfrm_population_location_rank(fit$encoding)
+      .mfrm_population_location_rank(fit$encoding, exclude_interactions = isTRUE(fit$control$interaction_l2_pen > 0))
     if (length(conditional_rank$population_flat) ||
         (!is.null(rank_check) && rank_check$rank < rank_check$columns)) {
       reasons <- c(reasons, "population_location_rank_deficient")
@@ -515,19 +540,310 @@
   step_audit <- .mfrm_step_support_audit(fit)
   if (isTRUE(step_audit$step_rank_deficient))
     reasons <- c(reasons, "unobserved_step_category")
-  list(ready = !length(reasons), status = if (length(reasons)) "review_required" else "ready", reason_codes = reasons)
+  base_ready <- list(ready = !length(reasons), status = if (length(reasons)) "review_required" else "ready", reason_codes = reasons)
+  local <- .mfrm_local_readiness(fit, base_ready, boundary = boundary,
+                                 conditional_rank = conditional_rank, step_audit = step_audit)
+  base_ready$overall_status <- local$overall_status
+  base_ready$local <- local
+  base_ready
+}
+
+# Element- and component-level localized readiness to avoid blanket cascading NAs.
+.mfrm_local_readiness <- function(fit, readiness = NULL, boundary = NULL,
+                                  conditional_rank = NULL, step_audit = NULL) {
+  enc <- fit$encoding
+  lay <- fit$xi_layout
+  if (is.null(readiness)) readiness <- list(ready = FALSE, status = "review_required", reason_codes = character())
+  if (is.null(boundary)) boundary <- .mfrm_current_boundary(fit)
+  if (is.null(conditional_rank)) conditional_rank <- .mfrm_current_location_rank(fit)
+  if (is.null(step_audit)) step_audit <- .mfrm_step_support_audit(fit)
+  codes <- readiness$reason_codes %||% character()
+  hard_fatal_codes <- c(
+    "solver_error", "nonfinite_calibration",
+    "repeated_rating_cells_require_review", "unmatched_anchor", "factor_score_input",
+    "nonunit_observation_weights_inference_unvalidated", "structural_boundary_not_checked"
+  )
+  boundary_secondary_codes <- c(
+    "optimizer_not_converged", "structural_information_unavailable",
+    "quadrature_sensitivity_not_stable"
+  )
+  ft <- fit$facets
+  pt <- fit$person
+  n_f <- NROW(ft)
+  n_p <- NROW(pt)
+  comp_f <- if ("Subset" %in% names(ft) && length(ft$Subset) == n_f) as.integer(ft$Subset) else rep(1L, n_f)
+  comp_p <- if ("Subset" %in% names(pt) && length(pt$Subset) == n_p) as.integer(pt$Subset) else rep(1L, n_p)
+  comp_f[!is.finite(comp_f)] <- 1L
+  comp_p[!is.finite(comp_p)] <- 1L
+  pos <- which(is.finite(enc$weight) & enc$weight > 0)
+  min_cat <- enc$step_cat_min[enc$step_group0 + 1L]
+  max_cat <- enc$step_cat_max[enc$step_group0 + 1L]
+
+  fixed_rows <- if (n_f > 0L) .mfrm_fixed_facet_rows(enc, ft) else logical(0)
+  fixed_rows <- !is.na(fixed_rows) & fixed_rows
+  is_unobs <- rep(FALSE, n_f)
+  is_sep <- rep(FALSE, n_f)
+  is_unid <- rep(FALSE, n_f)
+  el_reason <- rep("", n_f)
+
+  if (n_f > 0L) {
+    for (f in seq_along(enc$base_facets)) {
+      fnm <- enc$base_facets[f]
+      idx_f <- which(ft$Facet == fnm)
+      if (!length(idx_f)) next
+      lvl_pos <- match(ft$Level[idx_f], enc$facet_levels[[f]])
+      f_obs <- enc$facet_mat0[pos, f] + 1L
+      cnts <- tabulate(f_obs, nbins = enc$facet_n_levels[f])
+      for (k in seq_along(idx_f)) {
+        ii <- idx_f[k]
+        lv <- lvl_pos[k]
+        if (is.na(lv) || cnts[lv] <= 0L) {
+          is_unobs[ii] <- TRUE
+          el_reason[ii] <- "unobserved"
+          next
+        }
+        if (!fixed_rows[ii]) {
+          rr <- pos[f_obs == lv]
+          if (all(enc$score0[rr] == min_cat[rr]) || all(enc$score0[rr] == max_cat[rr])) {
+            is_sep[ii] <- TRUE
+            el_reason[ii] <- "extreme_only_scores"
+          }
+        }
+      }
+      if (isTRUE(boundary$detected) && !is.null(boundary$direction) &&
+          length(boundary$direction) > 0L && !isTRUE(fit$control$facet_l2_pen > 0) &&
+          f <= length(lay$facet_len) && lay$facet_len[f] > 0L) {
+        cols_f <- lay$facet_start[f] + seq_len(lay$facet_len[f])
+        if (max(cols_f) <= length(boundary$direction)) {
+          delta_f <- drop(enc$facet_signs[f] * .mfrm_facet_basis(enc, f) %*% boundary$direction[cols_f])
+          if (length(delta_f) >= 2L && all(is.finite(delta_f))) {
+            is_sep_lv <- rep(FALSE, length(delta_f))
+            ok_lp <- !is.na(lvl_pos)
+            is_sep_lv[lvl_pos[ok_lp]] <- is_sep[idx_f[ok_lp]]
+            med_d <- if (any(!is_sep_lv)) stats::median(delta_f[!is_sep_lv]) else stats::median(delta_f)
+            tol_d <- 1e-5 * max(1.0, max(abs(delta_f)))
+            off <- abs(delta_f - med_d) > tol_d
+            if (any(off)) {
+              for (k in seq_along(idx_f)) {
+                ii <- idx_f[k]
+                lv <- lvl_pos[k]
+                if (!is.na(lv) && !fixed_rows[ii] && !is_unobs[ii] && isTRUE(off[lv])) {
+                  is_sep[ii] <- TRUE
+                  if (!nzchar(el_reason[ii])) el_reason[ii] <- "boundary_recession_support"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    flat_mat <- boundary$flat %||% conditional_rank$population_flat %||% conditional_rank$conditional_flat
+    if (is.matrix(flat_mat) && ncol(flat_mat) > 0L) {
+      int_pen <- isTRUE(fit$control$interaction_l2_pen > 0) && !isTRUE(fit$control$facet_l2_pen > 0)
+      for (f in seq_along(enc$base_facets)) {
+        if (f > length(lay$facet_len) || lay$facet_len[f] <= 0L) next
+        fnm <- enc$base_facets[f]
+        idx_f <- which(ft$Facet == fnm)
+        if (!length(idx_f)) next
+        cols_f <- lay$facet_start[f] + seq_len(lay$facet_len[f])
+        if (max(cols_f) > nrow(flat_mat)) next
+        # Skip regularized interaction columns implicitly; only base facets enter here.
+        if (int_pen && length(enc$facet_is_interaction) >= f && enc$facet_is_interaction[f] == 1L) next
+        lvl_pos <- match(ft$Level[idx_f], enc$facet_levels[[f]])
+        F_f <- enc$facet_signs[f] * .mfrm_facet_basis(enc, f) %*% flat_mat[cols_f, , drop = FALSE]
+        comp_sub <- comp_f[idx_f]
+        for (cid in unique(comp_sub)) {
+          ci <- which(comp_sub == cid)
+          lv_ci <- lvl_pos[ci]
+          ok_ci <- !is.na(lv_ci)
+          if (!any(ok_ci)) next
+          sub_mat <- F_f[lv_ci[ok_ci], , drop = FALSE]
+          med_col <- apply(sub_mat, 2L, stats::median)
+          centered <- sweep(sub_mat, 2L, med_col, "-")
+          bad_ci <- apply(abs(centered), 1L, max) > 1e-6
+          hit <- idx_f[ci[ok_ci][bad_ci]]
+          for (ii in hit) {
+            if (!fixed_rows[ii] && !is_unobs[ii]) {
+              is_unid[ii] <- TRUE
+              if (!nzchar(el_reason[ii])) el_reason[ii] <- "rank_unidentified"
+            }
+          }
+        }
+      }
+    }
+  }
+
+  boundary_explained <- isTRUE(boundary$detected) && any(is_sep)
+  has_fatal <- any(codes %in% hard_fatal_codes) ||
+    (!boundary_explained && any(codes %in% boundary_secondary_codes))
+  connected <- isTRUE(fit$connectivity$connected)
+  step_def <- isTRUE(step_audit$step_rank_deficient)
+  el_status <- character(n_f)
+  for (i in seq_len(n_f)) {
+    if (fixed_rows[i]) {
+      el_status[i] <- "fixed_by_design"
+      if (!nzchar(el_reason[i])) el_reason[i] <- "fixed_by_design"
+    } else if (is_unobs[i]) {
+      el_status[i] <- "unobserved"
+    } else if (is_sep[i]) {
+      el_status[i] <- "boundary_separated"
+    } else if (is_unid[i]) {
+      el_status[i] <- "rank_unidentified"
+    } else if (has_fatal || step_def) {
+      el_status[i] <- "review_required"
+      if (!nzchar(el_reason[i])) el_reason[i] <- if (has_fatal) "global_review_required" else "unobserved_step_category"
+    } else if (isTRUE(readiness$ready)) {
+      el_status[i] <- "ready"
+    } else if (!connected) {
+      el_status[i] <- "within_component_ready"
+    } else {
+      el_status[i] <- "locally_identified"
+    }
+  }
+
+  n_sub <- max(1L, as.integer(fit$connectivity$n_subsets %||% 1L))
+  comp_ids <- seq_len(n_sub)
+  comp_df <- do.call(rbind, lapply(comp_ids, function(cid) {
+    fc_idx <- which(comp_f == cid)
+    pc_idx <- which(comp_p == cid)
+    p_rows <- if (length(pc_idx)) sum(enc$person0[pos] %in% (pc_idx - 1L)) else 0L
+    n_sep_c <- sum(is_sep[fc_idx])
+    n_unid_c <- sum(is_unid[fc_idx])
+    c_ready <- !has_fatal && !step_def && n_sep_c == 0L && n_unid_c == 0L
+    data.frame(
+      ComponentId = as.integer(cid),
+      Persons = as.integer(length(pc_idx)),
+      Ratings = as.integer(p_rows),
+      SeparatedElements = as.integer(n_sep_c),
+      UnidentifiedElements = as.integer(n_unid_c),
+      ComponentReady = c_ready,
+      stringsAsFactors = FALSE
+    )
+  }))
+  if (!connected && n_f > 0L) {
+    dirty_comps <- comp_df$ComponentId[comp_df$SeparatedElements > 0L | comp_df$UnidentifiedElements > 0L]
+    demote <- el_status == "within_component_ready" & comp_f %in% dirty_comps
+    el_status[demote] <- "locally_identified"
+  }
+  local_ready_f <- el_status %in% c("ready", "locally_identified", "within_component_ready")
+  facets_local <- if (n_f > 0L) {
+    data.frame(
+      Facet = ft$Facet,
+      Level = ft$Level,
+      ComponentId = comp_f,
+      ElementStatus = el_status,
+      LocalReady = local_ready_f,
+      Reason = el_reason,
+      stringsAsFactors = FALSE
+    )
+  } else {
+    data.frame(Facet = character(), Level = character(), ComponentId = integer(),
+               ElementStatus = character(), LocalReady = logical(), Reason = character(),
+               stringsAsFactors = FALSE)
+  }
+
+  # Person-level localized readiness
+  p_iso_only <- rep(FALSE, n_p)
+  if (n_p > 0L && n_f > 0L && length(pos) > 0L) {
+    iso_mat <- matrix(FALSE, length(pos), length(enc$base_facets))
+    for (f in seq_along(enc$base_facets)) {
+      fnm <- enc$base_facets[f]
+      idx_f <- which(ft$Facet == fnm)
+      if (!length(idx_f)) next
+      bad_lv <- match(ft$Level[idx_f[is_sep[idx_f] | is_unid[idx_f]]], enc$facet_levels[[f]])
+      bad_lv <- bad_lv[!is.na(bad_lv)]
+      if (length(bad_lv)) {
+        iso_mat[, f] <- (enc$facet_mat0[pos, f] + 1L) %in% bad_lv
+      }
+    }
+    row_has_iso <- rowSums(iso_mat) > 0L
+    p_pos <- enc$person0[pos] + 1L
+    tot_p <- tabulate(p_pos, nbins = n_p)
+    iso_p <- tabulate(p_pos[row_has_iso], nbins = n_p)
+    p_iso_only <- tot_p > 0L & (iso_p == tot_p)
+  }
+  mstate <- if ("MeasureState" %in% names(pt)) pt$MeasureState else rep("interior", n_p)
+  p_status <- rep(if (isTRUE(readiness$ready)) "ready" else "locally_identified", n_p)
+  p_reason <- rep("", n_p)
+  if (has_fatal || step_def) {
+    p_status[] <- "review_required"
+    p_reason[] <- if (has_fatal) "global_review_required" else "unobserved_step_category"
+  } else {
+    p_status[p_iso_only] <- "exposed_only_to_isolated_elements"
+    p_reason[p_iso_only] <- "exposed_only_to_isolated_elements"
+    if (!connected) {
+      clean_comps <- comp_df$ComponentId[comp_df$ComponentReady]
+      wc <- !p_iso_only & comp_p %in% clean_comps & !isTRUE(readiness$ready)
+      p_status[wc] <- "within_component_ready"
+    }
+    p_status[mstate == "support_blocked"] <- "support_blocked"
+    p_reason[mstate == "support_blocked"] <- "support_blocked"
+    p_status[mstate == "unobserved"] <- "unobserved"
+    p_reason[mstate == "unobserved"] <- "unobserved"
+  }
+  p_ready <- p_status %in% c("ready", "locally_identified", "within_component_ready")
+  persons_local <- if (n_p > 0L) {
+    data.frame(
+      Person = pt$Person,
+      ComponentId = comp_p,
+      PersonStatus = p_status,
+      LocalReady = p_ready,
+      Reason = p_reason,
+      stringsAsFactors = FALSE
+    )
+  } else {
+    data.frame(Person = character(), ComponentId = integer(), PersonStatus = character(),
+               LocalReady = logical(), Reason = character(), stringsAsFactors = FALSE)
+  }
+
+  overall_status <- if (isTRUE(readiness$ready)) {
+    "ready"
+  } else if (!has_fatal && any(local_ready_f)) {
+    "partial"
+  } else {
+    "review_required"
+  }
+  iso_ids <- if (n_f > 0L) {
+    ii <- which(el_status %in% c("boundary_separated", "rank_unidentified"))
+    if (length(ii)) paste0(ft$Facet[ii], ":", ft$Level[ii]) else character()
+  } else character()
+
+  list(
+    overall_status = overall_status,
+    facets = facets_local,
+    persons = persons_local,
+    components = comp_df,
+    summary = list(
+      n_total_facets = as.integer(n_f),
+      n_ready_facets = as.integer(sum(local_ready_f)),
+      n_separated = as.integer(sum(is_sep)),
+      n_unidentified = as.integer(sum(is_unid)),
+      n_unobserved = as.integer(sum(is_unobs)),
+      n_components = as.integer(nrow(comp_df)),
+      n_ready_components = as.integer(sum(comp_df$ComponentReady)),
+      isolated_elements = iso_ids
+    )
+  )
 }
 
 # Give one first check. Keep all reasons on the result for follow-up.
-.mfrm_review_action <- function(codes, interactions = NULL) {
+.mfrm_review_action <- function(codes, interactions = NULL, local_readiness = NULL) {
   if ("repeated_rating_cells_require_review" %in% codes)
     return("Match repeated rows to the original scoring records. Check for duplicate imports and separate occasions.")
   if ("unmatched_anchor" %in% codes)
     return("Match the anchor IDs to the levels retained after omissions. Verify which anchors were applied.")
   if ("factor_score_input" %in% codes)
     return("Compare the score labels with the rubric and recover the original numeric marks before refitting.")
-  if (any(codes %in% c("structural_likelihood_boundary", "no_finite_calibration")))
-    return("Tabulate scores by facet combination. Verify groups with only minimum or maximum scores against the original marks.")
+  if (any(codes %in% c("structural_likelihood_boundary", "no_finite_calibration"))) {
+    msg <- "Tabulate scores by facet combination. Verify groups with only minimum or maximum scores against the original marks."
+    iso <- local_readiness$summary$isolated_elements
+    if (length(iso)) {
+      msg <- paste0(msg, " Isolated boundary element(s): ",
+                    paste(utils::head(iso, 5L), collapse = ", "),
+                    if (length(iso) > 5L) " ..." else "", ".")
+    }
+    return(msg)
+  }
   if (any(codes %in% c("unobserved_step_category", "step_locations_not_verified")))
     return("Compare category counts for each set of steps with the rubric. Keep permitted categories even when unused.")
   if ("disconnected_design" %in% codes)
@@ -914,7 +1230,15 @@
 .mfrm_structural_contrasts <- function(fit) {
   enc <- fit$encoding; lay <- fit$xi_layout
   use_facets <- !isTRUE(fit$control$facet_l2_pen > 0)
-  f_cols <- if (use_facets) sum(lay$facet_len) else 0L
+  int_pen <- isTRUE(fit$control$interaction_l2_pen > 0) && use_facets
+  active_f <- if (use_facets) {
+    ff <- which(lay$facet_len > 0L)
+    if (int_pen && length(enc$facet_is_interaction) == length(enc$facets)) {
+      ff <- ff[enc$facet_is_interaction[ff] == 0L]
+    }
+    ff
+  } else integer(0)
+  f_cols <- if (length(active_f)) sum(lay$facet_len[active_f]) else 0L
   s_cols <- lay$step_len
   pop_mat <- if (identical(fit$method, "MML") && identical(enc$pop_mode, 1L) && ncol(enc$pop_X_mat) > 0L) {
     enc$pop_X_mat[enc$person0 + 1L, , drop = FALSE]
@@ -931,9 +1255,11 @@
   if (!q) return(list(contrasts = matrix(0, 0L, 0L), step_cols = step_cols))
   K <- enc$n_cat - 1L
   B <- matrix(0.0, enc$n_obs, q)
-  if (use_facets) {
-    for (f in which(lay$facet_len > 0L))
-      B[, lay$facet_start[f] + seq_len(lay$facet_len[f])] <- enc$facet_signs[f] * .mfrm_facet_basis(enc, f)[enc$facet_mat0[, f] + 1L, , drop = FALSE]
+  col_pos <- 0L
+  for (f in active_f) {
+    lf <- lay$facet_len[f]
+    B[, col_pos + seq_len(lf)] <- enc$facet_signs[f] * .mfrm_facet_basis(enc, f)[enc$facet_mat0[, f] + 1L, , drop = FALSE]
+    col_pos <- col_pos + lf
   }
   if (ncol(pop_mat) > 0L) {
     B[, f_cols + s_cols + seq_len(ncol(pop_mat))] <- pop_mat

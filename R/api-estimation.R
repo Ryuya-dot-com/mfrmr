@@ -3,10 +3,10 @@
     "slope_reference", "slope_type", "gpcm_mml_identification", "gpcm_scale_unit", "rating_min", "rating_max", "weight", "anchors",
     "group_anchors", "dummy_facets", "noncenter_facet", "positive_facets", "centering_scope", "population_formula",
     "person_data", "person_id", "population_sd", "step_constraints", "category_support", "category_policy", "facet_formulas",
-    "facet_data", "facet_interactions", "on_unmatched_anchor", "repeated_ratings"), "missing_codes", "step_formula")
+    "facet_data", "facet_interactions", "interaction_policy", "on_unmatched_anchor", "repeated_ratings"), "missing_codes", "step_formula")
 
 .mfrm_fit_control_keys <- function() c("quad_points", "mml_integration", "maxit", "reltol", "facet_shrinkage",
-"facet_prior_sd", "slope_prior_sd", "jml_penalty", "person_score",
+"facet_prior_sd", "interaction_prior_sd", "slope_prior_sd", "jml_penalty", "person_score",
 "xtreme", "whexact", "facets_compat", "bias_facets", "warn_connectivity")
 
 .mfrm_fit_defaults <- function() list(data = NULL, person = NULL, facets = NULL, score = NULL, model = "RSM",
@@ -15,7 +15,8 @@
     weight = NULL, anchors = NULL, group_anchors = NULL, dummy_facets = NULL, noncenter_facet = "Person",
     positive_facets = NULL, centering_scope = "auto", population_formula = NULL, person_data = NULL, person_id = NULL,
     population_sd = NULL, step_constraints = NULL, category_support = NULL, category_policy = NULL, facet_formulas = NULL, facet_data = NULL,
-    facet_interactions = NULL, facet_shrinkage = "none", facet_prior_sd = NULL, slope_prior_sd = NULL, quad_points = 31L,
+    facet_interactions = NULL, interaction_policy = "strict", facet_shrinkage = "none", facet_prior_sd = NULL,
+    interaction_prior_sd = NULL, slope_prior_sd = NULL, quad_points = 31L,
     mml_integration = "auto", xtreme = 0, jml_penalty = "none", whexact = FALSE, facets_compat = FALSE, bias_facets = NULL, warn_connectivity = TRUE,
     maxit = 400L, reltol = 1e-09, missing_codes = NULL, on_unmatched_anchor = "error", repeated_ratings = "review")
 

@@ -507,6 +507,7 @@ struct FastDesignSpec {
   std::vector<int> facet_dummy;    // 1 if dummy fixed at 0
   std::vector<int> facet_noncenter;// 1 if unconstrained
   std::vector<int> facet_prior_centered; // 1: Laplace prior centred on the facet mean (anchored origin)
+  std::vector<int> facet_is_interaction; // 1: joint interaction facet (for interaction_l2_pen)
   std::vector<double> person_anchor; // Empty for unanchored fits, NaN for free persons.
   int center_jml_persons = -1;   // Missing in previously serialized designs
   int centering_scope = 0;         // 0 = remainder sum=0, 1 = facet total sum=0

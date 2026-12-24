@@ -526,7 +526,9 @@
                                       category_policy = NULL,
                                       facet_formulas = NULL,
                                       facet_data = NULL,
-                                      facet_interactions = NULL, on_unmatched_anchor = "error", repeated_ratings = "review", missing_codes = NULL,
+                                      facet_interactions = NULL,
+                                      interaction_policy = "strict",
+                                      on_unmatched_anchor = "error", repeated_ratings = "review", missing_codes = NULL,
                                       caller = "fit_mfrm()",
                                       rating_min_declared = !is.null(rating_min),
                                       rating_max_declared = !is.null(rating_max)) {
@@ -915,6 +917,8 @@
   }
 
   # Optional joint facet_interactions: append synthetic zero-margin Kronecker facets
+  interaction_policy <- match.arg(interaction_policy %||% "strict", c("strict", "observed_cells", "regularized"))
+  facet_is_interaction <- integer(length(base_facets))
   interaction_meta <- list()
   all_facets <- base_facets
   if (!is.null(facet_interactions)) {
@@ -939,13 +943,36 @@
         B <- rbind(diag(1.0, L - 1L), rep(-1.0, L - 1L))
         B
       }
-      Ba <- sum_zero_basis(La)
-      Bb <- sum_zero_basis(Lb)
-      # Kronecker basis over cell index l = la * Lb + lb (0-based, row-major)
-      B_ab <- kronecker(Ba, Bb)
-      storage.mode(B_ab) <- "double"
       cell_levels <- as.vector(t(outer(facet_levels[[fa]], facet_levels[[fb]], paste, sep = ":")))
       cell_idx0 <- facet_mat0[, fa] * Lb + facet_mat0[, fb]
+      obs_counts <- tabulate(cell_idx0[w_vec > 0] + 1L, nbins = La * Lb)
+      obs_mask <- obs_counts > 0L
+
+      if (identical(interaction_policy, "observed_cells") && any(!obs_mask)) {
+        idx_obs <- which(obs_mask)
+        m_obs <- length(idx_obs)
+        M_obs <- matrix(0.0, m_obs, La + Lb)
+        M_obs[cbind(seq_len(m_obs), ((idx_obs - 1L) %/% Lb) + 1L)] <- 1.0
+        M_obs[cbind(seq_len(m_obs), La + ((idx_obs - 1L) %% Lb) + 1L)] <- 1.0
+        sv_m <- svd(M_obs, nu = m_obs, nv = 0L)
+        tol_m <- 1e-10 * max(1.0, if (length(sv_m$d)) sv_m$d[1L] else 0.0)
+        rnk_m <- sum(sv_m$d > tol_m)
+        if (m_obs > rnk_m) {
+          Q_obs <- sv_m$u[, (rnk_m + 1L):m_obs, drop = FALSE]
+          B_ab <- matrix(0.0, La * Lb, ncol(Q_obs))
+          B_ab[idx_obs, ] <- Q_obs
+        } else {
+          B_ab <- matrix(0.0, La * Lb, 0L)
+          warning(sprintf("No residual interaction degrees of freedom remain on observed cells of '%s' under interaction_policy = 'observed_cells'.", int_name),
+                  call. = FALSE)
+        }
+      } else {
+        Ba <- sum_zero_basis(La)
+        Bb <- sum_zero_basis(Lb)
+        # Kronecker basis over cell index l = la * Lb + lb (0-based, row-major)
+        B_ab <- kronecker(Ba, Bb)
+      }
+      storage.mode(B_ab) <- "double"
 
       all_facets <- c(all_facets, int_name)
       facet_levels[[int_name]] <- cell_levels
@@ -955,6 +982,7 @@
       facet_signs <- c(facet_signs, facet_signs[fa])
       facet_dummy <- c(facet_dummy, 0L)
       facet_noncenter <- c(facet_noncenter, 0L)
+      facet_is_interaction <- c(facet_is_interaction, 1L)
       anchor_fixed[[length(all_facets)]] <- integer(La * Lb)
       anchor_val[[length(all_facets)]] <- numeric(La * Lb)
       has_custom_facet_map <- c(has_custom_facet_map, 1L)
@@ -972,7 +1000,9 @@
         levels_b = rep(facet_levels[[fb]], times = La),
         cell_levels = cell_levels,
         q = ncol(B_ab),
-        B = B_ab
+        B = B_ab,
+        policy = interaction_policy,
+        observed_cells = obs_mask
       )
     }
   }
@@ -1358,6 +1388,8 @@
     # A Laplace facet prior on an anchored facet is centred on the facet mean,
     # so moving the anchored origin moves the prior with it.
     facet_prior_centered = as.integer(base_facets %in% anchored_facets),
+    facet_is_interaction = as.integer(facet_is_interaction),
+    interaction_policy = interaction_policy,
     center_jml_persons = free_facet_origin, checked_extreme_order = TRUE,
     partial_anchor_fixed_mean = partial_anchor_fixed_mean,
     centering_scope = as.integer(cscope_int),
@@ -1432,7 +1464,7 @@
     n_obs = nrow(data)
   )
   if (identical(toupper(method_in[1L]), "MML")) {
-    rank_check <- .mfrm_population_location_rank(enc)
+    rank_check <- .mfrm_population_location_rank(enc, exclude_interactions = identical(interaction_policy, "regularized"))
     if (!is.null(rank_check) && rank_check$rank < rank_check$columns) {
       stop(sprintf(paste(
         "The MML population and facet location design is rank-deficient (rank %d of %d).",
@@ -1650,16 +1682,30 @@
     facets_df <- list2DF(do.call(Map, c(list(f = c), facet_rows)))
     interactions_df <- NULL
     if (length(enc$interaction_meta) > 0L) {
+        int_policy <- enc$interaction_policy %||% "strict"
         int_rows <- lapply(enc$interaction_meta, function(im) {
             f <- im$facet_idx
             est <- raw$facet_est[[f]]
             mse <- raw$facet_se[[f]]
             sse <- raw$facet_joint_se[[f]]
             fd <- raw$facet_diag[[f]]
+            obs_n <- fd$obs_n
+            if (identical(int_policy, "observed_cells")) {
+                unobs <- obs_n <= 0L
+                est[unobs] <- NA_real_
+                mse[unobs] <- NA_real_
+                sse[unobs] <- NA_real_
+                el_status <- ifelse(unobs, "unobserved", "ready")
+            } else if (identical(int_policy, "regularized")) {
+                el_status <- ifelse(obs_n <= 0L, "regularized_unobserved", "regularized")
+            } else {
+                el_status <- ifelse(obs_n <= 0L, "unobserved", "ready")
+            }
             zval <- ifelse(is.finite(mse) & mse > 0, est/mse, NA_real_)
             data.frame(Interaction = im$name, FacetA = im$facet_a, LevelA = im$levels_a, FacetB = im$facet_b,
-                LevelB = im$levels_b, Estimate = est, ModelSE = mse, SandwichSE = sse, ObsCount = fd$obs_n,
-                z = zval, pValue = 2 * stats::pnorm(-abs(zval)), stringsAsFactors = FALSE)
+                LevelB = im$levels_b, Estimate = est, ModelSE = mse, SandwichSE = sse, ObsCount = obs_n,
+                z = zval, pValue = 2 * stats::pnorm(-abs(zval)), ElementStatus = el_status,
+                stringsAsFactors = FALSE)
         })
         interactions_df <- do.call(rbind, int_rows)
         rownames(interactions_df) <- NULL
@@ -1816,7 +1862,7 @@
         elapsed_sec = elapsed_sec), class = "mfrm_fit")
     out$schema_version <- 1L
     if (identical(method_label, "JML") && identical(enc$model, "GPCM")) {
-        out$summary$StructuralCovariance <- if (ctrl_list$facet_l2_pen == 0 && ctrl_list$slope_l2_pen == 0)
+        out$summary$StructuralCovariance <- if (ctrl_list$facet_l2_pen == 0 && (ctrl_list$interaction_l2_pen %||% 0) == 0 && ctrl_list$slope_l2_pen == 0)
             "joint_observed" else "conditional_on_abilities"
     }
     if (.mfrm_ordinary_jml(out)) {
@@ -1838,7 +1884,7 @@
             if (!is.null(cached_audits) && "population_location_rank" %in% names(cached_audits)) {
                 cached_audits$population_location_rank
             } else {
-                .mfrm_population_location_rank(enc)
+                .mfrm_population_location_rank(enc, exclude_interactions = isTRUE(ctrl_list$interaction_l2_pen > 0))
             }
         )
     }
@@ -1848,6 +1894,14 @@
         .mfrm_conditional_location_rank(out)
     }
     out$readiness <- .mfrm_readiness(out)
+    out$local_readiness <- out$readiness$local
+    if (!is.null(out$local_readiness$facets) && nrow(out$local_readiness$facets) == nrow(out$facets)) {
+        out$facets$ElementStatus <- out$local_readiness$facets$ElementStatus
+        out$facets$ComponentId <- out$local_readiness$facets$ComponentId
+    }
+    if (!is.null(out$local_readiness$persons) && nrow(out$local_readiness$persons) == nrow(out$person)) {
+        out$person$ComponentId <- out$local_readiness$persons$ComponentId
+    }
     if (NROW(out$interactions)) out$interactions <- .mfrm_checked_interactions(out, out$readiness)
     if (!is.null(enc$step_design)) {
         out$step_formula <- enc$step_formula
@@ -1876,7 +1930,8 @@
     }
     if (isTRUE(out$boundary_audit$detected))
         warning("No finite structural ", method_label, " estimate. ",
-            .mfrm_review_action("structural_likelihood_boundary"), " More iterations cannot resolve separation. See ?mfrmr_messages.",
+            .mfrm_review_action("structural_likelihood_boundary", out$interactions, out$local_readiness),
+            " More iterations cannot resolve separation. See ?mfrmr_messages.",
             call. = FALSE)
     else if (isTRUE(out$step_support_audit$step_rank_deficient))
         warning("One or more rating categories within a step ladder have zero observed counts. Affected step thresholds are withheld. ",
@@ -2171,7 +2226,7 @@ check_mfrm_connectivity <- function(data,
   fixed
 }
 
-.mfrm_population_location_rank <- function(enc) {
+.mfrm_population_location_rank <- function(enc, exclude_interactions = FALSE) {
   # In RSM/PCM, a change in the population mean adds to the same predictor as
   # a facet location change while steps and population variance stay fixed.
   if (!identical(enc$pop_mode, 1L) || !enc$model %in% c("RSM", "PCM") ||
@@ -2180,7 +2235,11 @@ check_mfrm_connectivity <- function(data,
   population <- enc$pop_X_mat[enc$person0 + 1L, , drop = FALSE]
   rows <- !duplicated(cbind(enc$facet_mat0, population))
   levels <- enc$facet_mat0[rows, , drop = FALSE]
-  facets <- lapply(seq_along(enc$facets), function(f) {
+  f_idx <- seq_along(enc$facets)
+  if (isTRUE(exclude_interactions) && length(enc$facet_is_interaction) == length(f_idx)) {
+    f_idx <- f_idx[enc$facet_is_interaction == 0L]
+  }
+  facets <- lapply(f_idx, function(f) {
     basis <- .mfrm_facet_basis(enc, f)
     enc$facet_signs[f] * basis[levels[, f] + 1L, , drop = FALSE]
   })
@@ -2360,8 +2419,10 @@ check_mfrm_connectivity <- function(data,
                           facet_formulas = NULL,
                           facet_data = NULL,
                           facet_interactions = NULL,
+                          interaction_policy = "strict",
                           facet_shrinkage = c("none", "empirical_bayes", "laplace"),
                           facet_prior_sd = NULL,
+                          interaction_prior_sd = NULL,
                           slope_prior_sd = NULL,
                           quad_points = 31L,
                           mml_integration = c("fixed", "adaptive", "auto"),
@@ -2395,6 +2456,21 @@ check_mfrm_connectivity <- function(data,
   xtreme <- fc$xtreme
   whexact <- fc$whexact
   .mfrm_validate_numerics(quad_points, maxit, reltol, slope_prior_sd, facet_prior_sd, xtreme)
+  interaction_policy <- match.arg(interaction_policy %||% "strict", c("strict", "observed_cells", "regularized"))
+  if (!is.null(interaction_prior_sd)) {
+    if (!is.numeric(interaction_prior_sd) || is.complex(interaction_prior_sd) ||
+        !is.null(dim(interaction_prior_sd)) || length(interaction_prior_sd) != 1L ||
+        !is.finite(interaction_prior_sd) || interaction_prior_sd <= 0) {
+      stop("`interaction_prior_sd` must be NULL or a finite positive scalar.", call. = FALSE)
+    }
+    if (!identical(interaction_policy, "regularized")) {
+      stop("`interaction_prior_sd` requires `spec = list(interaction_policy = 'regularized')`.", call. = FALSE)
+    }
+  }
+  if (identical(interaction_policy, "regularized") && method_in %in% c("CML", "JML_jeffreys")) {
+    stop("`interaction_policy = 'regularized'` is supported for `MML` and `JML` (use `interaction_policy = 'observed_cells'` for `CML` or `JML_jeffreys`).",
+         call. = FALSE)
+  }
   person_score <- match.arg(person_score)
   centering_scope <- match.arg(centering_scope)
   mml_integration <- match.arg(mml_integration)
@@ -2430,7 +2506,8 @@ check_mfrm_connectivity <- function(data,
     category_policy = category_policy,
     facet_formulas = facet_formulas,
     facet_data = facet_data,
-    facet_interactions = facet_interactions
+    facet_interactions = facet_interactions,
+    interaction_policy = interaction_policy
   )
 
   if (is.null(.encoded) && !is.null(step_formula)) {
@@ -2470,6 +2547,11 @@ check_mfrm_connectivity <- function(data,
     psd_f <- if (is.null(facet_prior_sd)) 2.0 else as.numeric(facet_prior_sd)[1L]
     if (is.finite(psd_f) && psd_f > 0) f_l2 <- 1.0 / (psd_f * psd_f)
   }
+  int_l2 <- 0.0
+  if (identical(interaction_policy, "regularized") && length(enc$interaction_meta) > 0L) {
+    psd_i <- if (is.null(interaction_prior_sd)) 2.0 else as.numeric(interaction_prior_sd)[1L]
+    if (is.finite(psd_i) && psd_i > 0) int_l2 <- 1.0 / (psd_i * psd_i)
+  }
   s_l2 <- 0.0
   if (!is.null(slope_prior_sd)) {
     psd_s <- as.numeric(slope_prior_sd)[1L]
@@ -2491,6 +2573,8 @@ check_mfrm_connectivity <- function(data,
     bias_facet_a = as.integer(bf_a),
     bias_facet_b = as.integer(bf_b),
     facet_l2_pen = as.double(f_l2),
+    interaction_l2_pen = as.double(int_l2),
+    interaction_policy = interaction_policy,
     slope_l2_pen = as.double(s_l2)
   )
 
@@ -3353,6 +3437,24 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
             ev$eta[blocked] <- ev$expected[blocked] <- NA_real_
             warning(sum(blocked), " prediction rows withheld. ", .mfrm_score_message(support$reason, object$interactions),
                     " Match NA rows to newdata. See ?mfrmr_messages.", call. = FALSE)
+        }
+        if (identical(enc$interaction_policy, "observed_cells") && length(enc$interaction_meta) > 0L) {
+            unobs_int <- rep(FALSE, nrow(newdata))
+            for (im in enc$interaction_meta) {
+                if (is.null(im$observed_cells)) next
+                cidx0 <- rows$index0[[im$facet_idx]]
+                if (length(cidx0) == length(unobs_int)) {
+                    unobs_int <- unobs_int | (is.finite(cidx0) & !im$observed_cells[cidx0 + 1L])
+                }
+            }
+            if (any(unobs_int)) {
+                ev$probs[unobs_int, ] <- NA_real_
+                ev$eta[unobs_int] <- ev$expected[unobs_int] <- NA_real_
+                warning(sprintf(
+                    "%d prediction row(s) hit unobserved interaction cells under interaction_policy = 'observed_cells' and were returned as NA.",
+                    sum(unobs_int)
+                ), call. = FALSE)
+            }
         }
         if (length(unseen_p) && any(!is.na(m_p))) {
             used <- unseen_p[is.finite(ev$expected[unseen_p])]
@@ -4336,7 +4438,8 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     finite_mean <- function(x) if (any(is.finite(x))) mean(x[is.finite(x)]) else NA_real_
     out <- list(overview = overview, model_label = .mfrm_model_label(object$model, unique(object$slopes$Facet)),
         rating_min = object$encoding$rating_min, rating_max = object$encoding$rating_max,
-        readiness = readiness, inference_scope = .mfrm_calibration_scope(object, readiness), quadrature = .mfrm_quadrature_label(object),
+        readiness = readiness, local_readiness = readiness$local,
+        inference_scope = .mfrm_calibration_scope(object, readiness), quadrature = .mfrm_quadrature_label(object),
         connectivity = object$connectivity, population = object$population,
         facets = .mfrm_report_facet_locations(object, show_fixed = FALSE),
         anchor_application = object$encoding$anchor_application,
@@ -4389,6 +4492,15 @@ print.summary.mfrm_fit <- function(x, ...) {
         cat("Main effects fixed at zero:", paste(x$zero_main_effects, collapse = ", "), "\n")
     cat("Converged:", o$Converged, "| Inference:", x$readiness$status,
         paste(x$readiness$reason_codes, collapse = ", "), "\n")
+    if (identical(x$readiness$overall_status, "partial") && !is.null(x$local_readiness$summary)) {
+        ls <- x$local_readiness$summary
+        iso_txt <- if (length(ls$isolated_elements)) {
+            paste0("; isolated: ", paste(utils::head(ls$isolated_elements, 5L), collapse = ", "),
+                   if (length(ls$isolated_elements) > 5L) " ..." else "")
+        } else ""
+        cat(sprintf("Localized readiness: partial (%d/%d facet levels locally ready%s)\n",
+                    ls$n_ready_facets, ls$n_total_facets, iso_txt))
+    }
     .mfrm_print_fit_linkage(x$connectivity, x$readiness, x$rater_links)
     .mfrm_print_review(x$readiness, x$interactions)
     if (!isTRUE(x$readiness$ready)) {

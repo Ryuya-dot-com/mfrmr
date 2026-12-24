@@ -305,6 +305,13 @@ mfrm_fast::FastDesignSpec parse_design_spec_list(const list& ds) {
       spec.facet_prior_centered[static_cast<size_t>(f)] = centred[f];
   }
 
+  spec.facet_is_interaction.assign(static_cast<size_t>(spec.n_facets), 0);
+  if (list_has_nonnull(ds, "facet_is_interaction")) {
+    integers is_int(ds["facet_is_interaction"]);
+    for (int f = 0; f < spec.n_facets && f < is_int.size(); ++f)
+      spec.facet_is_interaction[static_cast<size_t>(f)] = is_int[f];
+  }
+
   spec.pop_mode = list_has_nonnull(ds, "pop_mode") ? as_cpp<int>(ds["pop_mode"]) : 0;
   spec.fix_pop_sd = list_has_nonnull(ds, "fix_pop_sd") && as_cpp<bool>(ds["fix_pop_sd"]);
   spec.fixed_sigma = list_has_nonnull(ds, "fixed_sigma") ? as_cpp<double>(ds["fixed_sigma"]) : 1.0;
@@ -341,6 +348,7 @@ mfrm_fast::FastControl parse_control_list(const list& ctrl_r) {
   if (list_has_nonnull(ctrl_r, "bias_facet_a")) ctrl.bias_facet_a = as_cpp<int>(ctrl_r["bias_facet_a"]);
   if (list_has_nonnull(ctrl_r, "bias_facet_b")) ctrl.bias_facet_b = as_cpp<int>(ctrl_r["bias_facet_b"]);
   if (list_has_nonnull(ctrl_r, "facet_l2_pen")) ctrl.facet_l2_pen = as_cpp<double>(ctrl_r["facet_l2_pen"]);
+  if (list_has_nonnull(ctrl_r, "interaction_l2_pen")) ctrl.interaction_l2_pen = as_cpp<double>(ctrl_r["interaction_l2_pen"]);
   if (list_has_nonnull(ctrl_r, "slope_l2_pen")) ctrl.slope_l2_pen = as_cpp<double>(ctrl_r["slope_l2_pen"]);
   if (list_has_nonnull(ctrl_r, "warm_init")) {
     doubles wi(ctrl_r["warm_init"]);

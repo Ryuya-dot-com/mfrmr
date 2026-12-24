@@ -1755,8 +1755,10 @@ diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "bot
                           pca_max_factors = 10L, mnsq_range = c(0.70, 1.30),
                           fit_method = c("auto", "posterior", "plugin"), zstd_limit = 2,
                           pca_reps = 0L, pca_seed = NULL,
-                          rater_facet = NULL, criterion_facet = NULL, unit = NULL) {
+                          rater_facet = NULL, criterion_facet = NULL, unit = NULL,
+                          readiness_scope = c("strict", "partial")) {
   .mfrm_validate_fit(fit)
+  readiness_scope <- match.arg(readiness_scope)
   pca_reps <- .mfrm_validate_count(pca_reps, "pca_reps", lower = 0L)
   if (!is.null(pca_seed)) pca_seed <- .mfrm_validate_count(pca_seed, "pca_seed", lower = 0L)
   if (pca_reps > 0L && missing(residual_pca)) residual_pca <- "facet"
@@ -1887,7 +1889,8 @@ diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "bot
       mnsq_range = mnsq_range,
       fit_method = resolved_fm,
       fit = fit,
-      zstd_limit = zstd_limit
+      zstd_limit = zstd_limit,
+      readiness_scope = readiness_scope
     ),
     class = "mfrm_diagnostics"
   )
@@ -1910,9 +1913,11 @@ print.mfrm_diagnostics <- function(x, ...) {
 summary.mfrm_diagnostics <- function(object, digits = 3L, top_n = 10L, include_person = !is.null(reference),
                                      mnsq_range = NULL, fit_method = NULL, ...,
                                      rater_facet = NULL, criterion_facet = NULL, unit = NULL,
-                                     zstd_limit = NULL, reference = NULL) {
+                                     zstd_limit = NULL, reference = NULL,
+                                     readiness_scope = NULL) {
   digits <- .mfrm_validate_count(digits, "digits", lower = 0L)
   zlim <- .mfrm_validate_zstd_limit(zstd_limit %||% object$zstd_limit %||% 2)
+  scope <- match.arg(readiness_scope %||% object$readiness_scope %||% "strict", c("strict", "partial"))
   readiness <- .mfrm_readiness(object$fit)
   object$reliability <- .mfrm_screen_table(object$reliability, readiness, c("HomogeneityChiSq", "pValue"))
   meas <- object$measures
@@ -1928,7 +1933,8 @@ summary.mfrm_diagnostics <- function(object, digits = 3L, top_n = 10L, include_p
     object$fit_method %||% "plugin"
   }
   meas_sub <- .mfrm_on_fit_basis(meas_sub, fm)
-  report <- .mfrm_fit_screen(meas_sub, object$fit, fm, rng, zlim, readiness, digits, reference)
+  report <- .mfrm_fit_screen(meas_sub, object$fit, fm, rng, zlim, readiness, digits, reference,
+                             readiness_scope = scope)
   flagged_fit <- meas_sub[which(report$screen$Flagged), , drop = FALSE]
   patterns <- object$rating_patterns
   if (!is.null(patterns)) {

@@ -13,7 +13,7 @@
 
 .mfrm_ordinary_jml <- function(fit) {
   identical(fit$method, "JML") && fit$model %in% c("RSM", "PCM") &&
-    !any(c(fit$control$facet_l2_pen, fit$control$slope_l2_pen) > 0)
+    !any(c(fit$control$facet_l2_pen, fit$control$interaction_l2_pen, fit$control$slope_l2_pen) > 0)
 }
 
 # Rows in one graph component must take the same value. Return the structural

@@ -367,23 +367,38 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   mml <- identical(fit$method, "MML")
   if (mml) {
     within <- .mfrm_within_person_contrasts(fit, free_coef, cols)
+    same_component <- vapply(seq_along(labels), function(i) {
+      if (!length(support[[i]])) return(TRUE)
+      length(unique(tab$Subset[match(support[[i]], ids)])) <= 1L
+    }, logical(1))
     flat <- .mfrm_current_location_rank(fit)$population_flat
     if (length(flat)) {
       moves <- rowSums(abs(free_coef %*% flat[cols, , drop = FALSE])) > 1e-8
       status[moves] <- "unidentified_contrast"
     }
     within[fixed_contrast] <- NA
+    only_link_reasons <- length(ready$reason_codes) > 0L &&
+      all(ready$reason_codes %in% c("disconnected_design", "population_assumption_linked"))
     # Only lift the blanket hold for a regular, unpenalized additive
     # calibration. The full MML fit supplies the joint covariance.
-    if (identical(reason, "inference_not_ready/population_assumption_linked") &&
+    if (only_link_reasons &&
         fit$model %in% c("RSM", "PCM") && !length(enc$interaction_meta) &&
         !length(enc$explanatory_meta) && !isTRUE(enc$has_custom_step_map) &&
         isTRUE(fit$control$facet_l2_pen == 0) && length(fit$xi_covariance_model)) {
-      status[which(within)] <- ""
+      status[which(within & same_component)] <- ""
+      status[which(!same_component & startsWith(status, "inference_not_ready"))] <- "cross_subset_link_unverified"
     }
     status[which(!within & status == "")] <- "inference_not_ready/population_assumption_linked"
     if (any(status == ""))
       V <- if (se_type == "sandwich") fit$covariance_sandwich[[facet]] else fit$covariance_model[[facet]]
+  }
+  loc_ft <- ready$local$facets
+  sep_levels <- if (!is.null(loc_ft) && nrow(loc_ft) > 0L) {
+    loc_ft$Level[loc_ft$Facet == facet & loc_ft$ElementStatus == "boundary_separated"]
+  } else character()
+  if (length(sep_levels)) {
+    hits_sep <- vapply(seq_along(labels), function(i) any(free[[i]] %in% sep_levels), logical(1))
+    status[hits_sep & !fixed_contrast] <- "no_finite_contrast_mle"
   }
   locations <- stats::setNames(tab$Estimate, ids)
   estimates <- vapply(seq_along(labels), function(i) {

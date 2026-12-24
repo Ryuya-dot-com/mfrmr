@@ -788,8 +788,10 @@ step_mfrm_gtheory <- function(wf,
 }
 
 .mfrm_classify_raters <- function(rf, fit_method_resolved, mnsq_range, zstd_limit,
-                                  ready = TRUE, inference_reason = "") {
+                                  ready = TRUE, inference_reason = "",
+                                  readiness_scope = "strict", local_readiness = NULL) {
   rf <- .mfrm_on_fit_basis(rf, fit_method_resolved)
+  readiness_scope <- match.arg(readiness_scope %||% "strict", c("strict", "partial"))
   n <- nrow(rf)
   if (n == 0L) {
     rf$DiagnosticFlag <- character(0)
@@ -797,69 +799,103 @@ step_mfrm_gtheory <- function(wf,
     rf$LocationScreenStatus <- character(0)
     return(rf)
   }
-  if (!isTRUE(ready)) {
+  use_partial <- identical(readiness_scope, "partial") && !isTRUE(ready) &&
+    !is.null(local_readiness) && identical(local_readiness$overall_status, "partial")
+  if (!isTRUE(ready) && !use_partial) {
     rf$DiagnosticFlag <- rep("Review required", n)
-    rf$RecommendedAction <- rep(paste("Defer rater judgments.", .mfrm_review_action(inference_reason)), n)
+    rf$RecommendedAction <- rep(paste("Defer rater judgments.", .mfrm_review_action(inference_reason, local_readiness = local_readiness)), n)
     rf$LocationScreenStatus <- rep("review_required", n)
     return(rf)
   }
-  locations <- rf$Estimate[is.finite(rf$Estimate)]
-  n_finite <- length(locations)
-  small_panel <- n_finite <= 5L
-  panel_mean <- if (n_finite) mean(locations) else NA_real_
-  sev_sd <- if (n_finite >= 2L) stats::sd(locations) else 0.0
-  flag <- rep(if (small_panel) "No fit flag (location N/A)" else "No flag", n)
-  action <- rep(
-    if (small_panel) {
-      "No Infit screening flag. Location screen is not applicable with five or fewer finite raters; use mfrm_contrasts() for planned rater comparisons."
-    } else {
-      "No screening flag. Continue routine review of rubric use."
-    },
-    n
-  )
-  loc_status <- rep(if (small_panel) "not_applicable_small_panel" else "not_flagged", n)
-  for (i in seq_len(n)) {
-    inf_m <- rf$InfitMnSq[i]
-    inf_z <- rf$InfitZSTD[i]
-    deviation <- rf$Estimate[i] - panel_mean
-    r_sign <- if ("Sign" %in% names(rf) && is.finite(rf$Sign[i])) rf$Sign[i] else -1.0
-    sev_oriented <- if (r_sign > 0) -deviation else deviation
-    loc_flag <- if (!is.finite(rf$Estimate[i])) {
-      "unavailable"
-    } else if (small_panel) {
-      "not_applicable_small_panel"
-    } else if (is.finite(sev_oriented) && sev_sd > 0 && abs(sev_oriented) > max(1.0, 2.0 * sev_sd)) {
-      if (sev_oriented > 0) "flagged_severe" else "flagged_lenient"
-    } else {
-      "not_flagged"
+  if (use_partial) {
+    lf <- local_readiness$facets
+    idx_l <- vapply(seq_len(n), function(i) {
+      m <- which(lf$Facet == rf$Facet[i] & lf$Level == rf$Level[i])
+      if (length(m)) m[1L] else NA_integer_
+    }, integer(1))
+    comp_id <- ifelse(is.na(idx_l), 1L, lf$ComponentId[idx_l])
+    el_status <- ifelse(is.na(idx_l), "review_required", lf$ElementStatus[idx_l])
+    local_ok <- !is.na(idx_l) & lf$LocalReady[idx_l]
+    rf$ComponentId <- as.integer(comp_id)
+    rf$ElementStatus <- el_status
+  } else {
+    comp_id <- if ("ComponentId" %in% names(rf)) as.integer(rf$ComponentId) else rep(1L, n)
+    el_status <- if ("ElementStatus" %in% names(rf)) rf$ElementStatus else rep("ready", n)
+    local_ok <- rep(TRUE, n)
+  }
+  flag <- rep("Review required", n)
+  action <- rep(paste("Defer rater judgment.", .mfrm_review_action(inference_reason, local_readiness = local_readiness)), n)
+  loc_status <- rep("review_required", n)
+  for (i in which(!local_ok)) {
+    if (identical(el_status[i], "boundary_separated")) {
+      flag[i] <- "Boundary separated (isolated)"
+      action[i] <- "Element is isolated at a score boundary (excluded from panel mean and screening). Verify its raw scores against the rubric."
+    } else if (identical(el_status[i], "unobserved")) {
+      flag[i] <- "Unobserved"
+      action[i] <- "No positive-weight ratings were retained for this rater."
+    } else if (identical(el_status[i], "fixed_by_design")) {
+      flag[i] <- "Fixed by design"
+      action[i] <- "Rater severity is fixed by an anchor constraint."
     }
-    loc_status[i] <- loc_flag
-    outside_hi <- is.finite(inf_m) && inf_m > mnsq_range[2L]
-    outside_lo <- is.finite(inf_m) && inf_m < mnsq_range[1L]
-    z_fin <- is.finite(inf_z)
-    z_met <- z_fin && (abs(inf_z) >= zstd_limit)
-    if (!is.finite(inf_m)) {
-      flag[i] <- "Infit MnSq unavailable"
-      action[i] <- "Rater fit cannot be evaluated because the selected Infit MnSq is unavailable."
-    } else if (outside_hi && z_met) {
-      flag[i] <- "Above Upper Fit Bound"
-      action[i] <- "Compare the observed scores with their model expectations and check the rating records. High Infit alone does not identify a cause."
-    } else if (outside_lo && z_met) {
-      flag[i] <- "Below Lower Fit Bound"
-      action[i] <- "Inspect category-usage frequencies and paired-criterion residuals; low Infit does not by itself establish central tendency or halo."
-    } else if ((outside_hi || outside_lo) && !z_fin) {
-      flag[i] <- "Outside MnSq (ZSTD Unavailable)"
-      action[i] <- "Infit MnSq lies outside screening bounds while ZSTD is unavailable; inspect unexpected ratings and category usage (joint MnSq + ZSTD screen not evaluable)."
-    } else if (!is.finite(deviation)) {
-      flag[i] <- "Location unavailable"
-      action[i] <- "The location screen requires a finite rater estimate. Check the calibration and rating design."
-    } else if (loc_flag %in% c("flagged_severe", "flagged_lenient")) {
-      flag[i] <- if (identical(loc_flag, "flagged_severe")) "Markedly Severe" else "Markedly Lenient"
-      action[i] <- "Review the difference from the panel mean using shared performances and rubric exemplars."
+  }
+  for (cid in unique(comp_id[local_ok])) {
+    idx_c <- which(local_ok & comp_id == cid)
+    locations <- rf$Estimate[idx_c]
+    locations <- locations[is.finite(locations)]
+    n_finite <- length(locations)
+    small_panel <- n_finite <= 5L
+    panel_mean <- if (n_finite) mean(locations) else NA_real_
+    sev_sd <- if (n_finite >= 2L) stats::sd(locations) else 0.0
+    for (i in idx_c) {
+      inf_m <- rf$InfitMnSq[i]
+      inf_z <- rf$InfitZSTD[i]
+      deviation <- rf$Estimate[i] - panel_mean
+      r_sign <- if ("Sign" %in% names(rf) && is.finite(rf$Sign[i])) rf$Sign[i] else -1.0
+      sev_oriented <- if (r_sign > 0) -deviation else deviation
+      loc_flag <- if (!is.finite(rf$Estimate[i])) {
+        "unavailable"
+      } else if (small_panel) {
+        "not_applicable_small_panel"
+      } else if (is.finite(sev_oriented) && sev_sd > 0 && abs(sev_oriented) > max(1.0, 2.0 * sev_sd)) {
+        if (sev_oriented > 0) "flagged_severe" else "flagged_lenient"
+      } else {
+        "not_flagged"
+      }
+      loc_status[i] <- loc_flag
+      outside_hi <- is.finite(inf_m) && inf_m > mnsq_range[2L]
+      outside_lo <- is.finite(inf_m) && inf_m < mnsq_range[1L]
+      z_fin <- is.finite(inf_z)
+      z_met <- z_fin && (abs(inf_z) >= zstd_limit)
+      if (!is.finite(inf_m)) {
+        flag[i] <- "Infit MnSq unavailable"
+        action[i] <- "Rater fit cannot be evaluated because the selected Infit MnSq is unavailable."
+      } else if (outside_hi && z_met) {
+        flag[i] <- "Above Upper Fit Bound"
+        action[i] <- "Compare the observed scores with their model expectations and check the rating records. High Infit alone does not identify a cause."
+      } else if (outside_lo && z_met) {
+        flag[i] <- "Below Lower Fit Bound"
+        action[i] <- "Inspect category-usage frequencies and paired-criterion residuals; low Infit does not by itself establish central tendency or halo."
+      } else if ((outside_hi || outside_lo) && !z_fin) {
+        flag[i] <- "Outside MnSq (ZSTD Unavailable)"
+        action[i] <- "Infit MnSq lies outside screening bounds while ZSTD is unavailable; inspect unexpected ratings and category usage (joint MnSq + ZSTD screen not evaluable)."
+      } else if (!is.finite(deviation)) {
+        flag[i] <- "Location unavailable"
+        action[i] <- "The location screen requires a finite rater estimate. Check the calibration and rating design."
+      } else if (loc_flag %in% c("flagged_severe", "flagged_lenient")) {
+        flag[i] <- if (identical(loc_flag, "flagged_severe")) "Markedly Severe" else "Markedly Lenient"
+        action[i] <- "Review the difference from the panel mean using shared performances and rubric exemplars."
+      } else {
+        flag[i] <- if (small_panel) "No fit flag (location N/A)" else "No flag"
+        action[i] <- if (small_panel) {
+          "No Infit screening flag. Location screen is not applicable with five or fewer finite raters; use mfrm_contrasts() for planned rater comparisons."
+        } else {
+          "No screening flag. Continue routine review of rubric use."
+        }
+      }
     }
   }
   if ("ScorePattern" %in% names(rf)) {
-    endpoint <- flag != "Infit MnSq unavailable" & !is.na(rf$ScorePattern) & nzchar(rf$ScorePattern)
+    endpoint <- local_ok & flag != "Infit MnSq unavailable" & !is.na(rf$ScorePattern) & nzchar(rf$ScorePattern)
     action[endpoint] <- paste(action[endpoint], "Check the raw score records and rubric use for the observed endpoint concentration.")
   }
   rf$DiagnosticFlag <- flag
@@ -969,7 +1005,8 @@ step_mfrm_diagnose <- function(wf,
                                dff_p_adjust = "holm",
                                dff_repeated = c("screen", "withhold"),
                                dff_reference = NULL,
-                               min_obs_for_decision = 1L) {
+                               min_obs_for_decision = 1L,
+                               readiness_scope = c("strict", "partial")) {
   if (!inherits(wf, "tidymfrm") || is.null(wf$fit)) {
     stop("Run `step_mfrm_measure()` before `step_mfrm_diagnose()`.", call. = FALSE)
   }
@@ -980,6 +1017,7 @@ step_mfrm_diagnose <- function(wf,
   dff_method <- match.arg(dff_method)
   dff_repeated <- match.arg(dff_repeated)
   fit_method <- match.arg(fit_method)
+  readiness_scope <- match.arg(readiness_scope)
   sp <- wf$spec
   fit <- .mfrm_refresh_steps(wf$fit)
   wf$fit <- fit
@@ -1053,7 +1091,8 @@ step_mfrm_diagnose <- function(wf,
 
     mnsq_range = mnsq_range,
     zstd_limit = zstd_limit,
-    min_obs_for_decision = as.integer(min_obs_for_decision)
+    min_obs_for_decision = as.integer(min_obs_for_decision),
+    readiness_scope = readiness_scope
   )
   wf$elapsed_sec <- wf$elapsed_sec + (proc.time()[[3L]] - t0)
   .tidymfrm_refresh(wf)
