@@ -74,11 +74,11 @@
         multiplier <- sum(z * v)/sum(v^2)
         residual <- max(abs(z - multiplier * v))
         null_error <- abs(sum(p$h * lambda))/sum(abs(p$h * lambda))
-        T <- sum(z * v)^2/sum(v^2)
-        valid <- is.finite(f$objective) && all(is.finite(c(lambda, T, residual, null_error))) && all(lambda >
+        t_stat <- sum(z * v)^2/sum(v^2)
+        valid <- is.finite(f$objective) && all(is.finite(c(lambda, t_stat, residual, null_error))) && all(lambda >
             0) && residual < 1e-05 && null_error < 1e-10
         list(valid = valid, lambda = lambda, multiplier = multiplier, residual = residual, null_error = null_error,
-            statistic = T)
+            statistic = t_stat)
     })
     eligible <- which(vapply(checks, `[[`, logical(1), "valid"))
     if (!length(eligible))
@@ -89,11 +89,11 @@
     multiplier <- check$multiplier
     residual <- check$residual
     null_error <- check$null_error
-    T <- check$statistic
+    t_stat <- check$statistic
     valid <- check$valid
     full <- ms
     full[p$active] <- lambda * p$scale
-    list(valid = valid, statistic = if (valid) T else NA_real_, candidate_statistic = T, status = if (valid) "Verified extended nuisance root" else "Unresolved nuisance root",
+    list(valid = valid, statistic = if (valid) t_stat else NA_real_, candidate_statistic = t_stat, status = if (valid) "Verified extended nuisance root" else "Unresolved nuisance root",
         lambda = full, multiplier = multiplier, nuisance_residual = residual, null_error = null_error,
         active = p$active, asymptotic_bound = 1/sqrt(min(p$df)), deviance = sum(df * (log(full) + ms/full)),
         optimizer_status = fits[[index]]$convergence, attempts = fits, root_checks = checks)

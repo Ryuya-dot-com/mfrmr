@@ -190,15 +190,15 @@
     sources <- .mfrm_mvgt_sources(factors, nesting)
     if (!is.null(nesting)) {
         P <- n[1L]
-        T <- n[unname(nesting)]
+        n_parent <- n[unname(nesting)]
         children <- design$child_counts
-        if (!is.numeric(children) || length(children) != T || any(!is.finite(children)) || any(children <
+        if (!is.numeric(children) || length(children) != n_parent || any(!is.finite(children)) || any(children <
             2 | children != floor(children)) || length(unique(children)) != 1L || sum(children) != n[names(nesting)])
             stop("The balanced nested child counts are incomplete or inconsistent.", call. = FALSE)
         R <- children[1L]
-        A <- rbind(c(1, 0, 0, -1, 0)/(R * T), c(0, 1, -1, -1, 1)/(P * R), c(0, 0, 1, 0, -1)/P, c(0, 0,
+        A <- rbind(c(1, 0, 0, -1, 0)/(R * n_parent), c(0, 1, -1, -1, 1)/(P * R), c(0, 0, 1, 0, -1)/P, c(0, 0,
             0, 1, -1)/R, c(0, 0, 0, 0, 1))
-        df <- c(P - 1, T - 1, T * (R - 1), (P - 1) * (T - 1), T * (P - 1) * (R - 1))
+        df <- c(P - 1, n_parent - 1, n_parent * (R - 1), (P - 1) * (n_parent - 1), n_parent * (P - 1) * (R - 1))
     }
     else {
         subsets <- if (length(n) == 2L)

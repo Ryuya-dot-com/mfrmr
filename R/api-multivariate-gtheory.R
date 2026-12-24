@@ -203,15 +203,15 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
                 prod(counts[subset] - 1)
             else {
                 P <- counts[1L]
-                T <- counts[parent]
+                n_parent <- counts[parent]
                 R <- child_counts[1L]
-                c(P - 1, T - 1, T * (R - 1), (P - 1) * (T - 1), T * (P - 1) * (R - 1))[i]
+                c(P - 1, n_parent - 1, n_parent * (R - 1), (P - 1) * (n_parent - 1), n_parent * (P - 1) * (R - 1))[i]
             }
             mean_products[[i]] <- crossprod(effect)/df[i]
         }
         m <- mean_products
         if (!is.null(nesting)) {
-            components <- list((m[[1L]] - m[[4L]])/(R * T), (m[[2L]] - m[[3L]] - m[[4L]] + m[[5L]])/(P * R),
+            components <- list((m[[1L]] - m[[4L]])/(R * n_parent), (m[[2L]] - m[[3L]] - m[[4L]] + m[[5L]])/(P * R),
                 (m[[3L]] - m[[5L]])/P, (m[[4L]] - m[[5L]])/R, m[[5L]])
         }
         else if (one_facet) {

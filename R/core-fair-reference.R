@@ -29,8 +29,8 @@ mfrm_fair_reference_score_fit <- function(fit) .mfrm_validate_fit(fit)
   hold <- function(reason) list(blocked = rep(TRUE, n), location = rep(TRUE, n), reason = reason)
   lay <- fit$xi_layout
   if (fit$method == "MML") {
-    F <- .mfrm_current_location_rank(fit)$population_flat
-    if (!length(F)) return(NULL)
+    flat_basis <- .mfrm_current_location_rank(fit)$population_flat
+    if (!length(flat_basis)) return(NULL)
   } else {
     if (fit$method == "JML" && isTRUE(fit$control$facet_l2_pen > 0)) return(NULL)
     audit <- .mfrm_current_boundary(fit)
@@ -38,7 +38,7 @@ mfrm_fair_reference_score_fit <- function(fit) .mfrm_validate_fit(fit)
     if (fit$method == "JML" && length(audit$flat)) {
       if (!identical(audit$status, "structural_nonidentification"))
         return(hold("calibration_not_verified"))
-      F <- audit$flat / audit$units
+      flat_basis <- audit$flat / audit$units
     } else {
       rank <- .mfrm_current_location_rank(fit)
       if (rank$rank == rank$columns) return(NULL)
@@ -50,28 +50,28 @@ mfrm_fair_reference_score_fit <- function(fit) .mfrm_validate_fit(fit)
           return(hold("calibration_not_verified"))
       }
       if (fit$method == "CML" && (fit$model == "PCM" || e$n_step_groups > 1L)) {
-        F <- rank$conditional_flat %||% .mfrm_cml_flat(fit)
-        if (ncol(F) < rank$columns - rank$rank) return(hold("calibration_not_verified"))
+        flat_basis <- rank$conditional_flat %||% .mfrm_cml_flat(fit)
+        if (ncol(flat_basis) < rank$columns - rank$rank) return(hold("calibration_not_verified"))
       } else {
         if (fit$method == "CML" && (e$step_cat_min != 0L || e$step_cat_max != e$n_cat - 1L ||
                                      !.mfrm_cml_shared_steps(e)))
           return(hold("step_locations_not_verified"))
         r <- .mfrm_conditional_location_rank(fit, return_basis = TRUE)
-        F <- if (!r$rank) diag(r$columns) else
+        flat_basis <- if (!r$rank) diag(r$columns) else
           qr.Q(qr(r$basis), complete = TRUE)[, seq_len(r$columns) > r$rank, drop = FALSE]
       }
     }
-    if (nrow(F) > lay$step_start &&
-        any(abs(F[lay$step_start + seq_len(lay$step_len), , drop = FALSE]) > 1e-8))
+    if (nrow(flat_basis) > lay$step_start &&
+        any(abs(flat_basis[lay$step_start + seq_len(lay$step_len), , drop = FALSE]) > 1e-8))
       return(hold("step_locations_not_verified"))
   }
   # Compare the change in a target offset to that in the person's calibration
   # rows along every direction of constant likelihood. Given theta cannot move.
-  calibration <- matrix(0, e$n_obs, ncol(F))
-  target <- matrix(0, n, ncol(F))
+  calibration <- matrix(0, e$n_obs, ncol(flat_basis))
+  target <- matrix(0, n, ncol(flat_basis))
   for (f in seq_along(e$facets)) {
     cols <- lay$facet_start[f] + seq_len(lay$facet_len[f])
-    delta <- e$facet_signs[f] * .mfrm_facet_basis(e, f) %*% F[cols, , drop = FALSE]
+    delta <- e$facet_signs[f] * .mfrm_facet_basis(e, f) %*% flat_basis[cols, , drop = FALSE]
     calibration <- calibration + delta[e$facet_mat0[, f] + 1L, , drop = FALSE]
     if (is.null(rows)) {
       target <- sweep(target, 2L, colMeans(delta), "+")
