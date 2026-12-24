@@ -1,0 +1,479 @@
+# ==============================================================================
+# Fit engine: connectivity graph, linkage audits, rank and boundary checks
+# ==============================================================================
+
+.mfrm_emit_connectivity_warning <- function(conn_info, warn_connectivity = TRUE) {
+  if (!isTRUE(warn_connectivity)) return(invisible(NULL))
+  if (!isTRUE(conn_info$connected) && isTRUE(conn_info$n_subsets > 1L)) {
+    warning(
+      sprintf(
+        "Disconnected rating design detected (%d disjoint subsets across Person and active facets). Check the IDs and shared performances with check_mfrm_connectivity(). Defer comparisons across subsets until a common scale is justified. See ?mfrmr_messages.",
+        as.integer(conn_info$n_subsets)
+      ),
+      call. = FALSE
+    )
+  }
+  if (!isTRUE(conn_info$interior_categories_supported)) {
+    warning(
+      "One or more interior rating categories have zero observed counts within their declared support. Check score coding and the rubric before interpreting step thresholds. Keep permitted categories even when unused. See ?mfrmr_messages.",
+      call. = FALSE
+    )
+  }
+  invisible(NULL)
+}
+
+
+.mfrm_linkage_bridges <- function(edges, n_components, rater_levels) {
+  bridge_persons <- character()
+  if (n_components == 1L) {
+    rater <- match(edges$Rater, rater_levels)
+    by_rater <- order(rater, method = "radix")
+    assigned <- split(rater[by_rater], edges$Person[by_rater])
+    # Another person with the same assignment supplies every link in that assignment.
+    candidates <- names(assigned)[lengths(assigned) > 1L & !duplicated(assigned) & !duplicated(assigned, fromLast = TRUE)]
+    if (length(candidates)) {
+      stable <- edges[!edges$Person %in% candidates, , drop = FALSE]
+      stable_connected <- length(unique(stable$Rater)) == length(unique(edges$Rater)) &&
+        mfrm_bipartite_components(stable, "Rater", "observed")$summary$Connected
+      if (!stable_connected) {
+        bridge_persons <- candidates[vapply(candidates, function(p) {
+          without <- edges[edges$Person != p, , drop = FALSE]
+          nrow(without) > 0L && mfrm_bipartite_components(without, "Rater", "observed")$summary$Components > 1L
+        }, logical(1))]
+      }
+    }
+  }
+  bridge_persons
+}
+
+.mfrm_rater_linkage <- function(enc, facet, network = FALSE, rater_panels = NULL,
+                                peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL) {
+  j <- match(facet, enc$base_facets)
+  if (!length(j) || is.na(j)) return(NULL)
+  edges <- unique(data.frame(Person = enc$person_levels[enc$person0 + 1L],
+                             Rater = enc$facet_levels[[j]][enc$facet_mat0[, j] + 1L]))
+  audit <- mfrm_bipartite_components(edges, "Rater", "observed",
+                                     include_membership = !is.null(rater_panels))
+  n_components <- audit$summary$Components
+  bridge_persons <- .mfrm_linkage_bridges(edges, n_components, enc$facet_levels[[j]])
+  audit$components$Facet <- facet
+  robustness <- if (isTRUE(network) || !is.null(rater_panels))
+    .mfrm_network_robustness(edges, audit, rater_panels)
+  out <- list(facet = facet, n_components = n_components, components = audit$components,
+              bridge_persons = bridge_persons, robustness = robustness)
+  if (!is.null(peer_ids)) {
+    external <- NULL
+    if (!is.null(peer_benchmarks)) {
+      ids <- trimws(as.character(peer_benchmarks))
+      idx <- match(ids, enc$person_levels)
+      if (!is.atomic(peer_benchmarks) || !is.null(dim(peer_benchmarks)) ||
+          !length(ids) || anyNA(idx) || anyDuplicated(ids) ||
+          !length(enc$person_anchor) || any(!is.finite(enc$person_anchor[idx])))
+        stop("peer_benchmarks must identify distinct observed scripts with fixed person abilities.", call. = FALSE)
+      external <- stats::setNames(enc$person_anchor[idx], ids)
+    }
+    out$peers <- .mfrm_peer_assignments(edges, peer_ids, peer_groups, external)
+  }
+  out
+}
+
+.mfrm_warn_rater_linkage <- function(enc) {
+  facet <- infer_default_rater_facet(enc$base_facets)
+  j <- match(facet, enc$base_facets)
+  if (!length(j) || is.na(j)) return(invisible(NULL))
+  # Two people rated by every rater keep the graph connected after any one removal.
+  distinct <- !duplicated(paste(enc$person0, enc$facet_mat0[, j]))
+  counts <- tabulate(enc$person0[distinct] + 1L)
+  if (sum(counts == length(enc$facet_levels[[j]])) >= 2L) return(invisible(NULL))
+  linkage <- .mfrm_rater_linkage(enc, facet)
+  if (linkage$n_components > 1L) {
+    warning("The Person-by-", linkage$facet, " graph has ", linkage$n_components,
+            " components with no shared persons between them. Cross-component comparisons rely on calibration assumptions or anchors.",
+            call. = FALSE)
+  } else if (length(linkage$bridge_persons)) {
+    warning("The Person-by-", linkage$facet, " graph loses connectivity if an individual linking person is removed: ",
+            paste(linkage$bridge_persons, collapse = ", "), ".", call. = FALSE)
+  }
+}
+
+
+#' Check Multi-Facet Rating Design Connectivity in C++
+#'
+#' Performs a fast disjoint-set (`Union-Find`) audit of bipartite/hypergraph
+#' connectivity across persons and all active non-dummy facets, along with
+#' extreme-person and interior-category support checks.
+#'
+#' @param data A `data.frame` of ratings.
+#' @param person Name of the person column.
+#' @param facets Character vector of non-person facet column names.
+#' @param score Name of the numeric score column.
+#' @param model `"RSM"`, `"PCM"`, or `"GPCM"` (`"GMFRM"` is an alias).
+#' @param step_facet Facet owning thresholds for PCM or GMFRM. Omit for RSM.
+#' @param rating_min,rating_max Optional declared integer rubric bounds.
+#' @param anchors Optional `data.frame(Facet, Level, Anchor)`.
+#' @param dummy_facets Optional character vector of dummy facets fixed at 0.
+#' @param category_support Optional `data.frame(Level, Min, Max)` of structural
+#'   category bounds.
+#' @param facet_formulas,facet_data Optional explanatory facet covariate formulas
+#'   and element covariate data.
+#' @return A list summarizing connectivity (`connected`, `n_subsets`,
+#'   `interior_categories_supported`, `person_summary`, `facet_subsets`).
+#' @export
+check_mfrm_connectivity <- function(data,
+                                    person,
+                                    facets,
+                                    score,
+                                    model = c("RSM", "PCM", "GPCM"),
+                                    step_facet = NULL,
+                                    rating_min = NULL,
+                                    rating_max = NULL,
+                                    anchors = NULL,
+                                    group_anchors = NULL,
+                                    dummy_facets = NULL,
+                                    category_support = NULL,
+                                    category_policy = NULL,
+                                    facet_formulas = NULL,
+                                    facet_data = NULL,
+                                    rater_facet = NULL, network = FALSE, rater_panels = NULL,
+                                    peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL,
+                                    response_id = NULL, keep_graph = !is.null(response_id),
+                                    design_rank = keep_graph, pair_plan = NULL) {
+  if (!is.null(pair_plan)) {
+    unused <- setdiff(names(match.call())[-1L],
+                      c("pair_plan", "data", "person", "facets", "score", "rater_facet",
+                        "rating_min", "rating_max"))
+    if (length(unused)) .mfrm_unused_arguments("check_mfrm_connectivity()", unused,
+      "The fixed-pair check uses the schedule and rating bounds. Run a separate general check for other options.")
+    return(.mfrm_check_pair_plan(pair_plan, if (!missing(data)) data,
+      if (missing(person)) "Person" else person, if (!missing(facets)) facets,
+      if (missing(score)) "Score" else score, rater_facet, rating_min, rating_max))
+  }
+  if (!is.null(category_policy) &&
+      (inherits(category_policy, "formula") ||
+       (is.list(category_policy) && length(category_policy) > 0L &&
+        all(vapply(category_policy, inherits, logical(1), "formula"))))) {
+    stop(
+      "`category_policy` received a formula, which matches the pre-0.4.0 positional slot for `facet_formulas`. ",
+      "Pass `facet_formulas = ...` by name after `category_support`.",
+      call. = FALSE
+    )
+  }
+  if (!is.logical(keep_graph) || length(keep_graph) != 1L || is.na(keep_graph))
+    stop("keep_graph must be TRUE or FALSE.", call. = FALSE)
+  if (!is.logical(design_rank) || length(design_rank) != 1L || is.na(design_rank) || !is.null(dim(design_rank)))
+    stop("design_rank must be TRUE or FALSE.", call. = FALSE)
+  if (!keep_graph && !is.null(response_id))
+    stop("Use keep_graph = TRUE with response_id.", call. = FALSE)
+  model <- .mfrm_model_code(model)
+  # Model subsets may use facet anchors. The retained graph and rater
+  # paths below use observed assignments alone.
+  enc <- .mfrm_encode_dataset(
+    population_sd = if (model %in% c("RSM", "PCM")) 1,
+    data = data, person = person, facets = facets, score = score,
+    model = model, step_facet = step_facet,
+    rating_min = rating_min, rating_max = rating_max,
+    anchors = anchors, group_anchors = group_anchors, dummy_facets = dummy_facets,
+    category_support = category_support, category_policy = category_policy,
+    facet_formulas = facet_formulas, facet_data = facet_data,
+    caller = "check_mfrm_connectivity()"
+  )
+  if (!is.null(rater_facet) && (length(rater_facet) != 1L || !rater_facet %in% enc$base_facets)) {
+    stop("rater_facet must name one of the declared facets.", call. = FALSE)
+  }
+  rater_facet <- rater_facet %||% infer_default_rater_facet(enc$base_facets)
+  if (is.null(rater_facet) && !is.null(rater_panels))
+    stop("Specify rater_facet when supplying rater_panels.", call. = FALSE)
+  if (is.null(peer_ids) && (!is.null(peer_groups) || !is.null(peer_benchmarks)))
+    stop("Supply peer_ids = TRUE or an ID mapping with peer_groups or peer_benchmarks.", call. = FALSE)
+  if (is.null(rater_facet) && !is.null(peer_ids))
+    stop("Specify rater_facet when supplying peer_ids.", call. = FALSE)
+  out <- c(.mfrm_connectivity_summary(enc), list(
+    rater_linkage = .mfrm_rater_linkage(enc, rater_facet, network, rater_panels, peer_ids, peer_groups, peer_benchmarks)
+  ))
+  if (!keep_graph && !design_rank) return(out)
+  if (keep_graph) out$graph <- .mfrm_assignment_graph(enc, rater_facet, response_id)
+  if (design_rank) {
+    out$design_rank <- .mfrm_assignment_rank(enc, out$n_subsets, out$person_summary$Subset)
+    links <- .mfrm_rater_paths(enc, rater_facet, keep_graph)
+    out$rater_links <- links$overview
+    out$rater_groups <- links$membership
+    out$diagnosis <- .mfrm_design_diagnosis(out)
+  }
+  structure(out, class = "mfrm_connectivity")
+}
+
+.mfrm_connectivity_summary <- function(enc) {
+  raw <- mfrm_cpp_fast_connectivity_spec(enc)
+  f_sub <- lapply(seq_along(enc$base_facets), function(f) {
+    data.frame(
+      Facet = enc$base_facets[f],
+      Level = enc$facet_levels[[f]],
+      Subset = raw$facet_subset[[f]],
+      stringsAsFactors = FALSE
+    )
+  })
+  list(
+    connected = isTRUE(raw$connected),
+    n_subsets = as.integer(raw$n_subsets),
+    interior_categories_supported = isTRUE(raw$interior_categories_supported),
+    n_obs = enc$n_obs,
+    n_person = enc$n_person,
+    n_extreme_min = sum(raw$person_extreme_flag == -1L),
+    n_extreme_max = sum(raw$person_extreme_flag == 1L),
+    person_summary = data.frame(
+      Person = enc$person_levels,
+      ObsCount = raw$person_obs_count,
+      RawScore = raw$person_raw_score + raw$person_obs_count * enc$rating_min,
+      MinScore = raw$person_min_score + raw$person_obs_count * enc$rating_min,
+      MaxScore = raw$person_max_score + raw$person_obs_count * enc$rating_min,
+      ExtremeFlag = raw$person_extreme_flag,
+      Subset = raw$person_subset,
+      stringsAsFactors = FALSE
+    ),
+    facet_subsets = do.call(rbind, f_sub)
+  )
+}
+
+# Self-contained directed reachability & LP recession-cone boundary check for MML + population_formula
+.mfrm_has_strict_edge <- function(from, to, n) {
+  edges <- unique(data.frame(from = as.integer(from), to = as.integer(to)))
+  if (nrow(edges) == 0L) return(FALSE)
+  parent <- seq_len(n)
+  find_r <- function(x) {
+    while (parent[x] != x) { parent[x] <<- parent[parent[x]]; x <- parent[x] }
+    x
+  }
+  for (r in seq_len(nrow(edges))) {
+    ra <- find_r(edges$from[r]); rb <- find_r(edges$to[r])
+    if (ra != rb) parent[rb] <- ra
+  }
+  active <- unique(c(edges$from, edges$to))
+  roots <- unique(vapply(active, find_r, integer(1)))
+  reaches_all <- function(src, dst) {
+    adj <- split(dst, factor(src, levels = seq_len(n)))
+    reached <- logical(n)
+    q <- integer(n)
+    for (rt in roots) {
+      hd <- 1L; tl <- 1L; q[1L] <- rt; reached[rt] <- TRUE
+      while (hd <= tl) {
+        nxt <- adj[[q[hd]]]
+        nxt <- nxt[!reached[nxt]]
+        if (length(nxt) > 0L) {
+          reached[nxt] <- TRUE
+          q[tl + seq_along(nxt)] <- nxt
+          tl <- tl + length(nxt)
+        }
+        hd <- hd + 1L
+      }
+    }
+    all(reached[active])
+  }
+  !reaches_all(edges$from, edges$to) || !reaches_all(edges$to, edges$from)
+}
+
+.mfrm_facet_basis <- function(enc, f, rows = NULL) {
+  Lf <- enc$facet_n_levels[f]
+  if (enc$has_custom_facet_map[f] == 1L && !enc$facet_dummy[f]) {
+    B <- enc$custom_facet_B[[f]]
+    return(if (is.null(rows)) B else B[rows, , drop = FALSE])
+  }
+  # A reduced assignment design may use very few levels of a large facet.
+  # Construct only the requested rows instead of a square indicator matrix.
+  if (is.null(rows)) rows <- seq_len(Lf)
+  if (enc$facet_dummy[f] == 1L) return(matrix(0.0, length(rows), 0L))
+  unanc <- which(enc$anchor_fixed[[f]] == 0L)
+  centered <- enc$facet_noncenter[f] == 0L
+  qf <- max(0L, length(unanc) - as.integer(centered))
+  B <- matrix(0.0, length(rows), qf)
+  if (qf > 0L) {
+    index <- match(rows, unanc, nomatch = 0L)
+    free <- which(index > 0L & index <= qf)
+    B[cbind(free, index[free])] <- 1.0
+    if (centered) B[index > qf, ] <- -1.0
+  }
+  B
+}
+
+.mfrm_fixed_facet_rows <- function(enc, tb) {
+  fixed <- rep(FALSE, nrow(tb))
+  for (i in seq_along(enc$base_facets)) {
+    rows <- which(tb$Facet == enc$base_facets[i])
+    ix <- match(tb$Level[rows], enc$facet_levels[[i]])
+    if (enc$facet_dummy[i] == 1L || enc$has_custom_facet_map[i] == 1L) {
+      fixed[rows] <- rowSums(abs(.mfrm_facet_basis(enc, i)))[ix] == 0
+    } else {
+      anchored <- enc$anchor_fixed[[i]] == 1L
+      # A centered facet with one remaining level fixes that level as well.
+      fixed[rows] <- anchored[ix] | (enc$facet_noncenter[i] == 0L && sum(!anchored) <= 1L)
+    }
+  }
+  fixed
+}
+
+.mfrm_population_location_rank <- function(enc, exclude_interactions = FALSE) {
+  # In RSM/PCM, a change in the population mean adds to the same predictor as
+  # a facet location change while steps and population variance stay fixed.
+  if (!identical(enc$pop_mode, 1L) || !enc$model %in% c("RSM", "PCM") ||
+      !ncol(enc$pop_X_mat)) return(NULL)
+
+  population <- enc$pop_X_mat[enc$person0 + 1L, , drop = FALSE]
+  if (length(enc$person_anchor)) {
+    population[is.finite(enc$person_anchor[enc$person0 + 1L]), ] <- 0
+  }
+  rows <- !duplicated(cbind(enc$facet_mat0, population))
+  levels <- enc$facet_mat0[rows, , drop = FALSE]
+  f_idx <- seq_along(enc$facets)
+  if (isTRUE(exclude_interactions) && length(enc$facet_is_interaction) == length(f_idx)) {
+    f_idx <- f_idx[enc$facet_is_interaction == 0L]
+  }
+  facets <- lapply(f_idx, function(f) {
+    basis <- .mfrm_facet_basis(enc, f)
+    enc$facet_signs[f] * basis[levels[, f] + 1L, , drop = FALSE]
+  })
+  design <- do.call(cbind, c(list(population[rows, , drop = FALSE]), facets))
+  scale <- apply(abs(design), 2L, max)
+  design <- sweep(design, 2L, ifelse(scale > 0, scale, 1), "/")
+  list(rank = qr(design, tol = 1e-10)$rank, columns = ncol(design))
+}
+
+.mfrm_check_mml_population_boundary <- function(enc) {
+  if (!enc$model %in% c("RSM", "PCM") || enc$pop_mode != 1L ||
+      length(enc$interaction_meta) > 0L) {
+    return(invisible(NULL))
+  }
+  design <- enc$pop_X_mat
+  if (!is.matrix(design) || ncol(design) == 0L) {
+    return(invisible(NULL))
+  }
+  if (length(enc$person_anchor) && any(is.finite(enc$person_anchor))) {
+    design[is.finite(enc$person_anchor), ] <- 0
+  } else if (ncol(design) == 1L && length(unique(design[, 1L])) == 1L) {
+    return(invisible(NULL))
+  }
+  obs_p <- sort(unique(enc$person0 + 1L))
+  p_des <- design[obs_p, , drop = FALSE]
+  if (any(!is.finite(p_des))) return(invisible(NULL))
+
+  prof_key <- apply(p_des, 1L, paste, collapse = "\r")
+  u_keys <- unique(prof_key)
+  n_groups <- length(u_keys)
+  prof_of_obs <- match(prof_key, u_keys)
+  group_row <- prof_of_obs[match(enc$person0 + 1L, obs_p)]
+  profile_design <- p_des[match(u_keys, prof_key), , drop = FALSE]
+
+  minimum <- enc$score0 == 0L
+  maximum <- enc$score0 == (enc$n_cat - 1L)
+  if (!any(minimum | maximum)) return(invisible(NULL))
+
+  stop_boundary <- function(facets) {
+    stop(
+      "No finite maximum-likelihood estimate for this MML fit. ",
+      "The population and facet location design (", paste(facets, collapse = ", "),
+      ") allows shifts that keep increasing the likelihood. ",
+      "Review the shared ratings and category support before reporting adjusted scores.",
+      call. = FALSE
+    )
+  }
+
+  cell_key <- if (length(enc$base_facets) == 1L) {
+    as.character(enc$facet_mat0[, 1L] + 1L)
+  } else {
+    apply(enc$facet_mat0[, seq_along(enc$base_facets), drop = FALSE], 1L, paste, collapse = "\r")
+  }
+  u_cells <- unique(cell_key)
+  cell_id <- match(cell_key, u_cells)
+  strict_edge <- function(cid) {
+    lvl <- n_groups + cid
+    .mfrm_has_strict_edge(c(group_row[!maximum], lvl[!minimum]),
+                               c(lvl[!maximum], group_row[!minimum]),
+                               n_groups + max(cid))
+  }
+  if (!strict_edge(cell_id)) return(invisible(NULL))
+
+  if (n_groups == ncol(design) && qr(profile_design)$rank == n_groups) {
+    for (f in seq_along(enc$base_facets)) {
+      fnm <- enc$base_facets[f]
+      if (enc$facet_n_levels[f] >= 2L && enc$facet_noncenter[f] == 0L &&
+          all(enc$anchor_fixed[[f]] == 0L) && is.null(enc$group_anchor_meta[[fnm]]) &&
+          is.null(enc$explanatory_meta[[fnm]]) &&
+          strict_edge(enc$facet_mat0[, f] + 1L)) {
+        stop_boundary(fnm)
+      }
+    }
+  }
+
+  gc_key <- paste(group_row, cell_id, sep = "\r")
+  u_gc <- unique(gc_key)
+  idx_gc <- match(gc_key, u_gc)
+  rep_rows <- match(seq_along(u_gc), idx_gc)
+
+  loc <- profile_design[group_row[rep_rows], , drop = FALSE]
+  sc <- apply(abs(loc), 2L, max)
+  loc <- sweep(loc, 2L, ifelse(sc > 0, sc, 1.0), "/")
+  for (f in seq_along(enc$base_facets)) {
+    Bf <- .mfrm_facet_basis(enc, f)
+    if (ncol(Bf) > 0L) {
+      lv <- enc$facet_mat0[rep_rows, f] + 1L
+      loc <- cbind(loc, enc$facet_signs[f] * Bf[lv, , drop = FALSE])
+    }
+  }
+  contrast <- rbind(
+    -loc[unique(idx_gc[!maximum]), , drop = FALSE],
+    loc[unique(idx_gc[!minimum]), , drop = FALSE]
+  )
+  m_col <- ncol(contrast)
+  if (m_col == 0L || nrow(contrast) == 0L) return(invisible(NULL))
+  target <- colSums(contrast)
+  const_mat <- rbind(
+    cbind(contrast, -contrast),
+    rep(1.0, 2L * m_col)
+  )
+  const_dir <- c(rep(">=", nrow(contrast)), "<=")
+  const_rhs <- c(rep(0.0, nrow(contrast)), 1.0)
+  lp <- tryCatch(
+    lpSolve::lp("max", objective.in = c(target, -target),
+                const.mat = const_mat, const.dir = const_dir, const.rhs = const_rhs),
+    error = function(e) NULL
+  )
+  if (is.null(lp) || lp$status != 0L || !is.finite(lp$objval)) {
+    stop("Could not verify the population and facet location boundary numerically. Review the population design and anchors before reporting adjusted scores.", call. = FALSE)
+  }
+  if (lp$objval <= 1e-11) return(invisible(NULL))
+  dir_vec <- lp$solution[seq_len(m_col)] - lp$solution[m_col + seq_len(m_col)]
+  margins <- as.numeric(contrast %*% dir_vec)
+  roundoff <- 32 * .Machine$double.eps * as.numeric(abs(contrast) %*% abs(dir_vec))
+  if (all(is.finite(margins)) && all(margins >= -roundoff) && any(margins > roundoff)) {
+    stop_boundary(enc$base_facets)
+  }
+  invisible(NULL)
+}
+
+.mfrm_check_design_rank <- function(enc, warn_connectivity = TRUE) {
+  if (!isTRUE(warn_connectivity) || length(enc$base_facets) < 2L) return(invisible(NULL))
+  f_mat <- enc$facet_mat0[, seq_along(enc$base_facets), drop = FALSE]
+  u_rows <- !duplicated(f_mat)
+  f_u <- f_mat[u_rows, , drop = FALSE]
+  blocks <- list()
+  for (f in seq_along(enc$base_facets)) {
+    Bf <- .mfrm_facet_basis(enc, f)
+    if (ncol(Bf) > 0L) {
+      blocks[[length(blocks) + 1L]] <- enc$facet_signs[f] * Bf[f_u[, f] + 1L, , drop = FALSE]
+    }
+  }
+  if (length(blocks) == 0L) return(invisible(NULL))
+  X_f <- do.call(cbind, blocks)
+  if (ncol(X_f) > 0L) {
+    rnk <- qr(X_f)$rank
+    if (rnk < ncol(X_f)) {
+      warning(
+        sprintf(
+          "Additive facet design matrix is rank-deficient across (%s): rank %d < %d free facet parameters (nullity = %d). Compare the assignment roster with the records for shared performances and criteria. Check each planned comparison with mfrm_contrasts(). See ?mfrmr_messages.",
+          paste(enc$base_facets, collapse = ", "), rnk, ncol(X_f), ncol(X_f) - rnk
+        ),
+        call. = FALSE
+      )
+    }
+  }
+  invisible(NULL)
+}
+

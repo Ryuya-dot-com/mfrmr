@@ -117,6 +117,12 @@ Unreleased.
   - `anchor_to_baseline()` now inherits `slope_prior_sd` (for `GPCM` baselines)
     and `facet_shrinkage` / `facet_prior_sd` (under the same estimator) unless
     explicitly overridden.
+- **Fit-engine modularization (internal maintenance, no API change).**
+  - Split `R/api-fit-engine.R` (4,589 lines) into five focused modules:
+    `R/fit-engine-encode.R`, `R/fit-engine-connectivity.R`,
+    `R/api-fit-engine.R` (1,131 lines), `R/fit-engine-predict.R`, and
+    `R/fit-engine-s3.R` with exact numerical and S3 parity across all
+    estimators, model families, anchor modes, and batch calibration paths.
 
 ## Do I need to rerun an earlier analysis? (CRAN 0.3.2 -> 0.4.9)
 
