@@ -10,7 +10,7 @@ Estimates Many-Facet Rasch Measurement models (\code{RSM}, \code{PCM}, and \code
 \itemize{
   \item \code{\link{mfrmr_messages}} explains errors, warnings and withheld results.
   \item \code{\link{mfrmr_migration}} describes how to audit and reproduce earlier settings.
-  \item \strong{One-stop FACETS-aligned workflow}: \code{\link{mfrm_analysis}} with \code{model = "RSM", method = "JML"} (omit \code{method} for the package default \code{"MML"}).
+  \item \strong{One-stop workflow}: \code{\link{mfrm_analysis}} defaults to \code{model = "RSM", method = "MML"} (add \code{method = "JML"} for \code{FACETS} alignment).
   \item \strong{Direct calibration}: \code{\link{fit_mfrm}} (\code{RSM}, \code{PCM}, \code{GPCM}), \code{\link{fit_mfrm_testlet}} (within-person random blocks), and \code{\link{fit_mfrm_drift}} (wave-indexed drift).
   \item \strong{Design checks and contrasts}: \code{\link{check_mfrm_connectivity}}, \code{\link{check_mfrm_testlet_design}}, \code{\link{describe_mfrm_data}}, and \code{\link{mfrm_contrasts}}.
   \item \strong{Diagnostics, bias, and reporting}: \code{\link{diagnose_mfrm}}, \code{\link{fair_average_table}}, \code{\link{estimate_bias}}, \code{\link{analyze_dff}}, \code{\link{mfrmr_output_guide}}, and \code{\link{render_mfrm_report}}.
@@ -24,8 +24,7 @@ fit <- fit_mfrm(
   person = "Person",
   facets = c("Rater", "Criterion"),
   score = "Score",
-  model = "RSM",
-  method = "JML"
+  model = "RSM"
 )
 summary(fit)$overview
 }

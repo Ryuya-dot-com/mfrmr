@@ -80,7 +80,7 @@ base_wf <- mfrm_workflow(
   facets = c("Rater", "Criterion"),
   score = "Score"
 ) |>
-  step_mfrm_measure(model = "RSM", method = "JML")
+  step_mfrm_measure(model = "RSM")
 
 # Branch 1: strict Infit screening + fixed rubric G-study
 wf_fixed_rubric <- base_wf |>
@@ -92,7 +92,7 @@ wf_fixed_rubric <- base_wf |>
   ) |>
   step_mfrm_diagnose(mnsq_range = c(0.75, 1.25), cut_scores = c(2.5, 3.0))
 
-# Branch 2: wider screening range reusing the exact same JML calibration
+# Branch 2: wider screening range reusing the exact same MML calibration
 wf_wide_band <- base_wf |>
   step_mfrm_diagnose(mnsq_range = c(0.50, 1.50))
 

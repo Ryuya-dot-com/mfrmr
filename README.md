@@ -14,11 +14,10 @@ above describe the latest version shown in the site header.
 
 ## Quick start
 
-Fit a rating scale model to 282 ratings of 48 examinees on three criteria.
-This example specifies joint maximum likelihood (`method = "JML"`) for
-FACETS-aligned calibration. Omitting `method` uses the package default,
-marginal maximum likelihood (`method = "MML"`), which estimates a latent
-population distribution.
+Fit a rating scale model (`RSM`) to 282 ratings of 48 examinees on three
+criteria using the package default estimator, marginal maximum likelihood
+(`MML`), which estimates the latent cohort ability distribution. Add
+`method = "JML"` when matching `FACETS`.
 
 ```r
 library(mfrmr)
@@ -29,8 +28,7 @@ wf <- mfrm_analysis(
   person = "Person",
   facets = c("Rater", "Criterion"),
   score = "Score",
-  model = "RSM",
-  method = "JML"
+  model = "RSM"
 )
 
 glance(wf)[c("connected", "converged", "inference_status")]

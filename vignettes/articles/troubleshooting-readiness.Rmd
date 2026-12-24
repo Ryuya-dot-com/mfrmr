@@ -192,7 +192,7 @@ disc <- data.frame(
 links_disc <- check_mfrm_connectivity(disc, "Person", "Rater", "Score")
 c(connected = links_disc$connected, subsets = links_disc$n_subsets)
 
-fit_disc <- fit_mfrm(disc, "Person", "Rater", "Score", method = "JML")
+fit_disc <- fit_mfrm(disc, "Person", "Rater", "Score")
 summary(fit_disc)$readiness[c("ready", "status", "reason_codes")]
 ```
 
@@ -243,7 +243,7 @@ cutoff remains unknown.
 ```{r scenario-duplicates}
 core <- load_mfrmr_data("example_core")
 dup <- rbind(core, core[1:2, ])
-fit_dup <- fit_mfrm(dup, "Person", c("Rater", "Criterion"), "Score", method = "JML")
+fit_dup <- fit_mfrm(dup, "Person", c("Rater", "Criterion"), "Score")
 summary(fit_dup)$readiness$reason_codes
 head(fit_dup$encoding$row_events)
 ```

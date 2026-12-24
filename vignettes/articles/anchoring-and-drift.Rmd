@@ -44,11 +44,11 @@ wave2$Score[is_r04] <- pmax(1L, wave2$Score[is_r04] - 1L)
 
 fit_w1 <- fit_mfrm(
   wave1, "Person", c("Rater", "Criterion"), "Score",
-  model = "RSM", method = "JML", rating_min = 1, rating_max = 4
+  model = "RSM", rating_min = 1, rating_max = 4
 )
 fit_w2 <- fit_mfrm(
   wave2, "Person", c("Rater", "Criterion"), "Score",
-  model = "RSM", method = "JML", rating_min = 1, rating_max = 4
+  model = "RSM", rating_min = 1, rating_max = 4
 )
 ```
 
@@ -121,7 +121,7 @@ stable_anchors
 
 fit_w2_linked <- fit_mfrm(
   wave2, "Person", c("Rater", "Criterion"), "Score",
-  model = "RSM", method = "JML", rating_min = 1, rating_max = 4,
+  model = "RSM", rating_min = 1, rating_max = 4,
   anchors = stable_anchors
 )
 

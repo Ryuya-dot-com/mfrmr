@@ -158,8 +158,7 @@ Recompute local tables from a compatible saved fit to obtain the new columns.
 \examples{
 # Screen planted Rater x Criterion interaction (R04 x Accuracy) in example_bias
 ratings <- load_mfrmr_data("example_bias")
-fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score",
-                 method = "JML")
+fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score")
 
 bias <- estimate_bias(fit, interaction_facets = c("Rater", "Criterion"), df_method = "facets")
 subset(bias$table, LevelA == "R04" & LevelB == "Accuracy",

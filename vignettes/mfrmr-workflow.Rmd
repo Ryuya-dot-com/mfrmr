@@ -18,7 +18,7 @@ its estimator, scale and uncertainty settings.
 
 ## End-to-end workflow and reference-plan reporting
 
-> **New to `mfrmr`?** Start with [Get Started](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.html) for a step-by-step `FACETS`-aligned `RSM` + `JML` introduction. This guide covers broader operational workflows—missing-roster audits, cohort population models, confounded panel contrasts, two-group DFF reporting, fixed scoring bundles, random-testlet sensitivity, and item-only IRT—using the package's `MML` and `CML` estimators.
+> **New to `mfrmr`?** Start with [Get Started](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.html) for a step-by-step `RSM` + `MML` introduction (add `method = "JML"` for `FACETS` alignment). This guide covers broader operational workflows—missing-roster audits, cohort population models, confounded panel contrasts, two-group DFF reporting, fixed scoring bundles, random-testlet sensitivity, and item-only IRT—using the package's `MML` and `CML` estimators.
 
 `mfrmr` provides C++ likelihood estimation (`MML`, `CML`, `JML`, and `JML_jeffreys`), examinee scoring (`EAP` and Warm's `WLE`), element fit diagnostics, `RajuSA-Welch` local and pairwise bias / differential facet functioning (`DFF`), color-vision-safe `ggplot2` visualizations, observed-score generalizability analysis, and reproducible reports. Use `render_mfrm_report()` for Markdown, HTML, or Word and `export_facets_tables()` for Excel worksheets. Run `mfrm_analysis()` for a complete pipeline or chain `mfrm_workflow()` with `step_mfrm_*()` to inspect each stage separately.
 

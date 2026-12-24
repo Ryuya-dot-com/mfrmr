@@ -178,7 +178,7 @@ On operational scores, inspect both how sensitive pass rates are to the choice o
 ```{r cut-and-loo-audit, fig.alt = "Cut-score sensitivity curves across candidate Fair(M) cutoffs showing pass rates and borderline examinee counts under ModelSE versus RealSE."}
 wf_op <- mfrm_analysis(
   ratings, "Person", c("Rater", "Criterion"), "Score",
-  model = "RSM", method = "JML", cut_scores = c(2.5, 3.0)
+  model = "RSM", cut_scores = c(2.5, 3.0)
 )
 plot(wf_op, type = "cut_sensitivity", palette = "viridis")
 

@@ -1,9 +1,9 @@
 ---
-title: "Get Started: FACETS-Aligned Many-Facet Rasch Analysis"
-description: "Start with a FACETS-aligned RSM + JML analysis, read Fair Average and Infit tables, screen local bias, evaluate signed rater contrasts, and decide when to move to MML, CML, PCM, GMFRM, or testlet models."
+title: "Get Started: Many-Facet Rasch Analysis"
+description: "Start with a default RSM + MML analysis, read Fair Average and Infit tables, screen local bias, evaluate signed rater contrasts, and decide when to move to JML, CML, PCM, GMFRM, or testlet models."
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Get Started: FACETS-Aligned Many-Facet Rasch Analysis}
+  %\VignetteIndexEntry{Get Started: Many-Facet Rasch Analysis}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -22,7 +22,7 @@ knitr::opts_chunk$set(
 
 > **Choose your starting path**
 >
-> - **First analysis**  Follow Sections 1 and 2 for a rating scale model (`RSM`) with joint maximum likelihood (`JML`). For a comparison with `FACETS`, match the scoring rules, included ratings, anchors and estimation settings.
+> - **First analysis**  Follow Sections 1 and 2 for a rating scale model (`RSM`) with marginal maximum likelihood (`MML`, the package default). Add `method = "JML"` when matching `FACETS`.
 > - **Migrating from `FACETS`?** Keep [Rater Diagnostics, FACETS Alignment, and Subscores](mfrmr-assessment.html) open alongside this guide, or run `mfrmr_output_guide()` in R for offline table-by-table lookup.
 > - **Looking for exact equations, `MML` / `CML` likelihoods, or standard-error formulas?** Jump to [Models, Estimators, and Standard Errors](models-and-estimators.html).
 
@@ -82,18 +82,17 @@ By default, every non-person facet enters with `Sign = -1` and is centered to me
 - **Rater severity ($\beta_i$)**: Larger positive values mean **stricter** scoring (lower expected scores for the same performance); negative values mean more lenient scoring.
 - **Criterion difficulty ($\delta_j$)**: Larger positive values mean **harder** rubric criteria.
 
-## 2. Run your first FACETS-aligned analysis (`RSM` + `JML`)
+## 2. Run your first analysis (`RSM` + `MML`)
 
-`mfrm_analysis()` runs the complete workflow in one call: connectivity audit, many-facet calibration, generalizability study (`G-Study` / `D-Study`), and rater diagnostics. Specify `model = "RSM", method = "JML"` to match standard `FACETS` calibration (the function's own default is `method = "MML"`, covered in Section 6):
+`mfrm_analysis()` runs the complete workflow in one call: connectivity audit, many-facet calibration, generalizability study (`G-Study` / `D-Study`), and rater diagnostics. Omitting `method` uses the package default, marginal maximum likelihood (`MML`); add `method = "JML"` when you want direct alignment with `FACETS`:
 
-```{r first-analysis, fig.alt = "Wright map of example_core calibrated by RSM and JML, placing 48 examinees, four raters, four rubric criteria, shared step thresholds, and the Fair Average scale on a common logit axis."}
+```{r first-analysis, fig.alt = "Wright map of example_core calibrated by RSM and MML, placing 48 examinees, four raters, four rubric criteria, shared step thresholds, and the Fair Average scale on a common logit axis."}
 wf <- mfrm_analysis(
   ratings,
   person = "Person",
   facets = c("Rater", "Criterion"),
   score = "Score",
-  model = "RSM",
-  method = "JML"
+  model = "RSM"
 )
 
 glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status")]
@@ -152,8 +151,7 @@ fit_op <- fit_mfrm(
   person = "Person",
   facets = c("Rater", "Criterion"),
   score = "Score",
-  model = "RSM",
-  method = "JML"
+  model = "RSM"
 )
 
 fair_op <- fair_average_table(fit_op, facets = c("Person", "Rater"))
@@ -269,8 +267,7 @@ fit_bias <- fit_mfrm(
   person = "Person",
   facets = c("Rater", "Criterion"),
   score = "Score",
-  model = "RSM",
-  method = "JML"
+  model = "RSM"
 )
 bias <- estimate_bias(
   fit_bias,
@@ -315,16 +312,16 @@ Read `Decision` together with `Interpretation` and `NextCheck`:
 
 When two rater panels score disjoint sets of criteria (`split-panels.rds`), `mfrm_contrasts()` explicitly withholds unidentified contrasts (`Not identified`) while still reporting intervals for identified within-panel comparisons; see [Applied Workflows](mfrmr-workflow.html#signed-rater-contrasts-confounded-panels-and-short-assessment-intervals).
 
-## 6. When to move beyond `RSM` + `JML`
+## 6. When to move beyond `RSM` + `MML`
 
-Starting with `model = "RSM", method = "JML"` gives a clean, `FACETS`-aligned baseline. Use the tables below to decide when another estimator or model better fits your study.
+Starting with `model = "RSM"` (default `method = "MML"`) estimates the cohort ability distribution automatically and matches the default settings throughout `mfrmr`. Use the tables below to decide when another estimator or model better fits your study.
 
 ### Choosing an estimator (`method`)
 
 | Estimator | Best suited for | Keep in mind |
 | --- | --- | --- |
-| `method = "JML"` | **Default starting point for `FACETS` alignment** (Tables 4, 6, 7, 13, 14) and standard multi-facet calibration with adequate ratings per examinee | Check panel length, overlap, and extreme scores before interpreting differences |
-| `method = "MML"` *(function default)* | Estimating cohort ability mean and SD (both in logits), latent regression, `GMFRM`, and random testlets | Variance is in squared logits. Check whether rater assignment is related to examinee ability |
+| `method = "MML"` *(default)* | **Package default starting point** for estimating cohort ability mean and SD (both in logits), latent regression, `GMFRM`, and random testlets | Variance is in squared logits. Check whether rater assignment is related to examinee ability |
+| `method = "JML"` | Direct alignment with `FACETS` (Tables 4, 6, 7, 13, 14) and individual ability anchors (`Facet = "Person"`) | Check panel length, overlap, and extreme scores before interpreting differences |
 | `method = "CML"` | Calibrating `RSM` or `PCM` conditional on examinee totals without specifying the ability distribution | Requires unit weights. Check contrast identification. Population variance is unavailable |
 | `method = "JML_jeffreys"` | Small-panel sensitivity checks needing finite extreme-score estimates with Jeffreys/Firth bias reduction | Requires invertible joint information |
 

@@ -233,15 +233,14 @@ conditions on the stated anchor values.
 \code{\link{mfrm_anchor_sensitivity}} for contrasts after releasing each ability benchmark.
 }
 \examples{
-# 1. Standard FACETS-aligned RSM + JML rater contrasts against a +/-0.30 logit band
+# 1. Default RSM + MML rater contrasts against a +/-0.30 logit band
 ratings <- load_mfrmr_data("example_core")
 fit <- fit_mfrm(
   ratings,
   person = "Person",
   facets = c("Rater", "Criterion"),
   score = "Score",
-  model = "RSM",
-  method = "JML"
+  model = "RSM"
 )
 rater_weights <- list(
   R04_vs_R02 = c(R04 = 1, R02 = -1),

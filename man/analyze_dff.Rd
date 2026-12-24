@@ -227,15 +227,14 @@ fields of an old object still shows the original values).
 \code{\link{fit_mfrm}}, \code{\link{estimate_bias}}, \code{\link{plot.mfrm_fit}}
 }
 \examples{
-# 1. Calibrate example_bias with RSM + JML and run a fixed-calibration DFF screen
+# 1. Calibrate example_bias with RSM + MML (default) and run a fixed-calibration DFF screen
 ratings <- load_mfrmr_data("example_bias")
 fit <- fit_mfrm(
   ratings,
   person = "Person",
   facets = c("Rater", "Criterion"),
   score = "Score",
-  model = "RSM",
-  method = "JML"
+  model = "RSM"
 )
 dff <- analyze_dff(
   fit,

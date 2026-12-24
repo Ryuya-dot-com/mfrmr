@@ -475,16 +475,15 @@ item-only examples in \code{vignette("mfrmr-workflow", package = "mfrmr")}.
 # Load bundled 4-rater x 4-criterion analytic rubric ratings (1 row = 1 rating)
 ratings <- load_mfrmr_data("example_core")
 
-# 1. Standard FACETS-aligned baseline: RSM via JML
-fit_jml <- fit_mfrm(
+# 1. Default baseline: RSM via MML
+fit_default <- fit_mfrm(
   ratings,
   person = "Person",
   facets = c("Rater", "Criterion"),
   score = "Score",
-  model = "RSM",
-  method = "JML"
+  model = "RSM"
 )
-fit_jml$facets[, c("Facet", "Level", "Estimate", "RealSE", "FairM", "InfitMnSq")]
+fit_default$facets[, c("Facet", "Level", "Estimate", "RealSE", "FairM", "InfitMnSq")]
 
 # 2. MML calibration with formula interface and Warm's WLE person scoring
 fit_mml <- fit_mfrm(
@@ -493,7 +492,6 @@ fit_mml <- fit_mfrm(
   formula = ~ Rater + Criterion,
   score = "Score",
   model = "RSM",
-  method = "MML",
   person_score = "WLE"
 )
 fit_mml$facets[, c("Facet", "Level", "Estimate", "RealSE", "FairM", "InfitMnSq")]

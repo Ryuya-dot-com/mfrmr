@@ -23,7 +23,7 @@ Many assessment studies ask whether something **changed between two ordered occa
 Estimating the two occasions separately and subtracting their averages is error-prone because each separate calibration centers its own scale at zero and drops cross-occasion covariance. `mfrm_change_design()` and `mfrm_change_estimates()` solve this cleanly in a **single joint calibration**:
 
 1. `mfrm_change_design()` builds escaped target-by-occasion IDs (`ChangeTarget`) and linking-reference IDs (`ChangeReference`) plus the exact named contrast weight vectors—before you look at the outcomes.
-2. `fit_mfrm()` calibrates both occasions jointly on one scale (defaulting to `FACETS`-aligned `RSM` + `JML`, or `MML`/`CML` as needed).
+2. `fit_mfrm()` calibrates both occasions jointly on one scale (defaulting to `RSM` + `MML`, or `JML`/`CML` as needed).
 3. `mfrm_change_estimates()` delegates joint covariance, identification audits, practical tolerance decisions, and optional Holm multiplicity adjustment to `mfrm_contrasts()`.
 
 ## 1. Scenario: Speaking-rater training study (Trained vs. Control)
@@ -91,7 +91,6 @@ fit_grp <- fit_mfrm(
   facets     = "ChangeTarget",
   score      = "Score",
   model      = "RSM",
-  method     = "JML",
   rating_min = 1,
   rating_max = 4
 )
@@ -178,7 +177,7 @@ design_planned <- mfrm_change_design(
 fit_drop <- fit_mfrm(
   subset(design_planned$data, !(Rater == "J08" & Occasion == "FollowUp")),
   person = "ChangeReference", facets = "ChangeTarget", score = "Score",
-  model = "RSM", method = "JML", rating_min = 1, rating_max = 4
+  model = "RSM", rating_min = 1, rating_max = 4
 )
 est_drop <- mfrm_change_estimates(fit_drop, design_planned, tolerance = 0.30, p_adjust = "holm")
 tail(est_drop[, c("Contrast", "Estimate", "Status", "FamilySize")], 3)
@@ -188,7 +187,7 @@ tail(est_drop[, c("Contrast", "Estimate", "Status", "FamilySize")], 3)
 
 To measure **examinee** pre/post growth instead of rater change, simply swap the roles—set `target = "Student"`, `reference = "Rater"`, and `occasion = "Term"`. Under `reference_by_occasion = FALSE` (default), each rater is assumed to keep stable severity across the two terms (verify rater stability first with [Anchoring, Wave Linking, and Rater Drift](anchoring-and-drift.html)). Setting `reference_by_occasion = TRUE` gives each reference element a separate location per occasion, which breaks cross-occasion linking unless external anchors or shared targets maintain the common origin.
 
-> **Example report.** We evaluated baseline-to-follow-up rater severity change in a single joint `RSM` + `JML` calibration linked through `16` shared speaking recordings (`mfrm_change_design()` and `mfrm_change_estimates()`, tolerance `±0.30` logits, Holm adjustment across `2` planned group contrasts). Negative values indicate reduced severity at follow-up. The trained group shifted by `r sprintf("%+.2f", tr$Estimate)` logits (95% CI [`r sprintf("%.2f", tr$Lower)`, `r sprintf("%.2f", tr$Upper)`], $p_{\text{adj}} = `r sprintf("%.4f", tr$pAdj)`$), exceeding the practical tolerance band, whereas the control group changed by `r sprintf("%+.2f", ct$Estimate)` logits (95% CI [`r sprintf("%.2f", ct$Lower)`, `r sprintf("%.2f", ct$Upper)`], $p_{\text{adj}} = `r sprintf("%.3f", ct$pAdj)`$).
+> **Example report.** We evaluated baseline-to-follow-up rater severity change in a single joint `RSM` + `MML` calibration linked through `16` shared speaking recordings (`mfrm_change_design()` and `mfrm_change_estimates()`, tolerance `±0.30` logits, Holm adjustment across `2` planned group contrasts). Negative values indicate reduced severity at follow-up. The trained group shifted by `r sprintf("%+.2f", tr$Estimate)` logits (95% CI [`r sprintf("%.2f", tr$Lower)`, `r sprintf("%.2f", tr$Upper)`], $p_{\text{adj}} = `r sprintf("%.4f", tr$pAdj)`$), exceeding the practical tolerance band, whereas the control group changed by `r sprintf("%+.2f", ct$Estimate)` logits (95% CI [`r sprintf("%.2f", ct$Lower)`, `r sprintf("%.2f", ct$Upper)`], $p_{\text{adj}} = `r sprintf("%.3f", ct$pAdj)`$).
 
 ## Where to go next
 

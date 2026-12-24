@@ -42,6 +42,6 @@ plan <- mfrm_change_design(d, "teacher", "tape", "visit", c("before", "after"))
 plan$contrasts
 plan$data$rating <- rep(c(0, 1, 2, 1, 2, 0, 1, 1), 2)
 fit <- fit_mfrm(plan$data, "ChangeReference", "ChangeTarget", "rating",
-                method = "JML", model = "RSM", rating_min = 0, rating_max = 2)
+                model = "RSM", rating_min = 0, rating_max = 2)
 mfrm_change_estimates(fit, plan, tolerance = .30, p_adjust = "holm")
 }

@@ -311,11 +311,12 @@ extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.
 }
 \details{
 \subsection{Starting point and estimator choice}{
-Specify \code{model = "RSM", method = "JML"} when you want direct numerical
-alignment with \code{FACETS} Tables 4, 6, 7, 13, and 14. Use the function default
-\code{method = "MML"} when you need cohort ability mean and SD estimation,
-small-panel stability, \code{GMFRM} slopes, or \code{TAM} alignment, or \code{method = "CML"}
-for distribution-free conditional calibration. Run \code{\link{mfrmr_output_guide}}
+Omit \code{method} to use the package default \code{method = "MML"} for cohort
+ability mean and SD estimation, small-panel stability, \code{GMFRM} slopes, or
+\code{TAM} alignment. Specify \code{model = "RSM", method = "JML"} when you
+want direct numerical alignment with \code{FACETS} Tables 4, 6, 7, 13, and 14,
+or \code{method = "CML"} for distribution-free conditional calibration. Run
+\code{\link{mfrmr_output_guide}}
 for an offline lookup of \code{FACETS} table terms and read the online Get Started
 article (\code{articles/get-started.html}) or
 \code{vignette("mfrmr-workflow", package = "mfrmr")} for worked walkthroughs.
@@ -340,26 +341,28 @@ attach the fit via \code{mfrm_workflow(..., fit = fit)} (skipping
 \examples{
 ratings <- load_mfrmr_data("example_core")
 
-# 1. FACETS-aligned baseline (RSM + JML)
+# 1. Default MML workflow with cohort distribution, cutoffs, and Wright map
 wf <- mfrm_analysis(
   ratings,
   person = "Person",
   facets = c("Rater", "Criterion"),
   score = "Score",
   model = "RSM",
-  method = "JML",
   cut_scores = c(2.5, 3.0)
 )
 glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status")]
 tidy(wf, "raters")[c("term", "estimate", "std.error", "fair_m", "infit_mnsq", "flag")]
 predict(wf, newdata = data.frame(theta = 0, Rater = "R01", Criterion = "Content"))
+plot(wf, type = "wright")
 
-# 2. Default MML workflow with cohort distribution and Wright map
-wf_mml <- mfrm_analysis(
+# 2. Optional FACETS-aligned baseline (RSM + JML)
+wf_jml <- mfrm_analysis(
   ratings,
   person = "Person",
   facets = c("Rater", "Criterion"),
-  score = "Score"
+  score = "Score",
+  model = "RSM",
+  method = "JML"
 )
-plot(wf_mml, type = "wright")
+glance(wf_jml)[c("method", "converged", "inference_status")]
 }
