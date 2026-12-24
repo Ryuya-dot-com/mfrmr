@@ -221,7 +221,7 @@ pair_audit <- check_mfrm_connectivity(pair_obs, pair_plan = pair_plan,
 plot(pair_audit)
 ```
 
-In small panels with five or fewer finite raters (such as `example_core` with four raters), workflow location screening cannot exceed twice the panel SD and is labelled `"No fit flag (location N/A)"` rather than `"No flag"`. `type = "cut_sensitivity"` displays pass rates and borderline counts across candidate `Fair(M)` cutoffs:
+In small panels with five or fewer finite raters (such as `example_core` with four raters), workflow location screening cannot exceed twice the panel SD and is labelled `"No fit flag (location N/A)"` rather than `"No flag"`. `type = "cut_sensitivity"` displays pass rates across `DecisionEligible` (including verified extreme totals at interior cutoffs) and borderline counts computed from exact MML posterior exceedance (or signed profile likelihood ratio for `WLE`/`CML`/`JML`):
 
 ```{r small-panel-and-cuts, fig.height = 4.4, fig.alt = "Rater screening plot for four raters showing No fit flag (location N/A) and cut-score sensitivity curves for example_core."}
 core <- load_mfrmr_data("example_core")
@@ -233,7 +233,7 @@ plot(wf_core, type = "cut_sensitivity", palette = "viridis")
 
 ## D-study dependability projections and equal-workload frontier
 
-Observed-score `G-Study` and `D-Study` graphics project generalizability (`G`) and absolute dependability (`Phi`) across candidate numbers of raters and rubric criteria without requiring a latent-trait fit. `type = "dstudy_frontier"` plots candidate allocations against total ratings per examinee so equal-workload plans can be compared directly:
+Observed-score `G-Study` and `D-Study` graphics project generalizability (`G`) and absolute dependability (`Phi`) across candidate numbers of raters and rubric criteria without requiring a latent-trait fit. Use `method = "reml"` (or `g_method = "auto"` in workflows) for missing, unbalanced, nested, or fixed-facet designs, and pass `plan = ...` to `mfrm_d_study()` to evaluate arbitrary incomplete-block or partial double-scoring schedules. `type = "dstudy_frontier"` plots candidate allocations against total ratings per examinee so equal-workload plans can be compared directly:
 
 ```{r dstudy-plots, fig.height = 4.4, fig.alt = "D-study projection curves and equal-workload dependability frontier across 1 to 5 raters and 2 to 4 criteria on example_core."}
 grid_plans <- expand.grid(Rater = 1:5, Criterion = 2:4)

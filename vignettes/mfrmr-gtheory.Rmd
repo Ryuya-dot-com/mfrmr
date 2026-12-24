@@ -28,7 +28,8 @@ Notice that MFRM separation reliability summarizes how well a **specific** calib
 
 | `method` | Supported designs | When to use |
 | --- | --- | --- |
-| `"urgenova"` *(Henderson Method 1)* | Balanced or unbalanced crossed and nested designs (up to 4 random facets) and weighted composites | **Default for operational rating data**, incomplete assignments, and `mfrm_analysis()` workflows |
+| `"urgenova"` *(Henderson Method 1)* | Balanced or unbalanced crossed and nested designs (up to 4 random facets) and weighted composites | Fast default for all-random operational rating data, incomplete assignments, and `mfrm_analysis()` workflows |
+| `"reml"` *(Sparse-Matrix REML LMM)* | Crossed, acyclic nested, unbalanced, missing (MAR-consistent), replicated, and **fixed + random mixed** designs (up to 4 non-person facets) | Incomplete or nested fixed-facet studies, boundary-zero profile-likelihood CIs, and guaranteed PSD multivariate covariance components |
 | `"anova"` | Balanced complete crossed/nested designs (up to 2 random facets) and full score covariance matrices | Inspecting exact multivariate variance-covariance matrices and balanced normal-model `MLS` intervals |
 | `"minque0"` | Complete or unbalanced designs (up to 2 random facets) with multivariate covariance output | Sensitivity checks against ANOVA/Henderson when comparing score covariance components |
 
@@ -167,12 +168,66 @@ raters instead conditions the results on that panel. Choose the row that
 matches future use. Choosing the largest coefficient after seeing the
 results would change the question.
 
-Mixed roles require one complete row for every combination. Gaps,
-duplicate cells and nesting need a different analysis. With all facets
-fixed and no repeat ratings, this design cannot separate repeat error
-from the person differences of interest. The role settings apply only
-to the observed-score study. A workflow accepts them as `g_facet_roles`
-and `g_fixed_weights` and leaves the measurement fit unchanged.
+With `method = "anova"`, `"minque0"`, or `"urgenova"`, mixed roles require
+one complete row for every combination. For missing, unbalanced, duplicated,
+or nested designs with fixed facets, use **`method = "reml"`** (selected
+automatically by `step_mfrm_gtheory(..., g_method = "auto")`). It models
+fixed-facet main effects and fixed-by-random variance components directly
+inside a sparse linear mixed model (`Matrix`), applies `fixed_weights` post
+hoc, computes boundary-zero profile-likelihood intervals
+(`"reml_profile_boundary"`), and projects multivariate component matrices to
+the nearest positive-semidefinite matrix when needed. With all facets fixed
+and no repeat ratings, repeat error still cannot be separated from person
+differences. The role settings apply only to the observed-score study and
+leave the measurement fit unchanged.
+
+### Incomplete fixed-facet REML and arbitrary allocation plans (`plan`)
+
+Operational scoring sheets rarely remain completely crossed. Below, 12 rows
+are omitted with `Criterion` fixed and `Rater` random, and `mfrm_d_study()`
+evaluates a partial double-scoring plan alongside balanced single- and
+double-rated plans:
+
+```{r reml-incomplete-and-plan}
+ratings_gap <- ratings[-seq(1, 120, by = 10), ]
+gt_reml <- mfrm_g_study(
+  ratings_gap,
+  score = "Score",
+  person = "Person",
+  facets = c("Rater", "Criterion"),
+  facet_roles = c(Rater = "random", Criterion = "fixed"),
+  method = "reml",
+  missing = "omit"
+)
+gt_reml
+confint(gt_reml, component = "variance_components")
+
+plan_single <- expand.grid(
+  Person = paste0("X", 1:10), Rater = "R1",
+  Criterion = unique(ratings_gap$Criterion), stringsAsFactors = FALSE
+)
+plan_double <- expand.grid(
+  Person = paste0("X", 1:10), Rater = c("R1", "R2"),
+  Criterion = unique(ratings_gap$Criterion), stringsAsFactors = FALSE
+)
+plan_partial <- rbind(
+  expand.grid(
+    Person = paste0("X", 1:8), Rater = "R1",
+    Criterion = unique(ratings_gap$Criterion), stringsAsFactors = FALSE
+  ),
+  expand.grid(
+    Person = paste0("X", 9:10), Rater = c("R1", "R2"),
+    Criterion = unique(ratings_gap$Criterion), stringsAsFactors = FALSE
+  )
+)
+
+plan_cmp <- mfrm_d_study(
+  gt_reml,
+  plan = list(single = plan_single, partial20 = plan_partial, double = plan_double)
+)
+plan_cmp[, c("Plan", "TotalRatings", "G", "Phi", "MinRelSEM", "MaxRelSEM")]
+nrow(attr(plan_cmp, "person_sem"))
+```
 
 ## Which variation is shared?
 

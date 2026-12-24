@@ -253,7 +253,7 @@ If your `mfrmr` numbers differ slightly from a `FACETS` Table 7 printout, verify
 
 1. **Estimator**: Use `method = "JML"` (not the `MML` default).
 2. **Orientation and origin**: Confirm facet signs (`Sign = -1` by default; `spec = list(positive_facets = ...)` if a facet is positive in `FACETS`), non-centered facet (`noncenter_facet`), anchors, and any `umean` / `uscale`.
-3. **Retained rows and extreme totals**. Match the missing codes, observation weights and extreme-score adjustment in the two runs. JML defaults to `xtreme = 0`. If the comparison run uses a 0.3-point adjustment, specify `xtreme = 0.3`. Check `fit_op$summary[c("N", "CalibrationRows", "FitDiagnosticRows")]` and the number of usable Fair averages.
+3. **Retained rows and extreme totals**. Match the missing codes, observation weights and extreme-score adjustment in the two runs. JML defaults to `xtreme = 0` (leaving unanchored extreme logit measures undefined while interior cut-score decisions still retain verified extremes in `DecisionEligible` via monotone dominance and exact profile likelihood ratio). If the comparison run uses a 0.3-point adjustment, pass `control = list(facets_compat = TRUE)` (or `xtreme = 0.3`). Check `fit_op$summary[c("N", "CalibrationRows", "FitDiagnosticRows")]` and `fit_op$person$MeasureState`.
 4. **Declared category bounds**: Supply `rating_min` and `rating_max` explicitly if any permitted rubric score never occurred in the data.
 5. **Fit-statistic basis and Wilson–Hilferty correction**: Use plug-in fit (`fit_method = "plugin"`) and match `control = list(whexact = ...)` when comparing `ZSTD`.
 
