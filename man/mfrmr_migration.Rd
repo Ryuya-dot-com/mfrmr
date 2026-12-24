@@ -16,7 +16,55 @@ tables. Record both requested and selected quadrature orders. Use separate
 R sessions for different releases. Printing an old object with new
 methods can refresh checks and is not an independent refit.
 }
-\section{Changes from 0.4.5}{
+\section{Migrating from CRAN 0.3.2}{
+Most existing scripts migrate from the CRAN \code{0.3.2} release. Separate
+default changes that you can reproduce with explicit arguments from fixes
+that intentionally withhold invalid results.
+\subsection{Reproducible default changes}{
+\describe{
+  \item{MML population prior}{Use \code{population_formula = NULL,
+  population_sd = 1} to match the fixed standard-normal convention. By
+  default, current MML estimates the latent mean and SD.}
+  \item{MML quadrature}{Use \code{control = list(mml_integration = "fixed",
+  quad_points = 31L)} to match a fixed 31-node Gauss-Hermite grid.}
+  \item{JML extreme-score adjustment}{Use \code{xtreme = 0.3} in
+  \code{mfrm_analysis()}, \code{step_mfrm_measure()}, or
+  \code{fit_mfrm(..., control = list(xtreme = 0.3))} to match the earlier
+  default adjustment when discrimination is fixed and order checks pass.
+  Current JML defaults to \code{xtreme = 0}.}
+  \item{\code{tidy()} standard errors and intervals}{Use
+  \code{use_real_se = TRUE} (or \code{se_type = "real"}) for \code{RealSE}
+  in both \code{std.error} and intervals. Current \code{tidy()} defaults
+  to \code{ModelSE} (\code{use_real_se = FALSE}).}
+  \item{MML fit statistics}{Use \code{fit_method = "plugin"} in
+  \code{step_mfrm_diagnose()} (or read \code{plugin_infit_*} /
+  \code{plugin_outfit_*} columns) for point-based fit statistics. Current
+  MML diagnostics default to posterior integration.}
+  \item{Workflow DFF threshold}{Use \code{dff_min_obs = 2L} in
+  \code{mfrm_analysis()} or \code{step_mfrm_diagnose()} to match the older
+  workflow default. Current workflows match \code{analyze_dff(min_obs = 10)}.}
+  \item{\code{check_mfrm_connectivity()} argument order}{Name arguments
+  after \code{category_support}; \code{category_policy} now occupies the
+  position where \code{0.3.2} took \code{facet_formulas}. Passing a formula
+  positionally raises an explicit migration error.}
+}
+}
+\subsection{Intentional fixes (not reproduced by flags)}{
+\itemize{
+  \item \code{model = "RSM"} always shares one set of step thresholds. For
+  facet-specific thresholds, specify \code{model = "PCM"} and
+  \code{step_facet}.
+  \item Unverified extreme or separated scores, unobserved interaction cells,
+  and unvalidated fixed-anchor bootstrap intervals are withheld rather than
+  silently returned as finite estimates or zero-width intervals.
+  \item \code{tidy()} no longer mixes \code{ModelSE} in \code{std.error}
+  with \code{RealSE} in \code{conf.low}/\code{conf.high}.
+  \item \code{augment(wf)$UnexpectedFlag} is \code{NA} (not \code{FALSE})
+  when a standardized residual is unavailable.
+}
+}
+}
+\section{Changes from GitHub 0.4.5}{
 \itemize{
   \item Inspect the stored \code{fit$encoding$step_facet} and step table.
   Earlier calls with \code{model = "RSM"}, a facet name in
@@ -134,8 +182,11 @@ methods can refresh checks and is not an independent refit.
   class \code{"mfrm_deprecated_arg"}). \code{tidy()} methods continue to use
   \code{conf.level} following \pkg{generics}/\pkg{broom} conventions.
   \code{fit_mfrm_drift()}, \code{fit_mfrm_testlet()}, and
-  \code{check_mfrm_testlet_design()} now use \code{missing = "error"} instead
-  of \code{"fail"} (\code{"fail"} remains accepted with a deprecation warning).}
+  \code{check_mfrm_testlet_design()} now use \code{"error"} instead of
+  \code{"fail"} (\code{"fail"} remains accepted with a deprecation warning);
+  \code{fit_mfrm_drift()} and \code{mfrm_g_study()} default to
+  \code{missing = "error"}, while \code{fit_mfrm_testlet()} and
+  \code{check_mfrm_testlet_design()} keep \code{missing = "omit"}.}
   \item{Parameters and intervals}{
   Match \code{coef(f, type = "free")} to \code{vcov(f)} and
   \code{confint(f, component = "free")}. Reported levels and free

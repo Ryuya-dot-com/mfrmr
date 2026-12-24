@@ -585,15 +585,28 @@
     stop("No complete finite rating rows remain after omitting missing values.", call. = FALSE)
   }
 
-  rmin <- if (is.null(rating_min)) min(round(raw_y)) else rating_min
-  rmax <- if (is.null(rating_max)) max(round(raw_y)) else rating_max
+  rmin_declared <- !is.null(rating_min)
+  rmax_declared <- !is.null(rating_max)
+  rmin <- if (rmin_declared) rating_min else min(round(raw_y))
+  rmax <- if (rmax_declared) rating_max else max(round(raw_y))
   if (!is.null(category_support)) {
-    if (is.null(rating_min)) {
+    if (!rmin_declared) {
       rmin <- min(rmin, min(as.double(category_support$Min)))
     }
-    if (is.null(rating_max)) {
+    if (!rmax_declared) {
       rmax <- max(rmax, max(as.double(category_support$Max)))
     }
+  }
+  rmin_cs <- !is.null(category_support) && min(as.double(category_support$Min)) <= min(round(raw_y))
+  rmax_cs <- !is.null(category_support) && max(as.double(category_support$Max)) >= max(round(raw_y))
+  rmin_source <- if (rmin_declared || rmin_cs) "declared" else "observed"
+  rmax_source <- if (rmax_declared || rmax_cs) "declared" else "observed"
+  rating_range_source <- if (rmin_source == "declared" && rmax_source == "declared") {
+    "declared"
+  } else if (rmin_source == "observed" && rmax_source == "observed") {
+    "observed"
+  } else {
+    "partly_declared"
   }
   rmin <- .mfrm_validate_rating_bound(rmin, "rating_min")
   rmax <- .mfrm_validate_rating_bound(rmax, "rating_max")
@@ -1366,6 +1379,9 @@
     n_cat = as.integer(n_cat),
     rating_min = as.double(rmin),
     rating_max = as.double(rmax),
+    rating_range_source = rating_range_source,
+    rating_min_source = rmin_source,
+    rating_max_source = rmax_source,
     model = model_up,
     model_code = as.integer(model_code),
     step_facet = if (model_code == 1L) base_facets[step_f_idx + 1L] else NULL,
@@ -1972,6 +1988,16 @@ check_mfrm_connectivity <- function(data,
     return(.mfrm_check_pair_plan(pair_plan, if (!missing(data)) data,
       if (missing(person)) "Person" else person, if (!missing(facets)) facets,
       if (missing(score)) "Score" else score, rater_facet, rating_min, rating_max))
+  }
+  if (!is.null(category_policy) &&
+      (inherits(category_policy, "formula") ||
+       (is.list(category_policy) && length(category_policy) > 0L &&
+        all(vapply(category_policy, inherits, logical(1), "formula"))))) {
+    stop(
+      "`category_policy` received a formula, which matches the pre-0.4.0 positional slot for `facet_formulas`. ",
+      "Pass `facet_formulas = ...` by name after `category_support`.",
+      call. = FALSE
+    )
   }
   if (!is.logical(keep_graph) || length(keep_graph) != 1L || is.na(keep_graph))
     stop("keep_graph must be TRUE or FALSE.", call. = FALSE)
@@ -4144,6 +4170,13 @@ as.data.frame.mfrm_fit <- function(x, row.names = NULL, optional = FALSE, compon
 }
 
 #' @export
+.mfrm_rating_range_source <- function(fit) {
+  if (is.null(fit)) return(NA_character_)
+  src <- fit$encoding$rating_range_source
+  if (is.character(src) && length(src) == 1L && nzchar(src)) return(src)
+  NA_character_
+}
+
 print.mfrm_fit <- function(x, ...) {
     .mfrm_validate_fit(x)
     cat(sprintf("Many-Facet Measurement Fit [%s / %s | Score: %s]\n", x$method, .mfrm_model_label(x$model,
@@ -4154,6 +4187,10 @@ print.mfrm_fit <- function(x, ...) {
         else "NO", x$connectivity$n_subsets, if (x$connectivity$n_subsets == 1L)
             ""
         else "s"))
+    rsrc <- .mfrm_rating_range_source(x)
+    if (!is.na(rsrc) && !is.null(x$encoding$rating_min) && !is.null(x$encoding$rating_max)) {
+        cat(sprintf("  Scale: [%g, %g] (%s)\n", x$encoding$rating_min, x$encoding$rating_max, rsrc))
+    }
     cat(sprintf("  Converged: %s (%d iter, max|grad| = %.2e, %.4f s) | LogLik = %.4f | AIC = %.2f\n", if (x$converged)
         "TRUE"
     else "FALSE", x$iterations, x$max_abs_grad, x$elapsed_sec, x$loglik, x$aic))
@@ -4218,12 +4255,14 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     overview <- .mfrm_fit_overview(object)
     overview$BIC_N <- if (identical(object$method, "MML")) object$n_person else object$n_obs
     overview$BICUnit <- if (identical(object$method, "MML")) "persons" else "ratings"
+    overview$RatingRangeSource <- .mfrm_rating_range_source(object)
     overview$InferenceReady <- readiness$ready
     overview$InferenceStatus <- readiness$status
     object$population$fixed_assumption <- .mfrm_fixed_population(object)
     pt <- .mfrm_checked_persons(object)
     finite_mean <- function(x) if (any(is.finite(x))) mean(x[is.finite(x)]) else NA_real_
     out <- list(overview = overview, model_label = .mfrm_model_label(object$model, unique(object$slopes$Facet)),
+        rating_min = object$encoding$rating_min, rating_max = object$encoding$rating_max,
         readiness = readiness, inference_scope = .mfrm_calibration_scope(object, readiness), quadrature = .mfrm_quadrature_label(object),
         connectivity = object$connectivity, population = object$population,
         facets = .mfrm_report_facet_locations(object, show_fixed = FALSE),
@@ -4269,6 +4308,9 @@ print.summary.mfrm_fit <- function(x, ...) {
     if (!is.null(o$CalibrationRows))
         cat(sprintf("Rating rows: %d retained, %d in calibration, %d in fit diagnostics\n",
                     o$N, o$CalibrationRows, o$FitDiagnosticRows))
+    if (!is.null(o$RatingRangeSource) && !is.na(o$RatingRangeSource) &&
+        !is.null(x$rating_min) && !is.null(x$rating_max))
+        cat(sprintf("Scale: [%g, %g] (%s)\n", x$rating_min, x$rating_max, o$RatingRangeSource))
     if (!is.null(x[["formula"]])) cat("Facet formula:", deparse1(x$formula), "\n")
     if (length(x$zero_main_effects))
         cat("Main effects fixed at zero:", paste(x$zero_main_effects, collapse = ", "), "\n")
@@ -4276,6 +4318,10 @@ print.summary.mfrm_fit <- function(x, ...) {
         paste(x$readiness$reason_codes, collapse = ", "), "\n")
     .mfrm_print_fit_linkage(x$connectivity, x$readiness, x$rater_links)
     .mfrm_print_review(x$readiness, x$interactions)
+    if (!isTRUE(x$readiness$ready)) {
+        next_cmd <- .mfrm_next_command(x$readiness$reason_codes, is_workflow = FALSE)
+        if (!is.null(next_cmd)) cat("  Next check:", next_cmd, "\n")
+    }
     if (!is.null(x$error)) cat("Error:", x$error, "\n")
     if (!is.null(x$quadrature)) cat("Quadrature:", x$quadrature, "\n")
     if (length(x$inference_scope)) cat("Note:", x$inference_scope, "\n")

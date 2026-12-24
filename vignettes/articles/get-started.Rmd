@@ -47,6 +47,23 @@ my_ratings <- read.csv(
 )
 ```
 
+If your spreadsheet is in **wide format** (one row per examinee-rater pair and separate columns for each criterion, such as `Accuracy`, `Content`, `Language`, `Organization`), convert it to long format with base R `stats::reshape()` before fitting:
+
+```{r wide-to-long, eval = FALSE}
+criteria <- c("Accuracy", "Content", "Language", "Organization")
+long_ratings <- stats::reshape(
+  wide_ratings,
+  varying = criteria,
+  v.names = "Score",
+  timevar = "Criterion",
+  times = criteria,
+  idvar = c("Person", "Rater"),
+  direction = "long"
+)
+rownames(long_ratings) <- NULL
+long_ratings <- long_ratings[!is.na(long_ratings$Score), ]
+```
+
 Before calibrating operational data, verify three input rules:
 
 1. **One row per observed rating**: Omit unassigned cells rather than coding them as zero. To audit missing submissions against a planned schedule, pass the roster to `describe_mfrm_data(..., expected_design = roster)`.

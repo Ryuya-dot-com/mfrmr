@@ -523,6 +523,7 @@ writable::list mfrm_cpp_fast_connectivity_spec(list ds) {
 writable::list mfrm_cpp_fast_fit_spec(list ds, list ctrl_r) {
   auto spec = parse_design_spec_list(ds);
   auto ctrl = parse_control_list(ctrl_r);
+  ctrl.check_interrupt = []() { cpp11::check_user_interrupt(); };
   auto res = mfrm_fast::run_fast_fit(spec, ctrl);
   return pack_fit_output(spec, res);
 }
@@ -593,7 +594,8 @@ writable::list mfrm_cpp_fast_batch_list(
     }
   }
   auto ctrl = parse_control_list(ctrl_r);
-  auto outs = mfrm_fast::run_fast_batch_parallel(specs, ctrl, n_threads);
+  auto outs = mfrm_fast::run_fast_batch_parallel(
+      specs, ctrl, n_threads, []() { cpp11::check_user_interrupt(); });
   writable::list r_outs(R);
   for (int r = 0; r < R; ++r) {
     r_outs[r] = pack_fit_output(specs[static_cast<size_t>(r)], outs[static_cast<size_t>(r)]);
@@ -616,7 +618,8 @@ writable::list mfrm_cpp_fast_batch_warm_list(
     specs.push_back(parse_design_spec_list(list(dataset_specs[r])));
     ctrls.push_back(parse_control_list(list(ctrl_list[r])));
   }
-  auto outs = mfrm_fast::run_fast_batch_warm_parallel(specs, ctrls, n_threads);
+  auto outs = mfrm_fast::run_fast_batch_warm_parallel(
+      specs, ctrls, n_threads, []() { cpp11::check_user_interrupt(); });
   writable::list r_outs(R);
   for (int r = 0; r < R; ++r) {
     r_outs[r] = pack_fit_output(specs[static_cast<size_t>(r)], outs[static_cast<size_t>(r)]);
@@ -646,7 +649,8 @@ writable::list mfrm_cpp_fast_batch_shared_design(
     }
   }
   auto ctrl = parse_control_list(ctrl_r);
-  auto outs = mfrm_fast::run_fast_batch_parallel(specs, ctrl, n_threads);
+  auto outs = mfrm_fast::run_fast_batch_parallel(
+      specs, ctrl, n_threads, []() { cpp11::check_user_interrupt(); });
   writable::list r_outs(R);
   for (int r = 0; r < R; ++r) {
     r_outs[r] = pack_fit_output(specs[static_cast<size_t>(r)], outs[static_cast<size_t>(r)]);

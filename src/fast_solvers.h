@@ -25,7 +25,8 @@ inline LbfgsResult minimize_lbfgs(const std::vector<double>& x0,
                                   int max_iter = 250,
                                   double grad_tol = 1e-8,
                                   double rel_ftol = 1e-12,
-                                  int history_m = 12) {
+                                  int history_m = 12,
+                                  const std::function<void()>& interrupt_cb = {}) {
   const int n = static_cast<int>(x0.size());
   LbfgsResult res;
   res.x = x0;
@@ -66,6 +67,7 @@ inline LbfgsResult minimize_lbfgs(const std::vector<double>& x0,
   bool just_reset = false;
 
   for (int iter = 1; iter <= max_iter; ++iter) {
+    if ((iter & 3) == 0 && interrupt_cb) interrupt_cb();
     res.iterations = iter;
     q = res.g;
     int k_hist = static_cast<int>(s_hist.size());
@@ -212,6 +214,10 @@ inline LbfgsResult minimize_lbfgs(const std::vector<double>& x0,
 // Control Struct (with Optional Warm-Start Vector for Fast Split-Rater DFF)
 // ============================================================================
 
+struct UserInterruptException : std::runtime_error {
+  UserInterruptException() : std::runtime_error("Computation interrupted by user.") {}
+};
+
 struct FastControl {
   int method_code = 0; // 0 = JML, 1 = JML_jeffreys, 2 = MML, 3 = CML
   int maxit = 400;
@@ -228,7 +234,18 @@ struct FastControl {
   double facet_l2_pen = 0.0;
   double slope_l2_pen = 0.0;
   std::vector<double> warm_init;
+  // Optional interrupt/cancellation hooks.
+  // Never assign check_interrupt to an R API callback on worker threads.
+  std::function<void()> check_interrupt;
+  const std::atomic<bool>* cancel_flag = nullptr;
 };
+
+inline void check_cancel_or_interrupt(const FastControl& ctrl) {
+  if (ctrl.cancel_flag && ctrl.cancel_flag->load(std::memory_order_relaxed)) {
+    throw UserInterruptException();
+  }
+  if (ctrl.check_interrupt) ctrl.check_interrupt();
+}
 
 // Optional L2 Gaussian prior penalty on facet locations and/or log-slopes.
 // Log-slopes are penalized around their family's mean, so the prior is
@@ -574,7 +591,8 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
     return nll;
   };
 
-  LbfgsResult opt = minimize_lbfgs(x0, eval_jml_fg, std::max(ctrl.maxit, 350), 1e-8, 1e-13, 16);
+  auto interrupt_cb = [&ctrl]() { check_cancel_or_interrupt(ctrl); };
+  LbfgsResult opt = minimize_lbfgs(x0, eval_jml_fg, std::max(ctrl.maxit, 350), 1e-8, 1e-13, 16, interrupt_cb);
   std::vector<double> x_hat = opt.x;
   if (center_persons && Pa > 0) {
     double m = std::accumulate(x_hat.begin(), x_hat.begin() + Pa, 0.0) / Pa;
@@ -922,6 +940,7 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
   int iter_used = 0;
 
   for (int iter = 1; iter <= std::min(ctrl.maxit, 80); ++iter) {
+    if ((iter & 3) == 0) check_cancel_or_interrupt(ctrl);
     iter_used = iter;
     smap.expand(spec, xi.data(), beta, tau_mat, step_cum_mat);
     std::fill(g_th.begin(), g_th.end(), 0.0);
@@ -1446,7 +1465,8 @@ inline void solve_jeffreys(const FastDesignSpec& spec, const StructuralMap& smap
   if (static_cast<int>(ctrl.warm_init.size()) == dim) {
     x0 = ctrl.warm_init;
   }
-  LbfgsResult opt = minimize_lbfgs(x0, eval_jeffreys_fg, std::max(ctrl.maxit, 250), 1e-7, 1e-13, 16);
+  auto interrupt_cb = [&ctrl]() { check_cancel_or_interrupt(ctrl); };
+  LbfgsResult opt = minimize_lbfgs(x0, eval_jeffreys_fg, std::max(ctrl.maxit, 250), 1e-7, 1e-13, 16, interrupt_cb);
 
   std::vector<double> g_cur;
   auto evaluate_fitted_point = [&]() {
@@ -2554,15 +2574,16 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     return eval_mml_core(x, g, nullptr, nullptr, nullptr);
   };
 
+  auto interrupt_cb = [&ctrl]() { check_cancel_or_interrupt(ctrl); };
   std::vector<double> phi = phi0;
   int total_iters = 0;
   if (!ctrl.adaptive_quad) {
-    LbfgsResult opt = minimize_lbfgs(phi0, fg_wrap, ctrl.maxit, 1e-9, 1e-13, 14);
+    LbfgsResult opt = minimize_lbfgs(phi0, fg_wrap, ctrl.maxit, 1e-9, 1e-13, 14, interrupt_cb);
     phi = opt.x;
     total_iters = opt.iterations;
   } else {
     if (!has_warm) {
-      LbfgsResult warm = minimize_lbfgs(phi0, fg_wrap, std::min(ctrl.maxit, 50), 1e-6, 1e-11, 10);
+      LbfgsResult warm = minimize_lbfgs(phi0, fg_wrap, std::min(ctrl.maxit, 50), 1e-6, 1e-11, 10, interrupt_cb);
       bool warm_ok = std::isfinite(warm.f);
       if (warm_ok) {
         for (double v : warm.x) if (!std::isfinite(v)) warm_ok = false;
@@ -2578,7 +2599,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     adaptive_active = true;
     int rem_it = std::max(0, ctrl.maxit - total_iters);
     if (rem_it > 0) {
-      LbfgsResult sub = minimize_lbfgs(phi, fg_wrap, rem_it, 1e-9, 1e-13, 16);
+      LbfgsResult sub = minimize_lbfgs(phi, fg_wrap, rem_it, 1e-9, 1e-13, 16, interrupt_cb);
       phi = sub.x;
       total_iters += sub.iterations;
     }
@@ -3373,6 +3394,7 @@ inline void solve_cml(const FastDesignSpec& spec, const StructuralMap& smap,
   };
   int iter_used = 0;
   for (int iter = 1; iter <= std::min(ctrl.maxit, 60); ++iter) {
+    if ((iter & 3) == 0) check_cancel_or_interrupt(ctrl);
     iter_used = iter;
     if (max_abs_v(g_xi) <= std::max(1e-10, ctrl.reltol)) {
       out.converged = true;
@@ -3495,42 +3517,81 @@ inline FastFitOutput run_fast_fit(FastDesignSpec& spec, const FastControl& ctrl)
 }
 
 template <typename Fit>
-inline std::vector<FastFitOutput> run_fast_batch(int R, int n_threads, Fit fit) {
+inline std::vector<FastFitOutput> run_fast_batch(
+    int R, int n_threads, Fit fit,
+    const std::function<void()>& main_check_interrupt = {}) {
   std::vector<FastFitOutput> results(static_cast<size_t>(R));
   if (R == 0) return results;
   int workers = std::max(1, std::min(n_threads, R));
   if (workers == 1) {
     for (int r = 0; r < R; ++r) {
-      results[static_cast<size_t>(r)] = fit(r);
+      if (main_check_interrupt) main_check_interrupt();
+      results[static_cast<size_t>(r)] = fit(r, nullptr);
     }
     return results;
   }
 
   std::atomic<int> next_idx{0};
+  std::atomic<bool> cancel_flag{false};
+  std::atomic<int> finished_workers{0};
+  std::mutex wait_mu;
+  std::condition_variable wait_cv;
   std::vector<std::thread> pool;
   std::vector<std::exception_ptr> errors(static_cast<size_t>(workers));
+  std::exception_ptr main_interrupt_err;
   pool.reserve(static_cast<size_t>(workers));
   try {
     for (int w = 0; w < workers; ++w) {
       pool.emplace_back([&, w]() {
         try {
-          while (true) {
+          while (!cancel_flag.load(std::memory_order_relaxed)) {
             int r = next_idx.fetch_add(1, std::memory_order_relaxed);
             if (r >= R) break;
-            results[static_cast<size_t>(r)] = fit(r);
+            results[static_cast<size_t>(r)] = fit(r, &cancel_flag);
           }
+        } catch (const UserInterruptException&) {
+          // Cooperative cancellation triggered from main thread.
         } catch (...) {
           errors[static_cast<size_t>(w)] = std::current_exception();
+          cancel_flag.store(true, std::memory_order_relaxed);
           next_idx.store(R, std::memory_order_relaxed);
         }
+        {
+          std::lock_guard<std::mutex> lk(wait_mu);
+          finished_workers.fetch_add(1, std::memory_order_release);
+        }
+        wait_cv.notify_all();
       });
     }
   } catch (...) {
+    cancel_flag.store(true, std::memory_order_relaxed);
     next_idx.store(R, std::memory_order_relaxed);
     for (auto& th : pool) th.join();
     throw;
   }
+
+  while (true) {
+    {
+      std::unique_lock<std::mutex> lk(wait_mu);
+      if (wait_cv.wait_for(lk, std::chrono::milliseconds(50), [&]() {
+            return finished_workers.load(std::memory_order_acquire) == workers;
+          })) {
+        break;
+      }
+    }
+    if (main_check_interrupt) {
+      try {
+        main_check_interrupt();
+      } catch (...) {
+        cancel_flag.store(true, std::memory_order_relaxed);
+        next_idx.store(R, std::memory_order_relaxed);
+        main_interrupt_err = std::current_exception();
+        break;
+      }
+    }
+  }
   for (auto& th : pool) th.join();
+  if (main_interrupt_err) std::rethrow_exception(main_interrupt_err);
   for (const auto& error : errors) {
     if (error) std::rethrow_exception(error);
   }
@@ -3617,28 +3678,40 @@ inline FastFitOutput make_failed_fit_output(FastDesignSpec& spec, const std::str
 }
 
 inline std::vector<FastFitOutput> run_fast_batch_parallel(
-    std::vector<FastDesignSpec>& specs, const FastControl& ctrl, int n_threads = 1) {
-  return run_fast_batch(static_cast<int>(specs.size()), n_threads, [&](int r) {
-    auto& sp = specs[static_cast<size_t>(r)];
-    if (!sp.pre_error.empty()) return make_failed_fit_output(sp, sp.pre_error);
-    try {
-      return run_fast_fit(sp, ctrl);
-    } catch (const std::exception& e) {
-      return make_failed_fit_output(sp, e.what());
-    } catch (...) {
-      return make_failed_fit_output(sp, "Unknown C++ solver exception.");
-    }
-  });
+    std::vector<FastDesignSpec>& specs, const FastControl& ctrl, int n_threads = 1,
+    const std::function<void()>& main_check_interrupt = {}) {
+  return run_fast_batch(static_cast<int>(specs.size()), n_threads,
+      [&](int r, const std::atomic<bool>* cancel_ptr) {
+        auto& sp = specs[static_cast<size_t>(r)];
+        if (!sp.pre_error.empty()) return make_failed_fit_output(sp, sp.pre_error);
+        FastControl local_ctrl = ctrl;
+        local_ctrl.cancel_flag = cancel_ptr;
+        local_ctrl.check_interrupt = cancel_ptr ? std::function<void()>{} : main_check_interrupt;
+        try {
+          return run_fast_fit(sp, local_ctrl);
+        } catch (const UserInterruptException&) {
+          throw;
+        } catch (const std::exception& e) {
+          return make_failed_fit_output(sp, e.what());
+        } catch (...) {
+          return make_failed_fit_output(sp, "Unknown C++ solver exception.");
+        }
+      }, main_check_interrupt);
 }
 
 // Parallel per-spec warm-start runner (used by analyze_dff for parallel split-rater refits!)
 inline std::vector<FastFitOutput> run_fast_batch_warm_parallel(
     std::vector<FastDesignSpec>& specs,
     const std::vector<FastControl>& ctrls,
-    int n_threads = 1) {
-  return run_fast_batch(static_cast<int>(specs.size()), n_threads, [&](int r) {
-    return run_fast_fit(specs[static_cast<size_t>(r)], ctrls[static_cast<size_t>(r)]);
-  });
+    int n_threads = 1,
+    const std::function<void()>& main_check_interrupt = {}) {
+  return run_fast_batch(static_cast<int>(specs.size()), n_threads,
+      [&](int r, const std::atomic<bool>* cancel_ptr) {
+        FastControl local_ctrl = ctrls[static_cast<size_t>(r)];
+        local_ctrl.cancel_flag = cancel_ptr;
+        local_ctrl.check_interrupt = cancel_ptr ? std::function<void()>{} : main_check_interrupt;
+        return run_fast_fit(specs[static_cast<size_t>(r)], local_ctrl);
+      }, main_check_interrupt);
 }
 
 } // namespace mfrm_fast

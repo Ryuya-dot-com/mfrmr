@@ -51,8 +51,7 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
         stop("`data` must be a data.frame.", call. = FALSE)
     data <- dplyr::ungroup(data)
     preparation_notes <- list()
-    emit_preparation_messages <- isTRUE(getOption("mfrmr.show_preparation_messages", FALSE)) && !isTRUE(getOption("mfrmr._preparation_messages_announced",
-        FALSE))
+    emit_preparation_messages <- isTRUE(getOption("mfrmr.show_preparation_messages", FALSE))
     add_preparation_note <- function(stage, condition, severity = "info", count = NA_integer_, affected = "",
         message = "", action = "") {
         preparation_notes[[length(preparation_notes) + 1L]] <<- mfrm_preparation_note(stage = stage,
@@ -203,13 +202,7 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
             add_preparation_note(stage = "design_check", condition = "duplicate_person_facet_cells",
                 severity = "warning", count = n_dup, affected = paste(c("Person", facet_cols), collapse = ", "),
                 message = duplicate_msg, action = "Review repeated events: correct accidental copies, model dependence, or explicitly declare conditional independence.")
-            duplicate_warning_announced <- isTRUE(getOption("mfrmr._duplicate_warning_announced", FALSE))
-            if (!duplicate_warning_announced) {
-                warning(duplicate_msg, call. = FALSE)
-                if (!is.null(getOption("mfrmr._duplicate_warning_announced"))) {
-                  options(mfrmr._duplicate_warning_announced = TRUE)
-                }
-            }
+            warning(duplicate_msg, call. = FALSE)
         }
     }
     rounded_n <- sum(df$Score != round(df$Score))
@@ -253,14 +246,10 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
         rating_min), if (!rating_max_supplied) paste0("rating_max = ", rating_max)), collapse = ", "),
         ". Supply `rating_min`/`rating_max` explicitly if the declared scale ", "differs from the observed range.")
     if (!rating_min_supplied || !rating_max_supplied) {
-        already_announced <- isTRUE(getOption("mfrmr._rating_range_announced"))
-        show_inferred_message <- isTRUE(getOption("mfrmr.show_inferred_rating_range", FALSE))
-        if (show_inferred_message && !already_announced) {
-            message(inferred_rating_message)
-            if (!is.null(getOption("mfrmr._rating_range_announced"))) {
-                options(mfrmr._rating_range_announced = TRUE)
-            }
-        }
+        add_preparation_note(stage = "score_support", condition = "rating_range_inferred",
+            severity = "info", count = 1L, affected = score_col,
+            message = inferred_rating_message,
+            action = "Supply `rating_min` and `rating_max` explicitly when the rubric permits unobserved endpoint categories.")
     }
     if (!is.numeric(rating_min) || is.object(rating_min) || is.complex(rating_min) || length(rating_min) != 1L || !is.finite(rating_min) ||
         abs(rating_min - round(rating_min)) > score_tol || abs(round(rating_min)) > .Machine$integer.max) {
@@ -320,13 +309,7 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
                 else {
                   "Inspect `describe_mfrm_data(...)$score_support$score_map` and document the mapping, or preserve the intended support explicitly."
                 })
-            score_recode_announced <- isTRUE(getOption("mfrmr._score_recode_announced"))
-            if (!score_recode_announced) {
-                warning(recode_msg, call. = FALSE)
-                if (!is.null(getOption("mfrmr._score_recode_announced"))) {
-                  options(mfrmr._score_recode_announced = TRUE)
-                }
-            }
+            warning(recode_msg, call. = FALSE)
             df <- dplyr::mutate(df, Score = match(Score, score_vals) + rating_min - 1)
             rating_max <- rating_min + length(score_vals) - 1
             expected_vals <- seq(rating_min, rating_max)
@@ -377,9 +360,6 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
         }
     }
     preparation_notes <- bind_mfrm_preparation_notes(preparation_notes)
-    if (isTRUE(emit_preparation_messages) && !is.null(getOption("mfrmr._preparation_messages_announced"))) {
-        options(mfrmr._preparation_messages_announced = TRUE)
-    }
     list(data = df, n_obs = nrow(df), repeated_ratings = repeated_ratings, weighted_n = sum(df$Weight,
         na.rm = TRUE), n_person = length(levels(df$Person)), rating_min = rating_min, rating_max = rating_max,
         original_rating_min = original_rating_min, original_rating_max = original_rating_max, rating_range_source = rating_range_source,

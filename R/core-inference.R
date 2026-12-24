@@ -553,6 +553,32 @@
   "Check the assignment overlap, category counts and model constraints before using intervals."
 }
 
+.mfrm_next_command <- function(codes, is_workflow = FALSE) {
+  codes <- as.character(codes %||% character())
+  if (!length(codes)) return(NULL)
+  if ("disconnected_design" %in% codes)
+    return(if (is_workflow) "summary(wf)$connectivity" else "check_mfrm_connectivity(...)")
+  if (any(codes %in% c("structural_nonidentification", "conditional_location_rank_deficient",
+                       "unidentified_prediction")))
+    return(if (is_workflow) "summary(wf)$readiness" else "summary(fit)$interactions")
+  if ("repeated_rating_cells_require_review" %in% codes)
+    return(if (is_workflow) "wf$fit$encoding$row_events" else "fit$encoding$row_events")
+  if ("unmatched_anchor" %in% codes)
+    return(if (is_workflow) "summary(wf)$anchor_application" else "summary(fit)$anchor_application")
+  if ("population_assumption_linked" %in% codes)
+    return(if (is_workflow) "mfrm_contrasts(wf, ...)" else "mfrm_contrasts(fit, ...)")
+  if ("boundary_not_scoring_ready:has_exclusions" %in% codes)
+    return(if (is_workflow) "tidy(wf, \"persons\")" else "as.data.frame(fit, component = \"person\")")
+  if ("quadrature_sensitivity_not_stable" %in% codes)
+    return(if (is_workflow) "update(wf$fit, control = list(quad_points = 81L))" else "update(fit, control = list(quad_points = 81L))")
+  if (any(codes %in% c("structural_likelihood_boundary", "no_finite_calibration",
+                       "unobserved_step_category", "step_locations_not_verified")))
+    return(if (is_workflow) "summary(wf)$readiness" else "summary(fit)$steps")
+  if ("factor_score_input" %in% codes)
+    return("str(data)")
+  if (is_workflow) "summary(wf)$readiness" else "summary(fit)$readiness"
+}
+
 .mfrm_print_review <- function(readiness, interactions) {
   if (isFALSE(readiness$ready))
     cat(strwrap(paste(.mfrm_review_action(readiness$reason_codes, interactions),

@@ -1249,6 +1249,10 @@ print.tidymfrm <- function(x, ...) {
       "* Measurement | %s / %s (%s scores) | Converged = %s | logLik = %.2f\n",
       .tidymfrm_model_label(x$fit, fit_summary), x$fit$method, x$fit$score_method, x$fit$converged, x$fit$loglik
     ))
+    rsrc <- .mfrm_rating_range_source(x$fit)
+    if (!is.na(rsrc) && !is.null(x$fit$encoding$rating_min) && !is.null(x$fit$encoding$rating_max)) {
+      cat(sprintf("  Scale [%g, %g] (%s)\n", x$fit$encoding$rating_min, x$fit$encoding$rating_max, rsrc))
+    }
     readiness <- fit_summary$readiness
     panel <- .mfrm_jml_panel_note(x$fit)
     if (length(panel)) cat(strwrap(panel, prefix = "  "), sep = "\n")
@@ -1257,6 +1261,10 @@ print.tidymfrm <- function(x, ...) {
       cat(strwrap(c(action, "See ?mfrmr_messages for checks and examples."), prefix = "  "), sep = "\n")
     .mfrm_print_fit_linkage(x$fit$connectivity, readiness, fit_summary$rater_links)
     cat("  Calibration inference:", readiness$status, paste(readiness$reason_codes, collapse = ", "), "\n")
+    if (!isTRUE(readiness$ready)) {
+      next_cmd <- .mfrm_next_command(readiness$reason_codes, is_workflow = TRUE)
+      if (!is.null(next_cmd)) cat("  Next check:", next_cmd, "\n")
+    }
     if (length(cut_note)) cat("  Cutoff decisions require review.\n")
     if (is.finite(x$fit$population$eap_reliability)) {
       cat(sprintf("  Latent EAP Reliability = %.4f (Pop SD = %.3f logits)\n",

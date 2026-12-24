@@ -2,14 +2,36 @@
 
 Unreleased.
 
-## Before refitting an earlier analysis
+## Migrating from CRAN 0.3.2
+
+Start with `?mfrmr_migration` to separate argument-reproducible defaults from
+intentional bug and inference fixes:
+
+- **Reproducible by explicit arguments:** MML fixed standard-normal prior
+  (`population_formula = NULL, population_sd = 1`), JML extreme-score
+  adjustment (`xtreme = 0.3`), `tidy()` `RealSE` intervals
+  (`use_real_se = TRUE` or `se_type = "real"`), plug-in MML fit statistics
+  (`fit_method = "plugin"`), fixed 31-node quadrature
+  (`control = list(mml_integration = "fixed", quad_points = 31L)`), workflow
+  DFF threshold (`dff_min_obs = 2L`), and named `facet_formulas =` in
+  `check_mfrm_connectivity()` (which now raises a clear error if a formula is
+  passed positionally in the `category_policy` slot).
+- **Intentional fixes (not reproduced by flags):** `model = "RSM"` with
+  `step_facet` and `category_support` now requires `model = "PCM"` for
+  criterion-specific steps; unverified extreme or separated scores and
+  unvalidated fixed-anchor bootstrap intervals are withheld; `tidy()` no
+  longer mixes `ModelSE` in `std.error` with `RealSE` in confidence limits.
+
+## Before refitting an earlier analysis (including GitHub 0.4.5)
 
 - **Unified API arguments and DFF defaults.** Non-`tidy()` functions and S3
   methods now use `level` as the canonical confidence-level argument
   (`conf.level` and `ci_level` remain accepted as deprecated aliases with
   class `"mfrm_deprecated_arg"`); `tidy()` methods keep `conf.level` per
-  `generics::tidy()` conventions. `fit_mfrm_drift()`, `fit_mfrm_testlet()`,
-  and `check_mfrm_testlet_design()` now use `missing = "error"` (`"fail"`
+  `generics::tidy()` conventions.
+  `fit_mfrm_drift()` defaults to `missing = "error"` (`c("error", "omit")`);
+  `fit_mfrm_testlet()` and `check_mfrm_testlet_design()` use the unified
+  `"error"` vocabulary with `missing = c("omit", "error")` (`"fail"`
   remains accepted as a deprecated alias). `step_mfrm_diagnose()` and
   `mfrm_analysis()` now default to `dff_min_obs = 10L`, matching
   `analyze_dff(min_obs = 10)`.

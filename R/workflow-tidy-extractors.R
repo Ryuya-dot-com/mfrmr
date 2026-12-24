@@ -338,6 +338,7 @@ glance.tidymfrm <- function(x, ...) {
     unexpected_ratings = .mfrm_count_flags(ratings),
     evaluated_ratings = if (!is.null(dg)) sum(!is.na(ratings)) else NA_integer_,
     unavailable_ratings = if (!is.null(dg)) sum(is.na(ratings)) else NA_integer_,
+    rating_range_source = .mfrm_rating_range_source(x$fit),
     elapsed_sec = x$elapsed_sec,
     model_label = if (!is.null(fit_summary)) .tidymfrm_model_label(x$fit, fit_summary) else NA_character_
   )
@@ -352,6 +353,7 @@ glance.mfrm_fit <- function(x, ...) {
     tibble::tibble(model = x$model, method = x$method, score_method = x$score_method, n_obs = x$n_obs, n_person = x$n_person,
         connected = x$connectivity$connected, n_subsets = x$connectivity$n_subsets, converged = x$converged,
         inference_ready = readiness$ready, inference_status = readiness$status, logLik = x$loglik, eap_reliability = x$population$eap_reliability,
+        rating_range_source = .mfrm_rating_range_source(x),
         elapsed_sec = x$elapsed_sec, model_label = .tidymfrm_model_label(x, fit_summary))
 }
 

@@ -9,14 +9,16 @@ logit scale.
 
 ## Installation
 
-Run `install.packages("mfrmr")` for the CRAN release. Check
-`packageVersion("mfrmr")` when following a guide for another version.
+Run `install.packages("mfrmr")` for the CRAN release. Documentation links
+above describe the latest version shown in the site header.
 
 ## Quick start
 
 Fit a rating scale model to 282 ratings of 48 examinees on three criteria.
-This example uses joint maximum likelihood (JML). The default estimator
-is marginal maximum likelihood (MML).
+This example specifies joint maximum likelihood (`method = "JML"`) for
+FACETS-aligned calibration. Omitting `method` uses the package default,
+marginal maximum likelihood (`method = "MML"`), which estimates a latent
+population distribution.
 
 ```r
 library(mfrmr)
@@ -56,7 +58,7 @@ expectations. A strict rater can still be consistent.
 
 The following changes are unreleased.
 
-- **Returning to a study?** JML now defaults to `xtreme = 0`. Check which examinees contribute to pass rates. `tidy()` now defaults to `ModelSE` for both `std.error` and confidence intervals (`use_real_se = TRUE` or `se_type = "real"` selects `RealSE`). See `?mfrmr_migration` before refitting and `?mfrmr_messages` for withheld results.
+- **Returning to a study?** Coming from CRAN `0.3.2`? Start with `?mfrmr_migration`, which separates settings you can reproduce via explicit arguments from intentional bug and inference fixes. JML now defaults to `xtreme = 0`, and `tidy()` now defaults to `ModelSE` for both `std.error` and confidence intervals (`use_real_se = TRUE` or `se_type = "real"` selects `RealSE`). See `?mfrmr_messages` for withheld results.
 - **Planning a paired task?** Use `check_mfrm_connectivity(pair_plan = plan)` to check a schedule with one individual task and one shared activity. When passing observed ratings, supply both `rating_min` and `rating_max` explicitly. It checks assignments without estimating group effects.
 
 ## Other versions and citation

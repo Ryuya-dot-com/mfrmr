@@ -1644,6 +1644,7 @@ writable::list mfrm_cpp_adaptive_quad_basis(int model_code,
   std::vector<double> prob_buf(static_cast<size_t>(k_cat));
 
   for (int g = 0; g < n_groups; ++g) {
+    if ((g & 3) == 0) cpp11::check_user_interrupt();
     const int p_id0 = persons[g] - 1;
     const int r_begin = group_starts[g];
     const int r_end = group_starts[g + 1];
@@ -1810,6 +1811,7 @@ writable::list mfrm_cpp_adaptive_mml_eval(int model_code,
   const double inv_sigma2 = 1.0 / (sigma * sigma);
 
   for (int pat = 0; pat < n_pat; ++pat) {
+    if ((pat & 3) == 0) cpp11::check_user_interrupt();
     const int p_id0 = pat_person_ids[pat] - 1;
     const double mult = pat_multiplicity[pat];
     const double mu_p = mu[p_id0];
@@ -3978,6 +3980,7 @@ writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi,
   };
 
   for (int j = 0; j < J; ++j) {
+    if ((j & 3) == 0) cpp11::check_user_interrupt();
     const int p_start = person_ptr[j];
     const int p_end = person_ptr[j + 1];
     const int n_obs_j = p_end - p_start;
@@ -4464,6 +4467,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
   if (gradient) touched_d.reserve(static_cast<size_t>(nd));
 
   for (int q = 0; q < nq0; ++q) {
+    if ((q & 3) == 0) cpp11::check_user_interrupt();
     const double th_q = theta_vec[static_cast<size_t>(q)];
 
     // 1. Evaluate category log-probabilities and conditional moments on (m, r) grid at fixed q
