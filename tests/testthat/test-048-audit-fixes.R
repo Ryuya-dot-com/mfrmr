@@ -390,3 +390,174 @@ test_that("anchor_to_baseline inherits facet_interactions and person_score", {
   expect_identical(linked_ov$fit$score_method, "EAP")
   expect_identical(length(linked_ov$fit$encoding$interaction_meta), 0L)
 })
+
+test_that("unused top or interior step categories do not wipe out pass rates, while separated raters still withhold them", {
+  d <- load_mfrmr_data("example_core")
+  f4 <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+                 rating_min = 1L, rating_max = 4L, method = "MML")
+  f5 <- suppressWarnings(fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+                                  rating_min = 1L, rating_max = 5L, method = "MML"))
+  expect_lt(max(abs(f5$person$FairM - f4$person$FairM)), 1e-6)
+  wf4 <- mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score", fit = f4) |>
+    step_mfrm_diagnose(cut_scores = 2.5)
+  wf5 <- suppressWarnings(
+    mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score", fit = f5) |>
+      step_mfrm_diagnose(cut_scores = 2.5)
+  )
+  dec4 <- wf4$diagnostics$decisions
+  dec5 <- wf5$diagnostics$decisions
+  expect_equal(dec5$DecisionEligible, 48L)
+  expect_equal(dec5$PassRatePct, dec4$PassRatePct, tolerance = 1e-6)
+  expect_equal(dec5$PassCount, dec4$PassCount)
+
+  # Unused interior category (drop 3 in 1..4) still produces finite pass rates
+  d_mid <- d[d$Score != 3L, , drop = FALSE]
+  f_mid <- suppressWarnings(fit_mfrm(d_mid, "Person", c("Rater", "Criterion"), "Score",
+                                     rating_min = 1L, rating_max = 4L, method = "MML"))
+  wf_mid <- suppressWarnings(
+    mfrm_workflow(d_mid, "Person", c("Rater", "Criterion"), "Score", fit = f_mid) |>
+      step_mfrm_diagnose(cut_scores = 2.5)
+  )
+  dec_mid <- wf_mid$diagnostics$decisions
+  expect_equal(dec_mid$DecisionEligible, 48L)
+  expect_true(is.finite(dec_mid$PassRatePct))
+
+  # Combined unused top category + all-minimum rater STILL withholds pass rates
+  d_sep <- d
+  d_sep$Score[d_sep$Rater == d_sep$Rater[1L]] <- 1L
+  f_sep5 <- suppressWarnings(fit_mfrm(d_sep, "Person", c("Rater", "Criterion"), "Score",
+                                      rating_min = 1L, rating_max = 5L, method = "MML"))
+  wf_sep5 <- suppressWarnings(
+    mfrm_workflow(d_sep, "Person", c("Rater", "Criterion"), "Score", fit = f_sep5) |>
+      step_mfrm_diagnose(cut_scores = 2.5)
+  )
+  dec_sep5 <- wf_sep5$diagnostics$decisions
+  expect_true(is.na(dec_sep5$PassRatePct))
+  expect_equal(dec_sep5$DecisionEligible, 0L)
+})
+
+test_that("anova() withholds penalized MML AIC/BIC/LRT and reports accurate model specifications", {
+  d <- load_mfrmr_data("example_core")
+  f_base <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "MML")
+  f_int <- fit_mfrm(
+    d, "Person", c("Rater", "Criterion"), "Score", method = "MML",
+    facet_interactions = list(c("Rater", "Criterion")),
+    spec = list(interaction_policy = "strict")
+  )
+  f_reg <- fit_mfrm(
+    d, "Person", c("Rater", "Criterion"), "Score", method = "MML",
+    facet_interactions = list(c("Rater", "Criterion")),
+    spec = list(interaction_policy = "regularized"),
+    control = list(interaction_prior_sd = 2.0)
+  )
+  f_t <- fit_mfrm_testlet(
+    d, person = "Person", testlet = "Criterion", facets = c("Rater", "Criterion"),
+    score = "Score", model = "RSM", quad_points = 15L
+  )
+
+  # AIC()/BIC() stop cleanly with unpenalized error and no extra penalized-anova warning
+  expect_error(AIC(f_reg, f_t), "unpenalized")
+  expect_error(BIC(f_reg, f_t), "unpenalized")
+
+  # anova() with penalized fit + testlet warns and withholds AIC/BIC/LRStat/PValue
+  expect_warning(a_rt <- anova(f_reg, f_t), "Penalized MML")
+  expect_match(a_rt$Specification[1L], "penalized interaction MML")
+  expect_true(is.na(a_rt$AIC[1L]) && is.na(a_rt$BIC[1L]))
+  expect_true(is.finite(a_rt$AIC[2L]) && is.finite(a_rt$BIC[2L]))
+  expect_true(is.na(a_rt$LRStat[2L]) && is.na(a_rt$PValue[2L]))
+  expect_identical(a_rt$LRTBasis[2L], "penalized_likelihood_ineligible")
+
+  expect_warning(a_tr <- anova(f_t, f_reg), "Penalized MML")
+  expect_match(a_tr$Specification[2L], "penalized interaction MML")
+  expect_true(is.na(a_tr$AIC[2L]) && is.na(a_tr$BIC[2L]))
+
+  # Unpenalized interaction fit is labelled [interaction MML], not [additive MML]
+  a_it <- anova(f_int, f_t)
+  expect_match(a_it$Specification[1L], "interaction MML")
+  expect_false(grepl("additive", a_it$Specification[1L]))
+
+  # anova(f_base, f_reg) also withholds penalized AIC/BIC
+  a_br <- suppressWarnings(anova(f_base, f_reg))
+  expect_true(is.finite(a_br$table$AIC[1L]) && is.na(a_br$table$AIC[2L]))
+  expect_true(is.finite(a_br$table$BIC[1L]) && is.na(a_br$table$BIC[2L]))
+})
+
+test_that("interrater_agreement warns on 2-value and shifted integer score gaps when categories = NULL", {
+  d_15 <- data.frame(
+    Person = rep(paste0("P", 1:6), each = 2L),
+    Rater = rep(c("R1", "R2"), times = 6L),
+    Score = rep(c(1, 5), times = 6L)
+  )
+  expect_warning(
+    ag_15 <- interrater_agreement(d_15, person = "Person", rater = "Rater", score = "Score"),
+    "Only two distinct score values.*gap = 4"
+  )
+  expect_equal(ag_15$summary$Estimate[ag_15$summary$Metric == "AdjacentAgreement"], 1.0, tolerance = 1e-12)
+  expect_no_warning(
+    ag_15_decl <- interrater_agreement(d_15, person = "Person", rater = "Rater", score = "Score", categories = 1:5)
+  )
+  expect_equal(ag_15_decl$summary$Estimate[ag_15_decl$summary$Metric == "AdjacentAgreement"], 0.0, tolerance = 1e-12)
+
+  # Shifted odd gap {1, 3, 5} warns when categories is omitted
+  d_135 <- data.frame(
+    Person = rep(paste0("P", 1:6), each = 2L),
+    Rater = rep(c("R1", "R2"), times = 6L),
+    Score = c(1, 3, 3, 5, 1, 5, 1, 3, 3, 5, 5, 3)
+  )
+  expect_warning(
+    interrater_agreement(d_135, person = "Person", rater = "Rater", score = "Score"),
+    "constant gap greater than 1"
+  )
+
+  # Rescaled 10-point grid remains warning-free
+  d_10 <- load_mfrmr_data("example_core")
+  d_10$Score <- d_10$Score * 10
+  expect_no_warning(
+    interrater_agreement(d_10, person = "Person", rater = "Rater", score = "Score", context_facets = "Criterion")
+  )
+})
+
+test_that("anchor_to_baseline inherits slope_prior_sd and facet_shrinkage/facet_prior_sd unless overridden", {
+  d <- load_mfrmr_data("example_core")
+  w1 <- subset(d, Group == "A")
+  w2 <- subset(d, Group == "B")
+
+  base_gpcm <- fit_mfrm(
+    w1, "Person", c("Rater", "Criterion"), "Score",
+    model = "GPCM", slope_facet = "Criterion", method = "MML",
+    control = list(slope_prior_sd = 1.5, quad_points = 15L, mml_integration = "fixed")
+  )
+  linked_gpcm <- suppressWarnings(anchor_to_baseline(
+    w2, base_gpcm, "Person", c("Rater", "Criterion"), "Score",
+    anchor_facets = "Criterion",
+    control = list(quad_points = 15L, mml_integration = "fixed")
+  ))
+  expect_equal(linked_gpcm$fit$control$slope_l2_pen, 1 / (1.5^2), tolerance = 1e-12)
+
+  linked_gpcm_ov <- suppressWarnings(anchor_to_baseline(
+    w2, base_gpcm, "Person", c("Rater", "Criterion"), "Score",
+    anchor_facets = "Criterion",
+    control = list(slope_prior_sd = NULL, quad_points = 15L, mml_integration = "fixed")
+  ))
+  expect_equal(linked_gpcm_ov$fit$control$slope_l2_pen, 0, tolerance = 1e-12)
+
+  base_sh <- fit_mfrm(
+    w1, "Person", c("Rater", "Criterion"), "Score",
+    model = "RSM", method = "MML",
+    control = list(facet_shrinkage = "laplace", facet_prior_sd = 2.0,
+                   quad_points = 15L, mml_integration = "fixed")
+  )
+  linked_sh <- suppressWarnings(anchor_to_baseline(
+    w2, base_sh, "Person", c("Rater", "Criterion"), "Score",
+    anchor_facets = "Criterion",
+    control = list(quad_points = 15L, mml_integration = "fixed")
+  ))
+  expect_equal(linked_sh$fit$control$facet_l2_pen, 1 / (2.0^2), tolerance = 1e-12)
+
+  linked_sh_ov <- suppressWarnings(anchor_to_baseline(
+    w2, base_sh, "Person", c("Rater", "Criterion"), "Score",
+    anchor_facets = "Criterion",
+    control = list(facet_shrinkage = "none", quad_points = 15L, mml_integration = "fixed")
+  ))
+  expect_equal(linked_sh_ov$fit$control$facet_l2_pen, 0, tolerance = 1e-12)
+})

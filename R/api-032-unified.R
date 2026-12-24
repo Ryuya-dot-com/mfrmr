@@ -1212,7 +1212,12 @@
   same_lik <- length(methods) == 1L && methods %in% c("MML", "CML") && length(ns) == 1L &&
     all(vapply(fits[-1L], function(f) .mfrm_same_likelihood_basis(fits[[1L]], f), logical(1)))
   ready <- all(vapply(fits, function(f) .mfrm_readiness(f)$ready, logical(1)))
-  penalized <- any(vapply(fits, .mfrm_is_penalized, logical(1)))
+  pen_rows <- vapply(fits, .mfrm_is_penalized, logical(1))
+  if (any(pen_rows)) {
+    tbl$AIC[pen_rows] <- NA_real_
+    tbl$BIC[pen_rows] <- NA_real_
+  }
+  penalized <- any(pen_rows)
   ic_reason <- if (length(methods) != 1L) {
     paste0("The estimators use different likelihoods (", paste(methods, collapse = ", "), ").")
   } else if (!methods %in% c("MML", "CML")) {
@@ -1502,7 +1507,16 @@ interrater_agreement <- function(data, person = "Person", rater = "Rater", score
     }
     else {
         cats <- sort(unique(y))
-        if (length(cats) >= 3L) {
+        if (length(cats) == 2L && (cats[2L] - cats[1L]) > 1 + 1e-8) {
+            warning(
+                sprintf(
+                    "Only two distinct score values were observed (%s, %s; gap = %s), so they are treated as adjacent (AdjacentAgreement = 1.00). Supply `categories` explicitly if unobserved intermediate rubric categories exist.",
+                    format(cats[1L]), format(cats[2L]), format(cats[2L] - cats[1L])
+                ),
+                call. = FALSE
+            )
+        }
+        else if (length(cats) >= 3L) {
             diffs <- diff(cats)
             if (max(diffs) - min(diffs) > 1e-8 * max(1.0, max(diffs))) {
                 warning(
@@ -1512,6 +1526,19 @@ interrater_agreement <- function(data, person = "Person", rater = "Rater", score
                     "). Supply `categories` explicitly if unobserved rubric categories should be preserved, as this affects adjacent agreement and Gwet's AC2.",
                     call. = FALSE
                 )
+            }
+            else {
+                d <- diffs[1L]
+                if (d > 1 + 1e-8 && all(abs(cats - round(cats)) < 1e-8) &&
+                    any(abs(cats - round(cats / d) * d) > 1e-8)) {
+                    warning(
+                        "Observed integer scores have a constant gap greater than 1 (",
+                        paste(utils::head(cats, 6L), collapse = ", "),
+                        if (length(cats) > 6L) ", ..." else "",
+                        "). Supply `categories` explicitly if unobserved intermediate rubric categories should be preserved, as this affects adjacent agreement and Gwet's AC2.",
+                        call. = FALSE
+                    )
+                }
             }
         }
     }

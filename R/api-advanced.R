@@ -253,6 +253,13 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
             baseline_fit$encoding$step_facet %||% "Common"
         else baseline_fit$encoding$step_facet
     }
+    supplied_ctrl <- c(names(dots), names(dots$control))
+    if (!any(c("facet_shrinkage", "facet_prior_sd") %in% c(supplied, supplied_ctrl)) &&
+        identical(method, baseline_fit$method) &&
+        isTRUE(baseline_fit$control$facet_l2_pen > 0)) {
+        args$control$facet_shrinkage <- "laplace"
+        args$control$facet_prior_sd <- 1 / sqrt(baseline_fit$control$facet_l2_pen)
+    }
     if (identical(model, "GPCM") && identical(baseline_fit$model, "GPCM")) {
         if (!"slope_facet" %in% supplied) args$slope_facet <- base_enc$slope_facets
         families <- args$slope_facet %||% args$spec$slope_facet
@@ -260,6 +267,9 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
         if (!"slope_reference" %in% supplied && length(families) > 1L && ref %in% families)
             args$spec$slope_reference <- ref
         if (!"slope_type" %in% supplied) args$spec$slope_type <- base_enc$slope_type
+        if (!"slope_prior_sd" %in% supplied_ctrl && isTRUE(baseline_fit$control$slope_l2_pen > 0)) {
+            args$control$slope_prior_sd <- 1 / sqrt(baseline_fit$control$slope_l2_pen)
+        }
     }
     if (!"rating_min" %in% supplied) args$rating_min <- baseline_fit$rating_min
     if (!"rating_max" %in% supplied) args$rating_max <- baseline_fit$rating_max

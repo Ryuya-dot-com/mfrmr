@@ -33,7 +33,8 @@ An S3 object of class \code{"mfrm_anchored_fit"} containing \code{fit} (new coho
 For Rasch MML, the linked fit inherits a fixed baseline SD and its mean
 specification when neither population option is supplied. Supply person
 covariates for the new cohort when the inherited formula requires them.
-Under the same estimator, \code{person_score} (\code{"EAP"} or \code{"WLE"})
+Under the same estimator, \code{person_score} (\code{"EAP"} or \code{"WLE"}),
+baseline \code{facet_shrinkage} / \code{facet_prior_sd} when Laplace-shrunk,
 and baseline \code{facet_interactions} (for facet pairs present in
 \code{facets}, together with \code{interaction_policy} and
 \code{interaction_prior_sd} when regularized) are inherited unless explicitly
@@ -43,8 +44,8 @@ also inherits the baseline step formula unless explicitly overridden.
 It re-estimates steps for the new ratings. Use \code{\link{mfrm_calibration_bundle}}
 to freeze the full calibration for scoring. Drift reference comparisons
 are unavailable for two-facet steps.
-For a GMFRM baseline, slope placement, slope facets, and the reference facet
-are inherited independently. Repeating the same slope facets retains the
+For a GMFRM baseline, slope placement, slope facets, the reference facet, and
+\code{slope_prior_sd} (when penalized) are inherited unless explicitly overridden. Repeating the same slope facets retains the
 baseline placement and reference. When changing the families, a baseline
 reference still present among multiple families remains the reference.
 For the same response model and step owner, common levels retain their

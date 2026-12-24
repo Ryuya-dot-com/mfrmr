@@ -3595,11 +3595,11 @@ logLik.mfrm_fit <- function(object, ...) {
         return(-2 * as.numeric(ll) + penalty * attr(ll, "df", exact = TRUE))
     }
     if (any(vapply(fits, inherits, logical(1), "mfrm_testlet"))) {
+        if (any(vapply(fits, function(f) inherits(f, "mfrm_fit") && .mfrm_is_penalized(f), logical(1))))
+            stop(criterion, " comparison requires unpenalized likelihood estimates.", call. = FALSE)
         t <- .testlet_compare_models(fits, paste0("Model", seq_along(fits)), nested = FALSE)
         if (!all(t$InferenceReady) || any(!is.finite(c(t$AIC, t$BIC))))
             stop(criterion, " comparison unavailable. Calibration requires review. See summary() for each fit.", call. = FALSE)
-        if (any(vapply(fits, function(f) inherits(f, "mfrm_fit") && .mfrm_is_penalized(f), logical(1))))
-            stop(criterion, " comparison requires unpenalized likelihood estimates.", call. = FALSE)
         t$Model <- t$Call
     } else {
         cmp <- .mfrm_compare_fits(fits, warn_constraints = FALSE)

@@ -58,9 +58,15 @@
   decision_fair <- pt$FairM
   decision_fair[monotone_resolved_max] <- bounds$max[monotone_resolved_max]
   decision_fair[monotone_resolved_min] <- bounds$min[monotone_resolved_min]
-  cal_blocked <- !isTRUE(readiness$ready) &&
-    any(c("structural_likelihood_boundary", "no_finite_calibration",
-          "nonfinite_calibration", "solver_error") %in% readiness$reason_codes)
+  step_only_boundary <- !isTRUE(readiness$ready) && identical(fit$method, "MML") &&
+    !isTRUE(fit$control$facet_l2_pen > 0) &&
+    "structural_likelihood_boundary" %in% readiness$reason_codes &&
+    !any(c("no_finite_calibration", "nonfinite_calibration", "solver_error") %in% readiness$reason_codes) &&
+    !.mfrm_mml_has_location_boundary(fit)
+  cal_blocked <- !isTRUE(readiness$ready) && (
+    any(c("no_finite_calibration", "nonfinite_calibration", "solver_error") %in% readiness$reason_codes) ||
+      ("structural_likelihood_boundary" %in% readiness$reason_codes && !step_only_boundary)
+  )
   if (cal_blocked) {
     decision_fair[] <- NA_real_
   } else {

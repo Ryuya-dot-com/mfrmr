@@ -18,6 +18,53 @@ mfrm_fair_reference_score_fit <- function(fit) .mfrm_validate_fit(fit)
   all(.mfrm_bound_components(Matrix::Matrix(link, sparse = TRUE)) == 1L)
 }
 
+# Determine whether an MML structural likelihood boundary involves any facet
+# or population-covariate location direction (as opposed to purely unobserved
+# step categories). When lpSolve returns a step-only recession direction on a
+# dataset that has both an unused category and a separated rater, a second LP
+# with step columns omitted tests the non-step location cone directly.
+.mfrm_mml_has_location_boundary <- function(fit, audit = NULL) {
+  if (!identical(fit$method, "MML") || isTRUE(fit$control$facet_l2_pen > 0)) return(FALSE)
+  if (is.null(audit)) audit <- .mfrm_current_boundary(fit)
+  if (!isTRUE(audit$detected)) return(FALSE)
+  e <- fit$encoding
+  lay <- fit$xi_layout
+  if (is.null(lay) || !length(audit$direction)) return(TRUE)
+  active_f <- which(lay$facet_len > 0L)
+  if (isTRUE(fit$control$interaction_l2_pen > 0) &&
+      length(e$facet_is_interaction) == length(e$facets)) {
+    active_f <- active_f[e$facet_is_interaction[active_f] == 0L]
+  }
+  f_cols <- if (length(active_f)) sum(lay$facet_len[active_f]) else 0L
+  s_cols <- lay$step_len
+  facet_dir <- f_cols > 0L &&
+    any(abs(audit$direction[seq_len(min(f_cols, length(audit$direction)))]) > 1e-6)
+  if (facet_dir) return(TRUE)
+  pop_start <- f_cols + s_cols
+  if (length(audit$direction) > pop_start && identical(e$pop_mode, 1L) &&
+      is.matrix(e$pop_X_mat) && ncol(e$pop_X_mat) > 1L) {
+    pop_cols <- (pop_start + 1L):min(length(audit$direction), pop_start + ncol(e$pop_X_mat))
+    if (length(pop_cols) != ncol(e$pop_X_mat)) return(TRUE)
+    pop_shift <- drop(e$pop_X_mat %*% audit$direction[pop_cols])
+    if (length(pop_shift) > 0L && diff(range(pop_shift)) > 1e-6) return(TRUE)
+  }
+  sc <- .mfrm_structural_contrasts(fit)
+  D <- sc$contrasts
+  if (!length(D) || !nrow(D) || !length(sc$step_cols)) return(FALSE)
+  keep_cols <- setdiff(seq_len(ncol(D)), sc$step_cols)
+  if (!length(keep_cols)) return(FALSE)
+  D_f <- D[, keep_cols, drop = FALSE]
+  qf <- ncol(D_f)
+  lp_f <- lpSolve::lp("max", c(colSums(D_f), -colSums(D_f)),
+                      rbind(cbind(D_f, -D_f), diag(2L * qf)),
+                      c(rep(">=", nrow(D_f)), rep("<=", 2L * qf)),
+                      c(rep(0, nrow(D_f)), rep(1, 2L * qf)))
+  if (lp_f$status != 0L) return(TRUE)
+  df_dir <- lp_f$solution[seq_len(qf)] - lp_f$solution[qf + seq_len(qf)]
+  cf <- drop(D_f %*% df_dir)
+  min(cf) >= -1e-8 && max(cf) > 1e-6 && sum(cf) > 1e-6
+}
+
 # Fitted probabilities also enter the information matrix. Check identifiability
 # without calling predict(), refitting, or changing the working coefficients.
 .mfrm_score_support <- function(fit, rows = NULL, person = NULL) {
@@ -29,23 +76,7 @@ mfrm_fair_reference_score_fit <- function(fit) .mfrm_validate_fit(fit)
   hold <- function(reason) list(blocked = rep(TRUE, n), location = rep(TRUE, n), reason = reason)
   lay <- fit$xi_layout
   if (fit$method == "MML") {
-    if (!isTRUE(fit$control$facet_l2_pen > 0)) {
-      audit <- .mfrm_current_boundary(fit)
-      if (isTRUE(audit$detected)) {
-        facet_dir <- FALSE
-        if (!is.null(lay) && length(audit$direction) > 0L && sum(lay$facet_len) > 0L) {
-          active_f <- which(lay$facet_len > 0L)
-          if (isTRUE(fit$control$interaction_l2_pen > 0) &&
-              length(e$facet_is_interaction) == length(e$facets)) {
-            active_f <- active_f[e$facet_is_interaction[active_f] == 0L]
-          }
-          n_f_cols <- if (length(active_f)) sum(lay$facet_len[active_f]) else 0L
-          n_f_cols <- min(n_f_cols, length(audit$direction))
-          facet_dir <- n_f_cols > 0L && any(abs(audit$direction[seq_len(n_f_cols)]) > 1e-6)
-        }
-        if (facet_dir) return(hold("no_finite_calibration"))
-      }
-    }
+    if (.mfrm_mml_has_location_boundary(fit)) return(hold("no_finite_calibration"))
     flat_basis <- .mfrm_current_location_rank(fit)$population_flat
     if (!length(flat_basis)) return(NULL)
   } else {

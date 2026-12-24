@@ -98,6 +98,25 @@ Unreleased.
   - Added plain-English next-step hints to `print.mfrm_testlet()` and
     `print.mfrm_drift()` review messages, and added concise "Minimal starting
     recipe" sections to `?mfrm_analysis` and `?fit_mfrm_testlet`.
+- **Unused step categories, penalized `anova()`, agreement gap warnings, and
+  prior inheritance fixes.**
+  - `step_mfrm_diagnose()` / `mfrm_analysis()` pass-rate `decisions` no longer
+    wipe out pass rates when an MML fit's structural boundary direction lies
+    strictly in unused top or interior step thresholds (while continuing to
+    withhold pass rates whenever any rater, facet, or population coordinate lies
+    on the boundary).
+  - `anova()` with `mfrm_testlet` / `mfrm_fit` objects now withholds `AIC`,
+    `BIC`, `LRStat`, and `PValue` as `NA` with a warning for penalized MML fits
+    (and labels `interaction`, `explanatory`, and `penalized` MML models
+    accurately instead of `[additive MML]`). `AIC()` / `BIC()` check penalization
+    before delegating to `.testlet_compare_models()`.
+  - `interrater_agreement(categories = NULL)` now warns when only two distinct
+    score values with gap > 1 (e.g., `1` and `5`) or shifted constant integer
+    gaps > 1 (e.g., `1, 3, 5`) are observed, while keeping rescaled grids such
+    as 10-point steps warning-free and scale-invariant.
+  - `anchor_to_baseline()` now inherits `slope_prior_sd` (for `GPCM` baselines)
+    and `facet_shrinkage` / `facet_prior_sd` (under the same estimator) unless
+    explicitly overridden.
 
 ## Do I need to rerun an earlier analysis? (CRAN 0.3.2 -> 0.4.9)
 

@@ -25,8 +25,10 @@ interrater_agreement(
   \item{categories}{Optional plain numeric vector of declared rubric score categories
     (e.g., \code{0:3}). For raw \code{data.frame} inputs, omitting \code{categories}
     uses the sorted observed distinct score values (preserving invariance to
-    uniform rescaling such as 10-point steps) and warns if observed scores have
-    unequal spacing where unobserved rubric categories may exist. For a fitted
+    uniform rescaling such as 10-point steps) and warns if only two distinct
+    scores with gap greater than 1 (e.g., \code{1} and \code{5}), unequal spacing,
+    or a shifted constant integer gap greater than 1 (e.g., \code{1, 3, 5}) are
+    observed where unobserved rubric categories may exist. For a fitted
     calibration the default is its full declared rubric, including unobserved
     categories. Observed scores outside declared \code{categories} raise an
     error, and \code{model_expected = TRUE} requires \code{categories} to match

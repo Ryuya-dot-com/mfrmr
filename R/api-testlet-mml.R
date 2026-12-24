@@ -946,16 +946,30 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
   }
   ll_v <- vapply(fits, function(f) as.double(stats::logLik(f)), numeric(1))
   df_v <- vapply(fits, function(f) as.integer(attr(stats::logLik(f), "df", exact = TRUE)), integer(1))
-  aic_v <- vapply(fits, stats::AIC, numeric(1))
-  bic_v <- vapply(fits, stats::BIC, numeric(1))
+  pen_v <- vapply(fits, function(f) inherits(f, "mfrm_fit") && .mfrm_is_penalized(f), logical(1))
+  if (any(pen_v)) {
+    warning("Penalized MML fit(s) do not have ordinary unpenalized AIC/BIC or chi-square LRTs; AIC, BIC, LRStat, and PValue are withheld as NA.",
+            call. = FALSE)
+  }
+  aic_v <- vapply(seq_along(fits), function(i) if (pen_v[i]) NA_real_ else stats::AIC(fits[[i]]), numeric(1))
+  bic_v <- vapply(seq_along(fits), function(i) if (pen_v[i]) NA_real_ else stats::BIC(fits[[i]]), numeric(1))
   rdy_v <- vapply(fits, function(f) {
     if (inherits(f, "mfrm_testlet")) isTRUE(.testlet_review_saved(f)$readiness$ready) else isTRUE(.mfrm_readiness(f)$ready)
   }, logical(1))
   desc_v <- vapply(fits, function(f) {
     if (inherits(f, "mfrm_testlet")) {
-      paste0(f$model, " [Person -> ", paste(f$testlet, collapse = " -> "), "]")
+      int_sfx <- if (length(f$prep$interaction_meta) > 0L) "; interactions" else ""
+      paste0(f$model, " [Person -> ", paste(f$testlet, collapse = " -> "), int_sfx, "]")
     } else {
-      paste0(f$model, " [additive MML]")
+      has_int <- length(f$encoding$interaction_meta) > 0L
+      has_exp <- length(f$encoding$explanatory_meta) > 0L ||
+        (is.matrix(f$encoding$pop_X_mat) && ncol(f$encoding$pop_X_mat) > 1L)
+      base_lbl <- if (has_int && has_exp) "interaction + explanatory"
+                  else if (has_int) "interaction"
+                  else if (has_exp) "explanatory"
+                  else "additive"
+      pen_lbl <- if (.mfrm_is_penalized(f)) "penalized " else ""
+      paste0(f$model, " [", pen_lbl, base_lbl, " MML]")
     }
   }, character(1))
 
@@ -966,6 +980,12 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
   for (k in seq_along(fits)[-1L]) {
     a <- fits[[k - 1L]]
     b <- fits[[k]]
+    if (pen_v[k - 1L] || pen_v[k]) {
+      lr_v[k] <- NA_real_
+      pv_v[k] <- NA_real_
+      note_v[k] <- "penalized_likelihood_ineligible"
+      next
+    }
     int_a <- names(a$prep$interaction_meta) %||% character(0)
     int_b <- names(b$prep$interaction_meta) %||% character(0)
     nested_int <- all(int_a %in% int_b) &&
