@@ -645,6 +645,7 @@ step_mfrm_measure <- function(wf,
         NULL
       }
       drift_model <- if (identical(enc_fit$model_code, 0L)) "RSM" else "PCM"
+      drift_person_sd <- if (!is.null(population_sd)) as.numeric(population_sd) else NULL
       wf$spec$drift_quad_points <- drift_quad_points
       wf[["drift"]] <- fit_mfrm_drift(
         data = .mfrm_ingest_ratings(wf$data, sp$person, sp$facets, sp$score)$data,
@@ -655,6 +656,8 @@ step_mfrm_measure <- function(wf,
         facets = other_f,
         score_levels = seq.int(fit$rating_min, fit$rating_max),
         model = drift_model,
+        person_mean = NULL,
+        person_sd = drift_person_sd,
         quad_points = drift_quad_points,
         missing = "omit",
         anchors = drift_anchors

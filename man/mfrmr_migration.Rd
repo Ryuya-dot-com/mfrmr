@@ -152,7 +152,12 @@ that intentionally withhold invalid results.
   centered facets, current MML estimates the mean and SD by default.
   For partially anchored facets, select
   \code{spec = list(centering_scope = "remainder")} only if free
-  elements were originally constrained to sum to zero.}
+  elements were originally constrained to sum to zero.
+  Similarly, \code{fit_mfrm_drift()} now defaults to
+  \code{person_mean = NULL, person_sd = NULL} to freely estimate the cohort
+  ability mean and SD (with Wave-1 rater sum-to-zero centering when no rater
+  anchor is supplied). Pass \code{person_mean = 0, person_sd = 1} to reproduce
+  the pre-0.4.9 fixed \eqn{N(0, 1)} population assumption.}
   \item{JML and screening}{
   Direct fits, batches and workflows now agree on \code{xtreme = 0}.
   Where the adjustment preserves score order and discrimination is fixed,

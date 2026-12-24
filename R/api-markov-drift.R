@@ -329,44 +329,91 @@
         rt_counts = rt_counts, data_hash = data_hash)
 }
 
-.drift_layout <- function(dat, time_mode = c("dynamic", "static"), step_mode = c("rater", "shared")) {
+.drift_layout <- function(dat, time_mode = c("dynamic", "static"), step_mode = c("rater", "shared"),
+    est_pop_mean = FALSE, est_pop_sd = FALSE, pop_mean_fixed = 0, log_pop_sd_fixed = 0) {
     time_mode <- match.arg(time_mode)
     step_mode <- match.arg(step_mode)
+    est_pop_mean <- isTRUE(est_pop_mean)
+    est_pop_sd <- isTRUE(est_pop_sd)
     R <- dat$R
     Tn <- dat$T
     K <- dat$K
     n_u <- K - 2L
     r_anc <- if (length(dat$rater_anchored) == R) as.logical(dat$rater_anchored) else rep(FALSE, R)
     r_val <- if (length(dat$rater_anchor_val) == R) as.double(dat$rater_anchor_val) else rep(NA_real_, R)
+    # Center Wave-1 rater baselines whenever person_mean is free and no rater anchor sets the origin.
+    # Anchoring only a fixed facet (e.g. Criterion) does NOT remove the (theta, beta) shift invariance.
+    wave1_centered <- est_pop_mean && !any(r_anc)
     D1 <- matrix(0, nrow = Tn - 1L, ncol = Tn)
     for (t in seq_len(Tn - 1L)) {
         D1[t, t] <- -1
         D1[t, t + 1L] <- 1
     }
     DtD_full <- crossprod(D1)
+    B_shift <- rbind(0, diag(Tn - 1L))
+    DtD_shift <- crossprod(D1 %*% B_shift)
+    B_w1 <- if (wave1_centered) {
+        if (R >= 2L) qr.Q(qr(stats::contr.sum(R))) else matrix(0, nrow = 1L, ncol = 0L)
+    } else {
+        NULL
+    }
+    w1_free_idx <- if (wave1_centered) seq_len(max(R - 1L, 0L)) else integer(0)
     rater_tilde_idx <- vector("list", R)
     rater_free_idx <- vector("list", R)
+    rater_rw_free_idx <- vector("list", R)
     rater_B <- vector("list", R)
     rater_d0 <- vector("list", R)
     rater_DtD <- vector("list", R)
+    rater_rw_DtD <- vector("list", R)
     off_bt <- 0L
-    off_bf <- 0L
+    off_bf <- length(w1_free_idx)
     for (r in seq_len(R)) {
-        if (identical(time_mode, "dynamic")) {
+        if (wave1_centered) {
+            if (identical(time_mode, "dynamic")) {
+                t_idx <- off_bt + seq_len(Tn)
+                off_bt <- off_bt + Tn
+                d_idx <- off_bf + seq_len(Tn - 1L)
+                off_bf <- off_bf + (Tn - 1L)
+                f_idx <- c(w1_free_idx, d_idx)
+                rw_idx <- d_idx
+                B_w1_r <- if (ncol(B_w1) > 0L) {
+                    matrix(rep(B_w1[r, , drop = TRUE], each = Tn), nrow = Tn, ncol = ncol(B_w1))
+                } else {
+                    matrix(0, nrow = Tn, ncol = 0L)
+                }
+                B_r <- cbind(B_w1_r, B_shift)
+                d0_r <- numeric(Tn)
+                DtD_r <- DtD_shift
+                rw_DtD_r <- DtD_shift
+            } else {
+                t_idx <- off_bt + 1L
+                off_bt <- off_bt + 1L
+                f_idx <- w1_free_idx
+                rw_idx <- integer(0)
+                B_r <- B_w1[r, , drop = FALSE]
+                d0_r <- 0
+                DtD_r <- matrix(0, 0L, 0L)
+                rw_DtD_r <- matrix(0, 0L, 0L)
+            }
+        } else if (identical(time_mode, "dynamic")) {
             t_idx <- off_bt + seq_len(Tn)
             off_bt <- off_bt + Tn
             if (!r_anc[r]) {
                 f_idx <- off_bf + seq_len(Tn)
                 off_bf <- off_bf + Tn
+                rw_idx <- f_idx
                 B_r <- diag(Tn)
                 d0_r <- numeric(Tn)
                 DtD_r <- DtD_full
+                rw_DtD_r <- DtD_full
             } else {
                 f_idx <- off_bf + seq_len(Tn - 1L)
                 off_bf <- off_bf + (Tn - 1L)
-                B_r <- rbind(0, diag(Tn - 1L))
+                rw_idx <- f_idx
+                B_r <- B_shift
                 d0_r <- rep(r_val[r], Tn)
-                DtD_r <- crossprod(D1 %*% B_r)
+                DtD_r <- DtD_shift
+                rw_DtD_r <- DtD_shift
             }
         } else {
             t_idx <- off_bt + 1L
@@ -374,21 +421,27 @@
             if (!r_anc[r]) {
                 f_idx <- off_bf + 1L
                 off_bf <- off_bf + 1L
+                rw_idx <- f_idx
                 B_r <- matrix(1, 1L, 1L)
                 d0_r <- 0
                 DtD_r <- matrix(0, 1L, 1L)
+                rw_DtD_r <- matrix(0, 1L, 1L)
             } else {
                 f_idx <- integer(0)
+                rw_idx <- integer(0)
                 B_r <- matrix(0, 1L, 0L)
                 d0_r <- r_val[r]
                 DtD_r <- matrix(0, 0L, 0L)
+                rw_DtD_r <- matrix(0, 0L, 0L)
             }
         }
         rater_tilde_idx[[r]] <- t_idx
         rater_free_idx[[r]] <- f_idx
+        rater_rw_free_idx[[r]] <- rw_idx
         rater_B[[r]] <- B_r
         rater_d0[[r]] <- d0_r
         rater_DtD[[r]] <- DtD_r
+        rater_rw_DtD[[r]] <- rw_DtD_r
     }
     n_beta_tilde <- off_bt
     n_beta_free <- off_bf
@@ -405,16 +458,20 @@
     }
     n_facet_tilde <- sum(f_sizes_tilde)
     n_facet_free <- sum(f_sizes_free)
-    n_tilde <- n_beta_tilde + n_facet_tilde + n_step
-    n_free <- n_beta_free + n_facet_free + n_step
+    n_pop_free <- as.integer(est_pop_mean) + as.integer(est_pop_sd)
+    pop_mean_free_idx <- if (est_pop_mean) as.integer(n_beta_free + n_facet_free + n_step + 1L) else NA_integer_
+    pop_sd_free_idx <- if (est_pop_sd) as.integer(n_beta_free + n_facet_free + n_step + as.integer(est_pop_mean) + 1L) else NA_integer_
+    n_tilde <- n_beta_tilde + n_facet_tilde + n_step + n_pop_free
+    n_free <- n_beta_free + n_facet_free + n_step + n_pop_free
     if (n_free == 0L) {
         stop("All parameters in fit_mfrm_drift() are fixed by anchors; at least one free parameter is required.", call. = FALSE)
     }
     has_facets <- length(f_names) > 0L
     has_anchors <- any(r_anc) || (has_facets && any(vapply(dat$facet_anchored[f_names], function(m) isTRUE(any(m)), logical(1))))
-    has_map <- has_facets || has_anchors
+    has_map <- has_facets || has_anchors || wave1_centered
     C <- NULL
     d0 <- NULL
+    C_beta <- NULL
     f_tilde_offsets <- integer(length(f_names))
     f_free_offsets <- integer(length(f_names))
     if (has_map) {
@@ -427,6 +484,9 @@
             if (length(f_idx) > 0L) {
                 C[t_idx, f_idx] <- rater_B[[r]]
             }
+        }
+        if (wave1_centered && identical(time_mode, "dynamic")) {
+            C_beta <- C[seq_len(n_beta_tilde), seq_len(n_beta_free), drop = FALSE]
         }
         off_t <- n_beta_tilde
         off_f <- n_beta_free
@@ -445,6 +505,11 @@
         }
         if (n_step > 0L) {
             C[cbind(off_t + seq_len(n_step), off_f + seq_len(n_step))] <- 1
+            off_t <- off_t + n_step
+            off_f <- off_f + n_step
+        }
+        if (n_pop_free > 0L) {
+            C[cbind(off_t + seq_len(n_pop_free), off_f + seq_len(n_pop_free))] <- 1
         }
     }
     obs_ord <- order(dat$j)
@@ -467,10 +532,15 @@
     u_tilde_offset <- as.integer(n_beta_tilde + n_facet_tilde)
     list(time_mode = time_mode, step_mode = step_mode, n_u = n_u, n_beta = n_beta_tilde,
         n_beta_tilde = n_beta_tilde, n_beta_free = n_beta_free,
+        wave1_centered = wave1_centered, B_w1 = B_w1, w1_free_idx = w1_free_idx, C_beta = C_beta,
         rater_tilde_idx = rater_tilde_idx, rater_free_idx = rater_free_idx,
-        rater_B = rater_B, rater_d0 = rater_d0, rater_DtD = rater_DtD,
+        rater_rw_free_idx = rater_rw_free_idx,
+        rater_B = rater_B, rater_d0 = rater_d0, rater_DtD = rater_DtD, rater_rw_DtD = rater_rw_DtD,
         rater_anchored = r_anc, rater_anchor_val = r_val,
         n_facet_tilde = n_facet_tilde, n_facet_free = n_facet_free, n_step = n_step,
+        est_pop_mean = est_pop_mean, est_pop_sd = est_pop_sd,
+        pop_mean_fixed = as.numeric(pop_mean_fixed), log_pop_sd_fixed = as.numeric(log_pop_sd_fixed),
+        n_pop_free = n_pop_free, pop_mean_free_idx = pop_mean_free_idx, pop_sd_free_idx = pop_sd_free_idx,
         n_tilde = n_tilde, n_free = n_free, has_facets = has_facets, has_anchors = has_anchors, has_map = has_map,
         f_names = f_names, f_sizes_tilde = f_sizes_tilde, f_sizes_free = f_sizes_free,
         f_tilde_offsets = f_tilde_offsets, f_free_offsets = f_free_offsets,
@@ -488,7 +558,11 @@
         x_obs0 = layout$x_obs0, loc_idx0 = layout$loc_idx0, n_loc_blocks = layout$n_loc_blocks, R = dat$R,
         K = dat$K, u_tilde_offset = layout$u_tilde_offset, step_rater = identical(layout$step_mode, "rater"),
         quad_nodes = as.numeric(quad$nodes), quad_weights = as.numeric(quad$weights), D = as.numeric(D),
-        need_hessian = isTRUE(need_hessian))
+        need_hessian = isTRUE(need_hessian),
+        pop_mean_fixed = as.numeric(layout$pop_mean_fixed %||% 0),
+        log_pop_sd_fixed = as.numeric(layout$log_pop_sd_fixed %||% 0),
+        est_pop_mean = isTRUE(layout$est_pop_mean),
+        est_pop_sd = isTRUE(layout$est_pop_sd))
     grad <- if (use_map)
         as.numeric(crossprod(layout$C, res$grad_tilde))
     else res$grad_tilde
@@ -519,8 +593,27 @@
     log_norm <- 0
     if (layout$time_mode == "static" || prior_mode == "iid") {
         if (n_beta_free > 0L) {
-            diag(P)[seq_len(n_beta_free)] <- 1/(beta1_sd^2)
-            log_norm <- log_norm - n_beta_free * log(beta1_sd)
+            if (isTRUE(layout$wave1_centered) && identical(layout$time_mode, "dynamic")) {
+                idx_b <- seq_len(n_beta_free)
+                P[idx_b, idx_b] <- crossprod(layout$C_beta)/(beta1_sd^2)
+                log_norm <- log_norm - n_beta_free * log(beta1_sd)
+            } else {
+                diag(P)[seq_len(n_beta_free)] <- 1/(beta1_sd^2)
+                log_norm <- log_norm - n_beta_free * log(beta1_sd)
+            }
+        }
+    }
+    else if (isTRUE(layout$wave1_centered)) {
+        if (length(layout$w1_free_idx) > 0L) {
+            diag(P)[layout$w1_free_idx] <- 1/(beta1_sd^2)
+            log_norm <- log_norm - length(layout$w1_free_idx) * log(beta1_sd)
+        }
+        for (r in seq_len(R)) {
+            idx_rw <- layout$rater_rw_free_idx[[r]]
+            DtD_r <- layout$rater_rw_DtD[[r]]
+            prec_rw <- exp(-2 * log_sigma_r[r])
+            P[idx_rw, idx_rw] <- prec_rw * DtD_r
+            log_norm <- log_norm - (Tn - 1L) * log_sigma_r[r]
         }
     }
     else {
@@ -583,8 +676,19 @@
         step <- tryCatch(solve(H_tot, g), error = function(e) qr.solve(H_tot, g))
         alpha <- 1
         accepted <- FALSE
+        idx_sd <- layout$pop_sd_free_idx
         while (alpha >= 1e-06) {
             xi_try <- xi + alpha * step
+            if (isTRUE(layout$est_pop_sd)) {
+                eta_try <- xi_try[idx_sd]
+                if (!is.finite(eta_try) || eta_try < -4.5 || eta_try > 3.5) {
+                    if (alpha >= 1e-04) {
+                        alpha <- alpha * 0.5
+                        next
+                    }
+                    xi_try[idx_sd] <- min(max(if (is.finite(eta_try)) eta_try else 0, -4.0), 3.0)
+                }
+            }
             ev_try <- .drift_mml_eval(xi_try, dat, quad, layout, D = D, need_hessian = FALSE)
             pen_try <- .drift_prior_penalty(xi_try, dat, layout, prior_mode, log_sigma_r, beta1_sd, step_sd)
             obj_try <- ev_try$ll + pen_try$lp
@@ -627,21 +731,32 @@
 fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(), score_levels = NULL,
     model = c("PCM", "RSM"), drift_mode = c("markov_hetero", "markov_homo", "independent", "static"),
     eb_method = c("em_laplace", "full_laplace"), mu_sigma = -2, delta_sigma = 1, beta1_sd = 1, step_sd = 1,
-    person_sd = 1, logistic_scale = 1, quad_points = 81L, maxit = 60L, tol = 1e-06, missing = c("error",
-        "omit"), drift_threshold = 0.3, flag_se_ratio = 2, anchors = NULL) {
+    person_mean = NULL, person_sd = NULL, logistic_scale = 1, quad_points = 81L, maxit = 60L, tol = 1e-06,
+    missing = c("error", "omit"), drift_threshold = 0.3, flag_se_ratio = 2, anchors = NULL) {
     t_start <- proc.time()
     model <- match.arg(model)
     drift_mode <- match.arg(drift_mode)
     eb_method <- match.arg(eb_method)
     missing <- .mfrm_match_missing(missing, c("error", "omit"))
     for (nm_val in list(list("delta_sigma", delta_sigma, 0), list("beta1_sd", beta1_sd, 0), list("step_sd",
-        step_sd, 0), list("person_sd", person_sd, 0), list("logistic_scale", logistic_scale, 0), list("tol",
-        tol, 0))) {
+        step_sd, 0), list("logistic_scale", logistic_scale, 0), list("tol", tol, 0))) {
         v <- nm_val[[2L]]
         if (!is.numeric(v) || is.complex(v) || length(v) != 1L || !is.finite(v) || v <= nm_val[[3L]]) {
             stop(sprintf("`%s` must be a single finite positive number.", nm_val[[1L]]), call. = FALSE)
         }
     }
+    if (!is.null(person_mean) && (!is.numeric(person_mean) || is.complex(person_mean) ||
+        length(person_mean) != 1L || !is.finite(person_mean))) {
+        stop("`person_mean` must be `NULL` (freely estimated) or a single finite numeric value.", call. = FALSE)
+    }
+    if (!is.null(person_sd) && (!is.numeric(person_sd) || is.complex(person_sd) ||
+        length(person_sd) != 1L || !is.finite(person_sd) || person_sd <= 0)) {
+        stop("`person_sd` must be `NULL` (freely estimated) or a single finite positive number.", call. = FALSE)
+    }
+    est_pop_mean <- is.null(person_mean)
+    est_pop_sd <- is.null(person_sd)
+    pop_mean_fixed <- if (est_pop_mean) 0 else as.numeric(person_mean)
+    log_pop_sd_fixed <- if (est_pop_sd) 0 else log(as.numeric(person_sd))
     if (!is.numeric(mu_sigma) || is.complex(mu_sigma) || length(mu_sigma) != 1L || !is.finite(mu_sigma)) {
         stop("`mu_sigma` must be a single finite numeric value.", call. = FALSE)
     }
@@ -681,14 +796,20 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     } else {
         anchors_applied$Role <- character(0)
     }
-    layout <- .drift_layout(dat, time_mode = time_mode, step_mode = step_mode)
-    quad <- .drift_quadrature_normal(n_quad = quad_points, mean = 0, sd = person_sd)
+    layout <- .drift_layout(dat, time_mode = time_mode, step_mode = step_mode,
+        est_pop_mean = est_pop_mean, est_pop_sd = est_pop_sd,
+        pop_mean_fixed = pop_mean_fixed, log_pop_sd_fixed = log_pop_sd_fixed)
+    quad <- .drift_quadrature_normal(n_quad = quad_points, mean = 0, sd = 1)
     est <- .drift_estimate_outer(dat = dat, quad = quad, layout = layout, drift_mode = drift_mode, eb_method = eb_method,
         mu_sigma = mu_sigma, delta_sigma = delta_sigma, beta1_sd = beta1_sd, step_sd = step_sd, logistic_scale = logistic_scale,
         maxit = maxit, tol = tol)
     inner <- est$inner
+    pop_mean_hat <- if (est_pop_mean) as.numeric(inner$xi[layout$pop_mean_free_idx]) else pop_mean_fixed
+    log_pop_sd_hat <- if (est_pop_sd) as.numeric(inner$xi[layout$pop_sd_free_idx]) else log_pop_sd_fixed
+    pop_sd_hat <- exp(log_pop_sd_hat)
+    pop_sd_at_boundary <- est_pop_sd && (!is.finite(log_pop_sd_hat) || log_pop_sd_hat <= -3.5 || log_pop_sd_hat >= 2.9)
     check_quad_points <- quad_points + 40L
-    quad_fine <- .drift_quadrature_normal(n_quad = check_quad_points, mean = 0, sd = person_sd)
+    quad_fine <- .drift_quadrature_normal(n_quad = check_quad_points, mean = 0, sd = 1)
     ev_fine <- .drift_mml_eval(inner$xi, dat, quad_fine, layout, D = logistic_scale, need_hessian = FALSE)
     ll_diff <- abs(ev_fine$ll - inner$ll)
     grad_diff <- max(abs(ev_fine$grad - inner$grad_mml))
@@ -697,9 +818,13 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         warning(sprintf("Person quadrature is not stable at `quad_points = %d` (|dLogLik| = %.2e, max |dGrad| = %.2e). Refit with larger `quad_points`.",
             quad_points, ll_diff, grad_diff), call. = FALSE)
     }
+    if (pop_sd_at_boundary) {
+        warning(sprintf("Estimated population SD (`%.4f`, log = %.2f) hit the numerical boundary; standard errors and drift flags are withheld. Check score variation or supply a fixed `person_sd`.",
+            pop_sd_hat, log_pop_sd_hat), call. = FALSE)
+    }
     info_ready <- isTRUE(inner$info_positive) && !dat$fixed_separated
     numerical_ready <- isTRUE(est$outer_converged) && isTRUE(inner$grad_max < 1e-04) && info_ready &&
-        quadrature_stable
+        quadrature_stable && !pop_sd_at_boundary
     if (!est$outer_converged) {
         warning("Outer Empirical Bayes iteration reached `maxit` before `tol` convergence; inspect `fit$checks`.",
             call. = FALSE)
@@ -708,7 +833,8 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         warning("One or more fixed-facet levels have only extreme or zero observations; fixed-facet MLE is separated.",
             call. = FALSE)
     }
-    tabs <- .drift_build_tables(dat = dat, layout = layout, quad = quad, inner = inner, est = est, model = model,
+    quad_post <- list(nodes = pop_mean_hat + pop_sd_hat * quad$nodes, weights = quad$weights)
+    tabs <- .drift_build_tables(dat = dat, layout = layout, quad = quad_post, inner = inner, est = est, model = model,
         drift_mode = drift_mode, step_mode = step_mode, logistic_scale = logistic_scale, drift_threshold = drift_threshold,
         flag_se_ratio = flag_se_ratio, numerical_ready = numerical_ready, info_ready = info_ready)
     unobs_rc <- if (identical(model, "PCM"))
@@ -719,6 +845,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         OuterConverged = est$outer_converged, OuterIterations = as.integer(est$outer_iterations), MaxGradient = inner$grad_max,
         QuadraturePoints = quad_points, CheckPoints = check_quad_points, LogLikDifference = ll_diff,
         GradientDifference = grad_diff, QuadratureStable = quadrature_stable, FixedFacetSeparation = dat$fixed_separated,
+        PopSDAtBoundary = pop_sd_at_boundary, Wave1Centered = isTRUE(layout$wave1_centered),
         BridgePersons = dat$bridge_persons, WaveComponents = dat$wave_components, StationaryCohortRequired = dat$bridge_persons ==
             0L || dat$wave_components > 1L, UnobservedRaterWaveCells = as.integer(unobs_rt), UnobservedStepCells = as.integer(unobs_rc),
         AnchoredElements = as.integer(nrow(anchors_applied)),
@@ -732,7 +859,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         eb_method
     else "fixed_prior", NObs = dat$N, NOmitted = dat$N_omitted, NPersons = dat$J, NRaters = dat$R, NWaves = dat$T,
         NCategories = dat$K, NFixedFacets = length(dat$active_facets), LogisticScale = logistic_scale,
-        PersonSD = person_sd, MML_LogLik = inner$ll, LaplaceLogPost = est$laplace_obj, NominalParameters = as.integer(layout$n_free +
+        PersonMean = pop_mean_hat, PersonSD = pop_sd_hat, MML_LogLik = inner$ll, LaplaceLogPost = est$laplace_obj, NominalParameters = as.integer(layout$n_free +
             tabs$n_hyper), EffectiveDF = tabs$eff_df, EffectiveAIC = -2 * inner$ll + 2 * tabs$eff_df,
         EAPReliability = tabs$eap_rel, FlaggedRaters = flagged_count, ElapsedSec = elapsed_sec,
         stringsAsFactors = FALSE)
@@ -746,13 +873,15 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     if (!all(is.na(V_s)))
         dimnames(V_s) <- list(dat$levels$rater, dat$levels$rater)
     out_obj <- structure(list(model_summary = model_summary, severity_table = tabs$severity_table, rater_drift_table = tabs$rater_drift_table,
-        step_table = tabs$step_table, facet_table = tabs$facet_table, person_table = tabs$person_table,
+        step_table = tabs$step_table, facet_table = tabs$facet_table, population_table = tabs$population_table,
+        person_table = tabs$person_table,
         checks = checks, matrices = tabs$matrices, coefficients = xi_hat, vcov_conditional = inner$V_xi,
-        vcov_total = V_total, vcov_hyper = V_s, posterior = list(quad_nodes = quad$nodes, quad_weights = quad$weights,
+        vcov_total = V_total, vcov_hyper = V_s, posterior = list(quad_nodes = quad_post$nodes, quad_weights = quad_post$weights,
             person_weights = inner$pi_jm), input = list(columns = dat$columns, levels = dat$levels, active_facets = dat$active_facets,
             facet_basis = dat$facet_basis, score_levels = dat$score_levels, n_raw = dat$N_raw, n_used = dat$N,
             n_omitted = dat$N_omitted, data_hash = dat$data_hash, anchors = anchors_applied), settings = list(model = model, drift_mode = drift_mode, eb_method = eb_method,
-            mu_sigma = mu_sigma, delta_sigma = delta_sigma, beta1_sd = beta1_sd, step_sd = step_sd, person_sd = person_sd,
+            mu_sigma = mu_sigma, delta_sigma = delta_sigma, beta1_sd = beta1_sd, step_sd = step_sd,
+            person_mean = person_mean, person_sd = person_sd, est_pop_mean = est_pop_mean, est_pop_sd = est_pop_sd,
             logistic_scale = logistic_scale, quad_points = quad_points, maxit = maxit, tol = tol, missing = missing,
             drift_threshold = drift_threshold, flag_se_ratio = flag_se_ratio), hyper_se_version = 2L), class = "mfrm_drift")
     .drift_refresh_object(out_obj)
@@ -773,17 +902,13 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         return(list(inner = inner, outer_converged = TRUE, outer_iterations = 1L, hyper_positive = TRUE,
             log_sigma_hat = rep(NA_real_, R), sigma_map = rep(NA_real_, R), sigma_eap = rep(NA_real_,
                 R), V_s = matrix(NA_real_, R, R), V_total = inner$V_xi, df_hyper = 0, laplace_obj = inner$obj -
-                0.5 * inner$log_det_H + 0.5 * n_facet_free * log(2 * pi)))
+                0.5 * inner$log_det_H + 0.5 * (n_facet_free + (layout$n_pop_free %||% 0L)) * log(2 * pi)))
     }
-    D1 <- matrix(0, nrow = Tn - 1L, ncol = Tn)
-    for (t in seq_len(Tn - 1L)) {
-        D1[t, t] <- -1
-        D1[t, t + 1L] <- 1
-    }
-    DtD <- crossprod(D1)
     s_vec <- rep(mu_sigma, R)
     xi_cur <- xi_init
     outer_converged <- FALSE
+    rw_idx_list <- layout$rater_rw_free_idx %||% layout$rater_free_idx
+    rw_DtD_list <- layout$rater_rw_DtD %||% layout$rater_DtD
     for (out_it in seq_len(maxit)) {
         outer_iterations <- out_it
         inner <- .drift_solve_inner(xi_init = xi_cur, dat = dat, quad = quad, layout = layout, D = logistic_scale,
@@ -791,8 +916,8 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         xi_cur <- inner$xi
         S_r <- numeric(R)
         for (r in seq_len(R)) {
-            idx <- layout$rater_free_idx[[r]]
-            DtD_r <- layout$rater_DtD[[r]]
+            idx <- rw_idx_list[[r]]
+            DtD_r <- rw_DtD_list[[r]]
             b_r <- xi_cur[idx]
             V_rr <- inner$V_xi[idx, idx, drop = FALSE]
             S_r[r] <- sum(b_r * as.numeric(DtD_r %*% b_r)) + sum(DtD_r * V_rr)
@@ -818,8 +943,8 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
             else {
                 h_diag <- numeric(R)
                 for (r in seq_len(R)) {
-                  idx <- layout$rater_free_idx[[r]]
-                  DtD_r <- layout$rater_DtD[[r]]
+                  idx <- rw_idx_list[[r]]
+                  DtD_r <- rw_DtD_list[[r]]
                   V_rr <- inner$V_xi[idx, idx, drop = FALSE]
                   b_r <- xi_cur[idx]
                   A_r <- exp(-2 * s_vec[r]) * DtD_r
@@ -890,8 +1015,8 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     d2Phi_dxi_ds <- matrix(0, nrow = layout$n_free, ncol = R)
     S_r <- numeric(R)
     for (r in seq_len(R)) {
-        idx <- layout$rater_free_idx[[r]]
-        DtD_r <- layout$rater_DtD[[r]]
+        idx <- rw_idx_list[[r]]
+        DtD_r <- rw_DtD_list[[r]]
         b_r <- inner$xi[idx]
         V_rr <- inner$V_xi[idx, idx, drop = FALSE]
         S_r[r] <- sum(b_r * as.numeric(DtD_r %*% b_r)) + sum(DtD_r * V_rr)
@@ -900,11 +1025,11 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     J_xi_s <- inner$V_xi %*% d2Phi_dxi_ds
     H_s_lik <- matrix(0, R, R)
     for (r1 in seq_len(R)) {
-        idx1 <- layout$rater_free_idx[[r1]]
-        A1 <- exp(-2 * s_vec[r1]) * layout$rater_DtD[[r1]]
+        idx1 <- rw_idx_list[[r1]]
+        A1 <- exp(-2 * s_vec[r1]) * rw_DtD_list[[r1]]
         for (r2 in r1:R) {
-            idx2 <- layout$rater_free_idx[[r2]]
-            A2 <- exp(-2 * s_vec[r2]) * layout$rater_DtD[[r2]]
+            idx2 <- rw_idx_list[[r2]]
+            A2 <- exp(-2 * s_vec[r2]) * rw_DtD_list[[r2]]
             V12 <- inner$V_xi[idx1, idx2, drop = FALSE]
             tr_term <- 2 * sum((A1 %*% V12) * (V12 %*% A2))
             val <- -as.numeric(crossprod(d2Phi_dxi_ds[, r1], J_xi_s[, r2])) - tr_term
@@ -958,7 +1083,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         V_total <- matrix(NA_real_, nrow(inner$V_xi), ncol(inner$V_xi))
         sigma_eap <- rep(NA_real_, R)
     }
-    laplace_obj <- inner$obj - 0.5 * inner$log_det_H + 0.5 * n_facet_free * log(2 * pi) + hyper_quad +
+    laplace_obj <- inner$obj - 0.5 * inner$log_det_H + 0.5 * (n_facet_free + (layout$n_pop_free %||% 0L)) * log(2 * pi) + hyper_quad +
         occam_hyper
     list(inner = inner, outer_converged = outer_converged, outer_iterations = outer_iterations, hyper_positive = hyper_positive,
         log_sigma_hat = s_vec, sigma_map = exp(s_vec), sigma_eap = sigma_eap,
@@ -1185,8 +1310,46 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     person_table <- data.frame(Person = dat$levels$person, NObs = p_nobs, NWaves = dat$person_waves,
         MeanScore = p_mean_raw, ThetaEAP = inner$person_eap, ThetaPSD = inner$person_psd, FairM_Wave1 = fair_w1$post_expected,
         FairM_PanelMean = fair_all$post_expected, stringsAsFactors = FALSE)
+    hyper_ok_tab <- isTRUE(est$hyper_positive) || !drift_mode %in% c("markov_hetero", "markov_homo")
+    ready_tab <- isTRUE(numerical_ready) && isTRUE(info_ready)
+    est_mu <- isTRUE(layout$est_pop_mean)
+    est_sd <- isTRUE(layout$est_pop_sd)
+    pop_mu_hat <- if (est_mu) as.numeric(xi_hat[layout$pop_mean_free_idx]) else as.numeric(layout$pop_mean_fixed %||% 0)
+    log_pop_sd_hat <- if (est_sd) as.numeric(xi_hat[layout$pop_sd_free_idx]) else as.numeric(layout$log_pop_sd_fixed %||% 0)
+    pop_sd_hat <- exp(log_pop_sd_hat)
+    if (est_mu) {
+        idx_mu <- layout$pop_mean_free_idx
+        se_mu_cnd <- if (ready_tab) sqrt(max(inner$V_xi[idx_mu, idx_mu], 0)) else NA_real_
+        se_mu_tot <- if (ready_tab && hyper_ok_tab) sqrt(max(V_total[idx_mu, idx_mu], 0)) else NA_real_
+    } else {
+        se_mu_cnd <- NA_real_
+        se_mu_tot <- NA_real_
+    }
+    if (est_sd) {
+        idx_sd <- layout$pop_sd_free_idx
+        se_eta_cnd <- if (ready_tab) sqrt(max(inner$V_xi[idx_sd, idx_sd], 0)) else NA_real_
+        se_eta_tot <- if (ready_tab && hyper_ok_tab) sqrt(max(V_total[idx_sd, idx_sd], 0)) else NA_real_
+        se_sd_cnd <- pop_sd_hat * se_eta_cnd
+        se_sd_tot <- pop_sd_hat * se_eta_tot
+    } else {
+        se_eta_cnd <- NA_real_
+        se_eta_tot <- NA_real_
+        se_sd_cnd <- NA_real_
+        se_sd_tot <- NA_real_
+    }
+    population_table <- data.frame(
+        Parameter = c("Mean", "SD"),
+        Estimate = c(pop_mu_hat, pop_sd_hat),
+        ConditionalSE = c(se_mu_cnd, se_sd_cnd),
+        TotalSE = c(se_mu_tot, se_sd_tot),
+        LogEstimate = c(NA_real_, log_pop_sd_hat),
+        LogConditionalSE = c(NA_real_, se_eta_cnd),
+        LogTotalSE = c(NA_real_, se_eta_tot),
+        Constraint = c(if (est_mu) "estimated" else "fixed", if (est_sd) "estimated" else "fixed"),
+        stringsAsFactors = FALSE
+    )
     list(severity_table = severity_table, rater_drift_table = rater_drift_table, step_table = step_table,
-        facet_table = facet_table, person_table = person_table, eff_df = eff_df, n_hyper = n_hyper, eap_rel = eap_rel,
+        facet_table = facet_table, population_table = population_table, person_table = person_table, eff_df = eff_df, n_hyper = n_hyper, eap_rel = eap_rel,
         matrices = list(beta_rt = beta_rt_mat, se_beta_cond = se_beta_cond, se_beta_total = se_beta_tot,
             d_rm = d_mat, se_d_cond = se_d_cond_mat, se_d_total = se_d_tot_mat, rc_counts = dat$rc_counts,
             rt_counts = dat$rt_counts))
@@ -1195,7 +1358,18 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
 .drift_coordinate_names <- function(dat, layout) {
     r_lv <- dat$levels$rater
     t_lv <- dat$levels$time
-    b_names <- if (layout$time_mode == "dynamic") {
+    b_names <- if (isTRUE(layout$wave1_centered)) {
+        w1_n <- if (length(layout$w1_free_idx) > 0L) paste0("severity_w1_basis:", layout$w1_free_idx) else character()
+        if (layout$time_mode == "dynamic") {
+            d_n <- unlist(lapply(seq_along(r_lv), function(r) {
+                paste0("severity_shift:", r_lv[r], "@", t_lv[-1L])
+            }), use.names = FALSE)
+            c(w1_n, d_n)
+        } else {
+            w1_n
+        }
+    }
+    else if (layout$time_mode == "dynamic") {
         unlist(lapply(seq_along(r_lv), function(r) {
             if (isTRUE(layout$rater_anchored[r])) {
                 paste0("severity_shift:", r_lv[r], "@", t_lv[-1L])
@@ -1206,7 +1380,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     }
     else {
         keep_r <- if (length(layout$rater_anchored) == length(r_lv)) !layout$rater_anchored else rep(TRUE, length(r_lv))
-        paste0("severity:", r_lv[keep_r])
+        if (any(keep_r)) paste0("severity:", r_lv[keep_r]) else character()
     }
     f_names <- character()
     if (layout$has_facets) {
@@ -1227,7 +1401,11 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
             s_names <- paste0("step:d", st_idx)
         }
     }
-    c(b_names, f_names, s_names)
+    p_names <- c(
+        if (isTRUE(layout$est_pop_mean)) "population:mean",
+        if (isTRUE(layout$est_pop_sd)) "population:log_sd"
+    )
+    c(b_names, f_names, s_names, p_names)
 }
 
 .drift_compute_fair_scores <- function(fit_core, ref_raters, ref_waves) {
@@ -1443,6 +1621,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     rd <- x$rater_drift_table
     sp <- x$step_table
     ft <- x$facet_table
+    pt_pop <- x$population_table
 
     if (!ready) {
         if (is.data.frame(st)) {
@@ -1463,6 +1642,11 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         if (is.data.frame(ft) && nrow(ft) > 0L) {
             for (nm in intersect(c("ConditionalSE", "TotalSE"), names(ft))) ft[[nm]] <- rep(NA_real_, nrow(ft))
         }
+        if (is.data.frame(pt_pop) && nrow(pt_pop) > 0L) {
+            for (nm in intersect(c("ConditionalSE", "TotalSE", "LogConditionalSE", "LogTotalSE"), names(pt_pop))) {
+                pt_pop[[nm]] <- rep(NA_real_, nrow(pt_pop))
+            }
+        }
         if (is.data.frame(x$model_summary)) {
             x$model_summary$FlaggedRaters <- NA_integer_
         }
@@ -1481,6 +1665,11 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         }
         if (is.data.frame(sp) && "TotalSE" %in% names(sp)) sp$TotalSE <- rep(NA_real_, nrow(sp))
         if (is.data.frame(ft) && nrow(ft) > 0L && "TotalSE" %in% names(ft)) ft$TotalSE <- rep(NA_real_, nrow(ft))
+        if (is.data.frame(pt_pop) && nrow(pt_pop) > 0L) {
+            for (nm in intersect(c("TotalSE", "LogTotalSE"), names(pt_pop))) {
+                pt_pop[[nm]] <- rep(NA_real_, nrow(pt_pop))
+            }
+        }
         if (is.data.frame(x$model_summary)) {
             x$model_summary$FlaggedRaters <- NA_integer_
         }
@@ -1513,6 +1702,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     x$rater_drift_table <- rd
     x$step_table <- sp
     x$facet_table <- ft
+    x$population_table <- pt_pop
     x
 }
 
@@ -1529,11 +1719,19 @@ print.mfrm_drift <- function(x, digits = 3, ...) {
         format(ms$LogisticScale, digits = 3), x$checks$QuadraturePoints))
     cat(sprintf("  Data: %d ratings | %d persons | %d raters | %d waves | %d categories (%d..%d)\n",
         ms$NObs, ms$NPersons, ms$NRaters, ms$NWaves, ms$NCategories, min(x$input$score_levels), max(x$input$score_levels)))
+    if (is.data.frame(x$population_table) && nrow(x$population_table) == 2L) {
+        pt <- x$population_table
+        cat(sprintf("  Pop : Mean = %.*f (%s) | SD = %.*f (%s)\n",
+            digits, pt$Estimate[1L], pt$Constraint[1L],
+            digits, pt$Estimate[2L], pt$Constraint[2L]))
+    }
     cat(sprintf("  Fit : MML logLik = %.*f | Laplace logPost = %.*f | Eff.df = %.2f | EAP rel = %.*f\n",
         digits, ms$MML_LogLik, digits, ms$LaplaceLogPost, ms$EffectiveDF, digits, ms$EAPReliability))
     cat(sprintf("  Checks: NumericalReady = %s | QuadratureStable = %s | BridgePersons = %d | Flagged raters = %s\n",
         x$checks$NumericalReady, x$checks$QuadratureStable, x$checks$BridgePersons, flag_txt))
-    if (!isTRUE(x$checks$QuadratureStable)) {
+    if (isTRUE(x$checks$PopSDAtBoundary)) {
+        cat("  Review: Estimated population SD hit its numerical boundary; refit with a fixed `person_sd` or inspect score variance.\n")
+    } else if (!isTRUE(x$checks$QuadratureStable)) {
         cat("  Review: Refit with larger `quad_points` (up to 201).\n")
     } else if (!isTRUE(x$checks$NumericalReady) || !isTRUE(x$checks$InformationPositive)) {
         cat("  Review: Inspect `summary(x)` for separation or sparse rater-wave cells.\n")
@@ -1559,7 +1757,9 @@ summary.mfrm_drift <- function(object, level = 0.95, se_type = c("total", "condi
         NULL
     }
     notes <- character()
-    if (!isTRUE(object$checks$NumericalReady) || !isTRUE(object$checks$InformationPositive)) {
+    if (isTRUE(object$checks$PopSDAtBoundary)) {
+        notes <- c(notes, "Estimated population SD hit the numerical boundary; standard errors, drift flags, and confidence intervals are withheld (`NA`).")
+    } else if (!isTRUE(object$checks$NumericalReady) || !isTRUE(object$checks$InformationPositive)) {
         notes <- c(notes, "Numerical readiness check failed; standard errors, drift flags, and confidence intervals are withheld (`NA`).")
     } else if (isTRUE(object$hyper_se_unavailable)) {
         notes <- c(notes, "Saved `markov_homo` hyperparameter covariance predates the prior-precision fix and could not be reconstructed; rerun `fit_mfrm_drift()` for total SEs and intervals.")
@@ -1569,8 +1769,13 @@ summary.mfrm_drift <- function(object, level = 0.95, se_type = c("total", "condi
     if (identical(object$settings$drift_mode, "static")) {
         notes <- c(notes, "Static drift mode constrains rater severity to be time-invariant across waves; drift flags are identically FALSE.")
     }
+    if (isTRUE(object$checks$Wave1Centered)) {
+        notes <- c(notes, "Identification: Wave-1 rater severities are sum-to-zero centered so the cohort ability mean is freely estimated on that origin.")
+    } else if (!isTRUE(object$settings$est_pop_mean) && !is.null(object$settings$person_mean)) {
+        notes <- c(notes, sprintf("Identification: cohort ability mean is fixed at %.3f (`person_mean`).", object$settings$person_mean))
+    }
     if (isTRUE(object$checks$StationaryCohortRequired)) {
-        notes <- c(notes, "Cross-wave identification: waves are not fully linked by common bridge persons; common wave severity shifts rely on a stationary N(0, person_sd^2) cohort distribution.")
+        notes <- c(notes, "Cross-wave identification: waves are not fully linked by common bridge persons; common wave severity shifts rely on a stationary N(mu, sigma^2) cohort distribution.")
     }
     if (object$checks$UnobservedRaterWaveCells > 0L) {
         notes <- c(notes, sprintf("%d rater-by-wave cell(s) have 0 ratings (`Observed == FALSE` in `severity_table`); Markov estimates interpolate across adjacent waves.",
@@ -1590,8 +1795,8 @@ summary.mfrm_drift <- function(object, level = 0.95, se_type = c("total", "condi
         ))
     }
     structure(list(model_summary = object$model_summary, rater_drift = object$rater_drift_table, drift_sd_intervals = ci_sd,
-        severity_intervals = ci_sev, facets = object$facet_table, checks = object$checks, level = level,
-        se_type = se_type, notes = notes), class = "summary.mfrm_drift")
+        severity_intervals = ci_sev, facets = object$facet_table, population = object$population_table,
+        checks = object$checks, level = level, se_type = se_type, notes = notes), class = "summary.mfrm_drift")
 }
 
 print.summary.mfrm_drift <- function(x, digits = 3, ...) {
@@ -1602,6 +1807,15 @@ print.summary.mfrm_drift <- function(x, digits = 3, ...) {
     cat(sprintf("MML logLik = %.*f | Laplace logPost = %.*f | Effective df = %.2f | Effective AIC = %.*f | EAP rel = %.*f\n\n",
         digits, ms$MML_LogLik, digits, ms$LaplaceLogPost, ms$EffectiveDF, digits, ms$EffectiveAIC, digits,
         ms$EAPReliability))
+    if (is.data.frame(x$population) && nrow(x$population) > 0L) {
+        cat("Population Ability Distribution:\n")
+        pop_print <- x$population[, c("Parameter", "Estimate", "ConditionalSE", "TotalSE", "Constraint"), drop = FALSE]
+        for (nm in c("Estimate", "ConditionalSE", "TotalSE")) {
+            pop_print[[nm]] <- round(pop_print[[nm]], digits)
+        }
+        print(pop_print, row.names = FALSE)
+        cat("\n")
+    }
     cat("Rater Drift Summary:\n")
     rd <- x$rater_drift
     num_cols <- vapply(rd, is.numeric, logical(1))
@@ -1613,7 +1827,7 @@ print.summary.mfrm_drift <- function(x, digits = 3, ...) {
     }
     print(rd_print, row.names = FALSE)
     if (nrow(x$facets) > 0L) {
-        cat("\nFixed Facet Estimates (sum-to-zero):\n")
+        cat("\nFixed Facet Estimates:\n")
         ft_print <- x$facets
         for (nm in c("Estimate", "ConditionalSE", "TotalSE")) {
             ft_print[[nm]] <- round(ft_print[[nm]], digits)
@@ -1630,7 +1844,7 @@ print.summary.mfrm_drift <- function(x, digits = 3, ...) {
 }
 
 coef.mfrm_drift <- function(object, parm = c("severity", "drift_sd", "contrasts", "steps", "facets",
-    "all"), ...) {
+    "population", "all"), ...) {
     rlang::check_dots_empty()
     object <- .drift_refresh_object(object)
     parm <- match.arg(parm)
@@ -1651,6 +1865,12 @@ coef.mfrm_drift <- function(object, parm = c("severity", "drift_sd", "contrasts"
         ft <- object$facet_table
         if (nrow(ft) == 0L) return(stats::setNames(numeric(), character()))
         stats::setNames(ft$Estimate, paste0(ft$Facet, ":", ft$Level))
+    }, population = {
+        pt <- object$population_table
+        if (!is.data.frame(pt) || nrow(pt) == 0L) {
+            return(c(Mean = 0, SD = object$model_summary$PersonSD))
+        }
+        stats::setNames(pt$Estimate, pt$Parameter)
     }, all = object$coefficients)
 }
 
@@ -1673,7 +1893,7 @@ vcov.mfrm_drift <- function(object, se_type = c("total", "conditional", "hyper")
     )
 }
 
-confint.mfrm_drift <- function(object, parm = c("severity", "contrasts", "drift_sd", "steps", "facets"),
+confint.mfrm_drift <- function(object, parm = c("severity", "contrasts", "drift_sd", "steps", "facets", "population"),
     level = 0.95, se_type = c("total", "conditional"), ...) {
     rlang::check_dots_empty()
     object <- .drift_refresh_object(object)
@@ -1684,6 +1904,31 @@ confint.mfrm_drift <- function(object, parm = c("severity", "contrasts", "drift_
     }
     z <- stats::qnorm(0.5 + 0.5 * level)
     ready <- isTRUE(object$checks$NumericalReady) && isTRUE(object$checks$InformationPositive)
+    if (identical(parm, "population")) {
+        pt <- object$population_table
+        if (!is.data.frame(pt) || nrow(pt) == 0L) {
+            return(data.frame(Parameter = character(), Estimate = numeric(), SE = numeric(),
+                Lower = numeric(), Upper = numeric(), Constraint = character(),
+                Level = numeric(), SEType = character(), stringsAsFactors = FALSE))
+        }
+        se <- if (identical(se_type, "total")) pt$TotalSE else pt$ConditionalSE
+        log_se <- if (identical(se_type, "total")) pt$LogTotalSE else pt$LogConditionalSE
+        if (!ready) {
+            se <- rep(NA_real_, nrow(pt))
+            log_se <- rep(NA_real_, nrow(pt))
+        }
+        lo <- rep(NA_real_, nrow(pt))
+        hi <- rep(NA_real_, nrow(pt))
+        is_mean <- pt$Parameter == "Mean"
+        is_sd <- pt$Parameter == "SD"
+        lo[is_mean] <- pt$Estimate[is_mean] - z * se[is_mean]
+        hi[is_mean] <- pt$Estimate[is_mean] + z * se[is_mean]
+        lo[is_sd] <- exp(pt$LogEstimate[is_sd] - z * log_se[is_sd])
+        hi[is_sd] <- exp(pt$LogEstimate[is_sd] + z * log_se[is_sd])
+        return(data.frame(Parameter = pt$Parameter, Estimate = pt$Estimate, SE = se,
+            Lower = lo, Upper = hi, Constraint = pt$Constraint,
+            Level = level, SEType = se_type, stringsAsFactors = FALSE))
+    }
     if (identical(parm, "severity")) {
         st <- object$severity_table
         se <- if (identical(se_type, "total"))
@@ -1912,12 +2157,12 @@ predict.mfrm_drift <- function(object, newdata = NULL, type = c("fair_score", "e
 }
 
 as.data.frame.mfrm_drift <- function(x, row.names = NULL, optional = FALSE, component = c("severity",
-    "rater_drift", "steps", "facets", "persons", "summary"), ...) {
+    "rater_drift", "steps", "facets", "population", "persons", "summary"), ...) {
     rlang::check_dots_empty()
     x <- .drift_refresh_object(x)
     component <- match.arg(component)
     switch(component, severity = x$severity_table, rater_drift = x$rater_drift_table, steps = x$step_table,
-        facets = x$facet_table, persons = x$person_table, summary = x$model_summary)
+        facets = x$facet_table, population = x$population_table, persons = x$person_table, summary = x$model_summary)
 }
 
 #' @export
@@ -2011,7 +2256,7 @@ BIC.mfrm_drift <- function(object, ...) {
 
 #' @rdname tidy
 #' @export
-tidy.mfrm_drift <- function(x, component = c("severity", "rater_drift", "steps", "facets", "persons"),
+tidy.mfrm_drift <- function(x, component = c("severity", "rater_drift", "steps", "facets", "population", "persons"),
                             conf.level = 0.95, se_type = c("total", "conditional"), ...) {
     rlang::check_dots_empty()
     x <- .drift_refresh_object(x)
@@ -2090,6 +2335,24 @@ tidy.mfrm_drift <- function(x, component = c("severity", "rater_drift", "steps",
             inference_status = inf_st, inference_reason = inf_rs
         ))
     }
+    if (identical(component, "population")) {
+        ci <- confint.mfrm_drift(x, parm = "population", level = conf.level, se_type = se_type)
+        if (!nrow(ci)) return(tibble::tibble())
+        is_fixed <- ci$Constraint == "fixed"
+        inf_st <- ifelse(is_fixed, "fixed_by_design", status_label)
+        inf_rs <- ifelse(is_fixed, "fixed_by_design", reason_str)
+        return(tibble::tibble(
+            term = ci$Parameter,
+            estimate = ci$Estimate,
+            std.error = ci$SE,
+            conf.low = ci$Lower,
+            conf.high = ci$Upper,
+            constraint = ci$Constraint,
+            interval_basis = se_type,
+            inference_status = inf_st,
+            inference_reason = inf_rs
+        ))
+    }
     pt <- x$person_table
     z <- stats::qnorm(0.5 + 0.5 * conf.level)
     se_p <- if (ready) pt$ThetaPSD else rep(NA_real_, nrow(pt))
@@ -2128,6 +2391,8 @@ glance.mfrm_drift <- function(x, ...) {
         effective_df = ms$EffectiveDF,
         effective_aic = ms$EffectiveAIC,
         eap_reliability = ms$EAPReliability,
+        person_mean = if ("PersonMean" %in% names(ms)) ms$PersonMean else NA_real_,
+        person_sd = if ("PersonSD" %in% names(ms)) ms$PersonSD else NA_real_,
         flagged_raters = ms$FlaggedRaters,
         quadrature_points = ck$QuadraturePoints,
         quadrature_stable = ck$QuadratureStable,

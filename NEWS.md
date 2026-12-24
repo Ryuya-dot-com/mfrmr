@@ -26,7 +26,21 @@ Unreleased.
     `step_mfrm_measure()` support MML individual ability anchors consistently.
     Disjoint MML panels linked via benchmarks are recognized as identified
     (`LinkBasis = "conditional on fixed abilities"`).
-- **Anchor support in `fit_mfrm_drift()` and workflow forwarding.**
+- **Anchor support and free cohort population estimation in `fit_mfrm_drift()` (breaking default change).**
+  - `fit_mfrm_drift()` now defaults to `person_mean = NULL, person_sd = NULL`,
+    freely estimating the cohort ability mean and SD via exact analytic
+    gradients and Louis (1982) observed information in C++ (including
+    second-derivative terms for `log(person_sd)`). When `person_mean = NULL`
+    and no rater anchor is supplied, Wave-1 rater severities are sum-to-zero
+    centered using an orthonormal basis decoupled from the RW1 increment blocks
+    (`Wave1Centered = TRUE`), preserving exact block-diagonal Laplace and
+    Kass-Steffey variance propagation without prior-variance contamination.
+    Pass `person_mean = 0, person_sd = 1` to reproduce the pre-0.4.9 fixed
+    `N(0, 1)` specification.
+  - Added `population_table`, `model_summary$PersonMean`,
+    `checks$PopSDAtBoundary`, `checks$Wave1Centered`, and `"population"`
+    support across `coef()`, `confint()` (Wald for `Mean`, log-normal for
+    `SD`), `as.data.frame()`, `tidy()`, `glance()`, `print()`, and `summary()`.
   - `fit_mfrm_drift()` accepts an optional `anchors` table
     (`Facet`, `Level`, `Anchor`) for time-invariant facets (releasing the
     sum-to-zero constraint on anchored facets) and Wave-1 rater baselines
@@ -37,7 +51,8 @@ Unreleased.
     `inference_status = "fixed_by_design"` in `tidy()`. Extreme-only anchored
     facet levels do not trigger `FixedFacetSeparation`.
   - `step_mfrm_measure()` and `mfrm_analysis()` forward applied time-invariant
-    facet and rater anchors to `fit_mfrm_drift()` when `occasion` is supplied,
+    facet and rater anchors (and explicit `population_sd`, when fixed) to
+    `fit_mfrm_drift()` when `occasion` is supplied,
     while withholding dynamic drift with an explicit `drift_reason` for person,
     occasion, group, or positively oriented anchors.
 - **`model = "GPCM"`, `group_anchors`, and `facet_interactions` in
@@ -93,6 +108,7 @@ from intentional bug and inference fixes:
 | Area | New default in 0.4.9 | Reproduce CRAN 0.3.2 behaviour |
 | --- | --- | --- |
 | MML population prior | Estimate latent mean and SD | `population_formula = NULL, population_sd = 1` |
+| `fit_mfrm_drift()` population prior | Estimate cohort mean and SD (`person_mean = NULL, person_sd = NULL`) | `person_mean = 0, person_sd = 1` |
 | MML quadrature | Automatic order check | `control = list(mml_integration = "fixed", quad_points = 31L)` |
 | JML extreme scores | `xtreme = 0` (`FiniteMeasureCount` excludes extremes; interior cutoffs retain verified extremes via monotone dominance & profile LR) | `control = list(facets_compat = TRUE)` (or `xtreme = 0.3`, when order checks pass) |
 | `tidy()` SE and CIs | `ModelSE` for both (`use_real_se = FALSE`) | `use_real_se = TRUE` (or `se_type = "real"`) |

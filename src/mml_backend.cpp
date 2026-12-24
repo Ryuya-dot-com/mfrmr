@@ -3851,15 +3851,23 @@ writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi,
                                        doubles quad_nodes,
                                        doubles quad_weights,
                                        double D,
-                                       bool need_hessian) {
+                                       bool need_hessian,
+                                       double pop_mean_fixed,
+                                       double log_pop_sd_fixed,
+                                       bool est_pop_mean,
+                                       bool est_pop_sd) {
   const int n_tilde = tilde_psi.size();
+  const int n_pop = (est_pop_mean ? 1 : 0) + (est_pop_sd ? 1 : 0);
+  const int p_struct = n_tilde - n_pop;
+  const int idx_mu = est_pop_mean ? p_struct : -1;
+  const int idx_eta = est_pop_sd ? (p_struct + (est_pop_mean ? 1 : 0)) : -1;
   const int J = person_ptr.size() - 1;
   const int N = r_obs0.size();
   const int M = quad_nodes.size();
   const int n_u = K - 2;
 
   if (J < 1 || N < 1 || M < 1 || K < 2 || R < 1 || n_loc_blocks < 1 ||
-      x_obs0.size() != N || quad_weights.size() != M ||
+      p_struct < 0 || x_obs0.size() != N || quad_weights.size() != M ||
       loc_idx0.size() != N * n_loc_blocks || person_ptr[0] != 0 ||
       person_ptr[J] != N) {
     stop("Invalid dimensions passed to `mfrm_cpp_drift_mml_eval()`.");
@@ -3869,6 +3877,10 @@ writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi,
   for (int p = 0; p < n_tilde; ++p) {
     psi_v[static_cast<size_t>(p)] = tilde_psi[p];
   }
+
+  const double pop_mu = est_pop_mean ? psi_v[static_cast<size_t>(idx_mu)] : pop_mean_fixed;
+  const double pop_eta = est_pop_sd ? psi_v[static_cast<size_t>(idx_eta)] : log_pop_sd_fixed;
+  const double pop_sigma = std::exp(pop_eta);
 
   // Step cumulative sums g_mat (R x K)
   std::vector<double> g_mat(static_cast<size_t>(R) * static_cast<size_t>(K), 0.0);
@@ -3922,10 +3934,13 @@ writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi,
     eta_loc[static_cast<size_t>(i)] = acc;
   }
 
+  std::vector<double> sz_v(static_cast<size_t>(M));
   std::vector<double> nodes_v(static_cast<size_t>(M));
   std::vector<double> log_w(static_cast<size_t>(M));
   for (int q = 0; q < M; ++q) {
-    nodes_v[static_cast<size_t>(q)] = quad_nodes[q];
+    const double sz_q = pop_sigma * quad_nodes[q];
+    sz_v[static_cast<size_t>(q)] = sz_q;
+    nodes_v[static_cast<size_t>(q)] = pop_mu + sz_q;
     log_w[static_cast<size_t>(q)] = std::log(quad_weights[q]);
   }
 
@@ -3961,6 +3976,8 @@ writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi,
       need_hessian ? (static_cast<size_t>(n_tilde) * static_cast<size_t>(M)) : 0u, 0.0);
   std::vector<double> mu_vec(need_hessian ? static_cast<size_t>(n_tilde) : 0u, 0.0);
   std::vector<double> cbar_q(need_hessian ? static_cast<size_t>(M) : 0u, 0.0);
+  std::vector<double> S_theta_q((est_pop_mean || est_pop_sd) ? static_cast<size_t>(M) : 0u, 0.0);
+  std::vector<double> I_theta_q((need_hessian && (est_pop_mean || est_pop_sd)) ? static_cast<size_t>(M) : 0u, 0.0);
   std::vector<double> tail_qm(
       need_hessian ? (static_cast<size_t>(std::max(1, n_u)) * static_cast<size_t>(M)) : 0u, 0.0);
   std::vector<double> ctail_qm(
@@ -4048,6 +4065,18 @@ writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi,
     out_eap[j] = eap1;
     out_psd[j] = std::sqrt(std::max(0.0, eap2 - eap1 * eap1));
 
+    const bool track_pop = est_pop_mean || est_pop_sd;
+    int slot_mu = -1;
+    int slot_eta = -1;
+    if (track_pop) {
+      std::fill(S_theta_q.begin(), S_theta_q.end(), 0.0);
+      if (need_hessian) {
+        std::fill(I_theta_q.begin(), I_theta_q.end(), 0.0);
+        if (est_pop_mean) slot_mu = get_active_slot(idx_mu);
+        if (est_pop_sd) slot_eta = get_active_slot(idx_eta);
+      }
+    }
+
     for (int l = 0; l < n_obs_j; ++l) {
       const int i = p_start + l;
       const int r_i = r_v[static_cast<size_t>(i)];
@@ -4069,7 +4098,11 @@ writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi,
           for (int c = 1; c < K; ++c) {
             cbar += static_cast<double>(c) * p_iq[static_cast<size_t>(c)];
           }
-          g_loc_i += wq * (-D * (c_obs - cbar));
+          const double s_beta = -D * (c_obs - cbar);
+          g_loc_i += wq * s_beta;
+          if (track_pop) {
+            S_theta_q[static_cast<size_t>(q)] += -s_beta;
+          }
           if (n_u > 0) {
             double acc_p = 0.0;
             for (int m = n_u - 1; m >= 0; --m) {
@@ -4096,6 +4129,7 @@ writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi,
 
         double g_loc_i = 0.0;
         double info_bb_i = 0.0;
+        double info_bsz_i = 0.0;
         for (int q = 0; q < M; ++q) {
           const double* p_iq = &p_buf[(static_cast<size_t>(l) * static_cast<size_t>(M) +
                                        static_cast<size_t>(q)) * static_cast<size_t>(K)];
@@ -4113,6 +4147,13 @@ writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi,
           const double s_beta = -D * (c_obs - cbar);
           g_loc_i += wq * s_beta;
           info_bb_i += wq * var_c;
+          if (track_pop) {
+            S_theta_q[static_cast<size_t>(q)] += -s_beta;
+            I_theta_q[static_cast<size_t>(q)] += D2 * var_c;
+            if (est_pop_sd) {
+              info_bsz_i += wq * sz_v[static_cast<size_t>(q)] * var_c;
+            }
+          }
 
           for (int b = 0; b < n_loc_blocks; ++b) {
             S_j[static_cast<size_t>(loc_slots[static_cast<size_t>(b)]) * static_cast<size_t>(M) +
@@ -4137,6 +4178,7 @@ writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi,
           }
         }
         info_bb_i *= D2;
+        info_bsz_i *= D2;
 
         const size_t nt = static_cast<size_t>(n_tilde);
         for (int b1 = 0; b1 < n_loc_blocks; ++b1) {
@@ -4148,6 +4190,16 @@ writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi,
             H_comp_v[g1 + g2 * nt] += info_bb_i;
             H_comp_v[g2 + g1 * nt] += info_bb_i;
           }
+          if (est_pop_mean) {
+            const size_t gmu = static_cast<size_t>(idx_mu);
+            H_comp_v[g1 + gmu * nt] -= info_bb_i;
+            H_comp_v[gmu + g1 * nt] -= info_bb_i;
+          }
+          if (est_pop_sd) {
+            const size_t geta = static_cast<size_t>(idx_eta);
+            H_comp_v[g1 + geta * nt] -= info_bsz_i;
+            H_comp_v[geta + g1 * nt] -= info_bsz_i;
+          }
         }
 
         for (int m = 0; m < n_u; ++m) {
@@ -4157,18 +4209,34 @@ writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi,
           const double ind_m = (x_i >= (m + 1) && x_i <= (K - 2)) ? 1.0 : 0.0;
           double gm_i = 0.0;
           double cov_bu = 0.0;
+          double cov_bu_sz = 0.0;
           for (int q = 0; q < M; ++q) {
             const double wq = pi_j[static_cast<size_t>(q)];
+            const double cov_q = ct_m[static_cast<size_t>(q)] -
+                                 cbar_q[static_cast<size_t>(q)] * t_m[static_cast<size_t>(q)];
             gm_i += wq * (-D * (ind_m - t_m[static_cast<size_t>(q)]));
-            cov_bu += wq * (ct_m[static_cast<size_t>(q)] -
-                            cbar_q[static_cast<size_t>(q)] * t_m[static_cast<size_t>(q)]);
+            cov_bu += wq * cov_q;
+            if (est_pop_sd) {
+              cov_bu_sz += wq * sz_v[static_cast<size_t>(q)] * cov_q;
+            }
           }
           cov_bu *= D2;
+          cov_bu_sz *= D2;
           grad_tilde_v[ui] += gm_i;
           for (int b = 0; b < n_loc_blocks; ++b) {
             const size_t gb = static_cast<size_t>(loc_v[base_l + static_cast<size_t>(b)]);
             H_comp_v[gb + ui * nt] += cov_bu;
             H_comp_v[ui + gb * nt] += cov_bu;
+          }
+          if (est_pop_mean) {
+            const size_t gmu = static_cast<size_t>(idx_mu);
+            H_comp_v[ui + gmu * nt] -= cov_bu;
+            H_comp_v[gmu + ui * nt] -= cov_bu;
+          }
+          if (est_pop_sd) {
+            const size_t geta = static_cast<size_t>(idx_eta);
+            H_comp_v[ui + geta * nt] -= cov_bu_sz;
+            H_comp_v[geta + ui * nt] -= cov_bu_sz;
           }
           for (int mp = m; mp < n_u; ++mp) {
             const size_t ui2 = static_cast<size_t>(u_base_i + mp);
@@ -4183,6 +4251,58 @@ writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi,
             if (mp != m) {
               H_comp_v[ui2 + ui * nt] += cov_uu;
             }
+          }
+        }
+      }
+    }
+
+    if (track_pop) {
+      const size_t nt = static_cast<size_t>(n_tilde);
+      double g_mu_j = 0.0;
+      double g_eta_j = 0.0;
+      double h_mumu_j = 0.0;
+      double h_mueta_j = 0.0;
+      double h_etaeta_j = 0.0;
+      for (int q = 0; q < M; ++q) {
+        const size_t qs = static_cast<size_t>(q);
+        const double wq = pi_j[qs];
+        const double s_th = S_theta_q[qs];
+        const double sz_q = sz_v[qs];
+        if (est_pop_mean) {
+          g_mu_j += wq * s_th;
+          if (need_hessian) {
+            S_j[static_cast<size_t>(slot_mu) * static_cast<size_t>(M) + qs] = s_th;
+            h_mumu_j += wq * I_theta_q[qs];
+          }
+        }
+        if (est_pop_sd) {
+          const double s_eta = sz_q * s_th;
+          g_eta_j += wq * s_eta;
+          if (need_hessian) {
+            S_j[static_cast<size_t>(slot_eta) * static_cast<size_t>(M) + qs] = s_eta;
+            h_etaeta_j += wq * (sz_q * sz_q * I_theta_q[qs] - sz_q * s_th);
+            if (est_pop_mean) {
+              h_mueta_j += wq * sz_q * I_theta_q[qs];
+            }
+          }
+        }
+      }
+      if (est_pop_mean) {
+        const size_t gmu = static_cast<size_t>(idx_mu);
+        grad_tilde_v[gmu] += g_mu_j;
+        if (need_hessian) {
+          H_comp_v[gmu + gmu * nt] += h_mumu_j;
+        }
+      }
+      if (est_pop_sd) {
+        const size_t geta = static_cast<size_t>(idx_eta);
+        grad_tilde_v[geta] += g_eta_j;
+        if (need_hessian) {
+          H_comp_v[geta + geta * nt] += h_etaeta_j;
+          if (est_pop_mean) {
+            const size_t gmu = static_cast<size_t>(idx_mu);
+            H_comp_v[gmu + geta * nt] += h_mueta_j;
+            H_comp_v[geta + gmu * nt] += h_mueta_j;
           }
         }
       }

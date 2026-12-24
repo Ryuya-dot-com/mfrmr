@@ -6,7 +6,9 @@ This version is unreleased.
 
 - **Anchor, interaction, and testlet GPCM parity.** `fit_mfrm()` accepts
   individual person/script ability anchors (`Facet = "Person"`) in ordinary
-  unpenalized `RSM`/`PCM` `MML` calibrations. `fit_mfrm_drift()` accepts
+  unpenalized `RSM`/`PCM` `MML` calibrations. `fit_mfrm_drift()` estimates
+  cohort ability mean and SD by default (`person_mean = NULL, person_sd = NULL`,
+  with exact Wave-1 sum-to-zero centering when unanchored) and accepts
   `anchors` for time-invariant facets and Wave-1 rater baselines (with workflow
   forwarding from `step_mfrm_measure()` and `mfrm_analysis()`).
   `fit_mfrm_testlet()` and `mfrm_testlet_batch_fit()` add `model = "GPCM"`

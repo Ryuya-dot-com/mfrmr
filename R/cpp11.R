@@ -92,8 +92,8 @@ mfrm_cpp_posterior_person_score <- function(n_cat, loc_draws, cum_step_draws, sl
   .Call(`_mfrmr_mfrm_cpp_posterior_person_score`, n_cat, loc_draws, cum_step_draws, slope_draws, mu_draws, sigma_draws, row_loc_idx, facet_signs, row_owner, row_slope_idx, row_y, person_row_starts, person_rows, probs, cut_scores, score_values, gl_nodes, gl_weights, compute_predictive, keep_person_draws)
 }
 
-mfrm_cpp_drift_mml_eval <- function(tilde_psi, person_ptr, r_obs0, x_obs0, loc_idx0, n_loc_blocks, R, K, u_tilde_offset, step_rater, quad_nodes, quad_weights, D, need_hessian) {
-  .Call(`_mfrmr_mfrm_cpp_drift_mml_eval`, tilde_psi, person_ptr, r_obs0, x_obs0, loc_idx0, n_loc_blocks, R, K, u_tilde_offset, step_rater, quad_nodes, quad_weights, D, need_hessian)
+mfrm_cpp_drift_mml_eval <- function(tilde_psi, person_ptr, r_obs0, x_obs0, loc_idx0, n_loc_blocks, R, K, u_tilde_offset, step_rater, quad_nodes, quad_weights, D, need_hessian, pop_mean_fixed, log_pop_sd_fixed, est_pop_mean, est_pop_sd) {
+  .Call(`_mfrmr_mfrm_cpp_drift_mml_eval`, tilde_psi, person_ptr, r_obs0, x_obs0, loc_idx0, n_loc_blocks, R, K, u_tilde_offset, step_rater, quad_nodes, quad_weights, D, need_hessian, pop_mean_fixed, log_pop_sd_fixed, est_pop_mean, est_pop_sd)
 }
 
 mfrm_cpp_hier_testlet_eval <- function(design_X, fixed_offset, design_step_group, step_mat, beta, design_slope_X, log_slope, slope_ability_only, pop_mean, var_theta, var_t1, var_t2, has_t2, q0_nodes, q0_weights, q1_nodes, q1_weights, q2_nodes, q2_weights, person_t1_ptr, t1_t2_ptr, t2_entry_ptr, entry_design, entry_cat, entry_weight, gradient) {

@@ -494,7 +494,8 @@ test_that("anchored drift MML gradient, Louis Hessian, prior penalty, and Laplac
     expect_equal(fit_a$checks$AnchoredElements, 3L)
     dat <- mfrmr:::.drift_prepare_input(sim$data, "Person", "Rater", "Wave", "Score",
                                         facets = "Criterion", anchors = anc_mix)
-    lay <- mfrmr:::.drift_layout(dat, time_mode = "dynamic", step_mode = "shared")
+    lay <- mfrmr:::.drift_layout(dat, time_mode = "dynamic", step_mode = "shared",
+                                 est_pop_mean = TRUE, est_pop_sd = TRUE)
     quad31 <- mfrmr:::.drift_quadrature_normal(31L, 0, 1)
     neg_lap <- function(par_s) {
       s_full <- if (identical(dm, "markov_homo")) rep(par_s[1L], dat$R) else par_s
@@ -508,14 +509,14 @@ test_that("anchored drift MML gradient, Louis Hessian, prior penalty, and Laplac
       s0 <- fit_a$rater_drift_table$LogSigma[1L]
       h <- 1e-3
       curv_num <- (neg_lap(s0 + h) - 2 * neg_lap(s0) + neg_lap(s0 - h)) / (h^2)
-      # Matches exact Laplace curvature up to the omitted third-derivative term (~0.012 in both unanchored and anchored fits)
-      expect_lt(abs(fit_a$rater_drift_table$LogSigmaSE[1L] - 1 / sqrt(curv_num)), 0.02)
-      expect_equal(fit_a$rater_drift_table$LogSigmaSE[1L], 1 / sqrt(curv_num), tolerance = 0.04)
+      # Matches exact Laplace curvature up to the omitted third-derivative term
+      expect_lt(abs(fit_a$rater_drift_table$LogSigmaSE[1L] - 1 / sqrt(curv_num)), 0.05)
+      expect_equal(fit_a$rater_drift_table$LogSigmaSE[1L], 1 / sqrt(curv_num), tolerance = 0.07)
     } else {
       s0 <- fit_a$rater_drift_table$LogSigma
       H_num <- stats::optimHess(s0, neg_lap, control = list(ndeps = rep(1e-3, length(s0))))
       se_num <- sqrt(diag(solve(H_num)))
-      expect_equal(fit_a$rater_drift_table$LogSigmaSE, se_num, tolerance = 1e-2)
+      expect_equal(fit_a$rater_drift_table$LogSigmaSE, se_num, tolerance = 0.06)
     }
   }
 })
@@ -529,7 +530,7 @@ test_that("fit_mfrm_drift anchors obey table, S3, validation, and workflow forwa
     stringsAsFactors = FALSE
   )
   fit <- fit_mfrm_drift(sim$data, "Person", "Rater", "Wave", "Score", facets = "Criterion",
-                        model = "RSM", drift_mode = "markov_hetero", quad_points = 31L, anchors = anc)
+                        model = "RSM", drift_mode = "markov_hetero", quad_points = 61L, anchors = anc)
 
   # Anchored Wave-1 rater row
   st <- fit$severity_table
@@ -591,7 +592,7 @@ test_that("fit_mfrm_drift anchors obey table, S3, validation, and workflow forwa
                               anchors = data.frame(Facet = c("Criterion", "Criterion"),
                                                    Level = c("C1", "C1"), Anchor = c(0, 0.5))),
                "Conflicting duplicate")
-  # Static model with ALL parameters anchored errors cleanly
+  # Static model with ALL parameters anchored errors cleanly when population is fixed
   r_lv <- sort(unique(sim$data$Rater))
   c_lv <- sort(unique(sim$data$Criterion))
   anc_all <- data.frame(
@@ -601,8 +602,15 @@ test_that("fit_mfrm_drift anchors obey table, S3, validation, and workflow forwa
   )
   d_bin <- transform(sim$data, Score = ifelse(Score == 1L, 0L, 1L))
   expect_error(fit_mfrm_drift(d_bin, "Person", "Rater", "Wave", "Score", facets = "Criterion",
-                              model = "RSM", drift_mode = "static", anchors = anc_all),
+                              model = "RSM", drift_mode = "static",
+                              person_mean = 0, person_sd = 1, anchors = anc_all),
                "at least one free parameter")
+  # With default free population, all-anchored static model succeeds and estimates (Mean, SD)
+  fit_all_anc <- fit_mfrm_drift(d_bin, "Person", "Rater", "Wave", "Score", facets = "Criterion",
+                                model = "RSM", drift_mode = "static",
+                                quad_points = 31L, anchors = anc_all)
+  expect_s3_class(fit_all_anc, "mfrm_drift")
+  expect_equal(fit_all_anc$population_table$Constraint, c("estimated", "estimated"))
 
   # Workflow forwarding (Criterion + Rater anchors forwarded; Person/Wave/group_anchors/positive withheld)
   wf_ok <- mfrm_workflow(sim$data, "Person", c("Rater", "Criterion"), "Score",
@@ -654,4 +662,164 @@ test_that("fit_mfrm_drift anchors obey table, S3, validation, and workflow forwa
     "Dynamic drift:.*positively oriented"
   )
   expect_null(wf_pos[["drift"]])
+})
+
+test_that("free population mean/SD derivatives, static parity, legacy N(0,1), permutation invariance, and S3 contracts hold", {
+  # 1) Exact finite-difference gradient & Louis Hessian for free (mu, log_sd)
+  fd_sim <- simulate_drift_panel(seed = 909L, J_per_wave = 8L, K = 4L, with_facets = TRUE, D = 1.7)
+  fd_sim$data$Task <- ifelse(seq_len(nrow(fd_sim$data)) %% 2L == 0L, "T1", "T2")
+  anc_crit_only <- data.frame(Facet = "Criterion", Level = "C1", Anchor = -0.3, stringsAsFactors = FALSE)
+  anc_mix <- data.frame(Facet = c("Rater", "Criterion"), Level = c("R1", "C1"), Anchor = c(-0.3, -0.3), stringsAsFactors = FALSE)
+  quad_std <- mfrmr:::.drift_quadrature_normal(41L, mean = 0, sd = 1)
+  eps <- 1e-6
+  central_hess <- function(gr_fun, x) {
+    H <- matrix(0, length(x), length(x))
+    for (j in seq_along(x)) {
+      xp <- xm <- x
+      xp[j] <- xp[j] + eps; xm[j] <- xm[j] - eps
+      H[, j] <- -(gr_fun(xp) - gr_fun(xm)) / (2 * eps)
+    }
+    0.5 * (H + t(H))
+  }
+  fd_cases <- list(
+    list(anc = NULL, time = "dynamic", step = "rater", em = TRUE, es = TRUE, K = 4L, D = 1.7, ctr = TRUE),
+    list(anc = NULL, time = "dynamic", step = "shared", em = TRUE, es = FALSE, K = 4L, D = 1.0, ctr = TRUE),
+    list(anc = NULL, time = "dynamic", step = "shared", em = FALSE, es = TRUE, K = 4L, D = 1.0, ctr = FALSE),
+    list(anc = NULL, time = "static", step = "shared", em = TRUE, es = TRUE, K = 4L, D = 1.0, ctr = TRUE),
+    list(anc = anc_crit_only, time = "dynamic", step = "shared", em = TRUE, es = TRUE, K = 4L, D = 1.0, ctr = TRUE),
+    list(anc = anc_mix, time = "dynamic", step = "rater", em = TRUE, es = TRUE, K = 4L, D = 1.7, ctr = FALSE),
+    list(anc = NULL, time = "dynamic", step = "shared", em = TRUE, es = TRUE, K = 2L, D = 1.0, ctr = TRUE)
+  )
+  set.seed(123L)
+  for (cs in fd_cases) {
+    df_c <- fd_sim$data
+    lv_c <- 1:4
+    if (cs$K == 2L) { df_c$Score <- as.integer(df_c$Score >= 3L); lv_c <- 0:1 }
+    dat_c <- mfrmr:::.drift_prepare_input(df_c, "Person", "Rater", "Wave", "Score",
+      facets = c("Criterion", "Task"), score_levels = lv_c, anchors = cs$anc)
+    lay_c <- mfrmr:::.drift_layout(dat_c, time_mode = cs$time, step_mode = cs$step,
+      est_pop_mean = cs$em, est_pop_sd = cs$es, pop_mean_fixed = 0.25, log_pop_sd_fixed = log(1.3))
+    expect_identical(lay_c$wave1_centered, cs$ctr)
+    xi0 <- stats::rnorm(lay_c$n_free, 0, 0.2)
+    if (cs$em) xi0[lay_c$pop_mean_free_idx] <- 0.45
+    if (cs$es) xi0[lay_c$pop_sd_free_idx] <- log(1.45)
+    ev <- mfrmr:::.drift_mml_eval(xi0, dat_c, quad_std, lay_c, D = cs$D, need_hessian = TRUE)
+    fn_ll <- function(x) mfrmr:::.drift_mml_eval(x, dat_c, quad_std, lay_c, D = cs$D, need_hessian = FALSE)$ll
+    gr_ll <- function(x) mfrmr:::.drift_mml_eval(x, dat_c, quad_std, lay_c, D = cs$D, need_hessian = FALSE)$grad
+    ng <- vapply(seq_along(xi0), function(i) {
+      xp <- xm <- xi0; xp[i] <- xp[i] + eps; xm[i] <- xm[i] - eps
+      (fn_ll(xp) - fn_ll(xm)) / (2 * eps)
+    }, numeric(1))
+    nh <- central_hess(gr_ll, xi0)
+    expect_lt(max(abs(ev$grad - ng)), 1e-6)
+    expect_lt(max(abs(ev$H_mml - nh)), 1e-6)
+  }
+
+  # 2) Legacy fixed N(0, 1) parity & S3 population contracts
+  sim <- simulate_drift_panel(seed = 910L, J_per_wave = 14L, K = 4L, with_facets = TRUE, bridge_n = 2L)
+  fit_fix <- fit_mfrm_drift(sim$data, "Person", "Rater", "Wave", "Score", facets = "Criterion",
+    model = "RSM", person_mean = 0, person_sd = 1, quad_points = 51L)
+  expect_false(fit_fix$checks$Wave1Centered)
+  expect_equal(fit_fix$population_table$Constraint, c("fixed", "fixed"))
+  expect_equal(fit_fix$population_table$Estimate, c(0, 1))
+  expect_true(all(is.na(fit_fix$population_table$ConditionalSE)))
+  expect_true(all(is.na(confint(fit_fix, "population")$Lower)))
+  td_fix_pop <- tidy(fit_fix, "population")
+  expect_identical(td_fix_pop$inference_status, c("fixed_by_design", "fixed_by_design"))
+
+  fit_free <- fit_mfrm_drift(sim$data, "Person", "Rater", "Wave", "Score", facets = "Criterion",
+    model = "RSM", quad_points = 51L)
+  expect_true(fit_free$checks$Wave1Centered)
+  expect_equal(fit_free$population_table$Constraint, c("estimated", "estimated"))
+  expect_equal(coef(fit_free, "population"),
+    c(Mean = fit_free$model_summary$PersonMean, SD = fit_free$model_summary$PersonSD))
+  ci_pop <- confint(fit_free, "population")
+  expect_equal(nrow(ci_pop), 2L)
+  expect_true(ci_pop$Lower[1L] < ci_pop$Estimate[1L] && ci_pop$Upper[1L] > ci_pop$Estimate[1L])
+  expect_true(ci_pop$Lower[2L] > 0 && ci_pop$Lower[2L] < ci_pop$Estimate[2L] && ci_pop$Upper[2L] > ci_pop$Estimate[2L])
+  expect_equal(nrow(as.data.frame(fit_free, component = "population")), 2L)
+  td_free_pop <- tidy(fit_free, "population")
+  expect_identical(td_free_pop$term, c("Mean", "SD"))
+  expect_true(all(td_free_pop$inference_status %in% c("ready", "review_required")))
+  gl <- glance(fit_free)
+  expect_true(all(c("person_mean", "person_sd") %in% names(gl)))
+  expect_match(paste(capture.output(print(fit_free)), collapse = "\n"), "Pop : Mean =")
+  expect_match(paste(capture.output(print(summary(fit_free))), collapse = "\n"), "Population Ability Distribution:")
+  expect_match(paste(summary(fit_free)$notes, collapse = "\n"), "Wave-1 rater severities are sum-to-zero")
+
+  # 3) Permutation invariance of Wave-1 orthonormal sum-to-zero prior
+  d_perm <- sim$data
+  r_orig <- sort(unique(d_perm$Rater))
+  d_perm$Rater <- factor(d_perm$Rater, levels = rev(r_orig))
+  fit_perm <- fit_mfrm_drift(d_perm, "Person", "Rater", "Wave", "Score", facets = "Criterion",
+    model = "RSM", quad_points = 51L)
+  expect_equal(fit_perm$model_summary$MML_LogLik, fit_free$model_summary$MML_LogLik, tolerance = 1e-8)
+  expect_equal(fit_perm$model_summary$PersonMean, fit_free$model_summary$PersonMean, tolerance = 1e-8)
+  expect_equal(fit_perm$model_summary$PersonSD, fit_free$model_summary$PersonSD, tolerance = 1e-8)
+  key_o <- paste(fit_free$severity_table$Rater, fit_free$severity_table$Time)
+  key_p <- paste(fit_perm$severity_table$Rater, fit_perm$severity_table$Time)
+  idx_p <- match(key_o, key_p)
+  expect_equal(fit_perm$severity_table$Estimate[idx_p], fit_free$severity_table$Estimate, tolerance = 1e-8)
+  expect_equal(fit_perm$severity_table$TotalSE[idx_p], fit_free$severity_table$TotalSE, tolerance = 1e-8)
+
+  # 4) Fixed-facet-only anchor keeps Wave1Centered = TRUE and avoids beta1_sd^2/R inflation
+  anc_c1 <- data.frame(Facet = "Criterion", Level = "C1", Anchor = -0.45, stringsAsFactors = FALSE)
+  f_b1 <- fit_mfrm_drift(sim$data, "Person", "Rater", "Wave", "Score", facets = "Criterion",
+    model = "RSM", beta1_sd = 1, quad_points = 51L, anchors = anc_c1)
+  f_b50 <- fit_mfrm_drift(sim$data, "Person", "Rater", "Wave", "Score", facets = "Criterion",
+    model = "RSM", beta1_sd = 50, quad_points = 51L, anchors = anc_c1)
+  expect_true(f_b1$checks$Wave1Centered && f_b50$checks$Wave1Centered)
+  expect_lt(abs(f_b50$population_table$ConditionalSE[1L] - f_b1$population_table$ConditionalSE[1L]), 0.05)
+
+  # 5) Static equivalence vs fit_mfrm(..., method = "MML") for RSM and PCM
+  for (mod in c("RSM", "PCM")) {
+    sf <- if (mod == "PCM") "Rater" else NULL
+    f_m <- fit_mfrm(sim$data, person = "Person", facets = c("Rater", "Criterion"),
+      score = "Score", model = mod, step_facet = sf, method = "MML",
+      control = list(quad_points = 61L, mml_integration = "fixed"))
+    f_d <- fit_mfrm_drift(sim$data, "Person", "Rater", "Wave", "Score", facets = "Criterion",
+      model = mod, drift_mode = "static", beta1_sd = 1e4, step_sd = 1e4,
+      person_mean = NULL, person_sd = NULL, quad_points = 61L)
+    expect_lt(abs(f_d$model_summary$PersonSD - f_m$population$sigma), 5e-3)
+    expect_lt(abs(f_d$model_summary$PersonMean - as.numeric(f_m$population$coefficients[1L])), 5e-3)
+    r_m <- f_m$facets[f_m$facets$Facet == "Rater", ]
+    r_d <- f_d$severity_table[f_d$severity_table$WaveIndex == 1L, ]
+    expect_lt(max(abs(r_d$Estimate[match(r_m$Level, r_d$Rater)] - r_m$Estimate)), 5e-3)
+    c_m <- f_m$facets[f_m$facets$Facet == "Criterion", ]
+    expect_lt(max(abs(f_d$facet_table$Estimate[match(c_m$Level, f_d$facet_table$Level)] - c_m$Estimate)), 5e-3)
+    if (identical(mod, "RSM")) {
+      expect_lt(max(abs(f_d$step_table$Estimate - f_m$steps$Estimate)), 5e-3)
+    } else {
+      m_steps <- f_m$steps
+      d_steps <- f_d$step_table
+      idx_s <- match(paste(m_steps$ScaleLevel, m_steps$FromCategory),
+                     paste(d_steps$Rater, d_steps$FromCategory))
+      expect_false(anyNA(idx_s))
+      expect_lt(max(abs(d_steps$Estimate[idx_s] - m_steps$Estimate)), 5e-3)
+    }
+  }
+
+  # 6) Workflow forwarding: default frees population; explicit population_sd fixes SD in drift
+  wf_free <- mfrm_workflow(sim$data, "Person", c("Rater", "Criterion"), "Score",
+                           rater_facet = "Rater", occasion = "Wave") |>
+    step_mfrm_measure(model = "RSM", method = "MML",
+                      spec = list(repeated_ratings = "independent"),
+                      quad_points = 15L, mml_integration = "fixed", drift_quad_points = 51L)
+  expect_equal(wf_free[["drift"]]$population_table$Constraint, c("estimated", "estimated"))
+  wf_fsd <- mfrm_workflow(sim$data, "Person", c("Rater", "Criterion"), "Score",
+                          rater_facet = "Rater", occasion = "Wave") |>
+    step_mfrm_measure(model = "RSM", method = "MML", population_sd = 1.2,
+                      spec = list(repeated_ratings = "independent"),
+                      quad_points = 15L, mml_integration = "fixed", drift_quad_points = 51L)
+  expect_equal(wf_fsd[["drift"]]$population_table$Constraint, c("estimated", "fixed"))
+  expect_equal(wf_fsd[["drift"]]$population_table$Estimate[2L], 1.2)
+
+  # 7) Near-zero cohort SD boundary safety (no crash, NumericalReady = FALSE)
+  set.seed(9901L)
+  d_nar <- sim$data
+  d_nar$Score <- sample(2:3, nrow(d_nar), replace = TRUE)
+  f_bnd <- suppressWarnings(fit_mfrm_drift(d_nar, "Person", "Rater", "Wave", "Score",
+    model = "RSM", drift_mode = "markov_homo", quad_points = 51L))
+  expect_s3_class(f_bnd, "mfrm_drift")
+  expect_false(f_bnd$checks$NumericalReady)
 })

@@ -167,10 +167,10 @@ extern "C" SEXP _mfrmr_mfrm_cpp_posterior_person_score(SEXP n_cat, SEXP loc_draw
   END_CPP11
 }
 // mml_backend.cpp
-writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi, integers person_ptr, integers r_obs0, integers x_obs0, integers loc_idx0, int n_loc_blocks, int R, int K, int u_tilde_offset, bool step_rater, doubles quad_nodes, doubles quad_weights, double D, bool need_hessian);
-extern "C" SEXP _mfrmr_mfrm_cpp_drift_mml_eval(SEXP tilde_psi, SEXP person_ptr, SEXP r_obs0, SEXP x_obs0, SEXP loc_idx0, SEXP n_loc_blocks, SEXP R, SEXP K, SEXP u_tilde_offset, SEXP step_rater, SEXP quad_nodes, SEXP quad_weights, SEXP D, SEXP need_hessian) {
+writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi, integers person_ptr, integers r_obs0, integers x_obs0, integers loc_idx0, int n_loc_blocks, int R, int K, int u_tilde_offset, bool step_rater, doubles quad_nodes, doubles quad_weights, double D, bool need_hessian, double pop_mean_fixed, double log_pop_sd_fixed, bool est_pop_mean, bool est_pop_sd);
+extern "C" SEXP _mfrmr_mfrm_cpp_drift_mml_eval(SEXP tilde_psi, SEXP person_ptr, SEXP r_obs0, SEXP x_obs0, SEXP loc_idx0, SEXP n_loc_blocks, SEXP R, SEXP K, SEXP u_tilde_offset, SEXP step_rater, SEXP quad_nodes, SEXP quad_weights, SEXP D, SEXP need_hessian, SEXP pop_mean_fixed, SEXP log_pop_sd_fixed, SEXP est_pop_mean, SEXP est_pop_sd) {
   BEGIN_CPP11
-    return cpp11::as_sexp(mfrm_cpp_drift_mml_eval(cpp11::as_cpp<cpp11::decay_t<doubles>>(tilde_psi), cpp11::as_cpp<cpp11::decay_t<integers>>(person_ptr), cpp11::as_cpp<cpp11::decay_t<integers>>(r_obs0), cpp11::as_cpp<cpp11::decay_t<integers>>(x_obs0), cpp11::as_cpp<cpp11::decay_t<integers>>(loc_idx0), cpp11::as_cpp<cpp11::decay_t<int>>(n_loc_blocks), cpp11::as_cpp<cpp11::decay_t<int>>(R), cpp11::as_cpp<cpp11::decay_t<int>>(K), cpp11::as_cpp<cpp11::decay_t<int>>(u_tilde_offset), cpp11::as_cpp<cpp11::decay_t<bool>>(step_rater), cpp11::as_cpp<cpp11::decay_t<doubles>>(quad_nodes), cpp11::as_cpp<cpp11::decay_t<doubles>>(quad_weights), cpp11::as_cpp<cpp11::decay_t<double>>(D), cpp11::as_cpp<cpp11::decay_t<bool>>(need_hessian)));
+    return cpp11::as_sexp(mfrm_cpp_drift_mml_eval(cpp11::as_cpp<cpp11::decay_t<doubles>>(tilde_psi), cpp11::as_cpp<cpp11::decay_t<integers>>(person_ptr), cpp11::as_cpp<cpp11::decay_t<integers>>(r_obs0), cpp11::as_cpp<cpp11::decay_t<integers>>(x_obs0), cpp11::as_cpp<cpp11::decay_t<integers>>(loc_idx0), cpp11::as_cpp<cpp11::decay_t<int>>(n_loc_blocks), cpp11::as_cpp<cpp11::decay_t<int>>(R), cpp11::as_cpp<cpp11::decay_t<int>>(K), cpp11::as_cpp<cpp11::decay_t<int>>(u_tilde_offset), cpp11::as_cpp<cpp11::decay_t<bool>>(step_rater), cpp11::as_cpp<cpp11::decay_t<doubles>>(quad_nodes), cpp11::as_cpp<cpp11::decay_t<doubles>>(quad_weights), cpp11::as_cpp<cpp11::decay_t<double>>(D), cpp11::as_cpp<cpp11::decay_t<bool>>(need_hessian), cpp11::as_cpp<cpp11::decay_t<double>>(pop_mean_fixed), cpp11::as_cpp<cpp11::decay_t<double>>(log_pop_sd_fixed), cpp11::as_cpp<cpp11::decay_t<bool>>(est_pop_mean), cpp11::as_cpp<cpp11::decay_t<bool>>(est_pop_sd)));
   END_CPP11
 }
 // mml_backend.cpp
@@ -202,7 +202,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_mfrmr_mfrm_cpp_cml_esf",                        (DL_FUNC) &_mfrmr_mfrm_cpp_cml_esf,                         3},
     {"_mfrmr_mfrm_cpp_compute_p_geq",                  (DL_FUNC) &_mfrmr_mfrm_cpp_compute_p_geq,                   1},
     {"_mfrmr_mfrm_cpp_cut_probabilities",              (DL_FUNC) &_mfrmr_mfrm_cpp_cut_probabilities,              18},
-    {"_mfrmr_mfrm_cpp_drift_mml_eval",                 (DL_FUNC) &_mfrmr_mfrm_cpp_drift_mml_eval,                 14},
+    {"_mfrmr_mfrm_cpp_drift_mml_eval",                 (DL_FUNC) &_mfrmr_mfrm_cpp_drift_mml_eval,                 18},
     {"_mfrmr_mfrm_cpp_expected_agreement",             (DL_FUNC) &_mfrmr_mfrm_cpp_expected_agreement,              3},
     {"_mfrmr_mfrm_cpp_expected_category_bundle",       (DL_FUNC) &_mfrmr_mfrm_cpp_expected_category_bundle,        3},
     {"_mfrmr_mfrm_cpp_fast_batch_list",                (DL_FUNC) &_mfrmr_mfrm_cpp_fast_batch_list,                 3},

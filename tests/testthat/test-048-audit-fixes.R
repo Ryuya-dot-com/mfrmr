@@ -177,8 +177,10 @@ test_that("AIC.mfrm_drift blocks comparison of models fitted to different score 
   d1$Score <- sample(1:4, nrow(d1), replace = TRUE)
   d2 <- d1
   d2$Score[1L] <- if (d2$Score[1L] == 4L) 1L else 4L
-  m1 <- fit_mfrm_drift(d1, "Person", "Rater", "Wave", "Score", model = "RSM", drift_mode = "static", quad_points = 61L)
-  m2 <- fit_mfrm_drift(d2, "Person", "Rater", "Wave", "Score", model = "RSM", drift_mode = "static", quad_points = 61L)
+  m1 <- fit_mfrm_drift(d1, "Person", "Rater", "Wave", "Score", model = "RSM", drift_mode = "static",
+                       person_mean = 0, person_sd = 1, quad_points = 61L)
+  m2 <- fit_mfrm_drift(d2, "Person", "Rater", "Wave", "Score", model = "RSM", drift_mode = "static",
+                       person_mean = 0, person_sd = 1, quad_points = 61L)
   expect_false(identical(m1$input$data_hash, m2$input$data_hash))
   expect_error(AIC(m1, m2), "same ratings")
 })

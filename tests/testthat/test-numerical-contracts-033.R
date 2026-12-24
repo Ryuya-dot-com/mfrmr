@@ -940,11 +940,13 @@ test_that("Markov drift homo SE, readiness/static flag screening, contrasts plot
   dr_homo <- fit_mfrm_drift(
     d_dr, person = "Person", rater = "Rater", time = "Wave", score = "Score",
     facets = "Criterion", model = "RSM", drift_mode = "markov_homo",
-    eb_method = "full_laplace", quad_points = 41L
+    eb_method = "full_laplace", person_mean = 0, person_sd = 1, quad_points = 41L
   )
   expect_true(dr_homo$checks$NumericalReady)
-  dat_p <- mfrmr:::.drift_prepare_input(d_dr, "Person", "Rater", "Wave", "Score", "Criterion", 1:4, "fail")
-  lay_p <- mfrmr:::.drift_layout(dat_p, time_mode = "dynamic", step_mode = "shared")
+  dat_p <- mfrmr:::.drift_prepare_input(d_dr, "Person", "Rater", "Wave", "Score", "Criterion", 1:4, "error")
+  lay_p <- mfrmr:::.drift_layout(dat_p, time_mode = "dynamic", step_mode = "shared",
+                                 est_pop_mean = FALSE, est_pop_sd = FALSE,
+                                 pop_mean_fixed = 0, log_pop_sd_fixed = 0)
   quad_p <- mfrmr:::.drift_quadrature_normal(n_quad = 41L, mean = 0, sd = 1)
   neg_lap_at <- function(s_scalar) {
     inn <- mfrmr:::.drift_solve_inner(
