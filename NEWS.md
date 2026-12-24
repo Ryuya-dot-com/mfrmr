@@ -40,6 +40,24 @@ Unreleased.
     facet and rater anchors to `fit_mfrm_drift()` when `occasion` is supplied,
     while withholding dynamic drift with an explicit `drift_reason` for person,
     occasion, group, or positively oriented anchors.
+- **`model = "GPCM"`, `group_anchors`, and `facet_interactions` in
+  `fit_mfrm_testlet()`.**
+  - `fit_mfrm_testlet()` and `mfrm_testlet_batch_fit()` now support
+    `model = "GPCM"` (alias `"GMFRM"`) with exact analytic gradients and
+    person-clustered sandwich scores in the C++ recursive Gauss-Hermite kernel
+    for both `slope_type = "full_predictor"` and `"ability_only"`. Geometric-mean-one
+    slope constraints per `slope_facet` keep person and nested testlet variances
+    simultaneously identified, and weak scale identification
+    (`scale_weakly_identified`) is flagged when any log-slope or log-SD SE
+    exceeds 3.
+  - Added `group_anchors` (exact affine constraint compilation and covariance
+    propagation, with conflict validation and `fixed_by_design` detection for
+    group-mean contrasts in `mfrm_contrasts()`) and zero-margin
+    `facet_interactions` (`interaction_policy = c("strict", "observed_cells")`).
+  - Extended `summary()`, `print()`, `coef()`, `confint()` (log-normal intervals
+    for slopes), `as.data.frame()`, `tidy()`, `predict()`, `fitted()`,
+    `residuals()`, `anova()`, `compare_mfrm()`, and `plot()` consistently for
+    GPCM slopes, group anchors, and interactions.
 
 ## Do I need to rerun an earlier analysis? (CRAN 0.3.2 -> 0.4.9)
 

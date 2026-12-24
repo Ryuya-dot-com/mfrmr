@@ -59,8 +59,9 @@ plot.mfrm_testlet <- function(x, type = "facet_precision", facet = NULL,
   }
   fc$Status[x$facets$Anchored] <- "Fixed by constraint"
   fc[fc$Status != "Estimated", c("SE", "Lower", "Upper")] <- NA_real_
+  unit_lbl <- if (identical(x$slope_type, "ability_only")) "response logits" else "logits"
   panels <- c("Latent variance (logits^2)\nPerson and nested blocks",
-              sprintf("Facet locations (logits)\n%s / testlet MML, n = %d", x$model, x$n_obs))
+              sprintf("Facet locations (%s)\n%s / testlet MML, n = %d", unit_lbl, x$model, x$n_obs))
   note <- "Each block is nested within a person. Its variance describes shared shifts inside that block. Variance limits are bounded below by zero."
   stages <- .testlet_stages(x)
   if (!is.null(stages)) {

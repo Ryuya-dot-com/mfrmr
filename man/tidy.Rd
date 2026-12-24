@@ -37,7 +37,7 @@ tidy(x, ...)
 
 \method{tidy}{mfrm_testlet}(
   x,
-  component = c("facets", "variance", "steps", "persons"),
+  component = c("facets", "variance", "steps", "persons", "slopes", "interactions"),
   conf.level = 0.95,
   se_type = c("model", "sandwich"),
   ...

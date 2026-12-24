@@ -1,5 +1,5 @@
 # ==============================================================================
-# Hierarchical 1-Stage and 2-Stage Random-Testlet MML Calibration (RSM & PCM)
+# Hierarchical 1-Stage and 2-Stage Random-Testlet MML Calibration (RSM, PCM, GPCM)
 # Recursive Gauss-Hermite integration. Related dimension reduction: Cai, Yang & Hansen (2011).
 # ==============================================================================
 
@@ -57,17 +57,32 @@
                                   testlet = NULL,
                                   facets = NULL,
                                   score = "Score",
-                                  model = c("RSM", "PCM"),
+                                  model = c("RSM", "PCM", "GPCM"),
                                   step_facet = NULL,
+                                  slope_facet = NULL,
+                                  slope_type = c("full_predictor", "ability_only"),
                                   rating_min = NULL,
                                   rating_max = NULL,
                                   anchors = NULL,
+                                  group_anchors = NULL,
+                                  facet_interactions = NULL,
+                                  interaction_policy = c("strict", "observed_cells"),
                                   weight = NULL,
                                   missing = c("omit", "error"),
                                   on_unmatched_anchor = c("error", "warn"),
                                   repeated_ratings = c("review", "independent"),
                                   design_only = FALSE) {
-  model <- match.arg(model)
+  if (!is.character(model) || !length(model) || is.na(model[1L])) {
+    stop("`model` must be one of 'RSM', 'PCM', or 'GPCM' (alias 'GMFRM').", call. = FALSE)
+  }
+  model_up <- toupper(trimws(model[1L]))
+  if (identical(model_up, "GMFRM")) model_up <- "GPCM"
+  if (!model_up %in% c("RSM", "PCM", "GPCM")) {
+    stop("`model` must be one of 'RSM', 'PCM', or 'GPCM' (alias 'GMFRM').", call. = FALSE)
+  }
+  model <- model_up
+  slope_type <- match.arg(slope_type)
+  interaction_policy <- match.arg(interaction_policy)
   missing <- .mfrm_match_missing(missing, c("omit", "error"))
   on_unmatched_anchor <- match.arg(on_unmatched_anchor)
   repeated_ratings <- match.arg(repeated_ratings)
@@ -189,12 +204,17 @@
   persons <- sort(unique(df[[person]]), method = "radix")
   if (length(persons) < 2L) stop("At least 2 observed persons are required.", call. = FALSE)
 
-  # Step-group resolution (RSM = 1 common group; PCM = levels of step_facet)
+  # Step-group resolution (RSM = 1 common group; PCM = levels of step_facet;
+  # GPCM = optional step_facet, shared when NULL)
   if (model == "RSM") {
-    if (!is.null(step_facet)) stop("`step_facet` applies only when `model = 'PCM'`.", call. = FALSE)
+    if (!is.null(step_facet)) stop("`step_facet` applies only when `model = 'PCM'` or `'GPCM'`.", call. = FALSE)
+    if (!is.null(slope_facet)) stop("`slope_facet` applies only when `model = 'GPCM'`.", call. = FALSE)
     step_owners <- "Common"
     row_sg0 <- rep.int(0L, nrow(df))
-  } else {
+    slope_facet_use <- NULL
+    slope_type_use <- NULL
+  } else if (model == "PCM") {
+    if (!is.null(slope_facet)) stop("`slope_facet` applies only when `model = 'GPCM'`.", call. = FALSE)
     if (is.null(step_facet)) {
       if (!length(facets)) stop("Supply `facets` and `step_facet` when `model = 'PCM'`.", call. = FALSE)
       step_facet <- facets[1L]
@@ -204,10 +224,37 @@
     }
     step_owners <- sort(unique(df[[step_facet]]), method = "radix")
     row_sg0 <- match(df[[step_facet]], step_owners) - 1L
+    slope_facet_use <- NULL
+    slope_type_use <- NULL
+  } else {
+    if (!length(facets)) stop("Supply at least one fixed facet in `facets` when `model = 'GPCM'`.", call. = FALSE)
+    if (is.null(step_facet)) {
+      step_owners <- "Common"
+      row_sg0 <- rep.int(0L, nrow(df))
+    } else {
+      if (!is.character(step_facet) || length(step_facet) != 1L || !step_facet %in% facets) {
+        stop("`step_facet` must name one of the columns in `facets`.", call. = FALSE)
+      }
+      step_owners <- sort(unique(df[[step_facet]]), method = "radix")
+      row_sg0 <- match(df[[step_facet]], step_owners) - 1L
+    }
+    if (is.null(slope_facet)) {
+      slope_facet_use <- if (!is.null(step_facet)) step_facet else facets[length(facets)]
+    } else {
+      if (!is.character(slope_facet) || !length(slope_facet) || anyNA(slope_facet) || any(!nzchar(trimws(slope_facet)))) {
+        stop("`slope_facet` must be a non-empty character vector naming columns in `facets`.", call. = FALSE)
+      }
+      slope_facet_use <- unique(trimws(slope_facet))
+      if (any(!slope_facet_use %in% facets)) {
+        stop("`slope_facet` must name column(s) in `facets`: ",
+             paste(setdiff(slope_facet_use, facets), collapse = ", "), ".", call. = FALSE)
+      }
+    }
+    slope_type_use <- slope_type
   }
   n_sg <- length(step_owners)
 
-  # Fixed-facet bases & optional fixed anchors
+  # Fixed-facet bases, optional individual anchors, group_anchors, and facet_interactions
   facet_levels <- lapply(stats::setNames(facets, facets), function(f) sort(unique(df[[f]]), method = "radix"))
   anchor_map <- list()
   has_unmatched_anchor <- FALSE
@@ -250,38 +297,244 @@
       }
     }
   }
+
+  group_anchors_clean <- NULL
+  if (!is.null(group_anchors)) {
+    if (!is.data.frame(group_anchors)) {
+      stop("`group_anchors` must be a data.frame with columns 'Facet', 'Level' (or 'Element'), 'Group', and 'GroupValue' (or 'Value'/'Anchor').",
+           call. = FALSE)
+    }
+    if (nrow(group_anchors) > 0L) {
+      f_col_g <- intersect(c("Facet", "facet"), names(group_anchors))[1L]
+      l_col_g <- intersect(c("Level", "level", "Element", "element"), names(group_anchors))[1L]
+      g_col_g <- intersect(c("Group", "group"), names(group_anchors))[1L]
+      v_col_g <- intersect(c("GroupValue", "Value", "Anchor", "value", "anchor"), names(group_anchors))[1L]
+      if (is.na(f_col_g) || is.na(l_col_g) || is.na(g_col_g) || is.na(v_col_g)) {
+        stop("`group_anchors` must contain columns 'Facet', 'Level' (or 'Element'), 'Group', and 'GroupValue' (or 'Value'/'Anchor').",
+             call. = FALSE)
+      }
+      .mfrm_check_columns(group_anchors, c(f_col_g, l_col_g, g_col_g, v_col_g), "group_anchors")
+      gf_col <- trimws(as.character(group_anchors[[f_col_g]]))
+      gl_col <- trimws(.mfrm_id_labels(group_anchors[[l_col_g]], "group_anchors$Level"))
+      gg_col <- trimws(.mfrm_id_labels(group_anchors[[g_col_g]], "group_anchors$Group"))
+      gv_col <- .mfrm_anchor_values(group_anchors[[v_col_g]], "group_anchors")
+      if (anyNA(gf_col) || any(!nzchar(gf_col)) || anyNA(gl_col) || any(!nzchar(gl_col)) ||
+          anyNA(gg_col) || any(!nzchar(gg_col)) || any(!is.finite(gv_col))) {
+        stop("`group_anchors` must have non-empty strings for 'Facet', 'Level', 'Group' and finite numeric 'GroupValue'.",
+             call. = FALSE)
+      }
+      unknown_gf <- setdiff(unique(gf_col), facets)
+      if (length(unknown_gf) > 0L) {
+        stop("`group_anchors` references facet(s) not in `facets`: ", paste(unknown_gf, collapse = ", "), ".", call. = FALSE)
+      }
+      if (anyDuplicated(paste(gf_col, gl_col, sep = "\r")) > 0L) {
+        stop("`group_anchors` contains duplicate (Facet, Level) entries.", call. = FALSE)
+      }
+      # Check single GroupValue per (Facet, Group) before dropping unmatched levels
+      fg_keys <- paste(gf_col, gg_col, sep = "\r")
+      for (fk in unique(fg_keys)) {
+        vals_fk <- unique(gv_col[fg_keys == fk])
+        if (length(vals_fk) != 1L) {
+          stop("Each (Facet, Group) in `group_anchors` must declare a single finite `GroupValue`.", call. = FALSE)
+        }
+      }
+      unmatched_g <- which(!mapply(function(f, lv) lv %in% facet_levels[[f]], gf_col, gl_col))
+      if (length(unmatched_g) > 0L) {
+        details <- vapply(unmatched_g, function(i) {
+          cands <- facet_levels[[gf_col[i]]]
+          nearest <- utils::head(cands[order(as.numeric(utils::adist(gl_col[i], cands)))], 3L)
+          paste0(gf_col[i], "/", gl_col[i], " (observed candidates: ", paste(nearest, collapse = ", "), ")")
+        }, character(1))
+        msg <- paste("Unmatched group anchor in retained ratings:", paste(details, collapse = "; "))
+        if (on_unmatched_anchor == "error") stop(msg, call. = FALSE)
+        warning(msg, call. = FALSE)
+        has_unmatched_anchor <- TRUE
+      }
+      keep_g <- mapply(function(f, lv) lv %in% facet_levels[[f]], gf_col, gl_col)
+      if (any(keep_g)) {
+        group_anchors_clean <- data.frame(
+          Facet = gf_col[keep_g],
+          Level = gl_col[keep_g],
+          Group = gg_col[keep_g],
+          GroupValue = as.double(gv_col[keep_g]),
+          stringsAsFactors = FALSE
+        )
+      }
+    }
+  }
+
   basis_list <- list()
+  offset_list <- list()
+  fixed_levels_map <- list()
+  group_anchored_levels <- list()
   row_fixed_off <- numeric(nrow(df))
   X_blocks <- list()
   for (f in facets) {
     lvs <- facet_levels[[f]]
     anc_f <- anchor_map[[f]]
     anc_in <- if (!is.null(anc_f)) intersect(names(anc_f), lvs) else character(0)
-    if (length(anc_in) > 0L) {
-      m_anc <- match(df[[f]], anc_in)
-      has_a <- !is.na(m_anc)
-      row_fixed_off[has_a] <- row_fixed_off[has_a] + unname(anc_f[anc_in[m_anc[has_a]]])
+    g_sub <- if (!is.null(group_anchors_clean)) {
+      group_anchors_clean[group_anchors_clean$Facet == f, , drop = FALSE]
+    } else NULL
+    if (!is.null(g_sub) && nrow(g_sub) > 0L) {
+      anc_fixed_f <- as.integer(lvs %in% anc_in)
+      anc_val_f <- numeric(length(lvs))
+      if (length(anc_in) > 0L) anc_val_f[match(anc_in, lvs)] <- unname(anc_f[anc_in])
+      ga_map <- .mfrm_build_cpp_group_anchor_map(
+        levels_f = lvs,
+        anchor_fixed_f = anc_fixed_f,
+        anchor_val_f = anc_val_f,
+        group_rows = g_sub,
+        is_noncenter = TRUE,
+        centering_scope = "auto"
+      )
+      d0_f <- as.double(ga_map$d0)
+      Bf <- ga_map$B
+      dimnames(Bf) <- list(lvs, if (ncol(Bf)) paste0(f, ":G", seq_len(ncol(Bf))) else character(0))
+      fixed_levels_map[[f]] <- lvs[rowSums(abs(Bf)) == 0]
+      group_anchored_levels[[f]] <- intersect(unique(g_sub$Level), lvs)
+    } else if (length(anc_in) > 0L) {
+      d0_f <- numeric(length(lvs))
+      d0_f[match(anc_in, lvs)] <- unname(anc_f[anc_in])
       free_lvs <- setdiff(lvs, anc_in)
       Bf <- matrix(0, nrow = length(lvs), ncol = length(free_lvs),
                    dimnames = list(lvs, if (length(free_lvs)) paste0(f, ":", free_lvs) else character(0)))
       if (length(free_lvs) > 0L) {
         Bf[cbind(match(free_lvs, lvs), seq_along(free_lvs))] <- 1.0
       }
+      fixed_levels_map[[f]] <- anc_in
+      group_anchored_levels[[f]] <- character(0)
     } else {
       if (length(lvs) < 2L) {
         stop("Unanchored facet '", f, "' must have at least 2 observed levels.", call. = FALSE)
       }
+      d0_f <- numeric(length(lvs))
       Bf <- qr.Q(qr(stats::contr.sum(length(lvs))))
       dimnames(Bf) <- list(lvs, paste0(f, ":C", seq_len(ncol(Bf))))
+      fixed_levels_map[[f]] <- character(0)
+      group_anchored_levels[[f]] <- character(0)
     }
+    names(d0_f) <- lvs
+    offset_list[[f]] <- d0_f
     basis_list[[f]] <- Bf
+    m_f_row <- match(df[[f]], lvs)
+    row_fixed_off <- row_fixed_off + d0_f[m_f_row]
     if (ncol(Bf) > 0L) {
-      X_blocks[[length(X_blocks) + 1L]] <- Bf[match(df[[f]], lvs), , drop = FALSE]
+      X_blocks[[length(X_blocks) + 1L]] <- Bf[m_f_row, , drop = FALSE]
     }
   }
+
+  # Optional joint facet_interactions: zero-margin Kronecker (or observed-cells SVD) basis
+  interaction_meta <- list()
+  if (!is.null(facet_interactions)) {
+    int_pairs <- if (is.character(facet_interactions) && length(facet_interactions) == 2L) {
+      list(facet_interactions)
+    } else if (is.list(facet_interactions)) {
+      facet_interactions
+    } else {
+      stop("`facet_interactions` must be a length-2 character vector or list of length-2 facet name vectors.", call. = FALSE)
+    }
+    seen_pairs <- character(0)
+    for (pr in int_pairs) {
+      if (!is.character(pr) || length(pr) != 2L || anyNA(pr) || anyDuplicated(pr) || any(!pr %in% facets)) {
+        stop("Each entry in `facet_interactions` must name two distinct facets in `facets`.", call. = FALSE)
+      }
+      pr <- as.character(pr)
+      pair_key <- paste(sort(pr), collapse = "\r")
+      if (pair_key %in% seen_pairs) {
+        stop("Duplicate facet pair in `facet_interactions`: ", paste(pr, collapse = " x "), ".", call. = FALSE)
+      }
+      seen_pairs <- c(seen_pairs, pair_key)
+      fa <- pr[1L]; fb <- pr[2L]
+      La <- length(facet_levels[[fa]])
+      Lb <- length(facet_levels[[fb]])
+      if (La < 2L || Lb < 2L) {
+        stop("Interaction facets must each have at least 2 observed levels: ", paste(pr, collapse = " x "), ".", call. = FALSE)
+      }
+      all_nms <- c(facets, names(interaction_meta))
+      int_name <- .mfrm_interaction_name(pr, c(La, Lb), all_nms, interaction_meta)
+      cell_levels <- as.vector(t(outer(facet_levels[[fa]], facet_levels[[fb]], paste, sep = ":")))
+      cell_idx <- (match(df[[fa]], facet_levels[[fa]]) - 1L) * Lb + match(df[[fb]], facet_levels[[fb]])
+      obs_counts <- numeric(La * Lb)
+      rs_c <- rowsum(w_vec, cell_idx, reorder = FALSE)
+      obs_counts[as.integer(rownames(rs_c))] <- as.double(rs_c)
+      obs_mask <- obs_counts > 0
+      if (identical(interaction_policy, "strict") && any(!obs_mask)) {
+        stop(sprintf(
+          "Unobserved interaction cell(s) in '%s' (%d of %d empty) under interaction_policy = 'strict'; use interaction_policy = 'observed_cells' or drop the interaction.",
+          int_name, sum(!obs_mask), length(obs_mask)
+        ), call. = FALSE)
+      }
+      if (identical(interaction_policy, "observed_cells") && any(!obs_mask)) {
+        idx_obs <- which(obs_mask)
+        m_obs <- length(idx_obs)
+        M_obs <- matrix(0.0, m_obs, La + Lb)
+        M_obs[cbind(seq_len(m_obs), ((idx_obs - 1L) %/% Lb) + 1L)] <- 1.0
+        M_obs[cbind(seq_len(m_obs), La + ((idx_obs - 1L) %% Lb) + 1L)] <- 1.0
+        sv_m <- svd(M_obs, nu = m_obs, nv = 0L)
+        tol_m <- 1e-10 * max(1.0, if (length(sv_m$d)) sv_m$d[1L] else 0.0)
+        rnk_m <- sum(sv_m$d > tol_m)
+        if (m_obs > rnk_m) {
+          Q_obs <- sv_m$u[, (rnk_m + 1L):m_obs, drop = FALSE]
+          B_ab <- matrix(0.0, La * Lb, ncol(Q_obs))
+          B_ab[idx_obs, ] <- Q_obs
+        } else {
+          B_ab <- matrix(0.0, La * Lb, 0L)
+          warning(sprintf("No residual interaction degrees of freedom remain on observed cells of '%s' under interaction_policy = 'observed_cells'.", int_name),
+                  call. = FALSE)
+        }
+      } else {
+        B_ab <- kronecker(qr.Q(qr(stats::contr.sum(La))), qr.Q(qr(stats::contr.sum(Lb))))
+      }
+      storage.mode(B_ab) <- "double"
+      dimnames(B_ab) <- list(cell_levels, if (ncol(B_ab)) paste0(int_name, ":I", seq_len(ncol(B_ab))) else character(0))
+      if (ncol(B_ab) > 0L) {
+        X_blocks[[length(X_blocks) + 1L]] <- B_ab[cell_idx, , drop = FALSE]
+      }
+      interaction_meta[[int_name]] <- list(
+        name = int_name,
+        facet_a = fa,
+        facet_b = fb,
+        levels_a = rep(facet_levels[[fa]], each = Lb),
+        levels_b = rep(facet_levels[[fb]], times = La),
+        cell_levels = cell_levels,
+        q = as.integer(ncol(B_ab)),
+        B = B_ab,
+        policy = interaction_policy,
+        observed_cells = obs_mask,
+        obs_counts = obs_counts
+      )
+    }
+  }
+
   X_full <- if (length(X_blocks)) do.call(cbind, X_blocks) else matrix(0.0, nrow = nrow(df), ncol = 0L)
   if (ncol(X_full) > 0L && qr(cbind(1, X_full))$rank < ncol(X_full) + 1L) {
     stop("Fixed-facet effects are collinear / aliased in the observed rating design.", call. = FALSE)
+  }
+
+  # Optional GPCM slope design matrix (geometric-mean-1 sum-to-zero per slope facet)
+  slope_basis <- list()
+  S_blocks <- list()
+  if (identical(model, "GPCM")) {
+    for (sf in slope_facet_use) {
+      lvs_s <- facet_levels[[sf]]
+      Ls <- length(lvs_s)
+      if (Ls < 2L) {
+        Bs <- matrix(0.0, nrow = Ls, ncol = 0L, dimnames = list(lvs_s, character(0)))
+      } else {
+        Bs <- qr.Q(qr(stats::contr.sum(Ls)))
+        dimnames(Bs) <- list(lvs_s, paste0("LogSlope:", sf, ":S", seq_len(ncol(Bs))))
+      }
+      storage.mode(Bs) <- "double"
+      slope_basis[[sf]] <- Bs
+      if (ncol(Bs) > 0L) {
+        S_blocks[[length(S_blocks) + 1L]] <- Bs[match(df[[sf]], lvs_s), , drop = FALSE]
+      }
+    }
+  }
+  S_full <- if (length(S_blocks)) do.call(cbind, S_blocks) else matrix(0.0, nrow = nrow(df), ncol = 0L)
+  if (ncol(S_full) > 0L && qr(cbind(1, S_full))$rank < ncol(S_full) + 1L) {
+    stop("Slope facets are collinear / aliased in the observed rating design.", call. = FALSE)
   }
 
   # Unique design cells (combining facet levels + step group)
@@ -296,6 +549,8 @@
   design_X <- X_full[first_rows, , drop = FALSE]
   design_off <- as.double(row_fixed_off[first_rows])
   design_sg0 <- as.integer(row_sg0[first_rows])
+  design_slope_X <- S_full[first_rows, , drop = FALSE]
+  storage.mode(design_slope_X) <- "double"
 
   # Share the exact block membership, including row order, with the design check.
   has_t2 <- length(testlet) == 2L
@@ -436,7 +691,11 @@
     score_col = score,
     weight_col = weight,
     model = model,
-    step_facet = if (model == "PCM") step_facet else NULL,
+    step_facet = if (!is.null(step_facet)) step_facet else NULL,
+    slope_facet = slope_facet_use,
+    slope_type = slope_type_use,
+    slope_basis = slope_basis,
+    design_slope_X = design_slope_X,
     step_owners = step_owners,
     n_step_groups = n_sg,
     score_levels = score_levels,
@@ -449,6 +708,12 @@
     facet_levels = facet_levels,
     facet_nobs = facet_nobs,
     anchor_map = anchor_map,
+    offset_list = offset_list,
+    fixed_levels_map = fixed_levels_map,
+    group_anchors = group_anchors_clean,
+    group_anchored_levels = group_anchored_levels,
+    interaction_meta = interaction_meta,
+    interaction_policy = interaction_policy,
     basis = basis_list,
     design_X = design_X,
     design_offset = design_off,
@@ -481,9 +746,11 @@
   nb <- ncol(prep$design_X)
   ns_free_per_g <- ncol(prep$step_basis)
   ns_free <- prep$n_step_groups * ns_free_per_g
+  ng <- if (!is.null(prep$design_slope_X)) ncol(prep$design_slope_X) else 0L
   idx_beta <- seq_len(nb)
   idx_psi <- if (ns_free > 0L) nb + seq_len(ns_free) else integer(0)
-  idx_mu <- nb + ns_free + 1L
+  idx_gamma <- if (ng > 0L) nb + ns_free + seq_len(ng) else integer(0)
+  idx_mu <- nb + ns_free + ng + 1L
   idx_v1 <- idx_mu + 1L
   idx_v2 <- if (prep$has_t2) idx_v1 + 1L else integer(0)
   idx_vth <- (if (prep$has_t2) idx_v2 else idx_v1) + 1L
@@ -491,8 +758,10 @@
     nb = nb,
     ns_free_per_g = ns_free_per_g,
     ns_free = ns_free,
+    ng = ng,
     idx_beta = idx_beta,
     idx_psi = idx_psi,
+    idx_gamma = idx_gamma,
     idx_mu = idx_mu,
     idx_v1 = idx_v1,
     idx_v2 = idx_v2,
@@ -509,6 +778,9 @@
   } else {
     step_mat <- matrix(0.0, nrow = prep$n_step_groups, ncol = prep$K)
   }
+  gamma <- if (lay$ng > 0L) par[lay$idx_gamma] else numeric(0)
+  slope_X <- if (!is.null(prep$design_slope_X)) prep$design_slope_X else matrix(0.0, nrow = nrow(prep$design_X), ncol = 0L)
+  ability_only <- identical(prep$slope_type, "ability_only")
   mu <- par[lay$idx_mu]
   v1 <- max(0.0, par[lay$idx_v1])
   v2 <- if (prep$has_t2) max(0.0, par[lay$idx_v2]) else 0.0
@@ -519,7 +791,7 @@
   q2 <- rules$q2
   raw <- mfrm_cpp_hier_testlet_eval(
     prep$design_X, prep$design_offset, prep$design_step_group, step_mat,
-    beta, mu, vth, v1, v2, prep$has_t2,
+    beta, slope_X, gamma, ability_only, mu, vth, v1, v2, prep$has_t2,
     q0$nodes, q0$weights,
     q1$nodes, q1$weights,
     q2$nodes, q2$weights,
@@ -549,7 +821,12 @@
       g_free[free_cols] <- as.double(crossprod(SB, g_raw[raw_cols]))
     }
   }
-  tail_raw_start <- lay$nb + prep$n_step_groups * prep$K + 1L
+  if (lay$ng > 0L) {
+    raw_sl_cols <- lay$nb + prep$n_step_groups * prep$K + seq_len(lay$ng)
+    if (scores) ps_free[, lay$idx_gamma] <- ps_raw[, raw_sl_cols, drop = FALSE]
+    g_free[lay$idx_gamma] <- g_raw[raw_sl_cols]
+  }
+  tail_raw_start <- lay$nb + prep$n_step_groups * prep$K + lay$ng + 1L
   tail_len <- if (prep$has_t2) 4L else 3L
   tail_raw_cols <- seq.int(tail_raw_start, length.out = tail_len)
   tail_free_cols <- c(lay$idx_mu, lay$idx_v1, lay$idx_v2, lay$idx_vth)
@@ -627,8 +904,13 @@
   fix_v2 <- if (prep$has_t2 && !is.na(fixed[2L])) fixed[2L]
 
   loc_max <- 20.0
+  slope_max <- 5.0
   lower_all <- rep(-loc_max, lay$n_par)
   upper_all <- rep( loc_max, lay$n_par)
+  if (lay$ng > 0L) {
+    lower_all[lay$idx_gamma] <- -slope_max
+    upper_all[lay$idx_gamma] <-  slope_max
+  }
   var_indices <- c(lay$idx_v1, lay$idx_v2, lay$idx_vth)
   lower_all[var_indices] <- 0.0
   upper_all[var_indices] <- .testlet_variance_cap
@@ -905,6 +1187,7 @@
         starts$inner <- run_stage(centre, f_v2 = 0)
     }
     wide <- pmin(loc_max, pmax(-loc_max, 2 * centre))
+    if (lay$ng > 0L) wide[lay$idx_gamma] <- centre[lay$idx_gamma]
     broad <- 0.75 * .testlet_variance_cap
     wide[var_indices] <- pmin(broad, 4 * centre[var_indices])
     wide[if (prep$has_t2) lay$idx_v2 else lay$idx_v1] <- broad
@@ -961,6 +1244,7 @@
     if (vp_bound) max(0.0, ev_use$gradient_free[lay$idx_vth]) else 0.0
   )
   hit_upper <- any(abs(par[c(lay$idx_beta, lay$idx_psi, if (is.null(fix_mu)) lay$idx_mu)]) >= loc_max - 1e-5) ||
+    (lay$ng > 0L && any(abs(par[lay$idx_gamma]) >= slope_max - 1e-5)) ||
     (is.null(fix_v1) && .testlet_at_cap(par[lay$idx_v1])) ||
     (prep$has_t2 && is.null(fix_v2) && .testlet_at_cap(par[lay$idx_v2])) ||
     (is.null(fix_vp) && .testlet_at_cap(par[lay$idx_vth]))
@@ -1061,6 +1345,26 @@
   Vm <- sol$vcov_model
   Vs <- sol$vcov_sandwich
 
+  weak_scale_id <- FALSE
+  if (identical(prep$model, "GPCM") && isTRUE(sol$checks$InformationPositive) && is.matrix(Vm)) {
+    g_at <- lay$nb + lay$ns_free
+    for (sf in prep$slope_facet) {
+      Bs <- prep$slope_basis[[sf]]
+      if (ncol(Bs) > 0L) {
+        ix_g <- g_at + seq_len(ncol(Bs))
+        g_at <- g_at + ncol(Bs)
+        C_lg <- Bs %*% Vm[ix_g, ix_g, drop = FALSE] %*% t(Bs)
+        if (any(is.finite(diag(C_lg)) & sqrt(pmax(0, diag(C_lg))) > 3.0)) {
+          weak_scale_id <- TRUE
+        }
+      }
+    }
+    if (is.null(sol$fixed_person_variance) && par[lay$idx_vth] > 0 && is.finite(Vm[lay$idx_vth, lay$idx_vth])) {
+      log_sd_se <- sqrt(pmax(0, Vm[lay$idx_vth, lay$idx_vth])) / (2 * par[lay$idx_vth])
+      if (is.finite(log_sd_se) && log_sd_se > 3.0) weak_scale_id <- TRUE
+    }
+  }
+
   design_reasons <- c(
     if (isTRUE(prep$has_unmatched_anchor)) "unmatched_anchor",
     if (length(prep$duplicate_rows) > 0L && identical(prep$repeated_ratings, "review")) "repeated_rating_cells_require_review",
@@ -1079,11 +1383,14 @@
     },
     if (sol$checks$QuadratureVerified && !sol$checks$InformationPositive)
       if (is.finite(sol$checks$MinInformationEigenvalue)) "information_not_positive_definite" else "information_unavailable",
+    if (weak_scale_id) "scale_weakly_identified",
     if (sol$checks$PersonVarianceBoundary) "person_variance_at_boundary",
     if (sol$checks$SearchBoundary) "parameter_at_search_box_bound"
   )
   reason_codes <- unique(c(design_reasons, solver_reasons))
   ready <- isTRUE(sol$checks$NumericalReady) && length(reason_codes) == 0L
+  show_point_est <- ready || (!isTRUE(prep$has_unmatched_anchor) && isTRUE(prep$connectivity$connected) &&
+                              !isTRUE(prep$unobserved_step_category) && !sol$checks$SearchBoundary)
 
   # 1. Facets table and per-facet covariance matrices (ModelSE & SandwichSE)
   facet_rows <- list()
@@ -1093,11 +1400,23 @@
   for (f in prep$facets) {
     Bf <- prep$basis[[f]]
     lvs <- rownames(Bf)
-    anc_f <- prep$anchor_map[[f]]
-    anc_in <- if (!is.null(anc_f)) intersect(names(anc_f), lvs) else character(0)
-    est_f <- numeric(length(lvs))
+    d0_f <- if (!is.null(prep$offset_list[[f]])) prep$offset_list[[f]] else {
+      out_d0 <- numeric(length(lvs)); names(out_d0) <- lvs
+      anc_f0 <- prep$anchor_map[[f]]
+      if (!is.null(anc_f0)) {
+        a0 <- intersect(names(anc_f0), lvs)
+        if (length(a0)) out_d0[a0] <- anc_f0[a0]
+      }
+      out_d0
+    }
+    is_fixed_f <- if (!is.null(prep$fixed_levels_map[[f]])) {
+      lvs %in% prep$fixed_levels_map[[f]]
+    } else {
+      anc_f0 <- prep$anchor_map[[f]]
+      if (!is.null(anc_f0)) lvs %in% names(anc_f0) else rep(FALSE, length(lvs))
+    }
+    est_f <- as.double(d0_f[lvs])
     names(est_f) <- lvs
-    if (length(anc_in) > 0L) est_f[anc_in] <- anc_f[anc_in]
     if (ncol(Bf) > 0L) {
       ix <- col_at + seq_len(ncol(Bf))
       col_at <- col_at + ncol(Bf)
@@ -1113,9 +1432,9 @@
     cov_sw_list[[f]] <- Cf_s
     mse <- sqrt(pmax(0, diag(Cf_m)))
     sse <- sqrt(pmax(0, diag(Cf_s)))
-    if (length(anc_in) > 0L) {
-      mse[match(anc_in, lvs)] <- 0.0
-      sse[match(anc_in, lvs)] <- 0.0
+    if (any(is_fixed_f)) {
+      mse[is_fixed_f] <- 0.0
+      sse[is_fixed_f] <- 0.0
     }
     sub_ids <- prep$connectivity$facet_subsets[[f]]
     facet_rows[[length(facet_rows) + 1L]] <- data.frame(
@@ -1123,9 +1442,9 @@
       Level = lvs,
       Subset = as.integer(sub_ids),
       Sign = -1L,
-      Anchored = lvs %in% anc_in,
+      Anchored = is_fixed_f,
       ObsCount = as.numeric(prep$facet_nobs[[f]][lvs]),
-      Estimate = if (ready || !isTRUE(prep$has_unmatched_anchor) && isTRUE(prep$connectivity$connected) && !isTRUE(prep$unobserved_step_category) && !sol$checks$SearchBoundary) as.double(est_f) else ifelse(lvs %in% anc_in & !isTRUE(prep$has_unmatched_anchor), as.double(est_f), NA_real_),
+      Estimate = if (show_point_est) as.double(est_f) else ifelse(is_fixed_f & !isTRUE(prep$has_unmatched_anchor), as.double(est_f), NA_real_),
       ModelSE = if (ready) mse else rep(NA_real_, length(lvs)),
       SandwichSE = if (ready) sse else rep(NA_real_, length(lvs)),
       stringsAsFactors = FALSE
@@ -1137,6 +1456,64 @@
     stringsAsFactors = FALSE
   )
   rownames(facets_df) <- NULL
+
+  # 1b. Interactions table and covariance matrices
+  interactions_df <- NULL
+  int_cov_mod <- list()
+  int_cov_sw <- list()
+  if (length(prep$interaction_meta) > 0L) {
+    int_rows <- list()
+    for (im in prep$interaction_meta) {
+      Bi <- im$B
+      clvs <- im$cell_levels
+      if (ncol(Bi) > 0L) {
+        ix_i <- col_at + seq_len(ncol(Bi))
+        col_at <- col_at + ncol(Bi)
+        est_i <- as.double(Bi %*% par[ix_i])
+        Ci_m <- Bi %*% Vm[ix_i, ix_i, drop = FALSE] %*% t(Bi)
+        Ci_s <- Bi %*% Vs[ix_i, ix_i, drop = FALSE] %*% t(Bi)
+      } else {
+        est_i <- numeric(length(clvs))
+        Ci_m <- Ci_s <- matrix(0.0, length(clvs), length(clvs))
+      }
+      dimnames(Ci_m) <- dimnames(Ci_s) <- list(clvs, clvs)
+      mse_i <- sqrt(pmax(0, diag(Ci_m)))
+      sse_i <- sqrt(pmax(0, diag(Ci_s)))
+      unobs_i <- !im$observed_cells
+      if (identical(im$policy, "observed_cells") && any(unobs_i)) {
+        est_i[unobs_i] <- mse_i[unobs_i] <- sse_i[unobs_i] <- NA_real_
+        Ci_m[unobs_i, ] <- Ci_m[, unobs_i] <- NA_real_
+        Ci_s[unobs_i, ] <- Ci_s[, unobs_i] <- NA_real_
+      }
+      if (!ready) {
+        Ci_m[] <- Ci_s[] <- NA_real_
+        mse_i[] <- sse_i[] <- NA_real_
+        if (!show_point_est) est_i[] <- NA_real_
+      }
+      int_cov_mod[[im$name]] <- Ci_m
+      int_cov_sw[[im$name]] <- Ci_s
+      z_i <- ifelse(is.finite(mse_i) & mse_i > 0, est_i / mse_i, NA_real_)
+      el_st <- ifelse(unobs_i, "unobserved", if (ready) "ready" else "review_required")
+      int_rows[[length(int_rows) + 1L]] <- data.frame(
+        Interaction = im$name,
+        FacetA = im$facet_a,
+        LevelA = im$levels_a,
+        FacetB = im$facet_b,
+        LevelB = im$levels_b,
+        Cell = clvs,
+        Estimate = est_i,
+        ModelSE = mse_i,
+        SandwichSE = sse_i,
+        ObsCount = as.numeric(im$obs_counts),
+        z = z_i,
+        pValue = 2 * stats::pnorm(-abs(z_i)),
+        ElementStatus = el_st,
+        stringsAsFactors = FALSE
+      )
+    }
+    interactions_df <- do.call(rbind, int_rows)
+    rownames(interactions_df) <- NULL
+  }
 
   # 2. Steps table
   step_rows <- vector("list", prep$n_step_groups)
@@ -1153,7 +1530,7 @@
       mse_s <- sse_s <- rep(if (lay$ns_free_per_g == 0L && ready) 0.0 else NA_real_, prep$K)
     }
     step_rows[[g]] <- data.frame(
-      StepFacet = if (prep$model == "PCM") prep$step_facet else "Common",
+      StepFacet = if (!is.null(prep$step_facet)) prep$step_facet else "Common",
       ScaleLevel = prep$step_owners[g],
       Step = paste0("Step_", seq_len(prep$K)),
       StepIndex = seq_len(prep$K),
@@ -1167,6 +1544,63 @@
   }
   steps_df <- do.call(rbind, step_rows)
   rownames(steps_df) <- NULL
+
+  # 2b. GPCM slopes table and covariance matrices
+  slopes_df <- NULL
+  slope_cov_mod <- list()
+  slope_cov_sw <- list()
+  if (identical(prep$model, "GPCM") && length(prep$slope_facet) > 0L) {
+    sl_rows <- list()
+    g_at <- lay$nb + lay$ns_free
+    for (sf in prep$slope_facet) {
+      Bs <- prep$slope_basis[[sf]]
+      lvs_s <- rownames(Bs)
+      if (ncol(Bs) > 0L) {
+        ix_g <- g_at + seq_len(ncol(Bs))
+        g_at <- g_at + ncol(Bs)
+        log_a <- as.double(Bs %*% par[ix_g])
+        C_lg_m <- Bs %*% Vm[ix_g, ix_g, drop = FALSE] %*% t(Bs)
+        C_lg_s <- Bs %*% Vs[ix_g, ix_g, drop = FALSE] %*% t(Bs)
+      } else {
+        log_a <- numeric(length(lvs_s))
+        C_lg_m <- C_lg_s <- matrix(0.0, length(lvs_s), length(lvs_s))
+      }
+      a_est <- exp(log_a)
+      scale_aa <- a_est %o% a_est
+      Ca_m <- scale_aa * C_lg_m
+      Ca_s <- scale_aa * C_lg_s
+      dimnames(Ca_m) <- dimnames(Ca_s) <- list(lvs_s, lvs_s)
+      lg_mse <- sqrt(pmax(0, diag(C_lg_m)))
+      lg_sse <- sqrt(pmax(0, diag(C_lg_s)))
+      a_mse <- a_est * lg_mse
+      a_sse <- a_est * lg_sse
+      if (!ready) {
+        Ca_m[] <- Ca_s[] <- NA_real_
+        lg_mse[] <- lg_sse[] <- a_mse[] <- a_sse[] <- NA_real_
+        if (!show_point_est) {
+          log_a[] <- a_est[] <- NA_real_
+        }
+      }
+      slope_cov_mod[[sf]] <- Ca_m
+      slope_cov_sw[[sf]] <- Ca_s
+      sl_rows[[length(sl_rows) + 1L]] <- data.frame(
+        Facet = sf,
+        SlopeFacet = lvs_s,
+        Level = lvs_s,
+        LogEstimate = log_a,
+        Estimate = a_est,
+        ModelSE = a_mse,
+        SandwichSE = a_sse,
+        LogModelSE = lg_mse,
+        LogSandwichSE = lg_sse,
+        ObsCount = as.numeric(prep$facet_nobs[[sf]][lvs_s]),
+        Formula = prep$slope_type,
+        stringsAsFactors = FALSE
+      )
+    }
+    slopes_df <- do.call(rbind, sl_rows)
+    rownames(slopes_df) <- NULL
+  }
 
   # 3. Variance & population table
   v_idx <- c(lay$idx_mu, lay$idx_vth, lay$idx_v1, lay$idx_v2)
@@ -1224,6 +1658,8 @@
       model = prep$model,
       method = "MML_testlet",
       step_facet = prep$step_facet,
+      slope_facet = prep$slope_facet,
+      slope_type = prep$slope_type,
       testlet = prep$testlet_cols,
       block_design = prep$block_design,
       converged = sol$checks$ConvergenceCode == 0L || sol$checks$MaxProjectedGradient < 1e-4,
@@ -1245,10 +1681,17 @@
       eap_reliability = eap_rel,
       person = person_df,
       facets = facets_df,
+      interactions = interactions_df,
       steps = steps_df,
+      slopes = slopes_df,
       variance_components = variance_df,
+      group_anchors = prep$group_anchors,
       covariance_model = cov_mod_list,
       covariance_sandwich = cov_sw_list,
+      interaction_covariance_model = int_cov_mod,
+      interaction_covariance_sandwich = int_cov_sw,
+      slope_covariance_model = slope_cov_mod,
+      slope_covariance_sandwich = slope_cov_sw,
       vcov_free_model = Vm,
       vcov_free_sandwich = Vs,
       parameters_free = par,
@@ -1271,9 +1714,11 @@
       prep = prep[c("input_rows", "retained_data", "kept_rows", "duplicate_rows", "repeated_ratings",
                     "nonunit_weights", "has_unmatched_anchor", "w_vec",
                     "person_col", "testlet_cols", "facets", "score_col", "weight_col",
-                    "model", "step_facet", "step_owners", "score_levels", "rating_min",
-                    "rating_max", "K", "step_basis", "persons", "facet_levels",
-                    "anchor_map", "basis", "has_t2", "within_person_rank_checked",
+                    "model", "step_facet", "slope_facet", "slope_type", "step_owners", "score_levels",
+                    "rating_min", "rating_max", "K", "step_basis", "persons", "facet_levels",
+                    "anchor_map", "offset_list", "fixed_levels_map", "group_anchors",
+                    "group_anchored_levels", "interaction_meta", "interaction_policy",
+                    "basis", "has_t2", "within_person_rank_checked",
                     "unobserved_categories_by_group")],
       step_mat = ev$step_mat,
       elapsed_sec = elapsed_sec
@@ -1329,6 +1774,7 @@
   if (is.null(reference_plan)) {
     ref_shifts <- rep(0.0, n_sg)
     ref_sg <- seq_len(n_sg)
+    ref_alpha <- rep(1.0, n_sg)
     ref_w <- rep(1 / n_sg, n_sg)
   } else {
     if (!is.data.frame(reference_plan) || !nrow(reference_plan) || anyDuplicated(names(reference_plan))) {
@@ -1346,18 +1792,46 @@
     scaled <- w_in / max(w_in)
     ref_w <- scaled / sum(scaled)
     ref_shifts <- numeric(nrow(reference_plan))
+    ref_f_vals <- list()
     for (f in req_f) {
       sub_f <- object$facets[object$facets$Facet == f, , drop = FALSE]
-      m_f <- match(trimws(.mfrm_id_labels(reference_plan[[f]], f)), sub_f$Level)
+      f_lab <- trimws(.mfrm_id_labels(reference_plan[[f]], f))
+      m_f <- match(f_lab, sub_f$Level)
       if (anyNA(m_f)) stop("Unknown level in `reference_plan` for facet '", f, "'.", call. = FALSE)
       ref_shifts <- ref_shifts + sub_f$Estimate[m_f]
+      ref_f_vals[[f]] <- f_lab
     }
-    ref_sg <- if (pr$model == "PCM") {
-      match(trimws(as.character(reference_plan[[pr$step_facet]])), pr$step_owners)
+    if (length(pr$interaction_meta) > 0L) {
+      for (im in pr$interaction_meta) {
+        c_lab <- paste(ref_f_vals[[im$facet_a]], ref_f_vals[[im$facet_b]], sep = ":")
+        m_c <- match(c_lab, im$cell_levels)
+        if (anyNA(m_c)) stop("Unknown interaction cell in `reference_plan` for '", im$name, "'.", call. = FALSE)
+        if (identical(im$policy, "observed_cells") && any(!im$observed_cells[m_c])) {
+          stop("`reference_plan` hits unobserved interaction cell(s) in '", im$name, "' under interaction_policy = 'observed_cells'.", call. = FALSE)
+        }
+        int_sub <- object$interactions[object$interactions$Interaction == im$name, , drop = FALSE]
+        ref_shifts <- ref_shifts + int_sub$Estimate[match(c_lab, int_sub$Cell)]
+      }
+    }
+    ref_sg <- if (!is.null(pr$step_facet)) {
+      match(ref_f_vals[[pr$step_facet]], pr$step_owners)
     } else rep.int(1L, nrow(reference_plan))
+    if (identical(pr$model, "GPCM") && length(pr$slope_facet) > 0L) {
+      ref_log_a <- numeric(nrow(reference_plan))
+      for (sf in pr$slope_facet) {
+        sl_sub <- object$slopes[object$slopes$Facet == sf, , drop = FALSE]
+        m_s <- match(ref_f_vals[[sf]], sl_sub$Level)
+        if (anyNA(m_s)) stop("Unknown slope level in `reference_plan` for facet '", sf, "'.", call. = FALSE)
+        ref_log_a <- ref_log_a + sl_sub$LogEstimate[m_s]
+      }
+      ref_alpha <- exp(ref_log_a)
+    } else {
+      ref_alpha <- rep(1.0, nrow(reference_plan))
+    }
   }
 
   cum_list <- lapply(seq_len(n_sg), function(g) c(0.0, cumsum(object$step_mat[g, ])))
+  ability_only <- identical(pr$slope_type, "ability_only")
 
   eval_curve <- function(theta_vec) {
     n_t <- length(theta_vec)
@@ -1368,11 +1842,18 @@
     for (j in seq_along(ref_w)) {
       cs <- cum_list[[ref_sg[j]]]
       sh <- ref_shifts[j]
+      aj <- ref_alpha[j]
+      cs_mat <- matrix(cs, nrow = n_t, ncol = K + 1L, byrow = TRUE)
       cell_acc <- numeric(n_t)
       for (qi in q_use) {
         u_off <- if (v_tot_testlet > 0) sd_u * gh$nodes[qi] else 0.0
-        eta <- (theta_vec + u_off) - sh
-        logits <- outer(eta, k_seq) - matrix(cs, nrow = n_t, ncol = K + 1L, byrow = TRUE)
+        if (ability_only) {
+          eta <- aj * (theta_vec + u_off) - sh
+          logits <- outer(eta, k_seq) - cs_mat
+        } else {
+          eta <- (theta_vec + u_off) - sh
+          logits <- aj * (outer(eta, k_seq) - cs_mat)
+        }
         mx <- do.call(pmax, as.data.frame(logits))
         ex <- exp(logits - mx)
         cell_acc <- cell_acc + w_use[qi] * as.double((ex / rowSums(ex)) %*% s_vals)
@@ -1418,13 +1899,16 @@
   )
 }
 
-#' Fit a 1-Stage or 2-Stage Hierarchical Random-Testlet MFRM (RSM or PCM)
+#' Fit a 1-Stage or 2-Stage Hierarchical Random-Testlet MFRM (RSM, PCM, or GPCM)
 #'
-#' Estimates a many-facet Rating Scale (`"RSM"`) or Partial Credit (`"PCM"`)
-#' model by marginal maximum likelihood with one nested person-block random
-#' effect (`testlet = "Rater"` or `"Task"`) or a two-stage hierarchical tree
-#' of random effects (`testlet = c("Task", "Rater")`), using recursive
-#' Gauss-Hermite quadrature in C++. See Cai, Yang and Hansen (2011) for related dimension reduction.
+#' Estimates a many-facet Rating Scale (`"RSM"`), Partial Credit (`"PCM"`), or
+#' Generalized Partial Credit (`"GPCM"`, alias `"GMFRM"`) model by marginal
+#' maximum likelihood with one nested person-block random effect
+#' (`testlet = "Rater"` or `"Task"`) or a two-stage hierarchical tree of random
+#' effects (`testlet = c("Task", "Rater")`), using recursive Gauss-Hermite
+#' quadrature in C++. See Cai, Yang and Hansen (2011) for related dimension
+#' reduction. Supports individual `anchors`, `group_anchors`, and zero-margin
+#' `facet_interactions`.
 #'
 #' @param data Data frame of ordinal ratings.
 #' @param person Column name of examinee identifiers (default `"Person"`).
@@ -1435,11 +1919,26 @@
 #'   Columns named in `testlet` may also appear in `facets` as fixed main effects.
 #' @param facets Optional character vector of fixed-effect facet column names.
 #' @param score Column name of integer rubric scores (default `"Score"`).
-#' @param model `"RSM"` (shared step thresholds) or `"PCM"` (step thresholds
-#'   varying across `step_facet`).
-#' @param step_facet Facet column owning step thresholds when `model = "PCM"`.
+#' @param model `"RSM"` (shared step thresholds), `"PCM"` (step thresholds
+#'   varying across `step_facet`), or `"GPCM"` (alias `"GMFRM"`; adds
+#'   geometric-mean-one discrimination slopes across `slope_facet`).
+#' @param step_facet Facet column owning step thresholds when `model = "PCM"`
+#'   (or optionally when `model = "GPCM"`).
+#' @param slope_facet Character vector of one or more columns in `facets` whose
+#'   levels receive geometric-mean-one discrimination slopes when `model = "GPCM"`.
+#' @param slope_type `"full_predictor"` (default; scales the entire predictor
+#'   and step thresholds) or `"ability_only"` (scales latent person and testlet
+#'   abilities only).
 #' @param rating_min,rating_max Optional integer lower and upper rubric bounds.
 #' @param anchors Optional `data.frame(Facet, Level, Anchor)` fixing facet levels.
+#' @param group_anchors Optional `data.frame(Facet, Level, Group, GroupValue)`
+#'   imposing group-mean anchor constraints on fixed facets.
+#' @param facet_interactions Optional length-2 character vector or list of
+#'   length-2 character vectors naming fixed facet pairs for zero-margin
+#'   interaction terms.
+#' @param interaction_policy `"strict"` (default; requires every interaction cell
+#'   to be observed) or `"observed_cells"` (constructs an orthogonal residual
+#'   interaction basis on observed cells only).
 #' @param weight Optional column name of nonnegative observation weights.
 #' @param fixed_population_mean Optional fixed examinee ability mean.
 #' @param fixed_person_variance Optional fixed examinee ability variance (`>= 0`).
@@ -1478,7 +1977,7 @@ fit_mfrm_testlet <- function(data,
                              testlet = NULL,
                              facets = NULL,
                              score = "Score",
-                             model = c("RSM", "PCM"),
+                             model = c("RSM", "PCM", "GPCM"),
                              step_facet = NULL,
                              rating_min = NULL,
                              rating_max = NULL,
@@ -1496,7 +1995,12 @@ fit_mfrm_testlet <- function(data,
                              missing = c("omit", "error"),
                              on_unmatched_anchor = c("error", "warn"),
                              repeated_ratings = c("review", "independent"),
-                             include_fair = TRUE) {
+                             include_fair = TRUE,
+                             slope_facet = NULL,
+                             slope_type = c("full_predictor", "ability_only"),
+                             group_anchors = NULL,
+                             facet_interactions = NULL,
+                             interaction_policy = c("strict", "observed_cells")) {
   .testlet_validate_controls(testlet, fixed_population_mean, fixed_person_variance,
                              fixed_testlet_variance, quad_points, inner_quad_points,
                              leaf_quad_points, verify_quadrature, maxit, reltol, include_fair)
@@ -1507,8 +2011,12 @@ fit_mfrm_testlet <- function(data,
   prep <- .testlet_prepare_data(
     data = data, person = person, testlet = testlet, facets = facets,
     score = score, model = model, step_facet = step_facet,
+    slope_facet = slope_facet, slope_type = slope_type,
     rating_min = rating_min, rating_max = rating_max,
-    anchors = anchors, weight = weight, missing = missing,
+    anchors = anchors, group_anchors = group_anchors,
+    facet_interactions = facet_interactions,
+    interaction_policy = interaction_policy,
+    weight = weight, missing = missing,
     on_unmatched_anchor = on_unmatched_anchor,
     repeated_ratings = repeated_ratings
   )
@@ -1549,7 +2057,7 @@ mfrm_testlet_batch_fit <- function(data,
                                    testlet = NULL,
                                    facets = NULL,
                                    score = "Score",
-                                   model = c("RSM", "PCM"),
+                                   model = c("RSM", "PCM", "GPCM"),
                                    step_facet = NULL,
                                    rating_min = NULL,
                                    rating_max = NULL,
@@ -1567,7 +2075,12 @@ mfrm_testlet_batch_fit <- function(data,
                                    repeated_ratings = c("review", "independent"),
                                    include_fair = TRUE,
                                    FUN = NULL, return_fits = TRUE,
-                                   replicate_id = NULL, on_error = c("stop", "record")) {
+                                   replicate_id = NULL, on_error = c("stop", "record"),
+                                   slope_facet = NULL,
+                                   slope_type = c("full_predictor", "ability_only"),
+                                   group_anchors = NULL,
+                                   facet_interactions = NULL,
+                                   interaction_policy = c("strict", "observed_cells")) {
   .testlet_validate_controls(testlet, fixed_population_mean, fixed_person_variance,
                              fixed_testlet_variance, quad_points, inner_quad_points,
                              leaf_quad_points, verify_quadrature, maxit, reltol, include_fair)
@@ -1600,8 +2113,12 @@ mfrm_testlet_batch_fit <- function(data,
   prep_base <- if (any(valid)) .testlet_prepare_data(
     data = d0, person = person, testlet = testlet, facets = facets,
     score = score, model = model, step_facet = step_facet,
+    slope_facet = slope_facet, slope_type = slope_type,
     rating_min = rating_min, rating_max = rating_max,
-    anchors = anchors, missing = "error",
+    anchors = anchors, group_anchors = group_anchors,
+    facet_interactions = facet_interactions,
+    interaction_policy = interaction_policy,
+    missing = "error",
     on_unmatched_anchor = on_unmatched_anchor,
     repeated_ratings = repeated_ratings
   )
@@ -1702,7 +2219,11 @@ mfrm_testlet_batch_fit <- function(data,
   fixed <- ids[tab$Anchored]
   support <- lapply(seq_along(labels), function(i) ids[W[i, ] != 0])
   free_sup <- lapply(support, setdiff, fixed)
-  is_fixed <- lengths(free_sup) == 0L
+  Bf_c <- fit$prep$basis[[facet]]
+  is_fixed <- vapply(seq_along(labels), function(i) {
+    if (is.null(Bf_c) || ncol(Bf_c) == 0L) return(TRUE)
+    all(abs(as.double(W[i, ids] %*% Bf_c[ids, , drop = FALSE])) < 1e-12)
+  }, logical(1))
   locs <- stats::setNames(tab$Estimate, ids)
   est <- as.double(W %*% locs)
   cov_c <- matrix(NA_real_, length(labels), length(labels), dimnames = list(labels, labels))
@@ -1795,7 +2316,7 @@ mfrm_testlet_batch_fit <- function(data,
     Upper = est + z * se,
     Level = level,
     Interval = paste(se_type, "Wald"),
-    Unit = "logit",
+    Unit = if (identical(fit$slope_type, "ability_only")) "response logit" else "logit",
     FacetSign = tab$Sign[1L],
     PositiveLocation = if (tab$Sign[1L] < 0) "harder / more severe" else "easier / more lenient",
     Status = status,
@@ -1815,9 +2336,10 @@ mfrm_testlet_batch_fit <- function(data,
     Subsets = if (!is.null(fit$connectivity$n_subsets)) fit$connectivity$n_subsets else 1L,
     ScoreMin = fit$rating_min, ScoreMax = fit$rating_max,
     StepFacet = fit$step_facet %||% "shared",
-    CenteringScope = if (length(fixed)) "anchored" else "facet",
-    FacetNoncentered = length(fixed) > 0L,
-    FixedLevels = length(fixed), GroupAnchorRows = 0L,
+    CenteringScope = if (length(fixed) || (is.data.frame(fit$prep$group_anchors) && nrow(fit$prep$group_anchors) > 0L)) "anchored" else "facet",
+    FacetNoncentered = length(fixed) > 0L || (is.data.frame(fit$prep$group_anchors) && nrow(fit$prep$group_anchors) > 0L),
+    FixedLevels = length(fixed),
+    GroupAnchorRows = if (is.data.frame(fit$prep$group_anchors)) as.integer(nrow(fit$prep$group_anchors)) else 0L,
     RaterLevels = if ("Rater" %in% fit$prep$facets) length(fit$prep$facet_levels$Rater) else NA_integer_,
     PopulationMode = paste0("testlet:", paste(fit$testlet, collapse = "->")),
     CalibrationVersion = as.character(utils::packageVersion("mfrmr")),
@@ -1887,8 +2409,9 @@ mfrm_testlet_batch_fit <- function(data,
   x$readiness <- list(ready = FALSE, status = "review_required",
                       reason_codes = reason)
   x$eap_reliability <- NA_real_
-  for (key in c("facets", "steps", "variance_components")) {
-    for (nm in intersect(names(x[[key]]), c("ModelSE", "SandwichSE")))
+  for (key in c("facets", "interactions", "steps", "slopes", "variance_components")) {
+    if (!is.data.frame(x[[key]])) next
+    for (nm in intersect(names(x[[key]]), c("ModelSE", "SandwichSE", "LogModelSE", "LogSandwichSE", "z", "pValue")))
       x[[key]][[nm]][] <- NA_real_
   }
   for (nm in intersect(names(x$person), c("Estimate", "SD", "Lower", "Upper",
@@ -1942,6 +2465,12 @@ print.mfrm_testlet <- function(x, digits = 3L, ...) {
   t_lbl <- paste(x$testlet, collapse = " -> ")
   cat(sprintf("Random-Testlet MFRM (`mfrm_testlet` | Model: %s | Hierarchy: Person -> %s)\n",
               x$model, t_lbl))
+  if (identical(x$model, "GPCM") && length(x$slope_facet) > 0L) {
+    cat(sprintf("  Slopes: %s (%s) | Steps: %s\n",
+                paste(x$slope_facet, collapse = ", "),
+                x$slope_type %||% "full_predictor",
+                x$step_facet %||% "Common"))
+  }
   cat(sprintf("  Data: %.0f ratings | %d persons | %d categories (%d..%d) | Quadrature: (%s)\n",
               x$n_obs, x$n_person, x$rating_max - x$rating_min + 1L,
               x$rating_min, x$rating_max,
@@ -1994,7 +2523,9 @@ summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "san
       block_design = .testlet_stages(object),
       variance_components = object$variance_components,
       facets = confint.mfrm_testlet(object, parm = "facets", level = level, se_type = se_type),
+      interactions = if (!is.null(object$interactions)) confint.mfrm_testlet(object, parm = "interactions", level = level, se_type = se_type) else NULL,
       steps = object$steps,
+      slopes = if (!is.null(object$slopes)) confint.mfrm_testlet(object, parm = "slopes", level = level, se_type = se_type) else NULL,
       checks = object$checks,
       readiness = object$readiness,
       variance_intervals = .testlet_variance_intervals(object, level, se_type)
@@ -2032,6 +2563,14 @@ print.summary.mfrm_testlet <- function(x, digits = 3L, ...) {
     cat("\nFixed facets:\n")
     print(.testlet_round_df(x$facets, digits = digits), row.names = FALSE)
   }
+  if (!is.null(x$slopes) && nrow(x$slopes) > 0L) {
+    cat("\nDiscrimination slopes:\n")
+    print(.testlet_round_df(x$slopes, digits = digits), row.names = FALSE)
+  }
+  if (!is.null(x$interactions) && nrow(x$interactions) > 0L) {
+    cat("\nFacet interactions:\n")
+    print(.testlet_round_df(x$interactions, digits = digits), row.names = FALSE)
+  }
   if (!is.null(x$contrasts)) print(x$contrasts, digits = digits)
   invisible(x)
 }
@@ -2043,7 +2582,7 @@ print.summary.mfrm_testlet <- function(x, digits = 3L, ...) {
 }
 
 #' @export
-coef.mfrm_testlet <- function(object, type = c("all", "facets", "steps", "variance", "person"), ...) {
+coef.mfrm_testlet <- function(object, type = c("all", "facets", "steps", "variance", "person", "slopes", "interactions"), ...) {
   object <- .testlet_review_saved(object)
   rlang::check_dots_empty()
   .testlet_require_fit(object)
@@ -2054,13 +2593,21 @@ coef.mfrm_testlet <- function(object, type = c("all", "facets", "steps", "varian
   s_vec <- stats::setNames(object$steps$Estimate, paste0(object$steps$ScaleLevel, ":", object$steps$Step))
   v_vec <- stats::setNames(object$variance_components$Estimate, object$variance_components$Component)
   p_vec <- stats::setNames(object$person$Estimate, paste0("Person:", object$person$Person))
+  sl_vec <- if (is.data.frame(object$slopes) && nrow(object$slopes)) {
+    stats::setNames(object$slopes$Estimate, paste0("Slope:", object$slopes$Facet, ":", object$slopes$Level))
+  } else numeric(0)
+  in_vec <- if (is.data.frame(object$interactions) && nrow(object$interactions)) {
+    stats::setNames(object$interactions$Estimate, paste0("Interaction:", object$interactions$Interaction, ":", object$interactions$Cell))
+  } else numeric(0)
   result <- switch(
     type,
     facets = f_vec,
     steps = s_vec,
     variance = v_vec,
     person = p_vec,
-    all = c(f_vec, s_vec, v_vec)
+    slopes = sl_vec,
+    interactions = in_vec,
+    all = c(f_vec, s_vec, sl_vec, in_vec, v_vec)
   )
   .mfrm_check_parameter_names(names(result))
   result
@@ -2085,7 +2632,7 @@ vcov.mfrm_testlet <- function(object, facet = NULL, se_type = c("model", "sandwi
 }
 
 #' @export
-confint.mfrm_testlet <- function(object, parm = c("facets", "variance", "steps"),
+confint.mfrm_testlet <- function(object, parm = c("facets", "variance", "steps", "slopes", "interactions"),
                                  level = 0.95, se_type = c("model", "sandwich"), ...) {
   object <- .testlet_review_saved(object)
   rlang::check_dots_empty()
@@ -2099,6 +2646,34 @@ confint.mfrm_testlet <- function(object, parm = c("facets", "variance", "steps")
     se <- if (se_type == "sandwich") tb$SandwichSE else tb$ModelSE
     return(data.frame(
       Facet = tb$Facet, Level = tb$Level, Estimate = tb$Estimate, SE = se,
+      Lower = tb$Estimate - z * se, Upper = tb$Estimate + z * se,
+      ConfidenceLevel = level, SEType = se_type, stringsAsFactors = FALSE
+    ))
+  }
+  if (parm == "slopes") {
+    tb <- object$slopes
+    if (is.null(tb) || !nrow(tb)) {
+      stop("Slope intervals apply only to GPCM testlet fits.", call. = FALSE)
+    }
+    se <- if (se_type == "sandwich") tb$SandwichSE else tb$ModelSE
+    log_se <- if (se_type == "sandwich") tb$LogSandwichSE else tb$LogModelSE
+    return(data.frame(
+      Facet = tb$Facet, Level = tb$Level, LogEstimate = tb$LogEstimate,
+      Estimate = tb$Estimate, SE = se,
+      Lower = exp(tb$LogEstimate - z * log_se),
+      Upper = exp(tb$LogEstimate + z * log_se),
+      ConfidenceLevel = level, SEType = se_type, stringsAsFactors = FALSE
+    ))
+  }
+  if (parm == "interactions") {
+    tb <- object$interactions
+    if (is.null(tb) || !nrow(tb)) {
+      stop("Interaction intervals require a testlet fit with `facet_interactions`.", call. = FALSE)
+    }
+    se <- if (se_type == "sandwich") tb$SandwichSE else tb$ModelSE
+    return(data.frame(
+      Interaction = tb$Interaction, FacetA = tb$FacetA, LevelA = tb$LevelA,
+      FacetB = tb$FacetB, LevelB = tb$LevelB, Estimate = tb$Estimate, SE = se,
       Lower = tb$Estimate - z * se, Upper = tb$Estimate + z * se,
       ConfidenceLevel = level, SEType = se_type, stringsAsFactors = FALSE
     ))
@@ -2169,7 +2744,7 @@ nobs.mfrm_testlet <- function(object, ...) {
 
 #' @export
 as.data.frame.mfrm_testlet <- function(x, row.names = NULL, optional = FALSE,
-                                       component = c("facets", "variance", "person", "steps"), ...) {
+                                       component = c("facets", "variance", "person", "steps", "slopes", "interactions"), ...) {
   if (...length()) .mfrm_unused_arguments("as.data.frame()", ...names(), "Use `component` to select a table.")
   .testlet_require_fit(x)
   x <- .testlet_review_saved(x)
@@ -2179,7 +2754,9 @@ as.data.frame.mfrm_testlet <- function(x, row.names = NULL, optional = FALSE,
     facets = x$facets,
     variance = x$variance_components,
     person = x$person,
-    steps = x$steps
+    steps = x$steps,
+    slopes = if (!is.null(x$slopes)) x$slopes else stop("This testlet fit has no slope table (`model = 'GPCM'` required).", call. = FALSE),
+    interactions = if (!is.null(x$interactions)) x$interactions else stop("This testlet fit has no interaction table (`facet_interactions` required).", call. = FALSE)
   )
   if (!is.null(row.names)) rownames(out) <- row.names
   out
@@ -2259,11 +2836,23 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
   for (k in seq_along(fits)[-1L]) {
     a <- fits[[k - 1L]]
     b <- fits[[k]]
+    int_a <- names(a$prep$interaction_meta) %||% character(0)
+    int_b <- names(b$prep$interaction_meta) %||% character(0)
+    nested_int <- all(int_a %in% int_b) &&
+      (!length(int_a) || identical(a$prep$interaction_policy, b$prep$interaction_policy))
+    nested_model <- inherits(a, "mfrm_testlet") && inherits(b, "mfrm_testlet") && (
+      (a$model == "RSM" && b$model %in% c("RSM", "PCM", "GPCM")) ||
+      (a$model == "PCM" && b$model %in% c("PCM", "GPCM") && identical(a$step_facet, b$step_facet)) ||
+      (a$model == "GPCM" && b$model == "GPCM" &&
+         identical(a$slope_type, b$slope_type) &&
+         (is.null(a$step_facet) || identical(a$step_facet, b$step_facet)) &&
+         all((a$slope_facet %||% character(0)) %in% (b$slope_facet %||% character(0))))
+    )
     same_structure <- inherits(a, "mfrm_testlet") && inherits(b, "mfrm_testlet") &&
       identical(a$testlet, b$testlet) && identical(a$prep$facets, b$prep$facets) &&
       identical(a$prep$anchor_map, b$prep$anchor_map) &&
-      ((a$model == "RSM" && b$model == "PCM") ||
-       (identical(a$model, b$model) && identical(a$step_facet, b$step_facet)))
+      isTRUE(all.equal(a$prep$group_anchors, b$prep$group_anchors, check.attributes = FALSE, tolerance = 1e-12)) &&
+      nested_int && nested_model
     if (!isTRUE(nested)) {
       note_v[k] <- "not_requested"
     } else if (!rdy_v[k - 1L] || !rdy_v[k]) {
@@ -2387,20 +2976,46 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
     if (anyNA(mf)) stop("`newdata` contains uncalibrated level(s) in facet '", f, "'.", call. = FALSE)
     row_off <- row_off + sub_f$Estimate[mf]
   }
-  row_sg0 <- if (pr$model == "PCM") {
+  if (length(pr$interaction_meta) > 0L) {
+    for (im in pr$interaction_meta) {
+      c_lab <- paste(df_sub[[im$facet_a]], df_sub[[im$facet_b]], sep = ":")
+      m_c <- match(c_lab, im$cell_levels)
+      if (anyNA(m_c)) stop("`newdata` contains uncalibrated interaction cell(s) in '", im$name, "'.", call. = FALSE)
+      if (identical(im$policy, "observed_cells") && any(!im$observed_cells[m_c])) {
+        stop("`newdata` contains unobserved interaction cell(s) in '", im$name, "' under interaction_policy = 'observed_cells'.", call. = FALSE)
+      }
+      int_sub <- object$interactions[object$interactions$Interaction == im$name, , drop = FALSE]
+      row_off <- row_off + int_sub$Estimate[match(c_lab, int_sub$Cell)]
+    }
+  }
+  row_sg0 <- if (!is.null(pr$step_facet)) {
     ms <- match(df_sub[[pr$step_facet]], pr$step_owners)
     if (anyNA(ms)) stop("`newdata` contains unknown step_facet level(s).", call. = FALSE)
     ms - 1L
   } else rep.int(0L, nrow(df_sub))
 
+  is_gpcm <- identical(pr$model, "GPCM") && length(pr$slope_facet) > 0L
+  row_log_a <- numeric(nrow(df_sub))
+  if (is_gpcm) {
+    for (sf in pr$slope_facet) {
+      sl_sub <- object$slopes[object$slopes$Facet == sf, , drop = FALSE]
+      msl <- match(df_sub[[sf]], sl_sub$Level)
+      if (anyNA(msl)) stop("`newdata` contains uncalibrated slope level(s) in facet '", sf, "'.", call. = FALSE)
+      row_log_a <- row_log_a + sl_sub$LogEstimate[msl]
+    }
+  }
+
   u_p <- if (is.null(persons_order)) unique(df_sub[[pr$person_col]]) else persons_order
-  key_d <- paste(row_off, row_sg0, sep = ":")
+  key_d <- if (is_gpcm) paste(row_off, row_sg0, row_log_a, sep = ":") else paste(row_off, row_sg0, sep = ":")
   u_d <- unique(key_d)
   d0 <- match(key_d, u_d) - 1L
   f_idx <- match(u_d, key_d)
   X_zero <- matrix(0.0, nrow = length(u_d), ncol = 0L)
   off_u <- row_off[f_idx]
   sg_u <- as.integer(row_sg0[f_idx])
+  slope_X_u <- if (is_gpcm) matrix(as.double(row_log_a[f_idx]), ncol = 1L) else matrix(0.0, nrow = length(u_d), ncol = 0L)
+  slope_par_u <- if (is_gpcm) 1.0 else numeric(0)
+  ability_only <- identical(pr$slope_type, "ability_only")
 
   p_idx <- match(df_sub[[pr$person_col]], u_p)
   by_p <- lapply(seq_along(u_p), function(pi) which(p_idx == pi))
@@ -2435,6 +3050,7 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
   v2 <- if (pr$has_t2) object$testlet_variance[[2L]] else 0.0
   evaluate <- function(q) mfrm_cpp_hier_testlet_eval(
     X_zero, off_u, sg_u, object$step_mat, numeric(0),
+    slope_X_u, slope_par_u, ability_only,
     object$population_mean, object$person_variance, v1, v2, pr$has_t2,
     q[[1L]]$nodes, q[[1L]]$weights, q[[2L]]$nodes, q[[2L]]$weights,
     q[[3L]]$nodes, q[[3L]]$weights,
@@ -2635,7 +3251,24 @@ predict.mfrm_testlet <- function(object,
     mf <- match(d[[f]], sub_f$Level)
     sh_row <- sh_row + sub_f$Estimate[mf]
   }
-  sg_row <- if (identical(pr$model, "PCM")) pr$row_sg0 + 1L else rep.int(1L, n)
+  if (length(pr$interaction_meta) > 0L) {
+    for (im in pr$interaction_meta) {
+      c_lab <- paste(d[[im$facet_a]], d[[im$facet_b]], sep = ":")
+      int_sub <- object$interactions[object$interactions$Interaction == im$name, , drop = FALSE]
+      sh_row <- sh_row + int_sub$Estimate[match(c_lab, int_sub$Cell)]
+    }
+  }
+  sg_row <- if (!is.null(pr$step_facet)) match(d[[pr$step_facet]], pr$step_owners) else rep.int(1L, n)
+  a_row <- rep.int(1.0, n)
+  if (identical(pr$model, "GPCM") && length(pr$slope_facet) > 0L) {
+    la_row <- numeric(n)
+    for (sf in pr$slope_facet) {
+      sl_sub <- object$slopes[object$slopes$Facet == sf, , drop = FALSE]
+      la_row <- la_row + sl_sub$LogEstimate[match(d[[sf]], sl_sub$Level)]
+    }
+    a_row <- exp(la_row)
+  }
+  ability_only <- identical(pr$slope_type, "ability_only")
   n_sg <- nrow(object$step_mat)
   cum_mat <- matrix(0.0, nrow = n_sg, ncol = K + 1L)
   for (g in seq_len(n_sg)) {
@@ -2652,11 +3285,16 @@ predict.mfrm_testlet <- function(object,
     u_weights <- 1.0
   }
   k_seq <- as.double(0:K)
-  base_eta <- th_row - sh_row
   probs <- matrix(0.0, nrow = n, ncol = K + 1L)
   for (qi in seq_along(u_nodes)) {
-    eta_q <- base_eta + u_nodes[qi]
-    logits <- outer(eta_q, k_seq) - cs_row
+    lat_q <- th_row + u_nodes[qi]
+    if (ability_only) {
+      eta_q <- a_row * lat_q - sh_row
+      logits <- outer(eta_q, k_seq) - cs_row
+    } else {
+      eta_q <- lat_q - sh_row
+      logits <- a_row * (outer(eta_q, k_seq) - cs_row)
+    }
     rmax <- do.call(pmax, lapply(seq_len(K + 1L), function(j) logits[, j]))
     ex <- exp(logits - rmax)
     probs <- probs + u_weights[qi] * (ex / rowSums(ex))
@@ -2692,7 +3330,7 @@ residuals.mfrm_testlet <- function(object, type = c("response", "pearson", "stan
 
 #' @rdname tidy
 #' @export
-tidy.mfrm_testlet <- function(x, component = c("facets", "variance", "steps", "persons"),
+tidy.mfrm_testlet <- function(x, component = c("facets", "variance", "steps", "persons", "slopes", "interactions"),
                               conf.level = 0.95, se_type = c("model", "sandwich"), ...) {
   rlang::check_dots_empty()
   .testlet_require_fit(x)
@@ -2747,6 +3385,38 @@ tidy.mfrm_testlet <- function(x, component = c("facets", "variance", "steps", "p
       scale = tb$ScaleLevel, step = tb$Step, estimate = tb$Estimate,
       std.error = ci$SE, sandwich.se = tb$SandwichSE, interval.se = ci$SE,
       interval_basis = se_type, conf.low = ci$Lower, conf.high = ci$Upper,
+      inference_status = status, inference_reason = reason
+    ))
+  }
+  if (identical(component, "slopes")) {
+    ci <- confint.mfrm_testlet(x, parm = "slopes", level = conf.level, se_type = se_type)
+    tb <- x$slopes
+    status <- ifelse(ready & is.finite(ci$Lower) & is.finite(ci$Upper), "ready",
+                     if (!ready) x$readiness$status else "unavailable")
+    reason <- ifelse(status == "ready", "", if (!ready) reason_str else "interval_unavailable")
+    return(tibble::tibble(
+      facet = tb$Facet, term = tb$Level, log_estimate = tb$LogEstimate,
+      estimate = tb$Estimate, std.error = ci$SE, sandwich.se = tb$SandwichSE,
+      interval.se = ci$SE, interval_basis = se_type,
+      conf.low = ci$Lower, conf.high = ci$Upper,
+      formula = tb$Formula, inference_status = status, inference_reason = reason
+    ))
+  }
+  if (identical(component, "interactions")) {
+    ci <- confint.mfrm_testlet(x, parm = "interactions", level = conf.level, se_type = se_type)
+    tb <- x$interactions
+    unobs <- tb$ElementStatus == "unobserved"
+    status <- ifelse(unobs, "unobserved",
+                     ifelse(ready & is.finite(ci$Lower) & is.finite(ci$Upper), "ready",
+                            if (!ready) x$readiness$status else "unavailable"))
+    reason <- ifelse(unobs, "unobserved_cell",
+                     ifelse(status == "ready", "", if (!ready) reason_str else "interval_unavailable"))
+    return(tibble::tibble(
+      interaction = tb$Interaction, facet_a = tb$FacetA, level_a = tb$LevelA,
+      facet_b = tb$FacetB, level_b = tb$LevelB, term = tb$Cell,
+      estimate = tb$Estimate, std.error = ci$SE, sandwich.se = tb$SandwichSE,
+      interval.se = ci$SE, interval_basis = se_type,
+      conf.low = ci$Lower, conf.high = ci$Upper, obs_count = tb$ObsCount,
       inference_status = status, inference_reason = reason
     ))
   }

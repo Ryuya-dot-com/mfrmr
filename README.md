@@ -55,8 +55,8 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 | Complete analysis in one call (fit, G-study, diagnostics, plots, report) | `mfrm_analysis()` | Default `RSM` + `MML`; now forwards `formula`, `anchors`, `group_anchors`, `weight`, `facet_interactions`, `step_formula`, `missing_codes`, `spec`, and `control` |
 | Reuse one calibrated fit while varying diagnostics or cut scores | `mfrm_workflow()` + `step_mfrm_*()` | Avoids refitting when tweaking screening thresholds or G-study roles |
 | Direct model fitting or custom downstream scripts | `fit_mfrm()` | Returns an `mfrm_fit` object supporting `coef()`, `vcov()`, `confint()`, `predict()`, `tidy()`, and `mfrm_contrasts()` |
-| Dependent ratings within performances (random testlet effects) | `fit_mfrm_testlet()` | Models one- or two-stage random blocks within persons (`RSM` / `PCM`) |
-| Dynamic rater severity drift across ordered waves | `fit_mfrm_drift()` | Laplace empirical Bayes Markov drift across rating occasions |
+| Dependent ratings within performances (random testlet effects) | `fit_mfrm_testlet()` | Models one- or two-stage random blocks within persons (`RSM` / `PCM` / `GPCM`) with `anchors`, `group_anchors`, and `facet_interactions` |
+| Dynamic rater severity drift across ordered waves | `fit_mfrm_drift()` | Laplace empirical Bayes Markov drift across rating occasions, including optional facet and Wave-1 rater `anchors` |
 | Audit connectivity, missing rosters, or fixed-pair schedules before fitting | `check_mfrm_connectivity()` | Pass `pair_plan = plan` (with both `rating_min` and `rating_max` for observed data) for paired tasks |
 
 ### When to change a default

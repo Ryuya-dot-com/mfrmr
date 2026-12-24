@@ -4267,6 +4267,9 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
                                           integers design_step_group,
                                           doubles_matrix<> step_mat,
                                           doubles beta,
+                                          doubles_matrix<> design_slope_X,
+                                          doubles log_slope,
+                                          bool slope_ability_only,
                                           double pop_mean,
                                           double var_theta,
                                           double var_t1,
@@ -4287,13 +4290,19 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
                                           bool gradient) {
   const int nd = design_X.nrow();
   const int nb = design_X.ncol();
+  const int n_gamma = design_slope_X.ncol();
+  if (n_gamma > 0 && log_slope.size() != n_gamma) {
+    cpp11::stop("log_slope length must match ncol(design_slope_X).");
+  }
+  const bool has_slopes = (n_gamma > 0);
   const int n_sg = step_mat.nrow();
   const int ns = step_mat.ncol();
   const int k_cat = ns + 1;
   const int np = person_t1_ptr.size() > 0 ? person_t1_ptr.size() - 1 : 0;
 
   const int idx_step = nb;
-  const int idx_mu = idx_step + n_sg * ns;
+  const int idx_slope = idx_step + n_sg * ns;
+  const int idx_mu = idx_slope + n_gamma;
   const int idx_v1 = idx_mu + 1;
   const int idx_v2 = has_t2 ? (idx_v1 + 1) : -1;
   const int idx_vth = (has_t2 ? idx_v2 : idx_v1) + 1;
@@ -4368,6 +4377,17 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
     shift_d[static_cast<size_t>(d)] = s;
   }
 
+  std::vector<double> alpha_d(static_cast<size_t>(nd), 1.0);
+  if (has_slopes) {
+    for (int d = 0; d < nd; ++d) {
+      double la = 0.0;
+      for (int j = 0; j < n_gamma; ++j) {
+        la += design_slope_X(d, j) * log_slope[j];
+      }
+      alpha_d[static_cast<size_t>(d)] = std::exp(la);
+    }
+  }
+
   std::vector<double> steps_cum(static_cast<size_t>(n_sg) * static_cast<size_t>(k_cat), 0.0);
   for (int g = 0; g < n_sg; ++g) {
     double acc = 0.0;
@@ -4429,6 +4449,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
   std::vector<double> cell_logp(static_cast<size_t>(nd) * k_cat * n_mr, 0.0);
   std::vector<double> cell_mean(gradient ? static_cast<size_t>(nd) * n_mr : 0, 0.0);
   std::vector<double> cell_var(gradient ? static_cast<size_t>(nd) * n_mr : 0, 0.0);
+  std::vector<double> cell_sbar(gradient && has_slopes && !slope_ability_only ? static_cast<size_t>(nd) * n_mr : 0, 0.0);
   std::vector<double> cell_pgeq(gradient && ns > 0 ? static_cast<size_t>(nd) * ns * n_mr : 0, 0.0);
 
   std::vector<double> person_ll_q(static_cast<size_t>(nq0) * static_cast<size_t>(np), 0.0);
@@ -4462,6 +4483,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
   std::vector<double> w_mr(gradient ? n_mr : 0);
 
   std::vector<double> d_res_p(gradient ? static_cast<size_t>(nd) : 0, 0.0);
+  std::vector<double> d_slope_p(gradient && has_slopes ? static_cast<size_t>(nd) : 0, 0.0);
   std::vector<uint8_t> d_seen(gradient ? static_cast<size_t>(nd) : 0, 0);
   std::vector<int> touched_d;
   if (gradient) touched_d.reserve(static_cast<size_t>(nd));
@@ -4477,18 +4499,29 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
       for (int d = 0; d < nd; ++d) {
         if (!active_d[static_cast<size_t>(d)]) continue;
         const double sh = shift_d[static_cast<size_t>(d)];
+        const double a_d = alpha_d[static_cast<size_t>(d)];
         const int sg = d_sg[d];
         const double* sc_ptr = steps_cum.data() + static_cast<size_t>(sg) * categories;
         for (int m = 0; m < ng1; ++m) {
           const double u1_m = u1_vec[static_cast<size_t>(m)];
           for (int r = 0; r < ng2; ++r) {
             const size_t imr = static_cast<size_t>(m) * ng2 + r;
-            const double eta = (th_q + u1_m + u2_vec[static_cast<size_t>(r)]) - sh;
+            const double lat = th_q + u1_m + u2_vec[static_cast<size_t>(r)];
             double rmax = -std::numeric_limits<double>::infinity();
-            for (int k = 0; k < categories; ++k) {
-              const double lw = eta * static_cast<double>(k) - sc_ptr[k];
-              logw_buf[static_cast<size_t>(k)] = lw;
-              if (lw > rmax) rmax = lw;
+            if (!slope_ability_only) {
+              const double eta = lat - sh;
+              for (int k = 0; k < categories; ++k) {
+                const double lw = a_d * (eta * static_cast<double>(k) - sc_ptr[k]);
+                logw_buf[static_cast<size_t>(k)] = lw;
+                if (lw > rmax) rmax = lw;
+              }
+            } else {
+              const double eta = a_d * lat - sh;
+              for (int k = 0; k < categories; ++k) {
+                const double lw = eta * static_cast<double>(k) - sc_ptr[k];
+                logw_buf[static_cast<size_t>(k)] = lw;
+                if (lw > rmax) rmax = lw;
+              }
             }
             double sum_exp = 0.0;
             for (int k = 0; k < categories; ++k) {
@@ -4515,6 +4548,13 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
               }
               cell_mean[static_cast<size_t>(d) * n_mr + imr] = mn;
               cell_var[static_cast<size_t>(d) * n_mr + imr] = vr;
+              if (has_slopes && !slope_ability_only) {
+                double sbar = 0.0;
+                for (int k = 0; k < categories; ++k) {
+                  sbar += prob_buf[static_cast<size_t>(k)] * sc_ptr[k];
+                }
+                cell_sbar[static_cast<size_t>(d) * n_mr + imr] = sbar;
+              }
               if (categories > 1) {
                 double tail = 0.0;
                 for (int s = categories - 2; s >= 0; --s) {
@@ -4587,11 +4627,14 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
             }
             if (gradient) {
               const double yd = static_cast<double>(y);
+              const double a_d = alpha_d[static_cast<size_t>(d)];
+              const double wa = w * a_d;
+              const double wa2 = wa * a_d;
               const double* mn_src = cell_mean.data() + static_cast<size_t>(d) * n_mr;
               const double* vr_src = cell_var.data() + static_cast<size_t>(d) * n_mr;
               for (size_t imr = 0; imr < n_mr; ++imr) {
-                S2_b[imr] += w * (yd - mn_src[imr]);
-                V2_b[imr] += w * vr_src[imr];
+                S2_b[imr] += wa * (yd - mn_src[imr]);
+                V2_b[imr] += wa2 * vr_src[imr];
               }
             }
           }
@@ -4737,6 +4780,9 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
               const double w = ent_w[e];
               const double yd = static_cast<double>(y);
               const int sg = d_sg[d];
+              const double a_d = alpha_d[static_cast<size_t>(d)];
+              const double shift_scale = slope_ability_only ? 1.0 : a_d;
+              const double w_scale = w * shift_scale;
               const double* mn_src = cell_mean.data() + static_cast<size_t>(d) * n_mr;
 
               double r_bar = 0.0;
@@ -4747,7 +4793,36 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
                 d_seen[static_cast<size_t>(d)] = 1;
                 touched_d.push_back(d);
               }
-              d_res_p[static_cast<size_t>(d)] += w * r_bar;
+              d_res_p[static_cast<size_t>(d)] += w_scale * r_bar;
+
+              if (has_slopes) {
+                double sl_acc = 0.0;
+                if (!slope_ability_only) {
+                  const double sh = shift_d[static_cast<size_t>(d)];
+                  const double s_y = steps_cum[static_cast<size_t>(sg) * k_cat + y];
+                  const double* sb_src = cell_sbar.data() + static_cast<size_t>(d) * n_mr;
+                  for (int m = 0; m < ng1; ++m) {
+                    const double base_lat = th_q + u1_vec[static_cast<size_t>(m)] - sh;
+                    const size_t base_mr = static_cast<size_t>(m) * ng2;
+                    for (int r = 0; r < ng2; ++r) {
+                      const size_t imr = base_mr + r;
+                      const double eta_mr = base_lat + u2_vec[static_cast<size_t>(r)];
+                      sl_acc += w_mr[imr] * (eta_mr * (yd - mn_src[imr]) - (s_y - sb_src[imr]));
+                    }
+                  }
+                } else {
+                  for (int m = 0; m < ng1; ++m) {
+                    const double base_lat = th_q + u1_vec[static_cast<size_t>(m)];
+                    const size_t base_mr = static_cast<size_t>(m) * ng2;
+                    for (int r = 0; r < ng2; ++r) {
+                      const size_t imr = base_mr + r;
+                      const double lat_mr = base_lat + u2_vec[static_cast<size_t>(r)];
+                      sl_acc += w_mr[imr] * lat_mr * (yd - mn_src[imr]);
+                    }
+                  }
+                }
+                d_slope_p[static_cast<size_t>(d)] += w * a_d * sl_acc;
+              }
 
               for (int s = 0; s < ns; ++s) {
                 const double ind = (y >= s + 1) ? 1.0 : 0.0;
@@ -4756,7 +4831,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
                 for (size_t imr = 0; imr < n_mr; ++imr) {
                   sg_acc += w_mr[imr] * (pg_src[imr] - ind);
                 }
-                gp_ptr[idx_step + sg * ns + s] += w * sg_acc;
+                gp_ptr[idx_step + sg * ns + s] += w_scale * sg_acc;
               }
             }
           }
@@ -4773,6 +4848,13 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
             gp_ptr[j] -= r_tot * design_X(d, j);
           }
           d_res_p[static_cast<size_t>(d)] = 0.0;
+          if (has_slopes) {
+            const double sl_tot = d_slope_p[static_cast<size_t>(d)];
+            for (int j = 0; j < n_gamma; ++j) {
+              gp_ptr[idx_slope + j] += sl_tot * design_slope_X(d, j);
+            }
+            d_slope_p[static_cast<size_t>(d)] = 0.0;
+          }
           d_seen[static_cast<size_t>(d)] = 0;
         }
         touched_d.clear();

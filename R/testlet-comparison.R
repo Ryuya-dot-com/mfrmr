@@ -2,19 +2,55 @@
 # the identical retained rows checked by .testlet_compare_models().
 .mfrm_testlet_common_scale <- function(a, b) {
     e <- a$encoding
-    if (!a$model %in% c("RSM", "PCM") || !identical(a$model, b$model) ||
-        (a$model == "PCM" && !identical(e$step_facet, b$step_facet)) ||
-        !setequal(e$base_facets, b$prep$facets) || length(e$interaction_meta) ||
-        any(e$facet_dummy != 0 | e$facet_signs != -1 | e$has_custom_facet_map != 0) ||
+    if (!a$model %in% c("RSM", "PCM", "GPCM") || !identical(a$model, b$model) ||
+        (a$model %in% c("PCM", "GPCM") && !identical(e$step_facet, b$step_facet)) ||
+        (a$model == "GPCM" && (!setequal(e$slope_facets, b$slope_facet) ||
+                               !identical(e$slope_type, b$slope_type))) ||
+        !setequal(e$base_facets, b$prep$facets) ||
+        length(e$interaction_meta) || length(b$prep$interaction_meta) ||
+        any(e$facet_dummy != 0 | e$facet_signs != -1) ||
+        any(e$has_custom_facet_map != 0 & !(e$base_facets %in% names(e$group_anchor_meta))) ||
         isTRUE(e$has_custom_step_map) || .mfrm_is_penalized(a))
-        stop("Use the same unpenalized RSM or PCM, base facets, directions and step structure. Use anova() for fit comparisons alone.",
+        stop("Use the same unpenalized RSM, PCM, or GPCM, base facets, directions, slope structure, and step structure without interactions. Use anova() for fit comparisons alone.",
              call. = FALSE)
+    ga_a <- e$group_anchors
+    ga_b <- b$prep$group_anchors
+    if (!is.null(ga_a) || !is.null(ga_b)) {
+        norm_ga <- function(g) {
+            if (is.null(g) || !nrow(g)) return(NULL)
+            fc <- intersect(c("Facet", "facet"), names(g))[1L]
+            lc <- intersect(c("Level", "level", "Element", "element"), names(g))[1L]
+            gc <- intersect(c("Group", "group"), names(g))[1L]
+            vc <- intersect(c("GroupValue", "Value", "Anchor", "value", "anchor"), names(g))[1L]
+            out <- data.frame(Facet = as.character(g[[fc]]), Level = as.character(g[[lc]]),
+                              Group = as.character(g[[gc]]), GroupValue = as.double(g[[vc]]),
+                              stringsAsFactors = FALSE)
+            out[order(out$Facet, out$Level, out$Group), , drop = FALSE]
+        }
+        na <- norm_ga(ga_a)
+        nb <- norm_ga(ga_b)
+        if (!isTRUE(all.equal(na, nb, check.attributes = FALSE, tolerance = 1e-12))) {
+            stop("Score comparisons require identical group anchors.", call. = FALSE)
+        }
+    }
+    if (a$model == "GPCM") {
+        # Testlet GPCM always enforces GM(alpha) = 1 per slope family.
+        all_gm1 <- length(e$slope_B) > 0L && all(vapply(e$slope_B, function(Bs) {
+            ncol(Bs) == 0L || max(abs(colSums(Bs))) <= 1e-10
+        }, logical(1)))
+        if (!all_gm1) {
+            stop("Score comparisons require geometric-mean-one slope constraints on all slope families.",
+                 call. = FALSE)
+        }
+    }
     for (i in seq_along(e$base_facets)) {
         facet <- e$base_facets[i]
         fixed <- which(e$anchor_fixed[[i]] == 1)
         levels <- e$facet_levels[[facet]][fixed]
         anchor <- b$prep$anchor_map[[facet]]
-        if (e$facet_noncenter[i] != as.integer(length(fixed) > 0L) ||
+        has_ga_f <- !is.null(e$group_anchor_meta[[facet]]) ||
+            (is.data.frame(ga_b) && facet %in% ga_b$Facet)
+        if ((!has_ga_f && e$facet_noncenter[i] != as.integer(length(fixed) > 0L)) ||
             !setequal(levels, names(anchor)) ||
             (length(fixed) && any(e$anchor_val[[i]][fixed] != anchor[levels])))
             stop("Score comparisons require identical anchors and centering for ", facet, ".", call. = FALSE)
