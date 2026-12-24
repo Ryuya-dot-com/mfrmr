@@ -52,12 +52,12 @@ expectations. A strict rater can still be consistent.
 - **Compare raters.** Examine the assignments with `check_mfrm_connectivity()`. For planned comparisons, `mfrm_contrasts()` is available in the [0.4.5 release](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.5) and later.
 - **Plan or report an assessment.** [Browse the guides](https://ryuya-dot-com.github.io/mfrmr/articles/index.html) for generalizability studies, decision studies and reports.
 
-## In development for 0.4.7
+## In development for 0.4.8
 
 The following changes are unreleased.
 
-- **Returning to a study?** JML now defaults to `xtreme = 0`. Check which examinees contribute to pass rates. See `?mfrmr_migration` before refitting and `?mfrmr_messages` for withheld results.
-- **Planning a paired task?** Use `check_mfrm_connectivity(pair_plan = plan)` to check a schedule with one individual task and one shared activity. It checks assignments without estimating group effects.
+- **Returning to a study?** JML now defaults to `xtreme = 0`. Check which examinees contribute to pass rates. `tidy()` now defaults to `ModelSE` for both `std.error` and confidence intervals (`use_real_se = TRUE` or `se_type = "real"` selects `RealSE`). See `?mfrmr_migration` before refitting and `?mfrmr_messages` for withheld results.
+- **Planning a paired task?** Use `check_mfrm_connectivity(pair_plan = plan)` to check a schedule with one individual task and one shared activity. When passing observed ratings, supply both `rating_min` and `rating_max` explicitly. It checks assignments without estimating group effects.
 
 ## Other versions and citation
 

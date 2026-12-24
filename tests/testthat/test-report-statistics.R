@@ -155,7 +155,7 @@ test_that("rater review separates missing inputs from a negative decision", {
   f$facets$PostInfitZSTD[r] <- c(2, NA, NA, 2)
   w <- step_mfrm_diagnose(mfrm_workflow(d, "Person", fs, "Score", fit = f))
   expect_identical(tidy(w)$screen_flagged, c(NA, NA, FALSE, TRUE))
-  expect_identical(tidy(w)$flag[3:4], c("No flag", "Above Upper Fit Bound"))
+  expect_identical(tidy(w)$flag[3:4], c("No fit flag (location N/A)", "Above Upper Fit Bound"))
   g <- glance(w)
   expect_identical(c(g$flagged_raters, g$evaluated_raters, g$unavailable_raters), c(1L, 2L, 2L))
   p <- plot(w, "raters", draw = FALSE)

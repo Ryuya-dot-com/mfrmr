@@ -17,13 +17,15 @@ render_mfrm_report(
   reference_plan = NULL,
   fair_level = 0.95,
   se_type = NULL,
-  conf.level = 0.95,
+  level = 0.95,
   facet_contrasts = NULL,
   contrast_facet = NULL,
   response_id = NULL,
   contrast_se_type = NULL,
   tolerance = NULL,
-  population_alternative = NULL
+  population_alternative = NULL,
+  conf.level = NULL,
+  anonymize = FALSE
 )
 }
 \arguments{
@@ -40,8 +42,9 @@ examples and tests). Required when \code{format = "docx"}.}
 \item{include_rater_cards}{Logical; if \code{TRUE} (default), appends individual
 actionable calibration feedback cards for each rater. Omitting the cards
 and setting \code{max_unexpected = 0} still leaves identifiers in rater tables,
-linkage notes and supporting observations for contrasts. Review the report
-before sharing it.}
+linkage notes and supporting observations for contrasts. Use
+\code{anonymize = TRUE} to replace person and rater identifiers with
+deterministic pseudonyms across the report. Review the report before sharing it.}
 
 \item{max_unexpected}{Maximum number of unexpected rating rows (\verb{|StdResidual| >= 2})
 to list (default \code{10L}).}
@@ -57,7 +60,9 @@ comparison of \code{facet_contrasts}. See \code{\link[=mfrm_contrasts]{mfrm_cont
 \item{reference_plan}{Optional common rating plan for original-scale person Fair Average intervals in the assessment report. See \code{\link{fair_average_table}}.}
 \item{se_type}{Optional calibration interval tables using model, real or sandwich SE. Real SE covers facets. Model and MML sandwich SE also cover steps and slopes. A focused report shows the requested rater's location interval.}
 \item{contrast_se_type}{Optional covariance basis (\code{"model"} or \code{"sandwich"}) for \code{facet_contrasts}. Defaults to \code{"sandwich"} when \code{se_type = "sandwich"}, and \code{"model"} otherwise (including when \code{se_type = "real"} is selected for individual elements).}
-\item{conf.level}{Confidence level for these parameter intervals. Supplying a level alone selects model SE. Omit both arguments for the usual report.}
+\item{level}{Confidence level for these parameter intervals (default \code{0.95}). Supplying a level alone selects model SE. Omit both arguments for the usual report.}
+\item{conf.level}{Deprecated alias for \code{level}.}
+\item{anonymize}{Logical; default \code{FALSE}. When \code{TRUE}, replaces person and rater identifiers with deterministic pseudonyms (\code{Person_XX}, \code{Rater_XX} in sorted label order) across tables, notes, cards, and contrast labels. Original identifiers are omitted from the rendered report.}
 \item{fair_level}{Level of the conditional normal approximation for common-plan scores.}
 
 \item{digits}{Rounding digits for formatted numeric tables (default \code{3L}). Test probabilities use at least three places. Values below 0.001 are shown as less than .001.}

@@ -4,6 +4,8 @@
 \alias{glance}
 \alias{glance.tidymfrm}
 \alias{glance.mfrm_fit}
+\alias{glance.mfrm_testlet}
+\alias{glance.mfrm_drift}
 \title{Glance at a Single-Row Summary of a Many-Facet Workflow or Fit}
 \usage{
 glance(x, ...)
@@ -11,9 +13,13 @@ glance(x, ...)
 \method{glance}{tidymfrm}(x, ...)
 
 \method{glance}{mfrm_fit}(x, ...)
+
+\method{glance}{mfrm_testlet}(x, ...)
+
+\method{glance}{mfrm_drift}(x, ...)
 }
 \arguments{
-\item{x}{A \code{tidymfrm} or \code{mfrm_fit} object.}
+\item{x}{A \code{tidymfrm}, \code{mfrm_fit}, \code{mfrm_testlet}, or \code{mfrm_drift} object.}
 
 \item{...}{Additional arguments (unused).}
 }

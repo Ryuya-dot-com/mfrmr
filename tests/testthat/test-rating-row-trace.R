@@ -114,7 +114,7 @@ test_that("group screening, augmentation and reports trace both input tables", {
   expect_identical(a$.calibration_row, kept)
   expect_equal(a$Observed, d$Score[a$.calibration_row])
   wf <- step_mfrm_diagnose(wf, dff_group = "Group", dff_method = "raju_welch",
-                           dff_reference = "A", dff_focal = "B")
+                           dff_reference = "A", dff_focal = "B", dff_min_obs = 2L)
   expect_equal(augment(wf), a)
   expect_equal(as.data.frame(wf$diagnostics$dff), as.data.frame(implicit$table))
   expect_identical(wf$diagnostics$dff_row_usage, implicit$row_usage)
@@ -388,7 +388,7 @@ test_that("DFF names the chosen pair and makes implicit exclusions visible", {
   expect_identical(unique(pair$row_usage$Group[pair$row_usage$Usage == "other_group"]), "A")
   w <- mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score", dff_group = "Cohort",
                      dff_method = "raju_welch", dff_reference = "B", dff_focal = "C")
-  expect_output(print(w), "B vs C.*Minimum 2 ratings per group")
+  expect_output(print(w), "B vs C.*Minimum 10 ratings per group")
   expect_output(print(pair), "Minimum 10 ratings per group")
   expect_equal(as.data.frame(summary(w)$dff), pair$table)
 })
@@ -485,11 +485,12 @@ test_that("DFF workflows expose the same primary tests as a matched direct analy
     expect_identical(via$dff_screening$InAdjustment, c(FALSE, is.finite(direct$table$pValue)))
   }
   if (mfrmr_full_regression()) {
-    normal <- run()
+    expect_equal(summary(run())$dff_overview$MinObs, 10)
+    normal <- run(dff_min_obs = 2L)
     overview <- summary(normal)$dff_overview
     expect_equal(overview$MinObs, 2)
     expect_equal(overview$ElementsTested, 4)
-    mh <- run(dff_method = "mh")
+    mh <- run(dff_method = "mh", dff_min_obs = 2L)
     file <- tempfile(fileext = ".rds")
     on.exit(unlink(file), add = TRUE)
     saveRDS(mh, file)
@@ -521,7 +522,7 @@ test_that("DFF workflows expose the same primary tests as a matched direct analy
         expect_match(report, label, fixed = TRUE)
     }
 
-    alt <- summary(run(dff_method = "mh", dff_focal = "A", dff_p_adjust = "none"))
+    alt <- summary(run(dff_method = "mh", dff_focal = "A", dff_p_adjust = "none", dff_min_obs = 2L))
     expect_equal(alt$dff_overview$Focal, "A")
     expect_equal(alt$dff_overview$AdjustmentN, 0)
     expect_false(any(alt$dff_screening$InAdjustment))

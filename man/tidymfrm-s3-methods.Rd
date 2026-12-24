@@ -36,7 +36,7 @@ Standard S3 methods (\code{anova}, \code{predict}, \code{coef}, \code{vcov}, \co
 covariance and observed overlap to \code{report_tables}. The default contrast facet is
 the workflow rater facet. When the weighted levels occur in multiple facets,
 specify \code{contrast_facet} explicitly. Optional \code{contrast_facet}, \code{response_id},
-\code{tolerance}, \code{conf.level} and \code{se_type} specify the comparison as in \code{\link{mfrm_contrasts}}.
+\code{tolerance}, \code{level} and \code{se_type} specify the comparison as in \code{\link{mfrm_contrasts}} (\code{conf.level} is accepted as a deprecated alias).
 
 \code{nobs(wf)} counts retained ratings. For MML the BIC penalty uses the
 number of people, available as \code{attr(logLik(wf), "nobs")}. Inspect

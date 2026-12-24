@@ -2,8 +2,10 @@
 
 
 fair_average_table <- function(fit, diagnostics = NULL, facets = NULL, umean = 0, uscale = 1, fair_se = FALSE,
-    ci_level = 0.95, reference_plan = NULL) {
+    level = 0.95, reference_plan = NULL, ci_level = NULL) {
     .mfrm_validate_fit(fit)
+    level <- .mfrm_resolve_level(level, ci_level, "ci_level",
+        level_supplied = !missing(level), alias_supplied = !missing(ci_level) && !is.null(ci_level))
     if (!is.numeric(umean) || is.complex(umean) || !is.null(dim(umean)) || length(umean) != 1L || !is.finite(umean))
         stop("`umean` must be a single finite number.", call. = FALSE)
     if (!is.numeric(uscale) || is.complex(uscale) || !is.null(dim(uscale)) || length(uscale) != 1L || !is.finite(uscale) ||
@@ -14,9 +16,9 @@ fair_average_table <- function(fit, diagnostics = NULL, facets = NULL, umean = 0
     if (isTRUE(fair_se) && is.null(reference_plan))
         stop("Fair-average intervals are not implemented without a reference_plan; measure SEs are not fair-score SEs.",
             call. = FALSE)
-    if (isTRUE(fair_se) && (length(ci_level) != 1L || !is.numeric(ci_level) || !is.finite(ci_level) || ci_level <=
-        0 || ci_level >= 1))
-        stop("ci_level must be between 0 and 1.", call. = FALSE)
+    if (isTRUE(fair_se) && (length(level) != 1L || !is.numeric(level) || !is.finite(level) || level <=
+        0 || level >= 1))
+        stop("`level` must be between 0 and 1.", call. = FALSE)
     key <- if ("Person" %in% fit$encoding$base_facets) fit$encoding$person_col else "Person"
     support <- .mfrm_score_support(fit)
     pt <- .mfrm_checked_persons(fit, support)
@@ -41,7 +43,7 @@ fair_average_table <- function(fit, diagnostics = NULL, facets = NULL, umean = 0
     if (!is.null(reference_plan)) {
         plan <- mfrm_fair_reference_plan(fit, reference_plan)
         bundle$reference_scores <- mfrm_fair_reference_scores(fit, plan, if (isTRUE(fair_se))
-            ci_level)
+            level)
         bundle$reference_plan <- plan
         bundle$reference_fit <- fit
         bundle$settings <- list(reference_target = "common_plan_expected_average", score_method = fit$score_method)

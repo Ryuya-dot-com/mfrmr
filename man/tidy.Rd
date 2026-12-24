@@ -5,6 +5,8 @@
 \alias{tidy.tidymfrm}
 \alias{tidy.mfrm_fit}
 \alias{tidy.mfrm_gtheory}
+\alias{tidy.mfrm_testlet}
+\alias{tidy.mfrm_drift}
 \title{Tidy a Many-Facet Model or Workflow Object}
 \usage{
 tidy(x, ...)
@@ -15,7 +17,7 @@ tidy(x, ...)
     "population", "explanatory", "interactions", "g_study", "d_study",
     "dff", "drift"),
   conf.level = 0.95,
-  use_real_se = TRUE,
+  use_real_se = FALSE,
   ...,
   se_type = NULL
 )
@@ -25,16 +27,32 @@ tidy(x, ...)
   component = c("facets", "persons", "steps", "slopes", "population",
     "explanatory", "interactions"),
   conf.level = 0.95,
-  use_real_se = TRUE,
+  use_real_se = FALSE,
   ...,
   se_type = NULL,
   fit_method = c("auto", "posterior", "plugin")
 )
 
 \method{tidy}{mfrm_gtheory}(x, component = c("g_study", "d_study"), conf.level = 0.95, ...)
+
+\method{tidy}{mfrm_testlet}(
+  x,
+  component = c("facets", "variance", "steps", "persons"),
+  conf.level = 0.95,
+  se_type = c("model", "sandwich"),
+  ...
+)
+
+\method{tidy}{mfrm_drift}(
+  x,
+  component = c("severity", "rater_drift", "steps", "facets", "persons"),
+  conf.level = 0.95,
+  se_type = c("total", "conditional"),
+  ...
+)
 }
 \arguments{
-\item{x}{A \code{tidymfrm}, \code{mfrm_fit}, or \code{mfrm_gtheory} object.}
+\item{x}{A \code{tidymfrm}, \code{mfrm_fit}, \code{mfrm_gtheory}, \code{mfrm_testlet}, or \code{mfrm_drift} object.}
 
 \item{...}{Additional arguments (unused).}
 
@@ -44,12 +62,12 @@ tidy(x, ...)
 
 \item{conf.level}{Confidence level for Wald intervals (default \code{0.95}).}
 
-\item{use_real_se}{With the default TRUE, facet and person intervals use RealSE. Steps and slopes default to ModelSE.}
+\item{use_real_se}{Logical; default \code{FALSE}. When \code{TRUE}, facet, rater and person \code{std.error} and intervals use \code{RealSE} instead of \code{ModelSE}. Steps and slopes always default to \code{ModelSE}.}
 \item{fit_method}{For facets or persons from a fitted model, choose the
 basis for Infit and Outfit. The default uses posterior integration for MML
 and plug-in statistics otherwise. For workflows, choose the basis in
 \code{\link{step_mfrm_diagnose}}.}
-\item{se_type}{Explicit calibration interval basis: \code{"model"}, \code{"real"} (facets and persons) or \code{"sandwich"} (MML structural parameters). This takes precedence over \code{use_real_se}. With an explicit selector, \code{std.error} reports the selected SE. Otherwise it retains the historical ModelSE. \code{interval.se} and \code{interval_basis} always identify the interval.}
+\item{se_type}{Explicit calibration interval basis: \code{"model"}, \code{"real"} (facets and persons) or \code{"sandwich"} (MML structural parameters). This takes precedence over \code{use_real_se}. Both \code{std.error} and the interval (\code{conf.low}, \code{conf.high}) use the selected SE basis. \code{interval.se} and \code{interval_basis} always identify the interval.}
 }
 \value{
 A \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}}.
@@ -74,7 +92,9 @@ person's ability distribution given their ratings and the fitted MML model.
 Unavailable values stay missing. Real SE always uses plug-in Infit.
 For workflow raters, \code{screen_flagged} is TRUE for a fit or location flag,
 FALSE for no flag and NA for an unresolved screen. The \code{flag} column
-describes that decision. Interval availability is reported separately.
+describes that decision (\code{"No fit flag (location N/A)"} when five or fewer
+finite raters are present), and \code{location_screen} reports the location
+rule status separately. Interval availability is reported separately.
 G-Study tables include \code{conf.low}, \code{conf.high}, and
 \code{interval_status}; see \code{\link{mfrm_g_study}} for the approximation
 and the reporting guard for degrees of freedom below one.

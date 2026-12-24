@@ -31,6 +31,7 @@
       CutLogitMax = if (length(finite_cut)) max(finite_cut) else NA_real_,
       PassCount = if (any(!is.na(pass))) sum(pass, na.rm = TRUE) else NA_integer_,
       PassAvailable = sum(!is.na(pass)),
+      ExtremeExcluded = sum(.mfrm_extreme_person(fit) & is.na(pt$FairM)),
       PassRatePct = if (any(!is.na(pass))) 100 * mean(pass, na.rm = TRUE) else NA_real_,
       Borderline90_ModelSE = count(pm), Borderline90_RealSE = count(pr),
       Available_ModelSE = sum(is.finite(pm)), Available_RealSE = sum(is.finite(pr)),
@@ -45,7 +46,12 @@
   n <- dec$PassAvailable[1L]
   total <- nrow(fit$person)
   if (n == total && all(dec$InferenceStatus == "ready")) return(NULL)
+  n_ext_excl <- if ("ExtremeExcluded" %in% names(dec)) dec$ExtremeExcluded[1L] else
+    sum(.mfrm_extreme_person(fit) & is.na(.mfrm_checked_persons(fit)$FairM))
   c(sprintf("Usable Fair averages for %d of %d persons.", n, total),
+    if (identical(fit$method, "JML") && isTRUE(fit$control$xtreme == 0) && isTRUE(n_ext_excl > 0L))
+      sprintf("%d unanchored extreme-score person(s) are excluded from PassAvailable (no finite JML Fair average). Inspect their raw totals separately or compare sensitivity with a nonzero xtreme adjustment (e.g., 0.3) or method = 'MML'.",
+              n_ext_excl),
     if (!n) "Pass counts and rates are unavailable."
     else if (n < total) "Pass rates describe only those with scores. Keep the other decisions pending.",
     if (n < total) "Do not count missing scores as failures.",
@@ -72,7 +78,7 @@
 
 .tidymfrm_small_panel_note <- function(dg) {
   if (isTRUE(dg$readiness$ready) && NROW(dg$raters) && sum(is.finite(dg$raters$Estimate)) <= 5L)
-    "With five or fewer finite locations the distance from the panel mean cannot flag a rater. Check planned comparisons separately."
+    "With five or fewer finite locations the distance from the panel mean cannot flag a rater (location screen not applicable). Check planned comparisons with mfrm_contrasts()."
 }
 
 .tidymfrm_model_label <- function(fit, fit_summary) {
@@ -344,7 +350,8 @@
 .tidymfrm_rater_flags <- function(rt) {
   flag <- rt$DiagnosticFlag
   positive <- flag %in% c("Above Upper Fit Bound", "Below Lower Fit Bound", "Markedly Severe", "Markedly Lenient")
-  positive[!positive & !flag %in% "No flag"] <- NA
+  negative <- flag %in% c("No flag", "No fit flag (location N/A)")
+  positive[!positive & !negative] <- NA
   positive
 }
 

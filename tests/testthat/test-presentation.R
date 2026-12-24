@@ -382,7 +382,7 @@ test_that("formatted parameters preserve the interval basis, units and summary a
   slopes <- .mfrm_parameter_table(f, "slopes", "sandwich", .95)
   expect_equal(slopes$Lower, slopes$Estimate * exp(-qnorm(.975) * slopes$SE / slopes$Estimate))
   expect_match(format_mfrm_table(f, "persons"), "Posterior SD")
-  expect_match(format_mfrm_table(f, "raters", se_type = "real", conf.level = .9), "Real SE .*90% lower")
+  expect_match(format_mfrm_table(f, "raters", se_type = "real", level = .9), "Real SE .*90% lower")
   expect_error(format_mfrm_table(f, "steps", se_type = "real"), "Real SE")
   expect_output(print(summary(f)), "Inference: ready")
   expect_equal(summary(f)$facets, f$facets)

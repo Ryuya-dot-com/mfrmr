@@ -431,10 +431,10 @@ test_that("facet intervals survive extraction, rereading, workflow tables and re
   ci <- confint(m, component = "facets", se_type = "sandwich", level = .9)
   first <- as.character(d$Rater[1L])
   expected <- sprintf("%.7f", ci[paste0("Rater:", first), 1L])
-  for (txt in list(format_mfrm_table(wf, "raters", se_type = "sandwich", conf.level = .9, digits = 7),
-                   render_mfrm_report(wf, se_type = "sandwich", conf.level = .9, digits = 7),
-                   render_mfrm_report(wf, rater = first, se_type = "sandwich", conf.level = .9, digits = 7),
-                   render_mfrm_report(wf, format = "html", rater = first, se_type = "sandwich", conf.level = .9, digits = 7))) {
+  for (txt in list(format_mfrm_table(wf, "raters", se_type = "sandwich", level = .9, digits = 7),
+                   render_mfrm_report(wf, se_type = "sandwich", level = .9, digits = 7),
+                   render_mfrm_report(wf, rater = first, se_type = "sandwich", level = .9, digits = 7),
+                   render_mfrm_report(wf, format = "html", rater = first, se_type = "sandwich", level = .9, digits = 7))) {
     expect_match(txt, expected, fixed = TRUE)
     expect_match(txt, "sandwich", ignore.case = TRUE)
   }
@@ -445,7 +445,24 @@ test_that("facet intervals survive extraction, rereading, workflow tables and re
   held <- tidy(pending, se_type = "sandwich")
   expect_true(all(is.na(held$conf.low) & held$inference_status == "review_required"))
   expect_true(all(grepl("optimizer_not_converged", held$inference_reason)))
-  expect_equal(tidy(m)$conf.low, confint(m, "facets", se_type = "real")[, 1], ignore_attr = TRUE)
+  td_default <- tidy(m)
+  expect_identical(unique(td_default$interval_basis), "model")
+  expect_equal(td_default$conf.low, confint(m, "facets", se_type = "model")[, 1], ignore_attr = TRUE)
+  expect_equal(td_default$conf.high, confint(m, "facets", se_type = "model")[, 2], ignore_attr = TRUE)
+  expect_equal(td_default$std.error, td_default$interval.se)
+  expect_identical(td_default, tidy(m, se_type = "model"))
+  td_real <- tidy(m, use_real_se = TRUE)
+  expect_identical(unique(td_real$interval_basis), "real")
+  expect_equal(td_real$conf.low, confint(m, "facets", se_type = "real")[, 1], ignore_attr = TRUE)
+  expect_equal(td_real$std.error, td_real$real.se)
+  expect_equal(td_real$std.error, td_real$interval.se)
+  expect_identical(td_real, tidy(m, se_type = "real"))
+  expect_identical(tidy(pending), tidy(pending, se_type = "model"))
+  expect_identical(tidy(pending, use_real_se = TRUE), tidy(pending, se_type = "real"))
+  for (bad in list(NA, "yes", 1, c(TRUE, FALSE))) {
+    expect_error(tidy(m, use_real_se = bad), "use_real_se")
+    expect_error(tidy(wf, use_real_se = bad), "use_real_se")
+  }
   expect_error(tidy(m, "persons", se_type = "sandwich"), "Sandwich SE")
   expect_error(tidy(wf, "dff", se_type = "sandwich"), "calibration intervals")
   expect_error(confint(m, "steps", se_type = "real"), "Real SE")

@@ -9,7 +9,7 @@ test_that("paired MML comparisons align EAP and contrasts by ID on a common scal
     t$facets <- t$facets[rev(seq_len(nrow(t$facets))), ]
     w <- list(pair = c(R01 = 1, R02 = -1))
     cmp <- compare_mfrm(f, t, labels = c("Ordinary", "Block"), facet_contrasts = w,
-                        se_type = "sandwich", conf.level = .9, tolerance = .3)
+                        se_type = "sandwich", level = .9, tolerance = .3)
     expect_s3_class(cmp, "mfrm_comparison")
     expect_identical(cmp$block_design, summary(t)$block_design)
     expect_identical(cmp$variance_intervals,

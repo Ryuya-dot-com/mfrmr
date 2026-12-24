@@ -199,9 +199,9 @@ Supply the following columns in the plan and in any observed data.
 In the plan, optional logical \code{Expected} defaults to \code{TRUE}.
 Use \code{FALSE} for an intentional gap. Omit the corresponding observed
 row or leave its score missing. In observed data supply numeric integer
-\code{Score} values or \code{NA} and set \code{rating_max} to the declared
-maximum. The minimum defaults to zero. Set \code{rating_min = 1} for a
-scale starting at one. All criteria use the same declared range.
+\code{Score} values or \code{NA} and set both \code{rating_min} and
+\code{rating_max} to the declared rubric bounds (no implicit zero default).
+All criteria use the same declared range.
 
 The defaults for \code{person}, \code{score} and \code{rater_facet} in this
 check are \code{"Person"}, \code{"Score"} and \code{"Rater"}. Use these
@@ -380,7 +380,7 @@ plan <- data.frame(RatingID = 1:8, Person = rep(1:4, each = 2),
   Rater = c("a", "b", "b", "b", "b", "a", "a", "a"))
 check_mfrm_connectivity(pair_plan = plan)
 actual <- transform(plan, Score = c(1, 2, 0, 1, 2, 1, 1, 2))[-c(1, 3), ]
-x <- check_mfrm_connectivity(actual, pair_plan = plan, rating_max = 2)
+x <- check_mfrm_connectivity(actual, pair_plan = plan, rating_min = 0, rating_max = 2)
 summary(x)
 as.data.frame(x, component = "persons")
 subset(as.data.frame(x, component = "records"), Status == "missing_record")
@@ -389,7 +389,7 @@ plot(x)
 # A planned switch can separate severity even when the assignment is connected.
 plan$Rater <- c("a", "b", "b", "a", "a", "a", "b", "b")
 actual <- transform(plan, Score = c(1, 0, 1, 2, 2, 1, 0, 1))
-x <- check_mfrm_connectivity(actual, pair_plan = plan, rating_max = 2)
+x <- check_mfrm_connectivity(actual, pair_plan = plan, rating_min = 0, rating_max = 2)
 as.data.frame(x, component = "rotation")
 subset(as.data.frame(x, component = "pairs"), Stage == "Observed" & Switched)
 

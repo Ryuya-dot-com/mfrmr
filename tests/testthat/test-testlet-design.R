@@ -70,7 +70,7 @@ test_that("each pair is counted once at its deepest shared stage, regardless of 
   expect_identical(z$omitted_rows, c(1L, 3L, 4L, 5L))
   expect_true(z$nonunit_weights)
   expect_true(z$replication_ok)
-  expect_error(check(x, missing = "fail"), "incomplete")
+  expect_error(check(x, missing = "error"), "incomplete")
   expect_identical(z$stages, check(x[nrow(x):1, ])$stages)
   ids <- z$rows
   kept <- x[ids$InputRow, ]
@@ -148,7 +148,7 @@ test_that("the saved example uses the same ratings and calibration as the live t
 
 test_that("variance intervals distinguish design constraints, zero, and the search limit", {
   m <- make_rater_testlet("example_core")
-  sm <- summary(m, conf.level = .90, se_type = "sandwich")
+  sm <- summary(m, level = .90, se_type = "sandwich")
   ci <- confint(m, "variance", level = .90, se_type = "sandwich")
   expect_identical(sm$variance_intervals, ci[-1L, ])
   expect_true(all(sm$variance_intervals$Interval))

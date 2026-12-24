@@ -192,7 +192,7 @@ plan <- data.frame(
 )
 before <- check_mfrm_connectivity(pair_plan = plan)
 actual <- transform(plan, Score = c(1, 2, 0, 1, 2, 1, 1, 2))[-c(1, 3), ]
-after <- check_mfrm_connectivity(actual, pair_plan = plan, rating_max = 2)
+after <- check_mfrm_connectivity(actual, pair_plan = plan, rating_min = 0, rating_max = 2)
 summary(after)
 subset(as.data.frame(after, component = "records"), Status == "missing_record")
 plot(after)
@@ -212,7 +212,7 @@ as planned. Each person receives both ratings. Can we compare the raters?
 ```{r fixed-pair-switch}
 plan$Rater <- c("a", "b", "b", "a", "a", "a", "b", "b")
 actual <- transform(plan, Score = c(1, 0, 1, 2, 2, 1, 0, 1))
-after <- check_mfrm_connectivity(actual, pair_plan = plan, rating_max = 2)
+after <- check_mfrm_connectivity(actual, pair_plan = plan, rating_min = 0, rating_max = 2)
 summary(after)
 switched <- subset(as.data.frame(after, component = "pairs"),
                    Stage == "Observed" & Switched)

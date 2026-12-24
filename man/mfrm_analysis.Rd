@@ -56,12 +56,15 @@ mfrm_analysis(
   population_sd = NULL,
   g_facet_roles = NULL,
   g_fixed_weights = NULL,
-  dff_min_obs = 2L,
+  dff_min_obs = 10L,
   dff_focal = NULL,
   dff_p_adjust = "holm",
   dff_repeated = c("screen", "withhold"),
   dff_reference = NULL,
-  whexact = FALSE
+  whexact = FALSE,
+  anchors = NULL,
+  drift_quad_points = 81L,
+  weight = NULL
 )
 
 tidymfrm(
@@ -115,12 +118,15 @@ tidymfrm(
   population_sd = NULL,
   g_facet_roles = NULL,
   g_fixed_weights = NULL,
-  dff_min_obs = 2L,
+  dff_min_obs = 10L,
   dff_focal = NULL,
   dff_p_adjust = "holm",
   dff_repeated = c("screen", "withhold"),
   dff_reference = NULL,
-  whexact = FALSE
+  whexact = FALSE,
+  anchors = NULL,
+  drift_quad_points = 81L,
+  weight = NULL
 )
 }
 \arguments{
@@ -235,8 +241,9 @@ group counts in \verb{diagnostics$dff_eligibility} and decisions in
 \verb{summary(wf)$dff_screening}. If no rater qualifies, the workflow warns
 and retains the exclusions without a test table.}
 
-\item{dff_min_obs}{Minimum ratings per group for each rater. The workflow
-defaults to two. Use ten to match the default of \code{\link[=analyze_dff]{analyze_dff()}}.}
+\item{dff_min_obs}{Minimum ratings per group for each rater (default \code{10L},
+matching \code{\link[=analyze_dff]{analyze_dff()}}). Pass \code{dff_min_obs = 2L}
+for the pre-0.4.8 permissive workflow threshold.}
 
 \item{dff_focal}{Optional focal group label passed to \code{\link[=analyze_dff]{analyze_dff()}}.}
 
@@ -270,6 +277,12 @@ Fixed locations have no estimated SE, interval or usable refit count.}
 \item{gpcm_mml_identification}{Optional scale identification for GPCM MML.
 Use \code{"fixed_standard_normal"} when comparing against MML RSM/PCM fits with
 a fixed standard-normal population. \code{NULL} uses the \code{mfrmr} default.}
+
+\item{anchors}{Optional element anchor table forwarded to \code{\link{step_mfrm_measure}} and \code{\link{fit_mfrm}}. Individual ability anchors require ordinary RSM/PCM JML.}
+
+\item{drift_quad_points}{Integer quadrature order between \code{21L} and \code{201L} passed to \code{\link{fit_mfrm_drift}} when \code{occasion} is supplied (default \code{81L}).}
+
+\item{weight}{Optional observation weight column name forwarded to \code{\link{step_mfrm_measure}} and \code{\link{fit_mfrm}}.}
 }
 \value{
 A completed \code{tidymfrm} object supporting \code{summary()}, \code{plot()},
@@ -315,6 +328,12 @@ retains the calibration and rating diagnostics, and stores the reason in
 \code{summary(wf)$gtheory_reason}. Supply \code{g_facets} to declare a subset for
 planning when the full design contains more than four non-person facets. The
 connectivity summary uses the category support of the fitted calibration.
+For options outside \code{mfrm_analysis()} (such as
+\code{group_anchors}, \code{facet_interactions}, \code{step_formula},
+\code{positive_facets}, \code{dummy_facets}, \code{missing_codes}, or
+\code{\link{fit_mfrm_testlet}}), calibrate with \code{\link{fit_mfrm}} and
+attach the fit via \code{mfrm_workflow(..., fit = fit)} (skipping
+\code{\link{step_mfrm_measure}}).
 \code{tidymfrm()} is an alias for \code{mfrm_analysis()}.
 }
 }

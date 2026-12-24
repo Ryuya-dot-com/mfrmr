@@ -220,6 +220,8 @@ mfrm_workflow <- function(data,
 #' @param slope_type GPCM parameterization: `"full_predictor"` or `"ability_only"`.
 #' @param slope_prior_sd Optional log-normal prior SD regularizing GPCM log-slopes.
 #' @param occasion Optional rating occasion/wave column name to run dynamic Markov rater drift modeling.
+#' @param drift_quad_points Integer quadrature order between `21L` and `201L`
+#'   passed to [fit_mfrm_drift()] when `occasion` is supplied (default `81L`).
 #' @param person_score `"auto"`, `"EAP"`, or `"WLE"`.
 #' @param compare_methods Optional character vector of additional estimators
 #'   (e.g., `c("MML", "JML_jeffreys", "CML")`) for a sensitivity check.
@@ -231,6 +233,7 @@ mfrm_workflow <- function(data,
 #'   is zero. The default estimates the mean and SD with centered facets.
 #' @param person_data Optional person-level covariate table.
 #' @param anchors Optional element anchor table for [fit_mfrm()]. Individual ability anchors require ordinary RSM/PCM JML.
+#' @param weight Optional observation weight column name forwarded to [fit_mfrm()].
 #' @param step_constraints Optional step-constraint declarations (`data.frame`).
 #' @param category_support Optional per-level category support bounds (`data.frame`).
 #' @param facet_formulas,facet_data Optional explanatory facet covariate formulas and data.
@@ -284,7 +287,9 @@ step_mfrm_measure <- function(wf,
                               gpcm_mml_identification = NULL,
                               population_sd = NULL,
                               anchors = NULL,
-                              whexact = FALSE) {
+                              whexact = FALSE,
+                              drift_quad_points = 81L,
+                              weight = NULL) {
   if (!inherits(wf, "tidymfrm")) stop("`wf` must be a `tidymfrm` object.", call. = FALSE)
   if (!is.numeric(bootstrap) || is.complex(bootstrap) || !is.null(dim(bootstrap)) ||
       length(bootstrap) != 1L || !is.finite(bootstrap) ||
@@ -292,6 +297,13 @@ step_mfrm_measure <- function(wf,
       bootstrap > .Machine$integer.max) {
     stop("`bootstrap` must be `0` (to skip) or a finite integer of at least `2`.", call. = FALSE)
   }
+  if (!is.numeric(drift_quad_points) || is.complex(drift_quad_points) ||
+      !is.null(dim(drift_quad_points)) || length(drift_quad_points) != 1L ||
+      !is.finite(drift_quad_points) || drift_quad_points != floor(drift_quad_points) ||
+      drift_quad_points < 21L || drift_quad_points > 201L) {
+    stop("`drift_quad_points` must be an integer between 21 and 201.", call. = FALSE)
+  }
+  drift_quad_points <- as.integer(drift_quad_points)
   bootstrap <- as.integer(bootstrap)
   t0 <- proc.time()[[3L]]
   model <- .mfrm_model_code(model)
@@ -308,6 +320,9 @@ step_mfrm_measure <- function(wf,
   mml_integration <- match.arg(mml_integration)
   sp <- wf$spec
   occ_col <- occasion %||% sp$occasion
+  if ((is.null(occ_col) || !nzchar(occ_col)) && !missing(drift_quad_points) && drift_quad_points != 81L) {
+    warning("`drift_quad_points` is ignored because `occasion` was not supplied.", call. = FALSE)
+  }
 
   if (!"MML" %in% c(method, compare_methods) &&
       (!is.null(population_formula) || !is.null(person_data) || !is.null(population_sd)))
@@ -327,6 +342,7 @@ step_mfrm_measure <- function(wf,
     person_score = person_score,
     rating_min = sp$rating_min,
     rating_max = sp$rating_max,
+    weight = weight,
     anchors = anchors,
     population_formula = if (estimator == "MML") population_formula,
     population_sd = if (estimator == "MML") population_sd,
@@ -345,9 +361,10 @@ step_mfrm_measure <- function(wf,
       slope_prior_sd = slope_prior_sd
     )
   )
-  if (!is.null(wf$fit$encoding$weight_col)) {
+  if (is.null(weight) && !is.null(wf$fit$encoding$weight_col)) {
     warning("step_mfrm_measure() fits all eligible rows without the previous weight column '",
-      wf$fit$encoding$weight_col, "'. To retain weights, attach the weighted fit with mfrm_workflow(fit = ...) and skip this step.",
+      wf$fit$encoding$weight_col, "'. Pass `weight = '", wf$fit$encoding$weight_col,
+      "'` to retain observation weights, or attach the weighted fit with mfrm_workflow(fit = ...) and skip this step.",
       call. = FALSE)
   }
   prev <- wf$fit$encoding
@@ -388,20 +405,24 @@ step_mfrm_measure <- function(wf,
     non_rater_steps <- identical(enc_fit$model_code, 1L) && !identical(enc_fit$step_facet, sp$rater_facet)
     if (NROW(anchors)) {
       wf["drift_reason"] <- list("The dynamic drift estimator cannot apply the measurement calibration's fixed anchors.")
+      warning("Dynamic drift: ", wf[["drift_reason"]], call. = FALSE)
     } else if (!is.null(step_constraints) || has_restricted_support) {
       wf["drift"] <- list(NULL)
       wf["drift_reason"] <- list(
         "Dynamic drift modeling is withheld when custom `step_constraints` or restricted `category_support` bounds are active."
       )
+      warning("Dynamic drift: ", wf[["drift_reason"]], call. = FALSE)
     } else if (identical(model, "PCM") && non_rater_steps) {
       wf["drift"] <- list(NULL)
       wf["drift_reason"] <- list(sprintf(
         "Dynamic drift modeling is withheld because `fit_mfrm_drift()` supports shared ('RSM') or rater-specific ('%s') step thresholds, whereas the measurement PCM uses '%s'-specific thresholds.",
         sp$rater_facet, enc_fit$step_facet
       ))
+      warning("Dynamic drift: ", wf[["drift_reason"]], call. = FALSE)
     } else {
       other_f <- setdiff(sp$facets, c(sp$rater_facet, occ_col))
       drift_model <- if (identical(enc_fit$model_code, 0L)) "RSM" else "PCM"
+      wf$spec$drift_quad_points <- drift_quad_points
       wf[["drift"]] <- fit_mfrm_drift(
         data = .mfrm_ingest_ratings(wf$data, sp$person, sp$facets, sp$score)$data,
         person = sp$person,
@@ -411,7 +432,7 @@ step_mfrm_measure <- function(wf,
         facets = other_f,
         score_levels = seq.int(fit$rating_min, fit$rating_max),
         model = drift_model,
-        quad_points = 81L,
+        quad_points = drift_quad_points,
         missing = "omit"
       )
       if (identical(model, "GPCM")) {
@@ -427,6 +448,7 @@ step_mfrm_measure <- function(wf,
             drift_model, sl_lbl
           )
         })
+        warning("Dynamic drift: ", wf[["drift_reason"]], call. = FALSE)
       }
     }
   }
@@ -505,6 +527,7 @@ step_mfrm_measure <- function(wf,
         bfits <- mfrm_batch_fit(
           fit$encoding$retained_data, person = sp$person, facets = sp$facets, score = sp$score,
           score_matrix = smat, model = model, method = method, step_facet = step_facet, anchors = anchors,
+          weight = weight,
           slope_facet = slope_facet, slope_reference = slope_reference, slope_type = slope_type,
           gpcm_mml_identification = fit$encoding$gpcm_mml_identification,
           gpcm_scale_unit = fit$encoding$gpcm_scale_unit %||% "auto",
@@ -655,24 +678,46 @@ step_mfrm_gtheory <- function(wf,
   if (n == 0L) {
     rf$DiagnosticFlag <- character(0)
     rf$RecommendedAction <- character(0)
+    rf$LocationScreenStatus <- character(0)
     return(rf)
   }
   if (!isTRUE(ready)) {
     rf$DiagnosticFlag <- rep("Review required", n)
     rf$RecommendedAction <- rep(paste("Defer rater judgments.", .mfrm_review_action(inference_reason)), n)
+    rf$LocationScreenStatus <- rep("review_required", n)
     return(rf)
   }
   locations <- rf$Estimate[is.finite(rf$Estimate)]
-  panel_mean <- if (length(locations)) mean(locations) else NA_real_
-  sev_sd <- if (length(locations) >= 2L) stats::sd(locations) else 0.0
-  flag <- rep("No flag", n)
-  action <- rep("No screening flag. Continue routine review of rubric use.", n)
+  n_finite <- length(locations)
+  small_panel <- n_finite <= 5L
+  panel_mean <- if (n_finite) mean(locations) else NA_real_
+  sev_sd <- if (n_finite >= 2L) stats::sd(locations) else 0.0
+  flag <- rep(if (small_panel) "No fit flag (location N/A)" else "No flag", n)
+  action <- rep(
+    if (small_panel) {
+      "No Infit screening flag. Location screen is not applicable with five or fewer finite raters; use mfrm_contrasts() for planned rater comparisons."
+    } else {
+      "No screening flag. Continue routine review of rubric use."
+    },
+    n
+  )
+  loc_status <- rep(if (small_panel) "not_applicable_small_panel" else "not_flagged", n)
   for (i in seq_len(n)) {
     inf_m <- rf$InfitMnSq[i]
     inf_z <- rf$InfitZSTD[i]
     deviation <- rf$Estimate[i] - panel_mean
     r_sign <- if ("Sign" %in% names(rf) && is.finite(rf$Sign[i])) rf$Sign[i] else -1.0
     sev_oriented <- if (r_sign > 0) -deviation else deviation
+    loc_flag <- if (!is.finite(rf$Estimate[i])) {
+      "unavailable"
+    } else if (small_panel) {
+      "not_applicable_small_panel"
+    } else if (is.finite(sev_oriented) && sev_sd > 0 && abs(sev_oriented) > max(1.0, 2.0 * sev_sd)) {
+      if (sev_oriented > 0) "flagged_severe" else "flagged_lenient"
+    } else {
+      "not_flagged"
+    }
+    loc_status[i] <- loc_flag
     outside_hi <- is.finite(inf_m) && inf_m > mnsq_range[2L]
     outside_lo <- is.finite(inf_m) && inf_m < mnsq_range[1L]
     z_fin <- is.finite(inf_z)
@@ -692,8 +737,8 @@ step_mfrm_gtheory <- function(wf,
     } else if (!is.finite(deviation)) {
       flag[i] <- "Location unavailable"
       action[i] <- "The location screen requires a finite rater estimate. Check the calibration and rating design."
-    } else if (is.finite(sev_oriented) && sev_sd > 0 && abs(sev_oriented) > max(1.0, 2.0 * sev_sd)) {
-      flag[i] <- if (sev_oriented > 0) "Markedly Severe" else "Markedly Lenient"
+    } else if (loc_flag %in% c("flagged_severe", "flagged_lenient")) {
+      flag[i] <- if (identical(loc_flag, "flagged_severe")) "Markedly Severe" else "Markedly Lenient"
       action[i] <- "Review the difference from the panel mean using shared performances and rubric exemplars."
     }
   }
@@ -703,6 +748,7 @@ step_mfrm_gtheory <- function(wf,
   }
   rf$DiagnosticFlag <- flag
   rf$RecommendedAction <- action
+  rf$LocationScreenStatus <- loc_status
   rf
 }
 
@@ -727,8 +773,9 @@ step_mfrm_gtheory <- function(wf,
 #'   group counts in `diagnostics$dff_eligibility` and decisions in
 #'   `summary(wf)$dff_screening`. If no rater qualifies, the workflow warns
 #'   and retains the exclusions without a test table.
-#' @param dff_min_obs Minimum ratings per group for each rater. The workflow
-#'   defaults to two. Use ten to match the default of [analyze_dff()].
+#' @param dff_min_obs Minimum ratings per group for each rater (default `10L`,
+#'   matching [analyze_dff()]). Pass `dff_min_obs = 2L` for the pre-0.4.8
+#'   permissive workflow threshold.
 #' @param dff_focal Optional focal group label passed to [analyze_dff()].
 #' @param dff_reference Optional reference group label. Specify both labels
 #'   when more than two groups are present.
@@ -761,6 +808,11 @@ step_mfrm_gtheory <- function(wf,
 #'   difference must exceed both 1 logit and twice their sample SD.
 #'   This descriptive rule cannot flag a location with five or fewer
 #'   finite raters. Fit flags and unresolved screens take priority.
+#'   `LocationScreenStatus` reports the location screen independently
+#'   (`"not_applicable_small_panel"` when five or fewer finite raters are
+#'   present, `"unavailable"`, `"flagged_severe"`, `"flagged_lenient"`, or
+#'   `"not_flagged"`). With five or fewer finite raters, raters without an Infit
+#'   flag are labelled `"No fit flag (location N/A)"` rather than `"No flag"`.
 #'   For comparison with an external benchmark, specify a contrast.
 #'   Rater SDs use the unweighted retained scores. Endpoint counts use the
 #'   allowed minimum and maximum for each rating's step group.
@@ -773,6 +825,8 @@ step_mfrm_gtheory <- function(wf,
 #'   borderline count. A wholly unavailable count is `NA`, not zero. Cutoffs at
 #'   or outside a person's attainable open Fair(M) range have no finite logit
 #'   inverse. `PassAvailable` counts persons with a usable Fair(M) score.
+#'   `ExtremeExcluded` counts extreme-score persons excluded from
+#'   `PassAvailable` (for example, unanchored extremes under JML `xtreme = 0`).
 #'   When none qualify, `PassCount` and `PassRatePct` are missing.
 #'   A missing standard error alone does not exclude a score from the pass count.
 #'   See [analyze_dff()] for refit restrictions.
@@ -794,7 +848,7 @@ step_mfrm_diagnose <- function(wf,
                                cut_scores = NULL,
                                threads = 1L,
                                fit_method = c("auto", "posterior", "plugin"),
-                               dff_min_obs = 2L,
+                               dff_min_obs = 10L,
                                dff_focal = NULL,
                                dff_p_adjust = "holm",
                                dff_repeated = c("screen", "withhold"),
@@ -925,6 +979,11 @@ step_mfrm_diagnose <- function(wf,
 #' `summary(wf)$gtheory_reason`. Supply `g_facets` to declare a subset for
 #' planning when the full design contains more than four non-person facets. The
 #' connectivity summary uses the category support of the fitted calibration.
+#' For options outside `mfrm_analysis()` (such as `group_anchors`,
+#' `facet_interactions`, `step_formula`, `positive_facets`, `dummy_facets`,
+#' `missing_codes`, or `fit_mfrm_testlet()`), calibrate with [fit_mfrm()] and
+#' attach the fit via `mfrm_workflow(..., fit = fit)` (skipping
+#' [step_mfrm_measure()]).
 #' `tidymfrm()` is an alias for `mfrm_analysis()`.
 #' }
 #' @return A completed `tidymfrm` object supporting `summary()`, `plot()`,
@@ -1006,12 +1065,15 @@ mfrm_analysis <- function(data,
                      population_sd = NULL,
                      g_facet_roles = NULL,
                      g_fixed_weights = NULL,
-                     dff_min_obs = 2L,
+                     dff_min_obs = 10L,
                      dff_focal = NULL,
                      dff_p_adjust = "holm",
                      dff_repeated = c("screen", "withhold"),
                      dff_reference = NULL,
-                     whexact = FALSE) {
+                     whexact = FALSE,
+                     anchors = NULL,
+                     drift_quad_points = 81L,
+                     weight = NULL) {
   wf <- mfrm_workflow(
     data = data,
     person = person,
@@ -1050,7 +1112,10 @@ mfrm_analysis <- function(data,
     warn_connectivity = warn_connectivity,
     bootstrap = bootstrap,
     threads = threads,
-    gpcm_mml_identification = gpcm_mml_identification
+    gpcm_mml_identification = gpcm_mml_identification,
+    anchors = anchors,
+    drift_quad_points = drift_quad_points,
+    weight = weight
   )
   wf <- tryCatch(
     step_mfrm_gtheory(
@@ -1198,6 +1263,25 @@ print.tidymfrm <- function(x, ...) {
                   x$fit$population$eap_reliability, x$fit$population$sigma))
     }
   }
+  if (!is.null(x[["drift"]])) {
+    qp <- x[["drift"]]$checks$QuadraturePoints %||% x[["drift"]]$settings$quad_points %||% x$spec$drift_quad_points
+    has_qp <- is.numeric(qp) && length(qp) == 1L && is.finite(qp)
+    q_stable <- x[["drift"]]$checks$QuadratureStable
+    n_flag <- x[["drift"]]$model_summary$FlaggedRaters
+    parts <- c(
+      if (has_qp) sprintf("quad_points = %d", as.integer(qp)),
+      if (is.numeric(n_flag) && length(n_flag) == 1L && is.finite(n_flag)) sprintf("flagged = %d", as.integer(n_flag)),
+      if (is.logical(q_stable) && length(q_stable) == 1L && isFALSE(q_stable)) "quadrature review needed"
+    )
+    detail <- if (length(parts)) paste0(" (", paste(parts, collapse = ", "), ")") else ""
+    cat(sprintf("* Dynamic drift | fitted%s\n", detail))
+    if (!is.null(x[["drift_reason"]])) {
+      cat(strwrap(x[["drift_reason"]], prefix = "  "), sep = "\n")
+    }
+  } else if (!is.null(x[["drift_reason"]])) {
+    cat("* Dynamic drift | withheld\n")
+    cat(strwrap(x[["drift_reason"]], prefix = "  "), sep = "\n")
+  }
   if (!is.null(x$gtheory)) {
     gs <- x$gtheory$g_study_summary
     if (!is.null(x$gtheory$design$facet_roles)) cat(x$gtheory$design$score_convention, "\n")
@@ -1235,9 +1319,11 @@ print.tidymfrm <- function(x, ...) {
 #' @export
 summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.95,
                              facet_contrasts = NULL, contrast_facet = object$spec$rater_facet,
-                             response_id = NULL, conf.level = 0.95, se_type = "model", tolerance = NULL,
-                             population_alternative = NULL) {
+                             response_id = NULL, level = 0.95, se_type = "model", tolerance = NULL,
+                             population_alternative = NULL, conf.level = NULL) {
   rlang::check_dots_empty()
+  level <- .mfrm_resolve_level(level, conf.level, "conf.level",
+    level_supplied = !missing(level), alias_supplied = !missing(conf.level) && !is.null(conf.level))
   object <- .tidymfrm_refresh(object)
   if (!is.null(tolerance) && is.null(facet_contrasts)) stop("Supply facet_contrasts with tolerance.", call. = FALSE)
   if (!is.null(population_alternative) && is.null(facet_contrasts))
@@ -1245,7 +1331,7 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
   if (!is.null(facet_contrasts) && is.null(object$fit)) stop("Fit the measurement model before requesting contrasts.", call. = FALSE)
   if (missing(contrast_facet)) .mfrm_contrast_target(object$fit, facet_contrasts, "contrast_facet")
   fit_summary <- if (!is.null(object$fit)) summary(object$fit, facet_contrasts = facet_contrasts,
-    contrast_facet = contrast_facet, response_id = response_id, conf.level = conf.level, se_type = se_type,
+    contrast_facet = contrast_facet, response_id = response_id, level = level, se_type = se_type,
     tolerance = tolerance, population_alternative = population_alternative)
   dg <- object$diagnostics
   dff <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)

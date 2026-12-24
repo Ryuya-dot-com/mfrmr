@@ -119,10 +119,11 @@
 #' @export
 check_mfrm_testlet_design <- function(data, person = "Person", testlet = NULL,
                                       facets = NULL, score = "Score", weight = NULL,
-                                      missing = c("omit", "fail"),
+                                      missing = c("omit", "error"),
                                       repeated_ratings = c("review", "independent")) {
+  missing <- .mfrm_match_missing(missing, c("omit", "error"))
   .testlet_prepare_data(data, person, testlet, facets, score, weight = weight,
-                        missing = match.arg(missing), repeated_ratings = match.arg(repeated_ratings),
+                        missing = missing, repeated_ratings = match.arg(repeated_ratings),
                         design_only = TRUE)
 }
 

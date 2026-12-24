@@ -25,6 +25,34 @@
     stop("`level` must be a finite number strictly between zero and one.", call. = FALSE)
 }
 
+.mfrm_resolve_level <- function(level, alias = NULL, alias_name = "conf.level",
+                                level_supplied = FALSE, alias_supplied = FALSE) {
+  if (isTRUE(alias_supplied) && !is.null(alias)) {
+    warning(warningCondition(
+      sprintf("`%s` is deprecated in mfrmr 0.4.8; use `level` instead.", alias_name),
+      class = "mfrm_deprecated_arg",
+      call = NULL
+    ))
+    if (isTRUE(level_supplied) && !isTRUE(all.equal(level, alias))) {
+      stop("Supply the same value when both `level` and `", alias_name, "` are provided.", call. = FALSE)
+    }
+    return(alias)
+  }
+  level
+}
+
+.mfrm_match_missing <- function(missing, choices = c("error", "omit")) {
+  if (length(missing) == 1L && is.character(missing) && identical(missing, "fail")) {
+    warning(warningCondition(
+      "`missing = 'fail'` is deprecated in mfrmr 0.4.8; use `missing = 'error'` instead.",
+      class = "mfrm_deprecated_arg",
+      call = NULL
+    ))
+    return("error")
+  }
+  match.arg(missing, choices)
+}
+
 .mfrm_validate_rating_bound <- function(value, name) {
   if (!is.numeric(value) || is.object(value) || is.complex(value) || !is.null(dim(value)) ||
       length(value) != 1L || !is.finite(value) || value != round(value) ||

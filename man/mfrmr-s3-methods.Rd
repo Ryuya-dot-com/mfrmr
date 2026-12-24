@@ -228,7 +228,7 @@ and workflow summaries accept a second RSM or PCM MML fit as
 
 For ordinary RSM/PCM JML, \code{summary(fit, facet_contrasts = w, contrast_facet = "Rater")}
 includes \code{\link{mfrm_contrasts}} output in \code{contrasts}. Pass \code{response_id},
-\code{conf.level} or \code{se_type} to qualify the comparison.
+\code{level} or \code{se_type} to qualify the comparison (\code{conf.level} is accepted as a deprecated alias).
 With \code{tolerance}, the contrast table also gives the three-zone decision and its explanation.
 Full \code{vcov()} is unavailable when the JML calibration has unidentified parameters,
 a likelihood boundary, or an incomplete boundary audit. The raw fitted coordinates are numerical endpoints.

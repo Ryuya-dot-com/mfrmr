@@ -998,9 +998,12 @@ test_that("Markov drift homo SE, readiness/static flag screening, contrasts plot
   expect_identical(wf_span[["drift"]]$input$score_levels, 0:5)
 
   cs_sub <- data.frame(Level = "Common", Min = 1, Max = 4)
-  wf_withheld <- mfrm_workflow(d_dr, "Person", c("Rater", "Criterion"), "Score",
-                               occasion = "Wave", rating_min = 0, rating_max = 5) |>
-    step_mfrm_measure(model = "RSM", method = "JML", category_support = cs_sub)
+  expect_warning(
+    wf_withheld <- mfrm_workflow(d_dr, "Person", c("Rater", "Criterion"), "Score",
+                                 occasion = "Wave", rating_min = 0, rating_max = 5) |>
+      step_mfrm_measure(model = "RSM", method = "JML", category_support = cs_sub),
+    "Dynamic drift:.*withheld"
+  )
   expect_null(wf_withheld[["drift"]])
   expect_null(wf_withheld$drift)
   expect_null(summary(wf_withheld)$drift)
@@ -1275,15 +1278,21 @@ test_that("unequal replicates, Residual facet names, saved homo drift refresh, W
   expect_equal(nrow(wle_ok), 48L)
 
   # C2: Workflow withholds drift on ordinary PCM with non-rater step_facet, and records companion note for GMFRM
-  wf_pcm_crit <- mfrm_workflow(d_dr, "Person", c("Rater", "Criterion"), "Score", occasion = "Wave") |>
-    step_mfrm_measure(model = "PCM", step_facet = "Criterion", method = "JML")
+  expect_warning(
+    wf_pcm_crit <- mfrm_workflow(d_dr, "Person", c("Rater", "Criterion"), "Score", occasion = "Wave") |>
+      step_mfrm_measure(model = "PCM", step_facet = "Criterion", method = "JML"),
+    "Dynamic drift:.*Criterion"
+  )
   expect_null(wf_pcm_crit[["drift"]])
   expect_null(wf_pcm_crit$drift)
   expect_match(summary(wf_pcm_crit)$drift_reason, "Criterion", fixed = TRUE)
 
-  wf_gm_crit <- mfrm_workflow(d_dr, "Person", c("Rater", "Criterion"), "Score", occasion = "Wave") |>
-    step_mfrm_measure(model = "GMFRM", step_facet = "Criterion", slope_facet = "Criterion",
-                      method = "MML", quad_points = 15L, mml_integration = "fixed")
+  expect_warning(
+    wf_gm_crit <- mfrm_workflow(d_dr, "Person", c("Rater", "Criterion"), "Score", occasion = "Wave") |>
+      step_mfrm_measure(model = "GMFRM", step_facet = "Criterion", slope_facet = "Criterion",
+                        method = "MML", quad_points = 15L, mml_integration = "fixed"),
+    "Dynamic drift:.*Companion Markov drift audit"
+  )
   expect_s3_class(wf_gm_crit[["drift"]], "mfrm_drift")
   expect_match(summary(wf_gm_crit)$drift_reason, "Companion Markov drift audit", fixed = TRUE)
 

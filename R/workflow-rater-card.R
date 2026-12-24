@@ -70,7 +70,7 @@
 .mfrm_location_note <- function(raters) {
   paste("The location screen uses distance from the unweighted mean of finite rater locations, including fixed raters.",
         "The distance must exceed both 1 logit and twice the sample SD. Fit flags and unresolved screens take priority.",
-        if (sum(is.finite(raters$Estimate)) <= 5L) "With five or fewer finite locations this rule cannot flag a rater."
+        if (sum(is.finite(raters$Estimate)) <= 5L) "With five or fewer finite locations this rule cannot flag a rater (location screen not applicable); use mfrm_contrasts() for planned comparisons."
         else "Interpret location flags relative to this panel.")
 }
 
@@ -265,9 +265,15 @@
        "Criterion halo screen" = halo, "Largest unexpected ratings" = cases))
 }
 
-.mfrm_render_rater_card <- function(wf, rater, criterion_facet, max_cases, format, file, title, digits, intervals = list()) {
+.mfrm_render_rater_card <- function(wf, rater, criterion_facet, max_cases, format, file, title, digits, intervals = list(), anon_maps = NULL) {
   card <- .mfrm_rater_card(wf, rater, criterion_facet, max_cases, digits)
   card$tables <- c(intervals, card$tables)
+  if (!is.null(anon_maps)) {
+    card$notes <- c("Identifiers anonymized: person and rater IDs are replaced with deterministic pseudonyms (Person_XX, Rater_XX) in sorted label order; original identifiers are omitted from this report.",
+                    .mfrm_anon_prose(card$notes, anon_maps))
+    card$tables <- lapply(stats::setNames(names(card$tables), names(card$tables)),
+                          function(hd) .mfrm_anon_table(card$tables[[hd]], anon_maps, hd))
+  }
   .mfrm_render_table_report(card$notes, card$tables, format, file, title, digits)
 }
 

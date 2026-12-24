@@ -3,8 +3,11 @@
 .mfrm_check_pair_plan <- function(plan, data, person, facets, score, rater_facet,
                                   rating_min, rating_max) {
   if (is.null(rater_facet)) rater_facet <- "Rater"
-  if (is.null(rating_min)) rating_min <- 0
-  rating_min <- .mfrm_validate_rating_bound(rating_min, "rating_min")
+  if (!is.null(data) && (is.null(rating_min) || is.null(rating_max))) {
+    stop("Set both rating_min and rating_max to the declared rubric bounds when supplying observed ratings (for example, rating_min = 0, rating_max = 2 or rating_min = 1, rating_max = 5).",
+         call. = FALSE)
+  }
+  if (!is.null(rating_min)) rating_min <- .mfrm_validate_rating_bound(rating_min, "rating_min")
   if (!is.null(rating_max)) rating_max <- .mfrm_validate_rating_bound(rating_max, "rating_max")
   for (key in list(person, rater_facet, score)) {
     if (!is.character(key) || length(key) != 1L || !is.null(dim(key)) || is.na(key) || !nzchar(trimws(key)))

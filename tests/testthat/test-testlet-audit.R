@@ -152,19 +152,19 @@ test_that("person and fair score intervals use the requested level together", {
         f <- fit_mfrm_testlet(d, testlet = "Rater", facets = c("Rater", "Criterion"),
                               fixed_testlet_variance = 0, include_fair = include)
         for (level in c(.8, .95)) {
-            p <- predict(f, type = "person", ci_level = level)
+            p <- predict(f, type = "person", level = level)
             expect_equal(p$Lower, p$Estimate - stats::qnorm((1 + level)/2) * p$SD)
             expect_identical("FairLower" %in% names(p), include)
             if (include) {
-                fair <- predict(f, type = "fair_score", ci_level = level)
+                fair <- predict(f, type = "fair_score", level = level)
                 expect_equal(p$FairLower, fair$Lower)
                 expect_equal(p$FairUpper, fair$Upper)
             }
         }
         if (include) {
             plan <- data.frame(Rater = "R01", Criterion = "Content")
-            scores <- predict(f, type = "person", reference_plan = plan, ci_level = .8)
-            fair <- predict(f, type = "fair_score", reference_plan = plan, ci_level = .8)
+            scores <- predict(f, type = "person", reference_plan = plan, level = .8)
+            fair <- predict(f, type = "fair_score", reference_plan = plan, level = .8)
             expect_equal(scores$FairM, fair$Estimate)
             expect_equal(scores$FairLower, fair$Lower)
             expect_equal(scores$FairUpper, fair$Upper)

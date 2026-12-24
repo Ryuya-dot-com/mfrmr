@@ -1,6 +1,6 @@
 \name{mfrmr_migration}
 \alias{mfrmr_migration}
-\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.7}
+\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.8}
 \description{
 Start with the old package source and the exact rating rows. Keep the old
 results separate. Run the same explicit specification in the new version,
@@ -119,16 +119,34 @@ methods can refresh checks and is not an independent refit.
   adjustment or underadjust GPCM and Laplace-penalized JML when a person's
   weights summed to less than one. Repeating the setting does not reproduce
   those errors. Compare person tables, predictions and cutoff denominators.
-  For DFF, match \code{min_obs} in \code{analyze_dff()} (10) with
-  \code{dff_min_obs} in the workflow (2) to reproduce the same eligibility
-  rule. Compare tested levels and the size of the adjustment family.}
+  For DFF, \code{analyze_dff(min_obs = 10)} and the workflow
+  (\code{dff_min_obs = 10L}) now share the same default of 10 ratings per
+  group. Pass \code{dff_min_obs = 2L} to reproduce the pre-0.4.8 workflow
+  threshold. Compare tested levels and the size of the adjustment family.}
+  \item{Confidence level and missing-value arguments}{
+  Non-\code{tidy()} public functions and S3 methods now use \code{level} as
+  the primary confidence-level argument (\code{conf.level} on
+  \code{summary.mfrm_fit()}, \code{summary.tidymfrm()},
+  \code{summary.mfrm_testlet()}, \code{compare_mfrm()},
+  \code{format_mfrm_table()}, and \code{render_mfrm_report()}, and
+  \code{ci_level} on \code{fair_average_table()} and
+  \code{predict.mfrm_testlet()}, are deprecated aliases that emit a warning of
+  class \code{"mfrm_deprecated_arg"}). \code{tidy()} methods continue to use
+  \code{conf.level} following \pkg{generics}/\pkg{broom} conventions.
+  \code{fit_mfrm_drift()}, \code{fit_mfrm_testlet()}, and
+  \code{check_mfrm_testlet_design()} now use \code{missing = "error"} instead
+  of \code{"fail"} (\code{"fail"} remains accepted with a deprecation warning).}
   \item{Parameters and intervals}{
   Match \code{coef(f, type = "free")} to \code{vcov(f)} and
   \code{confint(f, component = "free")}. Reported levels and free
   coordinates differ. Use \code{coef(f, type = "interactions")} for
-  interaction cells. For facet tables, the default \code{tidy()} reports
-  model \code{std.error} and uses \code{real} for the interval. Keep
-  \code{interval.se} and \code{interval_basis} to audit earlier tables.
+  interaction cells. For facet, rater and person tables, \code{tidy()} now
+  defaults to \code{ModelSE} for both \code{std.error} and intervals
+  (\code{use_real_se = FALSE}), matching \code{confint()} and
+  \code{summary()}. Pass \code{se_type = "real"} or
+  \code{use_real_se = TRUE} to reproduce \code{RealSE} intervals and
+  matching \code{std.error}. Keep \code{interval.se} and
+  \code{interval_basis} to audit earlier tables.
   Specify \code{se_type = "model"} in both \code{tidy()} and
   \code{confint()} for model-based comparisons.}
 }
@@ -155,9 +173,13 @@ limits, group settings and cut scores before using stored rater flags.
 The location screen uses the unweighted mean of finite rater locations,
 including fixed raters. Older screens measured distance from zero.
 The distance must exceed both 1 logit and twice the sample SD, which is
-impossible for five or fewer finite raters. A missing ZSTD outside the
+impossible for five or fewer finite raters. In such small panels, raters
+without an Infit flag are now labelled \code{"No fit flag (location N/A)"}
+rather than \code{"No flag"}, and \code{LocationScreenStatus} /
+\code{location_screen} records \code{"not_applicable_small_panel"}. A missing ZSTD outside the
 Infit range now contributes to the unavailable count. The element screen
-in \code{\link{diagnose_mfrm}} applies a different rule.
+in \code{\link{diagnose_mfrm}} applies a different rule (Infit or Outfit
+MnSq without ZSTD gating).
 
 The label \code{Acceptable} becomes \code{No flag}.
 The label \code{Misfit (Unpredictable)} becomes \code{Above Upper Fit Bound}.
@@ -182,8 +204,11 @@ In plot data that compare methods, the former \code{Posterior (TAM)}
 label is now \code{Posterior-integrated}. The method argument remains
 \code{fit_method = "posterior"}. A positively oriented rater card uses
 \code{LeniencyLogit}. Report retained rows separately from summed weights.
-For Word reports, \code{include_rater_cards = FALSE} omits individual
-feedback but does not remove identifiers from other tables.
+For Word, Markdown, or HTML reports, \code{include_rater_cards = FALSE} omits
+individual feedback but does not remove identifiers from other tables. Use
+\code{anonymize = TRUE} in \code{\link{render_mfrm_report}} to replace person
+and rater IDs with deterministic pseudonyms across tables, notes, cards, and
+contrast labels.
 }
 \section{Expert comparisons and repeated studies}{
 Use named data, model and estimator arguments for a standard fit.

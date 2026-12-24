@@ -14,7 +14,7 @@ step_mfrm_diagnose(
   cut_scores = NULL,
   threads = 1L,
   fit_method = c("auto", "posterior", "plugin"),
-  dff_min_obs = 2L,
+  dff_min_obs = 10L,
   dff_focal = NULL,
   dff_p_adjust = "holm",
   dff_repeated = c("screen", "withhold"),
@@ -37,8 +37,9 @@ group counts in \verb{diagnostics$dff_eligibility} and decisions in
 \verb{summary(wf)$dff_screening}. If no rater qualifies, the workflow warns
 and retains the exclusions without a test table.}
 
-\item{dff_min_obs}{Minimum ratings per group for each rater. The workflow
-defaults to two. Use ten to match the default of \code{\link[=analyze_dff]{analyze_dff()}}.}
+\item{dff_min_obs}{Minimum ratings per group for each rater (default \code{10L},
+matching \code{\link[=analyze_dff]{analyze_dff()}}). Pass \code{dff_min_obs = 2L}
+for the pre-0.4.8 permissive workflow threshold.}
 
 \item{dff_focal}{Optional focal group label passed to \code{\link[=analyze_dff]{analyze_dff()}}.}
 
@@ -97,6 +98,12 @@ of all finite rater locations, including fixed raters. The absolute
 difference must exceed both 1 logit and twice their sample SD.
 This descriptive rule cannot flag a location with five or fewer
 finite raters. Fit flags and unresolved screens take priority.
+\code{LocationScreenStatus} reports the location screen independently
+(\code{"not_applicable_small_panel"} when five or fewer finite raters are
+present, \code{"unavailable"}, \code{"flagged_severe"}, \code{"flagged_lenient"},
+or \code{"not_flagged"}). With five or fewer finite raters, raters without an
+Infit flag are labelled \code{"No fit flag (location N/A)"} rather than
+\code{"No flag"}.
 For comparison with an external benchmark, specify a contrast.
 Rater SDs use the unweighted retained scores. Endpoint counts use the
 allowed minimum and maximum for each rating's step group.
@@ -107,6 +114,8 @@ include calibration uncertainty or guarantee coverage under misspecification.
 borderline count. A wholly unavailable count is \code{NA}, not zero. Cutoffs at
 or outside a person's attainable open Fair(M) range have no finite logit
 inverse. \code{PassAvailable} counts persons with a usable Fair(M) score.
+\code{ExtremeExcluded} counts extreme-score persons excluded from
+\code{PassAvailable} (for example, unanchored extremes under JML \code{xtreme = 0}).
 When none qualify, \code{PassCount} and \code{PassRatePct} are missing.
 A missing standard error alone does not exclude a score from the pass count.
 See \code{\link[=analyze_dff]{analyze_dff()}} for refit restrictions.

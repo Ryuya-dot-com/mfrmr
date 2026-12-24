@@ -79,7 +79,7 @@ test_that("analytical gradient and Louis observed Hessian match finite differenc
 
   dat <- mfrmr:::.drift_prepare_input(
     sim$data, person = "Person", rater = "Rater", time = "Wave", score = "Score",
-    facets = c("Criterion", "Task"), score_levels = 1:4, missing = "fail"
+    facets = c("Criterion", "Task"), score_levels = 1:4, missing = "error"
   )
   quad <- mfrmr:::.drift_quadrature_normal(51L, mean = 0, sd = 1)
 
@@ -133,7 +133,7 @@ test_that("analytical gradient and Louis observed Hessian match finite differenc
   bin_df$Score <- as.integer(bin_df$Score >= 3L)
   dat_bin <- mfrmr:::.drift_prepare_input(
     bin_df, person = "Person", rater = "Rater", time = "Wave", score = "Score",
-    facets = "Criterion", score_levels = 0:1, missing = "fail"
+    facets = "Criterion", score_levels = 0:1, missing = "error"
   )
   lay_bin <- mfrmr:::.drift_layout(dat_bin, time_mode = "dynamic", step_mode = "shared")
   set.seed(33)

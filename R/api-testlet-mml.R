@@ -63,12 +63,12 @@
                                   rating_max = NULL,
                                   anchors = NULL,
                                   weight = NULL,
-                                  missing = c("omit", "fail"),
+                                  missing = c("omit", "error"),
                                   on_unmatched_anchor = c("error", "warn"),
                                   repeated_ratings = c("review", "independent"),
                                   design_only = FALSE) {
   model <- match.arg(model)
-  missing <- match.arg(missing)
+  missing <- .mfrm_match_missing(missing, c("omit", "error"))
   on_unmatched_anchor <- match.arg(on_unmatched_anchor)
   repeated_ratings <- match.arg(repeated_ratings)
   if (!is.data.frame(data) || nrow(data) == 0L || anyDuplicated(names(data))) {
@@ -132,7 +132,7 @@
 
   incomplete <- bad_id | is.na(raw_y) | is.na(w_vec) | (w_vec == 0)
   if (any(incomplete)) {
-    if (missing == "fail" && any(bad_id | is.na(raw_y) | is.na(w_vec))) {
+    if (missing == "error" && any(bad_id | is.na(raw_y) | is.na(w_vec))) {
       stop(sprintf("`data` contains %d incomplete row(s); set `missing = 'omit'` to drop them.",
                    sum(bad_id | is.na(raw_y) | is.na(w_vec))), call. = FALSE)
     }
@@ -1459,7 +1459,8 @@
 #'   Both fit functions withhold inference and predictions if verification is off.
 #' @param maxit Maximum `L-BFGS-B` iterations per start (default `300L`).
 #' @param reltol Relative convergence tolerance (default `1e-8`).
-#' @param missing `"omit"` (default) drops incomplete rows; `"fail"` raises an error.
+#' @param missing `"omit"` (default) drops incomplete rows; `"error"` raises an
+#'   error (`"fail"` is accepted as a deprecated alias).
 #' @param on_unmatched_anchor `"error"` (default) rejects anchors for levels not
 #'   observed in retained ratings; `"warn"` emits a warning and withholds inference.
 #' @param repeated_ratings `"review"` (default) flags duplicate rating cells
@@ -1492,7 +1493,7 @@ fit_mfrm_testlet <- function(data,
                              verify_quadrature = TRUE,
                              maxit = 300L,
                              reltol = 1e-8,
-                             missing = c("omit", "fail"),
+                             missing = c("omit", "error"),
                              on_unmatched_anchor = c("error", "warn"),
                              repeated_ratings = c("review", "independent"),
                              include_fair = TRUE) {
@@ -1500,6 +1501,7 @@ fit_mfrm_testlet <- function(data,
                              fixed_testlet_variance, quad_points, inner_quad_points,
                              leaf_quad_points, verify_quadrature, maxit, reltol, include_fair)
   t0 <- proc.time()[[3L]]
+  missing <- .mfrm_match_missing(missing, c("omit", "error"))
   on_unmatched_anchor <- match.arg(on_unmatched_anchor)
   repeated_ratings <- match.arg(repeated_ratings)
   prep <- .testlet_prepare_data(
@@ -1599,7 +1601,7 @@ mfrm_testlet_batch_fit <- function(data,
     data = d0, person = person, testlet = testlet, facets = facets,
     score = score, model = model, step_facet = step_facet,
     rating_min = rating_min, rating_max = rating_max,
-    anchors = anchors, missing = "fail",
+    anchors = anchors, missing = "error",
     on_unmatched_anchor = on_unmatched_anchor,
     repeated_ratings = repeated_ratings
   )
@@ -1958,13 +1960,13 @@ print.mfrm_testlet <- function(x, digits = 3L, ...) {
 #' @export
 summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "sandwich"), ...,
                                  facet_contrasts = NULL, contrast_facet = "Rater",
-                                 response_id = NULL, conf.level = level, tolerance = NULL) {
+                                 response_id = NULL, conf.level = NULL, tolerance = NULL) {
   object <- .testlet_review_saved(object)
   rlang::check_dots_empty()
   if (missing(contrast_facet)) .mfrm_contrast_target(object, facet_contrasts, "contrast_facet")
-  .mfrm_validate_interval_level(conf.level)
-  if (!missing(level) && !missing(conf.level) && !isTRUE(level == conf.level))
-    stop("Choose the same value for level and conf.level.", call. = FALSE)
+  level <- .mfrm_resolve_level(level, conf.level, "conf.level",
+    level_supplied = !missing(level), alias_supplied = !missing(conf.level) && !is.null(conf.level))
+  .mfrm_validate_interval_level(level)
   se_type <- match.arg(se_type)
   if (!is.null(object$error)) {
     return(structure(list(overview = data.frame(Converged = FALSE, InferenceReady = FALSE),
@@ -1991,17 +1993,17 @@ summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "san
       ),
       block_design = .testlet_stages(object),
       variance_components = object$variance_components,
-      facets = confint.mfrm_testlet(object, parm = "facets", level = conf.level, se_type = se_type),
+      facets = confint.mfrm_testlet(object, parm = "facets", level = level, se_type = se_type),
       steps = object$steps,
       checks = object$checks,
       readiness = object$readiness,
-      variance_intervals = .testlet_variance_intervals(object, conf.level, se_type)
+      variance_intervals = .testlet_variance_intervals(object, level, se_type)
     ),
     class = "summary.mfrm_testlet"
   )
   if (!is.null(tolerance) && is.null(facet_contrasts)) stop("Supply facet_contrasts with tolerance.", call. = FALSE)
   if (!is.null(facet_contrasts))
-    out$contrasts <- mfrm_contrasts(object, facet_contrasts, contrast_facet, level = conf.level,
+    out$contrasts <- mfrm_contrasts(object, facet_contrasts, contrast_facet, level = level,
                                     se_type = se_type, response_id = response_id, tolerance = tolerance)
   out
 }
@@ -2455,13 +2457,16 @@ predict.mfrm_testlet <- function(object,
                                  newdata = NULL,
                                  type = c("fair_score", "person", "log_predictive"),
                                  reference_plan = NULL,
-                                 ci_level = 0.95,
-                                 ...) {
+                                 level = 0.95,
+                                 ...,
+                                 ci_level = NULL) {
   if (...length()) .mfrm_unused_arguments("predict()", ...names(),
     "Use `newdata` for new observations and `reference_plan` for fair scores.")
   .testlet_require_fit(object)
   type <- match.arg(type)
-  .mfrm_validate_interval_level(ci_level)
+  level <- .mfrm_resolve_level(level, ci_level, "ci_level",
+    level_supplied = !missing(level), alias_supplied = !missing(ci_level) && !is.null(ci_level))
+  .mfrm_validate_interval_level(level)
   object <- .testlet_review_saved(object)
   if (!isTRUE(object$readiness$ready)) {
     if ("saved_quadrature_requires_refit" %in% object$readiness$reason_codes)
@@ -2472,15 +2477,15 @@ predict.mfrm_testlet <- function(object,
   }
   if (is.null(newdata)) {
     if (type == "fair_score") {
-      return(.testlet_fair_scores(object, reference_plan = reference_plan, ci_level = ci_level))
+      return(.testlet_fair_scores(object, reference_plan = reference_plan, ci_level = level))
     }
     if (type == "person") {
-      z <- stats::qnorm((1 + ci_level) / 2)
+      z <- stats::qnorm((1 + level) / 2)
       p <- object$person
       p$Lower <- p$Estimate - z * p$SD
       p$Upper <- p$Estimate + z * p$SD
-      if ("FairM" %in% names(p) && (ci_level != .95 || !is.null(reference_plan))) {
-        fair <- .testlet_fair_scores(object, reference_plan = reference_plan, ci_level = ci_level)
+      if ("FairM" %in% names(p) && (level != .95 || !is.null(reference_plan))) {
+        fair <- .testlet_fair_scores(object, reference_plan = reference_plan, ci_level = level)
         p$FairM <- fair$Estimate
         p$FairLower <- fair$Lower
         p$FairUpper <- fair$Upper
@@ -2537,7 +2542,7 @@ predict.mfrm_testlet <- function(object,
   u_p <- unique(ndf[[pr$person_col]])
   if (type == "person") {
     ev_new <- .testlet_eval_frozen_df(object, ndf, persons_order = u_p)
-    z <- stats::qnorm((1 + ci_level) / 2)
+    z <- stats::qnorm((1 + level) / 2)
     return(data.frame(
       Person = u_p,
       ObsCount = ev_new$obs_count,
@@ -2559,7 +2564,7 @@ predict.mfrm_testlet <- function(object,
       th_psd = ev_new$person_psd,
       obs_count = ev_new$obs_count,
       reference_plan = reference_plan,
-      ci_level = ci_level
+      ci_level = level
     ))
   }
 
@@ -2601,4 +2606,205 @@ predict.mfrm_testlet <- function(object,
   }
 
   data.frame(Person = u_p, InCalibration = in_cal, LogPredictive = log_pred, stringsAsFactors = FALSE)
+}
+
+# Marginalize expected scores and category probabilities over random testlet variance
+# matching src/mml_backend.cpp: eta = (theta + u1 + u2) - shift.
+.testlet_row_predictions <- function(object, gh_order = 21L) {
+  pr <- object$prep
+  d <- pr$retained_data
+  n <- nrow(d)
+  K <- pr$K
+  s_vals <- pr$rating_min + (0:K)
+  if (!isTRUE(object$readiness$ready) || !is.data.frame(d) || n == 0L) {
+    probs_na <- matrix(NA_real_, nrow = n, ncol = K + 1L,
+                       dimnames = list(NULL, as.character(s_vals)))
+    return(list(expected = rep(NA_real_, n), variance = rep(NA_real_, n),
+                probs = probs_na, observed = if (n) as.double(pr$y0 + pr$rating_min) else numeric(0)))
+  }
+  th_idx <- match(d[[pr$person_col]], object$person$Person)
+  th_row <- object$person$Estimate[th_idx]
+  sh_row <- numeric(n)
+  for (f in pr$facets) {
+    sub_f <- object$facets[object$facets$Facet == f, , drop = FALSE]
+    mf <- match(d[[f]], sub_f$Level)
+    sh_row <- sh_row + sub_f$Estimate[mf]
+  }
+  sg_row <- if (identical(pr$model, "PCM")) pr$row_sg0 + 1L else rep.int(1L, n)
+  n_sg <- nrow(object$step_mat)
+  cum_mat <- matrix(0.0, nrow = n_sg, ncol = K + 1L)
+  for (g in seq_len(n_sg)) {
+    cum_mat[g, -1L] <- cumsum(object$step_mat[g, ])
+  }
+  cs_row <- cum_mat[sg_row, , drop = FALSE]
+  v_tot <- sum(pmax(0, object$testlet_variance))
+  if (v_tot > 0) {
+    gh <- .testlet_gauss_hermite(gh_order)
+    u_nodes <- sqrt(v_tot) * gh$nodes
+    u_weights <- gh$weights
+  } else {
+    u_nodes <- 0.0
+    u_weights <- 1.0
+  }
+  k_seq <- as.double(0:K)
+  base_eta <- th_row - sh_row
+  probs <- matrix(0.0, nrow = n, ncol = K + 1L)
+  for (qi in seq_along(u_nodes)) {
+    eta_q <- base_eta + u_nodes[qi]
+    logits <- outer(eta_q, k_seq) - cs_row
+    rmax <- do.call(pmax, lapply(seq_len(K + 1L), function(j) logits[, j]))
+    ex <- exp(logits - rmax)
+    probs <- probs + u_weights[qi] * (ex / rowSums(ex))
+  }
+  colnames(probs) <- as.character(s_vals)
+  expected <- as.double(probs %*% s_vals)
+  variance <- pmax(0.0, as.double(probs %*% (s_vals^2)) - expected^2)
+  list(expected = expected, variance = variance, probs = probs,
+       observed = if (n) as.double(d[[pr$score_col]]) else numeric(0))
+}
+
+#' @export
+fitted.mfrm_testlet <- function(object, type = c("response", "probs"), ...) {
+  rlang::check_dots_empty()
+  .testlet_require_fit(object)
+  object <- .testlet_review_saved(object)
+  type <- match.arg(type)
+  pred <- .testlet_row_predictions(object)
+  if (identical(type, "probs")) pred$probs else pred$expected
+}
+
+#' @export
+residuals.mfrm_testlet <- function(object, type = c("response", "pearson", "standardized"), ...) {
+  rlang::check_dots_empty()
+  .testlet_require_fit(object)
+  object <- .testlet_review_saved(object)
+  type <- match.arg(type)
+  pred <- .testlet_row_predictions(object)
+  raw_res <- pred$observed - pred$expected
+  if (identical(type, "response")) return(raw_res)
+  ifelse(is.finite(pred$variance) & pred$variance > 1e-12, raw_res / sqrt(pred$variance), NA_real_)
+}
+
+#' @rdname tidy
+#' @export
+tidy.mfrm_testlet <- function(x, component = c("facets", "variance", "steps", "persons"),
+                              conf.level = 0.95, se_type = c("model", "sandwich"), ...) {
+  rlang::check_dots_empty()
+  .testlet_require_fit(x)
+  x <- .testlet_review_saved(x)
+  component <- match.arg(component)
+  se_type <- match.arg(se_type)
+  .mfrm_validate_interval_level(conf.level)
+  ready <- isTRUE(x$readiness$ready)
+  reason_codes <- x$readiness$reason_codes
+  reason_str <- paste(reason_codes, collapse = "; ")
+  if (identical(component, "facets")) {
+    ci <- confint.mfrm_testlet(x, parm = "facets", level = conf.level, se_type = se_type)
+    tb <- x$facets
+    anchored <- if ("Anchored" %in% names(tb)) tb$Anchored %in% TRUE else rep(FALSE, nrow(tb))
+    se_use <- ci$SE
+    sw_se <- tb$SandwichSE
+    lo <- ci$Lower
+    hi <- ci$Upper
+    status <- ifelse(anchored, "fixed_by_design", ifelse(ready & is.finite(lo) & is.finite(hi), "ready",
+                     if (!ready) x$readiness$status else "unavailable"))
+    reason <- ifelse(anchored, paste(c("fixed_by_design", reason_codes), collapse = "; "),
+                     ifelse(status == "ready", "", if (!ready) reason_str else "interval_unavailable"))
+    se_use[anchored] <- sw_se[anchored] <- lo[anchored] <- hi[anchored] <- NA_real_
+    return(tibble::tibble(
+      facet = tb$Facet, term = tb$Level, estimate = tb$Estimate,
+      std.error = se_use, sandwich.se = sw_se, interval.se = se_use,
+      interval_basis = se_type, conf.low = lo, conf.high = hi,
+      anchored = anchored, inference_status = status, inference_reason = reason
+    ))
+  }
+  if (identical(component, "variance")) {
+    ci <- confint.mfrm_testlet(x, parm = "variance", level = conf.level, se_type = se_type)
+    sw_se <- x$variance_components$SandwichSE
+    avail <- ci$Status == "Estimated"
+    sw_se[!avail] <- NA_real_
+    return(tibble::tibble(
+      term = ci$Component, estimate = ci$Estimate,
+      std.error = ci$SE, sandwich.se = sw_se, interval.se = ci$SE,
+      interval_basis = se_type, conf.low = ci$Lower, conf.high = ci$Upper,
+      at_boundary = ci$AtBoundary, fixed = ci$Fixed, at_upper_bound = ci$AtUpperBound,
+      inference_status = ci$Status,
+      inference_reason = ifelse(avail, "", if (!ready) reason_str else ci$Status)
+    ))
+  }
+  if (identical(component, "steps")) {
+    ci <- confint.mfrm_testlet(x, parm = "steps", level = conf.level, se_type = se_type)
+    tb <- x$steps
+    status <- ifelse(ready & is.finite(ci$Lower) & is.finite(ci$Upper), "ready",
+                     if (!ready) x$readiness$status else "unavailable")
+    reason <- ifelse(status == "ready", "", if (!ready) reason_str else "interval_unavailable")
+    return(tibble::tibble(
+      scale = tb$ScaleLevel, step = tb$Step, estimate = tb$Estimate,
+      std.error = ci$SE, sandwich.se = tb$SandwichSE, interval.se = ci$SE,
+      interval_basis = se_type, conf.low = ci$Lower, conf.high = ci$Upper,
+      inference_status = status, inference_reason = reason
+    ))
+  }
+  if (!missing(se_type) && identical(se_type, "sandwich")) {
+    stop("Person intervals in tidy.mfrm_testlet() use posterior SD (`se_type = 'model'`).", call. = FALSE)
+  }
+  pt <- x$person
+  z <- stats::qnorm((1 + conf.level) / 2)
+  se_p <- pt$SD
+  lo <- if (ready) pt$Estimate - z * se_p else rep(NA_real_, nrow(pt))
+  hi <- if (ready) pt$Estimate + z * se_p else rep(NA_real_, nrow(pt))
+  if (!ready) se_p[] <- NA_real_
+  status <- ifelse(ready & is.finite(lo) & is.finite(hi), "ready",
+                   if (!ready) x$readiness$status else "unavailable")
+  reason <- ifelse(status == "ready", "", if (!ready) reason_str else "interval_unavailable")
+  tibble::tibble(
+    term = pt$Person, estimate = pt$Estimate,
+    std.error = se_p, interval.se = se_p, interval_basis = "posterior_sd",
+    conf.low = lo, conf.high = hi, obs_count = pt$ObsCount,
+    fair_m = if ("FairM" %in% names(pt)) pt$FairM else rep(NA_real_, nrow(pt)),
+    inference_status = status, inference_reason = reason
+  )
+}
+
+#' @rdname glance
+#' @export
+glance.mfrm_testlet <- function(x, ...) {
+  rlang::check_dots_empty()
+  x <- .testlet_review_saved(x)
+  if (!is.null(x$error)) {
+    return(tibble::tibble(
+      model = x$model %||% NA_character_,
+      method = x$method %||% "MML",
+      testlet = if (!is.null(x$testlet)) paste(x$testlet, collapse = " -> ") else NA_character_,
+      n_obs = x$n_obs %||% NA_real_,
+      n_person = x$n_person %||% NA_integer_,
+      n_free_par = x$n_free_par %||% NA_integer_,
+      converged = FALSE,
+      inference_ready = FALSE,
+      inference_status = x$readiness$status %||% "review_required",
+      logLik = NA_real_, AIC = NA_real_, BIC = NA_real_,
+      eap_reliability = NA_real_,
+      quadrature_verified = isTRUE(x$checks$QuadratureVerified),
+      quadrature_stable = NA,
+      elapsed_sec = x$elapsed_sec %||% NA_real_
+    ))
+  }
+  tibble::tibble(
+    model = x$model,
+    method = x$method %||% "MML",
+    testlet = paste(x$testlet, collapse = " -> "),
+    n_obs = x$n_obs,
+    n_person = x$n_person,
+    n_free_par = x$n_free_par,
+    converged = x$converged,
+    inference_ready = isTRUE(x$readiness$ready),
+    inference_status = x$readiness$status,
+    logLik = x$loglik,
+    AIC = x$aic,
+    BIC = x$bic,
+    eap_reliability = x$eap_reliability,
+    quadrature_verified = isTRUE(x$checks$QuadratureVerified),
+    quadrature_stable = if (isTRUE(x$checks$QuadratureVerified)) x$checks$QuadratureStable else NA,
+    elapsed_sec = x$elapsed_sec %||% NA_real_
+  )
 }

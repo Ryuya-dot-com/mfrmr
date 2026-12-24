@@ -6,7 +6,8 @@ Translates latent logit parameter estimates for persons and non-person facets ba
 }
 \usage{
 fair_average_table(fit, diagnostics = NULL, facets = NULL, umean = 0,
-  uscale = 1, fair_se = FALSE, ci_level = 0.95, reference_plan = NULL)
+  uscale = 1, fair_se = FALSE, level = 0.95, reference_plan = NULL,
+  ci_level = NULL)
 }
 \arguments{
   \item{fit}{A fitted model object returned by \code{\link{fit_mfrm}}.}
@@ -18,7 +19,8 @@ fair_average_table(fit, diagnostics = NULL, facets = NULL, umean = 0,
   \item{umean}{Finite additive origin shift applied to reported logit measures \code{umean + uscale * Estimate} (default \code{0}).}
   \item{uscale}{Finite strictly positive multiplicative scale factor applied to reported logit measures and \code{SE} (default \code{1}).}
   \item{fair_se}{Logical; request uncertainty. Supply a common \code{reference_plan}.}
-  \item{ci_level}{Confidence level in \code{(0, 1)} when intervals are requested (default \code{0.95}).}
+  \item{level}{Confidence level in \code{(0, 1)} when intervals are requested (default \code{0.95}).}
+  \item{ci_level}{Deprecated alias for \code{level}.}
   \item{reference_plan}{Optional common rating plan \code{data.frame} containing exactly all fitted base facet columns plus optional \code{Weight}. Levels must be known, cells unique and weights finite and strictly positive. Weights are normalized to sum to one.}
 }
 \value{

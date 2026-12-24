@@ -7,7 +7,7 @@
 \usage{
 check_mfrm_testlet_design(
   data, person = "Person", testlet = NULL, facets = NULL, score = "Score",
-  weight = NULL, missing = c("omit", "fail"),
+  weight = NULL, missing = c("omit", "error"),
   repeated_ratings = c("review", "independent")
 )
 
@@ -21,7 +21,7 @@ check_mfrm_testlet_design(
 to match its missing-row and repeated-cell checks.}
 \item{score}{Column of integer rubric scores.}
 \item{weight}{Optional nonnegative numeric weight column. Zero-weight rows are omitted.}
-\item{missing}{Omit incomplete rows or fail.}
+\item{missing}{Omit incomplete rows (\code{"omit"}) or raise an error (\code{"error"}; \code{"fail"} is accepted as a deprecated alias).}
 \item{repeated_ratings}{Warn about repeated cells or declare independent repeats.}
 \item{x}{Result of \code{check_mfrm_testlet_design()}.}
 \item{...}{Reserved for print methods.}

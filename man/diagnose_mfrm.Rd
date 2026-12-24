@@ -105,7 +105,10 @@ limits. Exact endpoints are within range. These checks leave \code{Flagged}
 and \code{flagged_elements} based on the two mean squares alone.
 The joint rater rule in \code{\link{step_mfrm_diagnose}} uses an
 out-of-range Infit mean square and an absolute Infit ZSTD at least as large
-as its threshold. The unexpected-rating threshold applies to individual
+as its threshold (Outfit MnSq and ZSTD are shown separately for outlier
+inspection, and the location rule applies only when six or more finite raters
+are present). In contrast, \code{diagnose_mfrm()} flags elements whenever
+Infit \emph{or} Outfit mean square lies outside limits without ZSTD gating. The unexpected-rating threshold applies to individual
 residuals and remains fixed at 2. The summary records how many retained
 ratings have finite standardized residuals (\code{n_evaluated}) or
 lack them (\code{n_unavailable}). When none can be evaluated,

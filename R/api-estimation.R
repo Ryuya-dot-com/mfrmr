@@ -1181,14 +1181,19 @@ make_anchor_table <- function(fit, facets = NULL, include_person = FALSE, digits
 
 compare_mfrm <- function(..., labels = NULL, warn_constraints = TRUE, nested = FALSE,
                          cut_scores = NULL, facet_contrasts = NULL, contrast_facet = "Rater",
-                         tolerance = NULL, se_type = c("model", "sandwich"), conf.level = 0.95) {
+                         tolerance = NULL, se_type = c("model", "sandwich"), level = 0.95,
+                         conf.level = NULL) {
     if (!is.logical(nested) || length(nested) != 1L || is.na(nested)) {
         stop("`nested` must be a single logical value (TRUE or FALSE).", call. = FALSE)
     }
+    level_supplied <- !missing(level)
+    alias_supplied <- !missing(conf.level) && !is.null(conf.level)
     fits <- list(...)
-    contrast_options <- !missing(contrast_facet) || !missing(tolerance) || !missing(se_type) || !missing(conf.level)
+    contrast_options <- !missing(contrast_facet) || !missing(tolerance) || !missing(se_type) || level_supplied || !missing(conf.level)
     local <- vapply(fits, inherits, logical(1), what = "mfrm_testlet")
     if (any(local)) {
+        level <- .mfrm_resolve_level(level, conf.level, "conf.level",
+            level_supplied = level_supplied, alias_supplied = alias_supplied)
         if (is.null(facet_contrasts) && contrast_options)
             stop("Supply `facet_contrasts` when setting contrast options.", call. = FALSE)
         if (missing(contrast_facet))
@@ -1196,7 +1201,7 @@ compare_mfrm <- function(..., labels = NULL, warn_constraints = TRUE, nested = F
                                   facet_contrasts, "contrast_facet")
         return(.mfrm_compare_testlet_pair(unname(fits), labels, warn_constraints, nested,
             mfrm_validate_cut_scores(cut_scores), facet_contrasts, contrast_facet,
-            tolerance, match.arg(se_type), conf.level))
+            tolerance, match.arg(se_type), level))
     }
     if (!missing(cut_scores) || !missing(facet_contrasts) || contrast_options)
         stop("Score and facet sensitivity options require an additive and a testlet MML fit.", call. = FALSE)

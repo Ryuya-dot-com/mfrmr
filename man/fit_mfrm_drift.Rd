@@ -1,5 +1,9 @@
 \name{fit_mfrm_drift}
 \alias{fit_mfrm_drift}
+\alias{logLik.mfrm_drift}
+\alias{AIC.mfrm_drift}
+\alias{BIC.mfrm_drift}
+\alias{nobs.mfrm_drift}
 \title{Estimate Dynamic Multi-Wave and Markov Rater Severity Drift Models}
 \description{
 Estimates non-Bayesian dynamic rater-severity drift across ordered scoring waves, sessions, or days without MCMC sampling (generalized from Uto, 2023). Integrates person abilities by normal quadrature, computes analytical Louis (1982) observed information for inner parameters, and estimates rater-specific random-walk drift standard deviations by Laplace-marginalized Empirical Bayes with Kass-Steffey (1989) hyperparameter variance propagation (\code{TotalSE} vs \code{ConditionalSE}).
@@ -12,7 +16,7 @@ fit_mfrm_drift(
   eb_method = c("em_laplace", "full_laplace"), mu_sigma = -2,
   delta_sigma = 1, beta1_sd = 1, step_sd = 1, person_sd = 1,
   logistic_scale = 1, quad_points = 81L, maxit = 60L, tol = 1e-06,
-  missing = c("fail", "omit"), drift_threshold = 0.3, flag_se_ratio = 2)
+  missing = c("error", "omit"), drift_threshold = 0.3, flag_se_ratio = 2)
 }
 \arguments{
   \item{data}{A \code{data.frame} of observed ratings across ordered waves or occasions.}
@@ -36,12 +40,12 @@ fit_mfrm_drift(
   \item{quad_points}{Number of normal quadrature grid points for person integration (default \code{81L}).}
   \item{maxit}{Maximum outer optimization iterations (default \code{60L}).}
   \item{tol}{Relative convergence tolerance (default \code{1e-06}).}
-  \item{missing}{Missing-value handling: \code{"fail"} or \code{"omit"}.}
+  \item{missing}{Missing-value handling: \code{"error"} or \code{"omit"} (\code{"fail"} is accepted as a deprecated alias).}
   \item{drift_threshold}{Absolute logit change threshold used to flag substantive wave-to-wave drift (default \code{0.3}).}
   \item{flag_se_ratio}{Standardized \code{|Drift| / TotalSE} ratio threshold for flagging drift contrasts (default \code{2}).}
 }
 \value{
-An S3 object of class \code{"mfrm_drift"} supporting \code{summary()}, \code{plot()}, \code{confint()}, \code{coef()}, \code{vcov()}, \code{predict()}, and \code{as.data.frame(x, component = "severity")} (returning rater-by-wave severity estimates, \code{ConditionalSE}, \code{TotalSE}, and drift flags). When \code{checks$NumericalReady} is \code{FALSE}, inferential standard errors, \code{vcov()}, \code{FlaggedDrift}, \code{Flagged}, and \code{FlaggedRaters} are set to \code{NA} rather than finite values or \code{FALSE}/\code{0}; under \code{drift_mode = "static"}, wave drift flags are identically \code{FALSE}. Reloading earlier saved \code{"markov_homo"} fits refreshes hyperparameter curvature and total standard errors from stored conditional components (or withholds total/hyper SEs and intervals as \code{NA} if those components were removed).
+An S3 object of class \code{"mfrm_drift"} supporting \code{summary()}, \code{plot()}, \code{confint()}, \code{coef()}, \code{vcov()}, \code{predict()}, \code{logLik()}, \code{AIC()}, \code{BIC()}, \code{nobs()}, \code{tidy()}, \code{glance()}, and \code{as.data.frame(x, component = "severity")} (returning rater-by-wave severity estimates, \code{ConditionalSE}, \code{TotalSE}, and drift flags). \code{logLik()} returns the marginal log-likelihood with effective degrees of freedom (\code{df_type = "effective"}) and \code{nobs = NPersons}; \code{AIC()} and \code{BIC()} match \code{EffectiveAIC} and reject unready, unstable, or mismatched-data multi-model comparisons. When \code{checks$NumericalReady} is \code{FALSE}, inferential standard errors, \code{vcov()}, \code{FlaggedDrift}, \code{Flagged}, and \code{FlaggedRaters} are set to \code{NA} rather than finite values or \code{FALSE}/\code{0}; under \code{drift_mode = "static"}, wave drift flags are identically \code{FALSE}. Reloading earlier saved \code{"markov_homo"} fits refreshes hyperparameter curvature and total standard errors from stored conditional components (or withholds total/hyper SEs and intervals as \code{NA} if those components were removed).
 }
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{detect_anchor_drift}}, \code{\link{plot.mfrm_fit}}

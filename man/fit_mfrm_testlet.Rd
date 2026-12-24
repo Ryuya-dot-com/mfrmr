@@ -12,6 +12,8 @@
 \alias{anova.mfrm_testlet}
 \alias{BIC.mfrm_testlet}
 \alias{nobs.mfrm_testlet}
+\alias{fitted.mfrm_testlet}
+\alias{residuals.mfrm_testlet}
 \alias{as.data.frame.mfrm_testlet}
 \alias{predict.mfrm_testlet}
 \title{Estimate 1-Stage and 2-Stage Hierarchical Random-Testlet MFRM Calibrations}
@@ -27,7 +29,7 @@ fit_mfrm_testlet(
   fixed_testlet_variance = NULL, quad_points = 31L,
   inner_quad_points = 15L, leaf_quad_points = inner_quad_points,
   verify_quadrature = TRUE, maxit = 300L, reltol = 1e-08,
-  missing = c("omit", "fail"),
+  missing = c("omit", "error"),
   on_unmatched_anchor = c("error", "warn"),
   repeated_ratings = c("review", "independent"), include_fair = TRUE)
 
@@ -47,14 +49,19 @@ mfrm_testlet_batch_fit(
 
 \method{summary}{mfrm_testlet}(object, level = 0.95, se_type = c("model", "sandwich"), ...,
   facet_contrasts = NULL, contrast_facet = "Rater", response_id = NULL,
-  conf.level = level, tolerance = NULL)
+  conf.level = NULL, tolerance = NULL)
 
 \method{anova}{mfrm_testlet}(object, ..., nested = TRUE)
 
 \method{predict}{mfrm_testlet}(
   object, newdata = NULL,
   type = c("fair_score", "person", "log_predictive"),
-  reference_plan = NULL, ci_level = 0.95, ...)
+  reference_plan = NULL, level = 0.95, ..., ci_level = NULL)
+
+\method{fitted}{mfrm_testlet}(object, type = c("response", "probs"), ...)
+
+\method{residuals}{mfrm_testlet}(
+  object, type = c("response", "pearson", "standardized"), ...)
 
 \method{confint}{mfrm_testlet}(
   object, parm = c("facets", "variance", "steps"),
@@ -75,7 +82,7 @@ mfrm_testlet_batch_fit(
 \item{facet_contrasts}{Named signed comparisons to include in the summary and its printed output.}
   \item{contrast_facet}{Fixed facet to compare.}
   \item{response_id}{Optional retained performance identifier for shared-response counts.}
-  \item{conf.level}{Confidence level for the summary intervals, including contrasts. Defaults to \code{level}.}
+  \item{conf.level}{Deprecated alias for \code{level}.}
   \item{data}{A \code{data.frame} of ordinal ratings.}
   \item{score_matrix}{Integer or numeric matrix with \code{nrow(data)} rows and one column per replicate dataset for \code{mfrm_testlet_batch_fit()}.}
   \item{person}{Character string naming the examinee identifier column (default \code{"Person"}).}
@@ -133,9 +140,10 @@ mfrm_testlet_batch_fit(
   with their IDs. Shared design and control errors can still stop the call.}
   \item{object, x}{A fitted \code{"mfrm_testlet"} object.}
   \item{newdata}{Optional \code{data.frame} of new or held-out ratings scored against frozen fixed calibration parameters.}
-  \item{type}{For \code{predict()}: \code{"fair_score"} returns testlet-marginalized expected rubric scores and conditional posterior intervals on a common reference plan (for fitted examinees or \code{newdata}), \code{"person"} returns examinee EAP scores and posterior standard deviations, and \code{"log_predictive"} evaluates exact conditional marginal log-predictive scores \eqn{\log p(y_{\mathrm{new}} \mid y_{\mathrm{obs}}, \hat{\psi})} on \code{newdata}. For \code{coef()}: selects \code{"all"}, \code{"facets"}, \code{"steps"}, \code{"variance"}, or \code{"person"}.}
+  \item{type}{For \code{predict()}: \code{"fair_score"} returns testlet-marginalized expected rubric scores and conditional posterior intervals on a common reference plan (for fitted examinees or \code{newdata}), \code{"person"} returns examinee EAP scores and posterior standard deviations, and \code{"log_predictive"} evaluates exact conditional marginal log-predictive scores \eqn{\log p(y_{\mathrm{new}} \mid y_{\mathrm{obs}}, \hat{\psi})} on \code{newdata}. For \code{fitted()}: \code{"response"} or \code{"probs"}. For \code{residuals()}: \code{"response"}, \code{"pearson"}, or \code{"standardized"}. For \code{coef()}: selects \code{"all"}, \code{"facets"}, \code{"steps"}, \code{"variance"}, or \code{"person"}.}
   \item{reference_plan}{Optional \code{data.frame} specifying fixed-facet combinations (and optional finite positive numeric \code{Weight}) for \code{type = "fair_score"} and the optional fair-score columns of the fitted person table. \code{NULL} evaluates at the centered reference origin.}
-  \item{ci_level, level}{Two-sided interval confidence level in \eqn{(0, 1)}.}
+  \item{ci_level}{Deprecated alias for \code{level}.}
+  \item{level}{Two-sided interval confidence level in \eqn{(0, 1)}.}
   \item{parm}{Parameter table for \code{confint()}: \code{"facets"}, \code{"variance"}, or \code{"steps"}.}
   \item{se_type}{\code{"model"} uses observed information; \code{"sandwich"} uses person-clustered Huber-White covariance.}
   \item{facet}{Optional fixed-facet name for \code{vcov()}; \code{NULL} returns the covariance matrix of interior free coordinates.}
@@ -209,7 +217,7 @@ and confidence level. The calculation approximates the conditional
 ability distribution by a normal distribution with the posterior mean
 and SD. It integrates over new normal block effects and transforms
 normal limits on ability. Calibration uncertainty is excluded. Predictions are withheld when inference is unavailable.
-For fitted examinees, \code{predict(fit, type = "person", ci_level = .8)}
+For fitted examinees, \code{predict(fit, type = "person", level = .8)}
 uses 80\% limits for both ability and any retained fair scores. The saved
 person table retains its original default limits.
 

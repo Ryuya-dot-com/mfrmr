@@ -229,7 +229,9 @@
 #'   places. Values below 0.001 are displayed as less than .001.
 #' @param se_type Fitted parameter tables use model SE by default. Real SE applies
 #'   to facets and persons. Sandwich SE applies to MML structural parameters.
-#' @param conf.level Interval level for fitted parameter tables.
+#' @param level Interval level for fitted parameter tables (default `0.95`).
+#'   `conf.level` is accepted as a deprecated alias.
+#' @param conf.level Deprecated alias for `level`.
 #' @param nested Request a nested likelihood-ratio test in a multi-model comparison.
 #' @return A Markdown string, kableExtra object, or flextable object.
 #' @details Estimates and intervals retain the fitted scale and sign. Slope intervals
@@ -258,7 +260,12 @@ format_mfrm_table <- function(x,
                                             "bias", "pairwise",
                                             "g_study", "d_study", "dff", "drift", "comparison"),
                               engine = c("markdown", "kableExtra", "flextable"),
-                              digits = 3L, se_type = c("model", "real", "sandwich"), conf.level = 0.95, nested = FALSE) {
+                              digits = 3L, se_type = c("model", "real", "sandwich"), level = 0.95, nested = FALSE,
+                              conf.level = NULL) {
+  level_supplied <- !missing(level)
+  alias_supplied <- !missing(conf.level) && !is.null(conf.level)
+  level <- .mfrm_resolve_level(level, conf.level, "conf.level",
+    level_supplied = level_supplied, alias_supplied = alias_supplied)
   non_model_classes <- c("mfrm_fit", "tidymfrm", "mfrm_gtheory", "mfrm_diagnostics", "mfrm_bias",
                          "mfrm_dff", "mfrm_fair_average", "mfrm_comparison", "mfrm_drift",
                          "mfrm_multivariate_d_study", "mfrm_multivariate_d_comparison",
@@ -285,12 +292,12 @@ format_mfrm_table <- function(x,
   caption <- NULL
   par_components <- c("raters", "facets", "persons", "steps", "slopes", "population", "explanatory", "interactions")
   if (models) {
-    df <- .mfrm_models_table(x, component, match.arg(se_type), conf.level, digits, nested)
+    df <- .mfrm_models_table(x, component, match.arg(se_type), level, digits, nested)
   } else if (inherits(x, "mfrm_fit")) {
     caption <- sprintf("%s (%s), %d persons, %d ratings", x$model, x$method, x$n_person, x$n_obs)
     if (component %in% par_components) {
       se_type <- match.arg(se_type)
-      df <- .mfrm_labeled_parameter_table(x, component, se_type, conf.level)
+      df <- .mfrm_labeled_parameter_table(x, component, se_type, level)
     } else if (component == "fit") {
       fm <- .mfrm_resolve_fit_method(x$facets, x$method, "auto")
       caption <- paste0(caption, sprintf(" | Fit statistics (default basis: %s)", fm))
@@ -386,7 +393,7 @@ format_mfrm_table <- function(x,
         caption <- paste(c(sprintf("DFF screening (%s)", x$spec$rater_facet), dg$dff_settings$sign_note,
                            .mfrm_dff_counts(screen$overview)), collapse = " | ")
       }
-      df <- tidy(x, component = component, conf.level = conf.level,
+      df <- tidy(x, component = component, conf.level = level,
                  se_type = if (!missing(se_type)) match.arg(se_type))
       if (component %in% c("raters", "persons", "facets"))
         df <- df[!grepl("^(plugin|post)_(infit|outfit)_", names(df))]
@@ -394,9 +401,9 @@ format_mfrm_table <- function(x,
   } else if (is.data.frame(x)) {
     df <- x
   } else {
-    if (!missing(conf.level) && !component %in% c(par_components, "g_study"))
+    if ((level_supplied || alias_supplied) && !component %in% c(par_components, "g_study"))
       stop("This workflow table does not provide confidence intervals.", call. = FALSE)
-    df <- tidy(x, component = component, conf.level = conf.level,
+    df <- tidy(x, component = component, conf.level = level,
                se_type = if (!missing(se_type)) match.arg(se_type))
   }
   df <- .tidymfrm_round_df(df, digits = digits)
@@ -520,8 +527,12 @@ format_mfrm_table <- function(x,
 #' @param contrast_se_type Optional covariance basis (`"model"` or `"sandwich"`) for
 #'   `facet_contrasts`. Defaults to `"sandwich"` when `se_type = "sandwich"`, and
 #'   `"model"` otherwise (including when `se_type = "real"` is selected for individual elements).
-#' @param conf.level Confidence level for these parameter intervals. Supplying a
-#'   level alone selects model SE. Omit both arguments for the usual report.
+#' @param level Confidence level for parameter intervals (default `0.95`).
+#'   Supplying a level alone selects model SE. Omit both arguments for the usual report.
+#' @param conf.level Deprecated alias for `level`.
+#' @param anonymize Logical; default `FALSE`. When `TRUE`, replaces person and
+#'   rater identifiers with deterministic pseudonyms (`Person_XX`, `Rater_XX` in
+#'   sorted label order) across tables, notes, cards, and contrast labels.
 #' @return Character string containing the formatted Markdown/HTML report, or
 #'   the output `.docx` file path (invisibly when `file` is supplied).
 #' @examples
@@ -536,6 +547,181 @@ format_mfrm_table <- function(x,
 #' render_mfrm_report(wf, format = "html", file = tmp_html)
 #' unlink(tmp_html)
 #' @export
+.mfrm_build_pseudonym_map <- function(ids, prefix) {
+  vals <- as.character(ids)
+  vals <- vals[!is.na(vals) & nzchar(trimws(vals))]
+  u <- sort(unique(vals))
+  if (!length(u)) return(stats::setNames(character(0), character(0)))
+  width <- max(2L, nchar(length(u)))
+  stats::setNames(sprintf("%s_%0*d", prefix, width, seq_along(u)), u)
+}
+
+.mfrm_map_ids <- function(x, map) {
+  if (!length(map) || !length(x)) return(x)
+  ch <- as.character(x)
+  idx <- match(ch, names(map))
+  hit <- !is.na(idx)
+  if (!any(hit)) return(x)
+  ch[hit] <- unname(map[idx[hit]])
+  if (is.factor(x)) factor(ch, levels = unique(c(unname(map[match(levels(x), names(map))]), ch[!is.na(ch)]))) else ch
+}
+
+.mfrm_replace_ids_in_text <- function(text, map) {
+  if (!length(map) || !length(text)) return(text)
+  keys <- names(map)
+  ord <- order(-nchar(keys), keys)
+  keys <- keys[ord]
+  vals <- unname(map[ord])
+  out <- as.character(text)
+  for (i in seq_along(keys)) {
+    k <- keys[i]
+    if (!nzchar(k)) next
+    esc <- gsub("([][{}()+*^$.|\\\\?])", "\\\\\\1", k)
+    pat <- if (grepl("^[A-Za-z0-9_.-]+$", k)) {
+      paste0("(?<![A-Za-z0-9_])", esc, "(?![A-Za-z0-9_])")
+    } else {
+      esc
+    }
+    out <- gsub(pat, vals[i], out, perl = TRUE)
+  }
+  out
+}
+
+.mfrm_collect_report_id_maps <- function(x) {
+  sp <- x$spec
+  p_col <- sp$person
+  r_col <- sp$rater_facet
+  p_ids <- c(
+    if (is.data.frame(x$data) && p_col %in% names(x$data)) as.character(x$data[[p_col]]),
+    if (!is.null(x$fit$person)) as.character(x$fit$person$Person),
+    if (!is.null(x$fit$encoding$person_levels)) as.character(x$fit$encoding$person_levels),
+    if (!is.null(x$connectivity$rater_linkage$bridge_persons)) as.character(x$connectivity$rater_linkage$bridge_persons),
+    if (!is.null(x[["drift"]]$person_table)) as.character(x[["drift"]]$person_table$Person)
+  )
+  r_ids <- c(
+    if (is.data.frame(x$data) && r_col %in% names(x$data)) as.character(x$data[[r_col]]),
+    if (!is.null(x$fit$facets)) as.character(x$fit$facets$Level[x$fit$facets$Facet == r_col]),
+    if (!is.null(x$fit$encoding$facet_levels[[r_col]])) as.character(x$fit$encoding$facet_levels[[r_col]]),
+    if (!is.null(x$diagnostics$raters)) as.character(x$diagnostics$raters$Level),
+    if (!is.null(x[["drift"]]$rater_drift_table)) as.character(x[["drift"]]$rater_drift_table$Rater)
+  )
+  list(
+    person = .mfrm_build_pseudonym_map(p_ids, "Person"),
+    rater = .mfrm_build_pseudonym_map(r_ids, "Rater"),
+    person_col = p_col,
+    rater_col = r_col
+  )
+}
+
+.mfrm_anon_list_field <- function(x, map, sep = ", ") {
+  if (!length(map) || !length(x)) return(x)
+  vapply(as.character(x), function(s) {
+    if (is.na(s) || !nzchar(s)) return(s)
+    parts <- trimws(strsplit(s, sep, fixed = TRUE)[[1L]])
+    paste(.mfrm_map_ids(parts, map), collapse = sep)
+  }, character(1), USE.NAMES = FALSE)
+}
+
+.mfrm_anon_table <- function(df, maps, heading = "") {
+  if (!is.data.frame(df) || !ncol(df)) return(df)
+  p_map <- maps$person
+  r_map <- maps$rater
+  p_col <- maps$person_col
+  r_col <- maps$rater_col
+  nms <- names(df)
+  is_rater_heading <- grepl(
+    "Rater|DFF|Observed Score Range|Observed Rating Counts|Panel effective resistance|Rating network robustness",
+    heading, ignore.case = TRUE
+  )
+  is_contrast_heading <- grepl(
+    "Contrast|Population sensitivity|Facet exposure|Direct overlap",
+    heading, ignore.case = TRUE
+  )
+  is_rater_contrast_table <- isTRUE(maps$contrast_is_rater) && grepl(
+    "Contrast weights|Facet exposure|Direct overlap|Contrast influence",
+    heading, ignore.case = TRUE
+  )
+  if ("Facet" %in% nms && "Level" %in% nms) {
+    f_vals <- as.character(df$Facet)
+    lv <- as.character(df$Level)
+    p_rows <- f_vals %in% c("Person", p_col)
+    r_rows <- f_vals == r_col
+    if (any(p_rows)) lv[p_rows] <- .mfrm_map_ids(lv[p_rows], p_map)
+    if (any(r_rows)) lv[r_rows] <- .mfrm_map_ids(lv[r_rows], r_map)
+    df$Level <- lv
+  }
+  if ("Group" %in% nms && "Level" %in% nms) {
+    g_vals <- as.character(df$Group)
+    lv <- as.character(df$Level)
+    r_rows <- g_vals == r_col
+    p_rows <- g_vals %in% c("Person", p_col)
+    if (any(r_rows)) lv[r_rows] <- .mfrm_map_ids(lv[r_rows], r_map)
+    if (any(p_rows)) lv[p_rows] <- .mfrm_map_ids(lv[p_rows], p_map)
+    df$Level <- lv
+  }
+  if ("FacetA" %in% nms && "LevelA" %in% nms) {
+    r_rows <- as.character(df$FacetA) == r_col
+    if (any(r_rows)) df$LevelA[r_rows] <- .mfrm_map_ids(df$LevelA[r_rows], r_map)
+  }
+  if ("FacetB" %in% nms && "LevelB" %in% nms) {
+    r_rows <- as.character(df$FacetB) == r_col
+    if (any(r_rows)) df$LevelB[r_rows] <- .mfrm_map_ids(df$LevelB[r_rows], r_map)
+  }
+  if ("TargetFacet" %in% nms && "TargetLevel" %in% nms) {
+    r_rows <- as.character(df$TargetFacet) == r_col
+    if (any(r_rows)) df$TargetLevel[r_rows] <- .mfrm_map_ids(df$TargetLevel[r_rows], r_map)
+  }
+  if ("ContextFacet" %in% nms) {
+    r_ctx <- as.character(df$ContextFacet) == r_col
+    for (cn in intersect(c("Context1", "Context2", "ContextLevel"), nms)) {
+      if (any(r_ctx)) df[[cn]][r_ctx] <- .mfrm_map_ids(df[[cn]][r_ctx], r_map)
+    }
+  } else if (grepl("Pairwise Bias", heading, ignore.case = TRUE) && "TargetFacet" %in% nms) {
+    for (cn in intersect(c("Context1", "Context2"), nms)) {
+      df[[cn]] <- .mfrm_map_ids(df[[cn]], r_map)
+    }
+  }
+  for (cn in intersect(c(p_col, "Person"), nms)) {
+    if (is.character(df[[cn]]) || is.factor(df[[cn]])) df[[cn]] <- .mfrm_map_ids(df[[cn]], p_map)
+  }
+  for (cn in intersect(c(r_col, "Rater", "MirrorLevel"), nms)) {
+    if (is.character(df[[cn]]) || is.factor(df[[cn]])) df[[cn]] <- .mfrm_map_ids(df[[cn]], r_map)
+  }
+  if ("Level" %in% nms && (is_rater_heading || is_rater_contrast_table) && !any(c("Facet", "Group") %in% nms)) {
+    df$Level <- .mfrm_map_ids(df$Level, r_map)
+  }
+  if ("Levels" %in% nms && is_rater_contrast_table) df$Levels <- .mfrm_anon_list_field(df$Levels, r_map)
+  if ("BridgePersons" %in% nms) df$BridgePersons <- .mfrm_anon_list_field(df$BridgePersons, p_map)
+  if ("Raters" %in% nms && is.character(df$Raters)) df$Raters <- .mfrm_anon_list_field(df$Raters, r_map)
+  if ("Panel" %in% nms && is.character(df$Panel)) df$Panel <- .mfrm_anon_list_field(df$Panel, r_map)
+  if (is_contrast_heading) {
+    for (cn in intersect(c("Contrast", "OtherContrast", "Comparison", "NextCheck", "Interpretation"), nms)) {
+      df[[cn]] <- .mfrm_replace_ids_in_text(df[[cn]], r_map)
+    }
+    if (grepl("covariance", heading, ignore.case = TRUE)) {
+      new_nms <- .mfrm_replace_ids_in_text(names(df), r_map)
+      names(df) <- new_nms
+      if (!is.null(rownames(df))) rownames(df) <- .mfrm_replace_ids_in_text(rownames(df), r_map)
+    }
+  }
+  if (grepl("manifest", heading, ignore.case = TRUE)) {
+    for (cn in nms) {
+      if (is.character(df[[cn]])) df[[cn]] <- .mfrm_replace_ids_in_text(.mfrm_replace_ids_in_text(df[[cn]], p_map), r_map)
+    }
+  }
+  if (grepl("unexpected", heading, ignore.case = TRUE)) {
+    for (cn in intersect(c(p_col, "Person"), nms)) df[[cn]] <- .mfrm_map_ids(df[[cn]], p_map)
+    for (cn in intersect(c(r_col, "Rater"), nms)) df[[cn]] <- .mfrm_map_ids(df[[cn]], r_map)
+  }
+  df
+}
+
+.mfrm_anon_prose <- function(lines, maps) {
+  if (!length(lines)) return(lines)
+  out <- .mfrm_replace_ids_in_text(lines, maps$person)
+  .mfrm_replace_ids_in_text(out, maps$rater)
+}
+
 render_mfrm_report <- function(x,
                                format = c("markdown", "html", "docx"),
                                file = NULL,
@@ -547,16 +733,24 @@ render_mfrm_report <- function(x,
                                criterion_facet = NULL,
                                reference_plan = NULL,
                                fair_level = 0.95,
-                               se_type = NULL, conf.level = 0.95, facet_contrasts = NULL,
+                               se_type = NULL, level = 0.95, facet_contrasts = NULL,
                                contrast_facet = NULL, response_id = NULL, contrast_se_type = NULL, tolerance = NULL,
-                               population_alternative = NULL) {
+                               population_alternative = NULL, conf.level = NULL, anonymize = FALSE) {
+  if (!is.logical(anonymize) || is.object(anonymize) || !is.null(dim(anonymize)) ||
+      length(anonymize) != 1L || is.na(anonymize)) {
+    stop("`anonymize` must be TRUE or FALSE.", call. = FALSE)
+  }
+  level_supplied <- !missing(level)
+  alias_supplied <- !missing(conf.level) && !is.null(conf.level)
+  level <- .mfrm_resolve_level(level, conf.level, "conf.level",
+    level_supplied = level_supplied, alias_supplied = alias_supplied)
   if (inherits(x, "mfrm_scoring_batch")) {
     if (!missing(rater) || !missing(criterion_facet) || !missing(reference_plan) ||
-        !missing(fair_level) || !missing(se_type) || !missing(conf.level) ||
+        !missing(fair_level) || !missing(se_type) || level_supplied || !missing(conf.level) ||
         !missing(include_rater_cards) || !missing(max_unexpected) ||
         !missing(facet_contrasts) || !missing(contrast_facet) || !missing(response_id) ||
         !missing(contrast_se_type) || !missing(tolerance) || !missing(population_alternative))
-      stop("Scoring batch reports accept format, file, title and digits.", call. = FALSE)
+      stop("Scoring batch reports accept format, file, title, digits and anonymize.", call. = FALSE)
     if (!identical(.mfrm_sha256(x$scores), x$manifest[["scores_sha256"]]))
       stop("Scores differ from the recorded SHA-256.", call. = FALSE)
     if (missing(title)) title <- "Fixed-calibration scoring report"
@@ -584,6 +778,17 @@ render_mfrm_report <- function(x,
     }
     tables[["Rating row events"]] <- x$row_events
     tables[["Reproducibility manifest"]] <- .mfrm_manifest_table(x$manifest)
+    if (isTRUE(anonymize)) {
+      p_map <- .mfrm_build_pseudonym_map(c(x$scores$Person, x$row_events$Person), "Person")
+      r_map <- if (!is.null(x$leave_one_out) && !is.null(x$influence_summary)) {
+        col_loo <- intersect(c(x$leave_one_out, "Level"), names(x$influence_summary))
+        if (length(col_loo)) .mfrm_build_pseudonym_map(x$influence_summary[[col_loo[1L]]], x$leave_one_out) else character(0)
+      } else character(0)
+      maps <- list(person = p_map, rater = r_map, person_col = "Person", rater_col = x$leave_one_out %||% "Rater")
+      tables <- lapply(stats::setNames(names(tables), names(tables)), function(hd) .mfrm_anon_table(tables[[hd]], maps, hd))
+      note <- c("Identifiers anonymized: person and facet identifiers are replaced with deterministic pseudonyms in sorted label order; original identifiers are omitted from this report.",
+                .mfrm_anon_prose(note, maps))
+    }
     return(.mfrm_render_table_report(note, tables, match.arg(format), file, title, digits))
   }
   if (!inherits(x, "tidymfrm")) {
@@ -595,6 +800,8 @@ render_mfrm_report <- function(x,
   if (!is.null(facet_contrasts) && !is.null(rater))
     stop("Supply facet_contrasts to the assessment report.", call. = FALSE)
   x <- .tidymfrm_refresh(x)
+  anon_maps <- if (isTRUE(anonymize)) .mfrm_collect_report_id_maps(x) else NULL
+  anon_banner <- "Identifiers anonymized: person and rater IDs are replaced with deterministic pseudonyms (Person_XX, Rater_XX) in sorted label order; original identifiers are omitted from this report."
   format <- match.arg(format)
   max_unexpected <- .mfrm_validate_count(max_unexpected, "max_unexpected", lower = 0L)
   basis <- if (!is.null(se_type)) match.arg(se_type, c("model", "real", "sandwich")) else "model"
@@ -606,11 +813,11 @@ render_mfrm_report <- function(x,
     "model"
   }
   intervals <- list()
-  if (!is.null(se_type) || !missing(conf.level)) {
+  if (!is.null(se_type) || level_supplied || alias_supplied) {
     if (is.null(x$fit)) stop("A fitted calibration is required to report parameter intervals.", call. = FALSE)
     parts <- c("facets", if (is.null(rater) && basis != "real") c("steps", if (NROW(x$fit$slopes)) "slopes"))
     for (part in parts) {
-      table <- .mfrm_labeled_parameter_table(x$fit, part, basis, conf.level)
+      table <- .mfrm_labeled_parameter_table(x$fit, part, basis, level)
       if (!is.null(rater)) table <- table[table$Group == x$spec$rater_facet & table$Level == rater, , drop = FALSE]
       heading <- paste(switch(part, facets = "Facet location", steps = "Step threshold", slopes = "Discrimination"),
                        "intervals", paste0("(", .mfrm_se_label(x$fit, part, basis), ")"))
@@ -624,7 +831,8 @@ render_mfrm_report <- function(x,
       stop("Supply reference_plan to the assessment report. Use the rater card for the fitted rater's Fair(M).", call. = FALSE)
     }
     if (missing(title)) title <- "Individual rater feedback"
-    return(.mfrm_render_rater_card(x, rater, criterion_facet, max_unexpected, format, file, title, digits, intervals))
+    return(.mfrm_render_rater_card(x, rater, criterion_facet, max_unexpected, format, file, title, digits,
+                                   intervals, anon_maps = anon_maps))
   }
   conn <- x$connectivity
   sp <- x$spec
@@ -634,7 +842,7 @@ render_mfrm_report <- function(x,
   if (is.null(contrast_facet)) .mfrm_contrast_target(x$fit, facet_contrasts, "contrast_facet")
   fit_summary <- if (!is.null(x$fit)) summary(x$fit, facet_contrasts = facet_contrasts,
     contrast_facet = contrast_facet %||% x$spec$rater_facet, response_id = response_id,
-    conf.level = conf.level, se_type = contrast_basis, tolerance = tolerance,
+    level = level, se_type = contrast_basis, tolerance = tolerance,
     population_alternative = population_alternative)
   readiness <- fit_summary$readiness
   model_label <- if (!is.null(fit_summary)) .tidymfrm_model_label(x$fit, fit_summary)
@@ -875,6 +1083,31 @@ render_mfrm_report <- function(x,
     x$fit$steps$ModelSE[] <- NA_real_
     if (!is.null(dg)) rt[c("ModelSE", "RealSE")] <- NA_real_
   }
+  if (!is.null(anon_maps)) {
+    anon_maps$contrast_is_rater <- !is.null(fit_summary$contrasts) &&
+      identical(ct$Facet[1L], sp$rater_facet)
+    start_here <- c(anon_banner, .mfrm_anon_prose(start_here, anon_maps))
+    interpretation <- .mfrm_anon_prose(interpretation, anon_maps)
+    if (!is.null(x$fit$facets)) {
+      x$fit$facets <- .mfrm_anon_table(x$fit$facets, anon_maps, "Facet Parameter Estimates")
+    }
+    if (!is.null(x$bootstrap)) {
+      x$bootstrap <- .mfrm_anon_table(x$bootstrap, anon_maps, "Bootstrap")
+    }
+    if (!is.null(dg)) {
+      rt_obs_ids <- as.character(dg$observations[[sp$rater_facet]])
+      rt_raw_levels <- as.character(rt$Level)
+      rt <- .mfrm_anon_table(rt, anon_maps, "Rater Diagnostic Audit")
+      if (NROW(pairs)) pairs <- .mfrm_anon_table(pairs, anon_maps, "Pairwise Bias")
+      if (NROW(unexpected)) unexpected <- .mfrm_anon_table(unexpected, anon_maps, "Unexpected ratings")
+    }
+    for (hd in names(details)) {
+      details[[hd]] <- .mfrm_anon_table(details[[hd]], anon_maps, hd)
+    }
+  } else {
+    rt_obs_ids <- if (!is.null(dg)) as.character(dg$observations[[sp$rater_facet]]) else character(0)
+    rt_raw_levels <- if (!is.null(dg)) as.character(rt$Level) else character(0)
+  }
 
   if (identical(format, "docx")) {
     if (!requireNamespace("officer", quietly = TRUE)) {
@@ -904,9 +1137,15 @@ render_mfrm_report <- function(x,
       basis_cols <- if (identical(dg$fit_method, "posterior"))
         c("PostInfitMnSq", "PostInfitZSTD") else c("InfitMnSq", "InfitZSTD")
       for (nm in setdiff(basis_cols, names(rt))) rt[[nm]] <- NA_real_
+      doc <- officer::body_add_par(
+        doc,
+        sprintf("Rater fit basis: %s (RealSE uses plug-in InfitMnSq). DiagnosticFlag screens Infit MnSq + |Infit ZSTD| (and location when >= 6 finite raters); OutfitMnSq/OutfitZSTD are reported for separate outlier inspection (diagnose_mfrm() flags Infit OR Outfit MnSq without ZSTD gating).",
+                if (identical(dg$fit_method, "posterior")) "posterior-integrated" else "plug-in"),
+        style = "Normal"
+      )
       doc <- add_table(doc, "Rater Diagnostic Audit",
                        rt[, c("Level", "RatingRows", if ("WeightSum" %in% names(rt)) "WeightSum",
-                              "FairM", "Estimate", "RealSE", basis_cols, "DiagnosticFlag")])
+                              "FairM", "Estimate", "ModelSE", "RealSE", basis_cols, "DiagnosticFlag")])
       if (NROW(dg$decisions))
         doc <- add_table(doc, "Cut-score sensitivity", dg$decisions)
       if (isTRUE(include_rater_cards) && nrow(rt)) {
@@ -1032,7 +1271,7 @@ render_mfrm_report <- function(x,
       sec,
       "## 4. Rater Diagnostics, Fair(M), Real SE, and Quality Assurance",
       sprintf(paste("A fit flag requires %s `Infit MnSq` outside `%s`",
-        "and `|Infit ZSTD| >= %s`. Missing MnSq prevents screening. Missing ZSTD leaves an outside-MnSq result unresolved. `RealSE` uses plug-in `InfitMnSq`. Severity flags use a separate rule."),
+        "and `|Infit ZSTD| >= %s`. Missing MnSq prevents screening. Missing ZSTD leaves an outside-MnSq result unresolved. `RealSE` uses plug-in `InfitMnSq`. `OutfitMnSq` and `OutfitZSTD` are shown separately for outlier inspection (for combined Infit-or-Outfit MnSq screening without ZSTD gating, see `diagnose_mfrm()`). Severity flags use a separate rule (not applicable with five or fewer finite raters)."),
               fm_lbl, .mfrm_screen_band(dg$mnsq_range), .mfrm_screen_number(dg$zstd_limit, 1L)),
       sprintf("- **Unavailable rater screens**: %d.", sum(is.na(rt$ScreenFlagged))),
       "",
@@ -1102,7 +1341,7 @@ render_mfrm_report <- function(x,
           next
         }
         r_pos_i <- ("Sign" %in% names(rt)) && is.finite(rt$Sign[i]) && (rt$Sign[i] > 0)
-        rows <- as.character(dg$observations[[sp$rater_facet]]) == as.character(r_id)
+        rows <- rt_obs_ids == rt_raw_levels[i]
         residual_note <- .mfrm_residual_note(.tidymfrm_obs_col(dg$observations, "UnexpectedFlag")[rows])
         cons_line <- sprintf(
           "- **Consistency (%s)**: `Infit MnSq = %.3f` (`ZSTD = %.2f`), `Outfit MnSq = %.3f` (`ZSTD = %.2f`).",

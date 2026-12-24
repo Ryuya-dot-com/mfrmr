@@ -17,7 +17,7 @@ test_that("pair schedules use standard methods before and after scoring", {
   expect_equal(summary(pre)$tasks$Ratings, c(8, 8))
   expect_output(print(pre), "Scheduled ratings 16")
   d <- transform(plan, Score = 1:16 %% 3)[-c(1, 3), ]
-  x <- check_mfrm_connectivity(d, pair_plan = plan, rating_max = 2)
+  x <- check_mfrm_connectivity(d, pair_plan = plan, rating_min = 0, rating_max = 2)
   expect_identical(x$planned, pre$planned)
   expect_output(print(x), "Missing records 2")
   expect_true(any(grepl("no member rated on both tasks", x$review)))
@@ -63,21 +63,23 @@ test_that("rating bounds and role names are explicit, substitutions keep the ori
 test_that("pair checks reject incompatible options, accidental score loss and unsafe labels", {
   p <- pair_template()
   d <- transform(p, Score = 1)
-  expect_error(check_mfrm_connectivity(d, pair_plan = p), "rating_max")
+  expect_error(check_mfrm_connectivity(d, pair_plan = p), "rating_min.*rating_max")
+  expect_error(check_mfrm_connectivity(d, pair_plan = p, rating_max = 5), "rating_min")
   expect_error(check_mfrm_connectivity(pair_plan = d), "contains scores")
   expect_error(check_mfrm_connectivity(d, pair_plan = p, anchors = 1), "anchors")
   expect_error(check_mfrm_connectivity(d, pair_plan = p, model = "GPCM"), "model")
-  expect_error(check_mfrm_connectivity(d, pair_plan = p, facets = "Group"), "Criterion")
+  expect_error(check_mfrm_connectivity(d, pair_plan = p, facets = "Group", rating_min = 0, rating_max = 2), "Criterion")
   expect_error(check_mfrm_connectivity(pair_plan = p, person = "RatingID"), "own column")
   expect_error(check_mfrm_connectivity(d, pair_plan = p, rating_min = 2, rating_max = 1), "greater")
   expect_error(check_mfrm_connectivity(d, pair_plan = p, rating_min = 2, rating_max = 4), "B01")
   expect_error(check_mfrm_connectivity(pair_plan = p, rating_max = Sys.Date()), "rating_max")
   expect_error(check_mfrm_connectivity(pair_plan = transform(p, Person = Person + 2^53)), "Unsafe numeric")
-  expect_error(check_mfrm_connectivity(transform(p, Score = Sys.Date()), pair_plan = p, rating_max = 2),
+  expect_error(check_mfrm_connectivity(transform(p, Score = Sys.Date()), pair_plan = p, rating_min = 0, rating_max = 2),
                "numeric Score")
-  expect_error(check_mfrm_connectivity(p, pair_plan = p, rating_max = 2), "Missing columns")
+  expect_error(check_mfrm_connectivity(p, pair_plan = p, rating_min = 0, rating_max = 2), "Missing columns")
   one <- subset(p, Group == 1)
   z <- check_mfrm_connectivity(pair_plan = one)
+  expect_null(z$rating_min)
   expect_equal(plot(z)$data$Label[3], "No contrasts")
   expect_true(is.na(plot(z)$data$Percent[3]))
 })
@@ -131,7 +133,7 @@ test_that("the endpoint direction must agree by actual rater across all switched
   p <- pair_template()[1:8, ]
   p$Rater <- c("A", "A", "B", "B", "B", "B", "A", "A")
   d <- transform(p, Score = 1)
-  check <- function(z) check_mfrm_connectivity(z, pair_plan = p, rating_max = 2)
+  check <- function(z) check_mfrm_connectivity(z, pair_plan = p, rating_min = 0, rating_max = 2)
   expect_equal(check(d)$observed$rotation$Separation, "No swaps")
   d$Rater[c(2,4,6,8)] <- c("B","A","A","B")
   d$Score[c(2,4,6,8)] <- c(0,2,2,0)
@@ -160,9 +162,18 @@ test_that("multiple scores per task do not manufacture reciprocal switches", {
   p <- pair_template()[1:4, ]
   p$Rater <- c("A","B","B","A")
   p <- rbind(p, transform(p[1, ], RatingID = "extra", Rater = "B"))
-  x <- check_mfrm_connectivity(transform(p, Score = 1), pair_plan = p, rating_max = 2)
+  x <- check_mfrm_connectivity(transform(p, Score = 1), pair_plan = p, rating_min = 0, rating_max = 2)
   expect_equal(x$observed$rotation$SharedPersons, 2)
   expect_equal(x$observed$rotation$SwitchedPairs, 0)
   expect_true(is.na(x$observed$groups$Switched))
   expect_equal(x$observed$rotation$Separation, "Not checked")
+})
+
+test_that("explicit rating_min prevents silent separation miss on 1-5 rubrics", {
+  p <- pair_template()[1:8, ]
+  p$Rater <- c("A", "B", "B", "A", "B", "B", "A", "A")
+  d <- transform(p, Score = c(2, 1, 2, 5, 1, 2, 5, 2))
+  expect_error(check_mfrm_connectivity(d, pair_plan = p, rating_max = 5), "rating_min")
+  x <- check_mfrm_connectivity(d, pair_plan = p, rating_min = 1, rating_max = 5)
+  expect_equal(x$observed$rotation$Separation, "Detected")
 })

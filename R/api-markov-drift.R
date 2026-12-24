@@ -47,8 +47,8 @@
 }
 
 .drift_prepare_input <- function(data, person, rater, time, score, facets = character(), score_levels = NULL,
-    missing = c("fail", "omit")) {
-    missing <- match.arg(missing)
+    missing = c("error", "omit")) {
+    missing <- .mfrm_match_missing(missing, c("error", "omit"))
     if (!is.data.frame(data) || nrow(data) == 0L) {
         stop("`data` must be a non-empty data.frame.", call. = FALSE)
     }
@@ -87,7 +87,7 @@
     }))
     n_omitted <- sum(has_na)
     if (n_omitted > 0L) {
-        if (identical(missing, "fail")) {
+        if (identical(missing, "error")) {
             stop(sprintf("`data` contains %d incomplete row(s); set `missing = 'omit'` to drop them explicitly.",
                 n_omitted), call. = FALSE)
         }
@@ -423,13 +423,13 @@
 fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(), score_levels = NULL,
     model = c("PCM", "RSM"), drift_mode = c("markov_hetero", "markov_homo", "independent", "static"),
     eb_method = c("em_laplace", "full_laplace"), mu_sigma = -2, delta_sigma = 1, beta1_sd = 1, step_sd = 1,
-    person_sd = 1, logistic_scale = 1, quad_points = 81L, maxit = 60L, tol = 1e-06, missing = c("fail",
+    person_sd = 1, logistic_scale = 1, quad_points = 81L, maxit = 60L, tol = 1e-06, missing = c("error",
         "omit"), drift_threshold = 0.3, flag_se_ratio = 2) {
     t_start <- proc.time()
     model <- match.arg(model)
     drift_mode <- match.arg(drift_mode)
     eb_method <- match.arg(eb_method)
-    missing <- match.arg(missing)
+    missing <- .mfrm_match_missing(missing, c("error", "omit"))
     for (nm_val in list(list("delta_sigma", delta_sigma, 0), list("beta1_sd", beta1_sd, 0), list("step_sd",
         step_sd, 0), list("person_sd", person_sd, 0), list("logistic_scale", logistic_scale, 0), list("tol",
         tol, 0))) {
@@ -1591,4 +1591,206 @@ as.data.frame.mfrm_drift <- function(x, row.names = NULL, optional = FALSE, comp
     component <- match.arg(component)
     switch(component, severity = x$severity_table, rater_drift = x$rater_drift_table, steps = x$step_table,
         facets = x$facet_table, persons = x$person_table, summary = x$model_summary)
+}
+
+#' @export
+nobs.mfrm_drift <- function(object, ...) {
+    rlang::check_dots_empty()
+    as.integer(object$model_summary$NObs)
+}
+
+#' @export
+logLik.mfrm_drift <- function(object, ...) {
+    rlang::check_dots_empty()
+    object <- .drift_refresh_object(object)
+    if (!isTRUE(object$checks$NumericalReady) || !isTRUE(object$checks$QuadratureStable)) {
+        warning("Numerical or quadrature stability was not established for this drift fit. ",
+                "Use logLik, AIC, and BIC for diagnostics only; inspect object$checks before comparing models.",
+                call. = FALSE)
+    }
+    structure(
+        as.double(object$model_summary$MML_LogLik),
+        df = as.double(object$model_summary$EffectiveDF),
+        nobs = as.integer(object$model_summary$NPersons),
+        df_type = "effective",
+        laplace_log_post = as.double(object$model_summary$LaplaceLogPost),
+        class = "logLik"
+    )
+}
+
+.drift_compare_ic <- function(fits, call, criterion, k = 2) {
+    if (!is.numeric(k) || length(k) != 1L || !is.finite(k)) {
+        stop("`k` must be a single finite numeric penalty.", call. = FALSE)
+    }
+    if (length(fits) == 1L) {
+        ll <- stats::logLik(fits[[1L]])
+        penalty <- if (identical(criterion, "BIC")) log(attr(ll, "nobs")) else k
+        return(-2 * as.numeric(ll) + penalty * attr(ll, "df"))
+    }
+    if (!all(vapply(fits, inherits, logical(1), "mfrm_drift"))) {
+        stop("All models in ", criterion, "() must be `mfrm_drift` objects.", call. = FALSE)
+    }
+    fits <- lapply(fits, .drift_refresh_object)
+    ready_v <- vapply(fits, function(f) isTRUE(f$checks$NumericalReady) && isTRUE(f$checks$QuadratureStable), logical(1))
+    if (!all(ready_v)) {
+        stop(criterion, " comparison unavailable. Numerical or quadrature stability was not established for all drift fits; inspect object$checks.",
+             call. = FALSE)
+    }
+    ref <- fits[[1L]]
+    key_of <- function(f) {
+        list(NObs = f$model_summary$NObs, NPersons = f$model_summary$NPersons,
+             NRaters = f$model_summary$NRaters, NWaves = f$model_summary$NWaves,
+             score_levels = f$input$score_levels,
+             person = f$input$levels$person, rater = f$input$levels$rater, time = f$input$levels$time)
+    }
+    ref_key <- key_of(ref)
+    for (f in fits[-1L]) {
+        if (!identical(key_of(f), ref_key)) {
+            stop(criterion, " comparison requires drift models fitted to the same ratings, persons, raters, waves, and score levels.",
+                 call. = FALSE)
+        }
+    }
+    lls <- lapply(fits, stats::logLik)
+    dfs <- vapply(lls, function(ll) as.double(attr(ll, "df")), numeric(1))
+    vals <- vapply(lls, function(ll) {
+        penalty <- if (identical(criterion, "BIC")) log(attr(ll, "nobs")) else k
+        -2 * as.numeric(ll) + penalty * attr(ll, "df")
+    }, numeric(1))
+    expr <- c(list(call$object), as.list(call$...))
+    labels <- vapply(seq_along(fits), function(i) {
+        if (!is.null(names(fits)) && nzchar(names(fits)[i])) return(names(fits)[i])
+        if (is.symbol(expr[[i]]) || is.call(expr[[i]])) return(deparse1(expr[[i]]))
+        paste0("Model", i)
+    }, character(1))
+    out <- data.frame(df = dfs, row.names = make.unique(labels))
+    out[[criterion]] <- vals
+    out
+}
+
+#' @export
+AIC.mfrm_drift <- function(object, ..., k = 2) {
+    .drift_compare_ic(c(list(object), list(...)), match.call(expand.dots = FALSE), "AIC", k)
+}
+
+#' @export
+BIC.mfrm_drift <- function(object, ...) {
+    .drift_compare_ic(c(list(object), list(...)), match.call(expand.dots = FALSE), "BIC")
+}
+
+#' @rdname tidy
+#' @export
+tidy.mfrm_drift <- function(x, component = c("severity", "rater_drift", "steps", "facets", "persons"),
+                            conf.level = 0.95, se_type = c("total", "conditional"), ...) {
+    rlang::check_dots_empty()
+    x <- .drift_refresh_object(x)
+    component <- match.arg(component)
+    se_type <- match.arg(se_type)
+    .mfrm_validate_interval_level(conf.level)
+    d_mode <- x$settings$drift_mode %||% x$model_summary$DriftMode
+    need_hyper <- d_mode %in% c("markov_hetero", "markov_homo")
+    ready <- isTRUE(x$checks$NumericalReady) && isTRUE(x$checks$InformationPositive)
+    hyper_ok <- !need_hyper || (isTRUE(x$checks$HyperCurvaturePositive) && !isTRUE(x$hyper_se_unavailable))
+    ok_use <- if (identical(se_type, "total") && need_hyper) ready && hyper_ok else ready
+    status_label <- if (ok_use) "ready" else "review_required"
+    reasons <- c(
+        if (!isTRUE(x$checks$NumericalReady)) "numerical_not_ready",
+        if (!isTRUE(x$checks$InformationPositive)) "information_not_positive",
+        if (need_hyper && identical(se_type, "total") && !hyper_ok) "hyper_curvature_not_positive"
+    )
+    reason_str <- paste(reasons, collapse = "; ")
+    if (identical(component, "severity")) {
+        ci <- confint.mfrm_drift(x, parm = "severity", level = conf.level, se_type = se_type)
+        st <- x$severity_table
+        return(tibble::tibble(
+            rater = st$Rater, time = st$Time, wave_index = st$WaveIndex,
+            n_obs = st$NObs, observed = st$Observed,
+            estimate = ci$Estimate, std.error = ci$SE,
+            conf.low = ci$Lower, conf.high = ci$Upper,
+            interval_basis = se_type,
+            change_from_baseline = st$ChangeFromBaseline,
+            flagged_drift = st$FlaggedDrift,
+            inference_status = status_label, inference_reason = reason_str
+        ))
+    }
+    if (identical(component, "rater_drift")) {
+        rd <- x$rater_drift_table
+        ci <- confint.mfrm_drift(x, parm = "drift_sd", level = conf.level, se_type = se_type)
+        return(tibble::tibble(
+            rater = rd$Rater, n_obs = rd$NObs, active_waves = rd$ActiveWaves,
+            log_sigma = rd$LogSigma, log_sigma_se = ci$LogSigmaSE,
+            drift_sd_map = rd$DriftSD_MAP, drift_sd_eap = rd$DriftSD_EAP,
+            conf.low = ci$Lower, conf.high = ci$Upper,
+            baseline_severity = rd$BaselineSeverity, final_severity = rd$FinalSeverity,
+            net_drift = rd$NetDrift, net_drift_se = rd$NetDriftSE,
+            max_abs_change = rd$MaxAbsChange, flagged = rd$Flagged,
+            inference_status = status_label, inference_reason = reason_str
+        ))
+    }
+    if (identical(component, "steps")) {
+        ci <- confint.mfrm_drift(x, parm = "steps", level = conf.level, se_type = se_type)
+        sp <- x$step_table
+        return(tibble::tibble(
+            rater = sp$Rater, step = sp$Step,
+            from_category = sp$FromCategory, to_category = sp$ToCategory,
+            category_count = sp$CategoryCount,
+            estimate = ci$Estimate, std.error = ci$SE,
+            conf.low = ci$Lower, conf.high = ci$Upper,
+            interval_basis = se_type,
+            inference_status = status_label, inference_reason = reason_str
+        ))
+    }
+    if (identical(component, "facets")) {
+        ci <- confint.mfrm_drift(x, parm = "facets", level = conf.level, se_type = se_type)
+        if (!nrow(ci)) return(tibble::tibble())
+        return(tibble::tibble(
+            facet = ci$Facet, term = ci$LevelName,
+            estimate = ci$Estimate, std.error = ci$SE,
+            conf.low = ci$Lower, conf.high = ci$Upper,
+            interval_basis = se_type,
+            inference_status = status_label, inference_reason = reason_str
+        ))
+    }
+    pt <- x$person_table
+    z <- stats::qnorm(0.5 + 0.5 * conf.level)
+    se_p <- if (ready) pt$ThetaPSD else rep(NA_real_, nrow(pt))
+    tibble::tibble(
+        term = pt$Person, n_obs = pt$NObs, n_waves = pt$NWaves,
+        mean_score = pt$MeanScore, estimate = pt$ThetaEAP,
+        std.error = se_p, interval_basis = "posterior_sd",
+        conf.low = pt$ThetaEAP - z * se_p, conf.high = pt$ThetaEAP + z * se_p,
+        fair_m_wave1 = pt$FairM_Wave1, fair_m_panel_mean = pt$FairM_PanelMean,
+        inference_status = if (ready) "ready" else "review_required",
+        inference_reason = paste(setdiff(reasons, "hyper_curvature_not_positive"), collapse = "; ")
+    )
+}
+
+#' @rdname glance
+#' @export
+glance.mfrm_drift <- function(x, ...) {
+    rlang::check_dots_empty()
+    x <- .drift_refresh_object(x)
+    ms <- x$model_summary
+    ck <- x$checks
+    ready <- isTRUE(ck$NumericalReady) && isTRUE(ck$InformationPositive)
+    tibble::tibble(
+        model = ms$Model,
+        drift_mode = ms$DriftMode,
+        eb_method = ms$EBMethod,
+        n_obs = ms$NObs,
+        n_person = ms$NPersons,
+        n_rater = ms$NRaters,
+        n_wave = ms$NWaves,
+        converged = isTRUE(ck$OuterConverged),
+        inference_ready = ready,
+        inference_status = if (ready) "ready" else "review_required",
+        logLik = ms$MML_LogLik,
+        laplace_log_post = ms$LaplaceLogPost,
+        effective_df = ms$EffectiveDF,
+        effective_aic = ms$EffectiveAIC,
+        eap_reliability = ms$EAPReliability,
+        flagged_raters = ms$FlaggedRaters,
+        quadrature_points = ck$QuadraturePoints,
+        quadrature_stable = ck$QuadratureStable,
+        elapsed_sec = ms$ElapsedSec
+    )
 }

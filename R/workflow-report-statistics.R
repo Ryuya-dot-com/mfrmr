@@ -224,7 +224,7 @@
   network <- wf$connectivity$rater_linkage$robustness
   fair <- if (!is.null(reference_plan)) {
     if (is.null(fit)) stop("Attach a calibration before supplying reference_plan.", call. = FALSE)
-    fair_average_table(fit, reference_plan = reference_plan, fair_se = TRUE, ci_level = fair_level)
+    fair_average_table(fit, reference_plan = reference_plan, fair_se = TRUE, level = fair_level)
   }
   gaps <- wf$missing_by_level
   if (NROW(gaps)) {

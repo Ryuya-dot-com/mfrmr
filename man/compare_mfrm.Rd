@@ -40,7 +40,8 @@ is correct.
 compare_mfrm(
   ..., labels = NULL, warn_constraints = TRUE, nested = FALSE,
   cut_scores = NULL, facet_contrasts = NULL, contrast_facet = "Rater",
-  tolerance = NULL, se_type = c("model", "sandwich"), conf.level = 0.95)
+  tolerance = NULL, se_type = c("model", "sandwich"), level = 0.95,
+  conf.level = NULL)
 }
 \arguments{
   \item{...}{Two or more fitted models from \code{\link{fit_mfrm}}, or a pair
@@ -58,7 +59,8 @@ compare_mfrm(
   one entirely outside gives \code{review}, and overlap gives \code{hold}.
   Check availability separately via the status columns.}
   \item{se_type}{Model or person-clustered sandwich SEs for contrasts.}
-  \item{conf.level}{Confidence level for pointwise contrast intervals.}
+  \item{level}{Confidence level for pointwise contrast intervals (default \code{0.95}).}
+  \item{conf.level}{Deprecated alias for \code{level}.}
   \item{nested}{For ordinary fits only. Logical; if \code{TRUE}, verifies affine subspace containment via SVD and computes sequential chi-square likelihood-ratio tests for nested \code{MML} or \code{CML} models.}
 }
 \value{
@@ -75,7 +77,7 @@ were provided. The printed summary omits individual records.
 
 \code{block_design} and \code{variance_intervals} describe the testlet
 fit in either argument order. These are the same tables as in its summary.
-When contrasts are requested, \code{se_type} and \code{conf.level} also
+When contrasts are requested, \code{se_type} and \code{level} also
 apply to these variance intervals. A missing block variance interval
 does not by itself rule out a facet contrast. Check each status.
 }

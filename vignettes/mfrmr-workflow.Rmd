@@ -158,8 +158,9 @@ In ordinary `JML`, `mfrm_contrasts()` reports observed overlap and a joint-covar
 Differential facet functioning (DFF) asks whether a particular rater scores
 one group more strictly than another. Decide the group comparison and the
 minimum exposure before looking at the tests. Here we keep just two of
-R01's group B examinees to illustrate the two software defaults. Neither
-default guarantees adequate precision.
+R01's group B examinees to illustrate the shared default of 10 ratings per
+group alongside the optional lower floor of 2. Neither setting guarantees
+adequate precision.
 
 ```{r}
 sheet <- load_mfrmr_data("example_bias")
@@ -172,17 +173,21 @@ cal <- fit_mfrm(sheet, "Person", facets, "Score", method = "MML",
 start <- mfrm_workflow(sheet, "Person", facets, "Score", fit = cal)
 direct <- analyze_dff(cal, "Rater", "Group", sheet, focal = "B")
 workflow <- step_mfrm_diagnose(start, dff_group = "Group", dff_focal = "B")
+workflow_min2 <- step_mfrm_diagnose(start, dff_group = "Group", dff_focal = "B",
+                                    dff_min_obs = 2L)
 direct$eligibility
 counts <- c("MinObs", "ElementsExcluded", "ElementsUnavailable",
             "ElementsTested", "AdjustmentN")
 rbind(direct = summary(direct)$overview[counts],
-      workflow = summary(workflow)$dff_overview[counts])
+      workflow = summary(workflow)$dff_overview[counts],
+      workflow_min2 = summary(workflow_min2)$dff_overview[counts])
 ```
 
-R01 contributed eight group B ratings across four criteria. The workflow
-requires two ratings per group, so it tests R01. The direct call requires
-ten and excludes R01. The person counts use distinct IDs within each
-rater and group. Counting separate performances would require a performance ID.
+R01 contributed eight group B ratings across four criteria. Both default
+calls require ten ratings per group and exclude R01; passing
+`dff_min_obs = 2L` explicitly reproduces the pre-0.4.8 workflow threshold
+and tests R01. The person counts use distinct IDs within each rater and
+group. Counting separate performances would require a performance ID.
 
 The four marks on an essay can share a judge's impression. The default
 tests do not model this halo effect. Multiplicity adjustment cannot

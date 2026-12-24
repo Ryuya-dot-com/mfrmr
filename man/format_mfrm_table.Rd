@@ -11,8 +11,8 @@ format_mfrm_table(
     "reliability", "unexpected", "glance", "bias", "pairwise",
     "g_study", "d_study", "dff", "drift", "comparison"),
   engine = c("markdown", "kableExtra", "flextable"),
-  digits = 3L, se_type = c("model", "real", "sandwich"), conf.level = 0.95,
-  nested = FALSE
+  digits = 3L, se_type = c("model", "real", "sandwich"), level = 0.95,
+  nested = FALSE, conf.level = NULL
 )
 }
 \arguments{
@@ -25,7 +25,8 @@ format_mfrm_table(
 \code{"flextable"} (requires optional \code{flextable}).}
 
 \item{se_type}{Use model SE, fit-inflated real SE (facets/persons), or person-clustered sandwich SE (MML structural parameters).}
-\item{conf.level}{Interval level for fitted parameter tables and workflow components that provide intervals. Workflow parameter tables use the defaults of \code{tidy()} when the basis is omitted.}
+\item{level}{Interval level for fitted parameter tables and workflow components that provide intervals (default \code{0.95}). Workflow parameter tables use the defaults of \code{tidy()} when the basis is omitted.}
+\item{conf.level}{Deprecated alias for \code{level}.}
 \item{nested}{Request a nested likelihood-ratio test in a comparison of multiple models.}
 \item{digits}{Number of decimal places for numeric columns (default \code{3L}).
 Numeric \code{pValue}, \code{pAdj} and \code{p.value} columns use at least

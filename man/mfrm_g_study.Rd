@@ -81,6 +81,18 @@ change the roles or level weights. These choices concern observed scores
 and do not change the Rasch calibration or set anchors.
 }
 
+\subsection{Fixed-facet design requirements and alternatives}{
+Declaring any facet as \code{"fixed"} in \code{facet_roles} requires a
+complete crossed design with no missing values, no nesting, and exactly one
+row per cell (even when \code{missing = "omit"}). When ratings are missing,
+unbalanced, duplicated, or nested, either (1) filter or aggregate to a
+complete crossed subset, (2) drop \code{facet_roles} and use
+\code{method = "urgenova"} (all-random Henderson Method 1, which handles
+missing, unbalanced, and nested designs), or (3) use \code{\link{fit_mfrm}}
+and \code{\link{fair_average_table}} for fixed-facet adjustment on incomplete
+ratings.
+}
+
 \subsection{Henderson Method 1 (urGENOVA) estimation}{
 Henderson Method 1 solves the expected mean-product equations for the declared
 crossed or nested random-effects design. A rank-deficient coefficient matrix is

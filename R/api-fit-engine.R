@@ -4206,9 +4206,11 @@ print.mfrm_fit <- function(x, ...) {
 
 #' @export
 summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet = "Rater",
-                             response_id = NULL, conf.level = 0.95, se_type = "model", tolerance = NULL,
-                             population_alternative = NULL) {
+                             response_id = NULL, level = 0.95, se_type = "model", tolerance = NULL,
+                             population_alternative = NULL, conf.level = NULL) {
     rlang::check_dots_empty()
+    level <- .mfrm_resolve_level(level, conf.level, "conf.level",
+        level_supplied = !missing(level), alias_supplied = !missing(conf.level) && !is.null(conf.level))
     .mfrm_validate_fit(object)
     object <- .mfrm_refresh_steps(object)
     if (identical(object$method, "JML")) object$boundary_audit <- .mfrm_current_boundary(object)
@@ -4249,7 +4251,7 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
         stop("Supply facet_contrasts with population_alternative.", call. = FALSE)
     if (missing(contrast_facet)) .mfrm_contrast_target(object, facet_contrasts, "contrast_facet")
     if (!is.null(facet_contrasts))
-        out$contrasts <- mfrm_contrasts(object, facet_contrasts, contrast_facet, level = conf.level,
+        out$contrasts <- mfrm_contrasts(object, facet_contrasts, contrast_facet, level = level,
                                         se_type = se_type, response_id = response_id, tolerance = tolerance,
                                         population_alternative = population_alternative)
     class(out) <- c("summary.mfrm_fit", "list")

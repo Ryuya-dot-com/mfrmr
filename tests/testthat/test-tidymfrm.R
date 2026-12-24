@@ -214,6 +214,11 @@ test_that("the full Word report writes its tables and rater cards", {
   expect_true(any(grepl("Suggested focus", content, fixed = TRUE)))
   active <- if (identical(wf$diagnostics$fit_method, "posterior")) "PostInfitMnSq" else "InfitMnSq"
   expect_true(active %in% content)
+  expect_true(all(c("Model SE", "Real SE") %in% content) ||
+              all(c("ModelSE", "RealSE") %in% content))
+  expect_true(any(grepl("RealSE uses plug-in InfitMnSq", content, fixed = TRUE)))
+  md_check <- render_mfrm_report(wf, format = "markdown", digits = 2L)
+  expect_equal(length(gregexpr("RealSE uses plug-in InfitMnSq", md_check, fixed = TRUE)[[1L]]), 1L)
 })
 
 test_that("the workflow reports GMFRM discrimination and Markov rater drift", {
@@ -222,18 +227,36 @@ test_that("the workflow reports GMFRM discrimination and Markov rater drift", {
   d <- mfrmr_example_core
   d$Wave <- ifelse(as.integer(factor(d$Person)) <= 24L, "T1", "T2")
 
-  wf <- mfrm_analysis(
-    d,
-    person = "Person",
-    facets = c("Rater", "Criterion"),
-    score = "Score",
-    model = "GMFRM",
-    step_facet = "Criterion",
-    slope_facet = "Criterion",
-    occasion = "Wave",
-    quad_points = 21L
+  expect_warning(
+    wf <- mfrm_analysis(
+      d,
+      person = "Person",
+      facets = c("Rater", "Criterion"),
+      score = "Score",
+      model = "GMFRM",
+      step_facet = "Criterion",
+      slope_facet = "Criterion",
+      occasion = "Wave",
+      quad_points = 21L,
+      drift_quad_points = 31L
+    ),
+    "Dynamic drift:.*Companion Markov drift audit"
   )
   expect_s3_class(wf, "tidymfrm")
+  expect_equal(wf[["drift"]]$checks$QuadraturePoints, 31L)
+  expect_equal(wf[["drift"]]$settings$quad_points, 31L)
+  printed <- capture.output(print(wf))
+  expect_equal(sum(grepl("^\\* Dynamic drift \\|", printed)), 1L)
+  expect_match(paste(printed, collapse = "\n"),
+               "Dynamic drift \\| fitted \\(quad_points = 31")
+  expect_match(paste(printed, collapse = "\n"),
+               "Companion Markov drift audit")
+  legacy_drift <- wf
+  legacy_drift[["drift"]]$checks$QuadraturePoints <- NULL
+  legacy_drift[["drift"]]$settings$quad_points <- NULL
+  legacy_drift$spec$drift_quad_points <- NULL
+  expect_match(paste(capture.output(print(legacy_drift)), collapse = "\n"),
+               "Dynamic drift \\| fitted")
   expect_equal(nrow(tidy(wf, component = "slopes")), 4L)
   expect_gt(nrow(tidy(wf, component = "drift")), 0L)
 
@@ -254,6 +277,40 @@ test_that("the workflow reports GMFRM discrimination and Markov rater drift", {
   expect_identical(glance(wf)$model_label, label)
   expect_identical(glance(wf)$model, "GPCM")
   expect_match(md_txt, "Dynamic Markov Rater Drift Summary", fixed = TRUE)
+})
+
+test_that("mfrm_analysis forwards anchors identically to step_mfrm_measure", {
+  skip_on_cran()
+  utils::data("mfrmr_example_core", package = "mfrmr")
+  d <- mfrmr_example_core
+  anc <- data.frame(Facet = "Rater", Level = "R01", Anchor = 0.25, stringsAsFactors = FALSE)
+  wf_one <- mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score",
+                          model = "RSM", method = "MML", anchors = anc)
+  wf_pipe <- mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score") |>
+    step_mfrm_measure(model = "RSM", method = "MML", anchors = anc) |>
+    step_mfrm_gtheory() |>
+    step_mfrm_diagnose()
+  expect_equal(tidy(wf_one, "facets")$estimate, tidy(wf_pipe, "facets")$estimate, tolerance = 1e-10)
+  expect_equal(tidy(wf_one, "persons")$estimate, tidy(wf_pipe, "persons")$estimate, tolerance = 1e-10)
+  expect_identical(tidy(wf_one, "raters")$inference_status, tidy(wf_pipe, "raters")$inference_status)
+})
+
+test_that("step_mfrm_measure and mfrm_analysis preserve weights and validate drift_quad_points early", {
+  skip_on_cran()
+  utils::data("mfrmr_example_core", package = "mfrmr")
+  d <- mfrmr_example_core
+  d$W <- ifelse(d$Rater == "R01", 0.5, 1.0)
+  f_w <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", weight = "W")
+  wf_one <- mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score", weight = "W")
+  wf_old <- mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score", fit = f_w)
+  wf_refit <- step_mfrm_measure(wf_old, weight = "W")
+  expect_equal(wf_one$fit$facets$Estimate, f_w$facets$Estimate, tolerance = 1e-10)
+  expect_equal(wf_refit$fit$facets$Estimate, f_w$facets$Estimate, tolerance = 1e-10)
+  expect_identical(wf_refit$fit$encoding$weight_col, "W")
+  expect_error(step_mfrm_measure(mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score"),
+                                 drift_quad_points = 5L), "21 and 201")
+  expect_warning(step_mfrm_measure(mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score"),
+                                   drift_quad_points = 51L), "occasion")
 })
 
 

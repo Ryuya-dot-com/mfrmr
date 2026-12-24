@@ -1,8 +1,39 @@
-# mfrmr 0.4.7
+# mfrmr 0.4.8
 
 Unreleased.
 
 ## Before refitting an earlier analysis
+
+- **Unified API arguments and DFF defaults.** Non-`tidy()` functions and S3
+  methods now use `level` as the canonical confidence-level argument
+  (`conf.level` and `ci_level` remain accepted as deprecated aliases with
+  class `"mfrm_deprecated_arg"`); `tidy()` methods keep `conf.level` per
+  `generics::tidy()` conventions. `fit_mfrm_drift()`, `fit_mfrm_testlet()`,
+  and `check_mfrm_testlet_design()` now use `missing = "error"` (`"fail"`
+  remains accepted as a deprecated alias). `step_mfrm_diagnose()` and
+  `mfrm_analysis()` now default to `dff_min_obs = 10L`, matching
+  `analyze_dff(min_obs = 10)`.
+- **Clearer rater screening and operational reports.** With five or fewer
+  finite raters, workflow location screening is separated from Infit as
+  `"No fit flag (location N/A)"` with `LocationScreenStatus` /
+  `location_screen = "not_applicable_small_panel"`. Cut-score tables now
+  include `ExtremeExcluded` to show unanchored extreme-score persons excluded
+  from `PassAvailable` under JML `xtreme = 0`. `render_mfrm_report()` adds
+  `anonymize = TRUE` to replace person and rater identifiers with
+  deterministic pseudonyms across Markdown, HTML, and Word reports (including
+  scoring batches). Fixed-facet `mfrm_g_study()` errors now report cell
+  diagnostics and alternative methods for incomplete or unbalanced designs.
+- **Expanded S3 methods for testlet and drift fits.** Added `tidy()`,
+  `glance()`, `fitted()`, and `residuals()` methods for `mfrm_testlet`, and
+  `logLik()`, `AIC()`, `BIC()`, `nobs()`, `tidy()`, and `glance()` methods
+  for `mfrm_drift`.
+- **Check `tidy()` standard errors and intervals.** `tidy()` now defaults
+  to `ModelSE` for both `std.error` and `conf.low`/`conf.high`
+  (`use_real_se = FALSE`), matching `confint()` and `summary()`. Pass
+  `se_type = "real"` or `use_real_se = TRUE` for `RealSE` intervals and
+  matching `std.error`. Word reports now include `ModelSE` and `FitBasis`
+  alongside `RealSE` in `Rater Diagnostic Audit` and note that `RealSE`
+  uses plug-in `InfitMnSq`.
 
 - **Check the pass-rate denominator.** Joint maximum likelihood (JML)
   now uses `xtreme = 0` in workflows, direct fits and batches. Unanchored
@@ -21,10 +52,10 @@ Unreleased.
 ## Check a fixed-pair schedule
 
 - Use `check_mfrm_connectivity(pair_plan = plan)` for an individual task
-  and one shared activity. Add observed ratings and `rating_max` to
-  check missing records, changes of rater and which comparisons remain
-  identifiable. Inspect the result with `summary()`, `as.data.frame()`
-  or `plot()`.
+  and one shared activity. Add observed ratings with both `rating_min`
+  and `rating_max` (no implicit zero default) to check missing records,
+  changes of rater and which comparisons remain identifiable. Inspect
+  the result with `summary()`, `as.data.frame()` or `plot()`.
 - In complete two-rater designs, the rotation table flags a separation
   pattern when switched pairs consistently receive opposite endpoint
   scores. Withhold that comparison and check the ratings and scale limits.
@@ -56,6 +87,17 @@ Unreleased.
 
 ## Fit models and reuse results
 
+- `mfrm_analysis()` now accepts and forwards `anchors`, `weight` and
+  `drift_quad_points` to `step_mfrm_measure()`, and `step_mfrm_measure()`
+  also accepts `weight` directly to retain observation weights when
+  refitting. For options outside `mfrm_analysis()` (such as group
+  anchors, interactions or two-facet step formulas), calibrate with
+  `fit_mfrm()` and attach the fit using `mfrm_workflow(fit = fit)`.
+- In `step_mfrm_measure()`, `occasion` dynamic drift now warns when
+  withheld (anchors, step constraints, restricted category support or
+  non-rater PCM steps) or downgraded (GMFRM companion unit-slope drift),
+  appears in `print(wf)`, and accepts `drift_quad_points` (default `81L`)
+  instead of hardcoding quadrature order.
 - Input checks catch ambiguous column or parameter names, numeric IDs
   at risk of losing digits and dates or durations supplied as ratings
   or anchors. Specify `rater_facet` when the scorer is ambiguous.

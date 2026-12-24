@@ -119,10 +119,10 @@
 
 # Keep the planned universe when people, groups, criteria or raters vanish.
 # Explicit Expected = FALSE rows are intentional gaps in the schedule.
-.mfrm_ga_assignment <- function(plan, observed = NULL, rating_max = NULL, rating_min = 0) {
-  if (!is.null(observed) && is.null(rating_max))
-    stop("Set rating_max to the highest permitted score, even if nobody received it.", call. = FALSE)
-  if (!is.null(rating_max) && rating_max <= rating_min)
+.mfrm_ga_assignment <- function(plan, observed = NULL, rating_max = NULL, rating_min = NULL) {
+  if (!is.null(observed) && (is.null(rating_min) || is.null(rating_max)))
+    stop("Set both rating_min and rating_max to the declared rubric bounds when supplying observed ratings.", call. = FALSE)
+  if (!is.null(rating_min) && !is.null(rating_max) && rating_max <= rating_min)
     stop("rating_max must be greater than rating_min.", call. = FALSE)
   roster <- .mfrm_ga_roster(plan, "the schedule")
   expected <- if ("Expected" %in% names(plan)) plan[["Expected"]] else rep(TRUE, nrow(roster))

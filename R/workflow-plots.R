@@ -7,6 +7,7 @@
   palette <- match.arg(palette)
   lvls <- c(
     "No flag",
+    "No fit flag (location N/A)",
     "Markedly Severe",
     "Markedly Lenient",
     "Outside MnSq (ZSTD Unavailable)",
@@ -15,16 +16,17 @@
     "Review required"
   )
   cols <- if (identical(palette, "monochrome")) {
-    c("#333333", "#111111", "#666666", "#444444", "#777777", "#000000", "#555555")
+    c("#333333", "#333333", "#111111", "#666666", "#444444", "#777777", "#000000", "#555555")
   } else if (identical(palette, "viridis")) {
-    grDevices::hcl.colors(7L, palette = "viridis")
+    vc <- grDevices::hcl.colors(7L, palette = "viridis")
+    c(vc[1L], vc[1L], vc[-1L])
   } else {
-    c("#0072B2", "#E69F00", "#56B4E9", "#CC79A7", "#009E73", "#D55E00", "#666666")
+    c("#0072B2", "#0072B2", "#E69F00", "#56B4E9", "#CC79A7", "#009E73", "#D55E00", "#666666")
   }
   list(
     colours = stats::setNames(cols, lvls),
-    shapes = stats::setNames(c(16L, 17L, 15L, 3L, 18L, 8L, 4L), lvls),
-    linetypes = stats::setNames(c("solid", "dashed", "dotdash", "dotted", "twodash", "longdash", "dotted"), lvls)
+    shapes = stats::setNames(c(16L, 16L, 17L, 15L, 3L, 18L, 8L, 4L), lvls),
+    linetypes = stats::setNames(c("solid", "solid", "dashed", "dotdash", "dotted", "twodash", "longdash", "dotted"), lvls)
   )
 }
 

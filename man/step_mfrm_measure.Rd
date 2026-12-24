@@ -31,7 +31,9 @@ step_mfrm_measure(
   gpcm_mml_identification = NULL,
   population_sd = NULL,
   anchors = NULL,
-  whexact = FALSE
+  whexact = FALSE,
+  drift_quad_points = 81L,
+  weight = NULL
 )
 }
 \arguments{
@@ -54,6 +56,8 @@ For a GMFRM with common steps on a common rubric, use \code{"Common"}.}
 
 \item{occasion}{Optional rating occasion/wave column name to run dynamic Markov rater drift modeling.}
 
+\item{drift_quad_points}{Integer quadrature order between \code{21L} and \code{201L} passed to \code{\link{fit_mfrm_drift}} when \code{occasion} is supplied (default \code{81L}).}
+
 \item{person_score}{\code{"auto"}, \code{"EAP"}, or \code{"WLE"}.}
 
 \item{compare_methods}{Optional character vector of additional estimators
@@ -68,6 +72,8 @@ is zero. The default estimates the mean and SD with centered facets.}
 \item{person_data}{Optional person-level covariate table.}
 
 \item{anchors}{Optional element anchor table for \code{\link{fit_mfrm}}. Individual ability anchors require ordinary RSM/PCM JML.}
+
+\item{weight}{Optional observation weight column name forwarded to \code{\link{fit_mfrm}}.}
 
 \item{step_constraints}{Optional step-constraint declarations (\code{data.frame}).}
 

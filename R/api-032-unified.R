@@ -2006,6 +2006,7 @@ print.summary.mfrm_diagnostics <- function(x, ...) {
     fl <- x$fit_screen
     cat(sprintf("\nIndividual-rating MnSq (%s, inclusive limits %s to %s)\n", fm,
                 .mfrm_screen_number(rng[1L]), .mfrm_screen_number(rng[2L])))
+    cat("  Note: diagnose_mfrm() flags elements when Infit OR Outfit MnSq lies outside limits (without ZSTD gating). For workflow joint Infit MnSq + |Infit ZSTD| rater screening, see step_mfrm_diagnose().\n")
     metrics <- c("Infit", "Outfit")
     if ("InfitZSTD" %in% names(fl)) {
       metrics <- c(metrics, "InfitZSTD", "OutfitZSTD")

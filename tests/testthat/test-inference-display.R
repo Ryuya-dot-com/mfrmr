@@ -3,7 +3,7 @@ test_that("tidy intervals follow core readiness and log-slope intervals", {
   f <- mfrmr::fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "GPCM", step_facet = "Criterion")
   for (component in c("facets", "persons", "steps", "slopes")) {
     core <- confint(f, component = if (component == "persons") "person" else component,
-                    se_type = if (component %in% c("facets", "persons")) "real" else "model")
+                    se_type = "model")
     tb <- tidy(f, component)
     expect_equal(unname(as.matrix(tb[c("conf.low", "conf.high")])), unname(core))
   }

@@ -11,17 +11,23 @@ test_that("zero-variance testlet MML matches fit_mfrm MML for RSM, PCM, and anch
   )
   w <- list(r1_minus_r2 = c(R01 = 1, R02 = -1))
   sm <- summary(t_rsm, facet_contrasts = w, contrast_facet = "Rater",
-                conf.level = .90, se_type = "sandwich", response_id = "Person")
+                level = .90, se_type = "sandwich", response_id = "Person")
   direct <- mfrm_contrasts(t_rsm, w, "Rater", level = .90, se_type = "sandwich", response_id = "Person")
   expect_identical(sm$contrasts, direct)
-  classified <- summary(t_rsm, facet_contrasts = w, contrast_facet = "Rater", conf.level = .90,
+  classified <- summary(t_rsm, facet_contrasts = w, contrast_facet = "Rater", level = .90,
                         se_type = "sandwich", response_id = "Person", tolerance = .30)$contrasts
   expect_identical(classified$estimates, summary(direct, tolerance = .30))
   expect_identical(vcov(sm$contrasts), direct$covariance)
   expect_output(print(sm), "r1_minus_r2")
   expect_equal(sm$facets$ConfidenceLevel, rep(.9, nrow(sm$facets)))
-  expect_identical(summary(t_rsm, level = .90), summary(t_rsm, conf.level = .90))
-  expect_error(summary(t_rsm, level = .80, conf.level = .90), "same value")
+  expect_warning(
+    expect_identical(summary(t_rsm, level = .90), summary(t_rsm, conf.level = .90)),
+    class = "mfrm_deprecated_arg"
+  )
+  expect_warning(
+    expect_error(summary(t_rsm, level = .80, conf.level = .90), "same value"),
+    class = "mfrm_deprecated_arg"
+  )
   expect_error(summary(t_rsm, facet_contrats_typo = w), "empty")
   expect_error(vcov(t_rsm, facet_contrasts = w), "empty")
   expect_true(t_rsm$readiness$ready)
@@ -78,7 +84,7 @@ test_that("zero-variance testlet MML matches fit_mfrm MML for RSM, PCM, and anch
   d_na <- d
   d_na$Score[1L] <- NA
   expect_error(
-    fit_mfrm_testlet(d_na, "Person", "Rater", c("Rater", "Criterion"), "Score", missing = "fail"),
+    fit_mfrm_testlet(d_na, "Person", "Rater", c("Rater", "Criterion"), "Score", missing = "error"),
     "incomplete row"
   )
   t_na <- fit_mfrm_testlet(d_na, "Person", "Rater", c("Rater", "Criterion"), "Score",

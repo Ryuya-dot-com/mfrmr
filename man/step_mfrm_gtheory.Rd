@@ -59,6 +59,11 @@ object with \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}} and \code{\l
 ratings while you check the assignment and nesting assumptions.
 The G-Study uses rows complete for its selected identifiers and scores.
 The report gives the number of rows included and omitted.
+When \code{g_facet_roles} marks any facet as \code{"fixed"}, the design must
+be completely crossed with no missing values, no nesting, and exactly one row
+per cell; for incomplete, unbalanced, or nested designs, omit
+\code{g_facet_roles} to use all-random Henderson Method 1 or use
+\code{\link{fair_average_table}} for fixed-facet adjustment.
 }
 \examples{
 utils::data("mfrmr_example_core", package = "mfrmr")

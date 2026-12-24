@@ -1,6 +1,6 @@
 # mfrmr roadmap
 
-## In development for 0.4.7
+## In development for 0.4.8
 
 This version is unreleased.
 
