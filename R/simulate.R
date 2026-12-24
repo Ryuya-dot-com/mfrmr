@@ -148,10 +148,14 @@ simulate.mfrm_fit <- function(object,
   nsim <- .mfrm_validate_count(nsim, "nsim", lower = 1L)
   ability <- match.arg(ability)
 
-  if (!exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-    stats::runif(1L)
+  had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  if (had_seed) {
+    R.seed <- get(".Random.seed", envir = .GlobalEnv)
   }
   if (is.null(seed)) {
+    if (!had_seed) {
+      stats::runif(1L)
+    }
     RNGstate <- get(".Random.seed", envir = .GlobalEnv)
   } else {
     if (!is.numeric(seed) || is.complex(seed) || is.object(seed) || !is.null(dim(seed)) ||
@@ -159,8 +163,13 @@ simulate.mfrm_fit <- function(object,
         abs(seed) > .Machine$integer.max) {
       stop("`seed` must be a single finite integer.", call. = FALSE)
     }
-    R.seed <- get(".Random.seed", envir = .GlobalEnv)
-    on.exit(assign(".Random.seed", R.seed, envir = .GlobalEnv), add = TRUE)
+    if (had_seed) {
+      on.exit(assign(".Random.seed", R.seed, envir = .GlobalEnv), add = TRUE)
+    } else {
+      on.exit(if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+        rm(".Random.seed", envir = .GlobalEnv)
+      }, add = TRUE)
+    }
     seed_int <- as.integer(seed)
     set.seed(seed_int)
     RNGstate <- structure(seed_int, kind = as.list(RNGkind()))

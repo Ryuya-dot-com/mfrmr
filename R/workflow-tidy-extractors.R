@@ -304,7 +304,7 @@ tidy.mfrm_gtheory <- function(x, component = c("g_study", "d_study"), conf.level
   out <- tibble::as_tibble(x$variance_components)
   out$conf.low <- ci[, 1L]
   out$conf.high <- ci[, 2L]
-  out$interval_status <- unname(attr(ci, "status"))
+  out$interval_status <- unname(attr(ci, "status", exact = TRUE))
   out
 }
 

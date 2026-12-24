@@ -177,11 +177,11 @@
   if (!matches) {
     wf[c("diagnostics", "method_comparison")] <- list(NULL)
   } else if (!is.null(diagnostics$observations) &&
-             !".calibration_row" %in% names(attr(diagnostics$observations, "metric_cols"))) {
+             !".calibration_row" %in% names(attr(diagnostics$observations, "metric_cols", exact = TRUE))) {
     obs <- diagnostics$observations
     nm <- tail(make.unique(c(names(obs), ".calibration_row")), 1L)
     obs[[nm]] <- fit$encoding$retained_rows %||% rep(NA_integer_, nrow(obs))
-    metrics <- c(attr(obs, "metric_cols"), .calibration_row = nm)
+    metrics <- c(attr(obs, "metric_cols", exact = TRUE), .calibration_row = nm)
     attr(obs, "metric_cols") <- metrics
     wf$diagnostics$observations <- obs
     cases <- diagnostics$unexpected

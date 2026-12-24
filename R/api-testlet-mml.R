@@ -2238,7 +2238,7 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
            call. = FALSE)
   }
   ll_v <- vapply(fits, function(f) as.double(stats::logLik(f)), numeric(1))
-  df_v <- vapply(fits, function(f) as.integer(attr(stats::logLik(f), "df")), integer(1))
+  df_v <- vapply(fits, function(f) as.integer(attr(stats::logLik(f), "df", exact = TRUE)), integer(1))
   aic_v <- vapply(fits, stats::AIC, numeric(1))
   bic_v <- vapply(fits, stats::BIC, numeric(1))
   rdy_v <- vapply(fits, function(f) {

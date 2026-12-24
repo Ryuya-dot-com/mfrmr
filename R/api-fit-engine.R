@@ -851,10 +851,10 @@
       tt <- stats::delete.response(stats::terms(fml))
       .mfrm_require_covariates(tt, fdf_ord, "`facet_data`")
       mf_f <- stats::model.frame(tt, data = fdf_ord, na.action = stats::na.pass)
-      tt <- attr(mf_f, "terms")
+      tt <- attr(mf_f, "terms", exact = TRUE)
       xlev_f <- stats::.getXlevels(tt, mf_f)
       mm <- stats::model.matrix(tt, data = mf_f)
-      contr_f <- attr(mm, "contrasts")
+      contr_f <- attr(mm, "contrasts", exact = TRUE)
       if (any(!is.finite(mm))) {
         stop("Covariate design matrix for facet '", fnm, "' contains missing or non-finite values.", call. = FALSE)
       }
@@ -1295,7 +1295,7 @@
     mf_pop <- tryCatch(stats::model.frame(pop_terms, data = pdata, na.action = stats::na.pass), error = function(e) {
       stop("Could not build latent-regression model frame from `person_data`: ", conditionMessage(e), call. = FALSE)
     })
-    pop_terms <- attr(mf_pop, "terms")
+    pop_terms <- attr(mf_pop, "terms", exact = TRUE)
     pop_xlevels <- stats::.getXlevels(pop_terms, mf_pop)
     mm <- tryCatch(stats::model.matrix(pop_terms, data = mf_pop), error = function(e) {
       stop("Could not build latent-regression design matrix from `person_data`: ", conditionMessage(e), call. = FALSE)
@@ -1310,7 +1310,7 @@
            " Check `population_formula` transformations and `person_data` before calling `fit_mfrm()`.",
            call. = FALSE)
     }
-    pop_contrasts <- attr(mm, "contrasts")
+    pop_contrasts <- attr(mm, "contrasts", exact = TRUE)
     if (free_facet_origin && "(Intercept)" %in% colnames(mm)) {
       mm <- mm[, colnames(mm) != "(Intercept)", drop = FALSE]
     }
@@ -1453,13 +1453,13 @@
 }
 
 .mfrm_compute_xi_layout <- function(enc) {
-  F <- length(enc$facets)
+  n_fac <- length(enc$facets)
   K <- enc$n_cat - 1L
-  f_start <- integer(F)
-  f_len <- integer(F)
-  f_names <- vector("list", F)
+  f_start <- integer(n_fac)
+  f_len <- integer(n_fac)
+  f_names <- vector("list", n_fac)
   cur <- 0L
-  for (f in seq_len(F)) {
+  for (f in seq_len(n_fac)) {
     f_start[f] <- cur
     fnm <- enc$facets[f]
     if (enc$facet_dummy[f] == 1L) {
@@ -3394,8 +3394,8 @@ logLik.mfrm_fit <- function(object, ...) {
         stop("k must be a finite numeric penalty.", call. = FALSE)
     if (length(fits) == 1L) {
         ll <- stats::logLik(fits[[1L]])
-        penalty <- if (criterion == "BIC") log(attr(ll, "nobs")) else k
-        return(-2 * as.numeric(ll) + penalty * attr(ll, "df"))
+        penalty <- if (criterion == "BIC") log(attr(ll, "nobs", exact = TRUE)) else k
+        return(-2 * as.numeric(ll) + penalty * attr(ll, "df", exact = TRUE))
     }
     if (any(vapply(fits, inherits, logical(1), "mfrm_testlet"))) {
         t <- .testlet_compare_models(fits, paste0("Model", seq_along(fits)), nested = FALSE)
@@ -3658,13 +3658,13 @@ vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "sl
   target_ll <- ll_max - crit
   xi_hat <- object$xi
 
-  F <- length(enc$facets)
+  n_fac <- length(enc$facets)
   K <- enc$n_cat - 1L
   G <- enc$n_step_groups
 
-  base_f_d0 <- vector("list", F)
-  base_f_B <- vector("list", F)
-  for (f in seq_len(F)) {
+  base_f_d0 <- vector("list", n_fac)
+  base_f_B <- vector("list", n_fac)
+  for (f in seq_len(n_fac)) {
     Lf <- enc$facet_n_levels[f]
     if (enc$facet_dummy[f] == 1L) {
       base_f_d0[[f]] <- numeric(Lf)
@@ -3744,7 +3744,7 @@ vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "sl
 
   eval_target_ll <- function(tg, val) {
     ds_p <- enc
-    ds_p$has_custom_facet_map <- rep(1L, F)
+    ds_p$has_custom_facet_map <- rep(1L, n_fac)
     ds_p$custom_facet_d0 <- base_f_d0
     ds_p$custom_facet_B <- base_f_B
     ds_p$custom_facet_q <- vapply(base_f_B, ncol, integer(1))

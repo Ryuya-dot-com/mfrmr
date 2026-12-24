@@ -1624,8 +1624,8 @@ logLik.mfrm_drift <- function(object, ...) {
     }
     if (length(fits) == 1L) {
         ll <- stats::logLik(fits[[1L]])
-        penalty <- if (identical(criterion, "BIC")) log(attr(ll, "nobs")) else k
-        return(-2 * as.numeric(ll) + penalty * attr(ll, "df"))
+        penalty <- if (identical(criterion, "BIC")) log(attr(ll, "nobs", exact = TRUE)) else k
+        return(-2 * as.numeric(ll) + penalty * attr(ll, "df", exact = TRUE))
     }
     if (!all(vapply(fits, inherits, logical(1), "mfrm_drift"))) {
         stop("All models in ", criterion, "() must be `mfrm_drift` objects.", call. = FALSE)
@@ -1651,10 +1651,10 @@ logLik.mfrm_drift <- function(object, ...) {
         }
     }
     lls <- lapply(fits, stats::logLik)
-    dfs <- vapply(lls, function(ll) as.double(attr(ll, "df")), numeric(1))
+    dfs <- vapply(lls, function(ll) as.double(attr(ll, "df", exact = TRUE)), numeric(1))
     vals <- vapply(lls, function(ll) {
-        penalty <- if (identical(criterion, "BIC")) log(attr(ll, "nobs")) else k
-        -2 * as.numeric(ll) + penalty * attr(ll, "df")
+        penalty <- if (identical(criterion, "BIC")) log(attr(ll, "nobs", exact = TRUE)) else k
+        -2 * as.numeric(ll) + penalty * attr(ll, "df", exact = TRUE)
     }, numeric(1))
     expr <- c(list(call$object), as.list(call$...))
     labels <- vapply(seq_along(fits), function(i) {
