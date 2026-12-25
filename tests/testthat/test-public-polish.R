@@ -115,7 +115,7 @@ test_that("missing interaction cells cannot change pass decisions under relabell
   expect_true(all(is.na(v)))
   before <- wf$fit$facets
   report <- render_mfrm_report(wf)
-  start <- strsplit(report, "## 1.", fixed = TRUE)[[1L]][1L]
+  start <- strsplit(report, "## Method", fixed = TRUE)[[1L]][1L]
   expect_match(start, "Pass counts and rates are unavailable", fixed = TRUE)
   expect_match(start, "Do not count missing scores as failures")
   expect_match(start, "X01 / Criterion Content")

@@ -25,7 +25,7 @@ render_mfrm_report(
   tolerance = NULL,
   population_alternative = NULL,
   conf.level = NULL,
-  style = c("default", "apa"),
+  style = c("apa", "default"),
   include_plots = FALSE
 )
 }
@@ -60,12 +60,12 @@ comparison of \code{facet_contrasts}. See \code{\link[=mfrm_contrasts]{mfrm_cont
 \item{contrast_se_type}{Optional covariance basis (\code{"model"} or \code{"sandwich"}) for \code{facet_contrasts}. Defaults to \code{"sandwich"} when \code{se_type = "sandwich"}, and \code{"model"} otherwise (including when \code{se_type = "real"} is selected for individual elements).}
 \item{level}{Confidence level for these parameter intervals (default \code{0.95}). Supplying a level alone selects model SE. Omit both arguments for the usual report.}
 \item{conf.level}{Deprecated alias for \code{level}.}
-\item{style}{Report layout style: \code{"default"} (diagnostic layout) or
-\code{"apa"} (APA 7th Edition headings, core \code{Table 1..} vs. appendix
-supplementary \code{Table S1..} layout with human-readable column headers,
-\emph{Note.} lines, horizontal-only HTML table rules, split Word wide tables,
-and citations to MFRM reporting conventions). Applies to workflow reports,
-focused rater cards, and scoring batch reports.}
+\item{style}{Report layout style: \code{"apa"} (default; APA 7th Edition
+headings, Executive Summary, core \code{Table 1..} vs. appendix supplementary
+\code{Table S1..} layout with human-readable column headers, \emph{Note.}
+lines, horizontal-only HTML table rules, split Word wide tables, and citations
+to MFRM reporting conventions) or \code{"default"} (legacy diagnostic layout).
+Applies to workflow reports, focused rater cards, and scoring batch reports.}
 \item{include_plots}{Logical; if \code{TRUE}, embeds representative
 \code{ggplot2} figures (Wright map and available rater, DFF, multi-group DFF
 pairwise contrast, drift, and cut-score sensitivity panels) into Markdown

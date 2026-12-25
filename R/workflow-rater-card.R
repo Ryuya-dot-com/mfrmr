@@ -304,13 +304,13 @@
 }
 
 .mfrm_render_rater_card <- function(wf, rater, criterion_facet, max_cases, format, file, title, digits,
-                                    intervals = list(), style = "default") {
+                                    intervals = list(), style = "apa") {
   card <- .mfrm_rater_card(wf, rater, criterion_facet, max_cases, digits)
   card$tables <- c(intervals, card$tables)
   .mfrm_render_table_report(card$notes, card$tables, format, file, title, digits, style = style)
 }
 
-.mfrm_render_table_report <- function(notes, tables, format, file, title, digits, style = "default") {
+.mfrm_render_table_report <- function(notes, tables, format, file, title, digits, style = "apa") {
   if (identical(format, "docx")) {
     if (!requireNamespace("officer", quietly = TRUE)) stop("Install officer to export Word.", call. = FALSE)
     if (is.null(file) || !nzchar(file)) stop("Supply file for Word output.", call. = FALSE)

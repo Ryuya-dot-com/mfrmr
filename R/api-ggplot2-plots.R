@@ -1499,7 +1499,7 @@ plot.mfrm_dff <- function(x,
                           top_n = 25L,
                           palette = c("okabe_ito", "viridis", "monochrome"),
                           base_size = 11,
-                          ..., type = c("contrast", "support", "review"), level = NULL, show_notes = FALSE,
+                          ..., type = c("contrast", "pairwise", "support", "review"), level = NULL, show_notes = FALSE,
                           per_page = NULL, page = NULL, ask = TRUE, show_matching = FALSE) {
   type <- match.arg(type)
   if (missing(palette)) palette <- "viridis"
@@ -1517,7 +1517,10 @@ plot.mfrm_dff <- function(x,
                                top_n, level, per_page, page, ask, show_matching)
     return(.mfrm_apply_plot_notes(p, show_notes))
   }
-  if (!is.null(level)) stop("Use level with type = 'support' or 'review'.", call. = FALSE)
+  if (type == "pairwise" && !identical(x$design, "multigroup")) {
+    stop("type = 'pairwise' requires a multi-group DFF result (3+ groups); use type = 'contrast' for two-group DFF.",
+         call. = FALSE)
+  }
   screened <- summary(x)
   is_mg <- identical(x$design, "multigroup") && NROW(screened$pairwise)
   tb <- as.data.frame(if (is_mg) screened$pairwise else screened$table)
@@ -1525,6 +1528,14 @@ plot.mfrm_dff <- function(x,
     stop("Rerun analyze_dff() to check logistic separation before plotting contrasts.", call. = FALSE)
   if (any(grepl("saved_mh_needs_refit", tb$InferenceReason, fixed = TRUE)))
     stop("Rerun analyze_dff() to match rating plans before plotting MH contrasts.", call. = FALSE)
+  lv_col <- intersect(c("Level", "Element"), names(tb))[1L]
+  if (!is.null(level)) {
+    keep_lv <- as.character(tb[[lv_col]]) %in% as.character(level)
+    if (!any(keep_lv)) {
+      stop("No DFF rows matched `level`: ", paste(as.character(level), collapse = ", "), ".", call. = FALSE)
+    }
+    tb <- tb[keep_lv, , drop = FALSE]
+  }
   c_col <- intersect(c("Contrast", "Delta", "Estimate"), names(tb))[1L]
   s_col <- intersect(c("SandwichSE", "SE", "ModelSE"), names(tb))
   se_name <- s_col[1L]
@@ -1535,7 +1546,6 @@ plot.mfrm_dff <- function(x,
   total <- nrow(tb)
   n <- .mfrm_validate_count(top_n, "top_n")
   tb <- utils::head(tb[order(-abs(tb$Est)), , drop = FALSE], n)
-  lv_col <- intersect(c("Level", "Element"), names(tb))[1L]
   labels <- if (is_mg) {
     paste0(as.character(tb[[lv_col]]), " | ", tb$FocalGroup, " - ", tb$ReferenceGroup)
   } else {
@@ -1588,9 +1598,9 @@ plot.mfrm_dff <- function(x,
                       sprintf("Stratified score difference (%s), points", paste(groups, collapse = " - "))
                     }
                   } else if (is_mg) {
-                    "DFF Contrast (Focal - Reference), logits"
+                    "DFF Pairwise Contrast (Focal - Reference), logits"
                   } else sprintf("DFF Contrast (%s - %s), logits", x$focal %||% "Focal", x$reference %||% "Reference"),
-                  y = x$facet %||% "Element"),
+                  y = if (is_mg) paste0(x$facet %||% "Element", " | Group Pair") else (x$facet %||% "Element")),
     ggplot2::theme_classic(base_size = base_size),
     ggplot2::theme(legend.position = "bottom", legend.title = ggplot2::element_blank())
   )
@@ -1601,6 +1611,7 @@ plot.mfrm_dff <- function(x,
   }
   attr(p, "mfrm_notes") <- c(sprintf("DFF method: %s.", x$method), x$sign_note,
                               sprintf("Bars show unadjusted 95%% Wald intervals using %s.", se_name),
+                              if (is_mg) "Multi-group pairwise flags require both omnibus and multiplicity-adjusted pairwise significance.",
                               if (x$method %in% c("mml_lrt", "cml_lrt"))
                                 "Flags use likelihood-ratio tests. The bars do not determine the flags.",
                               .mfrm_dff_counts(screened$overview), .mfrm_adjustment_note(tb),

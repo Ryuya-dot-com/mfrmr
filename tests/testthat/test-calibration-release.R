@@ -502,7 +502,7 @@ test_that("JML entry points agree on extreme totals and decision denominators", 
   expect_match(capture.output(print(w)) |> paste(collapse = " "), "Cutoff decisions require review")
   expect_equal(summary(w)$metadata$calibration$Xtreme, 0)
   md <- render_mfrm_report(w)
-  expect_length(strsplit(md, "xtreme = 0", fixed = TRUE)[[1]], 2L)
+  expect_true(grepl("xtreme = 0", md, fixed = TRUE))
   expect_match(md, "48 of 48")
   expect_match(md, "46 of 48")
 

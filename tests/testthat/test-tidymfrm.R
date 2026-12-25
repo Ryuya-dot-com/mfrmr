@@ -214,9 +214,10 @@ test_that("the full Word report writes its tables and rater cards", {
   content <- officer::docx_summary(officer::read_docx(tmp_docx))$text
   expect_true(any(grepl("^Table 1", content)))
   expect_true(any(grepl("Suggested focus", content, fixed = TRUE)))
-  active <- if (identical(wf$diagnostics$fit_method, "posterior")) "PostInfitMnSq" else "InfitMnSq"
+  active <- if (identical(wf$diagnostics$fit_method, "posterior")) "Post. Infit" else "Infit"
   expect_true(active %in% content)
-  expect_true(all(c("Model SE", "Real SE") %in% content) ||
+  expect_true(all(c("SE", "Real SE") %in% content) ||
+              all(c("Model SE", "Real SE") %in% content) ||
               all(c("ModelSE", "RealSE") %in% content))
   expect_true(any(grepl("RealSE uses plug-in InfitMnSq", content, fixed = TRUE)))
   md_check <- render_mfrm_report(wf, format = "markdown", digits = 2L)

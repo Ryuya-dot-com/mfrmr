@@ -452,7 +452,7 @@ test_that("support counts persons once within group and preserves the fitted sco
                                            palette = "viridis"))$data[[1]]$fill)
   expect_error(plot(z, type = "support", level = "absent"), "level")
   expect_error(plot(z, type = "support", top_n = 0), "top_n")
-  expect_error(plot(z, level = "R01"), "support")
+  expect_equal(nrow(plot(z, level = "R01")$data), 1L)
 })
 
 test_that("DFF workflows expose the same primary tests as a matched direct analysis", {

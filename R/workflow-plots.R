@@ -301,6 +301,10 @@
 #'   - `"steps"` / `"category_curves"`: Category characteristic curves (CCCs) and Andrich step thresholds.
 #'   - `"dff_review"`: Person counts, contrasts, unadjusted Wald intervals,
 #'     and screening decisions for all rater levels.
+#'   - `"dff_contrast"`: Contrast forest plot of DFF results (two-group contrasts
+#'     or multi-group pairwise follow-ups; accepts `level` to filter elements).
+#'   - `"dff_pairwise"`: Multi-group (3+ groups) DFF pairwise contrast forest plot
+#'     with optional `level` filtering and pagination (`per_page`, `page`, `ask`).
 #'   - `"dff_support"`: Person and score counts by rater and group after DFF
 #'     diagnosis. Pass `level` to select raters. For this and `"facet_precision"`,
 #'     use `per_page` to paginate, `page` to select one page, and `ask = FALSE`
@@ -356,7 +360,8 @@ plot.tidymfrm <- function(x,
                           type = c("wright", "raters", "steps", "category_curves", "dstudy", "persons",
                                    "person_fit", "residual_qq", "slopes", "drift", "qc", "dashboard",
                                    "dstudy_frontier", "gstudy", "pathway", "fit_sensitivity", "cut_sensitivity",
-                                   "facet_precision", "dff_support", "dff_review"),
+                                   "facet_precision", "dff_support", "dff_review",
+                                   "dff_contrast", "dff_pairwise"),
                           palette = c("okabe_ito", "viridis", "monochrome"),
                           base_size = 11,
                           draw = TRUE,
@@ -367,7 +372,7 @@ plot.tidymfrm <- function(x,
   if (type %in% c("persons", "cut_sensitivity") && !"cut_scores" %in% names(dots))
     dots$cut_scores <- x$diagnostics$decisions$CutFairM
   palette_missing <- missing(palette)
-  if (palette_missing && (type %in% c("dff_support", "dff_review") ||
+  if (palette_missing && (type %in% c("dff_support", "dff_review", "dff_contrast", "dff_pairwise") ||
       (type == "facet_precision" && !is.null(dots$per_page)) ||
       (type == "wright" && (isTRUE(dots$density_overlay) || !is.null(dots$person_group) ||
        !is.null(dots$rater_display) || !is.null(dots$highlight_raters))))) palette <- "viridis"
@@ -422,6 +427,8 @@ plot.tidymfrm <- function(x,
       persons = c("fit_method", "level", "cut_scores"),
       facet_precision = c("facet", "level", "se_type", "per_page", "page", "ask"),
       dff_support = c("top_n", "level", "per_page", "page", "ask"),
+      dff_contrast = ,
+      dff_pairwise = c("top_n", "level", "per_page", "page", "ask"),
       dff_review = c("top_n", "level", "per_page", "page", "ask", "show_matching"),
       character(0)
     )
@@ -530,6 +537,10 @@ plot.tidymfrm <- function(x,
     },
     facet_precision = .tidymfrm_plot_facet_precision(x, palette, base_size, ...),
     dff_support = .mfrm_plot_dff_support(x$diagnostics[["dff_support"]], palette, base_size, ...),
+    dff_contrast = graphics::plot(.tidymfrm_as_dff(x), type = "contrast",
+                                  palette = palette, base_size = base_size, ...),
+    dff_pairwise = graphics::plot(.tidymfrm_as_dff(x), type = "pairwise",
+                                  palette = palette, base_size = base_size, ...),
     dff_review = {
       dg <- x$diagnostics
       screen <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)
@@ -550,7 +561,7 @@ plot.tidymfrm <- function(x,
   if (isTRUE(interactive)) return(.mfrm_plotly(p, type, show_notes = show_notes))
   p <- .mfrm_apply_plot_notes(p, show_notes = show_notes)
   if (isTRUE(draw)) print(p)
-  if (isTRUE(draw) || (type %in% c("dff_support", "dff_review", "facet_precision") && !is.null(dots$per_page)))
+  if (isTRUE(draw) || (type %in% c("dff_support", "dff_review", "dff_contrast", "dff_pairwise", "facet_precision") && !is.null(dots$per_page)))
     invisible(p) else p
 }
 

@@ -371,3 +371,44 @@ test_that("multi-group mml_lrt purification uses sandwich criterion under repeat
   expect_true(all(c("R1", "R2") %in% r_cont$purification$split_elements))
   expect_true(all(r_cont$table$SandwichFlagged[r_cont$table$Level %in% c("R1", "R2")] %in% TRUE))
 })
+
+test_that("multi-group DFF pairwise contrast forest plots work on mfrm_dff and tidymfrm with level filtering", {
+  d <- load_mfrmr_data("example_operational")
+  p_ids <- sort(unique(d$Person))
+  g_map <- stats::setNames(rep(c("G1", "G2", "G3"), length.out = length(p_ids)), p_ids)
+  d$Cohort <- g_map[d$Person]
+  wf <- mfrm_analysis(
+    d, "Person", c("Rater", "Criterion"), "Score",
+    model = "RSM", method = "MML", dff_group = "Cohort",
+    measure = list(quad_points = 15L),
+    diagnose = list(dff_method = "raju_welch", dff_min_obs = 5L)
+  )
+  res <- analyze_dff(wf$fit, "Rater", "Cohort", data = d, method = "raju_welch", min_obs = 5L)
+
+  p_pw <- plot(res, type = "pairwise")
+  expect_s3_class(p_pw, "ggplot")
+  expect_match(p_pw$labels$x, "Pairwise Contrast")
+  expect_match(p_pw$labels$y, "Group Pair")
+  expect_true(any(grepl("omnibus and multiplicity-adjusted pairwise", attr(p_pw, "mfrm_notes", exact = TRUE))))
+
+  p_pw_r1 <- plot(res, type = "pairwise", level = "R01")
+  expect_s3_class(p_pw_r1, "ggplot")
+  expect_equal(nrow(p_pw_r1$data), 3L)
+  expect_error(plot(res, type = "pairwise", level = "NO_SUCH_RATER"), "No DFF rows matched")
+
+  p_wf_pw <- plot(wf, type = "dff_pairwise", draw = FALSE)
+  expect_s3_class(p_wf_pw, "ggplot")
+  expect_match(p_wf_pw$labels$x, "Pairwise Contrast")
+
+  p_wf_pw_r1 <- plot(wf, type = "dff_pairwise", level = "R01", draw = FALSE)
+  expect_s3_class(p_wf_pw_r1, "ggplot")
+  expect_equal(nrow(p_wf_pw_r1$data), 3L)
+
+  p_wf_con <- plot(wf, type = "dff_contrast", draw = FALSE)
+  expect_s3_class(p_wf_con, "ggplot")
+
+  # Two-group DFF rejects type = "pairwise" cleanly
+  res_2g <- analyze_dff(wf$fit, "Rater", "Cohort", data = d, method = "raju_welch",
+                        reference = "G1", focal = "G2", min_obs = 5L)
+  expect_error(plot(res_2g, type = "pairwise"), "multi-group DFF result")
+})

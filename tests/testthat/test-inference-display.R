@@ -152,11 +152,11 @@ test_that("reports preserve equal-count plans and original rating row numbers", 
   md <- render_mfrm_report(wf, "markdown")
   expect_match(md, "Rater 4 x Criterion 3, projected Phi = 0.831", fixed = TRUE)
   expect_match(md, "| 3 | 4 | 12.000 | 0.860 | 0.828 | Yes | Yes |", fixed = TRUE)
-  initial <- strsplit(md, "## 1.", fixed = TRUE)[[1L]][1L]
+  initial <- strsplit(md, "## Method", fixed = TRUE)[[1L]][1L]
   expect_false(grepl("D-Study plans", initial, fixed = TRUE))
   for (sign in c(-1, 1)) {
     report <- render_mfrm_report(wf, facet_contrasts = list(Gap = sign*c(R04 = 1, R02 = -1)))
-    first <- strsplit(report, "## 1.", fixed = TRUE)[[1L]][1L]
+    first <- strsplit(report, "## Method", fixed = TRUE)[[1L]][1L]
     expect_match(first, if (sign == 1) "R04 minus R02" else "R02 minus R04")
     expect_match(first, "95% individual CI", fixed = TRUE)
     expect_match(first, "Shared performances unverified", fixed = TRUE)

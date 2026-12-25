@@ -9,7 +9,7 @@
   type = c("wright", "raters", "steps", "category_curves", "dstudy", "persons",
     "person_fit", "residual_qq", "slopes", "drift", "qc", "dashboard", "dstudy_frontier",
     "gstudy", "pathway", "fit_sensitivity", "cut_sensitivity", "facet_precision",
-    "dff_support", "dff_review"),
+    "dff_support", "dff_review", "dff_contrast", "dff_pairwise"),
   palette = c("okabe_ito", "viridis", "monochrome"),
   base_size = 11,
   draw = TRUE,
@@ -63,6 +63,11 @@ Set \code{reference_bands} for custom limits or \code{half_widths} for the symme
 unadjusted Wald intervals, and screening decisions, or multi-group observed
 group counts, minimum group count, maximum pairwise difference, omnibus
 adjusted p-value, and screening decisions.
+\item \code{"dff_contrast"} displays a contrast forest plot for two-group DFF
+or multi-group pairwise follow-ups (accepts \code{level} to filter elements).
+\item \code{"dff_pairwise"} displays a multi-group (3+ groups) DFF pairwise
+contrast forest plot with optional \code{level} filtering and pagination
+(\code{per_page}, \code{page}, \code{ask}).
 \item \code{"dff_support"} displays person counts and score frequencies by
 rater and group after DFF diagnosis. Pass \code{level} to select raters and
 \code{top_n} to limit the number of raters (default 25 without paging).

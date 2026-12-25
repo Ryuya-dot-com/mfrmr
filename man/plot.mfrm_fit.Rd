@@ -26,8 +26,8 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
 
 \method{plot}{mfrm_dff}(
   x, top_n = 25L, palette = c("okabe_ito", "viridis", "monochrome"),
-  base_size = 11, ..., type = c("contrast", "support", "review"), level = NULL,
-  show_notes = FALSE, per_page = NULL, page = NULL, ask = TRUE,
+  base_size = 11, ..., type = c("contrast", "pairwise", "support", "review"),
+  level = NULL, show_notes = FALSE, per_page = NULL, page = NULL, ask = TRUE,
   show_matching = FALSE)
 
 \method{plot}{mfrm_drift}(
@@ -75,7 +75,9 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
     There is no prompt for file devices, noninteractive sessions or knitr.}
   \item{show_matching}{Logical; for \code{plot.mfrm_dff(type = "review")} on
     two-group MH results, display distinct matched and usable person counts.}
-  \item{level}{For DFF support, optional element labels in display order.
+  \item{level}{For DFF plots (\code{"contrast"}, \code{"pairwise"}, \code{"support"}, or
+    \code{"review"}), optional element labels to display (in display order for
+    \code{"support"}).
     For testlet variance and location intervals, the confidence level.
     For fitted models with \code{type = "persons"}, the nominal level of
     the horizontal Real-SE intervals, supplied in \code{...}.}

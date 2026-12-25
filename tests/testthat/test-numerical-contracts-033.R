@@ -1471,7 +1471,7 @@ test_that("dual MML posterior/plug-in fit indices, fit_method controls, rater ca
 
   # Rater card includes both fit bases, fit rule note, and per-criterion category usage table
   card_md <- render_mfrm_report(wf_mml, rater = "R01", format = "markdown")
-  expect_match(card_md, "PostInfit", fixed = TRUE)
+  expect_match(card_md, "Post. Infit", fixed = TRUE)
   expect_match(card_md, "Category usage by criterion", fixed = TRUE)
   expect_match(card_md, "AllowedMin", fixed = TRUE)
   expect_match(card_md, "posterior-integrated Infit MnSq", fixed = TRUE)

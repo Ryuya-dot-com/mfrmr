@@ -96,7 +96,7 @@
   trimws(gsub('\\\\([\\\\|])', '\\1', cells, perl = TRUE))
 }
 
-.tidymfrm_md_to_html <- function(md_text, title, style = "default") {
+.tidymfrm_md_to_html <- function(md_text, title, style = "apa") {
   lines <- strsplit(md_text, "\n", fixed = TRUE)[[1L]]
   out <- character(0)
   in_table <- FALSE
@@ -584,7 +584,7 @@ format_mfrm_table <- function(x,
   out
 }
 
-.mfrm_apa_rename_cols <- function(df) {
+.mfrm_apa_rename_cols <- function(df, rename_estimate = TRUE) {
   if (!is.data.frame(df) || !ncol(df)) return(df)
   map <- c(
     ObsCount = "n",
@@ -592,7 +592,7 @@ format_mfrm_table <- function(x,
     WeightSum = "Weight Sum",
     ObsAvg = "M",
     FairM = "Fair(M)",
-    Estimate = "Logit",
+    if (isTRUE(rename_estimate)) c(Estimate = "Logit"),
     ModelSE = "SE",
     RealSE = "Real SE",
     SandwichSE = "Sandwich SE",
@@ -629,6 +629,15 @@ format_mfrm_table <- function(x,
   }
   names(df) <- nms
   df
+}
+
+.mfrm_apa_is_logit_detail <- function(heading) {
+  (heading %in% c(
+    "Anchor constraints",
+    "Anchor displacement",
+    "Linked benchmark comparison",
+    "Dynamic Markov Rater Drift Summary"
+  )) || grepl("^Main facet contrasts", heading)
 }
 
 .mfrm_apa_is_core_detail <- function(heading) {
@@ -679,7 +688,50 @@ format_mfrm_table <- function(x,
   )
 }
 
-.mfrm_report_figures <- function(x, style = "default") {
+.tidymfrm_as_dff <- function(x) {
+  dg <- x$diagnostics
+  if (is.null(dg) || is.null(dg$dff)) {
+    stop("Run `step_mfrm_diagnose(dff_group = ...)` before plotting DFF results.", call. = FALSE)
+  }
+  st <- dg$dff_settings %||% list()
+  dff_obj <- list(
+    method = st$method %||% "raju_welch",
+    facet = st$facet %||% x$spec$rater_facet %||% "",
+    group = st$group %||% "",
+    design = st$design %||% "pairwise",
+    groups = st$groups,
+    reference = st$reference,
+    focal = st$focal,
+    p_adjust = st$p_adjust %||% "holm",
+    sign_note = st$sign_note,
+    facet_sign = st$facet_sign %||% -1,
+    repeated = st$repeated,
+    logistic_audit = st$logistic_audit,
+    mh_matching = st$mh_matching,
+    mh_persons = st$mh_persons,
+    strata_counts = st$strata_counts,
+    table = dg$dff,
+    pairwise = dg$dff_pairwise,
+    eligibility = dg$dff_eligibility,
+    support = dg$dff_support,
+    purification = st$purification,
+    anchor_levels = st$anchor_levels
+  )
+  if (isTRUE(dg$split_dff_audited) && dff_obj$method %in% c("mml_lrt", "cml_lrt")) {
+    dff_obj$base_readiness <- if (!is.null(x$fit)) .mfrm_readiness(x$fit) else NULL
+    dff_obj$quadrature_orders <- if (identical(dff_obj$method, "mml_lrt")) {
+      q <- x$fit$quadrature_check$orders
+      if (length(q) == 2L && q[2L] > q[1L]) q else {
+        q0 <- x$fit$control$quad_points %||% 21L
+        c(q0, 2L * q0 + 1L)
+      }
+    } else NULL
+  }
+  class(dff_obj) <- "mfrm_dff"
+  dff_obj
+}
+
+.mfrm_report_figures <- function(x, style = "apa") {
   pal <- if (identical(style, "apa")) "viridis" else "okabe_ito"
   specs <- list(
     list(type = "wright", title = "Wright Map of Examinee Abilities, Facet Locations, and Category Thresholds",
@@ -726,36 +778,7 @@ format_mfrm_table <- function(x,
   dg <- x$diagnostics
   st <- dg$dff_settings %||% list()
   if (identical(st$design, "multigroup") && NROW(dg$dff_pairwise) > 0L) {
-    dff_obj <- list(
-      method = st$method %||% "raju_welch",
-      facet = st$facet %||% x$spec$rater_facet %||% "",
-      group = st$group %||% "",
-      design = "multigroup",
-      groups = st$groups,
-      reference = st$reference,
-      focal = NULL,
-      p_adjust = st$p_adjust %||% "holm",
-      sign_note = st$sign_note,
-      facet_sign = st$facet_sign %||% -1,
-      repeated = st$repeated,
-      logistic_audit = st$logistic_audit,
-      mh_matching = st$mh_matching,
-      table = dg$dff,
-      pairwise = dg$dff_pairwise,
-      eligibility = dg$dff_eligibility
-    )
-    if (isTRUE(dg$split_dff_audited) && dff_obj$method %in% c("mml_lrt", "cml_lrt")) {
-      dff_obj$base_readiness <- if (!is.null(x$fit)) .mfrm_readiness(x$fit) else NULL
-      dff_obj$quadrature_orders <- if (identical(dff_obj$method, "mml_lrt")) {
-        q <- x$fit$quadrature_check$orders
-        if (length(q) == 2L && q[2L] > q[1L]) q else {
-          q0 <- x$fit$control$quad_points %||% 21L
-          c(q0, 2L * q0 + 1L)
-        }
-      } else NULL
-    }
-    class(dff_obj) <- "mfrm_dff"
-    p_mg <- tryCatch(plot(dff_obj, type = "contrast", palette = pal), error = function(e) NULL)
+    p_mg <- tryCatch(plot(.tidymfrm_as_dff(x), type = "pairwise", palette = pal), error = function(e) NULL)
     save_fig(
       p_mg,
       "Multi-Group DFF Pairwise Contrast Forest Plot",
@@ -1264,9 +1287,11 @@ format_mfrm_table <- function(x,
 #' @param level Confidence level for parameter intervals (default `0.95`).
 #'   Supplying a level alone selects model SE. Omit both arguments for the usual report.
 #' @param conf.level Deprecated alias for `level`.
-#' @param style Report formatting style: `"default"` (diagnostic layout) or
-#'   `"apa"` (APA 7th Edition headings, numbered tables and figures with notes,
-#'   booktabs-style HTML rules, and references to MFRM reporting guidelines).
+#' @param style Report formatting style: `"apa"` (default; APA 7th Edition
+#'   headings, Executive Summary, core `Table 1..` vs. appendix `Table S1..`
+#'   with readable headers and notes, booktabs-style HTML rules, split Word wide
+#'   tables, and MFRM reporting citations) or `"default"` (legacy diagnostic
+#'   layout).
 #' @param include_plots Logical; if `TRUE`, embeds representative `ggplot2`
 #'   figures (Wright map and available diagnostic, DFF, drift, and cut-score
 #'   panels). Defaults to `FALSE` to keep routine reports lightweight.
@@ -1298,7 +1323,7 @@ render_mfrm_report <- function(x,
                                se_type = NULL, level = 0.95, facet_contrasts = NULL,
                                contrast_facet = NULL, response_id = NULL, contrast_se_type = NULL, tolerance = NULL,
                                population_alternative = NULL, conf.level = NULL,
-                               style = c("default", "apa"),
+                               style = c("apa", "default"),
                                include_plots = FALSE) {
   style <- match.arg(style)
   if (!is.logical(include_plots) || is.object(include_plots) || !is.null(dim(include_plots)) ||
@@ -1703,9 +1728,17 @@ render_mfrm_report <- function(x,
     doc <- officer::read_docx()
     doc <- officer::body_add_par(doc, title, style = "heading 1")
     if (identical(style, "apa")) {
+      doc <- officer::body_add_par(doc, "Executive Summary", style = "heading 2")
+      for (note in start_here) doc <- officer::body_add_par(doc, note, style = "Normal")
       doc <- officer::body_add_par(doc, "Method", style = "heading 2")
-      if (length(methods_spec)) doc <- officer::body_add_par(doc, methods_spec, style = "Normal")
+      if (length(methods_spec)) {
+        doc <- officer::body_add_par(doc, "Model Specification and Scale Identification", style = "heading 3")
+        doc <- officer::body_add_par(doc, methods_spec, style = "Normal")
+      }
       doc <- officer::body_add_par(doc, apa_ref_note, style = "Normal")
+      if (length(scale_note)) {
+        for (sn in scale_note) doc <- officer::body_add_par(doc, sn, style = "Normal")
+      }
       doc <- officer::body_add_par(doc, "Results", style = "heading 2")
       add_apa_core <- .mfrm_docx_writer(digits, prefix = "Table ")
       if (!is.null(x$fit)) {
@@ -1714,6 +1747,28 @@ render_mfrm_report <- function(x,
           note = "Estimates are in logits; ModelSE and RealSE reflect conditional standard errors.")
         doc <- add_apa_core(doc, "Category Threshold Estimates",
           .mfrm_apa_rename_cols(x$fit$steps[, c("ScaleLevel", "Step", "Estimate", "ModelSE")]))
+        if (!is.null(x$fit$explanatory) && nrow(x$fit$explanatory) > 0L) {
+          doc <- add_apa_core(doc, "Explanatory Facet Covariates",
+            .mfrm_apa_rename_cols(x$fit$explanatory))
+        }
+        if (!is.null(x$method_comparison)) {
+          doc <- add_apa_core(doc, "Multi-Estimator Sensitivity Check",
+            .mfrm_apa_rename_cols(x$method_comparison))
+        }
+        if (!is.null(x$bootstrap)) {
+          doc <- add_apa_core(doc, "Conditional Parametric Bootstrap Facet Uncertainty",
+            .mfrm_apa_rename_cols(x$bootstrap))
+        }
+      }
+      if (!is.null(x$gtheory)) {
+        doc <- add_apa_core(doc, "Generalizability Study Variance Components",
+          .mfrm_apa_rename_cols(tidy(x$gtheory), rename_estimate = FALSE))
+        if (NROW(plan$table)) {
+          doc <- add_apa_core(doc, "D-Study Plans at the Same Rating Count",
+            .mfrm_apa_rename_cols(plan$table, rename_estimate = FALSE))
+        }
+        doc <- add_apa_core(doc, "Decision Study Candidate Designs",
+          .mfrm_apa_rename_cols(x$gtheory$d_study, rename_estimate = FALSE))
       }
       if (!is.null(x$diagnostics)) {
         basis_cols <- if (identical(dg$fit_method, "posterior"))
@@ -1722,18 +1777,24 @@ render_mfrm_report <- function(x,
         doc <- add_apa_core(doc, "Rater Diagnostic Audit",
           .mfrm_apa_rename_cols(rt[, c("Level", "RatingRows", if ("WeightSum" %in% names(rt)) "WeightSum",
                  "FairM", "Estimate", "ModelSE", "RealSE", basis_cols, "DiagnosticFlag")]),
-          note = "p-values are formatted without leading zeros (< .001 when smaller than .001).")
+          note = sprintf("RealSE uses plug-in InfitMnSq. Unavailable rater screens: %d. DiagnosticFlag screens Infit MnSq + |Infit ZSTD| (for combined Infit-or-Outfit MnSq screening without ZSTD gating, see diagnose_mfrm()). p-values are formatted without leading zeros (< .001 when smaller than .001).",
+                         sum(is.na(rt$ScreenFlagged))))
+        if (any(tested)) {
+          eligible <- pairs[tested, , drop = FALSE]
+          pw_top <- utils::head(eligible[order(-abs(eligible$t)), , drop = FALSE], 10L)
+          doc <- add_apa_core(doc,
+            sprintf("Top Pairwise Bias Contrasts (%s)", if (identical(dg$bias$df_method, "facets"))
+              "RajuSA-Welch, FACETS df convention" else dg$bias$test_label),
+            .mfrm_apa_rename_cols(pw_top[, c("TargetFacet", "TargetLevel", "Context1", "Context2", "Contrast", "ContrastSE", "t", "df", "pValue", "pAdj")]))
+        }
         if (NROW(dg$decisions)) doc <- add_apa_core(doc, "Cut-Score Classification Sensitivity",
           .mfrm_apa_rename_cols(dg$decisions))
-      }
-      if (!is.null(x$gtheory)) {
-        doc <- add_apa_core(doc, "Generalizability Study Variance Components", .mfrm_apa_rename_cols(tidy(x$gtheory)))
-        doc <- add_apa_core(doc, "Decision Study Candidate Designs", .mfrm_apa_rename_cols(x$gtheory$d_study))
       }
       core_headings <- Filter(.mfrm_apa_is_core_detail, names(details))
       supp_headings <- setdiff(names(details), core_headings)
       for (heading in core_headings) {
-        doc <- add_apa_core(doc, heading, .mfrm_apa_rename_cols(details[[heading]]))
+        doc <- add_apa_core(doc, heading,
+          .mfrm_apa_rename_cols(details[[heading]], rename_estimate = .mfrm_apa_is_logit_detail(heading)))
       }
       if (length(report_figs)) {
         for (fi in seq_along(report_figs)) {
@@ -1745,11 +1806,21 @@ render_mfrm_report <- function(x,
         }
       }
       supp_nonempty <- Filter(function(h) NROW(details[[h]]) > 0L, supp_headings)
-      if (length(supp_nonempty)) {
+      if (length(supp_nonempty) || (NROW(unexpected) && max_unexpected > 0L)) {
         doc <- officer::body_add_par(doc, "Appendix: Supplementary Audit Tables", style = "heading 2")
         add_apa_supp <- .mfrm_docx_writer(digits, prefix = "Table S")
         for (heading in supp_nonempty) {
-          doc <- add_apa_supp(doc, heading, .mfrm_apa_rename_cols(details[[heading]]))
+          doc <- add_apa_supp(doc, heading, .mfrm_apa_rename_cols(details[[heading]], rename_estimate = FALSE))
+        }
+        if (NROW(unexpected) && max_unexpected > 0L) {
+          doc <- add_apa_supp(doc, "Unexpected Ratings to Review", unexpected)
+        }
+      }
+      if (isTRUE(include_rater_cards) && !is.null(x$diagnostics) && nrow(rt) > 0L) {
+        doc <- officer::body_add_par(doc, "Appendix: Individual Rater Calibration Feedback Cards", style = "heading 2")
+        for (i in seq_len(nrow(rt))) {
+          doc <- officer::body_add_par(doc, paste("Rater", rt$Level[i], "-", rt$DiagnosticFlag[i]), style = "heading 3")
+          doc <- officer::body_add_par(doc, paste("Suggested focus:", rt$RecommendedAction[i]), style = "Normal")
         }
       }
       if (length(interpretation)) {
@@ -2052,11 +2123,22 @@ render_mfrm_report <- function(x,
   if (length(interpretation)) sec <- c(sec, "## Interpretation notes", "", paste0("- ", interpretation), "")
 
   if (identical(style, "apa")) {
-    apa_sec <- c(paste0("# ", title), "", "## Method", "")
-    if (length(methods_spec)) apa_sec <- c(apa_sec, methods_spec, "")
-    apa_sec <- c(apa_sec, apa_ref_note, "", "## Results", "")
+    apa_sec <- c(
+      paste0("# ", title), "",
+      "## Executive Summary", "",
+      paste0("- ", start_here), "",
+      "## Method", ""
+    )
+    if (length(methods_spec)) {
+      apa_sec <- c(apa_sec, "### Model Specification and Scale Identification", "", methods_spec, "")
+    }
+    apa_sec <- c(apa_sec, apa_ref_note, "")
+    if (length(scale_note)) apa_sec <- c(apa_sec, paste0("- ", scale_note), "")
+    apa_sec <- c(apa_sec, "## Results", "")
     tbl_n <- 0L
-    add_apa_md_tbl <- function(tbl_title, df, note = NULL, prefix = "Table ") {
+    supp_n <- 0L
+    add_apa_md_tbl <- function(tbl_title, df, note = NULL, prefix = "Table ",
+                               rename_cols = TRUE, rename_estimate = TRUE) {
       if (is.null(df) || !NROW(df)) return(invisible(NULL))
       if (identical(prefix, "Table ")) {
         tbl_n <<- tbl_n + 1L
@@ -2065,15 +2147,15 @@ render_mfrm_report <- function(x,
         supp_n <<- supp_n + 1L
         lbl <- sprintf("Table S%d", supp_n)
       }
+      disp_df <- if (isTRUE(rename_cols)) .mfrm_apa_rename_cols(df, rename_estimate = rename_estimate) else df
       apa_sec <<- c(
         apa_sec,
         sprintf("**%s**", lbl), "",
         sprintf("*%s*", tbl_title), "",
-        .tidymfrm_fmt_df_md(.mfrm_apa_rename_cols(df), digits = digits), ""
+        .tidymfrm_fmt_df_md(disp_df, digits = digits), ""
       )
       if (length(note) && nzchar(note)) apa_sec <<- c(apa_sec, sprintf("*Note.* %s", note), "")
     }
-    supp_n <- 0L
     if (!is.null(x$fit)) {
       f_cols <- c("Facet", "Level", "ObsCount", "ObsAvg", "FairM", "Estimate", "ModelSE", "RealSE",
                   "FitBasis", "InfitMnSq", "OutfitMnSq")
@@ -2081,21 +2163,45 @@ render_mfrm_report <- function(x,
                      "Estimates are in logits; ModelSE and RealSE reflect conditional standard errors.")
       s_cols <- c("ScaleLevel", "Step", "FromCategory", "ToCategory", "Estimate", "ModelSE")
       add_apa_md_tbl("Category Threshold Estimates", x$fit$steps[, intersect(s_cols, names(x$fit$steps)), drop = FALSE])
+      if (!is.null(x$fit$explanatory) && nrow(x$fit$explanatory) > 0L) {
+        add_apa_md_tbl("Explanatory Facet Covariates", x$fit$explanatory)
+      }
+      if (!is.null(x$method_comparison)) {
+        add_apa_md_tbl("Multi-Estimator Sensitivity Check", x$method_comparison)
+      }
+      if (!is.null(x$bootstrap)) {
+        add_apa_md_tbl("Conditional Parametric Bootstrap Facet Uncertainty", x$bootstrap)
+      }
+    }
+    if (!is.null(x$gtheory)) {
+      add_apa_md_tbl("Generalizability Study Variance Components", tidy(x$gtheory), rename_estimate = FALSE)
+      if (NROW(plan$table)) {
+        add_apa_md_tbl("D-Study Plans at the Same Rating Count", plan$table, rename_estimate = FALSE)
+      }
+      add_apa_md_tbl("Decision Study Candidate Designs", x$gtheory$d_study, rename_estimate = FALSE)
     }
     if (!is.null(x$diagnostics)) {
       rt_cols <- c("Level", "RatingRows", if ("WeightSum" %in% names(rt)) "WeightSum", "ObsCount", "ObsAvg",
                    "FairM", "Estimate", "ModelSE", "RealSE", "FitBasis", .mfrm_fit_metrics, "DiagnosticFlag")
       add_apa_md_tbl("Rater Diagnostic Audit", rt[, intersect(rt_cols, names(rt)), drop = FALSE],
-                     "p-values are formatted without leading zeros (< .001 when smaller than .001).")
+                     sprintf("RealSE uses plug-in InfitMnSq. Unavailable rater screens: %d. DiagnosticFlag screens Infit MnSq + |Infit ZSTD| (for combined Infit-or-Outfit MnSq screening without ZSTD gating, see diagnose_mfrm()). p-values are formatted without leading zeros (< .001 when smaller than .001).",
+                             sum(is.na(rt$ScreenFlagged))))
+      if (any(tested)) {
+        eligible <- pairs[tested, , drop = FALSE]
+        pw_top <- utils::head(eligible[order(-abs(eligible$t)), , drop = FALSE], 10L)
+        add_apa_md_tbl(
+          sprintf("Top Pairwise Bias Contrasts (%s)", if (identical(dg$bias$df_method, "facets"))
+            "RajuSA-Welch, FACETS df convention" else dg$bias$test_label),
+          pw_top[, c("TargetFacet", "TargetLevel", "Context1", "Context2", "Contrast", "ContrastSE", "t", "df", "pValue", "pAdj")]
+        )
+      }
       if (NROW(dg$decisions)) add_apa_md_tbl("Cut-Score Classification Sensitivity", dg$decisions)
-    }
-    if (!is.null(x$gtheory)) {
-      add_apa_md_tbl("Generalizability Study Variance Components", tidy(x$gtheory))
-      add_apa_md_tbl("Decision Study Candidate Designs", x$gtheory$d_study)
     }
     core_headings <- Filter(.mfrm_apa_is_core_detail, names(details))
     supp_headings <- setdiff(names(details), core_headings)
-    for (heading in core_headings) add_apa_md_tbl(heading, details[[heading]])
+    for (heading in core_headings) {
+      add_apa_md_tbl(heading, details[[heading]], rename_estimate = .mfrm_apa_is_logit_detail(heading))
+    }
     if (length(report_figs)) {
       fig_dir <- if (identical(format, "markdown") && !is.null(file)) {
         paste0(tools::file_path_sans_ext(file), "_files")
@@ -2121,10 +2227,52 @@ render_mfrm_report <- function(x,
       }
     }
     supp_nonempty <- Filter(function(h) NROW(details[[h]]) > 0L, supp_headings)
-    if (length(supp_nonempty)) {
+    if (length(supp_nonempty) || (NROW(unexpected) && max_unexpected > 0L)) {
       apa_sec <- c(apa_sec, "## Appendix: Supplementary Audit Tables", "")
       for (heading in supp_nonempty) {
-        add_apa_md_tbl(heading, details[[heading]], prefix = "Table S")
+        add_apa_md_tbl(heading, details[[heading]], prefix = "Table S", rename_estimate = FALSE)
+      }
+      if (NROW(unexpected) && max_unexpected > 0L) {
+        add_apa_md_tbl("Unexpected Ratings to Review", unexpected,
+                       note = if ("InputRow" %in% names(unexpected)) "InputRow is the one-based row number in the supplied data frame.",
+                       prefix = "Table S", rename_cols = FALSE)
+      }
+    }
+    if (isTRUE(include_rater_cards) && !is.null(x$diagnostics) && nrow(rt) > 0L) {
+      apa_sec <- c(apa_sec, "## Appendix: Individual Rater Calibration Feedback Cards", "")
+      for (i in seq_len(nrow(rt))) {
+        r_id <- rt$Level[i]
+        rows_scored <- sprintf("- **Ratings scored**: %d%s", rt$RatingRows[i],
+          if ("WeightSum" %in% names(rt)) paste0(" (weight sum = ", format(rt$WeightSum[i], trim = TRUE), ")") else "")
+        if (reviewing) {
+          rows <- rt_obs_ids == rt_raw_levels[i]
+          obs_avg <- if (is.finite(rt$ObsAvg[i])) rt$ObsAvg[i] else
+            mean(.tidymfrm_obs_col(dg$observations, "Observed")[rows])
+          apa_sec <- c(apa_sec, sprintf("### Rater %s -- Review required", .tidymfrm_md_code(r_id)),
+                       sprintf("%s (observed average = %.2f).", rows_scored, obs_avg),
+                       paste("-", rt$RecommendedAction[i]), "")
+          next
+        }
+        r_pos_i <- ("Sign" %in% names(rt)) && is.finite(rt$Sign[i]) && (rt$Sign[i] > 0)
+        rows <- rt_obs_ids == rt_raw_levels[i]
+        residual_note <- .mfrm_residual_note(.tidymfrm_obs_col(dg$observations, "UnexpectedFlag")[rows])
+        cons_line <- sprintf(
+          "- **Consistency (%s)**: `Infit MnSq = %.3f` (`ZSTD = %.2f`), `Outfit MnSq = %.3f` (`ZSTD = %.2f`).",
+          fm_lbl, rt$InfitMnSq[i], rt$InfitZSTD[i], rt$OutfitMnSq[i], rt$OutfitZSTD[i])
+        apa_sec <- c(
+          apa_sec,
+          sprintf("### Rater %s -- %s", .tidymfrm_md_code(r_id), rt$DiagnosticFlag[i]),
+          sprintf("%s (Observed average = %.2f, model-adjusted `Fair(M)` = %.2f).",
+                  rows_scored, rt$ObsAvg[i], rt$FairM[i]),
+          sprintf(if (r_pos_i) {
+            "- **Leniency (`Sign = +1`)**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate more lenient ratings."
+          } else {
+            "- **Severity**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate stricter ratings."
+          }, rt$Estimate[i], rt$ModelSE[i], rt$RealSE[i]),
+          cons_line,
+          sprintf("- **Suggested focus**: %s %s", rt$RecommendedAction[i], residual_note),
+          ""
+        )
       }
     }
     if (length(interpretation)) {

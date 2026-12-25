@@ -325,6 +325,8 @@ mg_rw <- analyze_dff(cal, "Rater", "Group3", sheet_mg, method = "raju_welch")
 mg_rw$table[, c("Level", "GroupsTested", "Statistic", "pAdj", "Flagged")]
 head(mg_rw$pairwise[, c("Level", "ReferenceGroup", "FocalGroup", "Contrast",
                         "pAdj", "OmnibusFlagged", "Flagged")])
+# Pairwise forest plot (optional level = ... to focus on specific elements)
+plot(mg_rw, type = "pairwise", top_n = 12L)
 ```
 
 Under strong group ability impact, fixed-calibration `raju_welch` can be affected by `EAP` shrinkage; prefer `person_score = "WLE"` in `fit_mfrm()` or use split-element `method = "mml_lrt"` (which also reports person-clustered `SandwichStat` / `SandwichP` omnibus Wald tests for dependence robustness) or `"cml_lrt"`. To prevent anchor contamination when multiple elements shift in the same direction, enable stepwise sequential purification (`purify = TRUE`) or designate invariant anchors (`anchor_levels`):

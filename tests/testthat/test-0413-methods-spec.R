@@ -17,7 +17,7 @@ test_that("methods_specification accurately reports MML modes, polarity, centeri
   expect_match(ms_fit, "inference status: ready")
 
   md <- render_mfrm_report(wf, format = "markdown")
-  expect_true(grepl("Model Specification and Scale Identification \\(Methods Draft\\)", md))
+  expect_true(grepl("Model Specification and Scale Identification", md))
   expect_true(grepl(ms_wf, md, fixed = TRUE))
 
   tf_html <- tempfile(fileext = ".html")
@@ -261,4 +261,18 @@ test_that("APA style formats rater cards, scoring batches, splits Table S1, embe
   out_sep <- paste(capture.output(print(summary(f_sep))), collapse = "\n")
   expect_false(grepl("use mfrm_contrasts() for pairwise differences", out_sep, fixed = TRUE))
   expect_match(out_sep, "anchor a non-extreme element to inspect healthy locations")
+
+  # Default style is APA; explicit style = "default" keeps legacy diagnostic layout
+  md_auto <- render_mfrm_report(wf, format = "markdown")
+  expect_true(grepl("## Executive Summary", md_auto, fixed = TRUE))
+  expect_true(grepl("## Method", md_auto, fixed = TRUE))
+  expect_true(grepl("## Results", md_auto, fixed = TRUE))
+  expect_true(grepl("**Table 1**", md_auto, fixed = TRUE))
+  expect_true(grepl("**Table S1**", md_auto, fixed = TRUE))
+  html_auto <- render_mfrm_report(wf, format = "html")
+  expect_true(grepl("border-top:2px solid #000000", html_auto, fixed = TRUE))
+
+  md_legacy <- render_mfrm_report(wf, format = "markdown", style = "default")
+  expect_true(grepl("## Start here", md_legacy, fixed = TRUE))
+  expect_true(grepl("## 1. Rating Design", md_legacy, fixed = TRUE))
 })

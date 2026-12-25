@@ -39,7 +39,13 @@ Unreleased.
   to cover `GPCM` and `mfrm_testlet` `classification_table()` (`$eap_normal`),
   frozen `mfrm_testlet` calibration bundles, and multi-group DFF with
   `purify` / `anchor_levels`.
-- `render_mfrm_report()` (Markdown, HTML, and Word) now includes a factual
+- `render_mfrm_report()` (Markdown, HTML, and Word) now defaults to
+  `style = "apa"` (APA 7th Edition layout grounded in MFRM reporting
+  guidelines, with *Executive Summary*, *Model Specification and Scale
+  Identification*, core `Table 1..` vs. appendix `Table S1..` with readable
+  column headers, split Word wide tables, optional rater feedback cards, and
+  styling for focused rater cards and scoring batches). Pass
+  `style = "default"` for the legacy diagnostic layout. It includes a factual
   *Model Specification and Scale Identification (Methods Draft)* paragraph
   summarizing model, estimator, package version, rubric range (distinguishing
   declared vs. observed bounds), observation weights, empirical Bayes shrinkage,
@@ -48,13 +54,14 @@ Unreleased.
   drift, and testlet settings (also exposed as
   `summary(fit)$methods_specification`, `summary(wf)$methods_specification`,
   `summary(fit_testlet)$methods_specification`, and
-  `summary(fit_drift)$methods_specification`). It adds *Anchor constraints* and
+  `summary(fit_drift)$methods_specification`), *Anchor constraints* and
   *DFF purification and anchors* tables, APA-formatted DFF/sandwich p-values,
-  `style = "apa"` (APA 7th Edition layout grounded in MFRM reporting
-  guidelines, separating core `Table 1..` from appendix `Table S1..` with
-  readable column headers, split Word wide tables, and styling for focused
-  rater cards and scoring batches), and opt-in `include_plots = TRUE` figure
-  embedding (including multi-group DFF pairwise contrast forest plots).
+  and opt-in `include_plots = TRUE` figure embedding (including multi-group
+  DFF pairwise contrast forest plots).
+- `plot.mfrm_dff()` now supports `type = "pairwise"` (multi-group pairwise
+  contrast forest plot) and optional `level` filtering on `"contrast"` and
+  `"pairwise"`; `plot.tidymfrm()` adds `type = "dff_contrast"` and
+  `"dff_pairwise"`.
 - Under isolated boundary separation, `summary(fit)` now advises anchoring a
   non-extreme element to inspect healthy locations or refitting without the
   separated element(s) before calling `mfrm_contrasts()`.

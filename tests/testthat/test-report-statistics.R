@@ -12,7 +12,7 @@ test_that("shared criteria do not obscure separate rater panels in the report op
   d <- d[(d$Person %in% unique(d$Person)[1:24]) == (d$Rater %in% c("R01", "R02")), ]
   w <- mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score")
   report <- render_mfrm_report(w, include_rater_cards = FALSE, max_unexpected = 0L)
-  opening <- strsplit(report, "## 1. Rating Design", fixed = TRUE)[[1L]][1L]
+  opening <- strsplit(report, "## Method", fixed = TRUE)[[1L]][1L]
   expect_match(opening, "graph across all facets has 1 connected subset", fixed = TRUE)
   expect_match(opening, "Person-by-Rater graph: 2 connected component", fixed = TRUE)
   expect_match(opening, "No persons are shared", fixed = TRUE)
@@ -53,7 +53,7 @@ test_that("rater screening follows relative severity and excludes unresolved joi
   expect_equal(predict(x$fit), predict(y$fit), tolerance = 1e-6)
   expect_identical(x$diagnostics$raters$DiagnosticFlag, y$diagnostics$raters$DiagnosticFlag)
   expect_equal(glance(y)$flagged_raters, 0L)
-  opening <- strsplit(render_mfrm_report(y), "## 1.", fixed = TRUE)[[1L]][1L]
+  opening <- strsplit(render_mfrm_report(y), "## Method", fixed = TRUE)[[1L]][1L]
   expect_match(opening, "five or fewer finite locations", fixed = TRUE)
   expect_match(opening, "evaluable ratings", fixed = TRUE)
   expect_output(print(y), "five or fewer finite locations")
