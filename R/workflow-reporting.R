@@ -483,6 +483,261 @@ format_mfrm_table <- function(x,
   list(notes = notes, table = equal_count)
 }
 
+.mfrm_methods_specification_text <- function(fit, n_input_rows = NULL) {
+  if (is.null(fit) || !inherits(fit, "mfrm_fit")) return(NULL)
+  enc <- fit$encoding
+  ctrl <- fit$control %||% list()
+  ver <- tryCatch(as.character(utils::packageVersion("mfrmr")), error = function(e) "unknown")
+
+  model_full <- switch(
+    as.character(fit$model %||% ""),
+    RSM = "Rating Scale Model (RSM)",
+    PCM = "Partial Credit Model (PCM)",
+    GPCM = "Generalized Many-Facet Rasch / Partial Credit Model (GPCM)",
+    as.character(fit$model)
+  )
+  method_full <- switch(
+    as.character(fit$method %||% ""),
+    MML = "marginal maximum likelihood (MML)",
+    CML = "conditional maximum likelihood (CML)",
+    JML = "joint maximum likelihood (JML)",
+    JML_jeffreys = "Jeffreys-penalized joint maximum likelihood (JML_jeffreys)",
+    as.character(fit$method)
+  )
+
+  # 1. Model, estimator, software, sample, and rubric scale
+  omit_txt <- ""
+  if (!is.null(n_input_rows) && is.finite(n_input_rows) && n_input_rows > fit$n_obs) {
+    omit_txt <- sprintf(" (%d input row(s) omitted)", as.integer(n_input_rows - fit$n_obs))
+  }
+  n_cats <- if (is.finite(fit$rating_min) && is.finite(fit$rating_max)) {
+    as.integer(fit$rating_max - fit$rating_min + 1L)
+  } else {
+    NA_integer_
+  }
+  scale_txt <- if (is.finite(n_cats)) {
+    sprintf(" on a declared %d-category scale (%.0f to %.0f)", n_cats, fit$rating_min, fit$rating_max)
+  } else {
+    ""
+  }
+  s1 <- sprintf(
+    "A %s was fitted using %s in mfrmr (version %s) to %d retained ratings from %d examinees%s%s.",
+    model_full, method_full, ver, as.integer(fit$n_obs), as.integer(fit$n_person), omit_txt, scale_txt
+  )
+
+  # 2. Facet polarity (sign orientation)
+  base_facets <- as.character(enc$base_facets %||% character(0))
+  n_bf <- length(base_facets)
+  fdummy <- if (!is.null(enc$facet_dummy)) as.integer(enc$facet_dummy[seq_len(n_bf)]) else integer(n_bf)
+  fnonc <- if (!is.null(enc$facet_noncenter)) as.integer(enc$facet_noncenter[seq_len(n_bf)]) else integer(n_bf)
+  active_idx <- which(fdummy == 0L)
+  dummy_facets <- base_facets[fdummy == 1L]
+
+  f_signs <- vapply(base_facets, function(fn) {
+    rows <- fit$facets[as.character(fit$facets$Facet) == fn, , drop = FALSE]
+    if (nrow(rows) && "Sign" %in% names(rows) && any(is.finite(rows$Sign))) {
+      as.numeric(rows$Sign[which(is.finite(rows$Sign))[1L]])
+    } else {
+      -1.0
+    }
+  }, numeric(1L))
+  neg_facets <- base_facets[fdummy == 0L & f_signs < 0]
+  pos_facets <- base_facets[fdummy == 0L & f_signs > 0]
+
+  join_names <- function(x) {
+    if (length(x) <= 1L) return(x)
+    if (length(x) == 2L) return(paste(x, collapse = " and "))
+    paste0(paste(x[-length(x)], collapse = ", "), ", and ", x[length(x)])
+  }
+
+  pol_parts <- "Person ability was positively oriented (higher logits indicate higher ability)"
+  if (length(neg_facets)) {
+    pol_parts <- c(pol_parts, sprintf(
+      "%s %s negatively oriented (subtracted in the linear predictor; higher logits indicate greater severity or difficulty)",
+      join_names(neg_facets), if (length(neg_facets) == 1L) "was" else "were"
+    ))
+  }
+  if (length(pos_facets)) {
+    pol_parts <- c(pol_parts, sprintf(
+      "%s %s positively oriented (added in the linear predictor; higher logits indicate greater leniency or easiness)",
+      join_names(pos_facets), if (length(pos_facets) == 1L) "was" else "were"
+    ))
+  }
+  if (length(dummy_facets)) {
+    pol_parts <- c(pol_parts, sprintf(
+      "dummy facet(s) %s had main-effect locations fixed at 0 logits",
+      paste(dummy_facets, collapse = ", ")
+    ))
+  }
+  s2 <- paste0(paste(pol_parts, collapse = "; "), ".")
+
+  # 3. Origin, centering, person population, and anchors
+  centered_facets <- base_facets[active_idx[fnonc[active_idx] == 0L]]
+  uncentered_facets <- base_facets[active_idx[fnonc[active_idx] == 1L]]
+  n_facet_anc <- if (!is.null(enc$anchor_fixed)) {
+    sum(vapply(enc$anchor_fixed, function(a) sum(a == 1L), integer(1L)))
+  } else {
+    0L
+  }
+  n_grp_anc <- NROW(enc$group_anchors)
+  n_pers_anc <- if (!is.null(enc$person_anchor)) sum(is.finite(enc$person_anchor)) else 0L
+
+  cscope <- enc$centering_scope %||% 0L
+  origin_parts <- character(0)
+  if (length(centered_facets)) {
+    has_any_anc <- FALSE
+    if (!is.null(enc$anchor_fixed)) {
+      for (fn in centered_facets) {
+        idx_f <- match(fn, base_facets)
+        if (!is.na(idx_f) && idx_f <= length(enc$anchor_fixed) && any(enc$anchor_fixed[[idx_f]] == 1L)) {
+          has_any_anc <- TRUE
+        }
+      }
+    }
+    scope_txt <- if (identical(as.integer(cscope), 1L) || !has_any_anc) {
+      "across all levels"
+    } else {
+      "across unanchored levels"
+    }
+    origin_parts <- c(origin_parts, sprintf(
+      "locations for %s were centered to sum to zero (mean = 0 logits) %s",
+      join_names(centered_facets), scope_txt
+    ))
+  }
+  if (length(uncentered_facets)) {
+    origin_parts <- c(origin_parts, sprintf(
+      "%s %s left uncentered (free origin)",
+      join_names(uncentered_facets), if (length(uncentered_facets) == 1L) "was" else "were"
+    ))
+  }
+
+  pop <- fit$population %||% list()
+  if (identical(fit$method, "MML")) {
+    pmode <- as.character(pop$mode %||% "estimated")
+    psig <- as.numeric(pop$sigma %||% NA_real_)
+    pcoef <- pop$coefficients
+    ptab <- pop$table
+    sd_estimated <- is.data.frame(ptab) && "SD" %in% as.character(ptab$Term)
+    if (identical(pmode, "fixed")) {
+      origin_parts <- c(origin_parts, sprintf(
+        "the latent person distribution was fixed at N(0, %.3g^2) (mean fixed at 0 logits, SD fixed at %.3g %s)",
+        psig, psig, if (isTRUE(all.equal(psig, 1.0))) "logit" else "logits"
+      ))
+    } else if (!length(pcoef)) {
+      origin_parts <- c(origin_parts, sprintf(
+        "the latent person distribution was modeled as zero-mean normal N(0, SD^2) with mean fixed at 0 logits and %s SD (%.3f logits)",
+        if (sd_estimated) "freely estimated" else "fixed", psig
+      ))
+    } else if (length(pcoef) == 1L) {
+      origin_parts <- c(origin_parts, sprintf(
+        "the latent person distribution was modeled as normal with a freely estimated mean (%.3f logits) and %s SD (%.3f logits)",
+        as.numeric(pcoef[1L]), if (sd_estimated) "freely estimated" else "fixed", psig
+      ))
+    } else {
+      cov_nms <- setdiff(names(pcoef), "(Intercept)")
+      origin_parts <- c(origin_parts, sprintf(
+        "the latent person distribution followed a normal latent regression on %s with residual SD %.3f logits",
+        paste(cov_nms, collapse = ", "), psig
+      ))
+    }
+  } else if (identical(fit$method, "CML")) {
+    origin_parts <- c(origin_parts,
+      "person abilities were conditioned out via sufficient total scores during facet calibration (no person distribution assumed)")
+  } else {
+    xt <- ctrl$xtreme %||% 0.0
+    origin_parts <- c(origin_parts, sprintf(
+      "person abilities were estimated jointly with facet locations (extreme-score adjustment xtreme = %.3g)",
+      as.numeric(xt)
+    ))
+  }
+
+  if (n_facet_anc > 0L || n_grp_anc > 0L || n_pers_anc > 0L) {
+    anc_bits <- c(
+      if (n_facet_anc > 0L) sprintf("%d fixed facet element(s)", n_facet_anc),
+      if (n_grp_anc > 0L) sprintf("%d group anchor constraint(s)", n_grp_anc),
+      if (n_pers_anc > 0L) sprintf("%d fixed person ability benchmark(s)", n_pers_anc)
+    )
+    origin_parts <- c(origin_parts, paste("the calibration imposed", paste(anc_bits, collapse = ", ")))
+  }
+  s3 <- paste0("To identify the logit scale origin, ", paste(origin_parts, collapse = "; "), ".")
+
+  # 4. Step structure, interactions, and GPCM scale unit
+  struct_parts <- character(0)
+  step_lbl <- tryCatch(.mfrm_step_label(enc), error = function(e) NA_character_)
+  if (identical(fit$model, "RSM")) {
+    struct_parts <- c(struct_parts, "Category thresholds were shared across facets (Andrich rating scale)")
+  } else if (!is.na(step_lbl) && nzchar(step_lbl)) {
+    if (identical(step_lbl, "Common")) {
+      struct_parts <- c(struct_parts, "Category thresholds were shared across facets")
+    } else {
+      struct_parts <- c(struct_parts, sprintf("Category thresholds varied by %s", step_lbl))
+    }
+  }
+  if (!is.null(enc$interaction_pairs) && length(enc$interaction_pairs) > 0L) {
+    pair_nms <- vapply(enc$interaction_pairs, function(p) paste(p, collapse = ":"), character(1L))
+    ipol <- enc$interaction_policy %||% "strict"
+    struct_parts <- c(struct_parts, sprintf(
+      "pairwise interaction(s) (%s) were included%s",
+      paste(pair_nms, collapse = ", "),
+      if (!identical(ipol, "strict")) sprintf(" under policy '%s'", ipol) else ""
+    ))
+  }
+  if (identical(fit$model, "GPCM")) {
+    sl_fac <- if (!is.null(enc$slope_facet)) {
+      paste(enc$slope_facet, collapse = ", ")
+    } else if (is.data.frame(fit$slopes) && nrow(fit$slopes) && "Facet" %in% names(fit$slopes)) {
+      paste(unique(as.character(fit$slopes$Facet)), collapse = ", ")
+    } else {
+      "unspecified"
+    }
+    sl_type <- enc$slope_type %||% "full_predictor"
+    gpcm_id <- enc$gpcm_mml_identification %||% "free_population"
+    id_desc <- switch(
+      gpcm_id,
+      free_population = "geometric-mean discrimination constrained to 1 with freely estimated person SD",
+      fixed_standard_normal = "a standard-normal N(0, 1) person distribution",
+      unconstrained_slopes = "unconstrained discrimination slopes",
+      gpcm_id
+    )
+    sl_ref <- enc$slope_reference %||% NULL
+    if (length(sl_ref) && nzchar(as.character(sl_ref[1L]))) {
+      id_desc <- sprintf("%s (reference slope family: %s)", id_desc, as.character(sl_ref[1L]))
+    }
+    sl_prior <- ctrl$slope_prior_sd %||% NA_real_
+    prior_txt <- if (is.finite(sl_prior)) sprintf("; log-slope normal prior SD = %.3g", as.numeric(sl_prior)) else ""
+    struct_parts <- c(struct_parts, sprintf(
+      "discrimination slopes were estimated for %s (%s placement; scale unit identified via %s%s)",
+      sl_fac, sl_type, id_desc, prior_txt
+    ))
+  }
+  s4 <- if (length(struct_parts)) paste0(paste(struct_parts, collapse = "; "), ".") else ""
+
+  # 5. Primary scoring, numerical controls, and readiness
+  q_txt <- ""
+  if (identical(fit$method, "MML")) {
+    qp <- ctrl$quad_points %||% NA_integer_
+    qmode <- if (isTRUE(ctrl$adaptive_quad)) "adaptive" else "fixed"
+    if (is.finite(qp)) {
+      q_txt <- sprintf(" with %d-point %s Gauss-Hermite quadrature", as.integer(qp), qmode)
+    }
+  }
+  rd <- .mfrm_readiness(fit)
+  rd_txt <- if (isTRUE(rd$ready)) {
+    "ready"
+  } else {
+    rc <- rd$reason_codes
+    if (length(rc)) sprintf("%s (%s)", rd$status, paste(rc, collapse = ", ")) else as.character(rd$status)
+  }
+  s5 <- sprintf(
+    "Primary person measures used %s%s; optimization %s (inference status: %s).",
+    as.character(fit$score_method %||% "default"), q_txt,
+    if (isTRUE(fit$converged)) "converged" else "did not converge",
+    rd_txt
+  )
+
+  paste(Filter(nzchar, c(s1, s2, s3, s4, s5)), collapse = " ")
+}
+
 #' Render Measurement Reports and Individual Rater Feedback
 #'
 #' Generates a structured Markdown, standalone HTML, or Word (`docx`) report
@@ -920,6 +1175,11 @@ render_mfrm_report <- function(x,
   interpretation <- setdiff(interpretation, c(start_here, .mfrm_jml_extreme_note(x$fit)))
 
   # Use the same identifiable locations in Markdown, HTML and Word tables.
+  methods_spec <- if (!is.null(x$fit)) {
+    .mfrm_methods_specification_text(x$fit, n_input_rows = nrow(x$data))
+  } else {
+    NULL
+  }
   if (!is.null(x$fit)) {
     basis <- dg$fit_method %||% .mfrm_resolve_fit_method(x$fit$facets, x$fit$method)
     x$fit$facets <- .mfrm_fit_display(fit_summary$facets, basis)
@@ -957,6 +1217,10 @@ render_mfrm_report <- function(x,
     doc <- officer::body_add_par(doc, title, style = "heading 1")
     doc <- officer::body_add_par(doc, "Start here", style = "heading 2")
     for (note in start_here) doc <- officer::body_add_par(doc, note, style = "Normal")
+    if (length(methods_spec)) {
+      doc <- officer::body_add_par(doc, "Model Specification and Scale Identification (Methods Draft)", style = "heading 2")
+      doc <- officer::body_add_par(doc, methods_spec, style = "Normal")
+    }
     add_table <- .mfrm_docx_writer(digits)
     if (!is.null(x$fit)) {
       doc <- add_table(doc, "Facet Parameter Estimates",
@@ -1046,7 +1310,9 @@ render_mfrm_report <- function(x,
                 f$population$sigma, f$population$eap_reliability)
       )
     }
-    sec <- c(sec, "", "### Non-Person Facet Parameter Summary", "")
+    sec <- c(sec, "",
+             if (length(methods_spec)) c("### Model Specification and Scale Identification (Methods Draft)", "", methods_spec, ""),
+             "### Non-Person Facet Parameter Summary", "")
     f_cols <- c("Facet", "Level", "ObsCount", "ObsAvg", "FairM", "Estimate", "ModelSE", "RealSE",
                 "FitBasis", "InfitMnSq", "OutfitMnSq")
     f_disp <- f$facets[, f_cols, drop = FALSE]

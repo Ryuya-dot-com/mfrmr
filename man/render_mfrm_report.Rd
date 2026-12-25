@@ -112,7 +112,13 @@ brief individual review notes. Use \code{rater} for a detailed card.
 For manuscript sharing, check IDs, examples and unexpected ratings even
 when cards are omitted. Review page breaks in the destination editor.
 
-The assessment report includes estimator and scoring settings, agreement and its
+The assessment report includes a factual
+\emph{Model Specification and Scale Identification (Methods Draft)} paragraph
+(also accessible programmatically as \code{summary(fit)$methods_specification}
+and \code{summary(wf)$methods_specification}) stating the model, estimator,
+package version, declared rubric scale, facet polarity, centering and person
+population origin constraints, anchor counts, and GPCM scale-unit
+identification. It also includes estimator and scoring settings, agreement and its
 conditional model expectation, reliability and homogeneity screens, anchor
 displacement, observed design connectivity and available multivariate G-Study
 results. The homogeneity test uses diagonal ModelSE variances and is a screen.

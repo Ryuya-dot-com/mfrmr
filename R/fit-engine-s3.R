@@ -911,6 +911,7 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
         out$contrasts <- mfrm_contrasts(object, facet_contrasts, contrast_facet, level = level,
                                         se_type = se_type, response_id = response_id, tolerance = tolerance,
                                         population_alternative = population_alternative)
+    out$methods_specification <- .mfrm_methods_specification_text(object)
     class(out) <- c("summary.mfrm_fit", "list")
     out
 }

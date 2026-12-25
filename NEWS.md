@@ -36,6 +36,13 @@ Unreleased.
   to cover `GPCM` and `mfrm_testlet` `classification_table()` (`$eap_normal`),
   frozen `mfrm_testlet` calibration bundles, and multi-group DFF with
   `purify` / `anchor_levels`.
+- `render_mfrm_report()` (Markdown, HTML, and Word) now includes a factual
+  *Model Specification and Scale Identification (Methods Draft)* paragraph
+  summarizing model, estimator, package version, rubric range, facet polarity,
+  centering and person-population origin constraints, anchors, and `GPCM`
+  scale-unit identification (also exposed as
+  `summary(fit)$methods_specification` and
+  `summary(wf)$methods_specification`).
 - `step_mfrm_diagnose()` and `mfrm_analysis(diagnose = list(...))` now forward
   `dff_purify` and `dff_anchor_levels` (retaining `purification` and
   `anchor_levels` in `wf$diagnostics$dff_settings`), and
