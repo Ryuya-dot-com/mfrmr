@@ -895,10 +895,91 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     out
 }
 
+.mfrm_validate_max_rows <- function(max_rows) {
+    if (!is.numeric(max_rows) || is.factor(max_rows) || is.object(max_rows) ||
+        is.complex(max_rows) || !is.null(dim(max_rows)) || length(max_rows) != 1L ||
+        is.na(max_rows) ||
+        !(is.infinite(max_rows) && max_rows > 0) &&
+        !(is.finite(max_rows) && max_rows >= 1 && max_rows == floor(max_rows))) {
+        stop("`max_rows` must be a positive integer or Inf.", call. = FALSE)
+    }
+    if (is.infinite(max_rows)) Inf else as.integer(max_rows)
+}
+
+.mfrm_format_summary_table <- function(df, cols, digits, use_posterior = FALSE) {
+    sub <- as.data.frame(df)
+    if (use_posterior &&
+        all(c("PostInfitMnSq", "PostOutfitMnSq") %in% names(sub)) &&
+        any(is.finite(sub$PostInfitMnSq))) {
+        sub$InfitMnSq <- sub$PostInfitMnSq
+        sub$OutfitMnSq <- sub$PostOutfitMnSq
+    }
+    unest <- if ("ElementStatus" %in% names(sub)) {
+        !is.na(sub$ElementStatus) &
+            sub$ElementStatus %in% c("boundary_separated", "rank_unidentified", "unobserved")
+    } else {
+        rep(FALSE, nrow(sub))
+    }
+    if (any(unest) && "ModelSE" %in% names(sub)) {
+        sub$ModelSE[unest] <- NA_real_
+    }
+    keep <- intersect(cols, names(sub))
+    if (!length(keep)) return(NULL)
+    out <- sub[, keep, drop = FALSE]
+    est_txt <- NULL
+    if (any(unest) && "Estimate" %in% names(out) && is.numeric(out$Estimate)) {
+        est_num <- out$Estimate
+        fmt <- paste0("%.", digits, "f")
+        est_txt <- ifelse(unest, "not estimable",
+            ifelse(is.finite(est_num), sprintf(fmt, est_num), NA_character_))
+        out$Estimate <- est_txt
+    }
+    out <- round_numeric_df(out, digits)
+    if (!is.null(est_txt)) out$Estimate <- est_txt
+    out
+}
+
+.mfrm_print_summary_table <- function(title, df, cols, slot_name, obj_hint, digits, max_rows,
+                                      by_facet = FALSE, use_posterior = FALSE) {
+    if (!is.data.frame(df) || !nrow(df)) return(invisible(NULL))
+    if (!length(intersect(cols, names(df)))) return(invisible(NULL))
+    cat("\n", title, "\n", sep = "")
+    if (by_facet && "Facet" %in% names(df)) {
+        f_vals <- as.character(df$Facet)
+        f_order <- unique(f_vals)
+        first <- TRUE
+        for (fnm in f_order) {
+            rows_f <- which(f_vals == fnm)
+            n_f <- length(rows_f)
+            take <- if (is.infinite(max_rows)) rows_f else rows_f[seq_len(min(n_f, max_rows))]
+            tab <- .mfrm_format_summary_table(df[take, , drop = FALSE], cols, digits,
+                                              use_posterior = use_posterior)
+            if (!first) cat("\n")
+            first <- FALSE
+            print(tab, row.names = FALSE)
+            if (is.finite(max_rows) && n_f > max_rows) {
+                cat(sprintf("... (%d more %s rows; pass max_rows = Inf or inspect %s$%s)\n",
+                            n_f - max_rows, fnm, obj_hint, slot_name))
+            }
+        }
+    } else {
+        n_tot <- nrow(df)
+        take <- if (is.infinite(max_rows)) seq_len(n_tot) else seq_len(min(n_tot, max_rows))
+        tab <- .mfrm_format_summary_table(df[take, , drop = FALSE], cols, digits,
+                                          use_posterior = use_posterior)
+        print(tab, row.names = FALSE)
+        if (is.finite(max_rows) && n_tot > max_rows) {
+            cat(sprintf("... (%d more rows; pass max_rows = Inf or inspect %s$%s)\n",
+                        n_tot - max_rows, obj_hint, slot_name))
+        }
+    }
+    invisible(NULL)
+}
+
 #' @export
 print.summary.mfrm_fit <- function(x, digits = 3L, max_rows = 12L, ...) {
     digits <- .mfrm_validate_count(digits, "digits", lower = 0L)
-    max_rows <- .mfrm_validate_count(max_rows, "max_rows", lower = 1L)
+    max_rows <- .mfrm_validate_max_rows(max_rows)
     o <- x$overview
     cat(sprintf("%s (%s) | %d persons, %d ratings\n", x$model_label, o$Method, o$Persons, o$N))
     if (!is.null(x$contrasts)) {
@@ -943,27 +1024,26 @@ print.summary.mfrm_fit <- function(x, digits = 3L, max_rows = 12L, ...) {
     if (!is.null(x$quadrature)) cat("Quadrature:", x$quadrature, "\n")
     if (length(x$inference_scope)) cat("Note:", x$inference_scope, "\n")
     if (!is.null(x$population$fixed_assumption)) cat("Note:", x$population$fixed_assumption$note, "\n")
-    show_tbl <- function(title, df, cols, slot_name) {
-        if (!is.data.frame(df) || !nrow(df)) return(invisible(NULL))
-        keep <- intersect(cols, names(df))
-        if (!length(keep)) return(invisible(NULL))
-        sub <- as.data.frame(df[seq_len(min(nrow(df), max_rows)), keep, drop = FALSE])
-        cat("\n", title, "\n", sep = "")
-        print(round_numeric_df(sub, digits), row.names = FALSE)
-        if (nrow(df) > max_rows) {
-            cat(sprintf("... (%d more rows; inspect summary(fit)$%s)\n",
-                        nrow(df) - max_rows, slot_name))
-        }
-    }
-    show_tbl("Facet Estimates:", x$facets,
-             c("Facet", "Level", "Estimate", "ModelSE", "FairM", "InfitMnSq", "OutfitMnSq"),
-             "facets")
-    show_tbl("Category Steps:", x$steps,
-             c("ScaleLevel", "Step", "Estimate", "ModelSE"),
-             "steps")
-    show_tbl("Discrimination Slopes:", x$slopes,
-             c("Facet", "Level", "Estimate", "ModelSE"),
-             "slopes")
+    use_post <- identical(o$Method, "MML") &&
+        is.data.frame(x$facets) &&
+        all(c("PostInfitMnSq", "PostOutfitMnSq") %in% names(x$facets)) &&
+        any(is.finite(x$facets$PostInfitMnSq))
+    .mfrm_print_summary_table(
+        "Facet Estimates:", x$facets,
+        c("Facet", "Level", "Estimate", "ModelSE", "FairM", "InfitMnSq", "OutfitMnSq"),
+        "facets", "summary(fit)", digits, max_rows,
+        by_facet = TRUE, use_posterior = use_post
+    )
+    .mfrm_print_summary_table(
+        "Category Steps:", x$steps,
+        c("ScaleLevel", "Step", "Estimate", "ModelSE"),
+        "steps", "summary(fit)", digits, max_rows
+    )
+    .mfrm_print_summary_table(
+        "Discrimination Slopes:", x$slopes,
+        c("Facet", "Level", "Estimate", "ModelSE"),
+        "slopes", "summary(fit)", digits, max_rows
+    )
     cat("\nPerson Summary:\n")
     ps <- round_numeric_df(x$person_summary[c("MeanAbility", "SDAbility", "ExtremeMin", "ExtremeMax")], digits)
     print(ps, row.names = FALSE)

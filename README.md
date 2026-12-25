@@ -10,9 +10,9 @@ logit scale.
 ## Installation
 
 Run `install.packages("mfrmr")` for the current CRAN release (`0.3.2`).
-GitHub Releases currently provides `0.4.5`, and R-universe tracks the latest
-published release. The Quick start and documentation below describe the
-unreleased `0.4.12` development branch on GitHub (see `?mfrmr_migration` when
+GitHub Releases currently provides `0.4.5`, and R-universe builds from the
+`main` branch (currently `0.4.11`). The Quick start and documentation below
+describe the `0.4.12` development branch (see `?mfrmr_migration` when
 upgrading from `0.3.2`).
 
 ## Quick start

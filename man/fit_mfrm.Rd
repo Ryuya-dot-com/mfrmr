@@ -53,11 +53,14 @@ fit_mfrm(
   \item{model}{\code{"GMFRM"} is accepted as an alias for \code{"GPCM"}; fitted objects retain the code \code{"GPCM"}. Measurement model family: \code{"RSM"} (shared step thresholds across elements), \code{"PCM"} (facet-specific step thresholds governed by \code{step_facet}), or \code{"GPCM"} (GMFRM with facet-specific discrimination and steps governed by \code{slope_facet} and \code{step_facet}).}
   \item{method}{Estimation method: \code{"MML"} (Gauss-Hermite or Laplace-adaptive marginal ML), \code{"JML"} / \code{"JMLE"} (joint ML), \code{"JML_jeffreys"} (Jeffreys/Firth-penalized JML with finite extreme-score estimates and Block-Schur standard errors), or \code{"CML"} (conditional ML conditioning on person total scores for \code{"RSM"} and \code{"PCM"}).}
   \item{step_facet}{For RSM omit this argument for shared thresholds.
-    For PCM or GMFRM, name one facet from \code{facets} for separate
-    centered thresholds at each level. The default selects the last
-    facet for PCM or the last slope family for GMFRM. In RSM and GMFRM,
-    \code{"Common"} and \code{"RSM"} request shared thresholds.}
-  \item{slope_facet}{For GMFRM, names of the non-person facets whose levels have their own discrimination. Each rating's slope is the product of the slopes for its selected levels. Other columns in \code{facets} can contribute additive location effects. MML accepts more than two slope families. Evidence for recovery with these specifications is limited.}
+    For PCM with multiple facets, specify \code{step_facet} (or
+    \code{step_formula}) explicitly; single-facet PCM uses that sole facet.
+    For GMFRM with one \code{slope_facet}, omitting \code{step_facet} defaults
+    to that slope facet; with multiple \code{slope_facet} families, specify
+    \code{step_facet} (or \code{"Common"} / \code{step_formula}) explicitly.
+    In RSM and GMFRM, \code{"Common"} and \code{"RSM"} request shared
+    thresholds.}
+  \item{slope_facet}{For GMFRM, names of the non-person facets whose levels have their own discrimination. Required when \code{model = "GPCM"} has multiple facets; single-facet GMFRM uses that sole facet. Each rating's slope is the product of the slopes for its selected levels. Other columns in \code{facets} can contribute additive location effects. MML accepts more than two slope families. Evidence for recovery with these specifications is limited.}
   \item{rating_min}{Optional integer lower bound of the rubric scale. Inferred from observed scores if \code{NULL}.}
   \item{rating_max}{Optional integer upper bound of the rubric scale. Inferred from observed scores if \code{NULL}.}
   \item{weight}{Optional character string naming a nonnegative observation case-weight column in \code{data}.}

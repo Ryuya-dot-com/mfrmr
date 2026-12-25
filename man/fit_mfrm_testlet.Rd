@@ -105,8 +105,8 @@ mfrm_testlet_batch_fit(
     Use plain scores as in \code{\link{fit_mfrm}} for calibration and prediction.
     Classed score matrices are also rejected in batch fits.}
   \item{model}{Category threshold structure: \code{"RSM"} (common step thresholds), \code{"PCM"} (step thresholds varying across \code{step_facet}), or \code{"GPCM"} (alias \code{"GMFRM"}; adds geometric-mean-one discrimination slopes across \code{slope_facet}).}
-  \item{step_facet}{Facet column owning step thresholds when \code{model = "PCM"} (or optionally when \code{model = "GPCM"}).}
-  \item{slope_facet}{Character vector of one or more columns in \code{facets} whose levels receive geometric-mean-one discrimination slopes when \code{model = "GPCM"}.}
+  \item{step_facet}{Facet column owning step thresholds when \code{model = "PCM"} (required when \code{facets} has multiple entries) or optionally when \code{model = "GPCM"}.}
+  \item{slope_facet}{Character vector of one or more columns in \code{facets} whose levels receive geometric-mean-one discrimination slopes when \code{model = "GPCM"} (required when \code{facets} has multiple entries).}
   \item{slope_type}{\code{"full_predictor"} (default; scales the entire linear predictor and step thresholds) or \code{"ability_only"} (scales latent examinee and testlet abilities only).}
   \item{rating_min, rating_max}{Optional integer lower and upper rubric bounds.}
   \item{anchors}{Optional \code{data.frame} with columns \code{Facet}, \code{Level}, and \code{Anchor} fixing selected facet locations.}

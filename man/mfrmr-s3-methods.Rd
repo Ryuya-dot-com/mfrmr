@@ -82,6 +82,7 @@
 Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint}, \code{anova}, \code{fitted}, \code{residuals}, \code{logLik}, \code{AIC}, \code{BIC}, \code{nobs}, \code{summary}, \code{print}, and \code{as.data.frame}) for objects returned by \pkg{mfrmr}. In particular, \code{predict()} evaluates expected scores, category probability matrices, linear predictors, \code{Fair(M)}, or new-examinee \code{WLE} scores under arbitrary user-supplied \code{newdata} conditions.
 }
 \usage{
+\method{print}{summary.mfrm_fit}(x, digits = 3L, max_rows = 12L, ...)
 \method{update}{mfrm_fit}(object, ..., control = list(), evaluate = TRUE)
 \method{print}{mfrm_dff}(x, ..., type = c("contrast", "support"))
 \method{print}{summary.mfrm_dff}(x, ..., type = c("contrast", "support"))
@@ -121,6 +122,8 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
   \item{object}{A fitted measurement model or G-Study object.}
   \item{k}{Numeric penalty per free parameter for \code{AIC.mfrm_gtheory()}.}
   \item{row.names,optional}{Standard \code{as.data.frame()} arguments.}
+  \item{digits}{Number of decimal places for printed summary tables (default \code{3L}).}
+  \item{max_rows}{Maximum rows printed per facet in \code{Facet Estimates} and per table for steps and slopes (default \code{12L}; pass \code{Inf} to print every row).}
   \item{control}{Named list of numerical changes for \code{update()}.
     Use \code{maxit} or \code{reltol} for any estimator. MML also accepts
     \code{quad_points} and \code{mml_integration} (one of \code{"auto"},

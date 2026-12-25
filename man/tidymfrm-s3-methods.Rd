@@ -25,6 +25,7 @@ Standard S3 methods (\code{anova}, \code{predict}, \code{coef}, \code{vcov}, \co
 \code{summary}, and \code{print}) for \code{tidymfrm} workflow objects.
 }
 \usage{
+\method{print}{summary.tidymfrm}(x, digits = 3L, max_rows = 12L, ...)
 \method{logLik}{tidymfrm}(object, ...)
 \method{nobs}{tidymfrm}(object, ...)
 \method{AIC}{tidymfrm}(object, ..., k = 2)
@@ -49,6 +50,8 @@ Standard S3 methods (\code{anova}, \code{predict}, \code{coef}, \code{vcov}, \co
   \item{nsim,seed}{Number of simulated rating replicates and optional random seed forwarded to \code{\link{simulate.mfrm_fit}}.}
   \item{control,evaluate}{Control overrides and evaluation flag forwarded to \code{update.mfrm_fit()}. Refitting clears stale workflow diagnostics, drift, and companion testlet results.}
   \item{row.names,optional}{Standard \code{as.data.frame()} arguments.}
+  \item{digits}{Number of decimal places for printed summary tables (default \code{3L}).}
+  \item{max_rows}{Maximum rows printed per facet in \code{Facet Estimates} and per table for other summary sections (default \code{12L}; pass \code{Inf} to print every row).}
   \item{component}{Workflow table component forwarded to \code{\link{tidy}}.}
   \item{design_grid,plan}{Candidate D-Study grid or arbitrary allocation plan forwarded to \code{\link{mfrm_d_study}}.}
   \item{...}{For \code{anova()}, \code{AIC()} or \code{BIC()}, additional

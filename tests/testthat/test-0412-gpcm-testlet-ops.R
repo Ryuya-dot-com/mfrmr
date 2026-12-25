@@ -337,3 +337,92 @@ test_that("2-stage nested testlet GPCM classification and bundle match Monte Car
   }
   expect_lt(abs(mean(sums) - exact_mean), 0.15)
 })
+
+test_that("summary(fit) matches MML posterior Infit/Outfit, masks unestimable elements, and truncates per facet", {
+  d <- load_mfrmr_data("example_operational")
+  wf <- mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score", model = "RSM")
+  fit <- wf$fit
+  sf_txt <- paste(capture.output(print(summary(fit))), collapse = "\n")
+  sw_txt <- paste(capture.output(print(summary(wf))), collapse = "\n")
+  td <- tidy(wf, "raters")
+  dg <- diagnose_mfrm(fit)$measures
+  r05_post <- round(td$infit_mnsq[td$term == "R05"], 3)
+  r05_dg <- round(dg$InfitMnSq[dg$Facet == "Rater" & dg$Level == "R05"], 3)
+  r05_plug <- round(fit$facets$InfitMnSq[fit$facets$Facet == "Rater" & fit$facets$Level == "R05"], 3)
+  expect_equal(r05_post, r05_dg)
+  expect_false(identical(r05_post, r05_plug))
+  expect_match(sf_txt, sprintf("R05\\s+[-0-9.]+\\s+[-0-9.]+\\s+[-0-9.]+\\s+%.3f", r05_post))
+  expect_match(sw_txt, sprintf("R05\\s+[-0-9.]+\\s+[-0-9.]+\\s+[-0-9.]+\\s+%.3f", r05_post))
+  expect_true(all(c("InfitMnSq", "PostInfitMnSq") %in% names(summary(fit)$facets)))
+
+  # All-minimum rater prints "not estimable" instead of a huge boundary logit
+  d_ext <- d
+  d_ext$Score[d_ext$Rater == "R01"] <- min(d_ext$Score)
+  wf_ext <- suppressWarnings(mfrm_analysis(d_ext, "Person", c("Rater", "Criterion"), "Score", model = "RSM"))
+  sf_ext <- paste(capture.output(print(summary(wf_ext$fit))), collapse = "\n")
+  sw_ext <- paste(capture.output(print(summary(wf_ext))), collapse = "\n")
+  expect_match(sf_ext, "Rater\\s+R01\\s+not estimable")
+  expect_match(sw_ext, "Rater\\s+R01\\s+not estimable")
+  expect_false(grepl("R01\\s+(28|31)\\.", sf_ext))
+  expect_false(grepl("R01\\s+(28|31)\\.", sw_ext))
+
+  # Per-facet truncation keeps later facets visible and supports max_rows = Inf
+  sf_big <- summary(fit)
+  r_rows <- sf_big$facets[sf_big$facets$Facet == "Rater", , drop = FALSE]
+  c_rows <- sf_big$facets[sf_big$facets$Facet == "Criterion", , drop = FALSE]
+  r_20 <- r_rows[rep(seq_len(nrow(r_rows)), length.out = 20L), , drop = FALSE]
+  r_20$Level <- sprintf("R%02d", seq_len(20L))
+  sf_big$facets <- rbind(r_20, c_rows)
+  txt_12 <- paste(capture.output(print(sf_big)), collapse = "\n")
+  expect_match(txt_12, "R12")
+  expect_false(grepl("R13", txt_12))
+  expect_match(txt_12, "8 more Rater rows; pass max_rows = Inf")
+  expect_match(txt_12, "Criterion")
+  txt_inf <- paste(capture.output(print(sf_big, max_rows = Inf)), collapse = "\n")
+  expect_match(txt_inf, "R20")
+  expect_false(grepl("more Rater rows", txt_inf))
+})
+
+test_that("export_facets_tables merges Excel header rows and keeps Column A compact", {
+  skip_if_not_installed("openxlsx")
+  d <- load_mfrmr_data("example_core")
+  fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "RSM")
+  xlsx <- tempfile(fileext = ".xlsx")
+  on.exit(unlink(xlsx), add = TRUE)
+  export_facets_tables(fit, file = xlsx)
+  zdir <- tempfile()
+  on.exit(unlink(zdir, recursive = TRUE), add = TRUE)
+  utils::unzip(xlsx, files = "xl/worksheets/sheet1.xml", exdir = zdir)
+  xml <- paste(readLines(file.path(zdir, "xl/worksheets/sheet1.xml"), warn = FALSE), collapse = "\n")
+  expect_match(xml, '<mergeCell ref="A1:[A-Z]+1"/>')
+  expect_match(xml, '<mergeCell ref="A2:[A-Z]+2"/>')
+  m <- regmatches(xml, regexpr('<col min="1" max="1" width="([0-9.]+)"', xml))
+  expect_true(nzchar(m))
+  col_a_width <- as.numeric(sub('.*width="([0-9.]+)".*', "\\1", m))
+  expect_lt(col_a_width, 30)
+})
+
+test_that("multi-facet GPCM requires explicit slope_facet and is invariant to facets order", {
+  d <- load_mfrmr_data("example_core")
+  expect_error(
+    fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "GPCM"),
+    "Specify `slope_facet`"
+  )
+  expect_error(
+    fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+             model = "GPCM", slope_facet = c("Rater", "Criterion")),
+    "Specify `step_facet`"
+  )
+  expect_error(
+    fit_mfrm_testlet(d, person = "Person", testlet = "Rater",
+                     facets = c("Rater", "Criterion"), score = "Score", model = "GPCM"),
+    "Specify `slope_facet`"
+  )
+  f1 <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+                 model = "GPCM", slope_facet = "Criterion")
+  f2 <- fit_mfrm(d, "Person", c("Criterion", "Rater"), "Score",
+                 model = "GPCM", slope_facet = "Criterion")
+  expect_equal(f1$loglik, f2$loglik, tolerance = 1e-8)
+  expect_identical(f1$encoding$step_facet, "Criterion")
+  expect_identical(f2$encoding$step_facet, "Criterion")
+})

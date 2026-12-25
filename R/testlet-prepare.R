@@ -266,7 +266,11 @@
       row_sg0 <- match(df[[step_facet]], step_owners) - 1L
     }
     if (is.null(slope_facet)) {
-      slope_facet_use <- if (!is.null(step_facet)) step_facet else facets[length(facets)]
+      if (length(facets) > 1L) {
+        stop("Specify `slope_facet` when `model = 'GPCM'` has multiple facets ",
+             "(for example, `slope_facet = '", facets[length(facets)], "'`).", call. = FALSE)
+      }
+      slope_facet_use <- facets[1L]
     } else {
       if (!is.character(slope_facet) || !length(slope_facet) || anyNA(slope_facet) || any(!nzchar(trimws(slope_facet)))) {
         stop("`slope_facet` must be a non-empty character vector naming columns in `facets`.", call. = FALSE)

@@ -23,6 +23,21 @@ Unreleased.
     `cut_scores`, `leave_one_out` sensitivity checks, and SHA-256 verification.
   - `predict.mfrm_calibration_bundle()` defaults `type` to `"wle"` for
     `mfrm_fit` bundles and `"eap"` for `mfrm_testlet` bundles.
+- **Consistent summary tables and Excel formatting.**
+  - `summary(fit)` now displays posterior-integrated `InfitMnSq` / `OutfitMnSq`
+    for `MML` fits (matching `summary(wf)`, `tidy()`, and `diagnose_mfrm()`).
+  - `summary(fit)` and `summary(wf)` print `"not estimable"` (and mask
+    `ModelSE`) for boundary-separated, rank-unidentified, or unobserved
+    elements, apply `max_rows` per facet so large facets do not hide later
+    facets, and accept `max_rows = Inf`. Both arguments are documented in
+    `?mfrmr-s3-methods` and `?tidymfrm-s3-methods`.
+  - `export_facets_tables()` merges note/detail header rows 1–2 so Excel auto
+    column sizing keeps Column A compact instead of widening to note text.
+- **Explicit `slope_facet` required for multi-facet `GPCM`.**
+  - `fit_mfrm()` and `fit_mfrm_testlet()` now require `slope_facet` when
+    `model = "GPCM"` has multiple facets (and `step_facet` when `slope_facet`
+    names multiple families in `fit_mfrm()`), eliminating silent dependence on
+    `facets` argument order.
 
 # mfrmr 0.4.11
 

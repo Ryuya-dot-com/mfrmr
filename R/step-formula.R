@@ -100,7 +100,8 @@
     rating_min = rating_min, rating_max = rating_max, slope_facet = facets,
     slope_reference = slope_reference, slope_type = "full_predictor",
     gpcm_mml_identification = "fixed_standard_normal",
-    facet_interactions = if (location_interaction) list(facets))
+    facet_interactions = if (location_interaction) list(facets),
+    step_formula = step_formula)
   .mfrm_apply_step_design(enc, step_formula, step_facet)
 }
 

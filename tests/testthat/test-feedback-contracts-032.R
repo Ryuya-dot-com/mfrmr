@@ -124,7 +124,8 @@ test_that("DFF retains weights and population covariates in both likelihood fits
   expect_equal(analyze_dff(f, facet = "Rater", group = "Group", data = shuffled)$table, z$table, tolerance = 1e-10)
   shuffled$Score[1] <- (shuffled$Score[1] %% 4) + 1
   expect_error(analyze_dff(f, facet = "Rater", group = "Group", data = shuffled), "match")
-  g <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "GPCM", step_facet = "Criterion")
+  g <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "GPCM",
+                step_facet = "Criterion", slope_facet = "Criterion")
   expect_error(analyze_dff(g, facet = "Rater", group = "Group"), "cannot be dropped")
 })
 
@@ -162,7 +163,8 @@ test_that("joint refits retain anchored and constrained encodings", {
 test_that("Raju-Welch DFF uses the fixed GPCM calibration with interactions", {
   d <- load_mfrmr_data("example_core")
   f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "GPCM",
-    step_facet = "Criterion", facet_interactions = list(c("Rater", "Criterion")))
+    step_facet = "Criterion", slope_facet = "Criterion",
+    facet_interactions = list(c("Rater", "Criterion")))
   local_mocked_bindings(mfrm_cpp_fast_fit_spec = function(...) stop("unexpected refit"), .package = "mfrmr")
   z <- analyze_dff(f, facet = "Rater", group = "Group", method = "raju_welch")
   expect_equal(nrow(z$table), length(unique(d$Rater)))

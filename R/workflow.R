@@ -1925,20 +1925,7 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
 #' @export
 print.summary.tidymfrm <- function(x, digits = 3L, max_rows = 12L, ...) {
   digits <- .mfrm_validate_count(digits, "digits", lower = 0L)
-  max_rows <- .mfrm_validate_count(max_rows, "max_rows", lower = 1L)
-  show_tbl <- function(title, df, cols, slot_name) {
-    if (!is.data.frame(df) || !nrow(df)) return(invisible(NULL))
-    keep <- intersect(cols, names(df))
-    if (!length(keep)) return(invisible(NULL))
-    sub <- as.data.frame(df[seq_len(min(nrow(df), max_rows)), keep, drop = FALSE])
-    cat("\n", title, "\n", sep = "")
-    print(round_numeric_df(sub, digits), row.names = FALSE)
-    if (nrow(df) > max_rows) {
-      cat(sprintf("... (%d more rows; inspect summary(wf)$%s)\n",
-                  nrow(df) - max_rows, slot_name))
-    }
-  }
-
+  max_rows <- .mfrm_validate_max_rows(max_rows)
   cal <- x$metadata$calibration
   cat("Many-Facet Workflow Summary\n")
   if (is.data.frame(cal) && nrow(cal)) {
@@ -1972,20 +1959,29 @@ print.summary.tidymfrm <- function(x, digits = 3L, max_rows = 12L, ...) {
               collapse = ", "), "\n")
   }
 
-  show_tbl("Facet Estimates:", x$measurement_facets,
-           c("Facet", "Level", "Estimate", "ModelSE", "FairM", "InfitMnSq", "OutfitMnSq"),
-           "measurement_facets")
-  show_tbl("Category Steps:", x$measurement_steps,
-           c("ScaleLevel", "Step", "Estimate", "ModelSE"),
-           "measurement_steps")
-  show_tbl("Discrimination Slopes:", x$measurement_slopes,
-           c("Facet", "Level", "Estimate", "ModelSE"),
-           "measurement_slopes")
+  .mfrm_print_summary_table(
+    "Facet Estimates:", x$measurement_facets,
+    c("Facet", "Level", "Estimate", "ModelSE", "FairM", "InfitMnSq", "OutfitMnSq"),
+    "measurement_facets", "summary(wf)", digits, max_rows,
+    by_facet = TRUE, use_posterior = FALSE
+  )
+  .mfrm_print_summary_table(
+    "Category Steps:", x$measurement_steps,
+    c("ScaleLevel", "Step", "Estimate", "ModelSE"),
+    "measurement_steps", "summary(wf)", digits, max_rows
+  )
+  .mfrm_print_summary_table(
+    "Discrimination Slopes:", x$measurement_slopes,
+    c("Facet", "Level", "Estimate", "ModelSE"),
+    "measurement_slopes", "summary(wf)", digits, max_rows
+  )
 
   if (is.data.frame(x$variance_components) && nrow(x$variance_components)) {
-    show_tbl("Generalizability (G-Study):", x$variance_components,
-             c("Component", "Estimate", "PercentVariance", "SE"),
-             "variance_components")
+    .mfrm_print_summary_table(
+      "Generalizability (G-Study):", x$variance_components,
+      c("Component", "Estimate", "PercentVariance", "SE"),
+      "variance_components", "summary(wf)", digits, max_rows
+    )
   } else if (!is.null(x$gtheory_reason)) {
     cat("\nG-Study unavailable:", x$gtheory_reason, "\n")
   }
@@ -1999,9 +1995,11 @@ print.summary.tidymfrm <- function(x, digits = 3L, max_rows = 12L, ...) {
     cat(sprintf("\nRater Screening: %s (%d unavailable) | Unexpected shown: %d\n",
                 flag_txt, n_unavail, NROW(x$unexpected_top10)))
   }
-  show_tbl("Cut-Score Decisions:", x$decisions,
-           c("CutFairM", "TotalPersons", "DecisionEligible", "PassCount", "PassRatePct"),
-           "decisions")
+  .mfrm_print_summary_table(
+    "Cut-Score Decisions:", x$decisions,
+    c("CutFairM", "TotalPersons", "DecisionEligible", "PassCount", "PassRatePct"),
+    "decisions", "summary(wf)", digits, max_rows
+  )
   if (is.data.frame(x$dff_overview) && nrow(x$dff_overview)) {
     cat(sprintf("\nDFF: %d row(s) in summary(wf)$dff_overview\n", nrow(x$dff_overview)))
   }

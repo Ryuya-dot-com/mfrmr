@@ -448,11 +448,22 @@
     return(step_facet)
   }
   if (model == "RSM") return(NULL)
-  if (model == "GPCM" && length(slope_facet)) {
-    slopes <- unique(as.character(slope_facet))
-    if (any(!slopes %in% facets))
-      stop("`slope_facet` must name one or more facets declared in `facets`.", call. = FALSE)
-    return(slopes[length(slopes)])
+  if (model == "GPCM") {
+    if (length(slope_facet)) {
+      slopes <- unique(as.character(slope_facet))
+      if (any(!slopes %in% facets))
+        stop("`slope_facet` must name one or more facets declared in `facets`.", call. = FALSE)
+      if (length(slopes) > 1L && is.null(step_formula)) {
+        stop("Specify `step_facet` (or `step_facet = \"Common\"` / `step_formula`) when `model = 'GPCM'` has multiple `slope_facet` families.",
+             call. = FALSE)
+      }
+      return(slopes[1L])
+    }
+    if (length(facets) > 1L) {
+      stop("Specify `slope_facet` when `model = 'GPCM'` has multiple facets ",
+           "(for example, `slope_facet = '", facets[length(facets)], "'`).", call. = FALSE)
+    }
+    return(facets[1L])
   }
   if (model == "PCM" && is.null(step_formula) && length(facets) > 1L) {
     stop("Specify `step_facet` (or `step_formula`) when `model = 'PCM'` has multiple facets ",
@@ -991,7 +1002,14 @@
 
   if (is_gpcm) {
     sf_in <- if (is.null(slope_facet)) {
-      if (!is.null(step_facet) && step_facet %in% base_facets) step_facet else base_facets[length(base_facets)]
+      if (identical(caller, "check_mfrm_connectivity()")) {
+        if (!is.null(step_facet) && step_facet %in% base_facets) step_facet else base_facets[length(base_facets)]
+      } else if (length(base_facets) > 1L) {
+        stop("Specify `slope_facet` when `model = 'GPCM'` has multiple facets ",
+             "(for example, `slope_facet = '", base_facets[length(base_facets)], "'`).", call. = FALSE)
+      } else {
+        base_facets[1L]
+      }
     } else {
       unique(as.character(slope_facet))
     }

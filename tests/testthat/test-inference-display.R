@@ -1,6 +1,7 @@
 test_that("tidy intervals follow core readiness and log-slope intervals", {
   d <- mfrmr::load_mfrmr_data("example_core")
-  f <- mfrmr::fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "GPCM", step_facet = "Criterion")
+  f <- mfrmr::fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+                       model = "GPCM", step_facet = "Criterion", slope_facet = "Criterion")
   for (component in c("facets", "persons", "steps", "slopes")) {
     core <- confint(f, component = if (component == "persons") "person" else component,
                     se_type = "model")
@@ -66,7 +67,8 @@ test_that("FairM cutoffs invert weighted expectations for each person's task mix
   for (setting in c("RSM", "PCM", "full_predictor", "ability_only")) {
     model <- if (setting %in% c("RSM", "PCM")) setting else "GPCM"
     f <- mfrmr::fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = model,
-      step_facet = if (model == "RSM") NULL else "Criterion", weight = "Weight",
+      step_facet = if (model == "RSM") NULL else "Criterion",
+      slope_facet = if (model == "GPCM") "Criterion", weight = "Weight",
       spec = if (model == "GPCM") list(slope_type = setting) else list())
     # Independent matrix softmax, with raw data weights rather than encoded mixtures.
     offset <- sum(vapply(split(f$facets, f$facets$Facet), function(tb) tb$Sign[1] * mean(tb$Estimate), numeric(1)))

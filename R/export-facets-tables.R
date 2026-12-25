@@ -396,8 +396,10 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
     openxlsx::addWorksheet(wb, sheet)
     note <- if (nrow(tab)) notes[i] else paste(notes[i], "No eligible comparisons.")
     openxlsx::writeData(wb, sheet, note)
+    if (ncol(tab) > 1L) openxlsx::mergeCells(wb, sheet, cols = seq_len(ncol(tab)), rows = 1)
     if (i <= length(details)) {
       openxlsx::writeData(wb, sheet, details[i], startRow = 2)
+      if (ncol(tab) > 1L) openxlsx::mergeCells(wb, sheet, cols = seq_len(ncol(tab)), rows = 2)
     }
     numeric_columns <- which(vapply(tab, is.numeric, logical(1)))
     values <- tab
