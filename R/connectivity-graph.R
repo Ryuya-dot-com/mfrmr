@@ -83,7 +83,7 @@
 
 # Return only positive overlaps. Isolated raters are kept in the node table.
 .mfrm_graph_pairs <- function(edges) {
-  raters <- sort(unique(edges$Rater), method = "radix")
+  raters <- .mfrm_sort_radix(unique(edges$Rater))
   incidence <- Matrix::sparseMatrix(i = match(edges$Person, unique(edges$Person)),
                                     j = match(edges$Rater, raters), x = 1)
   pairs <- Matrix::summary(Matrix::triu(Matrix::crossprod(incidence), k = 1L))

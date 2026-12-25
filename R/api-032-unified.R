@@ -512,7 +512,7 @@
   row_idx <- which(keep)
   d_work <- orig_df[keep, , drop = FALSE]
   g_chr <- g_chr[keep]
-  g_lvls <- sort(unique(g_chr), method = "radix")
+  g_lvls <- .mfrm_sort_radix(unique(g_chr))
   if (length(g_lvls) < 2L) {
     stop("Grouping column '", group, "' must have at least 2 distinct levels.", call. = FALSE)
   }

@@ -27,7 +27,7 @@
   bridge_persons <- character()
   if (n_components == 1L) {
     rater <- match(edges$Rater, rater_levels)
-    by_rater <- order(rater, method = "radix")
+    by_rater <- .mfrm_order_radix(rater)
     assigned <- split(rater[by_rater], edges$Person[by_rater])
     # Another person with the same assignment supplies every link in that assignment.
     candidates <- names(assigned)[lengths(assigned) > 1L & !duplicated(assigned) & !duplicated(assigned, fromLast = TRUE)]

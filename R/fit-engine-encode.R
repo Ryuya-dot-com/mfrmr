@@ -10,7 +10,7 @@
   if (length(u) > 0L && !anyNA(num) && !anyDuplicated(num)) {
     u[order(num)]
   } else {
-    sort(u, method = "radix")
+    .mfrm_sort_radix(u)
   }
 }
 

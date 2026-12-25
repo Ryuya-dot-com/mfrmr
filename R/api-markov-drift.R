@@ -883,8 +883,121 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
             mu_sigma = mu_sigma, delta_sigma = delta_sigma, beta1_sd = beta1_sd, step_sd = step_sd,
             person_mean = person_mean, person_sd = person_sd, est_pop_mean = est_pop_mean, est_pop_sd = est_pop_sd,
             logistic_scale = logistic_scale, quad_points = quad_points, maxit = maxit, tol = tol, missing = missing,
-            drift_threshold = drift_threshold, flag_se_ratio = flag_se_ratio), hyper_se_version = 2L), class = "mfrm_drift")
+            drift_threshold = drift_threshold, flag_se_ratio = flag_se_ratio), hyper_se_version = 2L,
+        near_boundary = .drift_near_boundary_elements(dat, tabs$severity_table, tabs$facet_table)), class = "mfrm_drift")
+    .drift_warn_near_boundary(out_obj)
     .drift_refresh_object(out_obj)
+}
+
+.drift_near_boundary_elements <- function(dat, severity_table, facet_table) {
+    empty <- data.frame(
+        Facet = character(), Level = character(), ObsCount = integer(),
+        ExtremeCount = integer(), ExtremeShare = numeric(), Endpoint = character(),
+        Estimate = numeric(), ModelSE = numeric(), stringsAsFactors = FALSE
+    )
+    if (!is.list(dat) || !length(dat$x) || !is.finite(dat$K) || dat$K < 2L) return(empty)
+    hits <- list()
+    mean_finite <- function(v) {
+        if (!length(v)) return(NA_real_)
+        ok <- is.finite(v)
+        if (any(ok)) mean(v[ok]) else NA_real_
+    }
+    # Check unanchored raters (both near-boundary and 100%-extreme, since raters
+    # carry a prior in drift models and are not flagged by dat$fixed_separated).
+    rater_col <- dat$columns$rater
+    r_lvls <- dat$levels$rater
+    for (r in seq_len(dat$R)) {
+        if (isTRUE(dat$rater_anchored[r])) next
+        rr <- which(dat$r == r)
+        n_tot <- length(rr)
+        if (n_tot < 10L) next
+        n_lo <- sum(dat$x[rr] == 1L)
+        n_hi <- sum(dat$x[rr] == dat$K)
+        endpoint <- if (n_lo >= n_hi) "minimum" else "maximum"
+        n_ext <- max(n_lo, n_hi)
+        if (n_ext > 0L && n_ext <= n_tot &&
+            (n_ext / n_tot) >= 0.95 &&
+            (n_tot - n_ext) <= max(2L, floor(0.02 * n_tot))) {
+            lv <- r_lvls[r]
+            est_val <- NA_real_
+            se_val <- NA_real_
+            if (is.data.frame(severity_table) && nrow(severity_table) > 0L) {
+                sr <- severity_table[severity_table$Rater == lv, , drop = FALSE]
+                if (nrow(sr) > 0L) {
+                    est_val <- mean_finite(as.numeric(sr$Estimate))
+                    se_val <- mean_finite(as.numeric(sr$TotalSE))
+                    if (!is.finite(se_val)) se_val <- mean_finite(as.numeric(sr$ConditionalSE))
+                }
+            }
+            hits[[length(hits) + 1L]] <- data.frame(
+                Facet = rater_col,
+                Level = as.character(lv),
+                ObsCount = as.integer(n_tot),
+                ExtremeCount = as.integer(n_ext),
+                ExtremeShare = n_ext / n_tot,
+                Endpoint = endpoint,
+                Estimate = est_val,
+                ModelSE = se_val,
+                stringsAsFactors = FALSE
+            )
+        }
+    }
+    # Check unanchored fixed facets (near-boundary only; 100%-extreme is caught by fixed_separated).
+    for (fc in dat$active_facets) {
+        f_lvls <- dat$levels[[fc]]
+        f_idx <- dat$facet_idx[[fc]]
+        f_anc <- dat$facet_anchored[[fc]]
+        if (!length(f_lvls) || !length(f_idx)) next
+        for (li in seq_along(f_lvls)) {
+            if (isTRUE(f_anc[li])) next
+            rr <- which(f_idx == li)
+            n_tot <- length(rr)
+            if (n_tot < 10L) next
+            n_lo <- sum(dat$x[rr] == 1L)
+            n_hi <- sum(dat$x[rr] == dat$K)
+            endpoint <- if (n_lo >= n_hi) "minimum" else "maximum"
+            n_ext <- max(n_lo, n_hi)
+            if (n_ext > 0L && n_ext < n_tot &&
+                (n_ext / n_tot) >= 0.95 &&
+                (n_tot - n_ext) <= max(2L, floor(0.02 * n_tot))) {
+                lv <- f_lvls[li]
+                est_val <- NA_real_
+                se_val <- NA_real_
+                if (is.data.frame(facet_table) && nrow(facet_table) > 0L) {
+                    fr <- facet_table[facet_table$Facet == fc & facet_table$Level == lv, , drop = FALSE]
+                    if (nrow(fr) > 0L) {
+                        est_val <- as.numeric(fr$Estimate[1L])
+                        se_val <- as.numeric(fr$TotalSE[1L])
+                        if (!is.finite(se_val)) se_val <- as.numeric(fr$ConditionalSE[1L])
+                    }
+                }
+                hits[[length(hits) + 1L]] <- data.frame(
+                    Facet = fc,
+                    Level = as.character(lv),
+                    ObsCount = as.integer(n_tot),
+                    ExtremeCount = as.integer(n_ext),
+                    ExtremeShare = n_ext / n_tot,
+                    Endpoint = endpoint,
+                    Estimate = est_val,
+                    ModelSE = se_val,
+                    stringsAsFactors = FALSE
+                )
+            }
+        }
+    }
+    if (!length(hits)) empty else do.call(rbind, hits)
+}
+
+.drift_warn_near_boundary <- function(fit) {
+    nb <- fit$near_boundary
+    if (is.data.frame(nb) && nrow(nb) > 0L) {
+        nb_desc <- paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
+                         collapse = ", ")
+        warning("Near-boundary extreme score concentration detected for ", nb_desc,
+            ". Although not fully separated, extreme estimates can distort the sum-to-zero origin, Fair(M), and pass rates. ",
+            "Verify these ratings and consider sensitivity analysis.", call. = FALSE)
+    }
+    invisible(nb)
 }
 
 .drift_estimate_outer <- function(dat, quad, layout, drift_mode, eb_method, mu_sigma, delta_sigma, beta1_sd,
@@ -1729,6 +1842,12 @@ print.mfrm_drift <- function(x, digits = 3, ...) {
         digits, ms$MML_LogLik, digits, ms$LaplaceLogPost, ms$EffectiveDF, digits, ms$EAPReliability))
     cat(sprintf("  Checks: NumericalReady = %s | QuadratureStable = %s | BridgePersons = %d | Flagged raters = %s\n",
         x$checks$NumericalReady, x$checks$QuadratureStable, x$checks$BridgePersons, flag_txt))
+    nb <- x$near_boundary
+    if (is.data.frame(nb) && nrow(nb) > 0L) {
+        cat("  Near-boundary concentration:",
+            paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
+                  collapse = ", "), "\n")
+    }
     if (isTRUE(x$checks$PopSDAtBoundary)) {
         cat("  Review: Estimated population SD hit its numerical boundary; refit with a fixed `person_sd` or inspect score variance.\n")
     } else if (!isTRUE(x$checks$QuadratureStable)) {
@@ -1796,7 +1915,7 @@ summary.mfrm_drift <- function(object, level = 0.95, se_type = c("total", "condi
     }
     structure(list(model_summary = object$model_summary, rater_drift = object$rater_drift_table, drift_sd_intervals = ci_sd,
         severity_intervals = ci_sev, facets = object$facet_table, population = object$population_table,
-        checks = object$checks, level = level, se_type = se_type, notes = notes), class = "summary.mfrm_drift")
+        checks = object$checks, near_boundary = object$near_boundary, level = level, se_type = se_type, notes = notes), class = "summary.mfrm_drift")
 }
 
 print.summary.mfrm_drift <- function(x, digits = 3, ...) {
@@ -1807,6 +1926,12 @@ print.summary.mfrm_drift <- function(x, digits = 3, ...) {
     cat(sprintf("MML logLik = %.*f | Laplace logPost = %.*f | Effective df = %.2f | Effective AIC = %.*f | EAP rel = %.*f\n\n",
         digits, ms$MML_LogLik, digits, ms$LaplaceLogPost, ms$EffectiveDF, digits, ms$EffectiveAIC, digits,
         ms$EAPReliability))
+    nb <- x$near_boundary
+    if (is.data.frame(nb) && nrow(nb) > 0L) {
+        cat("Near-boundary concentration:",
+            paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
+                  collapse = ", "), "\n\n")
+    }
     if (is.data.frame(x$population) && nrow(x$population) > 0L) {
         cat("Population Ability Distribution:\n")
         pop_print <- x$population[, c("Parameter", "Estimate", "ConditionalSE", "TotalSE", "Constraint"), drop = FALSE]

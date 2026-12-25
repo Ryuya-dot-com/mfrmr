@@ -6,7 +6,7 @@
   id <- function(cols) .mfrm_group_id(d, cols)
   work <- id(keys)
   slot <- id(c(keys, rater))
-  levels <- sort(unique(as.character(d[[criterion]])), method = "radix")
+  levels <- .mfrm_sort_radix(unique(as.character(d[[criterion]])))
   if (length(levels) < 2L) return(list())
   rows <- split(which(enc$weight > 0), factor(as.character(d[[criterion]][enc$weight > 0]), levels = levels))
   lapply(utils::combn(levels, 2L, simplify = FALSE), function(pair) {

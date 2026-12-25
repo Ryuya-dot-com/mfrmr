@@ -194,7 +194,7 @@ normalize_facet_interactions <- function(facet_interactions, facet_names) {
             stop("`facet_interactions` terms must name two distinct facets. Problem term: ", shQuote(paste(parts,
                 collapse = ":")), ".", call. = FALSE)
         }
-        canonical[i] <- paste(sort(parts, method = "radix"), collapse = "\r")
+        canonical[i] <- paste(.mfrm_sort_radix(parts), collapse = "\r")
         names_out[i] <- paste(parts, collapse = ":")
     }
     if (any(duplicated(canonical))) {
@@ -809,7 +809,7 @@ calc_interrater_agreement <- function(obs_df, facet_cols, rater_facet, res = NUL
             exp_unavail_vec[pid] <- n_ok - n_exp
             exp_reason_vec[pid] <- if (n_exp == n_ok)
                 "available"
-            else paste(sort(unique(expected_reasons[expected_reasons != "available"]), method = "radix"), collapse = ";")
+            else paste(.mfrm_sort_radix(unique(expected_reasons[expected_reasons != "available"])), collapse = ";")
             exact_vec[pid] <- exact_count/n_ok
             exp_exact_vec[pid] <- if (n_exp == n_ok)
                 mean(exp_vals)
@@ -844,8 +844,8 @@ calc_interrater_agreement <- function(obs_df, facet_cols, rater_facet, res = NUL
             "available"
         else if (total_pairs == 0)
             "no_matched_scores"
-        else paste(sort(unique(unlist(strsplit(pair_tbl$ExpectedReason[pair_tbl$N > 0 & !is.finite(pair_tbl$ExpectedExact)],
-            ";", fixed = TRUE))), method = "radix"), collapse = ";"), Contexts = contexts_with_pairs, TotalPairs = total_pairs,
+        else paste(.mfrm_sort_radix(unique(unlist(strsplit(pair_tbl$ExpectedReason[pair_tbl$N > 0 & !is.finite(pair_tbl$ExpectedExact)],
+            ";", fixed = TRUE)))), collapse = ";"), Contexts = contexts_with_pairs, TotalPairs = total_pairs,
         OpportunityCount = total_pairs, ExactAgreements = total_exact, ExpectedAgreements = ifelse(expected_available,
             total_expected, NA_real_), ExactAgreement = ifelse(total_pairs > 0, total_exact/total_pairs, NA_real_),
         ExpectedExactAgreement = ifelse(expected_available && total_pairs > 0, total_expected/total_pairs,
@@ -927,8 +927,8 @@ compute_principal_components <- function(cor_matrix, n_factors) {
     p_chr <- as.character(person_vec)
     l_chr <- as.character(level_vec)
     if (!length(p_chr)) return(data.frame())
-    u_p <- sort(unique(p_chr), method = "radix")
-    u_l_sorted <- sort(unique(l_chr), method = "radix")
+    u_p <- .mfrm_sort_radix(unique(p_chr))
+    u_l_sorted <- .mfrm_sort_radix(unique(l_chr))
     np <- length(u_p)
     nl <- length(u_l_sorted)
     p_i <- match(p_chr, u_p)

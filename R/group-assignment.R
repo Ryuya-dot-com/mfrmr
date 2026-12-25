@@ -89,7 +89,7 @@
   # Refine blocks one coordinate at a time, even for many isolated raters.
   block <- match(strata, strata)
   for (j in seq_len(ncol(x))) {
-    i <- order(block, x[, j], method = "radix")
+    i <- .mfrm_order_radix(block, x[, j])
     separate <- diff(block[i]) != 0L | diff(x[i, j]) > 1e-9
     block[i] <- cumsum(c(TRUE, separate))
     if (all(separate)) break

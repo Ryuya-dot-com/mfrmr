@@ -581,8 +581,8 @@ mfrm_bipartite_components <- function(cells, facet, basis, include_persons = FAL
         component_edges <- sum(edges$Person %in% component_persons & edges[[facet]] %in% component_levels)
         components[[length(components) + 1L]] <- data.frame(Basis = basis, Facet = facet, Component = length(components) +
             1L, Persons = length(component_persons), FacetLevels = length(component_levels), Edges = component_edges,
-            LevelLabels = paste(sort(component_levels, method = "radix"), collapse = ", "), PersonLabels = if (isTRUE(include_persons)) {
-                paste(sort(component_persons, method = "radix"), collapse = ", ")
+            LevelLabels = paste(.mfrm_sort_radix(component_levels), collapse = ", "), PersonLabels = if (isTRUE(include_persons)) {
+                paste(.mfrm_sort_radix(component_persons), collapse = ", ")
             }
             else {
                 ""
@@ -1028,18 +1028,18 @@ summary.mfrm_data_description <- function(object, digits = 3, top_n = 10, ...) {
         if ("TotalMissing" %in% names(missing_tbl))
             missing_tbl <- missing_tbl[c("Column", "Missing", "CodedMissing", "TotalMissing", "TotalMissingRate")]
         totals <- missing_tbl$TotalMissing %||% missing_tbl$Missing
-        missing_tbl <- utils::head(missing_tbl[order(-totals, missing_tbl$Column, method = "radix"), , drop = FALSE], top_n)
+        missing_tbl <- utils::head(missing_tbl[.mfrm_order_radix(-totals, missing_tbl$Column), , drop = FALSE], top_n)
         rownames(missing_tbl) <- NULL
     }
     by_level <- object$missing_by_level
     if (NROW(by_level)) {
-        by_level <- .mfrm_bind_rows(lapply(split(by_level, factor(by_level$Facet, levels = sort(unique(by_level$Facet), method = "radix"))), function(x) {
+        by_level <- .mfrm_bind_rows(lapply(split(by_level, factor(by_level$Facet, levels = .mfrm_sort_radix(unique(by_level$Facet)))), function(x) {
             rate <- x$MissingExpectedRate %||% x$MissingScoreRate
             affected <- x$MissingScores > 0L
             if ("ExpectedCells" %in% names(x))
                 affected <- affected | x$MissingExpectedCells > 0L | x$UnexpectedObservedCells > 0L
             x <- x[affected, , drop = FALSE]
-            idx <- order(-rate[affected], -x$MissingScoreRate, -x$InputRows, x$Level, method = "radix")
+            idx <- .mfrm_order_radix(-rate[affected], -x$MissingScoreRate, -x$InputRows, x$Level)
             utils::head(x[idx, , drop = FALSE], top_n)
         }))
         rownames(by_level) <- NULL
@@ -1188,7 +1188,7 @@ summary.mfrm_anchor_review <- function(object, digits = 3, top_n = 10, ...) {
     issue_counts <- as.data.frame(object$issue_counts %||% data.frame(), stringsAsFactors = FALSE)
     if (nrow(issue_counts) > 0 && all(c("Issue", "N") %in% names(issue_counts))) {
         ic <- issue_counts[!is.na(issue_counts$N) & issue_counts$N > 0, , drop = FALSE]
-        ic <- ic[order(-ic$N, ic$Issue, method = "radix"), , drop = FALSE]
+        ic <- ic[.mfrm_order_radix(-ic$N, ic$Issue), , drop = FALSE]
         issue_counts <- utils::head(ic, n = top_n)
     }
     facet_summary <- as.data.frame(object$facet_summary %||% data.frame(), stringsAsFactors = FALSE)

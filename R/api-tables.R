@@ -174,7 +174,7 @@ collect_mfrm_caveats <- function(prep = NULL, score_distribution = NULL, include
         score_map <- as.data.frame(prep$score_map %||% data.frame(), stringsAsFactors = FALSE)
         if (nrow(score_map) > 0L && all(c("OriginalScore", "InternalScore") %in% names(score_map)) &&
             any(as.character(score_map$OriginalScore) != as.character(score_map$InternalScore))) {
-            add_caveat(severity = "info", condition = "score_categories_recoded", categories = sort(unique(as.character(score_map$OriginalScore)), method = "radix"),
+            add_caveat(severity = "info", condition = "score_categories_recoded", categories = .mfrm_sort_radix(unique(as.character(score_map$OriginalScore))),
                 category_type = "recoded", message = "Observed score categories were internally recoded; inspect `describe_mfrm_data(...)$score_support$score_map` before interpreting category labels.",
                 action = "Use `describe_mfrm_data(...)$score_support$score_map` when connecting internal category estimates back to original score labels.")
         }

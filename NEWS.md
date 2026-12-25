@@ -2,6 +2,26 @@
 
 Unreleased.
 
+## Bug fixes and reliability
+
+- **Unmarked non-ASCII / Japanese CSV input no longer errors during sorting.**
+  - Character columns read with `read.csv()` that carry `"unknown"` encoding
+    (such as Japanese examinee, rater, or criterion names) previously failed
+    under radix sorting with `"Character encoding must be UTF-8, Latin-1 or bytes"`.
+    All internal radix sorting now prepares an encoding-safe temporary sort key
+    while preserving original caller values and encodings.
+- **Near-boundary extreme score concentration warnings are consistent and non-duplicated.**
+  - `fit_mfrm_drift()` now detects and warns about near-boundary (and
+    all-extreme) unanchored raters and near-boundary fixed facets, storing the
+    table in `near_boundary` and printing it in `print()` and `summary()`.
+  - `mfrm_analysis(testlet = ...)` and `mfrm_analysis(occasion = ...)` no
+    longer emit duplicate near-boundary warnings for elements already warned by
+    the main calibration.
+- **`summary(fit)` now lists every all-maximum and all-minimum facet level.**
+  - Previously, only the first fully extreme level per side was reported in the
+    explanation note when multiple raters gave exclusively maximum or minimum
+    scores.
+
 ## Internal hygiene and safety
 
 - **Exact attribute matching (`exact = TRUE`).**

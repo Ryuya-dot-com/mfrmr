@@ -896,7 +896,7 @@ confint.mfrm_contrasts <- function(object, parm = NULL, level = object$estimates
       details[[i]] <- data.frame(Contrast = rownames(weights)[i], Person = as.character(d[[enc$person_col]][first]),
         Response = if (is.null(response_id)) NA_character_ else as.character(d[[response_id]][first]),
         Side = ifelse(w[first] > 0, "positive", "negative"),
-        Levels = unname(vapply(levels, function(x) paste(sort(unique(x), method = "radix"), collapse = ", "), "")),
+        Levels = unname(vapply(levels, function(x) paste(.mfrm_sort_radix(unique(x)), collapse = ", "), "")),
         Ratings = tabulate(key), totals, row.names = NULL)
     }
   }

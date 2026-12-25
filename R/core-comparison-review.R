@@ -3,7 +3,7 @@ mfrmr_comparison_rows <- function(data, facets) {
     for (f in c("Person", facets)) out[[f]] <- as.character(out[[f]])
     out$Score <- as.numeric(out$Score)
     out$Weight <- as.numeric(out$Weight)
-    out <- out[do.call(order, c(unname(out), list(method = "radix"))), , drop = FALSE]
+    out <- out[do.call(.mfrm_order_radix, unname(out)), , drop = FALSE]
     rownames(out) <- NULL
     out
 }

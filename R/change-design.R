@@ -34,7 +34,7 @@ mfrm_change_design <- function(data, target, reference, occasion, occasions,
   if (length(occasions) != 2L || anyNA(occasions) || any(!nzchar(trimws(occasions))) ||
       anyDuplicated(occasions) || !all(period %in% occasions))
     stop("Specify baseline and follow-up, in that order, and select only those occasions.", call. = FALSE)
-  ids <- sort(unique(id), method = "radix")
+  ids <- .mfrm_sort_radix(unique(id))
   data$ChangeTarget <- .mfrm_change_key(id, period)
   data$ChangeReference <- if (reference_by_occasion) .mfrm_change_key(ref, period) else ref
   key <- data.frame(Target = rep(ids, 2L), Occasion = rep(occasions, each = length(ids)))

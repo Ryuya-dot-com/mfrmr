@@ -22,7 +22,7 @@
   if (any(label != label[match(id, id)]))
     stop("Conflicting person_group values. Each person must belong to only one group.", call. = FALSE)
   group <- label[match(fit$person$Person, id)]
-  keys <- sort(unique(group[!is.na(group)]), method = "radix")
+  keys <- .mfrm_sort_radix(unique(group[!is.na(group)]))
   if (anyNA(group)) {
     keys <- make.unique(c(keys, "(Missing)"))
     group[is.na(group)] <- tail(keys, 1L)

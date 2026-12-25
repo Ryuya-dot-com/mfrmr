@@ -28,7 +28,7 @@
             (is.character(x) || is.logical(x) || is.numeric(x)))) ||
             (is.numeric(x) && any(!is.finite(x))) || any(!nzchar(trimws(as.character(x)))))
             stop("Factor identifiers must be finite, nonmissing, nonblank labels.", call. = FALSE)
-        if (is.character(x)) sort(unique(x), method = "radix") else sort(unique(x))
+        if (is.character(x)) .mfrm_sort_radix(unique(x)) else sort(unique(x))
     })
     expected_cells <- prod(lengths(levels_by_id))
     n_dup <- sum(duplicated(data[ids]))

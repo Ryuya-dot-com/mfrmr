@@ -201,7 +201,7 @@
   nonunit_weights <- !is.null(weight) && any(w_vec != 1)
 
   if (design_only) {
-    persons <- sort(unique(df[[person]]), method = "radix")
+    persons <- .mfrm_sort_radix(unique(df[[person]]))
     blocks <- .testlet_blocks(df, testlet, match(df[[person]], persons))
     return(.testlet_design_result(blocks, kept_idx, which(!keep), df[[person]],
                                   duplicate_rows, nonunit_weights))
@@ -219,7 +219,7 @@
   K <- length(score_levels) - 1L
   y0 <- y_int - r_min
 
-  persons <- sort(unique(df[[person]]), method = "radix")
+  persons <- .mfrm_sort_radix(unique(df[[person]]))
   if (length(persons) < 2L) stop("At least 2 observed persons are required.", call. = FALSE)
 
   # Step-group resolution (RSM = 1 common group; PCM = levels of step_facet;
@@ -240,7 +240,7 @@
     if (!is.character(step_facet) || length(step_facet) != 1L || !step_facet %in% facets) {
       stop("`step_facet` must name one of the columns in `facets`.", call. = FALSE)
     }
-    step_owners <- sort(unique(df[[step_facet]]), method = "radix")
+    step_owners <- .mfrm_sort_radix(unique(df[[step_facet]]))
     row_sg0 <- match(df[[step_facet]], step_owners) - 1L
     slope_facet_use <- NULL
     slope_type_use <- NULL
@@ -253,7 +253,7 @@
       if (!is.character(step_facet) || length(step_facet) != 1L || !step_facet %in% facets) {
         stop("`step_facet` must name one of the columns in `facets`.", call. = FALSE)
       }
-      step_owners <- sort(unique(df[[step_facet]]), method = "radix")
+      step_owners <- .mfrm_sort_radix(unique(df[[step_facet]]))
       row_sg0 <- match(df[[step_facet]], step_owners) - 1L
     }
     if (is.null(slope_facet)) {
@@ -273,7 +273,7 @@
   n_sg <- length(step_owners)
 
   # Fixed-facet bases, optional individual anchors, group_anchors, and facet_interactions
-  facet_levels <- lapply(stats::setNames(facets, facets), function(f) sort(unique(df[[f]]), method = "radix"))
+  facet_levels <- lapply(stats::setNames(facets, facets), function(f) .mfrm_sort_radix(unique(df[[f]])))
   anchor_map <- list()
   has_unmatched_anchor <- FALSE
   if (!is.null(anchors)) {

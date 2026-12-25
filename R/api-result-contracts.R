@@ -158,9 +158,11 @@
         for (side in c("low", "high")) {
           at <- which(n > 0 & tabulate(id[which(ends[[side]])], length(levels)) == n)
           if (length(at)) {
-            i <- at[1L]
-            notes <- c(notes, sprintf("%s %s has all %d retained ratings at the allowed %s.",
-              enc$facets[j], levels[i], n[i], if (side == "low") "minimum" else "maximum"))
+            side_lbl <- if (side == "low") "minimum" else "maximum"
+            for (i in at) {
+              notes <- c(notes, sprintf("%s %s has all %d retained ratings at the allowed %s.",
+                enc$facets[j], levels[i], n[i], side_lbl))
+            }
           }
         }
       }

@@ -548,29 +548,47 @@ step_mfrm_measure <- function(wf,
       t_pos <- enc_t$base_facets[enc_t$facet_signs[seq_along(enc_t$base_facets)] > 0]
       t_pos <- if (length(t_pos)) t_pos else NULL
       t_data <- .mfrm_ingest_ratings(wf$data, sp$person, unique(c(sp$facets, testlet_cols)), sp$score, weight)$data
+      already_nb <- fit$boundary_audit$near_boundary
+      already_nb_ids <- if (is.data.frame(already_nb) && nrow(already_nb) > 0L) {
+        paste0(already_nb$Facet, ":", already_nb$Level)
+      } else character(0)
       t_fit <- tryCatch(
-        fit_mfrm_testlet(
-          data = t_data,
-          person = sp$person,
-          testlet = testlet_cols,
-          facets = sp$facets,
-          score = sp$score,
-          model = model,
-          step_facet = step_facet,
-          slope_facet = if (identical(model, "GPCM")) slope_facet else NULL,
-          slope_type = slope_type,
-          rating_min = fit$rating_min,
-          rating_max = fit$rating_max,
-          anchors = t_anc,
-          group_anchors = if (NROW(group_anchors) > 0L) group_anchors else NULL,
-          facet_interactions = facet_interactions,
-          interaction_policy = t_int_policy,
-          positive_facets = t_pos,
-          weight = weight,
-          quad_points = min(as.integer(quad_points), 31L),
-          missing = "omit",
-          on_unmatched_anchor = on_unmatched_anchor,
-          repeated_ratings = repeated_ratings
+        withCallingHandlers(
+          fit_mfrm_testlet(
+            data = t_data,
+            person = sp$person,
+            testlet = testlet_cols,
+            facets = sp$facets,
+            score = sp$score,
+            model = model,
+            step_facet = step_facet,
+            slope_facet = if (identical(model, "GPCM")) slope_facet else NULL,
+            slope_type = slope_type,
+            rating_min = fit$rating_min,
+            rating_max = fit$rating_max,
+            anchors = t_anc,
+            group_anchors = if (NROW(group_anchors) > 0L) group_anchors else NULL,
+            facet_interactions = facet_interactions,
+            interaction_policy = t_int_policy,
+            positive_facets = t_pos,
+            weight = weight,
+            quad_points = min(as.integer(quad_points), 31L),
+            missing = "omit",
+            on_unmatched_anchor = on_unmatched_anchor,
+            repeated_ratings = repeated_ratings
+          ),
+          warning = function(w) {
+            msg <- conditionMessage(w)
+            if (length(already_nb_ids) > 0L &&
+                grepl("^Near-boundary extreme score concentration detected for ", msg)) {
+              body <- sub("^Near-boundary extreme score concentration detected for (.*?)\\. Although not fully separated.*$", "\\1", msg)
+              parts <- strsplit(body, ", ", fixed = TRUE)[[1L]]
+              ids <- sub(" \\([0-9]+/[0-9]+ (minimum|maximum)\\)$", "", parts)
+              if (length(ids) > 0L && all(ids %in% already_nb_ids)) {
+                invokeRestart("muffleWarning")
+              }
+            }
+          }
         ),
         error = identity
       )
@@ -647,20 +665,38 @@ step_mfrm_measure <- function(wf,
       drift_model <- if (identical(enc_fit$model_code, 0L)) "RSM" else "PCM"
       drift_person_sd <- if (!is.null(population_sd)) as.numeric(population_sd) else NULL
       wf$spec$drift_quad_points <- drift_quad_points
-      wf[["drift"]] <- fit_mfrm_drift(
-        data = .mfrm_ingest_ratings(wf$data, sp$person, sp$facets, sp$score)$data,
-        person = sp$person,
-        rater = sp$rater_facet,
-        time = occ_col,
-        score = sp$score,
-        facets = other_f,
-        score_levels = seq.int(fit$rating_min, fit$rating_max),
-        model = drift_model,
-        person_mean = NULL,
-        person_sd = drift_person_sd,
-        quad_points = drift_quad_points,
-        missing = "omit",
-        anchors = drift_anchors
+      already_nb_d <- fit$boundary_audit$near_boundary
+      already_nb_d_ids <- if (is.data.frame(already_nb_d) && nrow(already_nb_d) > 0L) {
+        paste0(already_nb_d$Facet, ":", already_nb_d$Level)
+      } else character(0)
+      wf[["drift"]] <- withCallingHandlers(
+        fit_mfrm_drift(
+          data = .mfrm_ingest_ratings(wf$data, sp$person, sp$facets, sp$score)$data,
+          person = sp$person,
+          rater = sp$rater_facet,
+          time = occ_col,
+          score = sp$score,
+          facets = other_f,
+          score_levels = seq.int(fit$rating_min, fit$rating_max),
+          model = drift_model,
+          person_mean = NULL,
+          person_sd = drift_person_sd,
+          quad_points = drift_quad_points,
+          missing = "omit",
+          anchors = drift_anchors
+        ),
+        warning = function(w) {
+          msg <- conditionMessage(w)
+          if (length(already_nb_d_ids) > 0L &&
+              grepl("^Near-boundary extreme score concentration detected for ", msg)) {
+            body <- sub("^Near-boundary extreme score concentration detected for (.*?)\\. Although not fully separated.*$", "\\1", msg)
+            parts <- strsplit(body, ", ", fixed = TRUE)[[1L]]
+            ids <- sub(" \\([0-9]+/[0-9]+ (minimum|maximum)\\)$", "", parts)
+            if (length(ids) > 0L && all(ids %in% already_nb_d_ids)) {
+              invokeRestart("muffleWarning")
+            }
+          }
+        }
       )
       if (identical(model, "GPCM")) {
         sl_lbl <- paste(enc_fit$slope_facets, collapse = "/")

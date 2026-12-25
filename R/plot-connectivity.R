@@ -2,7 +2,7 @@
 # neighbours so units with the same assignment are adjacent.
 .mfrm_graph_raters <- function(edges) {
   nodes <- unique(edges[c("Rater", "Component")])
-  nodes[order(nodes$Component, nodes$Rater, method = "radix"), , drop = FALSE]
+  nodes[.mfrm_order_radix(nodes$Component, nodes$Rater), , drop = FALSE]
 }
 
 .mfrm_graph_columns <- function(view) {
@@ -11,7 +11,7 @@
   j <- match(e$Rater, right$Rater)
   left <- unique(e[c("Person", "Component")])
   mean_rank <- tapply(j, e$Person, mean)
-  left <- left[order(left$Component, mean_rank[left$Person], left$Person, method = "radix"), ]
+  left <- left[.mfrm_order_radix(left$Component, mean_rank[left$Person], left$Person), ]
   sizes <- pmax(view$components$Persons, view$components$FacetLevels)
   offsets <- c(0, cumsum(sizes + 1L))
   column <- function(ids, comp, side) {

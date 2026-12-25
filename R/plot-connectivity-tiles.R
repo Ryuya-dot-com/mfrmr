@@ -15,7 +15,7 @@
     units <- as.character(seq_along(counts))
   }
   centre <- as.numeric(rowsum(j, i)) / tabulate(i)
-  rows <- order(centre, -counts, units, method = "radix")
+  rows <- .mfrm_order_radix(centre, -counts, units)
   data.frame(Row = factor(units[i], levels = rev(units[rows])),
              Rater = factor(raters[j], levels = raters), Count = counts[i])
 }

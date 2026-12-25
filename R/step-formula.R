@@ -50,7 +50,7 @@
   idx <- match(terms$facets, enc$facets)
   x <- enc$facet_mat0[, idx[1L]] + 1L
   y <- enc$facet_mat0[, idx[2L]] + 1L
-  ord <- order(x, y, method = "radix")
+  ord <- .mfrm_order_radix(x, y)
   start <- c(TRUE, diff(x[ord]) != 0L | diff(y[ord]) != 0L)
   group0 <- integer(length(ord))
   group0[ord] <- cumsum(start) - 1L

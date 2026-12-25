@@ -11,6 +11,47 @@
     data
 }
 
+# Prepare a temporary sort key so base radix sorting accepts unmarked non-ASCII
+# character vectors (e.g., Japanese strings read by read.csv() with "unknown"
+# encoding) without mutating the caller's values or encodings.
+.mfrm_radix_prep <- function(x) {
+    if (!is.character(x) || !length(x)) return(x)
+    xp <- enc2utf8(x)
+    unk <- !is.na(xp) & Encoding(xp) == "unknown"
+    if (any(unk)) {
+        non_ascii <- grepl("[^\\x01-\\x7f]", xp[unk], useBytes = TRUE)
+        if (any(non_ascii)) {
+            idx <- which(unk)[non_ascii]
+            ok_utf8 <- validUTF8(xp[idx])
+            if (any(ok_utf8)) Encoding(xp[idx[ok_utf8]]) <- "UTF-8"
+            if (any(!ok_utf8)) Encoding(xp[idx[!ok_utf8]]) <- "bytes"
+        }
+    }
+    if (any(Encoding(xp) == "bytes")) {
+        non_na <- !is.na(xp)
+        if (any(non_na)) Encoding(xp[non_na]) <- "bytes"
+    }
+    xp
+}
+
+.mfrm_order_radix <- function(..., na.last = TRUE, decreasing = FALSE) {
+    args <- lapply(list(...), .mfrm_radix_prep)
+    if (!length(args)) return(integer(0))
+    do.call(order, c(args, list(na.last = na.last, decreasing = decreasing, method = "radix")))
+}
+
+.mfrm_sort_radix <- function(x, decreasing = FALSE, na.last = NA) {
+    if (!length(x)) return(x)
+    if (is.na(na.last)) {
+        x <- x[!is.na(x)]
+        if (!length(x)) return(x)
+        ord <- .mfrm_order_radix(x, na.last = TRUE, decreasing = decreasing)
+        return(x[ord])
+    }
+    ord <- .mfrm_order_radix(x, na.last = na.last, decreasing = decreasing)
+    x[ord]
+}
+
 .mfrm_replace_na <- function(x, value) {
     if (length(x) > 0L) x[is.na(x)] <- value
     x
@@ -110,7 +151,7 @@
     if (length(cols) == 0L) return(rep.int(1L, nr))
     k <- .mfrm_composite_key(list(df), cols)[[1L]]
     first_idx <- which(!duplicated(k))
-    ord <- do.call(order, c(lapply(cols, function(col) df[[col]][first_idx]), list(na.last = TRUE, method = "radix")))
+    ord <- do.call(.mfrm_order_radix, c(lapply(cols, function(col) df[[col]][first_idx]), list(na.last = TRUE)))
     sorted_keys <- k[first_idx[ord]]
     match(k, sorted_keys)
 }

@@ -471,7 +471,7 @@ format_mfrm_table <- function(x,
 .mfrm_build_pseudonym_map <- function(ids, prefix) {
   vals <- as.character(ids)
   vals <- vals[!is.na(vals) & nzchar(trimws(vals))]
-  u <- sort(unique(vals), method = "radix")
+  u <- .mfrm_sort_radix(unique(vals))
   if (!length(u)) return(stats::setNames(character(0), character(0)))
   width <- max(2L, nchar(length(u)))
   stats::setNames(sprintf("%s_%0*d", prefix, width, seq_along(u)), u)
