@@ -1,8 +1,8 @@
 # mfrmr roadmap
 
-## In development for 0.4.9
+## In development for 0.4.10
 
-This version is unreleased.
+This version is unreleased. (The items below were implemented in `0.4.9`, frozen on `main` at `55242dd9`.)
 
 - **Anchor, interaction, and testlet GPCM parity.** `fit_mfrm()` accepts
   individual person/script ability anchors (`Facet = "Person"`) in ordinary

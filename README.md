@@ -77,9 +77,9 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 - **Compare raters.** Examine the assignments with `check_mfrm_connectivity()`. For planned comparisons, `mfrm_contrasts()` is available in the [0.4.5 release](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.5) and later.
 - **Plan or report an assessment.** [Browse the guides](https://ryuya-dot-com.github.io/mfrmr/articles/index.html) for generalizability studies, decision studies and reports.
 
-## In development for 0.4.9
+## In development for 0.4.10
 
-The following changes are unreleased.
+The following changes are unreleased. (Previous `0.4.9` updates are frozen on `main` at `55242dd9`.)
 
 - **One-stop workflow & defaults:** `mfrm_analysis()` and `step_mfrm_measure()` now accept the full set of `fit_mfrm()` modeling options (`anchors`, `group_anchors`, `weight`, `formula`, `facet_interactions`, `step_formula`, `positive_facets`, `dummy_facets`, `missing_codes`, `spec`, `control`). All introductory and workflow examples now use the default `MML` estimator.
 - **Wright maps:** `plot(..., type = "wright")` now colours person histogram tiles by Fair average by default (and shades rounded score bands for `person_display = "dots"`), keeping rater, criterion and step markers in dark neutral shapes without colour encoding. Pass `person_fill = "constant"` for solid bars.

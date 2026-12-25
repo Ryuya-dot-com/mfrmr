@@ -1,6 +1,10 @@
-# mfrmr 0.4.9
+# mfrmr 0.4.10
 
 Unreleased.
+
+# mfrmr 0.4.9
+
+Frozen at `55242dd9` (`main`, untagged).
 
 ## Internal architecture and dependencies in 0.4.9
 
