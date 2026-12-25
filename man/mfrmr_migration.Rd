@@ -1,6 +1,6 @@
 \name{mfrmr_migration}
 \alias{mfrmr_migration}
-\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.9}
+\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.11}
 \description{
 Start with the old package source and the exact rating rows. Keep the old
 results separate. Run the same explicit specification in the new version,
@@ -66,6 +66,28 @@ that intentionally withhold invalid results.
   \item \code{augment(wf)$UnexpectedFlag} is \code{NA} (not \code{FALSE})
   when a standardized residual is unavailable.
 }
+}
+}
+\section{Changes in 0.4.11}{
+\itemize{
+  \item \code{mfrmr_output_guide()} is no longer exported. Use the FACETS Table
+  7/13/14 column map in the \emph{Fair Average} guide
+  (\code{articles/fair-average-guide.html}), or call
+  \code{export_facets_tables(fit, format = "list")}.
+  \item \code{convert_mfrm_metric()} is no longer exported. Use the normal-metric
+  (\eqn{D = 1.7}) rescaling recipe in the \emph{GMFRM in Practice} guide
+  (\code{articles/gmfrm-practice.html}).
+  \item \code{mfrm_analysis()} keeps positions 1--7 identical to \code{0.3.2}
+  (\code{data}, \code{person}, \code{facets}, \code{score}, \code{model},
+  \code{method}, \code{step_facet}) and requires names for all arguments after
+  \code{step_facet} (or stage lists \code{measure}, \code{gtheory}, and
+  \code{diagnose}).
+  \item \code{tidymfrm()} and \code{apply_empirical_bayes_shrinkage()} are
+  deprecated with warnings; use \code{mfrm_analysis()} and
+  \code{fit_mfrm(..., facet_shrinkage = "empirical_bayes")}.
+  \item \code{render_mfrm_report(anonymize = ...)} has been removed. Replace
+  identifier columns in the input data before fitting when sharing an
+  anonymized report.
 }
 }
 \section{Changes from GitHub 0.4.5}{
@@ -265,10 +287,8 @@ label is now \code{Posterior-integrated}. The method argument remains
 \code{fit_method = "posterior"}. A positively oriented rater card uses
 \code{LeniencyLogit}. Report retained rows separately from summed weights.
 For Word, Markdown, or HTML reports, \code{include_rater_cards = FALSE} omits
-individual feedback but does not remove identifiers from other tables. Use
-\code{anonymize = TRUE} in \code{\link{render_mfrm_report}} to replace person
-and rater IDs with deterministic pseudonyms across tables, notes, cards, and
-contrast labels.
+individual feedback while retaining identifiers in other tables. To share an
+anonymized report, replace identifier columns in the input data before fitting.
 }
 \section{Expert comparisons and repeated studies}{
 Use named data, model and estimator arguments for a standard fit.

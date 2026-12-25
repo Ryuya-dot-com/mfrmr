@@ -387,6 +387,8 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
     return(sheets)
   }
   wb <- openxlsx::createWorkbook()
+  measure_style <- openxlsx::createStyle(numFmt = "0.000")
+  probability_style <- openxlsx::createStyle(numFmt = "[<0.0001]0.00E+00;0.0000")
   for (i in seq_along(sheets)) {
     sheet <- names(sheets)[i]
     tab <- sheets[[i]]
@@ -403,12 +405,29 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
     for (nm in intersect(c("Reason", "ComparisonReason"), names(values)))
       values[[nm]][values[[nm]] %in% ""] <- NA_character_
     openxlsx::writeData(wb, sheet, values, startRow = 3, keepNA = FALSE)
+    if (nrow(tab) && !startsWith(sheet, "Fit ")) {
+      rows <- seq_len(nrow(tab)) + 3L
+      prob <- which(names(tab) %in% c("Prob. (unadjusted)", paste0("pAdj (", p_adjust, ")")))
+      other <- which(names(tab) %in% c("Sign", "Target sign", "Rating count (weighted)", "Observd Count", "d.f.",
+        "Tests in facet pair", "Active rating rows", "Active rating rows 1", "Active rating rows 2",
+        "Weight sum 1", "Weight sum 2"))
+      openxlsx::addStyle(wb, sheet, measure_style, rows, setdiff(numeric_columns, c(prob, other)),
+                         gridExpand = TRUE)
+      if (length(prob)) openxlsx::addStyle(wb, sheet, probability_style, rows, prob, gridExpand = TRUE)
+    }
     # Excel has no numeric infinity. Preserve its sign without converting finite cells to text.
     for (j in numeric_columns) {
       for (row in which(is.infinite(tab[[j]]))) {
         value <- if (tab[[j]][row] > 0) "+Inf" else "-Inf"
         openxlsx::writeData(wb, sheet, value, startRow = row + 3L, startCol = j)
       }
+    }
+    openxlsx::setColWidths(wb, sheet, seq_len(ncol(tab)), "auto", ignoreMergedCells = TRUE)
+    if (sheet == "Main facet contrasts" && nrow(tab)) {
+      text_cols <- which(names(tab) %in% c("NextCheck", "Note"))
+      openxlsx::setColWidths(wb, sheet, text_cols, widths = 56)
+      openxlsx::addStyle(wb, sheet, openxlsx::createStyle(wrapText = TRUE), rows,
+                         text_cols, gridExpand = TRUE, stack = TRUE)
     }
   }
   # openxlsx 4.2 registers drawing parts even for text-only sheets. Strict readers

@@ -4,42 +4,33 @@ Unreleased.
 
 ## Public API and documentation cleanup
 
-- **Compact `mfrm_analysis()` signature.** `mfrm_analysis()` now exposes 19 core
-  arguments plus `measure`, `gtheory`, and `diagnose` stage lists (for options
-  forwarded to `step_mfrm_measure()`, `step_mfrm_gtheory()`, and
-  `step_mfrm_diagnose()`). Legacy arguments passed via `...` remain accepted
-  with backward-compatible forwarding. Supplying the same option both at top
-  level/`...` and inside a stage list, or supplying an unknown option, stops
-  with an explicit error.
-- **Person-fit indices integrated into `diagnose_mfrm()`.** `diagnose_mfrm()`
-  now computes `lz` and Snijders-Sinharay `lz*` indices automatically
-  (`include_person_fit = TRUE`) and stores them in `$person_fit`, with a compact
-  one-line overview in `summary()`. `compute_person_fit_indices()` remains
-  exported and reuses cached `$person_fit` when passed a `mfrm_diagnostics`
-  object.
-- **Unexported helper functions moved to guides.** Two post-`0.3.2` helpers
-  (`mfrmr_output_guide()` and `convert_mfrm_metric()`) are no longer exported,
-  bringing the public function count from 46 to 44. The FACETS Table 7/13/14
-  column-mapping table now lives in the Fair Average guide, and the normal-metric
-  (`D = 1.7`) rescaling recipe now lives in the GMFRM practice guide.
+- **`mfrm_analysis()` grouped into stage lists.** Positions 1–7 (`data`,
+  `person`, `facets`, `score`, `model`, `method`, `step_facet`) match `0.3.2`.
+  Arguments after `step_facet` must be named or passed via `measure`,
+  `gtheory`, or `diagnose` lists.
+- **Person fit attached by `diagnose_mfrm()`.** `diagnose_mfrm()` attaches
+  `$person_fit` (`include_person_fit = TRUE`) and prints a one-line summary.
+  Converged unpenalized `JML` with unit weights uses ability-corrected `lz*`;
+  the default `MML` (`EAP`) estimator falls back to uncorrected `lz`, which is
+  conservative and has lower detection power than `JML` `lz*`.
+  `compute_person_fit_indices(diag)` reuses `$person_fit`.
+- **Unexported helpers moved to guides.** `mfrmr_output_guide()` moved to the
+  Fair Average guide and `convert_mfrm_metric()` moved to the GMFRM practice
+  guide; see `?mfrmr_migration`.
 - **Lighter table and report export.** `export_facets_tables()` adds
-  `format = "list"` to return mapped Table 7/13/14 data frames (with `notes`
-  and `details` attributes) without requiring `openxlsx`, and simplifies Excel
-  styling while keeping exact values, notes, readiness status, and `+Inf`/`-Inf`
-  preservation. `format_mfrm_table()` adds `engine = "data.frame"` for piping
-  into any table package. Word report export via `render_mfrm_report()` uses
-  plain `officer` tables while keeping table numbering, wide-table column
-  splitting, readiness notices, deterministic anonymization, and scoring-batch
-  SHA-256 verification.
-- **Deprecations (kept for compatibility).** The `tidymfrm()` alias now emits
-  a deprecation warning pointing to `mfrm_analysis()` (the `"tidymfrm"` S3
-  class remains supported). `apply_empirical_bayes_shrinkage()` now emits a
-  deprecation warning pointing to
-  `fit_mfrm(..., facet_shrinkage = "empirical_bayes")`, which continues to run
-  without a deprecation warning.
-- **Advanced / simulation batch engines separated.** `mfrm_batch_fit()` and
-  `mfrm_testlet_batch_fit()` remain exported and are grouped under a dedicated
-  advanced simulation section in the package reference index.
+  `format = "list"` (no `openxlsx` required) and keeps auto column widths and
+  3-decimal numeric display in Excel. `format_mfrm_table()` adds
+  `engine = "data.frame"`. Word tables via `render_mfrm_report()` keep
+  readable spaced headers and proportional column widths.
+- **Removed `render_mfrm_report(anonymize = ...)`.** This unreleased argument
+  has been removed. Replace identifier columns in the input data before fitting
+  to share an anonymized report.
+- **Deprecations.** `tidymfrm()` warns and delegates to `mfrm_analysis()`
+  (the `"tidymfrm"` S3 class stays active).
+  `apply_empirical_bayes_shrinkage()` warns and points to
+  `fit_mfrm(..., facet_shrinkage = "empirical_bayes")`.
+- **Batch engines separated.** `mfrm_batch_fit()` and
+  `mfrm_testlet_batch_fit()` are grouped in a dedicated reference section.
 
 # mfrmr 0.4.10
 

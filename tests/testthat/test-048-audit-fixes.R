@@ -262,12 +262,6 @@ test_that("interrater_agreement is scale-invariant when categories = NULL and wa
   )
 })
 
-test_that("anonymize two-pass replacement avoids swapping pseudonym-like IDs", {
-  map <- c(Rater_01 = "Rater_02", Rater_02 = "Rater_01")
-  res <- mfrmr:::.mfrm_replace_ids_in_text("Rater_01 - Rater_02", map)
-  expect_identical(res, "Rater_02 - Rater_01")
-})
-
 test_that("mfrm_analysis accepts centering_scope = 'facet' and rejects 'all'", {
   d <- load_mfrmr_data("example_core")
   anc <- data.frame(Facet = "Rater", Level = "R01", Anchor = 0.0, stringsAsFactors = FALSE)

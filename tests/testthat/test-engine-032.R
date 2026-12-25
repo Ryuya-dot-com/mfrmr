@@ -456,8 +456,8 @@ test_that("unified default fit_mfrm(), 1/2-family GPCM, nested/multivariate G-St
   # Multi-facet unequal-level EB shrinkage + ANOVA G/D-Study ggplot2 methods
   d_op <- load_mfrmr_data("example_operational")
   f_op <- fit_mfrm(d_op, "Person", c("Rater", "Criterion"), "Score")
-  f_op_sh <- expect_warning(
-    apply_empirical_bayes_shrinkage(f_op, shrink_person = TRUE),
+  expect_warning(
+    f_op_sh <- apply_empirical_bayes_shrinkage(f_op, shrink_person = TRUE),
     "deprecated", ignore.case = TRUE
   )
   expect_equal(nrow(f_op_sh$facets), 9L)

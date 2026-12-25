@@ -7,7 +7,7 @@ test_that("0.4.11 unexports internal helpers and keeps 44 public functions", {
   expect_equal(length(exps), 44L)
 })
 
-test_that("export_facets_tables supports format = 'list' without openxlsx", {
+test_that("export_facets_tables supports list format and restores Excel widths and decimals", {
   fit <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
   lst <- export_facets_tables(fit, format = "list",
                               interaction_facets = c("Rater", "Criterion"))
@@ -20,30 +20,64 @@ test_that("export_facets_tables supports format = 'list' without openxlsx", {
   expect_true(length(attr(lst, "notes", exact = TRUE)) == 3L)
   expect_true(length(attr(lst, "details", exact = TRUE)) == 3L)
   expect_error(export_facets_tables(fit, format = "pdf"), "xlsx")
+
+  if (requireNamespace("openxlsx", quietly = TRUE)) {
+    tmp_xlsx <- tempfile(fileext = ".xlsx")
+    on.exit(unlink(tmp_xlsx), add = TRUE)
+    export_facets_tables(fit, tmp_xlsx, interaction_facets = c("Rater", "Criterion"))
+    wb <- openxlsx::loadWorkbook(tmp_xlsx)
+    styles_xml <- paste(wb$styleObjects |> lapply(`[[`, "style") |>
+                        vapply(function(s) paste(s$numFmt$formatCode, collapse = ""), character(1)),
+                        collapse = "|")
+    expect_match(styles_xml, "0\\.000")
+    expect_true(length(wb$colWidths[[1L]]) > 0L)
+  }
 })
 
-test_that("diagnose_mfrm computes person_fit automatically and caches it", {
+test_that("diagnose_mfrm attaches person_fit and states MML vs JML basis accurately", {
   ratings <- load_mfrmr_data("example_core")
-  fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"),
-                  score = "Score", method = "JML")
-  diag <- diagnose_mfrm(fit)
-  expect_s3_class(diag$person_fit, "mfrm_person_fit_indices")
-  expect_true(all(c("lz", "lz_star", "ReportIndex", "ReportValue") %in% names(diag$person_fit)))
-  expect_identical(compute_person_fit_indices(diag), diag$person_fit)
-  expect_equal(diag$person_fit$lz_star, compute_person_fit_indices(fit)$lz_star)
-  s <- summary(diag)
-  expect_s3_class(s$person_fit, "summary.mfrm_person_fit_indices")
-  out_txt <- paste(capture.output(print(s)), collapse = "\n")
-  expect_match(out_txt, "Person fit \\(lz/lz\\*\\):")
+  fit_jml <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"),
+                      score = "Score", method = "JML")
+  diag_jml <- diagnose_mfrm(fit_jml)
+  expect_s3_class(diag_jml$person_fit, "mfrm_person_fit_indices")
+  expect_true(all(c("lz", "lz_star", "ReportIndex", "ReportValue") %in% names(diag_jml$person_fit)))
+  expect_identical(compute_person_fit_indices(diag_jml), diag_jml$person_fit)
+  expect_equal(diag_jml$person_fit$lz_star, compute_person_fit_indices(fit_jml)$lz_star)
+  s_jml <- summary(diag_jml)
+  expect_s3_class(s_jml$person_fit, "summary.mfrm_person_fit_indices")
+  expect_match(paste(capture.output(print(s_jml)), collapse = "\n"), "Person fit \\(lz\\*\\):")
 
-  diag_off <- diagnose_mfrm(fit, include_person_fit = FALSE)
+  fit_mml <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"),
+                      score = "Score", method = "MML")
+  s_mml <- summary(diagnose_mfrm(fit_mml))
+  expect_match(paste(capture.output(print(s_mml)), collapse = "\n"),
+               "uncorrected lz; lz\\* requires unpenalized JML")
+
+  diag_off <- diagnose_mfrm(fit_jml, include_person_fit = FALSE)
   expect_null(diag_off$person_fit)
   expect_null(summary(diag_off)$person_fit)
 })
 
-test_that("mfrm_analysis compresses signature, routes stage lists, and validates conflicts", {
+test_that("mfrm_analysis preserves positions 1-7, routes stage lists, and rejects unnamed extras", {
   expect_lte(length(formals(mfrm_analysis)), 22L)
+  expect_identical(names(formals(mfrm_analysis))[1:8],
+                   c("data", "person", "facets", "score", "model", "method", "step_facet", "..."))
   ratings <- load_mfrmr_data("example_core")
+
+  # 7th positional argument maps to step_facet (CRAN 0.3.2 compatibility)
+  wf_pos <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score",
+                          "PCM", "MML", "Rater")
+  fit_ref <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+                      model = "PCM", method = "MML", step_facet = "Rater")
+  expect_identical(wf_pos$fit$encoding$step_facet, "Rater")
+  expect_equal(as.numeric(logLik(wf_pos$fit)), as.numeric(logLik(fit_ref)), tolerance = 1e-8)
+
+  # 8th positional argument stops with a migration message
+  expect_error(
+    mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score",
+                  "GPCM", "MML", "Common", "Criterion"),
+    "Name arguments after 'step_facet'"
+  )
 
   wf_list <- mfrm_analysis(
     ratings,
@@ -125,7 +159,7 @@ test_that("deprecated aliases warn while fit_mfrm empirical_bayes stays quiet", 
   expect_true("ShrunkEstimate" %in% names(fit_sh$person))
 })
 
-test_that("format_mfrm_table supports engine = 'data.frame' and render_mfrm_report stays intact", {
+test_that("format_mfrm_table supports data.frame, anonymize is removed, and Word headers stay readable", {
   ratings <- load_mfrmr_data("example_core")
   wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score")
   df <- format_mfrm_table(wf, component = "raters", engine = "data.frame", digits = 2L)
@@ -133,16 +167,18 @@ test_that("format_mfrm_table supports engine = 'data.frame' and render_mfrm_repo
   df_fit <- format_mfrm_table(wf$fit, component = "raters", engine = "data.frame", digits = 2L)
   expect_true(is.character(attr(df_fit, "caption", exact = TRUE)))
 
-  md <- render_mfrm_report(wf, format = "markdown", anonymize = TRUE)
-  expect_match(md, "Person_[0-9]{2}")
-  expect_false(grepl("P0[0-9]{2}", md))
-  if (requireNamespace("officer", quietly = TRUE)) {
+  expect_false("anonymize" %in% names(formals(render_mfrm_report)))
+  md <- render_mfrm_report(wf, format = "markdown")
+  expect_match(md, "Many-Facet Measurement")
+
+  if (requireNamespace("officer", quietly = TRUE) &&
+      requireNamespace("flextable", quietly = TRUE)) {
     tmp <- tempfile(fileext = ".docx")
     on.exit(unlink(tmp), add = TRUE)
-    render_mfrm_report(wf, format = "docx", file = tmp, anonymize = TRUE)
+    render_mfrm_report(wf, format = "docx", file = tmp)
     expect_true(file.exists(tmp))
     txt <- paste(officer::docx_summary(officer::read_docx(tmp))$text, collapse = " ")
-    expect_match(txt, "Rater_[0-9]{2}")
-    expect_false(grepl("P0[0-9]{2}", txt))
+    expect_match(txt, "Universe Var")
+    expect_false(grepl("UniverseV", txt, fixed = TRUE))
   }
 })

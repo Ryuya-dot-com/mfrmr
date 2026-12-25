@@ -89,7 +89,7 @@ test_that("key public default contracts remain locked", {
   expect_equal(eval(formals(mfrm_g_study)$missing)[1L], "error")
   expect_identical(formals(mfrm_g_study)$truncate_negative, TRUE)
   expect_identical(formals(fair_average_table)$level, 0.95)
-  expect_identical(formals(render_mfrm_report)$anonymize, FALSE)
+  expect_false("anonymize" %in% names(formals(render_mfrm_report)))
   expect_identical(formals(step_mfrm_measure)$drift_quad_points, 81L)
 })
 
@@ -214,38 +214,6 @@ test_that("mfrm_testlet residuals() returns length-n NAs when readiness is not r
   expect_length(r_pear, nrow(ft_bad$prep$retained_data))
   expect_true(all(is.na(r_resp)))
   expect_true(all(is.na(r_pear)))
-})
-
-test_that("render_mfrm_report(anonymize = TRUE) anonymizes PCM rater steps and preserves prose with short IDs", {
-  d <- load_mfrmr_data("example_core")
-  # Remap raters to short/numeric IDs including "1" and "A"
-  r_lv <- sort(unique(as.character(d$Rater)))
-  r_new <- c("A", "B", "1", "2")
-  d$Rater <- r_new[match(as.character(d$Rater), r_lv)]
-  p_lv <- sort(unique(as.character(d$Person)))
-  d$Person <- as.character(match(as.character(d$Person), p_lv))
-
-  wf <- mfrm_analysis(
-    d, person = "Person", facets = c("Rater", "Criterion"), score = "Score",
-    model = "PCM", step_facet = "Rater", method = "JML",
-    rating_min = 1, rating_max = 4
-  )
-  md_file <- tempfile(fileext = ".md")
-  on.exit(unlink(md_file), add = TRUE)
-  render_mfrm_report(wf, format = "markdown", file = md_file, anonymize = TRUE)
-  txt <- paste(readLines(md_file, warn = FALSE), collapse = "\n")
-
-  # Headings and ordinary English articles must remain intact
-  expect_match(txt, "## 1\\. Rating Design")
-  expect_match(txt, "A fit flag requires")
-  # PCM step ScaleLevel table must not leak raw short rater labels as table cells
-  expect_false(grepl("\\|\\s*A\\s*\\|\\s*Step_", txt))
-  expect_false(grepl("\\|\\s*B\\s*\\|\\s*Step_", txt))
-  expect_match(txt, "Rater_01")
-  expect_match(txt, "Person_[0-9]{2}")
-  # Reproducibility manifest must not corrupt package version numbers into pseudonyms
-  ver_re <- gsub("\\.", "\\\\.", as.character(utils::packageVersion("mfrmr")))
-  expect_match(txt, paste0("calibration_mfrmr\\s*\\|\\s*", ver_re))
 })
 
 test_that("mfrm_batch_fit preserves observed vs declared rating_range_source", {

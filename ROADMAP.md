@@ -5,17 +5,16 @@
 This version is unreleased. Highlights below summarize user-facing changes
 added since `0.4.5`.
 
-- **Streamlined public API and reporting.** Reduced the top-level
-  `mfrm_analysis()` signature via stage lists (`measure`, `gtheory`,
-  `diagnose`) while keeping legacy `...` forwarding; integrated `lz` / `lz*`
-  person-fit indices into `diagnose_mfrm()`; added `format = "list"` to
-  `export_facets_tables()` and `engine = "data.frame"` to
-  `format_mfrm_table()`; simplified decorative Excel and Word table formatting;
-  isolated simulation batch engines in the reference index; moved the FACETS
-  column-mapping lookup and normal-metric (`D = 1.7`) rescaling recipe into
-  the guides; and deprecated `tidymfrm()` and
-  `apply_empirical_bayes_shrinkage()` (retained with warnings for CRAN
-  compatibility).
+- **Streamlined public API and reporting.** `mfrm_analysis()` groups optional
+  settings under `measure`, `gtheory`, and `diagnose` lists while keeping
+  positions 1–7 identical to `0.3.2`; `diagnose_mfrm()` attaches `$person_fit`
+  (`lz*` for unpenalized `JML`, uncorrected `lz` for `MML`/`EAP`);
+  `export_facets_tables()` adds `format = "list"` with auto-sized Excel columns
+  and 3-decimal display; `format_mfrm_table()` adds `engine = "data.frame"`;
+  simulation batch engines are grouped separately; FACETS column mappings and
+  normal-metric (`D = 1.7`) rescaling moved into the guides; `tidymfrm()` and
+  `apply_empirical_bayes_shrinkage()` emit deprecation warnings; and the
+  unreleased `anonymize` argument on `render_mfrm_report()` was removed.
 
 - **Pre-estimation safety and international input.** Core estimation functions
   stop before optimization when an inferred rating scale contains suspected
@@ -66,8 +65,8 @@ added since `0.4.5`.
 - **Consistent API, S3 coverage, and diagnostics.** Unified `level` and
   `missing` argument conventions, `dff_min_obs = 10L`, expanded S3 methods
   across `tidymfrm`, `mfrm_fit`, `mfrm_gtheory`, `mfrm_testlet`, and
-  `mfrm_drift` (keeping 46 exported functions), `render_mfrm_report(anonymize = TRUE)`,
-  `check_mfrm_connectivity(pair_plan = plan)`, and thread-safe C++ interruption.
+  `mfrm_drift`, `check_mfrm_connectivity(pair_plan = plan)`, and thread-safe
+  C++ interruption.
 - **Revisit an earlier analysis.** See `?mfrmr_migration` for changes to
   defaults and `?mfrmr_messages` for steps to take when a result is withheld.
 

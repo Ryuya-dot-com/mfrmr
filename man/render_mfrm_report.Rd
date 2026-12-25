@@ -24,8 +24,7 @@ render_mfrm_report(
   contrast_se_type = NULL,
   tolerance = NULL,
   population_alternative = NULL,
-  conf.level = NULL,
-  anonymize = FALSE
+  conf.level = NULL
 )
 }
 \arguments{
@@ -40,11 +39,8 @@ examples and tests). Required when \code{format = "docx"}.}
 \item{title}{Report heading string.}
 
 \item{include_rater_cards}{Logical; if \code{TRUE} (default), appends individual
-actionable calibration feedback cards for each rater. Omitting the cards
-and setting \code{max_unexpected = 0} still leaves identifiers in rater tables,
-linkage notes and supporting observations for contrasts. Use
-\code{anonymize = TRUE} to replace person and rater identifiers with
-deterministic pseudonyms across the report. Review the report before sharing it.}
+actionable calibration feedback cards for each rater. To share an anonymized
+report, replace identifier columns in the input data before fitting.}
 
 \item{max_unexpected}{Maximum number of unexpected rating rows (\verb{|StdResidual| >= 2})
 to list (default \code{10L}).}
@@ -62,7 +58,6 @@ comparison of \code{facet_contrasts}. See \code{\link[=mfrm_contrasts]{mfrm_cont
 \item{contrast_se_type}{Optional covariance basis (\code{"model"} or \code{"sandwich"}) for \code{facet_contrasts}. Defaults to \code{"sandwich"} when \code{se_type = "sandwich"}, and \code{"model"} otherwise (including when \code{se_type = "real"} is selected for individual elements).}
 \item{level}{Confidence level for these parameter intervals (default \code{0.95}). Supplying a level alone selects model SE. Omit both arguments for the usual report.}
 \item{conf.level}{Deprecated alias for \code{level}.}
-\item{anonymize}{Logical; default \code{FALSE}. When \code{TRUE}, replaces person and rater identifiers with deterministic pseudonyms (\code{Person_XX}, \code{Rater_XX} in sorted label order) across tables, notes, cards, and contrast labels. Original identifiers are omitted from the rendered report.}
 \item{fair_level}{Level of the conditional normal approximation for common-plan scores.}
 
 \item{digits}{Rounding digits for formatted numeric tables (default \code{3L}). Test probabilities use at least three places. Values below 0.001 are shown as less than .001.}

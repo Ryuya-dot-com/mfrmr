@@ -10,9 +10,10 @@ logit scale.
 ## Installation
 
 Run `install.packages("mfrmr")` for the current CRAN release (`0.3.2`).
-The Quick start and documentation links below describe `0.4.11` (installable
-from R-universe or GitHub Releases; see `?mfrmr_migration` when upgrading
-from `0.3.2`).
+GitHub Releases currently provides `0.4.5`, and R-universe tracks the latest
+published release. The Quick start and documentation below describe the
+unreleased `0.4.11` development branch on GitHub (see `?mfrmr_migration` when
+upgrading from `0.3.2`).
 
 ## Quick start
 
@@ -83,24 +84,23 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 
 The changes below are unreleased.
 
-- **Cleaner public API (CRAN-compatible):** `mfrm_analysis()` now uses a compact
-  top-level signature with `measure`, `gtheory`, and `diagnose` option lists
-  (while keeping backward-compatible forwarding via `...`). `diagnose_mfrm()`
-  computes person-fit `lz` and `lz*` indices automatically. Unused internal
-  lookup and metric-rescaling helpers were moved out of the public namespace
-  into guides, `export_facets_tables()` gained `format = "list"` for direct
-  mapped data-frame output, `format_mfrm_table()` gained `engine = "data.frame"`,
-  and `tidymfrm()` / `apply_empirical_bayes_shrinkage()` are deprecated with
-  warnings in favor of `mfrm_analysis()` and
-  `fit_mfrm(..., facet_shrinkage = "empirical_bayes")`.
+- **Cleaner public API:** `mfrm_analysis()` keeps positions 1–7 (`data` to
+  `step_facet`) and groups optional settings under `measure`, `gtheory`, and
+  `diagnose` lists (named legacy arguments via `...` are still forwarded).
+  `diagnose_mfrm()` attaches `$person_fit` automatically (`lz*` for unpenalized
+  `JML`, uncorrected `lz` for `MML`/`EAP`). `export_facets_tables()` adds
+  `format = "list"`, and `format_mfrm_table()` adds `engine = "data.frame"`.
+  `mfrmr_output_guide()` and `convert_mfrm_metric()` moved into the guides;
+  `tidymfrm()` and `apply_empirical_bayes_shrinkage()` emit deprecation
+  warnings; and `render_mfrm_report(anonymize = ...)` was removed (replace IDs
+  in input data before fitting).
 - **Advanced / simulation batch engines:** `mfrm_batch_fit()` and
-  `mfrm_testlet_batch_fit()` remain exported for large-scale simulation and
-  replication studies; see `?mfrm_batch_fit` and `?fit_mfrm_testlet`.
-- **Safer rating preparation:** `fit_mfrm()`, `fit_mfrm_testlet()`,
-  `fit_mfrm_drift()`, `mfrm_analysis()`, and `mfrm_batch_fit()` stop before
-  estimation when an inferred scale contains suspected undeclared missing-value
-  codes (such as `99` or `999`) or excessive sparse categories; pass
-  `missing_codes = TRUE` to exclude sentinel values.
+  `mfrm_testlet_batch_fit()` are grouped separately under `?mfrm_batch_fit`
+  and `?fit_mfrm_testlet`.
+- **Pre-estimation scale check:** Core estimation functions stop before
+  optimization when an inferred scale contains suspected undeclared missing
+  codes (such as `99` or `999`) or excessive sparse categories. Leave missing
+  ratings blank (`NA`) and specify `rating_min` and `rating_max` explicitly.
 - **Locale-safe non-ASCII input:** character IDs read with `read.csv()` that
   lack encoding marks (such as Japanese names) sort cleanly across core
   functions without modifying caller encodings.

@@ -120,7 +120,7 @@ test_that("P1-2: small-panel location screen is separated from No flag and diagn
   expect_match(render_mfrm_report(wf_out, include_rater_cards = FALSE), "diagnose_mfrm", fixed = TRUE)
 })
 
-test_that("P1-3: ExtremeExcluded, report anonymization across formats, and fixed-facet G-study guidance", {
+test_that("P1-3: ExtremeExcluded, report anonymization removal, and fixed-facet G-study guidance", {
   # ExtremeExcluded under JML xtreme = 0
   d <- load_mfrmr_data("example_core")
   d_ext <- d
@@ -139,54 +139,12 @@ test_that("P1-3: ExtremeExcluded, report anonymization across formats, and fixed
   expect_equal(dec$FiniteMeasureCount, nrow(f_jml$person) - 1L)
   expect_match(render_mfrm_report(wf_ext, include_rater_cards = FALSE), "facets_compat|0.3")
 
-  # Anonymization across Markdown, HTML, DOCX, and rater card with sentinel IDs
-  d_sec <- d
-  p_lv <- sort(unique(d_sec$Person))
-  r_lv <- sort(unique(d_sec$Rater))
-  p_map <- setNames(sprintf("SECRET_PERSON_%02d", seq_along(p_lv)), p_lv)
-  r_map <- setNames(c("SECRET_RATER_A", "SECRET_RATER_B", "SECRET_RATER_C", "SECRET_RATER_Z"), r_lv)
-  d_sec$Person <- unname(p_map[d_sec$Person])
-  d_sec$Rater <- unname(r_map[d_sec$Rater])
-  # Make SECRET_PERSON_01 a bridge-like setup + include contrasts & DFF
-  f_sec <- fit_mfrm(d_sec, "Person", c("Rater", "Criterion"), "Score", method = "MML")
-  wf_sec <- step_mfrm_diagnose(
-    mfrm_workflow(d_sec, "Person", c("Rater", "Criterion"), "Score", fit = f_sec),
-    dff_group = "Group", dff_method = "raju_welch", dff_min_obs = 10L
-  )
-  ct_sec <- list(pair_diff = c(SECRET_RATER_A = 1, SECRET_RATER_Z = -1))
-  md_anon <- render_mfrm_report(wf_sec, format = "markdown", anonymize = TRUE,
-                                facet_contrasts = ct_sec, contrast_facet = "Rater")
-  md_leaks <- grep("SECRET_PERSON_|SECRET_RATER_", strsplit(md_anon, "\n", fixed = TRUE)[[1L]], value = TRUE)
-  expect_identical(utils::head(md_leaks, 20L), character(0))
-  expect_match(md_anon, "Person_01")
-  expect_match(md_anon, "Rater_01")
-
-  html_anon <- render_mfrm_report(wf_sec, format = "html", anonymize = TRUE,
-                                  facet_contrasts = ct_sec, contrast_facet = "Rater")
-  expect_false(grepl("SECRET_PERSON_|SECRET_RATER_", html_anon))
-
-  card_anon <- render_mfrm_report(wf_sec, format = "markdown", rater = "SECRET_RATER_Z", anonymize = TRUE)
-  expect_false(grepl("SECRET_PERSON_|SECRET_RATER_", card_anon))
-  expect_match(card_anon, "Rater_04")
-
-  expect_error(render_mfrm_report(wf_sec, anonymize = "yes"), "TRUE or FALSE")
-
-  if (identical(Sys.getenv("NOT_CRAN"), "true") && requireNamespace("officer", quietly = TRUE)) {
-    tmp_docx <- tempfile(fileext = ".docx")
-    on.exit(unlink(tmp_docx), add = TRUE)
-    render_mfrm_report(wf_sec, format = "docx", file = tmp_docx, anonymize = TRUE,
-                       facet_contrasts = ct_sec, contrast_facet = "Rater")
-    doc_txt <- paste(officer::docx_summary(officer::read_docx(tmp_docx))$text, collapse = " ")
-    expect_false(grepl("SECRET_PERSON_|SECRET_RATER_", doc_txt))
-    expect_match(doc_txt, "Rater_01")
-  }
-
-  # Scoring batch anonymization
-  bundle <- mfrm_calibration_bundle(f_sec, version = "0.4.8-test")
-  scored <- score_mfrm_bundle(bundle, d_sec[d_sec$Person %in% c("SECRET_PERSON_01", "SECRET_PERSON_02"), ])
-  sb_anon <- render_mfrm_report(scored, anonymize = TRUE)
-  expect_false(grepl("SECRET_PERSON_", sb_anon))
-  expect_match(sb_anon, "Person_01")
+  # anonymize argument removed; pre-fit identifier replacement keeps reports clean
+  expect_false("anonymize" %in% names(formals(render_mfrm_report)))
+  bundle <- mfrm_calibration_bundle(f_jml, version = "0.4.11-test")
+  scored <- score_mfrm_bundle(bundle, d_ext[d_ext$Person %in% c("P001", "P002"), ])
+  sb_md <- render_mfrm_report(scored)
+  expect_match(sb_md, "Fixed-calibration scoring report")
 
   # Fixed-facet G-study error guidance
   d_unbal <- d[-1L, ]

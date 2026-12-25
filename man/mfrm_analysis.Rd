@@ -12,6 +12,8 @@ mfrm_analysis(
   score,
   model = c("RSM", "PCM", "GPCM"),
   method = c("MML", "JML", "JML_jeffreys", "CML"),
+  step_facet = NULL,
+  ...,
   rater_facet = NULL,
   occasion = NULL,
   testlet = NULL,
@@ -23,8 +25,7 @@ mfrm_analysis(
   dff_group = NULL,
   measure = list(),
   gtheory = list(),
-  diagnose = list(),
-  ...
+  diagnose = list()
 )
 
 tidymfrm(...)
@@ -41,6 +42,10 @@ tidymfrm(...)
 \item{model}{\code{"RSM"}, \code{"PCM"}, or \code{"GPCM"}.}
 
 \item{method}{Primary estimation method: \code{"MML"}, \code{"JML"}, \code{"JML_jeffreys"}, or \code{"CML"}.}
+
+\item{step_facet}{Facet owning category thresholds when \code{model} is \code{"PCM"} or \code{"GPCM"} (or \code{"Common"} for shared steps in \code{GPCM}). Kept at position 7 for positional compatibility with earlier releases.}
+
+\item{...}{Legacy named arguments forwarded to \code{\link{mfrm_workflow}} (\code{expected_design}, \code{rater_panels}), \code{\link{step_mfrm_measure}}, \code{\link{step_mfrm_gtheory}}, or \code{\link{step_mfrm_diagnose}}. Name every argument after \code{step_facet}.}
 
 \item{rater_facet}{Column identifying the scorer. With multiple facets,
 specify it if no name or several names suggest a rater.}
@@ -64,8 +69,6 @@ specify it if no name or several names suggest a rater.}
 \item{gtheory}{Named list of G-Study and D-Study options forwarded to \code{\link{step_mfrm_gtheory}} (e.g., \code{g_method}, \code{g_facets}, \code{nesting}, \code{g_scores}, \code{g_weights}, \code{g_facet_roles}, \code{g_fixed_weights}, \code{g_data}, \code{d_study_grid}, \code{target_g}, \code{target_phi}).}
 
 \item{diagnose}{Named list of diagnostic options forwarded to \code{\link{step_mfrm_diagnose}} (e.g., \code{mnsq_range}, \code{zstd_limit}, \code{fit_method}, \code{bias_df_method}, \code{dff_method}, \code{dff_min_obs}, \code{dff_focal}, \code{dff_reference}, \code{dff_p_adjust}, \code{dff_repeated}, \code{min_obs_for_decision}, \code{readiness_scope}, \code{threads}).}
-
-\item{...}{Legacy named arguments forwarded for backward compatibility to \code{\link{mfrm_workflow}} (\code{expected_design}, \code{rater_panels}), \code{\link{step_mfrm_measure}}, \code{\link{step_mfrm_gtheory}}, or \code{\link{step_mfrm_diagnose}}. Supplying the same option both via top-level/\code{...} and inside a stage list, or passing an unknown argument name, raises an error.}
 }
 \value{
 A completed \code{tidymfrm} object supporting \code{summary()}, \code{plot()},

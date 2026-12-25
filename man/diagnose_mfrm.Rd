@@ -66,9 +66,12 @@ diagnose_mfrm(
   whenever any global check triggers review; \code{"partial"} isolates only
   affected elements (such as boundary-separated raters) while screening
   locally identified elements and disconnected components separately.}
-  \item{include_person_fit}{Logical; if \code{TRUE} (default), computes
-  \code{lz} and Snijders--Sinharay \code{lz*} person-fit indices via
-  \code{\link{compute_person_fit_indices}} and stores them in \code{$person_fit}.}
+  \item{include_person_fit}{Logical; if \code{TRUE} (default), attaches
+  \code{$person_fit} via \code{\link{compute_person_fit_indices}}:
+  ability-corrected \code{lz*} for converged unpenalized \code{JML} with unit
+  weights, and uncorrected \code{lz} otherwise (including default \code{MML}
+  \code{EAP}, where uncorrected \code{lz} is conservative and less sensitive
+  to aberrant patterns than \code{JML} \code{lz*}).}
 }
 \value{
 An S3 diagnostic bundle of class \code{"mfrm_diagnostics"} containing \code{reliability} (per-facet \code{ModelReliability}, \code{RealReliability}, \code{ModelSeparation}, \code{RealSeparation}, \code{Strata}, and \code{HomogeneityChiSq}), \code{measures} (element-level \code{Estimate}, \code{ModelSE}, \code{RealSE}, \code{FairM}, \code{FitBasis}, \code{InfitMnSq}, \code{InfitZSTD}, \code{OutfitMnSq} and \code{OutfitZSTD} on that basis), \code{unexpected} (flagged rating rows sorted by \code{|StdResidual|}), and \code{person_fit} (an \code{mfrm_person_fit_indices} table when \code{include_person_fit = TRUE}, summarized in \code{summary(diag)$person_fit}).

@@ -34,7 +34,28 @@
       doc <- officer::body_add_fpar(doc, officer::fpar(
         officer::ftext(heading, officer::fp_text(italic = TRUE, font.size = 11)),
         fp_p = officer::fp_par(keep_with_next = TRUE, padding.bottom = 4)))
-      doc <- officer::body_add_table(doc, value = part, style = NULL)
+      if (requireNamespace("flextable", quietly = TRUE)) {
+        ft <- flextable::theme_booktabs(flextable::flextable(part))
+        headers <- names(part)
+        long <- nchar(headers) > 9L & !headers %in% c("CalibrationRow", "PostInfitMnSq", "PostInfitZSTD")
+        headers[long] <- gsub("([a-z])([A-Z])", "\\1 \\2", headers[long])
+        ft <- flextable::set_header_labels(ft, values = stats::setNames(headers, names(part)))
+        ft <- flextable::fontsize(ft, size = 10, part = "all")
+        ft <- flextable::keep_with_next(ft, part = "header")
+        widths <- flextable::dim_pretty(ft)$widths
+        if (identical(heading, "Reproducibility manifest")) {
+          widths <- available * c(1/3, 2/3)
+        } else if (identical(heading, "DFF review by rater") && ncol(part) == 4L) {
+          widths <- available * c(.12, .21, .32, .35)
+        } else if (sum(widths) > available) {
+          # Leave room for short numeric columns even next to long notes.
+          floor_width <- min(.7, available / length(widths))
+          widths <- floor_width + (available - floor_width * length(widths)) * widths / sum(widths)
+        }
+        doc <- flextable::body_add_flextable(doc, flextable::width(ft, width = widths), split = FALSE)
+      } else {
+        doc <- officer::body_add_table(doc, value = part, style = NULL)
+      }
     }
     doc
   }
@@ -277,15 +298,9 @@
        "Criterion halo screen" = halo, "Largest unexpected ratings" = cases))
 }
 
-.mfrm_render_rater_card <- function(wf, rater, criterion_facet, max_cases, format, file, title, digits, intervals = list(), anon_maps = NULL) {
+.mfrm_render_rater_card <- function(wf, rater, criterion_facet, max_cases, format, file, title, digits, intervals = list()) {
   card <- .mfrm_rater_card(wf, rater, criterion_facet, max_cases, digits)
   card$tables <- c(intervals, card$tables)
-  if (!is.null(anon_maps)) {
-    card$notes <- c("Identifiers anonymized: person and rater IDs are replaced with deterministic pseudonyms (Person_XX, Rater_XX) in sorted label order; original identifiers are omitted from this report.",
-                    .mfrm_anon_prose(card$notes, anon_maps))
-    card$tables <- lapply(stats::setNames(names(card$tables), names(card$tables)),
-                          function(hd) .mfrm_anon_table(card$tables[[hd]], anon_maps, hd))
-  }
   .mfrm_render_table_report(card$notes, card$tables, format, file, title, digits)
 }
 

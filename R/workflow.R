@@ -1467,6 +1467,8 @@ mfrm_analysis <- function(data,
                           score,
                           model = c("RSM", "PCM", "GPCM"),
                           method = c("MML", "JML", "JML_jeffreys", "CML"),
+                          step_facet = NULL,
+                          ...,
                           rater_facet = NULL,
                           occasion = NULL,
                           testlet = NULL,
@@ -1478,8 +1480,7 @@ mfrm_analysis <- function(data,
                           dff_group = NULL,
                           measure = list(),
                           gtheory = list(),
-                          diagnose = list(),
-                          ...) {
+                          diagnose = list()) {
   check_stage_list <- function(x, nm, allowed) {
     if (!is.list(x)) {
       stop("`", nm, "` must be a named list of options.", call. = FALSE)
@@ -1513,7 +1514,8 @@ mfrm_analysis <- function(data,
   if (length(dots)) {
     dnms <- names(dots)
     if (is.null(dnms) || anyNA(dnms) || any(!nzchar(dnms))) {
-      stop("Additional arguments passed via `...` must be named.", call. = FALSE)
+      stop("Name arguments after 'step_facet' (or pass stage options via 'measure', 'gtheory', or 'diagnose').",
+           call. = FALSE)
     }
     if (anyDuplicated(dnms)) {
       stop("Duplicate arguments passed via `...`: ",
@@ -1539,6 +1541,7 @@ mfrm_analysis <- function(data,
   core_meas <- list()
   if (!missing(model)) core_meas$model <- model
   if (!missing(method)) core_meas$method <- method
+  if (!missing(step_facet)) core_meas$step_facet <- step_facet
   if (!missing(occasion)) core_meas$occasion <- occasion
   if (!missing(testlet)) core_meas$testlet <- testlet
   if (!missing(formula)) core_meas$formula <- formula

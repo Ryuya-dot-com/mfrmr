@@ -53,9 +53,10 @@ rownames(long) <- NULL
 long
 ```
 
-For real data, pass `missing_codes = "default"` (to recode `99`, `-1`, `"N"`,
-etc. to `NA`) and specify your rubric's declared endpoints (`rating_min` and
-`rating_max`) explicitly so unused extreme scores never shrink the scale.
+For real data, leave missing ratings blank (`NA`) in the CSV and specify your
+rubric's declared endpoints (`rating_min` and `rating_max`) explicitly so
+unused extreme scores keep the intended scale. If an existing file already uses
+numeric missing-value codes, pass `missing_codes` when importing or fitting.
 Always audit the data and rating graph first:
 
 ```{r audit-data}

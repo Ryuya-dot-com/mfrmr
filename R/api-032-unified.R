@@ -2059,8 +2059,15 @@ print.summary.mfrm_diagnostics <- function(x, ...) {
     ov <- x$person_fit$overview
     pf_flag <- if (is.na(ov$ReportFlaggedRows)) "unavailable" else
       sprintf("%d/%d flagged", ov$ReportFlaggedRows, ov$ReportableRows)
-    cat(sprintf("  Person fit (lz/lz*): %s (%d unavailable; %d lz*, %d lz)\n",
-                pf_flag, ov$NotAvailableRows, ov$SnijdersRows, ov$LzFallbackRows))
+    unavail <- if (ov$NotAvailableRows > 0L) sprintf(" (%d unavailable)", ov$NotAvailableRows) else ""
+    if (ov$SnijdersRows > 0L && ov$LzFallbackRows == 0L) {
+      cat(sprintf("  Person fit (lz*): %s%s\n", pf_flag, unavail))
+    } else if (ov$SnijdersRows == 0L && ov$LzFallbackRows > 0L) {
+      cat(sprintf("  Person fit (uncorrected lz; lz* requires unpenalized JML): %s%s\n", pf_flag, unavail))
+    } else {
+      cat(sprintf("  Person fit: %s (%d lz*, %d uncorrected lz)%s\n",
+                  pf_flag, ov$SnijdersRows, ov$LzFallbackRows, unavail))
+    }
   }
   cat("\n")
   if (NROW(x$rating_patterns$residual_gap)) {
