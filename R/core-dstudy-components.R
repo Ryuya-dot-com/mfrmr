@@ -63,7 +63,7 @@
     ci$IntervalPointStatus <- ci$PointStatus
     ci$ComponentTreatment <- .mfrm_mvds_policy(d)
     ci$IntervalBasis <- "Original source study; population parameter"
-    ref <- attr(ci, "reference")
+    ref <- attr(ci, "reference", exact = TRUE)
     if (is.null(ref)) {
         ci$Estimate <- tab[[metric]][idx]
         ci$PointStatus <- tab[[paste0(metric, "Status")]][idx]
@@ -86,13 +86,13 @@
     attr(ci, "effective_components") <- d$effective_components
     attr(ci, "notes") <- c(.mfrm_mvds_component_note(d), "Estimate uses the selected component treatment. IntervalEstimate and IntervalPointStatus retain the original source-study projection. Bounds and their availability are unchanged population-parameter intervals; they are not recentered on the adjusted point and need not contain it. Existing IntervalCenter values retain their method-specific meaning.",
         "IntervalSE, SamplingVariance, error-variance diagnostics and other sampling calculations, when supplied, retain their original interval-method basis. They are not sampling uncertainty of the GENOVA-adjusted estimator. Zero replacement is nonsmooth at a boundary; unchanged GENOVA standard errors do not qualify adjusted-estimator inference. In the method notes below, references to the original Estimate or its SE mean IntervalEstimate or IntervalSE for this adjusted-point result.",
-        attr(ci, "notes"))
+        attr(ci, "notes", exact = TRUE))
     ci
 }
 
 .mfrm_mvds_interval_policy <- function(ci, object) {
     policy <- .mfrm_mvds_policy(object)
-    recorded <- attr(ci, "negative_components")
+    recorded <- attr(ci, "negative_components", exact = TRUE)
     if (is.null(recorded))
         recorded <- "raw"
     if (!identical(recorded, policy))
@@ -106,19 +106,19 @@
     required <- c("ComponentTreatment", "IntervalBasis", "IntervalEstimate", "IntervalPointStatus")
     if (!all(required %in% names(ci)) || anyNA(ci[c("ComponentTreatment", "IntervalBasis")]) || any(ci$ComponentTreatment !=
         policy) || any(ci$IntervalBasis != "Original source study; population parameter") || !isTRUE(all.equal(attr(ci,
-        "effective_components"), object$effective_components, tolerance = 0)))
+        "effective_components", exact = TRUE), object$effective_components, tolerance = 0)))
         stop("Incomplete or inconsistent adjusted-point interval basis; recreate intervals with confint(d).",
             call. = FALSE)
     raw <- mfrm_d_study(object$gstudy, object$design_grid, object$weights)
     original <- ci
     original$Estimate <- ci$IntervalEstimate
     original$PointStatus <- ci$IntervalPointStatus
-    if (!is.null(attr(ci, "reference"))) {
-        if (!all(c("IntervalValue", "IntervalReferenceValue") %in% names(ci)) || is.null(attr(ci, "interval_reference")))
+    if (!is.null(attr(ci, "reference", exact = TRUE))) {
+        if (!all(c("IntervalValue", "IntervalReferenceValue") %in% names(ci)) || is.null(attr(ci, "interval_reference", exact = TRUE)))
             stop("Missing original interval reference values.", call. = FALSE)
         original$Value <- ci$IntervalValue
         original$ReferenceValue <- ci$IntervalReferenceValue
-        attr(original, "reference") <- attr(ci, "interval_reference")
+        attr(original, "reference") <- attr(ci, "interval_reference", exact = TRUE)
     }
     original$ComponentTreatment <- NULL
     attr(original, "negative_components") <- NULL

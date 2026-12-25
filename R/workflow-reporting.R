@@ -118,7 +118,7 @@
     gsub("\\*\\*([^*]+)\\*\\*", "<strong>\\1</strong>", .tidymfrm_escape_html(t), perl = TRUE)
   }
   fmt_code <- function(sp) {
-    k <- attr(regexpr("^`+", sp), "match.length")
+    k <- attr(regexpr("^`+", sp), "match.length", exact = TRUE)
     inner <- substr(sp, k + 1L, nchar(sp) - k)
     if (nchar(inner) >= 2L && substr(inner, 1L, 1L) == " " &&
         substr(inner, nchar(inner), nchar(inner)) == " " && grepl("[^ ]", inner)) {

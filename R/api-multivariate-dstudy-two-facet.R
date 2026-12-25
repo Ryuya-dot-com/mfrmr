@@ -53,7 +53,7 @@
         "Numerically unresolved F quantiles, mean-square region limits or SEM transformations leave missing bounds with an explicit Status. Point estimates remain unchanged. These checks concern arithmetic precision, not a minimum sample size or model adequacy.",
         "Save the full result with saveRDS(). Use as.data.frame(result) for interval values and attr(result, \"notes\") for interpretation notes.")
     if (!is.null(nesting) && "approximate_f" %in% methods)
-        attr(out, "notes") <- c(attr(out, "notes"), "Nested approximate F is derived from the expected mean squares and population target. Printed absolute-agreement formulas in Wong/McGraw (1999, p.278) omit terms required by that map; the help gives the algebra and limiting-case checks. This is not a literal reproduction of those printed formulas.")
+        attr(out, "notes") <- c(attr(out, "notes", exact = TRUE), "Nested approximate F is derived from the expected mean squares and population target. Printed absolute-agreement formulas in Wong/McGraw (1999, p.278) omit terms required by that map; the help gives the algebra and limiting-case checks. This is not a literal reproduction of those printed formulas.")
     if (!is.null(reference)) {
         attr(out, "individual_intervals") <- out[c("Scenario", "Estimate", "PointStatus", "Lower", "Upper",
             "Status")]
@@ -145,7 +145,7 @@
         out <- out[-reference, , drop = FALSE]
         rownames(out) <- NULL
         attr(out, "diagnostics") <- diagnostics[-reference]
-        attr(out, "notes") <- c(attr(out, "notes"), "Differences are comparison minus reference. Individual projections share one simultaneous mean-square region. Their endpoint differences form a conservative enclosure, not the tight image of the difference and not subtraction of independent or marginal confidence intervals.",
+        attr(out, "notes") <- c(attr(out, "notes", exact = TRUE), "Differences are comparison minus reference. Individual projections share one simultaneous mean-square region. Their endpoint differences form a conservative enclosure, not the tight image of the difference and not subtraction of independent or marginal confidence intervals.",
             "Shared error-variance differences and bounds on their nonnegative multiplying factor can further narrow this enclosure on the same region. Each comparison's shared_difference diagnostic records the candidate and linear projections; an unavailable refinement retains the preceding enclosure. This is not a tight nonlinear projection or a change in confidence level.",
             "Known componentwise ordering of error weights restricts the sign; identical error weights give [0,0] only when the shared region projections are available. Negative SEM differences and positive G/Phi differences favor the comparison plan.",
             if (!sem) "G/Phi difference enclosures are also intersected with the analytic population range FeasibleLower/Upper implied by the two error-weight vectors and nonnegative variance components. This removes impossible values without adding source information or altering the common-event coverage argument. Original ANOVA points are not clipped to this range.",

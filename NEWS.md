@@ -2,6 +2,18 @@
 
 Unreleased.
 
+## Internal hygiene and safety
+
+- **Exact attribute matching (`exact = TRUE`).**
+  - Updated all 58 remaining `attr()` getter calls across 16 R source files
+    (covering plots, interactive Plotly conversion, multivariate G-Study /
+    D-Study summaries and intervals, formula term inspection, missing-code
+    recoding, and Markdown report helpers) to pass `exact = TRUE`. This
+    prevents partial-name collisions when user code attaches custom attributes
+    whose names share a prefix with package attributes (e.g.,
+    `"mfrm_notes_custom"` or `"notes_custom"`), without changing any public
+    API or numerical output.
+
 # mfrmr 0.4.9
 
 Frozen at `55242dd9` (`main`, untagged).

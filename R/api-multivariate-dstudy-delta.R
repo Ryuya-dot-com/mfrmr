@@ -1,8 +1,8 @@
 .mfrm_mvgt_delta_table <- function(d, tab, weights, metric, level) {
     g <- d$gstudy
     sampling <- vcov(g, weights = weights/max(abs(weights)), assumption = "normal")
-    info <- attr(sampling, "diagnostics")
-    theta <- attr(sampling, "summary")$Estimate/info$component_scale
+    info <- attr(sampling, "diagnostics", exact = TRUE)
+    theta <- attr(sampling, "summary", exact = TRUE)$Estimate/info$component_scale
     C <- info$normalized_covariance
     critical <- stats::qnorm((1 - level)/2, lower.tail = FALSE)
     out <- tab[c("Scenario", names(d$design_grid), "Kind", "Score")]

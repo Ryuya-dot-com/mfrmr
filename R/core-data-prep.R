@@ -92,7 +92,7 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
             score_col
         else recode_cols
         data <- recode_missing_codes(data, columns = applied_cols, codes = codes, verbose = FALSE)
-        applied_audit <- attr(data, "mfrm_missing_recoding")
+        applied_audit <- attr(data, "mfrm_missing_recoding", exact = TRUE)
         missing_audit <- data.frame(Column = recode_cols, Replaced = 0L, Scope = ifelse(recode_cols %in%
             applied_cols, if (default_missing_codes)
             "default_score_only"

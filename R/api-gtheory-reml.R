@@ -1263,8 +1263,9 @@
   results <- Map(eval_one, plan_list, names(plan_list))
   out <- do.call(rbind, lapply(results, `[[`, "row"))
   rownames(out) <- NULL
-  attr(out, "person_sem") <- do.call(rbind, lapply(results, `[[`, "person"))
-  rownames(attr(out, "person_sem")) <- NULL
+  person_sem <- do.call(rbind, lapply(results, `[[`, "person"))
+  rownames(person_sem) <- NULL
+  attr(out, "person_sem") <- person_sem
   out
 }
 

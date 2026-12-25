@@ -48,16 +48,16 @@
     }
     attr(out, "weights") <- weights
     attr(out, "assumption") <- "normal"
-    attr(out, "source_design") <- attr(base, "source_design")
+    attr(out, "source_design") <- attr(base, "source_design", exact = TRUE)
     attr(out, "source_rows") <- g$data_usage$counts
     attr(out, "source_data") <- g$data
     attr(out, "base_interval") <- base
-    attr(out, "residual_projection") <- attr(base, "residual_projection")
+    attr(out, "residual_projection") <- attr(base, "residual_projection", exact = TRUE)
     keep <- if (is.null(reference))
         seq_along(counts)
     else seq_along(counts)[-reference]
     attr(out, "diagnostics") <- setNames(lapply(keep, function(i) list(count = counts[i], multiplier = multiplier[i],
-        residual_df = attr(base, "residual_projection")$df)), as.character(out$Scenario))
+        residual_df = attr(base, "residual_projection", exact = TRUE)$df)), as.character(out$Scenario))
     attr(out, "notes") <- c("One-facet relative SEM equals the residual SD divided by sqrt(future count). The source may be incomplete; future plans remain complete balanced assignments. Independent homoskedastic normal residuals and omissions preserving this model are required.",
         "All plan intervals transform one residual chi-square event for this prespecified score/composite. The same event protects all returned plans or differences jointly under the model, but gives no joint guarantee across scores, metrics or adaptively selected weights. More future ratings add no source information.",
         "Estimate and PointStatus retain the original ANOVA/MINQUE SEM or difference, including unavailable points. IntervalCenter is the separate projected estimate. Both and their limits are in score units; an original point can lie outside the interval. No sampling SE of the original SEM estimator is supplied.",
@@ -180,12 +180,14 @@
             point_status = tab[[paste0(metric, "Status")]][reference], sem_interval = base, variance_estimate = out$ErrorVariance[reference],
             variance_se = out$ErrorVarianceSE[reference], variance_raw_bounds = c(out$RawVarianceLower[reference],
                 out$RawVarianceUpper[reference]))
-        attr(out, "notes")[4L] <- "Reference SEM and difference intervals have score units. Reference error-variance estimates, SEs and raw bounds have squared score units and are retained in the reference attribute."
+        notes_vec <- attr(out, "notes", exact = TRUE)
+        notes_vec[4L] <- "Reference SEM and difference intervals have score units. Reference error-variance estimates, SEs and raw bounds have squared score units and are retained in the reference attribute."
+        attr(out, "notes") <- notes_vec
         out[c("ErrorVariance", "ErrorVarianceSE", "RawVarianceLower", "RawVarianceUpper")] <- NULL
         out$Method <- sub("SEM interval$", "SEM difference set image", out$Method)
         out <- out[-reference, , drop = FALSE]
         rownames(out) <- NULL
-        attr(out, "notes") <- c(attr(out, "notes"), "Differences are comparison minus reference. Each compared SEM equals a common error SD divided by sqrt(future count), using the parent count for nested plans with a common child count. The whole common interval is multiplied by the count difference factor. Negative SEM differences favor the comparison plan.",
+        attr(out, "notes") <- c(attr(out, "notes", exact = TRUE), "Differences are comparison minus reference. Each compared SEM equals a common error SD divided by sqrt(future count), using the parent count for nested plans with a common child count. The whole common interval is multiplied by the count difference factor. Negative SEM differences favor the comparison plan.",
             "The same base coverage event protects all returned differences for this score jointly. Exact chi-square or approximate MLS coverage is retained according to Method and Validation; no extra independent-plan assumption is used.",
             "For differences, reference retains the base SEM interval and error-variance diagnostics; no variance of the SEM difference or delta-method SE is implied.")
     }

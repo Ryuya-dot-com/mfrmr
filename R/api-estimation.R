@@ -356,7 +356,7 @@ prepare_mfrm_population_scaffold <- function(data, person, population_formula = 
     response_keep <- as.character(data[[person]]) %in% included_persons
     response_rows_retained <- sum(response_keep)
     response_rows_omitted <- sum(!response_keep)
-    terms_obj <- attr(mf, "terms") %||% stats::terms(population_formula)
+    terms_obj <- attr(mf, "terms", exact = TRUE) %||% stats::terms(population_formula)
     mm <- tryCatch(stats::model.matrix(terms_obj, data = mf, contrasts.arg = population_contrasts), error = function(e) {
         stop("Could not build the latent-regression design matrix from `person_data`. ", "Original error: ",
             conditionMessage(e), call. = FALSE)

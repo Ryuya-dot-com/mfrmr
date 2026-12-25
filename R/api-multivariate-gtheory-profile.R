@@ -420,7 +420,7 @@
         "Raw used ratings are needed once for REML fitting. Save the complete result with saveRDS(); plotting and reloading use saved intervals without refitting. Inspect reml_source and row-aligned diagnostics for objective values, optimizer attempts, gradients and cutoff scans.",
         "A likelihood-ratio cutoff below numerical resolution, or a nonzero interval lost when restoring score units, leaves bounds unavailable with a specific Status. Estimates and representable REML centers are retained; diagnostics$cutoff records the criterion tolerance and resolution.")
     if (sem) {
-        notes <- attr(out, "notes")
+        notes <- attr(out, "notes", exact = TRUE)
         notes[2L] <- "Estimate and PointStatus retain the original ANOVA/MINQUE SEM, including unavailable points. IntervalCenter is the separate REML SEM in score units; plots retain the original points. Measurement SEM and its sampling uncertainty are different quantities."
         notes[4L] <- "For SEM, invert the error-variance profile and take square roots. Search outward from the REML center to the first checked cutoff crossing in each direction. This gives a numerical interval around that center; it does not enumerate disconnected remote accepted regions or certify global nuisance optima. All required evaluations and endpoints must pass the same numerical criteria. Available describes numerical completion, not coverage."
         notes[5L] <- "An unresolved source, required profile evaluation, cutoff root or tail leaves Lower/Upper unavailable; resolved CandidateLower/Upper are retained separately. A search limit is not an infinite confidence bound."
@@ -482,12 +482,12 @@
     rownames(out) <- NULL
     attr(out, "base_interval") <- base
     for (name in c("reml_source", "source_data", "weights", "assumption", "source_design", "source_rows")) attr(out,
-        name) <- attr(base, name)
+        name) <- attr(base, name, exact = TRUE)
     attr(out, "reference") <- list(scenario = as.integer(reference), count = a, value = tab[[metric]][reference],
         point_status = tab[[paste0(metric, "Status")]][reference])
     attr(out, "diagnostics") <- lapply(seq_along(counts)[-reference], function(i) list(base_scenario = 1L,
         count = counts[i], reference_count = a, sem_multiplier = if (sem) factor[i] else NULL))
-    notes <- attr(base, "notes")
+    notes <- attr(base, "notes", exact = TRUE)
     notes[grepl("^Intervals are pointwise", notes)] <- "All returned comparisons map one common base interval. Whenever it contains the population target, all mapped intervals contain their differences jointly for this fixed score/composite. The base method's approximate calibration and numerical limitations remain; this is not an exact or distribution-robust coverage guarantee."
     notes[grepl("^Estimate and PointStatus", notes)] <- "Estimate and PointStatus retain the original ANOVA/MINQUE plan difference, including unavailable points. IntervalCenter is the separately estimated REML difference. Plots retain source differences, not REML centers."
     notes[grepl("^Raw used ratings", notes)] <- "Raw used ratings are needed once for REML fitting. Save the complete result with saveRDS(); plotting and reloading do not refit. Inspect base_interval for the shared profile scans, objective values, optimizer attempts and gradient checks."
@@ -495,7 +495,7 @@
         "base_interval retains the canonical future count of one, its accepted/candidate bounds and fitting diagnostics. In nested plans it retains the common future child count; the observed incomplete or unequal assignment is never averaged or replaced. ReferenceCount counts parents. Only proportional future error vectors are supported.",
         "Estimate is the original ANOVA/MINQUE plan difference and IntervalCenter is the separate REML difference. A missing source point stays missing. Failed base intervals stay unavailable even for identical plans; candidate images are exploratory, not accepted bounds.",
         notes)
-    .mfrm_mvgt_interval_result(out, d, attr(base, "reml_source"), "reml_profile")
+    .mfrm_mvgt_interval_result(out, d, attr(base, "reml_source", exact = TRUE), "reml_profile")
 }
 
 .mfrm_mvgt_profile_bind <- function(results) {
@@ -508,15 +508,15 @@
     out <- do.call(rbind, rows)
     rownames(out) <- NULL
     for (result in results) for (name in setdiff(names(attributes(result)), c("names", "row.names", "class"))) if (is.null(attr(out,
-        name)))
-        attr(out, name) <- attr(result, name)
+        name, exact = TRUE)))
+        attr(out, name) <- attr(result, name, exact = TRUE)
     attr(out, "diagnostics") <- unlist(lapply(results, function(x) {
-        diagnostics <- attr(x, "diagnostics")
+        diagnostics <- attr(x, "diagnostics", exact = TRUE)
         if (is.null(diagnostics))
             rep(list(NULL), nrow(x))
         else diagnostics
     }), recursive = FALSE)
-    attr(out, "notes") <- unique(unlist(lapply(results, function(x) attr(x, "notes")), use.names = FALSE))
+    attr(out, "notes") <- unique(unlist(lapply(results, function(x) attr(x, "notes", exact = TRUE)), use.names = FALSE))
     attr(out, "method_results") <- stats::setNames(results, vapply(results, function(x) unique(x$MethodCode),
         character(1)))
     class(out) <- c("mfrm_dstudy_intervals", "data.frame")

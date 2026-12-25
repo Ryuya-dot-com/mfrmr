@@ -989,7 +989,7 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         }
     }
     with_plot_notes <- function(p) {
-        attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes"), plot_notes)
+        attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes", exact = TRUE), plot_notes)
         .mfrm_apply_plot_notes(p, show_notes = show_notes)
     }
     if (type %in% c("pathway", "raters")) {
@@ -1212,9 +1212,9 @@ plot.mfrm_diagnostics <- function(x,
     reference_bands = dots$reference_bands,
     method_label = x$fit$method, ready = readiness$ready
   )
-  if (!readiness$ready) attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes"),
+  if (!readiness$ready) attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes", exact = TRUE),
     paste("Intervals unavailable:", paste(readiness$reason_codes, collapse = "; ")))
-  else if (eb_shrunk) attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes"),
+  else if (eb_shrunk) attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes", exact = TRUE),
     "Intervals unavailable: empirical_bayes_facet_shrinkage.")
   .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }
@@ -1426,7 +1426,7 @@ print.mfrm_plot_pages <- function(x, ...) {
       if (!identical(active, device)) grDevices::dev.set(active)
     }
   })
-  wait <- isTRUE(attr(x, "ask")) && grDevices::dev.interactive() &&
+  wait <- isTRUE(attr(x, "ask", exact = TRUE)) && grDevices::dev.interactive() &&
     !isTRUE(getOption("knitr.in.progress"))
   for (i in seq_along(x)) {
     if (!identical(grDevices::dev.cur(), device)) break

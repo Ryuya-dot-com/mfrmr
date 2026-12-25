@@ -47,7 +47,7 @@
                           base_size = base_size, fit_statistic = fit_statistic,
                           fit_method = fit_method %||% "plugin", reference_bands = reference_bands,
                           zstd_limit = zstd_limit, method_label = method_label, ready = !any(was_review))
-    attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes"),
+    attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes", exact = TRUE),
       if (eb_shrunk) "Intervals unavailable: empirical_bayes_facet_shrinkage.",
       unique(raters_df$InferenceReason[nzchar(raters_df$InferenceReason)]))
     return(p)
@@ -77,7 +77,7 @@
   df <- raters_cls[is.finite(raters_cls$Estimate) & is.finite(raters_cls$InfitMnSq), , drop = FALSE]
   if (!nrow(df)) {
     p <- .mfrm_empty_mnsq_plot(df, raters_cls$Level, "Infit")
-    attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes"), screen_note, unique(raters_cls$InferenceReason))
+    attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes", exact = TRUE), screen_note, unique(raters_cls$InferenceReason))
     return(p)
   }
   df$PlotInfit <- df$InfitMnSq

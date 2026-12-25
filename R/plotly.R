@@ -5,7 +5,7 @@
     stop("Interactive plots support: ", paste(.mfrm_interactive_types, collapse = ", "), ".", call. = FALSE)
   if (!requireNamespace("plotly", quietly = TRUE))
     stop("Install the optional 'plotly' package for interactive plots.", call. = FALSE)
-  notes <- attr(p, "mfrm_notes")
+  notes <- attr(p, "mfrm_notes", exact = TRUE)
   # Explicit groups keep row-specific hover labels from splitting connected lines.
   for (i in seq_along(p$layers)) {
     layer <- p$layers[[i]]
@@ -68,8 +68,8 @@
       if (identical(w$x$data[[i]]$mode, "text")) w$x$data[[i]]$textposition <- "middle right"
   }
   if (type == "wright") {
-    keys <- attr(p, "mfrm_wright_legend")
-    extra <- !is.null(attr(p, "mfrm_wright_raters"))
+    keys <- attr(p, "mfrm_wright_legend", exact = TRUE)
+    extra <- !is.null(attr(p, "mfrm_wright_raters", exact = TRUE))
     if (length(keys)) {
       title <- w$x$layout$xaxis$title$text
       if (extra) title <- .tidymfrm_escape_html(title)
@@ -83,7 +83,7 @@
       ticks[group] <- paste0("<br>", .tidymfrm_escape_html(substring(ticks[group], 2L)))
       w$x$layout$xaxis$ticktext <- ticks
     }
-    bands <- attr(p, "mfrm_fair_bands")
+    bands <- attr(p, "mfrm_fair_bands", exact = TRUE)
     if (!is.null(bands)) attr(w, "mfrm_fair_bands") <- bands
     if (length(p$labels$caption)) {
       # ggplotly drops captions. Keep the meaning of the background visible.
@@ -115,8 +115,8 @@
   extra <- setdiff(notes, p$labels$caption)
   if (isTRUE(show_notes) && length(extra))
     w <- htmlwidgets::appendContent(w, htmltools::tags$ul(lapply(extra, htmltools::tags$li)))
-  if (type == "fit_sensitivity") attr(w, "sensitivity_table") <- attr(p, "sensitivity_table")
-  attr(w, "mfrm_fair_average") <- attr(p, "mfrm_fair_average")
+  if (type == "fit_sensitivity") attr(w, "sensitivity_table") <- attr(p, "sensitivity_table", exact = TRUE)
+  attr(w, "mfrm_fair_average") <- attr(p, "mfrm_fair_average", exact = TRUE)
   attr(w, "mfrm_notes") <- notes
   w
 }

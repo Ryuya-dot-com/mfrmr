@@ -20,7 +20,7 @@
               sprintf("Facet locations (%s)\n%s / %s, n = %d", unit, fit$model, fit$method, fit$n_obs))
   g <- data.frame(Term = vc$Component, Estimate = vc$Estimate,
                   RawEstimate = vc$RawEstimate, SE = vc$SE, Lower = ci[, 1L], Upper = ci[, 2L],
-                  Status = unname(attr(ci, "status")), Truncated = vc$Truncated)
+                  Status = unname(attr(ci, "status", exact = TRUE)), Truncated = vc$Truncated)
   fc$Role <- unname(roles[fc$Group])
   note <- c(
     "Henderson intervals use Satterthwaite or truncated Wald approximations. Raw values show negative estimates before truncation.",

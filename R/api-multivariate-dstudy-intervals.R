@@ -217,14 +217,14 @@ confint.mfrm_multivariate_d_study <- function(object, parm = "G", level = 0.95, 
         attr(out, "nesting_context") <- list(child = names(nesting), parent = unname(nesting), source_children_per_parent = if (length(unique(g$design$child_counts)) ==
             1L) unname(g$design$child_counts[1L]) else g$design$child_counts, future = data.frame(Scenario = seq_along(child),
             ChildrenPerParent = child, Parents = parent))
-        if (!is.null(attr(out, "reference"))) {
-            ref <- attr(out, "reference")
+        if (!is.null(attr(out, "reference", exact = TRUE))) {
+            ref <- attr(out, "reference", exact = TRUE)
             if (!is.null(ref$count))
                 ref$count_facet <- unname(nesting)
             ref$children_per_parent <- child[ref$scenario]
             attr(out, "reference") <- ref
         }
-        note <- if (all(method == "reml_profile") && !is.null(attr(out, "base_interval")))
+        note <- if (all(method == "reml_profile") && !is.null(attr(out, "base_interval", exact = TRUE)))
             "Nested REML comparisons keep a common future child count per parent and vary the parent count. The source may have different or unequal child counts; its full observed assignment remains in the likelihood."
         else if (all(method == "reml_profile"))
             "Nested counts mean children per parent and numbers of parents; both may change. REML uses the five grouping kernels of the observed nested assignment, including interactions, without requiring balanced mean-square pivots."
@@ -235,7 +235,7 @@ confint.mfrm_multivariate_d_study <- function(object, parm = "G", level = 0.95, 
         else if (all(method == "delta"))
             "Nested counts mean children per parent and numbers of parents; both may change. The delta projection retains the five original ANOVA/MINQUE components and their sampling covariance; no unchanged-child reduction is used."
         else "Nested counts mean children per parent and numbers of parents; both may change. The five-component mean-square map retains the full random nested design. Explicit experimental methods do not use the unchanged-child one-facet reduction."
-        attr(out, "notes") <- c(note, attr(out, "notes"))
+        attr(out, "notes") <- c(note, attr(out, "notes", exact = TRUE))
     }
     class(out) <- c("mfrm_dstudy_intervals", "data.frame")
     out
@@ -347,7 +347,9 @@ confint.mfrm_multivariate_d_study <- function(object, parm = "G", level = 0.95, 
         seed = seed, rng_kind = RNGkind(), quantile_type = 7L, zero_proportion = zero, band_level = 0.95,
         endpoint_bands = data.frame(Scenario = out$Scenario, LowerMCLower = transform(mc_bounds[1L]),
             LowerMCUpper = transform(mc_bounds[2L]), UpperMCLower = transform(mc_bounds[3L]), UpperMCUpper = transform(mc_bounds[4L])))
-    attr(out, "monte_carlo")$endpoint_bands[collapsed, -1L] <- NA_real_
+    mc_eb <- attr(out, "monte_carlo", exact = TRUE)
+    mc_eb$endpoint_bands[collapsed, -1L] <- NA_real_
+    attr(out, "monte_carlo") <- mc_eb
     attr(out, "notes") <- c("Phi includes the random facet main effect in absolute error. Independent normal effects and a complete balanced one-facet source are required.",
         "This generalized confidence interval does not guarantee exact frequentist coverage. More pivotal draws reduce numerical error, not model uncertainty or coverage error.",
         "The GCI truncates its pivotal numerator at zero, not the source variance estimates. PointStatus and Status describe separate outputs; a zero endpoint is not proof of zero uncertainty.",
@@ -377,7 +379,7 @@ confint.mfrm_multivariate_d_study <- function(object, parm = "G", level = 0.95, 
         rownames(out) <- NULL
         attr(out, "reference") <- list(scenario = as.integer(reference), count = m[reference], value = tab$Phi[reference],
             point_status = tab$PhiStatus[reference])
-        mc <- attr(out, "monte_carlo")
+        mc <- attr(out, "monte_carlo", exact = TRUE)
         mc$base_status <- status
         mc$base_endpoint_bands <- matrix(mc_bounds, nrow = 2L, byrow = TRUE, dimnames = list(c("Lower",
             "Upper"), c("MCLower", "MCUpper")))

@@ -397,7 +397,7 @@
   held <- fit$steps$Supported & !fit$steps$Identified
   withheld_groups <- unique(fit$steps$ScaleLevel[held])
   if (length(withheld_groups)) {
-    attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes"),
+    attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes", exact = TRUE),
       paste("Unidentified step thresholds withheld for", paste(withheld_groups, collapse = ", ")))
   }
   p

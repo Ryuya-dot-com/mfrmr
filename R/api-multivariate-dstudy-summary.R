@@ -43,7 +43,7 @@ summary.mfrm_multivariate_d_study <- function(object, intervals = FALSE, parm = 
     notes <- unique(c("Future plans are complete balanced ratings for every person and score; source counts and missingness remain separate. Weights are used as supplied.",
         "G/Phi are dimensionless; SEM is in score units. For plan differences, positive G/Phi and negative SEM favor the comparison plan, not necessarily its cost-effectiveness.",
         "No new simultaneous or selection-adjusted guarantee follows from combining results. Preserve method notes, unavailable states and any separate REML or residual-contrast IntervalCenter.",
-        unlist(lapply(intervals, function(ci) attr(ci, "notes")), use.names = FALSE)))
+        unlist(lapply(intervals, function(ci) attr(ci, "notes", exact = TRUE)), use.names = FALSE)))
     structure(list(table = table, intervals = intervals, source_design = object$gstudy$design, source_rows = object$gstudy$data_usage$counts,
         design_grid = object$design_grid, weights = object$weights, component_diagnostics = object$component_diagnostics,
         notes = notes), class = "summary.mfrm_multivariate_d_study")
@@ -56,15 +56,15 @@ summary.mfrm_multivariate_d_study <- function(object, intervals = FALSE, parm = 
     if (!all(required %in% names(ci)) || !nrow(ci))
         stop("Incomplete interval result; recreate it with confint(d).", call. = FALSE)
     source <- object$gstudy[c("design", "components", "mean_products", "degrees_of_freedom")]
-    if (is.null(attr(ci, "source_summary")) || !isTRUE(all.equal(attr(ci, "source_summary"), source,
+    if (is.null(attr(ci, "source_summary", exact = TRUE)) || !isTRUE(all.equal(attr(ci, "source_summary", exact = TRUE), source,
         tolerance = 0)))
         stop("Interval source summaries do not match; recreate intervals with confint(d) for this D-study.",
             call. = FALSE)
-    if (!isTRUE(all.equal(attr(ci, "source_rows"), object$gstudy$data_usage$counts, tolerance = 0)))
+    if (!isTRUE(all.equal(attr(ci, "source_rows", exact = TRUE), object$gstudy$data_usage$counts, tolerance = 0)))
         stop("Interval source-row accounting does not match this D-study.", call. = FALSE)
     needs_data <- any(c("reml_profile", "residual_contrast", "spectral_f") %in% ci$MethodCode) || ("delta" %in%
         ci$MethodCode && identical(object$gstudy$design$method, "Multivariate MINQUE(0)"))
-    if (needs_data && (is.null(attr(ci, "source_data")) || !isTRUE(all.equal(attr(ci, "source_data"),
+    if (needs_data && (is.null(attr(ci, "source_data", exact = TRUE)) || !isTRUE(all.equal(attr(ci, "source_data", exact = TRUE),
         object$gstudy$data, tolerance = 0))))
         stop("Interval source ratings do not match this D-study.", call. = FALSE)
 }
@@ -77,8 +77,8 @@ summary.mfrm_multivariate_d_study <- function(object, intervals = FALSE, parm = 
     base <- sub(" difference$", "", metric)
     if (length(metric) != 1L || anyNA(metric) || !base %in% c("G", "Phi", "RelativeSEM", "AbsoluteSEM") ||
         length(kind) != 1L || anyNA(kind) || !kind %in% c("Score", "Composite") || length(score) != 1L ||
-        anyNA(score) || !isTRUE(all.equal(attr(ci, "design_grid"), object$design_grid, tolerance = 0)) ||
-        !identical(attr(ci, "assumption"), "normal"))
+        anyNA(score) || !isTRUE(all.equal(attr(ci, "design_grid", exact = TRUE), object$design_grid, tolerance = 0)) ||
+        !identical(attr(ci, "assumption", exact = TRUE), "normal"))
         stop("Intervals must retain their metric, score, assumptions and matching plans.", call. = FALSE)
     tab <- object$coefficients
     tab <- tab[tab$Kind == kind & tab$Score == score, , drop = FALSE]
@@ -89,9 +89,9 @@ summary.mfrm_multivariate_d_study <- function(object, intervals = FALSE, parm = 
     else if (is.matrix(object$weights))
         object$weights[, score]
     else object$weights
-    if (!isTRUE(all.equal(attr(ci, "weights"), w, tolerance = 0)))
+    if (!isTRUE(all.equal(attr(ci, "weights", exact = TRUE), w, tolerance = 0)))
         stop("Interval weights do not match the selected score/composite.", call. = FALSE)
-    ref <- attr(ci, "reference")$scenario
+    ref <- attr(ci, "reference", exact = TRUE)$scenario
     plans <- seq_len(nrow(object$design_grid))
     difference <- metric != base
     if (difference) {
