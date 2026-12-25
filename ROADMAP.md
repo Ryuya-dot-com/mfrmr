@@ -7,10 +7,16 @@ added since `0.4.5`.
 
 - **Classification accuracy and frozen scoring for `GPCM` and testlet models.**
   `classification_table()` supports `GPCM` and one-/two-stage `mfrm_testlet`
-  calibrations (with block-integrated summed-score PMFs and block-shrunk
-  effective information). `mfrm_calibration_bundle()`, `score_mfrm_bundle()`,
-  and `render_mfrm_report()` support frozen `mfrm_testlet` EAP scoring with
-  SHA-256 verification and `leave_one_out` sensitivity checks.
+  calibrations (with block-integrated summed-score PMFs, block-shrunk
+  effective information, offset-based `severity_shift`, and integral-MAP
+  `$eap_normal` shrinkage approximations for both `mfrm_testlet` and
+  single-population `MML` `EAP` fits). `mfrm_calibration_bundle()`,
+  `score_mfrm_bundle()`, and `render_mfrm_report()` support frozen
+  `mfrm_testlet` EAP scoring with pre-readiness input validation,
+  zero-variance guards, SHA-256 verification, and `leave_one_out` sensitivity
+  checks. Multi-facet `GPCM` requires explicit `slope_facet`, and
+  boundary-separated or origin-shifted elements are masked consistently across
+  summaries, tables, and reports.
 
 - **Streamlined public API and reporting.** `mfrm_analysis()` groups optional
   settings under `measure`, `gtheory`, and `diagnose` lists while keeping

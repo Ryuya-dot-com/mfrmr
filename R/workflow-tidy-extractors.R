@@ -283,12 +283,10 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
             }, integer(1))
         el_st <- if (!is.null(lf) && nrow(lf)) ifelse(is.na(idx_l), NA_character_, lf$ElementStatus[idx_l]) else rep(NA_character_, nrow(fc))
         cid <- if (!is.null(lf) && nrow(lf)) ifelse(is.na(idx_l), NA_integer_, lf$ComponentId[idx_l]) else rep(1L, nrow(fc))
-        unest_f <- !is.na(el_st) & el_st %in% c("boundary_separated", "rank_unidentified", "unobserved")
         fc_with_st <- fc
         fc_with_st$ElementStatus <- el_st
-        shifted_facets <- .mfrm_boundary_origin_facets(x, fc_with_st)
-        shifted_f <- !unest_f & (as.character(fc$Facet) %in% shifted_facets) & !fixed
-        mask_f <- unest_f | shifted_f
+        mask_info <- .mfrm_boundary_origin_rows(x, fc_with_st)
+        mask_f <- mask_info$unest | mask_info$shifted
         est_out <- fc$Estimate
         se_out <- pick_std_error(fc$ModelSE, fc$RealSE, fc$SandwichSE)
         ise_out <- interval$SE

@@ -649,6 +649,15 @@
   base_ready <- list(ready = !length(reasons), status = if (length(reasons)) "review_required" else "ready", reason_codes = reasons)
   local <- .mfrm_local_readiness(fit, base_ready, boundary = boundary,
                                  conditional_rank = conditional_rank, step_audit = step_audit)
+  if (fit$method %in% c("CML", "JML", "MML") &&
+      !isTRUE(fit$control$facet_l2_pen > 0) &&
+      isTRUE(local$summary$n_separated > 0L) &&
+      !"structural_likelihood_boundary" %in% reasons) {
+    reasons <- unique(c(reasons, "structural_likelihood_boundary"))
+    base_ready <- list(ready = FALSE, status = "review_required", reason_codes = reasons)
+    local <- .mfrm_local_readiness(fit, base_ready, boundary = boundary,
+                                   conditional_rank = conditional_rank, step_audit = step_audit)
+  }
   base_ready$overall_status <- local$overall_status
   base_ready$local <- local
   base_ready

@@ -220,12 +220,29 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     true <- findInterval(theta, cut_scores) + 1L
     methods <- c("lee_sum", "rudner_normal")
     tables <- probabilities <- scores <- vector("list", n)
-    has_eap_pop <- is_testlet && is.finite(fit$population_mean) &&
-        is.finite(fit$person_variance) && fit$person_variance > 0
+    has_eap_pop <- FALSE
+    mu_pop <- NA_real_
+    v_th <- NA_real_
+    if (is_testlet) {
+        if (is.finite(fit$population_mean) && is.finite(fit$person_variance) && fit$person_variance > 0) {
+            has_eap_pop <- TRUE
+            mu_pop <- as.double(fit$population_mean)
+            v_th <- as.double(fit$person_variance)
+        }
+    } else if (identical(fit$method, "MML") && identical(fit$score_method, "EAP")) {
+        pop_eap <- tryCatch(.mfrm_population_person_means(fit, fit$encoding$person_levels), error = function(e) NULL)
+        u_mu <- if (!is.null(pop_eap) && length(pop_eap$mu)) unique(pop_eap$mu) else numeric(0)
+        if (length(u_mu) == 1L && is.finite(u_mu) && is.finite(pop_eap$sigma) && pop_eap$sigma > 0) {
+            has_eap_pop <- TRUE
+            mu_pop <- as.double(u_mu)
+            v_th <- as.double(pop_eap$sigma^2)
+        }
+    }
     if (has_eap_pop) {
-        mu_pop <- as.double(fit$population_mean)
-        v_th <- as.double(fit$person_variance)
         eap_tables <- eap_probs <- vector("list", n)
+        info_vec <- numeric(n)
+        exp_vec <- numeric(n)
+        sem_vec <- numeric(n)
     }
     for (i in seq_len(n)) {
         point <- if (is_testlet) {
@@ -246,11 +263,25 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
             Category = rep(categories, 2), Probability = as.vector(t(p)), Status = rep(status, each = length(categories)))
         scores[[i]] <- data.frame(Point = i, Theta = theta[i], SumScore = seq_along(point$pmf) - 1L, Probability = point$pmf)
         if (has_eap_pop) {
-            if (is.finite(point$sem) && point$sem > 0) {
-                r_shr <- v_th / (v_th + point$sem^2)
-                eap_mu <- mu_pop + r_shr * (theta[i] - mu_pop)
-                eap_sd <- r_shr * point$sem
-                p_eap <- .mfrm_rudner_normal(eap_mu, eap_sd, operational_cuts)
+            info_vec[i] <- point$information
+            exp_vec[i] <- point$expected
+            sem_vec[i] <- point$sem
+        }
+    }
+    if (has_eap_pop) {
+        info_fn <- function(t) {
+            if (is_testlet) {
+                .mfrm_testlet_classification_point(t, tpars, score_cuts, operational_cuts)$information
+            } else {
+                mfrm_classification_response(t, offsets, step_cum_all, step_group0 = sg0,
+                    step_cat_min = step_min_vec, step_cat_max = step_max_vec, rating_min = 0,
+                    alpha = alpha, slope_formula = slope_formula)$information
+            }
+        }
+        eap_moments <- .mfrm_eap_normal_moments(theta, info_vec, mu_pop, v_th, info_fn)
+        for (i in seq_len(n)) {
+            if (is.finite(eap_moments$mu[i]) && is.finite(eap_moments$sd[i]) && eap_moments$sd[i] > 0) {
+                p_eap <- .mfrm_rudner_normal(eap_moments$mu[i], eap_moments$sd[i], operational_cuts)
                 st_eap <- if (all(is.finite(p_eap))) "available" else "zero_information"
             } else {
                 p_eap <- rep(NA_real_, length(categories))
@@ -262,7 +293,7 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
                 Consistency = if (st_eap == "available") sum(p_eap^2) else NA_real_,
                 Overclassification = if (st_eap == "available") sum(p_eap[categories > true[i]]) else NA_real_,
                 Underclassification = if (st_eap == "available") sum(p_eap[categories < true[i]]) else NA_real_,
-                ExpectedSum = point$expected, Information = point$information, SEM = point$sem,
+                ExpectedSum = exp_vec[i], Information = info_vec[i], SEM = sem_vec[i],
                 Status = st_eap, row.names = NULL)
             eap_probs[[i]] <- data.frame(Point = i, Theta = theta[i], Method = "eap_normal",
                 Category = categories, Probability = p_eap, Status = st_eap)
@@ -379,8 +410,14 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
         if (default_sum) "The number of cuts determines their spacing on the sum scale. Changing the logit values alone leaves these sum cuts unchanged.",
         if (identical(cfg_model, "GPCM")) "Under GPCM, Rudner SEM uses discrimination-weighted Fisher information.",
         if (is_testlet) "Under mfrm_testlet, Lee integrates the summed-score PMF over testlet random effects. Effective information E[I_b / (1 + sigma^2_b * I_b)] is a Laplace approximation whose SEM can be slightly conservative (by a few percent) when testlet variance is large.",
-        if (is_testlet) "Rudner normal assumes an approximately unbiased ability estimator and does not account for EAP posterior shrinkage; for cuts away from the cohort mean, EAP shrinkage lowers false passes above the mean and raises false fails (and vice versa below the mean). Inspect $eap_normal for the shrunk EAP approximation matching predict(..., type = 'decision') and score_mfrm_bundle().",
-        "SEM is inverse-information precision on the ability scale, conditional on fixed calibration and local independence.",
+        if (has_eap_pop) paste0(
+            "Rudner normal assumes an approximately unbiased ability estimator and does not account for EAP posterior shrinkage; ",
+            "for cuts away from the cohort mean, EAP shrinkage lowers false passes above the mean and raises false fails (and vice versa below the mean). ",
+            if (is_testlet) "Inspect $eap_normal for the shrunk EAP approximation matching predict(..., type = 'decision') and score_mfrm_bundle()."
+            else "Inspect $eap_normal for the shrunk EAP approximation matching EAP person scores."),
+        if (is_testlet) "SEM is inverse-information precision on the ability scale, conditional on fixed calibration and testlet random-effect integration."
+        else "SEM is inverse-information precision on the ability scale, conditional on fixed calibration and local independence.",
+        if (!is_testlet && .mfrm_is_penalized(fit)) "Calibration includes regularization or prior shrinkage; classification indices condition on those shrunken parameter estimates.",
         "Source review status applies to all rows; numerical availability does not establish source or approximation adequacy.",
         "The classification matrix contains joint population probabilities; its true-category row sums are the population proportions, not necessarily one.",
         "Marginal overclassification and underclassification average over the full supplied population. For two categories, divide each joint error probability by its true-category population proportion for a conditional false-pass or false-fail rate; a zero denominator is undefined.",
@@ -663,6 +700,40 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     pmf/sum(pmf)
 }
 
+.mfrm_eap_normal_moments <- function(theta, info_vec, mu_pop, v_th, info_fn) {
+    reuse <- length(theta) >= 25L &&
+        all(is.finite(theta)) &&
+        all(diff(theta) > 0) &&
+        all(is.finite(info_vec)) &&
+        min(theta) <= mu_pop &&
+        max(theta) >= mu_pop
+    if (reuse) {
+        g <- theta
+        I_g <- pmax(info_vec, 0)
+    } else {
+        lo <- min(c(theta, mu_pop))
+        hi <- max(c(theta, mu_pop))
+        g <- if (hi > lo) sort(unique(c(theta, seq(lo, hi, length.out = 25L)))) else lo
+        if (length(g) == 1L) {
+            I_tilde <- if (is.finite(info_vec[1L]) && info_vec[1L] > 0) info_vec[1L] else 0
+            eap_mu <- rep(mu_pop, length(theta))
+            eap_sd <- ifelse(is.finite(info_vec) & info_vec > 0,
+                (v_th * sqrt(info_vec)) / (1 + v_th * I_tilde), NA_real_)
+            return(list(mu = eap_mu, sd = eap_sd))
+        }
+        I_g <- vapply(g, info_fn, numeric(1))
+        I_g[!is.finite(I_g) | I_g < 0] <- 0
+    }
+    F_g <- c(0, cumsum(0.5 * (I_g[-length(I_g)] + I_g[-1L]) * diff(g)))
+    G_g <- F_g + (g - mu_pop) / v_th
+    F_i <- stats::approx(g, F_g, xout = theta, rule = 2)$y
+    eap_mu <- stats::approx(G_g, g, xout = F_i, rule = 2)$y
+    I_tilde <- stats::approx(g, I_g, xout = eap_mu, rule = 2)$y
+    eap_sd <- ifelse(is.finite(info_vec) & info_vec > 0,
+        (v_th * sqrt(info_vec)) / (1 + v_th * I_tilde), NA_real_)
+    list(mu = eap_mu, sd = eap_sd)
+}
+
 .mfrm_rudner_normal <- function(theta, sem, operational_cuts) {
     rudner <- rep(NA_real_, length(operational_cuts) + 1L)
     if (is.finite(sem)) {
@@ -896,11 +967,14 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
                  "OverBefore", "UnderBefore", "OverAfter", "UnderAfter")
     by_theta <- matrix(0, nrow(pop), length(metrics), dimnames = list(NULL, metrics))
     joint <- matrix(0, nrow(before), length(metrics), dimnames = list(NULL, metrics))
-    pmf <- function(theta, x, totals) {
+    pmf <- function(theta, x, totals, shift_logit = 0) {
         if (is_testlet) {
-            .mfrm_testlet_classification_point(theta, x, 0, 0)$pmf[totals + 1L]
+            x_sh <- x
+            if (shift_logit != 0) x_sh$offsets <- x_sh$offsets - shift_logit
+            .mfrm_testlet_classification_point(theta, x_sh, 0, 0)$pmf[totals + 1L]
         } else {
-            r <- mfrm_classification_response(theta, x$offset, fit$step_cumulative,
+            off <- x$offset - shift_logit
+            r <- mfrm_classification_response(theta, off, fit$step_cumulative,
                 x$group, enc$step_cat_min, enc$step_cat_max,
                 alpha = x$alpha, slope_formula = sform)
             .mfrm_classification_pmf(r$probs)[totals + 1L]
@@ -908,8 +982,10 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     }
     for (i in seq_len(nrow(pop))) {
         if (redraw_initial)
-            p0[, i] <- pmf(pop$Theta[i] - shift[["initial"]], if (is_testlet) old_tpars else old, before$SumScore)
-        p <- pmf(pop$Theta[i] - shift[["additional"]], if (is_testlet) tpars_extra else pars, sums)
+            p0[, i] <- pmf(pop$Theta[i], if (is_testlet) old_tpars else old, before$SumScore,
+                           shift_logit = shift[["initial"]])
+        p <- pmf(pop$Theta[i], if (is_testlet) tpars_extra else pars, sums,
+                 shift_logit = shift[["additional"]])
         wrong <- old_cat != truth[i]
         wrong_after <- next_cat != truth[i]
         conditional <- cbind(wrong, wrong_after %*% p, (wrong & !wrong_after) %*% p,

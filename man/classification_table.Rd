@@ -72,12 +72,13 @@ whose SEM can be slightly conservative (by a few percent) when testlet
 variance is large. Because \code{rudner_normal} assumes an approximately
 unbiased ability estimator, it does not account for EAP posterior shrinkage:
 for cuts above the cohort mean, EAP shrinkage lowers false passes and raises
-false fails (and vice versa below the mean). When the testlet fit has a
-finite population mean and positive person variance, the returned object
+false fails (and vice versa below the mean). For both \code{mfrm_testlet}
+and ordinary single-population MML calibrations using \code{score_method = "EAP"}
+(with finite population mean and positive person variance), the returned object
 also includes \code{$eap_normal} (\code{table}, \code{probabilities},
 \code{marginal}, \code{classification_matrix}) approximating shrunk EAP
-decisions matching \code{predict(..., type = "decision")} and
-\code{score_mfrm_bundle()}. When supplying \code{additional_plan}, use
+decisions matching EAP person scores (and \code{predict(..., type = "decision")}
+and \code{score_mfrm_bundle()} for testlet fits). When supplying \code{additional_plan}, use
 disjoint Level-1 testlet blocks together with explicit \code{score_cuts} and
 \code{combined_score_cuts}. Parametric bootstrap resampling
 (\code{calibration_reps > 0}) is unavailable for \code{mfrm_testlet}.

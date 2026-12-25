@@ -1902,6 +1902,7 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
       fit_basis = if (!is.null(object$fit)) (dg$fit_method %||%
         .mfrm_resolve_fit_method(object$fit$facets, object$fit$method)) else NULL,
       origin_shifted_facets = if (!is.null(fit_summary)) fit_summary$origin_shifted_facets else character(0),
+      origin_shifted_rows = if (!is.null(fit_summary)) fit_summary$origin_shifted_rows else NULL,
       measurement_steps = if (!is.null(object$fit)) tibble::as_tibble(object$fit$steps) else NULL,
       measurement_slopes = if (!is.null(object$fit) && !is.null(object$fit$slopes)) tibble::as_tibble(object$fit$slopes) else NULL,
       drift = if (!is.null(object[["drift"]])) tibble::as_tibble(as.data.frame(object[["drift"]], component = "severity")) else NULL,
@@ -1980,7 +1981,8 @@ print.summary.tidymfrm <- function(x, digits = 3L, max_rows = 12L, ...) {
     c("Facet", "Level", "Estimate", "ModelSE", "FairM", "InfitMnSq", "OutfitMnSq"),
     "measurement_facets", "summary(wf)", digits, max_rows,
     by_facet = TRUE, use_posterior = FALSE,
-    origin_shifted_facets = x$origin_shifted_facets %||% character(0)
+    origin_shifted_facets = x$origin_shifted_facets %||% character(0),
+    origin_shifted_rows = x$origin_shifted_rows
   )
   .mfrm_print_summary_table(
     "Category Steps:", x$measurement_steps,

@@ -54,6 +54,29 @@ Unreleased.
     `step_facet` and `slope_facet`, and any `compare_mfrm()` failure is
     surfaced via warning and `$testlet_comparison_reason` instead of being
     silently dropped.
+- **Boundary, reporting, bundle-validation, and classification fixes.**
+  - Unpenalized fits with `boundary_separated` elements (including
+    `anchors` paired with `centering_scope = "facet"`) now mark
+    `readiness$ready = FALSE` (`"structural_likelihood_boundary"`) and
+    withhold finite `confint()` intervals.
+  - `summary(fit)` now preserves plug-in fit columns alongside
+    posterior-integrated defaults, fixing the `fit_method = "plugin"`
+    regression in `summary(wf)` and `render_mfrm_report()`.
+  - Boundary-separated and origin-shifted facet masking (including
+    `centering_scope = "facet"` and `group_anchors` groups containing a
+    separated element) is now applied consistently across `summary(fit)$facets`,
+    `print(summary(fit))`, `summary(wf)`, `tidy()`, `format_mfrm_table()`, and
+    `render_mfrm_report()` (Markdown, HTML, and Word).
+  - Testlet `score_mfrm_bundle()` now validates scores, weights, facet levels,
+    interactions, steps, and slopes before short-circuiting on non-ready
+    bundles; calibrations with `person_variance <= 0` are flagged
+    `"person_variance_zero_for_eap_scoring"` in bundles and rejected in
+    `predict.mfrm_testlet(..., type = "decision")`.
+  - `classification_table()` now provides `$eap_normal` and the EAP-shrinkage
+    note for ordinary single-population MML `EAP` calibrations as well as
+    `mfrm_testlet`, corrects the testlet SEM note and adds a penalized-GPCM
+    note, and shifts response offsets rather than `theta` for `severity_shift`
+    so GPCM `ability_only` shifts are not multiplied by discrimination slopes.
 
 # mfrmr 0.4.11
 

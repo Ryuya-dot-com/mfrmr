@@ -51,23 +51,91 @@
   tb
 }
 
-.mfrm_boundary_origin_facets <- function(fit, tb) {
-  if (!is.data.frame(tb) || !nrow(tb) || !all(c("Facet", "ElementStatus") %in% names(tb))) {
-    return(character(0))
+.mfrm_boundary_origin_rows <- function(fit, tb) {
+  n <- if (is.data.frame(tb)) nrow(tb) else 0L
+  if (!n || !all(c("Facet", "Level") %in% names(tb))) {
+    return(list(unest = logical(n), shifted = logical(n), fixed = logical(n),
+                shifted_facets = character(0)))
+  }
+  el_st <- if ("ElementStatus" %in% names(tb)) {
+    as.character(tb$ElementStatus)
+  } else {
+    lf <- .mfrm_readiness(fit)$local$facets
+    if (is.data.frame(lf) && nrow(lf) && all(c("Facet", "Level", "ElementStatus") %in% names(lf))) {
+      key_tb <- paste(tb$Facet, tb$Level, sep = "\r")
+      key_lf <- paste(lf$Facet, lf$Level, sep = "\r")
+      as.character(lf$ElementStatus[match(key_tb, key_lf)])
+    } else {
+      rep(NA_character_, n)
+    }
   }
   enc <- fit$encoding
-  out <- character(0)
+  unest <- !is.na(el_st) & el_st %in% c("boundary_separated", "rank_unidentified", "unobserved")
+  fixed <- .mfrm_fixed_facet_rows(enc, tb)
+  fixed <- (!is.na(fixed) & fixed) | (!is.na(el_st) & el_st == "fixed_by_design")
+  shifted <- logical(n)
+  ga <- enc$group_anchors
+  ga_fcol <- if (is.data.frame(ga)) intersect(c("Facet", "facet"), names(ga))[1L] else NA_character_
+  ga_lcol <- if (is.data.frame(ga)) intersect(c("Level", "level", "Element", "element"), names(ga))[1L] else NA_character_
+  ga_gcol <- if (is.data.frame(ga)) intersect(c("Group", "group"), names(ga))[1L] else NA_character_
+  ga_ok <- is.data.frame(ga) && nrow(ga) > 0L && !is.na(ga_fcol) && !is.na(ga_lcol) && !is.na(ga_gcol)
   for (i in seq_along(enc$base_facets)) {
     fnm <- enc$base_facets[i]
-    rows <- which(tb$Facet == fnm)
+    rows <- which(as.character(tb$Facet) == fnm)
     if (!length(rows)) next
-    has_sep <- any(!is.na(tb$ElementStatus[rows]) & tb$ElementStatus[rows] == "boundary_separated")
-    if (!has_sep) next
-    has_anchor <- (length(enc$anchor_fixed) >= i && any(enc$anchor_fixed[[i]] == 1L)) ||
-      (is.data.frame(enc$group_anchors) && fnm %in% enc$group_anchors$Facet)
-    if (!has_anchor) out <- c(out, fnm)
+    sep_rows <- rows[!is.na(el_st[rows]) & el_st[rows] == "boundary_separated"]
+    if (!length(sep_rows)) next
+    sep_levels <- as.character(tb$Level[sep_rows])
+    is_noncenter <- length(enc$facet_noncenter) >= i && isTRUE(enc$facet_noncenter[i] == 1L)
+    facet_wide_centering <- !is_noncenter &&
+      (identical(enc$centering_scope, 1L) || identical(enc$centering_policy, "facet"))
+    has_indiv_anchor <- length(enc$anchor_fixed) >= i && any(enc$anchor_fixed[[i]] == 1L)
+    clean_groups <- character(0)
+    contaminated_levels <- character(0)
+    if (ga_ok) {
+      ga_sub <- ga[as.character(ga[[ga_fcol]]) == fnm, , drop = FALSE]
+      if (nrow(ga_sub)) {
+        lv_f <- as.character(tb$Level[rows])
+        est_lv_f <- lv_f[!unest[rows]]
+        grp_split <- split(as.character(ga_sub[[ga_lcol]]), as.character(ga_sub[[ga_gcol]]))
+        for (gnm in names(grp_split)) {
+          g_lvs <- unique(grp_split[[gnm]])
+          if (any(g_lvs %in% sep_levels)) {
+            contaminated_levels <- union(contaminated_levels, g_lvs)
+          } else if (any(g_lvs %in% est_lv_f)) {
+            clean_groups <- c(clean_groups, gnm)
+          }
+        }
+      }
+    }
+    has_independent_origin <- !facet_wide_centering && (has_indiv_anchor || length(clean_groups) > 0L)
+    if (!has_independent_origin) {
+      hit <- rows[!unest[rows] & !fixed[rows]]
+      if (length(hit)) shifted[hit] <- TRUE
+    } else {
+      if (!is_noncenter) {
+        ga_levels_f <- if (ga_ok) {
+          unique(as.character(ga[[ga_lcol]][as.character(ga[[ga_fcol]]) == fnm]))
+        } else {
+          character(0)
+        }
+        rem_levels <- as.character(tb$Level[rows])[!fixed[rows] & !(as.character(tb$Level[rows]) %in% ga_levels_f)]
+        if (any(rem_levels %in% sep_levels)) {
+          contaminated_levels <- union(contaminated_levels, rem_levels)
+        }
+      }
+      if (length(contaminated_levels)) {
+        hit <- rows[!unest[rows] & !fixed[rows] & (as.character(tb$Level[rows]) %in% contaminated_levels)]
+        if (length(hit)) shifted[hit] <- TRUE
+      }
+    }
   }
-  out
+  list(unest = unest, shifted = shifted, fixed = fixed,
+       shifted_facets = unique(as.character(tb$Facet[shifted])))
+}
+
+.mfrm_boundary_origin_facets <- function(fit, tb) {
+  .mfrm_boundary_origin_rows(fit, tb)$shifted_facets
 }
 
 .mfrm_report_facet_locations <- function(fit, tb = fit$facets, show_fixed = TRUE) {
@@ -207,8 +275,28 @@
   se[status != "Estimated"] <- NA_real_
   ci[status != "Estimated", ] <- NA_real_
   if (review) status[status == "Estimated"] <- "Review: scale_weakly_identified"
+  est_out <- as.numeric(tb$Estimate)
+  if (part == "facets") {
+    mask_info <- .mfrm_boundary_origin_rows(fit, tb)
+    if (any(mask_info$unest | mask_info$shifted)) {
+      mask_all <- mask_info$unest | mask_info$shifted
+      est_out[mask_all] <- NA_real_
+      se[mask_all] <- NA_real_
+      ci[mask_all, ] <- NA_real_
+      status[mask_info$unest] <- ifelse(
+        nzchar(status[mask_info$unest]),
+        paste0("Not estimable; ", status[mask_info$unest]),
+        "Not estimable"
+      )
+      status[mask_info$shifted] <- ifelse(
+        nzchar(status[mask_info$shifted]),
+        paste0("Origin shifted; ", status[mask_info$shifted]),
+        "Origin shifted"
+      )
+    }
+  }
   df <- data.frame(Group = as.character(rep_len(group, n)), Level = as.character(level), Parameter = rep_len(term, n),
-    Scale = rep_len(scale, n), Estimate = as.numeric(tb$Estimate), SE = as.numeric(se),
+    Scale = rep_len(scale, n), Estimate = est_out, SE = as.numeric(se),
     Lower = ci[, 1L], Upper = ci[, 2L], Status = status, row.names = NULL, check.names = FALSE)
   if (component == "raters") {
     rater <- infer_default_rater_facet(enc$base_facets)

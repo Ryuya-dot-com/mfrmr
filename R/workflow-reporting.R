@@ -204,6 +204,10 @@
 .mfrm_fit_statistics_table <- function(fit, basis = "auto") {
   fm <- .mfrm_resolve_fit_method(fit$facets, fit$method, basis)
   fc <- .mfrm_on_fit_basis(.mfrm_checked_facets(fit), fm)
+  mask_info <- .mfrm_boundary_origin_rows(fit, fc)
+  if (any(mask_info$unest | mask_info$shifted)) {
+    fc$Estimate[mask_info$unest | mask_info$shifted] <- NA_real_
+  }
   cols <- c("Facet", "Level", "ObsCount", "ObsAvg", "FairM", "Estimate",
             "FitBasis", .mfrm_fit_metrics)
   fc[, intersect(cols, names(fc)), drop = FALSE]
@@ -908,6 +912,19 @@ render_mfrm_report <- function(x,
   if (!is.null(x$fit)) {
     basis <- dg$fit_method %||% .mfrm_resolve_fit_method(x$fit$facets, x$fit$method)
     x$fit$facets <- .mfrm_fit_display(fit_summary$facets, basis)
+    if (!is.null(dg)) {
+      rf_sub <- fit_summary$facets[as.character(fit_summary$facets$Facet) == sp$rater_facet, , drop = FALSE]
+      if (nrow(rf_sub)) {
+        m_rt <- match(as.character(rt$Level), as.character(rf_sub$Level))
+        ok_m <- !is.na(m_rt)
+        rt$Estimate[ok_m] <- rf_sub$Estimate[m_rt[ok_m]]
+        masked_rt <- ok_m & !is.finite(rf_sub$Estimate[m_rt])
+        if (any(masked_rt)) {
+          rt$ModelSE[masked_rt] <- NA_real_
+          rt$RealSE[masked_rt] <- NA_real_
+        }
+      }
+    }
   }
   reviewing <- isFALSE(readiness$ready)
   if (reviewing) {

@@ -1152,7 +1152,7 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
   }
 }
 
-.testlet_eval_frozen_df <- function(object, df_sub, w_sub = NULL, persons_order = NULL) {
+.testlet_validate_frozen_inputs <- function(object, df_sub, w_sub = NULL) {
   pr <- object$prep
   yv <- as.integer(round(as.numeric(df_sub[[pr$score_col]])))
   if (anyNA(yv) || any(yv < pr$rating_min | yv > pr$rating_max)) {
@@ -1205,6 +1205,19 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
       row_log_a <- row_log_a + sl_sub$LogEstimate[msl]
     }
   }
+  list(yv = yv, w_sub = w_sub, row_off = row_off, row_sg0 = row_sg0,
+       is_gpcm = is_gpcm, row_log_a = row_log_a)
+}
+
+.testlet_eval_frozen_df <- function(object, df_sub, w_sub = NULL, persons_order = NULL) {
+  pr <- object$prep
+  vi <- .testlet_validate_frozen_inputs(object, df_sub, w_sub = w_sub)
+  yv <- vi$yv
+  w_sub <- vi$w_sub
+  row_off <- vi$row_off
+  row_sg0 <- vi$row_sg0
+  is_gpcm <- vi$is_gpcm
+  row_log_a <- vi$row_log_a
 
   u_p <- if (is.null(persons_order)) unique(df_sub[[pr$person_col]]) else persons_order
   key_d <- if (is_gpcm) paste(row_off, row_sg0, row_log_a, sep = ":") else paste(row_off, row_sg0, sep = ":")
@@ -1297,6 +1310,11 @@ predict.mfrm_testlet <- function(object,
     stop("Supply `cut_scores` only when `type = 'decision'`.", call. = FALSE)
   }
   if (identical(type, "decision")) {
+    if (!is.finite(object$person_variance) || as.double(object$person_variance) <= 0) {
+      stop("Individual EAP pass/fail decisions require a positive person variance; ",
+           "with `person_variance = 0`, all EAP estimates collapse to the prior mean with SD = 0.",
+           call. = FALSE)
+    }
     if (is.null(cut_scores) || !is.numeric(cut_scores) || is.object(cut_scores) ||
         !is.null(dim(cut_scores)) || !length(cut_scores) || any(!is.finite(cut_scores))) {
       stop("Supply a non-empty finite numeric vector of logit `cut_scores` when `type = 'decision'`.", call. = FALSE)

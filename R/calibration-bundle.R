@@ -501,6 +501,17 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
   if (length(manifest)) data.frame(Field = names(manifest), Value = unname(manifest))
 }
 
+.testlet_bundle_readiness <- function(fit) {
+  bundle_readiness <- fit$readiness
+  has_pos_pv <- is.finite(fit$person_variance) && as.double(fit$person_variance) > 0
+  if (!has_pos_pv) {
+    bundle_readiness$ready <- FALSE
+    bundle_readiness$status <- "review_required"
+    bundle_readiness$reason_codes <- unique(c(bundle_readiness$reason_codes, "person_variance_zero_for_eap_scoring"))
+  }
+  bundle_readiness
+}
+
 .testlet_scoring_parameters <- function(fit) {
   pr <- fit$prep
   meta_keys <- c("person_col", "testlet_cols", "facets", "score_col", "weight_col",
@@ -509,6 +520,7 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
                  "facet_signs", "interaction_meta", "interaction_policy", "has_t2",
                  "repeated_ratings")
   prep_meta <- pr[intersect(meta_keys, names(pr))]
+  bundle_readiness <- .testlet_bundle_readiness(fit)
   list(
     fit_class = "mfrm_testlet",
     model = fit$model,
@@ -530,12 +542,12 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
     testlet_variance = fit$testlet_variance,
     quadrature = fit$quadrature,
     eval_quadrature = fit$eval_quadrature,
-    readiness = fit$readiness,
+    readiness = bundle_readiness,
     scale_status = list(
-      ready = isTRUE(fit$readiness$ready),
+      ready = isTRUE(bundle_readiness$ready),
       local = FALSE,
-      boundary_status = fit$readiness$status %||% "review_required",
-      reason_codes = fit$readiness$reason_codes %||% character(0)
+      boundary_status = bundle_readiness$status %||% "review_required",
+      reason_codes = bundle_readiness$reason_codes %||% character(0)
     )
   )
 }
@@ -573,7 +585,7 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
     fixed_spec = fit$fixed_spec
   )
   runtime <- .mfrm_runtime()
-  readiness <- fit$readiness
+  readiness <- .testlet_bundle_readiness(fit)
   manifest <- c(
     calibration_mfrmr = unname(runtime["mfrmr"]),
     calibration_R = unname(runtime["R"]),
@@ -639,6 +651,7 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
     if (any(w_kept != 1))
       stop("Testlet bundle scoring requires unit weights on retained ratings.", call. = FALSE)
     retained[[pr$score_col]] <- as.integer(round(raw_y))
+    .testlet_validate_frozen_inputs(parameters, retained, w_sub = w_kept)
     if (isTRUE(parameters$readiness$ready)) {
       retained_persons <- .mfrm_sort_levels(retained[[pr$person_col]])
       ev <- .testlet_eval_frozen_df(parameters, retained, w_sub = w_kept, persons_order = retained_persons)
