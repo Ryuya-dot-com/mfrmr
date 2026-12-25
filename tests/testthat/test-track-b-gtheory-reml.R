@@ -197,7 +197,7 @@ test_that("mfrm_d_study(plan = ...) evaluates balanced, partial double-scoring, 
 
 test_that("Workflow g_method = 'auto' selects REML for incomplete/nested fixed facets and supports all S3 methods", {
   d <- load_mfrmr_data("example_core")
-  n_p <- if (identical(Sys.getenv("NOT_CRAN"), "true")) 16L else 8L
+  n_p <- 16L
   d_sub <- d[d$Person %in% utils::head(unique(d$Person), n_p), , drop = FALSE]
   d_miss <- d_sub[-c(1, 5, 12, 20), , drop = FALSE]
   d_miss$Score[3] <- NA

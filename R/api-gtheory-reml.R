@@ -392,19 +392,55 @@
       lower = rep(0.0, R),
       control = list(rel.tol = 1e-10, x.tol = 1e-10, eval.max = 600L, iter.max = 400L)
     )
-    if (is.null(best) || (is.finite(opt$objective) && opt$objective < best$objective)) {
+    if (!is.finite(opt$objective)) next
+    if (is.null(best)) {
       best <- opt
+    } else {
+      tol_tie <- 1e-8 * max(1.0, abs(best$objective))
+      if (opt$convergence == 0L && best$convergence != 0L &&
+          opt$objective <= best$objective + tol_tie) {
+        best <- opt
+      } else if (opt$convergence == best$convergence && opt$objective < best$objective) {
+        best <- opt
+      } else if (opt$convergence != 0L && best$convergence == 0L &&
+                 opt$objective < best$objective - tol_tie) {
+        best <- opt
+      }
     }
   }
-  # One polish from best if needed
+  # Polish from best if needed without over-tightening on boundary-zero gradients
   if (best$convergence != 0L) {
     opt2 <- stats::nlminb(
       start = best$par,
       objective = obj,
       lower = rep(0.0, R),
-      control = list(rel.tol = 1e-11, x.tol = 1e-11, eval.max = 1000L, iter.max = 600L)
+      control = list(rel.tol = 1e-9, x.tol = 1e-9, eval.max = 1000L, iter.max = 600L)
     )
-    if (is.finite(opt2$objective) && opt2$objective <= best$objective) best <- opt2
+    if (is.finite(opt2$objective)) {
+      tol_tie <- 1e-8 * max(1.0, abs(best$objective))
+      if ((opt2$convergence == 0L && opt2$objective <= best$objective + tol_tie) ||
+          opt2$objective < best$objective) {
+        best <- opt2
+      }
+    }
+  }
+  if (best$convergence != 0L) {
+    opt3 <- tryCatch(
+      stats::optim(
+        par = best$par,
+        fn = obj,
+        method = "L-BFGS-B",
+        lower = rep(0.0, R),
+        control = list(factr = 1e7, maxit = 500L)
+      ),
+      error = function(e) NULL
+    )
+    if (!is.null(opt3) && is.finite(opt3$value)) {
+      tol_tie <- 1e-8 * max(1.0, abs(best$objective))
+      if (opt3$convergence == 0L && opt3$value <= best$objective + tol_tie) {
+        best <- list(par = opt3$par, objective = opt3$value, convergence = 0L)
+      }
+    }
   }
   ev <- .mfrm_reml_eval(cache, Zty, Xty, yty, best$par)
   vc <- c(ev$s2u, ev$s2e)
