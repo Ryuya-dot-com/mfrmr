@@ -87,8 +87,8 @@ navbar:
     news:
       text: "News"
       menu:
-        - text: "Changes in 0.4.12"
-          href: "news/news-0.4.html#mfrmr-0412"
+        - text: "Changes in 0.4.13"
+          href: "news/news-0.4.html#mfrmr-0413"
         - text: "All versions"
           href: news/index.html
 

@@ -11,8 +11,8 @@ logit scale.
 
 Run `install.packages("mfrmr")` for the current CRAN release (`0.3.2`).
 GitHub Releases currently provides `0.4.5`, and R-universe builds from the
-`main` branch (currently `0.4.11`). The Quick start and documentation below
-describe the `0.4.12` development branch (see `?mfrmr_migration` when
+`main` branch (currently `0.4.12`). The Quick start and documentation below
+describe the `0.4.13` development branch (see `?mfrmr_migration` when
 upgrading from `0.3.2`).
 
 ## Quick start
@@ -80,9 +80,20 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 - **Compare raters.** Examine the assignments with `check_mfrm_connectivity()`. For planned comparisons, `mfrm_contrasts()` is available in the [0.4.5 release](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.5) and later.
 - **Plan or report an assessment.** [Browse the guides](https://ryuya-dot-com.github.io/mfrmr/articles/index.html) for generalizability studies, decision studies and reports.
 
-## In development for 0.4.12
+## In development for 0.4.13
 
 The changes below are unreleased.
+
+- **Planned for 0.4.13:** Multi-group DFF (3+ groups) in `analyze_dff()` with
+  omnibus testing and multiplicity-adjusted pairwise comparisons, plus
+  updated guides for `GPCM`/testlet `classification_table()` and frozen
+  `mfrm_testlet` bundles.
+- **`GPCM` and testlet classification & frozen scoring (0.4.12):**
+  `classification_table()` supports `GPCM` and one-/two-stage `mfrm_testlet`
+  calibrations (including `$eap_normal` shrinkage approximations and
+  offset-based `severity_shift`), and `mfrm_calibration_bundle()` supports
+  frozen `mfrm_testlet` EAP scoring with pre-readiness validation and SHA-256
+  checks. Multi-facet `GPCM` requires explicit `slope_facet`.
 
 - **Readable summaries and explicit `PCM` steps:** `summary(wf)` prints a
   compact overview with facet and step tables instead of a raw list,

@@ -1,6 +1,15 @@
-# mfrmr 0.4.12
+# mfrmr 0.4.13
 
 Unreleased.
+
+## Planned updates
+
+- Multi-group differential facet functioning (3+ groups) in `analyze_dff()`
+  with omnibus testing and multiplicity-adjusted pairwise follow-ups.
+- Updated operational guides and examples for `GPCM`/testlet classification
+  tables and frozen testlet calibration bundles.
+
+# mfrmr 0.4.12
 
 ## Operational and inference extensions
 

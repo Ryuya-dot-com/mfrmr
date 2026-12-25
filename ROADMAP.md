@@ -1,9 +1,14 @@
 # mfrmr roadmap
 
-## In development for 0.4.12
+## In development for 0.4.13
 
 This version is unreleased. Highlights below summarize user-facing changes
-added since `0.4.5`.
+added since `0.4.5` and planned updates for `0.4.13`.
+
+- **Multi-group DFF and operational guides (planned for 0.4.13).**
+  Extend `analyze_dff()` to 3+ groups with omnibus testing and
+  multiplicity-adjusted pairwise follow-ups, and add walkthroughs covering
+  `GPCM`/testlet classification tables and frozen testlet scoring bundles.
 
 - **Classification accuracy and frozen scoring for `GPCM` and testlet models.**
   `classification_table()` supports `GPCM` and one-/two-stage `mfrm_testlet`
