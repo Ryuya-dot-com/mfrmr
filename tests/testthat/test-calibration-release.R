@@ -624,7 +624,7 @@ test_that("baseline linking resolves model aliases before inheriting the specifi
     }
   }
   override <- suppressWarnings(anchor_to_baseline(d, base, "Person", c("Task", "Rater"), "Score",
-                                                  model = "PCM", anchor_facets = "Task")$fit)
+                                                  model = "PCM", step_facet = "Task", anchor_facets = "Task")$fit)
   expect_identical(override$model, "PCM")
   expect_null(override$slopes)
 })

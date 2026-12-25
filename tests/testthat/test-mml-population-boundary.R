@@ -108,7 +108,8 @@ test_that("Rasch MML estimates the common population on the centered facet scale
   facets <- c("Rater", "Criterion")
   models <- if (mfrmr_full_regression()) c("RSM", "PCM") else "RSM"
   for (model in models) {
-    fit <- function(...) fit_mfrm(d, "Person", facets, "Score", model = model, ...)
+    fit <- function(...) fit_mfrm(d, "Person", facets, "Score", model = model,
+                                  step_facet = if (model == "PCM") "Rater", ...)
     default <- fit()
     explicit <- fit(population_formula = ~ 1)
     expect_warning(fixed <- fit(spec = list(population_sd = 1)), "mean 0 and SD 1",
@@ -143,9 +144,11 @@ test_that("Rasch MML estimates the common population on the centered facet scale
     expect_identical(anchored$population$table$Term, c("(Intercept)", "SD"))
     expect_equal(anchored$loglik, default$loglik, tolerance = 1e-8)
 
-    batched <- mfrm_batch_fit(list(d), "Person", facets, "Score", model = model)[[1L]]
+    batched <- mfrm_batch_fit(list(d), "Person", facets, "Score", model = model,
+                              step_facet = if (model == "PCM") "Rater")[[1L]]
     expect_equal(batched$population$table, default$population$table, tolerance = 1e-6)
-    shared <- mfrm_batch_fit(d, "Person", facets, "Score", score_matrix = cbind(d$Score), model = model)[[1L]]
+    shared <- mfrm_batch_fit(d, "Person", facets, "Score", score_matrix = cbind(d$Score), model = model,
+                             step_facet = if (model == "PCM") "Rater")[[1L]]
     expect_equal(shared$population$table, default$population$table, tolerance = 1e-6)
   }
   expect_warning(fixed <- fit_mfrm(d, "Person", facets, "Score", population_sd = 1.3),
