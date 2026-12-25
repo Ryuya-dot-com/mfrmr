@@ -1519,7 +1519,8 @@ plot.mfrm_dff <- function(x,
   }
   if (!is.null(level)) stop("Use level with type = 'support' or 'review'.", call. = FALSE)
   screened <- summary(x)
-  tb <- as.data.frame(screened$table)
+  is_mg <- identical(x$design, "multigroup") && NROW(screened$pairwise)
+  tb <- as.data.frame(if (is_mg) screened$pairwise else screened$table)
   if (any(grepl("saved_logistic_needs_refit", tb$InferenceReason, fixed = TRUE)))
     stop("Rerun analyze_dff() to check logistic separation before plotting contrasts.", call. = FALSE)
   if (any(grepl("saved_mh_needs_refit", tb$InferenceReason, fixed = TRUE)))
@@ -1535,7 +1536,11 @@ plot.mfrm_dff <- function(x,
   n <- .mfrm_validate_count(top_n, "top_n")
   tb <- utils::head(tb[order(-abs(tb$Est)), , drop = FALSE], n)
   lv_col <- intersect(c("Level", "Element"), names(tb))[1L]
-  labels <- as.character(tb[[lv_col]])
+  labels <- if (is_mg) {
+    paste0(as.character(tb[[lv_col]]), " | ", tb$FocalGroup, " - ", tb$ReferenceGroup)
+  } else {
+    as.character(tb[[lv_col]])
+  }
   if (any(tb$CrossedExpected %in% TRUE)) {
     mark <- tb$CrossedExpected %in% TRUE
     labels[mark] <- paste0(labels[mark], " [check correction]")
@@ -1574,9 +1579,16 @@ plot.mfrm_dff <- function(x,
     ggplot2::scale_linetype_manual(values = by_status(c("solid", "dashed", "dotted")), breaks = keys, drop = FALSE),
     ggplot2::labs(colour = "DFF Status", shape = "DFF Status", linetype = "DFF Status",
                   x = if (identical(x$method, "mh")) {
-                    groups <- c(x$reference, x$focal)
-                    if (isTRUE(x$facet_sign > 0)) groups <- rev(groups)
-                    sprintf("Stratified score difference (%s), points", paste(groups, collapse = " - "))
+                    if (is_mg) {
+                      if (isTRUE(x$facet_sign > 0)) "Stratified score difference (Focal - Reference), points"
+                      else "Stratified score difference (Reference - Focal), points"
+                    } else {
+                      groups <- c(x$reference, x$focal)
+                      if (isTRUE(x$facet_sign > 0)) groups <- rev(groups)
+                      sprintf("Stratified score difference (%s), points", paste(groups, collapse = " - "))
+                    }
+                  } else if (is_mg) {
+                    "DFF Contrast (Focal - Reference), logits"
                   } else sprintf("DFF Contrast (%s - %s), logits", x$focal %||% "Focal", x$reference %||% "Reference"),
                   y = x$facet %||% "Element"),
     ggplot2::theme_classic(base_size = base_size),

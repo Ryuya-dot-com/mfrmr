@@ -1369,12 +1369,14 @@ step_mfrm_diagnose <- function(wf,
     bias = bias_res,
     bias_reason = bias_reason,
     dff = dff_tbl,
+    dff_pairwise = if (!is.null(dff_obj$pairwise)) tibble::as_tibble(dff_obj$pairwise) else NULL,
+    dff_group_estimates = if (!is.null(dff_obj$group_estimates)) tibble::as_tibble(dff_obj$group_estimates) else NULL,
     dff_row_usage = dff_obj$row_usage,
     dff_eligibility = dff_obj$eligibility,
     dff_support = dff_obj[["support"]],
     dff_settings = dff_obj[intersect(names(dff_obj),
       c("method", "facet", "group", "reference", "focal", "p_adjust", "strata_counts", "sign_note", "repeated",
-        "logistic_audit", "mh_matching", "mh_persons"))],
+        "logistic_audit", "mh_matching", "mh_persons", "design", "groups"))],
     split_dff_audited = .mfrm_split_audited(dff_obj),
     decisions = decisions_tbl,
 
@@ -1852,7 +1854,12 @@ print.tidymfrm <- function(x, ...) {
     dg <- x$diagnostics
     if (!is.null(dg$dff) || !is.null(dg$dff_eligibility)) {
       ov <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)$overview
-      cat(sprintf("  DFF (%s vs %s) | %s\n", ov$Reference, ov$Focal, .mfrm_dff_counts(ov)))
+      lbl <- if (identical(ov$Design, "multigroup")) {
+        sprintf("%d groups: %s", ov$GroupCount, ov$Groups)
+      } else {
+        sprintf("%s vs %s", ov$Reference, ov$Focal)
+      }
+      cat(sprintf("  DFF (%s) | %s\n", lbl, .mfrm_dff_counts(ov)))
       cat("  See summary(wf)$dff_review for decisions, group counts and next checks.\n")
     }
     cat(strwrap(.mfrm_residual_note(.tidymfrm_obs_col(dg$observations, "UnexpectedFlag")),
@@ -1922,6 +1929,9 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
       pairwise_bias = if (!is.null(object$diagnostics$bias)) tibble::as_tibble(object$diagnostics$bias$pairwise) else NULL,
       unexpected_top10 = if (!is.null(object$diagnostics)) utils::head(object$diagnostics$unexpected, 10L) else NULL,
       dff = dg$dff,
+      dff_omnibus = if (identical(dff$overview$Design, "multigroup")) dg$dff else NULL,
+      dff_pairwise = dg$dff_pairwise,
+      dff_group_estimates = dg$dff_group_estimates,
       dff_overview = dff$overview,
       dff_eligibility = dg$dff_eligibility,
       dff_support = dg[["dff_support"]],

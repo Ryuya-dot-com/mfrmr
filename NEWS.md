@@ -2,10 +2,29 @@
 
 Unreleased.
 
+## Multi-group DFF
+
+- **`analyze_dff()` now supports three or more groups natively.**
+  When `group` has three or more levels and `focal = NULL`, all five methods
+  (`"mml_lrt"`, `"cml_lrt"`, `"raju_welch"`, `"mh"`, and `"logistic"`) run a
+  multi-group omnibus test across all groups and store multiplicity-adjusted
+  pairwise follow-ups in `$pairwise` (protected by the omnibus flag).
+  - `"mml_lrt"` and `"cml_lrt"` fit nested split-element models across all
+    observed groups (retaining `MML` group impact covariates and shared `PCM`
+    step thresholds), and `"mml_lrt"` adds person-clustered sandwich omnibus
+    Wald tests (`SandwichStat`, `SandwichP`, `SandwichPAdj`, `SandwichFlagged`)
+    for robustness under within-person dependence (such as halo).
+  - `"raju_welch"` computes Welch's heteroscedastic one-way omnibus *F*;
+    `"mh"` computes the generalized Cochran-Mantel-Haenszel mean-score test
+    with strata-connectivity checks; and `"logistic"` computes multi-df
+    cumulative-logit uniform and non-uniform LRTs.
+  - Two-group inputs and explicit `reference` + `focal` pairs remain
+    unchanged. See `?analyze_dff`, `print(x, type = "pairwise")`,
+    `format_mfrm_table(x, component = "pairwise")`, `summary(wf)$dff_pairwise`,
+    and `tidy(wf, "dff_pairwise")`.
+
 ## Planned updates
 
-- Multi-group differential facet functioning (3+ groups) in `analyze_dff()`
-  with omnibus testing and multiplicity-adjusted pairwise follow-ups.
 - Updated operational guides and examples for `GPCM`/testlet classification
   tables and frozen testlet calibration bundles.
 

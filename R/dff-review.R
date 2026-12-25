@@ -1,6 +1,6 @@
 # Use the audited screening table, including excluded levels. Never infer a
 # decision from a rounded p-value or treat a missing count as zero.
-.mfrm_dff_review <- function(screen, eligibility, persons) {
+.mfrm_dff_review <- function(screen, eligibility, persons, support = NULL) {
   if (!NROW(screen)) return(NULL)
   status <- screen$Status
   decision <- c(excluded = "Excluded", unavailable = "Withheld", tested = "Tested",
@@ -25,12 +25,36 @@
     excluded <- status == "excluded"
     if (any(excluded) && "MinObs" %in% names(e))
       evidence[excluded] <- paste(evidence[excluded], sprintf("Minimum per group = %d ratings.", e$MinObs[excluded]))
+  } else if ("GroupsTotal" %in% names(eligibility) && NROW(support)) {
+    e <- eligibility[match(screen$Level, eligibility$Level), , drop = FALSE]
+    evidence <- vapply(seq_len(nrow(screen)), function(i) {
+      lv <- screen$Level[i]
+      sl <- support[support$Level == lv, , drop = FALSE]
+      parts <- vapply(seq_len(nrow(sl)), function(j) {
+        lbl <- sprintf("%s (%d ratings, %d people", sl$Group[j], sl$Ratings[j], sl$Persons[j])
+        if (NROW(persons) && all(c("MatchedPersons", "UsablePersons") %in% names(persons))) {
+          pr <- persons[persons$Level == lv & persons$Group == sl$Group[j], , drop = FALSE]
+          if (nrow(pr) == 1L && status[i] != "excluded" &&
+              is.finite(pr$MatchedPersons) && is.finite(pr$UsablePersons)) {
+            lbl <- paste0(lbl, sprintf(", %d matched, %d usable", pr$MatchedPersons, pr$UsablePersons))
+          }
+        }
+        paste0(lbl, ")")
+      }, character(1))
+      txt <- paste(parts, collapse = " / ")
+      if (status[i] == "excluded" && "MinObs" %in% names(e)) {
+        txt <- paste(txt, sprintf("Minimum per group = %d ratings.", e$MinObs[i]))
+      }
+      txt
+    }, character(1))
   }
   checks <- vapply(seq_len(nrow(screen)), function(i) {
     why <- screen$Reason[i]
     if (status[i] == "excluded") {
       if (why %in% c("no_reference_ratings", "no_focal_ratings", "no_selected_ratings"))
         return("At least one group has no retained ratings here. Check group labels, assignments and omitted ratings.")
+      if (identical(why, "single_group_only"))
+        return("Only one group has retained ratings for this level. Check assignments across groups.")
       return("At least one group fell below the minimum. Check the assignments and omitted ratings against the original records.")
     }
     if (status[i] == "unavailable") {
@@ -50,6 +74,8 @@
           "No score variation within shared strata."
         return(paste(detail, "Review category use among people with the same plan and total. A group difference remains unknown."))
       }
+      if (identical(why, "mh_group_strata_disconnected"))
+        return("Groups are not connected through shared plan-and-total strata with score variation. Inspect pairwise MH overlap or use a model-based method.")
       if (grepl("logistic_no_score_variation|logistic_rank_deficient|insufficient_degrees_of_freedom", why))
         return("Check score variation and the number of independent observations in each group.")
       if (grepl("logistic_", why))

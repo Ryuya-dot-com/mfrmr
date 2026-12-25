@@ -18,10 +18,13 @@ analyze_dff(
   \item{data}{Optional \code{data.frame} containing \code{group} alongside the rating columns; defaults to the retained calibration data.}
   \item{focal}{Optional character string specifying the focal group level in \code{group}. With default facet orientation, positive \code{Contrast} indicates higher severity/difficulty against the focal group.}
   \item{reference}{Optional reference label. Use one label per argument.
-  If omitted, the first sorted group other than the focal group is used.
-  The default focal label is the first remaining group. With more than
-  two groups, omitting either label warns about the ratings excluded.
-  Adjustment covers this pair only.}
+  With two groups, omitting \code{reference} selects the first sorted group
+  other than \code{focal}. With three or more groups and \code{focal = NULL},
+  \code{analyze_dff()} runs a multi-group omnibus test across all groups and
+  stores multiplicity-adjusted pairwise follow-ups in \code{$pairwise}
+  (\code{reference} sets the baseline group order). Supplying both
+  \code{reference} and \code{focal} restricts analysis to that pair; supplying
+  only \code{focal} warns about excluded groups.}
   \item{method}{DFF test family: \code{"mml_lrt"} (default C++ split-element MML likelihood-ratio test), \code{"cml_lrt"} (C++ split-element CML LRT), \code{"raju_welch"} (fixed-calibration pairwise contrast), \code{"mh"} (stratified mean-score Mantel-Haenszel), \code{"logistic"} (cumulative-logit uniform/non-uniform LRT).}
   \item{df_method}{Degrees-of-freedom convention when \code{method = "raju_welch"} (\code{"facets"} or \code{"classical"}).}
   \item{repeated}{\code{"screen"} retains the screening statistics.
@@ -33,7 +36,7 @@ analyze_dff(
   \item{threads}{Integer number of C++ worker threads for parallel split-element refits (default \code{1L}).}
 }
 \value{
-An S3 object of class \code{"mfrm_dff"} containing \code{table} (\code{Facet}, \code{Level}, \code{ReferenceGroup}, \code{FocalGroup}, \code{ObsRef}, \code{ObsFocal}, \code{Contrast}, \code{SE}, \code{Statistic}, \code{df}, \code{pValue}, \code{pAdj}, \code{Flagged}), \code{method}, \code{reference}, and \code{focal}. Supports \code{summary()} and \code{plot()}.
+An S3 object of class \code{"mfrm_dff"} containing \code{table} (two-group contrast table or multi-group omnibus test table), \code{method}, \code{design} (\code{"pairwise"} or \code{"multigroup"}), \code{groups}, \code{reference}, \code{focal}, and for multi-group designs \code{omnibus}, \code{pairwise}, and (for parametric/logistic methods) \code{group_estimates}. Multi-group \code{"mml_lrt"} also reports person-clustered sandwich omnibus Wald statistics (\code{SandwichStat}, \code{SandwichP}, \code{SandwichPAdj}, \code{SandwichFlagged}) alongside \code{SandwichP} in \code{pairwise}. Supports \code{print(..., type = c("contrast", "support", "pairwise"))}, \code{summary()}, and \code{plot()}.
 }
 \details{
 \subsection{Method choice, contrast direction, and input alignment}{

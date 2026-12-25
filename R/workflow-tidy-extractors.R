@@ -128,7 +128,7 @@ generics::augment
 tidy.tidymfrm <- function(x,
                           component = c("raters", "facets", "persons", "steps", "slopes",
                                         "population", "explanatory", "interactions",
-                                        "g_study", "d_study", "dff", "drift", "testlet"),
+                                        "g_study", "d_study", "dff", "dff_pairwise", "drift", "testlet"),
                           conf.level = 0.95,
                           use_real_se = FALSE,
                           ..., se_type = NULL) {
@@ -187,6 +187,10 @@ tidy.tidymfrm <- function(x,
   if (component == "dff") {
     if (is.null(x$diagnostics$dff)) return(tibble::tibble())
     return(x$diagnostics$dff)
+  }
+  if (component == "dff_pairwise") {
+    if (is.null(x$diagnostics$dff_pairwise)) return(tibble::tibble())
+    return(x$diagnostics$dff_pairwise)
   }
   if (component == "drift") {
     dr <- x[["drift"]]

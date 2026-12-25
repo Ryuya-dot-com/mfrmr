@@ -58,8 +58,13 @@
     styles <- c(Flagged = 24, "No flag" = 21, Withheld = 23, Excluded = 4, Tested = 22)
     adjust <- if (!ov$ElementsTested) "no tests" else if (identical(ov$Adjustment, "none")) "unadjusted" else
       sprintf("%s over %d tests", if (identical(ov$Adjustment, "holm")) "Holm" else ov$Adjustment, ov$AdjustmentN)
-    label <- sprintf("%s DFF (%s, %s vs %s, %s, %s)", facet, ov$Group,
-                     ov$Reference, ov$Focal, .mfrm_dff_method_label(ov$Method), adjust)
+    label <- if (identical(ov$Design, "multigroup")) {
+      sprintf("%s DFF (%s, %d groups: %s, %s, %s)", facet, ov$Group,
+              ov$GroupCount, ov$Groups, .mfrm_dff_method_label(ov$Method), adjust)
+    } else {
+      sprintf("%s DFF (%s, %s vs %s, %s, %s)", facet, ov$Group,
+              ov$Reference, ov$Focal, .mfrm_dff_method_label(ov$Method), adjust)
+    }
     notes <- "Markers show saved DFF decisions. Their heights are overall rater locations, not DFF contrasts."
   } else {
     d$Status <- "Selected"

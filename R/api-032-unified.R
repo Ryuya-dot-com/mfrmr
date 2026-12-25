@@ -469,6 +469,8 @@
     result$support <- support
     result$source_readiness <- source_readiness
     result$facet_sign <- f_sign
+    result$design <- "pairwise"
+    result$groups <- c(ref_lvl, foc_lvl)
     result$sign_note <- if (method == "mh") sprintf(
       "Stratified score difference in points (%s minus %s). Positive means higher scores for %s.",
       if (f_sign > 0) foc_lvl else ref_lvl, if (f_sign > 0) ref_lvl else foc_lvl,
@@ -527,6 +529,19 @@
   }
   focal <- group_label(focal, "focal")
   reference <- group_label(reference, "reference")
+  multigroup <- length(g_lvls) > 2L && is.null(focal)
+  if (multigroup) {
+    ref_lvl <- reference %||% g_lvls[1L]
+    g_order <- c(ref_lvl, setdiff(g_lvls, ref_lvl))
+    return(.mfrm_dff_omnibus(
+      fit = fit, enc0 = enc0, orig_df = orig_df, st = st,
+      facet = facet, group = group, method = method, df_method = df_method,
+      min_obs = min_obs, p_adjust = p_adjust, threads = threads,
+      repeated = repeated, ref_lvl = ref_lvl, g_order = g_order,
+      keep = keep, row_idx = row_idx, d_work = d_work, g_chr = g_chr,
+      group_labels = group_labels, source_readiness = source_readiness, f_sign = f_sign
+    ))
+  }
   ref_lvl <- reference %||% setdiff(g_lvls, focal)[1L]
   foc_lvl <- focal %||% setdiff(g_lvls, ref_lvl)[1L]
   if (ref_lvl == foc_lvl) stop("Choose different reference and focal groups.", call. = FALSE)
@@ -1055,6 +1070,921 @@
   finish(structure(
     list(method = "logistic", facet = facet, group = group,
          reference = ref_lvl, focal = foc_lvl, table = tbl),
+    class = "mfrm_dff"
+  ))
+}
+
+# Multi-group (3+ groups) DFF helpers and omnibus engine
+.mfrm_dff_welch_omnibus <- function(est, se, n_obs, df_method = "facets", pair_df = NULL) {
+  G_e <- length(est)
+  if (G_e < 2L || any(!is.finite(est)) || any(!is.finite(se)) || any(se <= 0) ||
+      any(!is.finite(n_obs)) || any(n_obs <= 1)) {
+    return(list(stat = NA_real_, df1 = if (G_e >= 2L) G_e - 1L else NA_integer_, df2 = NA_real_, p = NA_real_))
+  }
+  if (G_e == 2L && !is.null(pair_df) && is.finite(pair_df) && pair_df > 0) {
+    t_val <- (est[2L] - est[1L]) / sqrt(se[1L]^2 + se[2L]^2)
+    f_stat <- t_val * t_val
+    return(list(stat = f_stat, df1 = 1L, df2 = pair_df,
+                p = stats::pf(f_stat, df1 = 1L, df2 = pair_df, lower.tail = FALSE)))
+  }
+  w <- 1.0 / (se * se)
+  W <- sum(w)
+  if (!is.finite(W) || W <= 0) {
+    return(list(stat = NA_real_, df1 = G_e - 1L, df2 = NA_real_, p = NA_real_))
+  }
+  mu <- sum(w * est) / W
+  Q <- sum(w * (est - mu)^2)
+  adj <- sum(((1.0 - w / W)^2) / (n_obs - 1.0))
+  lam <- (3.0 / (G_e * G_e - 1.0)) * adj
+  denom <- 1.0 + (2.0 * (G_e - 2.0) / 3.0) * lam
+  if (!is.finite(denom) || denom <= 0) {
+    return(list(stat = NA_real_, df1 = G_e - 1L, df2 = NA_real_, p = NA_real_))
+  }
+  f_stat <- (Q / (G_e - 1.0)) / denom
+  df2 <- if (is.finite(lam) && lam > 0) 1.0 / lam else Inf
+  p_val <- if (is.finite(f_stat) && is.finite(df2) && df2 > 0) {
+    stats::pf(f_stat, df1 = G_e - 1L, df2 = df2, lower.tail = FALSE)
+  } else NA_real_
+  list(stat = f_stat, df1 = G_e - 1L, df2 = df2, p = p_val)
+}
+
+.mfrm_dff_cmh_omnibus <- function(y_e, g_idx, strata_str, plan_e, first_e, G_e) {
+  d_vec <- numeric(G_e - 1L)
+  V_mat <- matrix(0.0, G_e - 1L, G_e - 1L)
+  shared_plans <- sum(vapply(split(g_idx, plan_e), function(x) length(unique(x)) >= 2L, logical(1)))
+  shared_strata <- 0L
+  usable_strata <- 0L
+  usable_ratings <- 0L
+  matched_p <- integer(G_e)
+  usable_p <- integer(G_e)
+  for (ii in split(seq_along(y_e), strata_str)) {
+    n_k <- length(ii)
+    if (n_k < 2L) next
+    gk <- g_idx[ii]
+    cnt <- tabulate(gk, nbins = G_e)
+    if (sum(cnt > 0L) < 2L) next
+    shared_strata <- shared_strata + 1L
+    pf <- gk[first_e[ii]]
+    if (length(pf)) {
+      pc <- tabulate(pf, nbins = G_e)
+      matched_p <- matched_p + pc
+    } else pc <- integer(G_e)
+    yk <- y_e[ii]
+    mu_k <- mean(yk)
+    v_k <- sum((yk - mu_k)^2) / (n_k - 1.0)
+    if (!is.finite(v_k) || v_k <= 1e-12) next
+    usable_strata <- usable_strata + 1L
+    usable_ratings <- usable_ratings + n_k
+    usable_p <- usable_p + pc
+    cnt_sub <- as.double(cnt[-1L])
+    s_sub <- numeric(G_e - 1L)
+    for (j in seq_len(G_e - 1L)) {
+      idx_j <- gk == (j + 1L)
+      if (any(idx_j)) s_sub[j] <- sum(yk[idx_j])
+    }
+    d_vec <- d_vec + (s_sub - cnt_sub * mu_k)
+    V_mat <- V_mat + (diag(cnt_sub, nrow = G_e - 1L) - tcrossprod(cnt_sub) / n_k) * v_k
+  }
+  stat <- NA_real_
+  pval <- NA_real_
+  reason <- ""
+  if (shared_plans == 0L) {
+    reason <- "no_common_rating_plan"
+  } else if (shared_strata == 0L) {
+    reason <- "no_common_strata"
+  } else if (usable_strata == 0L) {
+    reason <- "no_within_stratum_variation"
+  } else {
+    ev <- eigen(V_mat, symmetric = TRUE, only.values = TRUE)$values
+    if (!length(ev) || any(!is.finite(ev)) || max(ev) <= 1e-12) {
+      reason <- "no_within_stratum_variation"
+    } else if (min(ev) <= 1e-10 * max(ev)) {
+      reason <- "mh_group_strata_disconnected"
+    } else {
+      stat <- tryCatch(drop(crossprod(d_vec, solve(V_mat, d_vec))), error = function(e) NA_real_)
+      if (is.finite(stat) && stat >= -1e-9) {
+        stat <- max(0.0, stat)
+        pval <- stats::pchisq(stat, df = G_e - 1L, lower.tail = FALSE)
+      } else {
+        stat <- NA_real_
+        reason <- "mh_group_strata_disconnected"
+      }
+    }
+  }
+  list(stat = stat, df = G_e - 1L, p = pval, reason = reason,
+       shared_plans = shared_plans, shared_strata = shared_strata,
+       usable_strata = usable_strata, usable_ratings = usable_ratings,
+       matched_p = matched_p, usable_p = usable_p)
+}
+
+.mfrm_dff_sandwich_omnibus <- function(est_sub, V_sw_sub) {
+  G_e <- length(est_sub)
+  if (G_e < 2L || any(!is.finite(est_sub)) || !is.matrix(V_sw_sub) ||
+      nrow(V_sw_sub) != G_e || ncol(V_sw_sub) != G_e || any(!is.finite(V_sw_sub))) {
+    return(list(stat = NA_real_, p = NA_real_))
+  }
+  C <- cbind(-1.0, diag(1.0, G_e - 1L))
+  d <- drop(C %*% est_sub)
+  S <- C %*% V_sw_sub %*% t(C)
+  S <- 0.5 * (S + t(S))
+  ev <- eigen(S, symmetric = TRUE, only.values = TRUE)$values
+  if (!length(ev) || any(!is.finite(ev)) || max(ev) <= 1e-12 || min(ev) <= 1e-10 * max(ev)) {
+    return(list(stat = NA_real_, p = NA_real_))
+  }
+  stat <- tryCatch(drop(crossprod(d, solve(S, d))), error = function(e) NA_real_)
+  if (!is.finite(stat) || stat < -1e-9) return(list(stat = NA_real_, p = NA_real_))
+  stat <- max(0.0, stat)
+  list(stat = stat, p = stats::pchisq(stat, df = G_e - 1L, lower.tail = FALSE))
+}
+
+.mfrm_dff_pairwise_adjust <- function(pw, omni_tbl, p_adjust) {
+  if (!NROW(pw)) {
+    omni_tbl$MaxAbsContrast <- rep(NA_real_, nrow(omni_tbl))
+    omni_tbl$MaxPair <- rep(NA_character_, nrow(omni_tbl))
+    return(list(pairwise = pw, omnibus = omni_tbl))
+  }
+  pw$pAdj <- NA_real_
+  for (lv in unique(pw$Level)) {
+    idx <- which(pw$Level == lv)
+    pw$pAdj[idx] <- stats::p.adjust(pw$pValue[idx], method = p_adjust)
+  }
+  pw$pAdjGlobal <- stats::p.adjust(pw$pValue, method = p_adjust)
+  omni_flag <- omni_tbl$Flagged[match(pw$Level, omni_tbl$Level)]
+  pw$OmnibusFlagged <- omni_flag
+  pw$Flagged <- ifelse(is.finite(pw$pAdj) & !is.na(omni_flag),
+                       omni_flag & (pw$pAdj < 0.05), NA)
+  max_abs <- rep(NA_real_, nrow(omni_tbl))
+  max_pair <- rep(NA_character_, nrow(omni_tbl))
+  for (i in seq_len(nrow(omni_tbl))) {
+    sub <- pw[pw$Level == omni_tbl$Level[i] & is.finite(pw$Contrast), , drop = FALSE]
+    if (nrow(sub)) {
+      j <- which.max(abs(sub$Contrast))
+      max_abs[i] <- abs(sub$Contrast[j])
+      max_pair[i] <- paste0(sub$FocalGroup[j], " - ", sub$ReferenceGroup[j])
+    }
+  }
+  omni_tbl$MaxAbsContrast <- max_abs
+  omni_tbl$MaxPair <- max_pair
+  rownames(pw) <- NULL
+  list(pairwise = pw, omnibus = omni_tbl)
+}
+
+.mfrm_mh_persons_multi <- function(all_elems, g_order, people, matched_mat = NULL, usable_mat = NULL) {
+  G <- length(g_order)
+  L <- length(all_elems)
+  out <- data.frame(
+    Level = rep(all_elems, each = G),
+    Group = rep(g_order, times = L),
+    Persons = as.integer(t(people)),
+    MatchedPersons = if (is.null(matched_mat)) rep(NA_integer_, L * G) else as.integer(t(matched_mat)),
+    UsablePersons = if (is.null(usable_mat)) rep(NA_integer_, L * G) else as.integer(t(usable_mat)),
+    stringsAsFactors = FALSE
+  )
+  rownames(out) <- NULL
+  out
+}
+
+.mfrm_dff_omnibus <- function(fit, enc0, orig_df, st, facet, group, method, df_method,
+                              min_obs, p_adjust, threads, repeated, ref_lvl, g_order,
+                              keep, row_idx, d_work, g_chr, group_labels, source_readiness, f_sign) {
+  G <- length(g_order)
+  usage <- rep("missing_group", length(keep))
+  usage[row_idx] <- "included"
+  row_usage <- data.frame(CalibrationRow = enc0$retained_rows %||% rep(NA_integer_, enc0$n_obs),
+                          Group = group_labels, Usage = usage, stringsAsFactors = FALSE)
+  grp_fac <- factor(g_chr, levels = g_order)
+  f_vals <- as.character(d_work[[facet]])
+  all_elems <- .mfrm_sort_levels(as.character(orig_df[[facet]]))
+  elem <- factor(f_vals, levels = all_elems)
+  tab_eg <- table(elem, grp_fac)
+  first <- !duplicated(data.frame(elem, grp_fac, person = d_work[[enc0$person_col]]))
+  people <- table(elem[first], grp_fac[first])
+  again <- duplicated(data.frame(elem, person = d_work[[enc0$person_col]]))
+  rep_within <- tabulate(as.integer(elem[again]), nbins = length(all_elems)) > 0L
+
+  n_el <- length(all_elems)
+  g_obs_n <- integer(n_el)
+  g_elig_n <- integer(n_el)
+  obs_tot <- integer(n_el)
+  obs_min <- integer(n_el)
+  per_tot <- integer(n_el)
+  per_min <- integer(n_el)
+  elig_ok <- logical(n_el)
+  elig_rsn <- character(n_el)
+  elig_grps <- character(n_el)
+  obs_groups_list <- vector("list", n_el)
+  for (i in seq_len(n_el)) {
+    oe <- as.integer(tab_eg[i, ])
+    pe <- as.integer(people[i, ])
+    pres <- oe > 0L
+    met <- oe >= min_obs
+    g_obs_n[i] <- sum(pres)
+    g_elig_n[i] <- sum(met)
+    obs_tot[i] <- sum(oe)
+    per_tot[i] <- sum(pe)
+    obs_min[i] <- if (any(pres)) min(oe[pres]) else 0L
+    per_min[i] <- if (any(pres)) min(pe[pres]) else 0L
+    elig_ok[i] <- sum(met) >= 2L && all(oe[pres] >= min_obs)
+    elig_rsn[i] <- if (elig_ok[i]) "" else if (!any(pres)) "no_selected_ratings" else
+      if (sum(pres) == 1L) "single_group_only" else "below_min_obs"
+    obs_groups_list[[i]] <- g_order[pres]
+    elig_grps[i] <- if (elig_ok[i]) paste(g_order[pres], collapse = ", ") else ""
+  }
+  eligibility <- data.frame(
+    Level = all_elems, GroupsTotal = G, GroupsObserved = g_obs_n, GroupsEligible = g_elig_n,
+    ObsTotal = obs_tot, ObsMin = obs_min, PersonsTotal = per_tot, PersonsMin = per_min,
+    MinObs = as.integer(min_obs), RepeatedWithinPerson = rep_within,
+    Eligible = elig_ok, Reason = elig_rsn, EligibleGroups = elig_grps,
+    stringsAsFactors = FALSE
+  )
+  support <- .mfrm_dff_support(elem, grp_fac, d_work[[enc0$person_col]], first,
+    enc0$score0[row_idx], enc0$rating_min, enc0$n_cat, people, tab_eg, min_obs)
+  cand_idx <- which(elig_ok)
+  cand_elems <- all_elems[cand_idx]
+  if (!length(cand_elems)) {
+    msg <- sprintf("No elements of facet '%s' meet `min_obs` = %d across at least 2 observed groups (%s).",
+                   facet, min_obs, paste(g_order, collapse = ", "))
+    stop(errorCondition(msg, class = "mfrm_dff_no_eligible", eligibility = eligibility,
+                        mh_persons = if (method == "mh") .mfrm_mh_persons_multi(all_elems, g_order, people),
+                        support = support, repeated = repeated, row_usage = row_usage,
+                        method = method, p_adjust = p_adjust, facet = facet, group = group,
+                        reference = ref_lvl, focal = NULL, design = "multigroup", groups = g_order))
+  }
+
+  finish_mg <- function(result) {
+    raw_mh_reason <- if (method == "mh") result$table$InferenceReason else NULL
+    if (!method %in% c("mml_lrt", "cml_lrt")) {
+      result$table <- .mfrm_screen_bias(result$table, source_readiness, .mfrm_dff_inference_fields)
+      if (NROW(result$pairwise)) {
+        result$pairwise <- .mfrm_screen_bias(result$pairwise, source_readiness, .mfrm_dff_inference_fields)
+      }
+    }
+    if (method == "mh" && isTRUE(source_readiness$ready)) {
+      sc <- result$strata_counts
+      reason <- result$table$InferenceReason
+      no_plan <- sc$SharedPlans == 0L
+      no_str <- sc$SharedStrata == 0L & !no_plan
+      no_var <- sc$UsableStrata == 0L & !no_plan & !no_str
+      disc <- !no_plan & !no_str & !no_var & raw_mh_reason %in% "mh_group_strata_disconnected"
+      reason[no_plan] <- "no_common_rating_plan"
+      reason[no_str] <- "no_common_strata"
+      reason[no_var] <- "no_within_stratum_variation"
+      reason[disc] <- "mh_group_strata_disconnected"
+      result$table$InferenceReason <- reason
+    }
+    if (method == "logistic") {
+      result$logistic_audit <- 1L
+      failed <- nzchar(result$table$LogitReason)
+      reason <- result$table$LogitReason[failed]
+      if (!isTRUE(source_readiness$ready) && any(failed))
+        reason <- paste(result$table$InferenceReason[failed], reason, sep = "; ")
+      result$table$InferenceReason[failed] <- reason
+      result$table$LogitReason <- NULL
+      if (!any(nzchar(result$table$NonUniformReason))) result$table$NonUniformReason <- NULL
+    }
+    result$repeated <- repeated
+    if (repeated == "withhold" && any(rep_within)) {
+      tb <- result$table
+      for (nm in intersect(.mfrm_dff_inference_fields, names(tb))) tb[[nm]][] <- NA
+      tb$InferenceStatus <- "review_required"
+      prior <- tb$InferenceReason %||% rep("", nrow(tb))
+      tb$InferenceReason <- ifelse(!is.na(prior) & nzchar(prior),
+        paste(prior, "repeated_person_level", sep = "; "), "repeated_person_level")
+      result$table <- tb
+      if (NROW(result$pairwise)) {
+        pw <- result$pairwise
+        for (nm in intersect(c(.mfrm_dff_inference_fields, "SandwichStat", "SandwichP",
+                               "SandwichPAdj", "SandwichFlagged", "pAdjGlobal", "OmnibusFlagged"), names(pw)))
+          pw[[nm]][] <- NA
+        pw$InferenceStatus <- "review_required"
+        pw_prior <- pw$InferenceReason %||% rep("", nrow(pw))
+        pw$InferenceReason <- ifelse(!is.na(pw_prior) & nzchar(pw_prior),
+          paste(pw_prior, "repeated_person_level", sep = "; "), "repeated_person_level")
+        result$pairwise <- pw
+      }
+    }
+    result$table$pAdj <- stats::p.adjust(result$table$pValue, method = p_adjust)
+    result$table$Flagged <- ifelse(is.finite(result$table$pAdj), result$table$pAdj < 0.05, NA)
+    if ("SandwichP" %in% names(result$table)) {
+      result$table$SandwichPAdj <- stats::p.adjust(result$table$SandwichP, method = p_adjust)
+      result$table$SandwichFlagged <- ifelse(is.finite(result$table$SandwichPAdj),
+                                             result$table$SandwichPAdj < 0.05, NA)
+    }
+    adj <- .mfrm_dff_pairwise_adjust(result$pairwise %||% data.frame(), result$table, p_adjust)
+    result$table <- adj$omnibus
+    result$pairwise <- adj$pairwise
+    result$omnibus <- result$table
+    result$design <- "multigroup"
+    result$groups <- g_order
+    result$p_adjust <- p_adjust
+    result$row_usage <- row_usage
+    result$eligibility <- eligibility
+    result$support <- support
+    result$source_readiness <- source_readiness
+    result$facet_sign <- f_sign
+    result$sign_note <- if (method == "mh") sprintf(
+      "Omnibus CMH mean-score test across %d groups (%s). Pairwise Contrast is stratified score difference in points (%s).",
+      G, paste(g_order, collapse = ", "),
+      if (!is.na(f_sign) && f_sign > 0) "Focal minus Reference; positive = higher scores for Focal"
+      else "Reference minus Focal; positive = higher scores for Reference"
+    ) else sprintf(
+      "Omnibus test across %d groups (%s). Pairwise Contrast = Focal - Reference in logits%s.",
+      G, paste(g_order, collapse = ", "),
+      if (!is.na(f_sign) && f_sign > 0) " (Sign = +1: positive = more lenient/easier for Focal)"
+      else " (positive = stricter/harder for Focal, i.e., lower expected scores)"
+    )
+    result
+  }
+
+  orient_sign <- if (is.finite(f_sign) && f_sign > 0) 1.0 else -1.0
+
+  # 1. Multi-group RajuSA-Welch (fixed-calibration Welch omnibus F + pairwise)
+  if (identical(method, "raju_welch")) {
+    ctx_col <- tail(make.unique(c(names(d_work), enc0$facets, ".dff_grp_dummy")), 1L)
+    d_aug <- d_work
+    d_aug[[ctx_col]] <- as.character(grp_fac)
+    bfit <- fit
+    eb <- enc0
+    ii <- row_idx
+    for (nm in c("person0", "score0", "weight", "step_group0")) eb[[nm]] <- eb[[nm]][ii]
+    eb$facet_mat0 <- eb$facet_mat0[ii, , drop = FALSE]
+    eb$retained_data <- d_aug
+    eb$n_obs <- nrow(d_aug)
+    eb$facets <- c(eb$facets, ctx_col)
+    eb$base_facets <- c(eb$base_facets, ctx_col)
+    eb$facet_levels[[ctx_col]] <- g_order
+    eb$facet_n_levels <- c(eb$facet_n_levels, G)
+    eb$facet_signs <- c(eb$facet_signs, -1)
+    eb$facet_dummy <- c(eb$facet_dummy, 1L)
+    eb$facet_noncenter <- c(eb$facet_noncenter, 0L)
+    eb$facet_is_interaction <- c(eb$facet_is_interaction %||% integer(length(enc0$facets)), 0L)
+    eb$has_custom_facet_map <- c(eb$has_custom_facet_map, 0L)
+    eb$custom_facet_q <- c(eb$custom_facet_q, 0L)
+    for (nm in c("anchor_fixed", "custom_facet_anchored")) eb[[nm]][[length(eb$facets)]] <- integer(G)
+    for (nm in c("anchor_val", "custom_facet_d0")) eb[[nm]][[length(eb$facets)]] <- numeric(G)
+    eb$custom_facet_B[[length(eb$facets)]] <- matrix(0, G, 0L)
+    eb$facet_mat0 <- cbind(eb$facet_mat0, as.integer(grp_fac) - 1L)
+    dummy <- fit$facets[rep(1L, G), , drop = FALSE]
+    dummy$Facet <- ctx_col; dummy$Level <- g_order
+    dummy$Estimate <- 0; dummy$Sign <- -1
+    bfit$facets <- rbind(fit$facets, dummy)
+    bfit$encoding <- eb
+    bfit$alpha_obs <- fit$alpha_obs[ii]
+    b_res <- .mfrm_estimate_bias_cpp(
+      bfit, facet_a = facet, facet_b = ctx_col,
+      method = "local", df_method = df_method, p_adjust = p_adjust
+    )
+    cells_all <- b_res$table
+    pw_all <- b_res$pairwise
+    omni_rows <- vector("list", length(cand_idx))
+    ge_rows <- list()
+    pw_rows <- list()
+    for (k in seq_along(cand_idx)) {
+      ci <- cand_idx[k]
+      el <- all_elems[ci]
+      g_el <- obs_groups_list[[ci]]
+      G_e <- length(g_el)
+      cl_el <- cells_all[cells_all$LevelA == el & cells_all$LevelB %in% g_el, , drop = FALSE]
+      cl_el <- cl_el[match(g_el, cl_el$LevelB), , drop = FALSE]
+      ge_rows[[k]] <- data.frame(
+        Facet = facet, Level = el, Group = g_el, Obs = cl_el$ObsCount,
+        Estimate = cl_el$TargetMeasure, SE = cl_el$BiasSE,
+        CellStatus = cl_el$CellStatus, CrossedExpected = cl_el$CrossedExpected,
+        stringsAsFactors = FALSE
+      )
+      pw_el <- pw_all[pw_all$TargetLevel == el & pw_all$Context1 %in% g_el & pw_all$Context2 %in% g_el, , drop = FALSE]
+      # Canonicalize pair orientation as Focal (later in g_el) - Reference (earlier in g_el)
+      o1 <- match(pw_el$Context1, g_el)
+      o2 <- match(pw_el$Context2, g_el)
+      flip <- o1 < o2
+      ref_p <- ifelse(flip, pw_el$Context1, pw_el$Context2)
+      foc_p <- ifelse(flip, pw_el$Context2, pw_el$Context1)
+      est_r <- ifelse(flip, pw_el$Measure1, pw_el$Measure2)
+      est_f <- ifelse(flip, pw_el$Measure2, pw_el$Measure1)
+      n_r <- ifelse(flip, pw_el$Obs1, pw_el$Obs2)
+      n_f <- ifelse(flip, pw_el$Obs2, pw_el$Obs1)
+      delta <- est_f - est_r
+      t_val <- ifelse(is.finite(pw_el$ContrastSE) & pw_el$ContrastSE > 0, delta / pw_el$ContrastSE, NA_real_)
+      p_val <- ifelse(is.finite(t_val) & is.finite(pw_el$df) & pw_el$df > 0,
+                      2.0 * stats::pt(-abs(t_val), df = pw_el$df), NA_real_)
+      pw_df_k <- data.frame(
+        Facet = facet, Level = el, ReferenceGroup = ref_p, FocalGroup = foc_p,
+        ObsRef = n_r, ObsFocal = n_f,
+        EstRef = est_r, EstFocal = est_f, Contrast = delta, SE = pw_el$ContrastSE,
+        Statistic = t_val, df = pw_el$df, dfUnrounded = pw_el$dfUnrounded,
+        CrossedExpected = pw_el$CrossedExpected,
+        pValue = p_val,
+        InferenceStatus = pw_el$InferenceStatus %||% ifelse(is.finite(p_val), "ready", "review_required"),
+        InferenceReason = pw_el$InferenceReason %||% rep("", nrow(pw_el)),
+        Method = b_res$test_label,
+        stringsAsFactors = FALSE
+      )
+      pw_df_k <- pw_df_k[order(match(pw_df_k$ReferenceGroup, g_el), match(pw_df_k$FocalGroup, g_el)), , drop = FALSE]
+      pw_rows[[k]] <- pw_df_k
+      pair_df_2 <- if (G_e == 2L && identical(df_method, "facets") && nrow(pw_df_k) == 1L) pw_df_k$df[1L] else NULL
+      w_res <- .mfrm_dff_welch_omnibus(cl_el$TargetMeasure, cl_el$BiasSE, cl_el$ObsCount, df_method, pair_df_2)
+      cell_ok <- is.finite(w_res$stat) && is.finite(w_res$p)
+      rsn <- if (cell_ok) "" else {
+        bad <- unique(cl_el$InferenceReason[!is.na(cl_el$InferenceReason) & nzchar(cl_el$InferenceReason)])
+        if (!length(bad)) bad <- unique(cl_el$CellStatus[!is.finite(cl_el$BiasSE) | cl_el$BiasSE <= 0])
+        if (length(bad)) paste(bad, collapse = "; ") else "cell_estimate_unavailable"
+      }
+      omni_rows[[k]] <- data.frame(
+        Facet = facet, Level = el, GroupsTested = G_e, ObsTotal = sum(cl_el$ObsCount),
+        CrossedExpected = any(cl_el$CrossedExpected %in% TRUE),
+        Statistic = w_res$stat, df = w_res$df1, df2 = w_res$df2,
+        pValue = w_res$p,
+        InferenceStatus = if (cell_ok) "ready" else "review_required",
+        InferenceReason = rsn,
+        Method = "Welch Omnibus F (Fixed Calibration)",
+        stringsAsFactors = FALSE
+      )
+    }
+    tbl <- do.call(rbind, omni_rows)
+    rownames(tbl) <- NULL
+    pw_tbl <- do.call(rbind, pw_rows)
+    rownames(pw_tbl) <- NULL
+    ge_tbl <- do.call(rbind, ge_rows)
+    rownames(ge_tbl) <- NULL
+    return(finish_mg(structure(
+      list(method = "raju_welch", facet = facet, group = group,
+           reference = ref_lvl, focal = NULL, table = tbl,
+           pairwise = pw_tbl, group_estimates = ge_tbl),
+      class = "mfrm_dff"
+    )))
+  }
+
+  # 2. Multi-group Parallel Warm-Started C++ Split-Element MML-LRT & CML-LRT
+  if (method %in% c("mml_lrt", "cml_lrt")) {
+    est_method <- if (identical(method, "mml_lrt")) "MML" else "CML"
+    m_code <- if (identical(method, "mml_lrt")) 2L else 3L
+    grp_col_tmp <- tail(make.unique(c(enc0$person_col, ".dff_group")), 1L)
+    pg_tab <- data.frame(d_work[[enc0$person_col]], grp_fac, stringsAsFactors = FALSE)
+    names(pg_tab) <- c(enc0$person_col, grp_col_tmp)
+    pg_tab <- unique(pg_tab)
+    person_nested_group <- !anyDuplicated(pg_tab[[enc0$person_col]])
+    pop_fml <- if (identical(est_method, "MML") && person_nested_group)
+      stats::as.formula(paste("~", paste0("`", grp_col_tmp, "`")))
+    else if (identical(est_method, "MML") && enc0$pop_mode == 1L) ~ 1 else NULL
+    pdata_g <- if (person_nested_group && !is.null(pop_fml)) pg_tab else NULL
+
+    base_enc <- .mfrm_encode_dataset(
+      data = d_work, person = enc0$person_col, facets = enc0$base_facets,
+      score = enc0$score_col, model = enc0$model, step_facet = enc0$step_facet,
+      method_in = est_method,
+      rating_min = enc0$rating_min, rating_max = enc0$rating_max,
+      repeated_ratings = enc0$repeated_ratings %||% "review",
+      weight = enc0$weight_col, positive_facets = enc0$base_facets[enc0$facet_signs > 0],
+      population_formula = pop_fml, person_data = pdata_g, person_id = enc0$person_col,
+      population_sd = if (is.null(pop_fml) || isTRUE(enc0$fix_pop_sd)) enc0$fixed_sigma %||% 1.0
+    )
+    pop_design <- function(e) {
+      if (!identical(est_method, "MML")) return(e)
+      if (!person_nested_group && enc0$pop_mode == 0L) {
+        e$pop_mode <- 0L
+        e$fixed_sigma <- enc0$fixed_sigma %||% 1.0
+        return(e)
+      }
+      old <- if (enc0$pop_mode == 1L) enc0$pop_X_mat[match(e$person_levels, enc0$person_levels), , drop = FALSE] else
+        matrix(1, e$n_person, 1L, dimnames = list(NULL, "(Intercept)"))
+      if (qr(old)$rank < ncol(old)) stop("The source population design is rank deficient in the selected DFF groups.", call. = FALSE)
+      if (person_nested_group) {
+        pg_match <- pdata_g[[grp_col_tmp]][match(e$person_levels, pdata_g[[enc0$person_col]])]
+        for (gl in g_order[-1L]) {
+          gv <- as.numeric(pg_match == gl)
+          if (qr(cbind(old, gv))$rank > ncol(old)) {
+            old <- cbind(old, gv)
+            colnames(old)[ncol(old)] <- paste0("DFFGroup:", gl)
+          }
+        }
+      }
+      e$pop_X_mat <- old; e$pop_col_names <- colnames(old)
+      e$pop_mode <- 1L
+      e
+    }
+    base_enc <- pop_design(base_enc)
+    base_ctrl <- fit$control
+    base_ctrl$method_code <- m_code
+    base_ctrl$compute_diagnostics <- TRUE
+    base_ctrl$compute_wle <- TRUE
+    base_ctrl$wle_primary <- FALSE
+    base_ctrl$bias_facet_a <- base_ctrl$bias_facet_b <- -1L
+    final_ctrl <- base_ctrl
+    if (est_method == "MML") {
+      chk_orders <- fit$quadrature_check$orders
+      if (isTRUE(fit$quadrature_check$stable) && length(chk_orders) == 2L) {
+        base_ctrl$quad_points <- as.integer(chk_orders[1L])
+        final_ctrl$quad_points <- as.integer(chk_orders[2L])
+      } else {
+        .mfrm_validate_numerics(2 * as.double(base_ctrl$quad_points) + 1, base_ctrl$maxit, base_ctrl$reltol)
+        final_ctrl$quad_points <- as.integer(2 * as.double(base_ctrl$quad_points) + 1)
+      }
+    }
+    refit_readiness <- function(e, rw) {
+      f <- .mfrm_format_result(e, rw, est_method, "auto", final_ctrl$xtreme, final_ctrl, NA_real_)
+      r <- .mfrm_readiness(f)
+      if (identical(est_method, "MML")) {
+        issue <- tryCatch({.mfrm_check_mml_population_boundary(e); NULL}, error = conditionMessage)
+        if (!is.null(issue)) {
+          r$ready <- FALSE; r$status <- "review_required"
+          r$reason_codes <- c(r$reason_codes, paste0("population_boundary_review: ", issue))
+        }
+      }
+      r
+    }
+    base_coarse <- mfrm_cpp_fast_fit_spec(base_enc, base_ctrl)
+    if (est_method == "MML") final_ctrl$warm_init <- base_coarse$xi_est
+    base_raw <- if (est_method == "MML") mfrm_cpp_fast_fit_spec(base_enc, final_ctrl) else base_coarse
+    base_readiness <- refit_readiness(base_enc, base_raw)
+    ll_base <- as.numeric(base_raw$loglik)
+
+    f_pos <- match(facet, enc0$base_facets)
+    spec_list <- vector("list", length(cand_idx))
+    split_ids <- vector("list", length(cand_idx))
+    for (k in seq_along(cand_idx)) {
+      ci <- cand_idx[k]
+      el <- all_elems[ci]
+      g_el <- obs_groups_list[[ci]]
+      G_e <- length(g_el)
+      d_sp <- d_work
+      is_el <- as.character(d_sp[[facet]]) == el
+      d_sp[[facet]] <- as.character(d_sp[[facet]])
+      ids <- tail(make.unique(c(all_elems, paste0(el, "__G", seq_len(G_e), "__"))), G_e)
+      split_ids[[k]] <- ids
+      for (j in seq_len(G_e)) d_sp[[facet]][is_el & grp_fac == g_el[j]] <- ids[j]
+      sc_decl <- NULL
+      if (identical(enc0$model, "PCM") && identical(enc0$step_facet, facet)) {
+        K_st <- enc0$n_cat - 1L
+        sc_decl <- data.frame(
+          Level = rep(ids, each = K_st),
+          From = rep(enc0$rating_min + seq(0L, K_st - 1L), times = G_e),
+          To = rep(enc0$rating_min + seq_len(K_st), times = G_e),
+          Group = rep(paste0("sh_", seq_len(K_st)), times = G_e),
+          stringsAsFactors = FALSE
+        )
+      }
+      enc_sp <- .mfrm_encode_dataset(
+        data = d_sp, person = enc0$person_col, facets = enc0$base_facets,
+        score = enc0$score_col, model = enc0$model, step_facet = enc0$step_facet,
+        method_in = est_method,
+        rating_min = enc0$rating_min, rating_max = enc0$rating_max,
+        repeated_ratings = enc0$repeated_ratings %||% "review",
+        weight = enc0$weight_col, positive_facets = enc0$base_facets[enc0$facet_signs > 0],
+        population_formula = pop_fml, person_data = pdata_g, person_id = enc0$person_col,
+        population_sd = if (is.null(pop_fml) || isTRUE(enc0$fix_pop_sd)) enc0$fixed_sigma %||% 1.0,
+        step_constraints = sc_decl
+      )
+      spec_list[[k]] <- pop_design(enc_sp)
+    }
+
+    workers <- .mfrm_threads(threads)
+    sp_coarse <- mfrm_cpp_fast_batch_warm_list(spec_list, rep(list(base_ctrl), length(spec_list)), workers)
+    sp_raws <- if (est_method == "MML") {
+      controls <- lapply(sp_coarse, function(rw) {
+        ctrl <- final_ctrl
+        ctrl$warm_init <- rw$xi_est
+        ctrl
+      })
+      mfrm_cpp_fast_batch_warm_list(spec_list, controls, workers)
+    } else sp_coarse
+
+    omni_rows <- vector("list", length(cand_idx))
+    ge_rows <- vector("list", length(cand_idx))
+    pw_rows <- vector("list", length(cand_idx))
+    for (k in seq_along(cand_idx)) {
+      ci <- cand_idx[k]
+      el <- all_elems[ci]
+      g_el <- obs_groups_list[[ci]]
+      G_e <- length(g_el)
+      enc_sp <- spec_list[[k]]
+      rw <- sp_raws[[k]]
+      idx_sp <- match(split_ids[[k]], enc_sp$facet_levels[[f_pos]])
+      est_sp <- rw$facet_est[[f_pos]]
+      cm_sp <- rw$facet_cov_model[[f_pos]]
+      cs_sp <- rw$facet_cov_sandwich[[f_pos]]
+      readiness <- refit_readiness(enc_sp, rw)
+      readiness$reason_codes <- unique(c(
+        if (length(base_readiness$reason_codes)) paste0("base:", base_readiness$reason_codes) else character(),
+        readiness$reason_codes
+      ))
+      lr_raw <- 2.0 * (as.numeric(rw$loglik) - ll_base)
+      if (est_method == "MML") {
+        lr_coarse <- 2.0 * (sp_coarse[[k]]$loglik - base_coarse$loglik)
+        stable <- isTRUE(base_coarse$converged) && isTRUE(sp_coarse[[k]]$converged) &&
+          is.finite(lr_coarse) && is.finite(lr_raw) &&
+          abs(lr_coarse - lr_raw) <= 1e-3 * max(1, abs(lr_raw))
+        if (!stable) readiness$reason_codes <- c(readiness$reason_codes, "dff_quadrature_sensitivity")
+      }
+      df_k <- as.integer(rw$n_free_par) - as.integer(base_raw$n_free_par)
+      if (!is.finite(lr_raw) || lr_raw < -1e-7 * max(1, abs(ll_base)) || df_k < 1L)
+        readiness$reason_codes <- c(readiness$reason_codes, "invalid_nested_likelihood")
+      readiness$ready <- isTRUE(base_readiness$ready) && isTRUE(readiness$ready) && !length(readiness$reason_codes)
+      readiness$status <- if (readiness$ready) "ready" else "review_required"
+      lr_stat <- if (readiness$ready) max(0.0, lr_raw) else NA_real_
+      pval <- if (readiness$ready) stats::pchisq(lr_stat, df = df_k, lower.tail = FALSE) else NA_real_
+      sw_omni <- if (identical(est_method, "MML") && readiness$ready &&
+                     is.matrix(cs_sp) && nrow(cs_sp) >= max(idx_sp)) {
+        .mfrm_dff_sandwich_omnibus(est_sp[idx_sp], cs_sp[idx_sp, idx_sp, drop = FALSE])
+      } else list(stat = NA_real_, p = NA_real_)
+
+      omni_df_k <- data.frame(
+        Facet = facet, Level = el, GroupsTested = G_e, ObsTotal = sum(as.numeric(tab_eg[el, g_el])),
+        Statistic = lr_stat, df = df_k, pValue = pval,
+        stringsAsFactors = FALSE
+      )
+      if (identical(est_method, "MML")) {
+        omni_df_k$SandwichStat <- sw_omni$stat
+        omni_df_k$SandwichP <- sw_omni$p
+      }
+      omni_df_k$Method <- toupper(method)
+      omni_rows[[k]] <- .mfrm_screen_table(
+        omni_df_k, readiness,
+        intersect(c("Statistic", "pValue", "SandwichStat", "SandwichP"), names(omni_df_k))
+      )
+
+      ge_se <- vapply(idx_sp, function(ii) {
+        vv <- cm_sp[ii, ii]
+        if (is.finite(vv) && vv > 0) sqrt(vv) else NA_real_
+      }, numeric(1))
+      ge_rows[[k]] <- data.frame(
+        Facet = facet, Level = el, Group = g_el, Obs = as.numeric(tab_eg[el, g_el]),
+        Estimate = est_sp[idx_sp], SE = ge_se,
+        stringsAsFactors = FALSE
+      )
+
+      pairs <- utils::combn(G_e, 2L)
+      pk_list <- vector("list", ncol(pairs))
+      for (pi in seq_len(ncol(pairs))) {
+        a <- pairs[1L, pi]; b <- pairs[2L, pi]
+        ia <- idx_sp[a]; ib <- idx_sp[b]
+        delta <- est_sp[ib] - est_sp[ia]
+        v_mod <- cm_sp[ib, ib] + cm_sp[ia, ia] - 2.0 * cm_sp[ib, ia]
+        se_mod <- if (is.finite(v_mod) && v_mod > 0) sqrt(v_mod) else NA_real_
+        se_sw <- NA_real_
+        if (identical(est_method, "MML") && nrow(cs_sp) >= max(ia, ib)) {
+          v_sw <- cs_sp[ib, ib] + cs_sp[ia, ia] - 2.0 * cs_sp[ib, ia]
+          if (is.finite(v_sw) && v_sw > 0) se_sw <- sqrt(v_sw)
+        }
+        z_val <- if (is.finite(se_mod) && se_mod > 0) delta / se_mod else NA_real_
+        p_pw <- if (is.finite(z_val)) 2.0 * stats::pnorm(-abs(z_val)) else NA_real_
+        z_sw <- if (is.finite(se_sw) && se_sw > 0) delta / se_sw else NA_real_
+        p_sw <- if (is.finite(z_sw)) 2.0 * stats::pnorm(-abs(z_sw)) else NA_real_
+        pw_df_row <- data.frame(
+          Facet = facet, Level = el, ReferenceGroup = g_el[a], FocalGroup = g_el[b],
+          ObsRef = as.numeric(tab_eg[el, g_el[a]]), ObsFocal = as.numeric(tab_eg[el, g_el[b]]),
+          EstRef = est_sp[ia], EstFocal = est_sp[ib], Contrast = delta,
+          SE = se_mod, SandwichSE = se_sw, Statistic = z_val, df = Inf,
+          pValue = p_pw, stringsAsFactors = FALSE
+        )
+        if (identical(est_method, "MML")) pw_df_row$SandwichP <- p_sw
+        pw_df_row$Method <- toupper(method)
+        pk_list[[pi]] <- .mfrm_screen_table(
+          pw_df_row, readiness,
+          intersect(c("SE", "SandwichSE", "Statistic", "pValue", "SandwichP"), names(pw_df_row))
+        )
+      }
+      pw_rows[[k]] <- do.call(rbind, pk_list)
+    }
+    tbl <- do.call(rbind, omni_rows)
+    rownames(tbl) <- NULL
+    pw_tbl <- do.call(rbind, pw_rows)
+    rownames(pw_tbl) <- NULL
+    ge_tbl <- do.call(rbind, ge_rows)
+    rownames(ge_tbl) <- NULL
+    return(finish_mg(structure(
+      list(method = method, facet = facet, group = group,
+           reference = ref_lvl, focal = NULL, loglik_base = ll_base,
+           quadrature_orders = if (est_method == "MML") c(base_ctrl$quad_points, final_ctrl$quad_points),
+           base_readiness = base_readiness, table = tbl,
+           pairwise = pw_tbl, group_estimates = ge_tbl),
+      class = "mfrm_dff"
+    )))
+  }
+
+  # 3. Multi-group Stratified Generalized CMH (Mean-Score Omnibus + Pairwise)
+  if (identical(method, "mh")) {
+    strata <- .mfrm_mh_strata(enc0, row_idx)
+    y_obs <- as.double(enc0$score0[row_idx])
+    matched_mat <- matrix(NA_integer_, nrow = n_el, ncol = G)
+    usable_mat <- matrix(NA_integer_, nrow = n_el, ncol = G)
+    omni_rows <- vector("list", length(cand_idx))
+    pw_rows <- list()
+    for (k in seq_along(cand_idx)) {
+      ci <- cand_idx[k]
+      el <- all_elems[ci]
+      g_el <- obs_groups_list[[ci]]
+      g_pos <- match(g_el, g_order)
+      G_e <- length(g_el)
+      idx_e <- which(f_vals == el)
+      y_e <- y_obs[idx_e]
+      g_idx <- match(as.character(grp_fac[idx_e]), g_el)
+      cmh <- .mfrm_dff_cmh_omnibus(y_e, g_idx, strata$stratum[idx_e], strata$plan[idx_e], first[idx_e], G_e)
+      matched_mat[ci, g_pos] <- cmh$matched_p
+      usable_mat[ci, g_pos] <- cmh$usable_p
+      ok_o <- is.finite(cmh$stat) && is.finite(cmh$p) && !nzchar(cmh$reason)
+      omni_rows[[k]] <- data.frame(
+        Facet = facet, Level = el, GroupsTested = G_e, ObsTotal = sum(as.numeric(tab_eg[el, g_el])),
+        Statistic = if (ok_o) cmh$stat else NA_real_, df = cmh$df,
+        pValue = if (ok_o) cmh$p else NA_real_,
+        SharedPlans = cmh$shared_plans, SharedStrata = cmh$shared_strata,
+        UsableStrata = cmh$usable_strata, UsableRatings = cmh$usable_ratings,
+        InferenceStatus = if (ok_o) "ready" else "review_required",
+        InferenceReason = if (ok_o) "" else cmh$reason,
+        Method = "Generalized CMH (Mean-Score)",
+        stringsAsFactors = FALSE
+      )
+      pairs <- utils::combn(G_e, 2L)
+      pk_list <- vector("list", ncol(pairs))
+      for (pi in seq_len(ncol(pairs))) {
+        a <- pairs[1L, pi]; b <- pairs[2L, pi]
+        sub_p <- which(g_idx == a | g_idx == b)
+        yp <- y_e[sub_p]; gp <- as.integer(g_idx[sub_p] == b); stp <- strata$stratum[idx_e[sub_p]]
+        num <- 0.0; den <- 0.0; w_diff <- 0.0; w_sum <- 0.0
+        for (ii in split(seq_along(sub_p), stp)) {
+          n_k <- length(ii); n1 <- sum(gp[ii] == 1L); n0 <- n_k - n1
+          if (n1 == 0L || n0 == 0L || n_k < 2L) next
+          yk <- yp[ii]; mu_k <- mean(yk); v_k <- sum((yk - mu_k)^2) / (n_k - 1.0)
+          if (v_k <= 1e-12) next
+          num <- num + (sum(yk[gp[ii] == 1L]) - n1 * mu_k)
+          wt <- (as.double(n1) * as.double(n0)) / n_k
+          den <- den + wt * v_k
+          w_diff <- w_diff + wt * (mean(yk[gp[ii] == 1L]) - mean(yk[gp[ii] == 0L]))
+          w_sum <- w_sum + wt
+        }
+        p_stat <- if (den > 1e-12) (num * num) / den else NA_real_
+        p_pv <- if (is.finite(p_stat)) stats::pchisq(p_stat, df = 1L, lower.tail = FALSE) else NA_real_
+        smd <- if (w_sum > 0) orient_sign * (w_diff / w_sum) else NA_real_
+        se_p <- if (den > 1e-12 && w_sum > 0) sqrt(den) / w_sum else NA_real_
+        pk_list[[pi]] <- data.frame(
+          Facet = facet, Level = el, ReferenceGroup = g_el[a], FocalGroup = g_el[b],
+          ObsRef = as.numeric(tab_eg[el, g_el[a]]), ObsFocal = as.numeric(tab_eg[el, g_el[b]]),
+          Contrast = smd, SE = se_p, Statistic = p_stat, df = 1, pValue = p_pv,
+          InferenceStatus = if (is.finite(p_pv)) "ready" else "review_required",
+          InferenceReason = if (is.finite(p_pv)) "" else "no_within_stratum_variation",
+          Method = "Mantel-Haenszel (Mean-Score)",
+          stringsAsFactors = FALSE
+        )
+      }
+      pw_rows[[k]] <- do.call(rbind, pk_list)
+    }
+    tbl <- do.call(rbind, omni_rows)
+    counts <- c("SharedPlans", "SharedStrata", "UsableStrata", "UsableRatings")
+    strata_counts <- tbl[c("Level", counts)]
+    tbl[counts] <- NULL
+    rownames(tbl) <- NULL
+    pw_tbl <- do.call(rbind, pw_rows)
+    rownames(pw_tbl) <- NULL
+    mh_persons <- .mfrm_mh_persons_multi(all_elems, g_order, people, matched_mat, usable_mat)
+    return(finish_mg(structure(
+      list(method = "mh", facet = facet, group = group, strata_counts = strata_counts,
+           mh_matching = "plan_total", mh_persons = mh_persons,
+           reference = ref_lvl, focal = NULL, table = tbl, pairwise = pw_tbl),
+      class = "mfrm_dff"
+    )))
+  }
+
+  # 4. Multi-group Cumulative-Logit Uniform & Non-Uniform Omnibus LRT + Pairwise
+  p_map <- stats::setNames(st$theta, enc0$person_levels)
+  th_obs <- p_map[as.character(d_work[[enc0$person_col]])]
+  y_obs <- enc0$score0[row_idx]
+  omni_rows <- vector("list", length(cand_idx))
+  ge_rows <- list()
+  pw_rows <- list()
+  for (k in seq_along(cand_idx)) {
+    ci <- cand_idx[k]
+    el <- all_elems[ci]
+    g_el <- obs_groups_list[[ci]]
+    G_e <- length(g_el)
+    idx_e <- which(as.character(d_work[[facet]]) == el & is.finite(th_obs))
+    ye <- y_obs[idx_e]
+    ge_int <- match(as.character(grp_fac[idx_e]), g_el)
+    te <- th_obs[idx_e]
+    u_cats <- sort(unique(ye))
+    unavail <- function(reason) {
+      pairs <- utils::combn(G_e, 2L)
+      list(
+        omni = data.frame(
+          Facet = facet, Level = el, GroupsTested = G_e, ObsTotal = sum(as.numeric(tab_eg[el, g_el])),
+          Statistic = NA_real_, df = G_e - 1L,
+          NonUniformStat = NA_real_, NonUniformDf = G_e - 1L, NonUniformP = NA_real_,
+          pValue = NA_real_, LogitReason = reason, NonUniformReason = reason,
+          Method = "Cumulative Logit Omnibus LRT",
+          stringsAsFactors = FALSE
+        ),
+        pw = data.frame(
+          Facet = facet, Level = el, ReferenceGroup = g_el[pairs[1L, ]], FocalGroup = g_el[pairs[2L, ]],
+          ObsRef = as.numeric(tab_eg[el, g_el[pairs[1L, ]]]), ObsFocal = as.numeric(tab_eg[el, g_el[pairs[2L, ]]]),
+          Contrast = NA_real_, SE = NA_real_, Statistic = NA_real_, df = Inf, pValue = NA_real_,
+          InferenceStatus = "review_required", InferenceReason = reason,
+          Method = "Cumulative Logit LRT",
+          stringsAsFactors = FALSE
+        )
+      )
+    }
+    if (length(u_cats) < 2L) {
+      u <- unavail("logistic_no_score_variation"); omni_rows[[k]] <- u$omni; pw_rows[[k]] <- u$pw; next
+    }
+    y_int <- match(ye, u_cats)
+    Kc <- length(u_cats) - 1L
+    spread <- stats::sd(te)
+    if (!is.finite(spread) || spread == 0) {
+      u <- unavail("logistic_rank_deficient"); omni_rows[[k]] <- u$omni; pw_rows[[k]] <- u$pw; next
+    }
+    if (spread < 0.1 * max(1, abs(mean(te)))) te <- (te - mean(te)) / spread
+    G_mat <- matrix(0.0, length(idx_e), G_e - 1L)
+    for (j in seq_len(G_e - 1L)) G_mat[ge_int == (j + 1L), j] <- 1.0
+    uniform <- cbind(te, G_mat)
+    interaction <- cbind(te, G_mat, te * G_mat)
+    reason <- .mfrm_logit_boundary(uniform, y_int, Kc)
+    if (nzchar(reason)) {
+      u <- unavail(reason); omni_rows[[k]] <- u$omni; pw_rows[[k]] <- u$pw; next
+    }
+    fit_clm <- function(X_mat) {
+      q <- ncol(X_mat)
+      p0 <- c(seq(-1, 1, length.out = Kc), rep(0, q))
+      if (Kc > 1L) p0[2:Kc] <- log(diff(p0[1:Kc]))
+      nll <- function(par) {
+        cuts <- if (Kc == 1L) par[1L] else cumsum(c(par[1L], exp(par[2:Kc])))
+        xb <- as.numeric(X_mat %*% par[(Kc + 1L):(Kc + q)])
+        c_hi <- ifelse(y_int == Kc + 1L, Inf, cuts[pmin(Kc, y_int)] - xb)
+        c_lo <- ifelse(y_int == 1L, -Inf, cuts[pmax(1L, y_int - 1L)] - xb)
+        pr <- stats::plogis(c_hi) - stats::plogis(c_lo)
+        if (any(!is.finite(pr) | pr <= 1e-15)) return(1e10)
+        -sum(log(pr))
+      }
+      stats::optim(p0, nll, method = "BFGS", hessian = TRUE,
+                   control = list(maxit = if (q > 3L) 500L else 300L, reltol = 1e-10))
+    }
+    checked <- function(X) {
+      m <- tryCatch(fit_clm(X), error = function(e) NULL)
+      if (is.null(m) || m$convergence != 0L || !is.finite(m$value) || m$value >= 1e9 ||
+          any(!is.finite(m$par)) || any(!is.finite(m$hessian))) return(NULL)
+      m$cov <- tryCatch({ chol(m$hessian); solve(m$hessian) }, error = function(e) NULL)
+      if (is.null(m$cov) || any(!is.finite(m$cov)) || any(diag(m$cov) <= 0)) return(NULL)
+      m
+    }
+    m0 <- checked(cbind(te))
+    m1 <- checked(uniform)
+    if (is.null(m0) || is.null(m1) || m1$value > m0$value + 1e-6) {
+      u <- unavail("logistic_fit_unstable"); omni_rows[[k]] <- u$omni; pw_rows[[k]] <- u$pw; next
+    }
+    lr_u <- max(0.0, 2.0 * (m0$value - m1$value))
+    nu_reason <- .mfrm_logit_boundary(interaction, y_int, Kc)
+    lr_nu <- NA_real_
+    if (!nzchar(nu_reason)) {
+      m2 <- checked(interaction)
+      if (is.null(m2) || m2$value > m1$value + 1e-6) nu_reason <- "logistic_fit_unstable"
+      else lr_nu <- max(0.0, 2.0 * (m1$value - m2$value))
+    }
+    omni_rows[[k]] <- data.frame(
+      Facet = facet, Level = el, GroupsTested = G_e, ObsTotal = sum(as.numeric(tab_eg[el, g_el])),
+      Statistic = lr_u, df = G_e - 1L,
+      NonUniformStat = lr_nu, NonUniformDf = G_e - 1L,
+      NonUniformP = if (is.finite(lr_nu)) stats::pchisq(lr_nu, df = G_e - 1L, lower.tail = FALSE) else NA_real_,
+      pValue = stats::pchisq(lr_u, df = G_e - 1L, lower.tail = FALSE),
+      LogitReason = "", NonUniformReason = nu_reason,
+      Method = "Cumulative Logit Omnibus LRT",
+      stringsAsFactors = FALSE
+    )
+    b_idx <- Kc + 1L + seq_len(G_e - 1L)
+    beta_all <- c(0.0, m1$par[b_idx]) * orient_sign
+    V_all <- matrix(0.0, G_e, G_e)
+    V_all[-1L, -1L] <- m1$cov[b_idx, b_idx, drop = FALSE]
+    ge_rows[[length(ge_rows) + 1L]] <- data.frame(
+      Facet = facet, Level = el, Group = g_el, Obs = as.numeric(tab_eg[el, g_el]),
+      Estimate = beta_all, SE = c(0.0, sqrt(diag(m1$cov)[b_idx])),
+      stringsAsFactors = FALSE
+    )
+    pairs <- utils::combn(G_e, 2L)
+    pk_list <- vector("list", ncol(pairs))
+    for (pi in seq_len(ncol(pairs))) {
+      a <- pairs[1L, pi]; b <- pairs[2L, pi]
+      delta <- beta_all[b] - beta_all[a]
+      v_ab <- V_all[b, b] + V_all[a, a] - 2.0 * V_all[b, a]
+      se_ab <- if (is.finite(v_ab) && v_ab > 0) sqrt(v_ab) else NA_real_
+      z_ab <- if (is.finite(se_ab) && se_ab > 0) delta / se_ab else NA_real_
+      p_ab <- if (is.finite(z_ab)) 2.0 * stats::pnorm(-abs(z_ab)) else NA_real_
+      pk_list[[pi]] <- data.frame(
+        Facet = facet, Level = el, ReferenceGroup = g_el[a], FocalGroup = g_el[b],
+        ObsRef = as.numeric(tab_eg[el, g_el[a]]), ObsFocal = as.numeric(tab_eg[el, g_el[b]]),
+        Contrast = delta, SE = se_ab, Statistic = z_ab, df = Inf, pValue = p_ab,
+        InferenceStatus = if (is.finite(p_ab)) "ready" else "review_required",
+        InferenceReason = if (is.finite(p_ab)) "" else "logistic_fit_unstable",
+        Method = "Cumulative Logit LRT",
+        stringsAsFactors = FALSE
+      )
+    }
+    pw_rows[[k]] <- do.call(rbind, pk_list)
+  }
+  tbl <- do.call(rbind, omni_rows)
+  rownames(tbl) <- NULL
+  pw_tbl <- do.call(rbind, pw_rows)
+  rownames(pw_tbl) <- NULL
+  ge_tbl <- if (length(ge_rows)) { tmp <- do.call(rbind, ge_rows); rownames(tmp) <- NULL; tmp } else NULL
+  finish_mg(structure(
+    list(method = "logistic", facet = facet, group = group,
+         reference = ref_lvl, focal = NULL, table = tbl,
+         pairwise = pw_tbl, group_estimates = ge_tbl),
     class = "mfrm_dff"
   ))
 }
@@ -2390,7 +3320,7 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
   subjects <- table(keys$group[!duplicated(keys)])
   counts <- table(elem, group, factor(score0, levels = seq_len(n_cat) - 1L))
   dim(counts) <- c(length(ratings), n_cat)
-  out <- data.frame(Level = rep(levels(elem), times = 2L),
+  out <- data.frame(Level = rep(levels(elem), times = nlevels(group)),
                     Group = rep(levels(group), each = nlevels(elem)),
                     GroupPersons = rep(as.integer(subjects), each = nlevels(elem)),
                     Persons = as.integer(people), SharedPersons = as.integer(shared_n),
@@ -2417,13 +3347,16 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
   invisible(x)
 }
 
-.mfrm_dff_inference_fields <- c("SE", "SandwichSE", "WaldZ", "Statistic", "NonUniformStat",
-                                "NonUniformP", "pValue", "pAdj", "Flagged")
+.mfrm_dff_inference_fields <- c("SE", "SandwichSE", "SandwichStat", "SandwichP",
+                                "SandwichPAdj", "SandwichFlagged", "WaldZ", "Statistic",
+                                "NonUniformStat", "NonUniformP", "pValue", "pAdj", "Flagged")
 
 .mfrm_dff_dependence_note <- function(ov) {
   if (!isTRUE(ov$RepeatedLevels > 0L)) return(NULL)
   if (identical(ov$RepeatedPolicy, "withhold"))
     return("Repeated ratings within person and level. Inference withheld for possible local dependence.")
+  if (identical(ov$Method, "mml_lrt") && identical(ov$Design, "multigroup"))
+    return("Repeated ratings within person and level. Model-based LRT ignores local dependence; inspect person-clustered SandwichStat/SandwichP for halo-robust tests.")
   "Repeated ratings within person and level. Check local dependence (e.g. halo) before interpreting p-values."
 }
 
@@ -2467,13 +3400,32 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
 }
 
 #' @export
-print.mfrm_dff <- function(x, ..., type = c("contrast", "support")) {
-  if (match.arg(type) == "support") return(.mfrm_print_dff_support(x))
+print.mfrm_dff <- function(x, ..., type = c("contrast", "support", "pairwise")) {
+  tp <- match.arg(type)
+  if (tp == "support") return(.mfrm_print_dff_support(x))
   s <- summary(x)
-  cat(sprintf(
-    "Differential Facet Functioning [%s | Facet: %s | Group: %s (%s vs %s)]\n",
-    x$method, x$facet %||% "", x$group %||% "", x$reference %||% "Ref", x$focal %||% "Focal"
-  ))
+  if (tp == "pairwise") {
+    if (!NROW(s$pairwise)) {
+      cat("No multi-group pairwise follow-up table is stored for this DFF result.\n")
+      return(invisible(x))
+    }
+    cat(sprintf("DFF Pairwise Follow-Ups [%s | Facet: %s | Group: %s]\n",
+                x$method, x$facet %||% "", x$group %||% ""))
+    print(round_numeric_df(s$pairwise, 4L), row.names = FALSE)
+    return(invisible(x))
+  }
+  if (identical(x$design, "multigroup")) {
+    grps <- paste(x$groups, collapse = ", ")
+    cat(sprintf(
+      "Differential Facet Functioning [%s | Facet: %s | Group: %s (%d groups: %s; omnibus)]\n",
+      x$method, x$facet %||% "", x$group %||% "", length(x$groups), grps
+    ))
+  } else {
+    cat(sprintf(
+      "Differential Facet Functioning [%s | Facet: %s | Group: %s (%s vs %s)]\n",
+      x$method, x$facet %||% "", x$group %||% "", x$reference %||% "Ref", x$focal %||% "Focal"
+    ))
+  }
   if (!is.null(x$sign_note) && nzchar(x$sign_note)) {
     cat("  Sign convention:", x$sign_note, "\n")
   }
@@ -2481,5 +3433,9 @@ print.mfrm_dff <- function(x, ..., type = c("contrast", "support")) {
     print(round_numeric_df(s$table, 4L), row.names = FALSE)
   }
   .mfrm_print_dff_screen(s)
+  if (identical(x$design, "multigroup") && NROW(s$pairwise)) {
+    cat(sprintf("  Pairwise follow-ups: %d contrast(s) in $pairwise (use print(x, type = \"pairwise\")).\n",
+                nrow(s$pairwise)))
+  }
   invisible(x)
 }

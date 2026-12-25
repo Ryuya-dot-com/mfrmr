@@ -531,6 +531,13 @@
       tb$InferenceStatus <- r$status; tb$InferenceReason <- rt$InferenceReason[1L]
       wf$diagnostics$dff <- tb
     }
+    if (!is.null(wf$diagnostics$dff_pairwise)) {
+      pw <- wf$diagnostics$dff_pairwise
+      for (nm in intersect(c(.mfrm_dff_inference_fields, "pAdjGlobal", "OmnibusFlagged"), names(pw)))
+        pw[[nm]][] <- NA
+      pw$InferenceStatus <- r$status; pw$InferenceReason <- rt$InferenceReason[1L]
+      wf$diagnostics$dff_pairwise <- pw
+    }
   }
   if (NROW(wf$diagnostics$dff) || NROW(wf$diagnostics$dff_eligibility)) {
     # An acceptable fit screen cannot clear the group comparison.
@@ -544,6 +551,9 @@
   wf$diagnostics$raters <- rt
   if (!is.null(wf$diagnostics$dff))
     wf$diagnostics$dff <- .mfrm_review_saved_dff(wf$diagnostics$dff,
+      wf$diagnostics$dff_settings, wf$diagnostics[["split_dff_audited"]])
+  if (!is.null(wf$diagnostics$dff_pairwise))
+    wf$diagnostics$dff_pairwise <- .mfrm_review_saved_dff(wf$diagnostics$dff_pairwise,
       wf$diagnostics$dff_settings, wf$diagnostics[["split_dff_audited"]])
   if (!separate_dff && (!isTRUE(r$ready) || !is.null(wf$diagnostics$mnsq_range)))
     wf$diagnostics$raters <- .tidymfrm_dff_review(rt, wf$diagnostics)

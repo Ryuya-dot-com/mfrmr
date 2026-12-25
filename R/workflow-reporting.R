@@ -340,12 +340,18 @@ format_mfrm_table <- function(x,
     )
   } else if (inherits(x, "mfrm_dff")) {
     screened <- summary(x)
-    caption <- paste(c(sprintf("DFF screening (%s | %s: %s vs %s)", x$method, x$group, x$reference, x$focal),
+    cmp_lbl <- if (identical(x$design, "multigroup")) {
+      sprintf("%d groups: %s", length(x$groups), paste(x$groups, collapse = ", "))
+    } else {
+      sprintf("%s vs %s", x$reference, x$focal)
+    }
+    caption <- paste(c(sprintf("DFF screening (%s | %s: %s)", x$method, x$group, cmp_lbl),
                        x$sign_note, .mfrm_dff_counts(screened$overview)), collapse = " | ")
     df <- switch(component,
       dff = screened$table,
+      pairwise = screened$pairwise %||% data.frame(),
       glance = screened$overview,
-      stop("Select dff or glance for `mfrm_dff`.", call. = FALSE)
+      stop("Select dff, pairwise, or glance for `mfrm_dff`.", call. = FALSE)
     )
   } else if (inherits(x, "mfrm_fair_average")) {
     caption <- "Fair Average scores"
@@ -830,7 +836,11 @@ render_mfrm_report <- function(x,
     "Calibration input row events" = event_counts,
     "Withheld pairwise contrasts" = withheld,
     "DFF rating selection" = dff_counts,
-    "DFF comparison" = if (NROW(ov)) ov[c("Method", "Facet", "Group", "Reference", "Focal", "ContrastUnit", "MinObs")],
+    "DFF comparison" = if (NROW(ov)) {
+      cols_ov <- intersect(c("Method", "Facet", "Group", "Design", "GroupCount", "Groups",
+                             "Reference", "Focal", "ContrastUnit", "MinObs"), names(ov))
+      ov[cols_ov]
+    },
     "DFF dependence review" = if (isTRUE(ov$RepeatedLevels > 0L))
       data.frame(RepeatedLevels = ov$RepeatedLevels, Policy = ov$RepeatedPolicy,
                  Review = .mfrm_dff_dependence_note(ov)),
@@ -845,6 +855,7 @@ render_mfrm_report <- function(x,
     "MH persons by group" = dff$mh_persons,
     "Dynamic Markov Rater Drift Summary" = if (!is.null(x[["drift"]])) as.data.frame(x[["drift"]], component = "severity"),
     "Differential Facet Functioning (DFF) Group Screening" = dg$dff,
+    "DFF Pairwise Follow-Up Contrasts" = dg$dff_pairwise,
     "Observed Score Range and Endpoint Counts by Rater" = dg$raters[, score_columns, drop = FALSE],
     "Observed Rating Counts by Rater and Category" = dg$category_counts
   ))

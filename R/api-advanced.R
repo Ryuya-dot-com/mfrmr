@@ -29,20 +29,22 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
     if (!NROW(tbl)) return(tbl)
     method <- settings[["method"]]
     label <- tbl[["Method"]]
-    if (identical(method, "logistic") || any(label %in% "Cumulative Logit LRT")) {
+    if (identical(method, "logistic") || any(label %in% "Cumulative Logit LRT") ||
+        any(label %in% "Cumulative Logit Omnibus LRT")) {
         if (identical(settings[["logistic_audit"]], 1L)) return(tbl)
         reason <- "saved_logistic_needs_refit"
-        tbl$Contrast[] <- NA
-    } else if (identical(method, "mh") || any(label %in% "Mantel-Haenszel (Mean-Score)")) {
+        if ("Contrast" %in% names(tbl)) tbl$Contrast[] <- NA
+    } else if (identical(method, "mh") || any(label %in% "Mantel-Haenszel (Mean-Score)") ||
+               any(label %in% "Generalized CMH (Mean-Score)")) {
         if (identical(settings[["mh_matching"]], "plan_total")) return(tbl)
         reason <- "saved_mh_needs_refit"
-        tbl$Contrast[] <- NA
+        if ("Contrast" %in% names(tbl)) tbl$Contrast[] <- NA
     } else if (any(method %in% c("mml_lrt", "cml_lrt")) ||
                any(label %in% c("MML_LRT", "CML_LRT"))) {
         if (isTRUE(split_audited)) return(tbl)
         reason <- "saved_split_refits_need_review"
     } else return(tbl)
-    for (nm in intersect(.mfrm_dff_inference_fields, names(tbl)))
+    for (nm in intersect(c(.mfrm_dff_inference_fields, "pAdjGlobal", "OmnibusFlagged"), names(tbl)))
         tbl[[nm]][] <- NA
     tbl$InferenceStatus <- "review_required"
     prior <- tbl[["InferenceReason"]] %||% rep("", nrow(tbl))
@@ -58,6 +60,8 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
 .mfrm_dff_summary <- function(tbl, eligibility, settings) {
     if (is.null(tbl) && is.null(eligibility)) return(NULL)
     known <- !is.null(eligibility)
+    is_mg <- identical(settings[["design"]], "multigroup") ||
+        (known && "GroupsTotal" %in% names(eligibility))
     levels <- if (known) eligibility$Level else as.character(tbl$Level)
     index <- match(levels, tbl$Level)
     eligible <- if (known) eligibility$Eligible else rep(TRUE, length(levels))
@@ -81,13 +85,26 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
         for (field in setdiff(names(strata), "Level")) screen[[field]] <- strata[[field]][k]
     }
     method <- settings$method %||% NA_character_
+    contrast_col <- if ("Contrast" %in% names(tbl)) tbl$Contrast else tbl[["MaxAbsContrast"]]
+    max_abs <- if (!is.null(contrast_col) && any(is.finite(contrast_col))) {
+        max(abs(contrast_col), na.rm = TRUE)
+    } else NA_real_
+    groups_vec <- settings[["groups"]]
+    ref_val <- settings$reference %||% tbl[["ReferenceGroup"]][1L] %||%
+        (if (length(groups_vec)) groups_vec[1L] else NA_character_)
+    foc_val <- if (is_mg) NA_character_ else (settings$focal %||% tbl[["FocalGroup"]][1L] %||% NA_character_)
     ov <- data.frame(Method = method, Facet = settings$facet %||% tbl$Facet[1L] %||% NA_character_,
         Group = settings$group %||% NA_character_,
-        Reference = settings$reference %||% tbl$ReferenceGroup[1L] %||% NA_character_,
-        Focal = settings$focal %||% tbl$FocalGroup[1L] %||% NA_character_,
+        Reference = ref_val,
+        Focal = foc_val,
+        Design = if (is_mg) "multigroup" else "pairwise",
+        GroupCount = if (is_mg) (if (length(groups_vec)) length(groups_vec) else
+            (if (known && "GroupsTotal" %in% names(eligibility)) eligibility$GroupsTotal[1L] else NA_integer_)) else 2L,
+        Groups = if (is_mg && length(groups_vec)) paste(groups_vec, collapse = ", ") else
+            paste(stats::na.omit(c(ref_val, foc_val)), collapse = ", "),
         ElementsTested = sum(tested), ElementsUnavailable = sum(withheld),
         Flagged = if (all(is.na(flagged))) NA_integer_ else sum(tested & flagged, na.rm = TRUE),
-        MaxAbsContrast = if (any(is.finite(tbl$Contrast))) max(abs(tbl$Contrast), na.rm = TRUE) else NA_real_,
+        MaxAbsContrast = max_abs,
         ElementsExcluded = if (known) sum(!eligible) else NA_integer_,
         ElementsTotal = if (known) length(levels) else NA_integer_,
         ElementsEligible = if (known) sum(eligible) else NA_integer_,
@@ -102,20 +119,26 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
                    (identical(settings[["mh_matching"]], "plan_total") || !any(eligible)))
         settings[["mh_persons"]]
     list(overview = ov, screening = screen, mh_persons = persons,
-         review = .mfrm_dff_review(screen, eligibility, persons))
+         review = .mfrm_dff_review(screen, eligibility, persons, settings[["support"]]))
 }
 
 summary.mfrm_dff <- function(object, ...) {
     audited <- .mfrm_split_audited(object)
     tbl <- .mfrm_review_saved_dff(object$table, object, audited)
+    pw <- if (NROW(object[["pairwise"]])) {
+        .mfrm_review_saved_dff(object[["pairwise"]], object, audited)
+    } else object[["pairwise"]]
     flagged <- if ("Flagged" %in% names(tbl))
         tbl[!is.na(tbl$Flagged) & tbl$Flagged, , drop = FALSE]
     else tbl[FALSE, , drop = FALSE]
     dff <- .mfrm_dff_summary(tbl, object$eligibility, object)
     ov <- dff$overview
-    out <- list(overview = ov, summary = ov, dif_table = tbl, table = tbl, flagged = flagged,
-        eligibility = object$eligibility, screening = dff$screening, support = object[["support"]],
-        sign_note = object$sign_note, review = dff$review)
+    out <- list(overview = ov, summary = ov, dif_table = tbl, table = tbl,
+        omnibus = if (identical(object$design, "multigroup")) tbl else NULL,
+        pairwise = pw, group_estimates = object[["group_estimates"]],
+        design = object$design %||% "pairwise", groups = object$groups,
+        flagged = flagged, eligibility = object$eligibility, screening = dff$screening,
+        support = object[["support"]], sign_note = object$sign_note, review = dff$review)
     out$logistic_audit <- object[["logistic_audit"]]
     out$mh_matching <- object[["mh_matching"]]
     out$mh_persons <- dff$mh_persons
@@ -124,25 +147,49 @@ summary.mfrm_dff <- function(object, ...) {
 }
 
 
-print.summary.mfrm_dff <- function(x, ..., type = c("contrast", "support")) {
-    if (match.arg(type) == "support") return(.mfrm_print_dff_support(x))
+print.summary.mfrm_dff <- function(x, ..., type = c("contrast", "support", "pairwise")) {
+    tp <- match.arg(type)
+    if (tp == "support") return(.mfrm_print_dff_support(x))
     ov <- x$overview
     settings <- list(method = ov$Method, facet = ov$Facet, group = ov$Group,
                      reference = ov$Reference, focal = ov$Focal, p_adjust = ov$Adjustment,
                      repeated = ov$RepeatedPolicy, logistic_audit = x[["logistic_audit"]],
-                     mh_matching = x[["mh_matching"]])
+                     mh_matching = x[["mh_matching"]], design = x[["design"]] %||% ov$Design,
+                     groups = x[["groups"]], support = x[["support"]])
     checked <- .mfrm_review_saved_dff(x$table, settings, x[["split_dff_audited"]])
     if (!identical(checked, x$table)) {
         x$table <- x$dif_table <- checked
+        if (identical(settings$design, "multigroup")) x$omnibus <- checked
         x$flagged <- checked[FALSE, , drop = FALSE]
         current <- .mfrm_dff_summary(checked, x$eligibility, settings)
         ov <- x$overview <- x$summary <- current$overview
         x$screening <- current$screening
         x$mh_persons <- current$mh_persons
         x$review <- current$review
+        if (NROW(x$pairwise)) {
+            x$pairwise <- .mfrm_review_saved_dff(x$pairwise, settings, x[["split_dff_audited"]])
+        }
     }
-    cat(sprintf("Differential Facet Functioning Summary [%s | Facet: %s | Group: %s (%s vs %s)]\n", ov$Method,
-        ov$Facet, ov$Group, ov$Reference, ov$Focal))
+    if (tp == "pairwise") {
+        if (!NROW(x$pairwise)) {
+            cat("No multi-group pairwise follow-up table is stored for this DFF summary.\n")
+            return(invisible(x))
+        }
+        cat(sprintf("DFF Pairwise Follow-Ups [%s | Facet: %s | Group: %s]\n",
+                    ov$Method, ov$Facet, ov$Group))
+        disp <- x$pairwise
+        nc <- vapply(disp, is.numeric, logical(1))
+        disp[nc] <- lapply(disp[nc], round, 4)
+        print(disp, row.names = FALSE)
+        return(invisible(x))
+    }
+    if (identical(ov$Design, "multigroup")) {
+        cat(sprintf("Differential Facet Functioning Summary [%s | Facet: %s | Group: %s (%d groups: %s; omnibus)]\n",
+                    ov$Method, ov$Facet, ov$Group, ov$GroupCount, ov$Groups))
+    } else {
+        cat(sprintf("Differential Facet Functioning Summary [%s | Facet: %s | Group: %s (%s vs %s)]\n", ov$Method,
+            ov$Facet, ov$Group, ov$Reference, ov$Focal))
+    }
     cat(sprintf("  %s: %d | Max |Contrast|: %.4f\n",
                 .mfrm_dff_flag_label(ov$Adjustment), ov$Flagged, ov$MaxAbsContrast))
     if (!is.null(x$sign_note) && nzchar(x$sign_note)) {
@@ -156,6 +203,10 @@ print.summary.mfrm_dff <- function(x, ..., type = c("contrast", "support")) {
         print(disp, row.names = FALSE)
     }
     .mfrm_print_dff_screen(x)
+    if (identical(ov$Design, "multigroup") && NROW(x$pairwise)) {
+        cat(sprintf("  Pairwise follow-ups: %d contrast(s) in $pairwise (use print(x, type = \"pairwise\")).\n",
+                    nrow(x$pairwise)))
+    }
     if (NROW(x[["review"]])) cat("  See summary(x)$review for decisions, group counts and next checks.\n")
     return(invisible(x))
 }

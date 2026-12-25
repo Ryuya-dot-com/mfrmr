@@ -14,6 +14,69 @@
                                   per_page = NULL, page = NULL, ask = TRUE, show_matching = FALSE) {
   if (!isTRUE(show_matching) && !isFALSE(show_matching))
     stop("show_matching must be TRUE or FALSE.", call. = FALSE)
+  if (identical(screened$overview$Design, "multigroup") || "GroupsTotal" %in% names(eligibility)) {
+    if (show_matching)
+      stop("show_matching applies only to two-group MH results.", call. = FALSE)
+    ov <- screened$overview
+    d <- screened$screening
+    at <- match(d$Level, eligibility$Level)
+    tb <- as.data.frame(tb)
+    i <- match(d$Level, tb$Level)
+    d$GrpTxt <- sprintf("%d/%d", eligibility$GroupsObserved[at], eligibility$GroupsTotal[at])
+    d$MinObsTxt <- as.character(eligibility$ObsMin[at])
+    max_abs <- if ("MaxAbsContrast" %in% names(tb)) tb$MaxAbsContrast[i] else rep(NA_real_, nrow(d))
+    max_pair <- if ("MaxPair" %in% names(tb)) tb$MaxPair[i] else rep(NA_character_, nrow(d))
+    d$Value <- ifelse(is.finite(max_abs),
+      ifelse(!is.na(max_pair) & nzchar(max_pair),
+             sprintf("%.2f (%s)", round(max_abs, 2) + 0, max_pair),
+             sprintf("%.2f", round(max_abs, 2) + 0)), "-")
+    d$pAdj <- (tb$pAdj %||% NA_real_)[i]
+    d$P <- ifelse(!is.finite(d$pAdj), "-", ifelse(d$pAdj < .001, "<.001", sprintf("%.3f", d$pAdj)))
+    near <- is.finite(d$pAdj) & d$P == "0.050" & d$pAdj != .05
+    d$P[near] <- ifelse(d$pAdj[near] < .05, "<.050", ">.050")
+    d$Decision <- .mfrm_dff_decision(d$Status)
+    if (!is.null(level)) {
+      if (!length(level) || !all(level %in% d$Level))
+        stop("Choose level from the saved DFF elements.", call. = FALSE)
+      d <- d[match(unique(level), d$Level), , drop = FALSE]
+    }
+    total <- nrow(d)
+    d <- utils::head(d, .mfrm_validate_count(top_n, "top_n"))
+    d$Row <- factor(d$Level, levels = rev(d$Level))
+    cols <- c(1, 2, 3.6, 5.1, 6.2)
+    headers <- c("Groups", "Min n", "Max |Diff| (Pair)",
+                 if (identical(ov$Adjustment, "none")) "p" else "Adj. p", "Decision")
+    text_size <- base_size / 3.5
+    colours <- if (palette == "viridis") grDevices::hcl.colors(9, "viridis")[c(4, 1, 3, 3, 3)] else
+      .mfrm_cvd_palette(3, palette)[c(1, 2, 3, 3, 3)]
+    states <- c("not_flagged", "flagged", "unavailable", "excluded", "tested")
+    method <- .mfrm_dff_method_label(ov$Method)
+    adjust <- if (!ov$ElementsTested) "No tests" else if (identical(ov$Adjustment, "none")) {
+      "Unadjusted p"
+    } else sprintf("%s adjustment (%d tests)", if (identical(ov$Adjustment, "holm")) "Holm" else
+                     ov$Adjustment, ov$AdjustmentN)
+    p <- ggplot2::ggplot(d, ggplot2::aes(y = .data$Row)) +
+      ggplot2::geom_text(ggplot2::aes(label = .data$GrpTxt), x = cols[1], size = text_size) +
+      ggplot2::geom_text(ggplot2::aes(label = .data$MinObsTxt), x = cols[2], size = text_size) +
+      ggplot2::geom_text(ggplot2::aes(label = .data$Value), x = cols[3], size = text_size) +
+      ggplot2::geom_text(ggplot2::aes(label = .data$P), x = cols[4], size = text_size) +
+      ggplot2::geom_text(ggplot2::aes(label = .data$Decision, colour = .data$Status),
+                         x = cols[5], size = text_size, fontface = "bold") +
+      ggplot2::scale_colour_manual(values = stats::setNames(colours, states)) +
+      ggplot2::scale_x_continuous(limits = c(0.4, 6.9), breaks = cols, labels = headers,
+                                  position = "top", expand = c(0, 0)) +
+      ggplot2::labs(y = NULL, x = sprintf("%s   |   %s (%d groups: %s; omnibus)\n%s",
+                                          method, ov$Facet, ov$GroupCount, ov$Groups, adjust)) +
+      ggplot2::theme_classic(base_size = base_size) +
+      ggplot2::theme(legend.position = "none", axis.ticks = ggplot2::element_blank(),
+        axis.line.y = ggplot2::element_blank(),
+        axis.text.y = ggplot2::element_text(colour = "grey15"),
+        axis.text.x.top = ggplot2::element_text(face = "bold", colour = "grey15", margin = ggplot2::margin(b = 5)),
+        axis.title.x = ggplot2::element_text(size = ggplot2::rel(.88), margin = ggplot2::margin(t = 7)))
+    attr(p, "mfrm_notes") <- c(sign_note, .mfrm_dff_counts(ov),
+                                unique(d$Reason[!is.na(d$Reason) & nzchar(d$Reason)]))
+    return(.mfrm_plot_pages(p, seq_len(nrow(d)), per_page, page, ask, total))
+  }
   if (!all(c("Level", "PersonsRef", "PersonsFocal") %in% names(eligibility)))
     stop("Rerun DFF screening to save person counts for the review plot.", call. = FALSE)
   tb <- as.data.frame(tb)
