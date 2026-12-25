@@ -71,7 +71,7 @@ test_that("P1-1: deprecated aliases warn with mfrm_deprecated_arg and reject con
   # DFF min_obs defaults align at 10L
   expect_identical(as.integer(formals(analyze_dff)$min_obs), 10L)
   expect_identical(as.integer(formals(step_mfrm_diagnose)$dff_min_obs), 10L)
-  expect_identical(as.integer(formals(mfrm_analysis)$dff_min_obs), 10L)
+  expect_true(all(c("diagnose", "...") %in% names(formals(mfrm_analysis))))
 })
 
 test_that("P1-2: small-panel location screen is separated from No flag and diagnose_mfrm clarifies Outfit", {

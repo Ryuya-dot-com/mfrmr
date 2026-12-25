@@ -75,9 +75,8 @@ test_that("key public default contracts remain locked", {
   expect_equal(eval(formals(fit_mfrm)$method)[1L], "MML")
   expect_equal(eval(formals(mfrm_analysis)$model)[1L], "RSM")
   expect_equal(eval(formals(mfrm_analysis)$method)[1L], "MML")
-  expect_identical(formals(mfrm_analysis)$xtreme, 0)
+  expect_true(all(c("measure", "gtheory", "diagnose", "...") %in% names(formals(mfrm_analysis))))
   expect_identical(formals(step_mfrm_measure)$xtreme, 0)
-  expect_identical(formals(mfrm_analysis)$dff_min_obs, 10L)
   expect_identical(formals(step_mfrm_diagnose)$dff_min_obs, 10L)
   expect_equal(formals(analyze_dff)$min_obs, 10)
   expect_identical(formals(mfrmr:::tidy.mfrm_fit)$use_real_se, FALSE)
@@ -91,7 +90,6 @@ test_that("key public default contracts remain locked", {
   expect_identical(formals(mfrm_g_study)$truncate_negative, TRUE)
   expect_identical(formals(fair_average_table)$level, 0.95)
   expect_identical(formals(render_mfrm_report)$anonymize, FALSE)
-  expect_identical(formals(mfrm_analysis)$drift_quad_points, 81L)
   expect_identical(formals(step_mfrm_measure)$drift_quad_points, 81L)
 })
 

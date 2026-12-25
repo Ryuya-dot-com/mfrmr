@@ -1,4 +1,15 @@
 compute_person_fit_indices <- function(diagnostics, fit = NULL) {
+    if (inherits(diagnostics, "mfrm_diagnostics") && !is.null(diagnostics$person_fit)) {
+        source_fit <- diagnostics$fit
+        .mfrm_validate_fit(source_fit)
+        if (!is.null(fit) && !identical(fit, source_fit))
+            stop("`fit` must match the source calibration in `diagnostics`.", call. = FALSE)
+        return(diagnostics$person_fit)
+    }
+    .mfrm_compute_person_fit(diagnostics, fit = fit)
+}
+
+.mfrm_compute_person_fit <- function(diagnostics, fit = NULL) {
     if (inherits(diagnostics, "mfrm_fit") || inherits(diagnostics, "mfrm_diagnostics")) {
         source_fit <- if (inherits(diagnostics, "mfrm_fit"))
             diagnostics

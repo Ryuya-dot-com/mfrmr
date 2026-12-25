@@ -34,28 +34,7 @@
       doc <- officer::body_add_fpar(doc, officer::fpar(
         officer::ftext(heading, officer::fp_text(italic = TRUE, font.size = 11)),
         fp_p = officer::fp_par(keep_with_next = TRUE, padding.bottom = 4)))
-      if (requireNamespace("flextable", quietly = TRUE)) {
-        ft <- flextable::theme_booktabs(flextable::flextable(part))
-        headers <- names(part)
-        long <- nchar(headers) > 9L & !headers %in% c("CalibrationRow", "PostInfitMnSq", "PostInfitZSTD")
-        headers[long] <- gsub("([a-z])([A-Z])", "\\1 \\2", headers[long])
-        ft <- flextable::set_header_labels(ft, values = stats::setNames(headers, names(part)))
-        ft <- flextable::fontsize(ft, size = 10, part = "all")
-        ft <- flextable::keep_with_next(ft, part = "header")
-        widths <- flextable::dim_pretty(ft)$widths
-        if (identical(heading, "Reproducibility manifest")) {
-          widths <- available * c(1/3, 2/3)
-        } else if (identical(heading, "DFF review by rater") && ncol(part) == 4L) {
-          widths <- available * c(.12, .21, .32, .35)
-        } else if (sum(widths) > available) {
-          # Leave room for short numeric columns even next to long notes.
-          floor_width <- min(.7, available / length(widths))
-          widths <- floor_width + (available - floor_width * length(widths)) * widths / sum(widths)
-        }
-        doc <- flextable::body_add_flextable(doc, flextable::width(ft, width = widths), split = FALSE)
-      } else {
-        doc <- officer::body_add_table(doc, value = part, style = NULL)
-      }
+      doc <- officer::body_add_table(doc, value = part, style = NULL)
     }
     doc
   }

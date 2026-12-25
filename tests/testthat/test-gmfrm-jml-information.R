@@ -13,7 +13,7 @@ test_that("failed optimizations withhold interaction inference across extractors
     fit$interactions[cols] <- 1
     expect_true(all(is.na(summary(fit)$interactions[cols])))
     expect_true(all(is.na(tidy(fit, component = "interactions")$std.error)))
-    metric <- convert_mfrm_metric(fit, preserve = "slopes")
+    metric <- mfrmr:::.mfrm_convert_metric(fit, preserve = "slopes")
     expect_true(all(is.na(metric$interactions[cols])))
   }
 })

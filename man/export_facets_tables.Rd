@@ -7,7 +7,7 @@
 export_facets_tables(
   fit,
   file = tempfile(fileext = ".xlsx"),
-  format = "xlsx",
+  format = c("xlsx", "list"),
   interaction_facets = NULL,
   p_adjust = "holm",
   criterion_contrasts = NULL,
@@ -31,7 +31,8 @@ for all persons and facet levels using the selected limits and basis.}
 \item{file}{Output workbook path. The default creates a temporary file.
 An existing file at the chosen path is replaced on successful export.}
 
-\item{format}{Workbook format, currently \code{"xlsx"} (requires \strong{openxlsx}).}
+\item{format}{Output format: \code{"xlsx"} (default; requires \strong{openxlsx}) or
+\code{"list"} (returns the mapped data frames directly without writing a file).}
 
 \item{interaction_facets}{Target and context for the local bias analysis,
 as in \code{\link[=estimate_bias]{estimate_bias()}}. By default each distinct non-person facet pair
@@ -71,12 +72,14 @@ Supplying a reference or specifying digits with a calibration also
 requests the diagnostic sheets, using the default diagnostic settings.}
 }
 \value{
-The workbook path, invisibly.
+For \code{format = "xlsx"}, the workbook path invisibly. For
+\code{format = "list"}, a named list of data frames with \code{"notes"} and
+\code{"details"} attributes.
 }
 \description{
 Write one Excel worksheet for each of Tables 7, 13 and 14 from a fitted
-mfrmr calibration. \code{\link[=mfrmr_output_guide]{mfrmr_output_guide()}} explains the headings and links
-to the FACETS manual.
+mfrmr calibration, or return the mapped tables directly as a list of data
+frames with \code{format = "list"}.
 }
 \details{
 Table 7 includes persons and non-person facet elements in logits,

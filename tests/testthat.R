@@ -62,6 +62,7 @@ cran_light_tests <- c(
   "048-audit-fixes",
   "0410-attr-exact",
   "0410-fixes",
+  "0411-api-cleanup",
   "migration-032",
   "p1-contracts",
   "track-5-s3-polish",

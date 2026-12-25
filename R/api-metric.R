@@ -6,7 +6,7 @@
 # reparameterization: the likelihood, fitted probabilities and readiness are
 # unchanged. Either the ability scale or the slope normalization can be kept.
 
-convert_mfrm_metric <- function(fit, constant = 1.7, preserve = c("ability", "slopes")) {
+.mfrm_convert_metric <- function(fit, constant = 1.7, preserve = c("ability", "slopes")) {
   .mfrm_validate_fit(fit)
   if (!is.numeric(constant) || is.complex(constant) || !is.null(dim(constant)) || length(constant) != 1L ||
       !is.finite(constant) || constant <= 0)

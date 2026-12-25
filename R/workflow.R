@@ -1462,94 +1462,116 @@ step_mfrm_diagnose <- function(wf,
 #' plot(wf, type = "wright")
 #' @export
 mfrm_analysis <- function(data,
-                     person,
-                     facets = NULL,
-                     score,
-                     model = c("RSM", "PCM", "GPCM"),
-                     method = c("MML", "JML", "JML_jeffreys", "CML"),
-                     step_facet = NULL,
-                     slope_facet = NULL,
-                     slope_reference = NULL,
-                     slope_type = c("full_predictor", "ability_only"),
-                     slope_prior_sd = NULL,
-                     occasion = NULL,
-                     person_score = c("auto", "EAP", "WLE"),
-                     rater_facet = NULL,
-                     rating_min = NULL,
-                     rating_max = NULL,
-                     compare_methods = NULL,
-                     population_formula = NULL,
-                     person_data = NULL,
-                     step_constraints = NULL,
-                     category_support = NULL,
-                     facet_formulas = NULL,
-                     facet_data = NULL,
-                     quad_points = 31L,
-                     mml_integration = c("auto", "fixed", "adaptive"),
-                     xtreme = 0,
-                     warn_connectivity = TRUE,
-                     nesting = NULL,
-                     g_scores = NULL,
-                     g_weights = NULL,
-                     d_study_grid = NULL,
-                     target_g = 0.80,
-                     target_phi = 0.80,
-                     mnsq_range = c(0.70, 1.30),
-                     zstd_limit = 2.0,
-                     fit_method = c("auto", "posterior", "plugin"),
-                     bias_df_method = c("facets", "classical"),
-                     dff_group = NULL,
-                     dff_method = c("mml_lrt", "cml_lrt", "raju_welch", "mh", "logistic"),
-                     cut_scores = NULL,
-                     bootstrap = 0L,
-                     threads = 1L,
-                     gpcm_mml_identification = NULL,
-                     g_facets = NULL,
-                     expected_design = NULL,
-                     rater_panels = NULL,
-                     g_data = NULL,
-                     population_sd = NULL,
-                     g_facet_roles = NULL,
-                     g_fixed_weights = NULL,
-                     dff_min_obs = 10L,
-                     dff_focal = NULL,
-                     dff_p_adjust = "holm",
-                     dff_repeated = c("screen", "withhold"),
-                     dff_reference = NULL,
-                     whexact = FALSE,
-                     anchors = NULL,
-                     drift_quad_points = 81L,
-                     weight = NULL,
-                     group_anchors = NULL,
-                     facet_interactions = NULL,
-                     step_formula = NULL,
-                     formula = NULL,
-                     positive_facets = NULL,
-                     dummy_facets = NULL,
-                     missing_codes = NULL,
-                     repeated_ratings = c("review", "independent"),
-                     on_unmatched_anchor = c("error", "warn"),
-                     noncenter_facet = "Person",
-                     centering_scope = c("auto", "facet", "remainder"),
-                     facet_shrinkage = c("none", "empirical_bayes", "laplace"),
-                     spec = NULL,
-                     control = list(),
-                     min_obs_for_decision = 2L,
-                     g_method = c("auto", "urgenova", "reml", "anova", "minque0"),
-                     testlet = NULL) {
-  mc_ana <- match.call(expand.dots = FALSE)
-  sup_ana <- names(as.list(mc_ana)[-1L])
+                          person,
+                          facets = NULL,
+                          score,
+                          model = c("RSM", "PCM", "GPCM"),
+                          method = c("MML", "JML", "JML_jeffreys", "CML"),
+                          rater_facet = NULL,
+                          occasion = NULL,
+                          testlet = NULL,
+                          rating_min = NULL,
+                          rating_max = NULL,
+                          formula = NULL,
+                          missing_codes = NULL,
+                          cut_scores = NULL,
+                          dff_group = NULL,
+                          measure = list(),
+                          gtheory = list(),
+                          diagnose = list(),
+                          ...) {
+  check_stage_list <- function(x, nm, allowed) {
+    if (!is.list(x)) {
+      stop("`", nm, "` must be a named list of options.", call. = FALSE)
+    }
+    if (!length(x)) return(list())
+    nms <- names(x)
+    if (is.null(nms) || anyNA(nms) || any(!nzchar(nms))) {
+      stop("All entries in `", nm, "` must be named.", call. = FALSE)
+    }
+    if (anyDuplicated(nms)) {
+      stop("Duplicate entries in `", nm, "`: ",
+           paste(unique(nms[duplicated(nms)]), collapse = ", "), ".", call. = FALSE)
+    }
+    bad <- setdiff(nms, allowed)
+    if (length(bad)) {
+      stop("Unknown option(s) in `", nm, "`: ", paste(bad, collapse = ", "), ".", call. = FALSE)
+    }
+    x
+  }
+
+  wf_extra_names <- c("expected_design", "rater_panels")
+  meas_names <- setdiff(names(formals(step_mfrm_measure)), "wf")
+  g_names <- setdiff(names(formals(step_mfrm_gtheory)), "wf")
+  diag_names <- setdiff(names(formals(step_mfrm_diagnose)), "wf")
+
+  measure <- check_stage_list(measure, "measure", meas_names)
+  gtheory <- check_stage_list(gtheory, "gtheory", g_names)
+  diagnose <- check_stage_list(diagnose, "diagnose", diag_names)
+
+  dots <- list(...)
+  if (length(dots)) {
+    dnms <- names(dots)
+    if (is.null(dnms) || anyNA(dnms) || any(!nzchar(dnms))) {
+      stop("Additional arguments passed via `...` must be named.", call. = FALSE)
+    }
+    if (anyDuplicated(dnms)) {
+      stop("Duplicate arguments passed via `...`: ",
+           paste(unique(dnms[duplicated(dnms)]), collapse = ", "), ".", call. = FALSE)
+    }
+    all_allowed <- unique(c(wf_extra_names, meas_names, g_names, diag_names))
+    bad_dots <- setdiff(dnms, all_allowed)
+    if (length(bad_dots)) {
+      stop("Unknown argument(s) in `mfrm_analysis()`: ",
+           paste(bad_dots, collapse = ", "),
+           ". Supply stage options via `measure`, `gtheory`, or `diagnose`.", call. = FALSE)
+    }
+  }
+
+  check_dup <- function(stage_list, stage_name, incoming_names) {
+    dup <- intersect(names(stage_list), incoming_names)
+    if (length(dup)) {
+      stop("Option(s) specified both at top level/`...` and in `", stage_name, "`: ",
+           paste(dup, collapse = ", "), ".", call. = FALSE)
+    }
+  }
+
+  core_meas <- list()
+  if (!missing(model)) core_meas$model <- model
+  if (!missing(method)) core_meas$method <- method
+  if (!missing(occasion)) core_meas$occasion <- occasion
+  if (!missing(testlet)) core_meas$testlet <- testlet
+  if (!missing(formula)) core_meas$formula <- formula
+  if (!missing(missing_codes)) core_meas$missing_codes <- missing_codes
+  check_dup(measure, "measure", c(names(core_meas), intersect(names(dots), meas_names)))
+
+  core_diag <- list()
+  if (!missing(cut_scores)) core_diag$cut_scores <- cut_scores
+  if (!missing(dff_group)) core_diag$dff_group <- dff_group
+  check_dup(diagnose, "diagnose", c(names(core_diag), intersect(names(dots), diag_names)))
+  check_dup(gtheory, "gtheory", intersect(names(dots), g_names))
+
+  meas_args <- c(core_meas, dots[intersect(names(dots), meas_names)], measure)
+  g_args <- c(dots[intersect(names(dots), g_names)], gtheory)
+  diag_args <- c(core_diag, dots[intersect(names(dots), diag_names)], diagnose)
+
+  formula_use <- if ("formula" %in% names(meas_args)) meas_args$formula else formula
+  missing_codes_use <- if ("missing_codes" %in% names(meas_args)) meas_args$missing_codes else missing_codes
+  occasion_use <- if ("occasion" %in% names(meas_args)) meas_args$occasion else occasion
+  testlet_use <- if ("testlet" %in% names(meas_args)) meas_args$testlet else testlet
+
   facets_use <- facets
-  if (!is.null(formula)) {
+  if (!is.null(formula_use)) {
     if (!is.null(facets)) {
       stop("Specify the facet design once, via `facets` or `formula`.", call. = FALSE)
     }
-    facets_use <- .mfrm_facet_formula(formula)$facets
+    facets_use <- .mfrm_facet_formula(formula_use)$facets
   } else if (is.null(facets_use)) {
     stop("Supply `facets` or `formula`.", call. = FALSE)
   }
-  wf_data <- if (!is.null(missing_codes) && !isFALSE(missing_codes)) {
-    .mfrm_recode_fit_input(data, person, facets_use, score, missing_codes)
+
+  wf_data <- if (!is.null(missing_codes_use) && !isFALSE(missing_codes_use)) {
+    .mfrm_recode_fit_input(data, person, facets_use, score, missing_codes_use)
   } else {
     data
   }
@@ -1559,74 +1581,43 @@ mfrm_analysis <- function(data,
     facets = facets_use,
     score = score,
     rater_facet = rater_facet,
-    occasion = occasion,
-    testlet = testlet,
+    occasion = occasion_use,
+    testlet = testlet_use,
     rating_min = rating_min,
     rating_max = rating_max,
-    expected_design = expected_design,
-    rater_panels = rater_panels
+    expected_design = dots$expected_design,
+    rater_panels = dots$rater_panels
   )
-  if (!is.null(missing_codes) && !isFALSE(missing_codes)) {
+  if (!is.null(missing_codes_use) && !isFALSE(missing_codes_use)) {
     wf$data <- data
   }
-  step_formal_names <- setdiff(names(formals(step_mfrm_measure)), "wf")
-  step_args <- list(wf = wf)
-  for (nm in intersect(sup_ana, step_formal_names)) {
-    step_args[[nm]] <- get(nm, envir = environment(), inherits = FALSE)
-  }
-  wf <- do.call(step_mfrm_measure, step_args)
-  if (!is.null(missing_codes) && !isFALSE(missing_codes)) {
+  wf <- do.call(step_mfrm_measure, c(list(wf = wf), meas_args))
+  if (!is.null(missing_codes_use) && !isFALSE(missing_codes_use)) {
     wf$data <- wf_data
   }
   wf <- tryCatch(
-    step_mfrm_gtheory(
-      wf,
-      g_facets = g_facets,
-      nesting = nesting,
-      g_scores = g_scores,
-      g_weights = g_weights,
-      g_facet_roles = g_facet_roles,
-      g_fixed_weights = g_fixed_weights,
-      d_study_grid = d_study_grid,
-      target_g = target_g,
-      target_phi = target_phi,
-      g_data = g_data,
-      g_method = match.arg(g_method)
-    ),
+    do.call(step_mfrm_gtheory, c(list(wf = wf), g_args)),
     mfrm_gstudy_unavailable = function(e) {
       wf$gtheory_reason <- conditionMessage(e)
       warning("G-Study unavailable: ", wf$gtheory_reason, call. = FALSE)
       wf
     }
   )
-  if (!is.null(weight) && is.null(g_weights) && !is.null(wf$gtheory)) {
-    warning("`mfrm_analysis()` fitted a weighted measurement model (`weight = '", weight,
+  if (!is.null(meas_args$weight) && is.null(g_args$g_weights) && !is.null(wf$gtheory)) {
+    warning("`mfrm_analysis()` fitted a weighted measurement model (`weight = '", meas_args$weight,
             "'`), but the companion G-Study ran unweighted because `g_weights` was not supplied.",
             call. = FALSE)
   }
-  wf <- step_mfrm_diagnose(
-    wf,
-    mnsq_range = mnsq_range,
-    zstd_limit = zstd_limit,
-    bias_df_method = bias_df_method,
-    dff_group = dff_group,
-    dff_method = dff_method,
-    dff_min_obs = dff_min_obs,
-    dff_focal = dff_focal,
-    dff_reference = dff_reference,
-    dff_p_adjust = dff_p_adjust,
-    dff_repeated = match.arg(dff_repeated),
-    cut_scores = cut_scores,
-    threads = threads,
-    fit_method = fit_method,
-    min_obs_for_decision = min_obs_for_decision
-  )
+  wf <- do.call(step_mfrm_diagnose, c(list(wf = wf), diag_args))
   wf
 }
 
 #' @rdname mfrm_analysis
 #' @export
-tidymfrm <- mfrm_analysis
+tidymfrm <- function(...) {
+  .Deprecated("mfrm_analysis", package = "mfrmr")
+  mfrm_analysis(...)
+}
 
 #' @export
 predict.tidymfrm <- function(object, newdata = NULL,

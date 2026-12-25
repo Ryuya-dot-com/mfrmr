@@ -10,7 +10,7 @@ logit scale.
 ## Installation
 
 Run `install.packages("mfrmr")` for the current CRAN release (`0.3.2`).
-The Quick start and documentation links below describe `0.4.10` (installable
+The Quick start and documentation links below describe `0.4.11` (installable
 from R-universe or GitHub Releases; see `?mfrmr_migration` when upgrading
 from `0.3.2`).
 
@@ -79,10 +79,23 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 - **Compare raters.** Examine the assignments with `check_mfrm_connectivity()`. For planned comparisons, `mfrm_contrasts()` is available in the [0.4.5 release](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.5) and later.
 - **Plan or report an assessment.** [Browse the guides](https://ryuya-dot-com.github.io/mfrmr/articles/index.html) for generalizability studies, decision studies and reports.
 
-## In development for 0.4.10
+## In development for 0.4.11
 
 The changes below are unreleased.
 
+- **Cleaner public API (CRAN-compatible):** `mfrm_analysis()` now uses a compact
+  top-level signature with `measure`, `gtheory`, and `diagnose` option lists
+  (while keeping backward-compatible forwarding via `...`). `diagnose_mfrm()`
+  computes person-fit `lz` and `lz*` indices automatically. Unused internal
+  lookup and metric-rescaling helpers were moved out of the public namespace
+  into guides, `export_facets_tables()` gained `format = "list"` for direct
+  mapped data-frame output, `format_mfrm_table()` gained `engine = "data.frame"`,
+  and `tidymfrm()` / `apply_empirical_bayes_shrinkage()` are deprecated with
+  warnings in favor of `mfrm_analysis()` and
+  `fit_mfrm(..., facet_shrinkage = "empirical_bayes")`.
+- **Advanced / simulation batch engines:** `mfrm_batch_fit()` and
+  `mfrm_testlet_batch_fit()` remain exported for large-scale simulation and
+  replication studies; see `?mfrm_batch_fit` and `?fit_mfrm_testlet`.
 - **Safer rating preparation:** `fit_mfrm()`, `fit_mfrm_testlet()`,
   `fit_mfrm_drift()`, `mfrm_analysis()`, and `mfrm_batch_fit()` stop before
   estimation when an inferred scale contains suspected undeclared missing-value

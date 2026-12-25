@@ -225,15 +225,15 @@ head(fair_plan$reference_scores[, c("Person", "Estimate", "Lower", "Upper", "Sta
 
 Every examinee's `Estimate` is now the exact weighted expected score on the same four-cell panel (`60% Content`, `40% Language`, balanced across `R01` and `R04`), with pointwise 95% conditional intervals (`Lower`, `Upper`) transformed from the examinee's ability interval while holding calibration parameters and plan weights fixed.
 
-## 5. Reconciling column by column with `FACETS` Table 7
+## 5. Reconciling column by column with `FACETS` Tables 7, 13, and 14
 
-Use `mfrmr_output_guide(7)` offline at any time to map `FACETS` Table 7 columns to `mfrmr` fields:
+Use the reference tables below to map `FACETS` columns to `mfrmr` output
+fields offline. For `FACETS` Tables 13 and 14, run
+`estimate_bias(fit, interaction_facets = c("Rater", "Criterion"), df_method = "facets")`,
+or use `export_facets_tables(fit, format = "list")` (or `format = "xlsx"`) to
+obtain all three tables with aligned headings.
 
-```{r facets-table7-guide}
-mfrmr_output_guide(7)[, c("Term", "Output", "Column", "Reading")]
-```
-
-### Column-by-column correspondence
+### Table 7 column-by-column correspondence
 
 | `FACETS` Table 7 column | `mfrmr` location | Notes for exact numerical alignment |
 | --- | --- | --- |
@@ -257,7 +257,21 @@ If your `mfrmr` numbers differ slightly from a `FACETS` Table 7 printout, verify
 4. **Declared category bounds**: Supply `rating_min` and `rating_max` explicitly if any permitted rubric score never occurred in the data.
 5. **Fit-statistic basis and Wilson–Hilferty correction**: Use plug-in fit (`fit_method = "plugin"`) and match `control = list(whexact = ...)` when comparing `ZSTD`.
 
-Use `export_facets_tables()` with a fitted calibration to write an Excel workbook. Table 7 contains measures, Table 13 contains local bias estimates, and Table 14 contains pairwise contrasts. Inspect unexpected responses separately with `diagnose_mfrm(fit_op)$unexpected`.
+### Tables 13 and 14 column correspondence
+
+| Table | `FACETS` column | `mfrmr` location | Notes |
+| --- | --- | --- | --- |
+| Table 13 | `Observd Count` | `bias$table$ObsCount` | Active rating weight sum (`ActiveRows` counts rows) |
+| Table 13 | `Obs-Exp Average` | `bias$table$ObsExpAvg` | Observed minus expected score per unit weight |
+| Table 13 | `Bias Size` | `bias$table$BiasSize` | Local cell shift on the target facet logit scale |
+| Table 13 | `Model S.E.` / `t` / `d.f.` | `bias$table$BiasSE` / `t` / `df` | Conditional on fitted calibration (`ObsCount - 1` df) |
+| Table 13 | `Prob.` | `bias$table$pValue` | Unadjusted two-sided p-value (`pAdj` applies Holm) |
+| Table 14 | `Target Measr (first context)` | `bias$pairwise$Measure1` | Local measure in `Context1` (`Measure2` for `Context2`) |
+| Table 14 | `Target Contrast` | `bias$pairwise$Contrast` | `Measure1 - Measure2` in logits |
+| Table 14 | `Joint S.E.` / `t` / `d.f.` | `bias$pairwise$ContrastSE` / `t` / `df` | RajuSA-Welch test (`df` truncated for `df_method = "facets"`) |
+| Table 14 | `Prob.` | `bias$pairwise$pValue` | Unadjusted two-sided p-value (`pAdj` applies Holm) |
+
+Use `export_facets_tables()` with a fitted calibration to write an Excel workbook or return mapped data frames (`format = "list"`). Table 7 contains measures, Table 13 contains local bias estimates, and Table 14 contains pairwise contrasts. Inspect unexpected responses separately with `diagnose_mfrm(fit_op)$unexpected`.
 
 ```{r export-facets-workbook}
 if (requireNamespace("openxlsx", quietly = TRUE)) {

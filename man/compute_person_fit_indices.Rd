@@ -2,7 +2,7 @@
 \alias{compute_person_fit_indices}
 \title{Compute Parametric Person-Fit Statistics (lz and Outfit/Infit Screening)}
 \description{
-Computes the standardized log-likelihood person-fit index \eqn{l_z} (Drasgow, Levine, & Williams, 1985) alongside person-level \code{InfitMnSq} and \code{OutfitMnSq} from a fitted Many-Facet model or diagnostic bundle to screen aberrant examinee rating patterns.
+Computes the standardized log-likelihood person-fit index \eqn{l_z} (Drasgow, Levine, & Williams, 1985) alongside person-level \code{InfitMnSq} and \code{OutfitMnSq} from a fitted Many-Facet model or diagnostic bundle to screen aberrant examinee rating patterns. \code{\link{diagnose_mfrm}} now computes these indices automatically in \code{$person_fit}; passing an \code{mfrm_diagnostics} object here reuses that table.
 }
 \usage{
 compute_person_fit_indices(

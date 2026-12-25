@@ -693,7 +693,7 @@
 
 .mfrm_activate_eb_facets <- function(out, facet_prior_sd = NULL) {
   if (!is.null(out$error) && nzchar(out$error)) return(out)
-  out <- apply_empirical_bayes_shrinkage(out, facet_prior_sd = facet_prior_sd)
+  out <- .mfrm_apply_eb_shrinkage(out, facet_prior_sd = facet_prior_sd)
   out$shrinkage <- "empirical_bayes"
   out
 }

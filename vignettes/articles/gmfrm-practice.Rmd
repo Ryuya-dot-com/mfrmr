@@ -265,10 +265,10 @@ With task slopes as the reference, divide the rater slopes by 1.7 to
 express the fit on the Appendix metric while keeping ability fixed.
 
 ```{r uto-metric}
-app <- convert_mfrm_metric(fit_uto, constant = 1.7, preserve = "ability")
-app$slopes[, c("Facet", "Level", "Estimate")]
-stopifnot(app$slope_family == "Rater",
-          isTRUE(all.equal(app$steps$Estimate, fit_uto$steps$Estimate)))
+D <- 1.7
+app_slopes <- subset(fit_uto$slopes, Facet == "Rater")
+app_slopes[, c("Estimate", "ModelSE")] <- app_slopes[, c("Estimate", "ModelSE")] / D
+app_slopes[, c("Facet", "Level", "Estimate")]
 ```
 
 MML integrates over ability and estimates the calibration parameters by
@@ -305,14 +305,34 @@ In smaller panels where an unrestricted slope can become poorly determined, you 
 
 ### Converting to the scaled-logistic metric (`D = 1.7`)
 
-For the earlier model with a single slope family, the same conversion rescales its rater slopes. Match the slope reference and the location constraints before comparing published estimates.
+`fit_mfrm()` uses the logistic metric ($D = 1$). Rewriting the same model on
+the normal metric ($D = 1.7$ or $1.702$) is an exact reparameterization that
+preserves log likelihood, category probabilities, fit statistics, and `FairM`.
+Choose whether to keep the ability scale fixed (`preserve = "ability"`) or
+keep the slope normalization fixed (`preserve = "slopes"`):
 
 ```{r normal-metric}
-fit_d17 <- convert_mfrm_metric(fit_gmfrm, constant = 1.7, preserve = "ability")
-fit_d17$slopes[, c("Facet", "Level", "Estimate", "ModelSE")]
+D <- 1.7
+
+# Option A: keep examinee abilities on the fitted scale; divide slopes by D
+# (for two slope families, divide only the non-reference family).
+slopes_d17 <- fit_gmfrm$slopes
+for (col in intersect(c("Estimate", "ModelSE", "SandwichSE"), names(slopes_d17))) {
+  slopes_d17[[col]] <- slopes_d17[[col]] / D
+}
+slopes_d17[, c("Facet", "Level", "Estimate", "ModelSE")]
+
+# Option B: keep slope normalization; divide abilities, locations, and steps by D.
+# (Also applicable to RSM and PCM, where slopes are fixed at 1.)
+person_d17 <- transform(fit_gmfrm$person, Estimate = Estimate / D, ModelSE = ModelSE / D)
+facets_d17 <- transform(fit_gmfrm$facets, Estimate = Estimate / D, ModelSE = ModelSE / D)
+steps_d17  <- transform(fit_gmfrm$steps,  Estimate = Estimate / D, ModelSE = ModelSE / D)
 ```
 
-This exact reparameterization preserves log likelihood, category probabilities, fit statistics and `FairM`.
+For `slope_type = "ability_only"`, keep abilities on their fitted scale while
+dividing locations and steps by `D` (since `D * (a * theta - b - tau)` keeps
+`theta` invariant only when `b` and `tau` are rescaled by `1 / D`). Match the
+slope reference and location constraints before comparing published estimates.
 
 ## 6. Reporting checklist and example write-up
 

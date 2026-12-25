@@ -172,15 +172,16 @@
 #' Export FACETS-style element, local bias and pairwise tables
 #'
 #' Write one Excel worksheet for each of Tables 7, 13 and 14 from a fitted
-#' mfrmr calibration. [mfrmr_output_guide()] explains the headings and links
-#' to the FACETS manual.
+#' mfrmr calibration, or return the mapped tables directly as a list of data
+#' frames with `format = "list"`.
 #'
 #' @param fit A calibration from [fit_mfrm()] or the result of [diagnose_mfrm()].
 #'   Pass diagnostics to include Fit settings, Fit summary and Fit checks
 #'   for all persons and facet levels using the selected limits and basis.
 #' @param file Output workbook path. The default creates a temporary file.
 #'   An existing file at the chosen path is replaced on successful export.
-#' @param format Workbook format, currently `"xlsx"` (requires **openxlsx**).
+#' @param format Output format: `"xlsx"` (default; requires **openxlsx**) or
+#'   `"list"` (returns the mapped data frames directly without writing a file).
 #' @param interaction_facets Target and context for the local bias analysis,
 #'   as in [estimate_bias()]. By default each distinct non-person facet pair
 #'   is screened with the earlier facet in the fitted order as target.
@@ -205,7 +206,9 @@
 #' @param digits Decimal places for the rounding comparison only.
 #'   Supplying a reference or specifying digits with a calibration also
 #'   requests the diagnostic sheets, using the default diagnostic settings.
-#' @return The workbook path, invisibly.
+#' @return For `format = "xlsx"`, the workbook path invisibly. For
+#'   `format = "list"`, a named list of data frames with `"notes"` and
+#'   `"details"` attributes.
 #' @details Table 7 includes persons and non-person facet elements in logits,
 #'   Fair averages on the rubric scale, and element inference status and reasons;
 #'   non-identified or separated measures and SEs are withheld as blank cells.
@@ -235,13 +238,17 @@
 #'   openxlsx::getSheetNames(path)
 #' }
 #' @export
-export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format = "xlsx",
+export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format = c("xlsx", "list"),
                                  interaction_facets = NULL, p_adjust = "holm",
                                  criterion_contrasts = NULL, criterion_facet = "Criterion",
                                  study_id = NA_character_, level = 0.95, se_type = "model",
                                  response_id = NULL, tolerance = NULL, reference = NULL, digits = 3L,
                                  leave_one_out = "none", endpoint_adjustment = c("fixed", "facets")) {
   endpoint_adjustment <- match.arg(endpoint_adjustment)
+  if (!is.character(format) || length(format) < 1L || !format[1L] %in% c("xlsx", "list")) {
+    stop("Choose format = 'xlsx' or 'list'.", call. = FALSE)
+  }
+  format <- format[1L]
   diagnostics <- NULL
   if (inherits(fit, "mfrm_diagnostics")) {
     diagnostics <- fit
@@ -252,12 +259,13 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
   if (!identical(leave_one_out, "none") && is.null(criterion_contrasts))
     stop("Supply criterion_contrasts with leave_one_out.", call. = FALSE)
   if (!is.null(tolerance) && is.null(criterion_contrasts)) stop("Supply criterion_contrasts with tolerance.", call. = FALSE)
-  if (!identical(format, "xlsx")) stop("Choose format = 'xlsx'.", call. = FALSE)
-  if (!requireNamespace("openxlsx", quietly = TRUE))
-    stop("Install openxlsx to write Excel workbooks.", call. = FALSE)
-  if (!is.character(file) || length(file) != 1L || is.na(file) || !nzchar(file) ||
-      !dir.exists(dirname(file)) || dir.exists(file))
-    stop("Supply a workbook file path in an existing directory.", call. = FALSE)
+  if (identical(format, "xlsx")) {
+    if (!requireNamespace("openxlsx", quietly = TRUE))
+      stop("Install openxlsx to write Excel workbooks.", call. = FALSE)
+    if (!is.character(file) || length(file) != 1L || is.na(file) || !nzchar(file) ||
+        !dir.exists(dirname(file)) || dir.exists(file))
+      stop("Supply a workbook file path in an existing directory.", call. = FALSE)
+  }
   p_adjust <- match.arg(p_adjust, stats::p.adjust.methods)
   if (is.null(diagnostics) && (!is.null(reference) || !missing(digits)))
     diagnostics <- diagnose_mfrm(fit)
@@ -267,7 +275,7 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
        !all(interaction_facets %in% facets)))
     stop("Choose distinct fitted target and context facets.", call. = FALSE)
 
-  guide <- mfrmr_output_guide("all")
+  guide <- .mfrm_output_guide("all")
   labels <- function(table) {
     g <- guide[guide$Table == table & !is.na(guide$Column), ]
     headings <- stats::setNames(g$Term, g$Column)
@@ -373,39 +381,28 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
       "Flags count available statistics only. Disagreements count compared rows only.",
       "Flagged uses the original value. RoundedFlagged uses the displayed precision specified in Fit settings.")
   }
+  if (identical(format, "list")) {
+    attr(sheets, "notes") <- stats::setNames(notes, names(sheets))
+    attr(sheets, "details") <- stats::setNames(details, names(sheets)[seq_along(details)])
+    return(sheets)
+  }
   wb <- openxlsx::createWorkbook()
-  header <- openxlsx::createStyle(fgFill = "#254963", fontColour = "#FFFFFF", textDecoration = "bold")
-  measure_style <- openxlsx::createStyle(numFmt = "0.000")
-  probability_style <- openxlsx::createStyle(numFmt = "[<0.0001]0.00E+00;0.0000")
   for (i in seq_along(sheets)) {
     sheet <- names(sheets)[i]
     tab <- sheets[[i]]
     if (nrow(tab) > 1048573L) stop("Too many rows for Excel in ", sheet, ".", call. = FALSE)
-    openxlsx::addWorksheet(wb, sheet, gridLines = FALSE)
+    openxlsx::addWorksheet(wb, sheet)
     note <- if (nrow(tab)) notes[i] else paste(notes[i], "No eligible comparisons.")
     openxlsx::writeData(wb, sheet, note)
-    openxlsx::mergeCells(wb, sheet, cols = seq_len(ncol(tab)), rows = 1)
     if (i <= length(details)) {
       openxlsx::writeData(wb, sheet, details[i], startRow = 2)
-      openxlsx::mergeCells(wb, sheet, cols = seq_len(ncol(tab)), rows = 2)
     }
     numeric_columns <- which(vapply(tab, is.numeric, logical(1)))
     values <- tab
     for (j in numeric_columns) values[[j]][!is.finite(values[[j]])] <- NA_real_
     for (nm in intersect(c("Reason", "ComparisonReason"), names(values)))
       values[[nm]][values[[nm]] %in% ""] <- NA_character_
-    openxlsx::writeData(wb, sheet, values, startRow = 3, headerStyle = header,
-                        keepNA = FALSE, withFilter = nrow(tab) > 0L)
-    if (nrow(tab) && !startsWith(sheet, "Fit ")) {
-      rows <- seq_len(nrow(tab)) + 3L
-      prob <- which(names(tab) %in% c("Prob. (unadjusted)", paste0("pAdj (", p_adjust, ")")))
-      other <- which(names(tab) %in% c("Sign", "Target sign", "Rating count (weighted)", "Observd Count", "d.f.",
-        "Tests in facet pair", "Active rating rows", "Active rating rows 1", "Active rating rows 2",
-        "Weight sum 1", "Weight sum 2"))
-      openxlsx::addStyle(wb, sheet, measure_style, rows, setdiff(numeric_columns, c(prob, other)),
-                         gridExpand = TRUE)
-      if (length(prob)) openxlsx::addStyle(wb, sheet, probability_style, rows, prob, gridExpand = TRUE)
-    }
+    openxlsx::writeData(wb, sheet, values, startRow = 3, keepNA = FALSE)
     # Excel has no numeric infinity. Preserve its sign without converting finite cells to text.
     for (j in numeric_columns) {
       for (row in which(is.infinite(tab[[j]]))) {
@@ -413,14 +410,6 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
         openxlsx::writeData(wb, sheet, value, startRow = row + 3L, startCol = j)
       }
     }
-    openxlsx::setColWidths(wb, sheet, seq_len(ncol(tab)), "auto", ignoreMergedCells = TRUE)
-    if (sheet == "Main facet contrasts" && nrow(tab)) {
-      text_cols <- which(names(tab) %in% c("NextCheck", "Note"))
-      openxlsx::setColWidths(wb, sheet, text_cols, widths = 56)
-      openxlsx::addStyle(wb, sheet, openxlsx::createStyle(wrapText = TRUE), rows,
-                         text_cols, gridExpand = TRUE, stack = TRUE)
-    }
-    openxlsx::freezePane(wb, sheet, firstActiveRow = 4L, firstActiveCol = 3L)
   }
   # openxlsx 4.2 registers drawing parts even for text-only sheets. Strict readers
   # follow those links and reject the workbook when they find no drawing files.

@@ -468,7 +468,7 @@ test_that("fit_mfrm keeps step and location formulas distinct", {
   old <- held
   old$person$StepCalibrationStatus <- NULL
   expect_identical(as.data.frame(old, component = "person"), held$person)
-  metric <- convert_mfrm_metric(old, preserve = "slopes")
+  metric <- mfrmr:::.mfrm_convert_metric(old, preserve = "slopes")
   expect_identical(metric$person$StepCalibrationStatus, held$person$StepCalibrationStatus)
   for (type in c("person", "persons")) {
     expect_warning(raw <- coef(held, type), "calibration_not_identified")

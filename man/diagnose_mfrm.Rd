@@ -14,7 +14,8 @@ diagnose_mfrm(
   fit_method = c("auto", "posterior", "plugin"),
   zstd_limit = 2, pca_reps = 0L, pca_seed = NULL,
   rater_facet = NULL, criterion_facet = NULL, unit = NULL,
-  readiness_scope = c("strict", "partial"))
+  readiness_scope = c("strict", "partial"),
+  include_person_fit = TRUE)
 
 \method{summary}{mfrm_diagnostics}(
   object, digits = 3L, top_n = 10L, include_person = !is.null(reference),
@@ -65,9 +66,12 @@ diagnose_mfrm(
   whenever any global check triggers review; \code{"partial"} isolates only
   affected elements (such as boundary-separated raters) while screening
   locally identified elements and disconnected components separately.}
+  \item{include_person_fit}{Logical; if \code{TRUE} (default), computes
+  \code{lz} and Snijders--Sinharay \code{lz*} person-fit indices via
+  \code{\link{compute_person_fit_indices}} and stores them in \code{$person_fit}.}
 }
 \value{
-An S3 diagnostic bundle of class \code{"mfrm_diagnostics"} containing \code{reliability} (per-facet \code{ModelReliability}, \code{RealReliability}, \code{ModelSeparation}, \code{RealSeparation}, \code{Strata}, and \code{HomogeneityChiSq}), \code{measures} (element-level \code{Estimate}, \code{ModelSE}, \code{RealSE}, \code{FairM}, \code{FitBasis}, \code{InfitMnSq}, \code{InfitZSTD}, \code{OutfitMnSq} and \code{OutfitZSTD} on that basis), and \code{unexpected} (flagged rating rows sorted by \code{|StdResidual|}).
+An S3 diagnostic bundle of class \code{"mfrm_diagnostics"} containing \code{reliability} (per-facet \code{ModelReliability}, \code{RealReliability}, \code{ModelSeparation}, \code{RealSeparation}, \code{Strata}, and \code{HomogeneityChiSq}), \code{measures} (element-level \code{Estimate}, \code{ModelSE}, \code{RealSE}, \code{FairM}, \code{FitBasis}, \code{InfitMnSq}, \code{InfitZSTD}, \code{OutfitMnSq} and \code{OutfitZSTD} on that basis), \code{unexpected} (flagged rating rows sorted by \code{|StdResidual|}), and \code{person_fit} (an \code{mfrm_person_fit_indices} table when \code{include_person_fit = TRUE}, summarized in \code{summary(diag)$person_fit}).
 }
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{compute_person_fit_indices}}, \code{\link{fair_average_table}}, \code{\link{plot.mfrm_fit}}, \code{\link{export_facets_tables}}

@@ -87,8 +87,8 @@ navbar:
     news:
       text: "News"
       menu:
-        - text: "Changes in 0.4.10"
-          href: "news/news-0.4.html#mfrmr-0410"
+        - text: "Changes in 0.4.11"
+          href: "news/news-0.4.html#mfrmr-0411"
         - text: "All versions"
           href: news/index.html
 
@@ -200,14 +200,15 @@ redirects:
   - [reference/summary.mfrm_multivariate_d_study.html, reference/confint.mfrm_multivariate_d_study.html]
   - [reference/vcov.mfrm_multivariate_gstudy.html, reference/mfrm_g_study.html]
   - [reference/confint.mfrm_multivariate_gstudy.html, reference/mfrm_g_study.html]
+  - [reference/mfrmr_output_guide.html, articles/fair-average-guide.html]
+  - [reference/convert_mfrm_metric.html, articles/gmfrm-practice.html]
 
 reference:
   - title: "Start an assessment and report results"
-    desc: "Begin here for one-stop calibration, FACETS term lookup, tidy extractors, plots, and publication reports."
+    desc: "Begin here for one-stop calibration, tidy extractors, plots, and publication reports."
     contents:
       - mfrm_analysis
       - mfrm_workflow
-      - mfrmr_output_guide
       - mfrmr_messages
       - mfrmr_migration
       - step_mfrm_measure
@@ -230,13 +231,9 @@ reference:
       - fit_mfrm
       - fit_mfrm_drift
       - fit_mfrm_testlet
-      - mfrm_batch_fit
-      - simulate.mfrm_fit
       - mfrm_contrasts
       - mfrm_change_design
       - compare_mfrm
-      - convert_mfrm_metric
-      - apply_empirical_bayes_shrinkage
       - mfrmr-s3-methods
 
   - title: "Rating design and linking"
@@ -270,6 +267,17 @@ reference:
       - mfrm_d_study
       - compute_information
       - mfrm_plan_comparison
+
+  - title: "Advanced / simulation batch engines"
+    desc: "Multi-threaded batch calibration and simulation helpers for large-scale replication studies (note: mfrm_testlet_batch_fit() is documented under fit_mfrm_testlet())."
+    contents:
+      - mfrm_batch_fit
+      - simulate.mfrm_fit
+
+  - title: "Deprecated (compatibility through 0.5.0)"
+    desc: "Legacy wrappers kept with deprecation warnings for CRAN 0.3.2 compatibility."
+    contents:
+      - apply_empirical_bayes_shrinkage
 
   - title: "Example data and package information"
     desc: "Bundled operational, bias, agreement, and generalizability rating datasets."

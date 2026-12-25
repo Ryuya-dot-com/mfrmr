@@ -10,7 +10,7 @@ format_mfrm_table(
     "population", "explanatory", "interactions", "fit", "measures",
     "reliability", "unexpected", "glance", "bias", "pairwise",
     "g_study", "d_study", "dff", "drift", "comparison"),
-  engine = c("markdown", "kableExtra", "flextable"),
+  engine = c("markdown", "data.frame", "kableExtra", "flextable"),
   digits = 3L, se_type = c("model", "real", "sandwich"), level = 0.95,
   nested = FALSE, conf.level = NULL
 )
@@ -21,6 +21,7 @@ format_mfrm_table(
 \item{component}{One fit defaults to \code{"facets"} (and also supports \code{"raters"}, \code{"persons"}, \code{"steps"}, \code{"slopes"}, \code{"population"} for latent regression coefficients and SD, \code{"explanatory"}, \code{"interactions"}, \code{"fit"} for element Infit/Outfit statistics, \code{"measures"}, \code{"reliability"}, \code{"unexpected"}, and \code{"glance"}). \code{mfrm_diagnostics} defaults to \code{"reliability"} (also \code{"measures"} / \code{"fit"}, \code{"unexpected"}, \code{"steps"}, \code{"slopes"}); \code{mfrm_bias} defaults to \code{"bias"} (also \code{"pairwise"}, \code{"glance"}); \code{mfrm_dff} defaults to \code{"dff"}; named fit lists default to \code{"comparison"}; workflows default to \code{"raters"}.}
 
 \item{engine}{Table engine: \code{"markdown"} (zero extra dependencies),
+\code{"data.frame"} (rounded data frame with optional \code{"caption"} attribute),
 \code{"kableExtra"} (requires optional \code{knitr} and \code{kableExtra}), or
 \code{"flextable"} (requires optional \code{flextable}).}
 
@@ -34,7 +35,8 @@ three places, with values below 0.001 shown as less than .001.
 Use the underlying numerical results for decisions.}
 }
 \value{
-A Markdown string, \code{kableExtra} object, or \code{flextable} object.
+A Markdown string, data frame (with optional \code{"caption"} attribute),
+\code{kableExtra} object, or \code{flextable} object.
 }
 \description{
 Formats calibration parameters, model comparisons and workflow tables in Markdown, HTML or Word.

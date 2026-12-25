@@ -286,8 +286,9 @@ zero and task slopes multiply to one. Each rater has a severity, a slope
 and a set of steps that sum to zero across transitions. MML integrates over
 ability. The paper uses Bayesian estimation with Hamiltonian Monte Carlo.
 The printed equation uses a unit multiplier. To compare slopes with the
-Appendix Stan code, use \code{\link{convert_mfrm_metric}} with
-\code{constant = 1.7} and \code{preserve = "ability"}.
+Appendix Stan code, divide the non-reference slope family by \eqn{D = 1.7}
+while keeping ability fixed (see the normal-metric rescaling recipe in the
+\emph{GMFRM in Practice} guide).
 
 For example, a design may have six non-person facets and estimate separate
 slopes only for raters and criteria. With unanchored MML, a fixed standard
@@ -299,9 +300,9 @@ to a particular facet. Confounded assignments can still prevent estimation
 of separate effects. Report the step facet,
 slope placement, scale identification, and estimation method when
 describing the fitted model. Estimates use the logistic metric (scaling
-constant \eqn{D = 1}); \code{\link{convert_mfrm_metric}} reports the same
-calibration on the normal metric (for example \eqn{D = 1.7}) for comparison
-with normal-metric GMFRM or IRT results. \code{summary(fit)$model_label} gives the
+constant \eqn{D = 1}); see the \emph{GMFRM in Practice} guide for the exact
+reparameterization to the normal metric (for example \eqn{D = 1.7}) for
+comparison with normal-metric GMFRM or IRT results. \code{summary(fit)$model_label} gives the
 display label for a fitted model; the model code is \code{"GPCM"}.
 }
 
@@ -487,7 +488,7 @@ item-only examples in \code{vignette("mfrmr-workflow", package = "mfrmr")}.
 }
 
 \seealso{
-\code{\link{mfrm_analysis}}, \code{\link{check_mfrm_connectivity}}, \code{\link{diagnose_mfrm}}, \code{\link{estimate_bias}}, \code{\link{analyze_dff}}, \code{\link{plot.mfrm_fit}}, \code{\link{convert_mfrm_metric}}
+\code{\link{mfrm_analysis}}, \code{\link{check_mfrm_connectivity}}, \code{\link{diagnose_mfrm}}, \code{\link{estimate_bias}}, \code{\link{analyze_dff}}, \code{\link{plot.mfrm_fit}}
 }
 \examples{
 # Load bundled 4-rater x 4-criterion analytic rubric ratings (1 row = 1 rating)
@@ -536,7 +537,8 @@ by_rater <- fit_mfrm(
   spec = list(slope_reference = "Criterion", slope_type = "full_predictor")
 )
 by_rater$steps[, c("ScaleLevel", "FromCategory", "ToCategory", "Estimate")]
-convert_mfrm_metric(by_rater, 1.7, preserve = "ability")$slopes
+# On the D = 1.7 normal metric (keeping ability fixed), divide Rater slopes by 1.7:
+transform(subset(by_rater$slopes, Facet == "Rater"), Estimate = Estimate / 1.7)
 
 # 4. Anchored benchmark scripts (ordinary MML or JML)
 benchmarks <- data.frame(Facet = "Person", Level = c("P001", "P002"),

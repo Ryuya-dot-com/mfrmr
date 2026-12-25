@@ -1,8 +1,13 @@
 \name{apply_empirical_bayes_shrinkage}
 \alias{apply_empirical_bayes_shrinkage}
-\title{Apply Empirical Bayes Shrinkage to Facet and Person Estimates}
+\title{Apply Empirical Bayes Shrinkage to Facet and Person Estimates (Deprecated)}
 \description{
-Applies post-estimation precision-weighted Empirical Bayes shrinkage toward each facet's mean location using estimated between-element variance \eqn{\hat{\tau}^2 = \max(0, s_{\hat{\beta}}^2 - \overline{\mathrm{SE}^2})} (or a user-supplied \code{facet_prior_sd}), stabilizing noisy estimates for low-exposure raters or tasks.
+\strong{Deprecated.} Use \code{fit_mfrm(..., facet_shrinkage = "empirical_bayes")}
+instead. This wrapper remains exported for compatibility and emits a deprecation
+warning. It applies post-estimation precision-weighted Empirical Bayes shrinkage
+toward each facet's mean location using estimated between-element variance
+\eqn{\hat{\tau}^2 = \max(0, s_{\hat{\beta}}^2 - \overline{\mathrm{SE}^2})}
+(or a user-supplied \code{facet_prior_sd}).
 }
 \usage{
 apply_empirical_bayes_shrinkage(
@@ -22,10 +27,9 @@ An updated fit object retaining original \code{Estimate} and adding \code{Shrunk
 \examples{
 ratings <- load_mfrmr_data("example_operational")
 fit <- fit_mfrm(
-  ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score"
+  ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score",
+  facet_shrinkage = "empirical_bayes"
 )
-
-shrunk <- apply_empirical_bayes_shrinkage(fit)
 cols <- c("Facet", "Level", "ObsCount", "Estimate", "ShrunkEstimate", "ShrunkSE")
-shrunk$facets[, cols]
+fit$facets[, cols]
 }

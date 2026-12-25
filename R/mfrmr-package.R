@@ -31,7 +31,7 @@
 #'
 #' [mfrmr_workflow_methods] connects the main result objects. Use
 #' [mfrmr_methods_reference] to locate definitions and methodological sources,
-#' or [mfrmr_output_guide()] to look up terms from FACETS Tables 7, 13 and 14.
+#' or the Fair Average guide for FACETS Table 7, 13 and 14 column mappings.
 #' Function help gives the installed version's arguments, calculations and
 #' limitations. Additional packages are required only by the features that name
 #' them in their help. Cite `citation("mfrmr")` and the methods actually used.

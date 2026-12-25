@@ -1,6 +1,15 @@
 
 
 apply_empirical_bayes_shrinkage <- function(fit, facet_prior_sd = NULL, shrink_person = FALSE) {
+    .Deprecated(
+        "fit_mfrm",
+        package = "mfrmr",
+        msg = "'apply_empirical_bayes_shrinkage()' is deprecated; use fit_mfrm(..., facet_shrinkage = \"empirical_bayes\") instead."
+    )
+    .mfrm_apply_eb_shrinkage(fit, facet_prior_sd = facet_prior_sd, shrink_person = shrink_person)
+}
+
+.mfrm_apply_eb_shrinkage <- function(fit, facet_prior_sd = NULL, shrink_person = FALSE) {
     .mfrm_validate_fit(fit)
     enc <- fit$encoding
     shrink_vec <- function(est, se, tau2_override = NULL, free_mask = NULL, preserve_mean = FALSE) {

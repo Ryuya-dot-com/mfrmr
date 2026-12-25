@@ -74,7 +74,7 @@ Multiplicative scale identification under `MML` is controlled by `spec = list(gp
 | `"fixed_standard_normal"` | Reference family (`slope_reference`) has $\prod_\ell a_{f,\ell} = 1$; non-reference family carries overall level when $|\mathcal{S}| \ge 2$ | Fixed $\theta_n \sim N(0, 1)$ | Nested likelihood-ratio comparison against `population_sd = 1` `RSM`/`PCM`, or two-family `GMFRM` |
 | `"unconstrained_slopes"` | All $a_{f,\ell} > 0$ free | Fixed `population_sd = 1` (with `noncenter_facet`) or external unit anchors | Standard item-only `2PL` / `GPCM` calibration |
 
-The logistic metric in `fit_mfrm()` matches equation (9) of Uto and Ueno (2020) as printed ($D = 1$). Their Appendix Stan code uses $D = 1.7$. The [worked example with rater-specific steps](gmfrm-practice.html#uto-ueno) uses `convert_mfrm_metric(fit, constant = 1.7, preserve = "ability")` to align the two scales. Conversion preserves the log likelihood and category probabilities. MML and Bayesian estimation may still give different results.
+The logistic metric in `fit_mfrm()` matches equation (9) of Uto and Ueno (2020) as printed ($D = 1$). Their Appendix Stan code uses $D = 1.7$. The [worked example with rater-specific steps](gmfrm-practice.html#uto-ueno) shows how to divide the non-reference slopes by `1.7` to align the two scales while keeping ability fixed. Conversion preserves the log likelihood and category probabilities. MML and Bayesian estimation may still give different results.
 
 ### Dependence, drift, and joint-interaction extensions
 
@@ -128,8 +128,8 @@ probs_at_crossover <- predict(
 )
 round(probs_at_crossover, 4)
 
-normal_gpcm <- convert_mfrm_metric(fit_gpcm, constant = 1.7, preserve = "ability")
-normal_gpcm$slopes[, c("Facet", "Level", "Estimate", "ModelSE")]
+normal_slopes <- transform(fit_gpcm$slopes, Estimate = Estimate / 1.7, ModelSE = ModelSE / 1.7)
+normal_slopes[, c("Facet", "Level", "Estimate", "ModelSE")]
 ```
 
 At $\theta = \hat{\beta}_{\text{R01}} + \hat{\delta}_{\text{Content}} + \hat{\tau}_{\text{Content, 1}}$, adjacent categories `1` and `2` carry identical predicted probability (`r sprintf("%.4f", probs_at_crossover[1, 1])` vs `r sprintf("%.4f", probs_at_crossover[1, 2])`). Dividing the logistic slopes by $1.7$ under `preserve = "ability"` leaves examinee abilities on the fitted scale while rewriting the criterion slopes on the $D = 1.7$ metric.

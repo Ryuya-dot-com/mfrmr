@@ -23,7 +23,7 @@ knitr::opts_chunk$set(
 > **Choose your starting path**
 >
 > - **First analysis**  Follow Sections 1 and 2 for a rating scale model (`RSM`) with marginal maximum likelihood (`MML`, the package default). Add `method = "JML"` when matching `FACETS`.
-> - **Migrating from `FACETS`?** Keep [Rater Diagnostics, FACETS Alignment, and Subscores](mfrmr-assessment.html) open alongside this guide, or run `mfrmr_output_guide()` in R for offline table-by-table lookup.
+> - **Migrating from `FACETS`?** Keep [Rater Diagnostics, FACETS Alignment, and Subscores](mfrmr-assessment.html) open alongside this guide, and see the Table 7/13/14 column map in [Fair Average Scores & FACETS Table 7](fair-average-guide.html).
 > - **Looking for exact equations, `MML` / `CML` likelihoods, or standard-error formulas?** Jump to [Models, Estimators, and Standard Errors](models-and-estimators.html).
 
 ## 1. Prepare your rating sheet
@@ -132,12 +132,12 @@ The location rule measures deviation from the panel mean. When reusing an earlie
 
 **What the screen can tell you.** Infit near 1 describes variation around each rater's own expected ratings. Raters can meet that expectation and still differ in severity. With five or fewer finite rater estimates, the distance from the panel mean cannot exceed twice the sample standard deviation. The separate Infit screen still applies. Section 5 shows how to examine a planned difference.
 
-To generate a standalone HTML summary or an individual rater feedback sheet—or to look up `FACETS` Table 7 / 13 / 14 terms offline—use:
+To generate a standalone HTML summary or an individual rater feedback sheet—or to return `FACETS` Table 7 / 13 / 14 data frames directly—use:
 
 ```{r report-and-lookup, eval = FALSE}
 render_mfrm_report(wf, file = "assessment-summary.html", format = "html")
 render_mfrm_report(wf, rater = "R04", file = "rater-R04.html", format = "html")
-mfrmr_output_guide(7)
+export_facets_tables(wf$fit, format = "list")
 ```
 
 ## 3. Incomplete designs, Fair Average scores, and connectivity

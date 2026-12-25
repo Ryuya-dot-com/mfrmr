@@ -146,7 +146,7 @@ test_that("undefined G coefficients never become recommended designs", {
 
 test_that("reports preserve equal-count plans and original rating row numbers", {
   d <- mfrmr::load_mfrmr_data("example_core")
-  wf <- tidymfrm(d, "Person", c("Rater", "Criterion"), "Score")
+  wf <- mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score")
   md <- render_mfrm_report(wf, "markdown")
   expect_match(md, "Rater 4 x Criterion 3, projected Phi = 0.831", fixed = TRUE)
   expect_match(md, "| 3 | 4 | 12.000 | 0.860 | 0.828 | Yes | Yes |", fixed = TRUE)
@@ -187,7 +187,7 @@ test_that("unidentifiable planning retains calibration and rating review", {
   expect_false(glance(calibration)$inference_ready)
   expect_true("population_assumption_linked" %in% summary(calibration$fit)$readiness$reason_codes)
   expect_error(step_mfrm_gtheory(calibration), "not identifiable")
-  expect_warning(wf <- tidymfrm(d, "Person", c("Rater", "Criterion"), "Score"), "G-Study unavailable")
+  expect_warning(wf <- mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score"), "G-Study unavailable")
   wf <- unserialize(serialize(wf, NULL))
   expect_warning(workflow_coef <- coef(wf), class = "mfrm_population_link_warning")
   expect_warning(calibration_coef <- coef(calibration), class = "mfrm_population_link_warning")
@@ -199,7 +199,7 @@ test_that("unidentifiable planning retains calibration and rating review", {
   expect_match(html, "Inference readiness is review_required (population_assumption_linked)", fixed = TRUE)
   expect_match(html, "Compare plausible ability distributions")
   expect_match(html, "G-Study unavailable:.*not identifiable")
-  expect_error(tidymfrm(d, "Person", c("Rater", "Criterion"), "Score", g_facets = "Absent"),
+  expect_error(mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score", g_facets = "Absent"),
                "Missing column")
 })
 
@@ -263,6 +263,6 @@ test_that("G-Study uses the full declaration or an explicit subset", {
   expect_equal(a_plan[do.call(order, a_plan[facets]), , drop = FALSE],
                b_plan[do.call(order, b_plan[facets]), , drop = FALSE],
                ignore_attr = TRUE, tolerance = 1e-10)
-  selected <- tidymfrm(d, "Person", facets, "Score", g_facets = facets[1L:2L])
+  selected <- mfrm_analysis(d, "Person", facets, "Score", g_facets = facets[1L:2L])
   expect_equal(selected$gtheory$facets, facets[1L:2L])
 })

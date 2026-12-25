@@ -1,13 +1,16 @@
-test_that("the compatibility alias runs the full comparison and bootstrap workflow", {
+test_that("mfrm_analysis runs the full comparison and bootstrap workflow", {
   skip_on_cran()
-  expect_identical(tidymfrm, mfrm_analysis)
+  expect_warning(tidymfrm(
+    mfrmr::load_mfrmr_data("example_core"),
+    person = "Person", facets = c("Rater", "Criterion"), score = "Score"
+  ), "deprecated", ignore.case = TRUE)
   utils::data("mfrmr_example_core", package = "mfrmr")
 
   comparisons <- c("JML", "JML_jeffreys", "CML")
   bootstrap_reps <- 10L
   withr::local_seed(20261126L)
 
-  wf_mml <- tidymfrm(
+  wf_mml <- mfrm_analysis(
     mfrmr_example_core,
     person = "Person",
     facets = c("Rater", "Criterion"),
@@ -60,7 +63,6 @@ test_that("the compatibility alias runs the full comparison and bootstrap workfl
 })
 
 test_that("live estimation, planning and reporting form a complete workflow", {
-  expect_identical(tidymfrm, mfrm_analysis)
   wf <- make_core_workflow()
   expect_true(summary(wf)$readiness$ready)
   expect_identical(glance(wf)$n_obs, nrow(wf$data))
@@ -178,7 +180,7 @@ test_that("render_mfrm_report() and format_mfrm_table() respect Suggests and tem
     data.frame(Person = paste0("B", 1:6), Rater = "R2", Task = "T2", Score = c(2, 3, 4, 1, 2, 3))
   )
   warnings <- character()
-  wf_disc <- withCallingHandlers(tidymfrm(disc, "Person", c("Rater", "Task"), "Score", population_sd = 1),
+  wf_disc <- withCallingHandlers(mfrm_analysis(disc, "Person", c("Rater", "Task"), "Score", population_sd = 1),
     warning = function(w) {
       warnings <<- c(warnings, conditionMessage(w))
       invokeRestart("muffleWarning")

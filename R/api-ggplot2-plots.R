@@ -695,7 +695,7 @@
 }
 
 .mfrm_gg_person_fit <- function(fit_obj, palette = "okabe_ito", base_size = 11, pfi = NULL) {
-  if (is.null(pfi)) pfi <- compute_person_fit_indices(fit_obj)
+  if (is.null(pfi)) pfi <- .mfrm_compute_person_fit(fit_obj)
   df <- as.data.frame(pfi)
   df <- df[is.finite(df$OutfitMnSq) & is.finite(df$ReportValue), , drop = FALSE]
   lvls <- c("Not flagged", "Outfit > 1.50", "Person-fit flag", "Both flagged")

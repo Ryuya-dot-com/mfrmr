@@ -1,9 +1,21 @@
 # mfrmr roadmap
 
-## In development for 0.4.10
+## In development for 0.4.11
 
 This version is unreleased. Highlights below summarize user-facing changes
 added since `0.4.5`.
+
+- **Streamlined public API and reporting.** Reduced the top-level
+  `mfrm_analysis()` signature via stage lists (`measure`, `gtheory`,
+  `diagnose`) while keeping legacy `...` forwarding; integrated `lz` / `lz*`
+  person-fit indices into `diagnose_mfrm()`; added `format = "list"` to
+  `export_facets_tables()` and `engine = "data.frame"` to
+  `format_mfrm_table()`; simplified decorative Excel and Word table formatting;
+  isolated simulation batch engines in the reference index; moved the FACETS
+  column-mapping lookup and normal-metric (`D = 1.7`) rescaling recipe into
+  the guides; and deprecated `tidymfrm()` and
+  `apply_empirical_bayes_shrinkage()` (retained with warnings for CRAN
+  compatibility).
 
 - **Pre-estimation safety and international input.** Core estimation functions
   stop before optimization when an inferred rating scale contains suspected

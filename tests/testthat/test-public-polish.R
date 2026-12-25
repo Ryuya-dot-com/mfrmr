@@ -236,14 +236,14 @@ test_that("ordinary saved calibrations agree with their generation recipes", {
 })
 
 test_that("FACETS lookup terms lead to the current output and the documented contrasts", {
-  index <- mfrmr_output_guide()
+  index <- mfrmr:::.mfrm_output_guide()
   expect_identical(index$Table, c(7L, 13L, 14L))
   expect_identical(index$Manual, sprintf("https://www.winsteps.com/facetman64/table%d.htm", index$Table))
-  guide <- mfrmr_output_guide("all")
-  expect_identical(mfrmr_output_guide("Table 13"), mfrmr_output_guide(13))
-  expect_equal(sum(vapply(index$Table, function(i) nrow(mfrmr_output_guide(i)), integer(1))), nrow(guide))
-  expect_error(mfrmr_output_guide(12), "Choose FACETS table")
-  expect_error(mfrmr_output_guide(c(7, 13)), "Choose FACETS table")
+  guide <- mfrmr:::.mfrm_output_guide("all")
+  expect_identical(mfrmr:::.mfrm_output_guide("Table 13"), mfrmr:::.mfrm_output_guide(13))
+  expect_equal(sum(vapply(index$Table, function(i) nrow(mfrmr:::.mfrm_output_guide(i)), integer(1))), nrow(guide))
+  expect_error(mfrmr:::.mfrm_output_guide(12), "Choose FACETS table")
+  expect_error(mfrmr:::.mfrm_output_guide(c(7, 13)), "Choose FACETS table")
 
   fit <- read_example_bundle("bias-jml")$fit
   bias <- estimate_bias(fit, interaction_facets = c("Rater", "Criterion"))

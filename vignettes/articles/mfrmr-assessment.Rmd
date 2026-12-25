@@ -42,9 +42,9 @@ Verify `connected = TRUE` before comparing measures across rating subsets. `infe
 | FACETS report table | Corresponding `mfrmr` accessor or function |
 | --- | --- |
 | **Table 6** (vertical ruler / Wright map) | `plot(wf, type = "wright")` (add `person_display = "stars", persons_per_star = 3, yardstick = 2` for Table 6 star frequencies, or `reference_plan` for panel-specific `FairAverage` ticks). |
-| **Table 7** (element measures, `Fair(M)`, separation, `Infit`/`Outfit`) | `tidy(wf, "raters")` and `tidy(wf, "persons")`; `diagnose_mfrm()` for separation/strata and unrounded fit screening; `fair_average_table()` for `FairM` and `FairZ`; `mfrmr_output_guide(7)` ([column-by-column Table 7 guide](fair-average-guide.html)). |
+| **Table 7** (element measures, `Fair(M)`, separation, `Infit`/`Outfit`) | `tidy(wf, "raters")` and `tidy(wf, "persons")`; `diagnose_mfrm()` for separation/strata and unrounded fit screening; `fair_average_table()` for `FairM` and `FairZ` ([column-by-column Table 7 guide](fair-average-guide.html)). |
 | **Table 4** (unexpected responses) | Use `augment(wf)` for observed and expected scores, standardized residuals, and original input indices (`.row_id`). The report labels the workflow index `InputRow`. The separate table `diagnose_mfrm(fit)$unexpected` lists only the selected cases. |
-| **Tables 13 & 14** (local cell bias and pairwise contrasts) | `estimate_bias(fit, interaction_facets = c("Rater", "Criterion"), df_method = "facets")`, `export_facets_tables()`, and `mfrmr_output_guide(13)` / `mfrmr_output_guide(14)`. |
+| **Tables 13 & 14** (local cell bias and pairwise contrasts) | `estimate_bias(fit, interaction_facets = c("Rater", "Criterion"), df_method = "facets")` and `export_facets_tables()` ([Table 7/13/14 column map](fair-average-guide.html)). |
 
 ```{r wright-ruler, eval = FALSE}
 plot(wf, type = "wright", person_display = "stars", persons_per_star = 3, yardstick = 2)

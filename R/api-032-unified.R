@@ -1798,8 +1798,12 @@ diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "bot
                           fit_method = c("auto", "posterior", "plugin"), zstd_limit = 2,
                           pca_reps = 0L, pca_seed = NULL,
                           rater_facet = NULL, criterion_facet = NULL, unit = NULL,
-                          readiness_scope = c("strict", "partial")) {
+                          readiness_scope = c("strict", "partial"),
+                          include_person_fit = TRUE) {
   .mfrm_validate_fit(fit)
+  if (!is.logical(include_person_fit) || length(include_person_fit) != 1L || is.na(include_person_fit)) {
+    stop("`include_person_fit` must be TRUE or FALSE.", call. = FALSE)
+  }
   readiness_scope <- match.arg(readiness_scope)
   pca_reps <- .mfrm_validate_count(pca_reps, "pca_reps", lower = 0L)
   if (!is.null(pca_seed)) pca_seed <- .mfrm_validate_count(pca_seed, "pca_seed", lower = 0L)
@@ -1913,6 +1917,11 @@ diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "bot
     patterns$gap_replicates <- pca_reference$gap_replicates
     pca_reference$gap_summary <- pca_reference$gap_replicates <- NULL
   }
+  person_fit <- if (isTRUE(include_person_fit)) {
+    tryCatch(.mfrm_compute_person_fit(fit), error = function(e) NULL)
+  } else {
+    NULL
+  }
   structure(
     list(
       readiness = readiness,
@@ -1920,6 +1929,7 @@ diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "bot
       reliability = rel_tbl,
       unexpected = unexp_df,
       n_unavailable = sum(is.na(residual_flags)),
+      person_fit = person_fit,
       steps = .mfrm_refresh_steps(fit)$steps,
       slopes = fit$slopes,
       connectivity = fit$connectivity,
@@ -2003,6 +2013,12 @@ summary.mfrm_diagnostics <- function(object, digits = 3L, top_n = 10L, include_p
       n_unexpected = counts$unexpected,
       n_evaluated = counts$evaluated,
       n_unavailable = counts$unavailable,
+      person_fit = if (!is.null(object$person_fit)) {
+        summary(object$person_fit, digits = digits, top_n = top_n,
+                include_person = isTRUE(include_person))
+      } else {
+        NULL
+      },
       steps = .mfrm_refresh_steps(object$fit)$steps,
       slopes = object$slopes,
       connectivity = object$connectivity,
@@ -2034,11 +2050,19 @@ print.summary.mfrm_diagnostics <- function(x, ...) {
     if (all(is.na(flag))) sprintf("unavailable (%d withheld)", length(flag)) else
       sprintf("%d/%d evaluable (%d withheld)", sum(flag, na.rm = TRUE), sum(!is.na(flag)), sum(is.na(flag)))
   }
-  cat(sprintf("  Connected: %s (%d subset%s) | Unexpected responses: %s | Screened elements outside limits (%s): %s\n\n",
+  cat(sprintf("  Connected: %s (%d subset%s) | Unexpected responses: %s | Screened elements outside limits (%s): %s\n",
               if (isTRUE(x$connectivity$connected)) "YES" else "NO",
               x$connectivity$n_subsets %||% 1L,
               if (identical(x$connectivity$n_subsets, 1L)) "" else "s",
               rating_text, fm, element_text))
+  if (!is.null(x$person_fit$overview)) {
+    ov <- x$person_fit$overview
+    pf_flag <- if (is.na(ov$ReportFlaggedRows)) "unavailable" else
+      sprintf("%d/%d flagged", ov$ReportFlaggedRows, ov$ReportableRows)
+    cat(sprintf("  Person fit (lz/lz*): %s (%d unavailable; %d lz*, %d lz)\n",
+                pf_flag, ov$NotAvailableRows, ov$SnijdersRows, ov$LzFallbackRows))
+  }
+  cat("\n")
   if (NROW(x$rating_patterns$residual_gap)) {
     cat("Matched residual correlations across criteria (same minus different raters)\n")
     print(x$rating_patterns$residual_gap, row.names = FALSE, digits = max(2L, d))

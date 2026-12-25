@@ -985,7 +985,7 @@ test_that("normal-metric reports reproduce the fitted probabilities", {
   expect_equal(as.numeric(tapply(base$steps$Estimate, base$steps$ScaleLevel, sum)),
                rep(0, 3), tolerance = 1e-10)
   for (D in c(1.7, 1.702)) {
-    ability <- convert_mfrm_metric(base, constant = D)
+    ability <- mfrmr:::.mfrm_convert_metric(base, constant = D)
     expect_s3_class(ability, "mfrm_metric_conversion")
     expect_identical(ability$slope_family, "Rater")
     check(base, ability, D)
@@ -995,7 +995,7 @@ test_that("normal-metric reports reproduce the fitted probabilities", {
     expect_equal(ability$slopes$Estimate[rater], base$slopes$Estimate[rater] / D)
     expect_equal(ability$slopes$ModelSE[rater], base$slopes$ModelSE[rater] / D)
     expect_equal(exp(mean(log(ability$slopes$Estimate[!rater]))), 1, tolerance = 1e-8)
-    slopes <- convert_mfrm_metric(base, constant = D, preserve = "slopes")
+    slopes <- mfrmr:::.mfrm_convert_metric(base, constant = D, preserve = "slopes")
     check(base, slopes, D)
     expect_equal(slopes$slopes$Estimate, base$slopes$Estimate)
     expect_equal(slopes$person$ModelSE, base$person$ModelSE / D)
@@ -1005,12 +1005,12 @@ test_that("normal-metric reports reproduce the fitted probabilities", {
   ability_only <- fit_mfrm(d, "Person", c("Task", "Rater"), "Score", model = "GPCM", slope_facet = "Rater",
     step_facet = "Rater", slope_type = "ability_only", quad_points = 31L, mml_integration = "fixed")
   for (keep in c("ability", "slopes")) {
-    check(ability_only, convert_mfrm_metric(ability_only, preserve = keep), 1.7, ability_only = TRUE)
+    check(ability_only, mfrmr:::.mfrm_convert_metric(ability_only, preserve = keep), 1.7, ability_only = TRUE)
   }
   rasch <- readRDS(test_path("fixtures", "tam-population-RSM.rds"))$ratings
   rsm <- fit_mfrm(rasch, "Person", c("Rater", "Criterion"), "Score")
-  expect_error(convert_mfrm_metric(rsm), "preserve = \"slopes\"")
-  normal <- convert_mfrm_metric(rsm, preserve = "slopes")
+  expect_error(mfrmr:::.mfrm_convert_metric(rsm), "preserve = \"slopes\"")
+  normal <- mfrmr:::.mfrm_convert_metric(rsm, preserve = "slopes")
   expect_equal(normal$population$sigma, rsm$population$sigma / 1.7)
   expect_equal(unname(normal$population$coefficients), unname(rsm$population$coefficients) / 1.7)
   expect_equal(normal$population$table$ModelSE, rsm$population$table$ModelSE / 1.7)
@@ -1018,7 +1018,7 @@ test_that("normal-metric reports reproduce the fitted probabilities", {
   p <- scaled_logit_probs(normal, rasch, theta, D = 1.7)
   expect_lt(max(abs(p - fitted(rsm, type = "probs"))), 1e-10)
   expect_output(print(normal), "D = 1.7")
-  expect_error(convert_mfrm_metric(rsm, constant = 0, preserve = "slopes"), "positive")
+  expect_error(mfrmr:::.mfrm_convert_metric(rsm, constant = 0, preserve = "slopes"), "positive")
 })
 
 test_that("linking preserves independently specified slope settings and the common rubric", {
@@ -1148,7 +1148,7 @@ test_that("metric conversion retains joint interaction estimates, signs and unce
   fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
     facet_interactions = list(c("Rater", "Criterion")), positive_facets = "Rater")
   expect_true(fit$readiness$ready)
-  m <- convert_mfrm_metric(fit, preserve = "slopes")
+  m <- mfrmr:::.mfrm_convert_metric(fit, preserve = "slopes")
   j <- m$interactions
   expect_equal(j$Estimate, fit$interactions$Estimate / 1.7)
   expect_equal(j$ModelSE, fit$interactions$ModelSE / 1.7)
