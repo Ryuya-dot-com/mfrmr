@@ -49,7 +49,10 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
     repeated_ratings <- match.arg(repeated_ratings)
     if (!is.data.frame(data))
         stop("`data` must be a data.frame.", call. = FALSE)
-    data <- .mfrm_ungroup(data)
+    if (length(facet_cols) == 0) {
+        stop("No facet columns were specified. ", "Supply at least one column name via 'facets' from the long-format rating table ",
+            "(e.g., facets = c('Rater', 'Task')).", call. = FALSE)
+    }
     preparation_notes <- list()
     emit_preparation_messages <- isTRUE(getOption("mfrmr.show_preparation_messages", FALSE))
     add_preparation_note <- function(stage, condition, severity = "info", count = NA_integer_, affected = "",
@@ -59,87 +62,46 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
             action = action)
         invisible(NULL)
     }
-    required <- c(person_col, facet_cols, score_col)
-    if (!is.null(weight_col)) {
-        required <- c(required, weight_col)
-    }
-    if (length(unique(required)) != length(required)) {
-        dup_names <- required[duplicated(required)]
-        stop("The 'person', 'score', and 'facets' arguments must name distinct columns, ", "but duplicates were found: ",
-            paste(dup_names, collapse = ", "), ". ", "Remove or rename the duplicated references.", call. = FALSE)
-    }
-    mfrm_validate_facet_names(facet_cols)
-    missing_cols <- setdiff(required, names(data))
-    if (length(missing_cols) > 0) {
-        stop("Column(s) not found in data: ", paste(missing_cols, collapse = ", "), ". ", "fit_mfrm() expects long-format data with one person column, one score column, ",
-            "and one or more facet columns. Available columns: ", paste(names(data), collapse = ", "),
-            ". ", "Check spelling of person/facets/score arguments or reshape the data to long format.",
-            call. = FALSE)
-    }
-    source <- data
-    missing_audit <- NULL
-    if (!is.null(missing_codes) && !isFALSE(missing_codes)) {
-        default_missing_codes <- isTRUE(missing_codes) || (is.character(missing_codes) && length(missing_codes) ==
-            1L && identical(tolower(missing_codes), "default"))
-        codes <- if (default_missing_codes) {
-            c("99", "999", "-1", "N", "NA", "n/a", ".", "")
-        }
-        else {
-            as.character(missing_codes)
-        }
-        recode_cols <- c(person_col, facet_cols, score_col)
-        applied_cols <- if (default_missing_codes)
-            score_col
-        else recode_cols
-        data <- recode_missing_codes(data, columns = applied_cols, codes = codes, verbose = FALSE)
-        applied_audit <- attr(data, "mfrm_missing_recoding", exact = TRUE)
-        missing_audit <- data.frame(Column = recode_cols, Replaced = 0L, Scope = ifelse(recode_cols %in%
-            applied_cols, if (default_missing_codes)
-            "default_score_only"
-        else "explicit_all_model_columns", "identifier_preserved_by_default"), stringsAsFactors = FALSE)
-        if (is.data.frame(applied_audit) && nrow(applied_audit) > 0L) {
-            matched <- match(applied_audit$Column, missing_audit$Column)
-            keep <- !is.na(matched)
-            missing_audit$Replaced[matched[keep]] <- as.integer(applied_audit$Replaced[keep])
-        }
-        attr(data, "mfrm_missing_recoding") <- missing_audit
-        replaced_n <- if (is.data.frame(missing_audit) && "Replaced" %in% names(missing_audit)) {
-            sum(suppressWarnings(as.integer(missing_audit$Replaced)), na.rm = TRUE)
-        }
-        else {
-            0L
-        }
+    rating_min_supplied <- !is.null(rating_min)
+    rating_max_supplied <- !is.null(rating_max)
+    core <- .mfrm_prepare_ratings_core(
+        data = data, person = person_col, facets = facet_cols, score = score_col,
+        weight = weight_col, rating_min = rating_min, rating_max = rating_max,
+        rating_min_declared = rating_min_supplied, rating_max_declared = rating_max_supplied,
+        missing_codes = missing_codes, repeated_ratings = repeated_ratings,
+        validate_reserved_facets = TRUE,
+        allow_single_category = isTRUE(allow_constant_scores),
+        span_mode = "warn",
+        check_span = isTRUE(keep_original),
+        caller = "describe_mfrm_data()"
+    )
+    required <- c(person_col, facet_cols, score_col, weight_col)
+    source <- core$source
+    data <- core$recoded
+    missing_audit <- core$missing_audit
+    if (is.data.frame(missing_audit) && nrow(missing_audit) > 0L) {
+        replaced_n <- sum(suppressWarnings(as.integer(missing_audit$Replaced)), na.rm = TRUE)
         if (replaced_n > 0L) {
-            replaced_cols <- missing_audit$Column[suppressWarnings(as.integer(missing_audit$Replaced)) >
-                0L]
+            replaced_cols <- missing_audit$Column[suppressWarnings(as.integer(missing_audit$Replaced)) > 0L]
             add_preparation_note(stage = "missing_code_recode", condition = "declared_missing_codes_replaced",
                 severity = "review", count = replaced_n, affected = paste(replaced_cols, collapse = ", "),
                 message = paste0("Replaced ", replaced_n, " declared missing-code value(s) with NA before row filtering."),
                 action = "Inspect `describe_mfrm_data(...)$missing_recoding` before reporting exclusions.")
         }
     }
-    if (length(facet_cols) == 0) {
-        stop("No facet columns were specified. ", "Supply at least one column name via 'facets' from the long-format rating table ",
-            "(e.g., facets = c('Rater', 'Task')).", call. = FALSE)
-    }
-    cols <- c(person_col, facet_cols, score_col)
-    if (!is.null(weight_col)) {
-        cols <- c(cols, weight_col)
-    }
-    input <- .mfrm_ingest_ratings(data, person_col, facet_cols, score_col, weight_col)
-    row_events <- .mfrm_row_events(source, data, input, c(person_col, facet_cols),
-        score_col, weight_col, repeated_ratings)
-    df <- input$data[, cols, drop = FALSE]
-    names(df)[match(person_col, names(df))] <- "Person"
-    names(df)[match(score_col, names(df))] <- "Score"
-    if (!is.null(weight_col)) names(df)[match(weight_col, names(df))] <- "Weight"
+    cols <- c(person_col, facet_cols, score_col, weight_col)
+    input <- core$input
+    row_events <- core$row_events
+    df_all <- input$data[, cols, drop = FALSE]
+    names(df_all)[match(person_col, names(df_all))] <- "Person"
+    names(df_all)[match(score_col, names(df_all))] <- "Score"
+    if (!is.null(weight_col)) names(df_all)[match(weight_col, names(df_all))] <- "Weight"
+    df_all$Score <- input$score
+    df_all$Weight <- input$weights
     raw_person_id <- as.character(data[[person_col]])
     raw_facet_id <- lapply(data[facet_cols], as.character)
-    score_tol <- 1e-8
-    input_rows <- nrow(df)
-    df$Score <- input$score
-    df$Weight <- input$weights
-    trimmed_person_diff_n <- sum(raw_person_id != df$Person, na.rm = TRUE)
+    input_rows <- nrow(df_all)
+    trimmed_person_diff_n <- sum(raw_person_id != df_all$Person, na.rm = TRUE)
     if (trimmed_person_diff_n > 0L) {
         trim_msg <- paste0("Trimmed leading/trailing whitespace from `", person_col, "` ", "in ", trimmed_person_diff_n,
             " row(s). Affected IDs were treated ", "as the trimmed value; pre-clean them upstream if you need the ",
@@ -151,16 +113,16 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
         }
     }
     for (facet in facet_cols) {
-        trimmed_facet_diff_n <- sum(raw_facet_id[[facet]] != df[[facet]], na.rm = TRUE)
+        trimmed_facet_diff_n <- sum(raw_facet_id[[facet]] != df_all[[facet]], na.rm = TRUE)
         if (trimmed_facet_diff_n > 0L) {
             add_preparation_note(stage = "id_normalization", condition = "trimmed_facet_ids", severity = "info",
                 count = trimmed_facet_diff_n, affected = facet, message = paste0("Trimmed leading/trailing whitespace from `",
                   facet, "` in ", trimmed_facet_diff_n, " row(s)."), action = "Pre-clean facet labels upstream if whitespace is meaningful.")
         }
     }
-    omitted_input_rows <- which(!input$keep)
-    omitted_data <- df[!input$keep, , drop = FALSE]
-    df <- df[input$keep, , drop = FALSE]
+    omitted_input_rows <- core$omitted_input_rows
+    omitted_data <- df_all[!core$keep, , drop = FALSE]
+    df <- df_all[core$keep, , drop = FALSE]
     rows_dropped <- nrow(omitted_data)
     row_retention <- data.frame(Stage = c("input_selected_columns", "after_missing_and_weight_filter"),
         Rows = c(input_rows, nrow(df)), DroppedRows = c(0L, rows_dropped), DroppedReason = c("", "missing values or non-positive weights"),
@@ -180,10 +142,6 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
         if (isTRUE(emit_preparation_messages)) {
             message(drop_msg)
         }
-    }
-    if (nrow(df) == 0) {
-        stop("No valid observations remain after removing missing values and ", "zero-weight rows. Check that person, facet, score, and weight columns ",
-            "contain valid (non-NA, non-empty) data.", call. = FALSE)
     }
     if (nrow(df) > 0L) {
         key_cols <- c("Person", facet_cols)
@@ -207,43 +165,18 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
             warning(duplicate_msg, call. = FALSE)
         }
     }
-    rounded_n <- sum(df$Score != round(df$Score))
-    if (rounded_n > 0L) {
+    if (core$rounded_n > 0L) {
         add_preparation_note(stage = "score_coercion", condition = "score_roundoff_normalized", severity = "info",
-            count = rounded_n, affected = score_col, message = "Normalized retained scores within 1e-6 of an integer to the nearest category code.",
+            count = core$rounded_n, affected = score_col, message = "Normalized retained scores within 1e-6 of an integer to the nearest category code.",
             action = "Inspect the source scores; genuine fractional responses require explicit recoding.")
     }
-    df$Score <- as.integer(round(df$Score))
-    if (!is.finite(sum(df$Weight))) {
-        stop("The sum of retained weights exceeds finite numeric range. Choose a representable weighting scheme explicitly; weights are not rescaled automatically.",
-            call. = FALSE)
-    }
+    df$Score <- core$raw_y
     observed_score_values <- sort(unique(df$Score))
-    if (length(unique(df$Score)) < 2 && !isTRUE(allow_constant_scores)) {
-        stop("Only one score category found in the data (Score = ", unique(df$Score), "). ", "This calibration interface currently requires at least two distinct response categories.",
-            call. = FALSE)
-    }
-    rating_min_supplied <- !is.null(rating_min)
-    rating_max_supplied <- !is.null(rating_max)
-    if (is.null(rating_min))
-        rating_min <- min(df$Score, na.rm = TRUE)
-    if (is.null(rating_max))
-        rating_max <- max(df$Score, na.rm = TRUE)
-    rating_min_source <- if (rating_min_supplied)
-        "declared"
-    else "observed"
-    rating_max_source <- if (rating_max_supplied)
-        "declared"
-    else "observed"
-    rating_range_source <- if (rating_min_supplied && rating_max_supplied) {
-        "declared"
-    }
-    else if (!rating_min_supplied && !rating_max_supplied) {
-        "observed"
-    }
-    else {
-        "partly_declared"
-    }
+    rating_min <- core$rating_min
+    rating_max <- core$rating_max
+    rating_min_source <- core$rating_min_source
+    rating_max_source <- core$rating_max_source
+    rating_range_source <- core$rating_range_source
     inferred_rating_message <- paste0("Rating range inferred from observed scores: ", paste(c(if (!rating_min_supplied) paste0("rating_min = ",
         rating_min), if (!rating_max_supplied) paste0("rating_max = ", rating_max)), collapse = ", "),
         ". Supply `rating_min`/`rating_max` explicitly if the declared scale ", "differs from the observed range.")
@@ -253,35 +186,17 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
             message = inferred_rating_message,
             action = "Supply `rating_min` and `rating_max` explicitly when the rubric permits unobserved endpoint categories.")
     }
-    if (!is.numeric(rating_min) || is.object(rating_min) || is.complex(rating_min) || length(rating_min) != 1L || !is.finite(rating_min) ||
-        abs(rating_min - round(rating_min)) > score_tol || abs(round(rating_min)) > .Machine$integer.max) {
-        stop("`rating_min` must be a single finite integer category value.", call. = FALSE)
-    }
-    if (!is.numeric(rating_max) || is.object(rating_max) || is.complex(rating_max) || length(rating_max) != 1L || !is.finite(rating_max) ||
-        abs(rating_max - round(rating_max)) > score_tol || abs(round(rating_max)) > .Machine$integer.max) {
-        stop("`rating_max` must be a single finite integer category value.", call. = FALSE)
-    }
-    rating_min <- as.integer(round(rating_min))
-    rating_max <- as.integer(round(rating_max))
-    if (rating_max <= rating_min) {
-        stop("`rating_max` must be larger than `rating_min`.", call. = FALSE)
-    }
-    if (as.double(rating_max) - rating_min + 1 > .Machine$integer.max) {
-        stop("The declared category range exceeds R's integer indexing capacity. Recode categories explicitly.",
-            call. = FALSE)
+    if (!is.null(core$span_warning)) {
+        add_preparation_note(stage = "score_support", condition = "suspected_undeclared_missing_code_or_wide_scale",
+            severity = "warning", count = 1L, affected = score_col,
+            message = core$span_warning,
+            action = "Confirm whether extreme gapped values are missing-value codes (`missing_codes = TRUE`) or supply `rating_min` and `rating_max` explicitly.")
     }
     original_rating_min <- rating_min
     original_rating_max <- rating_max
     explicit_rating_range <- rating_min_supplied || rating_max_supplied
     expected_vals <- seq(rating_min, rating_max)
-    out_of_range <- observed_score_values[observed_score_values < rating_min | observed_score_values >
-        rating_max]
-    if (length(out_of_range) > 0L) {
-        stop("Observed `Score` categories fall outside the supplied rating range: ", paste(out_of_range,
-            collapse = ", "), ". Adjust `rating_min`/`rating_max` or recode the score column before fitting.",
-            call. = FALSE)
-    }
-    if (isTRUE(keep_original)) .mfrm_warn_score_gap(df$Score, which(input$keep))
+    if (isTRUE(keep_original)) .mfrm_warn_score_gap(df$Score, core$retained_rows)
     preserve_score_support <- isTRUE(keep_original)
     if (!isTRUE(keep_original)) {
         score_vals <- sort(unique(df$Score))
@@ -339,8 +254,8 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
             else "", ". Check `rating_min`/`rating_max` or recode the score column before fitting.",
             call. = FALSE)
     }
-    df$Person <- factor(df$Person)
-    for (fc in facet_cols) df[[fc]] <- factor(df[[fc]])
+    df$Person <- factor(df$Person, levels = .mfrm_sort_radix(unique(df$Person)))
+    for (fc in facet_cols) df[[fc]] <- factor(df[[fc]], levels = .mfrm_sort_radix(unique(df[[fc]])))
     facet_names <- facet_cols
     facet_levels <- lapply(facet_names, function(f) levels(df[[f]]))
     names(facet_levels) <- facet_names

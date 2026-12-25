@@ -212,6 +212,293 @@
   .mfrm_ingest_ratings(data, person, facets, score, weight)$keep
 }
 
+.mfrm_recode_fit_input <- function(data, person, facets, score, missing_codes) {
+  if (is.null(missing_codes) || isFALSE(missing_codes)) {
+    attr(data, "mfrm_missing_recoding") <- NULL
+    return(data)
+  }
+  default_missing_codes <- isTRUE(missing_codes) ||
+    (is.character(missing_codes) && length(missing_codes) == 1L &&
+       identical(tolower(missing_codes), "default"))
+  codes <- if (default_missing_codes) {
+    c("99", "999", "-1", "N", "NA", "n/a", ".", "")
+  } else {
+    as.character(missing_codes)
+  }
+  recode_cols <- c(person, facets, score)
+  applied_cols <- if (default_missing_codes) score else recode_cols
+  recoded <- recode_missing_codes(data, columns = applied_cols, codes = codes, verbose = FALSE)
+  applied_audit <- attr(recoded, "mfrm_missing_recoding", exact = TRUE)
+  missing_audit <- data.frame(
+    Column = recode_cols,
+    Replaced = 0L,
+    Scope = ifelse(
+      recode_cols %in% applied_cols,
+      if (default_missing_codes) "default_score_only" else "explicit_all_model_columns",
+      "identifier_preserved_by_default"
+    ),
+    stringsAsFactors = FALSE
+  )
+  if (is.data.frame(applied_audit) && nrow(applied_audit) > 0L) {
+    matched <- match(applied_audit$Column, missing_audit$Column)
+    keep <- !is.na(matched)
+    missing_audit$Replaced[matched[keep]] <- as.integer(applied_audit$Replaced[keep])
+  }
+  attr(recoded, "mfrm_missing_recoding") <- missing_audit
+  recoded
+}
+
+.mfrm_check_category_span <- function(scores, rmin, rmax,
+                                      rmin_declared = FALSE,
+                                      rmax_declared = FALSE,
+                                      input_rows = NULL,
+                                      missing_codes = NULL,
+                                      mode = c("error", "warn"),
+                                      caller = "fit_mfrm()",
+                                      max_undeclared_sparse_cat = 25L,
+                                      max_declared_sparse_cat = 50L) {
+  mode <- match.arg(mode)
+  n_cat <- as.double(rmax) - as.double(rmin) + 1.0
+  scores_int <- as.integer(round(scores))
+  obs_vals <- sort(unique(scores_int))
+  n_obs_cat <- length(obs_vals)
+  max_gap <- if (n_obs_cat >= 2L) max(diff(as.double(obs_vals))) else 0
+  obs_density <- if (n_cat > 0) n_obs_cat / n_cat else 1
+
+  sentinel_pool <- c(-9999L, -999L, -99L, -9L, -1L, 99L, 999L, 9999L)
+  gapped_sentinels <- integer(0)
+  if (n_obs_cat >= 2L) {
+    cand <- intersect(obs_vals, sentinel_pool)
+    for (v in cand) {
+      nearest <- min(abs(as.double(obs_vals[obs_vals != v]) - as.double(v)))
+      if (nearest >= 5) gapped_sentinels <- c(gapped_sentinels, v)
+    }
+  }
+
+  undeclared <- !isTRUE(rmin_declared) || !isTRUE(rmax_declared)
+  cond_undeclared <- undeclared && (
+    length(gapped_sentinels) > 0L ||
+      (n_cat > max_undeclared_sparse_cat && (max_gap >= 5 || obs_density < 0.5))
+  )
+  cond_declared <- isTRUE(rmin_declared) && isTRUE(rmax_declared) &&
+    is.finite(max_declared_sparse_cat) &&
+    n_cat > max_declared_sparse_cat && obs_density < 0.25
+
+  if (!cond_undeclared && !cond_declared) return(invisible(NULL))
+
+  sentinel_txt <- ""
+  if (length(gapped_sentinels) > 0L) {
+    parts <- vapply(gapped_sentinels, function(v) {
+      hits <- which(scores_int == v)
+      row_note <- if (!is.null(input_rows) && length(input_rows) == length(scores_int)) {
+        sprintf(", first input row %d", input_rows[hits[1L]])
+      } else ""
+      sprintf("%d (%d row(s)%s)", v, length(hits), row_note)
+    }, character(1))
+    sentinel_txt <- paste0(
+      " Suspected undeclared missing-value code(s): ", paste(parts, collapse = ", "), "."
+    )
+  }
+
+  action_txt <- if (cond_declared) {
+    paste0(
+      " If these values are missing-value codes, supply `missing_codes = TRUE` or an explicit code vector.",
+      " If a genuinely wide, sparse rubric is intended, raise `control = list(max_categories = ...)`."
+    )
+  } else {
+    paste0(
+      " If these values represent missing data, supply `missing_codes = TRUE` or `missing_codes = c(\"99\", ...)`",
+      " (or replace them with `NA` before calling ", caller, ").",
+      " If a wide rubric is genuinely intended, supply both `rating_min` and `rating_max` explicitly."
+    )
+  }
+
+  msg <- sprintf(
+    paste0(
+      "%s %s before estimation: inferred/declared scale [%d, %d] spans %d categories ",
+      "with only %d observed category value(s) (max gap %d).%s%s"
+    ),
+    caller, if (identical(mode, "error")) "halted" else "detected an issue",
+    as.integer(round(rmin)), as.integer(round(rmax)), as.integer(round(n_cat)),
+    as.integer(n_obs_cat), as.integer(round(max_gap)), sentinel_txt, action_txt
+  )
+
+  if (identical(mode, "error")) {
+    stop(msg, call. = FALSE)
+  }
+  warning(msg, call. = FALSE)
+  invisible(msg)
+}
+
+.mfrm_validate_max_categories <- function(x) {
+  if (is.null(x)) return(50L)
+  if (!is.numeric(x) || is.complex(x) || is.object(x) || !is.null(dim(x)) || length(x) != 1L || is.na(x)) {
+    stop("`max_categories` must be a single positive integer or `Inf`.", call. = FALSE)
+  }
+  if (is.infinite(x) && x > 0) return(Inf)
+  if (!is.finite(x) || x < 2 || x != floor(x) || x > .Machine$integer.max) {
+    stop("`max_categories` must be an integer >= 2 or `Inf`.", call. = FALSE)
+  }
+  as.integer(x)
+}
+
+# Single shared ratings preparation core used by both prepare_mfrm_data()
+# (describe_mfrm_data()) and .mfrm_encode_dataset() (fit_mfrm(),
+# check_mfrm_connectivity(), and mfrm_batch_fit()).
+.mfrm_prepare_ratings_core <- function(data,
+                                       person,
+                                       facets,
+                                       score,
+                                       weight = NULL,
+                                       rating_min = NULL,
+                                       rating_max = NULL,
+                                       rating_min_declared = !is.null(rating_min),
+                                       rating_max_declared = !is.null(rating_max),
+                                       category_support = NULL,
+                                       step_owner = NULL,
+                                       missing_codes = NULL,
+                                       repeated_ratings = c("review", "independent"),
+                                       validate_reserved_facets = FALSE,
+                                       allow_single_category = TRUE,
+                                       span_mode = c("error", "warn"),
+                                       check_span = TRUE,
+                                       max_declared_sparse_cat = 50L,
+                                       caller = "fit_mfrm()") {
+  repeated_ratings <- match.arg(repeated_ratings)
+  span_mode <- match.arg(span_mode)
+  if (!is.data.frame(data) || nrow(data) == 0L) {
+    stop("`data` must be a non-empty data.frame.", call. = FALSE)
+  }
+  data <- .mfrm_ungroup(data)
+  if (!is.character(person) || is.object(person) || length(person) != 1L || is.na(person) || !nzchar(trimws(person))) {
+    stop("`person` must be a single column name.", call. = FALSE)
+  }
+  if (!is.character(facets) || is.object(facets) || length(facets) < 1L || anyNA(facets) ||
+      any(!nzchar(trimws(facets)))) {
+    stop("`facets` must be a non-empty character vector of distinct non-person facet column names.", call. = FALSE)
+  }
+  if (!is.character(score) || is.object(score) || length(score) != 1L || is.na(score) || !nzchar(trimws(score))) {
+    stop("`score` must be a single column name.", call. = FALSE)
+  }
+  if (!is.null(weight) && (!is.character(weight) || is.object(weight) || length(weight) != 1L || is.na(weight) || !nzchar(trimws(weight)))) {
+    stop("`weight` must be NULL or a single numeric column name.", call. = FALSE)
+  }
+  required <- c(person, facets, score, weight)
+  if (anyDuplicated(required)) {
+    dup_names <- unique(required[duplicated(required)])
+    stop("The 'person', 'score', 'weight', and 'facets' arguments must name distinct columns; duplicate(s): ",
+         paste(dup_names, collapse = ", "), ".", call. = FALSE)
+  }
+  if (isTRUE(validate_reserved_facets)) mfrm_validate_facet_names(facets)
+  miss_cols <- setdiff(required, names(data))
+  if (length(miss_cols) > 0L) {
+    stop("Missing column(s) in `data`: ", paste(miss_cols, collapse = ", "), ".", call. = FALSE)
+  }
+
+  source <- data
+  recoded <- .mfrm_recode_fit_input(data, person, facets, score, missing_codes)
+  missing_audit <- attr(recoded, "mfrm_missing_recoding", exact = TRUE)
+  input <- .mfrm_ingest_ratings(recoded, person, facets, score, weight)
+  row_events <- .mfrm_row_events(source, recoded, input, c(person, facets), score, weight, repeated_ratings)
+
+  keep <- input$keep
+  retained_rows <- which(keep)
+  omitted_input_rows <- which(!keep)
+  if (!length(retained_rows)) {
+    stop("No complete finite rating rows remain after omitting missing values and zero-weight rows.", call. = FALSE)
+  }
+  kept_data <- input$data[keep, , drop = FALSE]
+  y_kept <- input$score[keep]
+  w_kept <- input$weights[keep]
+  if (!is.finite(sum(w_kept))) {
+    stop("The sum of retained weights exceeds finite numeric range. Choose a representable weighting scheme explicitly; weights are not rescaled automatically.",
+         call. = FALSE)
+  }
+  rounded_n <- sum(y_kept != round(y_kept))
+  raw_y <- as.integer(round(y_kept))
+  if (!isTRUE(allow_single_category) && length(unique(raw_y)) < 2L) {
+    stop("Only one score category found in the data (Score = ", unique(raw_y), "). ",
+         "This calibration interface currently requires at least two distinct response categories.",
+         call. = FALSE)
+  }
+
+  rmin_declared <- isTRUE(rating_min_declared)
+  rmax_declared <- isTRUE(rating_max_declared)
+  rmin <- if (!is.null(rating_min)) rating_min else min(raw_y)
+  rmax <- if (!is.null(rating_max)) rating_max else max(raw_y)
+  cs_covers_all <- FALSE
+  if (!is.null(category_support)) {
+    if (is.null(rating_min)) rmin <- min(rmin, min(as.double(category_support$Min)))
+    if (is.null(rating_max)) rmax <- max(rmax, max(as.double(category_support$Max)))
+    if (is.null(step_owner)) {
+      cs_covers_all <- TRUE
+    } else if ("Level" %in% names(category_support)) {
+      obs_owners <- unique(as.character(kept_data[[step_owner]]))
+      cs_owners <- unique(as.character(category_support$Level))
+      cs_covers_all <- length(obs_owners) > 0L && all(obs_owners %in% cs_owners)
+    }
+  }
+  rmin_cs <- !is.null(category_support) && cs_covers_all && min(as.double(category_support$Min)) <= min(raw_y)
+  rmax_cs <- !is.null(category_support) && cs_covers_all && max(as.double(category_support$Max)) >= max(raw_y)
+  rmin_source <- if (rmin_declared || rmin_cs) "declared" else "observed"
+  rmax_source <- if (rmax_declared || rmax_cs) "declared" else "observed"
+  rating_range_source <- if (rmin_source == "declared" && rmax_source == "declared") {
+    "declared"
+  } else if (rmin_source == "observed" && rmax_source == "observed") {
+    "observed"
+  } else {
+    "partly_declared"
+  }
+
+  rmin <- .mfrm_validate_rating_bound(rmin, "rating_min")
+  rmax <- .mfrm_validate_rating_bound(rmax, "rating_max")
+  if (rmax <= rmin || as.double(rmax) - as.double(rmin) >= .Machine$integer.max) {
+    stop("`rating_min` and `rating_max` must define a supported integer span with `rating_max > rating_min`.", call. = FALSE)
+  }
+  outside <- which(raw_y < rmin | raw_y > rmax)
+  if (length(outside)) {
+    stop("Observed scores fall outside [`rating_min`, `rating_max`]: ", raw_y[outside[1L]],
+         " at input row ", retained_rows[outside[1L]], ".", call. = FALSE)
+  }
+
+  span_warning <- NULL
+  if (isTRUE(check_span)) {
+    span_warning <- .mfrm_check_category_span(
+      scores = raw_y, rmin = rmin, rmax = rmax,
+      rmin_declared = rmin_declared || rmin_cs,
+      rmax_declared = rmax_declared || rmax_cs,
+      input_rows = retained_rows,
+      missing_codes = missing_codes,
+      mode = span_mode,
+      caller = caller,
+      max_declared_sparse_cat = max_declared_sparse_cat
+    )
+  }
+
+  list(
+    data = kept_data,
+    raw_y = raw_y,
+    w_vec = w_kept,
+    keep = keep,
+    retained_rows = retained_rows,
+    omitted_input_rows = omitted_input_rows,
+    input = input,
+    source = source,
+    recoded = recoded,
+    row_events = row_events,
+    missing_audit = missing_audit,
+    rounded_n = rounded_n,
+    rating_min = as.integer(round(rmin)),
+    rating_max = as.integer(round(rmax)),
+    rating_min_declared = rmin_declared,
+    rating_max_declared = rmax_declared,
+    rating_min_source = rmin_source,
+    rating_max_source = rmax_source,
+    rating_range_source = rating_range_source,
+    span_warning = span_warning
+  )
+}
+
 .mfrm_warn_score_gap <- function(scores, input_rows) {
   values <- sort(unique(scores))
   gaps <- which(diff(values) > 1)

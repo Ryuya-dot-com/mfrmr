@@ -164,3 +164,121 @@ test_that("summary(fit) reports every all-maximum and all-minimum rater", {
   expect_match(out_min, "Rater R03 has all [0-9]+ retained ratings at the allowed minimum\\.")
   expect_match(out_min, "Rater R04 has all [0-9]+ retained ratings at the allowed minimum\\.")
 })
+
+test_that("pre-estimation category-span guard blocks undeclared 99/88 missing codes quickly", {
+  base <- load_mfrmr_data("example_operational")
+  d99 <- base
+  d99$Score[1:4] <- 99L
+  d99$Task <- paste0("T", ((seq_len(nrow(d99)) - 1L) %% 2L) + 1L)
+  d99$Wave <- ((seq_len(nrow(d99)) - 1L) %% 2L) + 1L
+
+  t0 <- proc.time()[[3L]]
+  expect_error(
+    fit_mfrm(d99, "Person", c("Rater", "Criterion"), "Score"),
+    "missing_codes.*99|99.*missing_codes"
+  )
+  expect_lt(proc.time()[[3L]] - t0, 2.0)
+
+  expect_error(
+    fit_mfrm_testlet(d99, "Person", testlet = "Task",
+                     facets = c("Rater", "Criterion"), score = "Score"),
+    "missing_codes.*99|99.*missing_codes"
+  )
+  expect_error(
+    fit_mfrm_drift(d99, person = "Person", rater = "Rater", time = "Wave",
+                   score = "Score", facets = "Criterion"),
+    "missing_codes.*99|99.*missing_codes"
+  )
+  expect_error(
+    mfrm_analysis(d99, "Person", c("Rater", "Criterion"), "Score"),
+    "missing_codes.*99|99.*missing_codes"
+  )
+  # Explicit rating_max still rejects 99 as out of range immediately.
+  expect_error(
+    fit_mfrm(d99, "Person", c("Rater", "Criterion"), "Score", rating_max = 4),
+    "outside"
+  )
+  # Exploratory describe_mfrm_data() warns instead of stopping.
+  expect_warning(
+    desc99 <- describe_mfrm_data(d99, "Person", c("Rater", "Criterion"), "Score"),
+    "missing_codes"
+  )
+  expect_s3_class(desc99, "mfrm_data_description")
+  # Declaring missing_codes allows normal estimation.
+  fit_ok <- suppressWarnings(
+    fit_mfrm(d99, "Person", c("Rater", "Criterion"), "Score", missing_codes = TRUE)
+  )
+  expect_equal(fit_ok$n_obs, nrow(d99) - 4L)
+  expect_equal(fit_ok$rating_max, 4L)
+
+  # Non-standard isolated code (88) creating >25 sparse categories also stops quickly.
+  d88 <- base
+  d88$Score[1:4] <- 88L
+  expect_error(
+    fit_mfrm(d88, "Person", c("Rater", "Criterion"), "Score"),
+    "halted before estimation"
+  )
+
+  # Legitimate contiguous scale including -1 succeeds with no sentinel stop.
+  d_neg <- base
+  d_neg$Score <- d_neg$Score - 2L  # -1..2
+  fit_neg <- fit_mfrm(d_neg, "Person", c("Rater", "Criterion"), "Score")
+  expect_equal(fit_neg$rating_min, -1L)
+  expect_equal(fit_neg$rating_max, 2L)
+
+  # Small gap {1, 3, 4} warns and succeeds.
+  d_gap <- base
+  d_gap$Score[d_gap$Score == 2L] <- 3L
+  expect_warning(
+    fit_gap <- fit_mfrm(d_gap, "Person", c("Rater", "Criterion"), "Score"),
+    "Missing intermediate"
+  )
+  expect_equal(fit_gap$rating_min, 1L)
+  expect_equal(fit_gap$rating_max, 4L)
+})
+
+test_that("describe_mfrm_data(), check_mfrm_connectivity(), and fit_mfrm() share identical core prep", {
+  base <- load_mfrmr_data("example_operational")
+  d <- base
+  d$Weight <- 1
+  d$Score <- as.numeric(d$Score)
+  d$Score[1L] <- 99
+  d$Weight[2L] <- 0
+  d$Score[3L] <- d$Score[3L] + 1e-9
+  d$Rater[4L] <- paste0(" ", d$Rater[4L], " ")
+  d$Person <- paste0("\u53d7\u9a13\u8005", d$Person)
+  d$Rater <- paste0("\u8a55\u4fa1\u8005", d$Rater)
+  d$Criterion <- paste0("\u89b3\u70b9", d$Criterion)
+  for (col in c("Person", "Rater", "Criterion")) Encoding(d[[col]]) <- "unknown"
+
+  desc <- suppressWarnings(
+    describe_mfrm_data(d, "Person", c("Rater", "Criterion"), "Score",
+                       weight = "Weight", missing_codes = TRUE)
+  )
+  fit <- suppressWarnings(
+    fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+             weight = "Weight", missing_codes = TRUE)
+  )
+  expect_equal(desc$overview$Observations, nrow(d) - 2L)
+  expect_equal(fit$n_obs, nrow(d) - 2L)
+  expect_equal(fit$encoding$omitted_rows, c(1L, 2L))
+  expect_equal(desc$overview$RatingMin, fit$rating_min)
+  expect_equal(desc$overview$RatingMax, fit$rating_max)
+  expect_identical(desc$overview$RatingRangeSource, fit$encoding$rating_range_source)
+  expect_identical(fit$encoding$rating_range_source, "observed")
+
+  # Connectivity check shares the exact same core on NA/roundoff/trimmed Japanese input.
+  d_con <- d
+  d_con$Score[1L] <- NA_real_
+  d_con <- d_con[-2L, , drop = FALSE]
+  con <- suppressWarnings(
+    check_mfrm_connectivity(d_con, "Person", c("Rater", "Criterion"), "Score")
+  )
+  fit_con <- suppressWarnings(
+    fit_mfrm(d_con, "Person", c("Rater", "Criterion"), "Score")
+  )
+  expect_equal(con$n_obs, fit_con$n_obs)
+  expect_equal(con$n_person, fit_con$n_person)
+  expect_equal(con$n_obs, nrow(d_con) - 1L)
+})
+

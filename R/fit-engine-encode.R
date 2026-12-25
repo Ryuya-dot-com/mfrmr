@@ -531,7 +531,8 @@
                                       on_unmatched_anchor = "error", repeated_ratings = "review", missing_codes = NULL,
                                       caller = "fit_mfrm()",
                                       rating_min_declared = !is.null(rating_min),
-                                      rating_max_declared = !is.null(rating_max)) {
+                                      rating_max_declared = !is.null(rating_max),
+                                      max_categories = 50L) {
   if (!is.data.frame(data) || nrow(data) == 0L) {
     stop("`data` must be a non-empty data.frame.", call. = FALSE)
   }
@@ -546,95 +547,44 @@
            call. = FALSE)
     }
   }
-  if (!is.character(person) || is.object(person) || length(person) != 1L || is.na(person) || !nzchar(trimws(person))) {
-    stop("`person` must be a single column name.", call. = FALSE)
-  }
-  if (!is.character(facets) || is.object(facets) || length(facets) < 1L || anyNA(facets) ||
-      any(!nzchar(trimws(facets))) || anyDuplicated(facets) || person %in% facets ||
-      (!is.null(score) && length(score) == 1L && !is.na(score) && score %in% c(person, facets)) ||
-      (!is.null(weight) && length(weight) == 1L && !is.na(weight) && weight %in% c(person, facets, score))) {
-    stop("`facets` must be a non-empty character vector of distinct non-person facet column names.", call. = FALSE)
-  }
   model_up <- toupper(model[1L])
   owner <- .mfrm_step_owner(model_up, step_facet, facets, slope_facet)
   if (!is.null(step_facet)) step_facet <- unname(step_facet)
   .mfrm_validate_category_support_df(category_support)
-  req_cols <- c(person, facets, score, weight)
-  miss_cols <- setdiff(req_cols, names(data))
-  if (length(miss_cols) > 0L) {
-    stop("Missing column(s) in `data`: ", paste(miss_cols, collapse = ", "), ".", call. = FALSE)
-  }
-
   repeated_ratings <- match.arg(repeated_ratings, c("review", "independent"))
-  recoded <- .mfrm_recode_fit_input(data, person, facets, score, missing_codes)
-  input <- .mfrm_ingest_ratings(recoded, person, facets, score, weight)
-  row_events <- .mfrm_row_events(data, recoded, input, c(person, facets), score, weight, repeated_ratings)
-  data <- input$data
-  keep <- input$keep
-  raw_y <- input$score
-  w_vec <- input$weights
+  core <- .mfrm_prepare_ratings_core(
+    data = data, person = person, facets = facets, score = score, weight = weight,
+    rating_min = rating_min, rating_max = rating_max,
+    rating_min_declared = isTRUE(rating_min_declared),
+    rating_max_declared = isTRUE(rating_max_declared),
+    category_support = category_support, step_owner = owner,
+    missing_codes = missing_codes, repeated_ratings = repeated_ratings,
+    validate_reserved_facets = FALSE,
+    allow_single_category = TRUE,
+    span_mode = if (identical(caller, "check_mfrm_connectivity()")) "warn" else "error",
+    check_span = TRUE,
+    max_declared_sparse_cat = max_categories,
+    caller = caller
+  )
+  input <- core$input
+  row_events <- core$row_events
+  keep <- core$keep
+  data <- core$data
+  raw_y <- core$raw_y
+  w_vec <- core$w_vec
+  rmin <- core$rating_min
+  rmax <- core$rating_max
+  rmin_source <- core$rating_min_source
+  rmax_source <- core$rating_max_source
+  rating_range_source <- core$rating_range_source
   if (any(!keep)) warning("Omitted ", sum(!keep), " rating row(s). First row: ", which(!keep)[1L],
-    ". Missing IDs: ", sum(!stats::complete.cases(data[c(person, facets)])), ", missing scores: ", sum(is.na(raw_y)),
-    ", missing weights: ", sum(is.na(w_vec)), ", zero weights: ", sum(w_vec == 0, na.rm = TRUE), ".", call. = FALSE)
+    ". Missing IDs: ", sum(!stats::complete.cases(input$data[c(person, facets)])), ", missing scores: ", sum(is.na(input$score)),
+    ", missing weights: ", sum(is.na(input$weights)), ", zero weights: ", sum(input$weights == 0, na.rm = TRUE), ".", call. = FALSE)
   if (any(input$trimmed)) warning("Trimmed whitespace in rating IDs: ", paste(names(input$trimmed)[input$trimmed > 0], collapse = ", "), ".", call. = FALSE)
-  if (identical(method_in, "CML") && any(w_vec[keep] != 1)) {
+  if (identical(method_in, "CML") && any(w_vec != 1)) {
     stop("CML requires unit observation weights for retained ratings.", call. = FALSE)
   }
-  if (!all(keep)) {
-    data <- data[keep, , drop = FALSE]
-    raw_y <- raw_y[keep]
-    w_vec <- w_vec[keep]
-  }
-  if (nrow(data) == 0L) {
-    stop("No complete finite rating rows remain after omitting missing values.", call. = FALSE)
-  }
-
-  rmin_declared <- isTRUE(rating_min_declared)
-  rmax_declared <- isTRUE(rating_max_declared)
-  rmin <- if (!is.null(rating_min)) rating_min else min(round(raw_y))
-  rmax <- if (!is.null(rating_max)) rating_max else max(round(raw_y))
-  if (!is.null(category_support)) {
-    if (is.null(rating_min)) {
-      rmin <- min(rmin, min(as.double(category_support$Min)))
-    }
-    if (is.null(rating_max)) {
-      rmax <- max(rmax, max(as.double(category_support$Max)))
-    }
-  }
-  cs_covers_all <- FALSE
-  if (!is.null(category_support)) {
-    if (is.null(owner)) {
-      cs_covers_all <- TRUE
-    } else if ("Level" %in% names(category_support)) {
-      obs_owners <- unique(as.character(data[[owner]]))
-      cs_owners <- unique(as.character(category_support$Level))
-      cs_covers_all <- length(obs_owners) > 0L && all(obs_owners %in% cs_owners)
-    }
-  }
-  rmin_cs <- cs_covers_all && min(as.double(category_support$Min)) <= min(round(raw_y))
-  rmax_cs <- cs_covers_all && max(as.double(category_support$Max)) >= max(round(raw_y))
-  rmin_source <- if (rmin_declared || rmin_cs) "declared" else "observed"
-  rmax_source <- if (rmax_declared || rmax_cs) "declared" else "observed"
-  rating_range_source <- if (rmin_source == "declared" && rmax_source == "declared") {
-    "declared"
-  } else if (rmin_source == "observed" && rmax_source == "observed") {
-    "observed"
-  } else {
-    "partly_declared"
-  }
-  rmin <- .mfrm_validate_rating_bound(rmin, "rating_min")
-  rmax <- .mfrm_validate_rating_bound(rmax, "rating_max")
-  if (rmax <= rmin || rmax - rmin >= .Machine$integer.max) {
-    stop("`rating_min` and `rating_max` must define a supported integer span with `rating_max > rating_min`.", call. = FALSE)
-  }
-  if (any(abs(raw_y - round(raw_y)) > 1e-8)) {
-    stop("Observed scores must be integer-valued categories.", call. = FALSE)
-  }
-  outside <- which(round(raw_y) < rmin | round(raw_y) > rmax)
-  if (length(outside)) {
-    stop("Observed scores fall outside [`rating_min`, `rating_max`]: ", raw_y[outside[1L]], " at input row ", which(keep)[outside[1L]], ".", call. = FALSE)
-  }
-  .mfrm_warn_score_gap(raw_y, which(keep))
+  .mfrm_warn_score_gap(raw_y, core$retained_rows)
   duplicate_rows <- row_events$InputRow[row_events$Reason %in% c("independent_repeat", "repeated_cell")]
   if (length(duplicate_rows) && repeated_ratings == "review") {
     cand_cols <- setdiff(names(data), c(person, facets, score, weight))

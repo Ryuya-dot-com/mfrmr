@@ -180,6 +180,7 @@
         stop("`score` must contain finite integer category values.", call. = FALSE)
     }
     raw_score <- as.integer(raw_score)
+    score_levels_supplied <- !is.null(score_levels)
     if (is.null(score_levels)) {
         s_min <- min(raw_score)
         s_max <- max(raw_score)
@@ -204,6 +205,11 @@
             stop("Observed `score` values fall outside `score_levels`.", call. = FALSE)
         }
     }
+    .mfrm_check_category_span(
+        scores = raw_score, rmin = min(score_levels), rmax = max(score_levels),
+        rmin_declared = score_levels_supplied, rmax_declared = score_levels_supplied,
+        mode = "error", caller = "fit_mfrm_drift()"
+    )
     K <- length(score_levels)
     x_idx <- match(raw_score, score_levels)
     person_levels <- .drift_order_id_levels(df[[person]])

@@ -515,6 +515,7 @@
                           warn_connectivity = TRUE,
                           maxit = 400L,
                           reltol = 1e-9, on_unmatched_anchor = "error", repeated_ratings = "review", missing_codes = NULL,
+                          max_categories = 50L,
                           step_formula = NULL, .encoded = NULL) {
   t0 <- proc.time()[[3L]]
   model <- .mfrm_model_code(model)
@@ -537,6 +538,7 @@
   xtreme <- fc$xtreme
   whexact <- fc$whexact
   .mfrm_validate_numerics(quad_points, maxit, reltol, slope_prior_sd, facet_prior_sd, xtreme)
+  max_categories <- .mfrm_validate_max_categories(max_categories)
   interaction_policy <- match.arg(interaction_policy %||% "strict", c("strict", "observed_cells", "regularized"))
   if (!is.null(interaction_prior_sd)) {
     if (!is.numeric(interaction_prior_sd) || is.complex(interaction_prior_sd) ||
@@ -588,7 +590,8 @@
     facet_formulas = facet_formulas,
     facet_data = facet_data,
     facet_interactions = facet_interactions,
-    interaction_policy = interaction_policy
+    interaction_policy = interaction_policy,
+    max_categories = max_categories
   )
 
   if (is.null(.encoded) && !is.null(step_formula)) {
@@ -999,7 +1002,15 @@ mfrm_batch_fit <- function(data,
       stop("Scores in `score_matrix` fall outside the rubric bounds or declared `category_support`.", call. = FALSE)
     }
     smat0 <- matrix(as.integer(score_offset), nrow = enc$n_obs, ncol = ncol(score_matrix))
-    for (i in seq_len(ncol(smat0))[-1L]) .mfrm_warn_score_gap(eligible_scores[, i], enc$retained_rows)
+    for (i in seq_len(ncol(smat0))[-1L]) {
+      .mfrm_check_category_span(
+        eligible_scores[, i], enc$rating_min, enc$rating_max,
+        rmin_declared = user_rmin_declared, rmax_declared = user_rmax_declared,
+        input_rows = enc$retained_rows, missing_codes = missing_codes,
+        mode = "error", caller = "mfrm_batch_fit()"
+      )
+      .mfrm_warn_score_gap(eligible_scores[, i], enc$retained_rows)
+    }
     pre_errors <- rep(NA_character_, ncol(smat0))
     if (method == "MML" && !is.null(population_formula)) {
       audit_enc <- enc

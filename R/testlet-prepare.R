@@ -215,6 +215,11 @@
   if (any(y_int < r_min | y_int > r_max)) {
     stop("Observed `score` values fall outside `[rating_min, rating_max]`.", call. = FALSE)
   }
+  .mfrm_check_category_span(
+    scores = y_int, rmin = r_min, rmax = r_max,
+    rmin_declared = !is.null(rating_min), rmax_declared = !is.null(rating_max),
+    input_rows = kept_idx, mode = "error", caller = "fit_mfrm_testlet()"
+  )
   score_levels <- seq.int(r_min, r_max)
   K <- length(score_levels) - 1L
   y0 <- y_int - r_min

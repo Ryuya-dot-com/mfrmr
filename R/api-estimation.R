@@ -7,7 +7,7 @@
 
 .mfrm_fit_control_keys <- function() c("quad_points", "mml_integration", "maxit", "reltol", "facet_shrinkage",
 "facet_prior_sd", "interaction_prior_sd", "slope_prior_sd", "jml_penalty", "person_score",
-"xtreme", "whexact", "facets_compat", "bias_facets", "warn_connectivity")
+"xtreme", "whexact", "facets_compat", "bias_facets", "warn_connectivity", "max_categories")
 
 .mfrm_fit_defaults <- function() list(data = NULL, person = NULL, facets = NULL, score = NULL, model = "RSM",
     method = "MML", step_facet = NULL, step_formula = NULL, slope_facet = NULL, slope_reference = NULL, slope_type = "full_predictor",
@@ -18,7 +18,8 @@
     facet_interactions = NULL, interaction_policy = "strict", facet_shrinkage = "none", facet_prior_sd = NULL,
     interaction_prior_sd = NULL, slope_prior_sd = NULL, quad_points = 31L,
     mml_integration = "auto", xtreme = 0, jml_penalty = "none", whexact = FALSE, facets_compat = FALSE, bias_facets = NULL, warn_connectivity = TRUE,
-    maxit = 400L, reltol = 1e-09, missing_codes = NULL, on_unmatched_anchor = "error", repeated_ratings = "review")
+    maxit = 400L, reltol = 1e-09, missing_codes = NULL, on_unmatched_anchor = "error", repeated_ratings = "review",
+    max_categories = 50L)
 
 .mfrm_fit_names <- function() {
     names(.mfrm_fit_defaults())
@@ -236,14 +237,6 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
     fit$provenance <- .mfrm_calibration_provenance(fit, resolved)
     fit$refit_signature <- .mfrm_refit_signature(fit)
     fit
-}
-
-.mfrm_recode_fit_input <- function(data, person, facets, score, missing_codes) {
-    if (is.null(missing_codes) || isFALSE(missing_codes)) return(data)
-    defaults <- isTRUE(missing_codes) || identical(tolower(as.character(missing_codes)), "default")
-    recode_missing_codes(data, columns = if (defaults) score else c(person, facets, score),
-        codes = if (defaults) c("99", "999", "-1", "N", "NA", "n/a", ".", "") else missing_codes,
-        verbose = FALSE)
 }
 
 prepare_mfrm_population_scaffold <- function(data, person, population_formula = NULL, person_data = NULL,

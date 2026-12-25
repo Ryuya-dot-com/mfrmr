@@ -4,6 +4,19 @@ Unreleased.
 
 ## Bug fixes and reliability
 
+- **Pre-estimation guard for suspected undeclared missing-value codes and overly sparse scales.**
+  - `fit_mfrm()`, `fit_mfrm_testlet()`, `fit_mfrm_drift()`, `mfrm_analysis()`,
+    and `mfrm_batch_fit()` now stop immediately before optimization when an
+    inferred rating scale contains isolated sentinel values (such as `99` or
+    `999`) or spans more than 25 sparse categories (or more than 50 ultra-sparse
+    categories when declared; overridable via `control = list(max_categories = ...)`).
+    Exploratory `describe_mfrm_data()` warns instead of stopping. Pass
+    `missing_codes = TRUE` (or an explicit code vector) to drop sentinel codes.
+- **Unified internal ratings preparation across data inspection and estimation.**
+  - `describe_mfrm_data()`, `check_mfrm_connectivity()`, and `fit_mfrm()` now
+    share one preparation core for missing-code recoding, ID trimming, row
+    filtering, roundoff normalization, category bounds, and radix level ordering,
+    eliminating silent divergence risk between inspection and calibration.
 - **Unmarked non-ASCII / Japanese CSV input no longer errors during sorting.**
   - Character columns read with `read.csv()` that carry `"unknown"` encoding
     (such as Japanese examinee, rater, or criterion names) previously failed
