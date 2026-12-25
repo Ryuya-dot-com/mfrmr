@@ -337,8 +337,7 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
             stop("Drift comparisons with reference anchors require the same additive RSM/PCM estimator and step structure.",
                 call. = FALSE)
         }
-        candidates <- match(paste(drift_df$Facet, drift_df$Level, sep = "/"), paste(ref$Facet, ref$Level,
-            sep = "/"))
+        candidates <- .mfrm_match_elements(drift_df, ref)
         drift_df$Status[!is.na(candidates)] <- "reference_anchor"
         compare <- is.na(candidates) & drift_df$Facet %in% ref$Facet
         args$warn_connectivity <- FALSE
@@ -353,7 +352,7 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
             if (include_person) measured <- rbind(measured, data.frame(Facet = target_key,
                 Level = reference_fit$person$Person, Estimate = reference_fit$person$Estimate,
                 ModelSE = reference_fit$person$ModelSE))
-            idx <- match(paste(drift_df$Facet, drift_df$Level, sep = "/"), paste(measured$Facet, measured$Level, sep = "/"))
+            idx <- .mfrm_match_elements(drift_df, measured)
             drift_df$NewFree[compare] <- measured$Estimate[idx[compare]]
             drift_df$SE_New[compare] <- measured$ModelSE[idx[compare]]
             drift_df$Drift[compare] <- drift_df$NewFree[compare] - drift_df$Baseline[compare]
@@ -412,6 +411,15 @@ summary.mfrm_anchored_fit <- function(object, ...) {
         convergence_status = if (isTRUE(object$fit$converged)) "converged" else "not_converged")
     class(out) <- "summary.mfrm_anchored_fit"
     out
+}
+
+.mfrm_match_elements <- function(x, lookup) {
+    target <- data.frame(Facet = as.character(x$Facet), Level = as.character(x$Level),
+                         stringsAsFactors = FALSE)
+    index <- data.frame(Facet = as.character(lookup$Facet), Level = as.character(lookup$Level),
+                        .pos = seq_len(nrow(lookup)), stringsAsFactors = FALSE)
+    index <- index[!duplicated(index[c("Facet", "Level")]), , drop = FALSE]
+    .mfrm_left_join(target, index, by = c("Facet", "Level"))$.pos
 }
 
 .mfrm_aligned_drift <- function(raw, covariance, alignment) {
@@ -534,7 +542,7 @@ detect_anchor_drift <- function(fits, facets = NULL, drift_threshold = 0.5, flag
     rows <- list()
     for (w in setdiff(seq_along(fits), ref_idx)) {
         wf <- element_table(fits[[w]])
-        m <- match(paste(ref_tbl$Facet, ref_tbl$Level, sep = "\r"), paste(wf$Facet, wf$Level, sep = "\r"))
+        m <- .mfrm_match_elements(ref_tbl, wf)
         ok <- which(!is.na(m))
         if (length(ok) == 0L)
             next

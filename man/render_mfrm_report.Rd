@@ -79,6 +79,10 @@ observed-score Generalizability and Decision Studies (\code{G-Study}/\code{D-Stu
 rater diagnostics (\code{Fair(M)}, \code{ModelSE} vs \code{RealSE}, \code{Infit}/\code{Outfit}),
 optional \code{RajuSA-Welch} pairwise bias, DFF, and cut-score sensitivity tables,
 and individual rater calibration feedback cards.
+For group comparisons, the full report lists primary DFF decisions, group counts
+and suggested next checks by rater, including exclusions. The opening summary
+distinguishes fit and severity flags from primary group decisions, and a focused
+rater card includes the selected rater's DFF decision, evidence and next check.
 The opening summary highlights withheld pass decisions and limits of
 rater screening. When calibration requires review, it suggests a first check.
 The main facet, step and rater tables omit standard errors during review.

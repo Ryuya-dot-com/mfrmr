@@ -645,6 +645,7 @@
   step_audit <- .mfrm_step_support_audit(fit)
   if (isTRUE(step_audit$step_rank_deficient))
     reasons <- c(reasons, "unobserved_step_category")
+  reasons <- unique(reasons)
   base_ready <- list(ready = !length(reasons), status = if (length(reasons)) "review_required" else "ready", reason_codes = reasons)
   local <- .mfrm_local_readiness(fit, base_ready, boundary = boundary,
                                  conditional_rank = conditional_rank, step_audit = step_audit)

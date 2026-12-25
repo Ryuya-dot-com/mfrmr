@@ -1487,7 +1487,8 @@ predict.mfrm_testlet <- function(object,
     for (im in pr$interaction_meta) {
       c_lab <- paste(d[[im$facet_a]], d[[im$facet_b]], sep = ":")
       int_sub <- object$interactions[object$interactions$Interaction == im$name, , drop = FALSE]
-      sh_row <- sh_row + int_sub$Estimate[match(c_lab, int_sub$Cell)]
+      dir_int <- if (!is.null(pr$facet_signs)) -as.double(pr$facet_signs[[im$facet_a]]) else 1.0
+      sh_row <- sh_row + dir_int * int_sub$Estimate[match(c_lab, int_sub$Cell)]
     }
   }
   sg_row <- if (!is.null(pr$step_facet)) match(d[[pr$step_facet]], pr$step_owners) else rep.int(1L, n)

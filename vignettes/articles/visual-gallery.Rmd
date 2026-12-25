@@ -127,6 +127,18 @@ plot(
 )
 ```
 
+For grouped person distributions and rater-focused annotations, `plot(type = "wright")` (and `plot(wf, type = "dashboard")`) also accepts `density_overlay`, `person_group`, `group_layout` (`"overlay"` or `"columns"`), `highlight_raters`, and `rater_display` (`"location"`, `"infit"`, `"outfit"`, `"precision"`, or `"dff"` on a workflow with DFF diagnosis). Passing these options switches the default palette to `"viridis"` and the default `person_fill` to `"constant"` so group or rater encodings remain visually distinct:
+
+```{r wright-annotations, fig.height = 4.8, fig.alt = "Wright map highlighting two raters colored by Infit MnSq status with a density curve overlaid on the examinee histogram."}
+plot(
+  wf_op,
+  type = "wright",
+  density_overlay = TRUE,
+  highlight_raters = c("R01", "R04"),
+  rater_display = "infit"
+)
+```
+
 ## Rater severity, fit screening, and quality-control panels
 
 The rater plot shows estimates and 95% intervals for six raters. The default fit screen combines Infit outside 0.70–1.30 with an absolute ZSTD of at least 2. The workflow also checks each location against the mean for the panel. Inspect `tidy(wf_op, "raters")$screen_flagged` alongside the diagnostic label. An unresolved screen is recorded as `NA`.

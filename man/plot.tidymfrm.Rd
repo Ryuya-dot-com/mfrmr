@@ -35,7 +35,12 @@ Use \code{person_display = "dots"} for exact abilities. Fair average fill
 then shades the background by rounded scores on the common ruler.
 With Fair average fill, add \code{fair_average = TRUE} for the numeric ruler.
 Use \code{compact = TRUE} for a narrow figure with counts in place of element labels.
-These options also apply to the Wright map in a dashboard.
+Additional Wright map options include \code{density_overlay = TRUE} (density curve
+over a histogram), \code{person_group} with \code{group_layout = "overlay"} or
+\code{"columns"} (grouped distributions), \code{highlight_raters} (emphasized
+rater subset), and \code{rater_display} (\code{"location"}, \code{"infit"},
+\code{"outfit"}, \code{"precision"}, or \code{"dff"}). Unrecognized options
+raise an error. These options also apply to the Wright map in a dashboard.
 Pass \code{person_display = "stars", persons_per_star = 3, yardstick = 2} for
 two rows per logit. The right-hand Fair average ruler accepts a \code{reference_plan}.
 See \code{\link{plot.mfrm_fit}} for its reference conditions and bin boundaries.
@@ -81,8 +86,12 @@ replace stored lines. Use \code{cut_scores = NULL} to hide them.
 \item \code{"drift"}: Dynamic Markov rater severity trajectories across rating waves (\code{occasion}).
 \item \code{"qc"}: Four-panel model quality-control summary.
 \item \code{"dashboard"}: Four-panel workflow overview combining \code{"wright"}, \code{"raters"}, \code{"steps"}, and \code{"dstudy"} (or \code{"persons"}).
+The Wright panel accepts all Wright map options (including
+\code{density_overlay}, \code{person_group}, \code{group_layout},
+\code{highlight_raters}, and \code{rater_display}).
 The rater panel accepts the same \code{fit_statistic}, \code{fit_method},
 \code{mnsq_range}, \code{zstd_limit} and \code{reference_bands} options.
+Unrecognized options raise an error.
 }}
 
 \item{palette}{DFF support and paged plots default to \code{"viridis"}. Other plots use \code{"okabe_ito"} (default), \code{"viridis"}, or \code{"monochrome"}

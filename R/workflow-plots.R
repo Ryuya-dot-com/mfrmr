@@ -284,6 +284,11 @@
 #'     Fair average fill then shades the background in rounded score bands.
 #'     With Fair average fill, add `fair_average = TRUE` for the numeric ruler.
 #'     Use `compact = TRUE` for a narrow figure with counts in place of element labels.
+#'     Add `density_overlay = TRUE` to overlay a density curve on a histogram,
+#'     `person_group` (a vector or named group vector) with `group_layout`
+#'     (`"overlay"` or `"columns"`) to split examinees by group, and
+#'     `highlight_raters` with `rater_display` (`"location"`, `"infit"`, `"outfit"`,
+#'     `"precision"`, or `"dff"`) to annotate the selected rater facet.
 #'     The same options apply to the Wright map in a dashboard.
 #'     Pass `person_display = "stars", persons_per_star = 3, yardstick = 2`
 #'     for two rows per logit. The right-hand Fair average ruler accepts a `reference_plan`.
@@ -372,18 +377,44 @@ plot.tidymfrm <- function(x,
     if (is.null(x$fit)) stop("Run `step_mfrm_measure()` before plotting a dashboard.", call. = FALSE)
     types <- c(wright = "wright", raters = "raters", steps = "steps",
                fourth = if (!is.null(x$gtheory)) "dstudy" else "persons")
-    rater_args <- dots[intersect(names(dots), c("fit_statistic", "fit_method", "mnsq_range",
-                                               "zstd_limit", "reference_bands"))]
+    wright_keys <- setdiff(.mfrm_wright_allowed_args, "newdata")
+    rater_keys <- c("fit_statistic", "fit_method", "mnsq_range", "zstd_limit", "reference_bands")
+    person_keys <- c("cut_scores", "level")
+    allowed_dash <- unique(c(wright_keys, rater_keys, person_keys))
+    if (length(dots)) {
+      dn <- names(dots)
+      bad <- if (is.null(dn)) {
+        rep("", length(dots))
+      } else {
+        dn[!nzchar(dn) | !dn %in% allowed_dash]
+      }
+      if (length(bad)) {
+        .mfrm_unused_arguments(
+          "plot(..., type = 'dashboard')",
+          bad,
+          paste0("Valid dashboard options: ", paste(allowed_dash, collapse = ", "), ".")
+        )
+      }
+    }
+    rater_args <- dots[intersect(names(dots), rater_keys)]
+    wright_args <- dots[intersect(names(dots), wright_keys)]
+    wright_palette <- if (missing(palette) &&
+        (isTRUE(dots$density_overlay) || !is.null(dots$person_group) ||
+         !is.null(dots$rater_display) || !is.null(dots$highlight_raters))) {
+      "viridis"
+    } else {
+      palette
+    }
     dash <- structure(
       lapply(types, function(panel) {
-        args <- list(x = x, type = panel, palette = palette, base_size = base_size * 0.9,
+        args <- list(x = x, type = panel,
+                     palette = if (panel == "wright") wright_palette else palette,
+                     base_size = base_size * 0.9,
                      draw = FALSE, show_notes = show_notes)
         if (panel == "raters") args <- c(args, rater_args)
         if (panel %in% c("wright", "steps")) args$newdata <- newdata
-        if (panel == "persons") args <- c(args, dots[intersect(names(dots), c("cut_scores", "level"))])
-        if (panel == "wright") args <- c(args, dots[intersect(names(dots),
-          c("person_fill", "person_display", "binwidth", "yardstick", "persons_per_star",
-            "fair_average", "reference_plan", "compact"))])
+        if (panel == "persons") args <- c(args, dots[intersect(names(dots), person_keys)])
+        if (panel == "wright") args <- c(args, wright_args)
         do.call(plot.tidymfrm, args)
       }),
       class = "tidymfrm_dashboard"

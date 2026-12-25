@@ -886,7 +886,9 @@
 #' @param ... For Wright maps choose `person_display` ("histogram", "dots", "density", or "stars"),
 #'   `persons_per_star` (default 3 in star mode), `binwidth`, or `yardstick`
 #'   (rows per logit or a list with lines and range). Bars extend left from zero.
-#'   With `person_fill = "fair_average"` (default for `"histogram"` and `"dots"`), each histogram tile shows one person's
+#'   With `person_fill = "fair_average"` (default for standard `"histogram"` and `"dots"`;
+#'   `"constant"` when `density_overlay`, `person_group`, `highlight_raters`, or
+#'   `rater_display` is active), each histogram tile shows one person's
 #'   Fair average. Only the person tiles use the colour scale. Facet and step markers always use dark neutral shapes without colour encoding. Pass `person_fill = "constant"` for solid bars. A supplied `reference_plan`
 #'   applies to the colours and the ruler. With `person_display = "dots"`,
 #'   exact abilities are shown against optional bands of rounded Fair average
@@ -894,6 +896,14 @@
 #'   The right-hand ruler is hidden when fill shows Fair averages and shown
 #'   otherwise. Use `fair_average = TRUE` or `FALSE` to override this choice.
 #'   Use `compact = TRUE` to show counts in place of individual element labels.
+#'   Additional Wright map options: `density_overlay = TRUE` overlays a smooth
+#'   density curve on a histogram; `person_group` splits examinees by group
+#'   (named vector aligned to person IDs, or length-`n_person` vector in fitted
+#'   person order) with `group_layout = "overlay"` (default) or `"columns"`;
+#'   `highlight_raters` highlights selected levels of the rater facet; and
+#'   `rater_display` selects `"location"` (default), `"infit"`, `"outfit"`,
+#'   `"precision"`, or `"dff"` (on a `tidymfrm` workflow with DFF diagnosis).
+#'   Unrecognized Wright map arguments raise an error.
 #'   In `type = "persons"`, `level` sets the nominal Real-SE interval level for ability.
 #'   The ruler and bands share the pooled step-group mix or a supplied
 #'   `reference_plan` as in [fair_average_table()]. See `attr(p, "mfrm_fair_average")` for displayed ticks.

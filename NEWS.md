@@ -24,17 +24,36 @@ Unreleased.
     integer scores have any gap greater than 1 (including `{2, 4, 6}` and
     `{10, 20, 30}`), while retaining scale-invariant estimates.
   - Fixed `fit_mfrm_testlet()` interaction sign alignment when
-    `positive_facets` includes the first facet in a pair, aligned anchored
-    default `Fair(M)` shifts with `fit_mfrm()`, retained finite person point
+    `positive_facets` includes the first facet in a pair (across estimation,
+    `predict()`, `fitted()`, and `residuals()`), aligned anchored
+    default `Fair(M)` shifts with `fit_mfrm()` (and updated the
+    `reference_plan` help text), retained finite person point
     estimates and `Fair(M)` (with SEs, CIs, and affected steps withheld) on
     converged RSM fits with unused outer rubric categories, and corrected the
     misleading `model = 'RSM'` review advice.
+  - Made `analyze_dff()` reference/focal group selection and remaining
+    character-sorting helpers locale-independent via radix ordering (e.g.,
+    mixed-case `"Non-native"` vs `"native"` now keeps the same reference group
+    and contrast sign across C and UTF-8 locales).
+  - Hardened `analyze_dff(method = "logistic")` and
+    `interrater_agreement(fit)` against floating-point score perturbations at
+    the `1e-9` level, and replaced delimiter-based element matching in
+    `anchor_to_baseline()` and `detect_anchor_drift()` with exact
+    `(Facet, Level)` key matching so labels containing `/` cannot collide.
+  - Deduplicated `population_variance_not_resolved` in readiness reason codes,
+    emitted the near-boundary extreme concentration warning once per
+    `fit_mfrm()` / `mfrm_analysis()` call, and surfaced `near_boundary` in
+    `print.mfrm_fit()`, `print.tidymfrm()`, `summary.tidymfrm()`, and
+    `render_mfrm_report()`.
   - Integrated Wright map grouped/overlay densities and rater highlights
     (`density_overlay`, `person_group`, `group_layout`, `highlight_raters`,
-    `rater_display`), DFF review summaries/plots (`summary()$review`,
-    `plot(dff, type = "review")`, `plot(wf, type = "dff_review")`), and
-    connectivity overlap/assignment tile plots (`type = "heatmap"`,
-    `"overlap"`, `raters`, `collapse`).
+    `rater_display`), documented all five arguments in `plot.mfrm_fit()`,
+    `plot.tidymfrm()`, and vignettes, rejected unrecognized/misspelled Wright
+    and dashboard arguments with an error, forwarded all Wright options through
+    `plot(wf, type = "dashboard")`, added DFF review explanations to focused
+    rater cards and full reports (`"DFF review by rater"`, `print.tidymfrm()`),
+    and integrated connectivity overlap/assignment tile plots
+    (`type = "heatmap"`, `"overlap"`, `raters`, `collapse`).
   - Added missing `diagnose_mfrm` figure description in
     `pkgdown/post-reference.R`.
   - Updated `vignettes/mfrmr-get-started.Rmd`,

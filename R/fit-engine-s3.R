@@ -780,6 +780,12 @@ print.mfrm_fit <- function(x, ...) {
     cat("  Inference:", readiness$status, if (length(readiness$reason_codes))
         paste0(" (", paste(readiness$reason_codes, collapse = ", "), ")")
     else "", "\n")
+    nb <- x$boundary_audit$near_boundary %||% .mfrm_near_boundary_elements(x)
+    if (is.data.frame(nb) && nrow(nb) > 0L) {
+        cat("  Near-boundary concentration:",
+            paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
+                  collapse = ", "), "\n")
+    }
     .mfrm_print_review(readiness, x$interactions)
     if (!isTRUE(readiness$ready)) {
         next_cmd <- .mfrm_next_command(readiness$reason_codes, is_workflow = FALSE)

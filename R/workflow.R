@@ -1113,7 +1113,9 @@ step_mfrm_gtheory <- function(wf,
 #' @param dff_group Optional person-group column name in `data` for DFF screening.
 #'   Inspect person overlap and score frequencies in `summary(wf)$dff_support`,
 #'   group counts in `diagnostics$dff_eligibility` and decisions in
-#'   `summary(wf)$dff_screening`. If no rater qualifies, the workflow warns
+#'   `summary(wf)$dff_screening`. See `summary(wf)$dff_review` for each rater's
+#'   primary decision, available group counts and suggested next check.
+#'   If no rater qualifies, the workflow warns
 #'   and retains the exclusions without a test table.
 #' @param dff_min_obs Minimum ratings per group for each rater (default `10L`,
 #'   matching [analyze_dff()]). Pass `dff_min_obs = 2L` for the pre-0.4.8
@@ -1722,6 +1724,12 @@ print.tidymfrm <- function(x, ...) {
       cat(strwrap(c(action, "See ?mfrmr_messages for checks and examples."), prefix = "  "), sep = "\n")
     .mfrm_print_fit_linkage(x$fit$connectivity, readiness, fit_summary$rater_links)
     cat("  Calibration inference:", readiness$status, paste(readiness$reason_codes, collapse = ", "), "\n")
+    nb <- fit_summary$near_boundary
+    if (is.data.frame(nb) && nrow(nb) > 0L) {
+      cat("  Near-boundary concentration:",
+          paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
+                collapse = ", "), "\n")
+    }
     if (!isTRUE(readiness$ready)) {
       next_cmd <- .mfrm_next_command(readiness$reason_codes, is_workflow = TRUE)
       if (!is.null(next_cmd)) cat("  Next check:", next_cmd, "\n")
@@ -1788,6 +1796,7 @@ print.tidymfrm <- function(x, ...) {
     if (!is.null(dg$dff) || !is.null(dg$dff_eligibility)) {
       ov <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)$overview
       cat(sprintf("  DFF (%s vs %s) | %s\n", ov$Reference, ov$Focal, .mfrm_dff_counts(ov)))
+      cat("  See summary(wf)$dff_review for decisions, group counts and next checks.\n")
     }
     cat(strwrap(.mfrm_residual_note(.tidymfrm_obs_col(dg$observations, "UnexpectedFlag")),
                 prefix = "  "), sep = "\n")
@@ -1821,6 +1830,7 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
   if (!is.null(fit_summary$contrasts)) tables <- c(tables, .mfrm_contrast_tables(fit_summary$contrasts))
   list(
     readiness = fit_summary$readiness,
+    near_boundary = if (!is.null(fit_summary)) fit_summary$near_boundary else NULL,
     metadata = .mfrm_report_metadata(object),
     report_tables = tables,
     model_label = if (!is.null(fit_summary)) .tidymfrm_model_label(object$fit, fit_summary),

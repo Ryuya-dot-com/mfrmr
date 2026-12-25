@@ -36,7 +36,9 @@ screening: \code{"facets"} (FACETS 4.5.3 \code{RajuSA-Welch} df convention) or \
 \item{dff_group}{Optional person-group column name in \code{data} for DFF screening.
 Inspect person overlap and score frequencies in \verb{summary(wf)$dff_support},
 group counts in \verb{diagnostics$dff_eligibility} and decisions in
-\verb{summary(wf)$dff_screening}. If no rater qualifies, the workflow warns
+\verb{summary(wf)$dff_screening}. See \verb{summary(wf)$dff_review} for each
+rater's primary decision, available group counts and suggested next check.
+If no rater qualifies, the workflow warns
 and retains the exclusions without a test table.}
 
 \item{dff_min_obs}{Minimum ratings per group for each rater (default \code{10L},

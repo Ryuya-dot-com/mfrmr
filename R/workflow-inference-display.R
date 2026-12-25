@@ -385,8 +385,21 @@
   wf
 }
 
+# Keep the fit screen separate from the availability of a group comparison.
+.tidymfrm_dff_review <- function(rt, dg) {
+  review <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)$review
+  if (!NROW(review)) return(rt)
+  index <- match(rt$Level, review$Level)
+  rows <- which(!is.na(index))
+  if (!length(rows)) return(rt)
+  check <- review[index[rows], , drop = FALSE]
+  rt$RecommendedAction[rows] <- paste(rt$RecommendedAction[rows], "Group comparison -",
+                                      paste0(check$Decision, "."), check$NextCheck)
+  rt
+}
+
 # Recheck saved workflows at every reporting entry without refitting the model.
-.tidymfrm_refresh <- function(wf) {
+.tidymfrm_refresh <- function(wf, separate_dff = FALSE) {
   wf <- .tidymfrm_check_diagnostics(wf)
   old_linkage <- wf$connectivity$rater_linkage
   legacy <- !is.null(wf$fit$encoding) && !"rater_panels" %in% names(wf$spec)
@@ -519,11 +532,21 @@
       wf$diagnostics$dff <- tb
     }
   }
+  if (NROW(wf$diagnostics$dff) || NROW(wf$diagnostics$dff_eligibility)) {
+    # An acceptable fit screen cannot clear the group comparison.
+    plain <- rt$RecommendedAction %in% c(
+      "Maintain current rubric calibration.",
+      "No screening flag. Continue routine review of rubric use."
+    )
+    rt$RecommendedAction[plain] <- "Fit passed the screening rule."
+  }
   rt$ScreenFlagged <- .tidymfrm_rater_flags(rt)
   wf$diagnostics$raters <- rt
   if (!is.null(wf$diagnostics$dff))
     wf$diagnostics$dff <- .mfrm_review_saved_dff(wf$diagnostics$dff,
       wf$diagnostics$dff_settings, wf$diagnostics[["split_dff_audited"]])
+  if (!separate_dff && (!isTRUE(r$ready) || !is.null(wf$diagnostics$mnsq_range)))
+    wf$diagnostics$raters <- .tidymfrm_dff_review(rt, wf$diagnostics)
   if (!is.null(wf$diagnostics$decisions)) wf$diagnostics$decisions <-
     .tidymfrm_cut_decisions(
       wf$fit,

@@ -347,7 +347,30 @@
   list(plot = p, notes = notes, limits = limits, axis_x = axis_x, axis_labels = axis_labels, label = person_label)
 }
 
+.mfrm_wright_allowed_args <- c(
+  "person_display", "binwidth", "newdata", "persons_per_star", "yardstick",
+  "fair_average", "reference_plan", "person_fill", "compact",
+  "density_overlay", "person_group", "group_layout",
+  "highlight_raters", "rater_display",
+  "facet", "fit_method", "mnsq_range", "level", "se_type"
+)
+
 .mfrm_wright_view <- function(fit, palette, base_size, facet, dots, diagnostics = NULL) {
+  if (length(dots)) {
+    dn <- names(dots)
+    bad <- if (is.null(dn)) {
+      rep("", length(dots))
+    } else {
+      dn[!nzchar(dn) | !dn %in% .mfrm_wright_allowed_args]
+    }
+    if (length(bad)) {
+      .mfrm_unused_arguments(
+        "plot(..., type = 'wright')",
+        bad,
+        paste0("Valid Wright map options: ", paste(.mfrm_wright_allowed_args, collapse = ", "), ".")
+      )
+    }
+  }
   fit <- .mfrm_refresh_steps(fit)
   raters <- .mfrm_wright_raters(fit, facet, dots, diagnostics, palette)
   p <- .mfrm_gg_wright(

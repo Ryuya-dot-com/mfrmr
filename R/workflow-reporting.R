@@ -471,7 +471,7 @@ format_mfrm_table <- function(x,
 .mfrm_build_pseudonym_map <- function(ids, prefix) {
   vals <- as.character(ids)
   vals <- vals[!is.na(vals) & nzchar(trimws(vals))]
-  u <- sort(unique(vals))
+  u <- sort(unique(vals), method = "radix")
   if (!length(u)) return(stats::setNames(character(0), character(0)))
   width <- max(2L, nchar(length(u)))
   stats::setNames(sprintf("%s_%0*d", prefix, width, seq_along(u)), u)
@@ -693,6 +693,11 @@ format_mfrm_table <- function(x,
 #' rater diagnostics (`Fair(M)`, `ModelSE` vs `RealSE`, `Infit`/`Outfit`),
 #' optional `RajuSA-Welch` pairwise bias, DFF, and cut-score sensitivity tables,
 #' and individual rater calibration feedback cards.
+#' For group comparisons, the full report lists primary DFF decisions, group
+#' counts and suggested next checks by rater, including exclusions. The opening
+#' summary distinguishes fit and severity flags from primary group decisions,
+#' and a focused rater card includes the selected rater's DFF decision, evidence
+#' and next check.
 #' The opening summary highlights withheld pass decisions and limits of
 #' rater screening. When calibration requires review, it suggests a first check.
 #' The main facet, step and rater tables omit standard errors during review.
@@ -840,7 +845,7 @@ render_mfrm_report <- function(x,
     stop("Supply facet_contrasts with population_alternative.", call. = FALSE)
   if (!is.null(facet_contrasts) && !is.null(rater))
     stop("Supply facet_contrasts to the assessment report.", call. = FALSE)
-  x <- .tidymfrm_refresh(x)
+  x <- .tidymfrm_refresh(x, separate_dff = !is.null(rater))
   anon_maps <- if (isTRUE(anonymize)) .mfrm_collect_report_id_maps(x) else NULL
   anon_banner <- "Identifiers anonymized: person and rater IDs are replaced with deterministic pseudonyms (Person_XX, Rater_XX) in sorted label order; original identifiers are omitted from this report."
   format <- match.arg(format)
@@ -1061,6 +1066,7 @@ render_mfrm_report <- function(x,
     "DFF eligibility by rater" = dg$dff_eligibility,
     "DFF primary tests" = if (NROW(ov)) ov[c("ElementsTotal", "ElementsExcluded", "ElementsUnavailable",
         "ElementsTested", "Flagged", "Adjustment", "AdjustmentN")],
+    "DFF review by rater" = dff$review,
     "DFF decisions by rater" = dff$screening,
     "MH persons by group" = dff$mh_persons,
     "Dynamic Markov Rater Drift Summary" = if (!is.null(x[["drift"]])) as.data.frame(x[["drift"]], component = "severity"),
@@ -1099,13 +1105,28 @@ render_mfrm_report <- function(x,
   }
   linkage <- .tidymfrm_linkage_notes(x)
   cut_note <- .tidymfrm_cut_note(dg$decisions, x$fit)
-  start_here <- c(cut_note, .tidymfrm_review_note(x, readiness),
+  group_note <- NULL
+  if (NROW(dff$review)) {
+    review[1L] <- paste("Fit and severity -", review[1L])
+    counts <- table(dff$review$Decision)
+    group_note <- paste("Primary group comparisons -", paste(names(counts), counts, collapse = ", "))
+    if (!is.finite(ov$ElementsExcluded))
+      group_note <- paste(group_note, "(exclusion counts unavailable)")
+    group_note <- paste0(group_note, ". See DFF review by rater.")
+  }
+  nb <- fit_summary$near_boundary
+  nb_note <- if (is.data.frame(nb) && nrow(nb) > 0L) {
+    sprintf("Near-boundary concentration: %s. Extreme estimates can distort the sum-to-zero origin, Fair(M), and pass rates; verify these ratings and consider sensitivity analysis.",
+            paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
+                  collapse = ", "))
+  }
+  start_here <- c(cut_note, nb_note, .tidymfrm_review_note(x, readiness),
                   if (isFALSE(readiness$ready))
                     "Use the fitted values for diagnosis only. Defer rater judgments and check each planned comparison separately.",
                   lead, design,
                   if (isTRUE(conn$rater_linkage$n_components > 1L)) linkage,
                   if (!isFALSE(readiness$ready)) calibration, fit_summary$population$fixed_assumption$note,
-                  fit_summary$inference_scope, review[1L],
+                  fit_summary$inference_scope, review[1L], group_note,
                   .tidymfrm_small_panel_note(dg),
                   if (!is.null(dg)) review[2L])
   interpretation <- unique(c(calibration, roster_note, linkage, anchors, plan$notes,

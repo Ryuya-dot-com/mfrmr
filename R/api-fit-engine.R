@@ -451,7 +451,11 @@
         warning("One or more rating categories within a step ladder have zero observed counts. Affected step thresholds are withheld. ",
             .mfrm_review_action("unobserved_step_category"), " See ?mfrmr_messages.",
             call. = FALSE)
-    nb <- out$boundary_audit$near_boundary
+    out
+}
+
+.mfrm_warn_near_boundary <- function(fit) {
+    nb <- fit$boundary_audit$near_boundary %||% .mfrm_near_boundary_elements(fit)
     if (is.data.frame(nb) && nrow(nb) > 0L) {
         nb_desc <- paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
                          collapse = ", ")
@@ -459,7 +463,7 @@
             ". Although not fully separated, extreme estimates can distort the sum-to-zero origin, Fair(M), and pass rates. ",
             "Verify these ratings and consider sensitivity analysis.", call. = FALSE)
     }
-    out
+    invisible(nb)
 }
 
 
@@ -662,6 +666,7 @@
     out <- .mfrm_activate_eb_facets(out, facet_prior_sd = facet_prior_sd)
   }
   .mfrm_warn_fixed_population(out$population$fixed_assumption)
+  .mfrm_warn_near_boundary(out)
   state <- .mfrm_joint_wald(out, out$readiness)
   if (!is.null(state) && state != "regular") .mfrm_warn_joint(state)
   out

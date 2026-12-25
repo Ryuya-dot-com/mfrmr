@@ -195,7 +195,9 @@ eight people. Empty bins are blank. Large tallies use a multiplier. Facet column
 signs in star and yardstick displays give the sign of the fitted facet in the predictor.
 
 Use \code{person_fill = "fair_average"} with the histogram to colour one
-tile per finite ability. The default \code{"constant"} keeps solid bars.
+tile per finite ability. It is the default for standard histograms and dots;
+when \code{density_overlay = TRUE}, \code{person_group}, \code{highlight_raters},
+or \code{rater_display} is used, the default switches to \code{"constant"} solid bars.
 Read the row on the logit axis, the length as a count and the colour as an
 expected rating on the original rubric. Within each bin the lowest Fair
 averages are nearest the zero count. The colour scale spans the declared
@@ -205,6 +207,27 @@ by shape and column, and their positions in logits.
 Unavailable averages are grey (black in monochrome). When calibration
 requires review, colours are withheld and any remaining bars are grey.
 Stars and densities do not show individual scores.
+
+For grouped distributions and rater annotations on Wright maps, five
+additional arguments are supported (and misspelled arguments raise an error):
+\itemize{
+\item \code{density_overlay}: Logical; when \code{TRUE} with
+\code{person_display = "histogram"}, overlays a smooth kernel density curve
+on the person histogram.
+\item \code{person_group}: Optional grouping vector (named by person ID, or
+one label per fitted person) for stratified histogram or density displays.
+\item \code{group_layout}: Layout for \code{person_group}: \code{"overlay"}
+(default, superposed curves/bars) or \code{"columns"} (separate side-by-side
+group columns).
+\item \code{highlight_raters}: Optional vector of finite-estimated levels in
+the selected rater \code{facet} to emphasize while keeping other raters as
+muted context points.
+\item \code{rater_display}: Marker annotation mode for the rater column:
+\code{"location"} (default), \code{"infit"} or \code{"outfit"} (using
+\code{fit_method} and \code{mnsq_range}), \code{"precision"} (confidence
+intervals using \code{level} and \code{se_type}), or \code{"dff"} (saved DFF
+screening decisions on a \code{tidymfrm} workflow).
+}
 
 By default the tiles use each person's \code{FairM}. With different
 assignments, these can differ from the pooled ruler at the same ability.

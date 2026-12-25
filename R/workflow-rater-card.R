@@ -136,8 +136,32 @@
       "Active Infit MnSq and ZSTD are unavailable."
     else "Active Infit ZSTD is unavailable. Infit MnSq is within bounds, so the joint fit rule is not met."
   }
-  notes <- c(paste("Rater:", rater, "|", rx$DiagnosticFlag),
+  dg <- wf$diagnostics
+  dff <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)
+  j <- match(rater, dff$review$Level)
+  group_notes <- NULL
+  if (!is.na(j)) {
+    review <- dff$review[j, , drop = FALSE]
+    method <- dff$overview$Method
+    label <- switch(method, mh = "MH", logistic = "cumulative logit",
+                    mml_lrt = "MML likelihood ratio", cml_lrt = "CML likelihood ratio",
+                    raju_welch = "RajuSA-Welch", NULL)
+    label <- paste(c("Group comparison", label), collapse = " ")
+    group_notes <- c(paste(label, "-", review$Decision), review$Evidence, review$NextCheck)
+    if (dff$screening$Status[j] %in% c("flagged", "not_flagged", "tested")) {
+      if (isTRUE(dff$screening$RepeatedWithinPerson[j]))
+        group_notes <- c(group_notes, .mfrm_dff_dependence_note(dff$overview))
+      group_notes <- c(group_notes, .mfrm_dff_matching_note(dff$overview))
+    }
+  }
+  header_note <- if (length(group_notes)) {
+    paste("Rater:", rater, "| Fit and severity screen -", rx$DiagnosticFlag)
+  } else {
+    paste("Rater:", rater, "|", rx$DiagnosticFlag)
+  }
+  notes <- c(header_note,
              paste("Recommended review:", rx$RecommendedAction),
+             group_notes,
              if (ready) rule_note,
              .mfrm_residual_note(.tidymfrm_obs_col(obs, "UnexpectedFlag")),
              if (!ready) "Use residuals only to review this provisional calibration.",

@@ -512,7 +512,7 @@
   row_idx <- which(keep)
   d_work <- orig_df[keep, , drop = FALSE]
   g_chr <- g_chr[keep]
-  g_lvls <- sort(unique(g_chr))
+  g_lvls <- sort(unique(g_chr), method = "radix")
   if (length(g_lvls) < 2L) {
     stop("Grouping column '", group, "' must have at least 2 distinct levels.", call. = FALSE)
   }
@@ -962,7 +962,8 @@
   # 4. Logistic / Cumulative-Logit Uniform & Non-Uniform DFF
   p_map <- stats::setNames(st$theta, enc0$person_levels)
   th_obs <- p_map[as.character(d_work[[enc0$person_col]])]
-  y_obs <- as.numeric(d_work[[enc0$score_col]])
+  # Use the same ordered categories as calibration, including for saved fits.
+  y_obs <- enc0$score0[row_idx]
   rows_log <- lapply(cand_elems, function(el) {
     idx_e <- which(as.character(d_work[[facet]]) == el & is.finite(th_obs))
     ye <- y_obs[idx_e]
@@ -1417,6 +1418,12 @@ interrater_agreement <- function(data, person = "Person", rater = "Rater", score
                 context_facets <- setdiff(enc$base_facets, rater)
         }
         df <- enc$retained_data
+        if (identical(score, enc$score_col) && is.numeric(df[[score]])) {
+            # Preserve substantive discrepancies for the model-support check.
+            category <- enc$rating_min + enc$score0
+            close <- which(abs(as.double(df[[score]]) - category) <= 1e-8)
+            df[[score]][close] <- category[close]
+        }
     }
     else if (is.data.frame(data)) {
         if (has_unit) {
