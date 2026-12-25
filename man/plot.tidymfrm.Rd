@@ -58,7 +58,12 @@ fits the symbols distinguish the two calculation methods. See
 \item \code{"fit_sensitivity"}: Flagged-element counts across the primary and comparison ranges.
 Set \code{reference_bands} for custom limits or \code{half_widths} for the symmetric MnSq and ZSTD curve. See \code{\link{plot.mfrm_fit}}.
 \item \code{"cut_sensitivity"}: Candidate pass rate (\code{Fair(M) >= Cut}) and 90\% borderline examinee counts (\code{ModelSE} vs \code{RealSE}) across candidate \code{Fair(M)} cutoffs.
-\item \code{"anchors"}: One-step anchor displacement with conditional Wald confidence intervals and reference band (\code{displacement_band}, default \code{0.50} logits).
+\item \code{"anchors"}: One-step anchor displacement with conditional Wald
+confidence intervals, reference band (\code{displacement_band}, default
+\code{0.50} logits), and interval level (\code{level}, default \code{0.95}).
+When a facet has only 1 or 2 observed anchors, a caption warns that drift can
+be absorbed into the population mean (1 anchor) or split across both anchors
+(2 anchors) and remain inside the band.
 \item \code{"steps"} / \code{"category_curves"}: Category characteristic curves (CCCs) and Andrich step thresholds.
 \item \code{"dff_review"} displays two-group person counts, contrasts,
 unadjusted Wald intervals, and screening decisions, or multi-group observed

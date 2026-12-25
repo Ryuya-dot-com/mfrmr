@@ -231,14 +231,25 @@ connectivity across groups and withholds disconnected levels with
 adds person-clustered sandwich omnibus Wald tests (\code{SandwichStat},
 \code{SandwichP}, \code{SandwichPAdj}, \code{SandwichFlagged}) alongside
 pairwise \code{SandwichP} for robustness under within-person dependence.
+Two-group \code{method = "mml_lrt"} likewise reports \code{SandwichStat},
+\code{SandwichP}, \code{SandwichPAdj}, and \code{SandwichFlagged}.
+Sandwich covariance blocks apply group-level Bell-McCaffrey CR2 scaling
+\eqn{\sqrt{n_g / (n_g - 1)}} per group person count \eqn{n_g}.
+Two-group and pairwise comparisons use Satterthwaite \emph{t} / \emph{F}
+tests (\code{df1 = 1}) with \code{SandwichSE} updated to the scaled SE.
+Multi-group omnibus tests use the Pustejovsky-Tipton HTZ \emph{F}
+approximation with Satterthwaite denominator degrees of freedom, falling
+back to the total-cluster Hotelling \emph{F} when a group has fewer than
+two persons.
 
 For \code{method = "mml_lrt"} and \code{"cml_lrt"} (both two-group and
 multi-group), \code{purify = TRUE} runs stepwise sequential purification so
 flagged elements are split across groups instead of contaminating the invariant
 baseline; iteration details are saved in \code{$purification} (including
 \code{criterion}, which automatically switches to \code{"sandwich"} for
-multi-group \code{"mml_lrt"} when repeated within-person ratings are present,
-preventing halo-induced false splits). If testing an
+\code{"mml_lrt"} in both two-group and multi-group analyses when repeated
+within-person ratings are present, preventing halo-induced false splits). If
+testing an
 unsplit element would leave zero invariant anchors, it is skipped with reason
 \code{no_remaining_anchor_element}. Alternatively, \code{anchor_levels} runs
 a free-baseline LRT holding only the specified levels invariant across groups

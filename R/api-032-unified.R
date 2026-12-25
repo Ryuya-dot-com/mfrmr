@@ -909,12 +909,17 @@
         n_el_persons <- length(unique(enc_sp$person0[
           enc_sp$facet_mat0[, f_pos] %in% (pair - 1L) & enc_sp$weight > 0
         ]))
+        pair_clusters <- vapply(pair, function(ii) {
+          length(unique(enc_sp$person0[enc_sp$facet_mat0[, f_pos] == (ii - 1L) & enc_sp$weight > 0]))
+        }, numeric(1))
         sw_2g <- if (identical(est_method, "MML") && readiness$ready &&
                      is.matrix(cs_sp) && nrow(cs_sp) >= max(i_ref, i_foc)) {
           .mfrm_dff_sandwich_omnibus(est_sp[c(i_ref, i_foc)],
                                      cs_sp[c(i_ref, i_foc), c(i_ref, i_foc), drop = FALSE],
+                                     group_clusters = pair_clusters,
                                      n_clusters = n_el_persons)
-        } else list(stat = NA_real_, p = NA_real_)
+        } else list(stat = NA_real_, p = NA_real_, se_adj = NA_real_)
+        if (is.finite(sw_2g$se_adj)) se_sw <- sw_2g$se_adj
         df_row <- data.frame(
           Facet = facet, Level = el, ReferenceGroup = ref_lvl, FocalGroup = foc_lvl,
           ObsRef = as.numeric(tab_eg[el, ref_lvl]), ObsFocal = as.numeric(tab_eg[el, foc_lvl]),
@@ -1278,25 +1283,61 @@
        matched_p = matched_p, usable_p = usable_p)
 }
 
-.mfrm_dff_sandwich_omnibus <- function(est_sub, V_sw_sub, n_clusters = NULL) {
+.mfrm_dff_sandwich_omnibus <- function(est_sub, V_sw_sub, group_clusters = NULL, n_clusters = NULL) {
   G_e <- length(est_sub)
+  na_out <- list(stat = NA_real_, p = NA_real_, df1 = NA_integer_, df2 = NA_real_, se_adj = NA_real_)
   if (G_e < 2L || any(!is.finite(est_sub)) || !is.matrix(V_sw_sub) ||
       nrow(V_sw_sub) != G_e || ncol(V_sw_sub) != G_e || any(!is.finite(V_sw_sub))) {
-    return(list(stat = NA_real_, p = NA_real_, df1 = NA_integer_, df2 = NA_real_))
+    return(na_out)
   }
   df1 <- G_e - 1L
-  C <- cbind(-1.0, diag(1.0, df1))
-  d <- drop(C %*% est_sub)
-  S <- C %*% V_sw_sub %*% t(C)
-  S <- 0.5 * (S + t(S))
-  ev <- eigen(S, symmetric = TRUE, only.values = TRUE)$values
-  if (!length(ev) || any(!is.finite(ev)) || max(ev) <= 1e-12 || min(ev) <= 1e-10 * max(ev)) {
-    return(list(stat = NA_real_, p = NA_real_, df1 = df1, df2 = NA_real_))
+  use_bm <- !is.null(group_clusters) && length(group_clusters) == G_e &&
+    all(is.finite(group_clusters)) && all(group_clusters >= 2.0)
+  V_use <- if (use_bm) {
+    scale_d <- sqrt(group_clusters / (group_clusters - 1.0))
+    V_tmp <- (scale_d %o% scale_d) * V_sw_sub
+    0.5 * (V_tmp + t(V_tmp))
+  } else {
+    V_sw_sub
   }
-  stat <- tryCatch(drop(crossprod(d, solve(S, d))), error = function(e) NA_real_)
-  if (!is.finite(stat) || stat < -1e-9) return(list(stat = NA_real_, p = NA_real_, df1 = df1, df2 = NA_real_))
+  Q <- diag(1.0, G_e) - matrix(1.0 / G_e, G_e, G_e)
+  M <- Q %*% V_use %*% Q
+  M <- 0.5 * (M + t(M))
+  eig_M <- eigen(M, symmetric = TRUE)
+  ev <- eig_M$values[seq_len(df1)]
+  U <- eig_M$vectors[, seq_len(df1), drop = FALSE]
+  if (!length(ev) || any(!is.finite(ev)) || max(ev) <= 1e-12 || min(ev) <= 1e-10 * max(ev)) {
+    return(list(stat = NA_real_, p = NA_real_, df1 = df1, df2 = NA_real_, se_adj = NA_real_))
+  }
+  M_pinv <- U %*% (t(U) / ev)
+  stat <- sum((drop(crossprod(U, est_sub))^2) / ev)
+  if (!is.finite(stat) || stat < -1e-9) {
+    return(list(stat = NA_real_, p = NA_real_, df1 = df1, df2 = NA_real_, se_adj = NA_real_))
+  }
   stat <- max(0.0, stat)
-  if (!is.null(n_clusters) && length(n_clusters) == 1L && is.finite(n_clusters) && n_clusters > (df1 + 1L)) {
+  s_pair <- if (df1 == 1L) V_use[1L, 1L] + V_use[2L, 2L] - 2.0 * V_use[1L, 2L] else NA_real_
+  se_adj <- if (df1 == 1L && is.finite(s_pair) && s_pair > 0) sqrt(s_pair) else NA_real_
+  if (use_bm) {
+    h_raw <- pmax(diag(M_pinv), 0.0) * pmax(diag(V_use), 0.0)
+    h_sum <- sum(h_raw)
+    df_cap <- if (!is.null(n_clusters) && length(n_clusters) == 1L &&
+                  is.finite(n_clusters) && n_clusters > 2.0) {
+      as.numeric(n_clusters - 1.0)
+    } else {
+      as.numeric(sum(group_clusters) - 1.0)
+    }
+    if (is.finite(h_sum) && h_sum > 0) {
+      h_g <- h_raw * (df1 / h_sum)
+      denom <- sum((h_g^2) / (group_clusters - 1.0))
+      eta <- if (is.finite(denom) && denom > 0) (df1 * (df1 + 1.0)) / (2.0 * denom) else df_cap
+    } else {
+      eta <- df_cap
+    }
+    eta <- min(max(eta, as.numeric(df1)), df_cap)
+    df2 <- max(1.0, eta - df1 + 1.0)
+    f_stat <- (stat / df1) * (df2 / eta)
+    p_val <- stats::pf(f_stat, df1 = df1, df2 = df2, lower.tail = FALSE)
+  } else if (!is.null(n_clusters) && length(n_clusters) == 1L && is.finite(n_clusters) && n_clusters > (df1 + 1L)) {
     df2 <- as.numeric(n_clusters - df1)
     f_stat <- (stat / df1) * ((n_clusters - df1) / (n_clusters - 1.0))
     p_val <- stats::pf(f_stat, df1 = df1, df2 = df2, lower.tail = FALSE)
@@ -1304,7 +1345,7 @@
     df2 <- Inf
     p_val <- stats::pchisq(stat, df = df1, lower.tail = FALSE)
   }
-  list(stat = stat, p = p_val, df1 = df1, df2 = df2)
+  list(stat = stat, p = p_val, df1 = df1, df2 = df2, se_adj = se_adj)
 }
 
 .mfrm_dff_pairwise_adjust <- function(pw, omni_tbl, p_adjust) {
@@ -1935,11 +1976,15 @@
         n_el_persons <- length(unique(enc_sp$person0[
           enc_sp$facet_mat0[, f_pos] %in% (idx_sp - 1L) & enc_sp$weight > 0
         ]))
+        mg_clusters <- vapply(idx_sp, function(ii) {
+          length(unique(enc_sp$person0[enc_sp$facet_mat0[, f_pos] == (ii - 1L) & enc_sp$weight > 0]))
+        }, numeric(1))
         sw_omni <- if (identical(est_method, "MML") && readiness$ready &&
                        is.matrix(cs_sp) && nrow(cs_sp) >= max(idx_sp)) {
           .mfrm_dff_sandwich_omnibus(est_sp[idx_sp], cs_sp[idx_sp, idx_sp, drop = FALSE],
+                                     group_clusters = mg_clusters,
                                      n_clusters = n_el_persons)
-        } else list(stat = NA_real_, p = NA_real_)
+        } else list(stat = NA_real_, p = NA_real_, se_adj = NA_real_)
 
         omni_df_k <- data.frame(
           Facet = facet, Level = el, GroupsTested = G_e, ObsTotal = sum(as.numeric(tab_eg[el, g_el])),
@@ -1979,15 +2024,20 @@
           }
           z_val <- if (is.finite(se_mod) && se_mod > 0) delta / se_mod else NA_real_
           p_pw <- if (is.finite(z_val)) 2.0 * stats::pnorm(-abs(z_val)) else NA_real_
-          z_sw <- if (is.finite(se_sw) && se_sw > 0) delta / se_sw else NA_real_
           n_pair_persons <- length(unique(enc_sp$person0[
             enc_sp$facet_mat0[, f_pos] %in% (c(ia, ib) - 1L) & enc_sp$weight > 0
           ]))
-          p_sw <- if (is.finite(z_sw)) {
-            if (is.finite(n_pair_persons) && n_pair_persons > 2L)
-              2.0 * stats::pt(-abs(z_sw), df = n_pair_persons - 1.0)
-            else 2.0 * stats::pnorm(-abs(z_sw))
-          } else NA_real_
+          p_sw <- NA_real_
+          if (identical(est_method, "MML") && is.matrix(cs_sp) && nrow(cs_sp) >= max(ia, ib)) {
+            sw_pair <- .mfrm_dff_sandwich_omnibus(
+              est_sp[c(ia, ib)],
+              cs_sp[c(ia, ib), c(ia, ib), drop = FALSE],
+              group_clusters = mg_clusters[c(a, b)],
+              n_clusters = n_pair_persons
+            )
+            if (is.finite(sw_pair$se_adj)) se_sw <- sw_pair$se_adj
+            p_sw <- sw_pair$p
+          }
           pw_df_row <- data.frame(
             Facet = facet, Level = el, ReferenceGroup = g_el[a], FocalGroup = g_el[b],
             ObsRef = as.numeric(tab_eg[el, g_el[a]]), ObsFocal = as.numeric(tab_eg[el, g_el[b]]),

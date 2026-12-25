@@ -422,7 +422,8 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
     length(ready$reason_codes) > 0L &&
     all(ready$reason_codes %in% c("structural_likelihood_boundary",
                                   "structural_information_unavailable",
-                                  "quadrature_sensitivity_not_stable")) &&
+                                  "quadrature_sensitivity_not_stable",
+                                  "population_assumption_linked")) &&
     isTRUE(ready$local$summary$n_separated > 0L)
   partial_cleared <- rep(FALSE, length(labels))
   if (partial_allowed) {
@@ -651,7 +652,7 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
 # absorbed by person locations, including displacements of other facets.
 .mfrm_within_person_contrasts <- function(fit, free_coef, cols) {
   loc <- .mfrm_current_location_rank(fit)
-  if (loc$within_rank == loc$columns) return(rep(TRUE, nrow(free_coef)))
+  if (loc$within_rank >= loc$columns) return(rep(TRUE, nrow(free_coef)))
   loc <- .mfrm_conditional_location_rank(fit, return_basis = TRUE)
   target <- matrix(0, nrow(free_coef), loc$columns)
   target[, cols] <- free_coef

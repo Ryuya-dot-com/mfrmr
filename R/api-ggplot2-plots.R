@@ -1947,9 +1947,30 @@ plot.mfrm_multivariate_d_study <- function(x,
   if (length(unique(df$Facet)) > 1L) {
     p <- p + ggplot2::facet_wrap(~ Facet, scales = "free_y", ncol = 1L)
   }
-  attr(p, "mfrm_notes") <- sprintf(
+  n_by_facet <- table(df$Facet)
+  caution_parts <- character()
+  if (any(n_by_facet == 1L)) {
+    caution_parts <- c(
+      caution_parts,
+      "Only 1 anchor on a facet: anchor drift is absorbed into the population mean (displacement appears near 0)."
+    )
+  }
+  if (any(n_by_facet == 2L)) {
+    caution_parts <- c(
+      caution_parts,
+      "Only 2 anchors on a facet: drift in one anchor is split across both and can stay inside the reference band."
+    )
+  }
+  base_note <- sprintf(
     "Positive displacement indicates observed scores pull the element higher than its anchor value (band: +/-%.2f logits).",
     displacement_band
   )
+  if (length(caution_parts)) {
+    caution_msg <- paste(c("Caution:", caution_parts), collapse = " ")
+    p <- p + ggplot2::labs(caption = caution_msg)
+    attr(p, "mfrm_notes") <- paste(base_note, caution_msg)
+  } else {
+    attr(p, "mfrm_notes") <- base_note
+  }
   p
 }

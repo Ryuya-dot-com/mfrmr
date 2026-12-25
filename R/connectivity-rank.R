@@ -119,8 +119,15 @@
   paths <- .mfrm_path_note(x$rater_links)
   ic <- x$informative_connectivity
   ext_note <- if (isTRUE(ic$extreme_only_bridge)) {
-    sprintf("Only extreme-score persons link facet subsets (%d of %d persons excluded as extreme); CML cannot link them and MML links rely on population assumptions.",
-            ic$n_persons_extreme_excluded, ic$n_persons_total)
+    parts <- character()
+    if (isTRUE(ic$n_persons_extreme_excluded > 0L)) {
+      parts <- c(parts, sprintf("%d of %d extreme persons", ic$n_persons_extreme_excluded, ic$n_persons_total))
+    }
+    if (length(ic$extreme_facet_levels)) {
+      parts <- c(parts, sprintf("extreme facet level(s) [%s]", paste(ic$extreme_facet_levels, collapse = ", ")))
+    }
+    sprintf("Only %s link facet subsets; CML cannot link them and MML links rely on population assumptions.",
+            paste(parts, collapse = " and "))
   }
   if (is.na(d$full_rank))
     return(paste(c("Design rank not assessed.", d$reason, paths, ext_note), collapse = " "))

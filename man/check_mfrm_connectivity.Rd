@@ -338,6 +338,16 @@ The number of columns is reported only for supported designs.
 The \code{diagnosis} field explains the result. When a response identifier
 is also an active facet and each ID belongs to a single person, a rank
 deficit prompts a reminder to check how that column is used.
+With \code{design_rank = TRUE}, \code{informative_connectivity} repeats the
+connectivity and rank checks after iteratively removing unanchored all-minimum
+or all-maximum persons and active facet levels. Its fields include
+\code{n_persons_total}, \code{n_persons_informative},
+\code{n_persons_extreme_excluded}, \code{extreme_facet_levels},
+\code{connected}, \code{n_subsets}, \code{full_rank}, \code{rank},
+\code{columns}, and \code{extreme_only_bridge} (\code{TRUE} when the full
+graph is connected and full rank, yet only extreme persons or extreme facet
+levels link the subsets). \code{design_rank} itself always retains the full
+observed assignment graph.
 
 When a rank check is requested and the rater facet is active,
 \code{rater_links} describes the observed links through the person column

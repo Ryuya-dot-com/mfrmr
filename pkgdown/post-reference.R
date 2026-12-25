@@ -80,7 +80,23 @@ local({
           "shared examinees, and observed score distributions across all four criteria."),
         paste(
           "First page of the paginated two-group DFF support display keeping",
-          "groups A and B together for two criteria on the shared viridis scale."))
+          "groups A and B together for two criteria on the shared viridis scale.")),
+      `4` = c(
+        paste(
+          "Group B minus Group A contrasts and intervals for four criteria.",
+          "Accuracy has a positive flagged contrast and Language a negative",
+          "flagged contrast. Content and Organization are unflagged."),
+        paste(
+          "Support counts and score-category frequencies by criterion and group",
+          "A and B using the viridis palette, showing distinct examinees,",
+          "shared examinees, and observed score distributions across all four criteria."),
+        paste(
+          "First page of the paginated two-group DFF support display keeping",
+          "groups A and B together for two criteria on the shared viridis scale."),
+        paste(
+          "Multi-group DFF review summary showing observed group counts,",
+          "minimum group count, maximum pairwise difference, omnibus adjusted",
+          "p-value, and screening decisions across three groups."))
     ),
     check_mfrm_connectivity = c(
       paste("All planned comparisons are identifiable. With two individual ratings missing,",

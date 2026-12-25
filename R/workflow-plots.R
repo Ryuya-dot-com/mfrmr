@@ -305,6 +305,10 @@
 #'     or multi-group pairwise follow-ups; accepts `level` to filter elements).
 #'   - `"dff_pairwise"`: Multi-group (3+ groups) DFF pairwise contrast forest plot
 #'     with optional `level` filtering and pagination (`per_page`, `page`, `ask`).
+#'   - `"anchors"`: One-step anchor displacement with conditional Wald confidence
+#'     intervals, reference band (`displacement_band`, default `0.50` logits), and
+#'     interval level (`level`, default `0.95`). With only 1 or 2 anchors on a
+#'     facet, a caption warns that drift can be absorbed or split across anchors.
 #'   - `"dff_support"`: Person and score counts by rater and group after DFF
 #'     diagnosis. Pass `level` to select raters. For this and `"facet_precision"`,
 #'     use `per_page` to paginate, `page` to select one page, and `ask = FALSE`

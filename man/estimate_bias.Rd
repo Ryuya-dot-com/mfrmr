@@ -145,6 +145,10 @@ interaction or an empirically shrunk source is rejected. The omnibus LRT is
 returned only when the common nested-likelihood checks used by \code{anova()}
 are satisfied; otherwise \code{lrt} is \code{NULL} and
 \code{comparison_basis} explains the restriction.
+For \code{method = "joint"}, \code{table} reports \code{EffectivePersons}
+(distinct positive-weight persons observed in each cell) and
+\code{LowSupport} (\code{TRUE} when \code{EffectivePersons < 15}). Treat
+flagged or null interaction cells with \code{LowSupport = TRUE} as sparse.
 
 \code{InferenceStatus} and \code{InferenceReason} accompany the screening rows.
 Unready calibrations retain descriptive estimates but return \code{NA} for

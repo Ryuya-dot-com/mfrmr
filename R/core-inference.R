@@ -421,10 +421,11 @@
     alpha <- alpha[keep]
     design <- design[keep, , drop = FALSE]
   } else if (marginal && length(fit$person$ExtremeFlag) == enc$n_person) {
-    # Extreme unanchored persons cannot bridge facet panels within person;
-    # keep them in design_all for marginal population_flat checks below.
-    is_anc <- if (length(enc$person_anchor)) is.finite(enc$person_anchor[person_all]) else rep(FALSE, length(person_all))
-    keep_w <- (fit$person$ExtremeFlag[person_all] == 0L) | is_anc
+    # Extreme unanchored persons and extreme unanchored facet levels cannot
+    # bridge facet panels within person; keep them in design_all for marginal
+    # population_flat checks below.
+    inf <- .mfrm_informative_linking_rows(enc, fit$person$ExtremeFlag)
+    keep_w <- inf$keep_rows
     if (!any(keep_w)) {
       keep <- logical(0)
       person <- integer(0)
@@ -432,6 +433,11 @@
       person <- person_all[keep_w]
       alpha <- alpha_all[keep_w]
       design <- design_all[keep_w, , drop = FALSE]
+      if (length(inf$extreme_facet_levels) > 0L) {
+        has_p_anc <- length(enc$person_anchor) && any(is.finite(enc$person_anchor))
+        d_inf <- if (has_p_anc) design else scale(design, center = TRUE, scale = FALSE)
+        result$informative_columns <- qr(d_inf, tol = 1e-10)$rank
+      }
     }
   }
   if (length(person)) {
@@ -610,7 +616,8 @@
   if (any(!is.finite(weights) | weights != 1))
     reasons <- c(reasons, "nonunit_observation_weights_inference_unvalidated")
   conditional_rank <- .mfrm_current_location_rank(fit)
-  if (conditional_rank$rank < conditional_rank$columns)
+  req_cols <- conditional_rank$informative_columns %||% conditional_rank$columns
+  if (conditional_rank$rank < req_cols)
     reasons <- c(reasons, if (identical(fit$method, "MML")) "population_assumption_linked" else
       "conditional_location_rank_deficient")
   if (!isTRUE(fit$converged)) reasons <- c(reasons, "optimizer_not_converged")

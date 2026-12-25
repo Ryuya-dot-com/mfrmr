@@ -203,20 +203,112 @@ check_mfrm_connectivity <- function(data,
   structure(out, class = "mfrm_connectivity")
 }
 
-.mfrm_informative_connectivity <- function(enc, conn_out) {
-  is_anc <- if (length(enc$person_anchor) == enc$n_person) {
-    is.finite(enc$person_anchor)
-  } else rep(FALSE, enc$n_person)
-  ext_flag <- conn_out$person_summary$ExtremeFlag
-  inf_idx <- which(ext_flag == 0L | is_anc)
+.mfrm_informative_linking_rows <- function(enc, person_extreme_flag = NULL) {
+  n_obs <- enc$n_obs
   n_tot <- enc$n_person
-  n_inf <- length(inf_idx)
-  n_exc <- n_tot - n_inf
-  if (n_exc == 0L) {
+  if (!n_obs || !n_tot) {
+    return(list(
+      keep_rows = logical(n_obs),
+      extreme_persons = integer(0),
+      extreme_facet_levels = character(0)
+    ))
+  }
+  keep <- if (length(enc$weight) == n_obs) is.finite(enc$weight) & enc$weight > 0 else rep(TRUE, n_obs)
+  score0 <- enc$score0
+  sg <- enc$step_group0 + 1L
+  row_min <- if (length(enc$step_cat_min) && max(sg) <= length(enc$step_cat_min)) {
+    enc$step_cat_min[sg]
+  } else rep(0L, n_obs)
+  row_max <- if (length(enc$step_cat_max) && max(sg) <= length(enc$step_cat_max)) {
+    enc$step_cat_max[sg]
+  } else rep(as.integer(enc$n_cat - 1L), n_obs)
+  is_p_anc <- if (length(enc$person_anchor) == n_tot) is.finite(enc$person_anchor) else rep(FALSE, n_tot)
+  active_f <- which(enc$facet_dummy == 0L)
+  p_idx <- enc$person0 + 1L
+  ext_persons <- integer(0)
+  ext_facets <- character(0)
+
+  has_group_anc <- function(f, lv) {
+    isTRUE(enc$has_custom_facet_map[f] == 1L) ||
+      (NROW(enc$group_anchors) > 0L &&
+         any(enc$group_anchors$Facet == enc$base_facets[f] &
+               enc$group_anchors$Level == enc$facet_levels[[f]][lv]))
+  }
+
+  for (pass in seq_len(10L)) {
+    if (!any(keep)) break
+    changed <- FALSE
+    if (pass == 1L && !is.null(person_extreme_flag) && length(person_extreme_flag) == n_tot) {
+      bad_p <- which(person_extreme_flag != 0L & !is_p_anc)
+    } else {
+      rk <- which(keep)
+      pr <- p_idx[rk]
+      is_min <- score0[rk] <= row_min[rk]
+      is_max <- score0[rk] >= row_max[rk]
+      n_by_p <- tabulate(pr, nbins = n_tot)
+      n_min <- tabulate(pr[is_min], nbins = n_tot)
+      n_max <- tabulate(pr[is_max], nbins = n_tot)
+      bad_p <- which(n_by_p > 0L & !is_p_anc & (n_min == n_by_p | n_max == n_by_p))
+    }
+    if (length(bad_p)) {
+      drop_p <- keep & (p_idx %in% bad_p)
+      if (any(drop_p)) {
+        keep[drop_p] <- FALSE
+        ext_persons <- union(ext_persons, bad_p)
+        changed <- TRUE
+      }
+    }
+    if (any(keep) && length(active_f)) {
+      rk <- which(keep)
+      is_min <- score0[rk] <= row_min[rk]
+      is_max <- score0[rk] >= row_max[rk]
+      for (f in active_f) {
+        nf <- enc$facet_n_levels[f]
+        lv_r <- enc$facet_mat0[rk, f] + 1L
+        anc_f <- if (length(enc$anchor_fixed) >= f && length(enc$anchor_fixed[[f]]) == nf) {
+          enc$anchor_fixed[[f]] != 0L
+        } else rep(FALSE, nf)
+        n_by_l <- tabulate(lv_r, nbins = nf)
+        l_min <- tabulate(lv_r[is_min], nbins = nf)
+        l_max <- tabulate(lv_r[is_max], nbins = nf)
+        cand_l <- which(n_by_l > 0L & !anc_f & (l_min == n_by_l | l_max == n_by_l))
+        if (length(cand_l)) {
+          cand_l <- cand_l[!vapply(cand_l, function(lv) has_group_anc(f, lv), logical(1))]
+          if (length(cand_l)) {
+            drop_l <- keep & ((enc$facet_mat0[, f] + 1L) %in% cand_l)
+            if (any(drop_l)) {
+              keep[drop_l] <- FALSE
+              ext_facets <- union(
+                ext_facets,
+                paste0(enc$base_facets[f], ":", enc$facet_levels[[f]][cand_l])
+              )
+              changed <- TRUE
+            }
+          }
+        }
+      }
+    }
+    if (!changed) break
+  }
+  list(
+    keep_rows = keep,
+    extreme_persons = sort(as.integer(ext_persons)),
+    extreme_facet_levels = ext_facets
+  )
+}
+
+.mfrm_informative_connectivity <- function(enc, conn_out) {
+  n_tot <- enc$n_person
+  inf <- .mfrm_informative_linking_rows(enc, conn_out$person_summary$ExtremeFlag)
+  keep_rows <- inf$keep_rows
+  n_exc_p <- length(inf$extreme_persons)
+  ext_facets <- inf$extreme_facet_levels
+  if (n_exc_p == 0L && length(ext_facets) == 0L) {
     return(list(
       n_persons_total = as.integer(n_tot),
-      n_persons_informative = as.integer(n_inf),
+      n_persons_informative = as.integer(n_tot),
       n_persons_extreme_excluded = 0L,
+      extreme_facet_levels = character(0),
       connected = isTRUE(conn_out$connected),
       n_subsets = as.integer(conn_out$n_subsets),
       full_rank = conn_out$design_rank$full_rank,
@@ -225,12 +317,12 @@ check_mfrm_connectivity <- function(data,
       extreme_only_bridge = FALSE
     ))
   }
-  keep_rows <- (enc$person0 + 1L) %in% inf_idx
   if (!any(keep_rows)) {
     return(list(
       n_persons_total = as.integer(n_tot),
       n_persons_informative = 0L,
-      n_persons_extreme_excluded = as.integer(n_exc),
+      n_persons_extreme_excluded = as.integer(n_exc_p),
+      extreme_facet_levels = ext_facets,
       connected = FALSE,
       n_subsets = 0L,
       full_rank = FALSE,
@@ -239,16 +331,19 @@ check_mfrm_connectivity <- function(data,
       extreme_only_bridge = isTRUE(conn_out$connected) && isTRUE(conn_out$design_rank$full_rank)
     ))
   }
-  # Union-find over informative persons and active non-dummy facet levels
+  inf_idx <- sort(unique(enc$person0[keep_rows] + 1L))
+  n_inf <- length(inf_idx)
+  # Union-find over remaining informative persons and remaining observed active facet levels
   active_f <- which(enc$facet_dummy == 0L)
   p_map <- integer(n_tot)
   p_map[inf_idx] <- seq_len(n_inf)
   p_nodes <- p_map[enc$person0[keep_rows] + 1L]
+  obs_lv_list <- lapply(active_f, function(f) sort(unique(enc$facet_mat0[keep_rows, f] + 1L)))
   offsets <- integer(length(active_f))
   cur_off <- n_inf
   for (k in seq_along(active_f)) {
     offsets[k] <- cur_off
-    cur_off <- cur_off + enc$facet_n_levels[active_f[k]]
+    cur_off <- cur_off + length(obs_lv_list[[k]])
   }
   parent <- seq_len(cur_off)
   find_r <- function(x) {
@@ -259,19 +354,17 @@ check_mfrm_connectivity <- function(data,
     ra <- find_r(a); rb <- find_r(b)
     if (ra != rb) parent[rb] <<- ra
   }
-  all_lvl_present <- TRUE
   for (k in seq_along(active_f)) {
     f <- active_f[k]
-    lv <- enc$facet_mat0[keep_rows, f] + 1L
-    if (length(unique(lv)) < enc$facet_n_levels[f]) all_lvl_present <- FALSE
+    lv_obs <- obs_lv_list[[k]]
+    lv <- match(enc$facet_mat0[keep_rows, f] + 1L, lv_obs)
     nodes_f <- offsets[k] + lv
     for (r in seq_along(p_nodes)) union_r(p_nodes[r], nodes_f[r])
   }
-  # Also union levels linked by anchors as in fast connectivity
   p_roots <- vapply(seq_len(n_inf), find_r, integer(1))
   inf_n_subsets <- length(unique(p_roots))
-  inf_connected <- all_lvl_present && inf_n_subsets == 1L
-  # Subset encoding to evaluate informative-only design rank
+  inf_connected <- inf_n_subsets == 1L
+  # Subset encoding to evaluate informative-only design rank on remaining observed elements
   sub_enc <- enc
   sub_enc$person0 <- p_nodes - 1L
   sub_enc$n_person <- n_inf
@@ -279,22 +372,35 @@ check_mfrm_connectivity <- function(data,
   sub_enc$score0 <- enc$score0[keep_rows]
   sub_enc$weight <- enc$weight[keep_rows]
   sub_enc$step_group0 <- enc$step_group0[keep_rows]
-  sub_enc$facet_mat0 <- enc$facet_mat0[keep_rows, , drop = FALSE]
+  sub_fm <- enc$facet_mat0[keep_rows, , drop = FALSE]
+  for (k in seq_along(active_f)) {
+    f <- active_f[k]
+    lv_obs <- obs_lv_list[[k]]
+    if (length(lv_obs) < enc$facet_n_levels[f] && sub_enc$has_custom_facet_map[f] == 0L) {
+      sub_fm[, f] <- match(sub_fm[, f] + 1L, lv_obs) - 1L
+      sub_enc$facet_levels[[f]] <- enc$facet_levels[[f]][lv_obs]
+      sub_enc$facet_n_levels[f] <- length(lv_obs)
+      if (length(sub_enc$anchor_fixed) >= f) sub_enc$anchor_fixed[[f]] <- enc$anchor_fixed[[f]][lv_obs]
+      if (length(sub_enc$anchor_val) >= f) sub_enc$anchor_val[[f]] <- enc$anchor_val[[f]][lv_obs]
+    }
+  }
+  sub_enc$facet_mat0 <- sub_fm
   sub_enc$person_levels <- enc$person_levels[inf_idx]
   sub_enc$person_anchor <- if (length(enc$person_anchor) == n_tot) enc$person_anchor[inf_idx] else enc$person_anchor
   inf_dr <- .mfrm_assignment_rank(sub_enc, inf_n_subsets, match(p_roots, unique(p_roots)))
-  inf_full <- isTRUE(all_lvl_present) && isTRUE(inf_dr$full_rank)
+  inf_full <- isTRUE(inf_connected) && isTRUE(inf_dr$full_rank)
   extreme_bridge <- isTRUE(conn_out$connected) && isTRUE(conn_out$design_rank$full_rank) &&
     (!isTRUE(inf_connected) || isFALSE(inf_full))
   list(
     n_persons_total = as.integer(n_tot),
     n_persons_informative = as.integer(n_inf),
-    n_persons_extreme_excluded = as.integer(n_exc),
+    n_persons_extreme_excluded = as.integer(n_exc_p),
+    extreme_facet_levels = ext_facets,
     connected = inf_connected,
     n_subsets = as.integer(inf_n_subsets),
     full_rank = inf_full,
     rank = inf_dr$rank,
-    columns = conn_out$design_rank$columns,
+    columns = inf_dr$columns,
     extreme_only_bridge = extreme_bridge
   )
 }

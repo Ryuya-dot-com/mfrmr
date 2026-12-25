@@ -86,7 +86,7 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
   \item{show_notes}{Logical; if \code{TRUE}, displays \code{attr(p, "mfrm_notes")} as a caption or below a Plotly widget.}
   \item{fit_statistic}{Horizontal mean-square statistic for pathway and rater plots. Use \code{"both"} for separate Infit and Outfit panels on the same scale.}
   \item{x}{An \pkg{mfrmr} model, diagnostic, bias, DFF, information, drift, G/D-Study object.}
-  \item{type}{Character string selecting the visualization panel: for DFF, \code{"contrast"} (default; two-group contrast forest or multi-group pairwise contrast forest), \code{"support"}, or \code{"review"} (summary table plot for two-group or multi-group screens), as described in \code{\link{analyze_dff}}; for diagnostic objects, \code{"pathway"}, \code{"residual_pca"} (first residual contrast), or \code{"fit_sensitivity"}; for fitted models, \code{"wright"}, \code{"pathway"}, \code{"steps"}, \code{"category_curves"}, \code{"persons"}, \code{"raters"}, \code{"person_fit"}, \code{"residual_qq"}, \code{"slopes"} (GPCM), \code{"qc"}, \code{"fit_sensitivity"} (flagged counts across MnSq ranges), or \code{"cut_sensitivity"} (pass rate and 90\% borderline counts across candidate \code{Fair(M)} cutoffs); for G-Studies, \code{"dstudy"} or \code{"variance"} (\code{NULL} chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, \code{"forest"} or \code{"pairwise"}; for information, \code{"information"}, \code{"level_information"} or \code{"ccc"}; for drift, \code{"trajectory"} or \code{"contrasts"}.}
+  \item{type}{Character string selecting the visualization panel: for DFF, \code{"contrast"} (default; two-group contrast forest or multi-group pairwise contrast forest), \code{"pairwise"}, \code{"support"}, or \code{"review"} (summary table plot for two-group or multi-group screens), as described in \code{\link{analyze_dff}}; for diagnostic objects, \code{"pathway"}, \code{"residual_pca"} (first residual contrast), or \code{"fit_sensitivity"}; for fitted models, \code{"wright"}, \code{"pathway"}, \code{"steps"}, \code{"category_curves"}, \code{"persons"}, \code{"raters"}, \code{"person_fit"}, \code{"residual_qq"}, \code{"slopes"} (GPCM), \code{"qc"}, \code{"fit_sensitivity"} (flagged counts across MnSq ranges), \code{"cut_sensitivity"} (pass rate and 90\% borderline counts across candidate \code{Fair(M)} cutoffs), or \code{"anchors"} (one-step anchor displacement with conditional Wald CIs); for G-Studies, \code{"dstudy"} or \code{"variance"} (\code{NULL} chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, \code{"forest"} or \code{"pairwise"}; for information, \code{"information"}, \code{"level_information"} or \code{"ccc"}; for drift, \code{"trajectory"} or \code{"contrasts"}.}
   \item{top_n}{Maximum number of ranked bias cells or DFF elements to display.
     With \code{per_page}, the default cap of 25 is lifted. An explicit
     \code{top_n} limits the whole selection before splitting it into pages.
@@ -345,6 +345,13 @@ index from \code{compute_person_fit_indices()}: conditional \eqn{l_z^*}
 when available, otherwise \eqn{l_z}. Its two-sided flags agree with
 \code{summary()} of that result. These are screening references, not
 calibrated significance tests.
+
+For \code{type = "anchors"}, optional arguments passed via \code{...} are
+\code{displacement_band} (positive reference band in logits, default
+\code{0.50}) and \code{level} (nominal conditional Wald interval level,
+default \code{0.95}). When a facet has only 1 or 2 observed anchors, the plot
+adds a caption cautioning that drift can be absorbed into the population mean
+(1 anchor) or split across both anchors (2 anchors) and remain inside the band.
 
 For unified-engine fits, slope bars use the same log-scale 95 percent model
 intervals as \code{confint(x, component = "slopes")}. Person and facet diagnostic
