@@ -312,6 +312,16 @@
 #' review$influence_summary
 #' render_mfrm_report(review)
 #' unlink(path)
+#' \donttest{
+#' # Freeze a random-testlet calibration and score incoming examinees with EAP.
+#' t_fit <- fit_mfrm_testlet(ratings[!incoming, ], "Person", "Rater",
+#'     c("Rater", "Criterion"), "Score", model = "RSM",
+#'     quad_points = 15L, inner_quad_points = 9L)
+#' t_bundle <- mfrm_calibration_bundle(t_fit, "testlet-v1")
+#' t_batch <- score_mfrm_bundle(t_bundle, ratings[incoming, ],
+#'     leave_one_out = "Rater", cut_scores = 0)
+#' t_batch$scores
+#' }
 #' @export
 mfrm_calibration_bundle <- function(fit, version) {
   if (!is.character(version) || length(version) != 1L || is.na(version) || !nzchar(trimws(version)))

@@ -561,8 +561,8 @@ step_mfrm_measure <- function(wf,
             facets = sp$facets,
             score = sp$score,
             model = model,
-            step_facet = step_facet,
-            slope_facet = if (identical(model, "GPCM")) slope_facet else NULL,
+            step_facet = enc_t$step_facet,
+            slope_facet = if (identical(model, "GPCM")) enc_t$slope_facets else NULL,
             slope_type = slope_type,
             rating_min = fit$rating_min,
             rating_max = fit$rating_max,
@@ -598,10 +598,18 @@ step_mfrm_measure <- function(wf,
       } else {
         wf$testlet <- t_fit
         if (identical(fit$method, "MML")) {
-          wf$testlet_comparison <- tryCatch(
+          cmp <- tryCatch(
             compare_mfrm(fit, t_fit, warn_constraints = FALSE),
-            error = function(e) NULL
+            error = identity
           )
+          if (inherits(cmp, "error")) {
+            wf["testlet_comparison"] <- list(NULL)
+            wf["testlet_comparison_reason"] <- list(conditionMessage(cmp))
+            warning("Random testlet comparison unavailable: ", wf[["testlet_comparison_reason"]], call. = FALSE)
+          } else {
+            wf$testlet_comparison <- cmp
+            wf["testlet_comparison_reason"] <- list(NULL)
+          }
         }
       }
     }
@@ -1891,6 +1899,9 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
       measurement_facets = if (!is.null(object$fit)) tibble::as_tibble(
         .mfrm_on_fit_basis(fit_summary$facets, dg$fit_method %||%
           .mfrm_resolve_fit_method(object$fit$facets, object$fit$method))),
+      fit_basis = if (!is.null(object$fit)) (dg$fit_method %||%
+        .mfrm_resolve_fit_method(object$fit$facets, object$fit$method)) else NULL,
+      origin_shifted_facets = if (!is.null(fit_summary)) fit_summary$origin_shifted_facets else character(0),
       measurement_steps = if (!is.null(object$fit)) tibble::as_tibble(object$fit$steps) else NULL,
       measurement_slopes = if (!is.null(object$fit) && !is.null(object$fit$slopes)) tibble::as_tibble(object$fit$slopes) else NULL,
       drift = if (!is.null(object[["drift"]])) tibble::as_tibble(as.data.frame(object[["drift"]], component = "severity")) else NULL,
@@ -1959,11 +1970,17 @@ print.summary.tidymfrm <- function(x, digits = 3L, max_rows = 12L, ...) {
               collapse = ", "), "\n")
   }
 
+  facet_title <- if (identical(x$fit_basis, "posterior")) {
+    "Facet Estimates (posterior-integrated MML fit):"
+  } else {
+    "Facet Estimates:"
+  }
   .mfrm_print_summary_table(
-    "Facet Estimates:", x$measurement_facets,
+    facet_title, x$measurement_facets,
     c("Facet", "Level", "Estimate", "ModelSE", "FairM", "InfitMnSq", "OutfitMnSq"),
     "measurement_facets", "summary(wf)", digits, max_rows,
-    by_facet = TRUE, use_posterior = FALSE
+    by_facet = TRUE, use_posterior = FALSE,
+    origin_shifted_facets = x$origin_shifted_facets %||% character(0)
   )
   .mfrm_print_summary_table(
     "Category Steps:", x$measurement_steps,

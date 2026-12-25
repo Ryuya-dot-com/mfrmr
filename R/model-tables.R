@@ -51,6 +51,25 @@
   tb
 }
 
+.mfrm_boundary_origin_facets <- function(fit, tb) {
+  if (!is.data.frame(tb) || !nrow(tb) || !all(c("Facet", "ElementStatus") %in% names(tb))) {
+    return(character(0))
+  }
+  enc <- fit$encoding
+  out <- character(0)
+  for (i in seq_along(enc$base_facets)) {
+    fnm <- enc$base_facets[i]
+    rows <- which(tb$Facet == fnm)
+    if (!length(rows)) next
+    has_sep <- any(!is.na(tb$ElementStatus[rows]) & tb$ElementStatus[rows] == "boundary_separated")
+    if (!has_sep) next
+    has_anchor <- (length(enc$anchor_fixed) >= i && any(enc$anchor_fixed[[i]] == 1L)) ||
+      (is.data.frame(enc$group_anchors) && fnm %in% enc$group_anchors$Facet)
+    if (!has_anchor) out <- c(out, fnm)
+  }
+  out
+}
+
 .mfrm_report_facet_locations <- function(fit, tb = fit$facets, show_fixed = TRUE) {
   tb <- .mfrm_checked_facets(fit, tb)
   if (!NROW(tb)) return(tb)

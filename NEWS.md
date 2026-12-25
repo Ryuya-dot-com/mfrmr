@@ -13,8 +13,11 @@ Unreleased.
   - One- and two-stage `mfrm_testlet` fits (`RSM`, `PCM`, `GPCM`) integrate
     summed-score PMFs over block random effects using the saved Gauss-Hermite
     quadrature rule, compute block-shrunk effective information for Rudner's
-    SEM, and support `theta_weights = "fitted"` and disjoint Level-1
-    `additional_plan` comparisons.
+    SEM (noting Laplace approximation behavior at large testlet variance), and
+    add `$eap_normal` to approximate shrunk EAP decisions matching
+    `predict(..., type = "decision")` and `score_mfrm_bundle()`. Supports
+    `theta_weights = "fitted"` and disjoint Level-1 `additional_plan`
+    comparisons.
 - **Frozen `mfrm_testlet` scoring in `mfrm_calibration_bundle()`.**
   - `fit_mfrm_testlet()` now records fit-time provenance (omitting raw ratings
     and person scores from bundles), allowing `mfrm_calibration_bundle()`,
@@ -23,21 +26,34 @@ Unreleased.
     `cut_scores`, `leave_one_out` sensitivity checks, and SHA-256 verification.
   - `predict.mfrm_calibration_bundle()` defaults `type` to `"wle"` for
     `mfrm_fit` bundles and `"eap"` for `mfrm_testlet` bundles.
-- **Consistent summary tables and Excel formatting.**
-  - `summary(fit)` now displays posterior-integrated `InfitMnSq` / `OutfitMnSq`
-    for `MML` fits (matching `summary(wf)`, `tidy()`, and `diagnose_mfrm()`).
-  - `summary(fit)` and `summary(wf)` print `"not estimable"` (and mask
-    `ModelSE`) for boundary-separated, rank-unidentified, or unobserved
-    elements, apply `max_rows` per facet so large facets do not hide later
-    facets, and accept `max_rows = Inf`. Both arguments are documented in
-    `?mfrmr-s3-methods` and `?tidymfrm-s3-methods`.
+- **Consistent summary tables, origin-shift masking, and Excel formatting.**
+  - `summary(fit)` (both printed output and `$facets`) now uses
+    posterior-integrated `InfitMnSq` / `OutfitMnSq` (and `ZSTD`) for `MML`
+    fits, matching `summary(wf)`, `tidy()`, and `diagnose_mfrm()`, while
+    `fit$facets` retains raw plug-in values.
+  - `summary(fit)`, `summary(wf)`, and `tidy()` mark/withhold
+    boundary-separated, rank-unidentified, or unobserved elements as
+    `"not estimable"` (and `NA` in `tidy()`) and mask unanchored siblings
+    whose sum-to-zero origin is shifted in the same facet as
+    `"origin shifted"` (with guidance to use `mfrm_contrasts()` or anchor a
+    non-extreme element).
+  - `summary(fit)` and `summary(wf)` apply `max_rows` per facet so large
+    facets do not hide later facets, and accept `max_rows = Inf`. Both
+    arguments are documented in `?mfrmr-s3-methods` and `?tidymfrm-s3-methods`.
   - `export_facets_tables()` merges note/detail header rows 1–2 so Excel auto
-    column sizing keeps Column A compact instead of widening to note text.
+    column sizing keeps Column A compact, and Table 7 states explicitly that
+    it reports plug-in fit (`FACETS` convention).
 - **Explicit `slope_facet` required for multi-facet `GPCM`.**
   - `fit_mfrm()` and `fit_mfrm_testlet()` now require `slope_facet` when
     `model = "GPCM"` has multiple facets (and `step_facet` when `slope_facet`
     names multiple families in `fit_mfrm()`), eliminating silent dependence on
-    `facets` argument order.
+    `facets` argument order; `check_mfrm_connectivity(model = "GPCM")` keeps
+    working without `slope_facet`. See `?mfrmr_migration`.
+- **Aligned companion testlet specification in `mfrm_analysis()`.**
+  - Companion `fit_mfrm_testlet()` calls now forward `wf$fit`'s resolved
+    `step_facet` and `slope_facet`, and any `compare_mfrm()` failure is
+    surfaced via warning and `$testlet_comparison_reason` instead of being
+    silently dropped.
 
 # mfrmr 0.4.11
 

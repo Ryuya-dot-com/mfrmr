@@ -220,6 +220,13 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     true <- findInterval(theta, cut_scores) + 1L
     methods <- c("lee_sum", "rudner_normal")
     tables <- probabilities <- scores <- vector("list", n)
+    has_eap_pop <- is_testlet && is.finite(fit$population_mean) &&
+        is.finite(fit$person_variance) && fit$person_variance > 0
+    if (has_eap_pop) {
+        mu_pop <- as.double(fit$population_mean)
+        v_th <- as.double(fit$person_variance)
+        eap_tables <- eap_probs <- vector("list", n)
+    }
     for (i in seq_len(n)) {
         point <- if (is_testlet) {
             .mfrm_testlet_classification_point(theta[i], tpars, score_cuts, operational_cuts)
@@ -238,6 +245,28 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
         probabilities[[i]] <- data.frame(Point = i, Theta = theta[i], Method = rep(methods, each = length(categories)),
             Category = rep(categories, 2), Probability = as.vector(t(p)), Status = rep(status, each = length(categories)))
         scores[[i]] <- data.frame(Point = i, Theta = theta[i], SumScore = seq_along(point$pmf) - 1L, Probability = point$pmf)
+        if (has_eap_pop) {
+            if (is.finite(point$sem) && point$sem > 0) {
+                r_shr <- v_th / (v_th + point$sem^2)
+                eap_mu <- mu_pop + r_shr * (theta[i] - mu_pop)
+                eap_sd <- r_shr * point$sem
+                p_eap <- .mfrm_rudner_normal(eap_mu, eap_sd, operational_cuts)
+                st_eap <- if (all(is.finite(p_eap))) "available" else "zero_information"
+            } else {
+                p_eap <- rep(NA_real_, length(categories))
+                st_eap <- "zero_information"
+            }
+            eap_tables[[i]] <- data.frame(Point = i, Theta = theta[i], TrueCategory = true[i],
+                Method = "eap_normal",
+                Accuracy = if (st_eap == "available") p_eap[true[i]] else NA_real_,
+                Consistency = if (st_eap == "available") sum(p_eap^2) else NA_real_,
+                Overclassification = if (st_eap == "available") sum(p_eap[categories > true[i]]) else NA_real_,
+                Underclassification = if (st_eap == "available") sum(p_eap[categories < true[i]]) else NA_real_,
+                ExpectedSum = point$expected, Information = point$information, SEM = point$sem,
+                Status = st_eap, row.names = NULL)
+            eap_probs[[i]] <- data.frame(Point = i, Theta = theta[i], Method = "eap_normal",
+                Category = categories, Probability = p_eap, Status = st_eap)
+        }
     }
     table <- do.call(rbind, tables)
     probabilities <- do.call(rbind, probabilities)
@@ -313,11 +342,44 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
         cal_out$testlet <- fit$testlet
         cal_out$testlet_variance <- fit$testlet_variance
     }
+    eap_normal_out <- NULL
+    if (has_eap_pop) {
+        eap_tab <- do.call(rbind, eap_tables)
+        eap_prb <- do.call(rbind, eap_probs)
+        eap_marg <- eap_tab[FALSE, c("Method", "Accuracy", "Consistency", "Overclassification", "Underclassification", "Status")]
+        eap_joint <- data.frame(Method = character(), TrueCategory = integer(), ObservedCategory = integer(),
+            Probability = numeric(), Status = character())
+        if (!is.null(theta_weights)) {
+            d_m <- eap_tab[theta_weights[eap_tab$Point] > 0, , drop = FALSE]
+            ok_m <- all(d_m$Status == "available")
+            eap_marg <- data.frame(Method = "eap_normal")
+            for (col in c("Accuracy", "Consistency", "Overclassification", "Underclassification"))
+                eap_marg[[col]] <- if (ok_m) sum(d_m[[col]] * w[d_m$Point]) else NA_real_
+            eap_marg$Status <- if (ok_m) "available" else "positive_weight_point_unavailable"
+            d_p <- eap_prb[theta_weights[eap_prb$Point] > 0, , drop = FALSE]
+            out_j <- expand.grid(TrueCategory = categories, ObservedCategory = categories)
+            ok_p <- all(d_p$Status == "available")
+            out_j$Probability <- vapply(seq_len(nrow(out_j)), function(j) {
+                if (!ok_p) return(NA_real_)
+                take <- true[d_p$Point] == out_j$TrueCategory[j] & d_p$Category == out_j$ObservedCategory[j]
+                sum(d_p$Probability[take] * w[d_p$Point[take]])
+            }, 0)
+            eap_joint <- data.frame(Method = "eap_normal", out_j,
+                Status = if (ok_p) "available" else "positive_weight_point_unavailable")
+        }
+        eap_tab$SourceStatus <- rep(source$status, nrow(eap_tab))
+        eap_prb$SourceStatus <- rep(source$status, nrow(eap_prb))
+        eap_marg$SourceStatus <- rep(source$status, nrow(eap_marg))
+        eap_joint$SourceStatus <- rep(source$status, nrow(eap_joint))
+        eap_normal_out <- list(table = eap_tab, probabilities = eap_prb,
+            marginal = eap_marg, classification_matrix = eap_joint)
+    }
     notes <- c(
         "Lee uses the sum after subtracting the rating minimum from each score. Rudner uses operational ability cuts in logits.",
         if (default_sum) "The number of cuts determines their spacing on the sum scale. Changing the logit values alone leaves these sum cuts unchanged.",
         if (identical(cfg_model, "GPCM")) "Under GPCM, Rudner SEM uses discrimination-weighted Fisher information.",
-        if (is_testlet) "Under mfrm_testlet, Lee integrates the summed-score PMF over testlet random effects, and Rudner uses block-shrunk effective information E[I_b / (1 + sigma^2_b * I_b)].",
+        if (is_testlet) "Under mfrm_testlet, Lee integrates the summed-score PMF over testlet random effects. Effective information E[I_b / (1 + sigma^2_b * I_b)] is a Laplace approximation whose SEM can be slightly conservative (by a few percent) when testlet variance is large.",
+        if (is_testlet) "Rudner normal assumes an approximately unbiased ability estimator and does not account for EAP posterior shrinkage; for cuts away from the cohort mean, EAP shrinkage lowers false passes above the mean and raises false fails (and vice versa below the mean). Inspect $eap_normal for the shrunk EAP approximation matching predict(..., type = 'decision') and score_mfrm_bundle().",
         "SEM is inverse-information precision on the ability scale, conditional on fixed calibration and local independence.",
         "Source review status applies to all rows; numerical availability does not establish source or approximation adequacy.",
         "The classification matrix contains joint population probabilities; its true-category row sums are the population proportions, not necessarily one.",
@@ -335,6 +397,7 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
             observed_rating_range = obs_range,
             score_cut_source = if (default_sum) "equal_spacing" else "supplied",
             rating_min = rating_min), notes = notes)
+    if (!is.null(eap_normal_out)) out$eap_normal <- eap_normal_out
     if (fitted_population) {
         out$settings$theta_weights <- "fitted"
         out$notes <- c(out$notes, "The MML pilot population gives equal weight to each retained person's covariate profile. These weights stay fixed in calibration refits.")

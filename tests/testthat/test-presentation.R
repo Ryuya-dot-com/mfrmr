@@ -387,7 +387,14 @@ test_that("formatted parameters preserve the interval basis, units and summary a
   expect_match(format_mfrm_table(f, "raters", se_type = "real", level = .9), "Real SE .*90% lower")
   expect_error(format_mfrm_table(f, "steps", se_type = "real"), "Real SE")
   expect_output(print(summary(f)), "Inference: ready")
-  expect_equal(summary(f)$facets, f$facets)
+  expect_equal(summary(f)$facets$Estimate, f$facets$Estimate)
+  expect_equal(summary(f)$facets$ModelSE, f$facets$ModelSE)
+  if ("PostInfitMnSq" %in% names(f$facets) && any(is.finite(f$facets$PostInfitMnSq))) {
+    expect_equal(summary(f)$facets$InfitMnSq, f$facets$PostInfitMnSq)
+    expect_equal(summary(f)$facets$OutfitMnSq, f$facets$PostOutfitMnSq)
+  } else {
+    expect_equal(summary(f)$facets, f$facets)
+  }
   expect_equal(summary(f)$overview$Persons, f$n_person)
   if (requireNamespace("kableExtra", quietly=TRUE)) {
     h <- format_mfrm_table(f, "raters", engine = "kableExtra")

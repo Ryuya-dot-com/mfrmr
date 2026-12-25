@@ -66,12 +66,21 @@ both \code{score_cuts} and \code{combined_score_cuts}.
 
 For \code{mfrm_testlet} fits (1-stage or 2-stage nested, \code{RSM},
 \code{PCM}, or \code{GPCM}), Lee's exact summed-score PMF integrates over
-block random effects via the saved Gauss-Hermite quadrature rule, and Rudner's
-SEM uses block-shrunk effective information. When supplying
-\code{additional_plan}, use disjoint Level-1 testlet blocks together with
-explicit \code{score_cuts} and \code{combined_score_cuts}. Parametric
-bootstrap resampling (\code{calibration_reps > 0}) is unavailable for
-\code{mfrm_testlet}.
+block random effects via the saved Gauss-Hermite quadrature rule. Effective
+information \eqn{E[I_b / (1 + \sigma_b^2 I_b)]} is a Laplace approximation
+whose SEM can be slightly conservative (by a few percent) when testlet
+variance is large. Because \code{rudner_normal} assumes an approximately
+unbiased ability estimator, it does not account for EAP posterior shrinkage:
+for cuts above the cohort mean, EAP shrinkage lowers false passes and raises
+false fails (and vice versa below the mean). When the testlet fit has a
+finite population mean and positive person variance, the returned object
+also includes \code{$eap_normal} (\code{table}, \code{probabilities},
+\code{marginal}, \code{classification_matrix}) approximating shrunk EAP
+decisions matching \code{predict(..., type = "decision")} and
+\code{score_mfrm_bundle()}. When supplying \code{additional_plan}, use
+disjoint Level-1 testlet blocks together with explicit \code{score_cuts} and
+\code{combined_score_cuts}. Parametric bootstrap resampling
+(\code{calibration_reps > 0}) is unavailable for \code{mfrm_testlet}.
 }
 
 \subsection{Rating plans and cut-score conventions}{
@@ -246,6 +255,21 @@ drift <- classification_table(fit, plan[plan$Rater == "R01", ],
 drift$additional$marginal[, c("OverBefore", "OverAfter", "ErrorReduction")]
 
 \donttest{
+# GPCM and random-testlet classification (comparing Rudner vs shrunk EAP)
+gpcm_fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+    model = "GPCM", slope_facet = "Criterion")
+cls_gpcm <- classification_table(gpcm_fit, plan, cut_scores = 0, score_cuts = 12,
+    theta_weights = "fitted")
+cls_gpcm$marginal
+
+testlet_fit <- fit_mfrm_testlet(ratings, "Person", "Rater",
+    c("Rater", "Criterion"), "Score", model = "RSM",
+    quad_points = 15L, inner_quad_points = 9L)
+cls_tst <- classification_table(testlet_fit, plan, cut_scores = 1,
+    score_cuts = 16, theta_weights = "fitted")
+cls_tst$marginal
+cls_tst$eap_normal$marginal
+
 # Inspect pilot uncertainty for the same two judges.
 # Use calibration_reps = 999L or more in operational analyses.
 boot <- classification_table(fit, plan[plan$Rater == "R01", ],

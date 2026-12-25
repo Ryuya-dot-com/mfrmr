@@ -314,9 +314,10 @@ test_that("2-stage nested testlet GPCM classification and bundle match Monte Car
   fit_mc$eval_quadrature[["testlet1"]] <- 21L
   tp <- mfrmr:::.mfrm_testlet_plan_parameters(fit_mc, plan_2s)
   exact_pmf <- mfrmr:::.mfrm_testlet_classification_point(0.3, tp, 8, 0)$pmf
+  # Simulate full PMF at theta = 0.3 with u1 ~ N(0, 0.6) per Task
   exact_mean <- sum((seq_along(exact_pmf) - 1L) * exact_pmf)
-  # Simulate sums at theta = 0.3 with u1 ~ N(0, 0.6) per Task
-  n_sim <- 4000L
+  exact_var <- sum(((seq_along(exact_pmf) - 1L) - exact_mean)^2 * exact_pmf)
+  n_sim <- 10000L
   sums <- numeric(n_sim)
   for (tk in tasks) {
     idx <- which(plan_2s$Task == tk)
@@ -335,7 +336,11 @@ test_that("2-stage nested testlet GPCM classification and bundle match Monte Car
       sums <- sums + ifelse(u_draw < w0 / ws, 0L, ifelse(u_draw < (w0 + w1) / ws, 1L, 2L))
     }
   }
-  expect_lt(abs(mean(sums) - exact_mean), 0.15)
+  emp_pmf <- tabulate(sums + 1L, nbins = length(exact_pmf)) / n_sim
+  expect_lt(max(abs(emp_pmf - exact_pmf)), 0.02)
+  expect_lt(0.5 * sum(abs(emp_pmf - exact_pmf)), 0.03)
+  expect_lt(abs(mean(sums) - exact_mean), 0.08)
+  expect_lt(abs(stats::var(sums) - exact_var), 0.25)
 })
 
 test_that("summary(fit) matches MML posterior Infit/Outfit, masks unestimable elements, and truncates per facet", {
@@ -355,7 +360,7 @@ test_that("summary(fit) matches MML posterior Infit/Outfit, masks unestimable el
   expect_match(sw_txt, sprintf("R05\\s+[-0-9.]+\\s+[-0-9.]+\\s+[-0-9.]+\\s+%.3f", r05_post))
   expect_true(all(c("InfitMnSq", "PostInfitMnSq") %in% names(summary(fit)$facets)))
 
-  # All-minimum rater prints "not estimable" instead of a huge boundary logit
+  # All-minimum rater prints "not estimable" and unanchored siblings print "origin shifted"
   d_ext <- d
   d_ext$Score[d_ext$Rater == "R01"] <- min(d_ext$Score)
   wf_ext <- suppressWarnings(mfrm_analysis(d_ext, "Person", c("Rater", "Criterion"), "Score", model = "RSM"))
@@ -363,8 +368,26 @@ test_that("summary(fit) matches MML posterior Infit/Outfit, masks unestimable el
   sw_ext <- paste(capture.output(print(summary(wf_ext))), collapse = "\n")
   expect_match(sf_ext, "Rater\\s+R01\\s+not estimable")
   expect_match(sw_ext, "Rater\\s+R01\\s+not estimable")
+  expect_match(sf_ext, "Rater\\s+R02\\s+origin shifted")
+  expect_match(sw_ext, "Rater\\s+R02\\s+origin shifted")
+  expect_match(sf_ext, "origin shifted by separated element")
   expect_false(grepl("R01\\s+(28|31)\\.", sf_ext))
   expect_false(grepl("R01\\s+(28|31)\\.", sw_ext))
+  # Criterion is unaffected
+  expect_match(sf_ext, "Criterion\\s+Content\\s+[-0-9.]+")
+  # tidy() masks separated and origin-shifted siblings while preserving Criterion and mfrm_contrasts()
+  td_ext_f <- tidy(wf_ext$fit, "facets")
+  expect_true(all(is.na(td_ext_f$estimate[td_ext_f$facet == "Rater"])))
+  expect_true(all(is.finite(td_ext_f$estimate[td_ext_f$facet == "Criterion"])))
+  td_ext_r <- tidy(wf_ext, "raters")
+  expect_true(all(is.na(td_ext_r$estimate)))
+  # Raw fit$facets retains numeric values for likelihoods/contrasts, while mfrm_contrasts withholds separated pairs
+  r_raw <- wf_ext$fit$facets[wf_ext$fit$facets$Facet == "Rater", ]
+  expect_true(is.finite(r_raw$Estimate[r_raw$Level == "R02"] - r_raw$Estimate[r_raw$Level == "R03"]))
+  ct_r12 <- mfrm_contrasts(wf_ext$fit, list(d12 = c(R01 = 1, R02 = -1)), "Rater")$estimates
+  expect_true(is.na(ct_r12$Estimate[1L]))
+  # summary(fit)$facets matches posterior MML Infit/Outfit directly
+  expect_equal(round(summary(fit)$facets$InfitMnSq[summary(fit)$facets$Level == "R05"], 3), r05_post)
 
   # Per-facet truncation keeps later facets visible and supports max_rows = Inf
   sf_big <- summary(fit)
@@ -392,14 +415,56 @@ test_that("export_facets_tables merges Excel header rows and keeps Column A comp
   export_facets_tables(fit, file = xlsx)
   zdir <- tempfile()
   on.exit(unlink(zdir, recursive = TRUE), add = TRUE)
-  utils::unzip(xlsx, files = "xl/worksheets/sheet1.xml", exdir = zdir)
+  utils::unzip(xlsx, files = c("xl/worksheets/sheet1.xml", "xl/sharedStrings.xml"), exdir = zdir)
   xml <- paste(readLines(file.path(zdir, "xl/worksheets/sheet1.xml"), warn = FALSE), collapse = "\n")
+  sst <- paste(readLines(file.path(zdir, "xl/sharedStrings.xml"), warn = FALSE), collapse = "\n")
   expect_match(xml, '<mergeCell ref="A1:[A-Z]+1"/>')
   expect_match(xml, '<mergeCell ref="A2:[A-Z]+2"/>')
   m <- regmatches(xml, regexpr('<col min="1" max="1" width="([0-9.]+)"', xml))
   expect_true(nzchar(m))
   col_a_width <- as.numeric(sub('.*width="([0-9.]+)".*', "\\1", m))
   expect_lt(col_a_width, 30)
+  expect_match(sst, "plug-in person point estimates")
+})
+
+test_that("classification_table adds $eap_normal reflecting EAP shrinkage for off-center cuts", {
+  d <- load_mfrmr_data("example_core")
+  plan <- expand.grid(
+    Rater = c("R01", "R02"),
+    Criterion = c("Content", "Organization", "Language", "Accuracy"),
+    stringsAsFactors = FALSE
+  )
+  fit_t <- fit_mfrm_testlet(
+    d, person = "Person", testlet = "Rater", facets = c("Rater", "Criterion"),
+    score = "Score", model = "RSM", fixed_testlet_variance = 0,
+    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = TRUE
+  )
+  cls <- classification_table(fit_t, plan, cut_scores = 1, score_cuts = 16,
+                              theta_weights = "fitted")
+  expect_true("eap_normal" %in% names(cls))
+  rud <- cls$marginal[cls$marginal$Method == "rudner_normal", ]
+  eap <- cls$eap_normal$marginal
+  # Above the cohort mean (+1 logit), EAP shrinkage lowers false passes and raises false fails
+  expect_lt(eap$Overclassification, rud$Overclassification)
+  expect_gt(eap$Underclassification, rud$Underclassification)
+  expect_true(any(grepl("EAP posterior shrinkage", cls$notes)))
+})
+
+test_that("mfrm_analysis aligns GPCM testlet step_facet and check_mfrm_connectivity works without slope_facet", {
+  d <- load_mfrmr_data("example_core")
+  # check_mfrm_connectivity(model = "GPCM") works without slope_facet
+  conn <- check_mfrm_connectivity(d, "Person", c("Rater", "Criterion"), "Score", model = "GPCM")
+  expect_true(conn$connected)
+
+  # mfrm_analysis(model = "GPCM", slope_facet = "Criterion", testlet = "Rater") forwards resolved step_facet
+  wf_gt <- mfrm_analysis(
+    d, "Person", c("Rater", "Criterion"), "Score",
+    model = "GPCM", slope_facet = "Criterion", testlet = "Rater",
+    measure = list(quad_points = 15L)
+  )
+  expect_identical(wf_gt$fit$encoding$step_facet, "Criterion")
+  expect_identical(wf_gt$testlet$step_facet, "Criterion")
+  expect_false(is.null(wf_gt$testlet_comparison))
 })
 
 test_that("multi-facet GPCM requires explicit slope_facet and is invariant to facets order", {

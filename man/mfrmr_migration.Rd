@@ -68,6 +68,33 @@ that intentionally withhold invalid results.
 }
 }
 }
+\section{Changes in 0.4.12}{
+\itemize{
+  \item Multi-facet \code{model = "GPCM"} calls in \code{fit_mfrm()},
+  \code{mfrm_analysis()}, and \code{fit_mfrm_testlet()} now require an
+  explicit \code{slope_facet} (and \code{step_facet}, \code{"Common"}, or
+  \code{step_formula} when multiple \code{slope_facet} families are named).
+  Legacy multi-facet \code{GPCM} calls that passed only \code{step_facet}
+  must add \code{slope_facet} explicitly (for example,
+  \code{slope_facet = "Criterion"}).
+  \code{check_mfrm_connectivity(model = "GPCM")} continues to work without
+  \code{slope_facet}.
+  \item \code{summary(fit)$facets} now displays posterior-integrated
+  \code{InfitMnSq}/\code{OutfitMnSq}/\code{InfitZSTD}/\code{OutfitZSTD} for
+  \code{MML} fits, matching \code{print(summary(fit))}, \code{summary(wf)},
+  \code{tidy()}, and \code{diagnose_mfrm()}. The raw \code{fit$facets} table
+  retains plug-in values, and Excel Table 7 documents its plug-in basis.
+  \item Printed summaries and \code{tidy()} withhold estimates and SEs for
+  boundary-separated, rank-unidentified, or unobserved elements and for
+  siblings whose sum-to-zero origin is shifted in the same unanchored facet.
+  Use \code{mfrm_contrasts()} for identified pairwise differences or anchor
+  a non-extreme element.
+  \item \code{classification_table()} supports \code{GPCM} and
+  \code{mfrm_testlet} (adding \code{$eap_normal} for shrunk EAP decisions).
+  \code{mfrm_calibration_bundle()} and \code{score_mfrm_bundle()} support
+  frozen \code{mfrm_testlet} EAP scoring.
+}
+}
 \section{Changes in 0.4.11}{
 \itemize{
   \item Multi-facet \code{model = "PCM"} calls now require an explicit

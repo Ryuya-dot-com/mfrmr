@@ -283,8 +283,26 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
             }, integer(1))
         el_st <- if (!is.null(lf) && nrow(lf)) ifelse(is.na(idx_l), NA_character_, lf$ElementStatus[idx_l]) else rep(NA_character_, nrow(fc))
         cid <- if (!is.null(lf) && nrow(lf)) ifelse(is.na(idx_l), NA_integer_, lf$ComponentId[idx_l]) else rep(1L, nrow(fc))
-        return(tibble::tibble(facet = fc$Facet, term = fc$Level, estimate = fc$Estimate, std.error = pick_std_error(fc$ModelSE, fc$RealSE, fc$SandwichSE),
-            real.se = fc$RealSE, sandwich.se = fc$SandwichSE, interval.se = interval$SE, interval_basis = basis, conf.low = interval$Lower, conf.high = interval$Upper, inference_status = status,
+        unest_f <- !is.na(el_st) & el_st %in% c("boundary_separated", "rank_unidentified", "unobserved")
+        fc_with_st <- fc
+        fc_with_st$ElementStatus <- el_st
+        shifted_facets <- .mfrm_boundary_origin_facets(x, fc_with_st)
+        shifted_f <- !unest_f & (as.character(fc$Facet) %in% shifted_facets) & !fixed
+        mask_f <- unest_f | shifted_f
+        est_out <- fc$Estimate
+        se_out <- pick_std_error(fc$ModelSE, fc$RealSE, fc$SandwichSE)
+        ise_out <- interval$SE
+        lo_out <- interval$Lower
+        hi_out <- interval$Upper
+        if (any(mask_f)) {
+            est_out[mask_f] <- NA_real_
+            se_out[mask_f] <- NA_real_
+            ise_out[mask_f] <- NA_real_
+            lo_out[mask_f] <- NA_real_
+            hi_out[mask_f] <- NA_real_
+        }
+        return(tibble::tibble(facet = fc$Facet, term = fc$Level, estimate = est_out, std.error = se_out,
+            real.se = fc$RealSE, sandwich.se = fc$SandwichSE, interval.se = ise_out, interval_basis = basis, conf.low = lo_out, conf.high = hi_out, inference_status = status,
             inference_reason = reason, element_status = el_st, component_id = as.integer(cid), fair_m = fc$FairM, .mfrm_tidy_fit_indices(fc, fm)))
     }
     if (component == "persons") {

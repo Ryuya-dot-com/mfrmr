@@ -857,12 +857,26 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     object$population$fixed_assumption <- .mfrm_fixed_population(object)
     pt <- .mfrm_checked_persons(object)
     finite_mean <- function(x) if (any(is.finite(x))) mean(x[is.finite(x)]) else NA_real_
+    fc_out <- .mfrm_report_facet_locations(object, show_fixed = FALSE)
+    use_post_sum <- identical(object$method, "MML") &&
+        is.data.frame(fc_out) &&
+        all(c("PostInfitMnSq", "PostOutfitMnSq") %in% names(fc_out)) &&
+        any(is.finite(fc_out$PostInfitMnSq))
+    if (use_post_sum) {
+        fc_out$InfitMnSq <- fc_out$PostInfitMnSq
+        fc_out$OutfitMnSq <- fc_out$PostOutfitMnSq
+        if ("PostInfitZSTD" %in% names(fc_out)) fc_out$InfitZSTD <- fc_out$PostInfitZSTD
+        if ("PostOutfitZSTD" %in% names(fc_out)) fc_out$OutfitZSTD <- fc_out$PostOutfitZSTD
+    }
+    shifted_facets <- .mfrm_boundary_origin_facets(object, fc_out)
     out <- list(overview = overview, model_label = .mfrm_model_label(object$model, unique(object$slopes$Facet)),
         rating_min = object$encoding$rating_min, rating_max = object$encoding$rating_max,
         readiness = readiness, local_readiness = readiness$local,
+        fit_basis = if (use_post_sum) "posterior" else "plugin",
+        origin_shifted_facets = shifted_facets,
         inference_scope = .mfrm_calibration_scope(object, readiness), quadrature = .mfrm_quadrature_label(object),
         connectivity = object$connectivity, population = object$population,
-        facets = .mfrm_report_facet_locations(object, show_fixed = FALSE),
+        facets = fc_out,
         anchor_application = object$encoding$anchor_application,
         steps = object$steps,
         slopes = object$slopes, explanatory = object$explanatory, interactions = .mfrm_checked_interactions(object, readiness),
@@ -906,7 +920,8 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     if (is.infinite(max_rows)) Inf else as.integer(max_rows)
 }
 
-.mfrm_format_summary_table <- function(df, cols, digits, use_posterior = FALSE) {
+.mfrm_format_summary_table <- function(df, cols, digits, use_posterior = FALSE,
+                                       origin_shifted_facets = character(0)) {
     sub <- as.data.frame(df)
     if (use_posterior &&
         all(c("PostInfitMnSq", "PostOutfitMnSq") %in% names(sub)) &&
@@ -920,18 +935,26 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     } else {
         rep(FALSE, nrow(sub))
     }
-    if (any(unest) && "ModelSE" %in% names(sub)) {
-        sub$ModelSE[unest] <- NA_real_
+    shifted <- if (length(origin_shifted_facets) && "Facet" %in% names(sub)) {
+        !unest & (as.character(sub$Facet) %in% origin_shifted_facets) &
+            !(if ("Fixed" %in% names(sub)) !is.na(sub$Fixed) & as.logical(sub$Fixed) else rep(FALSE, nrow(sub))) &
+            !(if ("ElementStatus" %in% names(sub)) !is.na(sub$ElementStatus) & sub$ElementStatus == "fixed_by_design" else rep(FALSE, nrow(sub)))
+    } else {
+        rep(FALSE, nrow(sub))
+    }
+    if (any(unest | shifted) && "ModelSE" %in% names(sub)) {
+        sub$ModelSE[unest | shifted] <- NA_real_
     }
     keep <- intersect(cols, names(sub))
     if (!length(keep)) return(NULL)
     out <- sub[, keep, drop = FALSE]
     est_txt <- NULL
-    if (any(unest) && "Estimate" %in% names(out) && is.numeric(out$Estimate)) {
+    if (any(unest | shifted) && "Estimate" %in% names(out) && is.numeric(out$Estimate)) {
         est_num <- out$Estimate
         fmt <- paste0("%.", digits, "f")
         est_txt <- ifelse(unest, "not estimable",
-            ifelse(is.finite(est_num), sprintf(fmt, est_num), NA_character_))
+            ifelse(shifted, "origin shifted",
+                ifelse(is.finite(est_num), sprintf(fmt, est_num), NA_character_)))
         out$Estimate <- est_txt
     }
     out <- round_numeric_df(out, digits)
@@ -940,7 +963,8 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
 }
 
 .mfrm_print_summary_table <- function(title, df, cols, slot_name, obj_hint, digits, max_rows,
-                                      by_facet = FALSE, use_posterior = FALSE) {
+                                      by_facet = FALSE, use_posterior = FALSE,
+                                      origin_shifted_facets = character(0)) {
     if (!is.data.frame(df) || !nrow(df)) return(invisible(NULL))
     if (!length(intersect(cols, names(df)))) return(invisible(NULL))
     cat("\n", title, "\n", sep = "")
@@ -953,7 +977,8 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
             n_f <- length(rows_f)
             take <- if (is.infinite(max_rows)) rows_f else rows_f[seq_len(min(n_f, max_rows))]
             tab <- .mfrm_format_summary_table(df[take, , drop = FALSE], cols, digits,
-                                              use_posterior = use_posterior)
+                                              use_posterior = use_posterior,
+                                              origin_shifted_facets = origin_shifted_facets)
             if (!first) cat("\n")
             first <- FALSE
             print(tab, row.names = FALSE)
@@ -961,12 +986,16 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
                 cat(sprintf("... (%d more %s rows; pass max_rows = Inf or inspect %s$%s)\n",
                             n_f - max_rows, fnm, obj_hint, slot_name))
             }
+            if (fnm %in% origin_shifted_facets) {
+                cat(sprintf("Note: origin shifted by separated element(s) in %s; use mfrm_contrasts() for pairwise differences or anchor a non-extreme element.\n", fnm))
+            }
         }
     } else {
         n_tot <- nrow(df)
         take <- if (is.infinite(max_rows)) seq_len(n_tot) else seq_len(min(n_tot, max_rows))
         tab <- .mfrm_format_summary_table(df[take, , drop = FALSE], cols, digits,
-                                          use_posterior = use_posterior)
+                                          use_posterior = use_posterior,
+                                          origin_shifted_facets = origin_shifted_facets)
         print(tab, row.names = FALSE)
         if (is.finite(max_rows) && n_tot > max_rows) {
             cat(sprintf("... (%d more rows; pass max_rows = Inf or inspect %s$%s)\n",
@@ -1028,11 +1057,17 @@ print.summary.mfrm_fit <- function(x, digits = 3L, max_rows = 12L, ...) {
         is.data.frame(x$facets) &&
         all(c("PostInfitMnSq", "PostOutfitMnSq") %in% names(x$facets)) &&
         any(is.finite(x$facets$PostInfitMnSq))
+    facet_title <- if (identical(x$fit_basis, "posterior") || use_post) {
+        "Facet Estimates (posterior-integrated MML fit):"
+    } else {
+        "Facet Estimates:"
+    }
     .mfrm_print_summary_table(
-        "Facet Estimates:", x$facets,
+        facet_title, x$facets,
         c("Facet", "Level", "Estimate", "ModelSE", "FairM", "InfitMnSq", "OutfitMnSq"),
         "facets", "summary(fit)", digits, max_rows,
-        by_facet = TRUE, use_posterior = use_post
+        by_facet = TRUE, use_posterior = use_post,
+        origin_shifted_facets = x$origin_shifted_facets %||% character(0)
     )
     .mfrm_print_summary_table(
         "Category Steps:", x$steps,

@@ -332,6 +332,10 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
     "Table 14 - Pairwise bias" = select(bias$pairwise, pair))
   t7_note <- sprintf("%s / %s calibration. Person scoring: %s. Fixed locations have no estimated SE. Measures and SEs in logits.",
                      fit$model, fit$method, fit$score_method)
+  if (identical(fit$method, "MML")) {
+    t7_note <- paste(t7_note,
+      "Infit/Outfit/ZSTD use plug-in person point estimates (FACETS Table 7 convention); summary(), tidy(), and diagnose_mfrm() default to posterior-integrated MML fit.")
+  }
   if (!isTRUE(readiness$ready)) {
     t7_note <- paste(t7_note, sprintf("Inference readiness: %s (%s).",
       readiness$status, paste(readiness$reason_codes, collapse = ", ")))

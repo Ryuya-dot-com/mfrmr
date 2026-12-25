@@ -430,7 +430,7 @@
 }
 
 # NULL denotes one shared ladder. Score bounds never select a model.
-.mfrm_step_owner <- function(model, step_facet, facets, slope_facet, step_formula = NULL) {
+.mfrm_step_owner <- function(model, step_facet, facets, slope_facet, step_formula = NULL, caller = "") {
   if (!is.null(step_facet)) {
     if (!is.character(step_facet) || !is.null(dim(step_facet)) ||
         length(step_facet) != 1L || is.na(step_facet) || !nzchar(trimws(step_facet))) {
@@ -458,6 +458,9 @@
              call. = FALSE)
       }
       return(slopes[1L])
+    }
+    if (identical(caller, "check_mfrm_connectivity()")) {
+      return(facets[length(facets)])
     }
     if (length(facets) > 1L) {
       stop("Specify `slope_facet` when `model = 'GPCM'` has multiple facets ",
@@ -564,7 +567,7 @@
     }
   }
   model_up <- toupper(model[1L])
-  owner <- .mfrm_step_owner(model_up, step_facet, facets, slope_facet, step_formula = step_formula)
+  owner <- .mfrm_step_owner(model_up, step_facet, facets, slope_facet, step_formula = step_formula, caller = caller)
   if (!is.null(step_facet)) step_facet <- unname(step_facet)
   .mfrm_validate_category_support_df(category_support)
   repeated_ratings <- match.arg(repeated_ratings, c("review", "independent"))
