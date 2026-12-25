@@ -179,6 +179,7 @@ test_that("RSM and PCM reproduce TAM on the same population scale", {
     for (setting in c("estimated", "fixed")) {
       args <- list(data = ref$ratings, person = "Person", facets = c("Rater", "Criterion"),
                    score = "Score", model = model, method = "MML", rating_min = 0, rating_max = 3)
+      if (identical(model, "PCM")) args$step_facet <- "Criterion"
       if (setting == "fixed") args$population_sd <- 1
       if (setting == "fixed") {
         expect_warning(fit <- do.call(fit_mfrm, args), class = "mfrm_fixed_population_warning")

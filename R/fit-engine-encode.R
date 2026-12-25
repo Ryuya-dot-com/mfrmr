@@ -430,7 +430,7 @@
 }
 
 # NULL denotes one shared ladder. Score bounds never select a model.
-.mfrm_step_owner <- function(model, step_facet, facets, slope_facet) {
+.mfrm_step_owner <- function(model, step_facet, facets, slope_facet, step_formula = NULL) {
   if (!is.null(step_facet)) {
     if (!is.character(step_facet) || !is.null(dim(step_facet)) ||
         length(step_facet) != 1L || is.na(step_facet) || !nzchar(trimws(step_facet))) {
@@ -453,6 +453,10 @@
     if (any(!slopes %in% facets))
       stop("`slope_facet` must name one or more facets declared in `facets`.", call. = FALSE)
     return(slopes[length(slopes)])
+  }
+  if (model == "PCM" && is.null(step_formula) && length(facets) > 1L) {
+    stop("Specify `step_facet` (or `step_formula`) when `model = 'PCM'` has multiple facets ",
+         "(for example, `step_facet = '", facets[length(facets)], "'`).", call. = FALSE)
   }
   facets[length(facets)]
 }
@@ -532,7 +536,8 @@
                                       caller = "fit_mfrm()",
                                       rating_min_declared = !is.null(rating_min),
                                       rating_max_declared = !is.null(rating_max),
-                                      max_categories = 50L) {
+                                      max_categories = 50L,
+                                      step_formula = NULL) {
   if (!is.data.frame(data) || nrow(data) == 0L) {
     stop("`data` must be a non-empty data.frame.", call. = FALSE)
   }
@@ -548,7 +553,7 @@
     }
   }
   model_up <- toupper(model[1L])
-  owner <- .mfrm_step_owner(model_up, step_facet, facets, slope_facet)
+  owner <- .mfrm_step_owner(model_up, step_facet, facets, slope_facet, step_formula = step_formula)
   if (!is.null(step_facet)) step_facet <- unname(step_facet)
   .mfrm_validate_category_support_df(category_support)
   repeated_ratings <- match.arg(repeated_ratings, c("review", "independent"))

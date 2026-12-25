@@ -4,6 +4,14 @@ Unreleased.
 
 ## Public API and documentation cleanup
 
+- **Concise `summary(wf)` and `summary(fit)` output.** `summary(wf)` now
+  returns a `"summary.tidymfrm"` object with a compact printed summary instead
+  of dumping the raw list, and `summary(fit)` prints `LogLik`, `AIC`, rounded
+  person summaries, and compact facet, step, and slope tables.
+- **Explicit `step_facet` for multi-facet `PCM`.** `fit_mfrm()`,
+  `mfrm_analysis()`, `check_mfrm_connectivity()`, and `fit_mfrm_testlet()` now
+  require `step_facet` (or `step_formula`) when `model = "PCM"` has multiple
+  facets, preventing facet argument order from silently changing the model.
 - **`mfrm_analysis()` grouped into stage lists.** Positions 1–7 (`data`,
   `person`, `facets`, `score`, `model`, `method`, `step_facet`) match `0.3.2`.
   Arguments after `step_facet` must be named or passed via `measure`,

@@ -70,6 +70,13 @@ that intentionally withhold invalid results.
 }
 \section{Changes in 0.4.11}{
 \itemize{
+  \item Multi-facet \code{model = "PCM"} calls now require an explicit
+  \code{step_facet} (or \code{step_formula}) in \code{fit_mfrm()},
+  \code{mfrm_analysis()}, \code{check_mfrm_connectivity()}, and
+  \code{fit_mfrm_testlet()}.
+  \item \code{summary(wf)} now prints a compact \code{"summary.tidymfrm"}
+  table summary, and \code{summary(fit)} displays \code{LogLik}, \code{AIC},
+  and compact facet, step, and slope tables.
   \item \code{mfrmr_output_guide()} is no longer exported. Use the FACETS Table
   7/13/14 column map in the \emph{Fair Average} guide
   (\code{articles/fair-average-guide.html}), or call

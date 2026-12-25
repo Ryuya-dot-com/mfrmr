@@ -84,6 +84,10 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 
 The changes below are unreleased.
 
+- **Readable summaries and explicit `PCM` steps:** `summary(wf)` prints a
+  compact overview with facet and step tables instead of a raw list,
+  `summary(fit)` prints `LogLik`, `AIC`, and parameter tables, and multi-facet
+  `model = "PCM"` requires an explicit `step_facet` (or `step_formula`).
 - **Cleaner public API:** `mfrm_analysis()` keeps positions 1–7 (`data` to
   `step_facet`) and groups optional settings under `measure`, `gtheory`, and
   `diagnose` lists (named legacy arguments via `...` are still forwarded).

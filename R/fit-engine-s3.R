@@ -896,7 +896,9 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
 }
 
 #' @export
-print.summary.mfrm_fit <- function(x, ...) {
+print.summary.mfrm_fit <- function(x, digits = 3L, max_rows = 12L, ...) {
+    digits <- .mfrm_validate_count(digits, "digits", lower = 0L)
+    max_rows <- .mfrm_validate_count(max_rows, "max_rows", lower = 1L)
     o <- x$overview
     cat(sprintf("%s (%s) | %d persons, %d ratings\n", x$model_label, o$Method, o$Persons, o$N))
     if (!is.null(x$contrasts)) {
@@ -912,7 +914,9 @@ print.summary.mfrm_fit <- function(x, ...) {
     if (!is.null(x[["formula"]])) cat("Facet formula:", deparse1(x$formula), "\n")
     if (length(x$zero_main_effects))
         cat("Main effects fixed at zero:", paste(x$zero_main_effects, collapse = ", "), "\n")
-    cat("Converged:", o$Converged, "| Inference:", x$readiness$status,
+    ll_txt <- if (!is.null(o$LogLik) && is.finite(o$LogLik[1L])) sprintf(" | LogLik: %.2f", o$LogLik[1L]) else ""
+    aic_txt <- if (!is.null(o$AIC) && is.finite(o$AIC[1L])) sprintf(" | AIC: %.2f", o$AIC[1L]) else ""
+    cat("Converged:", o$Converged, ll_txt, aic_txt, "| Inference:", x$readiness$status,
         paste(x$readiness$reason_codes, collapse = ", "), "\n")
     nb <- x$near_boundary
     if (is.data.frame(nb) && nrow(nb) > 0L) {
@@ -939,6 +943,29 @@ print.summary.mfrm_fit <- function(x, ...) {
     if (!is.null(x$quadrature)) cat("Quadrature:", x$quadrature, "\n")
     if (length(x$inference_scope)) cat("Note:", x$inference_scope, "\n")
     if (!is.null(x$population$fixed_assumption)) cat("Note:", x$population$fixed_assumption$note, "\n")
-    print(x$person_summary[c("MeanAbility", "SDAbility", "ExtremeMin", "ExtremeMax")], row.names = FALSE)
+    show_tbl <- function(title, df, cols, slot_name) {
+        if (!is.data.frame(df) || !nrow(df)) return(invisible(NULL))
+        keep <- intersect(cols, names(df))
+        if (!length(keep)) return(invisible(NULL))
+        sub <- as.data.frame(df[seq_len(min(nrow(df), max_rows)), keep, drop = FALSE])
+        cat("\n", title, "\n", sep = "")
+        print(round_numeric_df(sub, digits), row.names = FALSE)
+        if (nrow(df) > max_rows) {
+            cat(sprintf("... (%d more rows; inspect summary(fit)$%s)\n",
+                        nrow(df) - max_rows, slot_name))
+        }
+    }
+    show_tbl("Facet Estimates:", x$facets,
+             c("Facet", "Level", "Estimate", "ModelSE", "FairM", "InfitMnSq", "OutfitMnSq"),
+             "facets")
+    show_tbl("Category Steps:", x$steps,
+             c("ScaleLevel", "Step", "Estimate", "ModelSE"),
+             "steps")
+    show_tbl("Discrimination Slopes:", x$slopes,
+             c("Facet", "Level", "Estimate", "ModelSE"),
+             "slopes")
+    cat("\nPerson Summary:\n")
+    ps <- round_numeric_df(x$person_summary[c("MeanAbility", "SDAbility", "ExtremeMin", "ExtremeMax")], digits)
+    print(ps, row.names = FALSE)
     invisible(x)
 }

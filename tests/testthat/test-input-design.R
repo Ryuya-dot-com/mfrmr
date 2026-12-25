@@ -47,7 +47,7 @@ test_that("assignment and rubric keys are checked before column selection", {
   expect_error(audit(plan), "ID.*expected_design.*Person")
   cs <- data.frame(Level = "Content", Min = 1, Max = 3, Max = 4, check.names = FALSE)
   for (i in list(1:4, 4:1))
-    expect_error(fit_mfrm(d, "Person", fs, "Score", model = "PCM",
+    expect_error(fit_mfrm(d, "Person", fs, "Score", model = "PCM", step_facet = "Criterion",
                           category_support = setNames(cs[i], names(cs)[i])),
                  "category_support.*Max")
 })
@@ -68,7 +68,8 @@ test_that("shared step models never acquire separate thresholds from support", {
                      category_support = data.frame(Level = "shared", Min = 1, Max = 4))
   expect_equal(nrow(common$steps), 3)
   expect_equal(predict(common), predict(fit_mfrm(d, "Person", fs, "Score")))
-  separate <- fit_mfrm(d, "Person", fs, "Score", model = "PCM", category_support = cs)
+  separate <- fit_mfrm(d, "Person", fs, "Score", model = "PCM", step_facet = "Criterion",
+                       category_support = cs)
   expect_equal(nrow(separate$steps), 12)
   expect_identical(separate$encoding$step_facet, "Criterion")
   separate$model <- "RSM"
@@ -95,10 +96,12 @@ test_that("fixed and group anchors use logit values, including numeric factor la
 
 test_that("only eligible score columns define shared inferred rubric endpoints", {
   d <- load_mfrmr_data("example_core")
+  d <- d[d$Person %in% utils::head(unique(d$Person), 12L), , drop = FALSE]
   fs <- c("Rater", "Criterion")
   cs <- data.frame(Level = "Content", Min = 1, Max = 4)
   batch <- function(y, ...) suppressWarnings(mfrm_batch_fit(d, "Person", fs, "Score",
-    score_matrix = y, model = "PCM", category_support = cs, on_error = "record", ...))
+    score_matrix = y, model = "PCM", step_facet = "Criterion", category_support = cs,
+    mml_integration = "fixed", quad_points = 15L, on_error = "record", ...))
   ref <- batch(cbind(good = d$Score))$good
   k <- which(d$Criterion == "Content")[2]
   y <- cbind(high = d$Score, good = d$Score, low = d$Score)
@@ -115,7 +118,7 @@ test_that("only eligible score columns define shared inferred rubric endpoints",
     expect_equal(predict(b$good), predict(ref))
   }
   expect_error(mfrm_batch_fit(d, "Person", fs, "Score", score_matrix = y[, 2:3], model = "PCM",
-                              category_support = cs), "category_support")
+                              step_facet = "Criterion", category_support = cs), "category_support")
   other <- which(d$Criterion != "Content")[1L]
   y[other, 1] <- 6
   y[other, 3] <- 5

@@ -293,7 +293,8 @@ test_that("all-minimum rater withholds FairM and pass rates across regularized-i
     cc <- cases[[i]]
     wf <- suppressWarnings(do.call(mfrm_analysis, c(
       list(data = d, person = "Person", facets = c("Rater", "Criterion"),
-           score = "Score", rating_min = 1, rating_max = 4, cut_scores = 2.5),
+           score = "Score", rating_min = 1, rating_max = 4, cut_scores = 2.5,
+           control = list(mml_integration = "fixed", quad_points = 15L)),
       cc
     )))
     expect_false(summary(wf$fit)$readiness$ready, info = paste("case", i))

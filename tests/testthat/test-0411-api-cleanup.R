@@ -48,7 +48,8 @@ test_that("diagnose_mfrm attaches person_fit and states MML vs JML basis accurat
   expect_match(paste(capture.output(print(s_jml)), collapse = "\n"), "Person fit \\(lz\\*\\):")
 
   fit_mml <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"),
-                      score = "Score", method = "MML")
+                      score = "Score", method = "MML",
+                      control = list(mml_integration = "fixed", quad_points = 15L))
   s_mml <- summary(diagnose_mfrm(fit_mml))
   expect_match(paste(capture.output(print(s_mml)), collapse = "\n"),
                "uncorrected lz; lz\\* requires unpenalized JML")
@@ -58,17 +59,64 @@ test_that("diagnose_mfrm attaches person_fit and states MML vs JML basis accurat
   expect_null(summary(diag_off)$person_fit)
 })
 
+test_that("summary(wf) and summary(fit) print concise parameter tables", {
+  ratings <- load_mfrmr_data("example_core")
+  wf <- mfrm_analysis(
+    ratings, "Person", c("Rater", "Criterion"), "Score",
+    measure = list(control = list(mml_integration = "fixed", quad_points = 15L))
+  )
+  sw <- summary(wf)
+  expect_s3_class(sw, "summary.tidymfrm")
+  out_wf <- capture.output(print(sw))
+  expect_lt(length(out_wf), 60L)
+  txt_wf <- paste(out_wf, collapse = "\n")
+  expect_match(txt_wf, "Many-Facet Workflow Summary")
+  expect_match(txt_wf, "Facet Estimates:")
+  expect_match(txt_wf, "Category Steps:")
+  expect_false(grepl("\\$dff", txt_wf))
+
+  out_fit <- capture.output(print(summary(wf$fit)))
+  txt_fit <- paste(out_fit, collapse = "\n")
+  expect_match(txt_fit, "LogLik:")
+  expect_match(txt_fit, "Facet Estimates:")
+  expect_match(txt_fit, "Category Steps:")
+  expect_match(txt_fit, "Person Summary:")
+  expect_false(grepl("MeanAbility\\s+[-0-9]*\\.[0-9]{6,}", txt_fit))
+})
+
+test_that("multi-facet PCM requires explicit step_facet while single-facet PCM works", {
+  ratings <- load_mfrmr_data("example_core")
+  expect_error(
+    fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score", model = "PCM"),
+    "Specify `step_facet`"
+  )
+  expect_error(
+    mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score", model = "PCM"),
+    "Specify `step_facet`"
+  )
+  expect_error(
+    fit_mfrm_testlet(ratings, person = "Person", testlet = "Rater",
+                     facets = c("Rater", "Criterion"), score = "Score", model = "PCM"),
+    "Specify `step_facet`"
+  )
+  f_one <- fit_mfrm(ratings, "Person", "Criterion", "Score", model = "PCM",
+                    control = list(mml_integration = "fixed", quad_points = 15L))
+  expect_identical(f_one$encoding$step_facet, "Criterion")
+})
+
 test_that("mfrm_analysis preserves positions 1-7, routes stage lists, and rejects unnamed extras", {
   expect_lte(length(formals(mfrm_analysis)), 22L)
   expect_identical(names(formals(mfrm_analysis))[1:8],
                    c("data", "person", "facets", "score", "model", "method", "step_facet", "..."))
   ratings <- load_mfrmr_data("example_core")
+  fast_ctrl <- list(mml_integration = "fixed", quad_points = 15L)
 
   # 7th positional argument maps to step_facet (CRAN 0.3.2 compatibility)
   wf_pos <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score",
-                          "PCM", "MML", "Rater")
+                          "PCM", "MML", "Rater", control = fast_ctrl)
   fit_ref <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
-                      model = "PCM", method = "MML", step_facet = "Rater")
+                      model = "PCM", method = "MML", step_facet = "Rater",
+                      control = fast_ctrl)
   expect_identical(wf_pos$fit$encoding$step_facet, "Rater")
   expect_equal(as.numeric(logLik(wf_pos$fit)), as.numeric(logLik(fit_ref)), tolerance = 1e-8)
 
@@ -85,7 +133,7 @@ test_that("mfrm_analysis preserves positions 1-7, routes stage lists, and reject
     facets = c("Rater", "Criterion"),
     score = "Score",
     model = "PCM",
-    measure = list(step_facet = "Criterion", quad_points = 21L),
+    measure = list(step_facet = "Criterion", control = fast_ctrl),
     gtheory = list(target_g = 0.85),
     diagnose = list(mnsq_range = c(0.6, 1.4), fit_method = "plugin")
   )
@@ -96,7 +144,7 @@ test_that("mfrm_analysis preserves positions 1-7, routes stage lists, and reject
     score = "Score",
     model = "PCM",
     step_facet = "Criterion",
-    quad_points = 21L,
+    control = fast_ctrl,
     target_g = 0.85,
     mnsq_range = c(0.6, 1.4),
     fit_method = "plugin"
@@ -131,26 +179,29 @@ test_that("mfrm_analysis preserves positions 1-7, routes stage lists, and reject
   ratings_w$W <- 1
   expect_warning(
     mfrm_analysis(ratings_w, "Person", c("Rater", "Criterion"), "Score",
-                  measure = list(weight = "W")),
+                  measure = list(weight = "W", control = fast_ctrl)),
     "unweighted"
   )
 })
 
 test_that("deprecated aliases warn while fit_mfrm empirical_bayes stays quiet", {
   ratings <- load_mfrmr_data("example_core")
+  fast_ctrl <- list(mml_integration = "fixed", quad_points = 15L)
   expect_warning(
-    wf <- tidymfrm(ratings, "Person", c("Rater", "Criterion"), "Score"),
+    wf <- tidymfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+                   measure = list(control = fast_ctrl)),
     "deprecated", ignore.case = TRUE
   )
   expect_s3_class(wf, "tidymfrm")
 
   expect_no_warning(
     fit_eb <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
-                       facet_shrinkage = "empirical_bayes")
+                       facet_shrinkage = "empirical_bayes", control = fast_ctrl)
   )
   expect_true("ShrunkEstimate" %in% names(fit_eb$facets))
 
-  fit_base <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score")
+  fit_base <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+                       control = fast_ctrl)
   expect_warning(
     fit_sh <- apply_empirical_bayes_shrinkage(fit_base, shrink_person = TRUE),
     "deprecated", ignore.case = TRUE
@@ -161,7 +212,10 @@ test_that("deprecated aliases warn while fit_mfrm empirical_bayes stays quiet", 
 
 test_that("format_mfrm_table supports data.frame, anonymize is removed, and Word headers stay readable", {
   ratings <- load_mfrmr_data("example_core")
-  wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score")
+  wf <- mfrm_analysis(
+    ratings, "Person", c("Rater", "Criterion"), "Score",
+    measure = list(control = list(mml_integration = "fixed", quad_points = 15L))
+  )
   df <- format_mfrm_table(wf, component = "raters", engine = "data.frame", digits = 2L)
   expect_s3_class(df, "data.frame")
   df_fit <- format_mfrm_table(wf$fit, component = "raters", engine = "data.frame", digits = 2L)
@@ -175,7 +229,14 @@ test_that("format_mfrm_table supports data.frame, anonymize is removed, and Word
       requireNamespace("flextable", quietly = TRUE)) {
     tmp <- tempfile(fileext = ".docx")
     on.exit(unlink(tmp), add = TRUE)
-    render_mfrm_report(wf, format = "docx", file = tmp)
+    if (identical(Sys.getenv("NOT_CRAN"), "true")) {
+      render_mfrm_report(wf, format = "docx", file = tmp)
+    } else {
+      writer <- mfrmr:::.mfrm_docx_writer(3L)
+      doc <- writer(officer::read_docx(), "Variance",
+                    data.frame(Component = "Person", UniverseVar = 0.512, stringsAsFactors = FALSE))
+      print(doc, target = tmp)
+    }
     expect_true(file.exists(tmp))
     txt <- paste(officer::docx_summary(officer::read_docx(tmp))$text, collapse = " ")
     expect_match(txt, "Universe Var")

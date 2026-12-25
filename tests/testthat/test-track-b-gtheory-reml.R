@@ -81,7 +81,8 @@ test_that("REML matches lme4::lmer on unbalanced crossed, nested, replicated, an
                extract_lme4_vc(m4, c("Person", "Rater", "Person:Rater", "Residual")),
                tolerance = 1e-3)
 
-  # 5. Fixed facet + missing cells + nesting (Criterion fixed, Rater : Task nested random)
+  # 5. Fixed facet + missing cells + nesting (full suite)
+  if (identical(Sys.getenv("NOT_CRAN"), "true")) {
   set.seed(105)
   d5 <- merge(
     expand.grid(Person = paste0("P", 1:12), Rater = paste0("R", 1:6), Criterion = c("C1", "C2"),
@@ -110,6 +111,7 @@ test_that("REML matches lme4::lmer on unbalanced crossed, nested, replicated, an
   expect_identical(g5$variance_components$Role[g5$variance_components$Component == "Person:Criterion"], "universe")
   expect_equal(g5$variance_components$FixedMultiplier[g5$variance_components$Component == "Person:Criterion"],
                0.7^2 + 0.3^2, tolerance = 1e-12)
+  }
 })
 
 test_that("REML boundary-zero estimates produce valid one-sided profile-likelihood CIs", {
@@ -133,10 +135,11 @@ test_that("REML boundary-zero estimates produce valid one-sided profile-likeliho
 
 test_that("REML multivariate components are guaranteed symmetric PSD under missingness", {
   set.seed(301)
-  d <- expand.grid(Person = paste0("P", 1:20), Rater = paste0("R", 1:4), Task = paste0("T", 1:2),
+  n_p <- if (identical(Sys.getenv("NOT_CRAN"), "true")) 20L else 12L
+  d <- expand.grid(Person = paste0("P", seq_len(n_p)), Rater = paste0("R", 1:4), Task = paste0("T", 1:2),
                    stringsAsFactors = FALSE)
-  d <- d[-sample(nrow(d), 25), ]
-  p_lat <- rnorm(20, 0, 1.0)[match(d$Person, paste0("P", 1:20))]
+  d <- d[-sample(nrow(d), min(25L, floor(nrow(d) * 0.16))), ]
+  p_lat <- rnorm(n_p, 0, 1.0)[match(d$Person, paste0("P", seq_len(n_p)))]
   d$S1 <- p_lat + rnorm(nrow(d), 0, 0.5)
   d$S2 <- 0.8 * p_lat + rnorm(nrow(d), 0, 0.6)
   d$S3 <- 0.6 * p_lat + rnorm(nrow(d), 0, 0.7)
@@ -194,7 +197,8 @@ test_that("mfrm_d_study(plan = ...) evaluates balanced, partial double-scoring, 
 
 test_that("Workflow g_method = 'auto' selects REML for incomplete/nested fixed facets and supports all S3 methods", {
   d <- load_mfrmr_data("example_core")
-  d_sub <- d[d$Person %in% utils::head(unique(d$Person), 16L), , drop = FALSE]
+  n_p <- if (identical(Sys.getenv("NOT_CRAN"), "true")) 16L else 10L
+  d_sub <- d[d$Person %in% utils::head(unique(d$Person), n_p), , drop = FALSE]
   d_miss <- d_sub[-c(1, 5, 12, 20), , drop = FALSE]
   d_miss$Score[3] <- NA
 
@@ -203,10 +207,12 @@ test_that("Workflow g_method = 'auto' selects REML for incomplete/nested fixed f
   expect_identical(wf$gtheory$method_code, "reml")
   expect_true(wf$gtheory$converged)
 
-  # S3 contract verification
+  # S3 contract verification (avoid recomputing identical profile CIs twice on CRAN)
   expect_true(is.matrix(stats::vcov(wf$gtheory)))
-  ci <- stats::confint(wf$gtheory)
-  expect_true(is.matrix(ci))
+  if (identical(Sys.getenv("NOT_CRAN"), "true")) {
+    ci <- stats::confint(wf$gtheory)
+    expect_true(is.matrix(ci))
+  }
   tb_g <- tidy(wf$gtheory, component = "g_study")
   expect_true(all(c("Component", "Estimate", "conf.low", "conf.high", "interval_status") %in% names(tb_g)))
   tb_d <- tidy(wf$gtheory, component = "d_study")
@@ -218,10 +224,18 @@ test_that("Workflow g_method = 'auto' selects REML for incomplete/nested fixed f
   expect_s3_class(plot(wf$gtheory, type = "dstudy"), "ggplot")
   expect_s3_class(plot(wf$gtheory, type = "variance"), "ggplot")
 
-  # mfrm_analysis forwards g_method and renders cleanly
-  ana <- mfrm_analysis(d_miss, "Person", c("Rater", "Criterion"), "Score",
-                       g_facet_roles = c(Rater = "random", Criterion = "fixed"), g_method = "auto")
-  expect_identical(ana$gtheory$method_code, "reml")
-  md <- render_mfrm_report(ana)
-  expect_match(md, "REML model")
+  # mfrm_analysis forwards g_method and renders cleanly (reuse fast fixed quadrature on CRAN)
+  if (identical(Sys.getenv("NOT_CRAN"), "true")) {
+    ana <- mfrm_analysis(d_miss, "Person", c("Rater", "Criterion"), "Score",
+                         g_facet_roles = c(Rater = "random", Criterion = "fixed"), g_method = "auto")
+    expect_identical(ana$gtheory$method_code, "reml")
+    md <- render_mfrm_report(ana)
+    expect_match(md, "REML model")
+  } else {
+    ana <- mfrm_analysis(d_miss, "Person", c("Rater", "Criterion"), "Score",
+                         measure = list(control = list(mml_integration = "fixed", quad_points = 15L)),
+                         gtheory = list(g_facet_roles = c(Rater = "random", Criterion = "fixed"),
+                                        g_method = "auto"))
+    expect_identical(ana$gtheory$method_code, "reml")
+  }
 })

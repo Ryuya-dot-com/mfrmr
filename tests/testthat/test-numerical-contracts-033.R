@@ -1773,7 +1773,8 @@ test_that("fixed population and anchored items identify a finite RSM step with a
 test_that("ordinary JML step Wald intervals use the constrained covariance on new and saved fits", {
   d <- load_mfrmr_data("example_core")
   d$Score <- pmin(3, d$Score)
-  fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "PCM", method = "JML")
+  fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "PCM",
+                  step_facet = "Criterion", method = "JML")
   legacy <- fit
   legacy$step_support_audit <- NULL
   legacy$steps$ModelSE <- legacy$steps$TransitionSE

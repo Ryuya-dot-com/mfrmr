@@ -12,6 +12,7 @@
 \alias{mfrm_d_study.tidymfrm}
 \alias{predict.tidymfrm}
 \alias{print.tidymfrm}
+\alias{print.summary.tidymfrm}
 \alias{print.tidymfrm_dashboard}
 \alias{residuals.tidymfrm}
 \alias{simulate.tidymfrm}

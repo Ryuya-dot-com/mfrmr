@@ -76,7 +76,8 @@
                                   rating_min, rating_max, step_facet = NULL) {
   # MML rejects disconnected, unanchored locations before assigning steps.
   enc <- .mfrm_encode_dataset(data, person, facets, score, model = "PCM", method_in = "MML",
-                              rating_min = rating_min, rating_max = rating_max)
+                              rating_min = rating_min, rating_max = rating_max,
+                              step_formula = step_formula)
   .mfrm_apply_step_design(enc, step_formula, step_facet)
 }
 

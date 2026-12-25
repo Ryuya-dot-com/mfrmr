@@ -23,7 +23,8 @@ test_that("only observed pairs enter the step design and disconnected locations 
     z <- sets[[k]]
     # Inspect the graph without running the MML location check or fitting a model.
     enc <- .mfrm_encode_dataset(z, "Person", c("Rater", "Criterion"), "Score",
-                                model = "PCM", method_in = "JML", rating_min = 0, rating_max = 3)
+                                model = "PCM", method_in = "JML", rating_min = 0, rating_max = 3,
+                                step_formula = ~ Rater + Criterion)
     a <- .mfrm_step_design(enc, ~ Rater + Criterion)
     expect_equal(c(a$additive_df, a$pair_df), c(c(12, 12, 12, 10)[k], c(24, 22, 12, 14)[k]))
     expect_equal(a$components, if (k == 4L) 2L else 1L)

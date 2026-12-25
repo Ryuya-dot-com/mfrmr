@@ -591,7 +591,8 @@
     facet_data = facet_data,
     facet_interactions = facet_interactions,
     interaction_policy = interaction_policy,
-    max_categories = max_categories
+    max_categories = max_categories,
+    step_formula = step_formula
   )
 
   if (is.null(.encoded) && !is.null(step_formula)) {

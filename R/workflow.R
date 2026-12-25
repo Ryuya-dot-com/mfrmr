@@ -1877,43 +1877,143 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
   dff <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)
   tables <- .mfrm_report_tables(object, reference_plan, fair_level)
   if (!is.null(fit_summary$contrasts)) tables <- c(tables, .mfrm_contrast_tables(fit_summary$contrasts))
-  list(
-    readiness = fit_summary$readiness,
-    near_boundary = if (!is.null(fit_summary)) fit_summary$near_boundary else NULL,
-    metadata = .mfrm_report_metadata(object),
-    report_tables = tables,
-    model_label = if (!is.null(fit_summary)) .tidymfrm_model_label(object$fit, fit_summary),
-    connectivity = object$connectivity,
-    planned_coverage = object$planned_coverage,
-    missing_by_level = object$missing_by_level,
-    measurement_facets = if (!is.null(object$fit)) tibble::as_tibble(
-      .mfrm_on_fit_basis(fit_summary$facets, dg$fit_method %||%
-        .mfrm_resolve_fit_method(object$fit$facets, object$fit$method))),
-    measurement_steps = if (!is.null(object$fit)) tibble::as_tibble(object$fit$steps) else NULL,
-    measurement_slopes = if (!is.null(object$fit) && !is.null(object$fit$slopes)) tibble::as_tibble(object$fit$slopes) else NULL,
-    drift = if (!is.null(object[["drift"]])) tibble::as_tibble(as.data.frame(object[["drift"]], component = "severity")) else NULL,
-    drift_reason = object[["drift_reason"]],
-    testlet = if (!is.null(object$testlet)) object$testlet$variance_components else NULL,
-    testlet_reason = object$testlet_reason,
-    testlet_comparison = object$testlet_comparison,
-    explanatory = if (!is.null(object$fit) && !is.null(object$fit$explanatory)) tibble::as_tibble(object$fit$explanatory) else NULL,
-    method_comparison = object$method_comparison,
-    bootstrap = object$bootstrap,
-    bootstrap_reason = object$bootstrap_reason,
-    variance_components = if (!is.null(object$gtheory)) object$gtheory$variance_components else NULL,
-    gtheory_reason = object$gtheory_reason,
-    d_study = if (!is.null(object$gtheory)) object$gtheory$d_study else NULL,
-    rater_diagnostics = if (!is.null(object$diagnostics)) object$diagnostics$raters else NULL,
-    rater_category_counts = object$diagnostics$category_counts,
-    pairwise_bias = if (!is.null(object$diagnostics$bias)) tibble::as_tibble(object$diagnostics$bias$pairwise) else NULL,
-    unexpected_top10 = if (!is.null(object$diagnostics)) utils::head(object$diagnostics$unexpected, 10L) else NULL,
-    dff = dg$dff,
-    dff_overview = dff$overview,
-    dff_eligibility = dg$dff_eligibility,
-    dff_support = dg[["dff_support"]],
-    dff_screening = dff$screening,
-    dff_review = dff$review,
-    dff_mh_persons = dff$mh_persons,
-    decisions = if (!is.null(object$diagnostics)) object$diagnostics$decisions else NULL
+  structure(
+    list(
+      readiness = fit_summary$readiness,
+      overview = if (!is.null(fit_summary)) fit_summary$overview else NULL,
+      near_boundary = if (!is.null(fit_summary)) fit_summary$near_boundary else NULL,
+      metadata = .mfrm_report_metadata(object),
+      report_tables = tables,
+      model_label = if (!is.null(fit_summary)) .tidymfrm_model_label(object$fit, fit_summary),
+      connectivity = object$connectivity,
+      planned_coverage = object$planned_coverage,
+      missing_by_level = object$missing_by_level,
+      measurement_facets = if (!is.null(object$fit)) tibble::as_tibble(
+        .mfrm_on_fit_basis(fit_summary$facets, dg$fit_method %||%
+          .mfrm_resolve_fit_method(object$fit$facets, object$fit$method))),
+      measurement_steps = if (!is.null(object$fit)) tibble::as_tibble(object$fit$steps) else NULL,
+      measurement_slopes = if (!is.null(object$fit) && !is.null(object$fit$slopes)) tibble::as_tibble(object$fit$slopes) else NULL,
+      drift = if (!is.null(object[["drift"]])) tibble::as_tibble(as.data.frame(object[["drift"]], component = "severity")) else NULL,
+      drift_reason = object[["drift_reason"]],
+      testlet = if (!is.null(object$testlet)) object$testlet$variance_components else NULL,
+      testlet_reason = object$testlet_reason,
+      testlet_comparison = object$testlet_comparison,
+      explanatory = if (!is.null(object$fit) && !is.null(object$fit$explanatory)) tibble::as_tibble(object$fit$explanatory) else NULL,
+      method_comparison = object$method_comparison,
+      bootstrap = object$bootstrap,
+      bootstrap_reason = object$bootstrap_reason,
+      variance_components = if (!is.null(object$gtheory)) object$gtheory$variance_components else NULL,
+      gtheory_reason = object$gtheory_reason,
+      d_study = if (!is.null(object$gtheory)) object$gtheory$d_study else NULL,
+      rater_diagnostics = if (!is.null(object$diagnostics)) object$diagnostics$raters else NULL,
+      rater_category_counts = object$diagnostics$category_counts,
+      pairwise_bias = if (!is.null(object$diagnostics$bias)) tibble::as_tibble(object$diagnostics$bias$pairwise) else NULL,
+      unexpected_top10 = if (!is.null(object$diagnostics)) utils::head(object$diagnostics$unexpected, 10L) else NULL,
+      dff = dg$dff,
+      dff_overview = dff$overview,
+      dff_eligibility = dg$dff_eligibility,
+      dff_support = dg[["dff_support"]],
+      dff_screening = dff$screening,
+      dff_review = dff$review,
+      dff_mh_persons = dff$mh_persons,
+      decisions = if (!is.null(object$diagnostics)) object$diagnostics$decisions else NULL
+    ),
+    class = c("summary.tidymfrm", "list")
   )
+}
+
+#' @export
+print.summary.tidymfrm <- function(x, digits = 3L, max_rows = 12L, ...) {
+  digits <- .mfrm_validate_count(digits, "digits", lower = 0L)
+  max_rows <- .mfrm_validate_count(max_rows, "max_rows", lower = 1L)
+  show_tbl <- function(title, df, cols, slot_name) {
+    if (!is.data.frame(df) || !nrow(df)) return(invisible(NULL))
+    keep <- intersect(cols, names(df))
+    if (!length(keep)) return(invisible(NULL))
+    sub <- as.data.frame(df[seq_len(min(nrow(df), max_rows)), keep, drop = FALSE])
+    cat("\n", title, "\n", sep = "")
+    print(round_numeric_df(sub, digits), row.names = FALSE)
+    if (nrow(df) > max_rows) {
+      cat(sprintf("... (%d more rows; inspect summary(wf)$%s)\n",
+                  nrow(df) - max_rows, slot_name))
+    }
+  }
+
+  cal <- x$metadata$calibration
+  cat("Many-Facet Workflow Summary\n")
+  if (is.data.frame(cal) && nrow(cal)) {
+    lbl <- x$model_label %||% cal$Model[1L]
+    cat(sprintf("  Model: %s (%s, %s scores)", lbl, cal$Estimator[1L], cal$PersonScoring[1L]))
+    ov <- x$overview
+    if (is.data.frame(ov) && nrow(ov)) {
+      if ("LogLik" %in% names(ov) && is.finite(ov$LogLik[1L]))
+        cat(sprintf(" | LogLik: %.2f", ov$LogLik[1L]))
+      if ("AIC" %in% names(ov) && is.finite(ov$AIC[1L]))
+        cat(sprintf(" | AIC: %.2f", ov$AIC[1L]))
+    }
+    cat("\n")
+  }
+  if (!is.null(x$connectivity)) {
+    cn <- x$connectivity
+    cat(sprintf("  Design: %d ratings | %d persons | %d subset%s (%s)\n",
+                cn$n_obs, cn$n_person, cn$n_subsets,
+                if (identical(cn$n_subsets, 1L)) "" else "s",
+                if (isTRUE(cn$connected)) "connected" else "disconnected"))
+  }
+  if (!is.null(x$readiness)) {
+    rsn <- paste(x$readiness$reason_codes, collapse = ", ")
+    cat(sprintf("  Inference: %s%s\n", x$readiness$status,
+                if (nzchar(rsn)) paste0(" (", rsn, ")") else ""))
+  }
+  nb <- x$near_boundary
+  if (is.data.frame(nb) && nrow(nb) > 0L) {
+    cat("  Near-boundary concentration:",
+        paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
+              collapse = ", "), "\n")
+  }
+
+  show_tbl("Facet Estimates:", x$measurement_facets,
+           c("Facet", "Level", "Estimate", "ModelSE", "FairM", "InfitMnSq", "OutfitMnSq"),
+           "measurement_facets")
+  show_tbl("Category Steps:", x$measurement_steps,
+           c("ScaleLevel", "Step", "Estimate", "ModelSE"),
+           "measurement_steps")
+  show_tbl("Discrimination Slopes:", x$measurement_slopes,
+           c("Facet", "Level", "Estimate", "ModelSE"),
+           "measurement_slopes")
+
+  if (is.data.frame(x$variance_components) && nrow(x$variance_components)) {
+    show_tbl("Generalizability (G-Study):", x$variance_components,
+             c("Component", "Estimate", "PercentVariance", "SE"),
+             "variance_components")
+  } else if (!is.null(x$gtheory_reason)) {
+    cat("\nG-Study unavailable:", x$gtheory_reason, "\n")
+  }
+
+  if (is.data.frame(x$rater_diagnostics) && nrow(x$rater_diagnostics)) {
+    rt <- x$rater_diagnostics
+    fl <- rt$ScreenFlagged
+    n_unavail <- sum(is.na(fl))
+    n_flag <- if (all(is.na(fl))) NA_integer_ else sum(fl, na.rm = TRUE)
+    flag_txt <- if (is.na(n_flag)) "unavailable" else sprintf("%d/%d flagged", n_flag, sum(!is.na(fl)))
+    cat(sprintf("\nRater Screening: %s (%d unavailable) | Unexpected shown: %d\n",
+                flag_txt, n_unavail, NROW(x$unexpected_top10)))
+  }
+  show_tbl("Cut-Score Decisions:", x$decisions,
+           c("CutFairM", "TotalPersons", "DecisionEligible", "PassCount", "PassRatePct"),
+           "decisions")
+  if (is.data.frame(x$dff_overview) && nrow(x$dff_overview)) {
+    cat(sprintf("\nDFF: %d row(s) in summary(wf)$dff_overview\n", nrow(x$dff_overview)))
+  }
+  if (is.data.frame(x$testlet) && nrow(x$testlet)) {
+    cat(sprintf("Testlet: %d variance component row(s) in summary(wf)$testlet\n", nrow(x$testlet)))
+  } else if (!is.null(x$testlet_reason)) {
+    cat("Testlet unavailable:", x$testlet_reason, "\n")
+  }
+  if (is.data.frame(x$drift) && nrow(x$drift)) {
+    cat(sprintf("Drift: %d severity row(s) in summary(wf)$drift\n", nrow(x$drift)))
+  } else if (!is.null(x$drift_reason)) {
+    cat("Drift unavailable:", x$drift_reason, "\n")
+  }
+  invisible(x)
 }

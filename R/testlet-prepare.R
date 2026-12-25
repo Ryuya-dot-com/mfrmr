@@ -240,6 +240,10 @@
     if (!is.null(slope_facet)) stop("`slope_facet` applies only when `model = 'GPCM'`.", call. = FALSE)
     if (is.null(step_facet)) {
       if (!length(facets)) stop("Supply `facets` and `step_facet` when `model = 'PCM'`.", call. = FALSE)
+      if (length(facets) > 1L) {
+        stop("Specify `step_facet` when `model = 'PCM'` has multiple facets ",
+             "(for example, `step_facet = '", facets[length(facets)], "'`).", call. = FALSE)
+      }
       step_facet <- facets[1L]
     }
     if (!is.character(step_facet) || length(step_facet) != 1L || !step_facet %in% facets) {
