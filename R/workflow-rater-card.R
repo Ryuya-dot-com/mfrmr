@@ -10,10 +10,16 @@
     # Allow for rounding each column to integer twips in Word.
     available <- unname(page$page["width"] - sum(page$margins[c("left", "right")])) - .01
     capacity <- max(2L, floor(available / .85))
-    if (ncol(table) > capacity &&
-        (anyNA(table[[1L]]) || anyDuplicated(table[[1L]]) || !is.character(table[[1L]]))) {
-      key <- tail(make.unique(c(names(table), "Row")), 1L)
-      table <- cbind(stats::setNames(data.frame(seq_len(nrow(table))), key), table)
+    if (ncol(table) > capacity) {
+      keys <- intersect(c("Level", "InputRow", "Criterion", "Facet", "Person"), names(table))
+      keys <- keys[vapply(table[keys], function(x) !anyNA(x) && !anyDuplicated(x), logical(1))]
+      if (length(keys)) {
+        key_idx <- match(keys[1L], names(table))
+        table <- table[c(key_idx, setdiff(seq_along(table), key_idx))]
+      } else if (nrow(table) > 1L && (anyNA(table[[1L]]) || anyDuplicated(table[[1L]]) || !is.character(table[[1L]]))) {
+        key <- tail(make.unique(c(names(table), "Row")), 1L)
+        table <- cbind(stats::setNames(data.frame(seq_len(nrow(table))), key), table)
+      }
     }
     cols <- seq_len(ncol(table))[-1L]
     blocks <- if (length(cols)) split(cols, ceiling(seq_along(cols) / (capacity - 1L))) else list(integer())
@@ -39,12 +45,14 @@
         widths <- flextable::dim_pretty(ft)$widths
         if (identical(heading, "Reproducibility manifest")) {
           widths <- available * c(1/3, 2/3)
+        } else if (identical(heading, "DFF review by rater") && ncol(part) == 4L) {
+          widths <- available * c(.12, .21, .32, .35)
         } else if (sum(widths) > available) {
           # Leave room for short numeric columns even next to long notes.
           floor_width <- min(.7, available / length(widths))
           widths <- floor_width + (available - floor_width * length(widths)) * widths / sum(widths)
         }
-        doc <- flextable::body_add_flextable(doc, flextable::width(ft, width = widths))
+        doc <- flextable::body_add_flextable(doc, flextable::width(ft, width = widths), split = FALSE)
       } else {
         doc <- officer::body_add_table(doc, value = part, style = NULL)
       }
@@ -102,7 +110,7 @@
   audit <- data.frame(
     RatingRows = nrow(obs),
     Persons = length(unique(obs[[sp$person]])),
-    ObservedAverage = rx$ObsAvg,
+    ObservedAverage = if (is.finite(rx$ObsAvg[1L])) rx$ObsAvg else mean(.tidymfrm_obs_col(obs, "Observed")),
     FairM = rx$FairM,
     FitBasis = fit_basis,
     stringsAsFactors = FALSE
@@ -168,7 +176,8 @@
              if (ready) .mfrm_infit_rounding_note(rx, fit_basis, mnsq_r, z_lim, digits),
              if (ready) .mfrm_location_note(rt),
              z_unavail_note,
-             if (ready) orient_note)
+             if (ready) orient_note else
+               "Report the observed ratings only. Severity and model fit are on hold pending calibration review.")
 
   possible <- setdiff(sp$facets, sp$rater_facet)
   if (!is.null(criterion_facet) && (length(criterion_facet) != 1L || !criterion_facet %in% possible))

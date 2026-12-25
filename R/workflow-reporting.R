@@ -1408,8 +1408,11 @@ render_mfrm_report <- function(x,
         rows_scored <- sprintf("- **Ratings scored**: %d%s", rt$RatingRows[i],
           if ("WeightSum" %in% names(rt)) paste0(" (weight sum = ", format(rt$WeightSum[i], trim = TRUE), ")") else "")
         if (reviewing) {
+          rows <- rt_obs_ids == rt_raw_levels[i]
+          obs_avg <- if (is.finite(rt$ObsAvg[i])) rt$ObsAvg[i] else
+            mean(.tidymfrm_obs_col(dg$observations, "Observed")[rows])
           sec <- c(sec, sprintf("### Rater %s -- Review required", .tidymfrm_md_code(r_id)),
-                   sprintf("%s (observed average = %.2f).", rows_scored, rt$ObsAvg[i]),
+                   sprintf("%s (observed average = %.2f).", rows_scored, obs_avg),
                    paste("-", rt$RecommendedAction[i]), "")
           next
         }

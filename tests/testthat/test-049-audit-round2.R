@@ -217,3 +217,124 @@ test_that("near-boundary extreme rater emits one warning in mfrm_analysis and ap
   rep_md <- render_mfrm_report(wf, format = "markdown")
   expect_match(rep_md, "Near-boundary concentration")
 })
+
+test_that("person_group accepts column name or named vector and rejects unnamed vector", {
+  d <- load_mfrmr_data("example_core")
+  persons <- unique(d$Person)
+  gmap <- stats::setNames(rep(c("G1", "G2"), length.out = length(persons)), persons)
+  d$Group <- unname(gmap[as.character(d$Person)])
+  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "MML")
+
+  expect_s3_class(plot(f, type = "wright", person_group = "Group"), "ggplot")
+  expect_s3_class(plot(f, type = "wright", person_group = gmap), "ggplot")
+  expect_error(
+    plot(f, type = "wright", person_group = unname(gmap)),
+    "retained column name or a vector named by person ID"
+  )
+})
+
+test_that("dashboard automatically uses viridis on Wright panel when new Wright options are passed", {
+  d <- load_mfrmr_data("example_core")
+  wf <- mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score") |>
+    step_mfrm_measure(model = "RSM", method = "MML") |>
+    step_mfrm_diagnose()
+
+  p_dir <- plot(wf, type = "wright", highlight_raters = "R01", rater_display = "infit", draw = FALSE)
+  dash <- plot(wf, type = "dashboard", highlight_raters = "R01", rater_display = "infit", draw = FALSE)
+  v_cols <- function(p) {
+    unlist(lapply(p$scales$scales, function(s) {
+      if (identical(s$aesthetics, "fill") && is.function(s$palette)) s$palette(2L) else NULL
+    }))
+  }
+  expect_identical(v_cols(dash$wright), v_cols(p_dir))
+})
+
+test_that("fit_mfrm_testlet detects and warns once for near-boundary extreme raters", {
+  d <- load_mfrmr_data("example_bias")
+  r1 <- unique(d$Rater)[1L]
+  idx <- which(d$Rater == r1)
+  d$Score[idx] <- min(d$Score)
+  d$Score[idx[1L]] <- min(d$Score) + 1L
+
+  warns <- character()
+  ft <- withCallingHandlers(
+    fit_mfrm_testlet(d, "Person", "Rater", c("Rater", "Criterion"), "Score",
+                     model = "RSM", fixed_testlet_variance = 0,
+                     quad_points = 21L, inner_quad_points = 9L, verify_quadrature = TRUE),
+    warning = function(w) {
+      warns <<- c(warns, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }
+  )
+  expect_length(grep("Near-boundary extreme score concentration", warns), 1L)
+  expect_s3_class(ft$near_boundary, "data.frame")
+  expect_gte(nrow(ft$near_boundary), 1L)
+  expect_identical(ft$near_boundary$Level[1L], as.character(r1))
+  expect_identical(summary(ft)$near_boundary, ft$near_boundary)
+  expect_match(paste(capture.output(print(ft)), collapse = "\n"), "Near-boundary concentration")
+  expect_match(paste(capture.output(print(summary(ft))), collapse = "\n"), "Near-boundary concentration")
+})
+
+test_that("interactive grouped Wright map includes Group in bar hover text", {
+  skip_if_not_installed("plotly")
+  d <- load_mfrmr_data("example_core")
+  persons <- unique(d$Person)
+  gmap <- stats::setNames(rep(c("Alpha", "Beta"), length.out = length(persons)), persons)
+  d$Group <- unname(gmap[as.character(d$Person)])
+  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "MML")
+  w <- plot(f, type = "wright", person_group = "Group", interactive = TRUE)
+  tips <- unlist(lapply(w$x$data, function(tr) c(tr$hovertext, tr$text)), use.names = FALSE)
+  expect_true(any(grepl("Group: Alpha", tips, fixed = TRUE)))
+  expect_true(any(grepl("Group: Beta", tips, fixed = TRUE)))
+})
+
+test_that("plot.mfrm_fit and plot.tidymfrm reject misspelled ... arguments across plot types", {
+  d <- load_mfrmr_data("example_core")
+  wf <- mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score") |>
+    step_mfrm_measure(model = "RSM", method = "MML") |>
+    step_mfrm_gtheory() |>
+    step_mfrm_diagnose()
+
+  expect_error(plot(wf$fit, type = "raters", bogus = 1), class = "mfrm_unused_argument")
+  expect_error(plot(wf$fit, type = "steps", bogus = 1), class = "mfrm_unused_argument")
+  expect_error(plot(wf$fit, type = "persons", bogus = 1), class = "mfrm_unused_argument")
+  expect_error(plot(wf, type = "raters", bogus = 1, draw = FALSE), class = "mfrm_unused_argument")
+  expect_error(plot(wf, type = "steps", bogus = 1, draw = FALSE), class = "mfrm_unused_argument")
+  expect_error(plot(wf, type = "dstudy", bogus = 1, draw = FALSE), class = "mfrm_unused_argument")
+})
+
+test_that("all-maximum rater explains observed ratings in inference_scope, reports, and rater cards", {
+  d <- load_mfrmr_data("example_bias")
+  d$Score[d$Rater == "R01"] <- 4L
+  wf <- suppressWarnings(
+    mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score",
+                  rating_min = 1, rating_max = 4) |>
+      step_mfrm_measure(method = "MML", model = "RSM") |>
+      step_mfrm_diagnose()
+  )
+  n_r1 <- sum(d$Rater == "R01")
+  expect_false(summary(wf)$readiness$ready)
+  expect_match(summary(wf$fit)$inference_scope,
+               sprintf("Rater R01 has all %d retained ratings at the allowed maximum", n_r1))
+  rep_md <- render_mfrm_report(wf, format = "markdown")
+  expect_match(rep_md, "observed average = 4.00", fixed = TRUE)
+  card_md <- render_mfrm_report(wf, rater = "R01", format = "markdown")
+  expect_match(card_md, "All ratings at maximum")
+  expect_match(card_md, "Severity and model fit are on hold")
+})
+
+test_that("wide Word tables preserve columns and repeat unique keys across split parts", {
+  skip_if_not_installed("officer")
+  writer <- mfrmr:::.mfrm_docx_writer(3L)
+  dat <- data.frame(Level = c("R1", "R2"), matrix(1:20, nrow = 2))
+  doc <- writer(officer::read_docx(), "Wide", dat)
+  dat2 <- data.frame(Level = c("R1", "R1"), Criterion = c("C1", "C2"), matrix(1:20, nrow = 2))
+  doc <- writer(doc, "Criterion key", dat2)
+  path <- tempfile(fileext = ".docx")
+  on.exit(unlink(path), add = TRUE)
+  print(doc, target = path)
+  text <- officer::docx_summary(officer::read_docx(path))$text
+  expect_true(all(names(dat) %in% text))
+  expect_gte(sum(text == "R2", na.rm = TRUE), 2L)
+  expect_gte(sum(text == "C2", na.rm = TRUE), 2L)
+})

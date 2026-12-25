@@ -898,8 +898,9 @@
 #'   Use `compact = TRUE` to show counts in place of individual element labels.
 #'   Additional Wright map options: `density_overlay = TRUE` overlays a smooth
 #'   density curve on a histogram; `person_group` splits examinees by group
-#'   (named vector aligned to person IDs, or length-`n_person` vector in fitted
-#'   person order) with `group_layout = "overlay"` (default) or `"columns"`;
+#'   using either a single column name from the retained rating data or a vector
+#'   named by person ID (unnamed vectors raise an error), with
+#'   `group_layout = "overlay"` (default) or `"columns"`;
 #'   `highlight_raters` highlights selected levels of the rater facet; and
 #'   `rater_display` selects `"location"` (default), `"infit"`, `"outfit"`,
 #'   `"precision"`, or `"dff"` (on a `tidymfrm` workflow with DFF diagnosis).
@@ -953,6 +954,19 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
     if (identical(type, "wright")) {
         return(.mfrm_apply_plot_notes(.mfrm_wright_view(x, palette, base_size, facet, dots), show_notes))
     }
+    allowed_dots <- switch(
+        type,
+        pathway = ,
+        raters = c("mnsq_range", "fit_method", "zstd_limit", "reference_bands"),
+        fit_sensitivity = c("mnsq_range", "zstd_limit", "fit_method", "half_widths", "reference_bands"),
+        cut_sensitivity = c("cut_scores", "cut_grid"),
+        steps = ,
+        category_curves = "newdata",
+        qc = "fit_method",
+        persons = c("fit_method", "level", "cut_scores"),
+        character(0)
+    )
+    .mfrm_check_plot_dots(dots, allowed_dots, sprintf("plot(..., type = '%s')", type))
     if (type %in% c("qc", "steps", "category_curves")) {
         x <- .mfrm_refresh_steps(x)
         held <- x$steps$Supported & !x$steps$Identified

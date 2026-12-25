@@ -135,7 +135,9 @@ fit_mfrm_testlet <- function(data,
     maxit = maxit,
     reltol = reltol
   )
-  .testlet_format_output(prep, sol, elapsed_sec = proc.time()[[3L]] - t0, include_fair = include_fair)
+  out <- .testlet_format_output(prep, sol, elapsed_sec = proc.time()[[3L]] - t0, include_fair = include_fair)
+  .testlet_warn_near_boundary(out)
+  out
 }
 
 #' Batch Testlet MML Calibration Across Replicate Score Matrices
@@ -603,6 +605,12 @@ print.mfrm_testlet <- function(x, digits = 3L, ...) {
               digits, x$loglik, digits, x$aic, digits, x$bic,
               digits, x$eap_reliability %||% NA_real_, x$converged, x$readiness$ready))
   .testlet_print_review(x$readiness, model = x$model, step_facet = x$step_facet)
+  nb <- x$near_boundary
+  if (is.data.frame(nb) && nrow(nb) > 0L) {
+    cat("  Near-boundary concentration:",
+        paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
+              collapse = ", "), "\n")
+  }
   .testlet_print_minimum(.testlet_stages(x))
   tab <- x$variance_components
   tab$Status <- confint.mfrm_testlet(x, "variance")$Status
@@ -653,6 +661,7 @@ summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "san
       slopes = if (!is.null(object$slopes)) confint.mfrm_testlet(object, parm = "slopes", level = level, se_type = se_type) else NULL,
       checks = object$checks,
       readiness = object$readiness,
+      near_boundary = object$near_boundary,
       variance_intervals = .testlet_variance_intervals(object, level, se_type)
     ),
     class = "summary.mfrm_testlet"
@@ -668,6 +677,12 @@ summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "san
 print.summary.mfrm_testlet <- function(x, digits = 3L, ...) {
   print(.testlet_round_df(x$overview, digits = digits), row.names = FALSE)
   .testlet_print_review(x$readiness, model = x$overview$Model[1L], step_facet = x$step_facet)
+  nb <- x$near_boundary
+  if (is.data.frame(nb) && nrow(nb) > 0L) {
+    cat("Near-boundary concentration:",
+        paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
+              collapse = ", "), "\n")
+  }
   if (!is.null(x$error)) {
     cat(x$error, "\n")
     return(invisible(x))

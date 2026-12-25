@@ -993,7 +993,18 @@ step_mfrm_gtheory <- function(wf,
     !is.null(local_readiness) && identical(local_readiness$overall_status, "partial")
   if (!isTRUE(ready) && !use_partial) {
     rf$DiagnosticFlag <- rep("Review required", n)
-    rf$RecommendedAction <- rep(paste("Defer rater judgments.", .mfrm_review_action(inference_reason, local_readiness = local_readiness)), n)
+    action <- rep(paste("Defer rater judgments.", .mfrm_review_action(inference_reason, local_readiness = local_readiness)), n)
+    if ("ScorePattern" %in% names(rf)) {
+      endpoint_hold <- which(!is.na(rf$ScorePattern) & nzchar(rf$ScorePattern))
+      if (length(endpoint_hold)) {
+        action[endpoint_hold] <- paste(
+          rf$ScorePattern[endpoint_hold],
+          "across retained rows. Check the original ratings and scoring rubric.",
+          action[endpoint_hold]
+        )
+      }
+    }
+    rf$RecommendedAction <- action
     rf$LocationScreenStatus <- rep("review_required", n)
     return(rf)
   }
@@ -1087,6 +1098,14 @@ step_mfrm_gtheory <- function(wf,
   if ("ScorePattern" %in% names(rf)) {
     endpoint <- local_ok & flag != "Infit MnSq unavailable" & !is.na(rf$ScorePattern) & nzchar(rf$ScorePattern)
     action[endpoint] <- paste(action[endpoint], "Check the raw score records and rubric use for the observed endpoint concentration.")
+    endpoint_hold <- !local_ok & !is.na(rf$ScorePattern) & nzchar(rf$ScorePattern)
+    if (any(endpoint_hold)) {
+      action[endpoint_hold] <- paste(
+        rf$ScorePattern[endpoint_hold],
+        "across retained rows. Check the original ratings and scoring rubric.",
+        action[endpoint_hold]
+      )
+    }
   }
   rf$DiagnosticFlag <- flag
   rf$RecommendedAction <- action

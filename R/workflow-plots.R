@@ -285,7 +285,8 @@
 #'     With Fair average fill, add `fair_average = TRUE` for the numeric ruler.
 #'     Use `compact = TRUE` for a narrow figure with counts in place of element labels.
 #'     Add `density_overlay = TRUE` to overlay a density curve on a histogram,
-#'     `person_group` (a vector or named group vector) with `group_layout`
+#'     `person_group` (a single column name from the retained rating data or a
+#'     vector named by person ID; unnamed vectors raise an error) with `group_layout`
 #'     (`"overlay"` or `"columns"`) to split examinees by group, and
 #'     `highlight_raters` with `rater_display` (`"location"`, `"infit"`, `"outfit"`,
 #'     `"precision"`, or `"dff"`) to annotate the selected rater facet.
@@ -365,7 +366,8 @@ plot.tidymfrm <- function(x,
   dots <- list(...)
   if (type %in% c("persons", "cut_sensitivity") && !"cut_scores" %in% names(dots))
     dots$cut_scores <- x$diagnostics$decisions$CutFairM
-  if (missing(palette) && (type %in% c("dff_support", "dff_review") ||
+  palette_missing <- missing(palette)
+  if (palette_missing && (type %in% c("dff_support", "dff_review") ||
       (type == "facet_precision" && !is.null(dots$per_page)) ||
       (type == "wright" && (isTRUE(dots$density_overlay) || !is.null(dots$person_group) ||
        !is.null(dots$rater_display) || !is.null(dots$highlight_raters))))) palette <- "viridis"
@@ -381,24 +383,10 @@ plot.tidymfrm <- function(x,
     rater_keys <- c("fit_statistic", "fit_method", "mnsq_range", "zstd_limit", "reference_bands")
     person_keys <- c("cut_scores", "level")
     allowed_dash <- unique(c(wright_keys, rater_keys, person_keys))
-    if (length(dots)) {
-      dn <- names(dots)
-      bad <- if (is.null(dn)) {
-        rep("", length(dots))
-      } else {
-        dn[!nzchar(dn) | !dn %in% allowed_dash]
-      }
-      if (length(bad)) {
-        .mfrm_unused_arguments(
-          "plot(..., type = 'dashboard')",
-          bad,
-          paste0("Valid dashboard options: ", paste(allowed_dash, collapse = ", "), ".")
-        )
-      }
-    }
+    .mfrm_check_plot_dots(dots, allowed_dash, "plot(..., type = 'dashboard')")
     rater_args <- dots[intersect(names(dots), rater_keys)]
     wright_args <- dots[intersect(names(dots), wright_keys)]
-    wright_palette <- if (missing(palette) &&
+    wright_palette <- if (palette_missing &&
         (isTRUE(dots$density_overlay) || !is.null(dots$person_group) ||
          !is.null(dots$rater_display) || !is.null(dots$highlight_raters))) {
       "viridis"
@@ -421,6 +409,23 @@ plot.tidymfrm <- function(x,
     )
     if (isTRUE(draw)) print(dash)
     return(invisible(dash))
+  }
+
+  if (type != "wright") {
+    allowed_dots <- switch(
+      type,
+      pathway = ,
+      raters = c("facet", "fit_statistic", "mnsq_range", "fit_method", "zstd_limit", "reference_bands"),
+      fit_sensitivity = c("facet", "fit_statistic", "mnsq_range", "zstd_limit", "fit_method", "half_widths", "reference_bands"),
+      cut_sensitivity = c("cut_scores", "cut_grid"),
+      qc = "fit_method",
+      persons = c("fit_method", "level", "cut_scores"),
+      facet_precision = c("facet", "level", "se_type", "per_page", "page", "ask"),
+      dff_support = c("top_n", "level", "per_page", "page", "ask"),
+      dff_review = c("top_n", "level", "per_page", "page", "ask", "show_matching"),
+      character(0)
+    )
+    .mfrm_check_plot_dots(dots, allowed_dots, sprintf("plot(..., type = '%s')", type))
   }
 
   p <- switch(

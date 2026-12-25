@@ -562,6 +562,67 @@
   )
 }
 
+.testlet_near_boundary_elements <- function(prep, facets_df) {
+  empty <- data.frame(
+    Facet = character(), Level = character(), ObsCount = integer(),
+    ExtremeCount = integer(), ExtremeShare = numeric(), Endpoint = character(),
+    Estimate = numeric(), ModelSE = numeric(), stringsAsFactors = FALSE
+  )
+  d <- prep$retained_data
+  if (!is.data.frame(d) || !is.data.frame(facets_df) || !nrow(facets_df)) return(empty)
+  pos <- which(is.finite(prep$w_vec) & prep$w_vec > 0)
+  if (!length(pos)) return(empty)
+  sc_pos <- prep$y0[pos]
+  max_cat <- as.integer(prep$K)
+  hits <- list()
+  for (fnm in prep$facets) {
+    if (!fnm %in% names(d)) next
+    idx_f <- which(facets_df$Facet == fnm)
+    if (!length(idx_f)) next
+    fixed_lv <- prep$fixed_levels_map[[fnm]] %||% character(0)
+    col_pos <- as.character(d[[fnm]][pos])
+    for (ii in idx_f) {
+      lv <- as.character(facets_df$Level[ii])
+      if (lv %in% fixed_lv || isTRUE(facets_df$Anchored[ii])) next
+      rr <- which(col_pos == lv)
+      n_tot <- length(rr)
+      if (n_tot < 10L) next
+      n_lo <- sum(sc_pos[rr] == 0L)
+      n_hi <- sum(sc_pos[rr] == max_cat)
+      endpoint <- if (n_lo >= n_hi) "minimum" else "maximum"
+      n_ext <- max(n_lo, n_hi)
+      if (n_ext > 0L && n_ext < n_tot &&
+          (n_ext / n_tot) >= 0.95 &&
+          (n_tot - n_ext) <= max(2L, floor(0.02 * n_tot))) {
+        hits[[length(hits) + 1L]] <- data.frame(
+          Facet = fnm,
+          Level = lv,
+          ObsCount = as.integer(n_tot),
+          ExtremeCount = as.integer(n_ext),
+          ExtremeShare = n_ext / n_tot,
+          Endpoint = endpoint,
+          Estimate = as.numeric(facets_df$Estimate[ii]),
+          ModelSE = as.numeric(facets_df$ModelSE[ii]),
+          stringsAsFactors = FALSE
+        )
+      }
+    }
+  }
+  if (!length(hits)) empty else do.call(rbind, hits)
+}
+
+.testlet_warn_near_boundary <- function(fit) {
+  nb <- fit$near_boundary
+  if (is.data.frame(nb) && nrow(nb) > 0L) {
+    nb_desc <- paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
+                     collapse = ", ")
+    warning("Near-boundary extreme score concentration detected for ", nb_desc,
+        ". Although not fully separated, extreme estimates can distort the sum-to-zero origin, Fair(M), and pass rates. ",
+        "Verify these ratings and consider sensitivity analysis.", call. = FALSE)
+  }
+  invisible(nb)
+}
+
 .testlet_format_output <- function(prep, sol, elapsed_sec = NA_real_, include_fair = FALSE) {
   par <- sol$par
   lay <- sol$lay
@@ -948,6 +1009,7 @@
         status = if (ready) "ready" else "review_required",
         reason_codes = reason_codes
       ),
+      near_boundary = .testlet_near_boundary_elements(prep, facets_df),
       prep = prep[c("input_rows", "retained_data", "kept_rows", "duplicate_rows", "repeated_ratings",
                     "nonunit_weights", "has_unmatched_anchor", "w_vec",
                     "person_col", "testlet_cols", "facets", "score_col", "weight_col",

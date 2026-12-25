@@ -36,8 +36,10 @@ then shades the background by rounded scores on the common ruler.
 With Fair average fill, add \code{fair_average = TRUE} for the numeric ruler.
 Use \code{compact = TRUE} for a narrow figure with counts in place of element labels.
 Additional Wright map options include \code{density_overlay = TRUE} (density curve
-over a histogram), \code{person_group} with \code{group_layout = "overlay"} or
-\code{"columns"} (grouped distributions), \code{highlight_raters} (emphasized
+over a histogram), \code{person_group} (a single column name from the retained
+rating data or a vector named by person ID; unnamed vectors raise an error) with
+\code{group_layout = "overlay"} or \code{"columns"} (grouped distributions),
+\code{highlight_raters} (emphasized
 rater subset), and \code{rater_display} (\code{"location"}, \code{"infit"},
 \code{"outfit"}, \code{"precision"}, or \code{"dff"}). Unrecognized options
 raise an error. These options also apply to the Wright map in a dashboard.

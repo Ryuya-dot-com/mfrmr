@@ -214,8 +214,9 @@ additional arguments are supported (and misspelled arguments raise an error):
 \item \code{density_overlay}: Logical; when \code{TRUE} with
 \code{person_display = "histogram"}, overlays a smooth kernel density curve
 on the person histogram.
-\item \code{person_group}: Optional grouping vector (named by person ID, or
-one label per fitted person) for stratified histogram or density displays.
+\item \code{person_group}: Optional grouping specification for stratified
+histogram or density displays: either a single column name from the retained
+rating data or a vector named by person ID (unnamed vectors raise an error).
 \item \code{group_layout}: Layout for \code{person_group}: \code{"overlay"}
 (default, superposed curves/bars) or \code{"columns"} (separate side-by-side
 group columns).

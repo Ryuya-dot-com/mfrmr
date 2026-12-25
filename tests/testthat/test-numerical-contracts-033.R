@@ -1992,7 +1992,11 @@ test_that("fit-sensitivity plots inherit the primary range across entry points",
   fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score")
   wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score", fit = fit)
   counts <- function(x, ...) {
-    p <- plot(x, type = "fit_sensitivity", facet = "Rater", fit_method = "plugin", draw = FALSE, ...)
+    p <- if (inherits(x, "tidymfrm")) {
+      plot(x, type = "fit_sensitivity", facet = "Rater", fit_method = "plugin", draw = FALSE, ...)
+    } else {
+      plot(x, type = "fit_sensitivity", facet = "Rater", fit_method = "plugin", ...)
+    }
     subset(attr(p, "sensitivity_table"), Primary)
   }
   standard <- counts(fit)

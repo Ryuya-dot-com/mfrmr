@@ -140,6 +140,49 @@
 }
 
 .mfrm_calibration_scope <- function(fit, readiness = fit$readiness) {
+  scope <- .mfrm_calibration_assumptions(fit, readiness)
+  if (isTRUE(readiness$ready)) return(scope)
+  why <- readiness$reason_codes
+  enc <- fit$encoding
+  notes <- character()
+  if ("structural_likelihood_boundary" %in% why) {
+    notes <- "Some fitted effects have no finite estimate. Withhold affected comparisons and check score coding and shared assignments."
+    if (length(enc$score0) && length(enc$step_cat_min) && length(enc$step_cat_max) &&
+        is.matrix(enc$facet_mat0) && length(enc$step_group0) == length(enc$score0)) {
+      ends <- .mfrm_score_endpoints(enc)
+      for (j in match(enc$base_facets, enc$facets, nomatch = 0L)) {
+        if (!j || j > ncol(enc$facet_mat0)) next
+        id <- enc$facet_mat0[, j] + 1L
+        levels <- enc$facet_levels[[j]]
+        n <- tabulate(id, length(levels))
+        for (side in c("low", "high")) {
+          at <- which(n > 0 & tabulate(id[which(ends[[side]])], length(levels)) == n)
+          if (length(at)) {
+            i <- at[1L]
+            notes <- c(notes, sprintf("%s %s has all %d retained ratings at the allowed %s.",
+              enc$facets[j], levels[i], n[i], if (side == "low") "minimum" else "maximum"))
+          }
+        }
+      }
+    }
+  }
+  if ("unobserved_step_category" %in% why) {
+    missing <- fit$step_support_audit$unobserved_by_group
+    i <- which(lengths(missing) > 0L)
+    if (length(i) && length(names(missing))) {
+      g <- i[1L]
+      notes <- c(notes, sprintf("Unused categories for %s include %s.",
+        names(missing)[g], paste(missing[[g]] + fit$rating_min, collapse = ", ")))
+    }
+    notes <- c(notes, "Check the rubric and missing-value codes before interpreting thresholds. Keep the declared scale unless the scoring rules changed.")
+  }
+  if ("population_variance_not_resolved" %in% why)
+    notes <- c(notes, "The fitted likelihood does not improve on zero population variance at the fitted locations and steps. Withhold intervals and review the population model.")
+  if (!length(notes)) return(scope)
+  paste(c(notes, scope), collapse = " ")
+}
+
+.mfrm_calibration_assumptions <- function(fit, readiness = fit$readiness) {
   if (identical(fit$method, "JML")) {
     n <- sum(!is.finite(fit$person$Estimate))
     extreme <- sum(.mfrm_extreme_person(fit))

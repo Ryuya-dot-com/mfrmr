@@ -12,7 +12,7 @@
     d <- if (is.data.frame(layer$data)) layer$data else p$data
     if (!is.data.frame(d) || !nrow(d)) next
     fields <- if (inherits(layer$geom, "GeomRect")) {
-      c("Lower", "Upper", "Count", "BinCount", "FairAverage")
+      c("Group", "Lower", "Upper", "Count", "BinCount", "FairAverage")
     } else if (inherits(layer$geom, "GeomText") && "Mark" %in% names(d)) {
       c("Lower", "Upper", "Count")
     } else if (inherits(layer$geom, "GeomText") && "FairAverage" %in% names(d)) {

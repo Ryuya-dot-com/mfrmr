@@ -48,6 +48,10 @@
 ^design-notes$
 ^scripts$
 ^inst/validation$
+# testthat local artifacts
+^tests/testthat/_problems($|/)
+^tests/testthat/testthat-problems[.]rds$
+^tests/testthat/Rplots[.]pdf$
 # Repository-only reference and publication-boundary tests excluded from the package tarball.
 ^tests/testthat/helper-research-reference[.]R$
 ^tests/testthat/test-gmfrm-bounded-search[.]R$

@@ -31,10 +31,15 @@ Unreleased.
     estimates and `Fair(M)` (with SEs, CIs, and affected steps withheld) on
     converged RSM fits with unused outer rubric categories, and corrected the
     misleading `model = 'RSM'` review advice.
-  - Made `analyze_dff()` reference/focal group selection and remaining
-    character-sorting helpers locale-independent via radix ordering (e.g.,
-    mixed-case `"Non-native"` vs `"native"` now keeps the same reference group
-    and contrast sign across C and UTF-8 locales).
+  - **Breaking locale-dependent default change vs. 0.4.8:** made
+    `analyze_dff()` reference/focal group selection and remaining
+    character-sorting helpers locale-independent via radix (ASCII/C) ordering.
+    In non-C locales (e.g., Japanese or English UTF-8), mixed-case labels such
+    as `"native"` vs `"Non-native"` now place `"Non-native"` as the reference
+    group rather than `"native"`, which can reverse the default DFF contrast
+    sign compared with 0.4.8. Supply `reference = ...` in `analyze_dff()` (or
+    `dff_reference = ...` in `step_mfrm_diagnose()` / `mfrm_analysis()`) to
+    reproduce the previous direction.
   - Hardened `analyze_dff(method = "logistic")` and
     `interrater_agreement(fit)` against floating-point score perturbations at
     the `1e-9` level, and replaced delimiter-based element matching in
@@ -42,18 +47,28 @@ Unreleased.
     `(Facet, Level)` key matching so labels containing `/` cannot collide.
   - Deduplicated `population_variance_not_resolved` in readiness reason codes,
     emitted the near-boundary extreme concentration warning once per
-    `fit_mfrm()` / `mfrm_analysis()` call, and surfaced `near_boundary` in
-    `print.mfrm_fit()`, `print.tidymfrm()`, `summary.tidymfrm()`, and
+    `fit_mfrm()`, `fit_mfrm_testlet()`, or `mfrm_analysis()` call, and surfaced
+    `near_boundary` in `print.mfrm_fit()`, `print.mfrm_testlet()`,
+    `summary.mfrm_testlet()`, `print.tidymfrm()`, `summary.tidymfrm()`, and
     `render_mfrm_report()`.
+  - Excluded `tests/testthat/_problems/` and `tests/testthat/testthat-problems.rds`
+    in `.Rbuildignore` so local test failure artifacts are never bundled into
+    source tarballs.
   - Integrated Wright map grouped/overlay densities and rater highlights
-    (`density_overlay`, `person_group`, `group_layout`, `highlight_raters`,
+    (`density_overlay`, `person_group` accepting a retained column name or
+    person-ID-named vector, `group_layout`, `highlight_raters`,
     `rater_display`), documented all five arguments in `plot.mfrm_fit()`,
-    `plot.tidymfrm()`, and vignettes, rejected unrecognized/misspelled Wright
-    and dashboard arguments with an error, forwarded all Wright options through
-    `plot(wf, type = "dashboard")`, added DFF review explanations to focused
-    rater cards and full reports (`"DFF review by rater"`, `print.tidymfrm()`),
-    and integrated connectivity overlap/assignment tile plots
-    (`type = "heatmap"`, `"overlap"`, `raters`, `collapse`).
+    `plot.tidymfrm()`, and vignettes, showed group names in interactive grouped
+    Wright bar hover labels, rejected unrecognized/misspelled `...` arguments
+    across `plot.mfrm_fit()` and `plot.tidymfrm()` plot types, forwarded all
+    Wright options (with automatic `"viridis"` default palette when omitted)
+    through `plot(wf, type = "dashboard")`, added DFF review explanations to
+    focused rater cards and full reports (`"DFF review by rater"`,
+    `print.tidymfrm()`), surfaced all-maximum / all-minimum rater observations
+    in unready calibration scopes and rater cards, improved wide Word table
+    splitting by repeating unique key columns across panels, and integrated
+    connectivity overlap/assignment tile plots (`type = "heatmap"`, `"overlap"`,
+    `raters`, `collapse`).
   - Added missing `diagnose_mfrm` figure description in
     `pkgdown/post-reference.R`.
   - Updated `vignettes/mfrmr-get-started.Rmd`,
