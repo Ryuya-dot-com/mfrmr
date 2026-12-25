@@ -1,6 +1,30 @@
-# mfrmr 0.4.11
+# mfrmr 0.4.12
 
 Unreleased.
+
+## Operational and inference extensions
+
+- **`classification_table()` supports `GPCM` and `mfrm_testlet`.**
+  - Ordinary `GPCM` (`"full_predictor"` and `"ability_only"`) fits use
+    discrimination-weighted Fisher information for Rudner's SEM and exact
+    category probabilities for Lee's summed-score PMF. Paired forecasts with
+    `additional_plan` accept `GPCM` when both `score_cuts` and
+    `combined_score_cuts` are supplied.
+  - One- and two-stage `mfrm_testlet` fits (`RSM`, `PCM`, `GPCM`) integrate
+    summed-score PMFs over block random effects using the saved Gauss-Hermite
+    quadrature rule, compute block-shrunk effective information for Rudner's
+    SEM, and support `theta_weights = "fitted"` and disjoint Level-1
+    `additional_plan` comparisons.
+- **Frozen `mfrm_testlet` scoring in `mfrm_calibration_bundle()`.**
+  - `fit_mfrm_testlet()` now records fit-time provenance (omitting raw ratings
+    and person scores from bundles), allowing `mfrm_calibration_bundle()`,
+    `score_mfrm_bundle()`, `predict()`, and `render_mfrm_report()` to freeze and
+    score `mfrm_testlet` calibrations with EAP estimates and posterior SDs,
+    `cut_scores`, `leave_one_out` sensitivity checks, and SHA-256 verification.
+  - `predict.mfrm_calibration_bundle()` defaults `type` to `"wle"` for
+    `mfrm_fit` bundles and `"eap"` for `mfrm_testlet` bundles.
+
+# mfrmr 0.4.11
 
 ## Public API and documentation cleanup
 

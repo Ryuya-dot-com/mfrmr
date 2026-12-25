@@ -587,16 +587,17 @@ render_mfrm_report <- function(x,
       sprintf(" Calibration readiness is `%s`%s.", x$manifest[["calibration_readiness"]],
               if (!is.na(reasons) && nzchar(reasons)) paste0(" (", reasons, ")") else "")
     } else ""
-    note <- sprintf("%s of %s incoming ratings contributed to WLE scoring. SEs condition on calibration %s.%s",
+    method_label <- x$manifest[["scoring_method"]] %||% "WLE"
+    note <- sprintf("%s of %s incoming ratings contributed to %s scoring. SEs condition on calibration %s.%s",
                     x$manifest[["scoring_retained_rows"]], x$manifest[["scoring_input_rows"]],
-                    .tidymfrm_md_code(x$manifest[["bundle_version"]]), cal_note)
+                    method_label, .tidymfrm_md_code(x$manifest[["bundle_version"]]), cal_note)
     tables <- list("Person scores (logits)" = x$scores)
     checks <- x[intersect(c("cut_scores", "leave_one_out", "influence", "influence_summary"), names(x))]
     if (length(checks) || "decision_sha256" %in% names(x$manifest)) {
       if (!identical(.mfrm_sha256(checks), unname(x$manifest["decision_sha256"])))
         stop("Decision results differ from the recorded SHA-256.", call. = FALSE)
       if (!is.null(x$cut_scores))
-        note <- c(note, paste0("WLE cuts in logits (use unrounded scores, equality enters the higher category): ",
+        note <- c(note, paste0(method_label, " cuts in logits (use unrounded scores, equality enters the higher category): ",
                               paste(format(x$cut_scores, digits = 15, trim = TRUE), collapse = ", "), "."))
       if (!is.null(x$leave_one_out)) {
         note <- c(note, paste("Omit each level of", .tidymfrm_md_code(x$leave_one_out),

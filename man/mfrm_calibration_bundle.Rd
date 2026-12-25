@@ -9,13 +9,13 @@
 mfrm_calibration_bundle(fit, version)
 
 score_mfrm_bundle(bundle, newdata, leave_one_out = NULL, cut_scores = NULL)
-\method{predict}{mfrm_calibration_bundle}(object, newdata, type = "wle", ...)
+\method{predict}{mfrm_calibration_bundle}(object, newdata, type = NULL, ...)
 }
 \arguments{
 \item{object}{A calibration bundle.}
-\item{type}{Scoring method. The bundle supports \code{"wle"}.}
+\item{type}{Scoring method. Defaults to \code{"wle"} for \code{mfrm_fit} bundles and \code{"eap"} for \code{mfrm_testlet} bundles.}
 \item{...}{Additional arguments are rejected.}
-\item{fit}{A single calibration from \code{\link[=fit_mfrm]{fit_mfrm()}} with fit-time provenance.}
+\item{fit}{A single calibration from \code{\link[=fit_mfrm]{fit_mfrm()}} or \code{\link[=fit_mfrm_testlet]{fit_mfrm_testlet()}} with fit-time provenance.}
 
 \item{version}{A nonempty character label identifying this calibration,
 for example \code{"writing-2026-v1"}. Use a new label when recalibrating.}
@@ -25,8 +25,10 @@ for example \code{"writing-2026-v1"}. Use a new label when recalibrating.}
 \item{newdata}{Nonempty long-format data frame with the original person,
 facet, score and any designated weight column.}
 \item{leave_one_out}{Optional name of a calibrated facet, such as \code{"Item"}
-or \code{"Rater"}. Omit each observed level in turn and rescore affected people.}
-\item{cut_scores}{Optional strictly increasing finite WLE cut points in logits.
+or \code{"Rater"} (for \code{mfrm_testlet}, any fixed facet or testlet column).
+Omit each observed level in turn and rescore affected people.}
+\item{cut_scores}{Optional strictly increasing finite ability cut points in
+logits (WLE for \code{mfrm_fit}; EAP for \code{mfrm_testlet}).
 Category 1 is below the first cut. Equality enters the higher category.}
 }
 \value{
@@ -76,8 +78,11 @@ fingerprints so that a data change can be traced to its source.
 
 Scoring applies the calibration's missing-code, identifier and weight rules.
 Each retained row must have known facet levels and a valid category for its
-step group. Scores and SEs use Warm's weighted likelihood with calibration
-fixed. SEs condition on the saved parameter values. Structural separation and
+step group. Ordinary \code{mfrm_fit} bundles compute Warm's weighted
+likelihood (WLE) scores with calibration fixed; \code{mfrm_testlet} bundles
+compute marginalized EAP scores and posterior SDs with unit weights on
+retained rows. SEs condition on the saved parameter values. Structural
+separation and
 non-identification states are stored in the bundle; persons whose incoming
 ratings cannot be placed on a finite identified common scale receive missing
 measures and SEs with the withholding reason in \code{Status}. Identified persons with

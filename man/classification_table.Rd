@@ -15,8 +15,8 @@ classification_table(
   severity_shift = 0)
 }
 \arguments{
-  \item{fit}{A converged \code{"RSM"} or \code{"PCM"} calibration returned by \code{\link{fit_mfrm}}.}
-  \item{rating_plan}{A \code{data.frame} listing the planned facet cells (one row per rating in one examinee's assessment plan). Defaults to the unique observed facet combinations on C++ fits.}
+  \item{fit}{A converged \code{"RSM"}, \code{"PCM"}, or \code{"GPCM"} calibration returned by \code{\link{fit_mfrm}}, or a hierarchical testlet calibration returned by \code{\link{fit_mfrm_testlet}}.}
+  \item{rating_plan}{A \code{data.frame} listing the planned facet cells (one row per rating in one examinee's assessment plan). For \code{mfrm_testlet}, include the testlet block column(s) alongside any fixed facets. Defaults to the unique observed combinations.}
   \item{cut_scores}{Sorted numeric vector of true ability cutoffs in logits.
   The argument with the same name in \code{\link{mfrm_analysis}} uses
   Fair(M) on the rubric scale.}
@@ -28,9 +28,9 @@ classification_table(
   \item{theta}{Numeric vector of latent ability evaluation points.}
   \item{theta_weights}{Optional nonnegative weights matching \code{theta}
   for population indices and the joint classification matrix. Use
-  \code{"fitted"} for the MML pilot population with positive SD. Omit
-  \code{theta} for an automatic grid, or supply strictly increasing
-  points with at least one per true category.}
+  \code{"fitted"} for the MML or \code{mfrm_testlet} pilot population with
+  positive SD. Omit \code{theta} for an automatic grid, or supply strictly
+  increasing points with at least one per true category.}
   \item{operational_cuts}{Sorted numeric vector of operational logit ability cutoffs used by Rudner's decision rule (defaults to \code{cut_scores}).}
   \item{facets}{Optional character vector mapping \code{rating_plan} column names to model facets.}
   \item{additional_plan}{Optional data frame in the same format as
@@ -58,6 +58,22 @@ classification_table(
   \item{readiness_policy}{\code{"error"} (rejects calibrations with boundary exclusions or non-convergence) or \code{"review"} (retains conditional indices tagged \code{SourceStatus = "review_required"}).}
 }
 \details{
+\subsection{GPCM and random-testlet models}{
+For \code{model = "GPCM"} fits (\code{"full_predictor"} or
+\code{"ability_only"}), Rudner's SEM uses discrimination-weighted Fisher
+information. When supplying \code{additional_plan} under \code{GPCM}, provide
+both \code{score_cuts} and \code{combined_score_cuts}.
+
+For \code{mfrm_testlet} fits (1-stage or 2-stage nested, \code{RSM},
+\code{PCM}, or \code{GPCM}), Lee's exact summed-score PMF integrates over
+block random effects via the saved Gauss-Hermite quadrature rule, and Rudner's
+SEM uses block-shrunk effective information. When supplying
+\code{additional_plan}, use disjoint Level-1 testlet blocks together with
+explicit \code{score_cuts} and \code{combined_score_cuts}. Parametric
+bootstrap resampling (\code{calibration_reps > 0}) is unavailable for
+\code{mfrm_testlet}.
+}
+
 \subsection{Rating plans and cut-score conventions}{
 Check \code{settings} for the number of planned ratings per person,
 the observed range, \code{plan_source} and \code{score_cut_source}.

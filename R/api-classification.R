@@ -3,14 +3,24 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     "review"), additional_plan = NULL, combined_score_cuts = NULL,
     calibration_reps = 0L, calibration_seed = NULL, shared_fraction = 0,
     severity_shift = 0) {
-    .mfrm_validate_fit(fit)
-    if (!fit$model %in% c("RSM", "PCM") || !fit$method %in% c("MML", "JML") || identical(fit$control$method_code,
-        1L) || (!is.null(fit$interactions) && nrow(fit$interactions) > 0L)) {
-        stop("`fit` must be a native ordinary RSM/PCM MML/JML calibration without interactions or random effects.",
-            call. = FALSE)
+    is_testlet <- inherits(fit, "mfrm_testlet")
+    if (is_testlet) {
+        .testlet_require_fit(fit)
+        fit <- .testlet_review_saved(fit)
+    } else {
+        .mfrm_validate_fit(fit)
+        if (!fit$model %in% c("RSM", "PCM", "GPCM") || !fit$method %in% c("MML", "JML") ||
+            identical(fit$control$method_code, 1L) || (!is.null(fit$interactions) && nrow(fit$interactions) > 0L)) {
+            stop("`fit` must be a native ordinary RSM/PCM/GPCM MML/JML calibration without interactions or random effects, or an `mfrm_testlet` fit.",
+                call. = FALSE)
+        }
     }
     readiness_policy <- match.arg(readiness_policy)
-    nb <- fit$boundary_audit$near_boundary %||% .mfrm_near_boundary_elements(fit)
+    nb <- if (is_testlet) {
+        fit$near_boundary %||% .testlet_near_boundary_elements(fit$prep, fit$facets)
+    } else {
+        fit$boundary_audit$near_boundary %||% .mfrm_near_boundary_elements(fit)
+    }
     if (is.data.frame(nb) && nrow(nb) > 0L) {
         nb_desc <- paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
                          collapse = ", ")
@@ -53,20 +63,35 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
         any(theta_weights < 0) || !any(theta_weights > 0))) {
         stop("`theta_weights` must match theta and be finite, nonnegative, with positive total mass.", call. = FALSE)
     }
-    enc <- fit$encoding
-    base_f <- enc$base_facets
+
+    if (is_testlet) {
+        pr <- fit$prep
+        base_f <- unique(c(pr$testlet_cols, pr$facets))
+        rating_min <- pr$rating_min
+        n_cat <- pr$K + 1L
+        retained_person <- match(as.character(pr$retained_data[[pr$person_col]]), pr$persons)
+        obs_counts <- tabulate(retained_person[pr$w_vec > 0], nbins = length(pr$persons))
+        obs_range <- if (length(obs_counts)) range(obs_counts) else c(0L, 0L)
+        retained_unique <- unique(pr$retained_data[, base_f, drop = FALSE])
+    } else {
+        enc <- fit$encoding
+        base_f <- enc$base_facets
+        rating_min <- enc$rating_min
+        n_cat <- enc$n_cat
+        obs_range <- range(tabulate(enc$person0 + 1L, nbins = enc$n_person))
+        retained_unique <- unique(enc$retained_data[, base_f, drop = FALSE])
+    }
+
     if (is.null(facets)) {
         mapping <- stats::setNames(base_f, base_f)
-    }
-    else {
+    } else {
         if (anyNA(facets) || anyNA(names(facets)))
             stop("`facets` must not contain missing names.", call. = FALSE)
         if (is.null(names(facets))) {
             if (length(facets) != length(base_f))
                 stop("Unnamed `facets` must match model facets length.", call. = FALSE)
             mapping <- stats::setNames(as.character(facets), base_f)
-        }
-        else {
+        } else {
             if (!setequal(names(facets), base_f))
                 stop("Named `facets` must match model facets: ", paste(base_f, collapse = ", "), ".", call. = FALSE)
             mapping <- as.character(facets[base_f])
@@ -75,41 +100,81 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     }
     default_plan <- is.null(rating_plan)
     if (default_plan) {
-        rating_plan <- unique(enc$retained_data[, base_f, drop = FALSE])
+        rating_plan <- retained_unique
         rownames(rating_plan) <- NULL
         names(rating_plan) <- unname(mapping)
     }
-    plan <- .mfrm_classification_plan(rating_plan, mapping, enc)
+    plan <- if (is_testlet) {
+        .mfrm_testlet_classification_plan(rating_plan, mapping, pr)
+    } else {
+        .mfrm_classification_plan(rating_plan, mapping, enc)
+    }
     if (!is.null(combined_score_cuts) && is.null(additional_plan))
         stop("Supply `additional_plan` with `combined_score_cuts`.", call. = FALSE)
     calibration_reps <- .mfrm_validate_count(calibration_reps, "calibration_reps", lower = 0L)
     if (!is.null(calibration_seed))
         calibration_seed <- .mfrm_validate_count(calibration_seed, "calibration_seed", lower = 0L)
+    if (calibration_reps && is_testlet)
+        stop("Calibration bootstrap (`calibration_reps > 0`) is not supported for `mfrm_testlet`.", call. = FALSE)
     if (calibration_reps && (is.null(additional_plan) || is.null(theta_weights)))
         stop("Supply both `additional_plan` and `theta_weights` for calibration resampling.", call. = FALSE)
     default_sum <- is.null(score_cuts)
     if (!is.null(additional_plan)) {
-        additional_plan <- .mfrm_classification_plan(additional_plan, mapping, enc)
+        additional_plan <- if (is_testlet) {
+            .mfrm_testlet_classification_plan(additional_plan, mapping, pr)
+        } else {
+            .mfrm_classification_plan(additional_plan, mapping, enc)
+        }
         if (anyDuplicated(rbind(plan, additional_plan)))
             stop("The additional plan must not repeat any initial rating cells.", call. = FALSE)
+        if (is_testlet) {
+            t1_col <- pr$testlet_cols[1L]
+            if (any(additional_plan[[t1_col]] %in% plan[[t1_col]]))
+                stop("Under `mfrm_testlet`, `additional_plan` must use disjoint Level-1 testlet blocks from `rating_plan` so initial and additional totals are conditionally independent given ability.",
+                    call. = FALSE)
+            if (default_sum)
+                stop("Under `mfrm_testlet`, supply both `score_cuts` and `combined_score_cuts` with `additional_plan`.",
+                    call. = FALSE)
+        } else if (identical(fit$model, "GPCM") && default_sum) {
+            stop("Paired WLE decisions with `additional_plan` require equal-slope RSM/PCM; under GPCM, supply both `score_cuts` and `combined_score_cuts`.",
+                call. = FALSE)
+        }
         if (default_sum != is.null(combined_score_cuts))
             stop("Supply both `score_cuts` and `combined_score_cuts`, or omit both for WLE.", call. = FALSE)
     }
-    sg_idx <- if (!is.null(enc$step_design)) {
-        .mfrm_observed_step_group(enc, plan)
-    } else if (identical(enc$model_code, 1L)) {
-        m_sg <- match(plan[[enc$step_facet]], enc$step_owners)
-        if (anyNA(m_sg))
-            stop("Unknown step_facet level in `rating_plan`.", call. = FALSE)
-        m_sg
+
+    if (is_testlet) {
+        tpars <- .mfrm_testlet_plan_parameters(fit, plan)
+        offsets <- tpars$offsets
+        sg0 <- tpars$sg0
+        sg_idx <- sg0 + 1L
+        step_cum_all <- tpars$step_cum
+        step_min_vec <- tpars$step_cat_min
+        step_max_vec <- tpars$step_cat_max
+        alpha <- tpars$alpha
+        slope_formula <- tpars$slope_formula
+        cumulative <- step_cum_all[sg_idx, , drop = FALSE]
+        min_sum <- 0L
+        att_max_sum <- nrow(plan) * as.integer(pr$K)
+        max_sum <- att_max_sum
+    } else {
+        pars <- .mfrm_newdata_parameters(fit, plan)
+        offsets <- pars$offset
+        sg0 <- as.integer(pars$group)
+        sg_idx <- sg0 + 1L
+        alpha <- pars$alpha
+        slope_formula <- enc$slope_formula %||% 0L
+        if (!is.null(alpha) && any(!is.finite(alpha) | alpha <= 0))
+            stop("Classification requires finite positive discrimination slopes.", call. = FALSE)
+        step_cum_all <- fit$step_cumulative
+        step_min_vec <- enc$step_cat_min
+        step_max_vec <- enc$step_cat_max
+        cumulative <- step_cum_all[sg_idx, , drop = FALSE]
+        min_sum <- sum(step_min_vec[sg_idx])
+        att_max_sum <- sum(step_max_vec[sg_idx])
+        max_sum <- nrow(plan) * (n_cat - 1L)
     }
-    else {
-        rep(1L, nrow(plan))
-    }
-    sg0 <- as.integer(sg_idx - 1L)
-    min_sum <- sum(enc$step_cat_min[sg_idx])
-    att_max_sum <- sum(enc$step_cat_max[sg_idx])
-    max_sum <- nrow(plan) * (enc$n_cat - 1L)
+
     if (default_sum) {
         span_sum <- max(0L, att_max_sum - min_sum)
         score_cuts <- pmin(att_max_sum, pmax(min(att_max_sum, min_sum + 1L),
@@ -120,31 +185,34 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
         stop("`score_cuts` must be nondecreasing integers from 0 through maximum sum + 1, one per true cut.",
             call. = FALSE)
     }
-    source <- .mfrm_readiness(fit)
-    if (identical(fit$method, "JML") && any(!.mfrm_jml_informative_persons(fit))) {
-        source$reason_codes <- c(source$reason_codes, "boundary_not_scoring_ready:has_exclusions")
-        source$ready <- FALSE
-        source$status <- "review_required"
+
+    if (is_testlet) {
+        source <- fit$readiness
+        if (!isTRUE(source$ready) && readiness_policy == "error") {
+            advice <- .testlet_design_advice(source, model = fit$model, step_facet = fit$step_facet)
+            stop("The source calibration is not ready: ", paste(source$reason_codes, collapse = ", "), ". ",
+                if (length(advice)) paste0(advice, " ") else "",
+                "Use readiness_policy = 'review' only for explicit review. See ?mfrmr_messages.",
+                call. = FALSE)
+        }
+    } else {
+        source <- .mfrm_readiness(fit)
+        if (identical(fit$method, "JML") && any(!.mfrm_jml_informative_persons(fit))) {
+            source$reason_codes <- c(source$reason_codes, "boundary_not_scoring_ready:has_exclusions")
+            source$ready <- FALSE
+            source$status <- "review_required"
+        }
+        if (!isTRUE(source$ready) && readiness_policy == "error") {
+            stop("The source calibration is not ready: ", paste(source$reason_codes, collapse = ", "), ". ",
+                .mfrm_review_action(source$reason_codes, fit$interactions),
+                " Use readiness_policy = 'review' only for explicit review. See ?mfrmr_messages.",
+                call. = FALSE)
+        }
     }
-    if (!isTRUE(source$ready) && readiness_policy == "error") {
-        stop("The source calibration is not ready: ", paste(source$reason_codes, collapse = ", "), ". ",
-            .mfrm_review_action(source$reason_codes, fit$interactions),
-            " Use readiness_policy = 'review' only for explicit review. See ?mfrmr_messages.",
-            call. = FALSE)
-    }
-    offsets <- numeric(nrow(plan))
-    for (fi in seq_along(base_f)) {
-        fnm <- base_f[fi]
-        f_sub <- fit$facets[fit$facets$Facet == fnm, ]
-        b_vec <- f_sub$Estimate[match(plan[[fnm]], f_sub$Level)]
-        offsets <- offsets + enc$facet_signs[fi] * b_vec
-    }
-    cumulative <- fit$step_cumulative[sg_idx, , drop = FALSE]
-    step_cum_all <- fit$step_cumulative
-    step_min_vec <- enc$step_cat_min
-    step_max_vec <- enc$step_cat_max
-    score_map <- data.frame(ObservedScore = enc$rating_min:enc$rating_max, InternalScore = enc$rating_min:enc$rating_max,
-        CategoryScore = seq.int(0L, enc$n_cat - 1L))
+
+    score_map <- data.frame(ObservedScore = rating_min:(rating_min + n_cat - 1L),
+        InternalScore = rating_min:(rating_min + n_cat - 1L),
+        CategoryScore = seq.int(0L, n_cat - 1L))
     cfg_model <- fit$model
     cfg_method <- fit$method
     n <- length(theta)
@@ -153,8 +221,13 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     methods <- c("lee_sum", "rudner_normal")
     tables <- probabilities <- scores <- vector("list", n)
     for (i in seq_len(n)) {
-        point <- mfrm_classification_point(theta[i], offsets, step_cum_all, score_cuts, operational_cuts,
-            step_group0 = sg0, step_cat_min = step_min_vec, step_cat_max = step_max_vec, rating_min = 0)
+        point <- if (is_testlet) {
+            .mfrm_testlet_classification_point(theta[i], tpars, score_cuts, operational_cuts)
+        } else {
+            mfrm_classification_point(theta[i], offsets, step_cum_all, score_cuts, operational_cuts,
+                step_group0 = sg0, step_cat_min = step_min_vec, step_cat_max = step_max_vec,
+                rating_min = 0, alpha = alpha, slope_formula = slope_formula)
+        }
         p <- rbind(point$lee, point$rudner)
         status <- c("available", if (all(is.finite(point$rudner))) "available" else "zero_information")
         tables[[i]] <- data.frame(Point = i, Theta = theta[i], TrueCategory = true[i], Method = methods, Accuracy = p[,
@@ -169,8 +242,13 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     table <- do.call(rbind, tables)
     probabilities <- do.call(rbind, probabilities)
     cut_moments <- function(x) t(vapply(x, function(t) {
-        z <- mfrm_classification_response(t, offsets, step_cum_all, step_group0 = sg0, step_cat_min = step_min_vec,
-            step_cat_max = step_max_vec, rating_min = 0)
+        if (is_testlet) {
+            z <- .mfrm_testlet_classification_point(t, tpars, score_cuts, operational_cuts)
+        } else {
+            z <- mfrm_classification_response(t, offsets, step_cum_all, step_group0 = sg0,
+                step_cat_min = step_min_vec, step_cat_max = step_max_vec, rating_min = 0,
+                alpha = alpha, slope_formula = slope_formula)
+        }
         c(z$expected, z$information, z$sem)
     }, numeric(3)))
     at_true <- cut_moments(cut_scores)
@@ -225,25 +303,38 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     cuts$SourceStatus <- rep(source$status, nrow(cuts))
     marginal$SourceStatus <- rep(source$status, nrow(marginal))
     joint$SourceStatus <- rep(source$status, nrow(joint))
+    cal_out <- list(model = cfg_model, method = cfg_method, offsets = offsets,
+        cumulative_steps = cumulative, score_map = score_map)
+    if (!is.null(alpha)) {
+        cal_out$slopes <- alpha
+        cal_out$slope_type <- if (is_testlet) fit$slope_type else enc$slope_type
+    }
+    if (is_testlet) {
+        cal_out$testlet <- fit$testlet
+        cal_out$testlet_variance <- fit$testlet_variance
+    }
+    notes <- c(
+        "Lee uses the sum after subtracting the rating minimum from each score. Rudner uses operational ability cuts in logits.",
+        if (default_sum) "The number of cuts determines their spacing on the sum scale. Changing the logit values alone leaves these sum cuts unchanged.",
+        if (identical(cfg_model, "GPCM")) "Under GPCM, Rudner SEM uses discrimination-weighted Fisher information.",
+        if (is_testlet) "Under mfrm_testlet, Lee integrates the summed-score PMF over testlet random effects, and Rudner uses block-shrunk effective information E[I_b / (1 + sigma^2_b * I_b)].",
+        "SEM is inverse-information precision on the ability scale, conditional on fixed calibration and local independence.",
+        "Source review status applies to all rows; numerical availability does not establish source or approximation adequacy.",
+        "The classification matrix contains joint population probabilities; its true-category row sums are the population proportions, not necessarily one.",
+        "Marginal overclassification and underclassification average over the full supplied population. For two categories, divide each joint error probability by its true-category population proportion for a conditional false-pass or false-fail rate; a zero denominator is undefined.",
+        "Conditioning on an observed decision instead uses that observed category's column sum in the joint matrix and answers a different question.",
+        "Population indices require supplied true-ability weights; calibration, cut and population estimation uncertainty is excluded.")
     out <- list(table = table, probabilities = probabilities, scores = scores, cuts = cuts, marginal = marginal,
-        classification_matrix = joint, population = population, rating_plan = plan, calibration = list(model = cfg_model,
-            method = cfg_method, offsets = offsets, cumulative_steps = cumulative, score_map = score_map),
+        classification_matrix = joint, population = population, rating_plan = plan, calibration = cal_out,
         source = source, settings = list(facets = mapping, readiness_policy = readiness_policy, category_rule = "lower_inclusive_upper_exclusive",
-            calibration = "fixed_point_estimates", repetition = "conditionally_independent_identical_plan",
+            calibration = "fixed_point_estimates",
+            repetition = if (is_testlet) "testlet_block_dependence_integrated" else "conditionally_independent_identical_plan",
             maximum_sum = max_sum,
             plan_source = if (default_plan) "unique_observed_cells" else "supplied",
             ratings_per_person = nrow(plan),
-            observed_rating_range = range(tabulate(enc$person0 + 1L, nbins = enc$n_person)),
+            observed_rating_range = obs_range,
             score_cut_source = if (default_sum) "equal_spacing" else "supplied",
-            rating_min = enc$rating_min), notes = c(
-            "Lee uses the sum after subtracting the rating minimum from each score. Rudner uses operational ability cuts in logits.",
-            if (default_sum) "The number of cuts determines their spacing on the sum scale. Changing the logit values alone leaves these sum cuts unchanged.",
-            "SEM is inverse-information precision on the ability scale, conditional on fixed calibration and local independence.",
-            "Source review status applies to all rows; numerical availability does not establish source or approximation adequacy.",
-            "The classification matrix contains joint population probabilities; its true-category row sums are the population proportions, not necessarily one.",
-            "Marginal overclassification and underclassification average over the full supplied population. For two categories, divide each joint error probability by its true-category population proportion for a conditional false-pass or false-fail rate; a zero denominator is undefined.",
-            "Conditioning on an observed decision instead uses that observed category's column sum in the joint matrix and answers a different question.",
-            "Population indices require supplied true-ability weights; calibration, cut and population estimation uncertainty is excluded."))
+            rating_min = rating_min), notes = notes)
     if (fitted_population) {
         out$settings$theta_weights <- "fitted"
         out$notes <- c(out$notes, "The MML pilot population gives equal weight to each retained person's covariate profile. These weights stay fixed in calibration refits.")
@@ -259,7 +350,7 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     if (!is.null(additional_plan)) {
         if (!default_sum && (!finite_vector(combined_score_cuts) || length(combined_score_cuts) != length(cut_scores) ||
             any(combined_score_cuts != floor(combined_score_cuts)) || any(diff(combined_score_cuts) < 0) ||
-            any(combined_score_cuts < 0 | combined_score_cuts > max_sum + nrow(additional_plan) * (enc$n_cat - 1L) + 1)))
+            any(combined_score_cuts < 0 | combined_score_cuts > max_sum + nrow(additional_plan) * (n_cat - 1L) + 1)))
             stop("Supply one valid nondecreasing integer `combined_score_cuts` value per cut.", call. = FALSE)
         out$additional <- .mfrm_additional_ratings(fit, out, additional_plan, true, operational_cuts,
             if (!default_sum) score_cuts, combined_score_cuts, !is.null(theta_weights))
@@ -281,15 +372,24 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
 # Integrate the MML population over cells. Keep true category cuts on cell
 # boundaries so that their population shares do not depend on grid spacing.
 .mfrm_fitted_population_grid <- function(fit, cuts, theta) {
-    if (fit$method != "MML")
-        stop("Fitted population weights require an MML calibration.", call. = FALSE)
-    pop <- .mfrm_population_person_means(fit, fit$encoding$person_levels)
-    if (!length(pop$mu) || any(!is.finite(pop$mu)) || pop$sigma <= 0)
-        stop("Fitted population weights require finite means and a positive SD.", call. = FALSE)
-    means <- unique(pop$mu)
-    shares <- tabulate(match(pop$mu, means), nbins = length(means)) / length(pop$mu)
+    if (inherits(fit, "mfrm_testlet")) {
+        means <- as.double(fit$population_mean)
+        sigma <- sqrt(as.double(fit$person_variance))
+        if (!is.finite(means) || !is.finite(fit$person_variance) || fit$person_variance <= 0 || !is.finite(sigma))
+            stop("Fitted population weights require a finite population mean and positive person variance.", call. = FALSE)
+        shares <- 1
+    } else {
+        if (fit$method != "MML")
+            stop("Fitted population weights require an MML calibration.", call. = FALSE)
+        pop <- .mfrm_population_person_means(fit, fit$encoding$person_levels)
+        if (!length(pop$mu) || any(!is.finite(pop$mu)) || pop$sigma <= 0)
+            stop("Fitted population weights require finite means and a positive SD.", call. = FALSE)
+        means <- unique(pop$mu)
+        shares <- tabulate(match(pop$mu, means), nbins = length(means)) / length(pop$mu)
+        sigma <- pop$sigma
+    }
     if (is.null(theta)) {
-        span <- range(means) + c(-7, 7) * pop$sigma
+        span <- range(means) + c(-7, 7) * sigma
         if (any(!is.finite(span)) || !is.finite(diff(span)) || diff(span) <= 0)
             stop("The fitted population range is numerically unresolved.", call. = FALSE)
         ends <- c(span[1], cuts[cuts > span[1] & cuts < span[2]], span[2])
@@ -298,9 +398,9 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
             seq(ends[i], ends[i + 1L], length.out = n[i] + 1L)[-1L])))
         # Even a cut outside the central grid needs mass on both sides.
         if (min(cuts) <= span[1])
-            breaks <- c(min(cuts) - .05 * pop$sigma, cuts[cuts < span[1]], breaks)
+            breaks <- c(min(cuts) - .05 * sigma, cuts[cuts < span[1]], breaks)
         if (max(cuts) >= span[2])
-            breaks <- c(breaks, cuts[cuts > span[2]], max(cuts) + .05 * pop$sigma)
+            breaks <- c(breaks, cuts[cuts > span[2]], max(cuts) + .05 * sigma)
         theta <- breaks[-1L] - diff(breaks) / 2
         boundaries <- breaks[-c(1L, length(breaks))]
     } else {
@@ -315,7 +415,7 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     }
     # Difference from the closer tail to retain small upper cell probabilities.
     tails <- vapply(boundaries, function(t) {
-        z <- (t - means) / pop$sigma
+        z <- (t - means) / sigma
         c(sum(shares * stats::pnorm(z)), sum(shares * stats::pnorm(-z)))
     }, numeric(2))
     lower <- c(0, tails[1, ], 1)
@@ -349,6 +449,142 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     plan
 }
 
+.mfrm_testlet_classification_plan <- function(rating_plan, mapping, pr) {
+    plan_cols <- unique(c(pr$testlet_cols, pr$facets))
+    if (!is.data.frame(rating_plan) || !nrow(rating_plan) || anyDuplicated(names(rating_plan)) ||
+        anyDuplicated(unname(mapping)) || !setequal(names(rating_plan), unname(mapping))) {
+        stop("The rating plan must contain exactly the mapped testlet/facet columns and at least one rating.", call. = FALSE)
+    }
+    plan <- as.data.frame(rating_plan[unname(mapping)], stringsAsFactors = FALSE)
+    names(plan) <- names(mapping)
+    for (col in plan_cols) {
+        ids <- plan[[col]]
+        if (!(is.character(ids) || is.factor(ids) || is.numeric(ids)) || !is.null(dim(ids)) || anyNA(ids) ||
+            any(!nzchar(trimws(as.character(ids))))) {
+            stop("Rating-plan identifiers must be nonmissing, nonblank vectors.", call. = FALSE)
+        }
+        plan[[col]] <- trimws(.mfrm_id_labels(ids, paste0("rating_plan$", mapping[[col]])))
+        if (col %in% pr$facets && any(!plan[[col]] %in% pr$facet_levels[[col]])) {
+            stop("Unknown rating-plan level in facet `", col, "`.", call. = FALSE)
+        }
+    }
+    if (anyDuplicated(plan))
+        stop("Duplicate complete facet cells in the rating plan are not supported.", call. = FALSE)
+    plan
+}
+
+.mfrm_testlet_plan_parameters <- function(fit, plan) {
+    pr <- fit$prep
+    n_row <- nrow(plan)
+    offsets <- numeric(n_row)
+    # mfrm_cpp_hier_testlet_eval computes eta = lat - shift_d where shift_d sums (-facet_signs) * Estimate;
+    # .mfrm_eval_row_predictions computes eta = lat + offset, so offset adds (+facet_signs) * Estimate.
+    for (f in pr$facets) {
+        sub_f <- fit$facets[fit$facets$Facet == f, , drop = FALSE]
+        mf <- match(plan[[f]], sub_f$Level)
+        if (anyNA(mf))
+            stop("Unknown rating-plan level in facet `", f, "`.", call. = FALSE)
+        sf_dir <- if (!is.null(pr$facet_signs)) as.double(pr$facet_signs[[f]]) else -1.0
+        offsets <- offsets + sf_dir * sub_f$Estimate[mf]
+    }
+    if (length(pr$interaction_meta) > 0L) {
+        for (im in pr$interaction_meta) {
+            c_lab <- paste(plan[[im$facet_a]], plan[[im$facet_b]], sep = ":")
+            m_c <- match(c_lab, im$cell_levels)
+            if (anyNA(m_c))
+                stop("Unknown interaction cell(s) in `", im$name, "`.", call. = FALSE)
+            if (identical(im$policy, "observed_cells") && any(!im$observed_cells[m_c]))
+                stop("Unobserved interaction cell(s) in `", im$name, "` under interaction_policy = 'observed_cells'.", call. = FALSE)
+            int_sub <- fit$interactions[fit$interactions$Interaction == im$name, , drop = FALSE]
+            dir_int <- if (!is.null(pr$facet_signs)) as.double(pr$facet_signs[[im$facet_a]]) else -1.0
+            offsets <- offsets + dir_int * int_sub$Estimate[match(c_lab, int_sub$Cell)]
+        }
+    }
+    sg0 <- if (!is.null(pr$step_facet)) {
+        ms <- match(plan[[pr$step_facet]], pr$step_owners)
+        if (anyNA(ms))
+            stop("Unknown step_facet level in `rating_plan`.", call. = FALSE)
+        as.integer(ms - 1L)
+    } else {
+        integer(n_row)
+    }
+    alpha <- NULL
+    is_gpcm <- identical(pr$model, "GPCM") && length(pr$slope_facet) > 0L
+    if (is_gpcm) {
+        alpha <- rep(1.0, n_row)
+        for (sf in pr$slope_facet) {
+            sl_sub <- fit$slopes[fit$slopes$Facet == sf, , drop = FALSE]
+            msl <- match(plan[[sf]], sl_sub$Level)
+            if (anyNA(msl))
+                stop("Unknown slope level in facet `", sf, "`.", call. = FALSE)
+            alpha <- alpha * sl_sub$Estimate[msl]
+        }
+        if (any(!is.finite(alpha) | alpha <= 0))
+            stop("Classification requires finite positive discrimination slopes.", call. = FALSE)
+    }
+    slope_formula <- if (identical(pr$slope_type, "ability_only")) 1L else 0L
+    step_cum <- matrix(0.0, nrow(fit$step_mat), ncol(fit$step_mat) + 1L)
+    for (s in seq_len(ncol(fit$step_mat))) {
+        step_cum[, s + 1L] <- step_cum[, s] + fit$step_mat[, s]
+    }
+    eq <- fit$eval_quadrature %||% fit$quadrature
+    q_rule <- function(x, nm) {
+        val <- if (is.list(x)) x[[nm]] else if (!is.null(x) && nm %in% names(x)) unname(x[nm]) else NA_integer_
+        if (is.list(val) && !is.null(val$nodes)) return(val)
+        ord <- if (is.list(val)) as.integer(val$order) else as.integer(val)
+        .testlet_gauss_hermite(ord)
+    }
+    v1 <- as.double(fit$testlet_variance[[1L]])
+    v2 <- if (isTRUE(pr$has_t2)) as.double(fit$testlet_variance[[2L]]) else 0.0
+    if (v1 > 0) {
+        q1 <- q_rule(eq, "testlet1")
+        u1 <- sqrt(v1) * q1$nodes
+        w1 <- q1$weights
+    } else {
+        u1 <- 0.0
+        w1 <- 1.0
+    }
+    if (isTRUE(pr$has_t2) && v2 > 0) {
+        q2 <- q_rule(eq, "testlet2")
+        u2 <- sqrt(v2) * q2$nodes
+        w2 <- q2$weights
+    } else {
+        u2 <- 0.0
+        w2 <- 1.0
+    }
+    t1 <- as.character(plan[[pr$testlet_cols[1L]]])
+    t2 <- if (isTRUE(pr$has_t2)) as.character(plan[[pr$testlet_cols[2L]]]) else NULL
+    blocks <- lapply(split(seq_len(n_row), t1), function(idx_b) {
+        if (isTRUE(pr$has_t2)) {
+            list(idx = idx_b, subs = unname(split(idx_b, t2[idx_b])))
+        } else {
+            list(idx = idx_b, subs = NULL)
+        }
+    })
+    list(offsets = offsets, sg0 = sg0, alpha = alpha, slope_formula = slope_formula,
+        step_cum = step_cum, step_cat_min = integer(nrow(step_cum)),
+        step_cat_max = rep.int(as.integer(pr$K), nrow(step_cum)),
+        K = as.integer(pr$K), has_t2 = isTRUE(pr$has_t2),
+        v1 = v1, v2 = v2, u1 = u1, w1 = w1, u2 = u2, w2 = w2,
+        blocks = unname(blocks))
+}
+
+.mfrm_convolve_pmfs <- function(a, b) {
+    out <- numeric(length(a) + length(b) - 1L)
+    if (length(a) <= length(b)) {
+        for (i in seq_along(a)) {
+            ai <- a[i]
+            if (ai != 0) out[i - 1L + seq_along(b)] <- out[i - 1L + seq_along(b)] + ai * b
+        }
+    } else {
+        for (j in seq_along(b)) {
+            bj <- b[j]
+            if (bj != 0) out[j - 1L + seq_along(a)] <- out[j - 1L + seq_along(a)] + bj * a
+        }
+    }
+    out
+}
+
 .mfrm_classification_pmf <- function(probs) {
     pmf <- 1
     for (j in seq_len(nrow(probs))) {
@@ -364,11 +600,42 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     pmf/sum(pmf)
 }
 
+.mfrm_rudner_normal <- function(theta, sem, operational_cuts) {
+    rudner <- rep(NA_real_, length(operational_cuts) + 1L)
+    if (is.finite(sem)) {
+        cuts <- c(-Inf, operational_cuts, Inf)
+        edges <- (cuts - theta) / sem
+        rudner <- vapply(seq_along(rudner), function(h) {
+            lo <- edges[h]
+            hi <- edges[h + 1L]
+            tails <- if (lo >= 0)
+                stats::pnorm(c(lo, hi), lower.tail = FALSE)
+            else stats::pnorm(c(hi, lo))
+            value <- tails[1L] - tails[2L]
+            width <- (cuts[h + 1L] - cuts[h]) / sem
+            if (is.finite(lo) && is.finite(width) && width > 0 && value < 1e-04 * tails[1L]) {
+                peak <- stats::dnorm(max(lo, min(0, lo + width)), log = TRUE)
+                if (is.finite(peak)) {
+                    mass <- stats::integrate(function(t) exp(stats::dnorm(lo + t * width, log = TRUE) -
+                        peak), 0, 1, rel.tol = 1e-10, abs.tol = 0)$value
+                    value <- exp(log(width) + peak + log(mass))
+                }
+            }
+            value
+        }, 0)
+        if (any(!is.finite(rudner)) || any(rudner < 0) || abs(sum(rudner) - 1) > 1e-10)
+            stop("Classification normal probabilities are numerically unresolved.", call. = FALSE)
+    }
+    rudner
+}
+
 mfrm_classification_response <- function(theta, offsets, cumulative, step_group0 = NULL, step_cat_min = NULL,
-    step_cat_max = NULL, rating_min = 0) {
+    step_cat_max = NULL, rating_min = 0, alpha = NULL, slope_formula = 0L) {
     eta_vec <- theta + offsets
     if (any(!is.finite(theta)) || any(!is.finite(offsets)) || any(!is.finite(eta_vec)))
         stop("Classification response probabilities are numerically unresolved.", call. = FALSE)
+    if (!is.null(alpha) && any(!is.finite(alpha) | alpha <= 0))
+        stop("Classification requires finite positive discrimination slopes.", call. = FALSE)
     if (is.null(step_group0))
         step_group0 <- seq_len(nrow(cumulative)) - 1L
     if (is.null(step_cat_min)) {
@@ -389,54 +656,106 @@ mfrm_classification_response <- function(theta, offsets, cumulative, step_group0
         step_group0 = step_group0,
         step_cat_min = step_cat_min,
         step_cat_max = step_cat_max,
-        rating_min = 0
+        rating_min = 0,
+        alpha_vec = alpha,
+        theta_vec = if (!is.null(alpha)) rep(as.double(theta), length(offsets)) else NULL,
+        base_eta_vec = if (!is.null(alpha)) offsets else NULL,
+        slope_formula = slope_formula
     )
     p <- pred$probs
     if (any(!is.finite(p)) || any(p < 0) || any(abs(rowSums(p) - 1) > 1e-10) ||
         any(!is.finite(pred$expected)) || any(!is.finite(pred$variance)))
         stop("Classification response probabilities are numerically unresolved.", call. = FALSE)
-    information <- sum(pred$variance)
+    a_sq <- if (is.null(alpha)) rep(1, length(offsets)) else alpha^2
+    information <- sum(a_sq * pred$variance)
     list(probs = p, expected = sum(pred$expected), information = information, sem = 1/sqrt(information))
 }
 
 mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, operational_cuts, step_group0 = NULL,
-    step_cat_min = NULL, step_cat_max = NULL, rating_min = 0) {
+    step_cat_min = NULL, step_cat_max = NULL, rating_min = 0, alpha = NULL, slope_formula = 0L) {
     x <- mfrm_classification_response(theta, offsets, cumulative, step_group0 = step_group0, step_cat_min = step_cat_min,
-        step_cat_max = step_cat_max, rating_min = rating_min)
+        step_cat_max = step_cat_max, rating_min = rating_min, alpha = alpha, slope_formula = slope_formula)
     pmf <- .mfrm_classification_pmf(x$probs)
     bands <- findInterval(seq_along(pmf) - 1L, score_cuts) + 1L
     lee <- vapply(seq_len(length(score_cuts) + 1L), function(h) sum(pmf[bands == h]), 0)
-    rudner <- rep(NA_real_, length(lee))
-    if (is.finite(x$sem)) {
-        cuts <- c(-Inf, operational_cuts, Inf)
-        edges <- (cuts - theta)/x$sem
-        rudner <- vapply(seq_along(lee), function(h) {
-            lo <- edges[h]
-            hi <- edges[h + 1L]
-            tails <- if (lo >= 0)
-                stats::pnorm(c(lo, hi), lower.tail = FALSE)
-            else stats::pnorm(c(hi, lo))
-            value <- tails[1L] - tails[2L]
-            width <- (cuts[h + 1L] - cuts[h])/x$sem
-            if (is.finite(lo) && is.finite(width) && width > 0 && value < 1e-04 * tails[1L]) {
-                peak <- stats::dnorm(max(lo, min(0, lo + width)), log = TRUE)
-                if (is.finite(peak)) {
-                  mass <- stats::integrate(function(t) exp(stats::dnorm(lo + t * width, log = TRUE) -
-                    peak), 0, 1, rel.tol = 1e-10, abs.tol = 0)$value
-                  value <- exp(log(width) + peak + log(mass))
-                }
-            }
-            value
-        }, 0)
-        if (any(!is.finite(rudner)) || any(rudner < 0) || abs(sum(rudner) - 1) > 1e-10)
-            stop("Classification normal probabilities are numerically unresolved.", call. = FALSE)
-    }
+    rudner <- .mfrm_rudner_normal(theta, x$sem, operational_cuts)
     c(x[c("expected", "information", "sem")], list(pmf = pmf, lee = lee, rudner = rudner))
+}
+
+.mfrm_testlet_classification_point <- function(theta, tpars, score_cuts, operational_cuts) {
+    if (!is.finite(theta))
+        stop("Classification response probabilities are numerically unresolved.", call. = FALSE)
+    pmf_total <- 1.0
+    info_total <- 0.0
+    v1 <- tpars$v1
+    v2 <- tpars$v2
+    u1 <- tpars$u1
+    w1 <- tpars$w1
+    u2 <- tpars$u2
+    w2 <- tpars$w2
+    step_cum <- tpars$step_cum
+    step_min <- tpars$step_cat_min
+    step_max <- tpars$step_cat_max
+    sform <- tpars$slope_formula
+    K <- tpars$K
+    for (blk in tpars$blocks) {
+        idx_b <- blk$idx
+        pmf_b <- numeric(length(idx_b) * K + 1L)
+        info_b <- 0.0
+        for (m in seq_along(u1)) {
+            th_m <- theta + u1[m]
+            if (!tpars$has_t2) {
+                a_b <- if (!is.null(tpars$alpha)) tpars$alpha[idx_b] else NULL
+                r <- mfrm_classification_response(th_m, tpars$offsets[idx_b], step_cum,
+                    step_group0 = tpars$sg0[idx_b], step_cat_min = step_min,
+                    step_cat_max = step_max, rating_min = 0, alpha = a_b, slope_formula = sform)
+                pmf_m <- .mfrm_classification_pmf(r$probs)
+                info_m <- r$information / (1.0 + v1 * r$information)
+            } else {
+                pmf_m <- 1.0
+                info_sub <- 0.0
+                for (idx_bc in blk$subs) {
+                    a_bc <- if (!is.null(tpars$alpha)) tpars$alpha[idx_bc] else NULL
+                    pmf_bc <- numeric(length(idx_bc) * K + 1L)
+                    info_bc <- 0.0
+                    for (rr in seq_along(u2)) {
+                        r_rr <- mfrm_classification_response(th_m + u2[rr], tpars$offsets[idx_bc], step_cum,
+                            step_group0 = tpars$sg0[idx_bc], step_cat_min = step_min,
+                            step_cat_max = step_max, rating_min = 0, alpha = a_bc, slope_formula = sform)
+                        pmf_bc <- pmf_bc + w2[rr] * .mfrm_classification_pmf(r_rr$probs)
+                        info_bc <- info_bc + w2[rr] * (r_rr$information / (1.0 + v2 * r_rr$information))
+                    }
+                    pmf_m <- .mfrm_convolve_pmfs(pmf_m, pmf_bc)
+                    info_sub <- info_sub + info_bc
+                }
+                info_m <- info_sub / (1.0 + v1 * info_sub)
+            }
+            pmf_b <- pmf_b + w1[m] * pmf_m
+            info_b <- info_b + w1[m] * info_m
+        }
+        pmf_total <- .mfrm_convolve_pmfs(pmf_total, pmf_b)
+        info_total <- info_total + info_b
+    }
+    if (any(!is.finite(pmf_total)) || any(pmf_total < 0) || abs(sum(pmf_total) - 1) > 1e-10)
+        stop("Classification summed-score probability mass is numerically unresolved.", call. = FALSE)
+    pmf_total <- pmf_total / sum(pmf_total)
+    expected <- sum((seq_along(pmf_total) - 1L) * pmf_total)
+    sem <- 1.0 / sqrt(info_total)
+    bands <- findInterval(seq_along(pmf_total) - 1L, score_cuts) + 1L
+    lee <- vapply(seq_len(length(score_cuts) + 1L), function(h) sum(pmf_total[bands == h]), 0)
+    rudner <- .mfrm_rudner_normal(theta, sem, operational_cuts)
+    list(expected = expected, information = info_total, sem = sem, pmf = pmf_total, lee = lee, rudner = rudner)
 }
 
 # With unit weights and Rasch slopes, a plan's WLE depends on the total.
 # Use one admissible pattern per attainable total and the same scorer as predict().
 .mfrm_plan_decisions <- function(fit, plan, cuts, sum_cuts) {
+    if (inherits(fit, "mfrm_testlet")) {
+        totals <- seq.int(0L, nrow(plan) * as.integer(fit$prep$K))
+        map <- data.frame(SumScore = totals, RawSum = totals + nrow(plan) * as.double(fit$prep$rating_min))
+        map$Category <- findInterval(totals, sum_cuts) + 1L
+        return(map)
+    }
     enc <- fit$encoding
     group <- .mfrm_newdata_parameters(fit, plan)$group + 1L
     low <- enc$step_cat_min[group]
@@ -473,14 +792,21 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
 }
 
 .mfrm_additional_ratings <- function(fit, initial, extra, truth, cuts, sum_cuts, combined_cuts, weighted) {
-    enc <- fit$encoding
+    is_testlet <- inherits(fit, "mfrm_testlet")
     plan <- initial$rating_plan
     # A bootstrap refit changes response probabilities but not the scoring rules in use.
     before <- initial$additional$initial_decisions %||% .mfrm_plan_decisions(fit, plan, cuts, sum_cuts)
     after <- initial$additional$combined_decisions %||% .mfrm_plan_decisions(fit, rbind(plan, extra), cuts, combined_cuts)
-    pars <- .mfrm_newdata_parameters(fit, extra)
-    group <- pars$group + 1L
-    sums <- seq.int(sum(enc$step_cat_min[group]), sum(enc$step_cat_max[group]))
+    if (is_testlet) {
+        tpars_extra <- .mfrm_testlet_plan_parameters(fit, extra)
+        sums <- seq.int(0L, nrow(extra) * as.integer(fit$prep$K))
+    } else {
+        enc <- fit$encoding
+        pars <- .mfrm_newdata_parameters(fit, extra)
+        group <- pars$group + 1L
+        sums <- seq.int(sum(enc$step_cat_min[group]), sum(enc$step_cat_max[group]))
+        sform <- enc$slope_formula %||% 0L
+    }
     shared <- initial$settings$shared_fraction %||% 0
     shift <- initial$settings$severity_shift %||% c(initial = 0, additional = 0)
     # Each row retains the original score. Only the additional ratings are drawn.
@@ -495,7 +821,8 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     if (!redraw_initial) {
         p0 <- matrix(initial$scores$Probability, ncol = nrow(pop))[before$SumScore + 1L, , drop = FALSE]
     } else {
-        old <- .mfrm_newdata_parameters(fit, plan)
+        if (is_testlet) old_tpars <- .mfrm_testlet_plan_parameters(fit, plan)
+        else old <- .mfrm_newdata_parameters(fit, plan)
         p0 <- matrix(0, nrow(before), nrow(pop))
     }
     available <- !is.na(old_cat) & rowSums(is.na(next_cat)) == 0
@@ -507,14 +834,19 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     by_theta <- matrix(0, nrow(pop), length(metrics), dimnames = list(NULL, metrics))
     joint <- matrix(0, nrow(before), length(metrics), dimnames = list(NULL, metrics))
     pmf <- function(theta, x, totals) {
-        r <- mfrm_classification_response(theta, x$offset, fit$step_cumulative,
-            x$group, enc$step_cat_min, enc$step_cat_max)
-        .mfrm_classification_pmf(r$probs)[totals + 1L]
+        if (is_testlet) {
+            .mfrm_testlet_classification_point(theta, x, 0, 0)$pmf[totals + 1L]
+        } else {
+            r <- mfrm_classification_response(theta, x$offset, fit$step_cumulative,
+                x$group, enc$step_cat_min, enc$step_cat_max,
+                alpha = x$alpha, slope_formula = sform)
+            .mfrm_classification_pmf(r$probs)[totals + 1L]
+        }
     }
     for (i in seq_len(nrow(pop))) {
         if (redraw_initial)
-            p0[, i] <- pmf(pop$Theta[i] - shift[["initial"]], old, before$SumScore)
-        p <- pmf(pop$Theta[i] - shift[["additional"]], pars, sums)
+            p0[, i] <- pmf(pop$Theta[i] - shift[["initial"]], if (is_testlet) old_tpars else old, before$SumScore)
+        p <- pmf(pop$Theta[i] - shift[["additional"]], if (is_testlet) tpars_extra else pars, sums)
         wrong <- old_cat != truth[i]
         wrong_after <- next_cat != truth[i]
         conditional <- cbind(wrong, wrong_after %*% p, (wrong & !wrong_after) %*% p,
@@ -559,6 +891,8 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     }
     assumption <- if (shared > 0)
         paste0("Original ratings retained. Assumed shared quantile fraction for conditional totals = ", shared, ".")
+    else if (is_testlet)
+        "Original ratings retained. Additional Level-1 testlet blocks independent of initial blocks given ability and fixed calibration."
     else "Original ratings retained. Additional ratings independent given ability and fixed calibration."
     if (any(shift != 0))
         assumption <- paste0(assumption, " Assumed severity shifts in logits (positive is stricter): initial ",

@@ -12,7 +12,7 @@ logit scale.
 Run `install.packages("mfrmr")` for the current CRAN release (`0.3.2`).
 GitHub Releases currently provides `0.4.5`, and R-universe tracks the latest
 published release. The Quick start and documentation below describe the
-unreleased `0.4.11` development branch on GitHub (see `?mfrmr_migration` when
+unreleased `0.4.12` development branch on GitHub (see `?mfrmr_migration` when
 upgrading from `0.3.2`).
 
 ## Quick start
@@ -80,7 +80,7 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 - **Compare raters.** Examine the assignments with `check_mfrm_connectivity()`. For planned comparisons, `mfrm_contrasts()` is available in the [0.4.5 release](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.5) and later.
 - **Plan or report an assessment.** [Browse the guides](https://ryuya-dot-com.github.io/mfrmr/articles/index.html) for generalizability studies, decision studies and reports.
 
-## In development for 0.4.11
+## In development for 0.4.12
 
 The changes below are unreleased.
 

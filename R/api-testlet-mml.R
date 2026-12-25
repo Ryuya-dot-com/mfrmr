@@ -136,6 +136,27 @@ fit_mfrm_testlet <- function(data,
     reltol = reltol
   )
   out <- .testlet_format_output(prep, sol, elapsed_sec = proc.time()[[3L]] - t0, include_fair = include_fair)
+  out$provenance <- .testlet_calibration_provenance(
+    out, data,
+    list(
+      person = person, testlet = testlet, facets = facets, score = score,
+      model = prep$model, step_facet = prep$step_facet, slope_facet = prep$slope_facet,
+      slope_type = prep$slope_type, rating_min = prep$rating_min, rating_max = prep$rating_max,
+      anchors = anchors, group_anchors = group_anchors,
+      facet_interactions = facet_interactions, interaction_policy = prep$interaction_policy,
+      positive_facets = positive_facets, weight = weight,
+      fixed_population_mean = fixed_population_mean,
+      fixed_person_variance = fixed_person_variance,
+      fixed_testlet_variance = fixed_testlet_variance,
+      quad_points = as.integer(quad_points),
+      inner_quad_points = as.integer(inner_quad_points),
+      leaf_quad_points = as.integer(leaf_quad_points),
+      verify_quadrature = isTRUE(verify_quadrature),
+      maxit = as.integer(maxit), reltol = as.double(reltol),
+      missing = missing, on_unmatched_anchor = on_unmatched_anchor,
+      repeated_ratings = repeated_ratings
+    )
+  )
   .testlet_warn_near_boundary(out)
   out
 }

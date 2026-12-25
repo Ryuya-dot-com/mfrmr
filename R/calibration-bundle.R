@@ -236,16 +236,19 @@
 #' assessed on the same rubric by calibrated facet levels. Each score report
 #' identifies its calibration and incoming ratings by SHA-256.
 #'
-#' @param fit A single calibration from [fit_mfrm()] with fit-time provenance.
+#' @param fit A single calibration from [fit_mfrm()] or [fit_mfrm_testlet()]
+#'   with fit-time provenance.
 #' @param version A nonempty character label identifying this calibration,
 #'   for example `"writing-2026-v1"`. Use a new label when recalibrating.
 #' @param bundle A calibration bundle returned by `mfrm_calibration_bundle()`.
 #' @param newdata Nonempty long-format data frame with the original person,
 #'   facet, score and any designated weight column.
 #' @param leave_one_out Optional name of a calibrated facet, such as `"Item"`
-#'   or `"Rater"`. Omit each observed level in turn and rescore affected people.
-#' @param cut_scores Optional strictly increasing finite WLE cut points in logits.
-#'   Category 1 is below the first cut. Equality enters the higher category.
+#'   or `"Rater"` (for `mfrm_testlet`, any fixed facet or testlet column).
+#'   Omit each observed level in turn and rescore affected people.
+#' @param cut_scores Optional strictly increasing finite ability cut points in
+#'   logits (WLE for `mfrm_fit`; EAP for `mfrm_testlet`). Category 1 is below
+#'   the first cut. Equality enters the higher category.
 #' @details
 #' For two-facet steps, the bundle stores the mapping of observed pairs.
 #' Fixed scoring requires an observed pair on every retained row.
@@ -269,8 +272,10 @@
 #'
 #' Scoring applies the calibration's missing-code, identifier and weight rules.
 #'   Each retained row must have known facet levels and a valid category for its
-#'   step group. Scores and SEs use Warm's weighted likelihood with calibration
-#'   fixed. SEs condition on the saved parameter values. Structural separation and
+#'   step group. Ordinary `mfrm_fit` bundles compute Warm's weighted likelihood
+#'   (WLE) scores with calibration fixed; `mfrm_testlet` bundles compute
+#'   marginalized EAP scores and posterior SDs with unit weights on retained
+#'   rows. SEs condition on the saved parameter values. Structural separation and
 #'   non-identification states are stored in the bundle; persons whose incoming
 #'   ratings cannot be placed on a finite identified common scale receive missing
 #'   measures and SEs with the withholding reason in `Status`. Identified persons with
@@ -309,9 +314,25 @@
 #' unlink(path)
 #' @export
 mfrm_calibration_bundle <- function(fit, version) {
-  .mfrm_validate_fit(fit)
   if (!is.character(version) || length(version) != 1L || is.na(version) || !nzchar(trimws(version)))
     stop("Supply a nonempty calibration version label.", call. = FALSE)
+  if (inherits(fit, "mfrm_testlet")) {
+    .testlet_require_fit(fit)
+    fit <- .testlet_review_saved(fit)
+    provenance <- fit$provenance
+    if (is.null(provenance))
+      stop("Fit-time provenance is unavailable. Run fit_mfrm_testlet() on the original calibration ratings.", call. = FALSE)
+    parameters <- .testlet_scoring_parameters(fit)
+    if (!identical(.mfrm_sha256(parameters), provenance$manifest[["parameters_sha256"]]) ||
+        !identical(.mfrm_sha256(provenance$specification), provenance$manifest[["specification_sha256"]]) ||
+        !identical(.mfrm_sha256(provenance$effective_control), provenance$manifest[["actual_control_sha256"]]))
+      stop("Calibration parameters or specification have changed since fitting.", call. = FALSE)
+    bundle <- c(list(format_version = 2L, version = unname(enc2utf8(version))), provenance,
+                list(parameters = parameters))
+    bundle$sha256 <- .mfrm_sha256(bundle)
+    return(structure(bundle, class = "mfrm_calibration_bundle"))
+  }
+  .mfrm_validate_fit(fit)
   provenance <- fit$provenance
   if (is.null(provenance))
     stop("Fit-time provenance is unavailable. Run fit_mfrm() on the original calibration ratings.", call. = FALSE)
@@ -331,13 +352,20 @@ mfrm_calibration_bundle <- function(fit, version) {
 
 #' @rdname mfrm_calibration_bundle
 #' @param object A calibration bundle.
-#' @param type Scoring method. The bundle supports `"wle"`.
+#' @param type Scoring method. Defaults to `"wle"` for `mfrm_fit` bundles and
+#'   `"eap"` for `mfrm_testlet` bundles.
 #' @param ... Additional arguments are rejected.
 #' @return `predict(bundle, newdata)` returns the score table from `score_mfrm_bundle()`.
 #' @export
-predict.mfrm_calibration_bundle <- function(object, newdata, type = "wle", ...) {
+predict.mfrm_calibration_bundle <- function(object, newdata, type = NULL, ...) {
   rlang::check_dots_empty()
-  if (!identical(type, "wle")) stop("Choose type = 'wle' for fixed-calibration scoring.", call. = FALSE)
+  is_testlet <- inherits(object, "mfrm_calibration_bundle") &&
+    is.list(object$parameters) && identical(object$parameters$fit_class, "mfrm_testlet")
+  if (is.null(type)) type <- if (is_testlet) "eap" else "wle"
+  if (is_testlet && !identical(type, "eap"))
+    stop("Choose type = 'eap' for fixed-calibration testlet scoring.", call. = FALSE)
+  if (!is_testlet && !identical(type, "wle"))
+    stop("Choose type = 'wle' for fixed-calibration scoring.", call. = FALSE)
   score_mfrm_bundle(object, newdata)$scores
 }
 
@@ -352,6 +380,8 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
     stop("Supply a supported mfrmr calibration bundle.", call. = FALSE)
   if (!identical(bundle$sha256, .mfrm_sha256(unclass(bundle)[names(bundle) != "sha256"])))
     stop("Calibration bundle SHA-256 mismatch.", call. = FALSE)
+  if (identical(bundle$parameters$fit_class, "mfrm_testlet"))
+    return(.score_testlet_bundle(bundle, newdata, leave_one_out = leave_one_out, cut_scores = cut_scores))
   parameters <- bundle$parameters
   enc <- parameters$encoding
   if (!is.null(leave_one_out) && (!is.character(leave_one_out) || length(leave_one_out) != 1L ||
@@ -459,4 +489,250 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
 
 .mfrm_manifest_table <- function(manifest) {
   if (length(manifest)) data.frame(Field = names(manifest), Value = unname(manifest))
+}
+
+.testlet_scoring_parameters <- function(fit) {
+  pr <- fit$prep
+  meta_keys <- c("person_col", "testlet_cols", "facets", "score_col", "weight_col",
+                 "model", "step_facet", "slope_facet", "slope_type", "step_owners",
+                 "score_levels", "rating_min", "rating_max", "K", "facet_levels",
+                 "facet_signs", "interaction_meta", "interaction_policy", "has_t2",
+                 "repeated_ratings")
+  prep_meta <- pr[intersect(meta_keys, names(pr))]
+  list(
+    fit_class = "mfrm_testlet",
+    model = fit$model,
+    method = fit$method,
+    step_facet = fit$step_facet,
+    slope_facet = fit$slope_facet,
+    slope_type = fit$slope_type,
+    testlet = fit$testlet,
+    prep = prep_meta,
+    facets = if (is.data.frame(fit$facets) && nrow(fit$facets) > 0L)
+      fit$facets[c("Facet", "Level", "Estimate")] else NULL,
+    interactions = if (is.data.frame(fit$interactions) && nrow(fit$interactions) > 0L)
+      fit$interactions[c("Interaction", "Cell", "Estimate")] else NULL,
+    slopes = if (is.data.frame(fit$slopes) && nrow(fit$slopes) > 0L)
+      fit$slopes[c("Facet", "Level", "Estimate", "LogEstimate")] else NULL,
+    step_mat = fit$step_mat,
+    population_mean = as.double(fit$population_mean),
+    person_variance = as.double(fit$person_variance),
+    testlet_variance = fit$testlet_variance,
+    quadrature = fit$quadrature,
+    eval_quadrature = fit$eval_quadrature,
+    readiness = fit$readiness,
+    scale_status = list(
+      ready = isTRUE(fit$readiness$ready),
+      local = FALSE,
+      boundary_status = fit$readiness$status %||% "review_required",
+      reason_codes = fit$readiness$reason_codes %||% character(0)
+    )
+  )
+}
+
+.testlet_hash_columns <- function(data, cols) {
+  .mfrm_sha256(stats::setNames(lapply(cols, function(key) {
+    .mfrm_spec_value(data[[key]])
+  }), cols))
+}
+
+.testlet_retained_hash <- function(data, id_cols, scores, weights) {
+  .mfrm_sha256(list(
+    ids = stats::setNames(lapply(id_cols, function(key) enc2utf8(as.character(data[[key]]))), id_cols),
+    scores = as.double(round(scores)),
+    weights = as.double(weights)
+  ))
+}
+
+.testlet_calibration_provenance <- function(fit, data, spec_args) {
+  pr <- fit$prep
+  id_cols <- unique(c(pr$person_col, pr$testlet_cols, pr$facets))
+  cols <- unique(c(id_cols, pr$score_col, pr$weight_col))
+  specification <- lapply(spec_args, .mfrm_spec_value)
+  q_ord <- function(x, nm) {
+    val <- if (is.list(x)) x[[nm]] else if (!is.null(x) && nm %in% names(x)) unname(x[nm]) else NA_integer_
+    if (is.list(val)) as.integer(val$order %||% length(val$nodes)) else as.integer(val)
+  }
+  effective_control <- list(
+    quad_points = q_ord(fit$quadrature, "ability"),
+    inner_quad_points = q_ord(fit$quadrature, "testlet1"),
+    leaf_quad_points = q_ord(fit$quadrature, "testlet2"),
+    eval_quad_points = q_ord(fit$eval_quadrature, "ability"),
+    eval_inner_quad_points = q_ord(fit$eval_quadrature, "testlet1"),
+    eval_leaf_quad_points = q_ord(fit$eval_quadrature, "testlet2"),
+    fixed_spec = fit$fixed_spec
+  )
+  runtime <- .mfrm_runtime()
+  readiness <- fit$readiness
+  manifest <- c(
+    calibration_mfrmr = unname(runtime["mfrmr"]),
+    calibration_R = unname(runtime["R"]),
+    model = fit$model,
+    estimator = "MML_testlet",
+    calibration_person_score = "EAP",
+    calibration_readiness = readiness$status %||% "review_required",
+    if (length(readiness$reason_codes))
+      c(calibration_readiness_reasons = paste(readiness$reason_codes, collapse = "; ")),
+    quad_points = effective_control$quad_points,
+    inner_quad_points = effective_control$inner_quad_points,
+    leaf_quad_points = effective_control$leaf_quad_points,
+    calibration_input_rows = nrow(data),
+    calibration_retained_rows = fit$n_obs,
+    specification_sha256 = .mfrm_sha256(specification),
+    actual_control_sha256 = .mfrm_sha256(effective_control),
+    calibration_input_sha256 = .testlet_hash_columns(data, cols),
+    calibration_retained_sha256 = .testlet_retained_hash(
+      pr$retained_data, id_cols,
+      as.numeric(pr$retained_data[[pr$score_col]]), pr$w_vec
+    ),
+    parameters_sha256 = .mfrm_sha256(.testlet_scoring_parameters(fit))
+  )
+  list(specification = specification, effective_control = effective_control, manifest = manifest)
+}
+
+.score_testlet_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores = NULL) {
+  parameters <- bundle$parameters
+  pr <- parameters$prep
+  id_cols <- unique(c(pr$person_col, pr$testlet_cols, pr$facets))
+  allowed_loo <- unique(c(pr$testlet_cols, pr$facets))
+  if (!is.null(leave_one_out) && (!is.character(leave_one_out) || length(leave_one_out) != 1L ||
+      !is.null(dim(leave_one_out)) || !leave_one_out %in% allowed_loo))
+    stop("Supply one calibrated facet or testlet column name in `leave_one_out`.", call. = FALSE)
+  cut_scores <- mfrm_validate_cut_scores(cut_scores)
+  columns <- unique(c(id_cols, pr$score_col, pr$weight_col))
+  if (!is.data.frame(newdata) || !nrow(newdata))
+    stop("Supply a nonempty ratings data frame.", call. = FALSE)
+  missing_cols <- setdiff(columns, names(newdata))
+  if (length(missing_cols))
+    stop("Missing scoring column(s): ", paste(missing_cols, collapse = ", "), ".", call. = FALSE)
+  if (anyDuplicated(names(newdata)[names(newdata) %in% columns]))
+    stop("Scoring column names must be unique.", call. = FALSE)
+  facet_ids <- unique(c(pr$testlet_cols, pr$facets))
+  recoded <- .mfrm_recode_fit_input(newdata, pr$person_col, facet_ids, pr$score_col, NULL)
+  input <- .mfrm_ingest_ratings(recoded, pr$person_col, facet_ids, pr$score_col, pr$weight_col)
+  events <- .mfrm_row_events(newdata, recoded, input, id_cols,
+                             pr$score_col, pr$weight_col, pr$repeated_ratings %||% "review")
+  keep <- input$keep
+  retained <- input$data[keep, , drop = FALSE]
+  persons <- .mfrm_sort_levels(input$data[[pr$person_col]])
+  scores <- data.frame(Person = persons, Estimate = rep(NA_real_, length(persons)),
+                       SE = rep(NA_real_, length(persons)),
+                       Status = rep("no_usable_ratings", length(persons)),
+                       stringsAsFactors = FALSE)
+  if (any(keep)) {
+    raw_y <- input$score[keep]
+    w_kept <- input$weights[keep]
+    if (any(!is.finite(raw_y)) || any(abs(raw_y - round(raw_y)) > 1e-8))
+      stop("`newdata` scores must be finite integer-valued categories.", call. = FALSE)
+    if (any(!is.finite(w_kept) | w_kept <= 0))
+      stop("Observation weights in scoring data must be finite and positive.", call. = FALSE)
+    if (any(w_kept != 1))
+      stop("Testlet bundle scoring requires unit weights on retained ratings.", call. = FALSE)
+    retained[[pr$score_col]] <- as.integer(round(raw_y))
+    if (isTRUE(parameters$readiness$ready)) {
+      retained_persons <- .mfrm_sort_levels(retained[[pr$person_col]])
+      ev <- .testlet_eval_frozen_df(parameters, retained, w_sub = w_kept, persons_order = retained_persons)
+      st <- ifelse(is.finite(ev$person_eap) & is.finite(ev$person_psd), "converged", "nonfinite_posterior")
+      idx_p <- match(retained_persons, persons)
+      scores$Estimate[idx_p] <- ev$person_eap
+      scores$SE[idx_p] <- ev$person_psd
+      scores$Status[idx_p] <- st
+    } else {
+      has_obs <- persons %in% unique(as.character(retained[[pr$person_col]]))
+      reason <- paste(c("calibration_not_ready", parameters$readiness$reason_codes), collapse = "/")
+      scores$Status[has_obs] <- reason
+    }
+  }
+  if (!is.null(cut_scores)) scores$Category <- .mfrm_score_category(scores, cut_scores)
+  runtime <- .mfrm_runtime()
+  manifest <- c(
+    bundle_version = bundle$version,
+    bundle_sha256 = bundle$sha256,
+    bundle$manifest,
+    scoring_mfrmr = unname(runtime["mfrmr"]),
+    scoring_R = unname(runtime["R"]),
+    scoring_method = "EAP",
+    scoring_SE = "Posterior SD conditional on fixed testlet calibration",
+    scoring_input_rows = nrow(newdata),
+    scoring_retained_rows = sum(keep),
+    scoring_input_sha256 = .testlet_hash_columns(newdata, columns),
+    scoring_retained_sha256 = .testlet_retained_hash(retained, id_cols,
+      if (any(keep)) input$score[keep] else numeric(0),
+      if (any(keep)) input$weights[keep] else numeric(0)),
+    scores_sha256 = .mfrm_sha256(scores)
+  )
+  result <- list(scores = scores, manifest = manifest, row_events = events)
+  if (!is.null(cut_scores) || !is.null(leave_one_out)) {
+    checks <- list(cut_scores = cut_scores, leave_one_out = leave_one_out)
+    if (!is.null(leave_one_out)) {
+      checks <- c(checks, .mfrm_testlet_score_deletions(parameters, retained,
+        if (any(keep)) input$weights[keep] else numeric(0), scores, leave_one_out, cut_scores))
+    }
+    result$manifest <- c(manifest, decision_sha256 = .mfrm_sha256(checks))
+    result <- c(result, checks)
+  }
+  structure(result, class = "mfrm_scoring_batch")
+}
+
+.mfrm_testlet_score_deletions <- function(parameters, retained, w_kept, scores, facet, cuts) {
+  pr <- parameters$prep
+  person <- match(as.character(retained[[pr$person_col]]), scores$Person)
+  level <- as.character(retained[[facet]])
+  levels <- unique(level)
+  ready <- isTRUE(parameters$readiness$ready)
+  reason <- paste(c("calibration_not_ready", parameters$readiness$reason_codes), collapse = "/")
+  check <- function(omit) {
+    removed <- level == omit
+    count <- tabulate(person[removed], nbins = nrow(scores))
+    affected <- which(count > 0L)
+    keep <- !removed & person %in% affected
+    base <- scores[affected, , drop = FALSE]
+    after <- base[c("Person", "Estimate", "SE", "Status")]
+    after$Estimate[] <- after$SE[] <- NA_real_
+    after$Status[] <- "no_usable_ratings"
+    if (any(keep)) {
+      if (ready) {
+        sub_p <- .mfrm_sort_levels(retained[[pr$person_col]][keep])
+        ev <- .testlet_eval_frozen_df(parameters, retained[keep, , drop = FALSE],
+                                      w_sub = w_kept[keep], persons_order = sub_p)
+        st <- ifelse(is.finite(ev$person_eap) & is.finite(ev$person_psd), "converged", "nonfinite_posterior")
+        idx_p <- match(sub_p, base$Person)
+        after$Estimate[idx_p] <- ev$person_eap
+        after$SE[idx_p] <- ev$person_psd
+        after$Status[idx_p] <- st
+      } else {
+        has_obs <- base$Person %in% unique(as.character(retained[[pr$person_col]][keep]))
+        after$Status[has_obs] <- reason
+      }
+    }
+    valid <- base$Status %in% "converged" & after$Status %in% "converged" &
+      is.finite(base$Estimate) & is.finite(after$Estimate)
+    d <- data.frame(Facet = rep(unname(facet), nrow(base)), Level = rep(omit, nrow(base)),
+      Person = base$Person, RemovedRows = count[affected], BaselineEstimate = base$Estimate,
+      Estimate = after$Estimate, Change = after$Estimate - base$Estimate,
+      BaselineSE = base$SE, SE = after$SE, BaselineStatus = base$Status, Status = after$Status,
+      Comparable = valid, row.names = NULL, stringsAsFactors = FALSE)
+    d$Change[!valid] <- NA_real_
+    s <- data.frame(Facet = unname(facet), Level = omit, Affected = nrow(d),
+      Comparable = sum(valid), Unavailable = sum(!valid),
+      MeanAbsChange = if (any(valid)) mean(abs(d$Change[valid])) else NA_real_,
+      MaxAbsChange = if (any(valid)) max(abs(d$Change[valid])) else NA_real_,
+      stringsAsFactors = FALSE)
+    if (!is.null(cuts)) {
+      d$BaselineCategory <- base$Category
+      d$Category <- .mfrm_score_category(after, cuts)
+      d$DecisionChanged <- d$Category != d$BaselineCategory
+      s$Higher <- sum(d$Category[valid] > d$BaselineCategory[valid])
+      s$Lower <- sum(d$Category[valid] < d$BaselineCategory[valid])
+      s$Changed <- s$Higher + s$Lower
+    }
+    list(detail = d, summary = s)
+  }
+  if (!length(levels)) {
+    empty <- check(NA_character_)
+    return(list(influence = empty$detail, influence_summary = empty$summary[0L, ]))
+  }
+  parts <- lapply(levels, check)
+  list(influence = do.call(rbind, lapply(parts, "[[", "detail")),
+       influence_summary = do.call(rbind, lapply(parts, "[[", "summary")))
 }

@@ -63,6 +63,7 @@ cran_light_tests <- c(
   "0410-attr-exact",
   "0410-fixes",
   "0411-api-cleanup",
+  "0412-gpcm-testlet-ops",
   "migration-032",
   "p1-contracts",
   "track-5-s3-polish",

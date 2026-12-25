@@ -318,8 +318,8 @@ test_that("public inputs and source eligibility fail explicitly", {
   expect_error(run(p = transform(plan, Rater = NA_character_)), "nonmissing")
   expect_error(run(p = transform(plan, Rater = " ")), "nonblank")
   expect_error(run(facets = c(NA_character_, "Criterion")), "missing")
-  bad <- fit; bad$model <- "GPCM"
-  expect_error(run(f = bad), "ordinary RSM/PCM")
+  bad <- fit; bad$model <- "OTHER"
+  expect_error(run(f = bad), "ordinary RSM/PCM/GPCM")
   bad <- fit; bad$interactions <- data.frame(Interaction="Rater:Criterion")
   expect_error(run(f = bad), "without interactions")
   bad <- fit; bad$schema_version <- NULL

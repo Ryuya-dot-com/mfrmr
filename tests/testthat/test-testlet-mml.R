@@ -486,9 +486,14 @@ test_that("Gate T1: anchors, duplicates, weights, response_id, connectivity, ste
   expect_false(bf_gap[[2L]]$readiness$ready)
   expect_true("unobserved_step_category" %in% bf_gap[[2L]]$readiness$reason_codes)
 
-  # 5. Downstream class guards & anova() boundary awareness
+  # 5. Downstream class guards, frozen bundle parity & anova() boundary awareness
   expect_error(diagnose_mfrm(fit_resp), "mfrm_testlet")
-  expect_error(mfrm_calibration_bundle(fit_resp), "mfrm_testlet")
+  tb_unv <- mfrm_calibration_bundle(fit_resp, "testlet-unverified")
+  expect_s3_class(tb_unv, "mfrm_calibration_bundle")
+  sub_d <- d[d$Person %in% fit_resp$person$Person[1:2], ]
+  ts_unv <- score_mfrm_bundle(tb_unv, sub_d)
+  expect_true(all(is.na(ts_unv$scores$Estimate)))
+  expect_true(all(grepl("calibration_not_ready", ts_unv$scores$Status)))
 
   fit_0 <- fit_mfrm_testlet(
     d, "Person", "Rater", c("Rater", "Criterion"), "Score",
@@ -499,6 +504,12 @@ test_that("Gate T1: anchors, duplicates, weights, response_id, connectivity, ste
     d, "Person", "Rater", c("Rater", "Criterion"), "Score",
     model = "RSM", quad_points = 15L, inner_quad_points = 9L, verify_quadrature = TRUE
   )
+  tb <- mfrm_calibration_bundle(fit_1_rsm, "testlet-v1")
+  ts <- score_mfrm_bundle(tb, sub_d)
+  pr_ref <- predict(fit_1_rsm, newdata = sub_d, type = "person")
+  pr_ref <- pr_ref[match(ts$scores$Person, pr_ref$Person), ]
+  expect_equal(ts$scores$Estimate, pr_ref$Estimate, tolerance = 1e-12)
+  expect_equal(ts$scores$SE, pr_ref$SD, tolerance = 1e-12)
   fit_1_pcm <- fit_mfrm_testlet(
     d, "Person", "Rater", c("Rater", "Criterion"), "Score",
     model = "PCM", step_facet = "Criterion",

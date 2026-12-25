@@ -1,9 +1,16 @@
 # mfrmr roadmap
 
-## In development for 0.4.11
+## In development for 0.4.12
 
 This version is unreleased. Highlights below summarize user-facing changes
 added since `0.4.5`.
+
+- **Classification accuracy and frozen scoring for `GPCM` and testlet models.**
+  `classification_table()` supports `GPCM` and one-/two-stage `mfrm_testlet`
+  calibrations (with block-integrated summed-score PMFs and block-shrunk
+  effective information). `mfrm_calibration_bundle()`, `score_mfrm_bundle()`,
+  and `render_mfrm_report()` support frozen `mfrm_testlet` EAP scoring with
+  SHA-256 verification and `leave_one_out` sensitivity checks.
 
 - **Streamlined public API and reporting.** `mfrm_analysis()` groups optional
   settings under `measure`, `gtheory`, and `diagnose` lists while keeping
