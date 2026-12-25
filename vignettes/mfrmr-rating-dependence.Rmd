@@ -236,6 +236,40 @@ shows both displays on the same fully crossed ratings. Here the mixed
 assignment lacks complete crossing, so it cannot support the fixed-rubric
 G-study calculation used there.
 
+## Freezing a testlet calibration and forecasting EAP classification
+
+Once a testlet fit is ready, `classification_table()` forecasts classification
+accuracy and consistency on both the unbiased `rudner_normal` scale (using
+Laplace effective information, which can be slightly conservative when testlet
+variance is large) and the shrunk `$eap_normal` scale matching EAP person
+scores. Above the cohort mean, EAP shrinkage lowers false passes and raises
+false fails relative to `rudner_normal`:
+
+```{r testlet-classification-and-bundle}
+tst_plan <- unique(sheet[sheet$Rater %in% c("r1", "r2"), c("Rater", "Criterion")])
+cls_tst <- classification_table(
+  block_fit,
+  rating_plan = tst_plan,
+  cut_scores = 1,
+  score_cuts = 16,
+  theta_weights = "fitted"
+)
+cls_tst$marginal
+cls_tst$eap_normal$marginal
+
+tst_bundle <- mfrm_calibration_bundle(block_fit, "essays-testlet-v1")
+tst_scored <- score_mfrm_bundle(
+  tst_bundle,
+  subset(sheet, Person %in% c("p1", "p2")),
+  cut_scores = 0
+)
+tst_scored$scores
+```
+
+The bundle stores only frozen parameters and SHA-256 provenance (omitting raw
+calibration ratings and fitted person scores), returning EAP estimates,
+posterior SDs, and ordered `Category` placements.
+
 ## What if the extra variance is zero?
 
 ```{r boundary}

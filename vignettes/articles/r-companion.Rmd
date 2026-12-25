@@ -383,6 +383,6 @@ glance(g_reml)[c("method_code", "G", "Phi", "logLik", "AIC", "BIC")]
 - **[Cut-Score Accuracy & Second Scoring](cut-scores-and-rescoring.html)** and **[Two-Occasion Change](two-occasion-change.html)**: Forecast targeted second-scoring gains, compare latent precision beside D-study reliability, and test baseline-to-follow-up training shifts.
 - **[Troubleshooting Readiness](troubleshooting-readiness.html)** and **[Simulation & Batch Estimation](simulation-and-batch.html)**: Look up `reason_codes` when inference is withheld, and run multi-threaded C++ Monte Carlo studies with full coverage denominators.
 - **[Rater Diagnostics, FACETS Alignment, and Subscores](mfrmr-assessment.html)**: Exact correspondence to `FACETS` Tables 4, 6, 7, 13, and 14, compression vs halo checks, and domain subscores.
-- **[Applied Workflows](mfrmr-workflow.html)**: Two-group DFF screening (`analyze_dff()`), confounded split panels, leave-one-out bundle checks, random testlets, and multi-threaded `mfrm_batch_fit()`.
+- **[Applied Workflows](mfrmr-workflow.html)**: Two-group and multi-group DFF screening (`analyze_dff()`), confounded split panels, leave-one-out bundle checks, random testlets, and multi-threaded `mfrm_batch_fit()`.
 - **[Generalizability and Decision Studies](mfrmr-gtheory.html)**: Fixed vs random facets, weighted rubrics, and D-study precision planning.
 - **[Models, Estimators, and Standard Errors](models-and-estimators.html)**: Complete mathematical specifications and standard error derivations.

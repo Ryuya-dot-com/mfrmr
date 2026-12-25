@@ -84,10 +84,14 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 
 The changes below are unreleased.
 
-- **Planned for 0.4.13:** Multi-group DFF (3+ groups) in `analyze_dff()` with
-  omnibus testing and multiplicity-adjusted pairwise comparisons, plus
-  updated guides for `GPCM`/testlet `classification_table()` and frozen
-  `mfrm_testlet` bundles.
+- **Multi-group DFF, anchor purification, and updated guides (0.4.13):**
+  `analyze_dff()` supports three or more groups natively across all five
+  methods with omnibus testing, protected pairwise follow-ups (`$pairwise`,
+  `tidy(wf, "dff_pairwise")`), person-clustered sandwich Wald tests
+  (`SandwichStat`, `SandwichP`) for multi-group `mml_lrt`, and `purify` /
+  `anchor_levels` for split-element LRTs. Operational guides now cover
+  `GPCM`/testlet `classification_table()` (`$eap_normal`), frozen
+  `mfrm_testlet` bundles, and multi-group DFF workflows.
 - **`GPCM` and testlet classification & frozen scoring (0.4.12):**
   `classification_table()` supports `GPCM` and one-/two-stage `mfrm_testlet`
   calibrations (including `$eap_normal` shrinkage approximations and

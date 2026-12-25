@@ -189,6 +189,60 @@ loo_check$influence_summary
 
 > **Example report.** Using a calibrated `MML` Rating Scale Model and the fitted cohort ability distribution, a single-rater four-criterion plan (`R01`) yielded a projected classification error rate of `r sprintf("%.1f%%", 100 * m_base$ErrorBefore)` at a `0`-logit cut score. Adding a second rater (`R04`) lowered total error to `r sprintf("%.1f%%", 100 * m_base$ErrorAfter)` (net reduction `r sprintf("%.1f", 100 * m_base$ErrorReduction)` percentage points), with gains concentrated among examinees whose initial four-criterion sum fell between `9` and `12`. Under a sensitivity scenario combining `shared_fraction = 0.30` and a `+0.40`-logit harshness shift on the additional ratings, projected error reduction narrowed to `r sprintf("%.1f", 100 * scenarios$ErrorReduction[4])` percentage points.
 
+## 6. Classification accuracy and frozen scoring for GPCM and testlet models
+
+`classification_table()` extends to both discrimination-varying `GPCM` calibrations and hierarchical random-testlet calibrations (`mfrm_testlet`), and `mfrm_calibration_bundle()` freezes `mfrm_testlet` calibrations for operational EAP scoring:
+
+```{r gpcm-testlet-classification}
+fit_gpcm <- fit_mfrm(
+  ratings, "Person", c("Rater", "Criterion"), "Score",
+  model = "GPCM", slope_facet = "Criterion", method = "MML"
+)
+cls_gpcm <- classification_table(
+  fit_gpcm,
+  rating_plan = plan_two_raters,
+  cut_scores = 0,
+  score_cuts = 12,
+  theta_weights = "fitted"
+)
+cls_gpcm$marginal
+
+fit_tst <- fit_mfrm_testlet(
+  ratings, "Person", "Rater", c("Rater", "Criterion"), "Score",
+  model = "RSM", quad_points = 15L, inner_quad_points = 9L
+)
+cls_tst <- classification_table(
+  fit_tst,
+  rating_plan = plan_two_raters,
+  cut_scores = 1,
+  score_cuts = 16,
+  theta_weights = "fitted"
+)
+rbind(
+  rudner_normal = cls_tst$marginal,
+  eap_normal = cls_tst$eap_normal$marginal
+)
+```
+
+For `GPCM`, `rudner_normal` uses discrimination-weighted Fisher information and `lee_sum` uses exact category probabilities; paired `additional_plan` forecasts under `GPCM` require explicit `score_cuts` and `combined_score_cuts`. Inspect `summary(fit_gpcm)$readiness` for extreme slope ratios or `scale_weakly_identified` warnings before acting on projections.
+
+For `mfrm_testlet`, `rudner_normal` uses a Laplace effective-information approximation whose SEM can be slightly conservative when testlet variance is large, and it assumes an unbiased ability estimator. Compare it with `$eap_normal`, which approximates shrunk EAP decisions: for cutoffs above the cohort mean, EAP shrinkage lowers false passes (`Over`) and raises false fails (`Under`) relative to `rudner_normal`.
+
+To score incoming examinees on a frozen testlet scale without storing pilot ratings or examinee scores, pass `fit_tst` to `mfrm_calibration_bundle()`. For testlet bundles, `predict(bundle, newdata)` defaults to `type = "eap"` (whereas `mfrm_fit` bundles default to `"wle"`), verifying calibration readiness and SHA-256 provenance before scoring:
+
+```{r testlet-bundle-scoring}
+incoming <- ratings$Person %in% c("P001", "P002")
+tst_bundle <- mfrm_calibration_bundle(fit_tst, version = "testlet-pilot-v1")
+tst_batch <- score_mfrm_bundle(
+  tst_bundle,
+  ratings[incoming, ],
+  leave_one_out = "Rater",
+  cut_scores = 0
+)
+tst_batch$scores
+tst_batch$influence_summary
+```
+
 ## Where to go next
 
 - **[Generalizability and Decision Studies](mfrmr-gtheory.html)**: Full variance-component decomposition, fixed rubric weights, and nested D-study allocations.

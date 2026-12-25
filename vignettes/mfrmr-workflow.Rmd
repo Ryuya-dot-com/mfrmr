@@ -18,7 +18,7 @@ its estimator, scale and uncertainty settings.
 
 ## End-to-end workflow and reference-plan reporting
 
-> **New to `mfrmr`?** Start with [Get Started](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.html) for a step-by-step `RSM` + `MML` introduction (add `method = "JML"` for `FACETS` alignment). This guide covers broader operational workflows—missing-roster audits, cohort population models, confounded panel contrasts, two-group DFF reporting, fixed scoring bundles, random-testlet sensitivity, and item-only IRT—using the package's `MML` and `CML` estimators.
+> **New to `mfrmr`?** Start with [Get Started](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.html) for a step-by-step `RSM` + `MML` introduction (add `method = "JML"` for `FACETS` alignment). This guide covers broader operational workflows—missing-roster audits, cohort population models, confounded panel contrasts, two-group and multi-group DFF reporting, fixed scoring bundles, random-testlet sensitivity, and item-only IRT—using the package's `MML` and `CML` estimators.
 
 `mfrmr` provides C++ likelihood estimation (`MML`, `CML`, `JML`, and `JML_jeffreys`), examinee scoring (`EAP` and Warm's `WLE`), element fit diagnostics, `RajuSA-Welch` local and pairwise bias / differential facet functioning (`DFF`), color-vision-safe `ggplot2` visualizations, observed-score generalizability analysis, and reproducible reports. Use `render_mfrm_report()` for Markdown, HTML, or Word and `export_facets_tables()` for Excel worksheets. Run `mfrm_analysis()` for a complete pipeline or chain `mfrm_workflow()` with `step_mfrm_*()` to inspect each stage separately.
 
@@ -311,6 +311,37 @@ MML severity difference above is measured in **logits**. The two magnitudes
 are on different scales. A nonsignificant test alone establishes neither
 equivalence nor fairness.
 
+### Multi-group DFF (three or more groups) and anchor purification
+
+When `group` contains three or more levels and `focal = NULL`, `analyze_dff()` runs a multi-group omnibus test across all groups and stores omnibus-protected, multiplicity-adjusted pairwise follow-ups in `$pairwise` (printed with `print(x, type = "pairwise")` and exposed in workflows via `summary(wf)$dff_pairwise` and `tidy(wf, "dff_pairwise")`):
+
+```{r multigroup-dff}
+persons_mg <- sort(unique(sheet$Person))
+g3 <- setNames(rep(c("G1", "G2", "G3"), length.out = length(persons_mg)), persons_mg)
+sheet_mg <- sheet
+sheet_mg$Group3 <- g3[sheet_mg$Person]
+
+mg_rw <- analyze_dff(cal, "Rater", "Group3", sheet_mg, method = "raju_welch")
+mg_rw$table[, c("Level", "GroupsTested", "Statistic", "pAdj", "Flagged")]
+head(mg_rw$pairwise[, c("Level", "ReferenceGroup", "FocalGroup", "Contrast",
+                        "pAdj", "OmnibusFlagged", "Flagged")])
+```
+
+Under strong group ability impact, fixed-calibration `raju_welch` can be affected by `EAP` shrinkage; prefer `person_score = "WLE"` in `fit_mfrm()` or use split-element `method = "mml_lrt"` (which also reports person-clustered `SandwichStat` / `SandwichP` omnibus Wald tests for dependence robustness) or `"cml_lrt"`. To prevent anchor contamination when multiple elements shift in the same direction, enable stepwise sequential purification (`purify = TRUE`) or designate invariant anchors (`anchor_levels`):
+
+```{r multigroup-purify}
+mg_pur <- analyze_dff(cal, "Criterion", "Group3", sheet_mg,
+                      method = "cml_lrt", purify = TRUE)
+mg_pur$purification[c("enabled", "iterations", "converged", "anchor_elements")]
+
+mg_anc <- analyze_dff(cal, "Criterion", "Group3", sheet_mg,
+                      method = "cml_lrt",
+                      anchor_levels = c("Content", "Organization"))
+mg_anc$table[, c("Level", "Statistic", "pAdj", "Flagged")]
+```
+
+Designated anchors are excluded from testing with reason `designated_anchor`, and purification skips any element whose splitting would leave zero invariant anchors (`no_remaining_anchor_element`). In workflows, pass `dff_purify = TRUE` or `dff_anchor_levels = ...` to `step_mfrm_diagnose()` (or inside `diagnose = list(...)` in `mfrm_analysis()`).
+
 ## Fixed-calibration scoring, rater omission, and additional ratings
 
 ### Sensitivity of examinee classifications to omitting one rater
@@ -421,6 +452,8 @@ subset(sensitivity$persons, !Comparable | DecisionChanged)
 sensitivity$contrasts[, c("Contrast", "FirstLower", "FirstUpper",
                           "SecondLower", "SecondUpper", "DecisionChanged")]
 ```
+
+For frozen testlet EAP scoring and shrunk-EAP classification forecasts, see `mfrm_calibration_bundle(fit_testlet, ...)` and `classification_table(fit_testlet, ...)$eap_normal` in `vignette("mfrmr-rating-dependence", package = "mfrmr")` and the cut-score guide (`articles/cut-scores-and-rescoring.html`).
 
 In `200` simulated four-judge `RSM` calibrations with true judge-within-person variance `0.31` $\text{logit}^2$ (`24,000` new examinees scored by three judges on four criteria), additive `MML` 95% intervals covered true ability for `84.4%` of examinees (mean width `1.30` logits) versus `94.3%` under the one-stage testlet model (mean width `1.74` logits), while point RMSE stayed nearly identical (`0.460` vs `0.457`). Across `18,000` new examinees in a three-task, two-judge-per-task design with both task and judge-within-task variance, ability coverage rose from `69–70%` (additive `MML`) to `90–91%` (task-only testlet) and `94–95%` (two-stage testlet). Always track both total planned examinees and intervals returned when evaluating scoring models.
 

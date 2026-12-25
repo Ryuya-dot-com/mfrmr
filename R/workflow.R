@@ -1444,8 +1444,9 @@ step_mfrm_diagnose <- function(wf,
 #' alignment. Specify `model = "RSM", method = "JML", control = list(facets_compat = TRUE)`
 #' when you want direct numerical alignment with `FACETS` Tables 4, 6, 7, 13,
 #' and 14 (`Xtreme = 0.3`), or `method = "CML"` for distribution-free
-#' conditional calibration. Run `mfrmr_output_guide()` for an offline lookup of
-#' `FACETS` table terms and read the online Get Started article
+#' conditional calibration. See the Fair Average guide
+#' (`articles/fair-average-guide.html`) for `FACETS` table column mappings and
+#' read the online Get Started article
 #' (`articles/get-started.html`) or `vignette("mfrmr-workflow", package = "mfrmr")`
 #' for worked walkthroughs.
 #' }

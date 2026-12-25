@@ -29,10 +29,18 @@ Unreleased.
     `format_mfrm_table(x, component = "pairwise")`, `summary(wf)$dff_pairwise`,
     and `tidy(wf, "dff_pairwise")`.
 
-## Planned updates
+## Operational guides and workflow consistency
 
-- Updated operational guides and examples for `GPCM`/testlet classification
-  tables and frozen testlet calibration bundles.
+- Updated operational guides and vignettes (`cut-scores-and-rescoring`,
+  `mfrmr-rating-dependence`, `mfrmr-workflow`, and `troubleshooting-readiness`)
+  to cover `GPCM` and `mfrm_testlet` `classification_table()` (`$eap_normal`),
+  frozen `mfrm_testlet` calibration bundles, and multi-group DFF with
+  `purify` / `anchor_levels`.
+- `step_mfrm_diagnose()` and `mfrm_analysis(diagnose = list(...))` now forward
+  `dff_purify` and `dff_anchor_levels` (retaining `purification` and
+  `anchor_levels` in `wf$diagnostics$dff_settings`), and
+  `as.data.frame(wf, component = "dff_pairwise")` matches
+  `tidy(wf, "dff_pairwise")`.
 
 # mfrmr 0.4.12
 

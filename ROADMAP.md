@@ -5,10 +5,13 @@
 This version is unreleased. Highlights below summarize user-facing changes
 added since `0.4.5` and planned updates for `0.4.13`.
 
-- **Multi-group DFF and operational guides (planned for 0.4.13).**
-  Extend `analyze_dff()` to 3+ groups with omnibus testing and
-  multiplicity-adjusted pairwise follow-ups, and add walkthroughs covering
-  `GPCM`/testlet classification tables and frozen testlet scoring bundles.
+- **Multi-group DFF, anchor purification, and operational guides (0.4.13).**
+  `analyze_dff()` supports 3+ groups with omnibus testing, protected
+  multiplicity-adjusted pairwise follow-ups, person-clustered sandwich Wald
+  tests (`SandwichStat`, `SandwichP`) for multi-group `mml_lrt`, and stepwise
+  `purify` / free-baseline `anchor_levels` for split-element LRTs. Guides and
+  vignettes now walk through `GPCM`/testlet classification tables
+  (`$eap_normal`), frozen testlet scoring bundles, and multi-group DFF.
 
 - **Classification accuracy and frozen scoring for `GPCM` and testlet models.**
   `classification_table()` supports `GPCM` and one-/two-stage `mfrm_testlet`
