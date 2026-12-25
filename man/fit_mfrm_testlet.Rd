@@ -165,7 +165,7 @@ mfrm_testlet_batch_fit(
   \item{reference_plan}{Optional \code{data.frame} specifying fixed-facet combinations (and optional finite positive numeric \code{Weight}) for \code{type = "fair_score"} and the optional fair-score columns of the fitted person table. \code{NULL} evaluates at the unweighted mean of finite estimates for each fixed facet (and interaction term, when present), matching \code{fit_mfrm()} and preserving anchored-facet mean shifts.}
   \item{ci_level}{Deprecated alias for \code{level}.}
   \item{level}{Two-sided interval confidence level in \eqn{(0, 1)}.}
-  \item{parm}{Parameter table for \code{confint()}: \code{"facets"}, \code{"variance"}, \code{"steps"}, \code{"slopes"}, or \code{"interactions"}.}
+  \item{parm}{Parameter table for \code{confint()}: \code{"facets"}, \code{"variance"}, \code{"steps"}, \code{"slopes"}, or \code{"interactions"}. Note: \code{confint()} uses \code{parm}, whereas \code{tidy()} and \code{as.data.frame()} use \code{component}.}
   \item{se_type}{\code{"model"} uses observed information; \code{"sandwich"} uses person-clustered Huber-White covariance.}
   \item{facet}{Optional fixed-facet name for \code{vcov()}; \code{NULL} returns the covariance matrix of interior free coordinates.}
   \item{row.names, optional}{Passed to \code{as.data.frame()} conventions.}
@@ -335,7 +335,7 @@ fit_t <- fit_mfrm_testlet(
   score = "Score",
   model = "RSM",
   rating_min = 1, rating_max = 4,
-  quad_points = 15L, inner_quad_points = 9L,
+  quad_points = 11L, inner_quad_points = 7L,
   include_fair = FALSE
 )
 summary(fit_t)
@@ -356,7 +356,7 @@ scenarios <- mfrm_testlet_batch_fit(
   pilot, score_matrix = cbind(pilot$Score, rescored),
   testlet = "Rater", facets = c("Rater", "Criterion"),
   rating_min = 1, rating_max = 4,
-  quad_points = 15L, inner_quad_points = 9L,
+  quad_points = 11L, inner_quad_points = 7L,
   include_fair = FALSE,
   FUN = function(f) list(
     ready = f$readiness$ready,

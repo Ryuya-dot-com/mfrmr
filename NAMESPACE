@@ -1,4 +1,4 @@
-# Public functions and standard S3 methods for mfrmr 0.4.13
+# Public functions and standard S3 methods for mfrmr 0.4.14
 
 S3method(AIC,mfrm_drift)
 S3method(AIC,mfrm_fit)

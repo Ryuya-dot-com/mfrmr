@@ -12,7 +12,7 @@ logit scale.
 Run `install.packages("mfrmr")` for the current CRAN release (`0.3.2`).
 GitHub Releases currently provides `0.4.5`, and R-universe builds from the
 `main` branch (currently `0.4.12`). The Quick start and documentation below
-describe the `0.4.13` development branch (see `?mfrmr_migration` when
+describe the `0.4.14` development branch (see `?mfrmr_migration` when
 upgrading from `0.3.2`).
 
 ## Quick start
@@ -80,10 +80,20 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 - **Compare raters.** Examine the assignments with `check_mfrm_connectivity()`. For planned comparisons, `mfrm_contrasts()` is available in the [0.4.5 release](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.5) and later.
 - **Plan or report an assessment.** [Browse the guides](https://ryuya-dot-com.github.io/mfrmr/articles/index.html) for generalizability studies, decision studies and reports.
 
-## In development for 0.4.13
+## In development for 0.4.14
 
 The changes below are unreleased.
 
+- **Extreme-only bridge detection, two-group sandwich DFF, partial contrasts,
+  and anchor displacement plots (0.4.14):** `check_mfrm_connectivity()` and
+  `MML` readiness detect extreme-only person bridges;
+  `analyze_dff(method = "mml_lrt")` provides small-sample Hotelling *F* / *t*
+  sandwich inference and halo purification for both two-group and multi-group
+  designs; `estimate_bias(method = "joint")` reports `EffectivePersons` and
+  `LowSupport`; `mfrm_contrasts(..., readiness_scope = "partial")` recovers
+  non-separated contrasts under isolated boundary separation;
+  `plot(..., type = "anchors")` visualizes one-step anchor displacement; and
+  sparse REML profile-likelihood intervals are warm-started and accelerated.
 - **Multi-group DFF, anchor purification, and updated guides (0.4.13):**
   `analyze_dff()` supports three or more groups natively across all five
   methods with omnibus testing, protected pairwise follow-ups (`$pairwise`,

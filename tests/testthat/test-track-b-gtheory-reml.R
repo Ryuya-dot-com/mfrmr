@@ -135,7 +135,7 @@ test_that("REML boundary-zero estimates produce valid one-sided profile-likeliho
 
 test_that("REML multivariate components are guaranteed symmetric PSD under missingness", {
   set.seed(301)
-  n_p <- if (identical(Sys.getenv("NOT_CRAN"), "true")) 20L else 12L
+  n_p <- if (identical(Sys.getenv("NOT_CRAN"), "true")) 20L else 10L
   d <- expand.grid(Person = paste0("P", seq_len(n_p)), Rater = paste0("R", 1:4), Task = paste0("T", 1:2),
                    stringsAsFactors = FALSE)
   d <- d[-sample(nrow(d), min(25L, floor(nrow(d) * 0.16))), ]
@@ -197,7 +197,7 @@ test_that("mfrm_d_study(plan = ...) evaluates balanced, partial double-scoring, 
 
 test_that("Workflow g_method = 'auto' selects REML for incomplete/nested fixed facets and supports all S3 methods", {
   d <- load_mfrmr_data("example_core")
-  n_p <- if (identical(Sys.getenv("NOT_CRAN"), "true")) 16L else 10L
+  n_p <- if (identical(Sys.getenv("NOT_CRAN"), "true")) 16L else 8L
   d_sub <- d[d$Person %in% utils::head(unique(d$Person), n_p), , drop = FALSE]
   d_miss <- d_sub[-c(1, 5, 12, 20), , drop = FALSE]
   d_miss$Score[3] <- NA
@@ -212,9 +212,9 @@ test_that("Workflow g_method = 'auto' selects REML for incomplete/nested fixed f
   if (identical(Sys.getenv("NOT_CRAN"), "true")) {
     ci <- stats::confint(wf$gtheory)
     expect_true(is.matrix(ci))
+    tb_g <- tidy(wf$gtheory, component = "g_study")
+    expect_true(all(c("Component", "Estimate", "conf.low", "conf.high", "interval_status") %in% names(tb_g)))
   }
-  tb_g <- tidy(wf$gtheory, component = "g_study")
-  expect_true(all(c("Component", "Estimate", "conf.low", "conf.high", "interval_status") %in% names(tb_g)))
   tb_d <- tidy(wf$gtheory, component = "d_study")
   expect_true(nrow(tb_d) > 0L)
   sm <- summary(wf$gtheory)

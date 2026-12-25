@@ -1,9 +1,21 @@
 # mfrmr roadmap
 
-## In development for 0.4.13
+## In development for 0.4.14
 
 This version is unreleased. Highlights below summarize user-facing changes
-added since `0.4.5` and planned updates for `0.4.13`.
+added since `0.4.5` and updates for `0.4.14`.
+
+- **Design-bridge diagnostics, small-sample sandwich DFF, partial contrasts,
+  and performance (0.4.14).** `check_mfrm_connectivity()` and `MML` readiness
+  detect extreme-only person bridges; `analyze_dff(method = "mml_lrt")` exposes
+  small-sample Hotelling *F* / *t* sandwich inference and halo purification for
+  both two-group and multi-group designs; `estimate_bias(method = "joint")`
+  reports cell-level `EffectivePersons` and `LowSupport`;
+  `mfrm_contrasts(..., readiness_scope = "partial")` recovers non-separated
+  contrasts under isolated boundary separation; `plot(..., type = "anchors")`
+  visualizes one-step anchor displacement; `tidy.mfrm_testlet()` adds
+  `"population"`, `diagnose_mfrm()` allows omitting `criterion_facet`, and
+  sparse REML profile-likelihood intervals are warm-started and accelerated.
 
 - **Multi-group DFF, anchor purification, and operational guides (0.4.13).**
   `analyze_dff()` supports 3+ groups with omnibus testing, protected

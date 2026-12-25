@@ -6,6 +6,7 @@ test_that("classification_table supports GPCM (full_predictor & ability_only) an
     stringsAsFactors = FALSE
   )
   th <- c(-1, 0, 1)
+  fit_cache <- list()
 
   for (stype in c("full_predictor", "ability_only")) {
     fit <- fit_mfrm(
@@ -13,6 +14,7 @@ test_that("classification_table supports GPCM (full_predictor & ability_only) an
       model = "GPCM", step_facet = "Criterion", slope_facet = "Criterion",
       slope_type = stype, method = "MML"
     )
+    fit_cache[[stype]] <- fit
     cls <- classification_table(fit, plan, cut_scores = 0, score_cuts = 12, theta = th,
                                 theta_weights = stats::dnorm(th))
     expect_identical(cls$calibration$model, "GPCM")
@@ -38,8 +40,7 @@ test_that("classification_table supports GPCM (full_predictor & ability_only) an
   }
 
   # Paired additional_plan: WLE rejected under GPCM, lee_sum accepted
-  fit_g <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
-                    model = "GPCM", step_facet = "Criterion", slope_facet = "Criterion")
+  fit_g <- fit_cache[["full_predictor"]]
   p1 <- plan[plan$Rater == "R01", ]
   p2 <- plan[plan$Rater == "R02", ]
   expect_error(
@@ -85,10 +86,12 @@ test_that("classification_table supports 1-stage and 2-stage mfrm_testlet with v
 
   # v_testlet = 0 matches ordinary fit_mfrm() exactly (for fixed parameters)
   fit_m <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "RSM")
+  qp <- if (identical(Sys.getenv("NOT_CRAN"), "true")) 15L else 11L
+  iqp <- if (identical(Sys.getenv("NOT_CRAN"), "true")) 9L else 7L
   fit_t0 <- fit_mfrm_testlet(
     d, person = "Person", testlet = "Rater", facets = c("Rater", "Criterion"),
     score = "Score", model = "RSM", fixed_testlet_variance = 0,
-    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = TRUE
+    quad_points = qp, inner_quad_points = iqp, verify_quadrature = TRUE
   )
   cls_t0 <- classification_table(fit_t0, plan, cut_scores = 0, score_cuts = 12, theta = th)
   expect_identical(cls_t0$calibration$testlet, "Rater")
@@ -150,7 +153,7 @@ test_that("classification_table supports 1-stage and 2-stage mfrm_testlet with v
   fit_pos <- fit_mfrm_testlet(
     d, person = "Person", testlet = "Rater", facets = c("Rater", "Criterion"),
     score = "Score", model = "RSM", positive_facets = "Rater",
-    fixed_testlet_variance = 0, quad_points = 15L, inner_quad_points = 9L,
+    fixed_testlet_variance = 0, quad_points = qp, inner_quad_points = iqp,
     verify_quadrature = TRUE
   )
   cls_pos <- classification_table(fit_pos, plan, cut_scores = 0, score_cuts = 12, theta = th)
@@ -162,7 +165,8 @@ test_that("classification_table supports 1-stage and 2-stage mfrm_testlet with v
   fit_pure <- fit_mfrm_testlet(
     d_grp, person = "Person", testlet = "Block", facets = c("Rater", "Criterion"),
     score = "Score", model = "RSM", fixed_testlet_variance = 0,
-    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = TRUE
+    quad_points = qp, inner_quad_points = iqp,
+    verify_quadrature = TRUE
   )
   cls_pure <- classification_table(fit_pure, cbind(Block = "NEW_BLK", plan),
                                    cut_scores = 0, score_cuts = 12, theta = 0)
@@ -183,10 +187,12 @@ test_that("mfrm_calibration_bundle supports frozen mfrm_testlet scoring, privacy
   train <- d[!d$Person %in% incoming_ids, , drop = FALSE]
 
   # 1-stage RSM with positive variance
+  qp <- if (identical(Sys.getenv("NOT_CRAN"), "true")) 15L else 11L
+  iqp <- if (identical(Sys.getenv("NOT_CRAN"), "true")) 9L else 7L
   fit_t <- fit_mfrm_testlet(
     train, person = "Person", testlet = "Rater", facets = c("Rater", "Criterion"),
     score = "Score", model = "RSM",
-    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = TRUE
+    quad_points = qp, inner_quad_points = iqp, verify_quadrature = TRUE
   )
   b <- mfrm_calibration_bundle(fit_t, "testlet-rsm-v1")
   expect_s3_class(b, "mfrm_calibration_bundle")
@@ -256,7 +262,8 @@ test_that("mfrm_calibration_bundle supports frozen mfrm_testlet scoring, privacy
   fit_w <- fit_mfrm_testlet(
     d_w, person = "Person", testlet = "Rater", facets = c("Rater", "Criterion"),
     score = "Score", weight = "W", model = "RSM", fixed_testlet_variance = 0,
-    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = TRUE
+    quad_points = qp, inner_quad_points = iqp,
+    verify_quadrature = TRUE
   )
   bw <- mfrm_calibration_bundle(fit_w, "weighted")
   expect_error(score_mfrm_bundle(bw, inc_w), "unit weights")
@@ -434,10 +441,12 @@ test_that("classification_table adds $eap_normal reflecting EAP shrinkage for of
     Criterion = c("Content", "Organization", "Language", "Accuracy"),
     stringsAsFactors = FALSE
   )
+  qp <- if (identical(Sys.getenv("NOT_CRAN"), "true")) 15L else 11L
+  iqp <- if (identical(Sys.getenv("NOT_CRAN"), "true")) 9L else 7L
   fit_t <- fit_mfrm_testlet(
     d, person = "Person", testlet = "Rater", facets = c("Rater", "Criterion"),
     score = "Score", model = "RSM", fixed_testlet_variance = 0,
-    quad_points = 15L, inner_quad_points = 9L, verify_quadrature = TRUE
+    quad_points = qp, inner_quad_points = iqp, verify_quadrature = TRUE
   )
   cls <- classification_table(fit_t, plan, cut_scores = 1, score_cuts = 16,
                               theta_weights = "fitted")
@@ -457,10 +466,11 @@ test_that("mfrm_analysis aligns GPCM testlet step_facet and check_mfrm_connectiv
   expect_true(conn$connected)
 
   # mfrm_analysis(model = "GPCM", slope_facet = "Criterion", testlet = "Rater") forwards resolved step_facet
+  qp_gt <- if (identical(Sys.getenv("NOT_CRAN"), "true")) 15L else 11L
   wf_gt <- mfrm_analysis(
     d, "Person", c("Rater", "Criterion"), "Score",
     model = "GPCM", slope_facet = "Criterion", testlet = "Rater",
-    measure = list(quad_points = 15L)
+    measure = list(quad_points = qp_gt)
   )
   expect_identical(wf_gt$fit$encoding$step_facet, "Criterion")
   expect_identical(wf_gt$testlet$step_facet, "Criterion")

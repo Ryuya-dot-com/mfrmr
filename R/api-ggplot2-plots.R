@@ -932,7 +932,7 @@
 #' @return A ggplot or, with `interactive = TRUE`, a Plotly widget with interpretation notes in `attr(p, "mfrm_notes")`.
 #' @export
 plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_curves", "persons", "raters",
-    "person_fit", "residual_qq", "slopes", "qc", "fit_sensitivity", "cut_sensitivity"),
+    "person_fit", "residual_qq", "slopes", "qc", "fit_sensitivity", "cut_sensitivity", "anchors"),
     palette = c("okabe_ito", "viridis", "monochrome"), facet = NULL,
     base_size = 11, ..., fit_statistic = c("infit", "outfit", "both"), interactive = FALSE, show_notes = FALSE) {
     .mfrm_validate_fit(x)
@@ -964,6 +964,7 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         category_curves = "newdata",
         qc = "fit_method",
         persons = c("fit_method", "level", "cut_scores"),
+        anchors = c("displacement_band", "level"),
         character(0)
     )
     .mfrm_check_plot_dots(dots, allowed_dots, sprintf("plot(..., type = '%s')", type))
@@ -1041,6 +1042,26 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
             x,
             cut_scores = dots$cut_scores,
             cut_grid = dots$cut_grid,
+            palette = palette,
+            base_size = base_size
+        )))
+    }
+    if (identical(type, "anchors")) {
+        disp <- .mfrm_displacement_report(x)
+        if (is.null(disp) || !nrow(disp)) {
+            stop("No anchored facet elements found in this fit. Supply `anchors` to fit_mfrm() before calling plot(fit, type = 'anchors').",
+                 call. = FALSE)
+        }
+        if (!is.null(facet)) {
+            disp <- disp[disp$Facet %in% facet, , drop = FALSE]
+            if (!nrow(disp)) {
+                stop("No anchored elements found for the requested `facet`.", call. = FALSE)
+            }
+        }
+        return(with_plot_notes(.mfrm_gg_anchors(
+            disp,
+            displacement_band = dots$displacement_band %||% 0.50,
+            level = dots$level %||% 0.95,
             palette = palette,
             base_size = base_size
         )))
@@ -1873,4 +1894,62 @@ plot.mfrm_multivariate_d_study <- function(x,
   )
   attr(p, "mfrm_notes") <- "Projected G and Phi across candidate D-Study scenarios."
   .mfrm_apply_plot_notes(p, show_notes = show_notes)
+}
+
+.mfrm_gg_anchors <- function(disp_df, displacement_band = 0.50, level = 0.95,
+                             palette = c("okabe_ito", "viridis", "monochrome"),
+                             base_size = 11) {
+  palette <- match.arg(palette)
+  if (!is.numeric(displacement_band) || length(displacement_band) != 1L ||
+      !is.finite(displacement_band) || displacement_band <= 0) {
+    stop("`displacement_band` must be a single positive finite number (logits).", call. = FALSE)
+  }
+  .mfrm_validate_interval_level(level)
+  df <- disp_df
+  df <- df[is.finite(df$Displacement) & is.finite(df$ConditionalSE), , drop = FALSE]
+  if (!nrow(df)) {
+    stop("Anchor displacement values are unavailable (check calibration readiness and observed anchor rows).",
+         call. = FALSE)
+  }
+  z <- stats::qnorm((1 + level) / 2)
+  df$Lower <- df$Displacement - z * df$ConditionalSE
+  df$Upper <- df$Displacement + z * df$ConditionalSE
+  band_lbl <- sprintf("|Displacement| <= %.2f", displacement_band)
+  flag_lbl <- sprintf("|Displacement| > %.2f", displacement_band)
+  df$StatusBand <- factor(
+    ifelse(abs(df$Displacement) > displacement_band, flag_lbl, band_lbl),
+    levels = c(band_lbl, flag_lbl)
+  )
+  df$Label <- paste0(df$Level, " (a = ", formatC(df$Target, digits = 2, format = "f"), ")")
+  ord <- order(df$Facet, df$Displacement)
+  df$Label <- factor(df$Label, levels = unique(df$Label[ord]))
+  cols <- stats::setNames(.mfrm_cvd_palette(2L, palette), levels(df$StatusBand))
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$Displacement, y = .data$Label,
+                                        colour = .data$StatusBand, shape = .data$StatusBand)) + list(
+    ggplot2::annotate("rect", xmin = -displacement_band, xmax = displacement_band,
+                      ymin = -Inf, ymax = Inf, fill = "#EBEBEB", alpha = 0.45),
+    ggplot2::geom_vline(xintercept = 0, linetype = "solid", colour = "#444444", linewidth = 0.45),
+    ggplot2::geom_vline(xintercept = c(-displacement_band, displacement_band),
+                        linetype = "dashed", colour = "#666666", linewidth = 0.4),
+    ggplot2::geom_errorbar(ggplot2::aes(xmin = .data$Lower, xmax = .data$Upper),
+                           orientation = "y", width = 0.2, linewidth = 0.55),
+    ggplot2::geom_point(size = 2.6),
+    ggplot2::scale_colour_manual(values = cols, drop = FALSE),
+    ggplot2::scale_shape_manual(values = c(16L, 17L), drop = FALSE),
+    ggplot2::labs(
+      x = sprintf("One-step anchor displacement (logits, %g%% conditional CI)", level * 100),
+      y = "Anchored element",
+      colour = "Flag",
+      shape = "Flag"
+    ),
+    .mfrm_gg_theme(base_size = base_size)
+  )
+  if (length(unique(df$Facet)) > 1L) {
+    p <- p + ggplot2::facet_wrap(~ Facet, scales = "free_y", ncol = 1L)
+  }
+  attr(p, "mfrm_notes") <- sprintf(
+    "Positive displacement indicates observed scores pull the element higher than its anchor value (band: +/-%.2f logits).",
+    displacement_band
+  )
+  p
 }

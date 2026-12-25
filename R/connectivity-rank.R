@@ -117,8 +117,13 @@
 .mfrm_design_diagnosis <- function(x) {
   d <- x$design_rank
   paths <- .mfrm_path_note(x$rater_links)
+  ic <- x$informative_connectivity
+  ext_note <- if (isTRUE(ic$extreme_only_bridge)) {
+    sprintf("Only extreme-score persons link facet subsets (%d of %d persons excluded as extreme); CML cannot link them and MML links rely on population assumptions.",
+            ic$n_persons_extreme_excluded, ic$n_persons_total)
+  }
   if (is.na(d$full_rank))
-    return(paste(c("Design rank not assessed.", d$reason, paths), collapse = " "))
+    return(paste(c("Design rank not assessed.", d$reason, paths, ext_note), collapse = " "))
   condition <- if (isTRUE(d$fixed_persons > 0L))
     sprintf("Rank computed with %d fixed %s.", d$fixed_persons,
             if (d$fixed_persons == 1L) "ability" else "abilities")
@@ -127,7 +132,7 @@
                                       paste(d$anchored_facets, collapse = ", ")))
   if (d$full_rank)
     return(paste(c(if (d$columns == 0L) "No free location effects." else
-      "No rank deficit detected in the full design.", condition, paths), collapse = " "))
+      "No rank deficit detected in the full design.", condition, paths, ext_note), collapse = " "))
   # The engine may link subsets through facet anchors. Do not describe those
   # links as observed overlap or attribute the deficit to a specific facet.
   if (length(d$anchored_facets))

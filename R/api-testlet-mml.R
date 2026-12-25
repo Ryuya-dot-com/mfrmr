@@ -799,6 +799,9 @@ confint.mfrm_testlet <- function(object, parm = c("facets", "variance", "steps",
                                  level = 0.95, se_type = c("model", "sandwich"), ...,
                                  interval = c("wald", "profile")) {
   object <- .testlet_review_saved(object)
+  if (...length() && "component" %in% ...names()) {
+    stop("`confint()` uses `parm` (not `component`) to select parameter blocks. Use `parm = ...` (or `tidy(object, component = ...)`).", call. = FALSE)
+  }
   rlang::check_dots_empty()
   if (!is.null(object$error)) stop(object$error, call. = FALSE)
   parm <- match.arg(parm)
@@ -1618,7 +1621,7 @@ residuals.mfrm_testlet <- function(object, type = c("response", "pearson", "stan
 
 #' @rdname tidy
 #' @export
-tidy.mfrm_testlet <- function(x, component = c("facets", "variance", "steps", "persons", "slopes", "interactions"),
+tidy.mfrm_testlet <- function(x, component = c("facets", "variance", "steps", "persons", "slopes", "interactions", "population"),
                               conf.level = 0.95, se_type = c("model", "sandwich"), ...) {
   rlang::check_dots_empty()
   .testlet_require_fit(x)
@@ -1647,6 +1650,28 @@ tidy.mfrm_testlet <- function(x, component = c("facets", "variance", "steps", "p
       std.error = se_use, sandwich.se = sw_se, interval.se = se_use,
       interval_basis = se_type, conf.low = lo, conf.high = hi,
       anchored = anchored, inference_status = status, inference_reason = reason
+    ))
+  }
+  if (identical(component, "population")) {
+    ci <- confint.mfrm_testlet(x, parm = "variance", level = conf.level, se_type = se_type)
+    keep <- ci$Component %in% c("PopulationMean", "PersonVariance")
+    sub <- ci[keep, , drop = FALSE]
+    sw_se <- x$variance_components$SandwichSE[match(sub$Component, x$variance_components$Component)]
+    avail <- sub$Status == "Estimated"
+    sw_se[!avail] <- NA_real_
+    param <- ifelse(sub$Component == "PopulationMean", "Mean", "Variance")
+    scale_lbl <- ifelse(sub$Component == "PopulationMean", "logit", "logit^2")
+    st_out <- ifelse(sub$Fixed, "fixed_by_design", ifelse(avail, "ready",
+                     if (!ready) x$readiness$status else sub$Status))
+    rsn_out <- ifelse(sub$Fixed,
+                      ifelse(sub$Component == "PopulationMean", "population_mean_fixed", "population_variance_fixed"),
+                      ifelse(avail, "", if (!ready) reason_str else sub$Status))
+    return(tibble::tibble(
+      term = sub$Component, parameter = param, scale = scale_lbl,
+      estimate = sub$Estimate, std.error = sub$SE,
+      sandwich.se = sw_se, interval.se = sub$SE,
+      interval_basis = se_type, conf.low = sub$Lower, conf.high = sub$Upper,
+      inference_status = st_out, inference_reason = rsn_out
     ))
   }
   if (identical(component, "variance")) {

@@ -42,6 +42,12 @@
 #'   same ratings with different population mean terms or SD assumptions.
 #'   Keep the measurement model, category support, anchors, facet constraints
 #'   and integration settings the same. Both fits use the same contrast weights.
+#' @param readiness_scope `"strict"` (default) applies full-calibration readiness
+#'   gating. `"partial"` allows model-based contrasts among non-separated levels
+#'   in unpenalized additive RSM/PCM fits when the only readiness issues stem
+#'   from boundary-separated elements, using the spectral pseudoinverse of the
+#'   observed information matrix on the identified subspace (separated contrasts
+#'   remain withheld as `"no_finite_contrast_mle"`).
 #' @param type Return estimates, deletion influence, or the stored population
 #'   comparison (`"population"`).
 #' @param row.names Whether to print table row names.
@@ -282,8 +288,10 @@
 mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_character_,
                            level = 0.95, se_type = c("model", "sandwich"), response_id = NULL, tolerance = NULL,
                            leave_one_out = c("none", "shared", "person", "response"),
-                           population_alternative = NULL) {
+                           population_alternative = NULL,
+                           readiness_scope = c("strict", "partial")) {
   leave_one_out <- match.arg(leave_one_out)
+  readiness_scope <- match.arg(readiness_scope)
   if (!inherits(fit, "mfrm_testlet")) .mfrm_validate_fit(fit)
   if (missing(facet)) .mfrm_contrast_target(fit, contrasts, "facet")
   if (!is.null(population_alternative)) .mfrm_check_population_pair(fit, population_alternative)
@@ -293,6 +301,8 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
       !is.null(fit$facets$MLEEstimate) || length(fit$encoding$interaction_meta)))
     stop("Deletion refits require an additive RSM or PCM with ordinary JML, CML or MML.", call. = FALSE)
   if (inherits(fit, "mfrm_testlet")) {
+    if (identical(readiness_scope, "partial"))
+      stop("`readiness_scope = 'partial'` is not supported for `mfrm_testlet` fits.", call. = FALSE)
     return(.mfrm_testlet_contrasts(fit, contrasts = contrasts, facet = facet,
       study_id = study_id, level = level, se_type = se_type, response_id = response_id, tolerance = tolerance))
   }
@@ -396,9 +406,67 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   sep_levels <- if (!is.null(loc_ft) && nrow(loc_ft) > 0L) {
     loc_ft$Level[loc_ft$Facet == facet & loc_ft$ElementStatus == "boundary_separated"]
   } else character()
+  hits_sep <- if (length(sep_levels)) {
+    vapply(seq_along(labels), function(i) any(free[[i]] %in% sep_levels), logical(1))
+  } else rep(FALSE, length(labels))
   if (length(sep_levels)) {
-    hits_sep <- vapply(seq_along(labels), function(i) any(free[[i]] %in% sep_levels), logical(1))
     status[hits_sep & !fixed_contrast] <- "no_finite_contrast_mle"
+  }
+  # Partial readiness scope: spectral pseudoinverse on identified subspace of xi_information
+  partial_allowed <- identical(readiness_scope, "partial") &&
+    !ready$ready &&
+    isTRUE(fit$model %in% c("RSM", "PCM")) &&
+    isTRUE(fit$method %in% c("MML", "CML", "JML")) &&
+    !isTRUE(fit$control$facet_l2_pen > 0) &&
+    is.null(tab$MLEEstimate) &&
+    length(ready$reason_codes) > 0L &&
+    all(ready$reason_codes %in% c("structural_likelihood_boundary",
+                                  "structural_information_unavailable",
+                                  "quadrature_sensitivity_not_stable")) &&
+    isTRUE(ready$local$summary$n_separated > 0L)
+  partial_cleared <- rep(FALSE, length(labels))
+  if (partial_allowed) {
+    cand_p <- which(!hits_sep & !fixed_contrast)
+    if (length(cand_p)) {
+      if (identical(se_type, "sandwich")) {
+        status[cand_p] <- "partial_sandwich_unavailable"
+      } else {
+        H <- fit$xi_information
+        if (is.matrix(H) && nrow(H) == ncol(H) && nrow(H) >= max(cols) && all(is.finite(H))) {
+          H <- 0.5 * (H + t(H))
+          eig <- eigen(H, symmetric = TRUE)
+          max_ev <- max(eig$values)
+          if (is.finite(max_ev) && max_ev > 1e-10 && min(eig$values) >= -1e-6 * max_ev) {
+            pos <- eig$values > 1e-8 * max_ev
+            nul <- !pos
+            if (any(pos)) {
+              vec_pos <- eig$vectors[, pos, drop = FALSE]
+              H_pinv <- vec_pos %*% (t(vec_pos) / eig$values[pos])
+              V_partial <- basis %*% H_pinv[cols, cols, drop = FALSE] %*% t(basis)
+              dimnames(V_partial) <- list(enc$facet_levels[[index]], enc$facet_levels[[index]])
+              for (ci in cand_p) {
+                g <- numeric(nrow(H))
+                g[cols] <- drop(free_coef[ci, ])
+                g_norm <- sqrt(sum(g * g))
+                if (any(nul) && g_norm > 0 &&
+                    sqrt(sum(crossprod(eig$vectors[, nul, drop = FALSE], g)^2)) > 1e-5 * g_norm) {
+                  status[ci] <- "unidentified_contrast"
+                } else if (mml && exists("within", inherits = FALSE) && !isTRUE(within[ci])) {
+                  status[ci] <- "inference_not_ready/population_assumption_linked"
+                } else {
+                  status[ci] <- ""
+                  partial_cleared[ci] <- TRUE
+                }
+              }
+              if (any(partial_cleared)) {
+                V <- V_partial
+                covariance_basis <- "model, partial identified subspace (excluding collapsed boundary directions)"
+              }
+            }
+          }
+        }
+      }
+    }
   }
   locations <- stats::setNames(tab$Estimate, ids)
   estimates <- vapply(seq_along(labels), function(i) {
@@ -417,8 +485,10 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
       target <- numeric(if (exact) fit$xi_layout$n_xi else nrow(audit$flat))
       target[cols] <- drop(free_coef[i, ])
       check <- .mfrm_jml_contrast_status(audit, target)
-      if (nzchar(check)) status[i] <- check
-      else if ((isTRUE(audit$detected) || (!exact && length(audit$flat))) &&
+      if (nzchar(check)) {
+        if (!(partial_cleared[i] && identical(check, "no_finite_contrast_mle")))
+          status[i] <- check
+      } else if ((isTRUE(audit$detected) || (!exact && length(audit$flat))) &&
                startsWith(status[i], "inference_not_ready"))
         status[i] <- "contrast_invariant_covariance_unverified"
     } else if (!is.null(cml_audit) && !cml_audit$invariant[i])

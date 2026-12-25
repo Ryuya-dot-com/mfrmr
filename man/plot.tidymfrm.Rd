@@ -9,7 +9,7 @@
   type = c("wright", "raters", "steps", "category_curves", "dstudy", "persons",
     "person_fit", "residual_qq", "slopes", "drift", "qc", "dashboard", "dstudy_frontier",
     "gstudy", "pathway", "fit_sensitivity", "cut_sensitivity", "facet_precision",
-    "dff_support", "dff_review", "dff_contrast", "dff_pairwise"),
+    "dff_support", "dff_review", "dff_contrast", "dff_pairwise", "anchors"),
   palette = c("okabe_ito", "viridis", "monochrome"),
   base_size = 11,
   draw = TRUE,
@@ -58,6 +58,7 @@ fits the symbols distinguish the two calculation methods. See
 \item \code{"fit_sensitivity"}: Flagged-element counts across the primary and comparison ranges.
 Set \code{reference_bands} for custom limits or \code{half_widths} for the symmetric MnSq and ZSTD curve. See \code{\link{plot.mfrm_fit}}.
 \item \code{"cut_sensitivity"}: Candidate pass rate (\code{Fair(M) >= Cut}) and 90\% borderline examinee counts (\code{ModelSE} vs \code{RealSE}) across candidate \code{Fair(M)} cutoffs.
+\item \code{"anchors"}: One-step anchor displacement with conditional Wald confidence intervals and reference band (\code{displacement_band}, default \code{0.50} logits).
 \item \code{"steps"} / \code{"category_curves"}: Category characteristic curves (CCCs) and Andrich step thresholds.
 \item \code{"dff_review"} displays two-group person counts, contrasts,
 unadjusted Wald intervals, and screening decisions, or multi-group observed

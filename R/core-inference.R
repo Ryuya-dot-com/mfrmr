@@ -410,6 +410,9 @@
   if (!ncol(design)) return(result)
   if (!identical(enc$slope_formula, 1L)) design <- alpha * design
   person <- enc$person0 + 1L
+  design_all <- design
+  person_all <- person
+  alpha_all <- alpha
   if (conditioned || (gm_jml && !isTRUE(fit$control$xtreme > 0))) {
     # These rows provide no within-person information for this likelihood.
     keep <- fit$person$ExtremeFlag[person] == 0L
@@ -417,34 +420,52 @@
     person <- person[keep]
     alpha <- alpha[keep]
     design <- design[keep, , drop = FALSE]
+  } else if (marginal && length(fit$person$ExtremeFlag) == enc$n_person) {
+    # Extreme unanchored persons cannot bridge facet panels within person;
+    # keep them in design_all for marginal population_flat checks below.
+    is_anc <- if (length(enc$person_anchor)) is.finite(enc$person_anchor[person_all]) else rep(FALSE, length(person_all))
+    keep_w <- (fit$person$ExtremeFlag[person_all] == 0L) | is_anc
+    if (!any(keep_w)) {
+      keep <- logical(0)
+      person <- integer(0)
+    } else {
+      person <- person_all[keep_w]
+      alpha <- alpha_all[keep_w]
+      design <- design_all[keep_w, , drop = FALSE]
+    }
   }
-  numerator <- rowsum(alpha * design, person, reorder = FALSE)
-  denominator <- rowsum(alpha^2, person, reorder = FALSE)[, 1L]
-  coefficients <- numerator / denominator
-  if (length(enc$person_anchor))
-    coefficients[is.finite(enc$person_anchor[as.integer(rownames(coefficients))]), ] <- 0
-  projected <- design - alpha * coefficients[match(person, as.integer(rownames(coefficients))), , drop = FALSE]
-  # A zero-mean constraint on person shifts can spuriously join unequal
-  # panels. For MML keep the within-person row space for contrast checks.
-  if (!conditioned && !marginal && !length(enc$person_anchor) &&
-      (!gm_jml || isTRUE(enc$center_jml_persons)))
-    projected <- rbind(projected, colMeans(coefficients) * sqrt(nrow(design)))
-  singular <- svd(projected, nu = 0L, nv = if (return_basis) min(dim(projected)) else 0L)
-  result$rank <- sum(singular$d > 1e-10 * max(1, sqrt(sum(design^2))))
+  if (length(person)) {
+    numerator <- rowsum(alpha * design, person, reorder = FALSE)
+    denominator <- rowsum(alpha^2, person, reorder = FALSE)[, 1L]
+    coefficients <- numerator / denominator
+    if (length(enc$person_anchor))
+      coefficients[is.finite(enc$person_anchor[as.integer(rownames(coefficients))]), ] <- 0
+    projected <- design - alpha * coefficients[match(person, as.integer(rownames(coefficients))), , drop = FALSE]
+    # A zero-mean constraint on person shifts can spuriously join unequal
+    # panels. For MML keep the within-person row space for contrast checks.
+    if (!conditioned && !marginal && !length(enc$person_anchor) &&
+        (!gm_jml || isTRUE(enc$center_jml_persons)))
+      projected <- rbind(projected, colMeans(coefficients) * sqrt(nrow(design)))
+    singular <- svd(projected, nu = 0L, nv = if (return_basis) min(dim(projected)) else 0L)
+    result$rank <- sum(singular$d > 1e-10 * max(1, sqrt(sum(design^2))))
+    if (return_basis) result$basis <- singular$v[, seq_len(result$rank), drop = FALSE]
+  } else {
+    result$rank <- 0L
+    if (return_basis) result$basis <- matrix(0.0, ncol(design_all), 0L)
+  }
   if (conditioned && !return_basis && result$rank < result$columns &&
       (is.null(fit$error) || !nzchar(fit$error)))
     result$conditional_flat <- .mfrm_cml_flat(fit)
-  if (return_basis) result$basis <- singular$v[, seq_len(result$rank), drop = FALSE]
   if (marginal) {
     result$within_rank <- result$rank
     # Population regression can link panels that have no common people.
     # Only directions that ALSO preserve the marginal predictors are flat.
     if (result$rank < result$columns) {
-      joint <- design / alpha
+      joint <- design_all / alpha_all
       if (identical(enc$pop_mode, 1L)) {
-        pop_rows <- enc$pop_X_mat[person, , drop = FALSE]
+        pop_rows <- enc$pop_X_mat[person_all, , drop = FALSE]
         if (length(enc$person_anchor)) {
-          pop_rows[is.finite(enc$person_anchor[person]), ] <- 0
+          pop_rows[is.finite(enc$person_anchor[person_all]), ] <- 0
         }
         joint <- cbind(joint, pop_rows)
       }

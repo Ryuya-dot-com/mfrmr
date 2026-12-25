@@ -291,12 +291,16 @@ test_that("all-minimum rater withholds FairM and pass rates across regularized-i
   )
   for (i in seq_along(cases)) {
     cc <- cases[[i]]
-    wf <- suppressWarnings(do.call(mfrm_analysis, c(
+    ft_i <- suppressWarnings(do.call(fit_mfrm, c(
       list(data = d, person = "Person", facets = c("Rater", "Criterion"),
-           score = "Score", rating_min = 1, rating_max = 4, cut_scores = 2.5,
+           score = "Score", rating_min = 1, rating_max = 4,
            control = list(mml_integration = "fixed", quad_points = 15L)),
       cc
     )))
+    wf <- suppressWarnings(
+      mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score", fit = ft_i) |>
+        step_mfrm_diagnose(cut_scores = 2.5)
+    )
     expect_false(summary(wf$fit)$readiness$ready, info = paste("case", i))
     dec <- wf$diagnostics$decisions
     expect_equal(dec$DecisionEligible, 0L, info = paste("case", i))
@@ -467,7 +471,9 @@ test_that("anova() withholds penalized MML AIC/BIC/LRT and reports accurate mode
   )
   f_t <- fit_mfrm_testlet(
     d, person = "Person", testlet = "Criterion", facets = c("Rater", "Criterion"),
-    score = "Score", model = "RSM", quad_points = 15L
+    score = "Score", model = "RSM",
+    quad_points = if (identical(Sys.getenv("NOT_CRAN"), "true")) 15L else 11L,
+    verify_quadrature = identical(Sys.getenv("NOT_CRAN"), "true")
   )
 
   # AIC()/BIC() stop cleanly with unpenalized error and no extra penalized-anova warning

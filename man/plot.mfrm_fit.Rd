@@ -39,7 +39,7 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
   x,
   type = c("wright", "pathway", "steps", "category_curves", "persons",
     "raters", "person_fit", "residual_qq", "slopes", "qc",
-    "fit_sensitivity", "cut_sensitivity"),
+    "fit_sensitivity", "cut_sensitivity", "anchors"),
   palette = c("okabe_ito", "viridis", "monochrome"), facet = NULL,
   base_size = 11, ..., fit_statistic = c("infit", "outfit", "both"),
   interactive = FALSE, show_notes = FALSE)

@@ -37,9 +37,11 @@ diagnose_mfrm(
   or fit method uses the setting stored in the diagnostic object.}
   \item{reference}{Optional data frame of reported statistics. See Details
   for the required columns.}
-  \item{rater_facet, criterion_facet}{Supply both facet names to include
-  rating patterns by rater and criterion. Specify these in
-  \code{diagnose_mfrm()} to include the paired residual gap in any
+  \item{rater_facet, criterion_facet}{Supply \code{rater_facet} (and optionally
+  \code{criterion_facet}) to include rating patterns and endpoint concentration.
+  Omitting \code{criterion_facet} computes rater-level category and concentration
+  summaries only (criterion-level and paired-residual tables require both facets).
+  Specify these in \code{diagnose_mfrm()} to include the paired residual gap in any
   requested PCA simulations. Specifying them only in \code{summary()}
   computes descriptive patterns without running simulations.}
   \item{unit}{Optional retained column names that distinguish performances

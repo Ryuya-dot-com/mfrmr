@@ -731,8 +731,10 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
       chol_invert_and_logdet(H_schur, n_xi, Vxi_joint, logdet);
     if (ordinary_gmfrm) {
       // A conditional inverse cannot replace missing information about estimated abilities.
+      out.xi_info = H_schur;
       out.xi_cov_model = Vxi_joint;
     } else {
+      out.xi_info = H_xx;
       chol_invert_and_logdet(H_xx, n_xi, out.xi_cov_model, logdet);
       if (Vxi_joint.empty()) Vxi_joint = out.xi_cov_model;
     }
@@ -1139,6 +1141,7 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
   for (int c1 = 0; c1 < n_xi; ++c1) {
     for (int c2 = 0; c2 < c1; ++c2) S[static_cast<size_t>(c2) * n_xi + c1] = S[static_cast<size_t>(c1) * n_xi + c2];
   }
+  out.xi_info = S;
   double logdet_S = 0.0;
   chol_invert_and_logdet(S, n_xi, out.xi_cov_model, logdet_S);
   std::vector<double> step_joint_se;
@@ -2809,6 +2812,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   // Boundary guard: if free sigma collapses near 0, withhold Wald covariance
   std::vector<double> V_model, V_sw;
   double logdet_H = 0.0;
+  out.xi_info = H_full;
   bool sigma_interior = !has_free_sigma || (std::isfinite(sigma_hat) && sigma_hat > 1e-3);
   bool cov_ok = sigma_interior && (dim > 0) && chol_invert_and_logdet(H_full, dim, V_model, logdet_H);
   if (cov_ok) {
@@ -3585,6 +3589,7 @@ inline void solve_cml(const FastDesignSpec& spec, const StructuralMap& smap,
 
   smap.expand(spec, xi.data(), out.facet_est, out.step_est, out.step_cum);
 
+  out.xi_info = H_xi;
   double logdet_H = 0.0;
   chol_invert_and_logdet(H_xi, n_xi, out.xi_cov_model, logdet_H);
   smap.propagate_covariance(spec, out.xi_cov_model, out.facet_se, out.facet_cov_model, out.step_se, &out.step_cov_model);
@@ -3818,6 +3823,7 @@ inline FastFitOutput make_failed_fit_output(FastDesignSpec& spec, const std::str
   out.step_cov_sandwich.assign((G * K) * (G * K), kNaN);
   out.step_cum.assign(G * C, kNaN);
   out.xi_est.assign(n_xi_tot, kNaN);
+  out.xi_info.assign(n_xi_tot * n_xi_tot, kNaN);
   out.xi_cov_model.assign(n_xi_tot * n_xi_tot, kNaN);
   out.xi_cov_sandwich.assign(n_xi_tot * n_xi_tot, kNaN);
   if (spec.pop_mode == 1) {

@@ -236,7 +236,7 @@ cls$cuts[c("TrueCut", "OperationalAbilityCut", "ScoreCut", "ExpectedSumAtTrueCut
 cls$marginal
 
 # Add the second judge while retaining the first judge's four ratings.
-th <- seq(-4.975, 4.975, by = 0.05)
+th <- seq(-4.5, 4.5, by = 0.25)
 extra <- classification_table(fit, plan[plan$Rater == "R01", ],
     additional_plan = plan[plan$Rater == "R02", ], theta = th,
     theta_weights = stats::dnorm(th), cut_scores = 0)$additional
@@ -265,7 +265,7 @@ cls_gpcm$marginal
 
 testlet_fit <- fit_mfrm_testlet(ratings, "Person", "Rater",
     c("Rater", "Criterion"), "Score", model = "RSM",
-    quad_points = 15L, inner_quad_points = 9L)
+    quad_points = 11L, inner_quad_points = 7L)
 cls_tst <- classification_table(testlet_fit, plan, cut_scores = 1,
     score_cuts = 16, theta_weights = "fitted")
 cls_tst$marginal
@@ -275,7 +275,7 @@ cls_tst$eap_normal$marginal
 # Use calibration_reps = 999L or more in operational analyses.
 boot <- classification_table(fit, plan[plan$Rater == "R01", ],
     additional_plan = plan[plan$Rater == "R02", ], theta = th,
-    theta_weights = stats::dnorm(th), calibration_reps = 49L,
+    theta_weights = stats::dnorm(th), calibration_reps = 19L,
     calibration_seed = 41L)$additional$calibration
 boot$summary
 # Four scripts at 10 and six at 11, all selected for another rating.

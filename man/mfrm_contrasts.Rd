@@ -19,7 +19,8 @@ mfrm_contrasts(
   response_id = NULL,
   tolerance = NULL,
   leave_one_out = c("none", "shared", "person", "response"),
-  population_alternative = NULL
+  population_alternative = NULL,
+  readiness_scope = c("strict", "partial")
 )
 
 \method{summary}{mfrm_contrasts}(object, ..., tolerance = NULL,
@@ -39,6 +40,12 @@ unit are removed together, including ratings by other raters.}
 same ratings with different population mean terms or SD assumptions.
 Keep the measurement model, category support, anchors, facet constraints
 and integration settings the same. Both fits use the same contrast weights.}
+\item{readiness_scope}{\code{"strict"} (default) applies full-calibration readiness
+gating. \code{"partial"} allows model-based contrasts among non-separated levels
+in unpenalized additive RSM/PCM fits when the only readiness issues stem
+from boundary-separated elements, using the spectral pseudoinverse of the
+observed information matrix on the identified subspace (separated contrasts
+remain withheld as \code{"no_finite_contrast_mle"}).}
 
 \item{type}{Return estimates, deletion influence, or the stored population
 comparison (\code{"population"}).}

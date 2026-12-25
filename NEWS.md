@@ -1,6 +1,59 @@
-# mfrmr 0.4.13
+# mfrmr 0.4.14
 
 Unreleased.
+
+## Diagnostics, inference, and S3 consistency
+
+- **Extreme-only bridge detection.** `check_mfrm_connectivity(..., design_rank = TRUE)`
+  now reports `$informative_connectivity` (excluding unanchored extreme-score
+  persons from the informative linking graph while leaving `$design_rank`
+  unchanged) and flags `extreme_only_bridge` when facet subsets are connected
+  only through extreme persons. `fit_mfrm(method = "MML")` now evaluates
+  within-person location rank on informative (non-extreme or anchored) persons
+  so extreme-only bridges trigger `population_assumption_linked` instead of
+  appearing fully identified.
+- **Two-group sandwich DFF and small-sample *F*/*t* tests.**
+  `analyze_dff(method = "mml_lrt")` now returns person-clustered sandwich
+  statistics (`SandwichStat`, `SandwichP`, `SandwichPAdj`, `SandwichFlagged`)
+  and supports halo-robust `purify = TRUE` (`criterion = "sandwich"`) in
+  two-group designs as well as multi-group designs. Omnibus sandwich Wald tests
+  use a small-sample Hotelling *F* reference distribution (`df2 = n_clusters - df1`),
+  and multi-group pairwise sandwich contrasts use `t` with `n_pair_persons - 1`
+  degrees of freedom.
+- **Sparse interaction cell support.** `estimate_bias(method = "joint")` adds
+  `EffectivePersons` (distinct non-extreme or anchored persons per cell) and
+  `LowSupport` (`EffectivePersons < 15`) with a summary note without discarding
+  the omnibus likelihood-ratio test.
+- **Partial-readiness contrasts.** `mfrm_contrasts(..., readiness_scope = "partial")`
+  computes model-based contrasts among non-separated levels in unpenalized
+  additive `RSM`/`PCM` fits when readiness failures come solely from boundary
+  separation, using the spectral pseudoinverse of the stored observed
+  information matrix (`fit$xi_information`). Contrasts touching separated
+  elements remain withheld as `"no_finite_contrast_mle"`; the default remains
+  `readiness_scope = "strict"`.
+- **Anchor displacement plot.** `plot(fit, type = "anchors")` and
+  `plot(wf, type = "anchors")` display one-step anchor displacements with
+  conditional Wald intervals and a configurable `displacement_band` (default
+  `0.50` logits).
+- **S3 and documentation consistency.** Added `tidy(fit_testlet, "population")`,
+  clarified `confint.mfrm_testlet()`'s `parm` argument when `component` is
+  supplied by mistake, allowed `diagnose_mfrm(fit, rater_facet = ...)` without
+  `criterion_facet` for rater-level concentration summaries, and noted
+  `mfrm_g_study()`'s positional arguments (`scores` is argument 2, `facets` is
+  argument 8).
+
+## Performance
+
+- Accelerated sparse REML profile-likelihood confidence intervals
+  (`confint.mfrm_gtheory()`) by warm-starting inner optimizations and
+  precomputing sparse `ZtZ` scaling indices.
+- Streamlined representative example grids, vignette execution, and
+  CRAN-light test fixtures without removing live numerical, S3, or boundary
+  checks.
+
+# mfrmr 0.4.13
+
+Released on branch (untagged).
 
 ## Multi-group DFF
 

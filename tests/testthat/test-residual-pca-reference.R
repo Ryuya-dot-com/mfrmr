@@ -165,7 +165,10 @@ test_that("PCA and paired residuals use identical simulations without changing p
   expect_equal(s$residual_gap$UpperTail, (1 + sum(s$gap_replicates$Gap >= s$residual_gap$Gap)) / 20)
   expect_output(print(summary(d)), "Matched residual correlations")
   expect_null(summary(d, unit = "Study")$rating_patterns$gap_replicates)
-  expect_error(diagnose_mfrm(f, rater_facet = "Rater"), "criterion facet")
+  d_no_crit <- diagnose_mfrm(f, rater_facet = "Rater")
+  expect_null(d_no_crit$rating_patterns$criterion_facet)
+  expect_true(nrow(d_no_crit$rating_patterns$by_rater) > 0L)
+  expect_null(d_no_crit$rating_patterns$residual_pairs)
   d$fit$converged <- FALSE
   held <- summary(d)$rating_patterns
   expect_true(all(held$residual_pairs$Status == "review_required"))

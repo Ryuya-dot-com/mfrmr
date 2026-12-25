@@ -95,6 +95,11 @@ print.mfrm_connectivity <- function(x, ...) {
   .mfrm_print_design(x)
   if (!is.null(x$rater_linkage))
     cat(sprintf("Person-rater components: %d\n", x$rater_linkage$n_components))
+  if (isTRUE(x$informative_connectivity$extreme_only_bridge)) {
+    ic <- x$informative_connectivity
+    cat(sprintf("Informative-person graph: %d subset(s), rank %d of %d (%d extreme persons excluded; extreme-only bridge)\n",
+                ic$n_subsets, ic$rank, ic$columns, ic$n_persons_extreme_excluded))
+  }
   if (!is.null(x$graph$response_id))
     cat("Response ID within person:", x$graph$response_id, "\n")
   invisible(x)

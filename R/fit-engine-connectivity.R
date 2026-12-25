@@ -194,12 +194,109 @@ check_mfrm_connectivity <- function(data,
   if (keep_graph) out$graph <- .mfrm_assignment_graph(enc, rater_facet, response_id)
   if (design_rank) {
     out$design_rank <- .mfrm_assignment_rank(enc, out$n_subsets, out$person_summary$Subset)
+    out$informative_connectivity <- .mfrm_informative_connectivity(enc, out)
     links <- .mfrm_rater_paths(enc, rater_facet, keep_graph)
     out$rater_links <- links$overview
     out$rater_groups <- links$membership
     out$diagnosis <- .mfrm_design_diagnosis(out)
   }
   structure(out, class = "mfrm_connectivity")
+}
+
+.mfrm_informative_connectivity <- function(enc, conn_out) {
+  is_anc <- if (length(enc$person_anchor) == enc$n_person) {
+    is.finite(enc$person_anchor)
+  } else rep(FALSE, enc$n_person)
+  ext_flag <- conn_out$person_summary$ExtremeFlag
+  inf_idx <- which(ext_flag == 0L | is_anc)
+  n_tot <- enc$n_person
+  n_inf <- length(inf_idx)
+  n_exc <- n_tot - n_inf
+  if (n_exc == 0L) {
+    return(list(
+      n_persons_total = as.integer(n_tot),
+      n_persons_informative = as.integer(n_inf),
+      n_persons_extreme_excluded = 0L,
+      connected = isTRUE(conn_out$connected),
+      n_subsets = as.integer(conn_out$n_subsets),
+      full_rank = conn_out$design_rank$full_rank,
+      rank = conn_out$design_rank$rank,
+      columns = conn_out$design_rank$columns,
+      extreme_only_bridge = FALSE
+    ))
+  }
+  keep_rows <- (enc$person0 + 1L) %in% inf_idx
+  if (!any(keep_rows)) {
+    return(list(
+      n_persons_total = as.integer(n_tot),
+      n_persons_informative = 0L,
+      n_persons_extreme_excluded = as.integer(n_exc),
+      connected = FALSE,
+      n_subsets = 0L,
+      full_rank = FALSE,
+      rank = 0L,
+      columns = conn_out$design_rank$columns,
+      extreme_only_bridge = isTRUE(conn_out$connected) && isTRUE(conn_out$design_rank$full_rank)
+    ))
+  }
+  # Union-find over informative persons and active non-dummy facet levels
+  active_f <- which(enc$facet_dummy == 0L)
+  p_map <- integer(n_tot)
+  p_map[inf_idx] <- seq_len(n_inf)
+  p_nodes <- p_map[enc$person0[keep_rows] + 1L]
+  offsets <- integer(length(active_f))
+  cur_off <- n_inf
+  for (k in seq_along(active_f)) {
+    offsets[k] <- cur_off
+    cur_off <- cur_off + enc$facet_n_levels[active_f[k]]
+  }
+  parent <- seq_len(cur_off)
+  find_r <- function(x) {
+    while (parent[x] != x) { parent[x] <<- parent[parent[x]]; x <- parent[x] }
+    x
+  }
+  union_r <- function(a, b) {
+    ra <- find_r(a); rb <- find_r(b)
+    if (ra != rb) parent[rb] <<- ra
+  }
+  all_lvl_present <- TRUE
+  for (k in seq_along(active_f)) {
+    f <- active_f[k]
+    lv <- enc$facet_mat0[keep_rows, f] + 1L
+    if (length(unique(lv)) < enc$facet_n_levels[f]) all_lvl_present <- FALSE
+    nodes_f <- offsets[k] + lv
+    for (r in seq_along(p_nodes)) union_r(p_nodes[r], nodes_f[r])
+  }
+  # Also union levels linked by anchors as in fast connectivity
+  p_roots <- vapply(seq_len(n_inf), find_r, integer(1))
+  inf_n_subsets <- length(unique(p_roots))
+  inf_connected <- all_lvl_present && inf_n_subsets == 1L
+  # Subset encoding to evaluate informative-only design rank
+  sub_enc <- enc
+  sub_enc$person0 <- p_nodes - 1L
+  sub_enc$n_person <- n_inf
+  sub_enc$n_obs <- sum(keep_rows)
+  sub_enc$score0 <- enc$score0[keep_rows]
+  sub_enc$weight <- enc$weight[keep_rows]
+  sub_enc$step_group0 <- enc$step_group0[keep_rows]
+  sub_enc$facet_mat0 <- enc$facet_mat0[keep_rows, , drop = FALSE]
+  sub_enc$person_levels <- enc$person_levels[inf_idx]
+  sub_enc$person_anchor <- if (length(enc$person_anchor) == n_tot) enc$person_anchor[inf_idx] else enc$person_anchor
+  inf_dr <- .mfrm_assignment_rank(sub_enc, inf_n_subsets, match(p_roots, unique(p_roots)))
+  inf_full <- isTRUE(all_lvl_present) && isTRUE(inf_dr$full_rank)
+  extreme_bridge <- isTRUE(conn_out$connected) && isTRUE(conn_out$design_rank$full_rank) &&
+    (!isTRUE(inf_connected) || isFALSE(inf_full))
+  list(
+    n_persons_total = as.integer(n_tot),
+    n_persons_informative = as.integer(n_inf),
+    n_persons_extreme_excluded = as.integer(n_exc),
+    connected = inf_connected,
+    n_subsets = as.integer(inf_n_subsets),
+    full_rank = inf_full,
+    rank = inf_dr$rank,
+    columns = conn_out$design_rank$columns,
+    extreme_only_bridge = extreme_bridge
+  )
 }
 
 .mfrm_connectivity_summary <- function(enc) {

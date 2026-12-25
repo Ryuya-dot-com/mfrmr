@@ -266,11 +266,18 @@
   Z <- do.call(cbind, Z_list)
   q_sizes <- vapply(Z_list, ncol, integer(1))
   q <- sum(q_sizes)
-  ZtZ <- Matrix::forceSymmetric(Matrix::crossprod(Z), uplo = "U")
+  ZtZ_raw <- Matrix::crossprod(Z)
+  ZtZ <- Matrix::forceSymmetric(ZtZ_raw + Matrix::Diagonal(q, 1.0), uplo = "U")
+  ZtZ_col <- rep.int(seq_len(q), diff(ZtZ@p))
+  ZtZ_row <- ZtZ@i + 1L
+  ZtZ_diag <- ZtZ_row == ZtZ_col
+  ZtZ_x <- ZtZ@x
+  ZtZ_x[ZtZ_diag] <- ZtZ_x[ZtZ_diag] - 1.0
   ZtX <- as.matrix(Matrix::crossprod(Z, X))
-  chol0 <- Matrix::Cholesky(ZtZ + Matrix::Diagonal(q), LDL = FALSE, perm = TRUE)
-  list(N = N, p = p, R = R, q = q, q_sizes = q_sizes, Z = Z, ZtZ = ZtZ, ZtX = ZtX,
-       XtX = XtX, X = X, chol0 = chol0)
+  chol0 <- Matrix::Cholesky(ZtZ, LDL = FALSE, perm = TRUE)
+  list(N = N, p = p, R = R, q = q, q_sizes = q_sizes, Z = Z, ZtZ = ZtZ,
+       ZtZ_x = ZtZ_x, ZtZ_row = ZtZ_row, ZtZ_col = ZtZ_col, ZtZ_diag = ZtZ_diag,
+       ZtX = ZtX, XtX = XtX, X = X, chol0 = chol0)
 }
 
 .mfrm_reml_eval <- function(cache, Zty, Xty, yty, lambda, sigma2_e = NULL) {
@@ -297,8 +304,10 @@
   }
   lam <- pmax(0.0, as.numeric(lambda))
   d_vec <- rep.int(lam, cache$q_sizes)
-  D_mat <- Matrix::Diagonal(x = d_vec)
-  A <- Matrix::forceSymmetric(D_mat %*% cache$ZtZ %*% D_mat + Matrix::Diagonal(cache$q), uplo = "U")
+  x_sc <- cache$ZtZ_x * d_vec[cache$ZtZ_row] * d_vec[cache$ZtZ_col]
+  x_sc[cache$ZtZ_diag] <- x_sc[cache$ZtZ_diag] + 1.0
+  A <- cache$ZtZ
+  A@x <- x_sc
   L <- tryCatch(Matrix::update(cache$chol0, A), error = function(e) NULL)
   if (is.null(L)) return(list(ok = FALSE))
   logdet_A <- 2.0 * as.numeric(Matrix::determinant(L, logarithm = TRUE, sqrt = TRUE)$modulus)
@@ -877,14 +886,14 @@
     vc_hat <- vc$Estimate
     tot_v <- max(sum(vc_hat), 1e-8)
 
-    prof_ll_at <- function(idx, val) {
+    prof_ll_at <- function(idx, val, env_ws) {
       if (idx == M_tot) {
         if (val <= 0) return(-Inf)
         if (R == 0L) {
           ev <- .mfrm_reml_eval(cache, Zty, Xty, yty, numeric(0), sigma2_e = val)
           return(if (isTRUE(ev$ok)) ev$loglik else -Inf)
         }
-        start_u <- pmax(0.0, vc_hat[seq_len(R)])
+        start_u <- if (!is.null(env_ws$par)) env_ws$par else pmax(0.0, vc_hat[seq_len(R)])
         obj_u <- function(s2u) {
           lam <- sqrt(pmax(0.0, s2u) / val)
           ev <- .mfrm_reml_eval(cache, Zty, Xty, yty, lam, sigma2_e = val)
@@ -892,13 +901,14 @@
           -ev$loglik
         }
         opt <- stats::nlminb(start_u, obj_u, lower = rep(0.0, R),
-                             control = list(rel.tol = 1e-8, x.tol = 1e-8, eval.max = 250L, iter.max = 150L))
+                             control = list(rel.tol = 1e-6, x.tol = 1e-6, eval.max = 120L, iter.max = 80L))
+        if (is.finite(opt$objective) && all(is.finite(opt$par))) env_ws$par <- opt$par
         return(-opt$objective)
       }
       # Fix random component idx at val >= 0; optimize other random components and residual s2e > 0
       other_r <- setdiff(seq_len(R), idx)
       s2e_min <- max(1e-10 * tot_v, 1e-12)
-      start_p <- c(pmax(0.0, vc_hat[other_r]), max(vc_hat[M_tot], s2e_min))
+      start_p <- if (!is.null(env_ws$par)) env_ws$par else c(pmax(0.0, vc_hat[other_r]), max(vc_hat[M_tot], s2e_min))
       obj_p <- function(par) {
         s2e <- par[length(par)]
         if (!is.finite(s2e) || s2e <= 0) return(1e30)
@@ -912,23 +922,28 @@
       }
       opt <- stats::nlminb(start_p, obj_p,
                            lower = c(rep(0.0, length(other_r)), s2e_min),
-                           control = list(rel.tol = 1e-8, x.tol = 1e-8, eval.max = 250L, iter.max = 150L))
+                           control = list(rel.tol = 1e-6, x.tol = 1e-6, eval.max = 120L, iter.max = 80L))
+      if (is.finite(opt$objective) && all(is.finite(opt$par))) env_ws$par <- opt$par
       -opt$objective
     }
 
+    u_tol <- max(1e-5, 5e-4 * tot_v)
     for (u in seq_len(M_tot)) {
-      target <- function(v) (prof_ll_at(u, v) - ll_max) + cutoff
+      ws_lo <- new.env(parent = emptyenv()); ws_lo$par <- NULL
+      ws_hi <- new.env(parent = emptyenv()); ws_hi$par <- NULL
+      target_lo <- function(v) (prof_ll_at(u, v, ws_lo) - ll_max) + cutoff
+      target_hi <- function(v) (prof_ll_at(u, v, ws_hi) - ll_max) + cutoff
       is_bnd <- isTRUE(vc$Boundary[u])
       if (is_bnd) {
         lo <- 0.0
       } else {
-        t0 <- if (u == M_tot) -1 else tryCatch(target(0.0), error = function(e) NA_real_)
+        t0 <- if (u == M_tot) -1 else tryCatch(target_lo(0.0), error = function(e) NA_real_)
         if (!is.finite(t0) || t0 >= 0) {
           lo <- 0.0
           is_bnd <- TRUE
         } else {
           lo_min <- if (u == M_tot) max(1e-10 * tot_v, 1e-12) else 0.0
-          lo <- tryCatch(stats::uniroot(target, c(lo_min, vc_hat[u]), tol = max(1e-6, 1e-4 * tot_v))$root,
+          lo <- tryCatch(stats::uniroot(target_lo, c(lo_min, vc_hat[u]), tol = u_tol)$root,
                          error = function(e) 0.0)
         }
       }
@@ -937,14 +952,14 @@
       hi <- vc_hat[u] + hi_step
       found_hi <- FALSE
       for (k in seq_len(14L)) {
-        tv <- tryCatch(target(hi), error = function(e) NA_real_)
+        tv <- tryCatch(target_hi(hi), error = function(e) NA_real_)
         if (is.finite(tv) && tv < 0) { found_hi <- TRUE; break }
         hi_step <- hi_step * 2.0
         hi <- vc_hat[u] + hi_step
         if (hi > 1e4 * max(1.0, tot_v)) break
       }
       if (found_hi) {
-        hi_root <- tryCatch(stats::uniroot(target, c(vc_hat[u], hi), tol = max(1e-6, 1e-4 * tot_v))$root,
+        hi_root <- tryCatch(stats::uniroot(target_hi, c(vc_hat[u], hi), tol = u_tol)$root,
                             error = function(e) NA_real_)
       } else {
         hi_root <- NA_real_

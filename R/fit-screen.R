@@ -322,22 +322,23 @@
 }
 
 # Explicit IDs distinguish an essay or occasion from the person who produced it.
-.mfrm_rating_patterns <- function(fit, rater, criterion, unit, ready = FALSE, keep_plan = FALSE) {
+.mfrm_rating_patterns <- function(fit, rater, criterion = NULL, unit = NULL, ready = FALSE, keep_plan = FALSE) {
   enc <- fit$encoding
-  if (!is.character(rater) || length(rater) != 1L || !is.character(criterion) ||
-      length(criterion) != 1L || !all(c(rater, criterion) %in% enc$base_facets) ||
+  if (!is.character(rater) || length(rater) != 1L || !rater %in% enc$base_facets ||
+      (!is.null(criterion) && (!is.character(criterion) || length(criterion) != 1L || !criterion %in% enc$base_facets)) ||
       (!is.null(unit) && !is.character(unit)))
-    stop("Supply the rater and criterion facet names, and optional unit column names.", call. = FALSE)
-  keys <- c(enc$person_col, unit, rater, criterion)
+    stop("Supply a rater facet name, optional criterion facet name, and optional unit column names.", call. = FALSE)
+  has_crit <- !is.null(criterion)
+  keys <- c(enc$person_col, unit, rater, if (has_crit) criterion)
   if (anyDuplicated(keys) || enc$score_col %in% keys || !all(keys %in% names(enc$retained_data)))
     stop("Unit columns must be distinct retained identifiers in addition to the person.", call. = FALSE)
   use <- enc$weight > 0
   dat <- as.data.frame(enc$retained_data)[use, keys, drop = FALSE]
   if (anyNA(dat) || any(vapply(dat[unit], function(x) any(!nzchar(trimws(as.character(x)))), logical(1))))
     stop("A retained rating has a missing unit identifier.", call. = FALSE)
-  names(dat) <- c("person", if (length(unit)) paste0("unit", seq_along(unit)), "Level", "criterion")
+  names(dat) <- c("person", if (length(unit)) paste0("unit", seq_along(unit)), "Level", if (has_crit) "criterion")
   dat$Score <- enc$rating_min + enc$score0[use]
-  groups <- setdiff(names(dat), c("criterion", "Score"))
+  groups <- setdiff(names(dat), c(if (has_crit) "criterion", "Score"))
   cat_grp <- .mfrm_group_indices_list(dat, c("Level", "Score"))
   categories <- data.frame(
     Level = cat_grp$keys$Level,
@@ -347,16 +348,18 @@
   )
   unit_grp <- .mfrm_group_indices_list(dat, groups)
   by_unit <- unit_grp$keys
-  by_unit$Criteria <- vapply(unit_grp$rows, function(i) length(unique(dat$criterion[i])), integer(1))
-  by_unit$Repeated <- vapply(unit_grp$rows, function(i) anyDuplicated(dat$criterion[i]) > 0L, logical(1))
-  by_unit$Same <- vapply(unit_grp$rows, function(i) length(unique(dat$Score[i])) == 1L, logical(1))
+  if (has_crit) {
+    by_unit$Criteria <- vapply(unit_grp$rows, function(i) length(unique(dat$criterion[i])), integer(1))
+    by_unit$Repeated <- vapply(unit_grp$rows, function(i) anyDuplicated(dat$criterion[i]) > 0L, logical(1))
+    by_unit$Same <- vapply(unit_grp$rows, function(i) length(unique(dat$Score[i])) == 1L, logical(1))
+  }
   ul_grp <- .mfrm_group_indices_list(by_unit, "Level")
   units <- data.frame(
     Level = ul_grp$keys$Level,
     Units = lengths(ul_grp$rows),
-    MultiCriterionUnits = vapply(ul_grp$rows, function(i) sum(by_unit$Criteria[i] >= 2L & !by_unit$Repeated[i]), integer(1)),
-    AllEqualUnits = vapply(ul_grp$rows, function(i) sum(by_unit$Criteria[i] >= 2L & !by_unit$Repeated[i] & by_unit$Same[i]), integer(1)),
-    RepeatedCriterionUnits = vapply(ul_grp$rows, function(i) sum(by_unit$Repeated[i]), integer(1)),
+    MultiCriterionUnits = if (has_crit) vapply(ul_grp$rows, function(i) sum(by_unit$Criteria[i] >= 2L & !by_unit$Repeated[i]), integer(1)) else rep(NA_integer_, length(ul_grp$rows)),
+    AllEqualUnits = if (has_crit) vapply(ul_grp$rows, function(i) sum(by_unit$Criteria[i] >= 2L & !by_unit$Repeated[i] & by_unit$Same[i]), integer(1)) else rep(NA_integer_, length(ul_grp$rows)),
+    RepeatedCriterionUnits = if (has_crit) vapply(ul_grp$rows, function(i) sum(by_unit$Repeated[i]), integer(1)) else rep(NA_integer_, length(ul_grp$rows)),
     stringsAsFactors = FALSE
   )
   endpoints <- .mfrm_score_endpoints(enc)
@@ -389,6 +392,12 @@
                AtMinimum = integer(0), AtMaximum = integer(0), RowsWith3Plus = integer(0),
                BottomTwo = integer(0), TopTwo = integer(0), BottomTwoPercent = numeric(0),
                TopTwoPercent = numeric(0), stringsAsFactors = FALSE)
+  }
+  if (!has_crit) {
+    return(list(categories = as.data.frame(categories), units = as.data.frame(units),
+                unit_columns = c(enc$person_col, unit), by_rater = as.data.frame(by_rater),
+                by_criterion = data.frame(), rater_facet = rater, criterion_facet = NULL,
+                matching_columns = unique(c(enc$person_col, unit, setdiff(enc$base_facets, rater)))))
   }
   dat$expected <- if (ready) as.numeric(stats::fitted(fit, type = "response"))[use] else NA_real_
   pat_grp <- .mfrm_group_indices_list(dat, c("Level", "criterion"))

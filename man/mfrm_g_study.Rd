@@ -20,7 +20,7 @@ mfrm_g_study(
   \item{task}{Character string naming the task column when \code{facets = NULL}.}
   \item{method}{Variance-component estimator (\code{"anova"}, \code{"minque0"}, \code{"urgenova"}, or \code{"reml"}). Use \code{"reml"} for MAR-consistent estimation under missingness/unbalance, boundary-zero profile-likelihood confidence intervals, positive-semidefinite multivariate covariance components, and fixed facets with incomplete, unbalanced, nested, or replicated designs.}
   \item{missing}{Missing-value policy (\code{"error"} or \code{"omit"}).}
-  \item{facets}{Character vector of non-person facet column names.}
+  \item{facets}{Character vector of non-person facet column names. Always pass \code{facets = ...} by name: \code{scores} is the second positional argument while \code{facets} is the eighth.}
   \item{facet_roles}{Optional character vector naming each non-person facet
   column exactly once with \code{"random"} or \code{"fixed"}. Use the column
   names in the data, including when \code{facets} has display labels.

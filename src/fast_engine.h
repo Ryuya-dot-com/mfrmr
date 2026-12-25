@@ -1586,6 +1586,7 @@ struct FastFitOutput {
 
   // Direct unconstrained structural coordinates xi (for explanatory formulas, step constraints, warm starts, & vcov)
   std::vector<double> xi_est;
+  std::vector<double> xi_info;
   std::vector<double> xi_cov_model;
   std::vector<double> xi_cov_sandwich;
 

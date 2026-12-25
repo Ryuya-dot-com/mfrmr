@@ -9,7 +9,7 @@ test_that("methods_specification accurately reports MML modes, polarity, centeri
   expect_identical(ms_fit, ms_wf)
   expect_match(ms_fit, "Rating Scale Model \\(RSM\\)")
   expect_match(ms_fit, "marginal maximum likelihood \\(MML\\)")
-  expect_match(ms_fit, "mfrmr \\(version 0\\.4\\.13\\)")
+  expect_match(ms_fit, sprintf("mfrmr \\(version %s\\)", gsub("\\.", "\\\\.", as.character(utils::packageVersion("mfrmr")))))
   expect_match(ms_fit, "negatively oriented")
   expect_match(ms_fit, "centered to sum to zero \\(mean = 0 logits\\) across all levels")
   expect_match(ms_fit, "freely estimated mean .* and freely estimated SD")

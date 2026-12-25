@@ -316,7 +316,7 @@
 #' # Freeze a random-testlet calibration and score incoming examinees with EAP.
 #' t_fit <- fit_mfrm_testlet(ratings[!incoming, ], "Person", "Rater",
 #'     c("Rater", "Criterion"), "Score", model = "RSM",
-#'     quad_points = 15L, inner_quad_points = 9L)
+#'     quad_points = 11L, inner_quad_points = 7L)
 #' t_bundle <- mfrm_calibration_bundle(t_fit, "testlet-v1")
 #' t_batch <- score_mfrm_bundle(t_bundle, ratings[incoming, ],
 #'     leave_one_out = "Rater", cut_scores = 0)

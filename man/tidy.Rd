@@ -38,7 +38,8 @@ tidy(x, ...)
 
 \method{tidy}{mfrm_testlet}(
   x,
-  component = c("facets", "variance", "steps", "persons", "slopes", "interactions"),
+  component = c("facets", "variance", "steps", "persons", "slopes",
+    "interactions", "population"),
   conf.level = 0.95,
   se_type = c("model", "sandwich"),
   ...
@@ -60,7 +61,7 @@ tidy(x, ...)
 \item{component}{Component to extract: \code{"raters"}, \code{"facets"}, \code{"persons"},
 \code{"steps"}, \code{"slopes"}, \code{"population"}, \code{"explanatory"}, \code{"interactions"},
 \code{"g_study"}, \code{"d_study"}, \code{"dff"}, \code{"dff_pairwise"}, \code{"drift"}, \code{"testlet"},
-\code{"variance"} (\code{mfrm_testlet}), or \code{"severity"} / \code{"rater_drift"} / \code{"population"} (\code{mfrm_drift}).}
+\code{"variance"} (\code{mfrm_testlet}), \code{"population"} (\code{mfrm_fit}, \code{mfrm_testlet}, \code{mfrm_drift}), or \code{"severity"} / \code{"rater_drift"} (\code{mfrm_drift}).}
 
 \item{conf.level}{Confidence level for Wald intervals (default \code{0.95}).}
 

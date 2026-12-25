@@ -222,6 +222,7 @@
     }
     layout <- .mfrm_compute_xi_layout(enc)
     xi_est <- as.numeric(raw$xi_est)
+    xi_info <- raw$xi_info
     xi_cov_mod <- raw$xi_cov_model
     xi_cov_sw <- raw$xi_cov_sandwich
     full_xi_names <- layout$xi_names
@@ -231,6 +232,9 @@
     }
     if (length(xi_est) == length(full_xi_names)) {
         names(xi_est) <- full_xi_names
+        if (is.matrix(xi_info) && nrow(xi_info) == length(full_xi_names)) {
+            dimnames(xi_info) <- list(full_xi_names, full_xi_names)
+        }
         if (nrow(xi_cov_mod) == length(full_xi_names)) {
             dimnames(xi_cov_mod) <- list(full_xi_names, full_xi_names)
         }
@@ -367,7 +371,7 @@
         interactions = interactions_df, step_cumulative = raw$step_cum, alpha_obs = if (length(raw$alpha_obs) ==
             enc$n_obs) as.numeric(raw$alpha_obs) else rep(1, enc$n_obs), population = pop_list, covariance_model = cov_model,
         covariance_sandwich = cov_sandwich, step_covariance_model = step_cov_mod, step_covariance_sandwich = step_cov_sw,
-        slope_covariance_model = slope_cov_mod, slope_covariance_sandwich = slope_cov_sw, xi = xi_est, xi_covariance_model = xi_cov_mod,
+        slope_covariance_model = slope_cov_mod, slope_covariance_sandwich = slope_cov_sw, xi = xi_est, xi_information = xi_info, xi_covariance_model = xi_cov_mod,
         xi_covariance_sandwich = xi_cov_sw, xi_layout = layout, local_bias = bias_df, encoding = enc, control = ctrl_list,
         error = if (!is.null(raw$error) && nzchar(raw$error)) as.character(raw$error) else NULL,
         elapsed_sec = elapsed_sec), class = "mfrm_fit")
