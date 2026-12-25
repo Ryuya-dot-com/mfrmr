@@ -68,7 +68,7 @@ specify it if no name or several names suggest a rater.}
 
 \item{gtheory}{Named list of G-Study and D-Study options forwarded to \code{\link{step_mfrm_gtheory}} (e.g., \code{g_method}, \code{g_facets}, \code{nesting}, \code{g_scores}, \code{g_weights}, \code{g_facet_roles}, \code{g_fixed_weights}, \code{g_data}, \code{d_study_grid}, \code{target_g}, \code{target_phi}).}
 
-\item{diagnose}{Named list of diagnostic options forwarded to \code{\link{step_mfrm_diagnose}} (e.g., \code{mnsq_range}, \code{zstd_limit}, \code{fit_method}, \code{bias_df_method}, \code{dff_method}, \code{dff_min_obs}, \code{dff_focal}, \code{dff_reference}, \code{dff_p_adjust}, \code{dff_repeated}, \code{min_obs_for_decision}, \code{readiness_scope}, \code{threads}).}
+\item{diagnose}{Named list of diagnostic options forwarded to \code{\link{step_mfrm_diagnose}} (e.g., \code{mnsq_range}, \code{zstd_limit}, \code{fit_method}, \code{bias_df_method}, \code{dff_method}, \code{dff_min_obs}, \code{dff_focal}, \code{dff_reference}, \code{dff_p_adjust}, \code{dff_repeated}, \code{dff_purify}, \code{dff_anchor_levels}, \code{min_obs_for_decision}, \code{readiness_scope}, \code{threads}).}
 }
 \value{
 A completed \code{tidymfrm} object supporting \code{summary()}, \code{plot()},

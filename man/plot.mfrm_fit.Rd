@@ -74,7 +74,7 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
     on an interactive graphics device. Set \code{FALSE} for continuous output.
     There is no prompt for file devices, noninteractive sessions or knitr.}
   \item{show_matching}{Logical; for \code{plot.mfrm_dff(type = "review")} on
-    MH results, display distinct matched and usable person counts.}
+    two-group MH results, display distinct matched and usable person counts.}
   \item{level}{For DFF support, optional element labels in display order.
     For testlet variance and location intervals, the confidence level.
     For fitted models with \code{type = "persons"}, the nominal level of
@@ -84,7 +84,7 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
   \item{show_notes}{Logical; if \code{TRUE}, displays \code{attr(p, "mfrm_notes")} as a caption or below a Plotly widget.}
   \item{fit_statistic}{Horizontal mean-square statistic for pathway and rater plots. Use \code{"both"} for separate Infit and Outfit panels on the same scale.}
   \item{x}{An \pkg{mfrmr} model, diagnostic, bias, DFF, information, drift, G/D-Study object.}
-  \item{type}{Character string selecting the visualization panel: for DFF, \code{"contrast"} (default) or \code{"support"}, as described in \code{\link{analyze_dff}}; for diagnostic objects, \code{"pathway"}, \code{"residual_pca"} (first residual contrast), or \code{"fit_sensitivity"}; for fitted models, \code{"wright"}, \code{"pathway"}, \code{"steps"}, \code{"category_curves"}, \code{"persons"}, \code{"raters"}, \code{"person_fit"}, \code{"residual_qq"}, \code{"slopes"} (GPCM), \code{"qc"}, \code{"fit_sensitivity"} (flagged counts across MnSq ranges), or \code{"cut_sensitivity"} (pass rate and 90\% borderline counts across candidate \code{Fair(M)} cutoffs); for G-Studies, \code{"dstudy"} or \code{"variance"} (\code{NULL} chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, \code{"forest"} or \code{"pairwise"}; for information, \code{"information"}, \code{"level_information"} or \code{"ccc"}; for drift, \code{"trajectory"} or \code{"contrasts"}.}
+  \item{type}{Character string selecting the visualization panel: for DFF, \code{"contrast"} (default; two-group contrast forest or multi-group pairwise contrast forest), \code{"support"}, or \code{"review"} (summary table plot for two-group or multi-group screens), as described in \code{\link{analyze_dff}}; for diagnostic objects, \code{"pathway"}, \code{"residual_pca"} (first residual contrast), or \code{"fit_sensitivity"}; for fitted models, \code{"wright"}, \code{"pathway"}, \code{"steps"}, \code{"category_curves"}, \code{"persons"}, \code{"raters"}, \code{"person_fit"}, \code{"residual_qq"}, \code{"slopes"} (GPCM), \code{"qc"}, \code{"fit_sensitivity"} (flagged counts across MnSq ranges), or \code{"cut_sensitivity"} (pass rate and 90\% borderline counts across candidate \code{Fair(M)} cutoffs); for G-Studies, \code{"dstudy"} or \code{"variance"} (\code{NULL} chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, \code{"forest"} or \code{"pairwise"}; for information, \code{"information"}, \code{"level_information"} or \code{"ccc"}; for drift, \code{"trajectory"} or \code{"contrasts"}.}
   \item{top_n}{Maximum number of ranked bias cells or DFF elements to display.
     With \code{per_page}, the default cap of 25 is lifted. An explicit
     \code{top_n} limits the whole selection before splitting it into pages.
@@ -109,7 +109,7 @@ require a valid step calibration. If that calibration fails,
 with the reason. Inspect \code{\link{mfrm_step_thresholds}} for details.
 
 \strong{Large panels.} With \code{per_page}, the DFF support plot keeps
-both groups together and uses the same score-count colours across pages.
+all selected groups together and uses the same score-count colours across pages.
 Contrast plots rank eligible elements by absolute contrast and share one
 horizontal scale. Paging does not refit models or change multiplicity
 adjustments. Precision plots repeat all variance components while paging

@@ -20,7 +20,9 @@ step_mfrm_diagnose(
   dff_repeated = c("screen", "withhold"),
   dff_reference = NULL,
   min_obs_for_decision = 2L,
-  readiness_scope = c("strict", "partial")
+  readiness_scope = c("strict", "partial"),
+  dff_purify = FALSE,
+  dff_anchor_levels = NULL
 )
 }
 \arguments{
@@ -47,8 +49,20 @@ for the pre-0.4.8 permissive workflow threshold.}
 
 \item{dff_focal}{Optional focal group label passed to \code{\link[=analyze_dff]{analyze_dff()}}.}
 
-\item{dff_reference}{Optional reference group label. Specify both labels
-when more than two groups are present.}
+\item{dff_reference}{Optional reference group label passed to
+\code{\link[=analyze_dff]{analyze_dff()}}. With three or more groups and
+\code{dff_focal = NULL}, runs a multi-group omnibus test across all groups
+and stores pairwise follow-ups in \verb{summary(wf)$dff_pairwise} and
+\code{tidy(wf, "dff_pairwise")}; pass both \code{dff_reference} and
+\code{dff_focal} to restrict the screen to one pair.}
+
+\item{dff_purify}{Logical; if \code{TRUE}, runs stepwise sequential scale
+purification for \code{"mml_lrt"} or \code{"cml_lrt"} DFF tests. Cannot be
+combined with \code{dff_anchor_levels}.}
+
+\item{dff_anchor_levels}{Optional character vector of rater levels
+designated as invariant anchors for free-baseline \code{"mml_lrt"} or
+\code{"cml_lrt"} DFF tests. Cannot be combined with \code{dff_purify = TRUE}.}
 
 \item{min_obs_for_decision}{Minimum number of positive-weight ratings required
 for a person to enter the cut-score decision denominator (default \code{2L};

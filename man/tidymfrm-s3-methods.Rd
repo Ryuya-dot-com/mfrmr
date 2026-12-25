@@ -38,7 +38,7 @@ Standard S3 methods (\code{anova}, \code{predict}, \code{coef}, \code{vcov}, \co
 \method{as.data.frame}{tidymfrm}(x, row.names = NULL, optional = FALSE,
   component = c("raters", "facets", "persons", "steps", "slopes",
     "population", "explanatory", "interactions", "g_study", "d_study",
-    "dff", "drift", "testlet"), ...)
+    "dff", "dff_pairwise", "drift", "testlet"), ...)
 \method{mfrm_d_study}{tidymfrm}(x, design_grid = NULL, ..., plan = NULL)
 }
 \arguments{

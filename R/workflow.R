@@ -1184,8 +1184,17 @@ step_mfrm_gtheory <- function(wf,
 #'   matching [analyze_dff()]). Pass `dff_min_obs = 2L` for the pre-0.4.8
 #'   permissive workflow threshold.
 #' @param dff_focal Optional focal group label passed to [analyze_dff()].
-#' @param dff_reference Optional reference group label. Specify both labels
-#'   when more than two groups are present.
+#' @param dff_reference Optional reference group label passed to [analyze_dff()].
+#'   With three or more groups and `dff_focal = NULL`, runs a multi-group
+#'   omnibus test across all groups and stores pairwise follow-ups in
+#'   `summary(wf)$dff_pairwise` and `tidy(wf, "dff_pairwise")`; pass both
+#'   `dff_reference` and `dff_focal` to restrict the screen to one pair.
+#' @param dff_purify Logical; if `TRUE`, runs stepwise sequential scale
+#'   purification for `"mml_lrt"` or `"cml_lrt"` DFF tests. Cannot be combined
+#'   with `dff_anchor_levels`.
+#' @param dff_anchor_levels Optional character vector of rater levels designated
+#'   as invariant anchors for free-baseline `"mml_lrt"` or `"cml_lrt"` DFF
+#'   tests. Cannot be combined with `dff_purify = TRUE`.
 #' @param dff_repeated Use `"screen"` for the usual screening results or
 #'   `"withhold"` to suppress inference for the whole comparison if any
 #'   person has multiple ratings at a level in the selected groups.
@@ -1284,7 +1293,9 @@ step_mfrm_diagnose <- function(wf,
                                dff_repeated = c("screen", "withhold"),
                                dff_reference = NULL,
                                min_obs_for_decision = 2L,
-                               readiness_scope = c("strict", "partial")) {
+                               readiness_scope = c("strict", "partial"),
+                               dff_purify = FALSE,
+                               dff_anchor_levels = NULL) {
   if (!inherits(wf, "tidymfrm") || is.null(wf$fit)) {
     stop("Run `step_mfrm_measure()` before `step_mfrm_diagnose()`.", call. = FALSE)
   }
@@ -1333,6 +1344,8 @@ step_mfrm_diagnose <- function(wf,
       reference = dff_reference,
       p_adjust = dff_p_adjust,
       repeated = dff_repeated,
+      purify = dff_purify,
+      anchor_levels = dff_anchor_levels,
       threads = threads
     ), mfrm_dff_no_eligible = function(e) {
       warning(conditionMessage(e), call. = FALSE)
@@ -1376,7 +1389,7 @@ step_mfrm_diagnose <- function(wf,
     dff_support = dff_obj[["support"]],
     dff_settings = dff_obj[intersect(names(dff_obj),
       c("method", "facet", "group", "reference", "focal", "p_adjust", "strata_counts", "sign_note", "repeated",
-        "logistic_audit", "mh_matching", "mh_persons", "design", "groups"))],
+        "logistic_audit", "mh_matching", "mh_persons", "design", "groups", "purification", "anchor_levels"))],
     split_dff_audited = .mfrm_split_audited(dff_obj),
     decisions = decisions_tbl,
 
@@ -1421,7 +1434,7 @@ step_mfrm_diagnose <- function(wf,
 #'   \item{2. Measurement model and discrimination}{`step_facet`, `step_formula`, `slope_facet`, `slope_reference`, `slope_type`, `slope_prior_sd`, `facet_interactions`, `facet_formulas`, `facet_data`, `step_constraints`, `category_support`, `population_formula`, `person_data`, `population_sd`, `gpcm_mml_identification`, `person_score`, `occasion`, `testlet`.}
 #'   \item{3. Anchors, scale orientation, and missingness}{`anchors`, `group_anchors`, `positive_facets`, `dummy_facets`, `noncenter_facet`, `centering_scope`, `rating_min`, `rating_max`, `weight`, `missing_codes`, `repeated_ratings`, `on_unmatched_anchor`, `expected_design`, `rater_panels`, `rater_facet`.}
 #'   \item{4. G-Study and D-Study}{`g_method`, `nesting`, `g_facets`, `g_scores`, `g_weights`, `g_facet_roles`, `g_fixed_weights`, `g_data`, `d_study_grid`, `target_g`, `target_phi`.}
-#'   \item{5. Diagnostics, DFF, and cut-score decisions}{`mnsq_range`, `zstd_limit`, `fit_method`, `bias_df_method`, `dff_group`, `dff_method`, `dff_min_obs`, `dff_focal`, `dff_reference`, `dff_p_adjust`, `dff_repeated`, `cut_scores`, `min_obs_for_decision`, `compare_methods`, `bootstrap`.}
+#'   \item{5. Diagnostics, DFF, and cut-score decisions}{`mnsq_range`, `zstd_limit`, `fit_method`, `bias_df_method`, `dff_group`, `dff_method`, `dff_min_obs`, `dff_focal`, `dff_reference`, `dff_p_adjust`, `dff_repeated`, `dff_purify`, `dff_anchor_levels`, `cut_scores`, `min_obs_for_decision`, `compare_methods`, `bootstrap`.}
 #'   \item{6. Numerical and advanced controls}{`spec`, `control`, `quad_points`, `mml_integration`, `drift_quad_points`, `xtreme`, `whexact`, `facet_shrinkage`, `warn_connectivity`, `threads`. Advanced settings (such as `interaction_policy` or `facets_compat`) can be supplied via `spec = list(...)` and `control = list(...)`, or by passing a pre-fitted [fit_mfrm()] object into `mfrm_workflow(..., fit = fit)`.}
 #' }
 #' }
@@ -1735,7 +1748,7 @@ update.tidymfrm <- function(object, ..., control = list(), evaluate = TRUE) {
 as.data.frame.tidymfrm <- function(x, row.names = NULL, optional = FALSE,
                                    component = c("raters", "facets", "persons", "steps", "slopes",
                                                  "population", "explanatory", "interactions",
-                                                 "g_study", "d_study", "dff", "drift", "testlet"), ...) {
+                                                 "g_study", "d_study", "dff", "dff_pairwise", "drift", "testlet"), ...) {
   component <- match.arg(component)
   out <- as.data.frame(tidy.tidymfrm(x, component = component, ...))
   if (!is.null(row.names)) {

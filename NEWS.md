@@ -14,6 +14,12 @@ Unreleased.
     step thresholds), and `"mml_lrt"` adds person-clustered sandwich omnibus
     Wald tests (`SandwichStat`, `SandwichP`, `SandwichPAdj`, `SandwichFlagged`)
     for robustness under within-person dependence (such as halo).
+  - **`purify = TRUE` and `anchor_levels`** are now supported for both
+    two-group and multi-group `"mml_lrt"` and `"cml_lrt"` tests to prevent
+    anchor contamination under unbalanced DFF. `purify = TRUE` performs
+    stepwise sequential purification (retaining details in `$purification`);
+    `anchor_levels` runs a free-baseline LRT holding only the named levels
+    invariant across groups.
   - `"raju_welch"` computes Welch's heteroscedastic one-way omnibus *F*;
     `"mh"` computes the generalized Cochran-Mantel-Haenszel mean-score test
     with strata-connectivity checks; and `"logistic"` computes multi-df

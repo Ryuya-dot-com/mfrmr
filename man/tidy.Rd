@@ -15,7 +15,7 @@ tidy(x, ...)
   x,
   component = c("raters", "facets", "persons", "steps", "slopes",
     "population", "explanatory", "interactions", "g_study", "d_study",
-    "dff", "drift", "testlet"),
+    "dff", "dff_pairwise", "drift", "testlet"),
   conf.level = 0.95,
   use_real_se = FALSE,
   ...,
@@ -59,7 +59,7 @@ tidy(x, ...)
 
 \item{component}{Component to extract: \code{"raters"}, \code{"facets"}, \code{"persons"},
 \code{"steps"}, \code{"slopes"}, \code{"population"}, \code{"explanatory"}, \code{"interactions"},
-\code{"g_study"}, \code{"d_study"}, \code{"dff"}, \code{"drift"}, \code{"testlet"},
+\code{"g_study"}, \code{"d_study"}, \code{"dff"}, \code{"dff_pairwise"}, \code{"drift"}, \code{"testlet"},
 \code{"variance"} (\code{mfrm_testlet}), or \code{"severity"} / \code{"rater_drift"} / \code{"population"} (\code{mfrm_drift}).}
 
 \item{conf.level}{Confidence level for Wald intervals (default \code{0.95}).}

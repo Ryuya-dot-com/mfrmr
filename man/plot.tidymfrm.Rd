@@ -59,8 +59,10 @@ fits the symbols distinguish the two calculation methods. See
 Set \code{reference_bands} for custom limits or \code{half_widths} for the symmetric MnSq and ZSTD curve. See \code{\link{plot.mfrm_fit}}.
 \item \code{"cut_sensitivity"}: Candidate pass rate (\code{Fair(M) >= Cut}) and 90\% borderline examinee counts (\code{ModelSE} vs \code{RealSE}) across candidate \code{Fair(M)} cutoffs.
 \item \code{"steps"} / \code{"category_curves"}: Category characteristic curves (CCCs) and Andrich step thresholds.
-\item \code{"dff_review"} displays all screened raters with person counts,
-contrasts, unadjusted Wald intervals, and screening decisions.
+\item \code{"dff_review"} displays two-group person counts, contrasts,
+unadjusted Wald intervals, and screening decisions, or multi-group observed
+group counts, minimum group count, maximum pairwise difference, omnibus
+adjusted p-value, and screening decisions.
 \item \code{"dff_support"} displays person counts and score frequencies by
 rater and group after DFF diagnosis. Pass \code{level} to select raters and
 \code{top_n} to limit the number of raters (default 25 without paging).

@@ -51,6 +51,8 @@
   checks <- vapply(seq_len(nrow(screen)), function(i) {
     why <- screen$Reason[i]
     if (status[i] == "excluded") {
+      if (identical(why, "designated_anchor"))
+        return("Held invariant as a designated anchor level. Excluded from testing and multiplicity adjustment.")
       if (why %in% c("no_reference_ratings", "no_focal_ratings", "no_selected_ratings"))
         return("At least one group has no retained ratings here. Check group labels, assignments and omitted ratings.")
       if (identical(why, "single_group_only"))

@@ -10,7 +10,7 @@
 #' @param x A `tidymfrm`, `mfrm_fit`, `mfrm_gtheory`, `mfrm_testlet`, or `mfrm_drift` object.
 #' @param component Component to extract: `"raters"`, `"facets"`, `"persons"`,
 #'   `"steps"`, `"slopes"`, `"population"`, `"explanatory"`, `"interactions"`,
-#'   `"g_study"`, `"d_study"`, `"dff"`, or `"drift"`.
+#'   `"g_study"`, `"d_study"`, `"dff"`, `"dff_pairwise"`, `"drift"`, or `"testlet"`.
 #' @param conf.level Confidence level for Wald intervals (default `0.95`).
 #' @param use_real_se Logical; default `FALSE`. When `TRUE`, facet, rater and
 #'   person `std.error` and intervals use `RealSE` instead of `ModelSE`.

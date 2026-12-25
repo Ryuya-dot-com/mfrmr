@@ -4,12 +4,29 @@
 analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
     method = c("mml_lrt", "cml_lrt", "raju_welch", "mh", "logistic"),
     df_method = c("facets", "classical"), min_obs = 10, p_adjust = "holm", threads = 1L,
-    repeated = c("screen", "withhold"), reference = NULL) {
+    repeated = c("screen", "withhold"), reference = NULL,
+    purify = FALSE, anchor_levels = NULL) {
     .mfrm_validate_fit(fit)
     min_obs <- .mfrm_validate_count(min_obs, "min_obs", lower = 1L)
+    if (!is.logical(purify) || length(purify) != 1L || is.na(purify))
+        stop("`purify` must be TRUE or FALSE.", call. = FALSE)
+    if (!is.null(anchor_levels)) {
+        if (!is.character(anchor_levels) || !length(anchor_levels) ||
+            anyNA(anchor_levels) || any(!nzchar(trimws(anchor_levels))))
+            stop("`anchor_levels` must be a non-empty character vector of level names.", call. = FALSE)
+        if (anyDuplicated(anchor_levels))
+            stop("`anchor_levels` must not contain duplicate level names.", call. = FALSE)
+    }
+    if (isTRUE(purify) && !is.null(anchor_levels))
+        stop("Supply either `purify = TRUE` or `anchor_levels`, not both.", call. = FALSE)
+    m <- match.arg(method)
+    if ((isTRUE(purify) || !is.null(anchor_levels)) && !m %in% c("mml_lrt", "cml_lrt"))
+        stop("`purify` and `anchor_levels` are supported only for `method = 'mml_lrt'` and `'cml_lrt'`.",
+             call. = FALSE)
     .mfrm_analyze_dff(fit = fit, facet = facet, group = group, data = data, focal = focal,
-        method = match.arg(method), df_method = match.arg(df_method), min_obs = min_obs,
-        p_adjust = p_adjust, threads = threads, repeated = match.arg(repeated), reference = reference)
+        method = m, df_method = match.arg(df_method), min_obs = min_obs,
+        p_adjust = p_adjust, threads = threads, repeated = match.arg(repeated),
+        reference = reference, purify = purify, anchor_levels = anchor_levels)
 }
 
 
@@ -138,7 +155,8 @@ summary.mfrm_dff <- function(object, ...) {
         pairwise = pw, group_estimates = object[["group_estimates"]],
         design = object$design %||% "pairwise", groups = object$groups,
         flagged = flagged, eligibility = object$eligibility, screening = dff$screening,
-        support = object[["support"]], sign_note = object$sign_note, review = dff$review)
+        support = object[["support"]], sign_note = object$sign_note, review = dff$review,
+        purification = object[["purification"]], anchor_levels = object[["anchor_levels"]])
     out$logistic_audit <- object[["logistic_audit"]]
     out$mh_matching <- object[["mh_matching"]]
     out$mh_persons <- dff$mh_persons
@@ -192,6 +210,16 @@ print.summary.mfrm_dff <- function(x, ..., type = c("contrast", "support", "pair
     }
     cat(sprintf("  %s: %d | Max |Contrast|: %.4f\n",
                 .mfrm_dff_flag_label(ov$Adjustment), ov$Flagged, ov$MaxAbsContrast))
+    if (!is.null(x[["anchor_levels"]])) {
+        cat("  Designated anchor levels:", paste(x[["anchor_levels"]], collapse = ", "), "\n")
+    } else if (isTRUE(x[["purification"]]$enabled)) {
+        pf <- x[["purification"]]
+        cat(sprintf("  Purification: %s in %d step(s) | Split: %s | Anchor: %s\n",
+                    if (isTRUE(pf$converged)) "converged" else "stopped",
+                    pf$iterations,
+                    if (length(pf$split_elements)) paste(pf$split_elements, collapse = ", ") else "(none)",
+                    if (length(pf$anchor_elements)) paste(pf$anchor_elements, collapse = ", ") else "(none)"))
+    }
     if (!is.null(x$sign_note) && nzchar(x$sign_note)) {
         cat("  Sign convention:", x$sign_note, "\n")
     }

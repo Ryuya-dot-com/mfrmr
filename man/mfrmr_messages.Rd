@@ -282,6 +282,15 @@ to rows of \code{newdata} in their original order.
   using a floored surrogate precision. Inspect conditional SEs with
   \code{se_type = "conditional"}, add ratings per rater-wave, or simplify to
   \code{drift_mode = "markov_homo"} or \code{"static"}.}
+  \item{Multi-group DFF and anchor purification}{
+  In multi-group \code{\link{analyze_dff}}, \code{single_group_only} excludes
+  levels meeting \code{min_obs} in fewer than two groups, and
+  \code{mh_group_strata_disconnected} indicates that a multi-group MH level
+  lacks connected group pairs within shared score strata. For split-element
+  LRTs, \code{designated_anchor} marks levels held fixed via
+  \code{anchor_levels}, and \code{no_remaining_anchor_element} indicates that
+  stepwise purification (\code{purify = TRUE}) could not test a remaining
+  element without leaving zero invariant anchors.}
 }
 For a batch, examine \code{ReplicateID}, \code{Error}, \code{Reason},
 \code{InferenceReady} and \code{QuadratureStatus} in the compact result.

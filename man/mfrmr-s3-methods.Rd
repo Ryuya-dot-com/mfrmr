@@ -84,8 +84,8 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
 \usage{
 \method{print}{summary.mfrm_fit}(x, digits = 3L, max_rows = 12L, ...)
 \method{update}{mfrm_fit}(object, ..., control = list(), evaluate = TRUE)
-\method{print}{mfrm_dff}(x, ..., type = c("contrast", "support"))
-\method{print}{summary.mfrm_dff}(x, ..., type = c("contrast", "support"))
+\method{print}{mfrm_dff}(x, ..., type = c("contrast", "support", "pairwise"))
+\method{print}{summary.mfrm_dff}(x, ..., type = c("contrast", "support", "pairwise"))
 \method{predict}{mfrm_fit}(object, newdata = NULL,
   type = c("response", "probs", "prob", "link", "fair", "wle", "eap"),
   person_data = NULL, facet_data = NULL, se.fit = FALSE, ..., theta = NULL,
@@ -146,8 +146,9 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
     of successful new-ID predictions. \code{NULL} for \code{newdata} uses
     retained rating rows.}
   \item{type}{For DFF printing, \code{"contrast"} shows the usual test results.
-    Use \code{"support"} for group counts and score frequencies
-    (see \code{\link{analyze_dff}}). For prediction: \code{"response"} returns expected rubric scores,
+    Use \code{"support"} for group counts and score frequencies, or
+    \code{"pairwise"} for multiplicity-adjusted pairwise follow-up contrasts
+    in multi-group DFF (see \code{\link{analyze_dff}}). For prediction: \code{"response"} returns expected rubric scores,
     \code{"probs"} (alias \code{"prob"}) category probabilities,
     \code{"link"} the unscaled ability-plus-facet predictor,
     \code{"fair"} stored person FairM, and \code{"eap"}/\code{"wle"}

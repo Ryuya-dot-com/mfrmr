@@ -2,14 +2,15 @@
 \alias{analyze_dff}
 \title{Differential Facet Functioning (Parallel Split-Element LRT, RajuSA-Welch, MH, and Logistic)}
 \description{
-Screens Differential Facet Functioning (DFF) of raters, tasks, or criteria across reference and focal groups via warm-started parallel C++ split-element \code{MML} LRT (with person-clustered sandwich SEs and latent-regression group impact control), \code{CML} LRT, FACETS \code{RajuSA-Welch} contrasts, stratified Mantel-Haenszel, or cumulative-logit LRT.
+Screens Differential Facet Functioning (DFF) of raters, tasks, or criteria across two or more examinee groups (two-group contrasts or multi-group omnibus tests with protected pairwise follow-ups), with optional stepwise purification or designated anchors for split-element LRTs, via warm-started parallel C++ split-element \code{MML} LRT (with person-clustered sandwich SEs and latent-regression group impact control), \code{CML} LRT, FACETS \code{RajuSA-Welch} contrasts, stratified Mantel-Haenszel, or cumulative-logit LRT.
 }
 \usage{
 analyze_dff(
   fit, facet, group, data = NULL, focal = NULL,
   method = c("mml_lrt", "cml_lrt", "raju_welch", "mh", "logistic"),
   df_method = c("facets", "classical"), min_obs = 10, p_adjust = "holm",
-  threads = 1L, repeated = c("screen", "withhold"), reference = NULL)
+  threads = 1L, repeated = c("screen", "withhold"), reference = NULL,
+  purify = FALSE, anchor_levels = NULL)
 }
 \arguments{
   \item{fit}{A fitted model object returned by \code{\link{fit_mfrm}}.}
@@ -25,15 +26,18 @@ analyze_dff(
   (\code{reference} sets the baseline group order). Supplying both
   \code{reference} and \code{focal} restricts analysis to that pair; supplying
   only \code{focal} warns about excluded groups.}
-  \item{method}{DFF test family: \code{"mml_lrt"} (default C++ split-element MML likelihood-ratio test), \code{"cml_lrt"} (C++ split-element CML LRT), \code{"raju_welch"} (fixed-calibration pairwise contrast), \code{"mh"} (stratified mean-score Mantel-Haenszel), \code{"logistic"} (cumulative-logit uniform/non-uniform LRT).}
+  \item{method}{DFF test family: \code{"mml_lrt"} (default C++ split-element MML likelihood-ratio test), \code{"cml_lrt"} (C++ split-element CML LRT), \code{"raju_welch"} (fixed-calibration two-group contrast or multi-group Welch heteroscedastic one-way omnibus F), \code{"mh"} (stratified mean-score Mantel-Haenszel), \code{"logistic"} (cumulative-logit uniform/non-uniform LRT).}
   \item{df_method}{Degrees-of-freedom convention when \code{method = "raju_welch"} (\code{"facets"} or \code{"classical"}).}
   \item{repeated}{\code{"screen"} retains the screening statistics.
   With \code{"withhold"}, if a person has multiple ratings at any one level
-  of the target facet across the two selected groups, all inferential results
-  for that comparison are withheld. Descriptive contrasts are retained.}
+  of the target facet across the selected groups, all inferential results
+  for that comparison are withheld (both omnibus and pairwise inference in
+  multi-group designs). Descriptive contrasts are retained.}
   \item{min_obs}{Minimum required ratings per group for an element to be tested (default \code{10}, matching \code{dff_min_obs = 10L} in \code{\link[=mfrm_analysis]{mfrm_analysis()}} and \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}}).}
   \item{p_adjust}{Multiple-testing adjustment method passed to \ifelse{latex}{\code{stats::p.adjust}}{\code{\link[stats]{p.adjust}}} (default \code{"holm"}).}
   \item{threads}{Integer number of C++ worker threads for parallel split-element refits (default \code{1L}).}
+  \item{purify}{Logical; if \code{TRUE} (supported for \code{method = "mml_lrt"} and \code{"cml_lrt"}), runs stepwise sequential scale purification so flagged elements are split across groups instead of contaminating the invariant anchor baseline. Returns details in \code{$purification}. Cannot be combined with \code{anchor_levels}.}
+  \item{anchor_levels}{Optional character vector of facet levels designated as invariant anchors for \code{method = "mml_lrt"} or \code{"cml_lrt"}. Uses a free-baseline likelihood-ratio test holding only those levels invariant across groups (excluded from the test table with reason \code{"designated_anchor"}). Cannot be combined with \code{purify = TRUE}.}
 }
 \value{
 An S3 object of class \code{"mfrm_dff"} containing \code{table} (two-group contrast table or multi-group omnibus test table), \code{method}, \code{design} (\code{"pairwise"} or \code{"multigroup"}), \code{groups}, \code{reference}, \code{focal}, and for multi-group designs \code{omnibus}, \code{pairwise}, and (for parametric/logistic methods) \code{group_estimates}. Multi-group \code{"mml_lrt"} also reports person-clustered sandwich omnibus Wald statistics (\code{SandwichStat}, \code{SandwichP}, \code{SandwichPAdj}, \code{SandwichFlagged}) alongside \code{SandwichP} in \code{pairwise}. Supports \code{print(..., type = c("contrast", "support", "pairwise"))}, \code{summary()}, and \code{plot()}.
@@ -56,7 +60,7 @@ With positive orientation the direction of the score difference reverses.
 
 Supplied \code{data} must contain exactly the retained calibration
 ratings and weights after applying the calibration missing-code, ID and weight rules. Supply either the original table or the retained ratings. Reordered ratings are matched by calibration columns. For identical ratings with distinct group labels, supply the original order if the labels cannot be matched to saved groups.
-The \code{row_usage} table lists each retained calibration input row, its group label, and its selection as reference, focal, missing group or other group before element-specific eligibility checks. Original row numbers are \code{NA} for older fits that did not store them.
+The \code{row_usage} table lists each retained calibration input row, its group label, and its selection as \code{"included"} (multi-group), \code{"reference"}, \code{"focal"}, missing group or other group before element-specific eligibility checks. Original row numbers are \code{NA} for older fits that did not store them.
 }
 
 \subsection{Eligibility, support counts, and repeated ratings}{
@@ -81,7 +85,7 @@ error condition carries the same \code{eligibility} table. An all-unavailable
 test size or power.
 
 Use \code{print(x, type = "support")} or \code{plot(x, type = "support")}
-to inspect the counts behind a two-group comparison. The table
+to inspect the counts behind a two-group or multi-group comparison. The table
 \code{summary(x)$support} includes excluded elements. For each group,
 \code{GroupPersons} counts distinct persons across all elements.
 \code{Persons} counts those observed at this element and \code{SharedPersons}
@@ -209,6 +213,40 @@ Other fixed-calibration screens also withhold inferential output if the source i
 not ready.
 }
 
+\subsection{Multi-group omnibus tests, pairwise follow-ups, and anchor purification}{
+When \code{group} has three or more levels and \code{focal = NULL},
+\code{analyze_dff()} fits a multi-group omnibus test in \code{$table} (also
+stored in \code{$omnibus}) and protected pairwise follow-ups in \code{$pairwise}
+(accessible via \code{print(x, type = "pairwise")},
+\code{format_mfrm_table(x, component = "pairwise")},
+\code{summary(wf)$dff_pairwise}, and \code{tidy(wf, "dff_pairwise")}).
+Within-element adjusted p-values are recorded in \code{pAdj}, global adjusted
+p-values in \code{pAdjGlobal}, and protected flags in \code{Flagged}
+(requiring both \code{OmnibusFlagged} and pairwise significance). Eligibility
+reports \code{GroupsObserved} and \code{GroupsEligible}; levels meeting
+\code{min_obs} in fewer than two groups are excluded with reason
+\code{single_group_only}. Multi-group \code{method = "mh"} checks strata
+connectivity across groups and withholds disconnected levels with
+\code{mh_group_strata_disconnected}. Multi-group \code{method = "mml_lrt"}
+adds person-clustered sandwich omnibus Wald tests (\code{SandwichStat},
+\code{SandwichP}, \code{SandwichPAdj}, \code{SandwichFlagged}) alongside
+pairwise \code{SandwichP} for robustness under within-person dependence.
+
+For \code{method = "mml_lrt"} and \code{"cml_lrt"} (both two-group and
+multi-group), \code{purify = TRUE} runs stepwise sequential purification so
+flagged elements are split across groups instead of contaminating the invariant
+baseline; iteration details are saved in \code{$purification}. If testing an
+unsplit element would leave zero invariant anchors, it is skipped with reason
+\code{no_remaining_anchor_element}. Alternatively, \code{anchor_levels} runs
+a free-baseline LRT holding only the specified levels invariant across groups
+(excluding them from the test table with reason \code{designated_anchor}).
+
+Under strong group ability impact, fixed-calibration
+\code{method = "raju_welch"} can be affected by \code{EAP} posterior
+shrinkage; prefer \code{person_score = "WLE"} in \code{\link{fit_mfrm}} or
+use \code{method = "mml_lrt"} / \code{"cml_lrt"} to model group impact.
+}
+
 \subsection{Saved objects from earlier versions}{
 An MH result saved before plan matching cannot establish that its groups were
 comparable; rerun it on the original ratings to replace
@@ -284,4 +322,20 @@ dff_guarded <- analyze_dff(
   repeated = "withhold"
 )
 summary(dff_guarded)$screening
+
+# 5. Multi-group omnibus DFF, pairwise follow-ups, and purified/anchored CML LRT
+persons <- sort(unique(ratings$Person))
+g3 <- setNames(rep(c("G1", "G2", "G3"), length.out = length(persons)), persons)
+ratings$Group3 <- g3[ratings$Person]
+dff_mg <- analyze_dff(fit, facet = "Rater", group = "Group3", data = ratings,
+                      method = "raju_welch")
+print(dff_mg, type = "pairwise")
+plot(dff_mg, type = "review")
+
+dff_pur <- analyze_dff(fit, facet = "Criterion", group = "Group3", data = ratings,
+                       method = "cml_lrt", purify = TRUE)
+dff_pur$purification
+dff_anc <- analyze_dff(fit, facet = "Criterion", group = "Group3", data = ratings,
+                       method = "cml_lrt", anchor_levels = c("Content", "Organization"))
+dff_anc$table[, c("Level", "Statistic", "pAdj", "Flagged")]
 }

@@ -208,3 +208,109 @@ test_that("multi-group mml_lrt sandwich omnibus Wald is finite and reference-inv
   expect_equal(r1$table$SandwichP, r2$table$SandwichP, tolerance = 1e-4)
   expect_output(print(r1), "SandwichStat/SandwichP")
 })
+
+test_that("purify and anchor_levels validate inputs and remove anchor contamination", {
+  set.seed(41310)
+  N <- 180L
+  grp <- rep(c("G1", "G2", "G3"), each = N / 3L)
+  th <- rnorm(N, mean = c(G1 = -0.3, G2 = 0.0, G3 = 0.3)[grp], sd = 1.0)
+  g <- expand.grid(crit = c("C1", "C2", "C3"), rater = c("R1", "R2"), p = seq_len(N))
+  cdiff <- c(C1 = -0.2, C2 = 0.0, C3 = 0.2)
+  rsev <- c(R1 = -0.15, R2 = 0.15)
+  steps <- c(-1.0, 0.0, 1.0)
+  shift <- ifelse(g$crit == "C1" & grp[g$p] == "G3", 1.1, 0.0)
+  eta <- th[g$p] - rsev[g$rater] - cdiff[g$crit] - shift
+  lin <- cbind(0, eta - steps[1], 2 * eta - sum(steps[1:2]), 3 * eta - sum(steps))
+  lin <- lin - apply(lin, 1, max); pr <- exp(lin); pr <- pr / rowSums(pr)
+  y <- rowSums(t(apply(pr, 1, cumsum)) < runif(length(eta))) + 1L
+  df <- data.frame(Person = sprintf("P%03d", g$p), Rater = as.character(g$rater),
+                   Criterion = as.character(g$crit), Group = grp[g$p],
+                   Score = as.integer(y), stringsAsFactors = FALSE)
+  fit <- fit_mfrm(df, "Person", c("Rater", "Criterion"), "Score",
+                  model = "PCM", step_facet = "Criterion", method = "MML")
+
+  # Validation checks
+  expect_error(analyze_dff(fit, "Criterion", "Group", data = df, method = "raju_welch", purify = TRUE),
+               "mml_lrt")
+  expect_error(analyze_dff(fit, "Criterion", "Group", data = df, method = "mh", anchor_levels = "C2"),
+               "mml_lrt")
+  expect_error(analyze_dff(fit, "Criterion", "Group", data = df, method = "cml_lrt",
+                           purify = TRUE, anchor_levels = "C2"), "not both")
+  expect_error(analyze_dff(fit, "Criterion", "Group", data = df, method = "cml_lrt",
+                           anchor_levels = c("C2", "C9")), "Unknown")
+  expect_error(analyze_dff(fit, "Criterion", "Group", data = df, method = "cml_lrt",
+                           anchor_levels = c("C2", "C2")), "duplicate")
+  expect_error(analyze_dff(fit, "Criterion", "Group", data = df, method = "cml_lrt",
+                           anchor_levels = c("C1", "C2", "C3")),
+               class = "mfrm_dff_no_eligible")
+
+  # Explicit designated anchors (C2, C3): tests only C1 cleanly
+  r_anc <- analyze_dff(fit, "Criterion", "Group", data = df, method = "cml_lrt",
+                       min_obs = 10L, anchor_levels = c("C2", "C3"))
+  expect_identical(r_anc$table$Level, "C1")
+  expect_true(isTRUE(r_anc$table$Flagged[1L]))
+  expect_identical(r_anc$eligibility$Reason[match(c("C2", "C3"), r_anc$eligibility$Level)],
+                   c("designated_anchor", "designated_anchor"))
+  expect_output(print(r_anc), "Designated anchor levels: C2, C3")
+
+  # Stepwise purification (multigroup CML-LRT)
+  r_p <- analyze_dff(fit, "Criterion", "Group", data = df, method = "cml_lrt",
+                     min_obs = 10L, purify = TRUE)
+  expect_true(isTRUE(r_p$purification$enabled))
+  expect_true("C1" %in% r_p$purification$split_elements)
+  expect_true(isTRUE(r_p$table$Flagged[r_p$table$Level == "C1"]))
+  expect_false(isTRUE(r_p$table$Flagged[r_p$table$Level == "C2"]))
+  expect_false(isTRUE(r_p$table$Flagged[r_p$table$Level == "C3"]))
+  expect_output(print(r_p), "Purification:")
+  expect_output(print(summary(r_p)), "Purification:")
+
+  # 2-group purify & anchor_levels (G1 vs G3)
+  r_2p <- analyze_dff(fit, "Criterion", "Group", data = df, reference = "G1", focal = "G3",
+                      method = "mml_lrt", min_obs = 10L, purify = TRUE)
+  expect_true(isTRUE(r_2p$purification$enabled))
+  expect_true(isTRUE(r_2p$table$Flagged[r_2p$table$Level == "C1"]))
+  expect_false(isTRUE(r_2p$table$Flagged[r_2p$table$Level == "C2"]))
+  r_2a <- analyze_dff(fit, "Criterion", "Group", data = df, reference = "G1", focal = "G3",
+                      method = "mml_lrt", min_obs = 10L, anchor_levels = c("C2", "C3"))
+  expect_identical(r_2a$table$Level, "C1")
+  expect_true(isTRUE(r_2a$table$Flagged[1L]))
+})
+
+test_that("workflow exposes dff_pairwise via as.data.frame and forwards dff_purify / dff_anchor_levels", {
+  set.seed(41309)
+  N <- 120L
+  grp <- rep(c("G1", "G2", "G3"), each = N / 3L)
+  th <- rnorm(N, mean = c(G1 = -0.2, G2 = 0.0, G3 = 0.2)[grp], sd = 1.0)
+  g <- expand.grid(crit = c("C1", "C2"), rater = c("R1", "R2", "R3"), p = seq_len(N))
+  rsev <- c(R1 = -0.2, R2 = 0.0, R3 = 0.2)
+  cdiff <- c(C1 = -0.15, C2 = 0.15)
+  steps <- c(-0.9, 0.0, 0.9)
+  shift <- ifelse(g$rater == "R1" & grp[g$p] == "G3", 1.0, 0.0)
+  eta <- th[g$p] - rsev[g$rater] - cdiff[g$crit] - shift
+  lin <- cbind(0, eta - steps[1], 2 * eta - sum(steps[1:2]), 3 * eta - sum(steps))
+  lin <- lin - apply(lin, 1, max); pr <- exp(lin); pr <- pr / rowSums(pr)
+  y <- rowSums(t(apply(pr, 1, cumsum)) < runif(length(eta))) + 1L
+  df <- data.frame(Person = sprintf("P%03d", g$p), Rater = as.character(g$rater),
+                   Criterion = as.character(g$crit), Group = grp[g$p],
+                   Score = as.integer(y), stringsAsFactors = FALSE)
+  fit <- fit_mfrm(df, "Person", c("Rater", "Criterion"), "Score",
+                  model = "RSM", method = "MML")
+
+  wf_p <- mfrm_workflow(df, "Person", c("Rater", "Criterion"), "Score", fit = fit) |>
+    step_mfrm_diagnose(dff_group = "Group", dff_method = "cml_lrt",
+                       dff_min_obs = 10L, dff_purify = TRUE)
+  expect_equal(as.data.frame(wf_p, component = "dff_pairwise"),
+               as.data.frame(tidy(wf_p, component = "dff_pairwise")))
+  expect_true(isTRUE(wf_p$diagnostics$dff_settings$purification$enabled))
+
+  wf_a <- mfrm_analysis(
+    df, "Person", c("Rater", "Criterion"), "Score",
+    model = "RSM", method = "MML", dff_group = "Group",
+    diagnose = list(dff_method = "cml_lrt", dff_min_obs = 10L,
+                    dff_anchor_levels = c("R2", "R3"))
+  )
+  expect_identical(wf_a$diagnostics$dff$Level, "R1")
+  expect_identical(wf_a$diagnostics$dff_settings$anchor_levels, c("R2", "R3"))
+  expect_equal(as.data.frame(wf_a, component = "dff_pairwise"),
+               as.data.frame(tidy(wf_a, component = "dff_pairwise")))
+})

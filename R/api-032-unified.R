@@ -412,7 +412,8 @@
                                    df_method = c("facets", "classical"),
                                    min_obs = 5L,
                                    p_adjust = "holm",
-                                   threads = 1L, repeated = "screen", reference = NULL) {
+                                   threads = 1L, repeated = "screen", reference = NULL,
+                                   purify = FALSE, anchor_levels = NULL) {
   method <- match.arg(method)
   df_method <- match.arg(df_method)
   p_adjust <- match.arg(p_adjust, stats::p.adjust.methods)
@@ -539,7 +540,8 @@
       min_obs = min_obs, p_adjust = p_adjust, threads = threads,
       repeated = repeated, ref_lvl = ref_lvl, g_order = g_order,
       keep = keep, row_idx = row_idx, d_work = d_work, g_chr = g_chr,
-      group_labels = group_labels, source_readiness = source_readiness, f_sign = f_sign
+      group_labels = group_labels, source_readiness = source_readiness, f_sign = f_sign,
+      purify = purify, anchor_levels = anchor_levels
     ))
   }
   ref_lvl <- reference %||% setdiff(g_lvls, focal)[1L]
@@ -589,12 +591,29 @@
   eligibility$Reason[missing_ref] <- "no_reference_ratings"
   eligibility$Reason[missing_focal] <- "no_focal_ratings"
   eligibility$Reason[missing_ref & missing_focal] <- "no_selected_ratings"
+  if (!is.null(anchor_levels)) {
+    bad_anc <- setdiff(anchor_levels, all_elems)
+    if (length(bad_anc))
+      stop("Unknown `anchor_levels` for facet '", facet, "': ", paste(bad_anc, collapse = ", "), ".", call. = FALSE)
+    is_anc <- all_elems %in% anchor_levels
+    in_elig <- is_anc & eligibility$Eligible
+    if (any(is_anc & !eligibility$Eligible)) {
+      stop("Every level in `anchor_levels` must meet `min_obs` in both groups (not eligible: ",
+           paste(all_elems[is_anc & !eligibility$Eligible], collapse = ", "), ").", call. = FALSE)
+    }
+    eligibility$Eligible[in_elig] <- FALSE
+    eligibility$Reason[in_elig] <- "designated_anchor"
+  }
   support <- .mfrm_dff_support(elem, grp_fac, d_work[[enc0$person_col]], first,
     enc0$score0[row_idx], enc0$rating_min, enc0$n_cat, people, tab_eg, min_obs)
   cand_elems <- all_elems[eligibility$Eligible]
   if (!length(cand_elems)) {
-    msg <- sprintf("No elements of facet '%s' have at least `min_obs` = %d ratings in both reference ('%s') and focal ('%s') groups.",
-                   facet, min_obs, ref_lvl, foc_lvl)
+    msg <- if (!is.null(anchor_levels)) {
+      sprintf("No testable elements of facet '%s' remain outside `anchor_levels`.", facet)
+    } else {
+      sprintf("No elements of facet '%s' have at least `min_obs` = %d ratings in both reference ('%s') and focal ('%s') groups.",
+              facet, min_obs, ref_lvl, foc_lvl)
+    }
     stop(errorCondition(msg, class = "mfrm_dff_no_eligible", eligibility = eligibility,
                         mh_persons = if (method == "mh") .mfrm_mh_persons(eligibility),
                         support = support, repeated = repeated,
@@ -769,125 +788,157 @@
     base_readiness <- refit_readiness(base_enc, base_raw)
     ll_base <- as.numeric(base_raw$loglik)
 
-    # Prepare split-element specs for all candidate elements in parallel!
     f_pos <- match(facet, enc0$base_facets)
-    spec_list <- vector("list", length(cand_elems))
-    split_ids <- vector("list", length(cand_elems))
+    workers <- .mfrm_threads(threads)
+    obs_groups_map <- stats::setNames(rep(list(c(ref_lvl, foc_lvl)), length(all_elems)), all_elems)
+    base_fit_obj <- list(enc = base_enc, ids_map = list(), coarse = base_coarse, raw = base_raw, readiness = base_readiness)
 
-    for (k in seq_along(cand_elems)) {
-      el <- cand_elems[k]
-      d_sp <- d_work
-      is_el <- as.character(d_sp[[facet]]) == el
-      d_sp[[facet]] <- as.character(d_sp[[facet]])
-      ids <- tail(make.unique(c(all_elems, paste0(el, c("__REF__", "__FOC__")))), 2L)
-      split_ids[[k]] <- ids
-      d_sp[[facet]][is_el & grp_fac == ref_lvl] <- ids[1L]
-      d_sp[[facet]][is_el & grp_fac == foc_lvl] <- ids[2L]
-      # If split facet is also PCM step_facet, keep shared step thresholds across the split pair
-      sc_decl <- NULL
-      if (identical(enc0$model, "PCM") && identical(enc0$step_facet, facet)) {
-        K_st <- enc0$n_cat - 1L
-        sc_decl <- data.frame(
-          Level = rep(ids, each = K_st),
-          From = rep(enc0$rating_min + seq(0L, K_st - 1L), times = 2L),
-          To = rep(enc0$rating_min + seq_len(K_st), times = 2L),
-          Group = rep(paste0("sh_", seq_len(K_st)), times = 2L),
-          stringsAsFactors = FALSE
-        )
+    eval_2g_set <- function(D_cur, cached_base = NULL) {
+      bg_obj <- if (!length(D_cur)) {
+        cached_base
+      } else {
+        sp_bg <- .mfrm_dff_build_split_enc(d_work, grp_fac, enc0, facet, all_elems, D_cur,
+          obs_groups_map, est_method, pop_fml, pdata_g, pop_design)
+        ft_bg <- .mfrm_dff_fit_split_batch(list(sp_bg$enc), base_ctrl, final_ctrl, est_method, workers)
+        list(enc = sp_bg$enc, ids_map = sp_bg$ids_map,
+             coarse = ft_bg$coarse[[1L]], raw = ft_bg$raw[[1L]],
+             readiness = refit_readiness(sp_bg$enc, ft_bg$raw[[1L]]))
       }
-      enc_sp <- .mfrm_encode_dataset(
-        data = d_sp, person = enc0$person_col, facets = enc0$base_facets,
-        score = enc0$score_col, model = enc0$model, step_facet = enc0$step_facet,
-        method_in = est_method,
-        rating_min = enc0$rating_min, rating_max = enc0$rating_max,
-        repeated_ratings = enc0$repeated_ratings %||% "review",
-        weight = enc0$weight_col, positive_facets = enc0$base_facets[enc0$facet_signs > 0],
-        population_formula = pop_fml, person_data = pdata_g, person_id = enc0$person_col,
-        population_sd = if (is.null(pop_fml) || isTRUE(enc0$fix_pop_sd)) enc0$fixed_sigma %||% 1.0,
-        step_constraints = sc_decl
-      )
-      spec_list[[k]] <- pop_design(enc_sp)
+      # Build comparison specs needed for this background split set D_cur
+      need_spec <- list(); need_ids <- list(); need_k <- integer(0)
+      spec_map <- vector("list", length(cand_elems))
+      for (k in seq_along(cand_elems)) {
+        el <- cand_elems[k]
+        alt_set <- if (el %in% D_cur) setdiff(D_cur, el) else c(D_cur, el)
+        if (!length(alt_set)) {
+          spec_map[[k]] <- cached_base
+        } else if (!(el %in% D_cur) && length(alt_set) >= length(all_elems)) {
+          spec_map[[k]] <- list(no_anchor = TRUE)
+        } else {
+          need_k <- c(need_k, k)
+          sp_k <- .mfrm_dff_build_split_enc(d_work, grp_fac, enc0, facet, all_elems, alt_set,
+            obs_groups_map, est_method, pop_fml, pdata_g, pop_design)
+          need_spec[[length(need_spec) + 1L]] <- sp_k$enc
+          need_ids[[length(need_ids) + 1L]] <- sp_k$ids_map
+        }
+      }
+      if (length(need_spec)) {
+        ft_k <- .mfrm_dff_fit_split_batch(need_spec, base_ctrl, final_ctrl, est_method, workers)
+        for (j in seq_along(need_k)) {
+          spec_map[[need_k[j]]] <- list(
+            enc = need_spec[[j]], ids_map = need_ids[[j]],
+            coarse = ft_k$coarse[[j]], raw = ft_k$raw[[j]],
+            readiness = refit_readiness(need_spec[[j]], ft_k$raw[[j]])
+          )
+        }
+      }
+      rows_out <- lapply(seq_along(cand_elems), function(k) {
+        el <- cand_elems[k]
+        in_d <- el %in% D_cur
+        if (isTRUE(spec_map[[k]]$no_anchor)) {
+          return(data.frame(
+            Facet = facet, Level = el, ReferenceGroup = ref_lvl, FocalGroup = foc_lvl,
+            ObsRef = as.numeric(tab_eg[el, ref_lvl]), ObsFocal = as.numeric(tab_eg[el, foc_lvl]),
+            EstRef = NA_real_, EstFocal = NA_real_, Contrast = NA_real_,
+            SE = NA_real_, SandwichSE = NA_real_, WaldZ = NA_real_,
+            Statistic = NA_real_, df = NA_integer_, pValue = NA_real_,
+            InferenceStatus = "review_required",
+            InferenceReason = "no_remaining_anchor_element",
+            stringsAsFactors = FALSE
+          ))
+        }
+        aug_obj <- if (in_d) bg_obj else spec_map[[k]]
+        cmp_obj <- if (in_d) spec_map[[k]] else bg_obj
+        enc_sp <- aug_obj$enc; rw <- aug_obj$raw; cr_sp <- aug_obj$coarse
+        pair <- match(aug_obj$ids_map[[el]], enc_sp$facet_levels[[f_pos]])
+        i_ref <- pair[1L]; i_foc <- pair[2L]
+        est_sp <- rw$facet_est[[f_pos]]; cm_sp <- rw$facet_cov_model[[f_pos]]; cs_sp <- rw$facet_cov_sandwich[[f_pos]]
+        delta <- est_sp[i_foc] - est_sp[i_ref]
+        v_mod <- cm_sp[i_foc, i_foc] + cm_sp[i_ref, i_ref] - 2.0 * cm_sp[i_foc, i_ref]
+        se_mod <- if (is.finite(v_mod) && v_mod > 0) sqrt(v_mod) else NA_real_
+        se_sw <- NA_real_
+        if (identical(est_method, "MML") && nrow(cs_sp) >= max(i_ref, i_foc)) {
+          v_sw <- cs_sp[i_foc, i_foc] + cs_sp[i_ref, i_ref] - 2.0 * cs_sp[i_foc, i_ref]
+          if (is.finite(v_sw) && v_sw > 0) se_sw <- sqrt(v_sw)
+        }
+        rd_aug <- aug_obj$readiness; rd_cmp <- cmp_obj$readiness
+        readiness <- rd_aug
+        readiness$reason_codes <- unique(c(
+          if (length(rd_cmp$reason_codes)) paste0("base:", rd_cmp$reason_codes) else character(),
+          rd_aug$reason_codes
+        ))
+        ll_c <- as.numeric(cmp_obj$raw$loglik)
+        lr_raw <- 2.0 * (as.numeric(rw$loglik) - ll_c)
+        if (est_method == "MML") {
+          lr_coarse <- 2.0 * (as.numeric(cr_sp$loglik) - as.numeric(cmp_obj$coarse$loglik))
+          stable <- isTRUE(cmp_obj$coarse$converged) && isTRUE(cr_sp$converged) &&
+            is.finite(lr_coarse) && is.finite(lr_raw) &&
+            abs(lr_coarse - lr_raw) <= 1e-3 * max(1, abs(lr_raw))
+          if (!stable) readiness$reason_codes <- c(readiness$reason_codes, "dff_quadrature_sensitivity")
+        }
+        df_k <- as.integer(rw$n_free_par) - as.integer(cmp_obj$raw$n_free_par)
+        if (!is.finite(lr_raw) || lr_raw < -1e-7 * max(1, abs(ll_c)) || df_k < 1L)
+          readiness$reason_codes <- c(readiness$reason_codes, "invalid_nested_likelihood")
+        readiness$ready <- isTRUE(rd_cmp$ready) && isTRUE(rd_aug$ready) && !length(readiness$reason_codes)
+        readiness$status <- if (readiness$ready) "ready" else "review_required"
+        lr_stat <- if (readiness$ready) max(0, lr_raw) else NA_real_
+        pval <- if (readiness$ready) stats::pchisq(lr_stat, df = df_k, lower.tail = FALSE) else NA_real_
+        .mfrm_screen_table(data.frame(
+          Facet = facet, Level = el, ReferenceGroup = ref_lvl, FocalGroup = foc_lvl,
+          ObsRef = as.numeric(tab_eg[el, ref_lvl]), ObsFocal = as.numeric(tab_eg[el, foc_lvl]),
+          EstRef = est_sp[i_ref], EstFocal = est_sp[i_foc], Contrast = delta,
+          SE = se_mod, SandwichSE = se_sw,
+          WaldZ = ifelse(is.finite(se_mod) & se_mod > 0, delta / se_mod, NA_real_),
+          Statistic = lr_stat, df = df_k, pValue = pval, stringsAsFactors = FALSE
+        ), readiness, c("SE", "SandwichSE", "WaldZ", "Statistic", "pValue"))
+      })
+      tbl_out <- do.call(rbind, rows_out)
+      tbl_out$pAdj <- stats::p.adjust(tbl_out$pValue, method = p_adjust)
+      tbl_out$Flagged <- !is.na(tbl_out$pAdj) & (tbl_out$pAdj < 0.05)
+      tbl_out$Method <- toupper(method)
+      rownames(tbl_out) <- NULL
+      list(table = tbl_out, bg = bg_obj)
     }
 
-    workers <- .mfrm_threads(threads)
-    sp_coarse <- mfrm_cpp_fast_batch_warm_list(spec_list, rep(list(base_ctrl), length(spec_list)), workers)
-    sp_raws <- if (est_method == "MML") {
-      controls <- lapply(sp_coarse, function(rw) {
-        ctrl <- final_ctrl
-        ctrl$warm_init <- rw$xi_est
-        ctrl
-      })
-      mfrm_cpp_fast_batch_warm_list(spec_list, controls, workers)
-    } else sp_coarse
-
-    rows_out <- lapply(seq_along(cand_elems), function(k) {
-      el <- cand_elems[k]
-      enc_sp <- spec_list[[k]]
-      rw <- sp_raws[[k]]
-      lvs_sp <- enc_sp$facet_levels[[f_pos]]
-      pair <- match(split_ids[[k]], lvs_sp)
-      i_ref <- pair[1L]
-      i_foc <- pair[2L]
-      est_sp <- rw$facet_est[[f_pos]]
-      cm_sp <- rw$facet_cov_model[[f_pos]]
-      cs_sp <- rw$facet_cov_sandwich[[f_pos]]
-
-      delta <- est_sp[i_foc] - est_sp[i_ref]
-      v_mod <- cm_sp[i_foc, i_foc] + cm_sp[i_ref, i_ref] - 2.0 * cm_sp[i_foc, i_ref]
-      se_mod <- if (is.finite(v_mod) && v_mod > 0) sqrt(v_mod) else NA_real_
-      se_sw <- NA_real_
-      if (identical(est_method, "MML") && nrow(cs_sp) >= max(i_ref, i_foc)) {
-        v_sw <- cs_sp[i_foc, i_foc] + cs_sp[i_ref, i_ref] - 2.0 * cs_sp[i_foc, i_ref]
-        if (is.finite(v_sw) && v_sw > 0) se_sw <- sqrt(v_sw)
+    purif_info <- NULL
+    if (!is.null(anchor_levels)) {
+      ev <- eval_2g_set(cand_elems, cached_base = base_fit_obj)
+      tbl <- ev$table
+    } else if (isTRUE(purify)) {
+      D_cur <- character(0)
+      seen_keys <- character(0)
+      hist_rows <- list()
+      max_iter <- 5L
+      conv <- FALSE
+      for (iter in seq.int(0L, max_iter)) {
+        key <- paste(sort(D_cur), collapse = "\x1f")
+        seen_keys <- c(seen_keys, key)
+        ev <- eval_2g_set(D_cur, cached_base = base_fit_obj)
+        tbl <- ev$table
+        upd <- .mfrm_dff_next_purify_set(tbl, D_cur, cand_elems, seen_keys, iter)
+        hist_rows[[iter + 1L]] <- upd$hist
+        if (isTRUE(upd$done)) {
+          conv <- isTRUE(upd$converged)
+          break
+        }
+        D_cur <- upd$D_next
       }
-      readiness <- refit_readiness(enc_sp, rw)
-      readiness$reason_codes <- unique(c(if (length(base_readiness$reason_codes)) paste0("base:", base_readiness$reason_codes) else character(), readiness$reason_codes))
-      lr_raw <- 2 * (as.numeric(rw$loglik) - ll_base)
-      if (est_method == "MML") {
-        lr_coarse <- 2 * (sp_coarse[[k]]$loglik - base_coarse$loglik)
-        stable <- isTRUE(base_coarse$converged) && isTRUE(sp_coarse[[k]]$converged) &&
-          is.finite(lr_coarse) && is.finite(lr_raw) &&
-          abs(lr_coarse - lr_raw) <= 1e-3 * max(1, abs(lr_raw))
-        if (!stable) readiness$reason_codes <- c(readiness$reason_codes, "dff_quadrature_sensitivity")
-      }
-      df_k <- as.integer(rw$n_free_par) - as.integer(base_raw$n_free_par)
-      if (!is.finite(lr_raw) || lr_raw < -1e-7 * max(1, abs(ll_base)) || df_k < 1L)
-        readiness$reason_codes <- c(readiness$reason_codes, "invalid_nested_likelihood")
-      readiness$ready <- isTRUE(base_readiness$ready) && isTRUE(readiness$ready) && !length(readiness$reason_codes)
-      readiness$status <- if (readiness$ready) "ready" else "review_required"
-      lr_stat <- if (readiness$ready) max(0, lr_raw) else NA_real_
-      pval <- if (readiness$ready) stats::pchisq(lr_stat, df = df_k, lower.tail = FALSE) else NA_real_
-
-      .mfrm_screen_table(data.frame(
-        Facet = facet,
-        Level = el,
-        ReferenceGroup = ref_lvl,
-        FocalGroup = foc_lvl,
-        ObsRef = as.numeric(tab_eg[el, ref_lvl]),
-        ObsFocal = as.numeric(tab_eg[el, foc_lvl]),
-        EstRef = est_sp[i_ref],
-        EstFocal = est_sp[i_foc],
-        Contrast = delta,
-        SE = se_mod,
-        SandwichSE = se_sw,
-        WaldZ = ifelse(is.finite(se_mod) & se_mod > 0, delta / se_mod, NA_real_),
-        Statistic = lr_stat,
-        df = df_k,
-        pValue = pval,
-        stringsAsFactors = FALSE
-      ), readiness, c("SE", "SandwichSE", "WaldZ", "Statistic", "pValue"))
-    })
-    tbl <- do.call(rbind, rows_out)
-    tbl$pAdj <- stats::p.adjust(tbl$pValue, method = p_adjust)
-    tbl$Flagged <- !is.na(tbl$pAdj) & (tbl$pAdj < 0.05)
-    tbl$Method <- toupper(method)
-    rownames(tbl) <- NULL
+      purif_info <- list(
+        enabled = TRUE, iterations = length(hist_rows) - 1L, converged = conv,
+        split_elements = D_cur, anchor_elements = setdiff(cand_elems, D_cur),
+        history = do.call(rbind, hist_rows)
+      )
+    } else {
+      ev <- eval_2g_set(character(0), cached_base = base_fit_obj)
+      tbl <- ev$table
+    }
 
     return(finish(structure(
       list(method = method, facet = facet, group = group,
            reference = ref_lvl, focal = foc_lvl, loglik_base = ll_base,
            quadrature_orders = if (est_method == "MML") c(base_ctrl$quad_points, final_ctrl$quad_points),
-           base_readiness = base_readiness, table = tbl),
+           base_readiness = base_readiness, table = tbl,
+           purification = purif_info, anchor_levels = anchor_levels),
       class = "mfrm_dff"
     )))
   }
@@ -1244,9 +1295,96 @@
   out
 }
 
+.mfrm_dff_build_split_enc <- function(d_work, grp_fac, enc0, facet, all_elems,
+                                      split_elems, obs_groups_map, est_method,
+                                      pop_fml, pdata_g, pop_design) {
+  d_sp <- d_work
+  d_sp[[facet]] <- as.character(d_sp[[facet]])
+  ids_map <- list()
+  sc_list <- list()
+  pool <- all_elems
+  share_pcm <- identical(enc0$model, "PCM") && identical(enc0$step_facet, facet)
+  K_st <- enc0$n_cat - 1L
+  for (j_el in seq_along(split_elems)) {
+    el <- split_elems[j_el]
+    g_el <- obs_groups_map[[el]]
+    G_e <- length(g_el)
+    ids <- tail(make.unique(c(pool, paste0(el, "__G", seq_len(G_e), "__"))), G_e)
+    pool <- c(pool, ids)
+    ids_map[[el]] <- ids
+    is_el <- d_sp[[facet]] == el
+    for (j in seq_len(G_e)) d_sp[[facet]][is_el & grp_fac == g_el[j]] <- ids[j]
+    if (share_pcm) {
+      sc_list[[length(sc_list) + 1L]] <- data.frame(
+        Level = rep(ids, each = K_st),
+        From = rep(enc0$rating_min + seq(0L, K_st - 1L), times = G_e),
+        To = rep(enc0$rating_min + seq_len(K_st), times = G_e),
+        Group = rep(paste0("sh_", j_el, "_", seq_len(K_st)), times = G_e),
+        stringsAsFactors = FALSE
+      )
+    }
+  }
+  sc_decl <- if (length(sc_list)) do.call(rbind, sc_list) else NULL
+  enc_sp <- .mfrm_encode_dataset(
+    data = d_sp, person = enc0$person_col, facets = enc0$base_facets,
+    score = enc0$score_col, model = enc0$model, step_facet = enc0$step_facet,
+    method_in = est_method,
+    rating_min = enc0$rating_min, rating_max = enc0$rating_max,
+    repeated_ratings = enc0$repeated_ratings %||% "review",
+    weight = enc0$weight_col, positive_facets = enc0$base_facets[enc0$facet_signs > 0],
+    population_formula = pop_fml, person_data = pdata_g, person_id = enc0$person_col,
+    population_sd = if (is.null(pop_fml) || isTRUE(enc0$fix_pop_sd)) enc0$fixed_sigma %||% 1.0,
+    step_constraints = sc_decl
+  )
+  list(enc = pop_design(enc_sp), ids_map = ids_map)
+}
+
+.mfrm_dff_fit_split_batch <- function(spec_list, base_ctrl, final_ctrl, est_method, workers) {
+  sp_coarse <- mfrm_cpp_fast_batch_warm_list(spec_list, rep(list(base_ctrl), length(spec_list)), workers)
+  sp_raws <- if (est_method == "MML") {
+    controls <- lapply(sp_coarse, function(rw) {
+      ctrl <- final_ctrl
+      ctrl$warm_init <- rw$xi_est
+      ctrl
+    })
+    mfrm_cpp_fast_batch_warm_list(spec_list, controls, workers)
+  } else sp_coarse
+  list(coarse = sp_coarse, raw = sp_raws)
+}
+
+.mfrm_dff_next_purify_set <- function(tbl, D_cur, cand_elems, seen_keys, iter) {
+  flagged_now <- tbl$Level[!is.na(tbl$Flagged) & tbl$Flagged]
+  new_cand <- setdiff(flagged_now, D_cur)
+  drop_cand <- setdiff(D_cur, flagged_now)
+  if (!length(new_cand) && !length(drop_cand)) {
+    return(list(done = TRUE, converged = TRUE, D_next = D_cur,
+      hist = data.frame(Iteration = iter, SplitBefore = paste(D_cur, collapse = ","),
+                        Flagged = paste(flagged_now, collapse = ","),
+                        Added = "", Dropped = "", Converged = TRUE, stringsAsFactors = FALSE)))
+  }
+  D_next <- intersect(D_cur, flagged_now)
+  added <- ""
+  if (length(new_cand) > 0L && length(D_next) < (length(cand_elems) - 1L)) {
+    idx <- match(new_cand, tbl$Level)
+    ord <- order(tbl$pValue[idx], -tbl$Statistic[idx])
+    added <- new_cand[ord[1L]]
+    D_next <- c(D_next, added)
+  }
+  next_key <- paste(sort(D_next), collapse = "\x1f")
+  cycled <- next_key %in% seen_keys
+  capped <- length(new_cand) > 0L && !nzchar(added)
+  done <- cycled || capped
+  list(done = done, converged = FALSE, D_next = D_next,
+       hist = data.frame(Iteration = iter, SplitBefore = paste(D_cur, collapse = ","),
+                         Flagged = paste(flagged_now, collapse = ","),
+                         Added = added, Dropped = paste(drop_cand, collapse = ","),
+                         Converged = FALSE, stringsAsFactors = FALSE))
+}
+
 .mfrm_dff_omnibus <- function(fit, enc0, orig_df, st, facet, group, method, df_method,
                               min_obs, p_adjust, threads, repeated, ref_lvl, g_order,
-                              keep, row_idx, d_work, g_chr, group_labels, source_readiness, f_sign) {
+                              keep, row_idx, d_work, g_chr, group_labels, source_readiness, f_sign,
+                              purify = FALSE, anchor_levels = NULL) {
   G <- length(g_order)
   usage <- rep("missing_group", length(keep))
   usage[row_idx] <- "included"
@@ -1297,13 +1435,30 @@
     Eligible = elig_ok, Reason = elig_rsn, EligibleGroups = elig_grps,
     stringsAsFactors = FALSE
   )
+  if (!is.null(anchor_levels)) {
+    bad_anc <- setdiff(anchor_levels, all_elems)
+    if (length(bad_anc))
+      stop("Unknown `anchor_levels` for facet '", facet, "': ", paste(bad_anc, collapse = ", "), ".", call. = FALSE)
+    is_anc <- all_elems %in% anchor_levels
+    if (any(is_anc & !eligibility$Eligible)) {
+      stop("Every level in `anchor_levels` must be eligible across at least 2 observed groups (not eligible: ",
+           paste(all_elems[is_anc & !eligibility$Eligible], collapse = ", "), ").", call. = FALSE)
+    }
+    eligibility$Eligible[is_anc] <- FALSE
+    eligibility$Reason[is_anc] <- "designated_anchor"
+    elig_ok <- eligibility$Eligible
+  }
   support <- .mfrm_dff_support(elem, grp_fac, d_work[[enc0$person_col]], first,
     enc0$score0[row_idx], enc0$rating_min, enc0$n_cat, people, tab_eg, min_obs)
   cand_idx <- which(elig_ok)
   cand_elems <- all_elems[cand_idx]
   if (!length(cand_elems)) {
-    msg <- sprintf("No elements of facet '%s' meet `min_obs` = %d across at least 2 observed groups (%s).",
-                   facet, min_obs, paste(g_order, collapse = ", "))
+    msg <- if (!is.null(anchor_levels)) {
+      sprintf("No testable elements of facet '%s' remain outside `anchor_levels`.", facet)
+    } else {
+      sprintf("No elements of facet '%s' meet `min_obs` = %d across at least 2 observed groups (%s).",
+              facet, min_obs, paste(g_order, collapse = ", "))
+    }
     stop(errorCondition(msg, class = "mfrm_dff_no_eligible", eligibility = eligibility,
                         mh_persons = if (method == "mh") .mfrm_mh_persons_multi(all_elems, g_order, people),
                         support = support, repeated = repeated, row_usage = row_usage,
@@ -1599,164 +1754,232 @@
     ll_base <- as.numeric(base_raw$loglik)
 
     f_pos <- match(facet, enc0$base_facets)
-    spec_list <- vector("list", length(cand_idx))
-    split_ids <- vector("list", length(cand_idx))
-    for (k in seq_along(cand_idx)) {
-      ci <- cand_idx[k]
-      el <- all_elems[ci]
-      g_el <- obs_groups_list[[ci]]
-      G_e <- length(g_el)
-      d_sp <- d_work
-      is_el <- as.character(d_sp[[facet]]) == el
-      d_sp[[facet]] <- as.character(d_sp[[facet]])
-      ids <- tail(make.unique(c(all_elems, paste0(el, "__G", seq_len(G_e), "__"))), G_e)
-      split_ids[[k]] <- ids
-      for (j in seq_len(G_e)) d_sp[[facet]][is_el & grp_fac == g_el[j]] <- ids[j]
-      sc_decl <- NULL
-      if (identical(enc0$model, "PCM") && identical(enc0$step_facet, facet)) {
-        K_st <- enc0$n_cat - 1L
-        sc_decl <- data.frame(
-          Level = rep(ids, each = K_st),
-          From = rep(enc0$rating_min + seq(0L, K_st - 1L), times = G_e),
-          To = rep(enc0$rating_min + seq_len(K_st), times = G_e),
-          Group = rep(paste0("sh_", seq_len(K_st)), times = G_e),
-          stringsAsFactors = FALSE
-        )
-      }
-      enc_sp <- .mfrm_encode_dataset(
-        data = d_sp, person = enc0$person_col, facets = enc0$base_facets,
-        score = enc0$score_col, model = enc0$model, step_facet = enc0$step_facet,
-        method_in = est_method,
-        rating_min = enc0$rating_min, rating_max = enc0$rating_max,
-        repeated_ratings = enc0$repeated_ratings %||% "review",
-        weight = enc0$weight_col, positive_facets = enc0$base_facets[enc0$facet_signs > 0],
-        population_formula = pop_fml, person_data = pdata_g, person_id = enc0$person_col,
-        population_sd = if (is.null(pop_fml) || isTRUE(enc0$fix_pop_sd)) enc0$fixed_sigma %||% 1.0,
-        step_constraints = sc_decl
-      )
-      spec_list[[k]] <- pop_design(enc_sp)
-    }
-
     workers <- .mfrm_threads(threads)
-    sp_coarse <- mfrm_cpp_fast_batch_warm_list(spec_list, rep(list(base_ctrl), length(spec_list)), workers)
-    sp_raws <- if (est_method == "MML") {
-      controls <- lapply(sp_coarse, function(rw) {
-        ctrl <- final_ctrl
-        ctrl$warm_init <- rw$xi_est
-        ctrl
-      })
-      mfrm_cpp_fast_batch_warm_list(spec_list, controls, workers)
-    } else sp_coarse
+    obs_groups_map <- stats::setNames(obs_groups_list, all_elems)
+    base_fit_obj <- list(enc = base_enc, ids_map = list(), coarse = base_coarse, raw = base_raw, readiness = base_readiness)
 
-    omni_rows <- vector("list", length(cand_idx))
-    ge_rows <- vector("list", length(cand_idx))
-    pw_rows <- vector("list", length(cand_idx))
-    for (k in seq_along(cand_idx)) {
-      ci <- cand_idx[k]
-      el <- all_elems[ci]
-      g_el <- obs_groups_list[[ci]]
-      G_e <- length(g_el)
-      enc_sp <- spec_list[[k]]
-      rw <- sp_raws[[k]]
-      idx_sp <- match(split_ids[[k]], enc_sp$facet_levels[[f_pos]])
-      est_sp <- rw$facet_est[[f_pos]]
-      cm_sp <- rw$facet_cov_model[[f_pos]]
-      cs_sp <- rw$facet_cov_sandwich[[f_pos]]
-      readiness <- refit_readiness(enc_sp, rw)
-      readiness$reason_codes <- unique(c(
-        if (length(base_readiness$reason_codes)) paste0("base:", base_readiness$reason_codes) else character(),
-        readiness$reason_codes
-      ))
-      lr_raw <- 2.0 * (as.numeric(rw$loglik) - ll_base)
-      if (est_method == "MML") {
-        lr_coarse <- 2.0 * (sp_coarse[[k]]$loglik - base_coarse$loglik)
-        stable <- isTRUE(base_coarse$converged) && isTRUE(sp_coarse[[k]]$converged) &&
-          is.finite(lr_coarse) && is.finite(lr_raw) &&
-          abs(lr_coarse - lr_raw) <= 1e-3 * max(1, abs(lr_raw))
-        if (!stable) readiness$reason_codes <- c(readiness$reason_codes, "dff_quadrature_sensitivity")
+    eval_mg_set <- function(D_cur, cached_base = NULL) {
+      bg_obj <- if (!length(D_cur)) {
+        cached_base
+      } else {
+        sp_bg <- .mfrm_dff_build_split_enc(d_work, grp_fac, enc0, facet, all_elems, D_cur,
+          obs_groups_map, est_method, pop_fml, pdata_g, pop_design)
+        ft_bg <- .mfrm_dff_fit_split_batch(list(sp_bg$enc), base_ctrl, final_ctrl, est_method, workers)
+        list(enc = sp_bg$enc, ids_map = sp_bg$ids_map,
+             coarse = ft_bg$coarse[[1L]], raw = ft_bg$raw[[1L]],
+             readiness = refit_readiness(sp_bg$enc, ft_bg$raw[[1L]]))
       }
-      df_k <- as.integer(rw$n_free_par) - as.integer(base_raw$n_free_par)
-      if (!is.finite(lr_raw) || lr_raw < -1e-7 * max(1, abs(ll_base)) || df_k < 1L)
-        readiness$reason_codes <- c(readiness$reason_codes, "invalid_nested_likelihood")
-      readiness$ready <- isTRUE(base_readiness$ready) && isTRUE(readiness$ready) && !length(readiness$reason_codes)
-      readiness$status <- if (readiness$ready) "ready" else "review_required"
-      lr_stat <- if (readiness$ready) max(0.0, lr_raw) else NA_real_
-      pval <- if (readiness$ready) stats::pchisq(lr_stat, df = df_k, lower.tail = FALSE) else NA_real_
-      sw_omni <- if (identical(est_method, "MML") && readiness$ready &&
-                     is.matrix(cs_sp) && nrow(cs_sp) >= max(idx_sp)) {
-        .mfrm_dff_sandwich_omnibus(est_sp[idx_sp], cs_sp[idx_sp, idx_sp, drop = FALSE])
-      } else list(stat = NA_real_, p = NA_real_)
-
-      omni_df_k <- data.frame(
-        Facet = facet, Level = el, GroupsTested = G_e, ObsTotal = sum(as.numeric(tab_eg[el, g_el])),
-        Statistic = lr_stat, df = df_k, pValue = pval,
-        stringsAsFactors = FALSE
-      )
-      if (identical(est_method, "MML")) {
-        omni_df_k$SandwichStat <- sw_omni$stat
-        omni_df_k$SandwichP <- sw_omni$p
-      }
-      omni_df_k$Method <- toupper(method)
-      omni_rows[[k]] <- .mfrm_screen_table(
-        omni_df_k, readiness,
-        intersect(c("Statistic", "pValue", "SandwichStat", "SandwichP"), names(omni_df_k))
-      )
-
-      ge_se <- vapply(idx_sp, function(ii) {
-        vv <- cm_sp[ii, ii]
-        if (is.finite(vv) && vv > 0) sqrt(vv) else NA_real_
-      }, numeric(1))
-      ge_rows[[k]] <- data.frame(
-        Facet = facet, Level = el, Group = g_el, Obs = as.numeric(tab_eg[el, g_el]),
-        Estimate = est_sp[idx_sp], SE = ge_se,
-        stringsAsFactors = FALSE
-      )
-
-      pairs <- utils::combn(G_e, 2L)
-      pk_list <- vector("list", ncol(pairs))
-      for (pi in seq_len(ncol(pairs))) {
-        a <- pairs[1L, pi]; b <- pairs[2L, pi]
-        ia <- idx_sp[a]; ib <- idx_sp[b]
-        delta <- est_sp[ib] - est_sp[ia]
-        v_mod <- cm_sp[ib, ib] + cm_sp[ia, ia] - 2.0 * cm_sp[ib, ia]
-        se_mod <- if (is.finite(v_mod) && v_mod > 0) sqrt(v_mod) else NA_real_
-        se_sw <- NA_real_
-        if (identical(est_method, "MML") && nrow(cs_sp) >= max(ia, ib)) {
-          v_sw <- cs_sp[ib, ib] + cs_sp[ia, ia] - 2.0 * cs_sp[ib, ia]
-          if (is.finite(v_sw) && v_sw > 0) se_sw <- sqrt(v_sw)
+      need_spec <- list(); need_ids <- list(); need_k <- integer(0)
+      spec_map <- vector("list", length(cand_idx))
+      for (k in seq_along(cand_idx)) {
+        el <- all_elems[cand_idx[k]]
+        alt_set <- if (el %in% D_cur) setdiff(D_cur, el) else c(D_cur, el)
+        if (!length(alt_set)) {
+          spec_map[[k]] <- cached_base
+        } else if (!(el %in% D_cur) && length(alt_set) >= length(all_elems)) {
+          spec_map[[k]] <- list(no_anchor = TRUE)
+        } else {
+          need_k <- c(need_k, k)
+          sp_k <- .mfrm_dff_build_split_enc(d_work, grp_fac, enc0, facet, all_elems, alt_set,
+            obs_groups_map, est_method, pop_fml, pdata_g, pop_design)
+          need_spec[[length(need_spec) + 1L]] <- sp_k$enc
+          need_ids[[length(need_ids) + 1L]] <- sp_k$ids_map
         }
-        z_val <- if (is.finite(se_mod) && se_mod > 0) delta / se_mod else NA_real_
-        p_pw <- if (is.finite(z_val)) 2.0 * stats::pnorm(-abs(z_val)) else NA_real_
-        z_sw <- if (is.finite(se_sw) && se_sw > 0) delta / se_sw else NA_real_
-        p_sw <- if (is.finite(z_sw)) 2.0 * stats::pnorm(-abs(z_sw)) else NA_real_
-        pw_df_row <- data.frame(
-          Facet = facet, Level = el, ReferenceGroup = g_el[a], FocalGroup = g_el[b],
-          ObsRef = as.numeric(tab_eg[el, g_el[a]]), ObsFocal = as.numeric(tab_eg[el, g_el[b]]),
-          EstRef = est_sp[ia], EstFocal = est_sp[ib], Contrast = delta,
-          SE = se_mod, SandwichSE = se_sw, Statistic = z_val, df = Inf,
-          pValue = p_pw, stringsAsFactors = FALSE
-        )
-        if (identical(est_method, "MML")) pw_df_row$SandwichP <- p_sw
-        pw_df_row$Method <- toupper(method)
-        pk_list[[pi]] <- .mfrm_screen_table(
-          pw_df_row, readiness,
-          intersect(c("SE", "SandwichSE", "Statistic", "pValue", "SandwichP"), names(pw_df_row))
-        )
       }
-      pw_rows[[k]] <- do.call(rbind, pk_list)
+      if (length(need_spec)) {
+        ft_k <- .mfrm_dff_fit_split_batch(need_spec, base_ctrl, final_ctrl, est_method, workers)
+        for (j in seq_along(need_k)) {
+          spec_map[[need_k[j]]] <- list(
+            enc = need_spec[[j]], ids_map = need_ids[[j]],
+            coarse = ft_k$coarse[[j]], raw = ft_k$raw[[j]],
+            readiness = refit_readiness(need_spec[[j]], ft_k$raw[[j]])
+          )
+        }
+      }
+
+      omni_rows <- vector("list", length(cand_idx))
+      ge_rows <- vector("list", length(cand_idx))
+      pw_rows <- vector("list", length(cand_idx))
+      for (k in seq_along(cand_idx)) {
+        ci <- cand_idx[k]
+        el <- all_elems[ci]
+        g_el <- obs_groups_list[[ci]]
+        G_e <- length(g_el)
+        in_d <- el %in% D_cur
+        if (isTRUE(spec_map[[k]]$no_anchor)) {
+          omni_na <- data.frame(
+            Facet = facet, Level = el, GroupsTested = G_e, ObsTotal = sum(as.numeric(tab_eg[el, g_el])),
+            Statistic = NA_real_, df = NA_integer_, pValue = NA_real_,
+            stringsAsFactors = FALSE
+          )
+          if (identical(est_method, "MML")) {
+            omni_na$SandwichStat <- NA_real_
+            omni_na$SandwichP <- NA_real_
+          }
+          omni_na$Method <- toupper(method)
+          omni_na$InferenceStatus <- "review_required"
+          omni_na$InferenceReason <- "no_remaining_anchor_element"
+          omni_rows[[k]] <- omni_na
+          ge_rows[[k]] <- data.frame(
+            Facet = facet, Level = el, Group = g_el, Obs = as.numeric(tab_eg[el, g_el]),
+            Estimate = NA_real_, SE = NA_real_, stringsAsFactors = FALSE
+          )
+          pairs <- utils::combn(G_e, 2L)
+          pw_na <- data.frame(
+            Facet = facet, Level = el, ReferenceGroup = g_el[pairs[1L, ]], FocalGroup = g_el[pairs[2L, ]],
+            ObsRef = as.numeric(tab_eg[el, g_el[pairs[1L, ]]]), ObsFocal = as.numeric(tab_eg[el, g_el[pairs[2L, ]]]),
+            EstRef = NA_real_, EstFocal = NA_real_, Contrast = NA_real_,
+            SE = NA_real_, SandwichSE = NA_real_, Statistic = NA_real_, df = Inf,
+            pValue = NA_real_, stringsAsFactors = FALSE
+          )
+          if (identical(est_method, "MML")) pw_na$SandwichP <- NA_real_
+          pw_na$Method <- toupper(method)
+          pw_na$InferenceStatus <- "review_required"
+          pw_na$InferenceReason <- "no_remaining_anchor_element"
+          pw_rows[[k]] <- pw_na
+          next
+        }
+        aug_obj <- if (in_d) bg_obj else spec_map[[k]]
+        cmp_obj <- if (in_d) spec_map[[k]] else bg_obj
+        enc_sp <- aug_obj$enc; rw <- aug_obj$raw; cr_sp <- aug_obj$coarse
+        idx_sp <- match(aug_obj$ids_map[[el]], enc_sp$facet_levels[[f_pos]])
+        est_sp <- rw$facet_est[[f_pos]]
+        cm_sp <- rw$facet_cov_model[[f_pos]]
+        cs_sp <- rw$facet_cov_sandwich[[f_pos]]
+        rd_aug <- aug_obj$readiness; rd_cmp <- cmp_obj$readiness
+        readiness <- rd_aug
+        readiness$reason_codes <- unique(c(
+          if (length(rd_cmp$reason_codes)) paste0("base:", rd_cmp$reason_codes) else character(),
+          rd_aug$reason_codes
+        ))
+        ll_c <- as.numeric(cmp_obj$raw$loglik)
+        lr_raw <- 2.0 * (as.numeric(rw$loglik) - ll_c)
+        if (est_method == "MML") {
+          lr_coarse <- 2.0 * (as.numeric(cr_sp$loglik) - as.numeric(cmp_obj$coarse$loglik))
+          stable <- isTRUE(cmp_obj$coarse$converged) && isTRUE(cr_sp$converged) &&
+            is.finite(lr_coarse) && is.finite(lr_raw) &&
+            abs(lr_coarse - lr_raw) <= 1e-3 * max(1, abs(lr_raw))
+          if (!stable) readiness$reason_codes <- c(readiness$reason_codes, "dff_quadrature_sensitivity")
+        }
+        df_k <- as.integer(rw$n_free_par) - as.integer(cmp_obj$raw$n_free_par)
+        if (!is.finite(lr_raw) || lr_raw < -1e-7 * max(1, abs(ll_c)) || df_k < 1L)
+          readiness$reason_codes <- c(readiness$reason_codes, "invalid_nested_likelihood")
+        readiness$ready <- isTRUE(rd_cmp$ready) && isTRUE(rd_aug$ready) && !length(readiness$reason_codes)
+        readiness$status <- if (readiness$ready) "ready" else "review_required"
+        lr_stat <- if (readiness$ready) max(0.0, lr_raw) else NA_real_
+        pval <- if (readiness$ready) stats::pchisq(lr_stat, df = df_k, lower.tail = FALSE) else NA_real_
+        sw_omni <- if (identical(est_method, "MML") && readiness$ready &&
+                       is.matrix(cs_sp) && nrow(cs_sp) >= max(idx_sp)) {
+          .mfrm_dff_sandwich_omnibus(est_sp[idx_sp], cs_sp[idx_sp, idx_sp, drop = FALSE])
+        } else list(stat = NA_real_, p = NA_real_)
+
+        omni_df_k <- data.frame(
+          Facet = facet, Level = el, GroupsTested = G_e, ObsTotal = sum(as.numeric(tab_eg[el, g_el])),
+          Statistic = lr_stat, df = df_k, pValue = pval, stringsAsFactors = FALSE
+        )
+        if (identical(est_method, "MML")) {
+          omni_df_k$SandwichStat <- sw_omni$stat
+          omni_df_k$SandwichP <- sw_omni$p
+        }
+        omni_df_k$Method <- toupper(method)
+        omni_rows[[k]] <- .mfrm_screen_table(
+          omni_df_k, readiness,
+          intersect(c("Statistic", "pValue", "SandwichStat", "SandwichP"), names(omni_df_k))
+        )
+
+        ge_se <- vapply(idx_sp, function(ii) {
+          vv <- cm_sp[ii, ii]
+          if (is.finite(vv) && vv > 0) sqrt(vv) else NA_real_
+        }, numeric(1))
+        ge_rows[[k]] <- data.frame(
+          Facet = facet, Level = el, Group = g_el, Obs = as.numeric(tab_eg[el, g_el]),
+          Estimate = est_sp[idx_sp], SE = ge_se, stringsAsFactors = FALSE
+        )
+
+        pairs <- utils::combn(G_e, 2L)
+        pk_list <- vector("list", ncol(pairs))
+        for (pi in seq_len(ncol(pairs))) {
+          a <- pairs[1L, pi]; b <- pairs[2L, pi]
+          ia <- idx_sp[a]; ib <- idx_sp[b]
+          delta <- est_sp[ib] - est_sp[ia]
+          v_mod <- cm_sp[ib, ib] + cm_sp[ia, ia] - 2.0 * cm_sp[ib, ia]
+          se_mod <- if (is.finite(v_mod) && v_mod > 0) sqrt(v_mod) else NA_real_
+          se_sw <- NA_real_
+          if (identical(est_method, "MML") && nrow(cs_sp) >= max(ia, ib)) {
+            v_sw <- cs_sp[ib, ib] + cs_sp[ia, ia] - 2.0 * cs_sp[ib, ia]
+            if (is.finite(v_sw) && v_sw > 0) se_sw <- sqrt(v_sw)
+          }
+          z_val <- if (is.finite(se_mod) && se_mod > 0) delta / se_mod else NA_real_
+          p_pw <- if (is.finite(z_val)) 2.0 * stats::pnorm(-abs(z_val)) else NA_real_
+          z_sw <- if (is.finite(se_sw) && se_sw > 0) delta / se_sw else NA_real_
+          p_sw <- if (is.finite(z_sw)) 2.0 * stats::pnorm(-abs(z_sw)) else NA_real_
+          pw_df_row <- data.frame(
+            Facet = facet, Level = el, ReferenceGroup = g_el[a], FocalGroup = g_el[b],
+            ObsRef = as.numeric(tab_eg[el, g_el[a]]), ObsFocal = as.numeric(tab_eg[el, g_el[b]]),
+            EstRef = est_sp[ia], EstFocal = est_sp[ib], Contrast = delta,
+            SE = se_mod, SandwichSE = se_sw, Statistic = z_val, df = Inf,
+            pValue = p_pw, stringsAsFactors = FALSE
+          )
+          if (identical(est_method, "MML")) pw_df_row$SandwichP <- p_sw
+          pw_df_row$Method <- toupper(method)
+          pk_list[[pi]] <- .mfrm_screen_table(
+            pw_df_row, readiness,
+            intersect(c("SE", "SandwichSE", "Statistic", "pValue", "SandwichP"), names(pw_df_row))
+          )
+        }
+        pw_rows[[k]] <- do.call(rbind, pk_list)
+      }
+      tbl_out <- do.call(rbind, omni_rows)
+      rownames(tbl_out) <- NULL
+      tbl_out$pAdj <- stats::p.adjust(tbl_out$pValue, method = p_adjust)
+      tbl_out$Flagged <- ifelse(is.finite(tbl_out$pAdj), tbl_out$pAdj < 0.05, NA)
+      pw_out <- do.call(rbind, pw_rows)
+      rownames(pw_out) <- NULL
+      ge_out <- do.call(rbind, ge_rows)
+      rownames(ge_out) <- NULL
+      list(table = tbl_out, pairwise = pw_out, group_estimates = ge_out)
     }
-    tbl <- do.call(rbind, omni_rows)
-    rownames(tbl) <- NULL
-    pw_tbl <- do.call(rbind, pw_rows)
-    rownames(pw_tbl) <- NULL
-    ge_tbl <- do.call(rbind, ge_rows)
-    rownames(ge_tbl) <- NULL
+
+    purif_info <- NULL
+    if (!is.null(anchor_levels)) {
+      ev <- eval_mg_set(cand_elems, cached_base = base_fit_obj)
+      tbl <- ev$table; pw_tbl <- ev$pairwise; ge_tbl <- ev$group_estimates
+    } else if (isTRUE(purify)) {
+      D_cur <- character(0)
+      seen_keys <- character(0)
+      hist_rows <- list()
+      max_iter <- 5L
+      conv <- FALSE
+      for (iter in seq.int(0L, max_iter)) {
+        key <- paste(sort(D_cur), collapse = "\x1f")
+        seen_keys <- c(seen_keys, key)
+        ev <- eval_mg_set(D_cur, cached_base = base_fit_obj)
+        tbl <- ev$table; pw_tbl <- ev$pairwise; ge_tbl <- ev$group_estimates
+        upd <- .mfrm_dff_next_purify_set(tbl, D_cur, cand_elems, seen_keys, iter)
+        hist_rows[[iter + 1L]] <- upd$hist
+        if (isTRUE(upd$done)) {
+          conv <- isTRUE(upd$converged)
+          break
+        }
+        D_cur <- upd$D_next
+      }
+      purif_info <- list(
+        enabled = TRUE, iterations = length(hist_rows) - 1L, converged = conv,
+        split_elements = D_cur, anchor_elements = setdiff(cand_elems, D_cur),
+        history = do.call(rbind, hist_rows)
+      )
+    } else {
+      ev <- eval_mg_set(character(0), cached_base = base_fit_obj)
+      tbl <- ev$table; pw_tbl <- ev$pairwise; ge_tbl <- ev$group_estimates
+    }
+
     return(finish_mg(structure(
       list(method = method, facet = facet, group = group,
            reference = ref_lvl, focal = NULL, loglik_base = ll_base,
            quadrature_orders = if (est_method == "MML") c(base_ctrl$quad_points, final_ctrl$quad_points),
            base_readiness = base_readiness, table = tbl,
-           pairwise = pw_tbl, group_estimates = ge_tbl),
+           pairwise = pw_tbl, group_estimates = ge_tbl,
+           purification = purif_info, anchor_levels = anchor_levels),
       class = "mfrm_dff"
     )))
   }
@@ -3428,6 +3651,16 @@ print.mfrm_dff <- function(x, ..., type = c("contrast", "support", "pairwise")) 
   }
   if (!is.null(x$sign_note) && nzchar(x$sign_note)) {
     cat("  Sign convention:", x$sign_note, "\n")
+  }
+  if (!is.null(x[["anchor_levels"]])) {
+    cat("  Designated anchor levels:", paste(x[["anchor_levels"]], collapse = ", "), "\n")
+  } else if (isTRUE(x[["purification"]]$enabled)) {
+    pf <- x[["purification"]]
+    cat(sprintf("  Purification: %s in %d step(s) | Split: %s | Anchor: %s\n",
+                if (isTRUE(pf$converged)) "converged" else "stopped",
+                pf$iterations,
+                if (length(pf$split_elements)) paste(pf$split_elements, collapse = ", ") else "(none)",
+                if (length(pf$anchor_elements)) paste(pf$anchor_elements, collapse = ", ") else "(none)"))
   }
   if (is.data.frame(s$table) && nrow(s$table) > 0L) {
     print(round_numeric_df(s$table, 4L), row.names = FALSE)

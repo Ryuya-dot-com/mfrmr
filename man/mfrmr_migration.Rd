@@ -1,6 +1,6 @@
 \name{mfrmr_migration}
 \alias{mfrmr_migration}
-\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.12}
+\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.13}
 \description{
 Start with the old package source and the exact rating rows. Keep the old
 results separate. Run the same explicit specification in the new version,
@@ -66,6 +66,20 @@ that intentionally withhold invalid results.
   \item \code{augment(wf)$UnexpectedFlag} is \code{NA} (not \code{FALSE})
   when a standardized residual is unavailable.
 }
+}
+}
+\section{Changes in 0.4.13}{
+\itemize{
+  \item \code{analyze_dff()} and \code{step_mfrm_diagnose()} now run a
+  multi-group omnibus test (with protected pairwise follow-ups in
+  \code{$pairwise} / \code{summary(wf)$dff_pairwise} /
+  \code{tidy(wf, "dff_pairwise")}) when \code{group} has three or more levels
+  and \code{focal} is \code{NULL}. Pass both \code{reference} and
+  \code{focal} (or \code{dff_reference} and \code{dff_focal}) to restrict
+  screening to a single pair.
+  \item \code{purify = TRUE} and \code{anchor_levels} (workflow:
+  \code{dff_purify} and \code{dff_anchor_levels}) are available for
+  two-group and multi-group \code{"mml_lrt"} and \code{"cml_lrt"} DFF tests.
 }
 }
 \section{Changes in 0.4.12}{
