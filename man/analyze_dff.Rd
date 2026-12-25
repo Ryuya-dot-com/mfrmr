@@ -2,7 +2,7 @@
 \alias{analyze_dff}
 \title{Differential Facet Functioning (Parallel Split-Element LRT, RajuSA-Welch, MH, and Logistic)}
 \description{
-Screens Differential Facet Functioning (DFF) of raters, tasks, or criteria across reference and focal groups via warm-started parallel C++ split-element \code{MML} LRT (with person-clustered sandwich SEs and latent-regression group impact control), \code{CML} LRT, FACETS 4.5.3 \code{RajuSA-Welch} contrasts, stratified Mantel-Haenszel, or cumulative-logit LRT.
+Screens Differential Facet Functioning (DFF) of raters, tasks, or criteria across reference and focal groups via warm-started parallel C++ split-element \code{MML} LRT (with person-clustered sandwich SEs and latent-regression group impact control), \code{CML} LRT, FACETS \code{RajuSA-Welch} contrasts, stratified Mantel-Haenszel, or cumulative-logit LRT.
 }
 \usage{
 analyze_dff(

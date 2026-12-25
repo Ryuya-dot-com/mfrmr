@@ -2,7 +2,17 @@
 
 ## In development for 0.4.10
 
-This version is unreleased. (The items below were implemented in `0.4.9`, frozen on `main` at `55242dd9`.)
+This version is unreleased. Highlights below summarize user-facing changes
+added since `0.4.5`.
+
+- **Pre-estimation safety and international input.** Core estimation functions
+  stop before optimization when an inferred rating scale contains suspected
+  undeclared missing-value codes (such as `99` or `999`) or excessive sparse
+  categories; character IDs read by `read.csv()` without encoding marks (such
+  as Japanese names) sort safely across platforms; `fit_mfrm_drift()` warns on
+  near-boundary and all-extreme raters without duplicate warnings inside
+  `mfrm_analysis()`; and `summary(fit)` lists every all-maximum and
+  all-minimum level.
 
 - **Anchor, interaction, and testlet GPCM parity.** `fit_mfrm()` accepts
   individual person/script ability anchors (`Facet = "Person"`) in ordinary

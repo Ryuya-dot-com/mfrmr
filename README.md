@@ -9,8 +9,10 @@ logit scale.
 
 ## Installation
 
-Run `install.packages("mfrmr")` for the CRAN release. Documentation links
-above describe the latest version shown in the site header.
+Run `install.packages("mfrmr")` for the current CRAN release (`0.3.2`).
+The Quick start and documentation links below describe `0.4.10` (installable
+from R-universe or GitHub Releases; see `?mfrmr_migration` when upgrading
+from `0.3.2`).
 
 ## Quick start
 
@@ -79,12 +81,30 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 
 ## In development for 0.4.10
 
-The following changes are unreleased. (Previous `0.4.9` updates are frozen on `main` at `55242dd9`.)
+The changes below are unreleased.
 
-- **One-stop workflow & defaults:** `mfrm_analysis()` and `step_mfrm_measure()` now accept the full set of `fit_mfrm()` modeling options (`anchors`, `group_anchors`, `weight`, `formula`, `facet_interactions`, `step_formula`, `positive_facets`, `dummy_facets`, `missing_codes`, `spec`, `control`). All introductory and workflow examples now use the default `MML` estimator.
-- **Wright maps:** `plot(..., type = "wright")` now colours person histogram tiles by Fair average by default (and shades rounded score bands for `person_display = "dots"`), keeping rater, criterion and step markers in dark neutral shapes without colour encoding. Pass `person_fill = "constant"` for solid bars.
-- **Returning to a study?** Coming from CRAN `0.3.2`? Start with `?mfrmr_migration`, which separates settings you can reproduce via explicit arguments from intentional bug and inference fixes. JML now defaults to `xtreme = 0` (leaving unanchored extreme logit measures undefined while retaining verified extremes in interior cut-score denominators via monotone dominance and exact profile likelihood ratio), and `tidy()` now defaults to `ModelSE` for both `std.error` and confidence intervals (`use_real_se = TRUE` or `se_type = "real"` selects `RealSE`). See `?mfrmr_messages` for withheld results.
-- **Planning a paired task?** Use `check_mfrm_connectivity(pair_plan = plan)` to check a schedule with one individual task and one shared activity. When passing observed ratings, supply both `rating_min` and `rating_max` explicitly. It checks assignments without estimating group effects.
+- **Safer rating preparation:** `fit_mfrm()`, `fit_mfrm_testlet()`,
+  `fit_mfrm_drift()`, `mfrm_analysis()`, and `mfrm_batch_fit()` stop before
+  estimation when an inferred scale contains suspected undeclared missing-value
+  codes (such as `99` or `999`) or excessive sparse categories; pass
+  `missing_codes = TRUE` to exclude sentinel values.
+- **Locale-safe non-ASCII input:** character IDs read with `read.csv()` that
+  lack encoding marks (such as Japanese names) sort cleanly across core
+  functions without modifying caller encodings.
+- **Clearer boundary reporting:** `fit_mfrm_drift()` warns on near-boundary
+  and all-extreme raters, `mfrm_analysis()` avoids duplicate near-boundary
+  warnings, and `summary(fit)` lists every all-maximum and all-minimum level.
+- **One-stop workflow & Wright maps:** `mfrm_analysis()` and
+  `step_mfrm_measure()` accept the full set of `fit_mfrm()` modeling options,
+  introductory examples use the default `MML` estimator, and Wright maps colour
+  person histogram tiles by Fair average by default (`person_fill = "constant"`
+  for solid bars).
+- **Upgrading from CRAN `0.3.2`?** Start with `?mfrmr_migration`, which
+  separates settings reproducible via explicit arguments from intentional
+  inference fixes. See `?mfrmr_messages` for withheld results.
+- **Planning a paired task?** Use `check_mfrm_connectivity(pair_plan = plan)`
+  to check a schedule with one individual task and one shared activity (pass
+  `rating_min` and `rating_max` explicitly for observed ratings).
 
 ## Other versions and citation
 

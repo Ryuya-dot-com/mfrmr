@@ -55,7 +55,8 @@ mfrm_testlet_batch_fit(
   interaction_policy = c("strict", "observed_cells"),
   positive_facets = NULL)
 
-\method{summary}{mfrm_testlet}(object, level = 0.95, se_type = c("model", "sandwich"), ...,
+\method{summary}{mfrm_testlet}(
+  object, level = 0.95, se_type = c("model", "sandwich"), ...,
   facet_contrasts = NULL, contrast_facet = "Rater", response_id = NULL,
   conf.level = NULL, tolerance = NULL)
 
@@ -81,7 +82,9 @@ mfrm_testlet_batch_fit(
   object, facet = NULL, se_type = c("model", "sandwich"), ...)
 
 \method{coef}{mfrm_testlet}(
-  object, type = c("all", "facets", "steps", "variance", "person", "slopes", "interactions"), ...)
+  object,
+  type = c("all", "facets", "steps", "variance", "person", "slopes",
+           "interactions"), ...)
 
 \method{as.data.frame}{mfrm_testlet}(
   x, row.names = NULL, optional = FALSE,
@@ -322,17 +325,24 @@ design <- check_mfrm_testlet_design(
 )
 design$stages
 
-# 2. Fit a 1-stage rater-within-person testlet model and inspect intervals
+# 2. Fit a 1-stage rater-within-person testlet model on a 12-person subset
+pilot <- ratings[ratings$Person \%in\% head(unique(ratings$Person), 12L), ]
 fit_t <- fit_mfrm_testlet(
-  ratings,
+  pilot,
   person = "Person",
   testlet = "Rater",
   facets = c("Rater", "Criterion"),
   score = "Score",
-  model = "RSM"
+  model = "RSM",
+  rating_min = 1, rating_max = 4,
+  quad_points = 15L, inner_quad_points = 9L,
+  include_fair = FALSE
 )
 summary(fit_t)
 summary(fit_t, level = 0.90, se_type = "sandwich")$variance_intervals
+\donttest{
+confint(fit_t, "variance", interval = "profile")
+}
 if (fit_t$readiness$ready) {
   head(predict(fit_t, type = "fair_score"))
   head(predict(fit_t, type = "decision", cut_scores = 0))
@@ -341,18 +351,13 @@ mfrm_contrasts(fit_t, list(R04_vs_R02 = c(R04 = 1, R02 = -1)), facet = "Rater")$
 
 # 3. Compare two scoring scenarios on the same 12 people.
 # In the second column, raise R04's ratings by one point up to the rubric limit.
-pilot <- ratings[ratings$Person \%in\% head(unique(ratings$Person), 12L), ]
-fit_pilot <- fit_mfrm_testlet(
-  pilot, testlet = "Rater", facets = c("Rater", "Criterion"),
-  rating_min = 1, rating_max = 4, quad_points = 15L, inner_quad_points = 9L,
-  include_fair = FALSE
-)
-confint(fit_pilot, "variance", interval = "profile")
 rescored <- with(pilot, pmin(4L, Score + (Rater == "R04")))
 scenarios <- mfrm_testlet_batch_fit(
   pilot, score_matrix = cbind(pilot$Score, rescored),
   testlet = "Rater", facets = c("Rater", "Criterion"),
-  rating_min = 1, rating_max = 4, include_fair = FALSE,
+  rating_min = 1, rating_max = 4,
+  quad_points = 15L, inner_quad_points = 9L,
+  include_fair = FALSE,
   FUN = function(f) list(
     ready = f$readiness$ready,
     reasons = f$readiness$reason_codes,

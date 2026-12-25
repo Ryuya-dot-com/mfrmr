@@ -1164,7 +1164,7 @@ step_mfrm_gtheory <- function(wf,
 #'   for `MML`, and point-estimate plug-in `InfitMnSq`/`InfitZSTD` for `JML`/`CML`),
 #'   `"posterior"`, or `"plugin"`. `RealSE` always uses plug-in `InfitMnSq`.
 #' @param bias_df_method Degrees-of-freedom convention for 2-way pairwise bias
-#'   screening: `"facets"` (FACETS 4.5.3 `RajuSA-Welch` df convention) or `"classical"`.
+#'   screening: `"facets"` (FACETS `RajuSA-Welch` df convention) or `"classical"`.
 #' @param dff_group Optional person-group column name in `data` for DFF screening.
 #'   Inspect person overlap and score frequencies in `summary(wf)$dff_support`,
 #'   group counts in `diagnostics$dff_eligibility` and decisions in

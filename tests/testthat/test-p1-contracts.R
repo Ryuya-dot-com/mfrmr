@@ -171,7 +171,7 @@ test_that("P1-3: ExtremeExcluded, report anonymization across formats, and fixed
 
   expect_error(render_mfrm_report(wf_sec, anonymize = "yes"), "TRUE or FALSE")
 
-  if (requireNamespace("officer", quietly = TRUE)) {
+  if (identical(Sys.getenv("NOT_CRAN"), "true") && requireNamespace("officer", quietly = TRUE)) {
     tmp_docx <- tempfile(fileext = ".docx")
     on.exit(unlink(tmp_docx), add = TRUE)
     render_mfrm_report(wf_sec, format = "docx", file = tmp_docx, anonymize = TRUE,

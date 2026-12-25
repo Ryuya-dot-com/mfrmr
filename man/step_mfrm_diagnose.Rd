@@ -31,7 +31,7 @@ step_mfrm_diagnose(
 \item{zstd_limit}{Absolute \code{ZSTD} screening threshold (default \code{2.0}).}
 
 \item{bias_df_method}{Degrees-of-freedom convention for 2-way pairwise bias
-screening: \code{"facets"} (FACETS 4.5.3 \code{RajuSA-Welch} df convention) or \code{"classical"}.}
+screening: \code{"facets"} (FACETS \code{RajuSA-Welch} df convention) or \code{"classical"}.}
 
 \item{dff_group}{Optional person-group column name in \code{data} for DFF screening.
 Inspect person overlap and score frequencies in \verb{summary(wf)$dff_support},

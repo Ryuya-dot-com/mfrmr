@@ -27,7 +27,8 @@ mfrm_contrasts(
 \method{print}{mfrm_contrasts}(x, ..., row.names = FALSE, details = FALSE)
 \method{coef}{mfrm_contrasts}(object, ...)
 \method{vcov}{mfrm_contrasts}(object, ...)
-\method{confint}{mfrm_contrasts}(object, parm = NULL, level = object$estimates$Level[1L], ...)
+\method{confint}{mfrm_contrasts}(
+  object, parm = NULL, level = object$estimates$Level[1L], ...)
 }
 \arguments{
 \item{leave_one_out}{Choose "none" (default), "shared" for persons observed on both

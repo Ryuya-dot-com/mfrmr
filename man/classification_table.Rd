@@ -231,9 +231,10 @@ drift$additional$marginal[, c("OverBefore", "OverAfter", "ErrorReduction")]
 
 \donttest{
 # Inspect pilot uncertainty for the same two judges.
+# Use calibration_reps = 999L or more in operational analyses.
 boot <- classification_table(fit, plan[plan$Rater == "R01", ],
     additional_plan = plan[plan$Rater == "R02", ], theta = th,
-    theta_weights = stats::dnorm(th), calibration_reps = 999L,
+    theta_weights = stats::dnorm(th), calibration_reps = 49L,
     calibration_seed = 41L)$additional$calibration
 boot$summary
 # Four scripts at 10 and six at 11, all selected for another rating.

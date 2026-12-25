@@ -23,7 +23,8 @@ Wright maps and reports, and Generalizability (\code{G-Study}) and Decision
   \item \code{\link{mfrmr_migration}} describes how to audit and reproduce earlier settings.
   \item \strong{Direct calibration}: \code{\link{fit_mfrm}} (\code{RSM}, \code{PCM}, \code{GPCM}; including \code{Facet = "Person"} benchmark anchors in ordinary MML or JML), \code{\link{fit_mfrm_testlet}} (\code{RSM}, \code{PCM}, \code{GPCM} within-person random blocks with profile-likelihood variance CIs), and \code{\link{fit_mfrm_drift}} (wave-indexed drift with optional facet and Wave-1 rater anchors).
   \item \strong{Design checks and contrasts}: \code{\link{check_mfrm_connectivity}}, \code{\link{check_mfrm_testlet_design}}, \code{\link{describe_mfrm_data}}, and \code{\link{mfrm_contrasts}}.
-  \item \strong{Diagnostics, bias, and reporting}: \code{\link{diagnose_mfrm}}, \code{\link{fair_average_table}}, \code{\link{estimate_bias}}, \code{\link{analyze_dff}}, \code{\link{mfrmr_output_guide}}, and \code{\link{render_mfrm_report}}.
+  \item \strong{Diagnostics, bias, and reporting}: \code{\link{diagnose_mfrm}}, \code{\link{fair_average_table}}, \code{\link{classification_table}}, \code{\link{estimate_bias}}, \code{\link{analyze_dff}}, \code{\link{mfrmr_output_guide}}, and \code{\link{render_mfrm_report}}.
+  \item \strong{Linking and frozen scoring}: \code{\link{anchor_to_baseline}}, \code{\link{make_anchor_table}}, \code{\link{detect_anchor_drift}}, \code{\link{mfrm_calibration_bundle}}, and \code{\link{score_mfrm_bundle}}.
   \item \strong{Generalizability planning}: \code{\link{mfrm_g_study}}, \code{\link{mfrm_d_study}}, and \code{\link{compute_information}}.
 }
 }

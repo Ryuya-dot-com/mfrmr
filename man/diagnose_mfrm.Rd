@@ -371,7 +371,8 @@ pc <- diagnose_mfrm(fit, residual_pca = "facet")
 pc$residual_pca_by_facet$Criterion$pca$contribution
 \donttest{
 # Refitting a model for every draw can take time.
-pc <- diagnose_mfrm(fit, pca_reps = 999L, pca_seed = 123L,
+# Use pca_reps = 999L or more in operational analyses.
+pc <- diagnose_mfrm(fit, pca_reps = 39L, pca_seed = 123L,
                     rater_facet = "Rater", criterion_facet = "Criterion")
 summary(pc)$pca_reference
 summary(pc)$rating_patterns$residual_gap

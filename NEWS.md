@@ -35,100 +35,30 @@ Unreleased.
     explanation note when multiple raters gave exclusively maximum or minimum
     scores.
 
-## Internal hygiene and safety
+## Robustness
 
-- **Exact attribute matching (`exact = TRUE`).**
-  - Updated all 58 remaining `attr()` getter calls across 16 R source files
-    (covering plots, interactive Plotly conversion, multivariate G-Study /
-    D-Study summaries and intervals, formula term inspection, missing-code
-    recoding, and Markdown report helpers) to pass `exact = TRUE`. This
-    prevents partial-name collisions when user code attaches custom attributes
-    whose names share a prefix with package attributes (e.g.,
-    `"mfrm_notes_custom"` or `"notes_custom"`), without changing any public
-    API or numerical output.
+- **Exact attribute matching.** Internal attribute lookups now enforce exact
+  name matching so custom user attributes sharing a prefix with package
+  attributes cannot collide with package metadata.
 
 # mfrmr 0.4.9
 
-Frozen at `55242dd9` (`main`, untagged).
+## Breaking changes
 
-## Internal architecture and dependencies in 0.4.9
+- **Locale-independent default reference group in `analyze_dff()`.**
+  Character sorting now uses C/ASCII (radix) ordering regardless of system
+  locale. In non-C locales (e.g., Japanese or English UTF-8), mixed-case labels
+  such as `"native"` vs `"Non-native"` now select `"Non-native"` as the
+  default reference group, which can reverse the default DFF contrast sign
+  relative to `0.4.8`. Supply `reference = ...` in `analyze_dff()` (or
+  `dff_reference = ...` in `step_mfrm_diagnose()` / `mfrm_analysis()`) to
+  reproduce the previous direction.
+- **`fit_mfrm_drift()` estimates cohort mean and SD by default.**
+  `fit_mfrm_drift()` now defaults to `person_mean = NULL, person_sd = NULL`
+  (see New features below). Pass `person_mean = 0, person_sd = 1` to reproduce
+  the pre-`0.4.9` fixed `N(0, 1)` specification.
 
-- **Removed `dplyr` and `tidyr` from `Imports` (pure base R data wrangling).**
-  - Replaced all 229 `dplyr::` calls across 11 R files and 9 `tidyr::` calls
-    across 3 R files with internal base-R helpers in `R/utils-base-data.R`
-    (using C-locale `method = "radix"` ordering for deterministic,
-    locale-independent sorting, while preserving NA handling, exact column
-    types, within-group row order, and `tbl_df` return contracts). Removed
-    deprecated `dplyr::group_indices()` calls and unused dead helper
-    `residual_pca_wide()`.
-  - Guarded MML population-variance boundary cases against zero-SD
-    point-mass likelihood equivalence (`"population_variance_not_resolved"`),
-    including balanced zero-variance panels under any person ordering and
-    RSM/PCM fits with weakly identified `Pop:log_sd` SEs (`> 3`).
-  - Added near-boundary extreme concentration warnings (`fit_mfrm()`,
-    `summary.mfrm_fit()`, and `classification_table()`) for active unanchored
-    base facet levels where nearly all ratings fall at one rubric endpoint
-    (e.g., 191/192 minimum scores).
-  - Updated `interrater_agreement(categories = NULL)` to warn whenever observed
-    integer scores have any gap greater than 1 (including `{2, 4, 6}` and
-    `{10, 20, 30}`), while retaining scale-invariant estimates.
-  - Fixed `fit_mfrm_testlet()` interaction sign alignment when
-    `positive_facets` includes the first facet in a pair (across estimation,
-    `predict()`, `fitted()`, and `residuals()`), aligned anchored
-    default `Fair(M)` shifts with `fit_mfrm()` (and updated the
-    `reference_plan` help text), retained finite person point
-    estimates and `Fair(M)` (with SEs, CIs, and affected steps withheld) on
-    converged RSM fits with unused outer rubric categories, and corrected the
-    misleading `model = 'RSM'` review advice.
-  - **Breaking locale-dependent default change vs. 0.4.8:** made
-    `analyze_dff()` reference/focal group selection and remaining
-    character-sorting helpers locale-independent via radix (ASCII/C) ordering.
-    In non-C locales (e.g., Japanese or English UTF-8), mixed-case labels such
-    as `"native"` vs `"Non-native"` now place `"Non-native"` as the reference
-    group rather than `"native"`, which can reverse the default DFF contrast
-    sign compared with 0.4.8. Supply `reference = ...` in `analyze_dff()` (or
-    `dff_reference = ...` in `step_mfrm_diagnose()` / `mfrm_analysis()`) to
-    reproduce the previous direction.
-  - Hardened `analyze_dff(method = "logistic")` and
-    `interrater_agreement(fit)` against floating-point score perturbations at
-    the `1e-9` level, and replaced delimiter-based element matching in
-    `anchor_to_baseline()` and `detect_anchor_drift()` with exact
-    `(Facet, Level)` key matching so labels containing `/` cannot collide.
-  - Deduplicated `population_variance_not_resolved` in readiness reason codes,
-    emitted the near-boundary extreme concentration warning once per
-    `fit_mfrm()`, `fit_mfrm_testlet()`, or `mfrm_analysis()` call, and surfaced
-    `near_boundary` in `print.mfrm_fit()`, `print.mfrm_testlet()`,
-    `summary.mfrm_testlet()`, `print.tidymfrm()`, `summary.tidymfrm()`, and
-    `render_mfrm_report()`.
-  - Excluded `tests/testthat/_problems/` and `tests/testthat/testthat-problems.rds`
-    in `.Rbuildignore` so local test failure artifacts are never bundled into
-    source tarballs.
-  - Integrated Wright map grouped/overlay densities and rater highlights
-    (`density_overlay`, `person_group` accepting a retained column name or
-    person-ID-named vector, `group_layout`, `highlight_raters`,
-    `rater_display`), documented all five arguments in `plot.mfrm_fit()`,
-    `plot.tidymfrm()`, and vignettes, showed group names in interactive grouped
-    Wright bar hover labels, rejected unrecognized/misspelled `...` arguments
-    across `plot.mfrm_fit()` and `plot.tidymfrm()` plot types, forwarded all
-    Wright options (with automatic `"viridis"` default palette when omitted)
-    through `plot(wf, type = "dashboard")`, added DFF review explanations to
-    focused rater cards and full reports (`"DFF review by rater"`,
-    `print.tidymfrm()`), surfaced all-maximum / all-minimum rater observations
-    in unready calibration scopes and rater cards, improved wide Word table
-    splitting by repeating unique key columns across panels, and integrated
-    connectivity overlap/assignment tile plots (`type = "heatmap"`, `"overlap"`,
-    `raters`, `collapse`).
-  - Added missing `diagnose_mfrm` figure description in
-    `pkgdown/post-reference.R`.
-  - Updated `vignettes/mfrmr-get-started.Rmd`,
-    `vignettes/articles/r-companion.Rmd`, and
-    `vignettes/articles/two-facet-steps.Rmd` to use base R `stats::reshape()`,
-    eliminated `dplyr`/`tidyr` calls from tests, and pruned dead declarations
-    from `R/globals.R`.
-  - Preserved exact numerical and structural parity (`max |diff| = 0`) while
-    accelerating repeated data-description and anchor-audit workflows (~2.5x).
-
-## New in 0.4.9
+## New features
 
 - **Individual person/script ability anchors in MML (`Facet = "Person"`).**
   - Ordinary unpenalized `RSM` and `PCM` `MML` calibrations now accept fixed
@@ -152,103 +82,103 @@ Frozen at `55242dd9` (`main`, untagged).
     `step_mfrm_measure()` support MML individual ability anchors consistently.
     Disjoint MML panels linked via benchmarks are recognized as identified
     (`LinkBasis = "conditional on fixed abilities"`).
-- **Anchor support and free cohort population estimation in `fit_mfrm_drift()` (breaking default change).**
-  - `fit_mfrm_drift()` now defaults to `person_mean = NULL, person_sd = NULL`,
-    freely estimating the cohort ability mean and SD via exact analytic
-    gradients and Louis (1982) observed information in C++ (including
-    second-derivative terms for `log(person_sd)`). When `person_mean = NULL`
-    and no rater anchor is supplied, Wave-1 rater severities are sum-to-zero
-    centered using an orthonormal basis decoupled from the RW1 increment blocks
-    (`Wave1Centered = TRUE`), preserving exact block-diagonal Laplace and
-    Kass-Steffey variance propagation without prior-variance contamination.
-    Pass `person_mean = 0, person_sd = 1` to reproduce the pre-0.4.9 fixed
-    `N(0, 1)` specification.
+- **Anchor support and free cohort population estimation in `fit_mfrm_drift()`.**
+  - Freely estimates the cohort ability mean and SD via exact analytic
+    gradients and Louis (1982) observed information in C++ (with Wave-1 rater
+    sum-to-zero centering when unanchored, `Wave1Centered = TRUE`).
   - Added `population_table`, `model_summary$PersonMean`,
     `checks$PopSDAtBoundary`, `checks$Wave1Centered`, and `"population"`
     support across `coef()`, `confint()` (Wald for `Mean`, log-normal for
     `SD`), `as.data.frame()`, `tidy()`, `glance()`, `print()`, and `summary()`.
-  - `fit_mfrm_drift()` accepts an optional `anchors` table
-    (`Facet`, `Level`, `Anchor`) for time-invariant facets (releasing the
-    sum-to-zero constraint on anchored facets) and Wave-1 rater baselines
-    (shift parameterization preserving exact RW1 prior normalization and
-    Kass-Steffey hyperparameter variance propagation).
-  - Anchored severity and facet rows report `Anchored = TRUE` or
-    `Constraint = "fixed_anchor"`, missing individual SEs/CIs, and
-    `inference_status = "fixed_by_design"` in `tidy()`. Extreme-only anchored
-    facet levels do not trigger `FixedFacetSeparation`.
+  - Accepts an optional `anchors` table (`Facet`, `Level`, `Anchor`) for
+    time-invariant facets and Wave-1 rater baselines. Anchored rows report
+    `Anchored = TRUE` or `Constraint = "fixed_anchor"` and
+    `inference_status = "fixed_by_design"` in `tidy()`.
   - `step_mfrm_measure()` and `mfrm_analysis()` forward applied time-invariant
     facet and rater anchors (and explicit `population_sd`, when fixed) to
-    `fit_mfrm_drift()` when `occasion` is supplied,
-    while withholding dynamic drift with an explicit `drift_reason` for person,
-    occasion, group, or positively oriented anchors.
+    `fit_mfrm_drift()` when `occasion` is supplied.
 - **`model = "GPCM"`, `group_anchors`, and `facet_interactions` in
   `fit_mfrm_testlet()`.**
   - `fit_mfrm_testlet()` and `mfrm_testlet_batch_fit()` now support
     `model = "GPCM"` (alias `"GMFRM"`) with exact analytic gradients and
-    person-clustered sandwich scores in the C++ recursive Gauss-Hermite kernel
-    for both `slope_type = "full_predictor"` and `"ability_only"`. Geometric-mean-one
-    slope constraints per `slope_facet` keep person and nested testlet variances
-    simultaneously identified, and weak scale identification
-    (`scale_weakly_identified`) is flagged when any log-slope or log-SD SE
-    exceeds 3.
-  - Added `group_anchors` (exact affine constraint compilation and covariance
-    propagation, with conflict validation and `fixed_by_design` detection for
-    group-mean contrasts in `mfrm_contrasts()`) and zero-margin
-    `facet_interactions` (`interaction_policy = c("strict", "observed_cells")`).
-  - Extended `summary()`, `print()`, `coef()`, `confint()` (log-normal intervals
-    for slopes), `as.data.frame()`, `tidy()`, `predict()`, `fitted()`,
-    `residuals()`, `anova()`, `compare_mfrm()`, and `plot()` consistently for
-    GPCM slopes, group anchors, and interactions.
-- **Profile-likelihood testlet variance CIs, workflow testlet integration, and
-  usability/honesty hardening.**
-  - Split `R/api-testlet-mml.R` into three focused modules
-    (`R/testlet-prepare.R`, `R/testlet-solver.R`, and `R/api-testlet-mml.R`)
-    for easier auditing and maintenance.
+    person-clustered sandwich scores for both `slope_type = "full_predictor"`
+    and `"ability_only"`. Weak scale identification (`scale_weakly_identified`)
+    is flagged when any log-slope or log-SD SE exceeds 3.
+  - Added `group_anchors`, zero-margin `facet_interactions`
+    (`interaction_policy = c("strict", "observed_cells")`), and
+    `positive_facets`, plus extended S3 support across `summary()`, `print()`,
+    `coef()`, `confint()`, `as.data.frame()`, `tidy()`, `predict()`, `fitted()`,
+    `residuals()`, `anova()`, `compare_mfrm()`, and `plot()`.
+- **Profile-likelihood testlet variance CIs and workflow testlet auditing.**
   - `confint(fit_testlet, parm = "variance", interval = "profile")` computes
-    exact profile-likelihood confidence intervals for population mean and
-    variance components, including valid one-sided `[0, U]` intervals at
-    zero-variance boundaries (`Status = "Profile boundary"`).
-  - `fit_mfrm_testlet()` and `mfrm_testlet_batch_fit()` now support
-    `positive_facets`, and `predict(..., type = "decision", cut_scores = ...)`
-    classifies examinees against logit cut scores with Gaussian posterior
-    exceedance probabilities and transparent denominator counts.
+    exact profile-likelihood confidence intervals including one-sided `[0, U]`
+    bounds at zero-variance boundaries (`Status = "Profile boundary"`).
+  - `predict(..., type = "decision", cut_scores = ...)` classifies examinees
+    against logit cut scores with posterior exceedance probabilities and
+    denominator summaries.
   - `mfrm_workflow()`, `step_mfrm_measure()`, and `mfrm_analysis()` add an
     optional `testlet` argument to run a companion `fit_mfrm_testlet()` audit
-    and pass/fail decision-flip comparison via `compare_mfrm()` (exposed in
-    `summary(wf)$testlet`, `summary(wf)$testlet_comparison`, and
-    `tidy(wf, "testlet")`).
-  - `fit_mfrm_drift()` no longer substitutes a floored surrogate precision when
-    hyperparameter curvature is non-positive (`!HyperCurvaturePositive`); total
-    SEs, drift flags, and drift-SD intervals are cleanly withheld (`NA`) while
-    conditional SEs remain inspectable.
-  - Added plain-English next-step hints to `print.mfrm_testlet()` and
-    `print.mfrm_drift()` review messages, and added concise "Minimal starting
-    recipe" sections to `?mfrm_analysis` and `?fit_mfrm_testlet`.
-- **Unused step categories, penalized `anova()`, agreement gap warnings, and
-  prior inheritance fixes.**
-  - `step_mfrm_diagnose()` / `mfrm_analysis()` pass-rate `decisions` no longer
-    wipe out pass rates when an MML fit's structural boundary direction lies
-    strictly in unused top or interior step thresholds (while continuing to
-    withhold pass rates whenever any rater, facet, or population coordinate lies
-    on the boundary).
-  - `anova()` with `mfrm_testlet` / `mfrm_fit` objects now withholds `AIC`,
-    `BIC`, `LRStat`, and `PValue` as `NA` with a warning for penalized MML fits
-    (and labels `interaction`, `explanatory`, and `penalized` MML models
-    accurately instead of `[additive MML]`). `AIC()` / `BIC()` check penalization
-    before delegating to `.testlet_compare_models()`.
-  - `interrater_agreement(categories = NULL)` now warns when only two distinct
-    score values with gap > 1 (e.g., `1` and `5`) or shifted constant integer
-    gaps > 1 (e.g., `1, 3, 5`) are observed, while keeping rescaled grids such
-    as 10-point steps warning-free and scale-invariant.
-  - `anchor_to_baseline()` now inherits `slope_prior_sd` (for `GPCM` baselines)
-    and `facet_shrinkage` / `facet_prior_sd` (under the same estimator) unless
-    explicitly overridden.
-- **Fit-engine modularization (internal maintenance, no API change).**
-  - Split `R/api-fit-engine.R` (4,589 lines) into five focused modules:
-    `R/fit-engine-encode.R`, `R/fit-engine-connectivity.R`,
-    `R/api-fit-engine.R` (1,131 lines), `R/fit-engine-predict.R`, and
-    `R/fit-engine-s3.R` with exact numerical and S3 parity across all
-    estimators, model families, anchor modes, and batch calibration paths.
+    and decision-flip comparison via `compare_mfrm()`.
+- **Wright map, connectivity, and DFF review enhancements.**
+  - Added grouped/overlay densities and rater highlights to Wright maps
+    (`density_overlay`, `person_group` accepting a retained column name or
+    person-ID-named vector, `group_layout`, `highlight_raters`,
+    `rater_display`), group names in interactive hover labels, strict rejection
+    of unrecognized `...` arguments across plot types, and automatic `"viridis"`
+    palette forwarding through `plot(wf, type = "dashboard")`.
+  - Added DFF review explanations to focused rater cards and reports, surfaced
+    all-maximum / all-minimum rater observations in unready scopes and rater
+    cards, improved wide Word table splitting, and added connectivity
+    overlap/assignment tile plots (`type = "heatmap"`, `"overlap"`, `raters`,
+    `collapse`).
+
+## Bug fixes and improvements
+
+- **Removed `dplyr` and `tidyr` from `Imports`.** Internal data wrangling now
+  uses pure base R with deterministic C/ASCII ordering, preserving exact
+  numerical parity while speeding up repeated description and anchor-audit
+  workflows.
+- Guarded MML population-variance boundary cases against zero-SD point-mass
+  likelihood equivalence (`"population_variance_not_resolved"`), including
+  balanced zero-variance panels under any person ordering and fits with weakly
+  identified `Pop:log_sd` SEs (`> 3`), and deduplicated reason codes.
+- Added near-boundary extreme concentration warnings (`fit_mfrm()`,
+  `fit_mfrm_testlet()`, `summary()`, and `classification_table()`) for active
+  unanchored levels where nearly all ratings fall at one rubric endpoint (e.g.,
+  191/192 minimum scores), emitted once per call and surfaced in `print()`,
+  `summary()`, and reports.
+- Fixed `fit_mfrm_testlet()` interaction sign alignment when
+  `positive_facets` includes the first facet in a pair (across estimation,
+  `predict()`, `fitted()`, and `residuals()`), aligned anchored default
+  `Fair(M)` shifts with `fit_mfrm()`, retained finite person estimates and
+  `Fair(M)` on converged RSM fits with unused outer rubric categories, and
+  corrected the `model = 'RSM'` review advice.
+- Hardened `analyze_dff(method = "logistic")` and `interrater_agreement(fit)`
+  against `1e-9` floating-point score perturbations, and replaced
+  delimiter-based element matching in `anchor_to_baseline()` and
+  `detect_anchor_drift()` with exact `(Facet, Level)` key matching so labels
+  containing `/` cannot collide.
+- Updated `interrater_agreement(categories = NULL)` to warn whenever observed
+  integer scores have any gap greater than 1 (including `{1, 5}`, `{2, 4, 6}`,
+  and `{10, 20, 30}`), while retaining scale-invariant estimates.
+- `step_mfrm_diagnose()` / `mfrm_analysis()` pass-rate `decisions` no longer
+  withhold pass rates when an MML fit's structural boundary direction lies
+  strictly in unused top or interior step thresholds.
+- `anova()` with `mfrm_testlet` / `mfrm_fit` objects now withholds `AIC`,
+  `BIC`, `LRStat`, and `PValue` as `NA` with a warning for penalized MML fits
+  and labels `interaction`, `explanatory`, and `penalized` MML models
+  accurately. `AIC()` / `BIC()` enforce the same penalization check.
+- `anchor_to_baseline()` now inherits `slope_prior_sd` (for `GPCM` baselines)
+  and `facet_shrinkage` / `facet_prior_sd` (under the same estimator) unless
+  explicitly overridden.
+- `fit_mfrm_drift()` no longer substitutes a floored surrogate precision when
+  hyperparameter curvature is non-positive (`!HyperCurvaturePositive`); total
+  SEs, drift flags, and drift-SD intervals are withheld (`NA`) while conditional
+  SEs remain inspectable.
+- Added concise "Minimal starting recipe" sections to `?mfrm_analysis` and
+  `?fit_mfrm_testlet`, plain-English next-step hints in `print.mfrm_testlet()`
+  and `print.mfrm_drift()`, and updated introductory guides to base R
+  `stats::reshape()`.
 
 ## Do I need to rerun an earlier analysis? (CRAN 0.3.2 -> 0.4.9)
 

@@ -33,7 +33,8 @@ tidy(x, ...)
   fit_method = c("auto", "posterior", "plugin")
 )
 
-\method{tidy}{mfrm_gtheory}(x, component = c("g_study", "d_study"), conf.level = 0.95, ...)
+\method{tidy}{mfrm_gtheory}(
+  x, component = c("g_study", "d_study"), conf.level = 0.95, ...)
 
 \method{tidy}{mfrm_testlet}(
   x,

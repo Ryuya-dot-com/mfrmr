@@ -1,8 +1,8 @@
 \name{estimate_bias}
 \alias{estimate_bias}
-\title{Estimate 2-Way and All-Pairs Facet Bias with FACETS 4.5.3 RajuSA-Welch Contrasts}
+\title{Estimate 2-Way and All-Pairs Facet Bias with FACETS RajuSA-Welch Contrasts}
 \description{
-Computes fast C++ fixed-measure 2-way local bias tables (FACETS Table 13) and pairwise contrasts (Table 14) for one facet pair or \code{interaction_facets = "all"}, defaulting to the FACETS 4.5.2/4.5.3 \code{RajuSA-Welch} test with corrected integer degrees of freedom, or fits a joint C++ interaction model with omnibus likelihood-ratio test when \code{method = "joint"}.
+Computes fast C++ fixed-measure 2-way local bias tables (FACETS Table 13) and pairwise contrasts (Table 14) for one facet pair or \code{interaction_facets = "all"}, defaulting to the FACETS \code{RajuSA-Welch} test with corrected integer degrees of freedom, or fits a joint C++ interaction model with omnibus likelihood-ratio test when \code{method = "joint"}.
 }
 \usage{
 estimate_bias(
