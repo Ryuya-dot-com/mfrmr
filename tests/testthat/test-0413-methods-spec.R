@@ -83,3 +83,83 @@ test_that("methods_specification accurately reports MML modes, polarity, centeri
   expect_match(ms_cml, "Rater was left uncentered \\(free origin\\)")
   expect_match(ms_cml, "1 fixed facet element\\(s\\)")
 })
+
+test_that("render_mfrm_report supports APA style, anchor/DFF tables, workflow methods, and include_plots", {
+  db <- load_mfrmr_data("example_bias")
+  persons <- sort(unique(db$Person))
+  g3 <- setNames(rep(c("G1", "G2", "G3"), length.out = length(persons)), persons)
+  db$Group3 <- g3[db$Person]
+  wf <- mfrm_analysis(
+    db, "Person", c("Rater", "Criterion"), "Score",
+    model = "RSM", method = "MML", dff_group = "Group3",
+    cut_scores = 2.5,
+    testlet = "Rater",
+    measure = list(quad_points = 15L),
+    diagnose = list(dff_method = "cml_lrt", dff_purify = TRUE, dff_min_obs = 10L)
+  )
+
+  # Workflow methods_specification includes DFF/purification and companion testlet
+  ms_wf <- summary(wf)$methods_specification
+  expect_match(ms_wf, "Differential facet functioning \\(DFF\\)")
+  expect_match(ms_wf, "3-group omnibus tests")
+  expect_match(ms_wf, "stepwise purification")
+  expect_match(ms_wf, "random-testlet")
+
+  # APA Markdown
+  md_apa <- render_mfrm_report(wf, format = "markdown", style = "apa")
+  expect_true(grepl("## Method", md_apa, fixed = TRUE))
+  expect_true(grepl("## Results", md_apa, fixed = TRUE))
+  expect_true(grepl("**Table 1**", md_apa, fixed = TRUE))
+  expect_true(grepl("*Note.*", md_apa, fixed = TRUE))
+  expect_true(grepl("Eckes", md_apa, fixed = TRUE))
+  expect_true(grepl("Aryadoust", md_apa, fixed = TRUE))
+  expect_true(grepl("RULER", md_apa, fixed = TRUE))
+  expect_true(grepl("DFF purification and anchors", md_apa, fixed = TRUE))
+
+  # APA HTML with embedded Base64 plots
+  tf_html <- tempfile(fileext = ".html")
+  on.exit(unlink(tf_html), add = TRUE)
+  html_apa <- render_mfrm_report(wf, format = "html", file = tf_html,
+                                 style = "apa", include_plots = TRUE)
+  expect_true(grepl("border-top:2px solid #000000", html_apa, fixed = TRUE))
+  expect_true(grepl("<img src=\"data:image/png;base64,", html_apa, fixed = TRUE))
+  expect_true(grepl("<strong>Figure 1</strong>", html_apa, fixed = TRUE))
+
+  # APA Markdown with saved PNG files
+  tf_md <- tempfile(fileext = ".md")
+  fig_dir <- paste0(tools::file_path_sans_ext(tf_md), "_files")
+  on.exit({ unlink(tf_md); unlink(fig_dir, recursive = TRUE) }, add = TRUE)
+  md_fig <- render_mfrm_report(wf, format = "markdown", file = tf_md,
+                               style = "apa", include_plots = TRUE)
+  expect_true(file.exists(file.path(fig_dir, "figure-1.png")))
+  expect_true(grepl("figure-1.png", md_fig, fixed = TRUE))
+
+  # APA Word docx with embedded image
+  if (requireNamespace("officer", quietly = TRUE)) {
+    tf_docx <- tempfile(fileext = ".docx")
+    on.exit(unlink(tf_docx), add = TRUE)
+    render_mfrm_report(wf, format = "docx", file = tf_docx,
+                       style = "apa", include_plots = TRUE)
+    z_files <- utils::unzip(tf_docx, list = TRUE)$Name
+    expect_true(any(grepl("^word/media/.*\\.png$", z_files)))
+    doc_txt <- paste(officer::docx_summary(officer::read_docx(tf_docx))$text, collapse = " ")
+    expect_true(grepl("Method", doc_txt, fixed = TRUE))
+    expect_true(grepl("Table 1", doc_txt, fixed = TRUE))
+    expect_true(grepl("Figure 1", doc_txt, fixed = TRUE))
+  }
+
+  # Anchor constraints table appears for anchored fit
+  d <- load_mfrmr_data("example_core")
+  anc <- data.frame(Facet = "Rater", Level = "R01", Anchor = 0.0, stringsAsFactors = FALSE)
+  fa <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "CML", anchors = anc)
+  wfa <- mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score", fit = fa)
+  md_anc <- render_mfrm_report(wfa, format = "markdown", style = "apa")
+  expect_true(grepl("Anchor constraints", md_anc, fixed = TRUE))
+  expect_true(grepl("Fixed element", md_anc, fixed = TRUE))
+
+  # Validation checks
+  expect_error(render_mfrm_report(wf, include_plots = NA), "TRUE or FALSE")
+  b <- mfrm_calibration_bundle(fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score"), "v-apa")
+  sb <- score_mfrm_bundle(b, d[d$Person == "P001", ])
+  expect_error(render_mfrm_report(sb, include_plots = TRUE), "scoring batch")
+})

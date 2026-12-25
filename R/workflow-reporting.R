@@ -7,7 +7,8 @@
 # (including real zeros and predicted probabilities) on their own scales.
 .mfrm_report_probabilities <- function(d, digits) {
   places <- max(3L, digits)
-  for (nm in intersect(names(d), c("pValue", "pAdj", "p.value"))) {
+  for (nm in intersect(names(d), c("pValue", "pAdj", "p.value", "pAdjGlobal",
+                                   "SandwichP", "SandwichPAdj", "NonUniformP"))) {
     p <- d[[nm]]
     if (!is.numeric(p) || any(!is.na(p) & (p < 0 | p > 1))) next
     label <- sub("^0[.]", ".", sprintf(paste0("%.", places, "f"), p))
@@ -95,7 +96,7 @@
   trimws(gsub('\\\\([\\\\|])', '\\1', cells, perl = TRUE))
 }
 
-.tidymfrm_md_to_html <- function(md_text, title) {
+.tidymfrm_md_to_html <- function(md_text, title, style = "default") {
   lines <- strsplit(md_text, "\n", fixed = TRUE)[[1L]]
   out <- character(0)
   in_table <- FALSE
@@ -115,7 +116,9 @@
   }
 
   fmt_text <- function(t) {
-    gsub("\\*\\*([^*]+)\\*\\*", "<strong>\\1</strong>", .tidymfrm_escape_html(t), perl = TRUE)
+    s <- .tidymfrm_escape_html(t)
+    s <- gsub("\\*\\*([^*]+)\\*\\*", "<strong>\\1</strong>", s, perl = TRUE)
+    gsub("(?<!\\*)\\*([^*\\n]+)\\*(?!\\*)", "<em>\\1</em>", s, perl = TRUE)
   }
   fmt_code <- function(sp) {
     k <- attr(regexpr("^`+", sp), "match.length", exact = TRUE)
@@ -166,6 +169,14 @@
           in_list <- TRUE
         }
         out <- c(out, paste0("<li>", inline_fmt(sub("^- ", "", ln)), "</li>"))
+      } else if (grepl("^!\\[[^]]*\\]\\([^)]+\\)$", trimws(ln))) {
+        flush_list()
+        alt <- sub("^!\\[([^]]*)\\]\\(([^)]+)\\)$", "\\1", trimws(ln))
+        src <- sub("^!\\[([^]]*)\\]\\(([^)]+)\\)$", "\\2", trimws(ln))
+        out <- c(out, sprintf(
+          "<figure class=\"mfrm-fig\"><img src=\"%s\" alt=\"%s\"></figure>",
+          .tidymfrm_escape_html(src), .tidymfrm_escape_html(alt)
+        ))
       } else if (grepl("^> ", ln)) {
         flush_list()
         out <- c(out, paste0("<blockquote>", inline_fmt(sub("^> ", "", ln)), "</blockquote>"))
@@ -179,18 +190,39 @@
   flush_list()
   flush_table()
 
-  css <- paste(
-    "body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:960px;margin:2rem auto;padding:0 1.2rem;color:#1e293b;line-height:1.55;background:#ffffff;}",
-    "h1,h2,h3{color:#0f172a;margin-top:1.6rem;}",
-    "h1{border-bottom:2px solid #cbd5e1;padding-bottom:0.4rem;}",
-    "h2{border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem;}",
-    "table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:0.92rem;}",
-    "th,td{border:1px solid #cbd5e1;padding:0.42rem 0.6rem;text-align:left;overflow-wrap:anywhere;}",
-    "th{background:#f8fafc;font-weight:600;}",
-    "code{background:#f1f5f9;padding:0.1rem 0.3rem;border-radius:3px;font-size:0.88em;}",
-    "blockquote{border-left:4px solid #0072B2;background:#f8fafc;margin:1rem 0;padding:0.6rem 1rem;color:#334155;}",
-    sep = "\n"
-  )
+  css <- if (identical(style, "apa")) {
+    paste(
+      "body{font-family:'Times New Roman',Georgia,serif;max-width:900px;margin:2.2rem auto;padding:0 1.4rem;color:#111111;line-height:1.65;background:#ffffff;font-size:11pt;}",
+      "h1{text-align:center;font-size:13pt;font-weight:bold;margin:0 0 1.2rem;border:none;}",
+      "h2{text-align:center;font-size:12pt;font-weight:bold;margin:1.8rem 0 0.7rem;border:none;}",
+      "h3{text-align:left;font-size:11pt;font-weight:bold;font-style:italic;margin:1.2rem 0 0.4rem;border:none;}",
+      "p{margin:0.45rem 0;text-align:left;}",
+      "table{border-collapse:collapse;width:100%;margin:0.5rem 0 0.4rem;font-size:9.5pt;border-top:2px solid #000000;border-bottom:2px solid #000000;}",
+      "thead tr{border-bottom:1px solid #000000;}",
+      "th,td{border:none;padding:0.32rem 0.5rem;text-align:left;overflow-wrap:anywhere;}",
+      "th{background:transparent;font-weight:normal;vertical-align:bottom;}",
+      "code{font-family:inherit;font-size:inherit;background:none;padding:0;}",
+      "blockquote{margin:0.6rem 0;padding:0.3rem 0.9rem;border-left:2px solid #444444;color:#222222;font-size:10pt;}",
+      "figure.mfrm-fig{margin:0.6rem 0 0.4rem;text-align:center;}",
+      "figure.mfrm-fig img{max-width:100%;height:auto;}",
+      sep = "\n"
+    )
+  } else {
+    paste(
+      "body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:960px;margin:2rem auto;padding:0 1.2rem;color:#1e293b;line-height:1.55;background:#ffffff;}",
+      "h1,h2,h3{color:#0f172a;margin-top:1.6rem;}",
+      "h1{border-bottom:2px solid #cbd5e1;padding-bottom:0.4rem;}",
+      "h2{border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem;}",
+      "table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:0.92rem;}",
+      "th,td{border:1px solid #cbd5e1;padding:0.42rem 0.6rem;text-align:left;overflow-wrap:anywhere;}",
+      "th{background:#f8fafc;font-weight:600;}",
+      "code{background:#f1f5f9;padding:0.1rem 0.3rem;border-radius:3px;font-size:0.88em;}",
+      "blockquote{border-left:4px solid #0072B2;background:#f8fafc;margin:1rem 0;padding:0.6rem 1rem;color:#334155;}",
+      "figure.mfrm-fig{margin:0.9rem 0;text-align:center;}",
+      "figure.mfrm-fig img{max-width:100%;height:auto;border:1px solid #e2e8f0;}",
+      sep = "\n"
+    )
+  }
 
   paste0(
     "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>",
@@ -483,7 +515,151 @@ format_mfrm_table <- function(x,
   list(notes = notes, table = equal_count)
 }
 
-.mfrm_methods_specification_text <- function(fit, n_input_rows = NULL) {
+.mfrm_base64_encode <- function(raw_vec) {
+  b64 <- strsplit("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", "", fixed = TRUE)[[1L]]
+  n <- length(raw_vec)
+  if (!n) return("")
+  pad <- (3L - (n %% 3L)) %% 3L
+  if (pad > 0L) raw_vec <- c(raw_vec, raw(pad))
+  x <- as.integer(raw_vec)
+  m <- matrix(x, nrow = 3L)
+  i1 <- bitwShiftR(m[1L, ], 2L) + 1L
+  i2 <- bitwOr(bitwShiftL(bitwAnd(m[1L, ], 3L), 4L), bitwShiftR(m[2L, ], 4L)) + 1L
+  i3 <- bitwOr(bitwShiftL(bitwAnd(m[2L, ], 15L), 2L), bitwShiftR(m[3L, ], 6L)) + 1L
+  i4 <- bitwAnd(m[3L, ], 63L) + 1L
+  idx <- as.vector(rbind(i1, i2, i3, i4))
+  chars <- b64[idx]
+  if (pad > 0L) chars[seq.int(length(chars) - pad + 1L, length(chars))] <- "="
+  paste(chars, collapse = "")
+}
+
+.mfrm_anchor_constraints_table <- function(fit) {
+  if (is.null(fit) || !inherits(fit, "mfrm_fit")) return(NULL)
+  enc <- fit$encoding
+  rows <- list()
+  if (!is.null(enc$anchor_fixed) && !is.null(enc$anchor_val)) {
+    bf <- as.character(enc$base_facets %||% character(0))
+    for (f in seq_len(min(length(bf), length(enc$anchor_fixed)))) {
+      fx <- which(enc$anchor_fixed[[f]] == 1L)
+      if (length(fx)) {
+        lv <- enc$facet_levels[[f]][fx]
+        rows[[length(rows) + 1L]] <- data.frame(
+          Facet = rep(bf[f], length(fx)),
+          Level = as.character(lv),
+          Constraint = rep("Fixed element", length(fx)),
+          Value = as.numeric(enc$anchor_val[[f]][fx]),
+          stringsAsFactors = FALSE
+        )
+      }
+    }
+  }
+  if (!is.null(enc$group_anchors) && NROW(enc$group_anchors) > 0L) {
+    ga <- as.data.frame(enc$group_anchors, stringsAsFactors = FALSE)
+    rows[[length(rows) + 1L]] <- data.frame(
+      Facet = as.character(ga$Facet),
+      Level = as.character(ga$Level),
+      Constraint = paste0("Group: ", as.character(ga$Group)),
+      Value = as.numeric(ga$GroupValue),
+      stringsAsFactors = FALSE
+    )
+  }
+  if (!is.null(enc$person_anchor) && any(is.finite(enc$person_anchor))) {
+    px <- which(is.finite(enc$person_anchor))
+    plv <- if (!is.null(enc$person_levels) && length(enc$person_levels) >= max(px)) {
+      as.character(enc$person_levels[px])
+    } else {
+      as.character(px)
+    }
+    rows[[length(rows) + 1L]] <- data.frame(
+      Facet = rep("Person", length(px)),
+      Level = plv,
+      Constraint = rep("Fixed person", length(px)),
+      Value = as.numeric(enc$person_anchor[px]),
+      stringsAsFactors = FALSE
+    )
+  }
+  if (!length(rows)) return(NULL)
+  out <- do.call(rbind, rows)
+  rownames(out) <- NULL
+  out
+}
+
+.mfrm_dff_purification_table <- function(dg) {
+  if (is.null(dg) || is.null(dg$dff)) return(NULL)
+  st <- dg$dff_settings %||% list()
+  pur <- st$purification
+  anc <- st$anchor_levels
+  has_sw <- is.data.frame(dg$dff) && any(c("SandwichStat", "SandwichP") %in% names(dg$dff))
+  if (is.null(pur) && is.null(anc) && !has_sw) return(NULL)
+  mode_lbl <- if (!is.null(pur) && isTRUE(pur$enabled)) {
+    "Stepwise purification"
+  } else if (length(anc)) {
+    "Designated anchors (free baseline)"
+  } else {
+    "All-other-invariant baseline"
+  }
+  data.frame(
+    Mode = mode_lbl,
+    Iterations = if (!is.null(pur) && is.finite(pur$iterations)) as.integer(pur$iterations) else NA_integer_,
+    Converged = if (!is.null(pur) && !is.null(pur$converged)) isTRUE(pur$converged) else NA,
+    SplitElements = if (!is.null(pur) && length(pur$split_elements)) paste(pur$split_elements, collapse = ", ") else "",
+    AnchorElements = if (length(anc)) {
+      paste(anc, collapse = ", ")
+    } else if (!is.null(pur) && length(pur$anchor_elements)) {
+      paste(pur$anchor_elements, collapse = ", ")
+    } else {
+      ""
+    },
+    SandwichOmnibus = has_sw,
+    stringsAsFactors = FALSE
+  )
+}
+
+.mfrm_report_figures <- function(x, style = "default") {
+  pal <- if (identical(style, "apa")) "viridis" else "okabe_ito"
+  specs <- list(
+    list(type = "wright", title = "Wright Map of Examinee Abilities, Facet Locations, and Category Thresholds",
+         alt = "Wright map displaying examinee ability distribution, facet locations, and step thresholds on a common logit scale.",
+         cond = !is.null(x$fit)),
+    list(type = "raters", title = "Rater Severity and Fit Screening Pathway",
+         alt = "Rater severity estimates plotted against fit mean-square statistics with screening bounds.",
+         cond = !is.null(x$diagnostics)),
+    list(type = "dff_review", title = "Differential Facet Functioning (DFF) Screening Summary",
+         alt = "Summary panel of differential facet functioning decisions, counts, and test statistics.",
+         cond = !is.null(x$diagnostics$dff)),
+    list(type = "drift", title = "Dynamic Markov Rater Severity Drift Trajectories",
+         alt = "Wave-by-wave rater severity drift trajectories across rating occasions.",
+         cond = !is.null(x[["drift"]])),
+    list(type = "cut_sensitivity", title = "Cut-Score Pass Rate and Borderline Examinee Sensitivity",
+         alt = "Pass rates and borderline examinee counts across candidate Fair(M) cutoffs.",
+         cond = NROW(x$diagnostics$decisions) > 0L)
+  )
+  figs <- list()
+  for (sp in specs) {
+    if (!isTRUE(sp$cond)) next
+    p <- tryCatch(plot(x, type = sp$type, palette = pal, draw = FALSE), error = function(e) NULL)
+    if (!inherits(p, "ggplot")) next
+    tf <- tempfile(fileext = ".png")
+    ok <- tryCatch({
+      ggplot2::ggsave(filename = tf, plot = p, width = 7.2, height = 4.5, dpi = 150, bg = "white")
+      file.exists(tf)
+    }, error = function(e) FALSE)
+    if (!isTRUE(ok)) {
+      if (file.exists(tf)) unlink(tf)
+      next
+    }
+    nt <- attr(p, "mfrm_notes", exact = TRUE)
+    figs[[length(figs) + 1L]] <- list(
+      title = sp$title,
+      alt = sp$alt,
+      note = if (length(nt)) paste(nt, collapse = " ") else "",
+      path = tf
+    )
+  }
+  figs
+}
+
+.mfrm_methods_specification_text <- function(fit, n_input_rows = NULL, wf = NULL) {
   if (is.null(fit) || !inherits(fit, "mfrm_fit")) return(NULL)
   enc <- fit$encoding
   ctrl <- fit$control %||% list()
@@ -735,7 +911,67 @@ format_mfrm_table <- function(x,
     rd_txt
   )
 
-  paste(Filter(nzchar, c(s1, s2, s3, s4, s5)), collapse = " ")
+  extra_sentences <- character(0)
+  if (!is.null(wf)) {
+    dg <- wf$diagnostics
+    if (!is.null(dg) && !is.null(dg$dff)) {
+      st <- dg$dff_settings %||% list()
+      is_mg <- identical(st$design, "multigroup")
+      grp_cnt <- if (length(st$groups)) length(st$groups) else NA_integer_
+      design_txt <- if (is_mg && is.finite(grp_cnt)) {
+        sprintf("%d-group omnibus tests with protected pairwise follow-ups", grp_cnt)
+      } else {
+        sprintf("two-group comparison (%s vs. %s)", as.character(st$focal %||% "focal"), as.character(st$reference %||% "reference"))
+      }
+      pur_txt <- ""
+      if (!is.null(st$purification) && isTRUE(st$purification$enabled)) {
+        pur_txt <- sprintf("; stepwise purification ran %d iteration(s) (%s)",
+                           as.integer(st$purification$iterations %||% 0L),
+                           if (isTRUE(st$purification$converged)) "converged" else "did not converge")
+      } else if (length(st$anchor_levels)) {
+        pur_txt <- sprintf("; free-baseline designated anchor(s): %s", paste(st$anchor_levels, collapse = ", "))
+      }
+      sw_txt <- if (is.data.frame(dg$dff) && "SandwichP" %in% names(dg$dff)) {
+        ", supplemented by person-clustered sandwich omnibus Wald tests"
+      } else {
+        ""
+      }
+      extra_sentences <- c(extra_sentences, sprintf(
+        "Differential facet functioning (DFF) for %s across %s was screened using %s (%s; min_obs = %s; %s adjustment%s%s).",
+        as.character(st$facet %||% wf$spec$rater_facet %||% "the target facet"),
+        as.character(st$group %||% "group"),
+        as.character(st$method %||% "default"),
+        design_txt,
+        as.character(st$min_obs %||% dg$dff_eligibility$MinObs[1L] %||% 10L),
+        as.character(st$p_adjust %||% "holm"),
+        sw_txt,
+        pur_txt
+      ))
+    }
+    dr <- wf[["drift"]]
+    if (!is.null(dr)) {
+      d_mode <- dr$settings$drift_mode %||% "markov"
+      d_waves <- if (is.data.frame(dr$severity_table)) length(unique(dr$severity_table$Time)) else NA_integer_
+      d_curv <- dr$checks$HyperCurvaturePositive
+      extra_sentences <- c(extra_sentences, sprintf(
+        "Dynamic rater drift was modeled across %s wave(s) using %s%s.",
+        if (is.finite(d_waves)) as.character(d_waves) else "multiple",
+        as.character(d_mode),
+        if (!is.null(d_curv)) sprintf(" (hyperparameter curvature positive: %s)", if (isTRUE(d_curv)) "yes" else "no") else ""
+      ))
+    }
+    tl <- wf[["testlet"]]
+    if (!is.null(tl)) {
+      t_cols <- tl$testlet_cols %||% "block"
+      t_rd <- tl$readiness$status %||% "unknown"
+      extra_sentences <- c(extra_sentences, sprintf(
+        "Within-person local dependence was audited with a %d-stage random-testlet %s model (%s; readiness: %s).",
+        length(t_cols), as.character(tl$model %||% "RSM"), paste(t_cols, collapse = ", "), as.character(t_rd)
+      ))
+    }
+  }
+
+  paste(Filter(nzchar, c(s1, s2, s3, s4, s5, extra_sentences)), collapse = " ")
 }
 
 #' Render Measurement Reports and Individual Rater Feedback
@@ -805,6 +1041,12 @@ format_mfrm_table <- function(x,
 #' @param level Confidence level for parameter intervals (default `0.95`).
 #'   Supplying a level alone selects model SE. Omit both arguments for the usual report.
 #' @param conf.level Deprecated alias for `level`.
+#' @param style Report formatting style: `"default"` (diagnostic layout) or
+#'   `"apa"` (APA 7th Edition headings, numbered tables and figures with notes,
+#'   booktabs-style HTML rules, and references to MFRM reporting guidelines).
+#' @param include_plots Logical; if `TRUE`, embeds representative `ggplot2`
+#'   figures (Wright map and available diagnostic, DFF, drift, and cut-score
+#'   panels). Defaults to `FALSE` to keep routine reports lightweight.
 #' @return Character string containing the formatted Markdown/HTML report, or
 #'   the output `.docx` file path (invisibly when `file` is supplied).
 #' @examples
@@ -832,7 +1074,14 @@ render_mfrm_report <- function(x,
                                fair_level = 0.95,
                                se_type = NULL, level = 0.95, facet_contrasts = NULL,
                                contrast_facet = NULL, response_id = NULL, contrast_se_type = NULL, tolerance = NULL,
-                               population_alternative = NULL, conf.level = NULL) {
+                               population_alternative = NULL, conf.level = NULL,
+                               style = c("default", "apa"),
+                               include_plots = FALSE) {
+  style <- match.arg(style)
+  if (!is.logical(include_plots) || is.object(include_plots) || !is.null(dim(include_plots)) ||
+      length(include_plots) != 1L || is.na(include_plots)) {
+    stop("`include_plots` must be TRUE or FALSE.", call. = FALSE)
+  }
   level_supplied <- !missing(level)
   alias_supplied <- !missing(conf.level) && !is.null(conf.level)
   level <- .mfrm_resolve_level(level, conf.level, "conf.level",
@@ -843,7 +1092,9 @@ render_mfrm_report <- function(x,
         !missing(include_rater_cards) || !missing(max_unexpected) ||
         !missing(facet_contrasts) || !missing(contrast_facet) || !missing(response_id) ||
         !missing(contrast_se_type) || !missing(tolerance) || !missing(population_alternative))
-      stop("Scoring batch reports accept format, file, title and digits.", call. = FALSE)
+      stop("Scoring batch reports accept format, file, title, digits, and style.", call. = FALSE)
+    if (isTRUE(include_plots))
+      stop("`include_plots = TRUE` is not supported for scoring batch reports.", call. = FALSE)
     if (!identical(.mfrm_sha256(x$scores), x$manifest[["scores_sha256"]]))
       stop("Scores differ from the recorded SHA-256.", call. = FALSE)
     if (missing(title)) title <- "Fixed-calibration scoring report"
@@ -1086,6 +1337,7 @@ render_mfrm_report <- function(x,
     as.data.frame(table(Reason = reasons), responseName = "Contrasts", stringsAsFactors = FALSE)
   }
   details <- c(list("Calibration methods" = metadata$calibration), intervals, report_tables, list(
+    "Anchor constraints" = .mfrm_anchor_constraints_table(x$fit),
     "GMFRM Discrimination Parameters" = x$fit$slopes[, slope_columns, drop = FALSE],
     "Reproducibility manifest" = manifest,
     "Calibration input row events" = event_counts,
@@ -1096,6 +1348,7 @@ render_mfrm_report <- function(x,
                              "Reference", "Focal", "ContrastUnit", "MinObs"), names(ov))
       ov[cols_ov]
     },
+    "DFF purification and anchors" = .mfrm_dff_purification_table(dg),
     "DFF dependence review" = if (isTRUE(ov$RepeatedLevels > 0L))
       data.frame(RepeatedLevels = ov$RepeatedLevels, Policy = ov$RepeatedPolicy,
                  Review = .mfrm_dff_dependence_note(ov)),
@@ -1176,10 +1429,21 @@ render_mfrm_report <- function(x,
 
   # Use the same identifiable locations in Markdown, HTML and Word tables.
   methods_spec <- if (!is.null(x$fit)) {
-    .mfrm_methods_specification_text(x$fit, n_input_rows = nrow(x$data))
+    .mfrm_methods_specification_text(x$fit, n_input_rows = nrow(x$data), wf = x)
   } else {
     NULL
   }
+  report_figs <- if (isTRUE(include_plots)) .mfrm_report_figures(x, style = style) else list()
+  if (length(report_figs)) {
+    on.exit({
+      for (fg in report_figs) if (file.exists(fg$path)) unlink(fg$path)
+    }, add = TRUE)
+  }
+  apa_ref_note <- paste(
+    "Reporting follows conventions for frame-of-reference polarity, origin constraints,",
+    "and transparency in many-facet Rasch analyses (Linacre, 1994; Eckes, 2015, 2023;",
+    "Aryadoust et al., 2021; RULER guideline, Mallinson et al., 2022)."
+  )
   if (!is.null(x$fit)) {
     basis <- dg$fit_method %||% .mfrm_resolve_fit_method(x$fit$facets, x$fit$method)
     x$fit$facets <- .mfrm_fit_display(fit_summary$facets, basis)
@@ -1215,6 +1479,59 @@ render_mfrm_report <- function(x,
     }
     doc <- officer::read_docx()
     doc <- officer::body_add_par(doc, title, style = "heading 1")
+    if (identical(style, "apa")) {
+      doc <- officer::body_add_par(doc, "Method", style = "heading 2")
+      if (length(methods_spec)) doc <- officer::body_add_par(doc, methods_spec, style = "Normal")
+      doc <- officer::body_add_par(doc, apa_ref_note, style = "Normal")
+      doc <- officer::body_add_par(doc, "Results", style = "heading 2")
+      tbl_n <- 0L
+      add_apa_table <- function(doc, tbl_title, df, note = NULL) {
+        if (is.null(df) || !NROW(df)) return(doc)
+        tbl_n <<- tbl_n + 1L
+        doc <- officer::body_add_par(doc, sprintf("Table %d", tbl_n), style = "Normal")
+        doc <- officer::body_add_par(doc, tbl_title, style = "heading 3")
+        doc <- officer::body_add_table(doc, value = .tidymfrm_round_df(df, digits = digits))
+        if (length(note) && nzchar(note)) {
+          doc <- officer::body_add_par(doc, paste("Note.", note), style = "Normal")
+        }
+        doc
+      }
+      if (!is.null(x$fit)) {
+        doc <- add_apa_table(doc, "Facet Parameter Estimates",
+          x$fit$facets[, c("Facet", "Level", "ObsCount", "FairM", "Estimate", "ModelSE", "RealSE", "FitBasis", "InfitMnSq")])
+        doc <- add_apa_table(doc, "Category Threshold Estimates",
+          x$fit$steps[, c("ScaleLevel", "Step", "Estimate", "ModelSE")])
+      }
+      if (!is.null(x$diagnostics)) {
+        basis_cols <- if (identical(dg$fit_method, "posterior"))
+          c("PostInfitMnSq", "PostInfitZSTD") else c("InfitMnSq", "InfitZSTD")
+        for (nm in setdiff(basis_cols, names(rt))) rt[[nm]] <- NA_real_
+        doc <- add_apa_table(doc, "Rater Diagnostic Audit",
+          rt[, c("Level", "RatingRows", if ("WeightSum" %in% names(rt)) "WeightSum",
+                 "FairM", "Estimate", "ModelSE", "RealSE", basis_cols, "DiagnosticFlag")])
+        if (NROW(dg$decisions)) doc <- add_apa_table(doc, "Cut-Score Classification Sensitivity", dg$decisions)
+      }
+      if (!is.null(x$gtheory)) {
+        doc <- add_apa_table(doc, "G-Study Variance Components", tidy(x$gtheory))
+        doc <- add_apa_table(doc, "D-Study Projections", x$gtheory$d_study)
+      }
+      for (heading in names(details)) doc <- add_apa_table(doc, heading, details[[heading]])
+      if (length(report_figs)) {
+        for (fi in seq_along(report_figs)) {
+          fg <- report_figs[[fi]]
+          doc <- officer::body_add_par(doc, sprintf("Figure %d", fi), style = "Normal")
+          doc <- officer::body_add_par(doc, fg$title, style = "heading 3")
+          doc <- officer::body_add_img(doc, src = fg$path, width = 6.2, height = 3.9)
+          if (nzchar(fg$note)) doc <- officer::body_add_par(doc, paste("Note.", fg$note), style = "Normal")
+        }
+      }
+      if (length(interpretation)) {
+        doc <- officer::body_add_par(doc, "Methodological Notes and Caveats", style = "heading 2")
+        for (note in interpretation) doc <- officer::body_add_par(doc, note, style = "Normal")
+      }
+      print(doc, target = file)
+      return(invisible(file))
+    }
     doc <- officer::body_add_par(doc, "Start here", style = "heading 2")
     for (note in start_here) doc <- officer::body_add_par(doc, note, style = "Normal")
     if (length(methods_spec)) {
@@ -1259,6 +1576,14 @@ render_mfrm_report <- function(x,
     }
     for (heading in names(details)) doc <- add_table(doc, heading, details[[heading]])
     doc <- add_table(doc, "Unexpected ratings to review", unexpected)
+    if (length(report_figs)) {
+      doc <- officer::body_add_par(doc, "Figures", style = "heading 2")
+      for (fg in report_figs) {
+        doc <- officer::body_add_par(doc, fg$title, style = "heading 3")
+        doc <- officer::body_add_img(doc, src = fg$path, width = 6.2, height = 3.9)
+        if (nzchar(fg$note)) doc <- officer::body_add_par(doc, fg$note, style = "Normal")
+      }
+    }
     if (length(interpretation)) {
       doc <- officer::body_add_par(doc, "Interpretation notes", style = "heading 2")
       for (note in interpretation) doc <- officer::body_add_par(doc, note, style = "Normal")
@@ -1477,9 +1802,96 @@ render_mfrm_report <- function(x,
       if (NROW(table)) sec <- c(sec, paste0("### ", heading), "", .tidymfrm_fmt_df_md(table, digits = digits), "")
     }
   }
+  if (length(report_figs)) {
+    fig_dir <- if (identical(format, "markdown") && !is.null(file)) {
+      paste0(tools::file_path_sans_ext(file), "_files")
+    } else NULL
+    if (!is.null(fig_dir)) dir.create(fig_dir, recursive = TRUE, showWarnings = FALSE)
+    sec <- c(sec, "## Figures", "")
+    for (fi in seq_along(report_figs)) {
+      fg <- report_figs[[fi]]
+      src <- if (!is.null(fig_dir)) {
+        dest <- file.path(fig_dir, sprintf("figure-%d.png", fi))
+        file.copy(fg$path, dest, overwrite = TRUE)
+        file.path(basename(fig_dir), sprintf("figure-%d.png", fi))
+      } else {
+        raw_b <- readBin(fg$path, what = "raw", n = file.info(fg$path)$size)
+        paste0("data:image/png;base64,", .mfrm_base64_encode(raw_b))
+      }
+      sec <- c(sec, paste0("### ", fg$title), "", sprintf("![%s](%s)", fg$alt, src), "")
+      if (nzchar(fg$note)) sec <- c(sec, fg$note, "")
+    }
+  }
   if (length(interpretation)) sec <- c(sec, "## Interpretation notes", "", paste0("- ", interpretation), "")
-  md_out <- paste(sec, collapse = "\n")
-  final_out <- if (format == "html") .tidymfrm_md_to_html(md_out, title = title) else
+
+  if (identical(style, "apa")) {
+    apa_sec <- c(paste0("# ", title), "", "## Method", "")
+    if (length(methods_spec)) apa_sec <- c(apa_sec, methods_spec, "")
+    apa_sec <- c(apa_sec, apa_ref_note, "", "## Results", "")
+    tbl_n <- 0L
+    add_apa_md_tbl <- function(tbl_title, df, note = NULL) {
+      if (is.null(df) || !NROW(df)) return(invisible(NULL))
+      tbl_n <<- tbl_n + 1L
+      apa_sec <<- c(
+        apa_sec,
+        sprintf("**Table %d**", tbl_n), "",
+        sprintf("*%s*", tbl_title), "",
+        .tidymfrm_fmt_df_md(df, digits = digits), ""
+      )
+      if (length(note) && nzchar(note)) apa_sec <<- c(apa_sec, sprintf("*Note.* %s", note), "")
+    }
+    if (!is.null(x$fit)) {
+      f_cols <- c("Facet", "Level", "ObsCount", "ObsAvg", "FairM", "Estimate", "ModelSE", "RealSE",
+                  "FitBasis", "InfitMnSq", "OutfitMnSq")
+      add_apa_md_tbl("Facet Parameter Estimates", x$fit$facets[, intersect(f_cols, names(x$fit$facets)), drop = FALSE],
+                     "Estimates are in logits; ModelSE and RealSE reflect conditional standard errors.")
+      s_cols <- c("ScaleLevel", "Step", "FromCategory", "ToCategory", "Estimate", "ModelSE")
+      add_apa_md_tbl("Category Threshold Estimates", x$fit$steps[, intersect(s_cols, names(x$fit$steps)), drop = FALSE])
+    }
+    if (!is.null(x$diagnostics)) {
+      rt_cols <- c("Level", "RatingRows", if ("WeightSum" %in% names(rt)) "WeightSum", "ObsCount", "ObsAvg",
+                   "FairM", "Estimate", "ModelSE", "RealSE", "FitBasis", .mfrm_fit_metrics, "DiagnosticFlag")
+      add_apa_md_tbl("Rater Diagnostic Audit", rt[, intersect(rt_cols, names(rt)), drop = FALSE],
+                     "p-values are formatted without leading zeros (< .001 when smaller than .001).")
+      if (NROW(dg$decisions)) add_apa_md_tbl("Cut-Score Classification Sensitivity", dg$decisions)
+    }
+    if (!is.null(x$gtheory)) {
+      add_apa_md_tbl("Generalizability Study Variance Components", tidy(x$gtheory))
+      add_apa_md_tbl("Decision Study Candidate Designs", x$gtheory$d_study)
+    }
+    for (heading in names(details)) add_apa_md_tbl(heading, details[[heading]])
+    if (length(report_figs)) {
+      fig_dir <- if (identical(format, "markdown") && !is.null(file)) {
+        paste0(tools::file_path_sans_ext(file), "_files")
+      } else NULL
+      if (!is.null(fig_dir)) dir.create(fig_dir, recursive = TRUE, showWarnings = FALSE)
+      for (fi in seq_along(report_figs)) {
+        fg <- report_figs[[fi]]
+        src <- if (!is.null(fig_dir)) {
+          dest <- file.path(fig_dir, sprintf("figure-%d.png", fi))
+          file.copy(fg$path, dest, overwrite = TRUE)
+          file.path(basename(fig_dir), sprintf("figure-%d.png", fi))
+        } else {
+          raw_b <- readBin(fg$path, what = "raw", n = file.info(fg$path)$size)
+          paste0("data:image/png;base64,", .mfrm_base64_encode(raw_b))
+        }
+        apa_sec <- c(
+          apa_sec,
+          sprintf("**Figure %d**", fi), "",
+          sprintf("*%s*", fg$title), "",
+          sprintf("![%s](%s)", fg$alt, src), ""
+        )
+        if (nzchar(fg$note)) apa_sec <- c(apa_sec, sprintf("*Note.* %s", fg$note), "")
+      }
+    }
+    if (length(interpretation)) {
+      apa_sec <- c(apa_sec, "## Methodological Notes and Caveats", "", paste0("- ", interpretation), "")
+    }
+    md_out <- paste(apa_sec, collapse = "\n")
+  } else {
+    md_out <- paste(sec, collapse = "\n")
+  }
+  final_out <- if (format == "html") .tidymfrm_md_to_html(md_out, title = title, style = style) else
     .tidymfrm_escape_markdown_html(md_out)
 
   if (!is.null(file)) {

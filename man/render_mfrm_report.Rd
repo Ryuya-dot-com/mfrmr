@@ -24,7 +24,9 @@ render_mfrm_report(
   contrast_se_type = NULL,
   tolerance = NULL,
   population_alternative = NULL,
-  conf.level = NULL
+  conf.level = NULL,
+  style = c("default", "apa"),
+  include_plots = FALSE
 )
 }
 \arguments{
@@ -58,6 +60,15 @@ comparison of \code{facet_contrasts}. See \code{\link[=mfrm_contrasts]{mfrm_cont
 \item{contrast_se_type}{Optional covariance basis (\code{"model"} or \code{"sandwich"}) for \code{facet_contrasts}. Defaults to \code{"sandwich"} when \code{se_type = "sandwich"}, and \code{"model"} otherwise (including when \code{se_type = "real"} is selected for individual elements).}
 \item{level}{Confidence level for these parameter intervals (default \code{0.95}). Supplying a level alone selects model SE. Omit both arguments for the usual report.}
 \item{conf.level}{Deprecated alias for \code{level}.}
+\item{style}{Report layout style: \code{"default"} (diagnostic layout) or
+\code{"apa"} (APA 7th Edition headings, sequential numbered tables and figures
+with \emph{Note.} lines, horizontal-only HTML table rules, and citations to
+MFRM reporting conventions).}
+\item{include_plots}{Logical; if \code{TRUE}, embeds representative
+\code{ggplot2} figures (Wright map and available rater, DFF, drift, and
+cut-score sensitivity panels) into Markdown (saved beside \code{file} or
+inlined when \code{file = NULL}), standalone HTML (inline Base64 PNG), and Word
+(\code{docx}). Defaults to \code{FALSE}.}
 \item{fair_level}{Level of the conditional normal approximation for common-plan scores.}
 
 \item{digits}{Rounding digits for formatted numeric tables (default \code{3L}). Test probabilities use at least three places. Values below 0.001 are shown as less than .001.}
@@ -118,7 +129,9 @@ The assessment report includes a factual
 and \code{summary(wf)$methods_specification}) stating the model, estimator,
 package version, declared rubric scale, facet polarity, centering and person
 population origin constraints, anchor counts, and GPCM scale-unit
-identification. It also includes estimator and scoring settings, agreement and its
+identification (plus DFF, drift, and testlet specifications for workflows).
+It also includes anchor constraint and DFF purification tables when applicable,
+and optional figure embedding via \code{include_plots = TRUE}. It also includes estimator and scoring settings, agreement and its
 conditional model expectation, reliability and homogeneity screens, anchor
 displacement, observed design connectivity and available multivariate G-Study
 results. The homogeneity test uses diagonal ModelSE variances and is a screen.

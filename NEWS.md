@@ -39,10 +39,14 @@ Unreleased.
 - `render_mfrm_report()` (Markdown, HTML, and Word) now includes a factual
   *Model Specification and Scale Identification (Methods Draft)* paragraph
   summarizing model, estimator, package version, rubric range, facet polarity,
-  centering and person-population origin constraints, anchors, and `GPCM`
-  scale-unit identification (also exposed as
-  `summary(fit)$methods_specification` and
-  `summary(wf)$methods_specification`).
+  centering and person-population origin constraints, anchors, `GPCM`
+  scale-unit identification, and workflow DFF, drift, and testlet settings
+  (also exposed as `summary(fit)$methods_specification` and
+  `summary(wf)$methods_specification`). It adds *Anchor constraints* and
+  *DFF purification and anchors* tables, APA-formatted DFF/sandwich p-values,
+  `style = "apa"` (APA 7th Edition layout grounded in MFRM reporting
+  guidelines), and opt-in `include_plots = TRUE` figure embedding (Markdown
+  files/Base64, inline HTML Base64 PNG, and Word `docx`).
 - `step_mfrm_diagnose()` and `mfrm_analysis(diagnose = list(...))` now forward
   `dff_purify` and `dff_anchor_levels` (retaining `purification` and
   `anchor_levels` in `wf$diagnostics$dff_settings`), and

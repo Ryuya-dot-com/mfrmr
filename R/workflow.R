@@ -1954,7 +1954,7 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
       dff_mh_persons = dff$mh_persons,
       decisions = if (!is.null(object$diagnostics)) object$diagnostics$decisions else NULL,
       methods_specification = if (!is.null(object$fit)) {
-        .mfrm_methods_specification_text(object$fit, n_input_rows = nrow(object$data))
+        .mfrm_methods_specification_text(object$fit, n_input_rows = nrow(object$data), wf = object)
       } else {
         NULL
       }
