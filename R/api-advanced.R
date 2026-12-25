@@ -214,7 +214,9 @@ print.summary.mfrm_dff <- function(x, ..., type = c("contrast", "support", "pair
         cat("  Designated anchor levels:", paste(x[["anchor_levels"]], collapse = ", "), "\n")
     } else if (isTRUE(x[["purification"]]$enabled)) {
         pf <- x[["purification"]]
-        cat(sprintf("  Purification: %s in %d step(s) | Split: %s | Anchor: %s\n",
+        crit_lbl <- if (!is.null(pf$criterion) && nzchar(pf$criterion)) sprintf(" (%s)", pf$criterion) else ""
+        cat(sprintf("  Purification%s: %s in %d step(s) | Split: %s | Anchor: %s\n",
+                    crit_lbl,
                     if (isTRUE(pf$converged)) "converged" else "stopped",
                     pf$iterations,
                     if (length(pf$split_elements)) paste(pf$split_elements, collapse = ", ") else "(none)",

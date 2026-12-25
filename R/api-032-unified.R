@@ -924,7 +924,8 @@
         D_cur <- upd$D_next
       }
       purif_info <- list(
-        enabled = TRUE, iterations = length(hist_rows) - 1L, converged = conv,
+        enabled = TRUE, criterion = "lrt",
+        iterations = length(hist_rows) - 1L, converged = conv,
         split_elements = D_cur, anchor_elements = setdiff(cand_elems, D_cur),
         history = do.call(rbind, hist_rows)
       )
@@ -1352,8 +1353,13 @@
   list(coarse = sp_coarse, raw = sp_raws)
 }
 
-.mfrm_dff_next_purify_set <- function(tbl, D_cur, cand_elems, seen_keys, iter) {
-  flagged_now <- tbl$Level[!is.na(tbl$Flagged) & tbl$Flagged]
+.mfrm_dff_next_purify_set <- function(tbl, D_cur, cand_elems, seen_keys, iter, use_sandwich = FALSE) {
+  use_sw <- isTRUE(use_sandwich) && "SandwichFlagged" %in% names(tbl) &&
+    "SandwichP" %in% names(tbl) && any(is.finite(tbl$SandwichP))
+  flag_col <- if (use_sw) tbl$SandwichFlagged else tbl$Flagged
+  p_col <- if (use_sw) tbl$SandwichP else tbl$pValue
+  stat_col <- if (use_sw && "SandwichStat" %in% names(tbl)) tbl$SandwichStat else tbl$Statistic
+  flagged_now <- tbl$Level[!is.na(flag_col) & flag_col]
   new_cand <- setdiff(flagged_now, D_cur)
   drop_cand <- setdiff(D_cur, flagged_now)
   if (!length(new_cand) && !length(drop_cand)) {
@@ -1366,7 +1372,7 @@
   added <- ""
   if (length(new_cand) > 0L && length(D_next) < (length(cand_elems) - 1L)) {
     idx <- match(new_cand, tbl$Level)
-    ord <- order(tbl$pValue[idx], -tbl$Statistic[idx])
+    ord <- order(p_col[idx], -stat_col[idx])
     added <- new_cand[ord[1L]]
     D_next <- c(D_next, added)
   }
@@ -1933,6 +1939,11 @@
       rownames(tbl_out) <- NULL
       tbl_out$pAdj <- stats::p.adjust(tbl_out$pValue, method = p_adjust)
       tbl_out$Flagged <- ifelse(is.finite(tbl_out$pAdj), tbl_out$pAdj < 0.05, NA)
+      if ("SandwichP" %in% names(tbl_out)) {
+        tbl_out$SandwichPAdj <- stats::p.adjust(tbl_out$SandwichP, method = p_adjust)
+        tbl_out$SandwichFlagged <- ifelse(is.finite(tbl_out$SandwichPAdj),
+                                          tbl_out$SandwichPAdj < 0.05, NA)
+      }
       pw_out <- do.call(rbind, pw_rows)
       rownames(pw_out) <- NULL
       ge_out <- do.call(rbind, ge_rows)
@@ -1945,6 +1956,7 @@
       ev <- eval_mg_set(cand_elems, cached_base = base_fit_obj)
       tbl <- ev$table; pw_tbl <- ev$pairwise; ge_tbl <- ev$group_estimates
     } else if (isTRUE(purify)) {
+      use_sw_purify <- identical(est_method, "MML") && any(rep_within[cand_idx])
       D_cur <- character(0)
       seen_keys <- character(0)
       hist_rows <- list()
@@ -1955,7 +1967,8 @@
         seen_keys <- c(seen_keys, key)
         ev <- eval_mg_set(D_cur, cached_base = base_fit_obj)
         tbl <- ev$table; pw_tbl <- ev$pairwise; ge_tbl <- ev$group_estimates
-        upd <- .mfrm_dff_next_purify_set(tbl, D_cur, cand_elems, seen_keys, iter)
+        upd <- .mfrm_dff_next_purify_set(tbl, D_cur, cand_elems, seen_keys, iter,
+                                         use_sandwich = use_sw_purify)
         hist_rows[[iter + 1L]] <- upd$hist
         if (isTRUE(upd$done)) {
           conv <- isTRUE(upd$converged)
@@ -1964,7 +1977,10 @@
         D_cur <- upd$D_next
       }
       purif_info <- list(
-        enabled = TRUE, iterations = length(hist_rows) - 1L, converged = conv,
+        enabled = TRUE,
+        criterion = if (use_sw_purify && "SandwichFlagged" %in% names(tbl) &&
+                        any(is.finite(tbl$SandwichP))) "sandwich" else "lrt",
+        iterations = length(hist_rows) - 1L, converged = conv,
         split_elements = D_cur, anchor_elements = setdiff(cand_elems, D_cur),
         history = do.call(rbind, hist_rows)
       )
@@ -3656,7 +3672,9 @@ print.mfrm_dff <- function(x, ..., type = c("contrast", "support", "pairwise")) 
     cat("  Designated anchor levels:", paste(x[["anchor_levels"]], collapse = ", "), "\n")
   } else if (isTRUE(x[["purification"]]$enabled)) {
     pf <- x[["purification"]]
-    cat(sprintf("  Purification: %s in %d step(s) | Split: %s | Anchor: %s\n",
+    crit_lbl <- if (!is.null(pf$criterion) && nzchar(pf$criterion)) sprintf(" (%s)", pf$criterion) else ""
+    cat(sprintf("  Purification%s: %s in %d step(s) | Split: %s | Anchor: %s\n",
+                crit_lbl,
                 if (isTRUE(pf$converged)) "converged" else "stopped",
                 pf$iterations,
                 if (length(pf$split_elements)) paste(pf$split_elements, collapse = ", ") else "(none)",

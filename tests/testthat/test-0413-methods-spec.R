@@ -163,3 +163,102 @@ test_that("render_mfrm_report supports APA style, anchor/DFF tables, workflow me
   sb <- score_mfrm_bundle(b, d[d$Person == "P001", ])
   expect_error(render_mfrm_report(sb, include_plots = TRUE), "scoring batch")
 })
+
+test_that("methods_specification truthfully distinguishes observed vs declared scale, weights, EB, and penalties", {
+  d <- load_mfrmr_data("example_core")
+  f_obs <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "MML")
+  expect_match(summary(f_obs)$methods_specification, "observed [0-9]+-category scale.*bounds inferred from data")
+
+  f_dec <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+                    method = "MML", rating_min = 1, rating_max = 4)
+  expect_match(summary(f_dec)$methods_specification, "declared 4-category scale \\(1 to 4\\)")
+
+  dw <- d
+  dw$W <- ifelse(seq_len(nrow(dw)) %% 2L == 0L, 1.0, 1.5)
+  f_w <- suppressWarnings(fit_mfrm(dw, "Person", c("Rater", "Criterion"), "Score",
+                                   weight = "W", method = "MML"))
+  expect_match(summary(f_w)$methods_specification, "observation weights from column 'W'")
+
+  f_eb <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+                   method = "MML", facet_shrinkage = "empirical_bayes")
+  expect_match(summary(f_eb)$methods_specification, "empirical Bayes shrinkage")
+
+  f_pen <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+                    method = "MML", facet_shrinkage = "laplace", facet_prior_sd = 2)
+  expect_match(summary(f_pen)$methods_specification, "ridge penalties \\(facet L2 = 0\\.25\\)")
+
+  # Standalone testlet and drift methods_specification
+  ft <- fit_mfrm_testlet(d, "Person", "Rater", c("Rater", "Criterion"), "Score",
+                         model = "RSM", quad_points = 15L, inner_quad_points = 9L)
+  ms_t <- summary(ft)$methods_specification
+  expect_type(ms_t, "character")
+  expect_match(ms_t, "random-testlet RSM model")
+  expect_match(ms_t, "Gauss-Hermite quadrature")
+
+  dd <- d
+  dd$Wave <- rep(c("W1", "W2"), length.out = nrow(dd))
+  fd <- suppressWarnings(fit_mfrm_drift(dd, "Person", "Rater", "Wave", "Score",
+                                        facets = "Criterion", model = "RSM",
+                                        drift_mode = "static", quad_points = 21L))
+  ms_d <- summary(fd)$methods_specification
+  expect_type(ms_d, "character")
+  expect_match(ms_d, "dynamic Markov rater-severity drift RSM model")
+  expect_match(ms_d, "2 wave\\(s\\)")
+})
+
+test_that("APA style formats rater cards, scoring batches, splits Table S1, embeds multi-group DFF forest plot, and fixes separation note", {
+  db <- load_mfrmr_data("example_bias")
+  persons <- sort(unique(db$Person))
+  g3 <- setNames(rep(c("G1", "G2", "G3"), length.out = length(persons)), persons)
+  db$Group3 <- g3[db$Person]
+  wf <- mfrm_analysis(
+    db, "Person", c("Rater", "Criterion"), "Score",
+    model = "RSM", method = "MML", dff_group = "Group3",
+    measure = list(quad_points = 15L),
+    diagnose = list(dff_method = "raju_welch", dff_min_obs = 10L)
+  )
+
+  # Core vs supplementary separation and APA renamed columns
+  md_apa <- render_mfrm_report(wf, format = "markdown", style = "apa")
+  expect_true(grepl("## Appendix: Supplementary Audit Tables", md_apa, fixed = TRUE))
+  expect_true(grepl("**Table S1**", md_apa, fixed = TRUE))
+  expect_true(grepl("| Fair(M) |", md_apa, fixed = TRUE))
+  expect_true(grepl("| Logit |", md_apa, fixed = TRUE))
+  expect_true(grepl("| Infit |", md_apa, fixed = TRUE))
+
+  # Word APA uses Table S1 and splits wide tables via .mfrm_docx_writer
+  if (requireNamespace("officer", quietly = TRUE)) {
+    tf_docx <- tempfile(fileext = ".docx")
+    on.exit(unlink(tf_docx), add = TRUE)
+    render_mfrm_report(wf, format = "docx", file = tf_docx, style = "apa", include_plots = TRUE)
+    doc_txt <- paste(officer::docx_summary(officer::read_docx(tf_docx))$text, collapse = " ")
+    expect_true(grepl("Table 1", doc_txt, fixed = TRUE))
+    expect_true(grepl("Table S1", doc_txt, fixed = TRUE))
+    expect_true(grepl("Multi-Group DFF Pairwise Contrast Forest Plot", doc_txt, fixed = TRUE))
+  }
+
+  # Rater card and scoring batch respect style = "apa"
+  rc_def <- render_mfrm_report(wf, rater = "R01", format = "html", style = "default")
+  rc_apa <- render_mfrm_report(wf, rater = "R01", format = "html", style = "apa")
+  expect_false(identical(rc_def, rc_apa))
+  expect_true(grepl("border-top:2px solid #000000", rc_apa, fixed = TRUE))
+  expect_true(grepl("<strong>Table 1</strong>", rc_apa, fixed = TRUE))
+
+  b <- mfrm_calibration_bundle(wf$fit, "v-apa-batch")
+  sb <- score_mfrm_bundle(b, db[db$Person == persons[1L], ])
+  sb_def <- render_mfrm_report(sb, format = "html", style = "default")
+  sb_apa <- render_mfrm_report(sb, format = "html", style = "apa")
+  expect_false(identical(sb_def, sb_apa))
+  expect_true(grepl("border-top:2px solid #000000", sb_apa, fixed = TRUE))
+  expect_true(grepl("<strong>Table 1</strong>", sb_apa, fixed = TRUE))
+
+  # Non-contradictory origin-shifted guidance under isolated boundary separation
+  d <- load_mfrmr_data("example_core")
+  d_sep <- d
+  d_sep$Score[d_sep$Rater == "R01"] <- min(d_sep$Score)
+  f_sep <- suppressWarnings(fit_mfrm(d_sep, "Person", c("Rater", "Criterion"), "Score",
+                                     model = "RSM", method = "MML"))
+  out_sep <- paste(capture.output(print(summary(f_sep))), collapse = "\n")
+  expect_false(grepl("use mfrm_contrasts() for pairwise differences", out_sep, fixed = TRUE))
+  expect_match(out_sep, "anchor a non-extreme element to inspect healthy locations")
+})

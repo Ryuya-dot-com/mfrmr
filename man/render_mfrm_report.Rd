@@ -61,14 +61,16 @@ comparison of \code{facet_contrasts}. See \code{\link[=mfrm_contrasts]{mfrm_cont
 \item{level}{Confidence level for these parameter intervals (default \code{0.95}). Supplying a level alone selects model SE. Omit both arguments for the usual report.}
 \item{conf.level}{Deprecated alias for \code{level}.}
 \item{style}{Report layout style: \code{"default"} (diagnostic layout) or
-\code{"apa"} (APA 7th Edition headings, sequential numbered tables and figures
-with \emph{Note.} lines, horizontal-only HTML table rules, and citations to
-MFRM reporting conventions).}
+\code{"apa"} (APA 7th Edition headings, core \code{Table 1..} vs. appendix
+supplementary \code{Table S1..} layout with human-readable column headers,
+\emph{Note.} lines, horizontal-only HTML table rules, split Word wide tables,
+and citations to MFRM reporting conventions). Applies to workflow reports,
+focused rater cards, and scoring batch reports.}
 \item{include_plots}{Logical; if \code{TRUE}, embeds representative
-\code{ggplot2} figures (Wright map and available rater, DFF, drift, and
-cut-score sensitivity panels) into Markdown (saved beside \code{file} or
-inlined when \code{file = NULL}), standalone HTML (inline Base64 PNG), and Word
-(\code{docx}). Defaults to \code{FALSE}.}
+\code{ggplot2} figures (Wright map and available rater, DFF, multi-group DFF
+pairwise contrast, drift, and cut-score sensitivity panels) into Markdown
+(saved beside \code{file} or inlined when \code{file = NULL}), standalone HTML
+(inline Base64 PNG), and Word (\code{docx}). Defaults to \code{FALSE}.}
 \item{fair_level}{Level of the conditional normal approximation for common-plan scores.}
 
 \item{digits}{Rounding digits for formatted numeric tables (default \code{3L}). Test probabilities use at least three places. Values below 0.001 are shown as less than .001.}

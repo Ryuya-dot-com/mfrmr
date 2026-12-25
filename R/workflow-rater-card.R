@@ -1,8 +1,8 @@
 # Each document numbers only the tables actually written. Repeat a stable
 # identifier when splitting wide tables, including when the first field repeats.
-.mfrm_docx_writer <- function(digits) {
+.mfrm_docx_writer <- function(digits, prefix = "Table ") {
   number <- 0L
-  function(doc, heading, table) {
+  function(doc, heading, table, note = NULL) {
     if (NROW(table) == 0L) return(doc)
     number <<- number + 1L
     table <- .tidymfrm_round_df(table, digits)
@@ -25,7 +25,7 @@
     blocks <- if (length(cols)) split(cols, ceiling(seq_along(cols) / (capacity - 1L))) else list(integer())
     for (i in seq_along(blocks)) {
       part <- table[c(1L, blocks[[i]])]
-      label <- paste("Table", number)
+      label <- paste0(prefix, number)
       if (length(blocks) > 1L)
         label <- sprintf("%s (part %d of %d)", label, i, length(blocks))
       doc <- officer::body_add_fpar(doc, officer::fpar(
@@ -56,6 +56,11 @@
       } else {
         doc <- officer::body_add_table(doc, value = part, style = NULL)
       }
+    }
+    if (!is.null(note) && length(note) && nzchar(note[1L])) {
+      doc <- officer::body_add_fpar(doc, officer::fpar(
+        officer::ftext("Note. ", officer::fp_text(italic = TRUE, font.size = 10)),
+        officer::ftext(note[1L], officer::fp_text(font.size = 10))))
     }
     doc
   }
@@ -298,30 +303,58 @@
        "Criterion halo screen" = halo, "Largest unexpected ratings" = cases))
 }
 
-.mfrm_render_rater_card <- function(wf, rater, criterion_facet, max_cases, format, file, title, digits, intervals = list()) {
+.mfrm_render_rater_card <- function(wf, rater, criterion_facet, max_cases, format, file, title, digits,
+                                    intervals = list(), style = "default") {
   card <- .mfrm_rater_card(wf, rater, criterion_facet, max_cases, digits)
   card$tables <- c(intervals, card$tables)
-  .mfrm_render_table_report(card$notes, card$tables, format, file, title, digits)
+  .mfrm_render_table_report(card$notes, card$tables, format, file, title, digits, style = style)
 }
 
-.mfrm_render_table_report <- function(notes, tables, format, file, title, digits) {
+.mfrm_render_table_report <- function(notes, tables, format, file, title, digits, style = "default") {
   if (identical(format, "docx")) {
     if (!requireNamespace("officer", quietly = TRUE)) stop("Install officer to export Word.", call. = FALSE)
     if (is.null(file) || !nzchar(file)) stop("Supply file for Word output.", call. = FALSE)
     doc <- officer::body_add_par(officer::read_docx(), title, style = "heading 1")
-    for (line in notes) doc <- officer::body_add_par(doc, line)
-    add_table <- .mfrm_docx_writer(digits)
-    for (heading in names(tables)) doc <- add_table(doc, heading, tables[[heading]])
+    if (identical(style, "apa")) {
+      doc <- officer::body_add_par(doc, "Summary", style = "heading 2")
+      for (line in notes) doc <- officer::body_add_par(doc, line)
+      doc <- officer::body_add_par(doc, "Results", style = "heading 2")
+      add_table <- .mfrm_docx_writer(digits, prefix = "Table ")
+      for (heading in names(tables)) {
+        doc <- add_table(doc, heading, .mfrm_apa_rename_cols(tables[[heading]]))
+      }
+    } else {
+      for (line in notes) doc <- officer::body_add_par(doc, line)
+      add_table <- .mfrm_docx_writer(digits)
+      for (heading in names(tables)) doc <- add_table(doc, heading, tables[[heading]])
+    }
     print(doc, target = file)
     return(invisible(file))
   }
-  lines <- c(paste("#", title), "", paste0("- ", notes), "")
-  for (heading in names(tables)) {
-    table <- tables[[heading]]
-    if (NROW(table)) lines <- c(lines, paste("##", heading), "", .tidymfrm_fmt_df_md(table, digits), "")
+  if (identical(style, "apa")) {
+    lines <- c(paste("#", title), "", "## Method and Summary", "", paste0("- ", notes), "", "## Results", "")
+    tbl_n <- 0L
+    for (heading in names(tables)) {
+      table <- tables[[heading]]
+      if (NROW(table)) {
+        tbl_n <- tbl_n + 1L
+        lines <- c(
+          lines,
+          sprintf("**Table %d**", tbl_n), "",
+          sprintf("*%s*", heading), "",
+          .tidymfrm_fmt_df_md(.mfrm_apa_rename_cols(table), digits), ""
+        )
+      }
+    }
+  } else {
+    lines <- c(paste("#", title), "", paste0("- ", notes), "")
+    for (heading in names(tables)) {
+      table <- tables[[heading]]
+      if (NROW(table)) lines <- c(lines, paste("##", heading), "", .tidymfrm_fmt_df_md(table, digits), "")
+    }
   }
   report <- paste(lines, collapse = "\n")
-  report <- if (identical(format, "html")) .tidymfrm_md_to_html(report, title) else
+  report <- if (identical(format, "html")) .tidymfrm_md_to_html(report, title, style = style) else
     .tidymfrm_escape_markdown_html(report)
   if (!is.null(file)) {
     con <- file(file, open = "wb", encoding = "UTF-8")

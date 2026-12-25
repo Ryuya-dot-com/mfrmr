@@ -1009,7 +1009,7 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
                 fnm %in% origin_shifted_facets
             }
             if (has_sh_f) {
-                cat(sprintf("Note: origin shifted by separated element(s) in %s; use mfrm_contrasts() for pairwise differences or anchor a non-extreme element.\n", fnm))
+                cat(sprintf("Note: origin shifted by separated element(s) in %s; anchor a non-extreme element to inspect healthy locations, or refit without the separated element(s) for mfrm_contrasts().\n", fnm))
             }
         }
     } else {

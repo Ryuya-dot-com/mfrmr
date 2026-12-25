@@ -17,9 +17,12 @@ Unreleased.
   - **`purify = TRUE` and `anchor_levels`** are now supported for both
     two-group and multi-group `"mml_lrt"` and `"cml_lrt"` tests to prevent
     anchor contamination under unbalanced DFF. `purify = TRUE` performs
-    stepwise sequential purification (retaining details in `$purification`);
-    `anchor_levels` runs a free-baseline LRT holding only the named levels
-    invariant across groups.
+    stepwise sequential purification (retaining details including `criterion`
+    in `$purification`). In multi-group `"mml_lrt"` with repeated
+    within-person ratings, purification automatically uses the
+    person-clustered sandwich flag (`criterion = "sandwich"`) to avoid
+    halo-induced false splits; `anchor_levels` runs a free-baseline LRT holding
+    only the named levels invariant across groups.
   - `"raju_welch"` computes Welch's heteroscedastic one-way omnibus *F*;
     `"mh"` computes the generalized Cochran-Mantel-Haenszel mean-score test
     with strata-connectivity checks; and `"logistic"` computes multi-df
@@ -38,15 +41,23 @@ Unreleased.
   `purify` / `anchor_levels`.
 - `render_mfrm_report()` (Markdown, HTML, and Word) now includes a factual
   *Model Specification and Scale Identification (Methods Draft)* paragraph
-  summarizing model, estimator, package version, rubric range, facet polarity,
-  centering and person-population origin constraints, anchors, `GPCM`
-  scale-unit identification, and workflow DFF, drift, and testlet settings
-  (also exposed as `summary(fit)$methods_specification` and
-  `summary(wf)$methods_specification`). It adds *Anchor constraints* and
+  summarizing model, estimator, package version, rubric range (distinguishing
+  declared vs. observed bounds), observation weights, empirical Bayes shrinkage,
+  ridge penalties, facet polarity, centering and person-population origin
+  constraints, anchors, `GPCM` scale-unit identification, and workflow DFF,
+  drift, and testlet settings (also exposed as
+  `summary(fit)$methods_specification`, `summary(wf)$methods_specification`,
+  `summary(fit_testlet)$methods_specification`, and
+  `summary(fit_drift)$methods_specification`). It adds *Anchor constraints* and
   *DFF purification and anchors* tables, APA-formatted DFF/sandwich p-values,
   `style = "apa"` (APA 7th Edition layout grounded in MFRM reporting
-  guidelines), and opt-in `include_plots = TRUE` figure embedding (Markdown
-  files/Base64, inline HTML Base64 PNG, and Word `docx`).
+  guidelines, separating core `Table 1..` from appendix `Table S1..` with
+  readable column headers, split Word wide tables, and styling for focused
+  rater cards and scoring batches), and opt-in `include_plots = TRUE` figure
+  embedding (including multi-group DFF pairwise contrast forest plots).
+- Under isolated boundary separation, `summary(fit)` now advises anchoring a
+  non-extreme element to inspect healthy locations or refitting without the
+  separated element(s) before calling `mfrm_contrasts()`.
 - `step_mfrm_diagnose()` and `mfrm_analysis(diagnose = list(...))` now forward
   `dff_purify` and `dff_anchor_levels` (retaining `purification` and
   `anchor_levels` in `wf$diagnostics$dff_settings`), and

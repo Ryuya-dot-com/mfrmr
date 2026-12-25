@@ -683,7 +683,8 @@ summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "san
       checks = object$checks,
       readiness = object$readiness,
       near_boundary = object$near_boundary,
-      variance_intervals = .testlet_variance_intervals(object, level, se_type)
+      variance_intervals = .testlet_variance_intervals(object, level, se_type),
+      methods_specification = .mfrm_testlet_methods_spec(object)
     ),
     class = "summary.mfrm_testlet"
   )

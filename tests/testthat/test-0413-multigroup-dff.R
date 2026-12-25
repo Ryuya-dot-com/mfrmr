@@ -261,8 +261,8 @@ test_that("purify and anchor_levels validate inputs and remove anchor contaminat
   expect_true(isTRUE(r_p$table$Flagged[r_p$table$Level == "C1"]))
   expect_false(isTRUE(r_p$table$Flagged[r_p$table$Level == "C2"]))
   expect_false(isTRUE(r_p$table$Flagged[r_p$table$Level == "C3"]))
-  expect_output(print(r_p), "Purification:")
-  expect_output(print(summary(r_p)), "Purification:")
+  expect_output(print(r_p), "Purification \\(lrt\\):")
+  expect_output(print(summary(r_p)), "Purification \\(lrt\\):")
 
   # 2-group purify & anchor_levels (G1 vs G3)
   r_2p <- analyze_dff(fit, "Criterion", "Group", data = df, reference = "G1", focal = "G3",
@@ -313,4 +313,61 @@ test_that("workflow exposes dff_pairwise via as.data.frame and forwards dff_puri
   expect_identical(wf_a$diagnostics$dff_settings$anchor_levels, c("R2", "R3"))
   expect_equal(as.data.frame(wf_a, component = "dff_pairwise"),
                as.data.frame(tidy(wf_a, component = "dff_pairwise")))
+})
+
+test_that("multi-group mml_lrt purification uses sandwich criterion under repeated ratings (halo)", {
+  sim_halo <- function(seed, dff_shift = NULL) {
+    set.seed(seed)
+    n_pg <- c(G1 = 70L, G2 = 70L, G3 = 70L)
+    grp <- rep(names(n_pg), times = n_pg)
+    N <- length(grp)
+    theta <- rnorm(N, mean = c(G1 = -0.2, G2 = 0.0, G3 = 0.2)[grp], sd = 1.0)
+    r_vals <- c(R1 = -0.2, R2 = -0.1, R3 = 0.0, R4 = 0.1, R5 = 0.2)
+    c_vals <- c(C1 = -0.15, C2 = 0.0, C3 = 0.15)
+    g <- expand.grid(Criterion = names(c_vals), Rater = names(r_vals), p_idx = seq_len(N),
+                     KEEP.OUT.ATTRS = FALSE, stringsAsFactors = FALSE)
+    g$Person <- sprintf("P%04d", g$p_idx)
+    g$Group <- grp[g$p_idx]
+    u <- matrix(rnorm(N * length(r_vals), sd = 0.85), nrow = N, ncol = length(r_vals))
+    eta <- theta[g$p_idx] - r_vals[g$Rater] - c_vals[g$Criterion] +
+      u[cbind(g$p_idx, match(g$Rater, names(r_vals)))]
+    if (!is.null(dff_shift)) {
+      for (rn in names(dff_shift)) {
+        idx <- g$Rater == rn
+        eta[idx] <- eta[idx] - dff_shift[[rn]][g$Group[idx]]
+      }
+    }
+    steps <- c(-1.0, 0.0, 1.0)
+    lin <- cbind(0, eta - steps[1], 2 * eta - sum(steps[1:2]), 3 * eta - sum(steps))
+    lin <- lin - apply(lin, 1, max); pr <- exp(lin); pr <- pr / rowSums(pr)
+    g$Score <- as.integer(rowSums(t(apply(pr, 1, cumsum)) < runif(length(eta))) + 1L)
+    g[, c("Person", "Rater", "Criterion", "Group", "Score")]
+  }
+
+  # Null DFF with strong halo (both seeds): sandwich purification avoids false splits
+  for (sd_null in c(110004L, 110005L)) {
+    df_null <- sim_halo(sd_null)
+    fit_null <- fit_mfrm(df_null, "Person", c("Rater", "Criterion"), "Score",
+                         model = "RSM", method = "MML")
+    r_null <- analyze_dff(fit_null, "Rater", "Group", data = df_null,
+                          method = "mml_lrt", min_obs = 10L, purify = TRUE)
+    expect_identical(r_null$purification$criterion, "sandwich")
+    expect_length(r_null$purification$split_elements, 0L)
+    expect_false(any(r_null$table$SandwichFlagged %in% TRUE))
+  }
+  expect_output(print(r_null), "Purification \\(sandwich\\):")
+  expect_output(print(summary(r_null)), "Purification \\(sandwich\\):")
+
+  # Genuine 2-of-5 contamination with halo: sandwich purification still splits shifted raters
+  df_cont <- sim_halo(41320L, dff_shift = list(
+    R1 = c(G1 = 0, G2 = 0, G3 = 0.90),
+    R2 = c(G1 = 0, G2 = 0, G3 = 0.90)
+  ))
+  fit_cont <- fit_mfrm(df_cont, "Person", c("Rater", "Criterion"), "Score",
+                       model = "RSM", method = "MML")
+  r_cont <- analyze_dff(fit_cont, "Rater", "Group", data = df_cont,
+                        method = "mml_lrt", min_obs = 10L, purify = TRUE)
+  expect_identical(r_cont$purification$criterion, "sandwich")
+  expect_true(all(c("R1", "R2") %in% r_cont$purification$split_elements))
+  expect_true(all(r_cont$table$SandwichFlagged[r_cont$table$Level %in% c("R1", "R2")] %in% TRUE))
 })

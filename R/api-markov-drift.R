@@ -1921,7 +1921,8 @@ summary.mfrm_drift <- function(object, level = 0.95, se_type = c("total", "condi
     }
     structure(list(model_summary = object$model_summary, rater_drift = object$rater_drift_table, drift_sd_intervals = ci_sd,
         severity_intervals = ci_sev, facets = object$facet_table, population = object$population_table,
-        checks = object$checks, near_boundary = object$near_boundary, level = level, se_type = se_type, notes = notes), class = "summary.mfrm_drift")
+        checks = object$checks, near_boundary = object$near_boundary, level = level, se_type = se_type,
+        notes = notes, methods_specification = .mfrm_drift_methods_spec(object)), class = "summary.mfrm_drift")
 }
 
 print.summary.mfrm_drift <- function(x, digits = 3, ...) {
