@@ -864,6 +864,9 @@
           )
           if (identical(est_method, "MML")) {
             no_anc_df$SandwichStat <- NA_real_
+            no_anc_df$SandwichF <- NA_real_
+            no_anc_df$SandwichDf1 <- NA_integer_
+            no_anc_df$SandwichDf2 <- NA_real_
             no_anc_df$SandwichP <- NA_real_
           }
           no_anc_df$InferenceStatus <- "review_required"
@@ -902,23 +905,27 @@
         df_k <- as.integer(rw$n_free_par) - as.integer(cmp_obj$raw$n_free_par)
         if (!is.finite(lr_raw) || lr_raw < -1e-7 * max(1, abs(ll_c)) || df_k < 1L)
           readiness$reason_codes <- c(readiness$reason_codes, "invalid_nested_likelihood")
-        readiness$ready <- isTRUE(rd_cmp$ready) && isTRUE(rd_aug$ready) && !length(readiness$reason_codes)
-        readiness$status <- if (readiness$ready) "ready" else "review_required"
-        lr_stat <- if (readiness$ready) max(0, lr_raw) else NA_real_
-        pval <- if (readiness$ready) stats::pchisq(lr_stat, df = df_k, lower.tail = FALSE) else NA_real_
         n_el_persons <- length(unique(enc_sp$person0[
           enc_sp$facet_mat0[, f_pos] %in% (pair - 1L) & enc_sp$weight > 0
         ]))
         pair_clusters <- vapply(pair, function(ii) {
           length(unique(enc_sp$person0[enc_sp$facet_mat0[, f_pos] == (ii - 1L) & enc_sp$weight > 0]))
         }, numeric(1))
+        if (any(!is.finite(pair_clusters) | pair_clusters < 2.0)) {
+          readiness$reason_codes <- unique(c(readiness$reason_codes, "single_person_group"))
+        }
+        readiness$ready <- isTRUE(rd_cmp$ready) && isTRUE(rd_aug$ready) && !length(readiness$reason_codes)
+        readiness$status <- if (readiness$ready) "ready" else "review_required"
+        lr_stat <- if (readiness$ready) max(0, lr_raw) else NA_real_
+        pval <- if (readiness$ready) stats::pchisq(lr_stat, df = df_k, lower.tail = FALSE) else NA_real_
         sw_2g <- if (identical(est_method, "MML") && readiness$ready &&
                      is.matrix(cs_sp) && nrow(cs_sp) >= max(i_ref, i_foc)) {
           .mfrm_dff_sandwich_omnibus(est_sp[c(i_ref, i_foc)],
                                      cs_sp[c(i_ref, i_foc), c(i_ref, i_foc), drop = FALSE],
                                      group_clusters = pair_clusters,
                                      n_clusters = n_el_persons)
-        } else list(stat = NA_real_, p = NA_real_, se_adj = NA_real_)
+        } else list(stat = NA_real_, f_stat = NA_real_, p = NA_real_,
+                    df1 = NA_integer_, df2 = NA_real_, se_adj = NA_real_)
         if (is.finite(sw_2g$se_adj)) se_sw <- sw_2g$se_adj
         df_row <- data.frame(
           Facet = facet, Level = el, ReferenceGroup = ref_lvl, FocalGroup = foc_lvl,
@@ -930,11 +937,15 @@
         )
         if (identical(est_method, "MML")) {
           df_row$SandwichStat <- sw_2g$stat
+          df_row$SandwichF <- sw_2g$f_stat
+          df_row$SandwichDf1 <- as.integer(sw_2g$df1)
+          df_row$SandwichDf2 <- as.numeric(sw_2g$df2)
           df_row$SandwichP <- sw_2g$p
         }
         .mfrm_screen_table(df_row, readiness,
                            intersect(c("SE", "SandwichSE", "WaldZ", "Statistic", "pValue",
-                                       "SandwichStat", "SandwichP"), names(df_row)))
+                                       "SandwichStat", "SandwichF", "SandwichDf1", "SandwichDf2",
+                                       "SandwichP"), names(df_row)))
       })
       tbl_out <- do.call(rbind, rows_out)
       tbl_out$pAdj <- stats::p.adjust(tbl_out$pValue, method = p_adjust)
@@ -1285,12 +1296,18 @@
 
 .mfrm_dff_sandwich_omnibus <- function(est_sub, V_sw_sub, group_clusters = NULL, n_clusters = NULL) {
   G_e <- length(est_sub)
-  na_out <- list(stat = NA_real_, p = NA_real_, df1 = NA_integer_, df2 = NA_real_, se_adj = NA_real_)
+  na_out <- list(stat = NA_real_, f_stat = NA_real_, p = NA_real_,
+                 df1 = NA_integer_, df2 = NA_real_, se_adj = NA_real_)
   if (G_e < 2L || any(!is.finite(est_sub)) || !is.matrix(V_sw_sub) ||
       nrow(V_sw_sub) != G_e || ncol(V_sw_sub) != G_e || any(!is.finite(V_sw_sub))) {
     return(na_out)
   }
   df1 <- G_e - 1L
+  if (!is.null(group_clusters) && length(group_clusters) == G_e &&
+      any(!is.finite(group_clusters) | group_clusters < 2.0)) {
+    return(list(stat = NA_real_, f_stat = NA_real_, p = NA_real_,
+                df1 = df1, df2 = NA_real_, se_adj = NA_real_))
+  }
   use_bm <- !is.null(group_clusters) && length(group_clusters) == G_e &&
     all(is.finite(group_clusters)) && all(group_clusters >= 2.0)
   V_use <- if (use_bm) {
@@ -1307,16 +1324,19 @@
   ev <- eig_M$values[seq_len(df1)]
   U <- eig_M$vectors[, seq_len(df1), drop = FALSE]
   if (!length(ev) || any(!is.finite(ev)) || max(ev) <= 1e-12 || min(ev) <= 1e-10 * max(ev)) {
-    return(list(stat = NA_real_, p = NA_real_, df1 = df1, df2 = NA_real_, se_adj = NA_real_))
+    return(list(stat = NA_real_, f_stat = NA_real_, p = NA_real_,
+                df1 = df1, df2 = NA_real_, se_adj = NA_real_))
   }
   M_pinv <- U %*% (t(U) / ev)
   stat <- sum((drop(crossprod(U, est_sub))^2) / ev)
   if (!is.finite(stat) || stat < -1e-9) {
-    return(list(stat = NA_real_, p = NA_real_, df1 = df1, df2 = NA_real_, se_adj = NA_real_))
+    return(list(stat = NA_real_, f_stat = NA_real_, p = NA_real_,
+                df1 = df1, df2 = NA_real_, se_adj = NA_real_))
   }
   stat <- max(0.0, stat)
   s_pair <- if (df1 == 1L) V_use[1L, 1L] + V_use[2L, 2L] - 2.0 * V_use[1L, 2L] else NA_real_
   se_adj <- if (df1 == 1L && is.finite(s_pair) && s_pair > 0) sqrt(s_pair) else NA_real_
+  f_stat <- NA_real_
   if (use_bm) {
     h_raw <- pmax(diag(M_pinv), 0.0) * pmax(diag(V_use), 0.0)
     h_sum <- sum(h_raw)
@@ -1345,7 +1365,7 @@
     df2 <- Inf
     p_val <- stats::pchisq(stat, df = df1, lower.tail = FALSE)
   }
-  list(stat = stat, p = p_val, df1 = df1, df2 = df2, se_adj = se_adj)
+  list(stat = stat, f_stat = f_stat, p = p_val, df1 = df1, df2 = df2, se_adj = se_adj)
 }
 
 .mfrm_dff_pairwise_adjust <- function(pw, omni_tbl, p_adjust) {
@@ -1919,6 +1939,9 @@
           )
           if (identical(est_method, "MML")) {
             omni_na$SandwichStat <- NA_real_
+            omni_na$SandwichF <- NA_real_
+            omni_na$SandwichDf1 <- NA_integer_
+            omni_na$SandwichDf2 <- NA_real_
             omni_na$SandwichP <- NA_real_
           }
           omni_na$Method <- toupper(method)
@@ -1937,7 +1960,10 @@
             SE = NA_real_, SandwichSE = NA_real_, Statistic = NA_real_, df = Inf,
             pValue = NA_real_, stringsAsFactors = FALSE
           )
-          if (identical(est_method, "MML")) pw_na$SandwichP <- NA_real_
+          if (identical(est_method, "MML")) {
+            pw_na$SandwichDf <- NA_real_
+            pw_na$SandwichP <- NA_real_
+          }
           pw_na$Method <- toupper(method)
           pw_na$InferenceStatus <- "review_required"
           pw_na$InferenceReason <- "no_remaining_anchor_element"
@@ -1969,22 +1995,26 @@
         df_k <- as.integer(rw$n_free_par) - as.integer(cmp_obj$raw$n_free_par)
         if (!is.finite(lr_raw) || lr_raw < -1e-7 * max(1, abs(ll_c)) || df_k < 1L)
           readiness$reason_codes <- c(readiness$reason_codes, "invalid_nested_likelihood")
-        readiness$ready <- isTRUE(rd_cmp$ready) && isTRUE(rd_aug$ready) && !length(readiness$reason_codes)
-        readiness$status <- if (readiness$ready) "ready" else "review_required"
-        lr_stat <- if (readiness$ready) max(0.0, lr_raw) else NA_real_
-        pval <- if (readiness$ready) stats::pchisq(lr_stat, df = df_k, lower.tail = FALSE) else NA_real_
         n_el_persons <- length(unique(enc_sp$person0[
           enc_sp$facet_mat0[, f_pos] %in% (idx_sp - 1L) & enc_sp$weight > 0
         ]))
         mg_clusters <- vapply(idx_sp, function(ii) {
           length(unique(enc_sp$person0[enc_sp$facet_mat0[, f_pos] == (ii - 1L) & enc_sp$weight > 0]))
         }, numeric(1))
+        if (any(!is.finite(mg_clusters) | mg_clusters < 2.0)) {
+          readiness$reason_codes <- unique(c(readiness$reason_codes, "single_person_group"))
+        }
+        readiness$ready <- isTRUE(rd_cmp$ready) && isTRUE(rd_aug$ready) && !length(readiness$reason_codes)
+        readiness$status <- if (readiness$ready) "ready" else "review_required"
+        lr_stat <- if (readiness$ready) max(0.0, lr_raw) else NA_real_
+        pval <- if (readiness$ready) stats::pchisq(lr_stat, df = df_k, lower.tail = FALSE) else NA_real_
         sw_omni <- if (identical(est_method, "MML") && readiness$ready &&
                        is.matrix(cs_sp) && nrow(cs_sp) >= max(idx_sp)) {
           .mfrm_dff_sandwich_omnibus(est_sp[idx_sp], cs_sp[idx_sp, idx_sp, drop = FALSE],
                                      group_clusters = mg_clusters,
                                      n_clusters = n_el_persons)
-        } else list(stat = NA_real_, p = NA_real_, se_adj = NA_real_)
+        } else list(stat = NA_real_, f_stat = NA_real_, p = NA_real_,
+                    df1 = NA_integer_, df2 = NA_real_, se_adj = NA_real_)
 
         omni_df_k <- data.frame(
           Facet = facet, Level = el, GroupsTested = G_e, ObsTotal = sum(as.numeric(tab_eg[el, g_el])),
@@ -1992,12 +2022,16 @@
         )
         if (identical(est_method, "MML")) {
           omni_df_k$SandwichStat <- sw_omni$stat
+          omni_df_k$SandwichF <- sw_omni$f_stat
+          omni_df_k$SandwichDf1 <- as.integer(sw_omni$df1)
+          omni_df_k$SandwichDf2 <- as.numeric(sw_omni$df2)
           omni_df_k$SandwichP <- sw_omni$p
         }
         omni_df_k$Method <- toupper(method)
         omni_rows[[k]] <- .mfrm_screen_table(
           omni_df_k, readiness,
-          intersect(c("Statistic", "pValue", "SandwichStat", "SandwichP"), names(omni_df_k))
+          intersect(c("Statistic", "pValue", "SandwichStat", "SandwichF",
+                      "SandwichDf1", "SandwichDf2", "SandwichP"), names(omni_df_k))
         )
 
         ge_se <- vapply(idx_sp, function(ii) {
@@ -2027,8 +2061,16 @@
           n_pair_persons <- length(unique(enc_sp$person0[
             enc_sp$facet_mat0[, f_pos] %in% (c(ia, ib) - 1L) & enc_sp$weight > 0
           ]))
+          readiness_pw <- readiness
+          if (any(!is.finite(mg_clusters[c(a, b)]) | mg_clusters[c(a, b)] < 2.0)) {
+            readiness_pw$reason_codes <- unique(c(readiness_pw$reason_codes, "single_person_group"))
+            readiness_pw$ready <- FALSE
+            readiness_pw$status <- "review_required"
+          }
           p_sw <- NA_real_
-          if (identical(est_method, "MML") && is.matrix(cs_sp) && nrow(cs_sp) >= max(ia, ib)) {
+          df_sw <- NA_real_
+          if (identical(est_method, "MML") && readiness_pw$ready &&
+              is.matrix(cs_sp) && nrow(cs_sp) >= max(ia, ib)) {
             sw_pair <- .mfrm_dff_sandwich_omnibus(
               est_sp[c(ia, ib)],
               cs_sp[c(ia, ib), c(ia, ib), drop = FALSE],
@@ -2036,6 +2078,7 @@
               n_clusters = n_pair_persons
             )
             if (is.finite(sw_pair$se_adj)) se_sw <- sw_pair$se_adj
+            df_sw <- as.numeric(sw_pair$df2)
             p_sw <- sw_pair$p
           }
           pw_df_row <- data.frame(
@@ -2045,11 +2088,15 @@
             SE = se_mod, SandwichSE = se_sw, Statistic = z_val, df = Inf,
             pValue = p_pw, stringsAsFactors = FALSE
           )
-          if (identical(est_method, "MML")) pw_df_row$SandwichP <- p_sw
+          if (identical(est_method, "MML")) {
+            pw_df_row$SandwichDf <- df_sw
+            pw_df_row$SandwichP <- p_sw
+          }
           pw_df_row$Method <- toupper(method)
           pk_list[[pi]] <- .mfrm_screen_table(
-            pw_df_row, readiness,
-            intersect(c("SE", "SandwichSE", "Statistic", "pValue", "SandwichP"), names(pw_df_row))
+            pw_df_row, readiness_pw,
+            intersect(c("SE", "SandwichSE", "Statistic", "pValue", "SandwichDf", "SandwichP"),
+                      names(pw_df_row))
           )
         }
         pw_rows[[k]] <- do.call(rbind, pk_list)
@@ -3705,9 +3752,29 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
   invisible(x)
 }
 
-.mfrm_dff_inference_fields <- c("SE", "SandwichSE", "SandwichStat", "SandwichP",
+.mfrm_dff_inference_fields <- c("SE", "SandwichSE", "SandwichStat", "SandwichF",
+                                "SandwichDf1", "SandwichDf2", "SandwichDf", "SandwichP",
                                 "SandwichPAdj", "SandwichFlagged", "WaldZ", "Statistic",
                                 "NonUniformStat", "NonUniformP", "pValue", "pAdj", "Flagged")
+
+.mfrm_dff_small_group_note <- function(ov) {
+  notes <- character()
+  n1 <- ov$SinglePersonLevels %||% 0L
+  if (is.finite(n1) && n1 > 0L) {
+    notes <- c(notes, sprintf(
+      "Single-person group in %d level(s): split-element LRT and sandwich tests withheld (cannot estimate between-person variance).",
+      as.integer(n1)
+    ))
+  }
+  ns <- ov$SmallGroupLevels %||% 0L
+  if (is.finite(ns) && ns > 0L) {
+    notes <- c(notes, sprintf(
+      "Small group (2-4 persons) in %d level(s): interpret small-sample sandwich/LRT p-values with caution.",
+      as.integer(ns)
+    ))
+  }
+  if (length(notes)) paste(notes, collapse = " | ") else NULL
+}
 
 .mfrm_dff_dependence_note <- function(ov) {
   if (!isTRUE(ov$RepeatedLevels > 0L)) return(NULL)
@@ -3739,7 +3806,8 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
           ov$AdjustmentN %||% NA_integer_)
   minimum <- if (is.finite(ov$MinObs %||% NA_real_))
     sprintf("Minimum %d ratings per group", ov$MinObs)
-  paste(c(minimum, counts, .mfrm_dff_dependence_note(ov), .mfrm_dff_matching_note(ov)), collapse = " | ")
+  paste(c(minimum, counts, .mfrm_dff_small_group_note(ov),
+          .mfrm_dff_dependence_note(ov), .mfrm_dff_matching_note(ov)), collapse = " | ")
 }
 
 .mfrm_print_dff_screen <- function(x) {

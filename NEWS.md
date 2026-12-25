@@ -5,25 +5,32 @@ Unreleased.
 ## Diagnostics, inference, and S3 consistency
 
 - **Extreme-only bridge detection.** `check_mfrm_connectivity(..., design_rank = TRUE)`
-  now reports `$informative_connectivity` (excluding unanchored extreme-score
-  persons from the informative linking graph while leaving `$design_rank`
-  unchanged) and flags `extreme_only_bridge` when facet subsets are connected
-  only through extreme persons. `fit_mfrm(method = "MML")` now evaluates
-  within-person location rank on informative (non-extreme or anchored) persons
-  so extreme-only bridges trigger `population_assumption_linked` instead of
-  appearing fully identified.
-- **Two-group sandwich DFF and small-sample *F*/*t* tests.**
+  now reports `$informative_connectivity` (iteratively excluding unanchored
+  extreme-score persons and extreme active facet levels from the informative
+  linking graph while leaving `$design_rank` unchanged) and flags
+  `extreme_only_bridge` when facet subsets are connected only through extreme
+  persons or extreme facet levels. `fit_mfrm(method = "MML")` evaluates
+  within-person location rank on informative rows (comparing against
+  non-extreme base-facet rank when raw-separated levels exist) so extreme-only
+  bridges trigger `population_assumption_linked` consistently across
+  `summary(fit)`, `coef(fit)`, and `mfrm_contrasts()`.
+- **Two-group sandwich DFF, small-sample CR2/HTZ *F*/*t* tests, and tiny-group guards.**
   `analyze_dff(method = "mml_lrt")` now returns person-clustered sandwich
-  statistics (`SandwichStat`, `SandwichP`, `SandwichPAdj`, `SandwichFlagged`)
-  and supports halo-robust `purify = TRUE` (`criterion = "sandwich"`) in
-  two-group designs as well as multi-group designs. Omnibus sandwich Wald tests
-  use a small-sample Hotelling *F* reference distribution (`df2 = n_clusters - df1`),
-  and multi-group pairwise sandwich contrasts use `t` with `n_pair_persons - 1`
-  degrees of freedom.
+  statistics (`SandwichStat`, `SandwichF`, `SandwichDf1`, `SandwichDf2`,
+  `SandwichP`, `SandwichPAdj`, `SandwichFlagged`; pairwise `SandwichDf` and
+  `SandwichP` in multi-group follow-ups) and supports halo-robust `purify = TRUE`
+  (`criterion = "sandwich"`) in two-group designs as well as multi-group
+  designs. Sandwich covariance blocks apply group-level Bell-McCaffrey CR2
+  scaling (`sqrt(n_g / (n_g - 1))`) with permutation- and reference-invariant
+  Pustejovsky-Tipton (HTZ) *F* denominator degrees of freedom (reducing to
+  Welch-Satterthwaite *t* / *F* for `df1 = 1`). Elements with a single-person
+  group are withheld (`single_person_group`) from both LRT and sandwich tests
+  (and from `purify = TRUE` splitting); groups with 2-4 persons carry a
+  small-group caution note in printed summaries.
 - **Sparse interaction cell support.** `estimate_bias(method = "joint")` adds
-  `EffectivePersons` (distinct non-extreme or anchored persons per cell) and
-  `LowSupport` (`EffectivePersons < 15`) with a summary note without discarding
-  the omnibus likelihood-ratio test.
+  `EffectivePersons` (distinct non-extreme or person-anchored positive-weight
+  persons per cell) and `LowSupport` (`EffectivePersons < 15`) with a summary
+  note without discarding the omnibus likelihood-ratio test.
 - **Partial-readiness contrasts.** `mfrm_contrasts(..., readiness_scope = "partial")`
   computes model-based contrasts among non-separated levels in unpenalized
   additive `RSM`/`PCM` fits when readiness failures come solely from boundary
@@ -34,7 +41,9 @@ Unreleased.
 - **Anchor displacement plot.** `plot(fit, type = "anchors")` and
   `plot(wf, type = "anchors")` display one-step anchor displacements with
   conditional Wald intervals and a configurable `displacement_band` (default
-  `0.50` logits).
+  `0.50` logits). When a facet has only 1 or 2 observed anchors, a caption
+  warns that drift can be absorbed into the population mean or split across both
+  anchors and stay inside the band.
 - **S3 and documentation consistency.** Added `tidy(fit_testlet, "population")`,
   clarified `confint.mfrm_testlet()`'s `parm` argument when `component` is
   supplied by mistake, allowed `diagnose_mfrm(fit, rater_facet = ...)` without
@@ -46,10 +55,12 @@ Unreleased.
 
 - Accelerated sparse REML profile-likelihood confidence intervals
   (`confint.mfrm_gtheory()`) by warm-starting inner optimizations and
-  precomputing sparse `ZtZ` scaling indices.
-- Streamlined representative example grids, vignette execution, and
-  CRAN-light test fixtures without removing live numerical, S3, or boundary
-  checks.
+  precomputing sparse `ZtZ` scaling indices (which also speeds up the G-theory
+  vignette).
+- Streamlined representative example grids and the CRAN-light test selection in
+  `tests/testthat.R` without removing live numerical, S3, or boundary checks;
+  exhaustive historical regressions remain in the test suite under
+  `NOT_CRAN=true`.
 
 # mfrmr 0.4.13
 

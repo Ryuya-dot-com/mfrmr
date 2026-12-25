@@ -433,9 +433,10 @@
       person <- person_all[keep_w]
       alpha <- alpha_all[keep_w]
       design <- design_all[keep_w, , drop = FALSE]
-      if (length(inf$extreme_facet_levels) > 0L) {
+      if (length(inf$raw_extreme_facet_levels) > 0L && any(inf$raw_nonextreme_facet_rows)) {
         has_p_anc <- length(enc$person_anchor) && any(is.finite(enc$person_anchor))
-        d_inf <- if (has_p_anc) design else scale(design, center = TRUE, scale = FALSE)
+        d_raw <- design_all[inf$raw_nonextreme_facet_rows, , drop = FALSE]
+        d_inf <- if (has_p_anc) d_raw else scale(d_raw, center = TRUE, scale = FALSE)
         result$informative_columns <- qr(d_inf, tol = 1e-10)$rank
       }
     }

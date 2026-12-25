@@ -146,7 +146,8 @@ returned only when the common nested-likelihood checks used by \code{anova()}
 are satisfied; otherwise \code{lrt} is \code{NULL} and
 \code{comparison_basis} explains the restriction.
 For \code{method = "joint"}, \code{table} reports \code{EffectivePersons}
-(distinct positive-weight persons observed in each cell) and
+(distinct non-extreme or person-anchored positive-weight persons observed in
+each cell) and
 \code{LowSupport} (\code{TRUE} when \code{EffectivePersons < 15}). Treat
 flagged or null interaction cells with \code{LowSupport = TRUE} as sparse.
 

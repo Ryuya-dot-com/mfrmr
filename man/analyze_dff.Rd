@@ -229,18 +229,23 @@ reports \code{GroupsObserved} and \code{GroupsEligible}; levels meeting
 connectivity across groups and withholds disconnected levels with
 \code{mh_group_strata_disconnected}. Multi-group \code{method = "mml_lrt"}
 adds person-clustered sandwich omnibus Wald tests (\code{SandwichStat},
-\code{SandwichP}, \code{SandwichPAdj}, \code{SandwichFlagged}) alongside
-pairwise \code{SandwichP} for robustness under within-person dependence.
-Two-group \code{method = "mml_lrt"} likewise reports \code{SandwichStat},
+\code{SandwichF}, \code{SandwichDf1}, \code{SandwichDf2}, \code{SandwichP},
+\code{SandwichPAdj}, \code{SandwichFlagged}) alongside pairwise
+\code{SandwichDf} and \code{SandwichP} for robustness under within-person
+dependence. Two-group \code{method = "mml_lrt"} likewise reports
+\code{SandwichStat}, \code{SandwichF}, \code{SandwichDf1}, \code{SandwichDf2},
 \code{SandwichP}, \code{SandwichPAdj}, and \code{SandwichFlagged}.
 Sandwich covariance blocks apply group-level Bell-McCaffrey CR2 scaling
 \eqn{\sqrt{n_g / (n_g - 1)}} per group person count \eqn{n_g}.
 Two-group and pairwise comparisons use Satterthwaite \emph{t} / \emph{F}
 tests (\code{df1 = 1}) with \code{SandwichSE} updated to the scaled SE.
-Multi-group omnibus tests use the Pustejovsky-Tipton HTZ \emph{F}
-approximation with Satterthwaite denominator degrees of freedom, falling
-back to the total-cluster Hotelling \emph{F} when a group has fewer than
-two persons.
+Multi-group omnibus tests use a permutation- and reference-invariant
+Pustejovsky-Tipton HTZ \emph{F} approximation with Satterthwaite denominator
+degrees of freedom (\code{SandwichDf2}). Because between-person variance cannot
+be estimated from a single examinee, elements with a one-person group are
+withheld from both split-element LRT and sandwich tests (reason
+\code{single_person_group}) and are excluded from \code{purify = TRUE} splits.
+Groups with 2 to 4 persons emit a small-group caution in printed summaries.
 
 For \code{method = "mml_lrt"} and \code{"cml_lrt"} (both two-group and
 multi-group), \code{purify = TRUE} runs stepwise sequential purification so

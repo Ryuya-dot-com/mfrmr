@@ -5,7 +5,7 @@
 .mfrm_warn_population_link <- function(object) {
     if (!identical(object$method, "MML")) return(invisible(NULL))
     loc <- .mfrm_current_location_rank(object)
-    if (loc$rank < loc$columns)
+    if (loc$rank < (loc$informative_columns %||% loc$columns))
         warning(warningCondition(
             paste("Some MML locations rely on population assumptions.",
                   "Use mfrm_contrasts() to check support before interpreting facet differences."),

@@ -210,7 +210,9 @@ check_mfrm_connectivity <- function(data,
     return(list(
       keep_rows = logical(n_obs),
       extreme_persons = integer(0),
-      extreme_facet_levels = character(0)
+      extreme_facet_levels = character(0),
+      raw_extreme_facet_levels = character(0),
+      raw_nonextreme_facet_rows = logical(n_obs)
     ))
   }
   keep <- if (length(enc$weight) == n_obs) is.finite(enc$weight) & enc$weight > 0 else rep(TRUE, n_obs)
@@ -233,6 +235,38 @@ check_mfrm_connectivity <- function(data,
       (NROW(enc$group_anchors) > 0L &&
          any(enc$group_anchors$Facet == enc$base_facets[f] &
                enc$group_anchors$Level == enc$facet_levels[[f]][lv]))
+  }
+
+  # Identify raw-extreme facet levels on all initial positive-weight rows
+  # (before removing any extreme persons) so cascade-extreme levels do not
+  # shrink informative_columns in MML readiness checks.
+  raw_ext_facets <- character(0)
+  raw_keep_facets <- keep
+  if (any(keep) && length(active_f)) {
+    rk0 <- which(keep)
+    is_min0 <- score0[rk0] <= row_min[rk0]
+    is_max0 <- score0[rk0] >= row_max[rk0]
+    for (f in active_f) {
+      nf <- enc$facet_n_levels[f]
+      lv_r <- enc$facet_mat0[rk0, f] + 1L
+      anc_f <- if (length(enc$anchor_fixed) >= f && length(enc$anchor_fixed[[f]]) == nf) {
+        enc$anchor_fixed[[f]] != 0L
+      } else rep(FALSE, nf)
+      n_by_l <- tabulate(lv_r, nbins = nf)
+      l_min <- tabulate(lv_r[is_min0], nbins = nf)
+      l_max <- tabulate(lv_r[is_max0], nbins = nf)
+      cand_l <- which(n_by_l > 0L & !anc_f & (l_min == n_by_l | l_max == n_by_l))
+      if (length(cand_l)) {
+        cand_l <- cand_l[!vapply(cand_l, function(lv) has_group_anc(f, lv), logical(1))]
+        if (length(cand_l)) {
+          raw_keep_facets[raw_keep_facets & ((enc$facet_mat0[, f] + 1L) %in% cand_l)] <- FALSE
+          raw_ext_facets <- union(
+            raw_ext_facets,
+            paste0(enc$base_facets[f], ":", enc$facet_levels[[f]][cand_l])
+          )
+        }
+      }
+    }
   }
 
   for (pass in seq_len(10L)) {
@@ -293,7 +327,9 @@ check_mfrm_connectivity <- function(data,
   list(
     keep_rows = keep,
     extreme_persons = sort(as.integer(ext_persons)),
-    extreme_facet_levels = ext_facets
+    extreme_facet_levels = ext_facets,
+    raw_extreme_facet_levels = raw_ext_facets,
+    raw_nonextreme_facet_rows = raw_keep_facets
   )
 }
 

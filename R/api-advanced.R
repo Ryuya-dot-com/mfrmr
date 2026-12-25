@@ -130,6 +130,15 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
             if (method == "mh") "score points" else "logits", stringsAsFactors = FALSE)
     ov$RepeatedLevels <- sum(screen$RepeatedWithinPerson)
     ov$RepeatedPolicy <- settings[["repeated"]] %||% NA_character_
+    min_p_elig <- if (known && any(eligible)) {
+        if ("PersonsMin" %in% names(eligibility)) {
+            eligibility$PersonsMin[eligible]
+        } else if (all(c("PersonsRef", "PersonsFocal") %in% names(eligibility))) {
+            pmin(eligibility$PersonsRef[eligible], eligibility$PersonsFocal[eligible])
+        } else integer(0)
+    } else integer(0)
+    ov$SinglePersonLevels <- sum(is.finite(min_p_elig) & min_p_elig == 1L)
+    ov$SmallGroupLevels <- sum(is.finite(min_p_elig) & min_p_elig >= 2L & min_p_elig <= 4L)
     if ("MirrorLevel" %in% names(screen))
         ov$MirrorPairs <- sum(!is.na(screen$MirrorLevel)) %/% 2L
     persons <- if (identical(method, "mh") &&

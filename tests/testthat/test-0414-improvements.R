@@ -246,4 +246,111 @@ test_that("Bell-McCaffrey / HTZ group-cluster scaling reflects unbalanced small 
     expect_equal(p3$df2, base3$df2, tolerance = 1e-12)
     expect_equal(p3$p, base3$p, tolerance = 1e-12)
   }
+
+  # Direct guard: any 1-person group returns NA (never falls back to chi-square/n_clusters)
+  one_p <- mfrmr:::.mfrm_dff_sandwich_omnibus(c(0, 0.8), diag(c(0.01, 0.02)),
+                                              group_clusters = c(1, 60), n_clusters = 61)
+  expect_true(is.na(one_p$p) && is.na(one_p$stat) && is.na(one_p$df2) && is.na(one_p$f_stat))
+})
+
+test_that("1-person DFF groups are withheld, 2-4 person groups warn, and F/t df columns match p-values", {
+  set.seed(41409)
+  sim_g <- function(grp_vec, n_items = 4L, n_raters = 3L) {
+    ps <- paste0("P", sprintf("%02d", seq_along(grp_vec)))
+    th <- stats::setNames(rnorm(length(ps), 0, 1), ps)
+    d <- expand.grid(Person = ps, Item = paste0("I", seq_len(n_items)),
+                     Rater = paste0("R", seq_len(n_raters)), stringsAsFactors = FALSE)
+    d$Group <- grp_vec[match(d$Person, ps)]
+    ie <- stats::setNames(seq(-0.3, 0.3, length.out = n_items), paste0("I", seq_len(n_items)))
+    re <- stats::setNames(seq(-0.2, 0.2, length.out = n_raters), paste0("R", seq_len(n_raters)))
+    eta <- th[d$Person] - ie[d$Item] - re[d$Rater]
+    st <- c(-0.7, 0.0, 0.7)
+    d$Score <- vapply(eta, function(e) {
+      lp <- c(0, e - st[1], 2 * e - sum(st[1:2]), 3 * e - sum(st))
+      pr <- exp(lp - max(lp)); pr <- pr / sum(pr)
+      sample(0:3, 1L, prob = pr)
+    }, integer(1))
+    d
+  }
+
+  # 1 vs 20 (min_obs = 10 satisfied via 12 ratings from P01)
+  d1 <- sim_g(c("G1", rep("G2", 20L)))
+  f1 <- fit_mfrm(d1, "Person", c("Item", "Rater"), "Score", model = "RSM", method = "MML",
+                 rating_min = 0L, rating_max = 3L)
+  dr1 <- analyze_dff(f1, "Item", "Group", data = d1, method = "mml_lrt", min_obs = 1L)
+  expect_true(all(dr1$table$InferenceStatus == "review_required"))
+  expect_true(all(grepl("single_person_group", dr1$table$InferenceReason, fixed = TRUE)))
+  expect_true(all(is.na(dr1$table$SandwichP) & is.na(dr1$table$pValue)))
+  expect_true(all(c("SandwichF", "SandwichDf1", "SandwichDf2") %in% names(dr1$table)))
+  s1 <- summary(dr1)
+  expect_gt(s1$overview$SinglePersonLevels, 0L)
+  expect_match(paste(utils::capture.output(print(dr1)), collapse = "\n"), "Single-person group")
+
+  # purify = TRUE must NOT split elements with single-person groups
+  dr1_pur <- analyze_dff(f1, "Item", "Group", data = d1, method = "mml_lrt", min_obs = 1L, purify = TRUE)
+  expect_length(dr1_pur$purification$split_elements, 0L)
+
+  # Multi-group 1 vs 15 vs 15
+  d1m <- sim_g(c("G1", rep("G2", 15L), rep("G3", 15L)))
+  f1m <- fit_mfrm(d1m, "Person", c("Item", "Rater"), "Score", model = "RSM", method = "MML",
+                  rating_min = 0L, rating_max = 3L)
+  dr1m <- analyze_dff(f1m, "Item", "Group", data = d1m, method = "mml_lrt", min_obs = 1L)
+  expect_true(all(dr1m$table$InferenceStatus == "review_required"))
+  expect_true(all(grepl("single_person_group", dr1m$table$InferenceReason, fixed = TRUE)))
+  expect_true(all(is.na(dr1m$table$SandwichP)))
+  expect_true(all(c("SandwichF", "SandwichDf1", "SandwichDf2") %in% names(dr1m$table)))
+  expect_true("SandwichDf" %in% names(dr1m$pairwise))
+  # G2 vs G3 pairwise rows also stay withheld because omnibus model readiness includes single_person_group
+  pw_g1 <- dr1m$pairwise[dr1m$pairwise$ReferenceGroup == "G1" | dr1m$pairwise$FocalGroup == "G1", ]
+  expect_true(all(is.na(pw_g1$SandwichP)))
+
+  # 3 vs 15 vs 15: SmallGroupLevels > 0, caution printed, exact F/t identities
+  d3 <- sim_g(c(rep("G1", 3L), rep("G2", 15L), rep("G3", 15L)))
+  f3 <- fit_mfrm(d3, "Person", c("Item", "Rater"), "Score", model = "RSM", method = "MML",
+                 rating_min = 0L, rating_max = 3L)
+  dr3 <- analyze_dff(f3, "Item", "Group", data = d3, method = "mml_lrt", min_obs = 1L)
+  s3 <- summary(dr3)
+  expect_gt(s3$overview$SmallGroupLevels, 0L)
+  expect_match(paste(utils::capture.output(print(dr3)), collapse = "\n"), "Small group \\(2-4 persons\\)")
+  ok_o <- is.finite(dr3$table$SandwichP)
+  expect_true(any(ok_o))
+  expect_equal(stats::pf(dr3$table$SandwichF[ok_o], dr3$table$SandwichDf1[ok_o],
+                         dr3$table$SandwichDf2[ok_o], lower.tail = FALSE),
+               dr3$table$SandwichP[ok_o], tolerance = 1e-12)
+  ok_pw <- is.finite(dr3$pairwise$SandwichP)
+  expect_true(any(ok_pw))
+  expect_equal(2 * stats::pt(-abs(dr3$pairwise$Contrast[ok_pw] / dr3$pairwise$SandwichSE[ok_pw]),
+                             df = dr3$pairwise$SandwichDf[ok_pw]),
+               dr3$pairwise$SandwichP[ok_pw], tolerance = 1e-12)
+})
+
+test_that("coef() avoids spurious link warning on raw-separated facet and summary aligns with contrasts on cascade separation", {
+  rat <- load_mfrmr_data("example_core")
+  # Fully crossed with 1 all-min rater (raw-separated): coef() must not emit mfrm_population_link_warning
+  r_raw <- rat
+  r_raw$Score[r_raw$Rater == "R01"] <- min(r_raw$Score)
+  f_raw <- suppressWarnings(fit_mfrm(r_raw, "Person", c("Rater", "Criterion"), "Score",
+                                     model = "RSM", method = "MML"))
+  expect_false("population_assumption_linked" %in% summary(f_raw)$readiness$reason_codes)
+  expect_no_warning(coef(f_raw), class = "mfrm_population_link_warning")
+
+  # Cascade separation: R1 gives min to everyone except 1 all-max person P01
+  set.seed(41410)
+  d_cas <- expand.grid(Person = paste0("P", sprintf("%02d", 1:20)),
+                       Criterion = c("C1", "C2"), Rater = c("R1", "R2", "R3"),
+                       stringsAsFactors = FALSE)
+  d_cas$Score <- sample(0:3, nrow(d_cas), replace = TRUE)
+  d_cas$Score[d_cas$Rater == "R1"] <- 0L
+  d_cas$Score[d_cas$Person == "P01"] <- 3L
+  f_cas <- suppressWarnings(fit_mfrm(d_cas, "Person", c("Criterion", "Rater"), "Score",
+                                     model = "RSM", method = "MML", rating_min = 0L, rating_max = 3L))
+  rd_cas <- summary(f_cas)$readiness
+  expect_identical(rd_cas$status, "review_required")
+  expect_true("population_assumption_linked" %in% rd_cas$reason_codes)
+  ct_cas <- mfrm_contrasts(f_cas, list(R12 = c(R1 = 1, R2 = -1), R23 = c(R2 = 1, R3 = -1)),
+                           facet = "Rater")$estimates
+  expect_false(isTRUE(ct_cas$WithinPersonSupport[1L]))
+  expect_true(is.na(ct_cas$Estimate[1L]))
+  expect_true(isTRUE(ct_cas$WithinPersonSupport[2L]))
+  expect_identical(ct_cas$Status[2L], "provided")
 })

@@ -22,7 +22,7 @@
     loc <- .mfrm_current_location_rank(fit)
     flat <- loc$population_flat
   }
-  within <- comparison && identical(fit$method, "MML") && loc$within_rank < loc$columns
+  within <- comparison && identical(fit$method, "MML") && loc$within_rank < (loc$informative_columns %||% loc$columns)
   if (!length(flat) && !within) return(tb)
   enc <- fit$encoding
   hold <- logical(nrow(tb))
