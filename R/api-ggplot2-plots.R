@@ -1867,6 +1867,7 @@ plot.mfrm_drift <- function(x,
     ci$RaterF <- factor(ci$Rater, levels = raters)
     ci$TimeF <- factor(ci$Time, levels = times)
     ci$FlaggedDrift <- sev_post$FlaggedDrift
+    ci$NeedsPrediction <- !ci$Observed | !(ci$BaselineObserved | ci$BaselineAnchored)
     cols <- stats::setNames(.mfrm_cvd_palette(length(raters), palette), raters)
     shapes <- stats::setNames(.mfrm_cvd_shapes(length(raters)), raters)
     ltypes <- stats::setNames(.mfrm_cvd_linetypes(length(raters)), raters)
@@ -1896,6 +1897,7 @@ plot.mfrm_drift <- function(x,
                     y = sprintf("Severity Change from %s (Logits)", base_lbl)),
       .mfrm_gg_theme(base_size = base_size)
     )
+    p <- .mfrm_mark_predictions(p, dodge, "Rings mark changes lacking a baseline rating or anchor, or a follow-up rating.")
     has_bars <- any(is.finite(ci$Lower) & is.finite(ci$Upper))
     attr(p, "mfrm_notes") <- c(
       sprintf("Contrasts show rater severity changes relative to baseline wave '%s'.", base_lbl),
@@ -1921,6 +1923,7 @@ plot.mfrm_drift <- function(x,
   sev$RaterF <- factor(sev[[r_col]], levels = raters)
   sev$TimeF <- factor(sev[[t_col]], levels = times)
   sev$Est <- sev[[e_col]]
+  sev$NeedsPrediction <- !sev$Observed & !(sev$Anchored %||% FALSE)
   sev$SE_u <- if (!is.na(s_col)) sev[[s_col]] else 0.0
 
   cols <- stats::setNames(.mfrm_cvd_palette(length(raters), palette), raters)
@@ -1942,11 +1945,21 @@ plot.mfrm_drift <- function(x,
                   x = "Occasion / Wave", y = "Dynamic Rater Severity (Logits)"),
     .mfrm_gg_theme(base_size = base_size)
   )
+  p <- .mfrm_mark_predictions(p, "identity", "Rings mark waves with neither ratings nor a fixed anchor for that rater.")
   attr(p, "mfrm_notes") <- c(
     "Each rater trajectory is encoded simultaneously by colour, linetype, and marker shape.",
     if (!ready) "Numerical readiness check failed; inspect checks before interpreting trajectories."
   )
   .mfrm_apply_plot_notes(p, show_notes = show_notes)
+}
+
+# Keep every row in the overlay so position_dodge uses the same rater slots.
+.mfrm_mark_predictions <- function(p, position, note) {
+  if (!any(p$data$NeedsPrediction)) return(p)
+  p + ggplot2::geom_point(ggplot2::aes(alpha = .data$NeedsPrediction),
+        shape = 1, size = 4.8, colour = "#333333", position = position, show.legend = FALSE) +
+    ggplot2::scale_alpha_manual(values = c("FALSE" = 0, "TRUE" = 1), guide = "none") +
+    ggplot2::labs(caption = paste(strwrap(note, width = 60L), collapse = "\n"))
 }
 
 .mfrm_gstudy_plot_moments <- function(x,

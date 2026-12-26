@@ -24,7 +24,7 @@ Estimating the two occasions separately and subtracting their averages is error-
 
 1. `mfrm_change_design()` builds escaped target-by-occasion IDs (`ChangeTarget`) and linking-reference IDs (`ChangeReference`) plus the exact named contrast weight vectors—before you look at the outcomes.
 2. `fit_mfrm()` calibrates both occasions jointly on one scale (defaulting to `RSM` + `MML`, or `JML`/`CML` as needed).
-3. `mfrm_change_estimates()` delegates joint covariance, identification audits, practical tolerance decisions, and optional Holm multiplicity adjustment to `mfrm_contrasts()`.
+3. `mfrm_change_estimates()` uses the joint covariance and identification checks from `mfrm_contrasts()`. It compares each interval with the tolerance band and can adjust tests of zero change for multiplicity.
 
 ## 1. Scenario: Speaking-rater training study (Trained vs. Control)
 
@@ -101,6 +101,7 @@ est_grp <- mfrm_change_estimates(
   tolerance = 0.30,
   p_adjust  = "holm"
 )
+est_grp[, c("Contrast", "Status", "SharedReferences", "SinglePerson", "LinkBasis")]
 est_grp[, c("Contrast", "Estimate", "SE", "Lower", "Upper", "Decision", "Interpretation", "pValue", "pAdj")]
 ```
 
@@ -108,13 +109,27 @@ est_grp[, c("Contrast", "Estimate", "SE", "Lower", "Upper", "Decision", "Interpr
 tr <- est_grp[est_grp$Contrast == "group:Trained", ]
 ct <- est_grp[est_grp$Contrast == "group:Control", ]
 df_row <- est_grp[est_grp$Contrast == "difference", ]
+# Keep the interpretation below tied to the simulated data and the planned family.
+stopifnot(
+  nrow(est_grp) == 4L, nrow(tr) == 1L, nrow(ct) == 1L, nrow(df_row) == 1L,
+  all(est_grp$Status == "provided"), all(est_grp$SharedReferences == 16L),
+  !any(est_grp$SinglePerson), tr$FamilySize == 2L, ct$FamilySize == 2L,
+  tr$Lower < -0.30, tr$Upper > -0.30, tr$Upper < 0,
+  tr$pAdj < .05, tr$Decision == "hold",
+  ct$Lower < -0.30, ct$Upper > 0, ct$pAdj > .05, ct$Decision == "hold",
+  abs(df_row$Estimate - (tr$Estimate - ct$Estimate)) < 1e-8,
+  df_row$Lower < 0, df_row$Upper > 0,
+  all(is.na(est_grp$pAdj[est_grp$Contrast %in% c("mean", "difference")]))
+)
 ```
 
-Read the four rows carefully:
+First check the link. In this simulation, all 16 recordings appear at both occasions and no contrast depends on a single recording. In a sparse design, `SharedReferences` counts recordings scored at both visits among the compared raters. Check the assignment sheet to see who rescored each recording. `SharedPersons` counts IDs on both signs of a contrast. For a difference of changes, two groups scoring the same recording at baseline can contribute to that count even if no one scores the recording again.
 
-- **`group:Trained`** (`r sprintf("%+.3f", tr$Estimate)` logits, 95% CI [`r sprintf("%.3f", tr$Lower)`, `r sprintf("%.3f", tr$Upper)`], Holm-adjusted $p = `r sprintf("%.4f", tr$pAdj)`$): The entire 95% interval lies below `-0.30` logits (`Decision = review`, `Below tolerance`), indicating a clear reduction in severity after training.
-- **`group:Control`** (`r sprintf("%+.3f", ct$Estimate)` logits, 95% CI [`r sprintf("%.3f", ct$Lower)`, `r sprintf("%.3f", ct$Upper)`], $p_{\text{adj}} = `r sprintf("%.3f", ct$pAdj)`$): Remains `hold` (`Includes lower limit`)—note that a non-significant test alone does not establish equivalence inside `±0.30` logits.
-- **`mean`** and **`difference`**: Both are outside the Holm adjustment family (`FamilySize = 2` covers the two planned group changes only); `difference` (`r sprintf("%+.3f", df_row$Estimate)` logits, 95% CI [`r sprintf("%.3f", df_row$Lower)`, `r sprintf("%.3f", df_row$Upper)`]) summarizes Trained change minus Control change.
+The tests and intervals answer different questions. Holm adjustment applies to the two planned group tests of zero change. The 95% intervals are pointwise.
+
+- **Trained group.** Severity fell by an estimated `r sprintf("%.3f", -tr$Estimate)` logits (signed change `r sprintf("%+.3f", tr$Estimate)`, 95% CI [`r sprintf("%.3f", tr$Lower)`, `r sprintf("%.3f", tr$Upper)`], adjusted $p = `r sprintf("%.4f", tr$pAdj)`$). The interval excludes zero but crosses the lower tolerance limit of −0.30. A reduction smaller than 0.30 logits remains plausible, so the practical decision is `hold`.
+- **Control group.** The estimated change is `r sprintf("%+.3f", ct$Estimate)` logits (95% CI [`r sprintf("%.3f", ct$Lower)`, `r sprintf("%.3f", ct$Upper)`], adjusted $p = `r sprintf("%.3f", ct$pAdj)`$). This interval includes zero and extends below −0.30. Equivalence remains uncertain (`hold`).
+- **Difference of changes.** Subtracting the control change from the trained change gives `r sprintf("%+.3f", df_row$Estimate)` logits (95% CI [`r sprintf("%.3f", df_row$Lower)`, `r sprintf("%.3f", df_row$Upper)`]). The interval includes zero. The data are compatible with equal changes in the two groups. This contrast and the equally weighted group mean are outside the two-test family.
 
 ## 3. Individual rater trajectories and visualizing change
 
@@ -168,7 +183,6 @@ ggplot2::ggplot(
 If a rater (`J08`) drops out before follow-up, define `mfrm_change_design()` on the **planned roster** (or keep both occasions in the design) so `mfrm_change_estimates()` retains a row with `Status = "unobserved_contrast_level"` and preserves `FamilySize = 8` rather than silently shrinking the denominator:
 
 ```{r dropout-denominator}
-speaking_drop <- subset(speaking, !(Rater == "J08" & Occasion == "FollowUp"))
 design_planned <- mfrm_change_design(
   speaking, # Full planned roster
   target = "Rater", reference = "Recording",
@@ -181,13 +195,20 @@ fit_drop <- fit_mfrm(
 )
 est_drop <- mfrm_change_estimates(fit_drop, design_planned, tolerance = 0.30, p_adjust = "holm")
 tail(est_drop[, c("Contrast", "Estimate", "Status", "FamilySize")], 3)
+lost <- est_drop[est_drop$Contrast == "individual:J08", ]
+stopifnot(nrow(lost) == 1L, lost$Status == "unobserved_contrast_level",
+          lost$FamilySize == 8L, is.na(lost$pAdj), is.na(lost$SharedReferences))
 ```
 
 ### Flipping `target` and `reference` to measure examinee growth
 
-To measure **examinee** pre/post growth instead of rater change, simply swap the roles—set `target = "Student"`, `reference = "Rater"`, and `occasion = "Term"`. Under `reference_by_occasion = FALSE` (default), each rater is assumed to keep stable severity across the two terms (verify rater stability first with [Anchoring, Wave Linking, and Rater Drift](anchoring-and-drift.html)). Setting `reference_by_occasion = TRUE` gives each reference element a separate location per occasion, which breaks cross-occasion linking unless external anchors or shared targets maintain the common origin.
+To measure examinee change, set `target = "Student"`, `reference = "Rater"`, and `occasion = "Term"`. The default negative facet sign makes a higher student location predict a **lower** rating. If a positive change should indicate improvement, use `spec = list(positive_facets = "ChangeTarget")` in `fit_mfrm()`.
 
-> **Example report.** We evaluated baseline-to-follow-up rater severity change in a single joint `RSM` + `MML` calibration linked through `16` shared speaking recordings (`mfrm_change_design()` and `mfrm_change_estimates()`, tolerance `±0.30` logits, Holm adjustment across `2` planned group contrasts). Negative values indicate reduced severity at follow-up. The trained group shifted by `r sprintf("%+.2f", tr$Estimate)` logits (95% CI [`r sprintf("%.2f", tr$Lower)`, `r sprintf("%.2f", tr$Upper)`], $p_{\text{adj}} = `r sprintf("%.4f", tr$pAdj)`$), exceeding the practical tolerance band, whereas the control group changed by `r sprintf("%+.2f", ct$Estimate)` logits (95% CI [`r sprintf("%.2f", ct$Lower)`, `r sprintf("%.2f", ct$Upper)`], $p_{\text{adj}} = `r sprintf("%.3f", ct$pAdj)`$).
+The default `reference_by_occasion = FALSE` assumes stable rater severity across terms. Check this assumption using [Anchoring, Wave Linking, and Rater Drift](anchoring-and-drift.html). With `reference_by_occasion = TRUE`, each rater receives a separate location per term. Each student already has a distinct location per term. Repeated names alone no longer link the scales. Check whether external anchors support the comparison and whether a common population assumption is defensible.
+
+### Reporting the simulated training example
+
+> We estimated changes in rater severity using one RSM calibration by marginal maximum likelihood, linked by 16 shared recordings. We used a tolerance of ±0.30 logits and Holm adjustment for two planned group tests. Severity decreased in the trained group (change `r sprintf("%+.2f", tr$Estimate)` logits, 95% CI [`r sprintf("%.2f", tr$Lower)`, `r sprintf("%.2f", tr$Upper)`], adjusted $p = `r sprintf("%.4f", tr$pAdj)`$). The interval crossed the lower tolerance limit. The control group change was `r sprintf("%+.2f", ct$Estimate)` logits (95% CI [`r sprintf("%.2f", ct$Lower)`, `r sprintf("%.2f", ct$Upper)`], adjusted $p = `r sprintf("%.3f", ct$pAdj)`$). The difference in changes was `r sprintf("%+.2f", df_row$Estimate)` logits (95% CI [`r sprintf("%.2f", df_row$Lower)`, `r sprintf("%.2f", df_row$Upper)`]). Its interval included zero, leaving the evidence for a differential change inconclusive.
 
 ## Where to go next
 

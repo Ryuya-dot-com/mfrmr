@@ -85,6 +85,15 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 
 ## In development for 0.4.17
 
+If two listeners hear different recordings of the same script, a
+shared script can overstate their overlap. Supply the recording ID in
+`response_id` to `check_mfrm_connectivity()`. Compare `summary(x)$pair_counts`
+with `summary(x, unit = "response")$pair_counts`. In either view,
+`without_common` shows which raters remain connected after removing
+every unit scored by all raters. For change over time, check the
+shared references in `mfrm_change_estimates()` and the evaluated rater
+count in `fit_mfrm_drift()` before interpreting flags.
+
 This development version includes the following changes since `0.4.5`.
 
 - **Group differences in mean ability (0.4.15 and 0.4.16).** After an RSM

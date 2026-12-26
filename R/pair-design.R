@@ -105,6 +105,8 @@ print.summary.mfrm_pair_design <- function(x, ...) {
 print.mfrm_pair_design <- function(x, ...) {
   cat(sprintf("Fixed pairs %d | People %d | Scheduled ratings %d\n",
               nrow(x$planned$groups), nrow(x$planned$members), sum(x$planned$tasks$Ratings)))
+  gaps <- sum(x$records$Status == "planned_gap")
+  if (gaps) cat(sprintf("Planned gaps %d (excluded from scheduled ratings)\n", gaps))
   z <- x$planned
   if (!is.null(x$observed)) {
     z <- x$observed

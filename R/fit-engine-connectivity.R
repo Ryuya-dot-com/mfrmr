@@ -60,7 +60,8 @@
   robustness <- if (isTRUE(network) || !is.null(rater_panels))
     .mfrm_network_robustness(edges, audit, rater_panels)
   out <- list(facet = facet, n_components = n_components, components = audit$components,
-              bridge_persons = bridge_persons, robustness = robustness)
+              bridge_persons = bridge_persons, robustness = robustness,
+              without_common = .mfrm_without_common(edges))
   if (!is.null(peer_ids)) {
     external <- NULL
     if (!is.null(peer_benchmarks)) {

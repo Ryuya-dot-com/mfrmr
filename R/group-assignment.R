@@ -1,10 +1,10 @@
 # Conditional locations only. For the fixed pair and its one conversation,
 # the predictor is theta + shared * eta - rater - criterion. Each criterion
 # belongs to one task. Task locations are included in criterion locations.
-.mfrm_ga_locations <- function(d, roster) {
+.mfrm_ga_locations <- function(d, roster, assigned = d$Rater) {
   people <- unique(roster$Person)
   groups <- unique(roster$Group)
-  raters <- union(roster$Rater, d$Rater)
+  raters <- union(roster$Rater, assigned)
   items <- unique(roster$Criterion)
   nr <- length(raters)
   width <- nr + length(items)
@@ -97,7 +97,7 @@
   match(block, block)
 }
 
-.mfrm_ga_roster <- function(x, source) {
+.mfrm_ga_roster <- function(x, source, gaps = character()) {
   keys <- c("RatingID", "Person", "Group", "Activity", "Task", "Criterion", "Rater")
   if (!is.data.frame(x) || anyDuplicated(names(x)) || !all(keys %in% names(x)))
     stop(source, " needs distinct columns for ", paste(keys, collapse = ", "), ".")
@@ -110,9 +110,12 @@
     x[[key]] <- label
   }
   for (key in list("RatingID", c("Person", "Criterion", "Rater"))) {
-    i <- anyDuplicated(x[key])
-    if (i) stop("Duplicate ", paste(key, collapse = "/"), " in ", source, " at row ", i,
-                " (", x$RatingID[i], "). Check the original rating records.")
+    # A retained gap still needs a unique ID but occupies no rating cell.
+    rows <- seq_len(nrow(x))
+    if (length(key) > 1L && length(gaps)) rows <- rows[!x$RatingID %in% gaps]
+    i <- anyDuplicated(x[rows, key, drop = FALSE])
+    if (i) stop("Duplicate ", paste(key, collapse = "/"), " in ", source, " at row ", rows[i],
+                " (", x$RatingID[rows[i]], "). Check the original rating records.")
   }
   x
 }
@@ -150,7 +153,7 @@
   if (is.null(observed))
     return(list(records = records, planned = planned, rating_min = rating_min, rating_max = rating_max))
 
-  actual <- .mfrm_ga_roster(observed, "the rating records")
+  actual <- .mfrm_ga_roster(observed, "the rating records", gaps = roster$RatingID[!expected])
   key <- match(actual$RatingID, roster$RatingID)
   bad <- is.na(key)
   for (field in setdiff(names(roster), c("RatingID", "Rater")))
@@ -170,11 +173,14 @@
   actual$Score <- y
   records$ObservedRow <- match(roster$RatingID, actual$RatingID)
   records$ActualRater <- actual$Rater[records$ObservedRow]
+  records$ActualRater[!expected] <- NA_character_
   records$Status[expected] <- "missing_record"
   records$Status[key] <- ifelse(!expected[key], "planned_gap", ifelse(is.na(y), "missing_score", "rated"))
   records$Reassigned <- expected & !is.na(records$ObservedRow) & records$ActualRater != records$Rater
+  # Assigned substitutes stay in the denominator. Only scores supply links.
+  assigned <- records$ActualRater[!is.na(records$ActualRater)]
   rated <- actual[!is.na(y), ]
-  coverage <- .mfrm_ga_coverage(rated, roster, members, c(rating_min, rating_max))
+  coverage <- .mfrm_ga_coverage(rated, roster, members, c(rating_min, rating_max), assigned)
   categories <- unique(rated[c("Criterion", "Score")])
   categories$Ratings <- vapply(seq_len(nrow(categories)), function(i)
     sum(rated$Criterion == categories$Criterion[i] & rated$Score == categories$Score[i]), 0L)
@@ -193,6 +199,8 @@
       "Verify blank scores against the original forms. Do not replace them with zero.",
     if (any(records$Reassigned))
       "Confirm the actual rater for each reassigned rating before comparing raters.",
+    if (any(!assigned %in% c(roster$Rater, rated$Rater)))
+      "Rater comparison totals include substitutes with no scores. Check their missing forms.",
     if (coverage$rotation$SwitchedPairs > 0L || any(records$Reassigned))
       paste("Check how raters were assigned. If selection used prior performance,",
             "identify the scores used and whether the analysis accounts for them.", sep = "\n"),
@@ -241,7 +249,7 @@
     SharedPersons = length(overlap), Separation = status))
 }
 
-.mfrm_ga_coverage <- function(d, roster, members, bounds = NULL) {
+.mfrm_ga_coverage <- function(d, roster, members, bounds = NULL, assigned = d$Rater) {
   tasks <- c("individual", "shared")
   count <- function(x, ids) tabulate(match(x, ids), nbins = length(ids))
   groups <- data.frame(Group = unique(members$Group))
@@ -259,7 +267,7 @@
     Persons = count(unique(d[c("Person", "Task")])$Task, tasks),
     Raters = count(unique(d[c("Rater", "Task")])$Task, tasks))
   components <- if (nrow(d)) mfrm_bipartite_components(d, "Rater", "person")$summary$Components else 0L
-  locations <- .mfrm_ga_locations(d, roster)
+  locations <- .mfrm_ga_locations(d, roster, assigned)
   blocks <- list(Individual = locations$persons$Individual, Conversation = locations$persons$Conversation,
                  Pair = locations$groups$Block, Rater = locations$raters$Block)
   available <- vapply(blocks, function(x) {

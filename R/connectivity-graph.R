@@ -81,6 +81,38 @@
   list(edges = edges, sides = sides, components = audit$components, bridges = ids)
 }
 
+# Edges have already been deduplicated at the selected unit. A set of
+# common units can carry every link between panels even without a cut vertex.
+.mfrm_without_common <- function(edges) {
+  raters <- .mfrm_sort_radix(unique(edges$Rater))
+  if (length(raters) < 2L) return(NULL)
+  units <- unique(edges$Person)
+  id <- match(edges$Person, units)
+  common <- tabulate(id) == length(raters)
+  if (!any(common)) return(NULL)
+  membership <- stats::setNames(rep(NA_integer_, length(raters)), raters)
+  if (!all(common)) {
+    rest <- edges[!common[id], , drop = FALSE]
+    audit <- mfrm_bipartite_components(rest, "Rater", "observed", include_membership = TRUE)
+    # Number groups by the first rater in each so row order is immaterial.
+    membership[names(audit$membership)] <- audit$membership
+    groups <- unique(membership[!is.na(membership)])
+    membership[] <- match(membership, groups)
+  }
+  list(n_common = sum(common), n_remaining = sum(!common),
+       n_components = length(unique(membership[!is.na(membership)])),
+       membership = membership)
+}
+
+.mfrm_common_note <- function(x, unit = "person") {
+  if (is.null(x) || !x$n_remaining) return(character())
+  lost <- sum(is.na(x$membership))
+  if (x$n_components == 1L && !lost) return(character())
+  sprintf("Removing all %d common %s leaves %d rater group(s) and %d rater(s) without ratings.",
+          x$n_common, if (unit == "person") "person ID(s)" else "response ID(s)",
+          x$n_components, lost)
+}
+
 # Return only positive overlaps. Isolated raters are kept in the node table.
 .mfrm_graph_pairs <- function(edges) {
   raters <- .mfrm_sort_radix(unique(edges$Rater))
@@ -95,6 +127,8 @@ print.mfrm_connectivity <- function(x, ...) {
   .mfrm_print_design(x)
   if (!is.null(x$rater_linkage))
     cat(sprintf("Person-rater components: %d\n", x$rater_linkage$n_components))
+  note <- .mfrm_common_note(x$rater_linkage$without_common)
+  if (length(note)) cat(strwrap(note), sep = "\n")
   if (isTRUE(x$informative_connectivity$extreme_only_bridge)) {
     ic <- x$informative_connectivity
     parts <- character()
@@ -142,6 +176,9 @@ summary.mfrm_connectivity <- function(object, unit = c("person", "response"), ..
                                RaterIDs = comp$LevelLabels)
   out$bridges <- if (nrow(comp) == 1L) view$bridges else NA_character_
   out$shared <- .mfrm_graph_pairs(view$edges)
+  out$pair_counts <- data.frame(Unit = unit, Direct = nrow(out$shared),
+                                Possible = choose(sum(comp$FacetLevels), 2L))
+  out$without_common <- .mfrm_without_common(view$edges)
   out
 }
 
@@ -157,6 +194,12 @@ print.summary.mfrm_connectivity <- function(x, ...) {
     print(x$components, row.names = FALSE)
     if (length(x$bridges) && !anyNA(x$bridges))
       cat("Bridge IDs:", paste(x$bridges, collapse = ", "), "\n")
+    if (!is.null(x$pair_counts)) {
+      cat(sprintf("Pairs sharing at least one %s: %.0f of %.0f\n",
+                  x$pair_counts$Unit, x$pair_counts$Direct, x$pair_counts$Possible))
+      note <- .mfrm_common_note(x$without_common, x$pair_counts$Unit)
+      if (length(note)) cat(strwrap(note), sep = "\n")
+    }
     if (nrow(x$shared)) {
       cat("\nRater pairs with shared units\n")
       print(x$shared, row.names = FALSE)

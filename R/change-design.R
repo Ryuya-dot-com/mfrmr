@@ -6,7 +6,7 @@
   x <- data[[name]]
   if (!is.atomic(x) || !is.null(dim(x)) || anyNA(x))
     stop("Expected complete identifiers in ", name, ".", call. = FALSE)
-  x <- as.character(x)
+  x <- .mfrm_id_labels(x, name)
   if (any(!nzchar(x) | trimws(x) != x))
     stop("Blank or whitespace-padded identifier in ", name, ".", call. = FALSE)
   x
@@ -30,7 +30,7 @@ mfrm_change_design <- function(data, target, reference, occasion, occasions,
   id <- .mfrm_change_column(data, target)
   ref <- .mfrm_change_column(data, reference)
   period <- .mfrm_change_column(data, occasion)
-  occasions <- as.character(occasions)
+  occasions <- .mfrm_id_labels(occasions, "occasions")
   if (length(occasions) != 2L || anyNA(occasions) || any(!nzchar(trimws(occasions))) ||
       anyDuplicated(occasions) || !all(period %in% occasions))
     stop("Specify baseline and follow-up, in that order, and select only those occasions.", call. = FALSE)
@@ -57,7 +57,7 @@ mfrm_change_design <- function(data, target, reference, occasion, occasions,
     w <- stats::setNames(by_group, paste0("group:", names(groups)))
     w$mean <- do.call(c, unname(by_group)) / length(groups)
     if (!is.null(difference)) {
-      difference <- as.character(difference)
+      difference <- .mfrm_id_labels(difference, "difference")
       if (length(difference) != 2L || anyDuplicated(difference) || !all(difference %in% names(groups)))
         stop("Choose two distinct observed groups for the first-minus-second difference.", call. = FALSE)
       w$difference <- c(by_group[[difference[1L]]], -by_group[[difference[2L]]])
@@ -86,12 +86,30 @@ mfrm_change_estimates <- function(fit, design, level = 0.95, tolerance = NULL,
   available <- vapply(w, function(x) all(names(x) %in% ids), logical(1))
   result <- data.frame(Contrast = names(w), Estimate = NA_real_, SE = NA_real_,
                        Lower = NA_real_, Upper = NA_real_, Level = level,
-                       Status = "unobserved_contrast_level")
+                       Status = "unobserved_contrast_level",
+                       LinkBasis = NA_character_, SharedPersons = NA_integer_)
+  if (fit$method == "MML") {
+    result$WithinPersonSupport <- result$SinglePerson <- NA
+    result$ComparedPersons <- NA_integer_
+  }
   if (any(available)) {
     measured <- mfrm_contrasts(fit, w[available], facet = "ChangeTarget", level = level)$estimates
     result[match(measured$Contrast, result$Contrast), ] <- measured[names(result)]
   }
+  # For simple changes, contrast signs separate the occasions. For a
+  # difference of changes, both signs occur at each occasion.
+  result$SharedReferences <- result$SharedPersons
+  if (isTRUE(available["difference"])) {
+    d <- fit$encoding$retained_data
+    use <- fit$encoding$weight > 0 & d$ChangeTarget %in% names(w$difference)
+    pre <- d$ChangeTarget %in% design$levels$Level[design$levels$Occasion == design$occasions[1L]]
+    result$SharedReferences[result$Contrast == "difference"] <- length(intersect(
+      d$ChangeReference[use & pre], d$ChangeReference[use & !pre]))
+  }
   result <- .mfrm_contrast_output(result, tolerance)
+  no_overlap <- which(result$SharedReferences == 0L & result$Status == "provided")
+  if (length(no_overlap)) result$NextCheck[no_overlap] <- trimws(paste(
+    result$NextCheck[no_overlap], "No reference spans both occasions among the compared targets."))
   if (is.null(p_adjust)) return(result)
   .mfrm_change_tests(result, match.arg(p_adjust, stats::p.adjust.methods))
 }

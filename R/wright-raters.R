@@ -46,7 +46,7 @@
     label <- sprintf("%s locations (%g%% CI, %s)", facet, level * 100, .mfrm_se_label(fit, "facets", se))
     notes <- "Intervals are for individual locations. Use a contrast to compare two raters."
   } else if (mode == "dff") {
-    result <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)
+    result <- .tidymfrm_dff_summary(dg)
     ov <- result$overview
     s <- result$screening
     if (!NROW(s) || is.null(dg$dff_eligibility) || !identical(ov$Facet, facet) ||

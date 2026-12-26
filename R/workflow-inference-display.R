@@ -308,7 +308,7 @@
       paste(x$bridge_persons, collapse = ", ")
     ))
   }
-  result
+  c(result, .mfrm_common_note(x$without_common))
 }
 
 .tidymfrm_observed_scores <- function(wf, raters) {
@@ -412,7 +412,7 @@
 
 # Keep the fit screen separate from the availability of a group comparison.
 .tidymfrm_dff_review <- function(rt, dg) {
-  review <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)$review
+  review <- .tidymfrm_dff_summary(dg)$review
   if (!NROW(review)) return(rt)
   index <- match(rt$Level, review$Level)
   rows <- which(!is.na(index))
@@ -429,7 +429,7 @@
   old_linkage <- wf$connectivity$rater_linkage
   legacy <- !is.null(wf$fit$encoding) && !"rater_panels" %in% names(wf$spec)
   if (legacy || !"rater_linkage" %in% names(wf$connectivity) ||
-      (!is.null(old_linkage) && !"robustness" %in% names(old_linkage))) {
+      (!is.null(old_linkage) && !all(c("robustness", "without_common") %in% names(old_linkage)))) {
     sp <- wf$spec
     linkage <- if (is.null(wf$fit$encoding)) {
       check_mfrm_connectivity(wf$data, sp$person, sp$facets, sp$score, rating_min = sp$rating_min,

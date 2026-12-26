@@ -257,7 +257,12 @@ and constraints. The rank alone cannot establish a finite solution.
 When each free person has few ratings, ordinary JML can exaggerate
 between-panel differences and model-based Wald intervals can undercover
 even with exact benchmarks. Check coverage for the intended assignment
-and number of ratings per person. If benchmark values were estimated,
+and number of ratings per person. When the same small set of recordings
+links whole panels, inspect \code{summary(x)$without_common} from a retained
+\code{\link{check_mfrm_connectivity}} graph. A difference in how the panels
+score only these recordings can distort an estimated difference for the
+other recordings. Compare the fit with CML for a supported RSM or PCM
+and assess the population assumptions before using MML. If benchmark values were estimated,
 these intervals also omit uncertainty from the external calibration.
 }
 

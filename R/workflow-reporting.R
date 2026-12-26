@@ -437,7 +437,7 @@ format_mfrm_table <- function(x,
     } else {
       if (component == "dff" && !is.null(x$diagnostics$dff)) {
         dg <- x$diagnostics
-        screen <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)
+        screen <- .tidymfrm_dff_summary(dg)
         caption <- paste(c(sprintf("DFF screening (%s)", x$spec$rater_facet), dg$dff_settings$sign_note,
                            .mfrm_dff_counts(screen$overview)), collapse = " | ")
       }
@@ -1660,7 +1660,7 @@ render_mfrm_report <- function(x,
     stats::aggregate(list(Rows = events$InputRow),
       list(Column = column, Reason = events$Reason, Retained = events$Retained), length)
   }
-  dff <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)
+  dff <- .tidymfrm_dff_summary(dg)
   ov <- dff$overview
   dff_counts <- if (NROW(dg$dff_row_usage))
     as.data.frame(table(Usage = dg$dff_row_usage$Usage), responseName = "Ratings", stringsAsFactors = FALSE)

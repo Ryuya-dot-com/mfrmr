@@ -2,6 +2,21 @@
 
 Unreleased.
 
+- **Check what actually links the raters.** With a retained graph,
+  `summary()` counts pairs sharing a person or the same response.
+  `without_common` removes all units assessed by every observed rater
+  together. The components plot and workflow notes flag splits and
+  raters left with no ratings when other units remain.
+- **Keep unscored substitutes visible.** Fixed-pair audits retain these
+  raters in the comparison denominator. A planned gap supplies neither
+  a rating nor a substitute.
+- **See which groups contributed.** Multi-group DFF reviews in saved
+  workflows and reports now show the available counts per group and
+  identify comparisons restricted to a subset of groups.
+- **Check support for change.** `mfrm_change_estimates()` distinguishes
+  shared references across occasions from overlap across contrast signs.
+  Drift flags require an observed or anchored baseline and an observed
+  follow-up. A prediction alone cannot trigger a flag.
 - See `?mfrmr_migration` for how to recover the planning targets used
   in a saved D-study and check whether a figure shows different targets.
 

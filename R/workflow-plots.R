@@ -572,7 +572,7 @@ plot.tidymfrm <- function(x,
                                   palette = palette, base_size = base_size, ...),
     dff_review = {
       dg <- x$diagnostics
-      screen <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)
+      screen <- .tidymfrm_dff_summary(dg)
       .mfrm_plot_dff_review(screen, dg$dff, dg$dff_eligibility, dg$dff_settings$sign_note,
                             palette, base_size, ...)
     },

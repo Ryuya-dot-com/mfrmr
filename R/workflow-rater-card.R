@@ -150,7 +150,7 @@
     else "Active Infit ZSTD is unavailable. Infit MnSq is within bounds, so the joint fit rule is not met."
   }
   dg <- wf$diagnostics
-  dff <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)
+  dff <- .tidymfrm_dff_summary(dg)
   j <- match(rater, dff$review$Level)
   group_notes <- NULL
   if (!is.na(j)) {

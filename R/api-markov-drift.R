@@ -841,8 +841,8 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     }
     quad_post <- list(nodes = pop_mean_hat + pop_sd_hat * quad$nodes, weights = quad$weights)
     tabs <- .drift_build_tables(dat = dat, layout = layout, quad = quad_post, inner = inner, est = est, model = model,
-        drift_mode = drift_mode, step_mode = step_mode, logistic_scale = logistic_scale, drift_threshold = drift_threshold,
-        flag_se_ratio = flag_se_ratio, numerical_ready = numerical_ready, info_ready = info_ready)
+        drift_mode = drift_mode, step_mode = step_mode, logistic_scale = logistic_scale,
+        numerical_ready = numerical_ready, info_ready = info_ready)
     unobs_rc <- if (identical(model, "PCM"))
         sum(dat$rc_counts == 0L)
     else sum(colSums(dat$rc_counts) == 0L)
@@ -857,9 +857,6 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         AnchoredElements = as.integer(nrow(anchors_applied)),
         stringsAsFactors = FALSE)
     elapsed_sec <- as.numeric((proc.time() - t_start)[3L])
-    flagged_count <- if (isTRUE(numerical_ready) && isTRUE(info_ready))
-        as.integer(sum(tabs$rater_drift_table$Flagged))
-    else NA_integer_
     model_summary <- data.frame(Model = model, DriftMode = drift_mode, EBMethod = if (drift_mode %in%
         c("markov_hetero", "markov_homo"))
         eb_method
@@ -867,7 +864,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         NCategories = dat$K, NFixedFacets = length(dat$active_facets), LogisticScale = logistic_scale,
         PersonMean = pop_mean_hat, PersonSD = pop_sd_hat, MML_LogLik = inner$ll, LaplaceLogPost = est$laplace_obj, NominalParameters = as.integer(layout$n_free +
             tabs$n_hyper), EffectiveDF = tabs$eff_df, EffectiveAIC = -2 * inner$ll + 2 * tabs$eff_df,
-        EAPReliability = tabs$eap_rel, FlaggedRaters = flagged_count, ElapsedSec = elapsed_sec,
+        EAPReliability = tabs$eap_rel, FlaggedRaters = NA_integer_, ElapsedSec = elapsed_sec,
         stringsAsFactors = FALSE)
     xi_hat <- inner$xi
     V_total <- est$V_total
@@ -1211,7 +1208,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
 }
 
 .drift_build_tables <- function(dat, layout, quad, inner, est, model, drift_mode, step_mode, logistic_scale,
-    drift_threshold, flag_se_ratio, numerical_ready = TRUE, info_ready = TRUE) {
+    numerical_ready = TRUE, info_ready = TRUE) {
     R <- dat$R
     Tn <- dat$T
     K <- dat$K
@@ -1295,20 +1292,13 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         } else {
             ifelse(chg_se > 0, abs(chg)/chg_se, 0)
         }
-        flagged_wave <- if (!ready_flags) {
-            rep(NA, Tn)
-        } else if (identical(layout$time_mode, "static")) {
-            rep(FALSE, Tn)
-        } else {
-            (seq_len(Tn) > 1L) & is.finite(chg) & (abs(chg) > 0) & (abs(chg) >= drift_threshold) &
-                (if (flag_se_ratio > 0) is.finite(z_chg) & (z_chg >= flag_se_ratio) else TRUE)
-        }
+        # Set flags once, in .drift_refresh_object(), for new and saved fits.
         n_rt <- as.integer(dat$rt_counts[r, ])
         sev_rows[[r]] <- data.frame(Rater = rep(rater_levels[r], Tn), Time = time_levels, WaveIndex = seq_len(Tn),
             NObs = n_rt, Observed = n_rt > 0L, Anchored = anc_wave, Estimate = as.numeric(b_r),
             ConditionalSE = as.numeric(se_beta_cond[r, ]), TotalSE = as.numeric(se_beta_tot[r, ]),
             ChangeFromBaseline = as.numeric(chg), ChangeConditionalSE = as.numeric(chg_se_cond),
-            ChangeSE = as.numeric(chg_se), AbsZ = as.numeric(z_chg), FlaggedDrift = as.logical(flagged_wave),
+            ChangeSE = as.numeric(chg_se), AbsZ = as.numeric(z_chg), FlaggedDrift = NA,
             stringsAsFactors = FALSE)
         rater_rows[[r]] <- data.frame(Rater = rater_levels[r], NObs = sum(n_rt), ActiveWaves = sum(n_rt >
             0L), LogSigma = est$log_sigma_hat[r], LogSigmaSE = log_sigma_se[r], DriftSD_MAP = est$sigma_map[r],
@@ -1316,7 +1306,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
             NetDriftSE = chg_se[Tn], MaxAbsChange = max(abs(chg)),
             MaxAbsZ = if (ready_flags) max(z_chg) else NA_real_,
             TrajectoryRange = diff(range(b_r)),
-            Flagged = if (ready_flags) any(flagged_wave) else NA, stringsAsFactors = FALSE)
+            Flagged = NA, stringsAsFactors = FALSE)
     }
     severity_table <- do.call(rbind, sev_rows)
     rownames(severity_table) <- NULL
@@ -1728,6 +1718,13 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     x
 }
 
+.drift_contrast_support <- function(st) {
+    base <- which(st$WaveIndex == 1L)
+    i <- base[match(st$Rater, st$Rater[base])]
+    data.frame(Observed = st$Observed, BaselineObserved = st$Observed[i],
+        BaselineAnchored = if ("Anchored" %in% names(st)) st$Anchored[i] else FALSE)
+}
+
 .drift_refresh_object <- function(x) {
     d_mode <- x$settings$drift_mode %||% x$model_summary$DriftMode
     if (identical(d_mode, "markov_homo") && !identical(x$hyper_se_version, 2L)) {
@@ -1812,12 +1809,18 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
             (st$WaveIndex > 1L) & is.finite(chg) & (abs(chg) > 0) & (abs(chg) >= d_thr) &
                 (if (z_thr > 0) is.finite(z_v) & (z_v >= z_thr) else TRUE)
         )
-        by_r <- split(st$FlaggedDrift, factor(st$Rater, levels = rd$Rater))
-        rd$Flagged <- vapply(by_r, function(v) any(v %in% TRUE), logical(1))
-        if (is.data.frame(x$model_summary)) {
-            x$model_summary$FlaggedRaters <- as.integer(sum(rd$Flagged))
-        }
+        # Prior predictions may have finite intervals even with zero ratings.
+        support <- .drift_contrast_support(st)
+        baseline <- support$BaselineObserved | support$BaselineAnchored
+        post <- st$WaveIndex > 1L
+        st$FlaggedDrift[!baseline | (post & !support$Observed)] <- NA
+        by_r <- split(st$FlaggedDrift[post], factor(st$Rater[post], levels = rd$Rater))
+        rd$Flagged <- vapply(by_r, function(v) if (all(is.na(v))) NA else any(v, na.rm = TRUE), logical(1))
+        if (is.data.frame(x$model_summary))
+            x$model_summary$FlaggedRaters <- .mfrm_count_flags(rd$Flagged)
     }
+    if (is.data.frame(x$model_summary) && is.data.frame(rd))
+        x$model_summary$EvaluatedRaters <- sum(!is.na(rd$Flagged))
     x$severity_table <- st
     x$rater_drift_table <- rd
     x$step_table <- sp
@@ -1830,9 +1833,9 @@ print.mfrm_drift <- function(x, digits = 3, ...) {
     x <- .drift_refresh_object(x)
     ms <- x$model_summary
     flag_txt <- if (is.na(ms$FlaggedRaters)) {
-        "unavailable (not ready)"
+        "unavailable"
     } else {
-        sprintf("%d/%d", ms$FlaggedRaters, ms$NRaters)
+        sprintf("%d/%d", ms$FlaggedRaters, ms$EvaluatedRaters)
     }
     cat("Markov Rater-Severity Drift MFRM (`mfrm_drift`)\n")
     cat(sprintf("  Model: %s | Drift mode: %s | Scale D = %s | Quad points: %d\n", ms$Model, ms$DriftMode,
@@ -1904,8 +1907,10 @@ summary.mfrm_drift <- function(object, level = 0.95, se_type = c("total", "condi
         notes <- c(notes, "Cross-wave identification: waves are not fully linked by common bridge persons; common wave severity shifts rely on a stationary N(mu, sigma^2) cohort distribution.")
     }
     if (object$checks$UnobservedRaterWaveCells > 0L) {
-        notes <- c(notes, sprintf("%d rater-by-wave cell(s) have 0 ratings (`Observed == FALSE` in `severity_table`); Markov estimates interpolate across adjacent waves.",
-            object$checks$UnobservedRaterWaveCells))
+        notes <- c(notes, sprintf("%d rater-by-wave cell(s) have 0 ratings. Check Observed in the severity table.",
+            object$checks$UnobservedRaterWaveCells),
+            if (!identical(object$settings$drift_mode, "static"))
+                "Drift flags require follow-up ratings and either baseline ratings or a fixed baseline anchor.")
     }
     if (identical(object$settings$model, "PCM") && object$checks$UnobservedStepCells > 0L) {
         notes <- c(notes, sprintf("%d rater-by-category cell(s) have 0 observed ratings; consider `model = 'RSM'` if category support is sparse.",
@@ -2074,6 +2079,7 @@ confint.mfrm_drift <- function(object, parm = c("severity", "contrasts", "drift_
                 z * se, Level = level, SEType = se_type, stringsAsFactors = FALSE))
     }
     if (identical(parm, "contrasts")) {
+        support <- .drift_contrast_support(object$severity_table)
         st <- object$severity_table[object$severity_table$WaveIndex > 1L, , drop = FALSE]
         se <- if (identical(se_type, "total"))
             st$ChangeSE
@@ -2083,7 +2089,8 @@ confint.mfrm_drift <- function(object, parm = c("severity", "contrasts", "drift_
         base_lbl <- object$input$levels$time[1L]
         return(data.frame(Parameter = "contrast", Rater = st$Rater, Time = st$Time, Baseline = rep(base_lbl,
             nrow(st)), Estimate = st$ChangeFromBaseline, SE = se, Lower = st$ChangeFromBaseline - z *
-            se, Upper = st$ChangeFromBaseline + z * se, Level = level, SEType = se_type, stringsAsFactors = FALSE))
+            se, Upper = st$ChangeFromBaseline + z * se, Level = level, SEType = se_type,
+            support[object$severity_table$WaveIndex > 1L, ], row.names = NULL, stringsAsFactors = FALSE))
     }
     if (identical(parm, "drift_sd")) {
         rd <- object$rater_drift_table
@@ -2527,6 +2534,7 @@ glance.mfrm_drift <- function(x, ...) {
         person_mean = if ("PersonMean" %in% names(ms)) ms$PersonMean else NA_real_,
         person_sd = if ("PersonSD" %in% names(ms)) ms$PersonSD else NA_real_,
         flagged_raters = ms$FlaggedRaters,
+        evaluated_raters = ms$EvaluatedRaters,
         quadrature_points = ck$QuadraturePoints,
         quadrature_stable = ck$QuadratureStable,
         elapsed_sec = ms$ElapsedSec

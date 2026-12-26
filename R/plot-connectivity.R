@@ -138,6 +138,10 @@ plot.mfrm_connectivity <- function(x, type = c("assignment", "raters", "componen
   sub <- c(sub, design)
   note <- if (any(nodes$Bridge)) "A diamond marks a unit whose removal separates raters."
   if (circle && !nrow(links)) note <- "No rater pair shares a unit."
+  if (type == "components") {
+    removal <- .mfrm_common_note(.mfrm_without_common(view$edges), unit)
+    if (length(removal)) note <- paste(c(note, strwrap(removal, width = 62L)), collapse = "\n")
+  }
   p <- ggplot2::ggplot(nodes)
   if (nrow(links)) {
     map <- ggplot2::aes(x = .data$X, y = .data$Y, xend = .data$Xend, yend = .data$Yend)

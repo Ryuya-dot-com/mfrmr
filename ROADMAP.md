@@ -5,6 +5,11 @@
 This version is unreleased. Highlights below summarize user-facing changes
 since the `0.4.5` release.
 
+- **Shared performances and repeated assessments (0.4.17).** Count
+  direct rater pairs at the person and response levels. Check whether
+  removing all common performances leaves separate panels. Inspect
+  unscored substitutes in paired tasks, references shared over time
+  and the number of raters with evidence to assess drift.
 - **D-study targets (0.4.16).** Save separate targets for relative
   standing and absolute decisions. The default of 0.80 for each is
   illustrative. Compare projections side by side, one at a time or

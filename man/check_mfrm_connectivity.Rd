@@ -209,7 +209,12 @@ Supply the following columns in the plan and in any observed data.
 }
 In the plan, optional logical \code{Expected} defaults to \code{TRUE}.
 Use \code{FALSE} for an intentional gap. Omit the corresponding observed
-row or leave its score missing. In observed data supply numeric integer
+row or leave its score missing. A retained gap still has to match the
+scheduled rating ID and task. It has no actual assignment, so its
+\code{ActualRater} is missing even when the form names a rater.
+For example, a substitute can score a scheduled rating even if the same
+person, criterion and substitute appear in a blank planned gap.
+In observed data supply numeric integer
 \code{Score} values or \code{NA} and set both \code{rating_min} and
 \code{rating_max} to the declared rubric bounds (no implicit zero default).
 All criteria use the same declared range.
@@ -276,9 +281,14 @@ independent of ability. The screen does not fit a population model.
 With \code{pair_plan}, an \code{mfrm_pair_design} list. \code{planned}
 and, when ratings were supplied, \code{observed} give task counts, member
 and pair coverage, rater links, location blocks and comparison counts.
-The observed stage keeps the scheduled members and includes replacement
-raters, so its denominator can change. \code{records} retains the original
-rating IDs and row numbers. \code{summary()} compares stages and gives
+The observed comparison totals keep the full scheduled roster and add
+replacement raters named on scheduled rows, including rows with blank
+scores. A substitute with no scores adds no links. For example, two
+scheduled raters and one such substitute give three possible rater
+comparisons. At most one is identifiable. The task counts include
+only people and raters with scores in that task at the observed stage.
+\code{records} retains the original rating IDs and row numbers.
+\code{summary()} compares stages and gives
 review guidance, including a \code{rotation} table. \code{as.data.frame()}
 returns structural comparison counts by default.
 \code{plot()} returns a ggplot with percentages and counts. An asterisk
@@ -295,6 +305,20 @@ Person-by-rater pair contributes one edge regardless of the number of criteria
 or repeated scores. The Fiedler value is zero for a disconnected graph.
 A panel contrast that requires current to cross disconnected components has
 infinite effective resistance. These statistics describe assignment structure.
+
+The \code{without_common} entry in \code{rater_linkage} removes all
+persons scored by every observed rater together. Several such persons
+can carry every link between two panels even when no single person is
+a bridge. Check that these performances were scored under comparable
+conditions. This sensitivity check uses observed assignments only.
+It does not remove rows from the fit or decide whether a contrast is estimable.
+
+The entry gives \code{n_common}, \code{n_remaining} (numbers of units),
+\code{n_components} among the remaining raters and \code{membership}
+indexed by the original observed rater IDs. An \code{NA} means that the
+rater would lose all ratings. If every unit is common there are zero
+remaining groups and all memberships are \code{NA}. The entry is
+\code{NULL} if fewer than two raters were observed or no units are common.
 
 With \code{peer_ids}, \code{rater_linkage$peers$assignments} identifies
 self-ratings and reciprocal directions on the retained rows. Its companion
@@ -384,6 +408,11 @@ The graph omits scores and unrelated columns.
 for a retained graph with a rater facet, the
 component table, bridge IDs and a \code{shared} table of rater pairs with
 positive overlap. Absent pairs of observed raters share zero units.
+The \code{pair_counts} table counts directly linked pairs (\code{Direct})
+among all pairs of observed raters (\code{Possible}). The summary computes
+\code{without_common} for the selected unit. With \code{unit = "response"},
+two recordings of one script count separately. The components plot
+notes splits or loss of raters when other units remain.
 Bridge IDs are \code{NA} when the graph is already disconnected.
 With a rank check the summary has class \code{summary.mfrm_connectivity}.
 \code{plot()} returns a ggplot or an interactive plotly widget.
@@ -472,6 +501,17 @@ plot(g)
 plot(g, type = "raters", unit = "response")
 plot(g, type = "components", unit = "response")
 plot(g, type = "facets", facets = c("Rater", "Writer"))
+
+# Two common recordings keep two panels together. Removing either
+# recording alone misses the split. Check the remaining memberships.
+audio <- data.frame(Clip = rep(c("a", "b", "c", "d"), c(4, 4, 2, 2)),
+                    Judge = rep(LETTERS[1:4], 3), Score = (1:12) \%\% 3)
+links <- check_mfrm_connectivity(audio, "Clip", "Judge", "Score",
+                                 rater_facet = "Judge", keep_graph = TRUE)
+s <- summary(links)
+s$pair_counts
+s$without_common$membership
+stopifnot(length(s$bridges) == 0L, s$without_common$n_components == 2L)
 
 # The assignment graph can be connected while effects are confounded.
 id <- check_mfrm_connectivity(d, "Writer", "Rater", "Score",

@@ -11,7 +11,7 @@ mfrm_change_estimates(fit, design, level = 0.95, tolerance = NULL,
 }
 \arguments{
 \item{data}{Roster or rating data frame. Use one criterion at a time when criteria are calibrated separately.}
-\item{target, reference, occasion}{Names of the target identifier, linking identifier and occasion columns. For rater change use rater, recording and period. For recording change use recording, rater and period.}
+\item{target, reference, occasion}{Names of the target identifier, linking identifier and occasion columns. For rater change use rater, recording and period. For recording change use recording, rater and period. Import long numeric IDs as character strings to preserve distinct labels.}
 \item{occasions}{Two ordered labels, baseline then follow-up. The data must be restricted to these occasions.}
 \item{group}{Optional column assigning each target to one stable group.}
 \item{difference}{Optional pair of group labels. The contrast is the change in the first group minus the change in the second.}
@@ -37,7 +37,26 @@ a positive change predicts lower ratings at a fixed reference value.
 To orient higher locations toward higher ratings, fit with
 \code{spec = list(positive_facets = "ChangeTarget")}.
 
-Read \code{Status} and \code{Note} before the estimates.
+Read \code{Status}, \code{Note} and \code{NextCheck} before the estimates.
+\code{SharedReferences} counts distinct reference IDs with positive-weight
+ratings at both occasions among the targets in the contrast. The two
+ratings can come from different targets. For example, a recording can
+link the occasions without being rescored by the same teacher. Verify
+that each ID denotes a stable reference. \code{SharedPersons} counts
+reference IDs on both signs of the contrast. For a difference of changes,
+one recording scored by both groups at baseline alone can contribute to
+\code{SharedPersons} but cannot contribute to \code{SharedReferences}.
+Counts are descriptive and are missing for absent contrasts.
+
+\code{LinkBasis} describes how the fitted model links the contrast.
+For MML, \code{ComparedPersons} counts distinct references in the contrast,
+\code{WithinPersonSupport} checks identification with free reference
+locations and \code{SinglePerson} flags dependence on a single reference
+in the fitted design. A model interval can be available even when removing
+one recording would destroy identification. Check sensitivity before
+interpreting such a change. A before-after difference alone cannot
+establish a causal effect of training.
+
 Only comparisons marked \code{provided} support tolerance decisions or
 tests of zero change. With a tolerance, an eligible interval wholly inside
 the closed band supports equivalence, an interval strictly above or below
@@ -65,9 +84,11 @@ plan$data$rating[lower] <- 0
 fit <- fit_mfrm(plan$data, "ChangeReference", "ChangeTarget", "rating",
                 model = "RSM", rating_min = 0, rating_max = 2)
 change <- mfrm_change_estimates(fit, plan, tolerance = .30, p_adjust = "holm")
-change[c("Contrast", "Status", "Estimate", "Lower", "Upper", "Decision", "pAdj")]
+change[c("Contrast", "SharedReferences", "Status", "Estimate",
+         "Lower", "Upper", "Decision", "pAdj")]
 # J1's positive change means stricter ratings. Both intervals extend beyond
 # the tolerance band, so even J2's unchanged ratings do not prove equivalence.
-stopifnot(change$Estimate[change$Contrast == "individual:J1"] > 0,
+stopifnot(all(change$SharedReferences == 4L),
+          change$Estimate[change$Contrast == "individual:J1"] > 0,
           all(change$Decision == "hold"), is.na(change$pAdj[change$Contrast == "mean"]))
 }

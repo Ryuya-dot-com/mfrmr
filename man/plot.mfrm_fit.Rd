@@ -428,7 +428,11 @@ percent total-SE intervals when \code{checks$NumericalReady} is \code{TRUE}. Whe
 a calibration or drift fit fails numerical readiness, interval bars are withheld
 while finite descriptive points are retained; \code{attr(p, "mfrm_notes")}
 records the reasons. Neither visible bars nor a ready status establish nominal
-finite-sample coverage.
+finite-sample coverage. In a drift trajectory a ring marks a wave
+with neither a rating nor a fixed anchor for that rater. In a change
+plot a ring marks a missing follow-up rating or a missing baseline
+without a fixed anchor. The model can still predict these values.
+Check \code{p$data$NeedsPrediction} before interpreting a change.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")

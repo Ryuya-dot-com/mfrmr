@@ -72,8 +72,23 @@ ratings than at wave 1. Its \code{ChangeSE} includes the covariance
 between the two severities. \code{TotalSE} describes one severity.
 When flags are available, a nonzero change must meet both thresholds
 to trigger review. These screens provide no multiplicity adjustment or
-proof of a change in practice. Check \code{Observed} for model-based
-predictions at rater-wave cells with no ratings.
+proof of a change in practice.
+
+For dynamic models, check \code{Observed}, \code{BaselineObserved}
+and \code{BaselineAnchored} in \code{confint(fit, parm = "contrasts")}.
+A model prediction and interval may exist even if the rater gave no
+ratings at one endpoint. A missing follow-up or an unobserved baseline
+without a fixed anchor gives \code{FlaggedDrift = NA} for the comparison.
+With a fixed baseline, the comparison conditions on its supplied value.
+For example, a rater who joined after training has no observed baseline.
+An independent-wave prior can predict an initial severity of zero.
+The resulting change does not show how that rater responded to training.
+
+\code{Flagged} summarizes available follow-up screens per rater. It is
+missing if none were available. In \code{model_summary}, compare
+\code{FlaggedRaters} with \code{EvaluatedRaters}. The count of flags is
+missing when no rater could be evaluated. The trajectory and its maximum
+absolute change include model predictions at unobserved waves.
 
 Report the ordering, links, rubric, drift mode, prior scales,
 population constraints, quadrature checks and screening thresholds.
@@ -121,7 +136,9 @@ drift_fit <- fit_mfrm_drift(
 drift_fit$checks[c("BridgePersons", "WaveComponents", "NumericalReady",
                    "HyperCurvaturePositive")]
 s <- as.data.frame(drift_fit, component = "severity")
-s[c("Rater", "Time", "Estimate", "ChangeFromBaseline", "ChangeSE", "FlaggedDrift")]
+s[c("Rater", "Time", "Observed", "Estimate", "ChangeFromBaseline",
+    "ChangeSE", "FlaggedDrift")]
+drift_fit$model_summary[c("FlaggedRaters", "EvaluatedRaters", "NRaters")]
 # Wave 3 is compared with wave 1. Verify the sign and the SE used for screening.
 one <- s[s$Rater == "R01", ]
 stopifnot(abs(one$ChangeFromBaseline[3] - (one$Estimate[3] - one$Estimate[1])) < 1e-8,

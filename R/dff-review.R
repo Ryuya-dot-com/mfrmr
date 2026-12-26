@@ -1,3 +1,11 @@
+# Workflows store counts outside settings. Rejoin them on every read,
+# including for saved workflows, without duplicating the support table.
+.tidymfrm_dff_summary <- function(dg) {
+  settings <- dg[["dff_settings"]]
+  if (!is.null(dg[["dff_support"]])) settings[["support"]] <- dg[["dff_support"]]
+  .mfrm_dff_summary(dg[["dff"]], dg[["dff_eligibility"]], settings)
+}
+
 # Use the audited screening table, including excluded levels. Never infer a
 # decision from a rounded p-value or treat a missing count as zero.
 .mfrm_dff_review <- function(screen, eligibility, persons, support = NULL) {
@@ -30,6 +38,7 @@
     evidence <- vapply(seq_len(nrow(screen)), function(i) {
       lv <- screen$Level[i]
       sl <- support[support$Level == lv, , drop = FALSE]
+      if (!nrow(sl)) return("Counts unavailable in this result.")
       parts <- vapply(seq_len(nrow(sl)), function(j) {
         lbl <- sprintf("%s (%d ratings, %d people", sl$Group[j], sl$Ratings[j], sl$Persons[j])
         if (NROW(persons) && all(c("MatchedPersons", "UsablePersons") %in% names(persons))) {
@@ -88,6 +97,12 @@
       flagged = "Check the direction, size and scoring context of the difference before acting.",
       not_flagged = "Check precision and group overlap. Non-detection does not establish equivalence.",
       "Check the test and adjustment settings before interpreting the result.")
+    if (all(c("GroupsTotal", "GroupsEligible") %in% names(eligibility))) {
+      j <- match(screen$Level[i], eligibility$Level)
+      if (isTRUE(eligibility$GroupsEligible[j] < eligibility$GroupsTotal[j]))
+        action <- paste(sprintf("Only %d of %d groups were eligible. Limit conclusions to those groups.",
+                                eligibility$GroupsEligible[j], eligibility$GroupsTotal[j]), action)
+    }
     if (isTRUE(screen$UsableStrata[i] == 1L))
       action <- paste("Only one stratum informed the MH comparison. Check the number of people in it.", action)
     action

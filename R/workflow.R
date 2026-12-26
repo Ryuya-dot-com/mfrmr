@@ -1896,9 +1896,11 @@ print.tidymfrm <- function(x, ...) {
     has_qp <- is.numeric(qp) && length(qp) == 1L && is.finite(qp)
     q_stable <- x[["drift"]]$checks$QuadratureStable
     n_flag <- x[["drift"]]$model_summary$FlaggedRaters
+    evaluated <- x[["drift"]]$model_summary$EvaluatedRaters
     parts <- c(
       if (has_qp) sprintf("quad_points = %d", as.integer(qp)),
-      if (is.numeric(n_flag) && length(n_flag) == 1L && is.finite(n_flag)) sprintf("flagged = %d", as.integer(n_flag)),
+      if (is.numeric(n_flag) && length(n_flag) == 1L && is.finite(n_flag))
+        paste0("flagged = ", as.integer(n_flag), if (length(evaluated)) sprintf(" of %d evaluated", evaluated)),
       if (is.logical(q_stable) && length(q_stable) == 1L && isFALSE(q_stable)) "quadrature review needed"
     )
     detail <- if (length(parts)) paste0(" (", paste(parts, collapse = ", "), ")") else ""
@@ -1948,7 +1950,7 @@ print.tidymfrm <- function(x, ...) {
     if (!isTRUE(x$diagnostics$readiness$ready)) cat("  Residuals describe the provisional calibration only.\n")
     dg <- x$diagnostics
     if (!is.null(dg$dff) || !is.null(dg$dff_eligibility)) {
-      ov <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)$overview
+      ov <- .tidymfrm_dff_summary(dg)$overview
       lbl <- if (identical(ov$Design, "multigroup")) {
         sprintf("%d groups: %s", ov$GroupCount, ov$Groups)
       } else {
@@ -1987,7 +1989,7 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
     fit_summary$group_contrasts <- .mfrm_requested_groups(object$fit, group_contrasts,
       level, se_type, object$spec$rater_facet)
   dg <- object$diagnostics
-  dff <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)
+  dff <- .tidymfrm_dff_summary(dg)
   tables <- .mfrm_report_tables(object, reference_plan, fair_level)
   if (!is.null(fit_summary$group_contrasts)) tables <- c(tables, .mfrm_group_tables(fit_summary$group_contrasts))
   if (!is.null(fit_summary$contrasts)) tables <- c(tables, .mfrm_contrast_tables(fit_summary$contrasts))
