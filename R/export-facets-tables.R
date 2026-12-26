@@ -171,6 +171,13 @@
 
 #' Export FACETS-style element, local bias and pairwise tables
 #'
+#' Use Table 7 for element estimates, Table 13 for local departures and
+#' Table 14 for differences between contexts. For a severity parameter,
+#' a positive Table 14 contrast indicates stricter scoring in context 1.
+#' Verify the target direction and the cell status before interpreting a
+#' sign. A local contrast conditions on the calibration and cannot establish
+#' the cause of a difference.
+#'
 #' Write one Excel worksheet for each of Tables 7, 13 and 14 from a fitted
 #' mfrmr calibration, or return the mapped tables directly as a list of data
 #' frames with `format = "list"`.
@@ -213,7 +220,9 @@
 #'   Fair averages on the rubric scale, and element inference status and reasons;
 #'   non-identified or separated measures and SEs are withheld as blank cells.
 #'   Fixed persons and facet levels are marked. Their supplied or constrained locations
-#'   have blank SEs. The sheet records the estimator and person scoring method.
+#'   have blank SEs. The Table 7 note records the estimator and person scoring method.
+#'   Table 7 uses plug-in fit statistics even when diagnostic sheets use
+#'   posterior-integrated MML fit.
 #'   Ordinary RSM and PCM JML also show retained, calibration and fit diagnostic row counts.
 #'   Tables 13 and 14 identify the target sign and the effect of a positive shift on expected ratings.
 #'   Table 13 includes active row counts, weighted score bounds and totals,
@@ -228,14 +237,26 @@
 #'   tests separately for each facet pair. Individual, unadjusted 95% t intervals
 #'   use the displayed test degrees of freedom regardless of the confidence level
 #'   selected for main effects. A single non-person
-#'   facet produces empty bias sheets with headers. A blank numeric cell
-#'   means unavailable. Infinite estimates appear as signed text.
+#'   facet produces empty bias sheets with headers. In Excel, unavailable
+#'   numeric values appear as blanks and infinities as signed text. The list
+#'   retains numeric `NA` and infinite values. Read `attr(tabs, "notes")`
+#'   and `attr(tabs, "details")` for sheet annotations.
 #' @examples
+#' fit <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
+#' checks <- diagnose_mfrm(fit, mnsq_range = c(0.50, 1.50))
+#' # Inspect the tables and their conventions before writing a workbook.
+#' tabs <- export_facets_tables(checks, format = "list", p_adjust = "holm", digits = 2)
+#' attr(tabs, "notes", exact = TRUE)[1]
+#' pairs <- tabs[["Table 14 - Pairwise bias"]]
+#' head(pairs[c("Target element", "Context 1", "Context 2", "Target Contrast",
+#'              "pAdj (holm)")])
+#' # A positive contrast places the target higher in the first context.
+#' delta <- pairs[["Target measure 1"]] - pairs[["Target measure 2"]]
+#' stopifnot(isTRUE(all.equal(pairs[["Target Contrast"]], delta)))
 #' if (requireNamespace("openxlsx", quietly = TRUE)) {
-#'   fit <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
-#'   diag <- diagnose_mfrm(fit, mnsq_range = c(0.50, 1.50))
-#'   path <- export_facets_tables(diag, digits = 2)
+#'   path <- export_facets_tables(checks, digits = 2)
 #'   openxlsx::getSheetNames(path)
+#'   unlink(path)
 #' }
 #' @export
 export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format = c("xlsx", "list"),

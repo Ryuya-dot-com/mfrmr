@@ -63,19 +63,35 @@ tidy(x, ...)
 \code{"g_study"}, \code{"d_study"}, \code{"dff"}, \code{"dff_pairwise"}, \code{"drift"}, \code{"testlet"},
 \code{"variance"} (\code{mfrm_testlet}), \code{"population"} (\code{mfrm_fit}, \code{mfrm_testlet}, \code{mfrm_drift}), or \code{"severity"} / \code{"rater_drift"} (\code{mfrm_drift}).}
 
-\item{conf.level}{Confidence level for Wald intervals (default \code{0.95}).}
+\item{conf.level}{Nominal level for supported intervals (default \code{0.95}).
+Extracting stored DFF and D-study tables does not recompute intervals.}
 
 \item{use_real_se}{Logical; default \code{FALSE}. When \code{TRUE}, facet, rater and person \code{std.error} and intervals use \code{RealSE} instead of \code{ModelSE}. Steps and slopes always default to \code{ModelSE}.}
 \item{fit_method}{For facets or persons from a fitted model, choose the
 basis for Infit and Outfit. The default uses posterior integration for MML
 and plug-in statistics otherwise. For workflows, choose the basis in
 \code{\link{step_mfrm_diagnose}}.}
-\item{se_type}{Explicit calibration interval basis: \code{"model"}, \code{"real"} (facets and persons) or \code{"sandwich"} (MML structural parameters). This takes precedence over \code{use_real_se}. Both \code{std.error} and the interval (\code{conf.low}, \code{conf.high}) use the selected SE basis. \code{interval.se} and \code{interval_basis} always identify the interval.}
+\item{se_type}{For an ordinary fit or a workflow calibration, choose
+\code{"model"}, \code{"real"} (facets and persons) or \code{"sandwich"}
+(MML structural parameters). This overrides \code{use_real_se}.
+Inspect \code{interval_basis} and \code{interval.se} for those tables.
+Standalone testlet models allow model or sandwich intervals for
+structural parameters and use posterior SD for persons.
+Drift models accept \code{"total"} or \code{"conditional"}.}
 }
 \value{
-A \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}}.
+A tibble for the selected component when available. A workflow needs
+diagnosis for \code{"raters"}. Absent DFF results give an empty table.
+Before the G-study step, \code{"g_study"} gives an empty table and
+\code{"d_study"} gives \code{NULL}.
 }
 \description{
+Use \code{tidy(wf, "raters")} to review rater screening and
+\code{tidy(wf$fit, "facets")} to examine all facet estimates.
+Under the default orientation a higher rater estimate means greater
+severity in logits. Record \code{fit_basis} for the fit statistic and
+\code{interval_basis} for uncertainty. A fit flag alone cannot establish bias.
+
 Extracts tidy \code{tibble} summaries of parameters, rater diagnostics, persons,
 thresholds, GPCM discrimination slopes, dynamic rater drift, or generalizability studies.
 }
@@ -98,14 +114,21 @@ FALSE for no flag and NA for an unresolved screen. The \code{flag} column
 describes that decision (\code{"No fit flag (location N/A)"} when five or fewer
 finite raters are present), and \code{location_screen} reports the location
 rule status separately. Interval availability is reported separately.
-G-Study tables include \code{conf.low}, \code{conf.high}, and
+Univariate urGENOVA and REML G-study variance tables include \code{conf.low}, \code{conf.high}, and
 \code{interval_status}; see \code{\link{mfrm_g_study}} for the approximation
 and the reporting guard for degrees of freedom below one.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
-wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score")
-tidy(wf, component = "raters")
-glance(wf)
-head(augment(wf))
+wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score",
+  rating_min = 1, rating_max = 4)
+# Compare the diagnostic decision and the status of each interval.
+raters <- tidy(wf, component = "raters")
+raters[c("term", "estimate", "interval_basis", "conf.low", "conf.high",
+         "inference_status")]
+raters[c("term", "fit_basis", "infit_mnsq", "location_screen", "flag")]
+# Four raters cannot trigger the location rule. Check the fit screen separately.
+table(raters$screen_flagged, useNA = "always")
+glance(wf)[c("flagged_raters", "evaluated_raters", "unavailable_raters")]
+head(augment(wf)[c("Rater", "StdResidual", "UnexpectedFlag")])
 }

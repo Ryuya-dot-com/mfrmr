@@ -107,7 +107,9 @@ how the procedure handles extrapolation.
 ```{r latent-group-gaps}
 ratings_g <- mfrmr_example_core
 people_g <- unique(ratings_g[c("Person", "Group")])
-people_g$X <- rep(c(-1.5, -.5, .5, 1.5), length.out = nrow(people_g))
+people_g$X <- rep(c(-1.5, -.5, .5, 1.5, -1.5, -.5), length.out = nrow(people_g))
+people_g$X[people_g$Group == "B"] <- -people_g$X[people_g$Group == "B"]
+with(people_g, table(Group, X))
 fit_g <- fit_mfrm(ratings_g, "Person", c("Rater", "Criterion"), "Score",
   method = "MML", rating_min = 1, rating_max = 4,
   person_data = people_g, population_formula = ~ X * Group)
@@ -131,8 +133,11 @@ Read each estimate as B minus A in logits. The rows answer three questions.
   would withhold the standardized result even if the weighted mean
   fell inside the common range.
 - `group_means` uses each group's observed pre-scores, counting each
-  person once. The difference includes group composition. In this
-  balanced example it equals the contrast at zero.
+  person once. The difference includes group composition. Here
+  the mean pre-score is -1/3 in A and +1/3 in B. The resulting gap is
+  about -0.608 logits. Compare this with -0.589 at zero and -0.406
+  under the common weights. The latter interval includes zero, so
+  the direction of the primary difference remains uncertain.
 
 For a single planned point, use its value (for example, `primary = 0`).
 Use `primary = "group_means"` for the comparison including composition.
@@ -180,7 +185,7 @@ attr(split_g, "sensitivity", exact = TRUE)
 
 Only a split refit adds this table. `Difference` is `Specified - AllShared`.
 For the primary comparison, allowing R04 to differ by group changes
-the estimate from -0.5645 to -0.5263 logits, a shift of +0.0382.
+the estimate from -0.4065 to -0.3687 logits, a shift of +0.0377.
 Read it as a descriptive change. Check `AllSharedStatus` and
 `SpecifiedStatus` if it is missing. `AllSharedSinglePerson` and
 `SpecifiedSinglePerson` mark reliance on one examinee under each design.
@@ -523,7 +528,7 @@ paired_res$residual_pairs[, c("CriterionA", "CriterionB", "MatchedPersons",
 paired_res$residual_gap
 ```
 
-Treating locally dependent criterion marks as conditionally independent narrows examinee uncertainty intervals. `fit_mfrm_testlet()` estimates one-stage (`testlet = "Rater"` when each rater scores one essay per examinee) or two-stage (`testlet = c("Task", "Rater")` across repeated tasks) random-testlet `RSM`, `PCM`, and `GPCM` models by dimension-reduced `MML` (supporting `anchors`, `group_anchors`, `positive_facets`, `facet_interactions`, exact profile-likelihood variance CIs via `confint(..., "variance", interval = "profile")`, and companion auditing via `mfrm_analysis(..., testlet = ...)`).
+Treating locally dependent criterion marks as conditionally independent can narrow examinee uncertainty intervals. `fit_mfrm_testlet()` estimates one-stage (`testlet = "Rater"` when each rater scores one essay per examinee) or two-stage (`testlet = c("Task", "Rater")` across repeated tasks) random-testlet `RSM`, `PCM`, and `GPCM` models by dimension-reduced `MML` (supporting `anchors`, `group_anchors`, `positive_facets`, `facet_interactions`, approximate profile-likelihood variance CIs via `confint(..., "variance", interval = "profile")`, and companion auditing via `mfrm_analysis(..., testlet = ...)`).
 
 Load the one-stage fit for `example_core` to score a new examinee. To
 reproduce the calibration, replace the loading step with the commented

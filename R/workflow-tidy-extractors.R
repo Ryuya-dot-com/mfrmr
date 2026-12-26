@@ -4,6 +4,12 @@
 
 #' Tidy a Many-Facet Model or Workflow Object
 #'
+#' Use `tidy(wf, "raters")` to review rater screening and
+#' `tidy(wf$fit, "facets")` to examine all facet estimates.
+#' Under the default orientation a higher rater estimate means greater
+#' severity in logits. Record `fit_basis` for the fit statistic and
+#' `interval_basis` for uncertainty. A fit flag alone cannot establish bias.
+#'
 #' Extracts tidy `tibble` summaries of parameters, rater diagnostics, persons,
 #' thresholds, GPCM discrimination slopes, dynamic rater drift, or generalizability studies.
 #'
@@ -11,18 +17,21 @@
 #' @param component Component to extract: `"raters"`, `"facets"`, `"persons"`,
 #'   `"steps"`, `"slopes"`, `"population"`, `"explanatory"`, `"interactions"`,
 #'   `"g_study"`, `"d_study"`, `"dff"`, `"dff_pairwise"`, `"drift"`, or `"testlet"`.
-#' @param conf.level Confidence level for Wald intervals (default `0.95`).
+#' @param conf.level Nominal level for supported intervals (default `0.95`).
+#' Extracting stored DFF and D-study tables does not recompute intervals.
 #' @param use_real_se Logical; default `FALSE`. When `TRUE`, facet, rater and
 #'   person `std.error` and intervals use `RealSE` instead of `ModelSE`.
 #'   Steps and slopes always default to `ModelSE`.
 #' @param fit_method For facets or persons from a fit, use posterior integration
 #'   for MML and plug-in statistics otherwise, or select a basis explicitly.
 #'   Workflows use the choice in [step_mfrm_diagnose()].
-#' @param se_type Optional explicit calibration interval basis: `"model"`,
-#'   `"real"` (facets and persons) or `"sandwich"` (MML structural parameters).
-#'   This takes precedence over `use_real_se`. Both `std.error` and the
-#'   interval (`conf.low`, `conf.high`) use the selected SE basis.
-#'   `interval.se` and `interval_basis` always identify the interval.
+#' @param se_type For an ordinary fit or a workflow calibration, choose
+#' `"model"`, `"real"` (facets and persons) or `"sandwich"`
+#' (MML structural parameters). This overrides `use_real_se`.
+#' Inspect `interval_basis` and `interval.se` for those tables.
+#' Standalone testlet models allow model or sandwich intervals for
+#' structural parameters and use posterior SD for persons.
+#' Drift models accept `"total"` or `"conditional"`.
 #' @details Intervals use the public `confint()` contract, including
 #'   exponentiated log-slope intervals for GPCM. Check inference status and reason.
 #'   A review normally gives missing limits. When weak scale identification is
@@ -35,20 +44,27 @@
 #' describes that decision (`"No fit flag (location N/A)"` when five or fewer
 #' finite raters are present), and `location_screen` reports the location
 #' rule status separately. Interval availability is reported separately.
-#'   G-Study tables include `conf.low`, `conf.high`, and `interval_status`;
+#'   Univariate urGENOVA and REML G-study variance tables include
+#'   `conf.low`, `conf.high`, and `interval_status`;
 #'   see [mfrm_g_study()] for the approximation and reporting guard.
 #' @param ... Additional arguments (unused).
-#' @return A \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}}.
+#' @return A tibble for the selected component when available. A workflow needs
+#' diagnosis for `"raters"`. Absent DFF results give an empty table.
+#' Before the G-study step, `"g_study"` gives an empty table and
+#' `"d_study"` gives `NULL`.
 #' @examples
-#' # Saved JML calibration of example_core; see fit_mfrm() for estimation.
-#' saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
-#' ratings <- load_mfrmr_data(saved$dataset)
-#' wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
-#'                     fit = saved$fit) |>
-#'   step_mfrm_diagnose()
-#' tidy(wf, component = "raters")
-#' glance(wf)
-#' head(augment(wf))
+#' ratings <- load_mfrmr_data("example_core")
+#' wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score",
+#'   rating_min = 1, rating_max = 4)
+#' # Compare the diagnostic decision and the status of each interval.
+#' raters <- tidy(wf, component = "raters")
+#' raters[c("term", "estimate", "interval_basis", "conf.low", "conf.high",
+#'          "inference_status")]
+#' raters[c("term", "fit_basis", "infit_mnsq", "location_screen", "flag")]
+#' # Four raters cannot trigger the location rule. Check the fit screen separately.
+#' table(raters$screen_flagged, useNA = "always")
+#' glance(wf)[c("flagged_raters", "evaluated_raters", "unavailable_raters")]
+#' head(augment(wf)[c("Rater", "StdResidual", "UnexpectedFlag")])
 #' @name tidy
 #' @importFrom generics tidy
 #' @export
@@ -56,9 +72,17 @@ generics::tidy
 
 #' Glance at a Single-Row Summary of a Many-Facet Workflow or Fit
 #'
-#' Returns a one-row `tibble` summarizing graph connectivity, model convergence and inference readiness,
-#' information criteria, latent EAP reliability, observed-score `G` and `Phi`,
-#' and flagged rater counts.
+#' Check whether estimation converged and whether inference is ready before
+#' reporting intervals. A connected graph alone guarantees neither.
+#' If `inference_ready` is false, inspect `summary(x)$readiness` on the
+#' workflow or measurement fit. Record the estimator and scoring rule.
+#'
+#' Available fields depend on the object. For the workflow, `eap_reliability`
+#' summarizes latent scores. The observed-score `g_coef` and `phi_coef`
+#' address relative and absolute decisions under the G-study design.
+#' For a G-study object the columns are `G` and `Phi`. Its `AIC` and `BIC`
+#' require a finite REML log likelihood. For a measurement fit use `AIC(x)`
+#' and `BIC(x)` directly.
 #' For a diagnosed workflow, `evaluated_raters` and `unavailable_raters`
 #' partition the panel. `evaluated_ratings` and `unavailable_ratings`
 #' partition retained rows by whether a standardized residual is finite.
@@ -70,18 +94,29 @@ generics::tidy
 #' @return A single-row \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}}. `model` is the API code and
 #'   `model_label` is the display name, including GMFRM discrimination facets.
 #' @examples
-#' # Saved JML calibration of example_core; see fit_mfrm() for estimation.
-#' saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
-#' ratings <- load_mfrmr_data(saved$dataset)
-#' wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
-#'                     fit = saved$fit)
-#' glance(wf)
+#' ratings <- load_mfrmr_data("example_core")
+#' wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score",
+#'   rating_min = 1, rating_max = 4)
+#' # Review connectivity, convergence and readiness separately.
+#' audit <- glance(wf)
+#' audit[c("method", "score_method", "n_obs", "n_person", "connected",
+#'         "converged", "inference_status")]
+#' audit[c("unexpected_ratings", "evaluated_ratings", "unavailable_ratings")]
+#' stopifnot(audit$evaluated_ratings + audit$unavailable_ratings == audit$n_obs)
+#' # These address different definitions of reliability.
+#' glance(wf$fit)[c("model_label", "eap_reliability")]
+#' glance(wf$gtheory)[c("method_code", "G", "Phi")]
 #' @name glance
 #' @importFrom generics glance
 #' @export
 generics::glance
 
 #' Augment Observation Rows with Expected Scores and Standardized Residuals
+#'
+#' Use these rows to trace unexpected scores to the original rating records.
+#' `Residual` is `Observed - Expected` in rubric points. `ObsProb` is the
+#' fitted probability of the observed category. A large absolute residual
+#' calls for review of the response and the scoring context.
 #'
 #' Appends observation-level expected rubric scores, raw and standardized Pearson
 #' residuals, observed category probabilities, and unexpected-response flags
@@ -92,14 +127,26 @@ generics::glance
 #'
 #' @param x A `tidymfrm` or `mfrm_fit` object.
 #' @param ... Additional arguments (unused).
-#' @return A \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}} of observation-level expectations and residuals. `.row_id` indexes workflow input and `.calibration_row` indexes calibration input (NA if unavailable).
+#' @return A tibble with one row per retained rating.
+#'   `.row_id` indexes the workflow input or, for a fit alone, the retained
+#'   table. `.calibration_row` indexes the original calibration input when
+#'   available. If a metric name collides with an input column, inspect
+#'   `attr(rows, "metric_cols")` for its actual name. `ModelSD` is recovered
+#'   from the residual ratio and is missing when the standardized residual
+#'   is nonfinite or effectively zero.
 #' @examples
-#' # Saved JML calibration of example_core; see fit_mfrm() for estimation.
-#' saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
-#' ratings <- load_mfrmr_data(saved$dataset)
-#' wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
-#'                     fit = saved$fit)
-#' head(augment(wf))
+#' ratings <- load_mfrmr_data("example_core")
+#' wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score",
+#'   rating_min = 1, rating_max = 4)
+#' rows <- augment(wf)
+#' # Look up records for review. A positive residual means a higher score than fitted.
+#' flagged <- which(rows$UnexpectedFlag)
+#' head(rows[flagged, c(".row_id", "Rater", "Observed", "Expected",
+#'                      "StdResidual", "ObsProb")])
+#' table(rows$UnexpectedFlag, useNA = "always")
+#' # The same calibration reproduces the fitted scores in retained order.
+#' stopifnot(isTRUE(all.equal(rows$Expected, augment(wf$fit)$Expected)),
+#'           isTRUE(all.equal(rows$Residual, rows$Observed - rows$Expected)))
 #' @name augment
 #' @importFrom generics augment
 #' @export
@@ -326,7 +373,7 @@ tidy.mfrm_gtheory <- function(x, component = c("g_study", "d_study"), conf.level
   .mfrm_validate_gstudy(x)
   if (!x$method_code %in% c("urgenova", "reml")) {
     component <- match.arg(component)
-    if (component == "d_study") return(tibble::as_tibble(mfrm_d_study(x)$coefficients))
+    if (component == "d_study") return(tibble::as_tibble(.mfrm_set_gstudy_targets(x)$d_study))
     rows <- lapply(names(x$components), function(source) {
       m <- x$components[[source]]
       ij <- which(upper.tri(m, diag = TRUE), arr.ind = TRUE)
@@ -338,7 +385,7 @@ tidy.mfrm_gtheory <- function(x, component = c("g_study", "d_study"), conf.level
   }
   component <- match.arg(component)
   x <- .mfrm_refresh_gstudy(x)
-  if (component == "d_study") return(tibble::as_tibble(mfrm_d_study(x)))
+  if (component == "d_study") return(tibble::as_tibble(x$d_study))
   ci <- stats::confint(x, level = conf.level, component = "variance_components")
   out <- tibble::as_tibble(x$variance_components)
   out$conf.low <- ci[, 1L]
@@ -400,6 +447,8 @@ glance.mfrm_fit <- function(x, ...) {
 #' @export
 glance.mfrm_gtheory <- function(x, ...) {
     .mfrm_validate_gstudy(x)
+    if (x$method_code %in% c("anova", "minque0") && is.null(x$obs_component_denoms))
+      x <- .mfrm_moment_observed(x)
     gs <- x$g_study_summary
     is_reml <- identical(x$method_code, "reml")
     ll <- if (is_reml) as.numeric(stats::logLik(x)) else NA_real_

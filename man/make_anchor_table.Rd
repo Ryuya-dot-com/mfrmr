@@ -2,7 +2,10 @@
 \alias{make_anchor_table}
 \title{Extract Direct Calibration Anchor Tables from a Fitted Model}
 \description{
-Extracts converged facet element location estimates (and optionally person estimates) from a baseline \code{\link{fit_mfrm}} object in the \code{data.frame(Facet, Level, Anchor)} format used by \code{\link{fit_mfrm}}. Individual ability rows can be used in ordinary RSM/PCM JML or MML calibrations.
+Extract finite facet locations and optional person estimates from a
+baseline \code{\link{fit_mfrm}} object in the \code{data.frame(Facet, Level, Anchor)}
+format for a new calibration. Individual ability rows can be used in
+ordinary RSM/PCM JML or MML calibrations.
 }
 \usage{
 make_anchor_table(
@@ -17,15 +20,31 @@ make_anchor_table(
   \item{readiness_policy}{\code{"error"} (default; rejects non-converged or non-inference-ready calibrations) or \code{"review"} (exports finite estimates for manual inspection).}
 }
 \value{
-A \code{data.frame} (or \code{tibble}) with columns \code{Facet}, \code{Level}, and \code{Anchor}.
+A tibble with columns \code{Facet}, \code{Level}, and \code{Anchor}.
+The value comes from \code{Estimate}. Only finite values are exported.
+}
+\details{
+Match by the pair \code{Facet} and \code{Level}. An unmatched facet name
+can yield an empty table. Check the requested levels against the output
+before fixing values in another calibration. Record the source fit, scale
+orientation and choice of stable levels. Keep full precision for transfer
+and round a copy for display.
+
+The table contains locations only. A later fit treats them as fixed and
+does not propagate the baseline standard errors. To reuse thresholds and
+other scoring parameters, see \code{\link{mfrm_calibration_bundle}}.
 }
 \seealso{
 \code{\link{anchor_to_baseline}}, \code{\link{detect_anchor_drift}}, \code{\link{fit_mfrm}}
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
-fit_base <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score")
+fit_base <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"),
+                     score = "Score")
 
 anchors <- make_anchor_table(fit_base, facets = "Criterion")
+# Check that all four planned levels were exported exactly once.
+stopifnot(nrow(anchors) == 4L, !anyDuplicated(anchors$Level),
+          setequal(anchors$Level, as.character(ratings$Criterion)))
 anchors
 }

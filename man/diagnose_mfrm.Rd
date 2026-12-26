@@ -70,10 +70,11 @@ diagnose_mfrm(
   locally identified elements and disconnected components separately.}
   \item{include_person_fit}{Logical; if \code{TRUE} (default), attaches
   \code{$person_fit} via \code{\link{compute_person_fit_indices}}:
-  ability-corrected \code{lz*} for converged unpenalized \code{JML} with unit
-  weights, and uncorrected \code{lz} otherwise (including default \code{MML}
-  \code{EAP}, where uncorrected \code{lz} is conservative and less sensitive
-  to aberrant patterns than \code{JML} \code{lz*}).}
+  ability-corrected \code{lz*} for eligible unpenalized \code{JML} estimates
+  with unit weights, otherwise uncorrected \code{lz} when available.
+  With default \code{MML} and \code{EAP}, fitting ability from the same
+  ratings can make the normal-reference screen conservative. Check
+  \code{ReportIndex} and \code{ReportCaveat} for each person.}
 }
 \value{
 An S3 diagnostic bundle of class \code{"mfrm_diagnostics"} containing \code{reliability} (per-facet \code{ModelReliability}, \code{RealReliability}, \code{ModelSeparation}, \code{RealSeparation}, \code{Strata}, and \code{HomogeneityChiSq}), \code{measures} (element-level \code{Estimate}, \code{ModelSE}, \code{RealSE}, \code{FairM}, \code{FitBasis}, \code{InfitMnSq}, \code{InfitZSTD}, \code{OutfitMnSq} and \code{OutfitZSTD} on that basis), \code{unexpected} (flagged rating rows sorted by \code{|StdResidual|}), and \code{person_fit} (an \code{mfrm_person_fit_indices} table when \code{include_person_fit = TRUE}, summarized in \code{summary(diag)$person_fit}).
@@ -83,6 +84,14 @@ An S3 diagnostic bundle of class \code{"mfrm_diagnostics"} containing \code{reli
 }
 \details{
 \subsection{Plug-in vs posterior fit statistics and screening}{
+Use \code{fit_screen} in the summary to find elements for review.
+Mean squares near one indicate variation of the expected magnitude.
+Large values suggest more variation and small values less. Outfit
+can be especially sensitive to a single surprising rating. Inspect
+\code{unexpected} for the specific ratings and their expected scores
+before acting on a flag. The sign of \code{StdResidual} follows the
+observed score minus the expected score.
+
 Each rating contributes a squared residual to the rater's mean squares.
 Plug-in fit evaluates the expected score and response variance at the primary
 person estimate. For posterior Infit, the numerator sums posterior expected
@@ -324,6 +333,13 @@ rubric differences or other model misfit. It cannot establish dimensionality.
 }
 
 \subsection{Separation and reliability definitions}{
+High rater separation means the estimated severities vary relative to
+their errors. Consistent differences in severity can coexist with poor
+agreement. \code{Strata} is a descriptive index computed as
+\eqn{(4S+1)/3}, where \eqn{S} denotes \code{RealSeparation}.
+When empirical Bayes pooling is applied to facets, these reliability
+calculations use the original location estimates and SEs.
+
 In the reliability table, \code{NTotal} counts all levels, including fixed levels
 and persons with infinite estimates. \code{NModel} and \code{NReal} count
 free levels with a finite estimate and a finite positive model or real SE,
@@ -363,13 +379,18 @@ using many-facet Rasch measurement: Part I.
 }
 \examples{
 ratings <- load_mfrmr_data("example_operational")
-fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score")
+fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"),
+                score = "Score")
 diag <- diagnose_mfrm(fit)
 
 # Inspect reliability/separation per facet and top unexpected rating rows
 diag$reliability
 head(diag$unexpected, 5)
 s <- summary(diag, rater_facet = "Rater", criterion_facet = "Criterion")
+# Count all evaluated ratings even when only a few unexpected rows are shown.
+s[c("n_evaluated", "n_unavailable", "n_unexpected")]
+stopifnot(s$n_evaluated + s$n_unavailable == nobs(fit))
+table(diag$person_fit$ReportIndex, useNA = "ifany")
 subset(s$fit_screen, Facet == "Rater")
 s$rating_patterns$units
 s$rating_patterns$by_rater
@@ -380,10 +401,12 @@ pc <- diagnose_mfrm(fit, residual_pca = "facet")
 pc$residual_pca_by_facet$Criterion$pca$contribution
 \donttest{
 # Refitting a model for every draw can take time.
-# Use pca_reps = 999L or more in operational analyses.
+# These 39 draws illustrate availability. Use more for stable tail estimates.
 pc <- diagnose_mfrm(fit, pca_reps = 39L, pca_seed = 123L,
                     rater_facet = "Rater", criterion_facet = "Criterion")
-summary(pc)$pca_reference
+# Some rater pairs lack usable correlations. Inspect each facet separately.
+reference <- summary(pc)$pca_reference
+reference[, c("Facet", "Requested", "Ready", "Usable", "UpperTail", "Reason")]
 summary(pc)$rating_patterns$residual_gap
 plot(pc, facet = "Criterion", type = "residual_pca")
 }
@@ -394,7 +417,8 @@ for (nm in c("Infit", "Outfit", "Lower", "Upper"))
 path <- tempfile(fileext = ".csv")
 utils::write.csv(tab, path, row.names = FALSE)
 restored <- utils::read.csv(path, colClasses = "character")
-identical(as.numeric(restored$InfitExact), tab$Infit)
+stopifnot(identical(as.numeric(restored$InfitExact), tab$Infit))
+unlink(path)
 
 # Compare one illustrative report row at two decimal places.
 fit <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
@@ -403,5 +427,8 @@ ref <- data.frame(Facet = "Person", Level = "P048", ObsCount = 8,
                   InfitMnSq = 0.50, OutfitMnSq = NA, InfitZSTD = NA, OutfitZSTD = NA)
 s <- summary(diag, reference = ref, digits = 2)
 subset(s$fit_summary, Compared > 0)
-subset(s$fit_checks, !is.na(Agree))
+# P048 rounds to the lower limit, masking a value just outside the range.
+checked <- subset(s$fit_checks, !is.na(Agree))
+checked
+stopifnot(nrow(checked) == 1L, !checked$Agree, checked$AgreeRounded)
 }

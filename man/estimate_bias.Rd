@@ -28,6 +28,13 @@ estimate_bias(
 An S3 object of class \code{c("mfrm_bias", "mfrm_bundle")} containing \code{table} (cell-level bias estimates, \code{BiasSE}, \code{t}, \code{df}, \code{pValue}, \code{pAdj}), \code{pairwise} (pairwise context contrasts with \code{TestType}, \code{df}, \code{dfUnrounded}, \code{pAdj}), \code{summary}, and (when \code{method = "joint"}) \code{lrt} and \code{joint_fit}.
 }
 \details{
+Use a local cell to ask whether ratings in one context depart from the
+calibration. A pairwise contrast asks whether the same target differs
+between two contexts. Specify the target first and report the context
+order, active counts, endpoint rule and adjustment family. A local bias
+estimate measures a model departure. Its cause requires investigation
+of the assignments, rubric and ratings.
+
 For each facet pair, \code{table$pValue} tests one local cell and
 \code{table$pAdj} applies Holm across that pair's cells by default.
 The pairwise contrasts form a separate adjustment family.
@@ -161,18 +168,27 @@ Recompute local tables from a compatible saved fit to obtain the new columns.
 \code{\link{fit_mfrm}}, \code{\link{analyze_dff}}, \code{\link{plot.mfrm_fit}}
 }
 \examples{
-# Screen planted Rater x Criterion interaction (R04 x Accuracy) in example_bias
+# The planted R04 shift lowers Accuracy ratings. Its severity shift is positive.
 ratings <- load_mfrmr_data("example_bias")
-fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score")
+fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"),
+                score = "Score")
 
-bias <- estimate_bias(fit, interaction_facets = c("Rater", "Criterion"), df_method = "facets")
+bias <- estimate_bias(fit, interaction_facets = c("Rater", "Criterion"),
+                      df_method = "facets")
+# The individual interval excludes zero. The Holm-adjusted p exceeds 0.05.
 subset(bias$table, LevelA == "R04" & LevelB == "Accuracy",
-       select = c(ObsExpAvg, BiasSize, PositiveDirection, Lower95, Upper95,
-                  df, pValue, NTested, pAdj))
+       select = c(ActiveRows, ObsExpAvg, BiasSize, PositiveDirection,
+                  Lower95, Upper95, df, pValue, NTested, pAdj))
+stopifnot(isTRUE(all.equal(bias$table$pAdj, p.adjust(bias$table$pValue, "holm"))))
+# A separate family compares contexts within raters.
+subset(bias$pairwise, TargetLevel == "R04" & Context1 == "Accuracy",
+       select = c(Context1, Context2, Contrast, df, NTested, pAdj))
 plot(bias, type = "forest")
 
-# Compare local endpoint rules without changing the calibration.
+# No cell is at an endpoint here, so changing the rule leaves shifts unchanged.
 alt <- estimate_bias(fit, "Rater", "Criterion", endpoint_adjustment = "facets")
+stopifnot(all(alt$table$Endpoint == "none"),
+          isTRUE(all.equal(alt$table$BiasSize, bias$table$BiasSize)))
 head(alt$table[c("Endpoint", "MinActiveWeight", "ScoreAdjustment",
                  "ObsScore", "ExpScore", "AdjustedScore", "CrossedExpected")])
 }

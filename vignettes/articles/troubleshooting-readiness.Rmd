@@ -333,7 +333,7 @@ data.frame(
 )
 ```
 
-Read the status for each component. A boundary estimate can leave its own Wald interval unavailable; for `mfrm_testlet`, use `confint(fit_t0, "variance", interval = "profile")` for an exact one-sided `[0, U]` profile-likelihood bound. A G-study component with very low degrees of freedom can show `unstable_satterthwaite_df`. In either case, record the affected component and reason. Missing limits give no evidence of zero uncertainty.
+Read the status for each component. A boundary estimate can leave its own Wald interval unavailable; for `mfrm_testlet`, use `confint(fit_t0, "variance", interval = "profile")` for an approximate `[0, U]` profile interval. The usual chi-square cutoff does not guarantee nominal coverage at zero. A G-study component with very low degrees of freedom can show `unstable_satterthwaite_df`. In either case, record the affected component and reason. Missing limits give no evidence of zero uncertainty.
 
 ## Where to go next
 

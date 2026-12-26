@@ -190,9 +190,16 @@ local({
       paste("Specialty proportions within two groups of three raters:",
         "group 1 is entirely Language and group 2 entirely Science.",
         "These are descriptive feature groups, not quality classifications.")),
+    mfrm_group_contrasts = c(
+      paste("B minus A in logits with model and person-clustered Bonferroni intervals.",
+            "The family has six comparisons. The primary common-weight interval includes zero.",
+            "The comparison at X = 2 is withheld."),
+      paste("Both groups have 24 people and observed X from -1.5 to 1.5.",
+            "The requested value 2 is outside both ranges.")),
     plot.mfrm_fit = c(
-      curves,
-      paste("First writing assessment session, all raters.", wright),
+      paste("Four category probability curves for R04 on Content.",
+            "Intersections of consecutive curves give the adjacent-category crossings."),
+      "Normal quantile plot of standardized Pearson residuals for the example ratings.",
       paste(wright, "The notes explain step offsets and Fair average.",
         "All 48 person estimates are finite."),
       paste("Wright map with 48 person estimates grouped in half-logit bins.",
@@ -206,15 +213,10 @@ local({
       paste("Wright map with a leftward histogram of 48 person abilities alongside rater and criterion locations.",
         "Category crossings mark equal probabilities for adjacent ratings by R04 on Content.",
         "The Fair average scale on the right shows expected ratings with facets at their calibration means.")),
-    plot.tidymfrm = list(
-      `1` = paste("First writing assessment session.", wright),
-      `2` = c(
-        paste(
-          "Observed-score G-study variance components for a fixed-criterion,",
-          "random-rater design alongside calibrated rater severity locations",
-          "and 95 percent intervals on separate axes."),
-        paste("First writing assessment session.", wright))
-    ),
+    plot.tidymfrm = c(
+      paste("First writing assessment session.", wright),
+      paste("Of 48 people, 42 meet the six-rating minimum. Six rings identify pending",
+            "decisions, three at or above 2.5. At 2.5, 16 pass. At 3, seven pass.")),
     score_mfrm_random_rater = paste(
       "Conditional EAP estimates and equal-tail intervals for Persons P001",
       "and P002 under the shared-rater model. The full source roster informs",

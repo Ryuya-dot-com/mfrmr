@@ -27,7 +27,10 @@
 
 mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater", task = "Task", method = c("anova",
     "minque0", "urgenova", "reml"), missing = c("error", "omit"), facets = NULL, nesting = NULL, score = NULL, weights = NULL,
-    d_study_grid = NULL, truncate_negative = TRUE, facet_roles = NULL, fixed_weights = NULL) {
+    d_study_grid = NULL, truncate_negative = TRUE, facet_roles = NULL, fixed_weights = NULL,
+    target_g = 0.80, target_phi = 0.80) {
+    targets <- .mfrm_gstudy_targets(NULL, target_g, target_phi)
+    finish <- function(g) .mfrm_set_gstudy_targets(g, targets)
     if (!is.null(scores) && !is.null(score) && !identical(scores, score))
         stop("`scores` and `score` must agree when both are supplied.", call. = FALSE)
     if (is.null(scores) && !is.null(score))
@@ -40,9 +43,9 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
         f_use <- if (!is.null(facets))
             unname(as.character(facets))
         else c(rater, task)[!vapply(list(rater, task), is.null, logical(1))]
-        return(.mfrm_gstudy_reml(data = data, person = person, facets = f_use, scores = scores,
+        return(finish(.mfrm_gstudy_reml(data = data, person = person, facets = f_use, scores = scores,
             nesting = nesting, weights = weights, d_study_grid = d_study_grid, missing = missing,
-            facet_roles = facet_roles, fixed_weights = fixed_weights))
+            facet_roles = facet_roles, fixed_weights = fixed_weights)))
     }
     if (!is.null(facet_roles) || !is.null(fixed_weights)) {
         if (!is.null(facets) && (!missing(rater) || !missing(task)))
@@ -61,8 +64,8 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
                      "(2) drop `facet_roles` and use `method = 'urgenova'` with all facets random, or ",
                      "(3) aggregate fixed levels on a complete crossed subset without nesting.",
                      call. = FALSE)
-            return(.mfrm_fixed_gstudy(data, person, f, scores, facet_roles, fixed_weights,
-                                       method, weights, d_study_grid, truncate_negative))
+            return(finish(.mfrm_fixed_gstudy(data, person, f, scores, facet_roles, fixed_weights,
+                                       method, weights, d_study_grid, truncate_negative)))
         }
         if (!is.null(fixed_weights))
             stop("`fixed_weights` requires a fixed facet.", call. = FALSE)
@@ -71,8 +74,8 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
         f_use <- if (!is.null(facets))
             unname(as.character(facets))
         else c(rater, task)[!vapply(list(rater, task), is.null, logical(1))]
-        return(.mfrm_gstudy_henderson(data = data, person = person, facets = f_use, scores = scores, nesting = nesting,
-            weights = weights, d_study_grid = d_study_grid, truncate_negative = truncate_negative, missing = missing))
+        return(finish(.mfrm_gstudy_henderson(data = data, person = person, facets = f_use, scores = scores, nesting = nesting,
+            weights = weights, d_study_grid = d_study_grid, truncate_negative = truncate_negative, missing = missing)))
     }
     valid_names <- function(x) is.character(x) && length(x) > 0L && !anyNA(x) && all(nzchar(trimws(x))) &&
         !anyDuplicated(x)
@@ -184,11 +187,7 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
         stop("Score variation exceeds numeric range; rescale the scores.", call. = FALSE)
     }
     names(score_scale) <- scores
-    subsets <- if (one_facet)
-        list(1L, 2L, 1:2)
-    else list(1L, 2L, 3L, c(1L, 2L), c(1L, 3L), c(2L, 3L), 1:3)
-    if (!is.null(nesting))
-        subsets <- list(1L, parent, c(child, parent), c(1L, parent), 1:3)
+    subsets <- .mfrm_mvgt_subsets(factor_names, nesting)
     sources <- .mfrm_mvgt_sources(factor_names, nesting)
     groupings <- setNames(lapply(subsets, function(s) .mfrm_mvgt_group(groups[s])), sources)
     estimation <- NULL
@@ -242,7 +241,7 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
         stop("Covariance estimation exceeded numeric range; rescale the scores.", call. = FALSE)
     }
     diagnostics <- .mfrm_mvgt_diagnostics(components, score_scale)
-    .mfrm_new_gstudy(structure(list(components = components, mean_products = mean_products, degrees_of_freedom = degrees_of_freedom,
+    finish(.mfrm_new_gstudy(structure(list(components = components, mean_products = mean_products, degrees_of_freedom = degrees_of_freedom,
         estimation = estimation, data_usage = data_usage, component_diagnostics = diagnostics, score_scale = score_scale,
         user_weights = user_weights, requested_d_study_grid = d_study_grid,
         design = list(person = person, rater = rater, task = task, scores = scores, facets = setNames(ids[-1L],
@@ -254,7 +253,7 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
                 count_columns[[names(nesting)]], " is the count per ", unname(nesting)) else if (is.null(facets)) paste("Means over common random",
                 paste(tolower(count_columns), collapse = " and ")) else paste("Means over common random conditions:",
                 paste(facet_names, collapse = ", ")), calculation_version = if (!is.null(nesting)) 3L else if (method ==
-                "minque0") 2L else 1L), data = data), class = "mfrm_gtheory"), method, data)
+                "minque0") 2L else 1L), data = data), class = "mfrm_gtheory"), method, data))
 }
 
 .mfrm_mvgt_valid_facets <- function(x) {
@@ -262,7 +261,7 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
         !any(grepl(":", x, fixed = TRUE)) && !any(x %in% c("Person", "Residual", "Scenario", "Kind",
         "Score", "UniverseVariance", "RelativeErrorVariance", "AbsoluteErrorVariance", "G", "Phi", "RelativeSEM",
         "GStatus", "PhiStatus", "RelativeSEMStatus", "AbsoluteSEMStatus", "ComponentPSD", "AbsoluteSEM",
-        "Status", "Metric", "X", "Group", "Value", "Panel"))
+        "Status", "Metric", "X", "Group", "Value", "Panel", "TotalRatingsPerPerson", .mfrm_target_fields))
 }
 
 .mfrm_mvgt_nesting <- function(nesting, facets) {
@@ -275,6 +274,18 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
             call. = FALSE)
     }
     nesting
+}
+
+# Factor indices in estimation order. The final component includes all
+# factors even when its printed label is simply "Residual".
+.mfrm_mvgt_subsets <- function(factors, nesting = NULL) {
+    if (!is.null(nesting)) {
+        child <- match(names(nesting), factors)
+        parent <- match(unname(nesting), factors)
+        return(list(1L, parent, c(child, parent), c(1L, parent), 1:3))
+    }
+    if (length(factors) == 2L) return(list(1L, 2L, 1:2))
+    list(1L, 2L, 3L, c(1L, 2L), c(1L, 3L), c(2L, 3L), 1:3)
 }
 
 .mfrm_mvgt_sources <- function(factors, nesting = NULL) {
@@ -528,8 +539,7 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
 
 
 print.mfrm_multivariate_d_study <- function(x, digits = NULL, row.names = FALSE, ...) {
-    if (!identical(.mfrm_mvds_policy(x), "raw"))
-        .mfrm_mvds_replay(x)
+    coefficients <- summary(x)
     cat("Multivariate observed-score D-study\n")
     .mfrm_mvgt_print_source(x$gstudy$design, x$gstudy$data_usage$counts)
     cat("Future complete balanced plans; counts apply to every person and score.\n")
@@ -549,7 +559,8 @@ print.mfrm_multivariate_d_study <- function(x, digits = NULL, row.names = FALSE,
     if (any(!x$component_diagnostics$PositiveSemidefinite)) {
         cat("Warning: non-PSD covariance components in the original G-study; inspect component_diagnostics and the selected treatment.\n")
     }
-    print(x$coefficients, digits = digits, row.names = row.names, ...)
+    cat(.mfrm_d_target_note(x), "\n")
+    print(coefficients, digits = digits, row.names = row.names, ...)
     cat("Point projections conditional on estimated covariance components; no confidence intervals.\n")
     invisible(x)
 }

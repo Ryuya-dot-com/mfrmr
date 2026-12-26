@@ -30,6 +30,23 @@ test_that("Spec 1B: facets_compat preset configures JML 0.3, flags MeasureState,
   expect_equal(decc$ClearFail_Model, dec0$ClearFail_Model)
   expect_equal(decc$LowEvidenceExtreme, dec0$LowEvidenceExtreme)
 
+  # Extreme totals have no finite JML score. Only the interior cutoff
+  # resolves them by monotone dominance, so the panel needs a range.
+  cuts <- c(1, 2.5, 4)
+  wf0 <- mfrm_workflow(d, "Person", fs, "Score", fit = f0) |>
+    step_mfrm_diagnose(cut_scores = cuts)
+  graph <- plot(wf0, type = "cut_sensitivity", draw = FALSE)
+  tab <- attr(graph, "cut_table", exact = TRUE)
+  at_cuts <- tab[match(cuts, tab$CutFairM), ]
+  expect_equal(at_cuts$DecisionEligible, c(46L, 48L, 46L))
+  expect_equal(at_cuts$PassRatePct, c(100, 100 * 25 / 48, 0))
+  expect_equal(at_cuts$DecisionEligible, summary(wf0)$decisions$DecisionEligible)
+  expect_match(levels(graph$data$Panel)[1], "46 to 48 of 48")
+  notes <- attr(graph, "mfrm_notes", exact = TRUE)
+  expect_true(any(grepl("Eligibility varies by cutoff", notes)))
+  expect_false(any(grepl("Keep these decisions pending", notes)))
+  expect_match(render_mfrm_report(wf0), "Decision-eligible persons: 46 to 48 of 48")
+
   # Incompatible usages error clearly
   expect_error(
     fit_mfrm(d, "Person", fs, "Score", method = "MML", control = list(facets_compat = TRUE)),
@@ -286,4 +303,36 @@ test_that("Issues 3 & 4: 3-layer denominators, low-evidence extremes, and min_ob
   ana <- mfrm_analysis(d_extra, "Person", c("Rater", "Criterion"), "Score",
                        method = "JML", cut_scores = 3.2, min_obs_for_decision = 3L)
   expect_equal(ana$diagnostics$decisions$InsufficientExposureCount, 2L)
+})
+
+test_that("Cut sensitivity keeps the diagnosed decision denominator unless overridden", {
+  saved <- readRDS(system.file("examples", "operational-mml.rds", package = "mfrmr"))
+  ratings <- load_mfrmr_data(saved$dataset)
+  cuts <- c(2.5, 3)
+  base <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score", fit = saved$fit)
+  wf <- step_mfrm_diagnose(base, cut_scores = cuts, min_obs_for_decision = 6L)
+  expected <- as.data.frame(summary(wf)$decisions)
+  expect_equal(expected$DecisionEligible, rep(sum(table(ratings$Person) >= 6L), 2))
+  expect_equal(expected$PendingCount, c(6L, 6L))
+  p <- plot(wf, type = "cut_sensitivity", cut_grid = cuts, draw = FALSE)
+  expect_equal(attr(p, "cut_table", exact = TRUE), expected)
+  expect_equal(p$data$Value[seq_along(cuts)], 100 * expected$PassCount / 42)
+  expect_true(any(grepl("Decision-eligible persons: 42 of 48", attr(p, "mfrm_notes", exact = TRUE))))
+  if (mfrmr_full_regression()) {
+    md <- render_mfrm_report(wf, include_plots = TRUE, include_rater_cards = FALSE)
+    expect_match(md, "positive-weight ratings per person for a decision: 6.*Decision-eligible persons: 42 of 48")
+  }
+  direct <- plot(wf$fit, type = "cut_sensitivity", cut_grid = cuts, min_obs_for_decision = 6L)
+  expect_equal(attr(direct, "cut_table", exact = TRUE), expected)
+  override <- plot(wf, type = "cut_sensitivity", cut_grid = cuts,
+                   min_obs_for_decision = 2L, draw = FALSE)
+  default <- plot(wf$fit, type = "cut_sensitivity", cut_grid = cuts)
+  expect_equal(attr(override, "cut_table", exact = TRUE), attr(default, "cut_table", exact = TRUE))
+  expect_equal(attr(override, "cut_table", exact = TRUE)$DecisionEligible, c(48L, 48L))
+  expect_equal(as.data.frame(summary(wf)$decisions), expected)
+  expect_error(plot(wf, type = "cut_sensitivity", min_obs_for_decision = 1.5, draw = FALSE),
+               "min_obs_for_decision")
+  held <- step_mfrm_diagnose(base, cut_scores = cuts, min_obs_for_decision = 7L)
+  expect_true(all(is.na(summary(held)$decisions$PassRatePct)))
+  expect_error(plot(held, type = "cut_sensitivity", draw = FALSE), "Pass rates unavailable")
 })

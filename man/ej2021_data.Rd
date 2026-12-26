@@ -33,6 +33,11 @@ scale. The packaged datasets reproduce these
 responses, so they are not the real TestDaF data.
 }
 \description{
+Use the study-specific tables to examine rater workloads. Before pooling,
+compare raw ID counts with counts of distinct study and ID pairs.
+Record the exact key and package version, especially for a sensitivity
+variant. The stored rows are the reproducible input.
+
 Synthetic many-facet rating datasets in long format.
 All datasets include one row per observed rating.
 }
@@ -119,7 +124,15 @@ row-binding or prefixing identifiers alone does not create a common scale.
 \examples{
 data("ej2021_study1", package = "mfrmr")
 head(ej2021_study1)
-table(ej2021_study1$Study)
+# Count ratings per rater before interpreting a sparse design.
+range(table(ej2021_study1$Rater))
+
+# Repeated labels alone cannot establish shared identities across studies.
+both <- load_mfrmr_data("combined")
+table(both$Study)
+c(raw_ids = length(unique(both$Person)),
+  study_specific_ids = nrow(unique(both[c("Study", "Person")])))
+stopifnot(nrow(unique(both[c("Study", "Rater")])) == 30L)
 }
 \references{
 Eckes, T., & Jin, K.-Y. (2021). Measuring rater centrality effects in

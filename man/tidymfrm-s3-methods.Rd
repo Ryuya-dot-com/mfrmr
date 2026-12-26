@@ -21,6 +21,11 @@
 \alias{vcov.tidymfrm}
 \title{Standard S3 Methods for tidymfrm Workflow Objects}
 \description{
+Use a calibrated workflow to inspect estimated facet locations,
+expected scores and residuals, or to compare models. For an MML
+comparison, report both retained ratings and people. The likelihood
+combines each person's ratings before integrating over ability.
+
 Standard S3 methods (\code{anova}, \code{predict}, \code{coef}, \code{vcov}, \code{confint},
 \code{summary}, and \code{print}) for \code{tidymfrm} workflow objects.
 }
@@ -84,20 +89,28 @@ models as workflows or all as fitted models.
 the estimator within a specified model.
 }
 \value{
-Standard S3 return values delegated from the underlying fitted \code{mfrmr}
-model or workflow summary.
+\code{summary(wf)} returns named tables including \code{report_tables}.
+\code{coef(wf)} gives fitted parameters and \code{confint(wf)} gives interval
+limits. By default \code{fitted(wf)} and \code{residuals(wf)} give expected
+scores and observed minus expected scores in rubric units.
+\code{update(wf)} returns a refitted workflow by default. Rerun diagnosis
+before extracting rater flags. For model comparisons inspect
+\code{anova(wf, other)$table} and the availability of a likelihood-ratio test.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
-wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score") |>
+wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
+                    rating_min = 1, rating_max = 4) |>
   step_mfrm_measure()
-coef(wf)
-confint(wf)
-nobs(wf)
-attr(logLik(wf), "nobs")
-AIC(wf)
-BIC(wf)
-head(predict(wf, type = "response"))
-head(fitted(wf))
-head(residuals(wf, type = "pearson"))
+# Default coefficients and intervals describe facet locations in logits.
+head(coef(wf))
+head(confint(wf))
+# Check the MML penalty using 48 people, although there are 768 ratings.
+ll <- logLik(wf)
+c(ratings = nobs(wf), people = attr(ll, "nobs"), AIC = AIC(wf), BIC = BIC(wf))
+bic <- -2 * as.numeric(ll) + log(attr(ll, "nobs")) * attr(ll, "df")
+stopifnot(isTRUE(all.equal(bic, BIC(wf))))
+# With no new data, predictions refer to the retained rows.
+stopifnot(isTRUE(all.equal(predict(wf, type = "response"), fitted(wf))))
+head(cbind(expected = fitted(wf), pearson = residuals(wf, type = "pearson")))
 }

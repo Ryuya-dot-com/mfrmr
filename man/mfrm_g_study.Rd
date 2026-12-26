@@ -10,7 +10,8 @@ mfrm_g_study(
   method = c("anova", "minque0", "urgenova", "reml"), missing = c("error", "omit"),
   facets = NULL, nesting = NULL, score = NULL, weights = NULL,
   d_study_grid = NULL, truncate_negative = TRUE,
-  facet_roles = NULL, fixed_weights = NULL)
+  facet_roles = NULL, fixed_weights = NULL,
+  target_g = 0.80, target_phi = 0.80)
 }
 \arguments{
   \item{data}{A \code{data.frame} of observed ratings.}
@@ -18,7 +19,7 @@ mfrm_g_study(
   \item{person}{Character string naming the person identifier column.}
   \item{rater}{Character string naming the rater column when \code{facets = NULL}.}
   \item{task}{Character string naming the task column when \code{facets = NULL}.}
-  \item{method}{Variance-component estimator (\code{"anova"}, \code{"minque0"}, \code{"urgenova"}, or \code{"reml"}). Use \code{"reml"} for MAR-consistent estimation under missingness/unbalance, boundary-zero profile-likelihood confidence intervals, positive-semidefinite multivariate covariance components, and fixed facets with incomplete, unbalanced, nested, or replicated designs.}
+  \item{method}{Variance-component estimator (\code{"anova"}, \code{"minque0"}, \code{"urgenova"}, or \code{"reml"}). The direct call defaults to \code{"anova"}. Choose the estimator to match the assignment and the population of levels to which the scores should generalize.}
   \item{missing}{Missing-value policy (\code{"error"} or \code{"omit"}).}
   \item{facets}{Character vector of non-person facet column names. Always pass \code{facets = ...} by name: \code{scores} is the second positional argument while \code{facets} is the eighth.}
   \item{facet_roles}{Optional character vector naming each non-person facet
@@ -34,21 +35,41 @@ mfrm_g_study(
   \item{score}{Alias for \code{scores} in univariate designs.}
   \item{weights}{Optional composite weights matching \code{scores} (accepted across \code{"anova"}, \code{"minque0"}, \code{"urgenova"}, and \code{"reml"}, and never overriding the selected \code{method}). Weights are used as supplied: \code{c(1, 1)} forms a sum, while \code{c(.5, .5)} forms an average. For multi-score \code{"anova"} or \code{"minque0"}, name every score in the vector or matrix rows (e.g., \code{c(Content = 0.6, Organization = 0.4)}); for \code{"urgenova"} and \code{"reml"}, weights must be nonnegative with positive sum. Composite weights can also be supplied or overridden in \code{\link{mfrm_d_study}}.}
   \item{d_study_grid}{Optional candidate D-Study design grid \code{data.frame} (or named list), accepting either singular facet names (\code{Rater}, \code{Criterion}), plural names (\code{Raters}, \code{Tasks}, \code{Criteria}), or \code{n_<facet>} with positive integer counts. Supply counts for random facets only. Nested-facet counts are per parent level.}
-  \item{truncate_negative}{Logical; whether to clamp negative variance estimates at zero.}
+  \item{truncate_negative}{For moment estimates, whether to use zero for negative variance estimates in projections. Check the raw estimates before reporting. REML constrains variances during estimation.}
+  \item{target_g}{Planning target for relative standing under common
+    scoring conditions (\eqn{G}). Supply one number from 0 to 1, inclusive.}
+  \item{target_phi}{Planning target for absolute decisions against a
+    fixed standard (\eqn{\Phi}{Phi}). Supply one number from 0 to 1,
+    inclusive. Both targets default to \code{0.80}.}
 }
 \value{
 An \code{mfrm_gtheory} object for every estimator, with \code{method_code},
-\code{design}, raw score covariance matrices in \code{components}, composite
+\code{design}, score covariance matrices in \code{components}, composite
 \code{variance_components}, \code{g_study_summary}, and a \code{d_study} table.
-Method-specific numerical ingredients and unavailable summaries are recorded
-explicitly. Incomplete ANOVA/MINQUE designs require a future \code{design_grid};
-observed pool sizes are not silently interpreted as planned replication.
+The named vector \code{targets} stores the \code{G} and \code{Phi}
+targets. The \code{recommended_for_g} and \code{recommended_for_phi}
+tables select a plan separately for each target. Among eligible rows,
+each selects the fewest ratings per person, breaking ties in favour of
+the higher coefficient. An empty selection means no available projection
+reached the target. With ANOVA or MINQUE(0) and multiple composites,
+the recommendations use the first composite. Inspect other scores
+separately in \code{d_study}. See \code{\link{mfrm_d_study}} for the
+target columns and the fixed \code{0.80} comparisons.
+For ANOVA and MINQUE(0), \code{g_study_summary} describes the first
+composite at the observed replication counts. \code{univariate} has one
+row per score at those counts. Changing the first candidate in
+\code{d_study_grid} leaves both summaries unchanged. ANOVA requires a
+complete, balanced design. For incomplete or unequal MINQUE(0) designs,
+observed G and Phi are unavailable. Inspect \code{GStatus} and
+\code{PhiStatus}. Supply a grid to project a future balanced design.
+The number of different raters in the pool need not equal the number
+assigned to each person.
 Use \code{summary(g)$component_diagnostics} to inspect covariance definiteness.
 For Henderson, \code{vc_vcov} describes the supplied composite. For \code{"reml"},
 \code{logLik()}, \code{AIC()}, \code{BIC()}, \code{nobs()}, \code{coef()},
 \code{glance()}, and \code{as.data.frame()} extract model diagnostics and
-fixed/random estimates, and \code{confint()} computes exact profile-likelihood
-intervals (including \code{"reml_profile_boundary"} at zero). For ANOVA/MINQUE,
+estimates. Inspect the \code{status} attribute of \code{confint(g)}
+for the interval method and availability. For ANOVA/MINQUE,
 \code{vcov(g, score = ..., assumption = "normal")} selects score or composite
 sampling uncertainty. Balanced ANOVA supports \code{confint(g, method = "mls",
 assumption = "normal")}; this interval construction is not applied to unbalanced
@@ -57,63 +78,96 @@ Henderson's composite table additionally includes interval status.
 
 }
 \details{
-\subsection{Fixed and random facets}{
-For moment-based estimators (\code{"anova"}, \code{"minque0"}, and
-\code{"urgenova"}), supply a complete crossed table with one row per person
-and combination of all observed facet levels (missing identifiers, missing
-scores, repeated cells, and nesting are unsupported even with
-\code{missing = "omit"}). When ratings are missing, unbalanced, duplicated, or
-nested, use \code{method = "reml"} (see the next two subsections). In all
-estimators, at least one random facet must remain; with all facets fixed and
-no replicate observations, independent repeat error cannot be identified.
-
-Each score is averaged over the specified fixed levels within each
-person-by-random-facet cell before fitting the selected estimator.
-This preserves covariance contributions to the weighted score. For
-example, with common fixed tasks, a person's stable pattern across those
-tasks contributes to universe score variance. Rater-by-task variation
-still contributes to error when drawing new raters. The analysis does
-not estimate separate fixed-level effects or their covariance matrices.
-For separate covariance matrices, supply the levels as score columns
-and use \code{weights}. ANOVA and MINQUE(0) allow one or two remaining
-random facets. Henderson allows up to four.
-
-For mixed roles, \code{design$facet_roles}, \code{design$fixed_weights}
-and \code{design$source_rows} retain the specification and original row
-count. \code{data} and \code{n_obs} refer to weighted cells. The D-study
-varies only the random counts and reports the number of original rows
-per person, including all fixed levels. Refit from the original rows to
-change the roles or level weights. These choices concern observed scores
-and do not change the Rasch calibration or set anchors.
+\subsection{Choosing a planning target}{
+For ranking, a score shift shared equally by all people cancels in a
+difference. For an absolute decision, the same shift can move scores
+across a cutoff. Choose and justify each target for the intended use.
+The default of \code{0.80} is illustrative. Meeting a target in a point
+projection gives no guarantee of future precision or correct classification.
+Changing a target leaves variance components and projected coefficients
+unchanged. To compare against another reference in one figure, pass
+\code{target_g} or \code{target_phi} to \code{plot()}.
+See \code{\link{plot.mfrm_fit}} for display options and
+\code{\link{step_mfrm_gtheory}} for workflow recommendations.
 }
+\subsection{Which ratings should a score generalize to?}{
+A G-study decomposes variation in observed scores. For a single rubric,
+components are in squared score units. A person component reflects
+stable differences under the chosen design. A person-by-rater component
+reflects how much the ordering can vary with the sampled raters. With
+one observation per cell the highest interaction and residual error
+are combined. A large component alone cannot identify a faulty rater.
 
-\subsection{Fixed-facet design requirements and alternatives}{
-Declaring any facet as \code{"fixed"} with \code{method = "anova"},
-\code{"minque0"}, or \code{"urgenova"} requires a complete crossed design with
-no missing values, no nesting, and exactly one row per cell (even when
-\code{missing = "omit"}). When ratings are missing, unbalanced, duplicated, or
-nested, use \code{method = "reml"} (which models fixed-facet main effects and
-fixed-by-random variance components directly inside a sparse linear mixed model
-and applies \code{fixed_weights} post hoc). Alternatively, filter or aggregate
-to a complete crossed subset, drop \code{facet_roles} to run all-random
-Henderson Method 1, or use \code{\link{fit_mfrm}} and
-\code{\link{fair_average_table}} for fixed-facet adjustment on incomplete
-ratings.
+Declare raters random if future panels will sample raters from the same
+population. A fixed criterion set defines a score for that rubric and
+those weights. Stable person differences across its weighted average
+contribute to universe variance. Changing roles changes the universe
+of generalization.
+Refit from the original rows to change roles or fixed weights. These
+choices leave Rasch calibration and anchors unchanged.
+
+For all-random designs, ANOVA and MINQUE(0) allow one or two non-person
+facets. Henderson and REML allow up to four, including nested designs.
+Check that the assignment separates the requested components. Record
+the roles, nesting, weights, omissions, estimator and any truncation.
+Use \code{\link{mfrm_d_study}} to compare future assignments.
+}
+\subsection{Combining fixed and random facets}{
+When a facet is fixed, the moment estimators (\code{"anova"},
+\code{"minque0"} and \code{"urgenova"}) require one complete row per
+person and combination of levels, without nesting or replication.
+\code{missing = "omit"} does not relax this requirement. Keep at least
+one random facet. Each score is averaged over the fixed levels within
+each person-by-random-facet cell before fitting. The resulting
+\code{data} and \code{n_obs} refer to weighted cells. The design stores
+\code{facet_roles}, \code{fixed_weights} and \code{source_rows}.
+For separate covariance matrices across criteria on a common design,
+supply criteria as score columns and specify composite \code{weights}.
+
+For incomplete, nested or replicated designs with fixed facets,
+\code{"reml"} models fixed main effects and fixed-by-random variance
+components on the original rows and applies the level weights afterwards.
+Changing the fixed facets to random would change the research question.
 }
 
 \subsection{Sparse REML estimation}{
 \code{method = "reml"} fits a sparse-Cholesky profiled REML linear mixed model
 (using \code{Matrix}), supporting crossed and acyclic nested designs (up to
-four non-person facets), within-cell replicates, missing/unbalanced cells (MAR
-consistent), and mixed fixed/random \code{facet_roles} with post hoc
-\code{fixed_weights}. Variance estimates are guaranteed nonnegative;
-multivariate component matrices are estimated via polarization and projected to
-the nearest positive-semidefinite covariance matrix when needed
-(\code{PSDProjected} in \code{summary(g)$component_diagnostics}).
-\code{confint()} computes exact REML profile-likelihood intervals for each
-variance component (including valid one-sided \code{[0, U]} intervals at
-boundary-zero estimates, status \code{"reml_profile_boundary"}) and logit-delta
-intervals for observed \code{G} and \code{Phi}.
+four non-person facets), within-cell replicates and unequal counts.
+Inference depends on the linear mixed model and an ignorable observation
+process. Examine why marks are missing. Omitting ratings selectively
+because of their unobserved values can bias estimates.
+
+Before fitting, REML checks whether the covariance patterns of all
+components, including residual error, are linearly independent after
+removing fixed effects on the retained rows. This check applies to single
+scores and composites. With one rating per person, for example, person
+variance and residual variance enter the covariance only through their
+sum. The data cannot show how much error a second rater would remove.
+An unidentified design raises \code{"mfrm_gstudy_unavailable"} before
+estimating components or projecting G and Phi. In \code{\link{mfrm_analysis}},
+the measurement fit remains available and \code{gtheory_reason} explains
+the omission. For older saved results, D-study projections recheck the
+stored design. Refit from the ratings if the design is missing.
+
+Unequal counts or a fitted variance of zero alone do not imply a loss
+of identification. Passing the design check does not ensure precise
+estimates, especially when few people receive multiple ratings.
+Variance estimates are nonnegative. Multivariate component matrices
+estimated via polarization are projected to positive semidefinite form
+when needed. Check \code{PSDProjected} in
+\code{summary(g)$component_diagnostics}.
+
+With data, design and likelihood available, \code{confint()} profiles
+the REML likelihood for the selected composite's variance components
+using a one-degree-of-freedom chi-square reference. A lower bound at
+zero can occur even with a positive estimate. Check
+\code{"reml_profile_boundary"} and \code{"unavailable_profile_upper"}.
+The reference is approximate, especially near zero. It provides no
+guarantee of one-sided or finite-sample coverage. When profiling inputs
+are missing, finite estimates and SEs can yield
+\code{"approximate_truncated_wald"} intervals. Observed G and Phi use
+a logit delta approximation where available.
 }
 
 \subsection{Henderson Method 1 (urGENOVA) estimation}{
@@ -167,13 +221,33 @@ unbalanced Henderson approximation.
 \examples{
 ratings <- load_mfrmr_data("example_core")
 gt <- mfrm_g_study(ratings, scores = "Score", person = "Person",
-                   facets = c("Rater", "Criterion"), method = "urgenova")
-mfrm_d_study(gt)
+                   facets = c("Rater", "Criterion"), method = "urgenova",
+                   target_g = .80, target_phi = .75)
+# Separate sampling noise from evidence for a zero component.
+# Rater by Criterion has a negative raw estimate here.
+gt$variance_components[c("Component", "RawEstimate", "Estimate", "Truncated")]
+gt$g_study_summary
+candidate <- mfrm_d_study(gt)
+head(candidate[c("Rater", "Criterion", "G", "Phi")])
+# Preview a stricter absolute target without changing the saved one.
+p <- plot(gt, type = "dstudy", view = "Phi", target_phi = .80, palette = "viridis")
+p
+stopifnot(all(p$data$Target == .80), gt$targets[["Phi"]] == .75)
 
 # Keep these four criteria in every assessment and sample new raters.
-rubric <- mfrm_g_study(ratings, score = "Score", facets = c("Rater", "Criterion"),
+rubric <- mfrm_g_study(ratings, score = "Score", method = "anova",
+  facets = c("Rater", "Criterion"),
+  d_study_grid = data.frame(Rater = 1:3),
   facet_roles = c(Rater = "random", Criterion = "fixed"),
   fixed_weights = list(Criterion = c(Content = .4, Organization = .3,
                                     Language = .2, Accuracy = .1)))
-summary(mfrm_d_study(rubric, data.frame(Rater = 1:3)))
+# Four raters contributed to the observed score. The plans use fewer.
+stopifnot(rubric$univariate$Rater == 4, max(rubric$d_study$Rater) == 3)
+rubric$g_study_summary[c("G", "Phi")]
+# Additional raters average out rater-related error for this fixed rubric.
+# The universe of generalization and estimator both differ from gt.
+future <- mfrm_d_study(rubric, data.frame(Rater = 1:3))
+future$coefficients[c("Rater", "TotalRatingsPerPerson", "G", "Phi", "AbsoluteSEM")]
+# Each scenario is a row of the supplied grid, with the same fixed rubric.
+plot(future, view = "split", palette = "viridis")
 }

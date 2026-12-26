@@ -56,12 +56,17 @@ step_mfrm_measure(
 
 \item{model}{\code{"GMFRM"} is accepted as an alias for \code{"GPCM"}; fitted objects retain the code \code{"GPCM"}. \code{"RSM"}, \code{"PCM"}, or \code{"GPCM"}.}
 
-\item{method}{Primary estimation method: \code{"MML"}, \code{"JML"}, \code{"JML_jeffreys"}, or \code{"CML"}.}
+\item{method}{Primary estimator. \code{"MML"} (default) and \code{"JML"} support
+all three model families. Use \code{"CML"} or \code{"JML_jeffreys"} only
+with the RSM or PCM.}
 
 \item{step_facet}{Facet owning category thresholds when \code{model} is \code{"PCM"} or \code{"GPCM"}.
 For a GMFRM with common steps on a common rubric, use \code{"Common"}.}
 
-\item{slope_facet}{Facet(s) owning discrimination slopes when \code{model = "GPCM"}.}
+\item{slope_facet}{Specify the discrimination facet or facets
+for a multi-facet GPCM. With one slope facet, omitting \code{step_facet}
+also assigns its levels separate threshold ladders. Use
+\code{step_facet = "Common"} for shared steps.}
 
 \item{slope_reference}{Reference slope facet constrained to geometric mean 1 when two facets have discrimination parameters.}
 
@@ -75,7 +80,9 @@ For a GMFRM with common steps on a common rubric, use \code{"Common"}.}
 
 \item{drift_quad_points}{Integer quadrature order between \code{21L} and \code{201L} passed to \code{\link{fit_mfrm_drift}} when \code{occasion} is supplied (default \code{81L}).}
 
-\item{person_score}{\code{"auto"}, \code{"EAP"}, or \code{"WLE"}.}
+\item{person_score}{With \code{"auto"} MML reports EAP scores, CML uses
+WLE and ordinary JML reports joint estimates. For MML choose \code{"WLE"}
+to score without the population prior at fixed calibration.}
 
 \item{compare_methods}{Optional character vector of additional estimators
 (e.g., \code{c("MML", "JML_jeffreys", "CML")}) for a sensitivity check.}
@@ -159,9 +166,15 @@ Use \code{"fixed_standard_normal"} when comparing against MML RSM/PCM fits with
 a fixed standard-normal population. \code{NULL} uses the \code{mfrmr} default.}
 }
 \value{
-Updated \code{tidymfrm} workflow object with \verb{$fit} (and optional \verb{$drift}, \verb{$method_comparison}, and \verb{$bootstrap}).
+Updated \code{tidymfrm} workflow object with \verb{$fit} (and optional \verb{$testlet}, \verb{$drift}, \verb{$method_comparison}, and \verb{$bootstrap}).
 }
 \description{
+Choose the response model separately from the estimator and person
+scoring rule. A larger discrimination implies a steeper response to
+ability at a given context. A larger rater severity under the default
+orientation lowers expected scores. Record which facets carry slopes
+and thresholds, the scale constraints and the scoring rule.
+
 Fits \code{RSM}, \code{PCM}, or a Generalized Many-Facet Rasch Model
 (GMFRM, selected with \code{model = "GPCM"}) via \code{\link{fit_mfrm}} on the C++
 engine, with optional dynamic Markov rater drift (\code{occasion}), multi-method
@@ -188,7 +201,13 @@ Run \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}} again to attach diag
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
-wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score") |>
+# One discrimination and one threshold ladder per rater.
+wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
+                    rating_min = 1, rating_max = 4) |>
   step_mfrm_measure(model = "GPCM", method = "MML", slope_facet = "Rater")
-tidy(wf, component = "slopes")
+glance(wf)[c("model_label", "score_method", "converged", "inference_status")]
+slopes <- tidy(wf, component = "slopes")
+slopes[c("term", "estimate", "interval_basis", "conf.low", "conf.high")]
+# Discrimination is positive. The model uses log slopes internally.
+stopifnot(isTRUE(all.equal(slopes$estimate, exp(slopes$log.estimate))))
 }

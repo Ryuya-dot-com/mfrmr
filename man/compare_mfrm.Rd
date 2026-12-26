@@ -7,6 +7,13 @@ person scores, classifications and facet contrasts to shared block effects.
 For ordinary fits, compares two or more fitted Many-Facet models by log-likelihood, \code{AIC}, \code{BIC}, and (when \code{nested = TRUE} or called via \code{anova()}) formal likelihood-ratio tests after algebraically verifying affine parameter-subspace nesting across facet locations, step constraints, and GPCM log-slopes. Individual \code{AIC} and \code{BIC} values are always retained, whereas \code{DeltaAIC} and \code{DeltaBIC} are reported only when all compared models share the same unpenalized \code{MML} or \code{CML} likelihood, identical retained observations and weights, compatible integration settings, and numerically eligible converged calibrations.
 }
 \details{
+For ordinary fits, first check \code{comparison_basis$ic_comparable}.
+Each delta is the criterion minus its smallest value in this set. Zero
+marks the preferred fit under that criterion. AIC and BIC can favor
+different models. Report the likelihood, retained rows, \code{BICUnit},
+\code{BIC_N}, and the restrictions tested. Check \code{comparison_basis}
+for the reason behind a missing delta or test.
+
 For RSM and PCM MML, the nesting test includes containment of person-level
 mean designs and any restriction on the log SD. With centered facets, a
 specified zero mean and positive SD impose two restrictions relative to a
@@ -37,6 +44,14 @@ within one model and includes the covariance of its facet levels. No SE
 or test is computed for the difference between fits. Crossing a cut
 shows sensitivity to model choice and cannot establish which classification
 is correct.
+
+For a separate comparison of projected scoring plans, supply one
+multivariate \code{\link{mfrm_d_study}} object with two common crossed
+random facets and at least two plans. Specify \code{assumption = "normal"}
+and select a \code{score} or \code{composite}. The paired delta method
+uses the same raw variance component estimates in both plans. Normality
+is assumed. Report the reference plan, target and confidence level.
+The intervals are pointwise across plans and metrics.
 }
 \usage{
 compare_mfrm(
@@ -47,7 +62,10 @@ compare_mfrm(
 }
 \arguments{
   \item{...}{Two or more fitted models from \code{\link{fit_mfrm}}, or a pair
-  consisting of one additive MML fit and one \code{\link{fit_mfrm_testlet}} fit.}
+  consisting of one additive MML fit and one \code{\link{fit_mfrm_testlet}} fit.
+  For scoring plans, supply a single multivariate D-study and the named
+  options described in Details. \code{reference} is the baseline row of
+  the design grid (default 1).}
   \item{labels}{Optional character vector of model labels.}
   \item{warn_constraints}{Logical; whether to warn when compared models lack comparable likelihoods (for example differing in estimation method, retained observations, weights, integration settings, or numerical readiness) or when \code{nested = TRUE} finds non-nested parameter subspaces.}
   \item{cut_scores}{For an additive and testlet pair only, optional strictly
@@ -61,8 +79,9 @@ compare_mfrm(
   one entirely outside gives \code{review}, and overlap gives \code{hold}.
   Check availability separately via the status columns.}
   \item{se_type}{Model or person-clustered sandwich SEs for contrasts.}
-  \item{level}{Confidence level for pointwise contrast intervals (default \code{0.95}).}
-  \item{conf.level}{Deprecated alias for \code{level}.}
+  \item{level}{Confidence level for pointwise facet contrast or D-study
+  plan difference intervals (default \code{0.95}).}
+  \item{conf.level}{Deprecated alias for \code{level} for testlet contrasts only.}
   \item{nested}{For ordinary fits only. Logical; if \code{TRUE}, verifies affine subspace containment via SVD and computes sequential chi-square likelihood-ratio tests for nested \code{MML} or \code{CML} models.}
 }
 \value{
@@ -82,6 +101,11 @@ fit in either argument order. These are the same tables as in its summary.
 When contrasts are requested, \code{se_type} and \code{level} also
 apply to these variance intervals. A missing block variance interval
 does not by itself rule out a facet contrast. Check each status.
+
+For scoring plans, the \code{mfrm_multivariate_d_comparison} object has
+\code{comparisons} with \code{Difference} (scenario minus reference),
+pointwise limits and \code{Status}, plus the \code{covariance} of the
+estimated differences for G, Phi and relative and absolute SEM.
 }
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{mfrmr-s3-methods}}
@@ -92,9 +116,13 @@ fit_rsm <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score", model =
 fit_pcm <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
                     model = "PCM", step_facet = "Criterion")
 
+# Does allowing criterion-specific steps improve fit over common steps?
 cmp <- compare_mfrm(fit_rsm, fit_pcm, labels = c("RSM", "PCM"), nested = TRUE)
+stopifnot(cmp$comparison_basis$ic_comparable)
 cmp$table
+# The LRT compares log likelihoods. Here AIC favors PCM and BIC favors RSM.
 cmp$lrt
+stopifnot(abs(cmp$lrt$ChiSq - 2 * diff(cmp$table$LogLik)) < 1e-8)
 
 # Illustrative cut and tolerance. Specify these from local scoring policy.
 # Use the fit from the fit_mfrm_testlet() example on these same ratings.
@@ -102,7 +130,19 @@ block <- readRDS(system.file("examples", "core-testlet.rds",
                              package = "mfrmr", mustWork = TRUE))
 sensitivity <- compare_mfrm(fit_rsm, block, cut_scores = c(pass = 0),
     facet_contrasts = list(pair = c(R01 = 1, R02 = -1)), tolerance = .30)
+# EAPs can change without moving anyone across the cut.
+sensitivity$score_summary
 sensitivity$classification
 sensitivity$variance_intervals
 sensitivity$contrasts
+
+# Compare four raters with two at three tasks, using the same G-study.
+data("mfrmr_example_gtheory_crossed", package = "mfrmr")
+g <- mfrm_g_study(mfrmr_example_gtheory_crossed,
+                  scores = c("Content", "Organization"), method = "anova")
+d <- mfrm_d_study(g, data.frame(Raters = c(2, 4), Tasks = 3))
+plans <- compare_mfrm(d, score = "Content", reference = 1,
+                      assumption = "normal", level = .90)
+# A positive G difference and a negative SEM difference both favor plan 2.
+plans$comparisons
 }

@@ -77,7 +77,10 @@ Applies to workflow reports, focused rater cards, and scoring batch reports.}
 \code{ggplot2} figures (Wright map and available rater, DFF, multi-group DFF
 pairwise contrast, drift, and cut-score sensitivity panels) into Markdown
 (saved beside \code{file} or inlined when \code{file = NULL}), standalone HTML
-(inline Base64 PNG), and Word (\code{docx}). Defaults to \code{FALSE}.}
+(inline Base64 PNG), and Word (\code{docx}). With \code{group_contrasts},
+the report also plots the unrounded comparisons and intervals from its
+tables, six comparisons per page at most, including withheld comparisons.
+Defaults to \code{FALSE}.}
 \item{fair_level}{Level of the conditional normal approximation for common-plan scores.}
 
 \item{digits}{Rounding digits for formatted numeric tables (default \code{3L}). Test probabilities use at least three places. Values below 0.001 are shown as less than .001.}
@@ -112,15 +115,25 @@ During calibration review, these residuals describe the provisional fit.
 Only tested pairwise contrasts enter the ranking. A separate table counts
 withheld comparisons by reason. Use \code{summary(wf)$pairwise_bias} for all rows.
 
-Scoring batches report WLE, conditional SE, status, rating row events and a
+Scoring batches report WLE for ordinary fits or EAP for testlet fits,
+conditional uncertainty, status, rating row events and a
 reproducibility manifest. Requested cut points and score sensitivity by omitted level are included.
-For these reports, supply format, file, title or digits.
+For these reports, supply format, file, title, digits or style.
 The reproducibility manifest distinguishes the original calibration
 (\code{calibration_mfrmr}), a separate rater split for ability comparisons
 (\code{group_refit_mfrmr}, when used), and report generation (\code{report_mfrmr}).
 A saved fit with no recorded package version is labelled \code{unknown}.
 }
 \details{
+Read the opening summary for the decision and its denominator. For
+latent mean differences, check the subtraction order, the target and
+the calibration assumptions in the detailed tables. An unavailable
+comparison has no estimated direction. Save the exact request and the
+unrounded result from \code{summary(wf, group_contrasts = request,
+se_type = "sandwich")$report_tables[["Latent group contrasts"]]}
+with the report. For a direct fit, the corresponding table is in
+\code{summary(fit, group_contrasts = request, se_type = "sandwich")$group_contrasts}.
+
 These are diagnostic reports. Before quoting results, select the relevant
 estimates, units, uncertainty basis, denominators and modelling assumptions.
 The chosen screening limits are operational settings. A screening pass
@@ -169,10 +182,33 @@ when the corresponding observed scores do not vary. Review the source rating rec
 before interpreting a screening result.
 }
 \examples{
-ratings <- load_mfrmr_data("example_core")
-wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score")
-md <- render_mfrm_report(wf, format = "markdown")
+d <- mfrmr_example_core
+p <- unique(d[c("Person", "Group")])
+# Synthetic pre-scores with the same range but different group means.
+p$X <- rep(c(-1.5, -.5, .5, 1.5, -1.5, -.5), length.out = nrow(p))
+p$X[p$Group == "B"] <- -p$X[p$Group == "B"]
+wf <- mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score",
+  method = "MML", rating_min = 1, rating_max = 4,
+  measure = list(person_data = p, population_formula = ~ X * Group))
+request <- list(group = "Group", covariate = "X", at = c(-1, 0, 1, 2),
+  reference = "A", standardize = c(1, 2, 3, 0), support_radius = .5,
+  primary = "standardized", adjust = "bonferroni")
+md <- render_mfrm_report(wf, format = "markdown", group_contrasts = request,
+                         contrast_se_type = "sandwich")
+# In summary(), se_type selects the covariance for these contrasts.
+# In the report, contrast_se_type selects it separately from parameter tables.
+s <- summary(wf, group_contrasts = request, se_type = "sandwich")
+gaps <- s$report_tables[["Latent group contrasts"]]
+stopifnot(is.data.frame(gaps), nrow(gaps) == 6L, sum(gaps$Primary) == 1L)
+gaps[c("Target", "X", "Estimate", "SE", "Status", "Primary")]
+# Check the sign, family size and withheld point before quoting the gap.
+lines <- strsplit(md, "\n", fixed = TRUE)[[1]]
+grep("Latent ability difference|comparisons,|Primary comparison", lines,
+     value = TRUE)
+# X = 2 is outside both groups. Its zero weight keeps the primary
+# comparison available. The interval still includes zero.
 tmp_html <- tempfile(tmpdir = tempdir(), fileext = ".html")
-render_mfrm_report(wf, format = "html", file = tmp_html)
+render_mfrm_report(wf, format = "html", file = tmp_html,
+                   group_contrasts = request, contrast_se_type = "sandwich")
 unlink(tmp_html)
 }

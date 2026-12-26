@@ -129,6 +129,12 @@ check_mfrm_connectivity(
   \item{...}{Reserved for S3 methods. The plot method rejects unused arguments.}
 }
 \details{
+Specify the unit that must be shared for the intended comparison. Use
+\code{response_id} for repeated scripts, and record the rubric bounds,
+active facets, fixed values and any exclusions. The general check has
+no weight or missing-code argument. Recode missing scores and remove
+zero-weight rows as in the intended calibration before calling it.
+
 Only retained ratings contribute links. Multiple criteria and repeated
 ratings contribute one link per distinct pair of nodes. For example, two
 raters who score different essays by the same writer share a person and
@@ -344,10 +350,12 @@ or all-maximum persons and active facet levels. Its fields include
 \code{n_persons_total}, \code{n_persons_informative},
 \code{n_persons_extreme_excluded}, \code{extreme_facet_levels},
 \code{connected}, \code{n_subsets}, \code{full_rank}, \code{rank},
-\code{columns}, and \code{extreme_only_bridge} (\code{TRUE} when the full
-graph is connected and full rank, yet only extreme persons or extreme facet
-levels link the subsets). \code{design_rank} itself always retains the full
-observed assignment graph.
+\code{columns}, and \code{extreme_only_bridge}. The last flag is
+\code{TRUE} when the original design was connected and full rank but
+the reduced check cannot confirm both properties. This can happen even
+with one remaining component or with no informative rows. Inspect the
+remaining counts, rank and columns to distinguish these cases.
+\code{design_rank} itself always retains the full observed assignments.
 
 When a rank check is requested and the rater facet is active,
 \code{rater_links} describes the observed links through the person column
@@ -405,7 +413,12 @@ plot(x)
 plan$Rater <- c("a", "b", "b", "a", "a", "a", "b", "b")
 actual <- transform(plan, Score = c(1, 0, 1, 2, 2, 1, 0, 1))
 x <- check_mfrm_connectivity(actual, pair_plan = plan, rating_min = 0, rating_max = 2)
-as.data.frame(x, component = "rotation")
+rotation <- as.data.frame(x, component = "rotation")
+rotation
+# All pairs can be classified, yet the observed severity gap has no finite MLE.
+observed <- subset(rotation, Stage == "Observed")
+stopifnot(observed$Pairs == observed$ClassifiablePairs,
+          observed$Separation == "Detected")
 subset(as.data.frame(x, component = "pairs"), Stage == "Observed" & Switched)
 
 # Check incomplete two-rater operational assignment (48 persons, 6 raters, 3 criteria)
@@ -414,11 +427,13 @@ conn <- check_mfrm_connectivity(
   ratings,
   person = "Person",
   facets = c("Rater", "Criterion"),
-  score = "Score"
+  score = "Score", rating_min = 1, rating_max = 4, design_rank = TRUE
 )
 conn$connected
 conn$n_subsets
 conn$rater_linkage
+# Check for information lost after removing extreme totals.
+conn$informative_connectivity
 
 # Both raters score every person, each on a separate pair of criteria.
 z <- expand.grid(Person = 1:8, Criterion = 1:4)
@@ -446,8 +461,13 @@ d <- data.frame(Writer = c("p1", "p1", "p2", "p2", "p3"),
                 Rater = c("A", "B", "B", "C", "C"),
                 Essay = c("1", "1", "1", "2", "1"), Score = c(0, 1, 2, 1, 0))
 g <- check_mfrm_connectivity(d, "Writer", "Rater", "Score", response_id = "Essay")
-summary(g)$shared
-summary(g, unit = "response")$shared
+writers <- summary(g)$shared
+scripts <- summary(g, unit = "response")$shared
+writers
+scripts
+# B and C disappear from the shared table when the script must also match.
+stopifnot(nrow(writers) == 2L, nrow(scripts) == 1L,
+          scripts$RaterA == "A", scripts$RaterB == "B")
 plot(g)
 plot(g, type = "raters", unit = "response")
 plot(g, type = "components", unit = "response")

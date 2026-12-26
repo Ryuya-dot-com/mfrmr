@@ -38,7 +38,9 @@ and replicated designs; moment-based methods (\code{"urgenova"}, \code{"anova"},
 \item{g_fixed_weights}{Optional named list of level weights for fixed G-study
 facets. Each vector must name all its levels and sum to one.}
 
-\item{g_weights}{Optional nonnegative composite weights matching \code{g_scores}.}
+\item{g_weights}{Composite weights for \code{g_scores}, separate from measurement
+row weights. The weights apply as supplied. For two scores, \code{c(.5, .5)}
+forms an average. See \code{mfrm_g_study()} for estimator-specific restrictions.}
 
 \item{d_study_grid}{Optional candidate design grid \code{data.frame}.}
 
@@ -49,9 +51,22 @@ facets. Each vector must name all its levels and sum to one.}
 \item{target_phi}{Target dependability index \eqn{\Phi}{Phi} (default \code{0.80}).}
 }
 \value{
-Updated \code{tidymfrm} workflow object with \verb{$gtheory}.
+Updated \code{tidymfrm} workflow with \code{$gtheory}. Its
+\code{recommended_for_g} and \code{recommended_for_phi} minimize ratings per
+person among evaluated plans meeting each target separately.
+Ties favor the higher coefficient. Empty results mean no candidate met
+that target. These comparisons use point projections. For ANOVA and
+MINQUE(0), recommendations refer to the first composite (equal weights
+by default). Inspect all scores and composites in the D-study table.
 }
 \description{
+Compare candidate plans for relative standing (\code{G}) and absolute decisions
+(\code{Phi}) using observed scores. Calibration is optional. Report the
+facet roles, nesting, input rows, estimator and candidate grid.
+\code{MeetsTargetG} and \code{MeetsTargetPhi} compare unrounded projections with
+\code{TargetG} and \code{TargetPhi}. Unavailable projections have missing flags.
+\code{MeetsG80} and \code{MeetsPhi80} retain the fixed 0.80 benchmark.
+
 Decomposes observed rating variance via C++ \code{urGENOVA} or sparse-matrix
 \code{REML} (\code{g_method = "auto"} by default, supporting crossed, nested
 \code{nesting}, incomplete/fixed-facet, and multivariate composite
@@ -74,7 +89,14 @@ require a complete crossed table with one row per cell.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
+# Hold the number of sampled criteria at four and vary the number of raters.
+grid <- data.frame(Rater = c(1, 2, 4), Criterion = 4)
 wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score") |>
-  step_mfrm_gtheory(target_g = 0.80, target_phi = 0.75)
-tidy(wf, component = "g_study")
+  step_mfrm_gtheory(d_study_grid = grid, target_g = .80, target_phi = .75)
+tidy(wf, "g_study")[c("Component", "Estimate", "interval_status")]
+plans <- tidy(wf, "d_study")
+plans[c("Rater", "TotalRatingsPerPerson", "G", "Phi", "TargetPhi", "MeetsTargetG",
+        "MeetsTargetPhi", "MeetsPhi80")]
+# Two raters reach the chosen Phi target of .75 but fall short of .80.
+stopifnot(plans$MeetsTargetPhi[2], !plans$MeetsPhi80[2])
 }

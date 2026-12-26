@@ -29,19 +29,21 @@ Notice that MFRM separation reliability summarizes how well a **specific** calib
 | `method` | Supported designs | When to use |
 | --- | --- | --- |
 | `"urgenova"` *(Henderson Method 1)* | Balanced or unbalanced crossed and nested designs (up to 4 random facets) and weighted composites | Fast default for all-random operational rating data, incomplete assignments, and `mfrm_analysis()` workflows |
-| `"reml"` *(Sparse-Matrix REML LMM)* | Crossed, acyclic nested, unbalanced, missing (MAR-consistent), replicated, and **fixed + random mixed** designs (up to 4 non-person facets) | Incomplete or nested fixed-facet studies, boundary-zero profile-likelihood CIs, and guaranteed PSD multivariate covariance components |
-| `"anova"` | Balanced complete crossed/nested designs (up to 2 random facets) and full score covariance matrices | Inspecting exact multivariate variance-covariance matrices and balanced normal-model `MLS` intervals |
+| `"reml"` *(Sparse-Matrix REML LMM)* | Crossed, acyclic nested, unbalanced, incomplete (assuming ignorable missingness), replicated, and **fixed + random mixed** designs (up to 4 non-person facets) | Incomplete or nested fixed-facet studies, approximate profile intervals and positive-semidefinite covariance projection |
+| `"anova"` | Balanced complete crossed/nested designs (up to 2 random facets) and full score covariance matrices | Estimating multivariate variance and covariance components and balanced normal-model `MLS` intervals |
 | `"minque0"` | Complete or unbalanced designs (up to 2 random facets) with multivariate covariance output | Sensitivity checks against ANOVA/Henderson when comparing score covariance components |
 
 ## Crossed G-study variance components and D-study allocations
 
 Suppose an assessment program budgets eight ratings per examinee and wants to compare two raters scoring four rubric criteria against four raters scoring two criteria. An observed-score G-Study decomposes raw score variation across persons, raters, criteria, and their interactions; a D-Study uses those estimated variance components to project measurement precision across candidate allocations without fitting a latent-trait Rasch model.
 
-Match the coefficient to the intended score use: $G$ evaluates relative ordering among examinees, whereas $\Phi$ evaluates absolute decisions against a fixed standard on the score scale. Systematic rater or criterion shifts enter absolute error even when they preserve rank order. Neither coefficient gives the probability that an individual pass/fail classification is accurate.
+Use $G$ for relative standing under common scoring conditions and $\Phi$ for decisions against a fixed standard. A rater's severity affects both raw scores equally when that rater receives the same weight for each examinee. If assignments differ, examine `PairG` for raw score differences. None of these coefficients gives an individual probability of a correct pass/fail decision.
 
 The bundled `example_core` dataset contains 1–4 analytic ratings. Below, both raters and criteria are treated as random draws from an exchangeable assessment universe. Deleting substantively required rubric dimensions changes the measured construct and is not justified by a D-Study projection alone.
 
-```{r crossed-plans, fig.height = 5, fig.alt = "Projected G and Phi increase from one to four raters. For a given number of raters, both coefficients are higher with four criteria than with two."}
+Choose targets before comparing plans. Suppose a program wants $G$ of at least 0.80 for ranking and $\Phi$ of at least 0.75 for a separate, low-stakes use against a fixed standard. These values illustrate two different decisions. Both arguments default to 0.80. No universal cutoff determines acceptable precision. Justify each target from the intended score use and the consequences of errors.
+
+```{r crossed-plans, fig.height = 5, fig.alt = "Separate panels compare G with 0.80 and Phi with 0.75. Both projections rise from one to four raters and are higher with four criteria than with two."}
 library(mfrmr)
 
 ratings <- load_mfrmr_data("example_core")
@@ -52,6 +54,8 @@ gt <- mfrm_g_study(
   person = "Person",
   facets = c("Rater", "Criterion"),
   method = "urgenova",
+  target_g = 0.80,
+  target_phi = 0.75,
   d_study_grid = expand.grid(Rater = c(1, 2, 3, 4), Criterion = c(2, 3, 4))
 )
 print(gt)
@@ -59,10 +63,29 @@ confint(gt)
 plans <- mfrm_d_study(gt)
 plans
 equal_budget <- plans[plans$TotalRatingsPerPerson == 8, ]
-equal_budget[, c("Rater", "Criterion", "TotalRatingsPerPerson", "G", "Phi", "AbsSEM")]
-plot(gt, type = "dstudy", palette = "viridis") +
-  ggplot2::theme_classic(base_size = 10) +
-  ggplot2::theme(legend.position = "bottom", legend.box = "vertical")
+equal_budget[, c("Rater", "Criterion", "TotalRatingsPerPerson", "G", "Phi",
+                 "AbsSEM", "MeetsTargetG", "MeetsTargetPhi", "MeetsPhi80")]
+plot(gt, type = "dstudy", palette = "viridis")
+```
+
+### Reading the targets and testing a different reference
+
+Read each panel against its own line. `MeetsTargetG` and `MeetsTargetPhi` compare the unrounded coefficients with `TargetG` and `TargetPhi`. `MeetsG80` and `MeetsPhi80` always check 0.80. An unavailable coefficient gives `NA` for its checks. For two raters scoring four criteria, $\Phi$ reaches the chosen 0.75 but falls short of 0.80.
+
+To show just this stricter comparison in a figure, change `target_phi` in `plot()`. The saved projections and target checks remain the same. Use `view = "G"` for ranking alone or `view = "overlay"` to show both coefficients on shared axes. The default `view = "split"` keeps them separate.
+
+```{r absolute-target-preview, fig.alt = "The Phi panel alone with a reference at 0.80. The two-rater, four-criterion point is below this reference."}
+plot(gt, type = "dstudy", view = "Phi", target_phi = .80, palette = "viridis")
+two <- subset(equal_budget, Rater == 2)
+stopifnot(nrow(two) == 1, two$MeetsTargetPhi, !two$MeetsPhi80,
+          gt$targets[["Phi"]] == .75)
+```
+
+To change the actual planning decision, set the targets in `mfrm_g_study()` or `step_mfrm_gtheory()`. With `mfrm_analysis()` use `gtheory = list(target_g = .80, target_phi = .75)`. `mfrm_d_study()` inherits them. The two recommendations minimize ratings per person separately among the evaluated plans reaching each target. If both are required, check the same row for both conditions.
+
+```{r joint-target-check}
+subset(plans, MeetsTargetG & MeetsTargetPhi,
+       select = c(Rater, Criterion, TotalRatingsPerPerson, G, Phi))
 ```
 
 ### Reading the variance components: Relative error ($G$) vs. absolute error ($\Phi$)
@@ -71,7 +94,7 @@ Each estimated variance component plays a specific role in the D-study denominat
 
 - **Universe score (`Person`)**: True examinee differences we want to measure (appears in the numerator of both $G$ and $\Phi$).
 - **Relative and absolute error (`ContainsPerson = TRUE`, excluding `Person`)**: Interactions involving persons (`Person:Rater`, `Person:Criterion`, and the residual `Person:Rater:Criterion,e`) change the rank ordering of examinees and enter **both** $G$ and $\Phi$.
-- **Absolute error only (`ContainsPerson = FALSE`)**: Facet main effects and facet-by-facet interactions (`Rater`, `Criterion`, `Rater:Criterion`) shift everyone's score level without changing rank order under crossed designs; they enter **$\Phi$ only**.
+- **Absolute error only (`ContainsPerson = FALSE`)**: Facet main effects and facet-by-facet interactions (`Rater`, `Criterion`, `Rater:Criterion`) shift everyone's score level without changing rank order under identical weighted assignments; they enter **$\Phi$ only**.
 
 Plotting `gt$variance_components$PercentVariance` by error role shows immediately where measurement error originates—and whether adding raters or adding criteria gives larger gains:
 
@@ -110,7 +133,7 @@ Because `Rater` (`r sprintf("%.1f%%", vc$PercentVariance[vc$Component == "Rater"
 
 Compare equal-budget rows by reading the relevant dependability coefficient alongside its standard error of measurement (`AbsSEM`, reported in original rubric units, whereas $G$ and $\Phi$ are dimensionless variance ratios). Projections assume the same universe and scoring conditions as the source G-Study; staffing constraints, rubric coverage, and operational feasibility remain separate requirements.
 
-On `example_core`, four raters with two criteria yield $\Phi = `r round(equal_budget$Phi[equal_budget$Rater == 4], 3)`$, compared with `r round(equal_budget$Phi[equal_budget$Rater == 2], 3)` for two raters with four criteria. Both point projections lie below `0.80` (an illustrative planning benchmark rather than a universal cutoff), and the gap between them is too small to establish superiority from point estimates alone.
+On `example_core`, four raters with two criteria yield $\Phi = `r round(equal_budget$Phi[equal_budget$Rater == 4], 3)`$, compared with `r round(equal_budget$Phi[equal_budget$Rater == 2], 3)` for two raters with four criteria. Both point projections lie below the stricter reference of 0.80. Their small difference alone cannot establish which allocation will perform better in a new sample.
 
 Inspect `gt$variance_components` and `confint(gt)` before acting on small projected differences. Negative raw Henderson estimates remain visible in `RawEstimate` and are truncated to zero in default projections. Component intervals use a Gaussian plug-in covariance with Satterthwaite or delta approximations and do not guarantee exact finite-sample coverage. Here `Person:Criterion` is much smaller than its standard error, yielding Satterthwaite degrees of freedom below `1`; `confint(gt)` withholds the interval with status `unstable_satterthwaite_df` rather than printing an unstable upper bound. An `NA` endpoint marks an unavailable interval, not zero uncertainty. See `?mfrm_g_study` and `?mfrm_d_study` for full estimator and output definitions.
 
@@ -174,7 +197,7 @@ or nested designs with fixed facets, use **`method = "reml"`** (selected
 automatically by `step_mfrm_gtheory(..., g_method = "auto")`). It models
 fixed-facet main effects and fixed-by-random variance components directly
 inside a sparse linear mixed model (`Matrix`), applies `fixed_weights` post
-hoc, computes boundary-zero profile-likelihood intervals
+hoc, computes approximate profile intervals that may include zero
 (`"reml_profile_boundary"`), and projects multivariate component matrices to
 the nearest positive-semidefinite matrix when needed. With all facets fixed
 and no repeat ratings, repeat error still cannot be separated from person
@@ -225,9 +248,18 @@ plan_cmp <- mfrm_d_study(
   gt_reml,
   plan = list(single = plan_single, partial20 = plan_partial, double = plan_double)
 )
-plan_cmp[, c("Plan", "TotalRatings", "G", "Phi", "MinRelSEM", "MaxRelSEM")]
+plan_cmp[, c("Plan", "TotalRatings", "G", "PairG", "Phi", "MinRelSEM", "MaxRelSEM")]
 nrow(attr(plan_cmp, "person_sem"))
 ```
+
+In the single and double plans everyone has the same raters with the
+same weights. A common shift cancels from raw score differences, so
+`PairG` equals `G`. Under partial double scoring, R2 contributes only
+to the last two scores. `PairG` includes this additional source of
+variation when comparing either of those people with a singly marked
+person. The result averages over all pairs. It assumes the second
+ratings were assigned independently of performance. A policy that sends
+only borderline scores to R2 requires a model for that selection.
 
 ## Which variation is shared?
 

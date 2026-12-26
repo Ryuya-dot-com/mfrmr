@@ -23,7 +23,7 @@
 #' @param scores Optional character vector of score column names (alias for `score`
 #'   in multivariate designs).
 #' @param nesting Optional named character vector declaring nested facets as
-#'   `c(Child = "Parent")`, e.g., `c(Rater = "Task")` for raters nested within tasks (`r : t`).
+#'   `c(Child = "Parent")`, e.g., `c(Rater = "Task")` for raters nested within tasks (\code{r : t}).
 #' @param weights Optional nonnegative numeric composite weights, used as supplied.
 #'   Named weights must match `scores`; unnamed weights follow its order.
 #'   The default is equal weights summing to one (an average score).
@@ -35,6 +35,7 @@
 #' @return An `mfrm_gtheory` object containing `variance_components`,
 #'   `g_study_summary`, `d_study`, `vc_vcov`, and (for multivariate inputs)
 #'   `vcov_components` and `univariate`.
+#' @noRd
 .mfrm_henderson_admissible_subsets <- function(d, nest_child_idx = integer(0), nest_parent_idx = integer(0)) {
   all_subsets <- list()
   for (sz in seq_len(d)) {

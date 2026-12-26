@@ -7,13 +7,10 @@ gallery <- new.env(parent = globalenv())
 tryCatch(sys.source(recipe, envir = gallery), finally = unlink(recipe))
 
 figures <- list(gallery$rater_gg, gallery$plan_gg, gallery$curve_gg)
-titles <- c("Rater severity and fit screen", "D-study dependability projections",
-  "Conditional category probabilities")
 for (i in seq_along(figures)) {
-  figures[[i]] <- figures[[i]] + ggplot2::labs(title = titles[i]) +
+  figures[[i]] <- figures[[i]] + ggplot2::labs(title = NULL, subtitle = NULL) +
     ggplot2::theme(
       text = ggplot2::element_text(size = 13),
-      plot.title = ggplot2::element_text(size = 15.5, face = "bold", colour = "#0f172a"),
       legend.position = "bottom",
       legend.box = "vertical",
       legend.text = ggplot2::element_text(size = 10.5),
@@ -23,12 +20,12 @@ for (i in seq_along(figures)) {
     )
 }
 
-dir.create("man/figures", showWarnings = FALSE)
+dir.create("man/figures", recursive = TRUE, showWarnings = FALSE)
 grDevices::png("man/figures/visual-gallery.png", width = 2400, height = 960,
   res = 160, bg = "white")
 tryCatch({
   grid::grid.newpage()
-  grid::pushViewport(grid::viewport(layout = grid::grid.layout(1, 3)))
+  grid::pushViewport(grid::viewport(layout = grid::grid.layout(1, 3, widths = grid::unit(c(1, 1.35, 1), "null"))))
   for (i in seq_along(figures)) print(figures[[i]], newpage = FALSE,
     vp = grid::viewport(layout.pos.row = 1, layout.pos.col = i))
 }, finally = grDevices::dev.off())

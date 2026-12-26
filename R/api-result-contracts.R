@@ -118,7 +118,7 @@
   x <- fit$control$xtreme
   c(if (n && isTRUE(x == 0))
       sprintf(paste("With xtreme = 0, unanchored extreme totals (%d) have no finite JML measure or Fair average.",
-                    "Check the ratings and category limits. Keep these decisions pending."), n)
+                    "Check the ratings and category limits. For each cutoff, check ExtremeResolved and ExtremeExcluded. Keep unresolved decisions pending."), n)
     else if (n && isTRUE(x > 0))
       sprintf("JML adjusted unanchored extreme totals (%d) with xtreme = %s %s", n, format(x),
               if (.mfrm_ordinary_jml(fit)) "after calibration. Their scores and intervals depend on this choice."
@@ -254,11 +254,144 @@
                              reason_code = assumption$reason_code, call = NULL))
 }
 
+# Targets affect planning decisions only. Older G studies may have no targets,
+# and older multivariate D studies keep their settings in the parent G study.
+.mfrm_gstudy_targets <- function(x, target_g = NULL, target_phi = NULL) {
+  if (!is.null(x)) {
+    stored <- x[["targets"]] %||% x[["gstudy"]][["targets"]] %||% c(G = .80, Phi = .80)
+    if (!is.numeric(stored) || !is.null(dim(stored)) || length(stored) != 2L ||
+        !setequal(names(stored), c("G", "Phi")))
+      stop("Saved G and Phi targets are invalid. Recreate the G-study.", call. = FALSE)
+    target_g <- target_g %||% stored[["G"]]
+    target_phi <- target_phi %||% stored[["Phi"]]
+  }
+  for (target in list(target_g, target_phi)) {
+    if (!is.numeric(target) || is.object(target) || !is.null(dim(target)) ||
+        length(target) != 1L || !is.finite(target) || target < 0 || target > 1)
+      stop("`target_g` and `target_phi` must each be a number between 0 and 1, such as 0.80.", call. = FALSE)
+  }
+  c(G = as.numeric(target_g), Phi = as.numeric(target_phi))
+}
+
+.mfrm_target_fields <- c("MeetsG80", "MeetsPhi80", "TargetG", "TargetPhi",
+                         "MeetsTargetG", "MeetsTargetPhi")
+
+.mfrm_d_target_note <- function(x) {
+  targets <- vapply(.mfrm_gstudy_targets(x), format, "", digits = 15, trim = TRUE, nsmall = 2)
+  sprintf(paste("D-study targets use unrounded projections (G = %s, Phi = %s).",
+                "MeetsG80 and MeetsPhi80 always use 0.80."), targets[["G"]], targets[["Phi"]])
+}
+
+.mfrm_observed_status <- function(x) {
+  gs <- x$g_study_summary
+  if (!is.finite(gs$G) || !is.finite(gs$Phi))
+    sprintf("Observed G and Phi status: G (%s), Phi (%s).", gs$GStatus, gs$PhiStatus)
+}
+
+.mfrm_apply_d_targets <- function(tab, targets) {
+  if (!NROW(tab)) return(tab)
+  # Use unrounded coefficients. A missing projection is neither success nor failure.
+  available <- function(metric) {
+    value <- tab[[metric]]
+    status <- tab[[paste0(metric, "Status")]]
+    value[!is.finite(value)] <- NA_real_
+    if (!is.null(status)) value[!status %in% "Available"] <- NA_real_
+    value
+  }
+  g <- available("G")
+  phi <- available("Phi")
+  tab$MeetsG80 <- g >= .80
+  tab$MeetsPhi80 <- phi >= .80
+  tab$TargetG <- targets[["G"]]
+  tab$TargetPhi <- targets[["Phi"]]
+  tab$MeetsTargetG <- g >= tab$TargetG
+  tab$MeetsTargetPhi <- phi >= tab$TargetPhi
+  tab
+}
+
+# Keep explicit count labels when a raw name such as G would hide a result.
+.mfrm_plan_facets <- function(gt) {
+  if (gt$method_code %in% c("anova", "minque0") && !.mfrm_mvgt_valid_facets(gt$facets))
+    return(unname(gt$design$count_columns))
+  gt$facets
+}
+
+# The G-study summary uses the first composite. Compare its projections
+# across scenarios, without treating component scores as competing plans.
+.mfrm_gstudy_plans <- function(gt) {
+  ds <- gt$d_study
+  if (!NROW(ds) || !isTRUE(gt$method_code %in% c("anova", "minque0"))) return(ds)
+  composite <- ds$Kind == "Composite"
+  if (any(composite)) ds <- ds[composite, , drop = FALSE]
+  ds <- ds[!duplicated(ds$Scenario), , drop = FALSE]
+  counts <- unname(gt$design$count_columns)
+  if (length(counts)) names(ds)[match(counts, names(ds))] <- .mfrm_plan_facets(gt)
+  ds
+}
+
+.mfrm_set_gstudy_targets <- function(x, targets = .mfrm_gstudy_targets(x)) {
+  x$targets <- targets
+  if (x$method_code %in% c("anova", "minque0")) {
+    # Older results used the first requested plan for their observed summary.
+    if (is.null(x$obs_component_denoms)) x <- .mfrm_moment_observed(x)
+    if (NROW(x$d_study)) x$d_study <- .mfrm_moment_plan_counts(x$d_study, x)
+  }
+  x$d_study <- .mfrm_apply_d_targets(x$d_study, targets)
+  ds <- .mfrm_gstudy_plans(x)
+  for (metric in c("G", "Phi")) {
+    rows <- ds[ds[[paste0("MeetsTarget", metric)]] %in% TRUE, , drop = FALSE]
+    if (nrow(rows)) rows <- rows[order(rows$TotalRatingsPerPerson, -rows[[metric]])[1L], , drop = FALSE]
+    x[[paste0("recommended_for_", tolower(metric))]] <- rows
+  }
+  x
+}
+
+.mfrm_moment_plan_counts <- function(tab, x) {
+  counts <- unname(x$design$count_columns)
+  if (!length(counts)) counts <- paste0(names(x$design$counts)[-1L], "s")
+  tab$TotalRatingsPerPerson <- (x$design$ratings_per_cell %||% 1) * apply(as.matrix(tab[counts]), 1L, prod)
+  tab
+}
+
+# Observed reliability is independent of the choice and order of future plans.
+# Nested children are counted per parent, including in the component divisors
+# used for reporting effective weights.
+.mfrm_moment_observed <- function(x, observed = NULL) {
+  if (!isTRUE(x$design$balanced) || !isTRUE(x$design$complete)) {
+    reason <- "Observed design is incomplete or unbalanced"
+    x$obs_component_denoms <- c(1, rep(NA_real_, length(x$components) - 1L))
+    gs <- .mfrm_gstudy_metrics(x$variance_components$Estimate[1L], NA_real_, NA_real_)
+    gs$GStatus <- gs$PhiStatus <- reason
+    x$g_study_summary <- gs
+    x$univariate <- data.frame(Kind = "Score", Score = x$scores,
+      UniverseVariance = diag(x$components$Person), G = NA_real_, Phi = NA_real_,
+      Status = "Unavailable", GStatus = reason, PhiStatus = reason, row.names = NULL)
+    return(x)
+  }
+  if (is.null(observed))
+    observed <- .mfrm_d_study_moments(x, weights = x$weights)$coefficients
+  counts <- x$design$counts
+  if (length(x$nesting)) counts[names(x$nesting)] <- x$design$child_counts[1L]
+  subsets <- .mfrm_mvgt_subsets(names(counts), x$nesting)
+  x$obs_component_denoms <- vapply(subsets, function(i) prod(counts[i[i != 1L]]), 0)
+  x$univariate <- .mfrm_fixed_counts(observed[observed$Kind == "Score", , drop = FALSE], x)
+  cc <- observed[which(observed$Kind == "Composite")[1L], , drop = FALSE]
+  x$g_study_summary <- data.frame(UniverseVar = cc$UniverseVariance, RelErrorVar = cc$RelativeErrorVariance,
+    AbsErrorVar = cc$AbsoluteErrorVariance, RelSEM = cc$RelativeSEM, AbsSEM = cc$AbsoluteSEM,
+    G = cc$G, Phi = cc$Phi, GStatus = cc$GStatus, PhiStatus = cc$PhiStatus)
+  x
+}
+
 .mfrm_validate_gstudy <- function(x) {
   if (!inherits(x, "mfrm_gtheory") || !identical(x$schema_version, 1L) ||
       !x$method_code %in% c("anova", "minque0", "urgenova", "reml") ||
       !is.list(x$components) || !is.list(x$design) || !is.data.frame(x$variance_components))
     stop("Recreate this G-Study with mfrm_g_study(); its saved result schema is unavailable or incompatible.", call. = FALSE)
+  if (identical(x$method_code, "reml") && !isTRUE(x$reml_design$identified)) {
+    if (is.null(x$reml_design))
+      stop("Recreate this REML G-study to check the design for identifiable components.", call. = FALSE)
+    .mfrm_check_reml_design(x$reml_design)
+  }
   invisible(x)
 }
 
@@ -297,18 +430,15 @@
     x$variance_components <- data.frame(Component = names(estimate), RawEstimate = unname(estimate),
       Estimate = unname(estimate), SE = NA_real_, df = NA_real_,
       PercentVariance = if (sum(estimate) > 0) 100*estimate/sum(estimate) else NA_real_,
-      ContainsPerson = grepl("Person|Residual", names(estimate)), row.names = NULL)
+      ContainsPerson = vapply(.mfrm_mvgt_subsets(names(x$design$counts), x$design$nesting),
+                              function(v) 1L %in% v, logical(1)), row.names = NULL)
     x$covariance_basis <- "Score- or composite-specific Gaussian moment covariance; request vcov() explicitly."
     x$d_study <- data.frame()
-    x$univariate <- NULL
-    x$g_study_summary <- .mfrm_gstudy_metrics(NA_real_, NA_real_, NA_real_)
     if (!is.null(req_grid) || (isTRUE(x$design$balanced) && isTRUE(x$design$complete))) {
       ds <- .mfrm_d_study_moments(x, design_grid = req_grid, weights = uw %||% default_w)
       x$d_study <- ds$coefficients
-      x$univariate <- ds$coefficients[ds$coefficients$Kind == "Score", , drop = FALSE]
-      cc <- ds$coefficients[ds$coefficients$Kind == "Composite", , drop = FALSE]
-      x$g_study_summary <- .mfrm_gstudy_metrics(cc$UniverseVariance[1L], cc$RelativeErrorVariance[1L], cc$AbsoluteErrorVariance[1L])
     }
+    x <- .mfrm_moment_observed(x, if (is.null(req_grid)) x$d_study)
     x$elapsed_sec <- NA_real_
   }
   # Optional method-specific numerical ingredients have fixed, explicit slots.
@@ -403,7 +533,7 @@ as.data.frame.mfrm_gtheory <- function(x, row.names = NULL, optional = FALSE,
   component <- match.arg(component)
   out <- switch(component,
     variance_components = as.data.frame(x$variance_components),
-    d_study = as.data.frame(x$d_study),
+    d_study = as.data.frame(.mfrm_set_gstudy_targets(x)$d_study),
     fixed_effects = as.data.frame(x$fixed_effects %||% data.frame(Term = character(), Estimate = numeric(), stringsAsFactors = FALSE))
   )
   if (!is.null(row.names)) {
@@ -415,22 +545,26 @@ as.data.frame.mfrm_gtheory <- function(x, row.names = NULL, optional = FALSE,
 }
 mfrm_d_study.mfrm_gtheory <- function(x, design_grid = NULL, ..., plan = NULL) {
   .mfrm_validate_gstudy(x)
+  targets <- .mfrm_gstudy_targets(x)
   if (!is.null(plan)) {
-    return(.mfrm_d_study_plan(x, plan = plan, ...))
+    if (!is.null(design_grid)) stop("Choose either `plan` or `design_grid`.", call. = FALSE)
+    return(.mfrm_apply_d_targets(.mfrm_d_study_plan(x, plan = plan, ...), targets))
   }
   if (x$method_code == "reml") {
-    return(.mfrm_d_study_reml(x, design_grid, ...))
+    return(.mfrm_apply_d_targets(.mfrm_d_study_reml(x, design_grid, ...), targets))
   }
   if (x$method_code == "urgenova") {
     d <- .mfrm_d_study_henderson(x, design_grid, ...)
-    return(.mfrm_fixed_counts(d, x))
+    return(.mfrm_apply_d_targets(.mfrm_fixed_counts(d, x), targets))
   }
   d <- .mfrm_d_study_moments(x, design_grid, ...)
-  d$coefficients <- .mfrm_fixed_counts(d$coefficients, x)
+  d$targets <- targets
+  d$coefficients <- .mfrm_apply_d_targets(.mfrm_moment_plan_counts(d$coefficients, x), targets)
   d
 }
 print.mfrm_gtheory <- function(x, ...) {
   .mfrm_validate_gstudy(x)
+  cat(.mfrm_d_target_note(x), "\n")
   if (x$method_code == "reml") return(.mfrm_gstudy_print_reml(x, ...))
   if (!is.null(x$design$facet_roles)) cat(x$design$score_convention, "\n")
   if (x$method_code == "urgenova") .mfrm_gstudy_print_henderson(x, ...)
@@ -439,9 +573,12 @@ print.mfrm_gtheory <- function(x, ...) {
 summary.mfrm_gtheory <- function(object, ...) {
   .mfrm_validate_gstudy(object)
   if (object$method_code == "urgenova") object <- .mfrm_refresh_gstudy(object)
+  else object <- .mfrm_set_gstudy_targets(object)
   out <- list(variance_components = object$variance_components, components = object$components,
     component_diagnostics = object$component_diagnostics, univariate = object$univariate,
-    g_study_summary = object$g_study_summary, d_study = object$d_study, method = object$method)
+    g_study_summary = object$g_study_summary, d_study = object$d_study, method = object$method,
+    targets = object$targets, recommended_for_g = object$recommended_for_g,
+    recommended_for_phi = object$recommended_for_phi)
   if (object$method_code == "reml") {
     out$fixed_effects <- object$fixed_effects
     out$reml_loglik <- object$reml_loglik
@@ -450,15 +587,33 @@ summary.mfrm_gtheory <- function(object, ...) {
   if (!is.null(object$design$facet_roles)) out$design <- object$design
   out
 }
-plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ..., show_notes = FALSE) {
- .mfrm_validate_gstudy(x)
- palette <- match.arg(palette)
- if (is.null(type)) type <- if(x$method_code %in% c("urgenova", "reml")) "dstudy" else "variance"
- type <- match.arg(type, c("dstudy", "variance"))
- p <- if (x$method_code %in% c("urgenova", "reml")) .mfrm_gstudy_plot_henderson(x, type=type, palette=palette, base_size=base_size, ...)
-      else if (type == "variance") .mfrm_gstudy_plot_moments(x, palette=palette, base_size=base_size, ...)
-      else plot(mfrm_d_study(x, ...), palette=palette, base_size=base_size)
- .mfrm_apply_plot_notes(p, show_notes = show_notes)
+plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis", "monochrome"),
+                               base_size = 11, ..., show_notes = FALSE, view = "split",
+                               target_g = NULL, target_phi = NULL) {
+  .mfrm_validate_gstudy(x)
+  moments <- x$method_code %in% c("anova", "minque0")
+  d_options <- !missing(view) || !is.null(target_g) || !is.null(target_phi)
+  if (is.null(type)) type <- if (moments && !d_options) "variance" else "dstudy"
+  type <- match.arg(type, c("dstudy", "variance"))
+  if (missing(palette) && type == "dstudy") palette <- "viridis"
+  palette <- match.arg(palette)
+  if (!moments) .mfrm_check_plot_dots(list(...), "draw", "plot.mfrm_gtheory()")
+  if (type == "variance") {
+    if (d_options) stop("`view` and coefficient targets apply only to `type = 'dstudy'`.", call. = FALSE)
+    p <- if (moments) .mfrm_gstudy_plot_moments(x, palette = palette, base_size = base_size, ...)
+         else .mfrm_gstudy_plot_henderson(x, palette = palette, base_size = base_size)
+  } else if (moments) {
+    # Keep a supplied grid, weights and component treatment when drawing an
+    # existing analysis. Explicit D-study arguments request a new projection.
+    d <- if (!length(list(...)) && NROW(x$d_study))
+      structure(list(coefficients = x$d_study, gstudy = x), class = "mfrm_multivariate_d_study")
+    else mfrm_d_study(x, ...)
+    p <- plot(d, palette = palette, base_size = base_size, view = view,
+              target_g = target_g, target_phi = target_phi)
+  } else {
+    p <- .tidymfrm_plot_dstudy(.mfrm_refresh_gstudy(x), palette, base_size, view, target_g, target_phi)
+  }
+  .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }
 
 .mfrm_quad_cached_audits <- function(fit) {

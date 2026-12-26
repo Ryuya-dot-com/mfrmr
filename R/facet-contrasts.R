@@ -20,6 +20,10 @@
 
 #' Signed contrasts of calibrated facet locations
 #'
+#' Compare two levels or weighted sets of levels on the fitted scale.
+#' For example, estimate a rater severity difference and check whether its
+#' interval lies inside, outside or across a prespecified tolerance band.
+#'
 #' @concept rater severity
 #' @concept rater comparison
 #' @param fit An mfrm_fit or mfrm_testlet calibration.
@@ -42,12 +46,12 @@
 #'   same ratings with different population mean terms or SD assumptions.
 #'   Keep the measurement model, category support, anchors, facet constraints
 #'   and integration settings the same. Both fits use the same contrast weights.
-#' @param readiness_scope `"strict"` (default) applies full-calibration readiness
-#'   gating. `"partial"` allows model-based contrasts among non-separated levels
-#'   in unpenalized additive RSM/PCM fits when the only readiness issues stem
-#'   from boundary-separated elements, using the spectral pseudoinverse of the
-#'   observed information matrix on the identified subspace (separated contrasts
-#'   remain withheld as `"no_finite_contrast_mle"`).
+#' @param readiness_scope `"strict"` (default) uses the usual calibration
+#'   and contrast checks. With local separation in RSM or PCM fits,
+#'   `"partial"` can recover model-based contrasts among non-separated
+#'   levels using the spectral pseudoinverse of the observed information
+#'   on the identified subspace. Free contrasts involving separated levels
+#'   remain withheld as `"no_finite_contrast_mle"`.
 #' @param type Return estimates, deletion influence, or the stored population
 #'   comparison (`"population"`).
 #' @param row.names Whether to print table row names.
@@ -61,12 +65,27 @@
 #'   Unavailable intervals have missing limits and an explicit status. Counts
 #'   describe retained rows. A paired block contains all nonzero-weight levels
 #'   for the same person, other facet levels and optional response identifier.
-#'   MatchedWithRepeat counts matched blocks with repeat observations of a
-#'   contributing level. Specify response_id to separate performances when
-#'   several responses share the same fitted identifiers. Intervals are
-#'   marginal and condition on fixed anchor and step values.
+#'   `MatchedWithRepeat` counts matched blocks with repeat observations of a
+#'   contributing level. Specify `response_id` to separate performances when
+#'   several responses share the same fitted identifiers. Pointwise intervals
+#'   condition on any anchors and step values fixed by design.
 #' @details
 #' \subsection{Reading decisions and tolerance bands}{
+#' For weights +1 and -1, the variance is the sum of the two variances
+#' minus twice their covariance. Comparing separate intervals for the two
+#' locations ignores this covariance. For a panel mean, divide each side's
+#' weights by the size of that panel to keep the contrast on the same
+#' scale. Record the signed weights, facet direction, software version,
+#' covariance basis, interval level and tolerance along with the status.
+#'
+#' The default strict checks include the contrast-specific exceptions
+#' described below. The partial recovery procedure requires local separation
+#' and identified directions. It is unavailable for sandwich intervals and
+#' testlet fits. Under MML the full model can still carry a quadrature
+#' warning because the complete covariance cannot be verified. Inspect
+#' the quadrature history and check the stability of the specific estimate
+#' and SE before drawing substantive conclusions.
+#'
 #' Check the status of the requested comparison before interpreting its
 #' sign. If the design cannot identify the difference, the two estimates
 #' alone cannot establish which rater was stricter.
@@ -111,22 +130,44 @@
 #' unrestricted person locations. It uses the fitted constraints, holds
 #' slopes and steps fixed, and is missing for a fixed contrast. A positive
 #' check neither measures precision nor establishes robustness to population
-#' assumptions. A negative check withholds the contrast. If the sole
-#' readiness flag is `population_assumption_linked`, a supported contrast
-#' may use the full MML covariance in unpenalized additive RSM and PCM fits
-#' with ordinary step and facet parameterizations. The calibration as a whole
-#' stays under review. No other readiness failure is waived.
+#' assumptions. A negative check withholds the contrast. If the only
+#' fit-wide flags are `population_assumption_linked` or
+#' `disconnected_design` or both, a supported contrast within one
+#' connected subset may use the full MML covariance in unpenalized additive
+#' RSM and PCM fits with ordinary step and facet parameterizations.
+#' The calibration as a whole stays under review. This exception does not
+#' waive other readiness failures.
+#'
+#' For MML fits from `fit_mfrm()`, `SinglePerson` flags a contrast that
+#' would lose identification if all ratings of one person were removed.
+#' The check uses the joint design of population means and facet locations,
+#' holding the fitted constraints, slopes, steps and contrast weights fixed.
+#' It runs without refitting. A missing value means the check was not applied
+#' (for example, to a fixed contrast). One shared person need not be decisive
+#' when other ratings or anchors identify the same contrast. Repeated ratings
+#' by the same person cannot supply a second independent link.
+#'
+#' With `SinglePerson = TRUE`, a model interval relies on the specified
+#' model and the contribution of that one person. A person-clustered
+#' sandwich comparison has status `single_person_facet`. Its estimate,
+#' SE, limits and covariance row and column are withheld. Other supported
+#' contrasts remain available. `confint()` names affected contrasts in the
+#' `single_person` attribute. A negative check does not establish adequate
+#' sample size or coverage. Seek additional independent links and check
+#' the sensitivity to plausible population assumptions.
 #'
 #' Supply `population_alternative` to examine a plausible alternative
 #' assumption. Read `summary(x, type = "population")` for both pointwise
-#' intervals and statuses. `Change` is alternative minus original, in logits.
+#' intervals and statuses. Compare `SinglePerson` with `AlternativeSinglePerson`
+#' to check the dependence under each specification.
+#' `Change` is alternative minus original, in logits.
 #' `SignReversed` flags strictly opposite signs. Both are missing unless
 #' both intervals are provided. The comparison is descriptive and supplies
 #' no interval for the change. Tolerance and deletion decisions still refer
 #' to the original fit. The two population specifications are in `x$design`.
 #' The same argument works with `facet_contrasts` in fit and workflow
 #' summaries and in [render_mfrm_report()]. Recreate older saved contrast
-#' tables from the calibration to apply the within-person support check.
+#' tables from the calibration to apply both support checks.
 #' }
 #'
 #' \subsection{Leave-one-out influence checks}{
@@ -215,15 +256,14 @@
 #' }
 #' @seealso [mfrm_anchor_sensitivity()] for contrasts after releasing each ability benchmark.
 #' @examples
-#' # 1. Standard FACETS-aligned RSM + JML rater contrasts against a +/-0.30 logit band
+#' # 1. Is R04 more severe than R02 by more than 0.30 logits?
 #' ratings <- load_mfrmr_data("example_core")
 #' fit <- fit_mfrm(
 #'   ratings,
 #'   person = "Person",
 #'   facets = c("Rater", "Criterion"),
 #'   score = "Score",
-#'   model = "RSM",
-#'   method = "JML"
+#'   model = "RSM"
 #' )
 #' rater_weights <- list(
 #'   R04_vs_R02 = c(R04 = 1, R02 = -1),
@@ -231,7 +271,12 @@
 #' )
 #' cmp <- mfrm_contrasts(fit, rater_weights, facet = "Rater", tolerance = 0.30)
 #' print(cmp)
-#' summary(cmp)[c("Contrast", "Decision", "Interpretation", "NextCheck")]
+#' summary(cmp)[c("Contrast", "Status", "Lower", "Upper", "Decision", "Interpretation", "NextCheck")]
+#' # The first interval lies above 0.30. The second crosses 0.30 despite
+#' # excluding zero. Reproduce the first SE using the joint covariance.
+#' V <- vcov(fit, facet = "Rater")
+#' se <- sqrt(V["R04", "R04"] + V["R02", "R02"] - 2 * V["R04", "R02"])
+#' stopifnot(abs(se - cmp$estimates$SE[1]) < 1e-8)
 #'
 #' # 2. Leave-one-out person influence check on a small CML panel
 #' small_panel <- expand.grid(Person = 1:8, Rater = c("A", "B"), Criterion = c("x", "y"))
@@ -250,7 +295,8 @@
 #'   c("OmittedPerson", "Change", "Status", "DecisionChanged")
 #' ]
 #'
-#' # 3. Confounded split panels: Panel B minus Panel A is unidentified under disjoint criteria
+#' # 3. Expect a rank warning. Disjoint criteria confound the panel difference
+#' # even though differences within each panel remain identifiable.
 #' split_data <- readRDS(system.file("examples", "split-panels.rds", package = "mfrmr"))
 #' fit_split <- fit_mfrm(
 #'   split_data,
@@ -274,6 +320,8 @@
 #'   tolerance = 0.30
 #' )
 #' print(split_cmp)
+#' stopifnot(split_cmp$estimates$Status[1] == "unidentified_contrast",
+#'           all(split_cmp$estimates$Status[2:3] == "provided"))
 #'
 #' # 4. Two shared persons connect raters assigned primarily to different groups
 #' panel <- subset(ratings, (Group == "A") == (Rater %in% c("R01", "R02")) |
@@ -283,7 +331,23 @@
 #'                     population_formula = ~ Group, person_data = unique(panel[c("Person", "Group")]))
 #' gap <- list(PanelGap = c(R01 = -.5, R02 = -.5, R03 = .5, R04 = .5))
 #' comparison <- mfrm_contrasts(common, gap, "Rater", population_alternative = grouped)
-#' summary(comparison, type = "population")
+#' # The same ratings give opposite signs when group means are allowed to differ.
+#' # The change is descriptive. It does not test which population model is correct.
+#' sensitivity <- summary(comparison, type = "population")
+#' sensitivity
+#' stopifnot(sensitivity$SignReversed, comparison$estimates$SharedPersons == 2)
+#'
+#' # Keep only one shared person. Allowing separate group means now makes
+#' # this person essential for the panel gap. R02 - R01 still has support.
+#' one <- subset(panel, Person != "P002" | (Group == "A") == (Rater %in% c("R01", "R02")))
+#' f_one <- fit_mfrm(one, "Person", c("Rater", "Criterion"), "Score", method = "MML",
+#'                   population_formula = ~ Group, person_data = unique(one[c("Person", "Group")]),
+#'                   warn_connectivity = FALSE)
+#' w <- c(gap, list(A21 = c(R02 = 1, R01 = -1)))
+#' robust <- mfrm_contrasts(f_one, w, "Rater", se_type = "sandwich")
+#' summary(robust)[c("Contrast", "SinglePerson", "Status", "SE")]
+#' stopifnot(identical(robust$estimates$Status, c("single_person_facet", "provided")))
+#' @concept rater severity
 #' @export
 mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_character_,
                            level = 0.95, se_type = c("model", "sandwich"), response_id = NULL, tolerance = NULL,
@@ -502,6 +566,17 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
     else if (!is.finite(estimates[i]) || !is.matrix(V) ||
              !all(s %in% intersect(rownames(V), colnames(V)))) status[i] <- "covariance_unavailable"
   }
+  single <- rep(NA, length(labels))
+  if (mml && any(status == "")) {
+    # Use the fitted free basis, including the constraints on all other
+    # facets. Keep penalized interactions out as in the location rank check.
+    check <- which(status == "")
+    single[check] <- .mfrm_single_person_contrast(enc, free_coef[check, , drop = FALSE],
+      facet_cols = cols, alpha = fit$alpha_obs,
+      exclude_interactions = isTRUE(fit$control$interaction_l2_pen > 0) &&
+        !isTRUE(fit$control$facet_l2_pen > 0))
+    if (se_type == "sandwich") status[single %in% TRUE] <- "single_person_facet"
+  }
   eligible <- which(status == "")
   for (i in eligible) for (j in eligible[eligible <= i]) {
     a <- free[[i]]
@@ -567,6 +642,7 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   report$SharedResponses <- overlap$responses
   if (mml) {
     report$WithinPersonSupport <- within
+    report$SinglePerson <- single
     report$ComparedPersons <- vapply(support, function(s) {
       rows <- enc$facet_mat0[, index] %in% (match(s, enc$facet_levels[[index]]) - 1L) & enc$weight > 0
       length(unique(enc$person0[rows]))
@@ -697,14 +773,16 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
              Change = ifelse(usable, alt$Estimate - base$Estimate, NA_real_),
              SignReversed = ifelse(usable, sign(alt$Estimate) * sign(base$Estimate) < 0, NA),
              Lower = base$Lower, Upper = base$Upper, AlternativeLower = alt$Lower,
-             AlternativeUpper = alt$Upper, Status = base$Status, AlternativeStatus = alt$Status)
+             AlternativeUpper = alt$Upper, Status = base$Status, AlternativeStatus = alt$Status,
+             SinglePerson = base$SinglePerson, AlternativeSinglePerson = alt$SinglePerson)
 }
 
 .mfrm_check_saved_mml_contrasts <- function(x) {
-  if (identical(x$design$Estimator, "MML") && !"WithinPersonSupport" %in% names(x$estimates) &&
+  if (identical(x$design$Estimator, "MML") &&
+      !all(c("WithinPersonSupport", "SinglePerson") %in% names(x$estimates)) &&
       !any(startsWith(x$design$PopulationMode %||% "", "testlet:"), na.rm = TRUE))
     warning(warningCondition(
-      "This saved MML comparison predates the within-person support check. Run mfrm_contrasts() again on the calibration.",
+      "This saved MML comparison predates current support checks. Run mfrm_contrasts() again on the calibration to check dependence on one person.",
       class = "mfrm_population_link_warning", call = NULL))
 }
 
@@ -753,6 +831,7 @@ summary.mfrm_contrasts <- function(object, ..., tolerance = NULL, type = c("esti
   key <- if ("DecisionReason" %in% names(tab)) tab$DecisionReason else
     ifelse(tab$Interpretation == "Interval available", "provided", as.character(tab$Status))
   groups <- list(
+    "on hold because identification depends on one person" = key %in% "single_person_facet",
     "on hold for a population link" = tab$Interpretation == "Population link required",
     "not identified" = key %in% "unidentified_contrast",
     "fixed by design" = key %in% "fixed_by_design",
@@ -912,6 +991,8 @@ confint.mfrm_contrasts <- function(object, parm = NULL, level = object$estimates
   flagged <- tab$Status != "provided"
   if (any(flagged))
     attr(bounds, "reason_code") <- stats::setNames(tab$Status[flagged], tab$Contrast[flagged])
+  single <- which(tab$SinglePerson %in% TRUE)
+  if (length(single)) attr(bounds, "single_person") <- tab$Contrast[single]
   if (any(tab$Status == "scale_weakly_identified")) .mfrm_warn_joint("review")
   bounds
 }
@@ -1015,6 +1096,8 @@ confint.mfrm_contrasts <- function(object, parm = NULL, level = object$estimates
   out$Status <- out$Detail <- out$LinkBasis <- rep(NA_character_, length(idx))
   if (fit$method == "MML") {
     out$WithinPersonSupport <- rep(NA, length(idx))
+    out$BaselineSinglePerson <- base$SinglePerson[idx]
+    out$SinglePerson <- rep(NA, length(idx))
     out$ComparedPersons <- rep(NA_integer_, length(idx))
   }
   out$MissingStepCategories <- rep(NA_integer_, length(idx))
@@ -1096,7 +1179,7 @@ confint.mfrm_contrasts <- function(object, parm = NULL, level = object$estimates
       messages <- c(messages, conditionMessage(ref))
     } else {
       fields <- c(values, "Status", "LinkBasis")
-      if (fit$method == "MML") fields <- c(fields, "WithinPersonSupport", "ComparedPersons")
+      if (fit$method == "MML") fields <- c(fields, "WithinPersonSupport", "SinglePerson", "ComparedPersons")
       out[rows, fields] <- ref[fields]
     }
     if (length(messages)) out$Detail[rows] <- paste(unique(messages), collapse = " / ")

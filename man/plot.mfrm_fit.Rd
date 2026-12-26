@@ -11,7 +11,7 @@
 \alias{plot.mfrm_multivariate_d_study}
 \title{Color-Vision-Safe ggplot2 Visualizations for Many-Facet Models and Diagnostics}
 \description{
-Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise \code{RajuSA-Welch} bias tables, DFF screens, test information curves, and rater drift trajectories. Every multi-group aesthetic pairs color (\code{"okabe_ito"}, \code{"viridis"}, or strict \code{R == G == B} \code{"monochrome"}) with distinct point \code{shape} and \code{linetype} encodings. Page and selection counts can appear even when notes are hidden. Interpretation notes remain available in \code{attr(p, "mfrm_notes")}.
+Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics, G/D-Studies, pairwise \code{RajuSA-Welch} bias tables, DFF screens, test information curves, and rater drift trajectories. Where available, shapes and line types supplement colour. Check the legend and labels, especially in grayscale. Page and selection counts can appear even when notes are hidden. Interpretation notes remain available in \code{attr(p, "mfrm_notes")}.
 }
 \usage{
 \method{plot}{mfrm_bias}(
@@ -39,7 +39,7 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
   x,
   type = c("wright", "pathway", "steps", "category_curves", "persons",
     "raters", "person_fit", "residual_qq", "slopes", "qc",
-    "fit_sensitivity", "cut_sensitivity", "anchors"),
+    "fit_sensitivity", "cut_sensitivity", "anchors", "group_contrasts"),
   palette = c("okabe_ito", "viridis", "monochrome"), facet = NULL,
   base_size = 11, ..., fit_statistic = c("infit", "outfit", "both"),
   interactive = FALSE, show_notes = FALSE)
@@ -47,7 +47,7 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
 \method{plot}{mfrm_gtheory}(
   x, type = NULL,
   palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...,
-  show_notes = FALSE)
+  show_notes = FALSE, view = "split", target_g = NULL, target_phi = NULL)
 
 \method{plot}{mfrm_information}(
   x, type = c("information", "ccc", "level_information"),
@@ -63,7 +63,7 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
 
 \method{plot}{mfrm_multivariate_d_study}(
   x, palette = c("okabe_ito", "viridis", "monochrome"), base_size = 11, ...,
-  show_notes = FALSE)
+  show_notes = FALSE, view = "split", target_g = NULL, target_phi = NULL)
 }
 \arguments{
   \item{per_page}{Positive integer number of DFF levels or facet locations
@@ -82,16 +82,21 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
     For fitted models with \code{type = "persons"}, the nominal level of
     the horizontal Real-SE intervals, supplied in \code{...}.}
   \item{se_type}{Model or person-clustered sandwich standard errors for testlet plots.}
+  \item{view}{D-study display. Choose \code{"split"} (separate panels),
+    \code{"G"}, \code{"Phi"} or \code{"overlay"} (both together).}
+  \item{target_g, target_phi}{Optional D-study reference values for
+    this plot only. Each is one number from 0 to 1, inclusive.
+    \code{NULL} uses the corresponding saved target.}
   \item{interactive}{For fits, return a Plotly widget for Wright maps, category curves, raters, pathways or fit sensitivity. Requires the optional plotly package. The widget includes the plot notes.}
   \item{show_notes}{Logical; if \code{TRUE}, displays \code{attr(p, "mfrm_notes")} as a caption or below a Plotly widget.}
   \item{fit_statistic}{Horizontal mean-square statistic for pathway and rater plots. Use \code{"both"} for separate Infit and Outfit panels on the same scale.}
   \item{x}{An \pkg{mfrmr} model, diagnostic, bias, DFF, information, drift, G/D-Study object.}
-  \item{type}{Character string selecting the visualization panel: for DFF, \code{"contrast"} (default; two-group contrast forest or multi-group pairwise contrast forest), \code{"pairwise"}, \code{"support"}, or \code{"review"} (summary table plot for two-group or multi-group screens), as described in \code{\link{analyze_dff}}; for diagnostic objects, \code{"pathway"}, \code{"residual_pca"} (first residual contrast), or \code{"fit_sensitivity"}; for fitted models, \code{"wright"}, \code{"pathway"}, \code{"steps"}, \code{"category_curves"}, \code{"persons"}, \code{"raters"}, \code{"person_fit"}, \code{"residual_qq"}, \code{"slopes"} (GPCM), \code{"qc"}, \code{"fit_sensitivity"} (flagged counts across MnSq ranges), \code{"cut_sensitivity"} (pass rate and 90\% borderline counts across candidate \code{Fair(M)} cutoffs), or \code{"anchors"} (one-step anchor displacement with conditional Wald CIs); for G-Studies, \code{"dstudy"} or \code{"variance"} (\code{NULL} chooses D-Study for Henderson and component variance for ANOVA/MINQUE); for bias, \code{"forest"} or \code{"pairwise"}; for information, \code{"information"}, \code{"level_information"} or \code{"ccc"}; for drift, \code{"trajectory"} or \code{"contrasts"}.}
+  \item{type}{Character string selecting the visualization panel: for DFF, \code{"contrast"} (default; two-group contrast forest or multi-group pairwise contrast forest), \code{"pairwise"}, \code{"support"}, or \code{"review"} (summary table plot for two-group or multi-group screens), as described in \code{\link{analyze_dff}}; for diagnostic objects, \code{"pathway"}, \code{"residual_pca"} (first residual contrast), or \code{"fit_sensitivity"}; for fitted models, \code{"wright"}, \code{"pathway"}, \code{"steps"}, \code{"category_curves"}, \code{"persons"}, \code{"raters"}, \code{"person_fit"}, \code{"residual_qq"}, \code{"slopes"} (GPCM), \code{"qc"}, \code{"group_contrasts"}, \code{"fit_sensitivity"} (flagged counts across MnSq ranges), \code{"cut_sensitivity"} (pass rate and 90\% borderline counts across candidate \code{Fair(M)} cutoffs), or \code{"anchors"} (one-step anchor displacement with conditional Wald CIs); for G-Studies, \code{"dstudy"} or \code{"variance"} (\code{NULL} chooses D-study for Henderson and REML and component variance for ANOVA/MINQUE, unless a D-study view or target is specified); for bias, \code{"forest"} or \code{"pairwise"}; for information, \code{"information"}, \code{"level_information"} or \code{"ccc"}; for drift, \code{"trajectory"} or \code{"contrasts"}.}
   \item{top_n}{Maximum number of ranked bias cells or DFF elements to display.
     With \code{per_page}, the default cap of 25 is lifted. An explicit
     \code{top_n} limits the whole selection before splitting it into pages.
     DFF support shows the first elements in the selected or saved order, including exclusions.}
-  \item{palette}{DFF and paged plots default to \code{"viridis"}. Available palettes are \code{"okabe_ito"} (default for other plots), \code{"viridis"}, or strict \code{"monochrome"} grayscale.}
+  \item{palette}{D-study projections, DFF, paged plots, \code{"persons"}, \code{"qc"} and \code{"group_contrasts"} default to \code{"viridis"}. Available palettes are \code{"okabe_ito"} (default for other plots), \code{"viridis"}, or strict \code{"monochrome"} grayscale.}
   \item{base_size}{Base font size in points (default \code{11}).}
   \item{...}{Additional plotting options. For \code{type = "wright"}, \code{person_fill} defaults to \code{"fair_average"} for \code{"histogram"} and \code{"dots"} (reserving colour strictly for person expected ratings while keeping facet and step markers in dark neutral shapes), or \code{"constant"} for \code{"stars"} and \code{"density"}. Pass \code{person_fill = "constant"} for solid histogram bars with the right-hand ruler, or \code{fair_average = TRUE} to show both.}
   \item{facet}{Optional facet name filter for pathway plots, rater diagnostics and testlet locations.
@@ -105,6 +110,43 @@ plots. Use \code{plots[[2]]} to access the second. A single page returns
 a \code{ggplot} object. Other plots return a \code{ggplot} object or, for fits with \code{interactive = TRUE}, a Plotly widget with diagnostic and scale notes attached in \code{attr(p, "mfrm_notes")}.
 }
 \details{
+Start with a Wright map for the location of people and rating
+conditions, a category curve for the response model, or a pathway plot
+for fit. Check calibration readiness and the number of displayed cases.
+For reporting, save the plotted object, scale, interval basis, subset
+and any thresholds along with the underlying estimates.
+
+Use \code{plot(gt, type = "dstudy")} for a G-study and
+\code{plot(d)} for a multivariate D-study. The default
+\code{view = "split"} separates the two questions. Use
+\code{view = "G"} for relative standing under common scoring conditions,
+\code{view = "Phi"} for absolute decisions against a fixed standard, or
+\code{view = "overlay"} to compare both on one set of axes.
+For multivariate projections, match the scenario and score to rows of
+\code{d$coefficients} before comparing allocations.
+Henderson and REML curves vary the first random facet count along the
+horizontal axis and group by the second, if present. With more random
+facets the plot shows a slice of the grid. Inspect
+\code{attr(p, "mfrm_notes")} for the counts held constant.
+
+Each reference line uses the corresponding stored target, defaulting
+to \code{0.80} when no targets were saved. Justify these planning
+choices for the intended use. Set \code{target_g} or \code{target_phi} in
+\code{plot()} to change that reference for one figure. Equal targets
+share a line in \code{"overlay"}. The projected
+coefficients, saved flags and recommendations stay unchanged. Use
+\code{\link{mfrm_g_study}} or \code{\link{step_mfrm_gtheory}} to set
+the targets used for decisions. Check uncertainty before relying on a
+small difference between a projection and its target.
+
+For \code{type = "cut_sensitivity"}, \code{cut_grid} specifies candidate
+Fair(M) cutoffs in rubric units. Pass \code{min_obs_for_decision} in
+\code{...} to set the minimum number of positive-weight ratings. A direct
+fit defaults to two. A workflow inherits its diagnostic setting unless
+overridden. Inspect \code{attr(p, "cut_table")$DecisionEligible} at
+each cutoff. Pending cases stay out of the pass-rate denominator.
+If nobody is eligible at any cutoff, the plot stops with a reason.
+
 For a fit using \code{step_formula}, residual diagnostics and pass rates
 require a valid step calibration. If that calibration fails,
 \code{type = "residual_qq"} and \code{type = "cut_sensitivity"} stop
@@ -327,7 +369,24 @@ Unready fits contribute no evaluable elements. To display the symmetric
 curve comparing one MnSq and the joint MnSq and ZSTD rule, supply
 \code{half_widths} or \code{zstd_limit}.
 
+Use \code{type = "group_contrasts"} with the same named
+\code{group_contrasts} request as in \code{summary(fit)}. See
+\code{\link{mfrm_group_contrasts}} for the three views, the order of
+subtraction and the population assumptions. In the default forest view,
+\code{se_type = "both"} compares model and person-clustered intervals.
+A blank row with a reason means the contrast was withheld.
+
 The \code{"persons"} plot retains finite ability and Fair(M) pairs.
+With \code{cut_scores}, a ring identifies a pending decision. A line is
+a rubric cutoff, not a decision on every plotted person. The minimum
+number of positive-weight ratings is \code{min_obs_for_decision} (default
+two for a fit). Use \code{attr(p, "cut_table")} for the full denominators
+and \code{attr(p, "person_decisions")} to look up each person's
+\code{Decision}, \code{PositiveRatings} and \code{Plotted} status at each
+cutoff. A resolved extreme score can contribute to the decision table
+without having finite coordinates. With more than three cutoffs use
+the tables for exact counts at each cutoff.
+
 Horizontal intervals use the normal approximation in
 \code{confint(x, component = "person", se_type = "real", level = 0.95)}.
 Set \code{level} to a value between zero and one, for example 0.89.
@@ -339,6 +398,14 @@ has no interval bar. In \code{"qc"}, facet Infit and person Outfit use
 separate sets of finite values. The person panel requires finite ability
 and Outfit, regardless of Infit. Empty panels retain their positions.
 Check \code{attr(p, "mfrm_notes")} for the numbers plotted.
+The four QC panels screen for facet Infit outside 0.70 to 1.30,
+person Outfit above 1.50, a falling step threshold within a scale
+and absolute Pearson residuals of at least two. The third panel
+counts comparisons of successive finite steps, not steps. These
+rules prompt review. They are not tests of rater quality. Use
+\code{subset(p$data, Status == "Flagged")} and inspect \code{Target}.
+Use \code{InputRow} to find a residual in the original data where
+available. \code{RetainedRow} indexes the data used for estimation.
 
 The \code{"person_fit"} panel plots Outfit against the reported person-fit
 index from \code{compute_person_fit_indices()}: conditional \eqn{l_z^*}
@@ -365,14 +432,20 @@ finite-sample coverage.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
-fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score")
+fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+                 rating_min = 1, rating_max = 4)
+# Read heights in logits. The colours of person tiles use rubric points.
 p1 <- plot(fit, type = "wright", palette = "okabe_ito")
-p2 <- plot(fit, type = "category_curves", palette = "viridis")
-p2 + ggplot2::labs(colour = "Score", shape = "Score", linetype = "Score")
+# Curves give probabilities. A crossing of adjacent categories marks
+# equal probabilities in this particular calibrated rating context.
+context <- data.frame(Rater = "R04", Criterion = "Content")
+p2 <- plot(fit, type = "category_curves", newdata = context, palette = "viridis")
+p2 + ggplot2::labs(colour = "Score", linetype = "Score")
+# Large departures in the tails call for checking individual residuals.
 p3 <- plot(fit, type = "residual_qq", palette = "monochrome")
+p3
 attr(p1, "mfrm_notes")
-p1 + ggplot2::labs(title = "Writing assessment", subtitle = "First session",
-                   caption = "All raters") + ggplot2::theme(legend.position = "bottom")
+p1 + ggplot2::theme(legend.position = "bottom")
 plot(fit, type = "wright", show_notes = TRUE)
 plot(fit, type = "wright", person_fill = "fair_average", binwidth = 0.5)
 plot(fit, type = "wright", person_display = "dots", person_fill = "fair_average")
@@ -380,7 +453,11 @@ plot(fit, type = "wright", person_display = "dots", compact = TRUE)
 plot(fit, type = "persons", level = 0.89)
 ruler <- plot(fit, type = "wright", person_display = "stars", yardstick = 2)
 attr(ruler, "mfrm_fair_average")
-plot(fit, type = "wright", newdata = data.frame(Rater = "R04", Criterion = "Content"))
+plot(fit, type = "wright", newdata = context)
+# Vary the standard while keeping the exposure rule fixed.
+cuts <- plot(fit, type = "cut_sensitivity", cut_grid = c(2.5, 3),
+             min_obs_for_decision = 2L, palette = "viridis")
+attr(cuts, "cut_table")[c("CutFairM", "DecisionEligible", "PendingCount", "PassRatePct")]
 if (interactive() && requireNamespace("plotly", quietly = TRUE))
   plot(fit, type = "category_curves", interactive = TRUE)
 }

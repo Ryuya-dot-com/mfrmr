@@ -15,8 +15,10 @@ as in \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}.}
 
 \item{facet}{Name of the facet whose locations are compared.}
 
-\item{tolerance}{Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.}
 \item{level}{Confidence level for two-sided model-based Wald intervals.}
+
+\item{tolerance}{Optional practical tolerance in logits. Supply a
+nonnegative half-width or lower and upper limits containing zero.}
 }
 \value{
 A data frame with one row per contrast in the original calibration
@@ -27,12 +29,21 @@ unavailable estimate makes the corresponding change missing. \code{Status}
 gives the contrast-specific inference decision, and \code{Detail} records
 refit warnings or errors. \code{RetainedRows} counts ratings before any JML
 treatment of free persons with extreme totals.
+For MML, \code{SinglePerson} marks a contrast whose identification depends
+on one person in the current fit. Its model interval needs particular
+care. A missing flag means the check was not applied.
 }
 \description{
-Sensitivity of facet contrasts to individual ability benchmarks
+Check whether a rater or criterion comparison depends on a particular
+fixed ability. Each refit frees one benchmark and keeps its ratings.
 }
 \details{
-The tolerance applies to the signed facet contrast under each calibration. The Change column is the shift from the baseline contrast.
+Compare \code{Change} across releases of the same contrast. The
+interval and any tolerance \code{Decision} concern the signed contrast
+(\code{Estimate}) in that calibration. No interval is computed for \code{Change}.
+Report the original fixed values, contrast weights, and any failed
+refits alongside the observed changes.
+
 Each refit uses the same ratings, weights, threshold structure,
 facet constraints and estimation controls. Only one ability is freed at a
 time. All free parameters, including free thresholds, are re-estimated.
@@ -49,7 +60,13 @@ a <- data.frame(Facet = "Person", Level = c("P001", "P002"), Anchor = c(-1, 1))
 f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
               method = "MML", anchors = a)
 w <- list(accuracy_content = c(Accuracy = 1, Content = -1))
-mfrm_anchor_sensitivity(f, w, facet = "Criterion")
+# Compare Accuracy minus Content against an illustrative +/-0.30 logit band.
+s <- mfrm_anchor_sensitivity(f, w, facet = "Criterion", tolerance = 0.30)
+s[, c("ReleasedID", "Estimate", "Change", "Lower", "Upper", "Status", "Decision")]
+# The baseline has both benchmarks fixed. Every refit keeps both scripts.
+base <- is.na(s$ReleasedID)
+stopifnot(sum(base) == 1L, all(s$RetainedRows == nrow(d)),
+          max(abs(s$Change - (s$Estimate - s$Estimate[base]))) < 1e-10)
 }
 \seealso{
 \code{\link[=fit_mfrm]{fit_mfrm()}}, \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}, \code{\link[=anchor_to_baseline]{anchor_to_baseline()}}

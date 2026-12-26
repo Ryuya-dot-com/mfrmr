@@ -11,12 +11,12 @@
 #' @section Choose an analysis route:
 #' - **Measurement:** [describe_mfrm_data()] reviews rating rows and the design;
 #'   [fit_mfrm()] estimates Person abilities, facet effects and category steps
-#'   within the selected model's scope. Read `summary(fit)$decision` before
+#'   within the selected model's scope. Read `summary(fit)$readiness` before
 #'   interpreting the estimates. The example below starts with bundled ratings.
 #' - **Assessment planning:** [mfrm_g_study()] estimates observed-score variance
 #'   components; [mfrm_d_study()] compares specified rater/task plans. Neither
 #'   requires an MFRM fit. G/Phi refer to the declared score and replication plan.
-#' - **Rater feedback:** [interrater_agreement_table()] describes agreement,
+#' - **Rater feedback:** [interrater_agreement()] describes agreement,
 #'   [diagnose_mfrm()] reviews supported response-fit diagnostics, and
 #'   [estimate_bias()] / [analyze_dff()] address specified interaction/group
 #'   questions. Severity, agreement and fit are different targets.
@@ -29,9 +29,8 @@
 #' and reporting tutorials address the corresponding decisions; list installed
 #' tutorials with `vignette(package = "mfrmr")`.
 #'
-#' [mfrmr_workflow_methods] connects the main result objects. Use
-#' [mfrmr_methods_reference] to locate definitions and methodological sources,
-#' or the Fair Average guide for FACETS Table 7, 13 and 14 column mappings.
+#' Use [mfrm_workflow()] to connect stages and [mfrm_group_contrasts()]
+#' for group comparisons on the observed panel.
 #' Function help gives the installed version's arguments, calculations and
 #' limitations. Additional packages are required only by the features that name
 #' them in their help. Cite `citation("mfrmr")` and the methods actually used.
@@ -39,10 +38,8 @@
 #' @section Saved analyses:
 #' Keep complete result objects with [base::saveRDS()] and record the package
 #' version and analysis settings. Reopening with [base::readRDS()] does not
-#' update calculations. [mfrmr_compatibility_layer] distinguishes redisplaying,
-#' recomputing derived results and refitting when updating older analyses.
-#' For scoring against a portable fixed calibration, use
-#' [mfrm_calibration_workflow]; this is a different artifact from a saved fit.
+#' update the original calibration. Check [mfrmr_migration] before refitting
+#' or using [mfrm_calibration_bundle()] to score against a fixed calibration.
 #'
 #' @section Interpretation:
 #' Model, estimator, score coding, assignment and uncertainty assumptions must
@@ -51,32 +48,21 @@
 #' status/reason fields state the applicable restrictions; a review flag is
 #' not an automatic judgment of rater quality or fairness.
 #' @examples
-#' # Load the package
-#' library(mfrmr)
-#'
-#' # Load example ratings and look at the first six rows
-#' ratings <- load_mfrmr_data("example_operational")
-#' head(ratings)
-#'
-#' # Fit the model
-#' fit <- fit_mfrm(
-#'   data = ratings,
+#' ratings <- load_mfrmr_data("example_core")
+#' wf <- mfrm_analysis(
+#'   ratings,
 #'   person = "Person",
 #'   facets = c("Rater", "Criterion"),
 #'   score = "Score",
-#'   rating_min = 1, rating_max = 4, category_policy = "preserve",
-#'   method = "MML",
-#'   model = "RSM"
+#'   model = "RSM", method = "MML", rating_min = 1, rating_max = 4
 #' )
-#'
-#' # Read the interpretation status before examining or plotting estimates
-#' results <- summary(fit)
-#' results$decision
-#' results$person_overview # One row summarizing person ability estimates
-#' results$facet_overview  # One row per facet: number of levels, mean, SD, range
-#'
-#' # Plot the results (Wright map) within the reported interpretation limits
-#' plot(fit)
+#' # Check whether the calibration is ready before reading the rater table.
+#' glance(wf)[c("connected", "converged", "inference_status")]
+#' # Compare locations in logits. Infit near one indicates residual
+#' # variation near its model expectation. A flag calls for review.
+#' tidy(wf, "raters")[c("term", "estimate", "std.error", "fit_basis", "infit_mnsq")]
+#' # Keep these details with the original ratings for a methods section.
+#' summary(wf)$methods_specification
 #' @importFrom utils combn data globalVariables head modifyList packageVersion
 #' @importFrom utils read.csv tail write.csv
 #' @importFrom graphics abline arrows axis barplot dotchart hist image legend lines mtext plot plot.new points rect segments text title

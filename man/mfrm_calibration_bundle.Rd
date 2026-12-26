@@ -23,7 +23,8 @@ for example \code{"writing-2026-v1"}. Use a new label when recalibrating.}
 \item{bundle}{A calibration bundle returned by \code{mfrm_calibration_bundle()}.}
 
 \item{newdata}{Nonempty long-format data frame with the original person,
-facet, score and any designated weight column.}
+facet, score and any designated weight column. Include all testlet
+columns for a testlet calibration.}
 \item{leave_one_out}{Optional name of a calibrated facet, such as \code{"Item"}
 or \code{"Rater"} (for \code{mfrm_testlet}, any fixed facet or testlet column).
 Omit each observed level in turn and rescore affected people.}
@@ -39,8 +40,10 @@ parameters. \code{score_mfrm_bundle()} checks bundle integrity and returns
 \code{scores} (Person, Estimate, SE and Status), \code{manifest} (a named character
 vector) and \code{row_events} keyed to one-based incoming row numbers.
 With \code{cut_scores}, \code{scores$Category} uses unrounded converged estimates.
-With \code{leave_one_out}, \code{influence} compares each exposed person's WLE
-and conditional SE before and after removing all retained rows for a level.
+With \code{leave_one_out}, \code{influence} compares each exposed person's
+score and uncertainty before and after removing all retained rows for
+a level. These are WLE and conditional SE for an ordinary fit or EAP
+and posterior SD for a testlet fit.
 \code{Change} is the reduced estimate minus the original. When cuts are supplied,
 \code{DecisionChanged} compares ordered categories. If either score is unavailable
 the comparison is missing. \code{influence_summary} counts affected, comparable
@@ -62,9 +65,19 @@ Fixed scoring requires an observed pair on every retained row.
 The bundle contains the specification, frozen facet and interaction locations,
 slopes, cumulative steps and category bounds. Original calibration ratings
 and fitted person scores are omitted. Use the captured readiness status
-when deciding whether to adopt the calibration. Fits saved before provenance
-was recorded and fits returned by the simulation batch runner require a
-fresh \code{\link[=fit_mfrm]{fit_mfrm()}} call to create a bundle.
+when deciding whether to adopt the calibration. If fit-time provenance or
+scale-identification information is missing, refit the original ratings
+with \code{\link[=fit_mfrm]{fit_mfrm()}} or \code{\link[=fit_mfrm_testlet]{fit_mfrm_testlet()}}
+as appropriate. This also applies to batch fits without provenance.
+Scoring requires bundle format version 2.
+
+Save the bundle and the batch manifest. Distinguish the calibration label
+(\code{bundle_version}) from the software versions used for calibration
+and scoring (\code{calibration_mfrmr} and \code{scoring_mfrmr}).
+Check \code{calibration_readiness} and each person's \code{Status} before
+using a cut. Preserving a scale assumes its rubric and calibrated facet
+effects still apply to the incoming cohort. A matching fingerprint cannot
+test this assumption.
 
 Input fingerprints cover the model columns in role order, with rows in input
 order. They preserve storage type, factor levels and missing values, use
@@ -101,9 +114,19 @@ path <- tempfile(fileext = ".rds")
 saveRDS(bundle, path)
 batch <- score_mfrm_bundle(readRDS(path), ratings[incoming, ])
 batch$scores
+# Replaying the frozen parameters gives the same WLEs without recalibration.
+stopifnot(identical(batch$scores, predict(bundle, ratings[incoming, ])))
+batch$manifest[c("bundle_version", "calibration_mfrmr", "scoring_mfrmr",
+                 "scoring_method", "scoring_SE", "calibration_readiness")]
 review <- score_mfrm_bundle(bundle, ratings[incoming, ], leave_one_out = "Rater", cut_scores = 0)
+# Both scores are above the example cut. Check how often removing a
+# rater changes a category and how many comparisons were possible.
+review$scores
 review$influence_summary
-render_mfrm_report(review)
+s <- review$influence_summary
+stopifnot(all(s$Affected == s$Comparable + s$Unavailable))
+report <- render_mfrm_report(review)
+stopifnot(grepl(review$manifest[["bundle_sha256"]], report, fixed = TRUE))
 unlink(path)
 \donttest{
 # Freeze a random-testlet calibration and score incoming examinees with EAP.
@@ -113,6 +136,8 @@ t_fit <- fit_mfrm_testlet(ratings[!incoming, ], "Person", "Rater",
 t_bundle <- mfrm_calibration_bundle(t_fit, "testlet-v1")
 t_batch <- score_mfrm_bundle(t_bundle, ratings[incoming, ],
     leave_one_out = "Rater", cut_scores = 0)
+# Here SE is the posterior SD conditional on the frozen testlet calibration.
+t_batch$manifest[c("scoring_method", "scoring_SE")]
 t_batch$scores
 }
 }

@@ -188,7 +188,7 @@
     }
     v <- Reduce(`+`, Map(function(x, s) x * s, comp[i], scales[i]), init = matrix(0, length(w), length(w)))
     denominator <- drop(crossprod(w, v %*% w))
-    status <- if (any(g$variance_components$Truncated[i])) "scalar_component_truncated" else
+    status <- if (any(g$variance_components[["Truncated"]][i])) "scalar_component_truncated" else
       if (!valid(v)) "non_psd_target_covariance" else
       if (!is.finite(denominator) || denominator <= 0) "zero_or_undefined_target_variance" else "available"
     weight <- if (identical(status, "available")) w * drop(v %*% w) / denominator else rep(NA_real_, length(w))

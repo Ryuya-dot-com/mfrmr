@@ -2,7 +2,11 @@
 \alias{mfrm_batch_fit}
 \title{Multi-Threaded C++ Batch MFRM Estimator for Monte Carlo and Bootstrap Studies}
 \description{
-Executes tens to thousands of Many-Facet model calibrations, person scorings, and fit diagnostics in parallel across native C++ \code{std::thread} workers without R interpreter or garbage-collection contention. Accepts either a shared template \code{data.frame} paired with a replicated \code{score_matrix} (\code{nrow(data) x R}) or a list of heterogeneous rating \code{data.frame}s.
+Fit many rating sets under the same model to study how estimates and
+inference change across samples. Use one score column per replicate
+for a common assignment, or a list of data frames when assignments differ.
+The numerical fits can run on multiple native C++ workers. R callbacks
+receive results in input order.
 }
 \usage{
 mfrm_batch_fit(
@@ -109,9 +113,25 @@ term. This option leaves mean squares, estimates and standard errors unchanged.}
   \item{facet_prior_sd}{Optional prior SD for \code{facet_shrinkage}.}
 }
 \value{
-A list of \code{mfrm_fit} objects (when \code{return_fits = TRUE}) or a \code{data.frame} of replication convergence, iteration counts, log-likelihoods, and any per-replicate \code{Error} messages (when \code{return_fits = FALSE}), with elapsed time on the full list. Replicate-level solver or likelihood-boundary failures do not abort successful replicates; their indices and messages are recorded in \code{attr(result, "errors")}. The compact frame includes \code{RetainedRows}, \code{OmittedRows}, \code{RepeatedRows} and an attribute \code{"row_events"} containing one field-level event table per replicate.
+By default, a list of fitted objects or failure records. With \code{FUN},
+a list of callback results. Both lists carry an \code{"elapsed_sec"}
+attribute. With \code{return_fits = FALSE}, a compact data frame records
+convergence, iteration counts, log-likelihoods, \code{RetainedRows},
+\code{OmittedRows}, \code{RepeatedRows} and \code{InferenceReady}.
+Its \code{"row_events"} attribute contains a field-level event table per
+replicate. Recorded input or solver errors appear in
+\code{attr(result, "errors")}. A likelihood boundary can prevent inference
+without producing an error. Inspect \code{Reason} even when
+\code{Converged} is true.
 }
 \details{
+Keep the random seed, replicate IDs and scoring rules with your results.
+Count all attempted fits, then converged fits and those ready for inference.
+For interval studies also count available intervals and hits for each
+target, using full fits or a callback. Readiness alone cannot establish
+coverage. Report the number of hits relative to both available intervals
+and all attempts.
+
 Rating rows must already match the template order. Row names never sort
 the data. A list of person tables must have one table per replicate. If
 named, both inputs must use the same unique IDs. Tables are aligned by
@@ -152,7 +172,9 @@ models use \code{\link{fit_mfrm}} per replicate.
 ratings <- load_mfrmr_data("example_core")
 fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score", method = "CML")
 
-# Simulate 4 parametric bootstrap replications from fitted category probabilities
+# Draw ratings independently at the fitted person and facet values.
+# This plug-in simulation lets total scores vary even though CML conditions
+# on the totals when fitting each draw. Four draws illustrate the workflow.
 probs <- fitted(fit, type = "probs")
 cats <- as.integer(colnames(probs))
 set.seed(123)
@@ -160,7 +182,7 @@ sim_mat <- replicate(4L, vapply(seq_len(nrow(probs)), function(i) {
   sample(cats, 1L, prob = probs[i, ])
 }, integer(1)))
 
-mfrm_batch_fit(
+runs <- mfrm_batch_fit(
   ratings,
   person = "Person",
   facets = c("Rater", "Criterion"),
@@ -170,6 +192,12 @@ mfrm_batch_fit(
   rating_min = 1,
   rating_max = 4,
   threads = 1L,
+  replicate_id = paste0("draw", seq_len(ncol(sim_mat))),
   return_fits = FALSE
 )
+runs[c("ReplicateID", "RetainedRows", "Converged", "InferenceReady", "Reason")]
+stopifnot(nrow(runs) == ncol(sim_mat))
+# Keep unsuccessful draws in the denominator.
+c(attempted = nrow(runs), converged = sum(runs$Converged),
+  ready = sum(runs$InferenceReady))
 }

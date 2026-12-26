@@ -32,6 +32,13 @@ interaction. The variance includes twice the covariance between the
 location and the centered step. A contrast of two crossings also needs
 their covariance. The intervals are pointwise normal Wald intervals.
 
+At a 2-to-3 crossing, categories 2 and 3 have the same probability.
+Other categories can still occur, so neither probability need be 0.5.
+A higher crossing means that greater ability is required for the same
+adjacent odds. It need not indicate a greater overall rater severity.
+Report both facet levels, the transition, the step formula, and the
+covariance basis used for uncertainty.
+
 With small discrimination, adjacent-category odds change slowly with
 ability. A crossing can then be imprecise even when the model converges.
 Compare the width of the interval with differences that matter on the
@@ -105,7 +112,8 @@ d <- load_mfrmr_data("example_core")
 fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "PCM",
                 rating_min = 1, rating_max = 4,
                 step_formula = ~ Rater + Criterion)
-pairs <- unique(d[c("Rater", "Criterion")])[1:2, ]
+# Compare the same criterion for two raters, in this order.
+pairs <- data.frame(Rater = c("R01", "R02"), Criterion = "Content")
 result <- mfrm_step_thresholds(fit, pairs, covariance = TRUE)
 print(result)
 head(result$unused_categories)
@@ -114,8 +122,15 @@ result$table[, c("LevelA", "LevelB", "From", "To", "Estimate",
 # Difference between two 2-to-3 crossings, on the same ability scale.
 i <- which(result$table$From == 2)
 if (result$readiness$ready && all(result$table$IntervalStatus[i] == "available")) {
+  # At each estimated crossing the model predicts equal adjacent probabilities.
+  pairs$theta <- result$table$Estimate[i]
+  p <- predict(fit, newdata = pairs, type = "probs")
+  print(p)
+  stopifnot(all(abs(p[, "2"] - p[, "3"]) < 1e-8))
+
+  # R02 minus R01. The small negative gap is smaller than its own SE.
   V <- result$covariance[i, i]
-  c(difference = diff(result$table$Estimate[i]),
+  c(difference = diff(pairs$theta),
     se = sqrt(sum(diag(V)) - 2 * V[1, 2]))
 }
 }

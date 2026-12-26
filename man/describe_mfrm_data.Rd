@@ -2,7 +2,9 @@
 \alias{describe_mfrm_data}
 \title{Summarize Rating Design Structure, Sparsity, Overlap, and Missing Codes}
 \description{
-Audits raw rating tables prior to calibration: summarizes category frequencies, element exposure counts, rater-pair shared-unit overlap, connectivity, duplicate cells, declared missing-value codes, and optional structural omissions relative to a planned assignment roster (\code{expected_design}).
+Check which planned ratings reached calibration. Summaries cover category
+frequencies, exposure, overlap, connectivity, duplicate cells, missing
+codes and gaps relative to a planned roster (\code{expected_design}).
 }
 \usage{
 describe_mfrm_data(
@@ -42,6 +44,13 @@ identifier, replace it with \code{NA} in the score column only before analysis.}
   \item{spec}{Optional named specification list shared with \code{\link{fit_mfrm}}.}
 }
 \value{
+Start with \code{structural_missingness$summary} when a roster is
+available. \code{CoverageRate} divides the number of distinct planned
+cells with a retained rating by all distinct planned cells. A repeat or
+an extra off-roster rating cannot replace an uncovered cell. Use
+\code{structural_missingness$missing_expected_cells} to locate the gaps.
+Report the roster keys, score limits and exclusion rules with coverage.
+
 In \code{missing_rate_summary}, \code{Missing}, \code{NonMissing} and
 \code{MissingRate} describe the original input, before recoding.
 \code{CodedMissing} counts additional fields recoded as missing.
@@ -117,11 +126,18 @@ desc <- describe_mfrm_data(
   person = "Person",
   facets = c("Rater", "Criterion"),
   score = "Score",
+  rating_min = 1, rating_max = 4,
   expected_design = load_mfrmr_data("example_operational_design")
 )
 summary(desc)$overview
 summary(desc)$missing
 desc$score_concentration
 head(desc$missing_by_other_score)
-subset(desc$missing_by_level, Facet == "Rater")
+# No score is missing in the submitted rows, yet six planned cells are absent.
+coverage <- desc$structural_missingness$summary
+coverage
+r <- subset(desc$missing_by_level, Facet == "Rater")
+r
+stopifnot(sum(r$MissingScores) == 0, sum(r$AbsentCells) == 6,
+          sum(r$MissingExpectedCells) == coverage$MissingExpectedCells)
 }

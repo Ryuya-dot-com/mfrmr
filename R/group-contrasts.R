@@ -105,9 +105,7 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
   limits <- rbind(range(x[ref]), range(x[!ref]))
   # Allow for roundoff when an endpoint is supplied in decimal notation.
   tol <- function(z) 8 * .Machine$double.eps * abs(z)
-  lower <- max(limits[, 1L])
-  upper <- min(limits[, 2L])
-  outside <- at < lower - tol(lower) | at > upper + tol(upper)
+  outside <- .mfrm_outside_overlap(at, limits[, 1L], limits[, 2L])
   design <- function(index) {
     d <- p[rep(which(index)[1L], length(at)), , drop = FALSE]
     d[[covariate]] <- replace(at, outside, 0)
@@ -194,11 +192,29 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
   result
 }
 
+# Keep the diagnostic range display and the estimability check on the same endpoints.
+.mfrm_outside_overlap <- function(at, minimum, maximum) {
+  lower <- max(minimum)
+  upper <- min(maximum)
+  tol <- 8 * .Machine$double.eps
+  at < lower - tol * abs(lower) | at > upper + tol * abs(upper)
+}
+
 # A direction supported by just one person has no independent score replication.
-.mfrm_single_person_contrast <- function(enc, L) {
+# L is either a population contrast or a contrast in the free coordinates of
+# one facet. The joint design puts population columns before facet locations.
+.mfrm_single_person_contrast <- function(enc, L, facet_cols = NULL, alpha = NULL,
+                                         exclude_interactions = FALSE) {
   lost <- logical(nrow(L))
   person <- enc$person0 + 1L
-  population <- enc$pop_X_mat[person, , drop = FALSE]
+  population <- if (identical(enc$pop_mode, 1L)) enc$pop_X_mat[person, , drop = FALSE] else
+    matrix(0, length(person), 0L)
+  if (ncol(population)) {
+    if (length(enc$person_anchor)) population[is.finite(enc$person_anchor[person]), ] <- 0
+    # Full-predictor slopes cancel from every row. Ability-only slopes
+    # multiply just the population part when slopes are held fixed.
+    if (identical(enc$slope_formula, 1L)) population <- alpha * population
+  }
   # Repeats within a person disappear together. A row owned by several
   # people survives every single deletion and only needs one copy.
   rows <- which(!duplicated(cbind(person, enc$facet_mat0)))
@@ -210,7 +226,7 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
   owner <- person[rows]
   owner[shared] <- 0L
 
-  B <- .mfrm_population_location_design(enc, population, rows)
+  B <- .mfrm_population_location_design(enc, population, rows, exclude_interactions)
   scale <- apply(abs(B), 2L, max)
   scale[scale == 0] <- 1
   B <- sweep(B, 2L, scale, "/")
@@ -219,11 +235,12 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
   Q <- qr.Q(qr(B, tol = 1e-10))
   trace <- rowsum(rowSums(Q^2), owner, reorder = FALSE)
   candidates <- as.integer(rownames(trace)[trace[, 1L] >= 1 - sqrt(.Machine$double.eps)])
-  cols <- seq_len(ncol(L))
+  cols <- if (is.null(facet_cols)) seq_len(ncol(L)) else ncol(population) + facet_cols
   target <- sweep(L, 2L, scale[cols], "/")
   for (i in candidates[candidates != 0L]) {
     # Keep both the original facet constraints and the target weights.
     rest <- B[owner != i, , drop = FALSE]
+    if (!nrow(rest)) return(unname(rowSums(abs(target)) > 0))
     rank <- qr(rest, tol = 1e-10)$rank
     if (rank == ncol(B)) next
     # Use the same rank rule as calibration and an orthonormal null basis.

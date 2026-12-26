@@ -31,6 +31,14 @@ information remains. \code{level_curves} gives category probabilities
 averaged over the level's contexts in proportion to their counts.
 }
 \details{
+To ask how precisely one script can be measured near a cut, supply its
+planned counts and read \code{SE} in logits at the cut's \code{Theta}.
+The default counts each observed facet combination once. In an incomplete
+design this can describe more ratings than any one person received.
+Record \code{exposure_basis}, the \code{exposures} table and the ability
+grid. With observed exposure, non-unit calibration weights are treated as
+frequencies for this precision calculation.
+
 For a fit using \code{step_formula}, \code{category_curves} give the
 probabilities for each observed pair at its calibrated location and
 discrimination. The two facet names and levels identify each pair.
@@ -62,10 +70,16 @@ ratings <- load_mfrmr_data("example_core")
 fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score")
 
 info <- compute_information(fit, theta_range = c(-4, 4), theta_points = 81L)
-head(info$test_information)
+# Compare the center and both ends for one rating per observed context.
+subset(info$test_information, Theta \%in\% c(-4, 0, 4))
 plot(info, type = "information")
 
 raters <- compute_information(fit, c(-3, 3), 61L, by = "Rater")
-subset(raters$level_information, Theta == 0)
+# SEWithout drops the rater's ratings, with no replacement or refitting.
+at_zero <- subset(raters$level_information, Theta == 0)
+at_zero
+total <- subset(raters$test_information, Theta == 0)
+stopifnot(abs(sum(at_zero$Information) - total$Information) < 1e-10,
+          all(at_zero$SEWithout >= total$SE))
 plot(raters, type = "level_information")
 }

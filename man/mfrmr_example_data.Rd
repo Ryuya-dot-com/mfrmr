@@ -27,6 +27,11 @@ designs with fixed seeds. Generator scripts are maintained under
 These are synthetic examples, not empirical records.
 }
 \description{
+Choose the table by assignment design. Count unique people for group
+sizes and distinct raters per person for workload comparisons. Counting
+rows also counts repeated criteria. Record the data key and the declared
+rubric bounds 1 to 4.
+
 Compact synthetic many-facet datasets sized to exercise the documented
 workflow. Their dimensions are not evidence of sample-size adequacy for an
 applied study.
@@ -35,7 +40,7 @@ applied study.
 Available data objects:
 \itemize{
 \item \code{mfrmr_example_operational}
-\item \code{mfrmr_example_operational_design} (documented separately below)
+\item \code{mfrmr_example_operational_design} (see \code{\link{mfrmr_example_operational_design}})
 \item \code{mfrmr_example_core}
 \item \code{mfrmr_example_bias}
 }
@@ -64,7 +69,9 @@ logits on \code{Language})
 linear predictor by 1.2 logits)
 }
 
-This lets differential-functioning and bias-analysis help pages demonstrate non-null findings.
+The planted shifts apply to the linear predictor. A raw mean difference
+in rubric points also reflects group composition and assignment. Detection
+in this sample depends on the analysis and sampling variation.
 }
 \section{Data dimensions}{
 
@@ -94,6 +101,14 @@ with \code{data()}, for example
 
 \examples{
 data("mfrmr_example_operational", package = "mfrmr")
-table(mfrmr_example_operational$Score)
-table(mfrmr_example_operational$Group)
+ratings <- mfrmr_example_operational
+table(ratings$Score)
+# Each group has 141 ratings from 24 people.
+table(ratings$Group)
+table(unique(ratings[c("Person", "Group")])$Group)
+# Count distinct raters, regardless of the number of criteria they scored.
+raters_per_person <- function(d) rowSums(table(d$Person, d$Rater) > 0)
+table(raters_per_person(ratings))
+table(raters_per_person(load_mfrmr_data("example_core")))
+table(raters_per_person(load_mfrmr_data("example_bias")))
 }

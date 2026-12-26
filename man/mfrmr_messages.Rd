@@ -10,6 +10,24 @@ An error stops the requested operation. A warning can accompany an estimate.
 Check the affected rows and assumptions before interpreting it. A model may
 converge while an interval or a particular contrast remains unavailable.
 }
+\section{When a group comparison is missing}{
+For \code{g} from \code{\link{mfrm_group_contrasts}}, read \code{g$Status}
+row by row. A missing estimate gives no evidence of equality.
+\describe{
+  \item{extrapolation}{Check \code{attr(g, "support")} and
+  \code{attr(g, "points")}. Every point with positive standardization
+  weight must lie in both observed ranges. Changing a weight changes
+  the question. Keep the planned result and label any new target.}
+  \item{no_shared_rater or single_person_link}{Inspect
+  \code{attr(g, "raters")} and the unique people linked through
+  invariant raters. More ratings of one person cannot create a second
+  independent link. Review the assignment and the invariance assumption.}
+  \item{single_person_regression}{The sandwich comparison relies on
+  one person for identification. Review \code{attr(g, "single_person")}
+  and the joint assignment of raters and pre-scores. Changing to a
+  model interval leaves that dependence in place.}
+}
+}
 \section{What to do when a decision is pending}{
 \enumerate{
   \item Identify the affected result. For a workflow \code{wf}, run
@@ -96,7 +114,7 @@ to rows of \code{newdata} in their original order.
   scores without the fitted ability prior. For \code{fixed_by_design}, a supplied
   ability can give a Fair average but has no estimated interval. Check
   \code{Available_ModelSE} and \code{Available_RealSE} separately.}
-  \item{Newer track reason codes}{
+  \item{Shrinkage, ties and too few ratings}{
   \code{extreme_shrinkage_reversal} indicates that \code{MML} \code{EAP}
   prior shrinkage reversed an extreme-score decision relative to the
   attainable endpoint. Compare \code{person_score = "WLE"} at the same
@@ -147,7 +165,10 @@ to rows of \code{newdata} in their original order.
   must be below both half that range and this weight. For one binary
   rating with unit weight, 0.5 would assign both endpoints the same target.
   With sixteen ratings of weight 0.01, even 0.01 reaches the adjacent
-  attainable total. Use \code{xtreme = 0} to leave extreme scores pending.}
+  attainable total. Use \code{xtreme = 0} to leave extreme totals unadjusted.
+  Check \code{ExtremeResolved} and \code{PendingCount} separately.
+  A verified endpoint may still settle a decision at an interior cutoff
+  even without a finite logit.}
   \item{Positive xtreme with an unanchored extreme total and free discrimination}{
   The estimated discriminations could change when the scale origin moves.
   Refit the original ratings with \code{xtreme = 0}. Check which people
@@ -305,6 +326,8 @@ d <- load_mfrmr_data("example_core")
 f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
               rating_min = 1, rating_max = 4)
 summary(f)$readiness[c("status", "reason_codes")]
+# The first call deliberately misspells newdata. Correct the name
+# and check that each input row gets a prediction.
 rows <- d[1:3, ]
 tryCatch(predict(f, new_data = rows),
          mfrm_unused_argument = function(e) conditionMessage(e))
@@ -324,9 +347,13 @@ wf <- assess(d[!omitted, ])
 print(wf)
 cells <- summary(wf$fit)$interactions
 cells[cells$ObsCount == 0, c("FacetA", "LevelA", "FacetB", "LevelB")]
-cols <- c("PassAvailable", "PassCount", "Available_ModelSE", "InferenceStatus")
+# The network is connected but this interaction is unidentified.
+# All 48 decisions are pending. A missing pass count is not zero passes.
+cols <- c("TotalPersons", "DecisionEligible", "PendingCount", "PassCount",
+          "Available_ModelSE", "InferenceStatus")
 summary(wf)$decisions[cols]
 # Only in this example do we have the complete source data in d.
+# Restore verified ratings only. Keep the same model and cutoff.
 restored <- assess(d)
 summary(restored)$decisions[cols]
 }

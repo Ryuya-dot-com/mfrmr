@@ -24,7 +24,25 @@ mfrm_change_estimates(fit, design, level = 0.95, tolerance = NULL,
 \code{"holm"}, for two-sided Wald tests of zero change. The default omits tests.}
 }
 \value{The design contains the original data with \code{ChangeReference} and \code{ChangeTarget} columns, a target/occasion/level key, the named contrast weight vectors, and the column and direction settings. The estimates table gives the contrast, estimate, SE, limits, confidence level and status. It retains a row with \code{unobserved_contrast_level} for any comparison missing a required fitted level.}
-\details{The Note column explains withheld intervals. Only comparisons marked \code{provided} support tolerance decisions or tests of zero change. With a tolerance, an eligible interval wholly inside the closed band supports equivalence, an interval strictly above or below prompts directional review, and all other rows remain on hold. Intervals are pointwise; selecting among several contrasts requires accounting for multiple comparisons.
+\details{
+Fit \code{ChangeReference} as the person column and \code{ChangeTarget}
+as a facet. For example, rescore the same recordings twice to estimate
+changes in teacher severity. A shared recording ID holds that performance
+constant. Giving the reference a different ID at each occasion removes
+this link. Without other constraints, changes can then depend on population
+assumptions or be unidentified. Report the occasion order, linking assumption,
+target weights and estimation method alongside the changes in logits.
+When recordings are targets, the default negative facet sign means that
+a positive change predicts lower ratings at a fixed reference value.
+To orient higher locations toward higher ratings, fit with
+\code{spec = list(positive_facets = "ChangeTarget")}.
+
+Read \code{Status} and \code{Note} before the estimates.
+Only comparisons marked \code{provided} support tolerance decisions or
+tests of zero change. With a tolerance, an eligible interval wholly inside
+the closed band supports equivalence, an interval strictly above or below
+prompts directional review, and all other rows remain on hold.
+Intervals are pointwise. Account for multiplicity when selecting contrasts.
 With \code{p_adjust}, the table adds \code{pValue}, \code{pAdj},
 \code{Adjustment} and \code{FamilySize}. The family includes every planned
 individual change or, for a grouped design, every planned group change.
@@ -40,8 +58,16 @@ d <- expand.grid(tape = letters[1:4], teacher = c("J1", "J2"),
                  visit = c("before", "after"))
 plan <- mfrm_change_design(d, "teacher", "tape", "visit", c("before", "after"))
 plan$contrasts
+# J1 gives tape b one point less on the second visit. J2 changes no ratings.
 plan$data$rating <- rep(c(0, 1, 2, 1, 2, 0, 1, 1), 2)
+lower <- with(plan$data, teacher == "J1" & tape == "b" & visit == "after")
+plan$data$rating[lower] <- 0
 fit <- fit_mfrm(plan$data, "ChangeReference", "ChangeTarget", "rating",
                 model = "RSM", rating_min = 0, rating_max = 2)
-mfrm_change_estimates(fit, plan, tolerance = .30, p_adjust = "holm")
+change <- mfrm_change_estimates(fit, plan, tolerance = .30, p_adjust = "holm")
+change[c("Contrast", "Status", "Estimate", "Lower", "Upper", "Decision", "pAdj")]
+# J1's positive change means stricter ratings. Both intervals extend beyond
+# the tolerance band, so even J2's unchanged ratings do not prove equivalence.
+stopifnot(change$Estimate[change$Contrast == "individual:J1"] > 0,
+          all(change$Decision == "hold"), is.na(change$pAdj[change$Contrast == "mean"]))
 }

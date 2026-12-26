@@ -7,6 +7,14 @@ results separate. Run the same explicit specification in the new version,
 then change one assumption at a time. A matching coefficient alone does
 not establish matching predictions, covariance or inference eligibility.
 }
+\section{Recheck allocation and panel comparisons}{
+Recompute explicit D-study plans from their assignments. Older ANOVA
+and MINQUE(0) results could treat the residual as common to all cells.
+Check numeric row weights and compare \code{G} with \code{PairG} for
+different rater panels. Refit a saved REML analysis if its design matrices
+are missing. Inspect \code{SinglePerson} and \code{Status} in newly computed
+MML facet contrasts before reusing an earlier interval.
+}
 \section{Before refitting}{
 Archive the input and retained row IDs, assignment, score limits, missing
 codes, weights, anchor values, sign and centering constraints, step
@@ -15,6 +23,23 @@ source archive or commit, session information, warnings and original
 tables. Record both requested and selected quadrature orders. Use separate
 R sessions for different releases. Printing an old object with new
 methods can refresh checks and is not an independent refit.
+}
+\section{Recheck decision plots and plan comparisons}{
+For earlier workflow plots made with a custom minimum rating count,
+recreate \code{type = "cut_sensitivity"} from the diagnosed workflow.
+Earlier plots could revert to two ratings per person and disagree with
+the decision table. Check \code{attr(p, "cut_table")$DecisionEligible}
+against the summary at the same cutoff. If an unadjusted JML extreme
+can be classified at an interior cutoff only, the eligible count can
+change across cutoffs. Check the table even if an old figure showed
+just one count. A plot of the fit alone needs
+an explicit \code{min_obs_for_decision} to match a custom rule.
+Regenerate reports with embedded figures.
+
+For paired multivariate D-study comparisons, a request such as
+\code{compare_mfrm(plans, score = "Content", assumption = "normal",
+level = 0.90)} now uses the requested level. Earlier versions could
+reject that argument as a testlet option. The default remains 0.95.
 }
 \section{Group comparisons since 0.4.15}{
 Eligible two-group latent regressions fitted in 0.4.15 retain both
@@ -64,8 +89,9 @@ that intentionally withhold invalid results.
   \item{MML quadrature}{Use \code{control = list(mml_integration = "fixed",
   quad_points = 31L)} to match a fixed 31-node Gauss-Hermite grid.}
   \item{JML extreme-score adjustment}{Use \code{control = list(facets_compat = TRUE)}
-  (or \code{xtreme = 0.3}) in \code{mfrm_analysis()}, \code{step_mfrm_measure()},
-  or \code{fit_mfrm()} to match the earlier default adjustment when
+  with unpenalized \code{method = "JML"} in \code{fit_mfrm()}.
+  For \code{mfrm_analysis()} use \code{method = "JML"} and
+  \code{measure = list(xtreme = 0.3)} to match the earlier adjustment when
   discrimination is fixed and order checks pass. Current JML defaults to
   \code{xtreme = 0}.}
   \item{Wright map fill}{Use \code{person_fill = "constant"} in
@@ -80,8 +106,8 @@ that intentionally withhold invalid results.
   \code{step_mfrm_diagnose()} (or read \code{plugin_infit_*} /
   \code{plugin_outfit_*} columns) for point-based fit statistics. Current
   MML diagnostics default to posterior integration.}
-  \item{Workflow DFF threshold}{Use \code{dff_min_obs = 2L} in
-  \code{mfrm_analysis()} or \code{step_mfrm_diagnose()} to match the older
+  \item{Workflow DFF threshold}{Use \code{diagnose = list(dff_min_obs = 2L)}
+  in \code{mfrm_analysis()} or \code{dff_min_obs = 2L} in \code{step_mfrm_diagnose()} to match the older
   workflow default. Current workflows match \code{analyze_dff(min_obs = 10)}.}
   \item{\code{check_mfrm_connectivity()} argument order}{Name arguments
   after \code{category_support}; \code{category_policy} now occupies the
@@ -464,6 +490,11 @@ d <- load_mfrmr_data("example_core")
 f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
               model = "RSM", method = "MML", rating_min = 1, rating_max = 4,
               control = list(quad_points = 31L, mml_integration = "auto"))
+# Record the calibration version and selected integration order.
+f$provenance$manifest[["calibration_mfrmr"]]
+f$quadrature_check[c("orders", "selected_order", "stable")]
+# Compare the SAME coordinates across saved outputs. A free parameter
+# can represent a combination of levels under centering constraints.
 b <- coef(f, type = "free")
 V <- vcov(f)
 ci <- confint(f, component = "free")
@@ -471,7 +502,12 @@ stopifnot(identical(names(b), colnames(V)), identical(names(b), rownames(ci)))
 tab <- tidy(f, "facets", se_type = "model")
 limits <- confint(f, component = "facets", se_type = "model")
 stopifnot(identical(paste(tab$facet, tab$term, sep = ":"), rownames(limits)))
-stopifnot(isTRUE(all.equal(tab$conf.low, unname(limits[, 1]))))
+stopifnot(isTRUE(all.equal(tab$conf.low, unname(limits[, 1]))),
+          isTRUE(all.equal(tab$conf.high, unname(limits[, 2]))))
+# Inspect reportable locations and their interval basis. Agreement here
+# checks two views of one fit. Repeat with the archived source to compare versions.
+head(tab[c("facet", "term", "estimate", "interval_basis", "conf.low",
+           "conf.high", "inference_status")])
 }
 \seealso{\code{\link{mfrmr_messages}}, \code{\link{fit_mfrm}},
 \code{\link{mfrm_analysis}}, \code{\link{mfrm_contrasts}}}

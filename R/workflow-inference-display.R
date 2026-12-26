@@ -25,17 +25,21 @@
   }
 }
 
-.tidymfrm_cut_decisions <- function(fit, cuts, readiness = summary(fit)$readiness,
-                                    min_obs_for_decision = 2L) {
-  if (!is.numeric(cuts) || any(!is.finite(cuts)))
-    stop("`cut_scores` must contain finite numeric scores.", call. = FALSE)
+.tidymfrm_min_obs_for_decision <- function(min_obs_for_decision) {
   if (!is.numeric(min_obs_for_decision) || is.complex(min_obs_for_decision) ||
       !is.null(dim(min_obs_for_decision)) || length(min_obs_for_decision) != 1L ||
       !is.finite(min_obs_for_decision) || min_obs_for_decision != floor(min_obs_for_decision) ||
-      min_obs_for_decision < 1L) {
+      min_obs_for_decision < 1L || min_obs_for_decision > .Machine$integer.max) {
     stop("`min_obs_for_decision` must be a single integer >= 1.", call. = FALSE)
   }
-  min_obs_for_decision <- as.integer(min_obs_for_decision)
+  as.integer(min_obs_for_decision)
+}
+
+.tidymfrm_cut_decisions <- function(fit, cuts, readiness = summary(fit)$readiness,
+                                    min_obs_for_decision = 2L, by_person = FALSE) {
+  if (!is.numeric(cuts) || any(!is.finite(cuts)))
+    stop("`cut_scores` must contain finite numeric scores.", call. = FALSE)
+  min_obs_for_decision <- .tidymfrm_min_obs_for_decision(min_obs_for_decision)
   .mfrm_require_step_prediction(fit)
   support <- .mfrm_score_support(fit)
   pt <- .mfrm_checked_persons(fit, support)
@@ -100,7 +104,7 @@
     }
   }
 
-  tibble::as_tibble(do.call(rbind, lapply(sort(unique(cuts)), function(ct) {
+  out <- tibble::as_tibble(do.call(rbind, lapply(sort(unique(cuts)), function(ct) {
     threshold <- inverse(ct)
     prob_eligible <- readiness$ready & !blocked & !unobserved & !insufficient_exp &
       is.finite(threshold) & !anchored
@@ -171,7 +175,7 @@
       if (any(!blocked & !is.finite(threshold))) "cut_outside_open_fair_score_range",
       if (readiness$ready && any(!is.finite(pm) | !is.finite(pr))) "some_person_intervals_unavailable"
     ))
-    data.frame(
+    row <- data.frame(
       CutFairM = ct,
       CutLogit = if (length(finite_cut) > 0L && diff(range(finite_cut)) < 1e-8) finite_cut[1L] else NA_real_,
       CutLogitMin = if (length(finite_cut)) min(finite_cut) else NA_real_,
@@ -202,44 +206,65 @@
       InferenceReason = paste(why, collapse = "; "),
       stringsAsFactors = FALSE
     )
+    # Keep the actual decisions before aggregation only for individual plots.
+    if (by_person) row$pass <- list(pass)
+    row
   })))
+  if (by_person && nrow(out)) {
+    pass <- unlist(out$pass, use.names = FALSE)
+    out$pass <- NULL
+    attr(out, "person_decisions") <- data.frame(
+      Person = pt$Person, CutFairM = rep(out$CutFairM, each = nrow(pt)),
+      PositiveRatings = ret_obs,
+      Decision = ifelse(is.na(pass), "Pending", ifelse(pass, "Pass", "Fail")),
+      stringsAsFactors = FALSE
+    )
+  }
+  out
+}
+
+.tidymfrm_cut_count <- function(x) {
+  # Extreme totals can be resolved at interior cutoffs only.
+  paste(unique(range(x)), collapse = " to ")
 }
 
 .tidymfrm_cut_note <- function(dec, fit) {
   if (!NROW(dec)) return(NULL)
-  n <- if ("DecisionEligible" %in% names(dec)) dec$DecisionEligible[1L] else dec$PassAvailable[1L]
+  n <- if ("DecisionEligible" %in% names(dec)) dec$DecisionEligible else dec$PassAvailable
   total <- nrow(fit$person)
   n_fin <- if ("FiniteMeasureCount" %in% names(dec)) dec$FiniteMeasureCount[1L] else sum(is.finite(fit$person$Estimate))
-  n_ext_res <- if ("ExtremeResolved" %in% names(dec)) dec$ExtremeResolved[1L] else 0L
-  n_ext_excl <- if ("ExtremeExcluded" %in% names(dec)) dec$ExtremeExcluded[1L] else
+  n_ext_res <- if ("ExtremeResolved" %in% names(dec)) dec$ExtremeResolved else 0L
+  n_ext_excl <- if ("ExtremeExcluded" %in% names(dec)) dec$ExtremeExcluded else
     sum(.mfrm_extreme_person(fit) & is.na(.mfrm_checked_persons(fit)$FairM))
   n_insuff <- if ("InsufficientExposureCount" %in% names(dec)) dec$InsufficientExposureCount[1L] else 0L
   n_low_ev <- if ("LowEvidenceExtreme" %in% names(dec)) max(c(0L, dec$LowEvidenceExtreme), na.rm = TRUE) else 0L
   n_shrink <- if ("ExtremeShrinkageReversal" %in% names(dec)) max(c(0L, dec$ExtremeShrinkageReversal), na.rm = TRUE) else 0L
-  if (n == total && n_fin == total && all(dec$InferenceStatus == "ready")) return(NULL)
-  c(sprintf("Decision-eligible persons: %d of %d (finite logit measures: %d of %d).", n, total, n_fin, total),
-    if (isTRUE(n_ext_res > 0L))
-      sprintf("%d unanchored extreme-score person(s) have no finite JML logit measure but are retained in DecisionEligible via monotone dominance and evaluated with the discrete one-sided boundary tail probability. Use control = list(facets_compat = TRUE) only when matching FACETS Xtreme = 0.3 tables.",
-              n_ext_res),
-    if (isTRUE(n_ext_excl > 0L))
-      sprintf("%d unanchored extreme-score person(s) are excluded from DecisionEligible (blocked support or insufficient exposure).",
-              n_ext_excl),
+  if (all(n == total) && n_fin == total && all(dec$InferenceStatus == "ready")) return(NULL)
+  c(sprintf("Decision-eligible persons: %s of %d (finite logit measures: %d of %d).",
+            .tidymfrm_cut_count(n), total, n_fin, total),
+    if (any(n != n[1L])) "Eligibility varies by cutoff. Read DecisionEligible for each pass rate.",
+    if (any(n_ext_res > 0L))
+      sprintf("Monotone dominance resolves %s unanchored extreme total(s) per cutoff despite missing finite JML measures. This applies only at interior cutoffs. Where available, uncertainty uses a discrete one-sided boundary tail probability. Use control = list(facets_compat = TRUE) only when matching FACETS Xtreme = 0.3 tables.",
+              .tidymfrm_cut_count(n_ext_res)),
+    if (any(n_ext_excl > 0L))
+      sprintf("%s extreme-score person(s) remain pending. Check score support, exposure and whether the cutoff is strictly inside each person's attainable range.",
+              .tidymfrm_cut_count(n_ext_excl)),
     if (isTRUE(n_insuff > 0L))
       sprintf("%d person(s) are held pending under min_obs_for_decision.", n_insuff),
     if (isTRUE(n_shrink > 0L))
-      sprintf("MML EAP prior shrinkage reversed %d extreme-score decision(s) relative to the attainable endpoint. For cohort-independent high-stakes pass/fail decisions, refit with person_score = 'WLE' (Warm/TAM convention).",
+      sprintf("MML EAP prior shrinkage reversed up to %d extreme-score decision(s) per cutoff relative to the attainable endpoint. Compare EAP with person_score = 'WLE' at the same calibration and cutoff. Record the scoring rule and the reason for choosing it.",
               n_shrink),
     if (isTRUE(n_low_ev > 0L))
       sprintf("%d extreme-score person(s) fall in the 90%% borderline band (low rating exposure or lenient assignment); collect additional ratings if high-stakes confirmation is needed.",
               n_low_ev),
-    if (!n) "Pass counts and rates are unavailable."
-    else if (n < total) "Pass rates describe only decision-eligible persons. Keep pending decisions separate.",
-    if (n < total) "Do not count missing scores as failures.",
+    if (!any(n > 0L)) "Pass counts and rates are unavailable."
+    else if (any(n < total)) "Pass rates describe only decision-eligible persons. Keep pending decisions separate.",
+    if (any(n < total)) "Do not count missing scores as failures.",
     if (any(grepl("fixed_by_design", dec$InferenceReason)))
       "Fixed abilities have no estimated intervals. Exclude them from borderline counts.",
-    if (n && all(dec$Available_ModelSE == 0 & dec$Available_RealSE == 0))
+    if (any(n > 0L) && all(dec$Available_ModelSE == 0 & dec$Available_RealSE == 0))
       "Borderline counts are unavailable. Report only descriptive counts at the cutoff."
-    else if (n && any(dec$Available_ModelSE < n | dec$Available_RealSE < n))
+    else if (any(dec$Available_ModelSE < n | dec$Available_RealSE < n))
       "Check the number of available intervals for each cutoff and standard error before reporting borderline counts.",
     if (any(grepl("cut_outside_open_fair_score_range", dec$InferenceReason)))
       "Check the cutoff against each person's attainable score range. An endpoint has no finite logit cutoff.")
@@ -456,16 +481,7 @@
     wf[["drift"]] <- .drift_refresh_object(wf[["drift"]])
   }
   if (!is.null(wf$gtheory)) {
-    gt <- .mfrm_refresh_gstudy(wf$gtheory)
-    gt$d_study$MeetsTargetG <- gt$d_study$G >= gt$targets[["G"]]
-    gt$d_study$MeetsTargetPhi <- gt$d_study$Phi >= gt$targets[["Phi"]]
-    for (key in c("g", "phi")) {
-      col <- if (key == "g") "G" else "Phi"
-      ok <- gt$d_study[[paste0("MeetsTarget", col)]] %in% TRUE
-      rows <- gt$d_study[ok, , drop = FALSE]
-      gt[[paste0("recommended_for_", key)]] <- rows[utils::head(order(rows$TotalRatingsPerPerson, -rows[[col]]), 1L), , drop = FALSE]
-    }
-    wf$gtheory <- gt
+    wf$gtheory <- .mfrm_refresh_gstudy(wf$gtheory)
   }
   if (!is.null(wf$fit)) {
     wf$fit <- .mfrm_refresh_steps(wf$fit)

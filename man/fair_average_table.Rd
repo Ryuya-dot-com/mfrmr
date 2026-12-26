@@ -2,7 +2,7 @@
 \alias{fair_average_table}
 \title{Compute Reference-Standardized Fair(M) and Zero-Reference Fair(Z) Expected Scores}
 \description{
-Translates latent logit parameter estimates for persons and non-person facets back onto the original rubric score scale by computing model-expected average ratings against a cohort-mean reference context (\code{FairM}) and a zero-logit reference context (\code{FairZ}), alongside raw observed averages (\code{ObsAvg}).
+Translates latent logit parameter estimates for persons and non-person facets back onto the original rubric score scale by computing model-expected average ratings using mean reference locations for other elements (\code{FairM}) and a zero-logit reference context (\code{FairZ}), alongside raw observed averages (\code{ObsAvg}).
 }
 \usage{
 fair_average_table(fit, diagnostics = NULL, facets = NULL, umean = 0,
@@ -29,6 +29,14 @@ When a plan is supplied, also returns \code{reference_plan} with
 \code{NormalizedWeight}, and \code{reference_scores} with one person per row.
 }
 \details{
+Use \code{ObsAvg} to describe what each person received. Compare it
+with \code{ExpAvg} under the fitted assignments, and with \code{FairM}
+under reference locations. \code{FairZ} uses zero locations and can
+coincide with \code{FairM} after centering. A change from an observed
+average also reflects model fit and person scoring. It cannot, on its
+own, be attributed to a particular rater. Keep the rubric limits,
+scoring method, reference contexts and normalized weights with the table.
+
 The person table retains rows when the calibration cannot establish a
 unique Fair average, for example with a missing interaction cell in
 RSM, PCM or GPCM. Affected values are
@@ -67,7 +75,8 @@ column in the facet table stays on the latent measure scale.
 \examples{
 # Compare raw observed averages (ObsAvg) against rater-adjusted Fair(M) on incomplete panels
 ratings <- load_mfrmr_data("example_operational")
-fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score")
+fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+                 rating_min = 1, rating_max = 4)
 
 fair <- fair_average_table(fit, facets = c("Person", "Rater"))
 head(fair$raw_by_facet$Person, 5)
@@ -76,5 +85,10 @@ fair$raw_by_facet$Rater
 # Put every person on the same weighted panel (original score scale).
 plan <- data.frame(Rater = c("R01", "R04"),
                    Criterion = c("Content", "Language"), Weight = c(1, 3))
-head(fair_average_table(fit, reference_plan = plan)$reference_scores)
+common <- fair_average_table(fit, reference_plan = plan, fair_se = TRUE)
+common$reference_plan  # Language with R04 receives three quarters of the weight
+# Match person IDs before comparing. The bounds are on the 1 to 4 scale,
+# conditional on calibration. The SE above is on the logit scale.
+head(common$reference_scores[c("Person", "Estimate", "Lower", "Upper",
+                               "Uncertainty")], 5)
 }

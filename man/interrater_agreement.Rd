@@ -65,7 +65,21 @@ indicate stricter ratings. With no comparisons the rates and means are missing.
 These are descriptive grade differences. A change in the mix of performances
 can change the results even with stable rater severity.
 
-\strong{Peer agreement.} Model expectation is the product of the two fitted category probability vectors,
+\strong{Peer agreement.} Report the unit, full category order, weighting
+scheme and overlap. \code{Units} counts units with at least two ratings.
+\code{AdjacentAgreement} includes exact matches and uses positions in
+the category order. \code{MeanWeightedKappa} gives each available
+rater-pair kappa equal weight, even if their shared counts \code{N}
+differ. Inspect \code{pairwise} before interpreting the mean.
+
+The ICC calculations use numeric scores for multiply rated units and
+Henderson variance components with negative estimates truncated to zero.
+\code{ICC_2_1} concerns one rating. \code{ICC_2_k} reports the absolute
+dependability coefficient for the panel mean. Distinguish the intended
+panel size from the total number of raters in a sparse assignment.
+
+Model-expected exact agreement uses the sum of products of corresponding
+category probabilities for the two raters,
 conditional on each fitted person's primary score and independent ratings.
 Complete unit-rater pairs with valid probabilities contribute equally. The model
 table records pair counts and availability. The ordinary weighted kappa uses
@@ -87,13 +101,21 @@ so that the comparison refers to the intended rating occasion.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
-interrater_agreement(ratings, person = "Person", rater = "Rater",
-                     score = "Score", context_facets = "Criterion")
+# Compare raters on the same person and criterion, across all four categories.
+peers <- interrater_agreement(ratings, person = "Person", rater = "Rater",
+                               score = "Score", context_facets = "Criterion",
+                               categories = 1:4)
+peers$summary
+peers$pairwise
 
 grades <- data.frame(tape = 1:4, judge = c("x","x","y","y"),
                      grade = c("B","C","A",NA))
 key <- data.frame(tape = 1:4, expert = c("B","A","B","C"))
-interrater_agreement(grades, unit = "tape", score = "grade", by = "judge",
-                     categories = c("C","B","A"), reference = key,
-                     reference_score = "expert")
+# Order grades from low to high. Judge y has only one comparable tape.
+ref <- interrater_agreement(grades, unit = "tape", score = "grade", by = "judge",
+                            categories = c("C","B","A"), reference = key,
+                            reference_score = "expert")
+ref$table
+stopifnot(with(ref$table, all(Matches + Harsher + MoreLenient == Compared)),
+          ref$table$Compared[ref$table$judge == "y"] == 1L)
 }

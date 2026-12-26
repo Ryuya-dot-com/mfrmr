@@ -99,17 +99,8 @@
     g$design$score_convention <- paste0("Random facets: ", paste(random, collapse = ", "),
         ". Fixed levels and weights: ", paste(fixed, collapse = ", "), ". ",
         nrow(data), " source rows form ", nrow(cells$data), " weighted cells.")
-    if (method != "urgenova") {
-        # A requested plan can start with any count. Report the source study
-        # at its actual counts, even when that plan is absent from the grid.
-        if (!is.null(grid)) {
-            observed <- .mfrm_d_study_moments(g, weights = g$weights)$coefficients
-            first <- observed[observed$Kind == "Composite", , drop = FALSE]
-            g$g_study_summary <- .mfrm_gstudy_metrics(first$UniverseVariance, first$RelativeErrorVariance,
-                                                      first$AbsoluteErrorVariance)
-        }
+    if (method != "urgenova")
         g$univariate <- .mfrm_fixed_counts(g$univariate, g)
-    }
     g$d_study <- .mfrm_fixed_counts(g$d_study, g)
     g
 }

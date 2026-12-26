@@ -2,6 +2,62 @@
 
 Unreleased.
 
+- **Choose separate D-study targets.** Set `target_g` for relative
+  standing and `target_phi` for absolute decisions in `mfrm_g_study()`
+  or `step_mfrm_gtheory()`. Both default to 0.80. `MeetsTargetG` and
+  `MeetsTargetPhi` check the chosen values. `MeetsG80` and `MeetsPhi80`
+  retain the fixed 0.80 comparison. Unavailable projections give `NA`.
+  D-study plots now separate G and Phi by default. Use `view = "G"`,
+  `"Phi"` or `"overlay"` for one coefficient or a shared panel.
+  Targets supplied to `plot()` change only the display.
+- **Keep observed and planned counts separate.** ANOVA and MINQUE(0)
+  now report observed G and Phi at the actual rating counts even when
+  a candidate grid starts with a different plan. Each subscore appears
+  once in the observed summary. For incomplete or unbalanced MINQUE(0)
+  designs, observed coefficients are unavailable. A supplied grid still
+  projects the proposed balanced designs.
+- **Recompute D-study assignments.** ANOVA and MINQUE(0) now use
+  the actual facet cells for residual variation. Supply numeric row
+  weights. Compare `PairG` for differences between raw scores with `G`
+  for relative standing under common conditions. REML checks that the
+  design separates the requested variance components before fitting.
+- **Check single-person dependence in MML facet contrasts.** Inspect
+  `SinglePerson` and `Status`. When a single person is essential for
+  identification, the person-clustered interval is withheld. Other
+  estimable contrasts retain their own intervals.
+- **Read pending decisions on person plots.** With cutoffs, rings mark
+  pending decisions. The dashboard uses the same rule. Inspect
+  `attr(p, "person_decisions")` to include people without finite
+  coordinates. The rating minimum is validated even before a cutoff
+  is supplied. Recreate diagnostics if a noninteger minimum was used.
+- **Plot latent group comparisons.** Use `type = "group_contrasts"` on
+  a fitted model or workflow with the same request as in `summary()`.
+  Compare model and person-clustered intervals, inspect both observed
+  ranges and check sensitivity to a specified rater split. Reports with
+  plots include the requested comparisons and retain withheld rows.
+- **Trace diagnostic flags.** The four QC panels show their rules and
+  denominators. Inspect `Target` in the plot data to locate a flagged
+  level, person, step or rating. Compact legends and dashboard labels
+  make the plots easier to read at manuscript size. The new group plots,
+  person plots, QC and dashboards default to viridis. Specify
+  `palette = "okabe_ito"` for the earlier colour scheme.
+
+- **Check the denominator in cut-score figures.** Workflow plots and
+  embedded report figures now follow `min_obs_for_decision` from
+  diagnostics. Previously, plots could use two ratings even when a
+  stricter rule excluded people from the summary. Recreate affected
+  figures and check `DecisionEligible` at each cutoff. Plot labels
+  and summary notes give the range when the number of eligible people
+  changes across cutoffs. A plot of a fit accepts the
+  same argument explicitly.
+- **Select a confidence level for paired D-study comparisons.**
+  `compare_mfrm()` now accepts `level` for multivariate D-study plans
+  under the normal approximation. The default remains 0.95.
+- **Read and reproduce the examples.** The help pages now show how
+  to read estimates and withheld results. The group comparison example
+  distinguishes a fixed pre-score, common weights and each group's
+  observed pre-scores. See `?mfrmr_migration` for earlier analyses.
+
 - **Recheck two-group sandwich results.** Run `mfrm_group_contrasts()`
   again on an eligible 0.4.15 fit. The combined regression and facet
   design can depend on one examinee even when the regression alone

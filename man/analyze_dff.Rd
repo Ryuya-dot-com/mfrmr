@@ -44,6 +44,14 @@ An S3 object of class \code{"mfrm_dff"} containing \code{table} (two-group contr
 }
 \details{
 \subsection{Method choice, contrast direction, and input alignment}{
+Ask whether an element functions differently across groups after the
+chosen adjustment for proficiency. Start with \code{eligibility} and
+\code{summary(x)$support}, then check \code{InferenceReason} before
+reading contrasts and adjusted p-values. Report the group order, facet
+direction, matching or refitting method, anchors, repeated-rating policy
+and adjustment family. An unexplained difference warrants review of the
+assignment and rubric. A missing test gives no evidence of invariance.
+
 When \env{_R_CHECK_LIMIT_CORES_} requests a core limit, native worker counts are capped at two. The default remains one worker.
 
 Split-likelihood tests support unified, unpenalized RSM/PCM calibrations without
@@ -221,8 +229,11 @@ stored in \code{$omnibus}) and protected pairwise follow-ups in \code{$pairwise}
 \code{format_mfrm_table(x, component = "pairwise")},
 \code{summary(wf)$dff_pairwise}, and \code{tidy(wf, "dff_pairwise")}).
 Within-element adjusted p-values are recorded in \code{pAdj}, global adjusted
-p-values in \code{pAdjGlobal}, and protected flags in \code{Flagged}
-(requiring both \code{OmnibusFlagged} and pairwise significance). Eligibility
+p-values across all follow-ups in \code{pAdjGlobal}. A protected
+\code{Flagged} requires both \code{OmnibusFlagged} and the within-element
+\code{pAdj} below 0.05. The global column gives a separate comparison.
+For MML the pairwise \code{SandwichP} is unadjusted. It does not determine
+the protected flag. Eligibility
 reports \code{GroupsObserved} and \code{GroupsEligible}; levels meeting
 \code{min_obs} in fewer than two groups are excluded with reason
 \code{single_group_only}. Multi-group \code{method = "mh"} checks strata
@@ -273,7 +284,8 @@ are reported. The resulting multiplicity adjustment may change.
 Under strong group ability impact, fixed-calibration
 \code{method = "raju_welch"} can be affected by \code{EAP} posterior
 shrinkage; prefer \code{person_score = "WLE"} in \code{\link{fit_mfrm}} or
-use \code{method = "mml_lrt"} / \code{"cml_lrt"} to model group impact.
+use \code{method = "mml_lrt"} to model group impact or
+\code{method = "cml_lrt"} to condition on person totals.
 }
 
 \subsection{Saved objects from earlier versions}{
@@ -297,7 +309,7 @@ fields of an old object still shows the original values).
 \code{\link{fit_mfrm}}, \code{\link{estimate_bias}}, \code{\link{plot.mfrm_fit}}
 }
 \examples{
-# 1. Calibrate example_bias with RSM + MML (default) and run a fixed-calibration DFF screen
+# 1. Fit an RSM by MML and screen the criteria on that fixed scale.
 ratings <- load_mfrmr_data("example_bias")
 fit <- fit_mfrm(
   ratings,
@@ -340,6 +352,9 @@ dff_mml <- analyze_dff(
   method = "mml_lrt"
 )
 summary(dff_mml)$screening
+# Positive severity here means stricter scoring for B than A.
+# Compare the adjusted LRT and person-clustered Wald results separately.
+dff_mml$table[, c("Level", "Contrast", "pAdj", "SandwichPAdj", "InferenceStatus")]
 
 dff_guarded <- analyze_dff(
   fit,
@@ -351,6 +366,10 @@ dff_guarded <- analyze_dff(
   repeated = "withhold"
 )
 summary(dff_guarded)$screening
+# Repeated ratings trigger withholding. The descriptive contrasts remain.
+stopifnot(all(is.na(dff_guarded$table$pAdj)),
+          all(is.na(dff_guarded$table$SandwichPAdj)),
+          any(is.finite(dff_guarded$table$Contrast)))
 
 # 5. Multi-group omnibus DFF, pairwise follow-ups, and purified/anchored CML LRT
 persons <- sort(unique(ratings$Person))
@@ -359,6 +378,10 @@ ratings$Group3 <- g3[ratings$Person]
 dff_mg <- analyze_dff(fit, facet = "Rater", group = "Group3", data = ratings,
                       method = "raju_welch")
 print(dff_mg, type = "pairwise")
+# Here every follow-up is available. Check the global family separately.
+pw <- dff_mg$pairwise
+stopifnot(all(is.finite(pw$pValue)),
+          isTRUE(all.equal(pw$pAdjGlobal, p.adjust(pw$pValue, "holm"))))
 plot(dff_mg, type = "review")
 
 dff_pur <- analyze_dff(fit, facet = "Criterion", group = "Group3", data = ratings,
@@ -367,4 +390,6 @@ dff_pur$purification
 dff_anc <- analyze_dff(fit, facet = "Criterion", group = "Group3", data = ratings,
                        method = "cml_lrt", anchor_levels = c("Content", "Organization"))
 dff_anc$table[, c("Level", "Statistic", "pAdj", "Flagged")]
+# These two criteria were assumed invariant, so they have no test result.
+subset(dff_anc$eligibility, Reason == "designated_anchor", select = c(Level, Reason))
 }

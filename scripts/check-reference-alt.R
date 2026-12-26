@@ -27,10 +27,20 @@ local({
   run_hook()
   alt <- get_alt(file)
   stopifnot(length(alt) == 8L, all(nzchar(alt)),
+    grepl("R04 on Content", alt[1]), grepl("Pearson residuals", alt[2]),
     grepl("half-logit bins", alt[4]), grepl("Background bands", alt[5]),
     grepl("Compact Wright", alt[6]), grepl("89%", alt[7]),
     grepl("R04 on Content", alt[8]), grepl("Fair average", alt[8]),
     grepl("calibration means", alt[8]))
+  unlink(file)
+
+  file <- page("plot.tidymfrm", 2L)
+  run_hook()
+  stopifnot(grepl("Wright", get_alt(file)[1]), grepl("16 pass", get_alt(file)[2]))
+  unlink(file)
+  file <- page("mfrm_group_contrasts", 2L)
+  run_hook()
+  stopifnot(grepl("Bonferroni", get_alt(file)[1]), grepl("outside both", get_alt(file)[2]))
   unlink(file)
 
   file <- page("check_mfrm_connectivity", 7L)

@@ -18,9 +18,20 @@ augment(x, ...)
 \item{...}{Additional arguments (unused).}
 }
 \value{
-A \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}} of observation-level expectations and residuals. \code{.row_id} indexes the supplied workflow table. \code{.calibration_row} indexes the table used to estimate the model and is \code{NA} when unavailable in a saved fit.
+A \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}} with one row per retained rating.
+\code{.row_id} indexes the workflow input or, for a fit alone, the retained
+table. \code{.calibration_row} indexes the original calibration input when
+available. If a metric name collides with an input column, inspect
+\code{attr(rows, "metric_cols")} for its actual name. \code{ModelSD} is recovered
+from the residual ratio and is missing when the standardized residual
+is nonfinite or effectively zero.
 }
 \description{
+Use these rows to trace unexpected scores to the original rating records.
+\code{Residual} is \code{Observed - Expected} in rubric points. \code{ObsProb} is the
+fitted probability of the observed category. A large absolute residual
+calls for review of the response and the scoring context.
+
 Appends observation-level expected rubric scores, raw and standardized Pearson
 residuals, observed category probabilities, and unexpected-response flags
 (\verb{|StdResidual| >= 2.0}) to the analyzed rating rows.
@@ -30,7 +41,15 @@ Use \code{which(rows$UnexpectedFlag)} to select flagged rows. Use
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
-wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score")
-head(augment(wf))
-head(augment(wf$fit))
+wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score",
+  rating_min = 1, rating_max = 4)
+rows <- augment(wf)
+# Look up records for review. A positive residual means a higher score than fitted.
+flagged <- which(rows$UnexpectedFlag)
+head(rows[flagged, c(".row_id", "Rater", "Observed", "Expected",
+                     "StdResidual", "ObsProb")])
+table(rows$UnexpectedFlag, useNA = "always")
+# The same calibration reproduces the fitted scores in retained order.
+stopifnot(isTRUE(all.equal(rows$Expected, augment(wf$fit)$Expected)),
+          isTRUE(all.equal(rows$Residual, rows$Observed - rows$Expected)))
 }

@@ -5,6 +5,17 @@
 This version is unreleased. Highlights below summarize user-facing changes
 since the `0.4.5` release.
 
+- **D-study targets (0.4.16).** Save separate targets for relative
+  standing and absolute decisions. The default of 0.80 for each is
+  illustrative. Compare projections side by side, one at a time or
+  overlaid. A change of reference in a figure leaves the saved
+  recommendations intact.
+- **Allocation and panel comparisons (0.4.16).** Explicit D-study
+  plans use the fitted design and numeric weights. `PairG` accounts
+  for differing assignments in raw score differences. REML checks
+  whether its variance components can be separated. MML facet
+  contrasts flag reliance on one person and withhold the affected
+  person-clustered inference.
 - **Two-group latent regression (0.4.15 and 0.4.16).**
   `mfrm_group_contrasts()` compares mean ability for a fixed panel of
   raters under an additive RSM fitted by MML with one numeric covariate
@@ -125,6 +136,13 @@ supports additive and pair-specific category steps for raters and criteria
 in selected MML models. The [worked example](https://ryuya-dot-com.github.io/mfrmr/articles/two-facet-steps.html)
 shows how to compare these models and inspect threshold uncertainty.
 
+## Before the next stable release
+
+- Reproduce worked examples from the rating rows through decisions,
+  figures and reports. Check migration from 0.3.2 and 0.4.5, saved
+  calibrations, defaults and compatibility with companion software.
+  The next planned stable release is 0.5.0, subject to these checks.
+
 ## Open questions
 
 - **Group assessment.** When can individual and shared variation be
@@ -138,7 +156,12 @@ shows how to compare these models and inspect threshold uncertainty.
 - **New raters.** How does uncertainty change when someone outside the
   original panel scores a performance?
 
-These questions describe research interests. No release date is set.
+Early work on crossed random effects uses binary ratings to compare
+predictions for returning and new raters. Extension to actual scoring
+designs and uncertainty near zero variance still need study. Hierarchical
+rater models require evidence that the repeat ratings identify the
+parameters of interest. These studies are separate from the 0.5.0
+release criteria. No release date is set.
 
 ## Reproducing an analysis
 

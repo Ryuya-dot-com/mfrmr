@@ -38,6 +38,8 @@ test_that("paired MML comparisons align EAP and contrasts by ID on a common scal
     expect_error(compare_mfrm(f, t, labels = c("a", "a")), "distinct")
     expect_error(compare_mfrm(f, t, cut_scores = c(2, 1)), "increasing")
     expect_error(compare_mfrm(f, t, tolerance = .2), "facet_contrasts")
+    expect_error(compare_mfrm(f, t, level = .90), "facet_contrasts")
+    expect_error(compare_mfrm(f, f, level = .90), "testlet")
     expect_error(compare_mfrm(f, f, cut_scores = 0), "testlet")
     expect_error(compare_mfrm(t, t), "one additive")
     other <- t

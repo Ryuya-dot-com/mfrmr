@@ -255,6 +255,54 @@
   )
 }
 
+.mfrm_check_reml_design <- function(des) {
+  if (!is.matrix(des$X) || !is.list(des$Z_list) ||
+      length(des$Z_list) + 1L != length(des$comp_names)) {
+    stop("Recreate this REML G-study to restore its complete design matrices.", call. = FALSE)
+  }
+  # X spans the observed fixed cells. Adjacent differences within each
+  # cell span the REML error contrasts without a dense residual projector.
+  X <- des$X
+  n <- nrow(X)
+  idx <- seq_len(n)
+  pairs <- seq_len(n - 1L)
+  if (ncol(X) > 1L) {
+    idx <- do.call(order, unname(as.list(as.data.frame(X))))
+    pairs <- which(rowSums(X[idx[-1L], , drop = FALSE] != X[idx[-n], , drop = FALSE]) == 0)
+  }
+  if (!length(pairs) || length(pairs) != n - ncol(X)) {
+    stop(errorCondition("Cannot identify REML variance components from the available fixed-cell contrasts.",
+                        class = "mfrm_gstudy_unavailable"))
+  }
+  D <- Matrix::sparseMatrix(i = rep(seq_along(pairs), 2L),
+                            j = c(idx[pairs], idx[pairs + 1L]),
+                            x = rep(c(1, -1), each = length(pairs)), dims = c(length(pairs), n))
+  # For B_i = D Z_i (and B_last = D), the Frobenius product of
+  # B_i B_i' and B_j B_j' equals the squared norm of the sparse B_i' B_j.
+  Z <- c(lapply(des$Z_list, function(z) Matrix::drop0(D %*% z)), list(D))
+  m <- length(Z)
+  gram <- matrix(0, m, m)
+  for (i in seq_along(Z)) {
+    for (j in seq_len(i)) {
+      product <- Matrix::crossprod(Z[[i]], Z[[j]])
+      gram[i, j] <- gram[j, i] <- sum(product@x^2)
+    }
+  }
+  scales <- sqrt(pmax(1, diag(gram)))
+  ev <- eigen(gram / tcrossprod(scales), symmetric = TRUE)
+  null <- ev$values <= 64 * m * .Machine$double.eps * max(1, ev$values)
+  if (any(null)) {
+    involved <- rowSums(ev$vectors[, null, drop = FALSE]^2) > .Machine$double.eps
+    stop(errorCondition(paste0(
+      "REML cannot identify all variance components after removing fixed effects (rank ",
+      sum(!null), " of ", m, "). Confounded components: ",
+      paste(des$comp_names[involved], collapse = ", "),
+      ". Check the assignment, replication and nesting before projecting a D-Study."),
+      class = "mfrm_gstudy_unavailable"))
+  }
+  invisible(TRUE)
+}
+
 .mfrm_reml_cache <- function(X, Z_list) {
   R <- length(Z_list)
   N <- nrow(X)
@@ -715,6 +763,7 @@
   }
 
   des <- .mfrm_reml_build_design(data, person, facets, nesting, facet_roles, fixed_weights)
+  des$identified <- .mfrm_check_reml_design(des)
   cache <- .mfrm_reml_cache(des$X, des$Z_list)
   M_tot <- length(des$comp_names)
 
@@ -1087,6 +1136,8 @@
     rownames(out) <- NULL
     return(out)
   }
+  if (!is.numeric(weights) || is.object(weights) || !is.null(dim(weights)) || is.complex(weights))
+    stop("Composite `weights` must be numeric.", call. = FALSE)
   if (!is.null(names(weights))) {
     if (anyNA(names(weights)) || anyDuplicated(names(weights)) || !setequal(names(weights), scores)) {
       stop("Named `weights` must match `scores` (", paste(scores, collapse = ", "), ") exactly.", call. = FALSE)
@@ -1119,6 +1170,8 @@
   est_vc <- vc$Estimate
   if (!is.null(weights)) {
     scores <- x$scores
+    if (!is.numeric(weights) || is.object(weights) || !is.null(dim(weights)) || is.complex(weights))
+      stop("Plan `weights` must be one numeric vector of score weights.", call. = FALSE)
     if (!is.null(names(weights))) {
       if (anyDuplicated(names(weights)) || !setequal(names(weights), scores)) {
         stop("Named `weights` must match `scores` exactly.", call. = FALSE)
@@ -1133,31 +1186,36 @@
     if (isTRUE(x$truncate_negative) || identical(x$method_code, "reml")) est_vc <- pmax(0.0, est_vc)
   }
 
-  # Identify component roles & facet membership uniformly across estimators
-  if (identical(x$method_code, "reml") && !is.null(x$reml_design)) {
-    comp_roles <- vc$Role
-    comp_facets <- lapply(seq_len(nrow(vc)), function(j) {
-      if (isTRUE(x$has_replicates) && j == nrow(vc)) {
-        return(c(person_col, all_facets))
-      }
-      nm <- sub(",e$", "", vc$Component[j])
-      strsplit(nm, ":", fixed = TRUE)[[1L]]
-    })
+  # Use the indices that defined the covariance kernels, never the
+  # presentation labels (which may be aliases or simply "Residual").
+  if (identical(x$method_code, "reml")) {
+    des <- x$reml_design
+    comp_roles <- des$comp_roles
+    comp_facets <- Map(function(r, f) c(des$random_facets[r], f),
+                       des$rand_members, des$fixed_members)
+    rep_residual <- isTRUE(des$has_replicates)
   } else {
+    if (identical(x$method_code, "urgenova")) {
+      contains <- vc$ContainsPerson
+      comp_facets <- lapply(x$non_person_subsets, function(v) all_facets[v])
+      rep_residual <- .mfrm_henderson_has_replicates(x)
+    } else {
+      subsets <- .mfrm_mvgt_subsets(names(x$design$counts), x$design$nesting)
+      contains <- vapply(subsets, function(v) 1L %in% v, logical(1))
+      comp_facets <- lapply(subsets, function(v) all_facets[v[v != 1L] - 1L])
+      rep_residual <- FALSE
+    }
     comp_roles <- ifelse(seq_len(nrow(vc)) == 1L, "universe",
-                         ifelse(vc$ContainsPerson, "relative_and_absolute", "absolute_only"))
-    comp_facets <- lapply(seq_len(nrow(vc)), function(j) {
-      if (isTRUE(x$has_replicates) && j == nrow(vc)) return(c(person_col, all_facets))
-      nm <- sub(",e$", "", vc$Component[j])
-      nm <- sub("\\(([^)]+)\\)", ":\\1", nm)
-      toks <- strsplit(nm, ":", fixed = TRUE)[[1L]]
-      toks[toks == "Person"] <- person_col
-      toks
-    })
+                         ifelse(contains, "relative_and_absolute", "absolute_only"))
   }
+  if (length(comp_facets) != nrow(vc) || length(comp_roles) != nrow(vc) ||
+      !all(unlist(comp_facets) %in% all_facets) || !any(comp_roles == "universe"))
+    stop("Recreate this G-study to recover component membership for the plan.", call. = FALSE)
 
   eval_one <- function(p_df, p_name) {
     req <- c(person_col, all_facets)
+    if (anyDuplicated(names(p_df)) || "Weight" %in% c(req, names(x$design$fixed_weights)))
+      stop("Plan columns must be unique. Weight is reserved for numeric row weights.", call. = FALSE)
     miss <- setdiff(req, names(p_df))
     if (length(miss) > 0L) {
       stop("Plan '", p_name, "' is missing column(s): ", paste(miss, collapse = ", "), ".", call. = FALSE)
@@ -1166,10 +1224,18 @@
     if (anyNA(p_df[, req, drop = FALSE])) {
       stop("Plan '", p_name, "' cannot contain NA identifiers.", call. = FALSE)
     }
+    for (col in req) {
+      id <- p_df[[col]]
+      if (!is.null(dim(id)) || !is.atomic(id) || any(!nzchar(trimws(as.character(id)))) ||
+          (is.numeric(id) && any(!is.finite(id))))
+        stop("Plan identifiers must be finite, nonblank labels.", call. = FALSE)
+    }
     w_row <- if ("Weight" %in% names(p_df)) {
-      ww <- as.numeric(p_df$Weight)
-      if (any(!is.finite(ww)) || any(ww <= 0)) stop("Plan '", p_name, "' Weight must be finite and positive.", call. = FALSE)
-      ww
+      ww <- p_df[["Weight"]]
+      if (!is.numeric(ww) || is.object(ww) || !is.null(dim(ww)) ||
+          is.complex(ww) || any(!is.finite(ww)) || any(ww <= 0))
+        stop("Plan '", p_name, "' Weight must be a finite positive numeric vector.", call. = FALSE)
+      as.double(ww)
     } else {
       rep(1.0, nrow(p_df))
     }
@@ -1179,6 +1245,23 @@
     w_eff <- w_row
     fixed_facets_x <- x$design$fixed_facets
     fw_x <- x$design$fixed_weights
+    ratings_per_row <- 1L
+    if (length(fw_x) && !identical(x$method_code, "reml")) {
+      # Moment estimates already describe complete fixed-level composites.
+      # A raw plan must reproduce that score in every random cell.
+      fixed <- names(fw_x)
+      if (!any(fixed %in% names(p_df))) {
+        ratings_per_row <- x$design$ratings_per_cell
+      } else {
+        cell <- .mfrm_group_id(p_df, req)
+        if (!all(fixed %in% names(p_df)) ||
+            any(vapply(fixed, function(f) !all(as.character(p_df[[f]]) %in% names(fw_x[[f]])), logical(1))) ||
+            anyDuplicated(p_df[c(req, fixed)]) || any(tabulate(cell) != x$design$ratings_per_cell))
+          stop("Supply each fixed-level combination once per planned cell, or omit all fixed columns for composite rows.", call. = FALSE)
+        if (any(w_row != w_row[match(cell, cell)]))
+          stop("Weight must be constant within each fixed-level composite. Use fixed_weights to define the score.", call. = FALSE)
+      }
+    }
     if (identical(x$method_code, "reml") && length(fixed_facets_x) > 0L && !is.null(fw_x)) {
       target_w <- rep(1.0, nrow(p_df))
       pos_lv <- lapply(fixed_facets_x, function(ff) {
@@ -1193,11 +1276,11 @@
         names(fw_f)[fw_f > 0]
       })
       names(pos_lv) <- fixed_facets_x
-      fc_df <- p_df[, unique(c(person_col, fixed_facets_x)), drop = FALSE]
-      fc_id <- as.integer(interaction(fc_df, drop = TRUE, lex.order = TRUE))
+      fc_id <- .mfrm_group_id(p_df, c(person_col, fixed_facets_x))
       rs_fc <- rowsum(w_row, fc_id, reorder = TRUE)
       fc_sum <- numeric(max(fc_id))
       fc_sum[as.integer(rownames(rs_fc))] <- rs_fc[, 1L]
+      if (any(!is.finite(fc_sum))) stop("Rescale Weight to avoid overflow.", call. = FALSE)
       w_eff <- (w_row / fc_sum[fc_id]) * target_w
       rs_w <- rowsum(w_eff, p_id, reorder = TRUE)
       w_sum_p <- numeric(P_n)
@@ -1239,35 +1322,39 @@
     if (any(w_sum_p <= 0)) {
       stop("Plan '", p_name, "' has person(s) with zero total effective weight.", call. = FALSE)
     }
-    w_norm <- ifelse(w_sum_p[p_id] > 0, w_eff / w_sum_p[p_id], 0.0)
-    n_rat_p <- as.integer(tabulate(p_id, nbins = P_n))
+    if (any(!is.finite(w_sum_p))) stop("Rescale Weight to avoid overflow.", call. = FALSE)
+    w_norm <- w_eff / w_sum_p[p_id]
+    n_rat_p <- tabulate(p_id, nbins = P_n) * ratings_per_row
 
     M_tot <- nrow(vc)
     mult_mat <- matrix(0.0, nrow = P_n, ncol = M_tot)
+    pair_extra <- numeric(M_tot)
     for (j in seq_len(M_tot)) {
       cols_j <- comp_facets[[j]]
-      if (length(cols_j) == 1L && identical(cols_j, person_col)) {
-        mult_mat[, j] <- 1.0
-        next
-      }
-      is_rep_resid <- isTRUE(x$has_replicates) && j == M_tot
-      if (is_rep_resid) {
-        rs <- rowsum(w_norm * w_norm, p_id, reorder = TRUE)
+      if (rep_residual && j == M_tot) {
+        # Independent row noise, unlike an unresolved cell interaction.
+        rs <- rowsum(w_norm^2, p_id, reorder = TRUE)
         mult_mat[as.integer(rownames(rs)), j] <- rs[, 1L]
         next
       }
-      cols_present <- intersect(cols_j, names(p_df))
-      if (length(cols_present) == 0L) {
-        mult_mat[, j] <- 1.0
+      if (!length(cols_j)) {
+        mult_mat[, j] <- 1
         next
       }
-      key_df <- p_df[, unique(c(person_col, cols_present)), drop = FALSE]
-      cid_pc <- as.integer(interaction(key_df, drop = TRUE, lex.order = TRUE))
-      rs_pc <- rowsum(w_norm, cid_pc, reorder = TRUE)
-      w_pc <- rs_pc[, 1L]
-      p_of_pc <- p_id[match(as.integer(rownames(rs_pc)), cid_pc)]
-      rs <- rowsum(w_pc * w_pc, p_of_pc, reorder = TRUE)
+      cid <- .mfrm_group_id(p_df, c(person_col, cols_j))
+      w_pc <- rowsum(w_norm, cid, reorder = TRUE)[, 1L]
+      first <- match(seq_along(w_pc), cid)
+      rs <- rowsum(w_pc^2, p_id[first], reorder = TRUE)
       mult_mat[as.integer(rownames(rs)), j] <- rs[, 1L]
+      if (P_n > 1L && comp_roles[j] == "absolute_only") {
+        # Mean half squared distance between two people's level weights
+        # equals the sum of sample variances over levels. Include implicit
+        # zeros without enumerating all person pairs or a dense matrix.
+        level <- .mfrm_group_id(p_df[first, , drop = FALSE], cols_j)
+        avg <- rowsum(w_pc, level, reorder = TRUE)[, 1L] / P_n
+        ss <- sum((w_pc - avg[level])^2) + sum((P_n - tabulate(level)) * avg^2)
+        pair_extra[j] <- ss / (P_n - 1L)
+      }
     }
 
     u_p <- drop(mult_mat[, comp_roles == "universe", drop = FALSE] %*% est_vc[comp_roles == "universe"])
@@ -1279,6 +1366,11 @@
     rel_bar <- mean(rel_p)
     abs_bar <- mean(abs_p)
     met <- .mfrm_gstudy_metrics(u_bar, rel_bar, abs_bar)
+    pair_var <- if (P_n > 1L) rel_bar + sum(pair_extra * est_vc) else NA_real_
+    pair <- .mfrm_gstudy_metrics(u_bar, pair_var, abs_bar)
+    met$PairErrorVar <- pair_var
+    met$PairG <- pair$G
+    met$PairGStatus <- if (P_n > 1L) pair$GStatus else "At least two people required"
     rel_sem_p <- ifelse(is.finite(rel_p) & rel_p >= 0, sqrt(rel_p), NA_real_)
     abs_sem_p <- ifelse(is.finite(abs_p) & abs_p >= 0, sqrt(abs_p), NA_real_)
     p_tbl <- data.frame(
@@ -1296,7 +1388,7 @@
       data.frame(
         Plan = p_name,
         Persons = P_n,
-        TotalRatings = nrow(p_df),
+        TotalRatings = sum(n_rat_p),
         MeanRatingsPerPerson = mean(n_rat_p),
         MinRatingsPerPerson = min(n_rat_p),
         MaxRatingsPerPerson = max(n_rat_p),

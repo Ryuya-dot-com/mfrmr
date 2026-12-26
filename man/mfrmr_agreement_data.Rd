@@ -15,6 +15,11 @@ construction is retained in \code{data-raw/make-teaching-data.R} in the source
 repository.
 }
 \description{
+Compare \code{ExactAgreement} with \code{AdjacentAgreement} (within one category)
+for each rater pair. Report the number of shared responses \code{N}, the
+declared categories and the kappa weighting rule. High adjacent
+agreement can conceal a systematic offset.
+
 Ready-to-load data from the rating-agreement tutorial. Six Persons complete
 two Tasks, with up to three Raters on each response. Load with
 \code{data("mfrmr_example_agreement", package = "mfrmr")}.
@@ -36,9 +41,13 @@ ratings <- mfrmr_example_agreement
 head(ratings)
 with(ratings, table(Rater, Score, useNA = "ifany"))
 agreement <- interrater_agreement(ratings, rater = "Rater",
-  unit = c("Person", "Task"), score = "Score", categories = 0:3)
+  unit = c("Person", "Task"), score = "Score", categories = 0:3,
+  weights = "quadratic")
+# Two pairs share 10 responses. R1 and R2 share 12.
 agreement$table
-# Each pair uses its own shared responses; inspect its denominator as well.
+pair <- subset(agreement$table, Rater1 == "R1" & Rater2 == "R2")
+# Every score is within one category, yet no score matches exactly.
+stopifnot(pair$N == 12, pair$ExactAgreement == 0, pair$AdjacentAgreement == 1)
 }
 \seealso{
 \code{\link[=interrater_agreement]{interrater_agreement()}},

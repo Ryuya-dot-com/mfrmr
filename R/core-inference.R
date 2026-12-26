@@ -1,4 +1,13 @@
+.mfrm_plan_comparison_note <- paste(
+  "G omits rater and task shifts that can affect rankings when assignments differ.",
+  "For raw score differences, check PairG using mfrm_d_study() with a plan."
+)
+
 .mfrm_design_grid <- function(grid, facets) {
+  reserved <- c(.mfrm_target_fields, "TotalRatingsPerPerson", "UniverseVar", "RelErrorVar", "AbsErrorVar",
+                "RelSEM", "AbsSEM", "G", "Phi", "GStatus", "PhiStatus")
+  if (any(facets %in% reserved))
+    stop("Rename the facet using a reserved D-study result column name.", call. = FALSE)
   grid <- mfrm_d_study_count_columns(grid, facets, facets)
   if (!is.data.frame(grid) || !nrow(grid) ||
       any(!vapply(grid, function(x) is.numeric(x) && !is.object(x) && is.null(dim(x)) &&
@@ -58,8 +67,6 @@
   }
   metrics <- .mfrm_gstudy_metrics(rep.int(estimates[1L], nrow(grid)), unname(relative), unname(absolute))
   out <- cbind(grid, TotalRatingsPerPerson = total, metrics)
-  out$MeetsG80 <- out$G >= 0.80
-  out$MeetsPhi80 <- out$Phi >= 0.80
   rownames(out) <- NULL
   out
 }
@@ -77,7 +84,7 @@
     if (is.data.frame(x$d_study) && nrow(x$d_study) > 0L) {
       x$d_study <- mfrm_d_study(x, x$d_study[x$facets])
     }
-    return(x)
+    return(.mfrm_set_gstudy_targets(x))
   }
   if (identical(x$method_code, "urgenova")) {
     vc <- x$variance_components
@@ -162,14 +169,11 @@
     if (is.data.frame(x$d_study) && nrow(x$d_study) > 0L) {
       x$d_study <- mfrm_d_study(x, x$d_study[x$facets])
     }
-    return(x)
+    return(.mfrm_set_gstudy_targets(x))
   }
-  x$g_study_summary <- refresh_rows(x$g_study_summary)
-  if (!is.null(x$univariate)) x$univariate <- refresh_rows(x$univariate)
-  if (is.data.frame(x$d_study) && nrow(x$d_study) > 0L) {
-    x$d_study <- mfrm_d_study(x, x$d_study[x$facets])
-  }
-  x
+  # ANOVA/MINQUE tables already have one row per score or composite per
+  # scenario. Sending those rows back as a count grid multiplies scenarios.
+  .mfrm_set_gstudy_targets(x)
 }
 
 .mfrm_screen_table <- function(table, readiness, columns) {

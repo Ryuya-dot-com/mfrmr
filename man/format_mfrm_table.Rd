@@ -48,11 +48,23 @@ Real-SE intervals are descriptive. Fixed parameters, unsupported steps, missing
 intervals and withheld estimates have distinct statuses. Named model columns show
 estimate (SE) [lower, upper]. Parameter tables require matching observations and compatible
 coding and identification. Shared steps and facet-specific steps occupy separate rows.
+For a workflow, check \code{interval_basis} and \code{fit_basis} separately.
+A location interval describes uncertainty for one element. To compare two
+raters use \code{\link{mfrm_contrasts}}, which uses their covariance.
+Save the original fit and unrounded table for analysis. Even the
+\code{"data.frame"} engine rounds values for display.
 Comparison statistics and test eligibility follow \code{\link{compare_mfrm}}.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
-wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score")
+wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score",
+                    rating_min = 1, rating_max = 4)
+# With the default sign a larger location means a stricter rater.
+# The interval uses the model SE. Infit describes response patterns.
+tab <- format_mfrm_table(wf, "raters", engine = "data.frame", se_type = "model")
+tab[c("term", "estimate", "interval_basis", "conf.low", "conf.high",
+      "fit_basis", "infit_mnsq")]
 cat(format_mfrm_table(wf, component = "raters", engine = "markdown"))
+# Shared step offsets are in logits. They describe category transitions.
 cat(format_mfrm_table(wf$fit, component = "steps"))
 }

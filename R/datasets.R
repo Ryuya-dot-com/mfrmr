@@ -10,6 +10,11 @@
 
 #' Legacy synthetic MFRM datasets inspired by Eckes and Jin (2021)
 #'
+#' Use the study-specific tables to examine rater workloads. Before pooling,
+#' compare raw ID counts with counts of distinct study and ID pairs.
+#' Record the exact key and package version, especially for a sensitivity
+#' variant. The stored rows are the reproducible input.
+#'
 #' Synthetic many-facet rating datasets in long format.
 #' All datasets include one row per observed rating.
 #'
@@ -104,7 +109,15 @@
 #' @examples
 #' data("ej2021_study1", package = "mfrmr")
 #' head(ej2021_study1)
-#' table(ej2021_study1$Study)
+#' # Count ratings per rater before interpreting a sparse design.
+#' range(table(ej2021_study1$Rater))
+#'
+#' # Repeated labels alone cannot establish shared identities across studies.
+#' both <- load_mfrmr_data("combined")
+#' table(both$Study)
+#' c(raw_ids = length(unique(both$Person)),
+#'   study_specific_ids = nrow(unique(both[c("Study", "Person")])))
+#' stopifnot(nrow(unique(both[c("Study", "Rater")])) == 30L)
 #' @name ej2021_data
 #' @aliases ej2021_study1 ej2021_study2 ej2021_combined
 #' @aliases ej2021_study1_itercal ej2021_study2_itercal ej2021_combined_itercal
@@ -112,13 +125,18 @@ NULL
 
 #' Synthetic many-facet rating examples
 #'
+#' Choose the table by assignment design. Count unique people for group
+#' sizes and distinct raters per person for workload comparisons. Counting
+#' rows also counts repeated criteria. Record the data key and the declared
+#' rubric bounds 1 to 4.
+#'
 #' Compact synthetic many-facet datasets sized to exercise the documented
 #' workflow. Their dimensions are not evidence of sample-size adequacy for an
 #' applied study.
 #'
 #' Available data objects:
 #' - `mfrmr_example_operational`
-#' - `mfrmr_example_operational_design` (documented separately below)
+#' - `mfrmr_example_operational_design` (see [mfrmr_example_operational_design])
 #' - `mfrmr_example_core`
 #' - `mfrmr_example_bias`
 #'
@@ -161,7 +179,9 @@ NULL
 #' - a planted `Rater x Criterion` interaction (`R04 x Accuracy` lowers the
 #'   linear predictor by 1.2 logits)
 #'
-#' This lets differential-functioning and bias-analysis help pages demonstrate non-null findings.
+#' The planted shifts apply to the linear predictor. A raw mean difference
+#' in rubric points also reflects group composition and assignment. Detection
+#' in this sample depends on the analysis and sampling variation.
 #'
 #' @section Data dimensions:
 #' \tabular{lrrrrr}{
@@ -176,8 +196,8 @@ NULL
 #'   and for inspecting incomplete but connected assignment.
 #' - Use `mfrmr_example_core` for fast, idealized checks and examples that
 #'   specifically require complete crossing.
-#' - Use `mfrmr_example_bias` for [analyze_dff()], [dif_interaction_table()],
-#'   [plot(x, type = "heatmap")][plot.mfrm_dif], and [estimate_bias()].
+#' - Use `mfrmr_example_bias` for [analyze_dff()], `plot(x, type = "pathway")`,
+#'   and [estimate_bias()].
 #'
 #' All three objects can be loaded either with [load_mfrmr_data()] or directly
 #' with `data()`, for example
@@ -185,13 +205,26 @@ NULL
 #'
 #' @examples
 #' data("mfrmr_example_operational", package = "mfrmr")
-#' table(mfrmr_example_operational$Score)
-#' table(mfrmr_example_operational$Group)
+#' ratings <- mfrmr_example_operational
+#' table(ratings$Score)
+#' # Each group has 141 ratings from 24 people.
+#' table(ratings$Group)
+#' table(unique(ratings[c("Person", "Group")])$Group)
+#' # Count distinct raters, regardless of the number of criteria they scored.
+#' raters_per_person <- function(d) rowSums(table(d$Person, d$Rater) > 0)
+#' table(raters_per_person(ratings))
+#' table(raters_per_person(load_mfrmr_data("example_core")))
+#' table(raters_per_person(load_mfrmr_data("example_bias")))
 #' @name mfrmr_example_data
 #' @aliases mfrmr_example_operational mfrmr_example_core mfrmr_example_bias
 NULL
 
 #' Planned assignment roster for the operational example
+#'
+#' Compare the planned cells with retained observations using person, rater
+#' and criterion together. Here each missing cell has no input row. The
+#' rater and criterion breakdowns count the same omissions, so sum within
+#' one facet only. Never assign a zero score to an absent row.
 #'
 #' A score-free roster declaring all Person x Rater x Criterion cells planned
 #' for `mfrmr_example_operational`. Pass it to the `expected_design` argument of
@@ -225,7 +258,13 @@ NULL
 #'   score = "Score",
 #'   expected_design = mfrmr_example_operational_design
 #' )
-#' summary(review)$structural_missingness
+#' # No explicit missing scores, yet six assigned ratings are absent.
+#' stopifnot(!anyNA(mfrmr_example_operational$Score))
+#' coverage <- summary(review)$structural_missingness
+#' coverage[c("ExpectedCells", "MatchedCells", "MissingExpectedCells")]
+#' by_rater <- subset(review$missing_by_level, Facet == "Rater")
+#' by_rater[c("Level", "ExpectedCells", "AbsentCells", "ExcludedCells")]
+#' stopifnot(sum(by_rater$AbsentCells) == coverage$MissingExpectedCells)
 #' @name mfrmr_example_operational_design
 NULL
 
@@ -243,12 +282,11 @@ NULL
 #' @details
 #' Use this helper when you want to select packaged data programmatically
 #' (e.g., inside scripts, loops, or interactive-application wrappers).
-#' For the separately packaged G-theory and agreement tables loaded with
-#' `data()`, see [mfrmr_gtheory_data] and [mfrmr_agreement_data]. These use
-#' different input structures and are not keys for [load_mfrmr_data()].
+#' The catalogue includes [mfrmr_gtheory_data] and [mfrmr_agreement_data].
+#' Inspect their score columns and observational units before use.
 #'
 #' Typical pattern:
-#' 1. call `list_mfrmr_data()` to see available keys.
+#' 1. call `load_mfrmr_data("list")` to see available keys.
 #' 2. pass one key to [load_mfrmr_data()].
 #'
 #' @section Interpreting output:
@@ -260,7 +298,7 @@ NULL
 #' Every bundled dataset is synthetic rather than empirical.
 #'
 #' @section Typical workflow:
-#' 1. Capture keys in a script (`keys <- list_mfrmr_data()`).
+#' 1. Capture keys in a script (`keys <- load_mfrmr_data("list")`).
 #' 2. Select one key by index or name.
 #' 3. Load data via [load_mfrmr_data()] and continue analysis. Treat a
 #'    `combined` key as a design-review object, not as a direct-fit example.
@@ -343,7 +381,11 @@ list_mfrmr_data <- function(details = FALSE) {
 
 #' Load a packaged ordered-response MFRM dataset
 #'
-#' @param details With `name = "list"`, return the annotated dataset catalogue.
+#' Choose an example by its design. Record the key and package version.
+#' In the catalogue, `Rows` counts records, including missing scores. `Raters`
+#' counts raw labels. In the nested example, three labels stand for 18
+#' task-specific raters. Check `CountBasis` and `Design` before pooling.
+#' @param details Set to `TRUE` only for `name = "list"` or `NULL` to return the catalogue.
 #' @param name Dataset key. One of the values from `load_mfrmr_data("list")`. If
 #'   omitted, the backward-compatible default is `"example_core"`; new code
 #'   should pass a key explicitly.
@@ -391,11 +433,15 @@ list_mfrmr_data <- function(details = FALSE) {
 #' @examples
 #' library(mfrmr)
 #'
-#' # Load synthetic ratings and inspect their columns and score frequencies
+#' # Use catalogue keys to choose a score table and its matching roster.
+#' catalogue <- load_mfrmr_data("list", details = TRUE)
+#' keys <- c("example_operational", "example_operational_design")
+#' catalogue[catalogue$Key %in% keys, c("Key", "Rows", "Persons", "PrimaryUse")]
 #' ratings <- load_mfrmr_data("example_operational")
+#' roster <- load_mfrmr_data("example_operational_design")
 #' head(ratings)
-#' names(ratings)
-#' table(ratings$Score)
+#' table(ratings$Rater, ratings$Score)
+#' stopifnot("Score" %in% names(ratings), !"Score" %in% names(roster))
 #'
 #' # Optional: base R's data() loads the same dataset under its full name
 #' data("mfrmr_example_operational", package = "mfrmr")
@@ -411,6 +457,11 @@ load_mfrmr_data <- function(name = "example_core", details = FALSE) {
 }
 
 #' Synthetic crossed and nested data for learning G theory
+#'
+#' Choose the design according to who rated each task. For a composite,
+#' report the score weights and inspect the `Composite` rows separately
+#' from each subscore. `G` concerns relative standing and `Phi` concerns
+#' absolute decisions. Both project reliability under the assumed design.
 #'
 #' Existing tutorial examples supplied as ready-to-load tables. Load one with
 #' `load_mfrmr_data("example_gtheory_crossed")`, then assign it
@@ -439,8 +490,7 @@ load_mfrmr_data <- function(name = "example_core", details = FALSE) {
 #' @source The existing crossed G-theory tutorial (seed 24) and nested
 #'   G-study help example (seed 2027). Their unchanged generation recipes are
 #'   retained in `data-raw/make-teaching-data.R` in the source repository.
-#' @seealso [mfrm_g_study()], [mfrm_d_study()],
-#'   [mfrm_d_study_comparison], [load_mfrmr_data()]
+#' @seealso [mfrm_g_study()], [mfrm_d_study()], [load_mfrmr_data()]
 #' @examples
 #' data("mfrmr_example_gtheory_crossed", package = "mfrmr")
 #' ratings <- mfrmr_example_gtheory_crossed
@@ -448,16 +498,27 @@ load_mfrmr_data <- function(name = "example_core", details = FALSE) {
 #' g <- mfrm_g_study(ratings, scores = c("Content", "Organization"),
 #'   person = "Person", rater = "Rater", task = "Task")
 #' g$component_diagnostics
-#' # Inspect component estimates before projecting future plans.
+#' # Compare two and four raters at three tasks, holding score weights fixed.
 #' d <- mfrm_d_study(g,
 #'   design_grid = data.frame(Raters = c(2, 4), Tasks = 3),
 #'   weights = c(Content = .5, Organization = .5))
 #' summary(d)
+#' subset(d$coefficients, Kind == "Composite", select = c(Raters, Tasks, G, Phi))
+#'
+#' # In the nested example, each task has its own team of three.
+#' nested <- load_mfrmr_data("example_gtheory_nested")
+#' c(labels = length(unique(nested$Rater)),
+#'   raters = nrow(unique(nested[c("Task", "Rater")])))
 #' @name mfrmr_gtheory_data
 #' @aliases mfrmr_example_gtheory_crossed mfrmr_example_gtheory_nested
 NULL
 
 #' Synthetic ratings illustrating agreement, offsets and missing scores
+#'
+#' Compare `ExactAgreement` with `AdjacentAgreement` (within one category)
+#' for each rater pair. Report the number of shared responses `N`, the
+#' declared categories and the kappa weighting rule. High adjacent
+#' agreement can conceal a systematic offset.
 #'
 #' Ready-to-load data from the rating-agreement tutorial. Six Persons complete
 #' two Tasks, with up to three Raters on each response. Load with
@@ -486,9 +547,13 @@ NULL
 #' head(ratings)
 #' with(ratings, table(Rater, Score, useNA = "ifany"))
 #' agreement <- interrater_agreement(ratings, rater = "Rater",
-#'   unit = c("Person", "Task"), score = "Score", categories = 0:3)
+#'   unit = c("Person", "Task"), score = "Score", categories = 0:3,
+#'   weights = "quadratic")
+#' # Two pairs share 10 responses. R1 and R2 share 12.
 #' agreement$table
-#' # Each pair uses its own shared responses; inspect its denominator as well.
+#' pair <- subset(agreement$table, Rater1 == "R1" & Rater2 == "R2")
+#' # Every score is within one category, yet no score matches exactly.
+#' stopifnot(pair$N == 12, pair$ExactAgreement == 0, pair$AdjacentAgreement == 1)
 #' @name mfrmr_agreement_data
 #' @aliases mfrmr_example_agreement
 NULL

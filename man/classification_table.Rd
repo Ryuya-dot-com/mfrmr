@@ -15,7 +15,9 @@ classification_table(
   severity_shift = 0)
 }
 \arguments{
-  \item{fit}{A converged \code{"RSM"}, \code{"PCM"}, or \code{"GPCM"} calibration returned by \code{\link{fit_mfrm}}, or a hierarchical testlet calibration returned by \code{\link{fit_mfrm_testlet}}.}
+  \item{fit}{An additive RSM, PCM or GPCM fit from \code{\link{fit_mfrm}}
+  using ordinary MML or JML without interactions, or a testlet calibration
+  from \code{\link{fit_mfrm_testlet}}. The default requires a ready fit.}
   \item{rating_plan}{A \code{data.frame} listing the planned facet cells (one row per rating in one examinee's assessment plan). For \code{mfrm_testlet}, include the testlet block column(s) alongside any fixed facets. Defaults to the unique observed combinations.}
   \item{cut_scores}{Sorted numeric vector of true ability cutoffs in logits.
   The argument with the same name in \code{\link{mfrm_analysis}} uses
@@ -58,6 +60,21 @@ classification_table(
   \item{readiness_policy}{\code{"error"} (rejects calibrations with boundary exclusions or non-convergence) or \code{"review"} (retains conditional indices tagged \code{SourceStatus = "review_required"}).}
 }
 \details{
+\subsection{Reading accuracy and consistency}{
+At each ability, \code{Accuracy} is the probability of selecting the
+category defined by the true cuts. \code{Consistency} is the probability
+that two independent replications of the same plan at that ability agree,
+including agreement on a wrong category. It is the sum of squared category
+probabilities. The population summary averages these conditional values.
+
+With population weights, \code{classification_matrix} gives joint
+probabilities. With one cut, divide the false-pass cell by the probability
+of being below the true cut for a false-pass rate conditional on being
+below it. This rate is undefined when the denominator is zero.
+Report the plan, both decision rules, grid and population weights.
+These are model forecasts conditional on the calibration.
+}
+
 \subsection{GPCM and random-testlet models}{
 For \code{model = "GPCM"} fits (\code{"full_predictor"} or
 \code{"ability_only"}), Rudner's SEM uses discrimination-weighted Fisher
@@ -69,16 +86,20 @@ For \code{mfrm_testlet} fits (1-stage or 2-stage nested, \code{RSM},
 block random effects via the saved Gauss-Hermite quadrature rule. Effective
 information \eqn{E[I_b / (1 + \sigma_b^2 I_b)]} is a Laplace approximation
 whose SEM can be slightly conservative (by a few percent) when testlet
-variance is large. Because \code{rudner_normal} assumes an approximately
-unbiased ability estimator, it does not account for EAP posterior shrinkage:
-for cuts above the cohort mean, EAP shrinkage lowers false passes and raises
-false fails (and vice versa below the mean). For both \code{mfrm_testlet}
-and ordinary single-population MML calibrations using \code{score_method = "EAP"}
-(with finite population mean and positive person variance), the returned object
+variance is large. \code{rudner_normal} assumes an approximately unbiased
+ability estimator. Shrinkage toward the population mean can reduce false
+passes and increase false fails for a cut above that mean, with the
+reverse tendency below it. For \code{mfrm_testlet} and for ordinary MML
+calibrations with \code{fit$score_method == "EAP"} (selected via
+\code{person_score} in \code{\link{fit_mfrm}}), a common finite population
+mean and positive finite person variance are required for the following
+approximation. For these fits the returned object
 also includes \code{$eap_normal} (\code{table}, \code{probabilities},
-\code{marginal}, \code{classification_matrix}) approximating shrunk EAP
-decisions matching EAP person scores (and \code{predict(..., type = "decision")}
-and \code{score_mfrm_bundle()} for testlet fits). When supplying \code{additional_plan}, use
+\code{marginal}, \code{classification_matrix}) approximating decisions
+based on shrunk EAP scores. This normal approximation can differ from
+scoring individual response patterns with \code{predict(..., type = "decision")}
+or \code{score_mfrm_bundle()} for testlet fits. For testlets with
+\code{additional_plan}, use
 disjoint Level-1 testlet blocks together with explicit \code{score_cuts} and
 \code{combined_score_cuts}. Parametric bootstrap resampling
 (\code{calibration_reps > 0}) is unavailable for \code{mfrm_testlet}.
@@ -214,9 +235,11 @@ draw, which uses the refitted distribution of initial scores.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
-fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score")
+fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"),
+                score = "Score")
 
-# Evaluate a 2-rater x 4-criterion (8-rating, max category sum = 24) pass/fail plan at 0 logits
+# Eight ratings on 1 to 4 give a maximum zero-based sum of 24.
+# A cutoff of 12 corresponds to 20 raw points. The true cut is 0 logits.
 plan <- expand.grid(
   Rater = c("R01", "R02"),
   Criterion = c("Content", "Organization", "Language", "Accuracy"),
@@ -234,13 +257,21 @@ cls <- classification_table(
 cls$settings[c("ratings_per_person", "plan_source", "score_cut_source")]
 cls$cuts[c("TrueCut", "OperationalAbilityCut", "ScoreCut", "ExpectedSumAtTrueCut")]
 cls$marginal
+# Illustrative discrete weights put positive mass at the cut (category 2).
+# Compare the population false-pass probability with the conditional rate.
+below <- subset(cls$classification_matrix, Method == "lee_sum" & TrueCategory == 1)
+fp <- below$Probability[below$ObservedCategory == 2]
+c(joint = fp, given_below = fp / sum(below$Probability))
 
-# Add the second judge while retaining the first judge's four ratings.
+# Add the second judge and keep the first judge's four ratings.
+# Omitting both sum cuts selects WLE for this paired comparison.
 th <- seq(-4.5, 4.5, by = 0.25)
 extra <- classification_table(fit, plan[plan$Rater == "R01", ],
     additional_plan = plan[plan$Rater == "R02", ], theta = th,
     theta_weights = stats::dnorm(th), cut_scores = 0)$additional
 extra$marginal
+stopifnot(extra$method == "wle",
+          with(extra$marginal, abs(ErrorReduction - (Corrected - Worsened)) < 1e-10))
 extra$by_score[, c("RawSum", "Changed", "ErrorReduction")]
 
 # Assume the pilot represents the population. Vary dependence between totals.
@@ -272,7 +303,8 @@ cls_tst$marginal
 cls_tst$eap_normal$marginal
 
 # Inspect pilot uncertainty for the same two judges.
-# Use calibration_reps = 999L or more in operational analyses.
+# Nineteen refits illustrate the output. For tail estimates, plan many more
+# (e.g. 999 or more) and check usable counts and Monte Carlo precision.
 boot <- classification_table(fit, plan[plan$Rater == "R01", ],
     additional_plan = plan[plan$Rater == "R02", ], theta = th,
     theta_weights = stats::dnorm(th), calibration_reps = 19L,
@@ -280,6 +312,9 @@ boot <- classification_table(fit, plan[plan$Rater == "R01", ],
 boot$summary
 # Four scripts at 10 and six at 11, all selected for another rating.
 gain <- boot$by_score[, c("10", "11")] \%*\% c(.4, .6)
-stats::quantile(gain, c(.025, .975), type = 6, na.rm = TRUE)
+usable <- gain[is.finite(gain)]
+c(usable = length(usable), bootstrap_se = stats::sd(usable))
+# Apply the same minimum usable count as the package for percentile limits.
+if (length(usable) >= 39L) stats::quantile(usable, c(.025, .975), type = 6)
 }
 }

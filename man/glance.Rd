@@ -28,13 +28,22 @@ glance(x, ...)
 }
 \value{
 A single-row \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}}. \code{model}
+for a measurement fit or workflow
 is the API code and \code{model_label} gives the display name, including
 the facets carrying discrimination for a GMFRM.
 }
 \description{
-Returns a one-row \code{tibble} summarizing graph connectivity, model convergence and inference readiness,
-information criteria, latent EAP reliability, observed-score \code{G} and \code{Phi},
-and flagged rater counts.
+Check whether estimation converged and whether inference is ready before
+reporting intervals. A connected graph alone guarantees neither.
+If \code{inference_ready} is false, inspect \code{summary(x)$readiness} on the
+workflow or measurement fit. Record the estimator and scoring rule.
+
+Available fields depend on the object. For the workflow, \code{eap_reliability}
+summarizes latent scores. The observed-score \code{g_coef} and \code{phi_coef}
+address relative and absolute decisions under the G-study design.
+For a G-study object the columns are \code{G} and \code{Phi}. Its \code{AIC} and \code{BIC}
+require a finite REML log likelihood. For a measurement fit use \code{AIC(x)}
+and \code{BIC(x)} directly.
 For a diagnosed workflow, \code{evaluated_raters} and \code{unavailable_raters}
 partition the panel. \code{evaluated_ratings} and \code{unavailable_ratings}
 partition retained rows by whether a standardized residual is finite.
@@ -43,8 +52,15 @@ respective denominators are zero. All six counts are missing before diagnosis.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
-wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score")
-glance(wf)
-glance(wf$fit)
-glance(wf$gtheory)
+wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score",
+  rating_min = 1, rating_max = 4)
+# Review connectivity, convergence and readiness separately.
+audit <- glance(wf)
+audit[c("method", "score_method", "n_obs", "n_person", "connected",
+        "converged", "inference_status")]
+audit[c("unexpected_ratings", "evaluated_ratings", "unavailable_ratings")]
+stopifnot(audit$evaluated_ratings + audit$unavailable_ratings == audit$n_obs)
+# These address different definitions of reliability.
+glance(wf$fit)[c("model_label", "eap_reliability")]
+glance(wf$gtheory)[c("method_code", "G", "Phi")]
 }

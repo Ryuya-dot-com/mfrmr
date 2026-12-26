@@ -60,7 +60,6 @@ Suggests:
     flextable,
     htmltools,
     htmlwidgets,
-    jsonlite,
     kableExtra,
     knitr,
     lme4,

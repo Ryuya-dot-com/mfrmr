@@ -17,7 +17,11 @@ anchor_to_baseline(
   \item{person}{Character string naming the person identifier column in \code{new_data}.}
   \item{facets}{Character vector naming non-person facet columns in \code{new_data}.}
   \item{score}{Character string naming the numeric score column in \code{new_data}.}
-  \item{anchor_facets}{Optional subset of \code{facets} to anchor to \code{baseline_fit} (defaults to all common non-person facets). Facet sign orientation (\code{positive_facets}) is inherited automatically from \code{baseline_fit} for common facets; conflicting explicit sign overrides are rejected.}
+  \item{anchor_facets}{Baseline facets to anchor. The default requests all
+  non-person facets from the baseline. Only levels present in the retained
+  new ratings can be fixed. Missing requests follow \code{anchor_policy}.
+  Common facets inherit their sign orientation (\code{positive_facets}).
+  Conflicting sign overrides are rejected.}
   \item{include_person}{If \code{TRUE}, also fix matching person or script abilities to their finite baseline estimates using ordinary RSM/PCM JML or MML. Use \code{anchor_facets = character()} to use ability benchmarks alone. Intervals condition on the supplied baseline values.}
   \item{weight}{Optional observation weight column name in \code{new_data}.}
   \item{model}{Optional model family override; defaults to \code{baseline_fit}'s model.}
@@ -29,7 +33,11 @@ anchor_to_baseline(
   \item{...}{Additional arguments forwarded to \code{\link{fit_mfrm}}.}
 }
 \value{
-An S3 object of class \code{"mfrm_anchored_fit"} containing \code{fit} (new cohort calibrated on the baseline scale), \code{diagnostics}, \code{baseline_anchors}, and \code{drift} (element-by-element change on the linked scale).
+An S3 object of class \code{"mfrm_anchored_fit"} containing \code{fit}
+(the linked calibration), \code{diagnostics}, \code{baseline_anchors}
+(all requested baseline values) and \code{drift} (one row per applied
+anchor). Compare the two sets of facet and level identifiers to document
+which benchmarks actually linked the cohorts.
 For Rasch MML, the linked fit inherits a fixed baseline SD and its mean
 specification when neither population option is supplied. Supply person
 covariates for the new cohort when the inherited formula requires them.
@@ -57,15 +65,32 @@ on the supplied baseline reference and uses the new-fit standard error.
 It is distinct from the local conditional displacement reported for a fixed
 element or group in a single fitted calibration. Supports \code{summary()}.
 }
+\details{
+Choose anchors whose meaning and scoring rules are stable across cohorts.
+Fixing a value in the new fit prevents that fit from testing its stability.
+Without a separate reference, \code{independent_reference_required} means
+the drift question is unresolved.
+
+With \code{drift_reference}, a second calibration holds the declared
+references fixed and frees the other elements. For a comparable element in
+the same facet, \code{Drift = NewFree - Baseline}. A positive value for a
+conventionally signed rater means greater severity. For rows marked
+\code{conditional_on_baseline}, \code{Flag} signals an absolute change over
+0.5 logits or an absolute change over twice \code{SE_New}. This screen
+treats the baseline values as known. Report the reference IDs and their
+justification with any flagged changes.
+}
 \seealso{
 \code{\link{make_anchor_table}}, \code{\link{detect_anchor_drift}}, \code{\link{fit_mfrm}}
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
+# Use two disjoint groups to illustrate linking, without a time ordering.
 wave1 <- subset(ratings, Group == "A")
 wave2 <- subset(ratings, Group == "B")
 
-base_fit <- fit_mfrm(wave1, person = "Person", facets = c("Rater", "Criterion"), score = "Score")
+base_fit <- fit_mfrm(wave1, person = "Person", facets = c("Rater", "Criterion"),
+                     score = "Score")
 linked <- anchor_to_baseline(
   wave2,
   baseline_fit = base_fit,
@@ -74,5 +99,11 @@ linked <- anchor_to_baseline(
   score = "Score",
   anchor_facets = "Criterion"
 )
-linked$drift
+# Four criteria set the scale. No independent drift reference was supplied.
+linked$drift[, c("Level", "Baseline", "Drift", "Status")]
+stopifnot(nrow(linked$drift) == 4L, all(is.na(linked$drift$Flag)))
+# Check the actual fixed values by label, since row order can differ.
+fixed <- subset(linked$fit$facets, Facet == "Criterion")
+idx <- match(linked$drift$Level, fixed$Level)
+stopifnot(max(abs(fixed$Estimate[idx] - linked$drift$Baseline)) < 1e-8)
 }

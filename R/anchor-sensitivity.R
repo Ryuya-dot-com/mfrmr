@@ -1,12 +1,16 @@
 #' Sensitivity of facet contrasts to individual ability benchmarks
 #'
+#' Check whether a rater or criterion comparison depends on a particular
+#' fixed ability. Each refit frees one benchmark and keeps its ratings.
+#'
 #' @param fit An ordinary unpenalized RSM or PCM JML or MML calibration with
 #'   fixed person or script abilities.
 #' @param contrasts A named list of zero-sum contrast weights for one facet,
 #'   as in [mfrm_contrasts()].
 #' @param facet Name of the facet whose locations are compared.
-#' @param tolerance Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.
 #' @param level Confidence level for two-sided model-based Wald intervals.
+#' @param tolerance Optional practical tolerance in logits. Supply a
+#'   nonnegative half-width or lower and upper limits containing zero.
 #' @return A data frame with one row per contrast in the original calibration
 #'   (`ReleasedID = NA`), followed by one per contrast after each individual
 #'   release. `AnchorTheta` is the released benchmark's original logit value.
@@ -15,8 +19,16 @@
 #'   gives the contrast-specific inference decision, and `Detail` records
 #'   refit warnings or errors. `RetainedRows` counts ratings before any JML
 #'   treatment of free persons with extreme totals.
-#' @details The tolerance applies to the signed facet contrast under each calibration.
-#' The Change column is the shift from the baseline contrast. Each refit uses the same ratings, weights, threshold structure,
+#'   For MML, `SinglePerson` marks a contrast whose identification depends
+#'   on one person in the current fit. Its model interval needs particular
+#'   care. A missing flag means the check was not applied.
+#' @details Compare `Change` across releases of the same contrast. The
+#'   interval and any tolerance `Decision` concern the signed contrast
+#'   (`Estimate`) in that calibration. No interval is computed for `Change`.
+#'   Report the original fixed values, contrast weights, and any failed
+#'   refits alongside the observed changes.
+#'
+#'   Each refit uses the same ratings, weights, threshold structure,
 #'   facet constraints and estimation controls. Only one ability is freed at a
 #'   time. All free parameters, including free thresholds, are re-estimated.
 #'   Releasing the last benchmark may leave absolute locations unidentified
@@ -31,7 +43,13 @@
 #' f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
 #'               method = "MML", anchors = a)
 #' w <- list(accuracy_content = c(Accuracy = 1, Content = -1))
-#' mfrm_anchor_sensitivity(f, w, facet = "Criterion")
+#' # Compare Accuracy minus Content against an illustrative +/-0.30 logit band.
+#' s <- mfrm_anchor_sensitivity(f, w, facet = "Criterion", tolerance = 0.30)
+#' s[, c("ReleasedID", "Estimate", "Change", "Lower", "Upper", "Status", "Decision")]
+#' # The baseline has both benchmarks fixed. Every refit keeps both scripts.
+#' base <- is.na(s$ReleasedID)
+#' stopifnot(sum(base) == 1L, all(s$RetainedRows == nrow(d)),
+#'           max(abs(s$Change - (s$Estimate - s$Estimate[base]))) < 1e-10)
 #' @seealso [fit_mfrm()], [mfrm_contrasts()], [anchor_to_baseline()]
 #' @md
 #' @export
@@ -47,7 +65,8 @@ mfrm_anchor_sensitivity <- function(fit, contrasts, facet = "Rater", level = 0.9
   if (missing(facet)) .mfrm_contrast_target(fit, contrasts, "facet")
   estimate <- function(x) {
     tab <- mfrm_contrasts(x, contrasts, facet, level = level)$estimates
-    tab[c("Facet", "Contrast", "Estimate", "SE", "Lower", "Upper", "Level", "Status")]
+    tab[c("Facet", "Contrast", "Estimate", "SE", "Lower", "Upper", "Level", "Status",
+          intersect("SinglePerson", names(tab)))]
   }
   baseline <- estimate(fit)
   make_rows <- function(tab, id, value, remaining, detail = NA_character_) {
@@ -106,6 +125,7 @@ mfrm_anchor_sensitivity <- function(fit, contrasts, facet = "Rater", level = 0.9
       messages <<- c(messages, conditionMessage(e))
       failed <- baseline
       failed[c("Estimate", "SE", "Lower", "Upper")] <- NA_real_
+      if ("SinglePerson" %in% names(failed)) failed$SinglePerson <- NA
       failed$Status <- "refit_error"
       failed
     })

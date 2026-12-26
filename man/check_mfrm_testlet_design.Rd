@@ -43,6 +43,12 @@ share a block, even across tasks. With \code{c("Task", "Rater")} each
 rater block is local to one person's task. The parent block is shared by
 all raters of that task. A crossed random effect shared by the same rater
 across persons is outside both specifications.
+
+If a stage fails, use the row map to find which blocks lack replication.
+A simpler grouping changes which ratings share a random effect. Use it
+only if it still represents the dependence expected from the design.
+Report the stage order, retained rows and both replication counts per
+stage. Duplicating a rating cannot supply independent evidence.
 }
 \value{
 A \code{mfrm_testlet_design} list. The \code{stages} table counts
@@ -70,4 +76,13 @@ a <- check_mfrm_testlet_design(d, testlet = c("Task", "Rater"),
                                facets = c("Task", "Rater"))
 a$stages
 head(a$rows)
+# Each person-task-rater combination has just one rating.
+# Several raters per task do not replicate ratings within a rater block.
+a$problems
+stopifnot(!a$replication_ok, a$stages$RepeatedBlocks[2] == 0)
+
+# A shared task effect answers a different question. Check it separately.
+b <- check_mfrm_testlet_design(d, testlet = "Task", facets = c("Task", "Rater"))
+b$stages
+stopifnot(b$replication_ok, identical(a$rows$InputRow, b$rows$InputRow))
 }

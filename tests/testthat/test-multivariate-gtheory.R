@@ -201,6 +201,24 @@ test_that("large crossed plan counts give the same projection with integer stora
   expect_true(all(is.finite(d$coefficients$G)))
 })
 
+test_that("paired D-study limits use the requested confidence level", {
+  g <- mfrm_g_study(mvgt_fixture()$data, c("Content", "Organization"))
+  d <- mfrm_d_study(g, data.frame(Raters = c(2, 4), Tasks = 3))
+  base <- compare_mfrm(d, score = "Content", assumption = "normal")
+  cmp <- compare_mfrm(d, score = "Content", assumption = "normal", level = .90)
+  tab <- cmp$comparisons
+  expect_equal(base$level, .95)
+  expect_equal(cmp$level, .90)
+  expect_equal(tab$Difference, base$comparisons$Difference)
+  expect_equal(tab$SE, base$comparisons$SE)
+  expect_true(all(is.finite(tab$SE) & tab$SE > 0))
+  expect_equal(tab$Upper, tab$Difference + qnorm(.95) * tab$SE)
+  expect_equal(tab$Lower, tab$Difference - qnorm(.95) * tab$SE)
+  expect_error(compare_mfrm(d, score = "Content", assumption = "normal", level = 1),
+               "strictly between")
+  expect_error(compare_mfrm(d, level = .90, tolerance = .3), "testlet")
+})
+
 test_that("D-studies retain interaction-specific averaging and composite covariances", {
   f <- mvgt_fixture()
   g <- mfrm_g_study(f$data, c("Content", "Organization"))

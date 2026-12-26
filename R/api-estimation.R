@@ -1248,12 +1248,12 @@ compare_mfrm <- function(..., labels = NULL, warn_constraints = TRUE, nested = F
     level_supplied <- !missing(level)
     alias_supplied <- !missing(conf.level) && !is.null(conf.level)
     fits <- list(...)
-    contrast_options <- !missing(contrast_facet) || !missing(tolerance) || !missing(se_type) || level_supplied || !missing(conf.level)
+    contrast_options <- !missing(contrast_facet) || !missing(tolerance) || !missing(se_type) || !missing(conf.level)
     local <- vapply(fits, inherits, logical(1), what = "mfrm_testlet")
     if (any(local)) {
         level <- .mfrm_resolve_level(level, conf.level, "conf.level",
             level_supplied = level_supplied, alias_supplied = alias_supplied)
-        if (is.null(facet_contrasts) && contrast_options)
+        if (is.null(facet_contrasts) && (contrast_options || level_supplied))
             stop("Supply `facet_contrasts` when setting contrast options.", call. = FALSE)
         if (missing(contrast_facet))
             .mfrm_contrast_target(fits[[which(local)[1L]]],
@@ -1262,32 +1262,32 @@ compare_mfrm <- function(..., labels = NULL, warn_constraints = TRUE, nested = F
             mfrm_validate_cut_scores(cut_scores), facet_contrasts, contrast_facet,
             tolerance, match.arg(se_type), level))
     }
-    if (!missing(cut_scores) || !missing(facet_contrasts) || contrast_options)
+    plan_input <- vapply(fits, inherits, logical(1), what = "mfrm_multivariate_d_study")
+    if (!missing(cut_scores) || !missing(facet_contrasts) || contrast_options ||
+        (level_supplied && !any(plan_input)))
         stop("Score and facet sensitivity options require an additive and a testlet MML fit.", call. = FALSE)
     if (length(fits) >= 1L && (inherits(fits[[1L]], "mfrm_gtheory") ||
         (is.data.frame(fits[[1L]]) && all(c("G", "Phi") %in% names(fits[[1L]]))))) {
         stop("Paired interval comparisons of D-Study plans via `compare_mfrm()` require a two-facet crossed ANOVA or MINQUE(0) D-Study object from `mfrm_d_study(mfrm_g_study(..., method = 'anova'))`. For Henderson (`method = 'urgenova'`), nested, or 1-/3+-facet designs, compare point projections directly with `mfrm_d_study(g, design_grid = ...)`.",
             call. = FALSE)
     }
-    plan_input <- vapply(fits, inherits, logical(1), what = "mfrm_multivariate_d_study")
     if (any(plan_input)) {
         if (!plan_input[1L] || sum(plan_input) != 1L)
             stop("Supply one D-study containing all plans to compare.", call. = FALSE)
         if (!missing(labels) || !missing(warn_constraints) || !missing(nested))
             stop("Model-comparison arguments do not apply to a D-study plan comparison.", call. = FALSE)
         x <- fits[[1L]]
-        defaults <- list(reference = 1L, score = NULL, composite = NULL, assumption = NULL, level = 0.95)
+        defaults <- list(reference = 1L, score = NULL, composite = NULL, assumption = NULL)
         options <- fits[-1L]
         if (length(options) && (is.null(names(options)) || anyNA(names(options)) || any(!nzchar(names(options))) ||
             anyDuplicated(names(options)) || any(!names(options) %in% names(defaults))))
-            stop("Name D-study options with `reference`, `score`, `composite`, `assumption` or `level`.",
+            stop("Name D-study options with `reference`, `score`, `composite` or `assumption`.",
                 call. = FALSE)
         defaults[names(options)] <- options
         reference <- defaults$reference
         score <- defaults$score
         composite <- defaults$composite
         assumption <- defaults$assumption
-        level <- defaults$level
         if (!identical(assumption, "normal")) {
             stop("This approximation requires `assumption = 'normal'` for the random effects; it does not test that assumption.",
                 call. = FALSE)

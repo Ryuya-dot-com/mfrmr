@@ -86,9 +86,12 @@ condition on the fixed calibrated locations, steps, interactions, and any
 slopes of the specific facet levels named in each plan. \code{ExpectedSumSE}
 and \code{ExpectedAverageSE} propagate \code{LatentSE = 1 / sqrt(Information)}
 through the local derivative of the expected-score curve via the delta method;
-they describe uncertainty in the expected score at an unbiased ability
-estimate, not the dispersion of single future observed ratings, and exclude
-calibration uncertainty.
+they approximate the uncertainty in the fitted expectation due to
+local ability estimation error. They exclude calibration uncertainty and
+the additional dispersion of future ratings. A short panel may give a
+poor local approximation. Check exposure and precision near the intended
+cut. A latent cutoff of zero denotes the scale origin. An operational
+cut needs separate justification.
 
 Observed-score D-Study columns (\code{UniverseVar}, \code{RelErrorVar},
 \code{AbsErrorVar}, \code{RelSEM}, \code{AbsSEM}, \code{G}, \code{Phi})
@@ -98,7 +101,12 @@ are populated only when a plan allocates a balanced crossed (or balanced
 nested) product of unit-count facet cells so that the D-Study sample sizes
 correspond to the exact rating count of the plan; incomplete or repeated-cell
 plans retain latent-scale precision and record why the D-Study projection is
-omitted in \code{DStudyStatus}. Prospective search over uncollected incomplete
+omitted in \code{DStudyStatus}. At a given ability, smaller \code{LatentSE} means greater local
+precision for that named panel. G (relative comparisons) and Phi
+(absolute decisions) apply to repeated samples of the specified sizes
+and stay constant across ability cutoffs. Use \code{ExpectedAverage}
+to compare expected ratings when plan lengths differ. Prospective
+search over uncollected incomplete
 designs belongs to \pkg{mfrmplanr}.
 }
 \seealso{
@@ -116,6 +124,12 @@ plans <- list(
   four_raters = expand.grid(Rater = raters, Criterion = criteria,
                             stringsAsFactors = FALSE)
 )
-cmp <- mfrm_plan_comparison(fit, plans = plans, cut = 0)
-cmp
+# Removing one context leaves seven ratings with unequal coverage.
+plans$partial <- plans$two_raters[-1, ]
+cmp <- mfrm_plan_comparison(fit, plans = plans, cut = c(0, 1))
+cmp$comparison[c("Plan", "CutLogit", "TotalRatingsPerPerson", "LatentSE",
+                 "ExpectedAverage", "G", "Phi", "DStudyStatus")]
+# At the same cut, compare the SE cost of losing a rating. For the
+# partial plan, missing coefficients signal an unsupported allocation.
+cmp$exposures[cmp$exposures$Plan == "partial", ]
 }

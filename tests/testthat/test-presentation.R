@@ -442,6 +442,13 @@ test_that("optional widgets retain counts, diagnostic notes, and conditional cur
   w <- plot(f, "wright", interactive = TRUE)
   text <- function(w) unlist(lapply(plotly::plotly_build(w)$x$data, "[[", "text"), use.names = FALSE)
   expect_s3_class(w, "plotly")
+  rendered <- w$preRenderHook(w)
+  expect_identical(rendered$x$data, plotly::plotly_build(w)$x$data)
+  expect_null(rendered$x[["attrs"]])
+  dir <- withr::local_tempdir()
+  expect_no_warning(htmlwidgets::saveWidget(w, file.path(dir, "map.html"),
+                                            selfcontained = FALSE))
+  expect_true(file.exists(file.path(dir, "map.html")))
   tiles <- plot(wf, "wright", interactive = TRUE, person_fill = "fair_average")
   hover <- text(tiles)
   expect_true(any(grepl("Bin Count: .*Fair average: ", hover)))

@@ -151,8 +151,85 @@ rater_gg
 The quality-control plot uses separate reference rules. Its first panel includes both raters and criteria, and the second shows examinees. A point outside a reference band can therefore coexist with a rater labelled `No flag`.
 
 ```{r quality-control, fig.height = 4.6, fig.alt = "Four panels showing Infit for nine facet levels, Outfit for 48 examinees, three step thresholds in logits, and a residual quantile plot."}
-plot(wf_op$fit, type = "qc", palette = "viridis")
+qc <- plot(wf_op$fit, type = "qc", palette = "viridis")
+qc
+subset(qc$data, Status == "Flagged", select = c(Panel, Target, Y))
 ```
+
+The denominators count different things. Here the second panel flags seven
+of 48 people for review. The third panel compares two pairs of adjacent
+steps within a scale. The last panel flags six individual ratings. Inspect
+the original record at `InputRow` before changing a score. A large residual
+alone cannot establish a scoring error.
+
+## Who is eligible for a decision?
+
+A high score does not resolve a shortage of ratings. Here the operational
+example uses a saved calibration and a minimum of six ratings with positive
+weight. Check the decision table even when plotted estimates overlap.
+
+```{r decision-eligibility, fig.height = 4.6, fig.alt = "Six people with fewer than six ratings are circled. Of the 19 estimates at or above 2.5, three are pending. Sixteen of 42 eligible people pass."}
+saved <- readRDS(system.file("examples", "operational-mml.rds", package = "mfrmr"))
+assigned <- mfrm_workflow(load_mfrmr_data(saved$dataset), "Person",
+  c("Rater", "Criterion"), "Score", fit = saved$fit) |>
+  step_mfrm_diagnose(cut_scores = c(2.5, 3), min_obs_for_decision = 6L)
+people <- plot(assigned, "persons", draw = FALSE)
+people
+with(attr(people, "person_decisions"), table(CutFairM, Decision))
+```
+
+Horizontal intervals describe ability in logits. Read the dashed horizontal
+cut lines on the vertical rating scale. At 2.5, 16 of 42 eligible people pass.
+Counting the points above the line would incorrectly add three pending cases.
+
+## How much do group means differ at comparable pre-scores?
+
+For illustration, create a pre-score with different frequencies in groups
+A and B. We compare B minus A at four values, with common weights and with
+each group's own distribution. The primary comparison gives zero weight to
+the fourth value. The family size remains six.
+
+```{r group-ranges, fig.height = 3.2, fig.alt = "Both groups have 24 people and pre-scores between minus 1.5 and 1.5. The request at 2 lies outside both ranges."}
+d <- load_mfrmr_data("example_core")
+prior <- unique(d[c("Person", "Group")])
+prior$X <- rep(c(-1.5, -.5, .5, 1.5, -1.5, -.5), length.out = nrow(prior))
+prior$X[prior$Group == "B"] <- -prior$X[prior$Group == "B"]
+fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+  method = "MML", rating_min = 1, rating_max = 4,
+  population_formula = ~ X * Group, person_data = prior)
+request <- list(group = "Group", covariate = "X", at = c(-1, 0, 1, 2),
+  reference = "A", standardize = c(1, 2, 3, 0), primary = "standardized",
+  adjust = "bonferroni", support_radius = .5)
+ranges <- plot(fit, "group_contrasts", group_contrasts = request, view = "support")
+ranges
+ranges$data
+```
+
+A range describes endpoints. In this example nobody has exactly X = 0.
+There are observations on both sides. Near X = 2, observations at 1.5
+cannot remove the need for extrapolation.
+
+```{r group-estimates, fig.alt = "The primary common-weight gap is about minus 0.41 logits. Model and person-clustered intervals include zero. No estimate appears at X equal to 2."}
+plot(fit, "group_contrasts", group_contrasts = request, se_type = "both")
+```
+
+At X = 0 the estimate is about -0.59 logits. With common weights it is
+-0.41 logits. Using the groups' own pre-scores gives -0.61 logits and
+includes differences in composition. The primary interval includes zero,
+so these data do not establish the direction of that contrast. They also
+do not establish equivalence. The two sets of intervals use the same
+ratings and can share the same bias if a rater changes severity by group.
+
+```{r group-anchors, fig.alt = "The common-weight comparison shifts by about 0.04 logits when the fourth rater is allowed separate severities. The unsupported point remains blank."}
+request$anchor_levels <- c("R01", "R02", "R03")
+request$anchor_reason <- "Illustration assuming the first three raters share a scale"
+plot(fit, "group_contrasts", group_contrasts = request, view = "sensitivity")
+```
+
+The split changes the assumed calibration of the fourth rater. The change
+in the group contrast is descriptive. In practice, justify the invariant
+raters before inspecting group differences. Both analyses condition on the
+observed panel.
 
 ## Interactive RSM, PCM, and GPCM category probability explorer
 
@@ -182,7 +259,7 @@ curve_gg <- plot(
   gpcm,
   type = "category_curves",
   newdata = data.frame(Rater = c("R01", "R04"), Criterion = "Content"),
-  palette = "okabe_ito"
+  palette = "viridis"
 )
 curve_gg
 ```
@@ -214,8 +291,15 @@ pc <- diagnose_mfrm(
   rater_facet = "Rater",
   criterion_facet = "Criterion"
 )
-plot(pc, type = "residual_pca", facet = "Criterion", palette = "okabe_ito")
+summary(pc)$pca_reference[c("Facet", "Requested", "Ready", "Usable", "Reason")]
+plot(pc, type = "residual_pca", facet = "Criterion", palette = "viridis")
 ```
+
+Read the warning by facet. Insufficient overlap can prevent a usable
+correlation matrix for raters even when the criterion analysis is available.
+Check the number of usable draws before interpreting a tail probability.
+The small reference run illustrates the workflow and cannot establish
+unidimensionality.
 
 ## Fixed-pair schedule check, small-panel screening, and cut-score sensitivity
 
@@ -245,9 +329,9 @@ plot(wf_core, type = "cut_sensitivity", palette = "viridis")
 
 ## D-study dependability projections and equal-workload frontier
 
-Observed-score `G-Study` and `D-Study` graphics project generalizability (`G`) and absolute dependability (`Phi`) across candidate numbers of raters and rubric criteria without requiring a latent-trait fit. Use `method = "reml"` (or `g_method = "auto"` in workflows) for missing, unbalanced, nested, or fixed-facet designs, and pass `plan = ...` to `mfrm_d_study()` to evaluate arbitrary incomplete-block or partial double-scoring schedules. `type = "dstudy_frontier"` plots candidate allocations against total ratings per examinee so equal-workload plans can be compared directly:
+These plots use observed scores. Read `G` for relative standing under common scoring conditions and `Phi` for absolute decisions against a fixed standard. Both targets default to 0.80. Here the program chooses 0.85 for absolute decisions. Set these goals for the intended use before comparing plans. The default `view = "split"` gives each coefficient its own panel and reference line.
 
-```{r dstudy-plots, fig.height = 4.4, fig.alt = "D-study projection curves and equal-workload dependability frontier across 1 to 5 raters and 2 to 4 criteria on example_core."}
+```{r dstudy-plots, fig.height = 4.4, fig.alt = "Separate G and Phi panels compare one to five raters at each of three criterion counts. The planning targets are 0.80 for G and 0.85 for Phi."}
 grid_plans <- expand.grid(Rater = 1:5, Criterion = 2:4)
 
 gt <- mfrm_g_study(
@@ -256,19 +340,35 @@ gt <- mfrm_g_study(
   person = "Person",
   facets = c("Rater", "Criterion"),
   method = "urgenova",
+  target_g = 0.80,
+  target_phi = 0.85,
   d_study_grid = grid_plans
 )
-plan_gg <- plot(gt, type = "dstudy", palette = "okabe_ito")
+plan_gg <- plot(gt, type = "dstudy", palette = "viridis")
 plan_gg
+```
 
+The frontier compares plans by ratings per person. For each workload limit, it shows the best point projection among evaluated plans within that limit. Each coefficient can favour a different plan. Inspect the actual rows before concluding that one plan meets both targets.
+
+```{r dstudy-frontier, fig.height = 4.4, fig.alt = "The best projected G and Phi under each rating budget are compared with the two saved targets."}
 planning <- step_mfrm_gtheory(
   mfrm_workflow(core, "Person", c("Rater", "Criterion"), "Score"),
   target_g = 0.80,
   target_phi = 0.85,
   d_study_grid = grid_plans
 )
-plot(planning, type = "dstudy_frontier", palette = "okabe_ito")
+plot(planning, type = "dstudy_frontier", palette = "viridis")
 ```
+
+Use `view = "G"` or `view = "Phi"` for one question, or `view = "overlay"` for both on shared axes. These options also apply to the D-study panel in a fitted workflow dashboard. The next plot previews a less stringent goal for absolute decisions. The workflow still checks 0.85.
+
+```{r dstudy-preview, fig.height = 4.2, fig.alt = "Projected Phi against a temporary reference of 0.80. The saved workflow still uses 0.85."}
+plans <- tidy(planning, "d_study")
+plot(planning, type = "dstudy", view = "Phi", target_phi = .80, palette = "viridis")
+stopifnot(all(plans$TargetPhi == .85), identical(plans, tidy(planning, "d_study")))
+```
+
+For incomplete, nested or fixed-facet designs, consider `method = "reml"`. For partial double scoring or incomplete blocks, pass `plan = ...` to `mfrm_d_study()` and examine `PairG` for differences in raw scores. See the [guide to generalizability and decision studies](mfrmr-gtheory.html) for design assumptions and limits on interpretation.
 
 ## Customizing ggplot2 layers, monochrome output, and methodological notes
 

@@ -19,6 +19,11 @@ by \code{data-raw/make-operational-example.R}. It contains no empirical records
 and no fabricated scores.
 }
 \description{
+Compare the planned cells with retained observations using person, rater
+and criterion together. Here each missing cell has no input row. The
+rater and criterion breakdowns count the same omissions, so sum within
+one facet only. Never assign a zero score to an absent row.
+
 A score-free roster declaring all Person x Rater x Criterion cells planned
 for \code{mfrmr_example_operational}. Pass it to the \code{expected_design} argument of
 \code{\link[=describe_mfrm_data]{describe_mfrm_data()}} to distinguish the six expected-but-unobserved cells
@@ -40,5 +45,11 @@ review <- describe_mfrm_data(
   score = "Score",
   expected_design = mfrmr_example_operational_design
 )
-summary(review)$structural_missingness
+# No explicit missing scores, yet six assigned ratings are absent.
+stopifnot(!anyNA(mfrmr_example_operational$Score))
+coverage <- summary(review)$structural_missingness
+coverage[c("ExpectedCells", "MatchedCells", "MissingExpectedCells")]
+by_rater <- subset(review$missing_by_level, Facet == "Rater")
+by_rater[c("Level", "ExpectedCells", "AbsentCells", "ExcludedCells")]
+stopifnot(sum(by_rater$AbsentCells) == coverage$MissingExpectedCells)
 }

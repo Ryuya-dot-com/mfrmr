@@ -96,7 +96,7 @@
   }
   p$data$.hover <- .tidymfrm_escape_html(hover)
   p$layers[[1L]]$mapping$text <- ggplot2::aes(text = .data$.hover)$text
-  widget <- plotly::ggplotly(p, tooltip = "text")
+  widget <- .mfrm_widget(p)
   for (i in seq_along(widget$x$data))
     if (identical(widget$x$data[[i]]$mode, "text")) widget$x$data[[i]]$hoverinfo <- "skip"
   lines <- .tidymfrm_escape_html(c(note, caption))

@@ -19,6 +19,11 @@ G-study help example (seed 2027). Their unchanged generation recipes are
 retained in \code{data-raw/make-teaching-data.R} in the source repository.
 }
 \description{
+Choose the design according to who rated each task. For a composite,
+report the score weights and inspect the \code{Composite} rows separately
+from each subscore. \code{G} concerns relative standing and \code{Phi} concerns
+absolute decisions. Both project reliability under the assumed design.
+
 Existing tutorial examples supplied as ready-to-load tables. Load one with
 \code{data("mfrmr_example_gtheory_crossed", package = "mfrmr")}, then assign it
 to a shorter name such as \code{ratings}. No simulation code is needed to run
@@ -45,11 +50,17 @@ head(ratings)
 g <- mfrm_g_study(ratings, scores = c("Content", "Organization"),
   person = "Person", rater = "Rater", task = "Task")
 g$component_diagnostics
-# Inspect component estimates before projecting future plans.
+# Compare two and four raters at three tasks, holding score weights fixed.
 d <- mfrm_d_study(g,
   design_grid = data.frame(Raters = c(2, 4), Tasks = 3),
   weights = c(Content = .5, Organization = .5))
 summary(d)
+subset(d$coefficients, Kind == "Composite", select = c(Raters, Tasks, G, Phi))
+
+# In the nested example, each task has its own team of three.
+nested <- load_mfrmr_data("example_gtheory_nested")
+c(labels = length(unique(nested$Rater)),
+  raters = nrow(unique(nested[c("Task", "Rater")])))
 }
 \seealso{
 \code{\link[=mfrm_g_study]{mfrm_g_study()}}, \code{\link[=mfrm_d_study]{mfrm_d_study()}},

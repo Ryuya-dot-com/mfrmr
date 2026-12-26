@@ -131,6 +131,13 @@
         stop("Expected a multivariate D-study result.", call. = FALSE)
     d <- mfrm_d_study(x$gstudy, x$design_grid, x$weights, negative_components = .mfrm_mvds_policy(x))
     expected <- d$coefficients
+    # Older tables predate the planning flags and, except with fixed
+    # facets, the per-person count. Keep checking every stored quantity.
+    if (is.null(x[["targets"]])) {
+        expected[setdiff(.mfrm_target_fields, names(x$coefficients))] <- NULL
+        if (is.null(x$gstudy$design$ratings_per_cell) && !"TotalRatingsPerPerson" %in% names(x$coefficients))
+            expected$TotalRatingsPerPerson <- NULL
+    }
     if (is.null(x$negative_components) && !"ComponentTreatment" %in% names(x$coefficients))
         expected$ComponentTreatment <- NULL
     same <- function(a, b) isTRUE(all.equal(a, b, tolerance = 128 * .Machine$double.eps))

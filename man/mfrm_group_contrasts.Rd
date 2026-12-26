@@ -57,6 +57,14 @@ The family includes every point in \code{at}, the optional standardized
 contrast and the group means contrast, including withheld rows.}
 }
 \details{
+For example, a negative B minus A estimate means lower predicted mean
+ability in B for the comparison shown. The same-value contrast holds
+the pre-score fixed. Standardization applies a common set of weights
+to these contrasts. In this linear model it gives the gap at their
+weighted mean, subject to support at every positively weighted point.
+Using each group's own pre-scores also reflects differences in composition.
+These associations do not identify the effect of changing group membership.
+
 For a group indicator coded zero for the reference and one for the focal group,
 the gap at x is the group coefficient plus x times the interaction coefficient.
 The function builds differences of fitted design rows to accommodate other
@@ -80,6 +88,34 @@ severity. This function estimates group differences in mean ability.
 A non-significant DFF screen cannot establish invariance.
 Compare defensible pre-specified anchor sets as a sensitivity analysis.
 The original fit and personal scores are never modified by a split.
+}
+\section{Plotting a comparison}{
+Use \code{plot(fit, type = "group_contrasts", group_contrasts = request)}
+or the same call on a workflow. Supply the comparison arguments from
+\code{group} through \code{adjust} as a named list, putting \code{level}
+and \code{se_type} directly on the plot call. The workflow supplies its
+rater facet unless the list specifies one.
+
+\itemize{
+\item \code{view = "forest"} shows the requested points in order,
+followed by common weights (if supplied) and the group-specific means.
+Positive means the focal group is higher. The default is \code{se_type = "model"}.
+Use \code{"sandwich"} for person-clustered intervals or \code{"both"} to
+compare intervals for the same pre-specified family. A row with no point
+gives the withholding reason. Check \code{p$data$Status} and
+\code{p$data$SinglePerson} for each series.
+\item \code{view = "support"} compares each group's observed range with
+the requested points. A cross marks extrapolation. Points inside both
+ranges can still be poorly supported or unidentified. Check the counts
+and weights in \code{p$data}.
+\item \code{view = "sensitivity"} requires a completed split refit. It
+compares estimates for all shared raters versus the specified invariant
+subset. An absent estimate makes the change unavailable. No interval
+is drawn for the change. Use one covariance method for this view.
+}
+Use \code{per_page}, \code{page} and \code{ask} to paginate the forest and
+sensitivity views as in \code{\link{plot.mfrm_fit}}. All pages keep the
+original family and the same horizontal scale.
 }
 \value{
 A data frame. \code{Target} distinguishes \code{same_x} (both groups at
@@ -136,22 +172,40 @@ descriptive. It has no interval or test.
 \examples{
 d <- mfrmr_example_core
 p <- unique(d[c("Person", "Group")])
-# Synthetic pre-score for illustration only
-p$X <- rep(c(-1.5, -.5, .5, 1.5), length.out = nrow(p))
+# Synthetic pre-scores with the same range but different group means.
+p$X <- rep(c(-1.5, -.5, .5, 1.5, -1.5, -.5), length.out = nrow(p))
+p$X[p$Group == "B"] <- -p$X[p$Group == "B"]
+with(p, table(Group, X))
 f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
   method = "MML", rating_min = 1, rating_max = 4,
   population_formula = ~ X * Group, person_data = p)
-g <- mfrm_group_contrasts(f, "Group", "X", c(-1, 0, 1), reference = "A",
-    standardize = c(1, 2, 1), support_radius = .5,
+# Plan a B minus A comparison with common weights 1:2:3.
+# Give the out-of-range point at 2 zero weight in the primary estimate.
+g <- mfrm_group_contrasts(f, "Group", "X", c(-1, 0, 1, 2), reference = "A",
+    standardize = c(1, 2, 3, 0), support_radius = .5,
     primary = "standardized", adjust = "bonferroni")
 g
+# Check the standardized estimate against the three supported gaps.
+# It differs from the gap at zero and the gap with each group's own mix.
+with(subset(g, Target == "same_x" & Status == "provided"),
+     weighted.mean(Estimate, c(1, 2, 3)))
+# All six rows count for Bonferroni. Nearby people at X = 2 cannot
+# justify extrapolating beyond the largest observed value of 1.5.
 attr(g, "basis", exact = TRUE)
 attr(g, "single_person", exact = TRUE)
 attr(g, "points", exact = TRUE)
 attr(g, "raters", exact = TRUE)
+# A separate pointwise request with person-clustered standard errors.
 request <- list(group = "Group", covariate = "X", at = c(0, 2),
                 reference = "A", primary = 0)
 summary(f, group_contrasts = request, se_type = "sandwich")$group_contrasts
+# Return to the family of six. Compare intervals for identical targets.
+request$at <- c(-1, 0, 1, 2)
+request$primary <- "standardized"
+request$standardize <- c(1, 2, 3, 0)
+request$adjust <- "bonferroni"
+plot(f, "group_contrasts", group_contrasts = request, se_type = "both")
+plot(f, "group_contrasts", group_contrasts = request, view = "support")
 }
 \seealso{\code{\link{mfrm_contrasts}}, \code{\link{analyze_dff}},
 \code{\link{render_mfrm_report}}}

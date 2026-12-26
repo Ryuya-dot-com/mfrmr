@@ -98,12 +98,23 @@ uses posterior-integrated \code{PostInfitMnSq}/\code{PostInfitZSTD}
 for \code{MML}, and point-estimate plug-in \code{InfitMnSq}/\code{InfitZSTD} for \code{JML}/\code{CML}),
 \code{"posterior"}, or \code{"plugin"}. The primary Infit and Outfit columns
 in \code{tidy()} follow this choice. Check \code{fit_basis} before comparing
-values. \code{RealSE} always uses plug-in \code{InfitMnSq}.}
+values. Rater \code{RealSE} uses plug-in \code{InfitMnSq}. For the separate
+cutoff calculation, MML EAP uses finite posterior person Infit when
+available to inflate the Real scale, with plug-in person Infit as fallback.}
 }
 \value{
-Updated \code{tidymfrm} workflow object with \verb{$diagnostics}.
+Updated \code{tidymfrm} workflow with \code{$diagnostics}. Inspect
+\code{summary(wf)$rater_diagnostics} and, if requested, \code{summary(wf)$decisions}.
+The cut sensitivity plot inherits the diagnostic exposure rule.
 }
 \description{
+Use the rater table to select records for review. A fit flag alone cannot
+establish unfairness. Rater DFF concerns changes in severity across
+groups. It does not estimate a group difference in mean ability.
+For decisions, specify cutoffs in rubric points and record the minimum
+number of positive-weight ratings. \code{PassRatePct} uses \code{DecisionEligible}
+as its denominator. Review \code{PendingCount} separately.
+
 Computes rater diagnostic flags (\code{Infit}/\code{Outfit} \code{MnSq} and \code{ZSTD}, \code{Fair(M)},
 \code{ModelSE} vs \code{RealSE}), extracts unexpected rating cells (\verb{|StdResidual| >= 2.0}),
 estimates \code{RajuSA-Welch} pairwise bias, and optionally screens group-level DFF
@@ -155,8 +166,10 @@ totals at interior cutoffs via monotone dominance (subject to
 counts finite logit measures (the denominator for scale summaries),
 \code{ExtremeResolved} counts unanchored JML extreme totals resolved by
 monotone dominance, and \code{ExtremeExcluded} counts extreme-score persons
-left pending (blocked support or insufficient exposure).
-\code{PendingCount} counts unobserved, blocked, and under-exposed persons.
+left pending. Without a finite Fair(M), an unanchored JML extreme stays
+pending at or beyond either endpoint of its attainable range. Thus
+\code{DecisionEligible} can vary by cutoff. \code{PendingCount} includes
+these cases and anyone with no observations, blocked scores or too few ratings.
 \code{LowEvidenceExtreme} counts extreme-score persons whose conditional posterior,
 profile LR, or discrete boundary tail probability places them inside the 90\% borderline band (e.g., few ratings or
 lenient assignment). Under \code{MML} \code{EAP}, \code{EAP_WLE_Discordant} and
@@ -174,8 +187,16 @@ See \code{\link[=analyze_dff]{analyze_dff()}} for refit restrictions.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
-wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score") |>
+wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
+                    rating_min = 1, rating_max = 4) |>
   step_mfrm_measure(model = "RSM", method = "MML") |>
-  step_mfrm_diagnose(cut_scores = c(2.5, 3.0))
-tidy(wf, component = "raters")
+  step_mfrm_diagnose(cut_scores = c(2.5, 3.0), min_obs_for_decision = 2L)
+# A small panel can have fit results even when location screening is unavailable.
+tidy(wf, "raters")[c("term", "fit_basis", "infit_mnsq", "location_screen", "flag")]
+# Report the eligible denominator and keep pending decisions separate.
+decisions <- summary(wf)$decisions
+decisions[c("CutFairM", "DecisionEligible", "PendingCount", "PassCount",
+            "PassRatePct", "ProbabilityBasis")]
+stopifnot(all(decisions$DecisionEligible + decisions$PendingCount ==
+              decisions$TotalPersons))
 }

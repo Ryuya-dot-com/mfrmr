@@ -118,13 +118,19 @@
 #' @seealso [fit_mfrm()], [mfrm_batch_fit()], [mfrm_plan_comparison()]
 #' @examples
 #' ratings <- load_mfrmr_data("example_core")
-#' fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score")
+#' fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+#'                  method = "MML", rating_min = 1, rating_max = 4)
+#' # Rows follow rating assignments. Each column is a complete replication.
 #' sim_cond <- simulate(fit, nsim = 3, seed = 42)
 #' head(sim_cond)
 #'
 #' # Draw new person abilities once per person per replication from the MML prior
-#' sim_pop <- simulate(fit, nsim = 3, seed = 42, ability = "population")
+#' sim_pop <- simulate(fit, nsim = 3, seed = 43, ability = "population")
 #' head(sim_pop)
+#' attr(sim_pop, "mfrm_simulation", exact = TRUE)
+#' # Means in score units illustrate random variation. Three draws cannot
+#' # establish bias, interval coverage or model adequacy.
+#' rbind(fixed_people = colMeans(sim_cond), new_draws = colMeans(sim_pop))
 #' @export
 simulate.mfrm_fit <- function(object,
                               nsim = 1L,

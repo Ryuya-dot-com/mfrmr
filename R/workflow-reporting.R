@@ -275,20 +275,25 @@
 #'   use log slopes and return to the ratio scale. EAP model intervals use posterior SD
 #'   conditional on calibration. Real-SE intervals are descriptive. Fixed parameters,
 #'   unsupported steps, missing intervals and withheld estimates have distinct statuses.
-#'   Named model columns show estimate (SE) [lower, upper]. Parameter tables require
+#'   Named model columns show `estimate (SE) [lower, upper]`. Parameter tables require
 #'   matching observations and compatible coding and identification. Shared steps and
 #'   facet-specific steps occupy separate rows. Comparison statistics and test eligibility
 #'   follow [compare_mfrm()]. A parameter missing from a model is labelled explicitly.
+#'   Check `interval_basis` and `fit_basis` separately. Use [mfrm_contrasts()]
+#'   for a rater comparison with covariance. Save unrounded results for
+#'   analysis. Even the `"data.frame"` engine rounds values for display.
 #' @examples
-#' # Saved JML calibration of example_core; see fit_mfrm() for estimation.
-#' saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
-#' ratings <- load_mfrmr_data(saved$dataset)
-#' wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
-#'                     fit = saved$fit) |>
-#'   step_mfrm_diagnose()
+#' ratings <- load_mfrmr_data("example_core")
+#' wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score",
+#'                     rating_min = 1, rating_max = 4)
+#' # With the default sign a larger location means a stricter rater.
+#' # The interval uses the model SE. Infit describes response patterns.
+#' tab <- format_mfrm_table(wf, "raters", engine = "data.frame", se_type = "model")
+#' tab[c("term", "estimate", "interval_basis", "conf.low", "conf.high",
+#'       "fit_basis", "infit_mnsq")]
 #' cat(format_mfrm_table(wf, component = "raters", engine = "markdown"))
-#' cat(format_mfrm_table(saved$fit, component = "steps"))
-#' cat(format_mfrm_table(diagnose_mfrm(saved$fit)))
+#' # Shared step offsets are in logits. They describe category transitions.
+#' cat(format_mfrm_table(wf$fit, component = "steps"))
 #' @export
 format_mfrm_table <- function(x,
                               component = c("raters", "facets", "persons", "steps", "slopes",
@@ -393,7 +398,7 @@ format_mfrm_table <- function(x,
     caption <- s_cmp$comparison_note
     df <- if (component == "comparison") s_cmp$table else if (!is.null(s_cmp$lrt)) s_cmp$lrt else s_cmp$table
   } else if (inherits(x, "mfrm_multivariate_d_study")) {
-    df <- x$coefficients
+    df <- summary(x)
   } else if (inherits(x, "mfrm_multivariate_d_comparison")) {
     df <- x$comparisons
   } else if (inherits(x, "mfrm_plan_comparison")) {
@@ -479,36 +484,41 @@ format_mfrm_table <- function(x,
     "requested variance components before comparing D-Study plans."
   ), table = NULL))
 
-  ds <- gt$d_study
+  ds <- .mfrm_gstudy_plans(gt)
+  facets <- .mfrm_plan_facets(gt)
   budgets <- numeric()
-  notes <- paste("Use G to compare relative standing and Phi for decisions",
-                 "against a fixed standard on the observed rubric scale.")
+  notes <- c("Use G for relative standing under common conditions and Phi for decisions against a fixed standard.",
+             .mfrm_plan_comparison_note, .mfrm_observed_status(gt), .mfrm_d_target_note(gt))
+  if (!NROW(ds)) return(list(notes = c(notes, "No candidate plans. Supply a D-study grid."), table = NULL))
+  if (gt$method_code %in% c("anova", "minque0"))
+    notes <- c(notes, sprintf("Plan recommendations use the first composite (%s). The table lists all scores and composites.",
+                              ds$Score[1L]))
   if (length(gt$nesting)) {
     nested_counts <- paste(names(gt$nesting), "per", gt$nesting)
     notes <- c(notes, paste0("Read nested counts as ", paste(nested_counts, collapse = ", "), "."))
   }
   for (metric in c("Phi", "G")) {
-    target <- gt$targets[[metric]]
-    n_available <- sum(is.finite(ds[[metric]]))
+    target <- format(gt$targets[[metric]], trim = TRUE, digits = 15, nsmall = 2)
+    n_available <- sum(!is.na(ds[[paste0("MeetsTarget", metric)]]))
     chosen <- gt[[paste0("recommended_for_", tolower(metric))]]
     if (!n_available) {
       why <- paste(unique(ds[[paste0(metric, "Status")]]), collapse = ", ")
-      note <- sprintf("All %d candidate plans have unavailable %s (%s). Attainment of the %.2f target cannot be assessed.",
+      note <- sprintf("All %d candidate plans have unavailable %s (%s). Attainment of the %s target cannot be assessed.",
                       nrow(ds), metric, why, target)
     } else if (!nrow(chosen)) {
-      note <- sprintf("None of the %d evaluable plans reaches %s = %.2f (%d plans unavailable).",
+      note <- sprintf("None of the %d evaluable plans reaches %s = %s (%d plans unavailable).",
                       n_available, metric, target, nrow(ds) - n_available)
     } else {
-      allocation <- paste(paste(gt$facets, unlist(chosen[1L, gt$facets], use.names = FALSE)), collapse = " x ")
+      allocation <- paste(paste(facets, unlist(chosen[1L, facets], use.names = FALSE)), collapse = " x ")
       budgets <- c(budgets, chosen$TotalRatingsPerPerson[1L])
-      note <- sprintf(paste("For the %s target of %.2f, the lowest rating count among",
+      note <- sprintf(paste("For the %s target of %s, the lowest rating count among",
         "evaluable plans that reach the target is %.0f per person (%s, projected %s = %.*f)."),
         metric, target, chosen$TotalRatingsPerPerson[1L], allocation, metric, digits, chosen[[metric]][1L])
     }
     notes <- c(notes, note)
   }
   equal_count <- ds[ds$TotalRatingsPerPerson %in% budgets,
-    c(gt$facets, "TotalRatingsPerPerson", "G", "Phi", "MeetsTargetG", "MeetsTargetPhi"), drop = FALSE]
+    c(facets, "TotalRatingsPerPerson", "G", "Phi", "MeetsTargetG", "MeetsTargetPhi"), drop = FALSE]
   equal_count <- equal_count[order(equal_count$TotalRatingsPerPerson), , drop = FALSE]
   if (length(budgets)) notes <- c(notes, paste("These are point projections for the evaluated",
     "designs. Check staffing costs and the availability of comparable raters or criteria."))
@@ -735,7 +745,7 @@ format_mfrm_table <- function(x,
   dff_obj
 }
 
-.mfrm_report_figures <- function(x, style = "apa") {
+.mfrm_report_figures <- function(x, style = "apa", gaps = NULL) {
   pal <- if (identical(style, "apa")) "viridis" else "okabe_ito"
   specs <- list(
     list(type = "wright", title = "Wright Map of Examinee Abilities, Facet Locations, and Category Thresholds",
@@ -773,6 +783,15 @@ format_mfrm_table <- function(x,
       note = if (length(nt)) paste(nt, collapse = " ") else "",
       path = tf
     )
+  }
+  if (!is.null(gaps)) {
+    # Reuse the unrounded report rows, including withheld targets and the original family.
+    panels <- .mfrm_group_forest(gaps, "viridis", 11, per_page = 6L, ask = FALSE)
+    if (!inherits(panels, "mfrm_plot_pages")) panels <- list(panels)
+    for (panel in panels) {
+      save_fig(panel, "Latent Group Contrasts for the Observed Rater Panel",
+               "Focal minus reference mean ability in logits. Withheld comparisons have a reason and no point.")
+    }
   }
   for (sp in specs) {
     if (!isTRUE(sp$cond)) next
@@ -1259,9 +1278,10 @@ format_mfrm_table <- function(x,
 #' Only tested pairwise contrasts enter the ranking. A separate table counts
 #' withheld comparisons by reason. Use `summary(wf)$pairwise_bias` for all rows.
 #'
-#' Scoring batches report WLE, conditional SE, status, rating row events and a
+#' Scoring batches report WLE for ordinary fits or EAP for testlet fits,
+#' conditional uncertainty, status, rating row events and a
 #' reproducibility manifest. Requested cut points and score sensitivity by omitted level are included.
-#' For these reports, supply format, file, title or digits.
+#' For these reports, supply format, file, title, digits or style.
 #' The reproducibility manifest distinguishes the original calibration
 #' (`calibration_mfrmr`), a separate rater split for ability comparisons
 #' (`group_refit_mfrmr`, when used), and report generation (`report_mfrmr`).
@@ -1316,19 +1336,45 @@ format_mfrm_table <- function(x,
 #'   layout).
 #' @param include_plots Logical; if `TRUE`, embeds representative `ggplot2`
 #'   figures (Wright map and available diagnostic, DFF, drift, and cut-score
-#'   panels). Defaults to `FALSE` to keep routine reports lightweight.
+#'   panels). With `group_contrasts`, also draws intervals from the same unrounded
+#'   results, up to six comparisons per page, including withheld comparisons.
+#'   Defaults to `FALSE` to keep routine reports lightweight.
 #' @return Character string containing the formatted Markdown/HTML report, or
 #'   the output `.docx` file path (invisibly when `file` is supplied).
+#' @details Read the opening summary for the decision and its denominator. For
+#'   latent mean differences, check the subtraction order, the target and the
+#'   calibration assumptions. Save the request and the unrounded result from
+#'   `summary(wf, group_contrasts = request, se_type = "sandwich")`
+#'   under `report_tables[["Latent group contrasts"]]`.
 #' @examples
-#' # Saved JML calibration of example_core; see fit_mfrm() for estimation.
-#' saved <- readRDS(system.file("examples", "core-jml.rds", package = "mfrmr"))
-#' ratings <- load_mfrmr_data(saved$dataset)
-#' wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
-#'                     fit = saved$fit) |>
-#'   step_mfrm_diagnose()
-#' md <- render_mfrm_report(wf, format = "markdown")
+#' d <- mfrmr_example_core
+#' p <- unique(d[c("Person", "Group")])
+#' # Synthetic pre-scores with the same range but different group means.
+#' p$X <- rep(c(-1.5, -.5, .5, 1.5, -1.5, -.5), length.out = nrow(p))
+#' p$X[p$Group == "B"] <- -p$X[p$Group == "B"]
+#' wf <- mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score",
+#'   method = "MML", rating_min = 1, rating_max = 4,
+#'   measure = list(person_data = p, population_formula = ~ X * Group))
+#' request <- list(group = "Group", covariate = "X", at = c(-1, 0, 1, 2),
+#'   reference = "A", standardize = c(1, 2, 3, 0), support_radius = .5,
+#'   primary = "standardized", adjust = "bonferroni")
+#' md <- render_mfrm_report(wf, format = "markdown", group_contrasts = request,
+#'                          contrast_se_type = "sandwich")
+#' # In summary(), se_type selects the covariance for these contrasts.
+#' # In the report, contrast_se_type selects it separately from parameter tables.
+#' s <- summary(wf, group_contrasts = request, se_type = "sandwich")
+#' gaps <- s$report_tables[["Latent group contrasts"]]
+#' stopifnot(is.data.frame(gaps), nrow(gaps) == 6L, sum(gaps$Primary) == 1L)
+#' gaps[c("Target", "X", "Estimate", "SE", "Status", "Primary")]
+#' # Check the sign, family size and withheld point before quoting the gap.
+#' lines <- strsplit(md, "\n", fixed = TRUE)[[1]]
+#' grep("Latent ability difference|comparisons,|Primary comparison", lines,
+#'      value = TRUE)
+#' # X = 2 is outside both groups. Its zero weight keeps the primary
+#' # comparison available. The interval still includes zero.
 #' tmp_html <- tempfile(tmpdir = tempdir(), fileext = ".html")
-#' render_mfrm_report(wf, format = "html", file = tmp_html)
+#' render_mfrm_report(wf, format = "html", file = tmp_html,
+#'                    group_contrasts = request, contrast_se_type = "sandwich")
 #' unlink(tmp_html)
 #' @export
 render_mfrm_report <- function(x,
@@ -1550,7 +1596,7 @@ render_mfrm_report <- function(x,
   slope_columns <- c("Facet", "Level", "Estimate", "ModelSE", "SandwichSE", "Formula")
   metadata <- .mfrm_report_metadata(x)
   report_tables <- .mfrm_report_tables(x, reference_plan, fair_level)
-  group_overview <- refit <- NULL
+  group_overview <- refit <- gaps <- NULL
   if (!is.null(group_contrasts)) {
     gaps <- .mfrm_requested_groups(x$fit, group_contrasts, level, contrast_basis, sp$rater_facet)
     group_overview <- .mfrm_group_overview(gaps, digits)
@@ -1566,7 +1612,7 @@ render_mfrm_report <- function(x,
                            "Lower", "Upper", "ToleranceLower", "ToleranceUpper"), names(ct))
     if ("WithinPersonSupport" %in% names(ct))
       display <- c(display, "SharedPersons", "ComparedPersons")
-    context <- c("Contrast", "Status", intersect("WithinPersonSupport", names(ct)), "LinkBasis", "NextCheck")
+    context <- c("Contrast", "Status", intersect(c("WithinPersonSupport", "SinglePerson"), names(ct)), "LinkBasis", "NextCheck")
     ct_tables[["Main facet contrasts"]] <- ct[display]
     extra <- setdiff(names(ct), c(display, context, "NonuniqueValue"))
     ct_tables <- c(ct_tables[1L], list("Contrast checks" = ct[context],
@@ -1728,7 +1774,7 @@ render_mfrm_report <- function(x,
   } else {
     NULL
   }
-  report_figs <- if (isTRUE(include_plots)) .mfrm_report_figures(x, style = style) else list()
+  report_figs <- if (isTRUE(include_plots)) .mfrm_report_figures(x, style = style, gaps = gaps) else list()
   if (length(report_figs)) {
     on.exit({
       for (fg in report_figs) if (file.exists(fg$path)) unlink(fg$path)
@@ -2076,7 +2122,7 @@ render_mfrm_report <- function(x,
       sec <- c(
         sec,
         "### Cut-Score Classification Sensitivity (`ModelSE` vs `RealSE`)",
-        "DecisionEligible (aliased as PassAvailable) counts persons eligible for pass/fail classification, including verified extreme totals at interior cutoffs via monotone dominance (subject to min_obs_for_decision, default 2). FiniteMeasureCount counts finite logit measures. ExtremeResolved counts unanchored JML extreme totals resolved by monotone dominance; ExtremeExcluded counts extremes left pending (blocked support or insufficient exposure). Borderline counts use conditional MML posterior exceedance (EAP) or signed profile likelihood ratio / discrete one-sided boundary tail probability (WLE/CML/JML) as recorded in ProbabilityBasis, with misfit-inflated Real scale; EAP_WLE_Discordant and ExtremeShrinkageReversal flag cohort-shrinkage sensitivity under MML EAP. CutLogit is unavailable if no cutoff can be inverted or if individual thresholds differ. CutLogitMin and CutLogitMax give the range of available thresholds.",
+        "DecisionEligible (aliased as PassAvailable) counts persons eligible for pass/fail classification, including verified extreme totals at interior cutoffs via monotone dominance (subject to min_obs_for_decision, default 2). FiniteMeasureCount counts finite logit measures. ExtremeResolved counts unanchored JML extreme totals resolved by monotone dominance; ExtremeExcluded counts extremes left pending. Check score support, the minimum rating count and whether the cutoff lies strictly inside the attainable range. Use the denominator for each cutoff. Borderline counts use conditional MML posterior exceedance (EAP) or signed profile likelihood ratio / discrete one-sided boundary tail probability (WLE/CML/JML) as recorded in ProbabilityBasis, with misfit-inflated Real scale; EAP_WLE_Discordant and ExtremeShrinkageReversal flag cohort-shrinkage sensitivity under MML EAP. CutLogit is unavailable if no cutoff can be inverted or if individual thresholds differ. CutLogitMin and CutLogitMax give the range of available thresholds.",
         "",
         .tidymfrm_fmt_df_md(dg$decisions, digits = digits),
         ""

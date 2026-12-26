@@ -1,5 +1,22 @@
 .mfrm_interactive_types <- c("wright", "category_curves", "steps", "raters", "pathway", "fit_sensitivity")
 
+# ggplotly keeps evaluated R formulas in attrs. Retain them while editing the
+# widget, but serialize only the built traces and layout for the browser.
+.mfrm_widget <- function(p) {
+  widget <- plotly::ggplotly(p, tooltip = "text")
+  widget$preRenderHook <- .mfrm_widget_hook(widget$preRenderHook)
+  widget
+}
+
+.mfrm_widget_hook <- function(build) {
+  force(build)
+  function(widget) {
+    if (is.function(build)) widget <- build(widget)
+    widget$x$attrs <- NULL
+    widget
+  }
+}
+
 .mfrm_plotly <- function(p, type, show_notes = FALSE) {
   if (!type %in% .mfrm_interactive_types)
     stop("Interactive plots support: ", paste(.mfrm_interactive_types, collapse = ", "), ".", call. = FALSE)
@@ -62,7 +79,7 @@
     layer$mapping <- mapping
     layer$data <- d
   }
-  w <- plotly::ggplotly(p, tooltip = "text")
+  w <- .mfrm_widget(p)
   if (type %in% c("raters", "pathway")) {
     for (i in seq_along(w$x$data))
       if (identical(w$x$data[[i]]$mode, "text")) w$x$data[[i]]$textposition <- "middle right"

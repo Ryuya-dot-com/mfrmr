@@ -79,9 +79,21 @@
 \alias{print.summary.mfrm_anchor_review}
 \title{Standard S3 Extractor, Prediction, Inference, and Comparison Methods for mfrmr Objects}
 \description{
-Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint}, \code{anova}, \code{fitted}, \code{residuals}, \code{logLik}, \code{AIC}, \code{BIC}, \code{nobs}, \code{summary}, \code{print}, and \code{as.data.frame}) for objects returned by \pkg{mfrmr}. In particular, \code{predict()} evaluates expected scores, category probability matrices, linear predictors, \code{Fair(M)}, or new-examinee \code{WLE} scores under arbitrary user-supplied \code{newdata} conditions.
+Use \code{summary()} to check the calibration before reporting results,
+\code{coef()}, \code{vcov()} and \code{confint()} for parameter inference,
+and \code{predict()} for expected rubric scores or category probabilities.
+For \code{mfrm_fit}, supplying new ratings with \code{type = "wle"} instead
+estimates an examinee's ability on the fixed calibration. Other methods
+include \code{anova}, \code{fitted}, \code{residuals}, \code{logLik},
+\code{AIC}, \code{BIC}, \code{nobs}, \code{print} and \code{as.data.frame}.
 }
 \usage{
+\method{summary}{mfrm_fit}(object, ..., facet_contrasts = NULL,
+  contrast_facet = "Rater", response_id = NULL, level = 0.95,
+  se_type = "model", tolerance = NULL, population_alternative = NULL,
+  conf.level = NULL, group_contrasts = NULL)
+\method{as.data.frame}{mfrm_fit}(x, row.names = NULL, optional = FALSE,
+  component = c("facets", "person", "steps", "slopes"), ...)
 \method{print}{summary.mfrm_fit}(x, digits = 3L, max_rows = 12L, ...)
 \method{update}{mfrm_fit}(object, ..., control = list(), evaluate = TRUE)
 \method{print}{mfrm_dff}(x, ..., type = c("contrast", "support", "pairwise"))
@@ -117,13 +129,26 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
   component = c("variance_components", "d_study", "fixed_effects"), ...)
 }
 \arguments{
+\item{facet_contrasts, contrast_facet}{A named list of signed level weights
+and the fitted facet to compare. See \code{\link{mfrm_contrasts}}.}
+\item{response_id}{Optional performance identifier within person for
+overlap counts in facet comparisons.}
+\item{tolerance}{Optional practical band in logits for facet contrasts.
+Use a nonnegative half-width or two ordered limits containing zero.}
+\item{population_alternative}{Optional second MML calibration of the same
+ratings to check sensitivity of facet comparisons to population assumptions.}
+\item{group_contrasts}{Named arguments to \code{\link{mfrm_group_contrasts}}
+for latent ability differences between two groups.}
+\item{conf.level}{Deprecated alias for \code{level} in fit summaries.}
 \item{nested}{Logical; request nested-model likelihood-ratio inference after eligibility checks.}
   \item{x}{A DFF result, fitted model, G-Study object, or summary.}
   \item{object}{A fitted measurement model or G-Study object.}
   \item{k}{Numeric penalty per free parameter for \code{AIC.mfrm_gtheory()}.}
   \item{row.names,optional}{Standard \code{as.data.frame()} arguments.}
   \item{digits}{Number of decimal places for printed summary tables (default \code{3L}).}
-  \item{max_rows}{Maximum rows printed per facet in \code{Facet Estimates} and per table for steps and slopes (default \code{12L}; pass \code{Inf} to print every row).}
+  \item{max_rows}{Maximum rows per facet or displayed step, slope or
+    latent group table (default \code{12L}, \code{Inf} for all rows).
+    The summary retains all rows.}
   \item{control}{Named list of numerical changes for \code{update()}.
     Use \code{maxit} or \code{reltol} for any estimator. MML also accepts
     \code{quad_points} and \code{mml_integration} (one of \code{"auto"},
@@ -166,8 +191,8 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
     For \code{residuals()}, \code{"response"} returns observed minus expected
     scores. Both \code{"pearson"} and \code{"standardized"} divide this
     difference by the model standard deviation of each rating.
-    For \code{coef()}, selects a parameter table; \code{"free"} returns
-    the identified free coordinates.}
+    For \code{coef()}, selects a parameter vector. \code{"free"} returns
+    numerical optimization coordinates. Check identification separately.}
   \item{person_data,facet_data}{Optional covariate tables for unseen persons or
     explanatory facet levels, using the fitted model's column definitions.}
   \item{population_reference}{Optional one-row data frame giving the complete
@@ -258,7 +283,15 @@ For a two-group RSM latent regression,
 \code{summary(fit, group_contrasts = request)} adds a \code{group_contrasts}
 table. Use a named list of arguments to \code{\link{mfrm_group_contrasts}}
 including \code{group}, \code{covariate}, \code{at} and \code{reference}.
-Pass \code{level} and \code{se_type} on the summary.
+Pass \code{level} and \code{se_type} (\code{"model"} or
+\code{"sandwich"}) on the summary. In the request, use \code{primary} to
+mark the planned comparison. The default intervals are pointwise.
+With \code{adjust = "bonferroni"}, all requested rows, including withheld
+ones, count toward the family size. Inspect \code{Target} and \code{Status}.
+A difference at the same covariate value can differ from the difference
+between group means if their covariate distributions differ.
+These contrasts concern ability. For differential rater severity see
+\code{\link{analyze_dff}}.
 
 For ordinary RSM/PCM JML, \code{summary(fit, facet_contrasts = w, contrast_facet = "Rater")}
 includes \code{\link{mfrm_contrasts}} output in \code{contrasts}. Pass \code{response_id},
@@ -269,7 +302,8 @@ a likelihood boundary, or an incomplete boundary audit. The raw fitted coordinat
 
 Printing a measurement summary reports the model, estimator, persons, ratings, convergence and inference status. The named tables, including \code{$steps} and \code{$facets}, remain accessible from the summary. Use \code{\link{format_mfrm_table}} for a publication table.
 
-For a fixed rater contrast, obtain the full rater covariance with
+For a prespecified rater contrast in an eligible MML fit, obtain the
+full rater covariance with
 \code{vcov(fit, facet = "Rater", se_type = "sandwich")} and use
 \eqn{\sqrt{c^T V c}} for contrast weights \eqn{c}. This covariance
 clusters ratings of each person. If several criteria share a person-by-rater
@@ -354,13 +388,14 @@ in new fits that store the transformation, such as centering and scaling constan
 These are SEs of conditional model predictions, not prediction intervals for
 individual ratings. An unusable calibration gives \code{NA} SEs.
 \code{"link"} is the unscaled predictor; its gradient excludes steps and slopes.
-For an active empirical Bayes fit, \code{coef(type = "free")}, \code{vcov()},
-and \code{confint(component = "free")} describe the original unshrunk free
-coordinates. Facet intervals (\code{confint(component = "facets")}) and
-prediction SEs for the shrunk calibration are unavailable (\code{NA}). Its
-\code{ShrunkSE} is conditional on the fitted shrinkage model, and the original
-facet SEs remain available in \code{MLEModelSE}, \code{MLERealSE}, and
-\code{MLESandwichSE}.
+For current empirical Bayes fits, shrinkage adds \code{ShrunkEstimate}
+and \code{ShrunkSE} to the facet table. The latter is a plug-in posterior
+SD. Coefficients, covariance, facet intervals, predictions and prediction
+SEs continue to use the original calibration. Do not pair an interval
+for \code{Estimate} with \code{ShrunkEstimate}. Earlier saved fits with
+an \code{MLEEstimate} column may instead have overwritten the reported
+locations. Their facet intervals are unavailable. Refit the original
+ratings before using current extraction rules.
 
 \strong{Measurement-model intervals.} Model and sandwich intervals are local
 normal approximations; slope intervals are formed on log-slopes then exponentiated.
@@ -392,7 +427,16 @@ G-Study covariance and interval assumptions are described in
 \code{update()} returns a new \code{mfrm_fit} or an unevaluated call.
 \code{as.data.frame(fit, component = "slopes")} returns a zero-row
 table with slope columns when the model has no slope block.
-Standard S3 return values: numeric vectors or matrices for \code{predict}, \code{coef}, \code{vcov}, \code{confint}, \code{fitted}, and \code{residuals}; \code{logLik} / scalar criteria for \code{logLik}, \code{AIC}, \code{BIC}, and \code{nobs}; \code{mfrm_comparison} tables for \code{anova}; and structured summaries for \code{summary} and \code{print}.
+For \code{mfrm_fit}, \code{predict()} returns a vector, a probability
+matrix, a score data frame for \code{"wle"} or \code{"eap"}, or a list
+of \code{fit} and \code{se.fit} when prediction SEs are requested.
+\code{coef()}, \code{vcov()}, \code{confint()}, \code{fitted()} and
+\code{residuals()} return vectors or matrices. Likelihood methods give a
+\code{logLik} object, scalar criteria or comparison tables. \code{nobs()}
+counts retained ratings. \code{anova()} gives an \code{mfrm_comparison}.
+A fit summary includes \code{overview}, \code{readiness}, fitted tables
+and \code{methods_specification}. Keep these with any requested
+\code{contrasts} and \code{group_contrasts}, including withheld rows.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
@@ -400,13 +444,34 @@ fit_rsm <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score", model =
 fit_pcm <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
                     model = "PCM", step_facet = "Criterion")
 
+# Keep the evidence for readiness. BIC uses 48 people, not 768 ratings.
+s <- summary(fit_rsm)
+s$overview[c("N", "Persons", "BIC_N", "BICUnit", "Converged", "InferenceReady")]
+stopifnot(nobs(fit_rsm) == nrow(ratings),
+          attr(logLik(fit_rsm), "nobs") == length(unique(ratings$Person)))
 coef(fit_rsm, type = "facets")
+# Refit the saved design. Changing scores or the model requires a new fit.
 again <- update(fit_rsm)
 stopifnot(identical(coef(again), coef(fit_rsm)))
 update(fit_rsm, control = list(maxit = 600L), evaluate = FALSE)
-sqrt(diag(vcov(fit_rsm, component = "reported_population")))
+# Read the population SD and its SE in logits, on the same scale.
+cbind(Estimate = coef(fit_rsm, "population"),
+      SE = sqrt(diag(vcov(fit_rsm, component = "reported_population"))))
+# Real intervals describe fit inflation. Paired differences need covariance.
 confint(fit_rsm, component = "facets", se_type = "real")
 vcov(fit_rsm, facet = "Rater")
-predict(fit_rsm, newdata = data.frame(theta = 0, Rater = "R01", Criterion = "Content"))
-anova(fit_rsm, fit_pcm)
+# At fixed ability, the mean on the rubric equals the probability-weighted score.
+condition <- data.frame(theta = 0, Rater = "R01", Criterion = "Content")
+pred <- predict(fit_rsm, condition, se.fit = TRUE)
+p <- predict(fit_rsm, condition, type = "probs")
+pred
+stopifnot(abs(pred$fit - sum(p * as.numeric(colnames(p)))) < 1e-8)
+# The prediction SE measures uncertainty in this mean, not individual ratings.
+
+# Compare common and criterion-specific steps on the same ratings.
+models <- anova(fit_rsm, fit_pcm)
+models
+# The PCM improves likelihood here, but BIC favors the simpler RSM.
+# Report the criterion used and the test's degrees of freedom.
+models$lrt
 }

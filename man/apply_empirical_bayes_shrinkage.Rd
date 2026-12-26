@@ -21,15 +21,37 @@ apply_empirical_bayes_shrinkage(
 \value{
 An updated fit object retaining original \code{Estimate} and adding \code{ShrunkEstimate} and \code{ShrunkSE} columns in \code{fit$facets} (and \code{fit$person} when \code{shrink_person = TRUE}).
 }
+\details{
+Use the extra columns to see how much each estimate relies on pooling.
+Pooling requires finite estimates and finite positive SEs. Fixed levels
+and facets represented by explanatory formulas are excluded.
+For eligible elements, the weight on the original deviation from the
+facet mean is \eqn{w = \tau^2 / (\tau^2 + \mathrm{SE}^2)}. Larger model
+standard errors give less weight to the original deviation. Centered facets
+are recentered to preserve the mean of the eligible elements.
+With fewer than two eligible elements the values are copied unchanged.
+
+\code{ShrunkSE} is the input standard error times \eqn{\sqrt{w}} for
+elements undergoing shrinkage. It omits uncertainty in the estimated mean
+and prior variance. A zero estimated prior variance can therefore produce
+zero \code{ShrunkSE} even with noisy ratings. Report whether the prior SD
+was estimated or supplied. The \code{facet_shrinkage} option in
+\code{fit_mfrm()} applies to facets only.
+}
 \seealso{
 \code{\link{fit_mfrm}}
 }
 \examples{
 ratings <- load_mfrmr_data("example_operational")
+# Request the extra columns during fitting to avoid the deprecated wrapper.
 fit <- fit_mfrm(
   ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score",
   facet_shrinkage = "empirical_bayes"
 )
-cols <- c("Facet", "Level", "ObsCount", "Estimate", "ShrunkEstimate", "ShrunkSE")
+cols <- c("Facet", "Level", "ObsCount", "Estimate", "ModelSE",
+          "ShrunkEstimate", "ShrunkSE")
 fit$facets[, cols]
+# The centered rater estimates retain their mean after pooling.
+r <- subset(fit$facets, Facet == "Rater")
+stopifnot(abs(mean(r$ShrunkEstimate) - mean(r$Estimate)) < 1e-10)
 }

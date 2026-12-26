@@ -43,6 +43,11 @@ test_that("Only contrasts lost from the joint design depend on one person", {
   expect_true(all(is.na(robust[lost, c("Estimate", "SE", "Lower", "Upper")])))
   expect_equal(robust$Estimate[!lost], model$Estimate[!lost])
   expect_equal(robust$SE[!lost], c(.2307523, .2307523, .2261665), tolerance = 1e-5)
+  fig <- plot(f, "group_contrasts", group_contrasts = list(group = "G",
+    covariate = "X", at = at, reference = 0, standardize = w), se_type = "both")
+  expect_identical(fig$data$Status, c(model$Status, robust$Status))
+  expect_identical(fig$data$SinglePerson, rep(lost, 2))
+  expect_true(all(is.na(fig$data$Estimate[fig$data$SinglePerson & fig$data$SEType == "sandwich"])))
   asym <- mfrm_group_contrasts(f, "G", "X", at, 0, standardize = c(1, 0, 2), se_type = "sandwich")
   expect_equal(asym$Status[4], "single_person_regression")
 

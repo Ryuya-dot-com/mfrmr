@@ -39,9 +39,10 @@ specify it if no name or several names suggest a rater.}
 
 \item{fit}{Optional \code{mfrm_fit} calibration from \code{fit_mfrm()},
 or its linked result from \code{\link{anchor_to_baseline}}.
-All supported estimators use the same result schema. Older saved calibrations
-must be refitted from their original data and specification.
-Supply the same rating columns and retained rows in their original order.
+Provide matching bounds and the same person, ordered facet, score and
+weight columns. Retained rows must match in their original order.
+Refit from the original specification if a saved calibration lacks the
+required data. See \code{\link{mfrmr_migration}}.
 Continue with \code{\link[=step_mfrm_gtheory]{step_mfrm_gtheory()}} or
 \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}} directly.}
 
@@ -54,6 +55,12 @@ from \code{\link{describe_mfrm_data}}. The report lists levels with assignment g
 A \code{tidymfrm} workflow object.
 }
 \description{
+Check whether raters share a connected assignment network before fitting.
+Without a supplied \code{fit} this step leaves \code{wf$fit} empty. A connected
+design can still have missing assignments, confounded effects or
+unusable categories. Record the planned roster and the full rubric
+bounds even if some categories never appear.
+
 Creates a \code{tidymfrm} workflow specification and immediately executes a fast
 C++ graph connectivity and category-support audit via
 \code{\link[=check_mfrm_connectivity]{check_mfrm_connectivity()}}. Pipe into \code{\link[=step_mfrm_measure]{step_mfrm_measure()}},
@@ -61,7 +68,13 @@ C++ graph connectivity and category-support audit via
 or run everything in one call with \code{\link[=tidymfrm]{mfrm_analysis()}}.
 }
 \examples{
-ratings <- load_mfrmr_data("example_core")
-wf0 <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score")
-wf0$connectivity$connected
+# The planned assignments contain no scores. Keep them separate.
+ratings <- load_mfrmr_data("example_operational")
+plan <- load_mfrmr_data("example_operational_design")
+wf0 <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
+  rating_min = 1, rating_max = 4, expected_design = plan)
+# All 48 people are connected, although six assigned cells are missing.
+glance(wf0)[c("n_person", "connected", "n_subsets", "inference_status")]
+summary(wf0)$planned_coverage[c("ExpectedCells", "MissingExpectedCells")]
+stopifnot(is.null(wf0$fit), wf0$connectivity$connected)
 }

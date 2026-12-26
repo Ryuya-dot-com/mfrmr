@@ -76,6 +76,7 @@
     provided = c("Interval available", ""),
     population_link = c("Population link required", "Review the population model and rating assignments."),
     population_review = c("Calibration on hold", "This contrast has within-person support. Review the full calibration."),
+    single_person_facet = c("Depends on one person", "Sandwich interval withheld. Seek additional independent links."),
     inside_tolerance = c("Within tolerance", ""),
     above_tolerance = c("Above tolerance", "Review the positive direction of the contrast."),
     below_tolerance = c("Below tolerance", "Review the negative direction of the contrast."),
@@ -103,6 +104,9 @@
   context <- .mfrm_contrast_context(intervals)
   intervals$NextCheck <- trimws(paste(check, context))
   intervals$Note <- .mfrm_contrast_note(reason)
+  single <- which(intervals$SinglePerson %in% TRUE & intervals$Status == "provided")
+  if (length(single)) intervals$Note[single] <- trimws(paste(intervals$Note[single],
+    "Identification depends on one person. The interval relies on the fitted model."))
   intervals
 }
 
@@ -124,6 +128,8 @@
     if (length(i)) check[i] <<- trimws(paste(check[i], text))
   }
   basis <- intervals[["LinkBasis"]]
+  add(intervals$SinglePerson %in% TRUE & intervals$Status == "provided",
+      "Identification depends on one person. Check model assumptions and seek independent links.")
   if (!is.null(basis)) {
     add(grepl("fixed abilities|calibration anchors", basis),
         "Verify anchor sources and sensitivity. Intervals omit anchor uncertainty.")
@@ -164,6 +170,7 @@
     contrast_invariant_covariance_unverified = "The contrast is invariant, but its sampling covariance could not be verified.",
     boundary_check_unavailable = "The finite-solution check could not be completed.",
     sandwich_requires_MML = "This calibration supports model-based covariance for contrasts. Sandwich covariance requires MML.",
+    single_person_facet = "Removing one person loses identification. Independent replication is insufficient for a sandwich interval.",
     legacy_postprocessed_estimates = "Refit the original ratings to obtain intervals for these postprocessed estimates.",
     refit_error = "The calibration could not be refitted. See Detail.",
     lost_facet_level = "A facet level has no retained ratings. The original calibration design cannot be preserved.",

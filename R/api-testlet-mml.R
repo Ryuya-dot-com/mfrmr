@@ -161,13 +161,13 @@ fit_mfrm_testlet <- function(data,
   out
 }
 
-#' Batch Testlet MML Calibration Across Replicate Score Matrices
+#' @rdname fit_mfrm_testlet
+#' @description Batch testlet MML calibration uses replicate score matrices.
 #'
 #' Reuses the encoded assignment across columns. With verification off, the
 #' previous fit can supply starting values. Verified fits start independently.
 #'
-#' @inheritParams fit_mfrm_testlet
-#' @param score_matrix Integer matrix with `nrow(data)` rows and one column per
+#' @param score_matrix Integer or numeric matrix with `nrow(data)` rows and one column per
 #'   replicate dataset.
 #' @param FUN Optional function applied to each fit, including failures.
 #' @param return_fits Keep fits by default. Choose `FALSE` without `FUN`

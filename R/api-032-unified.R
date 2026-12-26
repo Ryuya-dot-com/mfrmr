@@ -2672,8 +2672,6 @@ anova.mfrm_fit <- function(object, ..., nested = TRUE) {
  .mfrm_compare_fits(fits, labels=vapply(expressions,deparse1,character(1)),nested=nested)
 }
 
-#' @export
-
 # ==============================================================================
 # Unified `interrater_agreement()` (Exact, Kappa, Gwet's AC2, Krippendorff's alpha, ICC)
 # ==============================================================================
@@ -3676,6 +3674,8 @@ print.summary.mfrm_diagnostics <- function(x, ...) {
     rownames(out) <- NULL
     return(out)
   }
+  if (!is.numeric(weights) || is.object(weights) || !is.null(dim(weights)) || is.complex(weights))
+    stop("Composite `weights` must be numeric.", call. = FALSE)
   if (!is.null(names(weights))) {
     if (anyNA(names(weights)) || anyDuplicated(names(weights)) || !setequal(names(weights), scores)) {
       stop("Named `weights` must match `scores` (", paste(scores, collapse = ", "), ") exactly.", call. = FALSE)
@@ -3703,7 +3703,7 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
     }
     gt <- .mfrm_gstudy_henderson(data = enc$retained_data, person = enc$person_col,
         facets = enc$base_facets, score = enc$score_col, d_study_grid = design_grid, ...)
-    gt$d_study
+    .mfrm_apply_d_targets(gt$d_study, .mfrm_gstudy_targets(gt))
 }
 
 # The first row for each (element, group, person) is the unit of overlap.

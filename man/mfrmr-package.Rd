@@ -13,10 +13,22 @@ Wright maps and reports, and Generalizability (\code{G-Study}) and Decision
 (\code{D-Study}) planning.
 }
 \section{Where to start}{
+Start with one row per rating. Specify the full allowed score range
+even if a category happens to be absent. The default rating scale
+model (RSM) shares category step offsets. Marginal maximum likelihood
+(MML) integrates over a population of abilities. The default person
+score is a posterior mean (EAP) that can shrink towards the population
+mean. With the default signs, a larger ability predicts higher scores
+and a larger rater location predicts stricter ratings.
+
 \enumerate{
   \item \strong{Offline quick start}: run \code{vignette("mfrmr-get-started", package = "mfrmr")} for a short end-to-end guide from rating sheet to report.
   \item \strong{Check your data}: use \code{\link{describe_mfrm_data}} and \code{\link{check_mfrm_connectivity}} before fitting.
-  \item \strong{Run one call}: call \code{\link{mfrm_analysis}} (defaults to \code{model = "RSM", method = "MML"}; add \code{method = "JML", control = list(facets_compat = TRUE)} for \code{FACETS} alignment, or \code{occasion} / \code{testlet} for companion drift and halo audits), then inspect \code{glance(wf)}, \code{tidy(wf, "raters")}, and \code{plot(wf, type = "wright")}.
+  \item Run \code{\link{mfrm_analysis}}. Inspect \code{glance(wf)}
+  before reading estimates. Connection and convergence alone cannot
+  establish that all comparisons are estimable. For an earlier JML
+  specification see \code{\link{mfrmr_migration}}. Use \code{occasion}
+  for changes over time and \code{testlet} for shared within-person effects.
 }
 \itemize{
   \item \code{\link{mfrmr_messages}} explains errors, warnings and withheld results.
@@ -25,7 +37,10 @@ Wright maps and reports, and Generalizability (\code{G-Study}) and Decision
   \item \strong{Design checks and contrasts}: \code{\link{check_mfrm_connectivity}}, \code{\link{check_mfrm_testlet_design}}, \code{\link{describe_mfrm_data}}, and \code{\link{mfrm_contrasts}}.
   \item \strong{Diagnostics, bias, and reporting}: \code{\link{diagnose_mfrm}} (including \code{lz}/\code{lz*} person fit), \code{\link{fair_average_table}}, \code{\link{classification_table}} (\code{RSM}, \code{PCM}, \code{GPCM}, and \code{mfrm_testlet}), \code{\link{estimate_bias}}, \code{\link{analyze_dff}}, \code{\link{format_mfrm_table}}, \code{\link{export_facets_tables}}, and \code{\link{render_mfrm_report}}.
   \item \strong{Linking and frozen scoring}: \code{\link{anchor_to_baseline}}, \code{\link{make_anchor_table}}, \code{\link{detect_anchor_drift}}, \code{\link{mfrm_calibration_bundle}}, and \code{\link{score_mfrm_bundle}} (WLE for \code{mfrm_fit}; EAP for \code{mfrm_testlet}).
-  \item \strong{Generalizability planning}: \code{\link{mfrm_g_study}}, \code{\link{mfrm_d_study}}, and \code{\link{compute_information}}.
+  \item Compare latent group means on a fixed panel with
+  \code{\link{mfrm_group_contrasts}}. Use \code{\link{analyze_dff}} to
+  investigate whether facet locations differ by group.
+  \item \strong{Generalizability planning}: \code{\link{mfrm_g_study}}, \code{\link{mfrm_d_study}}, \code{\link{compute_information}} and \code{\link{mfrm_plan_comparison}}.
   \item \strong{Advanced / simulation batch engines}: \code{\link{mfrm_batch_fit}} and \code{\link{mfrm_testlet_batch_fit}} (documented under \code{\link{fit_mfrm_testlet}}).
 }
 }
@@ -36,8 +51,13 @@ wf <- mfrm_analysis(
   person = "Person",
   facets = c("Rater", "Criterion"),
   score = "Score",
-  model = "RSM"
+  model = "RSM", method = "MML", rating_min = 1, rating_max = 4
 )
+# Check whether the calibration is ready before reading the rater table.
 glance(wf)[c("connected", "converged", "inference_status")]
-tidy(wf, "raters")[c("term", "estimate", "std.error", "infit_mnsq")]
+# Compare locations in logits. Infit near one indicates residual
+# variation near its model expectation. A flag calls for review.
+tidy(wf, "raters")[c("term", "estimate", "std.error", "fit_basis", "infit_mnsq")]
+# Keep these details with the original ratings for a methods section.
+summary(wf)$methods_specification
 }

@@ -121,10 +121,9 @@
 #' fixed calibrated locations, steps, interactions, and any slopes of the
 #' specific facet levels named in each plan. `ExpectedSumSE` and
 #' `ExpectedAverageSE` propagate `LatentSE = 1 / sqrt(Information)` through the
-#' local derivative of the expected-score curve via the delta method; they
-#' describe uncertainty in the expected score at an unbiased ability estimate,
-#' not the dispersion of single future observed ratings, and exclude calibration
-#' uncertainty.
+#' local derivative of the expected-score curve via the delta method. These SEs approximate
+#' uncertainty in the expected score due to ability estimation and exclude
+#' calibration uncertainty and the additional dispersion of future ratings.
 #'
 #' Observed-score D-Study columns (`UniverseVar`, `RelErrorVar`, `AbsErrorVar`,
 #' `RelSEM`, `AbsSEM`, `G`, `Phi`) describe person mean observed scores on the
@@ -162,8 +161,14 @@
 #'   four_raters = expand.grid(Rater = raters, Criterion = criteria,
 #'                             stringsAsFactors = FALSE)
 #' )
-#' cmp <- mfrm_plan_comparison(fit, plans = plans, cut = 0)
-#' cmp
+#' # Removing one context leaves seven ratings with unequal coverage.
+#' plans$partial <- plans$two_raters[-1, ]
+#' cmp <- mfrm_plan_comparison(fit, plans = plans, cut = c(0, 1))
+#' cmp$comparison[c("Plan", "CutLogit", "TotalRatingsPerPerson", "LatentSE",
+#'                  "ExpectedAverage", "G", "Phi", "DStudyStatus")]
+#' # At the same cut, compare the SE cost of losing a rating. For the
+#' # partial plan, missing coefficients signal an unsupported allocation.
+#' cmp$exposures[cmp$exposures$Plan == "partial", ]
 #' @export
 mfrm_plan_comparison <- function(fit,
                                  plans = NULL,

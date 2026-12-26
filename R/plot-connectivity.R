@@ -192,7 +192,7 @@ plot.mfrm_connectivity <- function(x, type = c("assignment", "raters", "componen
     layer$data <- d
     layer$mapping$text <- ggplot2::aes(text = .data$.hover)$text
   }
-  widget <- plotly::ggplotly(p, tooltip = "text")
+  widget <- .mfrm_widget(p)
   # ggplotly drops the subtitle and horizontal justification of node IDs.
   lines <- .tidymfrm_escape_html(sub)
   if (isFALSE(x$design_rank$full_rank))

@@ -41,7 +41,9 @@ tidymfrm(...)
 
 \item{model}{\code{"RSM"}, \code{"PCM"}, or \code{"GPCM"}.}
 
-\item{method}{Primary estimation method: \code{"MML"}, \code{"JML"}, \code{"JML_jeffreys"}, or \code{"CML"}.}
+\item{method}{Primary estimator. \code{"MML"} (default) and \code{"JML"} support
+all three model families. Use \code{"CML"} or \code{"JML_jeffreys"} only
+with the RSM or PCM.}
 
 \item{step_facet}{Facet owning category thresholds when \code{model} is \code{"PCM"} or \code{"GPCM"} (or \code{"Common"} for shared steps in \code{GPCM}). Kept at position 7 for positional compatibility with earlier releases.}
 
@@ -78,8 +80,14 @@ For \code{logLik()}, \code{nobs()}, \code{AIC()}, \code{BIC()} and model
 comparisons see \code{\link[=tidymfrm-s3-methods]{workflow methods}}.
 }
 \description{
-Executes the complete three-pillar performance-assessment workflow in a
-single call:
+Use one set of rating records to check the assignment, estimate facet
+locations, compare future rating plans and screen unusual observations.
+Specify each option once. Keep a record of rubric bounds, model,
+estimator, person scoring rule and the three option lists.
+\code{measure} row weights do not carry into the G-study. The \code{g_weights}
+option in \code{gtheory} combines score columns.
+
+The analysis has three stages.
 \enumerate{
 \item \strong{Connectivity & Many-Facet Measurement}: Verifies multi-facet
 graph connectivity and fits \code{RSM}, \code{PCM}, or a Generalized Many-Facet Rasch Model
@@ -90,7 +98,7 @@ dynamic Markov rater drift via \code{occasion}, \code{step_constraints},
 \item \strong{G-Study & D-Study Planning}: Decomposes observed rating variance
 (sparse-matrix \code{REML} or \code{urGENOVA} Henderson Method 1 via
 \code{g_method = "auto"} across crossed, nested, incomplete fixed-facet, and
-multivariate composite designs) and identifies minimal designs meeting target
+multivariate composite designs) and checks the evaluated designs separately against targets for
 \eqn{G} and \eqn{\Phi}{Phi}.
 \item \strong{Rater Diagnostics, Fair(M), Real SE, Bias, & DFF Screening}:
 Screens rater fit and severity, computes \code{RajuSA-Welch} pairwise bias,
@@ -99,7 +107,7 @@ extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.
 }
 \details{
 \subsection{Minimal starting recipe}{
-Ignore most optional arguments for a standard analysis. Five arguments run the complete MML measurement, G/D-study, and rater-screening workflow:
+Four inputs start the default RSM analysis with MML.
 \preformatted{
 wf <- mfrm_analysis(
   ratings, person = "Person",
@@ -121,11 +129,12 @@ wf <- mfrm_analysis(
 Add \code{testlet = "Rater"} to audit within-person rater halo alongside the workflow, or \code{cut_scores = c(2.5, 3.0)} to evaluate pass/fail decisions.
 }
 \subsection{Starting point and estimator choice}{
-Omit \code{method} to use the package default \code{method = "MML"} for cohort
-ability mean and SD estimation, small-panel stability, \code{GMFRM} slopes, or
-\code{TAM} alignment. Specify \code{model = "RSM", method = "JML"} when you
-want direct numerical alignment with \code{FACETS} Tables 4, 6, 7, 13, and 14,
-or \code{method = "CML"} for distribution-free conditional calibration. See the
+Use the default MML for marginal calibration with a modeled ability
+distribution. For a FACETS comparison, use ordinary RSM JML and
+\code{measure = list(control = list(facets_compat = TRUE))}. Match the rating
+rows, category bounds, sign, centering, scoring and extreme-score
+adjustment before comparing Tables 4, 6, 7, 13 and 14. CML conditions on
+person totals and does not estimate the population variance. See the
 Fair Average guide (\code{articles/fair-average-guide.html}) for FACETS table
 column mappings and the online Get Started article
 (\code{articles/get-started.html}) or
@@ -172,29 +181,24 @@ S3 class and its methods remain supported.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
-
-# 1. Default MML workflow with cohort distribution, cutoffs, and Wright map
+# First check whether the default MML calibration supports inference.
 wf <- mfrm_analysis(
-  ratings,
-  person = "Person",
-  facets = c("Rater", "Criterion"),
-  score = "Score",
-  model = "RSM",
-  cut_scores = c(2.5, 3.0)
+  ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score",
+  model = "RSM", rating_min = 1, rating_max = 4, cut_scores = c(2.5, 3.0)
 )
 glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status")]
 tidy(wf, "raters")[c("term", "estimate", "std.error", "fair_m", "infit_mnsq", "flag")]
+# Compare the number passing each cutoff with the eligible denominator.
+summary(wf)$decisions[c("CutFairM", "PassCount", "DecisionEligible", "PendingCount")]
+# Predict for one particular rater and criterion at ability zero.
 predict(wf, newdata = data.frame(theta = 0, Rater = "R01", Criterion = "Content"))
-plot(wf, type = "wright")
+plot(wf, type = "wright", palette = "viridis")
 
-# 2. Stage-list options with a FACETS-aligned baseline (RSM + JML)
+# For an external table comparison, declare both estimation and fit settings.
 wf_jml <- mfrm_analysis(
-  ratings,
-  person = "Person",
-  facets = c("Rater", "Criterion"),
-  score = "Score",
-  model = "RSM",
-  method = "JML",
+  ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score",
+  model = "RSM", method = "JML", rating_min = 1, rating_max = 4,
+  measure = list(control = list(facets_compat = TRUE)),
   diagnose = list(fit_method = "plugin")
 )
 glance(wf_jml)[c("method", "converged", "inference_status")]

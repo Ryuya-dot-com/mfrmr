@@ -42,8 +42,15 @@ uncertainty. The correction is not supplied for EAP, WLE, penalized or
 adjusted person scores, non-unit weights, nonconvergence, or insufficient
 information. Their status remains explicit.
 
-The two-sided normal-reference cutoffs \eqn{1.96} and \eqn{2.58} are
-screening references, not calibrated individual or familywise error rates.
+Read \code{ReportIndex} before comparing values. For uncorrected
+\eqn{l_z}, a negative value means the observed pattern has lower log
+likelihood than expected under the fitted probabilities. A positive value
+indicates a more predictable pattern. Both tails can trigger review.
+\code{ReportIndex = "none"} and a missing \code{ReportFlag} indicate that
+no index could be reported. Check \code{lz_status} and \code{lz_star_status}.
+
+The two-sided screen uses the 0.975 and 0.995 standard normal quantiles
+(about 1.96 and 2.58). These are unadjusted reference cutoffs.
 Under MML, plugging an EAP estimate into plain lz also changes its null distribution. Interpret the reported percentages as labels for normal-reference thresholds. Short, sparse or dependent rating patterns need design-specific validation.
 The plot uses the same reported index and flags; Outfit above 1.50 is
 shown separately. Neither flag alone establishes aberrant behavior.
@@ -62,9 +69,15 @@ statistics beyond dichotomous items. Psychometrika, 81, 992--1013.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
-fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score")
+fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"),
+                score = "Score")
 
 pfit <- compute_person_fit_indices(fit)
 summary(pfit)
+# Identify the statistic behind the flags, including unavailable cases.
+with(pfit, table(ReportIndex, ReportFlag, useNA = "ifany"))
+stopifnot(all(pfit$TotalN == pfit$N + pfit$UnavailableN))
+# This fit uses EAP scores. Check why the JML correction is unavailable.
+unique(pfit$table[, c("ReportIndex", "lz_star_status")])
 plot(fit, type = "person_fit")
 }
