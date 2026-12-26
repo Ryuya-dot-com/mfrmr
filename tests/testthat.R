@@ -65,9 +65,16 @@ cran_light_filter <- paste0("(^|/)(test-)?(", paste(cran_light_tests, collapse =
 
 if (is_cran_check) {
   local({
-    withr::local_options(Ncpus = 1L)
+    # Schedule independent files on at most two workers. A lower caller
+    # limit wins. Each model fit and its numerical libraries stay serial.
+    limits <- suppressWarnings(as.integer(c(2L, getOption("Ncpus"),
+        Sys.getenv("TESTTHAT_CPUS"))))
+    workers <- min(limits[is.finite(limits) & limits > 0L])
+    if (tolower(Sys.getenv("TESTTHAT_PARALLEL")) == "false") workers <- 1L
+    withr::local_options(Ncpus = workers)
     withr::local_envvar(c(
-      TESTTHAT_PARALLEL = "false", TESTTHAT_CPUS = "1",
+      TESTTHAT_PARALLEL = if (workers > 1L) "true" else "false",
+      TESTTHAT_CPUS = as.character(workers),
       OMP_NUM_THREADS = "1", OPENBLAS_NUM_THREADS = "1",
       MKL_NUM_THREADS = "1", VECLIB_MAXIMUM_THREADS = "1",
       BLIS_NUM_THREADS = "1"
