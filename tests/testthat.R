@@ -49,6 +49,7 @@ cran_light_tests <- c(
   "unified-contracts",
   "0410-attr-exact",
   "0414-improvements",
+  "0414-decisions",
   "track-5-s3-polish",
   "track-a-decisions",
   "track-b-gtheory-reml",

@@ -1182,15 +1182,8 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
   }
   if (length(pr$interaction_meta) > 0L) {
     for (im in pr$interaction_meta) {
-      c_lab <- paste(df_sub[[im$facet_a]], df_sub[[im$facet_b]], sep = ":")
-      m_c <- match(c_lab, im$cell_levels)
-      if (anyNA(m_c)) stop("`newdata` contains uncalibrated interaction cell(s) in '", im$name, "'.", call. = FALSE)
-      if (identical(im$policy, "observed_cells") && any(!im$observed_cells[m_c])) {
-        stop("`newdata` contains unobserved interaction cell(s) in '", im$name, "' under interaction_policy = 'observed_cells'.", call. = FALSE)
-      }
-      int_sub <- object$interactions[object$interactions$Interaction == im$name, , drop = FALSE]
       dir_int <- if (!is.null(pr$facet_signs)) -as.double(pr$facet_signs[[im$facet_a]]) else 1.0
-      row_off <- row_off + dir_int * int_sub$Estimate[match(c_lab, int_sub$Cell)]
+      row_off <- row_off + dir_int * .testlet_interaction_estimate(object, im, df_sub, "newdata")
     }
   }
   row_sg0 <- if (!is.null(pr$step_facet)) {
@@ -1286,6 +1279,31 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
   )
 }
 
+# Both scoring paths start with the entire identifiable roster. Integrating
+# only retained people avoids assigning a prior-only score to a pending ID.
+.testlet_person_scores <- function(object, retained, persons, weights = NULL) {
+  n <- length(persons)
+  out <- data.frame(Person = persons, Estimate = rep(NA_real_, n), SE = rep(NA_real_, n),
+                    Status = rep("no_usable_ratings", n), ObsCount = numeric(n),
+                    LogLik = rep(NA_real_, n))
+  if (!nrow(retained)) return(out)
+  ids <- retained[[object$prep$person_col]]
+  at <- which(persons %in% ids)
+  if (!isTRUE(object$readiness$ready)) {
+    .testlet_validate_frozen_inputs(object, retained, w_sub = weights)
+    out$Status[at] <- paste(c("calibration_not_ready", object$readiness$reason_codes), collapse = "/")
+    return(out)
+  }
+  ev <- .testlet_eval_frozen_df(object, retained, w_sub = weights, persons_order = persons[at])
+  out$ObsCount[at] <- ev$obs_count
+  out$Estimate[at] <- ev$person_eap
+  out$SE[at] <- ev$person_psd
+  out$LogLik[at] <- ev$person_loglik
+  ok <- is.finite(ev$person_eap) & is.finite(ev$person_psd)
+  out$Status[at] <- ifelse(ok, "converged", "nonfinite_posterior")
+  out
+}
+
 #' @export
 predict.mfrm_testlet <- function(object,
                                  newdata = NULL,
@@ -1348,6 +1366,7 @@ predict.mfrm_testlet <- function(object,
       Category = ifelse(is.finite(est_p), 1L + findInterval(est_p, cut_scores), NA_integer_),
       stringsAsFactors = FALSE
     )
+    if (!is.null(newdata)) out$Status <- p_tab$Status
     sum_rows <- vector("list", length(cut_scores))
     for (ci_i in seq_along(cut_scores)) {
       c_val <- cut_scores[ci_i]
@@ -1434,32 +1453,27 @@ predict.mfrm_testlet <- function(object,
     ok_row <- ok_row & !is.na(wv) & (wv > 0)
     ndf[[pr$weight_col]] <- wv
   }
+  ids <- ndf[[pr$person_col]]
+  roster <- unique(ids[!is.na(ids) & nzchar(ids)])
   ndf <- ndf[ok_row, , drop = FALSE]
-  if (nrow(ndf) == 0L) {
+  if (!nrow(ndf) && (type != "person" || !length(roster))) {
     stop("`newdata` contains no complete rating rows.", call. = FALSE)
   }
   raw_y_ok <- raw_y[ok_row]
-  if (!.testlet_valid_scores(raw_y_ok)) {
+  if (length(raw_y_ok) && !.testlet_valid_scores(raw_y_ok)) {
     stop("`newdata` scores must be integer-valued.", call. = FALSE)
   }
   ndf[[pr$score_col]] <- as.integer(round(raw_y_ok))
 
-  u_p <- unique(ndf[[pr$person_col]])
   if (type == "person") {
-    ev_new <- .testlet_eval_frozen_df(object, ndf, persons_order = u_p)
+    pt <- .testlet_person_scores(object, ndf, roster)
     z <- stats::qnorm((1 + level) / 2)
-    return(data.frame(
-      Person = u_p,
-      ObsCount = ev_new$obs_count,
-      Estimate = ev_new$person_eap,
-      SD = ev_new$person_psd,
-      Lower = ev_new$person_eap - z * ev_new$person_psd,
-      Upper = ev_new$person_eap + z * ev_new$person_psd,
-      LogLik = ev_new$person_loglik,
-      stringsAsFactors = FALSE
-    ))
+    return(data.frame(Person = pt$Person, ObsCount = pt$ObsCount, Estimate = pt$Estimate,
+                      SD = pt$SE, Lower = pt$Estimate - z * pt$SE, Upper = pt$Estimate + z * pt$SE,
+                      LogLik = pt$LogLik, Status = pt$Status))
   }
 
+  u_p <- unique(ndf[[pr$person_col]])
   if (type == "fair_score") {
     ev_new <- .testlet_eval_frozen_df(object, ndf, persons_order = u_p)
     return(.testlet_fair_scores_eval(
@@ -1543,10 +1557,8 @@ predict.mfrm_testlet <- function(object,
   }
   if (length(pr$interaction_meta) > 0L) {
     for (im in pr$interaction_meta) {
-      c_lab <- paste(d[[im$facet_a]], d[[im$facet_b]], sep = ":")
-      int_sub <- object$interactions[object$interactions$Interaction == im$name, , drop = FALSE]
       dir_int <- if (!is.null(pr$facet_signs)) -as.double(pr$facet_signs[[im$facet_a]]) else 1.0
-      sh_row <- sh_row + dir_int * int_sub$Estimate[match(c_lab, int_sub$Cell)]
+      sh_row <- sh_row + dir_int * .testlet_interaction_estimate(object, im, d, "fitted data")
     }
   }
   sg_row <- if (!is.null(pr$step_facet)) match(d[[pr$step_facet]], pr$step_owners) else rep.int(1L, n)

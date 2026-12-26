@@ -155,9 +155,12 @@ Standard R S3 methods (\code{predict}, \code{coef}, \code{vcov}, \code{confint},
     person score tables. EAP scores are retrieved from the fit with
     \code{newdata = NULL}. New-data WLE requires a Person ID and a finite
     integer score within the fitted category support on each row.
-    WLE tables include \code{Status}: \code{"converged"} after a bracketed
-    root with a small Warm score-equation residual, otherwise
-    \code{"no_information"}, \code{"no_root"} or \code{"not_converged"}
+    Warm scoring maximizes \eqn{\log L(\theta) + \log I(\theta)/2},
+    where \eqn{I} is the conditional test information. \code{Status}
+    is \code{"converged"} for a resolved unique maximum. Distinct maxima
+    within \eqn{10^{-10}} in log objective give \code{"multiple_maxima"}.
+    This status, \code{"no_information"}, \code{"no_root"} and
+    \code{"not_converged"} are returned
     with \code{NA} estimate and SE. A calibration that cannot support
     scoring also yields missing estimates and SEs with a reason in \code{Status}.
     For \code{residuals()}, \code{"response"} returns observed minus expected

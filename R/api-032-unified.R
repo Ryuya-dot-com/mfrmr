@@ -962,7 +962,9 @@
 
     purif_info <- NULL
     if (!is.null(anchor_levels)) {
-      ev <- eval_2g_set(cand_elems, cached_base = base_fit_obj)
+      # min_obs controls which hypotheses are reported, never the common scale.
+      free <- setdiff(all_elems[rowSums(tab_eg > 0L) > 1L], anchor_levels)
+      ev <- eval_2g_set(free, cached_base = base_fit_obj)
       tbl <- ev$table
     } else if (isTRUE(purify)) {
       use_sw_purify <- identical(est_method, "MML") &&
@@ -988,8 +990,7 @@
       }
       purif_info <- list(
         enabled = TRUE,
-        criterion = if (use_sw_purify && "SandwichP" %in% names(tbl) &&
-                        any(is.finite(tbl$SandwichP))) "sandwich" else "lrt",
+        criterion = if (use_sw_purify) "sandwich" else "lrt",
         iterations = length(hist_rows) - 1L, converged = conv,
         split_elements = D_cur, anchor_elements = setdiff(cand_elems, D_cur),
         history = do.call(rbind, hist_rows)
@@ -1303,22 +1304,22 @@
     return(na_out)
   }
   df1 <- G_e - 1L
-  if (!is.null(group_clusters) && length(group_clusters) == G_e &&
-      any(!is.finite(group_clusters) | group_clusters < 2.0)) {
-    return(list(stat = NA_real_, f_stat = NA_real_, p = NA_real_,
-                df1 = df1, df2 = NA_real_, se_adj = NA_real_))
+  # Only contrasts are identified. Project out the arbitrary (possibly
+  # random) common location before any small-sample approximation.
+  Q <- diag(G_e) - 1 / G_e
+  M <- Q %*% V_sw_sub %*% Q
+  if (!is.null(group_clusters)) {
+    if (length(group_clusters) != G_e || any(!is.finite(group_clusters))) return(na_out)
+    # The aggregate covariance contains no cluster leverage matrices.
+    # Use one count correction and a working Hotelling reference based
+    # on the least supported group, the same in every contrast basis.
+    m <- min(group_clusters)
+    if (m <= df1) {
+      na_out$df1 <- df1
+      return(na_out)
+    }
+    M <- M * (m / (m - 1))
   }
-  use_bm <- !is.null(group_clusters) && length(group_clusters) == G_e &&
-    all(is.finite(group_clusters)) && all(group_clusters >= 2.0)
-  V_use <- if (use_bm) {
-    scale_d <- sqrt(group_clusters / (group_clusters - 1.0))
-    V_tmp <- (scale_d %o% scale_d) * V_sw_sub
-    0.5 * (V_tmp + t(V_tmp))
-  } else {
-    V_sw_sub
-  }
-  Q <- diag(1.0, G_e) - matrix(1.0 / G_e, G_e, G_e)
-  M <- Q %*% V_use %*% Q
   M <- 0.5 * (M + t(M))
   eig_M <- eigen(M, symmetric = TRUE)
   ev <- eig_M$values[seq_len(df1)]
@@ -1327,34 +1328,17 @@
     return(list(stat = NA_real_, f_stat = NA_real_, p = NA_real_,
                 df1 = df1, df2 = NA_real_, se_adj = NA_real_))
   }
-  M_pinv <- U %*% (t(U) / ev)
-  stat <- sum((drop(crossprod(U, est_sub))^2) / ev)
+  stat <- sum((drop(crossprod(U, est_sub - mean(est_sub)))^2) / ev)
   if (!is.finite(stat) || stat < -1e-9) {
     return(list(stat = NA_real_, f_stat = NA_real_, p = NA_real_,
                 df1 = df1, df2 = NA_real_, se_adj = NA_real_))
   }
   stat <- max(0.0, stat)
-  s_pair <- if (df1 == 1L) V_use[1L, 1L] + V_use[2L, 2L] - 2.0 * V_use[1L, 2L] else NA_real_
-  se_adj <- if (df1 == 1L && is.finite(s_pair) && s_pair > 0) sqrt(s_pair) else NA_real_
+  se_adj <- if (df1 == 1L) sqrt(2 * ev[1L]) else NA_real_
   f_stat <- NA_real_
-  if (use_bm) {
-    h_raw <- pmax(diag(M_pinv), 0.0) * pmax(diag(V_use), 0.0)
-    h_sum <- sum(h_raw)
-    df_cap <- if (!is.null(n_clusters) && length(n_clusters) == 1L &&
-                  is.finite(n_clusters) && n_clusters > 2.0) {
-      as.numeric(n_clusters - 1.0)
-    } else {
-      as.numeric(sum(group_clusters) - 1.0)
-    }
-    if (is.finite(h_sum) && h_sum > 0) {
-      h_g <- h_raw * (df1 / h_sum)
-      denom <- sum((h_g^2) / (group_clusters - 1.0))
-      eta <- if (is.finite(denom) && denom > 0) (df1 * (df1 + 1.0)) / (2.0 * denom) else df_cap
-    } else {
-      eta <- df_cap
-    }
-    eta <- min(max(eta, as.numeric(df1)), df_cap)
-    df2 <- max(1.0, eta - df1 + 1.0)
+  if (!is.null(group_clusters)) {
+    eta <- m - 1
+    df2 <- m - df1
     f_stat <- (stat / df1) * (df2 / eta)
     p_val <- stats::pf(f_stat, df1 = df1, df2 = df2, lower.tail = FALSE)
   } else if (!is.null(n_clusters) && length(n_clusters) == 1L && is.finite(n_clusters) && n_clusters > (df1 + 1L)) {
@@ -1473,8 +1457,14 @@
 }
 
 .mfrm_dff_next_purify_set <- function(tbl, D_cur, cand_elems, seen_keys, iter, use_sandwich = FALSE) {
-  use_sw <- isTRUE(use_sandwich) && "SandwichFlagged" %in% names(tbl) &&
-    "SandwichP" %in% names(tbl) && any(is.finite(tbl$SandwichP))
+  # A missing cluster test cannot authorize a split via the ordinary LRT.
+  use_sw <- isTRUE(use_sandwich)
+  if (use_sw && !any(is.finite(tbl$SandwichP))) {
+    return(list(done = TRUE, converged = FALSE, D_next = D_cur,
+      hist = data.frame(Iteration = iter, SplitBefore = paste(D_cur, collapse = ","),
+                        Flagged = NA_character_, Added = "", Dropped = "",
+                        Converged = FALSE, stringsAsFactors = FALSE)))
+  }
   flag_col <- if (use_sw) tbl$SandwichFlagged else tbl$Flagged
   p_col <- if (use_sw) tbl$SandwichP else tbl$pValue
   stat_col <- if (use_sw && "SandwichStat" %in% names(tbl)) tbl$SandwichStat else tbl$Statistic
@@ -2119,7 +2109,9 @@
 
     purif_info <- NULL
     if (!is.null(anchor_levels)) {
-      ev <- eval_mg_set(cand_elems, cached_base = base_fit_obj)
+      # min_obs controls which hypotheses are reported, never the common scale.
+      free <- setdiff(all_elems[rowSums(tab_eg > 0L) > 1L], anchor_levels)
+      ev <- eval_mg_set(free, cached_base = base_fit_obj)
       tbl <- ev$table; pw_tbl <- ev$pairwise; ge_tbl <- ev$group_estimates
     } else if (isTRUE(purify)) {
       use_sw_purify <- identical(est_method, "MML") && any(rep_within[cand_idx])
@@ -2144,8 +2136,7 @@
       }
       purif_info <- list(
         enabled = TRUE,
-        criterion = if (use_sw_purify && "SandwichFlagged" %in% names(tbl) &&
-                        any(is.finite(tbl$SandwichP))) "sandwich" else "lrt",
+        criterion = if (use_sw_purify) "sandwich" else "lrt",
         iterations = length(hist_rows) - 1L, converged = conv,
         split_elements = D_cur, anchor_elements = setdiff(cand_elems, D_cur),
         history = do.call(rbind, hist_rows)

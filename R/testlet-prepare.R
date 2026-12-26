@@ -486,8 +486,8 @@
       }
       all_nms <- c(facets, names(interaction_meta))
       int_name <- .mfrm_interaction_name(pr, c(La, Lb), all_nms, interaction_meta)
-      cell_levels <- as.vector(t(outer(facet_levels[[fa]], facet_levels[[fb]], paste, sep = ":")))
-      cell_idx <- (match(df[[fa]], facet_levels[[fa]]) - 1L) * Lb + match(df[[fb]], facet_levels[[fb]])
+      cell_levels <- make.unique(as.vector(t(outer(facet_levels[[fa]], facet_levels[[fb]], paste, sep = ":"))))
+      cell_idx <- .testlet_cell_index(df[[fa]], df[[fb]], facet_levels[[fa]], facet_levels[[fb]])
       obs_counts <- numeric(La * Lb)
       rs_c <- rowsum(w_vec, cell_idx, reorder = FALSE)
       obs_counts[as.integer(rownames(rs_c))] <- as.double(rs_c)
@@ -864,3 +864,30 @@
   )
 }
 
+
+# The Cartesian order is part of the design. Cell labels are for display only.
+.testlet_cell_index <- function(a, b, levels_a, levels_b) {
+  (match(a, levels_a) - 1L) * length(levels_b) + match(b, levels_b)
+}
+
+.testlet_interaction_estimate <- function(object, im, rows, context) {
+  la <- unique(im$levels_a)
+  lb <- unique(im$levels_b)
+  idx <- .testlet_cell_index(rows[[im$facet_a]], rows[[im$facet_b]], la, lb)
+  if (anyNA(idx)) stop(context, " contains uncalibrated interaction cell(s) in '", im$name, "'.", call. = FALSE)
+  if (identical(im$policy, "observed_cells") && any(!im$observed_cells[idx])) {
+    stop(context, " contains unobserved interaction cell(s) in '", im$name,
+         "' under interaction_policy = 'observed_cells'.", call. = FALSE)
+  }
+  tab <- object$interactions[object$interactions$Interaction == im$name, , drop = FALSE]
+  if (all(c("LevelA", "LevelB") %in% names(tab))) {
+    cells <- .testlet_cell_index(tab$LevelA, tab$LevelB, la, lb)
+    if (anyNA(cells) || anyDuplicated(cells) || length(cells) != length(im$cell_levels))
+      stop("Invalid interaction coordinates in '", im$name, "'.", call. = FALSE)
+    idx <- match(idx, cells)
+  } else if (!identical(as.character(tab$Cell), im$cell_levels)) {
+    # Earlier frozen bundles stored the complete table in design order.
+    stop("Invalid frozen interaction order in '", im$name, "'.", call. = FALSE)
+  }
+  tab$Estimate[idx]
+}

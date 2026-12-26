@@ -87,6 +87,8 @@ non-identification states are stored in the bundle; persons whose incoming
 ratings cannot be placed on a finite identified common scale receive missing
 measures and SEs with the withholding reason in \code{Status}. Identified persons with
 no usable rows receive missing measures and status \code{no_usable_ratings}.
+Distinct tied WLE maxima give \code{multiple_maxima} and missing estimate,
+SE and category. Testlet interactions use the two original facet levels.
 The score fingerprint uses unrounded estimates, SEs and status. Software
 or platform differences can change floating-point results slightly.
 }

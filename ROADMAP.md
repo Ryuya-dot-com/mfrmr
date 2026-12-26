@@ -5,10 +5,15 @@
 This version is unreleased. Highlights below summarize user-facing changes
 added since `0.4.5` and updates for `0.4.14`.
 
+- **Scoring and decisions (0.4.14).** Warm scoring compares weighted
+  likelihood maxima and withholds tied solutions. Testlet scoring matches
+  both interaction levels and counts people with no usable ratings as
+  pending. With designated DFF anchors, reporting thresholds leave the
+  common scale unchanged.
 - **Design-bridge diagnostics, small-sample sandwich DFF, partial contrasts,
   and performance (0.4.14).** `check_mfrm_connectivity()` and `MML` readiness
   detect extreme-only person bridges; `analyze_dff(method = "mml_lrt")` exposes
-  small-sample Hotelling *F* / *t* sandwich inference and halo purification for
+  approximate count-based *F* / *t* sandwich inference and cluster-based purification for
   both two-group and multi-group designs; `estimate_bias(method = "joint")`
   reports cell-level `EffectivePersons` and `LowSupport`;
   `mfrm_contrasts(..., readiness_scope = "partial")` recovers non-separated

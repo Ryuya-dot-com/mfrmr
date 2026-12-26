@@ -213,7 +213,7 @@ test_that("Separated-element bridge (all-min R1 linking disjoint R2 and R3) is w
   expect_false("population_assumption_linked" %in% summary(f5)$readiness$reason_codes)
 })
 
-test_that("Bell-McCaffrey / HTZ group-cluster scaling reflects unbalanced small groups", {
+test_that("Contrast-space group-count correction reflects unbalanced small groups", {
   # Unbalanced (8, 60) gives much smaller df2 and larger se_adj than balanced (34, 34)
   V <- diag(c(0.10, 0.02))
   unbal <- mfrmr:::.mfrm_dff_sandwich_omnibus(c(0, 0.5), V, group_clusters = c(8, 60), n_clusters = 68)
@@ -224,7 +224,7 @@ test_that("Bell-McCaffrey / HTZ group-cluster scaling reflects unbalanced small 
   expect_gt(unbal$p, bal$p)
   expect_equal(unbal$p, 2 * stats::pt(-abs(0.5 / unbal$se_adj), df = unbal$df2), tolerance = 1e-12)
 
-  # 3-group HTZ scaling
+  # 3-group working F reference
   mg_unbal <- mfrmr:::.mfrm_dff_sandwich_omnibus(c(0, 0.3, -0.2), diag(c(0.12, 0.04, 0.04)),
                                                  group_clusters = c(8, 30, 30), n_clusters = 68)
   mg_bal <- mfrmr:::.mfrm_dff_sandwich_omnibus(c(0, 0.3, -0.2), diag(c(0.12, 0.04, 0.04)),

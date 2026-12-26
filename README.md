@@ -87,13 +87,18 @@ The changes below are unreleased.
 - **Extreme-only bridge detection, two-group sandwich DFF, partial contrasts,
   and anchor displacement plots (0.4.14):** `check_mfrm_connectivity()` and
   `MML` readiness detect extreme-only person bridges;
-  `analyze_dff(method = "mml_lrt")` provides small-sample Hotelling *F* / *t*
-  sandwich inference and halo purification for both two-group and multi-group
+  `analyze_dff(method = "mml_lrt")` provides approximate count-based *F* / *t*
+  sandwich inference and cluster-based purification for both two-group and multi-group
   designs; `estimate_bias(method = "joint")` reports `EffectivePersons` and
   `LowSupport`; `mfrm_contrasts(..., readiness_scope = "partial")` recovers
   non-separated contrasts under isolated boundary separation;
   `plot(..., type = "anchors")` visualizes one-step anchor displacement; and
   sparse REML profile-likelihood intervals are warm-started and accelerated.
+- **Scoring and decisions (0.4.14).** Warm scoring compares weighted
+  likelihood maxima and withholds tied solutions. Testlet scoring matches
+  both interaction levels and counts people with no usable ratings as
+  pending. With designated DFF anchors, reporting thresholds leave the
+  common scale unchanged.
 - **Multi-group DFF, anchor purification, and updated guides (0.4.13):**
   `analyze_dff()` supports three or more groups natively across all five
   methods with omnibus testing, protected pairwise follow-ups (`$pairwise`,

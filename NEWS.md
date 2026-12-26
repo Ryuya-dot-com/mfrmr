@@ -2,6 +2,20 @@
 
 Unreleased.
 
+## Scoring and decision safeguards
+
+- Warm scoring compares competing maxima of the weighted likelihood.
+  Distinct tied maxima return `multiple_maxima` and no score, SE or category.
+- Testlet fits, new-person scores, frozen calibrations, reference plans and
+  classification probabilities identify interactions by both facet levels.
+  Colons in level names no longer cause two cells to share an estimate.
+- New-data testlet person and decision tables include `Status` and retain
+  identifiable people with zero usable ratings as `no_usable_ratings`.
+  They count toward `PendingCount` and stay outside the pass-rate denominator.
+- With designated DFF anchors, non-anchor levels observed in multiple groups
+  have group-specific locations even when too sparse to report a test.
+  Changing eligibility can still change multiplicity-adjusted results.
+
 ## Diagnostics, inference, and S3 consistency
 
 - **Extreme-only bridge detection.** `check_mfrm_connectivity(..., design_rank = TRUE)`
@@ -14,16 +28,18 @@ Unreleased.
   non-extreme base-facet rank when raw-separated levels exist) so extreme-only
   bridges trigger `population_assumption_linked` consistently across
   `summary(fit)`, `coef(fit)`, and `mfrm_contrasts()`.
-- **Two-group sandwich DFF, small-sample CR2/HTZ *F*/*t* tests, and tiny-group guards.**
+- **Two-group sandwich DFF, approximate small-sample *F*/*t* tests, and tiny-group guards.**
   `analyze_dff(method = "mml_lrt")` now returns person-clustered sandwich
   statistics (`SandwichStat`, `SandwichF`, `SandwichDf1`, `SandwichDf2`,
   `SandwichP`, `SandwichPAdj`, `SandwichFlagged`; pairwise `SandwichDf` and
-  `SandwichP` in multi-group follow-ups) and supports halo-robust `purify = TRUE`
+  `SandwichP` in multi-group follow-ups) and supports cluster-based `purify = TRUE`
   (`criterion = "sandwich"`) in two-group designs as well as multi-group
-  designs. Sandwich covariance blocks apply group-level Bell-McCaffrey CR2
-  scaling (`sqrt(n_g / (n_g - 1))`) with permutation- and reference-invariant
-  Pustejovsky-Tipton (HTZ) *F* denominator degrees of freedom (reducing to
-  Welch-Satterthwaite *t* / *F* for `df1 = 1`). Elements with a single-person
+  designs. The correction operates on contrasts and uses the smallest
+  contributing group count for the covariance multiplier and reference
+  degrees of freedom. This count approximation can be conservative.
+  It does not estimate cluster leverages. Unavailable sandwich tests
+  cannot trigger a purification split through an ordinary LRT.
+  Elements with a single-person
   group are withheld (`single_person_group`) from both LRT and sandwich tests
   (and from `purify = TRUE` splitting); groups with 2-4 persons carry a
   small-group caution note in printed summaries.

@@ -258,6 +258,15 @@ person table retains its original default limits. Use
 new examinees against logit cut scores with Gaussian posterior exceedance
 probabilities (\code{PassProb} or \code{ProbAbove_*}) and transparent
 denominator counts in \code{attr(out, "summary")}.
+For new data, \code{type = "person"} and \code{type = "decision"} keep
+identifiable people in order of first appearance. A person with no complete,
+positive-weight rating has \code{ObsCount = 0},
+\code{Status = "no_usable_ratings"} and missing score and decision.
+Each such person contributes to \code{PendingCount} at every cut and is
+excluded from the pass-rate denominator. Rows without a person ID cannot
+add a person to this roster. Interaction cells use the two facet levels as
+coordinates. The printable \code{Cell} column may include a suffix to
+distinguish otherwise identical labels.
 
 With \code{newdata}, predictions check the marginal log likelihood, EAP and
 posterior SD for each examinee across integration rules. The ability check

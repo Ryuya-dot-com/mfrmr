@@ -589,15 +589,8 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     }
     if (length(pr$interaction_meta) > 0L) {
         for (im in pr$interaction_meta) {
-            c_lab <- paste(plan[[im$facet_a]], plan[[im$facet_b]], sep = ":")
-            m_c <- match(c_lab, im$cell_levels)
-            if (anyNA(m_c))
-                stop("Unknown interaction cell(s) in `", im$name, "`.", call. = FALSE)
-            if (identical(im$policy, "observed_cells") && any(!im$observed_cells[m_c]))
-                stop("Unobserved interaction cell(s) in `", im$name, "` under interaction_policy = 'observed_cells'.", call. = FALSE)
-            int_sub <- fit$interactions[fit$interactions$Interaction == im$name, , drop = FALSE]
             dir_int <- if (!is.null(pr$facet_signs)) as.double(pr$facet_signs[[im$facet_a]]) else -1.0
-            offsets <- offsets + dir_int * int_sub$Estimate[match(c_lab, int_sub$Cell)]
+            offsets <- offsets + dir_int * .testlet_interaction_estimate(fit, im, plan, "rating plan")
         }
     }
     sg0 <- if (!is.null(pr$step_facet)) {

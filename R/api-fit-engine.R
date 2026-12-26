@@ -102,7 +102,7 @@
 # src/fast_engine.h). Failed searches return NA estimates with a reason.
 .mfrm_wle_status_label <- function(code, n) {
     if (length(code) != n) return(rep(NA_character_, n))
-    c("converged", "no_information", "no_root", "not_converged")[as.integer(code) + 1L]
+    c("converged", "no_information", "no_root", "not_converged", "multiple_maxima")[as.integer(code) + 1L]
 }
 
 # The native engine reports the same diagnostic columns for persons and facets.

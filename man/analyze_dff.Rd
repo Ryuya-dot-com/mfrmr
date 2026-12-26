@@ -40,7 +40,7 @@ analyze_dff(
   \item{anchor_levels}{Optional character vector of facet levels designated as invariant anchors for \code{method = "mml_lrt"} or \code{"cml_lrt"}. Uses a free-baseline likelihood-ratio test holding only those levels invariant across groups (excluded from the test table with reason \code{"designated_anchor"}). Cannot be combined with \code{purify = TRUE}.}
 }
 \value{
-An S3 object of class \code{"mfrm_dff"} containing \code{table} (two-group contrast table or multi-group omnibus test table), \code{method}, \code{design} (\code{"pairwise"} or \code{"multigroup"}), \code{groups}, \code{reference}, \code{focal}, and for multi-group designs \code{omnibus}, \code{pairwise}, and (for parametric/logistic methods) \code{group_estimates}. Both two-group and multi-group \code{"mml_lrt"} report person-clustered sandwich Wald statistics with small-sample Hotelling \emph{F} / \emph{t} reference distributions (\code{SandwichStat}, \code{SandwichP}, \code{SandwichPAdj}, \code{SandwichFlagged}), alongside \code{SandwichP} in multi-group \code{pairwise}. Supports \code{print(..., type = c("contrast", "support", "pairwise"))}, \code{summary()}, and \code{plot()}.
+An S3 object of class \code{"mfrm_dff"} containing \code{table} (two-group contrast table or multi-group omnibus test table), \code{method}, \code{design} (\code{"pairwise"} or \code{"multigroup"}), \code{groups}, \code{reference}, \code{focal}, and for multi-group designs \code{omnibus}, \code{pairwise}, and (for parametric/logistic methods) \code{group_estimates}. Both two-group and multi-group \code{"mml_lrt"} report person-clustered sandwich Wald statistics with approximate count-based \emph{F} / \emph{t} reference distributions (\code{SandwichStat}, \code{SandwichP}, \code{SandwichPAdj}, \code{SandwichFlagged}), alongside \code{SandwichP} in multi-group \code{pairwise}. Supports \code{print(..., type = c("contrast", "support", "pairwise"))}, \code{summary()}, and \code{plot()}.
 }
 \details{
 \subsection{Method choice, contrast direction, and input alignment}{
@@ -235,13 +235,20 @@ adds person-clustered sandwich omnibus Wald tests (\code{SandwichStat},
 dependence. Two-group \code{method = "mml_lrt"} likewise reports
 \code{SandwichStat}, \code{SandwichF}, \code{SandwichDf1}, \code{SandwichDf2},
 \code{SandwichP}, \code{SandwichPAdj}, and \code{SandwichFlagged}.
-Sandwich covariance blocks apply group-level Bell-McCaffrey CR2 scaling
-\eqn{\sqrt{n_g / (n_g - 1)}} per group person count \eqn{n_g}.
-Two-group and pairwise comparisons use Satterthwaite \emph{t} / \emph{F}
-tests (\code{df1 = 1}) with \code{SandwichSE} updated to the scaled SE.
-Multi-group omnibus tests use a permutation- and reference-invariant
-Pustejovsky-Tipton HTZ \emph{F} approximation with Satterthwaite denominator
-degrees of freedom (\code{SandwichDf2}). Because between-person variance cannot
+For a comparison of \eqn{G} observed groups, let \eqn{q = G - 1} and
+let \eqn{m} be the smallest number of distinct people contributing to any
+of those groups for that element. The sandwich calculation first projects
+the coefficient covariance onto the space of group contrasts, then multiplies
+it by \eqn{m/(m-1)}. This removes any common random location from the test.
+For the resulting Wald statistic \eqn{W}, the working reference compares
+\eqn{W(m-q)/(q(m-1))} with an \emph{F} distribution with \eqn{q} and
+\eqn{m-q} degrees of freedom. The two-group case uses the same adjusted
+\code{SandwichSE} and a two-sided \emph{t} test with \eqn{m-1} degrees of
+freedom. Each follow-up uses the two groups in that comparison.
+When \eqn{m} is at most \eqn{q}, or contrast covariance is rank deficient,
+the sandwich test is unavailable. The count approximation does not estimate
+cluster leverages or guarantee nominal size. It can have low power, especially
+with few people in one group. Because between-person variance cannot
 be estimated from a single examinee, elements with a one-person group are
 withheld from both split-element LRT and sandwich tests (reason
 \code{single_person_group}) and are excluded from \code{purify = TRUE} splits.
@@ -253,12 +260,15 @@ flagged elements are split across groups instead of contaminating the invariant
 baseline; iteration details are saved in \code{$purification} (including
 \code{criterion}, which automatically switches to \code{"sandwich"} for
 \code{"mml_lrt"} in both two-group and multi-group analyses when repeated
-within-person ratings are present, preventing halo-induced false splits). If
-testing an
+within-person ratings are present). If every sandwich test is unavailable,
+purification stops without convergence. If testing an
 unsplit element would leave zero invariant anchors, it is skipped with reason
 \code{no_remaining_anchor_element}. Alternatively, \code{anchor_levels} runs
 a free-baseline LRT holding only the specified levels invariant across groups
 (excluding them from the test table with reason \code{designated_anchor}).
+Other levels observed in multiple groups retain group-specific locations,
+including levels below \code{min_obs}. The threshold controls which tests
+are reported. The resulting multiplicity adjustment may change.
 
 Under strong group ability impact, fixed-calibration
 \code{method = "raju_welch"} can be affected by \code{EAP} posterior

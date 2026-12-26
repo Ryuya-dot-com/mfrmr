@@ -152,7 +152,8 @@ observed pairs in both models.
 
 For two-facet steps, \code{fit$person$StepCalibrationStatus} records
 the calibration status alongside \code{WLEStatus}, which describes the
-numerical solution of each person's score equation. A root can converge
+numerical search for a weighted likelihood maximum. Tied maxima give
+\code{"multiple_maxima"} and missing WLE and SE. A maximum can be found
 even if the calibration is unidentified. In that case the person table
 retains diagnostic estimates, and \code{predict(fit, type = "wle")}
 withholds scores and reports the reason. Use \code{as.data.frame(fit,

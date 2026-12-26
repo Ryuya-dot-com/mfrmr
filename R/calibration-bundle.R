@@ -280,6 +280,8 @@
 #'   ratings cannot be placed on a finite identified common scale receive missing
 #'   measures and SEs with the withholding reason in `Status`. Identified persons with
 #'   no usable rows receive missing measures and status `no_usable_ratings`.
+#'   Distinct tied WLE maxima give `multiple_maxima` and missing estimate,
+#'   SE and category. Testlet interactions use the two original facet levels.
 #'   The score fingerprint uses unrounded estimates, SEs and status. Software
 #'   or platform differences can change floating-point results slightly.
 #'
@@ -637,13 +639,9 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
   keep <- input$keep
   retained <- input$data[keep, , drop = FALSE]
   persons <- .mfrm_sort_levels(input$data[[pr$person_col]])
-  scores <- data.frame(Person = persons, Estimate = rep(NA_real_, length(persons)),
-                       SE = rep(NA_real_, length(persons)),
-                       Status = rep("no_usable_ratings", length(persons)),
-                       stringsAsFactors = FALSE)
+  w_kept <- input$weights[keep]
   if (any(keep)) {
     raw_y <- input$score[keep]
-    w_kept <- input$weights[keep]
     if (any(!is.finite(raw_y)) || any(abs(raw_y - round(raw_y)) > 1e-8))
       stop("`newdata` scores must be finite integer-valued categories.", call. = FALSE)
     if (any(!is.finite(w_kept) | w_kept <= 0))
@@ -651,21 +649,8 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
     if (any(w_kept != 1))
       stop("Testlet bundle scoring requires unit weights on retained ratings.", call. = FALSE)
     retained[[pr$score_col]] <- as.integer(round(raw_y))
-    .testlet_validate_frozen_inputs(parameters, retained, w_sub = w_kept)
-    if (isTRUE(parameters$readiness$ready)) {
-      retained_persons <- .mfrm_sort_levels(retained[[pr$person_col]])
-      ev <- .testlet_eval_frozen_df(parameters, retained, w_sub = w_kept, persons_order = retained_persons)
-      st <- ifelse(is.finite(ev$person_eap) & is.finite(ev$person_psd), "converged", "nonfinite_posterior")
-      idx_p <- match(retained_persons, persons)
-      scores$Estimate[idx_p] <- ev$person_eap
-      scores$SE[idx_p] <- ev$person_psd
-      scores$Status[idx_p] <- st
-    } else {
-      has_obs <- persons %in% unique(as.character(retained[[pr$person_col]]))
-      reason <- paste(c("calibration_not_ready", parameters$readiness$reason_codes), collapse = "/")
-      scores$Status[has_obs] <- reason
-    }
   }
+  scores <- .testlet_person_scores(parameters, retained, persons, w_kept)[c("Person", "Estimate", "SE", "Status")]
   if (!is.null(cut_scores)) scores$Category <- .mfrm_score_category(scores, cut_scores)
   runtime <- .mfrm_runtime()
   manifest <- c(

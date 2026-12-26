@@ -1348,10 +1348,11 @@ inline int obs_eta_xi_terms(int i, const FastDesignSpec& spec,
 
 // Status codes for each person's Warm score equation.
 enum WleStatus : int {
-  kWleConverged = 0,       // bracketed root with a small residual
+  kWleConverged = 0,       // unique maximum of log L + log(I)/2
   kWleNoInformation = 1,   // no positive-weight ratings or a single possible score
   kWleNoRoot = 2,          // no sign change found on the calibrated scale
-  kWleNotConverged = 3     // root search stopped with a large residual
+  kWleNotConverged = 3,    // unresolved search or numerical failure
+  kWleMultipleMaxima = 4   // distinct maxima tied within numerical tolerance
 };
 
 struct WleResult {
@@ -1382,121 +1383,154 @@ inline WleResult score_wle_persons(const FastDesignSpec& spec,
     int end = spec.p_row_ptr[static_cast<size_t>(p) + 1];
     if (beg == end) continue;
 
-    double raw = 0.0, min_raw = 0.0, max_raw = 0.0, mean_off = 0.0, w_tot = 0.0;
-    double w_alpha = 0.0, alpha_min = kInf;
+    double left = kInf, right = -kInf, range = 0, min_a = kInf, sum_a = 0;
+    double info_bound = 0;
+    bool valid = true;
+    auto slope = [&](int i) {
+      return (alpha_obs_ptr && i < static_cast<int>(alpha_obs_ptr->size()))
+        ? (*alpha_obs_ptr)[i] : 1.0;
+    };
+    // Bound the support of all stationary points by adjacent category
+    // crossings, including gaps in the declared support. Beyond the padding
+    // all successive odds toward the interior are at most exp(-pad*min_a).
+    // The score at an extreme is then smaller than the Warm correction
+    // (use Var(Y) = sum_{j<k} p_j p_k (j-k)^2 for its log derivative).
     for (int idx = beg; idx < end; ++idx) {
-      int i = spec.p_obs_idx[static_cast<size_t>(idx)];
-      double w = spec.weight[static_cast<size_t>(i)];
-      if (w <= 0.0) continue;
-      int sg = spec.step_group[static_cast<size_t>(i)];
-      double al = (alpha_obs_ptr && i < static_cast<int>(alpha_obs_ptr->size()))
-                      ? (*alpha_obs_ptr)[static_cast<size_t>(i)]
-                      : 1.0;
-      raw += w * spec.score[static_cast<size_t>(i)];
-      min_raw += w * s_min[static_cast<size_t>(sg)];
-      max_raw += w * s_max[static_cast<size_t>(sg)];
-      mean_off += w * base_eta_obs[static_cast<size_t>(i)];
-      w_tot += w;
-      w_alpha += w * std::abs(al);
-      alpha_min = std::min(alpha_min, std::abs(al));
+      const int i = spec.p_obs_idx[idx], sg = spec.step_group[i];
+      if (spec.weight[i] <= 0.0) continue;
+      const double a = slope(i);
+      if (!(a > 0) || !std::isfinite(a) || !std::isfinite(base_eta_obs[i])) {
+        valid = false;
+        break;
+      }
+      const double* sc = step_cum_mat.data() + static_cast<size_t>(sg) * C;
+      int prev = -1;
+      for (int k = s_min[sg]; k <= s_max[sg]; ++k) {
+        if (!std::isfinite(sc[k])) continue;
+        if (prev >= 0) {
+          const double t = ((sc[k] - sc[prev]) / (k - prev) - base_eta_obs[i])
+                            / (sform == 1 ? a : 1.0);
+          left = std::min(left, t);
+          right = std::max(right, t);
+        }
+        prev = k;
+      }
+      const double span = a * (s_max[sg] - s_min[sg]);
+      range = std::max(range, span);
+      info_bound += spec.weight[i] * span * span / 4;
+      min_a = std::min(min_a, a);
+      sum_a += spec.weight[i] * a;
     }
-    if (w_tot <= 0.0 || max_raw <= min_raw) continue;
-    // Search on the calibrated scale: centre on the person's average location
-    // (not on zero) and widen the bracket in proportion to 1 / slope.
-    const double center = (sform == 1) ? -(mean_off / w_alpha) : -(mean_off / w_tot);
-    const double unit = 1.0 / std::max(alpha_min, 1e-8);
-    if (!std::isfinite(center) || !std::isfinite(unit) || !(w_alpha > 0.0)) {
-      res.status[static_cast<size_t>(p)] = kWleNoRoot;
+    // A bounded row has variance at most span^2/4. Do not search for
+    // an arbitrarily remote root if even that bound cannot support an SE.
+    if (!valid || (range > 0 && info_bound <= 1e-14)) {
+      res.status[p] = kWleNoRoot;
       continue;
     }
-    double prop = ((raw - min_raw) + 0.5) / ((max_raw - min_raw) + 1.0);
-    double th = center + std::max(-8.0, std::min(8.0, std::log(prop / (1.0 - prop)))) * (w_tot / w_alpha);
-
-    double lo = center - 25.0 * unit, hi = center + 25.0 * unit;
-    auto eval_wle_g = [&](double t, double& g_out, double& dg_out, double& I_out) {
-      double S_diff = 0.0, I = 0.0, dI = 0.0, d2I = 0.0;
+    if (!(range > 0) || left > right) continue;
+    const double pad = std::log(32.0 * (1.0 + sum_a / min_a)) / min_a;
+    struct Point { double t, value, score, info, g, dg; };
+    auto evaluate = [&](double t) {
+      double ll = 0.0, S_diff = 0.0, I = 0.0, dI = 0.0, d2I = 0.0;
       for (int idx = beg; idx < end; ++idx) {
         int i = spec.p_obs_idx[static_cast<size_t>(idx)];
         double w = spec.weight[static_cast<size_t>(i)];
         if (w <= 0.0) continue;
         int sg = spec.step_group[static_cast<size_t>(i)];
         const double* sc = step_cum_mat.data() + static_cast<size_t>(sg) * C;
-        double al = (alpha_obs_ptr && i < static_cast<int>(alpha_obs_ptr->size()))
-                        ? (*alpha_obs_ptr)[static_cast<size_t>(i)]
-                        : 1.0;
+        double al = slope(i);
         CatMoments cm = eval_gpcm_probs_and_moments(
             t, base_eta_obs[static_cast<size_t>(i)], al, sform, sc, C,
             spec.score[static_cast<size_t>(i)], probs.data(),
             s_min[static_cast<size_t>(sg)], s_max[static_cast<size_t>(sg)]);
+        ll += w * cm.log_py;
         double al2 = al * al;
         S_diff += w * al * (static_cast<double>(spec.score[static_cast<size_t>(i)]) - cm.mean);
         I += w * al2 * cm.var;
         dI += w * al2 * al * cm.m3;
         d2I += w * al2 * al2 * (cm.m4 - 3.0 * cm.var * cm.var);
       }
-      I_out = I;
-      // The central moments come from normalized probabilities, so the Warm
-      // correction I'/(2I) stays well defined far into the tails. Writing the
-      // derivative with ratios avoids forming I^2.
-      if (!(I > 1e-300) || !std::isfinite(I)) {
-        g_out = S_diff;
-        dg_out = -1e-8;
-        return;
-      }
-      const double r1 = dI / I;
-      g_out = S_diff + 0.5 * r1;
-      dg_out = -I + 0.5 * (d2I / I) - 0.5 * r1 * r1;
+      if (!(I > 1e-300) || !std::isfinite(I))
+        return Point{t, -kInf, S_diff, I, kNaN, kNaN};
+      const double r = dI / I;
+      return Point{t, ll + 0.5 * std::log(I), S_diff, I,
+                   S_diff + 0.5 * r, -I + 0.5 * (d2I / I - r * r)};
     };
 
-    // The Warm score equation decreases from positive to negative values.
-    // Require a sign change before searching and widen the bracket if needed.
-    double g_lo = 0.0, dg_lo = 0.0, I_lo = 0.0;
-    double g_hi = 0.0, dg_hi = 0.0, I_hi = 0.0;
-    eval_wle_g(lo, g_lo, dg_lo, I_lo);
-    eval_wle_g(hi, g_hi, dg_hi, I_hi);
-    for (int widen = 0; widen < 8 && !(g_lo > 0.0 && g_hi < 0.0); ++widen) {
-      if (!(g_lo > 0.0)) {
-        lo = center - 2.0 * (center - lo);
-        eval_wle_g(lo, g_lo, dg_lo, I_lo);
-      }
-      if (!(g_hi < 0.0)) {
-        hi = center + 2.0 * (hi - center);
-        eval_wle_g(hi, g_hi, dg_hi, I_hi);
-      }
-    }
-    if (!(g_lo > 0.0 && g_hi < 0.0)) {
-      res.status[static_cast<size_t>(p)] = kWleNoRoot;
+    const Point lo = evaluate(left - pad), hi = evaluate(right + pad);
+    if (!(lo.g > 0 && hi.g < 0)) {
+      res.status[p] = kWleNoRoot;
       continue;
     }
-    if (!(th > lo && th < hi)) th = 0.5 * (lo + hi);
-
-    const double max_step = 2.0 * unit;
-    for (int iter = 0; iter < 200; ++iter) {
-      double g = 0.0, dg = 0.0, I = 0.0;
-      eval_wle_g(th, g, dg, I);
-      if (!std::isfinite(g)) {
-        th = 0.5 * (lo + hi);
+    auto refine = [&](Point l, Point r) {
+      Point x = evaluate(0.5 * (l.t + r.t));
+      for (int it = 0; it < 100; ++it) {
+        if (!std::isfinite(x.g) || std::abs(x.g) <= 1e-11 * std::max(range, x.info / range)) break;
+        if (x.g > 0) l = x; else r = x;
+        double t = (x.dg < 0) ? x.t - x.g / x.dg : kNaN;
+        if (!(l.t < t && t < r.t)) t = 0.5 * (l.t + r.t);
+        if (x.t == t) break;
+        x = evaluate(t);
+      }
+      return x;
+    };
+    // For R = max row score range on the slope scale, |(log I)'| <= R
+    // and g' <= R^2/2 - I. A well-informed root is unique if g decreases
+    // within 1/R and the ordinary score dominates the correction outside.
+    const double R2 = range * range;
+    const Point seed = refine(lo, hi);
+    auto resolved = [&](const Point& x) {
+      return std::isfinite(x.value) && std::abs(x.g) <= 1e-8 * std::max(range, x.info / range);
+    };
+    Point best = seed;
+    if (!(resolved(seed) && seed.info > 0.5 * std::exp(1.0) * R2 &&
+          (1 - std::exp(-1.0)) * seed.info > range * (0.5 * range + std::abs(seed.score)))) {
+      // Otherwise isolate every competing maximum, not just one score root.
+      // Concavity of log L and the bound on (log I)' prune both tails.
+      // The cumulant bounds |I''/I| <= R^2 and |d3I/I| <= 3.5 R^3
+      // give |g''| <= R I + 4.25 R^3 on the remaining intervals.
+      best.value = -kInf;
+      bool tied = false, failed = false;
+      const double tol = 1e-10;
+      auto search = [&](auto&& self, const Point& l, const Point& r, int depth) -> void {
+        if (failed || l.score < -0.5 * range || r.score > 0.5 * range) return;
+        const double h = 0.5 * (r.t - l.t);
+        const Point m = evaluate(l.t + h);
+        if (!std::isfinite(m.g) || depth > 64 || !(l.t < m.t && m.t < r.t)) {
+          failed = true;
+          return;
+        }
+        if (m.value + h * (std::abs(m.score) + 0.5 * range) < std::max(best.value, seed.value) - tol) return;
+        if (range * h <= 1.0) {
+          const double factor = std::exp(range * h), max_i = m.info * factor;
+          if (std::abs(m.g) > h * (max_i + 0.5 * R2)) return;
+          const double change = h * range * (max_i + 4.25 * R2);
+          if (m.dg > change) return; // strictly convex
+          if (m.info / factor > 0.5 * R2 || m.dg < -change) {
+            if (l.g < 0 || r.g > 0) return;
+            const Point x = l.g == 0 ? l : (r.g == 0 ? r : refine(l, r));
+            if (!resolved(x)) { failed = true; return; }
+            if (x.value > best.value + tol) {
+              best = x;
+              tied = false;
+            } else if (std::abs(x.value - best.value) <= tol &&
+                       range * std::abs(x.t - best.t) > 1e-7) {
+              tied = true;
+            }
+            return;
+          }
+        }
+        self(self, l, m, depth + 1);
+        self(self, m, r, depth + 1);
+      };
+      search(search, lo, hi, 0);
+      if (failed || !resolved(best) || best.value < seed.value - tol || tied) {
+        res.status[p] = (!failed && tied) ? kWleMultipleMaxima : kWleNotConverged;
         continue;
       }
-      if (g > 0.0) lo = std::max(lo, th);
-      else if (g < 0.0) hi = std::min(hi, th);
-      if (std::abs(g) < 1e-11 * std::max(1.0, I)) break;
-      double step = (dg < -1e-12 && std::isfinite(dg)) ? (-g / dg) : (g > 0.0 ? 0.5 : -0.5) * unit;
-      double cand = th + std::max(-max_step, std::min(max_step, step));
-      if (cand <= lo || cand >= hi) cand = 0.5 * (lo + hi);
-      if (std::abs(cand - th) < 1e-12 * std::max(1.0, std::abs(th))) { th = cand; break; }
-      th = cand;
     }
-    double g_fin = 0.0, dg_fin = 0.0, I_fin = 0.0;
-    eval_wle_g(th, g_fin, dg_fin, I_fin);
-    const bool small_residual = std::isfinite(g_fin) && std::abs(g_fin) <= 1e-8 * std::max(1.0, I_fin);
-    const bool narrow_bracket = (hi - lo) <= 1e-10 * std::max(1.0, std::abs(th));
-    if (!std::isfinite(th) || !(small_residual || narrow_bracket)) {
-      res.status[static_cast<size_t>(p)] = kWleNotConverged;
-      continue;
-    }
-    res.theta[static_cast<size_t>(p)] = th;
-    res.se[static_cast<size_t>(p)] = (I_fin > 1e-14) ? (1.0 / std::sqrt(I_fin)) : kNaN;
+    res.theta[p] = best.t;
+    res.se[p] = (best.info > 1e-14) ? (1.0 / std::sqrt(best.info)) : kNaN;
     res.status[static_cast<size_t>(p)] = kWleConverged;
   }
   return res;
