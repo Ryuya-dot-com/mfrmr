@@ -2,9 +2,22 @@
 
 Unreleased.
 
-- Saved two-group latent regressions from 0.4.15 retain the predictors
-  needed for group comparisons. For earlier fits, see
-  `?mfrmr_migration` before computing contrasts.
+- **Recheck two-group sandwich results.** Run `mfrm_group_contrasts()`
+  again on an eligible 0.4.15 fit. The combined regression and facet
+  design can depend on one examinee even when the regression alone
+  remains full rank. Affected sandwich rows are now withheld as
+  `single_person_regression`. The `single_person` attribute flags the
+  same dependence for model-based intervals. For earlier fits, see
+  `?mfrmr_migration`.
+- **Plan comparisons.** `primary` labels one comparison. Pointwise
+  intervals remain the default. Optional `adjust = "bonferroni"`
+  counts every requested row, including withheld comparisons.
+- **Check rater assumptions.** A split refit adds a `sensitivity` table
+  comparing the specified invariant raters with all shared raters on
+  the same ratings. Each estimate retains its own eligibility checks.
+- **Report the analysis.** Short summaries retain the primary comparison
+  and reasons for withholding results. Assessment reports distinguish
+  the original calibration, optional group refit and report versions.
 
 # mfrmr 0.4.15
 

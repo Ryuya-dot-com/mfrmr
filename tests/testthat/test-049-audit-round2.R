@@ -166,7 +166,7 @@ test_that("rater cards, full report, and print(wf) include DFF review explanatio
 
   full_md <- render_mfrm_report(wf, format = "markdown")
   expect_match(full_md, "DFF review by rater")
-  expect_match(full_md, "Primary group comparisons -")
+  expect_match(full_md, "Rater severity across groups (DFF) -", fixed = TRUE)
 
   card_md <- render_mfrm_report(wf, rater = "R01", format = "markdown")
   expect_match(card_md, "Fit and severity screen")

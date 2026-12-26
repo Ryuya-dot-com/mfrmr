@@ -94,12 +94,15 @@ Mathematical definitions for `RSM`, `PCM`, and `GMFRM`, nested `anova()` likelih
 
 In `fit_mfrm()`, `formula = ~ Rater + Criterion` declares additive main effects. Adding a two-way term such as `~ Rater + Criterion + Rater:Group` estimates zero-margin rater severity shifts across groups without adding a group main effect. Always inspect `fit$interactions$ObsCount` for cell support: an empty rater-by-group cell leaves the full interaction unidentified under `CML`, whereas `MML` links separated groups only through a shared population assumption.
 
-### Compare groups at a common pre-score
+### Plan a comparison of two group means
 
 Use one row per person for predictors. This illustration assigns a synthetic
 pre-score to the example data. In an analysis, use a pre-score measured on
-the same scale in both groups. Specify the comparison before inspecting
-the fitted gaps.
+the same scale in both groups. Suppose our primary question is how much
+the groups differ in mean ability if both have the same distribution
+of pre-scores. Before inspecting the gaps, we give the points -1, 0 and
+1 relative weights of 1, 2 and 3. We also request a point at 2 to show
+how the procedure handles extrapolation.
 
 ```{r latent-group-gaps}
 ratings_g <- mfrmr_example_core
@@ -109,28 +112,87 @@ fit_g <- fit_mfrm(ratings_g, "Person", c("Rater", "Criterion"), "Score",
   method = "MML", rating_min = 1, rating_max = 4,
   person_data = people_g, population_formula = ~ X * Group)
 gaps <- mfrm_group_contrasts(fit_g, "Group", "X", at = c(-1, 0, 1, 2),
-  reference = "A", standardize = c(1, 2, 3, 0), support_radius = .5)
+  reference = "A", standardize = c(1, 2, 3, 0), support_radius = .5,
+  primary = "standardized", adjust = "bonferroni")
 gaps
+attr(gaps, "basis", exact = TRUE)
+attr(gaps, "single_person", exact = TRUE)
 attr(gaps, "support", exact = TRUE)
 attr(gaps, "points", exact = TRUE)
 attr(gaps, "raters", exact = TRUE)
 ```
 
-Read the estimates as B minus A in logits. The last comparison point, 2,
-exceeds the observed range. Its weight is zero, so the common weighted
-contrast can still be estimated. The group means use each group's own
-pre-scores. The intervals are pointwise and conditional on this panel.
-They do not account for new raters or error in the pre-score.
+Read each estimate as B minus A in logits. The rows answer three questions.
+
+- `same_x` compares both groups at a single pre-score. The point at 2
+  lies outside the observed range and is withheld.
+- `standardized` averages the differences using the common weights.
+  The unsupported point has weight zero. Giving it positive weight
+  would withhold the standardized result even if the weighted mean
+  fell inside the common range.
+- `group_means` uses each group's observed pre-scores, counting each
+  person once. The difference includes group composition. In this
+  balanced example it equals the contrast at zero.
+
+For a single planned point, use its value (for example, `primary = 0`).
+Use `primary = "group_means"` for the comparison including composition.
+The default `primary = NULL` marks no row. The label changes reporting
+only. With `adjust = "none"` (default), each interval is pointwise.
+Here Bonferroni adjustment divides the nominal error rate among all six
+rows, including the withheld point. It relies on the individual Wald
+approximations. Neither setting accounts for choosing a comparison
+after inspecting the results. An interval containing zero leaves
+equivalence undecided.
+
 The point table counts exact matches and people within half a pre-score
 unit. Inspect `attr(gaps, "local_raters", exact = TRUE)` for the same
 neighborhood by rater. Nearby scores do not extend the observed range.
 
-For workflow summaries or assessment reports, pass a named request such as
-`group_contrasts = list(group = "Group", covariate = "X", at = 0, reference = "A")`.
-If design evidence supports a specific set of invariant raters, include
-`anchor_levels` and `anchor_reason` to refit the remaining shared raters by
-group. Compare plausible anchor sets. Screening the same data and treating
-unflagged raters as known anchors can bias both the gap and its interval.
+Even with many shared raters, one examinee can be the only link
+separating the group-by-pre-score interaction from rater and criterion
+effects. Removing that examinee can leave the gap at zero identifiable
+while making both endpoints unidentified. The `single_person` attribute
+flags affected rows. Report this dependence with model-based intervals.
+With `se_type = "sandwich"`, these rows are withheld as
+`single_person_regression`. Other comparisons retain their own checks.
+
+### Check which raters define the common scale
+
+The estimates concern group means for the observed panel. They do not
+predict individual differences or generalize to new raters. They treat
+pre-scores as measured without error. Rater DFF concerns changes in
+severity across groups. A non-significant DFF test does not establish
+that a rater is invariant.
+
+For illustration, suppose the design supports an invariance assumption
+for R01 through R03. The following request uses the same ratings and
+allows R04 to have a separate severity in each group.
+
+```{r latent-group-anchors}
+request_g <- list(group = "Group", covariate = "X", at = c(-1, 0, 1, 2),
+  reference = "A", standardize = c(1, 2, 3, 0), support_radius = .5,
+  primary = "standardized", adjust = "bonferroni",
+  anchor_levels = c("R01", "R02", "R03"),
+  anchor_reason = "Illustration only, assuming R01 to R03 are invariant")
+split_g <- summary(fit_g, group_contrasts = request_g)$group_contrasts
+attr(split_g, "sensitivity", exact = TRUE)
+```
+
+Only a split refit adds this table. `Difference` is `Specified - AllShared`.
+For the primary comparison, allowing R04 to differ by group changes
+the estimate from -0.5645 to -0.5263 logits, a shift of +0.0382.
+Read it as a descriptive change. Check `AllSharedStatus` and
+`SpecifiedStatus` if it is missing. `AllSharedSinglePerson` and
+`SpecifiedSinglePerson` mark reliance on one examinee under each design.
+The original calibration and individual scores remain unchanged.
+
+Use the same `group_contrasts = request_g` in a workflow summary or
+assessment report for this fit. A shortened summary retains the primary
+result, counts and reasons for withholding. Use `max_rows = Inf` when
+printing it to see every comparison. In the report manifest, record
+`calibration_mfrmr` for the initial fit, `group_refit_mfrmr` when a split
+was fitted and `report_mfrmr` for the report. See `?mfrmr_migration` if
+the original calibration version is unknown.
 
 ### Estimating cohort ability mean and dispersion
 

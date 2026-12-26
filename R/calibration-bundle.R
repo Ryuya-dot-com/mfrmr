@@ -6,6 +6,16 @@
   c(mfrmr = as.character(getNamespaceVersion("mfrmr")), R = as.character(getRversion()))
 }
 
+# Reading a saved calibration does not change the software that fitted it.
+.mfrm_calibration_version <- function(fit) {
+  manifest <- fit[["provenance"]][["manifest"]]
+  for (v in list(manifest["calibration_mfrmr"], fit[["package_version"]])) {
+    if (is.character(v) && length(v) == 1L && !is.na(v) && nzchar(trimws(v)))
+      return(unname(trimws(v)))
+  }
+  "unknown"
+}
+
 # Strip formula environments and data-frame bookkeeping before hashing a specification.
 .mfrm_spec_value <- function(x) {
   if (inherits(x, "formula")) return(enc2utf8(deparse1(x, width.cutoff = 500L)))

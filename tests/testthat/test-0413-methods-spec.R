@@ -194,6 +194,10 @@ test_that("methods_specification truthfully distinguishes observed vs declared s
   expect_type(ms_t, "character")
   expect_match(ms_t, "random-testlet RSM model")
   expect_match(ms_t, "Gauss-Hermite quadrature")
+  ft$provenance$manifest["calibration_mfrmr"] <- "0.4.15"
+  expect_match(summary(ft)$methods_specification, "mfrmr (version 0.4.15)", fixed = TRUE)
+  ct <- mfrm_contrasts(ft, list(pair = c(R01 = 1, R02 = -1)), "Rater")
+  expect_identical(ct$design$CalibrationVersion, "0.4.15")
 
   dd <- d
   dd$Wave <- rep(c("W1", "W2"), length.out = nrow(dd))
@@ -204,6 +208,9 @@ test_that("methods_specification truthfully distinguishes observed vs declared s
   expect_type(ms_d, "character")
   expect_match(ms_d, "dynamic Markov rater-severity drift RSM model")
   expect_match(ms_d, "2 wave\\(s\\)")
+  expect_match(ms_d, paste0("mfrmr (version ", getNamespaceVersion("mfrmr"), ")"), fixed = TRUE)
+  fd$package_version <- NULL
+  expect_match(summary(fd)$methods_specification, "mfrmr (version unknown)", fixed = TRUE)
 })
 
 test_that("APA style formats rater cards, scoring batches, splits Table S1, embeds multi-group DFF forest plot, and fixes separation note", {

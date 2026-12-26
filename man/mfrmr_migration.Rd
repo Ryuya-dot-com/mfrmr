@@ -25,6 +25,32 @@ predictors for checking overlap. You can use these saved fits with
 group comparisons. Updating the package cannot recover missing predictor
 columns. A coefficient interval alone does not establish support for a
 comparison at a particular covariate value.
+
+Recompute comparisons from the saved fit. A saved result table still
+contains the checks used when it was created. The defaults
+\code{primary = NULL} and \code{adjust = "none"} retain pointwise
+intervals without designating a primary row. Select columns by name
+to accommodate \code{Primary} and \code{Adjustment}.
+
+Recheck sandwich results even when many examinees share raters and
+the regression alone remains full rank. In 0.4.16, if removing all
+ratings of one examinee makes a particular contrast unidentified in
+the joint regression and facet design, that row is withheld with
+\code{single_person_regression}. Inspect the \code{single_person}
+attribute for the same dependence with model-based intervals. The
+check also applies after splitting raters by group.
+
+Using the stored coefficients leaves the original calibration intact.
+Specifying a proper subset of shared raters as invariant requests a
+separate fit with the remaining shared raters split by group. Keep
+the \code{anchor_reason} and inspect both statuses in the
+\code{sensitivity} attribute when a refit occurs.
+
+In the assessment report manifest, cite \code{calibration_mfrmr}
+for the original fit, \code{group_refit_mfrmr} for a split refit
+when present, and \code{report_mfrmr} for the software that produced
+the report. An unrecoverable calibration version is \code{unknown}.
+Consult your original session record in that case.
 }
 \section{Migrating from CRAN 0.3.2}{
 Most existing scripts migrate from the CRAN \code{0.3.2} release. Separate

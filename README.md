@@ -84,11 +84,16 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 
 This development version includes the following changes since `0.4.5`.
 
-- **Adjusted group differences (0.4.15).** Use `mfrm_group_contrasts()`
-  after an RSM MML fit with `population_formula = ~ X * Group` or `~ X + Group`.
-  Check the groups' overlapping pre-scores and the raters supporting the
-  comparison. The help example shows how to report pointwise intervals
-  and distinguish a common pre-score from each group's own composition.
+- **Group differences in mean ability (0.4.15 and 0.4.16).** After an RSM
+  MML fit with `population_formula = ~ X * Group` or `~ X + Group`, use
+  `mfrm_group_contrasts()` to compare groups at one pre-score, over a
+  common distribution or with each group's own composition. Choose
+  `primary` in advance. Intervals are pointwise by default. Optional
+  `adjust = "bonferroni"` counts all rows, including withheld ones.
+  Check overlap, dependence on a single examinee and which raters are
+  assumed invariant. Results apply to this panel. See
+  `?mfrm_group_contrasts` for an example and `analyze_dff()` for
+  group differences in rater severity.
 
 - **Extreme-only bridge detection, two-group sandwich DFF, partial contrasts,
   and anchor displacement plots (0.4.14):** `check_mfrm_connectivity()` and

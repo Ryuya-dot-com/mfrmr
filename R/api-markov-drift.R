@@ -890,7 +890,8 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
             person_mean = person_mean, person_sd = person_sd, est_pop_mean = est_pop_mean, est_pop_sd = est_pop_sd,
             logistic_scale = logistic_scale, quad_points = quad_points, maxit = maxit, tol = tol, missing = missing,
             drift_threshold = drift_threshold, flag_se_ratio = flag_se_ratio), hyper_se_version = 2L,
-        near_boundary = .drift_near_boundary_elements(dat, tabs$severity_table, tabs$facet_table)), class = "mfrm_drift")
+        near_boundary = .drift_near_boundary_elements(dat, tabs$severity_table, tabs$facet_table),
+        package_version = .mfrm_runtime()[["mfrmr"]]), class = "mfrm_drift")
     .drift_warn_near_boundary(out_obj)
     .drift_refresh_object(out_obj)
 }

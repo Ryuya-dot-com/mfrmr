@@ -5,10 +5,14 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
                                  standardize = NULL, rater_facet = "Rater",
                                  anchor_levels = NULL, anchor_reason = NULL,
                                  level = 0.95, se_type = c("model", "sandwich"),
-                                 support_radius = NULL) {
+                                 support_radius = NULL, primary = NULL,
+                                 adjust = c("none", "bonferroni")) {
+  if (inherits(fit, "tidymfrm"))
+    stop("Use the fitted model (workflow$fit) or summary(workflow, group_contrasts = ...).", call. = FALSE)
   .mfrm_validate_fit(fit)
   .mfrm_validate_interval_level(level)
   se_type <- match.arg(se_type)
+  adjust <- match.arg(adjust)
   e <- fit$encoding
   if (!identical(fit$method, "MML") || !identical(fit$model, "RSM") ||
       .mfrm_is_penalized(fit) || any(e$facet_is_interaction != 0L) ||
@@ -50,6 +54,15 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
       stop("standardize must give finite nonnegative weights in at order with a positive sum.", call. = FALSE)
     standardize <- standardize / sum(standardize)
   }
+  targets <- c(rep("same_x", length(at)), if (!is.null(standardize)) "standardized", "group_means")
+  main <- if (is.null(primary)) 0L else if (numeric_vector(primary) && length(primary) == 1L) {
+    match(primary, at)
+  } else if (label(primary) && primary %in% c("standardized", "group_means")) {
+    match(primary, targets)
+  } else NA_integer_
+  if (is.na(main))
+    stop("Select one primary comparison: a value in at, 'standardized' with weights, or 'group_means'.",
+         call. = FALSE)
   # Count people once per rater, even when several criteria are scored.
   r <- match(rater_facet, e$base_facets)
   raters <- e$facet_levels[[r]]
@@ -75,6 +88,7 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
   ready <- .mfrm_readiness(fit)
   refitted <- length(split) > 0L && ready$ready && min(linked_n) >= 2L
   if (refitted) {
+    common_fit <- fit
     fit <- .mfrm_group_split_fit(fit, rater_facet, split, ref)
     ready <- .mfrm_readiness(fit)
   }
@@ -100,21 +114,20 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
     .mfrm_population_matrix(e, d)
   }
   L <- design(!ref) - design(ref)
-  target <- rep("same_x", length(at))
   if (!is.null(standardize)) {
     L <- rbind(L, crossprod(standardize, L))
-    target <- c(target, "standardized")
     outside <- c(outside, any(outside & standardize > 0))
   }
   # Each group's own empirical distribution stays inside its own support.
   L <- rbind(L, colMeans(M[!ref, , drop = FALSE]) - colMeans(M[ref, , drop = FALSE]))
   status <- ifelse(c(outside, FALSE), "extrapolation", "provided")
+  depends <- logical(nrow(L))
   if (!length(anchors)) status[] <- "no_shared_rater"
   else if (!ready$ready) status[] <- paste(ready$reason_codes, collapse = "/")
   else if (min(linked_n) < 2L) status[] <- "single_person_link"
-  else if (se_type == "sandwich") {
-    depends <- .mfrm_single_person_contrast(M, L)
-    status[status == "provided" & depends] <- "single_person_regression"
+  else {
+    depends <- .mfrm_single_person_contrast(fit$encoding, L) & status == "provided"
+    if (se_type == "sandwich") status[depends] <- "single_person_regression"
   }
   estimate <- se <- rep(NA_real_, nrow(L))
   use <- which(status == "provided")
@@ -134,17 +147,22 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
       se[use[ok]] <- sqrt(v[ok])
     }
   }
-  margin <- stats::qnorm((1 - level) / 2, lower.tail = FALSE) * se
-  result <- data.frame(Target = c(target, "group_means"),
+  # Fix the family before any withholding. Never tighten a surviving interval
+  # just because another member was unsupported.
+  family <- if (adjust == "bonferroni") length(targets) else 1L
+  margin <- stats::qnorm((1 - level) / (2 * family), lower.tail = FALSE) * se
+  result <- data.frame(Target = targets,
     X = c(at, if (!is.null(standardize)) sum(at * standardize), NA_real_),
     Reference = reference, Focal = focal, Estimate = estimate, SE = se,
     Lower = estimate - margin, Upper = estimate + margin, Status = status,
-    Level = level, SEType = se_type, stringsAsFactors = FALSE)
+    Level = level, SEType = se_type, Primary = seq_along(targets) == main,
+    Adjustment = adjust, stringsAsFactors = FALSE)
   attr(result, "support") <- data.frame(Group = c(reference, focal),
     Persons = c(sum(ref), sum(!ref)), LinkedPersons = linked_n,
     Minimum = limits[, 1L], Maximum = limits[, 2L],
     Mean = c(mean(x[ref]), mean(x[!ref])))
   attr(result, "raters") <- support
+  attr(result, "single_person") <- depends
   near <- function(z, radius = 0) abs(x - z) <= radius + tol(pmax(abs(x), abs(z), radius))
   counts <- function(index, radius = 0)
     vapply(at, function(z) sum(index & near(z, radius)), integer(1))
@@ -159,23 +177,60 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
   }
   attr(result, "points") <- points
   attr(result, "basis") <- data.frame(Group = group, Covariate = covariate, RaterFacet = rater_facet,
+    Panel = "Fixed observed raters", Adjustment = adjust, FamilySize = family,
     Refitted = refitted, Assumption = anchor_reason %||%
       "All shared raters are assumed invariant. Check for group-specific severity.")
+  if (refitted) {
+    attr(result, "refit_manifest") <- fit$provenance$manifest
+    # Compare against the original calibration without another fit. Each
+    # specification retains its own support and covariance checks.
+    base <- mfrm_group_contrasts(common_fit, group, covariate, at, reference,
+      standardize, rater_facet, level = level, se_type = se_type, adjust = adjust)
+    attr(result, "sensitivity") <- data.frame(
+      Target = targets, X = result$X, AllShared = base$Estimate, Specified = estimate,
+      Difference = estimate - base$Estimate, AllSharedStatus = base$Status, SpecifiedStatus = status,
+      AllSharedSinglePerson = attr(base, "single_person", exact = TRUE), SpecifiedSinglePerson = depends)
+  }
   result
 }
 
-# A unit-leverage person's score cannot measure sampling variation in a
-# direction identified only by that person. L M^+ gives the contribution of
-# that direction to each requested contrast, including weighted contrasts.
-.mfrm_single_person_contrast <- function(M, L) {
-  q <- qr(M)
-  Q <- qr.Q(q)
-  single <- rowSums(Q^2) >= 1 - 64 * .Machine$double.eps
-  if (!any(single)) return(rep(FALSE, nrow(L)))
-  directions <- backsolve(qr.R(q), t(Q[single, , drop = FALSE]))
-  A <- L[, q$pivot, drop = FALSE]
-  tolerance <- 64 * .Machine$double.eps * pmax(1, abs(A) %*% abs(directions))
-  rowSums(abs(A %*% directions) > tolerance) > 0L
+# A direction supported by just one person has no independent score replication.
+.mfrm_single_person_contrast <- function(enc, L) {
+  lost <- logical(nrow(L))
+  person <- enc$person0 + 1L
+  population <- enc$pop_X_mat[person, , drop = FALSE]
+  # Repeats within a person disappear together. A row owned by several
+  # people survives every single deletion and only needs one copy.
+  rows <- which(!duplicated(cbind(person, enc$facet_mat0)))
+  keys <- cbind(population, enc$facet_mat0)[rows, , drop = FALSE]
+  first <- !duplicated(keys)
+  shared <- duplicated(keys, fromLast = TRUE)[first]
+  if (all(shared)) return(lost)
+  rows <- rows[first]
+  owner <- person[rows]
+  owner[shared] <- 0L
+
+  B <- .mfrm_population_location_design(enc, population, rows)
+  scale <- apply(abs(B), 2L, max)
+  scale[scale == 0] <- 1
+  B <- sweep(B, 2L, scale, "/")
+  # Deleting a person can lose rank only if that block's leverage has
+  # an eigenvalue of one, so its trace must be at least one.
+  Q <- qr.Q(qr(B, tol = 1e-10))
+  trace <- rowsum(rowSums(Q^2), owner, reorder = FALSE)
+  candidates <- as.integer(rownames(trace)[trace[, 1L] >= 1 - sqrt(.Machine$double.eps)])
+  cols <- seq_len(ncol(L))
+  target <- sweep(L, 2L, scale[cols], "/")
+  for (i in candidates[candidates != 0L]) {
+    # Keep both the original facet constraints and the target weights.
+    rest <- B[owner != i, , drop = FALSE]
+    rank <- qr(rest, tol = 1e-10)$rank
+    if (rank == ncol(B)) next
+    # Use the same rank rule as calibration and an orthonormal null basis.
+    null <- svd(rest, nu = 0L, nv = ncol(B))$v[cols, seq_len(ncol(B)) > rank, drop = FALSE]
+    lost <- lost | rowSums(abs(target %*% null)) > 1e-10 * rowSums(abs(target))
+  }
+  unname(lost)
 }
 
 # Only a deliberate choice of invariant raters can trigger a second calibration.
@@ -239,13 +294,68 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
        "Persons at each comparison point" = attr(x, "points", exact = TRUE),
        "Persons by rater and group" = attr(x, "raters", exact = TRUE))
   tables[["Persons near each point by rater"]] <- attr(x, "local_raters", exact = TRUE)
+  tables[["Rater anchor sensitivity"]] <- attr(x, "sensitivity", exact = TRUE)
+  single <- which(attr(x, "single_person", exact = TRUE) %in% TRUE)
+  if (length(single))
+    tables[["Contrasts depending on one person"]] <- x[single, c("Target", "X", "Status"), drop = FALSE]
   tables
+}
+
+.mfrm_group_overview <- function(x, digits = 3L) {
+  if (is.null(x)) return(character())
+  info <- attr(x, "basis", exact = TRUE)
+  primary <- which(x$Primary %in% TRUE)
+  withheld <- table(x$Status[x$Status != "provided"])
+  total <- sum(withheld)
+  fmt <- function(z) format(z, digits = max(1L, digits), trim = TRUE)
+  method <- if (identical(info$Adjustment, "bonferroni"))
+    paste0("Bonferroni intervals across all ", info$FamilySize, " rows including withheld rows")
+  else "pointwise intervals, no simultaneous coverage claim"
+  out <- c(paste0("Latent ability difference in logits (", x$Focal[1L], " minus ", x$Reference[1L],
+                  "). Fixed observed raters only. ", 100 * x$Level[1L], "% ", method, "."),
+           paste0(nrow(x), " comparisons, ", nrow(x) - total, " provided, ", total, " withheld",
+                  if (total) paste0(" (", paste(names(withheld), withheld, sep = "=", collapse = ", "), ")"), "."))
+  if (length(primary)) {
+    i <- primary[1L]
+    target <- switch(x$Target[i], same_x = paste(info$Covariate, "=", x$X[i]),
+                     standardized = "standardized (common weights)",
+                     group_means = "group means (includes composition)")
+    result <- if (x$Status[i] != "provided") paste("withheld", x$Status[i]) else
+      paste0(fmt(x$Estimate[i]), " [", fmt(x$Lower[i]), ", ", fmt(x$Upper[i]), "]")
+    out <- c(out, paste0("Primary comparison at ", target, " is ", result, "."))
+  } else out <- c(out, "No primary comparison specified.")
+  single <- which(attr(x, "single_person", exact = TRUE) %in% TRUE)
+  if (length(single)) {
+    affected <- ifelse(x$Target[single] == "same_x", paste(info$Covariate, "=", x$X[single]), x$Target[single])
+    out <- c(out, paste0("Contrasts depending on a single person (", paste(affected, collapse = ", "),
+                         "). Model intervals require model assumptions. Sandwich inference is withheld for these rows."))
+  }
+  sens <- attr(x, "sensitivity", exact = TRUE)
+  if (!is.null(sens)) {
+    r <- attr(x, "raters", exact = TRUE)
+    d <- sens$Difference
+    change <- if (length(primary)) {
+      paste("Change in primary estimate", if (is.finite(d[primary])) fmt(d[primary]) else "unavailable")
+    } else if (any(is.finite(d))) {
+      paste("Largest absolute change", fmt(max(abs(d), na.rm = TRUE)))
+    } else "No comparable estimates"
+    out <- c(out, paste0("Rater split refit with invariant raters ", paste(r$Rater[r$Invariant], collapse = ", "),
+                         ". ", change, " (specified minus all shared, descriptive only)."))
+  }
+  c(out, info$Assumption)
 }
 
 .mfrm_print_groups <- function(x, digits, max_rows) {
   if (is.null(x)) return(invisible(NULL))
   cat("Latent group contrasts (focal minus reference, logits)\n")
-  print(head(x, max_rows), digits = digits, row.names = FALSE)
-  info <- attr(x, "basis", exact = TRUE)
-  cat(if (info$Refitted) "Rater split refit. " else "", info$Assumption, "\n", sep = "")
+  cat(.mfrm_group_overview(x, digits), sep = "\n")
+  rows <- seq_len(nrow(x))
+  if (length(rows) > max_rows) {
+    priority <- unique(c(which(x$Primary %in% TRUE), which(x$Status != "provided"),
+                         which(x$Target != "same_x"), rows))
+    rows <- sort(head(priority, max_rows))
+    n <- nrow(x) - length(rows)
+    cat(n, if (n == 1L) "row" else "rows", "omitted. Use max_rows = Inf to show all comparisons.\n")
+  }
+  print(x[rows, , drop = FALSE], digits = digits, row.names = FALSE)
 }

@@ -614,7 +614,7 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
     FixedLevels = length(fixed), GroupAnchorRows = if (NROW(enc$group_anchors)) sum(enc$group_anchors$Facet == facet) else 0L,
     RaterLevels = if ("Rater" %in% enc$base_facets) length(enc$facet_levels$Rater) else NA_integer_,
     PopulationMode = if (fit$method == "MML") fit$population$mode else NA_character_,
-    CalibrationVersion = fit$package_version %||% NA_character_,
+    CalibrationVersion = .mfrm_calibration_version(fit),
     CovarianceBasis = covariance_basis,
     ResponseIdentifier = response_id %||% NA_character_,
     BlockIdentifiers = paste(keys, collapse = ", "), stringsAsFactors = FALSE)

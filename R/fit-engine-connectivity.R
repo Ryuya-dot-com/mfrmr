@@ -560,19 +560,22 @@ check_mfrm_connectivity <- function(data,
     population[is.finite(enc$person_anchor[enc$person0 + 1L]), ] <- 0
   }
   rows <- !duplicated(cbind(enc$facet_mat0, population))
+  design <- .mfrm_population_location_design(enc, population, rows, exclude_interactions)
+  scale <- apply(abs(design), 2L, max)
+  design <- sweep(design, 2L, ifelse(scale > 0, scale, 1), "/")
+  list(rank = qr(design, tol = 1e-10)$rank, columns = ncol(design))
+}
+
+.mfrm_population_location_design <- function(enc, population, rows, exclude_interactions = FALSE) {
   levels <- enc$facet_mat0[rows, , drop = FALSE]
   f_idx <- seq_along(enc$facets)
   if (isTRUE(exclude_interactions) && length(enc$facet_is_interaction) == length(f_idx)) {
     f_idx <- f_idx[enc$facet_is_interaction == 0L]
   }
   facets <- lapply(f_idx, function(f) {
-    basis <- .mfrm_facet_basis(enc, f)
-    enc$facet_signs[f] * basis[levels[, f] + 1L, , drop = FALSE]
+    enc$facet_signs[f] * .mfrm_facet_basis(enc, f, levels[, f] + 1L)
   })
-  design <- do.call(cbind, c(list(population[rows, , drop = FALSE]), facets))
-  scale <- apply(abs(design), 2L, max)
-  design <- sweep(design, 2L, ifelse(scale > 0, scale, 1), "/")
-  list(rank = qr(design, tol = 1e-10)$rank, columns = ncol(design))
+  do.call(cbind, c(list(population[rows, , drop = FALSE]), facets))
 }
 
 .mfrm_check_mml_population_boundary <- function(enc) {

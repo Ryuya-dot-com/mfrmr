@@ -52,8 +52,10 @@ to list (default \code{10L}).}
 \item{tolerance}{Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.}
 \item{group_contrasts}{Optional named list of arguments to \code{\link{mfrm_group_contrasts}}
 for the assessment report. Supply \code{group}, \code{covariate}, \code{at} and \code{reference}.
-The workflow supplies the fit and default rater facet. Use \code{level} and
-\code{contrast_se_type} on this report for pointwise intervals.}
+The workflow supplies the fit and default rater facet. Include \code{primary} to
+identify a planned comparison and \code{adjust = "bonferroni"} for simultaneous
+intervals across the requested family. Intervals are pointwise by default.
+Set \code{level} and \code{contrast_se_type} on this report.}
 \item{facet_contrasts}{Optional named list of signed contrasts for the assessment report.}
 \item{population_alternative}{Optional second MML fit for a population sensitivity
 comparison of \code{facet_contrasts}. See \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}.}
@@ -62,7 +64,7 @@ comparison of \code{facet_contrasts}. See \code{\link[=mfrm_contrasts]{mfrm_cont
 \item{criterion_facet}{Optional non-rater facet identifying criteria for within-criterion residual/expected-score correlations and matched residual associations. These descriptive correlations do not by themselves diagnose central tendency or halo. The residual-correlation null baseline depends on the fitted model and rating design; neither zero nor a fixed negative correction is a calibrated cutoff.}
 \item{reference_plan}{Optional common rating plan for original-scale person Fair Average intervals in the assessment report. See \code{\link{fair_average_table}}.}
 \item{se_type}{Optional calibration interval tables using model, real or sandwich SE. Real SE covers facets. Model and MML sandwich SE also cover steps and slopes. A focused report shows the requested rater's location interval.}
-\item{contrast_se_type}{Optional covariance basis (\code{"model"} or \code{"sandwich"}) for \code{facet_contrasts}. Defaults to \code{"sandwich"} when \code{se_type = "sandwich"}, and \code{"model"} otherwise (including when \code{se_type = "real"} is selected for individual elements).}
+\item{contrast_se_type}{Optional covariance basis (\code{"model"} or \code{"sandwich"}) for \code{facet_contrasts} and \code{group_contrasts}. Defaults to \code{"sandwich"} when \code{se_type = "sandwich"}, and \code{"model"} otherwise (including when \code{se_type = "real"} is selected for individual elements).}
 \item{level}{Confidence level for these parameter intervals (default \code{0.95}). Supplying a level alone selects model SE. Omit both arguments for the usual report.}
 \item{conf.level}{Deprecated alias for \code{level}.}
 \item{style}{Report layout style: \code{"apa"} (default; APA 7th Edition
@@ -92,10 +94,12 @@ observed-score Generalizability and Decision Studies (\code{G-Study}/\code{D-Stu
 rater diagnostics (\code{Fair(M)}, \code{ModelSE} vs \code{RealSE}, \code{Infit}/\code{Outfit}),
 optional \code{RajuSA-Welch} pairwise bias, DFF, and cut-score sensitivity tables,
 and individual rater calibration feedback cards.
-For group comparisons, the full report lists primary DFF decisions, group counts
-and suggested next checks by rater, including exclusions. The opening summary
-distinguishes fit and severity flags from primary group decisions, and a focused
-rater card includes the selected rater's DFF decision, evidence and next check.
+The opening summary distinguishes differential rater severity across groups
+(DFF) from differences in latent ability. For requested ability comparisons,
+it gives the direction, interval adjustment and reasons for withholding results.
+The full report lists DFF decisions, group counts and suggested next checks
+by rater, including exclusions. A focused rater card includes the selected
+rater's DFF decision, evidence and next check.
 The opening summary highlights withheld pass decisions and limits of
 rater screening. When calibration requires review, it suggests a first check.
 The main facet, step and rater tables omit standard errors during review.
@@ -111,7 +115,10 @@ withheld comparisons by reason. Use \code{summary(wf)$pairwise_bias} for all row
 Scoring batches report WLE, conditional SE, status, rating row events and a
 reproducibility manifest. Requested cut points and score sensitivity by omitted level are included.
 For these reports, supply format, file, title or digits.
-Workflow reports include the calibration manifest when the fit recorded one.
+The reproducibility manifest distinguishes the original calibration
+(\code{calibration_mfrmr}), a separate rater split for ability comparisons
+(\code{group_refit_mfrmr}, when used), and report generation (\code{report_mfrmr}).
+A saved fit with no recorded package version is labelled \code{unknown}.
 }
 \details{
 These are diagnostic reports. Before quoting results, select the relevant

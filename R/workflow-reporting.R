@@ -792,11 +792,18 @@ format_mfrm_table <- function(x,
   figs
 }
 
+.mfrm_report_manifest <- function(manifest, refit = NULL) {
+  runtime <- .mfrm_runtime()
+  if (length(refit))
+    names(refit) <- paste0("group_refit_", sub("^calibration_", "", names(refit)))
+  .mfrm_manifest_table(c(manifest, refit, report_mfrmr = runtime[["mfrmr"]], report_R = runtime[["R"]]))
+}
+
 .mfrm_methods_specification_text <- function(fit, n_input_rows = NULL, wf = NULL) {
   if (is.null(fit) || !inherits(fit, "mfrm_fit")) return(NULL)
   enc <- fit$encoding
   ctrl <- fit$control %||% list()
-  ver <- tryCatch(as.character(utils::packageVersion("mfrmr")), error = function(e) "unknown")
+  ver <- .mfrm_calibration_version(fit)
 
   model_full <- switch(
     as.character(fit$model %||% ""),
@@ -1113,9 +1120,9 @@ format_mfrm_table <- function(x,
       d_waves <- if (is.data.frame(dr$severity_table)) length(unique(dr$severity_table$Time)) else NA_integer_
       d_curv <- dr$checks$HyperCurvaturePositive
       extra_sentences <- c(extra_sentences, sprintf(
-        "Dynamic rater drift was modeled across %s wave(s) using %s%s.",
+        "Dynamic rater drift was modeled across %s wave(s) using %s in mfrmr (version %s)%s.",
         if (is.finite(d_waves)) as.character(d_waves) else "multiple",
-        as.character(d_mode),
+        as.character(d_mode), .mfrm_calibration_version(dr),
         if (!is.null(d_curv)) sprintf(" (hyperparameter curvature positive: %s)", if (isTRUE(d_curv)) "yes" else "no") else ""
       ))
     }
@@ -1124,8 +1131,9 @@ format_mfrm_table <- function(x,
       t_cols <- tl$testlet_cols %||% "block"
       t_rd <- tl$readiness$status %||% "unknown"
       extra_sentences <- c(extra_sentences, sprintf(
-        "Within-person local dependence was audited with a %d-stage random-testlet %s model (%s; readiness: %s).",
-        length(t_cols), as.character(tl$model %||% "RSM"), paste(t_cols, collapse = ", "), as.character(t_rd)
+        "Within-person local dependence was audited with a %d-stage random-testlet %s model in mfrmr (version %s) (%s; readiness: %s).",
+        length(t_cols), as.character(tl$model %||% "RSM"), .mfrm_calibration_version(tl),
+        paste(t_cols, collapse = ", "), as.character(t_rd)
       ))
     }
   }
@@ -1135,7 +1143,7 @@ format_mfrm_table <- function(x,
 
 .mfrm_testlet_methods_spec <- function(object) {
   if (is.null(object) || !inherits(object, "mfrm_testlet")) return(NULL)
-  ver <- tryCatch(as.character(utils::packageVersion("mfrmr")), error = function(e) "unknown")
+  ver <- .mfrm_calibration_version(object)
   t_cols <- paste(object$testlet %||% "block", collapse = " -> ")
   n_cats <- if (is.finite(object$rating_min) && is.finite(object$rating_max)) {
     as.integer(object$rating_max - object$rating_min + 1L)
@@ -1192,7 +1200,7 @@ format_mfrm_table <- function(x,
 
 .mfrm_drift_methods_spec <- function(object) {
   if (is.null(object) || !inherits(object, "mfrm_drift")) return(NULL)
-  ver <- tryCatch(as.character(utils::packageVersion("mfrmr")), error = function(e) "unknown")
+  ver <- .mfrm_calibration_version(object)
   ms <- object$model_summary
   st <- object$settings %||% list()
   ck <- object$checks %||% list()
@@ -1233,11 +1241,12 @@ format_mfrm_table <- function(x,
 #' rater diagnostics (`Fair(M)`, `ModelSE` vs `RealSE`, `Infit`/`Outfit`),
 #' optional `RajuSA-Welch` pairwise bias, DFF, and cut-score sensitivity tables,
 #' and individual rater calibration feedback cards.
-#' For group comparisons, the full report lists primary DFF decisions, group
-#' counts and suggested next checks by rater, including exclusions. The opening
-#' summary distinguishes fit and severity flags from primary group decisions,
-#' and a focused rater card includes the selected rater's DFF decision, evidence
-#' and next check.
+#' The opening summary distinguishes differential rater severity across groups
+#' (DFF) from differences in latent ability. For requested ability comparisons,
+#' it gives the direction, interval adjustment and reasons for withholding results.
+#' The full report lists DFF decisions, group counts and suggested next checks
+#' by rater, including exclusions. A focused rater card includes the selected
+#' rater's DFF decision, evidence and next check.
 #' The opening summary highlights withheld pass decisions and limits of
 #' rater screening. When calibration requires review, it suggests a first check.
 #' The main facet, step and rater tables omit standard errors during review.
@@ -1253,7 +1262,10 @@ format_mfrm_table <- function(x,
 #' Scoring batches report WLE, conditional SE, status, rating row events and a
 #' reproducibility manifest. Requested cut points and score sensitivity by omitted level are included.
 #' For these reports, supply format, file, title or digits.
-#' Workflow reports include the calibration manifest when the fit recorded one.
+#' The reproducibility manifest distinguishes the original calibration
+#' (`calibration_mfrmr`), a separate rater split for ability comparisons
+#' (`group_refit_mfrmr`, when used), and report generation (`report_mfrmr`).
+#' A saved fit with no recorded package version is labelled `unknown`.
 #'
 #' @param x A workflow from [mfrm_analysis()] or [mfrm_workflow()], or a
 #'   fixed-calibration scoring batch from [score_mfrm_bundle()].
@@ -1275,8 +1287,10 @@ format_mfrm_table <- function(x,
 #' @param facet_contrasts Optional named list of signed contrasts for the assessment report.
 #' @param group_contrasts Optional named list of arguments to [mfrm_group_contrasts()]
 #'   for the assessment report. Supply `group`, `covariate`, `at` and `reference`.
-#'   The workflow supplies the fit and default rater facet. Use `level` and
-#'   `contrast_se_type` on this report for pointwise intervals.
+#'   The workflow supplies the fit and default rater facet. Include `primary` to
+#'   identify a planned comparison and `adjust = "bonferroni"` for simultaneous
+#'   intervals across the requested family. Intervals are pointwise by default.
+#'   Set `level` and `contrast_se_type` on this report.
 #' @param population_alternative Optional second MML fit for a population sensitivity
 #'   comparison of `facet_contrasts`. See [mfrm_contrasts()].
 #' @param contrast_facet Facet for these contrasts. Defaults to the workflow rater facet.
@@ -1290,7 +1304,7 @@ format_mfrm_table <- function(x,
 #'   Real SE covers facets. Model and MML sandwich SE also cover steps and slopes.
 #'   A focused report shows the requested rater's location interval.
 #' @param contrast_se_type Optional covariance basis (`"model"` or `"sandwich"`) for
-#'   `facet_contrasts`. Defaults to `"sandwich"` when `se_type = "sandwich"`, and
+#'   `facet_contrasts` and `group_contrasts`. Defaults to `"sandwich"` when `se_type = "sandwich"`, and
 #'   `"model"` otherwise (including when `se_type = "real"` is selected for individual elements).
 #' @param level Confidence level for parameter intervals (default `0.95`).
 #'   Supplying a level alone selects model SE. Omit both arguments for the usual report.
@@ -1379,7 +1393,7 @@ render_mfrm_report <- function(x,
       }
     }
     tables[["Rating row events"]] <- x$row_events
-    tables[["Reproducibility manifest"]] <- .mfrm_manifest_table(x$manifest)
+    tables[["Reproducibility manifest"]] <- .mfrm_report_manifest(x$manifest)
     return(.mfrm_render_table_report(note, tables, match.arg(format), file, title, digits, style = style))
   }
   if (!inherits(x, "tidymfrm")) {
@@ -1415,9 +1429,10 @@ render_mfrm_report <- function(x,
       intervals[[heading]] <- table
     }
   }
-  manifest <- .mfrm_manifest_table(x$fit$provenance$manifest)
+  manifest <- x$fit$provenance$manifest
+  if (!is.null(x$fit)) manifest["calibration_mfrmr"] <- .mfrm_calibration_version(x$fit)
   if (!is.null(rater)) {
-    intervals[["Reproducibility manifest"]] <- manifest
+    intervals[["Reproducibility manifest"]] <- .mfrm_report_manifest(manifest)
     if (!is.null(reference_plan)) {
       stop("Supply reference_plan to the assessment report. Use the rater card for the fitted rater's Fair(M).", call. = FALSE)
     }
@@ -1535,8 +1550,11 @@ render_mfrm_report <- function(x,
   slope_columns <- c("Facet", "Level", "Estimate", "ModelSE", "SandwichSE", "Formula")
   metadata <- .mfrm_report_metadata(x)
   report_tables <- .mfrm_report_tables(x, reference_plan, fair_level)
+  group_overview <- refit <- NULL
   if (!is.null(group_contrasts)) {
     gaps <- .mfrm_requested_groups(x$fit, group_contrasts, level, contrast_basis, sp$rater_facet)
+    group_overview <- .mfrm_group_overview(gaps, digits)
+    refit <- attr(gaps, "refit_manifest", exact = TRUE)
     report_tables <- c(report_tables, .mfrm_group_tables(gaps))
   }
   if (!is.null(fit_summary$contrasts)) {
@@ -1562,12 +1580,13 @@ render_mfrm_report <- function(x,
   }
   notes <- c(metadata$notes, if (format == "docx") scale_note,
     if (!is.null(group_contrasts))
-      paste("Latent group contrasts are focal minus reference in logits with pointwise intervals.",
+      paste("Latent group contrasts are focal minus reference in logits.",
+            if (identical(attr(gaps, "basis", exact = TRUE)$Adjustment, "bonferroni"))
+              "Bonferroni intervals apply to the requested family of comparisons."
+            else "Pointwise intervals do not guarantee simultaneous coverage.",
             "same_x compares at X, standardized uses common weights and group_means includes",
             "each group's observed covariate distribution. Extrapolated comparisons are withheld.",
-            "Inference conditions on observed covariates and the specified rater panel.",
-            if (attr(gaps, "basis", exact = TRUE)$Refitted)
-              "Only these contrasts use a separate calibration with group-specific non-anchor raters."),
+            "Inference conditions on observed covariates and the specified rater panel."),
     .mfrm_bias_screen_note(dg[["bias"]]),
     if (length(intervals) && !is.null(fit_summary$contrasts))
       sprintf("Individual parameter intervals use %s; signed facet contrasts use %s covariance.",
@@ -1609,7 +1628,7 @@ render_mfrm_report <- function(x,
   details <- c(list("Calibration methods" = metadata$calibration), intervals, report_tables, list(
     "Anchor constraints" = .mfrm_anchor_constraints_table(x$fit),
     "GMFRM Discrimination Parameters" = x$fit$slopes[, slope_columns, drop = FALSE],
-    "Reproducibility manifest" = manifest,
+    "Reproducibility manifest" = .mfrm_report_manifest(manifest, refit),
     "Calibration input row events" = event_counts,
     "Withheld pairwise contrasts" = withheld,
     "DFF rating selection" = dff_counts,
@@ -1672,7 +1691,7 @@ render_mfrm_report <- function(x,
   if (NROW(dff$review)) {
     review[1L] <- paste("Fit and severity -", review[1L])
     counts <- table(dff$review$Decision)
-    group_note <- paste("Primary group comparisons -", paste(names(counts), counts, collapse = ", "))
+    group_note <- paste("Rater severity across groups (DFF) -", paste(names(counts), counts, collapse = ", "))
     if (!is.finite(ov$ElementsExcluded))
       group_note <- paste(group_note, "(exclusion counts unavailable)")
     group_note <- paste0(group_note, ". See DFF review by rater.")
@@ -1686,7 +1705,7 @@ render_mfrm_report <- function(x,
   start_here <- c(cut_note, nb_note, .tidymfrm_review_note(x, readiness),
                   if (isFALSE(readiness$ready))
                     "Use the fitted values for diagnosis only. Defer rater judgments and check each planned comparison separately.",
-                  lead, design,
+                  group_overview, lead, design,
                   if (isTRUE(conn$rater_linkage$n_components > 1L)) linkage,
                   if (!isFALSE(readiness$ready)) calibration, fit_summary$population$fixed_assumption$note,
                   fit_summary$inference_scope, review[1L], group_note,
@@ -1699,7 +1718,13 @@ render_mfrm_report <- function(x,
 
   # Use the same identifiable locations in Markdown, HTML and Word tables.
   methods_spec <- if (!is.null(x$fit)) {
-    .mfrm_methods_specification_text(x$fit, n_input_rows = nrow(x$data), wf = x)
+    description <- .mfrm_methods_specification_text(x$fit, n_input_rows = nrow(x$data), wf = x)
+    if (length(refit)) description <- paste(description, sprintf(
+      paste("The requested latent group contrasts used a separate calibration with group-specific",
+            "severities for shared non-anchor raters in mfrmr (version %s).",
+            "The sensitivity comparison uses the original calibration as its baseline."),
+      refit[["calibration_mfrmr"]]))
+    paste(description, sprintf("This report was generated with mfrmr (version %s).", .mfrm_runtime()[["mfrmr"]]))
   } else {
     NULL
   }

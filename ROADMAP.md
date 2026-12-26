@@ -3,13 +3,18 @@
 ## In development for 0.4.16
 
 This version is unreleased. Highlights below summarize user-facing changes
-since the `0.4.5` release, including the group comparisons added in `0.4.15`.
+since the `0.4.5` release.
 
-- **Two-group latent regression (0.4.15).** `mfrm_group_contrasts()` reports
-  differences in latent means for a fixed panel of raters. Covariate overlap,
-  anchor assumptions and withheld comparisons travel with the results into
-  assessment reports. The supported model is the additive RSM under MML
-  with one numeric covariate and an optional group-by-covariate interaction.
+- **Two-group latent regression (0.4.15 and 0.4.16).**
+  `mfrm_group_contrasts()` compares mean ability for a fixed panel of
+  raters under an additive RSM fitted by MML with one numeric covariate
+  and an optional group-by-covariate interaction. Specify a primary
+  comparison and choose pointwise or Bonferroni-adjusted intervals.
+  A joint check of the regression and facet design withholds sandwich
+  results for contrasts that depend on one examinee. Splitting raters
+  by group adds a sensitivity comparison with the original calibration.
+  Assessment reports distinguish withheld comparisons and document
+  the software versions used for the calibration, any refit and the report.
 - **Scoring and decisions (0.4.14).** Warm scoring compares weighted
   likelihood maxima and withholds tied solutions. Testlet scoring matches
   both interaction levels and counts people with no usable ratings as

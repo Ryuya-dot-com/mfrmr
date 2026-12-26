@@ -51,6 +51,7 @@ cran_light_tests <- c(
   "0414-improvements",
   "0414-decisions",
   "0415-group-contrasts",
+  "0416-identification", "0416-inference", "0416-provenance",
   "track-5-s3-polish",
   "track-a-decisions",
   "track-b-gtheory-reml",
