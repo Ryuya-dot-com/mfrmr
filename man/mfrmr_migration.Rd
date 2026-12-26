@@ -1,11 +1,27 @@
 \name{mfrmr_migration}
 \alias{mfrmr_migration}
-\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.17}
+\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.18}
 \description{
 Start with the old package source and the exact rating rows. Keep the old
 results separate. Run the same explicit specification in the new version,
 then change one assumption at a time. A matching coefficient alone does
 not establish matching predictions, covariance or inference eligibility.
+}
+\section{Recheck what raters shared}{
+If raters heard different recordings of the same script, recover the
+recording identifiers from the original assignments. Run
+\code{\link{check_mfrm_connectivity}} with \code{response_id} identifying
+each recording. For a result \code{x} with the graph retained, compare
+\code{summary(x)$pair_counts} with
+\code{summary(x, unit = "response")$pair_counts}. The latter counts
+direct overlap on the same recording. If the recording identifiers
+are missing, shared scripts alone cannot establish that overlap.
+
+Inspect \code{without_common} in the response summary to see which
+raters remain connected after removing all recordings rated by everyone.
+This checks the assignment. To see how much those recordings affect a
+severity contrast, refit with and without them and check whether the
+same contrast can still be estimated.
 }
 \section{Check the targets in a saved D-study}{
 To reproduce the separate targets introduced in 0.4.16, check
@@ -60,7 +76,7 @@ reject that argument as a testlet option. The default remains 0.95.
 \section{Group comparisons since 0.4.15}{
 Eligible two-group latent regressions fitted in 0.4.15 retain both
 predictors for checking overlap. You can use these saved fits with
-\code{\link{mfrm_group_contrasts}} in 0.4.17. For fits saved before
+\code{\link{mfrm_group_contrasts}} in 0.4.18. For fits saved before
 0.4.15, refit with \code{\link{fit_mfrm}} using the original ratings,
 \code{person_data} and \code{population_formula} before requesting
 group comparisons. Updating the package cannot recover missing predictor

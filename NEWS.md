@@ -1,6 +1,13 @@
-# mfrmr 0.4.17
+# mfrmr 0.4.18
 
 Unreleased.
+
+- See `?mfrmr_migration` for how to check what raters shared when
+  revisiting a calibration with multiple recordings per script.
+
+# mfrmr 0.4.17
+
+Merged into the main branch without a release tag.
 
 - **Check what actually links the raters.** With a retained graph,
   `summary()` counts pairs sharing a person or the same response.

@@ -1,9 +1,12 @@
 # mfrmr roadmap
 
-## In development for 0.4.17
+## In development for 0.4.18
 
-This version is unreleased. Highlights below summarize user-facing changes
-since the `0.4.5` release.
+This version is unreleased. The focus is on reproducing earlier analyses
+and checking which results need a refit. See `?mfrmr_migration` before
+opening saved results or regenerating reports.
+
+Highlights since the `0.4.5` release include the following changes.
 
 - **Shared performances and repeated assessments (0.4.17).** Count
   direct rater pairs at the person and response levels. Check whether

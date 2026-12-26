@@ -12,7 +12,7 @@ logit scale.
 Run `install.packages("mfrmr")` for the current CRAN release (`0.3.2`).
 The latest tagged GitHub release is `0.4.5`. R-universe builds from `main`.
 Check `packageVersion("mfrmr")` to identify the version installed locally.
-This guide describes the `0.4.17` development version. See `?mfrmr_migration`
+This guide describes the `0.4.18` development version. See `?mfrmr_migration`
 before comparing new scores with an earlier calibration.
 
 ## Quick start
@@ -83,9 +83,13 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 - **Compare raters.** Examine the assignments with `check_mfrm_connectivity()`. For planned comparisons, `mfrm_contrasts()` is available in the [0.4.5 release](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.5) and later.
 - **Plan or report an assessment.** [Browse the guides](https://ryuya-dot-com.github.io/mfrmr/articles/index.html) for generalizability studies, decision studies and reports.
 
-## In development for 0.4.17
+## In development for 0.4.18
 
-If two listeners hear different recordings of the same script, a
+When revisiting a calibration, keep the original ratings, assignment
+and package version. Follow `?mfrmr_migration` to compare the saved
+results with a new fit under the same assumptions.
+
+**Shared recordings (0.4.17).** If two listeners hear different recordings of the same script, a
 shared script can overstate their overlap. Supply the recording ID in
 `response_id` to `check_mfrm_connectivity()`. Compare `summary(x)$pair_counts`
 with `summary(x, unit = "response")$pair_counts`. In either view,
