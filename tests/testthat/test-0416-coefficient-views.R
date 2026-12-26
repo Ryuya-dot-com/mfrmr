@@ -44,8 +44,9 @@ test_that("D-study target labels handle legacy results, endpoints and close targ
   g$targets <- NULL
   layers <- function(...) ggplot2::ggplot_build(plot(g, view = "overlay", ...))$data
   values <- function(x, column) unlist(lapply(x, `[[`, column))
-  expect_equal(values(layers(), "yintercept"), .80)
-  expect_equal(values(layers(), "label"), "Target 0.80")
+  default <- layers()
+  expect_equal(values(default, "yintercept"), .80)
+  expect_equal(values(default, "label"), "Target 0.80")
   expect_equal(values(layers(target_g = 0, target_phi = 1), "yintercept"), c(0, 1))
   expect_equal(values(layers(target_phi = .805), "label"), c("G target 0.80", "Phi target 0.805"))
   expect_error(plot(g, view = "P"), "view")

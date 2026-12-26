@@ -10,8 +10,16 @@ group_fit <- function(z, score = "interaction", form = ~ X * G, ...) {
     control = list(quad_points = 81L, mml_integration = "fixed", reltol = 1e-11))
 }
 
+# All other datasets, controls and population models need separate fits.
+group_baseline <- function() {
+  if (is.null(.mfrmr_test_cache$group_baseline)) {
+    .mfrmr_test_cache$group_baseline <- group_fit(group_case())
+  }
+  .mfrmr_test_cache$group_baseline
+}
+
 test_that("Same X, standardized and group means use the joint covariance and distinct targets", {
-  f <- group_fit(group_case())
+  f <- group_baseline()
   at <- c(-1.5, 0, 1.5)
   # Independent integral and numerical derivative reference for the same ratings.
   for (basis in c("model", "sandwich")) {
@@ -92,7 +100,7 @@ test_that("Decimal endpoints and counts use the same roundoff allowance", {
 })
 
 test_that("Local support counts distinct people and cannot authorize extrapolation", {
-  f <- group_fit(group_case())
+  f <- group_baseline()
   a <- mfrm_group_contrasts(f, "G", "X", c(0, 2), 0, support_radius = .5)
   points <- attr(a, "points", exact = TRUE)
   expect_equal(points$ReferenceN, c(0, 0))
@@ -176,7 +184,7 @@ test_that("A missed severity shift does not choose the rater anchors", {
 })
 
 test_that("Latent group contrasts reject invalid requests and preserve calibration guards", {
-  f <- group_fit(group_case())
+  f <- group_baseline()
   expect_error(mfrm_group_contrasts(f, "G", "X", 0, "B"), "reference")
   expect_error(mfrm_group_contrasts(f, "G", "X", NA_real_, 0), "finite")
   expect_error(mfrm_group_contrasts(f, "G", "X", 0, 0, standardize = 0), "weight")
@@ -195,7 +203,7 @@ test_that("Latent group contrasts reject invalid requests and preserve calibrati
 
 test_that("Stored workflow, summary and reports agree on group estimates and withheld rows", {
   z <- group_case()
-  f <- group_fit(z)
+  f <- group_baseline()
   spec <- list(group = "G", covariate = "X", at = c(0, 3), reference = 0, support_radius = .5)
   direct <- summary(f, group_contrasts = spec, se_type = "sandwich")$group_contrasts
   wf <- mfrm_workflow(z$d, "Person", c("Rater", "Criterion"), "interaction", fit = f)

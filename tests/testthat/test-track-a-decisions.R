@@ -160,17 +160,24 @@ test_that("Issue 2: C++ exact MML posterior exceedance matches stats::integrate(
     for (pid in c("P001", "P002", "P003", "P010")) {
       p <- match(pid, enc$person_levels)
       rows <- which(enc$person0 == (p - 1L))
+      # The rubric and response indices are constant across integration nodes.
+      slope_first <- enc$slope_formula == 1L
+      terms <- lapply(rows, function(i) {
+        sg <- enc$step_group0[i] + 1L
+        k <- seq.int(enc$step_cat_min[sg], enc$step_cat_max[sg])
+        al <- if (length(f$alpha_obs) == enc$n_obs) f$alpha_obs[i] else 1
+        sc <- f$step_cumulative[sg, k + 1L]
+        list(alpha = al, eta = base_eta[i], scores = k - min(k), weight = enc$weight[i],
+             observed = enc$score0[i] - min(k) + 1L, steps = if (slope_first) sc else al * sc)
+      })
       log_post <- function(th) {
         ll <- 0
-        for (i in rows) {
-          sg <- enc$step_group0[i] + 1L
-          k <- seq.int(enc$step_cat_min[sg], enc$step_cat_max[sg])
-          al <- if (length(f$alpha_obs) == enc$n_obs) f$alpha_obs[i] else 1
-          lin <- if (enc$slope_formula == 1L) al * th + base_eta[i] else al * (th + base_eta[i])
-          sc <- f$step_cumulative[sg, k + 1L]
-          lp <- (k - min(k)) * lin - if (enc$slope_formula == 1L) sc else al * sc
-          lse <- max(lp) + log(sum(exp(lp - max(lp))))
-          ll <- ll + enc$weight[i] * (lp[enc$score0[i] - min(k) + 1L] - lse)
+        for (x in terms) {
+          lin <- if (slope_first) x$alpha * th + x$eta else x$alpha * (th + x$eta)
+          lp <- x$scores * lin - x$steps
+          top <- max(lp)
+          lse <- top + log(sum(exp(lp - top)))
+          ll <- ll + x$weight * (lp[x$observed] - lse)
         }
         ll - 0.5 * ((th - pop_mu[p]) / pop_sig)^2
       }

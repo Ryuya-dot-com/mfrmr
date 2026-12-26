@@ -219,7 +219,11 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     categories <- seq_len(length(cut_scores) + 1L)
     true <- findInterval(theta, cut_scores) + 1L
     methods <- c("lee_sum", "rudner_normal")
-    tables <- probabilities <- scores <- vector("list", n)
+    # Each grid point contributes the same methods and categories, in this order.
+    # Construct each result table once, including rows with zero information.
+    prob <- matrix(NA_real_, n * length(methods), length(categories))
+    mass <- vector("list", n)
+    info_vec <- exp_vec <- sem_vec <- numeric(n)
     has_eap_pop <- FALSE
     mu_pop <- NA_real_
     v_th <- NA_real_
@@ -238,12 +242,6 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
             v_th <- as.double(pop_eap$sigma^2)
         }
     }
-    if (has_eap_pop) {
-        eap_tables <- eap_probs <- vector("list", n)
-        info_vec <- numeric(n)
-        exp_vec <- numeric(n)
-        sem_vec <- numeric(n)
-    }
     for (i in seq_len(n)) {
         point <- if (is_testlet) {
             .mfrm_testlet_classification_point(theta[i], tpars, score_cuts, operational_cuts)
@@ -252,22 +250,36 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
                 step_group0 = sg0, step_cat_min = step_min_vec, step_cat_max = step_max_vec,
                 rating_min = 0, alpha = alpha, slope_formula = slope_formula)
         }
-        p <- rbind(point$lee, point$rudner)
-        status <- c("available", if (all(is.finite(point$rudner))) "available" else "zero_information")
-        tables[[i]] <- data.frame(Point = i, Theta = theta[i], TrueCategory = true[i], Method = methods, Accuracy = p[,
-            true[i]], Consistency = rowSums(p^2), Overclassification = rowSums(p[, categories > true[i], drop = FALSE]),
-            Underclassification = rowSums(p[, categories < true[i], drop = FALSE]), ExpectedSum = point$expected,
-            Information = point$information, SEM = point$sem, Status = status, row.names = NULL)
-        tables[[i]][status != "available", c("Accuracy", "Consistency", "Overclassification", "Underclassification")] <- NA_real_
-        probabilities[[i]] <- data.frame(Point = i, Theta = theta[i], Method = rep(methods, each = length(categories)),
-            Category = rep(categories, 2), Probability = as.vector(t(p)), Status = rep(status, each = length(categories)))
-        scores[[i]] <- data.frame(Point = i, Theta = theta[i], SumScore = seq_along(point$pmf) - 1L, Probability = point$pmf)
-        if (has_eap_pop) {
-            info_vec[i] <- point$information
-            exp_vec[i] <- point$expected
-            sem_vec[i] <- point$sem
-        }
+        prob[2L * i - 1L, ] <- point$lee
+        prob[2L * i, ] <- point$rudner
+        mass[[i]] <- point$pmf
+        info_vec[i] <- point$information
+        exp_vec[i] <- point$expected
+        sem_vec[i] <- point$sem
     }
+    results <- function(p, method) {
+        id <- rep(seq_len(n), each = length(method))
+        target <- true[id]
+        status <- ifelse(rowSums(!is.finite(p)) == 0L, "available", "zero_information")
+        tab <- data.frame(Point = id, Theta = theta[id], TrueCategory = target,
+            Method = rep(method, n), Accuracy = p[cbind(seq_along(id), target)],
+            Consistency = rowSums(p^2),
+            Overclassification = rowSums(p * outer(target, categories, "<")),
+            Underclassification = rowSums(p * outer(target, categories, ">")),
+            ExpectedSum = exp_vec[id], Information = info_vec[id], SEM = sem_vec[id],
+            Status = status, row.names = NULL)
+        tab[status != "available", c("Accuracy", "Consistency", "Overclassification", "Underclassification")] <- NA_real_
+        rows <- rep(seq_along(id), each = length(categories))
+        pr <- data.frame(Point = id[rows], Theta = tab$Theta[rows], Method = tab$Method[rows],
+            Category = categories, Probability = as.vector(t(p)), Status = status[rows], row.names = NULL)
+        list(table = tab, probabilities = pr)
+    }
+    main <- results(prob, methods)
+    table <- main$table
+    probabilities <- main$probabilities
+    id <- rep(seq_len(n), lengths(mass))
+    scores <- data.frame(Point = id, Theta = theta[id], SumScore = sequence(lengths(mass)) - 1L,
+                         Probability = unlist(mass, use.names = FALSE), row.names = NULL)
     if (has_eap_pop) {
         info_fn <- function(t) {
             if (is_testlet) {
@@ -279,28 +291,12 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
             }
         }
         eap_moments <- .mfrm_eap_normal_moments(theta, info_vec, mu_pop, v_th, info_fn)
-        for (i in seq_len(n)) {
-            if (is.finite(eap_moments$mu[i]) && is.finite(eap_moments$sd[i]) && eap_moments$sd[i] > 0) {
-                p_eap <- .mfrm_rudner_normal(eap_moments$mu[i], eap_moments$sd[i], operational_cuts)
-                st_eap <- if (all(is.finite(p_eap))) "available" else "zero_information"
-            } else {
-                p_eap <- rep(NA_real_, length(categories))
-                st_eap <- "zero_information"
-            }
-            eap_tables[[i]] <- data.frame(Point = i, Theta = theta[i], TrueCategory = true[i],
-                Method = "eap_normal",
-                Accuracy = if (st_eap == "available") p_eap[true[i]] else NA_real_,
-                Consistency = if (st_eap == "available") sum(p_eap^2) else NA_real_,
-                Overclassification = if (st_eap == "available") sum(p_eap[categories > true[i]]) else NA_real_,
-                Underclassification = if (st_eap == "available") sum(p_eap[categories < true[i]]) else NA_real_,
-                ExpectedSum = exp_vec[i], Information = info_vec[i], SEM = sem_vec[i],
-                Status = st_eap, row.names = NULL)
-            eap_probs[[i]] <- data.frame(Point = i, Theta = theta[i], Method = "eap_normal",
-                Category = categories, Probability = p_eap, Status = st_eap)
-        }
+        eap <- matrix(NA_real_, n, length(categories))
+        usable <- is.finite(eap_moments$mu) & is.finite(eap_moments$sd) & eap_moments$sd > 0
+        for (i in which(usable))
+            eap[i, ] <- .mfrm_rudner_normal(eap_moments$mu[i], eap_moments$sd[i], operational_cuts)
+        shrunk <- results(eap, "eap_normal")
     }
-    table <- do.call(rbind, tables)
-    probabilities <- do.call(rbind, probabilities)
     cut_moments <- function(x) t(vapply(x, function(t) {
         if (is_testlet) {
             z <- .mfrm_testlet_classification_point(t, tpars, score_cuts, operational_cuts)
@@ -312,7 +308,7 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
         c(z$expected, z$information, z$sem)
     }, numeric(3)))
     at_true <- cut_moments(cut_scores)
-    at_operational <- cut_moments(operational_cuts)
+    at_operational <- if (identical(cut_scores, operational_cuts)) at_true else cut_moments(operational_cuts)
     cuts <- data.frame(Cut = names(cut_scores) %||% paste0("Cut", seq_along(cut_scores)), TrueCut = unname(cut_scores),
         OperationalAbilityCut = unname(operational_cuts), ScoreCut = unname(score_cuts), ExpectedSumAtTrueCut = at_true[,
             1], InformationAtTrueCut = at_true[, 2], SEMAtTrueCut = at_true[, 3], ExpectedSumAtOperationalCut = at_operational[,
@@ -358,7 +354,6 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     }
     table$SourceStatus <- rep(source$status, nrow(table))
     probabilities$SourceStatus <- rep(source$status, nrow(probabilities))
-    scores <- do.call(rbind, scores)
     scores$SourceStatus <- rep(source$status, nrow(scores))
     cuts$SourceStatus <- rep(source$status, nrow(cuts))
     marginal$SourceStatus <- rep(source$status, nrow(marginal))
@@ -375,8 +370,8 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     }
     eap_normal_out <- NULL
     if (has_eap_pop) {
-        eap_tab <- do.call(rbind, eap_tables)
-        eap_prb <- do.call(rbind, eap_probs)
+        eap_tab <- shrunk$table
+        eap_prb <- shrunk$probabilities
         eap_marg <- eap_tab[FALSE, c("Method", "Accuracy", "Consistency", "Overclassification", "Underclassification", "Status")]
         eap_joint <- data.frame(Method = character(), TrueCategory = integer(), ObservedCategory = integer(),
             Probability = numeric(), Status = character())
@@ -714,7 +709,11 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
                 (v_th * sqrt(info_vec)) / (1 + v_th * I_tilde), NA_real_)
             return(list(mu = eap_mu, sd = eap_sd))
         }
-        I_g <- vapply(g, info_fn, numeric(1))
+        # Retain every integration node, evaluating only the added locations.
+        at <- match(g, theta)
+        I_g <- info_vec[at]
+        added <- is.na(at)
+        I_g[added] <- vapply(g[added], info_fn, numeric(1))
         I_g[!is.finite(I_g) | I_g < 0] <- 0
     }
     F_g <- c(0, cumsum(0.5 * (I_g[-length(I_g)] + I_g[-1L]) * diff(g)))
@@ -785,7 +784,7 @@ mfrm_classification_response <- function(theta, offsets, cumulative, step_group0
         step_cat_max = step_cat_max,
         rating_min = 0,
         alpha_vec = alpha,
-        theta_vec = if (!is.null(alpha)) rep(as.double(theta), length(offsets)) else NULL,
+        theta_vec = if (!is.null(alpha)) rep(as.double(theta), length.out = length(eta_vec)) else NULL,
         base_eta_vec = if (!is.null(alpha)) offsets else NULL,
         slope_formula = slope_formula
     )
@@ -918,6 +917,37 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     half(a, b) + half(rev(a), rev(b))[rev(seq_along(a)), rev(seq_along(b)), drop = FALSE]
 }
 
+# Convolve independently down the grid, preserving the scalar order of
+# ratings and categories. Limit the temporary probability array for large plans.
+.mfrm_plan_grid_pmf <- function(theta, offsets, cumulative, group, lower, upper, alpha, slope_formula, totals) {
+    n <- length(offsets)
+    k <- ncol(cumulative)
+    batch <- max(1L, floor(65536 / (n * k)))
+    out <- matrix(0, length(totals), length(theta))
+    for (start in seq.int(1L, length(theta), by = batch)) {
+        idx <- seq.int(start, min(start + batch - 1L, length(theta)))
+        b <- length(idx)
+        r <- mfrm_classification_response(rep(theta[idx], each = n), rep(offsets, b),
+            cumulative, rep(group, b), lower, upper,
+            alpha = if (!is.null(alpha)) rep(alpha, b), slope_formula = slope_formula)
+        probs <- array(r$probs, c(n, b, k))
+        mass <- matrix(1, b, 1L)
+        for (j in seq_len(n)) {
+            next_mass <- matrix(0, b, ncol(mass) + k - 1L)
+            for (h in seq_len(k)) {
+                cells <- seq_len(ncol(mass)) + h - 1L
+                next_mass[, cells] <- next_mass[, cells, drop = FALSE] + mass * probs[j, , h]
+            }
+            mass <- next_mass
+        }
+        z <- rowSums(mass)
+        if (any(!is.finite(mass)) || any(mass < 0) || any(abs(z - 1) > 1e-10))
+            stop("Classification summed-score probability mass is numerically unresolved.", call. = FALSE)
+        out[, idx] <- t(mass[, totals + 1L, drop = FALSE] / z)
+    }
+    out
+}
+
 .mfrm_additional_ratings <- function(fit, initial, extra, truth, cuts, sum_cuts, combined_cuts, weighted) {
     is_testlet <- inherits(fit, "mfrm_testlet")
     plan <- initial$rating_plan
@@ -950,7 +980,6 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     } else {
         if (is_testlet) old_tpars <- .mfrm_testlet_plan_parameters(fit, plan)
         else old <- .mfrm_newdata_parameters(fit, plan)
-        p0 <- matrix(0, nrow(before), nrow(pop))
     }
     available <- !is.na(old_cat) & rowSums(is.na(next_cat)) == 0
     if (!all(available))
@@ -960,25 +989,23 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
                  "OverBefore", "UnderBefore", "OverAfter", "UnderAfter")
     by_theta <- matrix(0, nrow(pop), length(metrics), dimnames = list(NULL, metrics))
     joint <- matrix(0, nrow(before), length(metrics), dimnames = list(NULL, metrics))
-    pmf <- function(theta, x, totals, shift_logit = 0) {
+    # Reuse one response calculation per block of ability points. Columns
+    # remain in population order, even for repeated or unsorted values.
+    pmf <- function(x, totals, shift_logit) {
         if (is_testlet) {
-            x_sh <- x
-            if (shift_logit != 0) x_sh$offsets <- x_sh$offsets - shift_logit
-            .mfrm_testlet_classification_point(theta, x_sh, 0, 0)$pmf[totals + 1L]
-        } else {
-            off <- x$offset - shift_logit
-            r <- mfrm_classification_response(theta, off, fit$step_cumulative,
-                x$group, enc$step_cat_min, enc$step_cat_max,
-                alpha = x$alpha, slope_formula = sform)
-            .mfrm_classification_pmf(r$probs)[totals + 1L]
+            x$offsets <- x$offsets - shift_logit
+            return(vapply(pop$Theta, function(t)
+                .mfrm_testlet_classification_point(t, x, 0, 0)$pmf[totals + 1L],
+                numeric(length(totals))))
         }
+        .mfrm_plan_grid_pmf(pop$Theta, x$offset - shift_logit, fit$step_cumulative,
+            x$group, enc$step_cat_min, enc$step_cat_max, x$alpha, sform, totals)
     }
+    if (redraw_initial)
+        p0 <- pmf(if (is_testlet) old_tpars else old, before$SumScore, shift[["initial"]])
+    extra_mass <- pmf(if (is_testlet) tpars_extra else pars, sums, shift[["additional"]])
     for (i in seq_len(nrow(pop))) {
-        if (redraw_initial)
-            p0[, i] <- pmf(pop$Theta[i], if (is_testlet) old_tpars else old, before$SumScore,
-                           shift_logit = shift[["initial"]])
-        p <- pmf(pop$Theta[i], if (is_testlet) tpars_extra else pars, sums,
-                 shift_logit = shift[["additional"]])
+        p <- extra_mass[, i]
         wrong <- old_cat != truth[i]
         wrong_after <- next_cat != truth[i]
         conditional <- cbind(wrong, wrong_after %*% p, (wrong & !wrong_after) %*% p,

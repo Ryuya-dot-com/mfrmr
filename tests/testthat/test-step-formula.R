@@ -81,19 +81,21 @@ step_marginal_loglik <- function(d, r, e, n) {
   index <- vapply(seq_len(nrow(d)), function(k) {
     which(d$Rater[k] == cells$Rater & d$Criterion[k] == cells$Criterion)
   }, integer(1L))
-  b <- r$facet_est[[1L]][match(d$Rater, e$facet_levels$Rater)] +
-       r$facet_est[[2L]][match(d$Criterion, e$facet_levels$Criterion)]
+  # At a given node each cell has one probability vector. Match the two
+  # labels independently and still score every observed row in input order.
+  rater <- match(cells$Rater, e$facet_levels$Rater)
+  criterion <- match(cells$Criterion, e$facet_levels$Criterion)
+  b <- r$facet_est[[1L]][rater] + r$facet_est[[2L]][criterion]
   slope <- 1
   if (e$n_slope_facets == 2L) {
-    slope <- r$slope_est[[1L]][match(d$Rater, e$facet_levels$Rater)] *
-             r$slope_est[[2L]][match(d$Criterion, e$facet_levels$Criterion)]
-    if (length(e$interaction_meta)) b <- b + r$facet_est[[3L]][index]
+    slope <- r$slope_est[[1L]][rater] * r$slope_est[[2L]][criterion]
+    if (length(e$interaction_meta)) b <- b + r$facet_est[[3L]]
   }
   p <- vapply(theta, function(node) {
-    delta <- slope * (node - b - r$step_est[index, , drop = FALSE])
+    delta <- slope * (node - b - r$step_est)
     mass <- cbind(1, exp(t(apply(delta, 1L, cumsum))))
     prob <- mass / rowSums(mass)
-    observed <- prob[cbind(seq_len(nrow(d)), d$Score - e$rating_min + 1L)]
+    observed <- prob[cbind(index, d$Score - e$rating_min + 1L)]
     as.numeric(rowsum(log(observed), d$Person))
   }, numeric(length(unique(d$Person))))
   sum(log(drop(exp(p) %*% w)))

@@ -1,6 +1,5 @@
 test_that("attr() getters use exact = TRUE and ignore prefix-matching custom attributes", {
-  d <- load_mfrmr_data("example_core")
-  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "MML")
+  f <- make_core_mml()
 
   # Plot notes must not pick up prefix-matching custom attributes
   p <- plot(f, type = "wright")

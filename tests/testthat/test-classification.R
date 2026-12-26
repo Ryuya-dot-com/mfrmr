@@ -591,3 +591,47 @@ test_that("operational severity changes the paired probabilities but keeps scori
     expect_error(run(severity_shift = bad), "severity_shift")
   expect_error(classification_table(f, a, severity_shift = .1), "additional_plan")
 })
+
+test_that("batched plan totals respect support, slope convention and grid order", {
+  # Two items allow scores 1:2 and 0:2 respectively, with different slopes.
+  # Enumerate the six response patterns without the prediction or PMF helpers.
+  offsets <- c(.2, -.6)
+  alpha <- c(.7, 1.4)
+  steps <- rbind(c(0, 0, .3), c(0, -.4, .7))
+  grid <- c(.8, -1.1, .8, 0)
+  for (slope in 0:1) {
+    expected <- vapply(grid, function(th) {
+      eta <- if (slope == 1L) alpha * th + offsets else alpha * (th + offsets)
+      scale <- if (slope == 1L) c(1, 1) else alpha
+      a <- exp(c(0, eta[1] - scale[1] * .3))
+      b <- exp(c(0, eta[2] + scale[2] * .4, 2 * eta[2] - scale[2] * .7))
+      joint <- outer(a / sum(a), b / sum(b))
+      vapply(1:4, function(k) sum(joint[outer(1:2, 0:2, "+") == k]), 0)
+    }, numeric(4))
+    p <- .mfrm_plan_grid_pmf(grid, offsets, steps, 0:1, c(1L, 0L), c(2L, 2L), alpha, slope, 1:4)
+    expect_equal(p, expected, tolerance = 2e-14)
+  }
+  # The last block is a single point. Its column must not be dropped.
+  th <- seq(-2, 2, length.out = 16385L)
+  p <- .mfrm_plan_grid_pmf(th, c(0, 0), matrix(0, 1, 2), c(0L, 0L), 0L, 1L, NULL, 0L, 0:2)
+  expect_equal(p, rbind(dbinom(0, 2, plogis(th)), dbinom(1, 2, plogis(th)),
+                        dbinom(2, 2, plogis(th))), tolerance = 2e-14)
+})
+
+test_that("permuting the decision grid retains every row, weight and EAP probability", {
+  f <- make_core_mml()
+  cells <- expand.grid(Rater = c("R01", "R02"),
+                       Criterion = c("Content", "Organization", "Language", "Accuracy"))
+  grid <- c(upper = 2, lower = -2, repeat_upper = 2, center = 0)
+  run <- function(i) classification_table(f, cells, cut_scores = c(-1, 1), score_cuts = c(8, 16),
+                                         theta = grid[i], theta_weights = c(.2, .5, 0, .3)[i])
+  a <- run(1:4)
+  b <- run(c(2, 4, 3, 1))
+  expect_identical(a$table$Theta, rep(unname(grid), each = 2L))
+  expect_identical(a$eap_normal$table$Theta, unname(grid))
+  expect_equal(a$marginal, b$marginal, tolerance = 1e-14)
+  expect_equal(a$eap_normal$marginal, b$eap_normal$marginal, tolerance = 1e-14)
+  for (x in list(a$probabilities, a$eap_normal$probabilities, a$scores)) {
+    expect_equal(x$Probability[x$Point == 1L], x$Probability[x$Point == 3L], tolerance = 1e-14)
+  }
+})

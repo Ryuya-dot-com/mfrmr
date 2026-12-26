@@ -10,6 +10,14 @@ bridge_fit <- function(d, formula = ~ G, facets = c("Rater", "Criterion"), ...) 
     population_formula = formula, person_data = unique(d[c("Person", "G")]), warn_connectivity = FALSE, ...)
 }
 
+# Only the unmodified, grouped panel with P30 on side 0 is used twice.
+bridge_baseline <- function() {
+  if (is.null(.mfrmr_test_cache$bridge_baseline)) {
+    .mfrmr_test_cache$bridge_baseline <- bridge_fit(bridge_ratings())
+  }
+  .mfrmr_test_cache$bridge_baseline
+}
+
 bridge_weights <- list(panel = setNames(rep(c(-1, 1), each = 3) / 3, paste0("R", 1:6)),
                        within = c(R2 = 1, R1 = -1),
                        both = c(R2 = 1, R1 = -1, R5 = 1, R4 = -1))
@@ -27,7 +35,7 @@ test_that("A single person can identify a panel gap without supporting sandwich 
     move <- (d$G - .5) - (as.numeric(d$Rater %in% c("R4", "R5", "R6")) - .5)
     expect_equal(sum(move != 0), 12L)
     expect_true(all(move[keep] == 0))
-    f <- bridge_fit(d)
+    f <- if (side == 0L) bridge_baseline() else bridge_fit(d)
     model <- mfrm_contrasts(f, bridge_weights, "Rater")
     expect_identical(summary(model)$SinglePerson, c(TRUE, FALSE, FALSE))
     expect_true(all(summary(model)$Status == "provided"))
@@ -67,7 +75,7 @@ test_that("A single person can identify a panel gap without supporting sandwich 
 test_that("Support follows the population terms, repeated persons, basis and anchors", {
   d <- bridge_ratings()
   common <- bridge_fit(d, ~ 1)
-  grouped <- bridge_fit(d)
+  grouped <- bridge_baseline()
   cmp <- mfrm_contrasts(common, bridge_weights, "Rater", se_type = "sandwich",
                         population_alternative = grouped)
   p <- summary(cmp, type = "population")

@@ -1,9 +1,11 @@
 inference_case <- function() {
+  if (!is.null(.mfrmr_test_cache$inference_case)) return(.mfrmr_test_cache$inference_case)
   z <- readRDS(testthat::test_path("fixtures", "latent-group-contrasts.rds"))$base
   f <- fit_mfrm(z$d, "Person", c("Rater", "Criterion"), "interaction",
     method = "MML", model = "RSM", person_data = z$p, population_formula = ~ X * G,
     rating_min = 0, rating_max = 3)
-  mfrm_workflow(z$d, "Person", c("Rater", "Criterion"), "interaction", fit = f)
+  .mfrmr_test_cache$inference_case <- mfrm_workflow(z$d, "Person", c("Rater", "Criterion"), "interaction", fit = f)
+  .mfrmr_test_cache$inference_case
 }
 
 test_that("A withheld primary comparison survives truncation and stays in the family", {

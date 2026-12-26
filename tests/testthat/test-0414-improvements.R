@@ -49,7 +49,7 @@ test_that("2-group mml_lrt exposes small-sample sandwich F statistics and halo p
   expect_equal(sw_small$p, stats::pf(sw_small$stat, 1, 19, lower.tail = FALSE), tolerance = 1e-12)
 
   rat <- load_mfrmr_data("example_core")
-  fit <- fit_mfrm(rat, "Person", c("Rater", "Criterion"), "Score", method = "MML")
+  fit <- make_core_mml()
   dff2 <- analyze_dff(fit, "Criterion", "Group", data = rat, method = "mml_lrt", min_obs = 5L)
   expect_true(all(c("SandwichStat", "SandwichP", "SandwichPAdj", "SandwichFlagged") %in% names(dff2$table)))
   expect_true(all(is.finite(dff2$table$SandwichP)))
@@ -75,14 +75,23 @@ test_that("estimate_bias(method = 'joint') annotates EffectivePersons and LowSup
   expect_match(txt, "Low-support interaction cell")
 })
 
+# Both the partial-contrast and coefficient tests use this separated fit.
+separated_core_fit <- function(rater) {
+  key <- paste0("separated_core_", rater)
+  if (is.null(.mfrmr_test_cache[[key]])) {
+    d <- load_mfrmr_data("example_core")
+    d$Score[d$Rater == rater] <- min(d$Score)
+    .mfrmr_test_cache[[key]] <- suppressWarnings(
+      fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "RSM", method = "MML"))
+  }
+  .mfrmr_test_cache[[key]]
+}
+
 test_that("mfrm_contrasts readiness_scope = 'partial' recovers non-separated contrasts accurately", {
   rat <- load_mfrmr_data("example_core")
   for (sep_r in c("R01", "R04")) {
-    rsep <- rat
-    rsep$Score[rsep$Rater == sep_r] <- min(rsep$Score)
-    fs <- suppressWarnings(fit_mfrm(rsep, "Person", c("Rater", "Criterion"), "Score",
-                                    model = "RSM", method = "MML"))
-    fsub <- fit_mfrm(rsep[rsep$Rater != sep_r, ], "Person", c("Rater", "Criterion"), "Score",
+    fs <- separated_core_fit(sep_r)
+    fsub <- fit_mfrm(rat[rat$Rater != sep_r, ], "Person", c("Rater", "Criterion"), "Score",
                      model = "RSM", method = "MML")
     cw <- list(R23 = c(R02 = 1, R03 = -1),
                S2 = stats::setNames(c(1, -1), c(sep_r, "R02")))
@@ -101,7 +110,7 @@ test_that("mfrm_contrasts readiness_scope = 'partial' recovers non-separated con
 
 test_that("S3 consistency fixes and plot(..., type = 'anchors') work cleanly", {
   rat <- load_mfrmr_data("example_core")
-  fit <- fit_mfrm(rat, "Person", c("Rater", "Criterion"), "Score", method = "MML")
+  fit <- make_core_mml()
 
   # diagnose_mfrm accepts rater_facet without criterion_facet
   dg <- diagnose_mfrm(fit, rater_facet = "Rater")
@@ -325,12 +334,8 @@ test_that("1-person DFF groups are withheld, 2-4 person groups warn, and F/t df 
 })
 
 test_that("coef() avoids spurious link warning on raw-separated facet and summary aligns with contrasts on cascade separation", {
-  rat <- load_mfrmr_data("example_core")
   # Fully crossed with 1 all-min rater (raw-separated): coef() must not emit mfrm_population_link_warning
-  r_raw <- rat
-  r_raw$Score[r_raw$Rater == "R01"] <- min(r_raw$Score)
-  f_raw <- suppressWarnings(fit_mfrm(r_raw, "Person", c("Rater", "Criterion"), "Score",
-                                     model = "RSM", method = "MML"))
+  f_raw <- separated_core_fit("R01")
   expect_false("population_assumption_linked" %in% summary(f_raw)$readiness$reason_codes)
   expect_no_warning(coef(f_raw), class = "mfrm_population_link_warning")
 
