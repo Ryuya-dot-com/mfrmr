@@ -1,6 +1,14 @@
-# mfrmr 0.4.15
+# mfrmr 0.4.16
 
 Unreleased.
+
+- Saved two-group latent regressions from 0.4.15 retain the predictors
+  needed for group comparisons. For earlier fits, see
+  `?mfrmr_migration` before computing contrasts.
+
+# mfrmr 0.4.15
+
+Merged into the main branch without a release tag.
 
 - Use `mfrm_group_contrasts()` for two-group RSM latent regressions.
   Compare at a common pre-score, standardize to a specified distribution,

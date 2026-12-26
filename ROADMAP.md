@@ -1,9 +1,9 @@
 # mfrmr roadmap
 
-## In development for 0.4.15
+## In development for 0.4.16
 
 This version is unreleased. Highlights below summarize user-facing changes
-since the `0.4.5` release, including the scoring and inference changes in `0.4.14`.
+since the `0.4.5` release, including the group comparisons added in `0.4.15`.
 
 - **Two-group latent regression (0.4.15).** `mfrm_group_contrasts()` reports
   differences in latent means for a fixed panel of raters. Covariate overlap,

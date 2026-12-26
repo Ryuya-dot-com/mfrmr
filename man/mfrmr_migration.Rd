@@ -1,6 +1,6 @@
 \name{mfrmr_migration}
 \alias{mfrmr_migration}
-\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.15}
+\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.16}
 \description{
 Start with the old package source and the exact rating rows. Keep the old
 results separate. Run the same explicit specification in the new version,
@@ -16,12 +16,15 @@ tables. Record both requested and selected quadrature orders. Use separate
 R sessions for different releases. Printing an old object with new
 methods can refresh checks and is not an independent refit.
 }
-\section{Group comparisons in 0.4.15}{
-Refit a two-predictor latent regression before using
-\code{\link{mfrm_group_contrasts}} on an older fit. The new fit retains the
-two predictor columns used to check group overlap. Standard estimation
-and scoring defaults are unchanged. A coefficient interval alone does
-not establish support for a comparison at a particular covariate value.
+\section{Group comparisons since 0.4.15}{
+Eligible two-group latent regressions fitted in 0.4.15 retain both
+predictors for checking overlap. You can use these saved fits with
+\code{\link{mfrm_group_contrasts}} in 0.4.16. For fits saved before
+0.4.15, refit with \code{\link{fit_mfrm}} using the original ratings,
+\code{person_data} and \code{population_formula} before requesting
+group comparisons. Updating the package cannot recover missing predictor
+columns. A coefficient interval alone does not establish support for a
+comparison at a particular covariate value.
 }
 \section{Migrating from CRAN 0.3.2}{
 Most existing scripts migrate from the CRAN \code{0.3.2} release. Separate
