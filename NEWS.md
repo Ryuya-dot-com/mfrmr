@@ -1,6 +1,13 @@
-# mfrmr 0.4.16
+# mfrmr 0.4.17
 
 Unreleased.
+
+- See `?mfrmr_migration` for how to recover the planning targets used
+  in a saved D-study and check whether a figure shows different targets.
+
+# mfrmr 0.4.16
+
+Merged into the main branch without a release tag.
 
 - **Choose separate D-study targets.** Set `target_g` for relative
   standing and `target_phi` for absolute decisions in `mfrm_g_study()`

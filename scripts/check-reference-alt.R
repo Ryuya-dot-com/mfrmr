@@ -23,20 +23,37 @@ local({
     xml2::xml_attr(images, "alt") <- ""
     as.character(html)
   }
-  file <- page("plot.mfrm_fit", 8L)
+  file <- page("plot.mfrm_fit", 9L)
   run_hook()
   alt <- get_alt(file)
-  stopifnot(length(alt) == 8L, all(nzchar(alt)),
+  stopifnot(length(alt) == 9L, all(nzchar(alt)),
     grepl("R04 on Content", alt[1]), grepl("Pearson residuals", alt[2]),
-    grepl("half-logit bins", alt[4]), grepl("Background bands", alt[5]),
-    grepl("Compact Wright", alt[6]), grepl("89%", alt[7]),
-    grepl("R04 on Content", alt[8]), grepl("Fair average", alt[8]),
-    grepl("calibration means", alt[8]))
+    grepl("legend below", alt[3]), grepl("notes explain step offsets", alt[4]),
+    grepl("half-logit bins", alt[5]), grepl("Background bands", alt[6]),
+    grepl("Compact Wright", alt[7]), grepl("Bands behind the person dots", alt[7]),
+    grepl("89%", alt[8]), grepl("R04 on Content", alt[9]),
+    grepl("Tile colors", alt[9]), grepl("Fair average", alt[9]),
+    !any(grepl("right axis|calibration means", alt[c(7, 9)])))
   unlink(file)
 
   file <- page("plot.tidymfrm", 2L)
   run_hook()
   stopifnot(grepl("Wright", get_alt(file)[1]), grepl("16 pass", get_alt(file)[2]))
+  unlink(file)
+  file <- page("compute_person_fit_indices", 1L)
+  run_hook()
+  stopifnot(grepl("-1.96 and 1.96", get_alt(file), fixed = TRUE))
+  unlink(file)
+  file <- page("estimate_bias", 1L)
+  run_hook()
+  stopifnot(grepl("unadjusted 95 percent t", get_alt(file)),
+    grepl("0.90 logits", get_alt(file), fixed = TRUE),
+    grepl("no cell is flagged after Holm adjustment", get_alt(file)))
+  unlink(file)
+  file <- page("fit_mfrm_drift", 1L)
+  run_hook()
+  stopifnot(grepl("three rating occasions", get_alt(file)),
+    grepl("R01 between the second and third", get_alt(file)))
   unlink(file)
   file <- page("mfrm_group_contrasts", 2L)
   run_hook()
@@ -60,6 +77,16 @@ local({
   hash <- tools::md5sum(file)
   run_hook()
   stopifnot(identical(hash, tools::md5sum(file)))
+  unlink(file)
+
+  file <- page("mfrm_g_study", 2L)
+  run_hook()
+  alt <- get_alt(file)
+  stopifnot(grepl("Projected Phi", alt[1]), grepl("four criteria, three raters", alt[1]),
+    grepl("displayed target of 0.80", alt[1], fixed = TRUE),
+    grepl("saved target remains 0.75", alt[1], fixed = TRUE),
+    grepl("Projected G", alt[2]), grepl("fixed, weighted rubric", alt[2]),
+    grepl("Only S3 exceeds 0.80 for both", alt[2], fixed = TRUE))
   unlink(file)
 
   file <- page("mfrm_d_study", 1L)
@@ -113,7 +140,8 @@ local({
     if (n == 2L) stopifnot(grepl("posterior Infit", get_alt(file)[2]))
     unlink(file)
   }
-  for (case in list(c("new_plot", 1L), c("plot.mfrm_fit", 3L))) {
+  for (case in list(c("new_plot", 1L), c("plot.mfrm_fit", 3L),
+                    c("plot.mfrm_fit", 8L), c("mfrm_g_study", 3L))) {
     file <- page(case[1], as.integer(case[2]))
     hash <- tools::md5sum(file)
     error <- tryCatch({run_hook(); NULL}, error = identity)

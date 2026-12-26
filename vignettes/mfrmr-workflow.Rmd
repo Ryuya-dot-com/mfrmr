@@ -420,7 +420,7 @@ equivalence nor fairness.
 
 When `group` contains three or more levels and `focal = NULL`, `analyze_dff()` runs a multi-group omnibus test across all groups and stores omnibus-protected, multiplicity-adjusted pairwise follow-ups in `$pairwise` (printed with `print(x, type = "pairwise")` and exposed in workflows via `summary(wf)$dff_pairwise` and `tidy(wf, "dff_pairwise")`):
 
-```{r multigroup-dff}
+```{r multigroup-dff, fig.alt = "All eight displayed pairwise differences in rater severity have intervals that include zero. None is flagged after the Holm adjustment."}
 persons_mg <- sort(unique(sheet$Person))
 g3 <- setNames(rep(c("G1", "G2", "G3"), length.out = length(persons_mg)), persons_mg)
 sheet_mg <- sheet

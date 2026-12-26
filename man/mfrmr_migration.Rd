@@ -1,11 +1,27 @@
 \name{mfrmr_migration}
 \alias{mfrmr_migration}
-\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.16}
+\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.17}
 \description{
 Start with the old package source and the exact rating rows. Keep the old
 results separate. Run the same explicit specification in the new version,
 then change one assumption at a time. A matching coefficient alone does
 not establish matching predictions, covariance or inference eligibility.
+}
+\section{Check the targets in a saved D-study}{
+To reproduce the separate targets introduced in 0.4.16, check
+\code{TargetG} and \code{TargetPhi} in the results from
+\code{\link{mfrm_d_study}}. For an ANOVA or MINQUE(0) grid,
+look in the \code{coefficients} table. If the columns are absent,
+consult the original analysis settings.
+\code{MeetsTargetG} and \code{MeetsTargetPhi} use the saved targets.
+\code{MeetsG80} and \code{MeetsPhi80} always use 0.80. An unavailable
+coefficient gives \code{NA} for both checks on that coefficient.
+
+If the figure shows a different target, check the original \code{plot()}
+call. A target supplied to the plot changes only the display. To compare
+plans against new targets in the table, supply \code{target_g} and
+\code{target_phi} to \code{\link{mfrm_g_study}} or
+\code{\link{step_mfrm_gtheory}} and regenerate the projections.
 }
 \section{Recheck allocation and panel comparisons}{
 Recompute explicit D-study plans from their assignments. Older ANOVA
@@ -44,7 +60,7 @@ reject that argument as a testlet option. The default remains 0.95.
 \section{Group comparisons since 0.4.15}{
 Eligible two-group latent regressions fitted in 0.4.15 retain both
 predictors for checking overlap. You can use these saved fits with
-\code{\link{mfrm_group_contrasts}} in 0.4.16. For fits saved before
+\code{\link{mfrm_group_contrasts}} in 0.4.17. For fits saved before
 0.4.15, refit with \code{\link{fit_mfrm}} using the original ratings,
 \code{person_data} and \code{population_formula} before requesting
 group comparisons. Updating the package cannot recover missing predictor
@@ -58,7 +74,7 @@ intervals without designating a primary row. Select columns by name
 to accommodate \code{Primary} and \code{Adjustment}.
 
 Recheck sandwich results even when many examinees share raters and
-the regression alone remains full rank. In 0.4.16, if removing all
+the regression alone remains full rank. Since 0.4.16, if removing all
 ratings of one examinee makes a particular contrast unidentified in
 the joint regression and facet design, that row is withheld with
 \code{single_person_regression}. Inspect the \code{single_person}
