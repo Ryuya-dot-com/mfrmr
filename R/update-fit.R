@@ -18,14 +18,18 @@
                     .mfrm_spec_value(fit[["formula"]]), fit$provenance))
 }
 
-update.mfrm_fit <- function(object, ..., control = list(), evaluate = TRUE) {
-  .mfrm_validate_fit(object)
+.mfrm_check_refit_design <- function(object) {
   signature <- object[["refit_signature"]]
   if (is.null(signature) || !identical(signature, .mfrm_refit_signature(object))) {
     stop(errorCondition(paste0("The saved refit design is missing or has changed. ",
-      "Run fit_mfrm() on the original ratings and specification before using update()."),
+      "Run fit_mfrm() on the original ratings and specification before refitting."),
       class = "mfrm_refit_unavailable"))
   }
+}
+
+update.mfrm_fit <- function(object, ..., control = list(), evaluate = TRUE) {
+  .mfrm_validate_fit(object)
+  .mfrm_check_refit_design(object)
   if (!is.logical(evaluate) || length(evaluate) != 1L || is.na(evaluate))
     stop("`evaluate` must be TRUE or FALSE.", call. = FALSE)
   allowed <- c("maxit", "reltol", if (object$method == "MML") c("quad_points", "mml_integration"))

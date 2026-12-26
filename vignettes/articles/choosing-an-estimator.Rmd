@@ -313,6 +313,12 @@ Notice the three distinct behaviors at the extremes (`RawTotal = 16` and `64`):
 
 For a FACETS comparison, align the retained ratings, scale direction, category bounds, anchors, and extreme-score settings. Inspect the assignment and category counts before interpreting JML estimates. A fixed number of ratings per examinee cannot guarantee accurate intervals.
 
+For two groups and one numeric predictor, fit an additive RSM under MML
+and use `mfrm_group_contrasts()`. A group-by-predictor interaction permits
+the gap to vary. The comparison retains uncertainty in calibration and
+assumes the specified rater anchors are invariant. A person-clustered
+sandwich interval cannot remove bias from group-specific rater severity.
+
 For MML, consider whether the ability distribution could differ between groups of examinees assigned to different raters. Where the design supports it, compare a common population with a model using `population_formula`. For unit-weight RSM or PCM data, CML can help assess sensitivity to the assumed ability distribution. Check that each method identifies the contrast you need.
 
 ### Example sensitivity statement for a manuscript

@@ -312,6 +312,11 @@ Read `Decision` together with `Interpretation` and `NextCheck`:
 
 When two rater panels score disjoint sets of criteria (`split-panels.rds`), `mfrm_contrasts()` explicitly withholds unidentified contrasts (`Not identified`) while still reporting intervals for identified within-panel comparisons; see [Applied Workflows](mfrmr-workflow.html#signed-rater-contrasts-confounded-panels-and-short-assessment-intervals).
 
+To compare examinee groups at the same pre-score, see
+`?mfrm_group_contrasts`. Check the overlap of pre-scores and which raters
+scored both groups before reporting the difference. A rater severity
+contrast answers a different question.
+
 ## 6. When to move beyond `RSM` + `MML`
 
 Starting with `model = "RSM"` (default `method = "MML"`) estimates the cohort ability distribution automatically and matches the default settings throughout `mfrmr`. Use the tables below to decide when another estimator or model better fits your study.

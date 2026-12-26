@@ -232,6 +232,7 @@ reference:
       - fit_mfrm_drift
       - fit_mfrm_testlet
       - mfrm_contrasts
+      - mfrm_group_contrasts
       - mfrm_change_design
       - compare_mfrm
       - mfrmr-s3-methods

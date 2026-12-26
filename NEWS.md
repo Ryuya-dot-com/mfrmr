@@ -2,9 +2,13 @@
 
 Unreleased.
 
-The migration guide explains when to review individual scores, pending
-decisions and group comparisons after upgrading. Scoring and inference
-are unchanged from the 0.4.14 development build.
+- Use `mfrm_group_contrasts()` for two-group RSM latent regressions.
+  Compare at a common pre-score, standardize to a specified distribution,
+  or retain each group's observed composition. Unsupported extrapolations
+  are withheld. Designated invariant raters enable a separate split refit.
+- Fit summaries, workflow summaries and assessment reports accept
+  `group_contrasts`. Refit older latent regressions for this feature.
+  Default estimation and individual scoring remain unchanged.
 
 # mfrmr 0.4.14
 

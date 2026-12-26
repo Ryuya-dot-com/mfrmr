@@ -1889,7 +1889,7 @@ print.tidymfrm <- function(x, ...) {
 summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.95,
                              facet_contrasts = NULL, contrast_facet = object$spec$rater_facet,
                              response_id = NULL, level = 0.95, se_type = "model", tolerance = NULL,
-                             population_alternative = NULL, conf.level = NULL) {
+                             population_alternative = NULL, conf.level = NULL, group_contrasts = NULL) {
   rlang::check_dots_empty()
   level <- .mfrm_resolve_level(level, conf.level, "conf.level",
     level_supplied = !missing(level), alias_supplied = !missing(conf.level) && !is.null(conf.level))
@@ -1897,14 +1897,18 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
   if (!is.null(tolerance) && is.null(facet_contrasts)) stop("Supply facet_contrasts with tolerance.", call. = FALSE)
   if (!is.null(population_alternative) && is.null(facet_contrasts))
     stop("Supply facet_contrasts with population_alternative.", call. = FALSE)
-  if (!is.null(facet_contrasts) && is.null(object$fit)) stop("Fit the measurement model before requesting contrasts.", call. = FALSE)
+  if ((!is.null(facet_contrasts) || !is.null(group_contrasts)) && is.null(object$fit)) stop("Fit the measurement model before requesting contrasts.", call. = FALSE)
   if (missing(contrast_facet)) .mfrm_contrast_target(object$fit, facet_contrasts, "contrast_facet")
   fit_summary <- if (!is.null(object$fit)) summary(object$fit, facet_contrasts = facet_contrasts,
     contrast_facet = contrast_facet, response_id = response_id, level = level, se_type = se_type,
     tolerance = tolerance, population_alternative = population_alternative)
+  if (!is.null(group_contrasts))
+    fit_summary$group_contrasts <- .mfrm_requested_groups(object$fit, group_contrasts,
+      level, se_type, object$spec$rater_facet)
   dg <- object$diagnostics
   dff <- .mfrm_dff_summary(dg$dff, dg$dff_eligibility, dg$dff_settings)
   tables <- .mfrm_report_tables(object, reference_plan, fair_level)
+  if (!is.null(fit_summary$group_contrasts)) tables <- c(tables, .mfrm_group_tables(fit_summary$group_contrasts))
   if (!is.null(fit_summary$contrasts)) tables <- c(tables, .mfrm_contrast_tables(fit_summary$contrasts))
   structure(
     list(
@@ -1969,6 +1973,7 @@ print.summary.tidymfrm <- function(x, digits = 3L, max_rows = 12L, ...) {
   max_rows <- .mfrm_validate_max_rows(max_rows)
   cal <- x$metadata$calibration
   cat("Many-Facet Workflow Summary\n")
+  .mfrm_print_groups(x$report_tables[["Latent group contrasts"]], digits, max_rows)
   if (is.data.frame(cal) && nrow(cal)) {
     lbl <- x$model_label %||% cal$Model[1L]
     cat(sprintf("  Model: %s (%s, %s scores)", lbl, cal$Estimator[1L], cal$PersonScoring[1L]))

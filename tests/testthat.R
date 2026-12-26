@@ -50,6 +50,7 @@ cran_light_tests <- c(
   "0410-attr-exact",
   "0414-improvements",
   "0414-decisions",
+  "0415-group-contrasts",
   "track-5-s3-polish",
   "track-a-decisions",
   "track-b-gtheory-reml",

@@ -16,6 +16,13 @@ tables. Record both requested and selected quadrature orders. Use separate
 R sessions for different releases. Printing an old object with new
 methods can refresh checks and is not an independent refit.
 }
+\section{Group comparisons in 0.4.15}{
+Refit a two-predictor latent regression before using
+\code{\link{mfrm_group_contrasts}} on an older fit. The new fit retains the
+two predictor columns used to check group overlap. Standard estimation
+and scoring defaults are unchanged. A coefficient interval alone does
+not establish support for a comparison at a particular covariate value.
+}
 \section{Migrating from CRAN 0.3.2}{
 Most existing scripts migrate from the CRAN \code{0.3.2} release. Separate
 default changes that you can reproduce with explicit arguments from fixes

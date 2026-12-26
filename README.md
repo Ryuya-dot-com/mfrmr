@@ -84,6 +84,12 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 
 This development version includes the following changes since `0.4.5`.
 
+- **Adjusted group differences (0.4.15).** Use `mfrm_group_contrasts()`
+  after an RSM MML fit with `population_formula = ~ X * Group` or `~ X + Group`.
+  Check the groups' overlapping pre-scores and the raters supporting the
+  comparison. The help example shows how to report pointwise intervals
+  and distinguish a common pre-score from each group's own composition.
+
 - **Extreme-only bridge detection, two-group sandwich DFF, partial contrasts,
   and anchor displacement plots (0.4.14):** `check_mfrm_connectivity()` and
   `MML` readiness detect extreme-only person bridges;

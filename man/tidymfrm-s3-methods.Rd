@@ -58,6 +58,11 @@ Standard S3 methods (\code{anova}, \code{predict}, \code{coef}, \code{vcov}, \co
   calibrated workflows. Leave empty for \code{logLik()} and \code{nobs()}; otherwise forwarded to the underlying method.}
 }
 \details{
+\code{summary(wf, group_contrasts = request)} adds latent mean comparisons
+and their support tables to \code{report_tables}. Supply a named list of
+arguments to \code{\link{mfrm_group_contrasts}}. The workflow supplies the
+default rater facet. Set \code{level} and \code{se_type} on the summary.
+
 \code{summary(wf, facet_contrasts = w)} adds signed contrast estimates,
 covariance and observed overlap to \code{report_tables}. The default contrast facet is
 the workflow rater facet. When the weighted levels occur in multiple facets,

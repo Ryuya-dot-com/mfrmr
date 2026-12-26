@@ -254,6 +254,12 @@ to check a particular difference. With \code{facet_contrasts}, the fit
 and workflow summaries accept a second RSM or PCM MML fit as
 \code{population_alternative} for a sensitivity comparison.
 
+For a two-group RSM latent regression,
+\code{summary(fit, group_contrasts = request)} adds a \code{group_contrasts}
+table. Use a named list of arguments to \code{\link{mfrm_group_contrasts}}
+including \code{group}, \code{covariate}, \code{at} and \code{reference}.
+Pass \code{level} and \code{se_type} on the summary.
+
 For ordinary RSM/PCM JML, \code{summary(fit, facet_contrasts = w, contrast_facet = "Rater")}
 includes \code{\link{mfrm_contrasts}} output in \code{contrasts}. Pass \code{response_id},
 \code{level} or \code{se_type} to qualify the comparison (\code{conf.level} is accepted as a deprecated alias).

@@ -1,10 +1,11 @@
-test_that("0.4.11 unexports internal helpers and keeps 44 public functions", {
+test_that("Internal helpers stay private alongside the new group contrast API", {
   exps <- getNamespaceExports("mfrmr")
   expect_false("mfrmr_output_guide" %in% exps)
   expect_false("convert_mfrm_metric" %in% exps)
   expect_true("mfrm_batch_fit" %in% exps)
   expect_true("mfrm_testlet_batch_fit" %in% exps)
-  expect_equal(length(exps), 44L)
+  expect_true("mfrm_group_contrasts" %in% exps)
+  expect_equal(length(exps), 45L)
 })
 
 test_that("export_facets_tables supports list format and restores Excel widths and decimals", {

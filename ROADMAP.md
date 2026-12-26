@@ -5,6 +5,11 @@
 This version is unreleased. Highlights below summarize user-facing changes
 since the `0.4.5` release, including the scoring and inference changes in `0.4.14`.
 
+- **Two-group latent regression (0.4.15).** `mfrm_group_contrasts()` reports
+  differences in latent means for a fixed panel of raters. Covariate overlap,
+  anchor assumptions and withheld comparisons travel with the results into
+  assessment reports. The supported model is the additive RSM under MML
+  with one numeric covariate and an optional group-by-covariate interaction.
 - **Scoring and decisions (0.4.14).** Warm scoring compares weighted
   likelihood maxima and withholds tied solutions. Testlet scoring matches
   both interaction levels and counts people with no usable ratings as

@@ -94,6 +94,44 @@ Mathematical definitions for `RSM`, `PCM`, and `GMFRM`, nested `anova()` likelih
 
 In `fit_mfrm()`, `formula = ~ Rater + Criterion` declares additive main effects. Adding a two-way term such as `~ Rater + Criterion + Rater:Group` estimates zero-margin rater severity shifts across groups without adding a group main effect. Always inspect `fit$interactions$ObsCount` for cell support: an empty rater-by-group cell leaves the full interaction unidentified under `CML`, whereas `MML` links separated groups only through a shared population assumption.
 
+### Compare groups at a common pre-score
+
+Use one row per person for predictors. This illustration assigns a synthetic
+pre-score to the example data. In an analysis, use a pre-score measured on
+the same scale in both groups. Specify the comparison before inspecting
+the fitted gaps.
+
+```{r latent-group-gaps}
+ratings_g <- mfrmr_example_core
+people_g <- unique(ratings_g[c("Person", "Group")])
+people_g$X <- rep(c(-1.5, -.5, .5, 1.5), length.out = nrow(people_g))
+fit_g <- fit_mfrm(ratings_g, "Person", c("Rater", "Criterion"), "Score",
+  method = "MML", rating_min = 1, rating_max = 4,
+  person_data = people_g, population_formula = ~ X * Group)
+gaps <- mfrm_group_contrasts(fit_g, "Group", "X", at = c(-1, 0, 1, 2),
+  reference = "A", standardize = c(1, 2, 3, 0), support_radius = .5)
+gaps
+attr(gaps, "support", exact = TRUE)
+attr(gaps, "points", exact = TRUE)
+attr(gaps, "raters", exact = TRUE)
+```
+
+Read the estimates as B minus A in logits. The last comparison point, 2,
+exceeds the observed range. Its weight is zero, so the common weighted
+contrast can still be estimated. The group means use each group's own
+pre-scores. The intervals are pointwise and conditional on this panel.
+They do not account for new raters or error in the pre-score.
+The point table counts exact matches and people within half a pre-score
+unit. Inspect `attr(gaps, "local_raters", exact = TRUE)` for the same
+neighborhood by rater. Nearby scores do not extend the observed range.
+
+For workflow summaries or assessment reports, pass a named request such as
+`group_contrasts = list(group = "Group", covariate = "X", at = 0, reference = "A")`.
+If design evidence supports a specific set of invariant raters, include
+`anchor_levels` and `anchor_reason` to refit the remaining shared raters by
+group. Compare plausible anchor sets. Screening the same data and treating
+unflagged raters as known anchors can bias both the gap and its interval.
+
 ### Estimating cohort ability mean and dispersion
 
 With centered facets and thresholds, additive `RSM` and `PCM` fits under `MML` estimate the normal population mean and `SD` by default. Compare a fixed `N(0, 1)` `PCM` calibration against models freeing the mean alone and freeing both mean and `SD`:

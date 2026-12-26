@@ -155,6 +155,17 @@ $$\ell_{\text{MML}}(\boldsymbol{\xi}, \boldsymbol{\gamma}, \sigma) = \sum_{n=1}^
 - **Quadrature order verification (`mml_integration = "auto"`)**: By default, `fit_mfrm()` compares fixed Gauss–Hermite solutions at $q$ (default `31`) and $2q + 1$ (`63`) nodes, continuing refinement (or switching to Laplace-adaptive quadrature) until relative free-parameter shifts are below `1e-4`, expected-score shifts below `1e-4`, per-rating log-likelihood shifts below `1e-6`, and relative structural SE and scaled covariance shifts below `1e-3`. Failed sensitivity checks withhold inference.
 - **Monotone boundary audit**: For unpenalized additive `RSM`/`PCM` fits, `fit$boundary_audit` uses `lpSolve` to search for a structural direction that weakly increases every observed category probability without altering person ability, withholding inference whenever a finite structural MLE fails to exist.
 
+### Group differences from a latent regression
+
+For the two-group RSM, let $L$ be the difference between population design
+rows at the same pre-score. Then `mfrm_group_contrasts()` uses
+$L\widehat\gamma$ and $\sqrt{L V L^\top}$, with $V$ taken from the
+joint model or person-clustered sandwich covariance. The variance under
+an interaction includes $2x\,\mathrm{Cov}(\hat\beta_G,\hat\beta_{XG})$.
+Standardization averages the design contrasts before computing their
+variance. Taking separate within-group means instead includes composition
+differences. These intervals condition on observed predictors and weights.
+
 ### Conditional Maximum Likelihood (`method = "CML"`)
 
 In additive Rasch-family models (`RSM` and `PCM`) with unit observation weights (`weight = 1`), the examinee raw total score $S_n = \sum_{(i,j) \in \mathcal{O}_n} (X_{nij} - m_0)$ is a minimal sufficient statistic for $\theta_n$. Conditioning on $S_n$ yields

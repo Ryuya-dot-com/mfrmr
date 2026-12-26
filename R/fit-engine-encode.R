@@ -1447,6 +1447,14 @@
     n_obs = nrow(data)
   )
   if (identical(toupper(method_in[1L]), "MML")) {
+    # Keep just the two fitted predictors, in person order. Contrast coding
+    # alone need not identify the original group labels after serialization.
+    if (!is.null(pop_terms) && length(pop_vars) == 2L &&
+        identical(names(mf_pop), pop_vars) &&
+        all(vapply(as.list(attr(pop_terms, "variables", exact = TRUE))[-1L], is.symbol, logical(1)))) {
+      enc$pop_predictors <- mf_pop[pop_vars]
+      attr(enc$pop_predictors, "terms") <- NULL
+    }
     rank_check <- .mfrm_population_location_rank(enc, exclude_interactions = identical(interaction_policy, "regularized"))
     if (!is.null(rank_check) && rank_check$rank < rank_check$columns) {
       stop(sprintf(paste(

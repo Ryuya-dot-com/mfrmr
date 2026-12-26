@@ -839,7 +839,7 @@ print.mfrm_fit <- function(x, ...) {
 #' @export
 summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet = "Rater",
                              response_id = NULL, level = 0.95, se_type = "model", tolerance = NULL,
-                             population_alternative = NULL, conf.level = NULL) {
+                             population_alternative = NULL, conf.level = NULL, group_contrasts = NULL) {
     rlang::check_dots_empty()
     level <- .mfrm_resolve_level(level, conf.level, "conf.level",
         level_supplied = !missing(level), alias_supplied = !missing(conf.level) && !is.null(conf.level))
@@ -911,6 +911,8 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
         out$contrasts <- mfrm_contrasts(object, facet_contrasts, contrast_facet, level = level,
                                         se_type = se_type, response_id = response_id, tolerance = tolerance,
                                         population_alternative = population_alternative)
+    if (!is.null(group_contrasts))
+        out$group_contrasts <- .mfrm_requested_groups(object, group_contrasts, level, se_type)
     out$methods_specification <- .mfrm_methods_specification_text(object)
     class(out) <- c("summary.mfrm_fit", "list")
     out
@@ -1039,6 +1041,7 @@ print.summary.mfrm_fit <- function(x, digits = 3L, max_rows = 12L, ...) {
     max_rows <- .mfrm_validate_max_rows(max_rows)
     o <- x$overview
     cat(sprintf("%s (%s) | %d persons, %d ratings\n", x$model_label, o$Method, o$Persons, o$N))
+    .mfrm_print_groups(x$group_contrasts, digits, max_rows)
     if (!is.null(x$contrasts)) {
         print(x$contrasts)
         cat("\nModel diagnostics\n")

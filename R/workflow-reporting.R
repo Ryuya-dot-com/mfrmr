@@ -1273,6 +1273,10 @@ format_mfrm_table <- function(x,
 #' @param rater Optional ID for a focused rater feedback report.
 #' @param tolerance Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.
 #' @param facet_contrasts Optional named list of signed contrasts for the assessment report.
+#' @param group_contrasts Optional named list of arguments to [mfrm_group_contrasts()]
+#'   for the assessment report. Supply `group`, `covariate`, `at` and `reference`.
+#'   The workflow supplies the fit and default rater facet. Use `level` and
+#'   `contrast_se_type` on this report for pointwise intervals.
 #' @param population_alternative Optional second MML fit for a population sensitivity
 #'   comparison of `facet_contrasts`. See [mfrm_contrasts()].
 #' @param contrast_facet Facet for these contrasts. Defaults to the workflow rater facet.
@@ -1328,7 +1332,7 @@ render_mfrm_report <- function(x,
                                contrast_facet = NULL, response_id = NULL, contrast_se_type = NULL, tolerance = NULL,
                                population_alternative = NULL, conf.level = NULL,
                                style = c("apa", "default"),
-                               include_plots = FALSE) {
+                               include_plots = FALSE, group_contrasts = NULL) {
   style <- match.arg(style)
   if (!is.logical(include_plots) || is.object(include_plots) || !is.null(dim(include_plots)) ||
       length(include_plots) != 1L || is.na(include_plots)) {
@@ -1343,7 +1347,8 @@ render_mfrm_report <- function(x,
         !missing(fair_level) || !missing(se_type) || level_supplied || !missing(conf.level) ||
         !missing(include_rater_cards) || !missing(max_unexpected) ||
         !missing(facet_contrasts) || !missing(contrast_facet) || !missing(response_id) ||
-        !missing(contrast_se_type) || !missing(tolerance) || !missing(population_alternative))
+        !missing(contrast_se_type) || !missing(tolerance) || !missing(population_alternative) ||
+        !is.null(group_contrasts))
       stop("Scoring batch reports accept format, file, title, digits, and style.", call. = FALSE)
     if (isTRUE(include_plots))
       stop("`include_plots = TRUE` is not supported for scoring batch reports.", call. = FALSE)
@@ -1385,6 +1390,8 @@ render_mfrm_report <- function(x,
     stop("Supply facet_contrasts with population_alternative.", call. = FALSE)
   if (!is.null(facet_contrasts) && !is.null(rater))
     stop("Supply facet_contrasts to the assessment report.", call. = FALSE)
+  if (!is.null(group_contrasts) && (!is.null(rater) || is.null(x$fit)))
+    stop("Supply group_contrasts to a fitted assessment report.", call. = FALSE)
   x <- .tidymfrm_refresh(x, separate_dff = !is.null(rater))
   format <- match.arg(format)
   max_unexpected <- .mfrm_validate_count(max_unexpected, "max_unexpected", lower = 0L)
@@ -1528,6 +1535,10 @@ render_mfrm_report <- function(x,
   slope_columns <- c("Facet", "Level", "Estimate", "ModelSE", "SandwichSE", "Formula")
   metadata <- .mfrm_report_metadata(x)
   report_tables <- .mfrm_report_tables(x, reference_plan, fair_level)
+  if (!is.null(group_contrasts)) {
+    gaps <- .mfrm_requested_groups(x$fit, group_contrasts, level, contrast_basis, sp$rater_facet)
+    report_tables <- c(report_tables, .mfrm_group_tables(gaps))
+  }
   if (!is.null(fit_summary$contrasts)) {
     ct_tables <- .mfrm_contrast_tables(fit_summary$contrasts)
     # Keep the decision beside the reason in rendered reports. The full
@@ -1550,6 +1561,13 @@ render_mfrm_report <- function(x,
     report_tables <- c(report_tables, ct_tables)
   }
   notes <- c(metadata$notes, if (format == "docx") scale_note,
+    if (!is.null(group_contrasts))
+      paste("Latent group contrasts are focal minus reference in logits with pointwise intervals.",
+            "same_x compares at X, standardized uses common weights and group_means includes",
+            "each group's observed covariate distribution. Extrapolated comparisons are withheld.",
+            "Inference conditions on observed covariates and the specified rater panel.",
+            if (attr(gaps, "basis", exact = TRUE)$Refitted)
+              "Only these contrasts use a separate calibration with group-specific non-anchor raters."),
     .mfrm_bias_screen_note(dg[["bias"]]),
     if (length(intervals) && !is.null(fit_summary$contrasts))
       sprintf("Individual parameter intervals use %s; signed facet contrasts use %s covariance.",
