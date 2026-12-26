@@ -1,6 +1,6 @@
 \name{mfrmr_migration}
 \alias{mfrmr_migration}
-\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.13}
+\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.15}
 \description{
 Start with the old package source and the exact rating rows. Keep the old
 results separate. Run the same explicit specification in the new version,
@@ -66,6 +66,23 @@ that intentionally withhold invalid results.
   \item \code{augment(wf)$UnexpectedFlag} is \code{NA} (not \code{FALSE})
   when a standardized residual is unavailable.
 }
+}
+}
+\section{Reviewing scores and group comparisons from before 0.4.14}{
+\itemize{
+  \item Recompute Warm scores when a short rating design spans widely
+  separated difficulties. The largest weighted likelihood determines
+  the score. Distinct tied maxima yield \code{multiple_maxima} and no
+  score, standard error or decision.
+  \item For testlet scoring, check interactions whose level names contain
+  colons. Compare both facet levels separately. People with an ID and no
+  usable ratings count toward \code{PendingCount} and remain outside the
+  pass-rate denominator.
+  \item For \code{\link{analyze_dff}} with designated anchors, compare
+  unadjusted contrasts before comparing adjusted p-values. Reporting
+  thresholds can change the set of tests included in the adjustment.
+  The small-sample sandwich approximation uses the smallest contributing
+  group size and can be conservative.
 }
 }
 \section{Changes in 0.4.13}{

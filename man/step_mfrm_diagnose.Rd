@@ -161,9 +161,9 @@ left pending (blocked support or insufficient exposure).
 profile LR, or discrete boundary tail probability places them inside the 90\% borderline band (e.g., few ratings or
 lenient assignment). Under \code{MML} \code{EAP}, \code{EAP_WLE_Discordant} and
 \code{ExtremeShrinkageReversal} compare \code{EAP} against the already-computed
-Warm \code{WLE} (\code{TAM::tam.wle()} convention); when cohort shrinkage
-reverses an extreme-score decision, prefer \code{person_score = "WLE"} for
-cohort-independent high-stakes pass/fail decisions.
+Warm \code{WLE}. When cohort shrinkage reverses an extreme-score decision,
+compare \code{person_score = "WLE"} at the same cutoff. Distinct tied
+maxima leave the WLE decision pending.
 When none qualify, \code{PassCount} and \code{PassRatePct} are missing.
 A missing standard error alone does not exclude a score from the pass count.
 Under \code{readiness_scope = "partial"}, isolated boundary-separated or

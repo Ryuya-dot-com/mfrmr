@@ -92,15 +92,16 @@ to rows of \code{newdata} in their original order.
   and calibration support is verified) and are evaluated with the discrete
   one-sided boundary tail probability. Use
   \code{control = list(facets_compat = TRUE)} only when matching \code{FACETS}
-  \code{Xtreme = 0.3} tables, or \code{person_score = "WLE"} in \code{MML} for
-  cohort-independent individual decisions. For \code{fixed_by_design}, a supplied
+  \code{Xtreme = 0.3} tables. Under \code{MML}, \code{person_score = "WLE"}
+  scores without the fitted ability prior. For \code{fixed_by_design}, a supplied
   ability can give a Fair average but has no estimated interval. Check
   \code{Available_ModelSE} and \code{Available_RealSE} separately.}
   \item{Newer track reason codes}{
   \code{extreme_shrinkage_reversal} indicates that \code{MML} \code{EAP}
   prior shrinkage reversed an extreme-score decision relative to the
-  attainable endpoint; use \code{person_score = "WLE"} for cohort-independent
-  high-stakes pass/fail decisions. \code{insufficient_exposure} holds a person
+  attainable endpoint. Compare \code{person_score = "WLE"} at the same
+  cutoff. The status \code{multiple_maxima} indicates that distinct maxima
+  tie and the WLE score is withheld. \code{insufficient_exposure} holds a person
   with fewer than \code{min_obs_for_decision} positive-weight ratings pending.
   \code{boundary_separated} in \code{fit$facets$ElementStatus} marks an
   isolated facet element stuck at a score boundary; use

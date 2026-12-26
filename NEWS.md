@@ -1,6 +1,14 @@
-# mfrmr 0.4.14
+# mfrmr 0.4.15
 
 Unreleased.
+
+The migration guide explains when to review individual scores, pending
+decisions and group comparisons after upgrading. Scoring and inference
+are unchanged from the 0.4.14 development build.
+
+# mfrmr 0.4.14
+
+Merged into the main branch without a release tag.
 
 ## Scoring and decision safeguards
 

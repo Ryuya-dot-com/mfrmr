@@ -10,10 +10,10 @@ logit scale.
 ## Installation
 
 Run `install.packages("mfrmr")` for the current CRAN release (`0.3.2`).
-GitHub Releases currently provides `0.4.5`, and R-universe builds from the
-`main` branch (currently `0.4.12`). The Quick start and documentation below
-describe the `0.4.14` development branch (see `?mfrmr_migration` when
-upgrading from `0.3.2`).
+The latest tagged GitHub release is `0.4.5`. R-universe builds from `main`.
+Check `packageVersion("mfrmr")` to identify the version installed locally.
+This guide describes the `0.4.15` development version. See `?mfrmr_migration`
+before comparing new scores with an earlier calibration.
 
 ## Quick start
 
@@ -65,7 +65,7 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 ### When to change a default
 
 - **Matching `FACETS` output?** Add `method = "JML", control = list(facets_compat = TRUE)` to match `FACETS` `Xtreme = 0.3` tables (while still tagging adjusted extremes in `MeasureState` and evaluating cut-score uncertainty without the arbitrary `0.3` Wald SE).
-- **High-stakes individual pass/fail decisions?** Following `TAM`'s separation of `tam.mml()` (`EAP`) and `tam.wle()` (`WLE`), every `MML` fit computes both estimators. Use default `EAP` for cohort/population summaries (watch `EAP_WLE_Discordant` and `ExtremeShrinkageReversal` near extreme cutoffs), or pass `person_score = "WLE"` for finite, cohort-independent individual scores without any `xtreme` adjustment.
+- **Individual decisions near a cutoff?** With `MML`, compare the default `EAP` with `person_score = "WLE"` to assess sensitivity to shrinkage toward the cohort mean. Review `EAP_WLE_Discordant` and `ExtremeShrinkageReversal`. When distinct maxima tie, WLE withholds the score and decision.
 - **Unbalanced, nested, or fixed-facet G-theory?** Use `mfrm_g_study(..., method = "reml")` (or `g_method = "auto"` in workflows) for sparse-matrix REML with missing cells, fixed facets, boundary-zero profile-likelihood intervals, and positive-semidefinite multivariate components. Pass `plan = ...` to `mfrm_d_study()` to evaluate incomplete-block or partial double-scoring plans.
 - **Criteria use different rating-scale step spacings?** Add `model = "PCM", step_facet = "Criterion"`.
 - **Estimating discrimination slopes (GMFRM)?** Add `model = "GPCM", slope_facet = "Criterion"`.
@@ -80,9 +80,9 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 - **Compare raters.** Examine the assignments with `check_mfrm_connectivity()`. For planned comparisons, `mfrm_contrasts()` is available in the [0.4.5 release](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.5) and later.
 - **Plan or report an assessment.** [Browse the guides](https://ryuya-dot-com.github.io/mfrmr/articles/index.html) for generalizability studies, decision studies and reports.
 
-## In development for 0.4.14
+## In development for 0.4.15
 
-The changes below are unreleased.
+This development version includes the following changes since `0.4.5`.
 
 - **Extreme-only bridge detection, two-group sandwich DFF, partial contrasts,
   and anchor displacement plots (0.4.14):** `check_mfrm_connectivity()` and

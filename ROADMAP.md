@@ -1,9 +1,9 @@
 # mfrmr roadmap
 
-## In development for 0.4.14
+## In development for 0.4.15
 
 This version is unreleased. Highlights below summarize user-facing changes
-added since `0.4.5` and updates for `0.4.14`.
+since the `0.4.5` release, including the scoring and inference changes in `0.4.14`.
 
 - **Scoring and decisions (0.4.14).** Warm scoring compares weighted
   likelihood maxima and withholds tied solutions. Testlet scoring matches

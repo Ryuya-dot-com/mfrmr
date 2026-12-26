@@ -147,8 +147,8 @@ valid records unnecessarily:
   `diagnose_mfrm()` to screen healthy raters within each connected component.
 - **Matching `FACETS` or high-stakes individual cutoffs**: Add
   `method = "JML", control = list(facets_compat = TRUE)` to match `FACETS`
-  `Xtreme = 0.3` tables, or pass `person_score = "WLE"` in `MML` for finite,
-  cohort-independent individual pass/fail scores.
+  `Xtreme = 0.3` tables. For `MML`, compare `person_score = "WLE"` with
+  the default `EAP` near a cutoff. Tied maxima leave the WLE decision pending.
 
 ```{r partial-demo}
 omitted <- ratings$Rater == "R01" & ratings$Criterion == "Content"
