@@ -1303,7 +1303,9 @@ step_mfrm_gtheory <- function(wf,
 #'   eligible for pass/fail classification, including verified unanchored
 #'   extreme totals at strictly interior cutoffs via monotone dominance
 #'   (subject to `min_obs_for_decision`, default `2L`). `FiniteMeasureCount`
-#'   counts finite logit measures, `ExtremeResolved` counts unanchored JML
+#'   counts finite logit measures. `ModelIntervalCount` counts persons with two
+#'   finite 95% model interval endpoints, regardless of cutoff eligibility.
+#'   `ExtremeResolved` counts unanchored JML
 #'   extremes resolved by monotone dominance, and `ExtremeExcluded` counts
 #'   extreme-score persons left pending. Without a finite Fair(M), an unanchored
 #'   JML extreme stays pending at or beyond either endpoint of its attainable
@@ -1849,6 +1851,7 @@ mfrm_d_study.tidymfrm <- function(x, design_grid = NULL, ..., plan = NULL) {
 print.tidymfrm <- function(x, ...) {
   x <- .tidymfrm_refresh(x)
   cat("== mfrmr assessment summary ==\n")
+  .mfrm_print_migration(.mfrm_migration(x$fit, x$diagnostics))
   cut_note <- .tidymfrm_cut_note(x$diagnostics$decisions, x$fit)
   if (length(cut_note)) cat(strwrap(cut_note), sep = "\n")
   cat(sprintf(
@@ -1999,6 +2002,10 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
       overview = if (!is.null(fit_summary)) fit_summary$overview else NULL,
       near_boundary = if (!is.null(fit_summary)) fit_summary$near_boundary else NULL,
       metadata = .mfrm_report_metadata(object),
+      migration = .mfrm_migration(object$fit, dg),
+      inference_scope = fit_summary$inference_scope,
+      linkage_notes = .tidymfrm_linkage_notes(object),
+      target_note = if (!is.null(object$gtheory) && .mfrm_reference_only(object$gtheory)) .mfrm_reference_note,
       report_tables = tables,
       model_label = if (!is.null(fit_summary)) .tidymfrm_model_label(object$fit, fit_summary),
       connectivity = object$connectivity,
@@ -2056,6 +2063,10 @@ print.summary.tidymfrm <- function(x, digits = 3L, max_rows = 12L, ...) {
   max_rows <- .mfrm_validate_max_rows(max_rows)
   cal <- x$metadata$calibration
   cat("Many-Facet Workflow Summary\n")
+  .mfrm_print_migration(x[["migration"]])
+  if (length(x[["target_note"]])) cat(x$target_note, "\n")
+  if (length(x[["linkage_notes"]]) > 1L) cat(x$linkage_notes[-1L], sep = "\n")
+  if (length(x[["inference_scope"]])) cat("Note:", x$inference_scope, "\n")
   .mfrm_print_groups(x$report_tables[["Latent group contrasts"]], digits, max_rows)
   if (is.data.frame(cal) && nrow(cal)) {
     lbl <- x$model_label %||% cal$Model[1L]
@@ -2133,7 +2144,8 @@ print.summary.tidymfrm <- function(x, digits = 3L, max_rows = 12L, ...) {
   }
   .mfrm_print_summary_table(
     "Cut-Score Decisions:", x$decisions,
-    c("CutFairM", "TotalPersons", "DecisionEligible", "PassCount", "PassRatePct"),
+    c("CutFairM", "TotalPersons", "FiniteMeasureCount", "ModelIntervalCount",
+      "DecisionEligible", "PendingCount", "PassCount", "PassRatePct"),
     "decisions", "summary(wf)", digits, max_rows
   )
   if (is.data.frame(x$dff_overview) && nrow(x$dff_overview)) {

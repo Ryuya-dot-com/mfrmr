@@ -1,3 +1,6 @@
+# Keep the normal critical value unrounded through plotting, as in confint().
+.mfrm_z95 <- stats::qnorm(.975)
+
 # ==============================================================================
 # Unified Color-Vision-Safe ggplot2 `plot()` Methods for `mfrmr`
 # Supports Okabe-Ito, Viridis, and Strict Monochrome + Redundant Shape/Linetype
@@ -137,10 +140,11 @@
   df <- do.call(rbind, parts)
   if (!nrow(df)) return(.mfrm_empty_mnsq_plot(df, facets_df$Level, statistics))
   if (fit_statistic == "both") df$Statistic <- factor(df$Statistic, levels = statistics)
-  se_use <- df$RealSE %||% df$ModelSE
+  se_use <- df$RealSE %||% rep(NA_real_, nrow(df))
   se_use[!ready | !is.finite(se_use) | se_use < 0] <- NA_real_
-  df$Low <- df$Estimate - 1.96 * se_use
-  df$High <- df$Estimate + 1.96 * se_use
+  se_use[df[["Fixed"]] %in% TRUE] <- NA_real_
+  df$Low <- df$Estimate - .mfrm_z95 * se_use
+  df$High <- df$Estimate + .mfrm_z95 * se_use
 
   if (compare) {
     basis_lvls <- c("Posterior-integrated", "Plug-in")
@@ -758,8 +762,8 @@
   df <- data.frame(
     Theoretical = theo,
     Observed = z_vec,
-    EnvLow = theo - 1.96 * se_env,
-    EnvHigh = theo + 1.96 * se_env,
+    EnvLow = theo - .mfrm_z95 * se_env,
+    EnvHigh = theo + .mfrm_z95 * se_env,
     Band = factor(ifelse(abs(z_vec) >= 2.0, "|z| >= 2.0", "|z| < 2.0"), levels = lvls)
   )
   cols <- stats::setNames(.mfrm_cvd_palette(2L, palette), lvls)
@@ -788,8 +792,8 @@
   }
   keep <- is.finite(slopes_df$Estimate)
   df <- slopes_df[keep, , drop = FALSE]
-  df$Low <- if (is.null(intervals)) pmax(0.0, df$Estimate - 1.96 * df$ModelSE) else intervals[keep, 1L]
-  df$High <- if (is.null(intervals)) df$Estimate + 1.96 * df$ModelSE else intervals[keep, 2L]
+  df$Low <- if (is.null(intervals)) pmax(0.0, df$Estimate - .mfrm_z95 * df$ModelSE) else intervals[keep, 1L]
+  df$High <- if (is.null(intervals)) df$Estimate + .mfrm_z95 * df$ModelSE else intervals[keep, 2L]
   lvls <- c("Low (< 0.80)", "Moderate (0.80 - 1.25)", "High (> 1.25)")
   df$Band <- factor(
     ifelse(df$Estimate < 0.80, "Low (< 0.80)", ifelse(df$Estimate > 1.25, "High (> 1.25)", "Moderate (0.80 - 1.25)")),
@@ -1705,8 +1709,8 @@ plot.mfrm_dff <- function(x,
   labels[no_est] <- paste0(labels[no_est], " [no estimate]")
   labels[no_ci] <- paste0(labels[no_ci], " [no interval]")
   tb$Elem <- factor(labels, levels = rev(unique(labels)))
-  tb$Low <- tb$Est - 1.96 * tb$SE_use
-  tb$High <- tb$Est + 1.96 * tb$SE_use
+  tb$Low <- tb$Est - .mfrm_z95 * tb$SE_use
+  tb$High <- tb$Est + .mfrm_z95 * tb$SE_use
   flag_v <- if ("Flagged" %in% names(tb)) tb$Flagged else ifelse(is.na(tb$pAdj), NA, tb$pAdj < 0.05)
   flag_label <- .mfrm_dff_flag_label(screened$overview$Adjustment)
   tb$Status <- factor(ifelse(is.na(flag_v), "Unavailable", ifelse(flag_v, flag_label, "No Flag")),

@@ -21,7 +21,7 @@ knitr::opts_chunk$set(
 `fit_mfrm()` and `mfrm_analysis()` support four maximum-likelihood estimators on the same data and model formula:
 
 - **`"JML"`**: Joint Maximum Likelihood (aligned with `FACETS`)
-- **`"MML"`**: Marginal Maximum Likelihood (package default; aligned with `TAM`)
+- **`"MML"`**: Marginal Maximum Likelihood (package default, comparable with `TAM` under matched specifications)
 - **`"CML"`**: Conditional Maximum Likelihood (aligned with `eRm`)
 - **`"JML_jeffreys"`**: Jeffreys/Firth-penalized Joint Maximum Likelihood
 
@@ -228,6 +228,25 @@ ggplot2::ggplot(
 ```
 
 Compare each estimate with the open diamond for that rater. Each panel shows a single realization of its design. To isolate the effect of panel length, hold the other design features constant. To evaluate coverage, repeat the simulation and track how often each method returns an interval and how often the interval includes the generating value. See [Simulation studies](simulation-and-batch.html).
+
+### Can a short panel support a 95% interval? {#short-panel-coverage}
+
+Suppose two panels of 12 listeners each score four common recordings. Another 72 recordings each receive eight ratings, either all from one panel or seven from one panel and one from the other. Both designs use 672 ratings. The target is the difference in mean severity between these particular panels on **ordinary recordings**.
+
+In a simulation with `mfrmr` 0.4.17, each listener scored 28 recordings. We generated normally distributed recording locations and listener severities for six-category comprehensibility and nine-category fluency scales. In a follow-up with **no extra panel difference on common recordings**, we fitted each method to the same ratings. The table gives the percentage of trials in which a nominal 95% interval covered the true panel difference.
+
+| Scale and ordinary assignment | Intervals returned per method | JML | CML | MML |
+| --- | ---: | ---: | ---: | ---: |
+| Comprehensibility, one panel | 2,000 | 92.40% | 94.70% | 95.15% |
+| Comprehensibility, both panels | 2,000 | 91.20% | 95.00% | 94.80% |
+| Fluency, one panel | 1,992 | 92.15% | 94.10% | 95.20% |
+| Fluency, both panels | 1,993 | 91.35% | 94.70% | 94.70% |
+
+Each percentage uses all 2,000 trials in the row, including any withheld intervals. Near 95%, the Monte Carlo standard error is about 0.49 percentage points. Ordinary JML fell short even with eight ratings per ordinary recording. For an additive unit-weight RSM, consider CML if the goal is a conditional comparison. MML is useful if the population model is defensible or population parameters matter. Check that the contrast is identified under each model.
+
+**What if common recordings are scored differently?** In a separate fluency simulation, we added 0.40 logits to the panel difference on the four common recordings alone. The additive model assumed the same difference everywhere. With ordinary JML, 1,650 of 10,000 trials covered the ordinary-recording target when only the common recordings linked panels. Cross-rating ordinary work raised that count to 6,376 of 10,000. Among returned intervals (9,974 and 9,978), average bias was +0.469 and +0.129 logits, respectively.
+
+[Check which recordings provide the link](get-started.html#shared-audio) before interpreting a narrow interval. Seek independent cross-ratings of ordinary work. These results give no universal minimum panel length. The follow-up did not assess CML or MML under the added shift, non-normal populations or dependence among clips from one speaker. Inference about new raters also requires a different sampling model.
 
 ## 3. How estimators handle examinee scores and extreme totals
 

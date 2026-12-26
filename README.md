@@ -31,7 +31,8 @@ wf <- mfrm_analysis(
   person = "Person",
   facets = c("Rater", "Criterion"),
   score = "Score",
-  model = "RSM"
+  model = "RSM",
+  rating_min = 1, rating_max = 4
 )
 
 glance(wf)[c("connected", "converged", "inference_status")]
@@ -78,6 +79,7 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 
 ## Choose your next step
 
+- **Work through a study.** [Five practical examples](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.html) cover essay pass decisions, shared recordings, fixed speaking pairs, group comparisons and rater training. [Compare interval coverage on short panels](https://ryuya-dot-com.github.io/mfrmr/articles/choosing-an-estimator.html) before relying on a nominal 95% interval.
 - **Offline quick start.** Run `vignette("mfrmr-get-started", package = "mfrmr")` in R for a short walkthrough with data preparation, interpretation, real-data fixes, and a minimal reporting checklist.
 - **Select a model.** [Compare estimators](https://ryuya-dot-com.github.io/mfrmr/articles/choosing-an-estimator.html) for calibration, population estimates or comparisons with FACETS.
 - **Compare raters.** Examine the assignments with `check_mfrm_connectivity()`. For planned comparisons, `mfrm_contrasts()` is available in the [0.4.5 release](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.5) and later.
@@ -85,9 +87,12 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 
 ## In development for 0.4.18
 
-When revisiting a calibration, keep the original ratings, assignment
-and package version. Follow `?mfrmr_migration` to compare the saved
-results with a new fit under the same assumptions.
+When revisiting a calibration, reproduce the original tables in the
+original environment. Then open the saved workflow in 0.4.18 and check
+`summary(wf)$migration` for the calibration and reading versions.
+Refit separately with the same ratings, assignment, scale and scoring
+rules. Follow `?mfrmr_migration` to compare unrounded estimates, intervals,
+eligible counts and held decisions.
 
 **Shared recordings (0.4.17).** If two listeners hear different recordings of the same script, a
 shared script can overstate their overlap. Supply the recording ID in

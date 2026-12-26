@@ -732,7 +732,8 @@ as.data.frame.mfrm_fit <- function(x, row.names = NULL, optional = FALSE, compon
     if (!identical(fit$method, "MML")) return(NULL)
     qc <- fit$quadrature_check
     q_final <- as.integer(fit$control$quad_points %||% NA_integer_)
-    mode <- if (isTRUE(fit$control$adaptive_quad)) "adaptive" else "fixed"
+    mode <- if (is.null(fit$control[["adaptive_quad"]])) "rule unknown" else
+      if (isTRUE(fit$control$adaptive_quad)) "adaptive" else "fixed"
     note <- .mfrm_quadrature_note(fit)
     if (!is.null(note)) {
         if (is.na(q_final)) return(note)
@@ -811,6 +812,7 @@ print.mfrm_fit <- function(x, ...) {
     if (!is.null(x$explanatory)) {
         cat("  Explanatory Covariate Terms:", nrow(x$explanatory), "\n")
     }
+    .mfrm_print_migration(.mfrm_migration(x))
     scope <- .mfrm_calibration_scope(x, readiness)
     notes <- c(if (!is.null(assumption)) assumption$note, scope)
     if (length(notes)) {
@@ -914,6 +916,7 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     if (!is.null(group_contrasts))
         out$group_contrasts <- .mfrm_requested_groups(object, group_contrasts, level, se_type)
     out$methods_specification <- .mfrm_methods_specification_text(object)
+    out$migration <- .mfrm_migration(object)
     class(out) <- c("summary.mfrm_fit", "list")
     out
 }
@@ -1082,6 +1085,7 @@ print.summary.mfrm_fit <- function(x, digits = 3L, max_rows = 12L, ...) {
     }
     if (!is.null(x$error)) cat("Error:", x$error, "\n")
     if (!is.null(x$quadrature)) cat("Quadrature:", x$quadrature, "\n")
+    .mfrm_print_migration(x[["migration"]])
     if (length(x$inference_scope)) cat("Note:", x$inference_scope, "\n")
     if (!is.null(x$population$fixed_assumption)) cat("Note:", x$population$fixed_assumption$note, "\n")
     use_post <- identical(o$Method, "MML") &&

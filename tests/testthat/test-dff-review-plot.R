@@ -7,7 +7,7 @@ test_that("review pages use the original inference family and one scale", {
   expect_identical(b[[1]]$data$Level, c("R04", "R01"))
   expect_identical(b[[2]]$data$Level, "R02")
   expect_equal(b[[1]]$data$pAdj, a$table$pAdj[c(4, 1)])
-  expect_equal(b[[1]]$data$High, (a$table$Contrast + 1.96 * a$table$SandwichSE)[c(4, 1)])
+  expect_equal(b[[1]]$data$High, (a$table$Contrast + qnorm(.975) * a$table$SandwichSE)[c(4, 1)])
   limits <- function(p) ggplot2::ggplot_build(p)$layout$panel_params[[1]]$x.range
   expect_equal(limits(b[[1]]), limits(b[[2]]))
   expect_match(b[[2]]$labels$x, "4 tests")

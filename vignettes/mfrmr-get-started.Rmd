@@ -101,11 +101,14 @@ wf <- mfrm_analysis(
 
 glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status")]
 tidy(wf, "raters")[c("term", "estimate", "std.error", "fair_m", "infit_mnsq", "flag")]
-summary(wf)$decisions[c("CutFairM", "TotalPersons", "DecisionEligible", "PassCount", "ProbabilityBasis")]
+summary(wf)$decisions[c("CutFairM", "TotalPersons", "DecisionEligible", "PassCount",
+                        "PendingCount", "ProbabilityBasis")]
 plot(wf, type = "wright")
 ```
 
-**How to read the rater table:**
+Suppose each writer submitted one essay. At the 2.50 Fair Average cut, 26 of 48 eligible writers pass and none are pending. Use the eligible count at each cut as the denominator. Review uncertainty near the cut separately. A pending decision leaves the outcome unresolved.
+
+**How to read the rater table**
 
 - **`inference_status`**: Check this before interpreting intervals. `"ready"`
   means the design and calibration passed all numerical checks.
@@ -167,6 +170,13 @@ c(ready = summary(fit_obs)$readiness$ready,
 ```
 
 ## 5. Minimal reporting checklist for a thesis or paper
+
+```{r report-workflow}
+summary(wf)$migration
+report <- render_mfrm_report(wf, include_rater_cards = FALSE)
+```
+
+The report is a character string in Markdown. To save an HTML copy, add `format = "html", file = "essay-summary.html"` and choose an unused filename. Keep the original ratings, script and output. When reopening a saved workflow, check the versions that calibrated and read the fit. To repeat the estimation, run the same analysis on the original rows in a separate session.
 
 1. **Design and connectivity**: Number of examinees, ratings, facets, missing
    data handling, and `connected` / `n_subsets`.

@@ -3791,10 +3791,12 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
 }
 
 .mfrm_dff_counts <- function(ov) {
-  counts <- sprintf("Excluded: %d | Tested: %d | Unavailable: %d | Adjustment: %s (n = %d)",
-          ov$ElementsExcluded %||% NA_integer_, ov$ElementsTested,
-          ov$ElementsUnavailable %||% NA_integer_, ov$Adjustment %||% NA_character_,
-          ov$AdjustmentN %||% NA_integer_)
+  excluded <- ov$ElementsExcluded %||% NA_integer_
+  adjustment <- if (is.na(ov$Adjustment %||% NA_character_)) "not recorded" else
+    sprintf("%s (n = %d)", ov$Adjustment, ov$AdjustmentN)
+  counts <- sprintf("Excluded: %s | Tested: %d | Unavailable: %d | Adjustment: %s",
+          if (is.na(excluded)) "not recorded" else excluded, ov$ElementsTested,
+          ov$ElementsUnavailable %||% NA_integer_, adjustment)
   minimum <- if (is.finite(ov$MinObs %||% NA_real_))
     sprintf("Minimum %d ratings per group", ov$MinObs)
   paste(c(minimum, counts, .mfrm_dff_small_group_note(ov),

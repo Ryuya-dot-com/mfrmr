@@ -111,7 +111,7 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
         (if (length(groups_vec)) groups_vec[1L] else NA_character_)
     foc_val <- if (is_mg) NA_character_ else (settings$focal %||% tbl[["FocalGroup"]][1L] %||% NA_character_)
     ov <- data.frame(Method = method, Facet = settings$facet %||% tbl$Facet[1L] %||% NA_character_,
-        Group = settings$group %||% NA_character_,
+        Group = settings[["group"]] %||% NA_character_,
         Reference = ref_val,
         Focal = foc_val,
         Design = if (is_mg) "multigroup" else "pairwise",
@@ -125,7 +125,7 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
         ElementsExcluded = if (known) sum(!eligible) else NA_integer_,
         ElementsTotal = if (known) length(levels) else NA_integer_,
         ElementsEligible = if (known) sum(eligible) else NA_integer_,
-        MinObs = eligibility$MinObs[1L] %||% NA_integer_, Adjustment = adj,
+        MinObs = eligibility[["MinObs"]][1L] %||% NA_integer_, Adjustment = adj,
         AdjustmentN = sum(in_adj), ContrastUnit = if (is.na(method)) NA_character_ else
             if (method == "mh") "score points" else "logits", stringsAsFactors = FALSE)
     ov$RepeatedLevels <- sum(screen$RepeatedWithinPerson)
@@ -137,15 +137,17 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
             pmin(eligibility$PersonsRef[eligible], eligibility$PersonsFocal[eligible])
         } else integer(0)
     } else integer(0)
-    ov$SinglePersonLevels <- sum(is.finite(min_p_elig) & min_p_elig == 1L)
-    ov$SmallGroupLevels <- sum(is.finite(min_p_elig) & min_p_elig >= 2L & min_p_elig <= 4L)
+    # Zero is informative only when all eligible levels have person counts.
+    counts_known <- known && length(min_p_elig) == sum(eligible) && all(is.finite(min_p_elig))
+    ov$SinglePersonLevels <- if (counts_known) sum(min_p_elig == 1L) else NA_integer_
+    ov$SmallGroupLevels <- if (counts_known) sum(min_p_elig >= 2L & min_p_elig <= 4L) else NA_integer_
     if ("MirrorLevel" %in% names(screen))
         ov$MirrorPairs <- sum(!is.na(screen$MirrorLevel)) %/% 2L
     persons <- if (identical(method, "mh") &&
                    (identical(settings[["mh_matching"]], "plan_total") || !any(eligible)))
         settings[["mh_persons"]]
     list(overview = ov, screening = screen, mh_persons = persons,
-         review = .mfrm_dff_review(screen, eligibility, persons, settings[["support"]]))
+         review = .mfrm_dff_review(screen, eligibility %||% tbl, persons, settings[["support"]]))
 }
 
 summary.mfrm_dff <- function(object, ...) {

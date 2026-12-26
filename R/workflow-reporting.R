@@ -28,6 +28,13 @@
   d
 }
 
+# Format once at the requested number of decimal places. A second
+# conversion via significant digits can silently truncate Word cells.
+.mfrm_report_number <- function(v, digits) {
+  ifelse(is.na(v), "NA",
+         ifelse(!is.finite(v), as.character(v), sprintf(paste0("%.", digits, "f"), v)))
+}
+
 .tidymfrm_fmt_df_md <- function(df, digits = 3L) {
   if (is.null(df) || nrow(df) == 0L) return("No rows to display.")
   d <- as.data.frame(df, stringsAsFactors = FALSE)
@@ -35,12 +42,7 @@
   fmt_col <- function(v) {
     if (is.logical(v)) return(ifelse(is.na(v), "NA", ifelse(v, "Yes", "No")))
     if (is.integer(v)) return(ifelse(is.na(v), "NA", as.character(v)))
-    if (is.numeric(v)) {
-      return(ifelse(
-        is.na(v), "NA",
-        ifelse(!is.finite(v), as.character(v), sprintf(paste0("%.", digits, "f"), v))
-      ))
-    }
+    if (is.numeric(v)) return(.mfrm_report_number(v, digits))
     as.character(ifelse(is.na(v), "NA", v))
   }
   escape_cell <- function(x) vapply(x, function(value) {
@@ -515,6 +517,7 @@ format_mfrm_table <- function(x,
         "evaluable plans that reach the target is %.0f per person (%s, projected %s = %.*f)."),
         metric, target, chosen$TotalRatingsPerPerson[1L], allocation, metric, digits, chosen[[metric]][1L])
     }
+    if (.mfrm_reference_only(gt)) note <- gsub("target", "reference", note, fixed = TRUE)
     notes <- c(notes, note)
   }
   equal_count <- ds[ds$TotalRatingsPerPerson %in% budgets,
@@ -708,15 +711,18 @@ format_mfrm_table <- function(x,
     stop("Run `step_mfrm_diagnose(dff_group = ...)` before plotting DFF results.", call. = FALSE)
   }
   st <- dg$dff_settings %||% list()
+  if (is.na(st[["method"]] %||% NA_character_)) {
+    stop("Rerun DFF screening to verify the method and contrast units before plotting.", call. = FALSE)
+  }
   dff_obj <- list(
-    method = st$method %||% "raju_welch",
+    method = st$method,
     facet = st$facet %||% x$spec$rater_facet %||% "",
-    group = st$group %||% "",
+    group = st[["group"]],
     design = st$design %||% "pairwise",
     groups = st$groups,
     reference = st$reference,
     focal = st$focal,
-    p_adjust = st$p_adjust %||% "holm",
+    p_adjust = st$p_adjust,
     sign_note = st$sign_note,
     facet_sign = st$facet_sign %||% -1,
     repeated = st$repeated,
@@ -974,12 +980,14 @@ format_mfrm_table <- function(x,
 
   pop <- fit$population %||% list()
   if (identical(fit$method, "MML")) {
-    pmode <- as.character(pop$mode %||% "estimated")
+    pmode <- as.character(pop$mode %||% "unknown")
     psig <- as.numeric(pop$sigma %||% NA_real_)
     pcoef <- pop$coefficients
     ptab <- pop$table
     sd_estimated <- is.data.frame(ptab) && "SD" %in% as.character(ptab$Term)
-    if (identical(pmode, "fixed")) {
+    if (identical(pmode, "unknown")) {
+      origin_parts <- c(origin_parts, "the population specification was not recorded")
+    } else if (identical(pmode, "fixed")) {
       origin_parts <- c(origin_parts, sprintf(
         "the latent person distribution was fixed at N(0, %.3g^2) (mean fixed at 0 logits, SD fixed at %.3g %s)",
         psig, psig, if (isTRUE(all.equal(psig, 1.0))) "logit" else "logits"
@@ -1005,10 +1013,10 @@ format_mfrm_table <- function(x,
     origin_parts <- c(origin_parts,
       "person abilities were conditioned out via sufficient total scores during facet calibration (no person distribution assumed)")
   } else {
-    xt <- ctrl$xtreme %||% 0.0
+    xt <- ctrl[["xtreme"]]
     origin_parts <- c(origin_parts, sprintf(
-      "person abilities were estimated jointly with facet locations (extreme-score adjustment xtreme = %.3g)",
-      as.numeric(xt)
+      "person abilities were estimated jointly with facet locations (extreme-score adjustment xtreme = %s)",
+      if (is.null(xt)) "unknown" else sprintf("%.3g", xt)
     ))
   }
 
@@ -1077,7 +1085,8 @@ format_mfrm_table <- function(x,
   q_txt <- ""
   if (identical(fit$method, "MML")) {
     qp <- ctrl$quad_points %||% NA_integer_
-    qmode <- if (isTRUE(ctrl$adaptive_quad)) "adaptive" else "fixed"
+    qmode <- if (is.null(ctrl[["adaptive_quad"]])) "unspecified" else
+      if (isTRUE(ctrl$adaptive_quad)) "adaptive" else "fixed"
     if (is.finite(qp)) {
       q_txt <- sprintf(" with %d-point %s Gauss-Hermite quadrature", as.integer(qp), qmode)
     }
@@ -1106,7 +1115,8 @@ format_mfrm_table <- function(x,
       design_txt <- if (is_mg && is.finite(grp_cnt)) {
         sprintf("%d-group omnibus tests with protected pairwise follow-ups", grp_cnt)
       } else {
-        sprintf("two-group comparison (%s vs. %s)", as.character(st$focal %||% "focal"), as.character(st$reference %||% "reference"))
+        sprintf("two-group comparison (%s vs. %s)", st$focal %||% dg$dff[["FocalGroup"]][1L] %||% "focal",
+                st$reference %||% dg$dff[["ReferenceGroup"]][1L] %||% "reference")
       }
       pur_txt <- ""
       if (!is.null(st$purification) && isTRUE(st$purification$enabled)) {
@@ -1121,17 +1131,18 @@ format_mfrm_table <- function(x,
       } else {
         ""
       }
-      extra_sentences <- c(extra_sentences, sprintf(
-        "Differential facet functioning (DFF) for %s across %s was screened using %s (%s; min_obs = %s; %s adjustment%s%s).",
-        as.character(st$facet %||% wf$spec$rater_facet %||% "the target facet"),
-        as.character(st$group %||% "group"),
-        as.character(st$method %||% "default"),
-        design_txt,
-        as.character(st$min_obs %||% dg$dff_eligibility$MinObs[1L] %||% 10L),
-        as.character(st$p_adjust %||% "holm"),
-        sw_txt,
-        pur_txt
-      ))
+      # The saved eligibility table records the threshold actually applied.
+      # Neither the current defaults nor adjusted p-values identify old settings.
+      minimum <- dg[["dff_eligibility"]][["MinObs"]][1L] %||% NA_integer_
+      details <- c(design_txt, if (is.finite(minimum)) paste("min_obs =", minimum),
+                   if (!is.na(st$p_adjust %||% NA_character_)) paste(st$p_adjust, "adjustment"))
+      extra_sentences <- c(extra_sentences, paste0(
+        "Differential facet functioning (DFF) for ", st$facet %||% dg$dff[["Facet"]][1L] %||% "the target facet",
+        if (!is.na(st[["group"]] %||% NA_character_)) paste(" across", st[["group"]]),
+        " was screened",
+        if (!is.na(st$method %||% NA_character_)) paste(" using", st$method),
+        " (", paste(details, collapse = ", "), sw_txt, pur_txt, ")."
+      ), .tidymfrm_dff_migration_note(dg))
     }
     dr <- wf[["drift"]]
     if (!is.null(dr)) {
@@ -1476,7 +1487,11 @@ render_mfrm_report <- function(x,
     }
   }
   manifest <- x$fit$provenance$manifest
-  if (!is.null(x$fit)) manifest["calibration_mfrmr"] <- .mfrm_calibration_version(x$fit)
+  if (!is.null(x$fit)) {
+    manifest["calibration_mfrmr"] <- .mfrm_calibration_version(x$fit)
+    if (length(x$diagnostics[["withheld_cuts"]]) || NROW(x$diagnostics$decisions))
+      manifest["min_obs_for_decision"] <- as.character(x$diagnostics[["min_obs_for_decision"]] %||% "unknown")
+  }
   if (!is.null(rater)) {
     intervals[["Reproducibility manifest"]] <- .mfrm_report_manifest(manifest)
     if (!is.null(reference_plan)) {
@@ -1748,11 +1763,11 @@ render_mfrm_report <- function(x,
             paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
                   collapse = ", "))
   }
-  start_here <- c(cut_note, nb_note, .tidymfrm_review_note(x, readiness),
+  start_here <- c(.mfrm_migration(x$fit, dg)$notes, cut_note, nb_note, .tidymfrm_review_note(x, readiness),
                   if (isFALSE(readiness$ready))
                     "Use the fitted values for diagnosis only. Defer rater judgments and check each planned comparison separately.",
                   group_overview, lead, design,
-                  if (isTRUE(conn$rater_linkage$n_components > 1L)) linkage,
+                  if (length(linkage) > 1L) linkage,
                   if (!isFALSE(readiness$ready)) calibration, fit_summary$population$fixed_assumption$note,
                   fit_summary$inference_scope, review[1L], group_note,
                   .tidymfrm_small_panel_note(dg),

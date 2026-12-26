@@ -163,7 +163,9 @@ inverse. \code{DecisionEligible} (aliased as \code{PassAvailable}) counts person
 eligible for pass/fail classification, including verified unanchored extreme
 totals at interior cutoffs via monotone dominance (subject to
 \code{min_obs_for_decision}, default \code{2L}). \code{FiniteMeasureCount}
-counts finite logit measures (the denominator for scale summaries),
+counts finite logit measures. \code{ModelIntervalCount} counts persons with
+two finite 95\% model interval endpoints, regardless of cutoff eligibility.
+This count differs from the number with usable cutoff probabilities.
 \code{ExtremeResolved} counts unanchored JML extreme totals resolved by
 monotone dominance, and \code{ExtremeExcluded} counts extreme-score persons
 left pending. Without a finite Fair(M), an unanchored JML extreme stays

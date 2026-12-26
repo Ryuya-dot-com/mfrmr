@@ -6,6 +6,12 @@ This version is unreleased. The focus is on reproducing earlier analyses
 and checking which results need a refit. See `?mfrmr_migration` before
 opening saved results or regenerating reports.
 
+Compare the saved cutoff rules, group screening counts and interval
+basis before acting on a regenerated report. Use the getting-started
+guide for examples with writing, recordings, pairs, group comparisons
+and repeated assessments. Short rating panels can yield unreliable
+intervals even when estimation converges.
+
 Highlights since the `0.4.5` release include the following changes.
 
 - **Shared performances and repeated assessments (0.4.17).** Count

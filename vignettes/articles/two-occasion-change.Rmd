@@ -200,6 +200,27 @@ stopifnot(nrow(lost) == 1L, lost$Status == "unobserved_contrast_level",
           lost$FamilySize == 8L, is.na(lost$pAdj), is.na(lost$SharedReferences))
 ```
 
+### Could we compare the groups without a stable recording?
+
+Suppose the links are in doubt. Keep the same ratings but give each recording a separate location at each occasion. Here we use ordinary JML so a common population distribution cannot supply a link. We expect two separate assignment components. The example suppresses the corresponding connectivity warning and checks each contrast directly.
+
+```{r separate-recordings}
+separate <- mfrm_change_design(
+  speaking, target = "Rater", reference = "Recording", occasion = "Occasion",
+  occasions = c("Baseline", "FollowUp"), group = "Group",
+  difference = c("Trained", "Control"), reference_by_occasion = TRUE
+)
+fit_sep <- fit_mfrm(
+  separate$data, "ChangeReference", "ChangeTarget", "Score",
+  model = "RSM", method = "JML", rating_min = 1, rating_max = 4,
+  warn_connectivity = FALSE
+)
+unlinked <- mfrm_change_estimates(fit_sep, separate, tolerance = 0.30)
+unlinked[, c("Contrast", "Status", "SharedReferences", "SharedPersons")]
+```
+
+There are zero stable references. Leave each group's absolute change and the overall change unreported. Both groups still score the same recordings *within* each occasion. We can compare the two within-occasion gaps because the unknown origin cancels in each gap. The 32 shared IDs on opposite signs of that contrast are 16 recording locations at each of two visits. They provide no evidence of stability across visits. The following report returns to the original MML analysis of repeated recordings.
+
 ### Flipping `target` and `reference` to measure examinee growth
 
 To measure examinee change, set `target = "Student"`, `reference = "Rater"`, and `occasion = "Term"`. The default negative facet sign makes a higher student location predict a **lower** rating. If a positive change should indicate improvement, use `spec = list(positive_facets = "ChangeTarget")` in `fit_mfrm()`.

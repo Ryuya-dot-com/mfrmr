@@ -2,6 +2,16 @@
 
 Unreleased.
 
+- Inspect `summary(x)$migration` on a fitted model or workflow to identify
+  the original calibration, the current reader and any missing settings.
+  Earlier tables may have used a different interval basis. Normal 95%
+  plot limits now use the full quantile. Word tables retain the requested
+  decimal places for measurements and rates across wide table sections.
+- Cutoff tables distinguish finite measures, finite 95% model intervals,
+  eligible decisions and pending cases. Recover the minimum rating count
+  before reusing decisions from a workflow that lacks it.
+- Earlier group screens keep recorded counts and identify missing rules.
+  A saved D-study without target information labels 0.80 as a reference.
 - See `?mfrmr_migration` for how to check what raters shared when
   revisiting a calibration with multiple recordings per script.
 

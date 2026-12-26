@@ -6,6 +6,31 @@
   .mfrm_dff_summary(dg[["dff"]], dg[["dff_eligibility"]], settings)
 }
 
+# A saved table can retain tests and rating counts without the original
+# selection rule, adjustment or number of distinct people.
+.tidymfrm_dff_migration_note <- function(dg) {
+  e <- dg[["dff_eligibility"]]
+  if (is.null(dg[["dff"]]) && is.null(e)) return(NULL)
+  st <- dg[["dff_settings"]]
+  people <- if ("GroupsTotal" %in% names(e)) {
+    dg[["dff_support"]][["Persons"]]
+  } else if (all(c("PersonsRef", "PersonsFocal") %in% names(e))) {
+    c(e$PersonsRef, e$PersonsFocal)
+  }
+  missing <- c(
+    if (is.na(st[["group"]] %||% NA_character_)) "group column",
+    if (is.na(st[["method"]] %||% NA_character_)) "screening method",
+    if (!is.finite(e[["MinObs"]][1L] %||% NA_integer_)) "minimum ratings per group",
+    if (is.na(st[["p_adjust"]] %||% NA_character_)) "adjustment rule",
+    if (!length(people) || anyNA(people)) "person counts"
+  )
+  if (length(missing)) paste0(
+    "The saved DFF result lacks ", paste(missing, collapse = ", "),
+    ". Rerun DFF screening with step_mfrm_diagnose() on the original ratings ",
+    "using the documented group, method, minimum and adjustment."
+  )
+}
+
 # Use the audited screening table, including excluded levels. Never infer a
 # decision from a rounded p-value or treat a missing count as zero.
 .mfrm_dff_review <- function(screen, eligibility, persons, support = NULL) {
@@ -18,7 +43,8 @@
     e <- eligibility[match(screen$Level, eligibility$Level), , drop = FALSE]
     describe <- function(group, ratings, people) {
       label <- sprintf("%s (%d ratings", group, ratings)
-      if (length(people)) label <- paste0(label, sprintf(", %d people", people))
+      label <- paste0(label, ifelse(is.finite(people %||% NA_integer_),
+                                    sprintf(", %d people", people), ", person count unavailable"))
       if (NROW(persons) && all(c("MatchedPersons", "UsablePersons") %in% names(persons))) {
         rows <- persons[persons$Group %in% group, , drop = FALSE]
         r <- rows[match(screen$Level, rows$Level), , drop = FALSE]
@@ -28,8 +54,8 @@
       }
       paste0(label, ")")
     }
-    evidence <- paste(describe(e$ReferenceGroup, e$ObsRef, e$PersonsRef),
-                      describe(e$FocalGroup, e$ObsFocal, e$PersonsFocal), sep = " / ")
+    evidence <- paste(describe(e$ReferenceGroup, e$ObsRef, e[["PersonsRef"]]),
+                      describe(e$FocalGroup, e$ObsFocal, e[["PersonsFocal"]]), sep = " / ")
     excluded <- status == "excluded"
     if (any(excluded) && "MinObs" %in% names(e))
       evidence[excluded] <- paste(evidence[excluded], sprintf("Minimum per group = %d ratings.", e$MinObs[excluded]))

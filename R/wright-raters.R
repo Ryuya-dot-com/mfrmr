@@ -52,6 +52,8 @@
     if (!NROW(s) || is.null(dg$dff_eligibility) || !identical(ov$Facet, facet) ||
         anyDuplicated(s$Level) || !setequal(d$Element, s$Level))
       stop("Use a workflow with step_mfrm_diagnose(dff_group = ...) for this rater facet.", call. = FALSE)
+    if (is.na(ov$Group) || is.na(ov$Method) || is.na(ov$Adjustment))
+      stop("Rerun DFF screening to verify the group, method and adjustment for the Wright map.", call. = FALSE)
     i <- match(d$Element, s$Level)
     d$Status <- .mfrm_dff_decision(s$Status[i])
     d$Reason <- s$Reason[i]

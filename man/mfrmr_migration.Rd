@@ -7,6 +7,37 @@ results separate. Run the same explicit specification in the new version,
 then change one assumption at a time. A matching coefficient alone does
 not establish matching predictions, covariance or inference eligibility.
 }
+\section{Read a saved fit without changing its history}{
+For an additive fit or a fitted workflow, inspect
+\code{summary(x)$migration}. Compare \code{calibration_version} with
+\code{reader_version}. An unknown version cannot be recovered from the
+class name. Keep the original source, script, input rows and unrounded
+outputs. The reader can recompute a display without changing the saved fit.
+Check \code{action} and all the \code{notes} together.
+\describe{
+  \item{\code{read}}{The recorded settings allow inspection. Check the
+  separate readiness result and the status of each comparison.}
+  \item{\code{check_intervals}}{Match the interval basis before comparing
+  two tables. The same location can have a 95\% interval covering zero
+  with Real SE and excluding zero with Model SE. Choose the basis before
+  inspecting the result. Neither interval tests a difference between raters.}
+  \item{\code{rediagnose}}{Recover the original settings and rerun
+  \code{\link{step_mfrm_diagnose}}. Without the minimum rating count,
+  the workflow keeps the cutoffs in \code{migration$cut_scores} and
+  withholds classifications. Check the group counts and adjustment
+  family before interpreting earlier group screens.}
+  \item{\code{recover_specification}}{Recover missing calibration settings
+  from the original script. To change the population, integration rule or
+  model, refit the original ratings. Incompatible calibrations can stop
+  before a summary is available. Keep the original file for reproduction
+  in its original version.}
+}
+For each cutoff compare \code{FiniteMeasureCount}, \code{ModelIntervalCount}
+(finite 95\% model intervals), \code{DecisionEligible} and \code{PendingCount}.
+At an interior cutoff a highest or lowest possible score can resolve a
+decision even when ordinary JML has no finite estimate. A 90\% borderline
+screen answers a separate question about uncertainty near that cutoff.
+}
 \section{Recheck what raters shared}{
 If raters heard different recordings of the same script, recover the
 recording identifiers from the original assignments. Run
@@ -28,7 +59,10 @@ To reproduce the separate targets introduced in 0.4.16, check
 \code{TargetG} and \code{TargetPhi} in the results from
 \code{\link{mfrm_d_study}}. For an ANOVA or MINQUE(0) grid,
 look in the \code{coefficients} table. If the columns are absent,
-consult the original analysis settings.
+consult the original analysis settings. A complete constant pair of target
+columns can recover missing target metadata. Without either record, the
+reader uses 0.80 as a reference for each projection. Inspect
+\code{summary(g)$target_note} before using those recommendations.
 \code{MeetsTargetG} and \code{MeetsTargetPhi} use the saved targets.
 \code{MeetsG80} and \code{MeetsPhi80} always use 0.80. An unavailable
 coefficient gives \code{NA} for both checks on that coefficient.
@@ -120,8 +154,10 @@ that intentionally withhold invalid results.
   default, current MML estimates the latent mean and SD.}
   \item{MML quadrature}{Use \code{control = list(mml_integration = "fixed",
   quad_points = 31L)} to match a fixed 31-node Gauss-Hermite grid.}
-  \item{JML extreme-score adjustment}{Use \code{control = list(facets_compat = TRUE)}
-  with unpenalized \code{method = "JML"} in \code{fit_mfrm()}.
+  \item{JML extreme-score adjustment}{Check the entry point. In 0.3.2
+  and 0.4.5, direct ordinary JML in \code{fit_mfrm()} used zero and
+  \code{step_mfrm_measure()} used 0.3. Keep zero for a direct fit that
+  used zero. Check the original script for overrides.
   For \code{mfrm_analysis()} use \code{method = "JML"} and
   \code{measure = list(xtreme = 0.3)} to match the earlier adjustment when
   discrimination is fixed and order checks pass. Current JML defaults to
@@ -344,7 +380,7 @@ that intentionally withhold invalid results.
   Where the adjustment preserves score order and discrimination is fixed,
   repeat the 0.4.5 workflow setting with
   \code{step_mfrm_measure(wf, method = "JML", xtreme = 0.3)} or supply
-  \code{xtreme = 0.3} to \code{mfrm_analysis()}. Check the original
+  \code{measure = list(xtreme = 0.3)} to \code{mfrm_analysis()}. Check the original
   \code{fit$control$xtreme} before refitting. A change in this setting
   can change the number of usable Fair averages and pass rates.
   It can also change Laplace-penalized JML calibration.
@@ -508,6 +544,8 @@ solid histogram bars with the right-hand Fair average ruler. To keep a
 numeric ruler beside shaded Wright maps, supply \code{fair_average = TRUE}.
 Wright maps now spread crowded facet columns horizontally. Use the
 interactive plot or the coefficient table to identify individual elements.
+Rater and pathway plots use the full normal quantile for 95\% Real-SE
+intervals. Compare their endpoints with \code{tidy(f, se_type = "real")}.
 The \code{"persons"} plot now uses the normal quantile from \code{confint()}.
 To reproduce the previous 1.96 multiplier for positive Real SEs, pass
 \code{level = 2 * pnorm(1.96) - 1}. Fixed locations have no estimated interval.
@@ -523,6 +561,8 @@ f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
               model = "RSM", method = "MML", rating_min = 1, rating_max = 4,
               control = list(quad_points = 31L, mml_integration = "auto"))
 # Record the calibration version and selected integration order.
+summary(f)$migration[c("calibration_version", "reader_version", "action",
+                        "population", "population_sd", "quad_points")]
 f$provenance$manifest[["calibration_mfrmr"]]
 f$quadrature_check[c("orders", "selected_order", "stable")]
 # Compare the SAME coordinates across saved outputs. A free parameter

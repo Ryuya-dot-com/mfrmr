@@ -72,6 +72,7 @@
 }
 
 .mfrm_refresh_gstudy <- function(x) {
+  if (.mfrm_reference_only(x)) x$reference_only <- TRUE
   # Recompute observed harmonic denominators and coefficients from saved variance components.
   refresh_rows <- function(d) {
     z <- .mfrm_gstudy_metrics(d$UniverseVar, d$RelErrorVar, d$AbsErrorVar)

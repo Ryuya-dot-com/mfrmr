@@ -14,10 +14,19 @@
                                   per_page = NULL, page = NULL, ask = TRUE, show_matching = FALSE) {
   if (!isTRUE(show_matching) && !isFALSE(show_matching))
     stop("show_matching must be TRUE or FALSE.", call. = FALSE)
-  if (identical(screened$overview$Design, "multigroup") || "GroupsTotal" %in% names(eligibility)) {
+  ov <- screened$overview
+  multi <- identical(ov$Design, "multigroup") || "GroupsTotal" %in% names(eligibility)
+  if (!multi && !all(c("Level", "PersonsRef", "PersonsFocal") %in% names(eligibility)))
+    stop("Rerun DFF screening to save person counts for the review plot.", call. = FALSE)
+  if (is.na(ov$Method) || is.na(ov$Adjustment))
+    stop("Rerun DFF screening to verify the method and adjustment for the review plot.", call. = FALSE)
+  adjust <- if (!ov$ElementsTested) "No tests" else if (identical(ov$Adjustment, "none")) {
+    "Unadjusted p"
+  } else sprintf("%s adjustment (%d tests)", if (identical(ov$Adjustment, "holm")) "Holm" else
+                   ov$Adjustment, ov$AdjustmentN)
+  if (multi) {
     if (show_matching)
       stop("show_matching applies only to two-group MH results.", call. = FALSE)
-    ov <- screened$overview
     d <- screened$screening
     at <- match(d$Level, eligibility$Level)
     tb <- as.data.frame(tb)
@@ -51,10 +60,6 @@
       .mfrm_cvd_palette(3, palette)[c(1, 2, 3, 3, 3)]
     states <- c("not_flagged", "flagged", "unavailable", "excluded", "tested")
     method <- .mfrm_dff_method_label(ov$Method)
-    adjust <- if (!ov$ElementsTested) "No tests" else if (identical(ov$Adjustment, "none")) {
-      "Unadjusted p"
-    } else sprintf("%s adjustment (%d tests)", if (identical(ov$Adjustment, "holm")) "Holm" else
-                     ov$Adjustment, ov$AdjustmentN)
     p <- ggplot2::ggplot(d, ggplot2::aes(y = .data$Row)) +
       ggplot2::geom_text(ggplot2::aes(label = .data$GrpTxt), x = cols[1], size = text_size) +
       ggplot2::geom_text(ggplot2::aes(label = .data$MinObsTxt), x = cols[2], size = text_size) +
@@ -77,10 +82,7 @@
                                 unique(d$Reason[!is.na(d$Reason) & nzchar(d$Reason)]))
     return(.mfrm_plot_pages(p, seq_len(nrow(d)), per_page, page, ask, total))
   }
-  if (!all(c("Level", "PersonsRef", "PersonsFocal") %in% names(eligibility)))
-    stop("Rerun DFF screening to save person counts for the review plot.", call. = FALSE)
   tb <- as.data.frame(tb)
-  ov <- screened$overview
   d <- screened$screening
   at <- match(d$Level, eligibility$Level)
   d$PersonsRef <- eligibility$PersonsRef[at]
@@ -118,8 +120,8 @@
   se <- if (any(is.finite(tb[["SandwichSE"]]))) "SandwichSE" else "SE"
   d$Est <- (tb$Contrast %||% NA_real_)[i]
   d$SE_use <- (tb[[se]] %||% NA_real_)[i]
-  d$Low <- d$Est - 1.96 * d$SE_use
-  d$High <- d$Est + 1.96 * d$SE_use
+  d$Low <- d$Est - .mfrm_z95 * d$SE_use
+  d$High <- d$Est + .mfrm_z95 * d$SE_use
   d$pAdj <- (tb$pAdj %||% NA_real_)[i]
   d$Decision <- .mfrm_dff_decision(d$Status)
   why <- c(no_reference_ratings = "No ref. ratings", no_focal_ratings = "No focal ratings",
@@ -177,18 +179,16 @@
   direction <- if (!has_points) "No estimates" else if (identical(ov$Method, "mh")) {
     sub(" Positive means.*", "", sign_note %||% "Score points")
   } else sprintf("Focal - reference (%s)", ov$ContrastUnit)
-  adjust <- if (!ov$ElementsTested) "No tests" else if (identical(ov$Adjustment, "none")) {
-    "Unadjusted p"
-  } else sprintf("%s adjustment (%d tests)", if (identical(ov$Adjustment, "holm")) "Holm" else
-                   ov$Adjustment, ov$AdjustmentN)
+  minimum <- if (is.finite(ov$MinObs)) sprintf("Minimum %d ratings per group.", ov$MinObs) else
+    "Minimum ratings per group unavailable."
   detail <- if (any(is.finite(d$Low))) {
     sprintf("Unadjusted 95%% Wald intervals (%s). Decisions use the saved tests.",
             if (se == "SandwichSE") "sandwich SE" else "SE")
-  } else sprintf("Minimum %d ratings per group. No intervals available.", ov$MinObs)
+  } else paste(minimum, "No intervals available.")
   if (show_matching) {
     detail <- paste0(detail, "\nPeople matched on plan and total. Usable strata also require score variation.",
                      "\nA dash in a count column means matching was not assessed.",
-                     if (any(is.finite(d$Low))) sprintf(" Minimum %d ratings per group.", ov$MinObs))
+                     if (any(is.finite(d$Low))) paste("", minimum))
   } else if (show_used) detail <- paste0(detail, "\nGroup n = contributing / rated. A dash means matching was not assessed.")
   if (any(correction)) detail <- paste0(detail, "\n* Check the endpoint correction.")
   text_size <- base_size / 3.5

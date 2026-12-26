@@ -5,7 +5,7 @@
   function(doc, heading, table, note = NULL) {
     if (NROW(table) == 0L) return(doc)
     number <<- number + 1L
-    table <- .tidymfrm_round_df(table, digits)
+    table <- .mfrm_report_probabilities(as.data.frame(table), digits)
     page <- officer::docx_dim(doc)
     # Allow for rounding each column to integer twips in Word.
     available <- unname(page$page["width"] - sum(page$margins[c("left", "right")])) - .01
@@ -25,6 +25,8 @@
     blocks <- if (length(cols)) split(cols, ceiling(seq_along(cols) / (capacity - 1L))) else list(integer())
     for (i in seq_along(blocks)) {
       part <- table[c(1L, blocks[[i]])]
+      decimal <- which(vapply(part, is.double, logical(1)) & vapply(part, is.numeric, logical(1)))
+      part[decimal] <- lapply(part[decimal], .mfrm_report_number, digits = digits)
       label <- paste0(prefix, number)
       if (length(blocks) > 1L)
         label <- sprintf("%s (part %d of %d)", label, i, length(blocks))
@@ -36,6 +38,7 @@
         fp_p = officer::fp_par(keep_with_next = TRUE, padding.bottom = 4)))
       if (requireNamespace("flextable", quietly = TRUE)) {
         ft <- flextable::theme_booktabs(flextable::flextable(part))
+        if (length(decimal)) ft <- flextable::align(ft, j = decimal, align = "right", part = "body")
         headers <- names(part)
         long <- nchar(headers) > 9L & !headers %in% c("CalibrationRow", "PostInfitMnSq", "PostInfitZSTD")
         headers[long] <- gsub("([a-z])([A-Z])", "\\1 \\2", headers[long])

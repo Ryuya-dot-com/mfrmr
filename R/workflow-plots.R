@@ -82,10 +82,11 @@
   }
   df$PlotInfit <- df$InfitMnSq
   df$FitZSTD <- df$InfitZSTD
-  df$RealLow <- df$Estimate - 1.96 * df$RealSE
-  df$RealHigh <- df$Estimate + 1.96 * df$RealSE
+  df$RealLow <- df$Estimate - .mfrm_z95 * df$RealSE
+  df$RealHigh <- df$Estimate + .mfrm_z95 * df$RealSE
 
   unavailable <- df$DiagnosticFlag == "Review required" | eb_shrunk | !is.finite(df$RealSE) | df$RealSE < 0
+  if ("Fixed" %in% names(df)) unavailable <- unavailable | df$Fixed %in% TRUE
   df$RealLow[unavailable] <- df$RealHigh[unavailable] <- NA_real_
 
   st <- .tidymfrm_flag_styles(palette = palette)
@@ -368,8 +369,13 @@ plot.tidymfrm <- function(x,
   x <- .tidymfrm_refresh(x)
   type <- match.arg(type)
   dots <- list(...)
-  if (type %in% c("persons", "cut_sensitivity") && !"cut_scores" %in% names(dots))
-    dots$cut_scores <- x$diagnostics$decisions$CutFairM
+  if (type %in% c("persons", "cut_sensitivity")) {
+    held <- x$diagnostics[["withheld_cuts"]]
+    if (!"cut_scores" %in% names(dots)) dots$cut_scores <- held %||% x$diagnostics$decisions$CutFairM
+    if (length(held) && is.null(dots[["min_obs_for_decision"]]) &&
+        (type == "cut_sensitivity" || length(dots$cut_scores)))
+      stop(.mfrm_missing_decision_rule, call. = FALSE)
+  }
   palette_missing <- missing(palette)
   if (palette_missing && (type %in% c("dff_support", "dff_review", "dff_contrast", "dff_pairwise",
                                      "group_contrasts", "persons", "qc", "dashboard", "dstudy", "dstudy_frontier") ||

@@ -2,13 +2,13 @@ test_that("CRAN 0.3.2 explicit-argument reproduction recipes run and match expec
   d <- load_mfrmr_data("example_core")
 
   # 1. Fixed standard-normal MML prior + fixed 31-node quadrature
-  f_mml_032 <- fit_mfrm(
+  expect_warning(f_mml_032 <- fit_mfrm(
     d, "Person", c("Rater", "Criterion"), "Score",
     model = "RSM", method = "MML",
     rating_min = 1, rating_max = 4,
     population_formula = NULL, population_sd = 1,
     control = list(mml_integration = "fixed", quad_points = 31L)
-  )
+  ), "Person population fixed at mean 0 and SD 1")
   expect_equal(unname(f_mml_032$population$sigma), 1, tolerance = 1e-12)
   expect_equal(f_mml_032$control$quad_points, 31L)
   expect_false(isTRUE(f_mml_032$control$adaptive_quad))
@@ -35,10 +35,14 @@ test_that("CRAN 0.3.2 explicit-argument reproduction recipes run and match expec
     rating_min = 1, rating_max = 4,
     xtreme = 0.3,
     fit_method = "plugin",
+    dff_group = "Group", dff_method = "raju_welch",
     dff_min_obs = 2L
   )
   expect_equal(wf_032$fit$control$xtreme, 0.3)
-  expect_equal(wf_032$diagnostics$dff_settings$min_obs %||% 2L, 2L)
+  screen <- summary(wf_032)
+  expect_equal(screen$dff_overview$MinObs, 2L)
+  expect_equal(screen$dff_overview$ElementsTested, 4L)
+  expect_equal(screen$dff_eligibility$MinObs, rep(2L, 4L))
   expect_true(all(tidy(wf_032, "raters")$fit_basis == "plugin"))
 
   # 5. RSM + step_facet cannot silently fit PCM thresholds
@@ -99,8 +103,9 @@ test_that("rating_range_source is surfaced in fit, summary, print, and glance", 
                     model = "RSM", method = "JML")
   f_part <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
                      model = "RSM", method = "JML", rating_min = 1)
-  f_decl <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
-                     model = "RSM", method = "JML", rating_min = 1, rating_max = 5)
+  expect_warning(f_decl <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+                     model = "RSM", method = "JML", rating_min = 1, rating_max = 5),
+                 "No finite structural JML estimate")
 
   expect_identical(f_obs$encoding$rating_range_source, "observed")
   expect_identical(f_part$encoding$rating_range_source, "partly_declared")
@@ -306,11 +311,17 @@ test_that("mfrm_analysis forwards formula, group_anchors, missing_codes, spec, a
 
   d_mc <- d
   d_mc$Score[1L] <- 99L
-  wf_mc <- mfrm_analysis(
+  notices <- character()
+  wf_mc <- withCallingHandlers(mfrm_analysis(
     d_mc, person = "Person", facets = c("Rater", "Criterion"), score = "Score",
     rating_min = 1, rating_max = 4,
     missing_codes = 99L
-  )
+  ), warning = function(w) {
+    notices <<- c(notices, conditionMessage(w))
+    invokeRestart("muffleWarning")
+  })
+  expect_true(length(notices) > 0L)
+  expect_match(notices, "Omitted 1 rating row.*First row: 1")
   expect_equal(wf_mc$fit$n_obs, nrow(d) - 1L)
 
   ga <- data.frame(Facet = "Rater", Level = c("R01", "R02"), Group = "G1", GroupValue = 0)

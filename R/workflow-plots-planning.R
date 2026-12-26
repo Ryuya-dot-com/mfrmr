@@ -6,6 +6,7 @@
   if (!NROW(ds)) stop("Supply a D-study grid before plotting projections.", call. = FALSE)
   targets <- .mfrm_gstudy_targets(x, target_g, target_phi)
   ds <- .mfrm_apply_d_targets(ds, targets)
+  reference <- .mfrm_reference_only(x) & c(G = is.null(target_g), Phi = is.null(target_phi))
   keys <- if (view %in% c("G", "Phi")) view else c("G", "Phi")
   do.call(rbind, lapply(keys, function(key) {
     met <- ds[[paste0("MeetsTarget", key)]]
@@ -13,7 +14,7 @@
     value[is.na(met)] <- NA_real_
     sem <- if (key == "G") ds[["RelSEM"]] %||% ds[["RelativeSEM"]] else
       ds[["AbsSEM"]] %||% ds[["AbsoluteSEM"]]
-    data.frame(PlanRow = seq_len(nrow(ds)), Key = key,
+    data.frame(PlanRow = seq_len(nrow(ds)), Key = key, ReferenceOnly = unname(reference[[key]]),
                Metric = if (key == "G") "G (Relative)" else "Phi (Absolute)",
                Coefficient = value, SEM = sem %||% NA_real_, Target = targets[[key]], Met = met,
                Reason = ds[[paste0(key, "Status")]] %||% ifelse(is.na(met), "Unavailable", "Available"))
@@ -27,13 +28,13 @@
 }
 
 .mfrm_d_target_layers <- function(df, view, base_size) {
-  refs <- unique(df[c("Metric", "Key", "Target")])
+  refs <- unique(df[c("Metric", "Key", "Target", "ReferenceOnly")])
   overlay <- view == "overlay"
-  if (overlay && !anyDuplicated(refs$Target)) {
-    prefix <- paste(refs$Key, "target")
+  if (overlay && (!anyDuplicated(refs$Target) || length(unique(refs$ReferenceOnly)) > 1L)) {
+    prefix <- paste(refs$Key, ifelse(refs$ReferenceOnly, "reference", "target"))
   } else {
     if (overlay) refs <- refs[1L, , drop = FALSE]
-    prefix <- "Target"
+    prefix <- ifelse(refs$ReferenceOnly, "Reference", "Target")
   }
   refs$Label <- paste(prefix, vapply(refs$Target, format, character(1),
                                      digits = 15, nsmall = 2, trim = TRUE))
@@ -66,7 +67,8 @@
   refs <- unique(df[c("Key", "Target")])
   c("D-study projections use the observed score scale.",
     if ("G" %in% df$Key) .mfrm_plan_comparison_note,
-    paste("Dotted reference lines show planning targets.",
+    if (any(df$ReferenceOnly)) .mfrm_reference_note,
+    paste("Dotted reference lines show",
           paste(refs$Key, format(refs$Target, digits = 15, trim = TRUE, nsmall = 2), collapse = ", ")),
     if (anyNA(df$Coefficient)) paste("Unavailable projections:",
       paste(unique(df$Reason[is.na(df$Coefficient)]), collapse = ", ")))

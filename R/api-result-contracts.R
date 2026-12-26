@@ -136,7 +136,8 @@
     if (any(e$custom_step_fixed == 1L)) "some steps estimated" else "steps estimated"
   paste0("Ratings per person without an ability anchor: ", paste(unique(range(counts)), collapse = "-"),
          " (", steps, "). Short panels can inflate JML facet differences. ",
-         "Passing numerical checks does not guarantee interval coverage.")
+         "Passing numerical checks does not guarantee interval coverage. ",
+         "Check sensitivity to panel length and the estimation method before interpreting small differences.")
 }
 
 .mfrm_calibration_scope <- function(fit, readiness = fit$readiness) {
@@ -256,9 +257,30 @@
 
 # Targets affect planning decisions only. Older G studies may have no targets,
 # and older multivariate D studies keep their settings in the parent G study.
+# Before projections are rebuilt, recover a single, complete pair of recorded
+# targets. The fixed 0.80 flags cannot establish the analyst's intended targets.
+.mfrm_saved_targets <- function(x) {
+  stored <- x[["targets"]] %||% x[["gstudy"]][["targets"]]
+  if (!is.null(stored)) return(stored)
+  tab <- x[["coefficients"]] %||% x[["d_study"]]
+  keys <- c("TargetG", "TargetPhi")
+  if (!NROW(tab) || !any(keys %in% names(tab))) return(NULL)
+  if (!all(keys %in% names(tab)) || any(lengths(lapply(tab[keys], unique)) != 1L) ||
+      !all(vapply(tab[keys], is.numeric, TRUE)))
+    stop("Incomplete or inconsistent saved targets. Recreate the G-study.", call. = FALSE)
+  c(G = tab$TargetG[1L], Phi = tab$TargetPhi[1L])
+}
+
+.mfrm_reference_only <- function(x) {
+  isTRUE(x[["reference_only"]]) || isTRUE(x[["gstudy"]][["reference_only"]]) ||
+    is.null(.mfrm_saved_targets(x))
+}
+
+.mfrm_reference_note <- "Original targets were not recorded. Treat 0.80 as a reference only."
+
 .mfrm_gstudy_targets <- function(x, target_g = NULL, target_phi = NULL) {
   if (!is.null(x)) {
-    stored <- x[["targets"]] %||% x[["gstudy"]][["targets"]] %||% c(G = .80, Phi = .80)
+    stored <- .mfrm_saved_targets(x) %||% c(G = .80, Phi = .80)
     if (!is.numeric(stored) || !is.null(dim(stored)) || length(stored) != 2L ||
         !setequal(names(stored), c("G", "Phi")))
       stop("Saved G and Phi targets are invalid. Recreate the G-study.", call. = FALSE)
@@ -278,6 +300,7 @@
 
 .mfrm_d_target_note <- function(x) {
   targets <- vapply(.mfrm_gstudy_targets(x), format, "", digits = 15, trim = TRUE, nsmall = 2)
+  if (.mfrm_reference_only(x)) return(.mfrm_reference_note)
   sprintf(paste("D-study targets use unrounded projections (G = %s, Phi = %s).",
                 "MeetsG80 and MeetsPhi80 always use 0.80."), targets[["G"]], targets[["Phi"]])
 }
@@ -330,6 +353,7 @@
 }
 
 .mfrm_set_gstudy_targets <- function(x, targets = .mfrm_gstudy_targets(x)) {
+  if (missing(targets) && .mfrm_reference_only(x)) x$reference_only <- TRUE
   x$targets <- targets
   if (x$method_code %in% c("anova", "minque0")) {
     # Older results used the first requested plan for their observed summary.
@@ -558,6 +582,7 @@ mfrm_d_study.mfrm_gtheory <- function(x, design_grid = NULL, ..., plan = NULL) {
     return(.mfrm_apply_d_targets(.mfrm_fixed_counts(d, x), targets))
   }
   d <- .mfrm_d_study_moments(x, design_grid, ...)
+  if (.mfrm_reference_only(x)) d$reference_only <- TRUE
   d$targets <- targets
   d$coefficients <- .mfrm_apply_d_targets(.mfrm_moment_plan_counts(d$coefficients, x), targets)
   d
@@ -579,6 +604,7 @@ summary.mfrm_gtheory <- function(object, ...) {
     g_study_summary = object$g_study_summary, d_study = object$d_study, method = object$method,
     targets = object$targets, recommended_for_g = object$recommended_for_g,
     recommended_for_phi = object$recommended_for_phi)
+  if (.mfrm_reference_only(object)) out$target_note <- .mfrm_reference_note
   if (object$method_code == "reml") {
     out$fixed_effects <- object$fixed_effects
     out$reml_loglik <- object$reml_loglik

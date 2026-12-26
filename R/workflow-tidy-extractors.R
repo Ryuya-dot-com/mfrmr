@@ -188,6 +188,11 @@ tidy.tidymfrm <- function(x,
   component <- match.arg(component)
   x <- .tidymfrm_refresh(x)
 
+  if (component %in% c("raters", "facets", "persons") && missing(use_real_se) &&
+      is.null(se_type) && !is.null(x$fit)) {
+    note <- .mfrm_interval_migration(.mfrm_calibration_version(x$fit))
+    if (length(note)) message(note)
+  }
   if (component == "raters") {
     if (is.null(x$diagnostics)) stop("No rater diagnostics found; run `step_mfrm_diagnose()`.", call. = FALSE)
     rt <- x$diagnostics$raters
@@ -229,6 +234,7 @@ tidy.tidymfrm <- function(x,
     return(if (is.null(x$gtheory)) tibble::tibble() else tidy(x$gtheory, conf.level = conf.level))
   }
   if (component == "d_study") {
+    if (!is.null(x$gtheory) && .mfrm_reference_only(x$gtheory)) message(.mfrm_reference_note)
     return(x$gtheory$d_study)
   }
   if (component == "dff") {
@@ -271,6 +277,10 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
         stop("Use `fit_method` with `component = 'facets'` or `'persons'`.", call. = FALSE)
     }
     explicit <- !is.null(se_type)
+    if (!explicit && missing(use_real_se) && component %in% c("facets", "persons")) {
+        note <- .mfrm_interval_migration(.mfrm_calibration_version(x))
+        if (length(note)) message(note)
+    }
     basis <- if (explicit) match.arg(se_type, c("model", "real", "sandwich")) else
         if (isTRUE(use_real_se) && component %in% c("facets", "persons")) "real" else "model"
     interval <- .mfrm_parameter_table(x, component, basis, conf.level)
@@ -373,7 +383,10 @@ tidy.mfrm_gtheory <- function(x, component = c("g_study", "d_study"), conf.level
   .mfrm_validate_gstudy(x)
   if (!x$method_code %in% c("urgenova", "reml")) {
     component <- match.arg(component)
-    if (component == "d_study") return(tibble::as_tibble(.mfrm_set_gstudy_targets(x)$d_study))
+    if (component == "d_study") {
+        if (.mfrm_reference_only(x)) message(.mfrm_reference_note)
+        return(tibble::as_tibble(.mfrm_set_gstudy_targets(x)$d_study))
+    }
     rows <- lapply(names(x$components), function(source) {
       m <- x$components[[source]]
       ij <- which(upper.tri(m, diag = TRUE), arr.ind = TRUE)

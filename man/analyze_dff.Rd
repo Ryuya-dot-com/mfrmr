@@ -130,6 +130,21 @@ included in the adjustment (zero for \code{"none"}). Logistic
 and adjustment metadata, in which case unknown counts are \code{NA}.
 For workflows see \code{summary(wf)$dff_overview} and
 \code{summary(wf)$dff_screening}.
+
+When comparing a saved workflow with a new screen, check
+\code{MinObs}, \code{PersonsFocal} and \code{InAdjustment} before
+interpreting changes in \code{pAdj}. For example, two people rated on
+four criteria each contribute eight ratings. This group meets a minimum
+of two ratings and falls below ten. Excluding its rater can change Holm
+adjustments for other raters even if their unadjusted p-values are
+unchanged. Repeated ratings still come from only two people.
+
+The workflow default before 0.4.8 was \code{dff_min_obs = 2L}. Use that
+setting only if it matches the original analysis. A saved table alone
+cannot establish the original threshold, the adjustment rule or the
+number of distinct people. To recover missing counts, rerun
+\code{\link{step_mfrm_diagnose}} with the original ratings, group column
+and documented screening options. See \code{\link{mfrmr_migration}}.
 }
 
 \subsection{Mantel-Haenszel exact plan matching and mirror pairs}{
@@ -329,6 +344,7 @@ dff <- analyze_dff(
 )
 dff$eligibility
 summary(dff)$screening
+summary(dff)$overview[c("MinObs", "ElementsExcluded", "Adjustment", "AdjustmentN")]
 plot(dff)
 
 # 2. Inspect group person counts, score frequencies, and paginated support plots

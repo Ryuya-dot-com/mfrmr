@@ -26,9 +26,21 @@ knitr::opts_chunk$set(
 > - **Migrating from `FACETS`?** Keep [Rater Diagnostics, FACETS Alignment, and Subscores](mfrmr-assessment.html) open alongside this guide, and see the Table 7/13/14 column map in [Fair Average Scores & FACETS Table 7](fair-average-guide.html).
 > - **Looking for exact equations, `MML` / `CML` likelihoods, or standard-error formulas?** Jump to [Models, Estimators, and Standard Errors](models-and-estimators.html).
 
+### Five decisions in a rating study
+
+Run `library(mfrmr)` first. Each example identifies the records that support the decision and what to report when evidence is missing.
+
+| Question | What to check |
+| --- | --- |
+| [Which essays meet the standard?](#essay-decisions) | Follow Sections 1 and 2. Count eligible writers, passes and pending decisions, then compare raters in Section 5. |
+| [Did listeners hear the same recording?](#shared-audio) | Compare script IDs with recording IDs and check what connects the panels. |
+| [Can we compare fixed partners across pairs?](#fixed-partners) | Match the schedule to actual solo and conversation scores. |
+| [Did a rater score groups differently?](#groups-rated) | Count ratings and people in each group before interpreting the test. |
+| [Did severity change after training?](two-occasion-change.html) | Compare the changes in the two groups and check which recordings link the occasions. |
+
 ## 1. Prepare your rating sheet
 
-Every estimation and diagnostic function in `mfrmr` expects a **long-format** data frame where **each row is one observed rating** assigned by one rater to one examinee on one criterion or task. The bundled `example_core` dataset contains 768 ratings from 48 examinees, four raters (`R01`–`R04`), and four analytic criteria (`Accuracy`, `Content`, `Language`, `Organization`) scored on a 1–4 rubric.
+Use a **long-format** data frame where **each row is one observed rating** assigned by one rater to one examinee on one criterion or task. The bundled `example_core` dataset contains 768 ratings from 48 examinees, four raters (`R01`–`R04`), and four analytic criteria (`Accuracy`, `Content`, `Language`, `Organization`) scored on a 1–4 rubric.
 
 ```{r load-data}
 library(mfrmr)
@@ -84,6 +96,8 @@ By default, every non-person facet enters with `Sign = -1` and is centered to me
 
 ## 2. Run your first analysis (`RSM` + `MML`)
 
+Suppose each writer submitted one essay. We will use 2.50 points on the Fair Average scale as an illustrative pass standard. Set your own standard before examining the scores.
+
 `mfrm_analysis()` runs the complete workflow in one call: connectivity audit, many-facet calibration, generalizability study (`G-Study` / `D-Study`), and rater diagnostics. Omitting `method` uses the package default, marginal maximum likelihood (`MML`); add `method = "JML"` when you want direct alignment with `FACETS`:
 
 ```{r first-analysis, fig.alt = "Wright map of example_core calibrated by RSM and MML, placing 48 examinees, four raters, four rubric criteria, shared step thresholds, and the Fair Average scale on a common logit axis."}
@@ -92,7 +106,8 @@ wf <- mfrm_analysis(
   person = "Person",
   facets = c("Rater", "Criterion"),
   score = "Score",
-  model = "RSM"
+  model = "RSM", method = "MML",
+  rating_min = 1, rating_max = 4, cut_scores = 2.50
 )
 
 glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status")]
@@ -122,10 +137,28 @@ r04_minus_r02 <- r04$estimate - r02$estimate
 
 The location rule measures deviation from the panel mean. When reusing an earlier analysis, see the [migration guide](../reference/mfrmr_migration.html).
 
+### Which essays meet the standard? {#essay-decisions}
+
+The writers' scores use the fitted cohort distribution (expected a posteriori, EAP). Fair Average expresses performance in rubric points at the reference rater and criterion. Check the decision counts in the summary and the score plot before reporting a pass rate.
+
+```{r essay-decisions-plot, fig.alt = "Fair Average against writer ability with 95 percent Real SE intervals. The horizontal line marks 2.50. All 48 writers have a decision and 26 pass."}
+head(tidy(wf, "persons")[c("term", "estimate", "std.error", "fair_m")])
+counts <- c("TotalPersons", "DecisionEligible", "PassCount", "PendingCount",
+            "Available_ModelSE", "Borderline90_ModelSE")
+decisions <- summary(wf)$decisions
+decisions[counts]
+decisions[["ModelIntervalCount"]]
+scores <- plot(wf, "persons", draw = FALSE)
+attr(scores, "cut_table")[counts]
+print(scores)
+```
+
+Of `r decisions$TotalPersons` writers, `r decisions$DecisionEligible` had a decision and `r decisions$PassCount` passed. The 90% uncertainty screen flagged `r decisions$Borderline90_ModelSE` for review near the cut. A borderline writer can have a pass or fail decision. Keep this screen separate from pending decisions (`r decisions$PendingCount`). `ModelIntervalCount` counts available 95% model intervals. The plot shows 95% intervals based on Real SE. Use the table for the 90% model screen.
+
 ### If a result needs review
 
 1. Run `print(wf)` for a first check and `summary(wf)$readiness` for the reasons. A withheld screen leaves a rater's performance unresolved.
-2. If you requested cut scores, inspect `summary(wf)$decisions`. Report how many people had usable scores. A missing score leaves that person's decision pending. A missing borderline count means the analysis could not tell how many people were close to the cut.
+2. If you requested cut scores, inspect `summary(wf)$decisions`. Use `DecisionEligible` as the pass-rate denominator. With unadjusted JML, a minimum or maximum total can resolve an interior cut by monotonicity even when the ability estimate is infinite. Check `ExtremeResolved` and the number with usable uncertainty estimates separately. A missing borderline count means the analysis could not tell how many people were close to the cut.
 3. Compare the assignment roster and original marks with the retained ratings. If only one boundary-separated rater or a disconnected panel triggers review, inspect `wf$fit$facets[c("Facet", "Level", "ComponentId", "ElementStatus")]` and consider `step_mfrm_diagnose(wf, readiness_scope = "partial")`. For a genuinely unassigned interaction cell, see `spec = list(interaction_policy = "observed_cells")` or `"regularized"`. After correcting a verified error, refit and check the affected results again. See `?mfrmr_messages` or follow the [worked example of a missing rater and criterion combination](troubleshooting-readiness.html#pending-decisions).
 
 **What to review.** For the same modeled conditions, `R04` is estimated to be `r sprintf("%.3f", r04_minus_r02)` logits stricter than `R02`. At the mean reference, expected scores are `r sprintf("%.2f", r04$fair_m)` and `r sprintf("%.2f", r02$fair_m)` points, respectively. The difference in rubric points depends on ability. Check the scoring of shared work before considering any action.
@@ -193,7 +226,40 @@ links$design_rank[c("rank", "columns", "deficit")]
 
 Raters `B` and `C` both scored writer `p2`, so all three raters form one connected component at the person level (`deficit = 0`). At the response level (`unit = "response"`), however, only `A` and `B` scored the same essay (`p1`, Essay `1`).
 
-### Checking individual and shared tasks in a paired speaking test
+### Did listeners hear the same recording? {#shared-audio}
+
+Four listeners rate six scripts. For this assignment check, use `Script` as the unit in the `person` argument and identify the take within each script. Listeners A and B heard the first take. C and D heard the second. This example addresses overlap only. To estimate speaker ability, retain the actual speaker IDs.
+
+```{r recording-check, fig.alt = "Listeners A and B share recordings with each other, as do C and D. No recording links the two pairs."}
+audio <- data.frame(
+  Script = rep(letters[1:6], c(4, 4, 2, 2, 2, 2)),
+  Judge = rep(LETTERS[1:4], 4),
+  Score = c(1, 2, 0, 1, 2, 0, 1, 2, 1, 0, 2, 1, 0, 1, 1, 2)
+)
+audio$Take <- ifelse(audio$Judge %in% c("A", "B"), "first", "second")
+audit_audio <- function(d) {
+  check_mfrm_connectivity(d, "Script", "Judge", "Score",
+                          response_id = "Take", rating_min = 0, rating_max = 2)
+}
+heard <- audit_audio(audio)
+summary(heard)$pair_counts
+summary(heard, unit = "response")$pair_counts
+plot(heard, type = "components", unit = "response") +
+  ggplot2::labs(title = NULL, subtitle = NULL)
+```
+
+All six listener pairs share scripts, but only two share recordings. Withhold a claim about severity differences across panels on identical performances. Request cross-ratings of actual recordings.
+
+Compare a hypothetical assignment with the same scored rows but just one take per script. We change the IDs on a copy solely to inspect the links. Never merge different recordings in the actual data.
+
+```{r common-audio}
+same_take <- audit_audio(transform(audio, Take = "only"))
+summary(same_take, unit = "response")$without_common
+```
+
+Removing the two recordings heard by all four listeners separates A and B from C and D. Check whether listeners apply the same standard to common and ordinary recordings. See [how a change confined to common recordings affects interval coverage](choosing-an-estimator.html#short-panel-coverage).
+
+### Checking individual and shared tasks in a paired speaking test {#fixed-partners}
 
 Suppose each person speaks alone and then with one fixed partner. Keep the
 original schedule, including people who might later be absent. Here, both
@@ -243,6 +309,20 @@ limits. Keep valid scores. If possible, obtain independent cross-ratings.
 Record how pairs were chosen for a switch, especially if an earlier
 performance influenced that decision.
 
+If a substitute appears in the file without a score, keep the assignment in the audit. Here the substitute took over rating 5.
+
+```{r fixed-pair-substitute}
+substitution <- actual
+substitution$Rater[5] <- "x"
+substitution$Score[5] <- NA
+audit <- check_mfrm_connectivity(substitution, pair_plan = plan,
+                                 rating_min = 0, rating_max = 2)
+subset(summary(audit)$comparisons, Target == "Rater")
+subset(as.data.frame(audit, component = "raters"), Stage == "Observed")
+```
+
+Only one of the three rater pairs has a design link. The substitute supplies no evidence about relative severity. Even for the linked pair the extreme scores above still require review.
+
 ## 4. Element fit, unexpected ratings, and local bias (`FACETS` Tables 4, 7, 13, 14)
 
 Use `diagnose_mfrm()` on any fitted model to screen element fit (`[0.70, 1.30]` default bounds evaluated on **unrounded** values) and extract unexpected individual ratings (`FACETS` Table 4):
@@ -285,11 +365,30 @@ bias_r04
 
 For `R04` on `Accuracy` (`r bias_r04$ObsCount` ratings), the observed mean minus the model expectation is `r sprintf("%+.3f", bias_r04$ObsExpAvg)` rubric points. A negative value means the mean was below expectation. The local severity shift is `r sprintf("%+.4f", bias_r04$BiasSize)` logits (*p* = `r sprintf("%.4f", bias_r04$pValue)`, Holm-adjusted *p* = `r sprintf("%.4f", bias_r04$pAdj)` across `r bias_r04$NTested` cells). Review the relevant performances and rubric descriptors. A local deviation alone cannot establish intent or justify a score correction.
 
-To test whether a rater scores one **examinee group** more strictly than another (Differential Facet Functioning, DFF), use `analyze_dff()` or pass `dff_group` to `mfrm_analysis()`; see [Applied Workflows](mfrmr-workflow.html#which-raters-entered-the-group-comparison).
+### Did a rater score groups differently? {#groups-rated}
+
+Differential facet functioning (DFF) asks whether a rater's severity varies across examinee groups. We label three illustrative cohorts in the operational data and remove R01's ratings of cohort C to show what an incomplete assignment permits.
+
+```{r group-eligibility}
+cohorts <- load_mfrmr_data("example_operational")
+ids <- sort(unique(cohorts$Person))
+cohorts$Cohort <- LETTERS[1 + (match(cohorts$Person, ids) - 1) %% 3]
+cohorts <- subset(cohorts, Rater != "R01" | Cohort != "C")
+group_work <- mfrm_workflow(cohorts, "Person", c("Rater", "Criterion"), "Score",
+                            rating_min = 1, rating_max = 4) |>
+  step_mfrm_measure(method = "MML") |>
+  step_mfrm_diagnose(dff_group = "Cohort", dff_method = "raju_welch",
+                     dff_min_obs = 3L)
+subset(summary(group_work)$dff_review, Level == "R01")
+```
+
+For R01, the screen detected no difference between A (17 ratings of six people) and B (15 ratings of five people). C had no ratings by R01. We cannot establish equivalence or draw a conclusion about C. Keep the group counts with the result in `render_mfrm_report(group_work)`. See [how a minimum count changes the tests](mfrmr-workflow.html#which-raters-entered-the-group-comparison).
+
+If the question is about *examinee ability*, [compare mean ability at a common pre-score](mfrmr-workflow.html#plan-a-comparison-of-two-group-means). A pre-score outside the shared range leaves that comparison unsupported.
 
 ## 5. Compare raters directly with signed contrasts
 
-**Return to `example_core`.** We compare the two specified pairs using the original `wf$fit`. Reversing the comparison changes the sign of the difference and reverses its interval endpoints. It leaves the rater coefficients unchanged. The example uses ±0.30 logits to illustrate a review rule. Choose a defensible tolerance before examining your own results. The individual intervals include the covariance between rater estimates.
+**Return to `example_core`.** We compare the two specified pairs using the original `wf$fit`. Since each writer submitted one essay, `Person` identifies the shared essay here. For multiple essays, use an actual essay ID. Reversing the comparison changes the sign of the difference and reverses its interval endpoints. It leaves the rater coefficients unchanged. The example uses ±0.30 logits to illustrate a review rule. Choose a defensible tolerance before examining your own results. The individual intervals include the covariance between rater estimates.
 
 ```{r rater-contrasts}
 weights <- list(
@@ -299,7 +398,7 @@ weights <- list(
 contrasts <- mfrm_contrasts(
   wf$fit,
   contrasts = weights,
-  facet = "Rater",
+  facet = "Rater", response_id = "Person",
   tolerance = 0.30
 )
 print(contrasts)
@@ -310,12 +409,52 @@ Read `Decision` together with `Interpretation` and `NextCheck`:
 - **`R04_vs_R02` (`review`)**  The 95% interval lies entirely above +0.30 logits. Check the rating of shared performances against the rubric.
 - **`R03_vs_R01` (`hold`)**  The 95% interval lies above zero and crosses +0.30 logits. The estimated direction is clear under this model, but whether the gap exceeds the chosen tolerance remains uncertain.
 
+Use the same signed weights and tolerance for the report. Check that the R04 comparison still calls for review and the R03 comparison remains on hold. A single rater's interval relative to the panel mean answers a different question.
+
+```{r essay-report}
+report_file <- tempfile(fileext = ".html")
+report <- render_mfrm_report(wf, file = report_file, format = "html",
+                             facet_contrasts = weights, contrast_facet = "Rater",
+                             response_id = "Person", tolerance = 0.30,
+                             include_rater_cards = FALSE)
+```
+
+For a lasting copy, replace `report_file` with an unused path. Retain the unrounded tables and the original ratings as well.
+
 When two rater panels score disjoint sets of criteria (`split-panels.rds`), `mfrm_contrasts()` explicitly withholds unidentified contrasts (`Not identified`) while still reporting intervals for identified within-panel comparisons; see [Applied Workflows](mfrmr-workflow.html#signed-rater-contrasts-confounded-panels-and-short-assessment-intervals).
 
 To compare examinee groups at the same pre-score, see
 `?mfrm_group_contrasts`. Check the overlap of pre-scores and which raters
 scored both groups before reporting the difference. A rater severity
 contrast answers a different question.
+
+### Can I reproduce a previous decision? {#revisit-a-decision}
+
+Keep three results separate. Reproduce the original tables with the original package and inputs in their own R session. In another session, open the saved result with the current package. Finally, fit the same retained ratings again with the original model and scoring rules. A new summary can revise a check without re-estimating any coefficients.
+
+This example uses one package version throughout. When changing versions, save the ratings, unrounded tables, checks, script, session details and original source separately. Use the [migration guide](../reference/mfrmr_migration.html) to match older defaults before refitting.
+
+```{r reread-essay}
+saved <- tempfile(fileext = ".rds")
+saveRDS(wf, saved)
+reopened <- readRDS(saved)
+summary(reopened)$migration
+refitted <- mfrm_analysis(
+  ratings, "Person", c("Rater", "Criterion"), "Score",
+  model = "RSM", method = "MML", rating_min = 1, rating_max = 4,
+  cut_scores = 2.50
+)
+summary(refitted)$migration
+rbind(reopened = as.data.frame(summary(reopened)$decisions[counts]),
+      refitted = as.data.frame(summary(refitted)$decisions[counts]))
+writer_results <- function(x) {
+  z <- tidy(x, "persons")
+  z[order(z$term), c("term", "estimate", "std.error", "fair_m")]
+}
+all.equal(writer_results(reopened), writer_results(refitted))
+```
+
+Read `calibration_version` beside `reader_version` and follow `action`. A missing version calls for the original session record. Matching counts alone could hide writers switching in opposite directions. Match individual IDs, scores and uncertainty as well. Before comparing intervals, confirm the standard-error basis and whether a change concerns the rater's location or a difference between two raters.
 
 ## 6. When to move beyond `RSM` + `MML`
 
@@ -347,6 +486,10 @@ See [Choosing an Estimator: JML, MML, CML, and Jeffreys-Penalized JML](choosing-
 > **What if `inference_status` is `"review_required"`?**
 >
 > Inspect `summary(wf)$readiness` or `summary(fit)$readiness`. Check the status of the specific score, interval or comparison you need. An identified contrast can still be available when a person's score is withheld. See [Troubleshooting Readiness Checks and Withheld Inference](troubleshooting-readiness.html) for the checks by reason.
+
+### Did training change severity? {#after-training}
+
+Follow the [two-occasion study](two-occasion-change.html) from a rating sheet to a report. Its 16 repeated recordings link the visits. The trained group's interval excludes zero but crosses the practical limit of −0.30 logits. The trained-minus-control difference in changes includes zero. Report the practical decision as pending and the differential change as inconclusive. A causal training claim also needs a design that addresses other explanations for the change.
 
 ## Minimal reporting checklist
 

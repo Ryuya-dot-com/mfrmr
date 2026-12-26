@@ -43,6 +43,9 @@
   .mfrm_require_step_prediction(fit)
   support <- .mfrm_score_support(fit)
   pt <- .mfrm_checked_persons(fit, support)
+  # Parameter intervals and cutoff tail probabilities have different denominators.
+  ci <- .mfrm_parameter_table(fit, "persons", "model", .95)
+  n_intervals <- sum(is.finite(ci$Lower) & is.finite(ci$Upper))
   blocked <- support$blocked %||% rep(FALSE, nrow(pt))
   enc <- fit$encoding
   bounds <- .mfrm_person_fair_bounds(fit, blocked)
@@ -184,6 +187,7 @@
       DecisionEligible = as.integer(n_elig),
       PassAvailable = as.integer(n_elig),
       FiniteMeasureCount = as.integer(n_finite),
+      ModelIntervalCount = n_intervals,
       ExtremeResolved = as.integer(n_ext_resolved),
       ExtremeExcluded = as.integer(n_ext_excl),
       PendingCount = as.integer(n_pending),
@@ -242,6 +246,9 @@
   if (all(n == total) && n_fin == total && all(dec$InferenceStatus == "ready")) return(NULL)
   c(sprintf("Decision-eligible persons: %s of %d (finite logit measures: %d of %d).",
             .tidymfrm_cut_count(n), total, n_fin, total),
+    if (length(dec$ModelIntervalCount))
+      sprintf("Finite 95%% model intervals: %d of %d. Pending decisions per cutoff: %s.",
+              dec$ModelIntervalCount[1L], total, .tidymfrm_cut_count(dec$PendingCount)),
     if (any(n != n[1L])) "Eligibility varies by cutoff. Read DecisionEligible for each pass rate.",
     if (any(n_ext_res > 0L))
       sprintf("Monotone dominance resolves %s unanchored extreme total(s) per cutoff despite missing finite JML measures. This applies only at interior cutoffs. Where available, uncertainty uses a discrete one-sided boundary tail probability. Use control = list(facets_compat = TRUE) only when matching FACETS Xtreme = 0.3 tables.",
@@ -308,7 +315,12 @@
       paste(x$bridge_persons, collapse = ", ")
     ))
   }
-  c(result, .mfrm_common_note(x$without_common))
+  common <- .mfrm_common_note(x$without_common)
+  c(result, if (length(wf$spec$rater_facet))
+      "Rater contrasts concern the fitted raters. For future raters, check the sampling design and G-study assumptions.",
+    common, if (length(common))
+    paste("Check whether raters scored the same responses. Use response_id to distinguish recordings.",
+          "Review comparisons within panels before relying on links through the common set."))
 }
 
 .tidymfrm_observed_scores <- function(wf, raters) {
@@ -506,6 +518,7 @@
     wf$diagnostics$fit_method <- if (identical(recorded, "posterior")) "posterior" else "plugin"
   }
   if (is.null(wf$diagnostics$mnsq_range) || is.null(wf$diagnostics$zstd_limit)) {
+    wf$diagnostics$missing_screen_limits <- TRUE
     wf$diagnostics$mnsq_range <- wf$diagnostics$mnsq_range %||% c(.70, 1.30)
     wf$diagnostics$zstd_limit <- wf$diagnostics$zstd_limit %||% 2
     warning("Saved screening limits are incomplete. Current defaults fill the missing limits. ",
@@ -573,13 +586,16 @@
       wf$diagnostics$dff_settings, wf$diagnostics[["split_dff_audited"]])
   if (!separate_dff && (!isTRUE(r$ready) || !is.null(wf$diagnostics$mnsq_range)))
     wf$diagnostics$raters <- .tidymfrm_dff_review(rt, wf$diagnostics)
-  if (!is.null(wf$diagnostics$decisions)) wf$diagnostics$decisions <-
-    .tidymfrm_cut_decisions(
-      wf$fit,
-      wf$diagnostics$decisions$CutFairM,
-      r,
-      min_obs_for_decision = wf$diagnostics$min_obs_for_decision %||% 2L
-    )
+  if (NROW(wf$diagnostics$decisions)) {
+    minimum <- wf$diagnostics[["min_obs_for_decision"]]
+    cuts <- wf$diagnostics$decisions$CutFairM
+    if (is.null(minimum)) {
+      wf$diagnostics$withheld_cuts <- cuts
+      wf$diagnostics$decisions <- NULL
+    } else {
+      wf$diagnostics$decisions <- .tidymfrm_cut_decisions(wf$fit, cuts, r, minimum)
+    }
+  }
   wf
 }
 
