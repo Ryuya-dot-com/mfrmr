@@ -71,7 +71,7 @@ The guides cover several versions. Run `packageVersion("mfrmr")` to see
 which one you have. The two estimates above can vary slightly across versions
 because the assumptions about the group of examinees changed.
 
-## In development for 0.4.19
+## In development for 0.4.20
 
 **Updating from CRAN 0.3.2?** Keep your original ratings, script and
 saved results. After installing this version, run `?mfrmr_migration` in R
@@ -81,8 +81,21 @@ your analysis. For a summary of changes, run `news(package = "mfrmr")`.
 Use the Rasch model to compare specific raters or estimate ability.
 Use a [generalizability study](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-gtheory.html)
 to ask how stable the average rubric score would be with other raters.
+If you need scores to agree in absolute terms, check the interval for
+Phi too. With only two tasks, a high estimate can still be very uncertain.
 A reliability coefficient alone cannot tell you how often a pass
 decision would change.
+
+**Did two raters score the same work?** In `check_mfrm_connectivity()`,
+supply the response ID, the criteria and `double_scoring = TRUE`. Check
+`double_scoring$overview` for shared responses. Use `score = NULL` to
+check a schedule before scoring. With a scoring round ID you can also
+distinguish a second reading by the same rater from a duplicate entry.
+
+**What if a rater were stricter?** Use `simulate_mfrm_ratings()` with
+known abilities, severities and scoring steps, or `simulate(fit)` with
+an existing calibration. To compare staffing, workload and shared
+assignments across several plans, use `mfrmplanr`.
 
 ## Other versions and citation
 

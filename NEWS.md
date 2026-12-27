@@ -1,4 +1,4 @@
-# mfrmr 0.4.19
+# mfrmr 0.4.20
 
 Unreleased.
 
@@ -27,11 +27,23 @@ after installing this version. You can upgrade directly from 0.3.2.
   recommendation. Conflicting records stop the comparison. When both
   targets are lost, 0.80 is a reference only. The migration guide shows
   how a displayed G of 0.8043 can still miss a target of 0.8043.
+- **Reliability of average scores.** If an earlier REML result changed
+  with the units of the score, refit it. Check for missing required
+  criteria. When only a few tasks or raters were sampled, earlier
+  intervals for Phi could give too much confidence in the average
+  score. For balanced crossings with one or two random facets, new
+  intervals account for the number of levels sampled and can be wider.
+  See `?mfrm_g_study` to compare with the earlier method.
 
 ### What can I do now?
 
-- Check which raters shared an essay or recording and whether a planned
-  pair was scored as intended. A shared writer can have different essays.
+- Generate ratings with `simulate_mfrm_ratings()` when you already know
+  the ability, rater severity and step thresholds. You can hold the
+  random draws fixed to see how a change in severity affects the scores.
+  Use `simulate(fit)` to draw ratings from a fitted model.
+- Check whether two raters scored the same essay on the same criterion.
+  Use the scoring round to distinguish a second reading by the same
+  rater from an extra record of the first reading.
 - Estimate group differences at a common starting score, review the
   available comparisons and carry the results into a report.
 - Compare the consistency of average rubric scores under different

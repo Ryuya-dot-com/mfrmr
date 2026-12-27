@@ -5,7 +5,24 @@ test_that("Internal helpers stay private alongside the new group contrast API", 
   expect_true("mfrm_batch_fit" %in% exps)
   expect_true("mfrm_testlet_batch_fit" %in% exps)
   expect_true("mfrm_group_contrasts" %in% exps)
-  expect_equal(length(exps), 45L)
+  # Pin the previous public surface by name so a silent replacement also fails.
+  previous <- c(
+    "analyze_dff", "anchor_to_baseline", "apply_empirical_bayes_shrinkage", "augment",
+    "check_mfrm_connectivity", "check_mfrm_testlet_design", "classification_table",
+    "compare_mfrm", "compute_information", "compute_person_fit_indices",
+    "describe_mfrm_data", "detect_anchor_drift", "diagnose_mfrm", "estimate_bias",
+    "export_facets_tables", "fair_average_table", "fit_mfrm", "fit_mfrm_drift",
+    "fit_mfrm_testlet", "format_mfrm_table", "glance", "interrater_agreement",
+    "load_mfrmr_data", "make_anchor_table", "mfrm_analysis", "mfrm_anchor_sensitivity",
+    "mfrm_batch_fit", "mfrm_calibration_bundle", "mfrm_change_design",
+    "mfrm_change_estimates", "mfrm_contrasts", "mfrm_d_study", "mfrm_g_study",
+    "mfrm_group_contrasts", "mfrm_plan_comparison", "mfrm_step_thresholds",
+    "mfrm_testlet_batch_fit", "mfrm_workflow", "render_mfrm_report",
+    "score_mfrm_bundle", "step_mfrm_diagnose", "step_mfrm_gtheory", "step_mfrm_measure",
+    "tidy", "tidymfrm"
+  )
+  expect_setequal(exps, c(previous, "simulate_mfrm_ratings"))
+  expect_length(exps, 46L)
 })
 
 test_that("export_facets_tables supports list format and restores Excel widths and decimals", {

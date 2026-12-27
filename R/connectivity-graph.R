@@ -123,6 +123,10 @@
 }
 
 print.mfrm_connectivity <- function(x, ...) {
+  if (!is.null(x$double_scoring)) {
+    .mfrm_print_double_scoring(x$double_scoring)
+    if (is.null(x$n_obs)) return(invisible(x))
+  }
   cat(sprintf("Ratings: %d | Persons: %d | All-facet subsets: %d\n", x$n_obs, x$n_person, x$n_subsets))
   .mfrm_print_design(x)
   if (!is.null(x$rater_linkage))
@@ -159,8 +163,11 @@ print.mfrm_connectivity <- function(x, ...) {
 
 summary.mfrm_connectivity <- function(object, unit = c("person", "response"), ...) {
   unit <- match.arg(unit)
+  if (is.null(object$n_obs) && !is.null(object$double_scoring))
+    return(object$double_scoring$overview)
   out <- list(model = data.frame(Ratings = object$n_obs, Persons = object$n_person,
                                  AllFacetSubsets = object$n_subsets))
+  if (!is.null(object$double_scoring)) out$double_scoring <- object$double_scoring$overview
   if (!is.null(object$design_rank)) {
     out$design_rank <- object$design_rank
     out$diagnosis <- object$diagnosis %||% .mfrm_design_diagnosis(object)
@@ -184,6 +191,7 @@ summary.mfrm_connectivity <- function(object, unit = c("person", "response"), ..
 
 print.summary.mfrm_connectivity <- function(x, ...) {
   print(x$model, row.names = FALSE)
+  if (!is.null(x$double_scoring)) print(x$double_scoring, row.names = FALSE)
   .mfrm_print_design(x)
   if (!is.null(x$rater_links) && nrow(x$rater_links) > 1L) {
     cat("\nObserved rater groups by shared levels\n")

@@ -64,6 +64,37 @@ conn$connected
 conn$n_subsets
 ```
 
+### Did the second rater score the same criterion?
+
+A writer may submit two essays. Even on one essay, two raters who divide
+the criteria have no scores on a common criterion to compare. Start with
+one row per planned rating or completed entry.
+
+```{r double-scoring-audit}
+book <- data.frame(
+  Writer = 1, Essay = c("a","a","a","a","b","b"),
+  Judge = c("A","B","A","A","A","B"),
+  Trait = c("content","content","style","style","content","style"),
+  Round = c(1,1,1,2,1,1))
+audit <- check_mfrm_connectivity(book, "Writer", c("Judge","Trait"),
+  score = NULL, rater_facet = "Judge", response_id = "Essay",
+  scoring_occasion = "Round")
+summary(audit)
+audit$double_scoring$responses
+subset(audit$double_scoring$records, RepeatRows > 0)
+```
+
+Both raters saw both essays. Only essay a provides a direct comparison,
+on content. Judge A read it again for style. Without the round ID we
+could only flag an extra row. Removing essay a leaves two separate
+raters, so the comparison depends on that single essay. Inspect
+`audit$double_scoring$without_common` before relying on the link.
+
+For a data set with scores, use the score column and request
+`double_scoring = TRUE`. The counts then reflect rows retained for
+analysis. A schedule alone cannot establish which marks were returned
+or whether raters agreed.
+
 ### Auditing missing ratings against an assignment roster
 
 In incomplete operational designs, distinguish cells that were never assigned from planned ratings that are missing. The bundled `example_operational` dataset contains `282` observed scores with no `NA` entries, while its companion schedule `example_operational_design` identifies six additional ratings that were assigned but not returned:

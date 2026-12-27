@@ -79,7 +79,8 @@
     f_df <- as.data.frame(lapply(fixed_facets, function(col) factor(data[[col]], levels = fac_levels[[col]])),
                           stringsAsFactors = FALSE)
     names(f_df) <- fixed_facets
-    term_strs <- vapply(fixed_subsets, function(v) paste(all_factors[v], collapse = ":"), character(1))
+    labels <- vapply(all_factors, function(nm) deparse(as.name(nm), backtick = TRUE), character(1))
+    term_strs <- vapply(fixed_subsets, function(v) paste(labels[v], collapse = ":"), character(1))
     fml <- stats::as.formula(paste("~", paste(term_strs, collapse = " + ")))
     X_raw <- stats::model.matrix(fml, data = f_df)
     qr_x <- qr(X_raw)
@@ -188,6 +189,7 @@
   # Exact observed variance multipliers using per-person fixed-weight normalized rows
   p_id <- fac_int[[1L]]
   P_n <- fac_n_levels[1L]
+  missing_fixed <- 0L
   if (length(fixed_facets) > 0L) {
     fc_id <- .mfrm_reml_make_cell_id(fac_int, fac_n_levels, c(1L, fixed_idx))
     fc_cnt <- tabulate(fc_id, nbins = max(fc_id))
@@ -195,6 +197,10 @@
     for (ff in fixed_facets) {
       w_target <- w_target * unname(fw_resolved[[ff]][as.character(data[[ff]])])
     }
+    # Renormalizing the remaining positive levels changes the score definition.
+    required <- prod(vapply(fw_resolved, function(w) sum(w > 0), integer(1)))
+    covered <- tabulate(p_id[!duplicated(fc_id) & w_target > 0], nbins = P_n)
+    missing_fixed <- sum(covered < required)
     w_row <- w_target / fc_cnt[fc_id]
   } else {
     w_row <- rep(1.0, N)
@@ -219,6 +225,7 @@
     ss_p[as.integer(rownames(rs_ss))] <- rs_ss[, 1L]
     obs_scales[j] <- mean(ss_p[p_active])
   }
+  if (missing_fixed > 0L) obs_scales[] <- NA_real_
   names(obs_scales) <- comp_names
   N_p <- as.double(tabulate(p_id, nbins = P_n))
   obs_n_total_per_person <- sum(N_p > 0) / sum(1.0 / N_p[N_p > 0])
@@ -234,6 +241,7 @@
     roles = roles,
     fixed_weights = fw_resolved,
     fixed_cell_count = fixed_cell_count,
+    missing_fixed = missing_fixed,
     fac_n_levels = fac_n_levels,
     fac_levels = fac_levels,
     X = X,
@@ -380,36 +388,52 @@
   list(ok = TRUE, loglik = ll, dev = -2.0 * ll, s2e = sigma2_e, s2u = (lam * lam) * sigma2_e, beta = beta)
 }
 
+# The columns of X span fixed cells. Subtract a local origin before
+# averaging, so even large fixed offsets never enter a difference of squares.
+.mfrm_reml_standardize <- function(y, X) {
+  grp <- if (ncol(X) == 1L) rep.int(1L, length(y)) else .mfrm_group_id(as.data.frame(X))
+  first <- match(seq_len(ncol(X)), grp)
+  origin <- y[first]
+  delta <- y - origin[grp]
+  avg <- as.numeric(rowsum(delta, grp)) / tabulate(grp)
+  centered <- delta - avg[grp]
+  offset <- as.numeric(solve(X[first, , drop = FALSE], origin + avg))
+  span <- max(abs(centered))
+  scale <- if (span > 0) span * sqrt(mean((centered / span)^2)) else 1
+  if (!is.finite(scale^2) || scale^2 == 0)
+    stop("Rescale scores to represent variances in squared score units.", call. = FALSE)
+  list(y = centered / scale, offset = offset, scale = scale)
+}
+
 .mfrm_reml_fit_univariate <- function(y, cache, start_lambda = NULL, compute_vcov = TRUE) {
-  y <- as.numeric(y)
+  z <- .mfrm_reml_standardize(as.numeric(y), cache$X)
+  fit <- .mfrm_reml_fit_scaled(z$y, cache, start_lambda, compute_vcov)
+  fit$vc <- fit$vc * z$scale^2
+  fit$se <- fit$se * z$scale^2
+  fit$vcov <- fit$vcov * z$scale^2 * z$scale^2
+  fit$beta <- z$offset + fit$beta * z$scale
+  fit$loglik <- fit$loglik - (cache$N - cache$p) * log(z$scale)
+  fit
+}
+
+.mfrm_reml_fit_scaled <- function(y, cache, start_lambda, compute_vcov) {
   X <- cache$X
   R <- cache$R
   M_tot <- R + 1L
   Xty <- as.numeric(crossprod(X, y))
   yty <- sum(y * y)
-  # Check constant response relative to fixed effects
-  qr_x <- qr(X)
-  res_fix <- qr.resid(qr_x, y)
-  if (sum(res_fix * res_fix) <= 1e-24 * max(1.0, yty)) {
-    beta0 <- as.numeric(qr.coef(qr_x, y))
-    beta0[!is.finite(beta0)] <- 0.0
-    return(list(
-      vc = numeric(M_tot),
-      beta = beta0,
-      loglik = NA_real_,
-      converged = TRUE,
-      boundary = rep(TRUE, M_tot),
-      vcov = matrix(NA_real_, M_tot, M_tot),
-      se = rep(NA_real_, M_tot),
-      df = rep(NA_real_, M_tot),
-      Zty = if (R > 0L) as.numeric(Matrix::crossprod(cache$Z, y)) else numeric(0),
-      Xty = Xty,
-      yty = yty
-    ))
+  if (yty == 0) {
+    return(list(vc = numeric(M_tot), beta = numeric(cache$p), loglik = NA_real_,
+                converged = TRUE, boundary = rep(TRUE, M_tot),
+                vcov = matrix(NA_real_, M_tot, M_tot), se = rep(NA_real_, M_tot),
+                df = rep(NA_real_, M_tot)))
   }
   Zty <- if (R > 0L) as.numeric(Matrix::crossprod(cache$Z, y)) else numeric(0)
-  obj <- function(lam) {
-    ev <- .mfrm_reml_eval(cache, Zty, Xty, yty, lam)
+  # In SD coordinates the derivative at zero vanishes even when
+  # increasing a variance would improve the likelihood.
+  obj <- function(par) {
+    if (any(par > log(.Machine$double.xmax))) return(1e30)
+    ev <- .mfrm_reml_eval(cache, Zty, Xty, yty, sqrt(expm1(par)))
     if (!isTRUE(ev$ok) || !is.finite(ev$dev)) return(1e30)
     ev$dev
   }
@@ -435,7 +459,7 @@
   best <- NULL
   for (st in starts) {
     opt <- stats::nlminb(
-      start = st,
+      start = log1p(st^2),
       objective = obj,
       lower = rep(0.0, R),
       control = list(rel.tol = 1e-10, x.tol = 1e-10, eval.max = 600L, iter.max = 400L)
@@ -490,7 +514,7 @@
       }
     }
   }
-  ev <- .mfrm_reml_eval(cache, Zty, Xty, yty, best$par)
+  ev <- .mfrm_reml_eval(cache, Zty, Xty, yty, sqrt(expm1(best$par)))
   vc <- c(ev$s2u, ev$s2e)
   tot_v <- sum(vc)
   tol_b <- 1e-10 * max(1.0, tot_v)
@@ -500,7 +524,7 @@
   V <- matrix(NA_real_, nrow = M_tot, ncol = M_tot)
   se <- rep(NA_real_, M_tot)
   df_satt <- rep(NA_real_, M_tot)
-  if (isTRUE(compute_vcov)) {
+  if (isTRUE(compute_vcov) && best$convergence == 0L) {
     act <- which(!boundary)
     if (length(act) > 0L && isTRUE(ev$s2e > tol_b)) {
       eval_ll_vec <- function(th_full) {
@@ -674,6 +698,8 @@
          "). Specify your column names via `person = ...`, `facets = c(...)`, and `score = ...`.",
          call. = FALSE)
   }
+  if (anyDuplicated(score_cols) || anyDuplicated(names(data)[names(data) %in% req]))
+    stop("Each selected G-study column name must be unique.", call. = FALSE)
   if (length(facets) > 4L) {
     stop(errorCondition("The G-Study supports up to four non-person facets. Supply a subset with `g_facets` in mfrm_analysis(), or with `facets` in mfrm_g_study().",
                         class = "mfrm_gstudy_unavailable"))
@@ -798,7 +824,12 @@
     s_rel <- sum(v_vec[des$comp_roles == "relative_and_absolute"] * des$obs_scales[des$comp_roles == "relative_and_absolute"])
     s_abs <- sum(v_vec[des$comp_roles %in% c("relative_and_absolute", "absolute_only")] *
                  des$obs_scales[des$comp_roles %in% c("relative_and_absolute", "absolute_only")])
-    .mfrm_gstudy_metrics(sp, s_rel, s_abs)
+    result <- .mfrm_gstudy_metrics(sp, s_rel, s_abs)
+    if (des$missing_fixed > 0L) {
+      result$GStatus <- result$PhiStatus <- sprintf(
+        "Missing positive-weight fixed cells for %d person(s)", des$missing_fixed)
+    }
+    result
   }
   g_obs_metrics <- eval_obs_metrics(est_vc)
   g_summary <- as.data.frame(
@@ -934,8 +965,56 @@
   .mfrm_new_gstudy(obj, "reml", data)
 }
 
+# Average equal replicates and apply fixed weights first. Recover strata
+# from ratings, since REML estimates discard information at zero variance.
+.mfrm_reml_phi_mls <- function(object, level) {
+  d <- object$data
+  des <- object$reml_design
+  random <- des$random_facets
+  if (!is.data.frame(d) || !length(random) || length(random) > 2L ||
+      length(des$nest_child_idx) || !all(c(des$all_factors, object$scores) %in% names(d)) ||
+      !isTRUE(nrow(d) == des$N)) return(NULL)
+  counts <- des$fac_n_levels
+  reps <- nrow(d) / prod(counts)
+  if (!is.finite(reps) || reps < 1 || reps != floor(reps)) return(NULL)
+  ids <- lapply(des$all_factors, function(f) as.integer(factor(d[[f]])))
+  if (anyNA(unlist(ids)) || !all(vapply(ids, max, 0L) == counts)) return(NULL)
+  cells <- .mfrm_reml_make_cell_id(ids, counts, seq_along(ids))
+  if (!all(tabulate(cells) == reps)) return(NULL)
+
+  keep <- c(1L, match(random, des$all_factors))
+  n <- stats::setNames(unname(counts[keep]), c("Person", paste0("Facet", seq_along(random))))
+  if (any(n < 2L)) return(NULL)
+  map <- .mfrm_mvgt_anova_interval_design(list(counts = n))
+  # Squared MLS corrections require chi-square limits on the proper sides.
+  if (any(stats::pchisq(map$df, map$df, lower.tail = FALSE) <= (1 - level) / 2)) return(NULL)
+  y <- as.numeric(as.matrix(d[, object$scores, drop = FALSE]) %*% object$weights)
+  y <- y - y[1L]
+  groups <- ids[keep]
+  if (reps > 1 || length(des$fixed_facets)) {
+    for (f in des$fixed_facets)
+      y <- y * unname(des$fixed_weights[[f]][as.character(d[[f]])])
+    id <- .mfrm_mvgt_group(groups)
+    y <- as.numeric(rowsum(y, id)) / reps
+    groups <- lapply(groups, function(x) x[match(seq_along(y), id)])
+  }
+  y <- y - mean(y)
+  scale <- max(abs(y))
+  if (!is.finite(scale) || scale == 0) return(list(available = FALSE, status = "No score variation"))
+  subsets <- .mfrm_mvgt_subsets(names(n))
+  index <- lapply(subsets, function(s) .mfrm_mvgt_group(groups[s]))
+  products <- .mfrm_mvgt_mean_products(matrix(y / scale), subsets, index, map$df)
+  ms <- vapply(products, as.numeric, 0)
+  # Absolute error includes every term except Person, divided by
+  # the number of independent random levels averaged in that term.
+  error <- vapply(subsets, function(s) 1 / prod(n[setdiff(s, 1L)]), 0)
+  error[1L] <- 0
+  .mfrm_mvgt_mls_interval(ms, map, error, level)
+}
+
 .mfrm_gstudy_confint_reml <- function(object, parm = NULL, level = 0.95,
-                                      component = c("all", "variance_components", "coefficients"), ...) {
+                                      component = c("all", "variance_components", "coefficients"),
+                                      phi_method = c("auto", "mls", "logit_delta"), ...) {
   if (!is.null(parm) && is.character(parm) && length(parm) == 1L &&
       parm %in% c("all", "variance_components", "coefficients")) {
     component <- parm
@@ -945,6 +1024,7 @@
   if (!is.numeric(level) || is.complex(level) || length(level) != 1L || !is.finite(level) || level <= 0 || level >= 1) {
     stop("`level` must be one finite number strictly between zero and one.", call. = FALSE)
   }
+  phi_method <- match.arg(phi_method)
   component <- match.arg(component)
   alpha <- 1.0 - level
   pct_lbls <- paste0(format(100 * c(alpha / 2, 1 - alpha / 2), trim = TRUE), "%")
@@ -955,7 +1035,8 @@
   vc_ci <- matrix(NA_real_, nrow = M_tot, ncol = 2L, dimnames = list(vc$Component, pct_lbls))
   vc_status <- rep("unavailable", M_tot)
 
-  can_profile <- is.data.frame(object$data) && !is.null(object$reml_design) &&
+  converged <- isTRUE(object$converged)
+  can_profile <- converged && component != "coefficients" && is.data.frame(object$data) && !is.null(object$reml_design) &&
     is.finite(object$reml_loglik) && all(object$scores %in% names(object$data))
   if (can_profile) {
     des <- object$reml_design
@@ -963,13 +1044,32 @@
     Y_raw <- as.matrix(object$data[, object$scores, drop = FALSE])
     storage.mode(Y_raw) <- "double"
     y_comp <- as.numeric(Y_raw %*% object$weights)
+    zscore <- .mfrm_reml_standardize(y_comp, des$X)
+    y_comp <- zscore$y
     Xty <- as.numeric(crossprod(des$X, y_comp))
     yty <- sum(y_comp * y_comp)
     Zty <- if (R > 0L) as.numeric(Matrix::crossprod(cache$Z, y_comp)) else numeric(0)
-    ll_max <- object$reml_loglik
+    ll_max <- object$reml_loglik + (cache$N - cache$p) * log(zscore$scale)
     cutoff <- 0.5 * stats::qchisq(level, df = 1)
-    vc_hat <- vc$Estimate
+    vc_hat <- vc$Estimate / zscore$scale^2
     tot_v <- max(sum(vc_hat), 1e-8)
+
+    profile_opt <- function(start, fn, lower, ws) {
+      opt <- stats::nlminb(start, fn, lower = lower,
+                           control = list(rel.tol = 1e-8, x.tol = 1e-8, eval.max = 240L, iter.max = 160L))
+      if (opt$convergence != 0L) {
+        retry <- stats::optim(opt$par, fn, lower = lower, method = "L-BFGS-B",
+                              control = list(parscale = pmax(0.01, opt$par), pgtol = 1e-5,
+                                             ndeps = rep(1e-5, length(start)), maxit = 250L))
+        if (retry$convergence != 0L || retry$value > opt$objective + 1e-6)
+          stop("REML profile did not converge.", call. = FALSE)
+        opt <- list(par = retry$par, objective = retry$value)
+      }
+      if (!is.finite(opt$objective) || opt$objective >= 1e30 || any(!is.finite(opt$par)))
+        stop("Invalid REML profile.", call. = FALSE)
+      ws$par <- opt$par
+      -opt$objective
+    }
 
     prof_ll_at <- function(idx, val, env_ws) {
       if (idx == M_tot) {
@@ -985,10 +1085,7 @@
           if (!isTRUE(ev$ok) || !is.finite(ev$loglik)) return(1e30)
           -ev$loglik
         }
-        opt <- stats::nlminb(start_u, obj_u, lower = rep(0.0, R),
-                             control = list(rel.tol = 1e-6, x.tol = 1e-6, eval.max = 120L, iter.max = 80L))
-        if (is.finite(opt$objective) && all(is.finite(opt$par))) env_ws$par <- opt$par
-        return(-opt$objective)
+        return(profile_opt(start_u, obj_u, rep(0.0, R), env_ws))
       }
       # Fix random component idx at val >= 0; optimize other random components and residual s2e > 0
       other_r <- setdiff(seq_len(R), idx)
@@ -1005,14 +1102,10 @@
         if (!isTRUE(ev$ok) || !is.finite(ev$loglik)) return(1e30)
         -ev$loglik
       }
-      opt <- stats::nlminb(start_p, obj_p,
-                           lower = c(rep(0.0, length(other_r)), s2e_min),
-                           control = list(rel.tol = 1e-6, x.tol = 1e-6, eval.max = 120L, iter.max = 80L))
-      if (is.finite(opt$objective) && all(is.finite(opt$par))) env_ws$par <- opt$par
-      -opt$objective
+      profile_opt(start_p, obj_p, c(rep(0.0, length(other_r)), s2e_min), env_ws)
     }
 
-    u_tol <- max(1e-5, 5e-4 * tot_v)
+    u_tol <- 1e-8 * tot_v
     for (u in seq_len(M_tot)) {
       ws_lo <- new.env(parent = emptyenv()); ws_lo$par <- NULL
       ws_hi <- new.env(parent = emptyenv()); ws_hi$par <- NULL
@@ -1022,17 +1115,26 @@
       if (is_bnd) {
         lo <- 0.0
       } else {
-        t0 <- if (u == M_tot) -1 else tryCatch(target_lo(0.0), error = function(e) NA_real_)
-        if (!is.finite(t0) || t0 >= 0) {
+        # For the residual, approach zero from above. Evaluating at an
+        # arbitrary tiny variance can make the normal equations singular.
+        lo_min <- if (u == M_tot) vc_hat[u] / 2 else 0
+        repeat {
+          t0 <- tryCatch(target_lo(lo_min), error = function(e) NA_real_)
+          if (!is.finite(t0) || t0 <= 0 || lo_min <= u_tol) break
+          lo_min <- lo_min / 2
+        }
+        if (!is.finite(t0) || (t0 > 0 && lo_min > 0)) {
+          lo <- NA_real_
+        } else if (t0 >= 0) {
           lo <- 0.0
           is_bnd <- TRUE
         } else {
-          lo_min <- if (u == M_tot) max(1e-10 * tot_v, 1e-12) else 0.0
-          lo <- tryCatch(stats::uniroot(target_lo, c(lo_min, vc_hat[u]), tol = u_tol)$root,
-                         error = function(e) 0.0)
+          lo <- tryCatch(stats::uniroot(target_lo, c(lo_min, vc_hat[u]), f.lower = t0,
+                                        f.upper = cutoff, tol = u_tol)$root,
+                         error = function(e) NA_real_)
         }
       }
-      se_u <- vc$SE[u]
+      se_u <- vc$SE[u] / zscore$scale^2
       hi_step <- max(if (is.finite(se_u) && se_u > 0) 2.5 * se_u else 0.0, 0.25 * tot_v, 1e-3)
       hi <- vc_hat[u] + hi_step
       found_hi <- FALSE
@@ -1044,13 +1146,15 @@
         if (hi > 1e4 * max(1.0, tot_v)) break
       }
       if (found_hi) {
-        hi_root <- tryCatch(stats::uniroot(target_hi, c(vc_hat[u], hi), tol = u_tol)$root,
+        hi_root <- tryCatch(stats::uniroot(target_hi, c(vc_hat[u], hi), f.lower = cutoff, f.upper = tv, tol = u_tol)$root,
                             error = function(e) NA_real_)
       } else {
         hi_root <- NA_real_
       }
-      vc_ci[u, ] <- c(lo, hi_root)
-      vc_status[u] <- if (!is.finite(hi_root)) {
+      vc_ci[u, ] <- c(lo, hi_root) * zscore$scale^2
+      vc_status[u] <- if (!is.finite(lo)) {
+        "unavailable_profile_lower"
+      } else if (!is.finite(hi_root)) {
         "unavailable_profile_upper"
       } else if (is_bnd) {
         "reml_profile_boundary"
@@ -1058,7 +1162,7 @@
         "reml_profile_likelihood"
       }
     }
-  } else {
+  } else if (converged && component != "coefficients") {
     z <- stats::qnorm(1 - alpha / 2)
     for (u in seq_len(M_tot)) {
       if (is.finite(vc$Estimate[u]) && is.finite(vc$SE[u])) {
@@ -1076,14 +1180,16 @@
   w_abs <- ifelse(roles %in% c("relative_and_absolute", "absolute_only"), scales, 0.0)
   z <- stats::qnorm(1 - alpha / 2)
   logit_ci <- function(sp, s_err, w_u, w_e) {
-    if (!is.finite(sp) || sp <= 1e-12 || !is.finite(s_err) || s_err <= 1e-12 ||
-        is.null(V) || all(is.na(V))) {
-      return(c(NA_real_, NA_real_))
-    }
-    V_use <- V
-    V_use[!is.finite(V_use)] <- 0.0
+    if (!converged || !is.finite(sp) || sp <= 0 || !is.finite(s_err) || s_err <= 0 ||
+        !is.matrix(V) || !all(dim(V) == M_tot)) return(c(NA_real_, NA_real_))
     grad <- w_u / sp - w_e / s_err
-    v_logit <- as.numeric(t(grad) %*% V_use %*% grad)
+    # The approximation conditions on boundary components fixed at zero.
+    # A missing covariance between contributing interior terms is unknown.
+    use <- grad != 0 & !(vc$Boundary & vc$Estimate == 0)
+    if (anyNA(use) || !any(use)) return(c(NA_real_, NA_real_))
+    block <- V[use, use, drop = FALSE]
+    if (any(!is.finite(block))) return(c(NA_real_, NA_real_))
+    v_logit <- as.numeric(crossprod(grad[use], block %*% grad[use]))
     if (!is.finite(v_logit) || v_logit <= 0) return(c(NA_real_, NA_real_))
     eta <- log(sp / s_err)
     stats::plogis(eta + c(-1, 1) * z * sqrt(v_logit))
@@ -1094,6 +1200,27 @@
   )
   colnames(coef_ci) <- pct_lbls
   coef_status <- ifelse(rowSums(is.finite(coef_ci)) == 2L, "reml_logit_delta", "unavailable")
+
+  phi_index <- if (component == "all") M_tot + 2L else 2L
+  wants_phi <- component != "variance_components" && (is.null(parm) ||
+    if (is.character(parm)) "Phi" %in% parm else phi_index %in% as.integer(parm))
+  phi_note <- NULL
+  if (wants_phi && converged && phi_method != "logit_delta") {
+    mls <- .mfrm_reml_phi_mls(object, level)
+    if (is.null(mls)) {
+      if (phi_method == "mls")
+        stop("Phi MLS requires retained scores, a complete balanced crossing with one or two random facets and a supported confidence level.", call. = FALSE)
+      phi_note <- "Phi uses the logit delta approximation. Balanced mean-square inference is unavailable for this design, data or level."
+    } else if (!isTRUE(mls$available) || !is.finite(object$g_study_summary$Phi)) {
+      coef_ci["Phi", ] <- NA_real_
+      coef_status["Phi"] <- "unavailable_phi_mls"
+      phi_note <- paste("Phi interval unavailable.", mls$status)
+    } else {
+      coef_ci["Phi", ] <- mls$bounds
+      coef_status["Phi"] <- if (mls$formula_complete) "phi_mls" else "phi_mls_enclosure"
+      if (!mls$formula_complete) phi_note <- mls$status
+    }
+  }
 
   out <- switch(
     component,
@@ -1107,6 +1234,15 @@
     out <- out[sel[!is.na(sel)], , drop = FALSE]
   }
   attr(out, "status") <- status[rownames(out)]
+  if ("Phi" %in% rownames(out)) {
+    if (isTRUE(any(object$facet_levels == 2L)) && all(is.finite(out["Phi", ]))) {
+      phi_note <- c(phi_note, "Only two levels of a random facet were observed.",
+                    if (coef_status["Phi"] == "reml_logit_delta")
+                      "The logit delta interval can be too narrow or miss on the high side."
+                    else "One contrast gives little information about variation across levels. The approximate Phi interval can be very wide.")
+    }
+    if (length(phi_note)) attr(out, "caution") <- paste(phi_note, collapse = " ")
+  }
   out
 }
 
@@ -1293,9 +1429,10 @@
              call. = FALSE)
       }
       req_grid <- expand.grid(pos_lv, stringsAsFactors = FALSE)
-      req_keys <- do.call(paste, c(req_grid, list(sep = "\r")))
+      keys <- .mfrm_composite_key(list(req_grid, p_df), fixed_facets_x)
+      req_keys <- keys[[1L]]
       req_lbls <- do.call(paste, c(lapply(fixed_facets_x, function(ff) paste0(ff, "=", req_grid[[ff]])), list(sep = ", ")))
-      row_fkey <- do.call(paste, c(lapply(fixed_facets_x, function(ff) as.character(p_df[[ff]])), list(sep = "\r")))
+      row_fkey <- keys[[2L]]
       miss_p <- integer(0)
       miss_keys_all <- character(0)
       for (pi in seq_len(P_n)) {

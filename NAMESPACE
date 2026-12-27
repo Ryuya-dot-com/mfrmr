@@ -1,4 +1,4 @@
-# Public functions and standard S3 methods for mfrmr 0.4.19
+# Public functions and standard S3 methods for mfrmr 0.4.20
 
 S3method(AIC,mfrm_drift)
 S3method(AIC,mfrm_fit)
@@ -193,6 +193,7 @@ export(mfrm_group_contrasts)
 export(mfrm_plan_comparison)
 export(mfrm_testlet_batch_fit)
 export(score_mfrm_bundle)
+export(simulate_mfrm_ratings)
 export(augment)
 export(format_mfrm_table)
 export(glance)

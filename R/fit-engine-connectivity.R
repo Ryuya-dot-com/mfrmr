@@ -107,7 +107,9 @@
 #' @param data A `data.frame` of ratings.
 #' @param person Name of the person column.
 #' @param facets Character vector of non-person facet column names.
-#' @param score Name of the numeric score column.
+#' @param score Name of the numeric score column, or NULL to audit assignments alone.
+#' @param scoring_occasion Optional scoring occasion ID column for rescoring.
+#' @param double_scoring Check for multiple raters on the same response and criterion.
 #' @param model `"RSM"`, `"PCM"`, or `"GPCM"` (`"GMFRM"` is an alias).
 #' @param step_facet Facet owning thresholds for PCM or GMFRM. Omit for RSM.
 #' @param rating_min,rating_max Optional declared integer rubric bounds.
@@ -138,7 +140,9 @@ check_mfrm_connectivity <- function(data,
                                     rater_facet = NULL, network = FALSE, rater_panels = NULL,
                                     peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL,
                                     response_id = NULL, keep_graph = !is.null(response_id),
-                                    design_rank = keep_graph, pair_plan = NULL) {
+                                    design_rank = keep_graph, pair_plan = NULL,
+                                    scoring_occasion = NULL,
+                                    double_scoring = is.null(score) || !is.null(scoring_occasion)) {
   if (!is.null(pair_plan)) {
     unused <- setdiff(names(match.call())[-1L],
                       c("pair_plan", "data", "person", "facets", "score", "rater_facet",
@@ -149,6 +153,21 @@ check_mfrm_connectivity <- function(data,
       if (missing(person)) "Person" else person, if (!missing(facets)) facets,
       if (missing(score)) "Score" else score, rater_facet, rating_min, rating_max))
   }
+  if (!is.logical(double_scoring) || length(double_scoring) != 1L ||
+      !is.null(dim(double_scoring)) || is.na(double_scoring))
+    stop("double_scoring must be TRUE or FALSE.", call. = FALSE)
+  if (!double_scoring && (is.null(score) || !is.null(scoring_occasion)))
+    stop("Use double_scoring = TRUE with score = NULL or scoring_occasion.", call. = FALSE)
+  if (is.null(score)) {
+    unused <- setdiff(names(match.call())[-1L], c("data", "person", "facets", "score",
+      "rater_facet", "response_id", "scoring_occasion", "double_scoring"))
+    if (length(unused)) .mfrm_unused_arguments("check_mfrm_connectivity()", unused,
+      "With score = NULL, only the assignment and scoring IDs are used.")
+    audit <- .mfrm_double_scoring(data, person, facets, rater_facet, response_id, scoring_occasion)
+    return(structure(list(double_scoring = audit), class = "mfrm_connectivity"))
+  }
+  if (double_scoring && (is.null(response_id) || score %in% c(response_id, scoring_occasion)))
+    stop("Supply response_id and use scoring IDs distinct from the score.", call. = FALSE)
   if (!is.null(category_policy) &&
       (inherits(category_policy, "formula") ||
        (is.list(category_policy) && length(category_policy) > 0L &&
@@ -191,6 +210,9 @@ check_mfrm_connectivity <- function(data,
   out <- c(.mfrm_connectivity_summary(enc), list(
     rater_linkage = .mfrm_rater_linkage(enc, rater_facet, network, rater_panels, peer_ids, peer_groups, peer_benchmarks)
   ))
+  if (double_scoring)
+    out$double_scoring <- .mfrm_double_scoring(enc$retained_data, person, facets,
+                                              rater_facet, response_id, scoring_occasion)
   if (!keep_graph && !design_rank) return(out)
   if (keep_graph) out$graph <- .mfrm_assignment_graph(enc, rater_facet, response_id)
   if (design_rank) {

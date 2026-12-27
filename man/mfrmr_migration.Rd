@@ -2,7 +2,7 @@
 \alias{mfrmr_migration}
 \title{Updating from mfrmr 0.3.2 and checking saved results}
 \description{
-If you used mfrmr 0.3.2 from CRAN, you can move directly to 0.4.19.
+If you used mfrmr 0.3.2 from CRAN, you can move directly to 0.4.20.
 You do not need to install the intervening versions. Start with the
 result you want to use again. Keep your original output for comparison.
 }
@@ -99,8 +99,8 @@ For an additive fit or a fitted workflow, inspect
 class name. Keep the original source, script, input rows and unrounded
 outputs. The reader can recompute a display without changing the saved fit.
 For example, if a fit calibrated with 0.4.18 records its version,
-reading it with 0.4.19 should show 0.4.18 as the calibration version
-and 0.4.19 as the reader. To reproduce the original table, retain the
+reading it with 0.4.20 should show 0.4.18 as the calibration version
+and 0.4.20 as the reader. To reproduce the original table, retain the
 output from the original session. Check \code{action} and all the
 \code{notes} together.
 
@@ -188,7 +188,15 @@ Recompute explicit D-study plans from their assignments. Older ANOVA
 and MINQUE(0) results could treat the residual as common to all cells.
 Check numeric row weights and compare \code{G} with \code{PairG} for
 different rater panels. Refit a saved REML analysis if its design matrices
-are missing. Inspect \code{SinglePerson} and \code{Status} in newly computed
+are missing. For a balanced crossing with one or two random facets,
+recomputing a REML Phi interval from retained ratings can now give a wider
+interval. With few tasks the earlier approximation can overstate the
+lower limit. Inspect \code{attr(ci, "status")} after
+\code{ci <- confint(g, component = "coefficients")}. Compare with
+\code{confint(g, component = "coefficients", phi_method = "logit_delta")}
+for the previous interval method. Keep the original output to reproduce
+published limits exactly. The method choice does not refit the model.
+Inspect \code{SinglePerson} and \code{Status} in newly computed
 MML facet contrasts before reusing an earlier interval.
 }
 \section{Recheck decision plots and plan comparisons}{
@@ -423,7 +431,7 @@ together, pass their combined numeric vector in \code{cut_scores}.
 \section{Group comparisons since 0.4.15}{
 Eligible two-group latent regressions fitted in 0.4.15 retain both
 predictors for checking overlap. You can use these saved fits with
-\code{\link{mfrm_group_contrasts}} in 0.4.19. For fits saved before
+\code{\link{mfrm_group_contrasts}} in 0.4.20. For fits saved before
 0.4.15, refit with \code{\link{fit_mfrm}} using the original ratings,
 \code{person_data} and \code{population_formula} before requesting
 group comparisons. Updating the package cannot recover missing predictor

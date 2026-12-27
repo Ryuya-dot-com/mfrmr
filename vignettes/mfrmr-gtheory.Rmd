@@ -375,6 +375,49 @@ and no repeat ratings, repeat error still cannot be separated from person
 differences. The role settings apply only to the observed-score study and
 leave the measurement fit unchanged.
 
+### How much do two tasks tell us about future tasks?
+
+Suppose we use just the first two tasks from the example above and
+want to generalise to new tasks and raters. Phi describes the
+dependability of the average when the absolute score matters.
+
+```{r two-sampled-tasks}
+panel <- crossed[crossed$Task %in% unique(crossed$Task)[1:2], ]
+two <- mfrm_g_study(panel, scores = "Score", facets = c("Rater", "Task"),
+                    method = "reml")
+ci <- confint(two, component = "coefficients")
+two$g_study_summary$Phi
+ci["Phi", ]
+attr(ci, "status")["Phi"]
+attr(ci, "caution")
+```
+
+Here the estimate is about `r round(two$g_study_summary$Phi, 3)`,
+and the interval runs from `r round(ci["Phi", 1], 3)` to
+`r round(ci["Phi", 2], 3)`. Compare both ends with your intended target.
+Even with 40 people and eight raters, two tasks supply just one
+comparison of task main effects. To learn more about task variation,
+sample more tasks from the intended domain.
+
+For one or two random facets in a complete, equally replicated crossing,
+`phi_mls` uses a modified large-sample interval based on the original
+ratings. It keeps uncertainty about variation across tasks even when
+REML estimates that variance as zero. This approximation assumes
+independent normal random effects. It can be very wide. A missing
+limit calls for checking the design and the variation in the data.
+
+With an incomplete or nested design the default retains the logit
+delta approximation. It can give too high a lower bound with few tasks.
+Use `phi_method = "logit_delta"` in `confint()` to compare with the earlier
+method, or `phi_method = "mls"` to require the balanced design. Decide
+which tasks will remain fixed before analysing the ratings.
+
+When the same fixed criteria must contribute to every person's score,
+check that each person has evidence for every positive-weight combination.
+If one is missing, the observed G and Phi are withheld. You can still
+investigate a complete future plan using the estimated components.
+Changing the weights would define a different score.
+
 ### Incomplete fixed-facet REML and arbitrary allocation plans (`plan`)
 
 Operational scoring sheets rarely remain completely crossed. Below, 12 rows

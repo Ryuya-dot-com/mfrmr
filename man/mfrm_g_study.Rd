@@ -130,6 +130,10 @@ supply criteria as score columns and specify composite \code{weights}.
 For incomplete, nested or replicated designs with fixed facets,
 \code{"reml"} models fixed main effects and fixed-by-random variance
 components on the original rows and applies the level weights afterwards.
+If any person lacks a positive-weight combination of fixed levels, observed
+G and Phi are unavailable. Inspect \code{GStatus} and \code{PhiStatus}.
+The variance components and projections for a complete future plan may
+still be available. Reweighting the remaining levels changes the score.
 Changing the fixed facets to random would change the research question.
 }
 
@@ -165,12 +169,54 @@ With data, design and likelihood available, \code{confint()} profiles
 the REML likelihood for the selected composite's variance components
 using a one-degree-of-freedom chi-square reference. A lower bound at
 zero can occur even with a positive estimate. Check
-\code{"reml_profile_boundary"} and \code{"unavailable_profile_upper"}.
+\code{"reml_profile_boundary"} and \code{"unavailable_profile_lower"} or \code{"unavailable_profile_upper"}
+when an endpoint cannot be located.
 The reference is approximate, especially near zero. It provides no
 guarantee of one-sided or finite-sample coverage. When profiling inputs
 are missing, finite estimates and SEs can yield
-\code{"approximate_truncated_wald"} intervals. Observed G and Phi use
-a logit delta approximation where available.
+\code{"approximate_truncated_wald"} intervals. The G interval uses a logit delta
+approximation. A fit that did not converge supplies no intervals.
+}
+
+\subsection{Uncertainty about absolute scores with REML}{
+Use \code{ci <- confint(g, component = "coefficients")} and read the
+\code{"Phi"} row. Its interval concerns the dependability of the mean
+over the observed number of ratings. It is not an interval for one
+person's score. A high estimate with a wide interval gives little
+assurance that the same plan will meet an absolute target with new tasks.
+
+The default \code{phi_method = "auto"} uses modified large-sample (MLS)
+test inversion for complete crossings with one or two random facets
+besides persons and equal replication in every cell. The calculation
+averages replicates and applies the specified fixed-facet and score
+weights. It needs the retained ratings. Under independent normal random
+effects, the resulting mean squares have separate chi-square sampling
+distributions. The procedure uses the degrees of freedom of each source,
+including sources whose REML variance estimate is zero. For a proposed
+value h, it tests whether universe variance minus h times total variance
+is zero, using signed mean-square limits (Ting et al., 1990,
+\doi{10.1080/00949659008811240}). The reported limits span the accepted
+values in [0,1]. These approximate limits need not be centred on the
+constrained REML estimate. That estimate is unchanged.
+
+Inspect \code{attr(ci, "status")} and \code{attr(ci, "caution")}.
+\code{"phi_mls"} denotes MLS and \code{"phi_mls_enclosure"} includes
+regions with undefined MLS widths conservatively. Nonpositive mean
+squares, an empty set or unresolved limits give \code{"unavailable_phi_mls"}
+and missing limits. No narrower approximation replaces a failed inversion.
+
+For unbalanced or nested designs, more than two random facets, unavailable
+source data or very low confidence levels where a chi-square limit crosses
+its degrees of freedom, automatic selection retains the logit delta
+approximation (\code{"reml_logit_delta"}). Request \code{phi_method = "mls"}
+to require an eligible design and confidence level. Use
+\code{phi_method = "logit_delta"} to reproduce the previous approximation.
+The delta method treats fitted zero components as fixed and needs
+the covariance of the remaining contributing components. With few
+sampled levels it can give a misleadingly high lower bound. Two random
+tasks provide only one contrast for estimating task variation. More
+ratings on these same tasks do not supply additional task contrasts.
+Neither method guarantees nominal coverage.
 }
 
 \subsection{Henderson Method 1 (urGENOVA) estimation}{
@@ -255,4 +301,14 @@ future <- mfrm_d_study(rubric, data.frame(Rater = 1:3))
 future$coefficients[c("Rater", "TotalRatingsPerPerson", "G", "Phi", "AbsoluteSEM")]
 # Each scenario is a row of the supplied grid, with the same fixed rubric.
 plot(future, view = "split", palette = "viridis")
+
+# How uncertain is dependability when only two tasks were sampled?
+panel <- load_mfrmr_data("example_gtheory_crossed")
+panel <- panel[panel$Task \%in\% unique(panel$Task)[1:2], ]
+two <- mfrm_g_study(panel, scores = c("Content", "Organization"),
+                    facets = c("Rater", "Task"), method = "reml")
+limits <- confint(two, component = "coefficients")
+limits["Phi", ]
+attr(limits, "status")["Phi"]
+attr(limits, "caution")
 }

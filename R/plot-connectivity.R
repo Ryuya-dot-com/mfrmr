@@ -76,6 +76,8 @@ plot.mfrm_connectivity <- function(x, type = c("assignment", "raters", "componen
                                    palette = c("viridis", "okabe_ito", "monochrome"),
                                    labels = NULL, base_size = 11, ..., interactive = FALSE,
                                    raters = NULL, collapse = FALSE) {
+  if (!is.null(x$double_scoring) && is.null(x$n_obs))
+    stop("For a score-free audit, inspect double_scoring$pairs and double_scoring$raters. Supply scored rows for model plots.", call. = FALSE)
   type <- match.arg(type)
   unit <- match.arg(unit)
   palette <- match.arg(palette)

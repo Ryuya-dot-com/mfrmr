@@ -115,7 +115,8 @@
 #' @return A `data.frame` with `nrow(newdata)` rows (or `object$n_obs` rows when
 #'   `newdata = NULL`) and `nsim` integer columns named `sim_1`, ...,
 #'   `sim_<nsim>`, carrying `"seed"` and `"mfrm_simulation"` attributes.
-#' @seealso [fit_mfrm()], [mfrm_batch_fit()], [mfrm_plan_comparison()]
+#' @seealso [simulate_mfrm_ratings()] for known predictors and thresholds,
+#'   [fit_mfrm()], [mfrm_batch_fit()], [mfrm_plan_comparison()]
 #' @examples
 #' ratings <- load_mfrmr_data("example_core")
 #' fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",

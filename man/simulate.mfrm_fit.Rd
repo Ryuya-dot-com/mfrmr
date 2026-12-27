@@ -80,6 +80,7 @@ frame preserves input \code{row.names} and can be converted with
 when all rows are active.
 }
 \seealso{
+\code{\link{simulate_mfrm_ratings}} for known predictors and thresholds,
 \code{\link{fit_mfrm}}, \code{\link{mfrm_batch_fit}},
 \code{\link{mfrm_plan_comparison}}
 }

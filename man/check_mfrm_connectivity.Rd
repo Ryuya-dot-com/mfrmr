@@ -31,7 +31,9 @@ check_mfrm_connectivity(
   rater_facet = NULL, network = FALSE, rater_panels = NULL,
   peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL,
   response_id = NULL, keep_graph = !is.null(response_id),
-  design_rank = keep_graph, pair_plan = NULL)
+  design_rank = keep_graph, pair_plan = NULL,
+  scoring_occasion = NULL,
+  double_scoring = is.null(score) || !is.null(scoring_occasion))
 
 \method{print}{mfrm_pair_design}(x, ...)
 
@@ -72,7 +74,8 @@ check_mfrm_connectivity(
   \item{facets}{In the check, names of non-person facet columns.
   For \code{plot(type = "facets")}, two distinct columns from the person
   and model facet columns, in left-to-right order.}
-  \item{score}{Character string naming the numeric rubric score column.}
+  \item{score}{Name of the numeric score column. Set to \code{NULL}
+  explicitly to check a roster or scoring log using IDs alone.}
   \item{model}{Measurement model family (\code{"RSM"}, \code{"PCM"}, or \code{"GPCM"}).}
   \item{step_facet}{Facet owning category thresholds for PCM or GMFRM.
     Omit for RSM. See \code{\link{fit_mfrm}} for shared steps.}
@@ -102,6 +105,12 @@ check_mfrm_connectivity(
   \item{response_id}{Optional column identifying a script, recording or
   other response within a person. A response ID can recur across persons.
   Supply the person column itself when each person ID identifies one script.}
+  \item{scoring_occasion}{Optional separate column identifying a scoring
+  round within a response, criterion and rater. Use a new response ID for
+  another performance. Keep it out of \code{facets}.}
+  \item{double_scoring}{Request a same-criterion audit of retained rows.
+  Enabled automatically for \code{score = NULL} or when supplying
+  \code{scoring_occasion}. Requires \code{response_id} and a rater facet.}
   \item{keep_graph}{Retain the distinct assignment IDs for plotting.
   Defaults to false unless \code{response_id} is supplied. Independent of
   \code{network}, which controls the spectral calculation.}
@@ -192,6 +201,43 @@ fixed and does not evaluate score separation, finite estimates, individual
 contrasts or identification through population assumptions. Full column
 rank alone cannot guarantee valid inference. The deficit counts dependent
 columns and has no general interpretation as a count of disconnected groups.
+}
+\section{Did two raters score the same work?}{
+With \code{score = NULL}, specify \code{person}, \code{facets},
+\code{rater_facet} and \code{response_id}. Every input row counts, even
+if a score column happens to be present. Supply just the scheduled rows
+for a plan or the completed rows for a log. This mode checks assignments
+only. To use the rows retained for analysis, supply the score column
+and \code{double_scoring = TRUE}. Inspect any repeated rows before
+deciding how to analyse them.
+
+A response is a person and response ID together. Use the person ID twice
+only when there is one response per person. Include every rubric column
+that needs to match in \code{facets}. All facets except the rater and
+response ID must match to form one cell. Two raters who score different
+criteria on the same essay share the essay in the response graph but have
+no direct double-scoring link. Blank and missing IDs are rejected in the
+audit. Surrounding whitespace is trimmed. Supply IDs as character strings
+to preserve leading zeros.
+
+Read \code{double_scoring$overview} first. \code{Assignments} counts distinct
+response-rater combinations. \code{Rows} also counts criteria and repeat
+entries. \code{SharedCells} counts cells scored by at least two raters.
+\code{SharedResponses} counts each response with at least one such cell
+once. \code{DirectPairs} counts linked pairs among \code{PossiblePairs}
+of active raters. \code{Components} includes isolated active raters.
+\code{MaxPairShare} is the largest pair count divided by the sum of
+pairwise shared-response counts, or \code{NA} without links. One response
+scored on a common criterion by three raters contributes three pair counts.
+Inspect the workload and links before comparing raters. A connected graph
+alone cannot establish agreement, precision or estimability.
+
+\code{RepeatRows} counts extra rows for the same cell and rater.
+With occasion IDs, \code{Rescores} counts additional distinct occasions
+and \code{DuplicateRows} counts extra records within an occasion. Without
+those IDs both counts are unknown. An extra record may be an import error.
+Use \code{records} to identify the affected rater and cell, then check the
+original scoring log.
 }
 \section{Fixed pairs}{
 Use \code{check_mfrm_connectivity(pair_plan = plan)} before scoring.
@@ -295,7 +341,17 @@ returns structural comparison counts by default.
 on the observed rater count flags separation in switched pairs. Zero
 possible comparisons and unavailable results have separate labels.
 
-Without \code{pair_plan}, a list containing the multi-facet graph status and counts, per-person score
+For \code{score = NULL} the result contains just \code{double_scoring}.
+Its \code{overview} is also returned by \code{summary()}. Inspect
+\code{responses}, \code{raters}, \code{pairs} (direct pairs only),
+\code{cells} and \code{records} for details. Context columns have a
+\code{Context.} prefix. A common response has at least one cell scored
+by every active rater (at least two). \code{without_common} removes all
+rows of all such responses and reports remaining components and membership
+(\code{NA} for a rater left without work). It is \code{NULL} if none are
+common. Plots require scored data and use the original assignment graph.
+
+With scores and without \code{pair_plan}, a list containing the multi-facet graph status and counts, per-person score
 and subset summaries, facet subsets, and the interior category support flag.
 When a rater facet is available, \code{rater_linkage} gives the observed
 Person-by-rater component table and the persons whose individual removal
@@ -425,6 +481,18 @@ show two groups even when the full design has one.
 \code{\link{fit_mfrm}}, \code{\link{describe_mfrm_data}}
 }
 \examples{
+# A second criterion and a later round are different events.
+logbook <- data.frame(Writer = 1, Essay = c("a","a","a","a","b"),
+  Judge = c("A","A","A","B","B"), Trait = c("x","y","x","x","x"),
+  Round = c(1,1,2,1,1))
+audit <- check_mfrm_connectivity(logbook, "Writer", c("Judge","Trait"),
+  score = NULL, rater_facet = "Judge", response_id = "Essay",
+  scoring_occasion = "Round")
+summary(audit)
+audit$double_scoring$records
+# Two essays, one shared on trait x. Judge A rescored that trait once.
+stopifnot(summary(audit)$SharedResponses == 1, summary(audit)$Rescores == 1)
+
 # Two fixed pairs. The first pair is missing both individual ratings.
 plan <- data.frame(RatingID = 1:8, Person = rep(1:4, each = 2),
   Group = rep(1:2, each = 4), Activity = rep(c("solo", "talk"), 4),

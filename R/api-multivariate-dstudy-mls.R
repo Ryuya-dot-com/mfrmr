@@ -166,6 +166,27 @@
     list(available = TRUE, bounds = bounds, formula_complete = FALSE, undefined = undefined, status = "Conservative enclosure includes undefined MLS widths")
 }
 
+.mfrm_mvgt_mls_interval <- function(ms, map, error, level) {
+    tryCatch({
+        if (any(!is.finite(ms) | ms <= 0)) {
+          stop("Positive mean squares required", call. = FALSE)
+        }
+        problem <- .mfrm_mvgt_mls_prepare(map, error, level)
+        fit <- .mfrm_mvgt_mls_invert(ms, problem)
+        complete <- .mfrm_mvgt_mls_complete(fit, ms, problem)
+        complete$numerical_complete <- isTRUE(fit$valid) || isTRUE(complete$available)
+        complete$empty <- isTRUE(fit$empty)
+        if (complete$empty)
+          complete$status <- "Empty MLS confidence set"
+        complete$fit <- fit
+        complete$problem <- problem
+        complete
+    }, error = function(e) {
+        list(available = FALSE, bounds = c(NA_real_, NA_real_), formula_complete = FALSE, numerical_complete = FALSE,
+          empty = FALSE, status = conditionMessage(e))
+    })
+}
+
 .mfrm_mvgt_mls_coefficient_table <- function(d, tab, p, metric, level) {
     rows <- diagnostics <- vector("list", nrow(tab))
     for (i in seq_len(nrow(tab))) {
@@ -177,24 +198,7 @@
             diagnostics[[duplicate[1L]]]
         }
         else {
-            tryCatch({
-                if (any(!is.finite(p$ms) | p$ms <= 0)) {
-                  stop("Positive mean squares required", call. = FALSE)
-                }
-                problem <- .mfrm_mvgt_mls_prepare(p$design, error, level)
-                fit <- .mfrm_mvgt_mls_invert(p$ms, problem)
-                complete <- .mfrm_mvgt_mls_complete(fit, p$ms, problem)
-                complete$numerical_complete <- isTRUE(fit$valid) || isTRUE(complete$available)
-                complete$empty <- isTRUE(fit$empty)
-                if (complete$empty)
-                  complete$status <- "Empty MLS confidence set"
-                complete$fit <- fit
-                complete$problem <- problem
-                complete
-            }, error = function(e) {
-                list(available = FALSE, bounds = c(NA_real_, NA_real_), formula_complete = FALSE, numerical_complete = FALSE,
-                  empty = FALSE, status = conditionMessage(e))
-            })
+            .mfrm_mvgt_mls_interval(p$ms, p$design, error, level)
         }
         ans$error <- error
         row <- tab[i, c("Scenario", names(d$design_grid), "Kind", "Score"), drop = FALSE]

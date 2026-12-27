@@ -201,17 +201,9 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
         mean_products <- degrees_of_freedom <- NULL
     }
     else {
-        effects <- mean_products <- setNames(vector("list", length(sources)), sources)
         df <- setNames(numeric(length(sources)), sources)
         for (i in seq_along(subsets)) {
             subset <- subsets[[i]]
-            group <- groupings[[i]]
-            effect <- (rowsum(y, group)/tabulate(group))[group, , drop = FALSE]
-            for (j in seq_len(i - 1L)) {
-                if (all(subsets[[j]] %in% subset))
-                  effect <- effect - effects[[j]]
-            }
-            effects[[i]] <- effect
             df[i] <- if (is.null(nesting))
                 prod(counts[subset] - 1)
             else {
@@ -220,8 +212,8 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
                 R <- child_counts[1L]
                 c(P - 1, n_parent - 1, n_parent * (R - 1), (P - 1) * (n_parent - 1), n_parent * (P - 1) * (R - 1))[i]
             }
-            mean_products[[i]] <- crossprod(effect)/df[i]
         }
+        mean_products <- .mfrm_mvgt_mean_products(y, subsets, groupings, df)
         m <- mean_products
         if (!is.null(nesting)) {
             components <- list((m[[1L]] - m[[4L]])/(R * n_parent), (m[[2L]] - m[[3L]] - m[[4L]] + m[[5L]])/(P * R),
@@ -257,6 +249,22 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
                 paste(tolower(count_columns), collapse = " and ")) else paste("Means over common random conditions:",
                 paste(facet_names, collapse = ", ")), calculation_version = if (!is.null(nesting)) 3L else if (method ==
                 "minque0") 2L else 1L), data = data), class = "mfrm_gtheory"), method, data))
+}
+
+.mfrm_mvgt_mean_products <- function(y, subsets, groupings, df) {
+    effects <- mean_products <- setNames(vector("list", length(groupings)), names(groupings))
+    for (i in seq_along(subsets)) {
+        subset <- subsets[[i]]
+        group <- groupings[[i]]
+        effect <- (rowsum(y, group)/tabulate(group))[group, , drop = FALSE]
+        for (j in seq_len(i - 1L)) {
+            if (all(subsets[[j]] %in% subset))
+              effect <- effect - effects[[j]]
+        }
+        effects[[i]] <- effect
+        mean_products[[i]] <- crossprod(effect)/df[i]
+    }
+    mean_products
 }
 
 .mfrm_mvgt_valid_facets <- function(x) {

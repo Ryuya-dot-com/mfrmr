@@ -1,6 +1,6 @@
 ---
 title: "Simulation Studies, Design Precision, and Fast C++ Batch Estimation"
-description: "Simulate ratings from a pilot calibration with simulate(), compare full versus sparse rating plans using multi-threaded mfrm_batch_fit(), track full denominators for coverage and interval width, stream memory-efficient testlet batches, and run parametric bootstraps."
+description: "Generate ratings from known predictors or a pilot calibration, compare full versus sparse rating plans using multi-threaded mfrm_batch_fit(), track full denominators for coverage and interval width, stream memory-efficient testlet batches, and run parametric bootstraps."
 output: rmarkdown::html_vignette
 vignette: >
   %\VignetteIndexEntry{Simulation Studies, Design Precision, and Fast C++ Batch Estimation}
@@ -18,7 +18,37 @@ knitr::opts_chunk$set(
 )
 ```
 
-Before deploying a new sparse rating assignment—or before trusting Wald confidence intervals in a short panel—it pays to test your design by simulation. `mfrmr` includes a self-contained simulation and batch-estimation toolkit in C++:
+Start with the question you want to answer. A simulation can show
+how a change in rater severity affects a score, or how a different
+assignment affects precision. Keep a copy of the values used to generate
+the ratings so that you can compare estimates with those values later.
+
+## What if one rater were stricter?
+
+Suppose one examinee has ability 0.5 logits, the criterion has difficulty
+zero, and two raters have severities 0 and 1. Subtract difficulty and
+severity from ability for each planned rating. Use the same random draw
+for both rows here to isolate the effect of changing severity.
+
+```{r known-predictors}
+severity <- c(0, 1)
+eta <- 0.5 - 0 - severity
+rating <- mfrmr::simulate_mfrm_ratings(
+  eta, thresholds = c(-1, 0, 1), rating_min = 1, uniforms = c(.5, .5)
+)
+data.frame(severity, eta, rating)
+stopifnot(identical(rating, c(3L, 2L)))
+```
+
+At this draw the score changes from 3 to 2. The change will not always
+be one point. To generate independent ratings conditional on the model,
+omit `uniforms` and set a seed once before your simulation. Use the same
+person's ability across all of their rows. With criterion-specific steps,
+supply a matrix of thresholds in rating-row order.
+
+Use `mfrmplanr` when you need to build and compare rosters under staffing
+or budget constraints. For a pilot calibration and repeated refits, use
+the functions below.
 
 - **`simulate(fit, ...)`**: Generates replicated integer rating matrices directly from a fitted `RSM` or `PCM` calibration on either the original assignment or any new candidate assignment (`newdata`).
 - **`mfrm_batch_fit(..., score_matrix = ..., threads = ...)`**: Calibrates tens to thousands of replicated datasets in parallel across native C++ `std::thread` workers, isolating per-replicate failures without aborting the batch.
