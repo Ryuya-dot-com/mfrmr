@@ -36,7 +36,14 @@ report_file <- render_mfrm_report(
   wf, file = tempfile(fileext = ".html"), format = "html", reference_plan = plan
 )
 feedback <- render_mfrm_report(wf, rater = "R01")
+summary(wf)$migration[c("calibration_version", "reader_version")]
+summary(wf)$g_study_provenance
 ```
+
+The full report records which version estimated rater severity and which
+version generated the report. The G-study can have a different origin if
+you revised the scoring plan later. Check its version and estimator
+before reporting how many raters a future assessment needs.
 
 Reference-plan `FairM` intervals hold calibration and the specified common plan fixed. Access unformatted tables directly via `summary(wf, reference_plan = plan)$report_tables`, or supply a named rater-to-panel vector to `rater_panels` to compare observed rater groups. See `?mfrm_analysis` and `?render_mfrm_report` for output options, and the [FACETS alignment guide](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-assessment.html) for table-by-table correspondence.
 

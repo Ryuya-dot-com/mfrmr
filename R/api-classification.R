@@ -242,13 +242,24 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
             v_th <- as.double(pop_eap$sigma^2)
         }
     }
+    last <- 0L
     for (i in seq_len(n)) {
         point <- if (is_testlet) {
             .mfrm_testlet_classification_point(theta[i], tpars, score_cuts, operational_cuts)
-        } else {
+        } else if (n == 1L) {
             mfrm_classification_point(theta[i], offsets, step_cum_all, score_cuts, operational_cuts,
                 step_group0 = sg0, step_cat_min = step_min_vec, step_cat_max = step_max_vec,
                 rating_min = 0, alpha = alpha, slope_formula = slope_formula)
+        } else {
+            if (i > last) {
+                first <- i
+                last <- min(n, i - 1L + .mfrm_grid_batch_size(length(offsets), n_cat))
+                grid <- .mfrm_classification_grid(theta[first:last], offsets, step_cum_all, sg0,
+                    step_min_vec, step_max_vec, alpha, slope_formula)
+            }
+            j <- i - first + 1L
+            .mfrm_classification_result(theta[i], grid$pmf[j, ], grid$expected[j],
+                grid$information[j], score_cuts, operational_cuts)
         }
         prob[2L * i - 1L, ] <- point$lee
         prob[2L * i, ] <- point$rudner
@@ -756,7 +767,7 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
 }
 
 mfrm_classification_response <- function(theta, offsets, cumulative, step_group0 = NULL, step_cat_min = NULL,
-    step_cat_max = NULL, rating_min = 0, alpha = NULL, slope_formula = 0L) {
+    step_cat_max = NULL, rating_min = 0, alpha = NULL, slope_formula = 0L, by_row = FALSE) {
     eta_vec <- theta + offsets
     if (any(!is.finite(theta)) || any(!is.finite(offsets)) || any(!is.finite(eta_vec)))
         stop("Classification response probabilities are numerically unresolved.", call. = FALSE)
@@ -793,6 +804,7 @@ mfrm_classification_response <- function(theta, offsets, cumulative, step_group0
         any(!is.finite(pred$expected)) || any(!is.finite(pred$variance)))
         stop("Classification response probabilities are numerically unresolved.", call. = FALSE)
     a_sq <- if (is.null(alpha)) rep(1, length(offsets)) else alpha^2
+    if (by_row) return(list(probs = p, expected = pred$expected, information = a_sq * pred$variance))
     information <- sum(a_sq * pred$variance)
     list(probs = p, expected = sum(pred$expected), information = information, sem = 1/sqrt(information))
 }
@@ -802,10 +814,15 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     x <- mfrm_classification_response(theta, offsets, cumulative, step_group0 = step_group0, step_cat_min = step_cat_min,
         step_cat_max = step_cat_max, rating_min = rating_min, alpha = alpha, slope_formula = slope_formula)
     pmf <- .mfrm_classification_pmf(x$probs)
+    .mfrm_classification_result(theta, pmf, x$expected, x$information, score_cuts, operational_cuts)
+}
+
+.mfrm_classification_result <- function(theta, pmf, expected, information, score_cuts, operational_cuts) {
+    sem <- 1 / sqrt(information)
     bands <- findInterval(seq_along(pmf) - 1L, score_cuts) + 1L
     lee <- vapply(seq_len(length(score_cuts) + 1L), function(h) sum(pmf[bands == h]), 0)
-    rudner <- .mfrm_rudner_normal(theta, x$sem, operational_cuts)
-    c(x[c("expected", "information", "sem")], list(pmf = pmf, lee = lee, rudner = rudner))
+    rudner <- .mfrm_rudner_normal(theta, sem, operational_cuts)
+    list(expected = expected, information = information, sem = sem, pmf = pmf, lee = lee, rudner = rudner)
 }
 
 .mfrm_testlet_classification_point <- function(theta, tpars, score_cuts, operational_cuts) {
@@ -819,45 +836,49 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     w1 <- tpars$w1
     u2 <- tpars$u2
     w2 <- tpars$w2
-    step_cum <- tpars$step_cum
-    step_min <- tpars$step_cat_min
-    step_max <- tpars$step_cat_max
-    sform <- tpars$slope_formula
     K <- tpars$K
+    # Ratings are independent conditional on the innermost node. Convolve
+    # them there, then average the conditional distributions in node order.
+    mixture <- function(rows, nodes, weights, variance) {
+        n <- length(rows)
+        pmf <- numeric(n * K + 1L)
+        information <- 0.0
+        batch <- .mfrm_grid_batch_size(n, K + 1L)
+        for (start in seq.int(1L, length(nodes), by = batch)) {
+            idx <- seq.int(start, min(start + batch - 1L, length(nodes)))
+            grid <- .mfrm_classification_grid(nodes[idx], tpars$offsets[rows], tpars$step_cum,
+                tpars$sg0[rows], tpars$step_cat_min, tpars$step_cat_max,
+                tpars$alpha[rows], tpars$slope_formula)
+            for (i in seq_along(idx)) {
+                w <- weights[idx[i]]
+                pmf <- pmf + w * grid$pmf[i, ]
+                info <- grid$information[i]
+                information <- information + w * (info / (1.0 + variance * info))
+            }
+        }
+        list(pmf = pmf, information = information)
+    }
     for (blk in tpars$blocks) {
-        idx_b <- blk$idx
-        pmf_b <- numeric(length(idx_b) * K + 1L)
-        info_b <- 0.0
-        for (m in seq_along(u1)) {
-            th_m <- theta + u1[m]
-            if (!tpars$has_t2) {
-                a_b <- if (!is.null(tpars$alpha)) tpars$alpha[idx_b] else NULL
-                r <- mfrm_classification_response(th_m, tpars$offsets[idx_b], step_cum,
-                    step_group0 = tpars$sg0[idx_b], step_cat_min = step_min,
-                    step_cat_max = step_max, rating_min = 0, alpha = a_b, slope_formula = sform)
-                pmf_m <- .mfrm_classification_pmf(r$probs)
-                info_m <- r$information / (1.0 + v1 * r$information)
-            } else {
+        if (!tpars$has_t2) {
+            r <- mixture(blk$idx, theta + u1, w1, v1)
+            pmf_b <- r$pmf
+            info_b <- r$information
+        } else {
+            pmf_b <- numeric(length(blk$idx) * K + 1L)
+            info_b <- 0.0
+            for (m in seq_along(u1)) {
+                th_m <- theta + u1[m]
                 pmf_m <- 1.0
                 info_sub <- 0.0
                 for (idx_bc in blk$subs) {
-                    a_bc <- if (!is.null(tpars$alpha)) tpars$alpha[idx_bc] else NULL
-                    pmf_bc <- numeric(length(idx_bc) * K + 1L)
-                    info_bc <- 0.0
-                    for (rr in seq_along(u2)) {
-                        r_rr <- mfrm_classification_response(th_m + u2[rr], tpars$offsets[idx_bc], step_cum,
-                            step_group0 = tpars$sg0[idx_bc], step_cat_min = step_min,
-                            step_cat_max = step_max, rating_min = 0, alpha = a_bc, slope_formula = sform)
-                        pmf_bc <- pmf_bc + w2[rr] * .mfrm_classification_pmf(r_rr$probs)
-                        info_bc <- info_bc + w2[rr] * (r_rr$information / (1.0 + v2 * r_rr$information))
-                    }
-                    pmf_m <- .mfrm_convolve_pmfs(pmf_m, pmf_bc)
-                    info_sub <- info_sub + info_bc
+                    r <- mixture(idx_bc, th_m + u2, w2, v2)
+                    pmf_m <- .mfrm_convolve_pmfs(pmf_m, r$pmf)
+                    info_sub <- info_sub + r$information
                 }
                 info_m <- info_sub / (1.0 + v1 * info_sub)
+                pmf_b <- pmf_b + w1[m] * pmf_m
+                info_b <- info_b + w1[m] * info_m
             }
-            pmf_b <- pmf_b + w1[m] * pmf_m
-            info_b <- info_b + w1[m] * info_m
         }
         pmf_total <- .mfrm_convolve_pmfs(pmf_total, pmf_b)
         info_total <- info_total + info_b
@@ -866,11 +887,7 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
         stop("Classification summed-score probability mass is numerically unresolved.", call. = FALSE)
     pmf_total <- pmf_total / sum(pmf_total)
     expected <- sum((seq_along(pmf_total) - 1L) * pmf_total)
-    sem <- 1.0 / sqrt(info_total)
-    bands <- findInterval(seq_along(pmf_total) - 1L, score_cuts) + 1L
-    lee <- vapply(seq_len(length(score_cuts) + 1L), function(h) sum(pmf_total[bands == h]), 0)
-    rudner <- .mfrm_rudner_normal(theta, sem, operational_cuts)
-    list(expected = expected, information = info_total, sem = sem, pmf = pmf_total, lee = lee, rudner = rudner)
+    .mfrm_classification_result(theta, pmf_total, expected, info_total, score_cuts, operational_cuts)
 }
 
 # With unit weights and Rasch slopes, a plan's WLE depends on the total.
@@ -917,33 +934,46 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     half(a, b) + half(rev(a), rev(b))[rev(seq_along(a)), rev(seq_along(b)), drop = FALSE]
 }
 
+.mfrm_grid_batch_size <- function(ratings, categories) {
+    max(1L, floor(65536 / (as.double(ratings) * categories)))
+}
+
 # Convolve independently down the grid, preserving the scalar order of
-# ratings and categories. Limit the temporary probability array for large plans.
+# ratings and categories. Each row is a distinct conditional distribution.
+.mfrm_classification_grid <- function(theta, offsets, cumulative, group, lower, upper, alpha, slope_formula) {
+    n <- length(offsets)
+    k <- ncol(cumulative)
+    b <- length(theta)
+    r <- mfrm_classification_response(rep(theta, each = n), rep(offsets, b),
+        cumulative, rep(group, b), lower, upper,
+        alpha = if (!is.null(alpha)) rep(alpha, b), slope_formula = slope_formula, by_row = TRUE)
+    probs <- array(r$probs, c(n, b, k))
+    mass <- matrix(1, b, 1L)
+    for (j in seq_len(n)) {
+        next_mass <- matrix(0, b, ncol(mass) + k - 1L)
+        for (h in seq_len(k)) {
+            cells <- seq_len(ncol(mass)) + h - 1L
+            next_mass[, cells] <- next_mass[, cells, drop = FALSE] + mass * probs[j, , h]
+        }
+        mass <- next_mass
+    }
+    z <- rowSums(mass)
+    if (any(!is.finite(mass)) || any(mass < 0) || any(abs(z - 1) > 1e-10))
+        stop("Classification summed-score probability mass is numerically unresolved.", call. = FALSE)
+    list(pmf = mass / z, expected = colSums(matrix(r$expected, n)),
+        information = colSums(matrix(r$information, n)))
+}
+
 .mfrm_plan_grid_pmf <- function(theta, offsets, cumulative, group, lower, upper, alpha, slope_formula, totals) {
     n <- length(offsets)
     k <- ncol(cumulative)
-    batch <- max(1L, floor(65536 / (n * k)))
+    batch <- .mfrm_grid_batch_size(n, k)
     out <- matrix(0, length(totals), length(theta))
     for (start in seq.int(1L, length(theta), by = batch)) {
         idx <- seq.int(start, min(start + batch - 1L, length(theta)))
-        b <- length(idx)
-        r <- mfrm_classification_response(rep(theta[idx], each = n), rep(offsets, b),
-            cumulative, rep(group, b), lower, upper,
-            alpha = if (!is.null(alpha)) rep(alpha, b), slope_formula = slope_formula)
-        probs <- array(r$probs, c(n, b, k))
-        mass <- matrix(1, b, 1L)
-        for (j in seq_len(n)) {
-            next_mass <- matrix(0, b, ncol(mass) + k - 1L)
-            for (h in seq_len(k)) {
-                cells <- seq_len(ncol(mass)) + h - 1L
-                next_mass[, cells] <- next_mass[, cells, drop = FALSE] + mass * probs[j, , h]
-            }
-            mass <- next_mass
-        }
-        z <- rowSums(mass)
-        if (any(!is.finite(mass)) || any(mass < 0) || any(abs(z - 1) > 1e-10))
-            stop("Classification summed-score probability mass is numerically unresolved.", call. = FALSE)
-        out[, idx] <- t(mass[, totals + 1L, drop = FALSE] / z)
+        grid <- .mfrm_classification_grid(theta[idx], offsets, cumulative, group, lower,
+            upper, alpha, slope_formula)
+        out[, idx] <- t(grid$pmf[, totals + 1L, drop = FALSE])
     }
     out
 }

@@ -15,9 +15,13 @@ if (any(private)) stop("Private maintainer files are tracked or not ignored: ",
 # Research scripts can bind original protocol paths as archived input identities.
 # Public prose must not link to private plans; text must not contain personal
 # machine paths. This is not a general secrets scanner.
-documents <- c("README.md", "NEWS.md", "ROADMAP.md", "CONTRIBUTING.md",
+retired <- list.files(pattern = "^(ROADMAP|CHANGELOG)[.](R?md|html)$", ignore.case = TRUE)
+if (length(retired)) stop("Retired public pages: ", paste(retired, collapse = ", "),
+                         ". Keep the change log in NEWS.md and planning notes outside the package.")
+documents <- c("README.md", "NEWS.md", "CONTRIBUTING.md",
                "CODE_OF_CONDUCT.md", "SECURITY.md")
 required <- c(documents, "CITATION.cff", "_pkgdown.yml",
+              "man/mfrmr_migration.Rd",
               "vignettes/articles/choosing-an-estimator.Rmd",
               "vignettes/articles/get-started.Rmd",
               "vignettes/articles/visual-gallery.Rmd")
@@ -28,10 +32,19 @@ public <- tracked[tracked %in% c(required, "DESCRIPTION", "inst/CITATION") |
 public <- public[file.exists(public)]
 research <- tracked[grepl("^inst/validation/.*[.](R|Rmd|md|txt|csv|json|py|yaml|yml)$", tracked)]
 research <- research[file.exists(research)]
+# Other packages can publish their own change logs. Preserve historical release URLs.
+retired_link <- paste0(
+  "(?:ryuya-dot-com[.]github[.]io/mfrmr/|github[.]com/Ryuya-dot-com/mfrmr/blob/main/|",
+  "(?:\\]\\(|\\]:|href\\s*[:=]|\\\\(?:href|url)\\{)\\s*['\"<]?(?:(?:[.]{1,2}/)+|/(?:mfrmr/)?)?)",
+  "(?:ROADMAP|CHANGELOG)[.](?:R?md|html)\\b")
 violations <- character()
 for (path in unique(c(public, research))) {
   lines <- readLines(path, warn = FALSE, encoding = "UTF-8")
   normalized <- chartr("\\", "/", lines)
+  if (path %in% public) {
+    stale <- grep(retired_link, lines, ignore.case = TRUE, perl = TRUE)
+    if (length(stale)) stop("Link to retired page in ", path, ":", stale[1L], " ", trimws(lines[stale[1L]]))
+  }
   hit <- grepl("(^|[[:space:]'\"=(>])([A-Za-z]:|file:)?/+(Users|home|private/tmp|private/var/folders)/",
                normalized, ignore.case = TRUE)
   if (path %in% public || endsWith(path, ".md")) hit <- hit | grepl(
@@ -55,11 +68,20 @@ process_terms <- paste(c("reviewer feedback|code review", "(first|second|third) 
   "\\b(TODO|FIXME|maintainer[- ]only|for internal use only|worktree|test harness)\\b",
   "\\binternal (checks?|validation runs?|work logs?|roadmap)\\b",
   "内部(向け|用メモ|ロードマップ)|公開前に削除"), collapse = "|")
+# Keep release links and statistical terms such as CI and test reliability valid.
+entry_terms <- paste(c(
+  "\\bmerged (into|to) (the )?(`main`|main branch\\b|development branch\\b|main(?=[.,]|$))",
+  "\\b(released on (a )?branch|without (a )?release tag|untagged (release|build))\\b",
+  "\\b(CRAN[- ]light|cran_light_tests|tests/testthat|NOT_CRAN|test suite)\\b"),
+  collapse = "|")
 process_hits <- character()
 for (path in prose) {
   lines <- readLines(path, warn = FALSE, encoding = "UTF-8")
+  terms <- process_terms
+  if (path %in% c("README.md", "NEWS.md"))
+    terms <- paste(terms, entry_terms, sep = "|")
   # A phrase can be wrapped across Markdown lines.
-  at <- gregexpr(gsub(" ", "\\s+", process_terms, fixed = TRUE), paste(lines, collapse = "\n"),
+  at <- gregexpr(gsub(" ", "\\s+", terms, fixed = TRUE), paste(lines, collapse = "\n"),
                  ignore.case = TRUE, perl = TRUE)[[1L]]
   hit <- unique(1L + findInterval(at[at > 0L] - 1L, cumsum(nchar(lines) + 1L)))
   if (length(hit)) process_hits <- c(process_hits, paste0(path, ":", hit))
@@ -67,8 +89,7 @@ for (path in prose) {
 if (length(process_hits)) stop("Maintainer process text in public prose; move it to the ",
   "internal roadmap: ", paste(process_hits, collapse = ", "))
 
-# Citation version and release date must describe this source. Roadmap prose
-# and historical research approvals are not machine-readable release metadata.
+# Citation version and release date must describe this source.
 description <- read.dcf("DESCRIPTION")
 field <- function(name) {
   if (name %in% colnames(description)) unname(description[1, name]) else NA_character_
@@ -94,22 +115,19 @@ if (!identical(field("Date"), cff_field("date-released")) ||
     is.na(field("Date")) != unreleased)
   stop("Release dates must be absent for an unreleased version and match for a release.")
 # Match the first current-version heading, leaving historical sections intact.
-check_heading <- function(file, prefix) {
-  headings <- grep("^## (In development for|Available in|Highlights in) ",
-                   readLines(file, warn = FALSE, encoding = "UTF-8"), value = TRUE)
-  expected <- paste("##", if (unreleased) "In development for" else prefix, version)
-  if (!identical(headings[1L], expected))
-    stop(file, " must identify the current version with '", expected, "'.")
-}
-check_heading("README.md", "Highlights in")
-check_heading("ROADMAP.md", "Available in")
+headings <- grep("^## (In development for|Available in|Highlights in) ",
+                 readLines("README.md", warn = FALSE, encoding = "UTF-8"), value = TRUE)
+expected <- paste("##", if (unreleased) "In development for" else "Highlights in", version)
+if (!identical(headings[1L], expected))
+  stop("README.md must identify the current version with '", expected, "'.")
 site <- readLines("_pkgdown.yml", warn = FALSE)
 if (any(grepl("^  one_page: false", site))) {
   series <- paste(strsplit(version, ".", fixed = TRUE)[[1]][1:2], collapse = ".")
   target <- paste0("news/news-", series, ".html#mfrmr-", gsub(".", "", version, fixed = TRUE))
   links <- sub("^\\s*href:\\s*['\"]?", "", grep("^\\s*href:", site, value = TRUE))
-  if (!target %in% sub("['\"]?\\s*$", "", links))
-    stop("The News menu in _pkgdown.yml must link to the current version at ", target)
+  missing <- setdiff(c(target, "news/index.html", "reference/mfrmr_migration.html"),
+                     sub("['\"]?\\s*$", "", links))
+  if (length(missing)) stop("Missing News menu links in _pkgdown.yml: ", paste(missing, collapse = ", "))
 }
 mode <- if (unreleased) "unreleased" else "release"
 start <- grep("^development:", site)

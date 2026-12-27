@@ -46,6 +46,9 @@ mfrm_g_study(
 An \code{mfrm_gtheory} object for every estimator, with \code{method_code},
 \code{design}, score covariance matrices in \code{components}, composite
 \code{variance_components}, \code{g_study_summary}, and a \code{d_study} table.
+The \code{package_version} records the version that estimated the variance
+components. Inspect \code{summary(x)$g_study_provenance} for the version and
+estimator. Earlier objects can have an unknown version.
 The named vector \code{targets} stores the \code{G} and \code{Phi}
 targets. The \code{recommended_for_g} and \code{recommended_for_phi}
 tables select a plan separately for each target. Among eligible rows,
@@ -223,6 +226,8 @@ ratings <- load_mfrmr_data("example_core")
 gt <- mfrm_g_study(ratings, scores = "Score", person = "Person",
                    facets = c("Rater", "Criterion"), method = "urgenova",
                    target_g = .80, target_phi = .75)
+# The G-study can have a different origin from a saved Rasch calibration.
+summary(gt)$g_study_provenance
 # Separate sampling noise from evidence for a zero component.
 # Rater by Criterion has a negative raw estimate here.
 gt$variance_components[c("Component", "RawEstimate", "Estimate", "Truncated")]

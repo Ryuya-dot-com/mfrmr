@@ -1,6 +1,6 @@
 ---
 title: "Visualization and Diagnostic Gallery"
-description: "Reproducible ggplot2 diagnostics for rating connectivity, Wright maps, rater fit screening, category probabilities, conditional information, local bias, and D-study frontiers."
+description: "Use plots to check who rated the same work, interpret rater differences, review pending decisions and compare scoring plans."
 output: rmarkdown::html_vignette
 vignette: >
   %\VignetteIndexEntry{Visualization and Diagnostic Gallery}
@@ -19,13 +19,27 @@ knitr::opts_chunk$set(
 )
 ```
 
-The examples below use `plot()` for fitted models and workflows. To edit a workflow plot before displaying it, save the result with `draw = FALSE` and then print it once. Where available, `attr(p, "mfrm_notes")` gives details about the plotted estimates.
+**Did the raters score the same work?** Start with the two diagrams below.
+They show how a change in what counts as a shared performance can change
+which raters you can compare directly.
+
+If you already have a fitted model, choose a question.
+
+- [Which raters score more strictly?](#rater-severity-fit-screening-and-quality-control-panels)
+- [Whose score is still pending?](#who-is-eligible-for-a-decision)
+- [How many ratings would meet a planning target?](#d-study-dependability-projections-and-equal-workload-frontier)
+
+Run `library(mfrmr)` first. The [Wright map](#wright-map-and-facets-style-star-ruler)
+example creates `wf_op` for the later rater and diagnostic plots.
+For a first analysis with your own ratings, see [Get Started](get-started.html).
 
 ## Assignment connectivity by person and by response
 
-Before fitting a measurement model, inspect how raters connect through shared examinees (`unit = "person"`) and through identical scripts or recordings (`unit = "response"`). Diamond nodes identify single bridge units (`$bridges`) whose removal would split a connected rater component.
+Each line links a rater to a writer in the first diagram and to a specific
+essay in the second. Follow writer `p2`. Raters B and C both scored this
+writer, but B scored essay 1 and C scored essay 2.
 
-```{r connectivity-plots, fig.height = 3.9, fig.alt = "Two bipartite assignment graphs for five ratings. Under person-level grouping all three raters form one component bridged by diamond node p2; under response-level grouping rater C separates into a second component."}
+```{r connectivity-plots, fig.height = 3.9, fig.alt = "Three raters are linked through writers. The diamond marks writer p2, the only link between C and the other raters."}
 library(mfrmr)
 
 assignments <- data.frame(
@@ -39,19 +53,34 @@ links <- check_mfrm_connectivity(
 )
 
 plot(links, unit = "person")
+```
+
+The diamond marks a writer whose removal would split the group. Here
+`summary(links)$bridges` identifies `p2`. Switch to individual essays
+when you need a comparison based on identical work.
+
+```{r essay-links, fig.height = 3.9, fig.alt = "Only A and B share an essay, writer p1's first essay. C scored different essays and forms a separate group."}
 plot(links, unit = "response")
 ```
 
+Only A and B rated the same essay. To compare C directly with either
+one, have them score a common essay. A link alone cannot tell you how
+precisely you can estimate a difference.
+
 ## Wright map and FACETS-style star ruler
 
-On a calibrated `mfrm_fit` or `tidymfrm` workflow object, `plot(..., type = "wright")` places examinee abilities (`+Person`), rater severities (`-Rater`), criterion difficulties (`-Criterion`) and category threshold offsets on one vertical logit axis. An optional ruler links ability to the expected rubric score (Fair average).
+Read this map from bottom to top. A higher position means higher
+estimated ability for a person, stricter scoring for a rater and greater
+difficulty for a criterion. All three share a scale measured in logits.
+The fourth column shows the steps between score categories.
 
-The next examples use the operational dataset and the default MML estimator.
+This example uses 48 people, six raters and three criteria. The model
+uses marginal maximum likelihood (MML), the default estimator.
 
 ```{r wright-histogram, fig.height = 5.3, fig.alt = "Wright map of 48 people. Each tile is one person, grouped vertically by ability and coloured by Fair average from 1 to 4. Other columns show six raters, three criteria and shared step offsets in dark neutral shapes without colour encoding."}
 op <- load_mfrmr_data("example_operational")
 wf_op <- mfrm_analysis(op, person = "Person", facets = c("Rater", "Criterion"),
-                       score = "Score")
+                       score = "Score", rating_min = 1, rating_max = 4)
 
 wright_gg <- plot(wf_op$fit, type = "wright", binwidth = 0.35, palette = "viridis")
 wright_gg
@@ -141,14 +170,27 @@ plot(
 
 ## Rater severity, fit screening, and quality-control panels
 
-The rater plot shows estimates and 95% intervals for six raters. The default fit screen combines Infit outside 0.70–1.30 with an absolute ZSTD of at least 2. The workflow also checks each location against the mean for the panel. Inspect `tidy(wf_op, "raters")$screen_flagged` alongside the diagnostic label. An unresolved screen is recorded as `NA`.
+Look first at the rater locations, then at how closely the ratings follow
+the model. A strict rater can be consistent. The intervals describe the
+uncertainty in each location. To assess a difference between two raters,
+use `mfrm_contrasts()`, which accounts for their covariance.
 
 ```{r rater-and-qc, fig.height = 4.6, fig.alt = "Severity estimates and 95 percent intervals for six raters under MML, with Infit reference lines and workflow screening labels."}
 rater_gg <- plot(wf_op, type = "raters", palette = "viridis", draw = FALSE)
 rater_gg
 ```
 
-The quality-control plot uses separate reference rules. Its first panel includes both raters and criteria, and the second shows examinees. A point outside a reference band can therefore coexist with a rater labelled `No flag`.
+Here R06 has the highest severity estimate (about 0.43 logits). Its Infit
+mean square is about 0.95, close to the model expectation of 1. The default
+fit screen requires both an Infit outside 0.70–1.30 and an absolute
+standardized statistic (ZSTD) of at least 2. A separate check compares
+each location with the panel mean. Inspect
+`tidy(wf_op, "raters")$screen_flagged` for the combined screen. An `NA`
+means the screen could not be resolved.
+
+The quality-control plot uses separate reference rules. Its first panel
+includes both raters and criteria, and the second shows examinees. A point
+outside a reference band can therefore coexist with a rater labelled `No flag`.
 
 ```{r quality-control, fig.height = 4.6, fig.alt = "Four panels showing Infit for nine facet levels, Outfit for 48 examinees, three step thresholds in logits, and a residual quantile plot."}
 qc <- plot(wf_op$fit, type = "qc", palette = "viridis")
@@ -253,7 +295,7 @@ For an estimated `GPCM` (`GMFRM`), `type = "slopes"` plots facet discrimination 
 ```{r gpcm-slopes-curves, fig.height = 4.3, fig.alt = "Estimated discrimination slopes and conditional four-category probability curves for R01 and R04 on Content under a fitted GMFRM."}
 gpcm <- readRDS(system.file("examples", "measurement-fits.rds", package = "mfrmr"))$gpcm
 
-plot(gpcm, type = "slopes", palette = "okabe_ito")
+plot(gpcm, type = "slopes", palette = "viridis")
 
 curve_gg <- plot(
   gpcm,
@@ -268,7 +310,7 @@ curve_gg
 
 ```{r rater-information, fig.height = 4.3, fig.alt = "Rater-specific conditional Fisher information curves across minus 3 to plus 3 logits for the six operational raters."}
 info <- compute_information(wf_op$fit, theta_range = c(-3, 3), theta_points = 61L, by = "Rater")
-plot(info, type = "level_information", palette = "okabe_ito")
+plot(info, type = "level_information", palette = "viridis")
 ```
 
 ## Local rater-by-criterion bias and residual PCA
@@ -278,7 +320,7 @@ plot(info, type = "level_information", palette = "okabe_ito")
 ```{r bias-forest, fig.height = 4.8, fig.alt = "Forest plot of 16 rater-by-criterion local bias estimates in logits with 95 percent intervals under default MML, highlighting R04 on Accuracy."}
 fit_bias <- fit_mfrm(load_mfrmr_data("example_bias"), "Person", c("Rater", "Criterion"), "Score")
 bias <- estimate_bias(fit_bias, interaction_facets = c("Rater", "Criterion"))
-plot(bias, type = "forest", palette = "okabe_ito")
+plot(bias, type = "forest", palette = "viridis")
 ```
 
 To compare observed residual structure against parametric draws under the same incomplete assignment, supply `pca_reps` to `diagnose_mfrm()` on an additive `MML` calibration:
@@ -317,21 +359,43 @@ pair_audit <- check_mfrm_connectivity(pair_obs, pair_plan = pair_plan,
 plot(pair_audit)
 ```
 
-In small panels with five or fewer finite raters (such as `example_core` with four raters), workflow location screening cannot exceed twice the panel SD and is labelled `"No fit flag (location N/A)"` rather than `"No flag"`. `type = "cut_sensitivity"` displays pass rates across `DecisionEligible` (including verified extreme totals at interior cutoffs) and borderline counts computed from conditional MML posterior exceedance (or signed profile likelihood ratio / discrete one-sided boundary tail probability for `WLE`/`CML`/`JML`):
+In the four-rater example below, the location screen cannot flag a rater.
+With five or fewer finite estimates, nobody can lie more than two panel
+standard deviations from the mean. The label `No fit flag (location N/A)`
+refers to the fit check alone.
+
+The second plot shows how the pass rate and the number of borderline
+scores change with the cutoff. The pass rate uses only people eligible
+for a decision. This can include verified extreme totals at interior cutoffs.
+Borderline counts use posterior probabilities under MML. Other scoring
+methods (WLE, CML or JML) can use signed profile likelihood ratios or
+one-sided tail probabilities at a boundary.
 
 ```{r small-panel-and-cuts, fig.height = 4.4, fig.alt = "Rater screening plot for four raters showing No fit flag (location N/A) and cut-score sensitivity curves for example_core."}
 core <- load_mfrmr_data("example_core")
 wf_core <- mfrm_analysis(core, "Person", c("Rater", "Criterion"), "Score",
                          cut_scores = c(2.5, 3.0))
-plot(wf_core, type = "raters", palette = "okabe_ito")
+plot(wf_core, type = "raters", palette = "viridis")
 plot(wf_core, type = "cut_sensitivity", palette = "viridis")
 ```
 
 ## D-study dependability projections and equal-workload frontier
 
-These plots use observed scores. Read `G` for relative standing under common scoring conditions and `Phi` for absolute decisions against a fixed standard. Both targets default to 0.80. Here the program chooses 0.85 for absolute decisions. Set these goals for the intended use before comparing plans. The default `view = "split"` gives each coefficient its own panel and reference line.
+**Can two raters scoring four criteria meet the program's goals?** In this
+example, everyone receives the same assignments. Raters and criteria are
+treated as samples from larger pools. The projections concern averages
+of observed ratings.
+
+- For ranking people, read the `G` panel. The example target is 0.80.
+- For decisions against a fixed standard, read the `Phi` panel. This
+  example uses a stricter target of 0.85.
+
+Both targets default to 0.80. Set them for the intended uses before
+comparing plans. A coefficient of 0.85 does not mean that 85% of pass/fail
+decisions will be correct.
 
 ```{r dstudy-plots, fig.height = 4.4, fig.alt = "Separate G and Phi panels compare one to five raters at each of three criterion counts. The planning targets are 0.80 for G and 0.85 for Phi."}
+core <- load_mfrmr_data("example_core")
 grid_plans <- expand.grid(Rater = 1:5, Criterion = 2:4)
 
 gt <- mfrm_g_study(
@@ -348,7 +412,36 @@ plan_gg <- plot(gt, type = "dstudy", palette = "viridis")
 plan_gg
 ```
 
-The frontier compares plans by ratings per person. For each workload limit, it shows the best point projection among evaluated plans within that limit. Each coefficient can favour a different plan. Inspect the actual rows before concluding that one plan meets both targets.
+Follow the four-criterion line to two raters. The projected G of 0.804
+meets the ranking target. The projected Phi of 0.768 falls short of 0.85.
+With four criteria, four raters are needed to reach both targets among
+the plans shown.
+
+### When a point appears to touch the line
+
+To see G alone, use `view = "G"`. This example deliberately places the
+reference line at 0.8043 to show what rounding can hide.
+
+```{r dstudy-rounding, fig.height = 4.2, fig.alt = "G for two raters and four criteria appears to touch the line at 0.8043. The unrounded projection of 0.8042792 falls just below the line."}
+g_plot <- plot(gt, type = "dstudy", view = "G", target_g = .8043,
+               palette = "viridis")
+g_plot
+i <- which(grid_plans$Rater == 2 & grid_plans$Criterion == 4)
+point <- subset(g_plot$data, PlanRow == i)
+data.frame(G = point$Coefficient, Reference = point$Target, Met = point$Met)
+```
+
+The value 0.8042792 rounds to 0.8043. The full value falls below the
+temporary reference (`Met = FALSE`). The saved target remains 0.80. Such
+a tiny difference has little practical meaning given the uncertainty in
+the projection.
+
+### Compare plans at the same workload
+
+A budget of eight ratings per person allows two raters scoring four
+criteria or four raters scoring two. The frontier shows the best point
+projection among the plans within each budget. The best plan for G and
+the best plan for Phi can differ. Check both targets on the same row.
 
 ```{r dstudy-frontier, fig.height = 4.4, fig.alt = "The best projected G and Phi under each rating budget are compared with the two saved targets."}
 planning <- step_mfrm_gtheory(
@@ -360,19 +453,40 @@ planning <- step_mfrm_gtheory(
 plot(planning, type = "dstudy_frontier", palette = "viridis")
 ```
 
-Use `view = "G"` or `view = "Phi"` for one question, or `view = "overlay"` for both on shared axes. These options also apply to the D-study panel in a fitted workflow dashboard. The next plot previews a less stringent goal for absolute decisions. The workflow still checks 0.85.
+The smallest workload that meets both targets here is 15 ratings per
+person (five raters scoring three criteria). If all four criteria are
+required, that plan changes the assessment. Keep the rubric fixed in
+the analysis before deciding how many raters to use.
+
+The following figure shows Phi alone with a less stringent reference.
+The workflow still checks 0.85. Use `view = "overlay"` for both coefficients
+on shared axes, or keep the default `view = "split"`. The same choices
+apply to the D-study panel in a workflow dashboard.
 
 ```{r dstudy-preview, fig.height = 4.2, fig.alt = "Projected Phi against a temporary reference of 0.80. The saved workflow still uses 0.85."}
 plans <- tidy(planning, "d_study")
 plot(planning, type = "dstudy", view = "Phi", target_phi = .80, palette = "viridis")
-stopifnot(all(plans$TargetPhi == .85), identical(plans, tidy(planning, "d_study")))
+```
+
+```{r dstudy-plot-checks, include = FALSE}
+both <- subset(plans, MeetsTargetG & MeetsTargetPhi)
+stopifnot(nrow(point) == 1, !point$Met, round(point$Coefficient, 4) == .8043,
+          gt$targets[["G"]] == .80, min(both$TotalRatingsPerPerson) == 15,
+          min(both$Rater[both$Criterion == 4]) == 4,
+          all(plans$TargetPhi == .85), identical(plans, tidy(planning, "d_study")))
 ```
 
 For incomplete, nested or fixed-facet designs, consider `method = "reml"`. For partial double scoring or incomplete blocks, pass `plan = ...` to `mfrm_d_study()` and examine `PairG` for differences in raw scores. See the [guide to generalizability and decision studies](mfrmr-gtheory.html) for design assumptions and limits on interpretation.
 
 ## Customizing ggplot2 layers, monochrome output, and methodological notes
 
-Because `plot()` returns a standard `ggplot` object, titles, axis labels, themes, and grayscale export for print journals work directly with `ggplot2` functions. Inspect `attr(p, "mfrm_notes")` (or set `show_notes = TRUE`) to retain scale definitions, sample denominators, and omitted-interval reasons alongside saved figures:
+To edit a workflow plot before displaying it, use `draw = FALSE` and then
+print the result once. For the category curves below, the legend uses
+line type and shape so the categories stay distinct in black and white.
+Use `palette = "okabe_ito"` for an alternative colour palette. Where
+available, `attr(p, "mfrm_notes")` gives the scale, counts or reasons for
+omitted intervals. Use `show_notes = TRUE` to include those notes in the
+figure.
 
 ```{r customize-ggplot, fig.height = 4.2, fig.alt = "Grayscale monochrome category probability curves with customized legend title and embedded methodological caption."}
 mono_curves <- plot(
@@ -382,7 +496,6 @@ mono_curves <- plot(
   show_notes = TRUE
 ) +
   ggplot2::labs(
-    title = "Reference category probabilities (additive RSM)",
     colour = "Rubric score",
     shape = "Rubric score",
     linetype = "Rubric score"

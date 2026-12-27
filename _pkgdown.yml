@@ -21,9 +21,8 @@ news:
 home:
   sidebar: false
   description: >-
-    Estimate many-facet Rasch, partial credit, generalized many-facet Rasch,
-    and random-testlet models, audit assignment rank and rater contrasts,
-    and plan G-studies and D-studies in R.
+    Compare how strictly raters score the same work, interpret scores
+    and plan how many ratings an assessment needs.
 
 navbar:
   bg: dark
@@ -39,6 +38,8 @@ navbar:
       menu:
         - text: "All guides by task"
           href: articles/index.html
+        - text: "Your first rating study in five steps"
+          href: articles/mfrmr-get-started.html
         - text: "-------"
         - text: "Foundations & core workflows"
         - text: "R User's Companion: Pipelines & S3 Methods"
@@ -85,16 +86,18 @@ navbar:
       text: "Gallery"
       href: articles/visual-gallery.html
     news:
-      text: "News"
+      text: "Change log"
       menu:
-        - text: "Changes in 0.4.19"
+        - text: "Changes since CRAN 0.3.2"
           href: "news/news-0.4.html#mfrmr-0419"
+        - text: "Upgrading an earlier analysis"
+          href: reference/mfrmr_migration.html
         - text: "All versions"
           href: news/index.html
 
 articles:
   - title: "Fit your first model"
-    desc: "Run your first RSM + MML analysis, prepare rating sheets in R, choose an estimator (MML, JML, or CML), and check model equations and standard errors."
+    desc: "Prepare your rating sheet, compare two raters and learn what to check before reporting a difference."
     contents:
       - mfrmr-get-started
       - articles/get-started

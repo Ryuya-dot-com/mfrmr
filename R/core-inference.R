@@ -731,8 +731,10 @@
   comp_f[!is.finite(comp_f)] <- 1L
   comp_p[!is.finite(comp_p)] <- 1L
   pos <- which(is.finite(enc$weight) & enc$weight > 0)
-  min_cat <- enc$step_cat_min[enc$step_group0 + 1L]
-  max_cat <- enc$step_cat_max[enc$step_group0 + 1L]
+  # A rating can be at its own rubric endpoint even when raw scores differ.
+  step <- enc$step_group0[pos] + 1L
+  above_min <- enc$score0[pos] != enc$step_cat_min[step]
+  below_max <- enc$score0[pos] != enc$step_cat_max[step]
 
   fixed_rows <- if (n_f > 0L) .mfrm_fixed_facet_rows(enc, ft) else logical(0)
   fixed_rows <- !is.na(fixed_rows) & fixed_rows
@@ -749,23 +751,16 @@
       if (!length(idx_f)) next
       lvl_pos <- match(ft$Level[idx_f], enc$facet_levels[[f]])
       f_obs <- enc$facet_mat0[pos, f] + 1L
-      cnts <- tabulate(f_obs, nbins = enc$facet_n_levels[f])
-      for (k in seq_along(idx_f)) {
-        ii <- idx_f[k]
-        lv <- lvl_pos[k]
-        if (is.na(lv) || cnts[lv] <= 0L) {
-          is_unobs[ii] <- TRUE
-          el_reason[ii] <- "unobserved"
-          next
-        }
-        if (!fixed_rows[ii]) {
-          rr <- pos[f_obs == lv]
-          if (all(enc$score0[rr] == min_cat[rr]) || all(enc$score0[rr] == max_cat[rr])) {
-            is_sep[ii] <- TRUE
-            el_reason[ii] <- "extreme_only_scores"
-          }
-        }
-      }
+      n_levels <- enc$facet_n_levels[f]
+      unobserved <- is.na(lvl_pos) | tabulate(f_obs, n_levels)[lvl_pos] == 0L
+      is_unobs[idx_f] <- unobserved
+      el_reason[idx_f[unobserved]] <- "unobserved"
+      # Count exceptions to each endpoint once per facet, across all levels.
+      all_min <- tabulate(f_obs[above_min], n_levels) == 0L
+      all_max <- tabulate(f_obs[below_max], n_levels) == 0L
+      hit <- idx_f[!unobserved & !fixed_rows[idx_f] & (all_min | all_max)[lvl_pos]]
+      is_sep[hit] <- TRUE
+      el_reason[hit] <- "extreme_only_scores"
       if (isTRUE(boundary$detected) && !is.null(boundary$direction) &&
           length(boundary$direction) > 0L && !isTRUE(fit$control$facet_l2_pen > 0) &&
           f <= length(lay$facet_len) && lay$facet_len[f] > 0L) {
@@ -858,50 +853,35 @@
   }
 
   n_sub <- max(1L, as.integer(fit$connectivity$n_subsets %||% 1L))
-  comp_ids <- seq_len(n_sub)
-  comp_df <- do.call(rbind, lapply(comp_ids, function(cid) {
-    fc_idx <- which(comp_f == cid)
-    pc_idx <- which(comp_p == cid)
-    p_rows <- if (length(pc_idx)) sum(enc$person0[pos] %in% (pc_idx - 1L)) else 0L
-    n_sep_c <- sum(is_sep[fc_idx])
-    n_unid_c <- sum(is_unid[fc_idx])
-    c_ready <- !has_fatal && !step_def && n_sep_c == 0L && n_unid_c == 0L
-    data.frame(
-      ComponentId = as.integer(cid),
-      Persons = as.integer(length(pc_idx)),
-      Ratings = as.integer(p_rows),
-      SeparatedElements = as.integer(n_sep_c),
-      UnidentifiedElements = as.integer(n_unid_c),
-      ComponentReady = c_ready,
-      stringsAsFactors = FALSE
-    )
-  }))
+  separated <- tabulate(comp_f[is_sep], n_sub)
+  unidentified <- tabulate(comp_f[is_unid], n_sub)
+  comp_df <- list2DF(list(
+    ComponentId = seq_len(n_sub),
+    Persons = tabulate(comp_p, n_sub),
+    Ratings = tabulate(comp_p[enc$person0[pos] + 1L], n_sub),
+    SeparatedElements = separated,
+    UnidentifiedElements = unidentified,
+    ComponentReady = !has_fatal & !step_def & separated == 0L & unidentified == 0L
+  ))
   if (!connected && n_f > 0L) {
     dirty_comps <- comp_df$ComponentId[comp_df$SeparatedElements > 0L | comp_df$UnidentifiedElements > 0L]
     demote <- el_status == "within_component_ready" & comp_f %in% dirty_comps
     el_status[demote] <- "locally_identified"
   }
   local_ready_f <- el_status %in% c("ready", "locally_identified", "within_component_ready")
-  facets_local <- if (n_f > 0L) {
-    data.frame(
-      Facet = ft$Facet,
-      Level = ft$Level,
-      ComponentId = comp_f,
-      ElementStatus = el_status,
-      LocalReady = local_ready_f,
-      Reason = el_reason,
-      stringsAsFactors = FALSE
-    )
-  } else {
-    data.frame(Facet = character(), Level = character(), ComponentId = integer(),
-               ElementStatus = character(), LocalReady = logical(), Reason = character(),
-               stringsAsFactors = FALSE)
-  }
+  facets_local <- list2DF(list(
+    Facet = if (n_f) ft$Facet else character(),
+    Level = if (n_f) ft$Level else character(),
+    ComponentId = comp_f,
+    ElementStatus = el_status,
+    LocalReady = local_ready_f,
+    Reason = el_reason
+  ))
 
   # Person-level localized readiness
   p_iso_only <- rep(FALSE, n_p)
-  if (n_p > 0L && n_f > 0L && length(pos) > 0L) {
-    iso_mat <- matrix(FALSE, length(pos), length(enc$base_facets))
+  if (n_p > 0L && length(pos) > 0L && any(is_sep | is_unid)) {
+    row_has_iso <- rep(FALSE, length(pos))
     for (f in seq_along(enc$base_facets)) {
       fnm <- enc$base_facets[f]
       idx_f <- which(ft$Facet == fnm)
@@ -909,10 +889,9 @@
       bad_lv <- match(ft$Level[idx_f[is_sep[idx_f] | is_unid[idx_f]]], enc$facet_levels[[f]])
       bad_lv <- bad_lv[!is.na(bad_lv)]
       if (length(bad_lv)) {
-        iso_mat[, f] <- (enc$facet_mat0[pos, f] + 1L) %in% bad_lv
+        row_has_iso <- row_has_iso | (enc$facet_mat0[pos, f] + 1L) %in% bad_lv
       }
     }
-    row_has_iso <- rowSums(iso_mat) > 0L
     p_pos <- enc$person0[pos] + 1L
     tot_p <- tabulate(p_pos, nbins = n_p)
     iso_p <- tabulate(p_pos[row_has_iso], nbins = n_p)
@@ -938,19 +917,13 @@
     p_reason[mstate == "unobserved"] <- "unobserved"
   }
   p_ready <- p_status %in% c("ready", "locally_identified", "within_component_ready")
-  persons_local <- if (n_p > 0L) {
-    data.frame(
-      Person = pt$Person,
-      ComponentId = comp_p,
-      PersonStatus = p_status,
-      LocalReady = p_ready,
-      Reason = p_reason,
-      stringsAsFactors = FALSE
-    )
-  } else {
-    data.frame(Person = character(), ComponentId = integer(), PersonStatus = character(),
-               LocalReady = logical(), Reason = character(), stringsAsFactors = FALSE)
-  }
+  persons_local <- list2DF(list(
+    Person = if (n_p) pt$Person else character(),
+    ComponentId = comp_p,
+    PersonStatus = p_status,
+    LocalReady = p_ready,
+    Reason = p_reason
+  ))
 
   overall_status <- if (isTRUE(readiness$ready)) {
     "ready"

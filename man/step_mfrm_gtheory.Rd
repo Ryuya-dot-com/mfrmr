@@ -81,6 +81,8 @@ object with \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}} and \code{\l
 ratings while you check the assignment and nesting assumptions.
 The G-Study uses rows complete for its selected identifiers and scores.
 The report gives the number of rows included and omitted.
+Read \code{summary(wf)$g_study_provenance} to check which version and estimator
+produced the variance components, independently of any Rasch calibration.
 With \code{g_method = "auto"} (default), declaring fixed facets in
 \code{g_facet_roles} on missing, unbalanced, duplicated, or nested data
 automatically selects \code{method = "reml"} (sparse-matrix linear mixed model).
@@ -93,6 +95,7 @@ ratings <- load_mfrmr_data("example_core")
 grid <- data.frame(Rater = c(1, 2, 4), Criterion = 4)
 wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score") |>
   step_mfrm_gtheory(d_study_grid = grid, target_g = .80, target_phi = .75)
+summary(wf)$g_study_provenance
 tidy(wf, "g_study")[c("Component", "Estimate", "interval_status")]
 plans <- tidy(wf, "d_study")
 plans[c("Rater", "TotalRatingsPerPerson", "G", "Phi", "TargetPhi", "MeetsTargetG",

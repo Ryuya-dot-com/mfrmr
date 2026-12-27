@@ -974,6 +974,8 @@ step_mfrm_measure <- function(wf,
 #'   ratings while you check the assignment and nesting assumptions.
 #'   The G-Study uses rows complete for its selected identifiers and scores.
 #'   The report gives the number of rows included and omitted.
+#'   Read `summary(wf)$g_study_provenance` to check which version and estimator
+#'   produced the variance components, independently of any Rasch calibration.
 #' @return Updated `tidymfrm` workflow with `$gtheory`. Its
 #'   `recommended_for_g` and `recommended_for_phi` minimize ratings per
 #'   person among evaluated plans meeting each target separately.
@@ -987,6 +989,7 @@ step_mfrm_measure <- function(wf,
 #' grid <- data.frame(Rater = c(1, 2, 4), Criterion = 4)
 #' wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score") |>
 #'   step_mfrm_gtheory(d_study_grid = grid, target_g = .80, target_phi = .75)
+#' summary(wf)$g_study_provenance
 #' tidy(wf, "g_study")[c("Component", "Estimate", "interval_status")]
 #' plans <- tidy(wf, "d_study")
 #' plans[c("Rater", "TotalRatingsPerPerson", "G", "Phi", "TargetPhi", "MeetsTargetG",
@@ -2003,6 +2006,7 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
       near_boundary = if (!is.null(fit_summary)) fit_summary$near_boundary else NULL,
       metadata = .mfrm_report_metadata(object),
       migration = .mfrm_migration(object$fit, dg),
+      g_study_provenance = .mfrm_gstudy_provenance(object$gtheory),
       inference_scope = fit_summary$inference_scope,
       linkage_notes = .tidymfrm_linkage_notes(object),
       target_note = if (!is.null(object$gtheory) && .mfrm_reference_only(object$gtheory)) .mfrm_reference_note,

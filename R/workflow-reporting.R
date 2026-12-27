@@ -1297,6 +1297,8 @@ format_mfrm_table <- function(x,
 #' (`calibration_mfrmr`), a separate rater split for ability comparisons
 #' (`group_refit_mfrmr`, when used), and report generation (`report_mfrmr`).
 #' A saved fit with no recorded package version is labelled `unknown`.
+#' Assessment reports also list the original G-study version (`g_study_mfrmr`)
+#' and estimator (`g_study_method`) when variance components are attached.
 #'
 #' @param x A workflow from [mfrm_analysis()] or [mfrm_workflow()], or a
 #'   fixed-calibration scoring batch from [score_mfrm_bundle()].
@@ -1689,7 +1691,8 @@ render_mfrm_report <- function(x,
   details <- c(list("Calibration methods" = metadata$calibration), intervals, report_tables, list(
     "Anchor constraints" = .mfrm_anchor_constraints_table(x$fit),
     "GMFRM Discrimination Parameters" = x$fit$slopes[, slope_columns, drop = FALSE],
-    "Reproducibility manifest" = .mfrm_report_manifest(manifest, refit),
+    "Reproducibility manifest" = .mfrm_report_manifest(
+      c(manifest, .mfrm_gstudy_provenance(x$gtheory)), refit),
     "Calibration input row events" = event_counts,
     "Withheld pairwise contrasts" = withheld,
     "DFF rating selection" = dff_counts,

@@ -1,6 +1,6 @@
 ---
 title: "Quick Start for New Users: From Rating Sheet to Report"
-description: "An offline first walkthrough of mfrmr: prepare long-format ratings, run mfrm_analysis() with default RSM + MML, read the Wright map and rater table, handle real-data gaps, and report minimal results."
+description: "Prepare a rating sheet, compare raters, count pass decisions and save a report using the example data included with mfrmr."
 output: rmarkdown::html_vignette
 vignette: >
   %\VignetteIndexEntry{Quick Start for New Users: From Rating Sheet to Report}
@@ -18,9 +18,11 @@ knitr::opts_chunk$set(
 )
 ```
 
-This offline guide walks you through your first many-facet Rasch analysis with
-`mfrmr` in five short steps. No internet access is required; open it anytime
-in R with `vignette("mfrmr-get-started", package = "mfrmr")`.
+Imagine four teachers rating the same 48 essays. If one teacher gives
+lower scores, how can you tell whether the difference matters for a pass
+decision? Follow the five steps below using the example data included
+with `mfrmr`. To reopen this guide in R, run
+`vignette("mfrmr-get-started", package = "mfrmr")`.
 
 ## 1. Prepare your rating sheet
 
@@ -80,12 +82,15 @@ conn <- check_mfrm_connectivity(
 c(connected = conn$connected, subsets = conn$n_subsets)
 ```
 
-## 2. Run your first analysis (`RSM` + `MML`)
+## 2. Check who passes and how the raters differ
 
-`mfrm_analysis()` runs calibration, generalizability (`G-Study` / `D-Study`),
-and rater diagnostics in one call. Omitting `method` uses marginal maximum
-likelihood (`MML`), which estimates the examinee ability mean and SD on a common
-logit scale.
+Suppose each writer submitted one essay. We will examine two possible
+pass marks, 2.50 and 3.00. They are examples. Decide which standard
+your assessment requires before looking at the results.
+
+The rating scale model (`RSM`) uses the same category steps for every
+criterion. In this version, the default method, marginal maximum likelihood
+(`MML`), estimates the distribution of ability in the group.
 
 ```{r first-workflow, fig.alt = "Wright map of example_core calibrated by RSM and MML, showing examinee abilities coloured by expected Fair average score alongside neutral dark markers for raters, criteria, and category steps."}
 wf <- mfrm_analysis(
@@ -106,12 +111,13 @@ summary(wf)$decisions[c("CutFairM", "TotalPersons", "DecisionEligible", "PassCou
 plot(wf, type = "wright")
 ```
 
-Suppose each writer submitted one essay. At the 2.50 Fair Average cut, 26 of 48 eligible writers pass and none are pending. Use the eligible count at each cut as the denominator. Review uncertainty near the cut separately. A pending decision leaves the outcome unresolved.
+At the 2.50 Fair Average cut, 26 of 48 eligible writers pass and none are pending. Use the eligible count at each cut as the denominator. Review uncertainty near the cut separately. A pending decision leaves the outcome unresolved.
 
 **How to read the rater table**
 
 - **`inference_status`**: Check this before interpreting intervals. `"ready"`
-  means the design and calibration passed all numerical checks.
+  means the overall numerical checks passed. Check the evidence for each
+  comparison separately.
 - **`estimate`** (logits, `Sign = -1`): Higher values mean a **stricter** rater
   or **harder** criterion; `0` is the facet mean.
 - **`std.error`**: Model standard error (`ModelSE`). Smaller means more precise.
@@ -173,8 +179,14 @@ c(ready = summary(fit_obs)$readiness$ready,
 
 ```{r report-workflow}
 summary(wf)$migration
+summary(wf)$g_study_provenance
 report <- render_mfrm_report(wf, include_rater_cards = FALSE)
 ```
+
+The first summary identifies the version that estimated rater severity and
+the version reading the saved result. The second identifies the version
+and method that estimated the sources of score variation for planning.
+An older study can show `unknown`. Consult the original records in that case.
 
 The report is a character string in Markdown. To save an HTML copy, add `format = "html", file = "essay-summary.html"` and choose an unused filename. Keep the original ratings, script and output. When reopening a saved workflow, check the versions that calibrated and read the fit. To repeat the estimation, run the same analysis on the original rows in a separate session.
 

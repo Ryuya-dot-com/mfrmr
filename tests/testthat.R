@@ -30,6 +30,7 @@ cran_light_tests <- c(
   "calibration-bundle",
   "rating-design-display",
   "connectivity-graph",
+  "0419-provenance", "0419-readiness", "0419-timing",
   "0418-migration", "0418-dff",
   "0417-common-links",
   "0417-dff-counts",

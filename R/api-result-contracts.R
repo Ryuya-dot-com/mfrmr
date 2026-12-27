@@ -260,15 +260,36 @@
 # Before projections are rebuilt, recover a single, complete pair of recorded
 # targets. The fixed 0.80 flags cannot establish the analyst's intended targets.
 .mfrm_saved_targets <- function(x) {
-  stored <- x[["targets"]] %||% x[["gstudy"]][["targets"]]
-  if (!is.null(stored)) return(stored)
-  tab <- x[["coefficients"]] %||% x[["d_study"]]
-  keys <- c("TargetG", "TargetPhi")
-  if (!NROW(tab) || !any(keys %in% names(tab))) return(NULL)
-  if (!all(keys %in% names(tab)) || any(lengths(lapply(tab[keys], unique)) != 1L) ||
-      !all(vapply(tab[keys], is.numeric, TRUE)))
-    stop("Incomplete or inconsistent saved targets. Recreate the G-study.", call. = FALSE)
-  c(G = tab$TargetG[1L], Phi = tab$TargetPhi[1L])
+  invalid <- function() stop("Incomplete or inconsistent saved targets. Recreate the G-study with the original G and Phi targets.", call. = FALSE)
+  parent <- x[["gstudy"]]
+  records <- list(x[["targets"]], parent[["targets"]])
+  # Check the original projections before refreshing any flags or recommendations.
+  for (tab in list(x[["coefficients"]] %||% x[["d_study"]], parent[["d_study"]])) {
+    keys <- names(tab)[names(tab) %in% c("TargetG", "TargetPhi")]
+    if (!NROW(tab) || !length(keys)) next
+    if (anyDuplicated(keys)) invalid()
+    values <- vapply(keys, function(key) {
+      v <- tab[[key]]
+      if (!is.numeric(v) || is.object(v) || !is.null(dim(v)) || !isTRUE(all(v == v[1L]))) invalid()
+      v[1L]
+    }, 0)
+    records[[length(records) + 1L]] <- setNames(values, substring(keys, 7L))
+  }
+  if (all(vapply(records, is.null, TRUE))) return(NULL)
+  # Never assemble a pair from two incomplete sources.
+  if (!any(lengths(records) == 2L)) invalid()
+  stored <- c(G = NA_real_, Phi = NA_real_)
+  for (v in records) {
+    if (is.null(v)) next
+    key <- names(v)
+    if (!is.numeric(v) || is.object(v) || !is.null(dim(v)) || !length(v) ||
+        is.null(key) || anyDuplicated(key) || !all(key %in% names(stored)) ||
+        any(!is.finite(v) | v < 0 | v > 1) || any(stored[key] != v, na.rm = TRUE)) invalid()
+    stored[key] <- v
+  }
+  if ((isTRUE(x[["reference_only"]]) || isTRUE(parent[["reference_only"]])) && any(stored != .8))
+    invalid()
+  stored
 }
 
 .mfrm_reference_only <- function(x) {
@@ -281,9 +302,6 @@
 .mfrm_gstudy_targets <- function(x, target_g = NULL, target_phi = NULL) {
   if (!is.null(x)) {
     stored <- .mfrm_saved_targets(x) %||% c(G = .80, Phi = .80)
-    if (!is.numeric(stored) || !is.null(dim(stored)) || length(stored) != 2L ||
-        !setequal(names(stored), c("G", "Phi")))
-      stop("Saved G and Phi targets are invalid. Recreate the G-study.", call. = FALSE)
     target_g <- target_g %||% stored[["G"]]
     target_phi <- target_phi %||% stored[["Phi"]]
   }
@@ -595,6 +613,14 @@ print.mfrm_gtheory <- function(x, ...) {
   if (x$method_code == "urgenova") .mfrm_gstudy_print_henderson(x, ...)
   else .mfrm_gstudy_print_moments(x, ...)
 }
+# A variance decomposition may predate or follow a separate calibration.
+.mfrm_gstudy_provenance <- function(g) {
+  if (is.null(g)) return(NULL)
+  v <- g[["package_version"]]
+  if (!is.character(v) || length(v) != 1L || is.na(v) || !nzchar(trimws(v))) v <- "unknown"
+  c(g_study_mfrmr = unname(trimws(v)), g_study_method = unname(g[["method_code"]]))
+}
+
 summary.mfrm_gtheory <- function(object, ...) {
   .mfrm_validate_gstudy(object)
   if (object$method_code == "urgenova") object <- .mfrm_refresh_gstudy(object)
@@ -603,7 +629,8 @@ summary.mfrm_gtheory <- function(object, ...) {
     component_diagnostics = object$component_diagnostics, univariate = object$univariate,
     g_study_summary = object$g_study_summary, d_study = object$d_study, method = object$method,
     targets = object$targets, recommended_for_g = object$recommended_for_g,
-    recommended_for_phi = object$recommended_for_phi)
+    recommended_for_phi = object$recommended_for_phi,
+    g_study_provenance = .mfrm_gstudy_provenance(object))
   if (.mfrm_reference_only(object)) out$target_note <- .mfrm_reference_note
   if (object$method_code == "reml") {
     out$fixed_effects <- object$fixed_effects

@@ -1,11 +1,96 @@
 \name{mfrmr_migration}
 \alias{mfrmr_migration}
-\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.19}
+\title{Updating from mfrmr 0.3.2 and checking saved results}
 \description{
-Start with the old package source and the exact rating rows. Keep the old
-results separate. Run the same explicit specification in the new version,
-then change one assumption at a time. A matching coefficient alone does
-not establish matching predictions, covariance or inference eligibility.
+If you used mfrmr 0.3.2 from CRAN, you can move directly to 0.4.19.
+You do not need to install the intervening versions. Start with the
+result you want to use again. Keep your original output for comparison.
+}
+\section{Do I need to run my analysis again?}{
+\describe{
+  \item{I want to read a saved result.}{
+  Keep the original file. Open a copy in R and run
+  \code{summary(x)$migration}, replacing \code{x} with your fitted model
+  or workflow. Read \code{action} and \code{notes}. Opening the file
+  does not fit the model again. For an exact copy of an old table,
+  use the original output or run the original script in its old environment.}
+  \item{I want to update a table or a pass rate.}{
+  If the model and ratings are unchanged, first check how the intervals
+  were calculated and who counted toward the pass rate. Rebuild the
+  table or rerun diagnostics if the reporting rule changed. Recover
+  missing settings from the original script before making a comparison.}
+  \item{I want to repeat or change the fit.}{
+  Use the original rating rows and rubric limits. Check the estimation
+  method below. First repeat the old settings explicitly, then change
+  one assumption at a time. Compare scores, uncertainty and decisions.
+  If the saved fit cannot be read, recover the original data and settings
+  and fit the model again.}
+  \item{I want to reuse a scoring plan.}{
+  Check the original targets for ranking and for decisions against a
+  standard. See the worked example below before choosing a rater count.}
+}
+}
+\section{Migrating from CRAN 0.3.2}{
+Check \code{method} in your script or saved result. Marginal maximum
+likelihood (MML) uses a distribution of abilities. Joint maximum
+likelihood (JML) estimates a separate ability for each person. Follow
+the entry for the method you used. An old default matters only if your
+script did not override it.
+\subsection{Reproducible default changes}{
+\describe{
+  \item{MML population prior}{Use \code{population_formula = NULL,
+  population_sd = 1} to match the fixed standard-normal convention. By
+  default, current MML estimates the mean and standard deviation of
+  ability for an ordinary centered RSM or PCM. The same ratings can
+  therefore give different individual scores.}
+  \item{MML quadrature}{Use \code{control = list(mml_integration = "fixed",
+  quad_points = 31L)} to match a fixed 31-node Gauss-Hermite grid
+  in \code{fit_mfrm()}. Current automatic integration can use more
+  points. To repeat both earlier choices, specify the population and
+  the grid in the same call.}
+  \item{JML extreme-score adjustment}{Check the entry point. In 0.3.2
+  and 0.4.5, direct ordinary JML in \code{fit_mfrm()} used zero and
+  \code{step_mfrm_measure()} used 0.3. Keep zero for a direct fit that
+  used zero. Check the original script for overrides.
+  For \code{mfrm_analysis()} use \code{method = "JML"} and
+  \code{measure = list(xtreme = 0.3)} to match the earlier adjustment when
+  discrimination is fixed and order checks pass. Current JML defaults to
+  \code{xtreme = 0}.}
+  \item{Wright map fill}{Use \code{person_fill = "constant"} in
+  \code{plot(..., type = "wright")} to reproduce solid person bars. Current
+  Wright maps default to \code{person_fill = "fair_average"} with dark neutral
+  facet and step markers.}
+  \item{\code{tidy()} standard errors and intervals}{Use
+  \code{use_real_se = TRUE} (or \code{se_type = "real"}) for \code{RealSE}
+  in both \code{std.error} and intervals. Current \code{tidy()} defaults
+  to \code{ModelSE} (\code{use_real_se = FALSE}).}
+  \item{MML fit statistics}{Use \code{fit_method = "plugin"} in
+  \code{step_mfrm_diagnose()} (or read \code{plugin_infit_*} /
+  \code{plugin_outfit_*} columns) for point-based fit statistics. Current
+  MML diagnostics default to posterior integration.}
+  \item{Workflow DFF threshold}{Use \code{diagnose = list(dff_min_obs = 2L)}
+  in \code{mfrm_analysis()} or \code{dff_min_obs = 2L} in \code{step_mfrm_diagnose()} to match the older
+  workflow default. Current workflows match \code{analyze_dff(min_obs = 10)}.}
+  \item{\code{check_mfrm_connectivity()} argument order}{Name arguments
+  after \code{category_support}; \code{category_policy} now occupies the
+  position where \code{0.3.2} took \code{facet_formulas}. Passing a formula
+  positionally raises an explicit migration error.}
+}
+}
+\subsection{Results that need an additional check}{
+\itemize{
+  \item \code{model = "RSM"} always shares one set of step thresholds. For
+  facet-specific thresholds, specify \code{model = "PCM"} and
+  \code{step_facet}.
+  \item Unverified extreme or separated scores, unobserved interaction cells,
+  and unvalidated fixed-anchor bootstrap intervals are withheld rather than
+  silently returned as finite estimates or zero-width intervals.
+  \item \code{tidy()} no longer mixes \code{ModelSE} in \code{std.error}
+  with \code{RealSE} in \code{conf.low}/\code{conf.high}.
+  \item \code{augment(wf)$UnexpectedFlag} is \code{NA} (not \code{FALSE})
+  when a standardized residual is unavailable.
+}
+}
 }
 \section{Read a saved fit without changing its history}{
 For an additive fit or a fitted workflow, inspect
@@ -18,6 +103,14 @@ reading it with 0.4.19 should show 0.4.18 as the calibration version
 and 0.4.19 as the reader. To reproduce the original table, retain the
 output from the original session. Check \code{action} and all the
 \code{notes} together.
+
+The variance components used to plan a future assessment may have
+been estimated separately. For a G-study or workflow, inspect
+\code{summary(x)$g_study_provenance}. The fields \code{g_study_mfrmr}
+and \code{g_study_method} identify that calculation. The version is
+\code{unknown} when missing. Rebuilding a D-study table or report does
+not re-estimate the variance components. Retain the original table to
+reproduce the displayed projections.
 \describe{
   \item{\code{read}}{The recorded settings allow inspection. Check the
   separate readiness result and the status of each comparison.}
@@ -59,17 +152,30 @@ severity contrast, refit with and without them and check whether the
 same contrast can still be estimated.
 }
 \section{Check the targets in a saved D-study}{
-To reproduce the separate targets introduced in 0.4.16, check
+Use G for relative standing and Phi for decisions against a fixed
+standard. To reproduce the separate targets introduced in 0.4.16, check
 \code{TargetG} and \code{TargetPhi} in the results from
 \code{\link{mfrm_d_study}}. For an ANOVA or MINQUE(0) grid,
-look in the \code{coefficients} table. If the columns are absent,
-consult the original analysis settings. A complete constant pair of target
-columns can recover missing target metadata. Without either record, the
-reader uses 0.80 as a reference for each projection. Inspect
-\code{summary(g)$target_note} before using those recommendations.
+look in the \code{coefficients} table. The saved settings and projection tables
+must agree. This includes the original G-study in a multivariate
+D-study. A complete pair recorded together can supply the targets
+if another record is incomplete. When the records conflict or no
+complete pair can be recovered from the fragments, recreate the
+G-study with the original ratings, design and both intended targets.
+Earlier versions could select a different recommendation when records
+disagreed. If no record remains, the reader uses 0.80 as a reference
+only. Inspect \code{summary(g)$target_note} before using a plan.
 \code{MeetsTargetG} and \code{MeetsTargetPhi} use the saved targets.
 \code{MeetsG80} and \code{MeetsPhi80} always use 0.80. An unavailable
 coefficient gives \code{NA} for both checks on that coefficient.
+
+In the example below, two raters scoring four criteria give G about
+0.8042792. It rounds to 0.8043 but falls short of a target of 0.8043.
+Phi is about 0.7684 and exceeds 0.75. Of the three plans, the smallest
+qualifying counts are three raters for G and two for Phi. Replacing
+both targets with 0.80 would reverse these counts. Use the original
+targets and the unrounded comparisons. These projections depend on the
+study design and do not establish a universal minimum.
 
 If the figure shows a different target, check the original \code{plot()}
 call. A target supplied to the plot changes only the display. To compare
@@ -84,15 +190,6 @@ Check numeric row weights and compare \code{G} with \code{PairG} for
 different rater panels. Refit a saved REML analysis if its design matrices
 are missing. Inspect \code{SinglePerson} and \code{Status} in newly computed
 MML facet contrasts before reusing an earlier interval.
-}
-\section{Before refitting}{
-Archive the input and retained row IDs, assignment, score limits, missing
-codes, weights, anchor values, sign and centering constraints, step
-structure, interaction terms, estimator and scoring rule. Keep the
-source archive or commit, session information, warnings and original
-tables. Record both requested and selected quadrature orders. Use separate
-R sessions for different releases. Printing an old object with new
-methods can refresh checks and is not an independent refit.
 }
 \section{Recheck decision plots and plan comparisons}{
 For earlier workflow plots made with a custom minimum rating count,
@@ -111,250 +208,14 @@ For paired multivariate D-study comparisons, a request such as
 level = 0.90)} now uses the requested level. Earlier versions could
 reject that argument as a testlet option. The default remains 0.95.
 }
-\section{Group comparisons since 0.4.15}{
-Eligible two-group latent regressions fitted in 0.4.15 retain both
-predictors for checking overlap. You can use these saved fits with
-\code{\link{mfrm_group_contrasts}} in 0.4.19. For fits saved before
-0.4.15, refit with \code{\link{fit_mfrm}} using the original ratings,
-\code{person_data} and \code{population_formula} before requesting
-group comparisons. Updating the package cannot recover missing predictor
-columns. A coefficient interval alone does not establish support for a
-comparison at a particular covariate value.
-
-Recompute comparisons from the saved fit. A saved result table still
-contains the checks used when it was created. The defaults
-\code{primary = NULL} and \code{adjust = "none"} retain pointwise
-intervals without designating a primary row. Select columns by name
-to accommodate \code{Primary} and \code{Adjustment}.
-
-Recheck sandwich results even when many examinees share raters and
-the regression alone remains full rank. Since 0.4.16, if removing all
-ratings of one examinee makes a particular contrast unidentified in
-the joint regression and facet design, that row is withheld with
-\code{single_person_regression}. Inspect the \code{single_person}
-attribute for the same dependence with model-based intervals. The
-check also applies after splitting raters by group.
-
-Using the stored coefficients leaves the original calibration intact.
-Specifying a proper subset of shared raters as invariant requests a
-separate fit with the remaining shared raters split by group. Keep
-the \code{anchor_reason} and inspect both statuses in the
-\code{sensitivity} attribute when a refit occurs.
-
-In the assessment report manifest, cite \code{calibration_mfrmr}
-for the original fit, \code{group_refit_mfrmr} for a split refit
-when present, and \code{report_mfrmr} for the software that produced
-the report. An unrecoverable calibration version is \code{unknown}.
-Consult your original session record in that case.
-}
-\section{Migrating from CRAN 0.3.2}{
-Most existing scripts migrate from the CRAN \code{0.3.2} release. Separate
-default changes that you can reproduce with explicit arguments from fixes
-that intentionally withhold invalid results.
-\subsection{Reproducible default changes}{
-\describe{
-  \item{MML population prior}{Use \code{population_formula = NULL,
-  population_sd = 1} to match the fixed standard-normal convention. By
-  default, current MML estimates the latent mean and SD.}
-  \item{MML quadrature}{Use \code{control = list(mml_integration = "fixed",
-  quad_points = 31L)} to match a fixed 31-node Gauss-Hermite grid.}
-  \item{JML extreme-score adjustment}{Check the entry point. In 0.3.2
-  and 0.4.5, direct ordinary JML in \code{fit_mfrm()} used zero and
-  \code{step_mfrm_measure()} used 0.3. Keep zero for a direct fit that
-  used zero. Check the original script for overrides.
-  For \code{mfrm_analysis()} use \code{method = "JML"} and
-  \code{measure = list(xtreme = 0.3)} to match the earlier adjustment when
-  discrimination is fixed and order checks pass. Current JML defaults to
-  \code{xtreme = 0}.}
-  \item{Wright map fill}{Use \code{person_fill = "constant"} in
-  \code{plot(..., type = "wright")} to reproduce solid person bars. Current
-  Wright maps default to \code{person_fill = "fair_average"} with dark neutral
-  facet and step markers.}
-  \item{\code{tidy()} standard errors and intervals}{Use
-  \code{use_real_se = TRUE} (or \code{se_type = "real"}) for \code{RealSE}
-  in both \code{std.error} and intervals. Current \code{tidy()} defaults
-  to \code{ModelSE} (\code{use_real_se = FALSE}).}
-  \item{MML fit statistics}{Use \code{fit_method = "plugin"} in
-  \code{step_mfrm_diagnose()} (or read \code{plugin_infit_*} /
-  \code{plugin_outfit_*} columns) for point-based fit statistics. Current
-  MML diagnostics default to posterior integration.}
-  \item{Workflow DFF threshold}{Use \code{diagnose = list(dff_min_obs = 2L)}
-  in \code{mfrm_analysis()} or \code{dff_min_obs = 2L} in \code{step_mfrm_diagnose()} to match the older
-  workflow default. Current workflows match \code{analyze_dff(min_obs = 10)}.}
-  \item{\code{check_mfrm_connectivity()} argument order}{Name arguments
-  after \code{category_support}; \code{category_policy} now occupies the
-  position where \code{0.3.2} took \code{facet_formulas}. Passing a formula
-  positionally raises an explicit migration error.}
-}
-}
-\subsection{Intentional fixes (not reproduced by flags)}{
-\itemize{
-  \item \code{model = "RSM"} always shares one set of step thresholds. For
-  facet-specific thresholds, specify \code{model = "PCM"} and
-  \code{step_facet}.
-  \item Unverified extreme or separated scores, unobserved interaction cells,
-  and unvalidated fixed-anchor bootstrap intervals are withheld rather than
-  silently returned as finite estimates or zero-width intervals.
-  \item \code{tidy()} no longer mixes \code{ModelSE} in \code{std.error}
-  with \code{RealSE} in \code{conf.low}/\code{conf.high}.
-  \item \code{augment(wf)$UnexpectedFlag} is \code{NA} (not \code{FALSE})
-  when a standardized residual is unavailable.
-}
-}
-}
-\section{Reviewing scores and group comparisons from before 0.4.14}{
-\itemize{
-  \item Recompute Warm scores when a short rating design spans widely
-  separated difficulties. The largest weighted likelihood determines
-  the score. Distinct tied maxima yield \code{multiple_maxima} and no
-  score, standard error or decision.
-  \item For testlet scoring, check interactions whose level names contain
-  colons. Compare both facet levels separately. People with an ID and no
-  usable ratings count toward \code{PendingCount} and remain outside the
-  pass-rate denominator.
-  \item For \code{\link{analyze_dff}} with designated anchors, compare
-  unadjusted contrasts before comparing adjusted p-values. Reporting
-  thresholds can change the set of tests included in the adjustment.
-  The small-sample sandwich approximation uses the smallest contributing
-  group size and can be conservative.
-}
-}
-\section{Changes in 0.4.13}{
-\itemize{
-  \item \code{analyze_dff()} and \code{step_mfrm_diagnose()} now run a
-  multi-group omnibus test (with protected pairwise follow-ups in
-  \code{$pairwise} / \code{summary(wf)$dff_pairwise} /
-  \code{tidy(wf, "dff_pairwise")}) when \code{group} has three or more levels
-  and \code{focal} is \code{NULL}. Pass both \code{reference} and
-  \code{focal} (or \code{dff_reference} and \code{dff_focal}) to restrict
-  screening to a single pair.
-  \item \code{purify = TRUE} and \code{anchor_levels} (workflow:
-  \code{dff_purify} and \code{dff_anchor_levels}) are available for
-  two-group and multi-group \code{"mml_lrt"} and \code{"cml_lrt"} DFF tests.
-}
-}
-\section{Changes in 0.4.12}{
-\itemize{
-  \item Multi-facet \code{model = "GPCM"} calls in \code{fit_mfrm()},
-  \code{mfrm_analysis()}, and \code{fit_mfrm_testlet()} now require an
-  explicit \code{slope_facet} (and \code{step_facet}, \code{"Common"}, or
-  \code{step_formula} when multiple \code{slope_facet} families are named).
-  Legacy multi-facet \code{GPCM} calls that passed only \code{step_facet}
-  must add \code{slope_facet} explicitly (for example,
-  \code{slope_facet = "Criterion"}).
-  \code{check_mfrm_connectivity(model = "GPCM")} continues to work without
-  \code{slope_facet}.
-  \item \code{summary(fit)$facets} now displays posterior-integrated
-  \code{InfitMnSq}/\code{OutfitMnSq}/\code{InfitZSTD}/\code{OutfitZSTD} for
-  \code{MML} fits, matching \code{print(summary(fit))}, \code{summary(wf)},
-  \code{tidy()}, and \code{diagnose_mfrm()}. The raw \code{fit$facets} table
-  retains plug-in values, and Excel Table 7 documents its plug-in basis.
-  \item Printed summaries and \code{tidy()} withhold estimates and SEs for
-  boundary-separated, rank-unidentified, or unobserved elements and for
-  siblings whose sum-to-zero origin is shifted in the same unanchored facet.
-  Use \code{mfrm_contrasts()} for identified pairwise differences or anchor
-  a non-extreme element.
-  \item \code{classification_table()} supports \code{GPCM} and
-  \code{mfrm_testlet} (adding \code{$eap_normal} for shrunk EAP decisions).
-  \code{mfrm_calibration_bundle()} and \code{score_mfrm_bundle()} support
-  frozen \code{mfrm_testlet} EAP scoring.
-}
-}
-\section{Changes in 0.4.11}{
-\itemize{
-  \item Multi-facet \code{model = "PCM"} calls now require an explicit
-  \code{step_facet} (or \code{step_formula}) in \code{fit_mfrm()},
-  \code{mfrm_analysis()}, \code{check_mfrm_connectivity()}, and
-  \code{fit_mfrm_testlet()}.
-  \item \code{summary(wf)} now prints a compact \code{"summary.tidymfrm"}
-  table summary, and \code{summary(fit)} displays \code{LogLik}, \code{AIC},
-  and compact facet, step, and slope tables.
-  \item \code{mfrmr_output_guide()} is no longer exported. Use the FACETS Table
-  7/13/14 column map in the \emph{Fair Average} guide
-  (\code{articles/fair-average-guide.html}), or call
-  \code{export_facets_tables(fit, format = "list")}.
-  \item \code{convert_mfrm_metric()} is no longer exported. Use the normal-metric
-  (\eqn{D = 1.7}) rescaling recipe in the \emph{GMFRM in Practice} guide
-  (\code{articles/gmfrm-practice.html}).
-  \item \code{mfrm_analysis()} keeps positions 1--7 identical to \code{0.3.2}
-  (\code{data}, \code{person}, \code{facets}, \code{score}, \code{model},
-  \code{method}, \code{step_facet}) and requires names for all arguments after
-  \code{step_facet} (or stage lists \code{measure}, \code{gtheory}, and
-  \code{diagnose}).
-  \item \code{tidymfrm()} and \code{apply_empirical_bayes_shrinkage()} are
-  deprecated with warnings; use \code{mfrm_analysis()} and
-  \code{fit_mfrm(..., facet_shrinkage = "empirical_bayes")}.
-  \item \code{render_mfrm_report(anonymize = ...)} has been removed. Replace
-  identifier columns in the input data before fitting when sharing an
-  anonymized report.
-}
-}
-\section{Changes from GitHub 0.4.5}{
-\itemize{
-  \item Inspect the stored \code{fit$encoding$step_facet} and step table.
-  Earlier calls with \code{model = "RSM"}, a facet name in
-  \code{step_facet} and \code{category_support} could fit separate
-  thresholds while reporting RSM. To reproduce those thresholds, refit
-  with \code{model = "PCM"} and keep the same facet and bounds.
-  If the earlier call ignored the facet and used shared steps, omit
-  \code{step_facet}. Verify the step count and the predicted probabilities.
-  \item If a numeric ID lost digits or two labels were combined, import
-  the original IDs as text. Verify the person and facet counts, repeated
-  cells and assignment roster. Recover any anchor values in logits from
-  the calibration records. Refit from the corrected inputs.
-  \code{update()} reuses the saved design and cannot repair it.
-  \item For score matrices with recorded input failures, rerun the batch
-  using the intended \code{rating_min} and \code{rating_max}. To reproduce
-  a previous scale for comparison, set both bounds to the values recorded
-  in the earlier fit. Check them against the rubric before reporting.
-  \item Recheck RSM, PCM and GPCM results before
-  using saved Fair averages or pass rates, especially when interactions
-  include unobserved combinations. Regenerate person tables with
-  \code{as.data.frame(fit, component = "person")}, predictions with
-  \code{predict()}, and decisions with \code{summary(workflow)$decisions}.
-  Recreate any report used for a decision. Reading stored fields directly
-  returns the old values. If the design or estimation information needed
-  to verify the scores is missing, refit from the original ratings.
-  \item If a facet is named \code{Person}, select the person table in
-  \code{fair_average_table()} by the original person column name.
-  \item For a current direct fit, \code{update(f)} reuses the saved
-  design. For an older fit or a batch result without refit information,
-  rerun \code{\link{fit_mfrm}} with the original inputs. For an MML
-  comparison with a fixed grid, use
-  \code{update(f, control = list(mml_integration = "fixed", quad_points = 31L))}
-  when that was the original grid. This runs the installed engine.
-  \item JML and CML have no fitted population distribution. Discard
-  any SD of 1 extracted from those objects as a population estimate.
-  For fully fixed MML, replace a lookup of \code{["SD"]} in
-  \code{coef(f, "population")} with \code{["Pop:SD"]}. The vector also
-  includes \code{Pop:(Intercept)}. Neither quantity has a sampling SE.
-  \item Existing \code{vcov(f, component = "population")} calculations
-  retain the free scale. If you previously paired a log SD covariance
-  with the SD estimate, recompute the affected SEs and derived summaries
-  using \code{component = "reported_population"}. Apply the transformation
-  only once. Check the order and names of selected interval rows.
-  \item For models without slopes, test \code{nrow(as.data.frame(f,
-  component = "slopes")) == 0L} in place of a check for \code{NULL}.
-  \item Specify \code{rater_facet} when multiple columns could represent
-  raters or none is recognized. Recover the earlier selection from
-  \code{wf$spec$rater_facet}. Confirm the selected levels are the actual
-  scorers before reusing it. A single facet remains the workflow target.
-  \item Check \code{newdata}, \code{se.fit}, \code{component} and
-  \code{se_type} for misspellings. Earlier calls could silently select
-  the training rows or another table. Recompute affected predictions and
-  summaries from the intended inputs.
-  \item A JML or CML call to \code{vcov()} requesting sandwich covariance
-  could previously return model covariance. Use \code{se_type = "model"}
-  to audit the old numbers and correct the reported basis. A sandwich
-  estimate cannot be recovered from that matrix.
-  \item Use the complete estimator name. Earlier \code{method = "M"}
-  could use a fixed grid. To audit that run, use \code{method = "MML"}
-  with \code{control = list(mml_integration = "fixed", quad_points = 31L)}
-  if 31 was the actual order. Compare with automatic refinement.
-  \item Recheck imported score classes, duplicate names and interaction
-  labels. Refit after correcting the source data. Preserve a withheld
-  interval when the updated separation or population checks fail.
-}
+\section{Before refitting}{
+Archive the input and retained row IDs, assignment, score limits, missing
+codes, weights, anchor values, sign and centering constraints, step
+structure, interaction terms, estimator and scoring rule. Keep the
+source archive or commit, session information, warnings and original
+tables. Record both requested and selected quadrature orders. Use separate
+R sessions for different releases. Printing an old object with new
+methods can refresh checks and is not an independent refit.
 }
 \section{Settings to specify for replication}{
 \describe{
@@ -559,6 +420,196 @@ supply the first retained rating's facet values as a one-row
 \code{newdata} data frame. To show stored and additional cutoff lines
 together, pass their combined numeric vector in \code{cut_scores}.
 }
+\section{Group comparisons since 0.4.15}{
+Eligible two-group latent regressions fitted in 0.4.15 retain both
+predictors for checking overlap. You can use these saved fits with
+\code{\link{mfrm_group_contrasts}} in 0.4.19. For fits saved before
+0.4.15, refit with \code{\link{fit_mfrm}} using the original ratings,
+\code{person_data} and \code{population_formula} before requesting
+group comparisons. Updating the package cannot recover missing predictor
+columns. A coefficient interval alone does not establish support for a
+comparison at a particular covariate value.
+
+Recompute comparisons from the saved fit. A saved result table still
+contains the checks used when it was created. The defaults
+\code{primary = NULL} and \code{adjust = "none"} retain pointwise
+intervals without designating a primary row. Select columns by name
+to accommodate \code{Primary} and \code{Adjustment}.
+
+Recheck sandwich results even when many examinees share raters and
+the regression alone remains full rank. Since 0.4.16, if removing all
+ratings of one examinee makes a particular contrast unidentified in
+the joint regression and facet design, that row is withheld with
+\code{single_person_regression}. Inspect the \code{single_person}
+attribute for the same dependence with model-based intervals. The
+check also applies after splitting raters by group.
+
+Using the stored coefficients leaves the original calibration intact.
+Specifying a proper subset of shared raters as invariant requests a
+separate fit with the remaining shared raters split by group. Keep
+the \code{anchor_reason} and inspect both statuses in the
+\code{sensitivity} attribute when a refit occurs.
+
+In the assessment report manifest, cite \code{calibration_mfrmr}
+for the original fit, \code{group_refit_mfrmr} for a split refit
+when present, and \code{report_mfrmr} for the software that produced
+the report. An unrecoverable calibration version is \code{unknown}.
+Consult your original session record in that case.
+}
+\section{Reviewing scores and group comparisons from before 0.4.14}{
+\itemize{
+  \item Recompute Warm scores when a short rating design spans widely
+  separated difficulties. The largest weighted likelihood determines
+  the score. Distinct tied maxima yield \code{multiple_maxima} and no
+  score, standard error or decision.
+  \item For testlet scoring, check interactions whose level names contain
+  colons. Compare both facet levels separately. People with an ID and no
+  usable ratings count toward \code{PendingCount} and remain outside the
+  pass-rate denominator.
+  \item For \code{\link{analyze_dff}} with designated anchors, compare
+  unadjusted contrasts before comparing adjusted p-values. Reporting
+  thresholds can change the set of tests included in the adjustment.
+  The small-sample sandwich approximation uses the smallest contributing
+  group size and can be conservative.
+}
+}
+\section{Changes in 0.4.13}{
+\itemize{
+  \item \code{analyze_dff()} and \code{step_mfrm_diagnose()} now run a
+  multi-group omnibus test (with protected pairwise follow-ups in
+  \code{$pairwise} / \code{summary(wf)$dff_pairwise} /
+  \code{tidy(wf, "dff_pairwise")}) when \code{group} has three or more levels
+  and \code{focal} is \code{NULL}. Pass both \code{reference} and
+  \code{focal} (or \code{dff_reference} and \code{dff_focal}) to restrict
+  screening to a single pair.
+  \item \code{purify = TRUE} and \code{anchor_levels} (workflow:
+  \code{dff_purify} and \code{dff_anchor_levels}) are available for
+  two-group and multi-group \code{"mml_lrt"} and \code{"cml_lrt"} DFF tests.
+}
+}
+\section{Changes in 0.4.12}{
+\itemize{
+  \item Multi-facet \code{model = "GPCM"} calls in \code{fit_mfrm()},
+  \code{mfrm_analysis()}, and \code{fit_mfrm_testlet()} now require an
+  explicit \code{slope_facet} (and \code{step_facet}, \code{"Common"}, or
+  \code{step_formula} when multiple \code{slope_facet} families are named).
+  Legacy multi-facet \code{GPCM} calls that passed only \code{step_facet}
+  must add \code{slope_facet} explicitly (for example,
+  \code{slope_facet = "Criterion"}).
+  \code{check_mfrm_connectivity(model = "GPCM")} continues to work without
+  \code{slope_facet}.
+  \item \code{summary(fit)$facets} now displays posterior-integrated
+  \code{InfitMnSq}/\code{OutfitMnSq}/\code{InfitZSTD}/\code{OutfitZSTD} for
+  \code{MML} fits, matching \code{print(summary(fit))}, \code{summary(wf)},
+  \code{tidy()}, and \code{diagnose_mfrm()}. The raw \code{fit$facets} table
+  retains plug-in values, and Excel Table 7 documents its plug-in basis.
+  \item Printed summaries and \code{tidy()} withhold estimates and SEs for
+  boundary-separated, rank-unidentified, or unobserved elements and for
+  siblings whose sum-to-zero origin is shifted in the same unanchored facet.
+  Use \code{mfrm_contrasts()} for identified pairwise differences or anchor
+  a non-extreme element.
+  \item \code{classification_table()} supports \code{GPCM} and
+  \code{mfrm_testlet} (adding \code{$eap_normal} for shrunk EAP decisions).
+  \code{mfrm_calibration_bundle()} and \code{score_mfrm_bundle()} support
+  frozen \code{mfrm_testlet} EAP scoring.
+}
+}
+\section{Changes in 0.4.11}{
+\itemize{
+  \item Multi-facet \code{model = "PCM"} calls now require an explicit
+  \code{step_facet} (or \code{step_formula}) in \code{fit_mfrm()},
+  \code{mfrm_analysis()}, \code{check_mfrm_connectivity()}, and
+  \code{fit_mfrm_testlet()}.
+  \item \code{summary(wf)} now prints a compact \code{"summary.tidymfrm"}
+  table summary, and \code{summary(fit)} displays \code{LogLik}, \code{AIC},
+  and compact facet, step, and slope tables.
+  \item \code{mfrmr_output_guide()} is no longer exported. Use the FACETS Table
+  7/13/14 column map in the \emph{Fair Average} guide
+  (\code{articles/fair-average-guide.html}), or call
+  \code{export_facets_tables(fit, format = "list")}.
+  \item \code{convert_mfrm_metric()} is no longer exported. Use the normal-metric
+  (\eqn{D = 1.7}) rescaling recipe in the \emph{GMFRM in Practice} guide
+  (\code{articles/gmfrm-practice.html}).
+  \item \code{mfrm_analysis()} keeps positions 1--7 identical to \code{0.3.2}
+  (\code{data}, \code{person}, \code{facets}, \code{score}, \code{model},
+  \code{method}, \code{step_facet}) and requires names for all arguments after
+  \code{step_facet} (or stage lists \code{measure}, \code{gtheory}, and
+  \code{diagnose}).
+  \item \code{tidymfrm()} and \code{apply_empirical_bayes_shrinkage()} are
+  deprecated with warnings; use \code{mfrm_analysis()} and
+  \code{fit_mfrm(..., facet_shrinkage = "empirical_bayes")}.
+  \item \code{render_mfrm_report(anonymize = ...)} has been removed. Replace
+  identifier columns in the input data before fitting when sharing an
+  anonymized report.
+}
+}
+\section{Changes from GitHub 0.4.5}{
+\itemize{
+  \item Inspect the stored \code{fit$encoding$step_facet} and step table.
+  Earlier calls with \code{model = "RSM"}, a facet name in
+  \code{step_facet} and \code{category_support} could fit separate
+  thresholds while reporting RSM. To reproduce those thresholds, refit
+  with \code{model = "PCM"} and keep the same facet and bounds.
+  If the earlier call ignored the facet and used shared steps, omit
+  \code{step_facet}. Verify the step count and the predicted probabilities.
+  \item If a numeric ID lost digits or two labels were combined, import
+  the original IDs as text. Verify the person and facet counts, repeated
+  cells and assignment roster. Recover any anchor values in logits from
+  the calibration records. Refit from the corrected inputs.
+  \code{update()} reuses the saved design and cannot repair it.
+  \item For score matrices with recorded input failures, rerun the batch
+  using the intended \code{rating_min} and \code{rating_max}. To reproduce
+  a previous scale for comparison, set both bounds to the values recorded
+  in the earlier fit. Check them against the rubric before reporting.
+  \item Recheck RSM, PCM and GPCM results before
+  using saved Fair averages or pass rates, especially when interactions
+  include unobserved combinations. Regenerate person tables with
+  \code{as.data.frame(fit, component = "person")}, predictions with
+  \code{predict()}, and decisions with \code{summary(workflow)$decisions}.
+  Recreate any report used for a decision. Reading stored fields directly
+  returns the old values. If the design or estimation information needed
+  to verify the scores is missing, refit from the original ratings.
+  \item If a facet is named \code{Person}, select the person table in
+  \code{fair_average_table()} by the original person column name.
+  \item For a current direct fit, \code{update(f)} reuses the saved
+  design. For an older fit or a batch result without refit information,
+  rerun \code{\link{fit_mfrm}} with the original inputs. For an MML
+  comparison with a fixed grid, use
+  \code{update(f, control = list(mml_integration = "fixed", quad_points = 31L))}
+  when that was the original grid. This runs the installed engine.
+  \item JML and CML have no fitted population distribution. Discard
+  any SD of 1 extracted from those objects as a population estimate.
+  For fully fixed MML, replace a lookup of \code{["SD"]} in
+  \code{coef(f, "population")} with \code{["Pop:SD"]}. The vector also
+  includes \code{Pop:(Intercept)}. Neither quantity has a sampling SE.
+  \item Existing \code{vcov(f, component = "population")} calculations
+  retain the free scale. If you previously paired a log SD covariance
+  with the SD estimate, recompute the affected SEs and derived summaries
+  using \code{component = "reported_population"}. Apply the transformation
+  only once. Check the order and names of selected interval rows.
+  \item For models without slopes, test \code{nrow(as.data.frame(f,
+  component = "slopes")) == 0L} in place of a check for \code{NULL}.
+  \item Specify \code{rater_facet} when multiple columns could represent
+  raters or none is recognized. Recover the earlier selection from
+  \code{wf$spec$rater_facet}. Confirm the selected levels are the actual
+  scorers before reusing it. A single facet remains the workflow target.
+  \item Check \code{newdata}, \code{se.fit}, \code{component} and
+  \code{se_type} for misspellings. Earlier calls could silently select
+  the training rows or another table. Recompute affected predictions and
+  summaries from the intended inputs.
+  \item A JML or CML call to \code{vcov()} requesting sandwich covariance
+  could previously return model covariance. Use \code{se_type = "model"}
+  to audit the old numbers and correct the reported basis. A sandwich
+  estimate cannot be recovered from that matrix.
+  \item Use the complete estimator name. Earlier \code{method = "M"}
+  could use a fixed grid. To audit that run, use \code{method = "MML"}
+  with \code{control = list(mml_integration = "fixed", quad_points = 31L)}
+  if 31 was the actual order. Compare with automatic refinement.
+  \item Recheck imported score classes, duplicate names and interaction
+  labels. Refit after correcting the source data. Preserve a withheld
+  interval when the updated separation or population checks fail.
+}
+}
 \examples{
 d <- load_mfrmr_data("example_core")
 f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
@@ -584,6 +635,18 @@ stopifnot(isTRUE(all.equal(tab$conf.low, unname(limits[, 1]))),
 # checks two views of one fit. Repeat with the archived source to compare versions.
 head(tab[c("facet", "term", "estimate", "interval_basis", "conf.low",
            "conf.high", "inference_status")])
+
+# Check a scoring plan before reusing it.
+g <- mfrm_g_study(d, scores = "Score", facets = c("Rater", "Criterion"),
+                  method = "urgenova", target_g = 0.8043, target_phi = 0.75,
+                  d_study_grid = data.frame(Rater = 1:3, Criterion = 4))
+summary(g)$g_study_provenance
+summary(g)$targets
+g$d_study[c("Rater", "G", "Phi", "MeetsTargetG", "MeetsTargetPhi")]
+# The printed coefficient can look equal to the target.
+two <- g$d_study[g$d_study$Rater == 2, ]
+stopifnot(round(two$G, 4) == 0.8043, two$G < 0.8043,
+          !two$MeetsTargetG, two$MeetsTargetPhi)
 }
 \seealso{\code{\link{mfrmr_messages}}, \code{\link{fit_mfrm}},
 \code{\link{mfrm_analysis}}, \code{\link{mfrm_contrasts}}}

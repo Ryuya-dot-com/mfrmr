@@ -123,6 +123,8 @@ The reproducibility manifest distinguishes the original calibration
 (\code{calibration_mfrmr}), a separate rater split for ability comparisons
 (\code{group_refit_mfrmr}, when used), and report generation (\code{report_mfrmr}).
 A saved fit with no recorded package version is labelled \code{unknown}.
+Assessment reports also list the original G-study version (\code{g_study_mfrmr})
+and estimator (\code{g_study_method}) when variance components are attached.
 }
 \details{
 Read the opening summary for the decision and its denominator. For

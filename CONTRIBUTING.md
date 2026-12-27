@@ -85,17 +85,21 @@ the [0.4.5 contributor notes](https://github.com/Ryuya-dot-com/mfrmr/blob/v0.4.5
 
 ## Updating the documentation for a new version
 
-When the package version changes, update the first NEWS entry, citation
-metadata, README and public roadmap together. Use `## In development for X.Y.Z`
-in both documents while the version is unreleased. Switch to `## Highlights in X.Y.Z`
-in the README and `## Available in X.Y.Z` in the roadmap at release.
-Set the pkgdown development mode to `unreleased` or `release` accordingly.
+Write the change log in `NEWS.md`. Summarise changes since the last
+CRAN release by the decisions they affect. Preserve earlier release
+entries. Put instructions and worked examples in `?mfrmr_migration`.
+Link both from the README and the site menu.
+
+Update the citation metadata and first NEWS entry with the package
+version. Use `## In development for X.Y.Z` in the README and `unreleased`
+in the pkgdown development settings until release. Then switch to
+`## Highlights in X.Y.Z` and `release`.
 
 Re-run affected examples and check the rendered guides and gallery against
 the estimates, intervals, screening labels and figure descriptions. Revisit
 support coverage, reporting contacts, conduct and contribution procedures.
-Update them when the policy or process changes. Keep detailed research
-plans outside the public roadmap.
+Update them when the policy or process changes. Describe features that readers
+can use with the documented version.
 
 ## Documentation
 

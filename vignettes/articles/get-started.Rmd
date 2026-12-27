@@ -1,9 +1,9 @@
 ---
-title: "Get Started: Many-Facet Rasch Analysis"
-description: "Start with a default RSM + MML analysis, read Fair Average and Infit tables, screen local bias, evaluate signed rater contrasts, and decide when to move to JML, CML, PCM, GMFRM, or testlet models."
+title: "Get Started with a Rating Study"
+description: "Use a set of essay ratings to compare raters, interpret a pass mark and save a report you can check later."
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Get Started: Many-Facet Rasch Analysis}
+  %\VignetteIndexEntry{Get Started with a Rating Study}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -18,13 +18,14 @@ knitr::opts_chunk$set(
 )
 ```
 
-`mfrmr` estimates examinee ability, rater severity, criterion difficulty and category thresholds from ordered ratings. Start by checking who rated which performance. A model can converge even when the design cannot support a particular comparison.
+Suppose four teachers each score the same 48 essays. One gives lower
+marks than the others. How large is the difference? Could it affect
+which writers pass?
 
-> **Choose your starting path**
->
-> - **First analysis**  Follow Sections 1 and 2 for a rating scale model (`RSM`) with marginal maximum likelihood (`MML`, the package default). Add `method = "JML"` when matching `FACETS`.
-> - **Migrating from `FACETS`?** Keep [Rater Diagnostics, FACETS Alignment, and Subscores](mfrmr-assessment.html) open alongside this guide, and see the Table 7/13/14 column map in [Fair Average Scores & FACETS Table 7](fair-average-guide.html).
-> - **Looking for exact equations, `MML` / `CML` likelihoods, or standard-error formulas?** Jump to [Models, Estimators, and Standard Errors](models-and-estimators.html).
+Start with the example below. You will read the ratings, fit a model,
+check decisions at an illustrative pass mark and compare two teachers.
+The example uses `example_core`. The shorter example on the home page
+uses a different set of ratings with six raters.
 
 ### Five decisions in a rating study
 
@@ -82,7 +83,16 @@ Before calibrating operational data, verify three input rules:
 2. **Declared rubric bounds**: If a rubric permits scores 1 through 5, pass `rating_min = 1, rating_max = 5` even if score 5 never appeared in the sample. Letting the modeled range shrink to observed scores changes threshold definitions and expected scores.
 3. **Separate performance IDs when needed**: If examinees submit multiple essays or recordings, keep the script/recording column outside `facets` unless task difficulty is estimated across crossed assignments, and pass it to `response_id` in connectivity and contrast checks.
 
-### Sign convention and the additive Rating Scale Model
+### How to read a rater estimate
+
+On this scale, higher rater estimates mean stricter scoring. Compare two
+raters on the same criterion and at the same level of performance.
+The model expresses the difference in logits. The Fair Average below
+expresses the expected score in the original rubric points.
+
+<details>
+<summary>How the rating scale model puts these quantities on one scale</summary>
+
 
 Under the additive Rating Scale Model (`model = "RSM"`), all criteria share one set of category step thresholds $\tau_k$ ($\sum_k \tau_k = 0$):
 
@@ -94,11 +104,18 @@ By default, every non-person facet enters with `Sign = -1` and is centered to me
 - **Rater severity ($\beta_i$)**: Larger positive values mean **stricter** scoring (lower expected scores for the same performance); negative values mean more lenient scoring.
 - **Criterion difficulty ($\delta_j$)**: Larger positive values mean **harder** rubric criteria.
 
-## 2. Run your first analysis (`RSM` + `MML`)
+</details>
+
+## 2. Run your first analysis
 
 Suppose each writer submitted one essay. We will use 2.50 points on the Fair Average scale as an illustrative pass standard. Set your own standard before examining the scores.
 
-`mfrm_analysis()` runs the complete workflow in one call: connectivity audit, many-facet calibration, generalizability study (`G-Study` / `D-Study`), and rater diagnostics. Omitting `method` uses the package default, marginal maximum likelihood (`MML`); add `method = "JML"` when you want direct alignment with `FACETS`:
+Use `mfrm_analysis()` to check the assignments, estimate severity and
+summarize the scores. Here all criteria use the same scoring steps.
+This is the rating scale model (`RSM`). The default method, marginal
+maximum likelihood (`MML`), estimates the distribution of ability in
+this group. See [how to choose an estimator](choosing-an-estimator.html)
+if your goal is to reproduce another analysis.
 
 ```{r first-analysis, fig.alt = "Wright map of example_core calibrated by RSM and MML, placing 48 examinees, four raters, four rubric criteria, shared step thresholds, and the Fair Average scale on a common logit axis."}
 wf <- mfrm_analysis(
@@ -386,7 +403,7 @@ For R01, the screen detected no difference between A (17 ratings of six people) 
 
 If the question is about *examinee ability*, [compare mean ability at a common pre-score](mfrmr-workflow.html#plan-a-comparison-of-two-group-means). A pre-score outside the shared range leaves that comparison unsupported.
 
-## 5. Compare raters directly with signed contrasts
+## 5. Compare raters directly with signed contrasts {#compare-raters}
 
 **Return to `example_core`.** We compare the two specified pairs using the original `wf$fit`. Since each writer submitted one essay, `Person` identifies the shared essay here. For multiple essays, use an actual essay ID. Reversing the comparison changes the sign of the difference and reverses its interval endpoints. It leaves the rater coefficients unchanged. The example uses ±0.30 logits to illustrate a review rule. Choose a defensible tolerance before examining your own results. The individual intervals include the covariance between rater estimates.
 
@@ -439,6 +456,7 @@ saved <- tempfile(fileext = ".rds")
 saveRDS(wf, saved)
 reopened <- readRDS(saved)
 summary(reopened)$migration
+summary(reopened)$g_study_provenance
 refitted <- mfrm_analysis(
   ratings, "Person", c("Rater", "Criterion"), "Score",
   model = "RSM", method = "MML", rating_min = 1, rating_max = 4,
@@ -453,6 +471,11 @@ writer_results <- function(x) {
 }
 all.equal(writer_results(reopened), writer_results(refitted))
 ```
+
+The G-study estimates the sources of score variation used to compare
+plans. Its version can differ from the version that estimated rater
+severity. If the G-study version is `unknown`, check the original report
+or analysis script. Rebuilding a report does not repeat either estimation.
 
 Read `calibration_version` beside `reader_version` and follow `action`. A missing version calls for the original session record. Matching counts alone could hide writers switching in opposite directions. Match individual IDs, scores and uncertainty as well. Before comparing intervals, confirm the standard-error basis and whether a change concerns the rater's location or a difference between two raters.
 

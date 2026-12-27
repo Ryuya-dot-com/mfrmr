@@ -18,7 +18,15 @@ knitr::opts_chunk$set(
 )
 ```
 
-`fit_mfrm()` and `mfrm_analysis()` support four maximum-likelihood estimators on the same data and model formula:
+First decide what you need to estimate. To describe how ability varies
+across a group, start with marginal maximum likelihood (MML). To compare
+raters, check which performances they shared. With few ratings per
+person, an interval can be too narrow even when the model converges.
+
+If you are revisiting a study, start with `summary(wf)$migration` for the
+saved workflow. The method in `summary(wf)$g_study_provenance` describes
+how the sources of score variation were estimated for planning. The
+following methods describe a separate step, fitting the Rasch model.
 
 - **`"JML"`**: Joint Maximum Likelihood (aligned with `FACETS`)
 - **`"MML"`**: Marginal Maximum Likelihood (package default, comparable with `TAM` under matched specifications)

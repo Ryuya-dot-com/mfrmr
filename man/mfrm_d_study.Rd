@@ -50,6 +50,9 @@ other than \code{"Available"} gives \code{NA} for that coefficient's
 target checks. The separate \code{MeetsG80} and
 \code{MeetsPhi80} columns always use \code{0.80}. These checks apply to
 \code{G} and \code{Phi} only. Interpret \code{PairG} separately.
+For a saved study, inspect both targets before relying on a recommendation.
+If the recorded targets conflict, recreate the G-study using the original
+plan. See \code{\link{mfrmr_migration}} for incomplete records.
 Choose targets for the intended use before comparing plans. A point
 projection near a target can be sensitive to uncertainty in the variance components.
 

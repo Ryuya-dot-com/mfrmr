@@ -150,7 +150,7 @@ block_fit <- fit_mfrm_testlet(sheet, "Person", "Rater", facets, "Score",
                               rating_min = 0, rating_max = 3)
 comparison <- compare_mfrm(base, block_fit, cut_scores = cut,
                            facet_contrasts = contrast, tolerance = tolerance,
-                           se_type = "model", conf.level = .95)
+                           se_type = "model", level = .95)
 comparison$table[c("Model", "N", "Converged", "Ready")]
 comparison$block_design
 comparison$variance_intervals[c("Component", "Estimate", "Lower", "Upper", "Status")]

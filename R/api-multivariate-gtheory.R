@@ -30,7 +30,10 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
     d_study_grid = NULL, truncate_negative = TRUE, facet_roles = NULL, fixed_weights = NULL,
     target_g = 0.80, target_phi = 0.80) {
     targets <- .mfrm_gstudy_targets(NULL, target_g, target_phi)
-    finish <- function(g) .mfrm_set_gstudy_targets(g, targets)
+    finish <- function(g) {
+        g$package_version <- .mfrm_runtime()[["mfrmr"]]
+        .mfrm_set_gstudy_targets(g, targets)
+    }
     if (!is.null(scores) && !is.null(score) && !identical(scores, score))
         stop("`scores` and `score` must agree when both are supplied.", call. = FALSE)
     if (is.null(scores) && !is.null(score))
