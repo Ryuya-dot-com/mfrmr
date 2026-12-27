@@ -12,7 +12,7 @@ logit scale.
 Run `install.packages("mfrmr")` for the current CRAN release (`0.3.2`).
 The latest tagged GitHub release is `0.4.5`. R-universe builds from `main`.
 Check `packageVersion("mfrmr")` to identify the version installed locally.
-This guide describes the `0.4.18` development version. See `?mfrmr_migration`
+This guide describes the `0.4.19` development version. See `?mfrmr_migration`
 before comparing new scores with an earlier calibration.
 
 ## Quick start
@@ -85,11 +85,13 @@ Start with `mfrm_analysis()` unless your design specifically requires one of the
 - **Compare raters.** Examine the assignments with `check_mfrm_connectivity()`. For planned comparisons, `mfrm_contrasts()` is available in the [0.4.5 release](https://github.com/Ryuya-dot-com/mfrmr/releases/tag/v0.4.5) and later.
 - **Plan or report an assessment.** [Browse the guides](https://ryuya-dot-com.github.io/mfrmr/articles/index.html) for generalizability studies, decision studies and reports.
 
-## In development for 0.4.18
+## In development for 0.4.19
 
 When revisiting a calibration, reproduce the original tables in the
-original environment. Then open the saved workflow in 0.4.18 and check
+original environment. Then open the saved workflow in 0.4.19 and check
 `summary(wf)$migration` for the calibration and reading versions.
+For a fit calibrated and saved by 0.4.18, these should be 0.4.18 and
+0.4.19, respectively, when you read it with this version.
 Refit separately with the same ratings, assignment, scale and scoring
 rules. Follow `?mfrmr_migration` to compare unrounded estimates, intervals,
 eligible counts and held decisions.

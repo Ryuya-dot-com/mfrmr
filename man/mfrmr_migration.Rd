@@ -1,6 +1,6 @@
 \name{mfrmr_migration}
 \alias{mfrmr_migration}
-\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.18}
+\title{Reproduce an earlier calibration and migrate to mfrmr 0.4.19}
 \description{
 Start with the old package source and the exact rating rows. Keep the old
 results separate. Run the same explicit specification in the new version,
@@ -13,7 +13,11 @@ For an additive fit or a fitted workflow, inspect
 \code{reader_version}. An unknown version cannot be recovered from the
 class name. Keep the original source, script, input rows and unrounded
 outputs. The reader can recompute a display without changing the saved fit.
-Check \code{action} and all the \code{notes} together.
+For example, if a fit calibrated with 0.4.18 records its version,
+reading it with 0.4.19 should show 0.4.18 as the calibration version
+and 0.4.19 as the reader. To reproduce the original table, retain the
+output from the original session. Check \code{action} and all the
+\code{notes} together.
 \describe{
   \item{\code{read}}{The recorded settings allow inspection. Check the
   separate readiness result and the status of each comparison.}
@@ -110,7 +114,7 @@ reject that argument as a testlet option. The default remains 0.95.
 \section{Group comparisons since 0.4.15}{
 Eligible two-group latent regressions fitted in 0.4.15 retain both
 predictors for checking overlap. You can use these saved fits with
-\code{\link{mfrm_group_contrasts}} in 0.4.18. For fits saved before
+\code{\link{mfrm_group_contrasts}} in 0.4.19. For fits saved before
 0.4.15, refit with \code{\link{fit_mfrm}} using the original ratings,
 \code{person_data} and \code{population_formula} before requesting
 group comparisons. Updating the package cannot recover missing predictor

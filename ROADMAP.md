@@ -1,10 +1,10 @@
 # mfrmr roadmap
 
-## In development for 0.4.18
+## In development for 0.4.19
 
-This version is unreleased. The focus is on reproducing earlier analyses
-and checking which results need a refit. See `?mfrmr_migration` before
-opening saved results or regenerating reports.
+This development version builds on 0.4.18. To check a saved analysis,
+compare the original calibration version with the version reading it.
+See `?mfrmr_migration` before regenerating reports.
 
 Compare the saved cutoff rules, group screening counts and interval
 basis before acting on a regenerated report. Use the getting-started

@@ -1,6 +1,14 @@
-# mfrmr 0.4.18
+# mfrmr 0.4.19
 
 Unreleased.
+
+- The migration guide shows how to distinguish the version that
+  calibrated saved ratings from the version displaying the results.
+  Opening an earlier fit leaves the calibration unchanged.
+
+# mfrmr 0.4.18
+
+Merged into the main branch without a release tag.
 
 - Inspect `summary(x)$migration` on a fitted model or workflow to identify
   the original calibration, the current reader and any missing settings.
