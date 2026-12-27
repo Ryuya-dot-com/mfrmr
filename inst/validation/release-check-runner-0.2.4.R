@@ -125,6 +125,12 @@ mfrmr_release_check_main <- function(package_root = ".",
   } else {
     "--no-manual"
   }
+  # Give the Windows check and its R workers room for the code walker and
+  # repeated model fits. These are initial GC thresholds, not heap limits.
+  # Scope them to the check, leaving the package and build settings untouched.
+  if (.Platform$OS.type == "windows") {
+    withr::local_envvar(c(R_NSIZE = "6000000", R_VSIZE = "268435456"))
+  }
   check <- rcmdcheck::rcmdcheck(
     path = tarball,
     args = check_args,
@@ -156,7 +162,8 @@ mfrmr_release_check_main <- function(package_root = ".",
       Errors = check$errors, Warnings = check$warnings, Notes = check$notes,
       Platform = Sys.info(), Versions = versions,
       Environment = Sys.getenv(c("NOT_CRAN", "_R_CHECK_TIMINGS_", "_R_CHECK_DONTTEST_EXAMPLES_",
-        "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"))),
+        "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS",
+        "R_NSIZE", "R_VSIZE"))),
       file.path(output_directory, "check-timing.rds"))
     print(timing)
   }

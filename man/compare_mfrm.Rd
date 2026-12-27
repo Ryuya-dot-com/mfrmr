@@ -125,7 +125,8 @@ cmp$lrt
 stopifnot(abs(cmp$lrt$ChiSq - 2 * diff(cmp$table$LogLik)) < 1e-8)
 
 # Illustrative cut and tolerance. Specify these from local scoring policy.
-# Use the fit from the fit_mfrm_testlet() example on these same ratings.
+# Use the saved testlet fit for all 48 people in this data set.
+# The 12-person pilot in the fit_mfrm_testlet() example uses fewer ratings.
 block <- readRDS(system.file("examples", "core-testlet.rds",
                              package = "mfrmr", mustWork = TRUE))
 sensitivity <- compare_mfrm(fit_rsm, block, cut_scores = c(pass = 0),
