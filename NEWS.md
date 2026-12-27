@@ -6,9 +6,8 @@ Unreleased.
 
 If you need the numbers from an earlier report, keep the original fit,
 ratings and script. Opening a saved fit does not refit it. Before running
-the script again, see the [migration guide](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr_migration.html)
-or open `?mfrmr_migration` in R. You can go straight from 0.3.2 to
-this version.
+the script again, open the migration guide with `?mfrmr_migration` in R
+after installing this version. You can upgrade directly from 0.3.2.
 
 ### Which results should I check?
 

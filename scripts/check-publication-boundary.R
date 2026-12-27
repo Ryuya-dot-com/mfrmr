@@ -125,6 +125,19 @@ if (any(grepl("^  one_page: false", site))) {
   series <- paste(strsplit(version, ".", fixed = TRUE)[[1]][1:2], collapse = ".")
   target <- paste0("news/news-", series, ".html#mfrmr-", gsub(".", "", version, fixed = TRUE))
   links <- sub("^\\s*href:\\s*['\"]?", "", grep("^\\s*href:", site, value = TRUE))
+  # These help and news destinations exist in the preview before deployment.
+  # README and NEWS also ship to readers of the source archive.
+  if (unreleased) {
+    pending <- paste0("ryuya-dot-com.github.io/mfrmr/",
+                      c("reference/mfrmr_migration.html", target))
+    for (path in c("README.md", "NEWS.md")) {
+      text <- readLines(path, warn = FALSE, encoding = "UTF-8")
+      for (link in pending) {
+        if (any(grepl(link, text, fixed = TRUE)))
+          stop("Link to unpublished documentation in ", path, ": ", link)
+      }
+    }
+  }
   missing <- setdiff(c(target, "news/index.html", "reference/mfrmr_migration.html"),
                      sub("['\"]?\\s*$", "", links))
   if (length(missing)) stop("Missing News menu links in _pkgdown.yml: ", paste(missing, collapse = ", "))

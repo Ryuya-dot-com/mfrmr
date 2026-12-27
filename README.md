@@ -73,11 +73,10 @@ because the assumptions about the group of examinees changed.
 
 ## In development for 0.4.19
 
-**Updating from CRAN 0.3.2?** Start with the
-[migration guide](https://ryuya-dot-com.github.io/mfrmr/reference/mfrmr_migration.html).
-It explains which scores, intervals and pass rates to check before
-rerunning an analysis. See the [change log](https://ryuya-dot-com.github.io/mfrmr/news/news-0.4.html#mfrmr-0419)
-for a summary.
+**Updating from CRAN 0.3.2?** Keep your original ratings, script and
+saved results. After installing this version, run `?mfrmr_migration` in R
+to see which scores, intervals and pass rates to check before rerunning
+your analysis. For a summary of changes, run `news(package = "mfrmr")`.
 
 Use the Rasch model to compare specific raters or estimate ability.
 Use a [generalizability study](https://ryuya-dot-com.github.io/mfrmr/articles/mfrmr-gtheory.html)
