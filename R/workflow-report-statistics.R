@@ -145,19 +145,18 @@
   )
 }
 
+.mfrm_report_reliability <- function(fit, readiness = .mfrm_readiness(fit)) {
+  reliability <- .mfrm_measure_reliability(fit, readiness)$reliability
+  if (NROW(reliability))
+    reliability$HomogeneityBasis <- "ModelSE diagonal; no covariance adjustment"
+  reliability
+}
+
 .mfrm_diagnostic_report_statistics <- function(wf) {
   fit <- wf$fit
   if (is.null(fit)) return(NULL)
   ag <- .mfrm_workflow_report_agreement(wf)
-  checked <- .tidymfrm_check_diagnostics(wf)
-  reliability <- checked$diagnostics$report_statistics$reliability
-  readiness <- .mfrm_readiness(fit)
-  if (is.null(reliability) || !identical(checked$diagnostics$readiness, readiness) ||
-      (!readiness$ready && any(is.finite(reliability$pValue))))
-    reliability <- diagnose_mfrm(fit)$reliability
-  if (NROW(reliability))
-    reliability$HomogeneityBasis <- "ModelSE diagonal; no covariance adjustment"
-  list(reliability = reliability,
+  list(reliability = .mfrm_report_reliability(fit),
        agreement = ag$agreement,
        agreement_reason = ag$agreement_reason,
        agreement_basis = ag$agreement_basis,

@@ -20,6 +20,34 @@
   input
 }
 
+# The design cache describes the allocation, not the values in the workflow.
+.tidymfrm_checked_ratings <- function(data, person, facets, score, fit) {
+  enc <- fit$encoding
+  if (!identical(c(person, facets, score), c(enc$person_col, enc$base_facets, enc$score_col))) {
+    stop("The fitted calibration must use the same person, facet, and score columns.", call. = FALSE)
+  }
+  weight <- enc$weight_col
+  columns <- c(person, facets, score, weight)
+  if (length(setdiff(columns, names(data))))
+    stop("Supply all rating columns used for the fitted calibration.", call. = FALSE)
+  if (nrow(data) != enc$n_obs) data <- .mfrm_recode_fit_input(data, person, facets, score, enc$missing_codes)
+  input <- .tidymfrm_input(data, person, facets, score, weight, fit$rating_levels)
+  data <- input$data
+  complete <- input$keep
+  same <- vapply(columns, function(column) {
+    if (column == score) {
+      identical(as.double(input$score[complete]), as.double(enc$retained_data[[score]]))
+    } else if (column %in% weight) {
+      identical(as.double(data[[column]][complete]), as.double(enc$retained_data[[column]]))
+    } else {
+      identical(as.character(data[[column]][complete]), as.character(enc$retained_data[[column]]))
+    }
+  }, logical(1))
+  if (!all(same)) stop("Supply the same retained ratings in their original order. ",
+                       "Run a new calibration for changed ratings.", call. = FALSE)
+  data
+}
+
 .tidymfrm_retained_ratings <- function(wf) {
   sp <- wf$spec
   input <- .tidymfrm_input(wf$data, sp$person, sp$facets, sp$score,
@@ -197,31 +225,11 @@ mfrm_workflow <- function(data,
     if (!is.null(rating_levels) && !identical(rating_levels, fit$rating_levels))
       stop("Rating levels must match the fitted calibration.", call. = FALSE)
     rating_levels <- .mfrm_rating_scale(fit$rating_levels, rating_min, rating_max)
-    if (!identical(c(person, facets, score), c(enc$person_col, enc$base_facets, enc$score_col))) {
-      stop("The fitted calibration must use the same person, facet, and score columns.", call. = FALSE)
-    }
+    data <- .tidymfrm_checked_ratings(data, person, facets, score, fit)
     if ((!is.null(rating_min) && rating_min != fit$rating_min) ||
         (!is.null(rating_max) && rating_max != fit$rating_max)) {
       stop("Rating bounds must match the fitted calibration.", call. = FALSE)
     }
-    weight <- enc$weight_col
-    columns <- c(person, facets, score, weight)
-    if (length(setdiff(columns, names(data))))
-      stop("Supply all rating columns used for the fitted calibration.", call. = FALSE)
-    if (nrow(data) != enc$n_obs) data <- .mfrm_recode_fit_input(data, person, facets, score, enc$missing_codes)
-    input <- .tidymfrm_input(data, person, facets, score, weight, rating_levels)
-    data <- input$data
-    complete <- input$keep
-    same <- vapply(columns, function(column) {
-      if (column == score) {
-        identical(as.double(input$score[complete]), as.double(enc$retained_data[[score]]))
-      } else if (column %in% weight) {
-        identical(as.double(data[[column]][complete]), as.double(enc$retained_data[[column]]))
-      } else {
-        identical(as.character(data[[column]][complete]), as.character(enc$retained_data[[column]]))
-      }
-    }, logical(1))
-    if (!all(same)) stop("Supply the same retained ratings in their original order.", call. = FALSE)
     if (is.null(rating_levels)) {
       rating_min <- fit$rating_min
       rating_max <- fit$rating_max
@@ -304,6 +312,9 @@ mfrm_workflow <- function(data,
   enc <- fit$encoding
   saved <- enc[["rating_records"]]
   ids <- c(enc$person_col, enc$base_facets)
+  code <- "assignment_roster_conflict"
+  if (code %in% fit$person_intervals$hold_codes ||
+      identical(.mfrm_person_record_hold(fit), "rating_record_review_changed")) return(fit)
   conflict <- !is.null(saved$plan) && !.mfrm_same_roster(saved$plan, plan, ids)
   if (!conflict) {
     records <- .mfrm_record_options(saved, plan, rater, ids)
@@ -312,15 +323,11 @@ mfrm_workflow <- function(data,
     candidate$encoding$rating_records <- records
     review <- .mfrm_person_review(candidate)
     if (!length(setdiff(review$hold_codes, fit$person_intervals$hold_codes))) return(fit)
-    if (is.null(saved)) {
-      cols <- intersect(c(ids, "Initial", "Selected"), names(records$plan))
-      records$plan <- as.data.frame(records$plan)[cols]
-      fit$encoding$rating_records <- records
-    }
+    cols <- intersect(c(ids, "Initial", "Selected"), names(records$plan))
+    records$plan <- as.data.frame(records$plan)[cols]
+    fit$encoding$rating_records <- records
   } else {
     review <- fit[["person_intervals"]] %||% .mfrm_person_review(fit)
-    code <- "assignment_roster_conflict"
-    if (code %in% review$hold_codes) return(fit)
     review$identification$observation_process <- "not_established"
     review$checks <- rbind(review$checks, data.frame(Status = "withheld", Reason = code,
       Action = "Reconcile the roster with the assignments used by the original calibration."))
@@ -333,6 +340,56 @@ mfrm_workflow <- function(data,
   review$by_person$IntervalStatus <- "withheld"
   review$by_person$InferenceReason <- paste(review$hold_codes, collapse = "; ")
   .mfrm_store_person_review(fit, review)
+}
+
+.tidymfrm_measure_records <- function(wf, records) {
+  sp <- wf$spec
+  ids <- c(sp$person, sp$facets)
+  enc <- wf$fit$encoding
+  prior <- enc[["rating_records"]]
+  # An older attached fit may contain a hold but lack the roster that caused it.
+  holds <- setdiff(enc[["rating_record_hold"]], enc[["cml_selection_hold"]])
+  if (identical(.mfrm_person_record_hold(wf$fit), "rating_record_review_changed") ||
+      "assignment_roster_conflict" %in% holds ||
+      (length(holds) && is.null(sp$expected_design) &&
+       length(setdiff(holds, .mfrm_person_review(wf$fit)$hold_codes))))
+    stop("Reconcile the assignment records and start a new workflow from the original ratings.", call. = FALSE)
+  if (is.null(records)) records <- prior
+  else if (!is.null(prior) && is.list(records) && !is.data.frame(records) &&
+           length(records) && !is.null(names(records))) {
+    if (any(vapply(records, is.null, logical(1))))
+      stop("Omit unchanged rating record fields. Supply explicit values to revise the recording assumptions.",
+           call. = FALSE)
+    records <- c(records, prior[setdiff(names(prior), names(records))])
+    selected <- isTRUE(prior$sharing %in% c("score", "quota"))
+    if (selected && (!identical(unname(records$sharing), prior$sharing) ||
+        (!is.null(prior$cutoff) && !isTRUE(records$cutoff == prior$cutoff)) ||
+        (!is.null(prior$rater) && !identical(records$rater, prior$rater))))
+      stop("Start a new workflow from the original ratings to change the recorded selection rule.", call. = FALSE)
+    # A reordered copy of the same roster may omit the original selection flags.
+    flags <- setdiff(c("Initial", "Selected"), ids)
+    if (selected || any(flags %in% names(prior$plan)))
+      records <- .mfrm_record_options(records, prior$plan, sp$rater_facet, ids)
+  }
+  if (!is.null(records) || !is.null(sp$expected_design))
+    .mfrm_record_options(records, sp$expected_design, sp$rater_facet, ids)
+}
+
+# A G study may use different facets, scores and complete rows than the fit.
+.tidymfrm_same_g_ratings <- function(g, data) {
+  if (!identical(g$input_source, "ratings") || is.null(g$data)) return(TRUE)
+  if (!is.null(g$design$ratings_per_cell)) {
+    roles <- g$design$facet_roles
+    data <- tryCatch(.mfrm_fixed_cells(data, g$person, names(roles), g$scores, roles,
+                                      g$design$fixed_weights)$data, error = function(e) NULL)
+  }
+  cols <- c(g$person, g$facets, g$scores)
+  if (!all(cols %in% names(data))) return(FALSE)
+  keep <- stats::complete.cases(data[, cols, drop = FALSE])
+  all(vapply(cols, function(k) {
+    value <- if (k %in% g$scores) as.double else as.character
+    identical(value(data[[k]][keep]), value(g$data[[k]]))
+  }, logical(1)))
 }
 
 # Preserve all input positions, including excluded cells. The calibration
@@ -351,6 +408,9 @@ mfrm_workflow <- function(data,
     if (any(vapply(cols, function(k) any(xor(is.na(previous[[k]]), is.na(current$data[[k]]))), logical(1)))) {
       wf["gtheory"] <- list(NULL)
       wf$gtheory_reason <- "Missing codes changed the input. Run step_mfrm_gtheory() again."
+    } else if (!.tidymfrm_same_g_ratings(wf$gtheory, current$data)) {
+      wf["gtheory"] <- list(NULL)
+      wf$gtheory_reason <- "The G-study inputs changed. Run step_mfrm_gtheory() again."
     }
   }
   fields <- c("data", "fit", "connectivity", "connectivity_calibrated", "design_basis",
@@ -364,12 +424,15 @@ mfrm_workflow <- function(data,
 }
 
 .tidymfrm_refresh_design <- function(wf) {
-  if (!is.null(wf$fit$encoding) &&
-      (!isTRUE(wf$connectivity_calibrated) ||
-       !identical(wf[["design_basis"]], .tidymfrm_design_basis(wf$fit, wf$spec$expected_design)))) {
+  if (is.null(wf$fit$encoding)) return(wf)
+  sp <- wf$spec
+  if (!isTRUE(wf$connectivity_calibrated) ||
+      !identical(wf[["design_basis"]], .tidymfrm_design_basis(wf$fit, sp$expected_design))) {
     wf <- .tidymfrm_bind_design(wf, wf$fit)
     if (!is.null(wf$diagnostics$report_statistics))
       wf$diagnostics$report_statistics$agreement_basis <- NULL
+  } else {
+    wf$data <- .tidymfrm_checked_ratings(wf$data, sp$person, sp$facets, sp$score, wf$fit)
   }
   wf
 }
@@ -463,6 +526,8 @@ mfrm_workflow <- function(data,
 #'   Fixed locations have no estimated SE, interval or usable refit count.
 #' @param rating_records Assignment roster and recording assumptions as in [fit_mfrm()].
 #'   Remeasurement retains omitted fields of the previous record declaration.
+#'   Keep initial and selection flags when reordering a roster. Start a new
+#'   workflow to replace a recorded score or quota rule or resolve a conflict.
 #'   A new roster must agree with `expected_design`. Companion testlet and drift
 #'   models inherit person inference restrictions from the same rating records.
 #' @param threads Number of C++ worker threads for `bootstrap` (default `1L`).
@@ -597,19 +662,7 @@ step_mfrm_measure <- function(wf,
   model_spec$rating_min <- sp$rating_min %||% model_spec$rating_min
   model_spec$rating_max <- sp$rating_max %||% model_spec$rating_max
   previous <- wf$fit$encoding
-  records <- model_spec$rating_records %||% previous[["rating_records"]]
-  if (!is.null(previous[["rating_records"]]) && !is.null(model_spec$rating_records)) {
-    prior <- previous[["rating_records"]]
-    if (is.list(records) && !is.data.frame(records) && length(records) && !is.null(names(records))) {
-      if (any(vapply(records, is.null, logical(1))))
-        stop("Omit unchanged rating record fields. Supply explicit values to revise the recording assumptions.",
-             call. = FALSE)
-      if (!is.null(records$sharing) && !identical(records$sharing, "score")) prior$cutoff <- NULL
-      records <- c(records, prior[setdiff(names(prior), names(records))])
-    }
-  }
-  if (!is.null(records) || !is.null(sp$expected_design))
-    model_spec$rating_records <- .mfrm_record_options(records, sp$expected_design, sp$rater_facet, c(sp$person, sp$facets))
+  model_spec$rating_records <- .tidymfrm_measure_records(wf, model_spec$rating_records)
   if (!is.null(missing_codes) && !identical(missing_codes, sp$missing_codes) &&
       (isTRUE(sp$recoded_missing) || any(previous$row_events$Reason %in% "missing_code")))
     stop("Missing codes were already recoded. Start a new workflow from the original ratings to change `missing_codes`.", call. = FALSE)
@@ -671,6 +724,7 @@ step_mfrm_measure <- function(wf,
   for (key in intersect(bounds, names(model_spec))) wf$spec[[key]] <- model_spec[[key]]
   wf[c("anchor_drift", "drift", "drift_reason", "testlet", "testlet_reason", "testlet_comparison",
        "testlet_comparison_reason", "method_comparison", "diagnostics")] <- list(NULL)
+  wf$screen_reason <- wf$screen_migration <- NULL
   wf$spec$model <- model
   wf$spec$method <- method
   wf$spec$step_facet <- step_facet
@@ -2006,6 +2060,7 @@ update.tidymfrm <- function(object, ..., control = list(), evaluate = TRUE) {
     res$object <- substitute(object)
     return(res)
   }
+  object$screen_reason <- object$screen_migration <- NULL
   object$fit <- res
   if (res$method == "MML") object$spec$quad_points <- res$provenance$specification$quad_points
   object[c("diagnostics", "anchor_drift", "drift", "drift_reason", "testlet", "testlet_reason",
@@ -2042,7 +2097,7 @@ mfrm_d_study.tidymfrm <- function(x, design_grid = NULL, ..., plan = NULL) {
 print.tidymfrm <- function(x, ...) {
   x <- .tidymfrm_refresh(x)
   cat("== mfrmr assessment summary ==\n")
-  .mfrm_print_migration(.mfrm_migration(x$fit, x$diagnostics))
+  .mfrm_print_migration(.tidymfrm_migration(x))
   cut_note <- .tidymfrm_cut_note(x$diagnostics$decisions, x$fit)
   if (length(cut_note)) cat(strwrap(cut_note), sep = "\n")
   cat(sprintf(
@@ -2081,9 +2136,9 @@ print.tidymfrm <- function(x, ...) {
       if (!is.null(next_cmd)) cat("  Next check:", next_cmd, "\n")
     }
     if (length(cut_note)) cat("  Cutoff decisions require review.\n")
-    if (is.finite(x$fit$population$eap_reliability)) {
+    if (is.finite(.mfrm_eap_reliability(x$fit))) {
       cat(sprintf("  Latent EAP Reliability = %.4f (Pop SD = %.3f logits)\n",
-                  x$fit$population$eap_reliability, x$fit$population$sigma))
+                  .mfrm_eap_reliability(x$fit), x$fit$population$sigma))
     }
   }
   if (!is.null(x[["drift"]])) {
@@ -2198,7 +2253,7 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
       overview = if (!is.null(fit_summary)) fit_summary$overview else NULL,
       near_boundary = if (!is.null(fit_summary)) fit_summary$near_boundary else NULL,
       metadata = .mfrm_report_metadata(object),
-      migration = .mfrm_migration(object$fit, dg),
+      migration = .tidymfrm_migration(object),
       g_study_provenance = .mfrm_gstudy_provenance(object$gtheory),
       variance_policy = .mfrm_variance_policy(object$gtheory),
       inference_scope = fit_summary$inference_scope,

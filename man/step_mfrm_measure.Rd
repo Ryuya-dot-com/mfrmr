@@ -127,6 +127,8 @@ and issues a warning.}
 \item{rating_records}{Assignment records and assumptions as in \code{\link{fit_mfrm}}.
     The roster may also be supplied via \code{expected_design}. Supply one roster.
     Remeasurement retains omitted fields of the previous record declaration.
+    Keep initial and selection flags when reordering a roster. Start a new
+    workflow to replace a recorded score or quota rule or resolve a conflict.
     A new roster must agree with \code{expected_design}. Companion testlet and drift
     models inherit person inference restrictions from the same rating records.
     Inspect \code{person_intervals} on the returned workflow's fitted model.

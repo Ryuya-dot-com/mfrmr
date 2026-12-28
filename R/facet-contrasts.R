@@ -47,7 +47,9 @@
 #'   Keep the measurement model, category support, anchors, facet constraints
 #'   and integration settings the same. Both fits use the same contrast weights.
 #' @param selection Optional assignment and second-reading rules as in
-#'   `check_mfrm_connectivity()`. See the help page for scope and holds.
+#'   `check_mfrm_connectivity()`. When the sharing rule is unknown and reading
+#'   counts vary, check the `selection_review` reminder on CML contrast bounds.
+#'   See the help page for scope and holds.
 #' @param readiness_scope `"strict"` (default) uses the usual calibration
 #'   and contrast checks. With local separation in RSM or PCM fits,
 #'   `"partial"` can recover model-based contrasts among non-separated
@@ -728,6 +730,8 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
        facet_counts = vapply(enc$facet_levels[enc$base_facets], length, integer(1)),
        exposure = exposure, overlap = overlap$table, steps = fit$steps, anchors = enc$anchor_application),
        class = c("mfrm_contrasts", "list"))
+  if (identical(fit$method, "CML"))
+    result$selection_review <- is.null(selection) && .mfrm_check_selection(fit)
   if (any(startsWith(report$Status, "inference_not_ready")))
     result$calibration_note <- .mfrm_boundary_detail(ready)
   if (!is.null(population_alternative)) {
@@ -1015,6 +1019,11 @@ confint.mfrm_contrasts <- function(object, parm = NULL, level = object$estimates
     attr(bounds, "reason_code") <- stats::setNames(tab$Status[flagged], tab$Contrast[flagged])
   single <- which(tab$SinglePerson %in% TRUE)
   if (length(single)) attr(bounds, "single_person") <- tab$Contrast[single]
+  if (identical(object$design$Estimator, "CML") &&
+      isTRUE(object[["selection_review"]] %||% is.null(tab$SelectionStatus))) {
+    attr(bounds, "selection_review") <- .mfrm_selection_note
+    message(.mfrm_selection_note)
+  }
   if (any(tab$Status == "scale_weakly_identified")) .mfrm_warn_joint("review")
   bounds
 }

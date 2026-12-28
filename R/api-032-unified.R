@@ -3135,29 +3135,9 @@ print.mfrm_agreement <- function(x, ...) {
   "plugin"
 }
 
-diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "both"),
-                          pca_max_factors = 10L, mnsq_range = c(0.70, 1.30),
-                          fit_method = c("auto", "posterior", "plugin"), zstd_limit = 2,
-                          pca_reps = 0L, pca_seed = NULL,
-                          rater_facet = NULL, criterion_facet = NULL, unit = NULL,
-                          readiness_scope = c("strict", "partial"),
-                          include_person_fit = TRUE) {
-  .mfrm_validate_fit(fit)
-  if (!is.logical(include_person_fit) || length(include_person_fit) != 1L || is.na(include_person_fit)) {
-    stop("`include_person_fit` must be TRUE or FALSE.", call. = FALSE)
-  }
-  readiness_scope <- match.arg(readiness_scope)
-  pca_reps <- .mfrm_validate_count(pca_reps, "pca_reps", lower = 0L)
-  if (!is.null(pca_seed)) pca_seed <- .mfrm_validate_count(pca_seed, "pca_seed", lower = 0L)
-  if (pca_reps > 0L && missing(residual_pca)) residual_pca <- "facet"
-  pca_max_factors <- .mfrm_validate_count(pca_max_factors, "pca_max_factors", lower = 1L)
-  residual_pca <- match.arg(residual_pca, c("none", "overall", "facet", "both"))
-  if (pca_reps > 0L && residual_pca == "none")
-    stop("Choose residual_pca = 'facet', 'overall' or 'both' for reference simulations.", call. = FALSE)
-  fit_method <- match.arg(fit_method)
-  mnsq_range <- .mfrm_validate_mnsq_range(mnsq_range)
-  zstd_limit <- .mfrm_validate_zstd_limit(zstd_limit)
-  p_df <- .mfrm_fair_person_output(fit)
+# Calibration readiness alone cannot validate cached person scores and reliability.
+.mfrm_measure_reliability <- function(fit, readiness = .mfrm_readiness(fit)) {
+  p_df <- .mfrm_fair_person_output(fit, readiness = readiness)
   p_df$Fixed <- match(p_df$Person, fit$encoding$person_levels) %in% which(is.finite(fit$encoding$person_anchor))
   f_df <- .mfrm_report_facet_locations(fit)
   p_df$ModelSE[p_df$Fixed] <- p_df$RealSE[p_df$Fixed] <- NA_real_
@@ -3165,7 +3145,7 @@ diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "bot
   calc_rel <- function(est, se, eap = FALSE) {
     ok <- is.finite(est) & is.finite(se) & (se > 0)
     n <- sum(ok)
-    if (n < 2L) {
+    if (n < 2L || (eap && (!complete_eap || n != n_free))) {
       return(list(n = n, obs_var = NA_real_, mse = NA_real_, true_var = NA_real_,
                   rel = NA_real_, sep = NA_real_, strata = NA_real_, chisq = NA_real_, df = 0L, p = NA_real_))
     }
@@ -3189,6 +3169,8 @@ diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "bot
   person_key <- .mfrm_screen_person_key(fit$encoding)
   rel_rows <- list()
   eap <- identical(fit$score_method, "EAP")
+  n_free <- sum(.mfrm_integrated_persons(fit))
+  complete_eap <- eap && is.finite(.mfrm_eap_reliability(fit, readiness))
   pr_m <- calc_rel(p_df$Estimate, p_df$ModelSE, eap)
   pr_r <- calc_rel(p_df$Estimate, p_df$RealSE, eap)
   rel_rows[[1L]] <- data.frame(
@@ -3217,8 +3199,61 @@ diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "bot
       stringsAsFactors = FALSE
     )
   }
-  readiness <- .mfrm_readiness(fit)
   rel_tbl <- .mfrm_screen_table(do.call(rbind, rel_rows), readiness, c("HomogeneityChiSq", "pValue"))
+  if (isTRUE(readiness$ready) && !is.finite(pr_m$rel)) {
+    hold <- .mfrm_person_record_hold(fit)
+    if (nzchar(hold)) rel_tbl$InferenceReason[1L] <- hold
+    else if (eap && any(.mfrm_person_quadrature_blocked(fit)))
+      rel_tbl$InferenceReason[1L] <- "person_quadrature_not_verified"
+    else if (eap && n_free >= 2L && !complete_eap)
+      rel_tbl$InferenceReason[1L] <- "incomplete_posterior_precision"
+  }
+  list(person = p_df, facets = f_df, reliability = rel_tbl, person_key = person_key)
+}
+
+.mfrm_refresh_diagnostic_measures <- function(x) {
+  .mfrm_validate_fit(x$fit)
+  key <- .mfrm_screen_person_key(x$fit$encoding, x$measures)
+  current <- .mfrm_measure_reliability(x$fit)
+  at <- which(x$measures$Facet == key)
+  i <- match(x$measures$Level[at], current$person$Person)
+  if (anyNA(i) || anyDuplicated(i) || length(i) != nrow(current$person))
+    stop("Saved person IDs disagree with the calibration. Run diagnose_mfrm() again.", call. = FALSE)
+  cols <- c("ModelSE", "RealSE", "FairM")
+  x$measures[at, cols] <- current$person[i, cols]
+  x$reliability <- current$reliability
+  x$person_intervals <- .mfrm_review_person_intervals(x$fit) %||% .mfrm_person_review(x$fit)
+  x
+}
+
+diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "both"),
+                          pca_max_factors = 10L, mnsq_range = c(0.70, 1.30),
+                          fit_method = c("auto", "posterior", "plugin"), zstd_limit = 2,
+                          pca_reps = 0L, pca_seed = NULL,
+                          rater_facet = NULL, criterion_facet = NULL, unit = NULL,
+                          readiness_scope = c("strict", "partial"),
+                          include_person_fit = TRUE) {
+  .mfrm_validate_fit(fit)
+  if (!is.logical(include_person_fit) || length(include_person_fit) != 1L || is.na(include_person_fit)) {
+    stop("`include_person_fit` must be TRUE or FALSE.", call. = FALSE)
+  }
+  readiness_scope <- match.arg(readiness_scope)
+  pca_reps <- .mfrm_validate_count(pca_reps, "pca_reps", lower = 0L)
+  if (!is.null(pca_seed)) pca_seed <- .mfrm_validate_count(pca_seed, "pca_seed", lower = 0L)
+  if (pca_reps > 0L && missing(residual_pca)) residual_pca <- "facet"
+  pca_max_factors <- .mfrm_validate_count(pca_max_factors, "pca_max_factors", lower = 1L)
+  residual_pca <- match.arg(residual_pca, c("none", "overall", "facet", "both"))
+  if (pca_reps > 0L && residual_pca == "none")
+    stop("Choose residual_pca = 'facet', 'overall' or 'both' for reference simulations.", call. = FALSE)
+  fit_method <- match.arg(fit_method)
+  mnsq_range <- .mfrm_validate_mnsq_range(mnsq_range)
+  zstd_limit <- .mfrm_validate_zstd_limit(zstd_limit)
+  readiness <- .mfrm_readiness(fit)
+  current <- .mfrm_measure_reliability(fit, readiness)
+  p_df <- current$person
+  f_df <- current$facets
+  person_key <- current$person_key
+  rel_tbl <- current$reliability
 
   measure_columns <- function(x) {
     metrics <- c("InfitMnSq", "InfitZSTD", "OutfitMnSq", "OutfitZSTD")
@@ -3270,7 +3305,7 @@ diagnose_mfrm <- function(fit, residual_pca = c("none", "overall", "facet", "bot
   structure(
     list(
       readiness = readiness,
-      person_intervals = fit[["person_intervals"]] %||% .mfrm_person_review(fit),
+      person_intervals = .mfrm_review_person_intervals(fit) %||% .mfrm_person_review(fit),
       measures = measures_tbl,
       reliability = rel_tbl,
       unexpected = unexp_df,
@@ -3319,7 +3354,7 @@ summary.mfrm_diagnostics <- function(object, digits = 3L, top_n = 10L, include_p
   zlim <- .mfrm_validate_zstd_limit(zstd_limit %||% object$zstd_limit %||% 2)
   scope <- match.arg(readiness_scope %||% object$readiness_scope %||% "strict", c("strict", "partial"))
   readiness <- .mfrm_readiness(object$fit)
-  object$reliability <- .mfrm_screen_table(object$reliability, readiness, c("HomogeneityChiSq", "pValue"))
+  object <- .mfrm_refresh_diagnostic_measures(object)
   meas <- object$measures
   person_key <- .mfrm_screen_person_key(object$fit$encoding, meas)
   if (!isTRUE(include_person)) {

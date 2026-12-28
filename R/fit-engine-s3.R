@@ -801,7 +801,7 @@ print.mfrm_fit <- function(x, ...) {
     cat("  Inference:", readiness$status, if (length(readiness$reason_codes))
         paste0(" (", paste(readiness$reason_codes, collapse = ", "), ")")
     else "", "\n")
-    .mfrm_print_person_intervals(x[["person_intervals"]])
+    .mfrm_print_person_intervals(.mfrm_review_person_intervals(x, readiness))
     nb <- x$boundary_audit$near_boundary %||% .mfrm_near_boundary_elements(x)
     if (is.data.frame(nb) && nrow(nb) > 0L) {
         cat("  Near-boundary concentration:",
@@ -819,7 +819,9 @@ print.mfrm_fit <- function(x, ...) {
         if (isTRUE(x$encoding$all_persons_anchored)) {
             cat(sprintf("  Population: all %d person abilities fixed by anchor\n", x$n_person))
         } else {
-            cat(sprintf("  Population SD = %.4f | EAP Reliability = %.4f\n", x$population$sigma, x$population$eap_reliability))
+            rel <- .mfrm_eap_reliability(x, readiness)
+            cat(sprintf("  Population SD = %.4f | EAP Reliability = %s\n", x$population$sigma,
+                        if (is.finite(rel)) sprintf("%.4f", rel) else "unavailable"))
         }
         qlbl <- .mfrm_quadrature_label(x)
         if (!is.null(qlbl)) cat("  Quadrature:", qlbl, "\n")
@@ -937,8 +939,9 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     if (!is.null(group_contrasts))
         out$group_contrasts <- .mfrm_requested_groups(object, group_contrasts, level, se_type)
     out$methods_specification <- .mfrm_methods_specification_text(object)
+    out$population$eap_reliability <- .mfrm_eap_reliability(object, readiness)
     out$migration <- .mfrm_migration(object)
-    out$person_intervals <- object[["person_intervals"]]
+    out$person_intervals <- .mfrm_review_person_intervals(object, readiness)
     class(out) <- c("summary.mfrm_fit", "list")
     out
 }

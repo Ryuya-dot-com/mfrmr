@@ -34,6 +34,23 @@
   NULL
 }
 
+# Early schema-1 fits did not distinguish repeated cells from independent
+# occasions. Only retained rows and original facets define a rating cell.
+.mfrm_check_saved_repeats <- function(enc) {
+  policy <- enc[["repeated_ratings"]]
+  rows <- enc[["duplicate_rows"]]
+  if (identical(policy, "independent") ||
+      (identical(policy, "review") && !is.null(rows))) return(invisible(NULL))
+  cols <- match(enc$base_facets, enc$facets)
+  if (!length(cols) || anyNA(cols) || !is.matrix(enc$facet_mat0) ||
+      max(cols) > ncol(enc$facet_mat0) || length(enc$person0) != nrow(enc$facet_mat0))
+    stop("Cannot check repeated rating cells in this saved fit. Refit the original ratings.", call. = FALSE)
+  if (length(rows) || anyDuplicated(cbind(enc$person0, enc$facet_mat0[, cols, drop = FALSE])))
+    stop(errorCondition(paste("Repeated rating cells in this saved fit lack a verified repeat policy.",
+      "Check the original occasions and refit with repeated_ratings = 'review'.",
+      "Use 'independent' only for conditionally independent ratings."), class = "mfrm_refit_unavailable"))
+}
+
 .mfrm_validate_fit <- function(x) {
   if (inherits(x, "mfrm_drift")) stop("Ordinary time-invariant diagnostics do not apply to dynamic `mfrm_drift` fits. Use summary(), confint(), and plot() on the drift result.", call. = FALSE)
   if (inherits(x, "mfrm_testlet")) stop("This operation requires an additive `fit_mfrm()` calibration. For hierarchical `mfrm_testlet` fits, use summary(), coef(), vcov(), confint(), predict(), anova(), and mfrm_contrasts().", call. = FALSE)
@@ -51,10 +68,14 @@
     stop("This operation requires a current fit_mfrm() calibration. Refit older saved objects from their original data and model specification; changing their class does not convert their contents.", call. = FALSE)
   }
   enc <- x$encoding
-  if (identical(x$method, "CML") && !is.null(x[["person_intervals"]]) &&
-      isTRUE(enc[["rating_records"]]$sharing %in% c("score", "quota")) &&
-      is.null(enc[["cml_selection_hold"]]))
-    stop(errorCondition(paste("This saved CML fit predates checks for first-score selection.",
+  .mfrm_check_saved_repeats(enc)
+  if (identical(x$method, "CML") &&
+      (isTRUE(enc[["rating_records"]]$sharing %in% c("score", "quota")) ||
+       isTRUE(x[["person_intervals"]]$assumptions$sharing %in% c("score", "quota"))) &&
+      (is.null(enc[["cml_selection_hold"]]) ||
+       (!length(enc[["cml_selection_hold"]]) && !is.null(x[["provenance"]]) &&
+        identical(.mfrm_person_record_hold(x), "rating_record_review_changed"))))
+    stop(errorCondition(paste("This saved CML fit lacks a consistent check for first-score selection.",
       "Refit the original ratings with their rating_records."), class = "mfrm_selection_withheld"))
   .mfrm_check_covariate_terms(enc$pop_terms, "saved `population_formula`")
   for (em in enc$explanatory_meta)
@@ -791,6 +812,23 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   free & check$blocked
 }
 
+# The reliability ratio uses every posterior SD. Dropping unverified
+# persons would silently change the population summarized by the ratio.
+.mfrm_eap_reliability <- function(fit, readiness = .mfrm_readiness(fit)) {
+  if (!identical(fit$method, "MML") || !isTRUE(readiness$ready) ||
+      nzchar(.mfrm_person_record_hold(fit)) ||
+      any(.mfrm_person_quadrature_blocked(fit, eap = TRUE))) return(NA_real_)
+  free <- .mfrm_integrated_persons(fit)
+  if (sum(free) < 2L || length(fit$person$EAP) != length(free) ||
+      length(fit$person$PosteriorSD) != length(free)) return(NA_real_)
+  e <- fit$person$EAP[free]
+  s <- fit$person$PosteriorSD[free]
+  if (any(!is.finite(e) | !is.finite(s) | s <= 0)) return(NA_real_)
+  v <- stats::var(e)
+  total <- v + mean(s^2)
+  if (is.finite(total) && total > 0) v / total else NA_real_
+}
+
 .mfrm_person_quad_tolerance <- c(eap = 1e-4, posterior_sd = 1e-3)
 
 .mfrm_person_quad_differences <- function(coarse, fine, free) {
@@ -843,6 +881,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
     status = if (!any(free)) "exact_fixed_abilities" else if (any(blocked))
       "person_quadrature_not_verified" else "stable_at_checked_orders"
   )
+  fit$population$eap_reliability <- .mfrm_eap_reliability(fit, fit$readiness)
   fit$elapsed_sec <- fit$elapsed_sec + (proc.time()[[3L]] - start)
   fit
 }
@@ -850,6 +889,8 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
 .mfrm_refresh_inference <- function(fit) {
   # Post-fit checks can invalidate tables built by the optimizer.
   fit$readiness <- .mfrm_readiness(fit)
+  if (identical(fit$method, "MML"))
+    fit$population$eap_reliability <- .mfrm_eap_reliability(fit, fit$readiness)
   fit$summary$InferenceReady <- fit$readiness$ready
   fit$summary$InferenceStatus <- fit$readiness$status
   if (!fit$readiness$ready) {

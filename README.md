@@ -90,7 +90,13 @@ The guides cover several versions. Run `packageVersion("mfrmr")` to see
 which one you have. The two estimates above can vary slightly across versions
 because the assumptions about the group of examinees changed.
 
-## In development for 0.4.24
+## In development for 0.4.25
+
+For a saved fit or workflow, read `summary(x)$migration` before comparing
+tables. Keep the original script and rating records. If a repeat policy
+was not recorded and a rating cell occurs twice, review the occasions
+and refit the original data. If screening settings are missing, recover
+them and rerun `step_mfrm_diagnose()`. See `?mfrmr_migration`.
 
 Check `fit$person_intervals` before interpreting a person's interval.
 Use `rating_records` in `describe_mfrm_data()` and `fit_mfrm()`, or
@@ -100,6 +106,13 @@ decisions. Inspect `checks` for actions and `by_person` for exceptions.
 Known halo effects and score-dependent loss can invalidate uncertainty
 even when estimation converges. Missing declarations leave the assumptions
 open for review. EAP intervals can miss more often at both ability tails.
+
+Use `summary(fit)$person_intervals` for checks when reopening a saved fit.
+An interval may be available for one person even if group reliability
+is unavailable. EAP reliability requires verified posterior precision
+for all participants with a freely estimated ability. Fixed benchmarks
+are excluded. For unequal numbers of readings, recover the assignment
+rule before reusing CML contrasts or scoring a new cohort.
 
 For a common rating plan, use `fair_average_table()` with `reference_plan`
 and `fair_se = TRUE`. Inspect `InferenceReason` alongside the bounds.

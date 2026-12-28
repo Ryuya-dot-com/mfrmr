@@ -433,6 +433,8 @@ mfrm_calibration_bundle <- function(fit, version) {
   format <- if (is.null(parameters$encoding$rating_levels)) 2L else 3L
   bundle <- c(list(format_version = format, version = unname(enc2utf8(version))), provenance,
               list(parameters = parameters))
+  if (identical(fit$method, "CML"))
+    bundle$selection_review <- .mfrm_check_selection(fit)
   bundle$sha256 <- .mfrm_sha256(bundle)
   structure(bundle, class = "mfrm_calibration_bundle")
 }
@@ -474,6 +476,8 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
   for (f in bundle$specification$facet_formulas)
     .mfrm_reject_offset(f, "saved `facet_formulas`")
   parameters <- bundle$parameters
+  if (identical(unname(bundle$manifest["estimator"]), "CML") &&
+      isTRUE(bundle[["selection_review"]] %||% TRUE)) message(.mfrm_selection_note)
   # Read fit-time reviews from the verified manifest, including older bundles.
   reasons <- unname(bundle$manifest["calibration_readiness_reasons"])
   parameters$calibration_repeat_review <- grepl("repeated_rating_cells_require_review", reasons, fixed = TRUE)

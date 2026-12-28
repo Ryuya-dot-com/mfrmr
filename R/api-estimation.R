@@ -1282,6 +1282,7 @@ make_anchor_table <- function(fit, facets = NULL, include_person = FALSE, digits
     if (!isTRUE(fit$converged))
         warning("Calibration did not converge. Exported values are optimizer endpoints for review only.",
                 call. = FALSE)
+    if (.mfrm_check_selection(fit)) message(.mfrm_selection_note)
     out <- fit$facets[, c("Facet", "Level", "Estimate"), drop = FALSE]
     names(out)[3L] <- "Anchor"
     .mfrm_check_facet_selection(facets, unique(out$Facet), allow_empty = include_person)

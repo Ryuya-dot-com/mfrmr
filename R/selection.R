@@ -73,11 +73,14 @@
   # A contrast may supply an additional ledger, but cannot overwrite a
   # previously recorded decision rule or swap the initial and later judges.
   prior <- enc[["rating_records"]]
-  known <- isTRUE(prior$rater == rater) && isTRUE(prior$sharing %in% c("score", "quota"))
-  if (known && (sharing != prior$sharing || (!is.null(q) && !is.null(prior$cutoff) &&
+  known <- isTRUE(prior$sharing %in% c("score", "quota"))
+  if (known && ((!is.null(prior$rater) && prior$rater != rater) ||
+      sharing != prior$sharing || (!is.null(q) && !is.null(prior$cutoff) &&
       any(q != .mfrm_cutoff_selected(totals_map, prior$cutoff)))))
     stop(errorCondition("Contrast withheld. Reconcile selection with the rule in rating_records.",
                         class = "mfrm_selection_withheld"))
+  if (known && is.null(q) && !is.null(prior$cutoff))
+    q <- as.numeric(.mfrm_cutoff_selected(totals_map, prior$cutoff))
   records <- data.frame(Person = people, Ratings = count, Shared = count == 2 * k)
   records$Incomplete <- rowSums(!is.na(totals)) * k != count | count == 0
   history <- if (sharing %in% c("score", "quota")) "unverified" else "not_supplied"
@@ -103,11 +106,12 @@
     records$First <- judges[first]
     records$InitialTotal <- grade_total(initial)
     records$Selected <- selected
-    if (known && all(c("Initial", "Selected") %in% names(prior$plan))) {
-      roster <- prior$plan[which(prior$plan$Initial), , drop = FALSE]
-      id <- match(people, trimws(as.character(roster[[person]])))
-      if (!isTRUE(all(records$First == trimws(as.character(roster[[rater]][id])) &
-                      selected == roster$Selected[id])))
+    if (known && !is.null(prior$plan)) {
+      keys <- c(person, rater, trait)
+      roster <- as.data.frame(d)[keys]
+      if (!"Initial" %in% keys) roster$Initial <- ri[obs] == first[pi[obs]]
+      roster$Selected <- selected[pi[obs]]
+      if (!.mfrm_same_roster(prior$plan, roster, keys))
         stop(errorCondition("Contrast withheld. Reconcile initial raters and decisions with rating_records.",
                             class = "mfrm_selection_withheld"))
     }
@@ -137,7 +141,9 @@
   }
   if (any(records$Incomplete) || length(enc$omitted_rows)) history <- "inconsistent"
   screen <- .mfrm_selection_screen(matrix(grade_total(totals), n), grade_total(initial), selected, first, history)
-  effective <- if (history == "matched" && !is.null(q) && length(unique(q)) == 1L) "random" else sharing
+  # A quota covering every candidate cannot change the conditional denominator.
+  constant <- length(unique(q)) == 1L || (sharing == "quota" && all(selected))
+  effective <- if (history == "matched" && constant) "random" else sharing
   path <- .mfrm_selection_path(totals, span, effective, history, q, first, k)
   methods <- .mfrm_selection_methods(assignment, effective, history, path, length(judges))
   list(assignment = assignment, sharing = sharing, raters = judges, history = history,

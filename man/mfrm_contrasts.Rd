@@ -51,6 +51,11 @@ A withheld method stops the contrast. A review warns and records
 requires model checks. With \code{NULL}, no additional rule is assumed.
 A first-score or quota rule recorded in \code{fit_mfrm(rating_records = ...)}
 still applies. Do not override the recorded rule, initial rater or decision.
+Check every initial rater and selection flag against the original roster.
+A fixed quota covering all candidates does not select among them.
+When the sharing rule is unknown and reading counts vary, \code{confint()}
+attaches a \code{selection_review} reminder to the bounds. Check the original
+assignments. Unequal counts alone cannot identify the rule.
 Ordinary CML contrasts are withheld when selection can alter the conditional
 denominator. This option neither adjusts estimates nor changes estimators.
 For background assignment, compare a justified population regression and

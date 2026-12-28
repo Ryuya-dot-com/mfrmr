@@ -1,6 +1,27 @@
-# mfrmr 0.4.24
+# mfrmr 0.4.25
 
 Unreleased.
+
+- Check saved calibrations for repeated rating cells when the original
+  repeat policy is missing. Refit those calibrations after reviewing the
+  occasions. Retain cutoffs and instructions to rerun missing screens
+  without restoring unverified classifications.
+- Separate WLEs with no recorded convergence status from uncomputed
+  scores. Apply the same precision restrictions to both older and
+  current predictions. Report unverified EAP integration in `glance()`
+  and `summary(x)$migration`. Withhold overall EAP reliability when any
+  required posterior SD has not passed the integration check.
+- Keep individual intervals that pass precision checks. Withhold EAP
+  reliability for the target group when a required posterior SD cannot
+  be used. Recheck saved diagnostics and reference Fair Average tables
+  against their calibrations before displaying precision.
+- Check retained ratings before reusing a workflow. Preserve recorded
+  selection rules and initial-reading flags during remeasurement. Review
+  CML calibrations with unequal rating counts and no recorded rule before
+  reusing their contrasts, anchors or scoring bundles.
+- Clarify that facet shrinkage does not replace legacy person shrinkage.
+
+### Earlier development changes since 0.4.5
 
 - Keep person interval restrictions when comparing testlet and drift
   models, attaching an existing calibration, or reusing a stored model.

@@ -376,6 +376,8 @@ format_mfrm_table <- function(x,
       stop("Component '", component, "' is not available on an `mfrm_fit` object.", call. = FALSE)
     }
   } else if (inherits(x, "mfrm_diagnostics")) {
+    if (component %in% c("reliability", "fit", "measures"))
+      x <- .mfrm_refresh_diagnostic_measures(x)
     rng <- x$mnsq_range %||% c(0.70, 1.30)
     counts <- .mfrm_residual_counts(x)
     basis <- .mfrm_saved_fit_basis(x, required = component %in% c("fit", "measures"))
@@ -383,7 +385,7 @@ format_mfrm_table <- function(x,
                        x$fit$model, x$fit$method, basis %||% "unknown", .mfrm_screen_band(rng),
                        .mfrm_residual_summary(counts$unexpected, counts$evaluated, counts$unavailable))
     df <- switch(component,
-      reliability = .mfrm_screen_table(x$reliability, .mfrm_readiness(x$fit), c("HomogeneityChiSq", "pValue")),
+      reliability = x$reliability,
       fit = , measures = .mfrm_fit_display(x$measures, basis),
       unexpected = x$unexpected,
       steps = x$steps,
@@ -414,6 +416,7 @@ format_mfrm_table <- function(x,
       stop("Select dff, pairwise, or glance for `mfrm_dff`.", call. = FALSE)
     )
   } else if (inherits(x, "mfrm_fair_average")) {
+    x <- .mfrm_refresh_fair_table(x)
     notice <- .mfrm_fair_notice(x)
     caption <- paste(c("Fair Average scores", notice), collapse = " | ")
     df <- x$reference_scores %||% x$stacked
@@ -1829,7 +1832,7 @@ render_mfrm_report <- function(x,
             paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
                   collapse = ", "))
   }
-  start_here <- c(.mfrm_migration(x$fit, dg)$notes, cut_note, nb_note, .tidymfrm_review_note(x, readiness),
+  start_here <- c(.tidymfrm_migration(x)$notes, cut_note, nb_note, .tidymfrm_review_note(x, readiness),
                   if (isFALSE(readiness$ready))
                     "Use the fitted values for diagnosis only. Defer rater judgments and check each planned comparison separately.",
                   group_overview, lead, design,
@@ -2101,12 +2104,12 @@ render_mfrm_report <- function(x,
       if (length(scale_note)) paste("- **Scale identification**:", paste(scale_note, collapse = " ")),
       sprintf("- **Extreme person scores**: %d/%d persons at minimum/maximum possible score.", n_ext, f$n_person)
     )
-    if (identical(f$method, "MML") && is.finite(f$population$eap_reliability)) {
-      sec <- c(
-        sec,
-        sprintf("- **Latent person distribution**: Population SD = %.3f logits; marginal latent EAP reliability = %.4f.",
-                f$population$sigma, f$population$eap_reliability)
-      )
+    if (identical(f$method, "MML") && isTRUE(is.finite(f$population$sigma))) {
+      rel <- .mfrm_eap_reliability(f)
+      sec <- c(sec, sprintf("- **Latent person distribution**: Population SD = %.3f logits. %s",
+                f$population$sigma, if (is.finite(rel))
+                  sprintf("Marginal latent EAP reliability = %.4f.", rel) else
+                  "EAP reliability unavailable. It requires verified posterior precision for all free person scores and at least two such scores."))
     }
     sec <- c(sec, "",
              if (length(methods_spec)) c("### Model Specification and Scale Identification (Methods Draft)", "", methods_spec, ""),

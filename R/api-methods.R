@@ -211,6 +211,7 @@ print_note_section <- function(notes, title = "Caveats", preparation = FALSE) {
 print.mfrm_fair_average <- function(x, ..., digits = 3, n = 20L) {
     if (length(n) != 1L || !is.numeric(n) || !is.finite(n) || n < 1 || n != as.integer(n))
         stop("n must be a positive integer.", call. = FALSE)
+    x <- .mfrm_refresh_fair_table(x)
     cat("Fair Average scores\n")
     notice <- .mfrm_fair_notice(x)
     if (length(notice)) cat(notice, "\n")

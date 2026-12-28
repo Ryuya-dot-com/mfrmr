@@ -643,14 +643,19 @@
     wf$fit <- .mfrm_refresh_steps(wf$fit)
   }
   if (is.null(wf$fit) || is.null(wf$diagnostics)) return(.tidymfrm_testlet_comparison(wf))
-  wf["diagnostics"] <- list(.tidymfrm_screen_settings(wf$diagnostics))
+  original <- wf$diagnostics
+  wf["diagnostics"] <- list(.tidymfrm_screen_settings(original))
   if (is.null(wf$diagnostics)) {
     wf$screen_reason <- paste("Saved screening settings are missing or inconsistent.",
       "Diagnostics withheld. Run step_mfrm_diagnose() with the original fit_method and screening limits.")
+    # Keep the settings needed for recovery, never the obsolete classifications.
+    wf$screen_migration <- list(screen_reason = wf$screen_reason,
+      cut_scores = original[["withheld_cuts"]] %||% original$decisions$CutFairM,
+      min_obs_for_decision = original[["min_obs_for_decision"]])
     warning(wf$screen_reason, call. = FALSE)
     return(.tidymfrm_testlet_comparison(wf))
   }
-  wf$screen_reason <- NULL
+  wf$screen_reason <- wf$screen_migration <- NULL
   steps <- wf$fit$steps
   adjacent <- unlist(lapply(split(steps[steps$Supported, ], steps$ScaleLevel[steps$Supported]),
                             function(group) diff(group$Estimate)), use.names = FALSE)
@@ -663,6 +668,8 @@
                     any(is.finite(rs$agreement$model_expected$ModelBasedKappa)) ||
                     any(is.finite(rs$displacement$Displacement))))) {
     wf$diagnostics$report_statistics <- .mfrm_diagnostic_report_statistics(wf)
+  } else {
+    wf$diagnostics$report_statistics$reliability <- .mfrm_report_reliability(wf$fit, r)
   }
   wf$diagnostics$readiness <- r
   rt <- .mfrm_report_facet_locations(wf$fit, wf$diagnostics$raters)

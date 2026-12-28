@@ -2,7 +2,7 @@
 \alias{mfrmr_migration}
 \title{Updating from mfrmr 0.3.2 and checking saved results}
 \description{
-If you used mfrmr 0.3.2 from CRAN, you can move directly to 0.4.24.
+If you used mfrmr 0.3.2 from CRAN, you can move directly to 0.4.25.
 You do not need to install the intervening versions. Start with the
 result you want to use again. Keep your original output for comparison.
 }
@@ -18,7 +18,22 @@ scoring bundles from the reviewed workflow. Inspect
 \code{glance(x)$person_interval_status} separately from calibration
 readiness for a measurement fit or workflow.
 
-Recreate saved reference tables. For \code{JML_jeffreys}, common-plan
+When the number of readings varies and the sharing rule is unknown,
+\code{summary(x)$migration$action} can be \code{"check_selection"}.
+Counts alone cannot establish the rule. Check original assignments and first
+scores. Updating optimizer settings cannot recover missing records.
+A selection reminder may accompany CML contrasts, anchor exports and
+bundle scoring. Check the \code{selection_review} attribute of contrast
+intervals. Do not interpret an absent reminder as proof of random assignment.
+
+Keep the original ratings with their fitted workflow. Changing identifiers,
+grades or weights can invalidate stored residuals. For revised assignments or
+a different selection rule, start a new workflow from the original data.
+Review \code{summary(x)$person_intervals} on saved measurement fits.
+If just some EAP intervals fail integration checks, other verified intervals
+remain available. Reliability for the group requires all free posterior SDs.
+Recreate saved reference tables from the fit and the same reference plan
+if their settings cannot be recovered. For \code{JML_jeffreys}, common-plan
 intervals now use the conditional ability SE. Refit manually integrated
 MML models to verify individual EAP precision. Read predictions by column
 name and check \code{Status}. Testlet scoring of new ratings retains people
@@ -196,8 +211,8 @@ For an additive fit or a fitted workflow, inspect
 class name. Keep the original source, script, input rows and unrounded
 outputs. The reader can recompute a display without changing the saved fit.
 For example, if a fit calibrated with 0.4.18 records its version,
-reading it with 0.4.24 should show 0.4.18 as the calibration version
-and 0.4.24 as the reader. To reproduce the original table, retain the
+reading it with 0.4.25 should show 0.4.18 as the calibration version
+and 0.4.25 as the reader. To reproduce the original table, retain the
 output from the original session. Check \code{action} and all the
 \code{notes} together.
 
@@ -220,12 +235,33 @@ reproduce the displayed projections.
   the workflow keeps the cutoffs in \code{migration$cut_scores} and
   withholds classifications. Check the group counts and adjustment
   family before interpreting earlier group screens.}
+  \item{\code{refit}}{Some EAPs lack verified integration precision.
+  Refit the original ratings with automatic integration or check a
+  higher order. Inspect \code{person_quadrature_check} for manual
+  integration. A valid facet interval does not verify a person's EAP.
+  Overall EAP reliability needs all contributing posterior SDs.}
   \item{\code{recover_specification}}{Recover missing calibration settings
   from the original script. To change the population, integration rule or
   model, refit the original ratings. Incompatible calibrations can stop
   before a summary is available. Keep the original file for reproduction
   in its original version.}
 }
+Older objects may have no record of how repeated rating cells were
+handled. If the same person and original facet levels occur more than
+once in the retained rows, review the occasions and refit with
+\code{repeated_ratings = "review"}. Choose \code{"independent"} only
+when conditional independence is justified. An absent repeat policy
+alone does not invalidate a design with unique cells.
+
+In \code{predict(fit, type = "wle")}, \code{convergence_not_recorded}
+identifies a saved WLE without a recorded solver status. It gives no
+assurance of convergence. \code{not_computed} denotes an absent score.
+A calibration with nonunit weights can retain point estimates but
+cannot supply validated standard errors. If the fit basis or screening
+limits are unavailable, recover those settings before rerunning
+\code{step_mfrm_diagnose()}. A retained cutoff records the rule, not
+its classification results.
+
 For each cutoff compare \code{FiniteMeasureCount}, \code{ModelIntervalCount}
 (finite 95\% model intervals), \code{DecisionEligible} and \code{PendingCount}.
 At an interior cutoff a highest or lowest possible score can resolve a
@@ -534,7 +570,7 @@ together, pass their combined numeric vector in \code{cut_scores}.
 \section{Group comparisons since 0.4.15}{
 Eligible two-group latent regressions fitted in 0.4.15 retain both
 predictors for checking overlap. You can use these saved fits with
-\code{\link{mfrm_group_contrasts}} in 0.4.24. For fits saved before
+\code{\link{mfrm_group_contrasts}} in 0.4.25. For fits saved before
 0.4.15, refit with \code{\link{fit_mfrm}} using the original ratings,
 \code{person_data} and \code{population_formula} before requesting
 group comparisons. Updating the package cannot recover missing predictor

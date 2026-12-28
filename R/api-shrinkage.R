@@ -4,7 +4,9 @@ apply_empirical_bayes_shrinkage <- function(fit, facet_prior_sd = NULL, shrink_p
     .Deprecated(
         "fit_mfrm",
         package = "mfrmr",
-        msg = "'apply_empirical_bayes_shrinkage()' is deprecated; use fit_mfrm(..., facet_shrinkage = \"empirical_bayes\") instead."
+        msg = paste0("'apply_empirical_bayes_shrinkage()' is deprecated. ",
+                     "For facets use fit_mfrm(..., facet_shrinkage = 'empirical_bayes').",
+                     if (isTRUE(shrink_person)) " This does not reproduce person shrinkage. Retain the original person columns.")
     )
     .mfrm_apply_eb_shrinkage(fit, facet_prior_sd = facet_prior_sd, shrink_person = shrink_person)
 }

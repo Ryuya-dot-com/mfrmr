@@ -228,7 +228,8 @@
 .mfrm_point_only <- function(out, affected, reasons) {
   if (!length(reasons) || !any(affected)) return(out)
   prior <- startsWith(out$Status, "point_only/")
-  held <- affected & is.finite(out$Estimate) & (out$Status == "converged" | prior)
+  held <- affected & is.finite(out$Estimate) &
+    (out$Status %in% c("converged", "convergence_not_recorded") | prior)
   out$SE[held] <- NA_real_
   out$Status[held] <- paste(ifelse(prior[held], out$Status[held], "point_only"),
                             paste(reasons, collapse = "/"), sep = "/")
@@ -243,7 +244,11 @@
   if (type == "wle") {
     out <- data.frame(Person = pt$Person, Estimate = pt$WLE, SE = pt$WLE_SE,
                       Status = pt$WLEStatus %||% rep(NA_character_, nrow(pt)), stringsAsFactors = FALSE)
-    out$Status[is.na(out$Status)] <- "not_computed"
+    # Older fits stored WLEs without a convergence flag. Keep the recorded
+    # scores subject to the same calibration and rating-record checks.
+    missing_status <- is.na(out$Status)
+    out$Status[missing_status] <- ifelse(is.finite(out$Estimate[missing_status]),
+                                         "convergence_not_recorded", "not_computed")
     out <- .mfrm_apply_wle_scale_gate(out, .mfrm_scoring_scale_status(fit, ready),
       enc$retained_data, enc, enc$step_group0, enc$person0, enc$weight)
   } else {

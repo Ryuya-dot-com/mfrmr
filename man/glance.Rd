@@ -37,6 +37,12 @@ For a measurement fit or workflow, \code{inference_ready} refers to calibration.
 Read \code{person_interval_status} and \code{person_interval_reason} separately.
 A conditional or review status does not guarantee an interval for
 every person. Inspect \code{person_intervals$by_person} on the fit.
+If manual EAP integration is unverified, check the saved settings
+and \code{person_quadrature_check}. A partial hold requires review.
+If all free EAPs are affected, their intervals are withheld. Overall
+EAP reliability is unavailable when any required check is missing or fails.
+It requires at least two freely scored persons with verified posterior
+precision for the whole group. Fixed ability anchors are excluded.
 If \code{inference_ready} is false, inspect \code{summary(x)$readiness} on the
 workflow or measurement fit. Record the estimator and scoring rule.
 

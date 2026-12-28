@@ -1,10 +1,19 @@
 # The rating process is distinct from numerical readiness. A structural
 # problem can affect every person using the same estimated calibration.
 .mfrm_person_record_hold <- function(fit) {
-    hold <- fit[["person_intervals"]][["hold_codes"]]
+    review <- fit[["person_intervals"]]
+    hold <- review[["hold_codes"]]
     enc <- fit[["encoding"]]
-    if (!is.null(enc[["rating_records"]]) && !identical(hold, enc[["rating_record_hold"]]))
-        return("rating_record_review_changed")
+    records <- enc[["rating_records"]]
+    saved <- enc[["rating_record_hold"]]
+    # Earlier fits can legitimately lack all record checks. A surviving
+    # declaration or hold must still agree with the completed review.
+    if (!is.null(records) || !is.null(saved)) {
+        keys <- c("missing", "dependence", "sharing", "rater", "cutoff")
+        if (is.null(records) || is.null(saved) || !identical(hold, saved) ||
+            !identical(review[["assumptions"]], records[keys]))
+            return("rating_record_review_changed")
+    }
     paste(hold, collapse = "; ")
 }
 
@@ -219,6 +228,35 @@
     z
 }
 
+# Reconcile saved summaries with the precision checks in force at read time.
+# Keep a numerical failure local to the affected free EAPs.
+.mfrm_review_person_intervals <- function(fit, readiness = fit$readiness) {
+    z <- fit[["person_intervals"]]
+    blocked <- .mfrm_person_quadrature_blocked(fit)
+    changed <- identical(.mfrm_person_record_hold(fit), "rating_record_review_changed")
+    if (!changed && !any(blocked)) return(z)
+    if (is.null(z)) z <- .mfrm_person_review(fit)
+    if (changed) {
+        why <- "rating_record_review_changed"
+        action <- "Refit the original ratings with the complete assignment records."
+        affected <- rep(TRUE, nrow(z$by_person))
+        z$hold_codes <- union(z$hold_codes, why)
+    } else {
+        why <- "person_quadrature_not_verified"
+        action <- "Refit using automatic integration or a verified higher order."
+        affected <- z$by_person$Person %in% fit$person$Person[blocked]
+    }
+    all_held <- changed || all(blocked[.mfrm_integrated_persons(fit)]) ||
+        identical(z$status, "withheld") || isFALSE(readiness$ready)
+    z$status <- if (all_held) "withheld" else "review"
+    z$reason_codes <- union(z$reason_codes, why)
+    z$by_person$IntervalStatus[affected] <- "withheld"
+    z$by_person$InferenceReason[affected] <- why
+    if (!why %in% z$checks$Reason)
+        z$checks <- rbind(z$checks, data.frame(Status = z$status, Reason = why, Action = action))
+    z
+}
+
 .mfrm_store_person_review <- function(fit, review = .mfrm_person_review(fit)) {
     fit$person_intervals <- review
     fit <- .mfrm_store_selection_hold(fit)
@@ -230,7 +268,10 @@
                                 names(fit$person))
             fit$person[fields] <- NA_real_
         }
+        if (identical(fit$method, "MML"))
+            fit$population$eap_reliability <- .mfrm_eap_reliability(fit, fit$readiness)
     }
+    fit$person_intervals <- .mfrm_review_person_intervals(fit)
     fit
 }
 

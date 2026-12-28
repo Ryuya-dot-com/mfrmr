@@ -341,12 +341,7 @@
     pop_list <- list(mode = if (isTRUE(enc$all_persons_anchored)) "fixed_anchors" else if (isTRUE(enc$fix_pop_sd)) "fixed_sd" else if (enc$pop_mode == 1L) "estimated" else "fixed",
         sigma = if (isTRUE(enc$all_persons_anchored)) NA_real_ else raw$pop_sigma,
         variance = if (isTRUE(enc$all_persons_anchored)) NA_real_ else raw$pop_sigma^2,
-        coefficients = stats::setNames(as.numeric(raw$pop_beta), enc$pop_col_names), table = pop_tbl, eap_reliability = {
-            keep <- is.finite(raw$person_eap) & is.finite(raw$person_psd)
-            v <- stats::var(raw$person_eap[keep])
-            s <- mean(raw$person_psd[keep]^2)
-            if (is.finite(v + s) && v + s > 0) v/(v + s) else NA_real_
-        })
+        coefficients = stats::setNames(as.numeric(raw$pop_beta), enc$pop_col_names), table = pop_tbl, eap_reliability = NA_real_)
     n_fp <- as.integer(raw$n_free_par)
     ll_val <- as.numeric(raw$loglik)
     aic_val <- if (is.finite(ll_val))

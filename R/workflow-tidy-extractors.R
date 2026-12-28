@@ -77,6 +77,12 @@ generics::tidy
 #' Read `person_interval_status` and `person_interval_reason` separately.
 #' A conditional or review status does not guarantee an interval for
 #' every person. Inspect `person_intervals$by_person` on the fit.
+#' If manual EAP integration is unverified, check the saved settings
+#' and `person_quadrature_check`. A partial hold requires review.
+#' If all free EAPs are affected, their intervals are withheld. Overall
+#' EAP reliability is unavailable when any required check is missing or fails.
+#' It requires at least two freely scored persons with verified posterior
+#' precision for the whole group. Fixed ability anchors are excluded.
 #' If `inference_ready` is false, inspect `summary(x)$readiness` on the
 #' workflow or measurement fit. Record the estimator and scoring rule.
 #'
@@ -425,6 +431,14 @@ tidy.mfrm_gtheory <- function(x, component = c("g_study", "d_study"), conf.level
     hold <- .mfrm_person_record_hold(fit)
     status <- review$status %||% "not_assessed"
     reasons <- review$reason_codes
+    if (inherits(fit, "mfrm_fit")) {
+        pending <- .mfrm_person_quadrature_blocked(fit)
+        if (any(pending)) {
+            if (all(pending[.mfrm_integrated_persons(fit)])) status <- "withheld"
+            else if (status != "withheld") status <- "review"
+            reasons <- unique(c(reasons, "person_quadrature_not_verified"))
+        }
+    }
     if (nzchar(hold) || identical(readiness$ready, FALSE)) {
         status <- "withheld"
         reasons <- unique(c(reasons, if (nzchar(hold)) strsplit(hold, "; ", fixed = TRUE)[[1L]],
@@ -455,7 +469,7 @@ glance.tidymfrm <- function(x, ...) {
     inference_ready = if (!is.null(readiness)) readiness$ready else NA,
     inference_status = if (!is.null(readiness)) readiness$status else "not_assessed",
     logLik = if (!is.null(x$fit)) x$fit$loglik else NA_real_,
-    eap_reliability = if (!is.null(x$fit)) x$fit$population$eap_reliability else NA_real_,
+    eap_reliability = .mfrm_eap_reliability(x$fit, readiness),
     g_coef = if (!is.null(x$gtheory)) x$gtheory$g_study_summary$G else NA_real_,
     phi_coef = if (!is.null(x$gtheory)) x$gtheory$g_study_summary$Phi else NA_real_,
     flagged_raters = .mfrm_count_flags(raters),
@@ -480,7 +494,7 @@ glance.mfrm_fit <- function(x, ...) {
     records <- .mfrm_glance_person(x, readiness)
     tibble::tibble(model = x$model, method = x$method, score_method = x$score_method, n_obs = x$n_obs, n_person = x$n_person,
         connected = x$connectivity$connected, n_subsets = x$connectivity$n_subsets, converged = x$converged,
-        inference_ready = readiness$ready, inference_status = readiness$status, logLik = x$loglik, eap_reliability = x$population$eap_reliability,
+        inference_ready = readiness$ready, inference_status = readiness$status, logLik = x$loglik, eap_reliability = .mfrm_eap_reliability(x, readiness),
         rating_range_source = .mfrm_rating_range_source(x),
         elapsed_sec = x$elapsed_sec, model_label = .tidymfrm_model_label(x, fit_summary),
         person_interval_status = records$status, person_interval_reason = records$reason)
@@ -522,6 +536,7 @@ glance.mfrm_gtheory <- function(x, ...) {
 augment.tidymfrm <- function(x, ...) {
   if (...length()) .mfrm_unused_arguments("augment()", ...names(),
     "For predictions on new rows use predict(x, newdata = ...).")
+  x <- .tidymfrm_refresh_design(x)
   x <- .tidymfrm_check_diagnostics(x)
   if (!is.null(x$diagnostics$observations)) {
     return(x$diagnostics$observations)

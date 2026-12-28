@@ -42,6 +42,50 @@
              row.names = NULL)
 }
 
+.mfrm_refresh_fair_table <- function(x) {
+  scores <- x[["reference_scores"]]
+  fit <- x[["reference_fit"]]
+  if (is.null(scores) && is.null(x[["reference_plan"]])) {
+    if (!is.null(x[["readiness"]]) && !is.null(x$stacked[["InferenceReason"]])) return(x)
+    x$readiness <- NULL
+    reason <- .mfrm_fair_notice(x)
+    withhold <- function(tab) {
+      tab[intersect(c("ExpAvg", "FairM", "FairZ", "Measure", "SE"), names(tab))] <- NA_real_
+      tab$InferenceStatus <- "review_required"
+      tab$InferenceReason <- reason
+      tab
+    }
+    x$stacked <- withhold(x$stacked)
+    x$raw_by_facet <- lapply(x$raw_by_facet, withhold)
+    return(x)
+  }
+  if (is.null(scores) || is.null(fit) || is.null(x[["reference_plan"]]))
+    stop("Cannot verify this saved Fair Average table. Recreate fair_average_table() from the original fit.",
+         call. = FALSE)
+  level <- NULL
+  if (any(c("Lower", "Upper", "Level") %in% names(scores))) {
+    level <- unique(scores[["Level"]])
+    .mfrm_validate_interval_level(level)
+  }
+  x$reference_scores <- .mfrm_checked_reference_scores(x, level)
+  old <- x$stacked
+  observed <- fair_average_table(fit, facets = unique(old$Facet))
+  if (!identical(old$Facet, observed$stacked$Facet) || !identical(old$Level, observed$stacked$Level))
+    stop("Saved facet levels disagree with the calibration. Recreate fair_average_table().", call. = FALSE)
+  # Older tables stored transformed measures but not umean or uscale.
+  for (nm in c("Measure", "SE")) {
+    ok <- is.finite(observed$stacked[[nm]])
+    observed$stacked[[nm]][ok] <- old[[nm]][ok]
+    for (key in names(observed$raw_by_facet))
+      observed$raw_by_facet[[key]][[nm]] <- observed$stacked[[nm]][old$Facet == key]
+  }
+  x$stacked <- observed$stacked
+  x$raw_by_facet <- observed$raw_by_facet
+  x$readiness <- observed$readiness
+  x$person_intervals <- observed[["person_intervals"]]
+  x
+}
+
 .mfrm_fair_notice <- function(x) {
   if (is.null(x[["readiness"]]))
     return("Saved table without calibration status. Regenerate from the original fit before use.")

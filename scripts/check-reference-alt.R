@@ -40,6 +40,13 @@ local({
   run_hook()
   stopifnot(grepl("Wright", get_alt(file)[1]), grepl("16 pass", get_alt(file)[2]))
   unlink(file)
+  file <- page("compute_information", 3L)
+  run_hook()
+  alt <- get_alt(file)
+  stopifnot(grepl("16 observed", alt[1L]), grepl("0.30 logits", alt[1L], fixed = TRUE),
+            grepl("Content by R01 and R02", alt[2L]), grepl("0.85 logits", alt[2L], fixed = TRUE),
+            grepl("All four raters", alt[3L]), grepl("plus 0.2 logits for R04", alt[3L], fixed = TRUE))
+  unlink(file)
   file <- page("compute_person_fit_indices", 1L)
   run_hook()
   stopifnot(grepl("-1.96 and 1.96", get_alt(file), fixed = TRUE))
@@ -140,7 +147,7 @@ local({
     if (n == 2L) stopifnot(grepl("posterior Infit", get_alt(file)[2]))
     unlink(file)
   }
-  for (case in list(c("new_plot", 1L), c("plot.mfrm_fit", 3L),
+  for (case in list(c("new_plot", 1L), c("compute_information", 2L), c("plot.mfrm_fit", 3L),
                     c("plot.mfrm_fit", 8L), c("mfrm_g_study", 3L))) {
     file <- page(case[1], as.integer(case[2]))
     hash <- tools::md5sum(file)

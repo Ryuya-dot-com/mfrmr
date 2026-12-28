@@ -32,7 +32,7 @@ test_that("deprecated calls differ in whether the replacement preserves all colu
   expect_warning(w <- tidymfrm(d, "Person", facets, "Score"), "deprecated")
   expect_s3_class(w, "tidymfrm")
   expect_warning(old <- apply_empirical_bayes_shrinkage(w$fit, shrink_person = TRUE),
-                 "deprecated")
+                 "deprecated.*does not reproduce person shrinkage")
   now <- fit_mfrm(d, "Person", facets, "Score", facet_shrinkage = "empirical_bayes")
   fields <- c("ShrunkEstimate", "ShrunkSE")
   expect_equal(old$facets[fields], now$facets[fields])

@@ -390,7 +390,10 @@ identifies fixed locations in \code{Fixed} and leaves their estimated SEs blank.
 For primary EAP person scores, model reliability is
 \eqn{v/(v+s)}, where \eqn{v} is the sample variance of finite EAP estimates
 (denominator \eqn{n-1}) and \eqn{s} is the mean squared posterior SD for the same
-persons. Model separation is \eqn{\sqrt{v/s}}. This describes posterior score
+persons. Include all observed persons with free abilities and exclude fixed
+anchors. If required posterior precision is unavailable, retain the counts
+but withhold EAP reliability, separation, strata and the homogeneity test.
+An available interval for another person is unaffected. Model separation is \eqn{\sqrt{v/s}}. This describes posterior score
 separation conditional on the fitted calibration; it is not repeated-sample
 classification accuracy. \code{RealReliability} substitutes the fit-inflated
 \code{RealSE} and is a descriptive extension of that formula.
