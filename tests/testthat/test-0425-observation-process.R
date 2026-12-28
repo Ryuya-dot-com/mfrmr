@@ -64,6 +64,10 @@ test_that("retention of the first mark and selection for the next one are distin
   partial <- rec
   partial$rater <- NULL
   expect_true("initial_ratings_unavailable" %in% fit(lost_first, partial)$readiness$reason_codes)
+  partial <- rec
+  partial$plan$Initial <- NULL
+  expect_error(.observation_gap(fit(lost_first, partial)), class = "mfrm_selection_withheld")
+  expect_true(fit(d, partial)$readiness$ready)
   for (x in list(d, lost_second)) {
     f <- fit(x)
     by <- f$person_intervals$by_person

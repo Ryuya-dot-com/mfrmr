@@ -387,6 +387,11 @@
   if (isTRUE(rec$sharing %in% c("score", "quota"))) {
     issue <- intersect(.mfrm_observation_codes, codes)
     if (length(issue)) return(issue[1L])
+    # With known gaps and no first-mark flags, loss of a triggering
+    # observation cannot be ruled out. A gap-free roster is different.
+    if ("selection_history_unverified" %in% codes && is.null(audit$by_person$InitialObserved) &&
+        (isTRUE(nrow(audit$missing_cells) > 0L) || isTRUE(audit$omitted_rows > 0L)))
+      return("selection_history_unverified")
   }
   character()
 }

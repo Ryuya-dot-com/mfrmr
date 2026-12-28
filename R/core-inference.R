@@ -749,7 +749,7 @@
   if (is.null(step_audit)) step_audit <- .mfrm_step_support_audit(fit)
   codes <- readiness$reason_codes %||% character()
   hard_fatal_codes <- c(
-    "score_dependent_missing", .mfrm_observation_codes,
+    "score_dependent_missing", "selection_history_unverified", .mfrm_observation_codes,
     "cml_score_selection", "cml_quota_selection",
     "solver_error", "nonfinite_calibration", "population_variance_not_resolved",
     "repeated_rating_cells_require_review", "unmatched_anchor", "factor_score_input",
@@ -997,7 +997,7 @@
 .mfrm_review_action <- function(codes, interactions = NULL, local_readiness = NULL) {
   if ("score_dependent_missing" %in% codes)
     return("Recover the assigned ratings or use a validated model of score-dependent retention before interpreting the calibration.")
-  if (any(codes %in% .mfrm_observation_codes))
+  if (any(codes %in% c("selection_history_unverified", .mfrm_observation_codes)))
     return("Reconcile all original ratings, planned assignments and selection decisions before interpreting the calibration.")
   if (any(codes %in% c("cml_score_selection", "cml_quota_selection")))
     return("Ordinary CML omits first-score or quota selection. Check the assignment rule and all first ratings before choosing an estimator.")
