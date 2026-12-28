@@ -459,7 +459,10 @@
 
 # Select the family before refitting. Even an excluded level can share the calibration.
 .mfrm_dff_family_hold <- function(fit, method, repeated, eligibility) {
-  reasons <- c(if (identical(repeated, "withhold") && any(eligibility$RepeatedWithinPerson %in% TRUE)) "repeated_person_level",
+  # Split refits rebuild the encoding. A new grouping cannot restore
+  # original ratings omitted before estimation.
+  reasons <- c(.mfrm_observation_hold(fit),
+               if (identical(repeated, "withhold") && any(eligibility$RepeatedWithinPerson %in% TRUE)) "repeated_person_level",
                if (identical(method, "cml_lrt")) .mfrm_cml_selection_reason(fit))
   if (length(reasons)) paste(reasons, collapse = "; ")
 }

@@ -1328,7 +1328,16 @@ test_that("unequal replicates, Residual facet names, saved homo drift refresh, W
   rt_refreshed <- s_wf_stale$report_tables
   expect_equal(nrow(rt_refreshed[["Expected agreement and model-based kappa"]]), 1L)
   expect_null(rt_refreshed[["Agreement availability"]])
-  expect_equal(s_wf_stale$drift$TotalSE, dr_fresh$severity_table$TotalSE, tolerance = 1e-12)
+  # The inserted drift used 24 additional ratings and different waves.
+  # Recover agreement independently, but never attach this unrelated SE.
+  expect_null(s_wf_stale[["drift"]])
+  expect_match(s_wf_stale$drift_reason, "occasions")
+  matched <- fit_mfrm(d_dr, "Person", c("Rater", "Criterion"), "Score",
+                      method = "JML", repeated_ratings = "independent")
+  same <- mfrm_workflow(d_dr, "Person", c("Rater", "Criterion"), "Score",
+                        occasion = "Wave", fit = matched)
+  same[["drift"]] <- dr_legacy
+  expect_equal(summary(same)$drift$TotalSE, dr_fresh$severity_table$TotalSE, tolerance = 1e-12)
   md_rep <- render_mfrm_report(wf_stale, format = "markdown")
   expect_false(grepl("Missing column", md_rep, fixed = TRUE))
 

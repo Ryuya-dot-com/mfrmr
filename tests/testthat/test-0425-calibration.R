@@ -36,3 +36,28 @@ test_that("informative loss constrains the entire free calibration across method
   expect_error(confint(f), class = "mfrm_selection_withheld")
   expect_false(fit("MML", list(missing = "score"))$readiness$ready)
 })
+
+test_that("group refits cannot undo a hold on the source observations", {
+  d <- load_mfrmr_data("example_core")
+  fs <- c("Rater", "Criterion")
+  d$Form <- LETTERS[as.integer(sub("P", "", d$Person)) %% 3L + 1L]
+  x <- d[-which(d$Score == 1L)[1L], ]
+  fit <- function(loss) fit_mfrm(x, "Person", fs, "Score",
+    rating_records = list(plan = d[c("Person", fs)], rater = "Rater", sharing = "random",
+                          missing = loss, dependence = "independent"))
+  ok <- fit("random")
+  bad <- fit("score")
+  for (m in c("mml_lrt", "cml_lrt")) for (ng in 2:3) {
+    screen <- function(f, purify = FALSE) analyze_dff(f, "Rater", "Form", method = m,
+      reference = if (ng == 2L) "A", focal = if (ng == 2L) "B", purify = purify)
+    expect_true(all(is.finite(screen(ok)$table$pAdj)))
+    z <- screen(bad, TRUE)
+    expect_true(all(is.na(z$table$pAdj) & is.na(z$table$Flagged)))
+    expect_true(all(grepl("score_dependent_missing", z$table$InferenceReason)))
+    expect_false(z$purification$enabled)
+    if (ng == 3L) {
+      expect_true(all(is.na(z$pairwise$pAdjGlobal)))
+      expect_true(all(is.na(summary(z)$group_estimates$SE)))
+    }
+  }
+})

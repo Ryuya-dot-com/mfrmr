@@ -6,6 +6,7 @@ Unreleased.
   score-dependent loss or missing initial marks used for selection.
   Distinguish assigned extra readings from recorded ones. Reconcile
   random losses of extra readings with the original selection ledger.
+  Retain observation restrictions through split-group refits and purification.
 - Verify both posterior scores for each EAP comparison. Identify overlaps
   with calibration records in testlet predictive scoring.
 - Recheck original row positions, G study inputs, group assignments and
