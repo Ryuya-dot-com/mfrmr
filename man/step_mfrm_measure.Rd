@@ -131,6 +131,8 @@ and issues a warning.}
     workflow to replace a recorded score or quota rule or resolve a conflict.
     A new roster must agree with \code{expected_design}. Companion testlet and drift
     models inherit person inference restrictions from the same rating records.
+    A score-dependent observation process that invalidates calibration also
+    withholds both companion fits.
     Inspect \code{person_intervals} on the returned workflow's fitted model.
     Refit older workflows from the original records before using stored
     companion models separately.}

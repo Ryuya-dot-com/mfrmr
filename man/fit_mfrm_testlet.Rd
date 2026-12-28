@@ -165,7 +165,8 @@ mfrm_testlet_batch_fit(
   cells withhold the affected person's EAP, uncertainty, decision, fair
   score and log-predictive score unless independence was declared.
   The testlet ID is part of the cell. A different grade does not
-  establish a different occasion.}
+  establish a different occasion. For \code{"log_predictive"}, cells
+  shared across calibration and prediction are flagged separately.}
   \item{include_fair}{Keep \code{FairM}, \code{FairLower} and \code{FairUpper}
   in the person table by default. Set to \code{FALSE} to defer this calculation
   to \code{predict()}.}
@@ -325,6 +326,20 @@ excluded from the pass-rate denominator. Rows without a person ID cannot
 add a person to this roster. Interaction cells use the two facet levels as
 coordinates. The printable \code{Cell} column may include a suffix to
 distinguish otherwise identical labels.
+
+For \code{type = "log_predictive"}, \code{InCalibration} identifies
+known people. Their prediction conditions on their retained calibration
+ratings. For each finite prediction, \code{CalibrationOverlap} indicates
+whether any incoming rating has the same person, testlet and facet levels
+as a retained calibration rating. The default \code{"review"} policy
+reports \code{Status = "calibration_overlap_requires_review"} for these
+people. The conditional log probability remains available for a
+hypothetical new rating in that cell. With \code{"independent"}, the
+overlap flag remains visible and the calculation assumes a new occasion.
+Neither the cell labels nor this declaration establish that a rating was
+held out. To evaluate predictive performance, separate the observations
+before calibration and check the occasion records. Reusing a calibration
+rating as the outcome would count it again in the joint likelihood.
 
 With \code{newdata}, predictions check the marginal log likelihood, EAP and
 posterior SD for each examinee across integration rules. The ability check

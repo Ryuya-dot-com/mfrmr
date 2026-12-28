@@ -38,7 +38,9 @@ does not propagate the baseline standard errors. Exporting EAPs with
 unverified quadrature gives a warning. Refit with automatic integration
 before using those values as benchmarks. After nonconvergence,
 \code{readiness_policy = "review"} warns and exports optimizer endpoints
-for inspection only. To reuse thresholds and
+for inspection only. When the recorded selection or loss process
+invalidates calibration inference, both policies withhold anchors.
+Use \code{coef()} to inspect descriptive estimates. To reuse thresholds and
 other scoring parameters, see \code{\link{mfrm_calibration_bundle}}.
 }
 \seealso{

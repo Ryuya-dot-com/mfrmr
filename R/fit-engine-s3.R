@@ -116,9 +116,9 @@ vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "sl
     if (!is.null(facet) && !component %in% c("facets", "slopes"))
         stop("Use `facet` only with component = 'facets' or 'slopes'.", call. = FALSE)
     if (component %in% c("design", "facets", "explanatory")) .mfrm_warn_population_link(object)
-    hold <- object$encoding[["cml_selection_hold"]]
+    hold <- .mfrm_calibration_hold(object)
     if (length(hold))
-        stop(errorCondition(paste("Covariance withheld.", hold, .mfrm_review_action(hold)),
+        stop(errorCondition(paste("Covariance withheld.", paste(hold, collapse = ", "), .mfrm_review_action(hold)),
                             class = "mfrm_selection_withheld"))
     result <- .mfrm_covariance_block(object, component, se_type, facet)
     if (length(object$encoding$duplicate_rows) && identical(object$encoding$repeated_ratings, "review")) {
@@ -500,7 +500,7 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
     se_type <- match.arg(se_type)
     state <- if (se_type != "profile" && !component %in% c("person", "population"))
         .mfrm_joint_wald(object, readiness)
-    hold <- object$encoding[["cml_selection_hold"]]
+    hold <- .mfrm_calibration_hold(object)
     if (!readiness$ready && is.null(state) && !length(hold)) {
         codes <- readiness$reason_codes
         if (component == "person" && nzchar(.mfrm_person_record_hold(object)))

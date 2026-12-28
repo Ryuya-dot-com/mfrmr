@@ -113,10 +113,12 @@
     scores <- lapply(fits, function(f) {
         if (inherits(f, "mfrm_testlet")) {
             p <- f$person
-            return(data.frame(Person = as.character(p$Person), ObsCount = p$ObsCount, EAP = p$Estimate, SD = p$SD))
+            return(data.frame(Person = as.character(p$Person), ObsCount = p$ObsCount,
+                              EAP = p$Estimate, SD = p$SD %||% NA_real_))
         }
         p <- .mfrm_checked_persons(f)
-        data.frame(Person = as.character(p$Person), ObsCount = p$ObsCount, EAP = p$EAP, SD = p$PosteriorSD)
+        data.frame(Person = as.character(p$Person), ObsCount = p$ObsCount,
+                   EAP = p$EAP, SD = p$PosteriorSD %||% NA_real_)
     })
     x <- scores[[1L]]
     y <- scores[[2L]]
@@ -127,10 +129,19 @@
     hold <- unique(c(.mfrm_person_record_hold(a), b$readiness$person_record_hold))
     hold <- paste(hold[nzchar(hold)], collapse = "; ")
     if (nzchar(hold)) x$SD <- y$SD <- NA_real_
-    use <- ok & !nzchar(hold) & is.finite(x$EAP) & is.finite(y$EAP)
+    # WLE can be available even when that person's EAP integration failed.
+    # Retain the descriptive points, but compare only verified EAP pairs.
+    why <- rep("", nrow(x))
+    why[!is.finite(x$SD) | x$SD <= 0 | !is.finite(y$SD) | y$SD <= 0] <- "eap_precision_unavailable"
+    why[!is.finite(x$EAP) | !is.finite(y$EAP)] <- "nonfinite_person_measure"
+    pending <- .mfrm_person_quadrature_blocked(a, eap = TRUE)
+    why[x$Person %in% a$person$Person[pending]] <- "person_quadrature_not_verified"
+    if (nzchar(hold)) why[] <- hold
+    if (!ok) why[] <- reason
+    use <- !nzchar(why)
     persons <- data.frame(Person = x$Person, ObsCount = x$ObsCount, FirstEAP = x$EAP, SecondEAP = y$EAP,
                           Change = ifelse(use, y$EAP - x$EAP, NA_real_),
-                          FirstSD = x$SD, SecondSD = y$SD, Comparable = use)
+                          FirstSD = x$SD, SecondSD = y$SD, Comparable = use, InferenceReason = why)
     delta <- abs(persons$Change[use])
     totals <- data.frame(Total = nrow(x), Comparable = sum(use), Unavailable = sum(!use))
     overall <- data.frame(totals, MeanAbsChange = if (any(use)) mean(delta) else NA_real_,
@@ -165,7 +176,7 @@
             paired$DecisionChanged <- ifelse(available, paired$FirstDecision != paired$SecondDecision, NA)
         }
     }
-    basis <- list(ic_comparable = is.null(reason), ic_reason = reason,
+    basis <- list(ic_comparable = is.null(reason), ic_reason = reason, eap_precision_checked = TRUE,
                   lrt_status = ic$LRTBasis[2L], direction = paste(labels[2L], "minus", labels[1L]))
     if (nzchar(hold)) basis$person_record_hold <- hold
     cmp <- structure(list(table = tab, lrt = NULL, comparison_basis = basis, persons = persons,
@@ -177,10 +188,23 @@
     if (is.null(cuts)) cmp else .mfrm_classify_testlet_pair(cmp, cuts)
 }
 
-# Score comparisons use all matched EAPs. Workflow decisions additionally
+# A standalone saved comparison has no fits from which to recover the
+# quadrature checks. A workflow can rebuild the comparison from both fits.
+.mfrm_review_testlet_summary <- function(x) {
+    if (!is.null(x$score_summary) && !isTRUE(x$comparison_basis$eap_precision_checked)) {
+        x$score_summary <- x$classification <- NULL
+        x$comparison_note <- paste(c(x$comparison_note,
+            "The saved comparison lacks EAP precision checks. Run compare_mfrm() again with both fits."),
+            collapse = " ")
+    }
+    x
+}
+
+# Score comparisons use verified EAP pairs. Workflow decisions additionally
 # require the current exposure rule and a common additive logit cutoff.
 .mfrm_classify_testlet_pair <- function(cmp, cuts, use = cmp$persons$Comparable) {
     persons <- cmp$persons
+    use <- use & persons$Comparable
     persons$FirstCategory <- persons$SecondCategory <- NA_integer_
     persons$FirstCategory[use] <- .mfrm_point_category(persons$FirstEAP[use], cuts)
     persons$SecondCategory[use] <- .mfrm_point_category(persons$SecondEAP[use], cuts)

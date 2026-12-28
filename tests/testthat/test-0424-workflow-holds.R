@@ -4,15 +4,27 @@ test_that("companion models retain the observation process without discarding po
   plan <- d[c("Person", fs)]
   d$Wave <- 1L + (as.integer(factor(d$Person)) + as.integer(factor(d$Criterion))) %% 2L
   x <- d[-which(d$Score == 1)[1L], ]
-  workflow <- function(missing) {
+  workflow <- function(missing, dependence = "independent") {
     rec <- list(plan = plan, rater = "Rater", missing = missing, sharing = "random",
-                dependence = "independent")
+                dependence = dependence)
     mfrm_analysis(x, "Person", fs, "Score", testlet = "Rater", occasion = "Wave",
                   cut_scores = list(fair = 2.5), measure = list(rating_records = rec))
   }
   ok <- workflow("random")
-  held <- unserialize(serialize(workflow("score"), NULL))
-  reason <- "score_dependent_missing"
+  lost <- unserialize(serialize(suppressWarnings(workflow("score")), NULL))
+  expect_false(lost$fit$readiness$ready)
+  for (engine in c("drift", "testlet")) {
+    expect_null(lost[[engine]])
+    expect_match(lost[[paste0(engine, "_reason")]], "score_dependent_missing")
+    lost[[engine]] <- ok[[engine]]
+  }
+  lost$testlet_comparison <- ok$testlet_comparison
+  refreshed <- .tidymfrm_refresh(lost)
+  expect_null(refreshed[["testlet"]])
+  expect_null(refreshed[["drift"]])
+  expect_null(refreshed[["testlet_comparison"]])
+  held <- unserialize(serialize(workflow("random", "halo"), NULL))
+  reason <- "local_dependence"
   for (key in c("testlet", "drift")) {
     z <- held[[key]]
     expect_true(glance(z)$inference_ready)

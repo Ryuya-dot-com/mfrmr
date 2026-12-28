@@ -123,7 +123,8 @@ extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.
 Pass the original assignment and scoring assumptions using
 \code{measure = list(rating_records = records)} as in \code{\link{fit_mfrm}}.
 Inspect \code{wf$fit$person_intervals} before using individual scores.
-Use a single consistent plan if also supplying \code{expected_design}.
+The recorded plan supplies roster counts and identifies people with no
+retained ratings. Use a single consistent plan if also supplying \code{expected_design}.
 }
 \details{
 \subsection{Minimal starting recipe}{

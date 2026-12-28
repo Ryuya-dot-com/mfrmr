@@ -45,7 +45,7 @@
   }, logical(1))
   if (!all(same)) stop("Supply the same retained ratings in their original order. ",
                        "Run a new calibration for changed ratings.", call. = FALSE)
-  data
+  input
 }
 
 .tidymfrm_retained_ratings <- function(wf) {
@@ -129,6 +129,13 @@
 #' [step_mfrm_gtheory()], [step_mfrm_diagnose()], and [render_mfrm_report()],
 #' or run everything in one call with [mfrm_analysis()].
 #'
+#' When reading a saved workflow, check `summary(wf)` for `gtheory_reason`,
+#' `dff_reason`, `drift_reason` and `testlet_reason`. Changes to study scores,
+#' group labels, occasions or blocks can invalidate the corresponding analysis
+#' even when the calibration still applies. Rerun the affected step. A separate
+#' `g_data` retains its own basis. In `augment(wf)`, `.row_id` indexes the current
+#' input and `.calibration_row` indexes the original calibration when known.
+#'
 #' @param data A `data.frame` of observed ratings.
 #' @param person Character string naming the person identifier column.
 #' @param facets Character vector of non-person facet column names (e.g., `c("Rater", "Criterion")`).
@@ -149,6 +156,8 @@
 #'   Continue directly with [step_mfrm_gtheory()] or [step_mfrm_diagnose()].
 #' @param rater_panels Optional named character vector assigning rater IDs to panels.
 #' @param expected_design Optional score-free roster of planned rating cells.
+#'   After measurement, the fitted `rating_records$plan` supplies the roster
+#'   if this argument is omitted.
 #'   With a roster, `summary(wf)$missing_by_level` gives the full breakdown
 #'   from [describe_mfrm_data()]. The report lists levels with assignment gaps.
 #'   When attaching a fit, a conflicting roster retains the coverage check
@@ -202,6 +211,9 @@ mfrm_workflow <- function(data,
   if (!is.data.frame(data) || nrow(data) == 0L) {
     stop("`data` must be a non-empty data.frame.", call. = FALSE)
   }
+  # Snapshot tables whose caller can update individual columns by reference.
+  if (inherits(data, "data.table")) data <- as.data.frame(data)
+  if (inherits(expected_design, "data.table")) expected_design <- as.data.frame(expected_design)
   if (is.null(rater_facet)) {
     source_fit <- if (inherits(fit, "mfrm_anchored_fit")) fit$fit else fit
     rater_facet <- source_fit[["workflow_rater"]] %||% infer_default_rater_facet(facets, "rater_facet")
@@ -225,7 +237,7 @@ mfrm_workflow <- function(data,
     if (!is.null(rating_levels) && !identical(rating_levels, fit$rating_levels))
       stop("Rating levels must match the fitted calibration.", call. = FALSE)
     rating_levels <- .mfrm_rating_scale(fit$rating_levels, rating_min, rating_max)
-    data <- .tidymfrm_checked_ratings(data, person, facets, score, fit)
+    data <- .tidymfrm_checked_ratings(data, person, facets, score, fit)$data
     if ((!is.null(rating_min) && rating_min != fit$rating_min) ||
         (!is.null(rating_max) && rating_max != fit$rating_max)) {
       stop("Rating bounds must match the fitted calibration.", call. = FALSE)
@@ -251,12 +263,13 @@ mfrm_workflow <- function(data,
       rater_linkage = .mfrm_rater_linkage(enc, rater_facet, network = TRUE, rater_panels = rater_panels)
     ))
   }
-  roster <- if (!defer_design && !is.null(expected_design)) {
+  plan <- expected_design %||% fit$encoding[["rating_records"]]$plan
+  roster <- if (!defer_design && !is.null(plan)) {
     describe_mfrm_data(design_data, person, facets, score, rating_levels = rating_levels,
       rating_min = rating_min, rating_max = rating_max, weight = fit$encoding$weight_col, include_agreement = FALSE,
-      expected_design = expected_design)
+      expected_design = plan)
   }
-  if (!is.null(fit) && !is.null(roster))
+  if (!is.null(fit) && !is.null(expected_design) && !is.null(roster))
     fit <- .tidymfrm_review_roster(fit, expected_design, rater_facet)
   structure(
     list(
@@ -299,6 +312,7 @@ mfrm_workflow <- function(data,
 }
 
 .tidymfrm_design_basis <- function(fit, plan = NULL) {
+  plan <- plan %||% fit$encoding[["rating_records"]]$plan
   out <- fit$encoding[c("retained_rows", "weight_col", "missing_codes",
                        if (!is.null(fit$rating_levels)) "rating_levels")]
   if (!is.null(plan))
@@ -377,7 +391,7 @@ mfrm_workflow <- function(data,
 
 # A G study may use different facets, scores and complete rows than the fit.
 .tidymfrm_same_g_ratings <- function(g, data) {
-  if (!identical(g$input_source, "ratings") || is.null(g$data)) return(TRUE)
+  if (is.null(g$data)) return(FALSE)
   if (!is.null(g$design$ratings_per_cell)) {
     roles <- g$design$facet_roles
     data <- tryCatch(.mfrm_fixed_cells(data, g$person, names(roles), g$scores, roles,
@@ -392,13 +406,111 @@ mfrm_workflow <- function(data,
   }, logical(1)))
 }
 
+.tidymfrm_check_study <- function(wf) {
+  g <- wf[["gtheory"]]
+  if (is.null(g) || !identical(g$input_source, "ratings")) return(wf)
+  data <- wf$data
+  if (is.null(wf$fit)) {
+    sp <- wf$spec
+    data <- .mfrm_recode_fit_input(data, sp$person, sp$facets, sp$score, sp$missing_codes)
+    data <- .tidymfrm_input(data, sp$person, sp$facets, sp$score, NULL, sp$rating_levels)$data
+  }
+  if (!.tidymfrm_same_g_ratings(g, data)) {
+    wf["gtheory"] <- list(NULL)
+    wf$gtheory_reason <- "The G-study inputs changed. Run step_mfrm_gtheory() again."
+  } else {
+    wf$gtheory$input_rows <- nrow(data)
+  }
+  wf
+}
+
+# Recreate the ordered wave indexing used in the likelihood, including
+# incomplete occasions and ordered factors. No parameters are re-estimated.
+.tidymfrm_same_drift <- function(wf, keep) {
+  input <- wf$drift$input
+  cols <- input$columns
+  if (is.null(input$data_hash) || !identical(cols$time, wf$spec$occasion)) return(FALSE)
+  levels <- wf$fit$rating_levels
+  current <- tryCatch(.drift_prepare_input(
+    wf$data[keep, , drop = FALSE], cols$person, cols$rater, cols$time, cols$score, cols$facets,
+    score_levels = if (is.null(levels)) input$score_levels, rating_levels = levels,
+    missing = "omit", anchors = if (NROW(input$anchors)) input$anchors[c("Facet", "Level", "Anchor")]
+  ), error = function(e) NULL)
+  identical(current$data_hash, input$data_hash)
+}
+
+.tidymfrm_same_testlet <- function(wf, keep) {
+  prep <- wf$testlet$prep
+  cols <- prep$testlet_cols
+  if (!length(cols) || !all(cols %in% names(wf$data))) return(FALSE)
+  # A block can be missing even when its rating enters the primary fit.
+  ids <- unique(c(prep$person_col, prep$facets, cols))
+  data <- .mfrm_normalize_ids(wf$data, cols)$data
+  use <- keep & stats::complete.cases(data[cols])
+  all(vapply(ids, function(k) identical(as.character(data[[k]][use]),
+                                      as.character(prep$retained_data[[k]])), logical(1)))
+}
+
+.tidymfrm_companion_hold <- function(fit) {
+  reason <- .mfrm_observation_hold(fit)
+  if (length(reason)) paste0("Companion inference withheld for ", reason, ".")
+}
+
+.tidymfrm_same_groups <- function(wf, keep) {
+  dg <- wf$diagnostics
+  group <- dg$dff_settings[["group"]]
+  if (!is.null(group)) {
+    return(group %in% names(wf$data) &&
+      identical(trimws(as.character(wf$data[[group]][keep])), dg$dff_row_usage$Group))
+  }
+  if (!NROW(dg[["dff"]])) return(TRUE)
+  # Early workflows kept only the DFF table. Do not guess which column
+  # defined the groups if the accompanying calibration data have changed.
+  enc <- wf$fit$encoding
+  extra <- setdiff(names(enc$retained_data), c(enc$person_col, enc$base_facets,
+                                               enc$score_col, enc$weight_col))
+  all(vapply(extra, function(k) identical(as.character(wf$data[[k]][keep]),
+                                         as.character(enc$retained_data[[k]])), logical(1)))
+}
+
+.tidymfrm_check_dependents <- function(wf, keep) {
+  # A retained row has a current input position and an immutable calibration
+  # position. Insertions and deletions of omitted rows affect only the former.
+  dg <- wf$diagnostics
+  obs <- dg$observations
+  if (!is.null(obs) && !identical(.tidymfrm_obs_col(obs, ".row_id"), which(keep))) {
+    obs[[.tidymfrm_obs_col_name(obs, ".row_id")]] <- which(keep)
+    wf$diagnostics$observations <- obs
+    wf$diagnostics$unexpected <- .tidymfrm_unexpected(obs)
+  }
+  if (!.tidymfrm_same_groups(wf, keep)) {
+    wf$diagnostics[startsWith(names(dg), "dff")] <- list(NULL)
+    wf$diagnostics$split_dff_audited <- FALSE
+    wf$diagnostics$dff_reason <- paste("The saved DFF groups cannot be matched to the retained ratings.",
+                                       "Run step_mfrm_diagnose() again with dff_group.")
+  }
+  if (is.null(wf[["drift"]]) && is.null(wf[["testlet"]])) return(wf)
+  hold <- .tidymfrm_companion_hold(wf$fit)
+  if (!is.null(wf[["drift"]]) && (length(hold) ||
+      (is.null(.tidymfrm_drift_unsupported(wf$fit)) && !.tidymfrm_same_drift(wf, keep)))) {
+    wf["drift"] <- list(NULL)
+    wf$drift_reason <- hold %||% "The drift inputs cannot be matched. Check the occasions and run step_mfrm_measure() again."
+  }
+  if (!is.null(wf[["testlet"]]) && (length(hold) || !.tidymfrm_same_testlet(wf, keep))) {
+    wf[c("testlet", "testlet_comparison", "testlet_comparison_reason")] <- list(NULL)
+    wf$testlet_reason <- hold %||% "The testlet assignments cannot be matched. Check the blocks and run step_mfrm_measure() again."
+  }
+  wf
+}
+
 # Preserve all input positions, including excluded cells. The calibration
 # graph uses the encoding, whereas G studies select their own complete rows.
 .tidymfrm_bind_design <- function(wf, fit) {
   sp <- wf$spec
   current <- mfrm_workflow(wf$data, sp$person, sp$facets, sp$score, sp$rater_facet,
     fit = fit, rater_panels = sp$rater_panels, expected_design = sp$expected_design)
-  if (is.null(sp$expected_design) && !is.null(wf$planned_coverage))
+  if (is.null(sp$expected_design) && is.null(fit$encoding[["rating_records"]]$plan) &&
+      !is.null(wf$planned_coverage))
     warning("The saved workflow lacks its original expected_design. Supply the roster again to calculate planned coverage.", call. = FALSE)
   if (!is.null(wf$gtheory) && !identical(wf$gtheory$input_source, "supplied G-Study data")) {
     cols <- intersect(c(sp$person, wf$gtheory$facets %||% sp$facets, wf$gtheory$scores %||% sp$score),
@@ -408,9 +520,6 @@ mfrm_workflow <- function(data,
     if (any(vapply(cols, function(k) any(xor(is.na(previous[[k]]), is.na(current$data[[k]]))), logical(1)))) {
       wf["gtheory"] <- list(NULL)
       wf$gtheory_reason <- "Missing codes changed the input. Run step_mfrm_gtheory() again."
-    } else if (!.tidymfrm_same_g_ratings(wf$gtheory, current$data)) {
-      wf["gtheory"] <- list(NULL)
-      wf$gtheory_reason <- "The G-study inputs changed. Run step_mfrm_gtheory() again."
     }
   }
   fields <- c("data", "fit", "connectivity", "connectivity_calibrated", "design_basis",
@@ -420,21 +529,25 @@ mfrm_workflow <- function(data,
   wf$spec$missing_codes <- current$spec$missing_codes
   if (any(fit$encoding$row_events$Reason %in% "missing_code"))
     wf$spec$recoded_missing <- TRUE
-  wf
+  .tidymfrm_check_study(wf)
 }
 
 .tidymfrm_refresh_design <- function(wf) {
-  if (is.null(wf$fit$encoding)) return(wf)
+  if (is.null(wf$fit$encoding)) return(.tidymfrm_check_study(wf))
   sp <- wf$spec
   if (!isTRUE(wf$connectivity_calibrated) ||
       !identical(wf[["design_basis"]], .tidymfrm_design_basis(wf$fit, sp$expected_design))) {
     wf <- .tidymfrm_bind_design(wf, wf$fit)
+    input <- .tidymfrm_input(wf$data, sp$person, sp$facets, sp$score,
+                             wf$fit$encoding$weight_col, wf$fit$rating_levels)
     if (!is.null(wf$diagnostics$report_statistics))
       wf$diagnostics$report_statistics$agreement_basis <- NULL
   } else {
-    wf$data <- .tidymfrm_checked_ratings(wf$data, sp$person, sp$facets, sp$score, wf$fit)
+    input <- .tidymfrm_checked_ratings(wf$data, sp$person, sp$facets, sp$score, wf$fit)
+    wf$data <- input$data
+    wf <- .tidymfrm_check_study(wf)
   }
-  wf
+  .tidymfrm_check_dependents(wf, input$keep)
 }
 
 #' Step 1: Estimate Many-Facet Rasch or Generalized Partial Credit Model
@@ -530,6 +643,8 @@ mfrm_workflow <- function(data,
 #'   workflow to replace a recorded score or quota rule or resolve a conflict.
 #'   A new roster must agree with `expected_design`. Companion testlet and drift
 #'   models inherit person inference restrictions from the same rating records.
+#'   A score-dependent observation process that invalidates calibration also
+#'   withholds both companion fits.
 #' @param threads Number of C++ worker threads for `bootstrap` (default `1L`).
 #' @return Updated `tidymfrm` workflow object with `$fit` (and optional `$testlet`, `$drift`, `$method_comparison`, and `$bootstrap`).
 #' @examples
@@ -733,6 +848,7 @@ step_mfrm_measure <- function(wf,
   wf$spec$quad_points <- fit$provenance$specification$quad_points %||% quad_points
   testlet_cols <- testlet %||% sp$testlet
   wf$spec$testlet <- testlet_cols
+  companion_hold <- if (!is.null(testlet_cols) || !is.null(occ_col)) .tidymfrm_companion_hold(wf$fit)
 
   if (!is.null(testlet_cols)) {
     if (!is.character(testlet_cols) || length(testlet_cols) < 1L || length(testlet_cols) > 2L ||
@@ -762,7 +878,10 @@ step_mfrm_measure <- function(wf,
       if (!is.null(slope_prior_sd)) "slope_prior_sd",
       if (has_person_anc_t) "individual person anchors"
     )
-    if (length(incompat) > 0L) {
+    if (length(companion_hold)) {
+      wf$testlet_reason <- companion_hold
+      warning("Random testlet: ", companion_hold, call. = FALSE)
+    } else if (length(incompat) > 0L) {
       wf["testlet_reason"] <- list(paste0(
         "Companion random-testlet audit is withheld when incompatible option(s) are active: ",
         paste(incompat, collapse = ", "), "."
@@ -852,7 +971,7 @@ step_mfrm_measure <- function(wf,
     bad_anc_facets <- if (!is.null(anc_applied)) setdiff(unique(anc_applied$Facet), drift_allowed_facets) else character(0)
     pos_f <- enc_fit$base_facets[enc_fit$facet_signs[seq_along(enc_fit$base_facets)] > 0]
     sign_conflict <- !is.null(anc_applied) && any(anc_applied$Facet %in% intersect(pos_f, drift_allowed_facets))
-    unsupported <- .tidymfrm_drift_unsupported(fit)
+    unsupported <- companion_hold %||% .tidymfrm_drift_unsupported(fit)
     if (length(unsupported)) {
       wf["drift_reason"] <- list(unsupported)
       warning("Dynamic drift: ", unsupported, call. = FALSE)
@@ -1236,7 +1355,7 @@ step_mfrm_gtheory <- function(wf,
   use_facets <- g_facets %||% sp$facets
   use_scores <- g_scores %||% sp$score
 
-  design_data <- g_data
+  design_data <- if (inherits(g_data, "data.table")) as.data.frame(g_data) else g_data
   if (is.null(design_data)) {
     rows <- if (is.null(wf$fit))
       .mfrm_recode_fit_input(wf$data, sp$person, sp$facets, sp$score, sp$missing_codes) else wf$data
@@ -1559,7 +1678,7 @@ step_mfrm_gtheory <- function(wf,
 #'   cohort. `PendingCount` counts members of that cohort with unresolved
 #'   decisions, including those with blocked scores or too few ratings.
 #'   If the optimizer did not converge, all decisions remain pending.
-#'   With `expected_design`, `ExpectedPersons` counts the roster,
+#'   With `expected_design` or a fitted `rating_records$plan`, `ExpectedPersons` counts the roster,
 #'   `ExpectedOnlyPersons` counts people absent from the fitted cohort and
 #'   `UnexpectedPersons` counts fitted people outside the roster.
 #'   These three counts are missing without a roster. The pass rate always
@@ -2212,6 +2331,8 @@ print.tidymfrm <- function(x, ...) {
       }
       cat(sprintf("  DFF (%s) | %s\n", lbl, .mfrm_dff_counts(ov)))
       cat("  See summary(wf)$dff_review for decisions, group counts and next checks.\n")
+    } else if (!is.null(dg$dff_reason)) {
+      cat("  DFF unavailable:", dg$dff_reason, "\n")
     }
     cat(strwrap(.mfrm_residual_note(.tidymfrm_obs_col(dg$observations, "UnexpectedFlag")),
                 prefix = "  "), sep = "\n")
@@ -2292,6 +2413,7 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
       pairwise_bias = if (!is.null(object$diagnostics$bias)) tibble::as_tibble(object$diagnostics$bias$pairwise) else NULL,
       unexpected_top10 = if (!is.null(object$diagnostics)) utils::head(object$diagnostics$unexpected, 10L) else NULL,
       dff = dg$dff,
+      dff_reason = dg[["dff_reason"]],
       dff_omnibus = if (identical(dff$overview$Design, "multigroup")) dg$dff else NULL,
       dff_pairwise = dg$dff_pairwise,
       dff_group_estimates = dg$dff_group_estimates,
@@ -2411,6 +2533,8 @@ print.summary.tidymfrm <- function(x, digits = 3L, max_rows = 12L, ...) {
   )
   if (is.data.frame(x$dff_overview) && nrow(x$dff_overview)) {
     cat(sprintf("\nDFF: %d row(s) in summary(wf)$dff_overview\n", nrow(x$dff_overview)))
+  } else if (!is.null(x$dff_reason)) {
+    cat("DFF unavailable:", x$dff_reason, "\n")
   }
   if (is.data.frame(x$testlet) && nrow(x$testlet)) {
     cat(sprintf("Testlet: %d variance component row(s) in summary(wf)$testlet\n", nrow(x$testlet)))

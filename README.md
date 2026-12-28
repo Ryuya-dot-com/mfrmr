@@ -107,6 +107,12 @@ Known halo effects and score-dependent loss can invalidate uncertainty
 even when estimation converges. Missing declarations leave the assumptions
 open for review. EAP intervals can miss more often at both ability tails.
 
+Inspect `fit$readiness$reason_codes` before exporting anchors or reporting
+rater differences. Score-dependent loss or missing first marks used for
+selection can affect the entire calibration. Recover the original readings
+and refit. A second reading assigned but lost at random is distinct from
+a decision against a second reading. Keep both decisions and assignments.
+
 Use `summary(fit)$person_intervals` for checks when reopening a saved fit.
 An interval may be available for one person even if group reliability
 is unavailable. EAP reliability requires verified posterior precision

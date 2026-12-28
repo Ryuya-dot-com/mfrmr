@@ -1620,6 +1620,7 @@ render_mfrm_report <- function(x,
   unexpected <- NULL
   if (!is.null(dg)) {
     review <- c(.tidymfrm_rater_note(dg$raters),
+                dg[["dff_reason"]],
                 .mfrm_residual_note(.tidymfrm_obs_col(dg$observations, "UnexpectedFlag")),
                 .mfrm_fit_rule_note(dg$fit_rules),
                 if (!isTRUE(dg$readiness$ready)) "Use residuals only to review this provisional calibration.",

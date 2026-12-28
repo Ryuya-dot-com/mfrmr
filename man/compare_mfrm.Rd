@@ -40,7 +40,11 @@ for adding a variance at the zero boundary is unavailable.
 Changes are the second estimate minus the first on the logit scale.
 Both models use person EAPs even when the additive fit reports WLE as its
 primary estimate. The SDs are posterior standard deviations conditional on
-each calibration. Apply each cut to the unrounded EAP. Equality belongs to
+each calibration. A pair requires finite EAPs, positive finite posterior
+SDs and verified integration for both EAPs. A valid WLE and its standard
+error cannot establish the accuracy of the EAP. For older fits without
+the required checks, refit using automatic integration.
+Apply each cut to the unrounded EAP. Equality belongs to
 the higher category. Crossing several cuts counts once per person in the
 overall summary and once at each crossed cut. If a fit requires review or
 a score is missing, the person is unavailable for this comparison.
@@ -95,13 +99,20 @@ An S3 object of class \code{"mfrm_comparison"} containing \code{table} (\code{Mo
 
 For a testlet comparison, \code{persons} matches EAPs and posterior SDs by
 person ID, \code{facets} matches estimates by facet and level, and
-\code{score_summary} counts comparable and unavailable persons. With cuts,
+\code{score_summary} counts comparable and unavailable persons. A
+descriptive EAP can remain visible when \code{Comparable} is false.
+In that case \code{InferenceReason} gives the reason and \code{Change}
+is missing. Person-specific omissions leave eligible persons, facet
+comparisons and information criteria available. With cuts,
 \code{classification} counts upward and downward crossings per cut, and
 \code{persons} includes categories numbered from 1. When no EAP pairs are
 comparable, the crossing counts and \code{Changed} are \code{NA}. With contrasts,
 \code{contrasts} pairs the point estimates, SEs, intervals, and statuses.
 With a tolerance, \code{DecisionChanged} is missing unless both intervals
 were provided. The printed summary omits individual records.
+Older standalone comparisons omit EAP changes and crossings from their
+summaries when the precision checks cannot be verified. Run
+\code{compare_mfrm()} again with both fits to update these results.
 
 \code{block_design} and \code{variance_intervals} describe the testlet
 fit in either argument order. These are the same tables as in its summary.

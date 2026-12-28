@@ -58,6 +58,8 @@ Continue with \code{\link[=step_mfrm_gtheory]{step_mfrm_gtheory()}} or
 
 \item{rater_panels}{Optional named character vector assigning rater IDs to panels for effective resistance.}
 \item{expected_design}{Optional score-free roster of planned rating cells.
+After measurement, the fitted \code{rating_records$plan} supplies the roster
+if this argument is omitted.
 With a roster, \code{summary(wf)$missing_by_level} gives the full breakdown
 from \code{\link{describe_mfrm_data}}. The report lists levels with assignment gaps.
 When attaching a fit, a conflicting roster retains the coverage check
@@ -80,6 +82,14 @@ C++ graph connectivity and category-support audit via
 \code{\link[=check_mfrm_connectivity]{check_mfrm_connectivity()}}. Pipe into \code{\link[=step_mfrm_measure]{step_mfrm_measure()}},
 \code{\link[=step_mfrm_gtheory]{step_mfrm_gtheory()}}, \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}}, and \code{\link[=render_mfrm_report]{render_mfrm_report()}},
 or run everything in one call with \code{\link[=tidymfrm]{mfrm_analysis()}}.
+}
+\details{
+When reading a saved workflow, check \code{summary(wf)} for \code{gtheory_reason},
+\code{dff_reason}, \code{drift_reason} and \code{testlet_reason}. Changes to study scores,
+group labels, occasions or blocks can invalidate the corresponding analysis
+even when the calibration still applies. Rerun the affected step. A separate
+\code{g_data} retains its own basis. In \code{augment(wf)}, \code{.row_id} indexes the current
+input and \code{.calibration_row} indexes the original calibration when known.
 }
 \examples{
 # The planned assignments contain no scores. Keep them separate.

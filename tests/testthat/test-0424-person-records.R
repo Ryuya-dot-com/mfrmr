@@ -60,7 +60,8 @@ test_that("the first score is checked on the rubric even with a connected replac
   expect_true(all(is.finite(confint(a, component = "person"))))
   lost <- d$Person == d$Person[which(plan$Selected)[1]] & plan$Initial
   b <- fit(d[!lost, ], r)
-  expect_true(b$readiness$ready)
+  expect_false(b$readiness$ready)
+  expect_true("initial_ratings_unavailable" %in% b$readiness$reason_codes)
   expect_true("initial_ratings_unavailable" %in% b$person_intervals$hold_codes)
   expect_true(all(is.na(confint(b, component = "person"))))
   expect_equal(nrow(b$person_intervals$missing_cells), 4L)
@@ -95,7 +96,8 @@ test_that("lost first readings do not conceal other people's cutoff violations",
                 sharing = "score", missing = "score", cutoff = 7)
     pre <- describe_mfrm_data(x, "Person", fs, "Score", rating_records = rec)$person_intervals
     fit <- fit_mfrm(x, "Person", fs, "Score", rating_records = rec)
-    expect_true(fit$readiness$ready)
+    expect_false(fit$readiness$ready)
+    expect_true("score_dependent_missing" %in% fit$readiness$reason_codes)
     # Six complete totals of eight violate the declared cutoff of seven.
     expect_equal(sum(pre$by_person$InitialObserved == 0), 8L)
     expect_true(all(c("initial_ratings_unavailable", "selection_rule_conflict") %in% pre$hold_codes))

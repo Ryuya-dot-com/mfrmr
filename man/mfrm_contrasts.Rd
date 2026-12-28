@@ -49,6 +49,11 @@ The rules and any first-score ledger are checked against the fitted rows.
 A withheld method stops the contrast. A review warns and records
 \code{SelectionStatus} and \code{SelectionReason}. A candidate still
 requires model checks. With \code{NULL}, no additional rule is assumed.
+Score-dependent loss without verified complete retention, or known loss
+of initial marks used for selection, blocks contrasts even when
+\code{selection} is omitted or partial readiness is requested. A ledger
+can verify random loss of additional ratings when the plan, decisions
+and original marks agree. It cannot restore ratings omitted from the fit.
 A first-score or quota rule recorded in \code{fit_mfrm(rating_records = ...)}
 still applies. Do not override the recorded rule, initial rater or decision.
 Check every initial rater and selection flag against the original roster.

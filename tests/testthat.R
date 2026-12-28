@@ -30,6 +30,7 @@ cran_light_tests <- c(
   "calibration-bundle",
   "rating-design-display",
   "connectivity-graph",
+  "0425-observation-process", "0425-dependencies", "0425-prediction", "0425-calibration",
   "0425-migration", "0425-legacy-wle", "0425-precision", "0425-selection", "0425-replay", "0425-detached",
   "0424-person-records", "0424-record-outputs",
   "0424-roster-holds", "0424-workflow-holds", "0424-selection-holds", "0424-dff-holds",
