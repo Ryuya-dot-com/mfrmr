@@ -66,7 +66,7 @@ check_probabilities <- function(fit, cols, pairs, positive) {
 
 run <- function(label, data, expected = "ready", seed = NA_integer_, options = list(),
                 formula = default_formula, cols = primary, pairs = pair, fixed = tail(cols, 1),
-                person = "Person", score = "Score", reject = NULL) {
+                person = "Person", score = "Score", reject = NULL, within_rank = NULL) {
   common <- c(list(data = data, person = person, score = score, rating_min = 1, rating_max = 4), options)
   form <- attempt(do.call(fit_mfrm, c(common, list(formula = formula))))
   old <- attempt(do.call(fit_mfrm, c(common, list(facets = cols, dummy_facets = fixed, facet_interactions = pairs))))
@@ -87,15 +87,14 @@ run <- function(label, data, expected = "ready", seed = NA_integer_, options = l
                     raters_in_all_groups = sum(rowSums(counts > 0) == ncol(counts)),
                     min_shared_persons = min(shared[lower.tri(shared)]),
                     target_persons = length(unique(x[[person]][x[[rater]] == "R04" & x$Group == "B"])),
-                    formula_status = status(a),
+                    within_rank = NA_integer_, formula_status = status(a),
                     explicit_status = status(b), converged = NA, intervals_returned = FALSE,
                     target_se = NA_real_, max_prob_error = NA_real_, reasons = "", warnings = paste(form$warnings, collapse = " | "),
                     passed = FALSE, detail = "")
   check <- attempt({
     if (expected == "error") {
-      stopifnot(inherits(a, "error"), grepl(reject, conditionMessage(a)))
-      if (inherits(b, "error")) stopifnot(grepl(reject, conditionMessage(b)))
-      else stopifnot(grepl("retained levels", reject), !nrow(as.data.frame(b$interactions)))
+      stopifnot(inherits(a, "error"), inherits(b, "error"),
+                grepl(reject, conditionMessage(a)), grepl(reject, conditionMessage(b)))
       row$reasons <- conditionMessage(a)
     } else {
       stopifnot(!inherits(a, "error"), !inherits(b, "error"),
@@ -106,6 +105,21 @@ run <- function(label, data, expected = "ready", seed = NA_integer_, options = l
       row$converged <- a$converged
       row$reasons <- paste(a$readiness$reason_codes, collapse = " | ")
       tb <- a$interactions
+      if (!is.null(within_rank)) {
+        # Independent sum contrasts for these 4-rater, 4-task, 2-group designs.
+        # Removing person means discards differences supplied only by the population model.
+        sum_codes <- function(id) contr.sum(length(unique(id)))[as.integer(factor(id)), , drop = FALSE]
+        r <- sum_codes(x$Rater)
+        m <- cbind(r, sum_codes(x$Task), r * drop(sum_codes(x$Group)))
+        within <- qr.resid(qr(model.matrix(~ 0 + factor(Person), data = x)), m)
+        row$within_rank <- sum(svd(within, nu = 0, nv = 0)$d > 1e-9)
+        stopifnot(ncol(m) == 9L, row$within_rank == within_rank, isTRUE(a$converged))
+        if (within_rank < ncol(m)) {
+          stopifnot(identical(a$readiness$reason_codes, "population_assumption_linked"),
+                    nrow(tb) == 8L, all(is.finite(tb$Estimate)),
+                    all(is.na(tb$ModelSE)), all(is.na(tb$pValue)))
+        }
+      }
       for (nm in unique(tb$Interaction)) {
         cells <- tb[tb$Interaction == nm, ]
         margins <- xtabs(Estimate ~ LevelA + LevelB, cells)
@@ -136,10 +150,10 @@ run <- function(label, data, expected = "ready", seed = NA_integer_, options = l
   results[[length(results) + 1L]] <<- row
 }
 
-run("balanced", d)
+run("balanced", d, within_rank = 9L)
 target <- which(d$Rater == "R04" & d$Group == "B")
 thin <- function(selected) d[!seq_len(nrow(d)) %in% setdiff(target, selected), ]
-run("empty_R04_B", thin(integer()))
+run("empty_R04_B", thin(integer()), "review_required", within_rank = 8L)
 # Matched samples nested within each seed; controls at 0 and 48 run once.
 for (seed in 101:124) {
   set.seed(seed)
@@ -149,15 +163,15 @@ for (seed in 101:124) {
 home <- with(d, (Rater %in% c("R01", "R02")) == (Group == "A"))
 away <- which(!home)
 bridge <- unlist(lapply(split(away, d$Rater[away]), head, 1), use.names = FALSE)
-run("four_bridge_ratings", d[home | seq_len(nrow(d)) %in% bridge, ])
+run("four_bridge_ratings", d[home | seq_len(nrow(d)) %in% bridge, ], "review_required", within_rank = 8L)
 run("one_bridge_rating", d[home | seq_len(nrow(d)) == bridge[1], ], "error", reject = "rank-deficient")
 run("exclusive_panels_MML", d[home, ], "error", reject = "rank-deficient")
 run("exclusive_panels_PCM_CML", d[home, ], "review_required", options = list(model = "PCM", method = "CML", step_facet = "Task"))
 weighted <- transform(d, Weight = as.numeric(Group == "A"))
-run("group_lost_zero_weight", weighted, "error", options = list(weight = "Weight"), reject = "retained levels")
+run("group_lost_zero_weight", weighted, "error", options = list(weight = "Weight"), reject = "Both interaction facets need at least two levels")
 missing <- d
 missing$Score[missing$Group == "B"] <- 99
-run("group_lost_missing_code", missing, "error", options = list(missing_codes = "99"), reject = "retained levels")
+run("group_lost_missing_code", missing, "error", options = list(missing_codes = "99"), reject = "Both interaction facets need at least two levels")
 incomplete <- d
 incomplete$Group[c(2, 6, 8)] <- NA_character_
 run("missing_group_ID", incomplete)
