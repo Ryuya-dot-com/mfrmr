@@ -36,7 +36,7 @@ fit_mfrm_testlet(
   slope_facet = NULL, slope_type = c("full_predictor", "ability_only"),
   group_anchors = NULL, facet_interactions = NULL,
   interaction_policy = c("strict", "observed_cells"),
-  positive_facets = NULL)
+  positive_facets = NULL, rating_levels = NULL)
 
 mfrm_testlet_batch_fit(
   data, score_matrix, person = "Person", testlet = NULL,
@@ -54,7 +54,7 @@ mfrm_testlet_batch_fit(
   slope_facet = NULL, slope_type = c("full_predictor", "ability_only"),
   group_anchors = NULL, facet_interactions = NULL,
   interaction_policy = c("strict", "observed_cells"),
-  positive_facets = NULL)
+  positive_facets = NULL, rating_levels = NULL)
 
 \method{summary}{mfrm_testlet}(
   object, level = 0.95, se_type = c("model", "sandwich"), ...,
@@ -102,7 +102,7 @@ mfrm_testlet_batch_fit(
   \item{person}{Character string naming the examinee identifier column (default \code{"Person"}).}
   \item{testlet}{Character vector of length 1 (single random block within person, e.g. \code{"Rater"} or \code{"Task"}) or length 2 (two-stage nested random hierarchy within person, e.g. \code{c("Task", "Rater")} representing \code{Person -> Task -> Task:Rater}). Columns named in \code{testlet} may simultaneously appear in \code{facets} as fixed main effects.}
   \item{facets}{Optional character vector of fixed-effect facet column names.}
-  \item{score}{Name of the integer rubric score column (default \code{"Score"}).
+  \item{score}{Name of the rubric score column (default \code{"Score"}).
     Use plain scores as in \code{\link{fit_mfrm}} for calibration and prediction.
     Classed score matrices are also rejected in batch fits.}
   \item{model}{Category threshold structure: \code{"RSM"} (common step thresholds), \code{"PCM"} (step thresholds varying across \code{step_facet}), or \code{"GPCM"} (alias \code{"GMFRM"}; adds geometric-mean-one discrimination slopes across \code{slope_facet}).}
@@ -110,6 +110,13 @@ mfrm_testlet_batch_fit(
   \item{slope_facet}{Character vector of one or more columns in \code{facets} whose levels receive geometric-mean-one discrimination slopes when \code{model = "GPCM"} (required when \code{facets} has multiple entries).}
   \item{slope_type}{\code{"full_predictor"} (default; scales the entire linear predictor and step thresholds) or \code{"ability_only"} (scales latent examinee and testlet abilities only).}
   \item{rating_min, rating_max}{Optional integer lower and upper rubric bounds.}
+  \item{rating_levels}{All allowable numeric rubric grades in increasing
+    order, including unused grades. For example, supply \code{seq(1, 4, by = 0.5)}
+    when raters choose one grade in half-point steps. Omit \code{rating_min}
+    and \code{rating_max} in this case. Use \code{NA} for missing scores.
+    The likelihood uses category indices from zero. Supply the same original
+    grades in \code{newdata}. Step labels, fitted responses, response residuals
+    and fair scores use the declared grades. Decision cuts remain in logits.}
   \item{anchors}{Optional \code{data.frame} with columns \code{Facet}, \code{Level}, and \code{Anchor} fixing selected facet locations.}
   \item{positive_facets}{Optional character vector of fixed facets oriented positively (higher estimate means easier or more lenient).}
   \item{group_anchors}{Optional \code{data.frame} with columns \code{Facet}, \code{Level} (or \code{Element}), \code{Group}, and \code{GroupValue} (or \code{Value}/\code{Anchor}) imposing group-mean anchor constraints on fixed facets.}
@@ -148,8 +155,17 @@ mfrm_testlet_batch_fit(
   \item{maxit}{Maximum \code{L-BFGS-B} iterations per start.}
   \item{reltol}{Projected gradient convergence tolerance.}
   \item{missing}{\code{"omit"} (default) drops incomplete rows; \code{"error"} raises an error (\code{"fail"} is accepted as a deprecated alias).}
-  \item{on_unmatched_anchor}{\code{"error"} (default) rejects anchor rows whose levels are absent from retained ratings; \code{"warn"} warns and withholds inference.}
-  \item{repeated_ratings}{\code{"review"} (default) flags duplicate rating cells across \code{(person, testlet, facets)} for review and withholds inference; \code{"independent"} declares them independent repeat occasions.}
+  \item{on_unmatched_anchor}{\code{"error"} (default) rejects individual
+  anchors and entire anchor groups absent from retained ratings.
+  \code{"warn"} warns and withholds inference in these cases.
+  A partially observed group always causes an error because anchoring
+  the mean of the remaining members would change the constraint.}
+  \item{repeated_ratings}{\code{"review"} (default) flags duplicate rating cells across \code{(person, testlet, facets)} for review and withholds inference; \code{"independent"} declares them independent repeat occasions.
+  This policy also applies within each incoming batch. Repeated retained
+  cells withhold the affected person's EAP, uncertainty, decision, fair
+  score and log-predictive score unless independence was declared.
+  The testlet ID is part of the cell. A different grade does not
+  establish a different occasion.}
   \item{include_fair}{Keep \code{FairM}, \code{FairLower} and \code{FairUpper}
   in the person table by default. Set to \code{FALSE} to defer this calculation
   to \code{predict()}.}
@@ -165,12 +181,26 @@ mfrm_testlet_batch_fit(
   \item{object, x}{A fitted \code{"mfrm_testlet"} object.}
   \item{newdata}{Optional \code{data.frame} of new or held-out ratings scored against frozen fixed calibration parameters.}
   \item{type}{For \code{predict()}: \code{"fair_score"} returns testlet-marginalized expected rubric scores and conditional posterior intervals on a common reference plan (for fitted examinees or \code{newdata}), \code{"person"} returns examinee EAP scores and posterior standard deviations, \code{"log_predictive"} uses numerical integration to evaluate conditional marginal log-predictive scores \eqn{\log p(y_{\mathrm{new}} \mid y_{\mathrm{obs}}, \hat{\psi})} on \code{newdata}, and \code{"decision"} classifies examinees against logit \code{cut_scores} with Gaussian posterior exceedance probabilities and a \code{summary} attribute. For \code{fitted()}: \code{"response"} or \code{"probs"}. For \code{residuals()}: \code{"response"}, \code{"pearson"}, or \code{"standardized"} (for \code{mfrm_testlet}, both \code{"pearson"} and \code{"standardized"} scale raw residuals by the marginal testlet-integrated standard deviation \eqn{\sqrt{\mathrm{Var}(Y \mid \hat{\theta})}}). For \code{coef()}: selects \code{"all"}, \code{"facets"}, \code{"steps"}, \code{"variance"}, \code{"person"}, \code{"slopes"}, or \code{"interactions"}.}
-  \item{cut_scores}{Optional strictly increasing numeric vector of logit cut scores used when \code{type = "decision"}.}
+  \item{cut_scores}{Use \code{list(logit = 0)} to specify ability units explicitly. A fair-score list is rejected. Optional strictly increasing numeric vector of logit cut scores used when \code{type = "decision"}.
+    If supplied, names must be nonempty and distinct after removal of
+    leading and trailing whitespace. Each cut in a multiple-cut decision
+    has its own \code{ProbAbove_} column. Equality enters the higher category.
+    A numerically unresolved nonzero difference leaves the category missing
+    and the decision pending at the affected cut. The probability is separate.}
   \item{interval}{For \code{confint(..., parm = "variance")}, use
     \code{"wald"} (default local normal approximation) or \code{"profile"}
     (numerical profile likelihood with a chi-square reference cutoff).
     The latter does not accept sandwich SEs.}
-  \item{reference_plan}{Optional \code{data.frame} specifying fixed-facet combinations (and optional finite positive numeric \code{Weight}) for \code{type = "fair_score"} and the optional fair-score columns of the fitted person table. \code{NULL} evaluates at the unweighted mean of finite estimates for each fixed facet (and interaction term, when present), matching \code{fit_mfrm()} and preserving anchored-facet mean shifts.}
+  \item{reference_plan}{A nonempty data frame with one row per distinct
+    combination of fixed-facet levels. Supply exactly the fixed-facet columns
+    and an optional finite positive numeric \code{Weight} column. The weights
+    are normalized to sum to one. Omit \code{Weight} for equal weights.
+    The column names \code{Weight} and \code{NormalizedWeight} are reserved.
+    Use this plan for \code{type = "fair_score"} or for \code{type = "person"}
+    when the fitted person table includes fair scores and \code{newdata} is
+    omitted. Other predictions reject a supplied plan.
+    With \code{NULL}, each fixed facet and interaction uses the mean of its
+    finite estimates, step groups receive equal weights and slopes are one.}
   \item{ci_level}{Deprecated alias for \code{level}.}
   \item{level}{Two-sided interval confidence level in \eqn{(0, 1)}.}
   \item{parm}{Parameter table for \code{confint()}: \code{"facets"}, \code{"variance"}, \code{"steps"}, \code{"slopes"}, or \code{"interactions"}. Note: \code{confint()} uses \code{parm}, whereas \code{tidy()} and \code{as.data.frame()} use \code{component}.}
@@ -284,10 +314,12 @@ person table retains its original default limits. Use
 new examinees against logit cut scores with Gaussian posterior exceedance
 probabilities (\code{PassProb} or \code{ProbAbove_*}) and transparent
 denominator counts in \code{attr(out, "summary")}.
-For new data, \code{type = "person"} and \code{type = "decision"} keep
-identifiable people in order of first appearance. A person with no complete,
-positive-weight rating has \code{ObsCount = 0},
-\code{Status = "no_usable_ratings"} and missing score and decision.
+For new data, all four prediction types keep identifiable people in order
+of first appearance, even when no one has a usable rating.
+A person with no complete, positive-weight rating has
+\code{Status = "no_usable_ratings"}, zero observations where \code{ObsCount}
+is reported, and missing values for scores, intervals, decisions and
+log-predictive values. A known calibration ID alone supplies no new rating.
 Each such person contributes to \code{PendingCount} at every cut and is
 excluded from the pass-rate denominator. Rows without a person ID cannot
 add a person to this roster. Interaction cells use the two facet levels as
@@ -312,11 +344,14 @@ serialized object bypasses these checks.
 
 \subsection{Batch estimation for simulation studies}{
 The first valid column establishes the design. Omitted rubric bounds
-use all valid columns. Specify both \code{rating_min} and
+use all valid columns. Each column first passes the same category range
+check as a single fit, using only the bounds supplied by the caller.
+A failed column cannot expand the range for other replicates.
+Specify either \code{rating_levels} or both \code{rating_min} and
 \code{rating_max} across blocks to keep unobserved categories.
-Any column containing a missing,
-nonfinite, noninteger or out-of-range score returns a failed replicate
-with reason \code{invalid_replicate_score}. Integer scores allow a
+Any column containing a missing, nonfinite or undeclared score returns
+a failed replicate with reason \code{invalid_replicate_score}.
+Without \code{rating_levels}, scores must be integers with a
 rounding tolerance of \eqn{10^{-8}}. A failed replicate's summary retains
 its error and readiness without reporting estimates. Extracting its
 coefficients, likelihood, IC, count or table raises \code{mfrm_failed_replicate}.
@@ -387,7 +422,14 @@ pr <- confint(fit_t, "variance", interval = "profile", level = 0.90)
 pr[c("Component", "Lower", "Upper", "Interval", "Status")]
 }
 if (fit_t$readiness$ready) {
-  head(predict(fit_t, type = "fair_score"))
+  plan <- data.frame(Rater = c("R02", "R04"),
+                     Criterion = c("Content", "Language"), Weight = c(1, 3))
+  incoming <- pilot[1:2, ]
+  incoming$Person <- c("new_1", "new_2")
+  incoming$Score[2] <- NA
+  fair <- predict(fit_t, incoming, type = "fair_score", reference_plan = plan)
+  stopifnot(nrow(fair) == 2L, fair$Status[2] == "no_usable_ratings")
+  fair
   head(predict(fit_t, type = "decision", cut_scores = 0))
 }
 mfrm_contrasts(fit_t, list(R04_vs_R02 = c(R04 = 1, R02 = -1)), facet = "Rater")$estimates

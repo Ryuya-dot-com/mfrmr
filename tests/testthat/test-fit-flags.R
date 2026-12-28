@@ -229,8 +229,8 @@ test_that("MML tables and plots use the same rater statistics as the selected sc
   expect_lt(max(abs(as.matrix(r[cols]) - tam[r$term, ])), 1e-6)
   expect_true(all(r$fit_basis == "posterior"))
   expect_lt(r$plugin_infit_zstd[r$term == "R01"], 0)
-  expect_equal(tidy(point)$infit_zstd, r$plugin_infit_zstd)
-  expect_equal(tidy(point)$real.se, r$real.se)
+  expect_equal(tidy(point, "raters")$infit_zstd, r$plugin_infit_zstd)
+  expect_equal(tidy(point, "raters")$real.se, r$real.se)
   expect_equal(tidy(f, fit_method = "plugin")$infit_zstd, f$facets$InfitZSTD)
   expect_error(tidy(f, "steps", fit_method = "plugin"), "facets")
   for (x in list(post, point)) {
@@ -273,9 +273,9 @@ test_that("the plug-in correction is explicit and leaves calibration and mean sq
   cached <- step_mfrm_diagnose(wf)
   cached$fit <- b
   expect_null(summary(cached)$rater_diagnostics)
-  expect_error(tidy(cached), "step_mfrm_diagnose")
+  expect_error(tidy(cached, "raters"), "step_mfrm_diagnose")
   fresh <- step_mfrm_diagnose(cached)
-  expect_equal(tidy(fresh)$infit_zstd, b$facets$InfitZSTD[b$facets$Facet == "Rater"])
+  expect_equal(tidy(fresh, "raters")$infit_zstd, b$facets$InfitZSTD[b$facets$Facet == "Rater"])
   expect_error(step_mfrm_measure(wf, method = "JML", whexact = "TRUE"), "whexact")
 })
 

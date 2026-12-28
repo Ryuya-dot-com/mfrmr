@@ -2,8 +2,8 @@
 \alias{apply_empirical_bayes_shrinkage}
 \title{Apply Empirical Bayes Shrinkage to Facet and Person Estimates (Deprecated)}
 \description{
-\strong{Deprecated.} Use \code{fit_mfrm(..., facet_shrinkage = "empirical_bayes")}
-instead. This wrapper remains exported for compatibility and emits a deprecation
+\strong{Deprecated.} For facets, use \code{fit_mfrm(..., facet_shrinkage = "empirical_bayes")}.
+This option does not reproduce the optional person shrinkage columns. This wrapper remains exported for compatibility and emits a deprecation
 warning. It applies post-estimation precision-weighted Empirical Bayes shrinkage
 toward each facet's mean location using estimated between-element variance
 \eqn{\hat{\tau}^2 = \max(0, s_{\hat{\beta}}^2 - \overline{\mathrm{SE}^2})}
@@ -25,6 +25,9 @@ An updated fit object retaining original \code{Estimate} and adding \code{Shrunk
 Use the extra columns to see how much each estimate relies on pooling.
 Pooling requires finite estimates and finite positive SEs. Fixed levels
 and facets represented by explanatory formulas are excluded.
+A calibration requiring review supplies no pooling precision. A person
+whose EAP precision is unverified is excluded from pooling. Such rows
+keep their input point for diagnostics and have missing \code{ShrunkSE}.
 For eligible elements, the weight on the original deviation from the
 facet mean is \eqn{w = \tau^2 / (\tau^2 + \mathrm{SE}^2)}. Larger model
 standard errors give less weight to the original deviation. Centered facets

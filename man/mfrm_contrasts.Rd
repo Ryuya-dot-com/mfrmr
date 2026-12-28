@@ -20,7 +20,8 @@ mfrm_contrasts(
   tolerance = NULL,
   leave_one_out = c("none", "shared", "person", "response"),
   population_alternative = NULL,
-  readiness_scope = c("strict", "partial")
+  readiness_scope = c("strict", "partial"),
+  selection = NULL
 )
 
 \method{summary}{mfrm_contrasts}(object, ..., tolerance = NULL,
@@ -40,6 +41,22 @@ unit are removed together, including ratings by other raters.}
 same ratings with different population mean terms or SD assumptions.
 Keep the measurement model, category support, anchors, facet constraints
 and integration settings the same. Both fits use the same contrast weights.}
+\item{selection}{Optional list as in \code{\link{check_mfrm_connectivity}}.
+For a comparison of two raters, use the rater facet, one response per
+person, declared common rating bounds or levels, and an unanchored
+additive RSM or criterion PCM with unit weights and no deletion refits.
+The rules and any first-score ledger are checked against the fitted rows.
+A withheld method stops the contrast. A review warns and records
+\code{SelectionStatus} and \code{SelectionReason}. A candidate still
+requires model checks. With \code{NULL}, no additional rule is assumed.
+A first-score or quota rule recorded in \code{fit_mfrm(rating_records = ...)}
+still applies. Do not override the recorded rule, initial rater or decision.
+Ordinary CML contrasts are withheld when selection can alter the conditional
+denominator. This option neither adjusts estimates nor changes estimators.
+For background assignment, compare a justified population regression and
+informative within-person links. First-score selection can invalidate ordinary
+CML. For dependence among criteria within a person, compare MML sandwich
+and model SEs. Neither SE corrects bias from an incorrect mean model.}
 \item{readiness_scope}{\code{"strict"} (default) uses the usual calibration
 and contrast checks. With local separation in RSM or PCM fits,
 \code{"partial"} can recover model-based contrasts among non-separated
@@ -135,6 +152,11 @@ population assumptions. Their presence in the fit does not establish
 that a particular contrast requires those assumptions. Use \code{Status} and
 \code{DecisionReason} for programmatic comparisons. Without a tolerance the
 table describes interval availability and omits a practical decision.
+
+Where available, \code{calibration_note} explains a conditional category count
+at its attainable limit or a population variance hold. A boundary in
+the full fit alone cannot establish separation of this specific contrast.
+Check \link{mfrmr_messages} for the individual diagnostics.
 
 Use \code{summary()} for the complete contrast table, \code{coef()} for named
 estimates and \code{vcov()} for their joint covariance. \code{confint()} returns

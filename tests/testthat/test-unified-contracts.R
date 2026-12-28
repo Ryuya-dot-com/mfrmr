@@ -119,7 +119,10 @@ test_that("anchor displacement summaries follow the unified calibration contract
   expect_equal(s$table$SE, sqrt(2) * c(f$facets$ModelSE, f$person$ModelSE))
   expect_equal(s$n_flagged_available, 0L)
   expect_equal(nrow(s$flagged), 0L)
-  empty <- detect_anchor_drift(list(f, f), facets = "absent")
+  # An existing facet can have no levels in common across the two waves.
+  next_wave <- fit_mfrm(transform(d, Rater = paste0("new-", Rater)), "Person",
+                        c("Rater", "Criterion"), "Score", method = "JML")
+  empty <- detect_anchor_drift(list(f, next_wave), facets = "Rater")
   expect_identical(summary(empty)$n_comparisons, 0L)
   expect_identical(summary(empty)$n_flagged, 0L)
   expect_error(detect_anchor_drift(list(f, f), reference = 1.2), "reference")

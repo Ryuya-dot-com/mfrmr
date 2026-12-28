@@ -151,7 +151,7 @@ scenarios <- rbind(
 knitr::kable(scenarios, digits = 3, row.names = FALSE)
 ```
 
-Notice how `severity_shift = c(additional = 0.40)` shifts errors away from false passes (`OverAfter`) toward false fails (`UnderAfter`) while cutting the net `ErrorReduction` roughly in half under the combined stress test. When pilot calibration uncertainty itself is a concern, set `calibration_reps` (for example `100L` or more) and `calibration_seed` to inspect exploratory bootstrap percentiles around the expected change in error rate.
+Notice how `severity_shift = c(additional = 0.40)` shifts errors away from false passes (`OverAfter`) toward false fails (`UnderAfter`) while cutting the net `ErrorReduction` roughly in half under the combined stress test. When pilot calibration uncertainty itself is a concern, set `calibration_reps` and `calibration_seed` to inspect the bootstrap SD of the expected change in error rate. Exploratory percentiles require at least 4,000 refits, all usable, and distinct endpoints.
 
 ## 4. Pairing latent cut-score precision with D-study reliability (`mfrm_plan_comparison()`)
 

@@ -24,13 +24,17 @@ for example \code{"writing-2026-v1"}. Use a new label when recalibrating.}
 
 \item{newdata}{Nonempty long-format data frame with the original person,
 facet, score and any designated weight column. Include all testlet
-columns for a testlet calibration.}
+columns for a testlet calibration. Supply original grades for a
+calibration with \code{rating_levels}. The bundle retains the mapping.}
 \item{leave_one_out}{Optional name of a calibrated facet, such as \code{"Item"}
 or \code{"Rater"} (for \code{mfrm_testlet}, any fixed facet or testlet column).
 Omit each observed level in turn and rescore affected people.}
-\item{cut_scores}{Optional strictly increasing finite ability cut points in
+\item{cut_scores}{Use \code{list(logit = 0)} to specify ability units explicitly. A fair-score list is rejected. Optional strictly increasing finite ability cut points in
 logits (WLE for \code{mfrm_fit}; EAP for \code{mfrm_testlet}).
-Category 1 is below the first cut. Equality enters the higher category.}
+Category 1 is below the first cut. Equality enters the higher category.
+Nonzero differences within the larger of machine epsilon to the power 0.75
+and eight times machine epsilon times the larger absolute estimate or cut
+leave the category and any affected change count missing.}
 }
 \value{
 \code{predict(bundle, newdata)} returns the score table from \code{score_mfrm_bundle()}.
@@ -69,7 +73,13 @@ when deciding whether to adopt the calibration. If fit-time provenance or
 scale-identification information is missing, refit the original ratings
 with \code{\link[=fit_mfrm]{fit_mfrm()}} or \code{\link[=fit_mfrm_testlet]{fit_mfrm_testlet()}}
 as appropriate. This also applies to batch fits without provenance.
-Scoring requires bundle format version 2.
+Calibrations with \code{rating_levels} use format version 3 so older
+scorers cannot mistake grades for category codes. Other calibrations
+continue to use format version 2.
+A rating record restriction follows both ordinary and companion testlet
+calibrations into scoring. The manifest records \code{scoring_person_record_hold}.
+Descriptive scores can remain available while SEs, categories and change
+comparisons are withheld.
 
 Save the bundle and the batch manifest. Distinguish the calibration label
 (\code{bundle_version}) from the software versions used for calibration
@@ -89,7 +99,29 @@ header skipped. The specification records the resolved fitting arguments.
 Actual solver controls and any fitted covariate designs have separate
 fingerprints so that a data change can be traced to its source.
 
+The calibration's \code{repeated_ratings} setting applies to incoming ratings.
+By default, multiple retained rows for the same person and all facet
+levels (including testlet IDs) withhold that person's score, SE and
+category with status \code{repeated_rating_cells_require_review}. Rows remain
+in the audit even if grades differ. Review the original rating occasions.
+Only when repeats are conditionally independent, use
+\code{spec = list(repeated_ratings = "independent")} in \code{\link{fit_mfrm}} or
+\code{repeated_ratings = "independent"} in \code{\link{fit_mfrm_testlet}} before freezing.
+Unresolved repeats in the calibration affect all incoming scores.
+Each deletion recomputes repeat status on the remaining ratings.
+When the baseline is held, changes and decision comparisons remain unavailable.
+
+For ordinary WLE scoring, nonunit weights on retained calibration rows
+affect everyone. Nonunit weights confined to incoming ratings affect
+only the people whose scores use those weights. Where a point estimate
+is available, \code{Status} is
+\code{point_only/nonunit_observation_weights_inference_unvalidated}.
+The point is descriptive. SEs, cut categories and change comparisons are
+withheld because the weights alone do not establish independent information.
+Zero-weight rows are excluded. Rescore older weighted batches before reporting.
+
 Scoring applies the calibration's missing-code, identifier and weight rules.
+For ordinary WLE scoring a factor score column uses its printed labels.
 Each retained row must have known facet levels and a valid category for its
 step group. Ordinary \code{mfrm_fit} bundles compute Warm's weighted
 likelihood (WLE) scores with calibration fixed; \code{mfrm_testlet} bundles

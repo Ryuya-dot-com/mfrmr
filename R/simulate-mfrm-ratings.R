@@ -18,26 +18,50 @@
 #'   in row order. Supply the same values for matched ratings when comparing
 #'   scenarios. By default the function draws one uniform per row using
 #'   the current R random-number stream. Supplying values consumes no draws.
+#' @param rating_levels All K + 1 numeric rubric grades in increasing order.
+#'   Omit \code{rating_min} when supplying these grades. The thresholds still
+#'   describe adjacent steps in logits, even if grade spacing varies.
 #'
-#' @return An integer vector in input order, from \code{rating_min} through
-#'   \code{rating_min + K}. Names on supplied uniforms are retained.
+#' @return Ratings in input order. By default, integers from \code{rating_min}
+#'   through \code{rating_min + K}. With \code{rating_levels}, a numeric
+#'   vector of the selected grades. Names on supplied uniforms are retained.
 #' @details The log odds of category k versus k - 1 equal the predictor
 #'   minus step k, counting from zero before adding \code{rating_min}.
 #'   Higher severity therefore lowers expected scores. The sampler uses
 #'   the upper category at an exact cumulative boundary, preserving the
-#'   convention for planning simulations. The fitted-model method
+#'   convention for planning simulations. Uniforms of 0 and 1 always give
+#'   the lowest and highest permitted scores, respectively. The fitted-model method
 #'   \code{simulate(fit)} uses the lower category at an exact tie.
+#'
+#'   To compare assignment plans, keep one predictor, threshold row and
+#'   random draw per planned rating, then subset all three with the same
+#'   row indices. Reuse each person's ability. Refit competing models to
+#'   the same generated scores, with the declared category range even
+#'   if some scores never occur. Changing the population assumptions can
+#'   change person estimates and classifications.
 #' @examples
 #' # One performance, two raters. Hold the random draw fixed to isolate severity.
 #' eta <- 0.5 - c(0, 1)
 #' simulate_mfrm_ratings(eta, c(-1, 0, 1), rating_min = 1, uniforms = c(.5, .5))
 #' # The stricter rater gives a 2 instead of a 3 in this draw.
+#' # The same draw on a four-category half-point scale gives 2 and 1.5.
+#' simulate_mfrm_ratings(eta, c(-1, 0, 1), uniforms = c(.5, .5),
+#'                       rating_levels = seq(1, 2.5, by = 0.5))
 #' # Each row may instead use its own steps.
 #' steps <- rbind(c(-1, 0, 1), c(-1, .2, .8))
 #' simulate_mfrm_ratings(eta, steps, rating_min = 1, uniforms = c(.5, .5))
+#' # Two criteria, each scored by both raters. Keep the first rater on both.
+#' index <- c(1, 3)
+#' eta <- rep(eta, 2)
+#' thresholds <- steps[c(1, 1, 2, 2), ]
+#' u <- c(.1, .2, .6, .8)
+#' full <- simulate_mfrm_ratings(eta, thresholds, uniforms = u)
+#' partial <- simulate_mfrm_ratings(eta[index], thresholds[index, ], uniforms = u[index])
+#' identical(full[index], partial)
 #' @seealso \code{\link{simulate.mfrm_fit}}, \code{\link{mfrm_batch_fit}}
 #' @export
-simulate_mfrm_ratings <- function(eta, thresholds, rating_min = 0L, uniforms = NULL) {
+simulate_mfrm_ratings <- function(eta, thresholds, rating_min = 0L, uniforms = NULL,
+                                  rating_levels = NULL) {
   if (!is.numeric(eta) || is.object(eta) || !is.null(dim(eta)) || any(!is.finite(eta)))
     stop("Supply a finite numeric vector of linear predictors in eta.", call. = FALSE)
   n <- length(eta)
@@ -50,6 +74,12 @@ simulate_mfrm_ratings <- function(eta, thresholds, rating_min = 0L, uniforms = N
   k_max <- if (per_row) ncol(thresholds) else length(thresholds)
   if (k_max < 1L || k_max >= .Machine$integer.max)
     stop("Supply at least one step and a representable number of categories.", call. = FALSE)
+  if (!is.null(rating_levels)) {
+    rating_levels <- .mfrm_rating_scale(rating_levels, if (!missing(rating_min)) rating_min)
+    if (length(rating_levels) != k_max + 1L)
+      stop("Supply one more grade in rating_levels than the number of thresholds.", call. = FALSE)
+    rating_min <- 0L
+  }
   if (!is.numeric(rating_min) || is.object(rating_min) || !is.null(dim(rating_min)) ||
       length(rating_min) != 1L || !is.finite(rating_min) || rating_min != trunc(rating_min) ||
       rating_min < -.Machine$integer.max || rating_min > .Machine$integer.max - k_max)
@@ -60,13 +90,13 @@ simulate_mfrm_ratings <- function(eta, thresholds, rating_min = 0L, uniforms = N
     stop("Supply one value in [0, 1] per rating in uniforms.", call. = FALSE)
 
   eta <- as.double(eta)
-  if (!per_row) steps <- cumsum(as.double(thresholds))
   weights <- matrix(0, n, k_max + 1L)
   maximum <- numeric(n)
-  step_sum <- 0
+  # Form adjacent log odds before summation so a common shift cancels.
+  value <- numeric(n)
   for (k in seq_len(k_max)) {
-    step_sum <- if (per_row) step_sum + thresholds[, k] else steps[k]
-    value <- eta * k - step_sum
+    step <- if (per_row) thresholds[, k] else thresholds[k]
+    value <- value + (eta - step)
     if (any(!is.finite(value)))
       stop("The generating parameters are too large for finite category logits.", call. = FALSE)
     weights[, k + 1L] <- value
@@ -74,7 +104,7 @@ simulate_mfrm_ratings <- function(eta, thresholds, rating_min = 0L, uniforms = N
   }
   for (k in seq_len(k_max + 1L)) weights[, k] <- exp(weights[, k] - maximum)
   if (is.null(uniforms)) uniforms <- stats::runif(n)
-  # Preserve arithmetic order and ties when replaying shared planning draws.
+  # Use the upper category at an internal tie, as in the planning sampler.
   target <- uniforms * rowSums(weights)
   cumulative <- numeric(n)
   score <- rep.int(as.integer(rating_min), n)
@@ -82,5 +112,9 @@ simulate_mfrm_ratings <- function(eta, thresholds, rating_min = 0L, uniforms = N
     cumulative <- cumulative + weights[, k]
     score <- score + (target >= cumulative)
   }
+  # Finite logits give positive mass at both ends, even after numerical underflow.
+  score[uniforms == 0] <- as.integer(rating_min)
+  score[uniforms == 1] <- as.integer(rating_min + k_max)
+  if (!is.null(rating_levels)) return(stats::setNames(rating_levels[score + 1L], names(score)))
   score
 }

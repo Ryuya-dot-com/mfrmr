@@ -11,7 +11,7 @@ mfrm_g_study(
   facets = NULL, nesting = NULL, score = NULL, weights = NULL,
   d_study_grid = NULL, truncate_negative = TRUE,
   facet_roles = NULL, fixed_weights = NULL,
-  target_g = 0.80, target_phi = 0.80)
+  target_g = 0.80, target_phi = 0.80, d_interval = "none", d_level = 0.95)
 }
 \arguments{
   \item{data}{A \code{data.frame} of observed ratings.}
@@ -28,14 +28,18 @@ mfrm_g_study(
   By default all declared facets are random. The person is the object of
   measurement. A fixed facet retains the observed levels in every plan.}
   \item{fixed_weights}{Optional list named by fixed facet column. Each entry
-  is a nonnegative numeric vector summing to one, named by all observed
-  levels. Omitted facets receive equal weights. Weights multiply across
+  is a nonnegative numeric vector summing to one, named by all levels
+  present in the input rows before omissions. Omitted facets receive equal weights. Weights multiply across
   fixed facets. Use \code{weights} separately for score columns.}
   \item{nesting}{Optional named character vector \code{c(Child = "Parent")} declaring nested facets.}
   \item{score}{Alias for \code{scores} in univariate designs.}
   \item{weights}{Optional composite weights matching \code{scores} (accepted across \code{"anova"}, \code{"minque0"}, \code{"urgenova"}, and \code{"reml"}, and never overriding the selected \code{method}). Weights are used as supplied: \code{c(1, 1)} forms a sum, while \code{c(.5, .5)} forms an average. For multi-score \code{"anova"} or \code{"minque0"}, name every score in the vector or matrix rows (e.g., \code{c(Content = 0.6, Organization = 0.4)}); for \code{"urgenova"} and \code{"reml"}, weights must be nonnegative with positive sum. Composite weights can also be supplied or overridden in \code{\link{mfrm_d_study}}.}
+\item{d_interval}{For REML count grids, choose \code{"none"} (point projections),
+\code{"mls"} (approximate individual intervals), or \code{"mean_square_region"}
+(conservative simultaneous intervals). See \code{\link{mfrm_d_study}} for assumptions.}
+\item{d_level}{Confidence level for the D-study intervals, strictly between zero and one.}
   \item{d_study_grid}{Optional candidate D-Study design grid \code{data.frame} (or named list), accepting either singular facet names (\code{Rater}, \code{Criterion}), plural names (\code{Raters}, \code{Tasks}, \code{Criteria}), or \code{n_<facet>} with positive integer counts. Supply counts for random facets only. Nested-facet counts are per parent level.}
-  \item{truncate_negative}{For moment estimates, whether to use zero for negative variance estimates in projections. Check the raw estimates before reporting. REML constrains variances during estimation.}
+  \item{truncate_negative}{For \code{method = "urgenova"}, supply one logical value. The default \code{TRUE} replaces negative estimates by zero for projections. Use \code{FALSE} to retain them. ANOVA and MINQUE(0) always use raw estimates and reject explicit \code{TRUE}. Omit this argument for REML, which constrains variances during estimation. Check the raw estimates before reporting.}
   \item{target_g}{Planning target for relative standing under common
     scoring conditions (\eqn{G}). Supply one number from 0 to 1, inclusive.}
   \item{target_phi}{Planning target for absolute decisions against a
@@ -87,6 +91,12 @@ difference. For an absolute decision, the same shift can move scores
 across a cutoff. Choose and justify each target for the intended use.
 The default of \code{0.80} is illustrative. Meeting a target in a point
 projection gives no guarantee of future precision or correct classification.
+The recommendations minimize workload among qualifying point projections.
+If REML convergence cannot be established, the component estimates remain
+available for diagnosis but G, Phi and recommendations are withheld.
+For interval evidence inspect \code{GDecision} and \code{PhiDecision}
+after requesting \code{d_interval}. A qualifying point can still have
+an interval spanning the target.
 Changing a target leaves variance components and projected coefficients
 unchanged. To compare against another reference in one figure, pass
 \code{target_g} or \code{target_phi} to \code{plot()}.
@@ -135,6 +145,16 @@ G and Phi are unavailable. Inspect \code{GStatus} and \code{PhiStatus}.
 The variance components and projections for a complete future plan may
 still be available. Reweighting the remaining levels changes the score.
 Changing the fixed facets to random would change the research question.
+
+With \code{missing = "omit"}, REML defines the fixed levels from the
+input rows before excluding incomplete ratings. Unused factor labels do
+not count. If no complete rating remains at a positive-weight fixed level,
+the study raises \code{"mfrm_gstudy_unavailable"}. Restore the ratings
+or explicitly select a different set of levels and refit. An entirely
+omitted level with a preassigned zero weight remains in the count-grid
+workload when the retained design still identifies the model. Each
+fixed facet needs at least two retained levels. Check the planned rubric
+separately for levels absent from every input row.
 }
 
 \subsection{Sparse REML estimation}{
@@ -164,6 +184,13 @@ Variance estimates are nonnegative. Multivariate component matrices
 estimated via polarization are projected to positive semidefinite form
 when needed. Check \code{PSDProjected} in
 \code{summary(g)$component_diagnostics}.
+
+For REML and Henderson, supply one composite at a time as a vector
+or a one-column matrix with one row name per score. Names determine
+the score order. An unnamed vector follows \code{scores}. The fitted
+variance components describe that composite, while \code{components}
+stores matrices in the original score units. For another REML composite,
+see the projection limits in \code{\link{mfrm_d_study}}.
 
 With data, design and likelihood available, \code{confint()} profiles
 the REML likelihood for the selected composite's variance components
@@ -226,7 +253,10 @@ rejected: the data cannot distinguish the requested variance components.
 For \code{urgenova}, unidentified components and too few complete observations
 signal an error of class \code{"mfrm_gstudy_unavailable"}.
 Negative raw estimates are retained in \code{RawEstimate}; \code{truncate_negative}
-controls their use in projected point estimates.
+controls their use in projected point estimates with \code{urgenova}.
+Check \code{summary(g)$variance_policy} or the same field in a workflow summary
+for \code{raw}, \code{negative_to_zero}, \code{nonnegative_reml}, or \code{unknown}
+when earlier records lack this information.
 For \code{urgenova}, zero total variance or negative universe/projected error
 variance gives an unavailable G/Phi (\code{NA}), with the reason in
 \code{GStatus}/\code{PhiStatus}; see \code{\link{mfrm_d_study}}.

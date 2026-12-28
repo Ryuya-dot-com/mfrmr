@@ -19,6 +19,12 @@ test_that("pair schedules use standard methods before and after scoring", {
   d <- transform(plan, Score = 1:16 %% 3)[-c(1, 3), ]
   x <- check_mfrm_connectivity(d, pair_plan = plan, rating_min = 0, rating_max = 2)
   expect_identical(x$planned, pre$planned)
+  grades <- c(.25, .5, 4)
+  graded <- check_mfrm_connectivity(transform(d, Score = grades[Score + 1L]),
+                                    pair_plan = plan, rating_levels = grades)
+  expect_identical(graded$observed$comparisons, x$observed$comparisons)
+  expect_equal(graded$observed$categories$Score, grades[x$observed$categories$Score + 1L])
+  expect_identical(graded$observed$categories$Ratings, x$observed$categories$Ratings)
   expect_output(print(x), "Missing records 2")
   expect_true(any(grepl("no member rated on both tasks", x$review)))
   expect_false(any(grepl("which raters", x$review)))

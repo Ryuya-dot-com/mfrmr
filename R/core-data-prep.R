@@ -45,7 +45,7 @@ validate_mfrm_single_person_support <- function(n_person, allow_single_person = 
 
 prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_min = NULL, rating_max = NULL,
     weight_col = NULL, keep_original = TRUE, missing_codes = NULL, repeated_ratings = c("review", "independent"),
-    allow_single_person = FALSE, allow_constant_scores = FALSE) {
+    allow_single_person = FALSE, allow_constant_scores = FALSE, rating_levels = NULL) {
     repeated_ratings <- match.arg(repeated_ratings)
     if (!is.data.frame(data))
         stop("`data` must be a data.frame.", call. = FALSE)
@@ -62,8 +62,10 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
             action = action)
         invisible(NULL)
     }
-    rating_min_supplied <- !is.null(rating_min)
-    rating_max_supplied <- !is.null(rating_max)
+    if (!is.null(rating_levels) && !isTRUE(keep_original))
+        stop("Use rating_levels with preserved categories, not collapse.", call. = FALSE)
+    rating_min_supplied <- !is.null(rating_min) || !is.null(rating_levels)
+    rating_max_supplied <- !is.null(rating_max) || !is.null(rating_levels)
     core <- .mfrm_prepare_ratings_core(
         data = data, person = person_col, facets = facet_cols, score = score_col,
         weight = weight_col, rating_min = rating_min, rating_max = rating_max,
@@ -73,7 +75,7 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
         allow_single_category = isTRUE(allow_constant_scores),
         span_mode = "warn",
         check_span = isTRUE(keep_original),
-        caller = "describe_mfrm_data()"
+        caller = "describe_mfrm_data()", rating_levels = rating_levels
     )
     required <- c(person_col, facet_cols, score_col, weight_col)
     source <- core$source
@@ -241,6 +243,11 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
     }
     else {
         score_map <- tibble::tibble(OriginalScore = observed_score_values, InternalScore = seq(rating_min, rating_max))
+    }
+    if (!is.null(rating_levels)) {
+        score_map$OriginalScore <- as.double(rating_levels)
+        original_rating_min <- min(rating_levels)
+        original_rating_max <- max(rating_levels)
     }
     df$score_k <- df$Score - rating_min
     unused_score_categories <- setdiff(seq(rating_min, rating_max), sort(unique(df$Score)))

@@ -85,7 +85,15 @@ has multiple ratings at a rater level in the selected groups. See
 \item{dff_method}{DFF estimator when \code{dff_group} is supplied (\code{"mml_lrt"},
 \code{"cml_lrt"}, \code{"raju_welch"}, \code{"mh"}, or \code{"logistic"}).}
 
-\item{cut_scores}{Optional finite numeric \code{Fair(M)} cutoffs on the rubric scale.
+\item{cut_scores}{Use \code{list(fair = 2.5)} for an explicit Fair(M) cut in rubric units. A logit list is rejected. Optional finite numeric \code{Fair(M)} cutoffs on the rubric scale.
+Exact equality passes. In complete single-facet RSM panels with one unweighted
+rating per level and no anchors, symmetry of the sufficient counts and rubric
+can establish an exact middle score. This also holds for two centred binary
+levels with JML, WLE or a fixed zero-centred EAP prior. Other nonzero differences
+within the larger of machine epsilon to the power 0.75 times the rubric span
+and eight times machine epsilon times the larger absolute score or cut leave
+the decision pending (\code{cut_numerically_unresolved}). This numerical
+guard does not quantify statistical uncertainty.
 The inverse averages expected category scores using each person's retained
 rating weights and step-group mix, with mean facet locations and the
 geometric reference discrimination used by \code{mfrmr}. \code{CutLogit} is \code{NA} when
@@ -100,7 +108,11 @@ for \code{MML}, and point-estimate plug-in \code{InfitMnSq}/\code{InfitZSTD} for
 in \code{tidy()} follow this choice. Check \code{fit_basis} before comparing
 values. Rater \code{RealSE} uses plug-in \code{InfitMnSq}. For the separate
 cutoff calculation, MML EAP uses finite posterior person Infit when
-available to inflate the Real scale, with plug-in person Infit as fallback.}
+available to inflate the Real scale, with plug-in person Infit as fallback.
+Saved workflows can recover the basis and screening limits from their
+recorded fit rules. If the records are insufficient or inconsistent,
+diagnostics are withheld. Run \code{step_mfrm_diagnose()} again with
+the original settings.}
 }
 \value{
 Updated \code{tidymfrm} workflow with \code{$diagnostics}. Inspect
@@ -125,8 +137,19 @@ Rater screens and intervals are withheld when calibration is not
 numerically ready; \verb{Review required} is distinct from \code{No flag}.
 A fit flag requires Infit outside the inclusive interval together
 with an absolute Infit ZSTD at least as large as the selected limit.
-These are package screening rules. For the separate Infit and
-Outfit checks and their interpretation, see \code{\link[=diagnose_mfrm]{diagnose_mfrm()}}.
+To compare fit rules, read \code{summary(wf)$fit_rules}. Its rows show
+the basis, thresholds, flag count and evaluated and withheld counts.
+In \code{summary(wf)$rater_diagnostics}, \code{JointFitFlagged} applies the joint
+rule above. \code{MnSqFlagged} records Infit or Outfit outside the range,
+as in \code{\link[=diagnose_mfrm]{diagnose_mfrm()}}. \code{JointFitReason} and \code{MnSqReason} explain
+withheld checks. \code{ScreenFlagged} also takes rater location into account.
+With a companion testlet fit, \code{summary(wf)$testlet_comparison} compares
+both EAP scores at the current additive model's common finite logit
+cutoffs. The classification table counts persons eligible for all
+compared cutoffs with both scores available. The score summary also
+describes matched EAPs for persons pending a decision. Inspect
+\code{testlet_comparison_reason} for omissions. Setting \code{cut_scores = NULL}
+removes the classifications and preserves the score comparison.
 A missing Infit MnSq on the selected basis gives \code{Infit MnSq unavailable}
 and excludes that rater from the evaluated and flagged counts.
 When MnSq is outside the range and ZSTD is unavailable, the joint
@@ -170,15 +193,25 @@ This count differs from the number with usable cutoff probabilities.
 monotone dominance, and \code{ExtremeExcluded} counts extreme-score persons
 left pending. Without a finite Fair(M), an unanchored JML extreme stays
 pending at or beyond either endpoint of its attainable range. Thus
-\code{DecisionEligible} can vary by cutoff. \code{PendingCount} includes
-these cases and anyone with no observations, blocked scores or too few ratings.
-\code{LowEvidenceExtreme} counts extreme-score persons whose conditional posterior,
-profile LR, or discrete boundary tail probability places them inside the 90\% borderline band (e.g., few ratings or
-lenient assignment). Under \code{MML} \code{EAP}, \code{EAP_WLE_Discordant} and
-\code{ExtremeShrinkageReversal} compare \code{EAP} against the already-computed
-Warm \code{WLE}. When cohort shrinkage reverses an extreme-score decision,
-compare \code{person_score = "WLE"} at the same cutoff. Distinct tied
-maxima leave the WLE decision pending.
+\code{DecisionEligible} can vary by cutoff. \code{TotalPersons} counts the fitted
+cohort. \code{PendingCount} counts members of that cohort with unresolved
+decisions, including those with blocked scores or too few ratings.
+If the optimizer did not converge, all decisions remain pending.
+With \code{expected_design}, \code{ExpectedPersons} counts the roster,
+\code{ExpectedOnlyPersons} counts people absent from the fitted cohort and
+\code{UnexpectedPersons} counts fitted people outside the roster.
+These three counts are missing without a roster. The pass rate always
+uses eligible members of the fitted cohort. Review any roster mismatch.
+\code{LowEvidenceExtreme} counts extreme totals with a cutoff probability
+strictly between 0.05 and 0.95. A missing cutoff probability can coexist
+with an available person interval.
+Under MML EAP, \code{EAP_WLE_Compared} counts people with decisions under
+both EAP and Warm WLE. \code{EAP_WLE_Discordant} counts disagreements among
+them and is missing if no decisions can be compared. Distinct tied
+maxima leave the WLE decision pending. \code{ExtremeShrinkageReversal}
+compares EAP with the attainable endpoint for an extreme total,
+independently of WLE. Check sensitivity with \code{person_score = "WLE"}
+at the same cutoff.
 When none qualify, \code{PassCount} and \code{PassRatePct} are missing.
 A missing standard error alone does not exclude a score from the pass count.
 Under \code{readiness_scope = "partial"}, isolated boundary-separated or

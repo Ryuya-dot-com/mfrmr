@@ -13,33 +13,63 @@ fair_average_table <- function(fit, diagnostics = NULL, facets = NULL, umean = 0
         stop("`uscale` must be a finite positive number.", call. = FALSE)
     if (!is.null(diagnostics) && !identical(diagnostics$fit, fit))
         stop("Diagnostics must match the source calibration.", call. = FALSE)
-    if (isTRUE(fair_se) && is.null(reference_plan))
+    if (!is.logical(fair_se) || length(fair_se) != 1L || !is.null(dim(fair_se)) || is.na(fair_se))
+        stop("`fair_se` must be TRUE or FALSE.", call. = FALSE)
+    if (fair_se && is.null(reference_plan))
         stop("Fair-average intervals are not implemented without a reference_plan; measure SEs are not fair-score SEs.",
             call. = FALSE)
-    if (isTRUE(fair_se) && (length(level) != 1L || !is.numeric(level) || !is.finite(level) || level <=
-        0 || level >= 1))
-        stop("`level` must be between 0 and 1.", call. = FALSE)
+    .mfrm_validate_interval_level(level)
     key <- if ("Person" %in% fit$encoding$base_facets) fit$encoding$person_col else "Person"
-    support <- .mfrm_score_support(fit)
-    pt <- .mfrm_checked_persons(fit, support)
-    if ((is.null(facets) || key %in% facets) && any(support$blocked))
-        warning(sum(support$blocked), " Fair averages withheld. ", .mfrm_score_message(support$reason, fit$interactions),
-                " Keep affected decisions pending. See ?mfrmr_messages.", call. = FALSE)
-    p_raw <- data.frame(Facet = key, Level = pt$Person, ObsCount = pt$ObsCount, ObsAvg = pt$ObsAvg,
-        ExpAvg = pt$ExpAvg, FairM = pt$FairM, FairZ = pt$FairZ, Measure = umean +
-            uscale * pt$Estimate, SE = uscale * pt$ModelSE, stringsAsFactors = FALSE)
-    by_f <- stats::setNames(list(p_raw), key)
-    for (fnm in unique(fit$facets$Facet)) {
-        sub <- fit$facets[fit$facets$Facet == fnm, ]
-        by_f[[fnm]] <- data.frame(Facet = fnm, Level = sub$Level, ObsCount = sub$ObsCount, ObsAvg = sub$ObsAvg,
-            ExpAvg = sub$ExpAvg, FairM = sub$FairM, FairZ = sub$FairZ, Measure = umean + uscale * sub$Estimate,
-            SE = uscale * sub$ModelSE, stringsAsFactors = FALSE)
+    .mfrm_check_facet_selection(facets, c(key, unique(fit$facets$Facet)))
+    readiness <- .mfrm_readiness(fit)
+    failed <- .mfrm_failed_calibration(fit, readiness)
+    if (failed)
+        warning("Fair scores and measures withheld. Calibration failed: ",
+                paste(readiness$reason_codes, collapse = ", "), ".", call. = FALSE)
+    make_rows <- function(x, fnm, person = FALSE) {
+        id <- if (person) x$Person else x$Level
+        observed <- .mfrm_fair_observed(fit$encoding, id, if (!person) fnm)
+        rows <- data.frame(Facet = fnm, Level = id, observed,
+            DiagnosticWeight = x$ObsCount, DiagnosticObsAvg = x$ObsAvg, ExpAvg = x$ExpAvg,
+            FairM = x$FairM, FairZ = x$FairZ, Measure = umean + uscale * x$Estimate,
+            SE = uscale * x$ModelSE, InferenceStatus = readiness$status,
+            InferenceReason = paste(readiness$reason_codes, collapse = "; "), stringsAsFactors = FALSE)
+        if (failed)
+            rows[c("ExpAvg", "FairM", "FairZ", "Measure", "SE")] <- NA_real_
+        unavailable <- !is.finite(rows$Measure)
+        rows[unavailable, c("Measure", "SE")] <- NA_real_
+        if (any(unavailable) && !failed) {
+            why <- if (person) ifelse(.mfrm_extreme_person(fit), "extreme_person_score",
+                                      "nonfinite_person_measure") else rep("unavailable_facet_location", nrow(rows))
+            rows$InferenceStatus[unavailable] <- "review_required"
+            prefix <- rows$InferenceReason[unavailable]
+            rows$InferenceReason[unavailable] <- paste0(ifelse(nzchar(prefix), paste0(prefix, "; "), ""),
+                                                        why[unavailable])
+        }
+        if (person && !failed) {
+            why <- .mfrm_person_interval_reason(fit)
+            held <- nzchar(why)
+            rows$SE[held] <- NA_real_
+            rows$InferenceStatus[held] <- ifelse(why[held] == "fixed_by_design",
+                                                 "fixed_by_design", "review_required")
+            rows$InferenceReason[held] <- if (length(readiness$reason_codes))
+                paste(paste(readiness$reason_codes, collapse = "; "), why[held], sep = "; ") else why[held]
+        }
+        rows
     }
+    pt <- .mfrm_fair_person_output(fit, readiness = readiness,
+        notify = !failed && (is.null(facets) || key %in% facets))
+    by_f <- stats::setNames(list(make_rows(pt, key, TRUE)), key)
+    fc <- .mfrm_report_facet_locations(fit)
+    for (fnm in unique(fc$Facet))
+        by_f[[fnm]] <- make_rows(fc[fc$Facet == fnm, , drop = FALSE], fnm)
     if (!is.null(facets))
-        by_f <- by_f[intersect(as.character(facets), names(by_f))]
+        by_f <- by_f[facets]
     stacked <- do.call(rbind, by_f)
     rownames(stacked) <- NULL
-    bundle <- list(stacked = stacked, raw_by_facet = by_f)
+    bundle <- list(stacked = stacked, raw_by_facet = by_f, readiness = readiness)
+    if (!is.null(fit$encoding[["rating_records"]]))
+        bundle$person_intervals <- fit$person_intervals
     if (!is.null(reference_plan)) {
         plan <- mfrm_fair_reference_plan(fit, reference_plan)
         bundle$reference_scores <- mfrm_fair_reference_scores(fit, plan, if (isTRUE(fair_se))
@@ -58,15 +88,17 @@ score_category_support_profile <- function(prep = NULL, score_distribution = NUL
     if (!is.null(prep)) {
         rating_min <- suppressWarnings(as.integer(prep$rating_min %||% NA_integer_))
         rating_max <- suppressWarnings(as.integer(prep$rating_max %||% NA_integer_))
-        if (is.finite(rating_min) && is.finite(rating_max) && rating_min <= rating_max) {
+        if (!is.null(prep$rating_levels)) {
+            support <- prep$rating_levels
+        } else if (is.finite(rating_min) && is.finite(rating_max) && rating_min <= rating_max) {
             support <- seq(rating_min, rating_max)
         }
         prep_data <- as.data.frame(prep$data %||% data.frame(), stringsAsFactors = FALSE)
         if (nrow(prep_data) > 0 && "Score" %in% names(prep_data)) {
-            observed <- sort(unique(suppressWarnings(as.integer(prep_data$Score))))
+            observed <- sort(unique(suppressWarnings(as.numeric(prep_data$Score))))
             observed <- observed[is.finite(observed)]
         }
-        unused <- sort(unique(suppressWarnings(as.integer(prep$unused_score_categories %||% integer(0)))))
+        unused <- sort(unique(suppressWarnings(as.numeric(prep$unused_score_categories %||% integer(0)))))
         unused <- unused[is.finite(unused)]
     }
     score_distribution <- as.data.frame(score_distribution %||% data.frame(), stringsAsFactors = FALSE)
@@ -81,7 +113,7 @@ score_category_support_profile <- function(prep = NULL, score_distribution = NUL
             NA_character_
         }
         if (!is.na(category_col)) {
-            dist_categories <- suppressWarnings(as.integer(score_distribution[[category_col]]))
+            dist_categories <- suppressWarnings(as.numeric(score_distribution[[category_col]]))
             dist_categories <- dist_categories[is.finite(dist_categories)]
             support <- sort(unique(c(support, dist_categories)))
             raw_n <- suppressWarnings(as.numeric(score_distribution$RawN %||% score_distribution$Count %||%
@@ -89,10 +121,10 @@ score_category_support_profile <- function(prep = NULL, score_distribution = NUL
             weighted_n <- suppressWarnings(as.numeric(score_distribution$WeightedN %||% raw_n))
             zero_mask <- (is.finite(raw_n) & raw_n <= 0) | (is.finite(weighted_n) & weighted_n <= 0)
             if (length(zero_mask) == nrow(score_distribution)) {
-                zero_categories <- suppressWarnings(as.integer(score_distribution[[category_col]][zero_mask]))
+                zero_categories <- suppressWarnings(as.numeric(score_distribution[[category_col]][zero_mask]))
                 zero_categories <- zero_categories[is.finite(zero_categories)]
                 unused <- sort(unique(c(unused, zero_categories)))
-                positive_categories <- suppressWarnings(as.integer(score_distribution[[category_col]][!zero_mask]))
+                positive_categories <- suppressWarnings(as.numeric(score_distribution[[category_col]][!zero_mask]))
                 positive_categories <- positive_categories[is.finite(positive_categories)]
                 observed <- sort(unique(c(observed, positive_categories)))
             }
@@ -167,7 +199,7 @@ collect_mfrm_caveats <- function(prep = NULL, score_distribution = NULL, include
             add_caveat(severity = "review", condition = "zero_count_boundary_score_category", categories = boundary,
                 category_type = "boundary", message = paste0("Unused boundary score categories retained in the ",
                   support_phrase, ": ", boundary_text, ". Document the zero-count category and avoid overinterpreting adjacent threshold estimates."),
-                action = "Document the intended score support and verify `rating_min` / `rating_max` before reporting category functioning.")
+                action = "Document the intended score support and verify `rating_levels` or `rating_min` / `rating_max` before reporting category functioning.")
         }
     }
     if (isTRUE(include_recode) && !is.null(prep)) {
@@ -178,7 +210,7 @@ collect_mfrm_caveats <- function(prep = NULL, score_distribution = NULL, include
                 category_type = "recoded", message = "Observed score categories were internally recoded; inspect `describe_mfrm_data(...)$score_support$score_map` before interpreting category labels.",
                 action = "Use `describe_mfrm_data(...)$score_support$score_map` when connecting internal category estimates back to original score labels.")
         }
-        if (nrow(score_map) > 0L && "OriginalScore" %in% names(score_map)) {
+        if (is.null(prep$rating_levels) && nrow(score_map) > 0L && "OriginalScore" %in% names(score_map)) {
             original_scores <- sort(unique(suppressWarnings(as.integer(score_map$OriginalScore))))
             original_scores <- original_scores[is.finite(original_scores)]
             if (length(original_scores) >= 2L) {

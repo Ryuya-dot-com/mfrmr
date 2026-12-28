@@ -33,8 +33,10 @@ is the API code and \code{model_label} gives the display name, including
 the facets carrying discrimination for a GMFRM.
 }
 \description{
-Check whether estimation converged and whether inference is ready before
-reporting intervals. A connected graph alone guarantees neither.
+For a measurement fit or workflow, \code{inference_ready} refers to calibration.
+Read \code{person_interval_status} and \code{person_interval_reason} separately.
+A conditional or review status does not guarantee an interval for
+every person. Inspect \code{person_intervals$by_person} on the fit.
 If \code{inference_ready} is false, inspect \code{summary(x)$readiness} on the
 workflow or measurement fit. Record the estimator and scoring rule.
 

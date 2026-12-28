@@ -25,7 +25,7 @@
 \item{newdata}{Optional assignment \code{data.frame} containing the fitted
 person and base-facet columns (and optional weight column). Defaults to the
 retained calibration data. Rows with missing/blank identifiers or zero
-observation weight are preserved at their row positions as \code{NA_integer_}.}
+observation weight are preserved at their row positions as \code{NA}.}
 
 \item{ability}{\code{"conditional"} (default, conditioning on supplied
 \code{theta} or fitted person estimates) or \code{"population"} (drawing one
@@ -51,12 +51,14 @@ for unseen explanatory facet levels when \code{object} uses
 }
 \value{
 A \code{data.frame} with \code{nrow(newdata)} rows (or \code{object$n_obs} rows
-when \code{newdata = NULL}) and \code{nsim} integer columns named \code{sim_1},
+when \code{newdata = NULL}) and \code{nsim} columns named \code{sim_1},
 ..., \code{sim_<nsim>}, carrying \code{"seed"} and \code{"mfrm_simulation"}
-attributes.
+attributes. Values are the original grades when \code{rating_levels}
+was specified and integer categories otherwise. When refitting generated
+ratings, supply the same \code{rating_levels} as in the calibration.
 }
 \description{
-Generates simulated integer rubric responses on the calibration's retained
+Generates simulated rubric responses on the calibration's retained
 assignment or a supplied \code{newdata} assignment for \code{"RSM"} and
 \code{"PCM"} fits, holding the fitted calibration parameters fixed.
 }

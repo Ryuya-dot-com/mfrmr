@@ -33,7 +33,9 @@
 .tidymfrm_plot_raters <- function(raters_df, mnsq_range = c(0.70, 1.30), zstd_limit = 2.0,
                                   fit_method = NULL, reference_bands = NULL,
                                   palette = "okabe_ito", base_size = 11, method_label = NULL,
-                                  fit_statistic = c("infit", "outfit", "both")) {
+                                  fit_statistic = c("infit", "outfit", "both"),
+                                  readiness = NULL, readiness_scope = "strict",
+                                  locations = raters_df$Estimate) {
   fit_statistic <- match.arg(fit_statistic)
   mnsq_range <- .mfrm_validate_mnsq_range(mnsq_range)
   zstd_limit <- .mfrm_validate_zstd_limit(zstd_limit, joint = TRUE)
@@ -42,7 +44,10 @@
   if (fit_statistic != "infit" || identical(fit_method, "both")) {
     # Workflow actions describe Infit on the diagnosed basis only.
     raters_df$DiagnosticFlag <- raters_df$RecommendedAction <- raters_df$ScreenFlagged <- NULL
+    raters_df$MnSqFlagged <- raters_df$JointFitFlagged <- NULL
+    raters_df$MnSqReason <- raters_df$JointFitReason <- NULL
     if (eb_shrunk) raters_df$RealSE <- NA_real_
+    raters_df$Estimate <- locations
     p <- .mfrm_gg_pathway(raters_df, mnsq_range = mnsq_range, palette = palette,
                           base_size = base_size, fit_statistic = fit_statistic,
                           fit_method = fit_method %||% "plugin", reference_bands = reference_bands,
@@ -66,24 +71,31 @@
     fit_method_resolved = fm,
     mnsq_range = mnsq_range,
     zstd_limit = zstd_limit,
-    ready = !all(was_review) || !length(was_review)
+    ready = readiness$ready %||% (!all(was_review) || !length(was_review)),
+    inference_reason = readiness$reason_codes,
+    readiness_scope = readiness_scope,
+    local_readiness = readiness$local
   )
   if (any(was_review)) {
     raters_cls$DiagnosticFlag[was_review] <- "Review required"
     raters_cls$RecommendedAction[was_review] <- raters_df$RecommendedAction[was_review]
   }
   raters_cls$ScreenFlagged <- .tidymfrm_rater_flags(raters_cls)
-  screen_note <- .tidymfrm_rater_note(raters_cls)
+  screen_note <- c(.tidymfrm_rater_note(raters_cls),
+                   .mfrm_fit_rule_note(.mfrm_fit_rule_counts(raters_cls, fm, mnsq_range, zstd_limit)))
+  # A missing absolute origin does not invalidate a within-panel fit screen.
+  # Apply the display mask only after reconstructing the screening counts.
+  raters_cls$Estimate <- locations
   df <- raters_cls[is.finite(raters_cls$Estimate) & is.finite(raters_cls$InfitMnSq), , drop = FALSE]
+  df$PlotInfit <- df$InfitMnSq
+  df$FitZSTD <- df$InfitZSTD
+  df$RealLow <- df$Estimate - .mfrm_z95 * df$RealSE
+  df$RealHigh <- df$Estimate + .mfrm_z95 * df$RealSE
   if (!nrow(df)) {
     p <- .mfrm_empty_mnsq_plot(df, raters_cls$Level, "Infit")
     attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes", exact = TRUE), screen_note, unique(raters_cls$InferenceReason))
     return(p)
   }
-  df$PlotInfit <- df$InfitMnSq
-  df$FitZSTD <- df$InfitZSTD
-  df$RealLow <- df$Estimate - .mfrm_z95 * df$RealSE
-  df$RealHigh <- df$Estimate + .mfrm_z95 * df$RealSE
 
   unavailable <- df$DiagnosticFlag == "Review required" | eb_shrunk | !is.finite(df$RealSE) | df$RealSE < 0
   if ("Fixed" %in% names(df)) unavailable <- unavailable | df$Fixed %in% TRUE
@@ -248,6 +260,9 @@
 #'     An explicit `min_obs_for_decision` overrides that rule for this plot only.
 #'     If no person qualifies at any cutoff, the plot stops. Inspect the
 #'     decision table for pending cases and the reasons for exclusion.
+#'     If calibration did not converge, all decisions are pending. With a
+#'     planned roster, the cutoff table also counts people seen only on the
+#'     roster and people fitted outside it.
 #'   - `"group_contrasts"`: Pass the same `group_contrasts` list as in
 #'     [summary.tidymfrm()]. A forest plot shows focal minus reference gaps
 #'     in logits. Use `se_type = "both"` to compare model and person-clustered
@@ -368,6 +383,11 @@ plot.tidymfrm <- function(x,
                           ..., newdata = NULL, interactive = FALSE, show_notes = FALSE) {
   x <- .tidymfrm_refresh(x)
   type <- match.arg(type)
+  if (!is.null(newdata) && !type %in% c("dashboard", "wright", "steps", "category_curves"))
+    stop("newdata is supported only for Wright maps, category curves and dashboards.", call. = FALSE)
+  if (!is.null(x[["screen_reason"]]) &&
+      type %in% c("raters", "fit_sensitivity", "qc", "dashboard", "wright", "pathway"))
+    stop(x[["screen_reason"]], call. = FALSE)
   dots <- list(...)
   if (type %in% c("persons", "cut_sensitivity")) {
     held <- x$diagnostics[["withheld_cuts"]]
@@ -406,6 +426,9 @@ plot.tidymfrm <- function(x,
       palette
     }
     panel_plot <- function(panel, map_args = wright_args) {
+      if (panel == "steps" && .mfrm_failed_calibration(x$fit, .mfrm_readiness(x$fit))) {
+        return(.mfrm_withheld_panel("Category curves withheld.\nCalibration failed. Check convergence."))
+      }
       args <- list(x = x, type = panel, draw = FALSE, base_size = base_size * .9,
                    palette = if (panel == "wright") wright_palette else palette)
       if (panel == "raters") args <- c(args, rater_args)
@@ -492,16 +515,19 @@ plot.tidymfrm <- function(x,
              "'`. To plot a different facet, call plot() on the fitted model with `facet`.", call. = FALSE)
       dots$facet <- NULL
       if (!is.null(x$diagnostics$raters)) {
-        .tidymfrm_plot_raters(
-          x$diagnostics$raters,
+        view <- .mfrm_pathway_locations(x$fit, x$diagnostics$raters, x$diagnostics$readiness)
+        panel <- .tidymfrm_plot_raters(
+          x$diagnostics$raters, locations = view$rows$Estimate,
           mnsq_range = dots$mnsq_range %||% x$diagnostics$mnsq_range,
           zstd_limit = dots$zstd_limit %||% x$diagnostics$zstd_limit %||% 2.0,
           fit_method = dots$fit_method %||% x$diagnostics$fit_method,
           fit_statistic = dots$fit_statistic %||% "infit", method_label = x$fit$method,
+          readiness = x$diagnostics$readiness, readiness_scope = x$diagnostics$readiness_scope,
           reference_bands = dots$reference_bands,
           palette = palette,
           base_size = base_size
         )
+        .mfrm_pathway_notice(panel, view$note)
       } else if (!is.null(x$fit)) {
         do.call(graphics::plot, c(list(x = x$fit, type = "raters", facet = x$spec$rater_facet,
                                       palette = palette, base_size = base_size), dots))
@@ -596,6 +622,11 @@ plot.tidymfrm <- function(x,
                                      base_size = base_size), dots))
     }
   )
+  if (type %in% c("persons", "cut_sensitivity") && NROW(x$planned_coverage)) {
+    dec <- .tidymfrm_cut_roster(attr(p, "cut_table", exact = TRUE), x$planned_coverage)
+    attr(p, "cut_table") <- dec
+    attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes", exact = TRUE), .tidymfrm_cut_roster_note(dec))
+  }
   if (isTRUE(interactive)) return(.mfrm_plotly(p, type, show_notes = show_notes))
   p <- .mfrm_apply_plot_notes(p, show_notes = show_notes)
   if (isTRUE(draw)) print(p)

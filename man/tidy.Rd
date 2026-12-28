@@ -13,7 +13,7 @@ tidy(x, ...)
 
 \method{tidy}{tidymfrm}(
   x,
-  component = c("raters", "facets", "persons", "steps", "slopes",
+  component = c("facets", "raters", "persons", "steps", "slopes",
     "population", "explanatory", "interactions", "g_study", "d_study",
     "dff", "dff_pairwise", "drift", "testlet"),
   conf.level = 0.95,
@@ -86,6 +86,7 @@ Before the G-study step, \code{"g_study"} gives an empty table and
 \code{"d_study"} gives \code{NULL}.
 }
 \description{
+Both fitted models and workflows default to all facets.
 Use \code{tidy(wf, "raters")} to review rater screening and
 \code{tidy(wf$fit, "facets")} to examine all facet estimates.
 Under the default orientation a higher rater estimate means greater

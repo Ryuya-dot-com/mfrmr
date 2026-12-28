@@ -14,10 +14,17 @@
     value[is.na(met)] <- NA_real_
     sem <- if (key == "G") ds[["RelSEM"]] %||% ds[["RelativeSEM"]] else
       ds[["AbsSEM"]] %||% ds[["AbsoluteSEM"]]
-    data.frame(PlanRow = seq_len(nrow(ds)), Key = key, ReferenceOnly = unname(reference[[key]]),
+    out <- data.frame(PlanRow = seq_len(nrow(ds)), Key = key, ReferenceOnly = unname(reference[[key]]),
                Metric = if (key == "G") "G (Relative)" else "Phi (Absolute)",
                Coefficient = value, SEM = sem %||% NA_real_, Target = targets[[key]], Met = met,
                Reason = ds[[paste0(key, "Status")]] %||% ifelse(is.na(met), "Unavailable", "Available"))
+    if (!is.null(x[["d_interval"]])) {
+      out$Lower <- ds[[paste0(key, "Lower")]]
+      out$Upper <- ds[[paste0(key, "Upper")]]
+      out$Decision <- ds[[paste0(key, "Decision")]]
+      out$IntervalStatus <- ds[[paste0(key, "IntervalStatus")]]
+    }
+    out
   }))
 }
 
@@ -102,6 +109,10 @@
     colour = .data$SecondaryGroup, shape = .data$SecondaryGroup,
     group = interaction(.data$SecondaryGroup, .data$Metric))) +
     .mfrm_d_target_layers(df, view, base_size)
+  if ("Lower" %in% names(df)) {
+    p <- p + ggplot2::geom_linerange(ggplot2::aes(ymin = .data$Lower, ymax = .data$Upper),
+      linewidth = .65, alpha = .68, na.rm = TRUE, show.legend = FALSE)
+  }
   if (anyDuplicated(df[c("SecondaryGroup", "Metric")]))
     p <- p + ggplot2::geom_line(mapping = line, linewidth = .85, na.rm = TRUE)
   if (view == "overlay") {
@@ -127,7 +138,14 @@
                   x = paste(facets[1L], "count"), y = "Projected coefficient"),
     .mfrm_dstudy_legend(cols, shapes, secondary)
   )
+  if ("Lower" %in% names(df)) {
+    label <- if (gt$d_interval == "mls") "individual MLS" else "simultaneous mean-square"
+    missing_ci <- sum(!is.finite(df$Lower))
+    p <- p + ggplot2::labs(caption = paste0(format(100 * gt$d_level), "% ", label,
+      " intervals", if (missing_ci) paste0(" (", missing_ci, " unavailable)")))
+  }
   attr(p, "mfrm_notes") <- c(.mfrm_d_plot_notes(df),
+    if ("Lower" %in% names(df)) "A line crossing the target leaves attainment uncertain. Check the decision column.",
     if (length(fixed)) paste("Displayed slice fixes", paste(fixed, collapse = ", ")),
     if ("Kind" %in% names(ds)) paste("Score displayed", ds$Score[1L]))
   p
@@ -145,12 +163,14 @@
   }, character(1))
   available <- df[is.finite(df$Coefficient), , drop = FALSE]
   available$Attainment <- ifelse(available$Met, "Target met", "Below target")
+  if ("Decision" %in% names(available))
+    available$Attainment <- available$Decision
   frontier <- do.call(rbind, lapply(split(available, available$Metric), function(sub) {
     ordered <- sub[order(sub$Ratings, -sub$Coefficient), , drop = FALSE]
     best <- ordered[!duplicated(ordered$Ratings), , drop = FALSE]
     best[c(TRUE, diff(cummax(best$Coefficient)) > 0), , drop = FALSE]
   }))
-  first_met <- available[available$Attainment == "Target met", , drop = FALSE]
+  first_met <- available[available$Met, , drop = FALSE]
   first_met <- first_met[order(first_met$Ratings, -first_met$Coefficient), , drop = FALSE]
   first_met <- first_met[!duplicated(first_met$Metric), , drop = FALSE]
 
@@ -166,8 +186,9 @@
   if (nrow(available)) {
     p <- p + ggplot2::geom_point(data = available, ggplot2::aes(shape = .data$Attainment),
                                 size = 2.2) +
-      ggplot2::scale_shape_manual(values = c("Below target" = 1, "Target met" = 16)) +
-      ggplot2::labs(shape = NULL)
+      ggplot2::scale_shape_manual(values = c("Below target" = 1, "Target met" = 16,
+        Supported = 16, Below = 1, Uncertain = 2, Unavailable = 4)) +
+      ggplot2::labs(shape = if ("Decision" %in% names(available)) "Interval evidence" else NULL)
   }
   empty_panels <- setdiff(df$Metric, available$Metric)
   if (length(empty_panels) && (!overlay || !nrow(available))) {
@@ -175,9 +196,14 @@
     empty <- data.frame(Metric = empty_panels, Ratings = stats::median(df$Ratings), Coefficient = 0.45)
     p <- p + ggplot2::geom_text(data = empty, label = "No projections available", colour = "#666666")
   }
+  if ("Decision" %in% names(df)) {
+    first_met <- first_met[0L, , drop = FALSE]
+    p <- p + ggplot2::labs(caption = "The frontier follows point projections. Symbols show interval evidence.")
+  }
   if (NROW(frontier)) {
-    p <- p + ggplot2::geom_step(data = frontier, linewidth = .9, na.rm = TRUE) +
-      ggplot2::geom_point(data = frontier, shape = 18, size = 2.6)
+    p <- p + ggplot2::geom_step(data = frontier, linewidth = .9, na.rm = TRUE)
+    if (!"Decision" %in% names(df))
+      p <- p + ggplot2::geom_point(data = frontier, shape = 18, size = 2.6)
   }
   if (nrow(first_met)) {
     first_met$Offset <- ifelse(first_met$Coefficient > .9, 1.6, -.6)
@@ -195,7 +221,7 @@
   attr(p, "mfrm_notes") <- c(
     .mfrm_d_plot_notes(df),
     "Each circle is a candidate allocation. The step line marks improvements in the best projection among plans at or below that rating count.",
-    "Labels identify the best projection at the first evaluated rating count that meets each target. Differences are point projections.",
+    if (!"Decision" %in% names(df)) "Labels identify the best projection at the first evaluated rating count that meets each target. Differences are point projections.",
     paste("Unplotted projections:", nrow(df) - nrow(available)),
     if (length(gt$nesting)) paste(names(gt$nesting), "counts are per", gt$nesting),
     if (length(gt$scores) > 1L) paste("Composite weights", paste(gt$scores, signif(gt$weights, 3), collapse = ", "))

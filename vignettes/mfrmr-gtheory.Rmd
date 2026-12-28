@@ -307,6 +307,32 @@ plug-in covariance and approximations. They do not give uncertainty
 limits for the difference between the two plans. See `?mfrm_g_study`
 and `?mfrm_d_study` for details.
 
+### Can I rely on a projected value above my target?
+
+Suppose a common standard matters. Inspect Phi for the two plans above.
+A higher projection can still leave both sides of your target plausible.
+
+```{r planning-evidence}
+limits <- mfrm_d_study(crossed, d_interval = "mls")
+limits[c("Rater", "Criterion", "Phi", "TargetPhi", "PhiLower", "PhiUpper", "PhiDecision")]
+```
+
+`Supported` means the lower bound reaches the target. `Below` means even
+the upper bound falls short. `Uncertain` means the interval spans the
+target. For `Unavailable` inspect `PhiIntervalStatus`. Apply the same
+logic to `GDecision` for rankings under shared conditions. When
+assignments vary by person, inspect `PairG` for raw score differences.
+
+These approximate individual intervals use the pilot data. Planning
+more tasks does not add observations to that pilot. If you search many
+plans, try `d_interval = "mean_square_region"` to account for the
+comparison across a fixed score's plans. The simultaneous intervals
+can be very wide. Check the selected design on new ratings. Both methods
+assume normal, independent effects and complete crossing with equal
+replication and one or two random measurement facets. A count grid uses
+one future reading per cell. Use the actual assignment table to study
+sparse designs separately.
+
 ## Which parts of the assessment will change?
 
 Suppose the rubric always requires the same four criteria. The plan

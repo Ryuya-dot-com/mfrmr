@@ -1,6 +1,141 @@
-# mfrmr 0.4.20
+# mfrmr 0.4.24
 
 Unreleased.
+
+- Keep person interval restrictions when comparing testlet and drift
+  models, attaching an existing calibration, or reusing a stored model.
+  Match rosters by person and all facet IDs in any order. Check either
+  selection flag when no extra readings were declared. On a workflow or
+  measurement fit, `glance()` distinguishes calibration readiness from
+  `person_interval_status` and `person_interval_reason`.
+- Stop automatic DFF splitting when its tests are withheld. Suppress
+  unsupported group standard errors in results and summaries.
+- Withhold conventional CML inference when the recorded selection rule
+  changes the conditional likelihood. Check conflicting declarations
+  before interpreting rater contrasts.
+
+- Check the assignment roster, extra readings, dependence and missing
+  ratings with `rating_records` in `describe_mfrm_data()`, `fit_mfrm()`
+  and `step_mfrm_measure()`. Inspect `person_intervals` for unresolved
+  assumptions, individual exceptions and reasons for withholding person
+  precision and common-plan Fair limits. Recreate frozen calibrations
+  after documenting the source records. A missing first rating no longer
+  hides cutoff conflicts for other people with complete initial ratings.
+  These checks do not adjust estimates for selection.
+- Person predictions include `Status`. Failed optimization withholds scores.
+  Weights and repeat readings requiring review suppress affected precision.
+  Manual MML integration checks each EAP and posterior SD. An unverified EAP
+  cannot supply an interval, Fair score or cutoff decision. Refit older
+  manually integrated models to recover these checks. Withheld precision
+  cannot supply empirical Bayes pooling weights or person drift tests.
+- Common-plan Fair intervals for Jeffreys JML use conditional ability curvature.
+  The usual ability interval still uses joint uncertainty. Check `InferenceReason`
+  for fixed, extreme or withheld scores. Recreate saved reference tables.
+- New testlet scoring retains people with no usable ratings and reports status.
+  Ordinary and testlet reference plans reject extra columns, including `Weights`.
+  Use `Weight` for unequal weights.
+
+- Fair scores and Wright Map rulers use equal weights when `Weight` is
+  omitted, including for facets such as `WeightClass`. Fair tables separate
+  raw rating counts and means from the sample used for fit diagnostics.
+- Failed calibration blocks fair predictions and category curves.
+  Diagnostic maps flag provisional points and omit unidentified locations.
+  Wright Map group colours and score keys are checked together. Rater
+  comparison segments connect matching methods for both fit statistics.
+- Paired category curves identify both fitted levels. Information plots
+  label the exposure basis and count. Set the design in `compute_information()`.
+  Conflicting plans and unsupported plotting arguments now raise errors.
+
+- Fair-score decisions preserve analytical ties on symmetric designs.
+  Numerically unresolved comparisons stay pending. Failed calibrations
+  withhold adjusted scores and measures in fair-average tables.
+- Agreement uses the designated rater or asks for a choice if ambiguous.
+  Scoring with a saved calibration holds repeated cells for review unless
+  independent readings are declared.
+- Regression formulas reject unsupported offsets and transformations
+  that change with the prediction sample. Use a saved centering rule.
+- `mfrm_contrasts()` can check declared `selection` rules against fitted
+  ratings. It stops when the chosen method omits a required selection rule.
+
+- `update()` preserves interaction penalties. New calibrations warn when
+  group anchors are dropped. Settings specific to MML or GPCM require a
+  compatible fit. Unsupported companion drift estimates are withheld.
+- All decisions remain pending after nonconvergence. Decision tables
+  separate unobserved roster members, unlisted persons, missing cutoff
+  probabilities and unavailable score comparisons. Rater cards identify
+  partial screens. Saved screens require a recoverable rule and basis.
+- Conditional bootstrap endpoints are exploratory. They require at least
+  4000 usable refits, no failed refits for that target and distinct limits.
+  Check `BootstrapStatus`. Smaller runs can still estimate the spread.
+  Simulated calibration limits and residual reference points also require
+  sufficient draws in each tail.
+
+- Workflow settings in `spec` and `control` are now applied consistently.
+  Supply each setting once. Check earlier fits for the method, model,
+  scoring rule, retained ratings and applied anchors before reusing them.
+  Unknown requested anchor facets and incomplete group constraints now fail.
+  Individual ability anchors prevent incompatible testlet comparisons.
+  Estimators reject unsupported scoring choices. A comparison with plain JML
+  no longer inherits the primary fit's Jeffreys penalty.
+- G-study summaries show how negative components enter projections.
+  For `method = "urgenova"` use a logical `truncate_negative`. Omit it
+  for REML. ANOVA and MINQUE(0) retain raw components. Conflicting facet
+  inputs and unsupported truncation requests now fail.
+- `tidy(wf)`, `as.data.frame(wf)` and `format_mfrm_table(wf)` now return all
+  facets by default. Request `component = "raters"` for the earlier rater
+  screen. Both diagnostic paths report the two fit rules with denominators.
+- Use `cut_scores = list(fair = 2.5)` for a workflow decision and
+  `cut_scores = list(logit = 0)` for an ability threshold. Numeric input
+  keeps its earlier unit. Classification accepts explicit category sums
+  and equally spaced rubric sums. Incompatible units are rejected.
+
+- The entry guide distinguishes a single calibration from a full study.
+  See `?mfrmr_migration` for the two rater screening rules, the units of
+  decision thresholds and the scope of empirical Bayes shrinkage.
+
+- Supply `rating_levels` with the full ordered rubric, including unused
+  grades, directly to calibration and workflow functions. Predictions,
+  fair averages, local observed and expected scores, stratified mean
+  differences and workflow cuts use the original grades. Calibration
+  bundles with explicit grades use format 3. Existing integer calibrations
+  retain format 2. Peer and reference agreement allow numeric
+  roundoff. A numeric missing code also matches equivalent score text,
+  such as "0.0" for 0. Direct WLE prediction honours declared missing codes.
+- Drift estimation and prediction match factor labels consistently after
+  trimming whitespace. Testlet batches check category spans before pooling.
+  Give different names to different testlet decision thresholds.
+- A missing fixed criterion can no longer silently change the score in
+  REML. Match composite weights by score name. Reusing fitted weights in
+  a D-study now preserves the direct composite estimate. Refit from the
+  original rows if a previous study dropped a fixed level or read weights
+  in the wrong order.
+- Likelihood-ratio tests now match constraints by facet, level and step
+  owner across models. Recheck comparisons that used different factor orders
+  or combined multiple step structures.
+- Workflow reports use the retained rating network and roster coverage from
+  the first fit. Missing codes apply consistently to shared data in staged
+  and one-call analyses. A separate G-study table keeps its own coding.
+- Deferred updates refer to the original workflow expression. Repeating
+  diagnostics replaces earlier testlet classifications and omits pending
+  decisions from the comparison.
+- For a two-rater comparison, use `check_mfrm_connectivity(selection = ...)`
+  to compare original first marks with actual readings, inspect score
+  imbalance and see when ordinary MML or CML needs further justification.
+  A link alone can carry no conditional information about severity.
+- Withheld comparisons now distinguish a conditional count at its attainable
+  limit from missing categories or numerical stopping. MML reports why
+  population variance remains uncertain. See `?mfrmr_messages`.
+
+- When comparing scoring plans, you can now see whether an interval
+  supports your target for ranking or for an absolute decision. A high
+  point estimate can still leave the choice uncertain. See `?mfrm_d_study`.
+  Plans are withheld if REML convergence cannot be verified.
+- Check which responses keep raters connected and how missing scores
+  affect comparisons in paired speaking tests. Compare shared and
+  single-rated work to investigate how raters were assigned.
+  See `?check_mfrm_connectivity`.
+- Rating simulation now preserves small differences on scales with a
+  large common offset and handles the lower sampling endpoint.
 
 ## Changes since CRAN 0.3.2
 

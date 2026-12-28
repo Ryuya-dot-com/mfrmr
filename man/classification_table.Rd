@@ -19,12 +19,21 @@ classification_table(
   using ordinary MML or JML without interactions, or a testlet calibration
   from \code{\link{fit_mfrm_testlet}}. The default requires a ready fit.}
   \item{rating_plan}{A \code{data.frame} listing the planned facet cells (one row per rating in one examinee's assessment plan). For \code{mfrm_testlet}, include the testlet block column(s) alongside any fixed facets. Defaults to the unique observed combinations.}
-  \item{cut_scores}{Sorted numeric vector of true ability cutoffs in logits.
+  \item{cut_scores}{For an explicit ability threshold use \code{list(logit = 0)}.
+  Fair-score lists are rejected. Numeric input retains its original unit.
+  Sorted numeric vector of true ability cutoffs in logits.
   The argument with the same name in \code{\link{mfrm_analysis}} uses
   Fair(M) on the rubric scale.}
-  \item{score_cuts}{Nondecreasing integer cutoffs for Lee's decision,
+  \item{score_cuts}{Use \code{list(category_sum = 6)} for a zero-based
+  category sum. With four ratings from 1 to 4 the same cutoff can be
+  specified as \code{list(rubric_sum = 10)}. This conversion requires
+  equally spaced rubric points and an exact grid point. The same options
+  apply to \code{combined_score_cuts} using the total number of ratings.
+  Nondecreasing integer cutoffs for Lee's decision,
   one per true cut, from 0 through the maximum category sum plus one.
-  Subtract the rating minimum from each score before summing. The default
+  Sum zero-based category indices. For integer scales without
+  \code{rating_levels}, subtract the rating minimum from each score.
+  The default
   divides the attainable span evenly, then rounds to integer cutoffs.
   Changing the logit values alone leaves these cutoffs unchanged.}
   \item{theta}{Numeric vector of latent ability evaluation points.}
@@ -33,7 +42,7 @@ classification_table(
   \code{"fitted"} for the MML or \code{mfrm_testlet} pilot population with
   positive SD. Omit \code{theta} for an automatic grid, or supply strictly
   increasing points with at least one per true category.}
-  \item{operational_cuts}{Sorted numeric vector of operational logit ability cutoffs used by Rudner's decision rule (defaults to \code{cut_scores}).}
+  \item{operational_cuts}{Accepts \code{list(logit = ...)}. Sorted numeric vector of operational logit ability cutoffs used by Rudner's decision rule (defaults to \code{cut_scores}).}
   \item{facets}{Optional character vector mapping \code{rating_plan} column names to model facets.}
   \item{additional_plan}{Optional data frame in the same format as
   \code{rating_plan}, containing only the new rating cells. The original
@@ -113,6 +122,16 @@ explicit plan when people receive only a subset. Compare the actual
 \code{ScoreCut} with \code{ExpectedSumAtTrueCut} in \code{cuts}.
 The latter is a model expectation and may be fractional. Set the integer
 boundary from the scoring policy before comparing decisions.
+
+For a fitted \code{rating_levels} rubric, \code{calibration$score_map}
+maps original grades to the zero-based indices used for \code{score_cuts},
+\code{combined_score_cuts}, \code{SumScore} and all expected sums.
+For example, the grades 1, 1.5 and 2 have indices 0, 1 and 2. The
+grades 1.5 and 2 yield a category sum of 3 and a raw sum of 3.5.
+For unevenly spaced grades, a category sum across multiple ratings does
+not generally determine the raw total. Such plans return \code{NA} for
+\code{RawSum} and label bootstrap columns by \code{SumScore}. These
+forecasts cannot represent a policy based on the sum of uneven grades.
 }
 
 \subsection{Population weights and integration grid}{
@@ -218,7 +237,9 @@ converged, ready and usable counts, \code{BootstrapSE}, \code{Lower95},
 \code{Upper95}, \code{FractionWorse} (the fraction of usable draws
 below zero) and \code{Reason}. The SE needs two usable draws. The
 central percentile limits use \code{quantile(type = 6)} and require
-at least 39 usable draws. Tail estimates from few draws are coarse.
+at least 4000 draws with all refits usable and distinct endpoints.
+This targets 100 expected draws per tail. Inspect \code{BootstrapStatus}.
+These exploratory percentiles do not guarantee 95 percent coverage.
 For unsupported pilots the point forecast is retained with a warning
 and unavailable bootstrap statistics.
 
@@ -315,6 +336,9 @@ gain <- boot$by_score[, c("10", "11")] \%*\% c(.4, .6)
 usable <- gain[is.finite(gain)]
 c(usable = length(usable), bootstrap_se = stats::sd(usable))
 # Apply the same minimum usable count as the package for percentile limits.
-if (length(usable) >= 39L) stats::quantile(usable, c(.025, .975), type = 6)
+if (length(usable) >= 4000L && length(usable) == length(gain)) {
+  limits <- stats::quantile(usable, c(.025, .975), type = 6)
+  if (diff(limits) > 0) print(limits)
+}
 }
 }

@@ -124,6 +124,9 @@ Use \code{plot(gt, type = "dstudy")} for a G-study and
 \code{view = "overlay"} to compare both on one set of axes.
 For multivariate projections, match the scenario and score to rows of
 \code{d$coefficients} before comparing allocations.
+For REML grids with \code{d_interval}, vertical bars show the requested
+intervals. Check the decision column when a bar touches a target or
+is missing. The workflow frontier still follows point predictions.
 Henderson and REML curves vary the first random facet count along the
 horizontal axis and group by the second, if present. With more random
 facets the plot shows a slice of the grid. Inspect
@@ -198,8 +201,14 @@ MnSq with unavailable ZSTD has a separate status. With
 \code{fit_method = "both"} on an MML fit, the symbols identify the
 methods and a segment connects each available pair. Error bars use
 the plug-in Real SE when available, including on posterior plots.
-Fixed measures have no estimated interval. Review the notes when the
-fit is not ready for screening.
+Fixed measures have no estimated interval. Locations with an unidentified
+origin are withheld even if optimization converges. The caption reports
+omitted locations. Local fit diagnostics can remain available in tables.
+After a failed calibration, any remaining diagnostic points are descriptive
+and decisions stay pending. The person score, quality control, person fit
+and residual quantile panels show the reason for withholding the plot.
+With cuts, the person panel retains the decision tables with all cases
+pending and no plotted coordinates.
 
 For \code{type = "persons"} and \code{type = "qc"}, Infit and Outfit follow
 the workflow's diagnostic method, or the fitted model's default if none was
@@ -221,7 +230,11 @@ for each set of steps at zero facet locations, except that two-facet
 step models use each observed pair's fitted location and discrimination.
 For these fits \code{plot(fit, type = "category_curves")} uses the
 observed pairs by default. Supply both facet columns in \code{newdata}
-to select specific pairs.
+to select specific pairs. Category and step plots require successful
+calibration. Information plots always label exposure or the reference
+context, even when \code{show_notes = FALSE}. Specify the plan and grouping
+when computing information. Passing them or \code{newdata} to a plot of
+saved information raises an error.
 
 Bias forests show individual, unadjusted 95\% intervals. Local cells use their
 reported t degrees of freedom, pairwise contrasts use the selected Welch df,
@@ -251,6 +264,12 @@ by shape and column, and their positions in logits.
 Unavailable averages are grey (black in monochrome). When calibration
 requires review, colours are withheld and any remaining bars are grey.
 Stars and densities do not show individual scores.
+Use \code{person_group} only for histograms or densities. Individual
+Fair average tiles cannot be combined with grouped histograms, density
+overlays or rater markers. Use \code{person_fill = "constant"} with
+\code{fair_average = TRUE} to show the shared ruler with these displays.
+Locations with an unidentified origin are omitted. If calibration fails,
+any remaining positions are provisional and rater screening is withheld.
 
 For grouped distributions and rater annotations on Wright maps, five
 additional arguments are supported (and misspelled arguments raise an error):
@@ -377,7 +396,9 @@ subtraction and the population assumptions. In the default forest view,
 A blank row with a reason means the contrast was withheld.
 
 The \code{"persons"} plot retains finite ability and Fair(M) pairs.
-With \code{cut_scores}, a ring identifies a pending decision. A line is
+With \code{cut_scores}, a ring identifies a pending decision.
+If calibration did not converge, the figure leaves all decisions pending
+and the pass-rate sensitivity plot is unavailable. A line is
 a rubric cutoff, not a decision on every plotted person. The minimum
 number of positive-weight ratings is \code{min_obs_for_decision} (default
 two for a fit). Use \code{attr(p, "cut_table")} for the full denominators

@@ -76,6 +76,9 @@
   # Recompute observed harmonic denominators and coefficients from saved variance components.
   refresh_rows <- function(d) {
     z <- .mfrm_gstudy_metrics(d$UniverseVar, d$RelErrorVar, d$AbsErrorVar)
+    if (isTRUE(x$reml_design$missing_fixed > 0L))
+      z$GStatus <- z$PhiStatus <- sprintf("Missing positive-weight fixed cells for %d person(s)",
+                                          x$reml_design$missing_fixed)
     d[names(z)] <- z
     d
   }
@@ -206,7 +209,7 @@
     stop("Diagnostic `data` must contain the calibration rating and weight columns.", call. = FALSE)
   if (nrow(data) != enc$n_obs)
     data <- .mfrm_recode_fit_input(data, enc$person_col, enc$base_facets, enc$score_col, enc$missing_codes)
-  input <- .mfrm_ingest_ratings(data, enc$person_col, enc$base_facets, enc$score_col, enc$weight_col)
+  input <- .mfrm_ingest_ratings(data, enc$person_col, enc$base_facets, enc$score_col, enc$weight_col, enc$rating_levels)
   data <- input$data[input$keep, , drop = FALSE]
   mismatch <- "Diagnostic `data` must match the retained calibration ratings and weights."
   if (nrow(data) != enc$n_obs) stop(mismatch, call. = FALSE)
@@ -594,22 +597,29 @@
       isTRUE(fit$control$interaction_l2_pen > 0) ||
       (length(e$person_anchor) && any(is.finite(e$person_anchor))) ||
       !isTRUE(all(e$weight == 1)) || !isTRUE(all(fit$alpha_obs == 1)) ||
-      !is.finite(fit$loglik)) return(NA_real_)
+      !is.finite(fit$loglik)) return(list(zero_sd_loglik = NA_real_, score_at_zero = NA_real_))
   mu <- drop(e$pop_X_mat %*% fit$population$coefficients)
   eta <- mu[e$person0 + 1L] + .mfrm_fitted_offset(fit)
   total <- 0
+  residual <- numeric(e$n_obs)
+  variance <- 0
   for (start in seq.int(1L, e$n_obs, by = 8192L)) {
     i <- start:min(start + 8191L, e$n_obs)
     pr <- .mfrm_eval_row_predictions(eta[i], fit$step_cumulative, e$step_group0[i],
-      e$step_cat_min, e$step_cat_max, e$rating_min)$probs
-    total <- total + sum(log(pr[cbind(seq_along(i), e$score0[i] + 1L)]))
+      e$step_cat_min, e$step_cat_max, e$rating_min)
+    total <- total + sum(log(pr$probs[cbind(seq_along(i), e$score0[i] + 1L)]))
+    residual[i] <- e$score0[i] + e$rating_min - pr$expected
+    variance <- variance + sum(pr$variance)
   }
-  total
+  # Right derivative with respect to variance at zero, holding all other
+  # coefficients fixed. Combine a person's rows before squaring their score.
+  score <- (sum(rowsum(residual, e$person0, reorder = FALSE)^2) - variance) / 2
+  list(zero_sd_loglik = total, score_at_zero = score)
 }
 
 .mfrm_readiness <- function(fit) {
   .mfrm_validate_fit(fit)
-  reasons <- character()
+  reasons <- fit$encoding[["cml_selection_hold"]] %||% character()
   if (!is.null(fit$error) && nzchar(fit$error))
     reasons <- c(reasons, "solver_error")
   if (!is.null(fit$quadrature_check) && !isTRUE(fit$quadrature_check$stable))
@@ -640,11 +650,16 @@
   if (!is.null(score_col) && is.factor(fit$encoding$retained_data[[score_col]])) {
     reasons <- c(reasons, "factor_score_input")
   }
+  variance_check <- NULL
   if (identical(fit$method, "MML")) {
-    zero <- fit$population$zero_sd_loglik
-    if (is.null(zero)) zero <- .mfrm_zero_sd_loglik(fit)
-    if (is.finite(zero) && fit$loglik - zero <= 64 * .Machine$double.eps * (1 + abs(zero)))
+    pop <- fit$population
+    if (is.null(pop$zero_sd_loglik) || is.null(pop$score_at_zero))
+      pop <- .mfrm_zero_sd_loglik(fit)
+    zero <- pop$zero_sd_loglik
+    if (is.finite(zero) && fit$loglik - zero <= 64 * .Machine$double.eps * (1 + abs(zero))) {
       reasons <- c(reasons, "population_variance_not_resolved")
+      variance_check <- list(status = "no_gain_over_zero", score_at_zero = pop$score_at_zero)
+    }
     rank_check <- if ("population_location_rank" %in% names(fit)) fit$population_location_rank else
       .mfrm_population_location_rank(fit$encoding, exclude_interactions = isTRUE(fit$control$interaction_l2_pen > 0))
     if (length(conditional_rank$population_flat) ||
@@ -653,9 +668,23 @@
     }
   }
   V <- fit$xi_covariance_model
+  # Selection withholding removes the inverse after checking the original
+  # information. Retain the numerical verdict when re-reading that fit.
+  if (length(fit$encoding[["cml_selection_hold"]]) && !is.null(fit[["readiness"]]) && all(is.na(V))) {
+    reasons <- c(reasons, intersect(fit$readiness$reason_codes, "structural_information_unavailable"))
+    V <- NULL
+  }
   if (length(V) && (any(!is.finite(V)) ||
       inherits(try(chol(V), silent = TRUE), "try-error"))) {
     reasons <- c(reasons, "structural_information_unavailable")
+    # The integrated likelihood can differ from the zero-variance limit by
+    # quadrature noise. Explain an already withheld fit near the lower limit.
+    if (identical(fit$method, "MML") && is.null(variance_check) &&
+        isTRUE(fit$population$variance < sqrt(.Machine$double.eps)) &&
+        is.finite(pop$score_at_zero) && pop$score_at_zero < 0) {
+      reasons <- c(reasons, "population_variance_not_resolved")
+      variance_check <- list(status = "near_zero_negative_score", score_at_zero = pop$score_at_zero)
+    }
   } else if (length(V) && identical(fit$model, "GPCM")) {
     # The GMFRM unit trades slopes against the ability scale. A log-slope or
     # log-SD standard error above 3 (a 95% interval spanning a factor of about
@@ -668,8 +697,11 @@
     # Near a zero-variance boundary, a flat likelihood yields huge Pop:log_sd SEs
     # and delta-method SD intervals like [-74, 74].
     log_sd_se <- sqrt(pmax(diag(V)["Pop:log_sd"], 0))
-    if (!is.finite(log_sd_se) || log_sd_se > 3)
+    if (!is.finite(log_sd_se) || log_sd_se > 3) {
       reasons <- c(reasons, "population_variance_not_resolved")
+      if (is.null(variance_check))
+        variance_check <- list(status = "weak_log_sd", log_sd_se = unname(log_sd_se))
+    }
   }
   if (!is.finite(fit$loglik) || any(!is.finite(fit$xi))) reasons <- c(reasons, "nonfinite_calibration")
   if (isTRUE(boundary$detected)) reasons <- c(reasons, "structural_likelihood_boundary")
@@ -694,6 +726,8 @@
   }
   base_ready$overall_status <- local$overall_status
   base_ready$local <- local
+  base_ready$category_bounds <- boundary$category_bounds
+  base_ready$variance_check <- variance_check
   base_ready
 }
 
@@ -714,6 +748,7 @@
   if (is.null(step_audit)) step_audit <- .mfrm_step_support_audit(fit)
   codes <- readiness$reason_codes %||% character()
   hard_fatal_codes <- c(
+    "cml_score_selection", "cml_quota_selection",
     "solver_error", "nonfinite_calibration", "population_variance_not_resolved",
     "repeated_rating_cells_require_review", "unmatched_anchor", "factor_score_input",
     "nonunit_observation_weights_inference_unvalidated", "structural_boundary_not_checked"
@@ -824,7 +859,8 @@
     }
   }
 
-  boundary_explained <- isTRUE(boundary$detected) && any(is_sep)
+  boundary_explained <- isTRUE(boundary$detected) && any(is_sep) &&
+    !(identical(fit$method, "CML") && !isTRUE(fit$converged))
   has_fatal <- any(codes %in% hard_fatal_codes) ||
     (!boundary_explained && any(codes %in% boundary_secondary_codes))
   connected <- isTRUE(fit$connectivity$connected)
@@ -957,6 +993,8 @@
 
 # Give one first check. Keep all reasons on the result for follow-up.
 .mfrm_review_action <- function(codes, interactions = NULL, local_readiness = NULL) {
+  if (any(codes %in% c("cml_score_selection", "cml_quota_selection")))
+    return("Ordinary CML omits first-score or quota selection. Check the assignment rule and all first ratings before choosing an estimator.")
   if ("repeated_rating_cells_require_review" %in% codes)
     return("Match repeated rows to the original scoring records. Check for duplicate imports and separate occasions.")
   if ("unmatched_anchor" %in% codes)
@@ -976,7 +1014,7 @@
   if (any(codes %in% c("unobserved_step_category", "step_locations_not_verified")))
     return("Compare category counts for each set of steps with the rubric. Keep permitted categories even when unused.")
   if ("population_variance_not_resolved" %in% codes)
-    return("The fitted likelihood does not improve on zero population variance at the fitted locations and steps. Withhold intervals and review the population model.")
+    return("Population variance is unresolved. Review the zero-variance check and the standard error of log SD before using intervals.")
   if ("disconnected_design" %in% codes)
     return("Check which performances link the panels. Keep comparisons within linked groups unless a common scale is justified.")
   if ("population_assumption_linked" %in% codes)
@@ -1045,12 +1083,16 @@
 .mfrm_current_boundary <- function(fit) {
   boundary <- fit$boundary_audit
   needs_boundary_recheck <- is.null(boundary) ||
+    (identical(fit$method, "CML") && identical(boundary$status, "not_converged")) ||
     (.mfrm_ordinary_jml(fit) && !identical(boundary$audit_version, 3L)) ||
     (identical(fit$method, "JML") && identical(fit$model, "GPCM") && !identical(boundary$audit_version, 5L)) ||
     (fit$method %in% c("CML", "JML", "MML") && identical(boundary$status, "not_applicable")) ||
     (identical(fit$method, "MML") && identical(fit$encoding$pop_mode, 1L) && !identical(boundary$audit_version, 2L))
   if (needs_boundary_recheck)
     boundary <- .mfrm_structural_boundary(fit)
+  else if (identical(fit$method, "CML") && isTRUE(boundary$detected) &&
+           !"category_bounds" %in% names(boundary))
+    boundary$category_bounds <- .mfrm_cml_category_bounds(fit$encoding)
   boundary
 }
 
@@ -1250,26 +1292,26 @@
 }
 
 .mfrm_observation_basis <- function(e) {
-  facet_values <- lapply(seq_along(e$base_facets), function(f)
+  facet_values <- lapply(.mfrm_order_radix(e$base_facets), function(f)
     e$facet_levels[[f]][e$facet_mat0[, f] + 1L])
   d <- c(list(e$person_levels[e$person0 + 1L]), facet_values,
     list(e$score0, e$weight, e$step_cat_min[e$step_group0 + 1L],
          e$step_cat_max[e$step_group0 + 1L]))
-  order_rows <- do.call(order, d)
+  order_rows <- do.call(.mfrm_order_radix, d)
   lapply(d, function(column) unname(column[order_rows]))
 }
 
 .mfrm_same_likelihood_basis <- function(a, b) {
   if (!identical(a$method, b$method) || !a$method %in% c("MML", "CML")) return(FALSE)
   ea <- a$encoding; eb <- b$encoding
-  if (!identical(ea$base_facets, eb$base_facets) ||
-      !identical(ea$rating_min, eb$rating_min) || !identical(ea$rating_max, eb$rating_max)) return(FALSE)
+  if (!setequal(ea$base_facets, eb$base_facets) ||
+      !identical(ea$rating_levels, eb$rating_levels) || !identical(ea$rating_min, eb$rating_min) || !identical(ea$rating_max, eb$rating_max)) return(FALSE)
   if (!identical(a$control$xtreme, b$control$xtreme) ||
       !identical(.mfrm_observation_basis(ea), .mfrm_observation_basis(eb))) return(FALSE)
   p_anc_map <- function(e) {
     if (!length(e$person_anchor) || !any(is.finite(e$person_anchor))) return(numeric(0))
     idx <- which(is.finite(e$person_anchor))
-    stats::setNames(as.double(e$person_anchor[idx]), e$person_levels[idx])[sort(e$person_levels[idx])]
+    stats::setNames(as.double(e$person_anchor[idx]), e$person_levels[idx])[.mfrm_sort_radix(e$person_levels[idx])]
   }
   if (!identical(p_anc_map(ea), p_anc_map(eb))) return(FALSE)
   qa <- a$quadrature_check
@@ -1283,16 +1325,23 @@
   identical(a$control[controls], b$control[controls])
 }
 
-.mfrm_same_observations <- function(a, b) {
-  if (!.mfrm_same_likelihood_basis(a, b)) return(FALSE)
+# Matching the observations by label includes both coordinates of observed
+# step-formula cells and the category bounds. Do this once per fit in a chain.
+.mfrm_same_observations <- function(a, b, likelihood_checked = FALSE) {
+  if (!likelihood_checked && !.mfrm_same_likelihood_basis(a, b)) return(FALSE)
   ea <- a$encoding; eb <- b$encoding
-  # Interactions may add a model column, but the observed facets must agree.
-  if (!identical(ea$facet_signs[seq_along(ea$base_facets)], eb$facet_signs[seq_along(eb$base_facets)])) return(FALSE)
-  if (!all(c(a$model, b$model) %in% c("RSM", "PCM")) &&
-      (!identical(ea$pop_X_mat, eb$pop_X_mat) || !identical(ea$pop_col_names, eb$pop_col_names))) return(FALSE)
-  if (ea$model_code == 1L && eb$model_code == 1L && !identical(ea$step_facet, eb$step_facet)) return(FALSE)
+  if (!identical(ea$facet_signs[seq_along(ea$base_facets)],
+                 eb$facet_signs[match(ea$base_facets, eb$base_facets)])) return(FALSE)
+  if (!all(c(a$model, b$model) %in% c("RSM", "PCM"))) {
+    if (!identical(ea$pop_col_names, eb$pop_col_names)) return(FALSE)
+    if (ncol(ea$pop_X_mat)) {
+      ix <- match(ea$person_levels, eb$person_levels)
+      if (!identical(as.vector(ea$pop_X_mat), as.vector(eb$pop_X_mat[ix, , drop = FALSE]))) return(FALSE)
+    }
+  }
   if (ea$model_code == 1L && eb$model_code == 1L &&
-      !identical(ea$step_design$cells, eb$step_design$cells)) return(FALSE)
+      (!identical(ea$step_facet, eb$step_facet) ||
+       !setequal(names(ea$step_design$cells), names(eb$step_design$cells)))) return(FALSE)
   if (a$method == "MML" && ea$pop_mode == 0L && eb$pop_mode == 0L && !identical(ea$fixed_sigma, eb$fixed_sigma)) return(FALSE)
   if (ea$n_slope_facets > 0L && eb$n_slope_facets > 0L && ea$slope_formula != eb$slope_formula) return(FALSE)
   TRUE
@@ -1324,7 +1373,21 @@
     (match(as.character(newdata[[im$facet_a]]), enc$facet_levels[[ia]]) - 1L) * enc$facet_n_levels[ib] +
       match(as.character(newdata[[im$facet_b]]), enc$facet_levels[[ib]])
   })
-  multiplier <- if (type == "link") rep(1, n) else ev$variance * if (full) alpha else 1
+  # For reported grade h(k), the derivative in the response logit is
+  # Cov(h(k), k). Step derivatives use the same centered grade probabilities.
+  response_derivative <- ev$variance
+  if (type != "link") {
+    grades <- 0:K
+    mu <- ev$expected - enc$rating_min
+    if (!is.null(enc$rating_levels)) {
+      grades <- enc$rating_levels - enc$rating_levels[1L]
+      mu <- as.vector(ev$probs %*% grades)
+    }
+    centered <- sweep(matrix(rep(grades, each = n), n, K + 1L), 1L, mu, "-")
+    weighted <- ev$probs * centered
+    if (!is.null(enc$rating_levels)) response_derivative <- as.vector(weighted %*% (0:K))
+  }
+  multiplier <- if (type == "link") rep(1, n) else response_derivative * if (full) alpha else 1
   for (f in which(lay$facet_len > 0L)) {
     B <- .mfrm_facet_basis(enc, f)[indices[[f]], , drop = FALSE]
     if (anyNA(indices[[f]])) {
@@ -1335,12 +1398,10 @@
     G[, lay$facet_start[f] + seq_len(lay$facet_len[f])] <- B * (enc$facet_signs[f] * multiplier)
   }
   if (!is.null(pop_X_new) && ncol(pop_X_new) > 0L && ncol(G) >= lay$n_xi + ncol(pop_X_new)) {
-    pop_mult <- if (type == "link") rep(1, n) else alpha * ev$variance
+    pop_mult <- if (type == "link") rep(1, n) else alpha * response_derivative
     G[, lay$n_xi + seq_len(ncol(pop_X_new))] <- pop_X_new * pop_mult
   }
   if (type == "link") return(G)
-  centered <- sweep(matrix(rep(0:K, each = n), n, K + 1L), 1L, ev$expected - enc$rating_min, "-")
-  weighted <- ev$probs * centered
   step_B <- .mfrm_step_basis(enc, lay)
   if (lay$step_len > 0L) {
     for (g in unique(sg0 + 1L)) {
@@ -1355,8 +1416,8 @@
     slope_derivative <- if (full) {
       cumulative <- fit$step_cumulative[sg0 + 1L, , drop = FALSE]
       cumulative[!is.finite(cumulative)] <- 0
-      alpha * ((theta + base_eta) * ev$variance - rowSums(weighted * cumulative))
-    } else alpha * theta * ev$variance
+      alpha * ((theta + base_eta) * response_derivative - rowSums(weighted * cumulative))
+    } else alpha * theta * response_derivative
     for (s in which(enc$slope_q > 0L)) {
       f <- enc$slope_facets0[s] + 1L
       if (anyNA(indices[[f]])) stop("Prediction SE requires known slope-facet levels.", call. = FALSE)
@@ -1444,7 +1505,12 @@
   if (!is.null(fit$error) && nzchar(fit$error))
     return(list(detected = FALSE, status = "information_unavailable", audit_version = if (gm_jml) version else 3L))
   if (.mfrm_ordinary_jml(fit)) return(.mfrm_jml_boundary(fit))
-  if (identical(fit$method, "CML")) return(.mfrm_cml_boundary(fit))
+  if (identical(fit$method, "CML")) {
+    audit <- .mfrm_cml_boundary(fit)
+    if (isTRUE(audit$detected))
+      audit["category_bounds"] <- list(.mfrm_cml_category_bounds(fit$encoding))
+    return(audit)
+  }
   result <- list(detected = FALSE, status = "not_applicable", audit_version = version)
   if (gm_jml) {
     enc <- fit$encoding

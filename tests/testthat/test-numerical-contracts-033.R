@@ -682,34 +682,41 @@ test_that("classification_table, WLE weights, predict ability checks, and facet/
   expect_identical(as.integer(cls_def$cuts$ScoreCut), 1L)
 
   # B4: Weighted WLE 3-way parity (stored WLE vs newdata with weights vs frequency-expanded newdata) across RSM and GPCM
+  # The frequency expansion explicitly models conditionally independent occasions.
   d_wt <- d
   d_wt$W <- ifelse(d_wt$Score == 4, 5, 1)
   d_exp_freq <- d_wt[rep(seq_len(nrow(d_wt)), d_wt$W), c("Person", "Rater", "Criterion", "Score")]
   rownames(d_exp_freq) <- NULL
 
+  # Keep the numerical SE oracle on the same native path. A frequency
+  # equivalence does not validate independence of weighted observations.
+  check_weighted_wle <- function(fit) {
+    for (ratings in list(d_wt, d_exp_freq)) {
+      public <- predict(fit, newdata = ratings, type = "wle")
+      expect_equal(public$Estimate, fit$person$WLE, tolerance = 1e-13)
+      expect_true(all(is.na(public$SE)))
+      expect_true(all(public$Status == "point_only/nonunit_observation_weights_inference_unvalidated"))
+      rows <- mfrmr:::.mfrm_newdata_parameters(fit, ratings)
+      raw <- mfrmr:::.mfrm_fixed_wle(fit, ratings, rows, incoming = FALSE)
+      expect_true(all(is.finite(raw$SE)))
+      expect_equal(raw$SE, fit$person$WLE_SE, tolerance = 1e-13)
+    }
+  }
+
   f_rsm_w <- fit_mfrm(d_wt, "Person", c("Rater", "Criterion"), "Score", weight = "W",
-                      method = "MML", person_score = "WLE",
+                      method = "MML", person_score = "WLE", spec = list(repeated_ratings = "independent"),
                       control = list(quad_points = 15L, mml_integration = "fixed"))
-  w_rsm_nd <- predict(f_rsm_w, newdata = d_wt, type = "wle")
-  w_rsm_ex <- predict(f_rsm_w, newdata = d_exp_freq, type = "wle")
-  expect_equal(w_rsm_nd$Estimate, f_rsm_w$person$WLE, tolerance = 1e-13)
-  expect_equal(w_rsm_ex$Estimate, f_rsm_w$person$WLE, tolerance = 1e-13)
-  expect_equal(w_rsm_nd$SE, f_rsm_w$person$WLE_SE, tolerance = 1e-13)
-  expect_equal(w_rsm_ex$SE, f_rsm_w$person$WLE_SE, tolerance = 1e-13)
+  check_weighted_wle(f_rsm_w)
 
   for (st in c("full_predictor", "ability_only")) {
     f_gp_w <- fit_mfrm(
       d_wt, "Person", c("Rater", "Criterion"), "Score", weight = "W",
       model = "GPCM", slope_facet = "Criterion", method = "MML", person_score = "WLE",
-      spec = list(slope_type = st, gpcm_mml_identification = "fixed_standard_normal"),
+      spec = list(slope_type = st, gpcm_mml_identification = "fixed_standard_normal",
+                  repeated_ratings = "independent"),
       control = list(quad_points = 15L, mml_integration = "fixed")
     )
-    w_gp_nd <- predict(f_gp_w, newdata = d_wt, type = "wle")
-    w_gp_ex <- predict(f_gp_w, newdata = d_exp_freq, type = "wle")
-    expect_equal(w_gp_nd$Estimate, f_gp_w$person$WLE, tolerance = 1e-13)
-    expect_equal(w_gp_ex$Estimate, f_gp_w$person$WLE, tolerance = 1e-13)
-    expect_equal(w_gp_nd$SE, f_gp_w$person$WLE_SE, tolerance = 1e-13)
-    expect_equal(w_gp_ex$SE, f_gp_w$person$WLE_SE, tolerance = 1e-13)
+    check_weighted_wle(f_gp_w)
   }
 
   # A6: predict() disambiguates Person = "Theta", rejects factor ability, and forbids recycling length 2 into 3

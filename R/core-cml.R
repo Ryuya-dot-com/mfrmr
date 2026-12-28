@@ -192,6 +192,46 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
     alt
 }
 
+# Describe a verified CML boundary on the original rubric. These are count
+# limits for the observed rosters and totals, not a substitute for the model LP.
+.mfrm_cml_category_bounds <- function(enc) {
+    group <- enc$step_group0 + 1L
+    width <- enc$step_cat_max - enc$step_cat_min
+    score <- enc$score0 - enc$step_cat_min[group]
+    person <- match(enc$person0, unique(enc$person0))
+    totals <- rowsum(cbind(score, width[group] - score), person, reorder = FALSE)
+    up <- totals[, 1L]
+    down <- totals[, 2L]
+    hits <- list()
+    for (g in seq_along(width)) {
+        w <- width[g]
+        if (w == 0L) next
+        ix <- which(group == g)
+        m <- tabulate(person[ix], nrow(totals))
+        counts <- tabulate(score[ix] + 1L, w + 1L)
+        for (k in 0:w) {
+            # Each occurrence needs k points from the minimum and w-k
+            # from the maximum. The other ratings fill any remaining total.
+            high <- sum(pmin(m, if (k) up %/% k else m, if (w > k) down %/% (w-k) else m))
+            low <- if (k == 0L) sum(pmax(0, m-up)) else if (k == w) sum(pmax(0, m-down)) else {
+                # An interior category can be avoided whenever another
+                # ladder has room to move. With this ladder alone the gaps
+                # are a lone observation, a one-point move or odd parity.
+                sum(up + down == m*w & ((m == 1L & up == k) |
+                    (k == 1L & up == 1L) | (k == w-1L & down == 1L) |
+                    (w == 2L & up %% 2L == 1L)))
+            }
+            n <- counts[k + 1L]
+            if (low < high && (n == low || n == high))
+                hits[[length(hits) + 1L]] <- data.frame(StepGroup = enc$step_owners[g],
+                    Category = if (is.null(enc$rating_levels)) enc$rating_min + enc$step_cat_min[g] + k
+                               else enc$rating_levels[enc$step_cat_min[g] + k + 1L],
+                    Observed = n, Minimum = low, Maximum = high)
+        }
+    }
+    do.call(rbind, hits)
+}
+
 # A conditional sufficient statistic lies on a likelihood boundary if a
 # direction maximizes the observed statistic with a strict gain over some
 # other rating pattern having the same person total.
@@ -200,9 +240,10 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
     lay <- fit$xi_layout
     q <- lay$n_xi
     if (!q) return(list(detected = FALSE, status = "no_free_structural_parameters"))
-    if (!isTRUE(fit$converged)) return(list(detected = FALSE, status = "not_converged"))
+    # The support is determined by the design and scores. A failed optimizer
+    # can still have a verified separating direction, even without a Hessian.
     V <- fit$xi_covariance_model
-    if (require_covariance && (nrow(V) != q || any(!is.finite(V))))
+    if (require_covariance && isTRUE(fit$converged) && (nrow(V) != q || any(!is.finite(V))))
         return(list(detected = FALSE, status = "information_unavailable"))
 
     cache <- enc$cml_cache

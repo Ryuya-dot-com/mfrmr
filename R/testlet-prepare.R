@@ -74,7 +74,8 @@
                                   missing = c("omit", "error"),
                                   on_unmatched_anchor = c("error", "warn"),
                                   repeated_ratings = c("review", "independent"),
-                                  design_only = FALSE) {
+                                  design_only = FALSE,
+                                  rating_levels = NULL) {
   if (!is.character(model) || !length(model) || is.na(model[1L])) {
     stop("`model` must be one of 'RSM', 'PCM', or 'GPCM' (alias 'GMFRM').", call. = FALSE)
   }
@@ -152,6 +153,12 @@
     full_df[[ic]] <- v
   }
   if (!is.null(dim(df[[score]]))) stop("`score` must be a vector.", call. = FALSE)
+  if (!is.null(rating_levels)) {
+    rating_levels <- .mfrm_rating_scale(rating_levels, rating_min, rating_max)
+    df[[score]] <- .mfrm_rating_codes(df[[score]], rating_levels)
+    rating_min <- 0L
+    rating_max <- length(rating_levels) - 1L
+  }
   raw_y <- .mfrm_score_values(df[[score]])
   if (any(!is.na(df[[score]]) & is.na(raw_y))) {
     stop("`score` must contain numeric integer category values.", call. = FALSE)
@@ -361,15 +368,9 @@
       if (anyDuplicated(paste(gf_col, gl_col, sep = "\r")) > 0L) {
         stop("`group_anchors` contains duplicate (Facet, Level) entries.", call. = FALSE)
       }
-      # Check single GroupValue per (Facet, Group) before dropping unmatched levels
-      fg_keys <- paste(gf_col, gg_col, sep = "\r")
-      for (fk in unique(fg_keys)) {
-        vals_fk <- unique(gv_col[fg_keys == fk])
-        if (length(vals_fk) != 1L) {
-          stop("Each (Facet, Group) in `group_anchors` must declare a single finite `GroupValue`.", call. = FALSE)
-        }
-      }
-      unmatched_g <- which(!mapply(function(f, lv) lv %in% facet_levels[[f]], gf_col, gl_col))
+      keep_g <- mapply(function(f, lv) lv %in% facet_levels[[f]], gf_col, gl_col)
+      .mfrm_check_anchor_groups(gf_col, gg_col, gv_col, keep_g)
+      unmatched_g <- which(!keep_g)
       if (length(unmatched_g) > 0L) {
         details <- vapply(unmatched_g, function(i) {
           cands <- facet_levels[[gf_col[i]]]
@@ -381,7 +382,6 @@
         warning(msg, call. = FALSE)
         has_unmatched_anchor <- TRUE
       }
-      keep_g <- mapply(function(f, lv) lv %in% facet_levels[[f]], gf_col, gl_col)
       if (any(keep_g)) {
         group_anchors_clean <- data.frame(
           Facet = gf_col[keep_g],
@@ -734,6 +734,7 @@
     step_owners = step_owners,
     n_step_groups = n_sg,
     score_levels = score_levels,
+    rating_levels = rating_levels,
     rating_min = r_min,
     rating_max = r_max,
     K = K,
@@ -840,7 +841,8 @@
     nm <- names(pr$facet_signs)[pr$facet_signs > 0L]
     if (length(nm)) nm else NULL
   } else NULL
-  .testlet_prepare_data(
+  # Retained scores already use model indices for an explicit rubric.
+  prep <- .testlet_prepare_data(
     data = pr$retained_data,
     person = pr$person_col,
     testlet = pr$testlet_cols,
@@ -862,6 +864,8 @@
     on_unmatched_anchor = if (isTRUE(pr$has_unmatched_anchor)) "warn" else "error",
     repeated_ratings = "independent"
   )
+  prep$rating_levels <- pr$rating_levels
+  prep
 }
 
 

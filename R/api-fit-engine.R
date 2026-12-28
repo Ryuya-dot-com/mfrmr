@@ -275,7 +275,7 @@
         StepFacet = rep.int(.mfrm_step_label(enc), length(step)),
         ScaleLevel = enc$step_owners[group],
         Step = paste0("Step_", step), StepIndex = step,
-        FromCategory = enc$rating_min + (step - 1L), ToCategory = enc$rating_min + step,
+        FromCategory = .mfrm_rating_values(enc)[step], ToCategory = .mfrm_rating_values(enc)[step + 1L],
         Estimate = as.numeric(t(raw$step_est)), ModelSE = as.numeric(t(raw$step_se)),
         SandwichSE = as.numeric(step_sw_se),
         Supported = step > enc$step_cat_min[group] & step <= enc$step_cat_max[group]
@@ -375,6 +375,7 @@
         xi_covariance_sandwich = xi_cov_sw, xi_layout = layout, local_bias = bias_df, encoding = enc, control = ctrl_list,
         error = if (!is.null(raw$error) && nzchar(raw$error)) as.character(raw$error) else NULL,
         elapsed_sec = elapsed_sec), class = "mfrm_fit")
+    out$rating_levels <- enc$rating_levels
     out$schema_version <- 1L
     if (identical(method_label, "JML") && identical(enc$model, "GPCM")) {
         out$summary$StructuralCovariance <- if (ctrl_list$facet_l2_pen == 0 && (ctrl_list$interaction_l2_pen %||% 0) == 0 && ctrl_list$slope_l2_pen == 0)
@@ -410,7 +411,7 @@
         .mfrm_conditional_location_rank(out)
     }
     if (identical(method_label, "MML"))
-        out$population$zero_sd_loglik <- .mfrm_zero_sd_loglik(out)
+        out$population <- c(out$population, .mfrm_zero_sd_loglik(out))
     out$readiness <- .mfrm_readiness(out)
     out$local_readiness <- out$readiness$local
     if (!is.null(out$local_readiness$facets) && nrow(out$local_readiness$facets) == nrow(out$facets)) {
@@ -446,8 +447,10 @@
         out$person$FairM[support$blocked] <- NA_real_
         out$person$FairZ[support$location] <- NA_real_
     }
+    out$person$FairM <- .mfrm_restore_midpoint(out$person$FairM, .mfrm_fair_midpoint(out))
     if (isTRUE(out$boundary_audit$detected))
         warning("No finite structural ", method_label, " estimate. ",
+            .mfrm_conditional_count_note(out$readiness),
             .mfrm_review_action("structural_likelihood_boundary", out$interactions, out$local_readiness),
             " More iterations cannot resolve separation. See ?mfrmr_messages.",
             call. = FALSE)
@@ -472,6 +475,15 @@
 
 
 # Estimator used by fit_mfrm(); result layout is independent of estimation method.
+# A complete conditional likelihood has no ability prior. Joint fits
+# report the person parameter estimated in the joint objective.
+.mfrm_check_person_score <- function(method, score) {
+  if (method == "CML" && score == "EAP")
+    stop("CML has no ability prior for EAP. Set `person_score` to 'auto' or 'WLE'.", call. = FALSE)
+  if (method %in% c("JML", "JML_jeffreys") && score != "auto")
+    stop(method, " reports joint estimates. Use `person_score = 'auto'`.", call. = FALSE)
+}
+
 .mfrm_estimate <- function(data,
                           person,
                           facets,
@@ -520,7 +532,7 @@
                           maxit = 400L,
                           reltol = 1e-9, on_unmatched_anchor = "error", repeated_ratings = "review", missing_codes = NULL,
                           max_categories = 50L,
-                          step_formula = NULL, .encoded = NULL) {
+                          step_formula = NULL, .encoded = NULL, rating_levels = NULL) {
   t0 <- proc.time()[[3L]]
   model <- .mfrm_model_code(model)
   method_in <- method[1L]
@@ -559,13 +571,18 @@
          call. = FALSE)
   }
   person_score <- match.arg(person_score)
+  .mfrm_check_person_score(method_in, person_score)
+  if (jml_penalty != "none" && method_in != "JML_jeffreys")
+    stop("`jml_penalty` is only available for JML.", call. = FALSE)
   centering_scope <- match.arg(centering_scope)
   mml_integration <- match.arg(mml_integration)
   slope_type <- match.arg(slope_type)
   gpcm_mml_identification <- match.arg(gpcm_mml_identification)
   gpcm_scale_unit <- match.arg(gpcm_scale_unit)
   facet_shrinkage <- match.arg(facet_shrinkage)
-  .mfrm_validate_estimation_options(model, method_in, mml_integration, facet_shrinkage, slope_prior_sd)
+  .mfrm_validate_estimation_options(model, method_in, mml_integration, facet_shrinkage, slope_prior_sd,
+                                    slope_facet, slope_reference, slope_type,
+                                    population_formula, person_data, person_id, population_sd)
 
   method_code <- switch(
     method_in,
@@ -596,7 +613,7 @@
     facet_interactions = facet_interactions,
     interaction_policy = interaction_policy,
     max_categories = max_categories,
-    step_formula = step_formula
+    step_formula = step_formula, rating_levels = rating_levels
   )
 
   if (is.null(.encoded) && !is.null(step_formula)) {
@@ -669,7 +686,8 @@
 
   raw <- mfrm_cpp_fast_fit_spec(enc, ctrl_list)
   out <- .mfrm_format_result(enc, raw, method_in, person_score, xtreme, ctrl_list, proc.time()[[3L]] - t0)
-  if (identical(mml_integration, "auto")) out <- .mfrm_refine_quadrature(out)
+  out <- if (identical(mml_integration, "auto")) .mfrm_refine_quadrature(out) else
+    .mfrm_check_manual_person_quadrature(out)
   if (identical(facet_shrinkage, "empirical_bayes")) {
     out <- .mfrm_activate_eb_facets(out, facet_prior_sd = facet_prior_sd)
   }
@@ -692,8 +710,7 @@
   raw <- mfrm_cpp_fast_fit_spec(e, ctrl)
   if (length(raw$error) && nzchar(raw$error)) stop(raw$error, call. = FALSE)
   reduced <- .mfrm_format_result(e, raw, fit$method, fit$score_method, ctrl$xtreme, ctrl)
-  if (auto) reduced <- .mfrm_refine_quadrature(reduced)
-  reduced
+  if (auto) .mfrm_refine_quadrature(reduced) else .mfrm_check_manual_person_quadrature(reduced)
 }
 
 .mfrm_activate_eb_facets <- function(out, facet_prior_sd = NULL) {
@@ -735,7 +752,7 @@
 #' @param category_support Optional per-level category support bounds.
 #' @param facet_formulas,facet_data Optional explanatory facet covariate models.
 #' @param quad_points Quadrature points for `MML` (default `31L`).
-#' @param mml_integration `"auto"` (MML default), `"fixed"`, or `"adaptive"`. Automatic refinement compares structural estimates, predictions, SEs and covariance; see [fit_mfrm()].
+#' @param mml_integration `"auto"` (MML default), `"fixed"`, or `"adaptive"`. See [fit_mfrm()] for automatic refinement and the person-level checks at a manually selected order.
 #' @param xtreme JML adjustment in weighted total-score units. The default
 #'   `0` leaves unanchored extreme totals without finite measures or Fair
 #'   averages. See [fit_mfrm()] for the effect on calibration.
@@ -808,7 +825,8 @@ mfrm_batch_fit <- function(data,
                            interaction_prior_sd = NULL,
                            facet_shrinkage = c("none", "empirical_bayes", "laplace"),
                            facet_prior_sd = NULL, on_unmatched_anchor = "error", repeated_ratings = "review", missing_codes = NULL,
-                           FUN = NULL, replicate_id = NULL, on_error = c("stop", "record")) {
+                           FUN = NULL, replicate_id = NULL, on_error = c("stop", "record"),
+                           rating_levels = NULL) {
   t0 <- proc.time()[[3L]]
   model <- .mfrm_model_code(model)
   method <- match.arg(method[1L], c("MML", "JML", "JML_jeffreys", "CML"))
@@ -840,12 +858,15 @@ mfrm_batch_fit <- function(data,
          call. = FALSE)
   }
   person_score <- match.arg(person_score)
+  .mfrm_check_person_score(method, person_score)
   centering_scope <- match.arg(centering_scope)
   facet_shrinkage <- match.arg(facet_shrinkage)
   if (missing(mml_integration) && method != "MML") mml_integration <- "fixed"
   mml_integration <- match.arg(mml_integration)
-  .mfrm_validate_estimation_options(model, method, mml_integration, facet_shrinkage, slope_prior_sd)
   slope_type <- match.arg(slope_type)
+  .mfrm_validate_estimation_options(model, method, mml_integration, facet_shrinkage, slope_prior_sd,
+                                    slope_facet, slope_reference, slope_type,
+                                    population_formula, person_data, person_id, population_sd)
   gpcm_mml_identification <- match.arg(gpcm_mml_identification)
   gpcm_scale_unit <- match.arg(gpcm_scale_unit)
   threads <- .mfrm_threads(threads)
@@ -857,7 +878,8 @@ mfrm_batch_fit <- function(data,
       any(!nzchar(trimws(facets))) || anyDuplicated(facets) || person %in% facets) {
     stop("`facets` must be a non-empty character vector of distinct non-person facet column names.", call. = FALSE)
   }
-  .mfrm_validate_category_support_df(category_support)
+  rating_levels <- .mfrm_rating_scale(rating_levels, rating_min, rating_max, missing_codes)
+  .mfrm_validate_category_support_df(.mfrm_code_endpoints(category_support, c("Min", "Max"), rating_levels))
   owner <- .mfrm_step_owner(model, step_facet, facets, slope_facet)
   method_code <- switch(method, JML = 0L, JML_jeffreys = 1L, MML = 2L, CML = 3L)
   bf_pair <- .mfrm_validate_bias_facets(bias_facets, facets)
@@ -902,7 +924,7 @@ mfrm_batch_fit <- function(data,
   user_rmin_declared <- !is.null(rating_min)
   user_rmax_declared <- !is.null(rating_max)
   support_errors <- NULL
-  infer_shared <- record && !is.null(score_matrix) && (is.null(rating_min) || is.null(rating_max))
+  infer_shared <- is.null(rating_levels) && record && !is.null(score_matrix) && (is.null(rating_min) || is.null(rating_max))
   if (is.null(score_matrix) && (!is.list(data) || is.data.frame(data) || !length(data)))
     stop("`data` must be a nonempty list of data.frames (or a template data.frame with `score_matrix`).", call. = FALSE)
   keys <- if (is.null(score_matrix)) {
@@ -924,6 +946,8 @@ mfrm_batch_fit <- function(data,
       stop("`score_matrix` must contain at least one column of finite integer-valued ratings or NA.", call. = FALSE)
     .mfrm_batch_design(data, score_matrix, rating_min, rating_max)
     keys <- .mfrm_batch_keys(ncol(score_matrix), colnames(score_matrix), replicate_id, FUN, return_fits, person_data)
+  }
+  if (!is.null(score_matrix) && is.null(rating_levels)) {
     tmp_df <- data
     tmp_df[[score]] <- score_matrix[, 1L]
     design <- .mfrm_recode_fit_input(tmp_df, person, facets, score, missing_codes)
@@ -970,16 +994,16 @@ mfrm_batch_fit <- function(data,
       rating_min <- limits[1L]
       rating_max <- limits[2L]
     }
-    if (anyNA(ratings) || keys$individual || record) {
-      # Preserve each replicate's original row numbers and reasons for omission.
-      template <- data
-      data <- lapply(seq_len(ncol(score_matrix)), function(i) {
-        d <- template
-        d[[score]] <- score_matrix[, i]
-        d
-      })
-      score_matrix <- NULL
-    }
+  }
+  if (!is.null(score_matrix) && (!is.null(rating_levels) || anyNA(ratings) || keys$individual || record)) {
+    # Encode each column on the original scale, preserving missing codes and row events.
+    template <- data
+    data <- lapply(seq_len(ncol(score_matrix)), function(i) {
+      d <- template
+      d[[score]] <- score_matrix[, i]
+      d
+    })
+    score_matrix <- NULL
   }
 
   if (!is.null(score_matrix)) {
@@ -1075,7 +1099,7 @@ mfrm_batch_fit <- function(data,
       stop(support_errors[i], call. = FALSE)
     pdata_i <- if (keys$individual) keys$person_data[[i]] else person_data
     enc <- .mfrm_encode_dataset(
-      data = data[[i]], person = person, facets = facets, score = score,
+      data = data[[i]], person = person, facets = facets, score = score, rating_levels = rating_levels,
       model = model, step_facet = step_facet,
       slope_facet = slope_facet, slope_reference = slope_reference,
       slope_type = slope_type, gpcm_mml_identification = gpcm_mml_identification,

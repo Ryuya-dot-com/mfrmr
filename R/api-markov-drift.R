@@ -20,10 +20,7 @@
 }
 
 .drift_order_time_levels <- function(x) {
-    if (is.factor(x)) {
-        lv <- levels(droplevels(x))
-        return(lv[nzchar(trimws(lv))])
-    }
+    if (is.factor(x)) return(levels(droplevels(x)))
     if (is.numeric(x) || inherits(x, c("Date", "POSIXt"))) {
         u <- sort(unique(x))
         return(as.character(u))
@@ -62,12 +59,8 @@
 }
 
 .drift_order_id_levels <- function(x) {
-    if (is.factor(x)) {
-        lv <- levels(droplevels(x))
-        return(lv[nzchar(trimws(lv))])
-    }
-    u <- unique(trimws(as.character(x)))
-    u[!is.na(u) & nzchar(u)]
+    if (is.factor(x)) return(levels(droplevels(x)))
+    unique(as.character(x))
 }
 
 .drift_parse_anchors <- function(anchors, person, rater, time, facets, rater_levels, facet_levels) {
@@ -78,11 +71,12 @@
     }
     if (nrow(anchors) == 0L) return(empty)
     req_cols <- c("Facet", "Level", "Anchor")
+    .mfrm_check_columns(anchors, req_cols, "`anchors`")
     if (!all(req_cols %in% names(anchors))) {
         stop("`anchors` must contain columns `Facet`, `Level`, and `Anchor`.", call. = FALSE)
     }
-    f_chr <- trimws(as.character(anchors$Facet))
-    l_chr <- trimws(as.character(anchors$Level))
+    f_chr <- trimws(.mfrm_id_labels(anchors$Facet, "`anchors$Facet`"))
+    l_chr <- trimws(.mfrm_id_labels(anchors$Level, "`anchors$Level`"))
     a_num <- anchors$Anchor
     if (anyNA(f_chr) || any(!nzchar(f_chr)) || anyNA(l_chr) || any(!nzchar(l_chr))) {
         stop("`anchors` cannot contain missing or blank `Facet` or `Level` values.", call. = FALSE)
@@ -125,7 +119,7 @@
 }
 
 .drift_prepare_input <- function(data, person, rater, time, score, facets = character(), score_levels = NULL,
-    missing = c("error", "omit"), anchors = NULL) {
+    missing = c("error", "omit"), anchors = NULL, rating_levels = NULL) {
     missing <- .mfrm_match_missing(missing, c("error", "omit"))
     if (!is.data.frame(data) || nrow(data) == 0L) {
         stop("`data` must be a non-empty data.frame.", call. = FALSE)
@@ -151,9 +145,17 @@
         stop("Missing required column(s) in `data`: ", paste(missing_cols, collapse = ", "), ".", call. = FALSE)
     }
     x <- data[[score]]
+    if (!is.null(rating_levels)) {
+        if (!is.null(score_levels))
+            stop("Supply only one of `rating_levels` and `score_levels`.", call. = FALSE)
+        rating_levels <- .mfrm_rating_scale(rating_levels)
+        x <- .mfrm_rating_codes(x, rating_levels)
+        score_levels <- seq_along(rating_levels) - 1L
+    }
     if (is.object(x) || !is.numeric(x) || !is.null(dim(x)))
         stop("`score` must contain plain numeric integer category values.", call. = FALSE)
     df <- as.data.frame(data[, role_cols, drop = FALSE], stringsAsFactors = FALSE)
+    if (!is.null(rating_levels)) df[[score]] <- x
     n_raw <- nrow(df)
     has_na <- Reduce(`|`, lapply(df, function(col) {
         if (is.character(col) || is.factor(col)) {
@@ -174,6 +176,9 @@
     if (nrow(df) < 4L) {
         stop("At least 4 complete rating rows are required to fit a drift MFRM.", call. = FALSE)
     }
+    # Form the ordered levels and the observation indices from the same labels.
+    # Normalize after omission so blank IDs still obey the missing-row policy.
+    df <- .mfrm_normalize_ids(df, c(person, rater, time, facets))$data
     raw_score <- df[[score]]
     if (any(!is.finite(raw_score)) || any(abs(raw_score) > .Machine$integer.max) ||
         any(raw_score != floor(raw_score))) {
@@ -212,6 +217,13 @@
     )
     K <- length(score_levels)
     x_idx <- match(raw_score, score_levels)
+    # The likelihood consumes x_idx. Tables and predictions need the actual grades.
+    if (!is.null(rating_levels)) {
+        score_levels <- rating_levels
+        if (all(abs(score_levels) <= .Machine$integer.max & score_levels == floor(score_levels)))
+            score_levels <- as.integer(score_levels)
+        raw_score <- df[[score]] <- score_levels[x_idx]
+    }
     person_levels <- .drift_order_id_levels(df[[person]])
     rater_levels <- .drift_order_id_levels(df[[rater]])
     time_levels <- .drift_order_time_levels(df[[time]])
@@ -221,21 +233,19 @@
         stop("At least 2 distinct raters are required.", call. = FALSE)
     if (length(time_levels) < 2L)
         stop("At least 2 distinct time points/waves are required.", call. = FALSE)
-    j_idx <- match(trimws(.mfrm_id_labels(df[[person]], person)), person_levels)
-    r_idx <- match(trimws(.mfrm_id_labels(df[[rater]], rater)), rater_levels)
-    t_idx <- match(if (is.factor(df[[time]]) || is.numeric(df[[time]]) || inherits(df[[time]], c("Date",
-        "POSIXt"))) {
-        .mfrm_id_labels(df[[time]], time)
-    }
-    else {
-        trimws(as.character(df[[time]]))
-    }, time_levels)
+    j_idx <- match(as.character(df[[person]]), person_levels)
+    r_idx <- match(as.character(df[[rater]]), rater_levels)
+    t_idx <- match(as.character(df[[time]]), time_levels)
     facet_levels <- list()
     facet_idx <- list()
     for (fc in facets) {
         lv <- .drift_order_id_levels(df[[fc]])
         facet_levels[[fc]] <- lv
-        facet_idx[[fc]] <- match(trimws(.mfrm_id_labels(df[[fc]], fc)), lv)
+        facet_idx[[fc]] <- match(as.character(df[[fc]]), lv)
+    }
+    if (anyNA(j_idx) || anyNA(r_idx) || anyNA(t_idx) || anyNA(x_idx) ||
+        any(vapply(facet_idx, anyNA, logical(1)))) {
+        stop("A retained rating could not be matched to its person, rater, wave, facet or category.", call. = FALSE)
     }
     anchors_df <- .drift_parse_anchors(anchors, person, rater, time, facets, rater_levels, facet_levels)
     rater_anchored <- rep(FALSE, length(rater_levels))
@@ -319,7 +329,7 @@
     data_hash <- digest::digest(list(
         j = as.integer(j_idx), r = as.integer(r_idx), t = as.integer(t_idx), x = as.integer(x_idx),
         facet_idx = lapply(facet_idx, as.integer),
-        score_levels = as.integer(score_levels),
+        score_levels = score_levels,
         person_levels = person_levels, rater_levels = rater_levels, time_levels = time_levels,
         facet_levels = facet_levels
     ), algo = "sha256")
@@ -738,7 +748,8 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     model = c("PCM", "RSM"), drift_mode = c("markov_hetero", "markov_homo", "independent", "static"),
     eb_method = c("em_laplace", "full_laplace"), mu_sigma = -2, delta_sigma = 1, beta1_sd = 1, step_sd = 1,
     person_mean = NULL, person_sd = NULL, logistic_scale = 1, quad_points = 81L, maxit = 60L, tol = 1e-06,
-    missing = c("error", "omit"), drift_threshold = 0.3, flag_se_ratio = 2, anchors = NULL) {
+    missing = c("error", "omit"), drift_threshold = 0.3, flag_se_ratio = 2, anchors = NULL,
+    rating_levels = NULL) {
     t_start <- proc.time()
     model <- match.arg(model)
     drift_mode <- match.arg(drift_mode)
@@ -791,7 +802,8 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         "static"
     else "dynamic"
     dat <- .drift_prepare_input(data = data, person = person, rater = rater, time = time, score = score,
-        facets = facets, score_levels = score_levels, missing = missing, anchors = anchors)
+        facets = facets, score_levels = score_levels, missing = missing, anchors = anchors,
+        rating_levels = rating_levels)
     anchors_applied <- dat$anchors_df
     if (nrow(anchors_applied) > 0L) {
         anchors_applied$Role <- ifelse(
@@ -889,6 +901,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
             drift_threshold = drift_threshold, flag_se_ratio = flag_se_ratio), hyper_se_version = 2L,
         near_boundary = .drift_near_boundary_elements(dat, tabs$severity_table, tabs$facet_table),
         package_version = .mfrm_runtime()[["mfrmr"]]), class = "mfrm_drift")
+    if (!is.null(rating_levels)) out_obj$rating_levels <- dat$score_levels
     .drift_warn_near_boundary(out_obj)
     .drift_refresh_object(out_obj)
 }
@@ -1725,7 +1738,14 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         BaselineAnchored = if ("Anchored" %in% names(st)) st$Anchored[i] else FALSE)
 }
 
+.drift_validate_grades <- function(x) {
+    if (!is.null(x$rating_levels) && (!identical(x$rating_levels, x$input$score_levels) ||
+        length(.mfrm_rating_scale(x$rating_levels)) != x$model_summary$NCategories))
+        stop("Saved drift rating_levels disagree with the calibration. Refit the original ratings.", call. = FALSE)
+}
+
 .drift_refresh_object <- function(x) {
+    .drift_validate_grades(x)
     d_mode <- x$settings$drift_mode %||% x$model_summary$DriftMode
     if (identical(d_mode, "markov_homo") && !identical(x$hyper_se_version, 2L)) {
         x <- .drift_recompute_homo_hyper(x)
@@ -1840,7 +1860,7 @@ print.mfrm_drift <- function(x, digits = 3, ...) {
     cat("Markov Rater-Severity Drift MFRM (`mfrm_drift`)\n")
     cat(sprintf("  Model: %s | Drift mode: %s | Scale D = %s | Quad points: %d\n", ms$Model, ms$DriftMode,
         format(ms$LogisticScale, digits = 3), x$checks$QuadraturePoints))
-    cat(sprintf("  Data: %d ratings | %d persons | %d raters | %d waves | %d categories (%d..%d)\n",
+    cat(sprintf("  Data: %d ratings | %d persons | %d raters | %d waves | %d categories (%s..%s)\n",
         ms$NObs, ms$NPersons, ms$NRaters, ms$NWaves, ms$NCategories, min(x$input$score_levels), max(x$input$score_levels)))
     if (is.data.frame(x$population_table) && nrow(x$population_table) == 2L) {
         pt <- x$population_table
@@ -1852,6 +1872,8 @@ print.mfrm_drift <- function(x, digits = 3, ...) {
         digits, ms$MML_LogLik, digits, ms$LaplaceLogPost, ms$EffectiveDF, digits, ms$EAPReliability))
     cat(sprintf("  Checks: NumericalReady = %s | QuadratureStable = %s | BridgePersons = %d | Flagged raters = %s\n",
         x$checks$NumericalReady, x$checks$QuadratureStable, x$checks$BridgePersons, flag_txt))
+    if (!is.null(x$checks$person_record_hold))
+        cat("Person inference withheld (", x$checks$person_record_hold, ").\n", sep = "")
     nb <- x$near_boundary
     if (is.data.frame(nb) && nrow(nb) > 0L) {
         cat("  Near-boundary concentration:",
@@ -1886,6 +1908,8 @@ summary.mfrm_drift <- function(object, level = 0.95, se_type = c("total", "condi
         NULL
     }
     notes <- character()
+    if (!is.null(object$checks$person_record_hold))
+        notes <- paste0("Person inference withheld (", object$checks$person_record_hold, ").")
     if (isTRUE(object$checks$PopSDAtBoundary)) {
         notes <- c(notes, "Estimated population SD hit the numerical boundary; standard errors, drift flags, and confidence intervals are withheld (`NA`).")
     } else if (!isTRUE(object$checks$NumericalReady) || !isTRUE(object$checks$InformationPositive)) {
@@ -2137,6 +2161,7 @@ confint.mfrm_drift <- function(object, parm = c("severity", "contrasts", "drift_
 predict.mfrm_drift <- function(object, newdata = NULL, type = c("fair_score", "expected", "probabilities"),
     ref_time = NULL, ref_raters = NULL, ability = NULL, integration = c("posterior", "plugin"), ...) {
     rlang::check_dots_empty()
+    .drift_validate_grades(object)
     if (!isTRUE(object$checks$NumericalReady) || !isTRUE(object$checks$InformationPositive)) {
         stop("Resolve numerical and information checks in `object$checks` before prediction.", call. = FALSE)
     }
@@ -2154,15 +2179,18 @@ predict.mfrm_drift <- function(object, newdata = NULL, type = c("fair_score", "e
             w_idx <- 1L
         }
         else if (is.numeric(ref_time)) {
-            w_idx <- as.integer(ref_time)
-            if (anyNA(w_idx) || any(w_idx < 1L | w_idx > length(t_lvls))) {
-                stop("Numeric `ref_time` indices must lie within 1..", length(t_lvls), ".", call. = FALSE)
+            if (is.object(ref_time) || !is.null(dim(ref_time)) || !length(ref_time) ||
+                any(!is.finite(ref_time)) || any(ref_time != floor(ref_time)) ||
+                any(ref_time < 1L | ref_time > length(t_lvls))) {
+                stop("Numeric `ref_time` indices must be integers within 1..", length(t_lvls), ".", call. = FALSE)
             }
+            w_idx <- as.integer(ref_time)
         }
         else {
-            w_idx <- match(as.character(ref_time), t_lvls)
-            if (anyNA(w_idx)) {
-                stop("Unknown `ref_time` wave label(s): ", paste(setdiff(as.character(ref_time), t_lvls),
+            ref_time <- trimws(.mfrm_id_labels(ref_time, "`ref_time`"))
+            w_idx <- match(ref_time, t_lvls)
+            if (!length(w_idx) || anyNA(w_idx)) {
+                stop("Unknown `ref_time` wave label(s): ", paste(setdiff(ref_time, t_lvls),
                   collapse = ", "), ".", call. = FALSE)
             }
         }
@@ -2170,9 +2198,10 @@ predict.mfrm_drift <- function(object, newdata = NULL, type = c("fair_score", "e
             r_idx <- seq_along(r_lvls)
         }
         else {
-            r_idx <- match(as.character(ref_raters), r_lvls)
-            if (anyNA(r_idx)) {
-                stop("Unknown `ref_raters` label(s): ", paste(setdiff(as.character(ref_raters), r_lvls),
+            ref_raters <- trimws(.mfrm_id_labels(ref_raters, "`ref_raters`"))
+            r_idx <- match(ref_raters, r_lvls)
+            if (!length(r_idx) || anyNA(r_idx)) {
+                stop("Unknown `ref_raters` label(s): ", paste(setdiff(ref_raters, r_lvls),
                   collapse = ", "), ".", call. = FALSE)
             }
         }
@@ -2189,6 +2218,7 @@ predict.mfrm_drift <- function(object, newdata = NULL, type = c("fair_score", "e
                 collapse = "+"), ReferenceRaters = if (length(unique(r_idx)) == length(r_lvls))
                 "ALL"
             else paste(r_lvls[unique(r_idx)], collapse = "+"), stringsAsFactors = FALSE)
+        if (!is.null(object$checks$person_record_hold)) out$InferenceReason <- object$checks$person_record_hold
         return(out)
     }
     type <- if (missing(type))
@@ -2212,13 +2242,7 @@ predict.mfrm_drift <- function(object, newdata = NULL, type = c("fair_score", "e
     r_id <- match(trimws(.mfrm_id_labels(newdata[[cols$rater]], cols$rater)), object$input$levels$rater)
     if (anyNA(r_id))
         stop("`newdata` contains unknown rater level(s).", call. = FALSE)
-    t_raw <- if (is.factor(newdata[[cols$time]]) || is.numeric(newdata[[cols$time]]) || inherits(newdata[[cols$time]],
-        c("Date", "POSIXt"))) {
-        .mfrm_id_labels(newdata[[cols$time]], cols$time)
-    }
-    else {
-        trimws(as.character(newdata[[cols$time]]))
-    }
+    t_raw <- trimws(.mfrm_id_labels(newdata[[cols$time]], cols$time))
     t_id <- match(t_raw, object$input$levels$time)
     if (anyNA(t_id))
         stop("`newdata` contains unknown time/wave level(s).", call. = FALSE)
@@ -2494,6 +2518,11 @@ tidy.mfrm_drift <- function(x, component = c("severity", "rater_drift", "steps",
         ))
     }
     pt <- x$person_table
+    hold <- x$checks$person_record_hold
+    if (!is.null(hold)) {
+        ready <- FALSE
+        reasons <- c(reasons, hold)
+    }
     z <- stats::qnorm(0.5 + 0.5 * conf.level)
     se_p <- if (ready) pt$ThetaPSD else rep(NA_real_, nrow(pt))
     tibble::tibble(
@@ -2502,7 +2531,7 @@ tidy.mfrm_drift <- function(x, component = c("severity", "rater_drift", "steps",
         std.error = se_p, interval_basis = "posterior_sd",
         conf.low = pt$ThetaEAP - z * se_p, conf.high = pt$ThetaEAP + z * se_p,
         fair_m_wave1 = pt$FairM_Wave1, fair_m_panel_mean = pt$FairM_PanelMean,
-        inference_status = if (ready) "ready" else "review_required",
+        inference_status = if (!is.null(hold)) "withheld" else if (ready) "ready" else "review_required",
         inference_reason = paste(setdiff(reasons, "hyper_curvature_not_positive"), collapse = "; ")
     )
 }
@@ -2515,6 +2544,7 @@ glance.mfrm_drift <- function(x, ...) {
     ms <- x$model_summary
     ck <- x$checks
     ready <- isTRUE(ck$NumericalReady) && isTRUE(ck$InformationPositive) && isTRUE(ck$QuadratureStable)
+    records <- .mfrm_glance_person(x, list(ready = ready, reason_codes = if (!ready) "calibration_not_ready"))
     tibble::tibble(
         model = ms$Model,
         drift_mode = ms$DriftMode,
@@ -2537,6 +2567,7 @@ glance.mfrm_drift <- function(x, ...) {
         evaluated_raters = ms$EvaluatedRaters,
         quadrature_points = ck$QuadraturePoints,
         quadrature_stable = ck$QuadratureStable,
-        elapsed_sec = ms$ElapsedSec
+        elapsed_sec = ms$ElapsedSec,
+        person_interval_status = records$status, person_interval_reason = records$reason
     )
 }

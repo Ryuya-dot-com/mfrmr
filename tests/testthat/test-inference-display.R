@@ -114,8 +114,8 @@ test_that("saved workflows preserve unavailable screens in tables, plots and HTM
   expect_null(summary(wf)$bootstrap)
   expect_match(summary(wf)$bootstrap_reason, "source calibration requires review")
   wf <- step_mfrm_diagnose(wf, cut_scores = 1.5)
-  expect_true(all(tidy(wf)$flag == "Review required"))
-  expect_true(all(is.na(tidy(wf)$conf.low)))
+  expect_true(all(tidy(wf, "raters")$flag == "Review required"))
+  expect_true(all(is.na(tidy(wf, "raters")$conf.low)))
   expect_true(is.na(glance(wf)$flagged_raters))
   expect_equal(glance(wf)$unavailable_raters, 3)
   # A saved pre-fix workflow is rechecked, including stale Acceptable labels.
@@ -239,8 +239,8 @@ test_that("conditional bootstrap refits use the original measurement specificati
     expect_true(sum(usable) >= 2L)
     expected <- vapply(fits[usable], function(fit) fit$facets$Estimate, numeric(nrow(b)))
     expect_equal(b$BootstrapSE, apply(expected, 1L, sd), tolerance = 1e-7)
-    expect_equal(b$BootLower95, apply(expected, 1L, quantile, probs = .025, names = FALSE),
-                 tolerance = 1e-7)
+    expect_true(all(is.na(b$BootLower95) & is.na(b$BootUpper95)))
+    expect_true(all(b$BootstrapStatus == "too_few_refits"))
   }
 
   wf$bootstrap$BootstrapAvailable <- NULL

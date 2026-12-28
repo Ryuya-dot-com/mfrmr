@@ -14,7 +14,8 @@ mfrm_d_study(
   For balanced complete ANOVA/MINQUE designs it projects the observed
   counts. Supply an explicit future grid for incomplete or unequal
   designs and to reproduce a custom ANOVA/MINQUE grid.}
-  \item{...}{Additional arguments forwarded to methods, such as composite \code{weights} (supported for \code{"anova"}, \code{"minque0"}, \code{"urgenova"}, and \code{"reml"} multivariate G-Study objects) or \code{plan} (a \code{data.frame} or named list of \code{data.frame}s specifying arbitrary unbalanced, incomplete-block, or partial double-scoring allocation plans with person and facet columns plus optional finite, positive numeric \code{Weight}. Use the original column names, including for facets with display aliases. Factor and character weights are rejected).}
+  \item{...}{For a REML grid pass \code{d_interval} and \code{d_level} as
+described below. Additional arguments forwarded to methods, such as composite \code{weights} (supported for \code{"anova"}, \code{"minque0"}, \code{"urgenova"}, and \code{"reml"} multivariate G-Study objects) or \code{plan} (a \code{data.frame} or named list of \code{data.frame}s specifying arbitrary unbalanced, incomplete-block, or partial double-scoring allocation plans with person and facet columns plus optional finite, positive numeric \code{Weight}. Use the original column names, including for facets with display aliases. Factor and character weights are rejected).}
 }
 \value{
 For ANOVA or MINQUE(0) a grid returns a
@@ -40,6 +41,21 @@ error variance. SEM is in score units. A smaller SEM means less projected
 error under the stated sampling design. Neither coefficient gives an
 individual's probability of passing.
 
+For Henderson and REML, the fitted score weights apply by default.
+Supplying the same weights again uses the fitted composite. Multiplying
+all weights by a positive constant multiplies SEMs by that constant
+and variances by its square. Count grids accept multiple composites
+in a matrix with named score rows and named composite columns.
+An explicit allocation accepts one set of weights at a time.
+
+For a different ratio of REML score weights, \code{ScoreBasis} reports
+\code{"covariance_projection"} for the point projection from the estimated
+score covariance matrices. If the same table includes the fitted score,
+its rows show \code{"fitted_composite"}. A projection can differ from
+fitting the new composite directly, especially at variance boundaries or
+after a positive semidefinite adjustment. Refit the intended composite
+in \code{\link{mfrm_g_study}} before relying on a changed planning decision.
+
 Set the targets in \code{\link{mfrm_g_study}} or
 \code{\link{step_mfrm_gtheory}}. \code{mfrm_d_study()} inherits them
 and takes no target arguments. Direct \code{mfrm_fit} input uses
@@ -55,6 +71,36 @@ If the recorded targets conflict, recreate the G-study using the original
 plan. See \code{\link{mfrmr_migration}} for incomplete records.
 Choose targets for the intended use before comparing plans. A point
 projection near a target can be sensitive to uncertainty in the variance components.
+
+\subsection{Does the evidence support the target?}{
+For a REML count grid, \code{d_interval = "mls"} adds approximate
+two-sided intervals for each prespecified plan. After searching many
+plans, the interval for the winner need not have its nominal coverage.
+Use \code{d_interval = "mean_square_region"} to project one simultaneous
+region across plans for a fixed score. This can give very wide intervals
+or an empty feasible region. Inspect each interval status. Check the
+chosen plan on independent ratings before adopting it.
+
+Both options use the pilot mean squares and degrees of freedom.
+They assume independent normal random effects, a complete crossing,
+equal replication and one or two random measurement facets with at least
+two observed levels each. A grid projects one reading per future cell.
+If the pilot repeated each cell, the within-cell residual is separated
+from the interaction before projecting one reading. Keep the fitted score
+and fixed-level weights. Refit with new weights to estimate a different
+score. An explicit allocation plan returns point projections only.
+For balanced ANOVA use \code{confint()} on the D-study result.
+
+The grid inherits the G-study settings (defaults \code{d_interval = "none"},
+\code{d_level = 0.95}). For each coefficient, compare the unrounded lower
+and upper bounds with the target. \code{Supported} means the lower bound
+reaches it, \code{Below} means the upper bound falls short, and
+\code{Uncertain} means the interval spans it. \code{Unavailable} means
+there is no usable interval. Read \code{GIntervalStatus} or
+\code{PhiIntervalStatus} for the reason. These are statements about
+population coefficients. They do not give the probability that a new
+panel will pass the target or classify an individual correctly.
+}
 
 For Henderson or REML, plot the G-study with \code{type = "dstudy"}
 to see its saved grid. For ANOVA or MINQUE(0), plot the returned
@@ -146,6 +192,11 @@ gt_reml <- mfrm_g_study(
   facets = c("Rater", "Criterion"),
   method = "reml"
 )
+# Even when the point reaches 0.80 the interval can span it.
+plans <- mfrm_d_study(gt_reml, data.frame(Rater = 2:4, Criterion = 4),
+                      d_interval = "mls")
+plans[c("Rater", "Phi", "MeetsTargetPhi", "PhiLower", "PhiUpper", "PhiDecision")]
+
 plan <- expand.grid(
   Person = unique(ratings$Person)[1:4],
   Rater = c("R01", "R02"),

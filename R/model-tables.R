@@ -51,7 +51,7 @@
   tb
 }
 
-.mfrm_boundary_origin_rows <- function(fit, tb) {
+.mfrm_boundary_origin_rows <- function(fit, tb, rank_checked = FALSE) {
   n <- if (is.data.frame(tb)) nrow(tb) else 0L
   if (!n || !all(c("Facet", "Level") %in% names(tb))) {
     return(list(unest = logical(n), shifted = logical(n), fixed = logical(n),
@@ -70,7 +70,10 @@
     }
   }
   enc <- fit$encoding
-  unest <- !is.na(el_st) & el_st %in% c("boundary_separated", "rank_unidentified", "unobserved")
+  # Method comparisons check the exact location basis first. A component
+  # label by itself can also flag the identified partner of a fixed rater.
+  unest <- !is.na(el_st) & el_st %in% c("boundary_separated", "unobserved",
+                                       if (!rank_checked) "rank_unidentified")
   fixed <- .mfrm_fixed_facet_rows(enc, tb)
   fixed <- (!is.na(fixed) & fixed) | (!is.na(el_st) & el_st == "fixed_by_design")
   shifted <- logical(n)
@@ -138,13 +141,23 @@
   .mfrm_boundary_origin_rows(fit, tb)$shifted_facets
 }
 
-.mfrm_report_facet_locations <- function(fit, tb = fit$facets, show_fixed = TRUE) {
-  tb <- .mfrm_checked_facets(fit, tb)
+.mfrm_report_facet_locations <- function(fit, tb = fit$facets, show_fixed = TRUE, comparison = FALSE) {
+  tb <- .mfrm_checked_facets(fit, tb, comparison = comparison)
   if (!NROW(tb)) return(tb)
   fixed <- .mfrm_fixed_facet_rows(fit$encoding, tb)
   if (show_fixed) tb$Fixed <- fixed
+  origin <- .mfrm_boundary_origin_rows(fit, tb, rank_checked = comparison)
+  mask <- origin$unest | origin$shifted
+  if (any(mask)) {
+    for (nm in intersect(c("Estimate", "MLEEstimate", "FairZ"), names(tb)))
+      tb[[nm]][mask] <- NA_real_
+    # The centred Fair(M) can remain invariant under a common shift.
+    if ("FairM" %in% names(tb)) tb$FairM[origin$unest] <- NA_real_
+  }
+  if (.mfrm_failed_calibration(fit, fit$readiness))
+    for (nm in intersect(c("FairM", "FairZ"), names(tb))) tb[[nm]][] <- NA_real_
   for (nm in intersect(c("ModelSE", "RealSE", "SandwichSE"), names(tb)))
-    tb[[nm]][fixed] <- NA_real_
+    tb[[nm]][fixed | mask] <- NA_real_
   tb
 }
 
@@ -264,8 +277,10 @@
   se <- tb[[switch(se_type, model = "ModelSE", real = "RealSE", sandwich = "SandwichSE")]]
   status <- rep("Estimated", n)
   status[!is.finite(ci[, 1L]) | !is.finite(ci[, 2L])] <- "Interval unavailable"
-  if (part == "person")
-    status[.mfrm_extreme_person(fit)] <- "extreme_person_score"
+  if (part == "person") {
+    why <- .mfrm_person_interval_reason(fit)
+    status[nzchar(why)] <- why[nzchar(why)]
+  }
   if (!ready$ready && !review) status[] <- paste("Review:", paste(ready$reason_codes, collapse = ", "))
   if (part == "facets" && "MLEEstimate" %in% names(tb)) status[] <- "Shrunken estimate; interval unavailable"
   status[fixed] <- switch(part, person = "fixed_by_design",
@@ -299,7 +314,7 @@
     Scale = rep_len(scale, n), Estimate = est_out, SE = as.numeric(se),
     Lower = ci[, 1L], Upper = ci[, 2L], Status = status, row.names = NULL, check.names = FALSE)
   if (component == "raters") {
-    rater <- infer_default_rater_facet(enc$base_facets)
+    rater <- fit[["workflow_rater"]] %||% infer_default_rater_facet(enc$base_facets)
     if (is.null(rater)) stop("Cannot identify a rater facet. Select component = 'facets'.", call. = FALSE)
     df <- df[df$Group == rater, , drop = FALSE]
   }
@@ -352,7 +367,7 @@
   # Equal level labels alone do not identify a common origin, sign or logit unit.
   scale_spec <- function(fit) {
     e <- fit$encoding
-    fields <- c("base_facets", "facets", "rating_min", "rating_max", "facet_levels", "facet_signs",
+    fields <- c("base_facets", "facets", "rating_min", "rating_max", "rating_levels", "facet_levels", "facet_signs",
       "anchor_fixed", "anchor_val", "facet_noncenter", "centering_scope", "custom_facet_d0",
       "custom_facet_B", "pop_mode", "fixed_sigma", "pop_col_names")
     fields <- c(fields, "pop_X_mat", "has_custom_step_map", "custom_step_d0", "custom_step_B")
@@ -366,7 +381,7 @@
       if (!identical(cur$observations, ref$observations)) diffs <- c(diffs, "retained observations")
       if (!identical(cur$spec[c("base_facets", "facets", "facet_levels")], ref$spec[c("base_facets", "facets", "facet_levels")]))
         diffs <- c(diffs, "facets/levels")
-      if (!identical(cur$spec[c("rating_min", "rating_max")], ref$spec[c("rating_min", "rating_max")]))
+      if (!identical(cur$spec[c("rating_min", "rating_max", "rating_levels")], ref$spec[c("rating_min", "rating_max", "rating_levels")]))
         diffs <- c(diffs, "rubric range")
       if (!identical(cur$spec$facet_signs, ref$spec$facet_signs))
         diffs <- c(diffs, "facet signs")

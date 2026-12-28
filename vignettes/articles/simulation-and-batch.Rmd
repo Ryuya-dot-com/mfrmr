@@ -326,7 +326,7 @@ wf_boot <- mfrm_analysis(
 summary(wf_boot)$bootstrap
 ```
 
-Always check the requested versus usable refit counts reported per facet level in `summary(wf_boot)$bootstrap` before reporting percentile intervals.
+The 200 refits illustrate the SD and availability checks. Inspect `BootstrapStatus` for each level. Exploratory percentiles require 4,000 or more requested refits, all usable, and distinct endpoints. Even with 100 expected draws per tail, sampling coverage depends on the model and design.
 
 ## Where to go next
 

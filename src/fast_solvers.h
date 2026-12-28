@@ -224,6 +224,7 @@ struct FastControl {
   double reltol = 1e-10;
   int quad_points = 31;
   bool adaptive_quad = false;
+  bool posterior_only = false;
   double xtreme = 0.0;
   bool whexact = false;
   bool compute_diagnostics = true;
@@ -2671,6 +2672,19 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   };
 
   const bool has_warm = (static_cast<int>(ctrl.warm_init.size()) == dim);
+  // Re-integrate the original model at exactly the supplied calibration.
+  // No optimisation, Hessian, WLE or fit diagnostics are needed here.
+  if (ctrl.posterior_only) {
+    if (!has_warm) throw std::invalid_argument("MML calibration dimension mismatch.");
+    adaptive_active = ctrl.adaptive_quad;
+    std::vector<double> grad;
+    double nll = eval_mml_core(ctrl.warm_init, grad, nullptr, &out.person_eap, &out.person_psd);
+    if (!std::isfinite(nll)) {
+      out.person_eap.assign(static_cast<size_t>(P), kNaN);
+      out.person_psd.assign(static_cast<size_t>(P), kNaN);
+    }
+    return;
+  }
   std::vector<double> phi0(static_cast<size_t>(dim), 0.0);
   if (has_warm) {
     phi0 = ctrl.warm_init;

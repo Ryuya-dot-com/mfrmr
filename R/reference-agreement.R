@@ -12,6 +12,7 @@
   if (!is.atomic(categories) || !is.null(dim(categories)) ||
       (is.numeric(categories) && any(!is.finite(categories))))
     stop("Supply finite ordered categories as a vector.", call. = FALSE)
+  numeric_levels <- if (is.numeric(categories)) as.double(categories)
   categories <- as.character(categories)
   if (length(categories) < 2L || anyNA(categories) || anyDuplicated(categories) || any(!nzchar(categories)))
     stop("Supply distinct ordered categories, from low to high.", call. = FALSE)
@@ -21,7 +22,10 @@
   }
   index <- function(x) {
     if (!is.atomic(x) || !is.null(dim(x))) stop("Grades must be a vector.", call. = FALSE)
-    value <- match(as.character(x), categories)
+    if (is.numeric(x) && length(numeric_levels)) {
+      ord <- order(numeric_levels)
+      value <- ord[.mfrm_grade_index(as.double(x), numeric_levels[ord])]
+    } else value <- match(as.character(x), categories)
     if (any(is.na(value) & !is.na(x)))
       stop("A nonmissing grade is outside the declared categories.", call. = FALSE)
     value

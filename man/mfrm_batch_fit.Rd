@@ -34,7 +34,7 @@ mfrm_batch_fit(
   facet_shrinkage = c("none", "empirical_bayes", "laplace"),
   facet_prior_sd = NULL, on_unmatched_anchor = "error", repeated_ratings = "review",
   missing_codes = NULL, FUN = NULL, replicate_id = NULL,
-  on_error = c("stop", "record"))
+  on_error = c("stop", "record"), rating_levels = NULL)
 }
 \arguments{
   \item{data}{A template \code{data.frame} (when \code{score_matrix} is supplied) or a list of \code{data.frame}s of observed ratings.}
@@ -58,7 +58,11 @@ mfrm_batch_fit(
   \item{slope_type}{GPCM parameterization: \code{"full_predictor"} or \code{"ability_only"}.}
   \item{gpcm_mml_identification}{Scale identification rule for GPCM MML estimation.}
   \item{gpcm_scale_unit}{How distinct anchors interact with the GPCM scale constraints; see \code{spec} in \code{\link{fit_mfrm}}.}
-  \item{person_score}{Primary person ability estimator (\code{"auto"}, \code{"EAP"}, or \code{"WLE"}).}
+  \item{person_score}{For JML use \code{"auto"}. CML uses WLE and rejects EAP. Primary person ability estimator (\code{"auto"}, \code{"EAP"}, or \code{"WLE"}).}
+  \item{rating_levels}{All numeric rubric grades in strictly increasing
+    order, including unused grades. For ordered half points use
+    \code{seq(1, 4, by = 0.5)}. Omit \code{rating_min} and \code{rating_max}
+    when declaring grades. Each adjacent transition is one model step.}
   \item{rating_min}{Minimum integer rubric score.}
   \item{rating_max}{Maximum integer rubric score.}
   \item{on_unmatched_anchor}{An unobserved anchor level raises an error. Use \code{"warn"} to continue with an explicit warning and inference review.}
@@ -74,7 +78,7 @@ mfrm_batch_fit(
   \item{facet_data}{Optional covariate tables for explanatory facets.}
   \item{slope_prior_sd}{Optional log-normal prior SD regularizing GPCM log-slopes.}
   \item{quad_points}{Integer number of quadrature points, at least five, for \code{MML} (default \code{31L}).}
-  \item{mml_integration}{Integration mode: \code{"auto"} (MML default), \code{"fixed"}, or \code{"adaptive"}. See \code{\link{fit_mfrm}} for the automatic refinement limits and tolerances.}
+  \item{mml_integration}{Integration mode: \code{"auto"} (MML default), \code{"fixed"}, or \code{"adaptive"}. See \code{\link{fit_mfrm}} for automatic refinement and the person-level checks at a manually selected order.}
   \item{xtreme}{JML adjustment in weighted total-score units. The default
   \code{0} leaves unanchored extreme totals without finite measures or Fair
   averages. See \code{\link{fit_mfrm}} for the effect on calibration.}
@@ -118,6 +122,11 @@ a list of callback results. Both lists carry an \code{"elapsed_sec"}
 attribute. With \code{return_fits = FALSE}, a compact data frame records
 convergence, iteration counts, log-likelihoods, \code{RetainedRows},
 \code{OmittedRows}, \code{RepeatedRows} and \code{InferenceReady}.
+For manual MML integration, \code{QuadratureStatus} reports
+\code{person_moments_stable} if all checked EAPs and posterior SDs agree,
+\code{person_quadrature_not_verified} if any require review, or
+\code{exact_fixed_abilities} for fixed abilities. The person check holds
+calibration constant. Keep the fits to see which persons require review.
 Its \code{"row_events"} attribute contains a field-level event table per
 replicate. Recorded input or solver errors appear in
 \code{attr(result, "errors")}. A likelihood boundary can prevent inference
@@ -125,6 +134,13 @@ without producing an error. Inspect \code{Reason} even when
 \code{Converged} is true.
 }
 \details{
+The same model and method checks as in \code{\link{fit_mfrm}} apply
+before fitting any replicate, including with \code{on_error = "record"}.
+For JML and CML omit \code{population_formula}, \code{person_data},
+\code{person_id} and \code{population_sd}. For RSM and PCM omit
+\code{slope_facet}, \code{slope_reference} and \code{slope_prior_sd}
+and leave \code{slope_type} at its default.
+
 Keep the random seed, replicate IDs and scoring rules with your results.
 Count all attempted fits, then converged fits and those ready for inference.
 For interval studies also count available intervals and hits for each

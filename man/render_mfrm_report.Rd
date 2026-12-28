@@ -48,7 +48,10 @@ report, replace identifier columns in the input data before fitting.}
 \item{max_unexpected}{Maximum number of unexpected rating rows (\verb{|StdResidual| >= 2})
 to list (default \code{10L}).}
 
-\item{rater}{Optional rater ID. Produce a focused feedback report for this rater.}
+\item{rater}{Optional rater ID. Produce a focused feedback report for this rater.
+With \code{readiness_scope = "partial"} the card identifies a locally
+eligible rater's component. A local screen does not establish a common
+severity scale or rank across the entire panel.}
 \item{tolerance}{Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.}
 \item{group_contrasts}{Optional named list of arguments to \code{\link{mfrm_group_contrasts}}
 for the assessment report. Supply \code{group}, \code{covariate}, \code{at} and \code{reference}.
@@ -142,7 +145,11 @@ The chosen screening limits are operational settings. A screening pass
 does not establish a rater's suitability. Check the original literature
 and the target journal's reporting requirements separately.
 
-In the overall report, \code{RatingRows} counts retained ratings.
+In the report and individual cards, \code{RatingRows} counts retained
+positive-weight ratings. Observed means use their weights and include
+extreme scores. \code{DiagnosticWeight} and \code{DiagnosticObsAvg}
+describe the ratings used for fit statistics. \code{Fair(M)} is a model
+expectation under reference conditions.
 For a weighted fit, \code{WeightSum} adds the weights of those rows.
 A positive rater sign makes higher fitted locations more lenient.
 Word reports number their tables, split wide tables into parts with a

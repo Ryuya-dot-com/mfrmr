@@ -25,7 +25,8 @@ mfrm_analysis(
   dff_group = NULL,
   measure = list(),
   gtheory = list(),
-  diagnose = list()
+  diagnose = list(),
+  rating_levels = NULL
 )
 
 tidymfrm(...)
@@ -58,17 +59,22 @@ specify it if no name or several names suggest a rater.}
 
 \item{rating_min, rating_max}{Optional integer rubric bounds.}
 
+\item{rating_levels}{All allowed numeric grades in increasing order, including
+unused grades, as in \code{\link{fit_mfrm}}. Supply instead of integer bounds.
+Cutoffs and G-study scores use the original rubric. Declare missing codes
+on the input data and supply the original ratings without recoding.}
+
 \item{formula}{Optional right-hand-side facet formula (such as \code{~ Rater + Criterion} or \code{~ Rater + Criterion + Rater:Criterion}). Do not pass both \code{facets} and \code{formula}.}
 
 \item{missing_codes}{Optional missing-value code handling forwarded to \code{\link{step_mfrm_measure}} (\code{TRUE} or a numeric code vector).}
 
-\item{cut_scores}{Optional numeric vector of rubric-scale cut scores for pass/fail decision sensitivity.}
+\item{cut_scores}{Use \code{list(fair = 2.5)} for an explicit Fair(M) cut in rubric units. A logit list is rejected. Optional numeric vector of rubric-scale cut scores for pass/fail decision sensitivity.}
 
 \item{dff_group}{Optional column name for group-level differential facet functioning (DFF) screening.}
 
 \item{measure}{Named list of additional measurement options forwarded to \code{\link{step_mfrm_measure}} (e.g., \code{step_facet}, \code{slope_facet}, \code{anchors}, \code{group_anchors}, \code{weight}, \code{person_score}, \code{population_formula}, \code{population_sd}, \code{quad_points}, \code{spec}, \code{control}, \code{threads}, \code{bootstrap}, \code{compare_methods}).}
 
-\item{gtheory}{Named list of G-Study and D-Study options forwarded to \code{\link{step_mfrm_gtheory}} (e.g., \code{g_method}, \code{g_facets}, \code{nesting}, \code{g_scores}, \code{g_weights}, \code{g_facet_roles}, \code{g_fixed_weights}, \code{g_data}, \code{d_study_grid}, \code{target_g}, \code{target_phi}).}
+\item{gtheory}{Named list of G-Study and D-Study options forwarded to \code{\link{step_mfrm_gtheory}} (e.g., \code{g_method}, \code{g_facets}, \code{nesting}, \code{g_scores}, \code{g_weights}, \code{g_facet_roles}, \code{g_fixed_weights}, \code{g_data}, \code{d_study_grid}, \code{d_interval}, \code{d_level}, \code{target_g}, \code{target_phi}).}
 
 \item{diagnose}{Named list of diagnostic options forwarded to \code{\link{step_mfrm_diagnose}} (e.g., \code{mnsq_range}, \code{zstd_limit}, \code{fit_method}, \code{bias_df_method}, \code{dff_method}, \code{dff_min_obs}, \code{dff_focal}, \code{dff_reference}, \code{dff_p_adjust}, \code{dff_repeated}, \code{dff_purify}, \code{dff_anchor_levels}, \code{min_obs_for_decision}, \code{readiness_scope}, \code{threads}).}
 }
@@ -84,8 +90,16 @@ Use one set of rating records to check the assignment, estimate facet
 locations, compare future rating plans and screen unusual observations.
 Specify each option once. Keep a record of rubric bounds, model,
 estimator, person scoring rule and the three option lists.
+For example, \code{method = "CML"} and
+\code{measure = list(spec = list(method = "CML"))} select the same
+estimator. Use only one of them. Similarly, for MML,
+\code{measure = list(control = list(person_score = "WLE"))} selects
+WLE scoring. Verify \code{x$fit$method}, \code{x$fit$model},
+\code{x$fit$score_method} and \code{nobs(x)} for a returned workflow \code{x}.
 \code{measure} row weights do not carry into the G-study. The \code{g_weights}
-option in \code{gtheory} combines score columns.
+option in \code{gtheory} combines score columns. Setting \code{missing_codes} directly
+or in \code{measure$spec} gives the same missing values in shared columns.
+A separately supplied \code{g_data} keeps its own coding.
 
 The analysis has three stages.
 \enumerate{
@@ -104,6 +118,12 @@ multivariate composite designs) and checks the evaluated designs separately agai
 Screens rater fit and severity, computes \code{RajuSA-Welch} pairwise bias,
 extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.
 }
+}
+\section{Individual score uncertainty}{
+Pass the original assignment and scoring assumptions using
+\code{measure = list(rating_records = records)} as in \code{\link{fit_mfrm}}.
+Inspect \code{wf$fit$person_intervals} before using individual scores.
+Use a single consistent plan if also supplying \code{expected_design}.
 }
 \details{
 \subsection{Minimal starting recipe}{
@@ -160,7 +180,10 @@ to align with \code{FACETS} \code{Xtreme = 0.3} tables,
 criterion-specific step spacings,
 \code{model = "GPCM", measure = list(slope_facet = "Criterion")} to estimate
 discrimination slopes, and explicit \code{rating_min}/\code{rating_max}
-whenever rubric endpoints may be unobserved.
+whenever integer rubric endpoints may be unobserved. For ordered grades with
+half-point spacing, use \code{rating_levels = seq(1, 4, by = 0.5)} for a
+seven-category rubric starting at 1. A mean of multiple ratings requires a
+separate measurement rationale.
 }
 \subsection{Readiness checks, G-study fallback, and deprecated alias}{
 Inspect \code{glance(wf)$inference_status} (and \code{summary(wf)$readiness} when

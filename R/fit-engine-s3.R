@@ -32,7 +32,7 @@ coef.mfrm_fit <- function(object, type = c("all", "facets", "locations", "steps"
         type <- "person"
     if (identical(type, "free"))
         return(object$xi)
-    if (type %in% c("facets", "all")) object$facets <- .mfrm_checked_facets(object)
+    if (type %in% c("facets", "all")) object$facets <- .mfrm_report_facet_locations(object)
     if (identical(type, "facets")) {
         return(stats::setNames(object$facets$Estimate, paste0(object$facets$Facet, ":", object$facets$Level)))
     }
@@ -116,6 +116,10 @@ vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "sl
     if (!is.null(facet) && !component %in% c("facets", "slopes"))
         stop("Use `facet` only with component = 'facets' or 'slopes'.", call. = FALSE)
     if (component %in% c("design", "facets", "explanatory")) .mfrm_warn_population_link(object)
+    hold <- object$encoding[["cml_selection_hold"]]
+    if (length(hold))
+        stop(errorCondition(paste("Covariance withheld.", hold, .mfrm_review_action(hold)),
+                            class = "mfrm_selection_withheld"))
     result <- .mfrm_covariance_block(object, component, se_type, facet)
     if (length(object$encoding$duplicate_rows) && identical(object$encoding$repeated_ratings, "review")) {
         tag <- function(V) {
@@ -496,10 +500,15 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
     se_type <- match.arg(se_type)
     state <- if (se_type != "profile" && !component %in% c("person", "population"))
         .mfrm_joint_wald(object, readiness)
-    if (!readiness$ready && is.null(state))
-        stop("Calibration is not ready for intervals: ", paste(readiness$reason_codes, collapse = ", "), ". ",
+    hold <- object$encoding[["cml_selection_hold"]]
+    if (!readiness$ready && is.null(state) && !length(hold)) {
+        codes <- readiness$reason_codes
+        if (component == "person" && nzchar(.mfrm_person_record_hold(object)))
+            codes <- c(codes, .mfrm_person_record_hold(object))
+        stop("Calibration is not ready for intervals: ", paste(codes, collapse = ", "), ". ",
             .mfrm_review_action(readiness$reason_codes, object$interactions), " See ?mfrmr_messages.",
             call. = FALSE)
+    }
     z <- stats::qnorm(0.5 + 0.5 * level)
     pct_lbls <- paste0(format(100 * c((1 - level)/2, (1 + level)/2), trim = TRUE), "%")
     if (identical(se_type, "profile")) {
@@ -584,6 +593,10 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
         supported <- sel <= length(targets)
         targets <- targets[sel[supported]]
         ci_mat <- matrix(NA_real_, length(sel), 2L, dimnames = list(nms, pct_lbls))
+        if (length(hold)) {
+            attr(ci_mat, "reason_code") <- readiness$reason_codes
+            return(ci_mat)
+        }
         if (length(targets)) ci_mat[supported, ] <- .mfrm_profile_targets_ci(object, targets, level = level)
         if (exp_transform) ci_mat <- exp(ci_mat)
         if (any(!supported))
@@ -629,6 +642,8 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
         tb <- object$person
         est <- tb$Estimate
         se <- pick_se(tb$ModelSE, tb$RealSE, NULL)
+        person_reason <- .mfrm_person_interval_reason(object)
+        se[nzchar(person_reason)] <- NA_real_
         nms <- paste0("Person:", tb$Person)
     }
     else if (identical(component, "explanatory")) {
@@ -677,17 +692,18 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
         out <- exp(out)
     dimnames(out) <- list(nms, pct_lbls)
     if (!is.null(parm)) out <- out[.mfrm_interval_rows(parm, nms), , drop = FALSE]
+    if (length(hold)) {
+        out[] <- NA_real_
+        attr(out, "reason_code") <- readiness$reason_codes
+    }
     if (!is.null(state) && (state != "regular" || component == "slopes")) {
         if (state %in% c("no_information", "nonconverged")) out[] <- NA_real_
         if (state != "regular") attr(out, "reason_code") <- readiness$reason_codes
         .mfrm_warn_joint(state)
     }
     if (component == "person") {
-        extreme <- nms[.mfrm_extreme_person(object)]
-        withheld <- intersect(rownames(out), extreme)
-        fixed <- intersect(rownames(out), nms[which(is.finite(object$encoding$person_anchor))])
-        reasons <- c(stats::setNames(rep("extreme_person_score", length(withheld)), withheld),
-                     stats::setNames(rep("fixed_by_design", length(fixed)), fixed))
+        reasons <- stats::setNames(person_reason, nms)[rownames(out)]
+        reasons <- reasons[nzchar(reasons)]
         if (length(reasons)) attr(out, "reason_code") <- reasons
     }
     if (component == "population" && isTRUE(object$encoding$fix_pop_sd) && "Pop:SD" %in% rownames(out))
@@ -706,7 +722,7 @@ as.data.frame.mfrm_fit <- function(x, row.names = NULL, optional = FALSE, compon
     # Older saved two-facet fits stored this status only with the calibration.
     if (component == "person" && !is.null(x$encoding$step_design) && is.null(x$person$StepCalibrationStatus))
         x$person$StepCalibrationStatus <- x$step_calibration$status
-    out <- switch(component, person = .mfrm_checked_persons(x),
+    out <- switch(component, person = .mfrm_fair_person_output(x),
                   facets = .mfrm_report_facet_locations(x, show_fixed = FALSE), x[[component]])
     if (component == "slopes" && is.null(out)) {
         out <- data.frame(Facet = character(), SlopeFacet = character(), Level = character(),
@@ -748,7 +764,11 @@ as.data.frame.mfrm_fit <- function(x, row.names = NULL, optional = FALSE, compon
         }
         return(sprintf("%d nodes (auto/%s)", q_final, qc$quadrature_mode %||% mode))
     }
-    if (!is.na(q_final)) return(sprintf("%d nodes (%s)", q_final, mode))
+    if (!is.na(q_final)) {
+        pending <- sum(.mfrm_person_quadrature_blocked(fit, eap = TRUE))
+        return(sprintf("%d nodes (%s)%s", q_final, mode,
+                       if (pending) sprintf(". EAP precision unverified for %d persons", pending) else ""))
+    }
     NULL
 }
 
@@ -771,7 +791,7 @@ print.mfrm_fit <- function(x, ...) {
         else "s"))
     rsrc <- .mfrm_rating_range_source(x)
     if (!is.na(rsrc) && !is.null(x$encoding$rating_min) && !is.null(x$encoding$rating_max)) {
-        cat(sprintf("  Scale: [%g, %g] (%s)\n", x$encoding$rating_min, x$encoding$rating_max, rsrc))
+        cat(sprintf("  Scale: [%g, %g] (%s)\n", min(.mfrm_rating_values(x)), max(.mfrm_rating_values(x)), rsrc))
     }
     cat(sprintf("  Converged: %s (%d iter, max|grad| = %.2e, %.4f s) | LogLik = %.4f | AIC = %.2f\n", if (x$converged)
         "TRUE"
@@ -781,6 +801,7 @@ print.mfrm_fit <- function(x, ...) {
     cat("  Inference:", readiness$status, if (length(readiness$reason_codes))
         paste0(" (", paste(readiness$reason_codes, collapse = ", "), ")")
     else "", "\n")
+    .mfrm_print_person_intervals(x[["person_intervals"]])
     nb <- x$boundary_audit$near_boundary %||% .mfrm_near_boundary_elements(x)
     if (is.data.frame(nb) && nrow(nb) > 0L) {
         cat("  Near-boundary concentration:",
@@ -857,7 +878,7 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     overview$InferenceReady <- readiness$ready
     overview$InferenceStatus <- readiness$status
     object$population$fixed_assumption <- .mfrm_fixed_population(object)
-    pt <- .mfrm_checked_persons(object)
+    pt <- .mfrm_fair_person_output(object, readiness = readiness)
     finite_mean <- function(x) if (any(is.finite(x))) mean(x[is.finite(x)]) else NA_real_
     fc_out <- .mfrm_report_facet_locations(object, show_fixed = FALSE)
     use_post_sum <- identical(object$method, "MML") &&
@@ -877,7 +898,7 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
         }
     }
     out <- list(overview = overview, model_label = .mfrm_model_label(object$model, unique(object$slopes$Facet)),
-        rating_min = object$encoding$rating_min, rating_max = object$encoding$rating_max,
+        rating_min = min(.mfrm_rating_values(object)), rating_max = max(.mfrm_rating_values(object)),
         readiness = readiness, local_readiness = readiness$local,
         fit_basis = if (use_post_sum) "posterior" else "plugin",
         origin_shifted_facets = shifted_facets,
@@ -917,6 +938,7 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
         out$group_contrasts <- .mfrm_requested_groups(object, group_contrasts, level, se_type)
     out$methods_specification <- .mfrm_methods_specification_text(object)
     out$migration <- .mfrm_migration(object)
+    out$person_intervals <- object[["person_intervals"]]
     class(out) <- c("summary.mfrm_fit", "list")
     out
 }
@@ -1062,6 +1084,7 @@ print.summary.mfrm_fit <- function(x, digits = 3L, max_rows = 12L, ...) {
     aic_txt <- if (!is.null(o$AIC) && is.finite(o$AIC[1L])) sprintf(" | AIC: %.2f", o$AIC[1L]) else ""
     cat("Converged:", o$Converged, ll_txt, aic_txt, "| Inference:", x$readiness$status,
         paste(x$readiness$reason_codes, collapse = ", "), "\n")
+    .mfrm_print_person_intervals(x[["person_intervals"]])
     nb <- x$near_boundary
     if (is.data.frame(nb) && nrow(nb) > 0L) {
         cat("Near-boundary concentration:",

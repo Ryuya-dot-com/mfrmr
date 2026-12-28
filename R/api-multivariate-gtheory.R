@@ -25,13 +25,92 @@
     weights[scores]
 }
 
+# One score definition for estimation, count grids and allocation plans.
+.mfrm_score_weights <- function(weights, scores) {
+    n <- length(scores)
+    if (is.null(weights)) return(stats::setNames(rep(1 / n, n), scores))
+    if (is.matrix(weights)) {
+        if (ncol(weights) != 1L || is.null(rownames(weights)) || is.object(weights))
+            stop("Supply one column of `weights` with score names in the rows.", call. = FALSE)
+        weights <- stats::setNames(weights[, 1L], rownames(weights))
+    }
+    if (!is.numeric(weights) || is.object(weights) || !is.null(dim(weights)) || is.complex(weights) ||
+        length(weights) != n || any(!is.finite(weights)) || any(weights < 0) || !any(weights > 0))
+        stop("`weights` must be nonnegative numeric score weights with positive sum.", call. = FALSE)
+    if (!is.null(names(weights))) {
+        if (anyNA(names(weights)) || anyDuplicated(names(weights)) || !setequal(names(weights), scores))
+            stop("Named `weights` must match `scores` exactly.", call. = FALSE)
+        weights <- weights[scores]
+    }
+    if (!is.finite(max(weights)^2) || max(weights)^2 == 0)
+        stop("Composite variances exceed numeric range; rescale the weights.", call. = FALSE)
+    stats::setNames(as.numeric(weights), scores)
+}
+
+# A directly fitted composite may differ from a projection of separately
+# estimated covariance components, especially on the REML boundary.
+.mfrm_d_score_variances <- function(x, weights) {
+    if (is.null(weights)) return(x$variance_components$Estimate)
+    w <- .mfrm_score_weights(weights, x$scores)
+    if (x$method_code %in% c("urgenova", "reml")) {
+        fitted <- x$weights
+        ratio <- max(w) / max(fitted)
+        if (is.finite(ratio) && ratio > 0 && all((w > 0) == (fitted > 0)) &&
+            all(abs(w - fitted * ratio) <= 8 * .Machine$double.eps * w)) {
+            v <- x$variance_components$Estimate
+            scaled <- (v * ratio) * ratio
+            if (any(!is.finite(scaled)) || any(scaled == 0 & v != 0))
+                stop("D-study variances exceed numeric range; rescale the weights.", call. = FALSE)
+            return(scaled)
+        }
+    }
+    if (identical(x$component_converged, FALSE))
+        stop("REML component fits did not converge. Refit the intended composite directly.", call. = FALSE)
+    v <- vapply(x$components, function(S) drop(crossprod(w, S %*% w)), numeric(1))
+    if (any(!is.finite(v)))
+        stop("D-study variances exceed numeric range; rescale the weights.", call. = FALSE)
+    if (isTRUE(x$truncate_negative) || x$method_code == "reml") v <- pmax(0, v)
+    if (x$method_code == "reml") {
+        if ("ScoreBasis" %in% x$facets)
+            stop("Rename the facet using the reserved result column 'ScoreBasis'.", call. = FALSE)
+        attr(v, "projected") <- TRUE
+    }
+    v
+}
+
+.mfrm_d_score_grid <- function(x, weights, project) {
+    if (!is.matrix(weights)) {
+        v <- .mfrm_d_score_variances(x, weights)
+        out <- project(v)
+        if (isTRUE(attr(v, "projected", exact = TRUE))) out$ScoreBasis <- "covariance_projection"
+        return(out)
+    }
+    if (ncol(weights) == 1L && is.null(colnames(weights))) colnames(weights) <- "Composite"
+    weights <- .mfrm_validate_moments_weights(weights, x$scores)
+    v <- lapply(seq_len(ncol(weights)), function(i) .mfrm_d_score_variances(x, weights[, i]))
+    projected <- vapply(v, function(z) isTRUE(attr(z, "projected", exact = TRUE)), logical(1))
+    out <- do.call(rbind, lapply(seq_along(v), function(i) {
+        row <- project(v[[i]])
+        if (any(projected))
+            row$ScoreBasis <- if (projected[i]) "covariance_projection" else "fitted_composite"
+        cbind(data.frame(Composite = colnames(weights)[i], stringsAsFactors = FALSE), row)
+    }))
+    rownames(out) <- NULL
+    out
+}
+
 mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater", task = "Task", method = c("anova",
     "minque0", "urgenova", "reml"), missing = c("error", "omit"), facets = NULL, nesting = NULL, score = NULL, weights = NULL,
     d_study_grid = NULL, truncate_negative = TRUE, facet_roles = NULL, fixed_weights = NULL,
-    target_g = 0.80, target_phi = 0.80) {
+    target_g = 0.80, target_phi = 0.80, d_interval = "none", d_level = 0.95) {
     targets <- .mfrm_gstudy_targets(NULL, target_g, target_phi)
     finish <- function(g) {
         g$package_version <- .mfrm_runtime()[["mfrmr"]]
+        if (d_interval != "none") {
+            g$d_interval <- d_interval
+            g$d_level <- d_level
+            g$d_study <- .mfrm_d_limits(g, g$d_study, d_interval, d_level)
+        }
         .mfrm_set_gstudy_targets(g, targets)
     }
     if (!is.null(scores) && !is.null(score) && !identical(scores, score))
@@ -39,10 +118,19 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
     if (is.null(scores) && !is.null(score))
         scores <- score
     method <- match.arg(method)
+    if (!is.null(facets) && (!missing(rater) || !missing(task)))
+        stop("Use either `facets` or `rater`/`task`, not both.", call. = FALSE)
+    if (!missing(truncate_negative)) {
+        .mfrm_check_truncation(truncate_negative)
+        if (method == "reml")
+            stop("REML constrains variances during estimation. Omit `truncate_negative`.", call. = FALSE)
+        if (method != "urgenova" && truncate_negative)
+            stop("ANOVA and MINQUE(0) use raw components. Omit `truncate_negative` or use ",
+                 "`method = 'urgenova'` for truncation.", call. = FALSE)
+    }
+    .mfrm_d_check_interval(method, d_interval, d_level)
     missing <- .mfrm_match_missing(missing, c("error", "omit"))
     if (identical(method, "reml")) {
-        if (!is.null(facets) && (!missing(rater) || !missing(task)))
-            stop("Use either `facets` or `rater`/`task`, not both.", call. = FALSE)
         f_use <- if (!is.null(facets))
             unname(as.character(facets))
         else c(rater, task)[!vapply(list(rater, task), is.null, logical(1))]
@@ -51,8 +139,6 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
             facet_roles = facet_roles, fixed_weights = fixed_weights)))
     }
     if (!is.null(facet_roles) || !is.null(fixed_weights)) {
-        if (!is.null(facets) && (!missing(rater) || !missing(task)))
-            stop("Use either `facets` or `rater`/`task`, not both.", call. = FALSE)
         f <- facets %||% c(rater, task)
         if (!is.character(f) || !is.null(dim(f)) || !length(f) || anyNA(f) ||
             any(!nzchar(trimws(f))) || anyDuplicated(f) || !is.character(facet_roles) ||
@@ -68,7 +154,7 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
                      "(3) aggregate fixed levels on a complete crossed subset without nesting.",
                      call. = FALSE)
             return(finish(.mfrm_fixed_gstudy(data, person, f, scores, facet_roles, fixed_weights,
-                                       method, weights, d_study_grid, truncate_negative)))
+                                       method, weights, d_study_grid, method == "urgenova" && truncate_negative)))
         }
         if (!is.null(fixed_weights))
             stop("`fixed_weights` requires a fixed facet.", call. = FALSE)
@@ -92,9 +178,6 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
         count_columns <- c(Rater = "Raters", Task = "Tasks")[facet_names]
     }
     else {
-        if (!missing(rater) || !missing(task)) {
-            stop("Use either `facets` or `rater`/`task`, not both.", call. = FALSE)
-        }
         if (!is.character(facets) || !is.null(dim(facets)) || !valid_names(facets)) {
             stop("`facets` must specify one or two distinct identifier columns.", call. = FALSE)
         }

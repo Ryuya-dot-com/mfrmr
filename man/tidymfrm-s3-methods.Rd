@@ -41,7 +41,7 @@ Standard S3 methods (\code{anova}, \code{predict}, \code{coef}, \code{vcov}, \co
 \method{simulate}{tidymfrm}(object, nsim = 1L, seed = NULL, ...)
 \method{update}{tidymfrm}(object, ..., control = list(), evaluate = TRUE)
 \method{as.data.frame}{tidymfrm}(x, row.names = NULL, optional = FALSE,
-  component = c("raters", "facets", "persons", "steps", "slopes",
+  component = c("facets", "raters", "persons", "steps", "slopes",
     "population", "explanatory", "interactions", "g_study", "d_study",
     "dff", "dff_pairwise", "drift", "testlet"), ...)
 \method{mfrm_d_study}{tidymfrm}(x, design_grid = NULL, ..., plan = NULL)
@@ -53,7 +53,10 @@ Standard S3 methods (\code{anova}, \code{predict}, \code{coef}, \code{vcov}, \co
   \item{k}{Penalty per free parameter for \code{AIC()}.}
   \item{type}{Output type forwarded to \code{fitted.mfrm_fit()} or \code{residuals.mfrm_fit()}.}
   \item{nsim,seed}{Number of simulated rating replicates and optional random seed forwarded to \code{\link{simulate.mfrm_fit}}.}
-  \item{control,evaluate}{Control overrides and evaluation flag forwarded to \code{update.mfrm_fit()}. Refitting clears stale workflow diagnostics, drift, and companion testlet results.}
+  \item{control,evaluate}{Numerical changes as in \code{\link{update.mfrm_fit}}.
+    With \code{evaluate = FALSE}, the call records the control values and
+    the workflow expression. Keep that expression bound to the original
+    workflow until you evaluate the call.}
   \item{row.names,optional}{Standard \code{as.data.frame()} arguments.}
   \item{digits}{Number of decimal places for printed summary tables (default \code{3L}).}
   \item{max_rows}{Maximum rows printed per facet in \code{Facet Estimates} and per table for other summary sections (default \code{12L}; pass \code{Inf} to print every row).}
@@ -93,8 +96,10 @@ the estimator within a specified model.
 \code{coef(wf)} gives fitted parameters and \code{confint(wf)} gives interval
 limits. By default \code{fitted(wf)} and \code{residuals(wf)} give expected
 scores and observed minus expected scores in rubric units.
-\code{update(wf)} returns a refitted workflow by default. Rerun diagnosis
-before extracting rater flags. For model comparisons inspect
+\code{update(wf)} returns a refitted workflow by default. It retains the
+G-Study and any fixed anchors. It clears diagnostics, bootstrap results,
+drift and benchmark comparisons, companion testlets and method comparisons.
+Rerun diagnosis before extracting rater flags. For model comparisons inspect
 \code{anova(wf, other)$table} and the availability of a likelihood-ratio test.
 }
 \examples{
@@ -113,4 +118,8 @@ stopifnot(isTRUE(all.equal(bic, BIC(wf))))
 # With no new data, predictions refer to the retained rows.
 stopifnot(isTRUE(all.equal(predict(wf, type = "response"), fitted(wf))))
 head(cbind(expected = fitted(wf), pearson = residuals(wf, type = "pearson")))
+# A deferred update returns a workflow when evaluated.
+refit <- update(wf, control = list(quad_points = 41L), evaluate = FALSE)
+again <- eval(refit)
+stopifnot(inherits(again, "tidymfrm"), nobs(again) == nobs(wf))
 }

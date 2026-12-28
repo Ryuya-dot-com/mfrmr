@@ -25,11 +25,11 @@ test_that("classification identifies default assignments and distinct decision s
   expect_equal(a$cuts$ScoreCut, b$cuts$ScoreCut)
   expect_equal(b$cuts$OperationalAbilityCut, 1)
   expect_gt(b$cuts$ExpectedSumAtTrueCut, a$cuts$ExpectedSumAtTrueCut)
-  expect_no_message(explicit <- classification_table(f, a$rating_plan, 0, 27, theta = .5))
+  expect_no_message(explicit <- classification_table(f, a$rating_plan, list(logit = 0), 27, theta = .5))
   expect_equal(a$probabilities, explicit$probabilities)
   expect_identical(explicit$settings$score_cut_source, "supplied")
   plan <- d[d$Person == "P002", c("Rater", "Criterion")]
-  expect_no_message(six <- classification_table(f, plan, 1, 9, theta = .5))
+  expect_no_message(six <- classification_table(f, plan, list(logit = 1), 9, theta = .5))
   expect_equal(six$settings$ratings_per_person, 6)
   expect_identical(six$settings$plan_source, "supplied")
 })
@@ -419,7 +419,7 @@ test_that("additional calibration uncertainty holds both original scoring rules 
   expect_null(base$calibration)
   set.seed(91)
   state <- .Random.seed
-  expect_warning(z <- run(fit, calibration_reps = 4, calibration_seed = 2), "less than 95%")
+  expect_warning(z <- run(fit, calibration_reps = 4, calibration_seed = 2), "4000 usable")
   expect_identical(.Random.seed, state)
   u <- z$calibration
   z$calibration <- NULL
@@ -443,7 +443,7 @@ test_that("additional calibration uncertainty holds both original scoring rules 
   expect_warning(s <- classification_table(fit, a, additional_plan = b, theta = g,
       theta_weights = "fitted", shared_fraction = .6, severity_shift = c(initial = -.6, additional = .2),
       calibration_reps = 2, calibration_seed = 2),
-      "less than 95%")
+      "4000 usable")
   paired <- classification_table(refit, a, additional_plan = b, theta = g,
       theta_weights = s$population$Weight, shared_fraction = .6, severity_shift = c(initial = -.6, additional = .2),
       score_cuts = cut(base$initial_decisions), combined_score_cuts = cut(base$combined_decisions))

@@ -155,7 +155,7 @@
   pos <- which(is.finite(enc$weight) & enc$weight > 0)
   g <- enc$step_group0[pos] + 1L
   score <- enc$score0[pos]
-  categories <- as.character(enc$rating_min + seq_len(enc$n_cat) - 1L)
+  categories <- as.character(.mfrm_rating_values(enc))
   counts <- function(index, labels) {
     n <- length(labels)
     matrix(tabulate(index + n * score, nbins = n * enc$n_cat), nrow = n,
@@ -207,6 +207,8 @@
                 "facet_n_levels", "facet_dummy", "facet_noncenter", "anchor_fixed",
                 "has_custom_facet_map", "custom_facet_B", "interaction_meta",
                 "slope_facets", "rating_min", "n_cat", "step_design")]
+  spec$rating_levels <- enc$rating_levels
+  spec$rating_max <- enc$rating_max
   spec$step_design$group0 <- NULL
   cal <- list(version = 1L, encoding = spec, layout = lay, status = audit$status,
               audit = audit, support = .mfrm_step_counts(enc))
@@ -348,7 +350,7 @@
   rows$status[use[!is.finite(theta[use])]] <- "nonfinite_theta"
   use <- use[is.finite(theta[use])]
   probs <- matrix(NA_real_, n, enc$n_cat,
-                  dimnames = list(NULL, as.character(enc$rating_min + seq_len(enc$n_cat) - 1L)))
+                  dimnames = list(NULL, as.character(.mfrm_rating_values(enc))))
   expected <- rep(NA_real_, n)
   if (length(use)) {
     G <- nrow(rows$cumulative)
@@ -359,7 +361,8 @@
     ok <- is.finite(eta) & is.finite(ev$expected)
     rows$status[use[!ok]] <- "nonfinite_calibration"
     probs[use[ok], ] <- ev$probs[ok, , drop = FALSE]
-    expected[use[ok]] <- ev$expected[ok]
+    expected[use[ok]] <- if (is.null(enc$rating_levels)) ev$expected[ok] else
+      drop(ev$probs[ok, , drop = FALSE] %*% enc$rating_levels)
   }
   list(status = rows$status, group = rows$group, probs = probs, expected = expected)
 }

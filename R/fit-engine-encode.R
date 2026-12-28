@@ -384,6 +384,18 @@
   suppressWarnings(as.double(x))
 }
 
+# Fixing the mean of a subset changes the constraint even if the target
+# value is unchanged. Check the full group before any unmatched-level policy.
+.mfrm_check_anchor_groups <- function(facet, group, value, present) {
+  for (i in split(seq_along(group), .mfrm_mvgt_group(list(factor(facet), factor(group))))) {
+    if (length(unique(value[i])) != 1L)
+      stop("Each `group_anchors` group must declare a single finite `GroupValue`.", call. = FALSE)
+    if (any(present[i]) && !all(present[i]))
+      stop("Partially observed `group_anchors` group '", group[i[1L]],
+           "' on facet '", facet[i[1L]], "'. Its declared mean needs all member levels.", call. = FALSE)
+  }
+}
+
 .mfrm_anchor_input <- function(table, levels, dummy, groups = FALSE, person = NULL, person_key = NULL) {
   arg <- if (groups) "group_anchors" else "anchors"
   if (is.null(table)) return(NULL)
@@ -418,13 +430,7 @@
   group <- .mfrm_id_labels(column(c("Group", "group")), "group_anchors$Group")
   if (anyNA(group) || any(!nzchar(group)))
     stop("`group_anchors` requires nonblank group IDs.", call. = FALSE)
-  for (i in split(seq_along(group), .mfrm_mvgt_group(list(factor(facet), factor(group))))) {
-    if (length(unique(value[i])) != 1L)
-      stop("Each `group_anchors` group must declare a single finite `GroupValue`.", call. = FALSE)
-    if (any(present[i]) && !all(present[i]))
-      stop("Partially observed `group_anchors` group '", group[i[1L]],
-           "' on facet '", facet[i[1L]], "'. Its declared mean needs all member levels.", call. = FALSE)
-  }
+  .mfrm_check_anchor_groups(facet, group, value, present)
   unique(data.frame(Facet = facet, Level = level, Group = group, GroupValue = value,
                     Status = ifelse(present, "applied", "not_observed")))
 }
@@ -551,7 +557,7 @@
                                       rating_min_declared = !is.null(rating_min),
                                       rating_max_declared = !is.null(rating_max),
                                       max_categories = 50L,
-                                      step_formula = NULL) {
+                                      step_formula = NULL, rating_levels = NULL) {
   if (!is.data.frame(data) || nrow(data) == 0L) {
     stop("`data` must be a non-empty data.frame.", call. = FALSE)
   }
@@ -569,6 +575,9 @@
   model_up <- toupper(model[1L])
   owner <- .mfrm_step_owner(model_up, step_facet, facets, slope_facet, step_formula = step_formula, caller = caller)
   if (!is.null(step_facet)) step_facet <- unname(step_facet)
+  rating_levels <- .mfrm_rating_scale(rating_levels, rating_min, rating_max, missing_codes)
+  category_support <- .mfrm_code_endpoints(category_support, c("Min", "Max"), rating_levels)
+  step_constraints <- .mfrm_code_endpoints(step_constraints, c("From", "To"), rating_levels)
   .mfrm_validate_category_support_df(category_support)
   repeated_ratings <- match.arg(repeated_ratings, c("review", "independent"))
   core <- .mfrm_prepare_ratings_core(
@@ -583,7 +592,7 @@
     span_mode = if (identical(caller, "check_mfrm_connectivity()")) "warn" else "error",
     check_span = TRUE,
     max_declared_sparse_cat = max_categories,
-    caller = caller
+    caller = caller, rating_levels = rating_levels
   )
   input <- core$input
   row_events <- core$row_events
@@ -801,7 +810,7 @@
         stop("Cannot combine fixed `anchors` and `facet_formulas` on the same facet ('", fnm, "').", call. = FALSE)
       }
       fml <- facet_formulas[[fnm]]
-      if (!inherits(fml, "formula")) {
+      if (!inherits(fml, "formula") || length(fml) != 2L) {
         stop("`facet_formulas[['", fnm, "']]` must be a one-sided formula.", call. = FALSE)
       }
       lvs <- facet_levels[[fidx]]
@@ -831,10 +840,12 @@
              paste(lvs[is.na(m_idx)], collapse = ", "), ".", call. = FALSE)
       }
       fdf_ord <- fdf[m_idx, , drop = FALSE]
+      .mfrm_reject_offset(fml, "`facet_formulas`")
       tt <- stats::delete.response(stats::terms(fml))
       .mfrm_require_covariates(tt, fdf_ord, "`facet_data`")
       mf_f <- stats::model.frame(tt, data = fdf_ord, na.action = stats::na.pass)
       tt <- attr(mf_f, "terms", exact = TRUE)
+      .mfrm_check_covariate_terms(tt, "`facet_formulas`")
       xlev_f <- stats::.getXlevels(tt, mf_f)
       mm <- stats::model.matrix(tt, data = mf_f)
       contr_f <- attr(mm, "contrasts", exact = TRUE)
@@ -1131,8 +1142,10 @@
     if (length(viol) > 0L) {
       i0 <- viol[1L]
       g0 <- step_group0[i0] + 1L
-      stop(.mfrm_support_error(raw_y[i0], which(keep)[i0], rmin + step_cat_min[g0],
-                               rmin + step_cat_max[g0], step_owners[g0]), call. = FALSE)
+      values <- c(raw_y[i0], rmin + step_cat_min[g0], rmin + step_cat_max[g0])
+      if (!is.null(rating_levels)) values <- rating_levels[values + 1L]
+      stop(.mfrm_support_error(values[1L], which(keep)[i0], values[2L],
+                               values[3L], step_owners[g0]), call. = FALSE)
     }
   }
 
@@ -1260,6 +1273,7 @@
     if (length(population_formula) != 2L) {
       stop("`population_formula` must be a one-sided formula such as `~ Group + SES`.", call. = FALSE)
     }
+    .mfrm_reject_offset(population_formula, "`population_formula`")
     pop_terms <- stats::delete.response(stats::terms(population_formula))
     pop_vars <- all.vars(pop_terms)
     if (is.null(person_data)) {
@@ -1320,6 +1334,7 @@
       stop("Could not build latent-regression model frame from `person_data`: ", conditionMessage(e), call. = FALSE)
     })
     pop_terms <- attr(mf_pop, "terms", exact = TRUE)
+    .mfrm_check_covariate_terms(pop_terms, "`population_formula`")
     pop_xlevels <- stats::.getXlevels(pop_terms, mf_pop)
     mm <- tryCatch(stats::model.matrix(pop_terms, data = mf_pop), error = function(e) {
       stop("Could not build latent-regression design matrix from `person_data`: ", conditionMessage(e), call. = FALSE)
@@ -1446,6 +1461,7 @@
     omitted_rows = which(!keep), trimmed_ids = input$trimmed, id_labels_checked = TRUE,
     n_obs = nrow(data)
   )
+  enc$rating_levels <- rating_levels
   if (identical(toupper(method_in[1L]), "MML")) {
     # Keep just the two fitted predictors, in person order. Contrast coding
     # alone need not identify the original group labels after serialization.

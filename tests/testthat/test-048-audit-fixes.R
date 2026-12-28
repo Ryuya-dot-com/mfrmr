@@ -99,10 +99,13 @@ test_that("workflow bootstrap forwards group_anchors, positive_facets, and inter
     bootstrap = 4L
   )
   expect_false(is.null(wf$bootstrap))
-  bt <- wf$bootstrap[!wf$bootstrap$Fixed & is.finite(wf$bootstrap$BootLower95), ]
-  expect_gt(nrow(bt), 0L)
-  # Point estimate must lie within or close to the bootstrap interval (not from a flipped/wrong model)
-  expect_true(all(bt$Estimate >= bt$BootLower95 - 1.0 & bt$Estimate <= bt$BootUpper95 + 1.0))
+  bt <- wf$bootstrap[!wf$bootstrap$Fixed, ]
+  expect_true(all(is.finite(bt$BootstrapSE)))
+  expect_true(all(is.na(bt$BootLower95) & is.na(bt$BootUpper95)))
+  pair <- bt[bt$Level %in% ga$Level, ]
+  expect_equal(mean(pair$Estimate), 0, tolerance = 1e-7)
+  expect_equal(pair$BootstrapSE[1], pair$BootstrapSE[2], tolerance = 1e-7)
+  expect_equal(wf$fit$facets$Sign[wf$fit$facets$Facet == "Criterion"], rep(1, 4))
 })
 
 test_that("default MML with one all-minimum rater withholds FairM and pass rates", {

@@ -177,8 +177,14 @@
   out
 }
 
+.mfrm_check_truncation <- function(x) {
+    if (!is.logical(x) || length(x) != 1L || !is.null(dim(x)) || is.na(x))
+        stop("`truncate_negative` must be a single TRUE or FALSE.", call. = FALSE)
+}
+
 .mfrm_gstudy_henderson <- function(data, person, facets, score = NULL, scores = NULL, nesting = NULL, weights = NULL,
     d_study_grid = NULL, truncate_negative = TRUE, missing = c("omit", "error"), include_vcov = TRUE) {
+    .mfrm_check_truncation(truncate_negative)
     t0 <- proc.time()[[3L]]
     missing <- match.arg(missing)
     if (!is.data.frame(data) || nrow(data) == 0L) {
@@ -201,6 +207,8 @@
              "). Specify your column names via `person = ...`, `facets = c(...)`, and `score = ...`.",
              call. = FALSE)
     }
+    if (anyDuplicated(score_cols) || anyDuplicated(names(data)[names(data) %in% req]))
+        stop("Each selected G-study column name must be unique.", call. = FALSE)
     if (length(facets) > 4L) {
         stop(errorCondition("The G-Study supports up to four non-person facets. Supply a subset with `g_facets` in mfrm_analysis(), or with `facets` in mfrm_g_study().",
             class = "mfrm_gstudy_unavailable"))
@@ -252,23 +260,7 @@
         }
     }
     P_sc <- length(score_cols)
-    if (is.null(weights)) {
-        w_vec <- rep(1/P_sc, P_sc)
-    }
-    else {
-        if (!is.numeric(weights) || is.complex(weights))
-            stop("`weights` must be numeric.", call. = FALSE)
-        if (!is.null(names(weights))) {
-            if (anyDuplicated(names(weights)) || !setequal(names(weights), score_cols))
-                stop("Named `weights` must match `scores` exactly.", call. = FALSE)
-            weights <- weights[score_cols]
-        }
-        w_vec <- as.numeric(weights)
-        if (length(w_vec) != P_sc || any(!is.finite(w_vec)) || any(w_vec < 0) || sum(w_vec) <= 0) {
-            stop("`weights` must be a nonnegative numeric vector matching `scores` with positive sum.", call. = FALSE)
-        }
-    }
-    names(w_vec) <- score_cols
+    w_vec <- .mfrm_score_weights(weights, score_cols)
     Y_raw <- as.matrix(data[, score_cols, drop = FALSE])
     storage.mode(Y_raw) <- "double"
     keep <- rowSums(!is.finite(Y_raw)) == 0L & !is.na(data[[person]])

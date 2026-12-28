@@ -1,3 +1,64 @@
+# Formula offsets never enter model.matrix(). Check original formulas before
+# constructing the frame, and the deparsed specifications of older bundles.
+.mfrm_reject_offset <- function(f, label) {
+  if (is.null(f)) return(invisible(NULL))
+  if (is.character(f)) {
+    if (!any(grepl("offset", f, fixed = TRUE))) return(invisible(NULL))
+    f <- str2lang(paste(f, collapse = " "))
+  }
+  uses_offset <- function(x) {
+    if (!is.call(x)) return(FALSE)
+    head <- x[[1L]]
+    if (is.call(head) && identical(head[[1L]], quote(`::`))) head <- head[[3L]]
+    identical(head, quote(offset)) || any(vapply(as.list(x)[-1L], uses_offset, logical(1L)))
+  }
+  if ("offset" %in% all.names(f) && uses_offset(f))
+    stop("`offset()` is unsupported in ", label, ". Remove the offset or use a model that includes it. ",
+         "Refit saved calibrations that used an offset.", call. = FALSE)
+  invisible(NULL)
+}
+
+# Check the actual prediction expressions stored by model.frame. For example,
+# scale(z) stores its center and divisor, whereas I(z - mean(z)) would center
+# again on the requested IDs. Do not evaluate a saved formula just to check it.
+.mfrm_check_covariate_terms <- function(tt, label) {
+  .mfrm_reject_offset(tt, label)
+  expr <- attr(tt, "predvars", exact = TRUE) %||% attr(tt, "variables", exact = TRUE)
+  if (length(expr) < 2L) return(invisible(NULL))
+  check <- function(x, top = TRUE) {
+    if (!is.call(x)) return(invisible(NULL))
+    head <- x[[1L]]
+    if (is.call(head) && identical(head[[1L]], quote(`::`))) head <- head[[3L]]
+    fn <- if (is.symbol(head)) as.character(head) else ""
+    # Only row-wise operations and prediction calls with a stored basis
+    # can be applied to a different population or a single new facet level.
+    ok <- fn %in% c("I", "(", "+", "-", "*", "/", "^", "%%", "%/%",
+                    "==", "!=", "<", ">", "<=", ">=", "!", "&", "|", "ifelse",
+                    "abs", "sqrt", "log", "log10", "log2", "log1p", "exp", "expm1",
+                    "sin", "cos", "tan", "asin", "acos", "atan", "sign",
+                    "floor", "ceiling", "round", "trunc", "pmin", "pmax",
+                    "as.character", "as.numeric", "as.integer")
+    # Only a top-level factor is reconciled with the calibration levels.
+    if (fn %in% c("factor", "as.factor")) ok <- top && length(x) == 2L
+    if (fn == "scale") {
+      args <- match.call(base::scale.default, x)
+      fixed <- function(a) is.numeric(a) || identical(a, FALSE)
+      ok <- fixed(args$center) && fixed(args$scale)
+    } else if (fn == "poly") {
+      ok <- identical(x$raw, TRUE) || is.list(x$coefs) && length(x$coefs) > 0L
+    } else if (fn %in% c("ns", "bs")) {
+      ok <- is.numeric(x$Boundary.knots) && "knots" %in% names(x)
+    }
+    if (!ok)
+      stop("Cannot preserve the `", fn, "` transformation in ", label, " for new observations. ",
+           "For centering use `scale(z, scale = FALSE)`. Otherwise prepare the column ",
+           "using the same fixed constants for calibration and prediction, then refit.", call. = FALSE)
+    for (arg in as.list(x)[-1L]) check(arg, top = FALSE)
+  }
+  for (term in as.list(expr)[-1L]) check(term)
+  invisible(NULL)
+}
+
 # model.frame() can otherwise find a missing variable in the formula environment.
 .mfrm_require_covariates <- function(terms, data, label) {
   vars <- all.vars(terms)

@@ -16,7 +16,8 @@ analyze_dff(
   \item{fit}{A fitted model object returned by \code{\link{fit_mfrm}}.}
   \item{facet}{Character string naming the model facet to screen for differential functioning (e.g., \code{"Rater"} or \code{"Criterion"}).}
   \item{group}{Character string naming the grouping variable in \code{data} (e.g., examinee cohort or demographic group).}
-  \item{data}{Optional \code{data.frame} containing \code{group} alongside the rating columns; defaults to the retained calibration data.}
+  \item{data}{Optional \code{data.frame} containing \code{group} alongside the rating columns.
+  Supply original grades when using \code{rating_levels}. Defaults to the retained calibration data.}
   \item{focal}{Optional character string specifying the focal group level in \code{group}. With default facet orientation, positive \code{Contrast} indicates higher severity/difficulty against the focal group.}
   \item{reference}{Optional reference label. Use one label per argument.
   With two groups, omitting \code{reference} selects the first sorted group
@@ -32,7 +33,9 @@ analyze_dff(
   With \code{"withhold"}, if a person has multiple ratings at any one level
   of the target facet across the selected groups, all inferential results
   for that comparison are withheld (both omnibus and pairwise inference in
-  multi-group designs). Descriptive contrasts are retained.}
+  multi-group designs, including group standard errors). Descriptive
+  contrasts are retained. If the hold applies, automatic purification
+  is skipped even when requested.}
   \item{min_obs}{Minimum required ratings per group for an element to be tested (default \code{10}, matching \code{dff_min_obs = 10L} in \code{\link[=mfrm_analysis]{mfrm_analysis()}} and \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}}).}
   \item{p_adjust}{Multiple-testing adjustment method passed to \ifelse{latex}{\code{stats::p.adjust}}{\code{\link[stats]{p.adjust}}} (default \code{"holm"}).}
   \item{threads}{Integer number of C++ worker threads for parallel split-element refits (default \code{1L}).}
@@ -121,6 +124,18 @@ Farida et al. (2026), \doi{10.1177/01466216261516341}. The conservative
 \code{repeated = "withhold"} option suppresses the entire family because
 calibration is shared. It supplies no corrected test. An excluded level
 can trigger this check if it occurs in the selected ratings.
+A requested purification then has \code{enabled = FALSE}, zero iterations
+and reason \code{repeated_person_level}. Its descriptive estimates use
+the same baseline as \code{purify = FALSE}. Explicit \code{anchor_levels}
+remain part of the specified model. In the absence of repeats the policy
+leaves the screen and purification unchanged.
+
+In \code{group_estimates}, read each \code{SE} with the corresponding
+\code{Level} in \code{table}. A failed split fit withholds precision
+for its element. A shared hold also removes group standard errors,
+including the zero placeholder for the logistic reference group.
+Counts and descriptive estimates remain available. A failed local
+Welch cell alone does not invalidate the other converged local fits.
 
 Inspect \code{summary(x)$screening} for each level's status, reason and
 \code{InAdjustment}. The overview records the adjustment
@@ -148,10 +163,14 @@ and documented screening options. See \code{\link{mfrmr_migration}}.
 }
 
 \subsection{Mantel-Haenszel exact plan matching and mirror pairs}{
-MH matches persons on the exact unweighted total of selected ratings
+MH matches persons on the exact unweighted sum of selected category indices
 (including the target) and the same rating plan. A plan records every
 combination of fitted facet levels and how often it occurs, regardless
-of row order. Each score is measured from the declared scale minimum.
+of row order. The first grade has index zero, the second index one, and so on.
+The mean-score statistic uses the original rubric grades. Contrasts and their
+standard errors are in rubric points. Multiplying the spacing by a common
+positive factor rescales both by that factor. Unequal spacing can change
+the test statistic even when the matching strata are unchanged.
 Matching uses the same rule at all numbers of distinct totals. This
 replaces pooled totals and the switch to ability quintiles above 25 totals.
 The test pools contributions only from shared strata with variation.
@@ -163,8 +182,8 @@ MH distinguishes \code{no_common_rating_plan},
 
 In \code{summary(x)$screening}, \code{SharedPlans} counts plans represented
 in both groups at a level. \code{SharedStrata} also requires a common
-total, and \code{UsableStrata} requires within-stratum score variance
-above \code{1e-12}. \code{UsableRef} and \code{UsableFocal} count ratings
+total, and \code{UsableStrata} requires positive within-stratum score
+variance. \code{UsableRef} and \code{UsableFocal} count ratings
 in those usable strata.
 
 For distinct person counts, read \code{summary(x)$mh_persons} or
@@ -186,7 +205,9 @@ group differences have opposite signs and the same test statistic.
 \code{MirrorLevel} in the screening table identifies the other level
 when both have exactly one shared plan, it is the same plan, each person
 on it has one rating at each level in a single group, and both have
-usable strata. \code{MirrorPairs} counts these pairs. A missing label
+usable strata. This guarantee requires equal grade spacing. For uneven
+grades the index total need not determine the sum of the grades, so
+\code{MirrorLevel} is withheld. \code{MirrorPairs} counts these pairs. A missing label
 does not establish independence.
 The pair alone cannot identify which level changed. Keep both levels in
 the specified adjustment family. Use other evidence to assess the source
@@ -205,7 +226,11 @@ impact when linearly independent; a fixed-normal source is explicitly extended
 to an estimated population. Both the baseline and split models use this same
 population design. A group varying within person cannot be a person-level
 impact covariate. CML tests condition on person totals and do not use a
-population distribution.
+population distribution. If the calibration records identify score-based
+or quota selection that can affect these totals, ordinary CML tests and
+automatic CML purification are withheld, including when the original fit
+used another estimator. An effectively constant selection rule that can be
+verified from the records does not trigger this hold.
 
 The MML likelihood-ratio statistic is checked across two quadrature orders
 (the source calibration's validated order pair when automatic refinement
@@ -286,8 +311,10 @@ flagged elements are split across groups instead of contaminating the invariant
 baseline; iteration details are saved in \code{$purification} (including
 \code{criterion}, which automatically switches to \code{"sandwich"} for
 \code{"mml_lrt"} in both two-group and multi-group analyses when repeated
-within-person ratings are present). If every sandwich test is unavailable,
-purification stops without convergence. If testing an
+within-person ratings are present and screening is allowed).
+An unavailable test cannot authorize a new split or reverse an existing
+split. If all tests for the chosen criterion are unavailable, purification
+reports \code{no_available_purification_test} and no split decision. If testing an
 unsplit element would leave zero invariant anchors, it is skipped with reason
 \code{no_remaining_anchor_element}. Alternatively, \code{anchor_levels} runs
 a free-baseline LRT holding only the specified levels invariant across groups
@@ -304,6 +331,12 @@ use \code{method = "mml_lrt"} to model group impact or
 }
 
 \subsection{Saved objects from earlier versions}{
+Earlier results may contain group standard errors or automatic splits
+even when the corresponding tests were withheld. Summaries and refreshed
+workflows suppress the affected precision and unsupported decisions.
+Rerun an earlier purified analysis on the original data to recover
+descriptive estimates without the unsupported splits.
+
 An MH result saved before plan matching cannot establish that its groups were
 comparable; rerun it on the original ratings to replace
 \code{saved_mh_needs_refit} and to populate \code{mh_persons} and

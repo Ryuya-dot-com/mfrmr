@@ -17,7 +17,7 @@
 #'   length 2 (nested two-stage hierarchy within person, e.g. `c("Task", "Rater")`).
 #'   Columns named in `testlet` may also appear in `facets` as fixed main effects.
 #' @param facets Optional character vector of fixed-effect facet column names.
-#' @param score Column name of integer rubric scores (default `"Score"`).
+#' @param score Column name of rubric scores (default `"Score"`).
 #' @param model `"RSM"` (shared step thresholds), `"PCM"` (step thresholds
 #'   varying across `step_facet`), or `"GPCM"` (alias `"GMFRM"`; adds
 #'   geometric-mean-one discrimination slopes across `slope_facet`).
@@ -29,6 +29,8 @@
 #'   and step thresholds) or `"ability_only"` (scales latent person and testlet
 #'   abilities only).
 #' @param rating_min,rating_max Optional integer lower and upper rubric bounds.
+#' @param rating_levels All distinct numeric rubric labels in increasing order,
+#'   including unused grades. Omit `rating_min` and `rating_max` when supplied.
 #' @param anchors Optional `data.frame(Facet, Level, Anchor)` fixing facet levels.
 #' @param positive_facets Optional character vector of facets oriented
 #'   positively (higher estimate = easier / more lenient).
@@ -65,7 +67,8 @@
 #'   observed in retained ratings; `"warn"` emits a warning and withholds inference.
 #' @param repeated_ratings `"review"` (default) flags duplicate rating cells
 #'   across `(person, testlet, facets)` for review; `"independent"` declares them
-#'   independent repeat occasions.
+#'   independent repeat occasions. The policy also applies within incoming
+#'   batches and withholds predictions only for affected people.
 #' @param include_fair The default keeps the FairM columns in
 #'   the person table. Set to `FALSE` to defer scoring to `predict()`.
 #' @return An S3 object of class `"mfrm_testlet"`. The summary distinguishes
@@ -102,7 +105,8 @@ fit_mfrm_testlet <- function(data,
                              group_anchors = NULL,
                              facet_interactions = NULL,
                              interaction_policy = c("strict", "observed_cells"),
-                             positive_facets = NULL) {
+                             positive_facets = NULL,
+                             rating_levels = NULL) {
   .testlet_validate_controls(testlet, fixed_population_mean, fixed_person_variance,
                              fixed_testlet_variance, quad_points, inner_quad_points,
                              leaf_quad_points, verify_quadrature, maxit, reltol, include_fair)
@@ -114,7 +118,7 @@ fit_mfrm_testlet <- function(data,
     data = data, person = person, testlet = testlet, facets = facets,
     score = score, model = model, step_facet = step_facet,
     slope_facet = slope_facet, slope_type = slope_type,
-    rating_min = rating_min, rating_max = rating_max,
+    rating_min = rating_min, rating_max = rating_max, rating_levels = rating_levels,
     anchors = anchors, group_anchors = group_anchors,
     facet_interactions = facet_interactions,
     interaction_policy = interaction_policy,
@@ -136,12 +140,15 @@ fit_mfrm_testlet <- function(data,
     reltol = reltol
   )
   out <- .testlet_format_output(prep, sol, elapsed_sec = proc.time()[[3L]] - t0, include_fair = include_fair)
+  scale_spec <- if (is.null(prep$rating_levels)) {
+    list(rating_min = prep$rating_min, rating_max = prep$rating_max)
+  } else list(rating_levels = prep$rating_levels)
   out$provenance <- .testlet_calibration_provenance(
     out, data,
-    list(
+    c(list(
       person = person, testlet = testlet, facets = facets, score = score,
       model = prep$model, step_facet = prep$step_facet, slope_facet = prep$slope_facet,
-      slope_type = prep$slope_type, rating_min = prep$rating_min, rating_max = prep$rating_max,
+      slope_type = prep$slope_type), scale_spec, list(
       anchors = anchors, group_anchors = group_anchors,
       facet_interactions = facet_interactions, interaction_policy = prep$interaction_policy,
       positive_facets = positive_facets, weight = weight,
@@ -155,7 +162,7 @@ fit_mfrm_testlet <- function(data,
       maxit = as.integer(maxit), reltol = as.double(reltol),
       missing = missing, on_unmatched_anchor = on_unmatched_anchor,
       repeated_ratings = repeated_ratings
-    )
+    ))
   )
   .testlet_warn_near_boundary(out)
   out
@@ -207,7 +214,8 @@ mfrm_testlet_batch_fit <- function(data,
                                    group_anchors = NULL,
                                    facet_interactions = NULL,
                                    interaction_policy = c("strict", "observed_cells"),
-                                   positive_facets = NULL) {
+                                   positive_facets = NULL,
+                                   rating_levels = NULL) {
   .testlet_validate_controls(testlet, fixed_population_mean, fixed_person_variance,
                              fixed_testlet_variance, quad_points, inner_quad_points,
                              leaf_quad_points, verify_quadrature, maxit, reltol, include_fair)
@@ -220,17 +228,38 @@ mfrm_testlet_batch_fit <- function(data,
          call. = FALSE)
   }
   n_rep <- ncol(score_matrix)
+  if (!is.null(rating_levels)) {
+    rating_levels <- .mfrm_rating_scale(rating_levels, rating_min, rating_max)
+    # Unmatched entries become NA so a bad column fails independently.
+    score_matrix[] <- .mfrm_grade_index(as.double(score_matrix), rating_levels) - 1L
+    rating_min <- 0L
+    rating_max <- length(rating_levels) - 1L
+  }
   .mfrm_batch_design(data, score_matrix, rating_min, rating_max)
   if (length(setdiff(c(person, facets, testlet), names(data))))
     stop("Missing testlet design column(s): ", paste(setdiff(c(person, facets, testlet), names(data)), collapse = ", "), call. = FALSE)
   keys <- .mfrm_batch_keys(n_rep, colnames(score_matrix), replicate_id, FUN, return_fits)
-  valid <- vapply(seq_len(n_rep), function(i) {
+  # Screen each column using the bounds supplied by the caller. An inferred
+  # bound must never count as a declaration or come from a rejected replicate.
+  errors <- vapply(seq_len(n_rep), function(i) {
     y <- score_matrix[, i]
-    .testlet_valid_scores(y) && (is.null(rating_min) || all(round(y) >= rating_min)) &&
-      (is.null(rating_max) || all(round(y) <= rating_max))
-  }, logical(1))
+    if (!.testlet_valid_scores(y) || (!is.null(rating_min) && any(round(y) < rating_min)) ||
+        (!is.null(rating_max) && any(round(y) > rating_max)))
+      return("Invalid or out-of-range replicate score.")
+    tryCatch({
+      .mfrm_check_category_span(
+        y, rating_min %||% min(round(y)), rating_max %||% max(round(y)),
+        rmin_declared = !is.null(rating_min), rmax_declared = !is.null(rating_max),
+        input_rows = seq_along(y), caller = "mfrm_testlet_batch_fit()"
+      )
+      NA_character_
+    }, error = conditionMessage)
+  }, character(1))
+  valid <- is.na(errors)
   if (!any(valid) && !record)
-    stop("No replicate has complete integer-valued scores inside the rubric. Use `on_error = 'record'` to retain failures.", call. = FALSE)
+    stop("No replicate has complete ", if (is.null(rating_levels)) "integer-valued ",
+         "scores inside the rubric. ", errors[1L],
+         " Use `on_error = 'record'` to retain failures.", call. = FALSE)
   d0 <- as.data.frame(data, stringsAsFactors = FALSE)
   if (any(valid)) {
     d0[[score]] <- score_matrix[, which(valid)[1L]]
@@ -251,6 +280,7 @@ mfrm_testlet_batch_fit <- function(data,
     repeated_ratings = repeated_ratings
   )
 
+  if (!is.null(prep_base)) prep_base$rating_levels <- rating_levels
   fits <- vector("list", n_rep)
   warm_par <- NULL
   rule <- .testlet_rules()
@@ -260,7 +290,7 @@ mfrm_testlet_batch_fit <- function(data,
     t0 <- proc.time()[[3L]]
     if (!valid[b]) {
       fit <- structure(
-        list(converged = FALSE, error = "Invalid or out-of-range replicate score.",
+        list(converged = FALSE, error = errors[b],
              readiness = list(ready = FALSE, status = "review_required", reason_codes = "invalid_replicate_score")),
         class = "mfrm_testlet"
       )
@@ -462,7 +492,7 @@ mfrm_testlet_batch_fit <- function(data,
     Study = study_id, Model = fit$model, Estimator = fit$method,
     InputRows = fit$prep$input_rows %||% NA_integer_, RetainedRows = fit$n_obs, Persons = fit$n_person,
     Subsets = if (!is.null(fit$connectivity$n_subsets)) fit$connectivity$n_subsets else 1L,
-    ScoreMin = fit$rating_min, ScoreMax = fit$rating_max,
+    ScoreMin = min(.mfrm_rating_values(fit)), ScoreMax = max(.mfrm_rating_values(fit)),
     StepFacet = fit$step_facet %||% "shared",
     CenteringScope = if (length(fixed) || (is.data.frame(fit$prep$group_anchors) && nrow(fit$prep$group_anchors) > 0L)) "anchored" else "facet",
     FacetNoncentered = length(fixed) > 0L || (is.data.frame(fit$prep$group_anchors) && nrow(fit$prep$group_anchors) > 0L),
@@ -498,6 +528,10 @@ mfrm_testlet_batch_fit <- function(data,
 # Earlier objects could report ready without verification or after comparing
 # a capped rule to itself. Work on a copy, leaving the saved fit untouched.
 .testlet_review_saved <- function(x) {
+  if (!identical(x$rating_levels, x$prep$rating_levels) ||
+      (!is.null(x$rating_levels) &&
+       length(.mfrm_rating_scale(x$rating_levels)) != x$prep$K + 1L))
+    stop("Saved testlet rating_levels disagree with the calibration. Refit the original ratings.", call. = FALSE)
   if (!isTRUE(x$readiness$ready)) return(x)
   check <- x$checks
   verified <- isTRUE(check$QuadratureVerified) && isTRUE(check$QuadratureStable)
@@ -589,6 +623,8 @@ mfrm_testlet_batch_fit <- function(data,
 }
 
 .testlet_print_review <- function(readiness, model = NULL, step_facet = NULL) {
+  if (!is.null(readiness$person_record_hold))
+    cat("Person inference withheld (", readiness$person_record_hold, ").\n", sep = "")
   if (length(readiness$reason_codes))
     cat("Review:", paste(readiness$reason_codes, collapse = ", "), "\n")
   advice <- .testlet_design_advice(readiness, model = model, step_facet = step_facet)
@@ -618,9 +654,10 @@ print.mfrm_testlet <- function(x, digits = 3L, ...) {
                 x$slope_type %||% "full_predictor",
                 x$step_facet %||% "Common"))
   }
-  cat(sprintf("  Data: %.0f ratings | %d persons | %d categories (%d..%d) | Quadrature: (%s)\n",
+  grades <- .mfrm_rating_values(x)
+  cat(sprintf("  Data: %.0f ratings | %d persons | %d categories (%s..%s) | Quadrature: (%s)\n",
               x$n_obs, x$n_person, x$rating_max - x$rating_min + 1L,
-              x$rating_min, x$rating_max,
+              min(grades), max(grades),
               paste(stats::na.omit(x$quadrature), collapse = ", ")))
   cat(sprintf("  Fit : MML logLik = %.*f | AIC = %.*f | BIC = %.*f | EAP rel = %.*f | Converged = %s | Ready = %s\n",
               digits, x$loglik, digits, x$aic, digits, x$bic,
@@ -948,18 +985,22 @@ as.data.frame.mfrm_testlet <- function(x, row.names = NULL, optional = FALSE,
     stop("Cannot verify the retained rating rows and block IDs for this comparison.", call. = FALSE)
   w <- if (hierarchical) enc$w_vec else enc$weight
   keep <- which(w > 0)
+  grades <- as.double(.mfrm_rating_values(enc))
+  observed <- as.double(d[[enc$score_col]])
+  if (!is.null(enc$rating_levels)) observed <- grades[observed + 1L]
   cols <- c(list(as.character(d[[enc$person_col]])), lapply(d[ids], as.character),
-            list(as.double(d[[enc$score_col]]), as.double(w)))
+            list(observed, as.double(w)))
   if (hierarchical) {
-    lower <- rep(fit$rating_min, nrow(d))
-    upper <- rep(fit$rating_max, nrow(d))
+    lower <- rep(min(grades), nrow(d))
+    upper <- rep(max(grades), nrow(d))
   } else {
-    lower <- enc$rating_min + enc$step_cat_min[enc$step_group0 + 1L]
-    upper <- enc$rating_min + enc$step_cat_max[enc$step_group0 + 1L]
+    lower <- grades[1L + enc$step_cat_min[enc$step_group0 + 1L]]
+    upper <- grades[1L + enc$step_cat_max[enc$step_group0 + 1L]]
   }
   cols <- lapply(c(cols, list(as.double(lower), as.double(upper))), function(x) unname(x[keep]))
   i <- do.call(order, unname(cols))
-  lapply(cols, `[`, i)
+  # Matching observed rows alone cannot detect different unused interior grades.
+  list(grades = grades, rows = lapply(cols, `[`, i))
 }
 
 #' @export
@@ -982,6 +1023,9 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
   }
   if (!is.logical(nested) || length(nested) != 1L || is.na(nested))
     stop("`nested` must be TRUE or FALSE.", call. = FALSE)
+  if (any(vapply(fits, function(f) inherits(f, "mfrm_fit") &&
+                 any(is.finite(f$encoding$person_anchor)), logical(1))))
+    stop("Testlet comparisons cannot reproduce individual person anchors. Use the same person constraints in both models.", call. = FALSE)
   for (f in fits) if (inherits(f, "mfrm_testlet")) .testlet_require_fit(f)
   ids <- unique(unlist(lapply(fits, function(f)
     if (inherits(f, "mfrm_testlet")) c(f$prep$facets, f$testlet) else f$encoding$base_facets)))
@@ -1033,9 +1077,8 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
       note_v[k] <- "penalized_likelihood_ineligible"
       next
     }
-    int_a <- names(a$prep$interaction_meta) %||% character(0)
-    int_b <- names(b$prep$interaction_meta) %||% character(0)
-    nested_int <- all(int_a %in% int_b) &&
+    int_a <- a$prep$interaction_meta
+    nested_int <- .mfrm_interactions_contained(int_a, b$prep$interaction_meta) &&
       (!length(int_a) || identical(a$prep$interaction_policy, b$prep$interaction_policy))
     nested_model <- inherits(a, "mfrm_testlet") && inherits(b, "mfrm_testlet") && (
       (a$model == "RSM" && b$model %in% c("RSM", "PCM", "GPCM")) ||
@@ -1172,23 +1215,29 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
   if (any(!is.finite(w_sub) | w_sub <= 0)) {
     stop("Observation weights in prediction data must be finite and positive.", call. = FALSE)
   }
+  c(list(yv = yv, w_sub = w_sub), .testlet_cell_parameters(object, df_sub, "`newdata`"))
+}
+
+# Scoring and evaluating the reference curve must resolve the same coordinates.
+.testlet_cell_parameters <- function(object, df_sub, context) {
+  pr <- object$prep
   row_off <- numeric(nrow(df_sub))
   for (f in pr$facets) {
     sub_f <- object$facets[object$facets$Facet == f, , drop = FALSE]
     mf <- match(df_sub[[f]], sub_f$Level)
-    if (anyNA(mf)) stop("`newdata` contains uncalibrated level(s) in facet '", f, "'.", call. = FALSE)
+    if (anyNA(mf)) stop(context, " contains uncalibrated level(s) in facet '", f, "'.", call. = FALSE)
     sf_dir <- if (!is.null(pr$facet_signs)) -as.double(pr$facet_signs[[f]]) else 1.0
     row_off <- row_off + sf_dir * sub_f$Estimate[mf]
   }
   if (length(pr$interaction_meta) > 0L) {
     for (im in pr$interaction_meta) {
       dir_int <- if (!is.null(pr$facet_signs)) -as.double(pr$facet_signs[[im$facet_a]]) else 1.0
-      row_off <- row_off + dir_int * .testlet_interaction_estimate(object, im, df_sub, "newdata")
+      row_off <- row_off + dir_int * .testlet_interaction_estimate(object, im, df_sub, context)
     }
   }
   row_sg0 <- if (!is.null(pr$step_facet)) {
     ms <- match(df_sub[[pr$step_facet]], pr$step_owners)
-    if (anyNA(ms)) stop("`newdata` contains unknown step_facet level(s).", call. = FALSE)
+    if (anyNA(ms)) stop(context, " contains unknown step_facet level(s).", call. = FALSE)
     ms - 1L
   } else rep.int(0L, nrow(df_sub))
 
@@ -1198,11 +1247,11 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
     for (sf in pr$slope_facet) {
       sl_sub <- object$slopes[object$slopes$Facet == sf, , drop = FALSE]
       msl <- match(df_sub[[sf]], sl_sub$Level)
-      if (anyNA(msl)) stop("`newdata` contains uncalibrated slope level(s) in facet '", sf, "'.", call. = FALSE)
+      if (anyNA(msl)) stop(context, " contains uncalibrated slope level(s) in facet '", sf, "'.", call. = FALSE)
       row_log_a <- row_log_a + sl_sub$LogEstimate[msl]
     }
   }
-  list(yv = yv, w_sub = w_sub, row_off = row_off, row_sg0 = row_sg0,
+  list(row_off = row_off, row_sg0 = row_sg0,
        is_gpcm = is_gpcm, row_log_a = row_log_a)
 }
 
@@ -1281,7 +1330,7 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
 
 # Both scoring paths start with the entire identifiable roster. Integrating
 # only retained people avoids assigning a prior-only score to a pending ID.
-.testlet_person_scores <- function(object, retained, persons, weights = NULL) {
+.testlet_person_scores <- function(object, retained, persons, weights = NULL, warn = TRUE, for_fair = FALSE) {
   n <- length(persons)
   out <- data.frame(Person = persons, Estimate = rep(NA_real_, n), SE = rep(NA_real_, n),
                     Status = rep("no_usable_ratings", n), ObsCount = numeric(n),
@@ -1301,7 +1350,13 @@ anova.mfrm_testlet <- function(object, ..., nested = TRUE) {
   out$LogLik[at] <- ev$person_loglik
   ok <- is.finite(ev$person_eap) & is.finite(ev$person_psd)
   out$Status[at] <- ifelse(ok, "converged", "nonfinite_posterior")
-  out
+  out[at[!ok], c("Estimate", "SE")] <- NA_real_
+  pr <- object$prep
+  out <- .mfrm_review_scoring_repeats(out, retained, unique(c(pr$person_col, pr$testlet_cols, pr$facets)),
+                                      pr$repeated_ratings, warn)
+  # The conditional spread is needed internally to integrate a point prediction.
+  if (for_fair) return(out)
+  .mfrm_point_only(out, TRUE, object$readiness$person_record_hold)
 }
 
 #' @export
@@ -1328,6 +1383,11 @@ predict.mfrm_testlet <- function(object,
     stop("Calibration did not pass readiness checks; predictions are withheld.",
          if (length(advice)) paste0(" ", advice), call. = FALSE)
   }
+  if (!is.null(reference_plan) && type != "fair_score" &&
+      !(type == "person" && is.null(newdata) && "FairM" %in% names(object$person))) {
+    stop("This prediction does not return fair scores. Use `type = 'fair_score'` with `reference_plan`.",
+         call. = FALSE)
+  }
   if (!is.null(cut_scores) && !identical(type, "decision")) {
     stop("Supply `cut_scores` only when `type = 'decision'`.", call. = FALSE)
   }
@@ -1337,13 +1397,13 @@ predict.mfrm_testlet <- function(object,
            "with `person_variance = 0`, all EAP estimates collapse to the prior mean with SD = 0.",
            call. = FALSE)
     }
-    if (is.null(cut_scores) || !is.numeric(cut_scores) || is.object(cut_scores) ||
-        !is.null(dim(cut_scores)) || !length(cut_scores) || any(!is.finite(cut_scores))) {
+    if (is.null(cut_scores)) {
       stop("Supply a non-empty finite numeric vector of logit `cut_scores` when `type = 'decision'`.", call. = FALSE)
     }
-    if (length(cut_scores) > 1L && any(diff(cut_scores) <= 0)) {
-      stop("`cut_scores` must be strictly increasing.", call. = FALSE)
-    }
+    cut_scores <- .mfrm_cut_input(cut_scores, "logit", notify = TRUE)
+    if (!is.null(names(cut_scores))) names(cut_scores) <- trimws(names(cut_scores))
+    cut_scores <- mfrm_validate_cut_scores(cut_scores, notify = FALSE)
+    cut_nms <- names(cut_scores) %||% paste0("Cut_", seq_along(cut_scores))
     p_tab <- if (is.null(newdata)) {
       object$person
     } else {
@@ -1353,28 +1413,28 @@ predict.mfrm_testlet <- function(object,
     sd_p <- as.double(p_tab$SD)
     ok_p <- is.finite(est_p) & is.finite(sd_p) & sd_p > 0
     z_crit <- stats::qnorm((1 + level) / 2)
-    cut_nms <- if (!is.null(names(cut_scores)) && all(nzchar(trimws(names(cut_scores))))) {
-      trimws(names(cut_scores))
-    } else {
-      paste0("Cut_", seq_along(cut_scores))
-    }
     out <- data.frame(
       Person = as.character(p_tab$Person),
       ObsCount = p_tab$ObsCount,
       Estimate = est_p,
       SD = sd_p,
-      Category = ifelse(is.finite(est_p), 1L + findInterval(est_p, cut_scores), NA_integer_),
+      Category = .mfrm_point_category(est_p, cut_scores),
       stringsAsFactors = FALSE
     )
     if (!is.null(newdata)) out$Status <- p_tab$Status
+    hold <- object$readiness$person_record_hold
+    if (!is.null(hold)) {
+      out$InferenceReason <- hold
+      out$Category[] <- NA_integer_
+    }
     sum_rows <- vector("list", length(cut_scores))
     for (ci_i in seq_along(cut_scores)) {
       c_val <- cut_scores[ci_i]
       p_abv <- ifelse(ok_p, stats::pnorm((est_p - c_val) / sd_p), NA_real_)
       col_nm <- if (length(cut_scores) == 1L) "PassProb" else paste0("ProbAbove_", cut_nms[ci_i])
       out[[col_nm]] <- p_abv
-      elig <- is.finite(est_p)
-      pass_v <- elig & est_p >= c_val
+      pass_v <- .mfrm_cut_pass(est_p, c_val)
+      elig <- !is.na(pass_v) & is.null(hold)
       clr_p <- ok_p & p_abv >= (1 + level) / 2
       clr_f <- ok_p & p_abv <= (1 - level) / 2
       brd <- ok_p & !clr_p & !clr_f
@@ -1385,10 +1445,10 @@ predict.mfrm_testlet <- function(object,
       n_elig <- sum(elig)
       sum_rows[[ci_i]] <- data.frame(
         Label = cut_nms[ci_i],
-        CutScore = unname(c_val),
+        CutScore = unname(c_val), CutUnit = "logit",
         DecisionEligible = as.integer(n_elig),
         PendingCount = as.integer(nrow(out) - n_elig),
-        PassCount = if (n_elig > 0L) as.integer(sum(pass_v)) else NA_integer_,
+        PassCount = if (n_elig > 0L) as.integer(sum(pass_v[elig])) else NA_integer_,
         PassRatePct = if (n_elig > 0L) 100 * mean(pass_v[elig]) else NA_real_,
         ClearPass = as.integer(sum(clr_p)),
         Borderline = as.integer(sum(brd)),
@@ -1434,7 +1494,8 @@ predict.mfrm_testlet <- function(object,
     ok_row <- ok_row & !is.na(v) & nzchar(v)
     ndf[[ic]] <- v
   }
-  raw_y <- .mfrm_score_values(ndf[[pr$score_col]])
+  raw_y <- if (is.null(pr$rating_levels)) .mfrm_score_values(ndf[[pr$score_col]]) else
+    .mfrm_rating_codes(ndf[[pr$score_col]], pr$rating_levels)
   if (any(!is.na(ndf[[pr$score_col]]) & is.na(raw_y))) {
     stop("`newdata` score column must contain numeric integer category values.", call. = FALSE)
   }
@@ -1456,7 +1517,7 @@ predict.mfrm_testlet <- function(object,
   ids <- ndf[[pr$person_col]]
   roster <- unique(ids[!is.na(ids) & nzchar(ids)])
   ndf <- ndf[ok_row, , drop = FALSE]
-  if (!nrow(ndf) && (type != "person" || !length(roster))) {
+  if (!length(roster)) {
     stop("`newdata` contains no complete rating rows.", call. = FALSE)
   }
   raw_y_ok <- raw_y[ok_row]
@@ -1465,8 +1526,15 @@ predict.mfrm_testlet <- function(object,
   }
   ndf[[pr$score_col]] <- as.integer(round(raw_y_ok))
 
-  if (type == "person") {
-    pt <- .testlet_person_scores(object, ndf, roster)
+  if (type %in% c("person", "fair_score")) {
+    pt <- .testlet_person_scores(object, ndf, roster, for_fair = type == "fair_score")
+    if (type == "fair_score") {
+      out <- .testlet_fair_scores_eval(
+        object, pt$Person, pt$Estimate, pt$SE, pt$ObsCount, reference_plan, ci_level = level
+      )
+      out$Status <- .mfrm_point_only(pt, TRUE, object$readiness$person_record_hold)$Status
+      return(out)
+    }
     z <- stats::qnorm((1 + level) / 2)
     return(data.frame(Person = pt$Person, ObsCount = pt$ObsCount, Estimate = pt$Estimate,
                       SD = pt$SE, Lower = pt$Estimate - z * pt$SE, Upper = pt$Estimate + z * pt$SE,
@@ -1474,19 +1542,6 @@ predict.mfrm_testlet <- function(object,
   }
 
   u_p <- unique(ndf[[pr$person_col]])
-  if (type == "fair_score") {
-    ev_new <- .testlet_eval_frozen_df(object, ndf, persons_order = u_p)
-    return(.testlet_fair_scores_eval(
-      object = object,
-      persons = u_p,
-      th_eap = ev_new$person_eap,
-      th_psd = ev_new$person_psd,
-      obs_count = ev_new$obs_count,
-      reference_plan = reference_plan,
-      ci_level = level
-    ))
-  }
-
   # type == "log_predictive": exact conditional marginal log-likelihood
   # log p(y_new | y_obs, psi_hat) = log p(y_obs, y_new | psi_hat) - log p(y_obs | psi_hat)
   # for known calibration examinees, and marginal log p(y_new | psi_hat) for unseen examinees.
@@ -1524,7 +1579,15 @@ predict.mfrm_testlet <- function(object,
     log_pred[in_cal] <- ev_both$person_loglik - ev_past$person_loglik
   }
 
-  data.frame(Person = u_p, InCalibration = in_cal, LogPredictive = log_pred, stringsAsFactors = FALSE)
+  idx <- match(roster, u_p)
+  out <- data.frame(Person = roster, InCalibration = roster %in% object$person$Person,
+                    LogPredictive = log_pred[idx],
+                    Status = ifelse(is.na(idx), "no_usable_ratings", "converged"),
+                    stringsAsFactors = FALSE)
+  bad <- !is.na(idx) & !is.finite(out$LogPredictive)
+  out$Status[bad] <- "nonfinite_predictive"
+  out$LogPredictive[bad] <- NA_real_
+  .mfrm_review_scoring_repeats(out, ndf, id_c, pr$repeated_ratings)
 }
 
 # Marginalize expected scores and category probabilities over random testlet variance
@@ -1534,17 +1597,15 @@ predict.mfrm_testlet <- function(object,
   d <- pr$retained_data
   n <- if (is.data.frame(d)) nrow(d) else 0L
   K <- pr$K
-  s_vals <- pr$rating_min + (0:K)
+  s_vals <- as.double(.mfrm_rating_values(pr))
+  observed <- if (n && is.data.frame(d) && !is.null(pr$score_col) && pr$score_col %in% names(d)) {
+    s_vals[as.double(d[[pr$score_col]]) - pr$rating_min + 1L]
+  } else rep(NA_real_, n)
   if (!isTRUE(object$readiness$ready) || !is.data.frame(d) || n == 0L) {
     probs_na <- matrix(NA_real_, nrow = n, ncol = K + 1L,
                        dimnames = list(NULL, as.character(s_vals)))
-    obs_vals <- if (n && is.data.frame(d) && !is.null(pr$score_col) && pr$score_col %in% names(d)) {
-      as.double(d[[pr$score_col]])
-    } else {
-      rep(NA_real_, n)
-    }
     return(list(expected = rep(NA_real_, n), variance = rep(NA_real_, n),
-                probs = probs_na, observed = obs_vals))
+                probs = probs_na, observed = observed))
   }
   th_idx <- match(d[[pr$person_col]], object$person$Person)
   th_row <- object$person$Estimate[th_idx]
@@ -1604,9 +1665,12 @@ predict.mfrm_testlet <- function(object,
   }
   colnames(probs) <- as.character(s_vals)
   expected <- as.double(probs %*% s_vals)
-  variance <- pmax(0.0, as.double(probs %*% (s_vals^2)) - expected^2)
-  list(expected = expected, variance = variance, probs = probs,
-       observed = if (n) as.double(d[[pr$score_col]]) else numeric(0))
+  variance <- if (is.null(pr$rating_levels)) {
+    pmax(0.0, as.double(probs %*% (s_vals^2)) - expected^2)
+  } else {
+    rowSums(probs * outer(expected, s_vals, "-")^2)
+  }
+  list(expected = expected, variance = variance, probs = probs, observed = observed)
 }
 
 #' @export
@@ -1628,7 +1692,8 @@ residuals.mfrm_testlet <- function(object, type = c("response", "pearson", "stan
   pred <- .testlet_row_predictions(object)
   raw_res <- pred$observed - pred$expected
   if (identical(type, "response")) return(raw_res)
-  ifelse(is.finite(pred$variance) & pred$variance > 1e-12, raw_res / sqrt(pred$variance), NA_real_)
+  floor_var <- if (is.null(object$rating_levels)) 1e-12 else 0
+  ifelse(is.finite(pred$variance) & pred$variance > floor_var, raw_res / sqrt(pred$variance), NA_real_)
 }
 
 #' @rdname tidy
@@ -1751,12 +1816,18 @@ tidy.mfrm_testlet <- function(x, component = c("facets", "variance", "steps", "p
   pt <- x$person
   z <- stats::qnorm((1 + conf.level) / 2)
   se_p <- pt$SD
+  hold <- x$readiness$person_record_hold
+  if (!is.null(hold)) ready <- FALSE
   lo <- if (ready) pt$Estimate - z * se_p else rep(NA_real_, nrow(pt))
   hi <- if (ready) pt$Estimate + z * se_p else rep(NA_real_, nrow(pt))
   if (!ready) se_p[] <- NA_real_
   status <- ifelse(ready & is.finite(lo) & is.finite(hi), "ready",
                    if (!ready) x$readiness$status else "unavailable")
   reason <- ifelse(status == "ready", "", if (!ready) reason_str else "interval_unavailable")
+  if (!is.null(hold)) {
+    status[] <- "withheld"
+    reason[] <- paste(c(x$readiness$reason_codes, hold), collapse = "; ")
+  }
   tibble::tibble(
     term = pt$Person, estimate = pt$Estimate,
     std.error = se_p, interval.se = se_p, interval_basis = "posterior_sd",
@@ -1771,6 +1842,7 @@ tidy.mfrm_testlet <- function(x, component = c("facets", "variance", "steps", "p
 glance.mfrm_testlet <- function(x, ...) {
   rlang::check_dots_empty()
   x <- .testlet_review_saved(x)
+  records <- .mfrm_glance_person(x, x$readiness)
   if (!is.null(x$error)) {
     return(tibble::tibble(
       model = x$model %||% NA_character_,
@@ -1786,7 +1858,8 @@ glance.mfrm_testlet <- function(x, ...) {
       eap_reliability = NA_real_,
       quadrature_verified = isTRUE(x$checks$QuadratureVerified),
       quadrature_stable = NA,
-      elapsed_sec = x$elapsed_sec %||% NA_real_
+      elapsed_sec = x$elapsed_sec %||% NA_real_,
+      person_interval_status = records$status, person_interval_reason = records$reason
     ))
   }
   tibble::tibble(
@@ -1805,6 +1878,7 @@ glance.mfrm_testlet <- function(x, ...) {
     eap_reliability = x$eap_reliability,
     quadrature_verified = isTRUE(x$checks$QuadratureVerified),
     quadrature_stable = if (isTRUE(x$checks$QuadratureVerified)) x$checks$QuadratureStable else NA,
-    elapsed_sec = x$elapsed_sec %||% NA_real_
+    elapsed_sec = x$elapsed_sec %||% NA_real_,
+    person_interval_status = records$status, person_interval_reason = records$reason
   )
 }

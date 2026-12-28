@@ -10,6 +10,38 @@ An error stops the requested operation. A warning can accompany an estimate.
 Check the affected rows and assumptions before interpreting it. A model may
 converge while an interval or a particular contrast remains unavailable.
 }
+\section{Why a calibration can withhold a comparison}{
+Use \code{r <- summary(fit)$readiness} and read all of
+\code{r$reason_codes}. A numerical stop (\code{optimizer_not_converged})
+and a verified likelihood boundary can occur together. A flat direction
+means different parameter values fit equally well. A separating direction
+can improve the likelihood indefinitely. Check the specific contrast with
+\code{\link{mfrm_contrasts}} before interpreting either finding.
+
+For CML, a verified boundary may have \code{r$category_bounds}. Each row
+gives the step group, original score category, observed count and the
+minimum and maximum counts attainable with the same assignments and
+person totals. Only counts at a nonconstant limit are shown. For example,
+if two ratings of a criterion are part of a four-rating total of one on a
+zero-based scale, at least one of those two ratings must be zero. One zero
+in that criterion across the sample may already be its minimum even when
+every category occurs. The table describes the observed design. It cannot
+identify every separating direction or adjust for score-based selection.
+
+For an unresolved MML population variance, inspect
+\code{r$variance_check$status}. \code{no_gain_over_zero} means the fitted
+likelihood fails to improve on variance zero at the fitted values of the
+other parameters, within numerical tolerance. With unavailable joint
+information, \code{near_zero_negative_score} flags an estimated variance
+below the square root of machine precision and a negative right derivative
+of the log likelihood at zero. This derivative is local, with other
+coefficients held fixed. Neither check proves a global maximum at zero.
+For an unpenalized RSM or PCM with a freely estimated normal population,
+unit weights and no fixed abilities, \code{fit$population$score_at_zero}
+records the derivative when available. \code{weak_log_sd} means the
+standard error of log SD exceeds 3. This can occur at positive variance
+even when the likelihood improves over zero. Keep the interval pending.
+}
 \section{When a group comparison is missing}{
 For \code{g} from \code{\link{mfrm_group_contrasts}}, read \code{g$Status}
 row by row. A missing estimate gives no evidence of equality.
@@ -142,6 +174,11 @@ to rows of \code{newdata} in their original order.
   the design. Use an unedited current direct fit or run \code{fit_mfrm()}
   with the original ratings, weights, constraints and covariate tables.
   Changes to these inputs also require a new direct fit.}
+  \item{The saved interaction policy and fitted controls disagree}{
+  An earlier refit could retain the interaction design while dropping
+  the penalty. The estimates may correspond to another model. Refit the
+  original data with the intended \code{interaction_policy} and
+  \code{interaction_prior_sd} before reporting results.}
   \item{Population parameters apply only to MML}{
   \code{mfrm_no_population} indicates a JML or CML fit. For individual
   estimates use \code{coef(f, "person")}. To estimate a population

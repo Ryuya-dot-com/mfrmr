@@ -16,7 +16,9 @@ mfrm_workflow(
   fit = NULL,
   expected_design = NULL,
   rater_panels = NULL,
-  testlet = NULL
+  testlet = NULL,
+  rating_levels = NULL,
+  missing_codes = NULL
 )
 }
 \arguments{
@@ -37,6 +39,14 @@ specify it if no name or several names suggest a rater.}
 
 \item{rating_min, rating_max}{Optional integer rubric bounds.}
 
+\item{rating_levels}{All allowed numeric grades in increasing order, including
+unused grades. Supply instead of integer bounds. An attached fit carries its
+rubric. Give the workflow the original grades.}
+
+\item{missing_codes}{Optional missing codes as in \code{\link{fit_mfrm}}.
+Use here to apply them before the initial design check and during measurement.
+Omit when attaching a fit to reuse its settings.}
+
 \item{fit}{Optional \code{mfrm_fit} calibration from \code{fit_mfrm()},
 or its linked result from \code{\link{anchor_to_baseline}}.
 Provide matching bounds and the same person, ordered facet, score and
@@ -49,7 +59,11 @@ Continue with \code{\link[=step_mfrm_gtheory]{step_mfrm_gtheory()}} or
 \item{rater_panels}{Optional named character vector assigning rater IDs to panels for effective resistance.}
 \item{expected_design}{Optional score-free roster of planned rating cells.
 With a roster, \code{summary(wf)$missing_by_level} gives the full breakdown
-from \code{\link{describe_mfrm_data}}. The report lists levels with assignment gaps.}
+from \code{\link{describe_mfrm_data}}. The report lists levels with assignment gaps.
+When attaching a fit, a conflicting roster retains the coverage check
+and withholds person inference until the assignments are reconciled.
+Use the original calibration and reconcile the plans before refitting
+or freezing the attached calibration.}
 }
 \value{
 A \code{tidymfrm} workflow object.

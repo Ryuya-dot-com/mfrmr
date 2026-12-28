@@ -58,6 +58,19 @@
 # unprefixed columns. Preserve them when making posterior values primary.
 .mfrm_fit_metrics <- c("InfitMnSq", "OutfitMnSq", "InfitZSTD", "OutfitZSTD")
 
+# Only recorded settings establish the original screen. Both families of
+# statistics can be present under either choice.
+.mfrm_saved_fit_basis <- function(x, required = TRUE) {
+  basis <- unique(c(x[["fit_method"]], x[["raters"]][["FitBasis"]],
+                    x[["measures"]][["FitBasis"]], x[["fit_rules"]][["Basis"]],
+                    x[["fit_settings"]][["Basis"]]))
+  if (length(basis) == 1L && basis %in% c("plugin", "posterior")) return(basis)
+  if (required)
+    stop("Saved fit basis is missing or inconsistent. Run diagnose_mfrm() with the original fit_method.",
+         call. = FALSE)
+  NULL
+}
+
 .mfrm_zstd_correction <- function(fit, basis) {
   if (basis == "posterior") TRUE else fit$control$whexact %||% NA
 }
@@ -93,11 +106,73 @@
   df[setdiff(names(df), extra)]
 }
 
+# Use unrounded values for both questions. Either mean square can establish
+# the exploratory flag. The joint rule needs ZSTD only for outlying Infit.
+.mfrm_fit_rules <- function(x, bounds, zlim, ready, hold) {
+  outside <- function(value) {
+    flag <- value < bounds[1L] | value > bounds[2L]
+    flag[!ready | !is.finite(value)] <- NA
+    flag
+  }
+  i <- outside(x$InfitMnSq)
+  m <- i | outside(x$OutfitMnSq)
+  z <- x$InfitZSTD
+  joint <- i & abs(z) >= zlim
+  joint[is.na(i) | (i & !is.finite(z))] <- NA
+  reason <- rep_len(hold, nrow(x))
+  reason[is.na(reason) | !nzchar(reason)] <- "review_required"
+  list(MnSqFlagged = m, JointFitFlagged = joint,
+       MnSqReason = ifelse(!ready, reason, ifelse(is.na(m), "MnSq unavailable", "")),
+       JointFitReason = ifelse(!ready, reason, ifelse(is.na(i), "Infit MnSq unavailable",
+                               ifelse(is.na(joint), "Infit ZSTD unavailable", ""))))
+}
+
+.mfrm_fit_rule_counts <- function(x, basis, bounds, zlim) {
+  if (!NROW(x)) return(NULL)
+  facets <- unique(x$Facet)
+  group <- match(x$Facet, facets)
+  total <- tabulate(group, length(facets))
+  count <- function(flag, rule, limit) {
+    withheld <- tabulate(group[is.na(flag)], length(facets))
+    flagged <- tabulate(group[which(flag)], length(facets))
+    flagged[withheld == total] <- NA_integer_
+    data.frame(Facet = facets, Rule = rule, Basis = basis, Lower = bounds[1L], Upper = bounds[2L],
+               ZSTDLimit = limit, Total = total, Evaluated = total - withheld, Withheld = withheld,
+               Flagged = flagged)
+  }
+  rbind(count(x$MnSqFlagged, "infit_or_outfit", NA_real_),
+        count(x$JointFitFlagged, "infit_and_zstd", zlim))
+}
+
+.mfrm_fit_rule_note <- function(rules) {
+  if (!NROW(rules)) return(NULL)
+  rng <- .mfrm_screen_band(c(rules$Lower[1], rules$Upper[1]))
+  zlim <- .mfrm_screen_number(rules$ZSTDLimit[rules$Rule == "infit_and_zstd"][1L], 1L)
+  rate <- function(rule) {
+    x <- rules[rules$Rule == rule, , drop = FALSE]
+    sprintf("%s (%d withheld)", ifelse(x$Evaluated == 0L, "unavailable",
+            sprintf("%d/%d", x$Flagged, x$Evaluated)), x$Withheld)
+  }
+  sprintf("%s fit (%s), MnSq outside %s. Infit or Outfit flagged %s. Infit and |Infit ZSTD| >= %s flagged %s.",
+          rules$Facet[rules$Rule == "infit_or_outfit"], rules$Basis[1L], rng,
+          rate("infit_or_outfit"), zlim, rate("infit_and_zstd"))
+}
+
+# Keep the historical display label only when it cannot name a facet.
+.mfrm_screen_person_key <- function(enc, measures = NULL) {
+  if (!"Person" %in% enc$base_facets) return("Person")
+  if (!is.null(measures) && !enc$person_col %in% measures$Facet)
+    stop("These saved diagnostics use Person for two roles. Run diagnose_mfrm() again on the fitted model.",
+         call. = FALSE)
+  enc$person_col
+}
+
 # One calculation supplies the element screen, per-statistic checks and Excel.
 .mfrm_fit_screen <- function(measures, fit, basis, bounds, zstd_limit, readiness, digits, reference,
                              readiness_scope = "strict") {
   readiness_scope <- match.arg(readiness_scope %||% "strict", c("strict", "partial"))
   n <- nrow(measures)
+  person_key <- .mfrm_screen_person_key(fit$encoding)
   metrics <- .mfrm_fit_metrics
   z_bounds <- c(-zstd_limit, zstd_limit)
   values <- unname(as.list(measures[metrics]))
@@ -115,7 +190,7 @@
     lf <- local_rd$facets
     lp <- local_rd$persons
     for (i in seq_len(n)) {
-      if (identical(measures$Facet[i], "Person")) {
+      if (identical(measures$Facet[i], person_key)) {
         k <- match(measures$Level[i], lp$Person)
         if (!is.na(k)) {
           comp_id[i] <- lp$ComponentId[k]
@@ -139,8 +214,6 @@
   status <- Map(function(val, lim) .mfrm_fit_status(val, lim, row_ready), values, limits)
   i <- status[[1L]]
   o <- status[[2L]]
-  flagged <- i %in% c("below", "above") | o %in% c("below", "above")
-  flagged[!flagged & (i == "withheld" | o == "withheld")] <- NA
   reason <- if (use_partial) {
     ifelse(!row_ready,
            ifelse(nzchar(el_reason), el_reason, el_status),
@@ -150,13 +223,14 @@
   } else {
     ifelse(i == "withheld" | o == "withheld", "MnSq unavailable", "")
   }
+  rules <- .mfrm_fit_rules(measures, bounds, zstd_limit, row_ready, reason)
   enc <- fit$encoding
   persons <- ratings <- rep(NA_integer_, n)
   if (!is.null(enc$person0) && !is.null(enc$weight)) {
     use <- enc$weight > 0
     for (facet in unique(measures$Facet)) {
       idx <- which(measures$Facet == facet)
-      if (facet == "Person") {
+      if (facet == person_key) {
         level <- enc$person_levels[enc$person0[use] + 1L]
       } else {
         f <- match(facet, enc$facets)
@@ -171,21 +245,21 @@
   }
   screen <- data.frame(measures[c("Facet", "Level")], ComponentId = comp_id, ElementStatus = el_status,
     Persons = persons, RatingRows = ratings,
-    Infit = values[[1L]], Outfit = values[[2L]], InfitStatus = i, OutfitStatus = o, Flagged = flagged,
+    Infit = values[[1L]], Outfit = values[[2L]], InfitStatus = i, OutfitStatus = o, Flagged = rules$MnSqFlagged,
     Lower = rep(bounds[1L], n), Upper = rep(bounds[2L], n), Basis = rep(basis, n),
     Unit = rep("individual rating", n), Reason = rep_len(reason, n),
     InfitZSTD = values[[3L]], OutfitZSTD = values[[4L]],
-    InfitZSTDStatus = status[[3L]], OutfitZSTDStatus = status[[4L]], ZSTDLimit = rep(zstd_limit, n))
+    InfitZSTDStatus = status[[3L]], OutfitZSTDStatus = status[[4L]], ZSTDLimit = rep(zstd_limit, n), rules)
 
-  # The diagnostic table uses Person. Table 7 uses the fitted column name.
+  # Match the person label to Table 7 without overwriting a real facet.
   elements <- measures[c("Facet", "Level")]
   elements$ObsCount <- measures$ObsCount %||% rep(NA_real_, n)
-  elements$Facet[elements$Facet == "Person"] <- enc$person_col %||% "Person"
+  elements$Facet[elements$Facet == person_key] <- enc$person_col %||% "Person"
   if (!is.null(reference)) {
     if (is.data.frame(reference) && "FitBasis" %in% names(reference) &&
         any(!reference$FitBasis %in% basis))
       stop("Reference FitBasis differs from the selected method. Use the same fit_method for both tables.", call. = FALSE)
-    ref <- .mfrm_fit_reference(elements, reference, metrics, enc$person_col %||% "Person")
+    ref <- .mfrm_fit_reference(elements, reference, metrics, enc$person_col %||% "Person", person_key)
   }
   checks <- do.call(rbind, lapply(seq_along(metrics), function(j) {
     metric <- metrics[j]
@@ -241,7 +315,8 @@
     totals$RoundedDisagreements <- vapply(grp$rows, function(i) .mfrm_count_flags(!checks$AgreeRounded[i]), integer(1))
   }
   settings <- data.frame(Model = fit$model, Method = fit$method, Basis = basis,
-    RatingMin = fit$rating_min %||% NA_real_, RatingMax = fit$rating_max %||% NA_real_,
+    RatingMin = if (is.null(fit$rating_levels)) fit$rating_min %||% NA_real_ else min(fit$rating_levels),
+    RatingMax = if (is.null(fit$rating_levels)) fit$rating_max %||% NA_real_ else max(fit$rating_levels),
     StepFacet = if (!is.null(enc$step_design)) .mfrm_step_label(enc) else fit$step_facet %||% "shared",
     PersonScoring = fit$score_method %||% NA_character_, Whexact = wh,
     PluginWhexact = fit$control$whexact %||% NA,
@@ -252,7 +327,7 @@
   list(screen = screen, summary = as.data.frame(totals), checks = checks, settings = settings)
 }
 
-.mfrm_fit_reference <- function(elements, reference, metrics, person_col) {
+.mfrm_fit_reference <- function(elements, reference, metrics, person_col, person_key = "Person") {
   ids <- c("Facet", "Level")
   if (!is.data.frame(reference) || anyDuplicated(names(reference)) ||
       !all(c(ids, metrics) %in% names(reference)))
@@ -272,7 +347,7 @@
     if (!endsWith(nm, "ZSTD") && any(x < 0, na.rm = TRUE))
       stop("Supply nonnegative reference values or NA in ", nm, ".", call. = FALSE)
   }
-  ref$Facet[ref$Facet == "Person"] <- person_col
+  ref$Facet[ref$Facet == person_key] <- person_col
   # Encoding the facet before combining keys keeps separators in IDs literal.
   facets <- unique(elements$Facet)
   key <- function(d) paste(match(d$Facet, facets), d$Level)
@@ -337,7 +412,8 @@
   if (anyNA(dat) || any(vapply(dat[unit], function(x) any(!nzchar(trimws(as.character(x)))), logical(1))))
     stop("A retained rating has a missing unit identifier.", call. = FALSE)
   names(dat) <- c("person", if (length(unit)) paste0("unit", seq_along(unit)), "Level", if (has_crit) "criterion")
-  dat$Score <- enc$rating_min + enc$score0[use]
+  dat$Score <- if (is.null(enc$rating_levels)) enc$rating_min + enc$score0[use] else
+    enc$rating_levels[enc$score0[use] + 1L]
   groups <- setdiff(names(dat), c(if (has_crit) "criterion", "Score"))
   cat_grp <- .mfrm_group_indices_list(dat, c("Level", "Score"))
   categories <- data.frame(

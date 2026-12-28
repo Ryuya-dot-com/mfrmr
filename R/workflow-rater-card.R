@@ -97,9 +97,14 @@
   rt <- wf$diagnostics$raters
   selected <- match(rater, rt$Level)
   if (is.na(selected)) stop("Run step_mfrm_diagnose() and supply a known rater ID.", call. = FALSE)
-  rx <- rt[selected, , drop = FALSE]
+  rx <- .mfrm_observed_facet_report(wf$fit$encoding, rt)[selected, , drop = FALSE]
   readiness <- .mfrm_readiness(wf$fit)
   ready <- readiness$ready
+  # Use the same eligibility and component as the workflow screen. A local
+  # screen does not authorize overall ranks, Fair(M), or residual inference.
+  local <- !ready && identical(wf$diagnostics$readiness_scope, "partial") &&
+    isTRUE(rx$LocationScreenStatus != "review_required") && is.finite(rx$ComponentId)
+  screened <- ready || local
   rating_rows <- wf$diagnostics$observations
   obs <- rating_rows[as.character(rating_rows[[sp$rater_facet]]) == rater, , drop = FALSE]
   cmp <- as.character(rt$Level[is.finite(rt$Estimate)])
@@ -112,13 +117,17 @@
                          RankFromLeastSevere = severity_rank %||% NA_real_,
                          RatersInRanking = if (length(severity_rank)) length(cmp) else NA_integer_)
   if (pos_orient) names(severity)[1L] <- "LeniencyLogit"
-  fit_basis <- wf$diagnostics$fit_method %||%
-    (if ("FitBasis" %in% names(rx)) rx$FitBasis[1L] else "plugin")
+  fit_basis <- wf$diagnostics$fit_method
+  if (is.null(fit_basis))
+    stop("Run step_mfrm_diagnose() with the original fit_method before producing a rater card.", call. = FALSE)
   has_post <- ("PostInfitMnSq" %in% names(rx)) && (identical(fit_basis, "posterior") || is.finite(rx$PostInfitMnSq[1L]))
   audit <- data.frame(
-    RatingRows = nrow(obs),
+    RatingRows = rx$RatingRows,
     Persons = length(unique(obs[[sp$person]])),
-    ObservedAverage = if (is.finite(rx$ObsAvg[1L])) rx$ObsAvg else mean(.tidymfrm_obs_col(obs, "Observed")),
+    WeightSum = rx$ObsCount,
+    ObservedAverage = rx$ObsAvg,
+    DiagnosticWeight = rx$DiagnosticWeight,
+    DiagnosticObsAvg = rx$DiagnosticObsAvg,
     FairM = rx$FairM,
     FitBasis = fit_basis,
     stringsAsFactors = FALSE
@@ -137,15 +146,15 @@
   } else {
     "Higher severity implies lower expected scores when other fitted effects are fixed. The comparison panel uses the observed rating network."
   }
-  mnsq_r <- wf$diagnostics$mnsq_range %||% c(0.70, 1.30)
-  z_lim <- wf$diagnostics$zstd_limit %||% 2.0
+  mnsq_r <- wf$diagnostics$mnsq_range
+  z_lim <- wf$diagnostics$zstd_limit
   rule_note <- sprintf(
     "Fit rule: %s Infit MnSq outside %s with |ZSTD| >= %s (calibration: %s, primary person score: %s; RealSE uses plug-in Infit MnSq).",
     if (identical(fit_basis, "posterior")) "posterior-integrated" else "plug-in",
     .mfrm_screen_band(mnsq_r), .mfrm_screen_number(z_lim, 1L), wf$fit$method, wf$fit$score_method
   )
   active_z <- rx$InfitZSTD[1L]
-  z_unavail_note <- if (ready && !is.finite(active_z)) {
+  z_unavail_note <- if (screened && !is.finite(active_z)) {
     if (rx$DiagnosticFlag %in% "Outside MnSq (ZSTD Unavailable)")
       "Active Infit ZSTD is unavailable. The joint fit decision is withheld."
     else if (rx$DiagnosticFlag %in% "Infit MnSq unavailable")
@@ -175,16 +184,19 @@
   } else {
     paste("Rater:", rater, "|", rx$DiagnosticFlag)
   }
-  notes <- c(header_note,
+  notes <- c(header_note, .mfrm_fair_report_note,
              paste("Recommended review:", rx$RecommendedAction),
              group_notes,
-             if (ready) rule_note,
+             if (screened) rule_note,
              .mfrm_residual_note(.tidymfrm_obs_col(obs, "UnexpectedFlag")),
              if (!ready) "Use residuals only to review this provisional calibration.",
-             if (ready) .mfrm_infit_rounding_note(rx, fit_basis, mnsq_r, z_lim, digits),
+             if (screened) .mfrm_infit_rounding_note(rx, fit_basis, mnsq_r, z_lim, digits),
              if (ready) .mfrm_location_note(rt),
              z_unavail_note,
-             if (ready) orient_note else
+             if (ready) orient_note else if (local)
+               sprintf(paste("Local screening applies only within component %d.",
+                             "The full calibration remains under review. Overall severity, rank and Fair(M) are withheld."),
+                       rx$ComponentId) else
                "Report the observed ratings only. Severity and model fit are on hold pending calibration review.")
 
   possible <- setdiff(sp$facets, sp$rater_facet)
@@ -197,7 +209,7 @@
   center <- do.call(rbind, lapply(names(center_rows), function(level) {
     z <- obs[center_rows[[level]], , drop = FALSE]
     attr(z, "metric_cols") <- attr(obs, "metric_cols", exact = TRUE)
-    spread <- .mfrm_score_spread(round(.tidymfrm_obs_col(z, "Observed")),
+    spread <- .mfrm_score_spread(.tidymfrm_obs_col(z, "Observed"),
                                  .tidymfrm_obs_col(z, "Expected"), z[[sp$person]], ready)
     data.frame(Criterion = level, ResidualExpectedCorrelation = spread$ResidualExpectedCorrelation,
       Persons = spread$CorrelationPersons, RatingRows = spread$CorrelationRows,
@@ -257,28 +269,28 @@
   cases <- .tidymfrm_case_rows(cases, c(possible, m_cols), max_cases)
 
   enc_fit <- wf$fit$encoding
-  rmin_c <- wf$fit$rating_min
-  rmax_c <- wf$fit$rating_max
+  cat_levels <- .mfrm_rating_values(enc_fit)
   obs_orig <- rating_rows[as.character(rating_rows[[sp$rater_facet]]) == rater, , drop = FALSE]
   attr(obs_orig, "metric_cols") <- attr(rating_rows, "metric_cols", exact = TRUE)
-  obs_scores <- round(.tidymfrm_obs_col(obs_orig, "Observed"))
-  cat_levels <- seq.int(rmin_c, rmax_c)
+  obs_scores <- .tidymfrm_obs_col(obs_orig, "Observed")
+  if (is.null(enc_fit$rating_levels)) obs_scores <- round(obs_scores)
   usage_groups <- if (is.null(criterion_facet)) list(All = seq_len(nrow(obs_orig))) else
     split(seq_len(nrow(obs_orig)), as.character(obs_orig[[criterion_facet]]))
   cat_usage <- do.call(rbind, lapply(names(usage_groups), function(g_lbl) {
     idx_g <- usage_groups[[g_lbl]]
     sc_g <- obs_scores[idx_g]
-    allow_min <- rmin_c
-    allow_max <- rmax_c
+    allow_min <- min(cat_levels)
+    allow_max <- max(cat_levels)
     if (!is.null(criterion_facet) && identical(enc_fit$step_facet, criterion_facet)) {
       sg_m <- match(g_lbl, enc_fit$step_owners)
       if (!is.na(sg_m)) {
-        allow_min <- rmin_c + enc_fit$step_cat_min[sg_m]
-        allow_max <- rmin_c + enc_fit$step_cat_max[sg_m]
+        allow_min <- cat_levels[1L + enc_fit$step_cat_min[sg_m]]
+        allow_max <- cat_levels[1L + enc_fit$step_cat_max[sg_m]]
       }
     }
-    cnts <- as.integer(table(factor(sc_g, levels = cat_levels)))
-    cnt_df <- as.data.frame(as.list(stats::setNames(cnts, paste0("Cat_", cat_levels))), stringsAsFactors = FALSE)
+    cnts <- tabulate(match(sc_g, cat_levels), nbins = length(cat_levels))
+    cnt_df <- as.data.frame(as.list(stats::setNames(cnts, paste0("Cat_", cat_levels))),
+                            stringsAsFactors = FALSE, check.names = FALSE)
     cbind(
       data.frame(
         Criterion = g_lbl,

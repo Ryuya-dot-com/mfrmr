@@ -111,11 +111,12 @@
     tab$DeltaBIC <- if (is.null(reason)) tab$BIC - min(tab$BIC) else NA_real_
 
     scores <- lapply(fits, function(f) {
-        p <- f$person
-        if (inherits(f, "mfrm_testlet"))
-            data.frame(Person = as.character(p$Person), ObsCount = p$ObsCount, EAP = p$Estimate, SD = p$SD)
-        else
-            data.frame(Person = as.character(p$Person), ObsCount = p$ObsCount, EAP = p$EAP, SD = p$PosteriorSD)
+        if (inherits(f, "mfrm_testlet")) {
+            p <- f$person
+            return(data.frame(Person = as.character(p$Person), ObsCount = p$ObsCount, EAP = p$Estimate, SD = p$SD))
+        }
+        p <- .mfrm_checked_persons(f)
+        data.frame(Person = as.character(p$Person), ObsCount = p$ObsCount, EAP = p$EAP, SD = p$PosteriorSD)
     })
     x <- scores[[1L]]
     y <- scores[[2L]]
@@ -123,7 +124,10 @@
         !setequal(x$Person, y$Person) || nrow(x) != a$n_person)
         stop("Cannot match person scores uniquely by ID.", call. = FALSE)
     y <- y[match(x$Person, y$Person), ]
-    use <- ok & is.finite(x$EAP) & is.finite(y$EAP)
+    hold <- unique(c(.mfrm_person_record_hold(a), b$readiness$person_record_hold))
+    hold <- paste(hold[nzchar(hold)], collapse = "; ")
+    if (nzchar(hold)) x$SD <- y$SD <- NA_real_
+    use <- ok & !nzchar(hold) & is.finite(x$EAP) & is.finite(y$EAP)
     persons <- data.frame(Person = x$Person, ObsCount = x$ObsCount, FirstEAP = x$EAP, SecondEAP = y$EAP,
                           Change = ifelse(use, y$EAP - x$EAP, NA_real_),
                           FirstSD = x$SD, SecondSD = y$SD, Comparable = use)
@@ -133,22 +137,6 @@
                           MaxAbsChange = if (any(use)) max(delta) else NA_real_,
                           FirstMeanSD = if (any(use)) mean(x$SD[use]) else NA_real_,
                           SecondMeanSD = if (any(use)) mean(y$SD[use]) else NA_real_)
-    classification <- NULL
-    if (!is.null(cuts)) {
-        persons$FirstCategory <- persons$SecondCategory <- NA_integer_
-        persons$FirstCategory[use] <- 1L + findInterval(x$EAP[use], cuts)
-        persons$SecondCategory[use] <- 1L + findInterval(y$EAP[use], cuts)
-        persons$DecisionChanged <- persons$FirstCategory != persons$SecondCategory
-        overall$Changed <- sum(persons$DecisionChanged[use])
-        classification <- do.call(rbind, lapply(seq_along(cuts), function(i) {
-            before <- persons$FirstCategory[use] > i
-            after <- persons$SecondCategory[use] > i
-            data.frame(Label = names(cuts)[i] %||% as.character(cuts[i]), CutScore = unname(cuts[i]),
-                       totals, Up = sum(!before & after), Down = sum(before & !after),
-                       Changed = sum(before != after), StableBelow = sum(!before & !after),
-                       StableAbove = sum(before & after))
-        }))
-    }
 
     facets <- merge(fits[[1L]]$facets[c("Facet", "Level", "Estimate")],
                     fits[[2L]]$facets[c("Facet", "Level", "Estimate")],
@@ -179,10 +167,37 @@
     }
     basis <- list(ic_comparable = is.null(reason), ic_reason = reason,
                   lrt_status = ic$LRTBasis[2L], direction = paste(labels[2L], "minus", labels[1L]))
-    structure(list(table = tab, lrt = NULL, comparison_basis = basis, persons = persons,
-                   score_summary = overall, classification = classification,
+    if (nzchar(hold)) basis$person_record_hold <- hold
+    cmp <- structure(list(table = tab, lrt = NULL, comparison_basis = basis, persons = persons,
+                   score_summary = overall, classification = NULL,
                    facets = facets, contrasts = paired,
                    block_design = .testlet_stages(b),
                    variance_intervals = .testlet_variance_intervals(b, level, se_type)),
               class = "mfrm_comparison")
+    if (is.null(cuts)) cmp else .mfrm_classify_testlet_pair(cmp, cuts)
+}
+
+# Score comparisons use all matched EAPs. Workflow decisions additionally
+# require the current exposure rule and a common additive logit cutoff.
+.mfrm_classify_testlet_pair <- function(cmp, cuts, use = cmp$persons$Comparable) {
+    persons <- cmp$persons
+    persons$FirstCategory <- persons$SecondCategory <- NA_integer_
+    persons$FirstCategory[use] <- .mfrm_point_category(persons$FirstEAP[use], cuts)
+    persons$SecondCategory[use] <- .mfrm_point_category(persons$SecondEAP[use], cuts)
+    use <- use & !is.na(persons$FirstCategory) & !is.na(persons$SecondCategory)
+    persons$DecisionChanged <- persons$FirstCategory != persons$SecondCategory
+    cmp$persons <- persons
+    cmp$score_summary$Changed <- if (any(use)) sum(persons$DecisionChanged[use]) else NA_integer_
+    cmp$classification <- do.call(rbind, lapply(seq_along(cuts), function(i) {
+        before <- persons$FirstCategory[use] > i
+        after <- persons$SecondCategory[use] > i
+        data.frame(Label = names(cuts)[i] %||% as.character(cuts[i]), CutScore = unname(cuts[i]), CutUnit = "logit",
+                   Total = length(use), Comparable = sum(use), Unavailable = sum(!use),
+                   Up = sum(!before & after), Down = sum(before & !after),
+                   Changed = sum(before != after), StableBelow = sum(!before & !after),
+                   StableAbove = sum(before & after))
+    }))
+    if (!any(use))
+        cmp$classification[c("Up", "Down", "Changed", "StableBelow", "StableAbove")] <- NA_integer_
+    cmp
 }

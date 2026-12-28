@@ -4,6 +4,7 @@
 
 #' Tidy a Many-Facet Model or Workflow Object
 #'
+#' Both fitted models and workflows default to all facets.
 #' Use `tidy(wf, "raters")` to review rater screening and
 #' `tidy(wf$fit, "facets")` to examine all facet estimates.
 #' Under the default orientation a higher rater estimate means greater
@@ -72,8 +73,10 @@ generics::tidy
 
 #' Glance at a Single-Row Summary of a Many-Facet Workflow or Fit
 #'
-#' Check whether estimation converged and whether inference is ready before
-#' reporting intervals. A connected graph alone guarantees neither.
+#' For a measurement fit or workflow, `inference_ready` refers to calibration.
+#' Read `person_interval_status` and `person_interval_reason` separately.
+#' A conditional or review status does not guarantee an interval for
+#' every person. Inspect `person_intervals$by_person` on the fit.
 #' If `inference_ready` is false, inspect `summary(x)$readiness` on the
 #' workflow or measurement fit. Record the estimator and scoring rule.
 #'
@@ -131,7 +134,10 @@ generics::glance
 #'   `.row_id` indexes the workflow input or, for a fit alone, the retained
 #'   table. `.calibration_row` indexes the original calibration input when
 #'   available. If a metric name collides with an input column, inspect
-#'   `attr(rows, "metric_cols")` for its actual name. `ModelSD` is recovered
+#'   `attr(rows, "metric_cols")` for its actual name. With `rating_levels`,
+#'   `ModelSD` uses category probabilities and original grades. `StdResidual`
+#'   uses ordered category indices, so `Residual / ModelSD` can differ with
+#'   unequal grade spacing. Otherwise `ModelSD` is recovered
 #'   from the residual ratio and is missing when the standardized residual
 #'   is nonfinite or effectively zero.
 #' @examples
@@ -173,7 +179,7 @@ generics::augment
 #' @rdname tidy
 #' @export
 tidy.tidymfrm <- function(x,
-                          component = c("raters", "facets", "persons", "steps", "slopes",
+                          component = c("facets", "raters", "persons", "steps", "slopes",
                                         "population", "explanatory", "interactions",
                                         "g_study", "d_study", "dff", "dff_pairwise", "drift", "testlet"),
                           conf.level = 0.95,
@@ -185,7 +191,10 @@ tidy.tidymfrm <- function(x,
       length(use_real_se) != 1L || is.na(use_real_se)) {
     stop("`use_real_se` must be TRUE or FALSE.", call. = FALSE)
   }
+  if (missing(component)) .mfrm_facet_default_note()
   component <- match.arg(component)
+  if (is.null(x$fit) && component %in% c("facets", "persons", "steps", "slopes", "population", "explanatory", "interactions"))
+    stop("Run `step_mfrm_measure()` before extracting calibration results.", call. = FALSE)
   x <- .tidymfrm_refresh(x)
 
   if (component %in% c("raters", "facets", "persons") && missing(use_real_se) &&
@@ -217,6 +226,10 @@ tidy.tidymfrm <- function(x,
       at_maximum = rt$AtMaximum,
       score_pattern = rt$ScorePattern,
       location_screen = rt$LocationScreenStatus %||% rep(NA_character_, nrow(rt)),
+      mnsq_flagged = rt$MnSqFlagged,
+      joint_fit_flagged = rt$JointFitFlagged,
+      mnsq_reason = rt$MnSqReason,
+      joint_fit_reason = rt$JointFitReason,
       screen_flagged = rt$ScreenFlagged,
       flag = rt$DiagnosticFlag,
       action = rt$RecommendedAction,
@@ -365,7 +378,7 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
             inference_reason = reason, element_status = el_st, component_id = as.integer(cid), fair_m = fc$FairM, .mfrm_tidy_fit_indices(fc, fm)))
     }
     if (component == "persons") {
-        pt <- .mfrm_checked_persons(x)
+        pt <- .mfrm_fair_person_output(x, readiness = readiness)
         cid_p <- if ("ComponentId" %in% names(pt)) pt$ComponentId else if ("Subset" %in% names(pt)) pt$Subset else rep(1L, nrow(pt))
         return(tibble::tibble(term = pt$Person, estimate = pt$Estimate, std.error = pick_std_error(pt$ModelSE, pt$RealSE), real.se = pt$RealSE,
             wle = pt$WLE, wle.se = pt$WLE_SE, interval.se = interval$SE, interval_basis = basis, conf.low = interval$Lower, conf.high = interval$Upper, inference_status = status,
@@ -407,12 +420,26 @@ tidy.mfrm_gtheory <- function(x, component = c("g_study", "d_study"), conf.level
   out
 }
 
+.mfrm_glance_person <- function(fit, readiness) {
+    review <- fit[["person_intervals"]]
+    hold <- .mfrm_person_record_hold(fit)
+    status <- review$status %||% "not_assessed"
+    reasons <- review$reason_codes
+    if (nzchar(hold) || identical(readiness$ready, FALSE)) {
+        status <- "withheld"
+        reasons <- unique(c(reasons, if (nzchar(hold)) strsplit(hold, "; ", fixed = TRUE)[[1L]],
+                            readiness$reason_codes))
+    }
+    list(status = status, reason = if (length(reasons)) paste(reasons, collapse = "; ") else NA_character_)
+}
+
 #' @rdname glance
 #' @export
 glance.tidymfrm <- function(x, ...) {
   x <- .tidymfrm_refresh(x)
   fit_summary <- if (!is.null(x$fit)) summary(x$fit)
   readiness <- fit_summary$readiness
+  records <- .mfrm_glance_person(x$fit, readiness)
   dg <- x$diagnostics
   raters <- dg$raters$ScreenFlagged
   ratings <- .tidymfrm_obs_col(dg$observations, "UnexpectedFlag")
@@ -439,7 +466,8 @@ glance.tidymfrm <- function(x, ...) {
     unavailable_ratings = if (!is.null(dg)) sum(is.na(ratings)) else NA_integer_,
     rating_range_source = .mfrm_rating_range_source(x$fit),
     elapsed_sec = x$elapsed_sec,
-    model_label = if (!is.null(fit_summary)) .tidymfrm_model_label(x$fit, fit_summary) else NA_character_
+    model_label = if (!is.null(fit_summary)) .tidymfrm_model_label(x$fit, fit_summary) else NA_character_,
+    person_interval_status = records$status, person_interval_reason = records$reason
   )
 }
 
@@ -449,11 +477,13 @@ glance.mfrm_fit <- function(x, ...) {
     .mfrm_validate_fit(x)
     fit_summary <- summary(x)
     readiness <- fit_summary$readiness
+    records <- .mfrm_glance_person(x, readiness)
     tibble::tibble(model = x$model, method = x$method, score_method = x$score_method, n_obs = x$n_obs, n_person = x$n_person,
         connected = x$connectivity$connected, n_subsets = x$connectivity$n_subsets, converged = x$converged,
         inference_ready = readiness$ready, inference_status = readiness$status, logLik = x$loglik, eap_reliability = x$population$eap_reliability,
         rating_range_source = .mfrm_rating_range_source(x),
-        elapsed_sec = x$elapsed_sec, model_label = .tidymfrm_model_label(x, fit_summary))
+        elapsed_sec = x$elapsed_sec, model_label = .tidymfrm_model_label(x, fit_summary),
+        person_interval_status = records$status, person_interval_reason = records$reason)
 }
 
 #' @rdname glance
@@ -462,7 +492,7 @@ glance.mfrm_gtheory <- function(x, ...) {
     .mfrm_validate_gstudy(x)
     if (x$method_code %in% c("anova", "minque0") && is.null(x$obs_component_denoms))
       x <- .mfrm_moment_observed(x)
-    gs <- x$g_study_summary
+    gs <- if (.mfrm_reml_failed(x)) .mfrm_withhold_reml(x$g_study_summary) else x$g_study_summary
     is_reml <- identical(x$method_code, "reml")
     ll <- if (is_reml) as.numeric(stats::logLik(x)) else NA_real_
     aic_v <- if (is_reml && is.finite(ll)) stats::AIC(x) else NA_real_
@@ -509,5 +539,5 @@ augment.mfrm_fit <- function(x, ...) {
   enc <- x$encoding
   if (is.null(enc$retained_data))
     stop("Calibration does not retain observation rows for augment().", call. = FALSE)
-  .tidymfrm_observation_residuals(enc$retained_data, enc$person_col, enc$base_facets, enc$score_col, x)
+  .tidymfrm_observation_residuals(.mfrm_original_ratings(enc), enc$person_col, enc$base_facets, enc$score_col, x)
 }

@@ -95,6 +95,54 @@ For a data set with scores, use the score column and request
 analysis. A schedule alone cannot establish which marks were returned
 or whether raters agreed.
 
+### When raters see different groups
+
+Look at `summary(audit)$score_profile` **after adding the observed scores**
+and requesting double scoring. Compare each rater's mean on shared work
+with that rater's mean on work scored alone, within a criterion. If a
+stricter rater received stronger performances, the two effects can offset
+each other. A common ability distribution in marginal maximum likelihood
+(MML) can then make the raters look more alike than they are.
+
+Check the allocation rule and the timing of the second rating. A difference
+between the means is a prompt to investigate. It cannot tell you how
+assignments were made. Randomly allocating some common performances across
+the score range gives you evidence to check the comparison.
+
+For a Rasch model with common steps (RSM) or a partial credit model (PCM),
+consider comparing the rater contrast with conditional maximum likelihood
+(`method = "CML"`) on the same rows. Conditioning on each person's total
+removes the need to specify an ability distribution. Check for informative
+overlap and retain the declared categories. CML still requires a suitable
+response model and cannot recover a population variance. If the first
+mark triggered a second rating, conditioning on the total alone may leave
+selection bias. Document that rule before interpreting the contrast.
+
+### When the first mark triggers another reading
+
+If only a mark of 1 on a 0 to 2 scale triggers another reading, every
+shared person's first mark is fixed. Once we condition on that person's
+total, the other mark is fixed too. The link carries no conditional
+information about the severity difference.
+
+```{r first-mark-selection}
+first <- data.frame(Person = 1:5, Rater = "A", Score = c(0,1,1,2,2))
+first$Selected <- first$Score == 1
+extra <- data.frame(Person = 2:3, Rater = "B", Score = c(0,2))
+observed <- rbind(first[1:3], extra)
+route <- check_mfrm_connectivity(observed, "Person", "Rater", "Score",
+  rating_min = 0, rating_max = 2,
+  selection = list(assignment = "random", sharing = "score",
+                   ledger = first, probability = c(0,1,0)))
+route$selection$by_total
+route$selection$path
+route$selection$methods
+```
+
+Keep the unselected candidates in both tables. Check the original files
+for revisions to first marks. The audit gives advice for the declared
+rules. It leaves the fitted model and its intervals unchanged.
+
 ### Auditing missing ratings against an assignment roster
 
 In incomplete operational designs, distinguish cells that were never assigned from planned ratings that are missing. The bundled `example_operational` dataset contains `282` observed scores with no `NA` entries, while its companion schedule `example_operational_design` identifies six additional ratings that were assigned but not returned:

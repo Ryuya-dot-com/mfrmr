@@ -71,8 +71,39 @@
   lapply(reference_bands, .mfrm_validate_mnsq_range, label = "`reference_bands`")
 }
 
+# A separation can displace every free location in the same centering
+# constraint. Determine the origin on the full fit, even after filtering a
+# facet or loading a saved diagnostic table in a different row order.
+.mfrm_pathway_locations <- function(fit, rows, readiness) {
+  mask <- .mfrm_boundary_origin_rows(fit, fit$facets)
+  held <- mask$unest | mask$shifted
+  note <- NULL
+  if (any(held)) {
+    keys <- .mfrm_composite_key(list(fit$facets, rows), c("Facet", "Level"))
+    hide <- keys[[2L]] %in% keys[[1L]][held]
+    if (any(hide)) {
+      rows$Estimate[hide] <- NA_real_
+      note <- sprintf("Locations withheld (unidentified measure or origin): %d of %d.",
+                      sum(hide), nrow(rows))
+    }
+  }
+  if (.mfrm_failed_calibration(fit, readiness))
+    note <- c(note, "Calibration failed. Descriptive points only. Defer judgments.")
+  else if (!isTRUE(readiness$ready) && any(is.finite(rows$Estimate)))
+    note <- c(note, "Calibration requires review. Check local support before use.")
+  list(rows = rows, note = note)
+}
+
+.mfrm_pathway_notice <- function(p, note) {
+  if (!length(note)) return(p)
+  caption <- paste(note, collapse = "\n")
+  attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes", exact = TRUE), caption)
+  p + ggplot2::labs(caption = caption)
+}
+
 .mfrm_empty_mnsq_plot <- function(data, levels, statistics) {
-  p <- ggplot2::ggplot(data) + ggplot2::theme_void()
+  p <- ggplot2::ggplot(data) + ggplot2::theme_void() +
+    ggplot2::annotate("text", x = 0, y = 0, label = "No reportable measure and fit pair.")
   note <- paste("No elements have both a finite measure and a finite",
                 paste(statistics, collapse = " or "), "MnSq on the selected basis.")
   message(note)
@@ -120,10 +151,13 @@
     }
   }
   methods <- if (compare) c("posterior", "plugin") else .mfrm_resolve_fit_method(facets_df, method_label, fit_method)
+  # Workflow diagnostics may store posterior values in the ordinary
+  # columns. Points and connectors must use the same restored basis.
+  display <- stats::setNames(lapply(methods, function(m) .mfrm_fit_display(facets_df, m)), methods)
   parts <- list()
   omitted <- character()
   for (statistic in statistics) for (basis in methods) {
-    selected <- .mfrm_fit_display(facets_df, basis)
+    selected <- display[[basis]]
     values <- selected[[paste0(statistic, "MnSq")]]
     z <- selected[[paste0(statistic, "ZSTD")]]
     keep <- is.finite(facets_df$Estimate) & is.finite(values)
@@ -138,13 +172,13 @@
       statistic, basis, sum(keep), length(keep)))
   }
   df <- do.call(rbind, parts)
-  if (!nrow(df)) return(.mfrm_empty_mnsq_plot(df, facets_df$Level, statistics))
   if (fit_statistic == "both") df$Statistic <- factor(df$Statistic, levels = statistics)
   se_use <- df$RealSE %||% rep(NA_real_, nrow(df))
   se_use[!ready | !is.finite(se_use) | se_use < 0] <- NA_real_
   se_use[df[["Fixed"]] %in% TRUE] <- NA_real_
   df$Low <- df$Estimate - .mfrm_z95 * se_use
   df$High <- df$Estimate + .mfrm_z95 * se_use
+  if (!nrow(df)) return(.mfrm_empty_mnsq_plot(df, facets_df$Level, statistics))
 
   if (compare) {
     basis_lvls <- c("Posterior-integrated", "Plug-in")
@@ -154,8 +188,8 @@
     ltypes <- stats::setNames(c("solid", "dashed"), basis_lvls)
 
     seg_list <- lapply(statistics, function(statistic) {
-      v_plug <- facets_df[[paste0(statistic, "MnSq")]]
-      v_post <- facets_df[[paste0("Post", statistic, "MnSq")]]
+      v_plug <- display$plugin[[paste0(statistic, "MnSq")]]
+      v_post <- display$posterior[[paste0(statistic, "MnSq")]]
       ok <- is.finite(facets_df$Estimate) & is.finite(v_plug) & is.finite(v_post)
       if (!any(ok)) return(NULL)
       data.frame(Facet = facets_df$Facet[ok], Level = facets_df$Level[ok],
@@ -524,6 +558,7 @@
 }
 
 .mfrm_plot_cut_scores <- function(cuts) {
+  cuts <- .mfrm_cut_input(cuts, "fair")
   if (is.null(cuts)) return(NULL)
   if (!is.numeric(cuts) || is.object(cuts) || !is.null(dim(cuts)) || any(!is.finite(cuts)))
     stop("Supply finite numeric Fair average values in cut_scores, or NULL to hide cutoff lines.", call. = FALSE)
@@ -534,9 +569,10 @@
                                      palette = "okabe_ito", base_size = 11,
                                      min_obs_for_decision = 2L) {
   cut_scores <- .mfrm_plot_cut_scores(cut_scores)
-  rmin <- fit_obj$rating_min
-  rmax <- fit_obj$rating_max
+  rmin <- min(.mfrm_rating_values(fit_obj))
+  rmax <- max(.mfrm_rating_values(fit_obj))
   span <- rmax - rmin
+  cut_grid <- .mfrm_cut_input(cut_grid, "fair", "cut_grid")
   if (is.null(cut_grid)) {
     lo <- rmin + 0.04 * span
     hi <- rmax - 0.04 * span
@@ -555,6 +591,8 @@
   dec <- as.data.frame(.tidymfrm_cut_decisions(fit_obj, cut_grid, readiness = readiness,
     min_obs_for_decision = min_obs_for_decision))
   if (all(dec$PassAvailable == 0L)) {
+    if (!isTRUE(fit_obj$converged))
+      stop("Pass rates unavailable. Calibration did not converge. Keep all decisions pending.", call. = FALSE)
     support <- .mfrm_score_support(fit_obj)
     stop("Pass rates unavailable. No person is eligible at these cutoffs. ",
          if (any(dec$InsufficientExposureCount > 0L))
@@ -569,9 +607,9 @@
   p1_lbl <- sprintf("Pass rate (%%) among %s of %d persons", .tidymfrm_cut_count(dec$DecisionEligible), total)
   available <- unique(c(dec$Available_ModelSE, dec$Available_RealSE))
   p2_lbl <- if (length(available) > 1L)
-    "Borderline count (90% intervals)\nAvailability varies by cutoff or SE"
-  else if (available == 0L) "Borderline count unavailable (no usable intervals)"
-  else sprintf("Borderline count (90%% intervals) among %d of %d persons", available, total)
+    "Borderline count (5%-95% probability band)\nAvailability varies by cutoff or SE"
+  else if (available == 0L) "Borderline count unavailable (no cutoff probabilities)"
+  else sprintf("Borderline count (5%%-95%% probability band) among %d of %d persons", available, total)
   s_lvls <- c("Pass Rate (Fair(M) >= Cut)", "Borderline (ModelSE)", "Borderline (RealSE)")
   long_df <- rbind(
     data.frame(Panel = p1_lbl, CutFairM = dec$CutFairM, Series = s_lvls[1L],
@@ -640,12 +678,12 @@
 
 .mfrm_gg_ccc <- function(step_cum, steps_df, rating_min, step_cat_min, step_cat_max,
                          slopes_df = NULL, step_facet = NULL, slope_formula = 0L,
-                         palette = "okabe_ito", base_size = 11) {
+                         palette = "okabe_ito", base_size = 11, rating_levels = NULL) {
   C <- ncol(step_cum)
   n_sg <- nrow(step_cum)
   sg_names <- unique(steps_df$ScaleLevel)
   if (length(sg_names) != n_sg) sg_names <- paste0("Group_", seq_len(n_sg))
-  cat_labels <- as.character(rating_min + seq(0L, C - 1L))
+  cat_labels <- as.character(rating_levels %||% (rating_min + seq(0L, C - 1L)))
   theta_grid <- seq(-4.5, 4.5, length.out = 121L)
 
   rows <- vector("list", n_sg)
@@ -720,6 +758,13 @@
     if (!is.null(slopes_df) && nrow(slopes_df) > 0L)
       "Curves use the step group's discrimination when fitted. Other discriminations are set to one. Use newdata for specific rating contexts.",
     "Categories are redundantly encoded by colour, linetype, and marker shape.")
+  p
+}
+
+.mfrm_withheld_panel <- function(message, rows = NULL) {
+  p <- ggplot2::ggplot(rows) + ggplot2::theme_void() +
+    ggplot2::annotate("text", x = 0, y = 0, label = message, size = 3.5)
+  attr(p, "mfrm_notes") <- message
   p
 }
 
@@ -1007,6 +1052,8 @@
 #'   For `"group_contrasts"` use the named `group_contrasts` request in
 #'   [mfrm_group_contrasts()] with `view = "forest"`, `"support"` or `"sensitivity"`.
 #'   For `"persons"` with cutoffs, check pending rings and `attr(p, "person_decisions")`.
+#'   If calibration did not converge, all decisions remain pending and the
+#'   pass-rate sensitivity plot is unavailable.
 #'   For `"qc"`, inspect `Target` in the flagged rows of `p$data`.
 #' @param palette DFF, paged plots, persons, QC and group comparisons default to viridis. Other plots use `"okabe_ito"` (default), `"viridis"`, or `"monochrome"`.
 #' @param facet Optional facet name to filter `"pathway"` or `"raters"`.
@@ -1090,6 +1137,13 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         p <- do.call(.mfrm_group_plot, c(list(fit = x, palette = palette, base_size = base_size), dots))
         return(.mfrm_apply_plot_notes(p, show_notes))
     }
+    if (type %in% c("steps", "category_curves")) {
+        if (!is.null(facet)) stop("For category curves supply contexts in newdata instead of facet.", call. = FALSE)
+        if (.mfrm_failed_calibration(x, .mfrm_readiness(x)))
+            stop("Category curves are unavailable after a failed calibration. Check convergence and refit.", call. = FALSE)
+    }
+    if (type %in% c("qc", "person_fit", "residual_qq") && .mfrm_failed_calibration(x, .mfrm_readiness(x)))
+        return(.mfrm_withheld_panel("Diagnostics withheld.\nCalibration failed. Check convergence."))
     if (type %in% c("qc", "steps", "category_curves")) {
         x <- .mfrm_refresh_steps(x)
         held <- x$steps$Supported & !x$steps$Identified
@@ -1123,14 +1177,15 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
                 plot_notes <- c(plot_notes, "Intervals unavailable: empirical_bayes_facet_shrinkage.")
         }
         if (identical(type, "raters")) {
-            if (is.null(facet)) facet <- infer_default_rater_facet(unique(fc$Facet), "facet")
+            if (is.null(facet)) facet <- x[["workflow_rater"]] %||% infer_default_rater_facet(unique(fc$Facet), "facet")
             if (!length(facet) || any(!facet %in% fc$Facet))
                 stop("Select `facet` from the fitted columns: ", paste(unique(fc$Facet), collapse = ", "), ".", call. = FALSE)
         }
         if (!is.null(facet))
             fc <- fc[fc$Facet %in% facet, , drop = FALSE]
-        return(with_plot_notes(.mfrm_gg_pathway(
-            fc,
+        view <- .mfrm_pathway_locations(x, fc, readiness)
+        p <- .mfrm_gg_pathway(
+            view$rows,
             mnsq_range = dots$mnsq_range %||% c(0.70, 1.30),
             palette = palette,
             base_size = base_size,
@@ -1139,7 +1194,8 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
             zstd_limit = dots$zstd_limit,
             reference_bands = dots$reference_bands,
             method_label = x$method, ready = interval_ready
-        )))
+        )
+        return(with_plot_notes(.mfrm_pathway_notice(p, view$note)))
     }
     if (identical(type, "fit_sensitivity")) {
         fc <- x$facets
@@ -1199,7 +1255,7 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         p <- .mfrm_gg_ccc(x$step_cumulative[keep, , drop = FALSE],
             x$steps[x$steps$ScaleLevel %in% owners[keep], , drop = FALSE], x$rating_min,
             x$encoding$step_cat_min[keep], x$encoding$step_cat_max[keep],
-            slopes_df = x$slopes, step_facet = x$encoding$step_facet, slope_formula = x$encoding$slope_formula %||%
+            rating_levels = x$rating_levels, slopes_df = x$slopes, step_facet = x$encoding$step_facet, slope_formula = x$encoding$slope_formula %||%
                 0L, palette = palette, base_size = base_size)
         return(with_plot_notes(p))
     }
@@ -1219,13 +1275,34 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
     if (identical(type, "qc")) {
         return(with_plot_notes(.mfrm_gg_qc(x, fm, palette = palette, base_size = base_size)))
     }
-    pt <- .mfrm_fit_display(.mfrm_checked_persons(x), fm)
+    level <- dots$level %||% .95
+    .mfrm_validate_interval_level(level)
+    cuts <- .mfrm_plot_cut_scores(dots$cut_scores)
+    minimum <- .tidymfrm_min_obs_for_decision(dots[["min_obs_for_decision"]] %||% 2L)
+    failed <- .mfrm_failed_calibration(x, readiness)
+    if (failed || all(.mfrm_person_quadrature_blocked(x))) {
+        notice <- paste0(if (!failed) "Person EAP precision unverified." else
+                         if (isTRUE(x$converged)) "Calibration failed." else "Calibration did not converge.",
+                         "\nFair scores and fit flags withheld.",
+                         if (length(cuts)) "\nAll decisions pending.")
+        rows <- data.frame(Person = x$person$Person, FairM = NA_real_, Low = NA_real_, High = NA_real_,
+                           Pending = TRUE, DecisionSummary = notice)
+        p <- .mfrm_withheld_panel(notice, rows)
+        if (length(cuts)) {
+            dec <- .tidymfrm_cut_decisions(x, cuts, readiness, minimum, by_person = TRUE)
+            decisions <- attr(dec, "person_decisions", exact = TRUE)
+            attr(dec, "person_decisions") <- NULL
+            decisions$Plotted <- FALSE
+            attr(p, "cut_table") <- as.data.frame(dec)
+            attr(p, "person_decisions") <- decisions
+        }
+        return(with_plot_notes(p))
+    }
+    pt <- .mfrm_fit_display(.mfrm_fair_person_output(x, readiness = readiness), fm)
     keep <- is.finite(pt$Estimate) & is.finite(pt$FairM)
     pt <- pt[keep, , drop = FALSE]
     if (!nrow(pt))
         stop("No finite person measures with usable Fair averages. Check the calibration and rating design.", call. = FALSE)
-    level <- dots$level %||% .95
-    .mfrm_validate_interval_level(level)
     ci <- if (interval_ready)
         stats::confint(x, component = "person", se_type = "real", level = level)[keep, , drop = FALSE]
     else matrix(NA_real_, nrow(pt), 2L)
@@ -1237,22 +1314,25 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
     if (any(missing_infit)) bands <- c(bands, "Infit unavailable")
     pt$Band <- factor(ifelse(missing_infit, "Infit unavailable",
                              ifelse(pt$InfitMnSq > 1.30, bands[2L], bands[1L])), levels = bands)
-    cuts <- .mfrm_plot_cut_scores(dots$cut_scores)
-    minimum <- .tidymfrm_min_obs_for_decision(dots[["min_obs_for_decision"]] %||% 2L)
     if (length(cuts)) {
         dec <- .tidymfrm_cut_decisions(x, cuts, readiness, minimum, by_person = TRUE)
         decisions <- attr(dec, "person_decisions", exact = TRUE)
         attr(dec, "person_decisions") <- NULL
         decisions$Plotted <- rep(keep, nrow(dec))
-        # Only unplottable extreme totals can change eligibility across cutoffs.
+        # A ring marks a person pending at one or more of the displayed cuts.
         pt$Pending <- pt$Person %in% decisions$Person[decisions$Decision == "Pending"]
         if (nrow(dec) <= 3L) {
             counts <- ifelse(dec$DecisionEligible > 0L,
                              sprintf("%d/%d pass", dec$PassCount, dec$DecisionEligible),
                              "no eligible persons")
             cut_labels <- sprintf("Cut %s   %s   %d pending", as.character(dec$CutFairM), counts, dec$PendingCount)
-            if (any(pt$Pending)) {
-                above <- vapply(dec$CutFairM, function(cut) sum(pt$Pending & pt$FairM >= cut), integer(1))
+            if (isTRUE(x$converged) && any(pt$Pending)) {
+                span <- diff(range(.mfrm_rating_values(x$encoding)))
+                above <- vapply(dec$CutFairM, function(cut) {
+                    pending <- decisions$Decision == "Pending" & decisions$CutFairM == cut
+                    sum(pt$Person %in% decisions$Person[pending] &
+                        .mfrm_cut_pass(pt$FairM, cut, span), na.rm = TRUE)
+                }, integer(1))
                 cut_labels <- sprintf("%s (%d at/above)", cut_labels, above)
             }
         } else {
@@ -1296,10 +1376,11 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
     }
     attr(p, "mfrm_notes") <- c(
         sprintf("Finite ability and Fair(M) pairs plotted for %d of %d persons.", nrow(pt), length(keep)),
+        .mfrm_person_hold_note(x),
         if (length(cuts)) c(
             sprintf("Minimum positive-weight rating count per person: %d. Decision totals include people without plotted coordinates.", minimum),
             if (any(pt$Pending)) "Rings mark pending decisions and may overlap. Pending cases are excluded from the pass rate.",
-            if (any(pt$Pending) && nrow(dec) <= 3L) "The count in parentheses includes plotted pending cases at or above the line.",
+            if (isTRUE(x$converged) && any(pt$Pending) && nrow(dec) <= 3L) "The count in parentheses includes plotted pending cases resolved at or above that line.",
             if (nrow(dec) > 3L) "Check the cut_table attribute for counts at each cutoff.",
             .tidymfrm_cut_note(dec, x)
         ),
@@ -1322,6 +1403,7 @@ plot.mfrm_diagnostics <- function(x,
   type <- match.arg(type)
   dots <- list(...)
   if (type == "residual_pca") {
+    .mfrm_check_plot_dots(dots, character(), "plot(..., type = 'residual_pca')")
     if (length(facet) > 1L) stop("Choose one facet for the residual PCA plot.", call. = FALSE)
     result <- if (is.null(facet)) x$residual_pca_overall else x$residual_pca_by_facet[[facet]]
     if (is.null(result)) stop("Request residual PCA in diagnose_mfrm() for the plotted grouping.", call. = FALSE)
@@ -1343,13 +1425,16 @@ plot.mfrm_diagnostics <- function(x,
       message(review)
     }
     eigenvalue <- sprintf("First contrast eigenvalue: %.3f.", result$pca$values[1L])
-    ref <- x$pca_reference$summary
+    ref <- .mfrm_reference_check(x$pca_reference$summary)
     if (NROW(ref)) {
       row <- ref[ref$Facet == (facet %||% ""), , drop = FALSE]
       if (nrow(row) == 1L && is.finite(row$Upper95)) {
         eigenvalue <- sprintf(
           "First contrast eigenvalue: %.3f. 95%% reference limit: %.3f (%d/%d usable refits).",
           row$Eigenvalue, row$Upper95, row$Usable, row$Attempted)
+      } else if (nrow(row) == 1L) {
+        eigenvalue <- sprintf("%s Reference limit withheld (%d/%d usable refits). %s",
+                              eigenvalue, row$Usable, row$Attempted, row$Reason)
       }
     }
     overlap <- crossprod(is.finite(as.matrix(result$residual_matrix)) * 1L)
@@ -1362,13 +1447,16 @@ plot.mfrm_diagnostics <- function(x,
     )
     return(.mfrm_apply_plot_notes(p, show_notes = show_notes))
   }
+  allowed <- c("mnsq_range", "fit_statistic", "fit_method", "zstd_limit", "reference_bands",
+               if (type == "fit_sensitivity") "half_widths")
+  .mfrm_check_plot_dots(dots, allowed, "plot.mfrm_diagnostics()")
   readiness <- .mfrm_readiness(x$fit)
   ms <- as.data.frame(x$measures)
   if ("Infit" %in% names(ms) && !"InfitMnSq" %in% names(ms)) ms$InfitMnSq <- ms$Infit
   if ("Outfit" %in% names(ms) && !"OutfitMnSq" %in% names(ms)) ms$OutfitMnSq <- ms$Outfit
   if ("PostInfit" %in% names(ms) && !"PostInfitMnSq" %in% names(ms)) ms$PostInfitMnSq <- ms$PostInfit
   if ("PostOutfit" %in% names(ms) && !"PostOutfitMnSq" %in% names(ms)) ms$PostOutfitMnSq <- ms$PostOutfit
-  ms <- ms[ms$Facet != "Person", , drop = FALSE]
+  ms <- ms[ms$Facet != .mfrm_screen_person_key(x$fit$encoding, ms), , drop = FALSE]
   if (!is.null(facet)) ms <- ms[ms$Facet %in% facet, , drop = FALSE]
   if (identical(type, "fit_sensitivity")) {
     return(.mfrm_apply_plot_notes(.mfrm_gg_fit_sensitivity(
@@ -1376,7 +1464,7 @@ plot.mfrm_diagnostics <- function(x,
       mnsq_range = dots$mnsq_range %||% x$mnsq_range,
       zstd_limit = dots$zstd_limit,
       fit_statistic = dots$fit_statistic,
-      fit_method = dots$fit_method %||% x$fit_method %||% "plugin",
+      fit_method = dots$fit_method %||% .mfrm_saved_fit_basis(x),
       half_widths = dots$half_widths, reference_bands = dots$reference_bands,
       readiness = readiness,
       palette = palette,
@@ -1386,13 +1474,14 @@ plot.mfrm_diagnostics <- function(x,
   }
   eb_shrunk <- "MLEEstimate" %in% names(x$fit$facets)
   if (!readiness$ready || eb_shrunk) ms$ModelSE <- ms$RealSE <- NA_real_
+  view <- .mfrm_pathway_locations(x$fit, ms, readiness)
   p <- .mfrm_gg_pathway(
-    ms,
+    view$rows,
     mnsq_range = dots$mnsq_range %||% x$mnsq_range %||% c(0.70, 1.30),
     palette = palette,
     base_size = base_size,
     fit_statistic = dots$fit_statistic %||% "infit",
-    fit_method = dots$fit_method %||% x$fit_method %||% "auto",
+    fit_method = dots$fit_method %||% .mfrm_saved_fit_basis(x),
     zstd_limit = dots$zstd_limit,
     reference_bands = dots$reference_bands,
     method_label = x$fit$method, ready = readiness$ready
@@ -1401,7 +1490,7 @@ plot.mfrm_diagnostics <- function(x,
     paste("Intervals unavailable:", paste(readiness$reason_codes, collapse = "; ")))
   else if (eb_shrunk) attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes", exact = TRUE),
     "Intervals unavailable: empirical_bayes_facet_shrinkage.")
-  .mfrm_apply_plot_notes(p, show_notes = show_notes)
+  .mfrm_apply_plot_notes(.mfrm_pathway_notice(p, view$note), show_notes = show_notes)
 }
 
 # Keep the facet name in the legend title. Repeating it for every count
@@ -1448,6 +1537,7 @@ plot.mfrm_bias <- function(x,
                            palette = c("okabe_ito", "viridis", "monochrome"),
                            base_size = 11,
                            ..., show_notes = FALSE) {
+  rlang::check_dots_empty()
   type <- match.arg(type)
   palette <- match.arg(palette)
   pairwise <- identical(type, "pairwise")
@@ -1649,6 +1739,7 @@ plot.mfrm_dff <- function(x,
                           base_size = 11,
                           ..., type = c("contrast", "pairwise", "support", "review"), level = NULL, show_notes = FALSE,
                           per_page = NULL, page = NULL, ask = TRUE, show_matching = FALSE) {
+  rlang::check_dots_empty()
   type <- match.arg(type)
   if (missing(palette)) palette <- "viridis"
   if (!is.null(per_page) && missing(top_n)) top_n <- .Machine$integer.max
@@ -1768,6 +1859,24 @@ plot.mfrm_dff <- function(x,
   .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }
 
+.mfrm_exposure_caption <- function(x) {
+  basis <- x$exposure_basis
+  if (is.null(basis)) return("Exposure basis unavailable. Recompute before interpreting precision.")
+  n <- x$rating_count
+  if (is.null(n) && is.data.frame(x$exposures) && ncol(x$exposures) >= 2L)
+    n <- sum(x$exposures[[ncol(x$exposures) - 1L]])
+  label <- switch(basis,
+    unique_contexts = "Reference plan: one per observed combination",
+    per_person_average = "Average exposure per person",
+    observed_total = "Pooled exposure across all persons",
+    rating_plan = "Specified plan for one person",
+    "Unknown exposure basis")
+  count <- function(v) format(v, digits = 5L, trim = TRUE)
+  paste0(label, if (length(n)) paste0(" (", count(n), if (n == 1) " rating)." else " ratings)."),
+         if (basis == "unique_contexts" && length(x$observed_mean_count))
+           paste0("\nObserved mean per person (weighted): ", count(x$observed_mean_count), "."))
+}
+
 #' @rdname plot.mfrm_fit
 #' @export
 plot.mfrm_information <- function(x,
@@ -1777,6 +1886,16 @@ plot.mfrm_information <- function(x,
                                   ..., show_notes = FALSE) {
   type <- match.arg(type)
   palette <- match.arg(palette)
+  if (...length())
+    stop("Unused plot arguments. Set rating_plan, exposure_basis and by in compute_information(). ",
+         "For newdata use plot(fit, type = 'category_curves').", call. = FALSE)
+  caption <- function(p, text, extra = NULL) {
+    lines <- unique(unlist(lapply(strsplit(text, "\n", fixed = TRUE), strwrap, width = 72L)))
+    p <- p + ggplot2::labs(caption = paste(lines, collapse = "\n")) +
+      ggplot2::theme(plot.caption = ggplot2::element_text(hjust = 0, size = ggplot2::rel(0.82)))
+    attr(p, "mfrm_notes") <- c(p$labels$caption, extra)
+    .mfrm_apply_plot_notes(p, show_notes = show_notes)
+  }
   if (type == "level_information") {
     df <- x$level_information
     if (is.null(df)) stop("Supply by in compute_information() for level information.", call. = FALSE)
@@ -1787,13 +1906,24 @@ plot.mfrm_information <- function(x,
       ggplot2::labs(x = "Person ability (logits)", y = "Information contribution"),
       .mfrm_gg_theme(base_size = base_size)
     )
-    attr(p, "mfrm_notes") <- c(paste("Information by", df$Facet[1L]),
-                               paste("Exposure basis:", x$exposure_basis), x$notes)
-    return(.mfrm_apply_plot_notes(p, show_notes = show_notes))
+    return(caption(p, c(paste("Information by", df$Facet[1L]), .mfrm_exposure_caption(x), x$notes)))
   }
-  if (identical(type, "ccc") && !is.null(x$category_curves)) {
+  if (identical(type, "ccc")) {
     cc <- x$level_curves %||% x$category_curves
-    if (!is.null(x$level_curves)) cc$ScaleLevel <- cc$Level
+    if (is.null(cc)) stop("Recompute information to obtain category curves.", call. = FALSE)
+    paired <- all(c("FacetA", "LevelA", "FacetB", "LevelB") %in% names(cc))
+    if (!is.null(x$level_curves)) {
+      cc$ScaleLevel <- cc$Level
+      note <- c(paste("Exposure-weighted probabilities by", cc$Facet[1L], "at fitted locations."),
+                .mfrm_exposure_caption(x), x$notes[-1L])
+    } else if (paired) {
+      first <- !duplicated(cc$ScaleLevel)
+      labels <- make.unique(with(cc[first, ], paste(FacetA, LevelA, "/", FacetB, LevelB)))
+      cc$ScaleLevel <- factor(labels[match(cc$ScaleLevel, cc$ScaleLevel[first])], levels = labels)
+      note <- "Each observed pair uses its fitted locations and discrimination."
+    } else {
+      note <- "Reference curves set facet locations to zero."
+    }
     cats <- unique(cc$Category)
     cc$Category <- factor(cc$Category, levels = cats)
     cols <- stats::setNames(.mfrm_cvd_palette(length(cats), palette), cats)
@@ -1812,12 +1942,9 @@ plot.mfrm_information <- function(x,
                     x = "Latent Ability Theta (Logits)", y = "Category Probability"),
       .mfrm_gg_theme(base_size = base_size)
     )
-    if (!is.null(x$level_curves) || length(unique(cc$ScaleLevel)) > 1L)
-      p <- p + ggplot2::facet_wrap(~ ScaleLevel)
-    attr(p, "mfrm_notes") <- if (!is.null(x$level_curves))
-      c(paste("Exposure-weighted category probabilities by", cc$Facet[1L]), x$notes) else
-      "Reference curves set facet locations to zero."
-    return(.mfrm_apply_plot_notes(p, show_notes = show_notes))
+    if (paired || !is.null(x$level_curves) || length(unique(cc$ScaleLevel)) > 1L)
+      p <- p + ggplot2::facet_wrap(~ ScaleLevel, labeller = ggplot2::label_wrap_gen(width = 32))
+    return(caption(p, note))
   }
 
   ti <- x$test_information %||% x$total
@@ -1844,10 +1971,8 @@ plot.mfrm_information <- function(x,
                   x = "Person ability (logits)", y = NULL),
     .mfrm_gg_theme(base_size = base_size)
   )
-  attr(p, "mfrm_notes") <- c("Test information and conditional SE use separate vertical scales.",
-                             if (!is.null(x$exposure_basis)) paste("Exposure basis:", x$exposure_basis),
-                             x$notes)
-  .mfrm_apply_plot_notes(p, show_notes = show_notes)
+  caption(p, c(.mfrm_exposure_caption(x), x$notes),
+          "Test information and conditional SE use separate vertical scales.")
 }
 
 #' @rdname plot.mfrm_fit
@@ -1857,6 +1982,7 @@ plot.mfrm_drift <- function(x,
                             palette = c("okabe_ito", "viridis", "monochrome"),
                             base_size = 11,
                             ..., show_notes = FALSE) {
+  rlang::check_dots_empty()
   type <- match.arg(type)
   palette <- match.arg(palette)
   x <- .drift_refresh_object(x)

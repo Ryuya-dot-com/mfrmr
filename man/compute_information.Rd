@@ -14,7 +14,7 @@ compute_information(
   \item{fit}{A fitted model object returned by \code{\link{fit_mfrm}}.}
   \item{theta_range}{Numeric vector of length 2 giving the lower and upper logit bounds of the \code{theta} grid (default \code{c(-6, 6)}).}
   \item{theta_points}{Integer number of evaluation points along \code{theta_range} (default \code{201L}).}
-  \item{rating_plan}{Optional \code{data.frame} with every non-Person facet and positive integer \code{Count} for one person's planned ratings. Supply calibrated levels only and combine repeated combinations in \code{Count}.}
+  \item{rating_plan}{Optional \code{data.frame} with every non-Person facet and positive integer \code{Count} for one person's planned ratings. Omit \code{exposure_basis} when supplying a plan. Supply calibrated levels only and combine repeated combinations in \code{Count}.}
   \item{by}{Optional name of one calibrated facet, for example \code{"Item"}
   or \code{"Rater"}. Return curves for each level represented in the plan.}
   \item{exposure_basis}{With observed ratings, use \code{"observed_total"} for all retained exposure or \code{"per_person_average"} to divide by the number of retained persons. With the argument omitted, the reference curve counts each observed context once.}
@@ -35,6 +35,11 @@ To ask how precisely one script can be measured near a cut, supply its
 planned counts and read \code{SE} in logits at the cut's \code{Theta}.
 The default counts each observed facet combination once. In an incomplete
 design this can describe more ratings than any one person received.
+Compare \code{rating_count} (the total in this calculation) with
+\code{observed_mean_count} (the sum of positive calibration weights
+per retained person, averaged across persons). For an individual's precision,
+supply that person's actual or planned combinations and counts.
+The pooled total describes a hypothetical person receiving all ratings.
 Record \code{exposure_basis}, the \code{exposures} table and the ability
 grid. With observed exposure, non-unit calibration weights are treated as
 frequencies for this precision calculation.
@@ -73,6 +78,11 @@ info <- compute_information(fit, theta_range = c(-4, 4), theta_points = 81L)
 # Compare the center and both ends for one rating per observed context.
 subset(info$test_information, Theta \%in\% c(-4, 0, 4))
 plot(info, type = "information")
+
+plan <- transform(unique(ratings[c("Rater", "Criterion")])[1:2, ], Count = 1L)
+person <- compute_information(fit, rating_plan = plan)
+stopifnot(person$rating_count == 2)
+plot(person)
 
 raters <- compute_information(fit, c(-3, 3), 61L, by = "Rater")
 # SEWithout drops the rater's ratings, with no replacement or refitting.

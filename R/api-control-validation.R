@@ -81,13 +81,23 @@
   as.double(w)
 }
 
-.mfrm_validate_estimation_options <- function(model, method, integration, shrinkage, slope_prior_sd) {
+.mfrm_validate_estimation_options <- function(model, method, integration, shrinkage, slope_prior_sd,
+                                              slope_facet, slope_reference, slope_type,
+                                              population_formula, person_data, person_id, population_sd) {
   if (integration != "fixed" && method != "MML")
     stop("Automatic or adaptive quadrature applies only to MML.", call. = FALSE)
   if (method == "CML" && shrinkage == "laplace")
     stop("CML does not support Laplace facet regularization.", call. = FALSE)
   if (model != "GPCM" && !is.null(slope_prior_sd))
     stop("`slope_prior_sd` requires a GMFRM with estimated slopes.", call. = FALSE)
+  if (model != "GPCM" && (!is.null(slope_facet) || !is.null(slope_reference) ||
+                          slope_type != "full_predictor"))
+    stop("`slope_facet`, `slope_reference` and `slope_type = 'ability_only'` require ",
+         "`model = 'GPCM'` (GMFRM). RSM and PCM use unit slopes.", call. = FALSE)
+  if (method != "MML" && (!is.null(population_formula) || !is.null(person_data) ||
+                          !is.null(person_id) || !is.null(population_sd)))
+    stop("`population_formula`, `person_data`, `person_id` and `population_sd` require ",
+         "`method = 'MML'`. Remove population settings for ", method, ".", call. = FALSE)
 }
 
 # Keys must be safe even when a lookup table contains just one of two
@@ -155,24 +165,46 @@
          ". Rename columns so each name is unique.", call. = FALSE)
 }
 
-.mfrm_ingest_ratings <- function(data, person, facets, score, weight = NULL) {
+.mfrm_ingest_ratings <- function(data, person, facets, score, weight = NULL, rating_levels = NULL) {
   ids <- c(person, facets)
   .mfrm_check_columns(data, c(ids, score, weight))
   input <- .mfrm_normalize_ids(data, ids)
   data <- input$data
   raw <- data[[score]]
-  y <- .mfrm_score_values(raw)
+  y <- if (is.null(rating_levels)) .mfrm_score_values(raw) else .mfrm_rating_codes(raw, rating_levels)
   bad <- which(is.nan(y) | is.infinite(y) | (is.na(y) & !is.na(raw) & nzchar(trimws(as.character(raw)))))
   if (length(bad)) stop("Invalid score in `", score, "`: ", length(bad), " row(s), first at row ", bad[1L],
                          " ('", raw[bad[1L]], "'). Supply finite integer scores.", call. = FALSE)
   if (any(abs(y - round(y)) > 1e-8 | abs(y) > .Machine$integer.max, na.rm = TRUE))
-    stop("Observed scores must be integer-valued categories within R's integer range.", call. = FALSE)
-  if (!is.numeric(raw)) data[[score]] <- y
+    stop("Observed scores must be integer-valued categories within R's integer range. ",
+         "For ordered decimal grades, supply the full rubric in rating_levels.", call. = FALSE)
+  if (!is.numeric(raw) || !is.null(rating_levels)) data[[score]] <- y
   w <- .mfrm_extract_weights(data, weight)
   bad <- which(w < 0 | is.infinite(w) | is.nan(w))
   if (length(bad)) stop("Invalid observation weight at row ", bad[1L], " (", w[bad[1L]], "). Weights must be finite and nonnegative.", call. = FALSE)
   keep <- !is.na(y) & !is.na(w) & w > 0 & stats::complete.cases(data[ids])
   list(data = data, keep = keep, score = y, weights = w, trimmed = input$trimmed)
+}
+
+# Independence is an assumption about occasions, never inferred from score
+# agreement. Use normalized IDs and only rows entering this person's likelihood.
+.mfrm_review_scoring_repeats <- function(out, data, ids, policy, warn = TRUE) {
+  if (identical(policy, "independent") || !nrow(data)) return(out)
+  repeated <- duplicated(data[ids])
+  if (!any(repeated)) return(out)
+  held <- out$Person %in% data[[ids[1L]]][repeated]
+  if (warn)
+    warning("Repeated rating cells in incoming data. Scores withheld for ", sum(held),
+            " person(s). Check the rating occasions and the calibration's repeated_ratings setting.",
+            call. = FALSE)
+  fields <- setdiff(names(out), c("Person", "ObsCount", "InCalibration", "Status"))
+  for (field in fields) out[[field]][held] <- NA_real_
+  if (is.null(out$Status)) out$Status <- rep(NA_character_, nrow(out))
+  reason <- "repeated_rating_cells_require_review"
+  other <- held & !is.na(out$Status) & out$Status != "converged"
+  out$Status[held & !other] <- reason
+  out$Status[other] <- paste(out$Status[other], reason, sep = "; ")
+  out
 }
 
 # One event per affected input field or additional person-facet observation.
@@ -199,7 +231,7 @@
   kept <- which(input$keep)
   repeats <- duplicated(input$data[kept, ids, drop = FALSE])
   add(kept[repeats], NA_character_,
-      if (repeat_policy == "independent") "independent_repeat" else "repeated_cell")
+      if (identical(repeat_policy, "independent")) "independent_repeat" else "repeated_cell")
   if (!length(events)) return(data.frame(InputRow = integer(), Column = character(),
                                          Reason = character(), Retained = logical()))
   out <- do.call(rbind, events)
@@ -227,7 +259,7 @@
   }
   recode_cols <- c(person, facets, score)
   applied_cols <- if (default_missing_codes) score else recode_cols
-  recoded <- recode_missing_codes(data, columns = applied_cols, codes = codes, verbose = FALSE)
+  recoded <- recode_missing_codes(data, columns = applied_cols, codes = codes, score_column = score)
   applied_audit <- attr(recoded, "mfrm_missing_recoding", exact = TRUE)
   missing_audit <- data.frame(
     Column = recode_cols,
@@ -300,7 +332,9 @@
     )
   }
 
-  action_txt <- if (cond_declared) {
+  action_txt <- if (grepl("testlet|drift", caller)) {
+    " Replace missing scores with NA before fitting and check the declared rating scale."
+  } else if (cond_declared) {
     paste0(
       " If these values are missing-value codes, supply `missing_codes = TRUE` or an explicit code vector.",
       " If a genuinely wide, sparse rubric is intended, raise `control = list(max_categories = ...)`."
@@ -363,7 +397,13 @@
                                        span_mode = c("error", "warn"),
                                        check_span = TRUE,
                                        max_declared_sparse_cat = 50L,
-                                       caller = "fit_mfrm()") {
+                                       caller = "fit_mfrm()", rating_levels = NULL) {
+  rating_levels <- .mfrm_rating_scale(rating_levels, rating_min, rating_max, missing_codes)
+  if (!is.null(rating_levels)) {
+    rating_min <- 0L
+    rating_max <- length(rating_levels) - 1L
+    rating_min_declared <- rating_max_declared <- TRUE
+  }
   repeated_ratings <- match.arg(repeated_ratings)
   span_mode <- match.arg(span_mode)
   if (!is.data.frame(data) || nrow(data) == 0L) {
@@ -398,7 +438,7 @@
   source <- data
   recoded <- .mfrm_recode_fit_input(data, person, facets, score, missing_codes)
   missing_audit <- attr(recoded, "mfrm_missing_recoding", exact = TRUE)
-  input <- .mfrm_ingest_ratings(recoded, person, facets, score, weight)
+  input <- .mfrm_ingest_ratings(recoded, person, facets, score, weight, rating_levels)
   row_events <- .mfrm_row_events(source, recoded, input, c(person, facets), score, weight, repeated_ratings)
 
   keep <- input$keep

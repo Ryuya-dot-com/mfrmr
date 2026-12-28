@@ -43,7 +43,7 @@ default is Holm, applied separately to cells and to pairwise contrasts
 within each facet pair.}
 
 \item{endpoint_adjustment}{Local endpoint correction for Tables 13 and 14.
-See \code{\link[=estimate_bias]{estimate_bias()}}. The default keeps 0.3 weighted points. Use
+See \code{\link[=estimate_bias]{estimate_bias()}}. The default keeps 0.3 weighted category-index points. Use
 \code{"facets"} for half the smallest active weight in each cell.}
 
 \item{criterion_contrasts}{Optional signed main-effect contrasts as in \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}.}

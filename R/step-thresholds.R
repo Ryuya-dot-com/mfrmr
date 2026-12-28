@@ -201,7 +201,7 @@ print.mfrm_step_thresholds <- function(x, ...) {
   tab <- data.frame(Row = cell, Group = rows$group[cell],
                     FacetA = rep(labels[1L], n), LevelA = as.character(newdata[[labels[1L]]])[cell],
                     FacetB = rep(labels[2L], n), LevelB = as.character(newdata[[labels[2L]]])[cell],
-                    From = enc$rating_min + k - 1L, To = enc$rating_min + k,
+                    From = .mfrm_rating_values(enc)[k], To = .mfrm_rating_values(enc)[k + 1L],
                     Status = rows$status[cell], IntervalStatus = rows$status[cell],
                     stringsAsFactors = FALSE)
   # A known pair outside the calibration has zero observations. Unknown

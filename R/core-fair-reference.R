@@ -1,4 +1,57 @@
 
+# An unfinished optimization cannot support adjusted scores. A deficiency
+# confined to one direction (e.g. a step) needs a separate support check.
+.mfrm_failed_calibration <- function(fit, readiness) {
+  !isTRUE(fit$converged) || any(c("optimizer_not_converged", "no_finite_calibration",
+    "nonfinite_calibration", "solver_error") %in% readiness$reason_codes)
+}
+
+# Permit diagnostic plots to show unfinished values as pending, but never
+# return them as fair scores via predictions, tables or saved fit summaries.
+.mfrm_fair_person_output <- function(fit, support = .mfrm_score_support(fit),
+                                     readiness = fit$readiness, notify = FALSE) {
+  pt <- .mfrm_checked_persons(fit, support, readiness)
+  if (.mfrm_failed_calibration(fit, readiness)) {
+    pt$FairM[] <- pt$FairZ[] <- NA_real_
+    if (notify)
+      warning("Fair scores withheld. Calibration failed: ",
+              paste(readiness$reason_codes, collapse = ", "), ".", call. = FALSE)
+  } else if (notify && any(support$blocked)) {
+    warning(sum(support$blocked), " Fair averages withheld. ",
+            .mfrm_score_message(support$reason, fit$interactions),
+            " Keep affected decisions pending. See ?mfrmr_messages.", call. = FALSE)
+  }
+  pt
+}
+
+# The diagnostic kernel excludes rows without a usable fitted variance.
+# Raw rubric means must also include extreme and otherwise unscorable rows.
+.mfrm_fair_observed <- function(enc, levels, facet = NULL) {
+  j <- match(facet, enc$facets)
+  ids <- if (is.null(facet)) enc$person0 else enc$facet_mat0[, j]
+  labels <- if (is.null(facet)) enc$person_levels else enc$facet_levels[[j]]
+  group <- match(labels, levels)[ids + 1L]
+  w <- enc$weight
+  obs <- .mfrm_rating_values(enc)[enc$score0 + 1L]
+  sums <- rowsum(cbind(weight = w, total = w * obs), group)
+  sums <- sums[match(seq_along(levels), as.integer(rownames(sums))), , drop = FALSE]
+  count <- sums[, "weight"]
+  count[is.na(count)] <- 0
+  data.frame(RatingRows = tabulate(group[w > 0], nbins = length(levels)),
+             ObsCount = count, ObsAvg = ifelse(count > 0, sums[, "total"] / count, NA_real_),
+             row.names = NULL)
+}
+
+.mfrm_fair_notice <- function(x) {
+  if (is.null(x[["readiness"]]))
+    return("Saved table without calibration status. Regenerate from the original fit before use.")
+  if (!is.null(x$reference_scores) && is.null(x$reference_scores$InferenceReason))
+    return("Saved reference scores predate person-level interval checks. Recreate the table before use.")
+  if (!isTRUE(x$readiness$ready))
+    return(paste("Calibration requires review:", paste(x$readiness$reason_codes, collapse = ", ")))
+  .mfrm_person_hold_note(x)
+}
+
 mfrm_fair_reference_score_fit <- function(fit) .mfrm_validate_fit(fit)
 
 # At a fixed person total, transferring one point between two ratings
@@ -146,8 +199,25 @@ mfrm_fair_reference_score_fit <- function(fit) .mfrm_validate_fit(fit)
        reason = "unidentified_prediction")
 }
 
-.mfrm_checked_persons <- function(fit, support = .mfrm_score_support(fit)) {
+.mfrm_checked_persons <- function(fit, support = .mfrm_score_support(fit),
+                                  readiness = fit$readiness) {
   pt <- fit$person
+  if (nzchar(.mfrm_person_record_hold(fit)) || .mfrm_failed_calibration(fit, readiness) ||
+      any(.mfrm_point_reviews %in% readiness$reason_codes)) {
+    fields <- intersect(c("ModelSE", "RealSE", "ConditionalSE", "PosteriorSD", "WLE_SE"), names(pt))
+    pt[fields] <- NA_real_
+  }
+  if ("ShrunkSE" %in% names(pt)) {
+    if (!isTRUE(readiness$ready)) pt$ShrunkSE[] <- NA_real_
+    pt$ShrunkSE[nzchar(.mfrm_person_interval_reason(fit))] <- NA_real_
+  }
+  if ("PosteriorSD" %in% names(pt))
+    pt$PosteriorSD[.mfrm_person_quadrature_blocked(fit, eap = TRUE)] <- NA_real_
+  pending <- .mfrm_person_quadrature_blocked(fit)
+  if (any(pending)) {
+    pt[pending, c("ModelSE", "RealSE", "FairM", "FairZ")] <- NA_real_
+    pt$MeasureState[pending] <- "person_quadrature_not_verified"
+  }
   if (is.null(support)) return(pt)
   pt$FairM[support$blocked] <- NA_real_
   if ("MeasureState" %in% names(pt)) {
@@ -174,6 +244,11 @@ mfrm_fair_reference_plan <- function(fit, plan) {
     mfrm_fair_reference_score_fit(fit)
     facets <- fit$encoding$base_facets
     levels <- stats::setNames(fit$encoding$facet_levels, fit$encoding$facets)
+    .mfrm_validate_reference_plan(plan, facets, levels)
+}
+
+# All scoring engines must use the same cells, ID conversion and normalized weights.
+.mfrm_validate_reference_plan <- function(plan, facets, levels) {
     if (any(c("Weight", "NormalizedWeight") %in% facets))
         stop("The reference plan reserves the column names 'Weight' and 'NormalizedWeight'.", call. = FALSE)
     if (!is.data.frame(plan) || !nrow(plan) || anyDuplicated(names(plan)) || !setequal(setdiff(names(plan),
@@ -182,45 +257,87 @@ mfrm_fair_reference_plan <- function(fit, plan) {
     out <- as.data.frame(plan[facets], stringsAsFactors = FALSE)
     for (f in facets) {
         x <- plan[[f]]
-        if (!(is.character(x) || is.factor(x) || is.numeric(x)) || !is.null(dim(x)) || anyNA(x) || any(!as.character(x) %in%
-            levels[[f]]))
+        label <- trimws(.mfrm_id_labels(x, f))
+        if (!(is.character(x) || is.factor(x) || is.numeric(x)) || anyNA(label) ||
+            any(!nzchar(label) | !label %in% levels[[f]]))
             stop("Unknown or invalid reference-plan level in facet `", f, "`.", call. = FALSE)
-        out[[f]] <- as.character(x)
+        out[[f]] <- label
     }
     if (anyDuplicated(out))
         stop("Use weights for duplicate reference-plan cells.", call. = FALSE)
-    w <- plan$Weight %||% rep(1, nrow(out))
-    if (!is.numeric(w) || !is.null(dim(w)) || any(!is.finite(w)) || any(w <= 0))
-        stop("Reference-plan weights must be finite and positive.", call. = FALSE)
+    w <- plan[["Weight"]] %||% rep(1, nrow(out))
+    if (!is.numeric(w) || is.complex(w) || !is.null(dim(w)) || any(!is.finite(w)) || any(w <= 0))
+        stop("Reference-plan weights (Weight) must be finite and positive.", call. = FALSE)
     out$Weight <- w
     out$NormalizedWeight <- (w/max(w))/sum(w/max(w))
+    if (any(out$NormalizedWeight == 0))
+        stop("Weight range is too wide for positive normalized weights.", call. = FALSE)
     out
+}
+
+# A calibration can be ready while a particular score has no interval.
+# Keep the same per-person reasons for confint, reports and reference plans.
+.mfrm_person_interval_reason <- function(fit, records = TRUE) {
+    pt <- fit$person
+    why <- rep("", nrow(pt))
+    why[!is.finite(pt$Estimate)] <- "nonfinite_person_measure"
+    if (identical(fit$score_method, "WLE")) {
+        failed <- !is.finite(pt$Estimate) & !is.na(pt$WLEStatus)
+        why[failed] <- pt$WLEStatus[failed]
+    }
+    why[.mfrm_extreme_person(fit)] <- "extreme_person_score"
+    why[.mfrm_person_quadrature_blocked(fit)] <- "person_quadrature_not_verified"
+    why[which(pt$MeasureState == "unobserved")] <- "no_usable_ratings"
+    why[which(is.finite(fit$encoding$person_anchor))] <- "fixed_by_design"
+    if (records) why[!nzchar(why)] <- .mfrm_person_record_hold(fit)
+    why
 }
 
 mfrm_fair_reference_scores <- function(fit, plan, level = NULL) {
     .mfrm_validate_fit(fit)
-    ready <- .mfrm_readiness(fit)$ready
+    state <- .mfrm_readiness(fit)
+    pt <- fit$person
+    reason <- .mfrm_person_interval_reason(fit, records = FALSE)
+    fixed <- reason == "fixed_by_design"
+    theta <- pt$Estimate
+    theta[nzchar(reason) & !fixed] <- NA_real_
+    reason[!nzchar(reason)] <- .mfrm_person_record_hold(fit)
     eval_plan <- function(theta) .mfrm_reference_expected(fit, plan, theta)
-    score <- if (ready)
-        eval_plan(fit$person$Estimate)
-    else rep(NA_real_, nrow(fit$person))
-    out <- data.frame(Person = fit$person$Person, Estimate = score, Status = ifelse(is.finite(score), paste0(tolower(fit$score_method),
-        "_plug_in_estimate"), "unavailable_calibration"), Target = "common_plan_expected_average", Units = "original_score",
-        Uncertainty = "not_computed", stringsAsFactors = FALSE)
+    score <- if (state$ready) eval_plan(theta) else rep(NA_real_, nrow(pt))
+    status <- paste0(tolower(pt$ScoreMethod %||% fit$score_method), "_plug_in_estimate")
+    status <- rep_len(status, nrow(pt))
+    status[nzchar(reason)] <- reason[nzchar(reason)]
+    if (!state$ready) {
+        status[] <- "unavailable_calibration"
+        reason <- vapply(reason, function(r)
+            paste(c(r[nzchar(r)], state$reason_codes), collapse = "; "), "")
+    }
+    out <- data.frame(Person = pt$Person, Estimate = score, Status = status,
+        Target = "common_plan_expected_average", Units = "original_score",
+        Uncertainty = "not_computed", InferenceReason = reason, stringsAsFactors = FALSE)
     if (!is.null(level)) {
         out$Lower <- out$Upper <- NA_real_
-        if (ready) {
-            ci <- confint(fit, component = "person", level = level)
-            out$Lower <- eval_plan(ci[, 1L])
-            out$Upper <- eval_plan(ci[, 2L])
+        if (state$ready) {
+            # The curve is held fixed. In particular the Jeffreys model SE
+            # includes calibration variation only in the ability direction.
+            if (identical(fit$method, "JML_jeffreys")) {
+                if (length(pt$ConditionalSE) != nrow(pt))
+                    stop("Conditional person SEs are missing. Refit before requesting Fair intervals.", call. = FALSE)
+                fit$person$ModelSE <- pt$ConditionalSE
+            }
+            bounds <- stats::confint(fit, component = "person", level = level)
+            out$Lower <- eval_plan(bounds[, 1L])
+            out$Upper <- eval_plan(bounds[, 2L])
         }
         out$Level <- level
         basis <- if (identical(fit$score_method, "EAP"))
             "conditional_normal_posterior_approximation"
         else "conditional_normal_ability_interval"
-        out$Uncertainty <- ifelse(is.finite(out$Lower) & is.finite(out$Upper), basis, "unavailable")
+        available <- is.finite(out$Lower) & is.finite(out$Upper)
+        out$Uncertainty <- ifelse(available, basis, "unavailable")
+        out$InferenceReason[!available & !nzchar(reason)] <- "conditional_interval_unavailable"
     }
-    return(out)
+    out
 }
 
 .mfrm_reference_expected <- function(fit, plan, theta) {
@@ -282,7 +399,7 @@ mfrm_fair_reference_scores <- function(fit, plan, level = NULL) {
       lin <- if (enc$slope_formula == 1L) alpha * theta + base else alpha * (theta + base)
       lp <- (k - min(k)) * lin - if (enc$slope_formula == 1L) cum else alpha * cum
       p <- exp(lp - max(lp)); p <- p / sum(p)
-      mix[g] * (fit$rating_min + sum(k * p))
+      mix[g] * sum(.mfrm_rating_values(enc)[k + 1L] * p)
     }, numeric(1)))
   }
 }
@@ -310,8 +427,9 @@ mfrm_fair_reference_scores <- function(fit, plan, level = NULL) {
       bounds_lo[g] <- bounds_hi[g] <- NA_real_
     } else {
       active <- which(mix > 0)
-      bounds_lo[g] <- fit$rating_min + sum(mix[active] * enc$step_cat_min[active])
-      bounds_hi[g] <- fit$rating_min + sum(mix[active] * enc$step_cat_max[active])
+      grades <- .mfrm_rating_values(enc)
+      bounds_lo[g] <- sum(mix[active] * grades[enc$step_cat_min[active] + 1L])
+      bounds_hi[g] <- sum(mix[active] * grades[enc$step_cat_max[active] + 1L])
     }
   }
   expected <- .mfrm_person_fair_curve(fit)

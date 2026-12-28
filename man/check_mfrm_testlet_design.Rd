@@ -8,7 +8,7 @@
 check_mfrm_testlet_design(
   data, person = "Person", testlet = NULL, facets = NULL, score = "Score",
   weight = NULL, missing = c("omit", "error"),
-  repeated_ratings = c("review", "independent")
+  repeated_ratings = c("review", "independent"), rating_levels = NULL
 )
 
 \method{print}{mfrm_testlet_design}(x, ...)
@@ -19,7 +19,9 @@ check_mfrm_testlet_design(
 \item{testlet}{One or two column names, from outer to inner within person.}
 \item{facets}{Fixed-effect columns used for the calibration. Supply these
 to match its missing-row and repeated-cell checks.}
-\item{score}{Column of integer rubric scores.}
+\item{score}{Column of rubric scores. Use integers unless declaring \code{rating_levels}.}
+\item{rating_levels}{All permitted numeric grades in increasing order,
+including unused grades. Use the same scale as in \code{\link{fit_mfrm_testlet}}.}
 \item{weight}{Optional nonnegative numeric weight column. Zero-weight rows are omitted.}
 \item{missing}{Omit incomplete rows (\code{"omit"}) or raise an error (\code{"error"}; \code{"fail"} is accepted as a deprecated alias).}
 \item{repeated_ratings}{Warn about repeated cells or declare independent repeats.}

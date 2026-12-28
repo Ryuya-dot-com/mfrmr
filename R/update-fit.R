@@ -52,14 +52,18 @@ update.mfrm_fit <- function(object, ..., control = list(), evaluate = TRUE) {
     return(call)
   }
 
-  # Only the presence of a regression or support declaration matters here.
-  # Their actual designs, anchors, and row selection are already in .encoded.
-  args <- c(list(.encoded = object$encoding, model = object$model, method = object$method,
-                 population_formula = spec$population_formula,
-                 category_support = spec$category_support), spec[.mfrm_fit_control_keys()])
+  # Some design choices also determine the objective (e.g. interaction_policy).
+  # Replay the full specification with the canonical estimator. The saved
+  # encoding supplies all matrices and rows without evaluating any formula.
+  args <- spec
+  args$.encoded <- object$encoding
+  args$model <- object$model
+  args$method <- object$method
   out <- do.call(.mfrm_estimate, args, quote = TRUE)
   if (!is.null(object[["formula"]])) out$formula <- object[["formula"]]
+  out <- .mfrm_store_person_review(out)
   out$provenance <- .mfrm_calibration_provenance(out, spec, object$provenance$manifest)
+  out$workflow_rater <- object[["workflow_rater"]]
   out$refit_signature <- .mfrm_refit_signature(out)
   out
 }

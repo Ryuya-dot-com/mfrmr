@@ -7,6 +7,12 @@ to estimate rater severity, examinee ability and criterion difficulty together.
 
 [Get started](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.html) · [Visual gallery](https://ryuya-dot-com.github.io/mfrmr/articles/visual-gallery.html) · [Guides by task](https://ryuya-dot-com.github.io/mfrmr/articles/index.html)
 
+Before interpreting a rater difference, check how work was assigned,
+whether the first score triggered a second reading, and whether ratings
+on different criteria share a common judgment. These affect the
+population model, the conditional likelihood and the uncertainty of the
+comparison, respectively.
+
 ## Install in R
 
 ```r
@@ -22,6 +28,12 @@ The example contains 282 ratings of 48 people by six raters. Each row
 records one score on one of three criteria. The rubric allows scores
 from 1 to 4. Use the limits of your rubric even if nobody received
 the lowest or highest score.
+
+For a half-point rubric from 1 to 4, keep the original marks and pass
+`rating_levels = seq(1, 4, by = 0.5)` in place of the two integer limits.
+Include unused grades. Give missing codes in the original units once.
+Fair averages and workflow cuts use the same units. For a mean of several ratings,
+use the separate ratings and their rater IDs when available.
 
 ```r
 library(mfrmr)
@@ -57,6 +69,13 @@ scores inconsistently.
 
 <img src="man/figures/readme-wright.png" alt="Wright map of 48 people, six raters, three criteria and category steps. R06 is on the stricter side of R01. The colours in the person histogram show expected rubric scores under common scoring conditions." width="100%" />
 
+## Choose a starting point
+
+Use `fit_mfrm()` to estimate a model. Use `mfrm_analysis()` for a study
+that also examines the rating design, generalizability and diagnostics.
+The model is available as `wf$fit`. Use `mfrm_workflow(..., fit = fit)`
+to add selected steps to an existing calibration without fitting it again.
+
 ## What would you like to do next?
 
 | Question | Where to start |
@@ -71,7 +90,40 @@ The guides cover several versions. Run `packageVersion("mfrmr")` to see
 which one you have. The two estimates above can vary slightly across versions
 because the assumptions about the group of examinees changed.
 
-## In development for 0.4.20
+## In development for 0.4.24
+
+Check `fit$person_intervals` before interpreting a person's interval.
+Use `rating_records` in `describe_mfrm_data()` and `fit_mfrm()`, or
+`measure = list(rating_records = records)` in `mfrm_analysis()`.
+Keep the original assignment roster, initial grades and extra-reading
+decisions. Inspect `checks` for actions and `by_person` for exceptions.
+Known halo effects and score-dependent loss can invalidate uncertainty
+even when estimation converges. Missing declarations leave the assumptions
+open for review. EAP intervals can miss more often at both ability tails.
+
+For a common rating plan, use `fair_average_table()` with `reference_plan`
+and `fair_se = TRUE`. Inspect `InferenceReason` alongside the bounds.
+These intervals hold the calibration fixed. The table's `SE` is in measure
+units. Check `Status` in EAP and WLE predictions before comparing people.
+
+For a person's conditional precision, supply `rating_plan` to
+`compute_information()` with one row per combination and its `Count`.
+The default counts every observed combination once, which can exceed
+any individual's workload. Use `exposure_basis = "per_person_average"`
+for mean information per person. The graph displays the chosen design.
+Absolute locations can be unavailable even after convergence. Check the
+map captions and the corresponding tables before comparing raters.
+
+Use `tidy(wf)` for all facets and `tidy(wf, "raters")` for rater screening.
+Check `summary(wf)$fit_rules` for the number evaluated under each rule.
+A fit that did not converge leaves all decisions pending. With a roster,
+check `ExpectedOnlyPersons` and `UnexpectedPersons` separately.
+Conditional bootstrap percentiles require at least 4000 complete refits.
+Treat them as exploratory summaries of repeated ratings.
+A workflow decision uses rubric points, for example
+`cut_scores = list(fair = 2.5)`. For `classification_table()` use ability
+in logits, for example `cut_scores = list(logit = 0)`. These two cutoffs
+are examples on different scales and need not represent the same standard.
 
 **Updating from CRAN 0.3.2?** Keep your original ratings, script and
 saved results. After installing this version, run `?mfrmr_migration` in R
@@ -83,14 +135,28 @@ Use a [generalizability study](https://ryuya-dot-com.github.io/mfrmr/articles/mf
 to ask how stable the average rubric score would be with other raters.
 If you need scores to agree in absolute terms, check the interval for
 Phi too. With only two tasks, a high estimate can still be very uncertain.
+For a balanced study fitted with REML, try
+`mfrm_d_study(study, d_interval = "mls")` with your G-study result.
+If `PhiDecision` is `Uncertain`, the ratings are compatible with
+values on both sides of your target.
 A reliability coefficient alone cannot tell you how often a pass
 decision would change.
 
 **Did two raters score the same work?** In `check_mfrm_connectivity()`,
 supply the response ID, the criteria and `double_scoring = TRUE`. Check
 `double_scoring$overview` for shared responses. Use `score = NULL` to
-check a schedule before scoring. With a scoring round ID you can also
+check a schedule before scoring. Look at `LinksLost` in
+`double_scoring$responses` to see how many rater pairs would lose
+their connection if one response were missing. With a scoring round ID you can also
 distinguish a second reading by the same rater from a duplicate entry.
+
+**How was work selected?** With two raters, pass the assignment and
+sharing rules to `check_mfrm_connectivity()` in `selection`. Keep the
+original first marks for every candidate. Inspect `selection$methods`
+before comparing severity. Prior attainment can differ between raters'
+groups. Choosing second readings from first marks can also change which
+score combinations are possible. See `?check_mfrm_connectivity` for a
+worked example and `?mfrmr_messages` for reasons to defer inference.
 
 **What if a rater were stricter?** Use `simulate_mfrm_ratings()` with
 known abilities, severities and scoring steps, or `simulate(fit)` with

@@ -35,6 +35,25 @@ following methods describe a separate step, fitting the Rasch model.
 
 Compare estimators on the same retained ratings. Panel size, rater assignment, category use, and the assumptions about examinees all affect how you should interpret differences. For exact likelihood formulas and standard-error derivations, see [Models, Estimators, and Standard Errors](models-and-estimators.html).
 
+## Check the allocation before comparing severity
+
+For two raters, use `check_mfrm_connectivity()` with `selection` and the
+declared rubric limits. Inspect `selection$history` before `selection$methods`.
+Record how work was assigned to a single rater and how shared work was
+chosen. A score difference between these groups cannot reveal the rule.
+
+| What decided the allocation? | What to check before reporting the difference |
+|---|---|
+| Prior performance | A common normal population in MML can confound severity and ability. Check the pre-rating predictors and which groups overlap. Compare CML on informative totals under the same Rasch model. |
+| First marks | Ordinary CML can weight impossible score patterns. With all first marks retained, MML still needs a suitable population model, a selection rule using only recorded history and separate selection parameters. |
+| A fixed number of highest marks | Check the candidate roster and ties. Selection depends on other candidates. A separate probability per score does not describe the joint rule. |
+| Unknown or missing records | Recover the original ratings, including unselected candidates. Keep assumptions explicit if the rule cannot be recovered. |
+
+If scoring order and rater identity always coincide, an order effect
+cannot be distinguished from severity without further evidence. Neither
+a penalty nor a sandwich covariance fixes an incorrect selection model.
+See the [worked first-mark example](mfrmr-workflow.html#when-the-first-mark-triggers-another-reading).
+
 ## 1. Visual comparison on an incomplete operational panel (`example_operational`)
 
 In `example_operational` (`48` examinees, `6` raters, `3` criteria, `282` ratings; mean `5.9` ratings per examinee), fit the exact same additive Rating Scale Model (`model = "RSM"`) with all four estimators and plot rater severities with pointwise 95% model Wald intervals:

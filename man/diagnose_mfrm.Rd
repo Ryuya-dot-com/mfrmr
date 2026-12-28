@@ -82,6 +82,12 @@ An S3 diagnostic bundle of class \code{"mfrm_diagnostics"} containing \code{reli
 \seealso{
 \code{\link{fit_mfrm}}, \code{\link{compute_person_fit_indices}}, \code{\link{fair_average_table}}, \code{\link{plot.mfrm_fit}}, \code{\link{export_facets_tables}}
 }
+\section{Individual score uncertainty}{
+Inspect \code{person_intervals$identification}, \code{person_intervals$checks}
+and \code{person_intervals$by_person} alongside calibration readiness.
+Supply \code{rating_records} to \code{\link{fit_mfrm}} to document how
+the ratings were assigned, retained and shared.
+}
 \details{
 \subsection{Plug-in vs posterior fit statistics and screening}{
 Use \code{fit_screen} in the summary to find elements for review.
@@ -121,8 +127,10 @@ For posterior diagnostics \code{PostInfitZSTD} gives that same value and
 \code{PluginInfitZSTD} gives the point-based alternative. A missing value
 does not trigger a switch of methods. Real SE always uses plug-in Infit.
 
-For older diagnostic objects without a recorded basis, the summary and range
-plot use plug-in values. Specify \code{fit_method} to override this choice.
+Saved diagnostic objects can recover the selected basis from
+\code{measures$FitBasis}. When the recorded settings are incomplete
+or inconsistent, specify \code{fit_method} for a new screen or run
+\code{diagnose_mfrm()} again with the original settings.
 
 In the same row, \code{InfitZSTDStatus}
 and \code{OutfitZSTDStatus} compare each ZSTD with the negative and positive
@@ -149,6 +157,33 @@ In the latter table, \code{Flagged} refers only to that statistic.
 The printed screen marks values outside the limits with an asterisk and
 withheld decisions with a question mark. It shows extra digits near a
 limit to make the original decision visible.
+}
+
+\subsection{Comparing the two fit rules}{
+Both \code{summary(diag)$fit_rules} and \code{summary(wf)$fit_rules}
+report the number flagged, evaluated and withheld for each rule. Compare
+the same facet, calibration, fit basis, limits and readiness scope.
+The workflow reports only the selected rater facet. For each element,
+read \code{summary(diag)$fit_screen} or the workflow's
+\code{summary(wf)$rater_diagnostics}.
+\describe{
+  \item{\code{MnSqFlagged}}{The \code{infit_or_outfit} rule flags either
+  mean square outside the inclusive range. This is the rule for
+  \code{flagged_elements} in a diagnostic summary.}
+  \item{\code{JointFitFlagged}}{The \code{infit_and_zstd} rule requires
+  Infit outside the range and an absolute Infit ZSTD at least as large
+  as the limit. It ignores Outfit. An unavailable Infit, or a missing
+  ZSTD when Infit is outside the range, withholds the decision.
+  The workflow's combined \code{ScreenFlagged} also considers location.}
+}
+\code{MnSqReason} and \code{JointFitReason} explain unavailable decisions.
+If no element is evaluable for a rule, its flag count is \code{NA}.
+
+\code{person_fit_status} distinguishes \code{"computed"} from
+\code{"not_requested"} and \code{"failed"}. Check \code{person_fit_reason}
+when the calculation failed. Older results without a table or recorded
+status have \code{"unknown"} status in the summary. A computed table
+may still have unavailable indices for individual persons.
 }
 
 \subsection{Choosing and reporting a screen}{
@@ -318,7 +353,10 @@ reports the observed \code{Eigenvalue}, counts \code{Requested},
 and the median and upper reference limit among usable refits. Usable
 requires readiness and a finite eigenvalue for that particular grouping.
 With \eqn{n} usable values, \code{Upper95} is the ordered value at
-\eqn{\lceil 0.95(n+1) \rceil}. It is unavailable with fewer than 19.
+\eqn{\lceil 0.95(n+1) \rceil}. It requires a finite observed statistic and at least
+2000 refits, all usable for that target (100 expected in the upper tail).
+The median and the descriptive exceedance count can still be inspected
+with fewer draws.
 \code{AtLeastObserved} counts values at least as large as the observed one.
 \code{UpperTail} adds one to both that count and its denominator.
 Both comparisons require a finite observed value and a usable refit.
@@ -401,7 +439,7 @@ pc <- diagnose_mfrm(fit, residual_pca = "facet")
 pc$residual_pca_by_facet$Criterion$pca$contribution
 \donttest{
 # Refitting a model for every draw can take time.
-# These 39 draws illustrate availability. Use more for stable tail estimates.
+# These 39 draws illustrate the counts. Upper95 is withheld.
 pc <- diagnose_mfrm(fit, pca_reps = 39L, pca_seed = 123L,
                     rater_facet = "Rater", criterion_facet = "Criterion")
 # Some rater pairs lack usable correlations. Inspect each facet separately.

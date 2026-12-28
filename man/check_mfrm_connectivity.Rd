@@ -33,7 +33,8 @@ check_mfrm_connectivity(
   response_id = NULL, keep_graph = !is.null(response_id),
   design_rank = keep_graph, pair_plan = NULL,
   scoring_occasion = NULL,
-  double_scoring = is.null(score) || !is.null(scoring_occasion))
+  double_scoring = is.null(score) || !is.null(scoring_occasion),
+  selection = NULL, rating_levels = NULL)
 
 \method{print}{mfrm_pair_design}(x, ...)
 
@@ -79,6 +80,10 @@ check_mfrm_connectivity(
   \item{model}{Measurement model family (\code{"RSM"}, \code{"PCM"}, or \code{"GPCM"}).}
   \item{step_facet}{Facet owning category thresholds for PCM or GMFRM.
     Omit for RSM. See \code{\link{fit_mfrm}} for shared steps.}
+  \item{rating_levels}{All numeric rubric grades in strictly increasing
+    order, including unused grades. For ordered half points use
+    \code{seq(1, 4, by = 0.5)}. Omit \code{rating_min} and \code{rating_max}
+    when declaring grades. Each adjacent transition is one model step.}
   \item{rating_min}{Optional integer minimum rubric score.}
   \item{rating_max}{Optional integer maximum rubric score.}
   \item{anchors}{Optional individual element anchor \code{data.frame} (\code{Facet}, \code{Level}, \code{Anchor}) linking subsets to a common logit origin.}
@@ -111,6 +116,8 @@ check_mfrm_connectivity(
   \item{double_scoring}{Request a same-criterion audit of retained rows.
   Enabled automatically for \code{score = NULL} or when supplying
   \code{scoring_occasion}. Requires \code{response_id} and a rater facet.}
+  \item{selection}{Optional named list describing assignment, sharing and
+  original first marks. See the section on second readings.}
   \item{keep_graph}{Retain the distinct assignment IDs for plotting.
   Defaults to false unless \code{response_id} is supplied. Independent of
   \code{network}, which controls the spectral calculation.}
@@ -138,6 +145,12 @@ check_mfrm_connectivity(
   \item{...}{Reserved for S3 methods. The plot method rejects unused arguments.}
 }
 \details{
+With \code{rating_levels}, use original grades in both the data and the
+first-mark ledger. The selection check for multiple criteria requires
+equally spaced grades so that ordinal totals determine grade totals.
+The probability vector follows the possible first totals in ascending
+order. The path calculation conditions on category indices.
+
 Specify the unit that must be shared for the intended comparison. Use
 \code{response_id} for repeated scripts, and record the rubric bounds,
 active facets, fixed values and any exclusions. The general check has
@@ -232,6 +245,30 @@ scored on a common criterion by three raters contributes three pair counts.
 Inspect the workload and links before comparing raters. A connected graph
 alone cannot establish agreement, precision or estimability.
 
+Inspect \code{double_scoring$responses} for fragile assignments.
+For each response, \code{LinksLost} counts rater pairs that would lose
+all paths to one another if all ratings of that response were removed.
+This includes indirect paths and raters losing their last assignment.
+\code{RatersLost} counts those left without work. Each path uses shared
+cells. Two judges reading different criteria on one essay have no direct
+link from that essay. If one missing response can split the panel,
+consider arranging additional common work before comparing raters.
+
+With scored rows, inspect \code{score_profile} by rater and rubric context.
+\code{SingleCells} and \code{SharedCells} count cells read by one rater
+or several. \code{SingleMean} and \code{SharedMean} give this rater's
+mean score in those cells. Both summaries exclude cells this rater scored
+more than once (\code{Repeated}). The order of records cannot identify
+the original rating. A missing mean means there were no eligible cells.
+For example, one judge might give higher scores on shared work than on
+work scored alone, while another judge shows the opposite pattern.
+Check how responses were assigned. If a stricter judge tends to receive
+stronger performances, a model assuming the same ability distribution
+across assignments can underestimate the severity difference, even when
+the judges share many responses. These means cannot establish why a
+response was selected or rule out selection bias. A mean based on one
+cell reveals its score, so check before sharing the output.
+
 \code{RepeatRows} counts extra rows for the same cell and rater.
 With occasion IDs, \code{Rescores} counts additional distinct occasions
 and \code{DuplicateRows} counts extra records within an occasion. Without
@@ -260,10 +297,10 @@ scheduled rating ID and task. It has no actual assignment, so its
 \code{ActualRater} is missing even when the form names a rater.
 For example, a substitute can score a scheduled rating even if the same
 person, criterion and substitute appear in a blank planned gap.
-In observed data supply numeric integer
-\code{Score} values or \code{NA} and set both \code{rating_min} and
-\code{rating_max} to the declared rubric bounds (no implicit zero default).
-All criteria use the same declared range.
+In observed data supply one grade per rating or \code{NA}. Specify the
+complete ordered rubric in \code{rating_levels}, or use integer grades
+and set both \code{rating_min} and \code{rating_max} to the declared
+bounds. All criteria use the same rubric. There is no implicit zero default.
 
 The defaults for \code{person}, \code{score} and \code{rater_facet} in this
 check are \code{"Person"}, \code{"Score"} and \code{"Rater"}. Use these
@@ -283,7 +320,23 @@ carry no ranking. A missing label means the rank check was unavailable.
 Assignment counts alone cannot establish finite estimates, precision,
 identification of population variances or the effect of changing partners.
 If a partner appears to be missing, verify participation before treating
-the activity as a shared conversation.
+the activity as a shared conversation. The conversation comparison applies
+to these partners in this activity. A single conversation cannot separate
+a persistent pair contribution from a one-time contribution. A later
+conversation with the same partner and an exchange with a different
+partner both require additional evidence.
+
+When observed rows are supplied, \code{summary(x)$stability} tracks
+comparisons by ID across stages. Among the originally scheduled people,
+pairs or raters, \code{Planned} counts identifiable comparisons,
+\code{Retained} counts those still identifiable and \code{Lost} those
+that ceased to be identifiable. \code{Gained} counts newly identifiable
+comparisons on that same roster. \code{AddedRoster} counts identifiable
+comparisons involving a substitute outside the original roster.
+Losing one comparison and gaining a different one can leave the total
+unchanged. Missing values indicate that a required rank check was
+unavailable. Inspect separation separately even when all comparisons
+were retained.
 }
 \section{Rater switches and separation}{
 Use \code{as.data.frame(x, component = "rotation")} to compare the plan
@@ -323,7 +376,84 @@ Check why assignments changed and which performance information guided
 selection. The scores alone cannot establish whether assignment was
 independent of ability. The screen does not fit a population model.
 }
+\section{Who received a second reading?}{
+Use \code{selection} for a two-rater severity comparison with one response
+per person and the same set of criteria on every reading. Specify a common
+rubric with both rating limits. Use an unanchored RSM or a PCM with
+criterion-specific steps. The general graph and double-scoring checks
+remain available for larger panels. Repeated readings of the same cell
+must be resolved before this check.
+
+\describe{
+\item{\code{assignment}}{How the single or first rater was chosen.
+Use \code{"random"} for allocation independent of proficiency (including
+one common first rater), \code{"background"} for selection by prior
+information, or the default \code{"unknown"}.}
+\item{\code{sharing}}{How work was chosen for both raters. The same
+three choices apply. Use \code{"score"} for independent draws based
+on first totals or \code{"quota"} for a fixed number of highest first
+totals. A quota couples decisions. The check allows ties at the cutoff.
+Check the planned number and tie rule against the original protocol.}
+\item{\code{ledger}}{The original first readings for every candidate.
+Use the same column names for person, response (if used), rater, criterion
+(if used) and score as in the ratings. Add a logical column \code{Selected}
+indicating the decision to add a second reading. Repeat this decision on
+each criterion. Include unselected people and use \code{NA} for lost marks.
+Keep the full roster, timestamps, rule version, reasons for omissions and
+tie decisions separately. A match cannot detect a person omitted from
+both tables or a reason absent from the records.}
+\item{\code{probability}}{Optional numeric vector for \code{"score"}
+giving the probability of adding a reading at each possible first total,
+in increasing order from the declared minimum total through the maximum.
+For two 0 to 5 ratings supply 11 values. Include zeros. If named, use the
+totals as names. The rule is assumed common and known. Do not estimate it
+from observed selection frequencies and treat it as known.}
+}
+\code{history} compares every first mark and decision with the retained
+rows. Check \code{records} for absent, replaced or inconsistent data
+before interpreting \code{methods}. \code{by_total} counts candidates,
+recorded decisions and selections by available initial total.
+
+\code{screen} compares mean rubric totals. With one documented first
+rater it subtracts the unselected mean from the selected mean. Without a
+ledger, it takes the difference between singly rated groups in the order
+of \code{raters} and subtracts the mean within-person difference on shared
+work. Under random assignment of independent persons, the standard error
+uses the sum of group variances divided by their respective sample sizes.
+The two-sided Welch approximation flags \code{P < 0.05} for review only.
+Insufficient groups, mixed first raters or inconsistent records can yield
+\code{NA}. Differences do not identify the rule. Nonlinear selection can
+escape detection. The flag never chooses a model.
+
+\code{path} checks the conditional severity contrast at the observed person
+totals under the declared rule. \code{Mobile} counts shared persons whose
+first total can vary. \code{fixed_given_total} means that no such variation
+remains. A feasible swap of unequal subtotals between raters on the same
+criteria certifies \code{identified} because it preserves all step and
+criterion counts. An inconclusive swap check returns \code{unresolved}.
+\code{Boundary} detects a common endpoint for the first listed rater.
+Other separating directions can exist. \code{joint_quota} and
+\code{unknown_path} leave the path unassessed. Assume no reading-order
+effect. This diagnostic neither fits a selection model nor verifies the
+information matrix or existence of finite estimates.
+
+\code{methods} concerns ordinary severity inference. A \code{candidate}
+still requires the model assumptions and post-fit checks. For \code{review}
+check the stated dependency. For \code{withhold} defer the comparison.
+Background selection can invalidate a common ability distribution in MML.
+CML removes ability by conditioning on the person total, but a score-dependent
+selection probability can vary within that total. Even when \code{path}
+identifies the contrast, ordinary CML omits this factor. With complete
+first marks, MML requires a correctly specified population and rating model,
+selection based only on recorded history and distinct selection parameters.
+Use \code{\link{mfrm_contrasts}} to check fitted contrasts and their covariance.
+}
 \value{
+With \code{selection}, the returned \code{mfrm_connectivity} list also
+contains \code{selection} with assignment rules, history, counts, records,
+score screen, path and method advice. The summary omits individual records.
+With the default \code{NULL}, the existing return format is unchanged.
+
 With \code{pair_plan}, an \code{mfrm_pair_design} list. \code{planned}
 and, when ratings were supplied, \code{observed} give task counts, member
 and pair coverage, rater links, location blocks and comparison counts.
@@ -481,6 +611,20 @@ show two groups even when the full design has one.
 \code{\link{fit_mfrm}}, \code{\link{describe_mfrm_data}}
 }
 \examples{
+# Only first marks of 1 trigger another reading.
+first <- data.frame(Person = 1:5, Rater = "A", Score = c(0,1,1,2,2))
+first$Selected <- first$Score == 1
+extra <- data.frame(Person = 2:3, Rater = "B", Score = c(0,2))
+ratings <- rbind(first[1:3], extra)
+audit <- check_mfrm_connectivity(ratings, "Person", "Rater", "Score",
+  rating_min = 0, rating_max = 2,
+  selection = list(assignment = "random", sharing = "score",
+                   ledger = first, probability = c(0,1,0)))
+audit$selection$methods
+# Both raters are linked but the conditional severity gap is unidentified.
+stopifnot(audit$selection$path$Status == "fixed_given_total")
+
+
 # A second criterion and a later round are different events.
 logbook <- data.frame(Writer = 1, Essay = c("a","a","a","a","b"),
   Judge = c("A","A","A","B","B"), Trait = c("x","y","x","x","x"),
@@ -490,8 +634,19 @@ audit <- check_mfrm_connectivity(logbook, "Writer", c("Judge","Trait"),
   scoring_occasion = "Round")
 summary(audit)
 audit$double_scoring$records
+# Which response would disconnect judges if lost?
+subset(audit$double_scoring$responses, LinksLost > 0)
 # Two essays, one shared on trait x. Judge A rescored that trait once.
 stopifnot(summary(audit)$SharedResponses == 1, summary(audit)$Rescores == 1)
+
+# The same two essays link A and B. Each judge's overall mean is 2.5.
+marks <- data.frame(Writer = c(1:4, 3:6), Judge = rep(c("A", "B"), each = 4),
+                    Score = rep(1:4, 2))
+links <- check_mfrm_connectivity(marks, "Writer", "Judge", "Score",
+  response_id = "Writer", rater_facet = "Judge", double_scoring = TRUE)
+links$score_profile
+# On the shared essays A averages 3.5 and B averages 1.5.
+# Check which essays each judge received before interpreting the gap.
 
 # Two fixed pairs. The first pair is missing both individual ratings.
 plan <- data.frame(RatingID = 1:8, Person = rep(1:4, each = 2),
@@ -502,6 +657,8 @@ check_mfrm_connectivity(pair_plan = plan)
 actual <- transform(plan, Score = c(1, 2, 0, 1, 2, 1, 1, 2))[-c(1, 3), ]
 x <- check_mfrm_connectivity(actual, pair_plan = plan, rating_min = 0, rating_max = 2)
 summary(x)
+# Compare the same people and raters despite missing individual work.
+summary(x)$stability
 as.data.frame(x, component = "persons")
 subset(as.data.frame(x, component = "records"), Status == "missing_record")
 plot(x)

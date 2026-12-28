@@ -832,8 +832,8 @@
       ScaleLevel = prep$step_owners[g],
       Step = paste0("Step_", seq_len(prep$K)),
       StepIndex = seq_len(prep$K),
-      FromCategory = prep$rating_min + seq(0L, prep$K - 1L),
-      ToCategory = prep$rating_min + seq_len(prep$K),
+      FromCategory = .mfrm_rating_values(prep)[seq_len(prep$K)],
+      ToCategory = .mfrm_rating_values(prep)[seq_len(prep$K) + 1L],
       Estimate = est_s,
       ModelSE = mse_s,
       SandwichSE = sse_s,
@@ -1025,6 +1025,7 @@
     class = "mfrm_testlet"
   )
 
+  if (!is.null(prep$rating_levels)) out$rating_levels <- out$prep$rating_levels <- prep$rating_levels
   # Preserve the 0.4.3 person table unless the caller opts out.
   if (include_fair && ready) {
     fm <- .testlet_fair_scores(out)
@@ -1082,7 +1083,7 @@
   gh <- .testlet_gauss_hermite(gh_order)
   K <- pr$K
   k_seq <- 0:K
-  s_vals <- pr$rating_min + k_seq
+  s_vals <- .mfrm_rating_values(pr)
   n_sg <- nrow(object$step_mat)
 
   if (is.null(reference_plan)) {
@@ -1111,52 +1112,12 @@
     ref_alpha <- rep(1.0, n_sg)
     ref_w <- rep(1 / n_sg, n_sg)
   } else {
-    if (!is.data.frame(reference_plan) || !nrow(reference_plan) || anyDuplicated(names(reference_plan))) {
-      stop("`reference_plan` must be NULL or a non-empty data.frame.", call. = FALSE)
-    }
-    req_f <- pr$facets
-    if ("Weight" %in% req_f)
-      stop("The reference plan reserves the column name 'Weight'.", call. = FALSE)
-    if (!all(req_f %in% names(reference_plan))) {
-      stop("`reference_plan` must contain columns: ", paste(req_f, collapse = ", "), ".", call. = FALSE)
-    }
-    w_in <- reference_plan[["Weight"]] %||% rep(1, nrow(reference_plan))
-    if (!is.numeric(w_in) || !is.null(dim(w_in)) || any(!is.finite(w_in) | w_in <= 0))
-      stop("`reference_plan$Weight` must be a finite positive numeric vector.", call. = FALSE)
-    scaled <- w_in / max(w_in)
-    ref_w <- scaled / sum(scaled)
-    ref_shifts <- numeric(nrow(reference_plan))
-    ref_f_vals <- list()
-    for (f in req_f) {
-      sub_f <- object$facets[object$facets$Facet == f, , drop = FALSE]
-      f_lab <- trimws(.mfrm_id_labels(reference_plan[[f]], f))
-      m_f <- match(f_lab, sub_f$Level)
-      if (anyNA(m_f)) stop("Unknown level in `reference_plan` for facet '", f, "'.", call. = FALSE)
-      sf_dir <- if (!is.null(pr$facet_signs)) -as.double(pr$facet_signs[[f]]) else 1.0
-      ref_shifts <- ref_shifts + sf_dir * sub_f$Estimate[m_f]
-      ref_f_vals[[f]] <- f_lab
-    }
-    if (length(pr$interaction_meta) > 0L) {
-      for (im in pr$interaction_meta) {
-        dir_int <- if (!is.null(pr$facet_signs)) -as.double(pr$facet_signs[[im$facet_a]]) else 1.0
-        ref_shifts <- ref_shifts + dir_int * .testlet_interaction_estimate(object, im, ref_f_vals, "reference_plan")
-      }
-    }
-    ref_sg <- if (!is.null(pr$step_facet)) {
-      match(ref_f_vals[[pr$step_facet]], pr$step_owners)
-    } else rep.int(1L, nrow(reference_plan))
-    if (identical(pr$model, "GPCM") && length(pr$slope_facet) > 0L) {
-      ref_log_a <- numeric(nrow(reference_plan))
-      for (sf in pr$slope_facet) {
-        sl_sub <- object$slopes[object$slopes$Facet == sf, , drop = FALSE]
-        m_s <- match(ref_f_vals[[sf]], sl_sub$Level)
-        if (anyNA(m_s)) stop("Unknown slope level in `reference_plan` for facet '", sf, "'.", call. = FALSE)
-        ref_log_a <- ref_log_a + sl_sub$LogEstimate[m_s]
-      }
-      ref_alpha <- exp(ref_log_a)
-    } else {
-      ref_alpha <- rep(1.0, nrow(reference_plan))
-    }
+    plan <- .mfrm_validate_reference_plan(reference_plan, pr$facets, pr$facet_levels)
+    cells <- .testlet_cell_parameters(object, plan, "`reference_plan`")
+    ref_w <- plan$NormalizedWeight
+    ref_shifts <- cells$row_off
+    ref_sg <- cells$row_sg0 + 1L
+    ref_alpha <- exp(cells$row_log_a)
   }
 
   cum_list <- lapply(seq_len(n_sg), function(g) c(0.0, cumsum(object$step_mat[g, ])))
@@ -1209,6 +1170,11 @@
     Upper = pmax(lo_f, hi_f),
     stringsAsFactors = FALSE
   )
+  hold <- object$readiness$person_record_hold
+  if (!is.null(hold)) {
+    out$Lower <- out$Upper <- NA_real_
+    out$InferenceReason <- hold
+  }
   if (!is.null(obs_count)) {
     out <- cbind(out["Person"], ObsCount = as.numeric(obs_count), out[setdiff(names(out), "Person")])
   }
@@ -1216,11 +1182,16 @@
 }
 
 .testlet_fair_scores <- function(object, reference_plan = NULL, ci_level = 0.95, gh_order = 21L) {
+  sd <- object$person$SD
+  if (isTRUE(object$readiness$ready) && !is.null(object$readiness$person_record_hold)) {
+    pr <- object$prep
+    sd <- .testlet_eval_frozen_df(object, pr$retained_data, pr$w_vec, pr$persons)$person_psd
+  }
   .testlet_fair_scores_eval(
     object = object,
     persons = object$prep$persons,
     th_eap = object$person$Estimate,
-    th_psd = object$person$SD,
+    th_psd = sd,
     obs_count = NULL,
     reference_plan = reference_plan,
     ci_level = ci_level,

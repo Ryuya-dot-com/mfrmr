@@ -16,7 +16,11 @@ interrater_agreement(
 \arguments{
   \item{data}{A \code{data.frame} or fitted \code{mfrm_fit} object of observed ratings.}
   \item{person}{Character string naming the person identifier column.}
-  \item{rater}{Rater identifier column. When comparing with a reference,
+  \item{rater}{Rater identifier column. A fitted calibration uses its saved workflow
+    role, a unique rater-like name (including Judge) or the only facet.
+    For an ambiguous fit specify \code{rater} explicitly. Check the displayed
+    role, especially when reusing fits from earlier versions.
+    When comparing with a reference,
     explicitly supplying this argument groups results by rater.}
   \item{score}{Name of the rating column. Peer agreement requires plain numeric scores.
     Reference comparisons also accept ordered grade labels declared in \code{categories}.}
@@ -32,8 +36,12 @@ interrater_agreement(
     calibration the default is its full declared rubric, including unobserved
     categories. Observed scores outside declared \code{categories} raise an
     error, and \code{model_expected = TRUE} requires \code{categories} to match
-    the fitted integer rubric. For reference comparisons on raw data, give all
-    grade labels or values from low to high, including unused categories.}
+    the fitted rubric. For reference comparisons on raw data, give all
+    grade labels or values from low to high, including unused categories.
+    Numeric matches allow floating-point roundoff as in
+    \code{rating_levels} in \code{\link{fit_mfrm}}. With no declared categories, nearly
+    identical numeric values within that tolerance share one category.
+    Ordered text labels for references are matched literally.}
   \item{reference}{Optional data frame with one independent grade per unit.
     Specify matching keys via \code{unit} or \code{person} and \code{context_facets}.}
   \item{reference_score}{Name of the grade column in \code{reference}. Defaults to \code{score}.}

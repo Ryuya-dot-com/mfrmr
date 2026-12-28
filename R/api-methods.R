@@ -212,6 +212,8 @@ print.mfrm_fair_average <- function(x, ..., digits = 3, n = 20L) {
     if (length(n) != 1L || !is.numeric(n) || !is.finite(n) || n < 1 || n != as.integer(n))
         stop("n must be a positive integer.", call. = FALSE)
     cat("Fair Average scores\n")
+    notice <- .mfrm_fair_notice(x)
+    if (length(notice)) cat(notice, "\n")
     if (!is.null(x$reference_scores)) {
         print_bundle_section("Common reference plan", utils::head(x$reference_scores, n), digits)
         cat("Intervals, when present, condition on the calibration and reference plan.\n")

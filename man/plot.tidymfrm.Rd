@@ -44,6 +44,12 @@ rating data or a vector named by person ID; unnamed vectors raise an error) with
 rater subset), and \code{rater_display} (\code{"location"}, \code{"infit"},
 \code{"outfit"}, \code{"precision"}, or \code{"dff"}). Unrecognized options
 raise an error. These options also apply to the Wright map in a dashboard.
+Use \code{person_group} only for histograms or densities. Individual
+Fair average tiles cannot be combined with grouped histograms, density
+overlays or rater markers. Use \code{person_fill = "constant"} with
+\code{fair_average = TRUE} to show the shared ruler with these displays.
+Locations with an unidentified origin are omitted. If calibration fails,
+any remaining positions are provisional and rater screening is withheld.
 Pass \code{person_display = "stars", persons_per_star = 3, yardstick = 2} for
 two rows per logit. The right-hand Fair average ruler accepts a \code{reference_plan}.
 See \code{\link{plot.mfrm_fit}} for its reference conditions and bin boundaries.
@@ -68,6 +74,9 @@ minimum number of positive-weight ratings per person (default 2).
 An explicit \code{min_obs_for_decision} overrides that rule for this plot only.
 If no person qualifies at any cutoff, the plot stops. Inspect the
 decision table for pending cases and the reasons for exclusion.
+If calibration did not converge, all decisions are pending. With a
+planned roster, the cutoff table also counts people seen only on the
+roster and people fitted outside it.
 \item \code{"anchors"}: One-step anchor displacement with conditional Wald
 confidence intervals, reference band (\code{displacement_band}, default
 \code{0.50} logits), and interval level (\code{level}, default \code{0.95}).
@@ -165,7 +174,10 @@ a single page and \code{ask = FALSE} to print without pausing. See
 \item{newdata}{For Wright maps, one calibrated context for adjacent-category crossings. For \code{type = "category_curves"} or \code{"steps"}, a data frame with
 all model facet columns and one row per rating context. Conditional predictions
 span ability -4 to 4. With no context, curves follow the fitted model plot.
-A dashboard uses one row for both the Wright map and the category curves.}
+A dashboard uses one row for both the Wright map and the category curves.
+After a failed calibration the dashboard replaces category curves with a
+message. The individual curve plot stops. Other plot types reject
+\code{newdata}.}
 }
 \value{
 Multiple pages return a printable list of plots. Use \code{draw = FALSE}

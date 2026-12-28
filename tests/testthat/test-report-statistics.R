@@ -99,13 +99,13 @@ test_that("reopening a calibration under review withholds cached tests in every 
   expect_true(all(is.na(h$pValue) & is.na(h$HomogeneityChiSq)))
   ag <- a$report_tables[["Expected agreement and model-based kappa"]]
   expect_true(ag$Pairs == 0 && ag$ObservedPairs > 0 && is.na(ag$ModelBasedKappa))
-  expect_true(all(is.na(tidy(w)$screen_flagged)))
+  expect_true(all(is.na(tidy(w, "raters")$screen_flagged)))
   expect_true(is.na(glance(w)$flagged_raters))
   expect_identical(glance(w)$evaluated_raters, 0L)
   expect_output(print(w), "No evaluable rater screens")
   expect_match(format_mfrm_table(w, "bias"), "optimizer_not_converged")
   p <- plot(w, "raters", draw = FALSE)
-  expect_identical(p$data$RecommendedAction, tidy(w)$action)
+  expect_identical(p$data$RecommendedAction, tidy(w, "raters")$action)
   expect_true(all(is.na(p$data$ScreenFlagged)))
   md <- render_mfrm_report(w, include_rater_cards = FALSE)
   expect_match(md, "0 of 24 pairwise contrasts tested")
@@ -154,8 +154,8 @@ test_that("rater review separates missing inputs from a negative decision", {
   f$facets$PostInfitMnSq[r] <- c(NA, 1.4, 1, 1.4)
   f$facets$PostInfitZSTD[r] <- c(2, NA, NA, 2)
   w <- step_mfrm_diagnose(mfrm_workflow(d, "Person", fs, "Score", fit = f))
-  expect_identical(tidy(w)$screen_flagged, c(NA, NA, FALSE, TRUE))
-  expect_identical(tidy(w)$flag[3:4], c("No fit flag (location N/A)", "Above Upper Fit Bound"))
+  expect_identical(tidy(w, "raters")$screen_flagged, c(NA, NA, FALSE, TRUE))
+  expect_identical(tidy(w, "raters")$flag[3:4], c("No fit flag (location N/A)", "Above Upper Fit Bound"))
   g <- glance(w)
   expect_identical(c(g$flagged_raters, g$evaluated_raters, g$unavailable_raters), c(1L, 2L, 2L))
   p <- plot(w, "raters", draw = FALSE)
@@ -167,8 +167,8 @@ test_that("rater review separates missing inputs from a negative decision", {
   legacy <- w
   legacy$diagnostics$mnsq_range <- NULL
   legacy$diagnostics$raters$DiagnosticFlag <- "Acceptable"
-  expect_warning(out <- tidy(legacy), "Saved screening limits are incomplete")
-  expect_identical(out$screen_flagged, tidy(w)$screen_flagged)
+  expect_warning(out <- tidy(legacy, "raters"), "Saved screening limits are incomplete")
+  expect_identical(out$screen_flagged, tidy(w, "raters")$screen_flagged)
   expect_warning(old_plot <- plot(legacy, "raters", draw = FALSE), "Saved screening limits")
   expect_identical(old_plot$data$ScreenFlagged, p$data$ScreenFlagged)
   expect_null(plot(w, "raters", fit_statistic = "both", draw = FALSE)$data$ScreenFlagged)

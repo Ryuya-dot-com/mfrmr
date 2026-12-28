@@ -103,7 +103,7 @@
 #'   every non-Person facet and an optional positive integer `Count` column
 #'   (defaulting to `1L` per unique row). When `NULL`, uses each observed
 #'   calibration context once (`"observed_unique"`).
-#' @param cut Finite numeric vector of latent ability cutoffs in logits
+#' @param cut Use `list(logit = 0)` to specify the unit explicitly. Finite numeric vector of latent ability cutoffs in logits
 #'   (default `0`).
 #' @param theta_range Numeric vector of length 2 giving the lower and upper
 #'   logit bounds for plan information curves (default `c(-6, 6)`).
@@ -116,6 +116,11 @@
 #'   the observed-score G/D-Study (e.g., `c(Rater = "Task")`), forwarded to
 #'   [mfrm_g_study()].
 #' @details
+#' With `rating_levels`, expected scores and their standard errors use
+#' original grade units. The derivative of the expected grade with respect
+#' to ability equals discrimination times the covariance of grade and
+#' category index. Information uses the category index variance.
+#'
 #' Latent-scale quantities (`Information`, `LatentSE`, `ExpectedSum`,
 #' `ExpectedSumSE`, `ExpectedAverage`, `ExpectedAverageSE`) condition on the
 #' fixed calibrated locations, steps, interactions, and any slopes of the
@@ -183,6 +188,7 @@ mfrm_plan_comparison <- function(fit,
     stop("Calibration is not ready for planning: ",
          paste(readiness$reason_codes, collapse = ", "), ".", call. = FALSE)
   }
+  cut <- .mfrm_cut_input(cut, "logit", "cut")
   if (!is.numeric(cut) || is.complex(cut) || is.object(cut) || !is.null(dim(cut)) ||
       !length(cut) || any(!is.finite(cut)) || anyDuplicated(cut)) {
     stop("`cut` must be a nonempty vector of distinct finite numeric ability values in logits.", call. = FALSE)
@@ -219,7 +225,7 @@ mfrm_plan_comparison <- function(fit,
            paste(req_g, collapse = ", "), ".", call. = FALSE)
     }
   }
-  d_in <- g_data %||% enc$retained_data
+  d_in <- g_data %||% .mfrm_original_ratings(enc)
   g_input_rows <- nrow(d_in)
   gt <- NULL
   g_status <- "available"
@@ -286,8 +292,17 @@ mfrm_plan_comparison <- function(fit,
         slope_formula = sform
       )
       info_cut[k] <- sum(counts * comb_alpha^2 * ev$variance)
+      derivative <- ev$variance
+      if (!is.null(enc$rating_levels)) {
+        # d E[grade] / d eta = Cov(grade, category index).
+        grades <- enc$rating_levels - enc$rating_levels[1L]
+        mu <- drop(ev$probs %*% grades)
+        cross <- drop(ev$probs %*% (grades * (seq_len(enc$n_cat) - 1L)))
+        derivative <- cross - mu * ev$expected
+        ev$expected <- mu + enc$rating_levels[1L]
+      }
       exp_sum[k] <- sum(counts * ev$expected)
-      slope_sum[k] <- sum(counts * comb_alpha * ev$variance)
+      slope_sum[k] <- sum(counts * comb_alpha * derivative)
     }
     latent_se <- ifelse(info_cut > 0, 1.0 / sqrt(info_cut), NA_real_)
     exp_sum_se <- ifelse(is.finite(latent_se), abs(slope_sum) * latent_se, NA_real_)
@@ -358,12 +373,13 @@ mfrm_plan_comparison <- function(fit,
     calibration_retained_rows = fit$n_obs,
     calibration_persons = fit$n_person,
     population_mode = pop_mode,
-    rating_min = fit$rating_min,
-    rating_max = fit$rating_max,
+    rating_min = min(.mfrm_rating_values(fit)),
+    rating_max = max(.mfrm_rating_values(fit)),
     g_study_source = g_source,
     g_study_input_rows = g_input_rows,
     g_study_used_rows = if (!is.null(gt)) gt$n_obs else NA_integer_,
     g_study_status = g_status,
+    variance_policy = .mfrm_variance_policy(gt),
     nesting = nesting,
     units = c(
       CutLogit = "logit",
@@ -373,6 +389,9 @@ mfrm_plan_comparison <- function(fit,
       ExpectedSumSE = "rubric_points_sum",
       ExpectedAverage = "rubric_points_mean",
       ExpectedAverageSE = "rubric_points_mean",
+      UniverseVar = "rubric_points_mean^2",
+      RelErrorVar = "rubric_points_mean^2",
+      AbsErrorVar = "rubric_points_mean^2",
       RelSEM = "rubric_points_mean",
       AbsSEM = "rubric_points_mean",
       G = "proportion",

@@ -85,7 +85,8 @@
   if (!nrow(anchors)) return(NULL)
   ready <- .mfrm_readiness(fit)$ready
   p <- if (ready) predict(fit, type = "probs")
-  cats <- if (ready) as.numeric(colnames(p))
+  # The local log-likelihood derivative uses adjacent category indices.
+  cats <- if (ready) seq.int(enc$rating_min, enc$rating_max)
   expected <- if (ready) drop(p %*% cats)
   variance <- if (ready) pmax(0, drop(p %*% cats^2) - expected^2)
   anchors$Rows <- integer(nrow(anchors))

@@ -66,7 +66,10 @@
     right <- intervals$Upper[i] > intervals$ToleranceUpper[i]
     key[i] <- ifelse(left & right, "both_limits", ifelse(left, "lower_limit", "upper_limit"))
   }
+  key[grepl("(^|/)optimizer_not_converged(/|$)", reason)] <- "optimizer_not_converged"
+  key[grepl("(^|/)population_variance_not_resolved(/|$)", reason)] <- "population_variance_not_resolved"
   key[grepl("(^|/)structural_likelihood_boundary(/|$)", reason)] <- "fit_boundary"
+  key[grepl("(^|/)unobserved_step_category(/|$)", reason)] <- "unobserved_step_category"
   key[reason == "inference_not_ready/population_assumption_linked"] <- "population_link"
   if ("WithinPersonSupport" %in% names(intervals))
     key[key == "population_link" & intervals$WithinPersonSupport %in% TRUE] <- "population_review"
@@ -87,6 +90,9 @@
     fixed_by_design = c("Fixed by design", "Check the imposed values. No sampling interval applies."),
     no_finite_contrast_mle = c("No finite estimate", "Inspect extreme scores and the direction of separation."),
     fit_boundary = c("Fit at boundary", "Check which contrasts change along the boundary direction."),
+    unobserved_step_category = c("Unused category", "Check the rubric, missing codes and counts by step group."),
+    population_variance_not_resolved = c("Variance unresolved", "Check the population variance at zero and the precision of log SD."),
+    optimizer_not_converged = c("Fit did not converge", "Review optimizer diagnostics and check for a likelihood boundary."),
     boundary_check_unavailable = c("Boundary unchecked", "Refit the original ratings and verify the finite solution."),
     covariance_unavailable = c("Covariance unverified", "Check the information matrix for this contrast."),
     cross_subset_link_unverified = c("Link unverified", "Check the common scale across subsets."),
@@ -152,6 +158,16 @@
     add(intervals$SharedPersons > 0 & intervals$SharedResponses == 0,
         "The shared persons have no shared performances. Check the task assignments.")
   }
+  if ("SelectionStatus" %in% names(intervals)) {
+    add(intervals$SelectionStatus == "review", paste("Review assignment.", intervals$SelectionReason[1L]))
+  } else if ("CMLNonExtremeSharedPersons" %in% names(intervals)) {
+    add(intervals$Status == "provided",
+        "Check whether first scores determined second readings. Ordinary CML can be biased.")
+  }
+  if (all(c("WithinPersonSupport", "MatchedBlocks", "SharedPersons") %in% names(intervals)))
+    add(intervals$Status == "provided" & intervals$Interval == "model Wald" &
+        intervals$MatchedBlocks > intervals$SharedPersons,
+        "Check dependence across criteria within persons. Compare person-level sandwich SEs.")
   add(.mfrm_sandwich_provided(intervals), .mfrm_sandwich_note())
   check
 }

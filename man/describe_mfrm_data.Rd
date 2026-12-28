@@ -14,7 +14,7 @@ describe_mfrm_data(
   include_agreement = TRUE, rater_facet = NULL, context_facets = NULL,
   agreement_top_n = NULL, expected_design = NULL, min_linking_persons = 2L,
   category_policy = NULL, repeated_ratings = c("review", "independent"),
-  comparisons = NULL, spec = NULL)
+  comparisons = NULL, spec = NULL, rating_levels = NULL, rating_records = NULL)
 }
 \arguments{
   \item{data}{A \code{data.frame} of observed ratings.}
@@ -23,6 +23,13 @@ describe_mfrm_data(
   \item{score}{Name of the rating column. Use plain scores as described in
     \code{\link{fit_mfrm}}. Check the original scale before converting imported data.}
   \item{weight}{Optional character string naming an observation weight column.}
+  \item{rating_records}{Assignment records and assumptions as in \code{\link{fit_mfrm}}.
+    The roster may also be supplied via \code{expected_design}. Supply one roster.
+    Inspect \code{person_intervals} on the returned description before fitting.}
+  \item{rating_levels}{All numeric rubric grades in strictly increasing
+    order, including unused grades. For ordered half points use
+    \code{seq(1, 4, by = 0.5)}. Omit \code{rating_min} and \code{rating_max}
+    when declaring grades. Each adjacent transition is one model step.}
   \item{rating_min}{Optional integer minimum rubric score.}
   \item{rating_max}{Optional integer maximum rubric score.}
   \item{keep_original}{Logical; preserve the original rubric codes (default). Explicitly choose FALSE or category_policy = "collapse" to close gaps.}
@@ -32,7 +39,8 @@ identifier, replace it with \code{NA} in the score column only before analysis.}
   \item{include_person_facet}{Logical; whether to include individual person exposure rows in element tables.}
   \item{include_agreement}{Logical; whether to compute pairwise rater overlap and exact agreement summaries (default \code{TRUE}).}
   \item{rater_facet}{Optional character string identifying the rater facet for overlap and missingness summaries.}
-  \item{context_facets}{Optional character vector of non-rater context facets defining rating units.}
+  \item{context_facets}{Optional non-rater context facets defining rating
+    units within a person. The person is always part of the unit.}
   \item{agreement_top_n}{Optional integer limiting displayed pairwise overlap rows.}
   \item{expected_design}{Optional score-free roster with one row per planned
     rating cell. Include the person and facet columns exactly once each.
@@ -41,7 +49,10 @@ identifier, replace it with \code{NA} in the score column only before analysis.}
   \item{category_policy}{Optional category-gap handling policy (\code{"preserve"} or \code{"collapse"}).}
   \item{repeated_ratings}{Policy for duplicate person-by-facet cells (\code{"review"} or \code{"independent"}).}
   \item{comparisons}{Optional subgroup comparison specification.}
-  \item{spec}{Optional named specification list shared with \code{\link{fit_mfrm}}.}
+  \item{spec}{Optional named specification list shared with \code{\link{fit_mfrm}}.
+The description uses the column names, weights, rubric, missing codes,
+category policy and repeated-rating policy. Supply each of these here
+or directly, only once. Estimation options do not fit a model here.}
 }
 \value{
 Start with \code{structural_missingness$summary} when a roster is

@@ -1,0 +1,60 @@
+test_that("one calibration supports both screening questions and a saved workflow", {
+  d <- load_mfrmr_data("example_operational")
+  facets <- c("Rater", "Criterion")
+  limits <- c(.85, 1.15)
+  f <- fit_mfrm(d, "Person", facets, "Score", rating_min = 1, rating_max = 4)
+  w <- mfrm_analysis(d, "Person", facets, "Score", rating_min = 1, rating_max = 4,
+                     diagnose = list(mnsq_range = limits))
+  expect_equal(w$fit$facets, f$facets)
+  expect_equal(w$fit$person, f$person)
+  expect_equal(vcov(w), vcov(f))
+  expect_equal(as.numeric(logLik(w)), as.numeric(logLik(f)))
+  expect_false(is.null(w$gtheory))
+  one <- diagnose_mfrm(f, mnsq_range = limits)
+  flag <- summary(one)$flagged_elements
+  expect_setequal(flag$Level[flag$Facet == "Rater"], c("R02", "R03", "R05"))
+  expect_identical(one$fit_method, w$diagnostics$fit_method)
+  r <- w$diagnostics$raters
+  expect_false(anyNA(r$ScreenFlagged))
+  expect_false(any(r$ScreenFlagged))
+  expect_true(any(r$InfitMnSq < limits[1] | r$InfitMnSq > limits[2]))
+  expect_true(all(abs(r$InfitZSTD) < 2))
+  attached <- mfrm_workflow(d, "Person", facets, "Score", fit = f)
+  staged <- step_mfrm_diagnose(attached, mnsq_range = limits)
+  expect_null(staged$gtheory)
+  expect_equal(staged$diagnostics$raters, r)
+  expect_equal(coef(unserialize(serialize(staged, NULL))), coef(f))
+})
+
+test_that("deprecated calls differ in whether the replacement preserves all columns", {
+  d <- load_mfrmr_data("example_core")
+  facets <- c("Rater", "Criterion")
+  expect_warning(w <- tidymfrm(d, "Person", facets, "Score"), "deprecated")
+  expect_s3_class(w, "tidymfrm")
+  expect_warning(old <- apply_empirical_bayes_shrinkage(w$fit, shrink_person = TRUE),
+                 "deprecated")
+  now <- fit_mfrm(d, "Person", facets, "Score", facet_shrinkage = "empirical_bayes")
+  fields <- c("ShrunkEstimate", "ShrunkSE")
+  expect_equal(old$facets[fields], now$facets[fields])
+  expect_true(all(fields %in% names(old$person)))
+  expect_false(any(fields %in% names(now$person)))
+  expect_equal(now$person$Estimate, w$fit$person$Estimate)
+})
+
+test_that("explicit measurement settings preserve selected rows and anchor constraints", {
+  d <- load_mfrmr_data("example_core")
+  facets <- c("Rater", "Criterion")
+  d$w <- as.numeric(seq_len(nrow(d)) > 12)
+  a <- data.frame(Facet = "Rater", Level = "R01", Anchor = .5)
+  expect_warning(f <- fit_mfrm(d, "Person", facets, "Score", model = "PCM", method = "CML",
+                step_facet = "Criterion", weight = "w", anchors = a), "zero weights: 12")
+  wf <- mfrm_workflow(d, "Person", facets, "Score")
+  expect_warning(z <- step_mfrm_measure(wf, model = "PCM", method = "CML", step_facet = "Criterion",
+                          weight = "w", anchors = a), "zero weights: 12")
+  expect_identical(z$fit$model, "PCM")
+  expect_identical(z$fit$method, "CML")
+  expect_identical(z$fit$score_method, "WLE")
+  expect_equal(z$fit$encoding$retained_rows, which(d$w > 0))
+  expect_equal(z$fit$facets, f$facets)
+  expect_equal(z$fit$facets$Estimate[z$fit$facets$Level == "R01"], .5)
+})

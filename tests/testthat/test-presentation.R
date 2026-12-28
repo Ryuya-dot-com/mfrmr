@@ -246,6 +246,9 @@ test_that("Wright maps spread crowded panels without sampling or changing vertic
   raters$Level <- sprintf("R%03d", 1:500)
   raters$Estimate <- rep(seq(-1,1,length.out=25), each=20)
   f$facets <- rbind(raters, f$facets[f$facets$Facet != "Rater", ])
+  # Supply the location status too. The original four-rater assignment
+  # cannot define reportability for these 500 synthetic layout points.
+  f$facets$ElementStatus <- "ready"
   p <- plot(f, "wright", fair_average = FALSE)
   markers <- presentation_layer(p, "GeomPoint")
   d <- markers[markers$Panel == "Rater", ]

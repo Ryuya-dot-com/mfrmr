@@ -2,9 +2,106 @@
 \alias{mfrmr_migration}
 \title{Updating from mfrmr 0.3.2 and checking saved results}
 \description{
-If you used mfrmr 0.3.2 from CRAN, you can move directly to 0.4.20.
+If you used mfrmr 0.3.2 from CRAN, you can move directly to 0.4.24.
 You do not need to install the intervening versions. Start with the
 result you want to use again. Keep your original output for comparison.
+}
+\section{Reusing a saved workflow}{
+Check the original roster and selection rule before reusing individual
+scores, group comparisons or rater contrasts. A saved table or detached
+submodel can lack the records needed to reconstruct a hold. If initial
+scores determined extra readings, or the allocation used a fixed quota,
+refit affected CML calibrations and recreate contrasts from the original
+records. If a group comparison was withheld, discard any automatic
+splits based on it. Recreate affected testlet and drift analyses and
+scoring bundles from the reviewed workflow. Inspect
+\code{glance(x)$person_interval_status} separately from calibration
+readiness for a measurement fit or workflow.
+
+Recreate saved reference tables. For \code{JML_jeffreys}, common-plan
+intervals now use the conditional ability SE. Refit manually integrated
+MML models to verify individual EAP precision. Read predictions by column
+name and check \code{Status}. Testlet scoring of new ratings retains people
+with no usable ratings. Only \code{Weight} is accepted as the optional plan
+weight column.
+Check the interaction policy and penalty before updating an older fit.
+Refit the original ratings if they conflict. Reapply group anchors when
+starting a new calibration. If the saved screening method or limits cannot
+be recovered, rerun \code{step_mfrm_diagnose()} with the original settings.
+A failed optimizer leaves all cutoff decisions pending. Compare the roster
+with the observed persons before interpreting pass rates.
+Recompute older bootstrap summaries with \code{\link{step_mfrm_measure}}.
+Exploratory percentiles require at least 4000 complete refits and distinct
+endpoints. This minimum controls simulation noise in the tail frequencies.
+}
+\section{Which analysis and decision rule did I use?}{
+Use \code{\link{fit_mfrm}} for a calibration and \code{\link{mfrm_analysis}}
+for the full study. In a workflow, set \code{model} and \code{method}
+directly. Pass row weights and anchors in \code{measure = list(weight = "w",
+anchors = a)} and select person scoring with \code{measure = list(person_score = "WLE")}.
+Earlier workflow defaults could override settings in \code{spec} and
+\code{control}. Now use one source per setting. For example,
+\code{measure = list(spec = list(method = "CML"))} requests CML.
+Unknown anchor facets and partially observed group constraints stop the
+analysis. Check the actual \code{wf$fit$method},
+\code{wf$fit$model}, \code{wf$fit$score_method}, retained rows and fixed
+elements before using saved results. Refit if they differ from your intent.
+
+The element list in \code{summary(diagnose_mfrm(fit))$flagged_elements}
+includes an Infit or Outfit mean square outside the chosen range.
+The workflow rater screen requires both an outlying Infit mean square
+and an absolute Infit ZSTD at least as large as the chosen limit.
+Check \code{summary(wf)$fit_rules} for both counts and their denominators.
+The overall rater flag can also include a location check.
+Workflow extraction now defaults to all facets. To reproduce a rater-only
+table, use \code{component = "raters"} in \code{tidy()}, \code{as.data.frame()}
+or \code{format_mfrm_table()}, including after reading an earlier workflow.
+
+In \code{mfrm_analysis()}, \code{cut_scores} uses Fair(M) in rubric units.
+In \code{\link{score_mfrm_bundle}} and \code{\link{classification_table}},
+\code{cut_scores} uses ability in logits. For Lee classification,
+\code{score_cuts} uses sums of zero-based category indices.
+Use \code{cut_scores = list(fair = 2.5)} for a workflow and
+\code{cut_scores = list(logit = 0)} for an ability cut. These values
+are examples, not a conversion. Across four 1 to 4 ratings,
+\code{score_cuts = list(rubric_sum = 10)} is equivalent to
+\code{score_cuts = list(category_sum = 6)}. An unequal rubric can
+map the same category sum to different original totals.
+}
+\section{How should I recheck imported grades and composite scores?}{
+Numeric missing codes now match equivalent text in score columns. For
+example, 0 matches both \code{"0"} and \code{"0.0"}. Character identifiers
+keep their spelling. Pass the original grades and the full ordered
+\code{rating_levels} to \code{\link{fit_mfrm}} or \code{\link{mfrm_analysis}}.
+Omit the integer endpoints. If you previously converted grades yourself,
+start from the original column and declare missing codes only once.
+For future scoring, bundles with explicit grades require format 3. Agreement allows floating-point roundoff and includes
+the person when grouping ratings by context. Recheck omitted counts,
+the rubric endpoints and decisions close to a cut.
+
+For saved G-studies, refit from the original ratings if a positive-weight
+fixed criterion had no usable grades, or a single-column weight matrix
+had rows in a different order from the score columns. Saved weights alone
+cannot recover the intended rubric. Recompute plans that resupplied the
+fitted composite weights. These now use the fitted composite variance
+components directly.
+}
+\section{Can I reuse individual intervals?}{
+Older fits lack the recording audit. Refit with the original assignment
+plan and \code{rating_records} as described in \code{\link{fit_mfrm}}.
+With no records the numerical defaults remain available subject to existing
+calibration checks. Read \code{review} as an unresolved assumption.
+Regenerate reports and frozen calibrations after adding records. Refit from
+the original data to correct a declaration. The stored decision follows
+\code{update()} and frozen scoring. It covers the source calibration only.
+}
+\section{Were first marks used to assign extra readings?}{
+Existing calls retain their estimators. To review a two-rater design,
+recover original first marks and selection decisions for all candidates,
+then pass \code{selection} to \code{\link{check_mfrm_connectivity}}.
+A saved fit alone cannot recover the rule. Inspect the conditional count
+limits and population variance diagnostics described in
+\code{\link{mfrmr_messages}} when reviewing withheld comparisons.
 }
 \section{Do I need to run my analysis again?}{
 \describe{
@@ -99,8 +196,8 @@ For an additive fit or a fitted workflow, inspect
 class name. Keep the original source, script, input rows and unrounded
 outputs. The reader can recompute a display without changing the saved fit.
 For example, if a fit calibrated with 0.4.18 records its version,
-reading it with 0.4.20 should show 0.4.18 as the calibration version
-and 0.4.20 as the reader. To reproduce the original table, retain the
+reading it with 0.4.24 should show 0.4.18 as the calibration version
+and 0.4.24 as the reader. To reproduce the original table, retain the
 output from the original session. Check \code{action} and all the
 \code{notes} together.
 
@@ -168,6 +265,12 @@ only. Inspect \code{summary(g)$target_note} before using a plan.
 \code{MeetsTargetG} and \code{MeetsTargetPhi} use the saved targets.
 \code{MeetsG80} and \code{MeetsPhi80} always use 0.80. An unavailable
 coefficient gives \code{NA} for both checks on that coefficient.
+
+For an older REML object, read \code{summary(g)} before using stored
+recommendations. If convergence cannot be verified, the current reader
+withholds the coefficients and plans. Refit from the original ratings.
+To examine uncertainty for a balanced study, try
+\code{mfrm_d_study(g, d_interval = "mls")} and inspect \code{PhiDecision}.
 
 In the example below, two raters scoring four criteria give G about
 0.8042792. It rounds to 0.8043 but falls short of a target of 0.8043.
@@ -333,7 +436,7 @@ MnSq without ZSTD gating).
 
 The label \code{Acceptable} becomes \code{No flag}.
 The label \code{Misfit (Unpredictable)} becomes \code{Above Upper Fit Bound}.
-Replace comparisons of label strings with \code{tidy(wf)$screen_flagged}
+Replace comparisons of label strings with \code{tidy(wf, "raters")$screen_flagged}
 for the combined rater rule. TRUE selects flagged raters and NA marks
 an unresolved decision. Missing historical limits trigger a warning and
 the current defaults fill those gaps. Supply the original limits to
@@ -431,7 +534,7 @@ together, pass their combined numeric vector in \code{cut_scores}.
 \section{Group comparisons since 0.4.15}{
 Eligible two-group latent regressions fitted in 0.4.15 retain both
 predictors for checking overlap. You can use these saved fits with
-\code{\link{mfrm_group_contrasts}} in 0.4.20. For fits saved before
+\code{\link{mfrm_group_contrasts}} in 0.4.24. For fits saved before
 0.4.15, refit with \code{\link{fit_mfrm}} using the original ratings,
 \code{person_data} and \code{population_formula} before requesting
 group comparisons. Updating the package cannot recover missing predictor
@@ -544,8 +647,11 @@ Consult your original session record in that case.
   \code{step_facet} (or stage lists \code{measure}, \code{gtheory}, and
   \code{diagnose}).
   \item \code{tidymfrm()} and \code{apply_empirical_bayes_shrinkage()} are
-  deprecated with warnings; use \code{mfrm_analysis()} and
-  \code{fit_mfrm(..., facet_shrinkage = "empirical_bayes")}.
+  deprecated with warnings. Use \code{mfrm_analysis()} for a workflow and
+  \code{fit_mfrm(..., facet_shrinkage = "empirical_bayes")} for facet
+  shrinkage. This option does not add the person columns previously
+  requested with \code{shrink_person = TRUE}. Keep the original results
+  if your analysis depends on those columns.
   \item \code{render_mfrm_report(anonymize = ...)} has been removed. Replace
   identifier columns in the input data before fitting when sharing an
   anonymized report.

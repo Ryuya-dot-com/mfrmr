@@ -65,7 +65,10 @@ plot(links, unit = "response")
 
 Only A and B rated the same essay. To compare C directly with either
 one, have them score a common essay. A link alone cannot tell you how
-precisely you can estimate a difference.
+precisely you can estimate a difference. For a two-rater comparison,
+check how work was selected for a second reading. The graph cannot
+show whether first marks determined that choice. See the
+[estimator guide](choosing-an-estimator.html#check-the-allocation-before-comparing-severity).
 
 ## Wright map and FACETS-style star ruler
 
@@ -416,6 +419,26 @@ Follow the four-criterion line to two raters. The projected G of 0.804
 meets the ranking target. The projected Phi of 0.768 falls short of 0.85.
 With four criteria, four raters are needed to reach both targets among
 the plans shown.
+
+### What if the interval crosses my target?
+
+Consider the four-criterion plans alone. Treat both raters and criteria
+as random and use restricted maximum likelihood. The dots predict Phi.
+The vertical bars show uncertainty about each plan under a normal model.
+
+```{r dstudy-intervals, fig.height = 4.2, fig.alt = "With four criteria, the Phi estimate for three raters exceeds 0.80 but the interval extends below the target."}
+pilot <- mfrm_g_study(core, "Score", facets = c("Rater", "Criterion"),
+  method = "reml", d_study_grid = data.frame(Rater = 1:5, Criterion = 4),
+  d_interval = "mls")
+plot(pilot, view = "Phi", palette = "viridis")
+pilot$d_study[c("Rater", "Phi", "PhiLower", "PhiUpper", "PhiDecision")]
+```
+
+The projection for three raters exceeds 0.80. The interval crosses the
+line, so the evidence is uncertain. These individual intervals describe
+plans specified in advance. If you select a plan after comparing several,
+check it on fresh ratings. For joint uncertainty across plans see
+`?mfrm_d_study`.
 
 ### When a point appears to touch the line
 

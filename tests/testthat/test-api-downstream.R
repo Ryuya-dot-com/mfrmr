@@ -188,7 +188,7 @@ test_that("fixed rater locations are outside bootstrap inference", {
     expect_true(all(is.na(confint(x)["Rater:R01", ])))
     expect_true(all(b$BootstrapRequested == 4L))
     expect_true(all(b$BootstrapAvailable[!ix] >= 2L))
-    expect_true(all(is.finite(b$BootLower95[!ix])))
+    expect_true(all(is.na(b$BootLower95[!ix])))
     x$bootstrap$Fixed <- NULL
     for (nm in cols) x$bootstrap[[nm]][ix] <- 0
     restored <- summary(x)$bootstrap

@@ -340,7 +340,7 @@ inline CatMoments eval_cat_probs_and_moments(double eta,
 
 inline double expected_score_from_eta(double eta, const double* step_cum,
                                       int C, double rating_min,
-                                      int k_min = 0, int k_max = -1) {
+                                      int k_min, int k_max, const std::vector<double>& grades) {
   if (!std::isfinite(eta)) return kNaN;
   if (k_max < 0) k_max = C - 1;
   double max_lp = -kInf;
@@ -361,7 +361,7 @@ inline double expected_score_from_eta(double eta, const double* step_cum,
     if (std::isfinite(lp[k])) {
       double w = std::exp(lp[k] - max_lp);
       z += w;
-      num += static_cast<double>(k) * w;
+      num += (grades.empty() ? static_cast<double>(k) : grades[k]) * w;
     }
   }
   return rating_min + num / z;
@@ -446,9 +446,9 @@ inline double expected_score_from_gpcm(double theta, double base_eta,
                                        double alpha, int slope_formula,
                                        const double* step_cum,
                                        int C, double rating_min,
-                                       int k_min = 0, int k_max = -1) {
+                                       int k_min, int k_max, const std::vector<double>& grades) {
   if (alpha == 1.0) {
-    return expected_score_from_eta(theta + base_eta, step_cum, C, rating_min, k_min, k_max);
+    return expected_score_from_eta(theta + base_eta, step_cum, C, rating_min, k_min, k_max, grades);
   }
   if (!std::isfinite(theta) || !std::isfinite(base_eta) || !std::isfinite(alpha) || alpha <= 0.0) return kNaN;
   if (k_max < 0) k_max = C - 1;
@@ -471,7 +471,7 @@ inline double expected_score_from_gpcm(double theta, double base_eta,
     if (std::isfinite(lp[k])) {
       double w = std::exp(lp[k] - max_lp);
       z += w;
-      num += static_cast<double>(k) * w;
+      num += (grades.empty() ? static_cast<double>(k) : grades[k]) * w;
     }
   }
   return rating_min + num / z;
@@ -500,6 +500,7 @@ struct FastDesignSpec {
   int n_facets = 0;
   int n_cat = 2; // C = K + 1 (categories 0 .. K)
   double rating_min = 0.0;
+  std::vector<double> grades;  // Reporting only. Likelihood and fit statistics use category indices.
   int model_code = 0; // 0 = RSM, 1 = PCM
   int step_facet = -1; // -1 for RSM, 0..F-1 for PCM
   std::vector<int> facet_n_levels;
@@ -1638,6 +1639,7 @@ struct FastFitOutput {
     double obs_count = 0.0;
     double obs_score = 0.0;
     double exp_score = 0.0;
+    double obs_index = 0.0, exp_index = 0.0, index_span = 0.0;
     double min_score = 0.0, max_score = 0.0, adjustment = 0.0, adjusted_score = 0.0;
     const char* endpoint = "none";
     const char* status = "local_solver_unavailable";
@@ -1735,9 +1737,15 @@ inline int compute_fast_diagnostics_and_fair(
     double f4_in = w * (cm.m4 - cm.var * cm.var);
     double f4_out = w * (cm.m4 / (cm.var * cm.var) - 1.0);
 
+    double observed = spec.rating_min + y, expected = spec.rating_min + cm.mean;
+    if (!spec.grades.empty()) {
+      observed = spec.grades.at(y);
+      expected = 0.0;
+      for (int k = s_min[sg]; k <= s_max[sg]; ++k) expected += spec.grades[k] * probs[k];
+    }
     p_diag.obs_n[static_cast<size_t>(p)] += w;
-    p_diag.obs_score[static_cast<size_t>(p)] += w * (spec.rating_min + y);
-    p_diag.exp_score[static_cast<size_t>(p)] += w * (spec.rating_min + cm.mean);
+    p_diag.obs_score[static_cast<size_t>(p)] += w * observed;
+    p_diag.exp_score[static_cast<size_t>(p)] += w * expected;
     p_diag.cond_info[static_cast<size_t>(p)] += w * (al * al * cm.var);
     p_score_var[static_cast<size_t>(p)] += w * cm.var;
     p_sq_res[static_cast<size_t>(p)] += w * res2;
@@ -1748,8 +1756,8 @@ inline int compute_fast_diagnostics_and_fair(
     for (int f = 0; f < F; ++f) {
       int l = spec.facet_flat[static_cast<size_t>(i) * F + f];
       f_diag[static_cast<size_t>(f)].obs_n[static_cast<size_t>(l)] += w;
-      f_diag[static_cast<size_t>(f)].obs_score[static_cast<size_t>(l)] += w * (spec.rating_min + y);
-      f_diag[static_cast<size_t>(f)].exp_score[static_cast<size_t>(l)] += w * (spec.rating_min + cm.mean);
+      f_diag[static_cast<size_t>(f)].obs_score[static_cast<size_t>(l)] += w * observed;
+      f_diag[static_cast<size_t>(f)].exp_score[static_cast<size_t>(l)] += w * expected;
       f_diag[static_cast<size_t>(f)].cond_info[static_cast<size_t>(l)] += w * (al * al * cm.var);
       f_score_var[static_cast<size_t>(f)][static_cast<size_t>(l)] += w * cm.var;
       f_sq_res[static_cast<size_t>(f)][static_cast<size_t>(l)] += w * res2;
@@ -1832,17 +1840,17 @@ inline int compute_fast_diagnostics_and_fair(
     int a0 = s_min[0], b0 = s_max[0];
     for (int p = 0; p < P; ++p) {
       if (std::isfinite(p_eta_m[static_cast<size_t>(p)])) {
-        p_diag.fair_m[static_cast<size_t>(p)] = expected_score_from_eta(p_eta_m[static_cast<size_t>(p)], sc, C, spec.rating_min, a0, b0);
-        p_diag.fair_z[static_cast<size_t>(p)] = expected_score_from_eta(p_eta_z[static_cast<size_t>(p)], sc, C, spec.rating_min, a0, b0);
+        p_diag.fair_m[static_cast<size_t>(p)] = expected_score_from_eta(p_eta_m[static_cast<size_t>(p)], sc, C, spec.rating_min, a0, b0, spec.grades);
+        p_diag.fair_z[static_cast<size_t>(p)] = expected_score_from_eta(p_eta_z[static_cast<size_t>(p)], sc, C, spec.rating_min, a0, b0, spec.grades);
       }
     }
     for (int f = 0; f < F; ++f) {
       for (int l = 0; l < spec.facet_n_levels[static_cast<size_t>(f)]; ++l) {
         if (std::isfinite(f_eta_m[static_cast<size_t>(f)][static_cast<size_t>(l)])) {
           f_diag[static_cast<size_t>(f)].fair_m[static_cast<size_t>(l)] =
-              expected_score_from_eta(f_eta_m[static_cast<size_t>(f)][static_cast<size_t>(l)], sc, C, spec.rating_min, a0, b0);
+              expected_score_from_eta(f_eta_m[static_cast<size_t>(f)][static_cast<size_t>(l)], sc, C, spec.rating_min, a0, b0, spec.grades);
           f_diag[static_cast<size_t>(f)].fair_z[static_cast<size_t>(l)] =
-              expected_score_from_eta(f_eta_z[static_cast<size_t>(f)][static_cast<size_t>(l)], sc, C, spec.rating_min, a0, b0);
+              expected_score_from_eta(f_eta_z[static_cast<size_t>(f)][static_cast<size_t>(l)], sc, C, spec.rating_min, a0, b0, spec.grades);
         }
       }
     }
@@ -1879,9 +1887,9 @@ inline int compute_fast_diagnostics_and_fair(
       if (std::isfinite(theta[static_cast<size_t>(p)])) {
         pw_tot[static_cast<size_t>(p)] += w;
         p_fm[static_cast<size_t>(p)] += w * expected_score_from_gpcm(
-            theta[static_cast<size_t>(p)], all_facet_signed_mean, gm_alpha, sform, sc, C, spec.rating_min, ag, bg);
+            theta[static_cast<size_t>(p)], all_facet_signed_mean, gm_alpha, sform, sc, C, spec.rating_min, ag, bg, spec.grades);
         p_fz[static_cast<size_t>(p)] += w * expected_score_from_gpcm(
-            theta[static_cast<size_t>(p)], 0.0, gm_alpha, sform, sc, C, spec.rating_min, ag, bg);
+            theta[static_cast<size_t>(p)], 0.0, gm_alpha, sform, sc, C, spec.rating_min, ag, bg, spec.grades);
       }
       for (int f = 0; f < F; ++f) {
         int l = spec.facet_flat[static_cast<size_t>(i) * F + f];
@@ -1891,9 +1899,9 @@ inline int compute_fast_diagnostics_and_fair(
           double other_sum = all_facet_signed_mean - s_f * facet_means[static_cast<size_t>(f)];
           fw_tot[static_cast<size_t>(f)][static_cast<size_t>(l)] += w;
           f_fm[static_cast<size_t>(f)][static_cast<size_t>(l)] += w * expected_score_from_gpcm(
-              std::isfinite(theta_mean) ? theta_mean : 0.0, other_sum + s_f * b, al_i, sform, sc, C, spec.rating_min, ag, bg);
+              std::isfinite(theta_mean) ? theta_mean : 0.0, other_sum + s_f * b, al_i, sform, sc, C, spec.rating_min, ag, bg, spec.grades);
           f_fz[static_cast<size_t>(f)][static_cast<size_t>(l)] += w * expected_score_from_gpcm(
-              0.0, s_f * b, al_i, sform, sc, C, spec.rating_min, ag, bg);
+              0.0, s_f * b, al_i, sform, sc, C, spec.rating_min, ag, bg, spec.grades);
         }
       }
     }
@@ -1984,6 +1992,7 @@ inline std::vector<FastFitOutput::LocalBiasCell> compute_local_bias_2way(
       cell.raw_obs_n = static_cast<int>(rows.size());
       bool at_min = true, at_max = true;
       CompensatedScoreSum count, observed, minimum, width, slope_sum, slope_min, slope_span;
+      CompensatedScoreSum obs_grade, exp_grade, min_grade, max_grade;
       double exp0_sum = 0.0;
       std::vector<bool> allowed(C, false), seen(C, false), groups(spec.n_step_groups, false);
       for (int i : rows) {
@@ -1998,6 +2007,14 @@ inline std::vector<FastFitOutput::LocalBiasCell> compute_local_bias_2way(
         count.add(w);
         observed.add(w * y);
         exp0_sum += w * cm.mean;
+        if (!spec.grades.empty()) {
+          double mean_grade = 0.0;
+          for (int k = ag; k <= bg; ++k) mean_grade += spec.grades[k] * probs[k];
+          obs_grade.add(w * spec.grades.at(y));
+          exp_grade.add(w * mean_grade);
+          min_grade.add(w * spec.grades[ag]);
+          max_grade.add(w * spec.grades[bg]);
+        }
         minimum.add(w * ag);
         width.add(w * (bg - ag));
         slope_sum.add(w * slope);
@@ -2020,10 +2037,14 @@ inline std::vector<FastFitOutput::LocalBiasCell> compute_local_bias_2way(
       const double target_sum = obs_sum + cell.adjustment;
       const double origin = obs_cnt * spec.rating_min;
       cell.obs_count = obs_cnt;
-      cell.obs_score = origin + obs_sum;
-      cell.exp_score = origin + exp0_sum;
-      cell.min_score = origin + minimum.value;
-      cell.max_score = origin + minimum.value + span;
+      // The likelihood and endpoint correction always use category indices.
+      cell.obs_index = obs_sum;
+      cell.exp_index = exp0_sum;
+      cell.index_span = span;
+      cell.obs_score = spec.grades.empty() ? origin + obs_sum : obs_grade.value;
+      cell.exp_score = spec.grades.empty() ? origin + exp0_sum : exp_grade.value;
+      cell.min_score = spec.grades.empty() ? origin + minimum.value : min_grade.value;
+      cell.max_score = spec.grades.empty() ? origin + minimum.value + span : max_grade.value;
       cell.adjusted_score = origin + target_sum;
       cell.df = (obs_cnt > 1.0) ? (obs_cnt - 1.0) : kNaN;
 

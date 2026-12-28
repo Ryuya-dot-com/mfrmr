@@ -46,6 +46,8 @@
 #'   same ratings with different population mean terms or SD assumptions.
 #'   Keep the measurement model, category support, anchors, facet constraints
 #'   and integration settings the same. Both fits use the same contrast weights.
+#' @param selection Optional assignment and second-reading rules as in
+#'   `check_mfrm_connectivity()`. See the help page for scope and holds.
 #' @param readiness_scope `"strict"` (default) uses the usual calibration
 #'   and contrast checks. With local separation in RSM or PCM fits,
 #'   `"partial"` can recover model-based contrasts among non-separated
@@ -111,6 +113,11 @@
 #' that a particular contrast requires those assumptions. Use `Status` and
 #' `DecisionReason` for programmatic comparisons. Without a tolerance the
 #' table describes interval availability and omits a practical decision.
+#'
+#' Where available, `calibration_note` explains a conditional category count
+#' at its attainable limit or a population variance hold. A boundary in
+#' the full fit alone cannot establish separation of this specific contrast.
+#' Check [mfrmr_messages] for the individual diagnostics.
 #'
 #' Use `summary()` for the complete contrast table, `coef()` for named estimates
 #' and `vcov()` for their joint covariance. `confint()` returns two-sided Wald
@@ -353,10 +360,12 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
                            level = 0.95, se_type = c("model", "sandwich"), response_id = NULL, tolerance = NULL,
                            leave_one_out = c("none", "shared", "person", "response"),
                            population_alternative = NULL,
-                           readiness_scope = c("strict", "partial")) {
+                           readiness_scope = c("strict", "partial"), selection = NULL) {
   leave_one_out <- match.arg(leave_one_out)
   readiness_scope <- match.arg(readiness_scope)
   if (!inherits(fit, "mfrm_testlet")) .mfrm_validate_fit(fit)
+  if (!is.null(selection) && (inherits(fit, "mfrm_testlet") || leave_one_out != "none"))
+    stop("Selection checks require the original additive fit without deletion refits.", call. = FALSE)
   if (missing(facet)) .mfrm_contrast_target(fit, contrasts, "facet")
   if (!is.null(population_alternative)) .mfrm_check_population_pair(fit, population_alternative)
   if (leave_one_out != "none" && (inherits(fit, "mfrm_testlet") ||
@@ -377,6 +386,12 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
     stop("Choose one fitted base facet.", call. = FALSE)
   if (!is.character(study_id) || length(study_id) != 1L)
     stop("Supply one character study identifier.", call. = FALSE)
+  hold <- enc[["cml_selection_hold"]]
+  if (length(hold))
+    stop(errorCondition(paste("Contrast withheld.", hold, .mfrm_review_action(hold)),
+                        class = "mfrm_selection_withheld"))
+  if (!is.null(selection))
+    advice <- .mfrm_contrast_selection(fit, facet, response_id, selection)
   labels <- names(contrasts)
   if (!is.list(contrasts) || !length(contrasts) || is.null(labels) || anyNA(labels) ||
       any(!nzchar(trimws(labels))) || anyDuplicated(labels))
@@ -678,12 +693,16 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
     report$Status[ok] <- "scale_weakly_identified"
     .mfrm_warn_joint("review")
   }
+  if (!is.null(selection)) {
+    report$SelectionStatus <- advice$Status
+    report$SelectionReason <- advice$Reason
+  }
   report$NonuniqueValue <- nonunique
   design <- data.frame(Study = study_id, Model = fit$model, Estimator = fit$method,
     InputRows = if (!is.null(enc$retained_rows) && !is.null(enc$omitted_rows))
       length(enc$retained_rows) + length(enc$omitted_rows) else NA_integer_,
     RetainedRows = fit$n_obs, Persons = fit$n_person, Subsets = fit$connectivity$n_subsets,
-    ScoreMin = fit$rating_min, ScoreMax = fit$rating_max,
+    ScoreMin = min(.mfrm_rating_values(fit)), ScoreMax = max(.mfrm_rating_values(fit)),
     StepFacet = if (!is.null(fit$step_formula)) .mfrm_step_label(fit$encoding) else fit$step_facet %||% "shared",
     CenteringScope = enc$centering_policy %||% c("remainder or auto", "facet")[1L + (enc$centering_scope %||% 0L)],
     FacetNoncentered = as.logical(enc$facet_noncenter[index]),
@@ -709,9 +728,11 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
        facet_counts = vapply(enc$facet_levels[enc$base_facets], length, integer(1)),
        exposure = exposure, overlap = overlap$table, steps = fit$steps, anchors = enc$anchor_application),
        class = c("mfrm_contrasts", "list"))
+  if (any(startsWith(report$Status, "inference_not_ready")))
+    result$calibration_note <- .mfrm_boundary_detail(ready)
   if (!is.null(population_alternative)) {
     alt <- mfrm_contrasts(population_alternative, contrasts, facet, study_id, level, se_type,
-                          response_id, tolerance)
+                          response_id, tolerance, selection = selection)
     result$design$Population <- .mfrm_population_label(fit)
     result$design$AlternativePopulation <- .mfrm_population_label(population_alternative)
     result$population_sensitivity <- .mfrm_population_sensitivity(result$estimates, alt$estimates)
@@ -898,6 +919,7 @@ print.mfrm_contrasts <- function(x, ..., row.names = FALSE, details = FALSE) {
               tab$Interval[1L], tab$IntervalScope[1L]), collapse = " | "), "\n", sep = "")
   .mfrm_print_comparisons(tab, x$weights, details)
   if (length(x$panel_note)) cat(strwrap(x$panel_note), sep = "\n")
+  if (length(x$calibration_note)) cat(strwrap(x$calibration_note), sep = "\n")
   if ("Decision" %in% names(tab))
     cat(sprintf("Tolerance [%s, %s] logits. Decisions use unrounded limits.\n",
                 tab$ToleranceLower[1L], tab$ToleranceUpper[1L]))
@@ -1041,9 +1063,9 @@ confint.mfrm_contrasts <- function(object, parm = NULL, level = object$estimates
       key <- match(side, unique(side))
       first <- idx[!duplicated(key)]
       g <- enc$step_group0[idx] + 1L
-      totals <- rowsum(cbind(ScoreTotal = enc$score0[idx] + enc$rating_min,
-        MinimumTotal = enc$step_cat_min[g] + enc$rating_min,
-        MaximumTotal = enc$step_cat_max[g] + enc$rating_min), key, reorder = FALSE)
+      totals <- rowsum(cbind(ScoreTotal = .mfrm_rating_values(enc)[enc$score0[idx] + 1L],
+        MinimumTotal = .mfrm_rating_values(enc)[enc$step_cat_min[g] + 1L],
+        MaximumTotal = .mfrm_rating_values(enc)[enc$step_cat_max[g] + 1L]), key, reorder = FALSE)
       levels <- split(as.character(d[[facet]][idx]), key)
       details[[i]] <- data.frame(Contrast = rownames(weights)[i], Person = as.character(d[[enc$person_col]][first]),
         Response = if (is.null(response_id)) NA_character_ else as.character(d[[response_id]][first]),

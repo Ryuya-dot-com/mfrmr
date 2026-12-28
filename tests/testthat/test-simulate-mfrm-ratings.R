@@ -55,3 +55,54 @@ test_that("Invalid specifications fail before drawing or recycling", {
   expect_error(draw(1e308, c(0, 0)), "finite category logits")
   expect_identical(.Random.seed, before)
 })
+
+test_that("Rating draws respect finite log odds at endpoints and after a large location shift", {
+  draw <- simulate_mfrm_ratings
+  expect_identical(draw(c(1000, -1000), -2:2, rating_min = 1,
+                        uniforms = c(low = 0, high = 1)), c(low = 1L, high = 6L))
+  # The fourth mass is exp(2) times each of the first three, even after a shift.
+  u <- c(.05, .15, .20, .6)
+  for (origin in c(0, 1e16)) {
+    tau <- origin + c(0, 0, -2)
+    for (s in list(tau, matrix(tau, 4, 3, byrow = TRUE))) {
+      expect_identical(draw(rep(origin, 4), s, uniforms = u), c(0L, 1L, 2L, 3L))
+    }
+  }
+})
+
+test_that("Sparse assignments keep person predictors, step rows and matched draws aligned", {
+  d <- expand.grid(person = 1:4, rater = 1:2, criterion = 1:2)
+  theta <- c(-1, 0, .4, 1)
+  eta <- theta[d$person] - c(-.79, .79)[d$rater] - c(-.2, .2)[d$criterion]
+  u <- (seq_len(nrow(d)) - .5) / nrow(d)
+  pcm <- outer(c(1.45, .55)[d$criterion], -2:2)
+  draw <- simulate_mfrm_ratings
+  shared <- draw(eta, -2:2, uniforms = u)
+  separate <- draw(eta, pcm, uniforms = u)
+  expect_false(identical(shared, separate))
+  keep <- c(15, 2, 8, 4, 12, 1, 9)
+  expect_identical(draw(eta[keep], pcm[keep, , drop = FALSE], uniforms = u[keep]), separate[keep])
+  expect_identical(draw(eta[keep], -2:2, uniforms = u[keep]), shared[keep])
+  # Widening a rater's steps can reduce use of the extremes at fixed severity.
+  expect_identical(draw(c(0, 0), outer(c(1, 2), -2:2), uniforms = c(.01, .01)), c(0L, 1L))
+})
+
+test_that("A missing category in one simulated PCM ladder does not redefine the scale", {
+  withr::local_seed(721001)
+  d <- expand.grid(Person = 1:96, Rater = 1:2, Criterion = 1:2)
+  theta <- .65 + .70 * rnorm(96)
+  eta <- theta[d$Person] - c(-.79, .79)[d$Rater] - c(-.2, .2)[d$Criterion]
+  tau <- outer(c(1.45, .55)[d$Criterion], -2:2)
+  d$Score <- simulate_mfrm_ratings(eta, tau)
+  expect_equal(tapply(d$Score, d$Criterion, min)[[1L]], 1L)
+  expect_equal(min(d$Score), 0L)
+  fit <- suppressWarnings(fit_mfrm(d, person = "Person", facets = c("Rater", "Criterion"),
+    score = "Score", method = "MML", model = "PCM", step_facet = "Criterion",
+    rating_min = 0, rating_max = 5))
+  expect_equal(fit$rating_min, 0)
+  expect_equal(fit$step_support_audit$unobserved_by_group[["1"]], 0)
+  expect_true("unobserved_step_category" %in% fit$readiness$reason_codes)
+  expect_false(any(fit$readiness$local$persons$LocalReady))
+  gap <- mfrm_contrasts(fit, list(gap = c("2" = 1, "1" = -1)), facet = "Rater")
+  expect_true(is.na(gap$estimates$SE))
+})

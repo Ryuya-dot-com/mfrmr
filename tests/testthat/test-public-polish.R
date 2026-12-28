@@ -125,7 +125,7 @@ test_that("missing interaction cells cannot change pass decisions under relabell
   card <- render_mfrm_report(wf, rater = "R02")
   expect_match(card, "Defer rater judgments")
   expect_false(grepl("X01|SeverityLogit|FairM", card))
-  expect_true(all(grepl("assignments", tidy(wf)$action)))
+  expect_true(all(grepl("assignments", tidy(wf, "raters")$action)))
   expect_output(print(wf$fit), "mfrmr_messages")
   expect_output(print(summary(wf$fit)), "mfrmr_messages")
   expect_output(print(wf), "Pass counts and rates are unavailable")

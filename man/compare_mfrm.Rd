@@ -14,6 +14,12 @@ different models. Report the likelihood, retained rows, \code{BICUnit},
 \code{BIC_N}, and the restrictions tested. Check \code{comparison_basis}
 for the reason behind a missing delta or test.
 
+For ordinary models, restrictions are matched by facet and level labels,
+including the owner of each step and both labels of a facet pair.
+Changing the factor order does not change the restrictions. The entire
+sequence must be compatible. For example, a common-step model followed by
+two PCM fits with different step facets does not establish a nested chain.
+
 For RSM and PCM MML, the nesting test includes containment of person-level
 mean designs and any restriction on the log SD. With centered facets, a
 specified zero mean and positive SD impose two restrictions relative to a
@@ -68,7 +74,7 @@ compare_mfrm(
   the design grid (default 1).}
   \item{labels}{Optional character vector of model labels.}
   \item{warn_constraints}{Logical; whether to warn when compared models lack comparable likelihoods (for example differing in estimation method, retained observations, weights, integration settings, or numerical readiness) or when \code{nested = TRUE} finds non-nested parameter subspaces.}
-  \item{cut_scores}{For an additive and testlet pair only, optional strictly
+  \item{cut_scores}{Testlet comparisons require an additive fit without individual person anchors. Use \code{list(logit = 0)} to specify ability units explicitly. A fair-score list is rejected. For an additive and testlet pair only, optional strictly
   increasing finite cut scores in logits. Names can identify the cuts.}
   \item{facet_contrasts}{For the same pair, a named list of zero-sum
   weight vectors as in \code{\link{mfrm_contrasts}}. The remaining
@@ -91,7 +97,8 @@ For a testlet comparison, \code{persons} matches EAPs and posterior SDs by
 person ID, \code{facets} matches estimates by facet and level, and
 \code{score_summary} counts comparable and unavailable persons. With cuts,
 \code{classification} counts upward and downward crossings per cut, and
-\code{persons} includes categories numbered from 1. With contrasts,
+\code{persons} includes categories numbered from 1. When no EAP pairs are
+comparable, the crossing counts and \code{Changed} are \code{NA}. With contrasts,
 \code{contrasts} pairs the point estimates, SEs, intervals, and statuses.
 With a tolerance, \code{DecisionChanged} is missing unless both intervals
 were provided. The printed summary omits individual records.

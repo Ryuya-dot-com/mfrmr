@@ -3,7 +3,7 @@
     "slope_reference", "slope_type", "gpcm_mml_identification", "gpcm_scale_unit", "rating_min", "rating_max", "weight", "anchors",
     "group_anchors", "dummy_facets", "noncenter_facet", "positive_facets", "centering_scope", "population_formula",
     "person_data", "person_id", "population_sd", "step_constraints", "category_support", "category_policy", "facet_formulas",
-    "facet_data", "facet_interactions", "interaction_policy", "on_unmatched_anchor", "repeated_ratings"), "missing_codes", "step_formula")
+    "facet_data", "facet_interactions", "interaction_policy", "on_unmatched_anchor", "repeated_ratings"), "missing_codes", "step_formula", "rating_levels", "rating_records")
 
 .mfrm_fit_control_keys <- function() c("quad_points", "mml_integration", "maxit", "reltol", "facet_shrinkage",
 "facet_prior_sd", "interaction_prior_sd", "slope_prior_sd", "jml_penalty", "person_score",
@@ -19,7 +19,7 @@
     interaction_prior_sd = NULL, slope_prior_sd = NULL, quad_points = 31L,
     mml_integration = "auto", xtreme = 0, jml_penalty = "none", whexact = FALSE, facets_compat = FALSE, bias_facets = NULL, warn_connectivity = TRUE,
     maxit = 400L, reltol = 1e-09, missing_codes = NULL, on_unmatched_anchor = "error", repeated_ratings = "review",
-    max_categories = 50L)
+    max_categories = 50L, rating_levels = NULL)
 
 .mfrm_fit_names <- function() {
     names(.mfrm_fit_defaults())
@@ -70,12 +70,21 @@
         stop("Unsupported or unknown entries in `spec`: ", paste(extra, collapse = ", "), ".", .mfrm_argument_hint(extra),
             call. = FALSE)
     }
-    if (!identical(caller, "fit_mfrm()") && !is.null(spec$step_constraints)) {
+    if (identical(caller, "describe_mfrm_data()") && !is.null(spec$step_constraints)) {
         stop(caller, " does not support `step_constraints`. Use fit_mfrm().", call. = FALSE)
     }
-    if (!identical(caller, "fit_mfrm()") && !is.null(spec$step_formula))
+    if (identical(caller, "describe_mfrm_data()") && !is.null(spec$step_formula))
         stop(caller, " does not support `step_formula`. Use fit_mfrm().", call. = FALSE)
     spec
+}
+
+# Validate explicit sources before adding defaults (including NULLs).
+.mfrm_check_setting_sources <- function(direct, spec, control = list()) {
+    duplicate <- intersect(direct, c(names(spec), names(control)))
+    if (length(duplicate))
+        stop("Specify each setting once (conflict between direct arguments and `spec` or `control`): ",
+             paste(duplicate, collapse = ", "), ".", call. = FALSE)
+    invisible(NULL)
 }
 
 .mfrm_validate_control_list <- function(control, caller = "fit_mfrm()") {
@@ -142,15 +151,14 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
     facet_interactions = NULL, step_constraints = NULL, category_support = NULL, category_policy = NULL,
     facet_formulas = NULL, facet_data = NULL, person_score = c("auto",
         "EAP", "WLE"), warn_connectivity = TRUE, spec = NULL, control = list(), ..., formula = NULL,
-    step_formula = NULL) {
+    step_formula = NULL, rating_levels = NULL, rating_records = NULL) {
     mc <- match.call(expand.dots = FALSE)
     formal_supplied <- setdiff(names(as.list(mc)[-1L]), c("...", "spec", "control", "formula"))
     spec_list <- .mfrm_validate_spec_list(spec, "fit_mfrm()")
-    if ("step_formula" %in% formal_supplied && "step_formula" %in% names(spec_list))
-        stop("Specify 'step_formula' once, directly or in 'spec'.", call. = FALSE)
     ctrl_list <- .mfrm_validate_control_list(control, "fit_mfrm()")
+    .mfrm_check_setting_sources(formal_supplied, spec_list, ctrl_list)
     core_formal_names <- c("data", "person", "facets", "score", "model", "method", "step_facet", "step_formula", "slope_facet",
-        "rating_min", "rating_max", "weight", "anchors", "group_anchors", "population_formula", "person_data",
+        "rating_min", "rating_max", "rating_levels", "rating_records", "weight", "anchors", "group_anchors", "population_formula", "person_data",
         "population_sd", "facet_interactions", "step_constraints", "category_support", "category_policy",
         "facet_formulas", "facet_data", "person_score", "warn_connectivity")
     advanced_names <- setdiff(.mfrm_fit_names(), core_formal_names)
@@ -221,6 +229,7 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
                  paste(conflicts, collapse = ", "), ".", call. = FALSE)
         resolved[names(design)] <- design
     }
+    if (is.null(resolved$rating_levels)) resolved$rating_levels <- NULL
     if (is.null(resolved$step_formula)) {
         # Preserve the specification hashes of single-facet fits.
         resolved$step_formula <- NULL
@@ -228,12 +237,22 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
         .mfrm_check_step_spec(resolved)
         resolved$step_formula <- stats::as.formula(call("~", resolved$step_formula[[2L]]), env = baseenv())
     }
+    records <- resolved[["rating_records"]]
+    resolved$rating_records <- NULL
+    if (!is.null(records)) records <- .mfrm_record_options(records)
     fit <- do.call(.mfrm_estimate, resolved)
     if (!is.null(formula)) {
         if (length(fit$encoding$interaction_meta) != length(design$facet_interactions))
             stop("Each formula interaction needs at least two retained levels in each facet.", call. = FALSE)
         fit$formula <- stats::as.formula(call("~", formula[[2L]]), env = baseenv())
     }
+    if (!is.null(records)) {
+        cols <- c(fit$encoding$person_col, fit$encoding$base_facets, "Initial", "Selected")
+        if (is.data.frame(records$plan) && !anyDuplicated(names(records$plan)))
+            records$plan <- as.data.frame(records$plan)[intersect(cols, names(records$plan))]
+        fit$encoding$rating_records <- records
+    }
+    fit <- .mfrm_store_person_review(fit)
     fit$provenance <- .mfrm_calibration_provenance(fit, resolved)
     fit$refit_signature <- .mfrm_refit_signature(fit)
     fit
@@ -350,6 +369,7 @@ prepare_mfrm_population_scaffold <- function(data, person, population_formula = 
     response_rows_retained <- sum(response_keep)
     response_rows_omitted <- sum(!response_keep)
     terms_obj <- attr(mf, "terms", exact = TRUE) %||% stats::terms(population_formula)
+    .mfrm_check_covariate_terms(terms_obj, "`population_formula`")
     mm <- tryCatch(stats::model.matrix(terms_obj, data = mf, contrasts.arg = population_contrasts), error = function(e) {
         stop("Could not build the latent-regression design matrix from `person_data`. ", "Original error: ",
             conditionMessage(e), call. = FALSE)
@@ -646,22 +666,16 @@ resolve_mfrm_category_policy <- function(keep_original, category_policy, keep_or
 describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL, weight = NULL, rating_min = NULL,
     rating_max = NULL, keep_original = TRUE, missing_codes = NULL, include_person_facet = FALSE, include_agreement = TRUE,
     rater_facet = NULL, context_facets = NULL, agreement_top_n = NULL, expected_design = NULL, min_linking_persons = 2L,
-    category_policy = NULL, repeated_ratings = c("review", "independent"), comparisons = NULL, spec = NULL) {
+    category_policy = NULL, repeated_ratings = c("review", "independent"), comparisons = NULL, spec = NULL, rating_levels = NULL, rating_records = NULL) {
     mc <- match.call(expand.dots = FALSE)
     formal_supplied <- setdiff(names(as.list(mc)[-1L]), "spec")
     spec_list <- .mfrm_validate_spec_list(spec, "describe_mfrm_data()")
-    desc_spec_keys <- c("person", "facets", "score", "weight", "rating_min", "rating_max", "keep_original",
+    desc_spec_keys <- c("person", "facets", "score", "weight", "rating_min", "rating_max", "rating_levels", "rating_records",
         "missing_codes", "category_policy", "repeated_ratings")
-    for (nm in intersect(names(spec_list), desc_spec_keys)) {
-        if (!nm %in% formal_supplied) {
-            assign(nm, spec_list[[nm]], envir = environment())
-        }
-    }
-    if ("keep_original" %in% formal_supplied && !"category_policy" %in% formal_supplied) {
-        category_policy <- NULL
-    }
-    keep_original_supplied <- ("keep_original" %in% formal_supplied) || ("keep_original" %in% names(spec_list) &&
-        !"category_policy" %in% formal_supplied)
+    .mfrm_check_setting_sources(formal_supplied, spec_list)
+    for (nm in intersect(names(spec_list), desc_spec_keys))
+        assign(nm, spec_list[[nm]], envir = environment())
+    keep_original_supplied <- "keep_original" %in% formal_supplied
     if (!is.character(person) || length(person) != 1L || is.na(person) || !nzchar(person)) {
         stop("`person` must be a single non-empty character string naming the person column.", call. = FALSE)
     }
@@ -679,12 +693,19 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
         stop("`min_linking_persons` must be a positive integer.", call. = FALSE)
     }
     min_linking_persons <- as.integer(round(min_linking_persons))
+    records <- .mfrm_record_options(rating_records, expected_design, rater_facet, c(person, facets))
+    expected_design <- records$plan
     expected_design_normalized <- normalize_expected_mfrm_design(expected_design = expected_design, person = person,
         facets = facets)
     prep <- prepare_mfrm_data(data = data, person_col = person, facet_cols = facets, score_col = score, rating_min = rating_min,
         rating_max = rating_max, weight_col = weight, keep_original = keep_original, missing_codes = missing_codes,
-        repeated_ratings = repeated_ratings, allow_single_person = TRUE)
+        repeated_ratings = repeated_ratings, allow_single_person = TRUE, rating_levels = rating_levels)
     df <- prep$data
+    if (!is.null(rating_levels)) {
+        prep$rating_levels <- as.double(rating_levels)
+        df$Score <- rating_levels[df$score_k + 1L]
+        prep$omitted_data$Score <- rating_levels[prep$omitted_data$Score + 1L]
+    }
     df$Person <- as.character(df$Person)
     for (fc in prep$facet_names) df[[fc]] <- as.character(df[[fc]])
     selected_cols <- unique(c(person, facets, score, if (!is.null(weight)) weight))
@@ -701,12 +722,13 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
         WeightedN = sc_w,
         Percent = if (total_weight > 0) 100 * sc_w / total_weight else rep(NA_real_, length(sc_w))
     )
-    score_distribution <- .mfrm_left_join(tibble::tibble(Score = seq(prep$rating_min, prep$rating_max)),
+    score_distribution <- .mfrm_left_join(tibble::tibble(Score = rating_levels %||% seq(prep$rating_min, prep$rating_max)),
         observed_score_distribution, by = "Score")
     score_distribution$RawN <- .mfrm_replace_na(score_distribution$RawN, 0L)
     score_distribution$WeightedN <- .mfrm_replace_na(score_distribution$WeightedN, 0)
     score_distribution$Percent <- .mfrm_replace_na(score_distribution$Percent, 0)
-    score_distribution <- mfrm_original_score_labels(score_distribution, prep$score_map)
+    if (is.null(rating_levels)) score_distribution <- mfrm_original_score_labels(score_distribution, prep$score_map)
+    else score_distribution$InternalScore <- seq_along(rating_levels) - 1L
     # Use the full rubric, including unobserved levels, before summary truncation.
     k <- nrow(score_distribution)
     bands <- list(Minimum = 1L, Maximum = k)
@@ -761,14 +783,12 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
         }))
     if (isTRUE(include_agreement) && length(prep$facet_names) > 0) {
         known_facets <- c("Person", prep$facet_names)
-        if (is.null(rater_facet) || !nzchar(as.character(rater_facet[1]))) {
+        if (is.null(rater_facet)) {
             rater_facet <- infer_default_rater_facet(prep$facet_names)
         }
-        else {
-            rater_facet <- as.character(rater_facet[1])
-        }
-        if (is.null(rater_facet)) {
-            rater_facet <- NULL
+        else if (!is.character(rater_facet) || length(rater_facet) != 1L ||
+                 !is.null(dim(rater_facet)) || is.na(rater_facet)) {
+            stop("Specify a single rater_facet column.", call. = FALSE)
         }
         else if (!rater_facet %in% known_facets) {
             stop("`rater_facet` must match one of: ", paste(known_facets, collapse = ", "))
@@ -790,6 +810,7 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
             if (length(resolved_context) == 0) {
                 stop("`context_facets` must include at least one facet different from `rater_facet`.")
             }
+            resolved_context <- unique(c("Person", resolved_context))
             facet_cols <- c(rater_facet, resolved_context)
         }
         if (!is.null(rater_facet)) {
@@ -861,12 +882,25 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
             original_rating_max = prep$original_rating_max, rating_range_source = prep$rating_range_source %||%
                 "unknown", rating_min_source = prep$rating_min_source %||% "unknown", rating_max_source = prep$rating_max_source %||%
                 "unknown", unused_score_categories = prep$unused_score_categories, score_map = prep$score_map))
+    if (!is.null(rating_levels)) {
+        out$score_support$rating_levels <- as.double(rating_levels)
+        out$score_support$unused_score_categories <- rating_levels[prep$unused_score_categories + 1L]
+        out$overview$RatingMin <- out$score_support$rating_min <- min(rating_levels)
+        out$overview$RatingMax <- out$score_support$rating_max <- max(rating_levels)
+    }
+    assigned <- df[c("Person", facets)]
+    names(assigned)[1L] <- person
+    grades <- df$Score
+    if (is.null(rating_levels) && !is.null(prep$score_map))
+        grades <- mfrm_original_score_labels(df["Score"], prep$score_map)$OriginalScore %||% grades
+    out$person_intervals <- .mfrm_record_review(assigned, person, facets, grades, records,
+        nrow(prep$omitted_data))
     class(out) <- c("mfrm_data_description", class(out))
     out
 }
 
 recode_missing_codes <- function(data, columns = NULL, codes = c("99", "999", "-1", "N", "NA", "n/a",
-    ".", ""), numeric_codes = TRUE, verbose = FALSE) {
+    ".", ""), numeric_codes = TRUE, verbose = FALSE, score_column = NULL) {
     if (!is.data.frame(data))
         stop("`data` must be a data.frame.", call. = FALSE)
     if (is.null(columns))
@@ -883,12 +917,17 @@ recode_missing_codes <- function(data, columns = NULL, codes = c("99", "999", "-
         numeric(0)
     }
     num_codes <- num_codes[is.finite(num_codes)]
+    decimal_codes <- sort(unique(num_codes[num_codes != round(num_codes)]))
     counts <- integer(length(columns))
     names(counts) <- columns
     for (col in columns) {
         x <- data[[col]]
         if (is.character(x)) {
             hit <- trimws(x) %in% codes
+            # Numeric score text has the same meaning as a numeric column.
+            # Identifiers such as "001" retain their literal spelling.
+            if (col %in% score_column && length(num_codes))
+                hit <- hit | suppressWarnings(as.double(x)) %in% num_codes
         }
         else if (is.numeric(x)) {
             hit <- x %in% num_codes
@@ -896,6 +935,8 @@ recode_missing_codes <- function(data, columns = NULL, codes = c("99", "999", "-
         else {
             hit <- trimws(as.character(x)) %in% codes
         }
+        if (col %in% score_column && length(decimal_codes) && (is.numeric(x) || is.character(x)))
+            hit <- hit | !is.na(.mfrm_grade_index(suppressWarnings(as.double(x)), decimal_codes))
         n_hit <- sum(hit, na.rm = TRUE)
         counts[col] <- as.integer(n_hit)
         if (n_hit > 0L) {
@@ -923,6 +964,7 @@ print.mfrm_data_description <- function(x, ...) {
         cat("\nPlanned assignment coverage\n")
         print(structural, row.names = FALSE)
     }
+    .mfrm_print_person_intervals(x[["person_intervals"]])
     print_summary_sections(x, .mfrmr_summary_print_sections[["print.mfrm_data_description_01"]])
     if (!is.null(x$agreement$summary) && nrow(x$agreement$summary) > 0) {
         agreement_facet <- as.character(x$agreement$settings$rater_facet %||% "selected facet")
@@ -1038,7 +1080,8 @@ summary.mfrm_data_description <- function(object, digits = 3, top_n = 10, ...) {
         rownames(by_level) <- NULL
     }
     score_dist_full <- as.data.frame(object$score_distribution %||% data.frame(), stringsAsFactors = FALSE)
-    score_dist_full <- mfrm_original_score_labels(score_dist_full, object$score_support$score_map)
+    if (is.null(object$score_support$rating_levels))
+        score_dist_full <- mfrm_original_score_labels(score_dist_full, object$score_support$score_map)
     score_dist <- score_dist_full
     if (nrow(score_dist) > 0) {
         score_dist <- utils::head(score_dist, n = top_n)
@@ -1119,6 +1162,7 @@ summary.mfrm_data_description <- function(object, digits = 3, top_n = 10, ...) {
         agreement = agreement_tbl, agreement_settings = object$agreement$settings %||% list(), row_retention = row_retention, row_events = object$row_events,
         preparation_notes = preparation_notes, reporting_map = reporting_map, caveats = caveats, notes = notes,
         digits = digits)
+    out$person_intervals <- object[["person_intervals"]]
     class(out) <- "summary.mfrm_data_description"
     out
 }
@@ -1129,6 +1173,7 @@ print.summary.mfrm_data_description <- function(x, ...) {
         digits <- 3L
     cat("mfrm Data Description Summary\n")
     mfrmr_print_comparison_review(x$comparison_review)
+    .mfrm_print_person_intervals(x[["person_intervals"]])
     print_summary_sections(x, .mfrmr_summary_print_sections[["print.summary.mfrm_data_description_01"]],
         digits = digits)
     if (!is.null(x$row_retention) && nrow(x$row_retention) > 0 && "DroppedRows" %in% names(x$row_retention) &&
@@ -1204,6 +1249,20 @@ summary.mfrm_anchor_review <- function(object, digits = 3, top_n = 10, ...) {
     out
 }
 
+# Validate the requested set before subsetting. An absent level in another
+# wave is a separate question from a misspelled facet in the reference fit.
+.mfrm_check_facet_selection <- function(facets, available, allow_empty = FALSE) {
+    if (is.null(facets)) return(invisible(NULL))
+    if (!is.character(facets) || !is.null(dim(facets)) || (!length(facets) && !allow_empty) ||
+        anyNA(facets) || any(!nzchar(trimws(facets))) || anyDuplicated(facets))
+        stop("Supply unique, nonblank facet names.", call. = FALSE)
+    unknown <- setdiff(facets, available)
+    if (length(unknown))
+        stop("Unknown facet(s): ", paste(unknown, collapse = ", "),
+             ". Available: ", paste(available, collapse = ", "), ".", call. = FALSE)
+    invisible(NULL)
+}
+
 make_anchor_table <- function(fit, facets = NULL, include_person = FALSE, digits = NULL, readiness_policy = c("error",
     "review")) {
     .mfrm_validate_fit(fit)
@@ -1220,12 +1279,21 @@ make_anchor_table <- function(fit, facets = NULL, include_person = FALSE, digits
         stop("`fit` is not inference-ready for anchor export (", paste(reasons, collapse = "; "),
             "); resolve calibration issues or set `readiness_policy = 'review'`.", call. = FALSE)
     }
+    if (!isTRUE(fit$converged))
+        warning("Calibration did not converge. Exported values are optimizer endpoints for review only.",
+                call. = FALSE)
     out <- fit$facets[, c("Facet", "Level", "Estimate"), drop = FALSE]
     names(out)[3L] <- "Anchor"
+    .mfrm_check_facet_selection(facets, unique(out$Facet), allow_empty = include_person)
     if (!is.null(facets))
-        out <- out[out$Facet %in% as.character(facets), , drop = FALSE]
+        out <- out[out$Facet %in% facets, , drop = FALSE]
     if (isTRUE(include_person)) {
         p_ok <- is.finite(fit$person$Estimate)
+        pending <- p_ok & .mfrm_person_quadrature_blocked(fit)
+        if (isTRUE(fit$converged) && any(pending))
+            warning(sum(pending), " exported EAP(s) have unverified quadrature. ",
+                    "A linked fit treats these values as fixed. Refit with automatic integration before use.",
+                    call. = FALSE)
         key <- if ("Person" %in% fit$encoding$base_facets) fit$encoding$person_col else "Person"
         p_anc <- data.frame(Facet = rep(key, sum(p_ok)), Level = fit$person$Person[p_ok],
             Anchor = fit$person$Estimate[p_ok], stringsAsFactors = FALSE)

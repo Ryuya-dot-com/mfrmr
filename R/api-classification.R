@@ -28,10 +28,11 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
             ". Classification pass rates and Fair(M) averages may be severely shifted by the sum-to-zero origin; run sensitivity checks.",
             call. = FALSE)
     }
-    cut_scores <- mfrm_validate_cut_scores(cut_scores)
+    show_unit <- !missing(cut_scores)
+    cut_scores <- mfrm_validate_cut_scores(cut_scores, notify = show_unit)
     if (is.null(cut_scores))
         stop("Supply at least one true ability cut.", call. = FALSE)
-    operational_cuts <- mfrm_validate_cut_scores(operational_cuts)
+    operational_cuts <- mfrm_validate_cut_scores(operational_cuts, "operational_cuts", notify = FALSE)
     if (length(operational_cuts) != length(cut_scores)) {
         stop("Supply one `operational_cuts` value per true ability cut.", call. = FALSE)
     }
@@ -87,6 +88,9 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     } else {
         if (anyNA(facets) || anyNA(names(facets)))
             stop("`facets` must not contain missing names.", call. = FALSE)
+        if (!is.character(facets) || !is.null(dim(facets)) || any(!nzchar(trimws(facets))) ||
+            anyDuplicated(names(facets)) || anyDuplicated(facets))
+            stop("`facets` must map each model facet to a distinct, nonblank plan column exactly once.", call. = FALSE)
         if (is.null(names(facets))) {
             if (length(facets) != length(base_f))
                 stop("Unnamed `facets` must match model facets length.", call. = FALSE)
@@ -118,13 +122,18 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
         stop("Calibration bootstrap (`calibration_reps > 0`) is not supported for `mfrm_testlet`.", call. = FALSE)
     if (calibration_reps && (is.null(additional_plan) || is.null(theta_weights)))
         stop("Supply both `additional_plan` and `theta_weights` for calibration resampling.", call. = FALSE)
+    levels <- if (is_testlet) pr$rating_levels else enc$rating_levels
+    grades <- levels %||% (rating_min:(rating_min + n_cat - 1L))
     default_sum <- is.null(score_cuts)
+    score_cuts <- .mfrm_sum_cut(score_cuts, "score_cuts", grades, nrow(plan))
     if (!is.null(additional_plan)) {
         additional_plan <- if (is_testlet) {
             .mfrm_testlet_classification_plan(additional_plan, mapping, pr)
         } else {
             .mfrm_classification_plan(additional_plan, mapping, enc)
         }
+        combined_score_cuts <- .mfrm_sum_cut(combined_score_cuts, "combined_score_cuts",
+                                              grades, nrow(plan) + nrow(additional_plan))
         if (anyDuplicated(rbind(plan, additional_plan)))
             stop("The additional plan must not repeat any initial rating cells.", call. = FALSE)
         if (is_testlet) {
@@ -197,6 +206,8 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
         }
     } else {
         source <- .mfrm_readiness(fit)
+        hold <- .mfrm_person_record_hold(fit)
+        if (nzchar(hold)) source$person_record_hold <- hold
         if (identical(fit$method, "JML") && any(!.mfrm_jml_informative_persons(fit))) {
             source$reason_codes <- c(source$reason_codes, "boundary_not_scoring_ready:has_exclusions")
             source$ready <- FALSE
@@ -210,7 +221,7 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
         }
     }
 
-    score_map <- data.frame(ObservedScore = rating_min:(rating_min + n_cat - 1L),
+    score_map <- data.frame(ObservedScore = grades,
         InternalScore = rating_min:(rating_min + n_cat - 1L),
         CategoryScore = seq.int(0L, n_cat - 1L))
     cfg_model <- fit$model
@@ -412,7 +423,11 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
             marginal = eap_marg, classification_matrix = eap_joint)
     }
     notes <- c(
-        "Lee uses the sum after subtracting the rating minimum from each score. Rudner uses operational ability cuts in logits.",
+        if (!is.null(source$person_record_hold)) paste0(
+            "Fitted person inference withheld (", source$person_record_hold,
+            "). These projections assume the specified hypothetical plan and local independence."),
+        if (is.null(levels)) "Lee uses the sum after subtracting the rating minimum from each score. Rudner uses operational ability cuts in logits."
+        else "Lee cutoffs and expected sums use zero-based category indices. See calibration$score_map for original grades. Rudner uses operational ability cuts in logits.",
         if (default_sum) "The number of cuts determines their spacing on the sum scale. Changing the logit values alone leaves these sum cuts unchanged.",
         if (identical(cfg_model, "GPCM")) "Under GPCM, Rudner SEM uses discrimination-weighted Fisher information.",
         if (is_testlet) "Under mfrm_testlet, Lee integrates the summed-score PMF over testlet random effects. Effective information E[I_b / (1 + sigma^2_b * I_b)] is a Laplace approximation whose SEM can be slightly conservative (by a few percent) when testlet variance is large.",
@@ -432,6 +447,8 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     out <- list(table = table, probabilities = probabilities, scores = scores, cuts = cuts, marginal = marginal,
         classification_matrix = joint, population = population, rating_plan = plan, calibration = cal_out,
         source = source, settings = list(facets = mapping, readiness_policy = readiness_policy, category_rule = "lower_inclusive_upper_exclusive",
+            cut_units = c(cut_scores = "logit", operational_cuts = "logit",
+                          score_cuts = "category_sum", combined_score_cuts = "category_sum"),
             calibration = "fixed_point_estimates",
             repetition = if (is_testlet) "testlet_block_dependence_integrated" else "conditionally_independent_identical_plan",
             maximum_sum = max_sum,
@@ -441,6 +458,10 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
             score_cut_source = if (default_sum) "equal_spacing" else "supplied",
             rating_min = rating_min), notes = notes)
     if (!is.null(eap_normal_out)) out$eap_normal <- eap_normal_out
+    if (!is.null(levels)) {
+        out$settings$rating_levels <- levels
+        out$settings$rating_min <- levels[1L]
+    }
     if (fitted_population) {
         out$settings$theta_weights <- "fitted"
         out$notes <- c(out$notes, "The MML pilot population gives equal weight to each retained person's covariate profile. These weights stay fixed in calibration refits.")
@@ -460,6 +481,8 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
             stop("Supply one valid nondecreasing integer `combined_score_cuts` value per cut.", call. = FALSE)
         out$additional <- .mfrm_additional_ratings(fit, out, additional_plan, true, operational_cuts,
             if (!default_sum) score_cuts, combined_score_cuts, !is.null(theta_weights))
+        if (anyNA(out$additional$combined_decisions$RawSum))
+            out$notes <- c(out$notes, "Unequally spaced grades do not generally give a unique raw total for a multi-rating category sum. RawSum is withheld for those plans.")
         if (calibration_reps)
             out$additional$calibration <- .mfrm_additional_bootstrap(fit, out, true, calibration_reps, calibration_seed)
     }
@@ -890,12 +913,19 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     .mfrm_classification_result(theta, pmf_total, expected, info_total, score_cuts, operational_cuts)
 }
 
+.mfrm_raw_totals <- function(totals, n, enc) {
+    levels <- enc$rating_levels
+    if (is.null(levels)) return(totals + n * as.double(enc$rating_min))
+    if (n == 1L) return(levels[totals + 1L])
+    n * levels[1L] + .mfrm_grade_step(levels) * totals
+}
+
 # With unit weights and Rasch slopes, a plan's WLE depends on the total.
 # Use one admissible pattern per attainable total and the same scorer as predict().
 .mfrm_plan_decisions <- function(fit, plan, cuts, sum_cuts) {
     if (inherits(fit, "mfrm_testlet")) {
         totals <- seq.int(0L, nrow(plan) * as.integer(fit$prep$K))
-        map <- data.frame(SumScore = totals, RawSum = totals + nrow(plan) * as.double(fit$prep$rating_min))
+        map <- data.frame(SumScore = totals, RawSum = .mfrm_raw_totals(totals, nrow(plan), fit$prep))
         map$Category <- findInterval(totals, sum_cuts) + 1L
         return(map)
     }
@@ -904,7 +934,7 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     low <- enc$step_cat_min[group]
     span <- enc$step_cat_max[group] - low
     totals <- sum(low) + seq.int(0L, sum(span))
-    map <- data.frame(SumScore = totals, RawSum = totals + nrow(plan) * as.double(enc$rating_min))
+    map <- data.frame(SumScore = totals, RawSum = .mfrm_raw_totals(totals, nrow(plan), enc))
     if (!is.null(sum_cuts)) {
         map$Category <- findInterval(totals, sum_cuts) + 1L
         return(map)
@@ -914,7 +944,8 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     d[[enc$person_col]] <- index
     d[[enc$score_col]] <- as.double(enc$rating_min) + low +
         pmin(span, pmax(0, index - 1L - (cumsum(span) - span)))
-    scores <- stats::predict(fit, newdata = d, type = "wle")
+    # These are synthetic category indices. Missing codes apply to source grades only.
+    scores <- .mfrm_fixed_wle(fit, d, .mfrm_newdata_parameters(fit, d), incoming = FALSE)
     scores <- scores[match(seq_along(totals), scores$Person), ]
     map$WLE <- scores$Estimate
     map$Status <- scores$Status
@@ -1098,6 +1129,7 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     a <- initial$additional
     tab <- data.frame(ErrorReduction = a$marginal$ErrorReduction, Requested = reps,
         Attempted = 0L, Converged = 0L, Ready = 0L, Usable = 0L, BootstrapSE = NA_real_,
+        BootstrapStatus = "unavailable",
         Lower95 = NA_real_, Upper95 = NA_real_, FractionWorse = NA_real_)
     output <- function(reason, draws = NULL, by_score = NULL) {
         tab$Reason <- reason
@@ -1141,7 +1173,8 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     draws <- tryCatch(.mfrm_population_draws(fit, reps, seed, one), error = identity)
     if (inherits(draws, "error")) return(output(conditionMessage(draws)))
     by_score <- unclass(draws$Conditional)
-    dimnames(by_score) <- list(draws$Replicate, a$by_score$RawSum)
+    labels <- if (anyNA(a$by_score$RawSum)) paste0("SumScore=", a$by_score$SumScore) else a$by_score$RawSum
+    dimnames(by_score) <- list(draws$Replicate, labels)
     draws$Conditional <- NULL
     v <- draws$ErrorReduction[is.finite(draws$ErrorReduction)]
     n <- length(v)
@@ -1150,16 +1183,12 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     tab$Ready <- sum(draws$Ready)
     tab$Usable <- n
     if (n) tab$FractionWorse <- mean(v < 0)
-    if (n > 1L) tab$BootstrapSE <- stats::sd(v)
-    if (n >= 39L) {
-        ends <- stats::quantile(v, c(.025, .975), names = FALSE, type = 6L)
-        tab$Lower95 <- ends[1L]
-        tab$Upper95 <- ends[2L]
-    }
-    reason <- paste(c("Exploratory percentile limits may have less than 95% coverage.",
-        if (n < reps) "Some refits were unavailable. See replicates.",
-        if (any(nzchar(draws$Warning))) "Some refits emitted warnings. See replicates.",
-        if (n < 39L) "Limits require 39 usable refits." else if (n < 199L)
-            "Few refits give coarse tail estimates."), collapse = " ")
+    limits <- .mfrm_boot_limits(v, reps)
+    tab$BootstrapSE <- limits$se
+    tab$Lower95 <- limits$lower
+    tab$Upper95 <- limits$upper
+    tab$BootstrapStatus <- limits$status
+    reason <- paste(c(.mfrm_boot_note(limits$status),
+        if (any(nzchar(draws$Warning))) "Some refits emitted warnings. See replicates."), collapse = " ")
     output(reason, draws, by_score)
 }

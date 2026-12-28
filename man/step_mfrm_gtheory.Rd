@@ -16,7 +16,9 @@ step_mfrm_gtheory(
   g_data = NULL,
   g_facet_roles = NULL,
   g_fixed_weights = NULL,
-  g_method = c("auto", "urgenova", "reml", "anova", "minque0")
+  g_method = c("auto", "urgenova", "reml", "anova", "minque0"),
+  d_interval = "none",
+  d_level = 0.95
 )
 }
 \arguments{
@@ -48,6 +50,10 @@ forms an average. See \code{mfrm_g_study()} for estimator-specific restrictions.
 
 \item{g_data}{Optional separate table on which to fit the G-Study. Reported G-Study row counts refer to this input when supplied.}
 \item{g_method}{G-Study estimator: \code{"auto"} (default; selects \code{"reml"} automatically when \code{g_facet_roles} declares fixed facets with missing, unbalanced, nested, or replicated data, and \code{"urgenova"} otherwise), \code{"urgenova"}, \code{"reml"}, \code{"anova"}, or \code{"minque0"}.}
+\item{d_interval}{For REML count grids, choose \code{"none"} (point projections),
+\code{"mls"} (approximate individual intervals), or \code{"mean_square_region"}
+(conservative simultaneous intervals). See \code{\link{mfrm_d_study}} for assumptions.}
+\item{d_level}{Confidence level for the D-study intervals, strictly between zero and one.}
 \item{target_phi}{Target dependability index \eqn{\Phi}{Phi} (default \code{0.80}).}
 }
 \value{
@@ -79,6 +85,10 @@ identify separate G-Study variance components. Keep the calibrated workflow
 in a named object before running this step. If planning fails, use that
 object with \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}} and \code{\link[=render_mfrm_report]{render_mfrm_report()}} to review the
 ratings while you check the assignment and nesting assumptions.
+Measurement missing codes apply to the model columns in the workflow.
+Prepare additional scores and any separate \code{g_data} before this step.
+Zero or missing measurement weights do not exclude otherwise complete
+scores from the G-study. Supply retained ratings as \code{g_data} to match rows.
 The G-Study uses rows complete for its selected identifiers and scores.
 The report gives the number of rows included and omitted.
 Read \code{summary(wf)$g_study_provenance} to check which version and estimator

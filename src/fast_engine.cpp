@@ -50,6 +50,7 @@ writable::list bias_cells_to_r(const std::vector<mfrm_fast::FastFitOutput::Local
   const size_t n = cells.size();
   writable::integers level_a(n), level_b(n), raw_n(n);
   writable::doubles count(n), obs(n), exp(n), minimum(n), maximum(n), adjustment(n), adjusted(n), min_weight(n);
+  writable::doubles obs_index(n), exp_index(n), index_span(n);
   writable::doubles est(n), se(n), t(n), df(n), base_measure(n), target_measure(n);
   writable::strings endpoint(n), status(n);
   writable::list unused(n), groups(n);
@@ -62,6 +63,9 @@ writable::list bias_cells_to_r(const std::vector<mfrm_fast::FastFitOutput::Local
     count[i] = c.obs_count;
     obs[i] = c.obs_score;
     exp[i] = to_r_double(c.exp_score);
+    obs_index[i] = c.obs_index;
+    exp_index[i] = to_r_double(c.exp_index);
+    index_span[i] = c.index_span;
     minimum[i] = c.min_score;
     maximum[i] = c.max_score;
     adjustment[i] = c.adjustment;
@@ -81,6 +85,7 @@ writable::list bias_cells_to_r(const std::vector<mfrm_fast::FastFitOutput::Local
     "level_a"_nm = level_a, "level_b"_nm = level_b, "raw_obs_n"_nm = raw_n,
     "min_weight"_nm = min_weight,
     "obs_count"_nm = count, "obs_score"_nm = obs, "exp_score"_nm = exp,
+    "obs_index"_nm = obs_index, "exp_index"_nm = exp_index, "index_span"_nm = index_span,
     "min_score"_nm = minimum, "max_score"_nm = maximum, "adjustment"_nm = adjustment,
     "adjusted_score"_nm = adjusted, "endpoint"_nm = endpoint, "status"_nm = status,
     "unused"_nm = unused, "groups"_nm = groups, "base_measure"_nm = base_measure,
@@ -125,6 +130,12 @@ mfrm_fast::FastDesignSpec parse_design_spec_list(const list& ds) {
   spec.n_facets = facet_n_levels.size();
   spec.n_cat = as_cpp<int>(ds["n_cat"]);
   spec.rating_min = as_cpp<double>(ds["rating_min"]);
+  if (list_has_nonnull(ds, "rating_levels")) {
+    doubles labels(ds["rating_levels"]);
+    if (labels.size() != spec.n_cat || spec.rating_min != 0)
+      cpp11::stop("Invalid grade scale for encoded ratings.");
+    spec.grades.assign(labels.begin(), labels.end());
+  }
   spec.model_code = as_cpp<int>(ds["model_code"]);
   spec.step_facet = as_cpp<int>(ds["step_facet_idx"]);
   spec.centering_scope = list_has_nonnull(ds, "centering_scope")
@@ -533,8 +544,15 @@ writable::list mfrm_cpp_fast_connectivity_spec(list ds) {
 writable::list mfrm_cpp_fast_fit_spec(list ds, list ctrl_r) {
   auto spec = parse_design_spec_list(ds);
   auto ctrl = parse_control_list(ctrl_r);
+  ctrl.posterior_only = ctrl.method_code == 2 && list_has_nonnull(ctrl_r, "posterior_only") &&
+      as_cpp<bool>(ctrl_r["posterior_only"]);
   ctrl.check_interrupt = []() { cpp11::check_user_interrupt(); };
   auto res = mfrm_fast::run_fast_fit(spec, ctrl);
+  if (ctrl.posterior_only) {
+    using namespace cpp11::literals;
+    return writable::list({"EAP"_nm = vec_to_r(res.person_eap),
+                           "PosteriorSD"_nm = vec_to_r(res.person_psd)});
+  }
   return pack_fit_output(spec, res);
 }
 

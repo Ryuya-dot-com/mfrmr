@@ -30,8 +30,12 @@ apply_empirical_bayes_shrinkage <- function(fit, facet_prior_sd = NULL, shrink_p
         list(shrunk = est_sh, shrunk_se = se_sh, tau2 = tau2)
     }
     out <- fit
+    state <- .mfrm_readiness(fit)
+    # Borrowing information from noisy scores requires a usable input SE.
+    # Do not include a withheld score in either the mean or the prior variance.
     base_est <- out$facets$MLEEstimate %||% out$facets$Estimate
     base_se <- out$facets$MLEModelSE %||% out$facets$ModelSE
+    if (!state$ready) base_se[] <- NA_real_
     out$facets$ShrunkEstimate <- rep(NA_real_, nrow(out$facets))
     out$facets$ShrunkSE <- rep(NA_real_, nrow(out$facets))
     for (fnm in unique(out$facets$Facet)) {
@@ -58,6 +62,8 @@ apply_empirical_bayes_shrinkage <- function(fit, facet_prior_sd = NULL, shrink_p
     if (isTRUE(shrink_person)) {
         p_est <- out$person$MLEEstimate %||% out$person$Estimate
         p_se <- out$person$MLEModelSE %||% out$person$ModelSE
+        if (!state$ready) p_se[] <- NA_real_
+        p_se[nzchar(.mfrm_person_interval_reason(fit))] <- NA_real_
         pr <- shrink_vec(p_est, p_se, facet_prior_sd)
         out$person$ShrunkEstimate <- pr$shrunk
         out$person$ShrunkSE <- pr$shrunk_se

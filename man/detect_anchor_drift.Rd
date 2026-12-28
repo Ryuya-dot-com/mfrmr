@@ -14,7 +14,9 @@ detect_anchor_drift(
 }
 \arguments{
   \item{fits}{Named or unnamed list of two or more fitted \code{\link{fit_mfrm}} objects representing administration waves.}
-  \item{facets}{Optional character vector restricting drift screening to selected facets.}
+  \item{facets}{Optional character vector of distinct names to screen.
+  Each selected facet must exist in all waves. If the names are valid
+  but no levels are shared, the table has zero rows.}
   \item{drift_threshold}{Absolute logit displacement threshold for flagging (default \code{0.5}).}
   \item{flag_se_ratio}{Normal-reference cutoff (default 2). A tail
   probability below \code{2 * pnorm(-flag_se_ratio)} triggers a flag.
@@ -27,7 +29,11 @@ detect_anchor_drift(
   For example, use \code{c(first = 1, second = 0.5)} when the second wave's
   fixed location spacings were doubled. Use externally established values.}
   \item{alignment}{Per-facet alignment on the common levels. Use \code{"mean"} for analytic centered contrasts, \code{"median"} for a robust reference, or \code{"none"} for calibrations on a known common origin.}
-  \item{include_person}{Logical; whether to include common persons (default \code{FALSE}).}
+  \item{include_person}{Include common persons (default \code{FALSE}).
+  Their label is \code{"Person"} unless a facet has that name, in which
+  case the reference wave's person ID column name must be distinct from
+  all facets and is used as their label. When \code{facets} is supplied,
+  include this label in the selection to screen persons.}
 }
 \value{
 An S3 object of class \code{"mfrm_anchor_drift"} containing \code{table} (per-element \code{EstRef}, \code{EstWave}, \code{Drift}, \code{SE}, \code{z}, \code{pValue}, \code{Flagged}, and \code{Status}) and \code{reference}.
@@ -38,6 +44,12 @@ the flag is missing even when the point displacement exceeds the
 threshold. A missing flag supplies no evidence of stability. Report
 the reference, common levels, alignment and sample overlap. The flags
 are unadjusted screens across elements and waves.
+
+When either wave has unverified EAP quadrature for a matched person or
+the calibration failed to converge, the affected person displacements
+are diagnostic only. A warning and \code{Status} explain why the SE,
+test and flag are unavailable. Refit with automatic integration and
+review convergence before interpreting person drift.
 
 For full-predictor GMFRM, distinct common fixed element anchors determine the
 multiplier from their spacings within each facet. All such spacings must agree

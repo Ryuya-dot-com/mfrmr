@@ -3864,13 +3864,18 @@ writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi,
   const int J = person_ptr.size() - 1;
   const int N = r_obs0.size();
   const int M = quad_nodes.size();
-  const int n_u = K - 2;
 
   if (J < 1 || N < 1 || M < 1 || K < 2 || R < 1 || n_loc_blocks < 1 ||
       p_struct < 0 || x_obs0.size() != N || quad_weights.size() != M ||
+      N > std::numeric_limits<int>::max() / n_loc_blocks ||
       loc_idx0.size() != N * n_loc_blocks || person_ptr[0] != 0 ||
       person_ptr[J] != N) {
     stop("Invalid dimensions passed to `mfrm_cpp_drift_mml_eval()`.");
+  }
+  const int n_u = K - 2;
+  if (u_tilde_offset < R || u_tilde_offset > p_struct ||
+      static_cast<long long>(n_u) * (step_rater ? R : 1) != p_struct - u_tilde_offset) {
+    stop("Invalid drift parameter layout.");
   }
 
   std::vector<double> psi_v(static_cast<size_t>(n_tilde));
@@ -3922,12 +3927,17 @@ writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi,
   std::vector<int> loc_v(static_cast<size_t>(N) * static_cast<size_t>(n_loc_blocks));
   std::vector<double> eta_loc(static_cast<size_t>(N), 0.0);
   for (int i = 0; i < N; ++i) {
-    r_v[static_cast<size_t>(i)] = r_obs0[i];
-    x_v[static_cast<size_t>(i)] = x_obs0[i];
+    const int r = r_obs0[i], x = x_obs0[i];
+    if (r < 0 || r >= R || x < 0 || x >= K) {
+      stop("Invalid drift rater or category index.");
+    }
+    r_v[static_cast<size_t>(i)] = r;
+    x_v[static_cast<size_t>(i)] = x;
     double acc = 0.0;
     const int base_l = i * n_loc_blocks;
     for (int b = 0; b < n_loc_blocks; ++b) {
       const int idx = loc_idx0[base_l + b];
+      if (idx < 0 || idx >= u_tilde_offset) stop("Invalid drift location index.");
       loc_v[static_cast<size_t>(base_l + b)] = idx;
       acc += psi_v[static_cast<size_t>(idx)];
     }
@@ -3946,6 +3956,9 @@ writable::list mfrm_cpp_drift_mml_eval(doubles tilde_psi,
 
   int max_obs_j = 1;
   for (int j = 0; j < J; ++j) {
+    if (person_ptr[j + 1] <= person_ptr[j] || person_ptr[j + 1] > N) {
+      stop("Invalid drift person offsets.");
+    }
     const int cnt = person_ptr[j + 1] - person_ptr[j];
     if (cnt > max_obs_j) max_obs_j = cnt;
   }

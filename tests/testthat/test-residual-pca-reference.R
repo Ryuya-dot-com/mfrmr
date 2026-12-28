@@ -19,7 +19,8 @@ test_that("the reference retains incomplete assignments and reports each PCA sep
   expect_true(all(nzchar(r$Reason[is.na(r$Eigenvalue)])))
   x <- r$Eigenvalue[r$Facet == "Criterion"]
   expect_equal(tab$Usable[3], 33L)
-  expect_equal(tab$Upper95[3], sort(x)[ceiling(.95 * 34)])
+  expect_true(is.na(tab$Upper95[3]))
+  expect_match(tab$Reason[3], "2000 usable")
   expect_equal(tab$Median[3], median(x))
   expect_equal(tab$UpperTail[3], (sum(x >= tab$Eigenvalue[3]) + 1) / 34)
   pc <- z$residual_pca_by_facet$Criterion$pca
@@ -56,7 +57,7 @@ test_that("PCM reference matches explicit refits with unequal rubrics and WLE", 
     person_score = "WLE", population_sd = 1,
     control = list(quad_points = 31L, mml_integration = "fixed")))
   f <- calibrate(d)
-  expect_warning(z <- diagnose_mfrm(f, pca_reps = 3L, pca_seed = 8L), "at least 19")
+  expect_warning(z <- diagnose_mfrm(f, pca_reps = 3L, pca_seed = 8L), "at least 2000")
   expect_identical(z$residual_pca_mode, "facet")
   y <- simulate(f, 3L, seed = 8L, ability = "population")
   expect_equal(nrow(y), nrow(d) - 3L)
@@ -161,7 +162,7 @@ test_that("PCA and paired residuals use identical simulations without changing p
   expect_null(obs$gap_replicates)
   expect_equal(s$residual_gap$Gap, mean(s$residual_pairs$Gap))
   expect_equal(s$residual_gap$Usable, 19L)
-  expect_equal(s$residual_gap$Upper95, max(s$gap_replicates$Gap))
+  expect_true(is.na(s$residual_gap$Upper95))
   expect_equal(s$residual_gap$UpperTail, (1 + sum(s$gap_replicates$Gap >= s$residual_gap$Gap)) / 20)
   expect_output(print(summary(d)), "Matched residual correlations")
   expect_null(summary(d, unit = "Study")$rating_patterns$gap_replicates)

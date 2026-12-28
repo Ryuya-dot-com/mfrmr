@@ -182,12 +182,12 @@ test_that("pre-estimation category-span guard blocks undeclared 99/88 missing co
   expect_error(
     fit_mfrm_testlet(d99, "Person", testlet = "Task",
                      facets = c("Rater", "Criterion"), score = "Score"),
-    "missing_codes.*99|99.*missing_codes"
+    "99.*Replace missing scores with NA"
   )
   expect_error(
     fit_mfrm_drift(d99, person = "Person", rater = "Rater", time = "Wave",
                    score = "Score", facets = "Criterion"),
-    "missing_codes.*99|99.*missing_codes"
+    "99.*Replace missing scores with NA"
   )
   expect_error(
     mfrm_analysis(d99, "Person", c("Rater", "Criterion"), "Score"),

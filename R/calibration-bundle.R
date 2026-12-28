@@ -42,17 +42,19 @@
   }), ids), scores = as.double(round(scores)), weights = as.double(weights)))
 }
 
-.mfrm_scoring_scale_status <- function(fit) {
+# A finite score can still have no defensible uncertainty estimate.
+.mfrm_weight_review <- "nonunit_observation_weights_inference_unvalidated"
+.mfrm_point_reviews <- c(.mfrm_weight_review, "repeated_rating_cells_require_review")
+
+.mfrm_scoring_scale_status <- function(fit, ready = NULL) {
   fit <- .mfrm_refresh_steps(fit)
   enc <- fit$encoding
   lay <- fit$xi_layout
   exact <- .mfrm_ordinary_jml(fit)
   audit <- if (identical(fit$method, "JML")) .mfrm_current_boundary(fit) else fit$boundary_audit
   step_audit <- .mfrm_step_support_audit(fit)
-  ready <- .mfrm_readiness(fit)
-  non_blocking <- c("nonunit_observation_weights_inference_unvalidated",
-                    "repeated_rating_cells_require_review")
-  blocking <- setdiff(ready$reason_codes, non_blocking)
+  if (is.null(ready)) ready <- .mfrm_readiness(fit)
+  blocking <- setdiff(ready$reason_codes, .mfrm_point_reviews)
   local <- exact && length(audit$flat) > 0L && !isTRUE(audit$detected) &&
     !length(setdiff(blocking, c("structural_nonidentification",
       "conditional_location_rank_deficient", "disconnected_design",
@@ -155,7 +157,8 @@
   }
   out <- rep("", n)
   all_fixed <- !length(enc$interaction_meta) && !length(enc$slope_facets) &&
-    !any(c("optimizer_not_converged", "nonfinite_calibration", "unmatched_anchor", "factor_score_input") %in% scale_status$reason_codes)
+    !any(c("solver_error", "optimizer_not_converged", "nonfinite_calibration",
+           "unmatched_anchor", "factor_score_input") %in% scale_status$reason_codes)
   row_fixed <- rep(all_fixed, n) & scale_status$step_fixed[grp]
   for (f in seq_along(enc$base_facets)) {
     fnm <- enc$base_facets[f]
@@ -179,6 +182,7 @@
             "step_facet", "step_owners", "step_cat_min", "step_cat_max",
             "slope_formula", "slope_facets", "missing_codes", "repeated_ratings")
   encoding <- enc[keys]
+  encoding$rating_levels <- enc$rating_levels
   if (!is.null(enc$step_design)) {
     encoding$step_design <- enc$step_design
     encoding$step_design$group0 <- NULL
@@ -187,11 +191,15 @@
   encoding$interaction_meta <- lapply(enc$interaction_meta, function(im) {
     im[c("name", "facet_a", "facet_b", "facet_idx")]
   })
-  list(encoding = encoding, facets = fit$facets[c("Facet", "Level", "Estimate")],
+  parameters <- list(encoding = encoding, facets = fit$facets[c("Facet", "Level", "Estimate")],
        slopes = if (NROW(fit$slopes)) fit$slopes[c("Facet", "Level", "Estimate")],
        interactions = if (NROW(fit$interactions)) fit$interactions[c("Interaction", "Estimate")],
        step_cumulative = fit$step_cumulative,
        scale_status = .mfrm_scoring_scale_status(fit))
+  # Freeze only the decision, never the roster or individual rating records.
+  hold <- .mfrm_person_record_hold(fit)
+  if (nzchar(hold)) parameters$person_record_hold <- hold
+  parameters
 }
 
 .mfrm_calibration_provenance <- function(fit, resolved, previous = NULL) {
@@ -253,11 +261,12 @@
 #' @param bundle A calibration bundle returned by `mfrm_calibration_bundle()`.
 #' @param newdata Nonempty long-format data frame with the original person,
 #'   facet, score and any designated weight column. Include all testlet
-#'   columns for a testlet calibration.
+#'   columns for a testlet calibration. Supply original grades for a
+#'   calibration with `rating_levels`; the bundle retains the mapping.
 #' @param leave_one_out Optional name of a calibrated facet, such as `"Item"`
 #'   or `"Rater"` (for `mfrm_testlet`, any fixed facet or testlet column).
 #'   Omit each observed level in turn and rescore affected people.
-#' @param cut_scores Optional strictly increasing finite ability cut points in
+#' @param cut_scores Use `list(logit = 0)` to specify ability units explicitly. Optional strictly increasing finite ability cut points in
 #'   logits (WLE for `mfrm_fit`; EAP for `mfrm_testlet`). Category 1 is below
 #'   the first cut. Equality enters the higher category.
 #' @details
@@ -271,7 +280,13 @@
 #'   scale-identification information is missing, refit the original ratings
 #'   with [fit_mfrm()] or [fit_mfrm_testlet()]
 #'   as appropriate. This also applies to batch fits without provenance.
-#'   Scoring requires bundle format version 2.
+#'   Calibrations with `rating_levels` use format version 3 so older
+#'   scorers cannot mistake grades for category codes. Other calibrations
+#'   continue to use format version 2.
+#'   A rating record restriction follows both ordinary and companion testlet
+#'   calibrations into scoring. The manifest records `scoring_person_record_hold`.
+#'   Descriptive scores can remain available while SEs, categories and change
+#'   comparisons are withheld.
 #'
 #'   Save the bundle and the batch manifest. Distinguish the calibration label
 #'   (`bundle_version`) from the software versions used for calibration
@@ -290,6 +305,27 @@
 #'   header skipped. The specification records the resolved fitting arguments.
 #'   Actual solver controls and any fitted covariate designs have separate
 #'   fingerprints so that a data change can be traced to its source.
+#'
+#' The calibration's `repeated_ratings` setting applies to incoming ratings.
+#'   By default, multiple retained rows for the same person and all facet
+#'   levels (including testlet IDs) withhold that person's score, SE and
+#'   category with status `repeated_rating_cells_require_review`. Rows remain
+#'   in the audit even if grades differ. Review the original rating occasions.
+#'   Only when repeats are conditionally independent, use
+#'   `spec = list(repeated_ratings = "independent")` in [fit_mfrm()] or
+#'   `repeated_ratings = "independent"` in [fit_mfrm_testlet()] before freezing.
+#'   Unresolved repeats in the calibration affect all incoming scores.
+#'   Each deletion recomputes repeat status on the remaining ratings.
+#'   When the baseline is held, changes and decision comparisons remain unavailable.
+#'
+#' For ordinary WLE scoring, nonunit weights on retained calibration rows
+#'   affect everyone. Nonunit weights confined to incoming ratings affect
+#'   only the people whose scores use those weights. Where a point estimate
+#'   is available, `Status` is
+#'   `point_only/nonunit_observation_weights_inference_unvalidated`.
+#'   The point is descriptive. SEs, cut categories and change comparisons are
+#'   withheld because the weights alone do not establish independent information.
+#'   Zero-weight rows are excluded. Rescore older weighted batches before reporting.
 #'
 #' Scoring applies the calibration's missing-code, identifier and weight rules.
 #'   Each retained row must have known facet levels and a valid category for its
@@ -312,6 +348,8 @@
 #'   `scores` (Person, Estimate, SE and Status), `manifest` (a named character
 #'   vector) and `row_events` keyed to one-based incoming row numbers.
 #'   With `cut_scores`, `scores$Category` uses unrounded converged estimates.
+#'   Numerically unresolved nonzero differences leave the category and any
+#'   affected change count missing.
 #'   With `leave_one_out`, `influence` compares each exposed person's
 #'   score and uncertainty before and after removing all retained rows for
 #'   a level. These are WLE and conditional SE for an ordinary fit or EAP
@@ -374,7 +412,8 @@ mfrm_calibration_bundle <- function(fit, version) {
         !identical(.mfrm_sha256(provenance$specification), provenance$manifest[["specification_sha256"]]) ||
         !identical(.mfrm_sha256(provenance$effective_control), provenance$manifest[["actual_control_sha256"]]))
       stop("Calibration parameters or specification have changed since fitting.", call. = FALSE)
-    bundle <- c(list(format_version = 2L, version = unname(enc2utf8(version))), provenance,
+    format <- if (is.null(parameters$prep$rating_levels)) 2L else 3L
+    bundle <- c(list(format_version = format, version = unname(enc2utf8(version))), provenance,
                 list(parameters = parameters))
     bundle$sha256 <- .mfrm_sha256(bundle)
     return(structure(bundle, class = "mfrm_calibration_bundle"))
@@ -391,7 +430,8 @@ mfrm_calibration_bundle <- function(fit, version) {
       !identical(.mfrm_sha256(provenance$specification), provenance$manifest[["specification_sha256"]]) ||
       !identical(.mfrm_sha256(provenance$effective_control), provenance$manifest[["actual_control_sha256"]]))
     stop("Calibration parameters or specification have changed since fitting.", call. = FALSE)
-  bundle <- c(list(format_version = 2L, version = unname(enc2utf8(version))), provenance,
+  format <- if (is.null(parameters$encoding$rating_levels)) 2L else 3L
+  bundle <- c(list(format_version = format, version = unname(enc2utf8(version))), provenance,
               list(parameters = parameters))
   bundle$sha256 <- .mfrm_sha256(bundle)
   structure(bundle, class = "mfrm_calibration_bundle")
@@ -423,13 +463,21 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
     stop("Supply a supported mfrmr calibration bundle.", call. = FALSE)
   if (identical(bundle$format_version, 1L))
     stop("This calibration bundle uses format_version 1 without scale-identification metadata. Recreate it with fit_mfrm() and mfrm_calibration_bundle().", call. = FALSE)
-  if (!identical(bundle$format_version, 2L) || !is.list(bundle$parameters$scale_status))
+  if (!(identical(bundle$format_version, 2L) || identical(bundle$format_version, 3L)) ||
+      !is.list(bundle$parameters$scale_status))
     stop("Supply a supported mfrmr calibration bundle.", call. = FALSE)
   if (!identical(bundle$sha256, .mfrm_sha256(unclass(bundle)[names(bundle) != "sha256"])))
     stop("Calibration bundle SHA-256 mismatch.", call. = FALSE)
   if (identical(bundle$parameters$fit_class, "mfrm_testlet"))
     return(.score_testlet_bundle(bundle, newdata, leave_one_out = leave_one_out, cut_scores = cut_scores))
+  .mfrm_reject_offset(bundle$specification$population_formula, "saved `population_formula`")
+  for (f in bundle$specification$facet_formulas)
+    .mfrm_reject_offset(f, "saved `facet_formulas`")
   parameters <- bundle$parameters
+  # Read fit-time reviews from the verified manifest, including older bundles.
+  reasons <- unname(bundle$manifest["calibration_readiness_reasons"])
+  parameters$calibration_repeat_review <- grepl("repeated_rating_cells_require_review", reasons, fixed = TRUE)
+  parameters$calibration_weight_review <- grepl(.mfrm_weight_review, reasons, fixed = TRUE)
   enc <- parameters$encoding
   if (!is.null(leave_one_out) && (!is.character(leave_one_out) || length(leave_one_out) != 1L ||
       !is.null(dim(leave_one_out)) || !leave_one_out %in% enc$base_facets))
@@ -442,35 +490,33 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
   if (length(missing)) stop("Missing scoring column(s): ", paste(missing, collapse = ", "), ".", call. = FALSE)
   if (anyDuplicated(names(newdata)[names(newdata) %in% columns]))
     stop("Scoring column names must be unique.", call. = FALSE)
-  recoded <- .mfrm_recode_fit_input(newdata, enc$person_col, enc$base_facets, enc$score_col, enc$missing_codes)
-  input <- .mfrm_ingest_ratings(recoded, enc$person_col, enc$base_facets, enc$score_col, enc$weight_col)
-  events <- .mfrm_row_events(newdata, recoded, input, c(enc$person_col, enc$base_facets),
+  batch <- .mfrm_wle_batch(parameters, newdata)
+  input <- batch$input
+  events <- .mfrm_row_events(newdata, batch$recoded, input, c(enc$person_col, enc$base_facets),
                              enc$score_col, enc$weight_col, enc$repeated_ratings)
   keep <- input$keep
-  retained <- input$data[keep, , drop = FALSE]
-  persons <- .mfrm_sort_levels(input$data[[enc$person_col]])
-  scores <- data.frame(Person = persons, Estimate = rep(NA_real_, length(persons)),
-                       SE = rep(NA_real_, length(persons)), Status = rep("no_usable_ratings", length(persons)))
-  rows <- NULL
-  if (any(keep)) {
-    rows <- .mfrm_newdata_parameters(parameters, retained)
-    scored <- .mfrm_fixed_wle(parameters, retained, rows, which(keep))
-    scores[match(scored$Person, persons), ] <- scored
-  }
+  retained <- batch$retained
+  scores <- batch$scores
   if (!is.null(cut_scores)) scores$Category <- .mfrm_score_category(scores, cut_scores)
   runtime <- .mfrm_runtime()
   manifest <- c(bundle_version = bundle$version, bundle_sha256 = bundle$sha256, bundle$manifest,
     scoring_mfrmr = unname(runtime["mfrmr"]), scoring_R = unname(runtime["R"]),
-    scoring_method = "WLE", scoring_SE = "Conditional on fixed calibration",
+    scoring_method = "WLE", scoring_SE = if (is.null(parameters$person_record_hold))
+      "Conditional on fixed calibration" else "Withheld after rating record review",
     scoring_input_rows = nrow(newdata), scoring_retained_rows = sum(keep),
     scoring_input_sha256 = .mfrm_rating_hash(newdata, enc),
     scoring_retained_sha256 = .mfrm_retained_hash(retained, enc, input$score[keep], input$weights[keep]),
     scores_sha256 = .mfrm_sha256(scores))
+  if (!is.null(parameters$person_record_hold))
+    manifest <- c(manifest, scoring_person_record_hold = parameters$person_record_hold)
+  if (parameters$calibration_weight_review || any(input$weights[keep] != 1))
+    manifest <- c(manifest, scoring_weight_review = "point_only")
   result <- list(scores = scores, manifest = manifest, row_events = events)
   if (!is.null(cut_scores) || !is.null(leave_one_out)) {
     checks <- list(cut_scores = cut_scores, leave_one_out = leave_one_out)
+    if (!is.null(cut_scores)) checks$cut_unit <- "logit"
     if (!is.null(leave_one_out)) {
-      checks <- c(checks, .mfrm_score_deletions(parameters, retained, rows, scores, leave_one_out, cut_scores))
+      checks <- c(checks, .mfrm_score_deletions(parameters, retained, batch$rows, scores, leave_one_out, cut_scores))
     }
     result$manifest <- c(manifest, decision_sha256 = .mfrm_sha256(checks))
     result <- c(result, checks)
@@ -479,7 +525,7 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
 }
 
 .mfrm_score_category <- function(scores, cuts) {
-  category <- findInterval(scores$Estimate, cuts) + 1L
+  category <- .mfrm_point_category(scores$Estimate, cuts)
   category[!is.finite(scores$Estimate) | !scores$Status %in% "converged"] <- NA_integer_
   category
 }
@@ -500,7 +546,7 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
     after$Status[] <- "no_usable_ratings"
     if (any(keep)) {
       pars <- lapply(rows, function(x) x[keep])
-      reduced <- .mfrm_fixed_wle(parameters, retained[keep, , drop = FALSE], pars)
+      reduced <- .mfrm_fixed_wle(parameters, retained[keep, , drop = FALSE], pars, warn = FALSE)
       after[match(reduced$Person, base$Person), ] <- reduced
     }
     valid <- base$Status %in% "converged" & after$Status %in% "converged" &
@@ -557,6 +603,7 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
                  "facet_signs", "interaction_meta", "interaction_policy", "has_t2",
                  "repeated_ratings")
   prep_meta <- pr[intersect(meta_keys, names(pr))]
+  prep_meta$rating_levels <- pr$rating_levels
   bundle_readiness <- .testlet_bundle_readiness(fit)
   list(
     fit_class = "mfrm_testlet",
@@ -668,7 +715,8 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
     stop("Scoring column names must be unique.", call. = FALSE)
   facet_ids <- unique(c(pr$testlet_cols, pr$facets))
   recoded <- .mfrm_recode_fit_input(newdata, pr$person_col, facet_ids, pr$score_col, NULL)
-  input <- .mfrm_ingest_ratings(recoded, pr$person_col, facet_ids, pr$score_col, pr$weight_col)
+  input <- .mfrm_ingest_ratings(recoded, pr$person_col, facet_ids, pr$score_col, pr$weight_col,
+                                 rating_levels = pr$rating_levels)
   events <- .mfrm_row_events(newdata, recoded, input, id_cols,
                              pr$score_col, pr$weight_col, pr$repeated_ratings %||% "review")
   keep <- input$keep
@@ -695,7 +743,8 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
     scoring_mfrmr = unname(runtime["mfrmr"]),
     scoring_R = unname(runtime["R"]),
     scoring_method = "EAP",
-    scoring_SE = "Posterior SD conditional on fixed testlet calibration",
+    scoring_SE = if (is.null(parameters$readiness$person_record_hold))
+      "Posterior SD conditional on fixed testlet calibration" else "Withheld after rating record review",
     scoring_input_rows = nrow(newdata),
     scoring_retained_rows = sum(keep),
     scoring_input_sha256 = .testlet_hash_columns(newdata, columns),
@@ -704,9 +753,12 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
       if (any(keep)) input$weights[keep] else numeric(0)),
     scores_sha256 = .mfrm_sha256(scores)
   )
+  if (!is.null(parameters$readiness$person_record_hold))
+    manifest <- c(manifest, scoring_person_record_hold = parameters$readiness$person_record_hold)
   result <- list(scores = scores, manifest = manifest, row_events = events)
   if (!is.null(cut_scores) || !is.null(leave_one_out)) {
     checks <- list(cut_scores = cut_scores, leave_one_out = leave_one_out)
+    if (!is.null(cut_scores)) checks$cut_unit <- "logit"
     if (!is.null(leave_one_out)) {
       checks <- c(checks, .mfrm_testlet_score_deletions(parameters, retained,
         if (any(keep)) input$weights[keep] else numeric(0), scores, leave_one_out, cut_scores))
@@ -722,32 +774,14 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
   person <- match(as.character(retained[[pr$person_col]]), scores$Person)
   level <- as.character(retained[[facet]])
   levels <- unique(level)
-  ready <- isTRUE(parameters$readiness$ready)
-  reason <- paste(c("calibration_not_ready", parameters$readiness$reason_codes), collapse = "/")
   check <- function(omit) {
     removed <- level == omit
     count <- tabulate(person[removed], nbins = nrow(scores))
     affected <- which(count > 0L)
     keep <- !removed & person %in% affected
     base <- scores[affected, , drop = FALSE]
-    after <- base[c("Person", "Estimate", "SE", "Status")]
-    after$Estimate[] <- after$SE[] <- NA_real_
-    after$Status[] <- "no_usable_ratings"
-    if (any(keep)) {
-      if (ready) {
-        sub_p <- .mfrm_sort_levels(retained[[pr$person_col]][keep])
-        ev <- .testlet_eval_frozen_df(parameters, retained[keep, , drop = FALSE],
-                                      w_sub = w_kept[keep], persons_order = sub_p)
-        st <- ifelse(is.finite(ev$person_eap) & is.finite(ev$person_psd), "converged", "nonfinite_posterior")
-        idx_p <- match(sub_p, base$Person)
-        after$Estimate[idx_p] <- ev$person_eap
-        after$SE[idx_p] <- ev$person_psd
-        after$Status[idx_p] <- st
-      } else {
-        has_obs <- base$Person %in% unique(as.character(retained[[pr$person_col]][keep]))
-        after$Status[has_obs] <- reason
-      }
-    }
+    after <- .testlet_person_scores(parameters, retained[keep, , drop = FALSE],
+                                    base$Person, w_kept[keep], warn = FALSE)
     valid <- base$Status %in% "converged" & after$Status %in% "converged" &
       is.finite(base$Estimate) & is.finite(after$Estimate)
     d <- data.frame(Facet = rep(unname(facet), nrow(base)), Level = rep(omit, nrow(base)),

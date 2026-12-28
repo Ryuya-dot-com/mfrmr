@@ -18,7 +18,7 @@ format_mfrm_table(
 \arguments{
 \item{x}{A fitted \code{mfrm_fit}, named list of fitted models, \code{mfrm_diagnostics}, \code{mfrm_bias}, \code{mfrm_dff}, \code{mfrm_gtheory}, \code{mfrm_drift}, \code{tidymfrm} workflow, or \code{data.frame}.}
 
-\item{component}{One fit defaults to \code{"facets"} (and also supports \code{"raters"}, \code{"persons"}, \code{"steps"}, \code{"slopes"}, \code{"population"} for latent regression coefficients and SD, \code{"explanatory"}, \code{"interactions"}, \code{"fit"} for element Infit/Outfit statistics, \code{"measures"}, \code{"reliability"}, \code{"unexpected"}, and \code{"glance"}). \code{mfrm_diagnostics} defaults to \code{"reliability"} (also \code{"measures"} / \code{"fit"}, \code{"unexpected"}, \code{"steps"}, \code{"slopes"}); \code{mfrm_bias} defaults to \code{"bias"} (also \code{"pairwise"}, \code{"glance"}); \code{mfrm_dff} defaults to \code{"dff"} (also \code{"pairwise"} for multi-group follow-ups and \code{"glance"}); named fit lists default to \code{"comparison"}; workflows default to \code{"raters"}.}
+\item{component}{One fit defaults to \code{"facets"} (and also supports \code{"raters"}, \code{"persons"}, \code{"steps"}, \code{"slopes"}, \code{"population"} for latent regression coefficients and SD, \code{"explanatory"}, \code{"interactions"}, \code{"fit"} for element Infit/Outfit statistics, \code{"measures"}, \code{"reliability"}, \code{"unexpected"}, and \code{"glance"}). \code{mfrm_diagnostics} defaults to \code{"reliability"} (also \code{"measures"} / \code{"fit"}, \code{"unexpected"}, \code{"steps"}, \code{"slopes"}); \code{mfrm_bias} defaults to \code{"bias"} (also \code{"pairwise"}, \code{"glance"}); \code{mfrm_dff} defaults to \code{"dff"} (also \code{"pairwise"} for multi-group follow-ups and \code{"glance"}); named fit lists default to \code{"comparison"}; workflows default to \code{"facets"}. Request \code{"raters"} for the rater screen.}
 
 \item{engine}{Table engine: \code{"markdown"} (zero extra dependencies),
 \code{"data.frame"} (rounded data frame with optional \code{"caption"} attribute),
@@ -42,6 +42,13 @@ A Markdown string, data frame (with optional \code{"caption"} attribute),
 Formats calibration parameters, model comparisons and workflow tables in Markdown, HTML or Word.
 }
 \details{
+For a fit or workflow with \code{component = "fit"}, \code{RatingRows}
+counts positive-weight ratings. \code{ObsCount} sums their weights and
+\code{ObsAvg} gives the corresponding original-scale mean.
+\code{DiagnosticWeight} and \code{DiagnosticObsAvg} refer to the rows
+used for fit statistics. The diagnostic object itself retains its original
+diagnostic totals. See \code{\link{fair_average_table}}.
+
 Parameters use the fitted facet sign and scale. Slope intervals use log slopes and
 return to the ratio scale. EAP model intervals use posterior SD conditional on calibration.
 Real-SE intervals are descriptive. Fixed parameters, unsupported steps, missing

@@ -115,8 +115,13 @@
     tab$Usable[i] <- n
     if (n) {
       tab$Median[i] <- stats::median(v)
-      # No extrapolation beyond the simulated upper order statistic.
-      if (n >= 19L) tab$Upper95[i] <- v[ceiling(0.95 * (n + 1))]
+      # A single extreme order statistic is not a stable 95th percentile.
+      if (n == reps && n >= .mfrm_reference_minimum && is.finite(tab$Value[i])) {
+        tab$Upper95[i] <- v[ceiling(0.95 * (n + 1))]
+      } else if (!nzchar(tab$Reason[i])) {
+        tab$Reason[i] <- if (n != reps) "Upper95 withheld for incomplete refits." else
+          sprintf("Upper95 requires at least %d usable refits and a finite observed value.", .mfrm_reference_minimum)
+      }
       if (is.finite(tab$Value[i])) {
         tab$AtLeastObserved[i] <- sum(v >= tab$Value[i])
         tab$UpperTail[i] <- (1 + tab$AtLeastObserved[i]) / (n + 1)
@@ -130,7 +135,21 @@
     warning("Some residual PCAs were unavailable. See pca_reference for usable counts and reasons.", call. = FALSE)
   if (any(missing & tab$Scope == "paired"))
     warning("Some paired residual comparisons were unavailable. See rating_patterns for details.", call. = FALSE)
-  if (any(tab$Usable > 0L & tab$Usable < 19L))
-    warning("Upper95 requires at least 19 usable refits. Upper tails are coarse with few simulations.", call. = FALSE)
+  if (!any(missing) && reps < .mfrm_reference_minimum)
+    warning("Upper95 requires at least ", .mfrm_reference_minimum,
+            " usable refits. Tail frequencies from few simulations are coarse.", call. = FALSE)
   output(tab, draws)
+}
+
+# Never present a saved extreme order statistic as a current reference limit.
+.mfrm_reference_check <- function(tab) {
+  if (!NROW(tab) || !"Upper95" %in% names(tab)) return(tab)
+  keep <- if (all(c("Requested", "Usable") %in% names(tab)))
+    tab$Usable >= .mfrm_reference_minimum & tab$Usable == tab$Requested else FALSE
+  bad <- is.finite(tab$Upper95) & (is.na(keep) | !keep)
+  if (any(bad)) {
+    tab$Upper95[bad] <- NA_real_
+    tab$Reason[bad] <- "Saved Upper95 withheld. Repeat with at least 2000 complete refits."
+  }
+  tab
 }

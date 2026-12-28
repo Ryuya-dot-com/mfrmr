@@ -32,7 +32,7 @@
   out
 }
 
-.mfrm_wle_newdata <- function(newdata, enc, step_group0, input_rows = seq_len(nrow(newdata))) {
+.mfrm_wle_columns <- function(newdata, enc) {
   non_score_roles <- unique(c(enc$person_col, enc$base_facets, enc$weight_col))
   non_person_roles <- unique(c(enc$base_facets, enc$score_col, enc$weight_col))
   score_candidates <- unique(c(enc$score_col, setdiff(c("Score", "score"), non_score_roles)))
@@ -44,6 +44,13 @@
          "') columns when `type = 'wle'`.", call. = FALSE)
   }
   .mfrm_check_columns(newdata, c(person_col, score_col), "`newdata`")
+  list(person = person_col, score = score_col)
+}
+
+.mfrm_wle_newdata <- function(newdata, enc, step_group0, input_rows = seq_len(nrow(newdata))) {
+  columns <- .mfrm_wle_columns(newdata, enc)
+  person_col <- columns$person
+  score_col <- columns$score
   persons <- trimws(.mfrm_id_labels(newdata[[person_col]], paste0("newdata$", person_col)))
   if (anyNA(persons) || any(!nzchar(trimws(persons)))) {
     stop("New-data WLE requires a non-missing Person ID on every row.", call. = FALSE)
@@ -216,7 +223,62 @@
   out
 }
 
-.mfrm_fixed_wle <- function(object, newdata, rows, input_rows = seq_len(nrow(newdata)), facet_data = NULL) {
+# Keep diagnostic scores without turning conditional spreads into usable SEs.
+# A person can have both a calibration-wide and an individual review reason.
+.mfrm_point_only <- function(out, affected, reasons) {
+  if (!length(reasons) || !any(affected)) return(out)
+  prior <- startsWith(out$Status, "point_only/")
+  held <- affected & is.finite(out$Estimate) & (out$Status == "converged" | prior)
+  out$SE[held] <- NA_real_
+  out$Status[held] <- paste(ifelse(prior[held], out$Status[held], "point_only"),
+                            paste(reasons, collapse = "/"), sep = "/")
+  out
+}
+
+.mfrm_fitted_ability <- function(fit, type) {
+  fit <- .mfrm_refresh_steps(fit)
+  enc <- fit$encoding
+  pt <- fit$person
+  ready <- .mfrm_readiness(fit)
+  if (type == "wle") {
+    out <- data.frame(Person = pt$Person, Estimate = pt$WLE, SE = pt$WLE_SE,
+                      Status = pt$WLEStatus %||% rep(NA_character_, nrow(pt)), stringsAsFactors = FALSE)
+    out$Status[is.na(out$Status)] <- "not_computed"
+    out <- .mfrm_apply_wle_scale_gate(out, .mfrm_scoring_scale_status(fit, ready),
+      enc$retained_data, enc, enc$step_group0, enc$person0, enc$weight)
+  } else {
+    out <- data.frame(Person = pt$Person, Estimate = pt$EAP, SE = pt$PosteriorSD,
+                      Status = ifelse(is.finite(pt$EAP), "converged", "not_computed"),
+                      stringsAsFactors = FALSE)
+    blocking <- setdiff(ready$reason_codes, .mfrm_point_reviews)
+    if (length(blocking)) {
+      out$Estimate[] <- out$SE[] <- NA_real_
+      out$Status[] <- paste(c("calibration_not_ready", blocking), collapse = "/")
+    } else {
+      support <- .mfrm_score_support(fit)
+      if (any(support$location)) {
+        out$Estimate[support$location] <- out$SE[support$location] <- NA_real_
+        out$Status[support$location] <- support$reason
+      }
+      out <- .mfrm_point_only(out, .mfrm_person_quadrature_blocked(fit, eap = TRUE),
+                              "person_quadrature_not_verified")
+    }
+  }
+  unobserved <- which(pt$MeasureState == "unobserved")
+  out$Estimate[unobserved] <- out$SE[unobserved] <- NA_real_
+  out$Status[unobserved] <- "no_usable_ratings"
+  # Anchors are supplied values independent of the success of calibration.
+  fixed <- which(is.finite(enc$person_anchor))
+  out$Estimate[fixed] <- enc$person_anchor[fixed]
+  out$SE[fixed] <- NA_real_
+  out$Status[fixed] <- "fixed_anchor"
+  hold <- .mfrm_person_record_hold(fit)
+  .mfrm_point_only(out, TRUE, c(intersect(ready$reason_codes, .mfrm_point_reviews),
+                               if (nzchar(hold)) hold))
+}
+
+.mfrm_fixed_wle <- function(object, newdata, rows, input_rows = seq_len(nrow(newdata)), facet_data = NULL,
+                            incoming = TRUE, warn = TRUE) {
   enc <- object$encoding
   scoring <- .mfrm_wle_newdata(newdata, enc, rows$group, input_rows)
   ans <- mfrm_cpp_fast_wle(
@@ -237,9 +299,50 @@
       Status = .mfrm_wle_status_label(ans$status, length(scoring$levels)), stringsAsFactors = FALSE)
   scale_status <- if ("scale_status" %in% names(object)) object$scale_status else
       if (inherits(object, "mfrm_fit")) .mfrm_scoring_scale_status(object) else NULL
-  .mfrm_apply_wle_scale_gate(out, scale_status, newdata, enc, rows$group, scoring$person0, scoring$weights, facet_data)
+  out <- .mfrm_apply_wle_scale_gate(out, scale_status, newdata, enc, rows$group, scoring$person0, scoring$weights, facet_data)
+  if (!incoming) return(out)
+  if (isTRUE(object[["calibration_repeat_review"]]) ||
+      (length(enc$duplicate_rows) && !identical(enc$repeated_ratings, "independent"))) {
+    active <- unique(scoring$person0[scoring$weights > 0] + 1L)
+    out$Estimate[active] <- out$SE[active] <- NA_real_
+    out$Status[active] <- "calibration_not_ready/repeated_rating_cells_require_review"
+    return(out)
+  }
+  ids <- c(enc$person_col, enc$base_facets)
+  newdata[[enc$person_col]] <- scoring$levels[scoring$person0 + 1L]
+  out <- .mfrm_review_scoring_repeats(out, newdata[scoring$weights > 0, ids, drop = FALSE],
+                                     ids, enc$repeated_ratings, warn)
+  # A weighted calibration affects everyone. New weights enter only the
+  # corresponding person's likelihood. Zero-weight rows contribute nothing.
+  global <- isTRUE(object[["calibration_weight_review"]]) || any(enc[["weight"]] != 1)
+  weighted <- scoring$weights > 0 & scoring$weights != 1
+  affected <- global | seq_len(nrow(out)) %in% (scoring$person0[weighted] + 1L)
+  out <- .mfrm_point_only(out, affected, .mfrm_weight_review)
+  hold <- if (inherits(object, "mfrm_fit")) .mfrm_person_record_hold(object) else
+    object[["person_record_hold"]] %||% ""
+  if (nzchar(hold)) .mfrm_point_only(out, TRUE, hold) else out
 }
 
+# Apply declared missing codes before matching levels and retain the identifiable roster.
+.mfrm_wle_batch <- function(parameters, newdata, facet_data = NULL) {
+  enc <- parameters$encoding
+  if (is.factor(newdata[[enc$score_col]]))
+    newdata[[enc$score_col]] <- as.character(newdata[[enc$score_col]])
+  recoded <- .mfrm_recode_fit_input(newdata, enc$person_col, enc$base_facets, enc$score_col, enc$missing_codes)
+  input <- .mfrm_ingest_ratings(recoded, enc$person_col, enc$base_facets, enc$score_col, enc$weight_col,
+                                 rating_levels = enc$rating_levels)
+  retained <- input$data[input$keep, , drop = FALSE]
+  persons <- .mfrm_sort_levels(input$data[[enc$person_col]])
+  scores <- data.frame(Person = persons, Estimate = rep(NA_real_, length(persons)),
+                       SE = rep(NA_real_, length(persons)), Status = rep("no_usable_ratings", length(persons)))
+  rows <- NULL
+  if (nrow(retained)) {
+    rows <- .mfrm_newdata_parameters(parameters, retained, facet_data)
+    scored <- .mfrm_fixed_wle(parameters, retained, rows, which(input$keep), facet_data)
+    scores[match(scored$Person, persons), ] <- scored
+  }
+  list(scores = scores, rows = rows, retained = retained, input = input, recoded = recoded)
+}
 
 .mfrm_unused_arguments <- function(method, supplied, hint) {
     labels <- if (is.null(supplied)) "unnamed" else ifelse(nzchar(supplied), supplied, "unnamed")
@@ -273,27 +376,13 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
         .mfrm_require_step_prediction(object)
     if (identical(type, "fair")) {
         if (!is.null(newdata)) stop("Fair scores are available for fitted persons only. Omit `newdata`.", call. = FALSE)
-        support <- .mfrm_score_support(object)
-        if (any(support$blocked))
-            warning(sum(support$blocked), " Fair averages withheld. ", .mfrm_score_message(support$reason, object$interactions),
-                    " Keep affected decisions pending. See ?mfrmr_messages.", call. = FALSE)
-        pt <- .mfrm_checked_persons(object, support)
+        pt <- .mfrm_fair_person_output(object, readiness = .mfrm_readiness(object), notify = TRUE)
         return(stats::setNames(pt$FairM, pt$Person))
     }
-    if (identical(type, "eap")) {
-        if (!is.null(newdata))
-            stop("EAP scoring of new ratings is unavailable. Omit `newdata` for fitted EAP scores.", call. = FALSE)
-        pt <- .mfrm_checked_persons(object)
-        return(data.frame(Person = pt$Person, Estimate = pt$EAP, SE = pt$PosteriorSD,
-            stringsAsFactors = FALSE))
-    }
-    if (identical(type, "wle") && is.null(newdata)) {
-        out <- data.frame(Person = object$person$Person, Estimate = object$person$WLE, SE = object$person$WLE_SE,
-            Status = object$person$WLEStatus %||% rep(NA_character_, nrow(object$person)),
-            stringsAsFactors = FALSE)
-        return(.mfrm_apply_wle_scale_gate(out, .mfrm_scoring_scale_status(object),
-            enc$retained_data, enc, enc$step_group0, enc$person0, enc$weight))
-    }
+    if (identical(type, "eap") && !is.null(newdata))
+        stop("EAP scoring of new ratings is unavailable. Omit `newdata` for fitted EAP scores.", call. = FALSE)
+    if (type %in% c("eap", "wle") && is.null(newdata))
+        return(.mfrm_fitted_ability(object, type))
     pop_pred_X <- NULL
     if (is.null(newdata)) {
         th_row <- object$person$Estimate[enc$person0 + 1L]
@@ -310,6 +399,15 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
         miss_f <- setdiff(enc$base_facets, names(newdata))
         if (length(miss_f) > 0L) {
             stop("`newdata` is missing facet column(s): ", paste(miss_f, collapse = ", "), ".", call. = FALSE)
+        }
+        if (type == "wle") {
+            columns <- .mfrm_wle_columns(newdata, enc)
+            newdata[[enc$person_col]] <- newdata[[columns$person]]
+            newdata[[enc$score_col]] <- newdata[[columns$score]]
+            if (!is.null(enc$weight_col) && !enc$weight_col %in% names(newdata))
+                newdata[[enc$weight_col]] <- 1
+            if (!is.null(enc$rating_levels) || (!is.null(enc$missing_codes) && !isFALSE(enc$missing_codes)))
+                return(.mfrm_wle_batch(object, newdata, facet_data)$scores)
         }
         id_cols <- intersect(c(enc$person_col, enc$base_facets), names(newdata))
         if (!is.null(enc$trimmed_ids)) {
@@ -434,6 +532,13 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
             }
         }
     }
+    if (!is.null(enc$rating_levels)) {
+        colnames(ev$probs) <- as.character(enc$rating_levels)
+        if (type == "response") {
+            origin <- enc$rating_levels[1L]
+            ev$expected <- origin + as.vector(ev$probs %*% (enc$rating_levels - origin))
+        }
+    }
     if (identical(type, "probs"))
         return(ev$probs)
     val <- if (identical(type, "link"))
@@ -443,13 +548,22 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
         return(val)
     V <- object$xi_covariance_model
     se_out <- rep(NA_real_, length(val))
+    # Only rows using a fitted free score inherit its uncertainty restriction.
+    # Supplied theta, fixed anchors and population references are separate.
+    scored <- if (is.null(newdata)) enc$person0 + 1L else m_p
+    hold <- .mfrm_person_record_hold(object)
+    held <- nzchar(hold) & !is.na(scored) & !(scored %in% which(is.finite(enc$person_anchor)))
     if (is.null(object$facets$MLEEstimate) && .mfrm_readiness(object)$ready && all(is.finite(V))) {
         G <- .mfrm_prediction_gradient(object, newdata, ev, th_row, base_eta, sg0, alpha_row, type, facet_data, pop_X_new = pop_pred_X)
         ok <- is.finite(val)
+        if (length(scored))
+            ok <- ok & !held & !(scored %in% which(.mfrm_person_quadrature_blocked(object)))
         G <- G[ok, , drop = FALSE]
         se_out[ok] <- sqrt(pmax(0, rowSums((G %*% V) * G)))
     }
-    list(fit = val, se.fit = se_out)
+    out <- list(fit = val, se.fit = se_out)
+    if (any(held)) out$inference_reason <- ifelse(held, hold, "")
+    out
 }
 
 #' @export
@@ -483,6 +597,10 @@ residuals.mfrm_fit <- function(object, type = c("response", "pearson", "standard
         step_cat_min = enc$step_cat_min, step_cat_max = enc$step_cat_max, rating_min = enc$rating_min, alpha_vec = if (!is.null(object$slopes))
             object$alpha_obs
         else NULL, theta_vec = th_row, base_eta_vec = base_eta, slope_formula = enc$slope_formula %||% 0L)
+    if (type == "response" && !is.null(enc$rating_levels)) {
+        grades <- enc$rating_levels - enc$rating_levels[1L]
+        return(grades[enc$score0 + 1L] - as.vector(ev$probs %*% grades))
+    }
     y_obs <- enc$rating_min + enc$score0
     raw_res <- y_obs - ev$expected
     if (identical(type, "response"))

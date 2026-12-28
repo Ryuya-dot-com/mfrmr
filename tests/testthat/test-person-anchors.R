@@ -594,21 +594,23 @@ test_that("MML benchmarks link disjoint panels and support latent regression, se
   # anchor_to_baseline(include_person = TRUE, method = "MML") + drift_reference
   base_mml <- fit_mfrm(core, "Person", facets, "Score", method = "MML",
                        control = list(quad_points = 15L, mml_integration = "fixed"))
-  linked_mml <- anchor_to_baseline(core, base_mml, "Person", facets, "Score",
+  expect_warning(linked_mml <- anchor_to_baseline(core, base_mml, "Person", facets, "Score",
                                    method = "MML", anchor_facets = character(),
                                    include_person = TRUE,
-                                   control = list(quad_points = 15L, mml_integration = "fixed"))
+                                   control = list(quad_points = 15L, mml_integration = "fixed")),
+                 "unverified quadrature")
   expect_identical(linked_mml$fit$population$mode, "fixed_anchors")
   expect_equal(linked_mml$fit$person$Estimate, base_mml$person$Estimate)
   # Plugging in shrunk EAPs as fixed known abilities approximates (does not equal) the marginal MLE
   expect_lt(max(abs(linked_mml$fit$facets$Estimate - base_mml$facets$Estimate)), 0.02)
   expect_gt(stats::cor(linked_mml$fit$facets$Estimate, base_mml$facets$Estimate), 0.999)
 
-  linked_ref <- anchor_to_baseline(core, base_mml, "Person", facets, "Score",
+  expect_warning(linked_ref <- anchor_to_baseline(core, base_mml, "Person", facets, "Score",
                                    method = "MML", anchor_facets = "Criterion",
                                    include_person = TRUE,
                                    drift_reference = data.frame(Facet = "Criterion", Level = "Accuracy"),
-                                   control = list(quad_points = 15L, mml_integration = "fixed"))
+                                   control = list(quad_points = 15L, mml_integration = "fixed")),
+                 "unverified quadrature")
   expect_true(any(linked_ref$drift$Status == "reference_anchor"))
 
   # Workflow, diagnostics, simulate(ability = "population"), update, saveRDS round-trip

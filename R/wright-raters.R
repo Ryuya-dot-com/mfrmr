@@ -1,14 +1,14 @@
 # Only the calibrated rater column is annotated. Keep the fitted locations,
 # intervals and screening decisions on their own scales.
-.mfrm_wright_raters <- function(fit, facet, opts, dg, palette) {
+.mfrm_wright_raters <- function(fit, facet, opts, dg, palette, locations, failed) {
   focus <- opts$highlight_raters
   if (is.null(opts$rater_display) && is.null(focus)) return(NULL)
   mode <- match.arg(opts$rater_display %||% "location",
                     c("location", "infit", "outfit", "precision", "dff"))
-  facet <- facet %||% infer_default_rater_facet(fit$encoding$base_facets)
+  facet <- facet %||% fit[["workflow_rater"]] %||% infer_default_rater_facet(fit$encoding$base_facets)
   if (!is.character(facet) || length(facet) != 1L || !facet %in% fit$encoding$base_facets)
     stop("Select a single fitted rater facet with facet.", call. = FALSE)
-  fc <- fit$facets[fit$facets$Facet == facet, , drop = FALSE]
+  fc <- locations[locations$Facet == facet, , drop = FALSE]
   if (!is.null(focus) && (!is.atomic(focus) || !is.null(dim(focus)) || !length(focus) || anyNA(focus) ||
                           !all(focus %in% fc$Level[is.finite(fc$Estimate)])))
     stop("Choose highlight_raters from the finite estimates of the selected facet.", call. = FALSE)
@@ -71,10 +71,21 @@
   } else {
     d$Status <- "Selected"
   }
+  hold <- !is.finite(d$Logit) | failed
+  if (any(hold)) {
+    for (field in intersect(c("FitMnSq", "Lower", "Upper"), names(d))) d[[field]][hold] <- NA_real_
+    d$Status[hold] <- "Withheld"
+    if (failed) {
+      styles <- c(Withheld = 4)
+      label <- paste(facet, "screening withheld")
+      notes <- "Calibration failed. No rater screening or intervals are available."
+      d$Reason <- "Calibration failed"
+    }
+  }
   if (any(!is.finite(d$Logit)))
     notes <- c(notes, paste("No finite rater location:", paste(d$Element[!is.finite(d$Logit)], collapse = ", ")))
   if (!is.null(focus)) label <- paste0(label, "  |  ", sum(d$Selected), " of ", nrow(d), " highlighted")
-  if (!any(is.finite(d$Logit))) stop("No finite rater locations to display.", call. = FALSE)
+  if (!any(is.finite(d$Logit))) label <- paste(facet, "locations withheld")
   ink <- if (palette == "viridis") grDevices::hcl.colors(length(styles) + 1L, "viridis")[seq_along(styles)] else
     .mfrm_cvd_palette(length(styles), palette)
   names(ink) <- names(styles)
@@ -83,6 +94,8 @@
 
 .mfrm_wright_markers <- function(points, raters) {
   rows <- points[points$Panel == raters$facet, , drop = FALSE]
+  if (!nrow(rows)) return(list(layers = list(), labels = rows, keys = character(),
+                              limits = numeric(), x = numeric()))
   d <- raters$data[match(rows$Element, raters$data$Element), , drop = FALSE]
   d$Panel <- raters$facet
   d$XPos <- rows$XPos

@@ -110,6 +110,11 @@ By default, every non-person facet enters with `Sign = -1` and is centered to me
 
 Suppose each writer submitted one essay. We will use 2.50 points on the Fair Average scale as an illustrative pass standard. Set your own standard before examining the scores.
 
+For a single calibration, start with `fit_mfrm()`. For an existing
+calibration, attach it with `mfrm_workflow(..., fit = fit)` and run the
+steps you need. To review a fitted model from the full study below,
+use `wf$fit`.
+
 Use `mfrm_analysis()` to check the assignments, estimate severity and
 summarize the scores. Here all criteria use the same scoring steps.
 This is the rating scale model (`RSM`). The default method, marginal
@@ -124,7 +129,7 @@ wf <- mfrm_analysis(
   facets = c("Rater", "Criterion"),
   score = "Score",
   model = "RSM", method = "MML",
-  rating_min = 1, rating_max = 4, cut_scores = 2.50
+  rating_min = 1, rating_max = 4, cut_scores = list(fair = 2.50)
 )
 
 glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status")]
@@ -460,7 +465,7 @@ summary(reopened)$g_study_provenance
 refitted <- mfrm_analysis(
   ratings, "Person", c("Rater", "Criterion"), "Score",
   model = "RSM", method = "MML", rating_min = 1, rating_max = 4,
-  cut_scores = 2.50
+  cut_scores = list(fair = 2.50)
 )
 summary(refitted)$migration
 rbind(reopened = as.data.frame(summary(reopened)$decisions[counts]),

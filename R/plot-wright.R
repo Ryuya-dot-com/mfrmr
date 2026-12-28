@@ -67,11 +67,13 @@
     f.lower = limits[1] - v, f.upper = limits[2] - v, tol = 1e-9)$root
   out <- list(note = note)
   if (bands) {
-    cuts <- seq(floor(limits[1]), floor(limits[2])) + .5
+    grades <- .mfrm_rating_values(fit)
+    midpoints <- head(grades, -1L) / 2 + tail(grades, -1L) / 2
+    cuts <- midpoints
     cuts <- cuts[cuts > limits[1] & cuts < limits[2]]
     edges <- c(y[1], vapply(cuts, inverse, numeric(1)), y[2])
     out$bands <- data.frame(Bottom = head(edges, -1L), Top = tail(edges, -1L),
-                            Score = floor(limits[1] + .5) + seq_len(length(edges) - 1L) - 1L)
+                            Score = grades[findInterval(limits[1], midpoints) + seq_len(length(edges) - 1L)])
     out$expected <- if (is.null(reference_plan)) function(z) vapply(z, score, numeric(1)) else score
   }
   if (!ruler) return(out)
@@ -107,7 +109,7 @@
 
 .mfrm_wright_fill <- function(fit, plan, palette) {
   title <- if (is.null(plan)) "Person Fair average" else "Fair average (reference plan)"
-  limits <- c(fit$rating_min, fit$rating_max)
+  limits <- range(.mfrm_rating_values(fit))
   if (palette == "monochrome")
     ggplot2::scale_fill_gradient(name = title, limits = limits, low = "grey85", high = "grey15",
                                 na.value = "black")
@@ -115,8 +117,7 @@
                                     na.value = "grey80")
 }
 
-.mfrm_wright_elements <- function(fit, newdata, readiness) {
-  fc <- .mfrm_checked_facets(fit)
+.mfrm_wright_elements <- function(fit, newdata, readiness, fc) {
   fc <- fc[is.finite(fc$Estimate), , drop = FALSE]
   st <- fit$steps[fit$steps$Supported & fit$steps$Identified & is.finite(fit$steps$Estimate), , drop = FALSE]
   enc <- fit$encoding
@@ -231,7 +232,7 @@
     colours <- if (palette == "monochrome") grDevices::gray(seq(.96, .74, length.out = n)) else
       grDevices::adjustcolor(grDevices::hcl.colors(n, "viridis"), alpha.f = .17)
     p <- p + ggplot2::geom_rect(data = bands, ggplot2::aes(ymin = .data$Bottom, ymax = .data$Top),
-      xmin = .47, xmax = right + .055, fill = colours[bands$Score - fit$rating_min + 1L],
+      xmin = .47, xmax = right + .055, fill = colours[match(bands$Score, .mfrm_rating_values(fit))],
       colour = NA, inherit.aes = FALSE)
     if (nrow(bands) > 1L) p <- p + ggplot2::annotate("segment", x = .47, xend = right + .055,
       y = bands$Bottom[-1L], yend = bands$Bottom[-1L], colour = "grey60", linewidth = .3)
@@ -377,9 +378,14 @@
 .mfrm_wright_view <- function(fit, palette, base_size, facet, dots, diagnostics = NULL) {
   .mfrm_check_plot_dots(dots, .mfrm_wright_allowed_args, "plot(..., type = 'wright')")
   fit <- .mfrm_refresh_steps(fit)
-  raters <- .mfrm_wright_raters(fit, facet, dots, diagnostics, palette)
+  # Apply the same absolute-location mask to the panel, highlighted
+  # markers and hover data. A finite relative contrast need not have an origin.
+  readiness <- .mfrm_readiness(fit)
+  failed <- .mfrm_failed_calibration(fit, readiness)
+  fc <- .mfrm_report_facet_locations(fit)
+  raters <- .mfrm_wright_raters(fit, facet, dots, diagnostics, palette, fc, failed)
   p <- .mfrm_gg_wright(
-    fit, palette, base_size,
+    fit, palette, base_size, readiness, fc,
     person_display = dots$person_display %||% "histogram",
     binwidth = dots$binwidth,
     newdata = dots$newdata,
@@ -394,6 +400,21 @@
     group_layout = dots$group_layout %||% "overlay",
     raters = raters
   )
+  notice <- character()
+  if (failed) {
+    notice <- "Calibration failed. Locations are provisional. Rater screening withheld."
+    if (!any(startsWith(attr(p, "mfrm_notes", exact = TRUE), "Fair average colours withheld:")))
+      warning(notice, " Review the calibration.", call. = FALSE)
+  }
+  if (any(!is.finite(fc$Estimate)))
+    notice <- c(notice, sprintf("%d facet locations withheld: unavailable estimates or shifted origin.",
+                                sum(!is.finite(fc$Estimate))))
+  if (length(notice)) {
+    if (isTRUE(dots$compact)) notice <- strwrap(notice, width = 40L)
+    p <- p + ggplot2::labs(caption = paste(c(p$labels$caption, notice), collapse = "\n"))
+    if (failed) attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes", exact = TRUE),
+      paste("Calibration status:", paste(readiness$reason_codes, collapse = ", ")))
+  }
   held <- fit$steps$Supported & !fit$steps$Identified
   withheld_groups <- unique(fit$steps$ScaleLevel[held])
   if (length(withheld_groups)) {
@@ -403,7 +424,7 @@
   p
 }
 
-.mfrm_gg_wright <- function(fit, palette, base_size, person_display = "histogram",
+.mfrm_gg_wright <- function(fit, palette, base_size, readiness, fc, person_display = "histogram",
                             binwidth = NULL, newdata = NULL, persons_per_star = NULL, yardstick = NULL,
                             fair_average = NULL, reference_plan = NULL, person_fill = NULL, compact = FALSE,
                             density_overlay = FALSE, person_group = NULL, group_layout = "overlay",
@@ -417,7 +438,7 @@
   if ((!isTRUE(density_overlay) && !isFALSE(density_overlay)) ||
       (density_overlay && person_display != "histogram"))
     stop("Use density_overlay = TRUE or FALSE with the histogram.", call. = FALSE)
-  if (person_display == "stars" && !is.null(person_group))
+  if (person_display %in% c("stars", "dots") && !is.null(person_group))
     stop("Use person_group with a histogram or density display.", call. = FALSE)
   use_dist_module <- isTRUE(density_overlay) || !is.null(person_group)
   dots <- person_display == "dots"
@@ -426,6 +447,8 @@
   }
   person_fill <- match.arg(person_fill, c("constant", "fair_average"))
   shade <- person_fill == "fair_average"
+  if (shade && (use_dist_module || (!dots && !is.null(raters))))
+    stop("Individual Fair average tiles cannot share the fill scale with grouped distributions, density overlays or rater markers. Use person_fill = 'constant' and fair_average = TRUE for a common ruler.", call. = FALSE)
   if (is.null(fair_average)) fair_average <- !shade
   if (shade && !dots && person_display != "histogram")
     stop("Use person_display = 'histogram' for individual colours or 'dots' for Fair average bands.", call. = FALSE)
@@ -437,7 +460,6 @@
   if (!fair_average && !shade && !is.null(reference_plan))
     stop("Use fair_average = TRUE to display a reference_plan.", call. = FALSE)
   if (!is.null(reference_plan)) reference_plan <- mfrm_fair_reference_plan(fit, reference_plan)
-  readiness <- if (dots || shade || fair_average || !is.null(newdata)) .mfrm_readiness(fit)
   stars <- person_display == "stars"
   if (!is.null(persons_per_star) && (!stars || !is.numeric(persons_per_star) ||
       length(persons_per_star) != 1L || !is.finite(persons_per_star) || persons_per_star < 1 ||
@@ -451,10 +473,10 @@
   finite <- is.finite(persons$Estimate)
   pt <- persons$Estimate[finite]
   group <- if (!is.null(person_group)) .mfrm_wright_groups(fit, person_group)[finite]
-  elements <- .mfrm_wright_elements(fit, newdata, readiness)
+  elements <- .mfrm_wright_elements(fit, newdata, readiness, fc)
   points <- elements$points
   levels <- elements$levels
-  notes <- elements$notes
+  notes <- c(elements$notes, .mfrm_person_hold_note(fit))
   # Reserve colour for person Fair average; facet and step columns use shape and position only.
   colours <- c(
     if (shade) "grey75" else .mfrm_cvd_palette(1L, palette),

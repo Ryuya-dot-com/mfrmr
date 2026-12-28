@@ -22,7 +22,7 @@ test_that("fixed facet and person locations have no estimated uncertainty in rep
     expect_true(all(is.na(level[c("std.error", "real.se", "sandwich.se", "conf.low", "conf.high")])))
   }
   wf <- step_mfrm_diagnose(mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score", fit = fit))
-  rater <- subset(tidy(wf), term == anchors$Level[2L])
+  rater <- subset(tidy(wf, "raters"), term == anchors$Level[2L])
   expect_identical(rater$inference_status, "fixed_by_design")
   expect_true(is.na(rater$real.se) && is.na(rater$std.error))
   skip_if_not_installed("openxlsx")

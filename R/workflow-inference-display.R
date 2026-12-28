@@ -36,17 +36,20 @@
 }
 
 .tidymfrm_cut_decisions <- function(fit, cuts, readiness = summary(fit)$readiness,
-                                    min_obs_for_decision = 2L, by_person = FALSE) {
-  if (!is.numeric(cuts) || any(!is.finite(cuts)))
+                                    min_obs_for_decision = 2L, by_person = FALSE,
+                                    planned_coverage = NULL) {
+  if (!is.numeric(cuts) || is.complex(cuts) || is.object(cuts) || !is.null(dim(cuts)) || any(!is.finite(cuts)))
     stop("`cut_scores` must contain finite numeric scores.", call. = FALSE)
   min_obs_for_decision <- .tidymfrm_min_obs_for_decision(min_obs_for_decision)
   .mfrm_require_step_prediction(fit)
   support <- .mfrm_score_support(fit)
   pt <- .mfrm_checked_persons(fit, support)
+  hold <- .mfrm_person_record_hold(fit)
   # Parameter intervals and cutoff tail probabilities have different denominators.
   ci <- .mfrm_parameter_table(fit, "persons", "model", .95)
   n_intervals <- sum(is.finite(ci$Lower) & is.finite(ci$Upper))
-  blocked <- support$blocked %||% rep(FALSE, nrow(pt))
+  unverified <- .mfrm_person_quadrature_blocked(fit)
+  blocked <- unverified | (support$blocked %||% rep(FALSE, nrow(pt)))
   enc <- fit$encoding
   bounds <- .mfrm_person_fair_bounds(fit, blocked)
   inverse <- bounds$inverse
@@ -62,18 +65,20 @@
   monotone_resolved_max <- is_extreme_max & !is.finite(pt$FairM)
   monotone_resolved_min <- is_extreme_min & !is.finite(pt$FairM)
 
-  decision_fair <- pt$FairM
+  midpoint <- .mfrm_fair_midpoint(fit)
+  decision_fair <- .mfrm_restore_midpoint(pt$FairM, midpoint)
+  span <- diff(range(.mfrm_rating_values(enc)))
+  known <- function(x) {
+    if (is.null(midpoint)) FALSE else midpoint$tie & x == midpoint$value
+  }
   decision_fair[monotone_resolved_max] <- bounds$max[monotone_resolved_max]
   decision_fair[monotone_resolved_min] <- bounds$min[monotone_resolved_min]
-  step_only_boundary <- !isTRUE(readiness$ready) && identical(fit$method, "MML") &&
-    !isTRUE(fit$control$facet_l2_pen > 0) &&
-    "structural_likelihood_boundary" %in% readiness$reason_codes &&
-    !any(c("no_finite_calibration", "nonfinite_calibration", "solver_error") %in% readiness$reason_codes) &&
-    !.mfrm_mml_has_location_boundary(fit)
-  cal_blocked <- !isTRUE(readiness$ready) && (
-    any(c("no_finite_calibration", "nonfinite_calibration", "solver_error") %in% readiness$reason_codes) ||
-      ("structural_likelihood_boundary" %in% readiness$reason_codes && !step_only_boundary)
-  )
+  # Identified point scores can survive a missing SE or an unused category.
+  # An optimizer endpoint, however, cannot establish a pass/fail decision.
+  cal_blocked <- .mfrm_failed_calibration(fit, readiness) ||
+    ("structural_likelihood_boundary" %in% readiness$reason_codes &&
+       !(identical(fit$method, "MML") && !isTRUE(fit$control$facet_l2_pen > 0) &&
+           !.mfrm_mml_has_location_boundary(fit)))
   if (cal_blocked) {
     decision_fair[] <- NA_real_
   } else {
@@ -95,9 +100,8 @@
   }
   real_scale <- ifelse(is.finite(infit_used) & infit_used > 1.0, sqrt(infit_used), 1.0)
 
-  wle_fair <- NULL
-  if (is_mml_eap && "WLE" %in% names(pt)) {
-    wle_fair <- rep(NA_real_, nrow(pt))
+  wle_fair <- rep(NA_real_, nrow(pt))
+  if (!cal_blocked && is_mml_eap && "WLE" %in% names(pt)) {
     ok_wle <- !blocked & !unobserved & !insufficient_exp & !anchored & is.finite(pt$WLE)
     for (i in which(ok_wle)) {
       mix <- bounds$mixes[[bounds$group[i]]]
@@ -107,9 +111,10 @@
     }
   }
 
+  wle_fair <- .mfrm_restore_midpoint(wle_fair, midpoint)
   out <- tibble::as_tibble(do.call(rbind, lapply(sort(unique(cuts)), function(ct) {
-    threshold <- inverse(ct)
-    prob_eligible <- readiness$ready & !blocked & !unobserved & !insufficient_exp &
+    threshold <- if (cal_blocked) rep(NA_real_, nrow(pt)) else inverse(ct)
+    prob_eligible <- !nzchar(hold) & !cal_blocked & readiness$ready & !blocked & !unobserved & !insufficient_exp &
       is.finite(threshold) & !anchored
     pm <- pr <- rep(NA_real_, nrow(pt))
     if (any(prob_eligible)) {
@@ -145,7 +150,9 @@
       ct > bounds$min & ct < bounds$max
     eff_fair <- decision_fair
     eff_fair[(monotone_resolved_max | monotone_resolved_min) & !interior_cut] <- NA_real_
-    pass <- eff_fair >= ct
+    pass <- .mfrm_cut_pass(eff_fair, ct, span,
+      known(eff_fair) | monotone_resolved_max | monotone_resolved_min)
+    unresolved <- is.finite(eff_fair) & is.na(pass)
     n_elig <- sum(!is.na(pass))
     n_ext_resolved <- sum((monotone_resolved_max | monotone_resolved_min) & !is.na(pass))
     n_ext_excl <- sum(.mfrm_extreme_person(fit) & is.na(pass))
@@ -159,24 +166,34 @@
     }
     n_clear_pass <- if (any(is.finite(pm))) sum(pm >= 0.95, na.rm = TRUE) else NA_integer_
     n_clear_fail <- if (any(is.finite(pm))) sum(pm <= 0.05, na.rm = TRUE) else NA_integer_
-    n_disc <- NA_integer_
+    n_compared <- n_disc <- NA_integer_
+    if (is_mml_eap) {
+      wle_pass <- .mfrm_cut_pass(wle_fair, ct, span, known(wle_fair))
+      comparable <- !is.na(pass) & !is.na(wle_pass)
+      n_compared <- sum(comparable)
+      if (n_compared) n_disc <- sum(pass[comparable] != wle_pass[comparable])
+    }
+    # This comparison is with the attainable endpoint, independently of WLE.
     n_shrink_rev <- 0L
-    if (!is.null(wle_fair)) {
-      pass_wle <- wle_fair >= ct
-      n_disc <- sum(!is.na(pass) & !is.na(pass_wle) & pass != pass_wle)
-      n_shrink_rev <- sum(!is.na(pass) &
+    if (is_mml_eap) {
+      n_shrink_rev <- if (!any(!is.na(pass) & !anchored)) NA_integer_ else sum(!is.na(pass) &
         ((is_extreme_max & !pass & is.finite(bounds$max) & ct < bounds$max) |
          (is_extreme_min & pass & is.finite(bounds$min) & ct > bounds$min)))
     }
     why <- unique(c(
       readiness$reason_codes,
-      if (any(blocked)) c("fair_score_not_verified", support$reason),
+      if (nzchar(hold)) hold,
+      if (any(unverified)) "person_quadrature_not_verified",
+      if (any(support$blocked)) c("fair_score_not_verified", support$reason),
       if (any(.mfrm_extreme_person(fit))) "extreme_person_score",
       if (any(anchored)) "fixed_by_design",
       if (any(insufficient_exp)) "insufficient_exposure",
+      if (any(unresolved)) "cut_numerically_unresolved",
       if (isTRUE(n_shrink_rev > 0L)) "extreme_shrinkage_reversal",
-      if (any(!blocked & !is.finite(threshold))) "cut_outside_open_fair_score_range",
-      if (readiness$ready && any(!is.finite(pm) | !is.finite(pr))) "some_person_intervals_unavailable"
+      if (!cal_blocked && any(!blocked & !is.finite(threshold))) "cut_outside_open_fair_score_range",
+      if (is_mml_eap && n_compared < sum(!is.na(pass) & !anchored)) "some_wle_comparisons_unavailable",
+      if (n_intervals < nrow(pt)) "some_person_intervals_unavailable",
+      if (any(!is.finite(pm) | !is.finite(pr))) "some_cutoff_probabilities_unavailable"
     ))
     row <- data.frame(
       CutFairM = ct,
@@ -203,6 +220,7 @@
       Available_RealSE = sum(is.finite(pr)),
       Unavailable_ModelSE = sum(!is.finite(pm)),
       Unavailable_RealSE = sum(!is.finite(pr)),
+      EAP_WLE_Compared = as.integer(n_compared),
       EAP_WLE_Discordant = as.integer(n_disc),
       ExtremeShrinkageReversal = as.integer(n_shrink_rev),
       ProbabilityBasis = prob_basis,
@@ -210,7 +228,7 @@
       InferenceReason = paste(why, collapse = "; "),
       stringsAsFactors = FALSE
     )
-    # Keep the actual decisions before aggregation only for individual plots.
+    # Individual plots and companion comparisons use the same eligibility.
     if (by_person) row$pass <- list(pass)
     row
   })))
@@ -224,7 +242,30 @@
       stringsAsFactors = FALSE
     )
   }
-  out
+  .tidymfrm_cut_roster(out, planned_coverage)
+}
+
+# Pass rates use the fitted cohort. An assignment roster is separate evidence
+# about which persons are absent from it or appear only in the ratings.
+.tidymfrm_cut_roster <- function(dec, roster) {
+  if (!NROW(dec)) return(dec)
+  dec$ExpectedOnlyPersons <- roster$ExpectedOnlyPersons %||% NA_integer_
+  dec$UnexpectedPersons <- roster$UnexpectedPersons %||% NA_integer_
+  dec$ExpectedPersons <- dec$TotalPersons - dec$UnexpectedPersons + dec$ExpectedOnlyPersons
+  if (isTRUE(dec$ExpectedOnlyPersons[1L] > 0L | dec$UnexpectedPersons[1L] > 0L)) {
+    dec$InferenceStatus <- "review_required"
+    dec$InferenceReason <- paste0(ifelse(nzchar(dec$InferenceReason),
+      paste0(dec$InferenceReason, "; "), ""), "roster_person_mismatch")
+  }
+  dec
+}
+
+.tidymfrm_cut_roster_note <- function(dec) {
+  if (NROW(dec) && isTRUE(dec$ExpectedOnlyPersons[1L] > 0L | dec$UnexpectedPersons[1L] > 0L))
+    sprintf(paste("Of %d people on the roster, %d lack retained ratings.",
+                  "The fitted cohort of %d includes %d outside the roster.",
+                  "Pass rates use eligible fitted persons. Reconcile the roster before reporting."),
+            dec$ExpectedPersons[1L], dec$ExpectedOnlyPersons[1L], dec$TotalPersons[1L], dec$UnexpectedPersons[1L])
 }
 
 .tidymfrm_cut_count <- function(x) {
@@ -246,9 +287,15 @@
   if (all(n == total) && n_fin == total && all(dec$InferenceStatus == "ready")) return(NULL)
   c(sprintf("Decision-eligible persons: %s of %d (finite logit measures: %d of %d).",
             .tidymfrm_cut_count(n), total, n_fin, total),
+    .tidymfrm_cut_roster_note(dec),
+    if (any(grepl("optimizer_not_converged", dec$InferenceReason)))
+      "Calibration did not converge. All decisions are pending until convergence is established.",
     if (length(dec$ModelIntervalCount))
       sprintf("Finite 95%% model intervals: %d of %d. Pending decisions per cutoff: %s.",
               dec$ModelIntervalCount[1L], total, .tidymfrm_cut_count(dec$PendingCount)),
+    if (any(dec$EAP_WLE_Compared < total, na.rm = TRUE))
+      sprintf("EAP and WLE decisions can be compared for %s of %d persons per cutoff. With no comparisons the disagreement count is unavailable.",
+              .tidymfrm_cut_count(dec$EAP_WLE_Compared), total),
     if (any(n != n[1L])) "Eligibility varies by cutoff. Read DecisionEligible for each pass rate.",
     if (any(n_ext_res > 0L))
       sprintf("Monotone dominance resolves %s unanchored extreme total(s) per cutoff despite missing finite JML measures. This applies only at interior cutoffs. Where available, uncertainty uses a discrete one-sided boundary tail probability. Use control = list(facets_compat = TRUE) only when matching FACETS Xtreme = 0.3 tables.",
@@ -272,20 +319,31 @@
     if (any(n > 0L) && all(dec$Available_ModelSE == 0 & dec$Available_RealSE == 0))
       "Borderline counts are unavailable. Report only descriptive counts at the cutoff."
     else if (any(dec$Available_ModelSE < n | dec$Available_RealSE < n))
-      "Check the number of available intervals for each cutoff and standard error before reporting borderline counts.",
+      "Check the number of available cutoff probabilities on each scale before reporting borderline counts.",
     if (any(grepl("cut_outside_open_fair_score_range", dec$InferenceReason)))
       "Check the cutoff against each person's attainable score range. An endpoint has no finite logit cutoff.")
 }
 
+.mfrm_person_hold_note <- function(fit) {
+  hold <- .mfrm_person_record_hold(fit)
+  if (nzchar(hold))
+    sprintf("Person ability and Fair Average intervals withheld (%s). Treat point scores as descriptive.", hold)
+}
+
 .tidymfrm_review_note <- function(wf, readiness) {
   dec <- wf$diagnostics$decisions
+  records <- .mfrm_person_hold_note(wf$fit)
+  if (length(records)) {
+    checks <- wf$fit$person_intervals$checks
+    records <- c(records, checks$Action[checks$Status == "withheld"])
+  }
   if (any(grepl("fair_score_not_verified", dec$InferenceReason))) {
     reason <- .mfrm_score_support(wf$fit)$reason
-    return(c(.mfrm_score_message(reason, wf$fit$interactions),
+    return(c(records, .mfrm_score_message(reason, wf$fit$interactions),
              "After correcting verified errors or collecting additional ratings, refit and recheck the number with usable scores. Keep unresolved decisions pending."))
   }
-  if (isFALSE(readiness$ready))
-    return(.mfrm_review_action(readiness$reason_codes, wf$fit$interactions))
+  c(records, if (isFALSE(readiness$ready))
+    .mfrm_review_action(readiness$reason_codes, wf$fit$interactions))
 }
 
 .tidymfrm_small_panel_note <- function(dg) {
@@ -325,10 +383,11 @@
 
 .tidymfrm_observed_scores <- function(wf, raters) {
   enc <- wf$fit$encoding
-  score <- enc$score0 + wf$fit$rating_min
-  categories <- seq.int(wf$fit$rating_min, wf$fit$rating_max)
+  categories <- .mfrm_rating_values(enc)
+  score <- categories[enc$score0 + 1L]
   rater <- enc$retained_data[[wf$spec$rater_facet]]
-  counts <- table(factor(rater, levels = raters$Level), factor(score, levels = categories))
+  counts <- table(factor(rater, levels = raters$Level),
+                  factor(enc$score0 + 1L, levels = seq_along(categories)))
   totals <- rowSums(counts)
   endpoints <- .mfrm_score_endpoints(enc)
   index <- match(as.character(rater), raters$Level)
@@ -345,12 +404,13 @@
                                 ifelse(totals > 0 & raters$AtMaximum == totals, "All ratings at maximum", ""))
   long <- as.data.frame(counts, responseName = "Count", stringsAsFactors = FALSE)
   names(long)[1:2] <- c("Level", "Category")
-  long$Category <- as.numeric(long$Category)
+  long$Category <- categories[as.integer(long$Category)]
   list(raters = raters, counts = long)
 }
 
 .tidymfrm_diagnostic_fit_basis <- function(fit) {
-  fit[c("model", "method", "score_method", "loglik", "xi")]
+  fit[c("model", "method", "score_method", "loglik", "xi",
+        if (!is.null(fit$rating_levels)) "rating_levels")]
 }
 
 .tidymfrm_unexpected <- function(obs) {
@@ -393,6 +453,10 @@
   }
   if (!matches) {
     wf[c("diagnostics", "method_comparison")] <- list(NULL)
+    if (!is.null(wf[["testlet"]])) {
+      wf[c("testlet", "testlet_comparison", "testlet_comparison_reason")] <- list(NULL)
+      wf$testlet_reason <- "The calibration changed. Repeat the companion testlet audit."
+    }
   } else if (!is.null(diagnostics$observations) &&
              !".calibration_row" %in% names(attr(diagnostics$observations, "metric_cols", exact = TRUE))) {
     obs <- diagnostics$observations
@@ -435,6 +499,76 @@
   rt
 }
 
+# Both companion models use the same observed ratings. Neither corrects
+# their selection or guarantees independence under a declared halo effect.
+.tidymfrm_companion_records <- function(x, fit, fitted = FALSE) {
+  hold <- .mfrm_person_record_hold(fit)
+  review <- fit[["person_intervals"]]
+  if (!is.null(review)) {
+    reasons <- review$checks$Reason[review$checks$Status == "review"]
+    codes <- if (nzchar(hold)) strsplit(hold, "; ", fixed = TRUE)[[1L]] else character()
+    x$person_intervals <- list(status = if (length(codes)) "withheld" else
+      if (length(reasons)) "review" else "conditional",
+      reason_codes = c(codes, reasons), hold_codes = codes)
+  }
+  if (!nzchar(hold)) return(x)
+  if (inherits(x, "mfrm_testlet")) {
+    x$readiness$person_record_hold <- hold
+    x$eap_reliability <- NA_real_
+    fields <- intersect(c("SD", "Lower", "Upper", "FairLower", "FairUpper"), names(x$person))
+    x$person[fields] <- NA_real_
+    x$person$InferenceReason <- hold
+    # Include this restriction when the fit is created. Never re-sign a saved fit.
+    if (fitted)
+      x$provenance$manifest[["parameters_sha256"]] <- .mfrm_sha256(.testlet_scoring_parameters(x))
+  } else if (inherits(x, "mfrm_drift")) {
+    x$person_table$ThetaPSD <- NA_real_
+    x$person_table$InferenceReason <- hold
+    x$model_summary$EAPReliability <- NA_real_
+    x$checks$person_record_hold <- hold
+  }
+  x
+}
+
+# Rebuild from the two fitted models, never from a previous classification.
+.tidymfrm_testlet_comparison <- function(wf, decisions = NULL) {
+  if (is.null(wf[["testlet"]])) {
+    if (!is.null(wf[["testlet_comparison"]]) || !is.null(wf[["testlet_comparison_reason"]]))
+      wf[c("testlet_comparison", "testlet_comparison_reason")] <- list(NULL)
+    return(wf)
+  }
+  wf[c("testlet_comparison", "testlet_comparison_reason")] <- list(NULL)
+  wf$testlet <- .tidymfrm_companion_records(.testlet_review_saved(wf$testlet), wf$fit)
+  if (!identical(wf$fit$method, "MML")) return(wf)
+  cmp <- tryCatch(compare_mfrm(wf$fit, wf$testlet, warn_constraints = FALSE), error = identity)
+  if (inherits(cmp, "error")) {
+    wf$testlet_comparison_reason <- conditionMessage(cmp)
+    return(wf)
+  }
+  wf$testlet_comparison <- cmp
+  if (!NROW(decisions)) {
+    if (length(wf$diagnostics$withheld_cuts))
+      wf$testlet_comparison_reason <- "Repeat the diagnosis with the minimum rating count to compare decisions."
+    return(wf)
+  }
+  valid <- is.finite(decisions$CutLogit) &
+    !grepl("cut_outside_open_fair_score_range", decisions$InferenceReason, fixed = TRUE)
+  if (!all(valid))
+    wf$testlet_comparison_reason <- "Testlet decisions omit cutoffs without a common finite logit."
+  if (!any(valid)) return(wf)
+  person <- attr(decisions, "person_decisions", exact = TRUE)
+  pending <- person$Person[person$Decision == "Pending" & person$CutFairM %in% decisions$CutFairM[valid]]
+  use <- cmp$persons$Comparable & !cmp$persons$Person %in% pending
+  if (!any(use)) {
+    wf$testlet_comparison_reason <- cmp$comparison_basis$ic_reason %||%
+      "No eligible persons have comparable scores for testlet decisions."
+    return(wf)
+  }
+  cuts <- sort(unique(decisions$CutLogit[valid]))
+  wf$testlet_comparison <- .mfrm_classify_testlet_pair(cmp, cuts, use)
+  wf
+}
+
 # Recheck saved workflows at every reporting entry without refitting the model.
 .tidymfrm_refresh <- function(wf, separate_dff = FALSE) {
   wf <- .tidymfrm_check_diagnostics(wf)
@@ -444,8 +578,9 @@
       (!is.null(old_linkage) && !all(c("robustness", "without_common") %in% names(old_linkage)))) {
     sp <- wf$spec
     linkage <- if (is.null(wf$fit$encoding)) {
-      check_mfrm_connectivity(wf$data, sp$person, sp$facets, sp$score, rating_min = sp$rating_min,
-        rating_max = sp$rating_max, rater_facet = sp$rater_facet, network = TRUE,
+      data <- .mfrm_recode_fit_input(wf$data, sp$person, sp$facets, sp$score, sp$missing_codes)
+      check_mfrm_connectivity(data, sp$person, sp$facets, sp$score, rating_min = sp$rating_min,
+        rating_max = sp$rating_max, rating_levels = sp$rating_levels, rater_facet = sp$rater_facet, network = TRUE,
         rater_panels = sp$rater_panels)$rater_linkage
     } else {
       .mfrm_rater_linkage(wf$fit$encoding, sp$rater_facet, network = TRUE, rater_panels = sp$rater_panels)
@@ -457,10 +592,7 @@
     wf$connectivity["rater_linkage"] <- list(linkage)
     wf$spec["rater_panels"] <- list(sp$rater_panels)
   }
-  if (!is.null(wf$fit$encoding) && !isTRUE(wf$connectivity_calibrated)) {
-    wf$connectivity <- c(.mfrm_connectivity_summary(wf$fit$encoding), wf$connectivity["rater_linkage"])
-    wf$connectivity_calibrated <- TRUE
-  }
+  wf <- .tidymfrm_refresh_design(wf)
   # Earlier comparisons stored only the maximum, not the other calibrations.
   cmp <- wf[["method_comparison"]]
   if (NROW(cmp) && !"RatersExcluded" %in% names(cmp)) {
@@ -489,8 +621,20 @@
       bootstrap[[name]][fixed] <- NA
     wf$bootstrap <- bootstrap
   }
+  if (!is.null(wf[["bootstrap"]]) && !"BootstrapStatus" %in% names(wf$bootstrap)) {
+    b <- wf$bootstrap
+    b$BootLower95 <- b$BootUpper95 <- NA_real_
+    b$BootstrapStatus <- ifelse(b$Fixed, "fixed", "legacy_limits")
+    wf$bootstrap <- b
+    wf$bootstrap_reason <- .mfrm_boot_note(b$BootstrapStatus)
+  }
   if (!is.null(wf[["drift"]]) && inherits(wf[["drift"]], "mfrm_drift")) {
-    wf[["drift"]] <- .drift_refresh_object(wf[["drift"]])
+    unsupported <- .tidymfrm_drift_unsupported(wf$fit)
+    if (length(unsupported)) {
+      wf["drift"] <- list(NULL)
+      wf$drift_reason <- unsupported
+      warning("Saved dynamic drift withheld. ", unsupported, call. = FALSE)
+    } else wf[["drift"]] <- .tidymfrm_companion_records(.drift_refresh_object(wf[["drift"]]), wf$fit)
   }
   if (!is.null(wf$gtheory)) {
     wf$gtheory <- .mfrm_refresh_gstudy(wf$gtheory)
@@ -498,7 +642,15 @@
   if (!is.null(wf$fit)) {
     wf$fit <- .mfrm_refresh_steps(wf$fit)
   }
-  if (is.null(wf$fit) || is.null(wf$diagnostics)) return(wf)
+  if (is.null(wf$fit) || is.null(wf$diagnostics)) return(.tidymfrm_testlet_comparison(wf))
+  wf["diagnostics"] <- list(.tidymfrm_screen_settings(wf$diagnostics))
+  if (is.null(wf$diagnostics)) {
+    wf$screen_reason <- paste("Saved screening settings are missing or inconsistent.",
+      "Diagnostics withheld. Run step_mfrm_diagnose() with the original fit_method and screening limits.")
+    warning(wf$screen_reason, call. = FALSE)
+    return(.tidymfrm_testlet_comparison(wf))
+  }
+  wf$screen_reason <- NULL
   steps <- wf$fit$steps
   adjacent <- unlist(lapply(split(steps[steps$Supported, ], steps$ScaleLevel[steps$Supported]),
                             function(group) diff(group$Estimate)), use.names = FALSE)
@@ -513,17 +665,6 @@
     wf$diagnostics$report_statistics <- .mfrm_diagnostic_report_statistics(wf)
   }
   wf$diagnostics$readiness <- r
-  if (is.null(wf$diagnostics$fit_method)) {
-    recorded <- unique(wf$diagnostics$raters[["FitBasis"]])
-    wf$diagnostics$fit_method <- if (identical(recorded, "posterior")) "posterior" else "plugin"
-  }
-  if (is.null(wf$diagnostics$mnsq_range) || is.null(wf$diagnostics$zstd_limit)) {
-    wf$diagnostics$missing_screen_limits <- TRUE
-    wf$diagnostics$mnsq_range <- wf$diagnostics$mnsq_range %||% c(.70, 1.30)
-    wf$diagnostics$zstd_limit <- wf$diagnostics$zstd_limit %||% 2
-    warning("Saved screening limits are incomplete. Current defaults fill the missing limits. ",
-            "For the original analysis, run step_mfrm_diagnose() with the original limits.", call. = FALSE)
-  }
   rt <- .mfrm_report_facet_locations(wf$fit, wf$diagnostics$raters)
   if (is.null(wf$diagnostics$category_counts) || !"SDScore" %in% names(rt)) {
     scores <- .tidymfrm_observed_scores(wf, rt)
@@ -578,14 +719,26 @@
   }
   rt$ScreenFlagged <- .tidymfrm_rater_flags(rt)
   wf$diagnostics$raters <- rt
-  if (!is.null(wf$diagnostics$dff))
-    wf$diagnostics$dff <- .mfrm_review_saved_dff(wf$diagnostics$dff,
-      wf$diagnostics$dff_settings, wf$diagnostics[["split_dff_audited"]])
-  if (!is.null(wf$diagnostics$dff_pairwise))
-    wf$diagnostics$dff_pairwise <- .mfrm_review_saved_dff(wf$diagnostics$dff_pairwise,
-      wf$diagnostics$dff_settings, wf$diagnostics[["split_dff_audited"]])
+  wf$diagnostics$fit_rules <- .mfrm_fit_rule_counts(rt, wf$diagnostics$fit_method,
+                                                   wf$diagnostics$mnsq_range, wf$diagnostics$zstd_limit)
+  if (NROW(wf$diagnostics[["dff"]])) {
+    settings <- wf$diagnostics$dff_settings
+    hold <- .mfrm_dff_family_hold(wf$fit, settings$method, settings$repeated, wf$diagnostics$dff_eligibility)
+    for (name in c("dff", "dff_pairwise")) {
+      if (!NROW(wf$diagnostics[[name]])) next
+      tbl <- .mfrm_review_saved_dff(wf$diagnostics[[name]], settings, wf$diagnostics[["split_dff_audited"]])
+      wf$diagnostics[[name]] <- if (is.null(hold)) tbl else .mfrm_withhold_dff(tbl, hold)
+    }
+  }
+  if (NROW(wf$diagnostics[["dff_group_estimates"]]))
+    wf$diagnostics$dff_group_estimates <- .mfrm_dff_group_estimates(
+      wf$diagnostics$dff_group_estimates, wf$diagnostics$dff)
+  if (!is.null(wf$diagnostics$dff_settings[["purification"]]))
+    wf$diagnostics$dff_settings$purification <- .mfrm_dff_purification(
+      wf$diagnostics$dff_settings$purification, wf$diagnostics$dff)
   if (!separate_dff && (!isTRUE(r$ready) || !is.null(wf$diagnostics$mnsq_range)))
     wf$diagnostics$raters <- .tidymfrm_dff_review(rt, wf$diagnostics)
+  decisions <- NULL
   if (NROW(wf$diagnostics$decisions)) {
     minimum <- wf$diagnostics[["min_obs_for_decision"]]
     cuts <- wf$diagnostics$decisions$CutFairM
@@ -593,10 +746,13 @@
       wf$diagnostics$withheld_cuts <- cuts
       wf$diagnostics$decisions <- NULL
     } else {
-      wf$diagnostics$decisions <- .tidymfrm_cut_decisions(wf$fit, cuts, r, minimum)
+      decisions <- .tidymfrm_cut_decisions(wf$fit, cuts, r, minimum, by_person = !is.null(wf[["testlet"]]),
+                                          planned_coverage = wf$planned_coverage)
+      wf$diagnostics$decisions <- decisions
+      attr(wf$diagnostics$decisions, "person_decisions") <- NULL
     }
   }
-  wf
+  .tidymfrm_testlet_comparison(wf, decisions)
 }
 
 .tidymfrm_rater_flags <- function(rt) {
@@ -605,6 +761,45 @@
   negative <- flag %in% c("No flag", "No fit flag (location N/A)")
   positive[!positive & !negative] <- NA
   positive
+}
+
+# The Markov likelihood only accepts unit contributions and has no design
+# matrices for latent or facet regression. Apply the same check on reload.
+.tidymfrm_drift_unsupported <- function(fit) {
+  enc <- fit$encoding
+  terms <- c(
+    if (any(enc$weight != 1)) "non-unit observation weights",
+    if (length(all.vars(enc$pop_formula))) "population covariates",
+    if (length(enc$explanatory_meta)) "facet covariates",
+    if (isTRUE(fit$control$facet_l2_pen > 0) || "MLEEstimate" %in% names(fit$facets)) "facet shrinkage"
+  )
+  if (length(terms)) paste0("The dynamic drift estimator cannot reproduce ",
+                           paste(terms, collapse = ", "), ".")
+}
+
+# The rule table records the original settings independently of its cached
+# counts. Do not infer a screening basis from the values of the statistics.
+.tidymfrm_screen_settings <- function(dg) {
+  rules <- dg[["fit_rules"]]
+  basis <- .mfrm_saved_fit_basis(dg, required = FALSE)
+  if (is.null(basis) || isTRUE(dg[["missing_screen_limits"]])) return(NULL)
+  dg$fit_method <- basis
+  limits <- dg[["mnsq_range"]]
+  z <- dg[["zstd_limit"]]
+  lower <- unique(c(limits[1L], rules[["Lower"]]))
+  upper <- unique(c(limits[2L], rules[["Upper"]]))
+  joint <- which(rules[["Rule"]] == "infit_and_zstd")
+  zlim <- unique(c(z, rules[["ZSTDLimit"]][joint]))
+  if (length(lower) != 1L || length(upper) != 1L || length(zlim) != 1L ||
+      !is.numeric(lower) || !is.numeric(upper) || !is.numeric(zlim) ||
+      !all(is.finite(c(lower, upper, zlim))) || lower <= 0 || lower >= upper || zlim < 0)
+    return(NULL)
+  if (is.null(limits) || is.null(z)) {
+    dg$mnsq_range <- c(lower, upper)
+    dg$zstd_limit <- zlim
+    warning("Saved screening limits are incomplete. Recovered the limits from the recorded fit rules.", call. = FALSE)
+  }
+  dg
 }
 
 .tidymfrm_rater_note <- function(rt) {

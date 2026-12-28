@@ -79,7 +79,7 @@
 
 #' Simulate Ordered Ratings from a Fitted Many-Facet Rasch Calibration
 #'
-#' Generates simulated integer rubric responses on the calibration's retained
+#' Generates simulated rubric responses on the calibration's retained
 #' assignment or a supplied `newdata` assignment for `"RSM"` and `"PCM"` fits,
 #' holding the fitted calibration parameters fixed.
 #'
@@ -90,7 +90,7 @@
 #' @param newdata Optional assignment `data.frame` containing the fitted person
 #'   and base-facet columns (and optional weight column). Defaults to the
 #'   retained calibration data. Rows with missing/blank identifiers or zero
-#'   observation weight are preserved at their row positions as `NA_integer_`.
+#'   observation weight are preserved at their row positions as `NA`.
 #' @param ability `"conditional"` (default, conditioning on supplied `theta` or
 #'   fitted person estimates) or `"population"` (drawing one latent ability per
 #'   unique person in each replication from an `"MML"` person distribution and
@@ -113,8 +113,10 @@
 #' `score_matrix` in [mfrm_batch_fit()] when all rows are active.
 #'
 #' @return A `data.frame` with `nrow(newdata)` rows (or `object$n_obs` rows when
-#'   `newdata = NULL`) and `nsim` integer columns named `sim_1`, ...,
+#'   `newdata = NULL`) and `nsim` columns named `sim_1`, ...,
 #'   `sim_<nsim>`, carrying `"seed"` and `"mfrm_simulation"` attributes.
+#'   Values are the original grades when `rating_levels` was specified
+#'   and integer categories otherwise.
 #' @seealso [simulate_mfrm_ratings()] for known predictors and thresholds,
 #'   [fit_mfrm()], [mfrm_batch_fit()], [mfrm_plan_comparison()]
 #' @examples
@@ -364,6 +366,8 @@ simulate.mfrm_fit <- function(object,
     stop("Population simulation (`ability = 'population'`) requires an 'MML' calibration.", call. = FALSE)
   }
 
+  if (!is.null(enc$rating_levels))
+    out_mat[] <- enc$rating_levels[out_mat + 1L]
   colnames(out_mat) <- paste0("sim_", seq_len(nsim))
   val <- as.data.frame(out_mat, stringsAsFactors = FALSE)
   if (!is.null(row_ids) && length(row_ids) == n_total && !anyDuplicated(row_ids) && !anyNA(row_ids)) {
@@ -385,6 +389,7 @@ simulate.mfrm_fit <- function(object,
 # Keep the pilot assignment, constraints and population model on every refit.
 .mfrm_refit_scores <- function(fit, scores) {
   e <- fit$encoding
+  if (!is.null(e$rating_levels)) scores <- .mfrm_rating_codes(scores, e$rating_levels)
   e$score0 <- as.integer(scores - e$rating_min)
   e$retained_data[[e$score_col]] <- scores
   .mfrm_check_mml_population_boundary(e)

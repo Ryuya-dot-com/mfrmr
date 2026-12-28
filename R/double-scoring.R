@@ -1,5 +1,5 @@
 # Only a common response and rubric cell establishes a direct rater link.
-.mfrm_double_scoring <- function(data, person, facets, rater, response_id, scoring_occasion) {
+.mfrm_double_scoring <- function(data, person, facets, rater, response_id, scoring_occasion, scores = NULL) {
   single <- function(x) is.character(x) && length(x) == 1L && !is.na(x) &&
     is.null(dim(x)) && nzchar(trimws(x))
   if (!is.data.frame(data) || anyDuplicated(names(data)) ||
@@ -95,6 +95,10 @@
   raters <- data.frame(Rater = names_r, Rows = tabulate(ri, nr),
                        Responses = tabulate(ri[reads], nr), SharedResponses = tabulate(shared[, 2L], nr),
                        Partners = partners, Component = unname(membership))
+  # Each deletion removes every criterion and repeat of the selected response.
+  last <- reads & raters$Responses[ri] == 1L
+  responses$RatersLost <- tabulate(resp[last], length(ir))
+  responses$LinksLost <- .mfrm_response_losses(cell[ie], ri[ie], parent, nr, length(ir))
   overview <- data.frame(Rows = nrow(d), Persons = length(unique(d[[person]])),
     Responses = nrow(responses), Cells = nrow(cells), Raters = nr, Assignments = sum(reads),
     SharedResponses = sum(n_shared > 0L), SharedCells = sum(counts > 1L),
@@ -103,8 +107,57 @@
     Rescores = if (is.null(scoring_occasion)) NA_integer_ else sum(rescores),
     DuplicateRows = if (is.null(scoring_occasion)) NA_integer_ else sum(duplicates),
     MaxPairShare = if (nrow(pairs)) max(pairs$SharedResponses) / sum(pairs$SharedResponses) else NA_real_)
-  list(overview = overview, responses = responses, raters = raters, pairs = pairs,
-       cells = cells, records = records, without_common = without)
+  audit <- list(overview = overview, responses = responses, raters = raters, pairs = pairs,
+                cells = cells, records = records, without_common = without)
+  out <- list(double_scoring = audit)
+  if (!is.null(scores)) {
+    # With repeated reads the original score cannot be inferred from row order.
+    keys <- c("Rater", if (length(context)) paste0("Context.", context))
+    strata <- .mfrm_group_indices_list(records, keys)
+    is_shared <- counts[cell[ie]] > 1L
+    profile <- strata$keys
+    profile$Repeated <- vapply(strata$rows, function(i) sum(records$Rows[i] > 1L), 0L)
+    for (kind in c("Single", "Shared")) {
+      rows <- lapply(strata$rows, function(i) i[records$Rows[i] == 1L & is_shared[i] == (kind == "Shared")])
+      profile[[paste0(kind, "Cells")]] <- lengths(rows)
+      profile[[paste0(kind, "Mean")]] <- vapply(rows, function(j)
+        if (length(j)) mean(scores[ie[j]]) else NA_real_, 0)
+    }
+    out$score_profile <- profile
+  }
+  out
+}
+
+# Star edges within a cell preserve its connected pairs under deletion of
+# entire responses. Only responses in a spanning forest can change reachability.
+.mfrm_response_losses <- function(cell, rater, parent, nr, n_response) {
+  lost <- numeric(n_response)
+  other <- duplicated(cell)
+  if (!any(other)) return(lost)
+  links <- unique(cbind(rater[match(cell[other], cell)], rater[other], parent[cell[other]]))
+  a <- links[, 1L]
+  b <- links[, 2L]
+  response <- links[, 3L]
+  forest <- function(drop = 0L) {
+    block <- seq_len(nr)
+    used <- logical(n_response)
+    for (j in which(response != drop)) {
+      left <- block[a[j]]
+      right <- block[b[j]]
+      if (left != right) {
+        block[block == right] <- left
+        used[response[j]] <- TRUE
+      }
+    }
+    list(connected = sum(choose(tabulate(block), 2)), used = which(used))
+  }
+  all_links <- forest()
+  # Multiple responses supporting the same edge make that edge redundant.
+  edge <- links[, 1:2, drop = FALSE]
+  candidates <- unique(response[!duplicated(edge) & !duplicated(edge, fromLast = TRUE)])
+  for (id in intersect(candidates, all_links$used))
+    lost[id] <- all_links$connected - forest(id)$connected
+  lost
 }
 
 .mfrm_scoring_pairs <- function(edges, parent, raters) {
@@ -136,6 +189,8 @@
   a <- d$overview
   cat(sprintf("Same-criterion double scoring: %d of %d responses | %d of %d rater pairs | %d component(s)\n",
               a$SharedResponses, a$Responses, a$DirectPairs, a$PossiblePairs, a$Components))
+  if (any(d$responses$LinksLost > 0 | d$responses$RatersLost > 0))
+    cat("Removing one response can disconnect raters or leave a rater without scores. Inspect double_scoring$responses.\n")
   if (a$RepeatRows > 0L) {
     if (is.na(a$Rescores)) cat("Repeated rows:", a$RepeatRows, "| Supply scoring_occasion to distinguish rescoring.\n")
     else cat("Rescores:", a$Rescores, "| Extra rows on the same occasion:", a$DuplicateRows, "\n")

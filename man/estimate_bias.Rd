@@ -20,7 +20,7 @@ estimate_bias(
   \item{df_method}{For pairwise contrasts, \code{"facets"} uses the corrected degrees of freedom described below. A nonpositive result is unavailable. \code{"classical"} uses untruncated Welch-Satterthwaite degrees of freedom.}
   \item{p_adjust}{Multiple-testing adjustment method passed to \ifelse{latex}{\code{stats::p.adjust}}{\code{\link[stats]{p.adjust}}} (default \code{"holm"}).}
   \item{endpoint_adjustment}{Local bias only. \code{"fixed"} moves the weighted
-  total 0.3 points toward the interior. \code{"facets"} uses 0.5 times the
+  category total 0.3 index units toward the interior. \code{"facets"} uses 0.5 times the
   smallest active weight in that cell. This choice is independent of
   \code{df_method} and does not change the main calibration.}
 }
@@ -95,8 +95,19 @@ and usable person measures. \code{ObsCount} sums their weights.
 \code{Endpoint} is \code{minimum} or \code{maximum} when every rating is at
 its own allowed endpoint. \code{none} means neither endpoint and \code{constant}
 means every active row has a single possible category. \code{MinPossibleScore},
-\code{ObsScore}, \code{MaxPossibleScore} and \code{AdjustedScore} are weighted
-totals on the original rubric. \code{ScoreAdjustment} is positive at the
+\code{ObsScore}, \code{ExpScore} and \code{MaxPossibleScore} are weighted
+totals on the original rubric. For a declared \code{rating_levels} vector
+the expected total weights the grade labels by their predicted probabilities.
+The local likelihood and endpoint correction use category indices, starting
+at zero. Inspect \code{ObservedIndexSum}, \code{ExpectedIndexSum},
+\code{IndexAdjustment} and \code{AdjustedIndexSum} for this calculation.
+For equally spaced grades, \code{ScoreAdjustment} equals the index correction
+times the grade spacing. For uneven grades a nonzero correction has no
+unique conversion to grade units. In that case \code{ScoreAdjustment} and
+\code{AdjustedScore} are \code{NA} and pairwise results retain
+\code{IndexAdjustment1} and \code{IndexAdjustment2}.
+When available, \code{AdjustedScore} is the corrected weighted total on
+the original rubric. \code{ScoreAdjustment} is positive at the
 minimum, negative at the maximum, and zero for other or constant cells.
 \code{AdjustmentRule} identifies the rule. The default fixed 0.3 points
 preserves previous estimates, including \code{fit_mfrm()}'s inline
@@ -109,7 +120,9 @@ in the PCM examples checked with version 4.5.4. It does not enable tests
 for non-unit weights. Set the same option in \code{\link{export_facets_tables}}.
 
 \code{CrossedExpected} marks a finite estimate when the observed and
-adjusted totals lie on opposite sides of \code{ExpScore}. The corrected
+adjusted category totals lie on opposite sides of the expected category total.
+With uneven grades the grade difference can have a different sign from
+the index difference even without correction. The corrected
 shift can then point against the original rating difference. Inspect the
 three totals before interpreting the shift. An unavailable cell has
 \code{NA} in this column. In a pair, \code{CrossedExpected1} and

@@ -75,6 +75,9 @@
     "invalid_replicate_input"))) "input" else "estimation"
   quad <- if (testlet && isTRUE(f$checks$QuadratureVerified)) {
     if (isTRUE(f$checks$QuadratureStable)) "stable" else "unstable"
+  } else if (!is.null(f[["person_quadrature_check"]])) {
+    status <- f$person_quadrature_check$status
+    if (identical(status, "stable_at_checked_orders")) "person_moments_stable" else status
   } else f$quadrature_check$status %||% "not_checked"
   data.frame(Replicate = i, ReplicateID = id %||% as.character(i),
     RetainedRows = as.integer(f$n_obs %||% enc$n_obs %||% NA_integer_),

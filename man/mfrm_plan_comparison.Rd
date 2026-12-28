@@ -27,7 +27,7 @@ every non-Person facet and an optional positive integer \code{Count} column
 (defaulting to \code{1L} per unique row). When \code{NULL}, uses each observed
 calibration context once (\code{"observed_unique"}).}
 
-\item{cut}{Finite numeric vector of distinct latent ability cutoffs in logits
+\item{cut}{Use \code{list(logit = 0)} to specify the unit explicitly. Finite numeric vector of distinct latent ability cutoffs in logits
 (default \code{0}).}
 
 \item{theta_range}{Numeric vector of length 2 giving the lower and upper
@@ -80,6 +80,15 @@ Generalizability (\code{G}) and Dependability (\code{Phi}) projections from
 Henderson's Method 1 (\code{urGENOVA}).
 }
 \details{
+If \code{rating_levels} was declared, the expected scores, their standard
+errors and the default G-Study use the original grade units. For grade
+\eqn{h(k)} at category index \eqn{k}, the expected score is
+\eqn{\sum_k h(k) p_k}. Its derivative with respect to ability is the
+discrimination times \eqn{\mathrm{Cov}(h(k), k)}. Fisher information still
+uses the variance of \eqn{k} and squared discrimination. Supply any separate
+\code{g_data} on the desired observed-score scale with missing grades marked
+as \code{NA}.
+
 Latent-scale quantities (\code{Information}, \code{LatentSE}, \code{ExpectedSum},
 \code{ExpectedSumSE}, \code{ExpectedAverage}, \code{ExpectedAverageSE})
 condition on the fixed calibrated locations, steps, interactions, and any

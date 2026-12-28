@@ -22,7 +22,10 @@ A \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tib
 \code{.row_id} indexes the workflow input or, for a fit alone, the retained
 table. \code{.calibration_row} indexes the original calibration input when
 available. If a metric name collides with an input column, inspect
-\code{attr(rows, "metric_cols")} for its actual name. \code{ModelSD} is recovered
+\code{attr(rows, "metric_cols")} for its actual name. With \code{rating_levels},
+\code{ModelSD} uses category probabilities and original grades. \code{StdResidual}
+uses ordered category indices, so \code{Residual / ModelSD} can differ with
+unequal grade spacing. Otherwise \code{ModelSD} is recovered
 from the residual ratio and is missing when the standardized residual
 is nonfinite or effectively zero.
 }

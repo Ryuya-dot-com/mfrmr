@@ -24,8 +24,21 @@
       p$ModelSE[fixed] <- p$RealSE[fixed] <- NA_real_
       p$InferenceReason[fixed] <- paste(c("fixed_by_design", ready$reason_codes), collapse = "; ")
     }
+    unverified <- .mfrm_person_quadrature_blocked(fit)
+    if (any(unverified)) {
+      p[unverified, intersect(names(p), c("FairM", "FairZ", "ModelSE", "RealSE"))] <- NA_real_
+      p$InferenceStatus[unverified] <- "review_required"
+      p$InferenceReason[unverified] <- paste(c("person_quadrature_not_verified", ready$reason_codes), collapse = "; ")
+    }
     p$Fixed <- seq_len(nrow(p)) %in% fixed
     f$Fixed <- fixed_f
+    hold <- .mfrm_person_record_hold(fit)
+    if (nzchar(hold)) {
+      p$ModelSE[] <- p$RealSE[] <- NA_real_
+      free <- !p$Fixed & p$InferenceStatus == "ready"
+      p$InferenceStatus[free] <- "review_required"
+      p$InferenceReason[free] <- hold
+    }
     p$InferenceStatus[p$Fixed & p$InferenceStatus == "ready"] <- "fixed_by_design"
     f$InferenceStatus[f$Fixed & f$InferenceStatus == "ready"] <- "fixed_by_design"
     f$ModelSE[fixed_f] <- f$RealSE[fixed_f] <- NA_real_
@@ -196,7 +209,7 @@
 #'   default is Holm, applied separately to cells and to pairwise contrasts
 #'   within each facet pair.
 #' @param endpoint_adjustment Local endpoint correction for Tables 13 and 14.
-#'   See [estimate_bias()]. The default keeps 0.3 weighted points. Use
+#'   See [estimate_bias()]. The default keeps 0.3 weighted category-index points. Use
 #'   `"facets"` for half the smallest active weight in each cell.
 #' @param tolerance Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.
 #' @param criterion_contrasts Optional signed main-effect contrasts as in [mfrm_contrasts()].
@@ -372,8 +385,8 @@ export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format
             counts$N, counts$CalibrationRows, counts$FitDiagnosticRows) else
     "Weighted counts sum diagnostic weights."
   correction <- if (endpoint_adjustment == "facets")
-    "Endpoint correction is half the minimum active weight in each cell." else
-    "Endpoint correction is 0.3 weighted points toward the interior."
+    "Endpoint correction in category-index units is half the minimum active weight in each cell." else
+    "Endpoint correction is 0.3 weighted category-index points toward the interior."
   details <- c(count_note,
     paste("Individual 95% t intervals. Tests count available cells per facet pair.", correction),
     "Individual 95% Welch t intervals. Tests count available contrasts per facet pair, separately from the cell tests.")

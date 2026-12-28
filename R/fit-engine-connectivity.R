@@ -109,6 +109,9 @@
 #' @param facets Character vector of non-person facet column names.
 #' @param score Name of the numeric score column, or NULL to audit assignments alone.
 #' @param scoring_occasion Optional scoring occasion ID column for rescoring.
+#' @param selection Optional list describing assignment and sharing for a
+#'   two-rater comparison. Supply the original first readings in `ledger`
+#'   to check score-dependent selection. No estimator is changed.
 #' @param double_scoring Check for multiple raters on the same response and criterion.
 #' @param model `"RSM"`, `"PCM"`, or `"GPCM"` (`"GMFRM"` is an alias).
 #' @param step_facet Facet owning thresholds for PCM or GMFRM. Omit for RSM.
@@ -142,16 +145,18 @@ check_mfrm_connectivity <- function(data,
                                     response_id = NULL, keep_graph = !is.null(response_id),
                                     design_rank = keep_graph, pair_plan = NULL,
                                     scoring_occasion = NULL,
-                                    double_scoring = is.null(score) || !is.null(scoring_occasion)) {
+                                    double_scoring = is.null(score) || !is.null(scoring_occasion),
+                                    selection = NULL, rating_levels = NULL) {
+  rating_levels <- .mfrm_rating_scale(rating_levels, rating_min, rating_max)
   if (!is.null(pair_plan)) {
     unused <- setdiff(names(match.call())[-1L],
                       c("pair_plan", "data", "person", "facets", "score", "rater_facet",
-                        "rating_min", "rating_max"))
+                        "rating_min", "rating_max", "rating_levels"))
     if (length(unused)) .mfrm_unused_arguments("check_mfrm_connectivity()", unused,
       "The fixed-pair check uses the schedule and rating bounds. Run a separate general check for other options.")
     return(.mfrm_check_pair_plan(pair_plan, if (!missing(data)) data,
       if (missing(person)) "Person" else person, if (!missing(facets)) facets,
-      if (missing(score)) "Score" else score, rater_facet, rating_min, rating_max))
+      if (missing(score)) "Score" else score, rater_facet, rating_min, rating_max, rating_levels))
   }
   if (!is.logical(double_scoring) || length(double_scoring) != 1L ||
       !is.null(dim(double_scoring)) || is.na(double_scoring))
@@ -164,7 +169,7 @@ check_mfrm_connectivity <- function(data,
     if (length(unused)) .mfrm_unused_arguments("check_mfrm_connectivity()", unused,
       "With score = NULL, only the assignment and scoring IDs are used.")
     audit <- .mfrm_double_scoring(data, person, facets, rater_facet, response_id, scoring_occasion)
-    return(structure(list(double_scoring = audit), class = "mfrm_connectivity"))
+    return(structure(audit, class = "mfrm_connectivity"))
   }
   if (double_scoring && (is.null(response_id) || score %in% c(response_id, scoring_occasion)))
     stop("Supply response_id and use scoring IDs distinct from the score.", call. = FALSE)
@@ -191,7 +196,7 @@ check_mfrm_connectivity <- function(data,
     population_sd = if (model %in% c("RSM", "PCM")) 1,
     data = data, person = person, facets = facets, score = score,
     model = model, step_facet = step_facet,
-    rating_min = rating_min, rating_max = rating_max,
+    rating_min = rating_min, rating_max = rating_max, rating_levels = rating_levels,
     anchors = anchors, group_anchors = group_anchors, dummy_facets = dummy_facets,
     category_support = category_support, category_policy = category_policy,
     facet_formulas = facet_formulas, facet_data = facet_data,
@@ -211,8 +216,18 @@ check_mfrm_connectivity <- function(data,
     rater_linkage = .mfrm_rater_linkage(enc, rater_facet, network, rater_panels, peer_ids, peer_groups, peer_benchmarks)
   ))
   if (double_scoring)
-    out$double_scoring <- .mfrm_double_scoring(enc$retained_data, person, facets,
-                                              rater_facet, response_id, scoring_occasion)
+    out <- c(out, .mfrm_double_scoring(enc$retained_data, person, facets, rater_facet, response_id,
+                                      scoring_occasion, .mfrm_rating_values(enc)[enc$score0 + 1L]))
+  if (!is.null(selection)) {
+    if (!is.character(rater_facet) || !is.null(dim(rater_facet)) || (is.null(rating_levels) && (is.null(rating_min) || is.null(rating_max))) ||
+        !model %in% c("RSM", "PCM") || !is.null(category_support) ||
+        !is.null(category_policy) || !is.null(anchors) || !is.null(group_anchors) ||
+        !is.null(dummy_facets) || !is.null(facet_formulas) ||
+        (model == "PCM" && rater_facet %in% enc$step_facet))
+      stop("For selection, use an unanchored RSM or criterion PCM with a rater facet and declared common rating_min and rating_max or rating_levels.", call. = FALSE)
+    out$selection <- .mfrm_selection(enc, rater_facet, response_id, selection)
+    if (!keep_graph && !design_rank) return(structure(out, class = "mfrm_connectivity"))
+  }
   if (!keep_graph && !design_rank) return(out)
   if (keep_graph) out$graph <- .mfrm_assignment_graph(enc, rater_facet, response_id)
   if (design_rank) {
@@ -466,6 +481,13 @@ check_mfrm_connectivity <- function(data,
 
 .mfrm_connectivity_summary <- function(enc) {
   raw <- mfrm_cpp_fast_connectivity_spec(enc)
+  if (!is.null(enc$rating_levels)) {
+    totals <- function(k) rowsum(enc$weight * enc$rating_levels[k + 1L], enc$person0)[, 1L]
+    g <- enc$step_group0 + 1L
+    raw$person_raw_score <- totals(enc$score0)
+    raw$person_min_score <- totals(enc$step_cat_min[g])
+    raw$person_max_score <- totals(enc$step_cat_max[g])
+  }
   f_sub <- lapply(seq_along(enc$base_facets), function(f) {
     data.frame(
       Facet = enc$base_facets[f],

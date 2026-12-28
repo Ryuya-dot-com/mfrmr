@@ -1,7 +1,11 @@
 # Fixed pairs have a scheduled population even before any ratings exist.
 # Keep their conditional comparison counts separate from general graph results.
 .mfrm_check_pair_plan <- function(plan, data, person, facets, score, rater_facet,
-                                  rating_min, rating_max) {
+                                  rating_min, rating_max, rating_levels = NULL) {
+  if (!is.null(rating_levels)) {
+    rating_min <- 0L
+    rating_max <- length(rating_levels) - 1L
+  }
   if (is.null(rater_facet)) rater_facet <- "Rater"
   if (!is.null(data) && (is.null(rating_min) || is.null(rating_max))) {
     stop("Set both rating_min and rating_max to the declared rubric bounds when supplying observed ratings (for example, rating_min = 0, rating_max = 2 or rating_min = 1, rating_max = 5).",
@@ -38,7 +42,15 @@
   planned <- if ("Expected" %in% names(plan)) c(ids, Expected = "Expected") else ids
   plan <- select(plan, planned, "pair_plan")
   if (!is.null(data)) data <- select(data, c(ids, Score = unname(score)), "data")
+  if (!is.null(data) && !is.null(rating_levels))
+    data$Score <- .mfrm_rating_codes(data$Score, rating_levels)
   out <- .mfrm_ga_assignment(plan, data, rating_max, rating_min)
+  if (!is.null(rating_levels)) {
+    out$rating_min <- min(rating_levels)
+    out$rating_max <- max(rating_levels)
+    out$rating_levels <- rating_levels
+    if (!is.null(data)) out$observed$categories$Score <- rating_levels[out$observed$categories$Score + 1L]
+  }
   structure(out, class = "mfrm_pair_design")
 }
 
@@ -67,12 +79,33 @@ as.data.frame.mfrm_pair_design <- function(x, row.names = NULL, optional = FALSE
   out
 }
 
+# Count the same contrasts at both stages. Block numbers can change after a
+# reassignment, so intersect partitions by ID rather than by block label.
+.mfrm_pair_stability <- function(object) {
+  before <- object$planned$locations
+  after <- object$observed$locations
+  compare <- function(x, y, column = "Block") {
+    a <- x[[column]]
+    b <- y[[column]][match(x[[1L]], y[[1L]])]
+    pairs <- function(z) if (anyNA(z)) NA_real_ else sum(choose(tabulate(z), 2))
+    kept <- if (anyNA(a) || anyNA(b)) NA_real_ else pairs(.mfrm_group_id(data.frame(a, b)))
+    c(Planned = pairs(a), Retained = kept, Lost = pairs(a) - kept,
+      Gained = pairs(b) - kept, AddedRoster = pairs(y[[column]]) - pairs(b))
+  }
+  counts <- rbind(Individual = compare(before$persons, after$persons, "Individual"),
+                  Conversation = compare(before$persons, after$persons, "Conversation"),
+                  Pair = compare(before$groups, after$groups),
+                  Rater = compare(before$raters, after$raters))
+  data.frame(Target = rownames(counts), counts, row.names = NULL)
+}
+
 summary.mfrm_pair_design <- function(object, ...) {
   if (...length()) .mfrm_unused_arguments("summary()", ...names(), "Use as.data.frame() for individual tables.")
   z <- object$observed
   tasks <- data.frame(Stage = "Planned", object$planned$tasks)
   if (!is.null(z)) tasks <- rbind(tasks, data.frame(Stage = "Observed", z$tasks))
   structure(list(tasks = tasks, comparisons = as.data.frame(object),
+                 stability = if (!is.null(z)) .mfrm_pair_stability(object),
                  review = if (is.null(z)) object$planned$review else object$review,
                  rotation = if (!is.null(object$planned$rotation))
                    as.data.frame(object, component = "rotation")),
@@ -95,6 +128,12 @@ print.summary.mfrm_pair_design <- function(x, ...) {
   .mfrm_print_rotation(x$rotation)
   cat("\nComparisons identifiable from assignments alone\n")
   print(x$comparisons, row.names = FALSE)
+  if (!is.null(x$stability)) {
+    cat("\nChanges in identifiable comparisons on the scheduled roster\n")
+    print(x$stability, row.names = FALSE)
+  }
+  cat("Conversation comparisons apply to the scheduled partners and activity.\n",
+      "A later conversation or a different partner requires additional evidence.\n", sep = "")
   if (length(x$review)) cat(x$review, sep = "\n")
   if (any(x$comparisons$Identifiable < x$comparisons$Total, na.rm = TRUE))
     cat('For each stage and target, compare IDs only in the same block.\n',

@@ -163,6 +163,10 @@ mfrmr_build_comparison_review <- function(prep, specification) {
         score = prep$source_columns$score %||% "Score", rating_min = prep$rating_min, rating_max = prep$rating_max,
         model = s$model, method = s$method, step_facet = s$step_facet,
         dummy_facets = s$group, noncenter_facet = "Person", centering_scope = "facet", facet_interactions = list(c(s$facet, s$group)), positive_facets = s$positive_facets, population_formula = s$population_formula)
+    if (!is.null(prep$rating_levels)) {
+        fit_arguments$rating_min <- fit_arguments$rating_max <- NULL
+        fit_arguments$rating_levels <- prep$rating_levels
+    }
     if (s$method == "CML")
         fit_arguments$population_formula <- NULL
     if (!is.null(s$population_formula)) {

@@ -177,9 +177,31 @@ for latent ability differences between two groups.}
     \code{"probs"} (alias \code{"prob"}) category probabilities,
     \code{"link"} the unscaled ability-plus-facet predictor,
     \code{"fair"} stored person FairM, and \code{"eap"}/\code{"wle"}
-    person score tables. EAP scores are retrieved from the fit with
+    person score tables with \code{Person}, \code{Estimate}, \code{SE} and
+    \code{Status}. Inspect status before using a score. Failed calibration
+    withholds fitted scores. A \code{point_only} status retains a descriptive
+    estimate with no SE, for example when weights or repeated ratings need
+    review or an EAP integration check fails. Fixed abilities have no sampling
+    interval. EAP scores are retrieved from the fit with
     \code{newdata = NULL}. New-data WLE requires a Person ID and a finite
-    integer score within the fitted category support on each row.
+    score within the fitted category support on each retained row.
+    By default, repeated incoming person-facet cells with positive weight
+    withhold that person's WLE and SE with status
+    \code{repeated_rating_cells_require_review}. Unresolved calibration
+    repeats affect all incoming scores. See \code{\link{score_mfrm_bundle}}
+    for the independent-occasion setting.
+    For a calibration with \code{rating_levels}, supply original grades.
+    WLE scoring uses the labels of factor scores when grades are supplied
+    in this form.
+    Probability columns use these grades and the predicted response is their
+    probability-weighted mean. Otherwise supply integer categories.
+    If the calibration specifies \code{missing_codes} or \code{rating_levels}, direct WLE prediction
+    uses the same recoding and roster as \code{\link{score_mfrm_bundle}}.
+    Identified people with no usable ratings then have status
+    \code{"no_usable_ratings"}. Without either setting, supply complete
+    ratings for direct WLE prediction. A missing weight column implies unit
+    weights in direct WLE prediction. Bundle scoring requires the designated
+    weight column.
     Warm scoring maximizes \eqn{\log L(\theta) + \log I(\theta)/2},
     where \eqn{I} is the conditional test information. \code{Status}
     is \code{"converged"} for a resolved unique maximum. Distinct maxima
@@ -189,8 +211,9 @@ for latent ability differences between two groups.}
     with \code{NA} estimate and SE. A calibration that cannot support
     scoring also yields missing estimates and SEs with a reason in \code{Status}.
     For \code{residuals()}, \code{"response"} returns observed minus expected
-    scores. Both \code{"pearson"} and \code{"standardized"} divide this
-    difference by the model standard deviation of each rating.
+    scores in the original grade units. Both \code{"pearson"} and
+    \code{"standardized"} use the difference and model standard deviation
+    of each rating on the category index scale used for model diagnostics.
     For \code{coef()}, selects a parameter vector. \code{"free"} returns
     numerical optimization coordinates. Check identification separately.}
   \item{person_data,facet_data}{Optional covariate tables for unseen persons or
@@ -232,14 +255,20 @@ for latent ability differences between two groups.}
 \strong{Refitting the same design.}
 \code{update(fit)} restarts estimation on the saved design from a current
 \code{\link{fit_mfrm}} call. It reuses retained rows, weights, anchors,
-step constraints and transformed covariates. Original calls and formulas
+step constraints, interaction policy and penalties, and transformed covariates.
+Original calls and formulas
 are never evaluated to reconstruct the data. Input-screening warnings
 are not replayed. Automatic integration starts at the requested initial
 order. The result is a new fit with refreshed diagnostics and provenance.
-Use \code{update(wf$fit)} for the fit inside a workflow. Rebuild the
-workflow with the new fit to refresh reports. To change ratings, formulas,
+Use \code{update(wf$fit)} for the fit alone or
+\code{\link[=update.tidymfrm]{update(wf)}} to refit the workflow.
+Rerun workflow diagnostics before reporting. To change ratings, formulas,
 identification, scoring or estimation method, use \code{fit_mfrm()}.
 Older or batch fits without the saved design signature cannot be updated.
+An earlier \code{update()} could drop the interaction penalty or reset
+\code{interaction_policy} to \code{"strict"}. If the fitted controls
+disagree with the saved interaction design, refit the original ratings
+with \code{fit_mfrm()} before using the estimates.
 Use \code{\link{mfrm_calibration_bundle}} for fixed calibration scoring.
 
 For ordinary JML and CML rating scale models with a common step ladder,
@@ -383,8 +412,10 @@ interactions, explanatory coefficients, and GPCM log-slopes as applicable.
 Ability is held fixed at the supplied or fitted score. For a new person
 predicted from a fitted population regression, the SE includes uncertainty
 in its estimated mean. Person-score uncertainty and future rating variance
-are excluded. The transformation of covariates uses the fitting-time values
-in new fits that store the transformation, such as centering and scaling constants.
+are excluded. Person and facet covariates reuse the calibration constants
+stored by transformations such as \code{~ scale(z, scale = FALSE)}.
+Refit saved models that recompute a mean on new rows or used an unsupported
+\code{offset()}. See \code{\link{fit_mfrm}} for alternatives.
 These are SEs of conditional model predictions, not prediction intervals for
 individual ratings. An unusable calibration gives \code{NA} SEs.
 \code{"link"} is the unscaled predictor; its gradient excludes steps and slopes.
@@ -397,12 +428,22 @@ an \code{MLEEstimate} column may instead have overwritten the reported
 locations. Their facet intervals are unavailable. Refit the original
 ratings before using current extraction rules.
 
+For person limits, first inspect \code{fit$person_intervals} and the
+\code{rating_records} argument of \code{\link{fit_mfrm}}. Withheld rows
+carry a named \code{reason_code} attribute on the interval matrix.
+The same recording checks apply to person predictions and frozen scoring.
+
 \strong{Measurement-model intervals.} Model and sandwich intervals are local
 normal approximations; slope intervals are formed on log-slopes then exponentiated.
 For primary EAP scores the person SE is posterior SD conditional on calibration,
 so the normal interval is an approximate conditional posterior summary, not a
 calibration-inclusive frequentist confidence interval. Fit-inflated \code{"real"}
 intervals are descriptive. Numerically ineligible calibrations are rejected.
+Manual integration can leave EAP precision unverified for individual people.
+Their EAP intervals, primary EAP fair scores and associated decisions are
+withheld. If such an EAP supplies the predictor for a response or link,
+its prediction SE is withheld too. Refit older manually integrated models
+for which no person check is recorded.
 For WLE, person intervals use conditional score uncertainty with calibration
 parameters treated as estimated constants. They do not propagate calibration
 uncertainty. MML sandwich SEs cluster scores by person; they still require

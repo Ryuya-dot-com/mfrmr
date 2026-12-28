@@ -24,19 +24,25 @@ fit_mfrm_drift(
   person_mean = NULL, person_sd = NULL,
   logistic_scale = 1, quad_points = 81L, maxit = 60L, tol = 1e-06,
   missing = c("error", "omit"), drift_threshold = 0.3, flag_se_ratio = 2,
-  anchors = NULL)
+  anchors = NULL, rating_levels = NULL)
 }
 \arguments{
   \item{data}{A \code{data.frame} of observed ratings across ordered waves or occasions.}
   \item{person}{Character string naming the person identifier column.}
   \item{rater}{Character string naming the rater identifier column whose severity may drift over \code{time}.}
   \item{time}{Character string naming the ordered scoring wave, session, or day column.}
-  \item{score}{Name of a plain numeric column of integer rubric scores within
-    R's integer range. Dates and timestamps can identify occasions in
+  \item{score}{Name of the rubric score column. By default supply plain
+    numeric integers within R's integer range. Dates and timestamps can identify occasions in
     \code{time} and are rejected as scores.}
   \item{facets}{Optional character vector of additional time-invariant non-person facets (e.g., \code{"Criterion"}).}
-  \item{score_levels}{Consecutive integer rubric categories. If omitted,
+  \item{score_levels}{Consecutive integer rubric categories. If neither scale argument is supplied,
     the range runs from the lowest to the highest observed score.}
+  \item{rating_levels}{All allowable numeric rubric grades in increasing
+    order, including unused grades. For example, use \code{seq(1, 4, by = 0.5)}
+    when raters choose one grade in half-point steps. Omit \code{score_levels}
+    in this case. The likelihood uses ordered category indices. Means,
+    step labels, expected and fair scores use the declared grades, even
+    for unevenly spaced grades. Use \code{NA} for missing scores.}
   \item{model}{Category threshold structure: \code{"PCM"} (rater-specific step thresholds) or \code{"RSM"} (shared step thresholds).}
   \item{drift_mode}{Temporal severity specification: \code{"markov_hetero"} (rater-specific Markov drift SDs), \code{"markov_homo"} (common Markov drift SD), \code{"independent"} (unsmoothed per-wave severities), or \code{"static"} (time-invariant baseline).}
   \item{eb_method}{Hyperparameter optimization method: \code{"em_laplace"} (default) or \code{"full_laplace"}.}
@@ -59,9 +65,15 @@ fit_mfrm_drift(
   \item{anchors}{Optional \code{data.frame} with columns \code{Facet}, \code{Level}, and \code{Anchor} fixing time-invariant facet elements (releasing sum-to-zero on that facet) or Wave-1 rater baseline severities (fixing \code{WaveIndex == 1} in dynamic modes, or all waves in \code{"static"} mode). Anchored elements retain their supplied logit values with \code{Anchored = TRUE} (or \code{Constraint = "fixed_anchor"}), missing individual SEs/CIs, and \code{inference_status = "fixed_by_design"} in \code{tidy()}. Individual person ability anchors and direct \code{time}-facet anchors are rejected.}
 }
 \details{
+Leading and trailing whitespace is removed from person, rater, wave
+and facet labels, including factor levels and anchor labels. Labels that
+then coincide identify the same level. Blank IDs follow \code{missing}.
 Use a factor with levels in chronological order for named occasions.
 Numeric and date values are sorted. A Markov step corresponds to one
 transition in that order regardless of elapsed calendar time.
+For fair scores, \code{predict(fit, ref_time = 1)} selects the first wave.
+Use integer positions for numeric \code{ref_time} and character labels
+to select waves by name. Supply \code{ref_raters} as rater labels.
 Check \code{BridgePersons} and \code{WaveComponents} in \code{checks}.
 If \code{StationaryCohortRequired} is true, population shifts can mimic
 severity shifts. The data do not link all waves through shared persons.

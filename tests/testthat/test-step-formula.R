@@ -470,7 +470,9 @@ test_that("fit_mfrm keeps step and location formulas distinct", {
   expect_true(any(held$person$WLEStatus == "converged" & is.finite(held$person$WLE)))
   old <- held
   old$person$StepCalibrationStatus <- NULL
-  expect_identical(as.data.frame(old, component = "person"), held$person)
+  recovered <- as.data.frame(old, component = "person")
+  expect_identical(recovered$StepCalibrationStatus, held$person$StepCalibrationStatus)
+  expect_identical(recovered, as.data.frame(held, component = "person"))
   metric <- mfrmr:::.mfrm_convert_metric(old, preserve = "slopes")
   expect_identical(metric$person$StepCalibrationStatus, held$person$StepCalibrationStatus)
   for (type in c("person", "persons")) {

@@ -1,3 +1,7 @@
+.mfrm_facet_default_note <- function() {
+  message('Workflow tables now include all facets. Use `component = "raters"` for the earlier rater screen or `component = "facets"` for all estimates.')
+}
+
 # Never infer the source version from a class or assign reader defaults
 # to an earlier calibration.
 .mfrm_interval_migration <- function(version) {
@@ -23,7 +27,7 @@
   interval <- .mfrm_interval_migration(version)
   review <- c(if (length(dg[["withheld_cuts"]])) .mfrm_missing_decision_rule,
               if (length(dg[["missing_screen_limits"]]))
-                "Current screening limits replace missing limits. Rerun step_mfrm_diagnose() with the original settings.",
+                "The original screening limits are unavailable. Rerun step_mfrm_diagnose() with the original settings.",
               if (length(dg)) .tidymfrm_dff_migration_note(dg))
   unknown <- c(if (jml && is.null(ctrl[["xtreme"]])) "xtreme",
                if (mml && is.null(fit$population[["mode"]])) "population model",
@@ -39,7 +43,9 @@
        action = if (length(unknown)) "recover_specification" else if (length(review)) "rediagnose" else
          if (length(interval)) "check_intervals" else "read",
        notes = notes, method = fit$method, model = fit$model, scoring = fit$score_method,
-       ratings = fit$n_obs, persons = fit$n_person, rating_min = fit$rating_min, rating_max = fit$rating_max,
+       ratings = fit$n_obs, persons = fit$n_person,
+       rating_min = if (is.null(fit$rating_levels)) fit$rating_min else min(fit$rating_levels),
+       rating_max = if (is.null(fit$rating_levels)) fit$rating_max else max(fit$rating_levels),
        xtreme = if (jml) ctrl[["xtreme"]] %||% NA_real_,
        population = if (mml) fit$population[["mode"]] %||% NA_character_,
        population_sd = if (mml) fit$population[["sigma"]] %||% NA_real_,

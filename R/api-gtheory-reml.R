@@ -12,7 +12,8 @@
   match(id, unique(id))
 }
 
-.mfrm_reml_build_design <- function(data, person, facets, nesting, facet_roles, fixed_weights) {
+.mfrm_reml_build_design <- function(data, person, facets, nesting, facet_roles, fixed_weights,
+                                    input_levels = NULL) {
   all_factors <- c(person, facets)
   d <- length(all_factors)
   nest_child_idx <- integer(0)
@@ -38,7 +39,7 @@
   fac_n_levels <- vapply(fac_int, max, integer(1))
   N <- nrow(data)
 
-  # Validate or initialize fixed_weights over observed levels of each fixed facet
+  # Define the score on input levels, before omitting incomplete ratings.
   fw_resolved <- list()
   if (length(fixed_facets) > 0L) {
     if (!is.null(fixed_weights) && (!is.list(fixed_weights) || is.data.frame(fixed_weights) ||
@@ -47,7 +48,7 @@
       stop("Name each entry in `fixed_weights` by a fixed facet column.", call. = FALSE)
     }
     for (f in fixed_facets) {
-      labs <- as.character(fac_levels[[f]])
+      labs <- input_levels[[f]] %||% fac_levels[[f]]
       if (!is.null(fixed_weights) && f %in% names(fixed_weights)) {
         a <- fixed_weights[[f]]
       } else {
@@ -59,6 +60,16 @@
         stop("For fixed facet '", f, "', name every observed level once and use finite nonnegative weights summing to one.",
              call. = FALSE)
       }
+      lost <- setdiff(names(a)[a > 0], fac_levels[[f]])
+      if (length(lost)) {
+        stop(errorCondition(paste0("No complete ratings remain for positive-weight fixed level(s) of '",
+          f, "': ", paste(lost, collapse = ", "),
+          ". Restore the missing ratings or explicitly redefine the score before fitting."),
+          class = "mfrm_gstudy_unavailable"))
+      }
+      if (length(fac_levels[[f]]) < 2L)
+        stop(errorCondition(paste0("Fewer than two retained levels of fixed facet '", f,
+          "'. Remove this facet to fit a single-level design."), class = "mfrm_gstudy_unavailable"))
       fw_resolved[[f]] <- a[labs]
     }
   } else if (!is.null(fixed_weights)) {
@@ -230,7 +241,7 @@
   N_p <- as.double(tabulate(p_id, nbins = P_n))
   obs_n_total_per_person <- sum(N_p > 0) / sum(1.0 / N_p[N_p > 0])
 
-  fixed_cell_count <- if (length(fixed_facets) > 0L) prod(fac_n_levels[fixed_idx]) else 1L
+  fixed_cell_count <- prod(lengths(fw_resolved))
 
   list(
     N = N,
@@ -754,32 +765,20 @@
     }
   }
   P_sc <- length(score_cols)
-  if (is.null(weights)) {
-    w_vec <- rep(1 / P_sc, P_sc)
-  } else {
-    if (!is.numeric(weights) || is.complex(weights)) stop("`weights` must be numeric.", call. = FALSE)
-    if (!is.null(names(weights))) {
-      if (anyDuplicated(names(weights)) || !setequal(names(weights), score_cols)) {
-        stop("Named `weights` must match `scores` exactly.", call. = FALSE)
-      }
-      weights <- weights[score_cols]
-    }
-    w_vec <- as.numeric(weights)
-    if (length(w_vec) != P_sc || any(!is.finite(w_vec)) || any(w_vec < 0) || sum(w_vec) <= 0) {
-      stop("`weights` must be a nonnegative numeric vector matching `scores` with positive sum.", call. = FALSE)
-    }
-  }
-  names(w_vec) <- score_cols
+  w_vec <- .mfrm_score_weights(weights, score_cols)
 
   Y_raw <- as.matrix(data[, score_cols, drop = FALSE])
   storage.mode(Y_raw) <- "double"
   keep <- rowSums(!is.finite(Y_raw)) == 0L & !is.na(data[[person]])
   for (fc in facets) keep <- keep & !is.na(data[[fc]])
   n_input <- nrow(data)
+  input_levels <- NULL
   if (!all(keep)) {
     if (identical(missing, "error")) {
       stop("Missing values are not allowed with missing = 'error'.", call. = FALSE)
     }
+    fixed <- names(facet_roles)[facet_roles == "fixed"]
+    input_levels <- stats::setNames(lapply(fixed, function(f) levels(factor(data[[f]]))), fixed)
     data <- data[keep, , drop = FALSE]
     Y_raw <- Y_raw[keep, , drop = FALSE]
   }
@@ -788,7 +787,7 @@
     stop(errorCondition("At least 2 complete observations are required for G-Study.", class = "mfrm_gstudy_unavailable"))
   }
 
-  des <- .mfrm_reml_build_design(data, person, facets, nesting, facet_roles, fixed_weights)
+  des <- .mfrm_reml_build_design(data, person, facets, nesting, facet_roles, fixed_weights, input_levels)
   des$identified <- .mfrm_check_reml_design(des)
   cache <- .mfrm_reml_cache(des$X, des$Z_list)
   M_tot <- length(des$comp_names)
@@ -858,11 +857,13 @@
   vcov_components <- NULL
   univar_df <- NULL
   psd_projected <- FALSE
+  component_converged <- TRUE
   if (P_sc > 1L) {
     diag_mat <- matrix(0.0, nrow = M_tot, ncol = P_sc)
     u_rows <- vector("list", P_sc)
     for (p_i in seq_len(P_sc)) {
       fit_i <- .mfrm_reml_fit_univariate(Y_raw[, p_i], cache, compute_vcov = FALSE)
+      component_converged <- component_converged && isTRUE(fit_i$converged)
       diag_mat[, p_i] <- fit_i$vc
       u_rows[[p_i]] <- cbind(data.frame(Score = score_cols[p_i], Weight = unname(w_vec[p_i]), stringsAsFactors = FALSE),
                              eval_obs_metrics(fit_i$vc))
@@ -875,6 +876,7 @@
       for (p_j in seq.int(p_i + 1L, P_sc)) {
         f_plus <- .mfrm_reml_fit_univariate(Y_raw[, p_i] + Y_raw[, p_j], cache, compute_vcov = FALSE)
         f_minus <- .mfrm_reml_fit_univariate(Y_raw[, p_i] - Y_raw[, p_j], cache, compute_vcov = FALSE)
+        component_converged <- component_converged && isTRUE(f_plus$converged) && isTRUE(f_minus$converged)
         cov_ij <- 0.25 * (f_plus$vc - f_minus$vc)
         comp_arr[p_i, p_j, ] <- comp_arr[p_j, p_i, ] <- cov_ij
       }
@@ -887,7 +889,7 @@
       vcov_components[[u]] <- proj$mat
     }
   } else {
-    vcov_components <- stats::setNames(lapply(est_vc, function(v) {
+    vcov_components <- stats::setNames(lapply(est_vc / w_vec[1L]^2, function(v) {
       matrix(v, 1L, 1L, dimnames = list(score_cols, score_cols))
     }), des$comp_names)
   }
@@ -940,6 +942,7 @@
     fixed_effects = fix_df,
     reml_loglik = fit_comp$loglik,
     converged = isTRUE(fit_comp$converged),
+    component_converged = component_converged,
     reml_design = des,
     data_usage = list(source = "data", missing = missing,
                       counts = c(InputRows = n_input, UsedRows = N, ExcludedRows = n_input - N)),
@@ -967,7 +970,7 @@
 
 # Average equal replicates and apply fixed weights first. Recover strata
 # from ratings, since REML estimates discard information at zero variance.
-.mfrm_reml_phi_mls <- function(object, level) {
+.mfrm_reml_strata <- function(object, level, future = FALSE) {
   d <- object$data
   des <- object$reml_design
   random <- des$random_facets
@@ -990,6 +993,15 @@
   if (any(stats::pchisq(map$df, map$df, lower.tail = FALSE) <= (1 - level) / 2)) return(NULL)
   y <- as.numeric(as.matrix(d[, object$scores, drop = FALSE]) %*% object$weights)
   y <- y - y[1L]
+  # A future count grid scores each cell once. Separate the within-cell
+  # residual from the highest interaction when the pilot has repeats.
+  extra <- future && reps > 1
+  if (extra) {
+    means <- as.numeric(rowsum(y, cells, reorder = FALSE)) / reps
+    df <- length(y) - length(means)
+    mult <- prod(vapply(des$fixed_weights, function(w) sum(w^2), 0))
+    within <- sum((y - means[cells])^2) * mult / df
+  }
   groups <- ids[keep]
   if (reps > 1 || length(des$fixed_facets)) {
     for (f in des$fixed_facets)
@@ -1005,11 +1017,21 @@
   index <- lapply(subsets, function(s) .mfrm_mvgt_group(groups[s]))
   products <- .mfrm_mvgt_mean_products(matrix(y / scale), subsets, index, map$df)
   ms <- vapply(products, as.numeric, 0)
-  # Absolute error includes every term except Person, divided by
-  # the number of independent random levels averaged in that term.
-  error <- vapply(subsets, function(s) 1 / prod(n[setdiff(s, 1L)]), 0)
-  error[1L] <- 0
-  .mfrm_mvgt_mls_interval(ms, map, error, level)
+  if (extra) {
+    k <- length(ms)
+    # The last stratum contains the residual divided by pilot replication.
+    map$A <- rbind(cbind(map$A, c(rep(0, k - 1L), -1 / reps)), c(rep(0, k), 1))
+    map$df <- c(map$df, df)
+    ms <- c(ms, (within / scale) / scale)
+    subsets <- c(subsets, subsets[k])
+  }
+  list(available = TRUE, ms = ms, map = map, n = n, subsets = subsets)
+}
+
+.mfrm_reml_phi_mls <- function(object, level) {
+  z <- .mfrm_reml_strata(object, level)
+  if (!isTRUE(z$available)) return(z)
+  .mfrm_mvgt_mls_interval(z$ms, z$map, .mfrm_d_error(z, z$n[-1L], "Phi"), level)
 }
 
 .mfrm_gstudy_confint_reml <- function(object, parm = NULL, level = 0.95,
@@ -1252,40 +1274,7 @@
   if (is.null(des)) stop("REML design metadata missing; rerun mfrm_g_study(..., method = 'reml').", call. = FALSE)
   if (is.null(design_grid)) design_grid <- x$d_study[des$random_facets]
   design_grid <- .mfrm_design_grid(design_grid, des$random_facets)
-  vc <- x$variance_components
-  if (is.null(weights)) {
-    return(.mfrm_reml_grid(design_grid, vc$Estimate, des))
-  }
-  scores <- x$scores
-  if (is.matrix(weights)) {
-    w_mat <- .mfrm_validate_moments_weights(weights, scores)
-    if (any(w_mat < 0)) {
-      stop("REML D-Study composite `weights` must be nonnegative with positive column sums.", call. = FALSE)
-    }
-    res <- lapply(seq_len(ncol(w_mat)), function(k) {
-      wk <- w_mat[, k]
-      est_vc <- pmax(0.0, vapply(x$components, function(Sig) as.numeric(crossprod(wk, Sig %*% wk)), numeric(1)))
-      cbind(data.frame(Composite = colnames(w_mat)[k], stringsAsFactors = FALSE),
-            .mfrm_reml_grid(design_grid, est_vc, des))
-    })
-    out <- do.call(rbind, res)
-    rownames(out) <- NULL
-    return(out)
-  }
-  if (!is.numeric(weights) || is.object(weights) || !is.null(dim(weights)) || is.complex(weights))
-    stop("Composite `weights` must be numeric.", call. = FALSE)
-  if (!is.null(names(weights))) {
-    if (anyNA(names(weights)) || anyDuplicated(names(weights)) || !setequal(names(weights), scores)) {
-      stop("Named `weights` must match `scores` (", paste(scores, collapse = ", "), ") exactly.", call. = FALSE)
-    }
-    weights <- weights[scores]
-  }
-  w_vec <- as.numeric(weights)
-  if (length(w_vec) != length(scores) || any(!is.finite(w_vec)) || any(w_vec < 0) || sum(w_vec) <= 0) {
-    stop("`weights` must be a nonnegative numeric vector matching `scores` with positive sum.", call. = FALSE)
-  }
-  est_vc <- pmax(0.0, vapply(x$components, function(Sig) as.numeric(crossprod(w_vec, Sig %*% w_vec)), numeric(1)))
-  .mfrm_reml_grid(design_grid, est_vc, des)
+  .mfrm_d_score_grid(x, weights, function(v) .mfrm_reml_grid(design_grid, v, des))
 }
 
 # Arbitrary allocation-plan D-Study (works across reml, urgenova, anova, minque0)
@@ -1303,24 +1292,7 @@
   person_col <- x$design$person %||% x$person
   all_facets <- unname(x$design$facets %||% x$facets)
   vc <- x$variance_components
-  est_vc <- vc$Estimate
-  if (!is.null(weights)) {
-    scores <- x$scores
-    if (!is.numeric(weights) || is.object(weights) || !is.null(dim(weights)) || is.complex(weights))
-      stop("Plan `weights` must be one numeric vector of score weights.", call. = FALSE)
-    if (!is.null(names(weights))) {
-      if (anyDuplicated(names(weights)) || !setequal(names(weights), scores)) {
-        stop("Named `weights` must match `scores` exactly.", call. = FALSE)
-      }
-      weights <- weights[scores]
-    }
-    w_vec <- as.numeric(weights)
-    if (length(w_vec) != length(scores) || any(!is.finite(w_vec)) || any(w_vec < 0) || sum(w_vec) <= 0) {
-      stop("`weights` must be a nonnegative numeric vector matching `scores` with positive sum.", call. = FALSE)
-    }
-    est_vc <- vapply(x$components, function(Sig) as.numeric(crossprod(w_vec, Sig %*% w_vec)), numeric(1))
-    if (isTRUE(x$truncate_negative) || identical(x$method_code, "reml")) est_vc <- pmax(0.0, est_vc)
-  }
+  est_vc <- .mfrm_d_score_variances(x, weights)
 
   # Use the indices that defined the covariance kernels, never the
   # presentation labels (which may be aliases or simply "Residual").
@@ -1545,6 +1517,7 @@
   rownames(out) <- NULL
   person_sem <- do.call(rbind, lapply(results, `[[`, "person"))
   rownames(person_sem) <- NULL
+  if (isTRUE(attr(est_vc, "projected", exact = TRUE))) out$ScoreBasis <- "covariance_projection"
   attr(out, "person_sem") <- person_sem
   out
 }

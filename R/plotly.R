@@ -81,6 +81,9 @@
   }
   w <- .mfrm_widget(p)
   if (type %in% c("raters", "pathway")) {
+    # ggplotly drops the caption, including mandatory calibration holds.
+    if (length(p$labels$caption))
+      w <- htmlwidgets::prependContent(w, htmltools::tags$p(p$labels$caption))
     for (i in seq_along(w$x$data))
       if (identical(w$x$data[[i]]$mode, "text")) w$x$data[[i]]$textposition <- "middle right"
   }
