@@ -388,9 +388,9 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
     stop("Choose one fitted base facet.", call. = FALSE)
   if (!is.character(study_id) || length(study_id) != 1L)
     stop("Supply one character study identifier.", call. = FALSE)
-  hold <- enc[["cml_selection_hold"]]
+  hold <- .mfrm_calibration_hold(fit)
   if (length(hold))
-    stop(errorCondition(paste("Contrast withheld.", hold, .mfrm_review_action(hold)),
+    stop(errorCondition(paste("Contrast withheld.", paste(hold, collapse = ", "), .mfrm_review_action(hold)),
                         class = "mfrm_selection_withheld"))
   if (!is.null(selection))
     advice <- .mfrm_contrast_selection(fit, facet, response_id, selection)

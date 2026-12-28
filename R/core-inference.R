@@ -619,7 +619,7 @@
 
 .mfrm_readiness <- function(fit) {
   .mfrm_validate_fit(fit)
-  reasons <- fit$encoding[["cml_selection_hold"]] %||% character()
+  reasons <- .mfrm_calibration_hold(fit)
   if (!is.null(fit$error) && nzchar(fit$error))
     reasons <- c(reasons, "solver_error")
   if (!is.null(fit$quadrature_check) && !isTRUE(fit$quadrature_check$stable))
@@ -670,8 +670,9 @@
   V <- fit$xi_covariance_model
   # Selection withholding removes the inverse after checking the original
   # information. Retain the numerical verdict when re-reading that fit.
-  if (length(fit$encoding[["cml_selection_hold"]]) && !is.null(fit[["readiness"]]) && all(is.na(V))) {
-    reasons <- c(reasons, intersect(fit$readiness$reason_codes, "structural_information_unavailable"))
+  if (length(.mfrm_calibration_hold(fit)) && !is.null(fit[["readiness"]]) && all(is.na(V))) {
+    reasons <- c(reasons, intersect(fit$readiness$reason_codes, c("structural_information_unavailable",
+      "scale_weakly_identified", "population_variance_not_resolved")))
     V <- NULL
   }
   if (length(V) && (any(!is.finite(V)) ||
@@ -748,6 +749,7 @@
   if (is.null(step_audit)) step_audit <- .mfrm_step_support_audit(fit)
   codes <- readiness$reason_codes %||% character()
   hard_fatal_codes <- c(
+    "score_dependent_missing", .mfrm_observation_codes,
     "cml_score_selection", "cml_quota_selection",
     "solver_error", "nonfinite_calibration", "population_variance_not_resolved",
     "repeated_rating_cells_require_review", "unmatched_anchor", "factor_score_input",
@@ -993,6 +995,10 @@
 
 # Give one first check. Keep all reasons on the result for follow-up.
 .mfrm_review_action <- function(codes, interactions = NULL, local_readiness = NULL) {
+  if ("score_dependent_missing" %in% codes)
+    return("Recover the assigned ratings or use a validated model of score-dependent retention before interpreting the calibration.")
+  if (any(codes %in% .mfrm_observation_codes))
+    return("Reconcile all original ratings, planned assignments and selection decisions before interpreting the calibration.")
   if (any(codes %in% c("cml_score_selection", "cml_quota_selection")))
     return("Ordinary CML omits first-score or quota selection. Check the assignment rule and all first ratings before choosing an estimator.")
   if ("repeated_rating_cells_require_review" %in% codes)

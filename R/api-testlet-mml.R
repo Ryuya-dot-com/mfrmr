@@ -68,7 +68,8 @@
 #' @param repeated_ratings `"review"` (default) flags duplicate rating cells
 #'   across `(person, testlet, facets)` for review; `"independent"` declares them
 #'   independent repeat occasions. The policy also applies within incoming
-#'   batches and withholds predictions only for affected people.
+#'   batches and withholds predictions only for affected people. Conditional
+#'   log predictions flag cells shared with calibration for separate review.
 #' @param include_fair The default keeps the FairM columns in
 #'   the person table. Set to `FALSE` to defer scoring to `predict()`.
 #' @return An S3 object of class `"mfrm_testlet"`. The summary distinguishes
@@ -1546,6 +1547,7 @@ predict.mfrm_testlet <- function(object,
   # log p(y_new | y_obs, psi_hat) = log p(y_obs, y_new | psi_hat) - log p(y_obs | psi_hat)
   # for known calibration examinees, and marginal log p(y_new | psi_hat) for unseen examinees.
   in_cal <- u_p %in% object$person$Person
+  overlap <- character()
   log_pred <- numeric(length(u_p))
   w_new_all <- if (!is.null(pr$weight_col) && pr$weight_col %in% names(ndf)) {
     as.double(ndf[[pr$weight_col]])
@@ -1573,6 +1575,11 @@ predict.mfrm_testlet <- function(object,
     new_sub <- ndf[keep_k, req_c, drop = FALSE]
     w_new_sub <- w_new_all[keep_k]
 
+    # The ratio below conditions on the calibration rows. A shared cell
+    # could be a new occasion or a replay, regardless of the score.
+    cells <- .mfrm_composite_key(list(cal_sub, new_sub), id_c)
+    overlap <- unique(new_sub[[pr$person_col]][cells[[2L]] %in% cells[[1L]]])
+
     ev_past <- .testlet_eval_frozen_df(object, cal_sub, w_sub = w_cal_sub, persons_order = u_known)
     ev_both <- .testlet_eval_frozen_df(object, rbind(cal_sub, new_sub),
                                        w_sub = c(w_cal_sub, w_new_sub), persons_order = u_known)
@@ -1587,7 +1594,18 @@ predict.mfrm_testlet <- function(object,
   bad <- !is.na(idx) & !is.finite(out$LogPredictive)
   out$Status[bad] <- "nonfinite_predictive"
   out$LogPredictive[bad] <- NA_real_
-  .mfrm_review_scoring_repeats(out, ndf, id_c, pr$repeated_ratings)
+  out <- .mfrm_review_scoring_repeats(out, ndf, id_c, pr$repeated_ratings)
+  out$CalibrationOverlap <- ifelse(is.finite(out$LogPredictive), roster %in% overlap, NA)
+  if (length(overlap) && !identical(pr$repeated_ratings, "independent")) {
+    review <- which(out$CalibrationOverlap)
+    if (length(review)) {
+      out$Status[review] <- "calibration_overlap_requires_review"
+      message("Rating cells overlap calibration for ", length(review),
+              " person(s). LogPredictive assumes new occasions. ",
+              "Verify that the ratings were held out before evaluating predictive performance.")
+    }
+  }
+  out
 }
 
 # Marginalize expected scores and category probabilities over random testlet variance

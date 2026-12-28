@@ -2,6 +2,16 @@
 
 Unreleased.
 
+- Withhold affected calibration intervals, contrasts and anchors after
+  score-dependent loss or missing initial marks used for selection.
+  Distinguish assigned extra readings from recorded ones. Reconcile
+  random losses of extra readings with the original selection ledger.
+- Verify both posterior scores for each EAP comparison. Identify overlaps
+  with calibration records in testlet predictive scoring.
+- Recheck original row positions, G study inputs, group assignments and
+  occasion labels before reusing results. Use the assignment roster for
+  coverage even when supplied only with the measurement settings.
+
 - Check saved calibrations for repeated rating cells when the original
   repeat policy is missing. Refit those calibrations after reviewing the
   occasions. Retain cutoffs and instructions to rerun missing screens

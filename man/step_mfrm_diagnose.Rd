@@ -197,7 +197,8 @@ pending at or beyond either endpoint of its attainable range. Thus
 cohort. \code{PendingCount} counts members of that cohort with unresolved
 decisions, including those with blocked scores or too few ratings.
 If the optimizer did not converge, all decisions remain pending.
-With \code{expected_design}, \code{ExpectedPersons} counts the roster,
+With \code{expected_design} or a fitted \code{rating_records$plan},
+\code{ExpectedPersons} counts the roster,
 \code{ExpectedOnlyPersons} counts people absent from the fitted cohort and
 \code{UnexpectedPersons} counts fitted people outside the roster.
 These three counts are missing without a roster. The pass rate always

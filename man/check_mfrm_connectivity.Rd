@@ -413,6 +413,14 @@ from observed selection frequencies and treat it as known.}
 rows. Check \code{records} for absent, replaced or inconsistent data
 before interpreting \code{methods}. \code{by_total} counts candidates,
 recorded decisions and selections by available initial total.
+\code{Selected} in the ledger records the decision to assign another
+reading. \code{Shared} in the audit requires both complete sets of retained
+marks. This check uses the supplied ratings and ledger alone. It cannot
+distinguish a lost additional mark from an incorrect selection decision
+when a planned reading is absent. To reconcile random loss after selection,
+supply the complete assignment plan and \code{missing = "random"} in
+\code{rating_records} to \code{\link{fit_mfrm}}, then use the ledger with
+\code{\link{mfrm_contrasts}}. Keep the original first marks in the fitted data.
 
 \code{screen} compares mean rubric totals. With one documented first
 rater it subtracts the unselected mean from the selected mean. Without a

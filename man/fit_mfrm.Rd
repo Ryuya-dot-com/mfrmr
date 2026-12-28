@@ -637,7 +637,11 @@ separately. The single-decision check cannot establish their validity.
 
 Read \code{identification} for calibration, observation process and independence.
 Read \code{checks} for reasons and actions, and \code{by_person} for individual
-exceptions, including people with no usable ratings.
+exceptions, including people with no usable ratings. Under score or quota
+selection, compare \code{InitialPlanned} with \code{InitialObserved} and
+\code{AdditionalPlanned} with \code{AdditionalObserved} when the plan
+identifies first readings. These counts refer to assigned rating cells.
+\code{Selected} records a decision even if no additional mark survives.
 \code{review} leaves otherwise available intervals visible while assumptions
 are unresolved. \code{withheld} suppresses person precision and common-plan
 Fair intervals. Examples include known dependence, score-dependent loss,
@@ -646,6 +650,25 @@ A shared calibration can affect everyone. Treat remaining point scores as
 descriptive. Check facet assumptions separately. \code{conditional} means
 the available checks passed under the declarations. Individual numerical
 or identification problems can still block an interval.
+
+Loss that depends on the unobserved grade can bias the shared calibration.
+For example, retaining high marks less often for one rater can look like
+greater severity. With \code{missing = "score"}, \code{score_dependent_missing}
+blocks calibration inference across estimators unless all assignments
+and retained rows match without omissions. Even with complete records,
+the declaration still triggers a review that withholds person precision.
+
+When a score or quota determines further readings, a lost first mark can
+remove the very information that explains who received another rating.
+The fit then withholds calibration inference with
+\code{initial_ratings_unavailable}. A separate ledger supplied later to
+\code{\link{mfrm_contrasts}} cannot restore a mark to the fitted likelihood.
+Restore the original ratings and refit.
+
+If all first marks are retained and additional marks alone are lost independently of
+scores, MML can still use the observed ratings. Supply the full plan and
+\code{missing = "random"}. This requires a valid population and rating
+model, selection based on recorded history and separate selection parameters.
 
 For ordinary CML, choosing additional ratings by the first score or a
 score quota can change the possible allocations at a given person total.

@@ -18,6 +18,19 @@ scoring bundles from the reviewed workflow. Inspect
 \code{glance(x)$person_interval_status} separately from calibration
 readiness for a measurement fit or workflow.
 
+If scores were lost selectively or first marks used for selection
+are missing, recover the original observations before reusing anchors,
+contrasts or companion models. A conditional reference mean labelled
+\code{descriptive_only} describes the fitted ratings. It cannot support
+a new classification. Refit older calibrations that lack this check.
+Keep planned extra readings in the roster even when their scores are
+missing. Check assignments and decisions separately.
+
+After editing a workflow, rerun the G study if its ratings changed,
+the group analysis if group membership changed, and the drift analysis
+if occasion labels changed. Use the current row mapping for residuals.
+Recreate older comparisons to check posterior precision on both sides.
+
 When the number of readings varies and the sharing rule is unknown,
 \code{summary(x)$migration$action} can be \code{"check_selection"}.
 Counts alone cannot establish the rule. Check original assignments and first

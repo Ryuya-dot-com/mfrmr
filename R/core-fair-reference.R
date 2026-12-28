@@ -347,14 +347,18 @@ mfrm_fair_reference_scores <- function(fit, plan, level = NULL) {
     theta[nzchar(reason) & !fixed] <- NA_real_
     reason[!nzchar(reason)] <- .mfrm_person_record_hold(fit)
     eval_plan <- function(theta) .mfrm_reference_expected(fit, plan, theta)
-    score <- if (state$ready) eval_plan(theta) else rep(NA_real_, nrow(pt))
+    # A descriptive fitted mean on retained ratings can still be computed.
+    # No interval or decision follows from this observation-process exception.
+    loss_only <- length(fit$encoding[["observation_hold"]]) &&
+        !length(setdiff(state$reason_codes, fit$encoding[["observation_hold"]]))
+    score <- if (state$ready || loss_only) eval_plan(theta) else rep(NA_real_, nrow(pt))
     status <- paste0(tolower(pt$ScoreMethod %||% fit$score_method), "_plug_in_estimate")
     status <- rep_len(status, nrow(pt))
     status[nzchar(reason)] <- reason[nzchar(reason)]
     if (!state$ready) {
-        status[] <- "unavailable_calibration"
+        status[] <- if (loss_only) "descriptive_only" else "unavailable_calibration"
         reason <- vapply(reason, function(r)
-            paste(c(r[nzchar(r)], state$reason_codes), collapse = "; "), "")
+            paste(unique(c(r[nzchar(r)], state$reason_codes)), collapse = "; "), "")
     }
     out <- data.frame(Person = pt$Person, Estimate = score, Status = status,
         Target = "common_plan_expected_average", Units = "original_score",

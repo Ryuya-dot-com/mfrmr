@@ -147,26 +147,35 @@
             add("selection_history_conflict", "Additional readings conflict with the declared absence of sharing.", TRUE)
     }
     if (records$sharing %in% c("score", "quota")) {
-        if (!planned || is.null(rater) || length(supplied) != 2L) {
+        if (is.null(rater) || length(supplied) != 2L)
             add("selection_history_unverified", "Supply the rater facet and the initial and additional assignments with a decision for every candidate.", TRUE)
-        } else {
+        # Missing metadata cannot erase a known loss of first marks. Count
+        # retained assignments by key even if the rater field is unspecified.
+        if ("Initial" %in% supplied) {
             first <- which(plan$Initial)
             extra <- which(!plan$Initial)
-            sel <- counts(j[which(plan$Selected)]) > 0L
-            by$Selected <- sel
             by$InitialPlanned <- counts(j[first])
             by$InitialObserved <- counts(j[first[!is.na(found[first])]])
-            unclear <- counts(j[is.na(plan$Initial) | is.na(plan$Selected)]) > 0L |
-                (sel & counts(j[which(!plan$Selected)]) > 0L) | (sel != (counts(j[extra]) > 0L))
-            if (any(unclear) || repeated)
-                add("selection_history_conflict", "Check the recorded selection flag against the additional assignments for every candidate.", TRUE)
-            ri <- p[[rater]][first[match(seq_len(n), j[first])]]
+            by$AdditionalPlanned <- counts(j[extra])
+            by$AdditionalObserved <- counts(j[extra[!is.na(found[extra])]])
             if (any(by$InitialPlanned == 0L) || any(by$InitialObserved < by$InitialPlanned))
                 add("initial_ratings_unavailable", "Restore the original first ratings, including those replaced by later scores.", TRUE)
-            ambiguous <- counts(j[first][p[[rater]][first] != ri[j[first]]]) > 0L |
-                counts(j[extra][p[[rater]][extra] == ri[j[extra]]]) > 0L
-            if (any(ambiguous))
-                add("initial_rater_ambiguous", "Verify one initial rater per person and a distinct additional rater.", TRUE)
+        }
+        if (length(supplied) == 2L) {
+            sel <- counts(j[which(plan$Selected)]) > 0L
+            by$Selected <- sel
+            unclear <- counts(j[is.na(plan$Initial) | is.na(plan$Selected)]) > 0L |
+                (sel & counts(j[which(!plan$Selected)]) > 0L) | (sel != (by$AdditionalPlanned > 0L))
+            if (any(unclear) || repeated)
+                add("selection_history_conflict", "Check the recorded selection flag against the additional assignments for every candidate.", TRUE)
+            ambiguous <- rep(FALSE, n)
+            if (!is.null(rater)) {
+                ri <- p[[rater]][first[match(seq_len(n), j[first])]]
+                ambiguous <- counts(j[first][p[[rater]][first] != ri[j[first]]]) > 0L |
+                    counts(j[extra][p[[rater]][extra] == ri[j[extra]]]) > 0L
+                if (any(ambiguous))
+                    add("initial_rater_ambiguous", "Verify one initial rater per person and a distinct additional rater.", TRUE)
+            }
             # A missing or duplicated first cell invalidates only that person's
             # cutoff check. Keep every global reason for withholding intervals.
             complete <- !unclear & !ambiguous & by$InitialObserved == by$InitialPlanned

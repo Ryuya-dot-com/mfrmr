@@ -73,16 +73,19 @@
   # A contrast may supply an additional ledger, but cannot overwrite a
   # previously recorded decision rule or swap the initial and later judges.
   prior <- enc[["rating_records"]]
-  known <- isTRUE(prior$sharing %in% c("score", "quota"))
-  if (known && ((!is.null(prior$rater) && prior$rater != rater) ||
-      sharing != prior$sharing || (!is.null(q) && !is.null(prior$cutoff) &&
-      any(q != .mfrm_cutoff_selected(totals_map, prior$cutoff)))))
+  known <- isTRUE(prior$sharing %in% c("score", "quota", "random"))
+  if ((!is.null(prior$rater) && prior$rater != rater) ||
+      (known && sharing != prior$sharing) || (!is.null(q) && !is.null(prior$cutoff) &&
+      any(q != .mfrm_cutoff_selected(totals_map, prior$cutoff))))
     stop(errorCondition("Contrast withheld. Reconcile selection with the rule in rating_records.",
                         class = "mfrm_selection_withheld"))
   if (known && is.null(q) && !is.null(prior$cutoff))
     q <- as.numeric(.mfrm_cutoff_selected(totals_map, prior$cutoff))
   records <- data.frame(Person = people, Ratings = count, Shared = count == 2 * k)
   records$Incomplete <- rowSums(!is.na(totals)) * k != count | count == 0
+  unexplained <- records$Incomplete
+  planned <- !is.null(prior$plan)
+  random_loss <- planned && identical(prior$missing, "random")
   history <- if (sharing %in% c("score", "quota")) "unverified" else "not_supplied"
   first <- initial <- selected <- by_total <- NULL
   if (!is.null(ledger)) {
@@ -106,11 +109,16 @@
     records$First <- judges[first]
     records$InitialTotal <- grade_total(initial)
     records$Selected <- selected
-    if (known && !is.null(prior$plan)) {
+    if (planned) {
+      # A decision adds an assignment, not necessarily a retained mark.
+      # Reconstruct both raters' assignments from the first-mark ledger.
       keys <- c(person, rater, trait)
-      roster <- as.data.frame(d)[keys]
-      if (!"Initial" %in% keys) roster$Initial <- ri[obs] == first[pi[obs]]
-      roster$Selected <- selected[pi[obs]]
+      roster <- .mfrm_roster_labels(ledger, keys)
+      extra <- which(ledger$Selected)
+      roster <- roster[c(seq_len(nrow(ledger)), extra), , drop = FALSE]
+      roster[[rater]] <- c(judges[ri[rows]], judges[3L - ri[rows[extra]]])
+      if (!"Initial" %in% keys) roster$Initial <- seq_len(nrow(roster)) <= nrow(ledger)
+      roster$Selected <- c(ledger$Selected, ledger$Selected[extra])
       if (!.mfrm_same_roster(prior$plan, roster, keys))
         stop(errorCondition("Contrast withheld. Reconcile initial raters and decisions with rating_records.",
                             class = "mfrm_selection_withheld"))
@@ -127,7 +135,17 @@
     # A changed pair of marks can have the same total.
     lost <- is.na(y[pos[rows]]) | (!is.na(raw) & raw != y[pos[rows]])
     records$LostOrChanged <- tabulate(p[lost], n) > 0
-    records$DecisionMismatch <- !is.na(selected) & records$Shared != selected
+    additional <- tabulate(pi[obs][which(ri[obs] != first[pi[obs]])], n)
+    records$DecisionMismatch <- !is.na(selected) & (additional > 0L & !selected |
+      (!planned & selected & additional != k))
+    if (planned) {
+      records$AdditionalMissing <- pmax(0L, k * selected - additional)
+      # A random loss after selection can be ignored for observed-data
+      # MML only when all original marks and decisions were reconciled.
+      gaps <- !is.na(selected) & records$AdditionalMissing > 0L
+      explained <- random_loss & gaps & !records$MissingOriginal & !records$LostOrChanged
+      unexplained <- (unexplained | gaps) & !explained
+    }
     records$RuleMismatch <- FALSE
     if (!is.null(q)) {
       chance <- q[initial + 1]
@@ -137,9 +155,18 @@
     if (sharing == "quota" && !anyNA(c(initial, selected)) && any(selected) && any(!selected))
       records$RuleMismatch <- ifelse(selected, initial < max(initial[!selected]), initial > min(initial[selected]))
     history <- if (any(records$MissingOriginal | records$LostOrChanged | records$DecisionMismatch |
-                       records$RuleMismatch | records$Incomplete)) "inconsistent" else "matched"
+                       records$RuleMismatch)) "inconsistent" else "matched"
   }
-  if (any(records$Incomplete) || length(enc$omitted_rows)) history <- "inconsistent"
+  # Explicit NA scores and absent rows have the same likelihood. Never
+  # extend that exception to an omitted ID, zero weight or unexplained row.
+  if (length(enc$omitted_rows)) {
+    events <- enc$row_events
+    lost <- events[!events$Retained & events$Reason != "trimmed_id", , drop = FALSE]
+    if (!random_loss || nrow(prior$plan) - enc$n_obs < length(enc$omitted_rows) ||
+        !setequal(lost$InputRow, enc$omitted_rows) || !all(lost$Column == score &
+        lost$Reason %in% c("missing_code", "missing_score"))) history <- "inconsistent"
+  }
+  if (any(unexplained)) history <- "inconsistent"
   screen <- .mfrm_selection_screen(matrix(grade_total(totals), n), grade_total(initial), selected, first, history)
   # A quota covering every candidate cannot change the conditional denominator.
   constant <- length(unique(q)) == 1L || (sharing == "quota" && all(selected))
@@ -340,12 +367,43 @@
   hold
 }
 
+# The ordinary observed-data likelihood does not correct informative loss.
+# A verified complete roster rules out actual loss on that roster. A halo
+# declaration alone is handled separately by the person precision checks.
+.mfrm_observation_codes <- c("initial_ratings_unavailable", "initial_rater_ambiguous",
+  "selection_history_conflict", "selection_rule_conflict", "unplanned_ratings",
+  "missing_record_conflict")
+
+.mfrm_observation_hold <- function(fit) {
+  enc <- fit[["encoding"]]
+  rec <- enc[["rating_records"]]
+  audit <- fit[["person_intervals"]]
+  codes <- audit[["hold_codes"]] %||% enc[["rating_record_hold"]]
+  if ("score_dependent_missing" %in% codes || identical(rec$missing, "score")) {
+    complete <- isTRUE(nrow(rec$plan) == enc$n_obs) && isTRUE(audit$omitted_rows == 0L) &&
+      isTRUE(nrow(audit$missing_cells) == 0L) && isTRUE(nrow(audit$unexpected_cells) == 0L)
+    if (!complete) return("score_dependent_missing")
+  }
+  if (isTRUE(rec$sharing %in% c("score", "quota"))) {
+    issue <- intersect(.mfrm_observation_codes, codes)
+    if (length(issue)) return(issue[1L])
+  }
+  character()
+}
+
+.mfrm_calibration_hold <- function(fit) {
+  enc <- fit[["encoding"]]
+  c(enc[["observation_hold"]], enc[["cml_selection_hold"]]) %||% character()
+}
+
 .mfrm_store_selection_hold <- function(fit) {
-  if (!identical(fit$method, "CML") ||
-      !isTRUE(fit$encoding[["rating_records"]]$sharing %in% c("score", "quota"))) return(fit)
   review <- fit$person_intervals
-  hold <- .mfrm_cml_selection_reason(fit)
-  fit$encoding$cml_selection_hold <- hold
+  if (identical(fit$method, "CML") &&
+      isTRUE(fit$encoding[["rating_records"]]$sharing %in% c("score", "quota")))
+    fit$encoding$cml_selection_hold <- .mfrm_cml_selection_reason(fit)
+  cause <- .mfrm_observation_hold(fit)
+  if (length(cause)) fit$encoding$observation_hold <- cause
+  hold <- .mfrm_calibration_hold(fit)
   if (!length(hold)) return(fit)
   fit <- .mfrm_refresh_inference(fit)
   fit$local_readiness <- fit$readiness$local
@@ -355,19 +413,25 @@
   review$status <- "withheld"
   review$reason_codes <- union(review$reason_codes, hold)
   review$hold_codes <- union(review$hold_codes, hold)
-  review$checks <- rbind(review$checks[review$checks$Reason != hold, , drop = FALSE],
-    data.frame(Status = "withheld", Reason = hold, Action = .mfrm_review_action(hold)))
+  review$checks <- rbind(review$checks[!review$checks$Reason %in% hold, , drop = FALSE],
+    data.frame(Status = "withheld", Reason = hold, Action = unname(vapply(hold, .mfrm_review_action, ""))))
   review$by_person$IntervalStatus <- "withheld"
   review$by_person$InferenceReason <- paste(review$reason_codes, collapse = "; ")
   fit$person_intervals <- review
-  for (part in c("facets", "steps", "explanatory")) {
-    cols <- intersect(c("ModelSE", "RealSE", "SandwichSE", "ShrunkSE", "TransitionSE"), names(fit[[part]]))
-    if (length(cols)) fit[[part]][cols] <- NA_real_
+  mask_precision <- function(tab) {
+    cols <- intersect(c("ModelSE", "RealSE", "SandwichSE", "ShrunkSE", "TransitionSE"), names(tab))
+    if (length(cols)) tab[cols] <- NA_real_
+    tab
   }
-  # Keep the information matrix for numerical diagnostics, but not an
-  # inverse that could be reused as if selection had been modelled.
-  fit$covariance_model <- lapply(fit$covariance_model, function(v) { v[] <- NA_real_; v })
-  fit$step_covariance_model[] <- NA_real_
-  fit$xi_covariance_model[] <- NA_real_
+  for (part in c("facets", "steps", "slopes", "explanatory"))
+    if (!is.null(fit[[part]])) fit[[part]] <- mask_precision(fit[[part]])
+  if (!is.null(fit$population$table)) fit$population$table <- mask_precision(fit$population$table)
+  # Keep information for numerical diagnostics. Neither inverse information
+  # nor sandwich covariance corrects the omitted observation process.
+  mask <- function(v) { v[] <- NA_real_; v }
+  for (nm in grep("covariance_(model|sandwich)$", names(fit), value = TRUE)) {
+    v <- fit[[nm]]
+    if (length(v)) fit[[nm]] <- if (is.list(v)) lapply(v, mask) else mask(v)
+  }
   fit
 }

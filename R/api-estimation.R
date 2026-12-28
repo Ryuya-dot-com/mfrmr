@@ -1274,6 +1274,10 @@ make_anchor_table <- function(fit, facets = NULL, include_person = FALSE, digits
         digits <- .mfrm_validate_count(digits, "digits", lower = 0L)
     }
     readiness <- .mfrm_readiness(fit)
+    hold <- .mfrm_calibration_hold(fit)
+    if (length(hold))
+        stop(errorCondition(paste("Anchor export withheld.", paste(hold, collapse = ", "),
+            "Use coef() to inspect point estimates."), class = "mfrm_selection_withheld"))
     if (identical(readiness_policy, "error") && (!isTRUE(fit$converged) || !isTRUE(readiness$ready))) {
         reasons <- unique(c(if (!isTRUE(fit$converged)) "optimizer_not_converged", readiness$reason_codes))
         stop("`fit` is not inference-ready for anchor export (", paste(reasons, collapse = "; "),
@@ -1462,7 +1466,7 @@ summary.mfrm_comparison <- function(object, ...) {
         out$contrasts <- object$contrasts
     }
     class(out) <- "summary.mfrm_comparison"
-    out
+    .mfrm_review_testlet_summary(out)
 }
 
 
@@ -1472,18 +1476,21 @@ print.mfrm_comparison <- function(x, ...) {
 }
 
 print.summary.mfrm_comparison <- function(x, ...) {
+    x <- .mfrm_review_testlet_summary(x)
     cat("Model comparison\n")
     print_bundle_section("Fits", x$table)
     print_bundle_section("Likelihood-ratio tests", x$lrt)
-    if (!is.null(x$score_summary)) {
+    if (!is.null(x$score_summary) || !is.null(x$variance_intervals) || !is.null(x$contrasts)) {
         if (!is.null(x$variance_intervals)) {
             cat("Testlet model\n")
             .testlet_print_minimum(x$block_design)
             .testlet_print_intervals(x$variance_intervals)
         }
         cat("Changes:", x$comparison_basis$direction, "\n")
-        print_bundle_section("Person EAP changes (logits)", x$score_summary)
-        print_bundle_section("People crossing each cut (equality counts as above)", x$classification)
+        if (!is.null(x$score_summary)) {
+            print_bundle_section("Person EAP changes (logits)", x$score_summary)
+            print_bundle_section("People crossing each cut (equality counts as above)", x$classification)
+        }
         if (!is.null(x$contrasts)) {
             cols <- c("Facet", "Contrast", "FirstEstimate", "SecondEstimate", "Change",
                       "FirstStatus", "SecondStatus", "FirstDecision", "SecondDecision")

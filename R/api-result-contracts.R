@@ -69,6 +69,12 @@
   }
   enc <- x$encoding
   .mfrm_check_saved_repeats(enc)
+  if (!is.null(x[["provenance"]]) && !is.null(x[["person_intervals"]])) {
+    loss <- .mfrm_observation_hold(x)
+    if (length(loss) && !identical(loss, enc[["observation_hold"]]))
+      stop(errorCondition(paste("Saved calibration lacks a check for", loss,
+        "Refit the original ratings with their rating_records."), class = "mfrm_selection_withheld"))
+  }
   if (identical(x$method, "CML") &&
       (isTRUE(enc[["rating_records"]]$sharing %in% c("score", "quota")) ||
        isTRUE(x[["person_intervals"]]$assumptions$sharing %in% c("score", "quota"))) &&
