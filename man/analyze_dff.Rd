@@ -35,7 +35,9 @@ analyze_dff(
   for that comparison are withheld (both omnibus and pairwise inference in
   multi-group designs, including group standard errors). Descriptive
   contrasts are retained. If the hold applies, automatic purification
-  is skipped even when requested.}
+  is skipped even when requested. A recorded loss process that blocks
+  calibration inference also blocks group tests and automatic purification
+  for either setting, including split-model refits.}
   \item{min_obs}{Minimum required ratings per group for an element to be tested (default \code{10}, matching \code{dff_min_obs = 10L} in \code{\link[=mfrm_analysis]{mfrm_analysis()}} and \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}}).}
   \item{p_adjust}{Multiple-testing adjustment method passed to \ifelse{latex}{\code{stats::p.adjust}}{\code{\link[stats]{p.adjust}}} (default \code{"holm"}).}
   \item{threads}{Integer number of C++ worker threads for parallel split-element refits (default \code{1L}).}

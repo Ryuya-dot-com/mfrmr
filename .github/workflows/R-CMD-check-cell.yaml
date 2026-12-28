@@ -56,10 +56,10 @@ jobs:
           # This branch tests one source archive on every platform.
           paths=(. ':(exclude).github' ':(exclude).gitignore')
           source_id=$(git ls-files --stage -z -- "${paths[@]}" | git hash-object --stdin)
-          test "$source_id" = b5ff201147e1a502b4ff7293a42d1933a3e73c77
+          test "$source_id" = 0b5072fff41fefbb81d3c04ae60bc8b21f1056a2
           git diff --quiet HEAD -- "${paths[@]}"
           archive=.github/check-archives/mfrmr_0.4.25.tar.gz
-          expected=03ee64fe8b68bdef2b62f09212b45a851606db7cd2f6902d1978e5e3834912cb
+          expected=798f3b5c44733383f9ee3a37af2c05316032c985ed9fa53bf54e4f03f00fca5b
           if command -v sha256sum >/dev/null; then
             echo "$expected  $archive" | sha256sum -c -
           else
