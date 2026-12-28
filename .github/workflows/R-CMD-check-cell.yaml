@@ -53,18 +53,13 @@ jobs:
         if: ${{ !inputs.manual-only }}
         shell: bash
         run: |
-          # The release and its website-only revision stage identical package files.
-          # Match complete source trees independently of checkout line endings.
+          # This branch tests one source archive on every platform.
           paths=(. ':(exclude).github' ':(exclude).gitignore')
           source_id=$(git ls-files --stage -z -- "${paths[@]}" | git hash-object --stdin)
-          if [[ "$source_id" != 21ff6bef601d47fcc01a55d4ea96203327ec0896 &&
-                "$source_id" != 5f4205076751cf8e4f3457dfb1d03b9597b43030 ]]; then
-            echo "Source changed since the 0.4.5 check. Building this revision."
-            exit 0
-          fi
+          test "$source_id" = cce7ef4c9f6417afd4d74d63a3ac715c779a742d
           git diff --quiet HEAD -- "${paths[@]}"
-          archive=.github/check-archives/mfrmr_0.4.5.tar.gz
-          expected=76f6019d54f67b2901ceb37fc9f5d4f6bec080a62813fefc735eece83719b683
+          archive=.github/check-archives/mfrmr_0.4.24.tar.gz
+          expected=f84cd5a48d9a12c863d371b08810f37148b371caa11e9f745531bac7775cdadf
           if command -v sha256sum >/dev/null; then
             echo "$expected  $archive" | sha256sum -c -
           else
@@ -191,6 +186,21 @@ jobs:
           print(results)
           stopifnot(results$Status == 0, results$PDFExists, results$IndexExists)
 
+      - name: Check retention of evidence and positive controls
+        if: ${{ !inputs.manual-only }}
+        shell: bash
+        env:
+          ARCHIVE: ${{ steps.candidate.outputs.archive }}
+          ARCHIVE_SHA: ${{ steps.candidate.outputs.sha256 }}
+          OMP_NUM_THREADS: 1
+          OPENBLAS_NUM_THREADS: 1
+          VECLIB_MAXIMUM_THREADS: 1
+        run: |
+          output=validation-results/release-check
+          export R_LIBS="$output/check/mfrmr.Rcheck"
+          Rscript --vanilla .github/check-archives/holds.R "$ARCHIVE" "$ARCHIVE_SHA" "$output/holds.csv"
+          Rscript --vanilla .github/check-archives/facets.R "$output/facets.csv"
+
       - name: International input and moved-folder replay
         if: ${{ !inputs.cran-timing || (steps.candidate.outputs.archive != '' && !inputs.manual-only) }}
         run: |
@@ -214,6 +224,8 @@ jobs:
           name: r-cmd-check-${{ inputs.cell-id }}
           path: |
             validation-results/release-check/*.tar.gz
+            validation-results/release-check/holds.csv
+            validation-results/release-check/facets.csv
             validation-results/release-check/check
             validation-results/release-check/release-check-receipt.rds
             validation-results/release-check/check-timing.rds
