@@ -539,12 +539,12 @@ stopifnot(nrow(design$rows) == fit_t$n_obs)
 # leaves uncertainty about positive values, even with adequate replication.
 vi <- summary(fit_t, level = 0.90, se_type = "sandwich")$variance_intervals
 vi[c("Component", "Estimate", "Fixed", "AtBoundary", "Lower", "Upper", "Status")]
-\donttest{
+
 # Check how far positive block variances remain inside the approximate
 # profile interval. Keep the level at 90 percent for both methods.
 pr <- confint(fit_t, "variance", interval = "profile", level = 0.90)
 pr[c("Component", "Lower", "Upper", "Interval", "Status")]
-}
+
 if (fit_t$readiness$ready) {
   plan <- data.frame(Rater = c("R02", "R04"),
                      Criterion = c("Content", "Language"), Weight = c(1, 3))

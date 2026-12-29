@@ -2,6 +2,10 @@
 
 Unreleased.
 
+- Markdown and HTML reports now build only the requested style. APA
+  reports compute REML variance intervals once and write each figure once.
+- The worked examples for classification, diagnostics, testlets and
+  scoring bundles now include their extended steps in ordinary runs.
 - Start a calibration in a local browser with `mfrmr_viewer()` and the
   optional `shiny` package (1.7.0 or later). Try simulated examples
   including separate rater teams, repeated ratings and incomplete

@@ -449,7 +449,6 @@
 
 
 
-
 mfrm_calibration_bundle <- function(fit, version) {
   if (!is.character(version) || length(version) != 1L || is.na(version) || !nzchar(trimws(version)))
     stop("Supply a nonempty calibration version label.", call. = FALSE)

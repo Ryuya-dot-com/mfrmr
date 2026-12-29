@@ -2190,239 +2190,243 @@ render_mfrm_report <- function(x,
     return(invisible(file))
   }
 
-  sec <- c(paste0("# ", title), "", "## Start here", "", paste0("- ", start_here), "")
-
-  # Section 1: Connectivity & Design
-  sec <- c(
-    sec,
-    "## 1. Rating Design and Multi-Facet Graph Connectivity",
-    sprintf("- **Total complete ratings**: %d across %d persons (%s).", conn$n_obs, conn$n_person, .tidymfrm_md_code(sp$person)),
-    sprintf("- **Non-person facets**: %s (designated rater facet: %s).",
-            paste(vapply(sp$facets, .tidymfrm_md_code, character(1)), collapse = ", "), .tidymfrm_md_code(sp$rater_facet)),
-    sprintf("- **Rubric category range**: %s to %s (%s).",
-            rmin, rmax,
-            if (isTRUE(conn$interior_categories_supported)) "all interior categories observed" else "WARNING: empty interior category detected"),
-    sprintf("- **Connectivity across all facets**: **%s** (`n_subsets = %d`).",
-            if (isTRUE(conn$connected)) "Multi-facet graph connected" else "DISCONNECTED SUBSETS",
-            conn$n_subsets)
-  )
-  if (!isTRUE(conn$connected)) {
-    sec <- c(
-      sec, "",
-      "> Check the links and any external anchors before comparing locations across disconnected subsets."
-    )
-  }
-  sec <- c(sec, "")
-
-  # Section 2: Measurement Model
-  if (!is.null(x$fit)) {
-    f <- x$fit
-    n_ext <- sum(f$person$ExtremeFlag != 0L)
-    sec <- c(
-      sec,
-      "## 2. Many-Facet Measurement",
-      sprintf("- **Model and Estimator**: `%s` estimated via `%s` (primary person measure: `%s`; converged = `%s` in %d iterations; `logLik = %.2f`).",
-              model_label, f$method, .mfrm_person_scoring_label(f), f$converged, f$iterations, f$loglik),
-      if (length(scale_note)) paste("- **Scale identification**:", paste(scale_note, collapse = " ")),
-      sprintf("- **Extreme person scores**: %d/%d persons at minimum/maximum possible score.", n_ext, f$n_person)
-    )
-    if (identical(f$method, "MML") && isTRUE(is.finite(f$population$sigma))) {
-      rel <- .mfrm_eap_reliability(f)
-      sec <- c(sec, sprintf("- **Latent person distribution**: Population SD = %.3f logits. %s",
-                f$population$sigma, if (is.finite(rel))
-                  sprintf("Marginal latent EAP reliability = %.4f.", rel) else
-                  "EAP reliability unavailable. It requires verified posterior precision for all free person scores and at least two such scores."))
-    }
-    sec <- c(sec, "",
-             if (length(methods_spec)) c("### Model Specification and Scale Identification (Methods Draft)", "", methods_spec, ""),
-             "### Non-Person Facet Parameter Summary", "")
-    f_cols <- c("Facet", "Level", "RatingRows", "ObsAvg", "FairM", "Estimate", "ModelSE", "RealSE", "DiagnosticWeight", "DiagnosticObsAvg",
-                "FitBasis", "InfitMnSq", "OutfitMnSq")
-    f_disp <- f$facets[, f_cols, drop = FALSE]
-    sec <- c(sec, .tidymfrm_fmt_df_md(f_disp, digits = digits), "")
-
-    sec <- c(sec, "### Andrich Step Thresholds", "")
-    s_disp <- f$steps[, c("ScaleLevel", "Step", "FromCategory", "ToCategory", "Estimate", "ModelSE"), drop = FALSE]
-    sec <- c(sec, .tidymfrm_fmt_df_md(s_disp, digits = digits), "")
-
-    if (!is.null(f$explanatory) && nrow(f$explanatory) > 0L) {
-      sec <- c(sec, "### Explanatory Facet Covariates", "", .tidymfrm_fmt_df_md(f$explanatory, digits = digits), "")
-    }
-    if (!is.null(x$method_comparison)) {
-      sec <- c(sec, "### Multi-Estimator Sensitivity Check", "", .tidymfrm_fmt_df_md(x$method_comparison, digits = digits + 1L), "")
-    }
-    if (!is.null(x$bootstrap)) {
-      sec <- c(sec, "### Conditional Parametric Bootstrap Facet Uncertainty", "",
-               .tidymfrm_fmt_df_md(x$bootstrap, digits = digits), "")
-    }
-  }
-
-  # Section 3: G-Study & D-Study
-  if (!is.null(x$gtheory)) {
-    gt <- x$gtheory
-    gs <- gt$g_study_summary
-    sec <- c(
-      sec,
-      "## 3. Generalizability (G-Study) and Decision (D-Study) Planning",
-      sprintf("- **Observed-score generalizability**: Relative `G = %.4f` (`RelSEM = %.3f` rubric points); Absolute dependability `Phi = %.4f` (`AbsSEM = %.3f` rubric points).",
-              gs$G, gs$RelSEM, gs$Phi, gs$AbsSEM),
-      if (!is.null(gt$design$facet_roles))
-        paste("> The G-study uses the weighted score over the specified fixed levels.",
-              "Only random facets vary across plans. Absolute error also includes their main effects.",
-              "These choices do not change the measurement model.")
-      else paste("> Observed-score G and Phi use", gt$method,
-                 "for variance estimation. Absolute error also includes facet main effects. These coefficients describe a rating design on the observed scale."),
-      "",
-      "### Variance Components",
-      "",
-      .tidymfrm_fmt_df_md(tidy(gt), digits = digits + 1L),
-      "",
-      if (NROW(plan$table)) c("### D-Study plans at the same rating count", "",
-                              .tidymfrm_fmt_df_md(plan$table, digits = digits), ""),
-      "### D-Study Candidate Designs",
-      "",
-      .tidymfrm_fmt_df_md(gt$d_study, digits = digits),
-      ""
-    )
-  }
-
-  # Section 4: Rater Diagnostics, Fair(M), Real SE, Bias, DFF, & Rater Cards
   if (!is.null(x$diagnostics)) {
     fm_lbl <- if (identical(dg$fit_method, "posterior")) {
       "posterior-integrated"
     } else {
       "point-estimate plug-in"
     }
+  }
+  # Rendering both styles would also profile REML intervals and write figures twice.
+  if (identical(style, "default")) {
+    sec <- c(paste0("# ", title), "", "## Start here", "", paste0("- ", start_here), "")
+
+    # Section 1: Connectivity & Design
     sec <- c(
       sec,
-      "## 4. Rater Diagnostics, Fair(M), Real SE, and Quality Assurance",
-      sprintf(paste("A fit flag requires %s `Infit MnSq` outside `%s`",
-        "and `|Infit ZSTD| >= %s`. Missing MnSq prevents screening. Missing ZSTD leaves an outside-MnSq result unresolved. `RealSE` uses plug-in `InfitMnSq`. `OutfitMnSq` and `OutfitZSTD` are shown separately for outlier inspection (for combined Infit-or-Outfit MnSq screening without ZSTD gating, see `diagnose_mfrm()`). Severity flags use a separate rule (not applicable with five or fewer finite raters)."),
-              fm_lbl, .mfrm_screen_band(dg$mnsq_range), .mfrm_screen_number(dg$zstd_limit, 1L)),
-      sprintf("- **Unavailable rater screens**: %d.", sum(is.na(rt$ScreenFlagged))),
-      "",
-      "### Rater Diagnostic Summary",
-      if (reviewing) "These estimates are provisional. Use observed counts to check assignments. Defer judgments about individual raters."
-      else "If you start with FACETS Table 7, read the measure (`Estimate`), `FairM`, SEs and Infit/Outfit here.",
-      ""
+      "## 1. Rating Design and Multi-Facet Graph Connectivity",
+      sprintf("- **Total complete ratings**: %d across %d persons (%s).", conn$n_obs, conn$n_person, .tidymfrm_md_code(sp$person)),
+      sprintf("- **Non-person facets**: %s (designated rater facet: %s).",
+              paste(vapply(sp$facets, .tidymfrm_md_code, character(1)), collapse = ", "), .tidymfrm_md_code(sp$rater_facet)),
+      sprintf("- **Rubric category range**: %s to %s (%s).",
+              rmin, rmax,
+              if (isTRUE(conn$interior_categories_supported)) "all interior categories observed" else "WARNING: empty interior category detected"),
+      sprintf("- **Connectivity across all facets**: **%s** (`n_subsets = %d`).",
+              if (isTRUE(conn$connected)) "Multi-facet graph connected" else "DISCONNECTED SUBSETS",
+              conn$n_subsets)
     )
-    rt_cols <- c("Level", "RatingRows", if ("WeightSum" %in% names(rt)) "WeightSum", "ObsAvg", "DiagnosticWeight", "DiagnosticObsAvg", "FairM", "Estimate", "ModelSE", "RealSE",
-                 "FitBasis", .mfrm_fit_metrics, "DiagnosticFlag", "InferenceReason")
-    rt_disp <- rt[, rt_cols, drop = FALSE]
-    sec <- c(sec, .tidymfrm_fmt_df_md(rt_disp, digits = digits), "")
+    if (!isTRUE(conn$connected)) {
+      sec <- c(
+        sec, "",
+        "> Check the links and any external anchors before comparing locations across disconnected subsets."
+      )
+    }
+    sec <- c(sec, "")
 
-    if (any(tested)) {
-      eligible <- pairs[tested, , drop = FALSE]
-      pw_top <- utils::head(eligible[order(-abs(eligible$t)), , drop = FALSE], 10L)
+    # Section 2: Measurement Model
+    if (!is.null(x$fit)) {
+      f <- x$fit
+      n_ext <- sum(f$person$ExtremeFlag != 0L)
       sec <- c(
         sec,
-        sprintf("### Top Pairwise Bias Contrasts (%s)", if (identical(dg$bias$df_method, "facets"))
-          "RajuSA-Welch, FACETS df convention" else dg$bias$test_label),
-        "These contrasts compare an element across two contexts. Up to ten rows are shown in descending order of absolute t. See the interpretation notes for the adjustment method.",
+        "## 2. Many-Facet Measurement",
+        sprintf("- **Model and Estimator**: `%s` estimated via `%s` (primary person measure: `%s`; converged = `%s` in %d iterations; `logLik = %.2f`).",
+                model_label, f$method, .mfrm_person_scoring_label(f), f$converged, f$iterations, f$loglik),
+        if (length(scale_note)) paste("- **Scale identification**:", paste(scale_note, collapse = " ")),
+        sprintf("- **Extreme person scores**: %d/%d persons at minimum/maximum possible score.", n_ext, f$n_person)
+      )
+      if (identical(f$method, "MML") && isTRUE(is.finite(f$population$sigma))) {
+        rel <- .mfrm_eap_reliability(f)
+        sec <- c(sec, sprintf("- **Latent person distribution**: Population SD = %.3f logits. %s",
+                  f$population$sigma, if (is.finite(rel))
+                    sprintf("Marginal latent EAP reliability = %.4f.", rel) else
+                    "EAP reliability unavailable. It requires verified posterior precision for all free person scores and at least two such scores."))
+      }
+      sec <- c(sec, "",
+               if (length(methods_spec)) c("### Model Specification and Scale Identification (Methods Draft)", "", methods_spec, ""),
+               "### Non-Person Facet Parameter Summary", "")
+      f_cols <- c("Facet", "Level", "RatingRows", "ObsAvg", "FairM", "Estimate", "ModelSE", "RealSE", "DiagnosticWeight", "DiagnosticObsAvg",
+                  "FitBasis", "InfitMnSq", "OutfitMnSq")
+      f_disp <- f$facets[, f_cols, drop = FALSE]
+      sec <- c(sec, .tidymfrm_fmt_df_md(f_disp, digits = digits), "")
+
+      sec <- c(sec, "### Andrich Step Thresholds", "")
+      s_disp <- f$steps[, c("ScaleLevel", "Step", "FromCategory", "ToCategory", "Estimate", "ModelSE"), drop = FALSE]
+      sec <- c(sec, .tidymfrm_fmt_df_md(s_disp, digits = digits), "")
+
+      if (!is.null(f$explanatory) && nrow(f$explanatory) > 0L) {
+        sec <- c(sec, "### Explanatory Facet Covariates", "", .tidymfrm_fmt_df_md(f$explanatory, digits = digits), "")
+      }
+      if (!is.null(x$method_comparison)) {
+        sec <- c(sec, "### Multi-Estimator Sensitivity Check", "", .tidymfrm_fmt_df_md(x$method_comparison, digits = digits + 1L), "")
+      }
+      if (!is.null(x$bootstrap)) {
+        sec <- c(sec, "### Conditional Parametric Bootstrap Facet Uncertainty", "",
+                 .tidymfrm_fmt_df_md(x$bootstrap, digits = digits), "")
+      }
+    }
+
+    # Section 3: G-Study & D-Study
+    if (!is.null(x$gtheory)) {
+      gt <- x$gtheory
+      gs <- gt$g_study_summary
+      sec <- c(
+        sec,
+        "## 3. Generalizability (G-Study) and Decision (D-Study) Planning",
+        sprintf("- **Observed-score generalizability**: Relative `G = %.4f` (`RelSEM = %.3f` rubric points); Absolute dependability `Phi = %.4f` (`AbsSEM = %.3f` rubric points).",
+                gs$G, gs$RelSEM, gs$Phi, gs$AbsSEM),
+        if (!is.null(gt$design$facet_roles))
+          paste("> The G-study uses the weighted score over the specified fixed levels.",
+                "Only random facets vary across plans. Absolute error also includes their main effects.",
+                "These choices do not change the measurement model.")
+        else paste("> Observed-score G and Phi use", gt$method,
+                   "for variance estimation. Absolute error also includes facet main effects. These coefficients describe a rating design on the observed scale."),
         "",
-        .tidymfrm_fmt_df_md(pw_top[, c("TargetFacet", "TargetLevel", "Context1", "Context2", "Contrast", "ContrastSE", "t", "df", "pValue", "pAdj")], digits = digits),
+        "### Variance Components",
+        "",
+        .tidymfrm_fmt_df_md(tidy(gt), digits = digits + 1L),
+        "",
+        if (NROW(plan$table)) c("### D-Study plans at the same rating count", "",
+                                .tidymfrm_fmt_df_md(plan$table, digits = digits), ""),
+        "### D-Study Candidate Designs",
+        "",
+        .tidymfrm_fmt_df_md(gt$d_study, digits = digits),
         ""
       )
     }
 
-    if (!is.null(dg$decisions) && nrow(dg$decisions) > 0L) {
+    # Section 4: Rater Diagnostics, Fair(M), Real SE, Bias, DFF, & Rater Cards
+    if (!is.null(x$diagnostics)) {
       sec <- c(
         sec,
-        "### Cut-Score Classification Sensitivity (`ModelSE` vs `RealSE`)",
-        "TotalPersons and PendingCount refer to the fitted cohort. ExpectedPersons describes the planned roster. ExpectedOnlyPersons have no retained ratings and UnexpectedPersons are rated outside that roster. DecisionEligible (aliased as PassAvailable) counts persons eligible for pass/fail classification, including verified extreme totals at interior cutoffs via monotone dominance (subject to min_obs_for_decision, default 2). FiniteMeasureCount counts finite logit measures. ExtremeResolved counts unanchored JML extreme totals resolved by monotone dominance; ExtremeExcluded counts extremes left pending. Check score support, the minimum rating count and whether the cutoff lies strictly inside the attainable range. Use the denominator for each cutoff. Borderline counts use conditional MML posterior probability on the passing side (EAP) or signed profile likelihood ratio / discrete one-sided boundary tail probability (WLE/CML/JML) as recorded in ProbabilityBasis, with misfit-inflated Real scale; EAP_WLE_Discordant counts disagreements among EAP_WLE_Compared persons. ExtremeShrinkageReversal compares EAP with the attainable endpoint. CutLogit is unavailable if no cutoff can be inverted or if individual thresholds differ. CutLogitMin and CutLogitMax give the range of available thresholds.",
+        "## 4. Rater Diagnostics, Fair(M), Real SE, and Quality Assurance",
+        sprintf(paste("A fit flag requires %s `Infit MnSq` outside `%s`",
+          "and `|Infit ZSTD| >= %s`. Missing MnSq prevents screening. Missing ZSTD leaves an outside-MnSq result unresolved. `RealSE` uses plug-in `InfitMnSq`. `OutfitMnSq` and `OutfitZSTD` are shown separately for outlier inspection (for combined Infit-or-Outfit MnSq screening without ZSTD gating, see `diagnose_mfrm()`). Severity flags use a separate rule (not applicable with five or fewer finite raters)."),
+                fm_lbl, .mfrm_screen_band(dg$mnsq_range), .mfrm_screen_number(dg$zstd_limit, 1L)),
+        sprintf("- **Unavailable rater screens**: %d.", sum(is.na(rt$ScreenFlagged))),
         "",
-        .tidymfrm_fmt_df_md(dg$decisions, digits = digits),
+        "### Rater Diagnostic Summary",
+        if (reviewing) "These estimates are provisional. Use observed counts to check assignments. Defer judgments about individual raters."
+        else "If you start with FACETS Table 7, read the measure (`Estimate`), `FairM`, SEs and Infit/Outfit here.",
         ""
       )
-    }
+      rt_cols <- c("Level", "RatingRows", if ("WeightSum" %in% names(rt)) "WeightSum", "ObsAvg", "DiagnosticWeight", "DiagnosticObsAvg", "FairM", "Estimate", "ModelSE", "RealSE",
+                   "FitBasis", .mfrm_fit_metrics, "DiagnosticFlag", "InferenceReason")
+      rt_disp <- rt[, rt_cols, drop = FALSE]
+      sec <- c(sec, .tidymfrm_fmt_df_md(rt_disp, digits = digits), "")
 
-    if (NROW(unexpected)) {
-      sec <- c(
-        sec,
-        sprintf("### Top Unexpected Ratings (`|StdResidual| >= 2.0`, up to %d rows)", max_unexpected),
-        if ("InputRow" %in% names(unexpected)) "For a FACETS Table 4-style review, use `InputRow` to look up the record in the supplied data frame, counting from 1.",
-        "",
-        .tidymfrm_fmt_df_md(unexpected, digits = digits),
-        ""
-      )
-    }
-
-    sec <- c(
-      sec,
-      if (reviewing) "> Resolve the calibration issue before using these screens to recommend training or a second rating."
-      else "> Use these screens to select rating records for review. Check the rubric, scoring rationales and performance samples before recommending training or a second rating.",
-      ""
-    )
-
-    if (isTRUE(include_rater_cards) && nrow(rt) > 0L) {
-      sec <- c(sec, "## 5. Individual Rater Calibration Feedback Cards", "")
-      for (i in seq_len(nrow(rt))) {
-        r_id <- rt$Level[i]
-        rows_scored <- sprintf("- **Ratings scored**: %d%s", rt$RatingRows[i],
-          if ("WeightSum" %in% names(rt)) paste0(" (weight sum = ", format(rt$WeightSum[i], trim = TRUE), ")") else "")
-        if (reviewing) {
-          obs_avg <- rt$ObsAvg[i]
-          sec <- c(sec, sprintf("### Rater %s -- Review required", .tidymfrm_md_code(r_id)),
-                   sprintf("%s (observed average = %.2f).", rows_scored, obs_avg),
-                   paste("-", rt$RecommendedAction[i]), "")
-          next
-        }
-        r_pos_i <- ("Sign" %in% names(rt)) && is.finite(rt$Sign[i]) && (rt$Sign[i] > 0)
-        rows <- rt_obs_ids == rt_raw_levels[i]
-        residual_note <- .mfrm_residual_note(.tidymfrm_obs_col(dg$observations, "UnexpectedFlag")[rows])
-        cons_line <- sprintf(
-          "- **Consistency (%s)**: `Infit MnSq = %.3f` (`ZSTD = %.2f`), `Outfit MnSq = %.3f` (`ZSTD = %.2f`).",
-          fm_lbl, rt$InfitMnSq[i], rt$InfitZSTD[i], rt$OutfitMnSq[i], rt$OutfitZSTD[i])
+      if (any(tested)) {
+        eligible <- pairs[tested, , drop = FALSE]
+        pw_top <- utils::head(eligible[order(-abs(eligible$t)), , drop = FALSE], 10L)
         sec <- c(
           sec,
-          sprintf("### Rater %s -- %s", .tidymfrm_md_code(r_id), rt$DiagnosticFlag[i]),
-          sprintf("%s (Observed average = %.2f, model-adjusted `Fair(M)` = %.2f).",
-                  rows_scored, rt$ObsAvg[i], rt$FairM[i]),
-          sprintf(if (!is.null(x[["fit"]][["direction"]])) {
-            "- **Rater location** %.3f logits (ModelSE = %.3f, RealSE = %.3f). See the rating direction above."
-          } else if (r_pos_i) {
-            "- **Leniency (`Sign = +1`)**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate more lenient ratings."
-          } else {
-            "- **Severity**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate stricter ratings."
-          }, rt$Estimate[i], rt$ModelSE[i], rt$RealSE[i]),
-          cons_line,
-          sprintf("- **Suggested focus**: %s %s", rt$RecommendedAction[i], residual_note),
+          sprintf("### Top Pairwise Bias Contrasts (%s)", if (identical(dg$bias$df_method, "facets"))
+            "RajuSA-Welch, FACETS df convention" else dg$bias$test_label),
+          "These contrasts compare an element across two contexts. Up to ten rows are shown in descending order of absolute t. See the interpretation notes for the adjustment method.",
+          "",
+          .tidymfrm_fmt_df_md(pw_top[, c("TargetFacet", "TargetLevel", "Context1", "Context2", "Contrast", "ContrastSE", "t", "df", "pValue", "pAdj")], digits = digits),
           ""
         )
       }
-    }
-  }
 
-  if (any(lengths(details) > 0L)) {
-    sec <- c(sec, "## Additional Diagnostic Tables", "")
-    for (heading in names(details)) {
-      table <- details[[heading]]
-      if (NROW(table)) sec <- c(sec, paste0("### ", heading), "", .tidymfrm_fmt_df_md(table, digits = digits), "")
-    }
-  }
-  if (length(report_figs)) {
-    fig_dir <- if (identical(format, "markdown") && !is.null(file)) {
-      paste0(tools::file_path_sans_ext(file), "_files")
-    } else NULL
-    if (!is.null(fig_dir)) dir.create(fig_dir, recursive = TRUE, showWarnings = FALSE)
-    sec <- c(sec, "## Figures", "")
-    for (fi in seq_along(report_figs)) {
-      fg <- report_figs[[fi]]
-      src <- if (!is.null(fig_dir)) {
-        dest <- file.path(fig_dir, sprintf("figure-%d.png", fi))
-        file.copy(fg$path, dest, overwrite = TRUE)
-        file.path(basename(fig_dir), sprintf("figure-%d.png", fi))
-      } else {
-        raw_b <- readBin(fg$path, what = "raw", n = file.info(fg$path)$size)
-        paste0("data:image/png;base64,", .mfrm_base64_encode(raw_b))
+      if (!is.null(dg$decisions) && nrow(dg$decisions) > 0L) {
+        sec <- c(
+          sec,
+          "### Cut-Score Classification Sensitivity (`ModelSE` vs `RealSE`)",
+          "TotalPersons and PendingCount refer to the fitted cohort. ExpectedPersons describes the planned roster. ExpectedOnlyPersons have no retained ratings and UnexpectedPersons are rated outside that roster. DecisionEligible (aliased as PassAvailable) counts persons eligible for pass/fail classification, including verified extreme totals at interior cutoffs via monotone dominance (subject to min_obs_for_decision, default 2). FiniteMeasureCount counts finite logit measures. ExtremeResolved counts unanchored JML extreme totals resolved by monotone dominance; ExtremeExcluded counts extremes left pending. Check score support, the minimum rating count and whether the cutoff lies strictly inside the attainable range. Use the denominator for each cutoff. Borderline counts use conditional MML posterior probability on the passing side (EAP) or signed profile likelihood ratio / discrete one-sided boundary tail probability (WLE/CML/JML) as recorded in ProbabilityBasis, with misfit-inflated Real scale; EAP_WLE_Discordant counts disagreements among EAP_WLE_Compared persons. ExtremeShrinkageReversal compares EAP with the attainable endpoint. CutLogit is unavailable if no cutoff can be inverted or if individual thresholds differ. CutLogitMin and CutLogitMax give the range of available thresholds.",
+          "",
+          .tidymfrm_fmt_df_md(dg$decisions, digits = digits),
+          ""
+        )
       }
-      sec <- c(sec, paste0("### ", fg$title), "", sprintf("![%s](%s)", fg$alt, src), "")
-      if (nzchar(fg$note)) sec <- c(sec, fg$note, "")
-    }
-  }
-  if (length(interpretation)) sec <- c(sec, "## Interpretation notes", "", paste0("- ", interpretation), "")
 
-  if (identical(style, "apa")) {
+      if (NROW(unexpected)) {
+        sec <- c(
+          sec,
+          sprintf("### Top Unexpected Ratings (`|StdResidual| >= 2.0`, up to %d rows)", max_unexpected),
+          if ("InputRow" %in% names(unexpected)) "For a FACETS Table 4-style review, use `InputRow` to look up the record in the supplied data frame, counting from 1.",
+          "",
+          .tidymfrm_fmt_df_md(unexpected, digits = digits),
+          ""
+        )
+      }
+
+      sec <- c(
+        sec,
+        if (reviewing) "> Resolve the calibration issue before using these screens to recommend training or a second rating."
+        else "> Use these screens to select rating records for review. Check the rubric, scoring rationales and performance samples before recommending training or a second rating.",
+        ""
+      )
+
+      if (isTRUE(include_rater_cards) && nrow(rt) > 0L) {
+        sec <- c(sec, "## 5. Individual Rater Calibration Feedback Cards", "")
+        for (i in seq_len(nrow(rt))) {
+          r_id <- rt$Level[i]
+          rows_scored <- sprintf("- **Ratings scored**: %d%s", rt$RatingRows[i],
+            if ("WeightSum" %in% names(rt)) paste0(" (weight sum = ", format(rt$WeightSum[i], trim = TRUE), ")") else "")
+          if (reviewing) {
+            obs_avg <- rt$ObsAvg[i]
+            sec <- c(sec, sprintf("### Rater %s -- Review required", .tidymfrm_md_code(r_id)),
+                     sprintf("%s (observed average = %.2f).", rows_scored, obs_avg),
+                     paste("-", rt$RecommendedAction[i]), "")
+            next
+          }
+          r_pos_i <- ("Sign" %in% names(rt)) && is.finite(rt$Sign[i]) && (rt$Sign[i] > 0)
+          rows <- rt_obs_ids == rt_raw_levels[i]
+          residual_note <- .mfrm_residual_note(.tidymfrm_obs_col(dg$observations, "UnexpectedFlag")[rows])
+          cons_line <- sprintf(
+            "- **Consistency (%s)**: `Infit MnSq = %.3f` (`ZSTD = %.2f`), `Outfit MnSq = %.3f` (`ZSTD = %.2f`).",
+            fm_lbl, rt$InfitMnSq[i], rt$InfitZSTD[i], rt$OutfitMnSq[i], rt$OutfitZSTD[i])
+          sec <- c(
+            sec,
+            sprintf("### Rater %s -- %s", .tidymfrm_md_code(r_id), rt$DiagnosticFlag[i]),
+            sprintf("%s (Observed average = %.2f, model-adjusted `Fair(M)` = %.2f).",
+                    rows_scored, rt$ObsAvg[i], rt$FairM[i]),
+            sprintf(if (!is.null(x[["fit"]][["direction"]])) {
+              "- **Rater location** %.3f logits (ModelSE = %.3f, RealSE = %.3f). See the rating direction above."
+            } else if (r_pos_i) {
+              "- **Leniency (`Sign = +1`)**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate more lenient ratings."
+            } else {
+              "- **Severity**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate stricter ratings."
+            }, rt$Estimate[i], rt$ModelSE[i], rt$RealSE[i]),
+            cons_line,
+            sprintf("- **Suggested focus**: %s %s", rt$RecommendedAction[i], residual_note),
+            ""
+          )
+        }
+      }
+    }
+
+    if (any(lengths(details) > 0L)) {
+      sec <- c(sec, "## Additional Diagnostic Tables", "")
+      for (heading in names(details)) {
+        table <- details[[heading]]
+        if (NROW(table)) sec <- c(sec, paste0("### ", heading), "", .tidymfrm_fmt_df_md(table, digits = digits), "")
+      }
+    }
+    if (length(report_figs)) {
+      fig_dir <- if (identical(format, "markdown") && !is.null(file)) {
+        paste0(tools::file_path_sans_ext(file), "_files")
+      } else NULL
+      if (!is.null(fig_dir)) dir.create(fig_dir, recursive = TRUE, showWarnings = FALSE)
+      sec <- c(sec, "## Figures", "")
+      for (fi in seq_along(report_figs)) {
+        fg <- report_figs[[fi]]
+        src <- if (!is.null(fig_dir)) {
+          dest <- file.path(fig_dir, sprintf("figure-%d.png", fi))
+          file.copy(fg$path, dest, overwrite = TRUE)
+          file.path(basename(fig_dir), sprintf("figure-%d.png", fi))
+        } else {
+          raw_b <- readBin(fg$path, what = "raw", n = file.info(fg$path)$size)
+          paste0("data:image/png;base64,", .mfrm_base64_encode(raw_b))
+        }
+        sec <- c(sec, paste0("### ", fg$title), "", sprintf("![%s](%s)", fg$alt, src), "")
+        if (nzchar(fg$note)) sec <- c(sec, fg$note, "")
+      }
+    }
+    if (length(interpretation)) sec <- c(sec, "## Interpretation notes", "", paste0("- ", interpretation), "")
+    md_out <- paste(sec, collapse = "\n")
+  } else {
     apa_sec <- c(
       paste0("# ", title), "",
       "## Executive Summary", "",
@@ -2579,8 +2583,6 @@ render_mfrm_report <- function(x,
       apa_sec <- c(apa_sec, "## Methodological Notes and Caveats", "", paste0("- ", interpretation), "")
     }
     md_out <- paste(apa_sec, collapse = "\n")
-  } else {
-    md_out <- paste(sec, collapse = "\n")
   }
   final_out <- if (format == "html") .tidymfrm_md_to_html(md_out, title = title, style = style) else
     .tidymfrm_escape_markdown_html(md_out)

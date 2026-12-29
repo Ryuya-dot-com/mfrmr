@@ -15,8 +15,9 @@ test_that("test information identifies exposure before plotting and never change
   expect_equal(a$rating_count, nrow(unique(d[c("Rater", "Criterion")])))
   expect_equal(a$observed_mean_count, nrow(d) / length(unique(d$Person)))
   expect_equal(a$observed_mean_count, b$rating_count)
-  expect_match(plot(a)$labels$caption, "one per observed combination")
-  expect_match(plot(a)$labels$caption, "Observed mean")
+  caption <- plot(a)$labels$caption
+  expect_match(caption, "one per observed combination")
+  expect_match(caption, "Observed mean")
   expect_match(plot(b)$labels$caption, "Average exposure")
   expect_match(plot(info(exposure_basis = "observed_total"))$labels$caption, "Pooled exposure")
   expect_match(plot(a, "ccc")$labels$caption, "locations to zero")

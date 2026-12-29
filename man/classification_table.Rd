@@ -413,7 +413,6 @@ drift <- classification_table(fit, plan[plan$Rater == "R01", ],
     theta_weights = "fitted", severity_shift = c(additional = -0.4))
 drift$additional$marginal[, c("OverBefore", "OverAfter", "ErrorReduction")]
 
-\donttest{
 # Check whether a total supports EAP decisions under these models.
 gpcm_fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
     model = "GPCM", slope_facet = "Criterion")
@@ -448,6 +447,5 @@ c(usable = length(usable), bootstrap_se = stats::sd(usable))
 if (length(usable) >= 4000L && length(usable) == length(gain)) {
   limits <- stats::quantile(usable, c(.025, .975), type = 6)
   if (diff(limits) > 0) print(limits)
-}
 }
 }

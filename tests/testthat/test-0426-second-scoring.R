@@ -36,13 +36,15 @@ test_that("companion EAP decisions keep direction and use the stated tail", {
     plain <- predict(b, new)
     expect_identical(attr(plain, "direction"), w$fit$direction)
     expect_equal(attr(plain, "rating_endpoints"), c(1, 4))
-    expect_match(render_mfrm_report(score_mfrm_bundle(b, new)), "No pass/fail rule")
+    plain_report <- render_mfrm_report(score_mfrm_bundle(b, new))
+    expect_match(plain_report, "No pass/fail rule")
     batch <- score_mfrm_bundle(unserialize(serialize(b2, NULL)), new,
       leave_one_out = "Rater", cut_scores = list(logit = plain$Estimate[1]))
     expect_equal(batch$scores$Category[1], 1)
     expect_equal(batch$scores$Estimate, plain$Estimate)
-    expect_match(render_mfrm_report(batch), "4 = Strong accent")
-    expect_match(render_mfrm_report(batch), "equality enters the lower category")
+    report <- render_mfrm_report(batch)
+    expect_match(report, "4 = Strong accent")
+    expect_match(report, "equality enters the lower category")
     b$direction$low_label <- "Changed"
     expect_error(predict(b, new), "SHA-256")
   }

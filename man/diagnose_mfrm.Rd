@@ -475,7 +475,7 @@ s$rating_patterns$residual_pairs
 s$rating_patterns$residual_gap
 pc <- diagnose_mfrm(fit, residual_pca = "facet")
 pc$residual_pca_by_facet$Criterion$pca$contribution
-\donttest{
+
 # Refitting a model for every draw can take time.
 # Expect a warning about unavailable PCAs. Inspect Reason below.
 # These 39 draws illustrate the counts. Upper95 is withheld.
@@ -486,7 +486,7 @@ reference <- summary(pc)$pca_reference
 reference[, c("Facet", "Requested", "Ready", "Usable", "UpperTail", "Reason")]
 summary(pc)$rating_patterns$residual_gap
 plot(pc, facet = "Criterion", type = "residual_pca")
-}
+
 # Preserve the stored double precision, including values next to an endpoint.
 tab <- s$fit_screen
 for (nm in c("Infit", "Outfit", "Lower", "Upper"))

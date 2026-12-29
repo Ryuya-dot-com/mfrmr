@@ -45,7 +45,16 @@ test_that("a point recommendation keeps its interval evidence and sampling assum
   expect_true(z$MeetsTargetPhi && z$PhiLower < z$TargetPhi && z$PhiUpper > z$TargetPhi)
   expect_identical(z$PhiDecision, "Uncertain")
   expect_identical(unique(tidy(wf, "d_study")$FacetSampling), z$FacetSampling)
-  expect_match(render_mfrm_report(wf, include_rater_cards = FALSE), "mandatory levels")
+  # Count the actual profiles while keeping the live interval calculation.
+  profiles <- 0L
+  interval <- .mfrm_gstudy_confint_reml
+  local_mocked_bindings(.mfrm_gstudy_confint_reml = function(...) {
+    profiles <<- profiles + 1L
+    interval(...)
+  }, .package = "mfrmr")
+  report <- render_mfrm_report(wf, include_rater_cards = FALSE)
+  expect_match(report, "mandatory levels")
+  expect_identical(profiles, 1L)
   p <- plot(wf, "dstudy_frontier", view = "Phi", draw = FALSE)
   expect_equal(p$data$TotalRatingsPerPerson, c(8, 16))
   expect_match(p$labels$caption, "Random Rater, Criterion")

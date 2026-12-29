@@ -216,7 +216,7 @@ checked$scores
 head(checked$row_events, 2)
 stopifnot(is.na(checked$scores$Category[checked$scores$Person == "P001"]),
           checked$scores$Category[checked$scores$Person == "P002"] == 2)
-\donttest{
+
 # Freeze a random-testlet calibration and score incoming examinees with EAP.
 t_fit <- fit_mfrm_testlet(ratings[!incoming, ], "Person", "Rater",
     c("Rater", "Criterion"), "Score", model = "RSM",
@@ -227,7 +227,6 @@ t_batch <- score_mfrm_bundle(t_bundle, ratings[incoming, ],
 # Here SE is the posterior SD conditional on the frozen testlet calibration.
 t_batch$manifest[c("scoring_method", "scoring_SE")]
 t_batch$scores
-}
 }
 \seealso{
 \code{\link[=anchor_to_baseline]{anchor_to_baseline()}} to refit with selected anchors,
