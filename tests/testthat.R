@@ -9,7 +9,9 @@ is_cran_check <- local({
 # Live native numerics, S3 contracts, inference guards and one complete workflow.
 # Exhaustive historical regressions remain in this directory and run with NOT_CRAN=true.
 cran_light_tests <- c(
-  "0426-panel", "0426-origin", "0426-sparse-slopes",
+  "0426-viewer-readiness", "0426-viewer-audit", "0426-viewer-exercises", "0426-viewer-reproduction",
+  "0426-viewer-bias", "0426-viewer-measurement", "0426-viewer-identification",
+  "0426-viewer-descriptives", "0426-viewer", "0426-panel", "0426-origin", "0426-sparse-slopes",
   "0426-line-core", "0426-line-display", "0426-line-solvers", "0426-line-stats",
   "0426-gmfrm-interpretation", "0426-gmfrm-plots", "0426-gmfrm-fair",
   "0426-second-scoring", "0426-second-displays", "0426-second-field", "0426-second-inference",

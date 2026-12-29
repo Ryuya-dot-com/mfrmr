@@ -2,6 +2,36 @@
 
 Unreleased.
 
+- Start a calibration in a local browser with `mfrmr_viewer()` and the
+  optional `shiny` package (1.7.0 or later). Try simulated examples
+  including separate rater teams, repeated ratings and incomplete
+  assignments. Save the example ratings as a CSV template.
+- Use **Data audit** to trace retained and excluded rows. Supply an
+  optional assignment plan to distinguish absent rows from missing scores
+  and check for extra records. Download the full audit as CSV.
+- In R, inspect `summary(fit)$inference_guide` for a plain-language
+  explanation and a suggested action for each calibration or unit
+  interval check. The original status and reason codes are retained.
+- Open **First Read** to review the overall fit, individual intervals,
+  selected RSM or PCM contrasts and local bias separately. Keep multiple
+  comparisons across selections. The intervals are pointwise. Check
+  **Analysis history** for choices and runs on the current input.
+- **Anonymize all columns before import.** The HTML report, R script
+  and Quarto source include the full ratings and any assignment plan,
+  including unused columns. Saving the report preserves the current
+  results. Running the script or rendering the Quarto document repeats
+  the analysis with the final settings. Rendering in the viewer requires
+  the Quarto CLI, `knitr` and `rmarkdown`.
+- After choosing a unit and score in the viewer, review the remaining
+  facet columns and their level counts. Enter a complete list of allowed
+  scores for decimal or uneven grades. Review raw score summaries and
+  frequencies before fitting and in the report. Question marks open
+  interpretation help. The R script recreates the summaries.
+- See the assignment network and check which location effects can be
+  separated before fitting. Inspect a Wright map, category curves, fit
+  diagnostics and FACETS-style measures. Run a local bias analysis for
+  two facets to include the cells and pairwise comparisons in the report.
+  With `openxlsx`, save FACETS-style tables in an Excel workbook.
 - Explain the one-performance assumption when the assignment check
   uses the person ID as the response ID. When both overlap counts agree,
   remind readers to check whether different versions have distinct IDs.

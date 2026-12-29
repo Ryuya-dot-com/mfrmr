@@ -24,6 +24,51 @@ decision? Follow the five steps below using the example data included
 with `mfrmr`. To reopen this guide in R, run
 `vignette("mfrmr-get-started", package = "mfrmr")`.
 
+### Try the calibration in a browser
+
+With mfrmr 0.4.26 and Shiny 1.7.0 or later, run `mfrmr::mfrmr_viewer()`
+in an interactive R console. The viewer runs on your computer.
+
+1. Under **Example**, choose **Compare raters**. Each of 48 writers
+   (`Person`) has a `Score` from 1 to 4 for each `Rater` and `Criterion`
+   combination. Check that there are 768 ratings.
+2. Keep RSM with MML and click **Fit model**. Open **First Read**.
+   Start with **Essential** and use **Technical details** to investigate
+   a warning. Check overall convergence and each writer's interval
+   separately.
+3. In **Measures**, use **Compare two levels** to select `Rater`, then
+   `R04` and `R01`. Read the status and interval for R04 minus R01.
+   A positive difference predicts lower marks from R04 for comparable
+   work on the same criterion. Open **Check your interpretation**.
+4. Try **Separate rater teams**. Compare R02 with R01. Select **Keep comparison**, then compare R04 with
+   R01. The first pair scored the same 24 writers. The second pair
+   shares no writers and the viewer withholds the interval. A missing
+   interval leaves the difference unresolved.
+
+**Check the records.** In **Incomplete assignments**, open **Data audit**.
+All 282 rows have scores, yet the supplied plan lists 288 assignments.
+Six rows are absent. For your own data, anonymize both files first,
+including unused columns. Choose **Import CSV**, set **Unit ID**, **Score**
+and the facets, then select **Use an assignment plan** if you have one.
+Use matching column names and IDs for the unit, all selected facets and
+any **Response ID**. For decimal grades, choose **List all scores** and
+include every allowed grade. Check **Descriptive statistics** and the
+assignment network before fitting.
+
+**Keep comparisons.** Check the selection beside the download buttons.
+Use **Keep comparison** before changing a pair. The files include kept
+comparisons and the current pair. Refitting clears them. Each interval
+is pointwise, without an adjustment for multiple comparisons.
+
+**Keep a record.** Review **Analysis history** before switching examples,
+resetting or loading new data. These actions clear the history. Changing
+fit settings clears the fit. **Save report (HTML)** preserves the results
+without refitting. **Save R script** and **Save Quarto (.qmd)** let you
+repeat the final analysis. All three include the full ratings and any
+plan, with all columns and IDs. **Render Quarto HTML** reruns the analysis
+using the Quarto CLI, `knitr` and `rmarkdown`. Interrupt R to stop the
+viewer. Continue below for pass decisions and rater contrasts.
+
 ## 1. Prepare your rating sheet
 
 `mfrmr` expects **long format**, with one row per observed rating (omit missing

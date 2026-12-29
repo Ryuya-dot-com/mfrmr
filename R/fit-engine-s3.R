@@ -1048,6 +1048,7 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     out$population$eap_reliability <- .mfrm_eap_reliability(object, readiness)
     out$migration <- .mfrm_migration(object)
     out$person_intervals <- .mfrm_review_person_intervals(object, readiness)
+    out$inference_guide <- .mfrm_viewer_readiness(out)
     class(out) <- c("summary.mfrm_fit", "list")
     out
 }
@@ -1200,6 +1201,12 @@ print.summary.mfrm_fit <- function(x, digits = 3L, max_rows = 12L, ...) {
     cat("Converged:", o$Converged, ll_txt, aic_txt, "| Inference:", x$readiness$status,
         paste(x$readiness$reason_codes, collapse = ", "), "\n")
     .mfrm_print_person_intervals(x[["person_intervals"]])
+    guide <- x[["inference_guide"]]
+    if (NROW(guide)) {
+        first <- guide[1L, ]
+        cat(strwrap(paste(first$Scope, "-", first$Meaning, first$Action), prefix = "  "), sep = "\n")
+        if (nrow(guide) > 1L) cat("  All checks and suggested actions: summary(fit)$inference_guide\n")
+    }
     nb <- x$near_boundary
     if (is.data.frame(nb) && nrow(nb) > 0L) {
         cat("Near-boundary concentration:",

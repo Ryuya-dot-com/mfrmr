@@ -40,6 +40,8 @@ navbar:
           href: articles/index.html
         - text: "Your first rating study in five steps"
           href: articles/mfrmr-get-started.html
+        - text: "Fit a model in a local browser"
+          href: reference/mfrmr_viewer.html
         - text: "-------"
         - text: "Foundations & core workflows"
         - text: "R User's Companion: Pipelines & S3 Methods"
@@ -211,6 +213,7 @@ reference:
     desc: "Compare your columns with the examples. Check for missing assignments and links between raters before fitting."
     contents:
       - mfrmr-package
+      - mfrmr_viewer
       - load_mfrmr_data
       - describe_mfrm_data
       - check_mfrm_connectivity

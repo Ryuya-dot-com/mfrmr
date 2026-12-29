@@ -21,6 +21,11 @@ and population assumptions before deciding which result to use.
 See the paired example in \code{\link{fit_mfrm}}.
 }
 \section{Why a calibration can withhold a comparison}{
+Read \code{summary(fit)$inference_guide} for a plain-language explanation,
+a suggested check and the corresponding viewer section for each reason.
+Calibration and individual intervals have separate entries. A table with
+no entries does not establish that a particular contrast has an interval.
+
 Use \code{r <- summary(fit)$readiness} and read all of
 \code{r$reason_codes}. A numerical stop (\code{optimizer_not_converged})
 and a verified likelihood boundary can occur together. A flat direction

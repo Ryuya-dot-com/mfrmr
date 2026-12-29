@@ -21,8 +21,8 @@ test_that("Internal helpers stay private alongside the new group contrast API", 
     "score_mfrm_bundle", "step_mfrm_diagnose", "step_mfrm_gtheory", "step_mfrm_measure",
     "tidy", "tidymfrm"
   )
-  expect_setequal(exps, c(previous, "simulate_mfrm_ratings"))
-  expect_length(exps, 46L)
+  expect_setequal(exps, c(previous, "simulate_mfrm_ratings", "mfrmr_viewer"))
+  expect_length(exps, 47L)
 })
 
 test_that("export_facets_tables supports list format and restores Excel widths and decimals", {

@@ -56,6 +56,7 @@ Imports:
 LinkingTo:
     cpp11 (>= 0.5.4)
 Suggests:
+    base64enc,
     callr,
     flextable,
     htmltools,
@@ -71,6 +72,7 @@ Suggests:
     plotly,
     rmarkdown,
     RSpectra,
+    shiny (>= 1.7.0),
     testthat (>= 3.0.0),
     withr
 VignetteBuilder: knitr
