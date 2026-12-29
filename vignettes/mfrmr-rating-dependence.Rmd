@@ -148,7 +148,7 @@ testlet structure.
 ```{r compare}
 block_fit <- fit_mfrm_testlet(sheet, "Person", "Rater", facets, "Score",
                               rating_min = 0, rating_max = 3)
-comparison <- compare_mfrm(base, block_fit, cut_scores = cut,
+comparison <- compare_mfrm(base, block_fit, cut_scores = list(logit = cut),
                            facet_contrasts = contrast, tolerance = tolerance,
                            se_type = "model", level = .95)
 comparison$table[c("Model", "N", "Converged", "Ready")]
@@ -236,32 +236,36 @@ shows both displays on the same fully crossed ratings. Here the mixed
 assignment lacks complete crossing, so it cannot support the fixed-rubric
 G-study calculation used there.
 
-## Freezing a testlet calibration and forecasting EAP classification
+## Freezing a testlet calibration and checking the decision rule
 
-Once a testlet fit is ready, `classification_table()` forecasts classification
-accuracy and consistency on both the unbiased `rudner_normal` scale (using
-Laplace effective information, which can be slightly conservative when testlet
-variance is large) and the shrunk `$eap_normal` scale matching EAP person
-scores. Above the cohort mean, EAP shrinkage lowers false passes and raises
-false fails relative to `rudner_normal`:
+For testlet models, `classification_table()` integrates over block effects
+for decisions on the category sum. The `rudner_normal` approximation uses
+effective information and assumes an approximately unbiased estimator.
+Check its sensitivity to large testlet variance.
+
+With positive testlet variance, different patterns with the same total
+can give different EAP scores. The EAP forecast then has status
+`eap_requires_testlet_patterns`. You can still score complete patterns
+with the frozen calibration. For independent ratings with a common slope,
+`$eap_normal$decisions` gives an EAP for each attainable sum.
 
 ```{r testlet-classification-and-bundle}
 tst_plan <- unique(sheet[sheet$Rater %in% c("r1", "r2"), c("Rater", "Criterion")])
 cls_tst <- classification_table(
   block_fit,
   rating_plan = tst_plan,
-  cut_scores = 1,
+  cut_scores = list(logit = 1),
   score_cuts = 16,
   theta_weights = "fitted"
 )
 cls_tst$marginal
-cls_tst$eap_normal$marginal
+cls_tst$eap_normal[c("status", "marginal")]
 
 tst_bundle <- mfrm_calibration_bundle(block_fit, "essays-testlet-v1")
 tst_scored <- score_mfrm_bundle(
   tst_bundle,
   subset(sheet, Person %in% c("p1", "p2")),
-  cut_scores = 0
+  cut_scores = list(logit = 0)
 )
 tst_scored$scores
 ```
@@ -278,12 +282,21 @@ boundary <- fit_mfrm_testlet(other, "Person", "Rater", facets, "Score",
                             rating_min = 1, rating_max = 4)
 review <- summary(boundary)
 review$overview[c("Converged", "InferenceReady")]
+review$checks[c("ConvergenceCode", "MaxProjectedGradient", "OptimizerReady")]
 review$readiness$reason_codes
 review$variance_intervals[c("Component", "Estimate", "Interval", "Status")]
 ```
 
-The optimizer can converge even if a parameter reaches its numerical
-search limit. Check fit-level readiness first, then inspect each interval.
+Check fit-level readiness first, then inspect each interval. An optimizer
+can return success at a search limit or while the likelihood is still
+changing appreciably. For example, exit code zero and a maximum projected
+gradient of 0.00054 give `Converged = TRUE` and `OptimizerReady = FALSE`.
+The gradient must be below 0.0005 for that exit code. In this case
+`optimizer_not_converged` refers to the stricter check for inference.
+The information matrix is skipped, so `information_unavailable` can
+follow from the same failure. Report the hold and inspect the design
+and numerical settings before refitting.
+
 On this second sheet the estimated block variance is zero, so the package
 withholds its Wald interval. Other components can retain their intervals.
 Use `confint(boundary, "variance", interval = "profile")` to profile the

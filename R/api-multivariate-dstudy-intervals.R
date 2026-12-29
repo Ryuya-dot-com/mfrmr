@@ -3,9 +3,10 @@ confint.mfrm_multivariate_d_study <- function(object, parm = "G", level = 0.95, 
     rlang::check_dots_empty()
     if (missing(assumption) || !identical(assumption, "normal"))
         stop("This interval requires `assumption = 'normal'`; the assumption is not tested.", call. = FALSE)
-    if (!is.character(parm) || length(parm) != 1L || is.na(parm) || !parm %in% c("G", "Phi", "RelativeSEM",
+    if (!is.character(parm) || !is.null(dim(parm)) || length(parm) != 1L || is.na(parm) || !parm %in% c("G", "Phi", "RelativeSEM",
         "AbsoluteSEM"))
         stop("Select one of 'G', 'Phi', 'RelativeSEM' or 'AbsoluteSEM'.", call. = FALSE)
+    attributes(parm) <- NULL
     sem <- parm %in% c("RelativeSEM", "AbsoluteSEM")
     if (!is.numeric(level) || is.object(level) || is.complex(level) || !is.null(dim(level)) || length(level) !=
         1L || !is.finite(level) || level <= 0 || level >= 1)
@@ -30,6 +31,7 @@ confint.mfrm_multivariate_d_study <- function(object, parm = "G", level = 0.95, 
     one_target <- facets == 1L || (nested && all(child == g$design$child_counts[1L]))
     if (!is.character(method) || !length(method) || anyNA(method) || anyDuplicated(method) || !is.null(dim(method)))
         stop("`method` must contain distinct method names.", call. = FALSE)
+    attributes(method) <- NULL
     if (identical(method, "auto")) {
         if (!anova)
             stop("Automatic intervals require a balanced ANOVA source. For a MINQUE source, explicitly select 'delta' for G/Phi, 'reml_profile', 'spectral_f' for one-facet G, or 'residual_contrast' for one-facet RelativeSEM, after reviewing the method's limitations.",
@@ -131,6 +133,8 @@ confint.mfrm_multivariate_d_study <- function(object, parm = "G", level = 0.95, 
         return(.mfrm_mvgt_sem_table(d, tab, p, parm, level, reference))
     if (all(method %in% c("approximate_f", "mean_square_region")))
         return(.mfrm_mvgt_two_facet_intervals(d, tab, p, parm, level, method, reference))
+    if (!identical(method, if (parm == "G") "exact_f" else "gci") || sem)
+        stop("Unsupported interval method for the selected metric.", call. = FALSE)
     one <- .mfrm_mvgt_one_facet_target(d, p)
     if (parm == "Phi")
         return(.mfrm_mvgt_interval_result(.mfrm_mvgt_phi_table(d, tab, p, level, draws, seed, reference,

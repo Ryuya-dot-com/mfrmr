@@ -1,5 +1,5 @@
 # Workflow derived from https://github.com/r-lib/actions/tree/v2/examples
-# macOS runs the CRAN selection first; Ubuntu release then runs all package
+# The validation cells share one immutable archive. Ubuntu release runs all package
 # tests with NOT_CRAN=true. Other cells retain the CRAN selection.
 on:
   push:
@@ -26,7 +26,7 @@ permissions:
 jobs:
   macos-release:
     if: ${{ !inputs.windows_timing }}
-    name: macos-latest (release) prerequisite
+    name: macos-latest (release)
     uses: ./.github/workflows/R-CMD-check-cell.yaml
     with:
       os: macos-latest
@@ -37,7 +37,6 @@ jobs:
   remaining-platforms:
     if: ${{ !inputs.windows_timing }}
     name: ${{ matrix.config.os }} (${{ matrix.config.r }})
-    needs: macos-release
     strategy:
       fail-fast: false
       matrix:

@@ -16,10 +16,19 @@
 \alias{residuals.mfrm_testlet}
 \alias{as.data.frame.mfrm_testlet}
 \alias{predict.mfrm_testlet}
-\title{Estimate 1-Stage and 2-Stage Hierarchical Random-Testlet MFRM Calibrations}
+\title{Model dependence among ratings of the same performance}
 \description{
-Estimates many-facet Rating Scale (\code{"RSM"}), Partial Credit (\code{"PCM"}), and Generalized Partial Credit (\code{"GPCM"}, alias \code{"GMFRM"}) models by marginal maximum likelihood with one nested person-block random effect (for example \code{testlet = "Rater"} for shared person-by-rater variation or \code{testlet = "Task"} for prompt/essay dependence) or a two-stage hierarchical tree of nested random effects (for example \code{testlet = c("Task", "Rater")}), using recursive Gauss-Hermite quadrature in C++.
-Supports individual \code{anchors}, \code{group_anchors}, and zero-margin \code{facet_interactions}. For related dimension reduction methods see Cai (2010) and Cai, Yang and Hansen (2011). \code{mfrm_testlet_batch_fit()} reuses pre-encoded hierarchical assignment structures and, when verification is off, warm-starts across columns of \code{score_matrix} for simulation studies.
+Do scores on different criteria tend to move together when one judge
+rates the same performance? Supply one row per rating and define the
+shared block with \code{testlet}. Use \code{summary(fit)$overview} to
+check convergence and readiness. A successful optimizer exit can still fail
+the projected gradient check. Inspect \code{checks$MaxProjectedGradient} and
+\code{checks$OptimizerReady} in the summary before using \code{variance_intervals} to see
+how much variation the block shares, in squared logits.
+
+Use \code{mfrm_testlet_batch_fit()} to fit several score columns on the
+same assignment. With \code{return_fits = FALSE} and no callback,
+check \code{InferenceReady} and \code{Reason} for each replicate.
 }
 \usage{
 fit_mfrm_testlet(
@@ -101,7 +110,8 @@ mfrm_testlet_batch_fit(
   \item{score_matrix}{Integer or numeric matrix with \code{nrow(data)} rows and one column per replicate dataset for \code{mfrm_testlet_batch_fit()}.}
   \item{person}{Character string naming the examinee identifier column (default \code{"Person"}).}
   \item{testlet}{Character vector of length 1 (single random block within person, e.g. \code{"Rater"} or \code{"Task"}) or length 2 (two-stage nested random hierarchy within person, e.g. \code{c("Task", "Rater")} representing \code{Person -> Task -> Task:Rater}). Columns named in \code{testlet} may simultaneously appear in \code{facets} as fixed main effects.}
-  \item{facets}{Optional character vector of fixed-effect facet column names.}
+  \item{facets}{Optional character vector of fixed-effect facet column names.
+    With no fixed facets, summaries and facet interval tables have zero facet rows.}
   \item{score}{Name of the rubric score column (default \code{"Score"}).
     Use plain scores as in \code{\link{fit_mfrm}} for calibration and prediction.
     Classed score matrices are also rejected in batch fits.}
@@ -185,7 +195,8 @@ mfrm_testlet_batch_fit(
   \item{cut_scores}{Use \code{list(logit = 0)} to specify ability units explicitly. A fair-score list is rejected. Optional strictly increasing numeric vector of logit cut scores used when \code{type = "decision"}.
     If supplied, names must be nonempty and distinct after removal of
     leading and trailing whitespace. Each cut in a multiple-cut decision
-    has its own \code{ProbAbove_} column. Equality enters the higher category.
+    has its own \code{ProbAbove_} or \code{ProbBelow_} column. Equality enters
+    the higher category by default and the lower one for lower-passes cuts.
     A numerically unresolved nonzero difference leaves the category missing
     and the decision pending at the affected cut. The probability is separate.}
   \item{interval}{For \code{confint(..., parm = "variance")}, use
@@ -203,7 +214,11 @@ mfrm_testlet_batch_fit(
     With \code{NULL}, each fixed facet and interaction uses the mean of its
     finite estimates, step groups receive equal weights and slopes are one.}
   \item{ci_level}{Deprecated alias for \code{level}.}
-  \item{level}{Two-sided interval confidence level in \eqn{(0, 1)}.}
+  \item{level}{Two-sided interval level in \eqn{(0, 1)}. For
+    \code{predict(..., type = "decision")}, this sets the certainty screen.
+    The logit cut, pass/fail decision and posterior probability stay fixed.
+    The two probability thresholds must be numerically distinct from
+    0, 0.5 and 1.}
   \item{parm}{Parameter table for \code{confint()}: \code{"facets"}, \code{"variance"}, \code{"steps"}, \code{"slopes"}, or \code{"interactions"}. Note: \code{confint()} uses \code{parm}, whereas \code{tidy()} and \code{as.data.frame()} use \code{component}.}
   \item{se_type}{\code{"model"} uses observed information; \code{"sandwich"} uses person-clustered Huber-White covariance.}
   \item{facet}{Optional fixed-facet name for \code{vcov()}; \code{NULL} returns the covariance matrix of interior free coordinates.}
@@ -213,22 +228,52 @@ mfrm_testlet_batch_fit(
   \item{...}{Additional method arguments.}
 }
 \value{
-\code{fit_mfrm_testlet()} returns an S3 object of class \code{"mfrm_testlet"} containing calibrated \code{facets}, optional \code{interactions}, \code{steps}, optional GPCM \code{slopes}, \code{variance_components}, \code{person} EAP scores and posterior standard deviations, observed-information and person-clustered sandwich covariances, design connectivity and step-support audits, and numerical readiness checks (\code{readiness$ready}). For \code{model = "GPCM"}, all slope families are constrained to geometric mean 1 to set the scale. This constraint alone cannot establish separate identification of the variances. Log-scale standard errors exceeding 3 flag \code{"scale_weakly_identified"}. \code{mfrm_contrasts()} accepts \code{"mfrm_testlet"} objects directly for signed facet comparisons under the fitted testlet model (recognizing both individual and group-anchor fixed contrasts). \code{\link{compare_mfrm}} pairs an additive fit and a testlet fit to examine changes in EAP scores, classifications and facet contrasts. \code{anova()} compares fits on the same retained persons, ratings, assignments, category ranges and weights. The comparison can include an additive \code{"MML"} fit. A chi-square \eqn{p}-value requires nested hierarchical fits with verified restrictions and interior free variances. Testing a variance fixed at zero places the null on the boundary (Self & Liang, 1987). The \code{LRTBasis} column records the reason when a \eqn{p}-value is withheld. \code{mfrm_testlet_batch_fit()} returns a list of \code{"mfrm_testlet"} objects or, if \code{FUN} is supplied, one function result per column, including any \code{NULL} results.
-With \code{return_fits = FALSE} and no callback, it returns a compact
-data frame of fit status and diagnostics, one row per replicate.
+\code{fit_mfrm_testlet()} returns a \code{mfrm_testlet} object.
+\itemize{
+\item \code{block_design} describes replication. The connectivity,
+step-support and numerical checks determine whether estimation and
+inference are supported. Inspect \code{readiness$ready} and
+\code{readiness$reason_codes}.
+\item \code{facets}, \code{steps}, optional \code{interactions} and
+GPCM \code{slopes} describe the calibration. \code{variance_components}
+summarizes the population and shared effects. Observed-information and
+person-clustered sandwich covariances are available for eligible parameters.
+\item \code{person} contains expected a posteriori (EAP) ability scores
+and posterior standard deviations. Use \code{predict()} for a new
+person or a different reference plan.
+}
+
+\code{mfrm_testlet_batch_fit()} returns a list of fits or one
+\code{FUN} result per column, including \code{NULL} results. With
+\code{return_fits = FALSE} and no callback, it returns a data frame
+of fit status and diagnostics, one row per replicate.
 }
 \details{
-\subsection{Minimal starting recipe}{
-Use the same retained rows and block definitions for the design check
-and the fit. For example, to assess shared variation in ratings by the
-same rater of the same person, use
-\preformatted{
-fit_t <- fit_mfrm_testlet(
-  data, person = "Person", testlet = "Rater",
-  facets = c("Rater", "Criterion"), score = "Score"
-)
-confint(fit_t, "variance", interval = "profile")
-}
+\subsection{Choosing the model}{
+A testlet is a set of ratings that share a random effect within one
+person. For example, \code{testlet = "Rater"} estimates shared variation
+across one person's marks from a judge. Include \code{"Rater"} in
+\code{facets} to estimate that judge's average severity across people.
+A positive shared variance alone cannot establish a halo effect.
+
+The estimator uses marginal maximum likelihood with recursive
+Gauss-Hermite quadrature in C++ for one or two nested stages.
+Choose common steps (\code{"RSM"}), partial credit (\code{"PCM"}) or
+generalized partial credit (\code{"GPCM"}, alias \code{"GMFRM"}).
+The model supports individual \code{anchors}, \code{group_anchors} and
+zero-margin \code{facet_interactions}. See Cai (2010) and Cai, Yang and
+Hansen (2011) for related dimension reduction methods.
+
+If one person's ratings are essential to identify a facet location,
+the person-clustered sandwich interval is withheld with reason
+\code{single_person_facet}. This check keeps the fitted mean and
+facet constraints. Use \code{\link{mfrm_contrasts}} to check specific
+differences, which may still have independent support.
+
+For GPCM, the geometric mean of the slopes in each family is fixed
+at one to set the scale. This constraint alone cannot establish separate
+identification of the variances. Log-scale standard errors exceeding 3
+flag \code{"scale_weakly_identified"}.
 }
 \subsection{Pre-fit design checks and nesting}{
 Use \code{\link{check_mfrm_testlet_design}} before calibration to inspect
@@ -257,7 +302,12 @@ blocks. It does not classify raters by their use of common criteria.
 \subsection{Convergence, quadrature verification, and variance intervals}{
 The summary reports the optimizer flag \code{Converged} separately from
 \code{InferenceReady}. For example, the optimizer can stop successfully at
-a search limit. \code{quadrature_not_verified} means the check was
+a search limit. With exit code zero, a maximum projected gradient
+of 0.0005 or more still triggers \code{optimizer_not_converged}.
+For a nonzero exit code the gradient must be below 0.0001.
+The information matrix is not computed when this check fails.
+See \code{checks$OptimizerReady} for the combined gradient, exit
+and search boundary check. \code{quadrature_not_verified} means the check was
 skipped. \code{quadrature_limit_unresolved} means the final check
 failed with an active axis at the order limit. Verification compares the
 maximum absolute differences across the checks to numerical tolerances
@@ -280,6 +330,11 @@ coverage.
 
 With \code{confint(fit, "variance", interval = "profile")}, the software
 fixes one component at a time and numerically reoptimizes the others.
+The search rechecks quadrature at constrained estimates, including
+variances that move away from zero. This can increase computation time.
+If the constrained solution or its integration accuracy cannot be verified,
+the interval is withheld with \code{Status = "Profile optimization failed"}
+or \code{Status = "Profile quadrature unresolved"}, respectively.
 The cutoff for twice the drop in log likelihood is
 \code{qchisq(level, df = 1)}, including at zero. For an estimate at zero,
 a successful search gives \eqn{[0, U]} with \code{Status = "Profile boundary"}.
@@ -310,11 +365,40 @@ and SD. It integrates over new normal block effects and transforms
 normal limits on ability. Calibration uncertainty is excluded. Predictions are withheld when inference is unavailable.
 For fitted examinees, \code{predict(fit, type = "person", level = .8)}
 uses 80\% limits for both ability and any retained fair scores. The saved
-person table retains its original default limits. Use
-\code{predict(fit, type = "decision", cut_scores = ...)} to classify fitted or
-new examinees against logit cut scores with Gaussian posterior exceedance
-probabilities (\code{PassProb} or \code{ProbAbove_*}) and transparent
-denominator counts in \code{attr(out, "summary")}.
+person table retains its original default limits.
+
+For \code{out <- predict(fit, type = "decision", cut_scores = list(logit = 0))},
+read the two results separately.
+\itemize{
+  \item \code{Decision} is \code{Pass} when the unrounded EAP
+  \code{Estimate} is at or above \code{CutLogit} for a standalone fit.
+  A companion fit inherits the workflow rubric. With
+  \code{decision = "lower"}, estimates at or below the cut pass.
+  With \code{decision = "none"}, classification is unavailable.
+  Use a logit cut for this EAP estimate, separate from a workflow
+  Fair(M) cut in rating units. Inspect \code{DecisionRule} and
+  the pending cases before reporting the pass rate.
+  \item \code{Certainty} screens the uncertainty of the latent ability.
+  \code{PassProb} approximates the posterior probability of ability on
+  the passing side using a normal distribution with the fitted posterior mean
+  and SD. This conditions on the fitted calibration. It does not predict
+  the chance of passing a future test. At \code{CertaintyLevel = 0.95},
+  \code{ClearPass} requires \code{PassProb >= ClearPassMin} (0.975) and
+  \code{ClearFail} requires \code{PassProb <= ClearFailMax} (0.025).
+  The thresholds are \code{(1 + level) / 2} and \code{(1 - level) / 2}.
+  A person between them is \code{Borderline} and can still pass or fail.
+  The 90\% screen in \code{summary()} of an ordinary MML EAP workflow
+  uses the fitted posterior directly. Equal levels alone do not make
+  the two calculations identical.
+}
+With several cuts the columns are \code{CutLogit_*}, \code{Decision_*},
+\code{ProbAbove_*} (\code{ProbBelow_*} for lower-passes decisions) and
+\code{Certainty_*}, with the cut label after the
+underscore. Read \code{attr(out, "summary")} for each cut.
+\code{DecisionEligible} counts the people with a point decision.
+\code{CertaintyAvailable} counts those with a probability. When none
+are available, all three certainty counts are missing.
+
 For new data, all four prediction types keep identifiable people in order
 of first appearance, even when no one has a usable rating.
 A person with no complete, positive-weight rating has
@@ -357,7 +441,32 @@ withhold their inference and predictions. Reading the raw fields of a
 serialized object bypasses these checks.
 }
 
+\subsection{Comparing models and facet locations}{
+\code{\link{mfrm_contrasts}} estimates signed facet differences,
+including contrasts fixed by individual or group anchors.
+\code{\link{compare_mfrm}} pairs an additive fit and a testlet fit
+to compare EAP scores, classifications and facet contrasts.
+
+\code{anova()} compares fits on the same retained persons, ratings,
+assignments, category ranges and weights. The comparison can include
+an additive \code{"MML"} fit. A chi-square \eqn{p}-value requires
+nested hierarchical fits with verified restrictions and interior free
+variances. Testing a variance fixed at zero places the null on the
+boundary (Self & Liang, 1987). Read \code{LRTBasis} for the reason
+when a \eqn{p}-value is withheld.
+
+Single-model information criteria are diagnostic values. Multiple-model
+\code{AIC()} and \code{BIC()} require comparable retained observations,
+unpenalized estimation and ready fits. The \code{InferenceReady} column
+in \code{anova()} identifies fits requiring review even if a test was
+not requested.
+}
+
 \subsection{Batch estimation for simulation studies}{
+The batch reuses encoded assignments across columns of
+\code{score_matrix}. Verified fits start independently. With quadrature
+verification disabled, the previous fit may supply starting values and
+inference is withheld.
 The first valid column establishes the design. Omitted rubric bounds
 use all valid columns. Each column first passes the same category range
 check as a single fit, using only the bounds supplied by the caller.
@@ -373,12 +482,6 @@ coefficients, likelihood, IC, count or table raises \code{mfrm_failed_replicate}
 With IDs or recording mode, \code{attr(result, "status")} accompanies
 the list. In recording mode callback errors retain a \code{NULL} slot
 and a separate \code{CallbackError}. See \code{\link{mfrm_batch_fit}}.
-
-Single-model information criteria are diagnostic values. Multiple-model
-\code{AIC()} and \code{BIC()} require comparable retained observations,
-unpenalized estimation and ready fits. The \code{InferenceReady} column
-in \code{anova()} identifies fits requiring review even if a test was
-not requested.
 }
 }
 \references{
@@ -395,12 +498,13 @@ Self, S. G. and Liang, K.-Y. (1987). Asymptotic properties of maximum likelihood
 and likelihood ratio tests under nonstandard conditions. \doi{10.1080/01621459.1987.10478472}
 }
 \seealso{
-\code{\link{fit_mfrm}}, \code{\link{fit_mfrm_drift}}, \code{\link{mfrm_contrasts}}
+\code{\link{check_mfrm_testlet_design}}, \code{\link{fit_mfrm}},
+\code{\link{fit_mfrm_drift}}, \code{\link{mfrm_batch_fit}}
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
 
-# 1. Check the same 12-person pilot used for the fit.
+# Check replication in a pilot with 12 people and four judges.
 pilot <- ratings[ratings$Person \%in\% head(unique(ratings$Person), 12L), ]
 design <- check_mfrm_testlet_design(
   pilot,
@@ -410,8 +514,9 @@ design <- check_mfrm_testlet_design(
   score = "Score"
 )
 design$stages
+stopifnot(design$replication_ok)
 
-# 2. A fixed rater effect captures severity across people. The random
+# A fixed rater effect captures severity across people. The random
 # block captures extra dependence among one person's ratings by that rater.
 fit_t <- fit_mfrm_testlet(
   pilot,
@@ -424,8 +529,12 @@ fit_t <- fit_mfrm_testlet(
   quad_points = 11L, inner_quad_points = 7L,
   include_fair = FALSE
 )
-summary(fit_t)
-stopifnot(design$replication_ok, nrow(design$rows) == fit_t$n_obs)
+# Start with these fit checks, then inspect each variance separately.
+s <- summary(fit_t)
+s$overview[c("Persons", "Converged", "QuadratureStable", "InferenceReady")]
+if (!fit_t$readiness$ready) print(fit_t$readiness$reason_codes)
+stopifnot(nrow(design$rows) == fit_t$n_obs)
+
 # The estimated block variance reaches zero. A missing Wald interval
 # leaves uncertainty about positive values, even with adequate replication.
 vi <- summary(fit_t, level = 0.90, se_type = "sandwich")$variance_intervals
@@ -444,12 +553,25 @@ if (fit_t$readiness$ready) {
   incoming$Score[2] <- NA
   fair <- predict(fit_t, incoming, type = "fair_score", reference_plan = plan)
   stopifnot(nrow(fair) == 2L, fair$Status[2] == "no_usable_ratings")
-  fair
-  head(predict(fit_t, type = "decision", cut_scores = 0))
+  # The second person remains on the roster with no score.
+  print(fair[c("Person", "ObsCount", "Estimate", "Status")])
+  # P001 passes because the EAP estimate reaches the 0-logit cut.
+  # Change only the two-sided screen for further review.
+  at_cut <- function(level) {
+    predict(fit_t, type = "decision", cut_scores = list(logit = 0), level = level)
+  }
+  d95 <- at_cut(0.95)
+  d90 <- at_cut(0.90)
+  both <- rbind(d95, d90)
+  print(both[both$Person == "P001",
+    c("Person", "Estimate", "CutLogit", "Decision", "PassProb",
+      "CertaintyLevel", "ClearPassMin", "Certainty")])
+  # About 0.973 clears 0.950 but falls short of 0.975. Both rows say Pass.
+  print(attr(d95, "summary"))
 }
 mfrm_contrasts(fit_t, list(R04_vs_R02 = c(R04 = 1, R02 = -1)), facet = "Rater")$estimates
 
-# 3. Compare two scoring scenarios on the same 12 people.
+# Compare two scoring scenarios on the same 12 people.
 # In the second column, raise R04's ratings by one point up to the rubric limit.
 rescored <- with(pilot, pmin(4L, Score + (Rater == "R04")))
 scenarios <- mfrm_testlet_batch_fit(
@@ -465,10 +587,14 @@ scenarios <- mfrm_testlet_batch_fit(
     variance = f$testlet_variance
   )
 )
-scenarios
+# The two columns use the same assignments. Inspect readiness first.
+vapply(scenarios, function(x) x$ready, logical(1))
+vapply(scenarios, function(x) x$R04, numeric(1))
 # Higher ratings should lower R04's estimated severity on this centered scale.
 # This compares fitted scenarios. It does not measure temporal drift.
 if (all(vapply(scenarios, function(x) x$ready, logical(1)))) {
   stopifnot(scenarios[[2]]$R04 < scenarios[[1]]$R04)
+} else {
+  print(lapply(scenarios, function(x) x$reasons))
 }
 }

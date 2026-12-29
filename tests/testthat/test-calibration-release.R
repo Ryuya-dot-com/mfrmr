@@ -474,7 +474,9 @@ test_that("facet intervals survive extraction, rereading, workflow tables and re
   expect_true(all(pt$inference_status[extreme] == "unavailable"))
   expect_true(all(pt$inference_reason[extreme] == "extreme_person_score"))
   expect_true(all(is.na(pt$conf.low[extreme]) & is.na(pt$conf.high[extreme])))
-  expect_true(all(pt$inference_status[!extreme] == "ready"))
+  expect_true(all(pt$calibration_status == "ready"))
+  expect_true(all(pt$inference_status[!extreme] == "review_required" &
+                  pt$person_interval_status[!extreme] == "review"))
   withheld <- attr(confint(j, "person"), "reason_code")
   expect_equal(names(withheld), paste0("Person:", pt$term[extreme]))
   expect_match(format_mfrm_table(j, "persons"), "extreme_person_score")
@@ -515,7 +517,9 @@ test_that("JML entry points agree on extreme totals and decision denominators", 
   expect_match(render_mfrm_report(old), "xtreme = 0.3 after calibration", fixed = TRUE)
   adj <- .tidymfrm_cut_decisions(g, 2.5)
   expect_equal(c(adj$PassCount, adj$PassAvailable, adj$Available_ModelSE), c(25, 48, 48))
-  expect_identical(adj$InferenceStatus, "ready")
+  expect_identical(adj$CalibrationStatus, "ready")
+  expect_identical(adj$InferenceStatus, "review_required")
+  expect_identical(adj$PersonIntervalStatus, "review")
 
   anchored <- step_mfrm_measure(wf, method = "JML", anchors = data.frame(
     Facet = "Person", Level = c("P001", "P003"), Anchor = c(-3, 0)))

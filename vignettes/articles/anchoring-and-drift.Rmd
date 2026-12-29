@@ -18,9 +18,9 @@ knitr::opts_chunk$set(
 )
 ```
 
-When a performance assessment runs across multiple sessions, semesters, or cohorts, separate free calibrations cannot be compared directly because each calibration centers its own facets at zero. **Anchoring** fixes selected baseline locations (raters, criteria, tasks, or benchmark scripts) so new cohorts and new raters are calibrated on the baseline logit scale.
+A change in scores across sessions can reflect the people, the tasks or the raters. Separate calibrations can use different origins, even if both report logits. **Anchoring** fixes selected baseline locations so the new cohort uses the baseline scale. If the fixed raters all become stricter, some of that change may be attributed to the people instead.
 
-Anchoring only works when the anchored elements themselves have not drifted. Fixing a rater whose severity shifted silently absorbs that drift into examinee scores and other facets. This guide walks through the full operational workflow:
+Use scoring records or independent benchmark ratings to justify a stable reference. A relative drift screen cannot establish that stability.
 
 1. **Screen** candidate anchors for wave-to-wave drift before fixing them (`detect_anchor_drift()`).
 2. **Link** the new wave using only stable anchors (`make_anchor_table()`, `fit_mfrm(..., anchors = ...)`, and `anchor_to_baseline()`).
@@ -29,7 +29,7 @@ Anchoring only works when the anchored elements themselves have not drifted. Fix
 
 ## 1. Screen candidate anchors before fixing them (`detect_anchor_drift()`)
 
-Split `example_core` into two cohorts (`Wave1` = Group A, `Wave2` = Group B) and introduce a realistic operational failure: in Wave 2, rater `R04` becomes noticeably stricter (scoring one point lower where possible), while `R01`, `R02`, `R03`, and the four criteria remain unchanged.
+We assign the two groups in `example_core` to artificial waves. The groups do not record scoring dates. To illustrate a possible scoring change, we lower `R04`'s ratings by one category where possible in Group B. We leave the other ratings as recorded. This edit does not impose an exact logit change.
 
 ```{r wave-setup}
 library(mfrmr)
@@ -66,17 +66,15 @@ drift_median <- detect_anchor_drift(
   alignment = "median"
 )
 
-drift_mean$table[, c("Level", "EstRef", "EstWaveAligned", "Drift", "SE", "pValue", "Flagged")]
-drift_median$table[, c("Level", "EstRef", "EstWaveAligned", "Drift", "SE", "pValue", "Flagged")]
+drift_mean$table[, c("Level", "EstRef", "EstWaveAligned", "Drift", "SE", "pValue", "Flagged", "CommonShift")]
+drift_median$table[, c("Level", "EstRef", "EstWaveAligned", "Drift", "SE", "pValue", "Flagged", "CommonShift")]
 ```
 
-```{r drift-plot, fig.alt = "Comparison of Wave 2 minus Wave 1 rater drift estimates and 95 percent intervals under mean alignment versus median alignment. Mean alignment pulls stable raters R01 and R02 negative, whereas median alignment isolates the large positive drift on R04."}
+```{r drift-plot, fig.alt = "Relative severity differences between two artificial waves under mean and median alignment. Both methods place R04 above the positive screening threshold. They give different reference positions for R01 to R03."}
 plot_df <- rbind(
   transform(drift_mean$table, Alignment = "Mean alignment"),
   transform(drift_median$table, Alignment = "Median alignment")
 )
-plot_df$Lower <- plot_df$Drift - 1.96 * plot_df$SE
-plot_df$Upper <- plot_df$Drift + 1.96 * plot_df$SE
 
 ggplot2::ggplot(
   plot_df,
@@ -84,15 +82,10 @@ ggplot2::ggplot(
 ) +
   ggplot2::geom_vline(xintercept = 0, linetype = "dashed", colour = "#64748b") +
   ggplot2::geom_vline(xintercept = c(-0.5, 0.5), linetype = "dotted", colour = "#94a3b8") +
-  ggplot2::geom_errorbar(
-    ggplot2::aes(xmin = Lower, xmax = Upper),
-    orientation = "y", width = 0.18,
-    position = ggplot2::position_dodge(width = 0.45)
-  ) +
   ggplot2::geom_point(size = 2.6, position = ggplot2::position_dodge(width = 0.45)) +
   ggplot2::scale_colour_viridis_d(option = "D", end = 0.75) +
   ggplot2::labs(
-    x = "Aligned Wave 2 minus Wave 1 severity shift (logits)",
+    x = "Relative severity difference between artificial waves (logits)",
     y = "Rater",
     colour = NULL,
     shape = NULL
@@ -101,16 +94,48 @@ ggplot2::ggplot(
   ggplot2::theme(legend.position = "bottom")
 ```
 
-Notice the operational lesson:
+The dotted lines show the ±0.50 logit screening thresholds. A flag can also come from the statistical cutoff. The median screen uses the spread and tails of simulated differences under the null. That spread does not supply a general 95% interval for a nonzero change.
 
-- Under **`alignment = "mean"`**, `R04`'s large positive shift drags the four-rater average upward, making genuinely stable raters (`R01`, `R02`) appear to drift negatively and triggering false flags.
-- Under **`alignment = "median"`**, only `R04` (`r sprintf("%+.2f", drift_median$table$Drift[drift_median$table$Level == "R04"])` logits, $p = `r sprintf("%.4f", drift_median$table$pValue[drift_median$table$Level == "R04"])`$) is flagged, while `R01`–`R03` stay inside the `±0.50` logit reference band.
+- **Mean alignment** flags `R01`, `R02` and `R04`. Changing `R04`'s ratings moves the reference mean for everyone, so a negative relative shift alone does not imply that a judge became more lenient.
+- **Median alignment** flags only `R04` (`r sprintf("%+.2f", drift_median$table$Drift[drift_median$table$Level == "R04"])` logits, $p = `r sprintf("%.4f", drift_median$table$pValue[drift_median$table$Level == "R04"])`$). A positive shift corresponds to greater relative severity, lowering the expected score for an otherwise identical performance.
+
+**Neither alignment can identify a change shared by all four judges.** Add a logit to every difference and the mean and median both increase by one, leaving all aligned differences unchanged. An unflagged judge is not automatically a stable reference. Use `alignment = "none"` only if there is separate evidence for a shared origin.
 
 > **Important assumption:** `detect_anchor_drift()` requires independent wave samples for inferential SEs and p-values. If the same examinees appear in both waves, the function withholds inference by default because cross-wave person covariance is not modeled.
 
+### When moving the ability zero changes the comparison
+
+For a rater slope $a_r$, the default GMFRM uses $a_r(\theta-c)$.
+Moving both $\theta$ and $c$ by the same amount leaves the odds
+unchanged. With `ability_only`, the model uses $a_r\theta-c$.
+Moving the ability zero by $d$ changes the matching intercept by $a_r d$.
+If two slopes are 0.7 and 1.4, changing the zero by one unit moves the
+two intercepts by 0.7 and 1.4 logits. Subtracting the average leaves a
+difference even when no scoring behaviour has changed.
+
+```{r origin-check}
+ability_fit <- function(data) {
+  fit_mfrm(data, "Person", c("Rater", "Criterion"), "Score",
+           model = "GMFRM", slope_facet = "Rater", step_facet = "Common",
+           rating_min = 1, rating_max = 4, spec = list(slope_type = "ability_only"))
+}
+pair <- list(Before = ability_fit(wave1), After = ability_fit(wave2))
+check <- detect_anchor_drift(pair, facets = "Rater")
+check$table[, c("Level", "EstRef", "EstWave", "Drift", "Status")]
+stopifnot(all(is.na(check$table$Flagged)), all(is.na(check$table$Drift)))
+```
+
+The two groups here do not establish a common ability origin. In a linked
+study, document the independent evidence for a stable zero before specifying
+`common_ability_origin = TRUE`. The declaration cannot resolve conflicting
+fixed elements or group means on any shared facet. For example, changing
+a fixed task location can affect a comparison of raters. Check centering,
+thresholds and anchor sets in both calibrations. A missing flag means the comparison is
+unavailable. A unit conversion cannot establish a common zero.
+
 ## 2. Link Wave 2 on stable anchors only
 
-Once `R04` is identified as drifting, exclude `R04` from the anchor set so `R04` is freely re-estimated on the Wave 1 scale while `R01`–`R03` and the four criteria hold the scale fixed.
+For this demonstration, suppose independent benchmark ratings support the stability of `R01`–`R03` and the four criteria. We fix those locations and estimate `R04` freely. With actual data, selecting those references on the same ratings used to estimate the change would introduce additional uncertainty.
 
 ### Explicit linking with `make_anchor_table()` and `fit_mfrm()`
 
@@ -200,19 +225,19 @@ sens <- mfrm_anchor_sensitivity(
   facet = "Rater",
   tolerance = 0.30
 )
-sens[, c("ReleasedID", "AnchorTheta", "Estimate", "SE", "Change", "Status")]
+sens[, c("Scenario", "ReleasedID", "AnchorTheta", "Estimate", "SE", "Change", "Status")]
 ```
 
-The first row (`ReleasedID = NA`) shows the baseline contrast (`r sprintf("%.3f", sens$Estimate[1])` logits); each subsequent row frees one benchmark script and refits all free parameters. Small `Change` values confirm that the contrast is not driven by a single benchmark script.
+The first row (`ReleasedID = NA`) shows the baseline contrast (`r sprintf("%.3f", sens$Estimate[1])` logits); each subsequent row frees one benchmark script and refits all free parameters. The three releases measure sensitivity to one constraint at a time. They cannot detect shared errors in all three benchmark values.
 
 ## 4. Modeling ordered multi-wave rater drift directly (`fit_mfrm_drift()`)
 
-When raters score across ordered sessions, days, or waves without a separate pre-designated baseline anchor table, `fit_mfrm_drift()` estimates a non-Bayesian dynamic Markov random-walk model ($\beta_{i,t} = \beta_{i,t-1} + \varepsilon_{i,t}$, $\varepsilon_{i,t} \sim N(0, \sigma_{\text{drift}, i}^2)$; generalized from Uto, 2023) using normal quadrature, analytical Louis information, and Laplace Empirical Bayes with Kass–Steffey hyperparameter variance propagation (`TotalSE` vs `ConditionalSE`). By default (`person_mean = NULL, person_sd = NULL`), the cohort ability mean and SD are freely estimated (with Wave-1 rater severities sum-to-zero centered when no rater anchor is supplied; pass `person_mean = 0, person_sd = 1` for a fixed $N(0, 1)$ prior). Optional `anchors` fix time-invariant facet elements or Wave-1 rater baselines; when hyperparameter curvature is non-positive (`!checks$HyperCurvaturePositive`), total SEs and drift-SD intervals are withheld as `NA` while `ConditionalSE` remains inspectable:
+When raters score across ordered sessions, days, or waves without a separate pre-designated baseline anchor table, `fit_mfrm_drift()` fits a dynamic Markov random-walk model ($\beta_{i,t} = \beta_{i,t-1} + \varepsilon_{i,t}$, $\varepsilon_{i,t} \sim N(0, \sigma_{\text{drift}, i}^2)$; generalized from Uto, 2023) using normal quadrature, analytical Louis information, and Laplace Empirical Bayes with Kass–Steffey hyperparameter variance propagation (`TotalSE` vs `ConditionalSE`). By default (`person_mean = NULL, person_sd = NULL`), the cohort ability mean and SD are freely estimated (with Wave-1 rater severities sum-to-zero centered when no rater anchor is supplied; pass `person_mean = 0, person_sd = 1` for a fixed $N(0, 1)$ prior). Optional `anchors` fix time-invariant facet elements or Wave-1 rater baselines; when hyperparameter curvature is non-positive (`!checks$HyperCurvaturePositive`), total SEs and drift-SD intervals are withheld as `NA` while `ConditionalSE` remains inspectable:
 
 ```{r markov-drift, fig.alt = "Rater severity trajectories across Wave 1 and Wave 2 estimated by the dynamic Markov drift model. Raters R01, R02, and R03 remain nearly flat while R04 rises sharply in Wave 2."}
 combined_waves <- rbind(
-  transform(wave1, Wave = "Wave1"),
-  transform(wave2, Wave = "Wave2")
+  transform(wave1, Wave = "Artificial 1"),
+  transform(wave2, Wave = "Artificial 2")
 )
 
 drift_model <- fit_mfrm_drift(
@@ -226,21 +251,93 @@ drift_model <- fit_mfrm_drift(
 )
 
 drift_tbl <- as.data.frame(drift_model, component = "severity")
-drift_tbl[, c("Rater", "Time", "Estimate", "TotalSE", "ChangeFromBaseline", "AbsZ", "FlaggedDrift")]
+drift_model$checks[c("BridgePersons", "StationaryCohortRequired", "LocationRank",
+                     "LocationColumns", "AliasedChanges")]
+drift_tbl[, c("Rater", "Time", "Estimate", "TotalSE", "ChangeFromBaseline",
+              "ChangeSE", "ChangeIdentified", "ChangeReason", "AbsZ", "FlaggedDrift")]
+changes <- confint(drift_model, "contrasts")
+changes[c("Rater", "Time", "Baseline", "Estimate", "Lower", "Upper",
+          "IncludesZero", "IntervalBasis")]
 plot(drift_model, type = "trajectory", palette = "viridis")
 ```
 
-Unlike mean-aligned wave comparisons, the dynamic model separates genuine severity drift on `R04` (`ChangeFromBaseline` = `r sprintf("%+.3f", drift_tbl$ChangeFromBaseline[drift_tbl$Rater == "R04" & drift_tbl$Time == "Wave2"])` logits, `AbsZ` = `r sprintf("%.2f", drift_tbl$AbsZ[drift_tbl$Rater == "R04" & drift_tbl$Time == "Wave2"])`, `FlaggedDrift = TRUE`) from stable raters (`R01`–`R03`, all `FlaggedDrift = FALSE`).
+The dynamic model flags the simulated shift for `R04` (`ChangeFromBaseline` = `r sprintf("%+.3f", drift_tbl$ChangeFromBaseline[drift_tbl$Rater == "R04" & drift_tbl$Time == "Artificial 2"])` logits, `AbsZ` = `r sprintf("%.2f", drift_tbl$AbsZ[drift_tbl$Rater == "R04" & drift_tbl$Time == "Artificial 2"])`, `FlaggedDrift = TRUE`) and does not flag the other raters (`R01`–`R03`, all `FlaggedDrift = FALSE`).
+
+The R04 interval excludes zero under the empirical Bayes model. The other three intervals all include zero. This demonstrates the effect of editing ratings in an artificial comparison. It provides no evidence of actual changes over time.
+
+These two groups contain different people. The comparison depends on the same ability distribution in both groups. Even with common people, if the first judge switches from task A to B and the second from B to A, a task difference alone can mimic opposite changes in severity. Inspect `ChangeIdentified` before using a flag. A missing flag with `ChangeReason = "location_confounded"` calls for overlapping task assignments or an independent anchor. It gives no evidence that the judge stayed stable.
+
+Even with overlap, the random-walk model can shrink a large change toward
+zero. The intervals describe model-based uncertainty. To see why the
+distinction matters, consider a check with 96 people, two raters, two
+occasions and a four-category rating scale model. We generated 200 panels
+with fixed changes of +1.5 and −1.5 logits and no task effect. With task
+order counterbalanced, the nominal 95% intervals covered the two changes
+in 180 and 178 panels, respectively. With known task effects fixed at
+zero, coverage was 180 and 176. Each proportion has a simulation standard
+error of about two percentage points. These results concern those fixed
+changes and that design. For a personnel decision, check coverage at
+changes of practical concern and collect independent ratings to confirm
+a flagged shift.
+
+### A fixed change or a model-based trajectory? {#planned-rater-change-example}
+
+Suppose two raters assess the same 96 people twice. We want the
+follow-up minus baseline change in each rater's severity. Choose the
+contrast before examining the ratings. If each person's ability stays
+constant, conditioning on their total removes it from the likelihood.
+Counterbalance tasks so their difficulty can be estimated separately.
+A common gain in ability and a common decrease in severity otherwise
+have the same effect on the ratings, even when tasks are balanced.
+
+```{r planned-rater-change}
+# Plan a fixed two-wave comparison before seeing the scores.
+set.seed(6200101)
+panel <- expand.grid(Person = 1:96, Rater = c("R1", "R2"), Wave = 1:2)
+first <- with(panel, (Rater == "R1") == (Wave == 1))
+panel$Task <- ifelse(xor(first, panel$Person %% 2 == 0), "A", "B")
+# Stable ability, equally difficult tasks, R1 +1.5 and R2 -1.5 logits.
+ability <- rnorm(96)[panel$Person]
+severity <- ifelse(first, -.75, .75)
+panel$Score <- simulate_mfrm_ratings(ability - severity, c(-1, 0, 1),
+                                      rating_min = 1, uniforms = runif(nrow(panel)))
+link <- mfrm_change_design(panel, "Rater", "Person", "Wave", c("1", "2"))
+joint <- fit_mfrm(link$data, "ChangeReference", c("ChangeTarget", "Task"),
+                  "Score", method = "CML", model = "RSM",
+                  rating_min = 1, rating_max = 4)
+fixed <- mfrm_change_estimates(joint, link)
+fixed[c("Contrast", "CMLNonExtremeSharedPersons", "Status",
+        "Estimate", "Lower", "Upper")]
+stopifnot(all(fixed$Status == "provided"))
+```
+
+The 96 shared people include three with extreme totals. The 93
+remaining people contribute to the conditional comparison. For R1
+the fixed-change interval is about 0.78 to 1.56 logits. Its width
+reflects the covariance of the two fitted locations. In 1,200 independent
+panels of this design with the same fixed changes, the pointwise 95%
+intervals covered +1.5 and −1.5 in 96.2% and 95.3% of panels. The
+corresponding Markov intervals covered 89.4% and 88.8%. Each rate has
+a simulation standard error below one percentage point. These results
+assume conditionally independent ratings, stable thresholds and no
+score-based selection. They do not justify switching methods after
+seeing a flag.
+
+The Markov intervals concern latent changes at fitted waves. Even the
+total SE retains shrinkage. The drift SD measures variation across
+increments. Neither its own limits nor the interval for the last
+observed change predicts the next increment.
 
 ## 5. Choosing the right linking or drift tool
 
 | Operational question | Function | Key safeguard |
 | --- | --- | --- |
-| Check whether candidate anchors shifted between two independent waves | `detect_anchor_drift(..., alignment = "median")` | Use `"median"` alongside `"mean"` so one drifting element does not contaminate stable ones |
+| Check whether candidate anchors shifted between two independent waves | `detect_anchor_drift(..., alignment = "median")` | Compare the relative screens. Both remove a shift shared by all common elements |
 | Calibrate Wave 2 on stable Wave 1 facet locations | `make_anchor_table()` + `fit_mfrm(..., anchors = ...)` or `anchor_to_baseline()` | Exclude drifting elements; check `summary(fit)$anchor_application` for unobserved levels |
 | Place new raters on a pre-calibrated benchmark-script scale | `fit_mfrm(..., method = "MML" or "JML", anchors = ...)` with `Facet = "Person"` | Audit single-benchmark influence with `mfrm_anchor_sensitivity()` |
 | Constrain a subset mean without fixing individual elements | `fit_mfrm(..., group_anchors = ...)` | All declared group members must be observed in retained rows |
-| Track severity trajectories across ordered days or sessions | `fit_mfrm_drift()` (optional `anchors`) or `mfrm_analysis(..., occasion = "Wave")` | Report `TotalSE` (includes hyperparameter uncertainty) and check `checks$NumericalReady` / `checks$HyperCurvaturePositive` |
+| Estimate a planned fixed change in severity over two waves | `mfrm_change_design()`, joint `fit_mfrm(method = "CML", model = "RSM")`, `mfrm_change_estimates()` | Check stable references, conditional independence, task balance and `Status` |
+| Track severity trajectories across ordered days or sessions | `fit_mfrm_drift()` (optional `anchors`) or `mfrm_analysis(..., occasion = "Wave")` | Check cohort links, `ChangeIdentified`, numerical stability and hyperparameter curvature. Report `ChangeSE` for changes and `TotalSE` for individual severities |
 
 ## Where to go next
 

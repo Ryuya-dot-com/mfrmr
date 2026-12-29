@@ -92,6 +92,7 @@ mfrm_change_estimates <- function(fit, design, level = 0.95, tolerance = NULL,
     result$WithinPersonSupport <- result$SinglePerson <- NA
     result$ComparedPersons <- NA_integer_
   }
+  if (fit$method == "CML") result$CMLNonExtremeSharedPersons <- NA_integer_
   if (any(available)) {
     measured <- mfrm_contrasts(fit, w[available], facet = "ChangeTarget", level = level)$estimates
     result[match(measured$Contrast, result$Contrast), ] <- measured[names(result)]

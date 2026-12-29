@@ -170,7 +170,7 @@
                                          "conditional_location_rank_deficient"))) return(NULL)
   enc <- fit$encoding
   if (is.null(enc$person0) || is.null(enc$facet_mat0)) return(NULL)
-  rater <- infer_default_rater_facet(enc$base_facets)
+  rater <- .mfrm_rater_name(fit)
   .mfrm_rater_paths(enc, rater)$overview
 }
 

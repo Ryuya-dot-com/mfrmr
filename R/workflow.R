@@ -115,65 +115,93 @@
   out
 }
 
-#' Initialize a Pipeable Many-Facet Assessment Workflow
-#'
-#' Check whether raters share a connected assignment network before fitting.
-#' Without a supplied `fit` this step leaves `wf$fit` empty. A connected
-#' design can still have missing assignments, confounded effects or
-#' unusable categories. Record the planned roster and the full rubric
-#' bounds even if some categories never appear.
-#'
-#' Creates a `tidymfrm` workflow specification and immediately executes a fast
-#' C++ graph connectivity and category-support audit via
-#' [check_mfrm_connectivity()]. Pipe into [step_mfrm_measure()],
-#' [step_mfrm_gtheory()], [step_mfrm_diagnose()], and [render_mfrm_report()],
-#' or run everything in one call with [mfrm_analysis()].
-#'
-#' When reading a saved workflow, check `summary(wf)` for `gtheory_reason`,
-#' `dff_reason`, `drift_reason` and `testlet_reason`. Changes to study scores,
-#' group labels, occasions or blocks can invalidate the corresponding analysis
-#' even when the calibration still applies. Rerun the affected step. A separate
-#' `g_data` retains its own basis. In `augment(wf)`, `.row_id` indexes the current
-#' input and `.calibration_row` indexes the original calibration when known.
-#'
-#' @param data A `data.frame` of observed ratings.
-#' @param person Character string naming the person identifier column.
-#' @param facets Character vector of non-person facet column names (e.g., `c("Rater", "Criterion")`).
-#' @param score Character string naming the numeric rating column.
-#' @param rater_facet Column identifying the scorer. With multiple facets,
-#'   specify it if no name or several names suggest a rater.
-#' @param occasion Optional character string naming the rating occasion/wave column for Markov rater drift modeling.
-#' @param testlet Optional character vector of length 1 or 2 naming nested random-testlet block column(s) within person (e.g., `"Rater"` or `c("Task", "Rater")`) to run a companion [fit_mfrm_testlet()] audit.
-#' @param rating_min,rating_max Optional integer rubric bounds.
-#' @param rating_levels All allowed grades in increasing order, including unused
-#'   grades. Supply instead of integer bounds. An attached fit carries its rubric.
-#' @param missing_codes Missing codes for the initial design and later measurement.
-#'   Supply original ratings. Omit when attaching an existing fit.
-#' @param fit Optional `mfrm_fit` calibration or its linked result from
-#'   [anchor_to_baseline()]. Provide matching bounds and the same person,
-#'   ordered facet, score and weight columns. Retained rows must match in their
-#'   original order. Refit if required data are unavailable. See [mfrmr_migration].
-#'   Continue directly with [step_mfrm_gtheory()] or [step_mfrm_diagnose()].
-#' @param rater_panels Optional named character vector assigning rater IDs to panels.
-#' @param expected_design Optional score-free roster of planned rating cells.
-#'   After measurement, the fitted `rating_records$plan` supplies the roster
-#'   if this argument is omitted.
-#'   With a roster, `summary(wf)$missing_by_level` gives the full breakdown
-#'   from [describe_mfrm_data()]. The report lists levels with assignment gaps.
-#'   When attaching a fit, a conflicting roster retains the coverage check
-#'   and withholds person inference until the assignments are reconciled.
-#' @return A `tidymfrm` workflow object.
-#' @examples
-#' # The planned assignments contain no scores. Keep them separate.
-#' ratings <- load_mfrmr_data("example_operational")
-#' plan <- load_mfrmr_data("example_operational_design")
-#' wf0 <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
-#'   rating_min = 1, rating_max = 4, expected_design = plan)
-#' # All 48 people are connected, although six assigned cells are missing.
-#' glance(wf0)[c("n_person", "connected", "n_subsets", "inference_status")]
-#' summary(wf0)$planned_coverage[c("ExpectedCells", "MissingExpectedCells")]
-#' stopifnot(is.null(wf0$fit), wf0$connectivity$connected)
-#' @export
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 mfrm_workflow <- function(data,
                           person,
                           facets,
@@ -187,10 +215,10 @@ mfrm_workflow <- function(data,
                           rater_panels = NULL,
                           testlet = NULL,
                           rating_levels = NULL,
-                          missing_codes = NULL) {
+                          missing_codes = NULL, direction = NULL) {
   .tidymfrm_workflow(data, person, facets, score, rater_facet, occasion, rating_min,
                      rating_max, fit, expected_design, rater_panels, testlet,
-                     rating_levels = rating_levels, missing_codes = missing_codes)
+                     rating_levels = rating_levels, missing_codes = missing_codes, direction = direction)
 }
 
 # Explicit workflow roles override name inference. Keep the original calibration
@@ -207,17 +235,18 @@ mfrm_workflow <- function(data,
 .tidymfrm_workflow <- function(data, person, facets, score, rater_facet, occasion,
                               rating_min, rating_max, fit, expected_design,
                               rater_panels, testlet, defer_design = FALSE,
-                              rating_levels = NULL, missing_codes = NULL) {
+                              rating_levels = NULL, missing_codes = NULL, direction = NULL) {
   if (!is.data.frame(data) || nrow(data) == 0L) {
     stop("`data` must be a non-empty data.frame.", call. = FALSE)
   }
   # Snapshot tables whose caller can update individual columns by reference.
   if (inherits(data, "data.table")) data <- as.data.frame(data)
   if (inherits(expected_design, "data.table")) expected_design <- as.data.frame(expected_design)
-  if (is.null(rater_facet)) {
-    source_fit <- if (inherits(fit, "mfrm_anchored_fit")) fit$fit else fit
-    rater_facet <- source_fit[["workflow_rater"]] %||% infer_default_rater_facet(facets, "rater_facet")
-  }
+  source_fit <- if (inherits(fit, "mfrm_anchored_fit")) fit$fit else fit
+  if (!is.null(source_fit))
+    rater_facet <- .mfrm_rater_name(source_fit, rater_facet)
+  if (is.null(rater_facet))
+    rater_facet <- infer_default_rater_facet(facets, "rater_facet")
   if (!is.character(rater_facet) || length(rater_facet) != 1L || is.na(rater_facet) ||
       !rater_facet %in% facets) {
     stop("`rater_facet` must name one of the columns in `facets`.", call. = FALSE)
@@ -246,6 +275,15 @@ mfrm_workflow <- function(data,
       rating_min <- fit$rating_min
       rating_max <- fit$rating_max
     }
+  }
+  if (!defer_design) {
+    if (!is.null(fit) && !is.null(direction) && is.null(fit[["direction"]]) &&
+        !identical(.mfrm_rating_range_source(fit), "declared"))
+      stop("Refit with the full declared rubric before adding direction labels.", call. = FALSE)
+    direction <- .mfrm_direction(direction %||% fit[["direction"]], rating_levels, rating_min, rating_max)
+    if (!is.null(fit[["direction"]]) && !identical(fit$direction, direction))
+      stop("Use the original direction when attaching a fit.", call. = FALSE)
+    if (!is.null(fit)) fit <- .mfrm_attach_direction(fit, direction)
   }
   design_data <- if (is.null(fit) && !defer_design)
     .mfrm_recode_fit_input(data, person, facets, score, missing_codes) else data
@@ -286,7 +324,8 @@ mfrm_workflow <- function(data,
         rating_levels = rating_levels,
         missing_codes = missing_codes,
         rater_panels = rater_panels,
-        expected_design = expected_design
+        expected_design = expected_design,
+        direction = direction
       ),
       connectivity = conn,
       connectivity_calibrated = !is.null(fit),
@@ -385,7 +424,8 @@ mfrm_workflow <- function(data,
     if (selected || any(flags %in% names(prior$plan)))
       records <- .mfrm_record_options(records, prior$plan, sp$rater_facet, ids)
   }
-  if (!is.null(records) || !is.null(sp$expected_design))
+  if (!is.null(records) || !is.null(sp$expected_design) ||
+      !identical(sp$rater_facet, infer_default_rater_facet(sp$facets)))
     .mfrm_record_options(records, sp$expected_design, sp$rater_facet, ids)
 }
 
@@ -406,9 +446,25 @@ mfrm_workflow <- function(data,
   }, logical(1)))
 }
 
+.tidymfrm_hold_study <- function(wf, reason) {
+  wf["gtheory"] <- list(NULL)
+  action <- if (identical(reason, "recovered_grade_mismatch"))
+    "Check the grades against each retained assignment. For corrected grades, refit the measurement from the corrected records."
+  else "Check independent units and restore missing assignments or supply a separate study."
+  wf$gtheory_reason <- paste("G/D projections withheld for", paste0(reason, "."), action)
+  wf
+}
+
 .tidymfrm_check_study <- function(wf) {
   g <- wf[["gtheory"]]
-  if (is.null(g) || !identical(g$input_source, "ratings")) return(wf)
+  if (is.null(g)) return(wf)
+  separate <- identical(g$input_source, "supplied G-Study data")
+  # Recheck the same input as the original G-study. Workflow rows can
+  # retain complete grades excluded by zero or missing measurement weights.
+  source <- if (separate) g[["planning_input"]] %||% g$data else if (identical(g$input_source, "ratings")) wf$data
+  reason <- .mfrm_planning_hold(wf$fit, source, g$scores)
+  if (!is.null(reason)) return(.tidymfrm_hold_study(wf, reason))
+  if (!identical(g$input_source, "ratings")) return(wf)
   data <- wf$data
   if (is.null(wf$fit)) {
     sp <- wf$spec
@@ -477,6 +533,9 @@ mfrm_workflow <- function(data,
   # A retained row has a current input position and an immutable calibration
   # position. Insertions and deletions of omitted rows affect only the former.
   dg <- wf$diagnostics
+  if (!is.null(dg$report_statistics) &&
+      !identical(dg$report_statistics[["agreement_key"]], .mfrm_agreement_key(wf$spec, wf$data, keep)))
+    wf$diagnostics$report_statistics$agreement_basis <- NULL
   obs <- dg$observations
   if (!is.null(obs) && !identical(.tidymfrm_obs_col(obs, ".row_id"), which(keep))) {
     obs[[.tidymfrm_obs_col_name(obs, ".row_id")]] <- which(keep)
@@ -525,6 +584,7 @@ mfrm_workflow <- function(data,
   fields <- c("data", "fit", "connectivity", "connectivity_calibrated", "design_basis",
               "planned_coverage", "missing_by_level")
   wf[fields] <- current[fields]
+  wf$spec$direction <- current$spec[["direction"]]
   wf$spec$rating_levels <- current$spec$rating_levels
   wf$spec$missing_codes <- current$spec$missing_codes
   if (any(fit$encoding$row_events$Reason %in% "missing_code"))
@@ -550,115 +610,200 @@ mfrm_workflow <- function(data,
   .tidymfrm_check_dependents(wf, input$keep)
 }
 
-#' Step 1: Estimate Many-Facet Rasch or Generalized Partial Credit Model
-#'
-#' Choose the response model separately from the estimator and person
-#' scoring rule. A larger discrimination implies a steeper response to
-#' ability at a given context. A larger rater severity under the default
-#' orientation lowers expected scores. Record which facets carry slopes
-#' and thresholds, the scale constraints and the scoring rule.
-#'
-#' Fits `RSM`, `PCM`, or a Generalized Many-Facet Rasch Model (GMFRM,
-#' selected with `model = "GPCM"`) via [fit_mfrm()] on the C++
-#' engine, with optional dynamic Markov rater drift (`occasion`), multi-method
-#' sensitivity comparison (`compare_methods`), and parametric bootstrap (`bootstrap`).
-#' Linkage and planned coverage use the retained ratings, including on the
-#' first calibration. Missing codes are recoded in the workflow data, preserving
-#' input row numbers. Start from the original data to reinterpret a code.
-#' Re-estimation clears the previous diagnostics and comparisons, recomputes
-#' observed linkage, and uses the saved rating plan and panel definitions when
-#' available. Pass `weight` explicitly to retain observation weights when
-#' refitting (omitting `weight` on a previously weighted workflow warns and
-#' refits unweighted), or attach a pre-fitted weighted calibration with
-#' `mfrm_workflow(fit = ...)` and skip this step.
-#' Run [step_mfrm_diagnose()] again to attach diagnostics for the new calibration.
-#'
-#' @param wf A `tidymfrm` workflow object from [mfrm_workflow()].
-#' @param model `"GMFRM"` is an alias for `"GPCM"`. `"RSM"`, `"PCM"`, or `"GPCM"`.
-#' @param method Primary estimator. `"MML"` (default) and `"JML"` support
-#' all three model families. Use `"CML"` or `"JML_jeffreys"` only
-#' with the RSM or PCM.
-#' @param step_facet Facet owning category thresholds when `model` is `"PCM"` or `"GPCM"`.
-#'   For a GMFRM with common steps on a common rubric, use `"Common"`.
-#' @param slope_facet Specify the discrimination facet or facets
-#' for a multi-facet GPCM. With one slope facet, omitting `step_facet`
-#' also assigns its levels separate threshold ladders. Use
-#' `step_facet = "Common"` for shared steps.
-#' @param gpcm_mml_identification Optional scale identification for GPCM MML.
-#'   Use `"fixed_standard_normal"` when comparing against MML RSM/PCM fits with
-#'   a fixed standard-normal population. `NULL` uses the `mfrmr` default.
-#' @param slope_reference Reference slope facet constrained to geometric mean 1 when two facets have discrimination parameters.
-#' @param slope_type GPCM parameterization: `"full_predictor"` or `"ability_only"`.
-#' @param slope_prior_sd Optional log-normal prior SD regularizing GPCM log-slopes.
-#' @param occasion Optional rating occasion/wave column name to run dynamic Markov rater drift modeling.
-#' @param testlet Optional character vector of length 1 or 2 naming nested random-testlet block column(s) within person for a companion [fit_mfrm_testlet()] audit.
-#' @param drift_quad_points Integer quadrature order between `21L` and `201L`
-#'   passed to [fit_mfrm_drift()] when `occasion` is supplied (default `81L`).
-#' @param person_score With `"auto"` MML reports EAP scores, CML uses
-#' WLE and ordinary JML reports joint estimates. For MML choose `"WLE"`
-#' to score without the population prior at fixed calibration. When comparing
-#' methods with MML, the scoring choice applies to MML. JML reports joint
-#' estimates and CML reports WLE. A penalty on the primary JML fit does
-#' not apply to an explicitly requested ordinary JML comparison.
-#' @param compare_methods Optional character vector of additional estimators
-#'   (e.g., `c("MML", "JML_jeffreys", "CML")`) for a sensitivity check.
-#'   Rater locations need a common scale in both calibrations.
-#' @param population_formula Optional latent-regression formula for `MML`. In mixed-estimator comparisons
-#'   the formula, person covariates and population SD apply to the MML fit.
-#' @param population_sd Optional positive fixed population SD for RSM/PCM MML. With a formula,
-#'   its identifiable mean coefficients are estimated. Without a formula the mean
-#'   is zero. The default estimates the mean and SD with centered facets.
-#' @param person_data Optional person-level covariate table.
-#' @param anchors Optional element anchor table for [fit_mfrm()]. Individual ability anchors require ordinary RSM/PCM JML or MML. When `occasion` is supplied, applied time-invariant facet and rater anchors (negatively oriented) are forwarded to [fit_mfrm_drift()]; person, occasion, group, or positively oriented anchors withhold dynamic drift with an explicit `drift_reason`.
-#' @param weight Optional observation weight column name forwarded to [fit_mfrm()].
-#' @param rating_levels Optional rubric as in [fit_mfrm()]. The workflow
-#'   retains the declared ordered grades for companion models and diagnostics.
-#' @param step_constraints Optional step-constraint declarations (`data.frame`).
-#' @param category_support Optional per-level category support bounds (`data.frame`).
-#' @param facet_formulas,facet_data Optional explanatory facet covariate formulas and data.
-#' @param quad_points Quadrature points for `MML` (default `31L`).
-#' @param mml_integration `"auto"` (MML default), `"fixed"`, or `"adaptive"`. Automatic refinement compares structural estimates, predictions, SEs and covariance; see [fit_mfrm()].
-#' @param whexact Add the Wilson-Hilferty q/3 term to plug-in ZSTD.
-#'   Posterior-integrated ZSTD always includes it.
-#' @param xtreme JML adjustment in weighted total-score units. The default
-#'   `0` leaves unanchored extreme totals without finite logit measures
-#'   (while cut-score decisions retain verified extremes at strictly interior
-#'   cutoffs via monotone dominance and discrete one-sided boundary tail
-#'   probability). Specify `control = list(facets_compat = TRUE)` (or
-#'   `xtreme = 0.3`) to reproduce `FACETS` `Xtreme = 0.3` tables.
-#'   See [fit_mfrm()] for the effect on calibration.
-#' @param warn_connectivity Logical; if `TRUE` (default), emits a `warning()` before
-#'   estimation if disconnected rating subsets or empty interior categories are detected.
-#' @param bootstrap Number of conditional parametric bootstrap replications
-#'   (`0L` to skip). The calibrated response probabilities provide the draws,
-#'   and each draw is refitted with the same model and estimation settings.
-#'   The table gives the requested and usable refit counts per facet level.
-#'   Two usable refits suffice for a descriptive SD. Exploratory 2.5% and
-#'   97.5% percentiles require at least 4000 refits, all usable, with
-#'   distinct endpoints. Inspect `BootstrapStatus` and `bootstrap_reason`.
-#'   Fixed locations have no estimated SE, interval or usable refit count.
-#' @param rating_records Assignment roster and recording assumptions as in [fit_mfrm()].
-#'   Remeasurement retains omitted fields of the previous record declaration.
-#'   Keep initial and selection flags when reordering a roster. Start a new
-#'   workflow to replace a recorded score or quota rule or resolve a conflict.
-#'   A new roster must agree with `expected_design`. Companion testlet and drift
-#'   models inherit person inference restrictions from the same rating records.
-#'   A score-dependent observation process that invalidates calibration also
-#'   withholds both companion fits.
-#' @param threads Number of C++ worker threads for `bootstrap` (default `1L`).
-#' @return Updated `tidymfrm` workflow object with `$fit` (and optional `$testlet`, `$drift`, `$method_comparison`, and `$bootstrap`).
-#' @examples
-#' ratings <- load_mfrmr_data("example_core")
-#' # One discrimination and one threshold ladder per rater.
-#' wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
-#'                     rating_min = 1, rating_max = 4) |>
-#'   step_mfrm_measure(model = "GPCM", method = "MML", slope_facet = "Rater")
-#' glance(wf)[c("model_label", "score_method", "converged", "inference_status")]
-#' slopes <- tidy(wf, component = "slopes")
-#' slopes[c("term", "estimate", "interval_basis", "conf.low", "conf.high")]
-#' # Discrimination is positive. The model uses log slopes internally.
-#' stopifnot(isTRUE(all.equal(slopes$estimate, exp(slopes$log.estimate))))
-#' @export
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 step_mfrm_measure <- function(wf,
                               model = c("RSM", "PCM", "GPCM"),
                               method = c("MML", "JML", "JML_jeffreys", "CML"),
@@ -812,7 +957,7 @@ step_mfrm_measure <- function(wf,
     }
     if (estimator != "JML" && "JML" %in% c(method, compare_methods))
       ctrl_est$xtreme <- 0
-    fit_mfrm(measurement_data, spec = spec_est, control = ctrl_est, formula = formula)
+    fit_mfrm(measurement_data, spec = spec_est, control = ctrl_est, formula = formula, direction = sp[["direction"]])
   }
   if (is.null(weight) && !is.null(wf$fit$encoding$weight_col)) {
     warning("step_mfrm_measure() fits all eligible rows without the previous weight column '",
@@ -1098,7 +1243,7 @@ step_mfrm_measure <- function(wf,
       )
       cmp_rows[[length(cmp_rows) + 1L]] <- data.frame(
         Method = fm$method,
-        ScoreMethod = fm$score_method,
+        ScoreMethod = .mfrm_person_scoring_label(fm),
         Converged = fm$converged,
         InferenceStatus = summary(fm)$readiness$status,
         PopulationFormula = if (m == "MML" && !is.null(fm$encoding$pop_formula))
@@ -1128,7 +1273,7 @@ step_mfrm_measure <- function(wf,
   wf$bootstrap_reason <- NULL
   if (is.numeric(bootstrap) && bootstrap >= 2L) {
     B <- as.integer(bootstrap)[1L]
-    readiness <- summary(fit)$readiness
+    readiness <- .mfrm_test_readiness(fit, summary(fit)$readiness)
     if (!isTRUE(readiness$ready)) {
       wf$bootstrap_reason <- paste("The source calibration requires review:",
                                    paste(readiness$reason_codes, collapse = ", "))
@@ -1261,79 +1406,119 @@ step_mfrm_measure <- function(wf,
   wf
 }
 
-#' Step 2: Run Generalizability (G-Study) and Decision (D-Study) Planning
-#'
-#' Compare candidate plans for relative standing (`G`) and absolute decisions
-#' (`Phi`) using observed scores. Calibration is optional. Report the
-#' facet roles, nesting, input rows, estimator and candidate grid.
-#' `MeetsTargetG` and `MeetsTargetPhi` compare unrounded projections with
-#' `TargetG` and `TargetPhi`. Unavailable projections have missing flags.
-#' `MeetsG80` and `MeetsPhi80` retain the fixed 0.80 benchmark.
-#'
-#' Decomposes observed rating variance via `urGENOVA` or sparse-matrix REML
-#' for supported crossed, nested, fixed-facet and multivariate designs
-#' and evaluates candidate D-Study designs against `target_g` and `target_phi`.
-#'
-#' @param wf A `tidymfrm` workflow object.
-#' @param g_facets Optional facet vector for G-Study (defaults to all facets in `wf`).
-#'   Supply a subset explicitly if the workflow has more than four facets.
-#' @param nesting Optional named character vector `c(Child = "Parent")` declaring nested facets.
-#' @param g_scores Optional character vector of score columns for multivariate G-Study.
-#' @param g_weights Composite weights for `g_scores`, separate from measurement
-#' row weights. The weights apply as supplied. For two scores, `c(.5, .5)`
-#' forms an average. See `mfrm_g_study()` for estimator-specific restrictions.
-#' @param g_facet_roles Named fixed and random roles for the observed-score
-#'   G-study only. See [mfrm_g_study()]. With `g_method = "auto"` or `"reml"`,
-#'   fixed facets allow missing, unbalanced, nested, or replicated designs;
-#'   moment-based methods (`"urgenova"`, `"anova"`, `"minque0"`) require complete crossing.
-#' @param g_fixed_weights Optional named list of level weights for fixed G-study
-#'   facets. Each vector must name all its levels and sum to one.
-#' @param g_method G-Study estimator: `"auto"` (default; selects `"reml"`
-#'   automatically when `g_facet_roles` declares fixed facets with missing,
-#'   unbalanced, nested, or replicated data, and `"urgenova"` otherwise),
-#'   `"urgenova"`, `"reml"`, `"anova"`, or `"minque0"`.
-#' @param d_interval For REML count grids, choose `"none"` (point projections),
-#'   `"mls"` (approximate individual intervals), or `"mean_square_region"`
-#'   (conservative simultaneous intervals). See [mfrm_d_study()] for assumptions.
-#' @param d_level Confidence level for the D-study intervals, strictly between zero and one.
-#' @param d_study_grid Optional candidate design grid `data.frame`.
-#' @param target_g Target generalizability coefficient \eqn{G} (default `0.80`).
-#' @param g_data Optional separate table for G-Study scores and facets.
-#' @param target_phi Target dependability index \eqn{\Phi}{Phi} (default `0.80`).
-#' @details A connected rating design can support calibration while failing to
-#'   identify separate G-Study variance components. Keep the calibrated workflow
-#'   in a named object before running this step. If planning fails, use that
-#'   object with [step_mfrm_diagnose()] and [render_mfrm_report()] to review the
-#'   ratings while you check the assignment and nesting assumptions.
-#'   Measurement missing codes apply to the model columns in the workflow.
-#'   Prepare additional scores and any separate `g_data` before this step.
-#'   Zero or missing measurement weights do not exclude otherwise complete
-#'   scores from the G-study. Supply retained ratings as `g_data` to match rows.
-#'   The G-Study uses rows complete for its selected identifiers and scores.
-#'   The report gives the number of rows included and omitted.
-#'   Read `summary(wf)$g_study_provenance` to check which version and estimator
-#'   produced the variance components, independently of any Rasch calibration.
-#' @return Updated `tidymfrm` workflow with `$gtheory`. Its
-#'   `recommended_for_g` and `recommended_for_phi` minimize ratings per
-#'   person among evaluated plans meeting each target separately.
-#'   Ties favor the higher coefficient. Empty results mean no candidate met
-#'   that target. These comparisons use point projections. For ANOVA and
-#'   MINQUE(0), recommendations refer to the first composite (equal weights
-#'   by default). Inspect all scores and composites in the D-study table.
-#' @examples
-#' ratings <- load_mfrmr_data("example_core")
-#' # Hold the number of sampled criteria at four and vary the number of raters.
-#' grid <- data.frame(Rater = c(1, 2, 4), Criterion = 4)
-#' wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score") |>
-#'   step_mfrm_gtheory(d_study_grid = grid, target_g = .80, target_phi = .75)
-#' summary(wf)$g_study_provenance
-#' tidy(wf, "g_study")[c("Component", "Estimate", "interval_status")]
-#' plans <- tidy(wf, "d_study")
-#' plans[c("Rater", "TotalRatingsPerPerson", "G", "Phi", "TargetPhi", "MeetsTargetG",
-#'         "MeetsTargetPhi", "MeetsPhi80")]
-#' # Two raters reach the chosen Phi target of .75 but fall short of .80.
-#' stopifnot(plans$MeetsTargetPhi[2], !plans$MeetsPhi80[2])
-#' @export
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 step_mfrm_gtheory <- function(wf,
                               g_facets = NULL,
                               nesting = NULL,
@@ -1355,12 +1540,17 @@ step_mfrm_gtheory <- function(wf,
   use_facets <- g_facets %||% sp$facets
   use_scores <- g_scores %||% sp$score
 
-  design_data <- if (inherits(g_data, "data.table")) as.data.frame(g_data) else g_data
+  design_data <- if (is.data.frame(g_data)) as.data.frame(g_data) else g_data
   if (is.null(design_data)) {
     rows <- if (is.null(wf$fit))
       .mfrm_recode_fit_input(wf$data, sp$person, sp$facets, sp$score, sp$missing_codes) else wf$data
     design_data <- .tidymfrm_input(rows, sp$person, sp$facets, sp$score, NULL, sp$rating_levels)$data
+  } else if (is.data.frame(design_data)) {
+    ids <- intersect(c(sp$person, use_facets), names(design_data))
+    design_data <- .mfrm_normalize_ids(design_data, ids, warn = TRUE)$data
   }
+  reason <- .mfrm_planning_hold(wf$fit, design_data, use_scores)
+  if (!is.null(reason)) return(.tidymfrm_hold_study(wf, reason))
   resolved_g_method <- if (identical(g_method, "auto")) {
     has_fixed <- !is.null(g_facet_roles) && any(g_facet_roles == "fixed")
     if (has_fixed) {
@@ -1397,6 +1587,13 @@ step_mfrm_gtheory <- function(wf,
   )
   gt$input_rows <- nrow(g_data %||% wf$data)
   gt$input_source <- if (is.null(g_data)) "ratings" else "supplied G-Study data"
+  # A later measurement can add a hold. Keep the original assignment keys
+  # and grades if averaging fixed levels or selecting facets removed them.
+  if (!is.null(g_data)) {
+    cols <- intersect(c(sp$person, sp$facets, use_scores), names(design_data))
+    if (!is.null(gt$design$ratings_per_cell) || !all(cols %in% names(gt$data)))
+      gt$planning_input <- design_data[cols]
+  }
   gt$d_study <- tibble::as_tibble(gt$d_study)
   gt$variance_components <- tibble::as_tibble(gt$variance_components)
 
@@ -1545,179 +1742,225 @@ step_mfrm_gtheory <- function(wf,
   rf
 }
 
-#' Step 3: Diagnose Raters, Fair(M), Real SE, Bias (RajuSA-Welch), and DFF
-#'
-#' Use the rater table to select records for review. A fit flag alone cannot
-#' establish unfairness. Rater DFF concerns changes in severity across
-#' groups. It does not estimate a group difference in mean ability.
-#' For decisions, specify cutoffs in rubric points and record the minimum
-#' number of positive-weight ratings. `PassRatePct` uses `DecisionEligible`
-#' as its denominator. Review `PendingCount` separately.
-#'
-#' Computes rater diagnostic flags (`Infit`/`Outfit` `MnSq` and `ZSTD`, `Fair(M)`,
-#' `ModelSE` vs `RealSE`), extracts unexpected rating cells (`|StdResidual| >= 2.0`),
-#' estimates `RajuSA-Welch` pairwise bias, and optionally screens group-level DFF
-#' and cut-score classification sensitivity.
-#'
-#' @param wf A `tidymfrm` workflow object with a fitted `$fit`.
-#' @param mnsq_range Inclusive `Infit MnSq` screening interval (default `c(0.70, 1.30)`).
-#' @param zstd_limit Absolute `ZSTD` screening threshold (default `2.0`).
-#' @param fit_method Fit-statistic basis used for rater screening: `"auto"` (default;
-#'   uses posterior-integrated `PostInfitMnSq`/`PostInfitZSTD`
-#'   for `MML`, and point-estimate plug-in `InfitMnSq`/`InfitZSTD` for `JML`/`CML`),
-#'   `"posterior"`, or `"plugin"`. Rater `RealSE` uses plug-in `InfitMnSq`.
-#'   For the separate cutoff calculation, MML EAP uses finite posterior
-#'   person Infit when available to inflate the Real scale, with plug-in
-#'   person Infit as fallback.
-#' @param bias_df_method Degrees-of-freedom convention for 2-way pairwise bias
-#'   screening: `"facets"` (FACETS `RajuSA-Welch` df convention) or `"classical"`.
-#' @param dff_group Optional person-group column name in `data` for DFF screening.
-#'   Inspect person overlap and score frequencies in `summary(wf)$dff_support`,
-#'   group counts in `diagnostics$dff_eligibility` and decisions in
-#'   `summary(wf)$dff_screening`. See `summary(wf)$dff_review` for each rater's
-#'   primary decision, available group counts and suggested next check.
-#'   If no rater qualifies, the workflow warns
-#'   and retains the exclusions without a test table.
-#' @param dff_min_obs Minimum ratings per group for each rater (default `10L`,
-#'   matching [analyze_dff()]). Pass `dff_min_obs = 2L` for the pre-0.4.8
-#'   permissive workflow threshold.
-#' @param dff_focal Optional focal group label passed to [analyze_dff()].
-#' @param dff_reference Optional reference group label passed to [analyze_dff()].
-#'   With three or more groups and `dff_focal = NULL`, runs a multi-group
-#'   omnibus test across all groups and stores pairwise follow-ups in
-#'   `summary(wf)$dff_pairwise` and `tidy(wf, "dff_pairwise")`; pass both
-#'   `dff_reference` and `dff_focal` to restrict the screen to one pair.
-#' @param dff_purify Logical; if `TRUE`, runs stepwise sequential scale
-#'   purification for `"mml_lrt"` or `"cml_lrt"` DFF tests. Cannot be combined
-#'   with `dff_anchor_levels`.
-#' @param dff_anchor_levels Optional character vector of rater levels designated
-#'   as invariant anchors for free-baseline `"mml_lrt"` or `"cml_lrt"` DFF
-#'   tests. Cannot be combined with `dff_purify = TRUE`.
-#' @param dff_repeated Use `"screen"` for the usual screening results or
-#'   `"withhold"` to suppress inference for the whole comparison if any
-#'   person has multiple ratings at a level in the selected groups.
-#' @param dff_p_adjust Adjustment for primary DFF tests, passed to \ifelse{latex}{\code{stats::p.adjust()}}{\code{\link[stats:p.adjust]{stats::p.adjust()}}}.
-#' @param dff_method DFF estimator when `dff_group` is supplied (`"mml_lrt"`,
-#'   `"cml_lrt"`, `"raju_welch"`, `"mh"`, or `"logistic"`).
-#' @param min_obs_for_decision Minimum number of positive-weight ratings
-#'   required for a person to enter the cut-score decision denominator (default
-#'   `2L`; pass `1L` explicitly to include single-rating examinees). Persons
-#'   with fewer ratings are held pending with reason `"insufficient_exposure"`.
-#' @param readiness_scope Screening scope when calibration readiness is
-#'   `"partial"`: `"strict"` (default) holds all rater screens for review;
-#'   `"partial"` isolates boundary-separated or unidentified raters and
-#'   screens locally ready raters within each connected `ComponentId`.
-#' @param cut_scores Use `list(fair = 2.5)` for explicit Fair(M) rubric units.
-#'   Exact equality passes. Symmetric complete RSM panels can recover the
-#'   theoretical midpoint. Numerically unresolved small nonzero differences
-#'   leave the person pending at that cutoff (cut_numerically_unresolved).
-#'   The inverse averages expected category scores using each person's retained
-#'   rating weights and step-group mix, with mean facet locations and the
-#'   geometric reference discrimination used by `mfrmr`. `CutLogit` is `NA` when
-#'   mixtures imply different thresholds; `CutLogitMin`/`CutLogitMax` give their range.
-#' @details Rater screens and intervals are withheld when calibration is not
-#'   numerically ready; `Review required` is distinct from `No flag`.
-#'   A fit flag requires Infit outside the inclusive interval together
-#'   with an absolute Infit ZSTD at least as large as the selected limit.
-#'   To compare fit rules, read `summary(wf)$fit_rules`. Its rows show
-#'   the basis, thresholds, flag count and evaluated and withheld counts.
-#'   In `summary(wf)$rater_diagnostics`, `JointFitFlagged` applies the joint
-#'   rule above. `MnSqFlagged` records Infit or Outfit outside the range,
-#'   as in [diagnose_mfrm()]. `JointFitReason` and `MnSqReason` explain
-#'   withheld checks. `ScreenFlagged` also takes rater location into account.
-#'   With a companion testlet fit, `summary(wf)$testlet_comparison` compares
-#'   both EAP scores at the current additive model's common finite logit
-#'   cutoffs. The classification table counts persons eligible for all
-#'   compared cutoffs with both scores available. The score summary also
-#'   describes matched EAPs for persons pending a decision. Inspect
-#'   `testlet_comparison_reason` for omissions. Setting `cut_scores = NULL`
-#'   removes the classifications and preserves the score comparison.
-#'   A missing Infit MnSq on the selected basis gives `Infit MnSq unavailable`
-#'   and excludes that rater from the evaluated and flagged counts.
-#'   When MnSq is outside the range and ZSTD is unavailable, the joint
-#'   screen is unresolved and also excluded from both counts.
-#'   If neither a fit flag nor a fit hold applies, an unavailable rater location
-#'   leaves the combined decision unresolved. A high Infit calls for checking
-#'   the contributing records. It does not identify the cause.
-#'   Location flags compare each finite estimate to the unweighted mean
-#'   of all finite rater locations, including fixed raters. The absolute
-#'   difference must exceed both 1 logit and twice their sample SD.
-#'   This descriptive rule cannot flag a location with five or fewer
-#'   finite raters. Fit flags and unresolved screens take priority.
-#'   `LocationScreenStatus` reports the location screen independently
-#'   (`"not_applicable_small_panel"` when five or fewer finite raters are
-#'   present, `"unavailable"`, `"flagged_severe"`, `"flagged_lenient"`, or
-#'   `"not_flagged"`). With five or fewer finite raters, raters without an Infit
-#'   flag are labelled `"No fit flag (location N/A)"` rather than `"No flag"`.
-#'   For comparison with an external benchmark, specify a contrast.
-#'   Rater SDs use the unweighted retained scores. Endpoint counts use the
-#'   allowed minimum and maximum for each rating's step group.
-#'   Lower-tail flags (`Below Lower Fit Bound`) prompt inspecting category-usage
-#'   frequencies and paired-criterion residuals rather than asserting central tendency.
-#'   Cutoff sensitivity uses conditional MML posterior exceedance
-#'   \eqn{P(\theta \ge \theta_c \mid y_p)} for `MML` `EAP` fits and the signed
-#'   profile likelihood ratio (or discrete one-sided boundary tail probability
-#'   \eqn{\exp(\ell(\theta_c))} for extreme totals) for `WLE`, `CML`, and `JML`
-#'   fits, as recorded in `ProbabilityBasis`. It conditions on the fitted
-#'   calibration and does not include calibration uncertainty or guarantee
-#'   coverage under misspecification.
-#'   `Available_ModelSE`/`Available_RealSE` count persons contributing to each
-#'   borderline count. A wholly unavailable count is `NA`, not zero. Cutoffs at
-#'   or outside a person's attainable open Fair(M) range have no finite logit
-#'   inverse. `DecisionEligible` (aliased as `PassAvailable`) counts persons
-#'   eligible for pass/fail classification, including verified unanchored
-#'   extreme totals at strictly interior cutoffs via monotone dominance
-#'   (subject to `min_obs_for_decision`, default `2L`). `FiniteMeasureCount`
-#'   counts finite logit measures. `ModelIntervalCount` counts persons with two
-#'   finite 95% model interval endpoints, regardless of cutoff eligibility.
-#'   `ExtremeResolved` counts unanchored JML
-#'   extremes resolved by monotone dominance, and `ExtremeExcluded` counts
-#'   extreme-score persons left pending. Without a finite Fair(M), an unanchored
-#'   JML extreme stays pending at or beyond either endpoint of its attainable
-#'   range. Thus `DecisionEligible` can vary by cutoff. `TotalPersons` counts the fitted
-#'   cohort. `PendingCount` counts members of that cohort with unresolved
-#'   decisions, including those with blocked scores or too few ratings.
-#'   If the optimizer did not converge, all decisions remain pending.
-#'   With `expected_design` or a fitted `rating_records$plan`, `ExpectedPersons` counts the roster,
-#'   `ExpectedOnlyPersons` counts people absent from the fitted cohort and
-#'   `UnexpectedPersons` counts fitted people outside the roster.
-#'   These three counts are missing without a roster. The pass rate always
-#'   uses eligible members of the fitted cohort. Review any roster mismatch.
-#'   `LowEvidenceExtreme` counts extreme totals with a cutoff probability
-#'   strictly between 0.05 and 0.95. A missing cutoff probability can coexist
-#'   with an available person interval.
-#'   Under MML EAP, `EAP_WLE_Compared` counts people with decisions under
-#'   both EAP and Warm WLE. `EAP_WLE_Discordant` counts disagreements among
-#'   them and is missing if no decisions can be compared. Distinct tied
-#'   maxima leave the WLE decision pending. `ExtremeShrinkageReversal`
-#'   compares EAP with the attainable endpoint for an extreme total,
-#'   independently of WLE. Check sensitivity with `person_score = "WLE"`
-#'   at the same cutoff.
-#'   When none qualify, `PassCount` and `PassRatePct` are missing.
-#'   A missing standard error alone does not exclude a score from the pass count.
-#'   Under `readiness_scope = "partial"`, isolated boundary-separated or
-#'   unidentified raters are marked for review while locally ready raters are
-#'   screened strictly within their own `ComponentId`.
-#'   See [analyze_dff()] for refit restrictions.
-#' @param threads Number of C++ worker threads for split-rater DFF refits (default `1L`).
-#' @return Updated `tidymfrm` workflow with `$diagnostics`. Inspect
-#'   `summary(wf)$rater_diagnostics` and, if requested, `summary(wf)$decisions`.
-#'   The cut sensitivity plot inherits the diagnostic exposure rule.
-#' @examples
-#' ratings <- load_mfrmr_data("example_core")
-#' wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
-#'                     rating_min = 1, rating_max = 4) |>
-#'   step_mfrm_measure(model = "RSM", method = "MML") |>
-#'   step_mfrm_diagnose(cut_scores = c(2.5, 3.0), min_obs_for_decision = 2L)
-#' # A small panel can have fit results even when location screening is unavailable.
-#' tidy(wf, "raters")[c("term", "fit_basis", "infit_mnsq", "location_screen", "flag")]
-#' # Report the eligible denominator and keep pending decisions separate.
-#' decisions <- summary(wf)$decisions
-#' decisions[c("CutFairM", "DecisionEligible", "PendingCount", "PassCount",
-#'             "PassRatePct", "ProbabilityBasis")]
-#' stopifnot(all(decisions$DecisionEligible + decisions$PendingCount ==
-#'               decisions$TotalPersons))
-#' @export
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 step_mfrm_diagnose <- function(wf,
                                mnsq_range = c(0.70, 1.30),
                                zstd_limit = 2.0,
@@ -1756,7 +1999,7 @@ step_mfrm_diagnose <- function(wf,
   rf <- fit$facets[fit$facets$Facet == sp$rater_facet, , drop = FALSE]
   resolved_fit_method <- .mfrm_resolve_fit_method(rf, fit$method, fit_method)
   rf <- .mfrm_report_facet_locations(fit, rf)
-  r_chk <- summary(fit)$readiness
+  r_chk <- .mfrm_test_readiness(fit, summary(fit)$readiness)
   raters_tbl <- tibble::as_tibble(rf)
 
   obs_res <- .tidymfrm_observation_residuals(wf$data, sp$person, sp$facets, sp$score, fit)
@@ -1820,7 +2063,7 @@ step_mfrm_diagnose <- function(wf,
     dff_eligibility = dff_obj$eligibility,
     dff_support = dff_obj[["support"]],
     dff_settings = dff_obj[intersect(names(dff_obj),
-      c("method", "facet", "group", "reference", "focal", "p_adjust", "strata_counts", "sign_note", "repeated",
+      c("method", "facet", "group", "reference", "focal", "p_adjust", "strata_counts", "sign_note", "facet_sign", "repeated",
         "logistic_audit", "mh_matching", "mh_persons", "design", "groups", "purification", "anchor_levels"))],
     split_dff_audited = .mfrm_split_audited(dff_obj),
     decisions = decisions_tbl,
@@ -1834,109 +2077,182 @@ step_mfrm_diagnose <- function(wf,
   .tidymfrm_refresh(wf)
 }
 
-#' One-Stop End-to-End Many-Facet Measurement, Generalizability, and Audit
-#'
-#' Use one set of rating records to check the assignment, estimate facet
-#' locations, compare future rating plans and screen unusual observations.
-#' Specify each option once. Keep a record of rubric bounds, model,
-#' estimator, person scoring rule and the three option lists.
-#' `measure` row weights do not carry into the G-study. The `g_weights`
-#' option in `gtheory` combines score columns. Setting `missing_codes` directly
-#' or in `measure$spec` gives the same missing values in shared columns.
-#' A separately supplied `g_data` keeps its own coding.
-#'
-#' The analysis has three stages.
-#' \enumerate{
-#'   \item \strong{Connectivity & Many-Facet Measurement}: Verifies multi-facet
-#'     graph connectivity and fits `RSM`, `PCM`, or a Generalized Many-Facet Rasch Model
-#'     (GMFRM, selected with `model = "GPCM"`) via `MML`,
-#'     `JML`, `JML_jeffreys`, or `CML` in C++ (`EAP` and Warm's `WLE`, optional
-#'     dynamic Markov rater drift via `occasion`, `step_constraints`,
-#'     `category_support`, and explanatory `facet_formulas`).
-#'   \item \strong{G-Study & D-Study Planning}: Decomposes observed rating variance
-#'     (sparse-matrix `REML` or `urGENOVA` Henderson Method 1 via
-#'     `g_method = "auto"` across crossed, nested, incomplete fixed-facet, and
-#'     multivariate composite designs) and checks the evaluated designs separately against targets for \eqn{G} and \eqn{\Phi}{Phi}.
-#'   \item \strong{Rater Diagnostics, Fair(M), Real SE, Bias, & DFF Screening}:
-#'     Screens rater fit and severity, computes `RajuSA-Welch` pairwise bias,
-#'     extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.
-#' }
-#'
-#' @param ... Additional named stage options. Name every option after `step_facet`.
-#' @param measure Named list of additional options for [step_mfrm_measure()].
-#' @param gtheory Named list of G-study and D-study options for [step_mfrm_gtheory()].
-#' @param diagnose Named list of screening and decision options for [step_mfrm_diagnose()].
-#' @inheritParams mfrm_workflow
-#' @inheritParams step_mfrm_measure
-#' @inheritParams step_mfrm_gtheory
-#' @inheritParams step_mfrm_diagnose
-#' @details
-#' \subsection{Argument groups}{
-#' For quick scanning, the arguments fall into six groups:
-#' \describe{
-#'   \item{1. Core inputs}{`data`, `person`, `facets` (or `formula`) and `score`. The defaults are `model = "RSM"` and `method = "MML"`.}
-#'   \item{2. Measurement model and discrimination}{`step_facet`, `step_formula`, `slope_facet`, `slope_reference`, `slope_type`, `slope_prior_sd`, `facet_interactions`, `facet_formulas`, `facet_data`, `step_constraints`, `category_support`, `population_formula`, `person_data`, `population_sd`, `gpcm_mml_identification`, `person_score`, `occasion`, `testlet`.}
-#'   \item{3. Anchors, scale orientation, and missingness}{`anchors`, `group_anchors`, `positive_facets`, `dummy_facets`, `noncenter_facet`, `centering_scope`, `rating_min`, `rating_max`, `weight`, `missing_codes`, `repeated_ratings`, `on_unmatched_anchor`, `expected_design`, `rater_panels`, `rater_facet`.}
-#'   \item{4. G-Study and D-Study}{`g_method`, `nesting`, `g_facets`, `g_scores`, `g_weights`, `g_facet_roles`, `g_fixed_weights`, `g_data`, `d_study_grid`, `d_interval`, `d_level`, `target_g`, `target_phi`.}
-#'   \item{5. Diagnostics, DFF, and cut-score decisions}{`mnsq_range`, `zstd_limit`, `fit_method`, `bias_df_method`, `dff_group`, `dff_method`, `dff_min_obs`, `dff_focal`, `dff_reference`, `dff_p_adjust`, `dff_repeated`, `dff_purify`, `dff_anchor_levels`, `cut_scores`, `min_obs_for_decision`, `compare_methods`, `bootstrap`.}
-#'   \item{6. Numerical and advanced controls}{`spec`, `control`, `quad_points`, `mml_integration`, `drift_quad_points`, `xtreme`, `whexact`, `facet_shrinkage`, `warn_connectivity`, `threads`. Advanced settings (such as `interaction_policy` or `facets_compat`) can be supplied via `spec = list(...)` and `control = list(...)`, or by passing a pre-fitted [fit_mfrm()] object into `mfrm_workflow(..., fit = fit)`.}
-#' }
-#' }
-#' \subsection{Starting point and estimator choice}{
-#' Use the default MML for marginal calibration with a modeled ability
-#' distribution. For a FACETS comparison, use ordinary RSM JML and
-#' `measure = list(control = list(facets_compat = TRUE))`. Match the rating
-#' rows, category bounds, sign, centering, scoring and extreme-score
-#' adjustment before comparing Tables 4, 6, 7, 13 and 14. CML conditions on
-#' person totals and does not estimate the population variance. See the Fair Average guide
-#' (`articles/fair-average-guide.html`) for `FACETS` table column mappings and
-#' read the online Get Started article
-#' (`articles/get-started.html`) or `vignette("mfrmr-workflow", package = "mfrmr")`
-#' for worked walkthroughs.
-#' }
-#' \subsection{Readiness checks, G-study fallback, and alias}{
-#' Inspect `glance(wf)$inference_status` (and `summary(wf)$readiness` when
-#' `"review_required"` appears) before interpreting confidence intervals. If the
-#' G-Study design yields unavailable variance components, the workflow warns,
-#' retains the calibration and rating diagnostics, and stores the reason in
-#' `summary(wf)$gtheory_reason`. Supply `g_facets` to declare a subset for
-#' planning when the full design contains more than four non-person facets. The
-#' connectivity summary uses the category support of the fitted calibration.
-#' For pre-fitted calibrations (including anchored or custom fits from
-#' [fit_mfrm()]), attach the fit via `mfrm_workflow(..., fit = fit)` (skipping
-#' [step_mfrm_measure()]). Pass `testlet` to run a companion
-#' [fit_mfrm_testlet()] halo/block audit alongside the workflow, or call
-#' [fit_mfrm_testlet()] directly for standalone hierarchical models.
-#' The deprecated `tidymfrm()` function warns and calls `mfrm_analysis()`.
-#' The `tidymfrm` class and its methods remain supported.
-#' }
-#' @return A completed `tidymfrm` object supporting `summary()`, `plot()`,
-#'   `predict()`, `coef()`, `vcov()`, `confint()`, `tidy()`, `glance()`,
-#'   `augment()`, and [render_mfrm_report()].
-#' @examples
-#' ratings <- load_mfrmr_data("example_core")
-#' # First check whether the default MML calibration supports inference.
-#' wf <- mfrm_analysis(
-#'   ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score",
-#'   model = "RSM", rating_min = 1, rating_max = 4, cut_scores = c(2.5, 3.0)
-#' )
-#' glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status")]
-#' tidy(wf, "raters")[c("term", "estimate", "std.error", "fair_m", "infit_mnsq", "flag")]
-#' # Compare the number passing each cutoff with the eligible denominator.
-#' summary(wf)$decisions[c("CutFairM", "PassCount", "DecisionEligible", "PendingCount")]
-#' # Predict for one particular rater and criterion at ability zero.
-#' predict(wf, newdata = data.frame(theta = 0, Rater = "R01", Criterion = "Content"))
-#' plot(wf, type = "wright", palette = "viridis")
-#'
-#' # For an external table comparison, declare both estimation and fit settings.
-#' wf_jml <- mfrm_analysis(
-#'   ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score",
-#'   model = "RSM", method = "JML", rating_min = 1, rating_max = 4,
-#'   measure = list(control = list(facets_compat = TRUE)),
-#'   diagnose = list(fit_method = "plugin")
-#' )
-#' glance(wf_jml)[c("method", "converged", "inference_status")]
-#' @export
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 mfrm_analysis <- function(data,
                           person,
                           facets = NULL,
@@ -1957,7 +2273,7 @@ mfrm_analysis <- function(data,
                           measure = list(),
                           gtheory = list(),
                           diagnose = list(),
-                          rating_levels = NULL) {
+                          rating_levels = NULL, direction = NULL) {
   check_stage_list <- function(x, nm, allowed) {
     if (!is.list(x)) {
       stop("`", nm, "` must be a named list of options.", call. = FALSE)
@@ -2042,6 +2358,9 @@ mfrm_analysis <- function(data,
     stop("Supply `facets` or `formula`.", call. = FALSE)
   }
 
+  records <- meas_args[["rating_records"]]
+  if (is.null(records) && is.list(meas_args[["spec"]])) records <- meas_args$spec[["rating_records"]]
+  if (is.null(rater_facet) && is.list(records)) rater_facet <- records[["rater"]]
   wf <- .tidymfrm_workflow(
     data = data,
     person = person,
@@ -2054,7 +2373,7 @@ mfrm_analysis <- function(data,
     rating_max = rating_max,
     expected_design = dots$expected_design,
     rater_panels = dots$rater_panels,
-    fit = NULL, defer_design = TRUE
+    fit = NULL, defer_design = TRUE, direction = direction
   )
   wf <- do.call(step_mfrm_measure, c(list(wf = wf), meas_args))
   wf <- tryCatch(
@@ -2075,33 +2394,33 @@ mfrm_analysis <- function(data,
   wf
 }
 
-#' @rdname mfrm_analysis
-#' @export
+
+
 tidymfrm <- function(...) {
   .Deprecated("mfrm_analysis", package = "mfrmr")
   mfrm_analysis(...)
 }
 
-#' @export
+
 predict.tidymfrm <- function(object, newdata = NULL,
                              type = c("response", "probs", "link", "fair", "wle", "eap"), ...) {
   if (is.null(object$fit)) stop("Run `step_mfrm_measure()` before `predict()`.", call. = FALSE)
   stats::predict(.tidymfrm_refresh_design(object)$fit, newdata = newdata, type = match.arg(type), ...)
 }
 
-#' @export
+
 coef.tidymfrm <- function(object, ...) {
   if (is.null(object$fit)) stop("Run `step_mfrm_measure()` before `coef()`.", call. = FALSE)
   stats::coef(object$fit, ...)
 }
 
-#' @export
+
 vcov.tidymfrm <- function(object, ...) {
   if (is.null(object$fit)) stop("Run `step_mfrm_measure()` before `vcov()`.", call. = FALSE)
   stats::vcov(object$fit, ...)
 }
 
-#' @export
+
 confint.tidymfrm <- function(object, parm = NULL, level = 0.95, ...) {
   if (is.null(object$fit)) stop("Run `step_mfrm_measure()` before `confint()`.", call. = FALSE)
   stats::confint(.tidymfrm_refresh_design(object)$fit, parm = parm, level = level, ...)
@@ -2115,31 +2434,31 @@ confint.tidymfrm <- function(object, parm = NULL, level = 0.95, ...) {
   .tidymfrm_refresh_design(x)$fit
 }
 
-#' @export
+
 logLik.tidymfrm <- function(object, ...) {
   rlang::check_dots_empty()
   stats::logLik(.tidymfrm_calibration(object))
 }
 
-#' @export
+
 nobs.tidymfrm <- function(object, ...) {
   rlang::check_dots_empty()
   stats::nobs(.tidymfrm_calibration(object))
 }
 
-#' @export
+
 AIC.tidymfrm <- function(object, ..., k = 2) {
   fits <- lapply(c(list(object), list(...)), .tidymfrm_calibration)
   .mfrm_information_criteria(fits, match.call(expand.dots = FALSE), "AIC", k)
 }
 
-#' @export
+
 BIC.tidymfrm <- function(object, ...) {
   fits <- lapply(c(list(object), list(...)), .tidymfrm_calibration)
   .mfrm_information_criteria(fits, match.call(expand.dots = FALSE), "BIC")
 }
 
-#' @export
+
 anova.tidymfrm <- function(object, ..., nested = TRUE) {
   if (!is.logical(nested) || length(nested) != 1L || is.na(nested))
     stop("`nested` must be TRUE or FALSE.", call. = FALSE)
@@ -2153,24 +2472,24 @@ anova.tidymfrm <- function(object, ..., nested = TRUE) {
   comparison
 }
 
-#' @export
+
 fitted.tidymfrm <- function(object, type = c("response", "probs", "prob"), ...) {
   type <- match.arg(type)
   stats::fitted(.tidymfrm_calibration(object), type = type, ...)
 }
 
-#' @export
+
 residuals.tidymfrm <- function(object, type = c("response", "pearson", "standardized"), ...) {
   type <- match.arg(type)
   stats::residuals(.tidymfrm_calibration(object), type = type, ...)
 }
 
-#' @export
+
 simulate.tidymfrm <- function(object, nsim = 1L, seed = NULL, ...) {
   stats::simulate(.tidymfrm_calibration(object), nsim = nsim, seed = seed, ...)
 }
 
-#' @export
+
 update.tidymfrm <- function(object, ..., control = list(), evaluate = TRUE) {
   fit <- .tidymfrm_calibration(object)
   res <- stats::update(fit, ..., control = control, evaluate = evaluate)
@@ -2188,11 +2507,11 @@ update.tidymfrm <- function(object, ..., control = list(), evaluate = TRUE) {
   .tidymfrm_refresh(object)
 }
 
-#' @export
+
 as.data.frame.tidymfrm <- function(x, row.names = NULL, optional = FALSE,
                                    component = c("facets", "raters", "persons", "steps", "slopes",
                                                  "population", "explanatory", "interactions",
-                                                 "g_study", "d_study", "dff", "dff_pairwise", "drift", "testlet"), ...) {
+                                                 "g_study", "d_study", "dff", "dff_pairwise", "drift", "testlet", "category_use"), ...) {
   if (missing(component)) .mfrm_facet_default_note()
   component <- match.arg(component)
   out <- as.data.frame(tidy.tidymfrm(x, component = component, ...))
@@ -2204,21 +2523,25 @@ as.data.frame.tidymfrm <- function(x, row.names = NULL, optional = FALSE,
   out
 }
 
-#' @export
+
 mfrm_d_study.tidymfrm <- function(x, design_grid = NULL, ..., plan = NULL) {
   x <- .tidymfrm_refresh_design(x)
-  if (!inherits(x, "tidymfrm") || is.null(x$gtheory))
-    stop("Run `step_mfrm_gtheory()` before `mfrm_d_study()`.", call. = FALSE)
+  if (is.null(x$gtheory))
+    stop(x$gtheory_reason %||% "Run `step_mfrm_gtheory()` before `mfrm_d_study()`.", call. = FALSE)
   mfrm_d_study(x$gtheory, design_grid = design_grid, ..., plan = plan)
 }
 
-#' @export
+
 print.tidymfrm <- function(x, ...) {
   x <- .tidymfrm_refresh(x)
   cat("== mfrmr assessment summary ==\n")
+  .mfrm_print_rubric(.mfrm_workflow_direction(x), .mfrm_category_use(x$fit, x$spec$rater_facet))
   .mfrm_print_migration(.tidymfrm_migration(x))
   cut_note <- .tidymfrm_cut_note(x$diagnostics$decisions, x$fit)
   if (length(cut_note)) cat(strwrap(cut_note), sep = "\n")
+  decisions <- x$diagnostics$decisions
+  cut_review <- NROW(decisions) && (any(!decisions$InferenceStatus %in% "ready") ||
+    any(decisions$DecisionEligible < decisions$TotalPersons, na.rm = TRUE))
   cat(sprintf(
     "* Design | %d ratings | %d persons | Subsets = %d (%s)\n",
     x$connectivity$n_obs, x$connectivity$n_person, x$connectivity$n_subsets,
@@ -2229,7 +2552,7 @@ print.tidymfrm <- function(x, ...) {
     fit_summary <- summary(x$fit)
     cat(sprintf(
       "* Measurement | %s / %s (%s scores) | Converged = %s | logLik = %.2f\n",
-      .tidymfrm_model_label(x$fit, fit_summary), x$fit$method, x$fit$score_method, x$fit$converged, x$fit$loglik
+      .tidymfrm_model_label(x$fit, fit_summary), x$fit$method, .mfrm_person_scoring_label(x$fit), x$fit$converged, x$fit$loglik
     ))
     rsrc <- .mfrm_rating_range_source(x$fit)
     if (!is.na(rsrc) && !is.null(x$fit$encoding$rating_min) && !is.null(x$fit$encoding$rating_max)) {
@@ -2237,13 +2560,16 @@ print.tidymfrm <- function(x, ...) {
       cat(sprintf("  Scale [%g, %g] (%s)\n", min(grades), max(grades), rsrc))
     }
     readiness <- fit_summary$readiness
-    panel <- .mfrm_jml_panel_note(x$fit)
+    panel <- .mfrm_jml_panel_note(x$fit, fit_summary$panel_size)
     if (length(panel)) cat(strwrap(panel, prefix = "  "), sep = "\n")
     action <- c(.mfrm_jml_extreme_note(x$fit), .tidymfrm_review_note(x, readiness))
-    if (length(action) || length(cut_note))
+    if (length(action) || cut_review)
       cat(strwrap(c(action, "See ?mfrmr_messages for checks and examples."), prefix = "  "), sep = "\n")
     .mfrm_print_fit_linkage(x$fit$connectivity, readiness, fit_summary$rater_links)
     cat("  Calibration inference:", readiness$status, paste(readiness$reason_codes, collapse = ", "), "\n")
+    if (!NROW(x$diagnostics$decisions) && !is.null(fit_summary$person_intervals))
+      cat("  Person intervals:", fit_summary$person_intervals$status,
+          paste(fit_summary$person_intervals$reason_codes, collapse = ", "), "\n")
     nb <- fit_summary$near_boundary
     if (is.data.frame(nb) && nrow(nb) > 0L) {
       cat("  Near-boundary concentration:",
@@ -2254,7 +2580,7 @@ print.tidymfrm <- function(x, ...) {
       next_cmd <- .mfrm_next_command(readiness$reason_codes, is_workflow = TRUE)
       if (!is.null(next_cmd)) cat("  Next check:", next_cmd, "\n")
     }
-    if (length(cut_note)) cat("  Cutoff decisions require review.\n")
+    if (cut_review) cat("  Cutoff decisions require review.\n")
     if (is.finite(.mfrm_eap_reliability(x$fit))) {
       cat(sprintf("  Latent EAP Reliability = %.4f (Pop SD = %.3f logits)\n",
                   .mfrm_eap_reliability(x$fit), x$fit$population$sigma))
@@ -2316,7 +2642,8 @@ print.tidymfrm <- function(x, ...) {
     unavailable <- sum(is.na(rt$ScreenFlagged))
     status <- if (is.na(n_flg)) "No evaluable rater screens" else
       sprintf("%d/%d raters flagged", n_flg, nrow(rt) - unavailable)
-    cat(sprintf("* Rater screening | %s | %d unavailable (includes location review)\n", status, unavailable))
+    cat(sprintf("* Rater screening | %s | %d unavailable | %s\n", status, unavailable,
+                .tidymfrm_location_count(rt)))
     if (NROW(x$diagnostics$fit_rules)) cat(.mfrm_fit_rule_note(x$diagnostics$fit_rules), sep = "\n")
     note <- .tidymfrm_small_panel_note(x$diagnostics)
     if (length(note)) cat(strwrap(note, prefix = "  "), sep = "\n")
@@ -2343,7 +2670,7 @@ print.tidymfrm <- function(x, ...) {
   invisible(x)
 }
 
-#' @export
+
 summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.95,
                              facet_contrasts = NULL, contrast_facet = object$spec$rater_facet,
                              response_id = NULL, level = 0.95, se_type = "model", tolerance = NULL,
@@ -2370,13 +2697,17 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
   if (!is.null(fit_summary$contrasts)) tables <- c(tables, .mfrm_contrast_tables(fit_summary$contrasts))
   structure(
     list(
+      direction_note = .mfrm_workflow_direction(object),
+      category_use = tables[["Category use by rater"]],
       readiness = fit_summary$readiness,
+      person_intervals = fit_summary$person_intervals,
       overview = if (!is.null(fit_summary)) fit_summary$overview else NULL,
       near_boundary = if (!is.null(fit_summary)) fit_summary$near_boundary else NULL,
       metadata = .mfrm_report_metadata(object),
       migration = .tidymfrm_migration(object),
       g_study_provenance = .mfrm_gstudy_provenance(object$gtheory),
       variance_policy = .mfrm_variance_policy(object$gtheory),
+      panel_size = fit_summary$panel_size,
       inference_scope = fit_summary$inference_scope,
       linkage_notes = .tidymfrm_linkage_notes(object),
       target_note = if (!is.null(object$gtheory) && .mfrm_reference_only(object$gtheory)) .mfrm_reference_note,
@@ -2393,14 +2724,15 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
       origin_shifted_facets = if (!is.null(fit_summary)) fit_summary$origin_shifted_facets else character(0),
       origin_shifted_rows = if (!is.null(fit_summary)) fit_summary$origin_shifted_rows else NULL,
       measurement_steps = if (!is.null(object$fit)) tibble::as_tibble(object$fit$steps) else NULL,
-      measurement_slopes = if (!is.null(object$fit) && !is.null(object$fit$slopes)) tibble::as_tibble(object$fit$slopes) else NULL,
+      measurement_slopes = if (NROW(fit_summary$slopes)) tibble::as_tibble(fit_summary$slopes) else NULL,
+      slope_note = fit_summary$slope_note,
       drift = if (!is.null(object[["drift"]])) tibble::as_tibble(as.data.frame(object[["drift"]], component = "severity")) else NULL,
       drift_reason = object[["drift_reason"]],
       testlet = if (!is.null(object$testlet)) object$testlet$variance_components else NULL,
       testlet_reason = object$testlet_reason,
       testlet_comparison = object$testlet_comparison,
       testlet_comparison_reason = object$testlet_comparison_reason,
-      explanatory = if (!is.null(object$fit) && !is.null(object$fit$explanatory)) tibble::as_tibble(object$fit$explanatory) else NULL,
+      explanatory = if (NROW(fit_summary$explanatory)) tibble::as_tibble(fit_summary$explanatory) else NULL,
       method_comparison = object$method_comparison,
       bootstrap = object$bootstrap,
       bootstrap_reason = object$bootstrap_reason,
@@ -2434,12 +2766,15 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
   )
 }
 
-#' @export
+
 print.summary.tidymfrm <- function(x, digits = 3L, max_rows = 12L, ...) {
   digits <- .mfrm_validate_count(digits, "digits", lower = 0L)
   max_rows <- .mfrm_validate_max_rows(max_rows)
   cal <- x$metadata$calibration
+  if (.mfrm_gmfrm_unidentified(list(model = x$overview$Model, readiness = x$readiness)))
+    x$measurement_facets <- .mfrm_clear_fair_scores(x$measurement_facets)
   cat("Many-Facet Workflow Summary\n")
+  .mfrm_print_rubric(x[["direction_note"]], x[["category_use"]], max_rows)
   .mfrm_print_migration(x[["migration"]])
   if (length(x[["target_note"]])) cat(x$target_note, "\n")
   if (length(x[["linkage_notes"]]) > 1L) cat(x$linkage_notes[-1L], sep = "\n")
@@ -2466,9 +2801,10 @@ print.summary.tidymfrm <- function(x, digits = 3L, max_rows = 12L, ...) {
   }
   if (!is.null(x$readiness)) {
     rsn <- paste(x$readiness$reason_codes, collapse = ", ")
-    cat(sprintf("  Inference: %s%s\n", x$readiness$status,
+    cat(sprintf("  Calibration inference: %s%s\n", x$readiness$status,
                 if (nzchar(rsn)) paste0(" (", rsn, ")") else ""))
   }
+  .mfrm_print_person_intervals(x[["person_intervals"]])
   nb <- x$near_boundary
   if (is.data.frame(nb) && nrow(nb) > 0L) {
     cat("  Near-boundary concentration:",
@@ -2496,9 +2832,10 @@ print.summary.tidymfrm <- function(x, digits = 3L, max_rows = 12L, ...) {
   )
   .mfrm_print_summary_table(
     "Discrimination Slopes:", x$measurement_slopes,
-    c("Facet", "Level", "Estimate", "ModelSE"),
+    c("Facet", "Level", "Estimate", "ModelSE", "FamilyGM", "RelativeSlope", "ScaleConstraint", "InferenceStatus"),
     "measurement_slopes", "summary(wf)", digits, max_rows
   )
+  for (note in x$slope_note) cat("  ", note, "\n", sep = "")
 
   if (is.data.frame(x$variance_components) && nrow(x$variance_components)) {
     .mfrm_print_summary_table(
@@ -2519,7 +2856,7 @@ print.summary.tidymfrm <- function(x, digits = 3L, max_rows = 12L, ...) {
     cat(sprintf("\nRater Screening: %s (%d unavailable) | Unexpected shown: %d\n",
                 flag_txt, n_unavail, NROW(x$unexpected_top10)))
     if (NROW(x$fit_rules)) {
-      cat("  Rater screening includes location review. Fit-only checks follow.\n")
+      cat("  ", .tidymfrm_location_count(rt), ". Fit-only checks follow.\n", sep = "")
       cat(.mfrm_fit_rule_note(x$fit_rules), sep = "\n")
     }
   }
@@ -2527,10 +2864,11 @@ print.summary.tidymfrm <- function(x, digits = 3L, max_rows = 12L, ...) {
   if (length(roster_note)) cat(strwrap(roster_note), sep = "\n")
   .mfrm_print_summary_table(
     "Cut-Score Decisions:", x$decisions,
-    c("CutFairM", "TotalPersons", "FiniteMeasureCount", "ModelIntervalCount",
-      "DecisionEligible", "PendingCount", "PassCount", "PassRatePct"),
+    c("CutFairM", "CutLogit", "DecisionEligible", "PendingCount", "PassCount", "PassRatePct",
+      "Available_ModelSE", "Borderline90_ModelSE"),
     "decisions", "summary(wf)", digits, max_rows
   )
+  if (NROW(x$decisions)) cat(strwrap(.tidymfrm_cut_context(x$decisions)), sep = "\n")
   if (is.data.frame(x$dff_overview) && nrow(x$dff_overview)) {
     cat(sprintf("\nDFF: %d row(s) in summary(wf)$dff_overview\n", nrow(x$dff_overview)))
   } else if (!is.null(x$dff_reason)) {

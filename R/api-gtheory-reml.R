@@ -3,15 +3,6 @@
 # Profile-Likelihood Boundary CIs, PSD Multivariate Components, & Plan D-Study
 # ==============================================================================
 
-.mfrm_reml_make_cell_id <- function(fac_int, fac_n_levels, idx_vec) {
-  if (length(idx_vec) == 1L) return(fac_int[[idx_vec[1L]]])
-  id <- as.double(fac_int[[idx_vec[1L]]] - 1L)
-  for (k in idx_vec[-1L]) {
-    id <- id * as.double(fac_n_levels[k]) + as.double(fac_int[[k]] - 1L)
-  }
-  match(id, unique(id))
-}
-
 .mfrm_reml_build_design <- function(data, person, facets, nesting, facet_roles, fixed_weights,
                                     input_levels = NULL) {
   all_factors <- c(person, facets)
@@ -100,7 +91,7 @@
   }
 
   # Determine cell-level replication across ALL factors
-  full_cell_id <- .mfrm_reml_make_cell_id(fac_int, fac_n_levels, seq_len(d))
+  full_cell_id <- .mfrm_gstudy_cell_id(fac_int, fac_n_levels, seq_len(d))
   has_replicates <- max(full_cell_id) < N
 
   M_rand <- length(rand_subsets)
@@ -109,7 +100,7 @@
   }
 
   # Build sparse indicator matrices for random subsets
-  cell_ids <- lapply(rand_subsets, function(v) .mfrm_reml_make_cell_id(fac_int, fac_n_levels, v))
+  cell_ids <- lapply(rand_subsets, function(v) .mfrm_gstudy_cell_id(fac_int, fac_n_levels, v))
   if (!has_replicates) {
     # Highest-order random subset (last admissible) acts as the residual variance component
     res_idx <- M_rand
@@ -188,8 +179,8 @@
     f_idx <- rand_idx[f]
     anc <- ancestors_of(f_idx)
     base_cols <- sort(unique(c(1L, anc)))
-    parent_cid <- .mfrm_reml_make_cell_id(fac_int, fac_n_levels, base_cols)
-    joint_cid <- .mfrm_reml_make_cell_id(fac_int, fac_n_levels, sort(unique(c(base_cols, f_idx))))
+    parent_cid <- .mfrm_gstudy_cell_id(fac_int, fac_n_levels, base_cols)
+    joint_cid <- .mfrm_gstudy_cell_id(fac_int, fac_n_levels, sort(unique(c(base_cols, f_idx))))
     ub <- unique(cbind(parent_cid, joint_cid))
     cnt_p <- tabulate(ub[, 1L], nbins = max(parent_cid))
     cnt_p <- cnt_p[cnt_p > 0L]
@@ -202,7 +193,7 @@
   P_n <- fac_n_levels[1L]
   missing_fixed <- 0L
   if (length(fixed_facets) > 0L) {
-    fc_id <- .mfrm_reml_make_cell_id(fac_int, fac_n_levels, c(1L, fixed_idx))
+    fc_id <- .mfrm_gstudy_cell_id(fac_int, fac_n_levels, c(1L, fixed_idx))
     fc_cnt <- tabulate(fc_id, nbins = max(fc_id))
     w_target <- rep(1.0, N)
     for (ff in fixed_facets) {
@@ -604,22 +595,22 @@
 # Nearest correlation matrix projection (Higham alternating spectral/diagonal)
 .mfrm_nearest_psd_cov <- function(Sig, max_iter = 25L) {
   Sig <- 0.5 * (Sig + t(Sig))
-  ev <- eigen(Sig, symmetric = TRUE, only.values = TRUE)$values
-  if (min(ev) >= -1e-12 * max(1.0, max(abs(ev)))) {
-    return(list(mat = Sig, projected = FALSE))
-  }
+  # Check the correlation scale so changing score units cannot hide a
+  # negative eigenvalue. A zero variance forces every covariance to zero.
   d <- pmax(0.0, diag(Sig))
-  pos <- d > 1e-15
+  pos <- d > 0
   out <- matrix(0.0, nrow(Sig), ncol(Sig), dimnames = dimnames(Sig))
-  if (sum(pos) == 0L) return(list(mat = out, projected = TRUE))
-  if (sum(pos) == 1L) {
-    out[pos, pos] <- d[pos]
-    return(list(mat = out, projected = TRUE))
+  if (sum(pos) <= 1L) {
+    diag(out) <- d
+    return(list(mat = out, projected = any(out != Sig)))
   }
   sd_pos <- sqrt(d[pos])
   R0 <- Sig[pos, pos, drop = FALSE] / outer(sd_pos, sd_pos)
-  R0 <- 0.5 * (R0 + t(R0))
   diag(R0) <- 1.0
+  if (!any(Sig[!pos, , drop = FALSE] != 0) && max(abs(R0)) <= 1 &&
+      min(eigen(R0, symmetric = TRUE, only.values = TRUE)$values) >= -1e-12) {
+    return(list(mat = Sig, projected = FALSE))
+  }
   # Clamp extreme initial correlations into [-1, 1] while preserving matrix dims
   R0[] <- pmax(-1.0, pmin(1.0, R0))
   diag(R0) <- 1.0
@@ -856,7 +847,7 @@
   # Multivariate PSD component matrices via exact polarization (reusing sparse Cholesky cache)
   vcov_components <- NULL
   univar_df <- NULL
-  psd_projected <- FALSE
+  psd_projected <- logical(M_tot)
   component_converged <- TRUE
   if (P_sc > 1L) {
     diag_mat <- matrix(0.0, nrow = M_tot, ncol = P_sc)
@@ -885,7 +876,7 @@
     for (u in seq_len(M_tot)) {
       Sig_u <- matrix(comp_arr[, , u], nrow = P_sc, ncol = P_sc, dimnames = list(score_cols, score_cols))
       proj <- .mfrm_nearest_psd_cov(Sig_u)
-      if (isTRUE(proj$projected)) psd_projected <- TRUE
+      psd_projected[u] <- proj$projected
       vcov_components[[u]] <- proj$mat
     }
   } else {
@@ -982,7 +973,7 @@
   if (!is.finite(reps) || reps < 1 || reps != floor(reps)) return(NULL)
   ids <- lapply(des$all_factors, function(f) as.integer(factor(d[[f]])))
   if (anyNA(unlist(ids)) || !all(vapply(ids, max, 0L) == counts)) return(NULL)
-  cells <- .mfrm_reml_make_cell_id(ids, counts, seq_along(ids))
+  cells <- .mfrm_gstudy_cell_id(ids, counts, seq_along(ids))
   if (!all(tabulate(cells) == reps)) return(NULL)
 
   keep <- c(1L, match(random, des$all_factors))
@@ -1329,6 +1320,8 @@
       stop("Plan '", p_name, "' is missing column(s): ", paste(miss, collapse = ", "), ".", call. = FALSE)
     }
     if (nrow(p_df) == 0L) stop("Plan '", p_name, "' must have at least one row.", call. = FALSE)
+    ids <- union(req, intersect(names(x$design$fixed_weights), names(p_df)))
+    p_df <- .mfrm_normalize_ids(as.data.frame(p_df), ids, warn = TRUE)$data
     if (anyNA(p_df[, req, drop = FALSE])) {
       stop("Plan '", p_name, "' cannot contain NA identifiers.", call. = FALSE)
     }

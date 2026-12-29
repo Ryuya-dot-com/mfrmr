@@ -2,9 +2,80 @@
 \alias{mfrmr_migration}
 \title{Updating from mfrmr 0.3.2 and checking saved results}
 \description{
-If you used mfrmr 0.3.2 from CRAN, you can move directly to 0.4.25.
+If you used mfrmr 0.3.2 from CRAN, you can move directly to 0.4.26.
 You do not need to install the intervening versions. Start with the
 result you want to use again. Keep your original output for comparison.
+}
+\section{Checking how many ratings support each person}{
+Recompute \code{summary(fit)$panel_size} from the saved calibration,
+or refit from the original data if assignments are missing. Recreate
+older contrasts for the new panel counts and notes. JML and Jeffreys
+JML summaries can include a caution in \code{Note} even when the
+interval is available. Use \code{Status} to check availability.
+The estimates and tolerance rules are unchanged.
+}
+\section{Comparing waves with different slopes}{
+Recreate earlier \code{detect_anchor_drift()} results from the two
+calibrations. Verify that the construct and both endpoint labels agree
+and that cohort links retain the full rubric. For \code{ability_only},
+the screen now withholds facet changes unless a common ability origin
+has been established externally. A scale multiplier alone is insufficient.
+See \code{\link{detect_anchor_drift}} for the declaration and
+conflicting-anchor checks. Previously saved screens lack this check.
+}
+\section{Comparing slope intervals}{
+Existing analyses retain their interval defaults. A sparse MML panel
+can also be examined with \code{confint(fit, component = "slopes",
+se_type = "sandwich", adjustment = "CR1S")}. This uses a square-root
+transformation. For a log-scale comparison with a normal reference,
+use \code{adjustment = "CR1p"}. Prespecify the method and report
+the sensitivity interval separately from the ordinary limits
+in tables and reports. See \code{\link{confint.mfrm_fit}}.
+}
+\section{Check the rating direction and rerun affected comparisons}{
+Earlier objects have no endpoint labels. For a named scale, refit with
+the full rubric and \code{direction}. Without labels, explicit Fair(M)
+cuts continue to use the higher-passes rule. The direction of a rater
+coefficient is separate from the order of grades. See
+\code{\link{mfrm_analysis}} and \code{\link{describe_mfrm_data}}.
+
+For links created before rubric inheritance, check the baseline and
+linked directions. If they differ or the linked direction is missing,
+repeat \code{\link{anchor_to_baseline}} from the labeled baseline and
+the original new ratings. Recreate any scoring bundle from that link.
+Recompute cutoff uncertainty for long panels, person fit for partially
+anchored calibrations, and profile intervals for testlet variances.
+Regenerate reports with factor IDs from the saved ratings and check the
+printed labels against the original sheet.
+
+Rerun MML likelihood-ratio DFF screens with restricted mean designs
+and single-person-dependent sandwich intervals from the original data.
+A saved standalone DFF table need not contain the design information
+needed for the new checks. Also recompute plans with numeric or padded
+identifiers, restored ratings or fixed facets, and agreement on decimal
+scales. Recover original identifiers from the source if they were merged.
+}
+\section{Start with the object you have}{
+When comparing a saved result with a new analysis, record the package
+version, estimator, scoring rule, assignments and rubric. Refit from the
+original ratings and rebuild the workflow to update cached tests, drift
+comparisons, planning recommendations and unused grades. Supply known
+dependence and missingness in \code{rating_records}. For classification,
+check the status and basis of the EAP rule even if an older result has
+a finite accuracy. The component name \code{eap_normal} is retained for
+compatibility. See \code{\link{classification_table}}.
+
+\itemize{
+  \item For a saved fit, use \code{summary(fit)$migration} and
+  \code{\link{glance}(fit)}. Compare the recorded calibration version,
+  current reader version and any request to refit or diagnose again.
+  \item For a workflow, check the original rows, group labels and
+  occasions. Recompute a changed analysis with its original settings.
+  See \code{\link{tidymfrm-s3-methods}}.
+  \item A printed table cannot reconstruct the selection rule or
+  covariance. Recover the original ratings, roster and code before
+  recalculating a contrast. See \code{\link{mfrmr_messages}}.
+}
 }
 \section{Reusing a saved workflow}{
 Check the original roster and selection rule before reusing individual
@@ -224,8 +295,8 @@ For an additive fit or a fitted workflow, inspect
 class name. Keep the original source, script, input rows and unrounded
 outputs. The reader can recompute a display without changing the saved fit.
 For example, if a fit calibrated with 0.4.18 records its version,
-reading it with 0.4.25 should show 0.4.18 as the calibration version
-and 0.4.25 as the reader. To reproduce the original table, retain the
+reading it with 0.4.26 should show 0.4.18 as the calibration version
+and 0.4.26 as the reader. To reproduce the original table, retain the
 output from the original session. Check \code{action} and all the
 \code{notes} together.
 
@@ -583,7 +654,7 @@ together, pass their combined numeric vector in \code{cut_scores}.
 \section{Group comparisons since 0.4.15}{
 Eligible two-group latent regressions fitted in 0.4.15 retain both
 predictors for checking overlap. You can use these saved fits with
-\code{\link{mfrm_group_contrasts}} in 0.4.25. For fits saved before
+\code{\link{mfrm_group_contrasts}} in 0.4.26. For fits saved before
 0.4.15, refit with \code{\link{fit_mfrm}} using the original ratings,
 \code{person_data} and \code{population_formula} before requesting
 group comparisons. Updating the package cannot recover missing predictor

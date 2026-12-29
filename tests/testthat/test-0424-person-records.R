@@ -155,7 +155,10 @@ test_that("calibration readiness alone cannot authorize ability or reference int
     expect_identical(diagnose_mfrm(f)$person_intervals, z)
     expect_identical(update(f)$person_intervals, z)
     expect_identical(f$person$Estimate, base$person$Estimate)
-    expect_identical(confint(f), confint(base))
+    expect_true(all(is.na(confint(f))))
+    independent <- fit_mfrm(d, "Person", fs, "Score", rating_records = utils::modifyList(rec,
+      list(dependence = "independent")), person_score = m)
+    expect_identical(confint(independent), confint(base))
     expect_true(all(is.na(f$person$ModelSE)))
     ci <- confint(f, component = "person", parm = 1:3)
     expect_true(all(is.na(ci)))

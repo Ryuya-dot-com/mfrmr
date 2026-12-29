@@ -1,12 +1,13 @@
 \name{load_mfrmr_data}
 \alias{load_mfrmr_data}
-\title{Load Bundled Synthetic Many-Facet Example Datasets}
+\title{Choose and Load Example Ratings or a Planned Roster}
 \description{
-Choose an example by its design. For reproducibility, record the key
-and package version. The default \code{example_core} is fully crossed,
-whereas \code{example_operational} has incomplete assignments.
-
-Returns one of the synthetic many-facet rating datasets bundled with \pkg{mfrmr} as a ready-to-use \code{data.frame} for learning, testing, and reproducible examples.
+Start with \code{load_mfrmr_data()} for one row per score in a fully
+crossed design. To practise finding gaps, load \code{"example_operational"}
+and compare it with \code{"example_operational_design"}. Check the returned
+column names and the first rows before choosing the person, rater, criterion
+and score columns. The examples are synthetic. Matching labels in separate
+studies do not link people or raters.
 }
 \usage{
 load_mfrmr_data(name = "example_core", details = FALSE)
@@ -26,6 +27,7 @@ Inspect column roles before fitting; these different table types are not
 interchangeable inputs to \code{fit_mfrm()}.
 }
 \details{
+Record the key and package version when reproducing an example.
 In the catalogue, \code{Rows} counts records, including any missing
 scores. \code{Raters} counts raw labels. In the nested example three
 labels represent 18 task-specific raters. Consult \code{CountBasis}
@@ -36,6 +38,13 @@ and \code{Design} before combining tables. Repeated IDs in
 \code{\link{mfrmr_example_data}}, \code{\link{ej2021_data}}, \code{\link{describe_mfrm_data}}
 }
 \examples{
+# Read one row. R01 gave P001 one score for Content.
+core <- load_mfrmr_data()
+head(core[c("Person", "Rater", "Criterion", "Score")])
+# A person appears repeatedly. Count people separately from ratings.
+c(ratings = nrow(core), people = length(unique(core$Person)))
+stopifnot(nrow(core) == 768L, length(unique(core$Person)) == 48L)
+
 # Use catalogue keys to choose a score table and its matching roster.
 catalogue <- load_mfrmr_data("list", details = TRUE)
 keys <- c("example_operational", "example_operational_design")

@@ -199,9 +199,11 @@ test_that("printed probabilities, selected cutoffs and zero-row requests agree w
   d <- load_mfrmr_data("example_core")
   f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "MML")
   diag <- diagnose_mfrm(f)
-  expect_true(all(diag$reliability$pValue > 0 & diag$reliability$pValue < .001))
+  expect_true(is.na(diag$reliability$pValue[1L]))
+  p <- diag$reliability$pValue[-1L]
+  expect_true(all(p > 0 & p < .001))
   out <- capture.output(print(diag))
-  expect_equal(sum(grepl("< .001", out, fixed = TRUE)), 3L)
+  expect_equal(sum(grepl("< .001", out, fixed = TRUE)), length(p))
   s <- summary(diag, top_n = 0)
   expect_equal(nrow(s$unexpected), 0L)
   expect_equal(s$n_unexpected, nrow(diag$unexpected))

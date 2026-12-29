@@ -1,10 +1,14 @@
 \name{mfrm_batch_fit}
 \alias{mfrm_batch_fit}
-\title{Multi-Threaded C++ Batch MFRM Estimator for Monte Carlo and Bootstrap Studies}
+\title{Fit the same rating model to multiple samples}
 \description{
-Fit many rating sets under the same model to study how estimates and
-inference change across samples. Use one score column per replicate
-for a common assignment, or a list of data frames when assignments differ.
+How often can you draw inferences across repeated samples? Give one
+score column per sample for a shared assignment or a list of data frames
+for different assignments. With \code{return_fits = FALSE}, check
+\code{InferenceReady} and \code{Reason} alongside \code{Converged} for every attempt.
+In MML, an endpoint total can remove the only informative link between
+panels. Check each column even when the assignment is identical.
+
 The numerical fits can run on multiple native C++ workers. R callbacks
 receive results in input order.
 }
@@ -46,7 +50,12 @@ mfrm_batch_fit(
   rubric bounds before combining imported columns into a matrix, which may discard type
   information. Missing scores are omitted per column. Inferred limits span
   retained ratings in columns that pass input checks and the declared
-  category support. A later estimation or callback failure leaves these
+  category support. With \code{on_error = "record"}, a column that
+  fails the category span check on its own cannot widen the inferred
+  range for the other columns. If individually plausible ranges give
+  an implausible shared range, verify the common rubric. No grade,
+  including 99, is automatically treated as missing.
+  A later estimation or callback failure leaves these
   limits unchanged. Set both limits to keep a fixed rubric across batches.}
   \item{missing_codes}{Missing-code policy as in \code{\link{fit_mfrm}}, applied before row selection in each replicate.}
   \item{model}{\code{"GMFRM"} is accepted as an alias for \code{"GPCM"}; fitted objects retain the code \code{"GPCM"}. Measurement model family (\code{"RSM"}, \code{"PCM"}, or \code{"GPCM"}).}
@@ -127,13 +136,21 @@ For manual MML integration, \code{QuadratureStatus} reports
 \code{person_quadrature_not_verified} if any require review, or
 \code{exact_fixed_abilities} for fixed abilities. The person check holds
 calibration constant. Keep the fits to see which persons require review.
-Its \code{"row_events"} attribute contains a field-level event table per
+The compact result's \code{"row_events"} attribute contains a field-level event table per
 replicate. Recorded input or solver errors appear in
 \code{attr(result, "errors")}. A likelihood boundary can prevent inference
 without producing an error. Inspect \code{Reason} even when
 \code{Converged} is true.
 }
 \details{
+\subsection{Choosing inputs}{
+For different assignments, supply one data frame per replicate. For
+a common assignment, column j of \code{score_matrix} holds all ratings
+for replicate j. Each score must correspond to the same template row
+in every column. Use the same rubric across replicates. A planned row
+with a missing score and an assignment without that row have different
+omission counts even when they yield the same complete ratings.
+}
 The same model and method checks as in \code{\link{fit_mfrm}} apply
 before fitting any replicate, including with \code{on_error = "record"}.
 For JML and CML omit \code{population_formula}, \code{person_data},
@@ -148,8 +165,12 @@ target, using full fits or a callback. Readiness alone cannot establish
 coverage. Report the number of hits relative to both available intervals
 and all attempts.
 
-Rating rows must already match the template order. Row names never sort
-the data. A list of person tables must have one table per replicate. If
+Rows of \code{score_matrix} match template rows by position. The function
+never reorders rating rows. It stops if row names reveal a conflict,
+such as the same labels in a different order. Check the row order yourself
+when either input lacks informative row names.
+
+A list of person tables must have one table per replicate. If
 named, both inputs must use the same unique IDs. Tables are aligned by
 ID with a warning on reordering. If both inputs are unnamed, matching
 is positional. The rule also applies with a score matrix.
@@ -182,10 +203,23 @@ Numerical controls are supplied directly. For two-facet \code{step_formula}
 models use \code{\link{fit_mfrm}} per replicate.
 }
 \seealso{
-\code{\link{fit_mfrm}}
+\code{\link{fit_mfrm}} for a single sample,
+\code{\link{simulate_mfrm_ratings}} for known generating values,
+\code{\link{fit_mfrm_testlet}} for batches with shared block effects.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
+# The second assignment leaves out R04 for the first person.
+# Four fewer planned ratings, zero missing scores in either input.
+keep <- !(ratings$Rater == "R04" & ratings$Person == ratings$Person[1])
+versions <- mfrm_batch_fit(
+  list(full = ratings, partial = ratings[keep, ]),
+  person = "Person", facets = c("Rater", "Criterion"), score = "Score",
+  rating_min = 1, rating_max = 4, return_fits = FALSE
+)
+versions[c("ReplicateID", "RetainedRows", "OmittedRows", "InferenceReady", "Reason")]
+stopifnot(diff(versions$RetainedRows) == -4, all(versions$OmittedRows == 0))
+# For a simulation, use independently generated scores in each column.
 fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score", method = "CML")
 
 # Draw ratings independently at the fitted person and facet values.

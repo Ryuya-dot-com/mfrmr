@@ -1,10 +1,12 @@
 \name{describe_mfrm_data}
 \alias{describe_mfrm_data}
-\title{Summarize Rating Design Structure, Sparsity, Overlap, and Missing Codes}
+\title{Find Missing Scores and Gaps in a Rating Plan}
 \description{
-Check which planned ratings reached calibration. Summaries cover category
-frequencies, exposure, overlap, connectivity, duplicate cells, missing
-codes and gaps relative to a planned roster (\code{expected_design}).
+Which of the assigned ratings reached the analysis? Supply a score
+table and, when available, the planned roster in \code{expected_design}.
+Read \code{summary(x)$missing} for missing fields on submitted rows and
+\code{x$structural_missingness$summary} for absent assignments. A complete
+score column can coexist with missing assignments.
 }
 \usage{
 describe_mfrm_data(
@@ -14,7 +16,8 @@ describe_mfrm_data(
   include_agreement = TRUE, rater_facet = NULL, context_facets = NULL,
   agreement_top_n = NULL, expected_design = NULL, min_linking_persons = 2L,
   category_policy = NULL, repeated_ratings = c("review", "independent"),
-  comparisons = NULL, spec = NULL, rating_levels = NULL, rating_records = NULL)
+  comparisons = NULL, spec = NULL, rating_levels = NULL, rating_records = NULL,
+  direction = NULL)
 }
 \arguments{
   \item{data}{A \code{data.frame} of observed ratings.}
@@ -26,6 +29,12 @@ describe_mfrm_data(
   \item{rating_records}{Assignment records and assumptions as in \code{\link{fit_mfrm}}.
     The roster may also be supplied via \code{expected_design}. Supply one roster.
     Inspect \code{person_intervals} on the returned description before fitting.}
+  \item{direction}{Optional named list with \code{construct}, \code{low_label},
+    \code{high_label} and optional \code{decision}. Declare both endpoints
+    or supply all \code{rating_levels}. Labels describe the input as recorded.
+    The default with labels is \code{"none"} for no pass/fail decision.
+    Choose \code{"higher"} or \code{"lower"} to allow inclusive Fair(M)
+    cuts in the workflow. See \code{\link{mfrm_analysis}} for speech ratings.}
   \item{rating_levels}{All numeric rubric grades in strictly increasing
     order, including unused grades. For ordered half points use
     \code{seq(1, 4, by = 0.5)}. Omit \code{rating_min} and \code{rating_max}
@@ -41,11 +50,15 @@ identifier, replace it with \code{NA} in the score column only before analysis.}
   \item{rater_facet}{Optional character string identifying the rater facet for overlap and missingness summaries.}
   \item{context_facets}{Optional non-rater context facets defining rating
     units within a person. The person is always part of the unit.}
-  \item{agreement_top_n}{Optional integer limiting displayed pairwise overlap rows.}
+  \item{agreement_top_n}{Optional positive integer limiting the number of
+    rows returned in table order, including pairs with no shared work.
+    The summary still covers all pairs.}
   \item{expected_design}{Optional score-free roster with one row per planned
     rating cell. Include the person and facet columns exactly once each.
     Match IDs to the ratings, including any leading zeros.}
-  \item{min_linking_persons}{Minimum shared persons treated as adequate pairwise rater linkage (default \code{2L}).}
+  \item{min_linking_persons}{Minimum distinct persons per facet level
+    (default \code{2L}). Levels below this count contribute to
+    \code{linkage_summary$SparseLevels}.}
   \item{category_policy}{Optional category-gap handling policy (\code{"preserve"} or \code{"collapse"}).}
   \item{repeated_ratings}{Policy for duplicate person-by-facet cells (\code{"review"} or \code{"independent"}).}
   \item{comparisons}{Optional subgroup comparison specification.}
@@ -55,6 +68,13 @@ category policy and repeated-rating policy. Supply each of these here
 or directly, only once. Estimation options do not fit a model here.}
 }
 \value{
+For the selected or recognized rater column, \code{category_use}
+lists the number of retained rating rows, the source of the grade
+range, the permitted and observed ranges and unused grades. The input
+check uses the common rubric. \code{Steps} is \code{"Not fitted"} at
+this stage. After fitting, the workflow uses the union of the permitted
+grades on each rater's assigned ladders. See \code{\link{mfrm_analysis}}.
+
 Start with \code{structural_missingness$summary} when a roster is
 available. \code{CoverageRate} divides the number of distinct planned
 cells with a retained rating by all distinct planned cells. A repeat or
@@ -89,6 +109,28 @@ the same design, so sum levels within a single facet only.
 decreasing planned gap rate when a roster is supplied and otherwise by
 missing score rate. The ranking is descriptive. Check the denominators and
 rating records before interpreting a difference.
+
+In \code{linkage_summary}, \code{LinkingPersons} counts people observed
+at two or more levels of a facet. Even with \code{SparseLevels = 0}, two
+raters can have no people in common. Inspect \code{agreement$pairs$N} for
+the number of shared rating units and use \code{\link{check_mfrm_connectivity}}
+to investigate disconnected designs.
+
+In \code{agreement$pairs}, \code{Exact} and \code{Adjacent} divide the
+respective counts by \code{N}. Each shared unit counts once per rater
+pair. Adjacent includes exact matches and differences of at most one
+category position on the full rubric. For example, on a scale with half
+points, 1 and 2 are two steps apart. \code{MeanDiff} (first rater minus
+second), \code{MAD} (mean absolute difference) and \code{Corr} use the
+numeric scores after any recoding. The overall agreement rates pool the
+counts across pairs, with \code{TotalPairs} as the denominator.
+
+For repeated ratings within a unit, this descriptive table compares
+each rater's weighted mean position without rounding. A mean halfway
+between two positions matches neither one exactly. Score differences and
+correlations use weighted mean scores. For agreement by occasion, include
+the occasion among the facets. \code{\link{interrater_agreement}} requires
+a single rating per rater and unit.
 
 With a supplied or recognized rater facet, \code{missing_by_other_score}
 groups cells by the number of other raters with scores (\code{OtherRaters})
@@ -140,15 +182,30 @@ desc <- describe_mfrm_data(
   rating_min = 1, rating_max = 4,
   expected_design = load_mfrmr_data("example_operational_design")
 )
+# The roster has 288 assignments. The file contains only 282 rows.
 summary(desc)$overview
 summary(desc)$missing
 desc$score_concentration
+# Compare actual use with the declared scale before fitting.
+desc$category_use
 head(desc$missing_by_other_score)
 # No score is missing in the submitted rows, yet six planned cells are absent.
 coverage <- desc$structural_missingness$summary
 coverage
+# Find which records to request before fitting. Do not fill them with zero.
+head(desc$structural_missingness$missing_expected_cells)
+stopifnot(coverage$MatchedCells == 282, coverage$ExpectedCells == 288,
+          abs(coverage$CoverageRate - 282 / 288) < 1e-10)
 r <- subset(desc$missing_by_level, Facet == "Rater")
 r
 stopifnot(sum(r$MissingScores) == 0, sum(r$AbsentCells) == 6,
           sum(r$MissingExpectedCells) == coverage$MissingExpectedCells)
+
+# On a half-point scale, a one-point difference exceeds one rubric step.
+half <- data.frame(Person = rep(1:3, 2), Rater = rep(c("A", "B"), each = 3),
+                   Score = c(1, 1, 1, 1, 1.5, 2))
+pair <- describe_mfrm_data(half, "Person", "Rater", "Score",
+                           rating_levels = c(1, 1.5, 2))$agreement$pairs
+pair[c("N", "ExactCount", "AdjacentCount", "MAD")]
+stopifnot(pair$N == 3, pair$ExactCount == 1, pair$AdjacentCount == 2)
 }

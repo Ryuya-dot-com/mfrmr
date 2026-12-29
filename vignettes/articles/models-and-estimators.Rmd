@@ -66,13 +66,49 @@ Two slope placements are available through `spec = list(slope_type = ...)`:
   $$\log \frac{P(X_{nij} = m_0 + k)}{P(X_{nij} = m_0 + k - 1)} = \alpha_{nij}\theta_n - \beta_i - \delta_j - \tau_{jk}.$$
   Here $\alpha_{nij}$ multiplies examinee ability alone while facet locations and steps act on the unscaled log-odds intercept scale.
 
-Multiplicative scale identification under `MML` is controlled by `spec = list(gpcm_mml_identification = ...)`:
+At equal adjacent probabilities the log odds are zero. Under full-predictor
+scaling this happens at $\theta=\beta_i+\delta_j+\tau_{jk}$. Under
+ability-only scaling the crossing is at
+$(\beta_i+\delta_j+\tau_{jk})/\alpha_{nij}$. Thus a change in slope can
+move the crossing in the second model even with all locations held fixed.
+In either case positive slopes point toward higher recorded categories as
+ability increases. On a perceived-accent scale with 9 for a strong accent,
+this means *more* perceived accent. Check the category labels and the sign
+of the rater facet before describing a location as severity.
 
-| Identification mode | Constraint on slopes $a_{f,\ell}$ | Population distribution $\theta_n$ | Typical use |
-| --- | --- | --- | --- |
-| `"free_population"` (default for 1 slope family) | $\prod_{\ell=1}^{L_f} a_{f,\ell} = 1$ ($\sum_\ell \log a_{f,\ell} = 0$) | Free mean $\mu$ and SD $\sigma$ | Rater- or criterion-slope `GMFRM` keeping cohort dispersion in logits |
-| `"fixed_standard_normal"` | Reference family (`slope_reference`) has $\prod_\ell a_{f,\ell} = 1$; non-reference family carries overall level when $|\mathcal{S}| \ge 2$ | Fixed $\theta_n \sim N(0, 1)$ | Nested likelihood-ratio comparison against `population_sd = 1` `RSM`/`PCM`, or two-family `GMFRM` |
-| `"unconstrained_slopes"` | All $a_{f,\ell} > 0$ free | Fixed `population_sd = 1` (with `noncenter_facet`) or external unit anchors | Standard item-only `2PL` / `GPCM` calibration |
+### What fixes the slope scale?
+
+With one family and full-predictor scaling, multiplying all slopes by $c>0$
+and dividing abilities, locations, steps, population mean and population SD
+by $c$ leaves probabilities unchanged. A fit needs a unit for that scale.
+With two families the products also stay unchanged if all task slopes are
+multiplied by $c$ and all rater slopes are divided by $c$.
+
+The following cases assume unanchored MML without population covariates.
+Use `spec` for `gpcm_mml_identification` and `slope_reference`. The
+number of slope families also matters.
+
+| Calibration | Location and unit | Interpretation |
+| --- | --- | --- |
+| One family, default `"free_population"` | Centered facet locations, slope geometric mean one, estimated population mean and SD | Compare levels within that family while estimating cohort dispersion. |
+| One family, `"fixed_standard_normal"` | Fixed standard normal population, slope geometric mean one | Both restrictions apply. Centering every facet also fixes the overall location. |
+| One family, `"unconstrained_slopes"` | Use `population_sd = 1` and a free origin via `noncenter_facet` | Estimate all slopes and item locations on a standard normal scale. |
+| Two families, default | Standard normal population, geometric mean one in the reference family, free overall multiplier in the other | With `slope_facet = c("Task", "Rater")` and `slope_reference = "Task"`, the rater family carries the multiplier. |
+
+Applied anchors, explicit population models and fixed steps can change
+which constraints are needed. Read `scale_constraint` in `tidy(fit, "slopes")`.
+For a family of $L$ levels, `family_gm` is
+$g=\exp\{\sum_{\ell=1}^L\log(a_\ell)/L\}$ and `relative_slope` is
+$a_\ell/g$. This ratio is unchanged by a common multiplier, even if
+the fitted slopes themselves change. Use the ratio within one family
+and on the same set of levels.
+
+Choose the step structure before testing slope variation. Compare common
+steps with an RSM, or the corresponding facet-specific steps with a PCM.
+Check nesting, the retained rows and the population specification before
+using a likelihood-ratio test. For prediction, compare the same held-out
+speakers under each model. The [worked example](gmfrm-practice.html#new-speaker)
+integrates over each new speaker's ability using the training population.
 
 The logistic metric in `fit_mfrm()` matches equation (9) of Uto and Ueno (2020) as printed ($D = 1$). Their Appendix Stan code uses $D = 1.7$. The [worked example with rater-specific steps](gmfrm-practice.html#uto-ueno) shows how to divide the non-reference slopes by `1.7` to align the two scales while keeping ability fixed. Conversion preserves the log likelihood and category probabilities. MML and Bayesian estimation may still give different results.
 
@@ -191,7 +227,7 @@ matching the estimation target of `FACETS`.
   1. `N`: all retained positive-weight rating rows after input filtering.
   2. `CalibrationRows` counts rows entering $\mathcal{C}$ in the joint likelihood. Under `xtreme = 0`, an unanchored examinee at either attainable endpoint has no finite ability MLE and contributes **zero** calibration rows. A fixed ability acts as a known offset, so these ratings enter calibration even at an extreme total. A positive, order-preserving adjustment changes subsequent scoring in ordinary RSM or PCM and enters joint calibration in Laplace-penalized JML. With freely estimated discrimination and unanchored extreme totals, use `xtreme = 0`. Positive adjustments can make the calibration depend on the scale origin.
   3. `FitDiagnosticRows`: rows whose predicted score variance is strictly positive above numerical tolerance for plug-in `Infit` and `Outfit` accumulation.
-- **Incidental-parameter dispersion inflation and `NonuniqueValue`**: Because the number of nuisance ability parameters grows linearly with $N$, unpenalized `JML` inflates structural parameter spread outward when each examinee receives few ratings (Neyman & Scott, 1948), reducing nominal 95% Wald interval coverage in short panels. When the joint likelihood contains a flat structural alias direction, `mfrm_contrasts()` withholds `Estimate`, `coef()`, intervals, and `Decision`, isolating the arbitrary stopping coordinate in `NonuniqueValue` (shown only when `print(..., details = TRUE)` is requested).
+- **Incidental-parameter dispersion inflation and `NonuniqueValue`**: Because the number of nuisance ability parameters grows linearly with $N$, unpenalized `JML` can exaggerate location differences when each examinee receives few ratings. Increasing the number of examinees alone can leave a persistent bias (Neyman & Scott, 1948). Narrower intervals can then miss the true value more often. When the joint likelihood contains a flat structural alias direction, `mfrm_contrasts()` withholds `Estimate`, `coef()`, intervals, and `Decision`, isolating the arbitrary stopping coordinate in `NonuniqueValue` (shown only when `print(..., details = TRUE)` is requested).
 
 ### Jeffreys-Penalized Joint Maximum Likelihood (`method = "JML_jeffreys"`)
 
@@ -199,7 +235,25 @@ matching the estimation target of `FACETS`.
 
 $$\ell_{\text{Jeffreys}}(\boldsymbol{\theta}, \boldsymbol{\xi}) = \ell_{\text{JML}}(\boldsymbol{\theta}, \boldsymbol{\xi}) + \frac{1}{2} \log \det \mathcal{I}(\boldsymbol{\theta}, \boldsymbol{\xi}).$$
 
-The determinant penalty removes first-order $O(m_n^{-1})$ score bias, yields finite ability estimates for extreme-total examinees without heuristic `xtreme` score shifts, curbs short-panel rater dispersion inflation, and obtains structural `ModelSE` from the exact **Block-Schur** complement of the joint information matrix,
+The penalty aims to reduce bias and can yield finite ability estimates
+for extreme totals without shifting the observed scores. This option is
+implemented for RSM and PCM. With a fixed number of ratings per examinee,
+the number of nuisance parameters grows with the sample. A first-order
+bias argument for fixed dimension cannot establish consistency in this
+setting. Neither switching to WLE scoring nor changing an MML slope
+interval corrects ordinary JML calibration bias.
+
+For example, with two raters scoring the same people once on a binary
+scale, each discordant pair has total one. Under the unpenalized additive
+model, the CML severity difference is the log ratio of the two discordant
+counts, with sign determined by the contrast. Profiling each person's
+ability in ordinary JML halves the predictor difference for each rating.
+The fitted JML contrast is twice the CML contrast when both counts are
+positive and extreme totals are excluded. This factor is specific to this
+design. Do not apply it as a general correction.
+
+For Jeffreys JML, structural `ModelSE` uses the **Block-Schur** complement
+of the joint information matrix,
 
 $$\mathcal{I}_{\text{Schur}}(\boldsymbol{\xi}) = \mathcal{I}_{\xi\xi} - \mathcal{I}_{\xi\theta}\,\mathcal{I}_{\theta\theta}^{-1}\,\mathcal{I}_{\theta\xi}.$$
 
@@ -229,6 +283,43 @@ comp <- Reduce(function(a, b) merge(a, b, by = "Level", sort = FALSE),
                     raters_table(fit_jeff, "Jeffreys")))
 knitr::kable(comp, digits = 3, row.names = FALSE)
 ```
+
+### How many ratings did each person receive?
+
+A mean of 5.9 ratings can hide very different panel lengths. Count
+positive-weight rows once each. Check the same rows and the same coding
+across estimators. The following distribution covers the whole sample.
+
+```{r panel-lengths}
+lengths_by_person <- summary(fit_jml)$panel_size
+knitr::kable(lengths_by_person, row.names = FALSE)
+stopifnot(with(lengths_by_person, sum(Ratings * Persons)) == nrow(op),
+          with(lengths_by_person, sum(Ratings * OrdinaryJMLPersons)) ==
+            fit_jml$summary$CalibrationRows)
+```
+
+An unanchored person with an extreme total contributes no rows to
+ordinary JML calibration. A fixed person can still contribute. Check
+`SharedPersons` and `JMLInformativeSharedPersons` in `mfrm_contrasts()`
+for the particular rater comparison. Multiple criteria applied to the same
+speech sample can share a judgment.
+
+For a compact illustration, suppose 60 people receive two binary ratings
+each. On 16 occasions only A assigns the upper category and on eight only
+B does. The remaining 36 pairs agree. For these equal-weight pairs and
+free abilities, CML conditions on each person's total. Ordinary JML fits
+a separate ability at the midpoint of the two locations for every
+discordant pair. The resulting B minus A estimates are log(16/8) and
+2 log(16/8) respectively. The example in `?fit_mfrm` verifies this
+identity. The factor of two is specific to that design.
+
+For a nine-category GMFRM, check rater locations and discriminations
+separately. Fixing thresholds can help one estimate while increasing
+bias in another. Fix only externally calibrated values with an appropriate
+link. Compare with MML under a defensible ability distribution. With
+varying slopes the raw total generally fails to remove ability.
+
+### Comparing methods on the operational ratings
 
 Among the three person-distribution-free calibrations, `CML` (`-0.533` to `+0.310`) and `JML_jeffreys` (`-0.513` to `+0.300`) agree within `~0.02` logits on every rater, whereas unpenalized `JML` (`-0.643` to `+0.374`) expands rater dispersion outward by roughly `20%` (`MML` pools incomplete assignments under a normal cohort prior). Inspect the free `MML` cohort dispersion (`SD` in logits) alongside `JML`'s three row counts on `example_core` (`768` ratings; `16` ratings per examinee)—and verify how anchoring an extreme-total examinee retains their rows in `CalibrationRows`:
 
@@ -304,7 +395,19 @@ head(fair_plan$reference_scores[, c("Person", "Estimate", "Lower", "Upper", "Uni
 | `SandwichSE` | $\bigl([\mathcal{I}^{-1} (\sum_{n=1}^{N} \mathbf{s}_n \mathbf{s}_n^\top) \mathcal{I}^{-1}]_{pp}\bigr)^{1/2}$ clustering rating score vectors $\mathbf{s}_n$ by examinee | `MML` structural and population parameters (`se_type = "sandwich"`) | Cluster-robust SE under within-person correlation across multiple independent examinees |
 | Contrast `SE` | $\sqrt{\mathbf{c}^\top \widehat{\boldsymbol{\Sigma}} \mathbf{c}}$ from full covariance matrix `vcov(fit, facet = ...)` | `mfrm_contrasts()` (`se_type = "model"` or `"sandwich"`) | Signed comparison of two or more raters/panels, accounting for off-diagonal estimation covariance |
 
-For `GMFRM` discrimination parameters, `confint(fit, component = "slopes")` forms Wald intervals on the unconstrained log-slope scale $\log \hat{a}_{f,\ell} \pm z_{1-\alpha/2}\text{SE}(\log \hat{a}_{f,\ell})$ and exponentiates the endpoints so confidence limits remain strictly positive. Note that `SandwichSE` adjusts interval width around the additive `MML` estimate without removing point-estimate attenuation caused by large within-performance random effects; when multiple criteria share a judge-by-essay impression, model that dependence directly with `fit_mfrm_testlet()`.
+For GMFRM, `confint(fit, component = "slopes")` computes Wald limits on
+the log scale and exponentiates them. The limits describe the fitted
+slope. An estimated family mean adds uncertainty to a ratio, so the
+reported limits do not automatically apply to `relative_slope`.
+
+Check both the number of independent people and the overlap among raters
+and tasks. In a four-category simulation with two raters and two tasks
+per person drawn from three of each, nominal 95% intervals for one task
+slope covered less often than intended with both SE choices. The
+[practice guide](gmfrm-practice.html#sparse-slope-intervals) gives the design
+and denominators. Sandwich SEs leave the fitted point estimates unchanged.
+When several criteria share a judge's impression of one essay, consider
+modeling that dependence with `fit_mfrm_testlet()`.
 
 ### Posterior-integrated vs plug-in fit mean squares
 

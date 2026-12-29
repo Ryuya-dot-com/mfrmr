@@ -25,6 +25,7 @@ which raters you can compare directly.
 
 If you already have a fitted model, choose a question.
 
+- [Which grades did each rater use?](#which-grades-did-each-rater-use)
 - [Which raters score more strictly?](#rater-severity-fit-screening-and-quality-control-panels)
 - [Whose score is still pending?](#who-is-eligible-for-a-decision)
 - [How many ratings would meet a planning target?](#d-study-dependability-projections-and-equal-workload-frontier)
@@ -69,6 +70,43 @@ precisely you can estimate a difference. For a two-rater comparison,
 check how work was selected for a second reading. The graph cannot
 show whether first marks determined that choice. See the
 [estimator guide](choosing-an-estimator.html#check-the-allocation-before-comparing-severity).
+
+## Which grades did each rater use?
+
+These synthetic ratings deliberately leave two grades unused for each
+rater. All three raters assessed the same 100 speakers on three tasks.
+The grading instructions allowed all nine grades.
+
+```{r usage-grid, fig.height = 3.3, fig.alt = "Each rater used seven of nine permitted grades. A did not use 1 or 9, B did not use 8 or 9, and C did not use 1 or 2."}
+set.seed(426)
+speech <- expand.grid(Speaker = 1:100, Rater = LETTERS[1:3], Task = 1:3,
+                      stringsAsFactors = FALSE)
+x <- rnorm(100)[speech$Speaker] + rnorm(nrow(speech), sd = 1.4)
+speech$Accent <- pmax(2, pmin(8, round(5 + x))) +
+  c(A = 0, B = -1, C = 1)[speech$Rater]
+accent <- list(construct = "Perceived accentedness",
+               low_label = "No perceived accent",
+               high_label = "Strong perceived accent", decision = "none")
+speaking <- mfrm_analysis(speech, "Speaker", c("Rater", "Task"), "Accent",
+                          rating_min = 1, rating_max = 9, direction = accent)
+plot(speaking, "category_use")
+summary(speaking)$category_use
+```
+
+A zero means the rater could award that grade. An x would mean it was
+unavailable on every assigned ladder. The plot counts retained rows
+once each. The shared steps in this example borrow information across
+raters. If separate steps cannot be estimated, the observed counts
+remain available. Inspect the reasons before comparing parameters.
+
+```{r accent-raters, fig.alt = "B has a higher location than C and assigns lower grades on this scale, suggesting weaker perceived accents for a given performance."}
+plot(speaking, "raters", palette = "viridis")
+```
+
+Here a higher person measure means a stronger perceived accent. A higher
+rater location predicts a lower grade for the same speaker and task under
+the default sign. Do not translate those results into judgments of speech
+quality or infer the ordering of rater locations from their ranges alone.
 
 ## Wright map and FACETS-style star ruler
 
@@ -217,7 +255,7 @@ weight. Check the decision table even when plotted estimates overlap.
 saved <- readRDS(system.file("examples", "operational-mml.rds", package = "mfrmr"))
 assigned <- mfrm_workflow(load_mfrmr_data(saved$dataset), "Person",
   c("Rater", "Criterion"), "Score", fit = saved$fit) |>
-  step_mfrm_diagnose(cut_scores = c(2.5, 3), min_obs_for_decision = 6L)
+  step_mfrm_diagnose(cut_scores = list(fair = c(2.5, 3)), min_obs_for_decision = 6L)
 people <- plot(assigned, "persons", draw = FALSE)
 people
 with(attr(people, "person_decisions"), table(CutFairM, Decision))
@@ -377,7 +415,7 @@ one-sided tail probabilities at a boundary.
 ```{r small-panel-and-cuts, fig.height = 4.4, fig.alt = "Rater screening plot for four raters showing No fit flag (location N/A) and cut-score sensitivity curves for example_core."}
 core <- load_mfrmr_data("example_core")
 wf_core <- mfrm_analysis(core, "Person", c("Rater", "Criterion"), "Score",
-                         cut_scores = c(2.5, 3.0))
+                         cut_scores = list(fair = c(2.5, 3.0)))
 plot(wf_core, type = "raters", palette = "viridis")
 plot(wf_core, type = "cut_sensitivity", palette = "viridis")
 ```

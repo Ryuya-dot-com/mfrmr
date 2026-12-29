@@ -290,7 +290,7 @@
   span <- 0.94
   axis_x <- 1
   axis_labels <- if (stars) "+Person" else "Person"
-  person_label <- sprintf("Person ability (N = %d)", length(pt))
+  person_label <- sprintf("Person measure (N = %d)", length(pt))
   if (length(pt) && person_display != "density") {
     bins <- .mfrm_wright_bins(pt, binwidth, ruler$lines)
     limits <- range(bins$Lower, bins$Upper)

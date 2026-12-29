@@ -9,6 +9,17 @@ is_cran_check <- local({
 # Live native numerics, S3 contracts, inference guards and one complete workflow.
 # Exhaustive historical regressions remain in this directory and run with NOT_CRAN=true.
 cran_light_tests <- c(
+  "0426-panel", "0426-origin", "0426-sparse-slopes",
+  "0426-line-core", "0426-line-display", "0426-line-solvers", "0426-line-stats",
+  "0426-gmfrm-interpretation", "0426-gmfrm-plots", "0426-gmfrm-fair",
+  "0426-second-scoring", "0426-second-displays", "0426-second-field", "0426-second-inference",
+  "0426-direction", "0426-agreement", "0426-inference-support",
+  "0426-planning-input", "0426-batch-range",
+  "0426-field-index", "0426-dff-reuse",
+  "0426-batch-support", "0426-output-scope",
+  "0426-classification", "0426-homogeneity", "0426-drift-identification",
+  "0426-cut-context", "0426-drift-reading", "0426-testlet-decisions", "0426-plan-scope",
+  "0426-drift-targets", "0426-rating-process", "0426-decimal",
   "engine-032",
   "gstudy-facet-roles",
   "jml-panel-contrasts",

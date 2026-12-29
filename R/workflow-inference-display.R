@@ -41,10 +41,12 @@
   if (!is.numeric(cuts) || is.complex(cuts) || is.object(cuts) || !is.null(dim(cuts)) || any(!is.finite(cuts)))
     stop("`cut_scores` must contain finite numeric scores.", call. = FALSE)
   min_obs_for_decision <- .tidymfrm_min_obs_for_decision(min_obs_for_decision)
+  lower_pass <- .mfrm_lower_pass(fit)
   .mfrm_require_step_prediction(fit)
   support <- .mfrm_score_support(fit)
   pt <- .mfrm_checked_persons(fit, support)
   hold <- .mfrm_person_record_hold(fit)
+  records <- .mfrm_glance_person(fit, readiness)
   # Parameter intervals and cutoff tail probabilities have different denominators.
   ci <- .mfrm_parameter_table(fit, "persons", "model", .95)
   n_intervals <- sum(is.finite(ci$Lower) & is.finite(ci$Upper))
@@ -138,8 +140,8 @@
         pop_mu = as.double(pop_mu),
         pop_sigma = pop_sigma
       )
-      pm <- res$prob
-      pr <- ifelse(is.finite(res$z), stats::pnorm(res$z / real_scale), NA_real_)
+      pm <- if (lower_pass) 1 - res$prob else res$prob
+      pr <- ifelse(is.finite(res$z), stats::pnorm(res$z / real_scale, lower.tail = !lower_pass), NA_real_)
     }
     count_band <- function(p, lo, hi) {
       if (any(is.finite(p))) sum(p > lo & p < hi, na.rm = TRUE) else NA_integer_
@@ -151,7 +153,7 @@
     eff_fair <- decision_fair
     eff_fair[(monotone_resolved_max | monotone_resolved_min) & !interior_cut] <- NA_real_
     pass <- .mfrm_cut_pass(eff_fair, ct, span,
-      known(eff_fair) | monotone_resolved_max | monotone_resolved_min)
+      known(eff_fair) | monotone_resolved_max | monotone_resolved_min, lower = lower_pass)
     unresolved <- is.finite(eff_fair) & is.na(pass)
     n_elig <- sum(!is.na(pass))
     n_ext_resolved <- sum((monotone_resolved_max | monotone_resolved_min) & !is.na(pass))
@@ -168,7 +170,7 @@
     n_clear_fail <- if (any(is.finite(pm))) sum(pm <= 0.05, na.rm = TRUE) else NA_integer_
     n_compared <- n_disc <- NA_integer_
     if (is_mml_eap) {
-      wle_pass <- .mfrm_cut_pass(wle_fair, ct, span, known(wle_fair))
+      wle_pass <- .mfrm_cut_pass(wle_fair, ct, span, known(wle_fair), lower = lower_pass)
       comparable <- !is.na(pass) & !is.na(wle_pass)
       n_compared <- sum(comparable)
       if (n_compared) n_disc <- sum(pass[comparable] != wle_pass[comparable])
@@ -177,12 +179,14 @@
     n_shrink_rev <- 0L
     if (is_mml_eap) {
       n_shrink_rev <- if (!any(!is.na(pass) & !anchored)) NA_integer_ else sum(!is.na(pass) &
-        ((is_extreme_max & !pass & is.finite(bounds$max) & ct < bounds$max) |
-         (is_extreme_min & pass & is.finite(bounds$min) & ct > bounds$min)))
+        ((is_extreme_max & (pass == lower_pass) & is.finite(bounds$max) & ct < bounds$max) |
+         (is_extreme_min & (pass != lower_pass) & is.finite(bounds$min) & ct > bounds$min)))
     }
     why <- unique(c(
       readiness$reason_codes,
       if (nzchar(hold)) hold,
+      if (records$status == "not_assessed") "rating_records_not_assessed",
+      if (records$status == "review") fit$person_intervals$reason_codes,
       if (any(unverified)) "person_quadrature_not_verified",
       if (any(support$blocked)) c("fair_score_not_verified", support$reason),
       if (any(.mfrm_extreme_person(fit))) "extreme_person_score",
@@ -197,7 +201,7 @@
     ))
     row <- data.frame(
       CutFairM = ct,
-      CutLogit = if (length(finite_cut) > 0L && diff(range(finite_cut)) < 1e-8) finite_cut[1L] else NA_real_,
+      CutLogit = if (length(finite_cut) == nrow(pt) && diff(range(finite_cut)) < 1e-8) finite_cut[1L] else NA_real_,
       CutLogitMin = if (length(finite_cut)) min(finite_cut) else NA_real_,
       CutLogitMax = if (length(finite_cut)) max(finite_cut) else NA_real_,
       TotalPersons = as.integer(nrow(pt)),
@@ -226,21 +230,27 @@
       ProbabilityBasis = prob_basis,
       InferenceStatus = if (!length(why)) "ready" else "review_required",
       InferenceReason = paste(why, collapse = "; "),
+      CalibrationStatus = readiness$status %||% .mfrm_readiness(fit)$status,
+      PersonIntervalStatus = records$status,
+      PersonIntervalReason = records$reason,
+      DecisionRule = if (lower_pass) "Fair(M) <= CutFairM" else "Fair(M) >= CutFairM",
       stringsAsFactors = FALSE
     )
     # Individual plots and companion comparisons use the same eligibility.
-    if (by_person) row$pass <- list(pass)
+    if (by_person) row$individual <- list(data.frame(
+      Person = pt$Person, CutFairM = ct, PositiveRatings = ret_obs,
+      Decision = ifelse(is.na(pass), "Pending", ifelse(pass, "Pass", "Fail")),
+      CutLogit = threshold, ProbabilityBasis = prob_basis,
+      ModelScreenValue = pm, Borderline90_ModelSE = pm > .05 & pm < .95,
+      ModelIntervalAvailable = is.finite(ci$Lower) & is.finite(ci$Upper),
+      stringsAsFactors = FALSE
+    ))
     row
   })))
   if (by_person && nrow(out)) {
-    pass <- unlist(out$pass, use.names = FALSE)
-    out$pass <- NULL
-    attr(out, "person_decisions") <- data.frame(
-      Person = pt$Person, CutFairM = rep(out$CutFairM, each = nrow(pt)),
-      PositiveRatings = ret_obs,
-      Decision = ifelse(is.na(pass), "Pending", ifelse(pass, "Pass", "Fail")),
-      stringsAsFactors = FALSE
-    )
+    individual <- do.call(rbind, out$individual)
+    out$individual <- NULL
+    attr(out, "person_decisions") <- individual
   }
   .tidymfrm_cut_roster(out, planned_coverage)
 }
@@ -273,6 +283,21 @@
   paste(unique(range(x)), collapse = " to ")
 }
 
+.tidymfrm_cut_context <- function(dec) {
+  if (!NROW(dec) || is.null(dec$PersonIntervalStatus)) return(NULL)
+  x <- dec[1L, ]
+  basis <- if (x$ProbabilityBasis == "conditional_posterior")
+    "conditional posterior probability" else "profile or boundary tail screen"
+  c(if (length(x[["DecisionRule"]])) paste("Pass rule", x$DecisionRule),
+    sprintf("Point decisions use Fair(M) in rubric points. Calibration %s. Person intervals %s (%d/%d available).",
+            x$CalibrationStatus, x$PersonIntervalStatus, x$ModelIntervalCount, x$TotalPersons),
+    if (!is.na(x$PersonIntervalReason))
+      paste0("Check the scoring records and interval restrictions (", x$PersonIntervalReason, "). Treat pass counts as descriptive."),
+    if (any(dec$Available_ModelSE > 0))
+      sprintf("Model review uses the %s strictly between 0.05 and 0.95. Do not count overlapping Real-SE bars.", basis)
+    else "No model screen available. A missing count does not mean zero borderline cases.")
+}
+
 .tidymfrm_cut_note <- function(dec, fit) {
   if (!NROW(dec)) return(NULL)
   n <- if ("DecisionEligible" %in% names(dec)) dec$DecisionEligible else dec$PassAvailable
@@ -284,8 +309,9 @@
   n_insuff <- if ("InsufficientExposureCount" %in% names(dec)) dec$InsufficientExposureCount[1L] else 0L
   n_low_ev <- if ("LowEvidenceExtreme" %in% names(dec)) max(c(0L, dec$LowEvidenceExtreme), na.rm = TRUE) else 0L
   n_shrink <- if ("ExtremeShrinkageReversal" %in% names(dec)) max(c(0L, dec$ExtremeShrinkageReversal), na.rm = TRUE) else 0L
-  if (all(n == total) && n_fin == total && all(dec$InferenceStatus == "ready")) return(NULL)
-  c(sprintf("Decision-eligible persons: %s of %d (finite logit measures: %d of %d).",
+  context <- .tidymfrm_cut_context(dec)
+  if (all(n == total) && n_fin == total && all(dec$InferenceStatus == "ready")) return(context)
+  c(context, sprintf("Decision-eligible persons: %s of %d (finite logit measures: %d of %d).",
             .tidymfrm_cut_count(n), total, n_fin, total),
     .tidymfrm_cut_roster_note(dec),
     if (any(grepl("optimizer_not_converged", dec$InferenceReason)))
@@ -344,6 +370,13 @@
   }
   c(records, if (isFALSE(readiness$ready))
     .mfrm_review_action(readiness$reason_codes, wf$fit$interactions))
+}
+
+.tidymfrm_location_count <- function(rt) {
+  status <- rt[["LocationScreenStatus"]]
+  if (is.null(status)) return("Location screen status unavailable")
+  checked <- status %in% c("not_flagged", "flagged_severe", "flagged_lenient")
+  sprintf("Location screen applied to %d/%d raters", sum(checked), nrow(rt))
 }
 
 .tidymfrm_small_panel_note <- function(dg) {
@@ -405,6 +438,14 @@
   long <- as.data.frame(counts, responseName = "Count", stringsAsFactors = FALSE)
   names(long)[1:2] <- c("Level", "Category")
   long$Category <- categories[as.integer(long$Category)]
+  long$Allowed <- TRUE
+  if (any(enc$step_cat_min > 0L | enc$step_cat_max < length(categories) - 1L)) {
+    detail <- .mfrm_category_use(wf$fit, wf$spec$rater_facet, detail = TRUE)
+    pos <- match(long$Level, unique(detail$Rater))
+    k <- (pos - 1L) * length(categories) + match(long$Category, categories)
+    long$Allowed <- detail$Allowed[k]
+  }
+  long$Status <- ifelse(!long$Allowed, "Outside rubric", ifelse(long$Count > 0L, "Observed", "Unused"))
   list(raters = raters, counts = long)
 }
 
@@ -502,6 +543,8 @@
 # Both companion models use the same observed ratings. Neither corrects
 # their selection or guarantees independence under a declared halo effect.
 .tidymfrm_companion_records <- function(x, fit, fitted = FALSE) {
+  if (inherits(x, "mfrm_testlet") && !is.null(fit[["direction"]]))
+    x <- .mfrm_attach_direction(x, fit[["direction"]])
   hold <- .mfrm_person_record_hold(fit)
   review <- fit[["person_intervals"]]
   if (!is.null(review)) {
@@ -526,6 +569,7 @@
     x$person_table$InferenceReason <- hold
     x$model_summary$EAPReliability <- NA_real_
     x$checks$person_record_hold <- hold
+    x <- .drift_refresh_object(x)
   }
   x
 }
@@ -565,7 +609,7 @@
     return(wf)
   }
   cuts <- sort(unique(decisions$CutLogit[valid]))
-  wf$testlet_comparison <- .mfrm_classify_testlet_pair(cmp, cuts, use)
+  wf$testlet_comparison <- .mfrm_classify_testlet_pair(cmp, cuts, use, lower = .mfrm_lower_pass(wf$fit))
   wf
 }
 
@@ -606,6 +650,10 @@
       wf$method_comparison <- cmp
     }
   }
+  if (!is.null(wf[["bootstrap"]]) && nzchar(.mfrm_record_reason(wf$fit))) {
+    wf["bootstrap"] <- list(NULL)
+    wf$bootstrap_reason <- .mfrm_record_reason(wf$fit)
+  }
   bootstrap <- wf[["bootstrap"]]
   if (!is.null(bootstrap) && !("BootstrapAvailable" %in% names(bootstrap))) {
     wf["bootstrap"] <- list(NULL)
@@ -641,6 +689,7 @@
   }
   if (!is.null(wf$fit)) {
     wf$fit <- .mfrm_refresh_steps(wf$fit)
+    wf$fit <- .mfrm_mask_gmfrm_fair(wf$fit)
   }
   if (is.null(wf$fit) || is.null(wf$diagnostics)) return(.tidymfrm_testlet_comparison(wf))
   original <- wf$diagnostics
@@ -660,7 +709,7 @@
   adjacent <- unlist(lapply(split(steps[steps$Supported, ], steps$ScaleLevel[steps$Supported]),
                             function(group) diff(group$Estimate)), use.names = FALSE)
   wf$diagnostics$step_disordered <- any(adjacent < 0)
-  r <- summary(wf$fit)$readiness
+  r <- .mfrm_test_readiness(wf$fit, summary(wf$fit)$readiness)
   rs <- wf$diagnostics$report_statistics
   if (!identical(wf$diagnostics$readiness, r) ||
       !identical(rs$agreement_basis, "equal_unit_gwet_workflow_retained_v3") ||
@@ -673,7 +722,7 @@
   }
   wf$diagnostics$readiness <- r
   rt <- .mfrm_report_facet_locations(wf$fit, wf$diagnostics$raters)
-  if (is.null(wf$diagnostics$category_counts) || !"SDScore" %in% names(rt)) {
+  if (!"Allowed" %in% names(wf$diagnostics$category_counts) || !"SDScore" %in% names(rt)) {
     scores <- .tidymfrm_observed_scores(wf, rt)
     rt <- scores$raters
     wf$diagnostics$category_counts <- scores$counts
@@ -684,6 +733,9 @@
                              wf$diagnostics$zstd_limit, r$ready, r$reason_codes,
                              readiness_scope = wf$diagnostics$readiness_scope %||% "strict",
                              local_readiness = r$local)
+  if (!is.null(wf$fit[["direction"]])) {
+    rt$DiagnosticFlag <- .mfrm_rating_flag(rt$DiagnosticFlag)
+  }
   if (!r$ready) {
     if (!is.null(wf$diagnostics$bias)) {
       bias <- wf$diagnostics$bias
@@ -753,7 +805,7 @@
       wf$diagnostics$withheld_cuts <- cuts
       wf$diagnostics$decisions <- NULL
     } else {
-      decisions <- .tidymfrm_cut_decisions(wf$fit, cuts, r, minimum, by_person = !is.null(wf[["testlet"]]),
+      decisions <- .tidymfrm_cut_decisions(wf$fit, cuts, .mfrm_readiness(wf$fit), minimum, by_person = !is.null(wf[["testlet"]]),
                                           planned_coverage = wf$planned_coverage)
       wf$diagnostics$decisions <- decisions
       attr(wf$diagnostics$decisions, "person_decisions") <- NULL
@@ -764,7 +816,8 @@
 
 .tidymfrm_rater_flags <- function(rt) {
   flag <- rt$DiagnosticFlag
-  positive <- flag %in% c("Above Upper Fit Bound", "Below Lower Fit Bound", "Markedly Severe", "Markedly Lenient")
+  positive <- flag %in% c("Above Upper Fit Bound", "Below Lower Fit Bound", "Markedly Severe", "Markedly Lenient",
+                         "Lower expected ratings", "Higher expected ratings")
   negative <- flag %in% c("No flag", "No fit flag (location N/A)")
   positive[!positive & !negative] <- NA
   positive

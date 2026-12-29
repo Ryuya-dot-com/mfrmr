@@ -1,20 +1,18 @@
 \name{fit_mfrm}
 \alias{fit_mfrm}
-\title{Estimate Many-Facet Ordered-Response Measurement Models (RSM, PCM, and GMFRM)}
+\title{Estimate Ability, Rater Severity and Task Difficulty from Ratings}
 \description{
-Separate examinee ability, rater severity and task or criterion difficulty
-on a common scale. The default Rating Scale Model (RSM) shares category
-steps. Partial Credit Models (PCM) allow different steps. Generalized
-Many-Facet Rasch Models (GMFRM, \code{model = "GPCM"}) also estimate
-discrimination. The C++ estimators include marginal (MML), joint (JML),
-Jeffreys-penalized joint and conditional (CML) maximum likelihood for
-RSM and PCM. GMFRM supports MML and ordinary JML.
-
-The model can include individual and group-mean anchors, fixed or shared
-\code{step_constraints}, \code{category_support} for mixed rubrics,
-\code{facet_formulas}, \code{facet_interactions}, empirical Bayes or
-Laplace \code{facet_shrinkage}, and Warm's WLE scoring. Automatic checks
-screen the rating assignments for connectivity and identification.
+Supply one row per rating and the full set of allowed grades.
+Use this function for a calibration. For an analysis that also runs
+diagnostics and prepares report tables, use \code{\link{mfrm_analysis}}.
+Include the scorer column in \code{facets}. Use \code{rater_facet} and
+\code{response_id} in \code{\link{check_mfrm_connectivity}} to check
+shared performances. The \code{step_facet} argument controls which
+levels have their own category thresholds.
+Check \code{glance(fit)} before interpreting \code{fit$facets} or
+\code{fit$person}. By default a higher rater location predicts lower ratings
+for the same performance. Estimates are in logits and \code{FairM} is
+on the rubric scale.
 }
 \usage{
 fit_mfrm(
@@ -29,7 +27,7 @@ fit_mfrm(
   facet_formulas = NULL, facet_data = NULL,
   person_score = c("auto", "EAP", "WLE"),
   warn_connectivity = TRUE, spec = NULL, control = list(), ..., formula = NULL,
-  step_formula = NULL, rating_levels = NULL, rating_records = NULL)
+  step_formula = NULL, rating_levels = NULL, rating_records = NULL, direction = NULL)
 }
 \arguments{
   \item{data}{A \code{data.frame} of observed ratings in long format (one row per observed rating; missing assignments are absent rows rather than zeros).}
@@ -76,6 +74,12 @@ fit_mfrm(
   \item{slope_facet}{For GMFRM, names of the non-person facets whose levels have their own discrimination. Required when \code{model = "GPCM"} has multiple facets; single-facet GMFRM uses that sole facet. Each rating's slope is the product of the slopes for its selected levels. Other columns in \code{facets} can contribute additive location effects. MML accepts more than two slope families. Evidence for recovery with these specifications is limited.}
   \item{rating_records}{Optional named list of assignment records and assumptions.
     See the section on person intervals below.}
+  \item{direction}{Optional named list with \code{construct}, \code{low_label},
+    \code{high_label} and optional \code{decision}. Declare both endpoints
+    or supply all \code{rating_levels}. Labels describe the input as recorded.
+    The default with labels is \code{"none"} for no pass/fail decision.
+    Choose \code{"higher"} or \code{"lower"} to allow inclusive Fair(M)
+    cuts in the workflow. See \code{\link{mfrm_analysis}} for speech ratings.}
   \item{rating_levels}{All numeric rubric grades in strictly increasing
     order, including unused grades. For ordered half points use
     \code{seq(1, 4, by = 0.5)}. Omit \code{rating_min} and \code{rating_max}
@@ -116,6 +120,9 @@ fit_mfrm(
   \item{warn_connectivity}{Logical; if \code{TRUE} (default), audits multi-facet graph connectivity, design rank, and interior category support prior to optimization and emits a warning if disconnected subsets or rank deficiencies are detected.}
   \item{spec}{Optional named list of advanced model specification settings, including \code{interaction_policy} (\code{"strict"} default, \code{"observed_cells"} restricting the interaction basis to observed cells while masking only unobserved cells during prediction, or \code{"regularized"} applying an interaction-only L2 prior for \code{MML}/\code{JML}), \code{slope_reference} (reference slope family for the geometric-mean constraints described below), \code{slope_type} (\code{"full_predictor"} or \code{"ability_only"}), \code{gpcm_mml_identification} (\code{"free_population"}, \code{"fixed_standard_normal"}, or \code{"unconstrained_slopes"}; free slopes need a fixed population SD or distinct anchors, otherwise the fit stops because the scale is not identified), \code{gpcm_scale_unit} (\code{"auto"} or \code{"constraints"}; under full-predictor slopes, distinct anchored values within a facet or fixed nonzero steps fix the scale unit, so \code{"auto"} releases the slope geometric mean of a single or the non-reference family, or the default fixed SD, and estimates the cohort SD; \code{"constraints"} keeps the former constraints as an additional restriction), \code{noncenter_facet}, \code{positive_facets}, \code{dummy_facets}, and \code{centering_scope}. Under the default \code{"auto"}, an applied individual or group anchor sets the origin of its facet and the other elements on that facet are free. Unanchored facets keep their specified identification. With two or more GPCM slope families and no population specification, an applied anchor also frees the cohort mean and SD; supply \code{population_sd} to keep a fixed cohort distribution. Use \code{"remainder"} to impose a zero sum on the remaining free elements or \code{"facet"} to impose a zero sum on the entire partially anchored facet.}
   \item{control}{Optional named list of numerical and regularization controls, including \code{quad_points} (default \code{31}), \code{mml_integration} (\code{"auto"} (default for MML), \code{"fixed"}, or \code{"adaptive"}), \code{facet_shrinkage} (\code{"none"}, \code{"empirical_bayes"}, or \code{"laplace"}), \code{facet_prior_sd}, \code{interaction_prior_sd} (positive normal prior SD in logits for interaction terms only, requiring \code{spec = list(interaction_policy = "regularized")}; defaults to \code{2.0}), \code{slope_prior_sd} (prior SD for dimensionless log-slopes, whereas \code{facet_prior_sd} is in logits. Each log-slope is penalized around its family's mean and an anchored facet around its own mean, so the priors move with the scale unit and anchored origin), \code{xtreme}, \code{whexact}, \code{facets_compat} (logical preset for unpenalized \code{JML}: sets \code{xtreme = 0.3} and \code{whexact = FALSE} unless explicitly overridden, matching \code{FACETS} table conventions while flagging adjusted extremes in \code{MeasureState} and keeping cut-score uncertainty on the profile likelihood ratio / discrete one-sided boundary tail probability), \code{maxit}, and \code{reltol}.
+The iteration limit also covers the JML refinement steps. A small limit
+can leave the optimizer short of convergence. Check \code{fit$readiness}
+before interpreting tests or intervals.
 Set \code{control = list(whexact = TRUE)} to include the Wilson-Hilferty
 \eqn{q/3} term in plug-in ZSTD. Its default is \code{FALSE}.
 Posterior-integrated ZSTD always includes this term.}
@@ -134,7 +141,11 @@ corresponding diagonal of \code{vcov(fit, component = "steps")}. The default
 Wald interval uses this SE and respects the within-ladder constraints.
 Without a custom step map, \code{TransitionSE} retains the single-transition
 information approximation previously reported as \code{ModelSE}.
-  \item \code{slopes}: \code{data.frame} of GPCM discrimination estimates (\code{Estimate}, \code{LogEstimate}, \code{ModelSE}, \code{SandwichSE}) when \code{model = "GPCM"}.
+  \item \code{slopes}: GPCM discrimination estimates (\code{Estimate},
+  \code{LogEstimate}, \code{ModelSE}, \code{SandwichSE}). For interpretation,
+  \code{summary(fit)$slopes} adds the geometric mean within the slope family
+  (\code{FamilyGM}), the ratio to that mean (\code{RelativeSlope}) and the
+  scale constraint (\code{ScaleConstraint}).
   \item \code{local_bias}: when \code{bias_facets} is specified, cell shifts with facet and element labels, target direction, individual unadjusted 95\% t intervals, active row counts, weighted score bounds, signed endpoint corrections, category use and inference reasons. See \code{\link{estimate_bias}} for the finite-solution and weight rules.
   \item \code{population}, \code{connectivity}, \code{local_readiness}, \code{summary}: latent distribution summary, connectivity audit, element- and component-level localized readiness summary (\code{overall_status}, \code{facets}, \code{persons}, \code{components}), and model fit indices (\code{LogLik}, \code{AIC}, \code{BIC} in \code{fit$summary}).
   \item \code{provenance} stores the specification, effective controls
@@ -162,6 +173,27 @@ are recorded in \code{fit$population$fixed_assumption}. Facet and step
 intervals from an inference-ready fit are conditional on these values. With a supplied SD and fitted mean, the fixed assumption names the SD and intervals remain available for identifiable mean coefficients.
 }
 \details{
+\subsection{Choose the model and check the result}{
+The default rating scale model (RSM) shares steps. For distinct
+steps, use a partial credit model (PCM) and identify what varies in
+\code{step_facet}. For varying discrimination, use \code{model = "GPCM"}
+and specify the slope facet. RSM and PCM allow marginal (MML), joint
+(JML), Jeffreys-penalized joint or conditional (CML) maximum likelihood.
+GPCM supports MML and ordinary JML.
+
+Specify anchors and group means only when the values and reference
+scale are defensible. For mixed rubrics check \code{category_support}.
+Use \code{step_constraints} for fixed or shared transitions,
+\code{facet_formulas} for explanatory models, \code{facet_interactions}
+for joint effects and \code{facet_shrinkage} for pooling.
+
+Check \code{fit$readiness$reason_codes} for calibration problems and
+\code{fit$person_intervals$checks} for requirements that apply to
+individual intervals. Compare two raters with \code{\link{mfrm_contrasts}}
+so that the covariance is included. A connected assignment graph by
+itself does not validate a contrast or an individual interval.
+}
+
 \strong{Ordered decimal grades.} Declare the complete rubric directly or
 in \code{spec = list(rating_levels = ...)}. Supply one category per rating.
 A mean across judges, a percentage or a continuous value does not establish
@@ -184,10 +216,19 @@ for the distinction between grade sums and ordinal totals.
 \strong{Reading a first fit.}
 Check the declared rubric and retained person and rating counts in
 \code{summary(fit)$overview}. Read \code{Converged} and
-\code{InferenceReady} separately. For a held result inspect
+\code{InferenceReady} separately. The same calibration flag appears as
+\code{glance(fit)$inference_ready} and \code{summary(fit)$readiness$ready}.
+An absent field returns \code{NULL}, which is not a readiness decision.
+For a held result inspect
 \code{summary(fit)$readiness$reason_codes} before reporting uncertainty.
-A positive estimate on a negatively oriented rater facet means greater
-severity relative to the chosen origin. To compare two raters, use
+With the default rater sign, higher rater locations predict lower
+ratings, holding other effects fixed. A higher person measure predicts
+higher grades. If 9 indicates a strong perceived accent, higher person
+measures point toward stronger perceived accent. No ranking of speaking
+quality follows from this convention. See \code{summary(fit)$direction_note}.
+For a recognized rater facet, inspect \code{summary(fit)$category_use}
+and \code{plot(fit, "category_use")}. The plot also accepts an explicit
+\code{facet} for a nonstandard rater column. To compare two raters, use
 \code{\link{mfrm_contrasts}} with their joint covariance. A difference
 in severity alone does not establish scoring error.
 
@@ -333,7 +374,29 @@ When discrimination is freely estimated, a positive adjustment for any
 unanchored extreme total can make calibration depend on the scale origin.
 Such fits stop. Use \code{xtreme = 0}. See \code{\link{mfrmr_migration}}.
 
+Use \code{summary(fit)$panel_size} to count people by the number of
+retained positive-weight rating rows per person. Each row counts once
+regardless of its weight. Multiple criteria on one performance may be
+dependent. The table covers the calibration sample, including people
+with fixed abilities. It does not measure overlap for a specific contrast.
+\code{FixedPersons} and \code{UnanchoredPersons} partition \code{Persons}.
+For ordinary unpenalized RSM or PCM JML, \code{OrdinaryJMLPersons}
+counts those contributing to calibration at each length. An extreme
+total excludes a person with a free ability, but a person with a fixed
+ability still contributes. A missing assignment in an older fit can
+make the table unavailable. There is no universal safe panel length.
+
 Short panels can inflate JML differences even when numerical checks pass.
+Adding people while keeping the number of ratings per person fixed
+adds one nuisance ability per person. The resulting incidental-parameter
+bias can persist. A Jeffreys penalty can reduce point bias while
+intervals still miss too often. With freely estimated discriminations,
+check slopes as well as locations. Fixing steps can affect the two
+differently. MML integrates over ability and depends on the population
+model. CML conditions on totals in supported RSM and PCM designs. With
+varying discriminations, ordinary totals generally do not remove ability.
+WLE scoring and adjustments to MML slope intervals do not correct joint
+calibration bias.
 Report the ratings per person, shared persons for each contrast and whether
 steps were estimated or fixed. An interval conditions on supplied anchors.
 The status \code{ready} does not establish nominal interval coverage.
@@ -378,6 +441,24 @@ form (many-facet RS-GPCM) with common category steps. These descriptions refer
 to the fitted step structure. The response equation depends on the step
 ownership and slope placement selected for the analysis.
 
+To investigate discrimination, first choose the step pattern. Compare
+common steps with an RSM or facet-specific steps with the matching PCM
+on the same ratings. A rater's narrow observed category range alone
+does not establish a shallow slope. Check shared persons and tasks,
+category spacing, uncertainty and changes in predicted probabilities.
+For predictions about new speakers, hold out each speaker's complete
+set of ratings and refit on the others. Use the training population to
+integrate over each held-out speaker's ability. Convergence and a lower
+AIC do not guarantee that these predictions improve.
+
+Let \eqn{c} denote the sum of the subtracted locations and the step.
+With \code{slope_type = "full_predictor"} the adjacent log odds are
+\eqn{\alpha(\theta-c)}. With \code{"ability_only"} they are
+\eqn{\alpha\theta-c}. The two categories have equal probability at
+\eqn{\theta=c} and \eqn{\theta=c/\alpha}, respectively. A positive
+slope points toward higher recorded categories as the person measure
+increases. Whether higher grades are desirable depends on the rubric.
+
 For the response model in Uto and Ueno (2020, equation 9), set
 \code{step_facet = "Rater"}, \code{slope_facet = c("Task", "Rater")} and
 \code{spec = list(slope_reference = "Task", slope_type = "full_predictor")}.
@@ -403,7 +484,19 @@ describing the fitted model. Estimates use the logistic metric (scaling
 constant \eqn{D = 1}); see the \emph{GMFRM in Practice} guide for the exact
 reparameterization to the normal metric (for example \eqn{D = 1.7}) for
 comparison with normal-metric GMFRM or IRT results. \code{summary(fit)$model_label} gives the
-display label for a fitted model; the model code is \code{"GPCM"}.
+display label for a fitted model. The model code is \code{"GPCM"}.
+
+Under the usual unanchored one-family MML specification, the slope
+geometric mean is one and the population mean and SD are estimated.
+With two families, multiplying all slopes in one by a constant and
+dividing those in the other by the same constant leaves their product
+unchanged. In \code{tidy(fit, "slopes")}, check \code{scale_constraint}
+and compare \code{relative_slope} within the same family. This point
+estimate divides each slope by \code{family_gm}. For example, 1.2 means
+a 20 percent steeper change in adjacent log odds than at the family
+reference. It says nothing about a rater's accuracy. The confidence
+limits apply to the original fitted slope. See
+\code{\link{confint.mfrm_fit}} for limitations in sparse designs.
 }
 
 \subsection{Estimators, quadrature checks, and boundary audits}{
@@ -425,6 +518,9 @@ For MML, \code{summary(fit)$readiness$variance_check} describes a hold
 on the population variance. See \code{\link{mfrmr_messages}} for the
 distinction between weak precision and a limit at zero.
 
+The \code{JML_jeffreys} option is implemented for RSM and PCM.
+It aims to reduce bias. Consistency with a fixed number of observations
+per person is not guaranteed.
 \code{method = "JML_jeffreys"} requires invertible joint information to
 compute the penalty and standard errors. If two rater panels share criteria
 but rate separate sets of persons, the panel severity difference requires a
@@ -604,7 +700,10 @@ or that the reported uncertainty is reliable.
     match irrespective of order. Selection flags on either roster are used
     and must agree by key when supplied on both.
     An export of the observed rows alone cannot reveal lost assignments.}
-  \item{\code{rater}}{Name of the rater facet. Inspect \code{by_person} for
+  \item{\code{rater}}{Name of the rater facet. This takes precedence over
+    column names in agreement, rater tables, linkage warnings and plots.
+    For example, use \code{rating_records = list(rater = "Teacher")} when
+    the column \code{RaterTask} identifies tasks. Inspect \code{by_person} for
     observed rater counts and additional rows per rater. Check whether the
     same impression could affect multiple criteria on the same performance.}
   \item{\code{dependence}}{\code{"independent"} assumes conditional
@@ -650,6 +749,13 @@ A shared calibration can affect everyone. Treat remaining point scores as
 descriptive. Check facet assumptions separately. \code{conditional} means
 the available checks passed under the declarations. Individual numerical
 or identification problems can still block an interval.
+
+With \code{dependence = "halo"}, the numerical solution can still be
+\code{ready}. Shared impressions cannot count as independent evidence.
+Model and sandwich SEs, calibration tests, local bias tests and G or D
+projections using those records are withheld. Review the point estimates
+as descriptions. A hypothetical plan assuming independent scores cannot
+certify precision in this sample.
 
 Loss that depends on the unobserved grade can bias the shared calibration.
 For example, retaining high marks less often for one rater can look like
@@ -714,19 +820,50 @@ item-only examples in \code{vignette("mfrmr-workflow", package = "mfrmr")}.
 }
 
 \seealso{
-\code{\link{mfrm_analysis}}, \code{\link{check_mfrm_connectivity}}, \code{\link{diagnose_mfrm}}, \code{\link{estimate_bias}}, \code{\link{analyze_dff}}, \code{\link{plot.mfrm_fit}}
+Use \code{\link{check_mfrm_connectivity}} before fitting.
+For a fitted model see \code{\link{diagnose_mfrm}},
+\code{\link{mfrm_contrasts}}, \code{\link{estimate_bias}},
+\code{\link{analyze_dff}} and \code{\link{plot.mfrm_fit}}.
+For earlier settings and saved fits see \code{\link{mfrmr_migration}}.
 }
 \examples{
-half <- load_mfrmr_data("example_core")
+# One row is one rating. Four raters score 48 people on four criteria.
+ratings <- load_mfrmr_data("example_core")
+# Estimate rater severity with a common four-category scale.
+fit_default <- fit_mfrm(
+  ratings,
+  person = "Person",
+  facets = c("Rater", "Criterion"),
+  score = "Score",
+  model = "RSM", rating_min = 1, rating_max = 4
+)
+s <- summary(fit_default)
+s$panel_size
+stopifnot(with(s$panel_size, sum(Ratings * Persons)) == fit_default$n_obs)
+s$overview[c("Persons", "N", "RatingRangeSource", "Converged", "InferenceReady")]
+# Higher rater estimates mean greater severity. FairM is on the rubric scale.
+fit_default$facets[, c("Facet", "Level", "Estimate", "RealSE", "FairM", "InfitMnSq")]
+
+# The calibration is ready. Individual intervals still need records of
+# assignment, missing marks, shared readings and conditional independence.
+glance(fit_default)[c("inference_status", "person_interval_status")]
+fit_default$person_intervals$checks
+stopifnot(fit_default$readiness$ready,
+          fit_default$person_intervals$status == "review")
+
+# Keep decimal grades in rubric units. Matching category ranks preserve
+# the calibration and the expected mark follows the linear recoding.
+half <- ratings
 half$Score <- 1 + (half$Score - 1) / 2
 half_fit <- fit_mfrm(half, "Person", c("Rater", "Criterion"), "Score",
                      rating_levels = seq(1, 2.5, by = 0.5), missing_codes = 0)
 head(half_fit$person$FairM)
 
-# Load bundled 4-rater x 4-criterion analytic rubric ratings (1 row = 1 rating)
-ratings <- load_mfrmr_data("example_core")
+stopifnot(isTRUE(all.equal(half_fit$person$FairM,
+                           1 + (fit_default$person$FairM - 1) / 2)))
 
-# Reconstruct the planned crossing independently of the observed scores.
+# Here the study design specifies every combination in advance.
+# For real data use the assignment file, including people with no scores.
 roster <- expand.grid(Person = unique(ratings$Person), Rater = unique(ratings$Rater),
                       Criterion = unique(ratings$Criterion))
 records <- list(plan = roster, rater = "Rater", dependence = "halo",
@@ -736,23 +873,12 @@ checked <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
 checked$person_intervals$checks
 stopifnot(all(is.na(confint(checked, component = "person"))))
 
-# 1. Fit the default RSM by MML. Preserve the full four-category rubric.
-fit_default <- fit_mfrm(
-  ratings,
-  person = "Person",
-  facets = c("Rater", "Criterion"),
-  score = "Score",
-  model = "RSM", rating_min = 1, rating_max = 4
-)
-s <- summary(fit_default)
-s$overview[c("Persons", "N", "RatingRangeSource", "Converged", "InferenceReady")]
-# Higher rater estimates mean greater severity. FairM is on the rubric scale.
-fit_default$facets[, c("Facet", "Level", "Estimate", "RealSE", "FairM", "InfitMnSq")]
+# Scoring under the same calibration
 # Report the fitted population SD separately from the spread of EAP scores.
 c(fitted_SD = unname(coef(fit_default, "population")["Pop:SD"]),
   EAP_spread = sd(fit_default$person$EAP))
 
-# 2. MML calibration with formula interface and Warm's WLE person scoring
+# MML calibration with formula interface and Warm's WLE person scoring
 fit_mml <- fit_mfrm(
   ratings,
   person = "Person",
@@ -767,7 +893,7 @@ head(fit_mml$person[c("Person", "EAP", "PosteriorSD", "WLE", "WLE_SE", "WLEStatu
 stopifnot(isTRUE(all.equal(coef(fit_default, "facets"), coef(fit_mml, "facets"))),
           isTRUE(all.equal(fit_mml$person$Estimate, fit_default$person$WLE)))
 
-# 3. GMFRM with criterion-specific discrimination and predicted scores
+# GMFRM with criterion-specific discrimination and predicted scores
 fit_gpcm <- fit_mfrm(
   ratings,
   person = "Person",
@@ -778,7 +904,9 @@ fit_gpcm <- fit_mfrm(
   slope_facet = "Criterion",
   control = list(quad_points = 21L)
 )
-fit_gpcm$slopes[, c("Facet", "Level", "Estimate", "ModelSE")]
+# The confidence limits describe estimate. The ratio is a point estimate.
+tidy(fit_gpcm, "slopes")[c("term", "estimate", "family_gm", "relative_slope",
+                           "scale_constraint", "conf.low", "conf.high")]
 predict(fit_gpcm, newdata = data.frame(theta = 0, Rater = "R01", Criterion = "Content"))
 
 # Rater steps with two slope families (the criteria play the task role).
@@ -789,6 +917,8 @@ by_rater <- fit_mfrm(
   spec = list(slope_reference = "Criterion", slope_type = "full_predictor")
 )
 by_rater$steps[, c("ScaleLevel", "FromCategory", "ToCategory", "Estimate")]
+summary(by_rater)$slopes[, c("Facet", "Level", "Estimate", "FamilyGM",
+                             "RelativeSlope", "ScaleConstraint")]
 # Keep ability fixed and rescale only the non-reference slope family.
 # Convert the SEs too, so all displayed slope quantities use D = 1.7.
 r <- subset(by_rater$slopes, Facet == "Rater")
@@ -797,7 +927,23 @@ normal <- transform(r, Estimate = Estimate / 1.7, LogEstimate = LogEstimate - lo
 normal
 stopifnot(isTRUE(all.equal(exp(normal$LogEstimate), normal$Estimate)))
 
-# 4. Anchored benchmark scripts (ordinary MML or JML)
+# Same two ratings per person. Count discordant pairs before fitting.
+pairs <- data.frame(Person = rep(1:60, 2), Rater = rep(c("A","B"), each = 60),
+                    Score = rep(c(1,0,1,0,1,0,1), c(16,26,18,16,8,18,18)))
+table(pairs$Score[pairs$Rater == "A"], pairs$Score[pairs$Rater == "B"])
+paired_fit <- function(m) fit_mfrm(pairs,"Person","Rater","Score",method=m,
+                                    rating_min=0, rating_max=1)
+joint <- paired_fit("JML")
+summary(joint)$panel_size  # 36 extreme totals leave 24 informative pairs
+gap <- function(f) mfrm_contrasts(f, list(B_A=c(B=1,A=-1)), "Rater")
+gap(joint)$estimates[c("Estimate","Lower","Upper","Note")]
+conditional <- gap(paired_fit("CML"))
+# This factor of two is specific to this paired binary design.
+# Do not divide estimates from other designs by two.
+stopifnot(abs(conditional$estimates$Estimate - log(16/8)) < 1e-6,
+          abs(gap(joint)$estimates$Estimate - 2*log(16/8)) < 1e-6)
+
+# Anchored benchmark scripts (ordinary MML or JML)
 benchmarks <- data.frame(Facet = "Person", Level = c("P001", "P002"),
                          Anchor = c(-1, 1))
 panel <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
@@ -806,7 +952,7 @@ panel <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
 panel$person[panel$person$ScoreMethod == "fixed_anchor",
              c("Person", "Estimate", "ModelSE")]
 
-# 5. Binary Rasch calibration without raters (CML)
+# Binary Rasch calibration without raters (CML)
 set.seed(42)
 items <- paste0("I", 1:8)
 responses <- expand.grid(Person = 1:400, Item = items, stringsAsFactors = FALSE)

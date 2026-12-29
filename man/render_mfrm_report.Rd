@@ -2,7 +2,7 @@
 % Please edit documentation in R/workflow-reporting.R
 \name{render_mfrm_report}
 \alias{render_mfrm_report}
-\title{Render Measurement Reports and Individual Rater Feedback}
+\title{Create an assessment report, a rater card or a scoring report}
 \usage{
 render_mfrm_report(
   x,
@@ -31,167 +31,195 @@ render_mfrm_report(
 )
 }
 \arguments{
-\item{x}{A workflow from \code{\link[=tidymfrm]{mfrm_analysis()}} or \code{\link[=mfrm_workflow]{mfrm_workflow()}}, or a fixed-calibration scoring batch from \code{\link[=score_mfrm_bundle]{score_mfrm_bundle()}}.}
+\item{x}{A workflow from \code{\link[=mfrm_analysis]{mfrm_analysis()}} or \code{\link[=mfrm_workflow]{mfrm_workflow()}}, or a
+fixed-calibration scoring batch from \code{\link[=score_mfrm_bundle]{score_mfrm_bundle()}}.}
 
-\item{format}{Output format: \code{"markdown"} (default), \code{"html"}, or \code{"docx"}
-(requires optional \code{officer} package in \code{Suggests}).}
+\item{format}{Choose \code{"markdown"} (default), standalone \code{"html"} or
+\code{"docx"} (requires \strong{officer}).}
 
-\item{file}{Optional file path (use \code{tempfile(tmpdir = tempdir(), ...)} in
-examples and tests). Required when \code{format = "docx"}.}
+\item{file}{Optional output path. Required for \code{format = "docx"}.}
 
 \item{title}{Report heading string.}
 
-\item{include_rater_cards}{Logical; if \code{TRUE} (default), appends individual
-actionable calibration feedback cards for each rater. To share an anonymized
-report, replace identifier columns in the input data before fitting.}
+\item{include_rater_cards}{If \code{TRUE} (default), append individual
+feedback cards for each rater. Omitting the cards
+and setting \code{max_unexpected = 0} still leaves identifiers in rater tables,
+linkage notes and supporting observations for contrasts. Review the report
+before sharing it.}
 
 \item{max_unexpected}{Maximum number of unexpected rating rows (\verb{|StdResidual| >= 2})
 to list (default \code{10L}).}
 
-\item{rater}{Optional rater ID. Produce a focused feedback report for this rater.
-With \code{readiness_scope = "partial"} the card identifies a locally
-eligible rater's component. A local screen does not establish a common
-severity scale or rank across the entire panel.}
+\item{digits}{Decimal places in formatted tables (default \code{3L}). Test
+probabilities use at least three places. Values below 0.001
+are shown as less than .001.}
+
+\item{rater}{Optional ID for a detailed feedback card. With
+\code{readiness_scope = "partial"} in \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}}, check
+the locally eligible rater's component. A local screen cannot
+establish a common severity scale or rank across the whole panel.}
+
+\item{criterion_facet}{Optional non-rater facet for within-criterion score
+SDs, residual versus expected-score correlations and matched residual
+associations. These descriptive correlations alone cannot diagnose
+central tendency or halo. Their null baseline depends on the model
+and assignment. Neither zero nor a fixed negative correction is a
+calibrated cutoff.}
+
+\item{reference_plan}{Optional common rating plan for person Fair Average
+intervals in rubric units. See \code{\link[=fair_average_table]{fair_average_table()}}.}
+
+\item{fair_level}{Level of the conditional normal approximation for common-plan scores.}
+
+\item{se_type}{Optional calibration interval tables using model, real or sandwich SE.
+Real SE covers facets. Model and MML sandwich SE also cover steps and slopes.
+A focused report shows the requested rater's location interval.}
+
+\item{level}{Confidence level for parameter intervals (default \code{0.95}).
+Supplying a level alone selects model SE. Omit both arguments for the usual report.}
+
+\item{facet_contrasts}{Optional named list of signed contrasts for the assessment report.}
+
+\item{contrast_facet}{Facet for these contrasts. Defaults to the workflow rater facet.}
+
+\item{response_id}{Optional performance identifier for direct overlap in \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}.}
+
+\item{contrast_se_type}{Optional covariance basis (\code{"model"} or \code{"sandwich"}) for
+\code{facet_contrasts} and \code{group_contrasts}. Defaults to \code{"sandwich"} when \code{se_type = "sandwich"}, and
+\code{"model"} otherwise (including when \code{se_type = "real"} is selected for individual elements).}
+
 \item{tolerance}{Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.}
-\item{group_contrasts}{Optional named list of arguments to \code{\link{mfrm_group_contrasts}}
+
+\item{population_alternative}{Optional second MML fit for a population sensitivity
+comparison of \code{facet_contrasts}. See \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}.}
+
+\item{conf.level}{Deprecated alias for \code{level}.}
+
+\item{style}{Use \code{"apa"} (default) for APA-style headings, an executive
+summary, numbered core and supplementary tables, notes, HTML rules,
+split wide Word tables and reporting references. Use \code{"default"}
+for the legacy layout. Applies to reports and individual cards.}
+
+\item{include_plots}{Set to \code{TRUE} for workflow figures, including the
+Wright map and available diagnostic, DFF, drift and cutoff panels.
+With \code{group_contrasts}, figures use unrounded results with up to six
+comparisons per page, including withheld comparisons. Markdown saves
+figures beside \code{file} or embeds them when \code{file = NULL}. HTML and
+Word embed figures. The default is \code{FALSE}.}
+
+\item{group_contrasts}{Optional named list of arguments to \code{\link[=mfrm_group_contrasts]{mfrm_group_contrasts()}}
 for the assessment report. Supply \code{group}, \code{covariate}, \code{at} and \code{reference}.
 The workflow supplies the fit and default rater facet. Include \code{primary} to
 identify a planned comparison and \code{adjust = "bonferroni"} for simultaneous
 intervals across the requested family. Intervals are pointwise by default.
 Set \code{level} and \code{contrast_se_type} on this report.}
-\item{facet_contrasts}{Optional named list of signed contrasts for the assessment report.}
-\item{population_alternative}{Optional second MML fit for a population sensitivity
-comparison of \code{facet_contrasts}. See \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}.}
-\item{contrast_facet}{Facet for these contrasts. Defaults to the workflow rater facet.}
-\item{response_id}{Optional performance identifier for direct overlap in \code{\link{mfrm_contrasts}}.}
-\item{criterion_facet}{Optional non-rater facet identifying criteria for within-criterion residual/expected-score correlations and matched residual associations. These descriptive correlations do not by themselves diagnose central tendency or halo. The residual-correlation null baseline depends on the fitted model and rating design; neither zero nor a fixed negative correction is a calibrated cutoff.}
-\item{reference_plan}{Optional common rating plan for original-scale person Fair Average intervals in the assessment report. See \code{\link{fair_average_table}}.}
-\item{se_type}{Optional calibration interval tables using model, real or sandwich SE. Real SE covers facets. Model and MML sandwich SE also cover steps and slopes. A focused report shows the requested rater's location interval.}
-\item{contrast_se_type}{Optional covariance basis (\code{"model"} or \code{"sandwich"}) for \code{facet_contrasts} and \code{group_contrasts}. Defaults to \code{"sandwich"} when \code{se_type = "sandwich"}, and \code{"model"} otherwise (including when \code{se_type = "real"} is selected for individual elements).}
-\item{level}{Confidence level for these parameter intervals (default \code{0.95}). Supplying a level alone selects model SE. Omit both arguments for the usual report.}
-\item{conf.level}{Deprecated alias for \code{level}.}
-\item{style}{Report layout style: \code{"apa"} (default; APA 7th Edition
-headings, Executive Summary, core \code{Table 1..} vs. appendix supplementary
-\code{Table S1..} layout with human-readable column headers, \emph{Note.}
-lines, horizontal-only HTML table rules, split Word wide tables, and citations
-to MFRM reporting conventions) or \code{"default"} (legacy diagnostic layout).
-Applies to workflow reports, focused rater cards, and scoring batch reports.}
-\item{include_plots}{Logical; if \code{TRUE}, embeds representative
-\code{ggplot2} figures (Wright map and available rater, DFF, multi-group DFF
-pairwise contrast, drift, and cut-score sensitivity panels) into Markdown
-(saved beside \code{file} or inlined when \code{file = NULL}), standalone HTML
-(inline Base64 PNG), and Word (\code{docx}). With \code{group_contrasts},
-the report also plots the unrounded comparisons and intervals from its
-tables, six comparisons per page at most, including withheld comparisons.
-Defaults to \code{FALSE}.}
-\item{fair_level}{Level of the conditional normal approximation for common-plan scores.}
-
-\item{digits}{Rounding digits for formatted numeric tables (default \code{3L}). Test probabilities use at least three places. Values below 0.001 are shown as less than .001.}
 }
 \value{
 Character string containing the formatted Markdown/HTML report, or
 the output \code{.docx} file path (invisibly when \code{file} is supplied).
 }
 \description{
-Generates a structured Markdown, standalone HTML, or Word (\code{docx}) report
-synthesizing multi-facet connectivity, Many-Facet Rasch and Generalized Partial
-Credit Measurement (\code{RSM}/\code{PCM}/\code{GPCM} and optional Markov rater drift),
-observed-score Generalizability and Decision Studies (\code{G-Study}/\code{D-Study}),
-rater diagnostics (\code{Fair(M)}, \code{ModelSE} vs \code{RealSE}, \code{Infit}/\code{Outfit}),
-optional \code{RajuSA-Welch} pairwise bias, DFF, and cut-score sensitivity tables,
-and individual rater calibration feedback cards.
-The opening summary distinguishes differential rater severity across groups
-(DFF) from differences in latent ability. For requested ability comparisons,
-it gives the direction, interval adjustment and reasons for withholding results.
-The full report lists DFF decisions, group counts and suggested next checks
-by rater, including exclusions. A focused rater card includes the selected
-rater's DFF decision, evidence and next check.
-The opening summary highlights withheld pass decisions and limits of
-rater screening. When calibration requires review, it suggests a first check.
-The main facet, step and rater tables omit standard errors during review.
-Feedback cards omit adjusted scores. A standalone card retains the
-descriptive location if weights alone prompted review. See \code{\link{mfrmr_messages}}.
-Compare equal-count plans in the D-study section. In the unexpected
-ratings table, \code{InputRow} is the one-based row of the supplied data frame.
-Only finite standardized residuals contribute to the unexpected-rating count.
-During calibration review, these residuals describe the provisional fit.
-Only tested pairwise contrasts enter the ranking. A separate table counts
-withheld comparisons by reason. Use \code{summary(wf)$pairwise_bias} for all rows.
-
-Scoring batches report WLE for ordinary fits or EAP for testlet fits,
-conditional uncertainty, status, rating row events and a
-reproducibility manifest. Requested cut points and score sensitivity by omitted level are included.
-For these reports, supply format, file, title, digits or style.
-The reproducibility manifest distinguishes the original calibration
-(\code{calibration_mfrmr}), a separate rater split for ability comparisons
-(\code{group_refit_mfrmr}, when used), and report generation (\code{report_mfrmr}).
-A saved fit with no recorded package version is labelled \code{unknown}.
-Assessment reports also list the original G-study version (\code{g_study_mfrmr})
-and estimator (\code{g_study_method}) when variance components are attached.
+Supply a workflow to summarize the assessment or name one \code{rater}
+to prepare individual feedback. Supply a scoring batch to review new
+scores under fixed calibration. Start with the opening summary.
+Check who was included, which decisions are pending and why.
+The default returns Markdown for review before sharing.
 }
 \details{
-Read the opening summary for the decision and its denominator. For
-latent mean differences, check the subtraction order, the target and
-the calibration assumptions in the detailed tables. An unavailable
-comparison has no estimated direction. Save the exact request and the
-unrounded result from \code{summary(wf, group_contrasts = request,
-se_type = "sandwich")$report_tables[["Latent group contrasts"]]}
-with the report. For a direct fit, the corresponding table is in
-\code{summary(fit, group_contrasts = request, se_type = "sandwich")$group_contrasts}.
+\subsection{Reading an assessment report}{
+Check the calibration status before interpreting uncertainty. During
+calibration review the main facet, step and rater tables omit standard
+errors and feedback cards omit adjusted scores. A standalone card keeps
+the descriptive location if weights alone prompted review. Follow
+\link{mfrmr_messages} to investigate a hold.
 
-These are diagnostic reports. Before quoting results, select the relevant
-estimates, units, uncertainty basis, denominators and modelling assumptions.
-The chosen screening limits are operational settings. A screening pass
-does not establish a rater's suitability. Check the original literature
-and the target journal's reporting requirements separately.
+For a planned roster, distinguish assigned cells with no input rows
+from those with only unusable ratings. The denominator is the number
+of planned cells for that level. Each facet summarizes the same
+assignments. Compare equal-count plans in the D-study section.
 
-In the report and individual cards, \code{RatingRows} counts retained
-positive-weight ratings. Observed means use their weights and include
-extreme scores. \code{DiagnosticWeight} and \code{DiagnosticObsAvg}
-describe the ratings used for fit statistics. \code{Fair(M)} is a model
-expectation under reference conditions.
-For a weighted fit, \code{WeightSum} adds the weights of those rows.
-A positive rater sign makes higher fitted locations more lenient.
-Word reports number their tables, split wide tables into parts with a
-repeated identifier, and use the selected Infit basis for the rater audit.
-With \code{include_rater_cards = TRUE} the overall Word report includes
-brief individual review notes. Use \code{rater} for a detailed card.
-For manuscript sharing, check IDs, examples and unexpected ratings even
-when cards are omitted. Review page breaks in the destination editor.
+\code{RatingRows} counts retained positive-weight ratings. \code{WeightSum} adds
+their weights. Observed means weight those scores, including extremes.
+\code{DiagnosticWeight} and \code{DiagnosticObsAvg} describe the rows used for fit.
+Fair(M) gives a model expectation in rubric units under reference
+conditions. Under the default sign a higher rater location predicts
+lower ratings. With \code{direction}, the report and the individual rater
+card show the endpoint meanings and the decision rule. Check the
+category use table before interpreting the observed range. The report
+includes the count grid with plots for up to 24 raters and 18 grades.
+}
+\subsection{Using rater feedback}{
+A focused card describes severity rank in a connected panel, rubric
+scores, fit, dispersion and the largest unexpected ratings. Rater SDs
+use unweighted scores. Endpoint counts use each rating's applicable
+limits. Between-criterion residual correlations need matched performance
+contexts and are withheld when the observed scores do not vary.
 
-The assessment report includes a factual
-\emph{Model Specification and Scale Identification (Methods Draft)} paragraph
-(also accessible programmatically as \code{summary(fit)$methods_specification}
-and \code{summary(wf)$methods_specification}) stating the model, estimator,
-package version, declared rubric scale, facet polarity, centering and person
-population origin constraints, anchor counts, and GPCM scale-unit
-identification (plus DFF, drift, and testlet specifications for workflows).
-It also includes anchor constraint and DFF purification tables when applicable,
-and optional figure embedding via \code{include_plots = TRUE}. It also includes estimator and scoring settings, agreement and its
-conditional model expectation, reliability and homogeneity screens, anchor
-displacement, observed design connectivity and available multivariate G-Study
-results. The homogeneity test uses diagonal ModelSE variances and is a screen.
-Group displacement is a conditional one-step common location shift with other
-measures fixed. The method notes describe the assumptions for each result.
-\code{summary(wf, reference_plan = ..., fair_level = ...)} exposes the metadata
-and these tables for programmatic use.
+\code{InputRow} indexes the supplied data, starting at one. Only finite
+standardized residuals contribute to the unexpected count. During review,
+these residuals describe the provisional fit. Check the original
+records. A large residual alone cannot establish an error, and passing
+a screen cannot establish suitability.
 
-With a planned roster, the assignment gap table separates cells without
-matching input rows from those with only unusable ratings. The denominator
-is the number of planned cells for that level. Each facet summarizes the
-same assignments. The rater table uses unweighted score SDs and counts
-endpoints against the applicable rubric limits for each rating.
+Only tested pairwise contrasts enter the ranking. A separate table
+counts withheld comparisons by reason. Use \code{summary(wf)$pairwise_bias}
+for all rows. The differential facet functioning (DFF) screen examines
+rater severity across groups. Read group counts, exclusions and next
+checks in the full report or the selected rater's card.
+}
+\subsection{Comparing latent group means}{
+Use \code{group_contrasts} to study differences in mean ability. Check the
+subtraction order, target, adjustment and calibration assumptions.
+An unavailable comparison has no estimated direction. Preserve the
+exact request and unrounded results. For a workflow, call
+\code{summary(wf, group_contrasts = request, se_type = "sandwich")} and
+keep \code{report_tables[["Latent group contrasts"]]}. The corresponding
+direct fit summary stores \verb{$group_contrasts}.
+}
+\subsection{Reporting methods and limitations}{
+\code{summary(wf)$methods_specification} and \code{summary(fit)$methods_specification}
+give the model, estimator, version, rubric, signs, centering, population
+origin, anchor counts and GPCM scale identification. The workflow also
+describes DFF, drift and testlet settings when available. Check the
+original literature and the journal's requirements before using the draft.
 
-A focused rater report describes severity rank in a connected panel, rubric
-scores, fit, score dispersion, matched criterion residual correlations and the
-largest unexpected ratings. Only correlations between criteria require
-matched performance contexts. A large residual alone cannot establish an
-incorrect rating. Residual correlations are withheld
-when the corresponding observed scores do not vary. Review the source rating records
-before interpreting a screening result.
+The report includes available agreement, conditional expected agreement,
+reliability, anchor constraints and displacement, purification, design
+connectivity and multivariate G-study results. For free facet levels the
+homogeneity test uses their joint model covariance. Check the test status
+and reason separately from descriptive reliability. Group displacement estimates a one-step
+common location shift holding other measures fixed. Request the tables
+and metadata using \code{summary(wf, reference_plan = ..., fair_level = ...)}.
+
+For sharing, replace identifying labels before fitting. Review identifiers,
+examples and unexpected ratings even if you omit the cards. Word splits
+wide tables with repeated identifiers and uses the selected Infit basis.
+The overall Word report gives brief individual notes when requested.
+Check page breaks in the destination editor.
+}
+\subsection{Scoring batches and reproducibility}{
+For a batch use only \code{format}, \code{file}, \code{title}, \code{digits} and \code{style}.
+The report shows WLE for ordinary fits or EAP for testlet fits,
+conditional uncertainty, status, rating row events and a reproducibility
+manifest. Check requested cut points in logits and sensitivity to
+omitting each level when available. Workflow Fair(M) cutoffs use rubric
+points.
+
+The manifest distinguishes \code{calibration_mfrmr}, \code{group_refit_mfrmr}
+for a separate rater split when used, and \code{report_mfrmr}. A missing
+version is labeled \code{unknown}. When variance components are available,
+assessment reports give \code{g_study_mfrmr} and \code{g_study_method}.
+}
 }
 \examples{
-d <- mfrmr_example_core
+d <- load_mfrmr_data("example_core")
+basic <- mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score",
+                       rating_min = 1, rating_max = 4)
+# Read the opening of one rater's card before sharing any feedback.
+card <- render_mfrm_report(basic, rater = "R01")
+cat(head(strsplit(card, "\n", fixed = TRUE)[[1]], 7), sep = "\n")
+
+# For a group comparison, specify the population model before fitting.
 p <- unique(d[c("Person", "Group")])
 # Synthetic pre-scores with the same range but different group means.
 p$X <- rep(c(-1.5, -.5, .5, 1.5, -1.5, -.5), length.out = nrow(p))
@@ -219,5 +247,10 @@ grep("Latent ability difference|comparisons,|Primary comparison", lines,
 tmp_html <- tempfile(tmpdir = tempdir(), fileext = ".html")
 render_mfrm_report(wf, format = "html", file = tmp_html,
                    group_contrasts = request, contrast_se_type = "sandwich")
+stopifnot(file.size(tmp_html) > 0)
 unlink(tmp_html)
+}
+\seealso{
+\code{\link[=format_mfrm_table]{format_mfrm_table()}} for one table and \code{\link[=augment]{augment()}} for
+the rating records behind unexpected scores.
 }

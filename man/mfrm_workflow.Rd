@@ -2,7 +2,7 @@
 % Please edit documentation in R/workflow.R
 \name{mfrm_workflow}
 \alias{mfrm_workflow}
-\title{Initialize a Pipeable Many-Facet Assessment Workflow}
+\title{Check a rating design or reuse a calibration}
 \usage{
 mfrm_workflow(
   data,
@@ -18,11 +18,12 @@ mfrm_workflow(
   rater_panels = NULL,
   testlet = NULL,
   rating_levels = NULL,
-  missing_codes = NULL
+  missing_codes = NULL,
+  direction = NULL
 )
 }
 \arguments{
-\item{data}{A \code{data.frame} of observed ratings.}
+\item{data}{A data frame with one row per rating. Keep the original scores.}
 
 \item{person}{Character string naming the person identifier column.}
 
@@ -31,65 +32,82 @@ mfrm_workflow(
 \item{score}{Character string naming the numeric rating column.}
 
 \item{rater_facet}{Column identifying the scorer. With multiple facets,
-specify it if no name or several names suggest a rater.}
+specify it if no name or several names suggest a rater.
+When attaching a fit this must agree with the scorer already recorded
+in \code{rating_records$rater} or a saved workflow.}
 
-\item{occasion}{Optional character string naming the rating occasion/wave column for Markov rater drift modeling.}
+\item{occasion}{Optional occasion column for the companion Markov
+model of changes in rater severity.}
 
-\item{testlet}{Optional character vector of length 1 or 2 naming nested random-testlet block column(s) within person (e.g., \code{"Rater"} or \code{c("Task", "Rater")}) to run a companion \code{\link{fit_mfrm_testlet}} audit.}
+\item{rating_min, rating_max}{Lower and upper integer grades allowed by the rubric.}
 
-\item{rating_min, rating_max}{Optional integer rubric bounds.}
+\item{fit}{Optional \code{mfrm_fit} calibration or its linked result from
+\code{\link[=anchor_to_baseline]{anchor_to_baseline()}}. Provide matching bounds and the same person,
+ordered facet, score and weight columns. Retained rows must match in their
+original order. Refit if required data are unavailable. See \link{mfrmr_migration}.
+Continue directly with \code{\link[=step_mfrm_gtheory]{step_mfrm_gtheory()}} or \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}}.}
 
-\item{rating_levels}{All allowed numeric grades in increasing order, including
-unused grades. Supply instead of integer bounds. An attached fit carries its
-rubric. Give the workflow the original grades.}
-
-\item{missing_codes}{Optional missing codes as in \code{\link{fit_mfrm}}.
-Use here to apply them before the initial design check and during measurement.
-Omit when attaching a fit to reuse its settings.}
-
-\item{fit}{Optional \code{mfrm_fit} calibration from \code{fit_mfrm()},
-or its linked result from \code{\link{anchor_to_baseline}}.
-Provide matching bounds and the same person, ordered facet, score and
-weight columns. Retained rows must match in their original order.
-Refit from the original specification if a saved calibration lacks the
-required data. See \code{\link{mfrmr_migration}}.
-Continue with \code{\link[=step_mfrm_gtheory]{step_mfrm_gtheory()}} or
-\code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}} directly.}
-
-\item{rater_panels}{Optional named character vector assigning rater IDs to panels for effective resistance.}
 \item{expected_design}{Optional score-free roster of planned rating cells.
 After measurement, the fitted \code{rating_records$plan} supplies the roster
 if this argument is omitted.
 With a roster, \code{summary(wf)$missing_by_level} gives the full breakdown
-from \code{\link{describe_mfrm_data}}. The report lists levels with assignment gaps.
+from \code{\link[=describe_mfrm_data]{describe_mfrm_data()}}. The report lists levels with assignment gaps.
 When attaching a fit, a conflicting roster retains the coverage check
-and withholds person inference until the assignments are reconciled.
-Use the original calibration and reconcile the plans before refitting
-or freezing the attached calibration.}
+and withholds person inference until the assignments are reconciled.}
+
+\item{rater_panels}{Optional named character vector assigning rater IDs to panels for effective resistance.}
+
+\item{testlet}{One or two nested block columns within person,
+for example \code{"Rater"} or \code{c("Task", "Rater")}, for a companion
+\code{\link[=fit_mfrm_testlet]{fit_mfrm_testlet()}} analysis.}
+
+\item{rating_levels}{All allowed numeric grades in increasing order, including unused
+grades. Supply instead of integer bounds. An attached fit carries its rubric.}
+
+\item{missing_codes}{Missing codes as in \code{\link[=fit_mfrm]{fit_mfrm()}} for the design check and measurement.
+Supply original ratings. Omit when attaching an existing fit.}
+
+\item{direction}{Optional named list with plain-text \code{construct}, \code{low_label}
+and \code{high_label}. Declare both rubric endpoints or all \code{rating_levels}.
+These labels describe the recorded grades. They never reverse scores.
+With labels, \code{decision} defaults to \code{"none"} and cuts are rejected.
+Select \code{"higher"} for Fair(M) at or above each cut or \code{"lower"} for
+Fair(M) at or below it. With \code{direction = NULL}, supplying cuts keeps
+the historical higher-passes rule. No cuts means no classifications.
+Attaching a fit preserves its labels. See \code{\link[=mfrm_analysis]{mfrm_analysis()}} for an example.}
 }
 \value{
-A \code{tidymfrm} workflow object.
+A \code{tidymfrm} workflow with \verb{$spec} (the column names and settings),
+\verb{$connectivity}, and the supplied \verb{$fit} if present.
 }
 \description{
-Check whether raters share a connected assignment network before fitting.
-Without a supplied \code{fit} this step leaves \code{wf$fit} empty. A connected
-design can still have missing assignments, confounded effects or
-unusable categories. Record the planned roster and the full rubric
-bounds even if some categories never appear.
-
-Creates a \code{tidymfrm} workflow specification and immediately executes a fast
-C++ graph connectivity and category-support audit via
-\code{\link[=check_mfrm_connectivity]{check_mfrm_connectivity()}}. Pipe into \code{\link[=step_mfrm_measure]{step_mfrm_measure()}},
-\code{\link[=step_mfrm_gtheory]{step_mfrm_gtheory()}}, \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}}, and \code{\link[=render_mfrm_report]{render_mfrm_report()}},
-or run everything in one call with \code{\link[=tidymfrm]{mfrm_analysis()}}.
+Are the raters connected, and which planned ratings are absent?
+Supply a table with one row per rating and name the person, facet
+and score columns. Check \code{glance(wf)$connected} and, if you supplied
+a plan, \code{summary(wf)$planned_coverage}. This step checks the design.
+It leaves \code{wf$fit} empty unless you attach a calibration.
 }
 \details{
-When reading a saved workflow, check \code{summary(wf)} for \code{gtheory_reason},
-\code{dff_reason}, \code{drift_reason} and \code{testlet_reason}. Changes to study scores,
-group labels, occasions or blocks can invalidate the corresponding analysis
-even when the calibration still applies. Rerun the affected step. A separate
-\code{g_data} retains its own basis. In \code{augment(wf)}, \code{.row_id} indexes the current
-input and \code{.calibration_row} indexes the original calibration when known.
+\subsection{Choosing the next step}{
+\code{\link[=check_mfrm_connectivity]{check_mfrm_connectivity()}} checks the graph and category support.
+A connected graph can still hide missing assignments, confounded
+effects or unused categories. Declare the complete rubric, including
+unobserved endpoints. Use a score-free plan to distinguish a missing
+rating from a cell that was never assigned.
+
+Use \code{\link[=step_mfrm_measure]{step_mfrm_measure()}} to calibrate or attach a matching \code{\link[=fit_mfrm]{fit_mfrm()}}
+result here to avoid refitting. Then run \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}} to review
+raters. \code{\link[=step_mfrm_gtheory]{step_mfrm_gtheory()}} can also run before calibration. For all
+three steps in one call, use \code{\link[=mfrm_analysis]{mfrm_analysis()}}.
+}
+\subsection{Reopening a saved analysis}{
+Check \code{summary(wf)} for \code{gtheory_reason}, \code{dff_reason}, \code{drift_reason}
+and \code{testlet_reason}. Changes to study scores, group labels, occasions
+or blocks can invalidate one analysis even when the calibration still
+applies. Rerun the affected step. Separate \code{g_data} retains its own
+basis. In \code{\link[=augment]{augment()}}, \code{.row_id} indexes the current input and
+\code{.calibration_row} indexes the original calibration when known.
+}
 }
 \examples{
 # The planned assignments contain no scores. Keep them separate.
@@ -100,5 +118,13 @@ wf0 <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
 # All 48 people are connected, although six assigned cells are missing.
 glance(wf0)[c("n_person", "connected", "n_subsets", "inference_status")]
 summary(wf0)$planned_coverage[c("ExpectedCells", "MissingExpectedCells")]
-stopifnot(is.null(wf0$fit), wf0$connectivity$connected)
+stopifnot(is.null(wf0$fit), wf0$connectivity$connected,
+          summary(wf0)$planned_coverage$MissingExpectedCells == 6)
+# Locate missing assignments before deciding whether to collect more ratings.
+gaps <- summary(wf0)$missing_by_level
+head(gaps[c("Facet", "Level", "ExpectedCells", "AbsentCells", "ExcludedCells")])
+}
+\seealso{
+\code{\link[=describe_mfrm_data]{describe_mfrm_data()}} for counts by level and
+\code{\link[=render_mfrm_report]{render_mfrm_report()}} for a report after measurement.
 }

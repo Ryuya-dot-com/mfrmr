@@ -1,0 +1,94 @@
+test_that("declared dependence follows local tests, group refits and exported tables", {
+  d <- load_mfrmr_data("example_core")
+  names(d)[names(d) == "Criterion"] <- "Task"
+  run <- function(k) {
+    x <- if (k==1) d else do.call(rbind, lapply(seq_len(k), function(i)
+      transform(d, Criterion = paste0("C", i))))
+    fs <- if (k==1) c("Rater","Task") else c("Rater","Task","Criterion")
+    records <- list(plan=x[c("Person",fs)], rater="Rater", missing="none", sharing="random",
+                    dependence=if (k==1) "independent" else "halo")
+    wf <- mfrm_workflow(x, "Person", fs, "Score", rating_min=1, rating_max=4)
+    step_mfrm_measure(wf, method="JML", rating_records=records)
+  }
+  extract <- function(w) {
+    tabs <- export_facets_tables(w$fit, format="list", interaction_facets=c("Rater","Task"))
+    y <- tabs[[3L]]
+    y[y[["Target element"]]=="R04" & y[["Context 1"]]=="Content" & y[["Context 2"]]=="Language", ]
+  }
+  one <- run(1)
+  eight <- run(8)
+  a <- extract(one)
+  b <- extract(eight)
+  expect_equal(a[["Target Contrast"]], -.3570739, tolerance=1e-6)
+  expect_equal(a[["Target Contrast"]], b[["Target Contrast"]], tolerance=1e-6)
+  expect_equal(a[["pAdj (holm)"]], 1)
+  expect_true(is.na(b[["pAdj (holm)"]]) && is.na(b[["Joint S.E."]]))
+  expect_match(b$Reason,"local_dependence")
+  z <- step_mfrm_diagnose(eight, readiness_scope="partial")
+  expect_true(all(is.na(z$diagnostics$bias$pairwise$pAdj)))
+  expect_true(all(is.na(z$diagnostics$bias$table$Lower95)))
+  expect_true(all(z$diagnostics$bias$pairwise$NTested==0))
+  report <- render_mfrm_report(unserialize(serialize(z,NULL)),include_rater_cards=FALSE)
+  expect_match(report,"local_dependence")
+  expect_false(grepl("R04.*Content.*Language.*-0[.]357.*0[.]007", report))
+  expect_true(all(is.finite(estimate_bias(one$fit)$pairwise$pAdj)))
+})
+
+test_that("model and sandwich precision cannot certify duplicated evidence", {
+  d <- subset(load_mfrmr_data("example_core"), Criterion=="Accuracy")
+  x <- do.call(rbind,lapply(1:4,function(j) transform(d,Criterion=paste0("C",j))))
+  x$Group <- ifelse(as.integer(factor(x$Person)) %% 2 == 0,"A","B")
+  f <- fit_mfrm(x,"Person",c("Rater","Criterion"),"Score",
+                bias_facets=c("Rater","Criterion"),rating_records=list(dependence="halo"))
+  expect_true(NROW(f$local_bias)>0 && all(is.na(f$local_bias$pValue)))
+  for (type in c("model","sandwich")) {
+    m <- mfrm_contrasts(f,list(R04_R02=c(R04=1,R02=-1)), "Rater",
+                        tolerance=.30,se_type=type, readiness_scope="partial")
+    s <- summary(m)
+    expect_equal(s$Estimate,.6068175,tolerance=1e-6)
+    expect_identical(s$Decision,"hold")
+    expect_identical(s$Status,"local_dependence")
+    expect_true(is.na(s$SE) && is.na(s$Lower) && is.na(s$Upper))
+    expect_true(all(is.na(confint(f,se_type=type))))
+    expect_error(vcov(f,se_type=type),"local_dependence")
+  }
+  expect_true(all(is.na(tidy(f)$std.error)))
+  expect_true(all(is.na(analyze_dff(f, "Rater", "Group",method="mml_lrt")$table$pAdj)))
+  expect_warning(j <- estimate_bias(f, "Rater","Criterion",method="joint"),"Nested LRT")
+  expect_true(all(is.na(j$table$pAdj)))
+  expect_true(NROW(j$joint_fit$interactions)>0 && all(is.na(j$joint_fit$interactions$pValue)))
+  cmp <- mfrm_plan_comparison(f)
+  expect_true(all(is.na(cmp$comparison$Phi) & cmp$comparison$DStudyStatus=="local_dependence"))
+  expect_true(all(is.finite(cmp$comparison$LatentSE)))
+})
+
+test_that("a D-study cannot turn selected rows into a recommendation, in either order", {
+  d <- load_mfrmr_data("example_core")
+  fs <- c("Rater","Criterion")
+  x <- d[abs(d$Score - ave(d$Score,d$Person)) < 1.5, ]
+  rec <- list(plan=d[c("Person",fs)],rater="Rater",dependence="independent",
+              sharing="random",missing="score")
+  prep <- mfrm_workflow(x,"Person",fs,"Score")
+  before <- step_mfrm_gtheory(prep)
+  target <- function(w) min(w$gtheory$recommended_for_phi$TotalRatingsPerPerson)
+  expect_equal(target(before),6)
+  held <- step_mfrm_measure(before,rating_records=rec)
+  expect_null(held$gtheory)
+  expect_match(held$gtheory_reason,"score_dependent_missing")
+  bad <- mfrm_analysis(x,"Person",fs,"Score",measure=list(rating_records=rec))
+  expect_null(bad$gtheory)
+  expect_match(summary(bad)$gtheory_reason,"score_dependent_missing")
+  expect_error(mfrm_d_study(bad), "score_dependent_missing")
+  expect_false(grepl("For the Phi target",render_mfrm_report(bad)))
+  expect_null(step_mfrm_gtheory(bad,g_data=x[nrow(x):1,])$gtheory)
+  bad$gtheory <- before$gtheory
+  expect_true(is.na(glance(unserialize(serialize(bad,NULL)))$phi_coef))
+  ok <- step_mfrm_gtheory(bad,g_data=d)
+  expect_equal(target(ok),12)
+  expect_equal(subset(tidy(ok,"d_study"), Rater==3 & Criterion==2)$Phi,.7305753,tolerance=1e-6)
+  expect_identical(glance(ok)$person_interval_status,"withheld")
+  independent <- transform(d,Person=paste0("pilot-",Person))
+  expect_equal(target(step_mfrm_gtheory(held,g_data=independent)),12)
+  expect_equal(target(step_mfrm_gtheory(step_mfrm_measure(prep,
+    rating_records=utils::modifyList(rec,list(missing="random"))))),6)
+})

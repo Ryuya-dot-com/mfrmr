@@ -355,7 +355,7 @@
         paste0("Unused argument(s) in ", method, " (", paste(labels, collapse = ", "), "). ", hint),
         class = "mfrm_unused_argument", arguments = supplied))
 }
-#' @export
+
 predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs", "prob", "link", "fair",
     "wle", "eap"), person_data = NULL, facet_data = NULL, se.fit = FALSE, ..., theta = NULL,
     population_reference = NULL) {
@@ -558,6 +558,9 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
     scored <- if (is.null(newdata)) enc$person0 + 1L else m_p
     hold <- .mfrm_person_record_hold(object)
     held <- nzchar(hold) & !is.na(scored) & !(scored %in% which(is.finite(enc$person_anchor)))
+    # Even a supplied ability uses the fitted structural covariance.
+    record <- .mfrm_record_reason(object)
+    if (nzchar(record)) return(list(fit = val, se.fit = se_out, inference_reason = rep(record, length(val))))
     if (is.null(object$facets$MLEEstimate) && .mfrm_readiness(object)$ready && all(is.finite(V))) {
         G <- .mfrm_prediction_gradient(object, newdata, ev, th_row, base_eta, sg0, alpha_row, type, facet_data, pop_X_new = pop_pred_X)
         ok <- is.finite(val)
@@ -571,14 +574,14 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
     out
 }
 
-#' @export
+
 fitted.mfrm_fit <- function(object, type = c("response", "probs", "prob"), ...) {
     .mfrm_validate_fit(object)
     type <- match.arg(type)
     predict.mfrm_fit(object, newdata = NULL, type = type, ...)
 }
 
-#' @export
+
 residuals.mfrm_fit <- function(object, type = c("response", "pearson", "standardized"), ...) {
     .mfrm_validate_fit(object)
     type <- match.arg(type)
@@ -622,7 +625,7 @@ residuals.mfrm_fit <- function(object, type = c("response", "pearson", "standard
         "Quadrature stability was not established. Use logLik, AIC and BIC for diagnostics only. Inspect quadrature_check before comparing models."
 }
 
-#' @export
+
 logLik.mfrm_fit <- function(object, ...) {
     .mfrm_validate_fit(object)
     note <- .mfrm_quadrature_note(object)
@@ -662,23 +665,23 @@ logLik.mfrm_fit <- function(object, ...) {
     out
 }
 
-#' @export
+
 AIC.mfrm_fit <- function(object, ..., k = 2) {
     .mfrm_information_criteria(c(list(object), list(...)), match.call(expand.dots = FALSE), "AIC", k)
 }
 
-#' @export
+
 BIC.mfrm_fit <- function(object, ...) {
     .mfrm_information_criteria(c(list(object), list(...)), match.call(expand.dots = FALSE), "BIC")
 }
 
-#' @export
+
 nobs.mfrm_fit <- function(object, ...) {
     .mfrm_validate_fit(object)
     object$n_obs
 }
 
-#' @export
+
 formula.mfrm_fit <- function(x, ...) {
     .mfrm_validate_fit(x)
     if (!is.null(x[["formula"]])) return(x$formula)
@@ -687,18 +690,21 @@ formula.mfrm_fit <- function(x, ...) {
     is_dum <- enc$facet_dummy[seq_along(base_f)]
     main_terms <- base_f[is.na(is_dum) | is_dum == 0L]
     if (!length(main_terms)) main_terms <- base_f
-    int_terms <- names(enc$interaction_meta)
-    terms <- c(main_terms, int_terms)
-    stats::as.formula(paste("~", paste(terms, collapse = " + ")), env = baseenv())
+    # A facet name is a single symbol even when it contains spaces or operators.
+    interactions <- lapply(enc$interaction_meta, function(im)
+        call(":", as.name(im$facet_a), as.name(im$facet_b)))
+    terms <- c(lapply(main_terms, as.name), interactions)
+    rhs <- Reduce(function(a, b) call("+", a, b), terms)
+    stats::as.formula(call("~", rhs), env = baseenv())
 }
 
-#' @export
+
 weights.mfrm_fit <- function(object, ...) {
     .mfrm_validate_fit(object)
     as.numeric(object$encoding$weight)
 }
 
-#' @export
+
 deviance.mfrm_fit <- function(object, ...) {
     .mfrm_validate_fit(object)
     ll <- as.numeric(stats::logLik(object))

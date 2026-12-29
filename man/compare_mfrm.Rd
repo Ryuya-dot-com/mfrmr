@@ -1,12 +1,22 @@
 \name{compare_mfrm}
 \alias{compare_mfrm}
-\title{Compare Many-Facet Models, Person Scores and Facet Contrasts}
+\title{Compare Model Fit, Changes in Scores or Alternative Rating Plans}
 \description{
-For an additive and a testlet MML model, also reports the sensitivity of
-person scores, classifications and facet contrasts to shared block effects.
-For ordinary fits, compares two or more fitted Many-Facet models by log-likelihood, \code{AIC}, \code{BIC}, and (when \code{nested = TRUE} or called via \code{anova()}) formal likelihood-ratio tests after algebraically verifying affine parameter-subspace nesting across facet locations, step constraints, and GPCM log-slopes. Individual \code{AIC} and \code{BIC} values are always retained, whereas \code{DeltaAIC} and \code{DeltaBIC} are reported only when all compared models share the same unpenalized \code{MML} or \code{CML} likelihood, identical retained observations and weights, compatible integration settings, and numerically eligible converged calibrations.
+Use fits on the same ratings to ask whether a more flexible model
+helps. Read \code{comparison_basis} before ranking models by AIC or BIC.
+For an additive and a testlet fit, start with \code{score_summary}
+to see how many people can be compared. For alternative staffing
+plans, pass one D-study and read \code{comparisons}.
 }
 \details{
+For ordinary fits, differences in AIC and BIC require the same
+unpenalized MML or CML likelihood, observations, weights and compatible
+integration settings. Both calibrations must be numerically eligible.
+Individual criterion values may still be present when differences are
+unavailable. Setting \code{nested = TRUE} requests a likelihood-ratio
+test after checking that the simpler model's parameter space lies
+within the larger one, including locations, steps and GPCM log slopes.
+
 For ordinary fits, first check \code{comparison_basis$ic_comparable}.
 Each delta is the criterion minus its smallest value in this set. Zero
 marks the preferred fit under that criterion. AIC and BIC can favor
@@ -142,15 +152,28 @@ cmp$table
 cmp$lrt
 stopifnot(abs(cmp$lrt$ChiSq - 2 * diff(cmp$table$LogLik)) < 1e-8)
 
-# Illustrative cut and tolerance. Specify these from local scoring policy.
+# The zero-logit rule below differs from 2.50 rubric points in Get Started.
+# Check the actual conversion on the same calibration before switching rules.
+w <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score", fit = fit_rsm)
+rule <- summary(step_mfrm_diagnose(w, cut_scores = list(fair = 2.50)))$decisions
+person <- tidy(fit_rsm, "persons")
+rule[c("CutFairM", "CutLogit", "PassCount", "DecisionEligible")]
+person[person$term == "P039", c("term", "estimate", "fair_m")]
+c(rubric = rule$PassCount, zero_logits = sum(person$estimate >= 0))
+# Only use a common finite CutLogit on a matching scale. Do not round it.
+# Here we deliberately choose zero logits for a different policy.
 # Use the saved testlet fit for all 48 people in this data set.
 # The 12-person pilot in the fit_mfrm_testlet() example uses fewer ratings.
 block <- readRDS(system.file("examples", "core-testlet.rds",
                              package = "mfrmr", mustWork = TRUE))
-sensitivity <- compare_mfrm(fit_rsm, block, cut_scores = c(pass = 0),
+sensitivity <- compare_mfrm(fit_rsm, block, cut_scores = list(logit = c(pass = 0)),
     facet_contrasts = list(pair = c(R01 = 1, R02 = -1)), tolerance = .30)
 # EAPs can change without moving anyone across the cut.
 sensitivity$score_summary
+# Read the denominator first. Zero changes differs from no comparable pair.
+stopifnot(sensitivity$score_summary$Comparable == 48L,
+          sensitivity$score_summary$Changed == 0L,
+          sensitivity$score_summary$MeanAbsChange > 0)
 sensitivity$classification
 sensitivity$variance_intervals
 sensitivity$contrasts

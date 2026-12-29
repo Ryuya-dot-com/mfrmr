@@ -1,11 +1,12 @@
 \name{make_anchor_table}
 \alias{make_anchor_table}
-\title{Extract Direct Calibration Anchor Tables from a Fitted Model}
+\title{Choose Baseline Locations to Fix in Another Calibration}
 \description{
-Extract finite facet locations and optional person estimates from a
-baseline \code{\link{fit_mfrm}} object in the \code{data.frame(Facet, Level, Anchor)}
-format for a new calibration. Individual ability rows can be used in
-ordinary RSM/PCM JML or MML calibrations.
+Pass a baseline fit and the facet names you intend to hold fixed.
+Match the returned \code{Facet} and \code{Level} to the new rating
+plan before supplying the \code{Anchor} values in logits to
+\code{\link{fit_mfrm}}. To score against the complete saved calibration,
+use \code{\link{mfrm_calibration_bundle}} instead.
 }
 \usage{
 make_anchor_table(
@@ -33,7 +34,10 @@ before fixing values in another calibration. Record the source fit, scale
 orientation and choice of stable levels. Keep full precision for transfer
 and round a copy for display.
 
-The table contains locations only. A later fit treats them as fixed and
+The table contains locations only. Matching labels and a lack of relative
+drift flags cannot establish stability. A shift common to all anchors
+survives neither mean nor median alignment. Use independent evidence of
+stability before linking. A later fit treats the anchors as fixed and
 does not propagate the baseline standard errors. Exporting EAPs with
 unverified quadrature gives a warning. Refit with automatic integration
 before using those values as benchmarks. After nonconvergence,
@@ -56,4 +60,10 @@ anchors <- make_anchor_table(fit_base, facets = "Criterion")
 stopifnot(nrow(anchors) == 4L, !anyDuplicated(anchors$Level),
           setequal(anchors$Level, as.character(ratings$Criterion)))
 anchors
+# The second calibration fixes these criteria at the exported locations.
+# Reuse the same sheet here to check the transfer, not to estimate drift.
+linked <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+                   anchors = anchors, rating_min = 1, rating_max = 4)
+fixed <- subset(linked$facets, Facet == "Criterion")
+stopifnot(all(abs(fixed$Estimate - anchors$Anchor[match(fixed$Level, anchors$Level)]) < 1e-10))
 }

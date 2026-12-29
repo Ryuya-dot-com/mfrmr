@@ -31,6 +31,14 @@ test_that("plain calls and spectral diagnostics remain independent of graph rete
 
 test_that("switching the unit preserves indirect links and separates different scripts", {
   g <- graph_check(response_id = "Script")
+  expect_output(print(g), "Person-rater components: 1")
+  expect_output(print(g), "Response-rater components: 2")
+  expect_output(print(g), "No shared responses link these groups")
+  linked <- graph_check(response_id = "Student")
+  expect_output(print(linked), "assumes one performance per person")
+  expect_false(any(grepl("assumes one performance", capture.output(print(g)))))
+  expect_output(print(linked), "Response-rater components: 1")
+  expect_false(any(grepl("No shared responses", capture.output(print(linked)))))
   persons <- summary(g)
   scripts <- summary(g, unit = "response")
   expect_identical(persons$model, scripts$model)
@@ -71,6 +79,7 @@ test_that("only retained rows determine the graph, including response ID availab
   for (bad in c(NA_character_, "  ")) {
     d$Script[2L] <- bad
     partial <- graph_check(d, response_id = "Script")
+    expect_output(print(partial), "Complete missing response IDs")
     expect_identical(summary(partial), summary(g))
     expect_error(summary(partial, unit = "response"), "missing response ID")
     expect_error(plot(partial, unit = "response"), "missing response ID")
@@ -99,6 +108,8 @@ test_that("facet views work without a rater and reject ambiguous requests", {
   g <- check_mfrm_connectivity(d, "Student", "Task", "Score", keep_graph = TRUE,
                                rater_facet = NULL)
   expect_null(g$rater_linkage)
+  no_rater <- check_mfrm_connectivity(d, "Student", "Task", "Score", response_id = "Script")
+  expect_output(print(no_rater), "Specify rater_facet")
   expect_equal(summary(g)$model$Ratings, 6L)
   expect_error(plot(g), "rater_facet")
   expect_s3_class(plot(g, "facets", facets = c("Student", "Task")), "ggplot")

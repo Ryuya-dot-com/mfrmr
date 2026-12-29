@@ -103,6 +103,14 @@ can use with the documented version.
 
 ## Documentation
 
+For a function help page, start with the question, required input and
+the first result to inspect. Include a short example that runs on its
+own, names the score scale and shows how to read the result. Explain
+the assumptions for a comparison and when to withhold it. Use a longer
+example for optional computations. Keep shared topics searchable by
+all function names. Regenerate only the pages owned by roxygen2.
+Several reference pages are maintained directly in `man/`.
+
 The comparison example and two guides reuse the one-stage testlet fit from
 the `fit_mfrm_testlet()` example. Both suites compare the saved ratings,
 estimates and covariance matrices with a live fit. When the example data or

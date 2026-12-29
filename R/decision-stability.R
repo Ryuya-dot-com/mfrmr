@@ -44,16 +44,16 @@
 # A representable equality is inclusive. Withhold an unresolved nonzero
 # discrepancy instead of rounding it into a pass. The guard is numerical,
 # distinct from the uncertainty of a latent score or calibration.
-.mfrm_cut_pass <- function(x, cut, span = 1, exact = FALSE) {
+.mfrm_cut_pass <- function(x, cut, span = 1, exact = FALSE, lower = FALSE) {
   guard <- pmax(.Machine$double.eps^0.75 * span,
                 8 * .Machine$double.eps * pmax(abs(x), abs(cut)))
-  pass <- x >= cut
+  pass <- if (lower) x <= cut else x >= cut
   pass[!is.finite(x) | (!exact & x != cut & abs(x - cut) <= guard)] <- NA
   pass
 }
 
-.mfrm_point_category <- function(x, cuts) {
-  bin <- findInterval(x, cuts)
+.mfrm_point_category <- function(x, cuts, lower = FALSE) {
+  bin <- findInterval(x, cuts, left.open = lower)
   for (neighbor in list(bin, bin + 1L)) {
     use <- which(neighbor > 0L & neighbor <= length(cuts))
     bin[use[is.na(.mfrm_cut_pass(x[use], cuts[neighbor[use]]))]] <- NA_integer_

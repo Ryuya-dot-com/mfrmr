@@ -7,7 +7,7 @@
 \alias{coef.mfrm_contrasts}
 \alias{vcov.mfrm_contrasts}
 \alias{confint.mfrm_contrasts}
-\title{Signed contrasts of calibrated facet locations}
+\title{Compare raters or panels on a calibrated scale}
 \usage{
 mfrm_contrasts(
   fit,
@@ -24,66 +24,24 @@ mfrm_contrasts(
   selection = NULL
 )
 
-\method{summary}{mfrm_contrasts}(object, ..., tolerance = NULL,
-  type = c("estimates", "influence", "population"))
+\method{summary}{mfrm_contrasts}(
+  object,
+  ...,
+  tolerance = NULL,
+  type = c("estimates", "influence", "population")
+)
+
 \method{print}{mfrm_contrasts}(x, ..., row.names = FALSE, details = FALSE)
+
 \method{coef}{mfrm_contrasts}(object, ...)
+
 \method{vcov}{mfrm_contrasts}(object, ...)
+
 \method{confint}{mfrm_contrasts}(
   object, parm = NULL, level = object$estimates$Level[1L], ...)
 }
 \arguments{
-\item{leave_one_out}{Choose "none" (default), "shared" for persons observed on both
-sides of each contrast, "person" for all retained persons, or "response"
-for each person and response_id combination. All ratings of the selected
-unit are removed together, including ratings by other raters.}
-\item{population_alternative}{Optional second RSM or PCM MML fit of the
-same ratings with different population mean terms or SD assumptions.
-Keep the measurement model, category support, anchors, facet constraints
-and integration settings the same. Both fits use the same contrast weights.}
-\item{selection}{Optional list as in \code{\link{check_mfrm_connectivity}}.
-For a comparison of two raters, use the rater facet, one response per
-person, declared common rating bounds or levels, and an unanchored
-additive RSM or criterion PCM with unit weights and no deletion refits.
-The rules and any first-score ledger are checked against the fitted rows.
-A withheld method stops the contrast. A review warns and records
-\code{SelectionStatus} and \code{SelectionReason}. A candidate still
-requires model checks. With \code{NULL}, no additional rule is assumed.
-Score-dependent loss without verified complete retention, or known loss
-of initial marks used for selection, blocks contrasts even when
-\code{selection} is omitted or partial readiness is requested. A ledger
-can verify random loss of additional ratings when the plan, decisions
-and original marks agree. It cannot restore ratings omitted from the fit.
-A first-score or quota rule recorded in \code{fit_mfrm(rating_records = ...)}
-still applies. Do not override the recorded rule, initial rater or decision.
-Check every initial rater and selection flag against the original roster.
-A fixed quota covering all candidates does not select among them.
-When the sharing rule is unknown and reading counts vary, \code{confint()}
-attaches a \code{selection_review} reminder to the bounds. Check the original
-assignments. Unequal counts alone cannot identify the rule.
-Ordinary CML contrasts are withheld when selection can alter the conditional
-denominator. This option neither adjusts estimates nor changes estimators.
-For background assignment, compare a justified population regression and
-informative within-person links. First-score selection can invalidate ordinary
-CML. For dependence among criteria within a person, compare MML sandwich
-and model SEs. Neither SE corrects bias from an incorrect mean model.}
-\item{readiness_scope}{\code{"strict"} (default) uses the usual calibration
-and contrast checks. With local separation in RSM or PCM fits,
-\code{"partial"} can recover model-based contrasts among non-separated
-levels using the spectral pseudoinverse of the observed information
-on the identified subspace. Free contrasts involving separated levels
-remain withheld as \code{"no_finite_contrast_mle"}.}
-
-\item{type}{Return estimates, deletion influence, or the stored population
-comparison (\code{"population"}).}
-\item{row.names}{Whether to print table row names.}
-
-\item{details}{Expand long contrast definitions and print status codes for flagged rows and
-any arbitrary JML coordinates in a separate diagnostic table.}
-\item{object, x}{A result from \code{mfrm_contrasts()}.}
-\item{parm}{Optional contrast names or positive integer positions.}
-\item{...}{Formatting arguments for the printed table. Other methods accept no additional arguments.}
-\item{fit}{An mfrm_fit or mfrm_testlet calibration.}
+\item{fit}{A calibration from \code{\link[=fit_mfrm]{fit_mfrm()}} or \code{\link[=fit_mfrm_testlet]{fit_mfrm_testlet()}}.}
 
 \item{contrasts}{A uniquely named list of finite numeric weights named by
 levels of one facet. Each vector sums to zero.}
@@ -92,7 +50,6 @@ levels of one facet. Each vector sums to zero.}
 with nonzero weights occur together in multiple facets. The condition
 \code{mfrm_ambiguous_contrast} lists the candidates.}
 
-\item{tolerance}{Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.}
 \item{study_id}{Optional study identifier, repeated in the estimates table.}
 
 \item{level}{Confidence level for two-sided normal Wald intervals.}
@@ -100,7 +57,48 @@ with nonzero weights occur together in multiple facets. The condition
 \item{se_type}{Model-based covariance or, for MML, sandwich covariance.}
 
 \item{response_id}{Optional retained-data column identifying a performance
-within person. Use the person column when each person supplies exactly one performance. An omitted identifier leaves the number of shared performances unspecified.}
+within person. Set this to the person column if one person supplies exactly
+one performance. Without it, shared persons are counted and shared
+performances are unspecified. If a script has several recordings,
+use the recording ID to check whether raters heard identical audio.}
+
+\item{tolerance}{Optional practical tolerance in logits. Supply a nonnegative
+half-width or a lower and upper limit containing zero.}
+
+\item{leave_one_out}{Choose "none" (default), "shared" for persons observed on both
+sides of each contrast, "person" for all retained persons, or "response"
+for each person and response_id combination. All ratings of the selected
+unit are removed together, including ratings by other raters.}
+
+\item{population_alternative}{Optional second RSM or PCM MML fit of the
+same ratings with different population mean terms or SD assumptions.
+Keep the measurement model, category support, anchors, facet constraints
+and integration settings the same. Both fits use the same contrast weights.}
+
+\item{readiness_scope}{\code{"strict"} (default) uses the usual calibration
+and contrast checks. With local separation in RSM or PCM fits,
+\code{"partial"} can recover model-based contrasts among non-separated
+levels using the spectral pseudoinverse of the observed information
+on the identified subspace. Free contrasts involving separated levels
+remain withheld as \code{"no_finite_contrast_mle"}.}
+
+\item{selection}{Optional assignment and second-reading rules as in
+\code{\link[=check_mfrm_connectivity]{check_mfrm_connectivity()}}. See Assignment and additional ratings
+below for when these rules require a review or prevent estimation.}
+
+\item{object, x}{A result from \code{mfrm_contrasts()}.}
+
+\item{...}{Formatting arguments for the printed table. Other methods accept no additional arguments.}
+
+\item{type}{Return estimates, deletion influence, or the stored population
+comparison (\code{"population"}).}
+
+\item{row.names}{Whether to print table row names.}
+
+\item{details}{Expand long contrast definitions and print status codes for flagged rows and
+any arbitrary JML coordinates in a separate diagnostic table.}
+
+\item{parm}{Optional contrast names or positive integer positions.}
 }
 \value{
 An \code{mfrm_contrasts} list containing estimates, the full weight and contrast covariance
@@ -114,9 +112,13 @@ several responses share the same fitted identifiers. Pointwise intervals
 condition on any anchors and step values fixed by design.
 }
 \description{
-Compare two levels or weighted sets of levels on the fitted scale.
-For example, estimate a rater severity difference and check whether its
-interval lies inside, outside or across a prespecified tolerance band.
+How far apart are two raters on the fitted scale? Supply a fit, name the
+facet and give a named list of weights summing to zero for each
+comparison. Give the rater of interest weight +1 and the reference
+rater weight -1. In \code{summary()},
+check \code{Status} before reading \code{Estimate} and its interval in logits.
+With a prespecified tolerance, \code{Decision} compares the entire interval
+with the acceptable range.
 }
 \details{
 \subsection{Reading decisions and tolerance bands}{
@@ -137,18 +139,29 @@ and SE before drawing substantive conclusions.
 
 Check the status of the requested comparison before interpreting its
 sign. If the design cannot identify the difference, the two estimates
-alone cannot establish which rater was stricter.
+alone cannot establish a difference in expected ratings.
 The printed subtraction uses the signs of the weights, regardless of
 input order. Read it with the direction given for a positive estimate.
+When the fit specifies \code{direction}, \code{PositiveLocation} gives the expected
+rating direction and rubric endpoint for the first side of a positive
+contrast, holding other effects constant. For example, a positive
+difference on a negatively oriented rater facet points toward lower
+ratings. A lower rating can indicate less perceived accent. The
+decision rule does not change the fitted contrast.
 Inspect \code{x$weights} for the exact coefficients of each contrast.
-The Note column explains withheld or flagged intervals. When weak scale
+Inspect \code{x$panel_size} for the full calibration sample and
+\code{SharedPersons} for overlap in this comparison. See \code{\link[=fit_mfrm]{fit_mfrm()}}.
+The \code{Note} column explains withheld or flagged intervals and warns
+about short series for JML and Jeffreys JML. When weak scale
 identification is the only issue in an unpenalized GMFRM JML fit with joint
 information, available Wald limits carry a warning and the status
 \code{scale_weakly_identified}. These limits are for review only.
 Only intervals with \code{provided} status can support tolerance decisions.
 An interval wholly inside the closed band supports equivalence, an interval
 strictly above or below prompts directional review, and other rows stay on hold.
-Intervals are pointwise. Account for multiplicity when selecting contrasts. Call \code{summary(result, tolerance = ...)} to apply a different band to the stored limits.
+Intervals are pointwise. Account for multiplicity when selecting contrasts.
+Call \code{summary(result, tolerance = ...)} to apply a different band to the
+stored limits.
 
 Read \code{Decision} beside \code{Interpretation}. A hold marked "Not identified"
 has no unique estimate. Check the assignment and common criteria.
@@ -168,10 +181,45 @@ at its attainable limit or a population variance hold. A boundary in
 the full fit alone cannot establish separation of this specific contrast.
 Check \link{mfrmr_messages} for the individual diagnostics.
 
-Use \code{summary()} for the complete contrast table, \code{coef()} for named
-estimates and \code{vcov()} for their joint covariance. \code{confint()} returns
-two-sided Wald limits at the stored confidence level or a supplied level.
-Withheld and flagged intervals carry named \code{reason_code} values.
+\code{summary(cmp)} returns the contrast data frame directly. Extract
+\code{summary(cmp)$Estimate} or \code{summary(cmp)$SE} without an extra list level.
+Use \code{coef()} for named estimates
+and \code{vcov()} for their joint covariance. \code{confint()} returns two-sided Wald
+limits at the stored confidence level or a supplied level. Withheld and flagged intervals
+carry named \code{reason_code} values.
+}
+
+\subsection{Assignment and additional ratings}{
+To supply \code{selection} for two raters, use the rater facet, one response per
+person, declared common rating bounds or levels, and an unanchored
+additive RSM or criterion PCM with unit weights and no deletion refits.
+The rules and any first-score ledger are checked against the fitted rows.
+A withheld method stops the contrast. A review warns and records
+\code{SelectionStatus} and \code{SelectionReason}. A candidate still
+requires model checks. With \code{NULL}, no additional rule is assumed.
+
+Score-dependent loss without verified complete retention, or known loss
+of initial marks used for selection, blocks contrasts even when
+\code{selection} is omitted or partial readiness is requested. A ledger
+can verify random loss of additional ratings when the plan, decisions
+and original marks agree. It cannot restore ratings omitted from the fit.
+A first-score or quota rule recorded in \code{fit_mfrm(rating_records = ...)}
+still applies. Do not override the recorded rule, initial rater or decision.
+Check every initial rater and selection flag against the original roster.
+A fixed quota covering all candidates does not select among them.
+
+For CML, when the sharing rule is unknown and reading counts vary,
+\code{confint()}
+attaches a \code{selection_review} reminder to the bounds. Check the original
+assignments. Unequal counts alone cannot identify the rule.
+Ordinary CML contrasts are withheld when selection can alter the conditional
+denominator. This option neither adjusts estimates nor changes estimators.
+
+For background assignment, compare a justified population regression and
+informative within-person links. First-score selection can invalidate ordinary
+CML. When checking sensitivity to possible dependence, compare MML
+sandwich and model SEs. Neither corrects a misspecified mean. With
+declared halo effects, both intervals and decisions are withheld.
 }
 
 \subsection{MML population assumptions}{
@@ -194,7 +242,8 @@ RSM and PCM fits with ordinary step and facet parameterizations.
 The calibration as a whole stays under review. This exception does not
 waive other readiness failures.
 
-For MML fits from \code{fit_mfrm()}, \code{SinglePerson} flags a contrast that
+For MML fits from \code{fit_mfrm()} or \code{fit_mfrm_testlet()},
+\code{SinglePerson} flags a contrast that
 would lose identification if all ratings of one person were removed.
 The check uses the joint design of population means and facet locations,
 holding the fitted constraints, slopes, steps and contrast weights fixed.
@@ -202,6 +251,8 @@ It runs without refitting. A missing value means the check was not applied
 (for example, to a fixed contrast). One shared person need not be decisive
 when other ratings or anchors identify the same contrast. Repeated ratings
 by the same person cannot supply a second independent link.
+Rescaling all weights by the same positive factor rescales the estimate
+and SE together. It does not turn a free contrast into a fixed one.
 
 With \code{SinglePerson = TRUE}, a model interval relies on the specified
 model and the contribution of that one person. A person-clustered
@@ -291,10 +342,10 @@ between-panel differences and model-based Wald intervals can undercover
 even with exact benchmarks. Check coverage for the intended assignment
 and number of ratings per person. When the same small set of recordings
 links whole panels, inspect \code{summary(x)$without_common} from a retained
-\code{\link{check_mfrm_connectivity}} graph. A difference in how the panels
-score only these recordings can distort an estimated difference for the
-other recordings. Compare the fit with CML for a supported RSM or PCM
-and assess the population assumptions before using MML. If benchmark values were estimated,
+\code{\link[=check_mfrm_connectivity]{check_mfrm_connectivity()}} graph. A panel difference specific to those
+recordings can distort the estimated difference for the other recordings.
+Compare the fit with CML for a supported RSM or PCM and assess the
+population assumptions before using MML. If benchmark values were estimated,
 these intervals also omit uncertainty from the external calibration.
 }
 
@@ -316,26 +367,20 @@ with zero directly shared performances. An anchor-supported comparison
 conditions on the stated anchor values.
 }
 }
-\seealso{
-\code{\link{mfrm_anchor_sensitivity}} for contrasts after releasing each ability benchmark.
-}
 \examples{
 # 1. Is R04 more severe than R02 by more than 0.30 logits?
 ratings <- load_mfrmr_data("example_core")
-fit <- fit_mfrm(
-  ratings,
-  person = "Person",
-  facets = c("Rater", "Criterion"),
-  score = "Score",
-  model = "RSM"
-)
+fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+                model = "RSM")
+# Positive means that the first named rater is more severe here.
 rater_weights <- list(
   R04_vs_R02 = c(R04 = 1, R02 = -1),
   R03_vs_R01 = c(R03 = 1, R01 = -1)
 )
 cmp <- mfrm_contrasts(fit, rater_weights, facet = "Rater", tolerance = 0.30)
 print(cmp)
-summary(cmp)[c("Contrast", "Status", "Lower", "Upper", "Decision", "Interpretation", "NextCheck")]
+summary(cmp)[c("Contrast", "Status", "Estimate", "Lower", "Upper", "Decision")]
+summary(cmp)[c("Interpretation", "NextCheck")]
 # The first interval lies above 0.30. The second crosses 0.30 despite
 # excluding zero. Reproduce the first SE using the joint covariance.
 V <- vcov(fit, facet = "Rater")
@@ -348,7 +393,8 @@ small_panel$Score <- with(
   small_panel,
   (Person + as.integer(Rater) + as.integer(Criterion)) \%\% 3
 )
-fit_small <- fit_mfrm(small_panel, "Person", c("Rater", "Criterion"), "Score", method = "CML")
+fit_small <- fit_mfrm(small_panel, "Person", c("Rater", "Criterion"), "Score",
+                      method = "CML")
 loo <- mfrm_contrasts(
   fit_small,
   list(B_minus_A = c(A = -1, B = 1)),
@@ -392,7 +438,8 @@ panel <- subset(ratings, (Group == "A") == (Rater \%in\% c("R01", "R02")) |
                   Person \%in\% c("P001", "P002"))
 common <- fit_mfrm(panel, "Person", c("Rater", "Criterion"), "Score", method = "MML")
 grouped <- fit_mfrm(panel, "Person", c("Rater", "Criterion"), "Score", method = "MML",
-                    population_formula = ~ Group, person_data = unique(panel[c("Person", "Group")]))
+                    population_formula = ~ Group,
+                    person_data = unique(panel[c("Person", "Group")]))
 gap <- list(PanelGap = c(R01 = -.5, R02 = -.5, R03 = .5, R04 = .5))
 comparison <- mfrm_contrasts(common, gap, "Rater", population_alternative = grouped)
 # The same ratings give opposite signs when group means are allowed to differ.
@@ -403,14 +450,20 @@ stopifnot(sensitivity$SignReversed, comparison$estimates$SharedPersons == 2)
 
 # Keep only one shared person. Allowing separate group means now makes
 # this person essential for the panel gap. R02 - R01 still has support.
-one <- subset(panel, Person != "P002" | (Group == "A") == (Rater \%in\% c("R01", "R02")))
+one <- subset(panel, Person != "P002" |
+                (Group == "A") == (Rater \%in\% c("R01", "R02")))
 f_one <- fit_mfrm(one, "Person", c("Rater", "Criterion"), "Score", method = "MML",
-                  population_formula = ~ Group, person_data = unique(one[c("Person", "Group")]),
+                  population_formula = ~ Group,
+                  person_data = unique(one[c("Person", "Group")]),
                   warn_connectivity = FALSE)
 w <- c(gap, list(A21 = c(R02 = 1, R01 = -1)))
 robust <- mfrm_contrasts(f_one, w, "Rater", se_type = "sandwich")
 summary(robust)[c("Contrast", "SinglePerson", "Status", "SE")]
 stopifnot(identical(robust$estimates$Status, c("single_person_facet", "provided")))
 }
-\concept{rater severity}
+\seealso{
+\code{\link[=mfrm_anchor_sensitivity]{mfrm_anchor_sensitivity()}} for contrasts after releasing each
+ability benchmark, \code{\link[=analyze_dff]{analyze_dff()}} for comparisons across groups.
+}
 \concept{rater comparison}
+\concept{rater severity}

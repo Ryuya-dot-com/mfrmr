@@ -1,65 +1,80 @@
-#' Generate ratings from known predictors and step thresholds
-#'
-#' Draw one score per planned rating under a rating scale model (RSM) or
-#' partial credit model (PCM). Use this when you know the generating values.
-#' For an existing calibration, use \code{simulate(fit)}.
-#'
-#' @param eta Finite numeric vector of linear predictors in logits, one per
-#'   rating. For example, subtract rater severity and criterion difficulty
-#'   from ability. Reuse a person's ability across that person's ratings
-#'   when the design assumes stable ability.
-#' @param thresholds Finite step thresholds in logits. Supply a vector of
-#'   K shared steps or a matrix with one row per rating and K columns.
-#'   Put steps in category order, even if their values decrease. Use at
-#'   least one step. Rows are matched by position.
-#' @param rating_min Integer giving the lowest allowed score. All rows use
-#'   the same K + 1 consecutive integer scores.
-#' @param uniforms Optional numeric values from 0 to 1 inclusive, one per rating
-#'   in row order. Supply the same values for matched ratings when comparing
-#'   scenarios. By default the function draws one uniform per row using
-#'   the current R random-number stream. Supplying values consumes no draws.
-#' @param rating_levels All K + 1 numeric rubric grades in increasing order.
-#'   Omit \code{rating_min} when supplying these grades. The thresholds still
-#'   describe adjacent steps in logits, even if grade spacing varies.
-#'
-#' @return Ratings in input order. By default, integers from \code{rating_min}
-#'   through \code{rating_min + K}. With \code{rating_levels}, a numeric
-#'   vector of the selected grades. Names on supplied uniforms are retained.
-#' @details The log odds of category k versus k - 1 equal the predictor
-#'   minus step k, counting from zero before adding \code{rating_min}.
-#'   Higher severity therefore lowers expected scores. The sampler uses
-#'   the upper category at an exact cumulative boundary, preserving the
-#'   convention for planning simulations. Uniforms of 0 and 1 always give
-#'   the lowest and highest permitted scores, respectively. The fitted-model method
-#'   \code{simulate(fit)} uses the lower category at an exact tie.
-#'
-#'   To compare assignment plans, keep one predictor, threshold row and
-#'   random draw per planned rating, then subset all three with the same
-#'   row indices. Reuse each person's ability. Refit competing models to
-#'   the same generated scores, with the declared category range even
-#'   if some scores never occur. Changing the population assumptions can
-#'   change person estimates and classifications.
-#' @examples
-#' # One performance, two raters. Hold the random draw fixed to isolate severity.
-#' eta <- 0.5 - c(0, 1)
-#' simulate_mfrm_ratings(eta, c(-1, 0, 1), rating_min = 1, uniforms = c(.5, .5))
-#' # The stricter rater gives a 2 instead of a 3 in this draw.
-#' # The same draw on a four-category half-point scale gives 2 and 1.5.
-#' simulate_mfrm_ratings(eta, c(-1, 0, 1), uniforms = c(.5, .5),
-#'                       rating_levels = seq(1, 2.5, by = 0.5))
-#' # Each row may instead use its own steps.
-#' steps <- rbind(c(-1, 0, 1), c(-1, .2, .8))
-#' simulate_mfrm_ratings(eta, steps, rating_min = 1, uniforms = c(.5, .5))
-#' # Two criteria, each scored by both raters. Keep the first rater on both.
-#' index <- c(1, 3)
-#' eta <- rep(eta, 2)
-#' thresholds <- steps[c(1, 1, 2, 2), ]
-#' u <- c(.1, .2, .6, .8)
-#' full <- simulate_mfrm_ratings(eta, thresholds, uniforms = u)
-#' partial <- simulate_mfrm_ratings(eta[index], thresholds[index, ], uniforms = u[index])
-#' identical(full[index], partial)
-#' @seealso \code{\link{simulate.mfrm_fit}}, \code{\link{mfrm_batch_fit}}
-#' @export
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 simulate_mfrm_ratings <- function(eta, thresholds, rating_min = 0L, uniforms = NULL,
                                   rating_levels = NULL) {
   if (!is.numeric(eta) || is.object(eta) || !is.null(dim(eta)) || any(!is.finite(eta)))

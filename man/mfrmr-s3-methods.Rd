@@ -114,7 +114,7 @@ include \code{anova}, \code{fitted}, \code{residuals}, \code{logLik},
 \method{confint}{mfrm_fit}(object, parm = NULL, level = 0.95,
   component = c("facets", "steps", "slopes", "person", "explanatory",
     "interactions", "population", "free"),
-  se_type = c("model", "real", "sandwich", "profile"), ...)
+  se_type = c("model", "real", "sandwich", "profile"), ..., adjustment = "none")
 \method{anova}{mfrm_fit}(object, ..., nested = TRUE)
 \method{formula}{mfrm_fit}(x, ...)
 \method{weights}{mfrm_fit}(object, ...)
@@ -242,6 +242,10 @@ for latent ability differences between two groups.}
     uses person-clustered covariance for MML. Sandwich covariance and intervals require an MML structural or population parameter.
     \code{"real"} intervals use fit-inflated SEs for facets and persons.
     \code{"profile"} profiles selected free structural coordinates.}
+  \item{adjustment}{For \code{confint()} on an MML fit, use the default
+    \code{"none"} or request a sensitivity interval on the square-root
+    scale (\code{"CR1S"}) or log scale (\code{"CR1p"}) with \code{component = "slopes"} and
+    \code{se_type = "sandwich"}. Supply the full argument name.}
   \item{facet}{Optional facet name for covariance extraction.}
   \item{parm}{Optional parameter names or positive integer row numbers
     within the selected component. The output follows the requested order.
@@ -377,8 +381,67 @@ their positions with missing bounds and the named reason
 For an inference-ready RSM or PCM MML fit with a fixed person distribution,
 \code{confint(fit, component = "population")} returns a zero-row interval
 matrix with \code{attr(result, "reason_code")} equal to
-\code{"population_variance_fixed"}. With an estimated mean and supplied SD, mean intervals are available and the \code{Pop:SD} row contains missing bounds with that named reason code. Specifying \code{population_formula = ~ 0}
+\code{"population_variance_fixed"}. With an estimated mean and supplied
+SD, the \code{Pop:SD} row contains missing bounds with that named reason.
+If a separate check withholds the mean interval, \code{reason_code}
+retains both reasons. Specifying \code{population_formula = ~ 0}
 estimates the SD and allows its interval to be extracted.
+
+\strong{Reading GMFRM slope intervals.}
+The limits in \code{confint(fit, component = "slopes")} apply to the
+fitted positive slopes. In \code{tidy(fit, "slopes")}, compare the
+limits with \code{estimate}. The within-family ratio
+\code{relative_slope} is a point estimate. Dividing the endpoints
+by an estimated \code{family_gm} would ignore its uncertainty and
+covariance with the slope. Check the inference status for missing limits.
+
+Even an inference-ready MML fit may yield intervals with below-nominal
+coverage. In one four-category design with rater-specific steps and
+both task and rater slopes, each of 100 people had two raters and two
+tasks out of three of each. For one task slope, both model-based and
+person-clustered sandwich intervals covered less often than the nominal
+95 percent. Check overlap and the performance of intervals under your
+own allocation before using a slope for a decision.
+
+\strong{Sensitivity intervals for sparse GMFRM panels.}
+For independent people, \code{adjustment = "CR1S"} combines a
+person-clustered sandwich covariance adjustment with a square-root
+delta method and a t reference distribution. This is an approximate
+pointwise interval for a positive discrimination. Use it as a
+preplanned comparison to ordinary limits. Check both tails and width
+under your design. Coverage can be too low or too high.
+
+Let \eqn{G} count people, \eqn{N} retained ratings, and \eqn{p} all
+free parameters, including estimated population parameters. The
+CR1S multiplier on the covariance is
+\eqn{c = G(N-1)/((G-1)(N-p))}. For a fitted slope \eqn{a} and its
+unadjusted sandwich SE \eqn{s}, form limits for \eqn{\sqrt{a}} with
+SE \eqn{\sqrt{c} s/(2\sqrt{a})} and \eqn{G-1} degrees of freedom.
+Square both limits only when the lower limit is positive. Otherwise
+both endpoints are missing with reason \code{sqrt_lower_nonpositive}.
+
+For \code{adjustment = "CR1p"}, multiply the person-clustered sandwich
+covariance by \eqn{G/(G-p)}. Use normal quantiles on the log scale,
+with SE \eqn{\sqrt{G/(G-p)} s/a}. Exponentiate both limits. Their
+geometric midpoint is the fitted slope. This keeps the center on the log
+scale while allowing for uncertainty in a short panel. The multiplier
+can be large when the number of people is close to \eqn{p}.
+These finite-sample adjustments are approximations for nonlinear MML.
+Neither method is selected by the number of categories. Check both
+tails, interval width and availability under the planned assignment.
+If adjusted limits are nonfinite, nonpositive or indistinguishable,
+both endpoints are withheld.
+
+Inspect \code{attr(ci, "reason_code")} and \code{attr(ci, "adjustment")}.
+The latter records the counts, SE multiplier, degrees of freedom and
+critical value. For CR1p, \code{df = Inf} denotes a normal reference.
+
+Use unpenalized MML with unit weights, no fixed person abilities,
+no repeated person-facet cells and more people than free parameters.
+Check that the design has independent replication. Both methods reject
+flagged single-person dependencies and preserve inference holds.
+They leave stored SEs, point estimates, ordinary tables and reports
+unchanged. Report the adjusted limits separately. See the example below.
 
 \strong{GMFRM joint maximum likelihood.}
 For unpenalized GMFRM JML fits using joint observed information,
@@ -434,7 +497,7 @@ carry a named \code{reason_code} attribute on the interval matrix.
 The same recording checks apply to person predictions and frozen scoring.
 
 \strong{Measurement-model intervals.} Model and sandwich intervals are local
-normal approximations; slope intervals are formed on log-slopes then exponentiated.
+normal approximations. Ordinary Wald slope intervals use log-slopes and are exponentiated. The optional CR1S and CR1p procedures are described above.
 For primary EAP scores the person SE is posterior SD conditional on calibration,
 so the normal interval is an approximate conditional posterior summary, not a
 calibration-inclusive frequentist confidence interval. Fit-inflated \code{"real"}
@@ -452,6 +515,23 @@ A large total number of ratings does not compensate for a facet level observed
 on very few persons. Sandwich SEs do not repair biased point estimates or
 guarantee small-sample coverage. Inspect interval availability separately from
 the coverage properties established for the intended model and assignment.
+
+For MML and testlet fits, if removing one person's ratings would
+make a facet location unidentified under the fitted constraints,
+its sandwich SE, limits and facet covariance row and column are
+withheld. The \code{reason_code} attribute on the interval result
+identifies the affected locations as \code{single_person_facet}.
+The fitted location remains available. A difference can remain
+identified even if both locations depend on the same person.
+Request that difference with \code{\link{mfrm_contrasts}} to check
+it directly.
+
+MML population mean coefficients receive the same check. If one
+person is indispensable, \code{single_person_regression} marks the
+withheld sandwich interval. Its sandwich SE and covariance row and
+column are unavailable on both the free and reported scales. The
+coefficient estimate and model-based interval remain available. Check
+group differences directly with \code{\link{mfrm_group_contrasts}}.
 
 \strong{Nested likelihood comparisons.} \code{anova()} requires the same retained
 responses, person/facet assignments, weights, category support and numerical
@@ -479,6 +559,11 @@ A fit summary includes \code{overview}, \code{readiness}, fitted tables
 and \code{methods_specification}. Keep these with any requested
 \code{contrasts} and \code{group_contrasts}, including withheld rows.
 }
+\seealso{
+\code{\link{fit_mfrm}}, \code{\link{tidymfrm-s3-methods}},
+\code{\link{glance}}, \code{\link{tidy}}, \code{\link{augment}},
+\code{\link{mfrmr_messages}}
+}
 \examples{
 ratings <- load_mfrmr_data("example_core")
 fit_rsm <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score", model = "RSM")
@@ -495,6 +580,19 @@ coef(fit_rsm, type = "facets")
 again <- update(fit_rsm)
 stopifnot(identical(coef(again), coef(fit_rsm)))
 update(fit_rsm, control = list(maxit = 600L), evaluate = FALSE)
+# Sensitivity check for discrimination, using independent people.
+gm <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+               model = "GMFRM", slope_facet = "Rater", step_facet = "Common",
+               rating_min = 1, rating_max = 4, method = "MML")
+ci <- confint(gm, component = "slopes", se_type = "sandwich", adjustment = "CR1S")
+attr(ci, "adjustment")
+attr(ci, "reason_code")
+cbind(gm$slopes["Estimate"], ci)
+stopifnot(attr(ci, "adjustment")$df == gm$n_person - 1L)
+# Log-scale sensitivity check. The geometric midpoint is the slope.
+lp <- confint(gm, component = "slopes", se_type = "sandwich", adjustment = "CR1p")
+attr(lp, "adjustment")
+stopifnot(all(abs(sqrt(lp[, 1] * lp[, 2]) - gm$slopes$Estimate) < 1e-8))
 # Read the population SD and its SE in logits, on the same scale.
 cbind(Estimate = coef(fit_rsm, "population"),
       SE = sqrt(diag(vcov(fit_rsm, component = "reported_population"))))

@@ -5,6 +5,7 @@
   exact <- .mfrm_ordinary_jml(fit)
   audit <- if (exact) .mfrm_current_boundary(fit) else fit$boundary_audit
   ready <- .mfrm_readiness(fit)
+  fit <- .mfrm_mask_gmfrm_fair(fit)
   scale <- .mfrm_scoring_scale_status(fit)
   p <- data.frame(Facet = fit$encoding$person_col, Level = fit$person$Person,
                   Sign = 1, fit$person[cols], check.names = FALSE)
@@ -32,6 +33,12 @@
     }
     p$Fixed <- seq_len(nrow(p)) %in% fixed
     f$Fixed <- fixed_f
+    record <- .mfrm_record_reason(fit)
+    if (nzchar(record)) {
+      f$ModelSE[] <- f$RealSE[] <- NA_real_
+      f$InferenceStatus[!fixed_f] <- "review_required"
+      f$InferenceReason[!fixed_f] <- record
+    }
     hold <- .mfrm_person_record_hold(fit)
     if (nzchar(hold)) {
       p$ModelSE[] <- p$RealSE[] <- NA_real_
@@ -182,96 +189,114 @@
   elements(p, f)
 }
 
-#' Export FACETS-style element, local bias and pairwise tables
-#'
-#' Use Table 7 for element estimates, Table 13 for local departures and
-#' Table 14 for differences between contexts. For a severity parameter,
-#' a positive Table 14 contrast indicates stricter scoring in context 1.
-#' Verify the target direction and the cell status before interpreting a
-#' sign. A local contrast conditions on the calibration and cannot establish
-#' the cause of a difference.
-#'
-#' Write one Excel worksheet for each of Tables 7, 13 and 14 from a fitted
-#' mfrmr calibration, or return the mapped tables directly as a list of data
-#' frames with `format = "list"`.
-#'
-#' @param fit A calibration from [fit_mfrm()] or the result of [diagnose_mfrm()].
-#'   Pass diagnostics to include Fit settings, Fit summary and Fit checks
-#'   for all persons and facet levels using the selected limits and basis.
-#' @param file Output workbook path. The default creates a temporary file.
-#'   An existing file at the chosen path is replaced on successful export.
-#' @param format Output format: `"xlsx"` (default; requires **openxlsx**) or
-#'   `"list"` (returns the mapped data frames directly without writing a file).
-#' @param interaction_facets Target and context for the local bias analysis,
-#'   as in [estimate_bias()]. By default each distinct non-person facet pair
-#'   is screened with the earlier facet in the fitted order as target.
-#' @param p_adjust Multiplicity adjustment from \ifelse{latex}{\code{stats::p.adjust()}}{\code{\link[stats:p.adjust]{stats::p.adjust()}}}. The
-#'   default is Holm, applied separately to cells and to pairwise contrasts
-#'   within each facet pair.
-#' @param endpoint_adjustment Local endpoint correction for Tables 13 and 14.
-#'   See [estimate_bias()]. The default keeps 0.3 weighted category-index points. Use
-#'   `"facets"` for half the smallest active weight in each cell.
-#' @param tolerance Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.
-#' @param criterion_contrasts Optional signed main-effect contrasts as in [mfrm_contrasts()].
-#' @param criterion_facet Facet supplying the main-effect contrasts.
-#' @param study_id Optional study identifier.
-#' @param level Confidence level for main-effect intervals.
-#' @param se_type Covariance basis for main effects.
-#' @param response_id Optional performance identifier forwarded to [mfrm_contrasts()].
-#' @param reference Optional data frame of reported statistics as in
-#'   `summary()` for [diagnose_mfrm()].
-#' @param leave_one_out Optional deletion unit as in mfrm_contrasts(). Requires
-#' criterion_contrasts. The Contrast influence sheet contains one row per
-#' contrast and eligible omission when such rows exist.
-#' @param digits Decimal places for the rounding comparison only.
-#'   Supplying a reference or specifying digits with a calibration also
-#'   requests the diagnostic sheets, using the default diagnostic settings.
-#' @return For `format = "xlsx"`, the workbook path invisibly. For
-#'   `format = "list"`, a named list of data frames with `"notes"` and
-#'   `"details"` attributes.
-#' @details Table 7 includes persons and non-person facet elements in logits,
-#'   Fair averages on the rubric scale, and element inference status and reasons;
-#'   non-identified or separated measures and SEs are withheld as blank cells.
-#'   Fixed persons and facet levels are marked. Their supplied or constrained locations
-#'   have blank SEs. The Table 7 note records the estimator and person scoring method.
-#'   Table 7 uses plug-in fit statistics even when diagnostic sheets use
-#'   posterior-integrated MML fit.
-#'   Ordinary RSM and PCM JML also show retained, calibration and fit diagnostic row counts.
-#'   Tables 13 and 14 identify the target sign and the effect of a positive shift on expected ratings.
-#'   Table 13 includes active row counts, weighted score bounds and totals,
-#'   the signed correction, and unused categories in the cell and applicable calibration ladders.
-#'   Table 14 lists each source cell status, row count and weight sum, and the
-#'   degrees of freedom before truncation. An unavailable local measure
-#'   leaves the dependent contrast blank and the row gives the reason.
-#'   Both use the local fixed-calibration
-#'   screen and the FACETS RajuSA-Welch df convention for pairwise contrasts.
-#'   The contrast uses the first context minus the second. Unadjusted and
-#'   adjusted probabilities have separate headings. Each table counts available
-#'   tests separately for each facet pair. Individual, unadjusted 95% t intervals
-#'   use the displayed test degrees of freedom regardless of the confidence level
-#'   selected for main effects. A single non-person
-#'   facet produces empty bias sheets with headers. In Excel, unavailable
-#'   numeric values appear as blanks and infinities as signed text. The list
-#'   retains numeric `NA` and infinite values. Read `attr(tabs, "notes")`
-#'   and `attr(tabs, "details")` for sheet annotations.
-#' @examples
-#' fit <- readRDS(system.file("examples", "bias-jml.rds", package = "mfrmr"))$fit
-#' checks <- diagnose_mfrm(fit, mnsq_range = c(0.50, 1.50))
-#' # Inspect the tables and their conventions before writing a workbook.
-#' tabs <- export_facets_tables(checks, format = "list", p_adjust = "holm", digits = 2)
-#' attr(tabs, "notes", exact = TRUE)[1]
-#' pairs <- tabs[["Table 14 - Pairwise bias"]]
-#' head(pairs[c("Target element", "Context 1", "Context 2", "Target Contrast",
-#'              "pAdj (holm)")])
-#' # A positive contrast places the target higher in the first context.
-#' delta <- pairs[["Target measure 1"]] - pairs[["Target measure 2"]]
-#' stopifnot(isTRUE(all.equal(pairs[["Target Contrast"]], delta)))
-#' if (requireNamespace("openxlsx", quietly = TRUE)) {
-#'   path <- export_facets_tables(checks, digits = 2)
-#'   openxlsx::getSheetNames(path)
-#'   unlink(path)
-#' }
-#' @export
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 export_facets_tables <- function(fit, file = tempfile(fileext = ".xlsx"), format = c("xlsx", "list"),
                                  interaction_facets = NULL, p_adjust = "holm",
                                  criterion_contrasts = NULL, criterion_facet = "Criterion",

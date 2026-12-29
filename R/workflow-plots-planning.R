@@ -18,6 +18,8 @@
                Metric = if (key == "G") "G (Relative)" else "Phi (Absolute)",
                Coefficient = value, SEM = sem %||% NA_real_, Target = targets[[key]], Met = met,
                Reason = ds[[paste0(key, "Status")]] %||% ifelse(is.na(met), "Unavailable", "Available"))
+    out$FacetSampling <- .mfrm_facet_sampling(x[["gstudy"]] %||% x)
+    out$TotalRatingsPerPerson <- ds[["TotalRatingsPerPerson"]]
     if (!is.null(x[["d_interval"]])) {
       out$Lower <- ds[[paste0(key, "Lower")]]
       out$Upper <- ds[[paste0(key, "Upper")]]
@@ -68,6 +70,11 @@
                    strip.text = ggplot2::element_text(face = "bold", hjust = 0),
                    panel.spacing = grid::unit(12, "pt"))
   )
+}
+
+.mfrm_d_scope_caption <- function(p, df) {
+  label <- paste0(df$FacetSampling[1L], if (!"Decision" %in% names(df)) ". Point projections only.")
+  p + ggplot2::labs(caption = paste(c(strwrap(label, width = 70L), p$labels$caption), collapse = "\n"))
 }
 
 .mfrm_d_plot_notes <- function(df) {
@@ -144,6 +151,7 @@
     p <- p + ggplot2::labs(caption = paste0(format(100 * gt$d_level), "% ", label,
       " intervals", if (missing_ci) paste0(" (", missing_ci, " unavailable)")))
   }
+  p <- .mfrm_d_scope_caption(p, df)
   attr(p, "mfrm_notes") <- c(.mfrm_d_plot_notes(df),
     if ("Lower" %in% names(df)) "A line crossing the target leaves attainment uncertain. Check the decision column.",
     if (length(fixed)) paste("Displayed slice fixes", paste(fixed, collapse = ", ")),
@@ -162,7 +170,7 @@
     paste(paste(facets, unlist(ds[i, facets], use.names = FALSE)), collapse = " x ")
   }, character(1))
   available <- df[is.finite(df$Coefficient), , drop = FALSE]
-  available$Attainment <- ifelse(available$Met, "Target met", "Below target")
+  available$Attainment <- ifelse(available$Met, "Point meets target", "Point below target")
   if ("Decision" %in% names(available))
     available$Attainment <- available$Decision
   frontier <- do.call(rbind, lapply(split(available, available$Metric), function(sub) {
@@ -186,7 +194,7 @@
   if (nrow(available)) {
     p <- p + ggplot2::geom_point(data = available, ggplot2::aes(shape = .data$Attainment),
                                 size = 2.2) +
-      ggplot2::scale_shape_manual(values = c("Below target" = 1, "Target met" = 16,
+      ggplot2::scale_shape_manual(values = c("Point below target" = 1, "Point meets target" = 16,
         Supported = 16, Below = 1, Uncertain = 2, Unavailable = 4)) +
       ggplot2::labs(shape = if ("Decision" %in% names(available)) "Interval evidence" else NULL)
   }
@@ -218,6 +226,7 @@
     p <- p + ggplot2::geom_label(data = first_met, show.legend = FALSE,
       ggplot2::aes(label = .data$Allocation, vjust = .data$Offset, hjust = .data$Align), size = 2.8)
   }
+  p <- .mfrm_d_scope_caption(p, df)
   attr(p, "mfrm_notes") <- c(
     .mfrm_d_plot_notes(df),
     "Each circle is a candidate allocation. The step line marks improvements in the best projection among plans at or below that rating count.",

@@ -119,7 +119,7 @@
          PostOutfitZSTD = d$post_outfit_zstd %||% rep(NA_real_, length(n)))
 }
 
-.mfrm_format_result <- function(enc, raw, method_label, person_score, xtreme, ctrl_list, elapsed_sec = NA_real_, cached_audits = NULL) {
+.mfrm_format_result <- function(enc, raw, method_label, person_score, xtreme, ctrl_list, elapsed_sec = NA_real_, cached_audits = NULL, refinement = FALSE) {
     use_wle_primary <- (identical(method_label, "MML") && identical(toupper(person_score), "WLE"))
     p_est <- if (use_wle_primary)
         raw$person_wle
@@ -416,6 +416,7 @@
     if (!is.null(out$local_readiness$persons) && nrow(out$local_readiness$persons) == nrow(out$person)) {
         out$person$ComponentId <- out$local_readiness$persons$ComponentId
     }
+    if (NROW(out$explanatory)) out$explanatory <- .mfrm_checked_terms(out$explanatory, out, out$readiness)
     if (NROW(out$interactions)) out$interactions <- .mfrm_checked_interactions(out, out$readiness)
     if (!is.null(enc$step_design)) {
         out$step_formula <- enc$step_formula
@@ -443,11 +444,14 @@
         out$person$FairZ[support$location] <- NA_real_
     }
     out$person$FairM <- .mfrm_restore_midpoint(out$person$FairM, .mfrm_fair_midpoint(out))
+    out <- .mfrm_mask_gmfrm_fair(out)
+    if (refinement) return(out)
     if (isTRUE(out$boundary_audit$detected))
         warning("No finite structural ", method_label, " estimate. ",
             .mfrm_conditional_count_note(out$readiness),
             .mfrm_review_action("structural_likelihood_boundary", out$interactions, out$local_readiness),
             " More iterations cannot resolve separation. See ?mfrmr_messages.",
+            if (length(.mfrm_unused_step_note(out))) paste0(" ", paste(.mfrm_unused_step_note(out), collapse = " ")),
             call. = FALSE)
     else if (isTRUE(out$step_support_audit$step_rank_deficient))
         warning("One or more rating categories within a step ladder have zero observed counts. Affected step thresholds are withheld. ",
@@ -527,7 +531,7 @@
                           maxit = 400L,
                           reltol = 1e-9, on_unmatched_anchor = "error", repeated_ratings = "review", missing_codes = NULL,
                           max_categories = 50L,
-                          step_formula = NULL, .encoded = NULL, rating_levels = NULL) {
+                          step_formula = NULL, .encoded = NULL, rating_levels = NULL, .rater = NULL) {
   t0 <- proc.time()[[3L]]
   model <- .mfrm_model_code(model)
   method_in <- method[1L]
@@ -626,7 +630,7 @@
     .mfrm_emit_connectivity_warning(conn_pre, warn_connectivity = TRUE)
     if (isTRUE(conn_pre$connected)) {
       .mfrm_check_design_rank(enc, warn_connectivity = TRUE)
-      .mfrm_warn_rater_linkage(enc)
+      .mfrm_warn_rater_linkage(enc, .rater)
     }
     if (identical(model, "GPCM") && is.null(category_support)) {
       obs_cats <- unique(enc$score0)
@@ -690,7 +694,7 @@
   .mfrm_warn_near_boundary(out)
   state <- .mfrm_joint_wald(out, out$readiness)
   if (!is.null(state) && state != "regular") .mfrm_warn_joint(state)
-  out
+  .mfrm_check_facet_sandwich(out)
 }
 
 # Reuse the original constraints and restart automatic integration at its original order.
@@ -717,62 +721,66 @@
 
 # Internal helper retained for WLE scoring on any fit object
 
-#' Multi-Threaded Native C++ Batch MFRM Runner for Massive Replications
-#'
-#' Executes hundreds or thousands of MFRM estimations, scorings, and diagnostics
-#' in parallel across C++ `std::thread` workers without R interpreter or GC
-#' contention inside the worker loop. Supports both a list of heterogeneous
-#' `data.frame`s and a shared rating design with a matrix of simulated/bootstrapped
-#' score columns (`nrow(data) x R`).
-#'
-#' @param data Either a `list` of `data.frame`s (heterogeneous designs) OR a
-#'   single template `data.frame` when `score_matrix` is supplied.
-#' @param person Single character string naming the person column.
-#' @param facets Character vector of non-person facet column names.
-#' @param score Single character string naming the score column in `data`.
-#' @param score_matrix Optional integer/numeric matrix (`nrow(data) x R`) of
-#'   replicated scores. Missing scores are omitted per column. The common rubric
-#'   spans retained ratings in columns that pass input checks and the declared
-#'   category support unless explicit bounds are supplied.
-#' @param missing_codes Missing-code policy as in [fit_mfrm()], applied before row selection.
-#' @param model `"RSM"`, `"PCM"`, or `"GPCM"` (`"GMFRM"` is an alias).
-#' @param method `"MML"`, `"JML"`, `"JML_jeffreys"`, or `"CML"`.
-#' @param step_facet Facet owning thresholds for PCM or GMFRM. Omit for RSM.
-#' @param person_score `"auto"`, `"EAP"`, or `"WLE"`.
-#' @param rating_min,rating_max Declared integer rubric bounds.
-#' @param dummy_facets Optional dummy facets fixed at 0.
-#' @param population_formula Optional latent-regression formula for `MML`.
-#' @param person_data Optional `person_data` (or `list` of `person_data` matching `data`).
-#' @param step_constraints Optional step-constraint declarations.
-#' @param category_support Optional per-level category support bounds.
-#' @param facet_formulas,facet_data Optional explanatory facet covariate models.
-#' @param quad_points Quadrature points for `MML` (default `31L`).
-#' @param mml_integration `"auto"` (MML default), `"fixed"`, or `"adaptive"`. See [fit_mfrm()] for automatic refinement and the person-level checks at a manually selected order.
-#' @param xtreme JML adjustment in weighted total-score units. The default
-#'   `0` leaves unanchored extreme totals without finite measures or Fair
-#'   averages. See [fit_mfrm()] for the effect on calibration.
-#' @param whexact Add the Wilson-Hilferty q/3 term to plug-in ZSTD (default `FALSE`).
-#' @param bias_facets Optional target and context facet names for local bias. Each returned fit identifies both elements, the target direction and the individual t interval.
-#' @param maxit Maximum iterations (default `400L`).
-#' @param reltol Convergence tolerance (default `1e-9`).
-#' @param threads Integer number of C++ worker threads (default `1L` for CRAN
-#'   safety; pass e.g. `parallel::detectCores()` for multi-core batch benchmarks).
-#' @param return_fits Keep fits by default. Choose `FALSE` without `FUN` for
-#'   a compact summary by replicate.
-#' @param FUN An optional R function called for every fit or failure record.
-#' @param replicate_id Unique replicate IDs in input order. Named person
-#'   tables are aligned by ID before fitting.
-#' @param on_error Choose `"record"` to retain individual encoding and
-#'   callback errors in the status table.
-#' @details The same rubric and anchor checks apply as in [fit_mfrm()]. CML
-#'   requires unit observation weights on retained ratings and rejects Laplace
-#'   facet regularization. Its conditional likelihood boundary check controls
-#'   inference readiness in both output forms. Empirical Bayes shrinkage is
-#'   applied after quadrature refinement.
-#' @return A list of `mfrm_fit` objects (with attribute `"elapsed_sec"`) or
-#'   a replicate summary with retained, omitted and repeated counts and a
-#'   per-replicate `row_events` attribute.
-#' @export
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 mfrm_batch_fit <- function(data,
                            person,
                            facets,
@@ -986,8 +994,20 @@ mfrm_batch_fit <- function(data,
     }
     if (any(valid) && (is.null(rating_min) || is.null(rating_max))) {
       limits <- bounds(valid)
-      rating_min <- limits[1L]
-      rating_max <- limits[2L]
+      # A single stray grade can make every column fail on the pooled scale.
+      # The smallest gap tested by .mfrm_check_category_span() is five.
+      if (infer_shared && diff(limits) >= 5) {
+        span_errors <- .mfrm_batch_span_errors(eligible_scores, design, design_rows, valid,
+                                                owner, category_support, rating_min, rating_max)
+        if (is.null(support_errors)) support_errors <- span_errors
+        else support_errors[valid] <- span_errors[valid]
+        valid <- valid & is.na(span_errors)
+        if (any(valid)) limits <- bounds(valid)
+      }
+      if (any(valid)) {
+        rating_min <- limits[1L]
+        rating_max <- limits[2L]
+      }
     }
   }
   if (!is.null(score_matrix) && (!is.null(rating_levels) || anyNA(ratings) || keys$individual || record)) {
@@ -1051,11 +1071,13 @@ mfrm_batch_fit <- function(data,
     if (enc$model %in% c("RSM", "PCM")) {
       shared_audits <- list()
       if (identical(method, "MML")) {
-        shared_audits["population_location_rank"] <- list(.mfrm_population_location_rank(enc))
-      }
-      if (!identical(method, "CML")) {
+        # Population design is common, but informative links can change
+        # with each score column. Check them after the individual fit.
+        shared_audits["population_location_rank"] <- list(.mfrm_population_location_rank(
+          enc, exclude_interactions = isTRUE(ctrl_list$interaction_l2_pen > 0)))
+      } else if (!identical(method, "CML")) {
         shared_audits$conditional_location_rank <- .mfrm_conditional_location_rank(
-          list(encoding = enc, alpha_obs = rep(1, enc$n_obs), method = method)
+          list(encoding = enc, alpha_obs = rep(1, enc$n_obs), method = method, control = ctrl_list)
         )
       }
     }
@@ -1126,6 +1148,9 @@ mfrm_batch_fit <- function(data,
       notices[[length(notices) + 1L]] <<- w
       invokeRestart("muffleWarning")
     })
+    if (valid[i] && inherits(out, "mfrm_category_span"))
+      out$message <- paste("Check the shared score range across replicates.",
+                           "Declare both `rating_min` and `rating_max` for a common rubric.", out$message)
     if (length(notices)) attr(out, "input_warnings") <- notices
     out
   }

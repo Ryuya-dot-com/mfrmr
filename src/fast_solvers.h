@@ -42,7 +42,10 @@ inline LbfgsResult minimize_lbfgs(const std::vector<double>& x0,
 
   auto max_abs = [](const std::vector<double>& v) {
     double m = 0.0;
-    for (double val : v) m = std::max(m, std::abs(val));
+    for (double val : v) {
+      if (!std::isfinite(val)) return kInf;
+      m = std::max(m, std::abs(val));
+    }
     return m;
   };
   auto dot = [&](const std::vector<double>& a, const std::vector<double>& b) {
@@ -597,7 +600,7 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
   };
 
   auto interrupt_cb = [&ctrl]() { check_cancel_or_interrupt(ctrl); };
-  LbfgsResult opt = minimize_lbfgs(x0, eval_jml_fg, std::max(ctrl.maxit, 350), 1e-8, 1e-13, 16, interrupt_cb);
+  LbfgsResult opt = minimize_lbfgs(x0, eval_jml_fg, ctrl.maxit, 1e-8, ctrl.reltol, 16, interrupt_cb);
   std::vector<double> x_hat = opt.x;
   if (center_persons && Pa > 0) {
     double m = std::accumulate(x_hat.begin(), x_hat.begin() + Pa, 0.0) / Pa;
@@ -651,7 +654,7 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
   out.objective = obj_hat;
   out.loglik = pure_ll;
   double gmax = 0.0;
-  for (double gv : g_hat) gmax = std::max(gmax, std::abs(gv));
+  for (double gv : g_hat) gmax = std::isfinite(gv) ? std::max(gmax, std::abs(gv)) : kInf;
   out.max_abs_grad = gmax;
   out.converged = std::isfinite(obj_hat) && (gmax <= 1e-4);
 
@@ -1474,7 +1477,7 @@ inline void solve_jeffreys(const FastDesignSpec& spec, const StructuralMap& smap
     x0 = ctrl.warm_init;
   }
   auto interrupt_cb = [&ctrl]() { check_cancel_or_interrupt(ctrl); };
-  LbfgsResult opt = minimize_lbfgs(x0, eval_jeffreys_fg, std::max(ctrl.maxit, 250), 1e-7, 1e-13, 16, interrupt_cb);
+  LbfgsResult opt = minimize_lbfgs(x0, eval_jeffreys_fg, ctrl.maxit, 1e-7, ctrl.reltol, 16, interrupt_cb);
 
   std::vector<double> g_cur;
   auto evaluate_fitted_point = [&]() {
@@ -1486,10 +1489,15 @@ inline void solve_jeffreys(const FastDesignSpec& spec, const StructuralMap& smap
   double f_cur = evaluate_fitted_point();
   auto max_abs_v = [](const std::vector<double>& v) {
     double m = 0.0;
-    for (double val : v) m = std::max(m, std::abs(val));
+    for (double val : v) {
+      if (!std::isfinite(val)) return kInf;
+      m = std::max(m, std::abs(val));
+    }
     return m;
   };
-  for (int pol = 0; pol < 15 && max_abs_v(g_cur) > 1e-6; ++pol) {
+  // Refinement shares the user's iteration budget with L-BFGS.
+  for (int pol = 0; pol < 15 && opt.iterations < ctrl.maxit && max_abs_v(g_cur) > 1e-6; ++pol) {
+    ++opt.iterations;
     std::vector<double> rhs_xi(static_cast<size_t>(n_xi), 0.0);
     for (int c1 = 0; c1 < n_xi; ++c1) rhs_xi[static_cast<size_t>(c1)] = g_cur[static_cast<size_t>(Pa + c1)];
     for (int pa = 0; pa < Pa; ++pa) {
@@ -2697,12 +2705,13 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   std::vector<double> phi = phi0;
   int total_iters = 0;
   if (!ctrl.adaptive_quad) {
-    LbfgsResult opt = minimize_lbfgs(phi0, fg_wrap, ctrl.maxit, 1e-9, 1e-13, 14, interrupt_cb);
+    LbfgsResult opt = minimize_lbfgs(phi0, fg_wrap, ctrl.maxit, 1e-9, ctrl.reltol, 14, interrupt_cb);
     phi = opt.x;
     total_iters = opt.iterations;
   } else {
     if (!has_warm) {
-      LbfgsResult warm = minimize_lbfgs(phi0, fg_wrap, std::min(ctrl.maxit, 50), 1e-6, 1e-11, 10, interrupt_cb);
+      LbfgsResult warm = minimize_lbfgs(phi0, fg_wrap, std::min(ctrl.maxit, 50), 1e-6, ctrl.reltol, 10, interrupt_cb);
+      total_iters += warm.iterations;
       bool warm_ok = std::isfinite(warm.f);
       if (warm_ok) {
         for (double v : warm.x) if (!std::isfinite(v)) warm_ok = false;
@@ -2711,14 +2720,13 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         refresh_adaptive_basis(warm.x);
         if (adaptive_basis_valid) {
           phi = warm.x;
-          total_iters += warm.iterations;
         }
       }
     }
     adaptive_active = true;
     int rem_it = std::max(0, ctrl.maxit - total_iters);
     if (rem_it > 0) {
-      LbfgsResult sub = minimize_lbfgs(phi, fg_wrap, rem_it, 1e-9, 1e-13, 16, interrupt_cb);
+      LbfgsResult sub = minimize_lbfgs(phi, fg_wrap, rem_it, 1e-9, ctrl.reltol, 16, interrupt_cb);
       phi = sub.x;
       total_iters += sub.iterations;
     }
@@ -2769,7 +2777,10 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   compute_hessian_and_scores(phi, g_fin, H_full, S_person, nll_fin);
   auto max_abs_v = [](const std::vector<double>& v) {
     double m = 0.0;
-    for (double val : v) m = std::max(m, std::abs(val));
+    for (double val : v) {
+      if (!std::isfinite(val)) return kInf;
+      m = std::max(m, std::abs(val));
+    }
     return m;
   };
   for (int pol = 0; pol < 6 && total_iters < ctrl.maxit && std::isfinite(nll_fin) && max_abs_v(g_fin) > 1e-9; ++pol) {
@@ -3316,6 +3327,15 @@ inline void solve_cml(const FastDesignSpec& spec, const StructuralMap& smap,
     std::vector<double> const_offset; // [K_g + 1]
     std::vector<double> X;            // [(K_g + 1) * n_xi]
   };
+  // A common location times the person's shifted total is constant on
+  // each conditional sample space. Remove it before multiplying by the
+  // category index. Keep the original scale for WLEs and reporting.
+  std::vector<double> origins(static_cast<size_t>(F));
+  for (int f = 0; f < F; ++f) {
+    const auto& d = smap.facet_d0[static_cast<size_t>(f)];
+    const auto limits = std::minmax_element(d.begin(), d.end());
+    origins[static_cast<size_t>(f)] = 0.5 * *limits.first + 0.5 * *limits.second;
+  }
   std::map<std::vector<int>, int> cell_map;
   std::vector<CellFeature> cells;
   std::vector<int> obs_cell(static_cast<size_t>(spec.n_obs), 0);
@@ -3345,7 +3365,8 @@ inline void solve_cml(const FastDesignSpec& spec, const StructuralMap& smap,
       double eta0 = 0.0;
       for (int f = 0; f < F; ++f) {
         int l = cf.facet_levels[static_cast<size_t>(f)];
-        eta0 += spec.facet_signs[static_cast<size_t>(f)] * smap.facet_d0[static_cast<size_t>(f)][static_cast<size_t>(l)];
+        eta0 += spec.facet_signs[static_cast<size_t>(f)] *
+            (smap.facet_d0[static_cast<size_t>(f)][static_cast<size_t>(l)] - origins[static_cast<size_t>(f)]);
       }
       for (int ks = 0; ks <= cf.K_g; ++ks) {
         int k = cf.a_g + ks;
@@ -3559,13 +3580,17 @@ inline void solve_cml(const FastDesignSpec& spec, const StructuralMap& smap,
   double cur_nll = eval_cml(xi, g_xi, &H_xi);
   auto max_abs_v = [](const std::vector<double>& v) {
     double m = 0.0;
-    for (double val : v) m = std::max(m, std::abs(val));
+    for (double val : v) {
+      if (!std::isfinite(val)) return kInf;
+      m = std::max(m, std::abs(val));
+    }
     return m;
   };
   int iter_used = 0;
   for (int iter = 1; iter <= std::min(ctrl.maxit, 60); ++iter) {
     if ((iter & 3) == 0) check_cancel_or_interrupt(ctrl);
     iter_used = iter;
+    if (!std::isfinite(cur_nll)) break;
     if (max_abs_v(g_xi) <= std::max(1e-10, ctrl.reltol)) {
       out.converged = true;
       break;
@@ -3593,7 +3618,8 @@ inline void solve_cml(const FastDesignSpec& spec, const StructuralMap& smap,
       break;
     }
   }
-  if (max_abs_v(g_xi) <= 1e-6 && max_abs_v(xi) <= 30.0) out.converged = true;
+  out.converged = std::isfinite(cur_nll) && max_abs_v(xi) <= 30.0 &&
+      max_abs_v(g_xi) <= std::max(1e-6, ctrl.reltol);
 
   out.iterations = iter_used;
   out.loglik = -cur_nll;

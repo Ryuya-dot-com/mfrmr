@@ -2,7 +2,7 @@
 \alias{mfrm_plan_comparison}
 \alias{print.mfrm_plan_comparison}
 \alias{summary.mfrm_plan_comparison}
-\title{Compare Known-Panel Latent Precision and Observed-Score D-Study Coefficients}
+\title{Compare named rating panels at an ability cutoff}
 \usage{
 mfrm_plan_comparison(
   fit,
@@ -25,7 +25,9 @@ mfrm_plan_comparison(
 list of rating-plan \code{data.frame}s. Each plan names calibrated levels for
 every non-Person facet and an optional positive integer \code{Count} column
 (defaulting to \code{1L} per unique row). When \code{NULL}, uses each observed
-calibration context once (\code{"observed_unique"}).}
+calibration context once (\code{"observed_unique"}). Leading and trailing
+whitespace is removed from IDs with a warning before matching calibrated
+levels. Read long numeric IDs as character strings to preserve precision.}
 
 \item{cut}{Use \code{list(logit = 0)} to specify the unit explicitly. Finite numeric vector of distinct latent ability cutoffs in logits
 (default \code{0}).}
@@ -51,7 +53,10 @@ the observed-score G/D-Study (e.g., \code{c(Rater = "Task")}), forwarded to
 \item{...}{Further arguments passed to or from other methods.}
 }
 \value{
-An S3 object of class \code{"mfrm_plan_comparison"} containing:
+An object of class \code{"mfrm_plan_comparison"}. Use \code{summary()}
+to retrieve \code{comparison}, \code{metadata} and \code{notes} together.
+\code{print()} rounds the displayed values only. The full object contains
+the following components.
 \itemize{
   \item \code{comparison}: \code{data.frame} with one row per plan and \code{cut}
     combining latent-scale precision (\code{Information}, \code{LatentSE}),
@@ -73,13 +78,18 @@ An S3 object of class \code{"mfrm_plan_comparison"} containing:
 }
 }
 \description{
-Evaluates one or more explicit rating plans on a fitted calibration, placing
-conditional latent-scale Fisher test information, standard error, and expected
-rubric score at declared ability cutoffs alongside classical observed-score
-Generalizability (\code{G}) and Dependability (\code{Phi}) projections from
-Henderson's Method 1 (\code{urGENOVA}).
+Which panel measures most precisely near a pass mark? Supply a fitted
+model, a table of ratings per person for each panel and a cutoff in
+logits. In \code{comparison}, compare \code{LatentSE} at the same cut. Check
+\code{DStudyStatus} before reading \code{G} and \code{Phi} for new samples of raters
+and tasks of the same sizes.
 }
 \details{
+Each named panel uses the fitted locations to calculate Fisher information
+and expected rubric scores at each cut. For a separate projection on the
+observed score scale, Henderson's Method 1 (\code{urgenova}) estimates the
+variance components used in a D-study.
+
 If \code{rating_levels} was declared, the expected scores, their standard
 errors and the default G-Study use the original grade units. For grade
 \eqn{h(k)} at category index \eqn{k}, the expected score is
@@ -87,7 +97,8 @@ errors and the default G-Study use the original grade units. For grade
 discrimination times \eqn{\mathrm{Cov}(h(k), k)}. Fisher information still
 uses the variance of \eqn{k} and squared discrimination. Supply any separate
 \code{g_data} on the desired observed-score scale with missing grades marked
-as \code{NA}.
+as \code{NA}. Use distinct person IDs for an independent pilot.
+A separate table cannot clear a calibration hold.
 
 Latent-scale quantities (\code{Information}, \code{LatentSE}, \code{ExpectedSum},
 \code{ExpectedSumSE}, \code{ExpectedAverage}, \code{ExpectedAverageSE})
@@ -102,6 +113,19 @@ poor local approximation. Check exposure and precision near the intended
 cut. A latent cutoff of zero denotes the scale origin. An operational
 cut needs separate justification.
 
+Check \code{TotalRatingsPerPerson} against the budget before choosing a panel.
+\code{NamedLevels} counts distinct labels in the panel. For nested facets the
+same label may occur in different groups. Check \code{exposures} for actual
+combinations, missing pairs and repeated ratings. \code{DStudySampling} lists
+the random facets used for G and Phi. A score requiring the same named
+criteria needs a separate G-study with those criteria fixed.
+\code{ProjectionBasis} describes latent precision only. \code{SourceRecordStatus}
+and \code{SourceRecordHold} concern the original observations. They do not
+certify a new panel or override the separate \code{DStudyStatus}.
+A hypothetical independent plan can retain conditional latent precision
+when the observed ratings cannot support a G or D projection. Check
+DStudyStatus for the reason. A retained value does not validate the
+independence assumption for those observations.
 Observed-score D-Study columns (\code{UniverseVar}, \code{RelErrorVar},
 \code{AbsErrorVar}, \code{RelSEM}, \code{AbsSEM}, \code{G}, \code{Phi})
 describe person mean observed scores on the original rubric scale when
@@ -114,9 +138,9 @@ omitted in \code{DStudyStatus}. At a given ability, smaller \code{LatentSE} mean
 precision for that named panel. G (relative comparisons) and Phi
 (absolute decisions) apply to repeated samples of the specified sizes
 and stay constant across ability cutoffs. Use \code{ExpectedAverage}
-to compare expected ratings when plan lengths differ. Prospective
-search over uncollected incomplete
-designs belongs to \pkg{mfrmplanr}.
+to compare expected ratings when plan lengths differ.
+For an incomplete allocation across people, give a G-study and a
+person-by-facet assignment to \code{\link{mfrm_d_study}} via \code{plan}.
 }
 \seealso{
 \code{\link{compute_information}}, \code{\link{mfrm_g_study}},
@@ -133,11 +157,26 @@ plans <- list(
   four_raters = expand.grid(Rater = raters, Criterion = criteria,
                             stringsAsFactors = FALSE)
 )
+# With equal counts, changing both raters can change LatentSE but
+# leaves the projection for newly sampled raters (G and Phi) unchanged.
+plans$other_pair <- expand.grid(Rater = raters[3:4], Criterion = criteria,
+                                stringsAsFactors = FALSE)
 # Removing one context leaves seven ratings with unequal coverage.
 plans$partial <- plans$two_raters[-1, ]
-cmp <- mfrm_plan_comparison(fit, plans = plans, cut = c(0, 1))
-cmp$comparison[c("Plan", "CutLogit", "TotalRatingsPerPerson", "LatentSE",
-                 "ExpectedAverage", "G", "Phi", "DStudyStatus")]
+cmp <- mfrm_plan_comparison(fit, plans = plans, cut = list(logit = c(0, 1)))
+# Check which pilot supplied the variance estimates and how many rows it used.
+summary(cmp)$metadata[c("g_study_source", "g_study_used_rows")]
+tab <- cmp$comparison
+tab$WithinEightRows <- tab$TotalRatingsPerPerson <= 8
+tab[tab$CutLogit == 0, c("Plan", "NamedLevels", "TotalRatingsPerPerson",
+                         "WithinEightRows", "DStudyStatus")]
+# Four raters need sixteen rows. Only the two complete pairs fit
+# an eight-row budget with every rater scoring all four criteria.
+tab[c("Plan", "CutLogit", "LatentSE", "ExpectedAverage", "ProjectionBasis",
+      "SourceRecordStatus", "SourceRecordHold")]
+# G and Phi refer to sampled criteria. For the same mandatory criteria
+# on every assessment, see the fixed rubric in mfrm_g_study().
+tab[tab$CutLogit == 0, c("Plan", "DStudySampling", "G", "Phi", "DStudyStatus")]
 # At the same cut, compare the SE cost of losing a rating. For the
 # partial plan, missing coefficients signal an unsupported allocation.
 cmp$exposures[cmp$exposures$Plan == "partial", ]

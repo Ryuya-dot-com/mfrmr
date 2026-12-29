@@ -1,8 +1,28 @@
 \name{classification_table}
 \alias{classification_table}
-\title{Compute Cut-Score Classification Accuracy and Consistency Indices}
+\title{Forecast correct and repeatable decisions for a rating plan}
 \description{
-Computes conditional and population-weighted classification accuracy, consistency, overclassification, and underclassification probabilities under a specified multi-facet rating plan using both Lee's (2010) exact summed-score convolution method (\code{"lee_sum"}) and Rudner's (2005) asymptotic normal ability-estimate approximation (\code{"rudner_normal"}).
+How often will decisions match the true ability category? How often
+would independent repetitions of the same plan agree?
+This function evaluates higher-passes logit and sum rules.
+For both ordinary and companion testlet fits it rejects a rubric labeled for no decisions or
+lower-passes decisions. For lower Fair(M) cutoffs in rubric units see
+\code{\link{mfrm_analysis}}.
+Supply a calibration, planned ratings and
+cut scores. Verify the rules in \code{cuts}, then compare \code{Accuracy}
+and \code{Consistency} in \code{table} near each cut. Use \code{marginal}
+when you have weights for the intended population.
+\code{Status} reports numerical availability. \code{SourceStatus} concerns
+calibration. On its own neither establishes accuracy in the field.
+Read \code{ProjectionBasis}, \code{SourceRecordStatus} and
+\code{SourceRecordHold} alongside the estimates. An independent plan
+requires fresh independent ratings given ability. Testlet projections
+integrate the specified block effects. Shared quantiles are a sensitivity
+scenario for paired totals. None establishes the actual dependence.
+Consistency compares repeated classifications at the same ability,
+not agreement between criteria. For a rule based on
+the posterior mean (EAP), check \code{eap_normal$status} and
+\code{eap_normal$decisions} before reading its separate forecast.
 }
 \usage{
 classification_table(
@@ -42,7 +62,7 @@ classification_table(
   \code{"fitted"} for the MML or \code{mfrm_testlet} pilot population with
   positive SD. Omit \code{theta} for an automatic grid, or supply strictly
   increasing points with at least one per true category.}
-  \item{operational_cuts}{Accepts \code{list(logit = ...)}. Sorted numeric vector of operational logit ability cutoffs used by Rudner's decision rule (defaults to \code{cut_scores}).}
+  \item{operational_cuts}{Accepts \code{list(logit = ...)}. Sorted numeric vector of operational logit ability cutoffs used by the Rudner and EAP decision rules (defaults to \code{cut_scores}).}
   \item{facets}{Optional character vector mapping \code{rating_plan} column names to model facets.}
   \item{additional_plan}{Optional data frame in the same format as
   \code{rating_plan}, containing only the new rating cells. The original
@@ -69,12 +89,30 @@ classification_table(
   \item{readiness_policy}{\code{"error"} (rejects calibrations with boundary exclusions or non-convergence) or \code{"review"} (retains conditional indices tagged \code{SourceStatus = "review_required"}).}
 }
 \details{
+\subsection{Which rule will the assessment use?}{
+Separate the ability standard from the operational decision rule. For a
+sum of category indices, \code{"lee_sum"} (Lee, 2010) combines the rating
+probabilities by exact convolution. For a cutoff on estimated ability,
+\code{"rudner_normal"} (Rudner, 2005) uses a normal approximation.
+Report the method that describes the actual rule. The two forecasts
+can differ even with the same ability standard.
+}
+
 \subsection{Reading accuracy and consistency}{
 At each ability, \code{Accuracy} is the probability of selecting the
 category defined by the true cuts. \code{Consistency} is the probability
 that two independent replications of the same plan at that ability agree,
 including agreement on a wrong category. It is the sum of squared category
-probabilities. The population summary averages these conditional values.
+probabilities. Check \code{ForecastFor} before reporting a number.
+The row for one ability (\code{at_theta}) answers a different question
+from the average across abilities (\code{weighted_population}).
+For added ratings, \code{given_initial_score} conditions on the first total.
+\code{RatingsPerPerson} counts initial ratings and
+\code{CombinedRatingsPerPerson} includes any added ratings.
+Keep \code{Method} with these forecasts to identify the decision rule.
+Eight ratings from two judges cannot describe four ratings from one judge.
+If dependent marks duplicate information, assuming independence can
+overstate precision and understate the standard error.
 
 With population weights, \code{classification_matrix} gives joint
 probabilities. With one cut, divide the false-pass cell by the probability
@@ -82,6 +120,38 @@ of being below the true cut for a false-pass rate conditional on being
 below it. This rate is undefined when the denominator is zero.
 Report the plan, both decision rules, grid and population weights.
 These are model forecasts conditional on the calibration.
+}
+
+\subsection{Can the EAP score reach the cut?}{
+For ordinary MML with \code{person_score = "EAP"} and for
+\code{mfrm_testlet}, the EAP forecast requires a common finite population
+mean and a positive finite person variance. With independent ratings and
+a common discrimination in the plan, response patterns with the same
+category sum give the same EAP. For each attainable sum the function
+integrates the posterior mean under the fitted normal prior and compares
+it with \code{operational_cuts}. It adds the probabilities of all sums
+assigned to each decision category. A cut above the EAP at the maximum
+sum gives zero probability of a pass. The supplied \code{theta} points
+and weights specify where to evaluate and average the forecast. They
+do not set the EAP integration grid or replace the scoring prior.
+
+The name \code{eap_normal} and its \code{Method} label are retained
+for compatibility. Starting in 0.4.26, \code{basis = "eap_by_category_sum"}
+indicates integration over discrete score outcomes. Inspect \code{status}.
+When it is \code{"available"}, read \code{decisions} for the category sum,
+posterior mean in logits and decision category. For a numerically
+unresolved integral (\code{"eap_integration_unresolved"}) or decision
+near a cut (\code{"eap_cut_unresolved"}), the EAP forecast is withheld.
+A cut exactly equal to the resolved estimate enters the higher category.
+
+With varying slopes (\code{"eap_requires_slope_patterns"}) or positive
+testlet variance (\code{"eap_requires_testlet_patterns"}), the total
+alone may lose information about the response pattern. The EAP forecast
+is withheld even when the calibration is ready. Evaluate the scoring
+rule on complete patterns, for example using
+\code{\link{score_mfrm_bundle}} with a testlet calibration. The Lee and
+Rudner forecasts describe separate rules. For ordinary calibrations
+the frozen bundle uses WLE.
 }
 
 \subsection{GPCM and random-testlet models}{
@@ -94,21 +164,10 @@ For \code{mfrm_testlet} fits (1-stage or 2-stage nested, \code{RSM},
 \code{PCM}, or \code{GPCM}), Lee's exact summed-score PMF integrates over
 block random effects via the saved Gauss-Hermite quadrature rule. Effective
 information \eqn{E[I_b / (1 + \sigma_b^2 I_b)]} is a Laplace approximation
-whose SEM can be slightly conservative (by a few percent) when testlet
-variance is large. \code{rudner_normal} assumes an approximately unbiased
-ability estimator. Shrinkage toward the population mean can reduce false
-passes and increase false fails for a cut above that mean, with the
-reverse tendency below it. For \code{mfrm_testlet} and for ordinary MML
-calibrations with \code{fit$score_method == "EAP"} (selected via
-\code{person_score} in \code{\link{fit_mfrm}}), a common finite population
-mean and positive finite person variance are required for the following
-approximation. For these fits the returned object
-also includes \code{$eap_normal} (\code{table}, \code{probabilities},
-\code{marginal}, \code{classification_matrix}) approximating decisions
-based on shrunk EAP scores. This normal approximation can differ from
-scoring individual response patterns with \code{predict(..., type = "decision")}
-or \code{score_mfrm_bundle()} for testlet fits. For testlets with
-\code{additional_plan}, use
+whose SEM can be sensitive to large testlet variances. Check the
+variance estimates and numerical integration before using the forecast.
+\code{rudner_normal} assumes an approximately unbiased ability estimator.
+For testlets with \code{additional_plan}, use
 disjoint Level-1 testlet blocks together with explicit \code{score_cuts} and
 \code{combined_score_cuts}. Parametric bootstrap resampling
 (\code{calibration_reps > 0}) is unavailable for \code{mfrm_testlet}.
@@ -189,7 +248,14 @@ refits that model. The refit supplies probabilities for both rating
 blocks. The original decision at every initial and combined total, the
 operational population grid, its weights, \code{shared_fraction} and
 \code{severity_shift} stay fixed. Pilot simulation assumes conditional
-independence and no operational shift. This assesses
+independence and no operational shift. A declared halo effect
+(\code{local_dependence}) or changed review of the rating records
+(\code{rating_record_review_changed}) withholds this bootstrap before
+the first draw. The point forecast still describes the hypothetical
+plan under its stated assumptions. Check
+\code{additional$calibration$summary$Reason} and \code{Attempted}.
+
+The bootstrap assesses
 uncertainty in the expected change in the error rate for the rules in
 use. It excludes sampling variation in a future cohort and uncertainty
 in the target population weights.
@@ -203,6 +269,11 @@ raters and criteria in the pilot before using the forecast.
 }
 \value{
 A list containing \code{table} (conditional accuracy, consistency, over/underclassification, expected sum, information, and SEM at each \code{theta}), \code{marginal} (population-weighted summary when \code{theta_weights} is supplied), \code{classification_matrix} (joint true-by-observed category probabilities), \code{cuts}, \code{probabilities}, \code{scores}, and \code{notes}.
+
+When the EAP prior is available, \code{eap_normal} includes its own
+\code{table}, \code{probabilities}, \code{marginal} and
+\code{classification_matrix}, along with \code{basis}, \code{status}
+and \code{decisions}. The latter is \code{NULL} without a usable sum map.
 
 When requested, \code{additional} contains the scoring \code{method},
 new \code{rating_plan}, \code{initial_decisions}, \code{combined_decisions}
@@ -252,7 +323,10 @@ These conditional draws need not have the same mean as the marginal
 draw, which uses the refitted distribution of initial scores.
 }
 \seealso{
-\code{\link{fit_mfrm}}, \code{\link{compute_information}}
+\code{\link{fit_mfrm}} for calibration,
+\code{\link{compute_information}} for local precision,
+\code{\link{mfrm_plan_comparison}} for alternative panels,
+\code{\link{mfrmr_migration}} for cutoff units in earlier scripts.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
@@ -261,6 +335,8 @@ fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"),
 
 # Eight ratings on 1 to 4 give a maximum zero-based sum of 24.
 # A cutoff of 12 corresponds to 20 raw points. The true cut is 0 logits.
+# Specify both rules explicitly. Moving the ability cut alone does not
+# move the passing mark for the total score.
 plan <- expand.grid(
   Rater = c("R01", "R02"),
   Criterion = c("Content", "Organization", "Language", "Accuracy"),
@@ -270,16 +346,44 @@ th_grid <- seq(-3, 3, by = 0.5)
 cls <- classification_table(
   fit,
   rating_plan = plan,
-  cut_scores = 0,
-  score_cuts = 12,
+  cut_scores = list(logit = 0),
+  score_cuts = list(category_sum = 12),
   theta = th_grid,
   theta_weights = stats::dnorm(th_grid)
 )
 cls$settings[c("ratings_per_person", "plan_source", "score_cut_source")]
 cls$cuts[c("TrueCut", "OperationalAbilityCut", "ScoreCut", "ExpectedSumAtTrueCut")]
+# Two judges each score four criteria. Compare the same rule and plan.
+# At ability zero, accuracy is about 80 percent. The weighted average
+# over this grid is about 88 percent. Neither describes one judge.
+# Agreement includes cases where both decisions are wrong.
+cols <- c("Method", "ForecastFor", "RatingsPerPerson", "Accuracy", "Consistency",
+          "ProjectionBasis", "SourceRecordStatus")
+cls$table[cls$table$Theta == 0 & cls$table$Method == "lee_sum", c("Theta", cols)]
+cls$marginal[cls$marginal$Method == "lee_sum", cols]
 cls$marginal
-# Illustrative discrete weights put positive mass at the cut (category 2).
-# Compare the population false-pass probability with the conditional rate.
+# Suppose each judge based four marks on one impression.
+shared <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+                   rating_records = list(dependence = "halo"))
+hypothesis <- classification_table(shared, plan, cut_scores = list(logit = 0),
+   score_cuts = list(category_sum = 12), theta = -1)
+# The result describes a hypothetical independent plan only.
+# Actual accuracy under shared impressions cannot be read from this row.
+subset(hypothesis$table, Method == "lee_sum",
+       select = c(Method, Theta, Accuracy, ProjectionBasis, SourceRecordStatus, SourceRecordHold))
+# EAP uses the fitted prior. Check the highest attainable posterior mean.
+cls$eap_normal[c("status", "basis", "marginal")]
+tail(cls$eap_normal$decisions, 2)
+high <- classification_table(fit, plan, cut_scores = list(logit = 2.25),
+    score_cuts = list(category_sum = 24), theta = 4)
+# Even a perfect score cannot pass this EAP cut. The sum rule can pass.
+stopifnot(high$eap_normal$status == "available",
+          max(high$eap_normal$decisions$Estimate) < 2.25,
+          high$eap_normal$table$Accuracy == 0,
+          high$table$Accuracy[high$table$Method == "lee_sum"] > 0)
+
+# The ability grid gives the cut itself positive weight in the upper category.
+# Compare false passes among everyone with false passes among those below the cut.
 below <- subset(cls$classification_matrix, Method == "lee_sum" & TrueCategory == 1)
 fp <- below$Probability[below$ObservedCategory == 2]
 c(joint = fp, given_below = fp / sum(below$Probability))
@@ -289,8 +393,10 @@ c(joint = fp, given_below = fp / sum(below$Probability))
 th <- seq(-4.5, 4.5, by = 0.25)
 extra <- classification_table(fit, plan[plan$Rater == "R01", ],
     additional_plan = plan[plan$Rater == "R02", ], theta = th,
-    theta_weights = stats::dnorm(th), cut_scores = 0)$additional
-extra$marginal
+    theta_weights = stats::dnorm(th), cut_scores = list(logit = 0))$additional
+# A change can correct a decision or introduce an error.
+extra$marginal[c("Method", "RatingsPerPerson", "CombinedRatingsPerPerson",
+                 "Corrected", "Worsened", "Changed", "ErrorReduction")]
 stopifnot(extra$method == "wle",
           with(extra$marginal, abs(ErrorReduction - (Corrected - Worsened)) < 1e-10))
 extra$by_score[, c("RawSum", "Changed", "ErrorReduction")]
@@ -308,24 +414,27 @@ drift <- classification_table(fit, plan[plan$Rater == "R01", ],
 drift$additional$marginal[, c("OverBefore", "OverAfter", "ErrorReduction")]
 
 \donttest{
-# GPCM and random-testlet classification (comparing Rudner vs shrunk EAP)
+# Check whether a total supports EAP decisions under these models.
 gpcm_fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
     model = "GPCM", slope_facet = "Criterion")
-cls_gpcm <- classification_table(gpcm_fit, plan, cut_scores = 0, score_cuts = 12,
+cls_gpcm <- classification_table(gpcm_fit, plan,
+    cut_scores = list(logit = 0), score_cuts = list(category_sum = 12),
     theta_weights = "fitted")
 cls_gpcm$marginal
+cls_gpcm$eap_normal$status
 
 testlet_fit <- fit_mfrm_testlet(ratings, "Person", "Rater",
     c("Rater", "Criterion"), "Score", model = "RSM",
     quad_points = 11L, inner_quad_points = 7L)
-cls_tst <- classification_table(testlet_fit, plan, cut_scores = 1,
-    score_cuts = 16, theta_weights = "fitted")
+cls_tst <- classification_table(testlet_fit, plan, cut_scores = list(logit = 1),
+    score_cuts = list(category_sum = 16), theta_weights = "fitted")
 cls_tst$marginal
-cls_tst$eap_normal$marginal
+cls_tst$eap_normal[c("status", "marginal")]
 
 # Inspect pilot uncertainty for the same two judges.
-# Nineteen refits illustrate the output. For tail estimates, plan many more
-# (e.g. 999 or more) and check usable counts and Monte Carlo precision.
+# Expect a warning. Nineteen refits demonstrate why limits are withheld.
+# For 95 percent limits request at least 4000 refits (100 expected per tail).
+# All must be usable and the endpoints must differ. Check Monte Carlo error.
 boot <- classification_table(fit, plan[plan$Rater == "R01", ],
     additional_plan = plan[plan$Rater == "R02", ], theta = th,
     theta_weights = stats::dnorm(th), calibration_reps = 19L,

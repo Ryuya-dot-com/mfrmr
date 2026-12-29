@@ -2131,7 +2131,7 @@ inline double compute_raju_welch_df(double se1, double n1, double se2, double n2
 
 // ============================================================================
 // Exact Cut-Score Exceedance Probabilities
-//   mode == "mml_posterior": exact P(theta >= theta_c | y_p) via 32-pt GL
+//   mode == "mml_posterior": P(theta >= theta_c | y_p) via checked GL panels
 //   mode == "profile_lr":    exact signed profile likelihood ratio (incl.
 //                            closed-form deviance for extreme totals)
 // ============================================================================
@@ -2215,14 +2215,23 @@ inline CutProbResult eval_person_cut_probabilities(
     }
   };
 
-  auto integrate_gl32 = [&](double a, double b, auto&& fn) {
+  // Independent 16- and 32-point Gauss-Legendre rules on each panel.
+  static constexpr double nodes16[8] = {
+    .98940093499164993, .94457502307323258, .86563120238783174, .75540440835500303,
+    .61787624440264375, .45801677765722739, .28160355077925891, .09501250983763744
+  };
+  static constexpr double weights16[8] = {
+    .02715245941175409, .06225352393864789, .09515851168249278, .12462897125553387,
+    .14959598881657673, .16915651939500254, .18260341504492359, .18945061045506850
+  };
+  auto integrate_gl = [](double a, double b, const auto& fn, const auto& nodes, const auto& weights) {
     if (!(b > a)) return 0.0;
     const double mid = 0.5 * (a + b);
     const double half = 0.5 * (b - a);
     double acc = 0.0;
-    for (int k = 0; k < 16; ++k) {
-      const double dx = half * kGlNodes[k];
-      acc += kGlWeights[k] * (fn(mid + dx) + fn(mid - dx));
+    for (size_t k = 0; k < sizeof(nodes) / sizeof(nodes[0]); ++k) {
+      const double dx = half * nodes[k];
+      acc += weights[k] * (fn(mid + dx) + fn(mid - dx));
     }
     return half * acc;
   };
@@ -2288,10 +2297,16 @@ inline CutProbResult eval_person_cut_probabilities(
         }
         if (!moved || std::abs(alpha_ls * step) < 1e-12) break;
       }
-      if (!std::isfinite(g_map)) continue;
+      if (!std::isfinite(g_map) || !std::isfinite(s_p) || s_p <= 0.0 || inv_sig2 <= 0.0) continue;
+      double ll_mode, score, info_mode;
+      eval_person_ll(p, th, ll_mode, score, info_mode);
+      const double scaled_score = (score - (th - mu_p) * inv_sig2) * pop_sigma;
+      if (!std::isfinite(scaled_score) || std::abs(scaled_score) > 1e-5) continue;
 
-      const double lo_b = std::min(th - 10.0 * s_p, mu_p - 10.0 * pop_sigma);
-      const double hi_b = std::max(th + 10.0 * s_p, mu_p + 10.0 * pop_sigma);
+      // Log likelihood is concave. From the mode the density therefore
+      // decays at least as fast as a Gaussian with the prior SD.
+      const double lo_b = th - 10.0 * pop_sigma;
+      const double hi_b = th + 10.0 * pop_sigma;
       if (t <= lo_b) {
         out.prob[static_cast<size_t>(p)] = 1.0;
         out.z[static_cast<size_t>(p)] = 8.2;
@@ -2302,22 +2317,42 @@ inline CutProbResult eval_person_cut_probabilities(
         out.z[static_cast<size_t>(p)] = -8.2;
         continue;
       }
-      auto post_unnorm = [&](double theta) {
+      // Integrate in units of the local curvature SD. A single panel
+      // spanning the prior can miss almost all of a concentrated posterior.
+      auto post_unnorm = [&](double u) {
+        const double theta = th + s_p * u;
         double ll, d1, info;
         eval_person_ll(p, theta, ll, d1, info);
-        if (!std::isfinite(ll)) return 0.0;
-        double diff = theta - mu_p;
-        double val = (ll - 0.5 * diff * diff * inv_sig2) - g_map;
-        return (val < -745.0) ? 0.0 : std::exp(std::min(0.0, val));
+        if (!std::isfinite(ll)) return kNaN;
+        const double diff = theta - mu_p;
+        const double val = (ll - 0.5 * diff * diff * inv_sig2) - g_map;
+        return std::exp(val);
       };
-      // Split at both the posterior mode and the cutoff to resolve skewed tails cleanly.
+      auto panel = [&](const auto& self, double a, double b, int depth) -> double {
+        if (!(b > a)) return 0.0;
+        const double coarse = integrate_gl(a, b, post_unnorm, nodes16, weights16);
+        const double fine = integrate_gl(a, b, post_unnorm, kGlNodes, kGlWeights);
+        if (!std::isfinite(fine) || !std::isfinite(coarse)) return kNaN;
+        if (std::abs(fine - coarse) <= 1e-10 * (1.0 + fine)) return fine;
+        if (depth == 0) return kNaN;
+        const double mid = 0.5 * (a + b);
+        return self(self, a, mid, depth - 1) + self(self, mid, b, depth - 1);
+      };
       double i_lo = 0.0, i_hi = 0.0;
-      if (t < th) {
-        i_lo = integrate_gl32(lo_b, t, post_unnorm);
-        i_hi = integrate_gl32(t, th, post_unnorm) + integrate_gl32(th, hi_b, post_unnorm);
-      } else {
-        i_lo = integrate_gl32(lo_b, th, post_unnorm) + integrate_gl32(th, t, post_unnorm);
-        i_hi = integrate_gl32(t, hi_b, post_unnorm);
+      const double cut = (t - th) / s_p;
+      const double limit = 10.0 * pop_sigma / s_p;
+      if (!std::isfinite(limit)) continue;
+      for (double side : {-1.0, 1.0}) {
+        for (double a = 0.0, b = 6.0; a < limit; a = b, b *= 2.0) {
+          b = std::min(b, limit);
+          const double left = (side < 0) ? -b : a;
+          const double right = (side < 0) ? -a : b;
+          i_lo += panel(panel, left, std::min(cut, right), 6);
+          i_hi += panel(panel, std::max(cut, left), right, 6);
+          // By log concavity the remaining integral is bounded by
+          // b * density(b) / -log(density(b)) in these coordinates.
+          if (b >= limit || b * post_unnorm(side * b) < 1e-13) break;
+        }
       }
       const double denom = i_lo + i_hi;
       if (denom > 0.0 && std::isfinite(denom)) {

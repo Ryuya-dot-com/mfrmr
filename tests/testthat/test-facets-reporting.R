@@ -12,9 +12,11 @@ test_that("fixed facet and person locations have no estimated uncertainty in rep
   persons <- subset(diag$reliability, Facet == "Person")
   expect_equal(raters$NTotal, length(unique(d$Rater)))
   expect_equal(persons$NTotal, length(unique(d$Person)))
-  for (row in list(raters, persons)) {
-    expect_equal(c(row$NModel, row$NReal, row$df), row$NTotal - c(1, 1, 2))
-  }
+  for (row in list(raters, persons))
+    expect_equal(c(row$NModel, row$NReal), row$NTotal - c(1, 1))
+  expect_equal(raters$df, raters$NTotal - 2)
+  expect_true(is.na(persons$df) && is.na(persons$pValue))
+  expect_identical(persons$InferenceReason, "joint_person_covariance_unavailable")
   for (basis in c("model", "real")) {
     tidy_f <- tidy(fit, component = "facets", se_type = basis)
     level <- subset(tidy_f, facet == "Rater" & term == anchors$Level[2L])

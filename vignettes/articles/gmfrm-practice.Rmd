@@ -18,11 +18,57 @@ knitr::opts_chunk$set(
 )
 ```
 
-Standard Many-Facet Rasch Models (`RSM` and `PCM`) assume that every rater and every rubric criterion separates examinee abilities with the same sharpness (common discrimination slope $a = 1$). In operational performance assessments, that assumption can fail: one rater may cluster scores near the middle or react inconsistently to ability differences (low discrimination), while another separates ability levels sharply (high discrimination), or one rubric criterion may carry stronger construct signal than another.
+Suppose one listener uses only 2–8 on a nine-point accent scale, another uses
+1–7 and a third uses 3–9. Keep the permitted range at 1–9 for all three.
+Inspect `summary(fit)$category_use` and check which speakers and tasks the
+listeners shared. The observed ranges alone cannot distinguish a location
+shift, different category spacing, different samples of speakers or a
+difference in discrimination.
 
-The **Generalized Many-Facet Rasch Model** (`GMFRM`; Uto & Ueno, 2020), selected in `mfrmr` with `model = "GPCM"` (or alias `model = "GMFRM"`), relaxes equal discrimination by estimating positive multiplicative slopes across one or more facets. This guide walks through how to decide whether a `GMFRM` is warranted, how to interpret its outputs, and how to report it cleanly.
+If 1 means *no perceived accent* and 9 means *strong perceived accent*,
+higher person measures predict stronger perceived accent. With the default
+rater sign, increasing a listener's location lowers predicted ratings at a
+fixed slope. Calling a listener with a higher location a harsher judge of
+speaking quality would be misleading. A positive slope describes how
+quickly the odds of a higher rating change as the person measure increases.
+It does not grade a listener's competence.
 
-> **Recommendation on estimator:** Although `fit_mfrm()` also implements `GMFRM` under `method = "JML"`, **prefer `method = "MML"` for operational `GMFRM` calibrations**. Under `JML`, slope parameters can drift toward numerical boundaries in small or moderate panels; see [Identification and Likelihood Boundaries for GMFRM Discrimination Slopes](gmfrm-slope-boundaries.html) and [Models, Estimators, and Standard Errors](models-and-estimators.html) for the underlying equations.
+Here we generate the three observed ranges deliberately to illustrate
+the output. For real data, keep the recorded scores and the original
+rubric endpoints.
+
+```{r accent-direction}
+library(mfrmr)
+set.seed(426)
+speech <- expand.grid(Speaker = 1:100, Rater = LETTERS[1:3],
+                      Task = paste0("T", 1:3), stringsAsFactors = FALSE)
+latent <- rnorm(100)
+mark <- round(5 + latent[speech$Speaker] + rnorm(nrow(speech), sd = 1.4))
+speech$Accentedness <- pmax(2, pmin(8, mark)) + c(A = 0, B = -1, C = 1)[speech$Rater]
+
+accent_fit <- fit_mfrm(
+  speech, "Speaker", c("Rater", "Task"), "Accentedness",
+  rating_min = 1, rating_max = 9, model = "RSM", method = "MML",
+  direction = list(construct = "Perceived accentedness",
+                   low_label = "No perceived accent",
+                   high_label = "Strong perceived accent")
+)
+summary(accent_fit)$direction_note
+summary(accent_fit)$category_use
+```
+
+## How to start
+
+1. Fit an **RSM** if one step pattern is plausible. Fit a **PCM** if the
+   rubric or rating process suggests different spacing by task or rater.
+   Both models hold discrimination constant.
+2. Consider a **GMFRM** if you expect the same difference between speakers
+   to change the adjacent-category odds more for some raters or tasks than
+   others. Keep the step pattern fixed for this comparison. In `fit_mfrm()`,
+   `model = "GMFRM"` and `model = "GPCM"` request the same model.
+3. Start with `method = "MML"` and check the population assumptions. For
+   short panels, JML slope estimates can approach a boundary. See
+   [GMFRM slope boundaries](gmfrm-slope-boundaries.html).
 
 ## 1. Choosing a GMFRM specification
 
@@ -36,29 +82,39 @@ Choose the **category steps**, the facets that carry **discrimination slopes** (
 | Each rater has a distinct step ladder and both tasks and raters have slopes (Uto & Ueno, 2020) | `"Rater"` | `c("Task", "Rater")` | Two-family `GMFRM` |
 | Both raters and criteria differ in sharpness | `"Common"` or `"Criterion"` | `c("Rater", "Criterion")` | Two-family `GMFRM` |
 
-By default, `spec = list(slope_type = "full_predictor")` scales the entire linear predictor $\alpha_{nij}(\theta_n - \beta_i - \delta_j - \tau_{jk})$, keeping $\beta_i$, $\delta_j$, and $\tau_{jk}$ on the same logit location scale as $\theta_n$. Set `slope_type = "ability_only"` only when you specifically want $\alpha_{nij}\theta_n - \beta_i - \delta_j - \tau_{jk}$.
+Write $c$ for the sum of rater location, task difficulty and the current step.
+With `spec = list(slope_type = "full_predictor")`, the adjacent log odds are
+$\alpha(\theta-c)$. With `slope_type = "ability_only"` inside `spec` they are
+$\alpha\theta-c$. For example, if $\alpha=2$ and $c=1$, the two adjacent
+categories are equally probable at $\theta=1$ in the first model and
+$\theta=0.5$ in the second. Choose the first if the locations and steps
+should be expressed in the same units as ability. The second places them
+on the log-odds scale. Changing this setting can change the fitted model.
 
-## 2. First check: Does variable discrimination actually improve fit?
+## 2. Comparing models on the same ratings
 
-Before adopting a more complex model, test whether unequal slopes improve fit over a nested `RSM` or `PCM` on the exact same ratings and population specification.
+Match the rubric, retained observations, assignments and population
+assumptions. Use `anova()` for a likelihood-ratio test only when the simpler
+model is nested and the comparison is supported. Check `summary(fit)$readiness`
+and look for unstable estimates, sparse cells and dependence among ratings
+of the same performance. A lower AIC alone cannot establish whether a model
+predicts new speakers better.
 
-### Case A: An equal-slope panel (`example_core`) — stay with `RSM`
+### Case A. Is there evidence for different rater slopes?
 
 On the bundled `example_core` dataset (`48` examinees $\times$ `4` raters $\times$ `4` criteria), compare free-population `MML` `RSM` against a rater-slope `RS-GPCM` (`step_facet = "Common", slope_facet = "Rater"`):
 
 ```{r case-a-equal-slopes}
-library(mfrmr)
-
 core <- load_mfrmr_data("example_core")
 
 core_rsm <- fit_mfrm(
   core, "Person", c("Rater", "Criterion"), "Score",
-  model = "RSM", method = "MML"
+  model = "RSM", method = "MML", rating_min = 1, rating_max = 4
 )
 core_gmfrm <- fit_mfrm(
   core, "Person", c("Rater", "Criterion"), "Score",
   model = "GPCM", step_facet = "Common", slope_facet = "Rater",
-  method = "MML"
+  method = "MML", rating_min = 1, rating_max = 4
 )
 
 core_anova <- anova(core_rsm, core_gmfrm)
@@ -67,11 +123,67 @@ core_anova$lrt
 tidy(core_gmfrm, "slopes", se_type = "model")[c("term", "estimate", "std.error", "conf.low", "conf.high")]
 ```
 
-Adding three free rater-slope parameters yields $\chi^2(3) = `r sprintf("%.2f", core_anova$lrt$ChiSq[1])`$ ($p = `r sprintf("%.3f", core_anova$lrt$pValue[1])`$), and both `AIC` and `BIC` favor the simpler `RSM`. Every rater slope lies close to `1.0` with confidence intervals spanning `1.0`. Here, **retaining `RSM` is the right modeling decision**.
+Adding three free rater-slope parameters yields $\chi^2(3) = `r sprintf("%.2f", core_anova$lrt$ChiSq[1])`$ ($p = `r sprintf("%.3f", core_anova$lrt$pValue[1])`$), and both `AIC` and `BIC` favor the simpler `RSM`. Every rater slope lies close to `1.0` with confidence intervals spanning `1.0`. Start with the RSM here. The wide intervals may still contain practically important differences.
 
-### Case B: A heterogeneous-slope panel — where `GMFRM` makes a difference
+### Predicting a new speaker with known raters and criteria {#new-speaker}
 
-Now consider a synthetic 60-examinee panel scored by four raters on four criteria (`1–4` rubric) in which rater discrimination genuinely differs: `R01` discriminates weakly (noisy/flattened scoring), `R02` and `R03` are moderate, and `R04` discriminates sharply.
+Keep all ratings of a speaker in the same group. In this example, both
+models learn from the same 36 people and predict the other 12. The four
+criteria serve as an example of repeated ratings within a person.
+We do not estimate the held-out person's ability from the scores we are
+about to predict.
+
+For each possible ability, multiply the probabilities of that person's
+observed ratings, then average over the population distribution fitted on
+the training set. This integrates **one ability per person**. The code uses
+log probabilities and a normal grid for these complete, unweighted ratings
+with a single population mean and SD.
+
+```{r held-out-people}
+set.seed(426)
+ids <- unique(core$Person)
+held <- sample(ids, 12)
+train <- core[!core$Person %in% held, ]
+test <- core[core$Person %in% held, ]
+
+# Integrate one person's complete response pattern over the training population.
+new_person_log_score <- function(fit, test) {
+  stopifnot(isTRUE(summary(fit)$readiness$ready))
+  z <- seq(-7, 7, by = 0.1)
+  theta <- fit$population$coefficients[["(Intercept)"]] + fit$population$sigma * z
+  weight <- dnorm(z) / sum(dnorm(z))
+  i <- rep(seq_len(nrow(test)), times = length(z))
+  p <- predict(fit, test[i, c("Rater", "Criterion")], type = "probs",
+               theta = rep(theta, each = nrow(test)))
+  category <- match(as.character(test$Score[i]), colnames(p))
+  observed <- p[cbind(seq_along(i), category)]
+  by_person <- rowsum(matrix(log(observed), nrow(test)), test$Person)
+  apply(by_person, 1, function(x) {
+    peak <- max(x)
+    peak + log(sum(weight * exp(x - peak)))
+  })
+}
+
+simple <- fit_mfrm(train, "Person", c("Rater", "Criterion"), "Score",
+                   model = "RSM", method = "MML", rating_min = 1, rating_max = 4)
+varying <- fit_mfrm(train, "Person", c("Rater", "Criterion"), "Score",
+                    model = "GMFRM", method = "MML", rating_min = 1, rating_max = 4,
+                    step_facet = "Common", slope_facet = "Rater")
+scores <- cbind(RSM = new_person_log_score(simple, test),
+                GMFRM = new_person_log_score(varying, test))
+colMeans(scores)
+```
+
+A higher mean log probability is better. The RSM has the higher value on
+this split. For a study, repeat the split by person, refit each model and
+compare the scores for the same people. Record any failed fits. If the
+comparison guides model choice, reserve a separate sample for the final
+evaluation. Predicting ratings by a new listener would require a different
+validation design.
+
+### Case B. A panel generated with different slopes
+
+Now consider a synthetic 60-examinee panel scored by four raters on four criteria (`1–4` rubric) in which rater discrimination genuinely differs: the generating slope increases from `R01` through `R04`.
 
 <details>
 <summary>Generate the heterogeneous-slope rating sheet in R</summary>
@@ -131,16 +243,17 @@ Extract the slope table with `tidy(..., "slopes", se_type = "model")` and inspec
 
 ```{r slope-interpretation, fig.alt = "Forest plot of four estimated rater discrimination slopes relative to geometric mean 1.0, followed by conditional four-category probability curves comparing low-discrimination rater R01 with high-discrimination rater R04 on Content."}
 slopes <- tidy(fit_gmfrm, "slopes", se_type = "model")[
-  c("term", "estimate", "std.error", "conf.low", "conf.high", "inference_status")
+  c("term", "estimate", "family_gm", "relative_slope", "scale_constraint",
+    "conf.low", "conf.high", "inference_status", "inference_reason")
 ]
 slopes
 
-plot(fit_gmfrm, type = "slopes", palette = "okabe_ito")
+plot(fit_gmfrm, type = "slopes", palette = "viridis")
 plot(
   fit_gmfrm,
   type = "category_curves",
   newdata = data.frame(Rater = c("R01", "R04"), Criterion = "Content"),
-  palette = "okabe_ito"
+  palette = "viridis"
 )
 ```
 
@@ -149,14 +262,36 @@ s_r01 <- slopes[slopes$term == "R01", ]
 s_r04 <- slopes[slopes$term == "R04", ]
 ```
 
-Keep two interpretation rules in mind:
+Read the slope together with the location in `tidy(fit_gmfrm, "facets")`.
+Different slopes can produce crossing response curves. A location
+difference alone then cannot tell you which rater predicts higher scores
+throughout the ability range.
 
-1. **Discrimination is distinct from severity**: A larger slope means steeper category-probability curves and sharper separation between lower- and higher-ability examinees—**not** stricter scoring, and not automatically a "better" rater (an overly extreme slope can also signal rigid or stereotyped scoring). Always read `tidy(fit_gmfrm, "facets")` (severity) alongside `tidy(fit_gmfrm, "slopes")` (discrimination).
-2. **Relative scale**: Under one-family `free_population` identification, slopes have geometric mean `1.0`. Here `R04` (`r sprintf("%.2f", s_r04$estimate)`, 95% CI [`r sprintf("%.2f", s_r04$conf.low)`, `r sprintf("%.2f", s_r04$conf.high)`]) separates examinees nearly four times as sharply as `R01` (`r sprintf("%.2f", s_r01$estimate)`, 95% CI [`r sprintf("%.2f", s_r01$conf.low)`, `r sprintf("%.2f", s_r01$conf.high)`]).
+- `estimate` is the fitted slope. `scale_constraint` records how its
+  family is identified. The plot uses the family's geometric mean
+  (`family_gm`) as the reference when available.
+- `relative_slope` divides each estimate by that mean. A ratio of 1.2
+  means a 20% larger change in adjacent **log odds** per unit of ability
+  than at the family reference, holding other slope families fixed.
+  It does not mean 20% more points or 20% greater accuracy.
+- `conf.low` and `conf.high` refer to `estimate`. If the geometric mean
+  is estimated, dividing those endpoints by it ignores uncertainty and
+  covariance. Report the relative value as a point estimate. Check
+  `inference_status` and `inference_reason` if limits are missing.
+  If the family reference is unavailable, leave the ratio unreported.
+  Do not calculate a replacement using only the levels with visible estimates.
+
+In this example the constraint sets the geometric mean to one. The fitted
+slope for `R04` is `r sprintf("%.2f", s_r04$estimate / s_r01$estimate)`
+times the fitted slope for `R01`. This is a descriptive comparison.
 
 ### How slope differences govern measurement precision (`compute_information()`)
 
-In a Rasch model, equally active raters contribute similar Fisher information near the center of the ability scale. In a `GMFRM`, Fisher information scales with the square of discrimination ($a^2$), so high-discrimination raters contribute a far larger share of total precision:
+For a single rating at ability $\theta$, information is
+$\alpha^2\operatorname{Var}(K\mid\theta)$, where $K$ is the category index.
+The variance also depends on the slope, location and steps. Even a steep
+curve can contribute little information if a speaker is almost certain to
+receive the top score.
 
 ```{r gmfrm-information, fig.alt = "Conditional Fisher information curves across minus 3 to plus 3 logits for the four raters under the fitted GMFRM, showing R04 contributing the largest peak and R01 the flattest curve."}
 info <- compute_information(
@@ -171,7 +306,7 @@ info_zero <- subset(
   select = c(Level, Information, InformationShare, SEWithout)
 )
 info_zero
-plot(info, type = "level_information", palette = "okabe_ito")
+plot(info, type = "level_information", palette = "viridis")
 ```
 
 ```{r info-values, include = FALSE}
@@ -183,13 +318,16 @@ Even though every rater scored the exact same number of essays, at $\theta = 0$ 
 
 ## 4. Impact on examinee ability scores (`EAP`)
 
-Under `RSM`, every rater's mark carries equal weight in scoring an examinee. Under `GMFRM`, scores from low-discrimination raters are automatically down-weighted relative to scores from high-discrimination raters. Compare examinee `EAP` estimates between `fit_rsm` and `fit_gmfrm`:
+Equal totals on an identical rating plan can yield different EAP scores
+when slopes differ. Compare the fitted scores by person ID. Both models
+below use centered locations. The GMFRM fixes the geometric mean of the
+rater slopes to one.
 
 ```{r person-score-impact}
 eap_cmp <- data.frame(
   Person = fit_rsm$person$Person,
-  RSM_EAP = fit_rsm$person$Estimate,
-  GMFRM_EAP = fit_gmfrm$person$Estimate
+  RSM_EAP = fit_rsm$person$EAP,
+  GMFRM_EAP = fit_gmfrm$person$EAP[match(fit_rsm$person$Person, fit_gmfrm$person$Person)]
 )
 eap_cmp$Shift <- eap_cmp$GMFRM_EAP - eap_cmp$RSM_EAP
 c(
@@ -199,7 +337,7 @@ c(
 head(eap_cmp[order(-abs(eap_cmp$Shift)), ], 5)
 ```
 
-While the overall correlation remains high (`r sprintf("%.3f", cor(eap_cmp$RSM_EAP, eap_cmp$GMFRM_EAP))`), individual examinee scores shift by up to `r sprintf("%.3f", max(abs(eap_cmp$Shift)))` logits—enough to matter for examinees near a cut score whenever `R01` and `R04` disagree on the same essay.
+While the overall correlation remains high (`r sprintf("%.3f", cor(eap_cmp$RSM_EAP, eap_cmp$GMFRM_EAP))`), individual examinee scores shift by up to `r sprintf("%.3f", max(abs(eap_cmp$Shift)))` logits under these conventions. To evaluate a decision, link the cut to the chosen scale and count changes in classification. The score shifts alone do not show which model is more accurate.
 
 ## 5. Two-family slopes, regularization, and normal-metric conversion (`D = 1.7`)
 
@@ -266,7 +404,8 @@ express the fit on the Appendix metric while keeping ability fixed.
 
 ```{r uto-metric}
 D <- 1.7
-app_slopes <- subset(fit_uto$slopes, Facet == "Rater")
+app_slopes <- subset(fit_uto$slopes, Facet == "Rater",
+                     select = c(Facet, Level, Estimate, ModelSE))
 app_slopes[, c("Estimate", "ModelSE")] <- app_slopes[, c("Estimate", "ModelSE")] / D
 app_slopes[, c("Facet", "Level", "Estimate")]
 ```
@@ -293,46 +432,159 @@ fit_two_fam <- fit_mfrm(
     slope_reference = "Criterion"
   )
 )
-fit_two_fam$slopes[, c("Facet", "Level", "Estimate", "ModelSE")]
+summary(fit_two_fam)$slopes[, c("Facet", "Level", "Estimate", "FamilyGM",
+                                 "RelativeSlope", "ScaleConstraint")]
 summary(fit_two_fam)$readiness[c("ready", "status", "reason_codes")]
 ```
 
-Always compare slopes **within** each facet family rather than interpreting the overall level of the non-reference family as a substantive difference between facets.
+The reference family here is `Criterion`. Multiplying every rater
+slope by a constant and dividing every criterion slope by the same
+constant preserves their product. The constraint fixes this ambiguity.
+Compare levels within a family. A rater slope of 1.4 and a criterion
+slope of 1.1 do not establish which facet is more informative.
+
+### What can a short panel tell us about a slope? {#sparse-slope-intervals}
+
+A fit can pass the numerical checks while its nominal 95% intervals
+cover less often than intended. In one four-category simulation with
+100 speakers, three raters and three tasks, each speaker received ratings
+from two raters on two tasks. The model estimated rater-specific steps
+and both slope families. For one task slope, 2,999 of 3,000 fits returned
+model-based intervals and 2,756 covered the generating value (91.9% of
+returned intervals). Person-clustered sandwich intervals also fell short
+for that target. These figures describe that task and allocation only.
+
+For a sparse study, check how many speakers link each pair of raters
+and tasks. Before acting on a slope difference, examine interval
+availability and coverage under a design like yours. If uncertainty is
+large, consider more shared performances or a simpler slope structure.
+
+For independent speakers, prespecify a sensitivity check on the
+square-root scale. This example uses the fitted two-family model
+above to illustrate the call. It does not reproduce the sparse study.
+
+```{r slope-interval-sensitivity}
+ordinary <- confint(fit_two_fam, component = "slopes")
+sensitivity <- confint(fit_two_fam, component = "slopes",
+                       se_type = "sandwich", adjustment = "CR1S")
+attr(sensitivity, "adjustment")
+attr(sensitivity, "reason_code")
+data.frame(Discrimination = rownames(ordinary),
+           ModelLower = ordinary[, 1], ModelUpper = ordinary[, 2],
+           AdjustedLower = sensitivity[, 1], AdjustedUpper = sensitivity[, 2],
+           row.names = NULL)
+```
+
+The CR1S calculation adjusts the person-clustered sandwich covariance
+and uses a t critical value with one fewer degree of freedom than the
+number of speakers. It forms limits on the square-root scale and returns
+them on the original discrimination scale. It withholds both endpoints
+when the lower square-root limit reaches zero or falls below it.
+
+In a separate set of 6,000 simulations under the sparse design described
+above, the model interval for the same task covered in 5,570 trials.
+The sensitivity procedure returned 5,998 intervals and covered in 5,680
+trials. Its mean width on trials with both intervals was about 12 percent
+larger. These are pointwise results for one allocation. Other slopes
+and designs can have different coverage.
+
+### Checking a nine-category accent scale
+
+For the speech example above, keep the full 1–9 rubric for each listener.
+Higher ratings indicate a stronger perceived accent. A slope describes
+how quickly the odds of a higher rating change with the underlying
+attribute. It cannot establish who rates more accurately.
+
+The square-root interval shifts the midpoint down on the log scale.
+For a prespecified alternative, CR1p keeps the log midpoint at the
+fitted log slope. It multiplies the person-clustered sandwich variance
+by $G/(G-p)$ and uses a normal critical value. Here $G$ counts speakers
+and $p$ counts all free parameters, including the population parameters.
+The example illustrates the call on the fully crossed speech data.
+
+```{r nine-point-sensitivity}
+speech_gm <- fit_mfrm(
+  speech, "Speaker", c("Rater", "Task"), "Accentedness",
+  rating_min = 1, rating_max = 9, model = "GMFRM", method = "MML",
+  slope_facet = "Rater", step_facet = "Common",
+  direction = list(construct = "Perceived accentedness",
+                   low_label = "No perceived accent",
+                   high_label = "Strong perceived accent", decision = "none")
+)
+summary(speech_gm)$category_use
+summary(speech_gm)$readiness
+speech_ci <- confint(speech_gm, component = "slopes",
+                     se_type = "sandwich", adjustment = "CR1p")
+attr(speech_ci, "adjustment")
+attr(speech_ci, "reason_code")
+cbind(ModelLower = confint(speech_gm, component = "slopes")[, 1],
+      CR1pLower = speech_ci[, 1], Slope = speech_gm$slopes$Estimate,
+      CR1pUpper = speech_ci[, 2],
+      ModelUpper = confint(speech_gm, component = "slopes")[, 2])
+```
+
+In a separate simulation, 100 independent speakers received ratings from
+two of three raters on two of three tasks. The nine-category model had
+common steps, rater slopes and a free population mean and SD. For a
+rater slope of 0.72, all 8,000 trials returned intervals. The ordinary
+model limits covered in 7,507 trials, CR1S in 7,569 and CR1p in 7,665.
+The CR1p intervals were about 7 percent wider than CR1S and covered
+more often than the nominal 95 percent. This can be conservative,
+especially with few speakers relative to the parameter count.
+The number of categories alone cannot determine the method.
+
+Use unit weights, unpenalized MML, more independent people than free
+parameters, no fixed person abilities and no repeated person-facet
+cells. Report both sets of limits and any withheld results. This
+comparison leaves regular tables and reports unchanged. Do not select
+a method after checking whether an interval includes 1.
 
 ### Regularizing slopes in small samples (`slope_prior_sd`)
 
-In smaller panels where an unrestricted slope can become poorly determined, you can place a zero-mean normal prior (in logits) on the centered log-slopes via `control = list(slope_prior_sd = 0.5)`. Always report the prior SD when regularization is used, and verify `summary(fit)$readiness` before interpreting intervals.
+In smaller panels where an unrestricted slope can become poorly determined, you can place a zero-mean normal prior on the log-slopes via `control = list(slope_prior_sd = 0.5)`. Always report the prior SD when regularization is used, and verify `summary(fit)$readiness` before interpreting intervals.
 
 ### Converting to the scaled-logistic metric (`D = 1.7`)
 
 `fit_mfrm()` uses the logistic metric ($D = 1$). Rewriting the same model on
 the normal metric ($D = 1.7$ or $1.702$) is an exact reparameterization that
 preserves log likelihood, category probabilities, fit statistics, and `FairM`.
-Choose whether to keep the ability scale fixed (`preserve = "ability"`) or
-keep the slope normalization fixed (`preserve = "slopes"`):
+The following display tables illustrate two choices for a full-predictor
+model. Keep either the ability scale or the slope normalization fixed.
+Keep the original fit for prediction.
 
 ```{r normal-metric}
 D <- 1.7
 
-# Option A: keep examinee abilities on the fitted scale; divide slopes by D
-# (for two slope families, divide only the non-reference family).
-slopes_d17 <- fit_gmfrm$slopes
-for (col in intersect(c("Estimate", "ModelSE", "SandwichSE"), names(slopes_d17))) {
-  slopes_d17[[col]] <- slopes_d17[[col]] / D
-}
-slopes_d17[, c("Facet", "Level", "Estimate", "ModelSE")]
+# A. Keep ability fixed. For two families, convert only one family.
+slopes_d17 <- with(fit_gmfrm$slopes,
+                   data.frame(Facet, Level, Estimate = Estimate / D, ModelSE = ModelSE / D))
+slopes_d17
 
-# Option B: keep slope normalization; divide abilities, locations, and steps by D.
-# (Also applicable to RSM and PCM, where slopes are fixed at 1.)
-person_d17 <- transform(fit_gmfrm$person, Estimate = Estimate / D, ModelSE = ModelSE / D)
-facets_d17 <- transform(fit_gmfrm$facets, Estimate = Estimate / D, ModelSE = ModelSE / D)
-steps_d17  <- transform(fit_gmfrm$steps,  Estimate = Estimate / D, ModelSE = ModelSE / D)
+# B. Keep slopes fixed. Divide all latent locations and their SEs by D.
+# The population mean and SD also change units.
+person_d17 <- with(fit_gmfrm$person, data.frame(Person, EAP = EAP / D,
+                                               PosteriorSD = PosteriorSD / D))
+facets_d17 <- with(fit_gmfrm$facets, data.frame(Facet, Level, Estimate = Estimate / D,
+                                               ModelSE = ModelSE / D))
+steps_d17 <- with(fit_gmfrm$steps, data.frame(ScaleLevel, Step, Estimate = Estimate / D,
+                                             ModelSE = ModelSE / D))
 ```
 
-For `slope_type = "ability_only"`, keep abilities on their fitted scale while
-dividing locations and steps by `D` (since `D * (a * theta - b - tau)` keeps
-`theta` invariant only when `b` and `tau` are rescaled by `1 / D`). Match the
-slope reference and location constraints before comparing published estimates.
+Multiplying a whole family by the same positive constant leaves the
+within-family ratios unchanged. The following check uses the full-predictor
+example above.
+
+```{r slope-ratio-check}
+relative <- function(x) x / exp(mean(log(x)))
+stopifnot(isTRUE(all.equal(relative(slopes_d17$Estimate),
+                           relative(fit_gmfrm$slopes$Estimate))))
+```
+
+With `slope_type = "ability_only"` and ability held fixed, divide both
+the composite slope and the locations and steps by `D` to preserve
+$D(\alpha\theta-b-\tau)$. Apply the slope conversion to one family only.
+Changing a slope without the compensating change in units or multiplier
+changes predictions.
 
 ## 6. Reporting checklist and example write-up
 
@@ -342,9 +594,9 @@ Whenever you report a `GMFRM` calibration in a manuscript, state five items expl
 2. **Slope-carrying facet(s)** (`slope_facet`) and **slope placement** (`full_predictor` vs `ability_only`)
 3. **Estimation method and scale identification** (`MML`, `free_population` vs `fixed_standard_normal`, and any `slope_prior_sd`)
 4. **Scaling metric** (logistic $D = 1$ or converted $D = 1.7$)
-5. **Model comparison and numerical readiness** (`anova()` AIC/BIC/LRT and `summary(fit)$readiness`)
+5. **Model comparison and limitations** (fit criteria, readiness, held-out prediction if assessed, and any withheld intervals)
 
-**Example report.** We compared a common-step Rating Scale Model (`RSM`) against a rater-discrimination Generalized Many-Facet Rasch Model (`RS-GPCM`; `model = "GPCM"`, `step_facet = "Common"`, `slope_facet = "Rater"`, `slope_type = "full_predictor"`) calibrated by marginal maximum likelihood (`MML`) on the logistic metric ($D = 1$) with rater-slope geometric mean constrained to `1.0` and cohort ability mean and SD freely estimated. Both models converged and passed numerical readiness and quadrature checks. Allowing rater discrimination to vary improved fit over `RSM` ($\chi^2(3) = `r sprintf("%.2f", comp$lrt$ChiSq[1])`$, $p < .001$; $\text{AIC} = `r sprintf("%.1f", comp$table$AIC[2])`$ vs $`r sprintf("%.1f", comp$table$AIC[1])`$, $\text{BIC} = `r sprintf("%.1f", comp$table$BIC[2])`$ vs $`r sprintf("%.1f", comp$table$BIC[1])`$). Relative rater discrimination ranged from `r sprintf("%.2f", s_r01$estimate)` (`R01`, 95% CI [`r sprintf("%.2f", s_r01$conf.low)`, `r sprintf("%.2f", s_r01$conf.high)`]) to `r sprintf("%.2f", s_r04$estimate)` (`R04`, 95% CI [`r sprintf("%.2f", s_r04$conf.low)`, `r sprintf("%.2f", s_r04$conf.high)`]).
+**Example report.** We compared a common-step Rating Scale Model (`RSM`) against a rater-discrimination Generalized Many-Facet Rasch Model (`RS-GPCM`; `model = "GPCM"`, `step_facet = "Common"`, `slope_facet = "Rater"`, `slope_type = "full_predictor"`) calibrated by marginal maximum likelihood (`MML`) on the logistic metric ($D = 1$) with rater-slope geometric mean constrained to `1.0` and cohort ability mean and SD freely estimated. Both models converged and passed numerical readiness and quadrature checks. Allowing rater discrimination to vary improved fit over `RSM` ($\chi^2(3) = `r sprintf("%.2f", comp$lrt$ChiSq[1])`$, $p < .001$; $\text{AIC} = `r sprintf("%.1f", comp$table$AIC[2])`$ vs $`r sprintf("%.1f", comp$table$AIC[1])`$, $\text{BIC} = `r sprintf("%.1f", comp$table$BIC[2])`$ vs $`r sprintf("%.1f", comp$table$BIC[1])`$). With the family geometric mean fixed at one, fitted rater discrimination ranged from `r sprintf("%.2f", s_r01$estimate)` (`R01`, 95% CI [`r sprintf("%.2f", s_r01$conf.low)`, `r sprintf("%.2f", s_r01$conf.high)`]) to `r sprintf("%.2f", s_r04$estimate)` (`R04`, 95% CI [`r sprintf("%.2f", s_r04$conf.low)`, `r sprintf("%.2f", s_r04$conf.high)`]).
 
 ## Where to go next
 

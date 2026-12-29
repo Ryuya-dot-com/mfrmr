@@ -7,8 +7,9 @@
     if (!is.numeric(level) || is.complex(level) || is.object(level) || !is.null(dim(level)) || length(level) !=
         1L || !is.finite(level) || level <= 0 || level >= 1)
         stop("`level` must be a number strictly between zero and one.", call. = FALSE)
-    if (!is.character(method) || length(method) != 1L || is.na(method))
+    if (!is.character(method) || !is.null(dim(method)) || length(method) != 1L || is.na(method))
         stop("`method` must name one interval method.", call. = FALSE)
+    attributes(method) <- NULL
     if (method == "residual_contrast") {
         if (!missing(draws) || !missing(seed))
             stop("`draws` and `seed` apply only to `method = 'gci'`.", call. = FALSE)
@@ -146,7 +147,7 @@
 .mfrm_mvgt_component_selection <- function(parm, sources) {
     selected <- seq_along(sources)
     if (!is.null(parm)) {
-        if (is.character(parm))
+        if (is.character(parm) && is.null(dim(parm)))
             selected <- match(parm, sources)
         else {
             if (!is.numeric(parm) || is.complex(parm) || is.object(parm) || !is.null(dim(parm)) || any(!is.finite(parm)) ||
@@ -158,7 +159,7 @@
             length(sources)))
             stop("`parm` must select distinct existing components.", call. = FALSE)
     }
-    selected
+    as.integer(selected)
 }
 
 .mfrm_mvgt_anova_summary <- function(object) {

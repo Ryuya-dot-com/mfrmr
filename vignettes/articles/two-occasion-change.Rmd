@@ -231,6 +231,11 @@ The default `reference_by_occasion = FALSE` assumes stable rater severity across
 
 > We estimated changes in rater severity using one RSM calibration by marginal maximum likelihood, linked by 16 shared recordings. We used a tolerance of ±0.30 logits and Holm adjustment for two planned group tests. Severity decreased in the trained group (change `r sprintf("%+.2f", tr$Estimate)` logits, 95% CI [`r sprintf("%.2f", tr$Lower)`, `r sprintf("%.2f", tr$Upper)`], adjusted $p = `r sprintf("%.4f", tr$pAdj)`$). The interval crossed the lower tolerance limit. The control group change was `r sprintf("%+.2f", ct$Estimate)` logits (95% CI [`r sprintf("%.2f", ct$Lower)`, `r sprintf("%.2f", ct$Upper)`], adjusted $p = `r sprintf("%.3f", ct$pAdj)`$). The difference in changes was `r sprintf("%+.2f", df_row$Estimate)` logits (95% CI [`r sprintf("%.2f", df_row$Lower)`, `r sprintf("%.2f", df_row$Upper)`]). Its interval included zero, leaving the evidence for a differential change inconclusive.
 
+For a planned fixed rater change with stable references, see the
+[joint conditional likelihood example](anchoring-and-drift.html#planned-rater-change-example).
+The Markov intervals concern the fitted trajectory. Neither approach
+provides limits for a future increment.
+
 ## Where to go next
 
 - **[Anchoring, Wave Linking, and Rater Drift](anchoring-and-drift.html)**: Multi-wave Markov rater drift (`fit_mfrm_drift()`) and anchor-drift screening (`detect_anchor_drift()`).

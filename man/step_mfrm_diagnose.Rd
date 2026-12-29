@@ -2,7 +2,7 @@
 % Please edit documentation in R/workflow.R
 \name{step_mfrm_diagnose}
 \alias{step_mfrm_diagnose}
-\title{Step 3: Diagnose Raters, Fair(M), Real SE, Bias (RajuSA-Welch), and DFF}
+\title{Review rater fit, unexpected ratings and pass decisions}
 \usage{
 step_mfrm_diagnose(
   wf,
@@ -33,130 +33,118 @@ step_mfrm_diagnose(
 \item{zstd_limit}{Absolute \code{ZSTD} screening threshold (default \code{2.0}).}
 
 \item{bias_df_method}{Degrees-of-freedom convention for 2-way pairwise bias
-screening: \code{"facets"} (FACETS \code{RajuSA-Welch} df convention) or \code{"classical"}.}
+screening. Choose \code{"facets"} (FACETS RajuSA-Welch) or \code{"classical"}.}
 
 \item{dff_group}{Optional person-group column name in \code{data} for DFF screening.
-Inspect person overlap and score frequencies in \verb{summary(wf)$dff_support},
-group counts in \verb{diagnostics$dff_eligibility} and decisions in
-\verb{summary(wf)$dff_screening}. See \verb{summary(wf)$dff_review} for each
-rater's primary decision, available group counts and suggested next check.
+Inspect person overlap and score frequencies in \code{summary(wf)$dff_support},
+group counts in \code{summary(wf)$dff_eligibility} and decisions in
+\code{summary(wf)$dff_screening}. See \code{summary(wf)$dff_review} for each rater's
+primary decision, available group counts and suggested next check.
 If no rater qualifies, the workflow warns
 and retains the exclusions without a test table.}
-
-\item{dff_min_obs}{Minimum ratings per group for each rater (default \code{10L},
-matching \code{\link[=analyze_dff]{analyze_dff()}}). Pass \code{dff_min_obs = 2L}
-for the pre-0.4.8 permissive workflow threshold.}
-
-\item{dff_focal}{Optional focal group label passed to \code{\link[=analyze_dff]{analyze_dff()}}.}
-
-\item{dff_reference}{Optional reference group label passed to
-\code{\link[=analyze_dff]{analyze_dff()}}. With three or more groups and
-\code{dff_focal = NULL}, runs a multi-group omnibus test across all groups
-and stores pairwise follow-ups in \verb{summary(wf)$dff_pairwise} and
-\code{tidy(wf, "dff_pairwise")}; pass both \code{dff_reference} and
-\code{dff_focal} to restrict the screen to one pair.}
-
-\item{dff_purify}{Logical; if \code{TRUE}, runs stepwise sequential scale
-purification for \code{"mml_lrt"} or \code{"cml_lrt"} DFF tests. Cannot be
-combined with \code{dff_anchor_levels}.}
-
-\item{dff_anchor_levels}{Optional character vector of rater levels
-designated as invariant anchors for free-baseline \code{"mml_lrt"} or
-\code{"cml_lrt"} DFF tests. Cannot be combined with \code{dff_purify = TRUE}.}
-
-\item{min_obs_for_decision}{Minimum number of positive-weight ratings required
-for a person to enter the cut-score decision denominator (default \code{2L};
-pass \code{1L} explicitly to include single-rating examinees).
-Persons with fewer ratings (even with extreme scores) are held pending with
-reason \code{"insufficient_exposure"}.}
-
-\item{readiness_scope}{Screening scope when calibration readiness is
-\code{"partial"}: \code{"strict"} (default) holds all rater screens for review;
-\code{"partial"} isolates boundary-separated or unidentified raters and
-screens locally ready raters within each connected \code{ComponentId} (applying
-the panel mean, SD, and small-panel rules per component).}
-
-\item{dff_repeated}{Use \code{"screen"} to report the usual results or
-\code{"withhold"} to suppress inference for the comparison if any person
-has multiple ratings at a rater level in the selected groups. See
-\code{\link{analyze_dff}} for limitations.}
-\item{dff_p_adjust}{Adjustment for primary DFF tests, passed to \ifelse{latex}{\code{stats::p.adjust()}}{\code{\link[stats:p.adjust]{stats::p.adjust()}}}.}
 
 \item{dff_method}{DFF estimator when \code{dff_group} is supplied (\code{"mml_lrt"},
 \code{"cml_lrt"}, \code{"raju_welch"}, \code{"mh"}, or \code{"logistic"}).}
 
-\item{cut_scores}{Use \code{list(fair = 2.5)} for an explicit Fair(M) cut in rubric units. A logit list is rejected. Optional finite numeric \code{Fair(M)} cutoffs on the rubric scale.
-Exact equality passes. In complete single-facet RSM panels with one unweighted
-rating per level and no anchors, symmetry of the sufficient counts and rubric
-can establish an exact middle score. This also holds for two centred binary
-levels with JML, WLE or a fixed zero-centred EAP prior. Other nonzero differences
-within the larger of machine epsilon to the power 0.75 times the rubric span
-and eight times machine epsilon times the larger absolute score or cut leave
-the decision pending (\code{cut_numerically_unresolved}). This numerical
-guard does not quantify statistical uncertainty.
+\item{cut_scores}{Optional finite Fair(M) cutoffs. Use \code{list(fair = 2.5)}
+for an explicit cutoff in rubric units. A numeric vector also uses these
+units. A logit list is rejected. Exact equality passes. For numerical
+ties see the cutoff rules below. The workflow's \code{direction$decision}
+selects the passing side. See \code{\link[=mfrm_workflow]{mfrm_workflow()}}.
 The inverse averages expected category scores using each person's retained
 rating weights and step-group mix, with mean facet locations and the
 geometric reference discrimination used by \code{mfrmr}. \code{CutLogit} is \code{NA} when
-mixtures imply different thresholds; \code{CutLogitMin}/\code{CutLogitMax} give their range.}
+mixtures imply different thresholds. \code{CutLogitMin} and \code{CutLogitMax} give their range.}
 
 \item{threads}{Number of C++ worker threads for split-rater DFF refits (default \code{1L}).}
 
-\item{fit_method}{Fit-statistic basis used for rater screening: \code{"auto"} (default;
-uses posterior-integrated \code{PostInfitMnSq}/\code{PostInfitZSTD}
-for \code{MML}, and point-estimate plug-in \code{InfitMnSq}/\code{InfitZSTD} for \code{JML}/\code{CML}),
-\code{"posterior"}, or \code{"plugin"}. The primary Infit and Outfit columns
-in \code{tidy()} follow this choice. Check \code{fit_basis} before comparing
-values. Rater \code{RealSE} uses plug-in \code{InfitMnSq}. For the separate
-cutoff calculation, MML EAP uses finite posterior person Infit when
-available to inflate the Real scale, with plug-in person Infit as fallback.
-Saved workflows can recover the basis and screening limits from their
-recorded fit rules. If the records are insufficient or inconsistent,
-diagnostics are withheld. Run \code{step_mfrm_diagnose()} again with
-the original settings.}
+\item{fit_method}{The default \code{"auto"} uses posterior-integrated
+\code{PostInfitMnSq} and \code{PostInfitZSTD} for MML. For JML and CML, it uses
+plug-in \code{InfitMnSq} and \code{InfitZSTD}. You can select the basis with
+\code{"posterior"} or \code{"plugin"}. The primary Infit and Outfit columns in
+\code{\link[=tidy]{tidy()}} follow this choice. Compare \code{fit_basis} before comparing values.
+Rater \code{RealSE} uses plug-in \code{InfitMnSq}.
+For the separate cutoff calculation, MML EAP uses finite posterior
+person Infit when available to inflate the Real scale, with plug-in
+person Infit as fallback.}
+
+\item{dff_min_obs}{Minimum ratings per group for each rater (default \code{10L},
+matching \code{\link[=analyze_dff]{analyze_dff()}}). Pass \code{dff_min_obs = 2L} for the pre-0.4.8
+permissive workflow threshold.}
+
+\item{dff_focal}{Optional focal group label passed to \code{\link[=analyze_dff]{analyze_dff()}}.}
+
+\item{dff_p_adjust}{Adjustment for primary DFF tests, passed to \ifelse{latex}{\code{stats::p.adjust()}}{\code{\link[stats:p.adjust]{stats::p.adjust()}}}.}
+
+\item{dff_repeated}{Use \code{"screen"} for the usual screening results or
+\code{"withhold"} to suppress inference for the whole comparison if any
+person has multiple ratings at a level in the selected groups.}
+
+\item{dff_reference}{Optional reference group label passed to \code{\link[=analyze_dff]{analyze_dff()}}.
+With three or more groups and \code{dff_focal = NULL}, runs a multi-group
+omnibus test across all groups and stores pairwise follow-ups in
+\code{summary(wf)$dff_pairwise} and \code{tidy(wf, "dff_pairwise")}. Pass both
+\code{dff_reference} and \code{dff_focal} to restrict the screen to one pair.}
+
+\item{min_obs_for_decision}{Minimum number of positive-weight ratings
+required for a person to enter the cut-score decision denominator (default
+\code{2L}). Pass \code{1L} explicitly to include people rated once. Persons
+with fewer ratings are held pending with reason \code{"insufficient_exposure"}.}
+
+\item{readiness_scope}{Screening scope when calibration readiness is
+\code{"partial"}. The \code{"strict"} default holds all rater screens for review.
+\code{"partial"} isolates boundary-separated or unidentified raters and
+screens locally ready raters within each connected \code{ComponentId}.}
+
+\item{dff_purify}{If \code{TRUE}, run sequential scale
+purification for \code{"mml_lrt"} or \code{"cml_lrt"} DFF tests. Cannot be combined
+with \code{dff_anchor_levels}.}
+
+\item{dff_anchor_levels}{Optional character vector of rater levels designated
+as invariant anchors for free-baseline \code{"mml_lrt"} or \code{"cml_lrt"} DFF
+tests. Cannot be combined with \code{dff_purify = TRUE}.}
 }
 \value{
-Updated \code{tidymfrm} workflow with \code{$diagnostics}. Inspect
+Updated \code{tidymfrm} workflow with \verb{$diagnostics}. Inspect
 \code{summary(wf)$rater_diagnostics} and, if requested, \code{summary(wf)$decisions}.
 The cut sensitivity plot inherits the diagnostic exposure rule.
 }
 \description{
-Use the rater table to select records for review. A fit flag alone cannot
-establish unfairness. Rater DFF concerns changes in severity across
-groups. It does not estimate a group difference in mean ability.
-For decisions, specify cutoffs in rubric points and record the minimum
-number of positive-weight ratings. \code{PassRatePct} uses \code{DecisionEligible}
-as its denominator. Review \code{PendingCount} separately.
-
-Computes rater diagnostic flags (\code{Infit}/\code{Outfit} \code{MnSq} and \code{ZSTD}, \code{Fair(M)},
-\code{ModelSE} vs \code{RealSE}), extracts unexpected rating cells (\verb{|StdResidual| >= 2.0}),
-estimates \code{RajuSA-Welch} pairwise bias, and optionally screens group-level DFF
-and cut-score classification sensitivity.
+Start with a calibrated workflow. Use \code{tidy(wf, "raters")} to find
+records for review. A fit flag alone cannot establish unfairness.
+If you give a Fair(M) cutoff in rubric points, read \code{summary(wf)$decisions}.
+Report \code{PendingCount} alongside \code{PassRatePct}, which uses only
+\code{DecisionEligible} people as its denominator.
 }
 \details{
+\subsection{Rater screens}{
+Inspect \code{summary(wf)$fit_rules} for the basis, thresholds, flag count
+and evaluated and withheld counts. A saved workflow can recover the
+basis and limits from its recorded rules. If records are incomplete
+or inconsistent, rerun this step with the original settings.
 Rater screens and intervals are withheld when calibration is not
-numerically ready; \verb{Review required} is distinct from \code{No flag}.
+numerically ready. Distinguish \verb{Review required} from \verb{No flag}.
 A fit flag requires Infit outside the inclusive interval together
 with an absolute Infit ZSTD at least as large as the selected limit.
-To compare fit rules, read \code{summary(wf)$fit_rules}. Its rows show
-the basis, thresholds, flag count and evaluated and withheld counts.
+Use \code{\link[=augment]{augment()}} to locate ratings with absolute standardized
+residuals of at least 2. The pairwise bias screen uses RajuSA-Welch.
+Differential facet functioning (DFF) asks whether severity changes
+across groups. For differences in mean ability, see \code{\link[=mfrm_group_contrasts]{mfrm_group_contrasts()}}.
+}
+\subsection{Why a fit screen can be unavailable}{
 In \code{summary(wf)$rater_diagnostics}, \code{JointFitFlagged} applies the joint
 rule above. \code{MnSqFlagged} records Infit or Outfit outside the range,
 as in \code{\link[=diagnose_mfrm]{diagnose_mfrm()}}. \code{JointFitReason} and \code{MnSqReason} explain
 withheld checks. \code{ScreenFlagged} also takes rater location into account.
-With a companion testlet fit, \code{summary(wf)$testlet_comparison} compares
-both EAP scores at the current additive model's common finite logit
-cutoffs. The classification table counts persons eligible for all
-compared cutoffs with both scores available. The score summary also
-describes matched EAPs for persons pending a decision. Inspect
-\code{testlet_comparison_reason} for omissions. Setting \code{cut_scores = NULL}
-removes the classifications and preserves the score comparison.
-A missing Infit MnSq on the selected basis gives \code{Infit MnSq unavailable}
+A missing Infit MnSq on the selected basis gives \verb{Infit MnSq unavailable}
 and excludes that rater from the evaluated and flagged counts.
 When MnSq is outside the range and ZSTD is unavailable, the joint
 screen is unresolved and also excluded from both counts.
 If neither a fit flag nor a fit hold applies, an unavailable rater location
 leaves the combined decision unresolved. A high Infit calls for checking
 the contributing records. It does not identify the cause.
+}
+\subsection{Severity and the number of raters}{
 Location flags compare each finite estimate to the unweighted mean
 of all finite rater locations, including fixed raters. The absolute
 difference must exceed both 1 logit and twice their sample SD.
@@ -164,45 +152,86 @@ This descriptive rule cannot flag a location with five or fewer
 finite raters. Fit flags and unresolved screens take priority.
 \code{LocationScreenStatus} reports the location screen independently
 (\code{"not_applicable_small_panel"} when five or fewer finite raters are
-present, \code{"unavailable"}, \code{"flagged_severe"}, \code{"flagged_lenient"},
-or \code{"not_flagged"}). With five or fewer finite raters, raters without an
-Infit flag are labelled \code{"No fit flag (location N/A)"} rather than
-\code{"No flag"}.
+present, \code{"unavailable"}, \code{"flagged_severe"}, \code{"flagged_lenient"}, or
+\code{"not_flagged"}). With five or fewer finite raters, raters without an Infit
+flag are labelled \code{"No fit flag (location N/A)"}.
 For comparison with an external benchmark, specify a contrast.
 Rater SDs use the unweighted retained scores. Endpoint counts use the
 allowed minimum and maximum for each rating's step group.
-Cutoff sensitivity uses conditional MML posterior exceedance
-\eqn{P(\theta \ge \theta_c \mid y_p)} for \code{MML} \code{EAP} fits and the
-signed profile likelihood ratio (or the discrete one-sided boundary tail
-probability \eqn{\exp(\ell(\theta_c))} for extreme totals, without any
-arbitrary \code{xtreme} adjustment) for
-\code{WLE}, \code{CML}, and \code{JML} fits, as recorded in
-\code{ProbabilityBasis}. It conditions on the fitted calibration and does not
-include calibration uncertainty or guarantee coverage under misspecification.
+Lower-tail flags (\verb{Below Lower Fit Bound}) prompt inspecting category-usage
+frequencies and paired-criterion residuals. A flag alone cannot establish
+central tendency.
+Under \code{readiness_scope = "partial"}, isolated boundary-separated or
+unidentified raters are marked for review while locally ready raters are
+screened strictly within their own \code{ComponentId}.
+See \code{\link[=analyze_dff]{analyze_dff()}} for refit restrictions.
+}
+\subsection{Comparing with a testlet model}{
+With a companion testlet fit, \code{summary(wf)$testlet_comparison} compares
+both EAP scores at the current additive model's common finite logit
+cutoffs. The classification table counts persons eligible for all
+compared cutoffs with both scores available. The score summary also
+describes matched EAPs for persons pending a decision. Inspect
+\code{testlet_comparison_reason} for omissions. Setting \code{cut_scores = NULL}
+removes the classifications and preserves the score comparison.
+}
+\subsection{Numerical ties at a cutoff}{
+In complete single-facet RSM panels with one unweighted rating per
+level and no anchors, symmetry of the sufficient counts and rubric
+can establish an exact middle score. This also holds for two centred
+binary levels with JML, WLE or a fixed zero-centred EAP prior. Other
+nonzero differences within the larger of machine epsilon to the power
+0.75 times the rubric span and eight times machine epsilon times the
+larger absolute score or cut leave the decision pending
+(\code{cut_numerically_unresolved}). This numerical guard does not
+quantify statistical uncertainty.
+}
+\subsection{Cutoff uncertainty and denominators}{
+With a lower-passes rule the point comparison includes equality
+on the lower side and the probability screen uses the complementary
+tail. In testlet comparisons an exact tie enters the lower category.
+Up and Down refer to numerical score order. For higher-passes rules
+cutoff sensitivity uses conditional MML posterior exceedance
+\eqn{P(\theta \ge \theta_c \mid y_p)} for \code{MML} \code{EAP} fits and the signed
+profile likelihood ratio (or discrete one-sided boundary tail probability
+\eqn{\exp(\ell(\theta_c))} for extreme totals) for \code{WLE}, \code{CML}, and \code{JML}
+fits, as recorded in \code{ProbabilityBasis}. It conditions on the fitted
+calibration and does not include calibration uncertainty or guarantee
+coverage under misspecification.
+\code{CalibrationStatus} concerns the fit. Check \code{PersonIntervalStatus} and
+\code{PersonIntervalReason} before interpreting precision. A record review
+can flag a numerically available result. A hold can leave descriptive
+point decisions intact. \code{Borderline90_ModelSE} counts model screen
+values strictly between 0.05 and 0.95, independently of the plotted
+Real SE bars. Only the EAP screen is a posterior probability.
+\code{CutLogit} is the common finite inverse of \code{CutFairM} when it exists.
+Otherwise inspect the individual thresholds on the person plot.
+}
+\subsection{Who enters the pass rate?}{
 \code{Available_ModelSE}/\code{Available_RealSE} count persons contributing to each
 borderline count. A wholly unavailable count is \code{NA}, not zero. Cutoffs at
 or outside a person's attainable open Fair(M) range have no finite logit
 inverse. \code{DecisionEligible} (aliased as \code{PassAvailable}) counts persons
-eligible for pass/fail classification, including verified unanchored extreme
-totals at interior cutoffs via monotone dominance (subject to
-\code{min_obs_for_decision}, default \code{2L}). \code{FiniteMeasureCount}
-counts finite logit measures. \code{ModelIntervalCount} counts persons with
-two finite 95\% model interval endpoints, regardless of cutoff eligibility.
-This count differs from the number with usable cutoff probabilities.
-\code{ExtremeResolved} counts unanchored JML extreme totals resolved by
-monotone dominance, and \code{ExtremeExcluded} counts extreme-score persons
-left pending. Without a finite Fair(M), an unanchored JML extreme stays
-pending at or beyond either endpoint of its attainable range. Thus
-\code{DecisionEligible} can vary by cutoff. \code{TotalPersons} counts the fitted
+eligible for pass/fail classification, including verified unanchored
+extreme totals at strictly interior cutoffs via monotone dominance
+(subject to \code{min_obs_for_decision}, default \code{2L}). \code{FiniteMeasureCount}
+counts finite logit measures. \code{ModelIntervalCount} counts persons with two
+finite 95\% model interval endpoints, regardless of cutoff eligibility.
+\code{ExtremeResolved} counts unanchored JML
+extremes resolved by monotone dominance, and \code{ExtremeExcluded} counts
+extreme-score persons left pending. Without a finite Fair(M), an unanchored
+JML extreme stays pending at or beyond either endpoint of its attainable
+range. Thus \code{DecisionEligible} can vary by cutoff. \code{TotalPersons} counts the fitted
 cohort. \code{PendingCount} counts members of that cohort with unresolved
 decisions, including those with blocked scores or too few ratings.
 If the optimizer did not converge, all decisions remain pending.
-With \code{expected_design} or a fitted \code{rating_records$plan},
-\code{ExpectedPersons} counts the roster,
+With \code{expected_design} or a fitted \code{rating_records$plan}, \code{ExpectedPersons} counts the roster,
 \code{ExpectedOnlyPersons} counts people absent from the fitted cohort and
 \code{UnexpectedPersons} counts fitted people outside the roster.
 These three counts are missing without a roster. The pass rate always
 uses eligible members of the fitted cohort. Review any roster mismatch.
+}
+\subsection{Sensitivity to extreme ratings and scoring rules}{
 \code{LowEvidenceExtreme} counts extreme totals with a cutoff probability
 strictly between 0.05 and 0.95. A missing cutoff probability can coexist
 with an available person interval.
@@ -215,24 +244,27 @@ independently of WLE. Check sensitivity with \code{person_score = "WLE"}
 at the same cutoff.
 When none qualify, \code{PassCount} and \code{PassRatePct} are missing.
 A missing standard error alone does not exclude a score from the pass count.
-Under \code{readiness_scope = "partial"}, isolated boundary-separated or
-unidentified raters are marked for review while locally ready raters are
-screened strictly within their own \code{ComponentId} (applying panel mean,
-SD, and small-panel rules per component).
-See \code{\link[=analyze_dff]{analyze_dff()}} for refit restrictions.
+}
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
 wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
                     rating_min = 1, rating_max = 4) |>
   step_mfrm_measure(model = "RSM", method = "MML") |>
-  step_mfrm_diagnose(cut_scores = c(2.5, 3.0), min_obs_for_decision = 2L)
+  step_mfrm_diagnose(cut_scores = list(fair = c(2.5, 3.0)), min_obs_for_decision = 2L)
 # A small panel can have fit results even when location screening is unavailable.
 tidy(wf, "raters")[c("term", "fit_basis", "infit_mnsq", "location_screen", "flag")]
 # Report the eligible denominator and keep pending decisions separate.
 decisions <- summary(wf)$decisions
-decisions[c("CutFairM", "DecisionEligible", "PendingCount", "PassCount",
-            "PassRatePct", "ProbabilityBasis")]
+decisions[c("CutFairM", "TotalPersons", "DecisionEligible", "PendingCount",
+            "PassCount", "PassRatePct")]
+decisions[c("CutFairM", "CutLogit", "ProbabilityBasis", "Available_ModelSE",
+            "Borderline90_ModelSE")]
+decisions[c("CalibrationStatus", "PersonIntervalStatus", "PersonIntervalReason")]
 stopifnot(all(decisions$DecisionEligible + decisions$PendingCount ==
               decisions$TotalPersons))
+}
+\seealso{
+\code{\link[=diagnose_mfrm]{diagnose_mfrm()}} for individual checks on a fitted model
+and \code{\link[=render_mfrm_report]{render_mfrm_report()}} for rater feedback.
 }

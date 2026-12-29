@@ -151,6 +151,8 @@ test_that("the contrast display separates three holds in the same conditional fi
   identified <- mfrm_contrasts(f, display_w, "Rater", tolerance = .30, response_id = "Person")
   expect_false(any(grepl("unverified", identified$estimates$NextCheck)))
   expect_identical(identified$estimates$SharedResponses[1], 60L)
+  expect_match(identified$estimates$NextCheck[1], "response IDs distinguish versions")
+  expect_false(any(grepl("Equal overlap counts", tab$NextCheck)))
   expect_identical(identified$estimates$Interpretation, tab$Interpretation)
   withr::local_options(width = 80)
   lines <- capture.output(print(r))

@@ -640,219 +640,122 @@ infer_default_rater_facet <- function(facet_names, required_by = NULL) {
         class = "mfrm_ambiguous_rater", facets = facet_names, candidates = hits))
 }
 
-calc_interrater_agreement <- function(obs_df, facet_cols, rater_facet, res = NULL) {
-    if (is.null(obs_df) || nrow(obs_df) == 0) {
-        return(list(summary = tibble::tibble(), pairs = tibble::tibble()))
-    }
-    if (is.null(rater_facet) || !rater_facet %in% facet_cols) {
-        return(list(summary = tibble::tibble(), pairs = tibble::tibble()))
-    }
+calc_interrater_agreement <- function(obs_df, facet_cols, rater_facet, res = NULL,
+                                      position = obs_df$Observed, top_n = NULL) {
+    empty <- list(summary = tibble::tibble(), pairs = tibble::tibble())
     context_cols <- setdiff(facet_cols, rater_facet)
-    if (length(context_cols) == 0) {
-        return(list(summary = tibble::tibble(), pairs = tibble::tibble()))
-    }
-    obs_df$.context <- .mfrm_group_id(obs_df, context_cols)
-    keep_cols <- c(".context", rater_facet, "Observed", if ("Weight" %in% names(obs_df)) "Weight")
-    df <- as.data.frame(obs_df[, keep_cols, drop = FALSE], stringsAsFactors = FALSE)
-    df$.Weight <- get_weights(df)
-    grp <- .mfrm_group_indices_list(df, c(".context", rater_facet))
-    df <- tibble::tibble(
-        .context = grp$keys$.context,
-        Score = vapply(grp$rows, function(i) {
-            obs_i <- df$Observed[i]
-            if (all(is.finite(obs_i))) weighted_mean(obs_i, df$.Weight[i]) else NA_real_
-        }, numeric(1)),
-        Ratings = lengths(grp$rows)
-    )
-    df[[rater_facet]] <- grp$keys[[rater_facet]]
-    df <- df[, c(".context", rater_facet, "Score", "Ratings"), drop = FALSE]
-    if (nrow(df) == 0) {
-        return(list(summary = tibble::tibble(), pairs = tibble::tibble()))
-    }
-    rater_chr <- ifelse(is.na(df[[rater_facet]]), "NA", as.character(df[[rater_facet]]))
-    rater_cols <- unique(rater_chr)
-    n_raters <- length(rater_cols)
-    if (n_raters < 2L) {
-        return(list(summary = tibble::tibble(), pairs = tibble::tibble()))
-    }
-    prob_map <- new.env(parent = emptyenv(), hash = TRUE)
-    prob_map_size <- 0L
+    if (is.null(obs_df) || !nrow(obs_df) || is.null(rater_facet) ||
+        !rater_facet %in% facet_cols || !length(context_cols)) return(empty)
     if (!is.null(res))
         stop("Use interrater_agreement(fit, ...) for model-expected agreement.", call. = FALSE)
+
+    obs_df$.context <- .mfrm_group_id(obs_df, context_cols)
+    grp <- .mfrm_group_indices_list(obs_df, c(".context", rater_facet))
+    rater_chr <- as.character(grp$keys[[rater_facet]])
+    rater_cols <- unique(rater_chr)
+    n_raters <- length(rater_cols)
+    if (n_raters < 2L) return(empty)
+
+    # Preserve single grades exactly, including when their weight is fractional.
+    # For repeats compare mean positions, keeping score differences in rubric units.
+    weights <- get_weights(obs_df)
+    repeated <- which(lengths(grp$rows) > 1L)
+    first <- vapply(grp$rows, `[[`, integer(1), 1L)
+    cell_mean <- function(x) {
+        out <- as.double(x[first])
+        for (j in repeated) {
+            i <- grp$rows[[j]]
+            if (!all(x[i] == out[j])) {
+                w <- weights[i] / max(weights[i])
+                out[j] <- sum(x[i] * (w / sum(w)))
+            }
+        }
+        out
+    }
+    score <- cell_mean(obs_df$Observed)
+    grade <- cell_mean(position)
     r_id <- match(rater_chr, rater_cols)
-    fin_mask <- is.finite(df$Score)
-    r_fin <- r_id[fin_mask]
-    ctx_fin <- as.integer(df$.context[fin_mask])
-    sc_fin <- df$Score[fin_mask]
-    ctx_tab <- if (length(ctx_fin) > 0L)
-        tabulate(ctx_fin)
-    else integer(0)
-    contexts_with_pairs <- sum(ctx_tab >= 2L)
-    pair_mat_all <- utils::combn(n_raters, 2L)
-    n_all_pairs <- ncol(pair_mat_all)
-    r1_names <- rater_cols[pair_mat_all[1L, ]]
-    r2_names <- rater_cols[pair_mat_all[2L, ]]
-    n_vec <- integer(n_all_pairs)
-    exact_cnt_vec <- integer(n_all_pairs)
-    adj_cnt_vec <- integer(n_all_pairs)
-    exp_exact_cnt_vec <- rep(NA_real_, n_all_pairs)
-    exp_avail_vec <- integer(n_all_pairs)
-    exp_unavail_vec <- integer(n_all_pairs)
-    exp_reason_vec <- rep("no_matched_scores", n_all_pairs)
-    exact_vec <- rep(NA_real_, n_all_pairs)
-    exp_exact_vec <- rep(NA_real_, n_all_pairs)
-    adj_vec <- rep(NA_real_, n_all_pairs)
-    mean_diff_vec <- rep(NA_real_, n_all_pairs)
-    mad_vec <- rep(NA_real_, n_all_pairs)
-    corr_vec <- rep(NA_real_, n_all_pairs)
-    if (contexts_with_pairs > 0L) {
-        keep_multi <- ctx_tab[ctx_fin] >= 2L
-        ctx_m <- ctx_fin[keep_multi]
-        r_m <- r_fin[keep_multi]
-        sc_m <- sc_fin[keep_multi]
-        if (is.unsorted(ctx_m)) {
-            ord <- order(ctx_m)
-            ctx_m <- ctx_m[ord]
-            r_m <- r_m[ord]
-            sc_m <- sc_m[ord]
-        }
-        n_m <- length(ctx_m)
-        run_ends <- c(which(ctx_m[-1L] != ctx_m[-n_m]), n_m)
-        run_starts <- c(1L, run_ends[-length(run_ends)] + 1L)
-        run_lens <- run_ends - run_starts + 1L
-        total_co <- as.integer(sum(as.double(run_lens) * as.double(run_lens - 1L)/2))
-        co_pid <- integer(total_co)
-        co_ctx <- integer(total_co)
-        co_v1 <- numeric(total_co)
-        co_v2 <- numeric(total_co)
-        pos <- 0L
-        for (g in seq_along(run_starts)) {
-            s_idx <- run_starts[g]
-            m_len <- run_lens[g]
-            c_val <- ctx_m[s_idx]
-            for (a in seq_len(m_len - 1L)) {
-                ia <- s_idx + a - 1L
-                ra <- r_m[ia]
-                va <- sc_m[ia]
-                for (b in (a + 1L):m_len) {
-                  ib <- s_idx + b - 1L
-                  rb <- r_m[ib]
-                  vb <- sc_m[ib]
-                  pos <- pos + 1L
-                  co_ctx[pos] <- c_val
-                  if (ra < rb) {
-                    co_pid[pos] <- as.integer((ra - 1) * n_raters - ((ra - 1) * ra)/2 + (rb - ra))
-                    co_v1[pos] <- va
-                    co_v2[pos] <- vb
-                  }
-                  else {
-                    co_pid[pos] <- as.integer((rb - 1) * n_raters - ((rb - 1) * rb)/2 + (ra - rb))
-                    co_v1[pos] <- vb
-                    co_v2[pos] <- va
-                  }
-                }
-            }
-        }
-        by_pid <- split(seq_len(pos), co_pid)
-        for (nm in names(by_pid)) {
-            pid <- as.integer(nm)
-            rows_p <- by_pid[[nm]]
-            n_ok <- length(rows_p)
-            v1 <- co_v1[rows_p]
-            v2 <- co_v2[rows_p]
-            diff <- v1 - v2
-            exact_count <- sum(diff == 0, na.rm = TRUE)
-            contexts <- as.character(co_ctx[rows_p])
-            expected_reasons <- rep("fitted_probabilities_unavailable", n_ok)
-            exp_vals <- if (prob_map_size > 0L && n_ok > 0L) {
-                tmp <- numeric(n_ok)
-                kept <- 0L
-                key1_vec <- paste(contexts, r1_names[pid], sep = "||")
-                key2_vec <- paste(contexts, r2_names[pid], sep = "||")
-                for (k in seq_len(n_ok)) {
-                  p1 <- get0(key1_vec[k], envir = prob_map, inherits = FALSE)
-                  p2 <- get0(key2_vec[k], envir = prob_map, inherits = FALSE)
-                  if (is.null(p1) || is.null(p2))
-                    next
-                  if (!p1$primary_available || !p2$primary_available) {
-                    expected_reasons[k] <- "primary_estimate_unavailable"
-                    next
-                  }
-                  if (p1$repeated || p2$repeated) {
-                    expected_reasons[k] <- "repeated_ratings"
-                    next
-                  }
-                  p1 <- p1$probability
-                  p2 <- p2$probability
-                  if (any(!is.finite(p1)) || any(!is.finite(p2)) || any(p1 < 0 | p1 > 1) || any(p2 < 0 | p2 >
-                    1) || abs(sum(p1) - 1) > 1e-08 || abs(sum(p2) - 1) > 1e-08)
-                    next
-                  kept <- kept + 1L
-                  tmp[kept] <- sum(p1 * p2)
-                  expected_reasons[k] <- "available"
-                }
-                if (kept > 0L)
-                  tmp[seq_len(kept)]
-                else numeric(0)
-            }
-            else {
-                numeric(0)
-            }
-            n_exp <- length(exp_vals)
-            n_vec[pid] <- n_ok
-            exact_cnt_vec[pid] <- exact_count
-            adj_cnt_vec[pid] <- sum(abs(diff) <= 1, na.rm = TRUE)
-            exp_exact_cnt_vec[pid] <- if (n_exp == n_ok)
-                sum(exp_vals)
-            else NA_real_
-            exp_avail_vec[pid] <- n_exp
-            exp_unavail_vec[pid] <- n_ok - n_exp
-            exp_reason_vec[pid] <- if (n_exp == n_ok)
-                "available"
-            else paste(.mfrm_sort_radix(unique(expected_reasons[expected_reasons != "available"])), collapse = ";")
-            exact_vec[pid] <- exact_count/n_ok
-            exp_exact_vec[pid] <- if (n_exp == n_ok)
-                mean(exp_vals)
-            else NA_real_
-            adj_vec[pid] <- mean(abs(diff) <= 1, na.rm = TRUE)
-            mean_diff_vec[pid] <- mean(diff, na.rm = TRUE)
-            mad_vec[pid] <- mean(abs(diff), na.rm = TRUE)
-            corr_vec[pid] <- safe_cor(v1, v2)
+
+    # Index only co-ratings. Pair IDs follow combn(n_raters, 2) order, so a
+    # display limit can still include early pairs with no shared contexts.
+    contexts <- split(seq_along(score), grp$keys$.context)
+    shared <- contexts[lengths(contexts) >= 2L]
+    n_co <- sum(choose(lengths(shared), 2L))
+    left <- right <- integer(n_co)
+    cursor <- 0L
+    for (i in shared) {
+        i <- i[order(r_id[i])]
+        m <- length(i)
+        for (a in seq_len(m - 1L)) {
+            k <- cursor + seq_len(m - a)
+            left[k] <- i[a]
+            right[k] <- i[(a + 1L):m]
+            cursor <- cursor + m - a
         }
     }
-    count_cast <- if (any(n_vec == 0L))
-        as.numeric
-    else as.integer
-    pair_tbl <- tibble::tibble(Rater1 = r1_names, Rater2 = r2_names, N = count_cast(n_vec), OpportunityCount = count_cast(n_vec),
-        ExactCount = count_cast(exact_cnt_vec), ExpectedExactCount = exp_exact_cnt_vec, ExpectedAvailableContexts = exp_avail_vec,
-        ExpectedUnavailableContexts = exp_unavail_vec, ExpectedReason = exp_reason_vec, AdjacentCount = count_cast(adj_cnt_vec),
-        Exact = exact_vec, ExpectedExact = exp_exact_vec, Adjacent = adj_vec, MeanDiff = mean_diff_vec, MAD = mad_vec,
-        Corr = corr_vec)
-    total_pairs <- sum(pair_tbl$N, na.rm = TRUE)
-    total_exact <- sum(pair_tbl$Exact * pair_tbl$N, na.rm = TRUE)
-    expected_available <- total_pairs > 0 && all(is.finite(pair_tbl$ExpectedExact[pair_tbl$N > 0]))
-    total_expected <- if (expected_available) {
-        sum(pair_tbl$ExpectedExact * pair_tbl$N, na.rm = TRUE)
+    r <- seq_len(n_raters)
+    offset <- (r - 1) * (n_raters - r / 2)
+    n_all <- offset[n_raters]
+    if (n_all <= .Machine$integer.max) n_all <- as.integer(n_all)
+    pid <- offset[r_id[left]] + (r_id[right] - r_id[left])
+    observed <- sort(unique(pid))
+    by_pair <- split(seq_along(pid), match(pid, observed))
+    n <- unname(lengths(by_pair))
+    exact <- adjacent <- integer(length(n))
+    delta <- mad <- corr <- numeric(length(n))
+    for (j in seq_along(by_pair)) {
+        k <- by_pair[[j]]
+        a <- left[k]
+        b <- right[k]
+        gap <- abs(grade[a] - grade[b])
+        tol <- 8 * .Machine$double.eps * pmax(1, abs(grade[a]), abs(grade[b]))
+        exact[j] <- sum(gap <= tol)
+        adjacent[j] <- sum(gap <= 1 + tol)
+        diff <- score[a] - score[b]
+        delta[j] <- mean(diff)
+        mad[j] <- mean(abs(diff))
+        corr[j] <- safe_cor(score[a], score[b])
     }
-    else {
-        NA_real_
+
+    # Match the count types in the full table, even if the displayed rows
+    # happen to exclude every pair with zero overlap.
+    count_cast <- if (length(n) < n_all) as.numeric else as.integer
+    total <- sum(count_cast(n))
+    total_exact <- sum(as.double(exact))
+    total_adjacent <- sum(count_cast(adjacent))
+    unavailable <- "fitted_probabilities_unavailable"
+    summary_tbl <- tibble::tibble(
+        RaterFacet = rater_facet, Raters = n_raters, Pairs = n_all, AvailablePairs = length(n),
+        UnavailablePairs = n_all - length(n), CorrelationPairs = sum(is.finite(corr)),
+        UnavailableCorrelationPairs = n_all - sum(is.finite(corr)), RepeatedCells = length(repeated),
+        ExpectedAvailableContexts = 0L, ExpectedUnavailableContexts = sum(n),
+        ExpectedReason = if (total) unavailable else "no_matched_scores",
+        Contexts = length(shared), TotalPairs = total, OpportunityCount = total,
+        ExactAgreements = total_exact, ExpectedAgreements = NA_real_,
+        ExactAgreement = if (total) total_exact / total else NA_real_,
+        ExpectedExactAgreement = NA_real_, AgreementMinusExpected = NA_real_,
+        AdjacentAgreements = total_adjacent,
+        AdjacentAgreement = if (total) total_adjacent / total else NA_real_,
+        MeanAbsDiff = weighted_mean_safe(mad, n), MeanCorr = weighted_mean_safe(corr, n))
+
+    show <- seq_len(if (is.null(top_n)) n_all else min(n_all, top_n))
+    i <- findInterval(show - 1, offset)
+    j <- i + (show - offset[i])
+    idx <- match(show, observed)
+    counts <- function(x) {
+        out <- x[idx]
+        out[is.na(idx)] <- 0L
+        out
     }
-    summary_tbl <- tibble::tibble(RaterFacet = rater_facet, Raters = length(rater_cols), Pairs = nrow(pair_tbl), AvailablePairs = sum(pair_tbl$N >
-        0), UnavailablePairs = sum(pair_tbl$N == 0), CorrelationPairs = sum(is.finite(pair_tbl$Corr)), UnavailableCorrelationPairs = sum(!is.finite(pair_tbl$Corr)),
-        RepeatedCells = sum(df$Ratings > 1L), ExpectedAvailableContexts = sum(pair_tbl$ExpectedAvailableContexts),
-        ExpectedUnavailableContexts = sum(pair_tbl$ExpectedUnavailableContexts), ExpectedReason = if (expected_available)
-            "available"
-        else if (total_pairs == 0)
-            "no_matched_scores"
-        else paste(.mfrm_sort_radix(unique(unlist(strsplit(pair_tbl$ExpectedReason[pair_tbl$N > 0 & !is.finite(pair_tbl$ExpectedExact)],
-            ";", fixed = TRUE)))), collapse = ";"), Contexts = contexts_with_pairs, TotalPairs = total_pairs,
-        OpportunityCount = total_pairs, ExactAgreements = total_exact, ExpectedAgreements = ifelse(expected_available,
-            total_expected, NA_real_), ExactAgreement = ifelse(total_pairs > 0, total_exact/total_pairs, NA_real_),
-        ExpectedExactAgreement = ifelse(expected_available && total_pairs > 0, total_expected/total_pairs,
-            NA_real_), AgreementMinusExpected = ifelse(expected_available && total_pairs > 0, (total_exact -
-            total_expected)/total_pairs, NA_real_), AdjacentAgreements = sum(pair_tbl$AdjacentCount, na.rm = TRUE),
-        AdjacentAgreement = weighted_mean_safe(pair_tbl$Adjacent, pair_tbl$N), MeanAbsDiff = weighted_mean_safe(pair_tbl$MAD,
-            pair_tbl$N), MeanCorr = weighted_mean_safe(pair_tbl$Corr, pair_tbl$N))
+    sizes <- counts(n)
+    pair_tbl <- tibble::tibble(
+        Rater1 = rater_cols[i], Rater2 = rater_cols[j], N = count_cast(sizes),
+        OpportunityCount = count_cast(sizes), ExactCount = count_cast(counts(exact)), ExpectedExactCount = NA_real_,
+        ExpectedAvailableContexts = 0L, ExpectedUnavailableContexts = sizes,
+        ExpectedReason = ifelse(sizes > 0L, unavailable, "no_matched_scores"),
+        AdjacentCount = count_cast(counts(adjacent)), Exact = (exact / n)[idx],
+        ExpectedExact = NA_real_, Adjacent = (adjacent / n)[idx], MeanDiff = delta[idx],
+        MAD = mad[idx], Corr = corr[idx])
     list(summary = summary_tbl, pairs = pair_tbl)
 }
 

@@ -30,10 +30,10 @@
                        per_page, page, ask)
 }
 
-#' @rdname plot.mfrm_fit
-#' @param level Confidence level for the variance and location intervals.
-#' @param se_type Model or person-clustered sandwich standard errors.
-#' @export
+
+
+
+
 plot.mfrm_testlet <- function(x, type = "facet_precision", facet = NULL,
                               palette = c("okabe_ito", "viridis", "monochrome"),
                               base_size = 11, ..., level = 0.95,

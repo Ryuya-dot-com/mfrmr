@@ -2,23 +2,23 @@
 % Please edit documentation in R/workflow-tidy-extractors.R
 \name{augment}
 \alias{augment}
-\alias{augment.mfrm_fit}
 \alias{augment.tidymfrm}
-\title{Augment Observation Rows with Expected Scores and Standardized Residuals}
+\alias{augment.mfrm_fit}
+\title{Trace unexpected scores to individual rating records}
 \usage{
 augment(x, ...)
 
-\method{augment}{mfrm_fit}(x, ...)
-
 \method{augment}{tidymfrm}(x, ...)
+
+\method{augment}{mfrm_fit}(x, ...)
 }
 \arguments{
 \item{x}{A \code{tidymfrm} or \code{mfrm_fit} object.}
 
-\item{...}{Additional arguments (unused).}
+\item{...}{Reserved for other methods. Omit for these objects.}
 }
 \value{
-A \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}} with one row per retained rating.
+A tibble with one row per retained rating.
 \code{.row_id} indexes the workflow input or, for a fit alone, the retained
 table. \code{.calibration_row} indexes the original calibration input when
 available. If a metric name collides with an input column, inspect
@@ -30,17 +30,19 @@ from the residual ratio and is missing when the standardized residual
 is nonfinite or effectively zero.
 }
 \description{
-Use these rows to trace unexpected scores to the original rating records.
+Supply a fitted model or calibrated workflow to recover the observed
+and expected score for each retained rating. Start with \code{UnexpectedFlag}
+and use \code{.row_id} on a workflow to locate the original record. A large
+residual calls for review of the response and its scoring context.
+}
+\details{
 \code{Residual} is \code{Observed - Expected} in rubric points. \code{ObsProb} is the
-fitted probability of the observed category. A large absolute residual
-calls for review of the response and the scoring context.
-
-Appends observation-level expected rubric scores, raw and standardized Pearson
-residuals, observed category probabilities, and unexpected-response flags
-(\verb{|StdResidual| >= 2.0}) to the analyzed rating rows.
-\code{UnexpectedFlag} is missing for a nonfinite standardized residual.
-Use \code{which(rows$UnexpectedFlag)} to select flagged rows. Use
-\code{is.na(rows$UnexpectedFlag)} to inspect unavailable cases.
+fitted probability of the observed category. \code{UnexpectedFlag} marks
+an absolute standardized Pearson residual of at least 2. Use
+\code{which(rows$UnexpectedFlag)} to select flagged rows. A nonfinite
+standardized residual leaves the flag missing. Use
+\code{is.na(rows$UnexpectedFlag)} to count those rows separately.
+With a provisional calibration, residuals describe that provisional fit.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
@@ -53,6 +55,11 @@ head(rows[flagged, c(".row_id", "Rater", "Observed", "Expected",
                      "StdResidual", "ObsProb")])
 table(rows$UnexpectedFlag, useNA = "always")
 # The same calibration reproduces the fitted scores in retained order.
-stopifnot(isTRUE(all.equal(rows$Expected, augment(wf$fit)$Expected)),
+stopifnot(isTRUE(all.equal(rows$Observed, ratings$Score[rows$.row_id])),
+          isTRUE(all.equal(rows$Expected, augment(wf$fit)$Expected)),
           isTRUE(all.equal(rows$Residual, rows$Observed - rows$Expected)))
+}
+\seealso{
+\code{\link[=glance]{glance()}} for evaluated and unavailable counts after diagnosis
+and \code{\link[stats:predict]{stats::predict()}} for predictions at specified ability levels.
 }

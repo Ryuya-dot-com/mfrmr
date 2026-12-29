@@ -4,18 +4,17 @@
 \alias{mfrm_calibration_bundle}
 \alias{score_mfrm_bundle}
 \alias{predict.mfrm_calibration_bundle}
-\title{Freeze a calibration and score a new cohort}
+\title{Freeze a calibration and score new ratings on the same scale}
 \usage{
 mfrm_calibration_bundle(fit, version)
 
 score_mfrm_bundle(bundle, newdata, leave_one_out = NULL, cut_scores = NULL)
+
 \method{predict}{mfrm_calibration_bundle}(object, newdata, type = NULL, ...)
 }
 \arguments{
-\item{object}{A calibration bundle.}
-\item{type}{Scoring method. Defaults to \code{"wle"} for \code{mfrm_fit} bundles and \code{"eap"} for \code{mfrm_testlet} bundles.}
-\item{...}{Additional arguments are rejected.}
-\item{fit}{A single calibration from \code{\link[=fit_mfrm]{fit_mfrm()}} or \code{\link[=fit_mfrm_testlet]{fit_mfrm_testlet()}} with fit-time provenance.}
+\item{fit}{A single calibration from \code{\link[=fit_mfrm]{fit_mfrm()}} or \code{\link[=fit_mfrm_testlet]{fit_mfrm_testlet()}}
+with fit-time provenance.}
 
 \item{version}{A nonempty character label identifying this calibration,
 for example \code{"writing-2026-v1"}. Use a new label when recalibrating.}
@@ -26,24 +25,37 @@ for example \code{"writing-2026-v1"}. Use a new label when recalibrating.}
 facet, score and any designated weight column. Include all testlet
 columns for a testlet calibration. Supply original grades for a
 calibration with \code{rating_levels}. The bundle retains the mapping.}
+
 \item{leave_one_out}{Optional name of a calibrated facet, such as \code{"Item"}
 or \code{"Rater"} (for \code{mfrm_testlet}, any fixed facet or testlet column).
 Omit each observed level in turn and rescore affected people.}
-\item{cut_scores}{Use \code{list(logit = 0)} to specify ability units explicitly. A fair-score list is rejected. Optional strictly increasing finite ability cut points in
-logits (WLE for \code{mfrm_fit}; EAP for \code{mfrm_testlet}).
-Category 1 is below the first cut. Equality enters the higher category.
-Nonzero differences within the larger of machine epsilon to the power 0.75
-and eight times machine epsilon times the larger absolute estimate or cut
-leave the category and any affected change count missing.}
+
+\item{cut_scores}{Optional strictly increasing finite ability cut points.
+Use \code{list(logit = 0)} to specify the unit explicitly. A numeric vector
+also uses logits (WLE for \code{mfrm_fit}, EAP for \code{mfrm_testlet}). A fair-score
+list is rejected. Categories increase with the score. Equality enters
+the higher category by default and the lower one for a lower-passes
+rubric. With a no-decision rubric, omit the cuts.
+Nonzero differences within the larger of machine epsilon
+to the power 0.75 and eight times machine epsilon times the larger absolute
+estimate or cut leave the category and any affected change count missing.}
+
+\item{object}{A calibration bundle.}
+
+\item{type}{Scoring method. Defaults to \code{"wle"} for \code{mfrm_fit} bundles and
+\code{"eap"} for \code{mfrm_testlet} bundles.}
+
+\item{...}{Additional arguments are rejected.}
 }
 \value{
-\code{predict(bundle, newdata)} returns the score table from \code{score_mfrm_bundle()}.
 \code{mfrm_calibration_bundle()} returns a list with a format version,
 calibration label, SHA-256, specification, actual solver controls, manifest and scoring
 parameters. \code{score_mfrm_bundle()} checks bundle integrity and returns
 \code{scores} (Person, Estimate, SE and Status), \code{manifest} (a named character
 vector) and \code{row_events} keyed to one-based incoming row numbers.
 With \code{cut_scores}, \code{scores$Category} uses unrounded converged estimates.
+Numerically unresolved nonzero differences leave the category and any
+affected change count missing.
 With \code{leave_one_out}, \code{influence} compares each exposed person's
 score and uncertainty before and after removing all retained rows for
 a level. These are WLE and conditional SE for an ordinary fit or EAP
@@ -56,13 +68,18 @@ counts use comparable pairs. A person can contribute to multiple levels.
 These are sensitivity checks with the original calibration held fixed.
 A change alone does not establish a scoring error or justify exclusion.
 Pass this result to \code{\link[=render_mfrm_report]{render_mfrm_report()}} for Markdown, HTML or Word.
+
+\code{predict(bundle, newdata)} returns the score table from \code{score_mfrm_bundle()}.
 }
 \description{
-Save a versioned calibration with \code{saveRDS()}, then use it to score people
-assessed on the same rubric by calibrated facet levels. Each score report
-identifies its calibration and incoming ratings by SHA-256.
+Use \code{mfrm_calibration_bundle()} with a fitted model and a version label.
+Give \code{score_mfrm_bundle()} that bundle and new ratings on the same rubric
+from known facet levels. First check \code{manifest["calibration_readiness"]}
+and each person's \code{scores$Status}. Read \code{Estimate} and \code{SE} in logits,
+conditional on the frozen calibration.
 }
 \details{
+\subsection{What must stay the same?}{
 For two-facet steps, the bundle stores the mapping of observed pairs.
 Fixed scoring requires an observed pair on every retained row.
 
@@ -73,9 +90,14 @@ when deciding whether to adopt the calibration. If fit-time provenance or
 scale-identification information is missing, refit the original ratings
 with \code{\link[=fit_mfrm]{fit_mfrm()}} or \code{\link[=fit_mfrm_testlet]{fit_mfrm_testlet()}}
 as appropriate. This also applies to batch fits without provenance.
-Calibrations with \code{rating_levels} use format version 3 so older
-scorers cannot mistake grades for category codes. Other calibrations
-continue to use format version 2.
+Bundles with \code{direction} use format version 4. Their fingerprint covers
+the endpoint labels, rating bounds and decision rule. Inspect
+\code{attr(batch$scores, "direction")} and \code{attr(batch$scores, "rating_endpoints")}.
+For a single lower-passes cut, category 1 passes. With several cuts
+the categories describe ordered score bands. They are not pass counts.
+Without \code{direction}, bundles still use version 3 for \code{rating_levels}
+and version 2 otherwise. These older formats assume higher-passes
+cuts. Recreate the bundle from a labeled fit to change that rule.
 A rating record restriction follows both ordinary and companion testlet
 calibrations into scoring. The manifest records \code{scoring_person_record_hold}.
 Descriptive scores can remain available while SEs, categories and change
@@ -89,6 +111,9 @@ using a cut. Preserving a scale assumes its rubric and calibrated facet
 effects still apply to the incoming cohort. A matching fingerprint cannot
 test this assumption.
 
+}
+\subsection{Tracing a scoring run}{
+Each score report identifies its calibration and incoming ratings by SHA-256.
 Input fingerprints cover the model columns in role order, with rows in input
 order. They preserve storage type, factor levels and missing values, use
 UTF-8 for character values, and ignore data-frame row names and unrelated
@@ -99,14 +124,16 @@ header skipped. The specification records the resolved fitting arguments.
 Actual solver controls and any fitted covariate designs have separate
 fingerprints so that a data change can be traced to its source.
 
+}
+\subsection{When to review the original ratings}{
 The calibration's \code{repeated_ratings} setting applies to incoming ratings.
 By default, multiple retained rows for the same person and all facet
 levels (including testlet IDs) withhold that person's score, SE and
 category with status \code{repeated_rating_cells_require_review}. Rows remain
 in the audit even if grades differ. Review the original rating occasions.
 Only when repeats are conditionally independent, use
-\code{spec = list(repeated_ratings = "independent")} in \code{\link{fit_mfrm}} or
-\code{repeated_ratings = "independent"} in \code{\link{fit_mfrm_testlet}} before freezing.
+\code{spec = list(repeated_ratings = "independent")} in \code{\link[=fit_mfrm]{fit_mfrm()}} or
+\code{repeated_ratings = "independent"} in \code{\link[=fit_mfrm_testlet]{fit_mfrm_testlet()}} before freezing.
 Unresolved repeats in the calibration affect all incoming scores.
 Each deletion recomputes repeat status on the remaining ratings.
 When the baseline is held, changes and decision comparisons remain unavailable.
@@ -120,15 +147,16 @@ The point is descriptive. SEs, cut categories and change comparisons are
 withheld because the weights alone do not establish independent information.
 Zero-weight rows are excluded. Rescore older weighted batches before reporting.
 
+}
+\subsection{How to read scores and uncertainty}{
 Scoring applies the calibration's missing-code, identifier and weight rules.
 For ordinary WLE scoring a factor score column uses its printed labels.
 Each retained row must have known facet levels and a valid category for its
-step group. Ordinary \code{mfrm_fit} bundles compute Warm's weighted
-likelihood (WLE) scores with calibration fixed; \code{mfrm_testlet} bundles
-compute marginalized EAP scores and posterior SDs with unit weights on
-retained rows. SEs condition on the saved parameter values. Structural
-separation and
-non-identification states are stored in the bundle; persons whose incoming
+step group. Ordinary \code{mfrm_fit} bundles compute Warm's weighted likelihood
+(WLE) scores with calibration fixed. \code{mfrm_testlet} bundles compute
+marginalized EAP scores and posterior SDs with unit weights on retained
+rows. SEs condition on the saved parameter values. Structural separation and
+non-identification states are stored in the bundle. Persons whose incoming
 ratings cannot be placed on a finite identified common scale receive missing
 measures and SEs with the withholding reason in \code{Status}. Identified persons with
 no usable rows receive missing measures and status \code{no_usable_ratings}.
@@ -136,21 +164,39 @@ Distinct tied WLE maxima give \code{multiple_maxima} and missing estimate,
 SE and category. Testlet interactions use the two original facet levels.
 The score fingerprint uses unrounded estimates, SEs and status. Software
 or platform differences can change floating-point results slightly.
+
+}
 }
 \examples{
+# Keep two people out of calibration. All raters and criteria are known.
 ratings <- load_mfrmr_data("example_core")
 incoming <- ratings$Person \%in\% c("P001", "P002")
 fit <- fit_mfrm(ratings[!incoming, ], "Person", c("Rater", "Criterion"), "Score")
 bundle <- mfrm_calibration_bundle(fit, "writing-v1")
+batch <- score_mfrm_bundle(bundle, ratings[incoming, ])
+batch$manifest["calibration_readiness"]
+# Both WLEs converged. The SEs hold the calibration fixed.
+batch$scores
+
+# A descriptive rubric can be scored without a pass/fail rule.
+labeled <- fit_mfrm(ratings[!incoming, ], "Person", c("Rater", "Criterion"),
+  "Score", rating_min = 1, rating_max = 4,
+  direction = list(construct = "Rating", low_label = "Low", high_label = "High"))
+descriptive <- mfrm_calibration_bundle(labeled, "descriptive-v1")
+scores <- predict(descriptive, ratings[incoming, ])
+attr(scores, "direction")
+stopifnot(identical(attr(scores, "direction")$decision, "none"))
+
+# Save a versioned copy and reproduce the incoming scores.
 path <- tempfile(fileext = ".rds")
 saveRDS(bundle, path)
-batch <- score_mfrm_bundle(readRDS(path), ratings[incoming, ])
-batch$scores
-# Replaying the frozen parameters gives the same WLEs without recalibration.
-stopifnot(identical(batch$scores, predict(bundle, ratings[incoming, ])))
+stopifnot(identical(batch$scores, predict(readRDS(path), ratings[incoming, ])))
 batch$manifest[c("bundle_version", "calibration_mfrmr", "scoring_mfrmr",
                  "scoring_method", "scoring_SE", "calibration_readiness")]
-review <- score_mfrm_bundle(bundle, ratings[incoming, ], leave_one_out = "Rater", cut_scores = 0)
+
+# This illustrative cut uses ability logits.
+review <- score_mfrm_bundle(bundle, ratings[incoming, ],
+                            leave_one_out = "Rater", cut_scores = list(logit = 0))
 # Both scores are above the example cut. Check how often removing a
 # rater changes a category and how many comparisons were possible.
 review$scores
@@ -160,6 +206,16 @@ stopifnot(all(s$Affected == s$Comparable + s$Unavailable))
 report <- render_mfrm_report(review)
 stopifnot(grepl(review$manifest[["bundle_sha256"]], report, fixed = TRUE))
 unlink(path)
+
+# If one person has no usable ratings, review the incoming rows.
+# The other person's score and category remain available.
+incomplete <- ratings[incoming, ]
+incomplete$Score[incomplete$Person == "P001"] <- NA
+checked <- score_mfrm_bundle(bundle, incomplete, cut_scores = list(logit = 0))
+checked$scores
+head(checked$row_events, 2)
+stopifnot(is.na(checked$scores$Category[checked$scores$Person == "P001"]),
+          checked$scores$Category[checked$scores$Person == "P002"] == 2)
 \donttest{
 # Freeze a random-testlet calibration and score incoming examinees with EAP.
 t_fit <- fit_mfrm_testlet(ratings[!incoming, ], "Person", "Rater",
@@ -167,9 +223,13 @@ t_fit <- fit_mfrm_testlet(ratings[!incoming, ], "Person", "Rater",
     quad_points = 11L, inner_quad_points = 7L)
 t_bundle <- mfrm_calibration_bundle(t_fit, "testlet-v1")
 t_batch <- score_mfrm_bundle(t_bundle, ratings[incoming, ],
-    leave_one_out = "Rater", cut_scores = 0)
+    leave_one_out = "Rater", cut_scores = list(logit = 0))
 # Here SE is the posterior SD conditional on the frozen testlet calibration.
 t_batch$manifest[c("scoring_method", "scoring_SE")]
 t_batch$scores
 }
+}
+\seealso{
+\code{\link[=anchor_to_baseline]{anchor_to_baseline()}} to refit with selected anchors,
+\code{\link[=detect_anchor_drift]{detect_anchor_drift()}} to investigate changes in common facet levels.
 }

@@ -17,6 +17,129 @@
     paste(hold, collapse = "; ")
 }
 
+# A numerical solution can still lack independent evidence. Keep the
+# calibration for descriptive scores and hypothetical fixed-parameter plans.
+.mfrm_record_reason <- function(fit) {
+    if (is.null(fit)) return("")
+    if (identical(.mfrm_person_record_hold(fit), "rating_record_review_changed"))
+        return("rating_record_review_changed")
+    if (identical(fit$encoding[["rating_records"]]$dependence, "halo") ||
+        "local_dependence" %in% fit$person_intervals$hold_codes)
+        return("local_dependence")
+    ""
+}
+
+# A conditional design calculation cannot certify the observations it came
+# from. Keep the assumption and the source restriction on extracted tables.
+.mfrm_projection_scope <- function(fit) {
+    block <- inherits(fit, "mfrm_testlet")
+    hold <- .mfrm_person_record_hold(fit)
+    review <- fit[["person_intervals"]]
+    # A companion fit can retain just the review status, without the audit rows.
+    if (block && !nzchar(hold)) hold <- fit$readiness$person_record_hold %||% ""
+    list(basis = if (block) "testlet_plan_only" else "independent_plan_only",
+         records = if (nzchar(hold)) "withheld" else if (is.null(review)) "not_assessed" else
+             if (is.null(review$checks)) review$status %||% "not_assessed" else
+             if (any(review$checks$Status == "review")) "review" else "conditional",
+         hold = hold)
+}
+
+.mfrm_mark_projection <- function(tab, scope) {
+    if (is.null(tab)) return(NULL)
+    tab$ProjectionBasis <- rep(scope$basis, nrow(tab))
+    tab$SourceRecordStatus <- rep(scope$records, nrow(tab))
+    tab$SourceRecordHold <- rep(scope$hold, nrow(tab))
+    tab
+}
+
+.mfrm_projection_note <- function(scope) {
+    if (nzchar(scope$hold))
+        paste0("For a hypothetical plan only. Source person inference withheld (", scope$hold,
+               "). Do not apply these results to the original ratings.")
+    else if (scope$records != "conditional")
+        "For a hypothetical plan only. Check the source scoring process before use."
+}
+
+.mfrm_test_readiness <- function(fit, readiness = .mfrm_readiness(fit)) {
+    reason <- .mfrm_record_reason(fit)
+    if (nzchar(reason)) {
+        readiness$ready <- FALSE
+        readiness$status <- "review_required"
+        readiness$reason_codes <- union(readiness$reason_codes, reason)
+        readiness$local <- NULL
+    }
+    readiness
+}
+
+# Check recovered marks against the declared rubric. Observed extremes
+# can themselves reflect the loss, so never use them as declared limits.
+.mfrm_recovered_grades <- function(enc, data) {
+    score <- enc$score_col
+    input <- .mfrm_recode_fit_input(data[score], character(), character(), score, enc$missing_codes)
+    y <- input[[score]]
+    if (!is.numeric(y) || is.object(y) || !is.null(dim(y)) || any(!is.finite(y))) return(NULL)
+    if (!is.null(enc$rating_levels)) {
+        y <- .mfrm_grade_index(y, enc$rating_levels) - 1L
+        if (anyNA(y)) return(NULL)
+    } else {
+        if (any(abs(y - round(y)) > 1e-8)) return(NULL)
+        y <- round(y)
+    }
+    if (identical(enc$rating_min_source, "declared") && any(y < enc$rating_min)) return(NULL)
+    if (identical(enc$rating_max_source, "declared") && any(y > enc$rating_max)) return(NULL)
+    support <- enc$category_support
+    if (!is.null(support)) {
+        owner <- enc$step_facet
+        ids <- if (is.null(owner)) "Common" else trimws(as.character(data[[owner]]))
+        index <- match(ids, .mfrm_support_levels(support, is.null(owner)))
+        if (any(y < support$Min[index] | y > support$Max[index], na.rm = TRUE)) return(NULL)
+    }
+    y
+}
+
+# G/D projections depend on the observed units and selection, not the
+# success or failure of the Rasch optimizer. Reordering the same pilot
+# cannot remove a hold. A restored roster can resolve actual score loss.
+.mfrm_planning_hold <- function(fit, data = NULL, scores = NULL) {
+    if (is.null(fit)) return(NULL)
+    reason <- .mfrm_record_reason(fit)
+    loss <- .mfrm_observation_hold(fit)
+    if (!nzchar(reason) && length(loss)) reason <- loss
+    enc <- fit$encoding
+    rec <- enc[["rating_records"]]
+    selected <- isTRUE(rec$sharing %in% c("score", "quota")) &&
+        length(.mfrm_cml_selection_reason(fit)) > 0L
+    if (!nzchar(reason) && selected) reason <- "score_dependent_assignment"
+    if (!nzchar(reason)) return(NULL)
+    person <- enc$person_col
+    if (!is.data.frame(data) || !person %in% names(data)) return(reason)
+    used <- c(person, scores)
+    if (!all(used %in% names(data))) return(reason)
+    data <- data[stats::complete.cases(data[used]), , drop = FALSE]
+    if (!nrow(data)) return(reason)
+    people <- union(as.character(enc$retained_data[[person]]), as.character(rec$plan[[person]]))
+    if (!any(trimws(as.character(data[[person]])) %in% trimws(people))) return(NULL)
+    if (reason == "score_dependent_missing" && !selected && !is.null(rec$plan)) {
+        ids <- c(person, enc$base_facets)
+        if (!all(ids %in% names(data)) || !.mfrm_same_roster(data[ids], rec$plan, ids)) return(reason)
+        if (!enc$score_col %in% scores) return(NULL)
+        grades <- .mfrm_recovered_grades(enc, data)
+        if (is.null(grades)) return(reason)
+        # Reconstructing missing marks may add data, but cannot silently
+        # replace observed marks. Match the retained subset by assignment.
+        retained <- enc$retained_data
+        if (!NROW(retained) || !all(ids %in% names(retained)) ||
+            length(enc[["score0"]]) != NROW(retained)) return(reason)
+        keys <- .mfrm_composite_key(list(.mfrm_roster_labels(retained, ids),
+                                          .mfrm_roster_labels(data, ids)), ids)
+        index <- match(keys[[1L]], keys[[2L]])
+        if (anyNA(index) || !isTRUE(all(grades[index] == enc$score0 + enc$rating_min)))
+            return("recovered_grade_mismatch")
+        return(NULL)
+    }
+    reason
+}
+
 # Use the same label checks before reconciling plans and before matching observations.
 .mfrm_roster_labels <- function(x, ids) {
     out <- as.data.frame(x)[ids]
@@ -208,7 +331,15 @@
          omitted_rows = omitted, missing_cells = p[is.na(found), , drop = FALSE],
          unexpected_cells = d[off, , drop = FALSE],
          assumptions = records[c("missing", "dependence", "sharing", "rater", "cutoff")],
-         scope = "EAP intervals can miss more often at either ability tail. Fair(M) is a point estimate. Reference intervals hold the fitted rating curve fixed.")
+         scope = "Review assignments and missing ratings before fitting the model.")
+}
+
+.mfrm_person_interval_scope <- function(fit) {
+    if (.mfrm_all_fixed_people(fit)) return("All abilities are fixed. No person intervals are estimated.")
+    paste(c(if (identical(fit$score_method, "EAP"))
+        "EAP intervals can miss more often at either ability tail.",
+        "Fair(M) is a point estimate. Reference intervals hold the fitted rating curve fixed."),
+        collapse = " ")
 }
 
 .mfrm_person_review <- function(fit) {
@@ -217,6 +348,7 @@
     z <- .mfrm_record_review(enc$retained_data, enc$person_col, enc$base_facets,
         .mfrm_rating_values(enc)[enc$score0 + 1L], rec, length(enc$omitted_rows))
     state <- fit$readiness
+    z$scope <- .mfrm_person_interval_scope(fit)
     z$identification$calibration <- state$status
     z$identification$calibration_reasons <- state$reason_codes
     if (!isTRUE(state$ready)) {
@@ -241,6 +373,7 @@
 # Keep a numerical failure local to the affected free EAPs.
 .mfrm_review_person_intervals <- function(fit, readiness = fit$readiness) {
     z <- fit[["person_intervals"]]
+    if (!is.null(z)) z$scope <- .mfrm_person_interval_scope(fit)
     blocked <- .mfrm_person_quadrature_blocked(fit)
     changed <- identical(.mfrm_person_record_hold(fit), "rating_record_review_changed")
     if (!changed && !any(blocked)) return(z)
@@ -281,7 +414,7 @@
             fit$population$eap_reliability <- .mfrm_eap_reliability(fit, fit$readiness)
     }
     fit$person_intervals <- .mfrm_review_person_intervals(fit)
-    fit
+    .mfrm_check_local_results(fit)
 }
 
 .mfrm_print_person_intervals <- function(x) {

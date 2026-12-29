@@ -4,38 +4,54 @@
 # Reference: Brennan, R. L. (2001). Generalizability Theory (Ch. 2, 5, 6, 7, 10)
 # ==============================================================================
 
-#' Fast Unbalanced/Balanced Generalizability Study (urGENOVA / Henderson Method 1)
-#'
-#' Computes exact ANOVA / Henderson Method 1 (`urGENOVA`; Brennan, 2001, Sec. 7.2)
-#' variance and covariance components for crossed and nested multi-facet rating
-#' designs (`p x r`, `p x r x t`, `p x (r : t)`, or up to 4 non-person facets) in
-#' a non-iterative calculation, and projects D-Study
-#' generalizability (`G`), dependability (`Phi`), and relative/absolute `SEM`
-#' across candidate rating designs. When multiple rubric `scores` are supplied,
-#' simultaneously estimates all $P \times P$ variance-covariance component matrices
-#' and forms composite reliability projections under `weights`.
-#'
-#' @param data A `data.frame` of observed ratings.
-#' @param person Single character string naming the person column (object of measurement).
-#' @param facets Character vector of 1 to 4 non-person facet column names (e.g.,
-#'   `c("Rater", "Task")`).
-#' @param score Single character string (or character vector) naming numeric score column(s).
-#' @param scores Optional character vector of score column names (alias for `score`
-#'   in multivariate designs).
-#' @param nesting Optional named character vector declaring nested facets as
-#'   `c(Child = "Parent")`, e.g., `c(Rater = "Task")` for raters nested within tasks (\code{r : t}).
-#' @param weights Optional nonnegative numeric composite weights, used as supplied.
-#'   Named weights must match `scores`; unnamed weights follow its order.
-#'   The default is equal weights summing to one (an average score).
-#' @param d_study_grid Optional `data.frame` whose columns are named after `facets`
-#'   giving candidate sample sizes per facet (for nested facets, sample size per parent level).
-#' @param truncate_negative Logical; if `TRUE` (default, standard practice for
-#'   D-Study projection), clamps negative ANOVA variance estimates at `0` in
-#'   `Estimate` while preserving unbiased raw estimates in `RawEstimate`.
-#' @return An `mfrm_gtheory` object containing `variance_components`,
-#'   `g_study_summary`, `d_study`, `vc_vcov`, and (for multivariate inputs)
-#'   `vcov_components` and `univariate`.
-#' @noRd
+# Encode observed tuples exactly. A sparse design can have many more possible
+# cells than consecutive integers representable in a double. In that case use
+# delimited integer codes, never the original (possibly ambiguous) labels.
+.mfrm_gstudy_cell_id <- function(fac_int, fac_n_levels, idx_vec) {
+  if (length(idx_vec) == 1L) return(fac_int[[idx_vec[1L]]])
+  if (prod(as.double(fac_n_levels[idx_vec])) >= 2^53) {
+    id <- do.call(paste, unname(fac_int[idx_vec]))
+  } else {
+    id <- as.double(fac_int[[idx_vec[1L]]] - 1L)
+    for (k in idx_vec[-1L]) {
+      id <- id * fac_n_levels[k] + (fac_int[[k]] - 1L)
+    }
+  }
+  match(id, unique(id))
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 .mfrm_henderson_admissible_subsets <- function(d, nest_child_idx = integer(0), nest_parent_idx = integer(0)) {
   all_subsets <- list()
   for (sz in seq_len(d)) {
@@ -69,14 +85,7 @@
   if (N < 2L) stop("Insufficient complete rows.", call. = FALSE)
   fac_int <- lapply(all_factors, function(col) as.integer(factor(data[[col]])))
   fac_n_levels <- vapply(fac_int, max, integer(1))
-  make_cell_id <- function(idx_vec) {
-    if (length(idx_vec) == 1L) return(fac_int[[idx_vec]])
-    id <- as.double(fac_int[[idx_vec[1L]]] - 1L)
-    for (k in idx_vec[-1L]) {
-      id <- id * as.double(fac_n_levels[k]) + as.double(fac_int[[k]] - 1L)
-    }
-    match(id, unique(id))
-  }
+  make_cell_id <- function(idx_vec) .mfrm_gstudy_cell_id(fac_int, fac_n_levels, idx_vec)
   ancestors_of <- function(idx) {
     anc <- integer(0)
     frontier <- idx
@@ -299,15 +308,7 @@
     format_subset_label <- function(v) {
         paste(all_factors[v], collapse = ":")
     }
-    make_cell_id <- function(idx_vec) {
-        if (length(idx_vec) == 1L)
-            return(fac_int[[idx_vec]])
-        id <- as.double(fac_int[[idx_vec[1L]]] - 1L)
-        for (k in idx_vec[-1L]) {
-            id <- id * as.double(fac_n_levels[k]) + as.double(fac_int[[k]] - 1L)
-        }
-        match(id, unique(id))
-    }
+    make_cell_id <- function(idx_vec) .mfrm_gstudy_cell_id(fac_int, fac_n_levels, idx_vec)
     cell_ids <- lapply(subsets, make_cell_id)
     cell_counts <- lapply(cell_ids, tabulate)
     has_replicates <- (length(cell_counts[[M]]) < N)
@@ -636,4 +637,4 @@
   invisible(x)
 }
 
-#' @export
+

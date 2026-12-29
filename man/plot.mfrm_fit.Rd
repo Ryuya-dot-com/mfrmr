@@ -39,7 +39,7 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
   x,
   type = c("wright", "pathway", "steps", "category_curves", "persons",
     "raters", "person_fit", "residual_qq", "slopes", "qc",
-    "fit_sensitivity", "cut_sensitivity", "anchors", "group_contrasts"),
+    "fit_sensitivity", "cut_sensitivity", "anchors", "group_contrasts", "category_use"),
   palette = c("okabe_ito", "viridis", "monochrome"), facet = NULL,
   base_size = 11, ..., fit_statistic = c("infit", "outfit", "both"),
   interactive = FALSE, show_notes = FALSE)
@@ -87,22 +87,30 @@ Default \pkg{ggplot2} \code{plot()} methods for fitted MFRM models, diagnostics,
   \item{target_g, target_phi}{Optional D-study reference values for
     this plot only. Each is one number from 0 to 1, inclusive.
     \code{NULL} uses the corresponding saved target.}
-  \item{interactive}{For fits, return a Plotly widget for Wright maps, category curves, raters, pathways or fit sensitivity. Requires the optional plotly package. The widget includes the plot notes.}
+  \item{interactive}{For fits, return a Plotly widget for Wright maps,
+    category curves, slopes, raters, pathways or fit sensitivity. Requires the
+    optional plotly package. When the fit specifies \code{direction}, both
+    rubric endpoints remain visible even with \code{show_notes = FALSE}.}
   \item{show_notes}{Logical; if \code{TRUE}, displays \code{attr(p, "mfrm_notes")} as a caption or below a Plotly widget.}
   \item{fit_statistic}{Horizontal mean-square statistic for pathway and rater plots. Use \code{"both"} for separate Infit and Outfit panels on the same scale.}
   \item{x}{An \pkg{mfrmr} model, diagnostic, bias, DFF, information, drift, G/D-Study object.}
-  \item{type}{Character string selecting the visualization panel: for DFF, \code{"contrast"} (default; two-group contrast forest or multi-group pairwise contrast forest), \code{"pairwise"}, \code{"support"}, or \code{"review"} (summary table plot for two-group or multi-group screens), as described in \code{\link{analyze_dff}}; for diagnostic objects, \code{"pathway"}, \code{"residual_pca"} (first residual contrast), or \code{"fit_sensitivity"}; for fitted models, \code{"wright"}, \code{"pathway"}, \code{"steps"}, \code{"category_curves"}, \code{"persons"}, \code{"raters"}, \code{"person_fit"}, \code{"residual_qq"}, \code{"slopes"} (GPCM), \code{"qc"}, \code{"group_contrasts"}, \code{"fit_sensitivity"} (flagged counts across MnSq ranges), \code{"cut_sensitivity"} (pass rate and 90\% borderline counts across candidate \code{Fair(M)} cutoffs), or \code{"anchors"} (one-step anchor displacement with conditional Wald CIs); for G-Studies, \code{"dstudy"} or \code{"variance"} (\code{NULL} chooses D-study for Henderson and REML and component variance for ANOVA/MINQUE, unless a D-study view or target is specified); for bias, \code{"forest"} or \code{"pairwise"}; for information, \code{"information"}, \code{"level_information"} or \code{"ccc"}; for drift, \code{"trajectory"} or \code{"contrasts"}.}
+  \item{type}{For a fit, \code{"category_use"} displays the observed count
+    for each rater and grade. Zeros are permitted but unused. An x marks
+    grades excluded on every assigned ladder. Use \code{facet} to specify
+    a nonstandard rater column. See \code{\link{mfrm_analysis}} for an example.
+    Character string selecting the visualization panel: for DFF, \code{"contrast"} (default; two-group contrast forest or multi-group pairwise contrast forest), \code{"pairwise"}, \code{"support"}, or \code{"review"} (summary table plot for two-group or multi-group screens), as described in \code{\link{analyze_dff}}; for diagnostic objects, \code{"pathway"}, \code{"residual_pca"} (first residual contrast), or \code{"fit_sensitivity"}; for fitted models, \code{"wright"}, \code{"pathway"}, \code{"steps"}, \code{"category_curves"}, \code{"persons"}, \code{"raters"}, \code{"person_fit"}, \code{"residual_qq"}, \code{"slopes"} (GPCM), \code{"qc"}, \code{"group_contrasts"}, \code{"fit_sensitivity"} (flagged counts across MnSq ranges), \code{"cut_sensitivity"} (pass rate and 90\% borderline counts across candidate \code{Fair(M)} cutoffs), or \code{"anchors"} (one-step anchor displacement with conditional Wald CIs); for G-Studies, \code{"dstudy"} or \code{"variance"} (\code{NULL} chooses D-study for Henderson and REML and component variance for ANOVA/MINQUE, unless a D-study view or target is specified); for bias, \code{"forest"} or \code{"pairwise"}; for information, \code{"information"}, \code{"level_information"} or \code{"ccc"}; for drift, \code{"trajectory"} or \code{"contrasts"}.}
   \item{top_n}{Maximum number of ranked bias cells or DFF elements to display.
     With \code{per_page}, the default cap of 25 is lifted. An explicit
     \code{top_n} limits the whole selection before splitting it into pages.
     DFF support shows the first elements in the selected or saved order, including exclusions.}
-  \item{palette}{D-study projections, DFF, paged plots, \code{"persons"}, \code{"qc"} and \code{"group_contrasts"} default to \code{"viridis"}. Available palettes are \code{"okabe_ito"} (default for other plots), \code{"viridis"}, or strict \code{"monochrome"} grayscale.}
+  \item{palette}{D-study projections, DFF, paged plots, \code{"persons"}, \code{"slopes"}, \code{"qc"} and \code{"group_contrasts"} default to \code{"viridis"}. Available palettes are \code{"okabe_ito"} (default for other plots), \code{"viridis"}, or strict \code{"monochrome"} grayscale.}
   \item{base_size}{Base font size in points (default \code{11}).}
   \item{...}{Additional plotting options. For \code{type = "wright"}, \code{person_fill} defaults to \code{"fair_average"} for \code{"histogram"} and \code{"dots"} (reserving colour strictly for person expected ratings while keeping facet and step markers in dark neutral shapes), or \code{"constant"} for \code{"stars"} and \code{"density"}. Pass \code{person_fill = "constant"} for solid histogram bars with the right-hand ruler, or \code{fair_average = TRUE} to show both.}
   \item{facet}{Optional facet name filter for pathway plots, rater diagnostics and testlet locations.
-    For \code{type = "raters"} on a fit with multiple facets, supply the scorer
-    column if no name or several names suggest a rater. Workflow plots use
-    the workflow's selected rater facet.}
+    Rater diagnostics, category use and Wright map rater annotations use
+    \code{rating_records$rater} or the saved workflow role. An explicit
+    choice must agree with the recorded scorer. Without a saved role,
+    supply the scorer column if no name or several names suggest a rater.}
 }
 \value{
 Multiple pages return a printable \code{mfrm_plot_pages} list of editable
@@ -370,7 +378,8 @@ with the step weights or the normalized reference plan attached.
 
 Wright maps and quality-control plots omit unidentified step estimates.
 The \code{"steps"} and \code{"category_curves"} panels omit any ladder with
-an unidentified supported transition. The names of affected ladders appear
+an unidentified supported transition. Reference curves also omit ladders
+whose fitted discrimination is unavailable. The names of affected ladders appear
 in \code{attr(p, "mfrm_notes")}, including for saved fits. In fit sensitivity
 plots the default compares the primary interval with 0.70 to 1.30 and 0.50
 to 1.50 on the selected basis. The primary interval is 0.70 to 1.30 until
@@ -386,7 +395,8 @@ contribute to both directions. \code{OutsideCount} counts it once and
 selected statistic, even when the calibration withholds screening.
 Unready fits contribute no evaluable elements. To display the symmetric
 curve comparing one MnSq and the joint MnSq and ZSTD rule, supply
-\code{half_widths} or \code{zstd_limit}.
+\code{half_widths} or \code{zstd_limit}. Supply at least two distinct half-widths
+strictly between zero and one.
 
 Use \code{type = "group_contrasts"} with the same named
 \code{group_contrasts} request as in \code{summary(fit)}. See
@@ -441,19 +451,33 @@ default \code{0.95}). When a facet has only 1 or 2 observed anchors, the plot
 adds a caption cautioning that drift can be absorbed into the population mean
 (1 anchor) or split across both anchors (2 anchors) and remain inside the band.
 
-For unified-engine fits, slope bars use the same log-scale 95 percent model
-intervals as \code{confint(x, component = "slopes")}. Person and facet diagnostic
+For \code{type = "slopes"}, dots show discrimination estimates on the fitted
+scale. Compare raters with other raters and tasks with other tasks. The dashed
+line marks the geometric mean within each facet. A ratio of 1.2 means that
+the slope is 20 percent above that mean. It does not measure rating quality.
+Changing the latent scale can change every slope while leaving predictions
+unchanged. Interactive plots give each ratio on hover.
+Bars show available 95 percent model intervals calculated on the log scale
+as in \code{confint(x, component = "slopes")}. Open circles mark descriptive
+estimates without intervals. The plot withholds estimates when the facet has
+no usable reference. These cautions remain visible when
+\code{show_notes = FALSE}.
+
+Person and facet diagnostic
 bars use descriptive Real-SE intervals. For \code{mfrm_drift} objects,
 \code{type = "contrasts"} displays wave-vs-baseline severity changes with 95
-percent total-SE intervals when \code{checks$NumericalReady} is \code{TRUE}. When
+percent total-SE intervals where available. When
 a calibration or drift fit fails numerical readiness, interval bars are withheld
-while finite descriptive points are retained; \code{attr(p, "mfrm_notes")}
+while usable descriptive points are retained. \code{attr(p, "mfrm_notes")}
 records the reasons. Neither visible bars nor a ready status establish nominal
 finite-sample coverage. In a drift trajectory a ring marks a wave
 with neither a rating nor a fixed anchor for that rater. In a change
 plot a ring marks a missing follow-up rating or a missing baseline
-without a fixed anchor. The model can still predict these values.
-Check \code{p$data$NeedsPrediction} before interpreting a change.
+without a fixed anchor. Rings also mark severities or changes that
+cannot be separated from other location effects on the observed
+assignments. The model can still predict these values. Check
+\code{p$data$NeedsPrediction} and \code{ChangeReason} in the change
+table before interpreting a trajectory.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")

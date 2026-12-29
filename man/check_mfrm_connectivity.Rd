@@ -13,14 +13,14 @@
 \concept{fixed pairs}
 \concept{rater rotation}
 \concept{separation}
-\title{Check Rating Assignments, Design Rank and Category Support}
+\title{Can This Rating Design Separate Raters, People and Tasks?}
 \description{
-Checks observed connections and interior category support before fitting a model.
-Keep the assignment graph to display who scored which persons or responses.
-Optionally check whether person and facet effects can be separated in
-an additive design with known abilities, fixed facet levels or group means.
-For a fixed pair completing individual and shared tasks, supply
-\code{pair_plan} to check the schedule alone or compare it with actual ratings.
+Supply one row per rating, or a schedule in \code{pair_plan} for fixed
+pairs. For ordinary ratings inspect \code{connected}, then request
+\code{design_rank = TRUE} and check \code{design_rank$deficit}.
+A single connected group may still confound raters with tasks.
+When a score triggers another reading, also inspect \code{selection$methods}
+using the original assignment records.
 }
 \usage{
 check_mfrm_connectivity(
@@ -598,6 +598,12 @@ With graph retention \code{graph$data} contains distinct ID combinations.
 The graph omits scores and unrelated columns.
 
 \code{print()} displays key counts and returns the object invisibly.
+With a rater facet and \code{response_id}, it also shows how many rater
+groups are connected through shared responses within persons. One group
+through person IDs can split into several groups through recordings.
+If any retained response ID is missing, complete the IDs before counting
+these groups. The model rank and person links still refer to the original
+design.
 \code{summary()} gives the model counts, the requested design rank and,
 for a retained graph with a rater facet, the
 component table, bridge IDs and a \code{shared} table of rater pairs with
@@ -616,9 +622,24 @@ facets absent from the displayed graph. A response view can therefore
 show two groups even when the full design has one.
 }
 \seealso{
-\code{\link{fit_mfrm}}, \code{\link{describe_mfrm_data}}
+\code{\link{describe_mfrm_data}}, \code{\link{fit_mfrm}}, \code{\link{mfrm_contrasts}}
 }
 \examples{
+# Start with the submitted sheet. Can we separate raters and criteria?
+sheet <- load_mfrmr_data("example_operational")
+network <- check_mfrm_connectivity(
+  sheet, person = "Person", facets = c("Rater", "Criterion"),
+  score = "Score", rating_min = 1, rating_max = 4, design_rank = TRUE
+)
+network$connected
+network$design_rank$deficit
+network$rater_links
+# One component and no rank deficit for this additive design.
+# Neither result establishes that missing marks were lost at random.
+stopifnot(network$connected, network$design_rank$deficit == 0)
+
+# Selection by the first score
+
 # Only first marks of 1 trigger another reading.
 first <- data.frame(Person = 1:5, Rater = "A", Score = c(0,1,1,2,2))
 first$Selected <- first$Score == 1

@@ -1,8 +1,13 @@
 \name{mfrm_d_study}
 \alias{mfrm_d_study}
-\title{Project Decision-Study Generalizability (G), Dependability (Phi), and SEM}
+\title{Compare the precision of proposed rating assignments}
 \description{
-Projects universe-score variance, relative error variance, absolute error variance, relative and absolute \code{SEM}, generalizability coefficient (\eqn{G}), and dependability index (\eqn{\Phi}) across candidate facet sample sizes (\code{design_grid}) or arbitrary allocation plans (\code{plan}) from an \code{\link{mfrm_g_study}}, \code{\link{tidymfrm}}, or \code{\link{fit_mfrm}} object.
+How should you divide a fixed number of ratings between raters and
+tasks? Give a G-study and either a grid of facet counts or a table of
+assignments to people. Compare the standard error of measurement (SEM) in score units at equal workload. For absolute
+decisions, read \code{AbsSEM} or, for an ANOVA or MINQUE(0) grid,
+\code{coefficients$AbsoluteSEM}. For unequal assignments also check
+\code{MaxAbsSEM} to find the largest individual error estimate.
 }
 \usage{
 mfrm_d_study(
@@ -31,6 +36,27 @@ Each row summarizes one plan (\code{Persons}, \code{TotalRatings},
 with per-person rows in \code{attr(out, "person_sem")}.
 }
 \details{
+\subsection{Match the projection to the decision}{
+Use \code{design_grid} to vary the number of sampled levels. Use
+\code{plan} to represent who rates whom. Estimates assume the variance
+components apply to the proposed assessments. If future tasks cover
+different skills, revisit that assumption before adding tasks.
+
+The same ID checks apply to \code{plan} as to \code{\link{mfrm_g_study}}.
+Leading and trailing whitespace is removed with a warning. Read long
+numeric identifiers as character strings to preserve distinct labels.
+
+Read \code{FacetSampling} before comparing plans. It lists the random
+facets and counts the levels of each fixed facet. If a facet already uses
+this column name, a numeric suffix distinguishes the new field.
+A crossed grid assigns every sampled rater to every sampled criterion.
+Two raters scoring two criteria each on that grid cover only two distinct
+criteria. Splitting four criteria between two raters requires a separate
+allocation and error model. If the same criteria are mandatory, first
+fit the G-study with that facet fixed and the intended weights. Compare
+feasible plans within the rating budget, then validate the selected plan
+on independent data.
+
 Use \code{G} for relative standing under common scoring conditions.
 When raters or tasks differ across people, use an explicit \code{plan}
 and inspect \code{PairG} for differences between unadjusted scores.
@@ -40,6 +66,7 @@ coefficient divides universe variance by its sum with the corresponding
 error variance. SEM is in score units. A smaller SEM means less projected
 error under the stated sampling design. Neither coefficient gives an
 individual's probability of passing.
+}
 
 For Henderson and REML, the fitted score weights apply by default.
 Supplying the same weights again uses the fitted composite. Multiplying
@@ -53,8 +80,10 @@ For a different ratio of REML score weights, \code{ScoreBasis} reports
 score covariance matrices. If the same table includes the fitted score,
 its rows show \code{"fitted_composite"}. A projection can differ from
 fitting the new composite directly, especially at variance boundaries or
-after a positive semidefinite adjustment. Refit the intended composite
-in \code{\link{mfrm_g_study}} before relying on a changed planning decision.
+after a positive semidefinite adjustment. A saved REML result with
+\code{PositiveSemidefinite = FALSE} for any component cannot support
+a new weight ratio. Refit the intended composite in
+\code{\link{mfrm_g_study}} before relying on a changed planning decision.
 
 Set the targets in \code{\link{mfrm_g_study}} or
 \code{\link{step_mfrm_gtheory}}. \code{mfrm_d_study()} inherits them
@@ -103,13 +132,18 @@ panel will pass the target or classify an individual correctly.
 }
 
 For Henderson or REML, plot the G-study with \code{type = "dstudy"}
-to see its saved grid. For ANOVA or MINQUE(0), plot the returned
+to see its saved grid. Before reusing a saved recommendation, verify
+\code{TargetG} and \code{TargetPhi} against the original study.
+See \code{\link{mfrmr_migration}} for incomplete or conflicting records. For ANOVA or MINQUE(0), plot the returned
 \code{mfrm_multivariate_d_study} directly. Use \code{view = "G"} or
 \code{view = "Phi"} to focus on one coefficient. Display targets in
 \code{plot()} leave the table unchanged. See \code{\link{plot.mfrm_fit}}.
 
 A direct \code{mfrm_fit} input uses Henderson on retained ratings for a
-grid. For a person-specific \code{plan}, supply a G-study or a workflow
+grid. A declared halo effect, informative loss or score selection
+can withhold the projection from those rows. Use an independent pilot
+in \code{\link{mfrm_g_study}} or check the restored records through
+\code{\link{step_mfrm_gtheory}}. For a person-specific \code{plan}, supply a G-study or a workflow
 with a G-study. Use one row per planned rating and choose either
 \code{plan} or \code{design_grid}.
 
@@ -166,7 +200,9 @@ is a defined coefficient of zero. Negative error variance yields \code{NA} SEM.
 Default and explicit plans use the same calculations, including for saved fits.
 }
 \seealso{
-\code{\link{mfrm_g_study}}, \code{\link{plot.mfrm_fit}}
+\code{\link{mfrm_g_study}} for variance components,
+\code{\link{mfrm_plan_comparison}} for severity and precision at a cut,
+\code{\link{plot.mfrm_fit}} for displaying a grid.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
@@ -178,13 +214,22 @@ gt <- mfrm_g_study(
   method = "urgenova"
 )
 
-# Hold the budget at four ratings per person. Here two raters
-# on two criteria give a smaller AbsSEM than one rater on four.
+# Four rating rows per person, with both facets sampled at random.
 grid <- mfrm_d_study(gt, expand.grid(Rater = 1:3, Criterion = c(2, 4)))
-grid[grid$TotalRatingsPerPerson == 4, c("Rater", "Criterion", "G", "Phi",
-                                       "RelSEM", "AbsSEM")]
+grid[grid$TotalRatingsPerPerson == 4,
+     c("FacetSampling", "Rater", "Criterion", "TotalRatingsPerPerson", "AbsSEM")]
+# Two raters on two criteria have lower AbsSEM but omit two criteria.
+# If all four named criteria are required, refit for this fixed rubric.
+fixed <- mfrm_g_study(ratings, "Score", facets = c("Rater", "Criterion"),
+  method = "urgenova", facet_roles = c(Rater = "random", Criterion = "fixed"))
+fixed$design$fixed_weights
+full <- mfrm_d_study(fixed, data.frame(Rater = 1:2))
+full$WithinFourRows <- full$TotalRatingsPerPerson <= 4
+full[c("FacetSampling", "Rater", "TotalRatingsPerPerson", "WithinFourRows", "AbsSEM")]
+# Only one rater fits. Two full readings require eight rows.
+stopifnot(all(full$TotalRatingsPerPerson == c(4, 8)))
 
-# Evaluate an arbitrary incomplete-block plan on a sparse REML G-study
+# Use REML to examine uncertainty, then check an incomplete assignment.
 gt_reml <- mfrm_g_study(
   ratings,
   scores = "Score",
@@ -192,10 +237,12 @@ gt_reml <- mfrm_g_study(
   facets = c("Rater", "Criterion"),
   method = "reml"
 )
-# Even when the point reaches 0.80 the interval can span it.
+# Return to randomly sampled criteria. Three and four raters reach
+# 0.80 by point estimate. Neither interval establishes attainment.
 plans <- mfrm_d_study(gt_reml, data.frame(Rater = 2:4, Criterion = 4),
                       d_interval = "mls")
-plans[c("Rater", "Phi", "MeetsTargetPhi", "PhiLower", "PhiUpper", "PhiDecision")]
+plans[c("Rater", "Criterion", "TotalRatingsPerPerson", "TargetPhi", "Phi",
+        "MeetsTargetPhi", "PhiLower", "PhiUpper", "PhiDecision")]
 
 plan <- expand.grid(
   Person = unique(ratings$Person)[1:4],
@@ -203,7 +250,7 @@ plan <- expand.grid(
   Criterion = c("Content", "Organization"),
   stringsAsFactors = FALSE
 )
-# Only the first person misses both ratings from R02.
+# Only the first person misses both ratings from R02. Locate the largest SEM.
 plan <- plan[!(plan$Person == plan$Person[1] & plan$Rater == "R02"), ]
 out <- mfrm_d_study(gt_reml, plan = plan)
 out[c("TotalRatings", "MeanRatingsPerPerson", "AbsSEM", "MaxAbsSEM")]
@@ -213,6 +260,7 @@ sqrt(mean(by_person$AbsErrorVar))  # matches the design AbsSEM
 
 # Each person gets one rater. Compare a shared rater with two different
 # raters. Only the shared rater's shift cancels in the score difference.
+# PairG detects this change even when G is unchanged.
 single <- mfrm_g_study(subset(ratings, Criterion == "Content"),
                        scores = "Score", facets = "Rater")
 panels <- list(shared = data.frame(Person = 1:2, Rater = "A"),

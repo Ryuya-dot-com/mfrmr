@@ -128,6 +128,7 @@
            no_selected_ratings = "No ratings", below_min_obs = "Below minimum",
            no_common_rating_plan = "No shared plan", no_common_strata = "No shared total",
            no_within_stratum_variation = "No variation", repeated_person_level = "Repeated ratings",
+           population_location_constrained = "Check mean model",
            saved_split_refits_need_review = "Check refits", saved_mh_needs_refit = "Refit needed",
            saved_logistic_needs_refit = "Refit needed")
   reason <- unname(why[d$Reason])

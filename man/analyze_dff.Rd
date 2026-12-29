@@ -1,8 +1,15 @@
 \name{analyze_dff}
 \alias{analyze_dff}
-\title{Differential Facet Functioning (Parallel Split-Element LRT, RajuSA-Welch, MH, and Logistic)}
+\title{Screen raters, tasks or criteria for differential facet functioning}
 \description{
-Screens Differential Facet Functioning (DFF) of raters, tasks, or criteria across two or more examinee groups (two-group contrasts or multi-group omnibus tests with protected pairwise follow-ups), with optional stepwise purification or designated anchors for split-element LRTs, via warm-started parallel C++ split-element \code{MML} LRT (with person-clustered sandwich SEs and latent-regression group impact control), \code{CML} LRT, FACETS \code{RajuSA-Welch} contrasts, stratified Mantel-Haenszel, or cumulative-logit LRT.
+Does a rater score one group more strictly after accounting for
+proficiency? Supply a fit, a facet and the grouping column on the same
+ratings. Check \code{eligibility} and \code{summary(x)$support} for shared
+levels and person counts. In \code{table}, read \code{InferenceStatus} and
+\code{InferenceReason} before interpreting a contrast or adjusted p-value.
+With declared halo effects, replicated impressions cannot support these
+tests. Inspect the reason for a withheld result before interpreting any
+retained point differences.
 }
 \usage{
 analyze_dff(
@@ -27,7 +34,15 @@ analyze_dff(
   (\code{reference} sets the baseline group order). Supplying both
   \code{reference} and \code{focal} restricts analysis to that pair; supplying
   only \code{focal} warns about excluded groups.}
-  \item{method}{DFF test family: \code{"mml_lrt"} (default C++ split-element MML likelihood-ratio test), \code{"cml_lrt"} (C++ split-element CML LRT), \code{"raju_welch"} (fixed-calibration two-group contrast or multi-group Welch heteroscedastic one-way omnibus F), \code{"mh"} (stratified mean-score Mantel-Haenszel), \code{"logistic"} (cumulative-logit uniform/non-uniform LRT).}
+  \item{method}{Choose the adjustment for proficiency and the test.
+  \code{"mml_lrt"} (default) and \code{"cml_lrt"} compare likelihoods
+  before and after splitting the element by group. MML models group
+  differences in ability. CML conditions on each person's total.
+  \code{"raju_welch"} holds the calibration fixed for a two-group
+  contrast or a multi-group Welch omnibus F test.
+  \code{"mh"} compares stratified mean scores using Mantel-Haenszel
+  matching. \code{"logistic"} uses cumulative-logit likelihood-ratio
+  tests for uniform and non-uniform differences.}
   \item{df_method}{Degrees-of-freedom convention when \code{method = "raju_welch"} (\code{"facets"} or \code{"classical"}).}
   \item{repeated}{\code{"screen"} retains the screening statistics.
   With \code{"withhold"}, if a person has multiple ratings at any one level
@@ -45,14 +60,19 @@ analyze_dff(
   \item{anchor_levels}{Optional character vector of facet levels designated as invariant anchors for \code{method = "mml_lrt"} or \code{"cml_lrt"}. Uses a free-baseline likelihood-ratio test holding only those levels invariant across groups (excluded from the test table with reason \code{"designated_anchor"}). Cannot be combined with \code{purify = TRUE}.}
 }
 \value{
-An S3 object of class \code{"mfrm_dff"} containing \code{table} (two-group contrast table or multi-group omnibus test table), \code{method}, \code{design} (\code{"pairwise"} or \code{"multigroup"}), \code{groups}, \code{reference}, \code{focal}, and for multi-group designs \code{omnibus}, \code{pairwise}, and (for parametric/logistic methods) \code{group_estimates}. Both two-group and multi-group \code{"mml_lrt"} report person-clustered sandwich Wald statistics with approximate count-based \emph{F} / \emph{t} reference distributions (\code{SandwichStat}, \code{SandwichP}, \code{SandwichPAdj}, \code{SandwichFlagged}), alongside \code{SandwichP} in multi-group \code{pairwise}. Supports \code{print(..., type = c("contrast", "support", "pairwise"))}, \code{summary()}, and \code{plot()}.
+An \code{mfrm_dff} object with \code{eligibility} for all levels,
+\code{row_usage} for retained ratings, and \code{table} for two-group
+contrasts or multi-group omnibus tests. Check \code{method},
+\code{design} (\code{"pairwise"} or \code{"multigroup"}), \code{groups},
+\code{reference} and \code{focal} for the comparison made.
+Multi-group results include \code{omnibus}, \code{pairwise} and, for
+parametric or logistic methods, \code{group_estimates}.
+
+Both two-group and multi-group \code{"mml_lrt"} report person-clustered sandwich Wald statistics with approximate count-based \emph{F} / \emph{t} reference distributions (\code{SandwichStat}, \code{SandwichP}, \code{SandwichPAdj}, \code{SandwichFlagged}), alongside \code{SandwichP} in multi-group \code{pairwise}. Supports \code{print(..., type = c("contrast", "support", "pairwise"))}, \code{summary()}, and \code{plot()}.
 }
 \details{
 \subsection{Method choice, contrast direction, and input alignment}{
-Ask whether an element functions differently across groups after the
-chosen adjustment for proficiency. Start with \code{eligibility} and
-\code{summary(x)$support}, then check \code{InferenceReason} before
-reading contrasts and adjusted p-values. Report the group order, facet
+Report the group order, facet
 direction, matching or refitting method, anchors, repeated-rating policy
 and adjustment family. An unexplained difference warrants review of the
 assignment and rubric. A missing test gives no evidence of invariance.
@@ -224,10 +244,27 @@ The selected test method determines the refitting estimator. With
 \code{method = "mml_lrt"}, both models are refitted by MML even if the
 supplied calibration was estimated by JML.
 MML refits retain source population covariates and add person-level group
-impact when linearly independent; a fixed-normal source is explicitly extended
-to an estimated population. Both the baseline and split models use this same
-population design. A group varying within person cannot be a person-level
-impact covariate. CML tests condition on person totals and do not use a
+impact when linearly independent. For a fixed-normal source, the refits
+estimate group means when each person belongs to one group. Both models
+use the same population design. A group varying within person cannot be
+a person-level impact covariate. When a pair of groups is selected from
+a larger regression, both refits use a basis of the retained population
+design. For example, an indicator for an omitted group is zero throughout
+and adds no parameter. The common-shift requirement below still applies.
+
+Splitting an element changes the centering of its facet. The population
+mean design must allow a common shift to preserve the baseline model
+after the split. For a latent regression this is checked on the selected
+persons, before adding group indicators. For example, an intercept or
+a full set of factor indicators (\code{~ 0 + Form} for a factor
+\code{Form}) permits this shift. A zero mean (\code{~ 0}) or a single
+varying numeric predictor (\code{~ 0 + x}) does not. In that case
+\code{population_location_constrained} withholds the split estimates,
+tests and automatic purification. Review whether a free intercept is
+substantively appropriate before fitting a different population model.
+Changing the reference group cannot resolve the constraint.
+
+CML tests condition on person totals and do not use a
 population distribution. If the calibration records identify score-based
 or quota selection that can affect these totals, ordinary CML tests and
 automatic CML purification are withheld, including when the original fit
@@ -270,6 +307,11 @@ stored in \code{$omnibus}) and protected pairwise follow-ups in \code{$pairwise}
 (accessible via \code{print(x, type = "pairwise")},
 \code{format_mfrm_table(x, component = "pairwise")},
 \code{summary(wf)$dff_pairwise}, and \code{tidy(wf, "dff_pairwise")}).
+For the MML, CML and cumulative logit likelihood-ratio methods, the
+omnibus test compares models. Each follow-up uses a two-sided Wald
+\emph{z} test of the contrast divided by its model SE. The pairwise
+\code{Method} column identifies that test. The optional sandwich test
+uses a separate reference distribution.
 Within-element adjusted p-values are recorded in \code{pAdj}, global adjusted
 p-values across all follow-ups in \code{pAdjGlobal}. A protected
 \code{Flagged} requires both \code{OmnibusFlagged} and the within-element
@@ -306,6 +348,18 @@ be estimated from a single examinee, elements with a one-person group are
 withheld from both split-element LRT and sandwich tests (reason
 \code{single_person_group}) and are excluded from \code{purify = TRUE} splits.
 Groups with 2 to 4 persons emit a small-group caution in printed summaries.
+
+Even large groups can depend on one person to separate a rater from
+a criterion. For MML, if deleting one person's ratings would make a
+split-element difference unidentified, \code{SandwichReason} is
+\code{single_person_facet}. The sandwich SE and test are withheld for
+that difference and for any omnibus test that includes it. Other
+supported pairs and model-based tests remain available. A withheld
+sandwich test cannot select an element in sandwich purification.
+Inspect the shared assignments before interpreting a model-based result.
+Rerun older analyses marked \code{saved_sandwich_needs_refit} to check
+support. If an unchecked sandwich test selected a split, rerun the
+entire comparison to verify its baseline.
 
 For \code{method = "mml_lrt"} and \code{"cml_lrt"} (both two-group and
 multi-group), \code{purify = TRUE} runs stepwise sequential purification so
@@ -356,28 +410,22 @@ fields of an old object still shows the original values).
 }
 }
 \seealso{
-\code{\link{fit_mfrm}}, \code{\link{estimate_bias}}, \code{\link{plot.mfrm_fit}}
+\code{\link{mfrm_group_contrasts}} for ability differences,
+\code{\link{estimate_bias}} for interactions between fitted facets,
+\code{\link{plot.mfrm_fit}} for plots.
 }
 \examples{
 # 1. Fit an RSM by MML and screen the criteria on that fixed scale.
 ratings <- load_mfrmr_data("example_bias")
-fit <- fit_mfrm(
-  ratings,
-  person = "Person",
-  facets = c("Rater", "Criterion"),
-  score = "Score",
-  model = "RSM"
-)
-dff <- analyze_dff(
-  fit,
-  facet = "Criterion",
-  group = "Group",
-  data = ratings,
-  reference = "A",
-  focal = "B",
-  method = "raju_welch"
-)
+fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+                model = "RSM")
+dff <- analyze_dff(fit, facet = "Criterion", group = "Group", data = ratings,
+                   reference = "A", focal = "B", method = "raju_welch")
+# Count people as well as ratings. Each person contributes twice per criterion.
 dff$eligibility
+# Positive means harder for B than A. Accuracy and Language have opposite
+# signs here. Check both criteria against the rubric and assignments.
+dff$table[, c("Level", "Contrast", "pAdj", "InferenceStatus", "InferenceReason")]
 summary(dff)$screening
 summary(dff)$overview[c("MinObs", "ElementsExcluded", "Adjustment", "AdjustmentN")]
 plot(dff)
@@ -388,7 +436,8 @@ plot(dff, type = "support", palette = "viridis")
 plot(dff, type = "support", per_page = 2, page = 1)
 
 # 3. Stratified Mantel-Haenszel screen and matched person counts
-mh <- analyze_dff(fit, facet = "Rater", group = "Group", data = ratings, method = "mh")
+mh <- analyze_dff(fit, facet = "Rater", group = "Group",
+                  data = ratings, method = "mh")
 summary(mh)$screening
 summary(mh)$mh_persons
 
@@ -418,6 +467,7 @@ dff_guarded <- analyze_dff(
 )
 summary(dff_guarded)$screening
 # Repeated ratings trigger withholding. The descriptive contrasts remain.
+dff_guarded$table[, c("Level", "Contrast", "InferenceReason", "pAdj")]
 stopifnot(all(is.na(dff_guarded$table$pAdj)),
           all(is.na(dff_guarded$table$SandwichPAdj)),
           any(is.finite(dff_guarded$table$Contrast)))
@@ -439,7 +489,8 @@ dff_pur <- analyze_dff(fit, facet = "Criterion", group = "Group3", data = rating
                        method = "cml_lrt", purify = TRUE)
 dff_pur$purification
 dff_anc <- analyze_dff(fit, facet = "Criterion", group = "Group3", data = ratings,
-                       method = "cml_lrt", anchor_levels = c("Content", "Organization"))
+                       method = "cml_lrt",
+                       anchor_levels = c("Content", "Organization"))
 dff_anc$table[, c("Level", "Statistic", "pAdj", "Flagged")]
 # These two criteria were assumed invariant, so they have no test result.
 subset(dff_anc$eligibility, Reason == "designated_anchor", select = c(Level, Reason))

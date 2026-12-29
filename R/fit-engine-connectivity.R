@@ -78,8 +78,9 @@
   out
 }
 
-.mfrm_warn_rater_linkage <- function(enc) {
-  facet <- infer_default_rater_facet(enc$base_facets)
+.mfrm_warn_rater_linkage <- function(enc, facet = NULL) {
+  facet <- facet %||% enc[["rating_records"]]$rater %||% infer_default_rater_facet(enc$base_facets)
+  if (!is.character(facet) || length(facet) != 1L) return(invisible(NULL))
   j <- match(facet, enc$base_facets)
   if (!length(j) || is.na(j)) return(invisible(NULL))
   # Two people rated by every rater keep the graph connected after any one removal.
@@ -98,33 +99,33 @@
 }
 
 
-#' Check Multi-Facet Rating Design Connectivity in C++
-#'
-#' Performs a fast disjoint-set (`Union-Find`) audit of bipartite/hypergraph
-#' connectivity across persons and all active non-dummy facets, along with
-#' extreme-person and interior-category support checks.
-#'
-#' @param data A `data.frame` of ratings.
-#' @param person Name of the person column.
-#' @param facets Character vector of non-person facet column names.
-#' @param score Name of the numeric score column, or NULL to audit assignments alone.
-#' @param scoring_occasion Optional scoring occasion ID column for rescoring.
-#' @param selection Optional list describing assignment and sharing for a
-#'   two-rater comparison. Supply the original first readings in `ledger`
-#'   to check score-dependent selection. No estimator is changed.
-#' @param double_scoring Check for multiple raters on the same response and criterion.
-#' @param model `"RSM"`, `"PCM"`, or `"GPCM"` (`"GMFRM"` is an alias).
-#' @param step_facet Facet owning thresholds for PCM or GMFRM. Omit for RSM.
-#' @param rating_min,rating_max Optional declared integer rubric bounds.
-#' @param anchors Optional `data.frame(Facet, Level, Anchor)`.
-#' @param dummy_facets Optional character vector of dummy facets fixed at 0.
-#' @param category_support Optional `data.frame(Level, Min, Max)` of structural
-#'   category bounds.
-#' @param facet_formulas,facet_data Optional explanatory facet covariate formulas
-#'   and element covariate data.
-#' @return A list summarizing connectivity (`connected`, `n_subsets`,
-#'   `interior_categories_supported`, `person_summary`, `facet_subsets`).
-#' @export
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 check_mfrm_connectivity <- function(data,
                                     person,
                                     facets,
@@ -307,7 +308,9 @@ check_mfrm_connectivity <- function(data,
     }
   }
 
-  for (pass in seq_len(10L)) {
+  # Every changing pass removes at least one row. A long chain can
+  # require more than ten passes to reach the informative subdesign.
+  for (pass in seq_len(n_obs)) {
     if (!any(keep)) break
     changed <- FALSE
     if (pass == 1L && !is.null(person_extreme_flag) && length(person_extreme_flag) == n_tot) {
@@ -680,7 +683,7 @@ check_mfrm_connectivity <- function(data,
   if (n_groups == ncol(design) && qr(profile_design)$rank == n_groups) {
     for (f in seq_along(enc$base_facets)) {
       fnm <- enc$base_facets[f]
-      if (enc$facet_n_levels[f] >= 2L && enc$facet_noncenter[f] == 0L &&
+      if (enc$facet_dummy[f] == 0L && enc$facet_n_levels[f] >= 2L && enc$facet_noncenter[f] == 0L &&
           all(enc$anchor_fixed[[f]] == 0L) && is.null(enc$group_anchor_meta[[fnm]]) &&
           is.null(enc$explanatory_meta[[fnm]]) &&
           strict_edge(enc$facet_mat0[, f] + 1L)) {

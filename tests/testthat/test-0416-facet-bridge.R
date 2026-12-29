@@ -54,7 +54,12 @@ test_that("A single person can identify a panel gap without supporting sandwich 
                             vcov(sw)[1, ], vcov(sw)[, 1]))))
     expect_equal(attr(confint(sw), "reason_code")[[1]], "single_person_facet")
     w <- sw$weights[-1, ]
-    expect_equal(vcov(sw)[-1, -1], w %*% vcov(f, facet = "Rater", se_type = "sandwich") %*% t(w))
+    # Each centered rater location depends on P30, but these two contrasts
+    # cancel the lost direction. Check them in the five free coordinates.
+    expect_true(all(is.na(vcov(f, facet = "Rater", se_type = "sandwich"))))
+    A <- w %*% contr.sum(6L)
+    V <- vcov(f, component = "design", se_type = "sandwich")[1:5, 1:5]
+    expect_equal(vcov(sw)[-1, -1], A %*% V %*% t(A))
     expect_equal(coef(sw)[-1], coef(model)[-1])
     # Many people have raters on both sides, but only one identifies
     # the between-panel component. A shared-person count cannot detect it.

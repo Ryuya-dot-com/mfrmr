@@ -202,12 +202,12 @@
 
 # Score comparisons use verified EAP pairs. Workflow decisions additionally
 # require the current exposure rule and a common additive logit cutoff.
-.mfrm_classify_testlet_pair <- function(cmp, cuts, use = cmp$persons$Comparable) {
+.mfrm_classify_testlet_pair <- function(cmp, cuts, use = cmp$persons$Comparable, lower = FALSE) {
     persons <- cmp$persons
     use <- use & persons$Comparable
     persons$FirstCategory <- persons$SecondCategory <- NA_integer_
-    persons$FirstCategory[use] <- .mfrm_point_category(persons$FirstEAP[use], cuts)
-    persons$SecondCategory[use] <- .mfrm_point_category(persons$SecondEAP[use], cuts)
+    persons$FirstCategory[use] <- .mfrm_point_category(persons$FirstEAP[use], cuts, lower = lower)
+    persons$SecondCategory[use] <- .mfrm_point_category(persons$SecondEAP[use], cuts, lower = lower)
     use <- use & !is.na(persons$FirstCategory) & !is.na(persons$SecondCategory)
     persons$DecisionChanged <- persons$FirstCategory != persons$SecondCategory
     cmp$persons <- persons

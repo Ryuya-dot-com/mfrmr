@@ -57,12 +57,14 @@ update.mfrm_fit <- function(object, ..., control = list(), evaluate = TRUE) {
   # encoding supplies all matrices and rows without evaluating any formula.
   args <- spec
   args$.encoded <- object$encoding
+  args$.rater <- .mfrm_rater_name(object)
   args$model <- object$model
   args$method <- object$method
   out <- do.call(.mfrm_estimate, args, quote = TRUE)
   if (!is.null(object[["formula"]])) out$formula <- object[["formula"]]
   out <- .mfrm_store_person_review(out)
   out$provenance <- .mfrm_calibration_provenance(out, spec, object$provenance$manifest)
+  out <- .mfrm_attach_direction(out, object[["direction"]])
   out$workflow_rater <- object[["workflow_rater"]]
   out$refit_signature <- .mfrm_refit_signature(out)
   out

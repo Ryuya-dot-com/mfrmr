@@ -25,11 +25,13 @@ High-stakes performance assessments often turn continuous latent estimates into 
 3. **Robustness to operational drift and dependence**: How much of the projected error reduction disappears if the second rater is stricter (`severity_shift`) or shares an essay-level impression (`shared_fraction`)?
 4. **Combined planning and audit**: How do latent-scale cut-score precision (`Information`, `LatentSE`) and observed-score D-study coefficients (`G`, `Phi`) compare side by side, and do any individual pass/fail decisions hinge on a single rater?
 
-> **Units & workflow decision outputs:** `classification_table(..., cut_scores = 0)` specifies true ability cutoffs in **logits**, whereas `mfrm_analysis(..., cut_scores = c(2.5, 3.0))` specifies cutoffs on the **`Fair(M)` rubric scale**. Workflow `decisions` tables separate `DecisionEligible` (aliased as `PassAvailable`, including verified extremes at interior cutoffs via monotone dominance), `FiniteMeasureCount`, and `PendingCount` (unobserved, blocked support, or below `min_obs_for_decision`), compute exact posterior exceedance (`MML` `EAP`) or signed profile likelihood ratio (`WLE`/`CML`/`JML`; see `ProbabilityBasis`), and automatically audit `EAP` vs. `WLE` cohort-shrinkage reversals (`EAP_WLE_Discordant`, `ExtremeShrinkageReversal`). Use `person_score = "WLE"` to check sensitivity to the fitted ability prior. If distinct maxima tie, leave the WLE decision pending.
+**Read the scope of a forecast first.** A numerically available projection can come from a calibration whose original ratings violate independence. Read `ProjectionBasis`, `SourceRecordStatus` and `SourceRecordHold` together. Repeating a classification means repeating the plan at the same ability. Agreement between two criteria is a different question.
+
+> **Units & workflow decision outputs:** `classification_table(..., cut_scores = list(logit = 0))` specifies true ability cutoffs in **logits**, whereas `mfrm_analysis(..., cut_scores = list(fair = c(2.5, 3.0)))` specifies cutoffs on the **`Fair(M)` rubric scale**. Workflow `decisions` tables separate `DecisionEligible` (aliased as `PassAvailable`, including verified extremes at interior cutoffs via monotone dominance), `FiniteMeasureCount`, and `PendingCount` (unobserved, blocked support, or below `min_obs_for_decision`), compute exact posterior exceedance (`MML` `EAP`) or signed profile likelihood ratio (`WLE`/`CML`/`JML`; see `ProbabilityBasis`), and automatically audit `EAP` vs. `WLE` cohort-shrinkage reversals (`EAP_WLE_Discordant`, `ExtremeShrinkageReversal`). Use `person_score = "WLE"` to check sensitivity to the fitted ability prior. If distinct maxima tie, leave the WLE decision pending.
 
 ## 1. Baseline classification accuracy and consistency (`classification_table()`)
 
-Calibrate `example_core` with `MML` so the fitted cohort ability distribution (`theta_weights = "fitted"`) can weight conditional classification probabilities across the examinee population. Compare a one-rater plan (`R01` across all four criteria, 4 ratings per examinee) against a logit cutoff of `cut_scores = 0`:
+Calibrate `example_core` with `MML` so the fitted cohort ability distribution (`theta_weights = "fitted"`) can weight conditional classification probabilities across the examinee population. Compare a one-rater plan (`R01` across all four criteria, 4 ratings per examinee) against a logit cutoff of `cut_scores = list(logit = 0)`:
 
 ```{r baseline-classification}
 library(mfrmr)
@@ -51,14 +53,17 @@ plan_two_raters <- rbind(plan_one_rater, add_second_rater)
 cls_base <- classification_table(
   fit_mml,
   rating_plan = plan_one_rater,
-  cut_scores = 0,
+  cut_scores = list(logit = 0),
   theta_weights = "fitted"
 )
 cls_base$cuts[, c("Cut", "TrueCut", "ScoreCut", "ExpectedSumAtTrueCut", "SEMAtTrueCut")]
 cls_base$marginal
+cls_base$eap_normal[c("status", "basis", "decisions", "marginal")]
 ```
 
-`classification_table()` reports two complementary methods side by side:
+If you compare the posterior mean (EAP) with a logit cut, check `cls_base$eap_normal$status`. For this independent RSM plan, `decisions` maps every attainable category sum to its EAP and decision. A cut above the largest EAP has zero probability of a pass. The name `eap_normal` is retained for compatibility. Since 0.4.26 this calculation uses the discrete distribution of sums, with posterior means integrated under the fitted prior.
+
+The main table describes two other rules.
 
 - **Lee's exact summed-score convolution (`lee_sum`)**: Computes exact probabilities over attainable integer summed scores (zero-based from `rating_min`). Inspect `ScoreCut` versus `ExpectedSumAtTrueCut` in `cls_base$cuts` and supply `score_cuts` explicitly whenever your operational policy uses a specific integer pass threshold.
 - **Rudner's normal approximation (`rudner_normal`)**: Evaluates classification around `operational_cuts` on the latent logit scale using conditional ability SEM.
@@ -72,7 +77,7 @@ cls_paired <- classification_table(
   fit_mml,
   rating_plan = plan_one_rater,
   additional_plan = add_second_rater,
-  cut_scores = 0,
+  cut_scores = list(logit = 0),
   theta_weights = "fitted"
 )
 cls_paired$additional$marginal
@@ -134,7 +139,7 @@ run_scenario <- function(label, sf = 0, shift = 0) {
     fit_mml,
     rating_plan = plan_one_rater,
     additional_plan = add_second_rater,
-    cut_scores = 0,
+    cut_scores = list(logit = 0),
     theta_weights = "fitted",
     shared_fraction = sf,
     severity_shift = shift
@@ -151,7 +156,7 @@ scenarios <- rbind(
 knitr::kable(scenarios, digits = 3, row.names = FALSE)
 ```
 
-Notice how `severity_shift = c(additional = 0.40)` shifts errors away from false passes (`OverAfter`) toward false fails (`UnderAfter`) while cutting the net `ErrorReduction` roughly in half under the combined stress test. When pilot calibration uncertainty itself is a concern, set `calibration_reps` and `calibration_seed` to inspect the bootstrap SD of the expected change in error rate. Exploratory percentiles require at least 4,000 refits, all usable, and distinct endpoints.
+Notice how `severity_shift = c(additional = 0.40)` shifts errors away from false passes (`OverAfter`) toward false fails (`UnderAfter`) while cutting the net `ErrorReduction` roughly in half under the combined stress test. When pilot calibration uncertainty itself is a concern, set `calibration_reps` and `calibration_seed` to inspect the bootstrap SD of the expected change in error rate. Exploratory percentiles require at least 4,000 refits, all usable, and distinct endpoints. A known halo effect in the pilot prevents these independent refits. Check `additional$calibration$summary$Reason` before using the result. The point forecast still assumes the hypothetical plan you specified.
 
 ## 4. Pairing latent cut-score precision with D-study reliability (`mfrm_plan_comparison()`)
 
@@ -178,16 +183,29 @@ On operational scores, inspect both how sensitive pass rates are to the choice o
 ```{r cut-and-loo-audit, fig.alt = "Cut-score sensitivity curves across candidate Fair(M) cutoffs showing pass rates and borderline examinee counts under ModelSE versus RealSE."}
 wf_op <- mfrm_analysis(
   ratings, "Person", c("Rater", "Criterion"), "Score",
-  model = "RSM", cut_scores = c(2.5, 3.0)
+  model = "RSM", cut_scores = list(fair = c(2.5, 3.0))
 )
 plot(wf_op, type = "cut_sensitivity", palette = "viridis")
 
 bundle <- mfrm_calibration_bundle(fit_mml, version = "pilot-v1")
-loo_check <- score_mfrm_bundle(bundle, ratings, leave_one_out = "Rater", cut_scores = 0)
+loo_check <- score_mfrm_bundle(bundle, ratings, leave_one_out = "Rater", cut_scores = list(logit = 0))
 loo_check$influence_summary
 ```
 
 > **Example report.** Using a calibrated `MML` Rating Scale Model and the fitted cohort ability distribution, a single-rater four-criterion plan (`R01`) yielded a projected classification error rate of `r sprintf("%.1f%%", 100 * m_base$ErrorBefore)` at a `0`-logit cut score. Adding a second rater (`R04`) lowered total error to `r sprintf("%.1f%%", 100 * m_base$ErrorAfter)` (net reduction `r sprintf("%.1f", 100 * m_base$ErrorReduction)` percentage points), with gains concentrated among examinees whose initial four-criterion sum fell between `9` and `12`. Under a sensitivity scenario combining `shared_fraction = 0.30` and a `+0.40`-logit harshness shift on the additional ratings, projected error reduction narrowed to `r sprintf("%.1f", 100 * scenarios$ErrorReduction[4])` percentage points.
+
+The categories in `loo_check$scores` increase with the logit score.
+With a single lower-passes cut, category 1 passes and includes an exact
+tie. A rubric labeled for perceived accentedness defaults to
+`decision = "none"`. In that case omit `cut_scores` and read the labels
+with `attr(batch$scores, "direction")` on the resulting batch. A high score
+can mean a stronger perceived accent. It says nothing by itself about proficiency.
+
+The testlet companion in `mfrm_analysis()` also inherits that rule.
+For a justified lower-passes decision, `predict()` compares the testlet EAP
+with a logit cut and reports the probability below it. Do not copy the
+numerical Fair(M) cutoff into this call. The accuracy forecasts in
+`classification_table()` require a higher-passes rule.
 
 ## 6. Classification accuracy and frozen scoring for GPCM and testlet models
 
@@ -201,11 +219,12 @@ fit_gpcm <- fit_mfrm(
 cls_gpcm <- classification_table(
   fit_gpcm,
   rating_plan = plan_two_raters,
-  cut_scores = 0,
+  cut_scores = list(logit = 0),
   score_cuts = 12,
   theta_weights = "fitted"
 )
 cls_gpcm$marginal
+cls_gpcm$eap_normal$status
 
 fit_tst <- fit_mfrm_testlet(
   ratings, "Person", "Rater", c("Rater", "Criterion"), "Score",
@@ -214,19 +233,17 @@ fit_tst <- fit_mfrm_testlet(
 cls_tst <- classification_table(
   fit_tst,
   rating_plan = plan_two_raters,
-  cut_scores = 1,
+  cut_scores = list(logit = 1),
   score_cuts = 16,
   theta_weights = "fitted"
 )
-rbind(
-  rudner_normal = cls_tst$marginal,
-  eap_normal = cls_tst$eap_normal$marginal
-)
+cls_tst$marginal
+cls_tst$eap_normal[c("status", "marginal")]
 ```
 
 For `GPCM`, `rudner_normal` uses discrimination-weighted Fisher information and `lee_sum` uses exact category probabilities; paired `additional_plan` forecasts under `GPCM` require explicit `score_cuts` and `combined_score_cuts`. Inspect `summary(fit_gpcm)$readiness` for extreme slope ratios or `scale_weakly_identified` warnings before acting on projections.
 
-For `mfrm_testlet`, `rudner_normal` uses a Laplace effective-information approximation whose SEM can be slightly conservative when testlet variance is large, and it assumes an unbiased ability estimator. Compare it with `$eap_normal`, which approximates shrunk EAP decisions: for cutoffs above the cohort mean, EAP shrinkage lowers false passes (`Over`) and raises false fails (`Under`) relative to `rudner_normal`.
+For `mfrm_testlet`, `rudner_normal` uses a Laplace effective-information approximation whose SEM can be slightly conservative when testlet variance is large, and it assumes an unbiased ability estimator. With positive testlet variance or different slopes in the plan, two patterns with the same total can give different posterior means. Check `$eap_normal$status` for the reason an EAP forecast is withheld. To assess such a rule, score complete response patterns and validate the resulting decisions.
 
 To score incoming examinees on a frozen testlet scale without storing pilot ratings or examinee scores, pass `fit_tst` to `mfrm_calibration_bundle()`. For testlet bundles, `predict(bundle, newdata)` defaults to `type = "eap"` (whereas `mfrm_fit` bundles default to `"wle"`), verifying calibration readiness and SHA-256 provenance before scoring:
 
@@ -237,7 +254,7 @@ tst_batch <- score_mfrm_bundle(
   tst_bundle,
   ratings[incoming, ],
   leave_one_out = "Rater",
-  cut_scores = 0
+  cut_scores = list(logit = 0)
 )
 tst_batch$scores
 tst_batch$influence_summary

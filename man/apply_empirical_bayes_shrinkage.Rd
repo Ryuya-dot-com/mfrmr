@@ -1,13 +1,13 @@
 \name{apply_empirical_bayes_shrinkage}
 \alias{apply_empirical_bayes_shrinkage}
-\title{Apply Empirical Bayes Shrinkage to Facet and Person Estimates (Deprecated)}
+\title{Reproduce Legacy Empirical Bayes Shrinkage (Deprecated)}
 \description{
-\strong{Deprecated.} For facets, use \code{fit_mfrm(..., facet_shrinkage = "empirical_bayes")}.
-This option does not reproduce the optional person shrinkage columns. This wrapper remains exported for compatibility and emits a deprecation
-warning. It applies post-estimation precision-weighted Empirical Bayes shrinkage
-toward each facet's mean location using estimated between-element variance
-\eqn{\hat{\tau}^2 = \max(0, s_{\hat{\beta}}^2 - \overline{\mathrm{SE}^2})}
-(or a user-supplied \code{facet_prior_sd}).
+For a new calibration, request \code{facet_shrinkage = "empirical_bayes"}
+in \code{\link{fit_mfrm}}. Compare \code{Estimate} with
+\code{ShrunkEstimate} in the returned facet table. The deprecated function
+takes an existing fit and issues a warning. Keep the original person
+columns if you used \code{shrink_person = TRUE}. The new option covers
+facets only.
 }
 \usage{
 apply_empirical_bayes_shrinkage(
@@ -22,6 +22,10 @@ apply_empirical_bayes_shrinkage(
 An updated fit object retaining original \code{Estimate} and adding \code{ShrunkEstimate} and \code{ShrunkSE} columns in \code{fit$facets} (and \code{fit$person} when \code{shrink_person = TRUE}).
 }
 \details{
+Each facet has its own mean and estimated between-element variance
+\eqn{\hat{\tau}^2 = \max(0, s_{\hat{\beta}}^2 - \overline{\mathrm{SE}^2})}.
+Alternatively, supply \code{facet_prior_sd}.
+
 Use the extra columns to see how much each estimate relies on pooling.
 Pooling requires finite estimates and finite positive SEs. Fixed levels
 and facets represented by explanatory formulas are excluded.
@@ -57,4 +61,12 @@ fit$facets[, cols]
 # The centered rater estimates retain their mean after pooling.
 r <- subset(fit$facets, Facet == "Rater")
 stopifnot(abs(mean(r$ShrunkEstimate) - mean(r$Estimate)) < 1e-10)
+
+# Reproduce an old facet-only call. Catch only the deprecation notice.
+original <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score")
+legacy <- withCallingHandlers(
+  apply_empirical_bayes_shrinkage(original),
+  deprecatedWarning = function(w) invokeRestart("muffleWarning")
+)
+stopifnot(isTRUE(all.equal(legacy$facets$ShrunkEstimate, fit$facets$ShrunkEstimate)))
 }

@@ -94,56 +94,89 @@
             class = "mfrm_testlet_design")
 }
 
-#' Check Within-Person Replication Before Testlet Calibration
-#'
-#' Uses the grouping and retained rating rows of [fit_mfrm_testlet()] without
-#' estimating a model. Specify stages from outer to inner within a person.
-#' This checks replication only. It does not establish identification,
-#' connectivity, numerical stability or suitability of the grouping.
-#'
-#' @details A stage requires at least two parent units with multiple blocks and at
-#' least two blocks with multiple ratings. The first parents are persons.
-#' At the second stage each outer block is a parent. The two counts at
-#' each stage are separate. The estimator still checks category support,
-#' the model specification and calibration readiness.
-#'
-#' For `testlet = "Rater"`, all ratings by the same rater for a person
-#' share a block, even across tasks. With `c("Task", "Rater")` each
-#' rater block is local to one person's task. The parent block is shared by
-#' all raters of that task. A crossed random effect shared by the same rater
-#' across persons is outside both specifications.
-#'
-#' If a stage fails, use the row map to find which blocks lack replication.
-#' A simpler grouping changes which ratings share a random effect. Use it
-#' only if it still represents the dependence expected from the design.
-#' Report the stage order, retained rows and both replication counts per
-#' stage. Duplicating a rating cannot supply independent evidence.
-#'
-#' @inheritParams fit_mfrm_testlet
-#' @return A `mfrm_testlet_design` list. `stages` counts parent units, parents
-#'   with multiple children, blocks, blocks containing repeated observations,
-#'   and unordered pairs sharing a block at each stage. `DeepestPairs` counts
-#'   only pairs whose deepest common stage is this one. `AtMinimum` marks a
-#'   passing stage where either replication count equals two. `replication_ok` and
-#'   `problems` summarize the replication checks. `rows` maps input row numbers
-#'   to person and block identifiers local to this call. `omitted_rows`,
-#'   `duplicate_rows` and `nonunit_weights` describe the input.
-#' @examples
-#' d <- load_mfrmr_data("example_agreement")
-#' a <- check_mfrm_testlet_design(d, testlet = c("Task", "Rater"),
-#'                                facets = c("Task", "Rater"))
-#' a$stages
-#' head(a$rows)
-#' # Each person-task-rater combination has just one rating.
-#' # Several raters per task do not replicate ratings within a rater block.
-#' a$problems
-#' stopifnot(!a$replication_ok, a$stages$RepeatedBlocks[2] == 0)
-#'
-#' # A shared task effect answers a different question. Check it separately.
-#' b <- check_mfrm_testlet_design(d, testlet = "Task", facets = c("Task", "Rater"))
-#' b$stages
-#' stopifnot(b$replication_ok, identical(a$rows$InputRow, b$rows$InputRow))
-#' @export
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 check_mfrm_testlet_design <- function(data, person = "Person", testlet = NULL,
                                       facets = NULL, score = "Score", weight = NULL,
                                       missing = c("omit", "error"),
@@ -155,10 +188,11 @@ check_mfrm_testlet_design <- function(data, person = "Person", testlet = NULL,
                         design_only = TRUE, rating_levels = rating_levels)
 }
 
-#' @rdname check_mfrm_testlet_design
-#' @param x Result of `check_mfrm_testlet_design()`.
-#' @param ... Reserved for print methods.
-#' @export
+
+
+
+
+
 print.mfrm_testlet_design <- function(x, ...) {
   cat(sprintf("Within-person design: %d ratings, %d persons, %d rows omitted.\n",
               nrow(x$rows), length(unique(x$rows$Person)), length(x$omitted_rows)))

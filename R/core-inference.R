@@ -193,7 +193,15 @@
 }
 
 .mfrm_checked_interactions <- function(fit, readiness) {
-  x <- fit$interactions
+  .mfrm_checked_terms(fit$interactions, fit, readiness)
+}
+
+.mfrm_checked_explanatory <- function(fit, readiness) {
+  if (!NROW(fit$explanatory)) return(fit$explanatory)
+  .mfrm_checked_terms(fit$explanatory, fit, .mfrm_test_readiness(fit, readiness))
+}
+
+.mfrm_checked_terms <- function(x, fit, readiness) {
   if (NROW(x) && !isTRUE(readiness$ready)) {
     x[c("z", "pValue")] <- NA_real_
     if (!identical(.mfrm_joint_wald(fit, readiness), "review"))
@@ -414,7 +422,10 @@
   gm_jml <- identical(fit$method, "JML") && identical(enc$model, "GPCM")
   if (gm_jml || marginal) result$origin_checked <- TRUE
   if (conditioned) result$conditioned_on_totals <- TRUE
-  if (marginal) result$within_rank <- 0L
+  if (marginal) {
+    result$within_rank <- 0L
+    result$informative_rows_checked <- TRUE
+  }
   if (!ncol(design)) return(result)
   if (!identical(enc$slope_formula, 1L)) design <- alpha * design
   person <- enc$person0 + 1L
@@ -428,7 +439,7 @@
     person <- person[keep]
     alpha <- alpha[keep]
     design <- design[keep, , drop = FALSE]
-  } else if (marginal && length(fit$person$ExtremeFlag) == enc$n_person) {
+  } else if (marginal) {
     # Extreme unanchored persons and extreme unanchored facet levels cannot
     # bridge facet panels within person; keep them in design_all for marginal
     # population_flat checks below.
@@ -514,10 +525,12 @@
 
 .mfrm_current_location_rank <- function(fit) {
   loc <- fit$conditional_location_rank
-  if ((identical(fit$method, "MML") || (identical(fit$model, "GPCM") &&
-       identical(fit$method, "JML"))) && !isTRUE(loc$origin_checked))
-    return(.mfrm_conditional_location_rank(fit))
-  if (is.null(loc) || (identical(fit$method, "MML") && is.null(loc$within_rank)) ||
+  # Earlier score-matrix fits could have a design-only rank even when
+  # origin_checked was present. Recover support from the retained ratings.
+  if (is.null(loc) ||
+      (identical(fit$method, "MML") && (!isTRUE(loc$informative_rows_checked) ||
+        !isTRUE(loc$origin_checked) || is.null(loc$within_rank))) ||
+      (identical(fit$model, "GPCM") && identical(fit$method, "JML") && !isTRUE(loc$origin_checked)) ||
       (identical(fit$method, "CML") && !isTRUE(loc$conditioned_on_totals)))
     return(.mfrm_conditional_location_rank(fit))
   # Older MML fits credited any constant in the combined design.
@@ -670,7 +683,8 @@
   V <- fit$xi_covariance_model
   # Selection withholding removes the inverse after checking the original
   # information. Retain the numerical verdict when re-reading that fit.
-  if (length(.mfrm_calibration_hold(fit)) && !is.null(fit[["readiness"]]) && all(is.na(V))) {
+  if ((length(.mfrm_calibration_hold(fit)) || nzchar(.mfrm_record_reason(fit))) &&
+      !is.null(fit[["readiness"]]) && all(is.na(V))) {
     reasons <- c(reasons, intersect(fit$readiness$reason_codes, c("structural_information_unavailable",
       "scale_weakly_identified", "population_variance_not_resolved")))
     V <- NULL
@@ -995,6 +1009,10 @@
 
 # Give one first check. Keep all reasons on the result for follow-up.
 .mfrm_review_action <- function(codes, interactions = NULL, local_readiness = NULL) {
+  if ("local_dependence" %in% codes)
+    return("Dependent ratings do not provide independent evidence. Obtain independent ratings or model the shared impression.")
+  if ("rating_record_review_changed" %in% codes)
+    return("Refit with the original rating records before using these comparisons.")
   if ("score_dependent_missing" %in% codes)
     return("Recover the assigned ratings or use a validated model of score-dependent retention before interpreting the calibration.")
   if (any(codes %in% c("selection_history_unverified", .mfrm_observation_codes)))

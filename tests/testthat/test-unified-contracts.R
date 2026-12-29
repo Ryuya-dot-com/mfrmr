@@ -1,3 +1,15 @@
+test_that("assignment arguments do not suggest a different calibration model", {
+  d <- load_mfrmr_data("example_core")
+  for (args in list(list(rater_facet = "Rater"), list(spec = list(rater_facet = "Rater")),
+                    list(control = list(rater_facet = "Rater")))) {
+    msg <- tryCatch(do.call(fit_mfrm, c(list(data = d), args)), error = conditionMessage)
+    expect_match(msg, "scorer column in `facets`")
+    expect_false(grepl("step_facet", msg))
+  }
+  expect_error(fit_mfrm(d, response_id = "Essay"), "check_mfrm_connectivity")
+  expect_error(fit_mfrm(d, step_facett = "Criterion"), "Did you mean `step_facet`")
+})
+
 test_that("estimation has one class and rejects removed controls and old saved schemas", {
   d <- load_mfrmr_data("example_core")
   f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "JML")

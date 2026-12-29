@@ -1,8 +1,13 @@
 \name{compute_person_fit_indices}
 \alias{compute_person_fit_indices}
-\title{Compute Parametric Person-Fit Statistics (lz and Outfit/Infit Screening)}
+\alias{$.mfrm_person_fit_indices}
+\title{Screen Individual Rating Patterns for Unexpected Responses}
 \description{
-Computes the standardized log-likelihood person-fit index \eqn{l_z} (Drasgow, Levine, & Williams, 1985) alongside person-level \code{InfitMnSq} and \code{OutfitMnSq} from a fitted Many-Facet model or diagnostic bundle to screen aberrant examinee rating patterns. \code{\link{diagnose_mfrm}} now computes these indices automatically in \code{$person_fit}; passing an \code{mfrm_diagnostics} object here reuses that table.
+Pass a fitted model or an existing diagnostic bundle to find people
+whose pattern of ratings is unusual under the model. Read
+\code{ReportIndex}, \code{ReportValue}, \code{ReportFlag} and
+\code{ReportCaveat} together. A flag is a reason to inspect the recorded
+responses and the model assumptions. It cannot identify a cause.
 }
 \usage{
 compute_person_fit_indices(
@@ -25,6 +30,19 @@ refer to \code{N}, \code{LogLik} and \code{ReportFlag}; \code{x$table} returns
 the same table as a plain data frame. Use \code{summary(x)} for an overview.
 }
 \details{
+The standardized log likelihood \eqn{l_z} measures how unexpected
+the response pattern is for the estimated ability. Infit and Outfit
+summarize the size of residuals. If you have already run
+\code{\link{diagnose_mfrm}} with person fit enabled, its \code{person_fit}
+table is reused after checking the recorded rating process.
+
+Both standardized indices add the variances of individual contributions.
+Repeating a shared impression across criteria adds covariance terms that
+this calculation omits. With declared halo dependence or a calibration
+hold for the observation process (such as score-dependent loss),
+both indices and their flags are unavailable. Read \code{ReviewReason}.
+Response counts and descriptive Infit and Outfit remain available.
+
 For each retained response, category probabilities give the log-probability
 mean and variance. If any response term for a person is unavailable, the
 person statistic is withheld rather than computed on a selected subset.
@@ -38,7 +56,10 @@ the reported correction is
 \deqn{l_z^* = \frac{L-E(L)-(C/I)U}{\sqrt{V-C^2/I}}.}
 These moments sum over the person's observed rating design and condition
 on the fitted non-person calibration. They do not include calibration
-uncertainty. The correction is not supplied for EAP, WLE, penalized or
+uncertainty. People with a fixed ability have no person estimation
+error to correct. Within a mixed JML calibration their rows use
+\code{lz} when available and record \code{not_applicable_fixed_anchor}
+in \code{lz_star_status}. The correction is not supplied for EAP, WLE, penalized or
 adjusted person scores, non-unit weights, nonconvergence, or insufficient
 information. Their status remains explicit.
 
@@ -74,6 +95,9 @@ fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"),
 
 pfit <- compute_person_fit_indices(fit)
 summary(pfit)
+# Keep the ID and the number of usable responses with each flag.
+head(pfit$table[c("Person", "N", "UnavailableN", "ReportIndex",
+                  "ReportValue", "ReportFlag")])
 # Identify the statistic behind the flags, including unavailable cases.
 with(pfit, table(ReportIndex, ReportFlag, useNA = "ifany"))
 stopifnot(all(pfit$TotalN == pfit$N + pfit$UnavailableN))

@@ -127,7 +127,7 @@
   labels
 }
 
-.mfrm_normalize_ids <- function(data, ids) {
+.mfrm_normalize_ids <- function(data, ids, warn = FALSE) {
   trimmed <- integer(length(ids))
   names(trimmed) <- ids
   for (id in ids) {
@@ -135,7 +135,8 @@
     original <- .mfrm_id_labels(raw, paste0("`", id, "`"))
     label <- trimws(original)
     blank <- which(!is.na(label) & !nzchar(label))
-    if (length(blank)) stop("Blank ", id, " ID at row ", blank[1L], ".", call. = FALSE)
+    if (length(blank)) stop("Blank ", id, " ID at row ", blank[1L],
+                            ". Supply nonmissing, nonblank labels.", call. = FALSE)
     trimmed[id] <- sum(label != original, na.rm = TRUE)
     if (trimmed[id]) {
       if (is.factor(raw)) {
@@ -144,6 +145,9 @@
       } else data[[id]] <- label
     }
   }
+  if (warn && any(trimmed > 0L))
+    warning("Trimmed whitespace in rating IDs: ", paste(names(trimmed)[trimmed > 0L], collapse = ", "),
+            ".", call. = FALSE)
   list(data = data, trimmed = trimmed)
 }
 
@@ -358,7 +362,7 @@
   )
 
   if (identical(mode, "error")) {
-    stop(msg, call. = FALSE)
+    stop(errorCondition(msg, class = "mfrm_category_span"))
   }
   warning(msg, call. = FALSE)
   invisible(msg)
@@ -539,16 +543,17 @@
   )
 }
 
-.mfrm_warn_score_gap <- function(scores, input_rows) {
+.mfrm_warn_score_gap <- function(scores, input_rows, rating_levels = NULL) {
   values <- sort(unique(scores))
   gaps <- which(diff(values) > 1)
   if (length(gaps)) {
     counts <- tabulate(match(scores, values), nbins = length(values))
     edges <- unique(c(gaps, gaps + 1L))
     singles <- values[edges[counts[edges] == 1L]]
+    label <- function(x) if (is.null(rating_levels)) x else rating_levels[x + 1L]
     detail <- if (length(singles)) paste0(" Single ratings next to a gap: ",
-      paste0(singles, " at input row ", input_rows[match(singles, scores)], collapse = ", "), ".")
+      paste0(label(singles), " at input row ", input_rows[match(singles, scores)], collapse = ", "), ".")
     warning("Missing intermediate score categories. Preserved rubric codes. Observed score (count): ",
-            paste0(values, " (", counts, ")", collapse = ", "), ".", detail, call. = FALSE)
+            paste0(label(values), " (", counts, ")", collapse = ", "), ".", detail, call. = FALSE)
   }
 }

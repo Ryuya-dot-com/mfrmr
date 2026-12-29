@@ -11,7 +11,7 @@
     stop("Plan '", label, "' must contain every non-Person facet (", paste(facets, collapse = ", "),
          ") and optional 'Count'.", call. = FALSE)
   }
-  contexts <- as.data.frame(plan[facets], stringsAsFactors = FALSE)
+  contexts <- .mfrm_normalize_ids(as.data.frame(plan)[facets], facets, warn = TRUE)$data
   for (f in facets) {
     values <- contexts[[f]]
     levels <- facet_levels[[match(f, facets)]]
@@ -89,92 +89,124 @@
   list(counts = n_vec, status = "matched")
 }
 
-#' Compare Known-Panel Latent Precision and Observed-Score D-Study Coefficients
-#'
-#' Evaluates one or more explicit rating plans on a fitted calibration, placing
-#' conditional latent-scale Fisher test information, standard error, and
-#' expected rubric score at declared ability cutoffs alongside classical
-#' observed-score Generalizability (`G`) and Dependability (`Phi`) projections
-#' from Henderson's Method 1 (`urGENOVA`).
-#'
-#' @param fit A fitted calibration from [fit_mfrm()]. Must pass readiness checks.
-#' @param plans Optional single rating-plan `data.frame` or a uniquely named
-#'   list of rating-plan `data.frame`s. Each plan names calibrated levels for
-#'   every non-Person facet and an optional positive integer `Count` column
-#'   (defaulting to `1L` per unique row). When `NULL`, uses each observed
-#'   calibration context once (`"observed_unique"`).
-#' @param cut Use `list(logit = 0)` to specify the unit explicitly. Finite numeric vector of latent ability cutoffs in logits
-#'   (default `0`).
-#' @param theta_range Numeric vector of length 2 giving the lower and upper
-#'   logit bounds for plan information curves (default `c(-6, 6)`).
-#' @param theta_points Integer number of grid points along `theta_range`
-#'   (default `201L`).
-#' @param g_data Optional long-format ratings `data.frame` used to estimate
-#'   observed-score variance components via [mfrm_g_study()]. Defaults to the
-#'   retained calibration ratings in `fit`.
-#' @param nesting Optional named character vector declaring nested facets for
-#'   the observed-score G/D-Study (e.g., `c(Rater = "Task")`), forwarded to
-#'   [mfrm_g_study()].
-#' @details
-#' With `rating_levels`, expected scores and their standard errors use
-#' original grade units. The derivative of the expected grade with respect
-#' to ability equals discrimination times the covariance of grade and
-#' category index. Information uses the category index variance.
-#'
-#' Latent-scale quantities (`Information`, `LatentSE`, `ExpectedSum`,
-#' `ExpectedSumSE`, `ExpectedAverage`, `ExpectedAverageSE`) condition on the
-#' fixed calibrated locations, steps, interactions, and any slopes of the
-#' specific facet levels named in each plan. `ExpectedSumSE` and
-#' `ExpectedAverageSE` propagate `LatentSE = 1 / sqrt(Information)` through the
-#' local derivative of the expected-score curve via the delta method. These SEs approximate
-#' uncertainty in the expected score due to ability estimation and exclude
-#' calibration uncertainty and the additional dispersion of future ratings.
-#'
-#' Observed-score D-Study columns (`UniverseVar`, `RelErrorVar`, `AbsErrorVar`,
-#' `RelSEM`, `AbsSEM`, `G`, `Phi`) describe person mean observed scores on the
-#' original rubric scale when non-person facets are treated as random draws of
-#' the stated facet counts. They are populated only when a plan allocates a
-#' balanced crossed (or balanced nested) product of unit-count facet cells so
-#' that the D-Study sample sizes correspond to the exact rating count of the
-#' plan; incomplete or repeated-cell plans retain latent-scale precision and
-#' record why the D-Study projection is omitted in `DStudyStatus`. Prospective
-#' search over uncollected incomplete designs belongs to `mfrmplanr`.
-#'
-#' @return An S3 object of class `"mfrm_plan_comparison"` containing:
-#' \itemize{
-#'   \item `comparison`: `data.frame` with one row per plan and `cut` combining
-#'     latent-scale precision, expected scores, and observed-score D-Study
-#'     projections.
-#'   \item `curves`: `data.frame` of `Plan`, `Theta`, `Information`, `SE`, and
-#'     `ExpectedScore` across `theta_range`.
-#'   \item `exposures`: `data.frame` of planned contexts, `Count`, and
-#'     `ObservedContext`.
-#'   \item `g_study`: fitted `"mfrm_gtheory"` object when evaluable, or `NULL`.
-#'   \item `metadata`: list of scale units, row sources, and modeling assumptions.
-#'   \item `notes`: character vector summarizing assumptions and warnings.
-#' }
-#' @seealso [compute_information()], [mfrm_g_study()], [mfrm_d_study()],
-#'   [classification_table()]
-#' @examples
-#' ratings <- load_mfrmr_data("example_core")
-#' fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score")
-#' raters <- sort(unique(as.character(ratings$Rater)))
-#' criteria <- sort(unique(as.character(ratings$Criterion)))
-#' plans <- list(
-#'   two_raters = expand.grid(Rater = raters[1:2], Criterion = criteria,
-#'                            stringsAsFactors = FALSE),
-#'   four_raters = expand.grid(Rater = raters, Criterion = criteria,
-#'                             stringsAsFactors = FALSE)
-#' )
-#' # Removing one context leaves seven ratings with unequal coverage.
-#' plans$partial <- plans$two_raters[-1, ]
-#' cmp <- mfrm_plan_comparison(fit, plans = plans, cut = c(0, 1))
-#' cmp$comparison[c("Plan", "CutLogit", "TotalRatingsPerPerson", "LatentSE",
-#'                  "ExpectedAverage", "G", "Phi", "DStudyStatus")]
-#' # At the same cut, compare the SE cost of losing a rating. For the
-#' # partial plan, missing coefficients signal an unsupported allocation.
-#' cmp$exposures[cmp$exposures$Plan == "partial", ]
-#' @export
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 mfrm_plan_comparison <- function(fit,
                                  plans = NULL,
                                  cut = 0,
@@ -224,12 +256,16 @@ mfrm_plan_comparison <- function(fit,
       stop("`g_data` must be a nonempty data.frame containing columns: ",
            paste(req_g, collapse = ", "), ".", call. = FALSE)
     }
+    g_data <- .mfrm_normalize_ids(as.data.frame(g_data), c(enc$person_col, facets), warn = TRUE)$data
   }
   d_in <- g_data %||% .mfrm_original_ratings(enc)
   g_input_rows <- nrow(d_in)
   gt <- NULL
   g_status <- "available"
-  if (length(facets) > 4L) {
+  reason <- .mfrm_planning_hold(fit, g_data, enc$score_col)
+  if (!is.null(reason)) {
+    g_status <- reason
+  } else if (length(facets) > 4L) {
     g_status <- "too_many_facets_for_g_study"
   } else {
     gt_try <- tryCatch(
@@ -319,7 +355,7 @@ mfrm_plan_comparison <- function(fit,
       if (is.null(cnt_chk$counts)) {
         d_cols$DStudyStatus <- cnt_chk$status
       } else {
-        ds_row <- mfrm_d_study(gt, design_grid = as.data.frame(as.list(cnt_chk$counts)))
+        ds_row <- mfrm_d_study(gt, design_grid = as.data.frame(as.list(cnt_chk$counts), check.names = FALSE))
         st_g <- ds_row$GStatus[1L]
         st_p <- ds_row$PhiStatus[1L]
         d_cols <- data.frame(
@@ -355,6 +391,9 @@ mfrm_plan_comparison <- function(fit,
       data.frame(
         ObservedContexts = rep(as.integer(n_obs_ctx), length(cut)),
         UnobservedContexts = rep(as.integer(n_unobs_ctx), length(cut)),
+        NamedLevels = paste(facets, vapply(p_df[facets], function(v) length(unique(v)), 0L),
+                            sep = "=", collapse = ", "),
+        DStudySampling = paste("Random", paste(facets, collapse = ", ")),
         stringsAsFactors = FALSE
       )
     )
@@ -365,6 +404,9 @@ mfrm_plan_comparison <- function(fit,
   exposures <- do.call(rbind, exposures_out)
   rownames(comparison) <- rownames(curves) <- rownames(exposures) <- NULL
 
+  scope <- .mfrm_projection_scope(fit)
+  comparison <- .mfrm_mark_projection(comparison, scope)
+  curves <- .mfrm_mark_projection(curves, scope)
   pop_mode <- if (identical(fit$method, "MML")) fit$population$mode %||% "estimated" else "not_modeled"
   metadata <- list(
     model = fit$model,
@@ -409,7 +451,10 @@ mfrm_plan_comparison <- function(fit,
             g_source,
             if (!is.null(gt)) paste0(gt$n_obs, " complete of ") else "",
             g_input_rows, g_status),
-    "LatentSE is in logits; ExpectedAverageSE (delta method, fixed calibration) and observed-score RelSEM/AbsSEM are in mean rubric points.",
+    "Check mandatory levels in exposures and the total rating rows per person before comparing precision. A plan can exceed the budget even when it is more precise.",
+    "LatentSE uses logits. ExpectedAverageSE uses the calibrated rubric. RelSEM and AbsSEM use the mean score units of the G-study input.",
+    .mfrm_projection_note(scope),
+    "Latent projections assume independent ratings conditional on fixed calibration. Do not extend them to ratings sharing an impression.",
     "Latent precision conditions on the specific calibrated raters/tasks named in each plan; G and Phi project random draws of the stated facet counts.",
     if (any_unobserved) "One or more planned facet combinations were not observed in the calibration ratings."
   )
@@ -427,7 +472,7 @@ mfrm_plan_comparison <- function(fit,
   )
 }
 
-#' @export
+
 print.mfrm_plan_comparison <- function(x, digits = 3L, ...) {
   cat(sprintf("Known-Panel Assessment Plan Comparison [%s / %s | G-Study: %s]\n",
               x$metadata$model, x$metadata$estimator, x$metadata$g_study_source))
@@ -443,7 +488,7 @@ print.mfrm_plan_comparison <- function(x, digits = 3L, ...) {
   invisible(x)
 }
 
-#' @export
+
 summary.mfrm_plan_comparison <- function(object, ...) {
   list(
     comparison = object$comparison,

@@ -55,6 +55,12 @@ fair_average_table <- function(fit, diagnostics = NULL, facets = NULL, umean = 0
             rows$InferenceReason[held] <- if (length(readiness$reason_codes))
                 paste(paste(readiness$reason_codes, collapse = "; "), why[held], sep = "; ") else why[held]
         }
+        if (person) {
+            records <- .mfrm_glance_person(fit, readiness)
+            review <- rows$InferenceStatus == "ready" & records$status != "conditional"
+            rows$InferenceStatus[review] <- "review_required"
+            rows$InferenceReason[review] <- if (is.na(records$reason)) "rating_records_not_assessed" else records$reason
+        }
         rows
     }
     pt <- .mfrm_fair_person_output(fit, readiness = readiness,
@@ -67,7 +73,7 @@ fair_average_table <- function(fit, diagnostics = NULL, facets = NULL, umean = 0
         by_f <- by_f[facets]
     stacked <- do.call(rbind, by_f)
     rownames(stacked) <- NULL
-    bundle <- list(stacked = stacked, raw_by_facet = by_f, readiness = readiness)
+    bundle <- list(stacked = stacked, raw_by_facet = by_f, readiness = readiness, model = fit$model)
     if (!is.null(fit$encoding[["rating_records"]]))
         bundle$person_intervals <- fit$person_intervals
     if (!is.null(reference_plan)) {

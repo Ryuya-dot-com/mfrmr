@@ -5,7 +5,7 @@
   if (is.null(opts$rater_display) && is.null(focus)) return(NULL)
   mode <- match.arg(opts$rater_display %||% "location",
                     c("location", "infit", "outfit", "precision", "dff"))
-  facet <- facet %||% fit[["workflow_rater"]] %||% infer_default_rater_facet(fit$encoding$base_facets)
+  facet <- .mfrm_rater_name(fit, facet)
   if (!is.character(facet) || length(facet) != 1L || !facet %in% fit$encoding$base_facets)
     stop("Select a single fitted rater facet with facet.", call. = FALSE)
   fc <- locations[locations$Facet == facet, , drop = FALSE]

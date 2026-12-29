@@ -1,8 +1,16 @@
 \name{estimate_bias}
 \alias{estimate_bias}
-\title{Estimate 2-Way and All-Pairs Facet Bias with FACETS RajuSA-Welch Contrasts}
+\title{Check for unusual ratings in specific facet combinations}
 \description{
-Computes fast C++ fixed-measure 2-way local bias tables (FACETS Table 13) and pairwise contrasts (Table 14) for one facet pair or \code{interaction_facets = "all"}, defaulting to the FACETS \code{RajuSA-Welch} test with corrected integer degrees of freedom, or fits a joint C++ interaction model with omnibus likelihood-ratio test when \code{method = "joint"}.
+Does a rater score one criterion more strictly than the calibration
+predicts? Supply a fit and name the target facet first, then its context.
+In the local \code{table}, check \code{ActiveRows}, \code{CellStatus}
+and \code{InferenceStatus} before reading the extra shift in logits
+(\code{BiasSize}). Use \code{pairwise} to compare two contexts for the
+same target, or \code{method = "joint"} to test an interaction as a whole.
+With declared halo effects, replicated impressions cannot support these
+tests. Inspect the reason for a withheld result before interpreting any
+retained point differences.
 }
 \usage{
 estimate_bias(
@@ -28,11 +36,9 @@ estimate_bias(
 An S3 object of class \code{c("mfrm_bias", "mfrm_bundle")} containing \code{table} (cell-level bias estimates, \code{BiasSE}, \code{t}, \code{df}, \code{pValue}, \code{pAdj}), \code{pairwise} (pairwise context contrasts with \code{TestType}, \code{df}, \code{dfUnrounded}, \code{pAdj}), \code{summary}, and (when \code{method = "joint"}) \code{lrt} and \code{joint_fit}.
 }
 \details{
-Use a local cell to ask whether ratings in one context depart from the
-calibration. A pairwise contrast asks whether the same target differs
-between two contexts. Specify the target first and report the context
-order, active counts, endpoint rule and adjustment family. A local bias
-estimate measures a model departure. Its cause requires investigation
+\subsection{Which comparisons form a family?}{
+Report the context order, active counts, endpoint rule and adjustment
+family. A local bias estimate measures a model departure. Its cause requires investigation
 of the assignments, rubric and ratings.
 
 For each facet pair, \code{table$pValue} tests one local cell and
@@ -47,6 +53,8 @@ uses automatic MML quadrature, the joint fit repeats the precision check
 from the same initial order. Inspect \code{joint_fit$quadrature_check}.
 In the local tables, \code{NTested} counts the available unadjusted p-values
 within that table and facet pair. It is zero when all tests are withheld.
+}
+\subsection{Tests and interval widths}{
 For the FACETS convention, let \eqn{v_i} be the squared cell SE and
 \eqn{n_i} its observation count under unit weights. For two eligible cells
 the unrounded degrees of freedom are
@@ -73,6 +81,8 @@ The returned
 \code{p_adjust} records the selected method. FACETS \code{Prob.} corresponds
 to the two-sided, unadjusted \code{pValue}. A cell flag
 depends on the number of tests and on how precisely the cell was rated.
+}
+\subsection{Direction and units}{
 \code{BiasSize} is the extra local shift on the facet's logit scale after
 fitting the additive calibration. For negative-sign facets (\code{Sign = -1},
 such as rater severity or task difficulty), a positive \code{BiasSize} means
@@ -90,6 +100,8 @@ under \code{Positive=}. Pairwise \code{Contrast} equals \code{Measure1 - Measure
 the fitted main effects. Use the joint model for a zero-margin interaction
 and the omnibus test for evidence anywhere in the interaction.
 
+}
+\subsection{Sparse cells and endpoint adjustments}{
 For local cells, \code{ActiveRows} counts the included ratings with positive weights
 and usable person measures. \code{ObsCount} sums their weights.
 \code{Endpoint} is \code{minimum} or \code{maximum} when every rating is at
@@ -158,6 +170,8 @@ conditional cell errors. They do not propagate calibration uncertainty or
 guarantee finite-sample coverage. RajuSA-Welch labels identify the contrast/df
 convention, not independent validation of every GPCM extension.
 
+}
+\subsection{Joint interaction tests}{
 Joint refits append only the declared zero-margin interaction to the source
 encoding, retaining weights, anchors/constraints, population covariates,
 discrimination specification and numerical controls. An already included
@@ -170,10 +184,12 @@ For \code{method = "joint"}, \code{table} reports \code{EffectivePersons}
 each cell) and
 \code{LowSupport} (\code{TRUE} when \code{EffectivePersons < 15}). Treat
 flagged or null interaction cells with \code{LowSupport = TRUE} as sparse.
+}
 
 \code{InferenceStatus} and \code{InferenceReason} accompany the screening rows.
 Unready calibrations retain descriptive estimates but return \code{NA} for
-interval SEs and p-values. The number flagged is \code{NA} when no test is available.
+interval SEs and p-values. If a test is missing, check the calibration and
+counts and leave the decision open. The number flagged is \code{NA} when no test is available.
 Numerical readiness is not a guarantee of coverage or diagnostic accuracy.
 Recompute local tables from a compatible saved fit to obtain the new columns.
 }
@@ -188,10 +204,12 @@ fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"),
 
 bias <- estimate_bias(fit, interaction_facets = c("Rater", "Criterion"),
                       df_method = "facets")
+cell <- subset(bias$table, LevelA == "R04" & LevelB == "Accuracy")
+cell[, c("ActiveRows", "CellStatus", "InferenceStatus", "InferenceReason")]
+# Negative in rubric points (lower ratings), positive in severity logits.
+cell[, c("ObsExpAvg", "BiasSize", "PositiveDirection")]
 # The individual interval excludes zero. The Holm-adjusted p exceeds 0.05.
-subset(bias$table, LevelA == "R04" & LevelB == "Accuracy",
-       select = c(ActiveRows, ObsExpAvg, BiasSize, PositiveDirection,
-                  Lower95, Upper95, df, pValue, NTested, pAdj))
+cell[, c("Lower95", "Upper95", "df", "pValue", "NTested", "pAdj")]
 stopifnot(isTRUE(all.equal(bias$table$pAdj, p.adjust(bias$table$pValue, "holm"))))
 # A separate family compares contexts within raters.
 subset(bias$pairwise, TargetLevel == "R04" & Context1 == "Accuracy",

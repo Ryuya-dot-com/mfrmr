@@ -2,7 +2,7 @@
 % Please edit documentation in R/workflow.R
 \name{step_mfrm_measure}
 \alias{step_mfrm_measure}
-\title{Step 1: Estimate Many-Facet Rasch or Generalized Partial Credit Model}
+\title{Calibrate a rating model in a workflow}
 \usage{
 step_mfrm_measure(
   wf,
@@ -56,7 +56,7 @@ step_mfrm_measure(
 \arguments{
 \item{wf}{A \code{tidymfrm} workflow object from \code{\link[=mfrm_workflow]{mfrm_workflow()}}.}
 
-\item{model}{\code{"GMFRM"} is accepted as an alias for \code{"GPCM"}; fitted objects retain the code \code{"GPCM"}. \code{"RSM"}, \code{"PCM"}, or \code{"GPCM"}.}
+\item{model}{\code{"RSM"}, \code{"PCM"} or \code{"GPCM"}. The alias \code{"GMFRM"} is stored as \code{"GPCM"}.}
 
 \item{method}{Primary estimator. \code{"MML"} (default) and \code{"JML"} support
 all three model families. Use \code{"CML"} or \code{"JML_jeffreys"} only
@@ -72,15 +72,12 @@ also assigns its levels separate threshold ladders. Use
 
 \item{slope_reference}{Reference slope facet constrained to geometric mean 1 when two facets have discrimination parameters.}
 
-\item{slope_type}{GPCM parameterization: \code{"full_predictor"} or \code{"ability_only"}.}
+\item{slope_type}{For GPCM, apply discrimination to the full predictor
+(\code{"full_predictor"}) or just to person ability (\code{"ability_only"}).}
 
 \item{slope_prior_sd}{Optional log-normal prior SD regularizing GPCM log-slopes.}
 
 \item{occasion}{Optional rating occasion/wave column name to run dynamic Markov rater drift modeling.}
-
-\item{testlet}{Optional character vector of length 1 or 2 naming nested random-testlet block column(s) within person for a companion \code{\link{fit_mfrm_testlet}} audit.}
-
-\item{drift_quad_points}{Integer quadrature order between \code{21L} and \code{201L} passed to \code{\link{fit_mfrm_drift}} when \code{occasion} is supplied (default \code{81L}).}
 
 \item{person_score}{With \code{"auto"} MML reports EAP scores, CML uses
 WLE and ordinary JML reports joint estimates. For MML choose \code{"WLE"}
@@ -90,77 +87,13 @@ estimates and CML reports WLE. A penalty on the primary JML fit does
 not apply to an explicitly requested ordinary JML comparison.}
 
 \item{compare_methods}{Optional character vector of additional estimators
-(e.g., \code{c("MML", "JML_jeffreys", "CML")}) for a sensitivity check.}
+(e.g., \code{c("MML", "JML_jeffreys", "CML")}) for a sensitivity check.
+Rater locations need a common scale in both calibrations.}
 
-\item{population_formula}{Optional latent-regression formula for \code{MML}. In a mixed-estimator sensitivity check the formula, person covariates and population SD apply to the MML fit.}
-
-\item{population_sd}{Optional positive fixed population SD for RSM/PCM MML. With a formula,
-its identifiable mean coefficients are estimated. Without a formula the mean
-is zero. The default estimates the mean and SD with centered facets.}
+\item{population_formula}{Optional latent-regression formula for \code{MML}. In mixed-estimator comparisons
+the formula, person covariates and population SD apply to the MML fit.}
 
 \item{person_data}{Optional person-level covariate table.}
-
-\item{anchors}{Optional element anchor table for \code{\link{fit_mfrm}}. Individual ability anchors require ordinary RSM/PCM JML or MML. When \code{occasion} is supplied, applied time-invariant facet and rater anchors (negatively oriented) are forwarded to \code{\link{fit_mfrm_drift}}; person, occasion, group, or positively oriented anchors withhold dynamic drift with an explicit \code{drift_reason}.}
-
-\item{weight}{Optional observation weight column name forwarded to \code{\link{fit_mfrm}}.
-The companion dynamic drift model uses the retained ratings. It requires
-unit weights on these rows. Non-unit weights, population or facet covariates,
-and facet shrinkage withhold the companion fit with a \code{drift_reason}.}
-
-\item{group_anchors}{Optional group-mean anchor table (\code{data.frame}) forwarded to \code{\link{fit_mfrm}}.
-Supply the table again when refitting to keep these constraints.
-Omitting a previously applied group anchor table releases the constraints
-and issues a warning.}
-
-\item{facet_interactions}{Optional list of two-way facet interactions forwarded to \code{\link{fit_mfrm}}.}
-
-\item{step_formula}{Optional formula for multi-facet category steps forwarded to \code{\link{fit_mfrm}}.}
-
-\item{formula}{Optional right-hand-side facet design formula forwarded to \code{\link{fit_mfrm}}.}
-
-\item{positive_facets}{Optional character vector of positively oriented facets forwarded to \code{\link{fit_mfrm}}.}
-
-\item{dummy_facets}{Optional character vector of dummy facets fixed at zero forwarded to \code{\link{fit_mfrm}}.}
-
-\item{missing_codes}{Optional missing-value sentinel codes forwarded to \code{\link{fit_mfrm}}.}
-
-\item{rating_records}{Assignment records and assumptions as in \code{\link{fit_mfrm}}.
-    The roster may also be supplied via \code{expected_design}. Supply one roster.
-    Remeasurement retains omitted fields of the previous record declaration.
-    Keep initial and selection flags when reordering a roster. Start a new
-    workflow to replace a recorded score or quota rule or resolve a conflict.
-    A new roster must agree with \code{expected_design}. Companion testlet and drift
-    models inherit person inference restrictions from the same rating records.
-    A score-dependent observation process that invalidates calibration also
-    withholds both companion fits.
-    Inspect \code{person_intervals} on the returned workflow's fitted model.
-    Refit older workflows from the original records before using stored
-    companion models separately.}
-  \item{rating_levels}{Optional ordered grades as in \code{\link{fit_mfrm}}.
-Declare decimal grades at \code{\link{mfrm_workflow}} to include them in
-the initial design check. The measurement step reuses this rubric for all
-estimation methods, companion models and bootstrap samples.}
-
-\item{repeated_ratings}{Handling of duplicated person-facet cells (\code{"review"} or \code{"independent"}).}
-
-\item{on_unmatched_anchor}{Action for unobserved anchor levels (\code{"error"} or \code{"warn"}).}
-
-\item{noncenter_facet}{Facet freed from zero-centering when anchors or covariates set the origin (default \code{"Person"}).}
-
-\item{centering_scope}{Centering constraint scope for partially anchored facets (\code{"auto"}, \code{"facet"}, or \code{"remainder"}).}
-
-\item{facet_shrinkage}{Facet location shrinkage mode forwarded to \code{\link{fit_mfrm}} (\code{"none"}, \code{"empirical_bayes"}, or \code{"laplace"}).}
-
-\item{spec}{Named model settings such as \code{list(model = "PCM",
-step_facet = "Criterion", method = "CML")}. Use the workflow's person,
-facet and score columns. You may supply bounds here if the workflow
-does not already declare them. Supply each setting once, even when
-two values would agree.}
-
-\item{control}{Named scoring or numerical controls, for example
-\code{list(person_score = "WLE", quad_points = 41L)}. Each setting may
-also be supplied directly when listed in the usage section. Supplying it
-in both places is an error, including an explicit \code{NULL}.}
 
 \item{step_constraints}{Optional step-constraint declarations (\code{data.frame}).}
 
@@ -170,91 +103,196 @@ in both places is an error, including an explicit \code{NULL}.}
 
 \item{quad_points}{Quadrature points for \code{MML} (default \code{31L}).}
 
-\item{mml_integration}{\code{"auto"} (default for MML), \code{"fixed"}, or \code{"adaptive"}. Automatic integration compares two orders, including structural covariance and SE stability; it is not a bound on integration error or coverage.}
-
-\item{whexact}{Include the Wilson-Hilferty \eqn{q/3} term in plug-in ZSTD
-(\code{FALSE} by default). Posterior-integrated ZSTD always includes this
-term. This option leaves mean squares, estimates and standard errors unchanged.}
+\item{mml_integration}{\code{"auto"} (MML default), \code{"fixed"}, or \code{"adaptive"}. Automatic refinement compares
+estimates, predictions, SEs and covariance across orders. This does
+not bound integration error or guarantee coverage. See \code{\link[=fit_mfrm]{fit_mfrm()}}.}
 
 \item{xtreme}{JML adjustment in weighted total-score units. The default
 \code{0} leaves unanchored extreme totals without finite logit measures
-(while cut-score decisions retain verified extremes via monotone dominance and
-discrete one-sided boundary tail probability). Specify \code{control = list(facets_compat = TRUE)}
-(or \code{xtreme = 0.3}) to reproduce \code{FACETS} \code{Xtreme = 0.3} tables.
+(while cut-score decisions retain verified extremes at strictly interior
+cutoffs via monotone dominance and discrete one-sided boundary tail
+probability). Specify \code{control = list(facets_compat = TRUE)} (or
+\code{xtreme = 0.3}) to match the FACETS Xtreme = 0.3 adjustment.
+Table comparisons also require matching rows, rubric and scale constraints.
 See \code{\link[=fit_mfrm]{fit_mfrm()}} for the effect on calibration.}
 
-\item{warn_connectivity}{Logical; if \code{TRUE} (default), emits a \code{warning()} before
+\item{warn_connectivity}{If \code{TRUE} (default), warn before
 estimation if disconnected rating subsets or empty interior categories are detected.}
 
-\item{bootstrap}{Number of conditional parametric bootstrap replications
-(\code{0L} to skip, or a finite integer of at least \code{2L}). The calibrated response probabilities provide the draws,
-and each draw is refitted with the same model and estimation settings.
-The table gives the requested and usable refit counts per facet level.
-The SD of the usable estimates requires two refits and can be very unstable.
-For exploratory 2.5 and 97.5 percentiles (quantile type 6), request at least
-4000 refits. Every refit must be usable for that row and the endpoints
-must differ. Check \code{BootstrapStatus} and \code{bootstrap_reason}.
-The minimum targets 100 expected draws per tail, about 10 percent relative
-Monte Carlo error for the tail frequency. It does not guarantee 95 percent
-coverage. Conditional simulation holds fitted person measures fixed.
-Fixed-size batches bound memory use. For requests above 64 draws (or over
-one million generated ratings), the sequence for a given seed can differ
-from earlier versions.
-Rows marked \code{Fixed} retain their specified location. Their SEs, interval
-limits and usable refit counts are \code{NA}.}
+\item{bootstrap}{Number of conditional parametric bootstrap refits, either
+\code{0L} to skip or a finite integer of at least two. Simulation draws from
+fitted response probabilities with person measures fixed and refits
+each draw using the same model settings. Check requested and usable
+counts by level, \code{BootstrapStatus} and \code{bootstrap_reason}. Two usable
+refits suffice for a descriptive SD, which can be very unstable.
+Exploratory 2.5th and 97.5th percentiles (quantile type 6) require at
+least 4000 refits, all usable for that row, and distinct endpoints.
+This targets 100 expected draws per tail, about 10 percent relative
+Monte Carlo error in the tail frequency. Coverage is not guaranteed.
+Fixed locations retain their values with missing SEs, limits and usable
+counts. Memory is bounded by batching. Above 64 draws or a million
+generated ratings, the sequence for a given seed can differ from
+earlier versions.}
 
 \item{threads}{Number of C++ worker threads for \code{bootstrap} (default \code{1L}).}
 
 \item{gpcm_mml_identification}{Optional scale identification for GPCM MML.
 Use \code{"fixed_standard_normal"} when comparing against MML RSM/PCM fits with
 a fixed standard-normal population. \code{NULL} uses the \code{mfrmr} default.}
+
+\item{population_sd}{Optional positive fixed population SD for RSM/PCM MML. With a formula,
+its identifiable mean coefficients are estimated. Without a formula the mean
+is zero. The default estimates the mean and SD with centered facets.}
+
+\item{anchors}{Optional table of fixed locations as in \code{\link[=fit_mfrm]{fit_mfrm()}}.
+Individual ability anchors require ordinary RSM/PCM JML or MML.
+With \code{occasion}, \code{\link[=fit_mfrm_drift]{fit_mfrm_drift()}} receives applied time-invariant,
+negatively oriented facet and rater anchors. Person, occasion,
+group or positively oriented anchors withhold the drift fit.
+Inspect \code{drift_reason} in the workflow summary.}
+
+\item{whexact}{Add the Wilson-Hilferty q/3 term to plug-in ZSTD.
+Posterior-integrated ZSTD always includes it. This setting leaves
+mean squares, estimates and standard errors unchanged.}
+
+\item{drift_quad_points}{Integer quadrature order between \code{21L} and \code{201L}
+passed to \code{\link[=fit_mfrm_drift]{fit_mfrm_drift()}} when \code{occasion} is supplied (default \code{81L}).}
+
+\item{weight}{Optional observation weight column name forwarded to \code{\link[=fit_mfrm]{fit_mfrm()}}.
+The companion drift model requires unit weights on retained rows.
+Non-unit weights, population or facet covariates and facet shrinkage
+withhold the companion fit. Inspect \code{summary(wf)$drift_reason}.}
+
+\item{group_anchors}{Table fixing subset means for facet elements.
+Supply \code{Facet}, \code{Level}, \code{Group} and \code{GroupValue} as in \code{\link[=fit_mfrm]{fit_mfrm()}}.
+Reapply these anchors when refitting. Omitting previously applied group
+anchors warns and releases the constraints.}
+
+\item{facet_interactions}{Optional list of two-way facet interactions,
+such as \code{list(c("Rater", "Criterion"))}.}
+
+\item{step_formula}{Optional formula for steps that depend on several facets.}
+
+\item{formula}{Optional right-hand-side facet design as in \code{\link[=fit_mfrm]{fit_mfrm()}}.}
+
+\item{positive_facets}{Names of facets where higher locations raise expected scores.}
+
+\item{dummy_facets}{Names of facets with locations fixed at zero.}
+
+\item{missing_codes}{Missing-value codes as in \code{\link[=fit_mfrm]{fit_mfrm()}}. Declare them
+when starting the workflow to include them in the initial design check.}
+
+\item{repeated_ratings}{Review duplicate person-facet cells (\code{"review"}).
+Use \code{"independent"} only for separate, conditionally independent ratings.}
+
+\item{on_unmatched_anchor}{Handling of anchors for absent levels. Choose
+\code{"error"} or \code{"warn"}.}
+
+\item{noncenter_facet}{Facet freed from zero-centering when anchors or
+covariates set the origin. Defaults to \code{"Person"}.}
+
+\item{centering_scope}{Centering for partially anchored facets. Choose
+\code{"auto"}, \code{"facet"} or \code{"remainder"} as in \code{\link[=fit_mfrm]{fit_mfrm()}}.}
+
+\item{facet_shrinkage}{Shrinkage of facet locations. Choose \code{"none"},
+\code{"empirical_bayes"} or \code{"laplace"} as in \code{\link[=fit_mfrm]{fit_mfrm()}}.}
+
+\item{spec}{Named model settings such as \code{list(model = "PCM", step_facet = "Criterion", method = "CML")}. Keep the workflow's person,
+facet and score columns. Supply rubric bounds here only if the workflow
+does not declare them.}
+
+\item{control}{Named scoring or numerical options, for example
+\code{list(person_score = "WLE", quad_points = 41L)}. Specify each setting
+once. Repeating an option directly and inside a list is an error,
+even for matching values or explicit \code{NULL}.}
+
+\item{testlet}{Optional character vector of length 1 or 2 naming nested random-testlet block column(s) within person for a companion \code{\link[=fit_mfrm_testlet]{fit_mfrm_testlet()}} audit.}
+
+\item{rating_levels}{Optional ordered grades as in \code{\link[=fit_mfrm]{fit_mfrm()}}. Declare
+decimal grades in \code{\link[=mfrm_workflow]{mfrm_workflow()}} for the initial design check.
+Measurement, companion models, diagnostics and bootstrap samples
+reuse this rubric.}
+
+\item{rating_records}{Assignment roster and assumptions as in \code{\link[=fit_mfrm]{fit_mfrm()}}.
+Supply one plan via \code{expected_design} or \code{rating_records$plan}.
+Remeasurement retains omitted fields of the previous record declaration.
+Keep initial and selection flags when reordering a roster. Start a new
+workflow to replace a recorded score or quota rule or resolve a conflict.
+A new roster must agree with \code{expected_design}. Companion testlet and drift
+models inherit person inference restrictions from the same rating records.
+With declared halo, the drift model keeps descriptive estimates and
+withholds all standard errors, intervals and flags. The testlet model
+retains its separate checks for the specified dependence structure.
+A score-dependent observation process that invalidates calibration also
+withholds both companion fits. Check \code{wf$fit$person_intervals$by_person}
+for restrictions. Refit older workflows from the original
+records before reusing a companion fit separately.}
 }
 \value{
-Updated \code{tidymfrm} workflow object with \verb{$fit} (and optional \verb{$testlet}, \verb{$drift}, \verb{$method_comparison}, and \verb{$bootstrap}).
+Updated \code{tidymfrm} workflow with \verb{$fit} and, when requested and
+supported, \verb{$testlet}, \verb{$drift}, \verb{$method_comparison} and \verb{$bootstrap}.
 }
 \description{
-Choose the response model separately from the estimator and person
-scoring rule. A larger discrimination implies a steeper response to
-ability at a given context. A larger rater severity under the default
-orientation lowers expected scores. Record which facets carry slopes
-and thresholds, the scale constraints and the scoring rule.
+Use a \code{\link[=mfrm_workflow]{mfrm_workflow()}} object to estimate person abilities, rater
+severity and other facet effects. Inspect \code{glance(wf)} for the estimator,
+scoring rule and calibration status. Read \code{tidy(wf, "facets")} for the
+estimates in logits. Under the default sign, a higher rater location
+lowers the expected score at a given ability.
+}
+\details{
+\subsection{Model, estimator and scoring rule}{
+\code{\link[=fit_mfrm]{fit_mfrm()}} performs the calibration. The rating scale model (RSM)
+shares step spacings. The partial credit model (PCM) allows separate
+step ladders. The generalized model (GMFRM, code \code{"GPCM"}) can estimate
+discrimination as well. A larger discrimination gives a steeper
+response to ability. Record the facets carrying steps and slopes,
+the constraints on origin and scale, and the person scoring rule.
 
-Fits \code{RSM}, \code{PCM}, or a Generalized Many-Facet Rasch Model
-(GMFRM, selected with \code{model = "GPCM"}) via \code{\link{fit_mfrm}} on the C++
-engine, with optional dynamic Markov rater drift (\code{occasion}), multi-method
-sensitivity comparison (\code{compare_methods}), and parametric bootstrap (\code{bootstrap}).
-Linkage and planned coverage use the retained ratings, including on the
-first calibration. Missing codes are recoded in the workflow data, preserving
-input row numbers. Start from the original data to reinterpret a code.
-Re-estimation clears the previous diagnostics and comparisons, recomputes
-observed linkage, and uses the saved rating plan and panel definitions when
-available. Pass \code{weight} explicitly to retain observation weights when
-refitting (omitting \code{weight} on a previously weighted workflow warns and
-refits unweighted), or attach a pre-fitted weighted calibration with
-\code{mfrm_workflow(fit = ...)} and skip this step. The G-Study uses its own
-input rows.
+Check \code{summary(wf)$readiness} before using parameter intervals.
+Review \code{wf$fit$person_intervals} separately. A converged model can
+still lack support for a rater contrast or a person's interval.
+}
+\subsection{Refitting and comparing calibrations}{
+Linkage and planned coverage use retained ratings from the first
+calibration onward. Missing codes are recoded in
+the workflow data, preserving input row numbers. To reinterpret a code,
+start with the original data. Re-estimation clears previous diagnostics
+and comparisons and rechecks links using stored plans and panels.
+Omitting a previously used \code{weight} warns and refits without weights.
+To keep a calibration unchanged, attach it through \code{\link[=mfrm_workflow]{mfrm_workflow()}}
+and skip this step. The G-study selects its own rows. After refitting,
+rerun \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}}.
 
-Method aliases are resolved before applying MML settings. The comparison
-matches people and raters by ID. \code{PersonsCompared} and
-\code{FairCompared} count pairs with finite scores. \code{RatersCompared}
-counts finite locations identified on a common scale in both calibrations,
-including locations fixed by anchors. \code{RatersExcluded} counts the
-remaining raters. A link supplied only by an MML population assumption is
-insufficient for this comparison. When no locations qualify,
-\code{RaterMaxDiff} is \code{NA}. Read \code{ComparisonNote} and check
-shared ratings and anchors. A within-panel difference may still be
-estimable with \code{\link{mfrm_contrasts}}.
-Run \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}} again to attach diagnostics for the new calibration.
+With \code{compare_methods}, method aliases resolve before MML settings
+apply. Comparisons match IDs. \code{PersonsCompared} and \code{FairCompared}
+count finite pairs. \code{RatersCompared} counts finite locations on a
+common scale in both fits, including anchored locations. A link based
+only on an MML population assumption is insufficient. Check
+\code{RatersExcluded}, \code{ComparisonNote}, shared ratings and anchors.
+\code{RaterMaxDiff} is missing if none qualify. A within-panel difference
+may still be estimable with \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}.
+}
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
-# One discrimination and one threshold ladder per rater.
-wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
-                    rating_min = 1, rating_max = 4) |>
-  step_mfrm_measure(model = "GPCM", method = "MML", slope_facet = "Rater")
+design <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score",
+                        rating_min = 1, rating_max = 4)
+# The default model shares step spacings. Check calibration and people separately.
+shared <- step_mfrm_measure(design)
+glance(shared)[c("model", "method", "inference_status", "person_interval_status")]
+head(tidy(shared, "facets")[c("facet", "term", "estimate", "inference_status")])
+
+# Start from the same design for one slope and one threshold ladder per rater.
+wf <- step_mfrm_measure(design, model = "GPCM", method = "MML", slope_facet = "Rater")
 glance(wf)[c("model_label", "score_method", "converged", "inference_status")]
 slopes <- tidy(wf, component = "slopes")
 slopes[c("term", "estimate", "interval_basis", "conf.low", "conf.high")]
+slopes[c("term", "family_gm", "relative_slope", "scale_constraint")]
+# Compare ratios within this facet. The intervals above refer to estimate.
 # Discrimination is positive. The model uses log slopes internally.
 stopifnot(isTRUE(all.equal(slopes$estimate, exp(slopes$log.estimate))))
+}
+\seealso{
+\code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}} for screening and
+\code{\link[=mfrm_calibration_bundle]{mfrm_calibration_bundle()}} for scoring new performances.
 }

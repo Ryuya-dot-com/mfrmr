@@ -409,7 +409,10 @@
   cause <- .mfrm_observation_hold(fit)
   if (length(cause)) fit$encoding$observation_hold <- cause
   hold <- .mfrm_calibration_hold(fit)
-  if (!length(hold)) return(fit)
+  if (!length(hold)) {
+    if ("local_dependence" %in% review$hold_codes) return(.mfrm_mask_precision(fit))
+    return(fit)
+  }
   fit <- .mfrm_refresh_inference(fit)
   fit$local_readiness <- fit$readiness$local
   fit$facets$ElementStatus <- fit$local_readiness$facets$ElementStatus
@@ -423,16 +426,21 @@
   review$by_person$IntervalStatus <- "withheld"
   review$by_person$InferenceReason <- paste(review$reason_codes, collapse = "; ")
   fit$person_intervals <- review
+  .mfrm_mask_precision(fit)
+}
+
+.mfrm_mask_precision <- function(fit) {
   mask_precision <- function(tab) {
     cols <- intersect(c("ModelSE", "RealSE", "SandwichSE", "ShrunkSE", "TransitionSE"), names(tab))
     if (length(cols)) tab[cols] <- NA_real_
     tab
   }
-  for (part in c("facets", "steps", "slopes", "explanatory"))
+  if (NROW(fit$interactions)) fit$interactions[c("z", "pValue")] <- NA_real_
+  for (part in c("facets", "steps", "slopes", "explanatory", "interactions"))
     if (!is.null(fit[[part]])) fit[[part]] <- mask_precision(fit[[part]])
   if (!is.null(fit$population$table)) fit$population$table <- mask_precision(fit$population$table)
   # Keep information for numerical diagnostics. Neither inverse information
-  # nor sandwich covariance corrects the omitted observation process.
+  # nor sandwich covariance repairs a misspecified response or retention model.
   mask <- function(v) { v[] <- NA_real_; v }
   for (nm in grep("covariance_(model|sandwich)$", names(fit), value = TRUE)) {
     v <- fit[[nm]]

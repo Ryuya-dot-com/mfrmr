@@ -66,6 +66,8 @@
     }
     if (identical(x$component_converged, FALSE))
         stop("REML component fits did not converge. Refit the intended composite directly.", call. = FALSE)
+    if (x$method_code == "reml" && any(x$component_diagnostics$PositiveSemidefinite %in% FALSE))
+        stop("REML covariance components are not positive semidefinite. Refit the intended composite directly.", call. = FALSE)
     v <- vapply(x$components, function(S) drop(crossprod(w, S %*% w)), numeric(1))
     if (any(!is.finite(v)))
         stop("D-study variances exceed numeric range; rescale the weights.", call. = FALSE)
@@ -130,10 +132,14 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
     }
     .mfrm_d_check_interval(method, d_interval, d_level)
     missing <- .mfrm_match_missing(missing, c("error", "omit"))
+    # Resolve labels before choosing kernels, factoring IDs or combining fixed levels.
+    ids <- c(person, facets %||% c(rater, task))
+    if (is.data.frame(data) && is.character(ids) && all(ids %in% names(data)))
+        data <- .mfrm_normalize_ids(as.data.frame(data), unname(ids), warn = TRUE)$data
     if (identical(method, "reml")) {
         f_use <- if (!is.null(facets))
             unname(as.character(facets))
-        else c(rater, task)[!vapply(list(rater, task), is.null, logical(1))]
+        else unname(c(rater, task))
         return(finish(.mfrm_gstudy_reml(data = data, person = person, facets = f_use, scores = scores,
             nesting = nesting, weights = weights, d_study_grid = d_study_grid, missing = missing,
             facet_roles = facet_roles, fixed_weights = fixed_weights)))
@@ -162,7 +168,7 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
     if (identical(method, "urgenova")) {
         f_use <- if (!is.null(facets))
             unname(as.character(facets))
-        else c(rater, task)[!vapply(list(rater, task), is.null, logical(1))]
+        else unname(c(rater, task))
         return(finish(.mfrm_gstudy_henderson(data = data, person = person, facets = f_use, scores = scores, nesting = nesting,
             weights = weights, d_study_grid = d_study_grid, truncate_negative = truncate_negative, missing = missing)))
     }

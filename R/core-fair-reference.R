@@ -6,6 +6,21 @@
     "nonfinite_calibration", "solver_error") %in% readiness$reason_codes)
 }
 
+# Keep the fitted coefficients, raw means and model diagnostics. The two
+# adjusted scores need a common reference, even on locally estimable rows.
+.mfrm_clear_fair_scores <- function(tab) {
+  for (nm in intersect(c("FairM", "FairZ"), names(tab))) tab[[nm]][] <- NA_real_
+  tab
+}
+
+.mfrm_mask_gmfrm_fair <- function(fit) {
+  if (.mfrm_gmfrm_unidentified(fit)) {
+    fit$person <- .mfrm_clear_fair_scores(fit$person)
+    fit$facets <- .mfrm_clear_fair_scores(fit$facets)
+  }
+  fit
+}
+
 # Permit diagnostic plots to show unfinished values as pending, but never
 # return them as fair scores via predictions, tables or saved fit summaries.
 .mfrm_fair_person_output <- function(fit, support = .mfrm_score_support(fit),
@@ -16,6 +31,11 @@
     if (notify)
       warning("Fair scores withheld. Calibration failed: ",
               paste(readiness$reason_codes, collapse = ", "), ".", call. = FALSE)
+  } else if (notify && .mfrm_gmfrm_unidentified(fit, readiness) &&
+             (is.null(support) || !all(support$blocked))) {
+    warning(nrow(pt), " Fair averages withheld. The GMFRM reference is not identified: ",
+            paste(readiness$reason_codes, collapse = ", "),
+            ". Keep affected decisions pending. See ?mfrmr_messages.", call. = FALSE)
   } else if (notify && any(support$blocked)) {
     warning(sum(support$blocked), " Fair averages withheld. ",
             .mfrm_score_message(support$reason, fit$interactions),
@@ -46,7 +66,16 @@
   scores <- x[["reference_scores"]]
   fit <- x[["reference_fit"]]
   if (is.null(scores) && is.null(x[["reference_plan"]])) {
-    if (!is.null(x[["readiness"]]) && !is.null(x$stacked[["InferenceReason"]])) return(x)
+    if (!is.null(x[["readiness"]]) && !is.null(x$stacked[["InferenceReason"]])) {
+      # Standalone tables stored before the model code was added cannot
+      # rule out a GMFRM. Recheck only the affected calibration conditions.
+      source <- list(model = x[["model"]] %||% "GPCM", readiness = x$readiness)
+      if (.mfrm_gmfrm_unidentified(source)) {
+        x$stacked <- .mfrm_clear_fair_scores(x$stacked)
+        x$raw_by_facet <- lapply(x$raw_by_facet, .mfrm_clear_fair_scores)
+      }
+      return(x)
+    }
     x$readiness <- NULL
     reason <- .mfrm_fair_notice(x)
     withhold <- function(tab) {
@@ -246,6 +275,7 @@ mfrm_fair_reference_score_fit <- function(fit) .mfrm_validate_fit(fit)
 .mfrm_checked_persons <- function(fit, support = .mfrm_score_support(fit),
                                   readiness = fit$readiness) {
   pt <- fit$person
+  if (.mfrm_gmfrm_unidentified(fit, readiness)) pt <- .mfrm_clear_fair_scores(pt)
   if (nzchar(.mfrm_person_record_hold(fit)) || .mfrm_failed_calibration(fit, readiness) ||
       any(.mfrm_point_reviews %in% readiness$reason_codes)) {
     fields <- intersect(c("ModelSE", "RealSE", "ConditionalSE", "PosteriorSD", "WLE_SE"), names(pt))
@@ -383,6 +413,10 @@ mfrm_fair_reference_scores <- function(fit, plan, level = NULL) {
         else "conditional_normal_ability_interval"
         available <- is.finite(out$Lower) & is.finite(out$Upper)
         out$Uncertainty <- ifelse(available, basis, "unavailable")
+        records <- .mfrm_glance_person(fit, state)
+        out$PersonIntervalStatus <- ifelse(fixed, "fixed_by_design",
+            ifelse(available, records$status, "withheld"))
+        out$PersonIntervalReason <- records$reason
         out$InferenceReason[!available & !nzchar(reason)] <- "conditional_interval_unavailable"
     }
     out

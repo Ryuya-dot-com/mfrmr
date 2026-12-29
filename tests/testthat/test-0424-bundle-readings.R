@@ -54,6 +54,14 @@ test_that("testlet EAP, decision, fair and predictive scores share the incoming 
     cuts <- if (type == "decision") list(logit = 0)
     expect_warning(out <- predict(f, y, type = type, cut_scores = cuts), "Repeated rating cells")
     fields <- setdiff(names(out), c("Person", "ObsCount", "Status", "InCalibration"))
+    # The decision rule describes the plan even when a person cannot be scored.
+    if (type == "decision") {
+      policy <- c("CutLogit", "DecisionRule", "ProbabilityBasis", "CertaintyLevel",
+                  "ClearPassMin", "ClearFailMax")
+      expect_true(all(vapply(out[policy], function(v) !is.na(v[1]) && identical(v[1], v[2]), logical(1))))
+      expect_true(all(c("Estimate", "SD", "PassProb", "Category", "Decision", "Certainty") %in% fields))
+      fields <- setdiff(fields, policy)
+    }
     expect_true(all(is.na(out[out$Person == "P001", fields])))
     ref <- predict(f, x, type = type, cut_scores = cuts)
     expect_equal(out[out$Person == "P002", fields], ref[ref$Person == "P002", fields])

@@ -32,6 +32,15 @@
     for (nm in bad_names) {
         if (!nzchar(nm))
             next
+        if (nm == "rater_facet") {
+            hints <- c(hints, paste("Include the scorer column in `facets`.",
+                "Use `rater_facet` directly in check_mfrm_connectivity(), describe_mfrm_data() or mfrm_analysis()."))
+            next
+        }
+        if (nm == "response_id") {
+            hints <- c(hints, "Use `response_id` in check_mfrm_connectivity() or mfrm_contrasts() to check shared performances.")
+            next
+        }
         d <- utils::adist(nm, canonical, ignore.case = TRUE)[1L, ]
         best_i <- which.min(d)
         if (length(best_i) == 1L && is.finite(d[best_i]) && d[best_i] <= 3) {
@@ -151,9 +160,9 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
     facet_interactions = NULL, step_constraints = NULL, category_support = NULL, category_policy = NULL,
     facet_formulas = NULL, facet_data = NULL, person_score = c("auto",
         "EAP", "WLE"), warn_connectivity = TRUE, spec = NULL, control = list(), ..., formula = NULL,
-    step_formula = NULL, rating_levels = NULL, rating_records = NULL) {
+    step_formula = NULL, rating_levels = NULL, rating_records = NULL, direction = NULL) {
     mc <- match.call(expand.dots = FALSE)
-    formal_supplied <- setdiff(names(as.list(mc)[-1L]), c("...", "spec", "control", "formula"))
+    formal_supplied <- setdiff(names(as.list(mc)[-1L]), c("...", "spec", "control", "formula", "direction"))
     spec_list <- .mfrm_validate_spec_list(spec, "fit_mfrm()")
     ctrl_list <- .mfrm_validate_control_list(control, "fit_mfrm()")
     .mfrm_check_setting_sources(formal_supplied, spec_list, ctrl_list)
@@ -240,7 +249,9 @@ fit_mfrm <- function(data, person = NULL, facets = NULL, score = NULL, model = c
     records <- resolved[["rating_records"]]
     resolved$rating_records <- NULL
     if (!is.null(records)) records <- .mfrm_record_options(records)
-    fit <- do.call(.mfrm_estimate, resolved)
+    direction <- .mfrm_direction(direction, resolved$rating_levels, resolved$rating_min, resolved$rating_max)
+    fit <- do.call(.mfrm_estimate, c(resolved, list(.rater = records$rater)))
+    fit <- .mfrm_attach_direction(fit, direction)
     if (!is.null(formula)) {
         if (length(fit$encoding$interaction_meta) != length(design$facet_interactions))
             stop("Each formula interaction needs at least two retained levels in each facet.", call. = FALSE)
@@ -492,12 +503,36 @@ audit_mfrm_expected_design <- function(df, expected_design, facets) {
     # Repeats contribute their mean once per rater. Exclude off-roster cells.
     value <- numeric(n)
     keep <- !is.na(retained)
-    if (any(keep))
-        value[present] <- as.numeric(rowsum(df$Score[keep], retained[keep])) / count[present]
+    scores <- as.double(df$Score[keep])
+    # Sum decimal rubrics in exact integer units when all labels round-trip
+    # within rubric precision and the largest possible sum is representable.
+    scale <- 1
+    if (any(scores != round(scores))) {
+        labels <- unique(scores)
+        tol <- pmin(.mfrm_grade_tol(labels, labels), 8 * .Machine$double.eps * abs(labels))
+        for (mult in 10^(1:15)) {
+            if (max(abs(labels)) * mult * length(scores) > 2^52) break
+            rounded <- round(labels * mult)
+            if (!anyDuplicated(rounded) && all(abs(rounded / mult - labels) <= tol)) {
+                scores <- round(scores * mult)
+                scale <- mult
+                break
+            }
+        }
+    }
+    if (length(scores))
+        value[present] <- as.numeric(rowsum(scores, retained[keep])) / count[present]
     unit <- group_id(cells[setdiff(keys, rater)])
-    total <- rowsum(cbind(value, as.integer(present)), unit)[unit, , drop = FALSE]
+    # With one peer, recover its value directly. Subtracting the focal grade
+    # can otherwise split a single grade into multiple missingness strata.
+    row <- seq_len(n) * as.double(present)
+    total <- rowsum(cbind(value, as.integer(present), row), unit)[unit, , drop = FALSE]
     others <- total[, 2] - present
-    avg <- ifelse(others > 0, (total[, 1] - value) / others, NA_real_)
+    avg <- rep(NA_real_, n)
+    one <- others == 1L
+    many <- others > 1L
+    avg[one] <- value[total[one, 3] - row[one]] / scale
+    avg[many] <- (total[many, 1] - value[many]) / others[many] / scale
     d <- data.frame(OtherRaters = others, OtherMean = avg, used = present,
                     missing = missing, absent = absent)
     grp <- .mfrm_group_indices_list(d, c("OtherRaters", "OtherMean"))
@@ -666,7 +701,7 @@ resolve_mfrm_category_policy <- function(keep_original, category_policy, keep_or
 describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL, weight = NULL, rating_min = NULL,
     rating_max = NULL, keep_original = TRUE, missing_codes = NULL, include_person_facet = FALSE, include_agreement = TRUE,
     rater_facet = NULL, context_facets = NULL, agreement_top_n = NULL, expected_design = NULL, min_linking_persons = 2L,
-    category_policy = NULL, repeated_ratings = c("review", "independent"), comparisons = NULL, spec = NULL, rating_levels = NULL, rating_records = NULL) {
+    category_policy = NULL, repeated_ratings = c("review", "independent"), comparisons = NULL, spec = NULL, rating_levels = NULL, rating_records = NULL, direction = NULL) {
     mc <- match.call(expand.dots = FALSE)
     formal_supplied <- setdiff(names(as.list(mc)[-1L]), "spec")
     spec_list <- .mfrm_validate_spec_list(spec, "describe_mfrm_data()")
@@ -695,6 +730,7 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
     min_linking_persons <- as.integer(round(min_linking_persons))
     records <- .mfrm_record_options(rating_records, expected_design, rater_facet, c(person, facets))
     expected_design <- records$plan
+    rater_facet <- records$rater %||% rater_facet
     expected_design_normalized <- normalize_expected_mfrm_design(expected_design = expected_design, person = person,
         facets = facets)
     prep <- prepare_mfrm_data(data = data, person_col = person, facet_cols = facets, score_col = score, rating_min = rating_min,
@@ -773,10 +809,10 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
     connectivity <- audit_mfrm_connectivity(df = df, expected_design = expected_design_normalized, facets = prep$facet_names,
         include_persons = include_person_facet)
     duplicate_cells <- summarize_duplicate_mfrm_cells(df, prep$facet_names)
+    if (!is.null(agreement_top_n)) agreement_top_n <- max(1L, as.integer(agreement_top_n))
     agreement_bundle <- list(summary = data.frame(), pairs = data.frame(), settings = list(included = FALSE,
         status = if (isTRUE(include_agreement)) "not_computed" else "not_requested", rater_facet = NA_character_,
-        context_facets = character(0), expected_exact_from_model = FALSE, top_n = if (is.null(agreement_top_n)) NA_integer_ else max(1L,
-            as.integer(agreement_top_n)), note = if (isTRUE(include_agreement)) {
+        context_facets = character(0), expected_exact_from_model = FALSE, top_n = agreement_top_n %||% NA_integer_, note = if (isTRUE(include_agreement)) {
             "No rater-like facet was detected. Set `rater_facet` explicitly to request facet-agreement summaries."
         } else {
             "Agreement summaries were not requested."
@@ -817,15 +853,11 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
             obs_agreement <- df[, unique(c("Person", prep$facet_names, "Score", "Weight")), drop = FALSE]
             names(obs_agreement)[names(obs_agreement) == "Score"] <- "Observed"
             agreement <- calc_interrater_agreement(obs_df = obs_agreement, facet_cols = facet_cols, rater_facet = rater_facet,
-                res = NULL)
+                position = df$score_k, top_n = agreement_top_n)
             agreement_pairs <- as.data.frame(agreement$pairs, stringsAsFactors = FALSE)
-            if (!is.null(agreement_top_n) && nrow(agreement_pairs) > 0) {
-                agreement_pairs <- utils::head(agreement_pairs, n = max(1L, as.integer(agreement_top_n)))
-            }
             agreement_bundle <- list(summary = as.data.frame(agreement$summary, stringsAsFactors = FALSE),
                 pairs = agreement_pairs, settings = list(included = TRUE, status = "computed", rater_facet = rater_facet,
-                  context_facets = resolved_context, expected_exact_from_model = FALSE, top_n = if (is.null(agreement_top_n)) NA_integer_ else max(1L,
-                    as.integer(agreement_top_n)), note = "Observed-score agreement was computed for the selected scorer facet."))
+                  context_facets = resolved_context, expected_exact_from_model = FALSE, top_n = agreement_top_n %||% NA_integer_, note = "Observed-score agreement was computed for the selected scorer facet."))
         }
     }
     overview <- tibble::tibble(Observations = nrow(df), TotalWeight = total_weight, Persons = length(prep$levels$Person),
@@ -849,7 +881,10 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
                     FacetB = b,
                     stringsAsFactors = FALSE
                 )
-                facet_crosstabs[[paste(a, b, sep = "__")]] <- ctab
+                key <- paste(a, b, sep = "__")
+                if (key %in% names(facet_crosstabs))
+                    key <- utils::tail(make.unique(c(names(facet_crosstabs), key)), 1L)
+                facet_crosstabs[[key]] <- ctab
             }
         }
     }
@@ -892,9 +927,21 @@ describe_mfrm_data <- function(data, person = NULL, facets = NULL, score = NULL,
     names(assigned)[1L] <- person
     grades <- df$Score
     if (is.null(rating_levels) && !is.null(prep$score_map))
-        grades <- mfrm_original_score_labels(df["Score"], prep$score_map)$OriginalScore %||% grades
+        grades <- mfrm_original_score_labels(df["Score"], prep$score_map)[["OriginalScore"]] %||% grades
     out$person_intervals <- .mfrm_record_review(assigned, person, facets, grades, records,
         nrow(prep$omitted_data))
+    out$direction <- .mfrm_direction(direction, rating_levels, rating_min, rating_max)
+    rubric <- if (isTRUE(prep$keep_original) || !is.null(rating_levels)) out$score_distribution$Score else
+        seq.int(prep$original_rating_min, prep$original_rating_max)
+    out$direction_note <- .mfrm_direction_text(out$direction, rubric)
+    rater <- rater_facet %||% infer_default_rater_facet(facets)
+    if (length(rater) == 1L && rater %in% facets) {
+        ids <- as.character(df[[rater]])
+        lev <- unique(ids)
+        out$category_use <- .mfrm_use_by_rater(lev, match(ids, lev),
+            if (isTRUE(prep$keep_original) || !is.null(rating_levels)) df$score_k else match(grades, rubric) - 1L,
+            rubric, out$score_support$rating_range_source)
+    }
     class(out) <- c("mfrm_data_description", class(out))
     out
 }
@@ -955,6 +1002,7 @@ recode_missing_codes <- function(data, columns = NULL, codes = c("99", "999", "-
 
 print.mfrm_data_description <- function(x, ...) {
     cat("mfrm data description\n")
+    .mfrm_print_rubric(x[["direction_note"]], x[["category_use"]])
     mfrmr_print_comparison_review(x$comparison_review)
     if (!is.null(x$overview) && nrow(x$overview) > 0) {
         print(x$overview, row.names = FALSE)
@@ -1163,6 +1211,8 @@ summary.mfrm_data_description <- function(object, digits = 3, top_n = 10, ...) {
         preparation_notes = preparation_notes, reporting_map = reporting_map, caveats = caveats, notes = notes,
         digits = digits)
     out$person_intervals <- object[["person_intervals"]]
+    out$category_use <- object[["category_use"]]
+    out$direction_note <- object[["direction_note"]]
     class(out) <- "summary.mfrm_data_description"
     out
 }
@@ -1172,6 +1222,7 @@ print.summary.mfrm_data_description <- function(x, ...) {
     if (!is.finite(digits))
         digits <- 3L
     cat("mfrm Data Description Summary\n")
+    .mfrm_print_rubric(x[["direction_note"]], x[["category_use"]])
     mfrmr_print_comparison_review(x$comparison_review)
     .mfrm_print_person_intervals(x[["person_intervals"]])
     print_summary_sections(x, .mfrmr_summary_print_sections[["print.summary.mfrm_data_description_01"]],
@@ -1504,7 +1555,8 @@ print.summary.mfrm_comparison <- function(x, ...) {
 print.summary.mfrm_anchored_fit <- function(x, ...) {
     cat(sprintf("Anchored calibration: %d common elements, %d available drift checks (%s).\n",
                 x$n_common, x$n_available, x$convergence_status))
-    print_bundle_section("Drift by facet", x$drift_summary)
+    cat("Fixed anchors are assumptions. Only separately freed elements can be screened against a reference.\n")
+    print_bundle_section("Absolute drift by facet (N_Available counts point differences)", x$drift_summary)
     print_bundle_section("Flagged elements", x$flagged)
     invisible(x)
 }
@@ -1512,6 +1564,8 @@ print.summary.mfrm_anchored_fit <- function(x, ...) {
 print.summary.mfrm_anchor_drift <- function(x, ...) {
     cat(sprintf("Anchor drift relative to %s: %d comparisons, %d flagged, %d unavailable.\n",
                 x$reference, x$n_comparisons, x$n_flagged_available, x$n_unavailable))
+    if (length(x$comparison_note)) cat(x$comparison_note, "\n")
+    if (x$n_comparisons) cat("An unflagged difference does not establish equivalence.\n")
     print_bundle_section("Flagged elements", x$flagged)
     invisible(x)
 }

@@ -612,7 +612,7 @@
   if (identical(method_in, "CML") && any(w_vec != 1)) {
     stop("CML requires unit observation weights for retained ratings.", call. = FALSE)
   }
-  .mfrm_warn_score_gap(raw_y, core$retained_rows)
+  .mfrm_warn_score_gap(raw_y, core$retained_rows, rating_levels)
   duplicate_rows <- row_events$InputRow[row_events$Reason %in% c("independent_repeat", "repeated_cell")]
   if (length(duplicate_rows) && repeated_ratings == "review") {
     cand_cols <- setdiff(names(data), c(person, facets, score, weight))
@@ -997,9 +997,10 @@
 
   # Step facet & GPCM / GMFRM slope design compilation
   is_gpcm <- identical(model_up, "GPCM")
-  if (is_gpcm && toupper(method_in[1L]) %in% c("CML", "JML_JEFFREYS")) {
-    stop("`model = 'GPCM'` does not have a valid parameter-free sufficient statistic for CML or Jeffreys JML; use `method = 'MML'` (recommended) or `'JML'`.", call. = FALSE)
-  }
+  if (is_gpcm && toupper(method_in[1L]) == "CML")
+    stop("With varying discrimination, conditioning on the ordinary total does not generally eliminate person ability. Use MML or JML for GPCM.", call. = FALSE)
+  if (is_gpcm && toupper(method_in[1L]) == "JML_JEFFREYS")
+    stop("Jeffreys-penalized JML is implemented only for RSM and PCM. Use MML or ordinary JML for GPCM.", call. = FALSE)
 
   n_slope_facets <- 0L
   slope_formula_code <- 0L

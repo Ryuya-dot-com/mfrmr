@@ -18,7 +18,7 @@
                 "'. Rename the conflicting facet, level or population predictor and refit.", call. = FALSE)
 }
 
-#' @export
+
 coef.mfrm_fit <- function(object, type = c("all", "facets", "locations", "steps", "slopes", "person", "persons",
     "explanatory", "interactions", "population", "free"), ...) {
     rlang::check_dots_empty()
@@ -90,7 +90,7 @@ coef.mfrm_fit <- function(object, type = c("all", "facets", "locations", "steps"
     result
 }
 
-#' @export
+
 vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "slopes", "explanatory", "population",
     "reported_population"),
     se_type = c("model", "sandwich"), facet = NULL, ...) {
@@ -117,6 +117,8 @@ vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "sl
         stop("Use `facet` only with component = 'facets' or 'slopes'.", call. = FALSE)
     if (component %in% c("design", "facets", "explanatory")) .mfrm_warn_population_link(object)
     hold <- .mfrm_calibration_hold(object)
+    record <- .mfrm_record_reason(object)
+    if (nzchar(record)) hold <- union(hold, record)
     if (length(hold))
         stop(errorCondition(paste("Covariance withheld.", paste(hold, collapse = ", "), .mfrm_review_action(hold)),
                             class = "mfrm_selection_withheld"))
@@ -134,7 +136,7 @@ vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "sl
 .mfrm_covariance_block <- function(object, component, se_type, facet) {
     use_sw <- identical(se_type, "sandwich")
     if (identical(component, "design")) {
-        return(if (use_sw) object$xi_covariance_sandwich else object$xi_covariance_model)
+        return(if (use_sw) .mfrm_population_sandwich(object) else object$xi_covariance_model)
     }
     if (identical(component, "steps")) {
         object <- .mfrm_refresh_steps(object)
@@ -187,7 +189,7 @@ vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "sl
     }
     if (identical(component, "population")) {
         V <- if (use_sw)
-            object$xi_covariance_sandwich
+            .mfrm_population_sandwich(object)
         else object$xi_covariance_model
         n_xi <- object$xi_layout$n_xi
         if (nrow(V) <= n_xi)
@@ -196,7 +198,7 @@ vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "sl
         return(V[idx, idx, drop = FALSE])
     }
     cov_list <- if (use_sw)
-        object$covariance_sandwich
+        .mfrm_check_facet_sandwich(object)$covariance_sandwich
     else object$covariance_model
     if (is.null(facet)) {
         if (length(object$encoding$base_facets) == 1L)
@@ -477,10 +479,52 @@ vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "sl
     as.integer(parm)
 }
 
-#' @export
+# Sensitivity limits for MML slopes. The independent contributions to the
+# sandwich are people. N counts unit-weight ratings, not independent people.
+.mfrm_slope_adjustment <- function(fit, component, se_type, level, method) {
+    if (component != "slopes" || se_type != "sandwich" || !NROW(fit$slopes) ||
+        !identical(fit$method, "MML"))
+        stop(method, " requires MML slopes, component = 'slopes' and se_type = 'sandwich'.",
+             call. = FALSE)
+    enc <- fit$encoding
+    if (.mfrm_is_penalized(fit) || any(is.finite(enc$person_anchor)))
+        stop(method, " requires an unpenalized calibration without fixed person abilities.",
+             call. = FALSE)
+    n <- length(enc$person0)
+    if (length(enc$weight) != n || !isTRUE(all(enc$weight == 1)))
+        stop(method, " requires unit weights on all retained ratings.", call. = FALSE)
+    if (length(enc$duplicate_rows))
+        stop(method, " is unavailable for repeated person-facet cells.", call. = FALSE)
+    g <- length(unique(enc$person0))
+    p <- length(fit$xi)
+    if (!isTRUE(n == fit$n_obs) || !isTRUE(g == fit$n_person) ||
+        !isTRUE(p == fit$n_free_par) || p < 1L ||
+        !identical(dim(fit$xi_covariance_sandwich), c(p, p)))
+        stop(method, " needs consistent rating, person and free parameter counts. Refit the calibration.",
+             call. = FALSE)
+    if (g <= p)
+        stop(method, " requires more independent persons than free parameters (",
+             g, " persons, ", p, " parameters).", call. = FALSE)
+    checked <- .mfrm_check_facet_sandwich(fit)
+    if (length(checked[["single_person_facets"]]) ||
+        length(checked[["single_person_population"]]))
+        stop(method, " is unavailable when identification depends on a single person.",
+             call. = FALSE)
+    # CR1p uses only the number of independent score vectors and the
+    # full free dimension. It does not imply a t reference with G - p df.
+    if (method == "CR1p")
+        return(list(method = method, scale = "log", persons = g, ratings = n,
+                    parameters = p, multiplier = sqrt(g / (g - p)), df = Inf,
+                    critical = stats::qnorm((1 - level) / 2, lower.tail = FALSE)))
+    list(method = method, scale = "sqrt", persons = g, ratings = n,
+         parameters = p, multiplier = sqrt((g / (g - 1)) * ((n - 1) / (n - p))),
+         df = g - 1L, critical = stats::qt((1 - level) / 2, g - 1L, lower.tail = FALSE))
+}
+
+
 confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("facets", "steps", "slopes",
     "person", "explanatory", "interactions", "population", "free"), se_type = c("model", "real", "sandwich",
-    "profile"), ...) {
+    "profile"), ..., adjustment = "none") {
     .mfrm_validate_interval_level(level)
     if (...length()) stop("Unused arguments in confint.mfrm_fit().", call. = FALSE)
     .mfrm_validate_fit(object)
@@ -498,9 +542,16 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
     if (component %in% c("slopes","explanatory","interactions") && !NROW(object[[component]]))
         .mfrm_interval_rows(parm, character())
     se_type <- match.arg(se_type)
+    if (!identical(adjustment, "none") && !identical(adjustment, "CR1S") &&
+        !identical(adjustment, "CR1p"))
+        stop("Use adjustment = 'none', 'CR1S' or 'CR1p'.", call. = FALSE)
+    adj <- if (!identical(adjustment, "none"))
+        .mfrm_slope_adjustment(object, component, se_type, level, adjustment)
     state <- if (se_type != "profile" && !component %in% c("person", "population"))
         .mfrm_joint_wald(object, readiness)
     hold <- .mfrm_calibration_hold(object)
+    record <- .mfrm_record_reason(object)
+    if (nzchar(record)) hold <- union(hold, record)
     if (!readiness$ready && is.null(state) && !length(hold)) {
         codes <- readiness$reason_codes
         if (component == "person" && nzchar(.mfrm_person_record_hold(object)))
@@ -594,7 +645,7 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
         targets <- targets[sel[supported]]
         ci_mat <- matrix(NA_real_, length(sel), 2L, dimnames = list(nms, pct_lbls))
         if (length(hold)) {
-            attr(ci_mat, "reason_code") <- readiness$reason_codes
+            attr(ci_mat, "reason_code") <- union(readiness$reason_codes, hold)
             return(ci_mat)
         }
         if (length(targets)) ci_mat[supported, ] <- .mfrm_profile_targets_ci(object, targets, level = level)
@@ -618,6 +669,7 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
         if (is.null(chosen)) rep(NA_real_, length(mod_se)) else chosen
     }
     if (identical(component, "facets")) {
+        if (se_type == "sandwich") object <- .mfrm_check_facet_sandwich(object)
         tb <- object$facets
         est <- tb$Estimate
         se <- pick_se(tb$ModelSE, tb$RealSE, tb$SandwichSE)
@@ -634,8 +686,16 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
         tb <- object$slopes
         if (is.null(tb) || nrow(tb) == 0L)
             return(matrix(NA_real_, 0L, 2L, dimnames = list(character(0), pct_lbls)))
-        est <- log(tb$Estimate)
-        se <- pick_se(tb$ModelSE, NULL, tb$SandwichSE)/tb$Estimate
+        slope_se <- pick_se(tb$ModelSE, NULL, tb$SandwichSE)
+        if (identical(adjustment, "CR1S")) {
+            est <- sqrt(tb$Estimate)
+            se <- adj$multiplier * slope_se / (2 * est)
+        } else {
+            est <- log(tb$Estimate)
+            se <- slope_se / tb$Estimate
+            if (!is.null(adj)) se <- adj$multiplier * se
+        }
+        if (!is.null(adj)) z <- adj$critical
         nms <- paste0(tb$Facet, ":", tb$Level)
     }
     else if (identical(component, "person")) {
@@ -663,6 +723,7 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
         nms <- paste0(tb$Interaction, ":", tb$LevelA, ":", tb$LevelB)
     }
     else if (identical(component, "population")) {
+        if (se_type == "sandwich") object <- .mfrm_check_facet_sandwich(object)
         tb <- object$population$table
         if (is.null(tb)) {
             .mfrm_interval_rows(parm, character())
@@ -677,7 +738,7 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
     else {
         est <- unname(object$xi)
         V <- if (identical(se_type, "sandwich") && identical(object$method, "MML"))
-            object$xi_covariance_sandwich
+            .mfrm_population_sandwich(object)
         else object$xi_covariance_model
         se <- if (nrow(V) == length(est))
             sqrt(pmax(0, diag(V)))
@@ -688,13 +749,30 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
     lo <- ifelse(ok, est - z * se, NA_real_)
     hi <- ifelse(ok, est + z * se, NA_real_)
     out <- cbind(lo, hi)
-    if (identical(component, "slopes"))
+    if (!is.null(adj)) {
+        # Squaring a negative lower endpoint folds it back into the parameter space.
+        root <- identical(adj$scale, "sqrt")
+        folded <- root & ok & lo <= 0
+        out <- if (root) out^2 else exp(out)
+        invalid <- !ok | folded | !is.finite(out[, 1L]) | !is.finite(out[, 2L]) |
+            out[, 1L] <= 0 | out[, 1L] >= out[, 2L]
+        out[invalid, ] <- NA_real_
+        codes <- ifelse(folded, "sqrt_lower_nonpositive", "adjusted_limits_unavailable")
+    } else if (identical(component, "slopes")) {
         out <- exp(out)
+    }
     dimnames(out) <- list(nms, pct_lbls)
-    if (!is.null(parm)) out <- out[.mfrm_interval_rows(parm, nms), , drop = FALSE]
+    selected <- if (is.null(parm)) seq_along(nms) else .mfrm_interval_rows(parm, nms)
+    if (!is.null(parm)) out <- out[selected, , drop = FALSE]
+    if (!is.null(adj)) {
+        attr(out, "adjustment") <- adj
+        missing_rows <- selected[invalid[selected]]
+        if (length(missing_rows))
+            attr(out, "reason_code") <- stats::setNames(codes[missing_rows], nms[missing_rows])
+    }
     if (length(hold)) {
         out[] <- NA_real_
-        attr(out, "reason_code") <- readiness$reason_codes
+        attr(out, "reason_code") <- union(readiness$reason_codes, hold)
     }
     if (!is.null(state) && (state != "regular" || component == "slopes")) {
         if (state %in% c("no_information", "nonconverged")) out[] <- NA_real_
@@ -706,12 +784,26 @@ confint.mfrm_fit <- function(object, parm = NULL, level = 0.95, component = c("f
         reasons <- reasons[nzchar(reasons)]
         if (length(reasons)) attr(out, "reason_code") <- reasons
     }
+    if (component == "facets" && se_type == "sandwich") {
+        single <- intersect(nms[object[["single_person_facets"]]], rownames(out))
+        if (length(single)) attr(out, "reason_code") <- c(attr(out, "reason_code", exact = TRUE),
+            stats::setNames(rep("single_person_facet", length(single)), single))
+    }
+    if (component %in% c("population", "free") && se_type == "sandwich") {
+        i <- .mfrm_check_facet_sandwich(object)[["single_person_population"]]
+        if (length(i)) {
+            single <- intersect(paste0("Pop:", object$population$table$Term[i]), rownames(out))
+            if (length(single)) attr(out, "reason_code") <- c(attr(out, "reason_code", exact = TRUE),
+                stats::setNames(rep("single_person_regression", length(single)), single))
+        }
+    }
     if (component == "population" && isTRUE(object$encoding$fix_pop_sd) && "Pop:SD" %in% rownames(out))
-        attr(out, "reason_code") <- c("Pop:SD" = "population_variance_fixed")
+        attr(out, "reason_code") <- c(attr(out, "reason_code", exact = TRUE),
+                                      "Pop:SD" = "population_variance_fixed")
     out
 }
 
-#' @export
+
 as.data.frame.mfrm_fit <- function(x, row.names = NULL, optional = FALSE, component = c("facets", "person",
     "steps", "slopes"), ...) {
     if (...length()) .mfrm_unused_arguments("as.data.frame()", ...names(),
@@ -723,7 +815,8 @@ as.data.frame.mfrm_fit <- function(x, row.names = NULL, optional = FALSE, compon
     if (component == "person" && !is.null(x$encoding$step_design) && is.null(x$person$StepCalibrationStatus))
         x$person$StepCalibrationStatus <- x$step_calibration$status
     out <- switch(component, person = .mfrm_fair_person_output(x),
-                  facets = .mfrm_report_facet_locations(x, show_fixed = FALSE), x[[component]])
+                  facets = .mfrm_report_facet_locations(x, show_fixed = FALSE),
+                  slopes = .mfrm_slope_display(x), x[[component]])
     if (component == "slopes" && is.null(out)) {
         out <- data.frame(Facet = character(), SlopeFacet = character(), Level = character(),
                           LogEstimate = numeric(), Estimate = numeric(), ModelSE = numeric(),
@@ -745,7 +838,7 @@ as.data.frame.mfrm_fit <- function(x, row.names = NULL, optional = FALSE, compon
 }
 
 .mfrm_quadrature_label <- function(fit) {
-    if (!identical(fit$method, "MML")) return(NULL)
+    if (!identical(fit$method, "MML") || .mfrm_all_fixed_people(fit)) return(NULL)
     qc <- fit$quadrature_check
     q_final <- as.integer(fit$control$quad_points %||% NA_integer_)
     mode <- if (is.null(fit$control[["adaptive_quad"]])) "rule unknown" else
@@ -782,7 +875,8 @@ as.data.frame.mfrm_fit <- function(x, row.names = NULL, optional = FALSE, compon
 print.mfrm_fit <- function(x, ...) {
     .mfrm_validate_fit(x)
     cat(sprintf("Many-Facet Measurement Fit [%s / %s | Score: %s]\n", x$method, .mfrm_model_label(x$model,
-        unique(x$slopes$Facet)), x$score_method))
+        unique(x$slopes$Facet)), .mfrm_person_scoring_label(x)))
+    .mfrm_print_rubric(.mfrm_direction_note(x), .mfrm_category_use(x))
     cat(sprintf("  Ratings: %d | Persons: %d | Free par: %d | Connected: %s (%d subset%s)\n", x$n_obs, x$n_person,
         x$n_free_par, if (x$connectivity$connected)
             "YES"
@@ -828,9 +922,15 @@ print.mfrm_fit <- function(x, ...) {
         assumption <- .mfrm_fixed_population(x)
     }
     if (!is.null(x$slopes) && nrow(x$slopes) > 0L) {
-        cat(sprintf("  GMFRM discrimination (%s): %d element(s), range [%.3f, %.3f]\n", paste(unique(x$slopes$Facet),
-            collapse = ", "), nrow(x$slopes), min(x$slopes$Estimate, na.rm = TRUE), max(x$slopes$Estimate,
-            na.rm = TRUE)))
+        sl <- .mfrm_slope_display(x, readiness)
+        for (f in unique(sl$Facet)) {
+            rows <- sl$Facet == f
+            gm <- sl$FamilyGM[rows][1L]
+            cat(sprintf("  GMFRM discrimination (%s): %d levels, geometric mean %s (%s)\n",
+                f, sum(rows), if (is.finite(gm)) sprintf("%.3f", gm) else "withheld",
+                sl$ScaleConstraint[rows][1L]))
+        }
+        for (note in .mfrm_slope_note(x, readiness)) cat("  ", note, "\n", sep = "")
     }
     if (!is.null(x$explanatory)) {
         cat("  Explanatory Covariate Terms:", nrow(x$explanatory), "\n")
@@ -861,7 +961,7 @@ print.mfrm_fit <- function(x, ...) {
     overview
 }
 
-#' @export
+
 summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet = "Rater",
                              response_id = NULL, level = 0.95, se_type = "model", tolerance = NULL,
                              population_alternative = NULL, conf.level = NULL, group_contrasts = NULL) {
@@ -874,11 +974,13 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     near_boundary <- object$boundary_audit$near_boundary %||% .mfrm_near_boundary_elements(object)
     readiness <- .mfrm_readiness(object)
     overview <- .mfrm_fit_overview(object)
+    panel <- .mfrm_panel_size(object)
     overview$BIC_N <- if (identical(object$method, "MML")) object$n_person else object$n_obs
     overview$BICUnit <- if (identical(object$method, "MML")) "persons" else "ratings"
     overview$RatingRangeSource <- .mfrm_rating_range_source(object)
     overview$InferenceReady <- readiness$ready
     overview$InferenceStatus <- readiness$status
+    object <- .mfrm_check_facet_sandwich(object)
     object$population$fixed_assumption <- .mfrm_fixed_population(object)
     pt <- .mfrm_fair_person_output(object, readiness = readiness)
     finite_mean <- function(x) if (any(is.finite(x))) mean(x[is.finite(x)]) else NA_real_
@@ -900,17 +1002,21 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
         }
     }
     out <- list(overview = overview, model_label = .mfrm_model_label(object$model, unique(object$slopes$Facet)),
+        direction_note = .mfrm_direction_note(object), category_use = .mfrm_category_use(object),
         rating_min = min(.mfrm_rating_values(object)), rating_max = max(.mfrm_rating_values(object)),
         readiness = readiness, local_readiness = readiness$local,
         fit_basis = if (use_post_sum) "posterior" else "plugin",
         origin_shifted_facets = shifted_facets,
         origin_shifted_rows = mask_info$shifted,
-        inference_scope = .mfrm_calibration_scope(object, readiness), quadrature = .mfrm_quadrature_label(object),
+        panel_size = panel, inference_scope = .mfrm_calibration_scope(object, readiness, panel),
+        quadrature = .mfrm_quadrature_label(object),
         connectivity = object$connectivity, population = object$population,
         facets = fc_out,
         anchor_application = object$encoding$anchor_application,
         steps = object$steps,
-        slopes = object$slopes, explanatory = object$explanatory, interactions = .mfrm_checked_interactions(object, readiness),
+        slopes = .mfrm_slope_display(object, readiness), slope_note = .mfrm_slope_note(object, readiness),
+        explanatory = .mfrm_checked_explanatory(object, readiness),
+        interactions = .mfrm_checked_interactions(object, readiness),
         person_summary = data.frame(MeanAbility = finite_mean(pt$Estimate),
             SDAbility = stats::sd(pt$Estimate[is.finite(pt$Estimate)]), MeanModelSE = finite_mean(pt$ModelSE),
             MeanRealSE = finite_mean(pt$RealSE), MeanInfit = mean(object$person$InfitMnSq,
@@ -1028,6 +1134,9 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
                                               origin_shifted_rows = sh_take)
             if (!first) cat("\n")
             first <- FALSE
+            sign <- unique(df[["Sign"]][rows_f])
+            if (length(sign) == 1L && sign %in% c(-1, 1))
+                cat("Higher location: ", tolower(.mfrm_bias_direction(sign)), ", other effects fixed.\n", sep = "")
             print(tab, row.names = FALSE)
             if (is.finite(max_rows) && n_f > max_rows) {
                 cat(sprintf("... (%d more %s rows; pass max_rows = Inf or inspect %s$%s)\n",
@@ -1063,12 +1172,15 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     invisible(NULL)
 }
 
-#' @export
+
 print.summary.mfrm_fit <- function(x, digits = 3L, max_rows = 12L, ...) {
     digits <- .mfrm_validate_count(digits, "digits", lower = 0L)
     max_rows <- .mfrm_validate_max_rows(max_rows)
     o <- x$overview
+    if (.mfrm_gmfrm_unidentified(list(model = o$Model, readiness = x$readiness)))
+        x$facets <- .mfrm_clear_fair_scores(x$facets)
     cat(sprintf("%s (%s) | %d persons, %d ratings\n", x$model_label, o$Method, o$Persons, o$N))
+    .mfrm_print_rubric(x[["direction_note"]], x[["category_use"]], max_rows)
     .mfrm_print_groups(x$group_contrasts, digits, max_rows)
     if (!is.null(x$contrasts)) {
         print(x$contrasts)
@@ -1138,9 +1250,10 @@ print.summary.mfrm_fit <- function(x, digits = 3L, max_rows = 12L, ...) {
     )
     .mfrm_print_summary_table(
         "Discrimination Slopes:", x$slopes,
-        c("Facet", "Level", "Estimate", "ModelSE"),
+        c("Facet", "Level", "Estimate", "ModelSE", "FamilyGM", "RelativeSlope", "ScaleConstraint", "InferenceStatus"),
         "slopes", "summary(fit)", digits, max_rows
     )
+    for (note in x$slope_note) cat("  ", note, "\n", sep = "")
     cat("\nPerson Summary:\n")
     ps <- round_numeric_df(x$person_summary[c("MeanAbility", "SDAbility", "ExtremeMin", "ExtremeMax")], digits)
     print(ps, row.names = FALSE)

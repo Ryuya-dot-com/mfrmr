@@ -1,10 +1,13 @@
 \name{mfrm_group_contrasts}
 \alias{mfrm_group_contrasts}
-\title{Compare Two Latent Ability Means for a Fixed Rater Panel}
+\title{Compare group means on a common ability scale}
 \description{
-Estimate focal minus reference differences in latent ability means from a
-two-group latent regression. Inspect common covariate support and the raters
-linking the groups before interpreting the intervals.
+For a two-group latent regression fit, estimate mean ability in the
+focal group minus mean ability in the reference group. Specify the
+covariate values at which to compare groups. Check \code{Target} and
+\code{Status} before reading \code{Estimate} and its limits in logits.
+Use \code{\link{analyze_dff}} for a question about a rater's severity
+across groups.
 }
 \usage{
 mfrm_group_contrasts(
@@ -146,6 +149,12 @@ fixed. A unique covariate value alone does not trigger this rule.
 The logical \code{single_person} attribute flags such dependence for
 otherwise eligible rows under either covariance choice. Model-based
 intervals may still be provided. Report their reliance on one person.
+A coefficient for a group difference at zero can lose sandwich support
+while a difference at another value remains identified. For example,
+if only one person in the focal group has \code{X = 0} and all others
+have \code{X = 1}, a group-by-X model can still support a difference at
+one. Request that comparison directly. Combining the separate reported
+standard errors would omit their covariance.
 Passing this check cannot guarantee precision with sparse support.
 
 Examine the \code{support}, \code{points}, \code{raters} and \code{basis}
@@ -170,7 +179,7 @@ dependence on a single examinee under each design. The change is
 descriptive. It has no interval or test.
 }
 \examples{
-d <- mfrmr_example_core
+d <- load_mfrmr_data("example_core")
 p <- unique(d[c("Person", "Group")])
 # Synthetic pre-scores with the same range but different group means.
 p$X <- rep(c(-1.5, -.5, .5, 1.5, -1.5, -.5), length.out = nrow(p))
@@ -184,11 +193,17 @@ f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
 g <- mfrm_group_contrasts(f, "Group", "X", c(-1, 0, 1, 2), reference = "A",
     standardize = c(1, 2, 3, 0), support_radius = .5,
     primary = "standardized", adjust = "bonferroni")
-g
+# Read the planned gap and its interval first. Positive would favor B.
+subset(g, Primary,
+       select = c(Target, Reference, Focal, Estimate, Lower, Upper, Status))
+# At X = 2 the data cannot support the requested comparison.
+g[, c("Target", "X", "Estimate", "Status")]
+stopifnot(g$Status[g$Target == "same_x" & !is.na(g$X) & g$X == 2] == "extrapolation")
 # Check the standardized estimate against the three supported gaps.
 # It differs from the gap at zero and the gap with each group's own mix.
-with(subset(g, Target == "same_x" & Status == "provided"),
-     weighted.mean(Estimate, c(1, 2, 3)))
+gap <- with(subset(g, Target == "same_x" & Status == "provided"),
+            weighted.mean(Estimate, c(1, 2, 3)))
+stopifnot(abs(gap - g$Estimate[g$Primary]) < 1e-8)
 # All six rows count for Bonferroni. Nearby people at X = 2 cannot
 # justify extrapolating beyond the largest observed value of 1.5.
 attr(g, "basis", exact = TRUE)

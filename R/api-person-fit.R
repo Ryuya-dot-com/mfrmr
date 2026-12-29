@@ -4,9 +4,32 @@ compute_person_fit_indices <- function(diagnostics, fit = NULL) {
         .mfrm_validate_fit(source_fit)
         if (!is.null(fit) && !identical(fit, source_fit))
             stop("`fit` must match the source calibration in `diagnostics`.", call. = FALSE)
-        return(diagnostics$person_fit)
+        out <- diagnostics$person_fit
+        # Old diagnostics could apply the estimated-ability correction to fixed benchmarks.
+        if (any(.mfrm_person_fit_fixed(source_fit, out$Person) &
+                out$lz_star_status %in% "computed_jml_conditional_calibration"))
+            return(.mfrm_compute_person_fit(source_fit))
+        # Saved diagnostics can predate the rating-process check.
+        hold <- .mfrm_person_fit_hold(source_fit)
+        if (length(hold)) {
+            out <- add_person_fit_reporting_columns(out, hold)
+            out$Flagged <- out$ReportFlag
+        }
+        return(out)
     }
     .mfrm_compute_person_fit(diagnostics, fit = fit)
+}
+
+.mfrm_person_fit_fixed <- function(fit, persons) {
+    enc <- fit$encoding
+    fixed <- enc$person_levels[which(is.finite(enc$person_anchor))]
+    scored <- fit$person
+    persons %in% fixed | persons %in% scored$Person[scored$ScoreMethod %in% "fixed_anchor"]
+}
+
+.mfrm_person_fit_hold <- function(fit) {
+    reasons <- c(.mfrm_record_reason(fit), .mfrm_calibration_hold(fit))
+    unique(reasons[nzchar(reasons)])
 }
 
 .mfrm_compute_person_fit <- function(diagnostics, fit = NULL) {
@@ -66,8 +89,9 @@ compute_person_fit_indices <- function(diagnostics, fit = NULL) {
     out$UnavailableN <- as.integer(out$UnavailableN)
     out$lz_status <- ifelse(out$UnavailableN > 0L, "incomplete_observation_terms", ifelse(is.finite(out$lz),
         "computed", "insufficient_variance"))
+    hold <- .mfrm_person_fit_hold(fit)
     numerical_ready <- is.null(fit) || isTRUE(fit$converged)
-    lz_star_tbl <- compute_snijders_lz_star(obs, out$Person, fit = if (numerical_ready)
+    lz_star_tbl <- compute_snijders_lz_star(obs, out$Person, fit = if (numerical_ready && !length(hold))
         fit
     else NULL)
     if (!numerical_ready)
@@ -77,7 +101,7 @@ compute_person_fit_indices <- function(diagnostics, fit = NULL) {
     out$lz_star_status <- lz_star_tbl$lz_star_status[lz_idx]
     out$lz_star_c <- lz_star_tbl$lz_star_c[lz_idx]
     out$lz_star_variance <- lz_star_tbl$lz_star_variance[lz_idx]
-    out <- add_person_fit_reporting_columns(out)
+    out <- add_person_fit_reporting_columns(out, hold)
     out <- out[, c("Person", "TotalN", "N", "UnavailableN", "LogLik", "lz", "lz_status", "lz_star", "lz_star_status",
         "lz_star_c", "lz_star_variance", "lz_flag_5pct", "lz_flag_1pct", "lz_star_flag_5pct", "lz_star_flag_1pct",
         "ReportIndex", "ReportValue", "ReportFlagLevel", "ReportFlag", "ReviewStatus", "ReviewReason", "ReportCaveat"),
@@ -97,7 +121,13 @@ compute_person_fit_indices <- function(diagnostics, fit = NULL) {
     out
 }
 
-add_person_fit_reporting_columns <- function(out) {
+add_person_fit_reporting_columns <- function(out, hold = character()) {
+    # Both denominators sum independent rating contributions. A correction
+    # for estimating ability cannot recover missing cross-covariances.
+    if (length(hold)) {
+        out$lz <- out$lz_star <- out$lz_star_c <- out$lz_star_variance <- NA_real_
+        out$lz_status <- out$lz_star_status <- paste(hold, collapse = "; ")
+    }
     z_5pct <- stats::qnorm(0.975)
     z_1pct <- stats::qnorm(0.995)
     out$lz_flag_5pct <- ifelse(is.finite(out$lz), abs(out$lz) > z_5pct, NA)
@@ -129,6 +159,10 @@ add_person_fit_reporting_columns <- function(out) {
     incomplete <- out$lz_status == "incomplete_observation_terms"
     out$ReportCaveat[incomplete] <- paste("Response probability or log-likelihood moment information is incomplete.",
         "A statistic is not calculated on a selected subset of responses.")
+    if (length(hold)) {
+        out$ReviewReason <- paste0("Person-fit screening withheld for ", out$lz_status, ".")
+        out$ReportCaveat <- paste(out$ReviewReason, .mfrm_review_action(hold))
+    }
     out
 }
 
@@ -136,6 +170,7 @@ person_fit_correction_note <- function(status) {
     notes <- c(computed_jml_conditional_calibration = "The ability correction conditions on the fitted calibration.",
         fit_required = "Supply the matching fit to assess the ability correction.", not_applicable_eap = "The implemented correction does not apply to MML/EAP person scores.",
         not_applicable_person_scoring = "The implemented correction requires unpenalized JML person scores; it does not cover WLE or adjusted/penalized scores.",
+        not_applicable_fixed_anchor = "Ability was fixed, so there is no person estimation error to correct.",
         nonunit_weights = "The implemented ability correction does not cover non-unit observation weights.",
         nonfinite_person_estimate = "The person estimate is not finite, so the ability correction is unavailable.",
         fit_not_converged = "Numerical convergence is not established; the ability correction is unavailable.",
@@ -229,8 +264,8 @@ summary.mfrm_person_fit_indices <- function(object, digits = 3, top_n = 10, incl
         , drop = FALSE]
     review_tbl <- review_tbl[review_tbl$.priority > 0 | as.logical(review_tbl$ReportFlag %in% TRUE),
         , drop = FALSE]
-    if (nrow(review_tbl) == 0L) {
-        review_tbl <- tbl[order(-abs(report_value), as.character(tbl$Person)), , drop = FALSE]
+    if (nrow(review_tbl) == 0L && any(is.finite(report_value))) {
+        review_tbl <- tbl[order(-abs(report_value), as.character(tbl$Person), na.last = NA), , drop = FALSE]
     }
     keep_cols <- intersect(c("Person", "N", "ReportIndex", "ReportValue", "ReportFlagLevel", "ReviewStatus",
         "ReviewReason", "lz", "lz_star", "lz_star_status", "ReportCaveat"), names(review_tbl))
@@ -280,7 +315,7 @@ print.summary.mfrm_person_fit_indices <- function(x, ...) {
         names(rows) <- c("Person", "Responses", "Index", "Value", "Review")
         print_bundle_section("Person review", rows, digits = x$digits)
     }
-    else {
+    else if (nrow(x$top_review)) {
         cat("Person identifiers are omitted; use include_person = TRUE to display the review rows.\n")
     }
     print_bullet_section("Interpretation", unique(c(x$caveats$ReportCaveat, x$notes)))
@@ -347,7 +382,9 @@ compute_snijders_lz_star <- function(obs, persons, fit = NULL) {
     obs$Person <- as.character(obs$Person)
     rows <- split(obs, obs$Person)
     out <- empty
-    for (i in seq_along(persons)) {
+    fixed <- .mfrm_person_fit_fixed(fit, persons)
+    out$lz_star_status[fixed] <- "not_applicable_fixed_anchor"
+    for (i in which(!fixed)) {
         person <- as.character(persons[i])
         d <- rows[[person]]
         if (is.null(d) || nrow(d) == 0L) {

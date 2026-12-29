@@ -27,7 +27,7 @@ test_that("companion models retain the observation process without discarding po
   reason <- "local_dependence"
   for (key in c("testlet", "drift")) {
     z <- held[[key]]
-    expect_true(glance(z)$inference_ready)
+    expect_identical(glance(z)$inference_ready, key == "testlet")
     expect_identical(glance(z)$person_interval_status, "withheld")
     expect_identical(glance(z)$person_interval_reason, reason)
     expect_output(print(z), reason)
@@ -39,7 +39,22 @@ test_that("companion models retain the observation process without discarding po
     expect_true(all(is.finite(q$std.error) & is.finite(q$conf.low) & is.finite(q$conf.high)))
     expect_true(all(is.na(p$std.error) & is.na(p$conf.low) & is.na(p$conf.high)))
     expect_true(all(p$inference_status == "withheld" & p$inference_reason == reason))
-    expect_equal(tidy(z), tidy(ok[[key]]))
+    if (key == "testlet") expect_equal(tidy(z), tidy(ok[[key]]))
+  }
+  expect_true(held$drift$checks$NumericalReady)
+  expect_identical(glance(held$drift)$record_issue, reason)
+  expect_true(glance(ok$drift)$inference_ready)
+  expect_equal(tidy(held$drift)$estimate, tidy(ok$drift)$estimate)
+  expect_true(all(is.na(held$drift$severity_table$FlaggedDrift)))
+  expect_true(all(is.na(held$drift$rater_drift_table$Flagged)))
+  expect_true(all(tidy(held$drift)$inference_reason == reason))
+  expect_match(summary(held$drift)$methods_specification, "local_dependence")
+  expect_match(plot(held$drift)$labels$caption, "halo")
+  expect_true(all(is.finite(confint(ok$drift, "contrasts")$Lower)))
+  for (type in c("total", "conditional")) {
+    expect_true(all(is.na(vcov(held$drift, type))))
+    for (part in c("severity", "contrasts", "steps", "facets", "population", "drift_sd"))
+      expect_true(all(is.na(confint(held$drift, part, se_type = type)$Lower)))
   }
   expect_true(all(is.na(predict(held$drift)$ThetaPSD)))
   expect_true(all(is.finite(predict(ok$drift)$ThetaPSD)))
@@ -78,6 +93,8 @@ test_that("companion models retain the observation process without discarding po
   held$drift <- ok$drift
   restored <- .tidymfrm_refresh(held)
   expect_true(all(is.na(restored$drift$person_table$ThetaPSD)))
+  expect_true(all(is.na(restored$drift$severity_table$ChangeSE)))
+  expect_true(all(is.na(restored$drift$rater_drift_table$Flagged)))
   expect_true(all(is.na(restored$testlet$person$SD)))
   expect_false(any(restored$testlet_comparison$persons$Comparable))
   expect_error(frozen(restored), "changed since fitting")

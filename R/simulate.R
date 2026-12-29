@@ -77,64 +77,64 @@
   list(mu = as.double(mm_old %*% beta), sigma = as.double(sigma))
 }
 
-#' Simulate Ordered Ratings from a Fitted Many-Facet Rasch Calibration
-#'
-#' Generates simulated rubric responses on the calibration's retained
-#' assignment or a supplied `newdata` assignment for `"RSM"` and `"PCM"` fits,
-#' holding the fitted calibration parameters fixed.
-#'
-#' @param object A fitted `"RSM"` or `"PCM"` calibration from [fit_mfrm()].
-#' @param nsim Positive integer number of simulated datasets (default `1L`).
-#' @param seed Optional single integer random seed. When supplied, `.Random.seed`
-#'   is restored on exit, matching [stats::simulate()].
-#' @param newdata Optional assignment `data.frame` containing the fitted person
-#'   and base-facet columns (and optional weight column). Defaults to the
-#'   retained calibration data. Rows with missing/blank identifiers or zero
-#'   observation weight are preserved at their row positions as `NA`.
-#' @param ability `"conditional"` (default, conditioning on supplied `theta` or
-#'   fitted person estimates) or `"population"` (drawing one latent ability per
-#'   unique person in each replication from an `"MML"` person distribution and
-#'   sharing that draw across all of that person's ratings).
-#' @param theta Optional numeric vector of latent abilities for
-#'   `ability = "conditional"`: either named by Person ID, of length 1, or of
-#'   length `nrow(newdata)`.
-#' @param person_data Optional person-covariate `data.frame` for new persons
-#'   when `ability = "population"` and `object` uses `population_formula`.
-#' @param facet_data Optional facet-covariate `data.frame` (or named list) for
-#'   unseen explanatory facet levels when `object` uses `facet_formulas`.
-#' @param ... Unused; must be empty.
-#' @details
-#' `simulate.mfrm_fit()` uses the same C++ category-probability kernel as
-#' [predict.mfrm_fit()] and respects declared `category_support` bounds on each
-#' step group. Calibration parameters (facet locations, interactions, steps, and
-#' any MML population parameters) are treated as fixed (`calibration_uncertainty = "fixed"`
-#' in `attr(result, "mfrm_simulation")`). The returned `nsim`-column data frame
-#' preserves input `row.names` and can be converted with `as.matrix()` for
-#' `score_matrix` in [mfrm_batch_fit()] when all rows are active.
-#'
-#' @return A `data.frame` with `nrow(newdata)` rows (or `object$n_obs` rows when
-#'   `newdata = NULL`) and `nsim` columns named `sim_1`, ...,
-#'   `sim_<nsim>`, carrying `"seed"` and `"mfrm_simulation"` attributes.
-#'   Values are the original grades when `rating_levels` was specified
-#'   and integer categories otherwise.
-#' @seealso [simulate_mfrm_ratings()] for known predictors and thresholds,
-#'   [fit_mfrm()], [mfrm_batch_fit()], [mfrm_plan_comparison()]
-#' @examples
-#' ratings <- load_mfrmr_data("example_core")
-#' fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
-#'                  method = "MML", rating_min = 1, rating_max = 4)
-#' # Rows follow rating assignments. Each column is a complete replication.
-#' sim_cond <- simulate(fit, nsim = 3, seed = 42)
-#' head(sim_cond)
-#'
-#' # Draw new person abilities once per person per replication from the MML prior
-#' sim_pop <- simulate(fit, nsim = 3, seed = 43, ability = "population")
-#' head(sim_pop)
-#' attr(sim_pop, "mfrm_simulation", exact = TRUE)
-#' # Means in score units illustrate random variation. Three draws cannot
-#' # establish bias, interval coverage or model adequacy.
-#' rbind(fixed_people = colMeans(sim_cond), new_draws = colMeans(sim_pop))
-#' @export
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 simulate.mfrm_fit <- function(object,
                               nsim = 1L,
                               seed = NULL,
@@ -198,6 +198,7 @@ simulate.mfrm_fit <- function(object,
     if (!is.data.frame(newdata) || !nrow(newdata)) {
       stop("`newdata` must be a nonempty data.frame.", call. = FALSE)
     }
+    .mfrm_check_columns(newdata, c(id_cols, enc$weight_col, "theta", "Theta"), "`newdata`")
     miss_cols <- setdiff(id_cols, names(newdata))
     if (length(miss_cols)) {
       stop("`newdata` is missing required column(s): ", paste(miss_cols, collapse = ", "), ".", call. = FALSE)

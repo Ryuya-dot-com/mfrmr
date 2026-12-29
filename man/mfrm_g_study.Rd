@@ -1,8 +1,12 @@
 \name{mfrm_g_study}
 \alias{mfrm_g_study}
-\title{Estimate Univariate and Multivariate Generalizability Study Variance Components}
+\title{Estimate which sources of variation affect rating precision}
 \description{
-Estimates variance and covariance components for balanced or unbalanced crossed and nested rating designs using sparse-matrix REML (\code{method = "reml"}), Henderson Method 1 (\code{method = "urgenova"}), ANOVA, or \code{MINQUE(0)}.
+How much do scores vary across people, raters and tasks? Supply a table
+with one row per rating occasion and name the score columns and facets.
+Inspect \code{variance_components} for sources of variation. Then check
+\code{g_study_summary} for relative standing (\code{G}) or absolute
+decisions (\code{Phi}) under the observed design.
 }
 \usage{
 mfrm_g_study(
@@ -14,7 +18,10 @@ mfrm_g_study(
   target_g = 0.80, target_phi = 0.80, d_interval = "none", d_level = 0.95)
 }
 \arguments{
-  \item{data}{A \code{data.frame} of observed ratings.}
+  \item{data}{A \code{data.frame} of observed ratings. Leading and trailing
+  whitespace in person and facet IDs is removed with a warning before
+  counting levels or averaging fixed facets. Import long numeric IDs as
+  character strings. Numeric IDs that can lose precision are rejected.}
   \item{scores}{Character vector naming one or more score columns.}
   \item{person}{Character string naming the person identifier column.}
   \item{rater}{Character string naming the rater column when \code{facets = NULL}.}
@@ -85,13 +92,27 @@ Henderson's composite table additionally includes interval status.
 
 }
 \details{
+Use a univariate study for one observed score and a multivariate study for
+related scores recorded together. Decide which facets would be resampled
+in another assessment before choosing an estimator. The available methods
+include ANOVA, MINQUE(0), Henderson Method 1 (\code{"urgenova"}) and
+sparse-matrix restricted maximum likelihood (\code{"reml"}).
+
 \subsection{Choosing a planning target}{
 For ranking, a score shift shared equally by all people cancels in a
 difference. For an absolute decision, the same shift can move scores
 across a cutoff. Choose and justify each target for the intended use.
 The default of \code{0.80} is illustrative. Meeting a target in a point
 projection gives no guarantee of future precision or correct classification.
-The recommendations minimize workload among qualifying point projections.
+The \code{SelectionRule} in each recommendation minimizes rating rows
+per person among qualifying point projections. It cannot check your
+staffing budget or which criteria your assessment requires. Restrict
+the grid to feasible designs before choosing a plan. Confirm the chosen
+plan on an independent pilot.
+\code{FacetSampling} lists the random facets and the number of levels of
+each fixed facet. See \code{design$fixed_weights} for their weights.
+Sampling four criteria and requiring the same four criteria define
+different scores, even when both require four rows per rater.
 If REML convergence cannot be established, the component estimates remain
 available for diagnosis but G, Phi and recommendations are withheld.
 For interval evidence inspect \code{GDecision} and \code{PhiDecision}
@@ -182,7 +203,9 @@ of identification. Passing the design check does not ensure precise
 estimates, especially when few people receive multiple ratings.
 Variance estimates are nonnegative. Multivariate component matrices
 estimated via polarization are projected to positive semidefinite form
-when needed. Check \code{PSDProjected} in
+when needed. The check uses correlations among scores with positive
+variance. A score with zero variance has zero covariance with every
+other score. Check \code{PSDProjected} for each component in
 \code{summary(g)$component_diagnostics}.
 
 For REML and Henderson, supply one composite at a time as a vector
@@ -297,6 +320,11 @@ use different mean-product information and are not substituted for this
 unbalanced Henderson approximation.
 }
 }
+\seealso{
+\code{\link{mfrm_d_study}} for projections under new assignments,
+\code{\link{mfrm_plan_comparison}} for precision with named raters,
+\code{\link{step_mfrm_gtheory}} for a workflow.
+}
 \examples{
 ratings <- load_mfrmr_data("example_core")
 gt <- mfrm_g_study(ratings, scores = "Score", person = "Person",
@@ -307,9 +335,16 @@ summary(gt)$g_study_provenance
 # Separate sampling noise from evidence for a zero component.
 # Rater by Criterion has a negative raw estimate here.
 gt$variance_components[c("Component", "RawEstimate", "Estimate", "Truncated")]
-gt$g_study_summary
+# Both facets are random here. Check the status of each coefficient.
+gt$g_study_summary[c("G", "GStatus", "Phi", "PhiStatus")]
+# These point screens allow the number of sampled criteria to change.
+cols <- c("FacetSampling", "Rater", "Criterion", "TotalRatingsPerPerson")
+gt$recommended_for_g[c(cols, "TargetG", "G", "SelectionRule")]
+gt$recommended_for_phi[c(cols, "TargetPhi", "Phi", "SelectionRule")]
+# The four-rater Phi candidate samples only two criteria per rater.
+# Reject that design if all four named criteria are mandatory.
 candidate <- mfrm_d_study(gt)
-head(candidate[c("Rater", "Criterion", "G", "Phi")])
+head(candidate[c(cols, "G", "Phi")])
 # Preview a stricter absolute target without changing the saved one.
 p <- plot(gt, type = "dstudy", view = "Phi", target_phi = .80, palette = "viridis")
 p
@@ -318,7 +353,7 @@ stopifnot(all(p$data$Target == .80), gt$targets[["Phi"]] == .75)
 # Keep these four criteria in every assessment and sample new raters.
 rubric <- mfrm_g_study(ratings, score = "Score", method = "anova",
   facets = c("Rater", "Criterion"),
-  d_study_grid = data.frame(Rater = 1:3),
+  d_study_grid = data.frame(Rater = 1:3), target_phi = .75,
   facet_roles = c(Rater = "random", Criterion = "fixed"),
   fixed_weights = list(Criterion = c(Content = .4, Organization = .3,
                                     Language = .2, Accuracy = .1)))
@@ -328,7 +363,14 @@ rubric$g_study_summary[c("G", "Phi")]
 # Additional raters average out rater-related error for this fixed rubric.
 # The universe of generalization and estimator both differ from gt.
 future <- mfrm_d_study(rubric, data.frame(Rater = 1:3))
-future$coefficients[c("Rater", "TotalRatingsPerPerson", "G", "Phi", "AbsoluteSEM")]
+rubric$design$fixed_weights
+rows <- future$coefficients
+rows$WithinEightRows <- rows$TotalRatingsPerPerson <= 8
+rows[c("FacetSampling", "Rater", "TotalRatingsPerPerson", "WithinEightRows",
+       "TargetPhi", "Phi", "MeetsTargetPhi", "AbsoluteSEM")]
+# Two raters fit the budget and reach .75 by point estimate only.
+# Check uncertainty and validate this plan in a separate pilot.
+stopifnot(identical(as.numeric(rows$Rater[rows$WithinEightRows & rows$MeetsTargetPhi]), 2))
 # Each scenario is a row of the supplied grid, with the same fixed rubric.
 plot(future, view = "split", palette = "viridis")
 
