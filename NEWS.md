@@ -2,6 +2,9 @@
 
 Unreleased.
 
+- Refining the quadrature grid reuses the category support check for the
+  same RSM or PCM fit. Generalizability analyses avoid duplicate matrix
+  calculations, and the viewer waits to draw plots until you open their tabs.
 - Markdown and HTML reports now build only the requested style. APA
   reports compute REML variance intervals once and write each figure once.
 - The worked examples for classification, diagnostics, testlets and

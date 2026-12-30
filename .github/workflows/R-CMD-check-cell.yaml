@@ -23,6 +23,11 @@ on:
         required: false
         default: false
         type: boolean
+      pair:
+        description: Windows matched comparison number, or zero for a single check.
+        required: false
+        type: number
+        default: 0
       manual-only:
         description: Isolate indexed manual generation within the Windows timing workflow.
         required: false
@@ -56,10 +61,10 @@ jobs:
           # This branch tests one source archive on every platform.
           paths=(. ':(exclude).github' ':(exclude).gitignore')
           source_id=$(git ls-files --stage -z -- "${paths[@]}" | git hash-object --stdin)
-          test "$source_id" = c1e101078244d7782996e38d3789c105f4e4b478
+          test "$source_id" = b3f1c6b3eb3d0b79d97a5b078c4edf42809538f1
           git diff --quiet HEAD -- "${paths[@]}"
           archive=.github/check-archives/mfrmr_0.4.26.tar.gz
-          expected=0ff451f1df248609407c47fda2379269dd549bbde56b1a866543ca2fbec6f8f0
+          expected=7c9d8401d401c69b34e449d66dd2cb831a0aa0069a689d3e64235d1e67b2e126
           if command -v sha256sum >/dev/null; then
             echo "$expected  $archive" | sha256sum -c -
           else
@@ -139,10 +144,15 @@ jobs:
         id: package-check
         if: ${{ !inputs.manual-only }}
         env:
+          PAIR: ${{ inputs.pair }}
           MFRMR_CHECK_ERROR_ON: warning
           MFRMR_CHECK_ARCHIVE: ${{ steps.candidate.outputs.archive }}
           MFRMR_CHECK_PROFILE: ${{ inputs.cran-timing && 'cran-timing' || (steps.candidate.outputs.archive != '' && inputs.cell-id == 'ubuntu-devel' && 'as-cran') || 'standard' }}
         run: |
+          if [[ "$PAIR" -gt 0 ]]; then
+            bash .github/check-archives/paired.sh
+            exit $?
+          fi
           Rscript --vanilla \
             inst/validation/release-check-runner-0.2.4.R \
             . validation-results/release-check
@@ -228,6 +238,28 @@ jobs:
             validation-results/release-check/check/mfrmr.Rcheck \
             validation-results/release-check/portability/facet-formula
 
+      - name: Record the Windows machine and image
+        if: always() && runner.os == 'Windows' && !inputs.manual-only
+        shell: pwsh
+        run: |
+          $out = 'validation-results/release-check'
+          New-Item -Path $out -ItemType Directory -Force | Out-Null
+          [ordered]@{
+            Image = $env:ImageOS
+            Version = $env:ImageVersion
+            CPU = (Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors,NumberOfCores,MaxClockSpeed)
+            RAM = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+          } | ConvertTo-Json -Depth 4 | Set-Content "$out/machine.json" -Encoding utf8
+
+      - name: Measure individual routine cases separately from the Windows check
+        if: inputs.cell-id == 'windows-release'
+        shell: bash
+        run: |
+          out=validation-results/release-check
+          export R_LIBS="$(cygpath -am "$out/check/mfrmr.Rcheck")"
+          Rscript --vanilla -e 'stopifnot(normalizePath(find.package("mfrmr")) == normalizePath(file.path(Sys.getenv("R_LIBS"), "mfrmr")))'
+          Rscript --vanilla scripts/run-regression.R . cran "$out/file-times"
+
       - name: Upload check results
         if: always()
         uses: actions/upload-artifact@v4
@@ -247,6 +279,10 @@ jobs:
             validation-results/release-check/session-info.txt
             validation-results/release-check/portability
             validation-results/release-check/manual-diagnostic
+            validation-results/release-check/machine.json
+            validation-results/release-check/file-times/*.csv
+            validation-results/release-check/file-times/*.txt
+            validation-results/release-check/paired
           if-no-files-found: ignore
 
       - name: Verify retained package-check results

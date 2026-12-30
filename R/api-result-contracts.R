@@ -845,6 +845,8 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
 .mfrm_quad_cached_audits <- function(fit) {
   if (fit$model %in% c("RSM", "PCM")) {
     out <- list(
+      # Within one additive fit the ratings, anchors and step basis are fixed.
+      step_support = if (identical(fit$step_support_audit$version, 2L)) fit$step_support_audit,
       boundary_audit = fit$boundary_audit,
       conditional_location_rank = .mfrm_current_location_rank(fit)
     )

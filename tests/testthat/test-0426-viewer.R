@@ -83,12 +83,30 @@ test_that("viewer downloads reproduce the current CSV fit and expire on a settin
   x$Rater[x$Rater == "R01"] <- "<A&B>"
   utils::write.csv(rbind(x, transform(x[1, ], Score = 99L)), path, row.names = FALSE)
   app <- mfrmr_viewer(run = FALSE)
+  viewer_env <- environment(app$serverFuncSource())
+  inspect <- viewer_env$inspect_design
+  inspections <- 0L
+  viewer_env$inspect_design <- function(p) {
+    inspections <<- inspections + 1L
+    inspect(p)
+  }
+  draw <- viewer_env$figure_result
+  figures <- character()
+  viewer_env$figure_result <- function(value, alt, ...) {
+    figures <<- c(figures, alt)
+    draw(value, alt, ...)
+  }
   shiny::testServer(app$serverFuncSource(), {
     session$setInputs(source = "csv", file = data.frame(datapath = path),
                       person = "Person", score = "Score", facets = c("Rater", "Criterion"),
                       lo = 1, hi = 4, missing = "99", model = "RSM", method = "JML")
     expect_null(result())
+    session$setInputs(network = "1")
     session$setInputs(run = 1L)
+    expect_identical(figures, "Assignment network")
+    session$setInputs(section = "Wright map")
+    expect_match(output$wright$html, "data:image/png", fixed = TRUE)
+    expect_identical(figures, c("Assignment network", "Wright map"))
     expect_true(current()$info$converged)
     expect_identical(current()$info$method, "JML")
     expect_equal(current()$info$n_obs, nrow(x))
@@ -103,6 +121,11 @@ test_that("viewer downloads reproduce the current CSV fit and expire on a settin
     session$setInputs(method = "MML")
     expect_null(result())
     expect_error(current(), class = "shiny.silent.error")
+    expect_identical(inspections, 1L)
+    expect_equal(sort(figures), sort(c("Assignment network", "Wright map",
+      "Category characteristic curves", "Fit pathway", "Residual Q-Q plot")))
+    session$setInputs(network = "2")
+    expect_equal(sum(figures == "Assignment network"), 2L)
   })
 })
 

@@ -540,7 +540,7 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
       double be = base_eta_obs[static_cast<size_t>(i)];
       double al = alpha_obs[static_cast<size_t>(i)];
 
-      CatMoments cm = eval_gpcm_probs_and_moments(tp, be, al, sform, sc, C, y, probs.data(), ag, bg);
+      CatMoments cm = eval_gpcm_probs_and_moments<1>(tp, be, al, sform, sc, C, y, probs.data(), ag, bg);
       if (!std::isfinite(cm.log_py)) return kInf;
       double y_eff = static_cast<double>(y);
       int ex_p = out.connectivity.person_extreme_flag[static_cast<size_t>(p)];
@@ -642,7 +642,7 @@ inline void solve_jml_gpcm_or_penalized(const FastDesignSpec& spec,
     int ia = p_to_act[static_cast<size_t>(p)];
     if (w > 0.0 && ia >= 0) {
       int sg = spec.step_group[static_cast<size_t>(i)];
-      CatMoments cm = eval_gpcm_probs_and_moments(
+      CatMoments cm = eval_gpcm_probs_and_moments<0>(
           x_hat[static_cast<size_t>(ia)], e, out.alpha_obs[static_cast<size_t>(i)], sform,
           out.step_cum.data() + static_cast<size_t>(sg) * C, C, spec.score[static_cast<size_t>(i)], probs.data(),
           smap.cat_min[static_cast<size_t>(sg)], smap.cat_max[static_cast<size_t>(sg)]);
@@ -927,7 +927,7 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
         eta += spec.facet_signs[static_cast<size_t>(f)] * beta[static_cast<size_t>(f)][static_cast<size_t>(l)];
       }
       int sg = spec.step_group[static_cast<size_t>(i)];
-      CatMoments cm = eval_cat_probs_and_moments(
+      CatMoments cm = eval_cat_probs_and_moments<0>(
           eta, step_cum_mat.data() + static_cast<size_t>(sg) * C, C,
           spec.score[static_cast<size_t>(i)], probs.data(),
           smap.cat_min[static_cast<size_t>(sg)], smap.cat_max[static_cast<size_t>(sg)]);
@@ -1424,7 +1424,7 @@ inline void solve_jeffreys(const FastDesignSpec& spec, const StructuralMap& smap
       }
       int sg = spec.step_group[static_cast<size_t>(i)];
       int ag = smap.cat_min[static_cast<size_t>(sg)], bg = smap.cat_max[static_cast<size_t>(sg)];
-      CatMoments cm = eval_cat_probs_and_moments(
+      CatMoments cm = eval_cat_probs_and_moments<1>(
           eta, step_cum_mat.data() + static_cast<size_t>(sg) * C, C, 0, probs.data(), ag, bg);
 
       act_cols.clear();
@@ -1985,7 +1985,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         const double* sc = step_cum_mat.data() + static_cast<size_t>(sg) * C;
         const double be = base_eta_obs[static_cast<size_t>(i)];
         const double al = alpha_obs[static_cast<size_t>(i)];
-        CatMoments cm = eval_gpcm_probs_and_moments(theta_p, be, al, sform, sc, C, y, probs.data(), ag, bg);
+        CatMoments cm = eval_gpcm_probs_and_moments<1>(theta_p, be, al, sform, sc, C, y, probs.data(), ag, bg);
         if (!std::isfinite(cm.log_py)) return false;
         total_nll -= w * cm.log_py;
         if (n_xi > 0) {
@@ -2421,7 +2421,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
 
         for (int q = 0; q < Q; ++q) {
           double tq = th_q[static_cast<size_t>(q)];
-          CatMoments cm = eval_gpcm_probs_and_moments(tq, be, al, sform, sc, C, y, probs.data(), ag, bg);
+          CatMoments cm = eval_gpcm_probs_and_moments<1>(tq, be, al, sform, sc, C, y, probs.data(), ag, bg);
           log_post[static_cast<size_t>(q)] += w * cm.log_py;
           dlogL_dth[static_cast<size_t>(q)] += w * al * (static_cast<double>(y) - cm.mean);
           cached_mean[static_cast<size_t>(loc) * Q + q] = cm.mean;

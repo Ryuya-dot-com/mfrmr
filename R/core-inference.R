@@ -325,20 +325,27 @@
   N <- length(groups[[1L]])
   k <- length(groups)
   V <- matrix(0, N, N)
+  # Only rows in the same group share this variance. For the residual,
+  # group IDs in row order also leave both rowsum operations unchanged.
+  in_order <- vapply(groups, identical, logical(1), seq_len(N))
   for (u in which(variance > 0)) {
-    g <- groups[[u]]
-    V <- V + variance[u] * outer(g, g, "==")
+    if (in_order[u]) {
+      diag(V) <- diag(V) + variance[u]
+    } else {
+      for (idx in split(seq_len(N), groups[[u]]))
+        V[idx, idx] <- V[idx, idx] + variance[u]
+    }
   }
   means <- rowMeans(V)
-  V <- sweep(V - means, 2L, means, "-") + mean(means)
+  V <- V - means - rep.int(means, rep.int(N, N)) + mean(means)
   covariance <- matrix(0, k, k)
   for (s in seq_len(k)) {
     # rowsum orders the rows by group ID, matching tabulate().
-    first <- t(rowsum(V, groups[[s]], reorder = TRUE))
+    first <- if (in_order[s]) t(V) else t(rowsum(V, groups[[s]], reorder = TRUE))
     for (j in seq_len(s)) {
-      cells <- rowsum(first, groups[[j]], reorder = TRUE)
-      covariance[s, j] <- covariance[j, s] <-
-        2 * sum(cells^2 / outer(sizes[[j]], sizes[[s]]))
+      cells <- if (in_order[j]) first else rowsum(first, groups[[j]], reorder = TRUE)
+      den <- if (in_order[s]) sizes[[j]] else outer(sizes[[j]], sizes[[s]])
+      covariance[s, j] <- covariance[j, s] <- 2 * sum(cells^2 / den)
     }
   }
   covariance
@@ -353,7 +360,12 @@
   # For each s, cache at most one block of centered group means in total.
   # Larger cross-tabs stay sparse and are centered after selecting a block.
   limit <- as.double(N) * min(block, N - 1L) / k
+  # With one observation per level the cross-tabulation is an indicator.
+  singleton <- vapply(sizes, function(x) all(x == 1L), logical(1))
+  counts <- Map(function(n, g) n[g], sizes, groups)
+  proportions <- lapply(counts, `/`, N)
   tables <- lapply(seq_len(k), function(s) lapply(active, function(u) {
+    if (singleton[s] || singleton[u] || s == u) return(NULL)
     cu <- Matrix::crossprod(Z[[s]], Z[[u]])
     if (prod(dim(cu)) > limit) return(cu)
     sweep(as.matrix(cu) / sizes[[s]], 2L, sizes[[u]] / N, "-")
@@ -361,6 +373,7 @@
   covariance <- matrix(0, k, k)
   for (start in seq.int(1L, N, by = block)) {
     idx <- seq.int(start, min(N, start + block - 1L))
+    each_row <- rep.int(N, length(idx))
     left <- right <- vector("list", k)
     for (s in seq_len(k)) {
       gs <- groups[[s]]
@@ -369,14 +382,22 @@
         u <- active[j]
         gu <- groups[[u]]
         cu <- tables[[s]][[j]]
-        if (is.matrix(cu)) {
+        # Averaging an indicator over itself or a single row preserves it.
+        if (singleton[s] || s == u) {
+          shared <- gu == rep.int(gu[idx], each_row)
+          l <- shared - rep.int(proportions[[u]][idx], each_row)
+          r <- shared - proportions[[u]]
+        } else if (singleton[u]) {
+          # Each row in s receives the same share of the residual.
+          l <- r <- (gs == rep.int(gs[idx], each_row)) / counts[[s]] - 1 / N
+        } else if (is.matrix(cu)) {
           l <- cu[gs, gu[idx], drop = FALSE]
           r <- t(cu[gs[idx], gu, drop = FALSE])
         } else {
-          l <- as.matrix(cu[gs, gu[idx], drop = FALSE]) / sizes[[s]][gs]
-          l <- sweep(l, 2L, sizes[[u]][gu[idx]] / N, "-")
-          r <- t(as.matrix(cu[gs[idx], gu, drop = FALSE]) / sizes[[s]][gs[idx]])
-          r <- r - sizes[[u]][gu] / N
+          l <- as.matrix(cu[gs, gu[idx], drop = FALSE]) / counts[[s]]
+          l <- l - rep.int(proportions[[u]][idx], each_row)
+          r <- t(as.matrix(cu[gs[idx], gu, drop = FALSE]) / counts[[s]][idx])
+          r <- r - proportions[[u]]
         }
         L <- L + variance[u] * l
         R <- R + variance[u] * r
@@ -1243,10 +1264,10 @@
   )
 }
 
-.mfrm_refresh_steps <- function(fit) {
+.mfrm_refresh_steps <- function(fit, audit = NULL) {
   previous <- fit$step_support_audit
   if (identical(previous$version, 2L) || is.null(fit$encoding)) return(fit)
-  audit <- .mfrm_step_support_audit(fit)
+  if (is.null(audit)) audit <- .mfrm_step_support_audit(fit)
   steps <- fit$steps
   held <- audit$unidentified_step
   if (length(held) != nrow(steps)) return(fit)

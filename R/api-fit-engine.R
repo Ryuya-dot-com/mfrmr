@@ -382,7 +382,8 @@
     }
     out$package_version <- as.character(getNamespaceVersion("mfrmr"))
     out$population$fixed_assumption <- .mfrm_fixed_population(out)
-    out <- .mfrm_refresh_steps(out)
+    # Each score column needs its own audit. Only the quadrature order may change.
+    out <- .mfrm_refresh_steps(out, if (refinement) cached_audits$step_support)
     # The reported and free scales differ (e.g. Pop:SD and Pop:log_sd).
     .mfrm_all_coefficients(out)
     out$boundary_audit <- if (!is.null(cached_audits) && !is.null(cached_audits$boundary_audit)) {

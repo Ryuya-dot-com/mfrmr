@@ -4495,17 +4495,25 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
   }
 
   // The same scaled node is used for every person, block and outer node.
+  std::vector<double> dz1(gradient && var_t1 > 0.0 ? ng1 : 0);
+  if (!dz1.empty()) {
+    const double scale = 1.0 / (2.0 * sqrt_v1);
+    for (int m = 0; m < ng1; ++m) dz1[m] = q1_nodes[m] * scale;
+  }
   std::vector<double> dz2(gradient && ng2 > 1 ? ng2 : 0);
   if (!dz2.empty()) {
     const double scale = 1.0 / (2.0 * sqrt_v2);
     for (int r = 0; r < ng2; ++r) dz2[r] = q2_nodes[r] * scale;
   }
 
+  const double* X = REAL(design_X);
+  const double* slope_X = has_slopes ? REAL(design_slope_X) : nullptr;
+  const size_t slope_rows = design_slope_X.nrow();
   std::vector<double> shift_d(static_cast<size_t>(nd), 0.0);
   for (int d = 0; d < nd; ++d) {
     double s = fixed_offset[d];
     for (int j = 0; j < nb; ++j) {
-      s += design_X(d, j) * beta[j];
+      s += X[static_cast<size_t>(j) * nd + d] * beta[j];
     }
     shift_d[static_cast<size_t>(d)] = s;
   }
@@ -4515,7 +4523,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
     for (int d = 0; d < nd; ++d) {
       double la = 0.0;
       for (int j = 0; j < n_gamma; ++j) {
-        la += design_slope_X(d, j) * log_slope[j];
+        la += slope_X[j * slope_rows + d] * log_slope[j];
       }
       alpha_d[static_cast<size_t>(d)] = std::exp(la);
     }
@@ -4597,7 +4605,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
   std::vector<double> lc_b(n_mr);
   std::vector<double> S2_b(gradient ? n_mr : 0);
   std::vector<double> V2_b(gradient ? n_mr : 0);
-  std::vector<double> pi2_all(gradient ? static_cast<size_t>(max_sub_per_t1) * n_mr : 0);
+  std::vector<double> pi2_all(gradient && ng2 > 1 ? static_cast<size_t>(max_sub_per_t1) * n_mr : 0);
   std::vector<double> lw2_tmp(static_cast<size_t>(ng2));
   auto inner_weights = [&](int b, int local) {
     if (ng2 > 1 && leaf_slot[b] >= 0) {
@@ -4613,7 +4621,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
   std::vector<double> Stot_m(gradient ? static_cast<size_t>(ng1) : 0);
   std::vector<double> Ctot_m(gradient ? static_cast<size_t>(ng1) : 0);
   std::vector<double> gv2_tot_m(gradient && has_t2 ? static_cast<size_t>(ng1) : 0);
-  std::vector<double> w_mr(gradient ? n_mr : 0);
+  std::vector<double> joint_weights(gradient && ng2 > 1 ? n_mr : 0);
 
   std::vector<double> d_res_p(gradient ? static_cast<size_t>(nd) : 0, 0.0);
   std::vector<double> d_slope_p(gradient && has_slopes ? static_cast<size_t>(nd) : 0, 0.0);
@@ -4624,6 +4632,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
   for (int q = 0; q < nq0; ++q) {
     if ((q & 3) == 0) cpp11::check_user_interrupt();
     const double th_q = theta_vec[static_cast<size_t>(q)];
+    const double dz0 = gradient && var_theta > 0.0 ? q0_nodes[q] / (2.0 * sqrt_vth) : 0.0;
 
     // 1. Evaluate category log-probabilities and conditional moments on (m, r) grid at fixed q
     // Keep a single formula for all scales. A constant loop bound lets
@@ -4743,7 +4752,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
             continue;
           }
           if (cache) cached_q[slot] = q;
-          double* weights = gradient ? inner_weights(b, b_loc) : nullptr;
+          double* weights = gradient && ng2 > 1 ? inner_weights(b, b_loc) : nullptr;
           std::fill(lc_b.begin(), lc_b.end(), 0.0);
           if (gradient) {
             std::fill(S2_b.begin(), S2_b.end(), 0.0);
@@ -4778,7 +4787,6 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
             if (ng2 == 1) {
               lt_m[static_cast<size_t>(m)] += lc_b[base_mr];
               if (gradient) {
-                weights[base_mr] = 1.0;
                 const double s_val = S2_b[base_mr];
                 const double v_val = V2_b[base_mr];
                 const double sv_val = s_val * s_val - v_val;
@@ -4873,7 +4881,6 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
           double sv0_t = 0.0;
           double g1_t = 0.0;
           double g2_t = 0.0;
-          const double inv_2sv1 = (var_t1 > 0.0) ? (1.0 / (2.0 * sqrt_v1)) : 0.0;
           for (int m = 0; m < ng1; ++m) {
             const double w1 = pi1_m[static_cast<size_t>(m)];
             const double sm = Stot_m[static_cast<size_t>(m)];
@@ -4881,7 +4888,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
             S0_t += w1 * sm;
             sv0_t += w1 * (sm * sm + cm);
             if (var_t1 > 0.0) {
-              g1_t += w1 * sm * (q1_nodes[m] * inv_2sv1);
+              g1_t += w1 * sm * dz1[m];
             }
             if (has_t2) {
               g2_t += w1 * gv2_tot_m[static_cast<size_t>(m)];
@@ -4897,14 +4904,17 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
 
           // Propagate joint conditional weights w_mr = pi1[m] * pi2[b_loc, m, r] to cell/step scores
           for (int b = b_start; b < b_end; ++b) {
-            const int b_loc = b - b_start;
-            const double* pi2_b = inner_weights(b, b_loc);
-            for (int m = 0; m < ng1; ++m) {
-              const double w1 = pi1_m[static_cast<size_t>(m)];
-              const size_t base_mr = static_cast<size_t>(m) * ng2;
-              for (int r = 0; r < ng2; ++r) {
-                w_mr[base_mr + r] = w1 * pi2_b[base_mr + r];
+            // A single inner node has unit mass, including at the variance boundary.
+            const double* w_mr = pi1_m.data();
+            if (ng2 > 1) {
+              const double* pi2_b = inner_weights(b, b - b_start);
+              for (int m = 0; m < ng1; ++m) {
+                const size_t base_mr = static_cast<size_t>(m) * ng2;
+                for (int r = 0; r < ng2; ++r) {
+                  joint_weights[base_mr + r] = pi1_m[m] * pi2_b[base_mr + r];
+                }
               }
+              w_mr = joint_weights.data();
             }
 
             for (int e = t2_ent[b]; e < t2_ent[b + 1]; ++e) {
@@ -4978,13 +4988,13 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
           const int d = touched_d[ti];
           const double r_tot = d_res_p[static_cast<size_t>(d)];
           for (int j = 0; j < nb; ++j) {
-            gp_ptr[j] -= r_tot * design_X(d, j);
+            gp_ptr[j] -= r_tot * X[static_cast<size_t>(j) * nd + d];
           }
           d_res_p[static_cast<size_t>(d)] = 0.0;
           if (has_slopes) {
             const double sl_tot = d_slope_p[static_cast<size_t>(d)];
             for (int j = 0; j < n_gamma; ++j) {
-              gp_ptr[idx_slope + j] += sl_tot * design_slope_X(d, j);
+              gp_ptr[idx_slope + j] += sl_tot * slope_X[j * slope_rows + d];
             }
             d_slope_p[static_cast<size_t>(d)] = 0.0;
           }
@@ -4996,7 +5006,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
         gp_ptr[idx_v1] = gv1_p;
         if (has_t2) gp_ptr[idx_v2] = gv2_p;
         gp_ptr[idx_vth] = (var_theta > 0.0)
-          ? (S0_p * (q0_nodes[q] / (2.0 * sqrt_vth)))
+          ? (S0_p * dz0)
           : (0.5 * (S0_p * S0_p + C0_p));
       }
     }

@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -273,7 +274,10 @@ struct CatMoments {
   double m4 = 0.0;
 };
 
-// Note: step_cum[k] == +kInf marks a structurally unsupported category k!
+// step_cum[k] == +kInf marks a structurally unsupported category k.
+// Order 0 returns log P(y) only. Order 1 also normalizes probabilities and
+// computes the mean. WLE and diagnostics need all four moments.
+template<int order = 4>
 inline CatMoments eval_cat_probs_and_moments(double eta,
                                              const double* step_cum,
                                              int C, int y_obs,
@@ -312,18 +316,22 @@ inline CatMoments eval_cat_probs_and_moments(double eta,
   double log_z = max_lp + std::log(sum_exp);
   double inv_sum = 1.0 / sum_exp;
   double mu = 0.0;
-  for (int k = k_min; k <= k_max; ++k) {
-    probs_out[k] *= inv_sum;
-    mu += static_cast<double>(k) * probs_out[k];
+  if constexpr (order >= 1) {
+    for (int k = k_min; k <= k_max; ++k) {
+      probs_out[k] *= inv_sum;
+      mu += static_cast<double>(k) * probs_out[k];
+    }
   }
   double v = 0.0, m3 = 0.0, m4 = 0.0;
-  for (int k = k_min; k <= k_max; ++k) {
-    double d = static_cast<double>(k) - mu;
-    double d2 = d * d;
-    double pk = probs_out[k];
-    v += d2 * pk;
-    m3 += d2 * d * pk;
-    m4 += d2 * d2 * pk;
+  if constexpr (order >= 2) {
+    for (int k = k_min; k <= k_max; ++k) {
+      double d = static_cast<double>(k) - mu;
+      double d2 = d * d;
+      double pk = probs_out[k];
+      v += d2 * pk;
+      m3 += d2 * d * pk;
+      m4 += d2 * d2 * pk;
+    }
   }
   CatMoments out;
   if (y_obs >= k_min && y_obs <= k_max && std::isfinite(step_cum[y_obs])) {
@@ -370,6 +378,7 @@ inline double expected_score_from_eta(double eta, const double* step_cum,
 // Generalized GPCM / GMFRM category probabilities & moments:
 //   slope_formula == 0 (Full-Predictor, Uto & Ueno 2020): u_k = alpha * ((k - k_min)*(theta + base_eta) - S_k)
 //   slope_formula == 1 (Ability-Only, sirt::rm.facets):   u_k = (k - k_min)*(alpha * theta + base_eta) - S_k
+template<int order = 4>
 inline CatMoments eval_gpcm_probs_and_moments(double theta,
                                               double base_eta,
                                               double alpha,
@@ -380,7 +389,7 @@ inline CatMoments eval_gpcm_probs_and_moments(double theta,
                                               int k_min = 0,
                                               int k_max = -1) {
   if (alpha == 1.0) {
-    return eval_cat_probs_and_moments(theta + base_eta, step_cum, C, y_obs, probs_out, k_min, k_max);
+    return eval_cat_probs_and_moments<order>(theta + base_eta, step_cum, C, y_obs, probs_out, k_min, k_max);
   }
   if (k_max < 0) k_max = C - 1;
   for (int k = 0; k < k_min; ++k) probs_out[k] = 0.0;
@@ -415,18 +424,22 @@ inline CatMoments eval_gpcm_probs_and_moments(double theta,
   double log_z = max_lp + std::log(sum_exp);
   double inv_sum = 1.0 / sum_exp;
   double mu = 0.0;
-  for (int k = k_min; k <= k_max; ++k) {
-    probs_out[k] *= inv_sum;
-    mu += static_cast<double>(k) * probs_out[k];
+  if constexpr (order >= 1) {
+    for (int k = k_min; k <= k_max; ++k) {
+      probs_out[k] *= inv_sum;
+      mu += static_cast<double>(k) * probs_out[k];
+    }
   }
   double v = 0.0, m3 = 0.0, m4 = 0.0;
-  for (int k = k_min; k <= k_max; ++k) {
-    double d = static_cast<double>(k) - mu;
-    double d2 = d * d;
-    double pk = probs_out[k];
-    v += d2 * pk;
-    m3 += d2 * d * pk;
-    m4 += d2 * d2 * pk;
+  if constexpr (order >= 2) {
+    for (int k = k_min; k <= k_max; ++k) {
+      double d = static_cast<double>(k) - mu;
+      double d2 = d * d;
+      double pk = probs_out[k];
+      v += d2 * pk;
+      m3 += d2 * d * pk;
+      m4 += d2 * d2 * pk;
+    }
   }
   CatMoments out;
   if (y_obs >= k_min && y_obs <= k_max && std::isfinite(step_cum[y_obs])) {
@@ -2001,7 +2014,7 @@ inline std::vector<FastFitOutput::LocalBiasCell> compute_local_bias_2way(
         const int sg = spec.step_group[i], ag = s_min[sg], bg = s_max[sg], y = spec.score[i];
         const double al = alpha_obs_ptr ? (*alpha_obs_ptr)[i] : 1.0;
         const double slope = (sform == 1) ? 1.0 : al;
-        CatMoments cm = eval_gpcm_probs_and_moments(
+        CatMoments cm = eval_gpcm_probs_and_moments<1>(
             theta[spec.person[i]], base_off_i[i], al, sform, step_cum_mat.data() + static_cast<size_t>(sg) * C,
             C, y, probs.data(), ag, bg);
         count.add(w);
@@ -2185,7 +2198,9 @@ inline CutProbResult eval_person_cut_probabilities(
   out.z.assign(static_cast<size_t>(P), kNaN);
   std::vector<double> probs(static_cast<size_t>(C));
 
-  auto eval_person_ll = [&](int p, double theta, double& ll, double& d1, double& info) {
+  constexpr std::integral_constant<int, 0> log_only{};
+  constexpr std::integral_constant<int, 4> with_derivatives{};
+  auto eval_person_ll = [&](int p, double theta, double& ll, double& d1, double& info, auto order) {
     ll = 0.0;
     d1 = 0.0;
     info = 0.0;
@@ -2199,7 +2214,7 @@ inline CutProbResult eval_person_cut_probabilities(
       int y = spec.score[static_cast<size_t>(i)];
       double al = (alpha_obs_ptr && i < static_cast<int>(alpha_obs_ptr->size()))
           ? (*alpha_obs_ptr)[static_cast<size_t>(i)] : 1.0;
-      CatMoments cm = eval_gpcm_probs_and_moments(
+      CatMoments cm = eval_gpcm_probs_and_moments<decltype(order)::value>(
           theta, base_eta_obs[static_cast<size_t>(i)], al, sform,
           step_cum_mat.data() + static_cast<size_t>(sg) * C, C, y, probs.data(),
           s_min[static_cast<size_t>(sg)], s_max[static_cast<size_t>(sg)]);
@@ -2210,6 +2225,7 @@ inline CutProbResult eval_person_cut_probabilities(
         return;
       }
       ll += w * cm.log_py;
+      if constexpr (decltype(order)::value == 0) continue;
       d1 += w * al * (static_cast<double>(y) - cm.mean);
       info += w * al * al * cm.var;
     }
@@ -2266,7 +2282,7 @@ inline CutProbResult eval_person_cut_probabilities(
       double g_map = -kInf, s_p = pop_sigma;
       for (int it = 0; it < 30; ++it) {
         double ll, d1, info;
-        eval_person_ll(p, th, ll, d1, info);
+        eval_person_ll(p, th, ll, d1, info, with_derivatives);
         if (!std::isfinite(ll) || !std::isfinite(d1) || !std::isfinite(info)) break;
         const double diff = th - mu_p;
         const double g = ll - 0.5 * diff * diff * inv_sig2;
@@ -2282,7 +2298,7 @@ inline CutProbResult eval_person_cut_probabilities(
         for (int ls = 0; ls < 12; ++ls) {
           double th_try = th + alpha_ls * step;
           double ll_t, d1_t, info_t;
-          eval_person_ll(p, th_try, ll_t, d1_t, info_t);
+          eval_person_ll(p, th_try, ll_t, d1_t, info_t, with_derivatives);
           double diff_t = th_try - mu_p;
           double g_t = ll_t - 0.5 * diff_t * diff_t * inv_sig2;
           if (std::isfinite(g_t) && g_t >= g - 1e-14 * (1.0 + std::abs(g))) {
@@ -2299,7 +2315,7 @@ inline CutProbResult eval_person_cut_probabilities(
       }
       if (!std::isfinite(g_map) || !std::isfinite(s_p) || s_p <= 0.0 || inv_sig2 <= 0.0) continue;
       double ll_mode, score, info_mode;
-      eval_person_ll(p, th, ll_mode, score, info_mode);
+      eval_person_ll(p, th, ll_mode, score, info_mode, with_derivatives);
       const double scaled_score = (score - (th - mu_p) * inv_sig2) * pop_sigma;
       if (!std::isfinite(scaled_score) || std::abs(scaled_score) > 1e-5) continue;
 
@@ -2322,7 +2338,7 @@ inline CutProbResult eval_person_cut_probabilities(
       auto post_unnorm = [&](double u) {
         const double theta = th + s_p * u;
         double ll, d1, info;
-        eval_person_ll(p, theta, ll, d1, info);
+        eval_person_ll(p, theta, ll, d1, info, log_only);
         if (!std::isfinite(ll)) return kNaN;
         const double diff = theta - mu_p;
         const double val = (ll - 0.5 * diff * diff * inv_sig2) - g_map;
@@ -2361,7 +2377,7 @@ inline CutProbResult eval_person_cut_probabilities(
       }
     } else {
       double ll_c, d1_c, info_c;
-      eval_person_ll(p, t, ll_c, d1_c, info_c);
+      eval_person_ll(p, t, ll_c, d1_c, info_c, log_only);
       if (!std::isfinite(ll_c)) continue;
       const int ext = (p < static_cast<int>(person_extreme_flag.size()))
           ? person_extreme_flag[static_cast<size_t>(p)] : 0;
@@ -2379,7 +2395,7 @@ inline CutProbResult eval_person_cut_probabilities(
         double ll_hat = -kInf;
         for (int it = 0; it < 40; ++it) {
           double ll, d1, info;
-          eval_person_ll(p, th, ll, d1, info);
+          eval_person_ll(p, th, ll, d1, info, with_derivatives);
           if (!std::isfinite(ll) || !std::isfinite(d1) || !std::isfinite(info)) break;
           ll_hat = ll;
           if (std::abs(d1) < 1e-11) break;
@@ -2390,7 +2406,7 @@ inline CutProbResult eval_person_cut_probabilities(
           for (int ls = 0; ls < 12; ++ls) {
             double th_try = th + alpha_ls * step;
             double ll_t, d1_t, info_t;
-            eval_person_ll(p, th_try, ll_t, d1_t, info_t);
+            eval_person_ll(p, th_try, ll_t, d1_t, info_t, log_only);
             if (std::isfinite(ll_t) && ll_t >= ll - 1e-14 * (1.0 + std::abs(ll))) {
               th = th_try;
               ll_hat = ll_t;

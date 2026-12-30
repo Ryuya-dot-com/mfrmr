@@ -207,8 +207,9 @@ server <- function(input, output, session) {
       attach_audit(p, x, packet(), roster$data, roster$packed)
     }, error = identity)
   })
+  design_input <- reactiveVal(NULL)
   design <- reactive({
-    p <- settings()
+    p <- design_input()
     if (is.null(p) || inherits(p, "error")) return(p)
     tryCatch(inspect_design(p), error = identity)
   })
@@ -227,12 +228,23 @@ server <- function(input, output, session) {
              paste(nrow(data()), "rows / SHA-256", packet()$sha))
     }
   }, priority = 200)
+  distribution <- reactiveVal(NULL)
   observeEvent(settings(), {
     result(NULL)
     p <- settings()
-    if (is.null(p)) return()
-    if (inherits(p, "error")) record("Input check", conditionMessage(p))
-    else record("Settings", setting_text(p))
+    if (is.null(p) || inherits(p, "error")) {
+      distribution(NULL)
+      design_input(p)
+      if (inherits(p, "error")) record("Input check", conditionMessage(p))
+      return()
+    }
+    record("Settings", setting_text(p))
+    # A change of estimator clears the fit but leaves the scores and assignment checks intact.
+    levels <- p$grades
+    counts <- tabulate(match(p$ratings[[p$params$score]], levels), nbins = length(levels))
+    distribution(list(levels = levels, counts = counts))
+    design_input(list(ratings = p$ratings, params = design_args(p$params),
+                      grades = levels, overlap = p$overlap))
   }, ignoreNULL = FALSE, priority = 100)
   fit_model <- function() {
     d <- design()
@@ -271,12 +283,9 @@ server <- function(input, output, session) {
                    practice_answer(id, r, bias())))
   })
   output$distribution <- renderPlot({
-    p <- settings()
-    req(!is.null(p), !inherits(p, "error"))
-    a <- p$params
-    levels <- p$grades
-    counts <- tabulate(match(p$ratings[[a$score]], levels), nbins = length(levels))
-    bars <- data.frame(Score = seq_along(levels), Ratings = counts)
+    freq <- req(distribution())
+    levels <- freq$levels
+    bars <- data.frame(Score = seq_along(levels), Ratings = freq$counts)
     marks <- unique(round(seq(1, length(levels), length.out = min(9L, length(levels)))))
     ggplot2::ggplot(bars, ggplot2::aes(x = Score, y = Ratings)) +
       ggplot2::geom_col(fill = "#31688e", width = .72) +
@@ -308,12 +317,13 @@ server <- function(input, output, session) {
         if (inherits(r, "error")) uiOutput("history_view"),
         if (!inherits(d, "error")) count_view(d)))
     }
+    has_quarto <- quarto_available()
     tagList(div(class = "downloads", downloadButton("report", "Save report (HTML)", icon = NULL),
                 downloadButton("script", "Save R script", icon = NULL),
                 downloadButton("notebook", "Save Quarto (.qmd)", icon = NULL),
-                if (quarto_available()) downloadButton("rendered", "Render Quarto HTML", icon = NULL),
+                if (has_quarto) downloadButton("rendered", "Render Quarto HTML", icon = NULL),
                 uiOutput("workbook_button", inline = TRUE)),
-            if (!quarto_available()) tags$p("To render locally, install the Quarto CLI, knitr and rmarkdown. You can still save the document."),
+            if (!has_quarto) tags$p("To render locally, install the Quarto CLI, knitr and rmarkdown. You can still save the document."),
             tags$p(class = "muted", "R, Quarto and both HTML files include all input columns and the supplied plan. Save report keeps the current results. Render Quarto HTML runs the analysis again."),
             uiOutput("selection"), metrics(p), results_view(r, p, live = TRUE, selected = isolate(input$network)))
   })
@@ -373,14 +383,18 @@ server <- function(input, output, session) {
     if (inherits(cmp, "error")) return(note(conditionMessage(cmp), " This comparison will not be saved."))
     if (!is.null(cmp)) comparison_view(cmp)
   })
-  network <- reactive({
+  network_input <- reactive({
     d <- design()
     req(!is.null(d), !inherits(d, "error"))
     choices <- network_choices(d)
     id <- match(input$network, as.character(seq_along(choices)))
     if (!length(id) || is.na(id)) id <- 1L
-    figure_result(network_plot(d$links, choices[[id]]), "Assignment network", height = 4.6, width = 6)
+    list(links = d$links, choice = choices[[id]])
   })
+  network <- bindCache(reactive({
+    x <- network_input()
+    figure_result(network_plot(x$links, x$choice), "Assignment network", height = 4.6, width = 6)
+  }), network_input(), cache = "session")
   charts <- list(network_view = network)
   titles <- c(wright = "Wright map", category_curves = "Category characteristic curves",
               pathway = "Fit pathway", residual_qq = "Residual Q-Q plot")
@@ -402,9 +416,16 @@ server <- function(input, output, session) {
       })
     })
   }
-  for (id in names(charts)) local({
+  # Wait for the first visit. Downloads always request the complete set via current().
+  visited <- reactiveValues()
+  output$network_view <- renderUI(network()$view)
+  for (id in names(titles)) local({
     key <- id
-    output[[key]] <- renderUI(charts[[key]]()$view)
+    section <- switch(key, wright = "Wright map", category_curves = "Category curves", "Fit")
+    output[[key]] <- renderUI({
+      req(visited[[section]])
+      charts[[key]]()$view
+    })
   })
 
   bias <- reactiveVal(NULL)
@@ -439,7 +460,10 @@ server <- function(input, output, session) {
     row <- match(input$curve_row, as.character(seq_len(nrow(x))))
     if (!is.na(row)) record("Category curves", paste(names(x), unlist(x[row, ]), collapse = " / "))
   })
-  observeEvent(input$section, record("View", input$section))
+  observeEvent(input$section, {
+    visited[[input$section]] <- TRUE
+    record("View", input$section)
+  })
   observeEvent(list(input$target, input$context), {
     req(result(), !inherits(result(), "error"), input$target, input$context)
     record("Bias settings", paste(input$target, "by", input$context, "/ run to include"))
@@ -448,7 +472,10 @@ server <- function(input, output, session) {
   output$history_view <- renderUI(tagList(history_view(history(), TRUE),
     if (!is.null(result()) && !inherits(result(), "error"))
       tags$details(tags$summary("Show R script"), verbatimTextOutput("code"))))
-  output$code <- renderText(current()$code)
+  output$code <- renderText({
+    req(visited[["Analysis history"]])
+    current()$code
+  })
   current <- reactive({
     r <- result()
     req(!is.null(r), !inherits(r, "error"), !inherits(settings(), "error"))

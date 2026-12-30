@@ -20,6 +20,12 @@ test_that("MML support in a shared design follows each column, including old fit
     if (model == "PCM") args$step_facet <- "Item"
     batch <- function(mat, ...) do.call(mfrm_batch_fit, c(list(data = d, score_matrix = mat, ...), args))
     z <- batch(scores)
+    # Refinement can share the support check only within the same score column.
+    for (f in z) {
+      checked <- .mfrm_quad_cached_audits(f)$step_support
+      f$step_support_audit <- NULL
+      expect_identical(checked, .mfrm_refresh_steps(f)$step_support_audit)
+    }
     expect_warning(ctrl <- do.call(fit_mfrm, c(list(data = transform(d, Score = scores[, 2])), args)),
                    "loses connectivity.*P31")
     expect_equal(z$maximum$xi, ctrl$xi, tolerance = 1e-9)

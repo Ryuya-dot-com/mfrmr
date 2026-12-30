@@ -55,11 +55,16 @@ jobs:
 
   windows-cran-timing:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.windows_timing }}
-    name: ${{ inputs.manual_only && 'Windows manual diagnosis' || 'Windows complete CRAN timing' }}
+    name: ${{ inputs.manual_only && 'Windows manual diagnosis' || (inputs.windows_timing && format('Windows complete CRAN timing {0}', matrix.pair) || 'Windows complete CRAN timing') }}
     uses: ./.github/workflows/R-CMD-check-cell.yaml
+    strategy:
+      fail-fast: false
+      matrix:
+        pair: ${{ fromJSON(inputs.manual_only && '[0]' || '[1,2,3,4]') }}
     with:
       os: windows-latest
       r: release
-      cell-id: windows-cran-timing
+      cell-id: windows-cran-timing-${{ matrix.pair }}
+      pair: ${{ matrix.pair }}
       cran-timing: true
       manual-only: ${{ inputs.manual_only }}

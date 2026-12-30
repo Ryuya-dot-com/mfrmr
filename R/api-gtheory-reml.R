@@ -369,8 +369,11 @@
   L <- tryCatch(Matrix::update(cache$chol0, A), error = function(e) NULL)
   if (is.null(L)) return(list(ok = FALSE))
   logdet_A <- 2.0 * as.numeric(Matrix::determinant(L, logarithm = TRUE, sqrt = TRUE)$modulus)
-  RZX <- as.matrix(Matrix::solve(L, Matrix::solve(L, d_vec * cache$ZtX, system = "P"), system = "L"))
-  cu <- as.numeric(Matrix::solve(L, Matrix::solve(L, d_vec * Zty, system = "P"), system = "L"))
+  # Apply the same permutation and triangular solve to X and y together.
+  ZtXY <- d_vec * cbind(cache$ZtX, Zty)
+  solved <- as.matrix(Matrix::solve(L, Matrix::solve(L, ZtXY, system = "P"), system = "L"))
+  RZX <- solved[, seq_len(p), drop = FALSE]
+  cu <- as.numeric(solved[, p + 1L])
   XtVX <- cache$XtX - crossprod(RZX)
   Rx <- tryCatch(chol(XtVX), error = function(e) NULL)
   if (is.null(Rx)) return(list(ok = FALSE))
@@ -410,6 +413,7 @@
 .mfrm_reml_fit_univariate <- function(y, cache, start_lambda = NULL, compute_vcov = TRUE) {
   z <- .mfrm_reml_standardize(as.numeric(y), cache$X)
   fit <- .mfrm_reml_fit_scaled(z$y, cache, start_lambda, compute_vcov)
+  fit$standardized <- list(y = z$y, vc = fit$vc, converged = fit$converged)
   fit$vc <- fit$vc * z$scale^2
   fit$se <- fit$se * z$scale^2
   fit$vcov <- fit$vcov * z$scale^2 * z$scale^2
@@ -850,10 +854,19 @@
   psd_projected <- logical(M_tot)
   component_converged <- TRUE
   if (P_sc > 1L) {
+    # A two-score mean and sum often have identical standardized responses.
+    # Reuse only that exact fit, restoring each response's own variance units.
+    fit_component <- function(y) {
+      z <- .mfrm_reml_standardize(as.numeric(y), cache$X)
+      f <- fit_comp$standardized
+      if (!identical(z$y, f$y))
+        f <- .mfrm_reml_fit_scaled(z$y, cache, start_lambda = NULL, compute_vcov = FALSE)
+      list(vc = f$vc * z$scale^2, converged = f$converged)
+    }
     diag_mat <- matrix(0.0, nrow = M_tot, ncol = P_sc)
     u_rows <- vector("list", P_sc)
     for (p_i in seq_len(P_sc)) {
-      fit_i <- .mfrm_reml_fit_univariate(Y_raw[, p_i], cache, compute_vcov = FALSE)
+      fit_i <- fit_component(Y_raw[, p_i])
       component_converged <- component_converged && isTRUE(fit_i$converged)
       diag_mat[, p_i] <- fit_i$vc
       u_rows[[p_i]] <- cbind(data.frame(Score = score_cols[p_i], Weight = unname(w_vec[p_i]), stringsAsFactors = FALSE),
@@ -865,8 +878,8 @@
     for (p_i in seq_len(P_sc)) comp_arr[p_i, p_i, ] <- diag_mat[, p_i]
     for (p_i in seq_len(P_sc - 1L)) {
       for (p_j in seq.int(p_i + 1L, P_sc)) {
-        f_plus <- .mfrm_reml_fit_univariate(Y_raw[, p_i] + Y_raw[, p_j], cache, compute_vcov = FALSE)
-        f_minus <- .mfrm_reml_fit_univariate(Y_raw[, p_i] - Y_raw[, p_j], cache, compute_vcov = FALSE)
+        f_plus <- fit_component(Y_raw[, p_i] + Y_raw[, p_j])
+        f_minus <- fit_component(Y_raw[, p_i] - Y_raw[, p_j])
         component_converged <- component_converged && isTRUE(f_plus$converged) && isTRUE(f_minus$converged)
         cov_ij <- 0.25 * (f_plus$vc - f_minus$vc)
         comp_arr[p_i, p_j, ] <- comp_arr[p_j, p_i, ] <- cov_ij
