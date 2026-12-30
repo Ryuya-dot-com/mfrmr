@@ -46,12 +46,24 @@
   bridge_persons
 }
 
+# Each person-rater pair has a distinct integer key while the whole
+# product fits in a double. Preserve the first row for every observed pair.
+.mfrm_distinct_links <- function(enc, j) {
+  n <- as.double(length(enc$person_levels))
+  r <- enc$facet_mat0[, j]
+  key <- if (n * length(enc$facet_levels[[j]]) <= 2^53)
+    enc$person0 + n * r else paste(enc$person0, r)
+  !duplicated(key)
+}
+
 .mfrm_rater_linkage <- function(enc, facet, network = FALSE, rater_panels = NULL,
-                                peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL) {
+                                peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL,
+                                distinct = .mfrm_distinct_links(enc, j)) {
   j <- match(facet, enc$base_facets)
   if (!length(j) || is.na(j)) return(NULL)
-  edges <- unique(data.frame(Person = enc$person_levels[enc$person0 + 1L],
-                             Rater = enc$facet_levels[[j]][enc$facet_mat0[, j] + 1L]))
+  edges <- data.frame(Person = enc$person_levels[enc$person0 + 1L],
+                      Rater = enc$facet_levels[[j]][enc$facet_mat0[, j] + 1L])
+  if (!all(distinct)) edges <- edges[distinct, , drop = FALSE]
   audit <- mfrm_bipartite_components(edges, "Rater", "observed",
                                      include_membership = !is.null(rater_panels))
   n_components <- audit$summary$Components
@@ -84,10 +96,10 @@
   j <- match(facet, enc$base_facets)
   if (!length(j) || is.na(j)) return(invisible(NULL))
   # Two people rated by every rater keep the graph connected after any one removal.
-  distinct <- !duplicated(paste(enc$person0, enc$facet_mat0[, j]))
+  distinct <- .mfrm_distinct_links(enc, j)
   counts <- tabulate(enc$person0[distinct] + 1L)
   if (sum(counts == length(enc$facet_levels[[j]])) >= 2L) return(invisible(NULL))
-  linkage <- .mfrm_rater_linkage(enc, facet)
+  linkage <- .mfrm_rater_linkage(enc, facet, distinct = distinct)
   if (linkage$n_components > 1L) {
     warning("The Person-by-", linkage$facet, " graph has ", linkage$n_components,
             " components with no shared persons between them. Cross-component comparisons rely on calibration assumptions or anchors.",

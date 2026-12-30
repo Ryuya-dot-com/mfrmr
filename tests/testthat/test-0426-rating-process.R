@@ -120,3 +120,22 @@ test_that("adjacent predictions agree with separate rows under changing slopes a
       expect_identical(batch[[name]], vapply(single, `[[`, 0, name))
   }
 })
+
+test_that("rater links preserve the first occasion beyond the integer product limit", {
+  enc <- list(person0 = c(49999L, 0L, 1L, 49999L, 1L), person_levels = 1:50000,
+              facet_levels = list(1:50000), facet_mat0 = matrix(c(49999L, 49999L, 0L, 49999L, 0L)))
+  expected <- !duplicated(data.frame(person = enc$person0, rater = enc$facet_mat0[, 1L]))
+  expect_identical(mfrmr:::.mfrm_distinct_links(enc, 1L), expected)
+})
+
+test_that("stable integration reuses only an audit made for this fit", {
+  fit <- make_core_mml()
+  expect_true(fit$quadrature_check$stable)
+  expect_identical(fit$readiness, mfrmr:::.mfrm_readiness(fit))
+  held <- fit
+  held$converged <- FALSE
+  checked <- mfrmr:::.mfrm_eval_quad_step(fit, held, 31L, 63L, FALSE)
+  expect_false(checked$readiness$ready)
+  expect_identical(checked$readiness, mfrmr:::.mfrm_readiness(checked))
+  expect_true("quadrature_sensitivity_not_stable" %in% checked$readiness$reason_codes)
+})

@@ -139,3 +139,54 @@ writable::doubles mfrm_cpp_expected_agreement(
   }
   return writable::doubles({units, pairs, exact, adjacent, expected_exact, expected_adjacent});
 }
+
+// For C = H V H, sum the squared entries of Z_s' C Z_j, divided by
+// the corresponding group sizes. Keep the two rowsum orders and the
+// column-major summation order. Only one column of the second sum is live.
+[[cpp11::register]]
+writable::doubles_matrix<> mfrm_cpp_centered_trace(
+    doubles_matrix<> V, doubles means, double grand, list groups) {
+  const int n = V.nrow();
+  const int k = groups.size();
+  if (n < 1 || n > 800 || V.ncol() != n || means.size() != n || k < 1 || k > 10)
+    cpp11::stop("Invalid dimensions for dense Henderson covariance.");
+  std::vector<std::vector<int>> ids(k), sizes(k);
+  for (int s = 0; s < k; ++s) {
+    integers g(groups[s]);
+    if (g.size() != n) cpp11::stop("Inconsistent Henderson group length.");
+    for (int label : g) {
+      if (label < 1 || label > n) cpp11::stop("Invalid Henderson group index.");
+      if (static_cast<int>(sizes[s].size()) < label) sizes[s].resize(label);
+      ++sizes[s][label - 1];
+      ids[s].push_back(label - 1);
+    }
+    if (std::find(sizes[s].begin(), sizes[s].end(), 0) != sizes[s].end())
+      cpp11::stop("Empty Henderson group.");
+  }
+  writable::doubles_matrix<> out(k, k);
+  std::vector<double> first, cells;
+  const double* v = REAL(V);
+  const double* m = REAL(means);
+  for (int s = 0; s < k; ++s) {
+    cpp11::check_user_interrupt();
+    const int levels = sizes[s].size();
+    first.assign(n * levels, 0.0);
+    for (int col = 0; col < n; ++col) {
+      double* dest = first.data() + col * levels;
+      for (int row = 0; row < n; ++row)
+        dest[ids[s][row]] += v[col * n + row] - m[row] - m[col] + grand;
+    }
+    for (int j = 0; j <= s; ++j) {
+      long double total = 0.0;
+      for (int a = 0; a < levels; ++a) {
+        cells.assign(sizes[j].size(), 0.0);
+        for (int col = 0; col < n; ++col)
+          cells[ids[j][col]] += first[col * levels + a];
+        for (size_t b = 0; b < cells.size(); ++b)
+          total += cells[b] * cells[b] / (sizes[s][a] * sizes[j][b]);
+      }
+      out(s, j) = out(j, s) = 2.0 * static_cast<double>(total);
+    }
+  }
+  return out;
+}

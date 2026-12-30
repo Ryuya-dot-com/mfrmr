@@ -52,8 +52,9 @@ test_that("a shared scale distinguishes permitted grades from observed ones thro
   on.exit(unlink(tmp))
   saveRDS(w, tmp)
   reopened <- readRDS(tmp)
-  expect_equal(summary(reopened)$category_use, u)
-  expect_identical(summary(reopened)$direction_note, s$direction_note)
+  reopened_summary <- summary(reopened)
+  expect_equal(reopened_summary$category_use, u)
+  expect_identical(reopened_summary$direction_note, s$direction_note)
   expect_identical(update(w$fit)$direction, w$fit$direction)
   incomplete <- w$fit
   incomplete$encoding$score0 <- NULL
@@ -95,10 +96,12 @@ test_that("lower and higher Fair rules are inclusive and align with the screenin
     expect_identical(a$Person,b$Person)
     expect_equal(a$ModelScreenValue, 1 - b$ModelScreenValue, tolerance = 1e-10)
     expect_equal(b$Decision == "Pass", lo$fit$person$FairM <= 2.5)
-    expect_identical(summary(lo)$decisions$DecisionRule, "Fair(M) <= CutFairM")
-    expect_equal(summary(lo)$decisions$PassCount, sum(b$Decision == "Pass"))
-    expect_equal(summary(lo)$decisions$ClearPass_Model, summary(hi)$decisions$ClearFail_Model)
-    expect_match(plot(lo, "cut_sensitivity", draw = FALSE)$labels$caption, "at or below")
+    lower_decisions <- summary(lo)$decisions
+    expect_identical(lower_decisions$DecisionRule, "Fair(M) <= CutFairM")
+    expect_equal(lower_decisions$PassCount, sum(b$Decision == "Pass"))
+    expect_equal(lower_decisions$ClearPass_Model, summary(hi)$decisions$ClearFail_Model)
+    lower_curve <- plot(lo, "cut_sensitivity", draw = FALSE)
+    expect_match(lower_curve$labels$caption, "at or below")
   }
   scores <- c(1, 1.5, 1.5 + .Machine$double.eps, 2)
   expect_identical(mfrmr:::.mfrm_cut_pass(scores, 1.5, lower = TRUE), c(TRUE, TRUE, NA, FALSE))

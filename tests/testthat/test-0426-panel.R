@@ -73,22 +73,26 @@ test_that("uneven panels and their limits reach workflow and individual reports"
   d <- d[ix>24 | d$Rater=="R01",]
   w <- mfrm_analysis(d,"Person",c("Rater","Criterion"),"Score",method="JML_jeffreys",
                      rating_min=1,rating_max=4)
-  tab <- summary(w)$panel_size
+  workflow_summary <- summary(w)
+  tab <- workflow_summary$panel_size
   expect_equal(tab$Ratings, sort(unique(as.integer(table(d$Person)))))
   expect_equal(sum(tab$Ratings*tab$Persons),nrow(d))
   expect_identical(tab, summary(w$fit)$panel_size)
-  expect_match(summary(w)$inference_scope, paste0(": ",stats::median(as.numeric(table(d$Person)))," retained"))
-  expect_match(render_mfrm_report(w,include_rater_cards=FALSE), "Retained ratings per person")
-  expect_match(render_mfrm_report(w,rater="R01",criterion_facet="Criterion"), "too narrow")
+  expect_match(workflow_summary$inference_scope, paste0(": ",stats::median(as.numeric(table(d$Person)))," retained"))
+  panel_report <- render_mfrm_report(w,include_rater_cards=FALSE)
+  expect_match(panel_report, "Retained ratings per person")
+  rater_report <- render_mfrm_report(w,rater="R01",criterion_facet="Criterion")
+  expect_match(rater_report, "too narrow")
 })
 
 test_that("variable slopes and missing panel metadata do not imply ordinary CML support", {
   d <- load_mfrmr_data("example_core")
   f <- fit_mfrm(d,"Person",c("Rater","Criterion"),"Score",rating_min=1,rating_max=4,
       method="JML",model="GMFRM",slope_facet="Rater",step_facet="Common",xtreme=0)
-  expect_null(summary(f)$panel_size$OrdinaryJMLPersons)
-  expect_match(summary(f)$inference_scope, "With varying slopes")
-  expect_false(grepl("Compare CML",summary(f)$inference_scope))
+  slope_summary <- summary(f)
+  expect_null(slope_summary$panel_size$OrdinaryJMLPersons)
+  expect_match(slope_summary$inference_scope, "With varying slopes")
+  expect_false(grepl("Compare CML",slope_summary$inference_scope))
   f$xi_layout$step_len <- NULL
   expect_match(.mfrm_jml_panel_note(f),"step status unknown")
   f$encoding$person0 <- f$encoding$person0[-1]

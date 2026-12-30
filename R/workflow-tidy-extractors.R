@@ -556,7 +556,7 @@ tidy.mfrm_gtheory <- function(x, component = c("g_study", "d_study"), conf.level
 
 glance.tidymfrm <- function(x, ...) {
   x <- .tidymfrm_refresh(x)
-  fit_summary <- if (!is.null(x$fit)) summary(x$fit)
+  fit_summary <- if (!is.null(x$fit)) .mfrm_workflow_overview(x$fit)
   readiness <- fit_summary$readiness
   records <- .mfrm_glance_person(x$fit, readiness)
   dg <- x$diagnostics
@@ -595,7 +595,7 @@ glance.tidymfrm <- function(x, ...) {
 
 glance.mfrm_fit <- function(x, ...) {
     .mfrm_validate_fit(x)
-    fit_summary <- summary(x)
+    fit_summary <- .mfrm_workflow_overview(x)
     readiness <- fit_summary$readiness
     records <- .mfrm_glance_person(x, readiness)
     tibble::tibble(model = x$model, method = x$method, score_method = .mfrm_person_scoring_label(x), n_obs = x$n_obs, n_person = x$n_person,

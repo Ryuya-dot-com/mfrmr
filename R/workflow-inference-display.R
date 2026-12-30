@@ -35,7 +35,7 @@
   as.integer(min_obs_for_decision)
 }
 
-.tidymfrm_cut_decisions <- function(fit, cuts, readiness = summary(fit)$readiness,
+.tidymfrm_cut_decisions <- function(fit, cuts, readiness = .mfrm_workflow_overview(fit)$readiness,
                                     min_obs_for_decision = 2L, by_person = FALSE,
                                     planned_coverage = NULL) {
   if (!is.numeric(cuts) || is.complex(cuts) || is.object(cuts) || !is.null(dim(cuts)) || any(!is.finite(cuts)))
@@ -709,7 +709,8 @@
   adjacent <- unlist(lapply(split(steps[steps$Supported, ], steps$ScaleLevel[steps$Supported]),
                             function(group) diff(group$Estimate)), use.names = FALSE)
   wf$diagnostics$step_disordered <- any(adjacent < 0)
-  r <- .mfrm_test_readiness(wf$fit, summary(wf$fit)$readiness)
+  calibration <- .mfrm_workflow_overview(wf$fit)$readiness
+  r <- .mfrm_test_readiness(wf$fit, calibration)
   rs <- wf$diagnostics$report_statistics
   if (!identical(wf$diagnostics$readiness, r) ||
       !identical(rs$agreement_basis, "equal_unit_gwet_workflow_retained_v3") ||
@@ -805,7 +806,8 @@
       wf$diagnostics$withheld_cuts <- cuts
       wf$diagnostics$decisions <- NULL
     } else {
-      decisions <- .tidymfrm_cut_decisions(wf$fit, cuts, .mfrm_readiness(wf$fit), minimum, by_person = !is.null(wf[["testlet"]]),
+      if (!.mfrm_standard_summary(wf$fit)) calibration <- .mfrm_readiness(wf$fit)
+      decisions <- .tidymfrm_cut_decisions(wf$fit, cuts, calibration, minimum, by_person = !is.null(wf[["testlet"]]),
                                           planned_coverage = wf$planned_coverage)
       wf$diagnostics$decisions <- decisions
       attr(wf$diagnostics$decisions, "person_decisions") <- NULL

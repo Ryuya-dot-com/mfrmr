@@ -462,7 +462,14 @@ format_mfrm_table <- function(x,
     caption <- .drift_precision_note(x)
     df <- as.data.frame(x, component = if (component == "glance") "summary" else "severity")
   } else if (inherits(x, "tidymfrm")) {
-    x <- .tidymfrm_refresh(x)
+    # Native extractors refresh their input. Other tables need the checked
+    # workflow here, including DFF captions built from the reviewed screen.
+    delegated <- missing(conf.level) && identical(class(x), "tidymfrm") &&
+      .mfrm_standard_summary(x$fit) &&
+      if (component == "glance") identical(utils::getS3method("glance", "tidymfrm"), glance.tidymfrm)
+      else component %in% c(par_components, "g_study", "d_study", "drift") &&
+        identical(utils::getS3method("tidy", "tidymfrm"), tidy.tidymfrm)
+    if (!delegated) x <- .tidymfrm_refresh(x)
     if (!missing(conf.level) && !component %in% c(par_components, "g_study"))
       stop("This workflow table does not provide confidence intervals.", call. = FALSE)
     if (component == "glance") {
@@ -877,9 +884,14 @@ format_mfrm_table <- function(x,
                "Focal minus reference mean ability in logits. Withheld comparisons have a reason and no point.")
     }
   }
+  # The assessment report has already refreshed this workflow. Keep custom
+  # plot methods on the public dispatch path.
+  draw_panel <- if (identical(class(x), "tidymfrm") && .mfrm_standard_summary(x$fit) &&
+                    identical(utils::getS3method("plot", "tidymfrm"), plot.tidymfrm))
+    .mfrm_workflow_plot else plot
   for (sp in specs) {
     if (!isTRUE(sp$cond)) next
-    p <- tryCatch(plot(x, type = sp$type, palette = pal, draw = FALSE), error = function(e) NULL)
+    p <- tryCatch(draw_panel(x, type = sp$type, palette = pal, draw = FALSE), error = function(e) NULL)
     save_fig(p, sp$title, sp$alt)
   }
   dg <- x$diagnostics
@@ -902,7 +914,8 @@ format_mfrm_table <- function(x,
   .mfrm_manifest_table(c(manifest, refit, report_mfrmr = runtime[["mfrmr"]], report_R = runtime[["R"]]))
 }
 
-.mfrm_methods_specification_text <- function(fit, n_input_rows = NULL, wf = NULL) {
+.mfrm_methods_specification_text <- function(fit, n_input_rows = NULL, wf = NULL,
+                                               readiness = .mfrm_readiness(fit)) {
   if (is.null(fit) || !inherits(fit, "mfrm_fit")) return(NULL)
   enc <- fit$encoding
   ctrl <- fit$control %||% list()
@@ -1166,7 +1179,7 @@ format_mfrm_table <- function(x,
       q_txt <- sprintf(" with %d-point %s Gauss-Hermite quadrature", as.integer(qp), qmode)
     }
   }
-  rd <- .mfrm_readiness(fit)
+  rd <- if (is.null(wf) || .mfrm_standard_summary(fit)) readiness else .mfrm_readiness(fit)
   rd_txt <- if (isTRUE(rd$ready)) {
     "ready"
   } else {
@@ -1796,7 +1809,7 @@ render_mfrm_report <- function(x,
   scale_note <- c(scale_note, fit_summary$slope_note)
   slope_columns <- c("Facet", "Level", "Estimate", "ModelSE", "SandwichSE", "FamilyGM",
                      "RelativeSlope", "ScaleConstraint", "Formula", "InferenceStatus", "InferenceReason")
-  metadata <- .mfrm_report_metadata(x)
+  metadata <- .mfrm_report_metadata(x, fit_summary)
   report_tables <- .mfrm_report_tables(x, reference_plan, fair_level)
   group_overview <- refit <- gaps <- NULL
   if (!is.null(group_contrasts)) {
@@ -1969,7 +1982,8 @@ render_mfrm_report <- function(x,
 
   # Use the same identifiable locations in Markdown, HTML and Word tables.
   methods_spec <- if (!is.null(x$fit)) {
-    description <- .mfrm_methods_specification_text(x$fit, n_input_rows = nrow(x$data), wf = x)
+    description <- .mfrm_methods_specification_text(x$fit, n_input_rows = nrow(x$data), wf = x,
+                                                     readiness = readiness)
     if (length(refit)) description <- paste(description, sprintf(
       paste("The requested latent group contrasts used a separate calibration with group-specific",
             "severities for shared non-anchor raters in mfrmr (version %s).",

@@ -204,7 +204,7 @@
                   y = "Category probability"),
     .mfrm_gg_theme(base_size)
   )
-  check <- summary(fit)$readiness
+  check <- .mfrm_workflow_overview(fit)$readiness
   attr(p, "mfrm_notes") <- c(
     note, "Curves use fitted steps, facet locations and all discrimination families for the stated rating contexts.",
     "These are conditional point predictions. Contexts can differ in severity, thresholds and discrimination.",
@@ -403,6 +403,14 @@ plot.tidymfrm <- function(x,
                           ..., newdata = NULL, interactive = FALSE, show_notes = FALSE) {
   x <- .tidymfrm_refresh(x)
   type <- match.arg(type)
+  .mfrm_workflow_plot(x, type, if (!missing(palette)) match.arg(palette),
+                      base_size, draw, ..., newdata = newdata,
+                      interactive = interactive, show_notes = show_notes)
+}
+
+# Only the panels of this dashboard or report share the refreshed workflow.
+.mfrm_workflow_plot <- function(x, type, palette, base_size = 11, draw = FALSE, ...,
+                                newdata = NULL, interactive = FALSE, show_notes = FALSE) {
   if (!is.null(newdata) && !type %in% c("dashboard", "wright", "steps", "category_curves"))
     stop("newdata is supported only for Wright maps, category curves and dashboards.", call. = FALSE)
   if (!is.null(x[["screen_reason"]]) &&
@@ -416,13 +424,13 @@ plot.tidymfrm <- function(x,
         (type == "cut_sensitivity" || length(dots$cut_scores)))
       stop(.mfrm_missing_decision_rule, call. = FALSE)
   }
-  palette_missing <- missing(palette)
+  palette_missing <- is.null(palette)
   if (palette_missing && (type %in% c("dff_support", "dff_review", "dff_contrast", "dff_pairwise",
                                      "group_contrasts", "persons", "slopes", "qc", "dashboard", "dstudy", "dstudy_frontier") ||
       (type == "facet_precision" && !is.null(dots$per_page)) ||
       (type == "wright" && (isTRUE(dots$density_overlay) || !is.null(dots$person_group) ||
        !is.null(dots$rater_display) || !is.null(dots$highlight_raters))))) palette <- "viridis"
-  palette <- match.arg(palette)
+  if (is.null(palette)) palette <- "okabe_ito"
   if (isTRUE(interactive) && !type %in% .mfrm_interactive_types)
     stop("Interactive plots support: ", paste(.mfrm_interactive_types, collapse = ", "), ".", call. = FALSE)
 
@@ -445,6 +453,7 @@ plot.tidymfrm <- function(x,
     } else {
       palette
     }
+    draw_panel <- if (.mfrm_standard_summary(x$fit)) .mfrm_workflow_plot else plot.tidymfrm
     panel_plot <- function(panel, map_args = wright_args) {
       if (panel == "steps" && .mfrm_failed_calibration(x$fit, .mfrm_readiness(x$fit))) {
         return(.mfrm_withheld_panel("Category curves withheld.\nCalibration failed. Check convergence."))
@@ -456,7 +465,7 @@ plot.tidymfrm <- function(x,
       if (panel %in% c("wright", "steps")) args$newdata <- newdata
       if (panel == "persons") args <- c(args, dots[intersect(names(dots), person_keys)])
       if (panel == "wright") args <- c(args, map_args)
-      p <- do.call(plot.tidymfrm, args)
+      p <- do.call(draw_panel, args)
       if (panel == "dstudy") {
         # Reserve room for the reference labels in a half-width panel.
         axis <- p$scales$get_scales("x")

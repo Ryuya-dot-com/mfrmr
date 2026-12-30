@@ -6,7 +6,7 @@
   if (.mfrm_all_fixed_people(fit)) "fixed_anchor" else fit$score_method
 }
 
-.mfrm_report_metadata <- function(wf) {
+.mfrm_report_metadata <- function(wf, fit_summary = summary(wf$fit)) {
   fit <- wf$fit
   if (is.null(fit)) return(list(notes = character()))
   enc <- fit$encoding
@@ -23,8 +23,9 @@
       "Marginal likelihood integrates over the specified ability population. EAP scores depend on the fitted population model."
     else "Marginal likelihood integrates over the specified ability population. The primary person scores use WLE.",
     CML = "Conditional likelihood conditions on person totals to remove ability from facet calibration.")
+  standard <- .mfrm_standard_summary(fit)
   fitting <- data.frame(
-    Model = summary(fit)$model_label, Estimator = fit$method, PersonScoring = scoring,
+    Model = if (standard) fit_summary$model_label else summary(fit)$model_label, Estimator = fit$method, PersonScoring = scoring,
     FitBasis = basis, Whexact = .mfrm_zstd_correction(fit, basis),
     PluginWhexact = control$whexact %||% NA,
     Xtreme = if (fit$method == "JML") control$xtreme %||% NA_real_ else NA_real_,
@@ -40,7 +41,7 @@
     Centering = enc$centering_policy %||% (if (is.null(enc$centering_scope)) NA_character_ else
       if (identical(enc$centering_scope, 1L)) "facet" else "remainder"),
     RatingRows = fit$n_obs, OmittedRatingRows = nrow(wf$data) - fit$n_obs,
-    Converged = isTRUE(fit$converged), InferenceStatus = .mfrm_readiness(fit)$status
+    Converged = isTRUE(fit$converged), InferenceStatus = if (standard) fit_summary$readiness$status else .mfrm_readiness(fit)$status
   )
   extra_notes <- c(
     "Inference readiness checks numerical convergence, quadrature stability, and design rank/boundaries; it does not verify fixed population SDs, external anchor accuracy, or local independence (halo).",

@@ -58,3 +58,53 @@ test_that("interactive legends, hover text and category curves retain labelled r
     }
   }
 })
+
+test_that("a report or dashboard rechecks its own calibration once", {
+  d <- load_mfrmr_data("example_core")
+  wf <- mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score", fit = make_core_mml()) |>
+    step_mfrm_diagnose(cut_scores = list(fair = 2.5))
+  refresh <- mfrmr:::.tidymfrm_refresh
+  n <- 0L
+  local_mocked_bindings(
+    .tidymfrm_refresh = function(...) {
+      n <<- n + 1L
+      refresh(...)
+    },
+    .package = "mfrmr"
+  )
+  p <- plot(wf, type = "dashboard", draw = FALSE)
+  expect_s3_class(p, "tidymfrm_dashboard")
+  expect_identical(n, 1L)
+  held <- unserialize(serialize(wf, NULL))
+  held$fit$converged <- FALSE
+  status <- format_mfrm_table(held, "glance", engine = "data.frame")
+  expect_false(status$inference_ready)
+  expect_identical(n, 2L)
+  original <- summary(wf)
+  expect_true(original$readiness$ready)
+  expect_identical(original$metadata$calibration$InferenceStatus, original$readiness$status)
+  expect_identical(n, 3L)
+})
+
+test_that("one row calculation preserves both grade means and index residuals", {
+  d <- load_mfrmr_data("example_core")
+  grades <- c(1, 1.25, 2.5, 4)
+  d$Score <- grades[d$Score]
+  fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", rating_levels = grades)
+  p <- fitted(fit, type = "probs")
+  std <- residuals(fit, type = "pearson")
+  rows <- mfrmr:::.mfrm_eval_row_predictions
+  n <- 0L
+  local_mocked_bindings(
+    .mfrm_eval_row_predictions = function(...) {
+      n <<- n + 1L
+      rows(...)
+    },
+    .package = "mfrmr"
+  )
+  obs <- augment(fit)
+  expect_identical(n, 1L)
+  expect_equal(obs$Expected, drop(p %*% grades), tolerance = 1e-12)
+  expect_identical(obs$StdResidual, std)
+  expect_identical(obs$ObsProb, p[cbind(seq_len(nrow(p)), match(d$Score, grades))])
+})

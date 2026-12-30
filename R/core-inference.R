@@ -303,7 +303,7 @@
   # An explicit block size always requests the bounded-memory calculation.
   if (missing(block) && N <= 800L && length(groups) <= 10L &&
       all(unlist(sizes, use.names = FALSE) > 0L)) {
-    covariance <- .mfrm_gstudy_centered(groups, variance, sizes)
+    covariance <- .mfrm_gstudy_centered(groups, variance)
     out <- inverse %*% covariance %*% t(inverse)
     # Recompute in the original order near cancellation, the variance floor,
     # or df = 1. Roundoff there can change which intervals are reported.
@@ -319,7 +319,7 @@
   (out + t(out)) / 2
 }
 
-.mfrm_gstudy_centered <- function(groups, variance, sizes) {
+.mfrm_gstudy_centered <- function(groups, variance) {
   # H centers the ratings. With C = H V H, half the trace covariance
   # is the sum of squared entries of Z_s' C Z_t divided by group sizes.
   N <- length(groups[[1L]])
@@ -337,18 +337,7 @@
     }
   }
   means <- rowMeans(V)
-  V <- V - means - rep.int(means, rep.int(N, N)) + mean(means)
-  covariance <- matrix(0, k, k)
-  for (s in seq_len(k)) {
-    # rowsum orders the rows by group ID, matching tabulate().
-    first <- if (in_order[s]) t(V) else t(rowsum(V, groups[[s]], reorder = TRUE))
-    for (j in seq_len(s)) {
-      cells <- if (in_order[j]) first else rowsum(first, groups[[j]], reorder = TRUE)
-      den <- if (in_order[s]) sizes[[j]] else outer(sizes[[j]], sizes[[s]])
-      covariance[s, j] <- covariance[j, s] <- 2 * sum(cells^2 / den)
-    }
-  }
-  covariance
+  mfrm_cpp_centered_trace(V, means, mean(means), lapply(groups, as.integer))
 }
 
 .mfrm_gstudy_blocked <- function(groups, variance, sizes, block) {

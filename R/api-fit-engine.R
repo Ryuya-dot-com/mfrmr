@@ -626,8 +626,9 @@
   }
 
   # L3 Safety Gate 2: Connectivity, multi-facet collinearity rank, & unused endpoint warning
-  conn_pre <- mfrm_cpp_fast_connectivity_spec(enc)
+  # The solver always checks connectivity. Only a pre-fit warning needs it twice.
   if (isTRUE(warn_connectivity)) {
+    conn_pre <- mfrm_cpp_fast_connectivity_spec(enc)
     .mfrm_emit_connectivity_warning(conn_pre, warn_connectivity = TRUE)
     if (isTRUE(conn_pre$connected)) {
       .mfrm_check_design_rank(enc, warn_connectivity = TRUE)

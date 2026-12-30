@@ -963,9 +963,9 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   fit
 }
 
-.mfrm_refresh_inference <- function(fit) {
+.mfrm_refresh_inference <- function(fit, readiness = .mfrm_readiness(fit)) {
   # Post-fit checks can invalidate tables built by the optimizer.
-  fit$readiness <- .mfrm_readiness(fit)
+  fit$readiness <- readiness
   if (identical(fit$method, "MML"))
     fit$population$eap_reliability <- .mfrm_eap_reliability(fit, fit$readiness)
   fit$summary$InferenceReady <- fit$readiness$ready
@@ -988,7 +988,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   fit
 }
 
-.mfrm_eval_quad_step <- function(fit, fine, q, next_q, adaptive_flag, previous = NULL) {
+.mfrm_eval_quad_step <- function(fit, fine, q, next_q, adaptive_flag, previous = NULL, fresh = FALSE) {
   coarse_cov <- fit$xi_covariance_model
   fine_cov <- fine$xi_covariance_model
   parameter_delta <- covariance_delta <- standard_error_delta <- Inf
@@ -1052,7 +1052,12 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
     stable = stable,
     status = if (stable) "stable_at_checked_orders" else "quadrature_review_required"
   )
-  .mfrm_refresh_inference(fine)
+  # Only a just-formatted fit has a current audit. Stable integration
+  # adds no hold. Recheck unstable, withheld and externally supplied fits.
+  if (fresh && stable && isTRUE(fine$readiness$ready)) {
+    .mfrm_validate_fit(fine)
+    .mfrm_refresh_inference(fine, fine$readiness)
+  } else .mfrm_refresh_inference(fine)
 }
 
 .mfrm_run_quad_sequence <- function(fit, adaptive, limit, initial = fit$control$quad_points) {
@@ -1158,7 +1163,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   fine <- .mfrm_format_result(fit$encoding, raw, fit$method, fit$score_method,
     control$xtreme, control, fit$elapsed_sec + proc.time()[[3L]] - t0,
     refinement = TRUE, cached_audits = .mfrm_quad_cached_audits(fit))
-  .mfrm_eval_quad_step(fit, fine, q, control$quad_points, control$adaptive_quad, previous)
+  .mfrm_eval_quad_step(fit, fine, q, control$quad_points, control$adaptive_quad, previous, fresh = TRUE)
 }
 
 .mfrm_run_quad_sequence_batch <- function(fits_sub, adaptive, limits, initials, threads = 1L) {
@@ -1238,7 +1243,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
         ctrl$xtreme, ctrl, f$elapsed_sec + dt,
         refinement = TRUE, cached_audits = .mfrm_quad_cached_audits(f)
       )
-      fine <- .mfrm_eval_quad_step(f, fine, qs[pos], ctrl$quad_points, ctrl$adaptive_quad, previous[[i]])
+      fine <- .mfrm_eval_quad_step(f, fine, qs[pos], ctrl$quad_points, ctrl$adaptive_quad, previous[[i]], fresh = TRUE)
       histories[[i]][[length(histories[[i]]) + 1L]] <<- fine$quadrature_check
       cur_list[[i]] <<- fine
     }

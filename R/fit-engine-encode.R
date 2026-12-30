@@ -2,9 +2,9 @@
 # Fit engine: dataset encoding, anchor compilation, step maps, and category support
 # ==============================================================================
 
-.mfrm_sort_levels <- function(v) {
+.mfrm_sort_levels <- function(v, labels = as.character(v)) {
   if (is.factor(v)) return(levels(droplevels(v)))
-  u <- unique(as.character(v))
+  u <- unique(labels)
   u <- u[!is.na(u) & nzchar(u)]
   num <- suppressWarnings(as.numeric(u))
   if (length(u) > 0L && !anyNA(num) && !anyDuplicated(num)) {
@@ -640,7 +640,7 @@
   K <- n_cat - 1L
 
   p_chr <- as.character(data[[person]])
-  p_levels <- .mfrm_sort_levels(data[[person]])
+  p_levels <- .mfrm_sort_levels(data[[person]], p_chr)
   person0 <- match(p_chr, p_levels) - 1L
   n_person <- length(p_levels)
 
@@ -652,10 +652,11 @@
   facet_mat0 <- matrix(0L, nrow = nrow(data), ncol = n_base_facets)
   for (f in seq_len(n_base_facets)) {
     fc <- base_facets[f]
-    lv <- .mfrm_sort_levels(data[[fc]])
+    labels <- as.character(data[[fc]])
+    lv <- .mfrm_sort_levels(data[[fc]], labels)
     facet_levels[[f]] <- lv
     facet_n_levels[f] <- length(lv)
-    facet_mat0[, f] <- match(as.character(data[[fc]]), lv) - 1L
+    facet_mat0[, f] <- match(labels, lv) - 1L
   }
 
   check_facets <- function(x, argument) {

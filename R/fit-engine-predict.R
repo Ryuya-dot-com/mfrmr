@@ -539,10 +539,8 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
     }
     if (!is.null(enc$rating_levels)) {
         colnames(ev$probs) <- as.character(enc$rating_levels)
-        if (type == "response") {
-            origin <- enc$rating_levels[1L]
-            ev$expected <- origin + as.vector(ev$probs %*% (enc$rating_levels - origin))
-        }
+        if (type == "response")
+            ev$expected <- .mfrm_response_mean(ev, enc$rating_levels)
     }
     if (identical(type, "probs"))
         return(ev$probs)
@@ -585,14 +583,27 @@ fitted.mfrm_fit <- function(object, type = c("response", "probs", "prob"), ...) 
 residuals.mfrm_fit <- function(object, type = c("response", "pearson", "standardized"), ...) {
     .mfrm_validate_fit(object)
     type <- match.arg(type)
+    .mfrm_row_residuals(.mfrm_fitted_rows(object), object$encoding, type)
+}
+
+.mfrm_response_mean <- function(ev, levels) {
+    if (is.null(levels)) return(ev$expected)
+    origin <- levels[1L]
+    origin + as.vector(ev$probs %*% (levels - origin))
+}
+
+.mfrm_fitted_rows <- function(object) {
     .mfrm_require_step_prediction(object)
     enc <- object$encoding
     th_row <- object$person$Estimate[enc$person0 + 1L]
     base_eta <- .mfrm_fitted_offset(object)
-    ev <- .mfrm_eval_row_predictions(eta_vec = th_row + base_eta, step_cum = object$step_cumulative, step_group0 = enc$step_group0,
+    .mfrm_eval_row_predictions(eta_vec = th_row + base_eta, step_cum = object$step_cumulative, step_group0 = enc$step_group0,
         step_cat_min = enc$step_cat_min, step_cat_max = enc$step_cat_max, rating_min = enc$rating_min, alpha_vec = if (!is.null(object$slopes))
             object$alpha_obs
         else NULL, theta_vec = th_row, base_eta_vec = base_eta, slope_formula = enc$slope_formula %||% 0L)
+}
+
+.mfrm_row_residuals <- function(ev, enc, type) {
     if (type == "response" && !is.null(enc$rating_levels)) {
         grades <- enc$rating_levels - enc$rating_levels[1L]
         return(grades[enc$score0 + 1L] - as.vector(ev$probs %*% grades))

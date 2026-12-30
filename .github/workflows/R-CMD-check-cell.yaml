@@ -61,10 +61,10 @@ jobs:
           # This branch tests one source archive on every platform.
           paths=(. ':(exclude).github' ':(exclude).gitignore')
           source_id=$(git ls-files --stage -z -- "${paths[@]}" | git hash-object --stdin)
-          test "$source_id" = f2846143696ea9445583658ce8a858418bbbe7d6
+          test "$source_id" = 5599e3e3f606c79e779c4d471f983a4ac61562b5
           git diff --quiet HEAD -- "${paths[@]}"
           archive=.github/check-archives/mfrmr_0.4.26.tar.gz
-          expected=facec4dd8fc06ed00e9d14faf08b0ea398b3e5ca049261981c184a1689c79b74
+          expected=ed8ebc9119dccbadde7f065f5c150f955101bbc9bee987348b3a68861ea7f389
           if command -v sha256sum >/dev/null; then
             echo "$expected  $archive" | sha256sum -c -
           else
@@ -259,6 +259,30 @@ jobs:
           export R_LIBS="$(cygpath -am "$out/check/mfrmr.Rcheck")"
           Rscript --vanilla -e 'stopifnot(normalizePath(find.package("mfrmr")) == normalizePath(file.path(Sys.getenv("R_LIBS"), "mfrmr")))'
           Rscript --vanilla scripts/run-regression.R . cran "$out/file-times"
+          Rscript --vanilla .github/check-archives/profile-tests.R . cran "$out/profile"
+
+      - name: Profile both installed versions after the four checks
+        if: inputs.pair > 0
+        shell: bash
+        env:
+          PAIR: ${{ inputs.pair }}
+          OMP_NUM_THREADS: 1
+          OPENBLAS_NUM_THREADS: 1
+          VECLIB_MAXIMUM_THREADS: 1
+          MKL_NUM_THREADS: 1
+          BLIS_NUM_THREADS: 1
+        run: |
+          set -eu
+          out=validation-results/release-check
+          mkdir -p "$out/profile"
+          order="baseline candidate"
+          if (( PAIR % 2 == 0 )); then order="candidate baseline"; fi
+          for role in $order; do
+            dir="$out"
+            if [[ $role == baseline ]]; then dir="$out/paired/1"; fi
+            Rscript --vanilla .github/check-archives/profile.R "$PAIR" "$role" \
+              "$dir/check/mfrmr.Rcheck" "$dir/mfrmr_0.4.26.tar.gz" "$out/profile"
+          done
 
       - name: Upload check results
         if: always()
@@ -283,6 +307,7 @@ jobs:
             validation-results/release-check/file-times/*.csv
             validation-results/release-check/file-times/*.txt
             validation-results/release-check/paired
+            validation-results/release-check/profile/*.csv
           if-no-files-found: ignore
 
       - name: Verify retained package-check results
@@ -326,7 +351,7 @@ jobs:
           for (i in 1:4) {
             path <- if (i == 2L) root else file.path(series, i)
             old <- runs$Role[i] == "baseline"
-            id <- if (old) "7c9d8401d401c69b34e449d66dd2cb831a0aa0069a689d3e64235d1e67b2e126" else Sys.getenv("EXPECTED_ARCHIVE_SHA256")
+            id <- if (old) "facec4dd8fc06ed00e9d14faf08b0ea398b3e5ca049261981c184a1689c79b74" else Sys.getenv("EXPECTED_ARCHIVE_SHA256")
             r <- readRDS(file.path(path, "release-check-receipt.rds"))
             t <- readRDS(file.path(path, "check-timing.rds"))
             stopifnot(r$SourceTarballSHA256 == id, t$TarballSHA256 == id,

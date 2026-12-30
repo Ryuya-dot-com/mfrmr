@@ -961,6 +961,22 @@ print.mfrm_fit <- function(x, ...) {
     overview
 }
 
+# Workflow checks need fresh inference status, without constructing all the
+# display tables. Preserve summary dispatch for subclasses and replacements.
+.mfrm_standard_summary <- function(fit) {
+    identical(class(fit), "mfrm_fit") &&
+        identical(utils::getS3method("summary", "mfrm_fit"), summary.mfrm_fit)
+}
+
+.mfrm_workflow_overview <- function(fit) {
+    if (!.mfrm_standard_summary(fit)) return(summary(fit))
+    .mfrm_validate_fit(fit)
+    fit <- .mfrm_refresh_steps(fit)
+    if (identical(fit$method, "JML")) fit$boundary_audit <- .mfrm_current_boundary(fit)
+    list(readiness = .mfrm_readiness(fit),
+         model_label = .mfrm_model_label(fit$model, unique(fit$slopes$Facet)))
+}
+
 
 summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet = "Rater",
                              response_id = NULL, level = 0.95, se_type = "model", tolerance = NULL,
@@ -1044,7 +1060,7 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
                                         population_alternative = population_alternative)
     if (!is.null(group_contrasts))
         out$group_contrasts <- .mfrm_requested_groups(object, group_contrasts, level, se_type)
-    out$methods_specification <- .mfrm_methods_specification_text(object)
+    out$methods_specification <- .mfrm_methods_specification_text(object, readiness = readiness)
     out$population$eap_reliability <- .mfrm_eap_reliability(object, readiness)
     out$migration <- .mfrm_migration(object)
     out$person_intervals <- .mfrm_review_person_intervals(object, readiness)

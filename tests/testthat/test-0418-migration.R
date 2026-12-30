@@ -66,7 +66,8 @@ test_that("Cutoffs use raw Fair averages and separate intervals from decisions",
   expect_gt(n_pass[tab$CutFairM == at], n_pass[tab$CutFairM == at + 1e-10])
   p <- plot(wf, "cut_sensitivity", cut_grid = grid, draw = FALSE)
   expect_equal(attr(p, "cut_table", exact = TRUE), tab)
-  expect_match(render_mfrm_report(wf, include_rater_cards = FALSE), "Finite 95% model intervals: 46 of 48", fixed = TRUE)
+  decision_report <- render_mfrm_report(wf, include_rater_cards = FALSE)
+  expect_match(decision_report, "Finite 95% model intervals: 46 of 48", fixed = TRUE)
   old <- wf
   old$diagnostics$min_obs_for_decision <- NULL
   a <- summary(old)
@@ -75,7 +76,8 @@ test_that("Cutoffs use raw Fair averages and separate intervals from decisions",
   expect_equal(a$migration$cut_scores, sort(grid))
   expect_error(plot(old, "cut_sensitivity", draw = FALSE), "min_obs_for_decision")
   expect_error(plot(old, "persons", draw = FALSE), "min_obs_for_decision")
-  expect_match(render_mfrm_report(old, include_rater_cards = FALSE), "Cutoff decisions withheld")
+  legacy_report <- render_mfrm_report(old, include_rater_cards = FALSE)
+  expect_match(legacy_report, "Cutoff decisions withheld")
   expect_identical(old$diagnostics$decisions, wf$diagnostics$decisions)
   again <- step_mfrm_diagnose(old, cut_scores = grid, min_obs_for_decision = 2)
   expect_equal(summary(again)$decisions, s$decisions)

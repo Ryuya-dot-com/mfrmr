@@ -235,11 +235,13 @@
     add(which(input$keep & input$weights != 1), weight, "nonunit_weight")
   }
   kept <- which(input$keep)
-  repeats <- .mfrm_cell_duplicates(input$data[kept, ids, drop = FALSE])
+  cells <- if (all(input$keep) && identical(class(input$data), "data.frame"))
+    input$data[ids] else input$data[kept, ids, drop = FALSE]
+  repeats <- .mfrm_cell_duplicates(cells)
   add(kept[repeats], NA_character_,
       if (identical(repeat_policy, "independent")) "independent_repeat" else "repeated_cell")
-  if (!length(events)) return(data.frame(InputRow = integer(), Column = character(),
-                                         Reason = character(), Retained = logical()))
+  if (!length(events)) return(list2DF(list(InputRow = integer(), Column = character(),
+                                          Reason = character(), Retained = logical())))
   out <- do.call(rbind, events)
   out <- out[order(out$InputRow, out$Reason, out$Column), , drop = FALSE]
   rownames(out) <- NULL

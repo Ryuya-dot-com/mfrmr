@@ -81,9 +81,21 @@
   keep <- input$keep
   d <- input$data[keep, , drop = FALSE]
 
-  exp_y <- as.numeric(stats::fitted(fit, type = "response"))
-  std_res <- as.numeric(stats::residuals(fit, type = "pearson"))
-  probs <- stats::fitted(fit, type = "probs")
+  # The standard methods use the same conditional distribution. Do not
+  # bypass subclasses or externally registered scoring methods.
+  if (identical(class(fit), "mfrm_fit") && (is.null(fit$slopes) || isTRUE(nrow(fit$slopes) > 0L)) &&
+      identical(utils::getS3method("fitted", "mfrm_fit"), fitted.mfrm_fit) &&
+      identical(utils::getS3method("residuals", "mfrm_fit"), residuals.mfrm_fit)) {
+    .mfrm_validate_fit(fit)
+    ev <- .mfrm_fitted_rows(fit)
+    exp_y <- as.numeric(.mfrm_response_mean(ev, fit$encoding$rating_levels))
+    std_res <- as.numeric(.mfrm_row_residuals(ev, fit$encoding, "pearson"))
+    probs <- ev$probs
+  } else {
+    exp_y <- as.numeric(stats::fitted(fit, type = "response"))
+    std_res <- as.numeric(stats::residuals(fit, type = "pearson"))
+    probs <- stats::fitted(fit, type = "probs")
+  }
   y_idx <- as.integer(round(input$score[keep] - fit$rating_min)) + 1L
   prob_obs <- probs[cbind(seq_len(nrow(d)), y_idx)]
   obs_orig <- as.numeric(d[[score]])
@@ -1245,7 +1257,7 @@ step_mfrm_measure <- function(wf,
         Method = fm$method,
         ScoreMethod = .mfrm_person_scoring_label(fm),
         Converged = fm$converged,
-        InferenceStatus = summary(fm)$readiness$status,
+        InferenceStatus = .mfrm_workflow_overview(fm)$readiness$status,
         PopulationFormula = if (m == "MML" && !is.null(fm$encoding$pop_formula))
           deparse1(fm$encoding$pop_formula) else NA_character_,
         FixedSD = if (m == "MML" && (fm$encoding$pop_mode == 0L || isTRUE(fm$encoding$fix_pop_sd)))
@@ -1273,7 +1285,7 @@ step_mfrm_measure <- function(wf,
   wf$bootstrap_reason <- NULL
   if (is.numeric(bootstrap) && bootstrap >= 2L) {
     B <- as.integer(bootstrap)[1L]
-    readiness <- .mfrm_test_readiness(fit, summary(fit)$readiness)
+    readiness <- .mfrm_test_readiness(fit, .mfrm_workflow_overview(fit)$readiness)
     if (!isTRUE(readiness$ready)) {
       wf$bootstrap_reason <- paste("The source calibration requires review:",
                                    paste(readiness$reason_codes, collapse = ", "))
@@ -1999,7 +2011,7 @@ step_mfrm_diagnose <- function(wf,
   rf <- fit$facets[fit$facets$Facet == sp$rater_facet, , drop = FALSE]
   resolved_fit_method <- .mfrm_resolve_fit_method(rf, fit$method, fit_method)
   rf <- .mfrm_report_facet_locations(fit, rf)
-  r_chk <- .mfrm_test_readiness(fit, summary(fit)$readiness)
+  r_chk <- .mfrm_test_readiness(fit, .mfrm_workflow_overview(fit)$readiness)
   raters_tbl <- tibble::as_tibble(rf)
 
   obs_res <- .tidymfrm_observation_residuals(wf$data, sp$person, sp$facets, sp$score, fit)
@@ -2468,7 +2480,7 @@ anova.tidymfrm <- function(object, ..., nested = TRUE) {
   names(fits) <- labels
   fit_env <- list2env(fits, parent = environment())
   comparison <- do.call(stats::anova, c(lapply(labels, as.name), list(nested = nested)), envir = fit_env)
-  comparison$table$InferenceStatus <- vapply(fits, function(fit) summary(fit)$readiness$status, character(1))
+  comparison$table$InferenceStatus <- vapply(fits, function(fit) .mfrm_workflow_overview(fit)$readiness$status, character(1))
   comparison
 }
 
@@ -2703,7 +2715,7 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
       person_intervals = fit_summary$person_intervals,
       overview = if (!is.null(fit_summary)) fit_summary$overview else NULL,
       near_boundary = if (!is.null(fit_summary)) fit_summary$near_boundary else NULL,
-      metadata = .mfrm_report_metadata(object),
+      metadata = .mfrm_report_metadata(object, fit_summary),
       migration = .tidymfrm_migration(object),
       g_study_provenance = .mfrm_gstudy_provenance(object$gtheory),
       variance_policy = .mfrm_variance_policy(object$gtheory),
@@ -2757,7 +2769,8 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
       dff_mh_persons = dff$mh_persons,
       decisions = if (!is.null(object$diagnostics)) object$diagnostics$decisions else NULL,
       methods_specification = if (!is.null(object$fit)) {
-        .mfrm_methods_specification_text(object$fit, n_input_rows = nrow(object$data), wf = object)
+        .mfrm_methods_specification_text(object$fit, n_input_rows = nrow(object$data), wf = object,
+                                         readiness = fit_summary$readiness)
       } else {
         NULL
       }

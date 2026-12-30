@@ -95,6 +95,7 @@ test_that("interval decisions survive workflow, rendering and display-only targe
   expect_true(all(p$data$Decision == "Supported"))
   expect_equal(p$data$Upper, z$PhiUpper)
   expect_equal(saved$gtheory$targets[["Phi"]], .80)
-  expect_match(render_mfrm_report(saved, include_rater_cards = FALSE), "Interval evidence for Phi")
+  interval_report <- render_mfrm_report(saved, include_rater_cards = FALSE)
+  expect_match(interval_report, "Interval evidence for Phi")
   expect_silent(ggplot2::ggplot_build(plot(saved, type = "dstudy_frontier")))
 })

@@ -69,8 +69,10 @@ test_that("uneven grades drive Fair(M), decisions, row summaries, cards and plot
   use <- card$tables[["Category usage by criterion"]]
   expect_equal(unname(colSums(use[paste0("Cat_", grade)])), tabulate(index[x$Rater == "R01"], 4L))
   expect_equal(range(use$AllowedMin, use$AllowedMax), range(grade))
-  expect_match(render_mfrm_report(w), "ordered grades 0.5, 1, 1.5, 3.5", fixed = TRUE)
-  expect_match(render_mfrm_report(w, style = "default"), "0.5 to 3.5", fixed = TRUE)
+  ordered_report <- render_mfrm_report(w)
+  expect_match(ordered_report, "ordered grades 0.5, 1, 1.5, 3.5", fixed = TRUE)
+  default_report <- render_mfrm_report(w, style = "default")
+  expect_match(default_report, "0.5 to 3.5", fixed = TRUE)
   for (context in list(NULL, x[1, fs]))
     expect_equal(levels(plot(w, type = "category_curves", newdata = context, draw = FALSE)$data$Category),
                  as.character(grade))
