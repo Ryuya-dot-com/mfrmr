@@ -181,23 +181,31 @@
   member <- function(rows) {
     lp <- matrix(w, length(theta), length(eta))
     if (variance_score) u <- info <- shared_u <- shared_info <- 0
+    last <- NULL
     for (i in rows) {
-      x <- theta - alpha[i]
-      if (shared[i]) x <- outer(x, eta, "+")
+      # Equal steps, severity and loading give the same category curve.
+      # Retain just the last curve on this grid, including its derivatives.
       beta <- steps[[criterion[i]]]
-      score_logit <- logit <- log_norm <- 0
-      if (variance_score) expected <- spread <- 0
-      for (k in seq_along(beta)) {
-        logit <- logit + x - beta[k]
-        log_norm <- pmax(log_norm, logit) + log1p(exp(-abs(log_norm - logit)))
-        if (variance_score) {
-          # Update the category mean and variance as each mass enters the sum.
-          prob <- exp(logit - log_norm)
-          diff <- k - expected
-          spread <- (1 - prob) * (spread + prob * diff^2)
-          expected <- expected + prob * diff
+      if (is.null(last) || shared[i] != shared[last] || y[i] != y[last] ||
+          !identical(alpha[i], alpha[last], num.eq = FALSE) ||
+          !identical(beta, steps[[criterion[last]]], num.eq = FALSE)) {
+        x <- theta - alpha[i]
+        if (shared[i]) x <- outer(x, eta, "+")
+        score_logit <- logit <- log_norm <- 0
+        if (variance_score) expected <- spread <- 0
+        for (k in seq_along(beta)) {
+          logit <- logit + x - beta[k]
+          log_norm <- pmax(log_norm, logit) + log1p(exp(-abs(log_norm - logit)))
+          if (variance_score) {
+            # Update the category mean and variance as each mass enters the sum.
+            prob <- exp(logit - log_norm)
+            diff <- k - expected
+            spread <- (1 - prob) * (spread + prob * diff^2)
+            expected <- expected + prob * diff
+          }
+          if (y[i] == k) score_logit <- logit
         }
-        if (y[i] == k) score_logit <- logit
+        last <- i
       }
       lp <- lp + (score_logit - log_norm)
       if (variance_score) {
@@ -233,9 +241,21 @@
   if (variance_score)
     scores <- matrix(0, length(groups), 2L, dimnames = list(groups, c("theta_variance", "group_variance")))
   members <- split(seq_along(people), match(membership, groups))
+  previous <- NULL
   for (g in seq_along(groups)) {
     idx <- members[[g]]
-    m <- lapply(by_person[idx], member)
+    m <- vector("list", length(idx))
+    for (j in seq_along(idx)) {
+      rows <- by_person[[idx[j]]]
+      # Conditional on eta, a member's integral depends only on these
+      # ordered inputs. Every member still contributes to the group product.
+      pattern <- list(criterion[rows], alpha[rows], shared[rows], y[rows])
+      if (!identical(pattern, previous, num.eq = FALSE)) {
+        previous_result <- member(rows)
+        previous <- pattern
+      }
+      m[[j]] <- previous_result
+    }
     # One prior and one outer integral per group, regardless of its size.
     lp <- Reduce("+", lapply(m, `[[`, "loglik"), init = log_prior)
     if (!is.finite(max(lp))) stop("Nonfinite group log likelihood.")

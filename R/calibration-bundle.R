@@ -613,7 +613,22 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
 }
 
 .mfrm_score_deletions <- function(parameters, retained, rows, scores, facet, cuts) {
-  person <- match(as.character(retained[[parameters$encoding$person_col]]), scores$Person)
+  rescore <- function(keep, base) {
+    after <- base[c("Person", "Estimate", "SE", "Status")]
+    after$Estimate[] <- after$SE[] <- NA_real_
+    after$Status[] <- "no_usable_ratings"
+    if (any(keep)) {
+      pars <- lapply(rows, function(x) x[keep])
+      reduced <- .mfrm_fixed_wle(parameters, retained[keep, , drop = FALSE], pars, warn = FALSE)
+      after[match(reduced$Person, base$Person), ] <- reduced
+    }
+    after
+  }
+  .mfrm_deletion_influence(retained, parameters$encoding$person_col, scores, facet, cuts, rescore)
+}
+
+.mfrm_deletion_influence <- function(retained, person_col, scores, facet, cuts, rescore) {
+  person <- match(as.character(retained[[person_col]]), scores$Person)
   level <- as.character(retained[[facet]])
   levels <- unique(level)
   # Only people exposed to the omitted level need rescoring.
@@ -623,14 +638,7 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
     affected <- which(count > 0L)
     keep <- !removed & person %in% affected
     base <- scores[affected, , drop = FALSE]
-    after <- base[c("Person", "Estimate", "SE", "Status")]
-    after$Estimate[] <- after$SE[] <- NA_real_
-    after$Status[] <- "no_usable_ratings"
-    if (any(keep)) {
-      pars <- lapply(rows, function(x) x[keep])
-      reduced <- .mfrm_fixed_wle(parameters, retained[keep, , drop = FALSE], pars, warn = FALSE)
-      after[match(reduced$Person, base$Person), ] <- reduced
-    }
+    after <- rescore(keep, base)
     valid <- base$Status %in% "converged" & after$Status %in% "converged" &
       is.finite(base$Estimate) & is.finite(after$Estimate)
     d <- data.frame(Facet = rep(unname(facet), nrow(base)), Level = rep(omit, nrow(base)),
@@ -853,47 +861,9 @@ score_mfrm_bundle <- function(bundle, newdata, leave_one_out = NULL, cut_scores 
 }
 
 .mfrm_testlet_score_deletions <- function(parameters, retained, w_kept, scores, facet, cuts) {
-  pr <- parameters$prep
-  person <- match(as.character(retained[[pr$person_col]]), scores$Person)
-  level <- as.character(retained[[facet]])
-  levels <- unique(level)
-  check <- function(omit) {
-    removed <- level == omit
-    count <- tabulate(person[removed], nbins = nrow(scores))
-    affected <- which(count > 0L)
-    keep <- !removed & person %in% affected
-    base <- scores[affected, , drop = FALSE]
-    after <- .testlet_person_scores(parameters, retained[keep, , drop = FALSE],
-                                    base$Person, w_kept[keep], warn = FALSE)
-    valid <- base$Status %in% "converged" & after$Status %in% "converged" &
-      is.finite(base$Estimate) & is.finite(after$Estimate)
-    d <- data.frame(Facet = rep(unname(facet), nrow(base)), Level = rep(omit, nrow(base)),
-      Person = base$Person, RemovedRows = count[affected], BaselineEstimate = base$Estimate,
-      Estimate = after$Estimate, Change = after$Estimate - base$Estimate,
-      BaselineSE = base$SE, SE = after$SE, BaselineStatus = base$Status, Status = after$Status,
-      Comparable = valid, row.names = NULL, stringsAsFactors = FALSE)
-    d$Change[!valid] <- NA_real_
-    s <- data.frame(Facet = unname(facet), Level = omit, Affected = nrow(d),
-      Comparable = sum(valid), Unavailable = sum(!valid),
-      MeanAbsChange = if (any(valid)) mean(abs(d$Change[valid])) else NA_real_,
-      MaxAbsChange = if (any(valid)) max(abs(d$Change[valid])) else NA_real_,
-      stringsAsFactors = FALSE)
-    if (!is.null(cuts)) {
-      d$BaselineCategory <- base$Category
-      d$Category <- .mfrm_score_category(after, cuts,
-        lower = identical(attr(scores, "direction", exact = TRUE)$decision, "lower"))
-      d$DecisionChanged <- d$Category != d$BaselineCategory
-      s$Higher <- sum(d$Category[valid] > d$BaselineCategory[valid])
-      s$Lower <- sum(d$Category[valid] < d$BaselineCategory[valid])
-      s$Changed <- s$Higher + s$Lower
-    }
-    list(detail = d, summary = s)
+  rescore <- function(keep, base) {
+    .testlet_person_scores(parameters, retained[keep, , drop = FALSE],
+                           base$Person, w_kept[keep], warn = FALSE)
   }
-  if (!length(levels)) {
-    empty <- check(NA_character_)
-    return(list(influence = empty$detail, influence_summary = empty$summary[0L, ]))
-  }
-  parts <- lapply(levels, check)
-  list(influence = do.call(rbind, lapply(parts, "[[", "detail")),
-       influence_summary = do.call(rbind, lapply(parts, "[[", "summary")))
+  .mfrm_deletion_influence(retained, parameters$prep$person_col, scores, facet, cuts, rescore)
 }

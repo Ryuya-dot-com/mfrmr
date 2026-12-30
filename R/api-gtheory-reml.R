@@ -23,10 +23,9 @@
   fixed_idx <- match(fixed_facets, all_factors)
   rand_idx <- match(random_facets, all_factors)
 
-  fac_int <- lapply(all_factors, function(col) as.integer(factor(data[[col]])))
-  names(fac_int) <- all_factors
-  fac_levels <- lapply(all_factors, function(col) levels(factor(data[[col]])))
-  names(fac_levels) <- all_factors
+  factors <- stats::setNames(lapply(all_factors, function(col) factor(data[[col]])), all_factors)
+  fac_int <- lapply(factors, as.integer)
+  fac_levels <- lapply(factors, levels)
   fac_n_levels <- vapply(fac_int, max, integer(1))
   N <- nrow(data)
 
@@ -164,28 +163,8 @@
   contains_person <- comp_roles %in% c("universe", "relative_and_absolute")
 
   # Harmonic counts per random facet (nested relative to ancestors)
-  ancestors_of <- function(idx) {
-    anc <- integer(0)
-    frontier <- idx
-    while (length(frontier) > 0L) {
-      pars <- nest_parent_idx[nest_child_idx %in% frontier]
-      pars <- setdiff(pars, anc)
-      anc <- c(anc, pars)
-      frontier <- pars
-    }
-    anc
-  }
-  obs_n_per_rand <- vapply(seq_along(random_facets), function(f) {
-    f_idx <- rand_idx[f]
-    anc <- ancestors_of(f_idx)
-    base_cols <- sort(unique(c(1L, anc)))
-    parent_cid <- .mfrm_gstudy_cell_id(fac_int, fac_n_levels, base_cols)
-    joint_cid <- .mfrm_gstudy_cell_id(fac_int, fac_n_levels, sort(unique(c(base_cols, f_idx))))
-    ub <- unique(cbind(parent_cid, joint_cid))
-    cnt_p <- tabulate(ub[, 1L], nbins = max(parent_cid))
-    cnt_p <- cnt_p[cnt_p > 0L]
-    length(cnt_p) / sum(1 / cnt_p)
-  }, numeric(1))
+  obs_n_per_rand <- .mfrm_gstudy_harmonic(fac_int, fac_n_levels, rand_idx,
+                                          nest_child_idx, nest_parent_idx)
   names(obs_n_per_rand) <- random_facets
 
   # Exact observed variance multipliers using per-person fixed-weight normalized rows
@@ -684,105 +663,17 @@
                               facet_roles = NULL, fixed_weights = NULL, include_vcov = TRUE) {
   t0 <- proc.time()[[3L]]
   missing <- match.arg(missing)
-  if (!is.data.frame(data) || nrow(data) == 0L) {
-    stop("`data` must be a non-empty data.frame.", call. = FALSE)
-  }
-  score_cols <- as.character(scores %||% score)
-  if (length(score_cols) < 1L || anyNA(score_cols) || any(!nzchar(score_cols))) {
-    stop("Supply at least one score column name in `score` or `scores`.", call. = FALSE)
-  }
-  facets <- unname(as.character(facets))
-  if (!is.character(facets) || length(facets) < 1L || anyNA(facets) || any(!nzchar(trimws(facets))) ||
-      anyDuplicated(facets) || person %in% facets || any(score_cols %in% c(person, facets))) {
-    stop("`facets` must name distinct non-person columns disjoint from `person` and `scores`.", call. = FALSE)
-  }
-  req <- unique(c(person, facets, score_cols))
-  miss <- setdiff(req, names(data))
-  if (length(miss) > 0L) {
-    stop("Missing column(s) in `data`: ", paste(miss, collapse = ", "),
-         " (available columns: ", paste(names(data), collapse = ", "),
-         "). Specify your column names via `person = ...`, `facets = c(...)`, and `score = ...`.",
-         call. = FALSE)
-  }
-  if (anyDuplicated(score_cols) || anyDuplicated(names(data)[names(data) %in% req]))
-    stop("Each selected G-study column name must be unique.", call. = FALSE)
-  if (length(facets) > 4L) {
-    stop(errorCondition("The G-Study supports up to four non-person facets. Supply a subset with `g_facets` in mfrm_analysis(), or with `facets` in mfrm_g_study().",
-                        class = "mfrm_gstudy_unavailable"))
-  }
-  all_factors <- c(person, facets)
-  if (!is.null(nesting) && length(nesting) > 0L) {
-    if (!is.character(nesting) || is.null(names(nesting)) || anyNA(names(nesting)) ||
-        any(!nzchar(names(nesting))) || anyNA(nesting)) {
-      stop("`nesting` must be a named character vector `c(Child = 'Parent')`.", call. = FALSE)
-    }
-    ch_nms <- names(nesting)
-    pa_nms <- unname(as.character(nesting))
-    if (anyDuplicated(ch_nms)) stop("`nesting` cannot declare multiple parents for the same facet.", call. = FALSE)
-    if (any(!ch_nms %in% facets) || any(!pa_nms %in% all_factors) || any(ch_nms == pa_nms)) {
-      stop("`nesting` children must be in `facets` and parents in `c(person, facets)`.", call. = FALSE)
-    }
-    parent_map <- stats::setNames(pa_nms, ch_nms)
-    for (ch in ch_nms) {
-      seen <- ch
-      cur <- parent_map[[ch]]
-      while (!is.null(cur) && cur %in% names(parent_map)) {
-        if (cur %in% seen) stop("`nesting` must form an acyclic hierarchy (cycle detected).", call. = FALSE)
-        seen <- c(seen, cur)
-        cur <- parent_map[[cur]]
-      }
-    }
-  }
-  if (!is.null(facet_roles)) {
-    if (!is.character(facet_roles) || !is.null(dim(facet_roles)) || anyDuplicated(names(facet_roles)) ||
-        !setequal(names(facet_roles), facets) || !all(facet_roles %in% c("random", "fixed"))) {
-      stop("Name every non-person facet column once in `facet_roles`, using 'random' or 'fixed'.", call. = FALSE)
-    }
-    if (!any(facet_roles == "random")) {
-      stop("At least one random facet is required. With all facets fixed, these cells cannot identify repeat-measurement error.",
-           call. = FALSE)
-    }
-  }
-  for (id_col in all_factors) {
-    x <- data[[id_col]]
-    if (!is.null(dim(x)) || !(is.factor(x) || (!is.object(x) && (is.character(x) || is.logical(x) ||
-        (is.numeric(x) && !is.complex(x))))) ||
-        (is.numeric(x) && any(!is.na(x) & !is.finite(x))) ||
-        any(!is.na(x) & !nzchar(trimws(as.character(x))))) {
-      stop("Factor identifiers must be finite, nonmissing, nonblank labels.", call. = FALSE)
-    }
-  }
-  for (sc_col in score_cols) {
-    x <- data[[sc_col]]
-    if (!is.numeric(x) || is.object(x) || is.complex(x) || !is.null(dim(x)) ||
-        any(!is.na(x) & !is.finite(x))) {
-      stop("All selected scores must be finite numeric values or NA; correct invalid scores explicitly.", call. = FALSE)
-    }
-  }
+  input <- .mfrm_gstudy_input(data, person, facets, score, scores, nesting, weights, missing, facet_roles)
+  facets <- input$facets
+  data <- input$data
+  score_cols <- input$scores
   P_sc <- length(score_cols)
-  w_vec <- .mfrm_score_weights(weights, score_cols)
-
-  Y_raw <- as.matrix(data[, score_cols, drop = FALSE])
-  storage.mode(Y_raw) <- "double"
-  keep <- rowSums(!is.finite(Y_raw)) == 0L & !is.na(data[[person]])
-  for (fc in facets) keep <- keep & !is.na(data[[fc]])
-  n_input <- nrow(data)
-  input_levels <- NULL
-  if (!all(keep)) {
-    if (identical(missing, "error")) {
-      stop("Missing values are not allowed with missing = 'error'.", call. = FALSE)
-    }
-    fixed <- names(facet_roles)[facet_roles == "fixed"]
-    input_levels <- stats::setNames(lapply(fixed, function(f) levels(factor(data[[f]]))), fixed)
-    data <- data[keep, , drop = FALSE]
-    Y_raw <- Y_raw[keep, , drop = FALSE]
-  }
+  w_vec <- input$weights
+  Y_raw <- input$y
   N <- nrow(Y_raw)
-  if (N < 2L) {
-    stop(errorCondition("At least 2 complete observations are required for G-Study.", class = "mfrm_gstudy_unavailable"))
-  }
+  n_input <- input$n_input
 
-  des <- .mfrm_reml_build_design(data, person, facets, nesting, facet_roles, fixed_weights, input_levels)
+  des <- .mfrm_reml_build_design(data, person, facets, nesting, facet_roles, fixed_weights, input$input_levels)
   des$identified <- .mfrm_check_reml_design(des)
   cache <- .mfrm_reml_cache(des$X, des$Z_list)
   M_tot <- length(des$comp_names)
@@ -832,20 +723,7 @@
   )
 
   # D-Study grid on random facets
-  if (is.null(d_study_grid)) {
-    grids <- lapply(seq_along(des$random_facets), function(f) {
-      n0 <- max(1L, as.integer(round(des$obs_n_per_rand[f])))
-      sort(unique(c(1L, 2L, 3L, 4L, 6L, 8L, n0, 2L * n0)))
-    })
-    names(grids) <- des$random_facets
-    d_study_grid <- do.call(expand.grid, c(grids, list(KEEP.OUT.ATTRS = FALSE, stringsAsFactors = FALSE)))
-  } else {
-    miss_g <- setdiff(des$random_facets, names(d_study_grid))
-    if (length(miss_g) > 0L) {
-      stop("`d_study_grid` must contain column(s): ", paste(miss_g, collapse = ", "), ".", call. = FALSE)
-    }
-  }
-  d_study_grid <- .mfrm_design_grid(d_study_grid, des$random_facets)
+  d_study_grid <- .mfrm_gstudy_grid(d_study_grid, des$random_facets, des$obs_n_per_rand)
   d_df <- .mfrm_reml_grid(d_study_grid, est_vc, des)
 
   # Multivariate PSD component matrices via exact polarization (reusing sparse Cholesky cache)

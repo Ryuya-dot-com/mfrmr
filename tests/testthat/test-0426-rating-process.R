@@ -139,3 +139,77 @@ test_that("stable integration reuses only an audit made for this fit", {
   expect_identical(checked$readiness, mfrmr:::.mfrm_readiness(checked))
   expect_true("quadrature_sensitivity_not_stable" %in% checked$readiness$reason_codes)
 })
+
+test_that("nested and replicated assignments preserve Henderson moment equations", {
+  d <- expand.grid(Person = 1:5, Rater = 1:3, Task = 1:2)
+  d$Score <- with(d, Person + .5 * Rater + Task + sin(Person * Rater * Task))
+  for (repeated in c(FALSE, TRUE)) {
+    x <- d[-c(1L, 4L), ]
+    if (repeated) x <- rbind(x, transform(x[1:3, ], Score = Score + .25))
+    x <- x[rev(seq_len(nrow(x))), ]
+    fit <- mfrm_g_study(x, "Score", facets = c("Rater", "Task"), method = "urgenova",
+                        nesting = c(Rater = "Task"))
+    # Each nested term includes the parent's indicator. Build the centered
+    # projections directly, without the fitted model's subset and cell codes.
+    equal <- function(x) outer(x, x, "==") * 1
+    p <- equal(x$Person)
+    tsk <- equal(x$Task)
+    rt <- equal(x$Rater) * tsk
+    cells <- list(p, tsk, p * tsk, rt, p * rt)
+    if (repeated) cells[[6L]] <- diag(nrow(x))
+    forms <- lapply(cells, function(c) c / rowSums(c) - 1 / nrow(x))
+    m <- length(cells)
+    k <- vapply(cells, function(z) vapply(forms, function(a) sum(a * z), numeric(1)), numeric(m))
+    y <- vapply(forms, function(a) sum(x$Score * (a %*% x$Score)), numeric(1))
+    expect_equal(fit$variance_components$RawEstimate, solve(k, y), tolerance = 1e-10)
+    expect_identical(fit$has_replicates, repeated)
+    expect_identical(summary(unserialize(serialize(fit, NULL))), summary(fit))
+  }
+})
+
+test_that("repeated adaptive panels preserve the full likelihood and step information", {
+  d <- load_mfrmr_data("example_core")
+  d$Score[d$Person == "P002"] <- rev(d$Score[d$Person == "P001"])
+  fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+                  control = list(mml_integration = "adaptive", quad_points = 31L))
+  enc <- fit$encoding
+  ctrl <- fit$control
+  ctrl$warm_init <- NULL
+  a <- mfrm_cpp_fast_fit_spec(enc, ctrl)
+  expect_true(a$converged)
+  # Encode the ordinary centered thresholds as a general linear map.
+  enc$has_custom_step_map <- TRUE
+  enc$custom_step_q <- 2L
+  enc$custom_step_d0 <- numeric(3)
+  enc$custom_step_fixed <- integer(3)
+  enc$custom_step_B <- rbind(diag(2), c(-1, -1))
+  b <- mfrm_cpp_fast_fit_spec(enc, ctrl)
+  expect_true(identical(a, b, num.eq = FALSE, single.NA = FALSE))
+  # At the same calibration, reintegrate independently for each person.
+  ctrl$posterior_only <- TRUE
+  ctrl$warm_init <- a$xi_est
+  post <- mfrm_cpp_fast_fit_spec(enc, ctrl)
+  expect_identical(post$EAP, a$person_eap)
+  expect_identical(post$PosteriorSD, a$person_psd)
+})
+
+test_that("matching testlet ratings share only the same ordered design and scores", {
+  d <- expand.grid(Criterion = 1:4, Rater = 1:2, Person = 1:8)
+  d$Score <- (d$Person + d$Criterion) %% 4L
+  d$Score[2] <- 1L
+  a <- .testlet_prepare_data(d, testlet = "Rater", facets = c("Rater", "Criterion"),
+                             model = "PCM", step_facet = "Criterion")
+  # Give each rating a distinct design index to force separate integration.
+  b <- a
+  i <- a$csr$entry_design + 1L
+  b$design_X <- a$design_X[i, , drop = FALSE]
+  b$design_offset <- a$design_offset[i]
+  b$design_step_group <- a$design_step_group[i]
+  b$csr$entry_design <- seq_along(i) - 1L
+  lay <- .testlet_param_layout(a)
+  x <- seq(-.4, .6, length.out = lay$n_par)
+  x[c(lay$idx_vth, lay$idx_v1)] <- c(.7, .35)
+  rules <- lapply(list(q0 = 9L, q1 = 15L, q2 = 3L), .testlet_gauss_hermite)
+  expect_identical(.testlet_eval_objective(a, lay, x, rules),
+                   .testlet_eval_objective(b, lay, x, rules))
+})

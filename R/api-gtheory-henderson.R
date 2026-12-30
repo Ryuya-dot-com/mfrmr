@@ -68,24 +68,16 @@
 }
 
 .mfrm_henderson_obs_design <- function(data, person, facets, score_cols, nesting) {
-  all_factors <- c(person, facets)
-  d <- length(all_factors)
-  nest_child_idx <- integer(0)
-  nest_parent_idx <- integer(0)
-  if (!is.null(nesting) && length(nesting) > 0L) {
-    nest_child_idx <- match(names(nesting), all_factors)
-    nest_parent_idx <- match(unname(as.character(nesting)), all_factors)
-  }
   Y_raw <- as.matrix(data[, score_cols, drop = FALSE])
   storage.mode(Y_raw) <- "double"
   keep <- rowSums(!is.finite(Y_raw)) == 0L & !is.na(data[[person]])
   for (fc in facets) keep <- keep & !is.na(data[[fc]])
   data <- data[keep, , drop = FALSE]
-  N <- nrow(data)
-  if (N < 2L) stop("Insufficient complete rows.", call. = FALSE)
-  fac_int <- lapply(all_factors, function(col) as.integer(factor(data[[col]])))
-  fac_n_levels <- vapply(fac_int, max, integer(1))
-  make_cell_id <- function(idx_vec) .mfrm_gstudy_cell_id(fac_int, fac_n_levels, idx_vec)
+  if (nrow(data) < 2L) stop("Insufficient complete rows.", call. = FALSE)
+  .mfrm_henderson_design(data, person, facets, nesting)$observed
+}
+
+.mfrm_gstudy_harmonic <- function(fac_int, fac_n_levels, rand_idx, nest_child_idx, nest_parent_idx) {
   ancestors_of <- function(idx) {
     anc <- integer(0)
     frontier <- idx
@@ -97,17 +89,33 @@
     }
     anc
   }
-  obs_n_per_facet <- vapply(seq_along(facets), function(f) {
-    f_factor_idx <- f + 1L
-    anc <- ancestors_of(f_factor_idx)
+  vapply(rand_idx, function(f_idx) {
+    anc <- ancestors_of(f_idx)
     base_cols <- sort(unique(c(1L, anc)))
-    parent_cid <- make_cell_id(base_cols)
-    joint_cid <- make_cell_id(sort(unique(c(base_cols, f_factor_idx))))
+    parent_cid <- .mfrm_gstudy_cell_id(fac_int, fac_n_levels, base_cols)
+    joint_cid <- .mfrm_gstudy_cell_id(fac_int, fac_n_levels, sort(unique(c(base_cols, f_idx))))
     ub <- unique(cbind(parent_cid, joint_cid))
     cnt_p <- tabulate(ub[, 1L], nbins = max(parent_cid))
     cnt_p <- cnt_p[cnt_p > 0L]
     length(cnt_p) / sum(1 / cnt_p)
   }, numeric(1))
+}
+
+.mfrm_henderson_design <- function(data, person, facets, nesting) {
+  N <- nrow(data)
+  all_factors <- c(person, facets)
+  d <- length(all_factors)
+  nest_child_idx <- integer(0)
+  nest_parent_idx <- integer(0)
+  if (!is.null(nesting) && length(nesting) > 0L) {
+    nest_child_idx <- match(names(nesting), all_factors)
+    nest_parent_idx <- match(unname(as.character(nesting)), all_factors)
+  }
+  fac_int <- lapply(all_factors, function(col) as.integer(factor(data[[col]])))
+  fac_n_levels <- vapply(fac_int, max, integer(1))
+  make_cell_id <- function(idx_vec) .mfrm_gstudy_cell_id(fac_int, fac_n_levels, idx_vec)
+  obs_n_per_facet <- .mfrm_gstudy_harmonic(fac_int, fac_n_levels, seq_along(facets) + 1L,
+                                           nest_child_idx, nest_parent_idx)
   names(obs_n_per_facet) <- facets
 
   subsets <- .mfrm_henderson_admissible_subsets(d, nest_child_idx, nest_parent_idx)
@@ -141,7 +149,7 @@
     obs_component_scales[M_tot] <- 1.0 / obs_n_total_per_person
   }
 
-  list(
+  observed <- list(
     n_obs = N,
     n_structural = M,
     n_components = M_tot,
@@ -151,6 +159,8 @@
     obs_component_scales = obs_component_scales,
     obs_component_denoms = ifelse(obs_component_scales > 0, 1.0 / obs_component_scales, Inf)
   )
+  list(observed = observed, subsets = subsets, cell_ids = cell_ids,
+       counts = stats::setNames(fac_n_levels, all_factors))
 }
 
 .mfrm_henderson_has_replicates <- function(g) {
@@ -191,200 +201,183 @@
         stop("`truncate_negative` must be a single TRUE or FALSE.", call. = FALSE)
 }
 
+# Henderson and REML must use the same score weights and eligibility rules.
+.mfrm_gstudy_input <- function(data, person, facets, score, scores, nesting, weights,
+                               missing, facet_roles = NULL) {
+  if (!is.data.frame(data) || nrow(data) == 0L) {
+    stop("`data` must be a non-empty data.frame.", call. = FALSE)
+  }
+  score_cols <- as.character(scores %||% score)
+  if (length(score_cols) < 1L || anyNA(score_cols) || any(!nzchar(score_cols))) {
+    stop("Supply at least one score column name in `score` or `scores`.", call. = FALSE)
+  }
+  facets <- unname(as.character(facets))
+  if (!is.character(facets) || length(facets) < 1L || anyNA(facets) || any(!nzchar(trimws(facets))) ||
+      anyDuplicated(facets) || person %in% facets || any(score_cols %in% c(person, facets))) {
+    stop("`facets` must name distinct non-person columns disjoint from `person` and `scores`.", call. = FALSE)
+  }
+  req <- unique(c(person, facets, score_cols))
+  miss <- setdiff(req, names(data))
+  if (length(miss) > 0L) {
+    stop("Missing column(s) in `data`: ", paste(miss, collapse = ", "),
+         " (available columns: ", paste(names(data), collapse = ", "),
+         "). Specify your column names via `person = ...`, `facets = c(...)`, and `score = ...`.",
+         call. = FALSE)
+  }
+  if (anyDuplicated(score_cols) || anyDuplicated(names(data)[names(data) %in% req]))
+    stop("Each selected G-study column name must be unique.", call. = FALSE)
+  if (length(facets) > 4L) {
+    stop(errorCondition("The G-Study supports up to four non-person facets. Supply a subset with `g_facets` in mfrm_analysis(), or with `facets` in mfrm_g_study().",
+                        class = "mfrm_gstudy_unavailable"))
+  }
+  all_factors <- c(person, facets)
+  if (!is.null(nesting) && length(nesting) > 0L) {
+    if (!is.character(nesting) || is.null(names(nesting)) || anyNA(names(nesting)) ||
+        any(!nzchar(names(nesting))) || anyNA(nesting)) {
+      stop("`nesting` must be a named character vector `c(Child = 'Parent')`.", call. = FALSE)
+    }
+    ch_nms <- names(nesting)
+    pa_nms <- unname(as.character(nesting))
+    if (anyDuplicated(ch_nms)) stop("`nesting` cannot declare multiple parents for the same facet.", call. = FALSE)
+    if (any(!ch_nms %in% facets) || any(!pa_nms %in% all_factors) || any(ch_nms == pa_nms)) {
+      stop("`nesting` children must be in `facets` and parents in `c(person, facets)`.", call. = FALSE)
+    }
+    parent_map <- stats::setNames(pa_nms, ch_nms)
+    for (ch in ch_nms) {
+      seen <- ch
+      cur <- parent_map[[ch]]
+      while (!is.null(cur) && cur %in% names(parent_map)) {
+        if (cur %in% seen) stop("`nesting` must form an acyclic hierarchy (cycle detected).", call. = FALSE)
+        seen <- c(seen, cur)
+        cur <- parent_map[[cur]]
+      }
+    }
+  }
+  if (!is.null(facet_roles)) {
+    if (!is.character(facet_roles) || !is.null(dim(facet_roles)) || anyDuplicated(names(facet_roles)) ||
+        !setequal(names(facet_roles), facets) || !all(facet_roles %in% c("random", "fixed"))) {
+      stop("Name every non-person facet column once in `facet_roles`, using 'random' or 'fixed'.", call. = FALSE)
+    }
+    if (!any(facet_roles == "random")) {
+      stop("At least one random facet is required. With all facets fixed, these cells cannot identify repeat-measurement error.",
+           call. = FALSE)
+    }
+  }
+  for (id_col in all_factors) {
+    x <- data[[id_col]]
+    if (!is.null(dim(x)) || !(is.factor(x) || (!is.object(x) && (is.character(x) || is.logical(x) ||
+        (is.numeric(x) && !is.complex(x))))) ||
+        (is.numeric(x) && any(!is.na(x) & !is.finite(x))) ||
+        any(!is.na(x) & !nzchar(trimws(as.character(x))))) {
+      stop("Factor identifiers must be finite, nonmissing, nonblank labels.", call. = FALSE)
+    }
+  }
+  for (sc_col in score_cols) {
+    x <- data[[sc_col]]
+    if (!is.numeric(x) || is.object(x) || is.complex(x) || !is.null(dim(x)) ||
+        any(!is.na(x) & !is.finite(x))) {
+      stop("All selected scores must be finite numeric values or NA; correct invalid scores explicitly.", call. = FALSE)
+    }
+  }
+  w_vec <- .mfrm_score_weights(weights, score_cols)
+
+  Y_raw <- as.matrix(data[, score_cols, drop = FALSE])
+  storage.mode(Y_raw) <- "double"
+  keep <- rowSums(!is.finite(Y_raw)) == 0L & !is.na(data[[person]])
+  for (fc in facets) keep <- keep & !is.na(data[[fc]])
+  n_input <- nrow(data)
+  input_levels <- NULL
+  if (!all(keep)) {
+    if (identical(missing, "error")) {
+      stop("Missing values are not allowed with missing = 'error'.", call. = FALSE)
+    }
+    fixed <- names(facet_roles)[facet_roles == "fixed"]
+    input_levels <- stats::setNames(lapply(fixed, function(f) levels(factor(data[[f]]))), fixed)
+    data <- data[keep, , drop = FALSE]
+    Y_raw <- Y_raw[keep, , drop = FALSE]
+  }
+  N <- nrow(Y_raw)
+  if (N < 2L) {
+    stop(errorCondition("At least 2 complete observations are required for G-Study.", class = "mfrm_gstudy_unavailable"))
+  }
+  list(data = data, facets = facets, scores = score_cols, weights = w_vec,
+       y = Y_raw, n_input = n_input, input_levels = input_levels)
+}
+
+.mfrm_gstudy_grid <- function(d_study_grid, facets, obs_n_per_facet) {
+  if (is.null(d_study_grid)) {
+    grids <- lapply(seq_along(facets), function(f) {
+      n0 <- max(1L, as.integer(round(obs_n_per_facet[f])))
+      sort(unique(c(1L, 2L, 3L, 4L, 6L, 8L, n0, 2L * n0)))
+    })
+    names(grids) <- facets
+    d_study_grid <- do.call(expand.grid, c(grids, list(KEEP.OUT.ATTRS = FALSE, stringsAsFactors = FALSE)))
+  } else {
+    miss_g <- setdiff(facets, names(d_study_grid))
+    if (length(miss_g) > 0L) {
+      stop("`d_study_grid` must contain column(s): ", paste(miss_g, collapse = ", "), ".", call. = FALSE)
+    }
+  }
+  .mfrm_design_grid(d_study_grid, facets)
+}
+
 .mfrm_gstudy_henderson <- function(data, person, facets, score = NULL, scores = NULL, nesting = NULL, weights = NULL,
     d_study_grid = NULL, truncate_negative = TRUE, missing = c("omit", "error"), include_vcov = TRUE) {
     .mfrm_check_truncation(truncate_negative)
     t0 <- proc.time()[[3L]]
     missing <- match.arg(missing)
-    if (!is.data.frame(data) || nrow(data) == 0L) {
-        stop("`data` must be a non-empty data.frame.", call. = FALSE)
-    }
-    score_cols <- as.character(scores %||% score)
-    if (length(score_cols) < 1L || anyNA(score_cols) || any(!nzchar(score_cols))) {
-        stop("Supply at least one score column name in `score` or `scores`.", call. = FALSE)
-    }
-    facets <- unname(as.character(facets))
-    if (!is.character(facets) || length(facets) < 1L || anyNA(facets) || any(!nzchar(trimws(facets))) || anyDuplicated(facets) ||
-        person %in% facets || any(score_cols %in% c(person, facets))) {
-        stop("`facets` must name distinct non-person columns disjoint from `person` and `scores`.", call. = FALSE)
-    }
-    req <- unique(c(person, facets, score_cols))
-    miss <- setdiff(req, names(data))
-    if (length(miss) > 0L) {
-        stop("Missing column(s) in `data`: ", paste(miss, collapse = ", "),
-             " (available columns: ", paste(names(data), collapse = ", "),
-             "). Specify your column names via `person = ...`, `facets = c(...)`, and `score = ...`.",
-             call. = FALSE)
-    }
-    if (anyDuplicated(score_cols) || anyDuplicated(names(data)[names(data) %in% req]))
-        stop("Each selected G-study column name must be unique.", call. = FALSE)
-    if (length(facets) > 4L) {
-        stop(errorCondition("The G-Study supports up to four non-person facets. Supply a subset with `g_facets` in mfrm_analysis(), or with `facets` in mfrm_g_study().",
-            class = "mfrm_gstudy_unavailable"))
-    }
-    nest_child_idx <- integer(0)
-    nest_parent_idx <- integer(0)
-    all_factors <- c(person, facets)
-    if (!is.null(nesting) && length(nesting) > 0L) {
-        if (!is.character(nesting) || is.null(names(nesting)) || anyNA(names(nesting)) || any(!nzchar(names(nesting))) || anyNA(nesting)) {
-            stop("`nesting` must be a named character vector `c(Child = 'Parent')`.", call. = FALSE)
-        }
-        ch_nms <- names(nesting)
-        pa_nms <- unname(as.character(nesting))
-        if (anyDuplicated(ch_nms)) {
-            stop("`nesting` cannot declare multiple parents for the same facet.", call. = FALSE)
-        }
-        if (any(!ch_nms %in% facets) || any(!pa_nms %in% all_factors) || any(ch_nms == pa_nms)) {
-            stop("`nesting` children must be in `facets` and parents in `c(person, facets)`.", call. = FALSE)
-        }
-        parent_map <- stats::setNames(pa_nms, ch_nms)
-        for (ch in ch_nms) {
-            seen <- ch
-            cur <- parent_map[[ch]]
-            while (!is.null(cur) && cur %in% names(parent_map)) {
-                if (cur %in% seen) {
-                    stop("`nesting` must form an acyclic hierarchy (cycle detected).", call. = FALSE)
-                }
-                seen <- c(seen, cur)
-                cur <- parent_map[[cur]]
-            }
-        }
-        nest_child_idx <- match(ch_nms, all_factors)
-        nest_parent_idx <- match(pa_nms, all_factors)
-    }
-    for (id_col in all_factors) {
-        x <- data[[id_col]]
-        if (!is.null(dim(x)) || !(is.factor(x) || (!is.object(x) && (is.character(x) || is.logical(x) ||
-            (is.numeric(x) && !is.complex(x))))) ||
-            (is.numeric(x) && any(!is.na(x) & !is.finite(x))) ||
-            any(!is.na(x) & !nzchar(trimws(as.character(x))))) {
-            stop("Factor identifiers must be finite, nonmissing, nonblank labels.", call. = FALSE)
-        }
-    }
-    for (sc_col in score_cols) {
-        x <- data[[sc_col]]
-        if (!is.numeric(x) || is.object(x) || is.complex(x) || !is.null(dim(x)) ||
-            any(!is.na(x) & !is.finite(x))) {
-            stop("All selected scores must be finite numeric values or NA; correct invalid scores explicitly.", call. = FALSE)
-        }
-    }
+    input <- .mfrm_gstudy_input(data, person, facets, score, scores, nesting, weights, missing)
+    data <- input$data
+    facets <- input$facets
+    score_cols <- input$scores
     P_sc <- length(score_cols)
-    w_vec <- .mfrm_score_weights(weights, score_cols)
-    Y_raw <- as.matrix(data[, score_cols, drop = FALSE])
-    storage.mode(Y_raw) <- "double"
-    keep <- rowSums(!is.finite(Y_raw)) == 0L & !is.na(data[[person]])
-    for (fc in facets) keep <- keep & !is.na(data[[fc]])
-    if (!all(keep)) {
-        if (identical(missing, "error")) {
-            stop("Missing values are not allowed with missing = 'error'.", call. = FALSE)
-        }
-        data <- data[keep, , drop = FALSE]
-        Y_raw <- Y_raw[keep, , drop = FALSE]
-    }
+    w_vec <- input$weights
+    Y_raw <- input$y
     N <- nrow(Y_raw)
-    if (N < 2L) {
-        stop(errorCondition("At least 2 complete observations are required for G-Study.", class = "mfrm_gstudy_unavailable"))
-    }
-    d <- length(all_factors)
-    fac_int <- lapply(all_factors, function(col) as.integer(factor(data[[col]])))
-    names(fac_int) <- all_factors
-    fac_n_levels <- vapply(fac_int, max, integer(1))
-    all_subsets <- list()
-    for (sz in seq_len(d)) {
-        cmbs <- utils::combn(seq_len(d), sz, simplify = FALSE)
-        all_subsets <- c(all_subsets, cmbs)
-    }
-    is_admissible <- function(v) {
-        if (length(nest_child_idx) == 0L)
-            return(TRUE)
-        for (kk in seq_along(nest_child_idx)) {
-            if ((nest_child_idx[kk] %in% v) && !(nest_parent_idx[kk] %in% v))
-                return(FALSE)
-        }
-        TRUE
-    }
-    subsets <- Filter(is_admissible, all_subsets)
+    design <- .mfrm_henderson_design(data, person, facets, nesting)
+    obs_des <- design$observed
+    fac_n_levels <- design$counts
+    subsets <- design$subsets
     M <- length(subsets)
-    format_subset_label <- function(v) {
-        paste(all_factors[v], collapse = ":")
-    }
-    make_cell_id <- function(idx_vec) .mfrm_gstudy_cell_id(fac_int, fac_n_levels, idx_vec)
-    cell_ids <- lapply(subsets, make_cell_id)
-    cell_counts <- lapply(cell_ids, tabulate)
-    has_replicates <- (length(cell_counts[[M]]) < N)
+    cell_ids <- design$cell_ids
+    cell_counts <- lapply(cell_ids, function(id) as.numeric(tabulate(id)))
+    has_replicates <- obs_des$has_replicates
+    all_factors <- c(person, facets)
     Y_cen <- sweep(Y_raw, 2L, colMeans(Y_raw), "-")
-    y_comp <- as.numeric(Y_cen %*% w_vec)
-    k_empty <- vapply(seq_len(M), function(u) {
-        cnts <- as.numeric(cell_counts[[u]])
-        sum(cnts * cnts)/N
-    }, numeric(1))
-    if (!has_replicates) {
-        K_mat <- matrix(0, nrow = M, ncol = M)
-        for (s in seq_len(M)) {
-            cid_s <- cell_ids[[s]]
-            n_s <- as.numeric(rowsum(rep(1, N), cid_s, reorder = FALSE)[, 1L])
-            for (u in seq_len(M)) {
-                if (all(subsets[[u]] %in% subsets[[s]])) {
-                  k_su <- as.numeric(N)
-                }
-                else if (s == M) {
-                  k_su <- as.numeric(N)
-                }
-                else {
-                  su_idx <- sort(unique(c(subsets[[s]], subsets[[u]])))
-                  su_pos <- Position(function(v) identical(v, su_idx), subsets)
-                  cid_su <- cell_ids[[su_pos]]
-                  first_obs <- match(seq_len(max(cid_su)), cid_su)
-                  parent_s <- cid_s[first_obs]
-                  cnt_su <- as.numeric(cell_counts[[su_pos]])
-                  num_by_s <- rowsum(cnt_su * cnt_su, parent_s, reorder = FALSE)[, 1L]
-                  k_su <- sum(num_by_s/n_s)
-                }
-                K_mat[s, u] <- k_su - k_empty[u]
-            }
+    k_empty <- vapply(cell_counts, function(n) sum(n * n)/N, numeric(1))
+    # rowsum(reorder = FALSE) follows first occurrence, including shuffled IDs.
+    counts <- Map(function(n, id) n[unique(id)], cell_counts, cell_ids)
+    first <- lapply(cell_ids, function(id) match(seq_len(max(id)), id))
+    # At most five factors. The joint cell of s and u depends only on
+    # their union, which is always admissible under the same nesting.
+    mask <- vapply(subsets, function(v) sum(bitwShiftL(1L, v - 1L)), integer(1))
+    M_tot <- obs_des$n_components
+    K_mat <- matrix(0, nrow = M_tot, ncol = M_tot)
+    for (s in seq_len(M)) {
+        n_s <- counts[[s]]
+        joint <- match(bitwOr(mask[s], mask), mask)
+        k <- numeric(M)
+        k[s] <- as.numeric(N)
+        for (j in setdiff(joint, s)) {
+            parent_s <- cell_ids[[s]][first[[j]]]
+            n <- cell_counts[[j]]
+            num_by_s <- rowsum(n * n, parent_s, reorder = FALSE)[, 1L]
+            k[j] <- sum(num_by_s/n_s)
         }
-        comp_names <- vapply(subsets, format_subset_label, character(1))
-        comp_names[M] <- paste0(comp_names[M], ",e")
-        contains_person <- vapply(subsets, function(v) 1L %in% v, logical(1))
-        non_person_subsets <- lapply(subsets, function(v) setdiff(v, 1L) - 1L)
-        eff_subsets <- subsets
+        K_mat[s, seq_len(M)] <- k[joint] - k_empty
+        if (has_replicates) K_mat[s, M_tot] <- length(n_s) - 1
     }
-    else {
-        M_ext <- M + 1L
-        K_mat <- matrix(0, nrow = M_ext, ncol = M_ext)
-        k_empty_ext <- c(k_empty, 1)
-        for (s in seq_len(M)) {
-            cid_s <- cell_ids[[s]]
-            n_s <- as.numeric(rowsum(rep(1, N), cid_s, reorder = FALSE)[, 1L])
-            for (u in seq_len(M)) {
-                if (all(subsets[[u]] %in% subsets[[s]])) {
-                  k_su <- as.numeric(N)
-                }
-                else {
-                  su_idx <- sort(unique(c(subsets[[s]], subsets[[u]])))
-                  su_pos <- Position(function(v) identical(v, su_idx), subsets)
-                  cid_su <- cell_ids[[su_pos]]
-                  first_obs <- match(seq_len(max(cid_su)), cid_su)
-                  parent_s <- cid_s[first_obs]
-                  cnt_su <- as.numeric(cell_counts[[su_pos]])
-                  num_by_s <- rowsum(cnt_su * cnt_su, parent_s, reorder = FALSE)[, 1L]
-                  k_su <- sum(num_by_s/n_s)
-                }
-                K_mat[s, u] <- k_su - k_empty_ext[u]
-            }
-            K_mat[s, M_ext] <- length(n_s) - 1
-        }
-        for (u in seq_len(M_ext)) K_mat[M_ext, u] <- as.numeric(N) - k_empty_ext[u]
-        sub_labels <- vapply(subsets, format_subset_label, character(1))
-        resid_label <- if ("Residual" %in% sub_labels) {
-            tail(make.unique(c(sub_labels, "Residual")), 1L)
-        } else {
-            "Residual"
-        }
-        comp_names <- c(sub_labels, resid_label)
-        contains_person <- c(vapply(subsets, function(v) 1L %in% v, logical(1)), TRUE)
-        non_person_subsets <- c(lapply(subsets, function(v) setdiff(v, 1L) - 1L), list(seq_along(facets)))
-        eff_subsets <- c(subsets, list(seq_len(d + 1L)))
+    comp_names <- vapply(subsets, function(v) paste(all_factors[v], collapse = ":"), character(1))
+    contains_person <- vapply(subsets, function(v) 1L %in% v, logical(1))
+    non_person_subsets <- lapply(subsets, function(v) setdiff(v, 1L) - 1L)
+    if (has_replicates) {
+        K_mat[M_tot, ] <- as.numeric(N) - c(k_empty, 1)
+        residual <- if ("Residual" %in% comp_names) tail(make.unique(c(comp_names, "Residual")), 1L) else "Residual"
+        comp_names <- c(comp_names, residual)
+        contains_person <- c(contains_person, TRUE)
+        non_person_subsets <- c(non_person_subsets, list(seq_along(facets)))
+    } else {
+        comp_names[M] <- paste0(comp_names[M], ",e")
     }
     sv_k <- svd(K_mat)
     keep_k <- sv_k$d > 1e-10 * max(1, sv_k$d[1L])
@@ -393,14 +386,12 @@
             class = "mfrm_gstudy_unavailable"))
     }
     K_pinv <- solve(K_mat)
-    M_tot <- nrow(K_mat)
     RHS_mat <- matrix(0, nrow = M_tot, ncol = P_sc * P_sc)
     tot_sum <- colSums(Y_cen)
     T_empty_mat <- outer(tot_sum, tot_sum)/N
     for (s in seq_len(M)) {
         S_s <- rowsum(Y_cen, cell_ids[[s]], reorder = FALSE)
-        cnt_s <- as.numeric(rowsum(rep(1, N), cell_ids[[s]], reorder = FALSE)[, 1L])
-        T_s_mat <- crossprod(S_s/sqrt(cnt_s))
+        T_s_mat <- crossprod(S_s/sqrt(counts[[s]]))
         RHS_mat[s, ] <- as.numeric(T_s_mat - T_empty_mat)
     }
     if (has_replicates) {
@@ -436,7 +427,6 @@
             100 * pmax(0, est_vc)/tot_vc
         else rep(NA_real_, length(est_vc)), ContainsPerson = contains_person, Truncated = raw_vc < 0 & isTRUE(truncate_negative),
         stringsAsFactors = FALSE)
-    obs_des <- .mfrm_henderson_obs_design(data, person, facets, score_cols, nesting)
     obs_n_per_facet <- obs_des$obs_n_per_facet
     obs_n_total_per_person <- obs_des$obs_n_total_per_person
     obs_component_scales <- stats::setNames(obs_des$obs_component_scales, comp_names)
@@ -457,21 +447,7 @@
     g_obs_metrics <- eval_obs_metrics(est_vc)
     g_summary <- as.data.frame(c(as.list(stats::setNames(obs_n_per_facet, paste0("Harmonic_", facets))), as.list(g_obs_metrics)),
         stringsAsFactors = FALSE)
-    if (is.null(d_study_grid)) {
-        grids <- lapply(seq_along(facets), function(f) {
-            n0 <- max(1L, as.integer(round(obs_n_per_facet[f])))
-            sort(unique(c(1L, 2L, 3L, 4L, 6L, 8L, n0, 2L * n0)))
-        })
-        names(grids) <- facets
-        d_study_grid <- do.call(expand.grid, c(grids, list(KEEP.OUT.ATTRS = FALSE, stringsAsFactors = FALSE)))
-    }
-    else {
-        miss_g <- setdiff(facets, names(d_study_grid))
-        if (length(miss_g) > 0L) {
-            stop("`d_study_grid` must contain column(s): ", paste(miss_g, collapse = ", "), ".", call. = FALSE)
-        }
-    }
-    d_study_grid <- .mfrm_design_grid(d_study_grid, facets)
+    d_study_grid <- .mfrm_gstudy_grid(d_study_grid, facets, obs_n_per_facet)
     d_df <- .mfrm_henderson_grid(d_study_grid, est_vc, non_person_subsets, contains_person)
     univar_df <- NULL
     if (P_sc > 1L) {

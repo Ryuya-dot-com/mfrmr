@@ -2211,6 +2211,69 @@ render_mfrm_report <- function(x,
       "point-estimate plug-in"
     }
   }
+  add_cards <- function(sec) {
+    for (i in seq_len(nrow(rt))) {
+      r_id <- rt$Level[i]
+      rows_scored <- sprintf("- **Ratings scored**: %d%s", rt$RatingRows[i],
+        if ("WeightSum" %in% names(rt)) paste0(" (weight sum = ", format(rt$WeightSum[i], trim = TRUE), ")") else "")
+      if (reviewing) {
+        obs_avg <- rt$ObsAvg[i]
+        sec <- c(sec, sprintf("### Rater %s -- Review required", .tidymfrm_md_code(r_id)),
+                 sprintf("%s (observed average = %.2f).", rows_scored, obs_avg),
+                 paste("-", rt$RecommendedAction[i]), "")
+        next
+      }
+      r_pos_i <- ("Sign" %in% names(rt)) && is.finite(rt$Sign[i]) && (rt$Sign[i] > 0)
+      rows <- rt_obs_ids == rt_raw_levels[i]
+      residual_note <- .mfrm_residual_note(.tidymfrm_obs_col(dg$observations, "UnexpectedFlag")[rows])
+      cons_line <- sprintf(
+        "- **Consistency (%s)**: `Infit MnSq = %.3f` (`ZSTD = %.2f`), `Outfit MnSq = %.3f` (`ZSTD = %.2f`).",
+        fm_lbl, rt$InfitMnSq[i], rt$InfitZSTD[i], rt$OutfitMnSq[i], rt$OutfitZSTD[i])
+      sec <- c(
+        sec,
+        sprintf("### Rater %s -- %s", .tidymfrm_md_code(r_id), rt$DiagnosticFlag[i]),
+        sprintf("%s (Observed average = %.2f, model-adjusted `Fair(M)` = %.2f).",
+                rows_scored, rt$ObsAvg[i], rt$FairM[i]),
+        sprintf(if (!is.null(x[["fit"]][["direction"]])) {
+          "- **Rater location** %.3f logits (ModelSE = %.3f, RealSE = %.3f). See the rating direction above."
+        } else if (r_pos_i) {
+          "- **Leniency (`Sign = +1`)**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate more lenient ratings."
+        } else {
+          "- **Severity**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate stricter ratings."
+        }, rt$Estimate[i], rt$ModelSE[i], rt$RealSE[i]),
+        cons_line,
+        sprintf("- **Suggested focus**: %s %s", rt$RecommendedAction[i], residual_note),
+        ""
+      )
+    }
+    sec
+  }
+  add_figures <- function(sec) {
+    fig_dir <- if (identical(format, "markdown") && !is.null(file)) {
+      paste0(tools::file_path_sans_ext(file), "_files")
+    } else NULL
+    if (!is.null(fig_dir)) dir.create(fig_dir, recursive = TRUE, showWarnings = FALSE)
+    for (fi in seq_along(report_figs)) {
+      fg <- report_figs[[fi]]
+      src <- if (!is.null(fig_dir)) {
+        dest <- file.path(fig_dir, sprintf("figure-%d.png", fi))
+        file.copy(fg$path, dest, overwrite = TRUE)
+        file.path(basename(fig_dir), sprintf("figure-%d.png", fi))
+      } else {
+        raw_b <- readBin(fg$path, what = "raw", n = file.info(fg$path)$size)
+        paste0("data:image/png;base64,", .mfrm_base64_encode(raw_b))
+      }
+      if (identical(style, "apa")) {
+        sec <- c(sec, sprintf("**Figure %d**", fi), "", sprintf("*%s*", fg$title), "",
+                 sprintf("![%s](%s)", fg$alt, src), "")
+        if (nzchar(fg$note)) sec <- c(sec, sprintf("*Note.* %s", fg$note), "")
+      } else {
+        sec <- c(sec, paste0("### ", fg$title), "", sprintf("![%s](%s)", fg$alt, src), "")
+        if (nzchar(fg$note)) sec <- c(sec, fg$note, "")
+      }
+    }
+    sec
+  }
   # Rendering both styles would also profile REML intervals and write figures twice.
   if (identical(style, "default")) {
     sec <- c(paste0("# ", title), "", "## Start here", "", paste0("- ", start_here), "")
@@ -2374,40 +2437,7 @@ render_mfrm_report <- function(x,
 
       if (isTRUE(include_rater_cards) && nrow(rt) > 0L) {
         sec <- c(sec, "## 5. Individual Rater Calibration Feedback Cards", "")
-        for (i in seq_len(nrow(rt))) {
-          r_id <- rt$Level[i]
-          rows_scored <- sprintf("- **Ratings scored**: %d%s", rt$RatingRows[i],
-            if ("WeightSum" %in% names(rt)) paste0(" (weight sum = ", format(rt$WeightSum[i], trim = TRUE), ")") else "")
-          if (reviewing) {
-            obs_avg <- rt$ObsAvg[i]
-            sec <- c(sec, sprintf("### Rater %s -- Review required", .tidymfrm_md_code(r_id)),
-                     sprintf("%s (observed average = %.2f).", rows_scored, obs_avg),
-                     paste("-", rt$RecommendedAction[i]), "")
-            next
-          }
-          r_pos_i <- ("Sign" %in% names(rt)) && is.finite(rt$Sign[i]) && (rt$Sign[i] > 0)
-          rows <- rt_obs_ids == rt_raw_levels[i]
-          residual_note <- .mfrm_residual_note(.tidymfrm_obs_col(dg$observations, "UnexpectedFlag")[rows])
-          cons_line <- sprintf(
-            "- **Consistency (%s)**: `Infit MnSq = %.3f` (`ZSTD = %.2f`), `Outfit MnSq = %.3f` (`ZSTD = %.2f`).",
-            fm_lbl, rt$InfitMnSq[i], rt$InfitZSTD[i], rt$OutfitMnSq[i], rt$OutfitZSTD[i])
-          sec <- c(
-            sec,
-            sprintf("### Rater %s -- %s", .tidymfrm_md_code(r_id), rt$DiagnosticFlag[i]),
-            sprintf("%s (Observed average = %.2f, model-adjusted `Fair(M)` = %.2f).",
-                    rows_scored, rt$ObsAvg[i], rt$FairM[i]),
-            sprintf(if (!is.null(x[["fit"]][["direction"]])) {
-              "- **Rater location** %.3f logits (ModelSE = %.3f, RealSE = %.3f). See the rating direction above."
-            } else if (r_pos_i) {
-              "- **Leniency (`Sign = +1`)**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate more lenient ratings."
-            } else {
-              "- **Severity**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate stricter ratings."
-            }, rt$Estimate[i], rt$ModelSE[i], rt$RealSE[i]),
-            cons_line,
-            sprintf("- **Suggested focus**: %s %s", rt$RecommendedAction[i], residual_note),
-            ""
-          )
-        }
+        sec <- add_cards(sec)
       }
     }
 
@@ -2418,26 +2448,7 @@ render_mfrm_report <- function(x,
         if (NROW(table)) sec <- c(sec, paste0("### ", heading), "", .tidymfrm_fmt_df_md(table, digits = digits), "")
       }
     }
-    if (length(report_figs)) {
-      fig_dir <- if (identical(format, "markdown") && !is.null(file)) {
-        paste0(tools::file_path_sans_ext(file), "_files")
-      } else NULL
-      if (!is.null(fig_dir)) dir.create(fig_dir, recursive = TRUE, showWarnings = FALSE)
-      sec <- c(sec, "## Figures", "")
-      for (fi in seq_along(report_figs)) {
-        fg <- report_figs[[fi]]
-        src <- if (!is.null(fig_dir)) {
-          dest <- file.path(fig_dir, sprintf("figure-%d.png", fi))
-          file.copy(fg$path, dest, overwrite = TRUE)
-          file.path(basename(fig_dir), sprintf("figure-%d.png", fi))
-        } else {
-          raw_b <- readBin(fg$path, what = "raw", n = file.info(fg$path)$size)
-          paste0("data:image/png;base64,", .mfrm_base64_encode(raw_b))
-        }
-        sec <- c(sec, paste0("### ", fg$title), "", sprintf("![%s](%s)", fg$alt, src), "")
-        if (nzchar(fg$note)) sec <- c(sec, fg$note, "")
-      }
-    }
+    if (length(report_figs)) sec <- add_figures(c(sec, "## Figures", ""))
     if (length(interpretation)) sec <- c(sec, "## Interpretation notes", "", paste0("- ", interpretation), "")
     md_out <- paste(sec, collapse = "\n")
   } else {
@@ -2520,30 +2531,7 @@ render_mfrm_report <- function(x,
     for (heading in core_headings) {
       add_apa_md_tbl(heading, details[[heading]], rename_estimate = .mfrm_apa_is_logit_detail(heading))
     }
-    if (length(report_figs)) {
-      fig_dir <- if (identical(format, "markdown") && !is.null(file)) {
-        paste0(tools::file_path_sans_ext(file), "_files")
-      } else NULL
-      if (!is.null(fig_dir)) dir.create(fig_dir, recursive = TRUE, showWarnings = FALSE)
-      for (fi in seq_along(report_figs)) {
-        fg <- report_figs[[fi]]
-        src <- if (!is.null(fig_dir)) {
-          dest <- file.path(fig_dir, sprintf("figure-%d.png", fi))
-          file.copy(fg$path, dest, overwrite = TRUE)
-          file.path(basename(fig_dir), sprintf("figure-%d.png", fi))
-        } else {
-          raw_b <- readBin(fg$path, what = "raw", n = file.info(fg$path)$size)
-          paste0("data:image/png;base64,", .mfrm_base64_encode(raw_b))
-        }
-        apa_sec <- c(
-          apa_sec,
-          sprintf("**Figure %d**", fi), "",
-          sprintf("*%s*", fg$title), "",
-          sprintf("![%s](%s)", fg$alt, src), ""
-        )
-        if (nzchar(fg$note)) apa_sec <- c(apa_sec, sprintf("*Note.* %s", fg$note), "")
-      }
-    }
+    if (length(report_figs)) apa_sec <- add_figures(apa_sec)
     supp_nonempty <- Filter(function(h) NROW(details[[h]]) > 0L, supp_headings)
     if (length(supp_nonempty) || (NROW(unexpected) && max_unexpected > 0L)) {
       apa_sec <- c(apa_sec, "## Appendix: Supplementary Audit Tables", "")
@@ -2558,40 +2546,7 @@ render_mfrm_report <- function(x,
     }
     if (isTRUE(include_rater_cards) && !is.null(x$diagnostics) && nrow(rt) > 0L) {
       apa_sec <- c(apa_sec, "## Appendix: Individual Rater Calibration Feedback Cards", "")
-      for (i in seq_len(nrow(rt))) {
-        r_id <- rt$Level[i]
-        rows_scored <- sprintf("- **Ratings scored**: %d%s", rt$RatingRows[i],
-          if ("WeightSum" %in% names(rt)) paste0(" (weight sum = ", format(rt$WeightSum[i], trim = TRUE), ")") else "")
-        if (reviewing) {
-          obs_avg <- rt$ObsAvg[i]
-          apa_sec <- c(apa_sec, sprintf("### Rater %s -- Review required", .tidymfrm_md_code(r_id)),
-                       sprintf("%s (observed average = %.2f).", rows_scored, obs_avg),
-                       paste("-", rt$RecommendedAction[i]), "")
-          next
-        }
-        r_pos_i <- ("Sign" %in% names(rt)) && is.finite(rt$Sign[i]) && (rt$Sign[i] > 0)
-        rows <- rt_obs_ids == rt_raw_levels[i]
-        residual_note <- .mfrm_residual_note(.tidymfrm_obs_col(dg$observations, "UnexpectedFlag")[rows])
-        cons_line <- sprintf(
-          "- **Consistency (%s)**: `Infit MnSq = %.3f` (`ZSTD = %.2f`), `Outfit MnSq = %.3f` (`ZSTD = %.2f`).",
-          fm_lbl, rt$InfitMnSq[i], rt$InfitZSTD[i], rt$OutfitMnSq[i], rt$OutfitZSTD[i])
-        apa_sec <- c(
-          apa_sec,
-          sprintf("### Rater %s -- %s", .tidymfrm_md_code(r_id), rt$DiagnosticFlag[i]),
-          sprintf("%s (Observed average = %.2f, model-adjusted `Fair(M)` = %.2f).",
-                  rows_scored, rt$ObsAvg[i], rt$FairM[i]),
-          sprintf(if (!is.null(x[["fit"]][["direction"]])) {
-            "- **Rater location** %.3f logits (ModelSE = %.3f, RealSE = %.3f). See the rating direction above."
-          } else if (r_pos_i) {
-            "- **Leniency (`Sign = +1`)**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate more lenient ratings."
-          } else {
-            "- **Severity**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate stricter ratings."
-          }, rt$Estimate[i], rt$ModelSE[i], rt$RealSE[i]),
-          cons_line,
-          sprintf("- **Suggested focus**: %s %s", rt$RecommendedAction[i], residual_note),
-          ""
-        )
-      }
+      apa_sec <- add_cards(apa_sec)
     }
     if (length(interpretation)) {
       apa_sec <- c(apa_sec, "## Methodological Notes and Caveats", "", paste0("- ", interpretation), "")

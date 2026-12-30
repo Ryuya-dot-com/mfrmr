@@ -4595,12 +4595,48 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
   std::vector<int> cached_q(n_slots, -1);
 
   // Interior variance scores use scaled nodes. Curvature is needed for
-  // right derivatives at zero and for the nested integration below.
+  // right derivatives at zero, including a collapsed inner grid.
   const bool interior = var_theta > 0.0 && var_t1 > 0.0;
-  const bool curvature = gradient && (has_t2 || !interior);
-  const bool unit_scores = gradient && !curvature && !has_slopes && unit_entries;
+  const bool curvature = gradient && (!interior || (has_t2 && ng2 == 1));
+  const bool unit_scores = gradient && interior && !has_t2 && !has_slopes && unit_entries;
+
+  // Within a fixed q, the same ordered unit-weight ratings of the same
+  // designs give the same block integral and each individual score.
+  // Keep only repeated blocks and replay every person-level addition.
+  struct EntryScore { double step[3], residual; };
+  struct BlockScore {
+    double log_Lt, S0_t, g1_t;
+    std::vector<EntryScore> entries;
+  };
+  struct BlockSlot { int index = -1; bool repeat = false; };
+  const int n_blocks = unit_scores && ns == 3 && nq0 > 1 ? p_t1[np] : 0;
+  std::vector<BlockSlot> block_slots(n_blocks);
+  std::vector<BlockScore> block_scores;
+  if (n_blocks > 0) {
+    std::unordered_map<std::string, int> first;
+    std::string key;
+    for (int t = p_t1[0]; t < n_blocks; ++t) {
+      const int b = t1_t2[t];
+      if (t1_t2[t + 1] != b + 1) continue;
+      const int start = t2_ent[b];
+      const int n = t2_ent[b + 1] - start;
+      if (n <= 0) continue;
+      key.assign(reinterpret_cast<const char*>(ent_d + start), sizeof(int) * n);
+      key.append(reinterpret_cast<const char*>(ent_y + start), sizeof(int) * n);
+      const auto inserted = first.emplace(key, t);
+      if (inserted.second) continue;
+      BlockSlot& origin = block_slots[inserted.first->second];
+      if (origin.index < 0) {
+        origin.index = static_cast<int>(block_scores.size());
+        block_scores.emplace_back();
+        block_scores.back().entries.resize(n);
+      }
+      block_slots[t] = {origin.index, true};
+    }
+  }
 
   // Per-q slice buffers (L2-cache friendly regardless of outer nq0)
+  std::vector<double> latent(n_mr);
   std::vector<double> cell_logp(static_cast<size_t>(nd) * k_cat * n_mr, 0.0);
   std::vector<double> cell_mean(gradient ? static_cast<size_t>(nd) * n_mr : 0, 0.0);
   std::vector<double> cell_var(curvature ? static_cast<size_t>(nd) * n_mr : 0, 0.0);
@@ -4646,6 +4682,12 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
     const double dz0 = gradient && var_theta > 0.0 ? q0_nodes[q] / (2.0 * sqrt_vth) : 0.0;
 
     // 1. Evaluate category log-probabilities and conditional moments on (m, r) grid at fixed q
+    for (int m = 0; m < ng1; ++m) {
+      const double base_lat = th_q + u1_vec[static_cast<size_t>(m)];
+      for (int r = 0; r < ng2; ++r) {
+        latent[static_cast<size_t>(m) * ng2 + r] = base_lat + u2_vec[static_cast<size_t>(r)];
+      }
+    }
     // Keep a single formula for all scales. A constant loop bound lets
     // the compiler unroll the most frequent short scales.
     auto fill_cells = [&](auto categories) {
@@ -4658,67 +4700,63 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
         const double a_d = alpha_d[static_cast<size_t>(d)];
         const int sg = d_sg[d];
         const double* sc_ptr = steps_cum.data() + static_cast<size_t>(sg) * categories;
-        for (int m = 0; m < ng1; ++m) {
-          const double u1_m = u1_vec[static_cast<size_t>(m)];
-          for (int r = 0; r < ng2; ++r) {
-            const size_t imr = static_cast<size_t>(m) * ng2 + r;
-            const double lat = th_q + u1_m + u2_vec[static_cast<size_t>(r)];
-            double rmax = -std::numeric_limits<double>::infinity();
-            if (!slope_ability_only) {
-              const double eta = lat - sh;
-              for (int k = 0; k < categories; ++k) {
-                const double lw = a_d * (eta * static_cast<double>(k) - sc_ptr[k]);
-                logw_buf[static_cast<size_t>(k)] = lw;
-                if (lw > rmax) rmax = lw;
-              }
-            } else {
-              const double eta = a_d * lat - sh;
-              for (int k = 0; k < categories; ++k) {
-                const double lw = eta * static_cast<double>(k) - sc_ptr[k];
-                logw_buf[static_cast<size_t>(k)] = lw;
-                if (lw > rmax) rmax = lw;
-              }
-            }
-            double sum_exp = 0.0;
+        for (size_t imr = 0; imr < n_mr; ++imr) {
+          const double lat = latent[imr];
+          double rmax = -std::numeric_limits<double>::infinity();
+          if (!slope_ability_only) {
+            const double eta = lat - sh;
             for (int k = 0; k < categories; ++k) {
-              const double ev = std::exp(logw_buf[static_cast<size_t>(k)] - rmax);
-              prob_buf[static_cast<size_t>(k)] = ev;
-              sum_exp += ev;
+              const double lw = a_d * (eta * static_cast<double>(k) - sc_ptr[k]);
+              logw_buf[static_cast<size_t>(k)] = lw;
+              if (lw > rmax) rmax = lw;
             }
-            const double lsum = std::log(sum_exp);
+          } else {
+            const double eta = a_d * lat - sh;
             for (int k = 0; k < categories; ++k) {
-              cell_logp[(static_cast<size_t>(d) * categories + k) * n_mr + imr] =
-                (logw_buf[static_cast<size_t>(k)] - rmax) - lsum;
+              const double lw = eta * static_cast<double>(k) - sc_ptr[k];
+              logw_buf[static_cast<size_t>(k)] = lw;
+              if (lw > rmax) rmax = lw;
             }
-            if (gradient) {
-              double mn = 0.0;
+          }
+          double sum_exp = 0.0;
+          for (int k = 0; k < categories; ++k) {
+            const double ev = std::exp(logw_buf[static_cast<size_t>(k)] - rmax);
+            prob_buf[static_cast<size_t>(k)] = ev;
+            sum_exp += ev;
+          }
+          const double lsum = std::log(sum_exp);
+          for (int k = 0; k < categories; ++k) {
+            cell_logp[(static_cast<size_t>(d) * categories + k) * n_mr + imr] =
+              (logw_buf[static_cast<size_t>(k)] - rmax) - lsum;
+          }
+          if (gradient) {
+            double mn = 0.0;
+            for (int k = 0; k < categories; ++k) {
+              const double pk = prob_buf[static_cast<size_t>(k)] / sum_exp;
+              prob_buf[static_cast<size_t>(k)] = pk;
+              mn += pk * static_cast<double>(k);
+            }
+            cell_mean[static_cast<size_t>(d) * n_mr + imr] = mn;
+            if (curvature) {
+              double vr = 0.0;
               for (int k = 0; k < categories; ++k) {
-                const double pk = prob_buf[static_cast<size_t>(k)] / sum_exp;
-                prob_buf[static_cast<size_t>(k)] = pk;
-                mn += pk * static_cast<double>(k);
+                const double df = static_cast<double>(k) - mn;
+                vr += prob_buf[static_cast<size_t>(k)] * df * df;
               }
-              cell_mean[static_cast<size_t>(d) * n_mr + imr] = mn;
-              if (curvature) {
-                double vr = 0.0;
-                for (int k = 0; k < categories; ++k) {
-                  const double df = static_cast<double>(k) - mn;
-                  vr += prob_buf[static_cast<size_t>(k)] * df * df;
-                }
-                cell_var[static_cast<size_t>(d) * n_mr + imr] = vr;
+              cell_var[static_cast<size_t>(d) * n_mr + imr] = vr;
+            }
+            if (has_slopes && !slope_ability_only) {
+              double sbar = 0.0;
+              for (int k = 0; k < categories; ++k) {
+                sbar += prob_buf[static_cast<size_t>(k)] * sc_ptr[k];
               }
-              if (has_slopes && !slope_ability_only) {
-                double sbar = 0.0;
-                for (int k = 0; k < categories; ++k) {
-                  sbar += prob_buf[static_cast<size_t>(k)] * sc_ptr[k];
-                }
-                cell_sbar[static_cast<size_t>(d) * n_mr + imr] = sbar;
-              }
-              if (categories > 1) {
-                double tail = 0.0;
-                for (int s = categories - 2; s >= 0; --s) {
-                  tail += prob_buf[static_cast<size_t>(s + 1)];
-                  cell_pgeq[(static_cast<size_t>(d) * ns + s) * n_mr + imr] = tail;
-                }
+              cell_sbar[static_cast<size_t>(d) * n_mr + imr] = sbar;
+            }
+            if (categories > 1) {
+              double tail = 0.0;
+              for (int s = categories - 2; s >= 0; --s) {
+                tail += prob_buf[static_cast<size_t>(s + 1)];
+                cell_pgeq[(static_cast<size_t>(d) * ns + s) * n_mr + imr] = tail;
               }
             }
           }
@@ -4744,6 +4782,23 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
         const int b_start = t1_t2[t];
         const int b_end = t1_t2[t + 1];
         const bool direct = !has_t2 && b_end == b_start + 1;
+        BlockScore* saved = nullptr;
+        if (n_blocks && block_slots[t].index >= 0) {
+          saved = &block_scores[block_slots[t].index];
+          if (block_slots[t].repeat) {
+            ll_pq += saved->log_Lt;
+            S0_p += saved->S0_t;
+            gv1_p += saved->g1_t;
+            int e = t2_ent[b_start];
+            for (const auto& score : saved->entries) {
+              const int d = ent_d[e++];
+              double* step = gp_ptr + idx_step + d_sg[d] * ns;
+              for (int s = 0; s < 3; ++s) step[s] += score.step[s];
+              d_res_p[d] += score.residual;
+            }
+            continue;
+          }
+        }
         // At zero testlet variance the posterior has unit mass at zero.
         // Keep the right derivative and form the item scores in the same pass.
         if (direct && gradient && !has_slopes && var_t1 == 0.0) {
@@ -4787,7 +4842,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
               lt_m[m] += row[0];
               if (gradient) {
                 Stot_m[m] += row[1];
-                Ctot_m[m] += row[2];
+                if (curvature) Ctot_m[m] += row[2];
                 gv2_tot_m[m] += row[3];
               }
             }
@@ -4902,20 +4957,19 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
                   const double w2 = std::exp(lw2_tmp[static_cast<size_t>(r)] - marg2);
                   weights[base_mr + r] = w2;
                   const double sr = S2_b[base_mr + r];
-                  const double vr = V2_b[base_mr + r];
                   s1 += w2 * sr;
-                  sv1 += w2 * (sr * sr - vr);
+                  if (curvature) sv1 += w2 * (sr * sr - V2_b[base_mr + r]);
                   if (has_t2) {
                     g2 += w2 * sr * dz2[r];
                   }
                 }
                 Stot_m[static_cast<size_t>(m)] += s1;
-                Ctot_m[static_cast<size_t>(m)] += sv1 - s1 * s1;
+                if (curvature) Ctot_m[static_cast<size_t>(m)] += sv1 - s1 * s1;
                 if (has_t2) gv2_tot_m[static_cast<size_t>(m)] += g2;
                 if (cache) {
                   double* row = cache + m * stride;
                   row[1] = s1;
-                  row[2] = sv1 - s1 * s1;
+                  if (curvature) row[2] = sv1 - s1 * s1;
                   row[3] = g2;
                 }
               }
@@ -4978,6 +5032,12 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
           gv1_p += g1_t;
           gv2_p += g2_t;
 
+          if (saved) {
+            saved->log_Lt = log_Lt;
+            saved->S0_t = S0_t;
+            saved->g1_t = g1_t;
+          }
+
           // Propagate joint conditional weights w_mr = pi1[m] * pi2[b_loc, m, r] to cell/step scores
           for (int b = b_start; b < b_end; ++b) {
             // A single inner node has unit mass, including at the variance boundary.
@@ -5005,9 +5065,9 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
               const double* mn_src = cell_mean.data() + static_cast<size_t>(d) * n_mr;
 
               double r_bar = 0.0;
-              if (ns == 3 && n_mr <= 7) {
+              if (ns == 3) {
                 // Accumulate independent scores together, in the original
-                // node order for each score. Only one weight load per node.
+                // node order for each score. Share weights in pairs.
                 const double* pg = cell_pgeq.data() + static_cast<size_t>(d) * ns * n_mr;
                 const double i0 = y >= 1, i1 = y >= 2, i2 = y >= 3;
                 double s0 = 0.0, s1 = 0.0, s2 = 0.0;
@@ -5015,9 +5075,13 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
                   const double wt = w_mr[imr];
                   r_bar += wt * (yd - mn_src[imr]);
                   s0 += wt * (pg[imr] - i0);
+                }
+                for (size_t imr = 0; imr < n_mr; ++imr) {
+                  const double wt = w_mr[imr];
                   s1 += wt * (pg[n_mr + imr] - i1);
                   s2 += wt * (pg[2 * n_mr + imr] - i2);
                 }
+                if (saved) saved->entries[e - t2_ent[b]] = {{s0, s1, s2}, r_bar};
                 const double sg_acc[] = {s0, s1, s2};
                 for (int s = 0; s < 3; ++s) {
                   gp_ptr[idx_step + sg * ns + s] += w_scale * sg_acc[s];

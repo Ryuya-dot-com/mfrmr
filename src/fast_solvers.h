@@ -1220,7 +1220,7 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
       }
       int sg = spec.step_group[static_cast<size_t>(i)];
       int ag = smap.cat_min[static_cast<size_t>(sg)], bg = smap.cat_max[static_cast<size_t>(sg)];
-      eval_cat_probs_and_moments(eta, out.step_cum.data() + static_cast<size_t>(sg) * C, C, 0, probs.data(), ag, bg);
+      eval_cat_probs_and_moments<1, false>(eta, out.step_cum.data() + static_cast<size_t>(sg) * C, C, 0, probs.data(), ag, bg);
       double p_geq = 0.0;
       for (int k = bg; k >= ag + 1; --k) {
         p_geq += probs[static_cast<size_t>(k)];
@@ -1424,7 +1424,7 @@ inline void solve_jeffreys(const FastDesignSpec& spec, const StructuralMap& smap
       }
       int sg = spec.step_group[static_cast<size_t>(i)];
       int ag = smap.cat_min[static_cast<size_t>(sg)], bg = smap.cat_max[static_cast<size_t>(sg)];
-      CatMoments cm = eval_cat_probs_and_moments<1>(
+      CatMoments cm = eval_cat_probs_and_moments<1, false>(
           eta, step_cum_mat.data() + static_cast<size_t>(sg) * C, C, 0, probs.data(), ag, bg);
 
       act_cols.clear();
@@ -1814,6 +1814,11 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   std::vector<bool> same_steps(smap.n_step_groups), same_grid(G_pop);
   const size_t direct_size = !ctrl.posterior_only && (!can_use_cell_table || ctrl.adaptive_quad)
       ? static_cast<size_t>(std::max(1, max_person_obs)) * Q : 0;
+  // Reuse complete adaptive rows only for exactly repeated grids on
+  // identical ordered designs. One slot holds all rows for one person.
+  const bool share_grids = ctrl.adaptive_quad && can_use_cell_table && !has_slopes && !ctrl.posterior_only;
+  std::vector<int> grid_slot(share_grids ? P : 0);
+  std::vector<double> work_log_z;
   std::vector<double> work_cached_mean(direct_size, 0.0);
   std::vector<double> work_cached_step_ea(direct_size * stride_sc, 0.0);
   std::vector<double> work_cached_logslope_g(has_slopes ? direct_size : 0, 0.0);
@@ -2432,6 +2437,33 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       return total_nll;
     }
 
+    if (share_grids) {
+      // Limit extra quadrature arrays to 4 MiB. All other grids use
+      // the ordinary single-person scratch arrays (slot zero).
+      const size_t max_slots = (4 * 1024 * 1024 / sizeof(double)) / direct_size / (2u + stride_sc);
+      size_t slots = 0;
+      std::fill(grid_slot.begin(), grid_slot.end(), 0);
+      std::map<std::pair<double, double>, int> first;
+      for (int p = 0; p < P && max_slots; ++p) {
+        if (is_fixed_p(p) || !std::isfinite(adap_mode[p]) || !std::isfinite(adap_scale[p])) continue;
+        const int r = first.emplace(std::make_pair(adap_mode[p], adap_scale[p]), p).first->second;
+        if (r == p || (!grid_slot[r] && slots == max_slots)) continue;
+        if (std::signbit(adap_mode[p]) != std::signbit(adap_mode[r])) continue;
+        const int start = spec.p_row_ptr[p], end = spec.p_row_ptr[p + 1];
+        if (end - start != spec.p_row_ptr[r + 1] - spec.p_row_ptr[r]) continue;
+        if (!std::equal(spec.p_obs_idx.begin() + start, spec.p_obs_idx.begin() + end,
+                        spec.p_obs_idx.begin() + spec.p_row_ptr[r],
+                        [&](int i, int j) { return obs_cell_id[i] == obs_cell_id[j]; })) continue;
+        if (!grid_slot[r]) grid_slot[r] = static_cast<int>(++slots);
+        grid_slot[p] = -grid_slot[r]; // negative slots read earlier results
+      }
+      if (slots * direct_size > work_log_z.size()) {
+        work_log_z.resize(slots * direct_size);
+        work_cached_mean.resize((slots + 1) * direct_size);
+        work_cached_step_ea.resize((slots + 1) * direct_size * stride_sc);
+      }
+    }
+
     for (int p = 0; p < P; ++p) {
       if (is_fixed_p(p)) {
         if (!eval_fixed_person(p)) return kInf;
@@ -2464,8 +2496,11 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       }
 
       const int m_obs_p = end - beg;
-      double* cached_mean = work_cached_mean.data();
-      double* cached_step_ea = work_cached_step_ea.data();
+      const int slot = share_grids ? grid_slot[p] : 0;
+      const size_t offset = std::abs(slot) * direct_size;
+      double* cached_log_z = slot ? work_log_z.data() + (offset - direct_size) : nullptr;
+      double* cached_mean = slot ? work_cached_mean.data() + offset : work_cached_mean.data();
+      double* cached_step_ea = slot ? work_cached_step_ea.data() + offset * stride_sc : work_cached_step_ea.data();
       double* cached_logslope_g = has_slopes ? work_cached_logslope_g.data() : nullptr;
 
       for (int loc = 0; loc < m_obs_p; ++loc) {
@@ -2481,17 +2516,32 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         double be = base_eta_obs[static_cast<size_t>(i)];
         double al = alpha_obs[static_cast<size_t>(i)];
 
+        const size_t row = static_cast<size_t>(loc) * Q;
+        // The observed score and weight are person-specific even when
+        // the normalization, mean and threshold expectations match.
+        if (slot < 0 && y >= ag && y <= bg && std::isfinite(sc[y])) {
+          for (int q = 0; q < Q; ++q) {
+            const double eta = th_q[q] + be;
+            const double log_z = cached_log_z[row + q];
+            const double log_p = std::isfinite(log_z)
+                ? static_cast<double>(y - ag) * eta - sc[y] - log_z : -kInf;
+            log_post[q] += w * log_p;
+            dlogL_dth[q] += w * (static_cast<double>(y) - cached_mean[row + q]);
+          }
+          continue;
+        }
         for (int q = 0; q < Q; ++q) {
           double tq = th_q[static_cast<size_t>(q)];
           CatMoments cm = eval_gpcm_probs_and_moments<1>(tq, be, al, sform, sc, C, y, probs.data(), ag, bg);
+          if (cached_log_z) cached_log_z[row + q] = cm.log_z;
           log_post[static_cast<size_t>(q)] += w * cm.log_py;
           if (ctrl.posterior_only) continue;
           dlogL_dth[static_cast<size_t>(q)] += w * al * (static_cast<double>(y) - cm.mean);
-          cached_mean[static_cast<size_t>(loc) * Q + q] = cm.mean;
+          cached_mean[row + q] = cm.mean;
           if (has_slopes) {
             if (sform == 1) {
               // u_k = (k - ag)*(alpha * theta + be) - S_k  =>  d(-log P_y)/d(log alpha) = alpha * theta * (mean - y)
-              cached_logslope_g[static_cast<size_t>(loc) * Q + q] = al * tq * (cm.mean - static_cast<double>(y));
+              cached_logslope_g[row + q] = al * tq * (cm.mean - static_cast<double>(y));
             } else {
               // u_k = alpha * ((k - ag)*(theta + be) - S_k) => d(-log P_y)/d(log alpha) = E[u] - u_y
               double e_sc = 0.0;
@@ -2500,19 +2550,35 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
                   e_sc += probs[static_cast<size_t>(k)] * sc[k];
                 }
               }
-              cached_logslope_g[static_cast<size_t>(loc) * Q + q] =
+              cached_logslope_g[row + q] =
                   al * ((cm.mean - static_cast<double>(y)) * (tq + be) + (sc[y] - e_sc));
             }
           }
           if (n_sc > 0) {
-            double* ea_ptr = cached_step_ea + (static_cast<size_t>(loc) * Q + q) * stride_sc;
-            for (int m_idx = 0; m_idx < n_sc; ++m_idx) {
-              int c_loc = scols[static_cast<size_t>(m_idx)];
-              double ea = 0.0;
-              for (int k = ag; k <= bg; ++k) {
-                ea += probs[static_cast<size_t>(k)] * smap.cum_B[(static_cast<size_t>(sg) * C + k) * qs + c_loc];
+            double* ea_ptr = cached_step_ea + (row + q) * stride_sc;
+            // In the usual sum-to-zero map, cumulative column j is one
+            // on [ag + j + 1, bg) and zero elsewhere. Keep the forward
+            // category sum, including for restricted category ranges.
+            if (!spec.has_custom_step_map && std::isfinite(cm.log_py)) {
+              if (n_sc == 2) {
+                ea_ptr[0] = probs[ag + 1] + probs[ag + 2];
+                ea_ptr[1] = probs[ag + 2];
+              } else {
+                for (int j = 0; j < n_sc; ++j) {
+                  double ea = 0.0;
+                  for (int k = ag + j + 1; k < bg; ++k) ea += probs[k];
+                  ea_ptr[j] = ea;
+                }
               }
-              ea_ptr[m_idx] = ea;
+            } else {
+              for (int m_idx = 0; m_idx < n_sc; ++m_idx) {
+                int c_loc = scols[static_cast<size_t>(m_idx)];
+                double ea = 0.0;
+                for (int k = ag; k <= bg; ++k) {
+                  ea += probs[static_cast<size_t>(k)] * smap.cum_B[(static_cast<size_t>(sg) * C + k) * qs + c_loc];
+                }
+                ea_ptr[m_idx] = ea;
+              }
             }
           }
         }
@@ -2563,7 +2629,16 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
           const double* cm_row = cached_mean + static_cast<size_t>(loc) * Q;
           for (int q = 0; q < Q; ++q) exp_mean += W_q[static_cast<size_t>(q)] * cm_row[q];
 
-          if (n_sc > 0) {
+          if (n_sc == 2) {
+            double a0 = 0.0, a1 = 0.0;
+            const double* ea = cached_step_ea + static_cast<size_t>(loc) * Q * stride_sc;
+            for (int q = 0; q < Q; ++q) {
+              a0 += W_q[q] * ea[static_cast<size_t>(q) * stride_sc];
+              a1 += W_q[q] * ea[static_cast<size_t>(q) * stride_sc + 1];
+            }
+            step_ea_acc[0] = a0;
+            step_ea_acc[1] = a1;
+          } else if (n_sc > 0) {
             std::fill(step_ea_acc.begin(), step_ea_acc.begin() + n_sc, 0.0);
             for (int q = 0; q < Q; ++q) {
               double wq = W_q[static_cast<size_t>(q)];

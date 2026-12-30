@@ -268,6 +268,7 @@ inline void mml_normal_grid(int order, std::vector<double>& nodes,
 
 struct CatMoments {
   double log_py = 0.0;
+  double log_z = kNaN;
   double mean = 0.0;
   double var = 0.0;
   double m3 = 0.0;
@@ -275,75 +276,105 @@ struct CatMoments {
 };
 
 // step_cum[k] == +kInf marks a structurally unsupported category k.
-// Order 0 returns log P(y) only. Order 1 also normalizes probabilities and
-// computes the mean. WLE and diagnostics need all four moments.
-template<int order = 4>
-inline CatMoments eval_cat_probs_and_moments(double eta,
-                                             const double* step_cum,
-                                             int C, int y_obs,
-                                             double* probs_out,
-                                             int k_min = 0,
-                                             int k_max = -1) {
+// Keep a single log-sum-exp and moment calculation for both slope models.
+// Short full scales have fixed loop bounds. Restrictions and gaps still
+// apply, including non-finite steps inside a full range.
+template<int order, bool need_log>
+inline CatMoments category_moments(double eta, double step_scale,
+                                   const double* step_cum, int C, int y_obs,
+                                   double* probs_out, int k_min, int k_max) {
   if (k_max < 0) k_max = C - 1;
-  for (int k = 0; k < k_min; ++k) probs_out[k] = 0.0;
-  for (int k = k_max + 1; k < C; ++k) probs_out[k] = 0.0;
+  static_assert(order < 2 || need_log, "The central-moment path checks the normalizer");
+  auto evaluate = [&](auto count) {
+    constexpr int levels = decltype(count)::value;
+    const int lo = levels ? 0 : k_min;
+    const int hi = levels ? levels - 1 : k_max;
+    for (int k = 0; k < lo; ++k) probs_out[k] = 0.0;
+    for (int k = hi + 1; k < (levels ? levels : C); ++k) probs_out[k] = 0.0;
 
-  double max_lp = -kInf;
-  for (int k = k_min; k <= k_max; ++k) {
-    double sck = step_cum[k];
-    if (!std::isfinite(sck)) {
-      probs_out[k] = -kInf;
-    } else {
-      double lp = static_cast<double>(k - k_min) * eta - sck;
-      probs_out[k] = lp;
-      if (lp > max_lp) max_lp = lp;
+    double max_lp = -kInf;
+    for (int k = lo; k <= hi; ++k) {
+      double sck = step_cum[k];
+      if (!std::isfinite(sck)) {
+        probs_out[k] = -kInf;
+      } else {
+        double lp = static_cast<double>(k - lo) * eta - step_scale * sck;
+        probs_out[k] = lp;
+        if (lp > max_lp) max_lp = lp;
+      }
     }
-  }
-  if (!std::isfinite(max_lp)) {
-    CatMoments bad;
-    bad.log_py = -kInf;
-    return bad;
-  }
-  double sum_exp = 0.0;
-  for (int k = k_min; k <= k_max; ++k) {
-    if (std::isfinite(probs_out[k])) {
-      probs_out[k] = std::exp(probs_out[k] - max_lp);
-      sum_exp += probs_out[k];
-    } else {
-      probs_out[k] = 0.0;
+    if (!std::isfinite(max_lp)) {
+      CatMoments bad;
+      bad.log_py = -kInf;
+      return bad;
     }
-  }
-  double log_z = max_lp + std::log(sum_exp);
-  double inv_sum = 1.0 / sum_exp;
-  double mu = 0.0;
-  if constexpr (order >= 1) {
-    for (int k = k_min; k <= k_max; ++k) {
-      probs_out[k] *= inv_sum;
-      mu += static_cast<double>(k) * probs_out[k];
+    double sum_exp = 0.0;
+    for (int k = lo; k <= hi; ++k) {
+      if (std::isfinite(probs_out[k])) {
+        if (probs_out[k] == max_lp) probs_out[k] = 1.0;
+        else probs_out[k] = std::exp(probs_out[k] - max_lp);
+        sum_exp += probs_out[k];
+      } else {
+        probs_out[k] = 0.0;
+      }
     }
-  }
-  double v = 0.0, m3 = 0.0, m4 = 0.0;
+    CatMoments out;
+    if constexpr (need_log) {
+      out.log_z = max_lp + std::log(sum_exp);
+      out.log_py = -kInf;
+      if (y_obs >= lo && y_obs <= hi && std::isfinite(step_cum[y_obs])) {
+        out.log_py = static_cast<double>(y_obs - lo) * eta - step_scale * step_cum[y_obs] - out.log_z;
+      }
+    }
+    if constexpr (order >= 1) {
+      const double inv_sum = 1.0 / sum_exp;
+      for (int k = lo; k <= hi; ++k) {
+        probs_out[k] *= inv_sum;
+        out.mean += static_cast<double>(k) * probs_out[k];
+      }
+    }
+    return out;
+  };
+  auto dispatch = [&]() {
+    if (k_min == 0 && k_max == C - 1) {
+      switch (C) {
+      case 2: return evaluate(std::integral_constant<int, 2>{});
+      case 3: return evaluate(std::integral_constant<int, 3>{});
+      case 4: return evaluate(std::integral_constant<int, 4>{});
+      case 5: return evaluate(std::integral_constant<int, 5>{});
+      }
+    }
+    return evaluate(std::integral_constant<int, 0>{});
+  };
+  CatMoments out = dispatch();
+  // Keep the central moments in one common loop. Unrolling only these
+  // sums on short scales can change rounding in the WLE root search.
   if constexpr (order >= 2) {
+    if (!std::isfinite(out.log_z)) return out;
+    double v = 0.0, m3 = 0.0, m4 = 0.0;
     for (int k = k_min; k <= k_max; ++k) {
-      double d = static_cast<double>(k) - mu;
+      double d = static_cast<double>(k) - out.mean;
       double d2 = d * d;
       double pk = probs_out[k];
       v += d2 * pk;
       m3 += d2 * d * pk;
       m4 += d2 * d2 * pk;
     }
+    out.var = v;
+    out.m3 = m3;
+    out.m4 = m4;
   }
-  CatMoments out;
-  if (y_obs >= k_min && y_obs <= k_max && std::isfinite(step_cum[y_obs])) {
-    out.log_py = static_cast<double>(y_obs - k_min) * eta - step_cum[y_obs] - log_z;
-  } else {
-    out.log_py = -kInf;
-  }
-  out.mean = mu;
-  out.var = v;
-  out.m3 = m3;
-  out.m4 = m4;
   return out;
+}
+
+template<int order = 4, bool need_log = true>
+inline CatMoments eval_cat_probs_and_moments(double eta,
+                                             const double* step_cum,
+                                             int C, int y_obs,
+                                             double* probs_out,
+                                             int k_min = 0,
+                                             int k_max = -1) {
+  return category_moments<order, need_log>(eta, 1.0, step_cum, C, y_obs, probs_out, k_min, k_max);
 }
 
 inline double expected_score_from_eta(double eta, const double* step_cum,
@@ -378,7 +409,7 @@ inline double expected_score_from_eta(double eta, const double* step_cum,
 // Generalized GPCM / GMFRM category probabilities & moments:
 //   slope_formula == 0 (Full-Predictor, Uto & Ueno 2020): u_k = alpha * ((k - k_min)*(theta + base_eta) - S_k)
 //   slope_formula == 1 (Ability-Only, sirt::rm.facets):   u_k = (k - k_min)*(alpha * theta + base_eta) - S_k
-template<int order = 4>
+template<int order = 4, bool need_log = true>
 inline CatMoments eval_gpcm_probs_and_moments(double theta,
                                               double base_eta,
                                               double alpha,
@@ -388,71 +419,10 @@ inline CatMoments eval_gpcm_probs_and_moments(double theta,
                                               double* probs_out,
                                               int k_min = 0,
                                               int k_max = -1) {
-  if (alpha == 1.0) {
-    return eval_cat_probs_and_moments<order>(theta + base_eta, step_cum, C, y_obs, probs_out, k_min, k_max);
-  }
-  if (k_max < 0) k_max = C - 1;
-  for (int k = 0; k < k_min; ++k) probs_out[k] = 0.0;
-  for (int k = k_max + 1; k < C; ++k) probs_out[k] = 0.0;
-
-  double max_lp = -kInf;
-  const double lin = (slope_formula == 1) ? (alpha * theta + base_eta) : (alpha * (theta + base_eta));
-  for (int k = k_min; k <= k_max; ++k) {
-    double sck = step_cum[k];
-    if (!std::isfinite(sck)) {
-      probs_out[k] = -kInf;
-    } else {
-      double lp = static_cast<double>(k - k_min) * lin - ((slope_formula == 1) ? sck : (alpha * sck));
-      probs_out[k] = lp;
-      if (lp > max_lp) max_lp = lp;
-    }
-  }
-  if (!std::isfinite(max_lp)) {
-    CatMoments bad;
-    bad.log_py = -kInf;
-    return bad;
-  }
-  double sum_exp = 0.0;
-  for (int k = k_min; k <= k_max; ++k) {
-    if (std::isfinite(probs_out[k])) {
-      probs_out[k] = std::exp(probs_out[k] - max_lp);
-      sum_exp += probs_out[k];
-    } else {
-      probs_out[k] = 0.0;
-    }
-  }
-  double log_z = max_lp + std::log(sum_exp);
-  double inv_sum = 1.0 / sum_exp;
-  double mu = 0.0;
-  if constexpr (order >= 1) {
-    for (int k = k_min; k <= k_max; ++k) {
-      probs_out[k] *= inv_sum;
-      mu += static_cast<double>(k) * probs_out[k];
-    }
-  }
-  double v = 0.0, m3 = 0.0, m4 = 0.0;
-  if constexpr (order >= 2) {
-    for (int k = k_min; k <= k_max; ++k) {
-      double d = static_cast<double>(k) - mu;
-      double d2 = d * d;
-      double pk = probs_out[k];
-      v += d2 * pk;
-      m3 += d2 * d * pk;
-      m4 += d2 * d2 * pk;
-    }
-  }
-  CatMoments out;
-  if (y_obs >= k_min && y_obs <= k_max && std::isfinite(step_cum[y_obs])) {
-    double sc_y = (slope_formula == 1) ? step_cum[y_obs] : (alpha * step_cum[y_obs]);
-    out.log_py = static_cast<double>(y_obs - k_min) * lin - sc_y - log_z;
-  } else {
-    out.log_py = -kInf;
-  }
-  out.mean = mu;
-  out.var = v;
-  out.m3 = m3;
-  out.m4 = m4;
-  return out;
+  const double eta = (alpha == 1.0) ? theta + base_eta :
+      (slope_formula == 1 ? alpha * theta + base_eta : alpha * (theta + base_eta));
+  return category_moments<order, need_log>(eta, slope_formula == 1 ? 1.0 : alpha,
+                                          step_cum, C, y_obs, probs_out, k_min, k_max);
 }
 
 inline double expected_score_from_gpcm(double theta, double base_eta,
@@ -2014,7 +1984,7 @@ inline std::vector<FastFitOutput::LocalBiasCell> compute_local_bias_2way(
         const int sg = spec.step_group[i], ag = s_min[sg], bg = s_max[sg], y = spec.score[i];
         const double al = alpha_obs_ptr ? (*alpha_obs_ptr)[i] : 1.0;
         const double slope = (sform == 1) ? 1.0 : al;
-        CatMoments cm = eval_gpcm_probs_and_moments<1>(
+        CatMoments cm = eval_gpcm_probs_and_moments<1, false>(
             theta[spec.person[i]], base_off_i[i], al, sform, step_cum_mat.data() + static_cast<size_t>(sg) * C,
             C, y, probs.data(), ag, bg);
         count.add(w);
