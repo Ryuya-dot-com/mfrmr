@@ -2,6 +2,9 @@
 
 Unreleased.
 
+- Marginal estimation and testlet integration reuse calculations within
+  a fit. Prediction and repeated-rating checks avoid duplicate work on
+  matching rows without dropping observations.
 - Refining the quadrature grid reuses the category support check for the
   same RSM or PCM fit. Generalizability analyses avoid duplicate matrix
   calculations, and the viewer waits to draw plots until you open their tabs.

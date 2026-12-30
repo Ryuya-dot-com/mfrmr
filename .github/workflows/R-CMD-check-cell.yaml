@@ -61,10 +61,10 @@ jobs:
           # This branch tests one source archive on every platform.
           paths=(. ':(exclude).github' ':(exclude).gitignore')
           source_id=$(git ls-files --stage -z -- "${paths[@]}" | git hash-object --stdin)
-          test "$source_id" = b3f1c6b3eb3d0b79d97a5b078c4edf42809538f1
+          test "$source_id" = f2846143696ea9445583658ce8a858418bbbe7d6
           git diff --quiet HEAD -- "${paths[@]}"
           archive=.github/check-archives/mfrmr_0.4.26.tar.gz
-          expected=7c9d8401d401c69b34e449d66dd2cb831a0aa0069a689d3e64235d1e67b2e126
+          expected=facec4dd8fc06ed00e9d14faf08b0ea398b3e5ca049261981c184a1689c79b74
           if command -v sha256sum >/dev/null; then
             echo "$expected  $archive" | sha256sum -c -
           else
@@ -308,3 +308,37 @@ jobs:
                     identical(receipt$CheckLogSHA256,
                               digest::digest(file = log, algo = "sha256", serialize = FALSE)))
           cat("Checked source, log and receipt agree.\n")
+
+      - name: Verify both complete comparisons after retaining the controls
+        if: always() && inputs.pair > 0
+        env:
+          EXPECTED_ARCHIVE_SHA256: ${{ steps.candidate.outputs.sha256 }}
+          PAIR: ${{ inputs.pair }}
+        shell: Rscript {0}
+        run: |
+          root <- "validation-results/release-check"
+          series <- file.path(root, "paired")
+          runs <- read.csv(file.path(series, "order.csv"))
+          stopifnot(identical(runs$Period, 1:4), all(runs$Pair == as.integer(Sys.getenv("PAIR"))),
+                    identical(runs$Role, c("baseline", "candidate", "candidate", "baseline")))
+          sha <- function(f) digest::digest(file = f, algo = "sha256", serialize = FALSE)
+          passed <- logical(4)
+          for (i in 1:4) {
+            path <- if (i == 2L) root else file.path(series, i)
+            old <- runs$Role[i] == "baseline"
+            id <- if (old) "7c9d8401d401c69b34e449d66dd2cb831a0aa0069a689d3e64235d1e67b2e126" else Sys.getenv("EXPECTED_ARCHIVE_SHA256")
+            r <- readRDS(file.path(path, "release-check-receipt.rds"))
+            t <- readRDS(file.path(path, "check-timing.rds"))
+            stopifnot(r$SourceTarballSHA256 == id, t$TarballSHA256 == id,
+                      sha(file.path(path, "mfrmr_0.4.26.tar.gz")) == id,
+                      sha(file.path(path, "check/mfrmr.Rcheck/00check.log")) == r$CheckLogSHA256,
+                      r$CandidateGitCommit == Sys.getenv("GITHUB_SHA"), t$Commit == r$CandidateGitCommit,
+                      identical(t$CheckArgs, c("--as-cran", "--timings")))
+            clean <- isTRUE(r$CheckComplete) && r$Errors == 0 && r$Warnings == 0 && r$Notes == 0 &&
+                     isTRUE(t$Timing$RequiredPhasesTimed) && is.finite(t$Timing$CheckElapsedUpper)
+            passed[i] <- clean && runs$Exit[i] == as.integer(!isTRUE(t$Timing$UnderTenMinutes)) &&
+                         (old || runs$Exit[i] == 0L)
+            cat("Period", i, runs$Role[i], "exit", runs$Exit[i], "notes", r$Notes,
+                "upper", t$Timing$CheckElapsedUpper, "passed", passed[i], "\n")
+          }
+          stopifnot(all(passed))

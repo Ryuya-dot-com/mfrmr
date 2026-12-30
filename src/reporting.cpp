@@ -17,10 +17,15 @@ writable::list mfrm_cpp_row_predictions(
   writable::doubles_matrix<> probs(n, categories);
   writable::doubles expected(n), variance(n);
   std::vector<double> mass(categories);
+  double* const prob = REAL(probs);
+  const double* const thresholds = REAL(steps);
+  const size_t groups = steps.nrow();
+  const bool has_alpha = alpha.size() > 0;
+  const bool can_shift = ability_only && theta.size() && offset.size();
 
   for (int i = 0; i < n; ++i) {
     expected[i] = variance[i] = NA_REAL;
-    const double discrimination = alpha.size() ? alpha[i] : 1.0;
+    const double discrimination = has_alpha ? alpha[i] : 1.0;
     const int g = group[i];
     if (std::isnan(eta[i]) || !std::isfinite(discrimination) || discrimination <= 0 ||
         g < 0 || g >= steps.nrow()) {
@@ -29,26 +34,42 @@ writable::list mfrm_cpp_row_predictions(
     }
     const int first = lower[g], last = upper[g];
     if (first < 0 || last >= categories || first > last) stop("Invalid category support.");
-    for (int k = 0; k < categories; ++k) probs(i, k) = 0;
+    // In a common-population fit, successive people can have exactly the
+    // same prediction at a given design point. Never reuse across groups.
+    const bool shift_ability = can_shift && discrimination != 1;
+    if (i && !shift_ability && eta[i] == eta[i - 1] && g == group[i - 1] &&
+        (!has_alpha || discrimination == alpha[i - 1])) {
+      for (int k = 0; k < categories; ++k) {
+        const size_t at = static_cast<size_t>(k) * n + i;
+        prob[at] = prob[at - 1];
+      }
+      expected[i] = static_cast<double>(expected[i - 1]);
+      variance[i] = static_cast<double>(variance[i - 1]);
+      continue;
+    }
     if (std::isinf(eta[i])) {
       const int extreme = eta[i] > 0 ? last : first;
-      probs(i, extreme) = 1;
+      for (int k = 0; k < categories; ++k) probs(i, k) = k == extreme ? 1.0 : 0.0;
       expected[i] = rating_min + extreme;
       variance[i] = 0;
       continue;
     }
 
-    const bool shift_ability = ability_only && discrimination != 1 && theta.size() && offset.size();
     const double location = shift_ability ? discrimination * theta[i] + offset[i] : eta[i];
     const double multiplier = shift_ability ? 1.0 : discrimination;
     const double minus_infinity = -std::numeric_limits<double>::infinity();
     double maximum = minus_infinity;
     for (int k = first; k <= last; ++k) {
-      const double threshold = steps(g, k);
+      const double threshold = thresholds[k * groups + g];
       mass[k] = std::isfinite(threshold) ? multiplier * ((k - first) * location - threshold) : minus_infinity;
       maximum = std::max(maximum, mass[k]);
     }
-    if (maximum == minus_infinity) continue;
+    if (maximum == minus_infinity) {
+      for (int k = 0; k < categories; ++k) probs(i, k) = 0;
+      continue;
+    }
+    for (int k = 0; k < first; ++k) probs(i, k) = 0;
+    for (int k = last + 1; k < categories; ++k) probs(i, k) = 0;
     double total = 0;
     for (int k = first; k <= last; ++k) {
       mass[k] = std::exp(mass[k] - maximum);
@@ -57,7 +78,7 @@ writable::list mfrm_cpp_row_predictions(
     double mean = 0;
     for (int k = first; k <= last; ++k) {
       const double p = mass[k] / total;
-      probs(i, k) = p;
+      prob[static_cast<size_t>(k) * n + i] = p;
       mean += k * p;
     }
     expected[i] = rating_min + mean;

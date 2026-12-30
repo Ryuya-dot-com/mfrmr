@@ -146,8 +146,7 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
     }
     if (nrow(df) > 0L) {
         key_cols <- c("Person", facet_cols)
-        dup_mask <- duplicated(df[, key_cols, drop = FALSE]) | duplicated(df[, key_cols, drop = FALSE],
-            fromLast = TRUE)
+        dup_mask <- .mfrm_cell_duplicates(df[, key_cols, drop = FALSE], all_rows = TRUE)
         n_dup <- sum(dup_mask)
         if (n_dup > 0L && identical(repeated_ratings, "independent")) {
             add_preparation_note(stage = "design_check", condition = "independent_repeated_ratings_declared",

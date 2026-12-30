@@ -1061,7 +1061,8 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     out
 }
 
-.mfrm_additional_ratings <- function(fit, initial, extra, truth, cuts, sum_cuts, combined_cuts, weighted) {
+.mfrm_additional_ratings <- function(fit, initial, extra, truth, cuts, sum_cuts, combined_cuts, weighted,
+                                     reduction_only = FALSE) {
     is_testlet <- inherits(fit, "mfrm_testlet")
     plan <- initial$rating_plan
     # A bootstrap refit changes response probabilities but not the scoring rules in use.
@@ -1083,8 +1084,10 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     next_cat <- matrix(after$Category[outer(before$SumScore, sums, "+") - min(after$SumScore) + 1L],
                        nrow = nrow(before))
     old_cat <- before$Category
-    up <- next_cat > old_cat
-    down <- next_cat < old_cat
+    if (!reduction_only) {
+        up <- next_cat > old_cat
+        down <- next_cat < old_cat
+    }
     pop <- initial$population
     # The pilot rule stays fixed. A severity increase lowers the response logit.
     redraw_initial <- !is.null(initial$additional) || shift[["initial"]] != 0
@@ -1100,7 +1103,10 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
 
     metrics <- c("ErrorBefore", "ErrorAfter", "Corrected", "Worsened", "Up", "Down",
                  "OverBefore", "UnderBefore", "OverAfter", "UnderAfter")
-    by_theta <- matrix(0, nrow(pop), length(metrics), dimnames = list(NULL, metrics))
+    # The bootstrap retains only the net reduction overall and by starting
+    # score. Keep the corrected and worsened masses separate until the end.
+    if (reduction_only) metrics <- c("Corrected", "Worsened")
+    else by_theta <- matrix(0, nrow(pop), length(metrics), dimnames = list(NULL, metrics))
     joint <- matrix(0, nrow(before), length(metrics), dimnames = list(NULL, metrics))
     # Reuse one response calculation per block of ability points. Columns
     # remain in population order, even for repeated or unsorted values.
@@ -1121,23 +1127,27 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
         p <- extra_mass[, i]
         wrong <- old_cat != truth[i]
         wrong_after <- next_cat != truth[i]
-        conditional <- cbind(wrong, wrong_after %*% p, (wrong & !wrong_after) %*% p,
-                             (!wrong & wrong_after) %*% p, up %*% p, down %*% p,
-                             old_cat > truth[i], old_cat < truth[i],
-                             (next_cat > truth[i]) %*% p, (next_cat < truth[i]) %*% p)
+        corrected <- wrong & !wrong_after
+        worsened <- !wrong & wrong_after
+        conditional <- cbind(corrected %*% p, worsened %*% p)
+        if (!reduction_only)
+            conditional <- cbind(wrong, wrong_after %*% p, conditional, up %*% p, down %*% p,
+                                 old_cat > truth[i], old_cat < truth[i],
+                                 (next_cat > truth[i]) %*% p, (next_cat < truth[i]) %*% p)
         conditional[!available, ] <- NA_real_
         mass <- conditional * p0[, i]
         if (shared > 0) {
             paired <- .mfrm_shared_totals(p0[, i], p)
-            coupled <- cbind(wrong * p0[, i], rowSums(paired * wrong_after),
-                rowSums(paired * (wrong & !wrong_after)), rowSums(paired * (!wrong & wrong_after)),
-                rowSums(paired * up), rowSums(paired * down),
-                (old_cat > truth[i]) * p0[, i], (old_cat < truth[i]) * p0[, i],
-                rowSums(paired * (next_cat > truth[i])), rowSums(paired * (next_cat < truth[i])))
+            coupled <- cbind(rowSums(paired * corrected), rowSums(paired * worsened))
+            if (!reduction_only)
+                coupled <- cbind(wrong * p0[, i], rowSums(paired * wrong_after), coupled,
+                    rowSums(paired * up), rowSums(paired * down),
+                    (old_cat > truth[i]) * p0[, i], (old_cat < truth[i]) * p0[, i],
+                    rowSums(paired * (next_cat > truth[i])), rowSums(paired * (next_cat < truth[i])))
             mass <- (1 - shared) * mass + shared * coupled
         }
         mass[p0[, i] == 0, ] <- 0
-        by_theta[i, ] <- colSums(mass)
+        if (!reduction_only) by_theta[i, ] <- colSums(mass)
         if (weighted && pop$NormalizedWeight[i] > 0)
             joint <- joint + pop$NormalizedWeight[i] * mass
     }
@@ -1156,6 +1166,13 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
         pr <- as.vector(p0 %*% pop$NormalizedWeight)
         conditional <- joint / pr
         conditional[pr == 0, ] <- NA_real_
+        if (reduction_only) {
+            totals <- colSums(joint)
+            net <- totals[[1L]] - totals[[2L]]
+            return(list(marginal = list(ErrorReduction = net,
+                            Status = if (is.finite(net)) "available" else "wle_unavailable"),
+                        by_score = list(ErrorReduction = conditional[, 1L] - conditional[, 2L])))
+        }
         by_score <- data.frame(before[intersect(c("SumScore", "RawSum", "WLE", "Category"), names(before))],
                                Probability = pr, finish(conditional))
         by_score$Status[pr == 0] <- "zero_probability"
@@ -1208,7 +1225,8 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
             x$Ready <- isTRUE(f$readiness$ready)
             if (x$Ready) {
                 z <- .mfrm_additional_ratings(f, initial, a$rating_plan, truth, NULL,
-                    if (a$method == "lee_sum") initial$cuts$ScoreCut, a$combined_score_cuts, TRUE)
+                    if (a$method == "lee_sum") initial$cuts$ScoreCut, a$combined_score_cuts, TRUE,
+                    reduction_only = TRUE)
                 x$ErrorReduction <- z$marginal$ErrorReduction
                 x$Conditional[1L, ] <- z$by_score$ErrorReduction
                 if (!is.finite(x$ErrorReduction)) x$Reason <- z$marginal$Status

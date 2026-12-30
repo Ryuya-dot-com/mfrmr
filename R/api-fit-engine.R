@@ -220,7 +220,7 @@
         interactions_df <- do.call(rbind, int_rows)
         rownames(interactions_df) <- NULL
     }
-    layout <- .mfrm_compute_xi_layout(enc)
+    layout <- cached_audits$xi_layout %||% .mfrm_compute_xi_layout(enc)
     xi_est <- as.numeric(raw$xi_est)
     xi_info <- raw$xi_info
     xi_cov_mod <- raw$xi_cov_model
@@ -1065,12 +1065,11 @@ mfrm_batch_fit <- function(data,
         if (is.character(chk) && nzchar(chk)) pre_errors[i] <- chk
       }
     }
+    shared_audits <- list(xi_layout = .mfrm_compute_xi_layout(enc))
     cml_cache <- if (identical(method, "CML"))
-      .mfrm_cml_design_cache(enc, .mfrm_compute_xi_layout(enc))
+      .mfrm_cml_design_cache(enc, shared_audits$xi_layout)
     else NULL
-    shared_audits <- NULL
     if (enc$model %in% c("RSM", "PCM")) {
-      shared_audits <- list()
       if (identical(method, "MML")) {
         # Population design is common, but informative links can change
         # with each score column. Check them after the individual fit.

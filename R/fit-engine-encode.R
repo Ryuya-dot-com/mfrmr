@@ -622,7 +622,7 @@
       if (!is.atomic(v_cc) || !is.null(dim(v_cc)) || is.numeric(v_cc) && any(abs(v_cc - round(v_cc)) > 1e-8, na.rm = TRUE)) next
       n_lv <- length(unique(v_cc[!is.na(v_cc)]))
       if (n_lv >= 2L && n_lv < nrow(data)) {
-        dup_after <- sum(duplicated(data[, c(person, facets, cc), drop = FALSE]))
+        dup_after <- sum(.mfrm_cell_duplicates(data[, c(person, facets, cc), drop = FALSE]))
         if (dup_after < length(duplicate_rows)) omitted_facets <- c(omitted_facets, cc)
       }
     }
@@ -658,18 +658,12 @@
     facet_mat0[, f] <- match(as.character(data[[fc]]), lv) - 1L
   }
 
-  if (!is.null(positive_facets)) {
-    if (!is.character(positive_facets) || is.object(positive_facets) || anyNA(positive_facets) ||
-        any(!positive_facets %in% base_facets)) {
-      stop("`positive_facets` must name facet(s) included in `facets`.", call. = FALSE)
-    }
+  check_facets <- function(x, argument) {
+    if (!is.null(x) && (!is.character(x) || is.object(x) || anyNA(x) || any(!x %in% base_facets)))
+      stop("`", argument, "` must name facet(s) included in `facets`.", call. = FALSE)
   }
-  if (!is.null(dummy_facets)) {
-    if (!is.character(dummy_facets) || is.object(dummy_facets) || anyNA(dummy_facets) ||
-        any(!dummy_facets %in% base_facets)) {
-      stop("`dummy_facets` must name facet(s) included in `facets`.", call. = FALSE)
-    }
-  }
+  check_facets(positive_facets, "positive_facets")
+  check_facets(dummy_facets, "dummy_facets")
   if (!is.null(noncenter_facet)) {
     if (!is.character(noncenter_facet) || is.object(noncenter_facet) || length(noncenter_facet) < 1L ||
         anyNA(noncenter_facet)) {

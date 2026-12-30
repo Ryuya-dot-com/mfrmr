@@ -92,3 +92,31 @@ test_that("a D-study cannot turn selected rows into a recommendation, in either 
   expect_equal(target(step_mfrm_gtheory(step_mfrm_measure(prep,
     rating_records=utils::modifyList(rec,list(missing="random"))))),6)
 })
+
+test_that("cell checks distinguish close numeric IDs, missing values and separators", {
+  x <- data.frame(p = c(1, 1, 1 + 1e-15, 1, NA, NaN, NA, 1),
+                  a = c("A:B", "A", "A", "A", "A", "A", "A", "A:B"),
+                  b = factor(c("C", "B:C", "B:C", NA, NA, NA, NA, "C")))
+  expect_identical(mfrmr:::.mfrm_cell_duplicates(x), duplicated(x))
+  expect_identical(mfrmr:::.mfrm_cell_duplicates(x, TRUE),
+                   duplicated(x) | duplicated(x, fromLast = TRUE))
+})
+
+test_that("adjacent predictions agree with separate rows under changing slopes and support", {
+  eta <- c(rep(.2, 6), Inf, Inf, -Inf, NA, 0, 0)
+  a <- c(1, 1, 2, 2, 2, rep(1, 7))
+  g <- c(0L, 0L, 0L, 0L, rep(1L, 6), 2L, 2L)
+  theta <- seq_along(eta) / 10
+  steps <- rbind(c(0, .1, -.2), c(Inf, 0, .4), rep(Inf, 3))
+  for (ability_only in c(FALSE, TRUE)) {
+    predict_at <- function(i) mfrmr:::mfrm_cpp_row_predictions(
+      eta[i], steps, g[i], c(0L, 1L, 0L), rep(2L, 3), 1,
+      a[i], theta[i], eta[i] - theta[i], ability_only)
+    rows <- seq_along(eta)
+    single <- lapply(rows, predict_at)
+    batch <- predict_at(rows)
+    expect_identical(batch$probs, do.call(rbind, lapply(single, `[[`, "probs")))
+    for (name in c("expected", "variance"))
+      expect_identical(batch[[name]], vapply(single, `[[`, 0, name))
+  }
+})

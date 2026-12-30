@@ -427,6 +427,16 @@
        y = y, scale = scale, affine = affine)
 }
 
+# A mixed membership counts once in each group but remains a repeat
+# within that person for the dependence check.
+.mfrm_dff_group_cells <- function(elem, grp_fac, person) {
+  first <- !.mfrm_cell_duplicates(data.frame(elem, grp_fac, person))
+  again <- .mfrm_cell_duplicates(data.frame(elem, person))
+  list(first = first, ratings = table(elem, grp_fac),
+       people = table(elem[first], grp_fac[first]),
+       repeated = tabulate(as.integer(elem[again]), nbins = nlevels(elem)) > 0L)
+}
+
 # Each person has one plan and one total across the selected groups.
 # Count the first row for each level, group and ID, even in mixed memberships.
 .mfrm_mh_persons <- function(eligibility, tbl = NULL) {
@@ -631,17 +641,17 @@
   f_vals <- as.character(d_work[[facet]])
   all_elems <- .mfrm_sort_levels(as.character(orig_df[[facet]]))
   elem <- factor(f_vals, levels = all_elems)
-  tab_eg <- table(elem, grp_fac)
-  first <- !duplicated(data.frame(elem, grp_fac, person = d_work[[enc0$person_col]]))
-  people <- table(elem[first], grp_fac[first])
+  cells <- .mfrm_dff_group_cells(elem, grp_fac, d_work[[enc0$person_col]])
+  tab_eg <- cells$ratings
+  first <- cells$first
+  people <- cells$people
   eligibility <- data.frame(
     Level = all_elems, ReferenceGroup = ref_lvl, FocalGroup = foc_lvl,
     ObsRef = as.integer(tab_eg[, 1L]), ObsFocal = as.integer(tab_eg[, 2L]),
     PersonsRef = as.integer(people[, 1L]), PersonsFocal = as.integer(people[, 2L]),
     MinObs = min_obs, stringsAsFactors = FALSE
   )
-  again <- duplicated(data.frame(elem, person = d_work[[enc0$person_col]]))
-  eligibility$RepeatedWithinPerson <- tabulate(as.integer(elem[again]), nbins = length(all_elems)) > 0L
+  eligibility$RepeatedWithinPerson <- cells$repeated
   eligibility$Eligible <- eligibility$ObsRef >= min_obs & eligibility$ObsFocal >= min_obs
   missing_ref <- eligibility$ObsRef == 0L
   missing_focal <- eligibility$ObsFocal == 0L
@@ -1398,7 +1408,7 @@
   }
   refit_readiness <- function(e, rw) {
     f <- .mfrm_format_result(e, rw, est_method, "auto", final_ctrl$xtreme, final_ctrl, NA_real_)
-    r <- .mfrm_readiness(f)
+    r <- f$readiness
     if (identical(est_method, "MML")) {
       issue <- tryCatch({.mfrm_check_mml_population_boundary(e); NULL}, error = conditionMessage)
       if (!is.null(issue)) {
@@ -1662,39 +1672,32 @@
   f_vals <- as.character(d_work[[facet]])
   all_elems <- .mfrm_sort_levels(as.character(orig_df[[facet]]))
   elem <- factor(f_vals, levels = all_elems)
-  tab_eg <- table(elem, grp_fac)
-  first <- !duplicated(data.frame(elem, grp_fac, person = d_work[[enc0$person_col]]))
-  people <- table(elem[first], grp_fac[first])
-  again <- duplicated(data.frame(elem, person = d_work[[enc0$person_col]]))
-  rep_within <- tabulate(as.integer(elem[again]), nbins = length(all_elems)) > 0L
+  cells <- .mfrm_dff_group_cells(elem, grp_fac, d_work[[enc0$person_col]])
+  tab_eg <- cells$ratings
+  first <- cells$first
+  people <- cells$people
+  rep_within <- cells$repeated
 
   n_el <- length(all_elems)
-  g_obs_n <- integer(n_el)
-  g_elig_n <- integer(n_el)
-  obs_tot <- integer(n_el)
-  obs_min <- integer(n_el)
-  per_tot <- integer(n_el)
-  per_min <- integer(n_el)
-  elig_ok <- logical(n_el)
-  elig_rsn <- character(n_el)
+  observed <- tab_eg > 0L
+  g_obs_n <- as.integer(rowSums(observed))
+  g_elig_n <- as.integer(rowSums(tab_eg >= min_obs))
+  obs_tot <- as.integer(rowSums(tab_eg))
+  per_tot <- as.integer(rowSums(people))
+  elig_ok <- g_elig_n >= 2L & g_elig_n == g_obs_n
+  elig_rsn <- ifelse(elig_ok, "", "below_min_obs")
+  elig_rsn[g_obs_n == 0L] <- "no_selected_ratings"
+  elig_rsn[g_obs_n == 1L] <- "single_group_only"
+  obs_min <- per_min <- integer(n_el)
   elig_grps <- character(n_el)
   obs_groups_list <- vector("list", n_el)
   for (i in seq_len(n_el)) {
-    oe <- as.integer(tab_eg[i, ])
-    pe <- as.integer(people[i, ])
-    pres <- oe > 0L
-    met <- oe >= min_obs
-    g_obs_n[i] <- sum(pres)
-    g_elig_n[i] <- sum(met)
-    obs_tot[i] <- sum(oe)
-    per_tot[i] <- sum(pe)
-    obs_min[i] <- if (any(pres)) min(oe[pres]) else 0L
-    per_min[i] <- if (any(pres)) min(pe[pres]) else 0L
-    elig_ok[i] <- sum(met) >= 2L && all(oe[pres] >= min_obs)
-    elig_rsn[i] <- if (elig_ok[i]) "" else if (!any(pres)) "no_selected_ratings" else
-      if (sum(pres) == 1L) "single_group_only" else "below_min_obs"
+    pres <- observed[i, ]
     obs_groups_list[[i]] <- g_order[pres]
-    elig_grps[i] <- if (elig_ok[i]) paste(g_order[pres], collapse = ", ") else ""
+    if (!g_obs_n[i]) next
+    obs_min[i] <- min(tab_eg[i, pres])
+    per_min[i] <- min(people[i, pres])
+    if (elig_ok[i]) elig_grps[i] <- paste(g_order[pres], collapse = ", ")
   }
   eligibility <- data.frame(
     Level = all_elems, GroupsTotal = G, GroupsObserved = g_obs_n, GroupsEligible = g_elig_n,

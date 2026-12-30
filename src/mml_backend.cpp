@@ -4547,7 +4547,11 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
   const double* ent_w = entry_weight.size() > 0 ? REAL(entry_weight) : nullptr;
   const int* d_sg = INTEGER(design_step_group);
 
-  std::vector<uint8_t> active_d(static_cast<size_t>(nd), 0);
+  // The order of the first design occurrences in a person is fixed over q.
+  std::vector<int> last_person(nd, -1);
+  std::vector<size_t> person_design_ptr(np + 1);
+  std::vector<int> touched_d;
+  bool unit_entries = true;
   int max_sub_per_t1 = 1;
   for (int p = 0; p < np; ++p) {
     for (int t = p_t1[p]; t < p_t1[p + 1]; ++t) {
@@ -4555,10 +4559,14 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
       if (n_sub > max_sub_per_t1) max_sub_per_t1 = n_sub;
       for (int b = t1_t2[t]; b < t1_t2[t + 1]; ++b) {
         for (int e = t2_ent[b]; e < t2_ent[b + 1]; ++e) {
-          active_d[static_cast<size_t>(ent_d[e])] = 1;
+          const int d = ent_d[e];
+          if (ent_w[e] != 1.0) unit_entries = false;
+          if (gradient && last_person[d] != p) touched_d.push_back(d);
+          last_person[d] = p;
         }
       }
     }
+    person_design_ptr[p + 1] = touched_d.size();
   }
 
   // Cache repeated single-rating leaves by design and score. Their log
@@ -4586,10 +4594,16 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
   std::vector<double> leaf_cache(static_cast<size_t>(n_slots) * ng1 * stride);
   std::vector<int> cached_q(n_slots, -1);
 
+  // Interior variance scores use scaled nodes. Curvature is needed for
+  // right derivatives at zero and for the nested integration below.
+  const bool interior = var_theta > 0.0 && var_t1 > 0.0;
+  const bool curvature = gradient && (has_t2 || !interior);
+  const bool unit_scores = gradient && !curvature && !has_slopes && unit_entries;
+
   // Per-q slice buffers (L2-cache friendly regardless of outer nq0)
   std::vector<double> cell_logp(static_cast<size_t>(nd) * k_cat * n_mr, 0.0);
   std::vector<double> cell_mean(gradient ? static_cast<size_t>(nd) * n_mr : 0, 0.0);
-  std::vector<double> cell_var(gradient ? static_cast<size_t>(nd) * n_mr : 0, 0.0);
+  std::vector<double> cell_var(curvature ? static_cast<size_t>(nd) * n_mr : 0, 0.0);
   std::vector<double> cell_sbar(gradient && has_slopes && !slope_ability_only ? static_cast<size_t>(nd) * n_mr : 0, 0.0);
   std::vector<double> cell_pgeq(gradient && ns > 0 ? static_cast<size_t>(nd) * ns * n_mr : 0, 0.0);
 
@@ -4599,12 +4613,12 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
     0.0
   );
 
-  std::vector<double> logw_buf(static_cast<size_t>(k_cat));
-  std::vector<double> prob_buf(static_cast<size_t>(k_cat));
+  std::vector<double> logw_storage(k_cat > 4 ? k_cat : 0);
+  std::vector<double> prob_storage(k_cat > 4 ? k_cat : 0);
 
   std::vector<double> lc_b(n_mr);
   std::vector<double> S2_b(gradient ? n_mr : 0);
-  std::vector<double> V2_b(gradient ? n_mr : 0);
+  std::vector<double> V2_b(curvature ? n_mr : 0);
   std::vector<double> pi2_all(gradient && ng2 > 1 ? static_cast<size_t>(max_sub_per_t1) * n_mr : 0);
   std::vector<double> lw2_tmp(static_cast<size_t>(ng2));
   auto inner_weights = [&](int b, int local) {
@@ -4619,15 +4633,12 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
   std::vector<double> lw1_tmp(static_cast<size_t>(ng1));
   std::vector<double> pi1_m(gradient ? static_cast<size_t>(ng1) : 0);
   std::vector<double> Stot_m(gradient ? static_cast<size_t>(ng1) : 0);
-  std::vector<double> Ctot_m(gradient ? static_cast<size_t>(ng1) : 0);
+  std::vector<double> Ctot_m(curvature ? static_cast<size_t>(ng1) : 0);
   std::vector<double> gv2_tot_m(gradient && has_t2 ? static_cast<size_t>(ng1) : 0);
   std::vector<double> joint_weights(gradient && ng2 > 1 ? n_mr : 0);
 
   std::vector<double> d_res_p(gradient ? static_cast<size_t>(nd) : 0, 0.0);
   std::vector<double> d_slope_p(gradient && has_slopes ? static_cast<size_t>(nd) : 0, 0.0);
-  std::vector<uint8_t> d_seen(gradient ? static_cast<size_t>(nd) : 0, 0);
-  std::vector<int> touched_d;
-  if (gradient) touched_d.reserve(static_cast<size_t>(nd));
 
   for (int q = 0; q < nq0; ++q) {
     if ((q & 3) == 0) cpp11::check_user_interrupt();
@@ -4638,8 +4649,11 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
     // Keep a single formula for all scales. A constant loop bound lets
     // the compiler unroll the most frequent short scales.
     auto fill_cells = [&](auto categories) {
+      double small_logw[4], small_prob[4];
+      double* logw_buf = categories <= 4 ? small_logw : logw_storage.data();
+      double* prob_buf = categories <= 4 ? small_prob : prob_storage.data();
       for (int d = 0; d < nd; ++d) {
-        if (!active_d[static_cast<size_t>(d)]) continue;
+        if (last_person[d] < 0) continue;
         const double sh = shift_d[static_cast<size_t>(d)];
         const double a_d = alpha_d[static_cast<size_t>(d)];
         const int sg = d_sg[d];
@@ -4683,13 +4697,15 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
                 prob_buf[static_cast<size_t>(k)] = pk;
                 mn += pk * static_cast<double>(k);
               }
-              double vr = 0.0;
-              for (int k = 0; k < categories; ++k) {
-                const double df = static_cast<double>(k) - mn;
-                vr += prob_buf[static_cast<size_t>(k)] * df * df;
-              }
               cell_mean[static_cast<size_t>(d) * n_mr + imr] = mn;
-              cell_var[static_cast<size_t>(d) * n_mr + imr] = vr;
+              if (curvature) {
+                double vr = 0.0;
+                for (int k = 0; k < categories; ++k) {
+                  const double df = static_cast<double>(k) - mn;
+                  vr += prob_buf[static_cast<size_t>(k)] * df * df;
+                }
+                cell_var[static_cast<size_t>(d) * n_mr + imr] = vr;
+              }
               if (has_slopes && !slope_ability_only) {
                 double sbar = 0.0;
                 for (int k = 0; k < categories; ++k) {
@@ -4725,15 +4741,41 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
         : nullptr;
 
       for (int t = p_t1[p]; t < p_t1[p + 1]; ++t) {
+        const int b_start = t1_t2[t];
+        const int b_end = t1_t2[t + 1];
+        const bool direct = !has_t2 && b_end == b_start + 1;
+        // At zero testlet variance the posterior has unit mass at zero.
+        // Keep the right derivative and form the item scores in the same pass.
+        if (direct && gradient && !has_slopes && var_t1 == 0.0) {
+          double ll = 0.0, sm = 0.0, vr = 0.0;
+          for (int e = t2_ent[b_start]; e < t2_ent[b_end]; ++e) {
+            const size_t d = ent_d[e];
+            const int y = ent_y[e];
+            const double w = ent_w[e];
+            const double res = y - cell_mean[d];
+            ll += w * cell_logp[d * k_cat + y];
+            sm += w * res;
+            vr += w * cell_var[d];
+            d_res_p[d] += w * res;
+            double* step = gp_ptr + idx_step + d_sg[d] * ns;
+            for (int s = 0; s < ns; ++s) {
+              step[s] += w * (cell_pgeq[d * ns + s] - (y > s ? 1.0 : 0.0));
+            }
+          }
+          ll_pq += ll;
+          const double sv = sm * sm - vr;
+          S0_p += sm;
+          C0_p += sv - sm * sm;
+          gv1_p += 0.5 * sv;
+          continue;
+        }
         std::fill(lt_m.begin(), lt_m.end(), 0.0);
         if (gradient) {
           std::fill(Stot_m.begin(), Stot_m.end(), 0.0);
-          std::fill(Ctot_m.begin(), Ctot_m.end(), 0.0);
+          if (curvature) std::fill(Ctot_m.begin(), Ctot_m.end(), 0.0);
           if (has_t2) std::fill(gv2_tot_m.begin(), gv2_tot_m.end(), 0.0);
         }
 
-        const int b_start = t1_t2[t];
-        const int b_end = t1_t2[t + 1];
         for (int b = b_start; b < b_end; ++b) {
           const int b_loc = b - b_start;
           const int slot = ng2 > 1 ? leaf_slot[b] : -1;
@@ -4753,34 +4795,71 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
           }
           if (cache) cached_q[slot] = q;
           double* weights = gradient && ng2 > 1 ? inner_weights(b, b_loc) : nullptr;
-          std::fill(lc_b.begin(), lc_b.end(), 0.0);
-          if (gradient) {
-            std::fill(S2_b.begin(), S2_b.end(), 0.0);
-            std::fill(V2_b.begin(), V2_b.end(), 0.0);
+          // A lone first-level block already occupies the complete m grid.
+          double* ll = direct ? lt_m.data() : lc_b.data();
+          double* score = direct ? Stot_m.data() : S2_b.data();
+          if (!direct) {
+            std::fill(lc_b.begin(), lc_b.end(), 0.0);
+            if (gradient) std::fill(S2_b.begin(), S2_b.end(), 0.0);
           }
+          if (curvature) std::fill(V2_b.begin(), V2_b.end(), 0.0);
 
-          for (int e = t2_ent[b]; e < t2_ent[b + 1]; ++e) {
+          // Group unit-weight ratings to share a traversal of the grid.
+          // Add the terms in entry order, including any ungrouped tail.
+          int e = t2_ent[b];
+          if (unit_scores) {
+            for (; t2_ent[b + 1] - e >= 4; e += 4) {
+              const double* lp[4];
+              const double* mean[4];
+              double y[4];
+              for (int j = 0; j < 4; ++j) {
+                const size_t d = ent_d[e + j];
+                const int cat = ent_y[e + j];
+                y[j] = cat;
+                lp[j] = cell_logp.data() + (d * k_cat + cat) * n_mr;
+                mean[j] = cell_mean.data() + d * n_mr;
+              }
+              for (size_t m = 0; m < n_mr; ++m) {
+                ll[m] = ll[m] + lp[0][m] + lp[1][m] + lp[2][m] + lp[3][m];
+                score[m] = score[m] + (y[0] - mean[0][m]) + (y[1] - mean[1][m]) +
+                           (y[2] - mean[2][m]) + (y[3] - mean[3][m]);
+              }
+            }
+          }
+          for (; e < t2_ent[b + 1]; ++e) {
             const int d = ent_d[e];
             const int y = ent_y[e];
             const double w = ent_w[e];
             const double* lp_src = cell_logp.data() + (static_cast<size_t>(d) * k_cat + y) * n_mr;
             for (size_t imr = 0; imr < n_mr; ++imr) {
-              lc_b[imr] += w * lp_src[imr];
+              ll[imr] += w * lp_src[imr];
             }
             if (gradient) {
               const double yd = static_cast<double>(y);
               const double a_d = alpha_d[static_cast<size_t>(d)];
               const double wa = w * a_d;
-              const double wa2 = wa * a_d;
               const double* mn_src = cell_mean.data() + static_cast<size_t>(d) * n_mr;
-              const double* vr_src = cell_var.data() + static_cast<size_t>(d) * n_mr;
-              for (size_t imr = 0; imr < n_mr; ++imr) {
-                S2_b[imr] += wa * (yd - mn_src[imr]);
-                V2_b[imr] += wa2 * vr_src[imr];
+              if (curvature) {
+                const double wa2 = wa * a_d;
+                const double* vr_src = cell_var.data() + static_cast<size_t>(d) * n_mr;
+                for (size_t imr = 0; imr < n_mr; ++imr) {
+                  score[imr] += wa * (yd - mn_src[imr]);
+                  V2_b[imr] += wa2 * vr_src[imr];
+                }
+              } else {
+                for (size_t imr = 0; imr < n_mr; ++imr) {
+                  score[imr] += wa * (yd - mn_src[imr]);
+                }
               }
             }
           }
 
+          if (direct) {
+            if (curvature) {
+              for (int m = 0; m < ng1; ++m) Ctot_m[m] += -V2_b[m];
+            }
+            continue;
+          }
           // Integrate over Level-2 sub-testlet r = 0 .. ng2 - 1 for each m = 0 .. ng1 - 1
           for (int m = 0; m < ng1; ++m) {
             const size_t base_mr = static_cast<size_t>(m) * ng2;
@@ -4788,13 +4867,11 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
               lt_m[static_cast<size_t>(m)] += lc_b[base_mr];
               if (gradient) {
                 const double s_val = S2_b[base_mr];
-                const double v_val = V2_b[base_mr];
-                const double sv_val = s_val * s_val - v_val;
                 Stot_m[static_cast<size_t>(m)] += s_val;
-                Ctot_m[static_cast<size_t>(m)] += -v_val;
+                if (curvature) Ctot_m[m] += -V2_b[base_mr];
                 if (has_t2) {
                   // Boundary right-derivative at var_t2 == 0
-                  gv2_tot_m[static_cast<size_t>(m)] += 0.5 * sv_val;
+                  gv2_tot_m[m] += 0.5 * (s_val * s_val - V2_b[base_mr]);
                 }
               }
             } else {
@@ -4884,9 +4961,8 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
           for (int m = 0; m < ng1; ++m) {
             const double w1 = pi1_m[static_cast<size_t>(m)];
             const double sm = Stot_m[static_cast<size_t>(m)];
-            const double cm = Ctot_m[static_cast<size_t>(m)];
             S0_t += w1 * sm;
-            sv0_t += w1 * (sm * sm + cm);
+            if (curvature) sv0_t += w1 * (sm * sm + Ctot_m[m]);
             if (var_t1 > 0.0) {
               g1_t += w1 * sm * dz1[m];
             }
@@ -4898,7 +4974,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
             g1_t = 0.5 * sv0_t;
           }
           S0_p += S0_t;
-          C0_p += sv0_t - S0_t * S0_t;
+          if (curvature) C0_p += sv0_t - S0_t * S0_t;
           gv1_p += g1_t;
           gv2_p += g2_t;
 
@@ -4929,12 +5005,36 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
               const double* mn_src = cell_mean.data() + static_cast<size_t>(d) * n_mr;
 
               double r_bar = 0.0;
-              for (size_t imr = 0; imr < n_mr; ++imr) {
-                r_bar += w_mr[imr] * (yd - mn_src[imr]);
-              }
-              if (!d_seen[static_cast<size_t>(d)]) {
-                d_seen[static_cast<size_t>(d)] = 1;
-                touched_d.push_back(d);
+              if (ns == 3 && n_mr <= 7) {
+                // Accumulate independent scores together, in the original
+                // node order for each score. Only one weight load per node.
+                const double* pg = cell_pgeq.data() + static_cast<size_t>(d) * ns * n_mr;
+                const double i0 = y >= 1, i1 = y >= 2, i2 = y >= 3;
+                double s0 = 0.0, s1 = 0.0, s2 = 0.0;
+                for (size_t imr = 0; imr < n_mr; ++imr) {
+                  const double wt = w_mr[imr];
+                  r_bar += wt * (yd - mn_src[imr]);
+                  s0 += wt * (pg[imr] - i0);
+                  s1 += wt * (pg[n_mr + imr] - i1);
+                  s2 += wt * (pg[2 * n_mr + imr] - i2);
+                }
+                const double sg_acc[] = {s0, s1, s2};
+                for (int s = 0; s < 3; ++s) {
+                  gp_ptr[idx_step + sg * ns + s] += w_scale * sg_acc[s];
+                }
+              } else {
+                for (size_t imr = 0; imr < n_mr; ++imr) {
+                  r_bar += w_mr[imr] * (yd - mn_src[imr]);
+                }
+                for (int s = 0; s < ns; ++s) {
+                  const double ind = (y >= s + 1) ? 1.0 : 0.0;
+                  const double* pg_src = cell_pgeq.data() + (static_cast<size_t>(d) * ns + s) * n_mr;
+                  double sg_acc = 0.0;
+                  for (size_t imr = 0; imr < n_mr; ++imr) {
+                    sg_acc += w_mr[imr] * (pg_src[imr] - ind);
+                  }
+                  gp_ptr[idx_step + sg * ns + s] += w_scale * sg_acc;
+                }
               }
               d_res_p[static_cast<size_t>(d)] += w_scale * r_bar;
 
@@ -4966,16 +5066,6 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
                 }
                 d_slope_p[static_cast<size_t>(d)] += w * a_d * sl_acc;
               }
-
-              for (int s = 0; s < ns; ++s) {
-                const double ind = (y >= s + 1) ? 1.0 : 0.0;
-                const double* pg_src = cell_pgeq.data() + (static_cast<size_t>(d) * ns + s) * n_mr;
-                double sg_acc = 0.0;
-                for (size_t imr = 0; imr < n_mr; ++imr) {
-                  sg_acc += w_mr[imr] * (pg_src[imr] - ind);
-                }
-                gp_ptr[idx_step + sg * ns + s] += w_scale * sg_acc;
-              }
             }
           }
         }
@@ -4984,7 +5074,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
       person_ll_q[static_cast<size_t>(q) * np + p] = ll_pq;
 
       if (gradient) {
-        for (size_t ti = 0; ti < touched_d.size(); ++ti) {
+        for (size_t ti = person_design_ptr[p]; ti < person_design_ptr[p + 1]; ++ti) {
           const int d = touched_d[ti];
           const double r_tot = d_res_p[static_cast<size_t>(d)];
           for (int j = 0; j < nb; ++j) {
@@ -4998,9 +5088,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
             }
             d_slope_p[static_cast<size_t>(d)] = 0.0;
           }
-          d_seen[static_cast<size_t>(d)] = 0;
         }
-        touched_d.clear();
 
         gp_ptr[idx_mu] = S0_p;
         gp_ptr[idx_v1] = gv1_p;
@@ -5019,6 +5107,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
   }
   std::vector<double> lw0_tmp(static_cast<size_t>(nq0));
   std::vector<double> pi0_q(static_cast<size_t>(nq0));
+  std::vector<double> score_p(gradient ? n_raw : 0);
 
   for (int p = 0; p < np; ++p) {
     if (nq0 == 1) {
@@ -5065,14 +5154,14 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
     }
 
     if (gradient) {
+      std::fill(score_p.begin(), score_p.end(), 0.0);
+      for (int q = 0; q < nq0; ++q) {
+        const double* gp = q_grad_p.data() + (static_cast<size_t>(q) * np + p) * n_raw;
+        for (int col = 0; col < n_raw; ++col) score_p[col] += pi0_q[q] * gp[col];
+      }
       for (int col = 0; col < n_raw; ++col) {
-        double sc = 0.0;
-        for (int q = 0; q < nq0; ++q) {
-          sc += pi0_q[static_cast<size_t>(q)] *
-                q_grad_p[(static_cast<size_t>(q) * np + p) * n_raw + col];
-        }
-        pscores_out(p, col) = sc;
-        grad_out[col] += sc;
+        pscores_out(p, col) = score_p[col];
+        grad_out[col] += score_p[col];
       }
     }
   }

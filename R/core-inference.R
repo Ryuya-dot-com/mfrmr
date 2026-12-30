@@ -566,11 +566,11 @@
 # boundary concentration escapes structural LP separation checks yet can distort
 # the sum-to-zero origin, Fair(M), and pass rates dramatically.
 .mfrm_near_boundary_elements <- function(fit) {
-  empty <- data.frame(
+  empty <- list2DF(list(
     Facet = character(), Level = character(), ObsCount = integer(),
     ExtremeCount = integer(), ExtremeShare = numeric(), Endpoint = character(),
-    Estimate = numeric(), ModelSE = numeric(), stringsAsFactors = FALSE
-  )
+    Estimate = numeric(), ModelSE = numeric()
+  ))
   enc <- fit$encoding
   ft <- fit$facets
   if (is.null(enc) || !is.data.frame(ft) || nrow(ft) == 0L) return(empty)
@@ -578,7 +578,8 @@
   if (!length(pos)) return(empty)
   min_cat <- enc$step_cat_min[enc$step_group0[pos] + 1L]
   max_cat <- enc$step_cat_max[enc$step_group0[pos] + 1L]
-  sc_pos <- enc$score0[pos]
+  at_min <- enc$score0[pos] == min_cat
+  at_max <- enc$score0[pos] == max_cat
   fixed_rows <- .mfrm_fixed_facet_rows(enc, ft)
   fixed_rows <- !is.na(fixed_rows) & fixed_rows
   hits <- list()
@@ -589,32 +590,27 @@
     if (!length(idx_f)) next
     f_obs <- enc$facet_mat0[pos, f] + 1L
     lvl_pos <- match(ft$Level[idx_f], enc$facet_levels[[f]])
-    for (k in seq_along(idx_f)) {
+    # Count endpoints in one pass per facet, including levels with no hits.
+    n <- length(enc$facet_levels[[f]])
+    total <- tabulate(f_obs, n)[lvl_pos]
+    low <- tabulate(f_obs[at_min], n)[lvl_pos]
+    high <- tabulate(f_obs[at_max], n)[lvl_pos]
+    extreme <- pmax.int(low, high)
+    keep <- which(!fixed_rows[idx_f] & total >= 10L & extreme < total &
+                  extreme / total >= 0.95 & total - extreme <= pmax.int(2L, floor(0.02 * total)))
+    for (k in keep) {
       ii <- idx_f[k]
-      lv <- lvl_pos[k]
-      if (is.na(lv) || isTRUE(fixed_rows[ii])) next
-      rr <- which(f_obs == lv)
-      n_tot <- length(rr)
-      if (n_tot < 10L) next
-      n_lo <- sum(sc_pos[rr] == min_cat[rr])
-      n_hi <- sum(sc_pos[rr] == max_cat[rr])
-      endpoint <- if (n_lo >= n_hi) "minimum" else "maximum"
-      n_ext <- max(n_lo, n_hi)
-      if (n_ext > 0L && n_ext < n_tot &&
-          (n_ext / n_tot) >= 0.95 &&
-          (n_tot - n_ext) <= max(2L, floor(0.02 * n_tot))) {
-        hits[[length(hits) + 1L]] <- data.frame(
-          Facet = fnm,
-          Level = as.character(ft$Level[ii]),
-          ObsCount = as.integer(n_tot),
-          ExtremeCount = as.integer(n_ext),
-          ExtremeShare = n_ext / n_tot,
-          Endpoint = endpoint,
-          Estimate = as.numeric(ft$Estimate[ii]),
-          ModelSE = as.numeric(ft$ModelSE[ii]),
-          stringsAsFactors = FALSE
-        )
-      }
+      hits[[length(hits) + 1L]] <- data.frame(
+        Facet = fnm,
+        Level = as.character(ft$Level[ii]),
+        ObsCount = as.integer(total[k]),
+        ExtremeCount = as.integer(extreme[k]),
+        ExtremeShare = extreme[k] / total[k],
+        Endpoint = if (low[k] >= high[k]) "minimum" else "maximum",
+        Estimate = as.numeric(ft$Estimate[ii]),
+        ModelSE = as.numeric(ft$ModelSE[ii]),
+        stringsAsFactors = FALSE
+      )
     }
   }
   if (!length(hits)) empty else do.call(rbind, hits)
@@ -639,11 +635,18 @@
   variance <- 0
   for (start in seq.int(1L, e$n_obs, by = 8192L)) {
     i <- start:min(start + 8191L, e$n_obs)
-    pr <- .mfrm_eval_row_predictions(eta[i], fit$step_cumulative, e$step_group0[i],
+    # A point mass often gives identical logits across people. Match exact
+    # (logit, ladder) pairs, then sum in the original observation order.
+    location <- eta[i]
+    group <- e$step_group0[i]
+    key <- match(location, location) + length(i) * as.double(group)
+    keep <- !duplicated(key)
+    index <- match(key, key[keep])
+    pr <- .mfrm_eval_row_predictions(location[keep], fit$step_cumulative, group[keep],
       e$step_cat_min, e$step_cat_max, e$rating_min)
-    total <- total + sum(log(pr$probs[cbind(seq_along(i), e$score0[i] + 1L)]))
-    residual[i] <- e$score0[i] + e$rating_min - pr$expected
-    variance <- variance + sum(pr$variance)
+    total <- total + sum(log(pr$probs[cbind(index, e$score0[i] + 1L)]))
+    residual[i] <- e$score0[i] + e$rating_min - pr$expected[index]
+    variance <- variance + sum(pr$variance[index])
   }
   # Right derivative with respect to variance at zero, holding all other
   # coefficients fixed. Combine a person's rows before squaring their score.

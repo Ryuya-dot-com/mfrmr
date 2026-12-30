@@ -846,6 +846,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   if (fit$model %in% c("RSM", "PCM")) {
     out <- list(
       # Within one additive fit the ratings, anchors and step basis are fixed.
+      xi_layout = fit$xi_layout,
       step_support = if (identical(fit$step_support_audit$version, 2L)) fit$step_support_audit,
       boundary_audit = fit$boundary_audit,
       conditional_location_rank = .mfrm_current_location_rank(fit)
@@ -987,7 +988,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   fit
 }
 
-.mfrm_eval_quad_step <- function(fit, fine, q, next_q, adaptive_flag) {
+.mfrm_eval_quad_step <- function(fit, fine, q, next_q, adaptive_flag, previous = NULL) {
   coarse_cov <- fit$xi_covariance_model
   fine_cov <- fine$xi_covariance_model
   parameter_delta <- covariance_delta <- standard_error_delta <- Inf
@@ -1011,6 +1012,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   # A refinement can lose an identified step calibration. Keep its diagnostics
   # and mark the comparison unstable without requesting withheld predictions.
   expected_delta <- Inf
+  exp_fine <- NULL
   if (.mfrm_step_prediction_ready(fit) && .mfrm_step_prediction_ready(fine)) {
     # Refinement tolerance is in model steps, independent of the grade unit.
     expected_index <- function(x) {
@@ -1018,7 +1020,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
       drop(fitted(x, type = "probs") %*% (seq_along(x$rating_levels) - 1L))
     }
     exp_fine <- expected_index(fine)
-    exp_coarse <- expected_index(fit)
+    exp_coarse <- previous$expected %||% expected_index(fit)
     if (all(is.finite(exp_fine)) && all(is.finite(exp_coarse)))
       expected_delta <- max(abs(exp_fine - exp_coarse))
   }
@@ -1037,6 +1039,9 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   tolerance <- c(tolerance, .mfrm_person_quad_tolerance)
   within_tol <- all(is.finite(metrics)) && all(metrics <= tolerance)
   stable <- isTRUE(fit$converged) && isTRUE(fine$converged) && within_tol
+  # Only an adjacent comparison in this same sequence can reuse the fine
+  # predictions. A withheld comparison clears the vector.
+  if (!is.null(previous)) previous$expected <- if (!stable) exp_fine
   fine$quadrature_check <- list(
     orders = c(as.integer(q), as.integer(next_q)),
     selected_order = as.integer(next_q),
@@ -1071,8 +1076,9 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
     return(.mfrm_refresh_inference(cur))
   }
   history <- list()
+  previous <- new.env(parent = emptyenv())
   while (2 * as.double(cur$control$quad_points) + 1 <= limit) {
-    cur <- .mfrm_refine_quadrature_once(cur)
+    cur <- .mfrm_refine_quadrature_once(cur, previous)
     history[[length(history) + 1L]] <- cur$quadrature_check
     if (isTRUE(cur$quadrature_check$stable)) break
     if (!isTRUE(adaptive) && !isTRUE(cur$converged)) break
@@ -1087,7 +1093,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
       all(is.finite(cur$quadrature_check$differences)) &&
       next_order > limit && next_order <= .Machine$integer.max) {
     limit <- next_order
-    cur <- .mfrm_refine_quadrature_once(cur)
+    cur <- .mfrm_refine_quadrature_once(cur, previous)
     history[[length(history) + 1L]] <- cur$quadrature_check
   }
   cur$quadrature_check$initial_order <- initial
@@ -1140,7 +1146,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
 }
 
 # A local quadrature sensitivity check, not a bound on integration error or coverage.
-.mfrm_refine_quadrature_once <- function(fit) {
+.mfrm_refine_quadrature_once <- function(fit, previous = NULL) {
   q <- fit$control$quad_points
   if (!is.finite(q) || q < 5L || q > (.Machine$integer.max - 1)/2)
     stop("Automatic quadrature requires a valid initial order of at least five.", call. = FALSE)
@@ -1152,7 +1158,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   fine <- .mfrm_format_result(fit$encoding, raw, fit$method, fit$score_method,
     control$xtreme, control, fit$elapsed_sec + proc.time()[[3L]] - t0,
     refinement = TRUE, cached_audits = .mfrm_quad_cached_audits(fit))
-  .mfrm_eval_quad_step(fit, fine, q, control$quad_points, control$adaptive_quad)
+  .mfrm_eval_quad_step(fit, fine, q, control$quad_points, control$adaptive_quad, previous)
 }
 
 .mfrm_run_quad_sequence_batch <- function(fits_sub, adaptive, limits, initials, threads = 1L) {
@@ -1202,6 +1208,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   }
 
   histories <- replicate(n, list(), simplify = FALSE)
+  previous <- replicate(n, new.env(parent = emptyenv()), simplify = FALSE)
   reg_limits <- limits
   eff_limits <- limits
   active <- which(!early_stop)
@@ -1231,7 +1238,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
         ctrl$xtreme, ctrl, f$elapsed_sec + dt,
         refinement = TRUE, cached_audits = .mfrm_quad_cached_audits(f)
       )
-      fine <- .mfrm_eval_quad_step(f, fine, qs[pos], ctrl$quad_points, ctrl$adaptive_quad)
+      fine <- .mfrm_eval_quad_step(f, fine, qs[pos], ctrl$quad_points, ctrl$adaptive_quad, previous[[i]])
       histories[[i]][[length(histories[[i]]) + 1L]] <<- fine$quadrature_check
       cur_list[[i]] <<- fine
     }

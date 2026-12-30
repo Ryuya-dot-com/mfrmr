@@ -1714,6 +1714,8 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     int sg = 0;
     int ag = 0;
     int bg = 0;
+    double last_offset = kNaN;
+    double last_alpha = kNaN;
   };
   std::vector<MmlQuadCell> mml_cells;
   std::vector<int> obs_cell_id(static_cast<size_t>(spec.n_obs), -1);
@@ -1756,7 +1758,14 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
 
   std::vector<double> cell_obs_wy;
   std::vector<double> cell_obs_cat_w;
+  std::vector<int> weight_rep;
   if (can_use_cell_table) {
+    // Equal ordered sequences of persons and weights produce the same
+    // posterior sums. Keep duplicate ratings and their accumulation order.
+    using WeightedPanel = std::vector<std::pair<int, double>>;
+    const bool share_weights = !ctrl.posterior_only && n_xi > 0;
+    std::vector<WeightedPanel> panels(share_weights ? M_cells : 0);
+    bool valid_weights = true;
     cell_obs_wy.assign(static_cast<size_t>(M_cells), 0.0);
     cell_obs_cat_w.assign(static_cast<size_t>(M_cells) * C, 0.0);
     for (int p = 0; p < P; ++p) {
@@ -1769,9 +1778,19 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         if (w <= 0.0) continue;
         int cid = obs_cell_id[static_cast<size_t>(i)];
         int y = spec.score[static_cast<size_t>(i)];
+        if (share_weights) {
+          panels[cid].emplace_back(p, w);
+          if (!std::isfinite(w)) valid_weights = false;
+        }
         cell_obs_wy[static_cast<size_t>(cid)] += w * static_cast<double>(y);
         if (y >= 0 && y < C) cell_obs_cat_w[static_cast<size_t>(cid) * C + y] += w;
       }
+    }
+    std::map<WeightedPanel, int> panel_ids;
+    weight_rep.reserve(panels.size());
+    for (size_t cid = 0; cid < panels.size(); ++cid) {
+      const int id = static_cast<int>(cid);
+      weight_rep.push_back(valid_weights ? panel_ids.emplace(std::move(panels[cid]), id).first->second : id);
     }
   }
 
@@ -1786,12 +1805,25 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   std::vector<double> cell_mean(can_use_cell_table ? (static_cast<size_t>(M_cells) * Q) : 0, 0.0);
   std::vector<double> cell_e_sc((can_use_cell_table && has_slopes && sform == 0) ? (static_cast<size_t>(M_cells) * Q) : 0, 0.0);
   std::vector<double> cell_step_ea;
-  std::vector<double> cell_w_post(can_use_cell_table ? (static_cast<size_t>(M_cells) * Q) : 0, 0.0);
-  std::vector<double> cell_wy_post((can_use_cell_table && has_slopes) ? (static_cast<size_t>(M_cells) * Q) : 0, 0.0);
+  std::vector<double> cell_w_post(!weight_rep.empty() ? (static_cast<size_t>(M_cells) * Q) : 0, 0.0);
+  std::vector<double> cell_wy_post((!weight_rep.empty() && has_slopes) ? (static_cast<size_t>(M_cells) * Q) : 0, 0.0);
   std::vector<double> grp_th_q(can_use_cell_table ? (static_cast<size_t>(G_pop) * Q) : 0, 0.0);
-  std::vector<double> work_cached_mean(static_cast<size_t>(std::max(1, max_person_obs)) * Q, 0.0);
-  std::vector<double> work_cached_step_ea(static_cast<size_t>(std::max(1, max_person_obs)) * Q * stride_sc, 0.0);
-  std::vector<double> work_cached_logslope_g(has_slopes ? (static_cast<size_t>(std::max(1, max_person_obs)) * Q) : 0, 0.0);
+  // Central differences often perturb only a few cells. The existing tables
+  // remain valid only for unchanged nodes, steps, locations and slopes.
+  std::vector<double> last_steps;
+  std::vector<bool> same_steps(smap.n_step_groups), same_grid(G_pop);
+  const size_t direct_size = !ctrl.posterior_only && (!can_use_cell_table || ctrl.adaptive_quad)
+      ? static_cast<size_t>(std::max(1, max_person_obs)) * Q : 0;
+  std::vector<double> work_cached_mean(direct_size, 0.0);
+  std::vector<double> work_cached_step_ea(direct_size * stride_sc, 0.0);
+  std::vector<double> work_cached_logslope_g(has_slopes ? direct_size : 0, 0.0);
+
+  std::vector<double> probs(static_cast<size_t>(C)), step_ea_acc(static_cast<size_t>(stride_sc));
+  std::vector<double> log_post(static_cast<size_t>(Q)), W_q(static_cast<size_t>(Q)), th_q(static_cast<size_t>(Q));
+  std::vector<double> dlogL_dth(static_cast<size_t>(Q), 0.0);
+  std::vector<double> p_grad_local(static_cast<size_t>(dim), 0.0);
+  std::vector<double> dG_dphi(ctrl.adaptive_quad ? static_cast<size_t>(dim) : 0, 0.0);
+  std::vector<double> dh_dphi(ctrl.adaptive_quad ? static_cast<size_t>(dim) : 0, 0.0);
 
   bool adaptive_active = false;
   std::vector<double> adap_mode(static_cast<size_t>(P), 0.0);
@@ -1841,7 +1873,6 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       }
       base_eta_obs[static_cast<size_t>(i)] = e;
     }
-    std::vector<double> probs(static_cast<size_t>(C));
     double inv_sig2 = 1.0 / (sigma * sigma);
     for (int p = 0; p < P; ++p) {
       if (is_fixed_p(p)) {
@@ -1866,6 +1897,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         hi += wa * (spec.score[static_cast<size_t>(i)] - smap.cat_min[static_cast<size_t>(sg)]);
       }
       bool mode_converged = false;
+      double h_final = 0.0;
       double previous_step = 0.0;
       for (int it = 0; it < 120; ++it) {
         double g = -(th - mu_p[static_cast<size_t>(p)]) * inv_sig2;
@@ -1886,6 +1918,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         }
         if (!std::isfinite(g) || !std::isfinite(h) || h <= 0) return;
         if (std::abs(g / h) < 1e-13 && std::abs(g) < 1e-11) {
+          h_final = h;
           mode_converged = true; break;
         }
         if (g > 0) lo = th; else hi = th;
@@ -1903,6 +1936,13 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         }
       }
       if (!mode_converged) return;
+      // A stationary iterate already has its curvature. A bracket exit
+      // changed th after computing h, so that path must recompute it.
+      if (h_final > 0.0) {
+        adap_mode[static_cast<size_t>(p)] = th;
+        adap_scale[static_cast<size_t>(p)] = 1.0 / std::sqrt(h_final);
+        continue;
+      }
       double h = inv_sig2;
       for (int idx = beg; idx < end; ++idx) {
         int i = spec.p_obs_idx[static_cast<size_t>(idx)];
@@ -1955,12 +1995,6 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       base_eta_obs[static_cast<size_t>(i)] = e;
     }
 
-    std::vector<double> probs(static_cast<size_t>(C)), step_ea_acc(static_cast<size_t>(stride_sc));
-    std::vector<double> log_post(static_cast<size_t>(Q)), W_q(static_cast<size_t>(Q)), th_q(static_cast<size_t>(Q));
-    std::vector<double> dlogL_dth(static_cast<size_t>(Q), 0.0);
-    std::vector<double> p_grad_local(static_cast<size_t>(dim), 0.0);
-    std::vector<double> dG_dphi(adaptive_active ? static_cast<size_t>(dim) : 0, 0.0);
-    std::vector<double> dh_dphi(adaptive_active ? static_cast<size_t>(dim) : 0, 0.0);
     double total_nll = 0.0;
     double inv_sig2 = 1.0 / (sigma * sigma);
 
@@ -1988,7 +2022,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         CatMoments cm = eval_gpcm_probs_and_moments<1>(theta_p, be, al, sform, sc, C, y, probs.data(), ag, bg);
         if (!std::isfinite(cm.log_py)) return false;
         total_nll -= w * cm.log_py;
-        if (n_xi > 0) {
+        if (!ctrl.posterior_only && n_xi > 0) {
           const double eff_sc = (!has_slopes || sform == 1) ? 1.0 : al;
           const double g_eta = w * eff_sc * (cm.mean - static_cast<double>(y));
           for (int ptr = obs_f_ptr[static_cast<size_t>(i)]; ptr < obs_f_ptr[static_cast<size_t>(i) + 1]; ++ptr) {
@@ -2025,8 +2059,21 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       for (int g = 0; g < G_pop; ++g) {
         double mg = (P > 0) ? mu_p[static_cast<size_t>(pop_grp_rep[static_cast<size_t>(g)])] : 0.0;
         double* g_th = grp_th_q.data() + static_cast<size_t>(g) * Q;
-        for (int q = 0; q < Q; ++q) g_th[q] = mg + sigma * z_nodes[static_cast<size_t>(q)];
+        bool same = true;
+        for (int q = 0; q < Q; ++q) {
+          const double theta = mg + sigma * z_nodes[static_cast<size_t>(q)];
+          if (theta != g_th[q]) same = false;
+          g_th[q] = theta;
+        }
+        same_grid[g] = same;
       }
+      for (int sg = 0; sg < smap.n_step_groups; ++sg) {
+        const size_t start = static_cast<size_t>(sg) * C;
+        same_steps[sg] = !last_steps.empty() &&
+          std::equal(step_cum_mat.begin() + start, step_cum_mat.begin() + start + C,
+                     last_steps.begin() + start);
+      }
+      last_steps = step_cum_mat;
       if (person_scores_out && qs > 0) {
         cell_step_ea.assign(static_cast<size_t>(M_cells) * stride_sc * Q, 0.0);
       }
@@ -2035,92 +2082,97 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       double* u_k = (C <= 64) ? u_buf : (u_heap.resize(static_cast<size_t>(C)), u_heap.data());
 
       for (int cid = 0; cid < M_cells; ++cid) {
-        const MmlQuadCell& mc = mml_cells[static_cast<size_t>(cid)];
+        MmlQuadCell& mc = mml_cells[static_cast<size_t>(cid)];
         const int i_rep = mc.rep_obs;
-        const int sg = mc.sg, ag = mc.ag, bg = mc.bg;
+        const int sg = mc.sg;
         const double* sc = step_cum_mat.data() + static_cast<size_t>(sg) * C;
         const double be = base_eta_obs[static_cast<size_t>(i_rep)];
         const double al = alpha_obs[static_cast<size_t>(i_rep)];
+        if (!person_scores_out && same_grid[mc.pop_grp] && same_steps[sg] &&
+            be == mc.last_offset && al == mc.last_alpha) continue;
+        mc.last_offset = be;
+        mc.last_alpha = al;
         const double* g_th = grp_th_q.data() + static_cast<size_t>(mc.pop_grp) * Q;
         const auto& scols = smap.group_step_cols[static_cast<size_t>(sg)];
         const int n_sc = static_cast<int>(scols.size());
 
-        for (int k = 0; k < ag; ++k) {
-          std::fill_n(cell_probs.data() + (static_cast<size_t>(cid) * C + k) * Q, Q, 0.0);
-          std::fill_n(cell_log_p.data() + (static_cast<size_t>(cid) * C + k) * Q, Q, -kInf);
-        }
-        for (int k = bg + 1; k < C; ++k) {
-          std::fill_n(cell_probs.data() + (static_cast<size_t>(cid) * C + k) * Q, Q, 0.0);
-          std::fill_n(cell_log_p.data() + (static_cast<size_t>(cid) * C + k) * Q, Q, -kInf);
-        }
-
-        for (int q = 0; q < Q; ++q) {
-          const double tq = g_th[q];
-          double max_lp = -kInf;
-          for (int k = ag; k <= bg; ++k) {
-            double sck = sc[k];
-            if (!std::isfinite(sck)) {
-              u_k[k] = -kInf;
-            } else {
-              double lp = (!has_slopes)
-                              ? (static_cast<double>(k - ag) * (tq + be) - sck)
-                              : ((sform == 1)
-                                     ? (static_cast<double>(k - ag) * (al * tq + be) - sck)
-                                     : (al * (static_cast<double>(k - ag) * (tq + be) - sck)));
-              u_k[k] = lp;
-              if (lp > max_lp) max_lp = lp;
-            }
-          }
-          if (!std::isfinite(max_lp)) {
+        // Categories outside [ag, bg] keep the initial 0 and -Inf.
+        // Use constant bounds for short scales, retaining the same arithmetic.
+        auto fill_cell = [&](auto count) {
+          constexpr int levels = decltype(count)::value;
+          const int ag = levels ? 0 : mc.ag;
+          const int bg = levels ? levels - 1 : mc.bg;
+          for (int q = 0; q < Q; ++q) {
+            const double tq = g_th[q];
+            double max_lp = -kInf;
             for (int k = ag; k <= bg; ++k) {
-              cell_probs[(static_cast<size_t>(cid) * C + k) * Q + q] = 0.0;
-              cell_log_p[(static_cast<size_t>(cid) * C + k) * Q + q] = -kInf;
-            }
-            cell_mean[static_cast<size_t>(cid) * Q + q] = 0.0;
-            if (has_slopes && sform == 0) cell_e_sc[static_cast<size_t>(cid) * Q + q] = 0.0;
-            continue;
-          }
-          double sum_exp = 0.0;
-          for (int k = ag; k <= bg; ++k) {
-            if (std::isfinite(u_k[k])) {
-              probs[static_cast<size_t>(k)] = std::exp(u_k[k] - max_lp);
-              sum_exp += probs[static_cast<size_t>(k)];
-            } else {
-              probs[static_cast<size_t>(k)] = 0.0;
-            }
-          }
-          const double log_z = max_lp + std::log(sum_exp);
-          const double inv_sum = 1.0 / sum_exp;
-          double mu_c = 0.0;
-          for (int k = ag; k <= bg; ++k) {
-            double pk = probs[static_cast<size_t>(k)] * inv_sum;
-            probs[static_cast<size_t>(k)] = pk;
-            cell_probs[(static_cast<size_t>(cid) * C + k) * Q + q] = pk;
-            cell_log_p[(static_cast<size_t>(cid) * C + k) * Q + q] =
-                std::isfinite(u_k[k]) ? (u_k[k] - log_z) : -kInf;
-            mu_c += static_cast<double>(k) * pk;
-          }
-          cell_mean[static_cast<size_t>(cid) * Q + q] = mu_c;
-          if (has_slopes && sform == 0) {
-            double esc = 0.0;
-            for (int k = ag; k <= bg; ++k) {
-              if (probs[static_cast<size_t>(k)] > 0.0 && std::isfinite(sc[k])) {
-                esc += probs[static_cast<size_t>(k)] * sc[k];
+              double sck = sc[k];
+              if (!std::isfinite(sck)) {
+                u_k[k] = -kInf;
+              } else {
+                double lp = (!has_slopes)
+                                ? (static_cast<double>(k - ag) * (tq + be) - sck)
+                                : ((sform == 1)
+                                       ? (static_cast<double>(k - ag) * (al * tq + be) - sck)
+                                       : (al * (static_cast<double>(k - ag) * (tq + be) - sck)));
+                u_k[k] = lp;
+                if (lp > max_lp) max_lp = lp;
               }
             }
-            cell_e_sc[static_cast<size_t>(cid) * Q + q] = esc;
-          }
-          if (person_scores_out && n_sc > 0) {
-            for (int m_idx = 0; m_idx < n_sc; ++m_idx) {
-              int c_loc = scols[static_cast<size_t>(m_idx)];
-              double ea = 0.0;
+            if (!std::isfinite(max_lp)) {
               for (int k = ag; k <= bg; ++k) {
-                ea += probs[static_cast<size_t>(k)] * smap.cum_B[(static_cast<size_t>(sg) * C + k) * qs + c_loc];
+                cell_probs[(static_cast<size_t>(cid) * C + k) * Q + q] = 0.0;
+                cell_log_p[(static_cast<size_t>(cid) * C + k) * Q + q] = -kInf;
               }
-              cell_step_ea[(static_cast<size_t>(cid) * stride_sc + m_idx) * Q + q] = ea;
+              cell_mean[static_cast<size_t>(cid) * Q + q] = 0.0;
+              if (has_slopes && sform == 0) cell_e_sc[static_cast<size_t>(cid) * Q + q] = 0.0;
+              continue;
+            }
+            double sum_exp = 0.0;
+            for (int k = ag; k <= bg; ++k) {
+              if (std::isfinite(u_k[k])) {
+                probs[static_cast<size_t>(k)] = u_k[k] == max_lp ? 1.0 : std::exp(u_k[k] - max_lp);
+                sum_exp += probs[static_cast<size_t>(k)];
+              } else {
+                probs[static_cast<size_t>(k)] = 0.0;
+              }
+            }
+            const double log_z = max_lp + std::log(sum_exp);
+            const double inv_sum = 1.0 / sum_exp;
+            double mu_c = 0.0;
+            for (int k = ag; k <= bg; ++k) {
+              double pk = probs[static_cast<size_t>(k)] * inv_sum;
+              probs[static_cast<size_t>(k)] = pk;
+              cell_probs[(static_cast<size_t>(cid) * C + k) * Q + q] = pk;
+              cell_log_p[(static_cast<size_t>(cid) * C + k) * Q + q] =
+                  std::isfinite(u_k[k]) ? (u_k[k] - log_z) : -kInf;
+              mu_c += static_cast<double>(k) * pk;
+            }
+            cell_mean[static_cast<size_t>(cid) * Q + q] = mu_c;
+            if (has_slopes && sform == 0) {
+              double esc = 0.0;
+              for (int k = ag; k <= bg; ++k) {
+                if (probs[static_cast<size_t>(k)] > 0.0 && std::isfinite(sc[k])) {
+                  esc += probs[static_cast<size_t>(k)] * sc[k];
+                }
+              }
+              cell_e_sc[static_cast<size_t>(cid) * Q + q] = esc;
+            }
+            if (person_scores_out && n_sc > 0) {
+              for (int m_idx = 0; m_idx < n_sc; ++m_idx) {
+                int c_loc = scols[static_cast<size_t>(m_idx)];
+                double ea = 0.0;
+                for (int k = ag; k <= bg; ++k) {
+                  ea += probs[static_cast<size_t>(k)] * smap.cum_B[(static_cast<size_t>(sg) * C + k) * qs + c_loc];
+                }
+                cell_step_ea[(static_cast<size_t>(cid) * stride_sc + m_idx) * Q + q] = ea;
+              }
             }
           }
-        }
+        };
+        if (mc.ag == 0 && mc.bg == 1) fill_cell(std::integral_constant<int, 2>{});
+        else if (mc.ag == 0 && mc.bg == 3) fill_cell(std::integral_constant<int, 4>{});
+        else fill_cell(std::integral_constant<int, 0>{});
       }
       if (!person_scores_out) {
         std::fill(cell_w_post.begin(), cell_w_post.end(), 0.0);
@@ -2154,13 +2206,20 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
           int bg = mml_cells[static_cast<size_t>(cid)].bg;
           if (y < ag || y > bg) return kInf;
           const double* lp_cq = cell_log_p.data() + (static_cast<size_t>(cid) * C + y) * Q;
-          if (spec.pop_mode == 1) {
+          if (spec.pop_mode == 1 && !ctrl.posterior_only) {
             const double* mu_cq = cell_mean.data() + static_cast<size_t>(cid) * Q;
             const double wa = w * alpha_obs[static_cast<size_t>(i)];
             const double yd = static_cast<double>(y);
-            for (int q = 0; q < Q; ++q) {
-              log_post[static_cast<size_t>(q)] += w * lp_cq[q];
-              dlogL_dth[static_cast<size_t>(q)] += wa * (yd - mu_cq[q]);
+            if (w == 1.0 && wa == 1.0) {
+              for (int q = 0; q < Q; ++q) {
+                log_post[static_cast<size_t>(q)] += lp_cq[q];
+                dlogL_dth[static_cast<size_t>(q)] += yd - mu_cq[q];
+              }
+            } else {
+              for (int q = 0; q < Q; ++q) {
+                log_post[static_cast<size_t>(q)] += w * lp_cq[q];
+                dlogL_dth[static_cast<size_t>(q)] += wa * (yd - mu_cq[q]);
+              }
             }
           } else {
             for (int q = 0; q < Q; ++q) {
@@ -2179,10 +2238,10 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         }
         total_nll -= (max_lp + std::log(sum_exp));
         const double inv_sum = 1.0 / sum_exp;
+        for (double& wq : W_q) wq *= inv_sum;
         double eap = 0.0;
-        for (int q = 0; q < Q; ++q) {
-          W_q[static_cast<size_t>(q)] *= inv_sum;
-          eap += W_q[static_cast<size_t>(q)] * g_th[q];
+        if (eap_out || psd_out) {
+          for (int q = 0; q < Q; ++q) eap += W_q[static_cast<size_t>(q)] * g_th[q];
         }
         if (eap_out) (*eap_out)[static_cast<size_t>(p)] = eap;
         if (psd_out) {
@@ -2194,6 +2253,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
           (*psd_out)[static_cast<size_t>(p)] = std::sqrt(std::max(0.0, pvar));
         }
 
+        if (ctrl.posterior_only) continue;
         if (!person_scores_out) {
           if (n_xi > 0) {
             for (int loc = 0; loc < m_obs_p; ++loc) {
@@ -2201,8 +2261,10 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
               double w = spec.weight[static_cast<size_t>(i)];
               if (w <= 0.0) continue;
               int cid = obs_cell_id[static_cast<size_t>(i)];
-              double* cw = cell_w_post.data() + static_cast<size_t>(cid) * Q;
-              for (int q = 0; q < Q; ++q) cw[q] += w * W_q[static_cast<size_t>(q)];
+              if (weight_rep[cid] == cid) {
+                double* cw = cell_w_post.data() + static_cast<size_t>(cid) * Q;
+                for (int q = 0; q < Q; ++q) cw[q] += w * W_q[static_cast<size_t>(q)];
+              }
               if (has_slopes) {
                 double wy = w * static_cast<double>(spec.score[static_cast<size_t>(i)]);
                 double* cwy = cell_wy_post.data() + static_cast<size_t>(cid) * Q;
@@ -2297,14 +2359,14 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         }
       }
 
-      if (!person_scores_out && n_xi > 0) {
+      if (!ctrl.posterior_only && !person_scores_out && n_xi > 0) {
         for (int cid = 0; cid < M_cells; ++cid) {
           const MmlQuadCell& mc = mml_cells[static_cast<size_t>(cid)];
           const int i_rep = mc.rep_obs;
           const int sg = mc.sg, ag = mc.ag, bg = mc.bg;
           const double al = alpha_obs[static_cast<size_t>(i_rep)];
           const double eff_sc = (!has_slopes || sform == 1) ? 1.0 : al;
-          const double* cw = cell_w_post.data() + static_cast<size_t>(cid) * Q;
+          const double* cw = cell_w_post.data() + static_cast<size_t>(weight_rep[cid]) * Q;
           const double* cm_row = cell_mean.data() + static_cast<size_t>(cid) * Q;
 
           double sum_w_mean = 0.0;
@@ -2423,6 +2485,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
           double tq = th_q[static_cast<size_t>(q)];
           CatMoments cm = eval_gpcm_probs_and_moments<1>(tq, be, al, sform, sc, C, y, probs.data(), ag, bg);
           log_post[static_cast<size_t>(q)] += w * cm.log_py;
+          if (ctrl.posterior_only) continue;
           dlogL_dth[static_cast<size_t>(q)] += w * al * (static_cast<double>(y) - cm.mean);
           cached_mean[static_cast<size_t>(loc) * Q + q] = cm.mean;
           if (has_slopes) {
@@ -2481,6 +2544,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         (*psd_out)[static_cast<size_t>(p)] = std::sqrt(std::max(0.0, pvar));
       }
 
+      if (ctrl.posterior_only) continue;
       std::fill(p_grad_local.begin(), p_grad_local.end(), 0.0);
 
       if (n_xi > 0) {
@@ -2588,11 +2652,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
             double al = alpha_obs[static_cast<size_t>(i)];
             double eff_sc = (!has_slopes || sform == 1) ? 1.0 : al;
             CatMoments cm0 = eval_gpcm_probs_and_moments(mode_p, be, al, sform, sc, C, y, probs.data(), ag, bg);
-            double mu3 = 0.0;
-            for (int k = ag; k <= bg; ++k) {
-              double dk = static_cast<double>(k) - cm0.mean;
-              mu3 += dk * dk * dk * probs[static_cast<size_t>(k)];
-            }
+            const double mu3 = cm0.m3;
             dh_dtheta += w * al * al * al * mu3;
 
             double dG_db = -w * al * eff_sc * cm0.var;
@@ -2760,8 +2820,9 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       xm[static_cast<size_t>(j)] = x_at[static_cast<size_t>(j)];
     }
     if (ctrl.adaptive_quad) {
-      std::vector<double> dummy_g;
-      eval_mml_core(x_at, dummy_g, nullptr, &out.person_eap, &out.person_psd);
+      // EAPs and posterior SDs were retained at x_at. Only the adaptive
+      // basis has changed in the central differences above.
+      refresh_adaptive_basis(x_at);
     }
     for (int j = 0; j < dim; ++j) {
       for (int k = j + 1; k < dim; ++k) {

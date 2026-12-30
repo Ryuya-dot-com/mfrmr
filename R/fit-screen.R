@@ -239,7 +239,7 @@
       }
       j <- match(level, measures$Level[idx])
       ratings[idx] <- tabulate(j, length(idx))
-      distinct <- !duplicated(data.frame(j, person = enc$person0[use]))
+      distinct <- !.mfrm_cell_duplicates(data.frame(j, person = enc$person0[use]))
       persons[idx] <- tabulate(j[distinct], length(idx))
     }
   }

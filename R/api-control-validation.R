@@ -176,7 +176,9 @@
   data <- input$data
   raw <- data[[score]]
   y <- if (is.null(rating_levels)) .mfrm_score_values(raw) else .mfrm_rating_codes(raw, rating_levels)
-  bad <- which(is.nan(y) | is.infinite(y) | (is.na(y) & !is.na(raw) & nzchar(trimws(as.character(raw)))))
+  invalid <- is.nan(y) | is.infinite(y)
+  if (anyNA(y)) invalid <- invalid | (is.na(y) & !is.na(raw) & nzchar(trimws(as.character(raw))))
+  bad <- which(invalid)
   if (length(bad)) stop("Invalid score in `", score, "`: ", length(bad), " row(s), first at row ", bad[1L],
                          " ('", raw[bad[1L]], "'). Supply finite integer scores.", call. = FALSE)
   if (any(abs(y - round(y)) > 1e-8 | abs(y) > .Machine$integer.max, na.rm = TRUE))
@@ -194,7 +196,7 @@
 # agreement. Use normalized IDs and only rows entering this person's likelihood.
 .mfrm_review_scoring_repeats <- function(out, data, ids, policy, warn = TRUE) {
   if (identical(policy, "independent") || !nrow(data)) return(out)
-  repeated <- duplicated(data[ids])
+  repeated <- .mfrm_cell_duplicates(data[ids])
   if (!any(repeated)) return(out)
   held <- out$Person %in% data[[ids[1L]]][repeated]
   if (warn)
@@ -233,7 +235,7 @@
     add(which(input$keep & input$weights != 1), weight, "nonunit_weight")
   }
   kept <- which(input$keep)
-  repeats <- duplicated(input$data[kept, ids, drop = FALSE])
+  repeats <- .mfrm_cell_duplicates(input$data[kept, ids, drop = FALSE])
   add(kept[repeats], NA_character_,
       if (identical(repeat_policy, "independent")) "independent_repeat" else "repeated_cell")
   if (!length(events)) return(data.frame(InputRow = integer(), Column = character(),
@@ -414,17 +416,20 @@
     stop("`data` must be a non-empty data.frame.", call. = FALSE)
   }
   data <- .mfrm_ungroup(data)
-  if (!is.character(person) || is.object(person) || length(person) != 1L || is.na(person) || !nzchar(trimws(person))) {
+  valid_name <- function(x) {
+    is.character(x) && !is.object(x) && length(x) == 1L && !is.na(x) && nzchar(trimws(x))
+  }
+  if (!valid_name(person)) {
     stop("`person` must be a single column name.", call. = FALSE)
   }
   if (!is.character(facets) || is.object(facets) || length(facets) < 1L || anyNA(facets) ||
       any(!nzchar(trimws(facets)))) {
     stop("`facets` must be a non-empty character vector of distinct non-person facet column names.", call. = FALSE)
   }
-  if (!is.character(score) || is.object(score) || length(score) != 1L || is.na(score) || !nzchar(trimws(score))) {
+  if (!valid_name(score)) {
     stop("`score` must be a single column name.", call. = FALSE)
   }
-  if (!is.null(weight) && (!is.character(weight) || is.object(weight) || length(weight) != 1L || is.na(weight) || !nzchar(trimws(weight)))) {
+  if (!is.null(weight) && !valid_name(weight)) {
     stop("`weight` must be NULL or a single numeric column name.", call. = FALSE)
   }
   required <- c(person, facets, score, weight)
