@@ -36,11 +36,7 @@
     }
     out <- do.call(rbind, rows)
     rownames(out) <- NULL
-    attr(out, "weights") <- p$weights
-    attr(out, "assumption") <- "normal"
-    attr(out, "source_design") <- d$gstudy$design[c("facets", "counts", "method", "balanced", "complete",
-        "score_convention")]
-    attr(out, "source_rows") <- d$gstudy$data_usage$counts
+    out <- .mfrm_mvgt_interval_source(out, d$gstudy, p$weights)
     attr(out, "diagnostics") <- diagnostics
     attr(out, "mean_squares") <- list(normalized = p$ms, scale = p$restore, df = p$design$df, component_map = p$design$A)
     attr(out, "notes") <- c("Experimental methods for a complete balanced Person-by-two-random-facet ANOVA source, one selected score or prespecified composite, and independent normal effects. Finite-sample evaluation is limited; these are not distribution-robust intervals.",

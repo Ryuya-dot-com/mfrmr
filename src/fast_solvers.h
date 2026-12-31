@@ -1808,6 +1808,30 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   std::vector<double> cell_w_post(!weight_rep.empty() ? (static_cast<size_t>(M_cells) * Q) : 0, 0.0);
   std::vector<double> cell_wy_post((!weight_rep.empty() && has_slopes) ? (static_cast<size_t>(M_cells) * Q) : 0, 0.0);
   std::vector<double> grp_th_q(can_use_cell_table ? (static_cast<size_t>(G_pop) * Q) : 0, 0.0);
+  // For unit weights, prepare pointers in the exact per-person scoring
+  // order. The cell arrays keep their addresses throughout optimization.
+  struct FixedRow {
+    const double* log_p;
+    const double* mean;
+    int y, cid;
+  };
+  constexpr int row_block = 4;
+  std::vector<FixedRow> rows;
+  if (can_use_cell_table && !ctrl.posterior_only && spec.pop_mode == 1 &&
+      n_free_obs == spec.n_obs && max_person_obs >= row_block &&
+      std::all_of(spec.weight.begin(), spec.weight.end(), [](double w) { return w == 1.0; })) {
+    rows.reserve(spec.n_obs);
+    for (int i : spec.p_obs_idx) {
+      const int cid = obs_cell_id[i], y = spec.score[i];
+      if (cid < 0 || y < mml_cells[cid].ag || y > mml_cells[cid].bg) {
+        rows.clear();
+        break;
+      }
+      const size_t base = static_cast<size_t>(cid) * Q;
+      rows.push_back({cell_log_p.data() + base * C + static_cast<size_t>(y) * Q,
+                      cell_mean.data() + base, y, cid});
+    }
+  }
   // Central differences often perturb only a few cells. The existing tables
   // remain valid only for unchanged nodes, steps, locations and slopes.
   std::vector<double> last_steps;
@@ -1968,6 +1992,10 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     adaptive_basis_valid = true;
   };
 
+  // Location and threshold differences leave the effective slopes
+  // unchanged. Only reuse a successful expansion in fixed integration.
+  std::vector<double> last_slope_xi;
+  bool slopes_valid = false;
   auto eval_mml_core = [&](const std::vector<double>& phi,
                            std::vector<double>& grad,
                            std::vector<double>* person_scores_out,
@@ -1989,8 +2017,24 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     unpack_pop(phi, sigma);
     if (!all_fixed && (!std::isfinite(sigma) || sigma <= 1e-8)) return kInf;
     smap.expand(spec, phi.data(), beta, tau_mat, step_cum_mat);
-    if (!smap.expand_slopes(spec, phi.data(), log_slope_est, slope_est, alpha_obs)) return kInf;
-    for (int i = 0; i < spec.n_obs; ++i) {
+    if (has_slopes) {
+      const auto first = phi.begin() + smap.slope_xi_start;
+      if (adaptive_active || !slopes_valid || !std::equal(first, first + smap.slope_xi_len, last_slope_xi.begin())) {
+        slopes_valid = false;
+        if (!smap.expand_slopes(spec, phi.data(), log_slope_est, slope_est, alpha_obs)) return kInf;
+        if (!adaptive_active) {
+          last_slope_xi.assign(first, first + smap.slope_xi_len);
+          slopes_valid = true;
+        }
+      }
+    }
+    const bool use_cells_now = !adaptive_active && can_use_cell_table;
+    // With every observation in the cell table, validating the representative
+    // locations covers every row. Anchors or excluded weights still need all rows.
+    const bool compact = use_cells_now && n_free_obs == spec.n_obs;
+    const int count = compact ? M_cells : spec.n_obs;
+    for (int r = 0; r < count; ++r) {
+      const int i = compact ? mml_cells[r].rep_obs : r;
       double e = 0.0;
       for (int f = 0; f < F; ++f) {
         int l = spec.facet_flat[static_cast<size_t>(i) * F + f];
@@ -2059,7 +2103,6 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       return true;
     };
 
-    const bool use_cells_now = (!adaptive_active && can_use_cell_table);
     if (use_cells_now) {
       for (int g = 0; g < G_pop; ++g) {
         double mg = (P > 0) ? mu_p[static_cast<size_t>(pop_grp_rep[static_cast<size_t>(g)])] : 0.0;
@@ -2084,7 +2127,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       }
       double u_buf[64];
       std::vector<double> u_heap;
-      double* u_k = (C <= 64) ? u_buf : (u_heap.resize(static_cast<size_t>(C)), u_heap.data());
+      double* dynamic_u = (C <= 64) ? u_buf : (u_heap.resize(static_cast<size_t>(C)), u_heap.data());
 
       for (int cid = 0; cid < M_cells; ++cid) {
         MmlQuadCell& mc = mml_cells[static_cast<size_t>(cid)];
@@ -2105,6 +2148,10 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         // Use constant bounds for short scales, retaining the same arithmetic.
         auto fill_cell = [&](auto count) {
           constexpr int levels = decltype(count)::value;
+          // Separate short-scale scratch storage from the shared arrays.
+          double short_u[levels ? levels : 1], short_p[levels ? levels : 1];
+          double* u_k = levels ? short_u : dynamic_u;
+          double* pk_q = levels ? short_p : probs.data();
           const int ag = levels ? 0 : mc.ag;
           const int bg = levels ? levels - 1 : mc.bg;
           for (int q = 0; q < Q; ++q) {
@@ -2136,18 +2183,18 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
             double sum_exp = 0.0;
             for (int k = ag; k <= bg; ++k) {
               if (std::isfinite(u_k[k])) {
-                probs[static_cast<size_t>(k)] = u_k[k] == max_lp ? 1.0 : std::exp(u_k[k] - max_lp);
-                sum_exp += probs[static_cast<size_t>(k)];
+                pk_q[k] = u_k[k] == max_lp ? 1.0 : std::exp(u_k[k] - max_lp);
+                sum_exp += pk_q[k];
               } else {
-                probs[static_cast<size_t>(k)] = 0.0;
+                pk_q[k] = 0.0;
               }
             }
             const double log_z = max_lp + std::log(sum_exp);
             const double inv_sum = 1.0 / sum_exp;
             double mu_c = 0.0;
             for (int k = ag; k <= bg; ++k) {
-              double pk = probs[static_cast<size_t>(k)] * inv_sum;
-              probs[static_cast<size_t>(k)] = pk;
+              double pk = pk_q[k] * inv_sum;
+              pk_q[k] = pk;
               cell_probs[(static_cast<size_t>(cid) * C + k) * Q + q] = pk;
               cell_log_p[(static_cast<size_t>(cid) * C + k) * Q + q] =
                   std::isfinite(u_k[k]) ? (u_k[k] - log_z) : -kInf;
@@ -2157,8 +2204,8 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
             if (has_slopes && sform == 0) {
               double esc = 0.0;
               for (int k = ag; k <= bg; ++k) {
-                if (probs[static_cast<size_t>(k)] > 0.0 && std::isfinite(sc[k])) {
-                  esc += probs[static_cast<size_t>(k)] * sc[k];
+                if (pk_q[k] > 0.0 && std::isfinite(sc[k])) {
+                  esc += pk_q[k] * sc[k];
                 }
               }
               cell_e_sc[static_cast<size_t>(cid) * Q + q] = esc;
@@ -2168,7 +2215,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
                 int c_loc = scols[static_cast<size_t>(m_idx)];
                 double ea = 0.0;
                 for (int k = ag; k <= bg; ++k) {
-                  ea += probs[static_cast<size_t>(k)] * smap.cum_B[(static_cast<size_t>(sg) * C + k) * qs + c_loc];
+                  ea += pk_q[k] * smap.cum_B[(static_cast<size_t>(sg) * C + k) * qs + c_loc];
                 }
                 cell_step_ea[(static_cast<size_t>(cid) * stride_sc + m_idx) * Q + q] = ea;
               }
@@ -2176,7 +2223,9 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
           }
         };
         if (mc.ag == 0 && mc.bg == 1) fill_cell(std::integral_constant<int, 2>{});
+        else if (mc.ag == 0 && mc.bg == 2) fill_cell(std::integral_constant<int, 3>{});
         else if (mc.ag == 0 && mc.bg == 3) fill_cell(std::integral_constant<int, 4>{});
+        else if (mc.ag == 0 && mc.bg == 4) fill_cell(std::integral_constant<int, 5>{});
         else fill_cell(std::integral_constant<int, 0>{});
       }
       if (!person_scores_out) {
@@ -2201,7 +2250,26 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         if (spec.pop_mode == 1) std::fill(dlogL_dth.begin(), dlogL_dth.end(), 0.0);
 
         const int m_obs_p = end - beg;
-        for (int loc = 0; loc < m_obs_p; ++loc) {
+        int loc = 0;
+        if (!rows.empty()) {
+          // Keep both running sums local for successive rows at one node.
+          // Each sum still visits the ratings in their original order.
+          for (; loc <= m_obs_p - row_block; loc += row_block) {
+            const auto* row = rows.data() + beg + loc;
+            double alpha[row_block];
+            for (int j = 0; j < row_block; ++j) alpha[j] = mml_cells[row[j].cid].last_alpha;
+            for (int q = 0; q < Q; ++q) {
+              double lp = log_post[q], g = dlogL_dth[q];
+              for (int j = 0; j < row_block; ++j) {
+                lp += row[j].log_p[q];
+                g += alpha[j] * (row[j].y - row[j].mean[q]);
+              }
+              log_post[q] = lp;
+              dlogL_dth[q] = g;
+            }
+          }
+        }
+        for (; loc < m_obs_p; ++loc) {
           int i = spec.p_obs_idx[static_cast<size_t>(beg + loc)];
           double w = spec.weight[static_cast<size_t>(i)];
           if (w <= 0.0) continue;
@@ -2238,7 +2306,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         if (!std::isfinite(max_lp)) return kInf;
         double sum_exp = 0.0;
         for (int q = 0; q < Q; ++q) {
-          W_q[static_cast<size_t>(q)] = std::exp(log_post[static_cast<size_t>(q)] - max_lp);
+          W_q[q] = log_post[q] == max_lp ? 1.0 : std::exp(log_post[q] - max_lp);
           sum_exp += W_q[static_cast<size_t>(q)];
         }
         total_nll -= (max_lp + std::log(sum_exp));
@@ -2271,7 +2339,8 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
                 for (int q = 0; q < Q; ++q) cw[q] += w * W_q[static_cast<size_t>(q)];
               }
               if (has_slopes) {
-                double wy = w * static_cast<double>(spec.score[static_cast<size_t>(i)]);
+                const double wy = w * static_cast<double>(spec.score[static_cast<size_t>(i)]);
+                if (wy == 0.0 && std::isfinite(sum_exp)) continue;
                 double* cwy = cell_wy_post.data() + static_cast<size_t>(cid) * Q;
                 for (int q = 0; q < Q; ++q) cwy[q] += wy * W_q[static_cast<size_t>(q)];
               }
@@ -2329,7 +2398,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
                     g_ls += W_q[static_cast<size_t>(q)] * (al * g_th[q] * (cm_row[q] - yd));
                   }
                 } else {
-                  const double be = base_eta_obs[static_cast<size_t>(i)];
+                  const double be = base_eta_obs[mml_cells[cid].rep_obs];
                   const double sc_y = step_cum_mat[static_cast<size_t>(sg) * C + y];
                   const double* esc_row = cell_e_sc.data() + static_cast<size_t>(cid) * Q;
                   for (int q = 0; q < Q; ++q) {
@@ -2496,6 +2565,13 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       }
 
       const int m_obs_p = end - beg;
+      // With at most five categories these bounds keep every logit and
+      // logit difference finite (at most 18 times the squared bound).
+      // Test once per grid and row instead of once per category and node.
+      const double limit = std::sqrt(std::numeric_limits<double>::max()) / 8;
+      auto bounded = [limit](double x) { return std::abs(x) <= limit; };
+      const bool short_grid = !ctrl.posterior_only && !spec.has_custom_step_map &&
+          C >= 2 && C <= 5 && std::all_of(th_q.begin(), th_q.end(), bounded);
       const int slot = share_grids ? grid_slot[p] : 0;
       const size_t offset = std::abs(slot) * direct_size;
       double* cached_log_z = slot ? work_log_z.data() + (offset - direct_size) : nullptr;
@@ -2527,6 +2603,60 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
                 ? static_cast<double>(y - ag) * eta - sc[y] - log_z : -kInf;
             log_post[q] += w * log_p;
             dlogL_dth[q] += w * (static_cast<double>(y) - cached_mean[row + q]);
+          }
+          continue;
+        }
+        // For complete short scales the row, including the slope term,
+        // can be accumulated directly with a fixed-size probability array.
+        // Preserve the log-sum-exp and forward sums of category_moments.
+        if (short_grid && ag == 0 && bg == C - 1 && n_sc == C - 2 && y >= 0 && y < C &&
+            bounded(be) && bounded(al) && std::all_of(sc, sc + C, bounded)) {
+          auto accumulate = [&](auto count) {
+            constexpr int levels = decltype(count)::value;
+            const double scale = sform == 1 ? 1.0 : al;
+            for (int q = 0; q < Q; ++q) {
+              const double tq = th_q[q];
+              const double eta = al == 1 ? tq + be : sform == 1 ? al * tq + be : al * (tq + be);
+              double mass[levels], mx = -kInf;
+              for (int k = 0; k < levels; ++k) {
+                mass[k] = k * eta - scale * sc[k];
+                mx = std::max(mx, mass[k]);
+              }
+              const double observed = mass[y];
+              double sum = 0;
+              for (int k = 0; k < levels; ++k) {
+                mass[k] = mass[k] == mx ? 1 : std::exp(mass[k] - mx);
+                sum += mass[k];
+              }
+              double mean = 0, e_sc = 0;
+              const double inv = 1.0 / sum;
+              for (int k = 0; k < levels; ++k) {
+                mass[k] *= inv;
+                mean += k * mass[k];
+                if (has_slopes && sform == 0 && mass[k] > 0) e_sc += mass[k] * sc[k];
+              }
+              const double log_z = mx + std::log(sum);
+              if (cached_log_z) cached_log_z[row + q] = log_z;
+              log_post[q] += w * (observed - log_z);
+              dlogL_dth[q] += w * al * (y - mean);
+              cached_mean[row + q] = mean;
+              if (has_slopes) cached_logslope_g[row + q] = sform == 1 ?
+                  al * tq * (mean - y) : al * ((mean - y) * (tq + be) + (sc[y] - e_sc));
+              if constexpr (levels > 2) {
+                double* ea = cached_step_ea + (row + q) * stride_sc;
+                for (int j = 0; j < levels - 2; ++j) {
+                  double sum_p = 0.0;
+                  for (int k = j + 1; k < levels - 1; ++k) sum_p += mass[k];
+                  ea[j] = sum_p;
+                }
+              }
+            }
+          };
+          switch (C) {
+          case 2: accumulate(std::integral_constant<int, 2>{}); break;
+          case 3: accumulate(std::integral_constant<int, 3>{}); break;
+          case 4: accumulate(std::integral_constant<int, 4>{}); break;
+          case 5: accumulate(std::integral_constant<int, 5>{}); break;
           }
           continue;
         }

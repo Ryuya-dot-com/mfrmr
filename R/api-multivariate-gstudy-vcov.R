@@ -130,14 +130,11 @@
             call. = FALSE)
     factors <- lapply(data[ids], factor)
     actual_counts <- vapply(factors, nlevels, integer(1))
-    subsets <- if (length(ids) == 2L)
-        list(1L, 2L, 1:2)
-    else list(1L, 2L, 3L, c(1L, 2L), c(1L, 3L), c(2L, 3L), 1:3)
+    labels <- c("Person", names(g$design$facets))
+    subsets <- .mfrm_mvgt_subsets(labels, g$design$nesting)
     if (!is.null(g$design$nesting)) {
-        labels <- c("Person", names(g$design$facets))
         child <- match(names(g$design$nesting), labels)
         parent <- match(unname(g$design$nesting), labels)
-        subsets <- list(1L, parent, c(child, parent), c(1L, parent), 1:3)
         children <- vapply(split(factors[[child]], factors[[parent]]), function(x) length(unique(x)),
             integer(1))
         actual_counts[child] <- sum(children)
@@ -153,15 +150,7 @@
         stop("Stored design counts or completeness do not match the observed assignments.", call. = FALSE)
     groups <- lapply(subsets, function(s) .mfrm_mvgt_group(factors[s]))
     k <- length(groups)
-    N <- nrow(data)
-    size <- lapply(groups, function(g) as.double(tabulate(g)[g]))
-    total <- vapply(size, sum, numeric(1))
-    S <- matrix(0, k, k)
-    for (i in seq_len(k)) for (j in seq_len(i)) {
-        counts <- tabulate(.mfrm_mvgt_group(list(groups[[i]], groups[[j]])))
-        S[i, j] <- S[j, i] <- sum(as.double(counts)^2) - 2 * sum(size[[i]] * size[[j]])/N + total[i] *
-            total[j]/N^2
-    }
+    S <- unname(.mfrm_gt_kernel_gram(groups))
     gram <- g$estimation$kernel_gram
     products <- g$estimation$quadratic_products
     if (!is.matrix(gram) || !identical(dim(gram), c(k, k)) || any(!is.finite(gram)) || !isTRUE(all.equal(unname(gram),

@@ -61,10 +61,10 @@ jobs:
           # This branch tests one source archive on every platform.
           paths=(. ':(exclude).github' ':(exclude).gitignore')
           source_id=$(git ls-files --stage -z -- "${paths[@]}" | git hash-object --stdin)
-          test "$source_id" = 48f53492fe9f578b39f33d9d7e88df68fb6a6105
+          test "$source_id" = b68d3977285109e61663499a6b45fdcdb40da74d
           git diff --quiet HEAD -- "${paths[@]}"
           archive=.github/check-archives/mfrmr_0.4.26.tar.gz
-          expected=876a4d778ccd4362257617fd1e121d58651c2facad572026b69be04dd7f631f4
+          expected=33d96c82693dfb50e7c29f9329b756068edfdb867dc1e69eff8da2ba0d74a2f6
           if command -v sha256sum >/dev/null; then
             echo "$expected  $archive" | sha256sum -c -
           else
@@ -362,7 +362,7 @@ jobs:
           for (i in 1:4) {
             path <- if (i == 2L) root else file.path(series, i)
             old <- runs$Role[i] == "baseline"
-            id <- if (old) "ed8ebc9119dccbadde7f065f5c150f955101bbc9bee987348b3a68861ea7f389" else Sys.getenv("EXPECTED_ARCHIVE_SHA256")
+            id <- if (old) "876a4d778ccd4362257617fd1e121d58651c2facad572026b69be04dd7f631f4" else Sys.getenv("EXPECTED_ARCHIVE_SHA256")
             r <- readRDS(file.path(path, "release-check-receipt.rds"))
             t <- readRDS(file.path(path, "check-timing.rds"))
             stopifnot(r$SourceTarballSHA256 == id, t$TarballSHA256 == id,

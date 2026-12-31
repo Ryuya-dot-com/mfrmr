@@ -484,6 +484,37 @@
     stop(method, " reports joint estimates. Use `person_score = 'auto'`.", call. = FALSE)
 }
 
+# Use the same penalties and scoring flags for single and batch estimation.
+.mfrm_solver_control <- function(method_code, maxit, reltol, quad_points, mml_integration,
+                                 xtreme, whexact, facets_compat, person_score, bf_pair,
+                                 facet_shrinkage, facet_prior_sd, slope_prior_sd,
+                                 interaction_policy, interaction_prior_sd, has_interactions) {
+  precision <- function(sd) {
+    x <- if (is.null(sd)) 2 else as.numeric(sd)[1L]
+    if (is.finite(x) && x > 0) 1 / (x * x) else 0
+  }
+  regularize <- identical(interaction_policy, "regularized") && has_interactions
+  list(
+    method_code = as.integer(method_code),
+    maxit = as.integer(maxit),
+    reltol = as.double(reltol),
+    quad_points = as.integer(quad_points),
+    adaptive_quad = identical(mml_integration, "adaptive"),
+    xtreme = as.double(xtreme),
+    whexact = .mfrm_validate_whexact(whexact),
+    facets_compat = isTRUE(facets_compat),
+    compute_diagnostics = TRUE,
+    compute_wle = TRUE,
+    wle_primary = identical(person_score, "WLE"),
+    bias_facet_a = as.integer(bf_pair[1L]),
+    bias_facet_b = as.integer(bf_pair[2L]),
+    facet_l2_pen = if (identical(facet_shrinkage, "laplace")) precision(facet_prior_sd) else 0,
+    interaction_l2_pen = if (regularize) precision(interaction_prior_sd) else 0,
+    interaction_policy = interaction_policy,
+    slope_l2_pen = if (is.null(slope_prior_sd)) 0 else precision(slope_prior_sd)
+  )
+}
+
 .mfrm_estimate <- function(data,
                           person,
                           facets,
@@ -646,43 +677,10 @@
   }
 
   bf_pair <- .mfrm_validate_bias_facets(bias_facets, enc$base_facets)
-  bf_a <- bf_pair[1L]
-  bf_b <- bf_pair[2L]
-
-  f_l2 <- 0.0
-  if (identical(facet_shrinkage, "laplace")) {
-    psd_f <- if (is.null(facet_prior_sd)) 2.0 else as.numeric(facet_prior_sd)[1L]
-    if (is.finite(psd_f) && psd_f > 0) f_l2 <- 1.0 / (psd_f * psd_f)
-  }
-  int_l2 <- 0.0
-  if (identical(interaction_policy, "regularized") && length(enc$interaction_meta) > 0L) {
-    psd_i <- if (is.null(interaction_prior_sd)) 2.0 else as.numeric(interaction_prior_sd)[1L]
-    if (is.finite(psd_i) && psd_i > 0) int_l2 <- 1.0 / (psd_i * psd_i)
-  }
-  s_l2 <- 0.0
-  if (!is.null(slope_prior_sd)) {
-    psd_s <- as.numeric(slope_prior_sd)[1L]
-    if (is.finite(psd_s) && psd_s > 0) s_l2 <- 1.0 / (psd_s * psd_s)
-  }
-
-  ctrl_list <- list(
-    method_code = as.integer(method_code),
-    maxit = as.integer(maxit),
-    reltol = as.double(reltol),
-    quad_points = as.integer(quad_points),
-    adaptive_quad = identical(mml_integration, "adaptive"),
-    xtreme = as.double(xtreme),
-    whexact = .mfrm_validate_whexact(whexact),
-    facets_compat = isTRUE(facets_compat),
-    compute_diagnostics = TRUE,
-    compute_wle = TRUE,
-    wle_primary = identical(person_score, "WLE"),
-    bias_facet_a = as.integer(bf_a),
-    bias_facet_b = as.integer(bf_b),
-    facet_l2_pen = as.double(f_l2),
-    interaction_l2_pen = as.double(int_l2),
-    interaction_policy = interaction_policy,
-    slope_l2_pen = as.double(s_l2)
+  ctrl_list <- .mfrm_solver_control(
+    method_code, maxit, reltol, quad_points, mml_integration, xtreme, whexact,
+    facets_compat, person_score, bf_pair, facet_shrinkage, facet_prior_sd, slope_prior_sd,
+    interaction_policy, interaction_prior_sd, length(enc$interaction_meta) > 0L
   )
 
   raw <- mfrm_cpp_fast_fit_spec(enc, ctrl_list)
@@ -888,41 +886,10 @@ mfrm_batch_fit <- function(data,
   owner <- .mfrm_step_owner(model, step_facet, facets, slope_facet)
   method_code <- switch(method, JML = 0L, JML_jeffreys = 1L, MML = 2L, CML = 3L)
   bf_pair <- .mfrm_validate_bias_facets(bias_facets, facets)
-  bf_a <- bf_pair[1L]
-  bf_b <- bf_pair[2L]
-  f_l2 <- 0.0
-  if (identical(facet_shrinkage, "laplace")) {
-    psd <- if (is.null(facet_prior_sd)) 2.0 else as.numeric(facet_prior_sd)[1L]
-    if (is.finite(psd) && psd > 0) f_l2 <- 1.0 / (psd * psd)
-  }
-  s_l2 <- 0.0
-  if (!is.null(slope_prior_sd)) {
-    psd_s <- as.numeric(slope_prior_sd)[1L]
-    if (is.finite(psd_s) && psd_s > 0) s_l2 <- 1.0 / (psd_s * psd_s)
-  }
-  int_l2 <- 0.0
-  if (identical(interaction_policy, "regularized") && !is.null(facet_interactions) && length(facet_interactions) > 0L) {
-    psd_i <- if (is.null(interaction_prior_sd)) 2.0 else as.numeric(interaction_prior_sd)[1L]
-    if (is.finite(psd_i) && psd_i > 0) int_l2 <- 1.0 / (psd_i * psd_i)
-  }
-  ctrl_list <- list(
-    method_code = as.integer(method_code),
-    maxit = as.integer(maxit),
-    reltol = as.double(reltol),
-    quad_points = as.integer(quad_points),
-    adaptive_quad = identical(mml_integration, "adaptive"),
-    xtreme = as.double(xtreme),
-    whexact = .mfrm_validate_whexact(whexact),
-    facets_compat = isTRUE(facets_compat),
-    compute_diagnostics = TRUE,
-    compute_wle = TRUE,
-    wle_primary = identical(person_score, "WLE"),
-    bias_facet_a = as.integer(bf_a),
-    bias_facet_b = as.integer(bf_b),
-    facet_l2_pen = as.double(f_l2),
-    interaction_l2_pen = as.double(int_l2),
-    interaction_policy = interaction_policy,
-    slope_l2_pen = as.double(s_l2)
+  ctrl_list <- .mfrm_solver_control(
+    method_code, maxit, reltol, quad_points, mml_integration, xtreme, whexact,
+    facets_compat, person_score, bf_pair, facet_shrinkage, facet_prior_sd, slope_prior_sd,
+    interaction_policy, interaction_prior_sd, length(facet_interactions) > 0L
   )
 
   record <- match.arg(on_error) == "record"

@@ -219,11 +219,7 @@
     }
     out <- do.call(rbind, rows)
     rownames(out) <- NULL
-    attr(out, "weights") <- p$weights
-    attr(out, "assumption") <- "normal"
-    attr(out, "source_design") <- d$gstudy$design[c("facets", "counts", "method", "balanced", "complete",
-        "score_convention")]
-    attr(out, "source_rows") <- d$gstudy$data_usage$counts
+    out <- .mfrm_mvgt_interval_source(out, d$gstudy, p$weights)
     attr(out, "mean_squares") <- list(normalized = p$ms, scale = p$restore, df = p$design$df, component_map = p$design$A)
     attr(out, "diagnostics") <- diagnostics
     attr(out, "notes") <- c("Approximate intervals for individual G/Phi targets from a balanced Person-by-two-crossed-random-facet source under independent normal effects. Select a prespecified score or composite. These are not nested, incomplete-source or plan-difference intervals.",

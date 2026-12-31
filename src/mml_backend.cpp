@@ -4509,11 +4509,17 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
   const double* X = REAL(design_X);
   const double* slope_X = has_slopes ? REAL(design_slope_X) : nullptr;
   const size_t slope_rows = design_slope_X.nrow();
+  // Each gradient visits a design row at every outer node. Pack the
+  // row while computing its shift or slope, preserving the addition order.
+  std::vector<double> x_rows(gradient ? static_cast<size_t>(nd) * nb : 0);
+  std::vector<double> slope_x_rows(gradient ? static_cast<size_t>(nd) * n_gamma : 0);
   std::vector<double> shift_d(static_cast<size_t>(nd), 0.0);
   for (int d = 0; d < nd; ++d) {
     double s = fixed_offset[d];
     for (int j = 0; j < nb; ++j) {
-      s += X[static_cast<size_t>(j) * nd + d] * beta[j];
+      const double x = X[static_cast<size_t>(j) * nd + d];
+      s += x * beta[j];
+      if (gradient) x_rows[static_cast<size_t>(d) * nb + j] = x;
     }
     shift_d[static_cast<size_t>(d)] = s;
   }
@@ -4523,7 +4529,9 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
     for (int d = 0; d < nd; ++d) {
       double la = 0.0;
       for (int j = 0; j < n_gamma; ++j) {
-        la += slope_X[j * slope_rows + d] * log_slope[j];
+        const double x = slope_X[j * slope_rows + d];
+        la += x * log_slope[j];
+        if (gradient) slope_x_rows[static_cast<size_t>(d) * n_gamma + j] = x;
       }
       alpha_d[static_cast<size_t>(d)] = std::exp(la);
     }
@@ -5142,13 +5150,13 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
           const int d = touched_d[ti];
           const double r_tot = d_res_p[static_cast<size_t>(d)];
           for (int j = 0; j < nb; ++j) {
-            gp_ptr[j] -= r_tot * X[static_cast<size_t>(j) * nd + d];
+            gp_ptr[j] -= r_tot * x_rows[static_cast<size_t>(d) * nb + j];
           }
           d_res_p[static_cast<size_t>(d)] = 0.0;
           if (has_slopes) {
             const double sl_tot = d_slope_p[static_cast<size_t>(d)];
             for (int j = 0; j < n_gamma; ++j) {
-              gp_ptr[idx_slope + j] += sl_tot * slope_X[j * slope_rows + d];
+              gp_ptr[idx_slope + j] += sl_tot * slope_x_rows[static_cast<size_t>(d) * n_gamma + j];
             }
             d_slope_p[static_cast<size_t>(d)] = 0.0;
           }

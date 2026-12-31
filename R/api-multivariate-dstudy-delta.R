@@ -60,10 +60,7 @@
     out$Validation <- "First-order normal approximation; small-sample and boundary coverage not guaranteed"
     attr(out, "sampling_covariance") <- sampling
     attr(out, "diagnostics") <- diagnostics
-    attr(out, "weights") <- weights
-    attr(out, "assumption") <- "normal"
-    attr(out, "source_design") <- g$design[c("facets", "counts", "method", "balanced", "complete", "score_convention")]
-    attr(out, "source_rows") <- g$data_usage$counts
+    out <- .mfrm_mvgt_interval_source(out, g, weights)
     if (identical(g$design$method, "Multivariate MINQUE(0)"))
         attr(out, "source_data") <- g$data
     attr(out, "notes") <- c("Explicit delta-method sampling SEs and normal-reference intervals for the original ANOVA/MINQUE G or Phi estimator, under independent normal random effects. SE is uncertainty in the coefficient, not measurement SEM or the SE of a REML estimate.",

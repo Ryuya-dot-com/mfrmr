@@ -6,8 +6,8 @@ candidate=$MFRMR_CHECK_ARCHIVE
 out=validation-results/release-check
 series=validation-results/paired
 mkdir -p "$(dirname "$base")" "$series"
-git show ce8a8aaaffa0ff33c24a2914133e376d7e38bf26:"$candidate" > "$base"
-echo "ed8ebc9119dccbadde7f065f5c150f955101bbc9bee987348b3a68861ea7f389  $base" | sha256sum -c -
+git show 56763d33f24464e19b2057ed83d7a4b2a605d3c5:"$candidate" > "$base"
+echo "876a4d778ccd4362257617fd1e121d58651c2facad572026b69be04dd7f631f4  $base" | sha256sum -c -
 echo 'Pair,Period,Role,Exit' > "$series/order.csv"
 check_one() {
   local period=$1 role=$2 archive=$3 code=0

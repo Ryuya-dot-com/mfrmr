@@ -323,7 +323,6 @@
   # H centers the ratings. With C = H V H, half the trace covariance
   # is the sum of squared entries of Z_s' C Z_t divided by group sizes.
   N <- length(groups[[1L]])
-  k <- length(groups)
   V <- matrix(0, N, N)
   # Only rows in the same group share this variance. For the residual,
   # group IDs in row order also leave both rowsum operations unchanged.
@@ -359,40 +358,41 @@
     if (prod(dim(cu)) > limit) return(cu)
     sweep(as.matrix(cu) / sizes[[s]], 2L, sizes[[u]] / N, "-")
   }))
+  # Every row in a level of s has the same centered group means. Form them
+  # only for the distinct levels needed on each side of the trace product.
+  means <- function(s, rows, cols) {
+    id <- groups[[s]][rows]
+    first <- !duplicated(id)
+    rows <- rows[first]
+    gs <- id[first]
+    times <- rep.int(length(rows), length(cols))
+    out <- matrix(0, length(rows), length(cols))
+    for (j in seq_along(active)) {
+      u <- active[j]
+      gu <- groups[[u]][cols]
+      cu <- tables[[s]][[j]]
+      if (singleton[s] || s == u) {
+        value <- groups[[u]][rows] == rep.int(gu, times)
+        value <- value - rep.int(proportions[[u]][cols], times)
+      } else if (singleton[u]) {
+        value <- (gs == rep.int(groups[[s]][cols], times)) / counts[[s]][rows] - 1 / N
+      } else if (is.matrix(cu)) {
+        value <- cu[gs, gu, drop = FALSE]
+      } else {
+        value <- as.matrix(cu[gs, gu, drop = FALSE]) / counts[[s]][rows]
+        value <- value - rep.int(proportions[[u]][cols], times)
+      }
+      out <- out + variance[u] * value
+    }
+    if (all(first)) out else out[match(id, gs), , drop = FALSE]
+  }
   covariance <- matrix(0, k, k)
   for (start in seq.int(1L, N, by = block)) {
     idx <- seq.int(start, min(N, start + block - 1L))
-    each_row <- rep.int(N, length(idx))
     left <- right <- vector("list", k)
     for (s in seq_len(k)) {
-      gs <- groups[[s]]
-      L <- R <- matrix(0, N, length(idx))
-      for (j in seq_along(active)) {
-        u <- active[j]
-        gu <- groups[[u]]
-        cu <- tables[[s]][[j]]
-        # Averaging an indicator over itself or a single row preserves it.
-        if (singleton[s] || s == u) {
-          shared <- gu == rep.int(gu[idx], each_row)
-          l <- shared - rep.int(proportions[[u]][idx], each_row)
-          r <- shared - proportions[[u]]
-        } else if (singleton[u]) {
-          # Each row in s receives the same share of the residual.
-          l <- r <- (gs == rep.int(gs[idx], each_row)) / counts[[s]] - 1 / N
-        } else if (is.matrix(cu)) {
-          l <- cu[gs, gu[idx], drop = FALSE]
-          r <- t(cu[gs[idx], gu, drop = FALSE])
-        } else {
-          l <- as.matrix(cu[gs, gu[idx], drop = FALSE]) / counts[[s]]
-          l <- l - rep.int(proportions[[u]][idx], each_row)
-          r <- t(as.matrix(cu[gs[idx], gu, drop = FALSE]) / counts[[s]][idx])
-          r <- r - proportions[[u]]
-        }
-        L <- L + variance[u] * l
-        R <- R + variance[u] * r
-      }
-      left[[s]] <- as.vector(L)
-      right[[s]] <- as.vector(R)
+      left[[s]] <- as.vector(means(s, seq_len(N), idx))
+      right[[s]] <- as.vector(t(means(s, idx, seq_len(N))))
     }
     covariance <- covariance + 2 * crossprod(do.call(cbind, left), do.call(cbind, right))
   }

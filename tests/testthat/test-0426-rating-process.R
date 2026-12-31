@@ -213,3 +213,106 @@ test_that("matching testlet ratings share only the same ordered design and score
   expect_identical(.testlet_eval_objective(a, lay, x, rules),
                    .testlet_eval_objective(b, lay, x, rules))
 })
+
+test_that("a zero-weight duplicate preserves fixed GPCM scores, gradients and information", {
+  d <- load_mfrmr_data("example_core")[-1L, ]
+  fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+                  model = "GPCM", step_facet = "Criterion", slope_facet = "Criterion",
+                  control = list(mml_integration = "fixed", quad_points = 31L))
+  e <- fit$encoding
+  a <- mfrm_cpp_fast_fit_spec(e, fit$control)
+  expect_true(a$converged)
+  # The extra row takes the ordinary weighted path without changing the likelihood.
+  for (v in c("score0", "person0", "step_group0")) e[[v]] <- c(e[[v]], e[[v]][1L])
+  e$facet_mat0 <- rbind(e$facet_mat0, e$facet_mat0[1L, , drop = FALSE])
+  e$weight <- c(e$weight, 0)
+  e$n_obs <- e$n_obs + 1L
+  b <- mfrm_cpp_fast_fit_spec(e, fit$control)
+  fields <- c("converged", "iterations", "loglik", "max_abs_grad", "person_eap",
+              "person_psd", "xi_est", "xi_info", "xi_cov_model", "xi_cov_sandwich")
+  expect_true(identical(a[fields], b[fields], num.eq = FALSE, single.NA = FALSE))
+})
+
+test_that("short adaptive scales agree with the general step map for both slope formulas", {
+  d <- load_mfrmr_data("example_core")
+  fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+                  model = "GMFRM", step_facet = "Criterion", slope_facet = "Rater",
+                  control = list(mml_integration = "fixed", quad_points = 31L))
+  ctrl <- fit$control
+  ctrl$warm_init <- NULL
+  ctrl$adaptive_quad <- TRUE
+  ctrl$quad_points <- 9L
+  for (k in 2:5) {
+    enc <- fit$encoding
+    enc$slope_formula <- k %% 2L
+    enc$n_cat <- enc$rating_max <- k
+    enc$step_cat_max[] <- k - 1L
+    set.seed(2900 + k)
+    z <- rnorm(enc$n_person)[enc$person0 + 1L] + rnorm(enc$n_obs)
+    enc$score0 <- as.integer(floor(k * pnorm(z / 1.8)))
+    enc$weight <- rep_len(c(.5, 1, 1.5), enc$n_obs)
+    a <- mfrm_cpp_fast_fit_spec(enc, ctrl)
+    g <- enc$n_step_groups
+    # Explicitly map each criterion's last threshold to the negative sum.
+    enc$has_custom_step_map <- TRUE
+    enc$custom_step_q <- g * (k - 2L)
+    enc$custom_step_d0 <- numeric(g * (k - 1L))
+    enc$custom_step_fixed <- rep(as.integer(k == 2L), g * (k - 1L))
+    enc$custom_step_B <- kronecker(diag(g), rbind(diag(k - 2L), rep(-1, k - 2L)))
+    b <- mfrm_cpp_fast_fit_spec(enc, ctrl)
+    expect_true(a$converged && is.finite(a$loglik))
+    if (k == 2L) {
+      # The fixed binary threshold is reported as zero SE in the standard
+      # parameterization and as unavailable under an explicit fixed map.
+      expect_true(all(a$step_se == 0) && all(is.na(b$step_se)))
+      a$step_se <- b$step_se <- NULL
+    }
+    expect_true(identical(a, b, num.eq = FALSE, single.NA = FALSE))
+  }
+})
+
+test_that("coefficient method comparisons retain the individual projections", {
+  d <- expand.grid(Person = 1:7, Rater = 1:3, Task = 1:3)
+  d$A <- with(d, Person + .2 * Rater + .7 * Task + sin(Person * Rater * Task))
+  d$B <- with(d, cos(A * Task) + .2 * Person - .3 * Rater)
+  g <- mfrm_g_study(d, c("A", "B"))
+  w <- cbind(Both = c(A = .5, B = .5), Diff = c(A = 1, B = -1))
+  plan <- mfrm_d_study(g, data.frame(Rater = 2:3, Task = 3:4), w)
+  methods <- c("mls", "approximate_f")
+  run <- function(p, method) confint(p, method = method, composite = "Diff", assumption = "normal")
+  saved <- unserialize(serialize(plan, NULL))
+  both <- run(saved, methods)
+  parts <- attr(both, "method_results", exact = TRUE)
+  expect_identical(names(parts), methods)
+  for (m in methods) expect_identical(parts[[m]], run(plan, m))
+  expect_identical(saved, plan)
+  saved$gstudy$mean_products[[1L]][1L, 1L] <- saved$gstudy$mean_products[[1L]][1L, 1L] + 1
+  expect_error(run(saved, methods), "disagree with their ANOVA mean squares")
+})
+
+test_that("blocked covariance uses the observed level means in both trace factors", {
+  groups <- list(c(2L, 1L, 1L, 2L, 2L, 3L, 3L), c(2L, 2L, 1L, 1L, 1L, 1L, 2L), 7:1)
+  variance <- c(.3, .7, .2)
+  cells <- lapply(groups, function(x) outer(x, x, "==") * 1)
+  V <- Reduce("+", Map("*", cells, variance))
+  AV <- lapply(cells, function(z) (z / rowSums(z) - 1 / nrow(z)) %*% V)
+  expected <- 2 * vapply(AV, function(a) vapply(AV, function(b) sum(a * t(b)), 0), numeric(3L))
+  actual <- .mfrm_gstudy_covariance(groups, variance, diag(3L), block = 3L)
+  expect_equal(actual, expected, tolerance = 1e-12)
+})
+
+test_that("testlet gradients retain the design of every weighted rating after row permutation", {
+  x <- matrix(sin(1:45), 5L)
+  g <- matrix(cos(1:35), 5L)
+  d <- c(3L, 1L, 5L, 3L, 4L, 1L, 4L, 5L, 5L)
+  q <- .testlet_gauss_hermite(7L)
+  # Each person uses a different subset. Row 2 is unused and rows recur across blocks.
+  evaluate <- function(i) mfrm_cpp_hier_testlet_eval(
+    x[i, ], numeric(5), integer(5), matrix(c(-.4, 0, .4), 1L), (1:9) / 20,
+    g[i, ], -(1:7) / 15, FALSE, .12, .8, .25, 0, FALSE,
+    q$nodes, q$weights, q$nodes, q$weights, 0, 1,
+    c(0L, 2L, 4L), 0:4, c(0L, 3L, 4L, 7L, 9L), match(d, i) - 1L,
+    c(0L, 1L, 3L, 2L, 2L, 0L, 3L, 1L, 2L), (1:9) / 5, TRUE
+  )
+  expect_identical(evaluate(1:5), evaluate(c(5L, 3L, 2L, 1L, 4L)))
+})

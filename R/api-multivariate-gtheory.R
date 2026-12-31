@@ -399,16 +399,27 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
     as.integer(interaction(lapply(groups, as.integer), drop = TRUE))
 }
 
-.mfrm_gt_kernel_gram <- function(groupings, centered = TRUE) {
+.mfrm_gt_kernel_gram <- function(groupings, centered = TRUE, sizes = lapply(groupings, tabulate)) {
     n <- as.double(length(groupings[[1L]]))
     k <- length(groupings)
-    sizes <- lapply(groupings, tabulate)
     row_sizes <- Map(function(g, size) as.double(size[g]), groupings, sizes)
     totals <- vapply(row_sizes, sum, numeric(1))
+    singleton <- vapply(sizes, function(x) all(x == 1L), logical(1))
     gram <- matrix(0, k, k, dimnames = list(names(groupings), names(groupings)))
     for (i in seq_len(k)) for (j in seq_len(i)) {
-        joint_sizes <- tabulate(.mfrm_mvgt_group(list(groupings[[i]], groupings[[j]])))
-        value <- sum(as.double(joint_sizes)^2)
+        # Only the counts enter the Gram matrix. Compact the observed
+        # pairs in factor order without constructing interaction labels.
+        if (i == j) {
+            value <- totals[i]
+        } else if (singleton[i] || singleton[j]) {
+            value <- n
+        } else {
+            cells <- as.double(length(sizes[[i]])) * (groupings[[j]] - 1L) + groupings[[i]]
+            joint <- if (max(cells) >= 2^53)
+                .mfrm_mvgt_group(list(groupings[[i]], groupings[[j]]))
+            else match(cells, .mfrm_sort_radix(unique(cells)))
+            value <- sum(as.double(tabulate(joint))^2)
+        }
         if (centered)
             value <- value - 2 * sum(row_sizes[[i]] * row_sizes[[j]])/n + totals[i] * totals[j]/n^2
         gram[i, j] <- gram[j, i] <- value
@@ -417,9 +428,9 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
 }
 
 .mfrm_mvgt_minque0 <- function(y, groupings) {
-    gram <- .mfrm_gt_kernel_gram(groupings)
     k <- length(groupings)
     sizes <- lapply(groupings, tabulate)
+    gram <- .mfrm_gt_kernel_gram(groupings, sizes = sizes)
     if (any(!is.finite(gram)) || any(diag(gram) <= 0)) {
         stop("The observed design cannot support the requested covariance components.", call. = FALSE)
     }
@@ -447,13 +458,16 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
 .mfrm_mvgt_diagnostics <- function(components, score_scale) {
     scale <- score_scale
     scale[scale == 0] <- 1
-    do.call(rbind, lapply(names(components), function(source) {
+    values <- lapply(names(components), function(source) {
         standardized <- sweep(sweep(components[[source]], 1L, scale, "/"), 2L, scale, "/")
-        values <- eigen(standardized, symmetric = TRUE, only.values = TRUE)$values
-        tolerance <- sqrt(.Machine$double.eps) * max(1, abs(values))
-        data.frame(Source = source, MinimumScaledEigenvalue = min(values), Tolerance = tolerance, PositiveSemidefinite = min(values) >=
-            -tolerance, Rank = sum(values > tolerance), Dimension = length(values), row.names = NULL)
-    }))
+        eigen(standardized, symmetric = TRUE, only.values = TRUE)$values
+    })
+    minimum <- vapply(values, min, numeric(1))
+    tolerance <- sqrt(.Machine$double.eps) * vapply(values, function(x) max(1, abs(x)), numeric(1))
+    rank <- vapply(seq_along(values), function(i) sum(values[[i]] > tolerance[i]), integer(1))
+    structure(list(Source = names(components), MinimumScaledEigenvalue = minimum, Tolerance = tolerance,
+        PositiveSemidefinite = minimum >= -tolerance, Rank = rank, Dimension = lengths(values)),
+        row.names = .set_row_names(length(values)), class = "data.frame")
 }
 
 .mfrm_d_study_moments <- function(x, design_grid = NULL, weights = NULL, negative_components = c("raw",
@@ -544,7 +558,7 @@ mfrm_g_study <- function(data, scores = NULL, person = "Person", rater = "Rater"
     }
     vectors <- sweep(vectors, 2L, projection_scale, "/")
     c <- .mfrm_mvds_components(x, negative_components)
-    effective_diagnostics <- .mfrm_mvgt_diagnostics(c, x$score_scale)
+    effective_diagnostics <- if (negative_components == "raw") diagnostics else .mfrm_mvgt_diagnostics(c, x$score_scale)
     covariances <- vector("list", nrow(design_grid))
     tables <- vector("list", nrow(design_grid))
     for (i in seq_len(nrow(design_grid))) {
